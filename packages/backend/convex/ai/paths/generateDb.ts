@@ -11,7 +11,7 @@ import { clearSettingUp, kindlingSlot } from "../../paths/settingUp";
 import { posthog } from "../../posthog";
 import { renderSemanticProfile } from "../../semanticProfiles";
 import { MAX_TURNS } from "../../sessionTurns";
-import { buildAccumulatedInput } from "../prompts/accumulatedInput";
+import { buildAccumulatedInput, entryForAi } from "../prompts/accumulatedInput";
 import {
 	type BindEntry,
 	type BindTrack,
@@ -185,7 +185,13 @@ export const getContext = internalQuery({
 			.unique();
 		const matchKeys =
 			prefs?.personalMemoryEnabled === false ? [] : (u.episodicMatchKeys ?? []);
-		const history = await loadHistory(ctx, profile._id, matchKeys, now);
+		const history = await loadHistory(
+			ctx,
+			profile._id,
+			matchKeys,
+			now,
+			args.sessionId
+		);
 		const tracks = (await ctx.db.query("audio_tracks").take(MAX_TRACKS))
 			.filter((t) => t.active)
 			.map(({ slug, family, topic, secondaryTopic, tags, active, series }) => ({
@@ -201,6 +207,8 @@ export const getContext = internalQuery({
 		return {
 			binding: {
 				compoundingTags: compounding.flatMap((c) => lifeAreasOf(c.domain)),
+				lastOfferedSlugs: history.lastOfferedSlugs,
+				previousTrackSlugs: history.previousTrackSlugs,
 				primaryEmotion: u.primaryEmotion,
 				reofferSlugs,
 				secondaryEmotion: u.secondaryEmotion,
@@ -246,7 +254,7 @@ async function loadSessionText(ctx: QueryCtx, sessionId: Id<"sessions">) {
 		.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
 		.take(MAX_TURNS);
 	// Blank text has no meaning to search: null = "skipped", not a failed embed.
-	const text = buildAccumulatedInput(session.rawInput, turns);
+	const text = buildAccumulatedInput(entryForAi(session), turns);
 	return text.trim() ? text : null;
 }
 
