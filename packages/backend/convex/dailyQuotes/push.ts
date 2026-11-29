@@ -213,10 +213,10 @@ export async function decide(
 	const { shown } = today;
 	const curated = shown.type === "curated";
 	const result = await ctx.runMutation(internal.outreach.enqueue.enqueue, {
+		// Curated or personalised, the push opens on the quote's own words: a
+		// public surface may show a personal quote (ADR 0005).
 		content: {
-			body: curated
-				? `“${openingWords(shown.text)}”`
-				: DAILY_QUOTE_COPY.personal,
+			body: `“${openingWords(shown.text)}”`,
 			title: DAILY_QUOTE_COPY.title,
 		},
 		dedupeKey: `daily_quote:${row.emotionalProfileId}:${date}`,
@@ -224,8 +224,8 @@ export async function decide(
 		intent: "daily_quote",
 		moment: { kind: "daily_quote", quoteId: shown._id },
 		provenance: { triggerReason: `daily_quote_${dailyQuote.slot}` },
-		// Telegram's history outlives the lock screen: a personalised quote's
-		// words never go there.
+		// Telegram's history outlives the lock screen, so it keeps the stricter
+		// bar (ADR 0005): a personalised quote's words never go there.
 		variants: {
 			telegram: curated
 				? { body: DAILY_QUOTE_COPY.title, quote: shown.text.trim() }

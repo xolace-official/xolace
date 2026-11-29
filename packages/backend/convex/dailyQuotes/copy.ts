@@ -13,8 +13,10 @@ export const DAILY_QUOTE_COPY = {
 		title: "Xolace",
 	},
 	/**
-	 * A personalised quote is drawn from the person's own sessions, and the
-	 * lock screen isn't private: its words stay in the app.
+	 * Telegram's line for a personalised quote. The push shows its opening
+	 * words like a curated one's (ADR 0005), but Telegram's history outlives
+	 * the lock screen, so a quote drawn from the person's own sessions never
+	 * goes there.
 	 */
 	personal: "Today's quote is here whenever you're ready.",
 	telegramButton: "Open today's quote",
