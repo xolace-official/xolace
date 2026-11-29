@@ -33,93 +33,172 @@ const BADGES = widgetLink("achievements");
 export const streakAtRisk = (streak: Streak) =>
 	streak.current > 0 && !streak.showedUpToday;
 
-type Headline = Pick<WidgetPayload, "headline" | "headlineShort" | "detail">;
+type Headline = Pick<
+	WidgetPayload,
+	"headline" | "headlineShort" | "lockHeadline" | "detail"
+>;
+/** What the lock screen shows whatever the headline: the showing-up fact. */
+type LockFacts = Pick<
+	WidgetPayload,
+	"lockCount" | "lockCountLabel" | "lockInline"
+>;
+/** A quick action: its label, and the link it (and a tap anywhere) opens. */
+type Action = { label: string; url: string };
 
-/** One headline with its quick action; a tap anywhere goes where the action does. */
 function payload(
 	kind: WidgetPayload["kind"],
 	headline: Headline,
-	actionLabel: string,
-	actionUrl: string
+	lockFacts: LockFacts,
+	action: Action
 ): WidgetPayload {
 	return {
 		...headline,
-		actionLabel,
-		actionUrl,
+		...lockFacts,
+		actionLabel: action.label,
+		actionUrl: action.url,
 		kind,
 		palette: WIDGET_PALETTE,
-		url: actionUrl,
+		url: action.url,
 	};
 }
 
 /**
  * What the widget says and offers. The priority order (#950): a waiting
  * follow-up, an unopened letter, a streak not kept yet after 18:00, a new
- * badge, then a showing-up fact.
+ * badge, then a showing-up fact. The lock screen's circle and inline line
+ * carry the showing-up fact whichever headline leads.
  */
 export function payloadFor(
 	snapshot: WidgetSnapshot,
 	evening: boolean
 ): WidgetPayload {
 	const { achievement, followUp, letter, streak } = snapshot;
+	const fact = showingUpFact(streak);
+	const lockFacts = lockFactsFor(fact);
 	if (followUp) {
 		const headline = {
 			detail: C.followUp.detail,
 			// The card's own words only when the server sent them (ADR 0005).
 			headline: followUp.cardText ?? C.followUp.waiting,
 			headlineShort: C.followUp.waiting,
+			lockHeadline: C.followUp.waiting,
 		};
-		const checkIn = widgetLink("check-in", { cardId: followUp.cardId });
-		return payload("follow-up", headline, C.followUp.action, checkIn);
+		const url = widgetLink("check-in", { cardId: followUp.cardId });
+		return payload("follow-up", headline, lockFacts, {
+			label: C.followUp.action,
+			url,
+		});
 	}
 	if (letter) {
 		const headline = {
 			detail: C.letter.detail,
 			headline: C.letter.headline,
 			headlineShort: C.letter.short,
+			lockHeadline: C.letter.headline,
 		};
-		const read = widgetLink(`letters/read/${letter.letterId}`);
-		return payload("letter", headline, C.letter.action, read);
+		const url = widgetLink(`letters/read/${letter.letterId}`);
+		return payload("letter", headline, lockFacts, {
+			label: C.letter.action,
+			url,
+		});
 	}
 	if (evening && streakAtRisk(streak)) {
 		const headline = {
 			detail: C.streakAtRisk.detail(streak.current),
 			headline: C.streakAtRisk.headline,
 			headlineShort: C.streakAtRisk.short,
+			lockHeadline: C.streakAtRisk.headline,
 		};
-		return payload("streak-at-risk", headline, C.streakAtRisk.action, SIT);
+		return payload("streak-at-risk", headline, lockFacts, {
+			label: C.streakAtRisk.action,
+			url: SIT,
+		});
 	}
 	if (achievement) {
 		const headline = {
 			detail: C.achievement.detail,
 			headline: achievement.title,
 			headlineShort: C.achievement.short,
+			lockHeadline: C.achievement.lock,
 		};
-		return payload("achievement", headline, C.achievement.action, BADGES);
+		return payload("achievement", headline, lockFacts, {
+			label: C.achievement.action,
+			url: BADGES,
+		});
 	}
-	return payload("fact", factHeadline(streak), C.vent, VENT);
+	const headline = factHeadline(fact, streak.showedUpToday);
+	return payload("fact", headline, lockFacts, { label: C.vent, url: VENT });
+}
+
+/** The showing-up fact, in every form the widget draws it. */
+type ShowingUpFact = {
+	/** The number on its own, for the lock screen's circle. */
+	count: string;
+	/** The caption over that number. */
+	countLabel: string;
+	headline: string;
+	short: string;
+};
+
+/**
+ * The streak while one is lit, else days showed up (which never resets, so
+ * the widget never shows a 0 or a loss); null before a first day.
+ */
+function showingUpFact(streak: Streak): ShowingUpFact | null {
+	if (streak.current > 0) {
+		const day = C.streak(streak.current);
+		return {
+			count: String(streak.current),
+			countLabel: C.lock.day,
+			headline: day,
+			short: day,
+		};
+	}
+	const days = streak.daysShowedUp;
+	if (days > 0) {
+		return {
+			count: String(days),
+			countLabel: C.lock.days(days),
+			headline: C.daysShowedUp(days),
+			short: C.daysShowedUpShort(days),
+		};
+	}
+	return null;
 }
 
 /**
- * With nothing waiting, a showing-up fact. Its quiet line says only that
+ * With nothing waiting, the showing-up fact. Its quiet line says only that
  * today counts; before then it stays empty (the 18:00 headline speaks up).
  */
-function factHeadline(streak: Streak): Headline {
-	const detail = streak.showedUpToday ? C.detail.showedUp : "";
-	if (streak.current > 0) {
-		const day = C.streak(streak.current);
-		return { detail, headline: day, headlineShort: day };
-	}
-	if (streak.daysShowedUp > 0) {
+function factHeadline(
+	fact: ShowingUpFact | null,
+	showedUpToday: boolean
+): Headline {
+	const detail = showedUpToday ? C.detail.showedUp : "";
+	if (!fact) {
 		return {
 			detail,
-			headline: C.daysShowedUp(streak.daysShowedUp),
-			headlineShort: C.daysShowedUpShort(streak.daysShowedUp),
+			headline: C.firstDay.headline,
+			headlineShort: C.firstDay.short,
+			lockHeadline: C.firstDay.headline,
 		};
 	}
 	return {
 		detail,
-		headline: C.firstDay.headline,
-		headlineShort: C.firstDay.short,
+		headline: fact.headline,
+		headlineShort: fact.short,
+		lockHeadline: fact.headline,
+	};
+}
+
+/** The circle and the inline line; before a first day, only the name. */
+function lockFactsFor(fact: ShowingUpFact | null): LockFacts {
+	if (!fact) {
+		return { lockCount: "", lockCountLabel: "", lockInline: C.lock.name };
+	}
+	return {
+		lockCount: fact.count,
+		lockCountLabel: fact.countLabel,
+		lockInline: C.lock.inline(fact.short),
 	};
 }

@@ -4,6 +4,7 @@ import {
 	WIDGET_PALETTE_KEYS,
 	WIDGET_PAYLOAD_KEYS,
 	type WidgetPayload,
+	welcomePayload,
 } from "@/lib/widgets/payload";
 import { WIDGET_COPY as C } from "./copy";
 import type { WidgetSnapshot } from "./widget-headline";
@@ -557,6 +558,23 @@ describe("the payload allowlist", () => {
 		].flatMap((s) => widgetTimeline(s, NOON_UTC).map((e) => e.payload)),
 	];
 
+	it("allows only display fields, never a session, feeling or domain field", () => {
+		expect([...WIDGET_PAYLOAD_KEYS].sort()).toEqual([
+			"actionLabel",
+			"actionUrl",
+			"detail",
+			"headline",
+			"headlineShort",
+			"kind",
+			"lockCount",
+			"lockCountLabel",
+			"lockHeadline",
+			"lockInline",
+			"palette",
+			"url",
+		]);
+	});
+
 	it("writes exactly the allowed keys, nothing from the snapshot", () => {
 		for (const payload of payloads) {
 			expect(Object.keys(payload).sort()).toEqual(
@@ -594,6 +612,137 @@ describe("the payload allowlist", () => {
 			]) {
 				expect(value).toMatch(/^#[0-9a-f]{6}$/i);
 			}
+		}
+	});
+});
+
+/** About two lines of the lock screen's rectangle, in its headline font. */
+const RECTANGLE_MAX = 28;
+/** What fits beside the date before iOS truncates the inline line. */
+const INLINE_MAX = 20;
+/** What the circle holds without shrinking much: a four-digit count. */
+const CIRCLE_MAX = 4;
+
+describe("the lock screen (#955)", () => {
+	it("reads 'Day N · Xolace' inline while a streak is lit", () => {
+		expect(nowEntry(snapshot({ current: 6 })).lockInline).toBe(
+			"Day 6 · Xolace"
+		);
+	});
+
+	it("reads days showed up inline when the streak is 0, never a 0", () => {
+		expect(nowEntry(snapshot({ daysShowedUp: 12 })).lockInline).toBe(
+			"12 days · Xolace"
+		);
+		expect(nowEntry(snapshot({ daysShowedUp: 1 })).lockInline).toBe(
+			"1 day · Xolace"
+		);
+	});
+
+	it("reads only 'Xolace' inline before a first day, and when signed out", () => {
+		expect(nowEntry(snapshot()).lockInline).toBe("Xolace");
+		expect(neutralPayload().lockInline).toBe("Xolace");
+	});
+
+	it("keeps the showing-up fact inline whichever headline leads", () => {
+		const leads = [
+			snapshot({ current: 6 }, waiting({ cardText: WORDS })),
+			snapshot({ current: 6 }, null, { letter: LETTER }),
+			snapshot({ current: 6 }),
+			snapshot({ current: 6 }, null, { achievement: BADGE }),
+		].map((s) => nowEntry(s, EVENING_UTC).lockInline);
+		expect(new Set(leads)).toEqual(new Set(["Day 6 · Xolace"]));
+	});
+
+	it("puts the streak in the circle, captioned 'Day'", () => {
+		const payload = nowEntry(snapshot({ current: 6, daysShowedUp: 20 }));
+		expect([payload.lockCountLabel, payload.lockCount]).toEqual(["Day", "6"]);
+	});
+
+	it("puts days showed up in the circle when the streak is 0, never a 0", () => {
+		const days = (n: number) => {
+			const payload = nowEntry(snapshot({ daysShowedUp: n }));
+			return [payload.lockCountLabel, payload.lockCount];
+		};
+		expect(days(12)).toEqual(["Days", "12"]);
+		expect(days(1)).toEqual(["Day", "1"]);
+	});
+
+	it("leaves the circle without a number before a first day, and when signed out", () => {
+		for (const payload of [nowEntry(snapshot()), neutralPayload()]) {
+			expect([payload.lockCountLabel, payload.lockCount]).toEqual(["", ""]);
+		}
+	});
+
+	it("lets the circle's streak lapse at midnight like the rest of the widget", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 6, daysShowedUp: 20 }),
+			NOON_UTC
+		);
+		const midnight = entries.find(
+			(e) => e.date.getTime() === Date.UTC(2026, 0, 6)
+		);
+		expect(entries[0].payload.lockCount).toBe("6");
+		expect(midnight?.payload.lockCount).toBe("20");
+		expect(midnight?.payload.lockInline).toBe("20 days · Xolace");
+	});
+
+	it("has a short headline for the rectangle, in the headline's priority", () => {
+		const rectangles = [
+			snapshot({ current: 4 }, waiting(), { letter: LETTER }),
+			snapshot({ current: 4 }, null, { achievement: BADGE, letter: LETTER }),
+			snapshot({ current: 4 }, null, { achievement: BADGE }),
+			snapshot({ current: 4, showedUpToday: true }, null, {
+				achievement: BADGE,
+			}),
+			snapshot({ current: 4, showedUpToday: true }),
+			snapshot({ daysShowedUp: 12 }),
+			snapshot(),
+		].map((s) => nowEntry(s, EVENING_UTC).lockHeadline);
+		expect(rectangles).toEqual([
+			"A check-in is waiting",
+			"A letter came for you",
+			"Still time to show up today",
+			"A new badge is yours",
+			"Day 4",
+			"12 days showed up",
+			"Your first day starts here",
+		]);
+		expect(neutralPayload().lockHeadline).toBe("Open Xolace");
+		expect(welcomePayload().lockHeadline).toBe("Welcome to Xolace");
+	});
+
+	it("never puts a follow-up's words in the rectangle, only that a check-in waits", () => {
+		const withWords = nowEntry(snapshot({}, waiting({ cardText: WORDS })));
+		const restricted = nowEntry(snapshot({}, waiting()));
+		expect(withWords.headline).toBe(WORDS);
+		for (const payload of [withWords, restricted]) {
+			expect(payload.lockHeadline).toBe("A check-in is waiting");
+		}
+	});
+
+	it("fits every lock-screen line in its family, years of showing up included", () => {
+		const longTitle = {
+			...BADGE,
+			title: "A badge with a very long title indeed",
+		};
+		const payloads = [
+			neutralPayload(),
+			welcomePayload(),
+			...[
+				snapshot({ current: 1200, daysShowedUp: 1500 }),
+				snapshot({ current: 1200 }, null, { achievement: longTitle }),
+				snapshot({ daysShowedUp: 1500 }, null, { letter: LETTER }),
+				snapshot({ current: 999 }),
+				snapshot({ daysShowedUp: 9999 }, waiting({ cardText: WORDS })),
+				snapshot(),
+			].flatMap((s) => widgetTimeline(s, NOON_UTC).map((e) => e.payload)),
+		];
+		for (const payload of payloads) {
+			expect(payload.lockHeadline.length).toBeLessThanOrEqual(RECTANGLE_MAX);
+			expect(payload.lockInline.length).toBeLessThanOrEqual(INLINE_MAX);
+			expect(payload.lockCount.length).toBeLessThanOrEqual(CIRCLE_MAX);
+			expect(payload.lockCountLabel.length).toBeLessThanOrEqual(CIRCLE_MAX);
 		}
 	});
 });

@@ -27,8 +27,15 @@ export type WidgetPayload = {
 		| "neutral";
 	/** The full headline (medium widget). */
 	headline: string;
-	/** The short headline (small widget, later the lock screen). */
+	/** The short headline (small widget). */
 	headlineShort: string;
+	/**
+	 * The lock screen's rectangle (#955): two lines at most, so it can say more
+	 * than the small widget's big type ("A letter came for you"). A follow-up's
+	 * is only that a check-in waits, never the card's words, and a new badge's
+	 * never its title (both can run past two lines).
+	 */
+	lockHeadline: string;
 	/** One quiet line under the headline on the medium widget; may be empty. */
 	detail: string;
 	/** The quick action's label. */
@@ -37,6 +44,15 @@ export type WidgetPayload = {
 	actionUrl: string;
 	/** Where a tap anywhere else on the widget goes. */
 	url: string;
+	/**
+	 * The lock screen (#955), the same whichever headline leads: the circle's
+	 * number (the streak, or days showed up while it is 0; "" before a first
+	 * day, when the circle shows the name), the caption over it, and the inline
+	 * line beside the date ("Day 6 · Xolace").
+	 */
+	lockCount: string;
+	lockCountLabel: string;
+	lockInline: string;
 	palette: { light: WidgetColors; dark: WidgetColors };
 };
 
@@ -44,10 +60,14 @@ export const WIDGET_PAYLOAD_KEYS = [
 	"kind",
 	"headline",
 	"headlineShort",
+	"lockHeadline",
 	"detail",
 	"actionLabel",
 	"actionUrl",
 	"url",
+	"lockCount",
+	"lockCountLabel",
+	"lockInline",
 	"palette",
 ] as const satisfies readonly (keyof WidgetPayload)[];
 
@@ -102,7 +122,8 @@ export function widgetLink(
 
 /** Before the app has ever run (and in the widget gallery): a welcome, nothing personal. */
 export function welcomePayload(): WidgetPayload {
-	return { ...neutralPayload(), headline: "Welcome to Xolace" };
+	const welcome = "Welcome to Xolace";
+	return { ...neutralPayload(), headline: welcome, lockHeadline: welcome };
 }
 
 /** Signed out: nothing about anyone, just a way in. */
@@ -115,6 +136,10 @@ export function neutralPayload(): WidgetPayload {
 		headline: "Open Xolace",
 		headlineShort: "Xolace",
 		kind: "neutral",
+		lockCount: "",
+		lockCountLabel: "",
+		lockHeadline: "Open Xolace",
+		lockInline: "Xolace",
 		palette: WIDGET_PALETTE,
 		url: open,
 	};

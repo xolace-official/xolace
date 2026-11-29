@@ -3,6 +3,8 @@ export const WIDGET_COPY = {
 	achievement: {
 		action: "See it",
 		detail: "A new badge is yours.",
+		/** The lock screen's rectangle: a badge title can run past its two lines. */
+		lock: "A new badge is yours",
 		short: "New badge",
 	},
 	daysShowedUp: (days: number) =>
@@ -27,6 +29,14 @@ export const WIDGET_COPY = {
 		detail: "Read it whenever you like.",
 		headline: "A letter came for you",
 		short: "A letter for you",
+	},
+	/** The lock screen (#955): beside the date, a showing-up fact and the name. */
+	lock: {
+		/** Over the circle's number: the streak's day, or days showed up. */
+		day: "Day",
+		days: (days: number) => (days === 1 ? "Day" : "Days"),
+		inline: (fact: string) => `${fact} · Xolace`,
+		name: "Xolace",
 	},
 	streak: (day: number) => `Day ${day}`,
 	/** From 18:00, a streak today hasn't kept yet. Gentle: no countdown, no loss. */
