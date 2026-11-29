@@ -432,6 +432,14 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   (`followUps/publicSurface.ts`, the same check as the push nudge). Check in opens
   `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is
   waiting from the server (`coming-back/use-linked-card.ts`), never from the link.
+- **Lock screen** (iOS, #955): the same kind in `accessoryCircular` (the streak, or days
+  showed up while it is 0, never a 0), `accessoryRectangular` (`lockHeadline`, two
+  lines; the whole widget opens the quick action) and `accessoryInline` ("Day 6 ·
+  Xolace"). The circle and inline line carry the showing-up fact whichever headline
+  leads (`lockFactsFor`). The rectangle never shows a follow-up's words or a badge's
+  title: both can run past two lines. iOS draws these in one tint (vibrant, tinted,
+  clear) and dims them on the always-on display, so they use no palette colours, only
+  the primary and secondary styles, and their text stops at `xxLarge`.
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
   18:00 and midnight flips wait for the next write there. Glance gets no size, so one layout
   serves small and medium, and its dark mode follows the system theme only when it

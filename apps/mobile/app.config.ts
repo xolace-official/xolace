@@ -356,7 +356,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 						displayName: "Xolace",
 						ios: {
 							initialLayout: "src/lib/widgets/xolace-widget.ios.tsx",
-							supportedFamilies: ["systemSmall", "systemMedium"],
+							supportedFamilies: [
+								"systemSmall",
+								"systemMedium",
+								"accessoryCircular",
+								"accessoryRectangular",
+								"accessoryInline",
+							],
 						},
 						name: XOLACE_WIDGET_KIND,
 					},

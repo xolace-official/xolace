@@ -1,5 +1,14 @@
-import { HStack, Link, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import {
+	AccessoryWidgetBackground,
+	HStack,
+	Link,
+	Spacer,
+	Text,
+	VStack,
+	ZStack,
+} from "@expo/ui/swift-ui";
+import {
+	accessibilityLabel,
 	background,
 	clipShape,
 	containerBackground,
@@ -25,6 +34,13 @@ import { XOLACE_WIDGET_KIND } from "./widget-kind";
  * line, and the quick action as its own link. Every headline but a fact or
  * neutral one is a sentence (a follow-up's may be the card's own words), so it
  * draws smaller, over more lines.
+ *
+ * The lock screen (#955): a circle with the streak, a rectangle with the
+ * lock-screen headline (the whole widget opens the quick action) and an inline
+ * line beside the date. iOS draws them in one tint (vibrant, or the tinted
+ * and clear looks) and dims them on the always-on display, so they use no
+ * palette colours: only the primary and secondary styles it maps itself.
+ * Their container background is clear because iOS removes it there anyway.
  */
 function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 	"use no memo";
@@ -34,8 +50,105 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 		environment.colorScheme === "dark"
 			? props.palette.dark
 			: props.palette.light;
-	const isSmall = environment.widgetFamily === "systemSmall";
+	const family = environment.widgetFamily;
+	const isSmall = family === "systemSmall";
 	const isSentence = props.kind !== "fact" && props.kind !== "neutral";
+	const clearBackground = containerBackground("#00000000", "widget");
+	const secondary = foregroundStyle({
+		style: "secondary",
+		type: "hierarchical",
+	});
+
+	if (family === "accessoryInline") {
+		return (
+			<Text modifiers={[clearBackground, widgetURL(props.url)]}>
+				{props.lockInline}
+			</Text>
+		);
+	}
+
+	if (family === "accessoryCircular") {
+		return (
+			<ZStack
+				modifiers={[
+					clearBackground,
+					dynamicTypeSize({ max: "xxLarge" }),
+					accessibilityLabel(props.lockInline),
+					widgetURL(props.url),
+				]}
+			>
+				<AccessoryWidgetBackground />
+				{props.lockCount ? (
+					<VStack spacing={0}>
+						<Text
+							modifiers={[
+								font({ textStyle: "caption2", weight: "semibold" }),
+								secondary,
+								lineLimit(1),
+							]}
+						>
+							{props.lockCountLabel}
+						</Text>
+						<Text
+							modifiers={[
+								font({ design: "rounded", size: 22, weight: "bold" }),
+								lineLimit(1),
+								minimumScaleFactor(0.5),
+								padding({ horizontal: 4 }),
+							]}
+						>
+							{props.lockCount}
+						</Text>
+					</VStack>
+				) : (
+					<Text
+						modifiers={[
+							font({ textStyle: "caption", weight: "semibold" }),
+							lineLimit(1),
+							minimumScaleFactor(0.6),
+							padding({ horizontal: 4 }),
+						]}
+					>
+						Xolace
+					</Text>
+				)}
+			</ZStack>
+		);
+	}
+
+	if (family === "accessoryRectangular") {
+		return (
+			<VStack
+				alignment="leading"
+				modifiers={[
+					clearBackground,
+					frame({ alignment: "leading", maxHeight: 10_000, maxWidth: 10_000 }),
+					dynamicTypeSize({ max: "xxLarge" }),
+					widgetURL(props.url),
+				]}
+				spacing={0}
+			>
+				<Text
+					modifiers={[
+						font({ textStyle: "caption", weight: "semibold" }),
+						secondary,
+						lineLimit(1),
+					]}
+				>
+					Xolace
+				</Text>
+				<Text
+					modifiers={[
+						font({ textStyle: "headline" }),
+						lineLimit(2),
+						minimumScaleFactor(0.8),
+					]}
+				>
+					{props.lockHeadline}
+				</Text>
+			</VStack>
+		);
+	}
 
 	const brand = (
 		<Text
