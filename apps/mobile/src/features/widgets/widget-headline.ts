@@ -22,6 +22,12 @@ export type Streak = WidgetSnapshot["streak"];
 const VENT = widgetLink("voice-vent");
 /** The standalone sit Today offers, about a minute long. */
 const SIT = widgetLink("sit-with-this");
+/**
+ * The badges list, not the badge's sheet: the unlock moment plays an unseen
+ * badge there and marks it seen. The sheet leaves it unseen, so the widget
+ * kept saying it, and the moment still played over the sheet.
+ */
+const BADGES = widgetLink("achievements");
 
 /** A streak going that today hasn't kept yet. */
 export const streakAtRisk = (streak: Streak) =>
@@ -89,10 +95,7 @@ export function payloadFor(
 			headline: achievement.title,
 			headlineShort: C.achievement.short,
 		};
-		const see = widgetLink("achievements", {
-			open: achievement.achievementId,
-		});
-		return payload("achievement", headline, C.achievement.action, see);
+		return payload("achievement", headline, C.achievement.action, BADGES);
 	}
 	return payload("fact", factHeadline(streak), C.vent, VENT);
 }

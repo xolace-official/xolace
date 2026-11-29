@@ -418,8 +418,9 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   quick action whose link carries `from=widget`: a waiting follow-up (Check in), an
   unopened letter (Read it, `/letters/read/<id>`, never its words), a streak not kept
   yet after 18:00 local (Sit for a minute, the standalone `/sit-with-this`), a new
-  badge (See it, `/achievements?open=<id>`), then the showing-up fact (Vent). The
-  fact's quiet line says only "You showed up today."; nothing before then.
+  badge (See it opens `/achievements`, where the unlock moment plays it and marks it
+  seen; the badge's sheet would leave it unseen), then the showing-up fact (Vent).
+  The fact's quiet line says only "You showed up today."; nothing before then.
 - **Dated entries** (`widgetTimeline`; wall-clock helpers in `widget-clock.ts`): the
   local midnight (today stops counting; a streak today didn't keep lapses unless
   `freezeCoversToday`), 18:00 when a streak is going and today doesn't count, and a

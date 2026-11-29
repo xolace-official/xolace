@@ -51,7 +51,7 @@ export const get = query({
 		achievement: v.union(
 			v.null(),
 			v.object({
-				/** Permanent catalog id, for the See it link. */
+				/** Permanent catalog id. */
 				achievementId: v.string(),
 				art: badgeArtValidator,
 				id: v.id("user_achievements"),

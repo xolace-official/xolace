@@ -251,7 +251,11 @@ const BADGE: Achievement = {
 	id: "n17badge1" as Achievement["id"],
 	title: "10-day streak",
 };
-const SEE_IT = "xolace://achievements?open=streak-10&from=widget";
+/**
+ * The badges list, where the unlock moment plays the unseen badge and marks
+ * it seen; its detail sheet would leave it unseen, so the widget kept it.
+ */
+const SEE_IT = "xolace://achievements?from=widget";
 const SIT = "xolace://sit-with-this?from=widget";
 /** 19:00 UTC on Monday 5 January: past 18:00 for a UTC user. */
 const EVENING_UTC = Date.UTC(2026, 0, 5, 19);
@@ -377,7 +381,7 @@ describe("a streak not kept yet today, after 18:00 (#954)", () => {
 });
 
 describe("a new achievement (#954)", () => {
-	it("names the badge over the streak fact, with See it", () => {
+	it("names the badge over the streak fact, with See it opening the badges, where the unlock moment plays it", () => {
 		const payload = nowEntry(
 			snapshot({ current: 6, showedUpToday: true }, null, {
 				achievement: BADGE,
