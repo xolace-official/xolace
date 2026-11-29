@@ -5,7 +5,14 @@
  * deploy key (`bunx convex run --prod`) or from the dashboard.
  */
 import { v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
+
+const AUTH_PROVIDERS = [
+	"google",
+	"apple",
+	"email",
+] as const satisfies readonly Doc<"users">["authProvider"][];
 
 /**
  * Grant xolacer eligibility. Sets the flag and nothing else — the person
@@ -22,24 +29,22 @@ export const promoteXolacer = internalMutation({
 	args: { clerkUserId: v.string(), isXolacer: v.optional(v.boolean()) },
 	handler: async (ctx, args) => {
 		// The index is (authProvider, authProviderAccountId) and there are only
-		// two providers, so checking both is cheaper than a new index.
-		const user =
-			(await ctx.db
+		// three providers, so checking each is cheaper than a new index. "email"
+		// is the dev/E2E test sign-in, so an agent can test the xolacer setup.
+		let user: Doc<"users"> | null = null;
+		for (const authProvider of AUTH_PROVIDERS) {
+			user = await ctx.db
 				.query("users")
 				.withIndex("by_auth_provider", (q) =>
 					q
-						.eq("authProvider", "google")
+						.eq("authProvider", authProvider)
 						.eq("authProviderAccountId", args.clerkUserId)
 				)
-				.unique()) ??
-			(await ctx.db
-				.query("users")
-				.withIndex("by_auth_provider", (q) =>
-					q
-						.eq("authProvider", "apple")
-						.eq("authProviderAccountId", args.clerkUserId)
-				)
-				.unique());
+				.unique();
+			if (user) {
+				break;
+			}
+		}
 
 		if (!user) {
 			throw new Error(
