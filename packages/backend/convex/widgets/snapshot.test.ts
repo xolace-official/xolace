@@ -11,11 +11,18 @@
  * #953: the waiting follow-up. The leak that matters most: card text from an
  * acute, escalation-derived or domain-naming card reaching the phone, where
  * the widget could draw it on the home screen (ADR 0005, exception 1).
+ *
+ * #954: the rest of what the widget may say. A letter's words leaking, an
+ * opened letter or a badge already seen still offered, another user's letter
+ * or badge appearing; and the times the widget flips on its own: a freeze that
+ * keeps the streak past midnight, and when a waiting card stops waiting.
  */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { awardAchievement } from "../achievements/award";
+import type { AchievementId } from "../achievements/catalog";
 import type { ActivityActionType } from "../streaks/activityLog";
 import { expectCode, seedSession } from "../test/fixtures.helpers";
 import {
@@ -83,10 +90,14 @@ describe("widgets.snapshot.get (#952)", () => {
 	it("a brand-new user has nothing to show yet", async () => {
 		const user = await asNewUser();
 		expect(await snapshotOf(user)).toEqual({
+			// A new user's Joined badge, until the app shows it.
+			achievement: expect.objectContaining({ achievementId: "joined" }),
 			followUp: null,
+			letter: null,
 			streak: {
 				current: 0,
 				daysShowedUp: 0,
+				freezeCoversToday: false,
 				showedUpToday: false,
 				timezone: "UTC",
 			},
@@ -100,6 +111,7 @@ describe("widgets.snapshot.get (#952)", () => {
 		expect((await snapshotOf(user)).streak).toEqual({
 			current: 2,
 			daysShowedUp: 2,
+			freezeCoversToday: false,
 			showedUpToday: true,
 			timezone: "UTC",
 		});
@@ -143,6 +155,7 @@ describe("widgets.snapshot.get (#952)", () => {
 		expect((await snapshotOf(user)).streak).toEqual({
 			current: 1,
 			daysShowedUp: 1,
+			freezeCoversToday: false,
 			showedUpToday: true,
 			timezone: "Asia/Tokyo",
 		});
@@ -210,6 +223,7 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 				cardId,
 				cardText: CARD_TEXT,
 				waitingFrom: BASE - HOUR,
+				waitingUntil: BASE - HOUR + 3 * DAY,
 			});
 		}
 	);
@@ -230,7 +244,11 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 		const user = await asNewUser();
 		const cardId = await seedCard(user, fields);
 		const snapshot = await snapshotOf(user);
-		expect(snapshot.followUp).toEqual({ cardId, waitingFrom: BASE - HOUR });
+		expect(snapshot.followUp).toEqual({
+			cardId,
+			waitingFrom: BASE - HOUR,
+			waitingUntil: BASE - HOUR + 3 * DAY,
+		});
 		expect(JSON.stringify(snapshot)).not.toContain("sounded heavy");
 		expect(JSON.stringify(snapshot)).not.toMatch(/work/i);
 	});
@@ -246,6 +264,8 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 			cardId,
 			cardText: CARD_TEXT,
 			waitingFrom: BASE - 2 * HOUR,
+			// Three days from its first showing, whenever it last showed.
+			waitingUntil: BASE - 2 * HOUR + 3 * DAY,
 		});
 	});
 
@@ -266,6 +286,27 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 				cardId,
 				waitingFrom: BASE - 20 * MINUTE + gap,
 			});
+		}
+	);
+
+	it.each([
+		// 24 h + 3 d of nudges, then 14 d before the workflow expires it.
+		["standard", 18 * DAY],
+		// 45 min + 4 h of nudges, then 48 h.
+		["acute", 52 * HOUR + 45 * MINUTE],
+	] as const)(
+		"a pending %s card stops waiting when its workflow would expire it",
+		async (tier, lifetime) => {
+			const user = await asNewUser();
+			await seedCard(user, {
+				createdAt: BASE - 20 * MINUTE,
+				readyAt: undefined,
+				status: "pending",
+				tier,
+			});
+			expect((await snapshotOf(user)).followUp?.waitingUntil).toBe(
+				BASE - 20 * MINUTE + lifetime
+			);
 		}
 	);
 
@@ -305,5 +346,197 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 		const cardId = await seedCard(second);
 		expect((await snapshotOf(first)).followUp).toBeNull();
 		expect((await snapshotOf(second)).followUp?.cardId).toBe(cardId);
+	});
+});
+
+const LETTER_TEXT =
+	"You don't know me, but I hope today is a little softer than yesterday.";
+
+/** A letter Xolace placed with `user`, holding their one unopened slot. */
+async function placeLetter(
+	user: SeededUser,
+	{
+		optIn = "yes",
+		...fields
+	}: Partial<Doc<"letters">> & { optIn?: "yes" | "no" } = {}
+): Promise<Id<"letters">> {
+	return await user.root.run(async (ctx) => {
+		const letterId = await ctx.db.insert("letters", {
+			checkedAt: BASE - DAY,
+			createdAt: BASE - DAY,
+			language: "en",
+			receivedAt: BASE - HOUR,
+			recipientProfileId: user.profileId,
+			status: "received",
+			text: LETTER_TEXT,
+			...fields,
+		});
+		await ctx.db.insert("letter_profiles", {
+			emotionalProfileId: user.profileId,
+			lastReceivedAt: BASE - HOUR,
+			optIn,
+			pool: "out",
+			tiebreak: 0.5,
+			unopenedLetterId: letterId,
+		});
+		return letterId;
+	});
+}
+
+describe("widgets.snapshot.get: an unopened letter (#954)", () => {
+	it("has no letter for someone who never received one", async () => {
+		const user = await asNewUser();
+		expect((await snapshotOf(user)).letter).toBeNull();
+	});
+
+	it("an unopened received letter shows that it's there, never its words", async () => {
+		const user = await asNewUser();
+		const letterId = await placeLetter(user);
+		const snapshot = await snapshotOf(user);
+		expect(snapshot.letter).toEqual({ letterId });
+		expect(JSON.stringify(snapshot)).not.toContain("softer than yesterday");
+	});
+
+	it("opening the letter takes it off the widget", async () => {
+		const user = await asNewUser();
+		const letterId = await placeLetter(user);
+		await user.t.mutation(api.letters.received.open, { id: letterId });
+		expect((await snapshotOf(user)).letter).toBeNull();
+	});
+
+	it.each<[string, Partial<Doc<"letters">>]>([
+		["an opened letter", { openedAt: BASE - 30 * MINUTE }],
+		["a reported letter", { reportedAt: BASE - 30 * MINUTE }],
+		["a hidden letter", { hiddenAt: BASE - 30 * MINUTE }],
+	])("%s still in the slot doesn't count", async (_, fields) => {
+		const user = await asNewUser();
+		await placeLetter(user, fields);
+		expect((await snapshotOf(user)).letter).toBeNull();
+	});
+
+	it("says nothing once receiving is off, as the app does", async () => {
+		const user = await asNewUser();
+		await placeLetter(user, { optIn: "no" });
+		expect((await snapshotOf(user)).letter).toBeNull();
+	});
+
+	it("never shows another user's letter", async () => {
+		const first = await asNewUser(1);
+		const second = await asNewUser(2, first.root);
+		const letterId = await placeLetter(second);
+		expect((await snapshotOf(first)).letter).toBeNull();
+		expect((await snapshotOf(second)).letter).toEqual({ letterId });
+	});
+});
+
+/** Badges earned live, one millisecond apart, in this order. */
+const earn = (user: SeededUser, ...ids: AchievementId[]) =>
+	user.root.run(async (ctx) => {
+		let at = Date.now();
+		for (const id of ids) {
+			at += 1;
+			await awardAchievement(ctx, user.profileId, id, at);
+		}
+	});
+
+const NO_ART = { fallback: true, thumbhash: null, url: null };
+
+describe("widgets.snapshot.get: a new achievement (#954)", () => {
+	it("a new user's Joined badge is new until the app shows it", async () => {
+		const user = await asNewUser();
+		expect((await snapshotOf(user)).achievement).toEqual({
+			achievementId: "joined",
+			art: NO_ART,
+			id: expect.any(String),
+			title: "Joined Xolace",
+		});
+	});
+
+	it("names the newest badge not yet seen", async () => {
+		const user = await asNewUser();
+		await earn(user, "first-session", "streak-3");
+		expect((await snapshotOf(user)).achievement?.achievementId).toBe(
+			"streak-3"
+		);
+	});
+
+	it("a badge the app has shown doesn't count", async () => {
+		const user = await asNewUser();
+		await earn(user, "first-session");
+		const ids = (await user.t.query(api.achievements.unlock.unseen, {})).map(
+			(badge) => badge.id
+		);
+		await user.t.mutation(api.achievements.unlock.markSeen, { ids });
+		expect((await snapshotOf(user)).achievement).toBeNull();
+	});
+
+	it("a badge that arrived quietly (backfilled) doesn't count", async () => {
+		const user = await asNewUser();
+		await user.root.run(async (ctx) => {
+			const rows = await ctx.db
+				.query("user_achievements")
+				.withIndex("by_emotionalProfileId_and_earnedAt", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect();
+			for (const row of rows) {
+				await ctx.db.patch("user_achievements", row._id, {
+					source: "backfill",
+				});
+			}
+		});
+		expect((await snapshotOf(user)).achievement).toBeNull();
+	});
+
+	it("never shows another user's badge", async () => {
+		const first = await asNewUser(1);
+		const second = await asNewUser(2, first.root);
+		const firstIds = (
+			await first.t.query(api.achievements.unlock.unseen, {})
+		).map((badge) => badge.id);
+		await first.t.mutation(api.achievements.unlock.markSeen, { ids: firstIds });
+		await earn(second, "streak-3");
+		expect((await snapshotOf(first)).achievement).toBeNull();
+		expect((await snapshotOf(second)).achievement?.achievementId).toBe(
+			"streak-3"
+		);
+	});
+});
+
+const giveFreezes = (user: SeededUser, streakFreezes: number) =>
+	user.root.run((ctx) =>
+		ctx.db.patch("emotional_profiles", user.profileId, { streakFreezes })
+	);
+
+describe("widgets.snapshot.get: a freeze covering today (#954)", () => {
+	it("a freeze on hand keeps a streak today hasn't kept", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - DAY);
+		await giveFreezes(user, 1);
+		expect((await snapshotOf(user)).streak.freezeCoversToday).toBe(true);
+	});
+
+	it("no freeze, no cover", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - DAY);
+		expect((await snapshotOf(user)).streak.freezeCoversToday).toBe(false);
+	});
+
+	it("a freeze never covers a streak that isn't going", async () => {
+		const user = await asNewUser();
+		await giveFreezes(user, 1);
+		expect((await snapshotOf(user)).streak.freezeCoversToday).toBe(false);
+	});
+
+	it("a freeze already bridging yesterday can't cover today too", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - 2 * DAY);
+		await giveFreezes(user, 1);
+		const { streak } = await snapshotOf(user);
+		expect(streak.current).toBe(1);
+		expect(streak.freezeCoversToday).toBe(false);
+
+		await giveFreezes(user, 2);
+		expect((await snapshotOf(user)).streak.freezeCoversToday).toBe(true);
 	});
 });
