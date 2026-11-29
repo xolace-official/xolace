@@ -417,6 +417,11 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   the timeline drops "showed up today" and, if today didn't count, the streak (a
   freeze isn't in the snapshot, so a covered day shows days showed up until the next
   write).
+- **A waiting follow-up** leads over the streak (#953). The server decides whether its
+  card text may show (`followUps/publicSurface.ts`, the same check as the push nudge);
+  a pending card gets a dated entry at its `waitingFrom`. Check in opens
+  `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is
+  waiting from the server (`coming-back/use-linked-card.ts`), never from the link.
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
   midnight flip waits for the next write there. Glance gets no size, so one layout
   serves small and medium, and its dark mode follows the system theme only when it

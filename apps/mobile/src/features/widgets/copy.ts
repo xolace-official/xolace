@@ -11,6 +11,12 @@ export const WIDGET_COPY = {
 		headline: "Your first day starts here",
 		short: "Start here",
 	},
+	followUp: {
+		action: "Check in",
+		detail: "Whenever you're ready.",
+		/** Presence only: the words every public surface may show (ADR 0005). */
+		waiting: "A check-in is waiting",
+	},
 	streak: (day: number) => `Day ${day}`,
 	vent: "Vent",
 } as const;

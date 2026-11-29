@@ -12,14 +12,17 @@ import {
 	widgetTimeline,
 } from "./widget-model";
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 /** Monday 5 January 2026, noon UTC. */
 const NOON_UTC = Date.UTC(2026, 0, 5, 12);
 const VENT = "xolace://voice-vent?from=widget";
 
 const snapshot = (
-	streak: Partial<WidgetSnapshot["streak"]> = {}
+	streak: Partial<WidgetSnapshot["streak"]> = {},
+	followUp: WidgetSnapshot["followUp"] = null
 ): WidgetSnapshot => ({
+	followUp,
 	streak: {
 		current: 0,
 		daysShowedUp: 0,
@@ -77,6 +80,91 @@ describe("the quick action", () => {
 			expect(payload.actionUrl).toBe(VENT);
 			expect(payload.url).toBe(VENT);
 		}
+	});
+});
+
+type FollowUp = NonNullable<WidgetSnapshot["followUp"]>;
+const CARD_ID = "k57abc123def" as FollowUp["cardId"];
+const CHECK_IN = "xolace://check-in?cardId=k57abc123def&from=widget";
+const WORDS = "Your last session sounded heavy. How's it sitting now?";
+
+const waiting = (fields: Partial<FollowUp> = {}): FollowUp => ({
+	cardId: CARD_ID,
+	waitingFrom: NOON_UTC - HOUR,
+	...fields,
+});
+
+describe("a waiting follow-up (#953)", () => {
+	it("takes priority over the streak fact, in the card's own words", () => {
+		const payload = nowEntry(
+			snapshot({ current: 6 }, waiting({ cardText: WORDS }))
+		);
+		expect(payload.kind).toBe("follow-up");
+		expect(payload.headline).toBe(WORDS);
+		// Too long for a small widget to hold whole: it says a check-in waits.
+		expect(payload.headlineShort).toBe("A check-in is waiting");
+	});
+
+	it("says only that a check-in is waiting when the server sent no words", () => {
+		const payload = nowEntry(snapshot({ current: 6 }, waiting()));
+		expect(payload.kind).toBe("follow-up");
+		expect(payload.headline).toBe("A check-in is waiting");
+		expect(payload.headlineShort).toBe("A check-in is waiting");
+	});
+
+	it("offers Check in, opening that card from the widget, as does a tap anywhere", () => {
+		for (const followUp of [waiting(), waiting({ cardText: WORDS })]) {
+			const payload = nowEntry(snapshot({}, followUp));
+			expect(payload.actionLabel).toBe("Check in");
+			expect(payload.actionUrl).toBe(CHECK_IN);
+			expect(payload.url).toBe(CHECK_IN);
+		}
+	});
+
+	it("waits until the app would show the card", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 2 }, waiting({ waitingFrom: NOON_UTC + 3 * HOUR })),
+			NOON_UTC
+		);
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			NOON_UTC,
+			NOON_UTC + 3 * HOUR,
+			Date.UTC(2026, 0, 6),
+		]);
+		expect(entries.map((e) => e.payload.kind)).toEqual([
+			"fact",
+			"follow-up",
+			"follow-up",
+		]);
+		expect(entries[0].payload.actionUrl).toBe(VENT);
+	});
+
+	it("shows at once when its wait began after the app got the snapshot", () => {
+		const entries = widgetTimeline(
+			snapshot({}, waiting({ waitingFrom: NOON_UTC + 30 * MINUTE })),
+			NOON_UTC + HOUR,
+			NOON_UTC
+		);
+		expect(entries[0].date.getTime()).toBe(NOON_UTC + HOUR);
+		expect(entries[0].payload.kind).toBe("follow-up");
+	});
+
+	it("still leads after midnight", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 4, showedUpToday: true }, waiting()),
+			NOON_UTC
+		);
+		expect(entries.map((e) => e.payload.headline)).toEqual([
+			"A check-in is waiting",
+			"A check-in is waiting",
+		]);
+	});
+
+	it("gone from the snapshot (answered or dismissed), the streak fact is back", () => {
+		const payload = nowEntry(snapshot({ current: 6 }, null));
+		expect(payload.kind).toBe("fact");
+		expect(payload.headline).toBe("Day 6");
+		expect(payload.actionUrl).toBe(VENT);
 	});
 });
 
@@ -183,6 +271,8 @@ describe("the payload allowlist", () => {
 			snapshot(),
 			snapshot({ current: 9, daysShowedUp: 30, showedUpToday: true }),
 			snapshot({ daysShowedUp: 2, timezone: "Asia/Tokyo" }),
+			snapshot({ current: 3 }, waiting()),
+			snapshot({}, waiting({ cardText: WORDS, waitingFrom: NOON_UTC + HOUR })),
 		].flatMap((s) => widgetTimeline(s, NOON_UTC).map((e) => e.payload)),
 	];
 

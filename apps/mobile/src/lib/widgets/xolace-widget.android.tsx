@@ -31,6 +31,8 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 		environment.colorScheme === "dark"
 			? props.palette.dark
 			: props.palette.light;
+	// A follow-up's headline may be a sentence (the card's own words).
+	const isFollowUp = props.kind === "follow-up";
 
 	return (
 		<Button {...{ url: props.url }} modifiers={[fillMaxSize()]}>
@@ -53,8 +55,8 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 				<Spacer modifiers={[height(4)]} />
 				<Text
 					color={colors.foreground}
-					maxLines={2}
-					style={{ fontSize: 24, fontWeight: "bold" }}
+					maxLines={isFollowUp ? 3 : 2}
+					style={{ fontSize: isFollowUp ? 18 : 24, fontWeight: "bold" }}
 				>
 					{props.headline}
 				</Text>

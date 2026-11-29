@@ -14,16 +14,18 @@ export type WidgetSnapshot = FunctionReturnType<
 >;
 
 const VENT = widgetLink("voice-vent");
+const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * The widget's timeline from `now` through the next 24 hours: what it shows
  * now, then each moment it must change without the app (iOS draws dated
- * entries on its own; Android uses only the first). Today that's the local
- * midnight, when "showed up today" stops being true.
+ * entries on its own; Android uses only the first). Those moments are the
+ * local midnight, when "showed up today" stops being true, and when a
+ * follow-up starts waiting (a pending card once the app would show it).
  *
  * `receivedAt` is when the app got the snapshot (a fresh query result, so
  * about when the server worked it out). A Convex query doesn't re-run as the
- * clock moves, so a snapshot can be from before a midnight that has since
+ * clock moves, so a snapshot can be from before a moment that has since
  * passed: the moments already behind `now` are dropped and the latest of them
  * is what shows now.
  *
@@ -31,28 +33,31 @@ const VENT = widgetLink("voice-vent");
  * (unless a freeze covers the day, which the snapshot doesn't carry: the
  * widget shows days showed up until the app next opens, never a lost streak).
  *
- * A new headline kind goes in `headline` (the priority order lives there), and
- * a new time it flips (the 18:00 streak-at-risk check) adds an entry here.
+ * A new headline kind goes in `payloadFor` (the priority order lives there),
+ * and a new time it flips (the 18:00 streak-at-risk check) adds a moment here.
  */
 export function widgetTimeline(
 	snapshot: WidgetSnapshot,
 	now: number,
 	receivedAt = now
 ): WidgetTimelineEntry[] {
-	const { streak } = snapshot;
-	const midnight = nextLocalMidnight(receivedAt, streak.timezone);
-	const afterMidnight: WidgetSnapshot = {
-		...snapshot,
-		streak: {
-			...streak,
-			current: streak.showedUpToday ? streak.current : 0,
-			showedUpToday: false,
-		},
-	};
-	const moments: WidgetTimelineEntry[] = [
-		{ date: new Date(receivedAt), payload: payloadFor(snapshot) },
-		{ date: new Date(midnight), payload: payloadFor(afterMidnight) },
-	];
+	const midnight = nextLocalMidnight(receivedAt, snapshot.streak.timezone);
+	const waitingFrom = snapshot.followUp?.waitingFrom;
+	const times = [receivedAt, midnight];
+	if (
+		waitingFrom !== undefined &&
+		waitingFrom > receivedAt &&
+		waitingFrom <= receivedAt + DAY &&
+		waitingFrom !== midnight
+	) {
+		times.push(waitingFrom);
+	}
+	const moments: WidgetTimelineEntry[] = times
+		.sort((a, b) => a - b)
+		.map((at) => ({
+			date: new Date(at),
+			payload: payloadFor(snapshotAt(snapshot, at, midnight)),
+		}));
 	const passed = moments.filter((moment) => moment.date.getTime() <= now);
 	const current = passed.at(-1) ?? moments[0];
 	return [
@@ -61,9 +66,48 @@ export function widgetTimeline(
 	];
 }
 
-function payloadFor(snapshot: WidgetSnapshot): WidgetPayload {
+/** The snapshot as it stands at `at`: past midnight, or before a follow-up waits. */
+function snapshotAt(
+	snapshot: WidgetSnapshot,
+	at: number,
+	midnight: number
+): WidgetSnapshot {
+	const { followUp, streak } = snapshot;
 	return {
-		...headline(snapshot),
+		followUp: followUp && at >= followUp.waitingFrom ? followUp : null,
+		streak:
+			at >= midnight
+				? {
+						...streak,
+						current: streak.showedUpToday ? streak.current : 0,
+						showedUpToday: false,
+					}
+				: streak,
+	};
+}
+
+/**
+ * What the widget says and offers. The priority order (#950): a waiting
+ * follow-up, then a showing-up fact.
+ */
+function payloadFor(snapshot: WidgetSnapshot): WidgetPayload {
+	const { followUp } = snapshot;
+	if (followUp) {
+		const checkIn = widgetLink("check-in", { cardId: followUp.cardId });
+		return {
+			actionLabel: C.followUp.action,
+			actionUrl: checkIn,
+			detail: C.followUp.detail,
+			// The card's own words only when the server sent them (ADR 0005).
+			headline: followUp.cardText ?? C.followUp.waiting,
+			headlineShort: C.followUp.waiting,
+			kind: "follow-up",
+			palette: WIDGET_PALETTE,
+			url: checkIn,
+		};
+	}
+	return {
+		...factHeadline(snapshot),
 		actionLabel: C.vent,
 		actionUrl: VENT,
 		kind: "fact",
@@ -74,8 +118,8 @@ function payloadFor(snapshot: WidgetSnapshot): WidgetPayload {
 
 type Headline = Pick<WidgetPayload, "headline" | "headlineShort" | "detail">;
 
-/** What the widget says: with nothing waiting, a showing-up fact. */
-function headline({ streak }: WidgetSnapshot): Headline {
+/** With nothing waiting, a showing-up fact. */
+function factHeadline({ streak }: WidgetSnapshot): Headline {
 	const detail = streak.showedUpToday ? C.detail.showedUp : C.detail.open;
 	if (streak.current > 0) {
 		const day = C.streak(streak.current);

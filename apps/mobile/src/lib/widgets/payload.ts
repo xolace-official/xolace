@@ -11,8 +11,11 @@ import { APP_SCHEME } from "../app-scheme";
  * a payload carries any other. Add a key here and to that test together.
  */
 export type WidgetPayload = {
-	/** Which layout the widget draws: a headline Xolace chose, or signed out. */
-	kind: "fact" | "neutral";
+	/**
+	 * Which layout the widget draws: a showing-up fact, a waiting follow-up
+	 * (its headline may be a sentence, the card's own words), or signed out.
+	 */
+	kind: "fact" | "follow-up" | "neutral";
 	/** The full headline (medium widget). */
 	headline: string;
 	/** The short headline (small widget, later the lock screen). */
@@ -77,8 +80,16 @@ export const WIDGET_PALETTE: WidgetPayload["palette"] = {
  * A link into the app, tagged `from=widget` so opens from a widget can be
  * told apart. `path` is a route without its leading slash; "" is the app root.
  */
-export const widgetLink = (path: string) =>
-	`${APP_SCHEME}://${path}?from=widget`;
+export function widgetLink(
+	path: string,
+	params: Record<string, string> = {}
+): string {
+	// No URLSearchParams: this also runs where the widget gallery is built.
+	const query = Object.entries({ ...params, from: "widget" })
+		.map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+		.join("&");
+	return `${APP_SCHEME}://${path}?${query}`;
+}
 
 /** Before the app has ever run (and in the widget gallery): a welcome, nothing personal. */
 export function welcomePayload(): WidgetPayload {

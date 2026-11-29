@@ -22,7 +22,8 @@ import { XOLACE_WIDGET_KIND } from "./widget-kind";
  * can use only its props, the environment and @expo/ui, nothing it imports or
  * closes over. Small: the short headline, and the whole widget opens the quick
  * action (small widgets can't hold links). Medium: the full headline, a quiet
- * line, and the quick action as its own link.
+ * line, and the quick action as its own link. A follow-up's headline may be a
+ * sentence (the card's own words), so it draws smaller, over more lines.
  */
 function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 	"use no memo";
@@ -33,6 +34,7 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 			? props.palette.dark
 			: props.palette.light;
 	const isSmall = environment.widgetFamily === "systemSmall";
+	const isFollowUp = props.kind === "follow-up";
 
 	const brand = (
 		<Text
@@ -82,10 +84,13 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 				<Spacer minLength={0} />
 				<Text
 					modifiers={[
-						font({ textStyle: "title", weight: "bold" }),
+						font({
+							textStyle: isFollowUp ? "title3" : "title",
+							weight: "bold",
+						}),
 						foregroundStyle(colors.foreground),
-						lineLimit(2),
-						minimumScaleFactor(0.5),
+						lineLimit(isFollowUp ? 3 : 2),
+						minimumScaleFactor(isFollowUp ? 0.7 : 0.5),
 					]}
 				>
 					{props.headlineShort}
@@ -112,10 +117,14 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 				<Spacer minLength={0} />
 				<Text
 					modifiers={[
-						font({ textStyle: "largeTitle", weight: "bold" }),
+						font(
+							isFollowUp
+								? { textStyle: "title3", weight: "semibold" }
+								: { textStyle: "largeTitle", weight: "bold" }
+						),
 						foregroundStyle(colors.foreground),
-						lineLimit(2),
-						minimumScaleFactor(0.5),
+						lineLimit(isFollowUp ? 3 : 2),
+						minimumScaleFactor(isFollowUp ? 0.7 : 0.5),
 					]}
 				>
 					{props.headline}
