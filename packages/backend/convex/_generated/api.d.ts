@@ -386,6 +386,7 @@ import type * as talk_time from "../talk/time.js";
 import type * as talk_transcript from "../talk/transcript.js";
 import type * as talk_turns from "../talk/turns.js";
 import type * as talkDemo_demo from "../talkDemo/demo.js";
+import type * as testing_reset from "../testing/reset.js";
 import type * as understanding from "../understanding.js";
 import type * as users from "../users.js";
 import type * as vent from "../vent.js";
@@ -778,6 +779,7 @@ declare const fullApi: ApiFromModules<{
   "talk/transcript": typeof talk_transcript;
   "talk/turns": typeof talk_turns;
   "talkDemo/demo": typeof talkDemo_demo;
+  "testing/reset": typeof testing_reset;
   understanding: typeof understanding;
   users: typeof users;
   vent: typeof vent;
