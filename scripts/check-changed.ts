@@ -91,7 +91,7 @@ const CI_ONLY = [
 	"tests that are not siblings of a changed file (full `turbo run test`)",
 	"Convex codegen drift (`convex codegen` + `git diff --exit-code`)",
 	"production builds (next build, expo/EAS, tauri)",
-	"web/admin Playwright E2E and mobile argent flows",
+	"web/admin Playwright E2E and mobile Argent E2E (`bun run e2e` in apps/mobile)",
 	"live evals for convex/ai/**",
 	"bun audit and the semantic PR title check",
 ] as const;

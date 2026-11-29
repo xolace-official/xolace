@@ -1,4 +1,4 @@
-executionPrerequisite: Xolace dev build signed in, dev library manifest ingested (bun scripts/library/ingest.ts), no sheet open
+executionPrerequisite: Xolace dev build signed in and onboarded (open xolace://e2e-sign-in?onboarded=1), dev library manifest ingested (bun scripts/library/ingest.ts), no sheet open
 steps:
   - echo: Verbatim — publisher in the header, its licence line after the body, no View sources row
   - tool: open-url

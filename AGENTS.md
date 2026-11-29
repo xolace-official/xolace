@@ -198,7 +198,9 @@ that fails before the fix and passes after. State what the simulator **can't** p
 microphone and voice, purchases, push, native auth sheets.
 
 **Mobile on a simulator:** use the argent MCP tools. `describe` (or
-`debugger-component-tree`) before every tap; never guess coordinates. Stop the
+`debugger-component-tree`) before every tap; never guess coordinates. Sign in with
+`xolace://e2e-sign-in?reset=1&onboarded=1` (dev builds), never a person's account; E2E
+tests and how to write them: `docs/testing/mobile-e2e.md`. Stop the
 simulator sessions you started when done (scope the stop to your devices; an unscoped
 stop kills other agents' sessions).
 

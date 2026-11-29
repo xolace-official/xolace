@@ -58,7 +58,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 | Unit + Convex | `bun run test` (`turbo run test --affected`) | convex-test (edge-runtime), pure TS logic, RN logic with mocks. Offline. Includes a **security suite**. | every PR (GitHub Actions) |
 | Local Convex integration | `bun run test:local` | against a local backend; refuses to run against cloud deployments | local, nightly |
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the **E2E Convex deployment**, reset and seeded first | PRs touching web, admin or backend |
-| Mobile E2E (blocking) | the existing `.argent/flows` | **E2E build** on a simulator | PRs touching mobile or backend (EAS Workflow) |
+| Mobile E2E | `bun run e2e` in `apps/mobile` (`.argent/e2e`) | a dev client or the **`e2e` build** on a simulator; see `docs/testing/mobile-e2e.md` | locally now; PRs touching mobile or backend once CI lands |
 | Mobile E2E (exploratory) | an argent agent run with a goal built from the PR title, body and changed files | same build; **never blocks the PR**, only reports | same PRs |
 | Live evals | `test:evals:*` | model behaviour (intensity, talk) | PRs touching `convex/ai/**` |
 
@@ -93,7 +93,7 @@ Never point tests or scripts at the production Convex deployment.
 
 Not built yet; this section will describe them once they land:
 
-- **Mobile:** EAS Workflows in `.eas/workflows/` with a fingerprint check on PRs (labels native changes), OTA updates for JS-only changes, and store builds when native code changes. Mobile E2E builds and argent flows run there too.
+- **Mobile:** EAS Workflows in `.eas/workflows/` with a fingerprint check on PRs (labels native changes), OTA updates for JS-only changes, and store builds when native code changes. Mobile E2E builds will run there too; the Argent tests run on a GitHub macOS runner (`docs/testing/mobile-e2e.md`).
 - **Backend:** `convex deploy` from a single place, always before any client deploy, so backend changes stay compatible with shipped mobile builds.
 - **Desktop:** tag-triggered `tauri build` with the updater.
 - **Release notes:** the format and where they live will be documented here with the release pipeline.

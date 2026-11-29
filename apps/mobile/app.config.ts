@@ -18,6 +18,8 @@ function requireEnv(name: string, value: string | undefined): string {
 const IS_DEV = process.env.APP_VARIANT === "development";
 const IS_PREVIEW = process.env.APP_VARIANT === "preview";
 const IS_PRODUCTION = !(IS_DEV || IS_PREVIEW);
+// The `e2e` build profile (eas.json): a Release simulator build for the E2E suite.
+const IS_E2E = process.env.EXPO_PUBLIC_E2E === "1";
 
 assertProductionEnvironment();
 
@@ -355,6 +357,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 	slug: "xolace",
 	updates: {
 		url: "https://u.expo.dev/9b49d23b-d85c-48c9-84a4-db117b864dd3",
+		// E2E builds never take an OTA, so the bundle under test is the one built.
+		// Spread only there: a new key on every build would change prod's fingerprint.
+		...(IS_E2E ? { enabled: false } : {}),
 	},
 	userInterfaceStyle: "automatic",
 	version: "1.17.0",

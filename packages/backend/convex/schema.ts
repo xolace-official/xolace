@@ -3617,7 +3617,13 @@ export default defineSchema({
 			v.literal("deleted"),
 			v.literal("purging")
 		),
-		authProvider: v.union(v.literal("apple"), v.literal("google")),
+		// "email" is the Clerk test-email sign-in that dev and E2E builds use
+		// (apps/mobile/src/features/first-run/e2e); store builds only send apple/google.
+		authProvider: v.union(
+			v.literal("apple"),
+			v.literal("google"),
+			v.literal("email")
+		),
 
 		// The verified Clerk user id (identity.subject, "user_..."), set server-side
 		// from the JWT — never the client. Not their email. Not their name.

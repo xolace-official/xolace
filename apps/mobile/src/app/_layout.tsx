@@ -80,6 +80,9 @@ Settings.preloadPresets([
 export { RouteError as ErrorBoundary } from "@/components/shared/route-error";
 
 const NO_HEADER = { headerShown: false };
+// The test sign-in (xolace://e2e-sign-in) exists only in dev clients and the `e2e`
+// build profile. Outside the groups, so it opens whatever the gate shows.
+const TEST_BUILD = __DEV__ || process.env.EXPO_PUBLIC_E2E === "1";
 const ROOT_SCREEN_OPTIONS = { animation: "none", headerShown: false } as const;
 
 function useRootSheet() {
@@ -194,6 +197,9 @@ const AppContent = () => {
 					<Stack.Screen name="(cant-reach)" options={NO_HEADER} />
 				</Stack.Protected>
 				<Stack.Screen name="update" options={rootSheet} />
+				<Stack.Protected guard={TEST_BUILD}>
+					<Stack.Screen name="e2e-sign-in" options={NO_HEADER} />
+				</Stack.Protected>
 			</Stack>
 		</>
 	);

@@ -273,6 +273,11 @@ Steps 4c, 4d, 4e and 4f can run in parallel. 4f needs only 4b's role claim, not 
 
 ## 5. Testing and E2E
 
+> **Status (2026-11-29), mobile E2E local slice done:** Argent 0.35 tests in
+> `apps/mobile/.argent/e2e` (`bun run e2e`), the deep-link test sign-in, `testing.reset.resetMe`,
+> the `e2e` EAS profile. CI (EAS build + GitHub macOS runner) and the dedicated E2E deployment
+> are next. Where this section and the build differ, `docs/testing/mobile-e2e.md` is current.
+
 ### 5.1 Tiers
 
 These become the table in CONTRIBUTING.md.
@@ -283,17 +288,17 @@ These become the table in CONTRIBUTING.md.
 | Unit + Convex | `bun run test` (`turbo run test --affected`) | convex-test (edge-runtime), pure TS logic, RN logic with mocks. Offline. Includes a **security suite** (see 5.3). | every PR (GitHub Actions) |
 | Local Convex integration | `bun run test:local` | against a local backend; refuses to run against cloud deployments (the convex-credits guard) | local, nightly |
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the **E2E Convex deployment**, reset and seeded first | PRs touching web, admin or backend |
-| Mobile E2E (blocking) | the 17 existing `.argent/flows` | **E2E build** (5.2) on a simulator | PRs touching mobile or backend (EAS Workflow) |
+| Mobile E2E (blocking) | `apps/mobile/.argent/e2e` (`bun run e2e`) | **E2E build** (5.2) on a simulator | PRs touching mobile or backend (EAS build, GitHub macOS runner) |
 | Mobile E2E (exploratory) | an argent agent run with a goal built from the PR title, body and changed files | same build; **never blocks the PR**, only reports | same PRs |
 | Live evals | `test:evals:*` | model behaviour (intensity, talk) | PRs touching `convex/ai/**` |
 
 ### 5.2 Mobile E2E build (from clarity and amber)
 
 - **Separate `e2e` EAS profile.** It's a Release simulator build, not the dev client, with these settings:
-  - `APP_VARIANT=preview` and `EXPO_PUBLIC_E2E=1`
+  - `APP_VARIANT=development` (the `.dev` bundle id the tests launch) and `EXPO_PUBLIC_E2E=1`
   - **expo-updates disabled**, so an OTA can't swap the bundle under test
   - pointed at the dev Clerk instance and the **E2E Convex deployment**
-- **Test sign-in uses no password.** A `testID="e2e-sign-in"` button appears only in E2E builds that use a `pk_test_` Clerk key. It signs in a `+clerk_test` email with Clerk's fixed test code `424242`, so no password is ever shipped in the bundle. If the config is wrong, a `testID="e2e-config-error"` screen shows, and that counts as a harness failure, not an app bug.
+- **Test sign-in uses no password.** A deep link, `xolace://e2e-sign-in` (built as a link rather than the planned button, so it works from any state), exists only in dev and E2E builds that use a `pk_test_` Clerk key. It signs in a `+clerk_test` email with Clerk's fixed test code `424242`, so no password is ever shipped in the bundle. If the config is wrong, a `testID="e2e-config-error"` screen shows, and that counts as a harness failure, not an app bug.
 - **Production guard.** `assertProductionEnvironment()` runs in `apps/mobile/app.config.ts`, and an equivalent runs in the Next build. The production build fails if any of these hold:
   - an `E2E`, seed or mock flag is set
   - the Clerk key isn't `pk_live_`
@@ -309,7 +314,7 @@ These become the table in CONTRIBUTING.md.
 ### 5.3 Backend state for E2E
 
 - **A dedicated E2E Convex deployment.** E2E never shares the dev deployment or a shared account.
-- **Test-only Convex functions.** `packages/backend/convex/testing.ts` holds internal mutations `seedUser`, `resetUser` and `seedContent`. They are idempotent, built from fixed IDs and a seeded random generator, and keyed to the test identity. They **refuse to run** unless the Convex env var `E2E_ENABLED=1` is set, which is true only on that deployment.
+- **Test-only Convex functions.** *(Built so far: `convex/testing/reset.ts`, `resetMe`, which the app's test sign-in calls with `reset=1`; `onboarded=1` uses the real intake save. Seeding content is still to come.)* `packages/backend/convex/testing.ts` holds internal mutations `seedUser`, `resetUser` and `seedContent`. They are idempotent, built from fixed IDs and a seeded random generator, and keyed to the test identity. They **refuse to run** unless the Convex env var `E2E_ENABLED=1` is set, which is true only on that deployment.
 - **How tests call them.** Playwright's `globalSetup` and the argent flows' setup step call these through `convex run`. Each run starts from a known state, with no cleanup after.
 - **Security suite in convex-test** (from clarity's `test-security`):
   - one user can't read or change another user's data (`withIdentity`)

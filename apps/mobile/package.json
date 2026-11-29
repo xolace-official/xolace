@@ -9,6 +9,7 @@
     "android:preview": "APP_VARIANT=preview expo run:android",
     "check-types": "tsc --noEmit",
     "dev": "expo start --clear",
+    "e2e": "argent e2e run .argent/e2e --platform ios",
     "ios": "expo run:ios",
     "ios:dev": "APP_VARIANT=development expo run:ios",
     "ios:preview": "APP_VARIANT=preview expo run:ios",

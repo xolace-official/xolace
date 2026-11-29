@@ -8,7 +8,7 @@
 | Unit + Convex | `bun run test` (`turbo run test --affected` in CI) | convex-test (edge-runtime), pure TS logic, RN logic with mocks, the security suite. Offline | every PR |
 | Local Convex integration | `bun run test:local` | a local backend; refuses to run against cloud deployments | local, nightly |
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the E2E deployment, reset and seeded first | PRs touching web, admin or backend |
-| Mobile E2E (blocking) | `.argent/flows` | the E2E simulator build | PRs touching mobile or backend (EAS Workflow) |
+| Mobile E2E | `bun run e2e` in `apps/mobile` (`.argent/e2e`, Argent 0.35) | a dev client or the `e2e` build on a simulator, signed in through `xolace://e2e-sign-in` | locally now; PRs touching mobile or backend once CI lands |
 | Mobile E2E (exploratory) | argent agent run from the PR title/body/diff | same build; reports, never blocks | same PRs |
 | Live evals | `test:evals:*` | model behavior (intensity, talk, letters check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`) |
 
@@ -41,9 +41,11 @@ exists, say in the PR that the tier was not run.
 - Test behavior through public interfaces, not internals. No `.only`/`.skip` committed.
 - Convex: `convex-test` with `t.withIdentity(...)` for auth paths; never hit a cloud
   deployment from unit tests.
-- Mobile E2E: prefer adding a `testID` over vision-only assertions. Test sign-in uses
-  the passwordless `e2e-sign-in` button (E2E builds with a `pk_test_` key only); no
-  passwords in bundles, no shared test accounts.
+- Mobile E2E (`docs/testing/mobile-e2e.md`): select by `testID`; add one rather than
+  match text or coordinates. Sign in with `xolace://e2e-sign-in?reset=1` (add
+  `&onboarded=1` to land on Today): a Clerk `+clerk_test` address with the fixed code,
+  dev and `e2e` builds with a `pk_test_` key only. No real account, no password in the
+  bundle. After a navigation, wait for something only the new screen has.
 
 ## Proof in PRs
 

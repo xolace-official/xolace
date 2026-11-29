@@ -58,7 +58,7 @@ export function TodayScreen({ pill, revealed = true }: Props) {
 	});
 
 	return (
-		<View className="flex-1 bg-background">
+		<View className="flex-1 bg-background" testID="today-screen">
 			{late && focused ? <StatusBar style="light" /> : null}
 			{/*
 				The tab bar finds its scroll view only through this marker: Today sits in a stack

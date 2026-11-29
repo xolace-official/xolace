@@ -1,6 +1,9 @@
 import { isCancellation } from "./sign-in-errors";
 
 export type AuthProvider = "apple" | "google";
+/** Every way `runSignIn` can sign in: the two seat buttons, plus the email code
+ * that only the dev/E2E test sign-in uses (`e2e/`). */
+export type SignInProvider = AuthProvider | "email";
 export type SignInOutcome = "signed-in" | "cancelled" | "failed";
 
 export const HOLD_MS = 8000;
@@ -82,22 +85,22 @@ type ClerkFlow = {
 	signUp?: { createdUserId?: string | null } | null;
 };
 
-export type SignInDeps = {
+export type SignInDeps<P extends SignInProvider = AuthProvider> = {
 	hold: SeatHold;
 	isSignedIn: () => boolean;
 	signOut: () => Promise<unknown>;
-	start: (provider: AuthProvider) => Promise<ClerkFlow>;
+	start: (provider: P) => Promise<ClerkFlow>;
 	getOrCreate: (args: {
-		authProvider: AuthProvider;
+		authProvider: P;
 		authProviderAccountId: string;
 	}) => Promise<unknown>;
-	signedIn: (provider: AuthProvider, isNewUser: boolean) => void;
-	failed: (provider: AuthProvider, error: unknown) => void;
+	signedIn: (provider: P, isNewUser: boolean) => void;
+	failed: (provider: P, error: unknown) => void;
 };
 
-export async function runSignIn(
-	provider: AuthProvider,
-	deps: SignInDeps
+export async function runSignIn<P extends SignInProvider>(
+	provider: P,
+	deps: SignInDeps<P>
 ): Promise<SignInOutcome> {
 	try {
 		// A stale Clerk session (never validated by Convex) makes the SSO flow throw
