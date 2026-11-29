@@ -4,30 +4,18 @@ import { useMutation } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/store/store";
-import { createSeatHold, runSignIn, type SeatHold } from "../sign-in-flow";
+import { runSignIn, type SeatHold } from "../sign-in-flow";
 import { emailCodeSession } from "./email-code-session";
+import { createTestHold } from "./test-hold";
 
 export type E2ESignInState =
 	| { phase: "signing" }
 	| { phase: "signed-in" }
 	| { phase: "failed"; message: string };
 
-const schedule = (run: () => void, ms: number) => {
-	const id = setTimeout(run, ms);
-	return () => clearTimeout(id);
-};
-
 const describe = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
-/**
- * Signs `email` (a Clerk test address) in as soon as it mounts, through the same
- * `runSignIn` as the seat buttons: the seat hold, then `users.getOrCreate`. The root
- * guard then moves on to intake or the tabs by itself. With `reset`, the account is
- * detached first (`testing.reset.resetMe`, E2E_ENABLED deployments only), so the
- * sign-in lands as a brand-new user. Dev and E2E builds only (`e2e-access.ts`); no
- * analytics, since these are test accounts.
- */
 export type E2ESignInOptions = {
 	/** Start the account over first (`testing.reset.resetMe`). */
 	reset: boolean;
@@ -38,6 +26,14 @@ export type E2ESignInOptions = {
 /** The name a test account gets when `onboarded` finishes its intake. */
 const E2E_DISPLAY_NAME = "Agent";
 
+/**
+ * Signs `email` (a Clerk test address) in as soon as it mounts, through the same
+ * `runSignIn` as the seat buttons, with its own seat hold (`test-hold.ts`), then
+ * `users.getOrCreate`. The root guard then moves on to intake or the tabs by itself. With `reset`, the account is
+ * detached first (`testing.reset.resetMe`, E2E_ENABLED deployments only), so the
+ * sign-in lands as a brand-new user. Dev and E2E builds only (`e2e-access.ts`); no
+ * analytics, since these are test accounts.
+ */
 export function useE2ESignIn(
 	email: string,
 	{ reset, onboarded }: E2ESignInOptions
@@ -61,7 +57,7 @@ export function useE2ESignIn(
 	const started = useRef<string | null>(null);
 
 	useEffect(() => {
-		const seat = createSeatHold({ schedule, setAccountPending, setSeatHeld });
+		const seat = createTestHold({ setAccountPending, setSeatHeld });
 		hold.current = seat;
 		return () => seat.dispose();
 	}, [setAccountPending, setSeatHeld]);
