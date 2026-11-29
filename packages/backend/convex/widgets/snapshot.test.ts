@@ -7,11 +7,17 @@
  * today" judged on the server's UTC day instead of the user's, a day only a
  * zero-weight action touched counted as showing up, or a lapsed streak hiding
  * the days showed up the widget falls back to.
+ *
+ * #953: the waiting follow-up. The leak that matters most: card text from an
+ * acute, escalation-derived or domain-naming card reaching the phone, where
+ * the widget could draw it on the home screen (ADR 0005, exception 1).
  */
+import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { ActivityActionType } from "../streaks/activityLog";
-import { expectCode } from "../test/fixtures.helpers";
+import { expectCode, seedSession } from "../test/fixtures.helpers";
 import {
 	asNewUser,
 	asUnauthed,
@@ -22,7 +28,8 @@ import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** Monday 5 January 2026, noon UTC. */
 const BASE = Date.UTC(2026, 0, 5, 12);
@@ -76,6 +83,7 @@ describe("widgets.snapshot.get (#952)", () => {
 	it("a brand-new user has nothing to show yet", async () => {
 		const user = await asNewUser();
 		expect(await snapshotOf(user)).toEqual({
+			followUp: null,
 			streak: {
 				current: 0,
 				daysShowedUp: 0,
@@ -162,5 +170,140 @@ describe("widgets.snapshot.get (#952)", () => {
 			daysShowedUp: 2,
 			showedUpToday: true,
 		});
+	});
+});
+
+const CARD_TEXT = "Your last session sounded heavy. How's it sitting now?";
+let workflowSeq = 0;
+
+async function seedCard(
+	user: SeededUser,
+	fields: Partial<Doc<"follow_up_cards">> = {}
+): Promise<Id<"follow_up_cards">> {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		state: "completed",
+	});
+	workflowSeq += 1;
+	return await user.root.run((ctx) =>
+		ctx.db.insert("follow_up_cards", {
+			cardText: CARD_TEXT,
+			createdAt: BASE - 10 * HOUR,
+			emotionalProfileId: user.profileId,
+			escalationDerived: false,
+			readyAt: BASE - HOUR,
+			sessionId,
+			status: "ready",
+			tier: "standard",
+			workflowId: `wf_widget_${workflowSeq}` as WorkflowId,
+			...fields,
+		})
+	);
+}
+
+describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
+	it.each(["standard", "elevated"] as const)(
+		"a %s card shows its own words",
+		async (tier) => {
+			const user = await asNewUser();
+			const cardId = await seedCard(user, { tier });
+			expect((await snapshotOf(user)).followUp).toEqual({
+				cardId,
+				cardText: CARD_TEXT,
+				waitingFrom: BASE - HOUR,
+			});
+		}
+	);
+
+	it.each<[string, Partial<Doc<"follow_up_cards">>]>([
+		["an acute card", { escalationDerived: true, tier: "acute" }],
+		["an acute card not from an escalation", { tier: "acute" }],
+		[
+			"an escalation-derived standard card",
+			{ escalationDerived: true, tier: "standard" },
+		],
+		[
+			"an escalation-derived elevated card",
+			{ escalationDerived: true, tier: "elevated" },
+		],
+		["a card naming a compounding domain", { compoundingDomain: "work" }],
+	])("%s never sends its card text", async (_, fields) => {
+		const user = await asNewUser();
+		const cardId = await seedCard(user, fields);
+		const snapshot = await snapshotOf(user);
+		expect(snapshot.followUp).toEqual({ cardId, waitingFrom: BASE - HOUR });
+		expect(JSON.stringify(snapshot)).not.toContain("sounded heavy");
+		expect(JSON.stringify(snapshot)).not.toMatch(/work/i);
+	});
+
+	it("a shown card still unanswered is waiting from its first showing", async () => {
+		const user = await asNewUser();
+		const cardId = await seedCard(user, {
+			firstShownAt: BASE - 2 * HOUR,
+			shownAt: BASE - 30 * MINUTE,
+			status: "shown",
+		});
+		expect((await snapshotOf(user)).followUp).toEqual({
+			cardId,
+			cardText: CARD_TEXT,
+			waitingFrom: BASE - 2 * HOUR,
+		});
+	});
+
+	it.each([
+		["standard", 8 * HOUR],
+		["acute", 30 * MINUTE],
+	] as const)(
+		"a pending %s card starts waiting once the app would show it",
+		async (tier, gap) => {
+			const user = await asNewUser();
+			const cardId = await seedCard(user, {
+				createdAt: BASE - 20 * MINUTE,
+				readyAt: undefined,
+				status: "pending",
+				tier,
+			});
+			expect((await snapshotOf(user)).followUp).toMatchObject({
+				cardId,
+				waitingFrom: BASE - 20 * MINUTE + gap,
+			});
+		}
+	);
+
+	it.each(["resolved", "expired", "superseded"] as const)(
+		"a %s card isn't waiting",
+		async (status) => {
+			const user = await asNewUser();
+			await seedCard(user, { status, userResponse: "lighter" });
+			expect((await snapshotOf(user)).followUp).toBeNull();
+		}
+	);
+
+	it("a shown card past its 3-day wait isn't waiting", async () => {
+		const user = await asNewUser();
+		await seedCard(user, {
+			firstShownAt: BASE - 4 * DAY,
+			shownAt: BASE - 4 * DAY,
+			status: "shown",
+		});
+		expect((await snapshotOf(user)).followUp).toBeNull();
+	});
+
+	// "dismissed" is what old builds still send when the card is closed.
+	it.each(["lighter", "dismissed"] as const)(
+		"resolving the card (%s) takes it off the widget",
+		async (response) => {
+			const user = await asNewUser();
+			const cardId = await seedCard(user, { shownAt: BASE, status: "shown" });
+			await user.t.mutation(api.followUps.resolveCard, { cardId, response });
+			expect((await snapshotOf(user)).followUp).toBeNull();
+		}
+	);
+
+	it("never shows another user's follow-up", async () => {
+		const first = await asNewUser(1);
+		const second = await asNewUser(2, first.root);
+		const cardId = await seedCard(second);
+		expect((await snapshotOf(first)).followUp).toBeNull();
+		expect((await snapshotOf(second)).followUp?.cardId).toBe(cardId);
 	});
 });

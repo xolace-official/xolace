@@ -29,6 +29,7 @@ import {
 	spendStretch,
 } from "./compounding/stretches";
 import { deleteResponsesForCard } from "./followUpResponses";
+import { cardTextIsPublic } from "./followUps/publicSurface";
 import { resolveCardCore, userResponseValidator } from "./followUps/resolve";
 import { requireAuth } from "./lib/auth";
 import {
@@ -457,8 +458,9 @@ const MAX_NUDGES_PER_CARD = 10;
 /**
  * Nudge a still-pending card through the outreach layer, which decides whether
  * and where (#764): the toggle, quiet window, escalation hold and channel are
- * all its gates. Acute tier sends a recency-anchored, wound-free body; the
- * cardText is in-app only.
+ * all its gates. Acute tier sends a recency-anchored, wound-free body; other
+ * cards send their text only when `cardTextIsPublic` allows (ADR 0005), else
+ * the tier's generic line.
  *
  * Args unchanged, so sleeping workflows keep calling it. The nudge number in
  * the dedupe key comes from the card's earlier nudges, not an arg.
@@ -471,13 +473,14 @@ export const sendFollowUpNudge = internalMutation({
 			return null;
 		}
 
-		// A card naming a compounding domain stays in-app: the lock screen isn't private.
-		const body =
-			card.tier === "acute"
-				? ACUTE_NUDGE_BODY
-				: card.compoundingDomain
-					? fallbackFollowUpCard(card.tier)
-					: card.cardText;
+		// The lock screen isn't private (ADR 0005): an acute, escalation-derived
+		// or domain-naming card's text stays in-app.
+		let body = card.cardText;
+		if (card.tier === "acute") {
+			body = ACUTE_NUDGE_BODY;
+		} else if (!cardTextIsPublic(card)) {
+			body = fallbackFollowUpCard(card.tier);
+		}
 
 		const earlier = await ctx.db
 			.query("outreach")
