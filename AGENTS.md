@@ -108,6 +108,23 @@ Put a dependency in the package that uses it; shared versions come from the root
 - **offline**: the user's device has no internet: mobile data off or out of range,
   airplane mode, no Wi-Fi. Being offline means Xolace can't be reached either, but
   Xolace being unreachable while the device has internet is not being offline.
+- **widget**: Xolace on the user's home screen or lock screen. It shows one
+  **headline** and one **quick action**. Not a channel: what it shows is not outreach
+  and has no delivery; removing the widget is the opt-out.
+- **headline**: what a widget says right now. Either Xolace speaking first (a
+  follow-up waiting, an unopened letter, a streak not yet kept today, a new
+  achievement) or, when it has nothing to say, a showing-up fact. Avoid "prompt"
+  and "nudge" for it.
+- **quick action**: a widget's one-tap way into the app. Every widget has one, in
+  every state; it follows the headline unless the widget is pinned.
+- **pinned widget**: a widget the user set to always show one thing (a showing-up
+  fact or today's quote), with a quick action they pick, instead of letting Xolace
+  choose its headline. Not a pinned badge, which is a badge the user put on their
+  profile row.
+- **public surface**: anywhere someone other than the user may see what Xolace
+  shows: widgets, the lock screen, notification previews. Telegram counts too, at
+  a stricter bar, since its history outlives the lock screen. Not a **surface**
+  (something that ships).
 
 ## Hit every surface
 
