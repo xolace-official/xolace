@@ -3,8 +3,8 @@
  * B19: the daily quote push, driven through its sweep (the cron's target)
  * with the real outreach layer, rate limiter and workpool, and
  * `sendPushToProfile` mocked. What can go wrong: a push for a quote not made
- * yet, or already open; a personalised quote's words on the lock screen or in
- * Telegram; the quiet window or the crisis hold ignored, or a held send
+ * yet, or already open; a personalised quote's words in Telegram, or missing
+ * from the push; the quiet window or the crisis hold ignored, or a held send
  * counted against the person; the backoff stepping at the wrong count, not
  * starting over when a quote is opened, or pausing without its one last line;
  * a migrated opt-in lost, or a declined one turned back on; a channel taking
@@ -316,19 +316,16 @@ describe("the push", () => {
 		});
 	});
 
-	it("keeps a personalised quote's words off the lock screen and out of Telegram", async () => {
+	it("sends a personalised quote's opening words in the push but keeps them out of Telegram", async () => {
 		h.plus = true;
 		const user = await subscribed();
-		const sessionQuote = await seedQuote(
-			user,
-			0,
-			"session",
-			"What you named on Tuesday is still worth naming."
-		);
+		const words = "What you named on Tuesday is still worth naming.";
+		const sessionQuote = await seedQuote(user, 0, "session", words);
 		await morning(user, 0);
 		expect(h.pushes[0]?.notification).toMatchObject({
-			body: DAILY_QUOTE_COPY.personal,
+			body: `“${openingWords(words)}”`,
 			data: { quoteId: sessionQuote, screen: "quotes" },
+			title: DAILY_QUOTE_COPY.title,
 		});
 		const [outreach] = await outreachOf(user);
 		expect(outreach?.variants).toEqual({
