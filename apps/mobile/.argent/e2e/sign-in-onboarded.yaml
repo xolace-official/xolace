@@ -1,0 +1,18 @@
+# A brand-new test account with intake already done (`onboarded=1` saves it
+# through the real intake.v2.complete), so the run lands on Today. The start of
+# any test that needs the tabs; see sign-in.yaml for what each step proves.
+steps:
+  - echo: Any start state, signed in or out
+  - launch: com.xolaceincorg.xolace.dev
+  - await: { idle: true }
+  - tool: open-url
+    args:
+      url: xolace://e2e-sign-in?reset=1&onboarded=1
+  - await: { visible: { id: e2e-sign-in-screen } }
+  - await: { hidden: { id: e2e-sign-in-screen }, timeout: 30000 }
+  - await: { visible: { id: today-screen }, timeout: 15000 }
+  - assert: { hidden: { id: intake-begin } }
+  # A new account's "Joined Xolace" badge arrives over Today; close it.
+  - await: { visible: { id: arrival-close }, timeout: 15000 }
+  - tap: { id: arrival-close }
+  - await: { hidden: { id: arrival-close } }

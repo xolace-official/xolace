@@ -1,6 +1,6 @@
 # Lantern sources QA (#470): every reuse value in every reading mode.
 # Replay: argent flow run lantern-sources-qa --device <booted sim udid>
-executionPrerequisite: Xolace dev build signed in on the home screen, dev library manifest ingested (bun scripts/library/ingest.ts), no reader open
+executionPrerequisite: Xolace dev build signed in and onboarded (open xolace://e2e-sign-in?onboarded=1) on Today, dev library manifest ingested (bun scripts/library/ingest.ts), no reader open
 steps:
   - echo: "Classic — the app's own theme"
   - tool: open-url

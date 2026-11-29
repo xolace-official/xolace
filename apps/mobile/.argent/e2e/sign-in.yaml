@@ -1,0 +1,18 @@
+# Signs an agent in with no human, through the dev/E2E test sign-in
+# (xolace://e2e-sign-in, docs/testing/mobile-e2e.md). `reset=1` starts the Clerk
+# test address's account over, so every run lands on intake as a brand-new user.
+# Needs E2E_ENABLED=1 on the Convex deployment the build talks to.
+#
+# Copy the first five steps to start any test as a fresh, signed-in user.
+steps:
+  - echo: Any start state, signed in or out
+  - launch: com.xolaceincorg.xolace.dev
+  - await: { idle: true }
+  - tool: open-url
+    args:
+      url: xolace://e2e-sign-in?reset=1
+  # Seen before it goes, so the intake check below can't pass on a stale screen.
+  - await: { visible: { id: e2e-sign-in-screen } }
+  - await: { hidden: { id: e2e-sign-in-screen }, timeout: 30000 }
+  - await: { visible: { id: intake-begin }, timeout: 15000 }
+  - assert: { visible: { id: intake-founder-letter } }

@@ -1,4 +1,4 @@
-executionPrerequisite: Xolace dev build (__DEV__, so Dev tools render) signed in to the dev account, DEV_TOOLS_ENABLED on the dev deployment, on any screen with no composer or sheet open.
+executionPrerequisite: Xolace dev build (__DEV__, so Dev tools render) signed in and onboarded (open xolace://e2e-sign-in?onboarded=1), DEV_TOOLS_ENABLED on the dev deployment, on any screen with no composer or sheet open.
 steps:
   - echo: Seed a ready standard follow-up card (replaces any active card)
   - tool: open-url

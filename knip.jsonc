@@ -26,6 +26,9 @@
       "ignoreIssues": {
         "src/components/ui/**": ["exports", "types"]
       },
+      // Installed globally, not a devDependency (its optional deps pull in
+      // Electron and node-pty): docs/testing/mobile-e2e.md.
+      "ignoreBinaries": ["argent"],
       "ignoreDependencies": [
         // Peer dependencies of stream-chat-react-native-core (stream-chat-expo).
         "@op-engineering/op-sqlite",

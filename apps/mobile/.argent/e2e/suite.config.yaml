@@ -1,0 +1,8 @@
+# `bun run e2e` runs these standalone tests (each starts with `launch:` and signs
+# in through xolace://e2e-sign-in). The other files here are fragments: they need
+# dev tools or the library ingest and run on an agent's request (their
+# executionPrerequisite says what). Add a standalone test to this list.
+continueOnFailure: true
+tests:
+  - sign-in
+  - sign-in-onboarded
