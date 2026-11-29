@@ -6,7 +6,8 @@ import {
 	beginWidgetSession,
 	writeWidgetTimeline,
 } from "@/lib/widgets/widget-store";
-import { type WidgetSnapshot, widgetTimeline } from "./widget-model";
+import type { WidgetSnapshot } from "./widget-headline";
+import { widgetTimeline } from "./widget-model";
 
 type Received = { snapshot: WidgetSnapshot; at: number };
 

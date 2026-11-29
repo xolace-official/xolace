@@ -1,10 +1,14 @@
 /** Every string the widget model writes into a widget headline or action. */
 export const WIDGET_COPY = {
+	achievement: {
+		action: "See it",
+		detail: "A new badge is yours.",
+		short: "New badge",
+	},
 	daysShowedUp: (days: number) =>
 		days === 1 ? "1 day showed up" : `${days} days showed up`,
 	daysShowedUpShort: (days: number) => (days === 1 ? "1 day" : `${days} days`),
 	detail: {
-		open: "Today's still open.",
 		showedUp: "You showed up today.",
 	},
 	firstDay: {
@@ -17,6 +21,20 @@ export const WIDGET_COPY = {
 		/** Presence only: the words every public surface may show (ADR 0005). */
 		waiting: "A check-in is waiting",
 	},
+	/** Only that a letter came, never its words. */
+	letter: {
+		action: "Read it",
+		detail: "Read it whenever you like.",
+		headline: "A letter came for you",
+		short: "A letter for you",
+	},
 	streak: (day: number) => `Day ${day}`,
+	/** From 18:00, a streak today hasn't kept yet. Gentle: no countdown, no loss. */
+	streakAtRisk: {
+		action: "Sit for a minute",
+		detail: (day: number) => `A ${day}-day streak so far.`,
+		headline: "Still time to show up today",
+		short: "Still time today",
+	},
 	vent: "Vent",
 } as const;

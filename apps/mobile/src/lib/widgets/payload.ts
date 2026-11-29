@@ -12,10 +12,19 @@ import { APP_SCHEME } from "../app-scheme";
  */
 export type WidgetPayload = {
 	/**
-	 * Which layout the widget draws: a showing-up fact, a waiting follow-up
-	 * (its headline may be a sentence, the card's own words), or signed out.
+	 * Which headline this is, in the priority order (#950): a waiting
+	 * follow-up (its headline may be a sentence, the card's own words), an
+	 * unopened letter, a streak not kept yet after 18:00, a new badge, a
+	 * showing-up fact; or signed out. Layouts draw a fact or neutral headline
+	 * large and every other kind as a sentence.
 	 */
-	kind: "fact" | "follow-up" | "neutral";
+	kind:
+		| "follow-up"
+		| "letter"
+		| "streak-at-risk"
+		| "achievement"
+		| "fact"
+		| "neutral";
 	/** The full headline (medium widget). */
 	headline: string;
 	/** The short headline (small widget, later the lock screen). */

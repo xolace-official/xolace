@@ -6,11 +6,8 @@ import {
 	type WidgetPayload,
 } from "@/lib/widgets/payload";
 import { WIDGET_COPY as C } from "./copy";
-import {
-	nextLocalMidnight,
-	type WidgetSnapshot,
-	widgetTimeline,
-} from "./widget-model";
+import type { WidgetSnapshot } from "./widget-headline";
+import { widgetTimeline } from "./widget-model";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -20,12 +17,17 @@ const VENT = "xolace://voice-vent?from=widget";
 
 const snapshot = (
 	streak: Partial<WidgetSnapshot["streak"]> = {},
-	followUp: WidgetSnapshot["followUp"] = null
+	followUp: WidgetSnapshot["followUp"] = null,
+	more: Partial<Pick<WidgetSnapshot, "achievement" | "letter">> = {}
 ): WidgetSnapshot => ({
+	achievement: null,
 	followUp,
+	letter: null,
+	...more,
 	streak: {
 		current: 0,
 		daysShowedUp: 0,
+		freezeCoversToday: false,
 		showedUpToday: false,
 		timezone: "UTC",
 		...streak,
@@ -60,11 +62,12 @@ describe("the streak headline", () => {
 		expect(payload.headlineShort).toBe(C.firstDay.short);
 	});
 
-	it("says whether today already counts", () => {
+	it("says when today already counts, and nothing before 18:00 when it doesn't", () => {
 		expect(nowEntry(snapshot({ current: 2, showedUpToday: true })).detail).toBe(
 			C.detail.showedUp
 		);
-		expect(nowEntry(snapshot({ current: 2 })).detail).toBe(C.detail.open);
+		expect(nowEntry(snapshot({ current: 2 })).detail).toBe("");
+		expect(nowEntry(snapshot({ daysShowedUp: 3 })).detail).toBe("");
 	});
 });
 
@@ -91,6 +94,7 @@ const WORDS = "Your last session sounded heavy. How's it sitting now?";
 const waiting = (fields: Partial<FollowUp> = {}): FollowUp => ({
 	cardId: CARD_ID,
 	waitingFrom: NOON_UTC - HOUR,
+	waitingUntil: NOON_UTC + 3 * 24 * HOUR,
 	...fields,
 });
 
@@ -123,7 +127,10 @@ describe("a waiting follow-up (#953)", () => {
 
 	it("waits until the app would show the card", () => {
 		const entries = widgetTimeline(
-			snapshot({ current: 2 }, waiting({ waitingFrom: NOON_UTC + 3 * HOUR })),
+			snapshot(
+				{ current: 2, showedUpToday: true },
+				waiting({ waitingFrom: NOON_UTC + 3 * HOUR })
+			),
 			NOON_UTC
 		);
 		expect(entries.map((e) => e.date.getTime())).toEqual([
@@ -179,7 +186,7 @@ describe("the timeline", () => {
 			Date.UTC(2026, 0, 6),
 		]);
 		expect(entries[0].payload.detail).toBe(C.detail.showedUp);
-		expect(entries[1].payload.detail).toBe(C.detail.open);
+		expect(entries[1].payload.detail).toBe("");
 		expect(entries[1].payload.headline).toBe("Day 4");
 	});
 
@@ -189,7 +196,7 @@ describe("the timeline", () => {
 			NOON_UTC
 		);
 		expect(entries[0].payload.headline).toBe("Day 4");
-		expect(entries[1].payload.headline).toBe(C.daysShowedUp(9));
+		expect(entries.at(-1)?.payload.headline).toBe(C.daysShowedUp(9));
 	});
 
 	it("uses the user's midnight, not UTC's", () => {
@@ -210,7 +217,18 @@ describe("the timeline", () => {
 			NOON_UTC
 		);
 		expect(entries.map((e) => e.date.getTime())).toEqual([nextMorning]);
-		expect(entries[0].payload.detail).toBe(C.detail.open);
+		expect(entries[0].payload.detail).toBe("");
+	});
+
+	it("covers no more than the next 24 hours, but for the midnight closing a tomorrow evening", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 2, showedUpToday: true }),
+			EVENING_UTC
+		);
+		const beyond = entries.filter(
+			(e) => e.date.getTime() - EVENING_UTC > 24 * HOUR
+		);
+		expect(beyond.map((e) => e.date.getTime())).toEqual([Date.UTC(2026, 0, 7)]);
 	});
 
 	it("covers no more than the next 24 hours", () => {
@@ -223,33 +241,289 @@ describe("the timeline", () => {
 	});
 });
 
-describe("nextLocalMidnight", () => {
+type Letter = NonNullable<WidgetSnapshot["letter"]>;
+type Achievement = NonNullable<WidgetSnapshot["achievement"]>;
+const LETTER: Letter = { letterId: "j97letter1" as Letter["letterId"] };
+const READ_IT = "xolace://letters/read/j97letter1?from=widget";
+const BADGE: Achievement = {
+	achievementId: "streak-10",
+	art: { fallback: false, thumbhash: null, url: "https://example.test/b.webp" },
+	id: "n17badge1" as Achievement["id"],
+	title: "10-day streak",
+};
+const SEE_IT = "xolace://achievements?open=streak-10&from=widget";
+const SIT = "xolace://sit-with-this?from=widget";
+/** 19:00 UTC on Monday 5 January: past 18:00 for a UTC user. */
+const EVENING_UTC = Date.UTC(2026, 0, 5, 19);
+const at = (hour: number) => Date.UTC(2026, 0, 5, hour);
+
+describe("an unopened letter (#954)", () => {
+	it("leads over the streak, saying only that a letter came", () => {
+		const payload = nowEntry(
+			snapshot({ current: 6, showedUpToday: true }, null, { letter: LETTER })
+		);
+		expect(payload.kind).toBe("letter");
+		expect(payload.headline).toBe(C.letter.headline);
+		expect(payload.headlineShort).toBe(C.letter.short);
+	});
+
+	it("offers Read it, opening that letter from the widget, as does a tap anywhere", () => {
+		const payload = nowEntry(snapshot({}, null, { letter: LETTER }));
+		expect(payload.actionLabel).toBe("Read it");
+		expect(payload.actionUrl).toBe(READ_IT);
+		expect(payload.url).toBe(READ_IT);
+	});
+
+	it("comes after a waiting follow-up", () => {
+		const payload = nowEntry(snapshot({}, waiting(), { letter: LETTER }));
+		expect(payload.kind).toBe("follow-up");
+	});
+});
+
+describe("a streak not kept yet today, after 18:00 (#954)", () => {
+	it("speaks up at 18:00 local with a one-minute sit", () => {
+		const entries = widgetTimeline(snapshot({ current: 4 }), NOON_UTC);
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			NOON_UTC,
+			at(18),
+			Date.UTC(2026, 0, 6),
+		]);
+		const evening = entries[1].payload;
+		expect(evening.kind).toBe("streak-at-risk");
+		expect(evening.headline).toBe(C.streakAtRisk.headline);
+		expect(evening.headlineShort).toBe(C.streakAtRisk.short);
+		expect(evening.detail).toBe(C.streakAtRisk.detail(4));
+		expect(evening.actionLabel).toBe("Sit for a minute");
+		expect(evening.actionUrl).toBe(SIT);
+		expect(evening.url).toBe(SIT);
+	});
+
+	it("is what shows when the app writes after 18:00", () => {
+		expect(nowEntry(snapshot({ current: 4 }), EVENING_UTC).kind).toBe(
+			"streak-at-risk"
+		);
+	});
+
+	it("never comes once today counts", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 4, showedUpToday: true }),
+			NOON_UTC
+		);
+		expect(entries.map((e) => e.date.getTime())).not.toContain(at(18));
+		expect(
+			nowEntry(snapshot({ current: 4, showedUpToday: true }), EVENING_UTC).kind
+		).toBe("fact");
+	});
+
+	it("never comes without a streak going", () => {
+		const entries = widgetTimeline(snapshot({ daysShowedUp: 9 }), NOON_UTC);
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			NOON_UTC,
+			Date.UTC(2026, 0, 6),
+		]);
+		expect(nowEntry(snapshot({ daysShowedUp: 9 }), EVENING_UTC).kind).toBe(
+			"fact"
+		);
+	});
+
+	it("comes tomorrow evening for a streak today kept, then closes that day", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 4, daysShowedUp: 9, showedUpToday: true }),
+			EVENING_UTC
+		);
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			EVENING_UTC,
+			Date.UTC(2026, 0, 6),
+			Date.UTC(2026, 0, 6, 18),
+			// Past the 24 hours, so the last entry never speaks for a day that's over.
+			Date.UTC(2026, 0, 7),
+		]);
+		expect(entries.map((e) => e.payload.kind)).toEqual([
+			"fact",
+			"fact",
+			"streak-at-risk",
+			"fact",
+		]);
+		// No write since: tomorrow didn't count, so the streak has lapsed.
+		expect(entries[3].payload.headline).toBe(C.daysShowedUp(9));
+	});
+
+	it("uses the user's 18:00, not UTC's", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 2, timezone: "America/New_York" }),
+			NOON_UTC
+		);
+		// 18:00 EST is 23:00 UTC; midnight EST is 05:00 UTC.
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			NOON_UTC,
+			at(23),
+			Date.UTC(2026, 0, 6, 5),
+		]);
+		expect(entries[1].payload.kind).toBe("streak-at-risk");
+	});
+
+	it("comes after a letter, and before a new badge", () => {
+		expect(
+			nowEntry(snapshot({ current: 4 }, null, { letter: LETTER }), EVENING_UTC)
+				.kind
+		).toBe("letter");
+		expect(
+			nowEntry(
+				snapshot({ current: 4 }, null, { achievement: BADGE }),
+				EVENING_UTC
+			).kind
+		).toBe("streak-at-risk");
+	});
+});
+
+describe("a new achievement (#954)", () => {
+	it("names the badge over the streak fact, with See it", () => {
+		const payload = nowEntry(
+			snapshot({ current: 6, showedUpToday: true }, null, {
+				achievement: BADGE,
+			})
+		);
+		expect(payload.kind).toBe("achievement");
+		expect(payload.headline).toBe("10-day streak");
+		expect(payload.headlineShort).toBe(C.achievement.short);
+		expect(payload.actionLabel).toBe("See it");
+		expect(payload.actionUrl).toBe(SEE_IT);
+		expect(payload.url).toBe(SEE_IT);
+	});
+
+	it("comes after a letter", () => {
+		expect(
+			nowEntry(snapshot({}, null, { achievement: BADGE, letter: LETTER })).kind
+		).toBe("letter");
+	});
+});
+
+describe("the priority order (#950)", () => {
+	it("follow-up, letter, streak at risk, new badge, then the fact", () => {
+		const everything = { achievement: BADGE, letter: LETTER };
+		const kinds = [
+			snapshot({ current: 4 }, waiting(), everything),
+			snapshot({ current: 4 }, null, everything),
+			snapshot({ current: 4 }, null, { achievement: BADGE }),
+			snapshot({ current: 4, showedUpToday: true }, null, {
+				achievement: BADGE,
+			}),
+			snapshot({ current: 4, showedUpToday: true }),
+		].map((s) => nowEntry(s, EVENING_UTC).kind);
+		expect(kinds).toEqual([
+			"follow-up",
+			"letter",
+			"streak-at-risk",
+			"achievement",
+			"fact",
+		]);
+	});
+
+	it("every headline has its quick action, a from=widget link, and a tap goes there too", () => {
+		const everyKind = [
+			snapshot({ current: 4 }, waiting()),
+			snapshot({}, null, { letter: LETTER }),
+			snapshot({ current: 4 }),
+			snapshot({}, null, { achievement: BADGE }),
+			snapshot({ daysShowedUp: 2 }),
+		].map((s) => nowEntry(s, EVENING_UTC));
+		expect(everyKind.map((p) => [p.kind, p.actionLabel, p.actionUrl])).toEqual([
+			["follow-up", "Check in", CHECK_IN],
+			["letter", "Read it", READ_IT],
+			["streak-at-risk", "Sit for a minute", SIT],
+			["achievement", "See it", SEE_IT],
+			["fact", "Vent", VENT],
+		]);
+		for (const payload of everyKind) {
+			expect(payload.actionUrl).toMatch(/[?&]from=widget$/);
+			expect(payload.url).toBe(payload.actionUrl);
+		}
+	});
+});
+
+describe("a freeze covering today (#954)", () => {
+	it("keeps the streak past midnight, never dropping to days showed up", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 4, daysShowedUp: 9, freezeCoversToday: true }),
+			NOON_UTC
+		);
+		expect(entries.at(-1)?.payload.headline).toBe("Day 4");
+	});
+});
+
+describe("a follow-up that stops waiting (#954)", () => {
+	it("leaves the widget when its wait ends, and the streak is back", () => {
+		const entries = widgetTimeline(
+			snapshot(
+				{ current: 4, showedUpToday: true },
+				waiting({ waitingUntil: NOON_UTC + 2 * HOUR })
+			),
+			NOON_UTC
+		);
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			NOON_UTC,
+			NOON_UTC + 2 * HOUR,
+			Date.UTC(2026, 0, 6),
+		]);
+		expect(entries.map((e) => e.payload.kind)).toEqual([
+			"follow-up",
+			"fact",
+			"fact",
+		]);
+	});
+
+	it("never shows one whose wait ended before the write", () => {
+		const payload = nowEntry(
+			snapshot({}, waiting({ waitingUntil: NOON_UTC - HOUR }))
+		);
+		expect(payload.kind).toBe("fact");
+	});
+});
+
+describe("across a DST change (#954)", () => {
 	const NY = "America/New_York";
 
-	it("lands on midnight across the spring-forward day", () => {
+	it("flips at local midnight and 18:00 on the spring-forward day", () => {
 		// 12:00 EDT on Sunday 8 March 2026, the day clocks went forward.
-		expect(nextLocalMidnight(Date.UTC(2026, 2, 8, 16), NY)).toBe(
-			Date.UTC(2026, 2, 9, 4)
+		const noonEdt = Date.UTC(2026, 2, 8, 16);
+		const entries = widgetTimeline(
+			snapshot({ current: 3, daysShowedUp: 5, timezone: NY }),
+			noonEdt
 		);
-		// 12:00 EST on Saturday 7 March: the next midnight is still EST.
-		expect(nextLocalMidnight(Date.UTC(2026, 2, 7, 17), NY)).toBe(
-			Date.UTC(2026, 2, 8, 5)
-		);
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			noonEdt,
+			Date.UTC(2026, 2, 8, 22),
+			Date.UTC(2026, 2, 9, 4),
+		]);
+		expect(entries.map((e) => e.payload.kind)).toEqual([
+			"fact",
+			"streak-at-risk",
+			"fact",
+		]);
+		expect(entries[2].payload.headline).toBe(C.daysShowedUp(5));
 	});
 
-	it("lands on midnight across the fall-back day", () => {
-		// 12:00 EDT on Saturday 31 October: midnight is still EDT.
-		expect(nextLocalMidnight(Date.UTC(2026, 9, 31, 16), NY)).toBe(
-			Date.UTC(2026, 10, 1, 4)
+	it("flips at local midnight on the fall-back day", () => {
+		// 23:30 EDT on Saturday 31 October; clocks go back at 02:00 Sunday.
+		const lateEdt = Date.UTC(2026, 10, 1, 3, 30);
+		const entries = widgetTimeline(
+			snapshot({ current: 3, showedUpToday: true, timezone: NY }),
+			lateEdt
 		);
-		// 12:00 EST on Sunday 1 November, the day clocks went back.
-		expect(nextLocalMidnight(Date.UTC(2026, 10, 1, 17), NY)).toBe(
-			Date.UTC(2026, 10, 2, 5)
-		);
-	});
-
-	it("treats an unknown timezone as UTC", () => {
-		expect(nextLocalMidnight(NOON_UTC, "Not/AZone")).toBe(Date.UTC(2026, 0, 6));
+		// Midnight is still EDT (04:00 UTC); Sunday's 18:00 and the midnight
+		// closing it are EST (23:00 and 05:00 UTC).
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			lateEdt,
+			Date.UTC(2026, 10, 1, 4),
+			Date.UTC(2026, 10, 1, 23),
+			Date.UTC(2026, 10, 2, 5),
+		]);
+		expect(entries.map((e) => e.payload.kind)).toEqual([
+			"fact",
+			"fact",
+			"streak-at-risk",
+			"fact",
+		]);
 	});
 });
 
@@ -273,6 +547,9 @@ describe("the payload allowlist", () => {
 			snapshot({ daysShowedUp: 2, timezone: "Asia/Tokyo" }),
 			snapshot({ current: 3 }, waiting()),
 			snapshot({}, waiting({ cardText: WORDS, waitingFrom: NOON_UTC + HOUR })),
+			snapshot({ current: 4 }, null, { achievement: BADGE, letter: LETTER }),
+			snapshot({ current: 4 }, null, { achievement: BADGE }),
+			snapshot({ current: 4, freezeCoversToday: true }),
 		].flatMap((s) => widgetTimeline(s, NOON_UTC).map((e) => e.payload)),
 	];
 
@@ -292,6 +569,12 @@ describe("the payload allowlist", () => {
 					[...WIDGET_PALETTE_KEYS].sort()
 				);
 			}
+		}
+	});
+
+	it("never carries the badge art or the snapshot's ids beyond the links", () => {
+		for (const payload of payloads) {
+			expect(JSON.stringify(payload)).not.toContain("example.test");
 		}
 	});
 

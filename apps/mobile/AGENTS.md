@@ -413,17 +413,26 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   unchanged ones. Every Clerk sign-out goes through `clearingWidget(signOut)`, which
   draws the neutral "Open Xolace" first; a new sign-out site must too. The host also
   clears on unmount, which covers a session Clerk ends by itself (revoked, expired)
-  but only after the switch, so it is the safety net, not the path. At local midnight
-  the timeline drops "showed up today" and, if today didn't count, the streak (a
-  freeze isn't in the snapshot, so a covered day shows days showed up until the next
-  write).
-- **A waiting follow-up** leads over the streak (#953). The server decides whether its
-  card text may show (`followUps/publicSurface.ts`, the same check as the push nudge);
-  a pending card gets a dated entry at its `waitingFrom`. Check in opens
+  but only after the switch, so it is the safety net, not the path.
+- **Headlines, in priority order** (`payloadFor` in `widget-headline.ts`), each with one
+  quick action whose link carries `from=widget`: a waiting follow-up (Check in), an
+  unopened letter (Read it, `/letters/read/<id>`, never its words), a streak not kept
+  yet after 18:00 local (Sit for a minute, the standalone `/sit-with-this`), a new
+  badge (See it, `/achievements?open=<id>`), then the showing-up fact (Vent). The
+  fact's quiet line says only "You showed up today."; nothing before then.
+- **Dated entries** (`widgetTimeline`; wall-clock helpers in `widget-clock.ts`): the
+  local midnight (today stops counting; a streak today didn't keep lapses unless
+  `freezeCoversToday`), 18:00 when a streak is going and today doesn't count, and a
+  follow-up's `waitingFrom` and `waitingUntil`, all within 24 hours. Tomorrow's 18:00
+  brings the midnight that closes it, so iOS never ends on a day that's over. A
+  freeze is known only for today: past a second midnight the widget shows days
+  showed up, never a lost streak.
+- **A waiting follow-up** (#953): the server decides whether its card text may show
+  (`followUps/publicSurface.ts`, the same check as the push nudge). Check in opens
   `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is
   waiting from the server (`coming-back/use-linked-card.ts`), never from the link.
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
-  midnight flip waits for the next write there. Glance gets no size, so one layout
+  18:00 and midnight flips wait for the next write there. Glance gets no size, so one layout
   serves small and medium, and its dark mode follows the system theme only when it
   redraws. Only a `Button` is tappable; its `url` comes from our patch.
 - **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
