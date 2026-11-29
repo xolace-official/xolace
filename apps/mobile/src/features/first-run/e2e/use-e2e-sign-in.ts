@@ -3,6 +3,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
+import { clearingWidget } from "@/lib/widgets/widget-store";
 import { useAppStore } from "@/store/store";
 import { runSignIn, type SeatHold } from "../sign-in-flow";
 import { emailCodeSession } from "./email-code-session";
@@ -44,7 +45,9 @@ export function useE2ESignIn(
 	const { signIn: clerkSignIn } = useSignIn();
 	const { signUp } = useSignUp();
 	const { setActive } = useClerk();
-	const { isLoaded, isSignedIn, signOut } = useAuth();
+	const auth = useAuth();
+	const { isLoaded, isSignedIn } = auth;
+	const signOut = clearingWidget(auth.signOut);
 	const getOrCreate = useMutation(api.users.getOrCreate);
 	const resetMe = useMutation(api.testing.reset.resetMe);
 	const completeIntake = useMutation(api.intake.v2.complete);

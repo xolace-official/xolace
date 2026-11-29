@@ -1,0 +1,48 @@
+import { api } from "@xolace/backend/api";
+import { useQuery } from "convex/react";
+import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
+import {
+	beginWidgetSession,
+	writeWidgetTimeline,
+} from "@/lib/widgets/widget-store";
+import { type WidgetSnapshot, widgetTimeline } from "./widget-model";
+
+type Received = { snapshot: WidgetSnapshot; at: number };
+
+/**
+ * Keeps the home-screen widget on the signed-in user's snapshot: writes when
+ * what it draws changes, and again when the app leaves the foreground, so the
+ * widget carries the newest timeline while the app sleeps. Signing out goes
+ * through `clearingWidget`, which clears the widget before Clerk's sign-out.
+ */
+export function useWidgetSync() {
+	const snapshot = useQuery(api.widgets.snapshot.get);
+	const received = useRef<Received | null>(null);
+
+	useEffect(() => {
+		beginWidgetSession();
+	}, []);
+
+	useEffect(() => {
+		if (!snapshot) {
+			return;
+		}
+		const now = Date.now();
+		received.current = { at: now, snapshot };
+		writeWidgetTimeline(widgetTimeline(snapshot, now)).catch(() => undefined);
+	}, [snapshot]);
+
+	useEffect(() => {
+		const subscription = AppState.addEventListener("change", (state) => {
+			const last = received.current;
+			if (state === "active" || !last) {
+				return;
+			}
+			writeWidgetTimeline(widgetTimeline(last.snapshot, Date.now(), last.at), {
+				force: true,
+			}).catch(() => undefined);
+		});
+		return () => subscription.remove();
+	}, []);
+}

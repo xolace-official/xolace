@@ -386,6 +386,53 @@ the foreground, not by the minute like the prototype's clock.
   A preset played straight from a tap belongs in the `preloadPresets` list in
   `src/app/_layout.tsx`.
 
+## Home-screen widget
+
+One widget kind, `"Xolace"` (`XOLACE_WIDGET_KIND`, `src/lib/widgets/widget-kind.ts`), on
+`expo-widgets` (pinned exact) through `app.config.ts`. Never rename the kind: placed
+widgets are keyed by it. The extension (`<bundle id>.ExpoWidgetsTarget`) and App Group
+(`group.<bundle id>`) come from each variant's bundle id there and nowhere else; EAS
+provisions both on the next build. Spec: #950, rules for what it may show: ADR 0005.
+
+- **Layouts** (`src/lib/widgets/xolace-widget.{ios,android}.tsx`) are `'widget'`
+  functions: babel turns them into strings that run in the widget's own runtime, so
+  they use only their props, the environment and `@expo/ui`, and start with
+  `'use no memo'` (React Compiler). Anything they import is evaluated only to build
+  the gallery's first layout, by a Metro config that resolves **relative imports
+  only** (an `@/` import becomes an empty module), hence `payload.ts`'s relative
+  import. `xolace-widget.tsx` is the web/type stub. iOS text stops growing at
+  `accessibility1` (`dynamicTypeSize`): past that a small widget can't fit its headline,
+  so at AX5 it looks the same as at AX1. Links start with `APP_SCHEME`
+  (`src/lib/app-scheme.ts`), the same constant `app.config.ts` registers.
+- **What leaves the app** is `WidgetPayload` (`src/lib/widgets/payload.ts`): display-ready
+  strings and colours only. `widget-model.test.ts` pins the keys; a new key goes in both.
+- **Writing:** `features/widgets/` (a root host, `use-widget-sync.ts`) turns
+  `api.widgets.snapshot.get` into a dated timeline (`widget-model.ts`) and hands it to
+  `src/lib/widgets/widget-store.ts`, which imports `expo-widgets` lazily (dev clients
+  without the module just skip), drops stale writes (generation counter) and skips
+  unchanged ones. Every Clerk sign-out goes through `clearingWidget(signOut)`, which
+  draws the neutral "Open Xolace" first; a new sign-out site must too. The host also
+  clears on unmount, which covers a session Clerk ends by itself (revoked, expired)
+  but only after the switch, so it is the safety net, not the path. At local midnight
+  the timeline drops "showed up today" and, if today didn't count, the streak (a
+  freeze isn't in the snapshot, so a covered day shows days showed up until the next
+  write).
+- **Android:** iOS draws the dated entries itself; Android only shows the first, so the
+  midnight flip waits for the next write there. Glance gets no size, so one layout
+  serves small and medium, and its dark mode follows the system theme only when it
+  redraws. Only a `Button` is tappable; its `url` comes from our patch.
+- **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
+  the Android Button `url` (expo/expo#51766) and resolves the project root through
+  `realpath` for the layout registry (bun's isolated linker symlinks). Bumping
+  `expo-widgets`: `bun patch expo-widgets`, re-apply, `bun patch --commit`, and drop
+  whatever upstream has merged.
+- **Verify:** native change, so a fresh dev build (`APP_VARIANT=development expo prebuild
+  -p ios` / `-p android`, then `expo run:*`). iOS: long-press the home screen › Edit ›
+  Add Widget › Xolace; Android: long-press › Widgets › Xolace. Sign in with the agent
+  link, check small and medium in light, dark and the largest text size, tap the widget
+  and Vent (`?from=widget` in the opened URL), sign out (neutral). Simulators can't
+  prove real-device refresh timing or link-on-tap on a real launcher.
+
 ## Release
 
 - `.eas/workflows/release.yml` (manual/CLI only, no push trigger): fingerprint →
