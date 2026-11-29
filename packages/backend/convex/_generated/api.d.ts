@@ -390,6 +390,7 @@ import type * as testing_reset from "../testing/reset.js";
 import type * as understanding from "../understanding.js";
 import type * as users from "../users.js";
 import type * as vent from "../vent.js";
+import type * as widgets_snapshot from "../widgets/snapshot.js";
 import type * as xolaceChannelNotifications from "../xolaceChannelNotifications.js";
 import type * as xolacerChat from "../xolacerChat.js";
 import type * as xolacers_embed from "../xolacers/embed.js";
@@ -783,6 +784,7 @@ declare const fullApi: ApiFromModules<{
   understanding: typeof understanding;
   users: typeof users;
   vent: typeof vent;
+  "widgets/snapshot": typeof widgets_snapshot;
   xolaceChannelNotifications: typeof xolaceChannelNotifications;
   xolacerChat: typeof xolacerChat;
   "xolacers/embed": typeof xolacers_embed;
