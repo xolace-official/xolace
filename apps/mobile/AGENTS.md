@@ -13,6 +13,8 @@ Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
 - Check: `bun run check:changed` from the root; `bun run check-types` here (incremental:
   a no-change rerun takes seconds; `rm -rf node_modules/.cache/tsc` forces a cold one).
 - Tests: `bun run test` here (vitest, node + RN stubs in `vitest.setup.ts`).
+- E2E: `bun run e2e -- --device <udid>` here (Argent 0.35, `.argent/e2e`). Guide:
+  `docs/testing/mobile-e2e.md`.
 
 ## Boundaries
 
@@ -227,6 +229,16 @@ moves on by itself when Xolace is back, but not while those crisis resources are
 launch load fails offline and its React wrapper never retries, so `ConvexClientProvider`
 remounts `ClerkProvider` (`ClerkLoadRetry`, `clerkRetryDelay`) once Xolace can be reached
 again; `ConnectionProvider` sits above it so the connection model survives the remount.
+
+## Signing in as an agent
+
+Dev and `e2e` builds open `xolace://e2e-sign-in[?reset=1][&onboarded=1]` from any state: it
+signs a Clerk `+clerk_test` address in with the fixed code, through the same `runSignIn` as
+the seat buttons. `reset=1` makes it a brand-new account (needs `E2E_ENABLED=1` on the
+deployment), `onboarded=1` finishes intake so it lands on Today. The route is at the root,
+outside the gate's groups, behind `TEST_BUILD`. Use it whenever a task needs a signed-in
+app; never sign in with a real Apple or Google account. Details and limits:
+`docs/testing/mobile-e2e.md`.
 
 ## The launch cover
 
