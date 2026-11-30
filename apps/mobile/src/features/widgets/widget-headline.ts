@@ -38,7 +38,7 @@ export const streakAtRisk = (streak: Streak) =>
 
 type Headline = Pick<
 	WidgetPayload,
-	"headline" | "headlineShort" | "lockHeadline" | "detail"
+	"eyebrow" | "headline" | "headlineShort" | "lockHeadline" | "detail"
 >;
 /** What the lock screen shows whatever the headline: the showing-up fact. */
 type LockFacts = Pick<
@@ -46,7 +46,10 @@ type LockFacts = Pick<
 	"lockCount" | "lockCountLabel" | "lockInline"
 >;
 /** Xolace's headline and quick action, before what a pinned widget shows. */
-type XolaceChoice = Omit<WidgetPayload, "pinned" | "quickActions" | "week">;
+type XolaceChoice = Omit<
+	WidgetPayload,
+	"pinned" | "quickActions" | "week" | "streak" | "artDirectory"
+>;
 
 function payload(
 	kind: WidgetPayload["kind"],
@@ -74,10 +77,14 @@ export function payloadFor(
 	snapshot: WidgetSnapshot,
 	evening: boolean
 ): WidgetPayload {
+	const { current } = snapshot.streak;
 	return {
 		...chosenFor(snapshot, evening),
+		// The app copies the art and names its folder when it writes the widget.
+		artDirectory: "",
 		pinned: pinnedViews(snapshot),
 		quickActions: quickActions(snapshot),
+		streak: current > 0 ? String(current) : "",
 		week: weekView(snapshot),
 	};
 }
@@ -95,6 +102,7 @@ function chosenFor(snapshot: WidgetSnapshot, evening: boolean): XolaceChoice {
 	if (followUp) {
 		const headline = {
 			detail: C.followUp.detail,
+			eyebrow: C.eyebrow.followUp,
 			// The card's own words only when the server sent them (ADR 0005).
 			headline: followUp.cardText ?? C.followUp.waiting,
 			headlineShort: C.followUp.waiting,
@@ -109,6 +117,7 @@ function chosenFor(snapshot: WidgetSnapshot, evening: boolean): XolaceChoice {
 	if (letter) {
 		const headline = {
 			detail: C.letter.detail,
+			eyebrow: C.eyebrow.letter,
 			headline: C.letter.headline,
 			headlineShort: C.letter.short,
 			lockHeadline: C.letter.headline,
@@ -122,6 +131,7 @@ function chosenFor(snapshot: WidgetSnapshot, evening: boolean): XolaceChoice {
 	if (evening && streakAtRisk(streak)) {
 		const headline = {
 			detail: C.streakAtRisk.detail(streak.current),
+			eyebrow: C.eyebrow.streakAtRisk,
 			headline: C.streakAtRisk.headline,
 			headlineShort: C.streakAtRisk.short,
 			lockHeadline: C.streakAtRisk.headline,
@@ -134,6 +144,7 @@ function chosenFor(snapshot: WidgetSnapshot, evening: boolean): XolaceChoice {
 	if (achievement) {
 		const headline = {
 			detail: C.achievement.detail,
+			eyebrow: C.eyebrow.achievement,
 			headline: achievement.title,
 			headlineShort: C.achievement.short,
 			lockHeadline: C.achievement.lock,
@@ -153,6 +164,8 @@ type ShowingUpFact = {
 	count: string;
 	/** The caption over that number. */
 	countLabel: string;
+	/** The label over the headline: a streak, or days showed up. */
+	eyebrow: string;
 	headline: string;
 	short: string;
 };
@@ -167,6 +180,7 @@ function showingUpFact(streak: Streak): ShowingUpFact | null {
 		return {
 			count: String(streak.current),
 			countLabel: C.lock.day,
+			eyebrow: C.eyebrow.streak,
 			headline: day,
 			short: day,
 		};
@@ -176,6 +190,7 @@ function showingUpFact(streak: Streak): ShowingUpFact | null {
 		return {
 			count: String(days),
 			countLabel: C.lock.days(days),
+			eyebrow: C.eyebrow.daysShowedUp,
 			headline: C.daysShowedUp(days),
 			short: C.daysShowedUpShort(days),
 		};
@@ -195,6 +210,7 @@ function factHeadline(
 	if (!fact) {
 		return {
 			detail,
+			eyebrow: C.eyebrow.daysShowedUp,
 			headline: C.firstDay.headline,
 			headlineShort: C.firstDay.short,
 			lockHeadline: C.firstDay.headline,
@@ -202,6 +218,7 @@ function factHeadline(
 	}
 	return {
 		detail,
+		eyebrow: fact.eyebrow,
 		headline: fact.headline,
 		headlineShort: fact.short,
 		lockHeadline: fact.headline,

@@ -13,6 +13,20 @@ export const WIDGET_COPY = {
 	detail: {
 		showedUp: "You showed up today.",
 	},
+	/**
+	 * The small label over each headline (the frosted widget's eyebrow): what
+	 * kind of thing the headline is, never anything from it.
+	 */
+	eyebrow: {
+		achievement: "New badge",
+		daysShowedUp: "Showing up",
+		followUp: "Check-in",
+		letter: "Letter",
+		name: "Xolace",
+		sparks: "Sparks",
+		streak: "Your streak",
+		streakAtRisk: "Today",
+	},
 	firstDay: {
 		headline: "Your first day starts here",
 		short: "Start here",

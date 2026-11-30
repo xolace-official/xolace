@@ -666,7 +666,9 @@ describe("the payload allowlist", () => {
 		expect([...WIDGET_PAYLOAD_KEYS].sort()).toEqual([
 			"actionLabel",
 			"actionUrl",
+			"artDirectory",
 			"detail",
+			"eyebrow",
 			"headline",
 			"headlineShort",
 			"kind",
@@ -677,6 +679,7 @@ describe("the payload allowlist", () => {
 			"palette",
 			"pinned",
 			"quickActions",
+			"streak",
 			"url",
 			"week",
 		]);
@@ -685,6 +688,7 @@ describe("the payload allowlist", () => {
 	it("pins only to the five settings' things, each drawn from display fields alone (#956)", () => {
 		expect([...PINNED_VIEW_KEYS].sort()).toEqual([
 			"detail",
+			"eyebrow",
 			"headline",
 			"headlineShort",
 			"kind",
@@ -784,6 +788,50 @@ describe("the payload allowlist", () => {
 				expect(value).toMatch(/^#[0-9a-f]{6}$/i);
 			}
 		}
+	});
+});
+
+describe("the eyebrow and the streak chip", () => {
+	it("labels each headline by what it is, never by anything in it", () => {
+		const eyebrows = [
+			snapshot({ current: 3 }, waiting({ cardText: WORDS })),
+			snapshot({ current: 4 }, null, { letter: LETTER }),
+			snapshot({ current: 4 }, null, { achievement: BADGE }),
+			snapshot({ current: 6 }),
+			snapshot({ daysShowedUp: 2 }),
+			snapshot(),
+		].map((s) => nowEntry(s).eyebrow);
+		expect(eyebrows).toEqual([
+			"Check-in",
+			"Letter",
+			"New badge",
+			"Your streak",
+			"Showing up",
+			"Showing up",
+		]);
+		expect(nowEntry(snapshot({ current: 4 }), EVENING_UTC).eyebrow).toBe(
+			"Today"
+		);
+		expect(neutralPayload().eyebrow).toBe("Xolace");
+	});
+
+	it("labels what a pinned widget shows by its thing", () => {
+		const { pinned } = nowEntry(snapshot({ current: 2, daysShowedUp: 5 }));
+		expect(pinned.streak.eyebrow).toBe("Your streak");
+		expect(pinned.daysShowedUp.eyebrow).toBe("Showing up");
+		expect(pinned.sparks.eyebrow).toBe("Sparks");
+		expect(pinned.quote.eyebrow).toBe("Today's quote");
+	});
+
+	it("carries the lit streak's number alone, and nothing while none is lit", () => {
+		expect(nowEntry(snapshot({ current: 12 })).streak).toBe("12");
+		expect(nowEntry(snapshot({ daysShowedUp: 9 })).streak).toBe("");
+		expect(neutralPayload().streak).toBe("");
+	});
+
+	it("leaves the art's folder to the app, which copies the art first", () => {
+		expect(nowEntry(snapshot({ current: 12 })).artDirectory).toBe("");
+		expect(neutralPayload().artDirectory).toBe("");
 	});
 });
 

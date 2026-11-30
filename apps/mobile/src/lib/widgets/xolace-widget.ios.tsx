@@ -1,9 +1,12 @@
 import {
 	AccessoryWidgetBackground,
+	Capsule,
 	Circle,
 	HStack,
 	Image,
 	Link,
+	Rectangle,
+	RoundedRectangle,
 	Spacer,
 	Text,
 	VStack,
@@ -11,34 +14,56 @@ import {
 } from "@expo/ui/swift-ui";
 import {
 	accessibilityElement,
+	accessibilityHidden,
 	accessibilityLabel,
-	background,
-	clipShape,
+	aspectRatio,
 	containerBackground,
 	dynamicTypeSize,
 	font,
 	foregroundStyle,
 	frame,
+	layoutPriority,
 	lineLimit,
 	minimumScaleFactor,
+	offset,
 	padding,
+	resizable,
+	shadow,
 	strokeBorder,
+	widgetAccentedRenderingMode,
 	widgetURL,
 } from "@expo/ui/swift-ui/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
+import type { ReactNode } from "react";
 import { type WidgetPayload, welcomePayload } from "./payload";
 import type { XolaceWidgetConfiguration } from "./widget-configuration";
 import { XOLACE_WIDGET_KIND } from "./widget-kind";
+
+type SymbolName = NonNullable<Parameters<typeof Image>[0]["systemName"]>;
 
 /**
  * The Xolace home-screen widget on iOS (SwiftUI through @expo/ui). This
  * function is turned into a string and runs in the widget's own runtime: it
  * can use only its props, the environment and @expo/ui, nothing it imports or
- * closes over. Small: the short headline, and the whole widget opens the quick
- * action (small widgets can't hold links). Medium: the full headline, a quiet
- * line, and the quick action as its own link. Every headline but a fact or
- * neutral one is a sentence (a follow-up's may be the card's own words), so it
- * draws smaller, over more lines.
+ * closes over.
+ *
+ * The home screen is frosted glass: a soft field of three glows in the
+ * headline's colours (lavender for a check-in, ember for a letter, rose for
+ * the evening streak, gold for a badge, frost for a showing-up fact, dusk for
+ * a quote), and frosted pills and panels over it. No widget can see or blur
+ * the wallpaper, so the glass frosts this field, not what is behind it. Over
+ * the headline an eyebrow says what kind of thing it is, beside the streak.
+ * Flux, the mascot, takes the corner the words leave, in a pose that fits the
+ * headline, from the art the app copies to the App Group (`artDirectory`);
+ * until it has, or where the pose wouldn't read (most small widgets), the
+ * widget draws without Flux. The tinted and clear home screens drop the field
+ * and draw Flux desaturated.
+ *
+ * Small: the short headline, and the whole widget opens the quick action
+ * (small widgets can't hold links). Medium: the full headline, a quiet line,
+ * and the quick action as its own link. Every headline but a fact or neutral
+ * one is a sentence (a follow-up's may be the card's own words), so it draws
+ * smaller, over more lines.
  *
  * The lock screen (#955): a circle with the streak, a rectangle with the
  * lock-screen headline (the whole widget opens the quick action) and an inline
@@ -55,11 +80,12 @@ import { XOLACE_WIDGET_KIND } from "./widget-kind";
  * latest badge, or that today counts), since it can't follow Xolace's lead.
  *
  * Large, "your week" (#957): the medium's headline and quick action (or the
- * pinned view and its action, as on every size), over the last 7 days, each
- * showed up or not, today last. A free user's large widget is only the
- * locked state: what the week is, that it's part of Xolace+, and a tap
- * anywhere opens the Plus screen; it ignores any pin. Signed out (or a
- * payload written before #957, which has no week) it draws as the medium.
+ * pinned view and its action, as on every size), over the last 7 days on a
+ * frosted panel, each showed up or not, today last and ringed. A free user's
+ * large widget is only the locked state: what the week is, that it's part of
+ * Xolace+, and a tap anywhere opens the Plus screen; it ignores any pin.
+ * Signed out (or a payload written before #957, which has no week) it draws
+ * as the medium.
  */
 function XolaceWidget(
 	props: WidgetPayload,
@@ -86,44 +112,10 @@ function XolaceWidget(
 				}
 			: props;
 
-	const colors =
-		environment.colorScheme === "dark"
-			? props.palette.dark
-			: props.palette.light;
 	const family = environment.widgetFamily;
 	const isSmall = family === "systemSmall";
 	const isQuote = view.kind === "quote";
 	const isSentence = view.kind !== "fact" && view.kind !== "neutral";
-	// How the headline draws: a quote in serif with the most lines, any other
-	// sentence smaller over a few, a fact or neutral line large and short.
-	// Inline because this function can't import constants.
-	const headlineStyles = {
-		fact: {
-			lines: { medium: 2, small: 2 },
-			medium: { textStyle: "largeTitle", weight: "bold" },
-			minScale: 0.5,
-			small: { textStyle: "title", weight: "bold" },
-		},
-		quote: {
-			lines: { medium: 4, small: 5 },
-			medium: { design: "serif", textStyle: "headline", weight: "medium" },
-			minScale: 0.7,
-			small: { design: "serif", textStyle: "subheadline", weight: "medium" },
-		},
-		sentence: {
-			lines: { medium: 3, small: 3 },
-			medium: { textStyle: "title3", weight: "semibold" },
-			minScale: 0.7,
-			small: { textStyle: "title3", weight: "bold" },
-		},
-	} as const;
-	let headlineStyle: (typeof headlineStyles)[keyof typeof headlineStyles] =
-		headlineStyles.fact;
-	if (isQuote) {
-		headlineStyle = headlineStyles.quote;
-	} else if (isSentence) {
-		headlineStyle = headlineStyles.sentence;
-	}
 	const clearBackground = containerBackground("#00000000", "widget");
 	const secondary = foregroundStyle({
 		style: "secondary",
@@ -221,139 +213,448 @@ function XolaceWidget(
 		);
 	}
 
-	const brand = (
-		<Text
+	// ---- The home screen: frosted glass over a soft field of the headline's colour ----
+	const dark = environment.colorScheme === "dark";
+	// The tinted and clear home screens (iOS 18+) swap the background for their
+	// own and draw the rest in one tint: no colour field there, only the words,
+	// the glass shapes and Flux (desaturated).
+	const fullColor =
+		!environment.widgetRenderingMode ||
+		environment.widgetRenderingMode === "fullColor";
+	// Each headline's colours: three glows over a dark or light base. Inline
+	// because this function can't import constants.
+	const tones = {
+		dusk: {
+			dark: ["#6b4ee6", "#ec7a66", "#2d5fa8"],
+			deep: "#1c1638",
+			light: ["#cdbdff", "#ffc7b3", "#bcd6ff"],
+		},
+		ember: {
+			dark: ["#f5934f", "#f5b04f", "#a8456b"],
+			deep: "#3a1d0e",
+			light: ["#ffc08a", "#ffd9a0", "#f7a6c1"],
+		},
+		frost: {
+			dark: ["#3f7cc4", "#7fb0e8", "#6b4ee6"],
+			deep: "#0e2a40",
+			light: ["#a9d0ff", "#c8b8ff", "#b5f0e0"],
+		},
+		gold: {
+			dark: ["#e8b93c", "#f5d27a", "#5cc9a7"],
+			deep: "#33290a",
+			light: ["#ffe08a", "#ffd0a8", "#b6ecd8"],
+		},
+		lavender: {
+			dark: ["#8f6dff", "#c9a8ff", "#4b3bb8"],
+			deep: "#231a4d",
+			light: ["#b9a4ff", "#ffc9e6", "#9cc6ff"],
+		},
+		rose: {
+			dark: ["#ec7a66", "#f5b04f", "#7a3d9c"],
+			deep: "#3d1420",
+			light: ["#ffb3a3", "#ffd59a", "#d7b8ff"],
+		},
+	} as const;
+	// Per headline: its colours, its eyebrow's symbol, its quick action's
+	// symbol, and the pose of Flux in its empty corner (`widget-art.ts` copies
+	// these files; `small` when the pose still reads on a small widget).
+	const looks = {
+		achievement: {
+			action: "sparkles",
+			art: { file: "flux-hearts.png", small: true },
+			symbol: "sparkles",
+			tone: tones.gold,
+		},
+		fact: {
+			action: "wind",
+			art: { file: "flux-stones.png", small: true },
+			symbol: "flame.fill",
+			tone: tones.frost,
+		},
+		"follow-up": {
+			action: "bubble.left.fill",
+			art: { file: "flux-wave.png", small: false },
+			symbol: "bubble.left.fill",
+			tone: tones.lavender,
+		},
+		letter: {
+			action: "envelope.open.fill",
+			art: { file: "flux-note.png", small: false },
+			symbol: "envelope.fill",
+			tone: tones.ember,
+		},
+		neutral: {
+			action: "arrow.up.right",
+			art: null,
+			symbol: "sparkle",
+			tone: tones.lavender,
+		},
+		quote: {
+			action: "wind",
+			art: { file: "flux-whisper.png", small: false },
+			symbol: "quote.opening",
+			tone: tones.dusk,
+		},
+		"streak-at-risk": {
+			action: "leaf.fill",
+			art: { file: "flux-fire.png", small: false },
+			symbol: "flame.fill",
+			tone: tones.rose,
+		},
+	} as const;
+	// A pinned widget's quick action is the one its settings name.
+	const pinnedActionSymbols = {
+		checkIn: "bubble.left.fill",
+		sit: "leaf.fill",
+		talk: "waveform",
+		vent: "wind",
+	} as const;
+	const look = looks[view.kind] ?? looks.neutral;
+	const actionSymbol = pin
+		? pinnedActionSymbols[environment.configuration?.quickAction ?? "vent"]
+		: look.action;
+	const [glowA, glowB, glowC] = dark ? look.tone.dark : look.tone.light;
+	const ink = dark ? "#FFFFFF" : "#1D1830";
+	const inkSoft = dark ? "#FFFFFFB8" : "#1D1830B3";
+	const glassFill = dark ? "#FFFFFF29" : "#FFFFFF8C";
+	const glassEdge = dark ? "#FFFFFF4D" : "#FFFFFFF2";
+	const panelFill = dark ? "#FFFFFF1A" : "#FFFFFF6B";
+	const panelEdge = dark ? "#FFFFFF38" : "#FFFFFFE6";
+	const glassShadow = dark ? "#0000002E" : "#3C285A1F";
+
+	const isMedium = family === "systemMedium";
+	// "" until the app has copied the art; an old payload has no field at all.
+	const artDirectory = props.artDirectory ?? "";
+	const art = look.art;
+	const lockedLarge =
+		family === "systemLarge" && props.week?.state === "locked";
+	const withFlux =
+		art !== null &&
+		artDirectory !== "" &&
+		(!isSmall || art.small) &&
+		!lockedLarge;
+	// The locked large widget pitches Xolace+, not the headline: its eyebrow
+	// names Xolace, never the headline's kind.
+	const eyebrow = lockedLarge ? "Xolace" : view.eyebrow || "Xolace";
+	const eyebrowSymbol: SymbolName = lockedLarge ? "sparkles" : look.symbol;
+	const streak = props.streak ?? "";
+
+	const margins = environment.widgetContentMargins ?? {
+		bottom: 16,
+		leading: 16,
+		top: 16,
+		trailing: 16,
+	};
+	/** A soft round glow of one colour, fading out from `center` (0–1 of the widget). */
+	const glow = (
+		color: string,
+		center: { x: number; y: number },
+		radius: number
+	) => (
+		<Rectangle
 			modifiers={[
-				font({ textStyle: "caption", weight: "semibold" }),
-				foregroundStyle(colors.muted),
-				lineLimit(1),
+				foregroundStyle({
+					center,
+					colors: [color, `${color}00`],
+					endRadius: radius,
+					startRadius: 0,
+					type: "radialGradient",
+				}),
+			]}
+		/>
+	);
+	// The prototype's field: three glows near the corners, each small enough
+	// that its colour stays its own where they meet (wide ones mix to mud).
+	let fieldRadius = 180;
+	if (isSmall) {
+		fieldRadius = 110;
+	} else if (family === "systemLarge") {
+		fieldRadius = 230;
+	}
+	// The field fills the whole widget, margins too: negative padding undoes them.
+	const field = fullColor ? (
+		<ZStack
+			modifiers={[
+				padding({
+					bottom: -margins.bottom,
+					leading: -margins.leading,
+					top: -margins.top,
+					trailing: -margins.trailing,
+				}),
+				accessibilityHidden(true),
 			]}
 		>
-			Xolace
-		</Text>
+			{glow(glowA, { x: 0.15, y: 0.18 }, fieldRadius)}
+			{glow(glowB, { x: 0.95, y: 0.24 }, fieldRadius)}
+			{glow(glowC, { x: 0.58, y: 0.98 }, fieldRadius)}
+		</ZStack>
+	) : null;
+	const containerFor = containerBackground(
+		dark ? "#171226" : "#EFE9F8",
+		"widget"
 	);
 
-	const pillFor = (label: string) => (
+	/** A frosted capsule behind `content`, sized to it. */
+	const glassCapsule = (content: ReactNode, edge = 1) => (
+		<ZStack>
+			<Capsule
+				modifiers={[
+					foregroundStyle(glassFill),
+					strokeBorder({
+						content: glassEdge,
+						shape: "capsule",
+						style: { lineWidth: edge },
+					}),
+					shadow({ color: glassShadow, radius: 9, y: 6 }),
+				]}
+			/>
+			<ZStack modifiers={[layoutPriority(1)]}>{content}</ZStack>
+		</ZStack>
+	);
+
+	const eyebrowRow = (
+		<HStack spacing={6}>
+			<Image color={ink} size={12} systemName={eyebrowSymbol} />
+			<Text
+				modifiers={[
+					font({ textStyle: "caption", weight: "medium" }),
+					foregroundStyle(inkSoft),
+					lineLimit(1),
+				]}
+			>
+				{eyebrow}
+			</Text>
+			{!(isSmall || lockedLarge) && streak && view.kind !== "fact"
+				? glassCapsule(
+						<HStack
+							modifiers={[padding({ horizontal: 7, vertical: 2 })]}
+							spacing={3}
+						>
+							<Image color={ink} size={9} systemName="flame.fill" />
+							<Text
+								modifiers={[
+									font({ textStyle: "caption2", weight: "semibold" }),
+									foregroundStyle(ink),
+									lineLimit(1),
+								]}
+							>
+								{streak}
+							</Text>
+						</HStack>,
+						0.5
+					)
+				: null}
+		</HStack>
+	);
+
+	// The headline: a fact large and short, a quote in serif, any other
+	// sentence in between. Text styles keep Dynamic Type working.
+	let headlineFont: Parameters<typeof font>[0] = {
+		textStyle: isSmall ? "title3" : "title2",
+		weight: isSmall ? "bold" : "semibold",
+	};
+	let headlineLines = isSmall || withFlux ? 3 : 2;
+	let headlineScale = 0.7;
+	if (isQuote) {
+		headlineFont = {
+			design: "serif",
+			textStyle: isSmall || withFlux ? "subheadline" : "headline",
+			weight: "medium",
+		};
+		headlineLines = isSmall ? 5 : 4;
+	} else if (!isSentence) {
+		headlineFont = { textStyle: "largeTitle", weight: "bold" };
+		headlineLines = 2;
+		headlineScale = 0.5;
+	}
+	const headline = (
 		<Text
 			modifiers={[
-				font({ textStyle: "subheadline", weight: "semibold" }),
-				foregroundStyle(colors.onAccent),
-				lineLimit(1),
-				minimumScaleFactor(0.7),
-				padding({ horizontal: 14, vertical: 7 }),
-				background(colors.accent),
-				clipShape("capsule"),
+				font(headlineFont),
+				foregroundStyle(ink),
+				lineLimit(headlineLines),
+				minimumScaleFactor(headlineScale),
 			]}
 		>
-			{label}
+			{isSmall ? view.headlineShort : view.headline}
 		</Text>
 	);
-	const pill = pillFor(view.actionLabel);
+	// A quote's quiet line only names it, which the eyebrow already does.
+	const detail =
+		view.detail && !isQuote ? (
+			<Text
+				modifiers={[
+					font({ textStyle: "footnote" }),
+					foregroundStyle(inkSoft),
+					lineLimit(2),
+					minimumScaleFactor(0.8),
+				]}
+			>
+				{view.detail}
+			</Text>
+		) : null;
+
+	/**
+	 * The quick action as a frosted pill; `wide` fills the row. A small
+	 * widget's pill is tighter, so "Sit for a minute" fits whole.
+	 */
+	const pillFor = (label: string, symbol: SymbolName, wide = false) =>
+		glassCapsule(
+			<HStack
+				modifiers={[
+					padding({ horizontal: isSmall ? 10 : 16, vertical: 8 }),
+					...(wide ? [frame({ maxWidth: 10_000 })] : []),
+				]}
+				spacing={isSmall ? 4 : 6}
+			>
+				<Image color={ink} size={isSmall ? 10 : 12} systemName={symbol} />
+				<Text
+					modifiers={[
+						font({
+							textStyle: isSmall ? "footnote" : "subheadline",
+							weight: "semibold",
+						}),
+						foregroundStyle(ink),
+						lineLimit(1),
+						minimumScaleFactor(0.7),
+					]}
+				>
+					{label}
+				</Text>
+			</HStack>
+		);
+
+	/**
+	 * Flux in the corner the words leave, a soft light behind it. The light
+	 * sits in a zero-size frame so it takes no room: the stack is Flux's own
+	 * size, and Flux (not its wider glow) is what meets the corner.
+	 */
+	const fluxFor = (height: number, glowSize: number) =>
+		art && withFlux ? (
+			<ZStack modifiers={[accessibilityHidden(true)]}>
+				<Circle
+					modifiers={[
+						foregroundStyle({
+							center: { x: 0.5, y: 0.5 },
+							colors: [dark ? "#FFFFFF57" : "#FFFFFFE6", "#FFFFFF00"],
+							endRadius: glowSize / 2,
+							startRadius: 0,
+							type: "radialGradient",
+						}),
+						frame({ height: glowSize, width: glowSize }),
+						frame({ height: 0, width: 0 }),
+					]}
+				/>
+				<Image
+					modifiers={[
+						resizable(),
+						aspectRatio({ contentMode: "fit" }),
+						frame({ height }),
+						shadow({ color: "#0A041E47", radius: 7, y: 5 }),
+						widgetAccentedRenderingMode("accentedDesaturated"),
+					]}
+					uiImage={`${artDirectory}${art.file}`}
+				/>
+			</ZStack>
+		) : null;
+	/**
+	 * Flux pinned to a corner without taking any room: a frame exactly the
+	 * widget's size (the zero minimums stop Flux's glow from growing it), with
+	 * Flux drawn past its edges as it likes.
+	 */
+	const fluxCorner = (
+		alignment: "bottomTrailing" | "topTrailing",
+		height: number,
+		glowSize: number,
+		place: { x: number; y: number }
+	) =>
+		withFlux ? (
+			<ZStack
+				alignment={alignment}
+				modifiers={[
+					frame({
+						alignment,
+						maxHeight: 10_000,
+						maxWidth: 10_000,
+						minHeight: 0,
+						minWidth: 0,
+					}),
+					offset(place),
+				]}
+			>
+				{fluxFor(height, glowSize)}
+			</ZStack>
+		) : null;
+
 	const widgetFrame = frame({
 		alignment: "topLeading",
 		maxHeight: 10_000,
 		maxWidth: 10_000,
 	});
-	const headlineBlock = (
-		<VStack alignment="leading" spacing={4}>
-			<Text
-				modifiers={[
-					font(headlineStyle.medium),
-					foregroundStyle(colors.foreground),
-					lineLimit(headlineStyle.lines.medium),
-					minimumScaleFactor(headlineStyle.minScale),
-				]}
-			>
-				{view.headline}
-			</Text>
-			{view.detail ? (
-				<Text
-					modifiers={[
-						font({ textStyle: "footnote" }),
-						foregroundStyle(colors.muted),
-						lineLimit(2),
-						minimumScaleFactor(0.7),
-					]}
-				>
-					{view.detail}
-				</Text>
-			) : null}
-		</VStack>
-	);
+	const textSize = dynamicTypeSize({ max: "accessibility1" });
 
 	if (family === "systemLarge") {
 		const week = props.week;
 		if (week?.state === "locked") {
 			return (
-				<VStack
-					alignment="leading"
-					modifiers={[
-						containerBackground(colors.background, "widget"),
-						widgetFrame,
-						dynamicTypeSize({ max: "accessibility1" }),
-						widgetURL(week.url),
-					]}
-					spacing={8}
+				<ZStack
+					alignment="topLeading"
+					modifiers={[containerFor, textSize, widgetURL(week.url)]}
 				>
-					{brand}
-					<Spacer minLength={0} />
-					<Image color={colors.accent} size={24} systemName="lock.fill" />
-					<Text
-						modifiers={[
-							font({ textStyle: "title2", weight: "bold" }),
-							foregroundStyle(colors.foreground),
-							lineLimit(1),
-						]}
-					>
-						{week.title}
-					</Text>
-					<Text
-						modifiers={[
-							font({ textStyle: "body" }),
-							foregroundStyle(colors.muted),
-							lineLimit(4),
-							minimumScaleFactor(0.8),
-						]}
-					>
-						{week.summary}
-					</Text>
-					<Spacer minLength={0} />
-					{pillFor(week.actionLabel)}
-				</VStack>
-			);
-		}
-		return (
-			<VStack
-				alignment="leading"
-				modifiers={[
-					containerBackground(colors.background, "widget"),
-					widgetFrame,
-					dynamicTypeSize({ max: "accessibility1" }),
-					widgetURL(view.url),
-				]}
-				spacing={12}
-			>
-				{brand}
-				{headlineBlock}
-				<Spacer minLength={0} />
-				{week?.state === "open" ? (
-					<VStack
-						alignment="leading"
-						modifiers={[
-							accessibilityElement("ignore"),
-							accessibilityLabel(week.spoken),
-						]}
-						spacing={8}
-					>
+					{field}
+					<VStack alignment="leading" modifiers={[widgetFrame]} spacing={8}>
+						{eyebrowRow}
+						<Spacer minLength={0} />
+						<Image color={ink} size={22} systemName="lock.fill" />
 						<Text
 							modifiers={[
-								font({ textStyle: "caption", weight: "semibold" }),
-								foregroundStyle(colors.muted),
+								font({ textStyle: "title2", weight: "bold" }),
+								foregroundStyle(ink),
 								lineLimit(1),
 							]}
 						>
 							{week.title}
 						</Text>
+						<Text
+							modifiers={[
+								font({ textStyle: "body" }),
+								foregroundStyle(inkSoft),
+								lineLimit(4),
+								minimumScaleFactor(0.8),
+							]}
+						>
+							{week.summary}
+						</Text>
+						<Spacer minLength={0} />
+						{pillFor(week.actionLabel, "sparkles", true)}
+					</VStack>
+				</ZStack>
+			);
+		}
+		const weekPanel =
+			week?.state === "open" ? (
+				<ZStack>
+					<RoundedRectangle
+						cornerRadius={18}
+						modifiers={[
+							foregroundStyle(panelFill),
+							strokeBorder({
+								content: panelEdge,
+								cornerRadius: 18,
+								shape: "roundedRectangle",
+								style: { lineWidth: 1 },
+							}),
+						]}
+					/>
+					<VStack
+						modifiers={[
+							layoutPriority(1),
+							padding({ bottom: 10, horizontal: 10, top: 12 }),
+							accessibilityElement("ignore"),
+							accessibilityLabel(week.spoken),
+						]}
+						spacing={9}
+					>
 						<HStack spacing={0}>
 							{week.days.map((day, position) => (
 								<VStack
@@ -363,40 +664,61 @@ function XolaceWidget(
 									modifiers={[frame({ maxWidth: 10_000 })]}
 									spacing={6}
 								>
-									<ZStack modifiers={[frame({ height: 30, width: 30 })]}>
-										{day.showedUp ? (
-											<Circle modifiers={[foregroundStyle(colors.accent)]} />
-										) : (
-											// A ring: a clear circle (it would fill with the foreground
-											// style) with a circular border (rectangular by default).
+									<ZStack modifiers={[frame({ height: 36, width: 36 })]}>
+										{day.today ? (
+											// Today: a ring around the day, a little apart from it.
 											<Circle
 												modifiers={[
 													foregroundStyle("#00000000"),
 													strokeBorder({
-														content: colors.muted,
+														content: ink,
 														shape: "circle",
-														style: { lineWidth: 1.5 },
+														style: { lineWidth: 2 },
 													}),
 												]}
 											/>
-										)}
-										{day.showedUp ? (
-											<Image
-												color={colors.onAccent}
-												size={13}
-												systemName="checkmark"
-											/>
 										) : null}
+										<ZStack modifiers={[frame({ height: 28, width: 28 })]}>
+											{day.showedUp ? (
+												<Circle
+													modifiers={[
+														foregroundStyle(dark ? "#FFFFFFEB" : "#1D1830"),
+														shadow({
+															color: dark ? glowA : "#3C285A40",
+															radius: dark ? 7 : 4,
+															y: dark ? 0 : 3,
+														}),
+													]}
+												/>
+											) : (
+												// A dashed ring: a clear circle with a circular border.
+												<Circle
+													modifiers={[
+														foregroundStyle("#00000000"),
+														strokeBorder({
+															content: dark ? "#FFFFFF59" : "#1D183040",
+															shape: "circle",
+															style: { dash: [3, 3], lineWidth: 1.5 },
+														}),
+													]}
+												/>
+											)}
+											{day.showedUp ? (
+												<Image
+													color={dark ? look.tone.deep : "#FFFFFF"}
+													size={12}
+													systemName="checkmark"
+												/>
+											) : null}
+										</ZStack>
 									</ZStack>
 									<Text
 										modifiers={[
 											font({
-												textStyle: "caption",
-												weight: day.today ? "bold" : "regular",
+												textStyle: "caption2",
+												weight: day.today ? "bold" : "medium",
 											}),
-											foregroundStyle(
-												day.today ? colors.foreground : colors.muted
-											),
+											foregroundStyle(day.today ? ink : inkSoft),
 											lineLimit(1),
 										]}
 									>
@@ -407,8 +729,8 @@ function XolaceWidget(
 						</HStack>
 						<Text
 							modifiers={[
-								font({ textStyle: "footnote" }),
-								foregroundStyle(colors.muted),
+								font({ textStyle: "caption" }),
+								foregroundStyle(inkSoft),
 								lineLimit(1),
 								minimumScaleFactor(0.8),
 							]}
@@ -416,74 +738,158 @@ function XolaceWidget(
 							{week.summary}
 						</Text>
 					</VStack>
-				) : null}
-				<Spacer minLength={0} />
-				<Link destination={view.actionUrl}>{pill}</Link>
-			</VStack>
+				</ZStack>
+			) : null;
+		return (
+			<ZStack
+				alignment="topLeading"
+				modifiers={[containerFor, textSize, widgetURL(view.url)]}
+			>
+				{field}
+				{/* Flux stands on the week panel's top edge, in the corner. */}
+				{fluxCorner("topTrailing", 112, 160, { x: 6, y: 6 })}
+				<VStack alignment="leading" modifiers={[widgetFrame]} spacing={10}>
+					{eyebrowRow}
+					<Spacer minLength={0} />
+					<VStack
+						alignment="leading"
+						modifiers={[
+							frame({
+								alignment: "leading",
+								maxWidth: withFlux ? 190 : 10_000,
+							}),
+						]}
+						spacing={4}
+					>
+						{headline}
+						{detail}
+					</VStack>
+					{weekPanel}
+					<Link destination={view.actionUrl}>
+						{pillFor(view.actionLabel, actionSymbol, true)}
+					</Link>
+				</VStack>
+			</ZStack>
 		);
 	}
 
 	if (isSmall) {
-		return (
-			<VStack
-				alignment="leading"
-				modifiers={[
-					containerBackground(colors.background, "widget"),
-					widgetFrame,
-					dynamicTypeSize({ max: "accessibility1" }),
-					widgetURL(view.actionUrl),
-				]}
-				spacing={4}
+		// A small widget is one tap (it can't hold a link): its action is a
+		// quiet label beside Flux, or a pill when Flux sits this one out.
+		const goLabel = glassCapsule(
+			<HStack
+				modifiers={[padding({ horizontal: 10, vertical: 5 })]}
+				spacing={3}
 			>
-				{brand}
-				<Spacer minLength={0} />
 				<Text
 					modifiers={[
-						font(headlineStyle.small),
-						foregroundStyle(colors.foreground),
-						lineLimit(headlineStyle.lines.small),
-						minimumScaleFactor(headlineStyle.minScale),
+						font({ textStyle: "caption", weight: "semibold" }),
+						foregroundStyle(ink),
+						lineLimit(1),
 					]}
 				>
-					{view.headlineShort}
+					{view.actionLabel}
 				</Text>
-				{pin && !isQuote && view.detail ? (
+				<Image color={ink} size={9} systemName="chevron.right" />
+			</HStack>
+		);
+		// The short headline can be the eyebrow's own words ("New badge"): say
+		// the full one then, so the widget never says the same thing twice.
+		const smallWords =
+			view.headlineShort === eyebrow ? view.headline : view.headlineShort;
+		return (
+			<ZStack
+				alignment="topLeading"
+				modifiers={[containerFor, textSize, widgetURL(view.actionUrl)]}
+			>
+				{field}
+				{fluxCorner("bottomTrailing", 80, 116, { x: 10, y: 12 })}
+				<VStack alignment="leading" modifiers={[widgetFrame]} spacing={4}>
+					{eyebrowRow}
+					{/* With Flux in the corner the words sit up top, clear of it. */}
+					{withFlux ? null : <Spacer minLength={0} />}
 					<Text
 						modifiers={[
-							font({ textStyle: "caption" }),
-							foregroundStyle(colors.muted),
-							lineLimit(1),
-							minimumScaleFactor(0.8),
+							font(headlineFont),
+							foregroundStyle(ink),
+							lineLimit(withFlux ? 2 : headlineLines),
+							minimumScaleFactor(headlineScale),
+							padding({ top: withFlux ? 6 : 0 }),
 						]}
 					>
-						{view.detail}
+						{smallWords}
 					</Text>
-				) : null}
-				<Spacer minLength={0} />
-				{pill}
-			</VStack>
+					{pin && !isQuote && view.detail && !withFlux ? (
+						<Text
+							modifiers={[
+								font({ textStyle: "caption" }),
+								foregroundStyle(inkSoft),
+								lineLimit(1),
+								minimumScaleFactor(0.8),
+							]}
+						>
+							{view.detail}
+						</Text>
+					) : null}
+					<Spacer minLength={0} />
+					{withFlux ? goLabel : pillFor(view.actionLabel, actionSymbol, true)}
+				</VStack>
+			</ZStack>
+		);
+	}
+
+	if (isMedium && withFlux) {
+		return (
+			<ZStack
+				alignment="topLeading"
+				modifiers={[containerFor, textSize, widgetURL(view.url)]}
+			>
+				{field}
+				{fluxCorner("bottomTrailing", 140, 196, { x: 8, y: 14 })}
+				<VStack
+					alignment="leading"
+					modifiers={[
+						frame({
+							alignment: "topLeading",
+							maxHeight: 10_000,
+							maxWidth: 170,
+						}),
+					]}
+					spacing={4}
+				>
+					{eyebrowRow}
+					<Spacer minLength={0} />
+					{headline}
+					{detail}
+					<Link destination={view.actionUrl} modifiers={[padding({ top: 6 })]}>
+						{pillFor(view.actionLabel, actionSymbol)}
+					</Link>
+				</VStack>
+			</ZStack>
 		);
 	}
 
 	return (
-		<HStack
-			alignment="bottom"
-			modifiers={[
-				containerBackground(colors.background, "widget"),
-				widgetFrame,
-				dynamicTypeSize({ max: "accessibility1" }),
-				widgetURL(view.url),
-			]}
-			spacing={12}
+		<ZStack
+			alignment="topLeading"
+			modifiers={[containerFor, textSize, widgetURL(view.url)]}
 		>
-			<VStack alignment="leading" spacing={4}>
-				{brand}
+			{field}
+			<VStack alignment="leading" modifiers={[widgetFrame]} spacing={4}>
+				{eyebrowRow}
 				<Spacer minLength={0} />
-				{headlineBlock}
+				<HStack alignment="bottom" spacing={12}>
+					<VStack alignment="leading" spacing={4}>
+						{headline}
+						{detail}
+					</VStack>
+					<Spacer minLength={0} />
+					<Link destination={view.actionUrl}>
+						{pillFor(view.actionLabel, actionSymbol)}
+					</Link>
+				</HStack>
 			</VStack>
-			<Spacer minLength={0} />
-			<Link destination={view.actionUrl}>{pill}</Link>
-		</HStack>
+		</ZStack>
 	);
 }
 
