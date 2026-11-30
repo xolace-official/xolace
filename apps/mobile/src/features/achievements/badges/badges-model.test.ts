@@ -3,6 +3,7 @@ import {
 	badgesView,
 	freezeView,
 	heldHint,
+	opensWidgetSetup,
 	pinRefusal,
 	pinRefused,
 	tileLabel,
@@ -122,5 +123,24 @@ describe("freezeView", () => {
 		expect(freezeView({ ...SHELF, balance: 49, freezes: 0 }).reason).toBe(
 			"1 more spark to buy one."
 		);
+	});
+});
+
+describe("opensWidgetSetup", () => {
+	const within = {
+		...badge(view.categories[0]?.badges[0]?.id ?? ""),
+		id: "widget-placed",
+	};
+
+	it("a locked Within reach opens the Widget page", () => {
+		expect(opensWidgetSetup({ ...within, earnedAt: undefined })).toBe(true);
+	});
+
+	it("not once it's earned, and never another badge", () => {
+		expect(opensWidgetSetup({ ...within, earnedAt: 1 })).toBe(false);
+		expect(
+			opensWidgetSetup({ ...within, earnedAt: undefined, id: "widget-opened" })
+		).toBe(false);
+		expect(opensWidgetSetup(undefined)).toBe(false);
 	});
 });

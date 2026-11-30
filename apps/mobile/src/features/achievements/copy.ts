@@ -22,6 +22,8 @@ export const COPY = {
 			`${first ? "You've already earned" : "You earned"} ${plural(badges, "badge")} and ${plural(sparks, "spark")}`,
 	},
 	badge: {
+		addWidget: "Add a widget",
+		addWidgetHint: "Shows how to put Xolace on your screen",
 		back: "Back",
 		engrave: "XOLACE",
 		gone: "This badge isn't here anymore.",

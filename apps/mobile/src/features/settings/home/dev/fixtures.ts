@@ -20,6 +20,7 @@ export const HOME_PLUS: SettingsHome["state"] = {
 	tone: "Gentle",
 	update: { label: "Check for updates", value: "" },
 	version: "Version 1.17.0 · Update Nov 8, 2026",
+	widget: "On your screen",
 };
 
 export const HOME_FREE: SettingsHome["state"] = {
@@ -38,6 +39,7 @@ export const HOME_LOADING: SettingsHome["state"] = {
 	plus: plusCard("plus", undefined),
 	signIn: undefined,
 	tone: undefined,
+	widget: undefined,
 };
 
 export const HOME_PLUS_LOADING: SettingsHome["state"] = {

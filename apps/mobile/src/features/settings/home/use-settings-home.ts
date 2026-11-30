@@ -19,6 +19,8 @@ import {
 } from "@/features/settings/home/home-model";
 import type { SettingsHome } from "@/features/settings/home/settings-home-data";
 import { shownTone } from "@/features/settings/mirror/mirror-model";
+import { usePlacedWidget } from "@/features/settings/widget/use-placed-widget";
+import { widgetRowValue } from "@/features/settings/widget/widget-setup-model";
 import { useTalkTime } from "@/lib/talk/use-talk-time";
 import { useAppStore } from "@/store/store";
 
@@ -84,6 +86,7 @@ export function useSettingsHome(): SettingsHome {
 	const openPaywall = usePaywall((s) => s.open);
 	const theme = useAppStore((s) => s.theme);
 	const update = useUpdateCheck();
+	const widgetPlaced = usePlacedWidget();
 
 	const signIn = user
 		? HOME_COPY.signIn[
@@ -110,6 +113,7 @@ export function useSettingsHome(): SettingsHome {
 			),
 			update: update.row,
 			version: update.version,
+			widget: widgetRowValue(widgetPlaced),
 		},
 	};
 }

@@ -505,6 +505,11 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   report lands it stops asking while that account stays signed in (the host's mount),
   so the next account to sign in asks afresh. A build without the module
   answers no (`requireOptionalNativeModule`).
+- **Adding one from the app:** Settings › Widget (`features/settings/widget/`, also
+  opened by the locked "Within reach" badge) previews the widget and says how to add
+  it. On Android it offers the launcher's own "Add to home screen" sheet
+  (`canRequestPin` / `requestPinWidget` in `modules/widget-info`); iOS has no such
+  API, so it lists the steps. A build without those methods falls back to the steps.
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
   18:00 and midnight flips wait for the next write there. One widget the user resizes:
   our patch passes the size Glance renders at (`environment.widgetSize`, dp), and the

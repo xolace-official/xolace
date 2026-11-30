@@ -8,7 +8,8 @@ export type SettingsPage =
 	| "notifications"
 	| "data"
 	| "account"
-	| "follow";
+	| "follow"
+	| "widget";
 
 export type SettingsHome = {
 	state: {
@@ -16,6 +17,8 @@ export type SettingsHome = {
 		mode: string;
 		tone: string | undefined;
 		notifications: string | undefined;
+		/** "On your screen" once a widget is placed. */
+		widget: string | undefined;
 		signIn: string | undefined;
 		update: { label: string; value: string };
 		version: string;

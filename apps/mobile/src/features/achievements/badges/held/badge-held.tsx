@@ -147,6 +147,7 @@ export function BadgeHeld({ pose }: { pose: SharedValue<Pose> }) {
 				<HeldChrome
 					badge={badge}
 					dy={g.dy}
+					onAddWidget={actions.addWidget}
 					onBack={close}
 					onPin={() => badge && actions.togglePin(badge)}
 					onShare={() => badge && actions.share(badge)}
