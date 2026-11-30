@@ -406,21 +406,24 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   (`src/lib/app-scheme.ts`), the same constant `app.config.ts` registers.
 - **What leaves the app** is `WidgetPayload` (`src/lib/widgets/payload.ts`): display-ready
   strings and colours only. `widget-model.test.ts` pins the keys; a new key goes in both.
-- **The look** (iOS home screen): frosted glass. Each headline kind has its own colour
+- **The look** (home screen, both platforms): frosted glass. Each headline kind has its own colour
   field (three radial glows, `tones` in the layout), a small eyebrow naming the kind
   (`WIDGET_COPY.eyebrow`, never words from the headline) and, where there's room, a pose
   of Flux in the empty corner (`looks`; on small widgets only the badge and the fact).
   The glass is faked (white fill and hairline over the field): a widget can't blur the
-  wallpaper. Tinted and clear home screens drop the field and draw Flux desaturated
+  wallpaper. iOS's tinted and clear home screens drop the field and draw Flux desaturated
   (`accentedDesaturated`). The layout is one
   `'widget'` function, so it stays one long file: it can't call helpers from elsewhere.
 - **Art:** a widget can't load the app's bundled images. `src/lib/widgets/widget-art.ts`
   copies the trimmed poses in `assets/images/widget/` to the App Group folder
   (`widgetsDirectory`) once a run, and the store puts that folder in every payload as
   `artDirectory` ("" until the copy lands, and the widget then draws without Flux). A new
-  pose goes in both `ART` there and `looks` in the layout. Flux sits in a zero-minimum
-  frame and its glow in a zero-size one, so neither grows the widget or pulls Flux off
-  its corner.
+  pose goes in both `ART` there and `looks` in both layouts (Android also needs the
+  file's aspect). On iOS Flux sits in a zero-minimum frame and its glow in a zero-size
+  one, so neither grows the widget or pulls Flux off its corner. Glance can't draw
+  gradients, so Android also copies `ANDROID_ART`: a colour field per tone and scheme
+  and Flux's glow, drawn by `bun run widget-art` (`scripts/gen-widget-art.ts`, which
+  repeats the iOS `tones`: change both, then regenerate).
 - **Writing:** `features/widgets/` (a root host, `use-widget-sync.ts`) turns
   `api.widgets.snapshot.get` into a dated timeline (`widget-model.ts`) and hands it to
   `src/lib/widgets/widget-store.ts`, which imports `expo-widgets` lazily (dev clients
@@ -500,11 +503,14 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   18:00 and midnight flips wait for the next write there. One widget the user resizes:
   our patch passes the size Glance renders at (`environment.widgetSize`, dp), and the
   layout picks compact (under 150 dp tall: one-line short headline and the action, no
-  brand or quiet line), regular, or large (the week, from 280 dp tall and 220 dp wide;
-  the headline drops to two lines and loses its quiet line). Its dark
+  eyebrow, quiet line or Flux), small (narrower than 250 dp: as the iOS small), medium,
+  or large (the week, from 280 dp tall and 220 dp wide; Flux in the top corner). Its dark
   mode follows the system theme only when it redraws. Only a `Button` is tappable; its
-  `url` comes from our patch. Glance here has no borders or weights: a day not showed
-  up is two stacked circles, and each day's column gets its width from the size.
+  `url` comes from our patch. Glance here has no borders, weights or gradients: no
+  hairline on the glass, the field is an image, a day not showed up is a faint dot, and
+  each day's column gets its width from the size. No weights means no growing spacer,
+  so each layout stacks full-size layers in a Box (field, Flux, words from the top,
+  action from the bottom).
 - **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
   the Android Button `url` (expo/expo#51766), passes Android's widget size to the
   layout as `widgetSize` (#957), and resolves the project root through `realpath` for

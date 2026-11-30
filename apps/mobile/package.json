@@ -23,7 +23,8 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "themes": "bun scripts/gen-themes.ts",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "widget-art": "bun scripts/gen-widget-art.ts"
   },
   "dependencies": {
     "@clerk/expo": "^4.14.0",
