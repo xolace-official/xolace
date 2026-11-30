@@ -16,6 +16,8 @@ import { useEffect } from "react";
 const FROM_WIDGET = /[?&]from=widget(?=[&#]|$)/;
 
 let pending = false;
+/** Counts widget opens noted, so a late report knows whether newer ones came. */
+let noted = 0;
 const listeners = new Set<() => void>();
 
 /** Does this incoming link come from a widget? */
@@ -27,6 +29,7 @@ export function noteWidgetOpen(path: string) {
 		return;
 	}
 	pending = true;
+	noted += 1;
 	for (const listener of listeners) {
 		listener();
 	}
@@ -47,9 +50,15 @@ export function useRecordWidgetOpens(
 				return;
 			}
 			inFlight = true;
+			const sent = noted;
 			record({ event: "opened" })
 				.then(() => {
-					pending = false;
+					// Opens noted while it was in flight are this account's and
+					// covered too, but once the host has unmounted (signed out) a
+					// newer one may be the next account's: leave that pending.
+					if (live || noted === sent) {
+						pending = false;
+					}
 				})
 				.catch(() => undefined)
 				.finally(() => {
@@ -69,5 +78,6 @@ export function useRecordWidgetOpens(
 /** Tests only: forget a noted open. */
 export function resetWidgetOpensForTest() {
 	pending = false;
+	noted = 0;
 	listeners.clear();
 }

@@ -6,13 +6,11 @@ import { AppState } from "react-native";
  * home or lock screen (`@/modules/widget-info`); the signed-in host asks it
  * when it mounts and each time the app comes back to the foreground, and
  * reports the first "yes" to the server, which awards the one-off for placing
- * a widget. A report that lands ends the asking for the rest of the process:
- * the award is earned once, and the server ignores repeats anyway. A failed
+ * a widget. A report that lands ends the asking while that account stays
+ * signed in (the host's mount): the award is earned once per user, and the
+ * server ignores repeats, so the next account to sign in asks afresh. A failed
  * report or a device that can't answer just waits for the next foreground.
  */
-
-let reported = false;
-let checking = false;
 
 /**
  * While mounted (signed in), asks `isPlaced` on mount and on every return to
@@ -24,6 +22,8 @@ export function useRecordWidgetPlaced(
 ) {
 	useEffect(() => {
 		let live = true;
+		let reported = false;
+		let checking = false;
 		const check = () => {
 			if (reported || checking) {
 				return;
@@ -54,10 +54,4 @@ export function useRecordWidgetPlaced(
 			subscription.remove();
 		};
 	}, [record, isPlaced]);
-}
-
-/** Tests only: forget a report and any check in flight. */
-export function resetWidgetPlacedForTest() {
-	reported = false;
-	checking = false;
 }

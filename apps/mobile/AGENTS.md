@@ -478,7 +478,8 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   for every provider in the app's package, which covers the generated `XolaceProvider`
   in every variant). The sync host asks on mount and on each return to the foreground,
   and reports the first yes with `record({ event: "placed" })` ("Within reach"); once a
-  report lands it stops asking for the rest of the process. A build without the module
+  report lands it stops asking while that account stays signed in (the host's mount),
+  so the next account to sign in asks afresh. A build without the module
   answers no (`requireOptionalNativeModule`).
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
   18:00 and midnight flips wait for the next write there. One widget the user resizes:

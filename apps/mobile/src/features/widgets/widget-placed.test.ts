@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
-import {
-	resetWidgetPlacedForTest,
-	useRecordWidgetPlaced,
-} from "./widget-placed";
+import { useRecordWidgetPlaced } from "./widget-placed";
 
 type Listener = (state: string) => void;
 const appState = vi.hoisted(() => ({ listeners: new Set<Listener>() }));
@@ -38,7 +35,6 @@ const placed = (answer: boolean) =>
 	vi.fn<IsPlaced>(() => Promise.resolve(answer));
 
 afterEach(() => {
-	resetWidgetPlacedForTest();
 	appState.listeners.clear();
 });
 
@@ -75,18 +71,42 @@ describe("useRecordWidgetPlaced", () => {
 		hook.unmount();
 	});
 
-	it("stops asking once a report lands, for the rest of the process", async () => {
+	it("stops asking once a report lands, while the same account stays signed in", async () => {
 		const record = ok();
 		const isPlaced = placed(true);
-		const first = mount(record, isPlaced);
-		await settle();
-		first.unmount();
-
 		const hook = mount(record, isPlaced);
+		await settle();
+		toForeground();
+		await settle();
 		toForeground();
 		await settle();
 		expect(isPlaced).toHaveBeenCalledTimes(1);
 		expect(record).toHaveBeenCalledTimes(1);
+		hook.unmount();
+	});
+
+	it("asks again for the next account to sign in, after one account's report landed", async () => {
+		const isPlaced = placed(true);
+		const first = ok();
+		const a = mount(first, isPlaced);
+		await settle();
+		a.unmount();
+
+		const second = ok();
+		const b = mount(second, isPlaced);
+		await settle();
+		expect(second).toHaveBeenCalledExactlyOnceWith({ event: "placed" });
+		b.unmount();
+	});
+
+	it("checks for the next account even while the last one's check is in flight", async () => {
+		const slow = vi.fn<IsPlaced>(() => new Promise<boolean>(() => undefined));
+		mount(ok(), slow).unmount();
+
+		const record = ok();
+		const hook = mount(record, placed(true));
+		await settle();
+		expect(record).toHaveBeenCalledExactlyOnceWith({ event: "placed" });
 		hook.unmount();
 	});
 
