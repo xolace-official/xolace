@@ -35,6 +35,32 @@ function artFolder(): Promise<string> {
 		.catch(() => "");
 }
 
+/**
+ * How long a write waits for the art before drawing without it. The copy
+ * runs once a run and is usually quick, so waiting keeps the widget from
+ * flashing without Flux on every launch; a slow one can't hold back the news.
+ */
+const ART_WAIT_MS = 1500;
+
+/** The art folder if it's ready within `ART_WAIT_MS`, else "". */
+function artFolderSoon(): Promise<string> {
+	return Promise.race([
+		artFolder(),
+		new Promise<string>((resolve) => {
+			setTimeout(() => resolve(""), ART_WAIT_MS);
+		}),
+	]);
+}
+
+const withArt = (
+	entries: readonly WidgetTimelineEntry[],
+	artDirectory: string
+): WidgetTimelineEntry[] =>
+	entries.map((entry) => ({
+		...entry,
+		payload: { ...entry.payload, artDirectory },
+	}));
+
 function draw(widget: XolaceWidget, entries: readonly WidgetTimelineEntry[]) {
 	const [first] = entries;
 	if (!first) {
@@ -89,18 +115,20 @@ export async function writeWidgetTimeline(
 	generation += 1;
 	const thisWrite = generation;
 	const widget = await loadWidget();
-	const artDirectory = widget ? await artFolder() : "";
+	const artDirectory = widget ? await artFolderSoon() : "";
 	if (!widget || thisWrite !== generation || !sessionOpen) {
 		return;
 	}
-	draw(
-		widget,
-		entries.map((entry) => ({
-			...entry,
-			payload: { ...entry.payload, artDirectory },
-		}))
-	);
+	draw(widget, withArt(entries, artDirectory));
 	lastDrawn = key;
+	if (!artDirectory) {
+		// The copy was slow (or failed: then it stays ""): add Flux once it
+		// lands, unless a newer write or a sign-out came first.
+		const late = await artFolder();
+		if (late && thisWrite === generation && sessionOpen) {
+			draw(widget, withArt(entries, late));
+		}
+	}
 }
 
 /**

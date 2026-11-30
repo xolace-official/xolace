@@ -63,6 +63,11 @@ Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
   worklets interpolate them. Connect's art is content a person or the brand wears, the
   same in every theme. First run's colours are `first-run-*` tokens too; only the
   colours a worklet mixes per frame stay RGB triplets, in `features/first-run/first-run-palette.ts`.
+  The home-screen widget's frosted look (colour fields, glass, ink) is a fixed palette
+  too, the same in every theme, and stays hex in its two layouts and
+  `scripts/gen-widget-art.ts`: a layout runs in the widget's own runtime, which can't
+  read variables or import anything, and Android's fields are baked images. Only the
+  themed colours it shares with the app travel in `WidgetPayload.palette`.
 - **Themes:** one registry, `src/design/themes.ts`; never hand-write a theme name
   list or `${id}-${mode}`. To add a theme: add an entry to `THEMES` with only the
   values it changes (production-style palettes go in `src/design/theme-values.ts`),
@@ -417,7 +422,8 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
 - **Art:** a widget can't load the app's bundled images. `src/lib/widgets/widget-art.ts`
   copies the trimmed poses in `assets/images/widget/` to the App Group folder
   (`widgetsDirectory`) once a run, and the store puts that folder in every payload as
-  `artDirectory` ("" until the copy lands, and the widget then draws without Flux). A new
+  `artDirectory`. A write waits up to `ART_WAIT_MS` for the copy; if it's slower the
+  widget draws without Flux ("") and redraws once it lands. A new
   pose goes in both `ART` there and `looks` in both layouts (Android also needs the
   file's aspect). On iOS Flux sits in a zero-minimum frame and its glow in a zero-size
   one, so neither grows the widget or pulls Flux off its corner. Glance can't draw

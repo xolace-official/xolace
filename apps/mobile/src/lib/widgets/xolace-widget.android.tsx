@@ -326,7 +326,9 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	if (showsWeek && week && widgetSize) {
 		const panelInset = 10;
 		const dayWidth = (widgetSize.width - 2 * inset - 2 * panelInset) / 7;
-		const dot = 28;
+		// 28 dp where it fits, smaller at the narrowest large widths (a day
+		// is 24 dp at 220 dp), always with a gap between neighbouring days.
+		const dot = Math.min(28, dayWidth - 4);
 		const panel =
 			week.state === "open" ? (
 				<Column
