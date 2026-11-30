@@ -74,4 +74,35 @@ export const WIDGET_COPY = {
 		short: "Still time today",
 	},
 	vent: "Vent",
+	/**
+	 * The large "your week" widget (#957). A missed day is never a loss: the
+	 * line counts the days showed up, or says the week starts here.
+	 */
+	week: {
+		every: "Every day this week",
+		/** Weekday initials, Sunday first (`Date.getUTCDay`). */
+		initials: ["S", "M", "T", "W", "T", "F", "S"],
+		locked: {
+			action: "See Xolace+",
+			summary:
+				"See the days you showed up this week, at a glance. Part of Xolace+.",
+		},
+		/** Weekday names, Sunday first, for the spoken week. */
+		names: [
+			"Sunday",
+			"Monday",
+			"Tuesday",
+			"Wednesday",
+			"Thursday",
+			"Friday",
+			"Saturday",
+		],
+		none: "Your week starts here",
+		some: (days: number) => `${days} of the last 7 days`,
+		spoken: (days: number, list: string) =>
+			`You showed up ${days} of the last 7 days: ${list}.`,
+		spokenEvery: "You showed up every day this week.",
+		title: "Your week",
+		today: "today",
+	},
 } as const;

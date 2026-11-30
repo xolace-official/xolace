@@ -1,6 +1,8 @@
 import {
 	AccessoryWidgetBackground,
+	Circle,
 	HStack,
+	Image,
 	Link,
 	Spacer,
 	Text,
@@ -8,6 +10,7 @@ import {
 	ZStack,
 } from "@expo/ui/swift-ui";
 import {
+	accessibilityElement,
 	accessibilityLabel,
 	background,
 	clipShape,
@@ -19,6 +22,7 @@ import {
 	lineLimit,
 	minimumScaleFactor,
 	padding,
+	strokeBorder,
 	widgetURL,
 } from "@expo/ui/swift-ui/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
@@ -49,6 +53,13 @@ import { XOLACE_WIDGET_KIND } from "./widget-kind";
  * and every widget placed before pinning) finds no pinned view and draws the
  * headline as before. A small pinned widget also shows its quiet line (the
  * latest badge, or that today counts), since it can't follow Xolace's lead.
+ *
+ * Large, "your week" (#957): the medium's headline and quick action (or the
+ * pinned view and its action, as on every size), over the last 7 days, each
+ * showed up or not, today last. A free user's large widget is only the
+ * locked state: what the week is, that it's part of Xolace+, and a tap
+ * anywhere opens the Plus screen; it ignores any pin. Signed out (or a
+ * payload written before #957, which has no week) it draws as the medium.
  */
 function XolaceWidget(
 	props: WidgetPayload,
@@ -222,7 +233,7 @@ function XolaceWidget(
 		</Text>
 	);
 
-	const pill = (
+	const pillFor = (label: string) => (
 		<Text
 			modifiers={[
 				font({ textStyle: "subheadline", weight: "semibold" }),
@@ -234,9 +245,179 @@ function XolaceWidget(
 				clipShape("capsule"),
 			]}
 		>
-			{view.actionLabel}
+			{label}
 		</Text>
 	);
+	const pill = pillFor(view.actionLabel);
+	const widgetFrame = frame({
+		alignment: "topLeading",
+		maxHeight: 10_000,
+		maxWidth: 10_000,
+	});
+	const headlineBlock = (
+		<VStack alignment="leading" spacing={4}>
+			<Text
+				modifiers={[
+					font(headlineStyle.medium),
+					foregroundStyle(colors.foreground),
+					lineLimit(headlineStyle.lines.medium),
+					minimumScaleFactor(headlineStyle.minScale),
+				]}
+			>
+				{view.headline}
+			</Text>
+			{view.detail ? (
+				<Text
+					modifiers={[
+						font({ textStyle: "footnote" }),
+						foregroundStyle(colors.muted),
+						lineLimit(2),
+						minimumScaleFactor(0.7),
+					]}
+				>
+					{view.detail}
+				</Text>
+			) : null}
+		</VStack>
+	);
+
+	if (family === "systemLarge") {
+		const week = props.week;
+		if (week?.state === "locked") {
+			return (
+				<VStack
+					alignment="leading"
+					modifiers={[
+						containerBackground(colors.background, "widget"),
+						widgetFrame,
+						dynamicTypeSize({ max: "accessibility1" }),
+						widgetURL(week.url),
+					]}
+					spacing={8}
+				>
+					{brand}
+					<Spacer minLength={0} />
+					<Image color={colors.accent} size={24} systemName="lock.fill" />
+					<Text
+						modifiers={[
+							font({ textStyle: "title2", weight: "bold" }),
+							foregroundStyle(colors.foreground),
+							lineLimit(1),
+						]}
+					>
+						{week.title}
+					</Text>
+					<Text
+						modifiers={[
+							font({ textStyle: "body" }),
+							foregroundStyle(colors.muted),
+							lineLimit(4),
+							minimumScaleFactor(0.8),
+						]}
+					>
+						{week.summary}
+					</Text>
+					<Spacer minLength={0} />
+					{pillFor(week.actionLabel)}
+				</VStack>
+			);
+		}
+		return (
+			<VStack
+				alignment="leading"
+				modifiers={[
+					containerBackground(colors.background, "widget"),
+					widgetFrame,
+					dynamicTypeSize({ max: "accessibility1" }),
+					widgetURL(view.url),
+				]}
+				spacing={12}
+			>
+				{brand}
+				{headlineBlock}
+				<Spacer minLength={0} />
+				{week?.state === "open" ? (
+					<VStack
+						alignment="leading"
+						modifiers={[
+							accessibilityElement("ignore"),
+							accessibilityLabel(week.spoken),
+						]}
+						spacing={8}
+					>
+						<Text
+							modifiers={[
+								font({ textStyle: "caption", weight: "semibold" }),
+								foregroundStyle(colors.muted),
+								lineLimit(1),
+							]}
+						>
+							{week.title}
+						</Text>
+						<HStack spacing={0}>
+							{week.days.map((day, position) => (
+								<VStack
+									// The days have no ids or dates (the payload leaves them
+									// out), and their initials repeat: each is its place.
+									key={position}
+									modifiers={[frame({ maxWidth: 10_000 })]}
+									spacing={6}
+								>
+									<ZStack modifiers={[frame({ height: 30, width: 30 })]}>
+										{day.showedUp ? (
+											<Circle modifiers={[foregroundStyle(colors.accent)]} />
+										) : (
+											<Circle
+												modifiers={[
+													strokeBorder({
+														content: colors.muted,
+														style: { lineWidth: 1.5 },
+													}),
+												]}
+											/>
+										)}
+										{day.showedUp ? (
+											<Image
+												color={colors.onAccent}
+												size={13}
+												systemName="checkmark"
+											/>
+										) : null}
+									</ZStack>
+									<Text
+										modifiers={[
+											font({
+												textStyle: "caption",
+												weight: day.today ? "bold" : "regular",
+											}),
+											foregroundStyle(
+												day.today ? colors.foreground : colors.muted
+											),
+											lineLimit(1),
+										]}
+									>
+										{day.label}
+									</Text>
+								</VStack>
+							))}
+						</HStack>
+						<Text
+							modifiers={[
+								font({ textStyle: "footnote" }),
+								foregroundStyle(colors.muted),
+								lineLimit(1),
+								minimumScaleFactor(0.8),
+							]}
+						>
+							{week.summary}
+						</Text>
+					</VStack>
+				) : null}
+				<Spacer minLength={0} />
+				<Link destination={view.actionUrl}>{pill}</Link>
+			</VStack>
+		);
+	}
 
 	if (isSmall) {
 		return (
@@ -244,11 +425,7 @@ function XolaceWidget(
 				alignment="leading"
 				modifiers={[
 					containerBackground(colors.background, "widget"),
-					frame({
-						alignment: "topLeading",
-						maxHeight: 10_000,
-						maxWidth: 10_000,
-					}),
+					widgetFrame,
 					dynamicTypeSize({ max: "accessibility1" }),
 					widgetURL(view.actionUrl),
 				]}
@@ -289,7 +466,7 @@ function XolaceWidget(
 			alignment="bottom"
 			modifiers={[
 				containerBackground(colors.background, "widget"),
-				frame({ alignment: "topLeading", maxHeight: 10_000, maxWidth: 10_000 }),
+				widgetFrame,
 				dynamicTypeSize({ max: "accessibility1" }),
 				widgetURL(view.url),
 			]}
@@ -298,28 +475,7 @@ function XolaceWidget(
 			<VStack alignment="leading" spacing={4}>
 				{brand}
 				<Spacer minLength={0} />
-				<Text
-					modifiers={[
-						font(headlineStyle.medium),
-						foregroundStyle(colors.foreground),
-						lineLimit(headlineStyle.lines.medium),
-						minimumScaleFactor(headlineStyle.minScale),
-					]}
-				>
-					{view.headline}
-				</Text>
-				{view.detail ? (
-					<Text
-						modifiers={[
-							font({ textStyle: "footnote" }),
-							foregroundStyle(colors.muted),
-							lineLimit(2),
-							minimumScaleFactor(0.7),
-						]}
-					>
-						{view.detail}
-					</Text>
-				) : null}
+				{headlineBlock}
 			</VStack>
 			<Spacer minLength={0} />
 			<Link destination={view.actionUrl}>{pill}</Link>

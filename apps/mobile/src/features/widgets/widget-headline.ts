@@ -8,6 +8,7 @@ import {
 } from "@/lib/widgets/payload";
 import { WIDGET_COPY as C } from "./copy";
 import { pinnedViews, quickActions } from "./widget-pinned";
+import { weekView } from "./widget-week";
 
 /**
  * What the widget says and offers at one moment: the headline, in the
@@ -45,7 +46,7 @@ type LockFacts = Pick<
 	"lockCount" | "lockCountLabel" | "lockInline"
 >;
 /** Xolace's headline and quick action, before what a pinned widget shows. */
-type XolaceChoice = Omit<WidgetPayload, "pinned" | "quickActions">;
+type XolaceChoice = Omit<WidgetPayload, "pinned" | "quickActions" | "week">;
 
 function payload(
 	kind: WidgetPayload["kind"],
@@ -65,8 +66,9 @@ function payload(
 }
 
 /**
- * What the widget says and offers: Xolace's headline, and what a widget
- * pinned to each thing shows instead (#956, `widget-pinned.ts`).
+ * What the widget says and offers: Xolace's headline, what a widget pinned
+ * to each thing shows instead (#956, `widget-pinned.ts`), and the large
+ * widget's week (#957, `widget-week.ts`).
  */
 export function payloadFor(
 	snapshot: WidgetSnapshot,
@@ -76,6 +78,7 @@ export function payloadFor(
 		...chosenFor(snapshot, evening),
 		pinned: pinnedViews(snapshot),
 		quickActions: quickActions(snapshot),
+		week: weekView(snapshot),
 	};
 }
 

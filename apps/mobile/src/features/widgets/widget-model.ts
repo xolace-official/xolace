@@ -6,6 +6,7 @@ import {
 	streakAtRisk,
 	type WidgetSnapshot,
 } from "./widget-headline";
+import { weekAfterMidnight } from "./widget-week";
 
 /** From this local hour a streak today hasn't kept yet speaks up (#950). */
 const EVENING_HOUR = 18;
@@ -77,7 +78,10 @@ export function widgetTimeline(
 	];
 }
 
-/** The snapshot as it stands at `at`: past each midnight, or outside a follow-up's wait. */
+/**
+ * The snapshot as it stands at `at`: past each midnight (the streak, and the
+ * large widget's week moves on a day), or outside a follow-up's wait.
+ */
 function snapshotAt(
 	snapshot: WidgetSnapshot,
 	at: number,
@@ -86,13 +90,14 @@ function snapshotAt(
 	const { followUp } = snapshot;
 	const waiting =
 		followUp && at >= followUp.waitingFrom && at < followUp.waitingUntil;
-	let { streak } = snapshot;
+	let { streak, week } = snapshot;
 	for (const midnight of midnights) {
 		if (at >= midnight) {
 			streak = afterMidnight(streak);
+			week = weekAfterMidnight(week);
 		}
 	}
-	return { ...snapshot, followUp: waiting ? followUp : null, streak };
+	return { ...snapshot, followUp: waiting ? followUp : null, streak, week };
 }
 
 /** The new day: nothing counts yet, and the streak stays only if today was kept or frozen. */

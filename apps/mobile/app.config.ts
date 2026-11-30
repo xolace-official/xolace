@@ -363,6 +363,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 							supportedFamilies: [
 								"systemSmall",
 								"systemMedium",
+								"systemLarge",
 								"accessoryCircular",
 								"accessoryRectangular",
 								"accessoryInline",

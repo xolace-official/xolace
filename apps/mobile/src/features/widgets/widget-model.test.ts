@@ -7,6 +7,7 @@ import {
 	type WidgetPayload,
 	welcomePayload,
 } from "@/lib/widgets/payload";
+import { WIDGET_WEEK_KEYS } from "@/lib/widgets/week-payload";
 import { XOLACE_WIDGET_CONFIGURATION } from "@/lib/widgets/widget-configuration";
 import { WIDGET_COPY as C } from "./copy";
 import type { WidgetSnapshot } from "./widget-headline";
@@ -18,11 +19,29 @@ const HOUR = 60 * MINUTE;
 const NOON_UTC = Date.UTC(2026, 0, 5, 12);
 const VENT = "xolace://voice-vent?from=widget";
 
+/**
+ * The week ending 5 January 2026 (a Monday), with the given days showed up.
+ * The server sends it for everyone; whether it draws is Plus's to say.
+ */
+const weekOf = (...showedUp: string[]): WidgetSnapshot["week"] =>
+	[
+		"2025-12-30",
+		"2025-12-31",
+		"2026-01-01",
+		"2026-01-02",
+		"2026-01-03",
+		"2026-01-04",
+		"2026-01-05",
+	].map((dayKey) => ({ dayKey, showedUp: showedUp.includes(dayKey) }));
+
 const snapshot = (
 	streak: Partial<WidgetSnapshot["streak"]> = {},
 	followUp: WidgetSnapshot["followUp"] = null,
 	more: Partial<
-		Pick<WidgetSnapshot, "achievement" | "letter" | "plus" | "quote" | "sparks">
+		Pick<
+			WidgetSnapshot,
+			"achievement" | "letter" | "plus" | "quote" | "sparks" | "week"
+		>
 	> = {}
 ): WidgetSnapshot => ({
 	achievement: null,
@@ -31,6 +50,7 @@ const snapshot = (
 	plus: false,
 	quote: { curated: null, personal: null },
 	sparks: { balance: 0, latestBadge: null },
+	week: weekOf(),
 	...more,
 	streak: {
 		current: 0,
@@ -636,7 +656,9 @@ describe("the payload allowlist", () => {
 				plus: true,
 				quote: { curated: { text: "Curated." }, personal: { text: "Mine." } },
 				sparks: { balance: 40, latestBadge: LATEST },
+				week: weekOf("2026-01-04", "2026-01-05"),
 			}),
+			snapshot({ current: 2 }, null, { week: weekOf("2026-01-04") }),
 		].flatMap((s) => widgetTimeline(s, NOON_UTC).map((e) => e.payload)),
 	];
 
@@ -656,6 +678,7 @@ describe("the payload allowlist", () => {
 			"pinned",
 			"quickActions",
 			"url",
+			"week",
 		]);
 	});
 
@@ -717,13 +740,39 @@ describe("the payload allowlist", () => {
 		}
 	});
 
+	it("draws the week from display fields alone, never its dates (#957)", () => {
+		expect([...WIDGET_WEEK_KEYS].sort()).toEqual([
+			"actionLabel",
+			"days",
+			"spoken",
+			"state",
+			"summary",
+			"title",
+			"url",
+		]);
+		for (const payload of payloads) {
+			expect(Object.keys(payload.week).sort()).toEqual(
+				[...WIDGET_WEEK_KEYS].sort()
+			);
+			for (const day of payload.week.days) {
+				expect(Object.keys(day).sort()).toEqual(["label", "showedUp", "today"]);
+				expect(typeof day.showedUp).toBe("boolean");
+				expect(typeof day.today).toBe("boolean");
+			}
+			expect(JSON.stringify(payload.week)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+		}
+	});
+
 	it("holds only display-ready text and colours", () => {
 		for (const payload of payloads) {
-			const { palette, pinned, quickActions, ...text } = payload;
+			const { palette, pinned, quickActions, week, ...text } = payload;
+			const { days, ...weekText } = week;
 			const strings = [
 				...Object.values(text),
 				...Object.values(pinned).flatMap(Object.values),
 				...Object.values(quickActions).flatMap(Object.values),
+				...Object.values(weekText),
+				...days.map((day) => day.label),
 			];
 			for (const value of strings) {
 				expect(typeof value).toBe("string");
@@ -1078,5 +1127,157 @@ describe("the settings a placed widget keeps (#956)", () => {
 		expect(Object.keys(payload.quickActions).sort()).toEqual(
 			[...(values("quickAction") ?? [])].sort()
 		);
+	});
+});
+
+const PLUS_SCREEN = "xolace://upgrade?surface=widget&from=widget";
+
+describe("the large widget's week (#957)", () => {
+	const plusWeek = (
+		streak: Partial<WidgetSnapshot["streak"]>,
+		week: WidgetSnapshot["week"]
+	) => snapshot(streak, null, { plus: true, week });
+
+	it("shows Plus the last 7 days, oldest first, today last, each showed up or not", () => {
+		const { week } = nowEntry(
+			plusWeek(
+				{ current: 2, daysShowedUp: 3, showedUpToday: true },
+				weekOf("2025-12-31", "2026-01-04", "2026-01-05")
+			)
+		);
+		expect(week.state).toBe("open");
+		expect(week.title).toBe("Your week");
+		// 30 Dec 2025 was a Tuesday; 5 Jan 2026 a Monday.
+		expect(week.days).toEqual([
+			{ label: "T", showedUp: false, today: false },
+			{ label: "W", showedUp: true, today: false },
+			{ label: "T", showedUp: false, today: false },
+			{ label: "F", showedUp: false, today: false },
+			{ label: "S", showedUp: false, today: false },
+			{ label: "S", showedUp: true, today: false },
+			{ label: "M", showedUp: true, today: true },
+		]);
+		expect(week.summary).toBe("3 of the last 7 days");
+		expect(week.spoken).toBe(
+			"You showed up 3 of the last 7 days: Wednesday, Sunday and today."
+		);
+	});
+
+	it("keeps Xolace's headline and quick action beside the week", () => {
+		const payload = nowEntry(
+			plusWeek({ current: 1, daysShowedUp: 1 }, weekOf("2026-01-04"))
+		);
+		expect(payload.headline).toBe("Day 1");
+		expect(payload.actionUrl).toBe(VENT);
+		expect(payload.week.actionLabel).toBe("");
+		expect(payload.week.url).toBe("");
+	});
+
+	it("never counts a missed day as a loss", () => {
+		const empty = nowEntry(plusWeek({ daysShowedUp: 5 }, weekOf())).week;
+		expect(empty.summary).toBe("Your week starts here");
+		expect(empty.spoken).toBe("Your week starts here.");
+		const full = nowEntry(
+			plusWeek(
+				{ current: 7, daysShowedUp: 7, showedUpToday: true },
+				weekOf(
+					"2025-12-30",
+					"2025-12-31",
+					"2026-01-01",
+					"2026-01-02",
+					"2026-01-03",
+					"2026-01-04",
+					"2026-01-05"
+				)
+			)
+		).week;
+		expect(full.summary).toBe("Every day this week");
+	});
+
+	it("gives a free user the locked state, linking to the Plus screen from the widget", () => {
+		const { week } = nowEntry(
+			snapshot({ current: 2 }, null, { week: weekOf("2026-01-04") })
+		);
+		expect(week.state).toBe("locked");
+		expect(week.url).toBe(PLUS_SCREEN);
+		expect(week.actionLabel).toBe("See Xolace+");
+		expect(week.summary).toMatch(/Xolace\+/);
+		// The locked state draws none of the days.
+		expect(week.days).toEqual([]);
+	});
+
+	it("follows Plus both ways: subscribing opens the week, cancelling locks it", () => {
+		const free = snapshot({ current: 2 }, null, { week: weekOf("2026-01-04") });
+		expect(nowEntry(free).week.state).toBe("locked");
+		expect(nowEntry({ ...free, plus: true }).week.state).toBe("open");
+		expect(nowEntry({ ...free, plus: false }).week.state).toBe("locked");
+	});
+
+	it("moves on a day at local midnight: today stops counting and a new today begins", () => {
+		const s = plusWeek(
+			{ current: 1, daysShowedUp: 1, showedUpToday: true },
+			weekOf("2026-01-05")
+		);
+		const entries = widgetTimeline(s, NOON_UTC);
+		const midnight = Date.UTC(2026, 0, 6);
+		const atMidnight = entries.find((e) => e.date.getTime() === midnight);
+		expect(atMidnight?.payload.week.days.map((d) => d.label)).toEqual([
+			"W",
+			"T",
+			"F",
+			"S",
+			"S",
+			"M",
+			"T",
+		]);
+		expect(atMidnight?.payload.week.days.at(-2)).toEqual({
+			label: "M",
+			showedUp: true,
+			today: false,
+		});
+		expect(atMidnight?.payload.week.days.at(-1)).toEqual({
+			label: "T",
+			showedUp: false,
+			today: true,
+		});
+		expect(atMidnight?.payload.week.summary).toBe("1 of the last 7 days");
+	});
+
+	it("judges today by the user's timezone, as the server sent it", () => {
+		// 12:00 UTC on the 5th is 01:00 on the 6th in Auckland; the server's
+		// week already ends on the 6th there.
+		const days = [
+			"2025-12-31",
+			"2026-01-01",
+			"2026-01-02",
+			"2026-01-03",
+			"2026-01-04",
+			"2026-01-05",
+			"2026-01-06",
+		].map((dayKey) => ({ dayKey, showedUp: dayKey === "2026-01-05" }));
+		const { week } = nowEntry(
+			plusWeek(
+				{ current: 1, daysShowedUp: 1, timezone: "Pacific/Auckland" },
+				days
+			)
+		);
+		expect(week.days.at(-1)).toEqual({
+			label: "T",
+			showedUp: false,
+			today: true,
+		});
+		expect(week.days.at(-2)).toEqual({
+			label: "M",
+			showedUp: true,
+			today: false,
+		});
+	});
+
+	it("shows nothing of a week while signed out or before the app has run", () => {
+		for (const payload of [neutralPayload(), welcomePayload()]) {
+			expect(payload.week.state).toBe("none");
+			expect(payload.week.days).toEqual([]);
+			expect(payload.week.url).toBe("");
+		}
 	});
 });

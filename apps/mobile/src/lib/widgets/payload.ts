@@ -2,6 +2,7 @@
 // with a Metro config that resolves only relative paths (anything else becomes an empty module).
 import { THEME_BY_ID } from "../../design/themes";
 import { APP_SCHEME } from "../app-scheme";
+import { NO_WEEK, type WidgetWeek } from "./week-payload";
 import {
 	PINNED_SHOWS,
 	type PinnedShow,
@@ -72,6 +73,11 @@ export type WidgetPayload = {
 	 * opens on a tap anywhere, as an unpinned widget's does.
 	 */
 	quickActions: Record<WidgetQuickAction, WidgetAction>;
+	/**
+	 * The large "your week" widget's extra (#957), drawn beside the headline
+	 * and quick action (or a pinned view) the other sizes show.
+	 */
+	week: WidgetWeek;
 	palette: { light: WidgetColors; dark: WidgetColors };
 };
 
@@ -106,6 +112,7 @@ export const WIDGET_PAYLOAD_KEYS = [
 	"lockInline",
 	"pinned",
 	"quickActions",
+	"week",
 	"palette",
 ] as const satisfies readonly (keyof WidgetPayload)[];
 
@@ -189,6 +196,7 @@ export function neutralPayload(): WidgetPayload {
 		pinned: sameForEach(PINNED_SHOWS, view),
 		quickActions: sameForEach(WIDGET_QUICK_ACTIONS, action),
 		url: open,
+		week: NO_WEEK,
 	};
 }
 

@@ -454,19 +454,35 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   server), else the curated one. Check in opens the waiting check-in, else Reflect.
   A configured kind is iOS 17+ only: iOS 16 has no Xolace widget. Android has no
   pinning in v1.
+- **Large, "your week"** (Plus, #957): the medium's headline and quick action over the
+  last 7 local days (`week` in the snapshot, the server's days in the user's timezone;
+  `widget-week.ts` names them and moves them on a day at each midnight). A pinned large
+  widget keeps its pin in the headline's place, with the week under it. On iOS a free
+  user's large widget is only the locked state, whatever its pin: a tap anywhere opens
+  `/upgrade?surface=widget&from=widget` (the `widget` paywall surface). On Android,
+  where large is only a stretched widget, a free user keeps the headline and its quick
+  action, with a locked line under it that opens the same screen. Signed out it
+  draws as the medium. Plus status is in the snapshot, so subscribing, cancelling or
+  restoring redraws it through the normal sync.
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
-  18:00 and midnight flips wait for the next write there. Glance gets no size, so one layout
-  serves small and medium, and its dark mode follows the system theme only when it
-  redraws. Only a `Button` is tappable; its `url` comes from our patch.
+  18:00 and midnight flips wait for the next write there. One widget the user resizes:
+  our patch passes the size Glance renders at (`environment.widgetSize`, dp), and the
+  layout picks compact (under 150 dp tall: one-line short headline and the action, no
+  brand or quiet line), regular, or large (the week, from 280 dp tall and 220 dp wide;
+  the headline drops to two lines and loses its quiet line). Its dark
+  mode follows the system theme only when it redraws. Only a `Button` is tappable; its
+  `url` comes from our patch. Glance here has no borders or weights: a day not showed
+  up is two stacked circles, and each day's column gets its width from the size.
 - **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
-  the Android Button `url` (expo/expo#51766) and resolves the project root through
-  `realpath` for the layout registry (bun's isolated linker symlinks). Bumping
+  the Android Button `url` (expo/expo#51766), passes Android's widget size to the
+  layout as `widgetSize` (#957), and resolves the project root through `realpath` for
+  the layout registry (bun's isolated linker symlinks). Bumping
   `expo-widgets`: `bun patch expo-widgets`, re-apply, `bun patch --commit`, and drop
   whatever upstream has merged.
 - **Verify:** native change, so a fresh dev build (`APP_VARIANT=development expo prebuild
   -p ios` / `-p android`, then `expo run:*`). iOS: long-press the home screen › Edit ›
   Add Widget › Xolace; Android: long-press › Widgets › Xolace. Sign in with the agent
-  link, check small and medium in light, dark and the largest text size, tap the widget
+  link, check small, medium and large in light, dark and the largest text size, tap the widget
   and Vent (`?from=widget` in the opened URL), sign out (neutral). Simulators can't
   prove real-device refresh timing or link-on-tap on a real launcher.
 
