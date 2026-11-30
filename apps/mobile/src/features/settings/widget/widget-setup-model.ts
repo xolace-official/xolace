@@ -23,20 +23,36 @@ export type WidgetSetupView = {
 	groups: readonly StepGroup[];
 	/** iOS only: a placed widget can be pinned to one fact or today's quote. */
 	pinnedNote: string | null;
+	/** iOS 16: the widget needs iOS 17, so this says so in place of the steps. */
+	unsupported: { title: string; sub: string } | null;
+};
+
+const UNSUPPORTED: WidgetSetupView = {
+	groups: [],
+	pin: false,
+	pinnedNote: null,
+	placed: null,
+	unsupported: { sub: C.unsupported.sub, title: C.unsupported.title },
 };
 
 /**
  * What the Widget page shows. iOS has no way for an app to add a widget, so
  * it's always the steps (home screen and lock screen). Android opens the
  * launcher's own sheet where it can, with the steps under it in case the
- * launcher doesn't show it; where it can't, only the steps.
+ * launcher doesn't show it; where it can't, only the steps. The widget is
+ * iOS 17+ (a configured kind), so below that there's nothing to add yet.
  */
 export function widgetSetupView(input: {
 	platform: SetupPlatform;
 	placed: Placed;
 	canPin: boolean;
+	/** False on an iOS too old for the widget (below 17). */
+	supported?: boolean;
 }): WidgetSetupView {
-	const { platform, placed, canPin } = input;
+	const { platform, placed, canPin, supported = true } = input;
+	if (!supported) {
+		return UNSUPPORTED;
+	}
 	const placedLine = placed
 		? { sub: C.placed.another[platform], title: C.placed.title }
 		: null;
@@ -52,6 +68,7 @@ export function widgetSetupView(input: {
 			pin: canPin,
 			pinnedNote: null,
 			placed: placedLine,
+			unsupported: null,
 		};
 	}
 	return {
@@ -62,5 +79,6 @@ export function widgetSetupView(input: {
 		pin: false,
 		pinnedNote: C.pinned,
 		placed: placedLine,
+		unsupported: null,
 	};
 }

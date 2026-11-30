@@ -13,6 +13,8 @@ import { useTokenColor } from "@/lib/use-token-color";
 const ASPECT = 158 / 338;
 const MAX_W = 338;
 const GUTTER = 32;
+/** Room for the padded words and quick action on a narrow phone (320 pt). */
+const MIN_H = 148;
 const FLUX_SHARE = 0.78;
 
 const FIELD = {
@@ -31,14 +33,14 @@ export function WidgetPreview() {
 	const scheme = useScheme();
 	const foreground = useTokenColor("foreground");
 	const width = Math.min(MAX_W, screen - GUTTER * 2);
-	const height = Math.round(width * ASPECT);
+	const height = Math.max(MIN_H, Math.round(width * ASPECT));
 	return (
 		<View
 			accessibilityLabel={C.preview.a11y}
 			accessibilityRole="image"
 			accessible
 			className="self-center overflow-hidden rounded-[24px] border-continuous shadow-card"
-			style={{ height, width }}
+			style={{ minHeight: height, width }}
 		>
 			<Image
 				className="absolute inset-0"
@@ -51,7 +53,7 @@ export function WidgetPreview() {
 				source={FLUX}
 				style={{ height: height * FLUX_SHARE, width: height * FLUX_SHARE }}
 			/>
-			<View className="flex-1 justify-between p-4">
+			<View className="flex-1 justify-between gap-3 p-4">
 				<View className="gap-0.5">
 					<View className="flex-row items-center gap-1.5">
 						<Icon color={foreground} name={I.eyebrow} size={12} />

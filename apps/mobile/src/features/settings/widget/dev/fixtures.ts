@@ -24,3 +24,12 @@ export const SETUP_ANDROID_STEPS: WidgetSetup["state"] = {
 export const SETUP_ANDROID_PLACED: WidgetSetup["state"] = {
 	view: widgetSetupView({ canPin: true, placed: true, platform: "android" }),
 };
+
+export const SETUP_IOS_16: WidgetSetup["state"] = {
+	view: widgetSetupView({
+		canPin: false,
+		placed: false,
+		platform: "ios",
+		supported: false,
+	}),
+};

@@ -26,6 +26,20 @@ describe("widgetSetupView", () => {
 		expect(view.placed).toBeNull();
 	});
 
+	it("iOS 16: says the widget needs iOS 17, with no steps, button or placed line", () => {
+		const view = widgetSetupView({
+			canPin: false,
+			placed: true,
+			platform: "ios",
+			supported: false,
+		});
+		expect(view.unsupported?.title).toContain("iOS 17");
+		expect(view.groups).toEqual([]);
+		expect(view.pin).toBe(false);
+		expect(view.pinnedNote).toBeNull();
+		expect(view.placed).toBeNull();
+	});
+
 	it("Android with the launcher's sheet: the button, with the steps under it", () => {
 		const view = widgetSetupView({
 			canPin: true,

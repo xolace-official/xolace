@@ -6,6 +6,7 @@ import {
 	SETUP_ANDROID_PLACED,
 	SETUP_ANDROID_STEPS,
 	SETUP_IOS,
+	SETUP_IOS_16,
 	SETUP_IOS_PLACED,
 } from "@/features/settings/widget/dev/fixtures";
 
@@ -25,6 +26,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureWidgetSetup state={SETUP_IOS_PLACED} />,
 		title: "Widget, iOS, one already placed",
+	},
+	{
+		id: "widget-ios-16",
+		options: OPTIONS,
+		Screen: () => <FixtureWidgetSetup state={SETUP_IOS_16} />,
+		title: "Widget, iOS 16 (no widget yet)",
 	},
 	{
 		id: "widget-android-pin",

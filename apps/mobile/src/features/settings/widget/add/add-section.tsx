@@ -9,12 +9,24 @@ import {
 import { useWidgetSetupScreen } from "@/features/settings/widget/widget-setup-data";
 import { playSoftPress } from "@/lib/haptics";
 
-/** That a widget is already placed, and Android's "Add to home screen". */
+/** That a widget is already placed (or can't be yet), and Android's "Add to home screen". */
 export function AddSection() {
 	const { state, actions } = useWidgetSetupScreen();
-	const { placed, pin } = state.view;
+	const { placed, pin, unsupported } = state.view;
 	return (
 		<>
+			{unsupported ? (
+				<View className="mt-7">
+					<SettingsCard>
+						<TileRow
+							icon={I.unsupported}
+							label={unsupported.title}
+							last
+							sub={unsupported.sub}
+						/>
+					</SettingsCard>
+				</View>
+			) : null}
 			{placed ? (
 				<View className="mt-7">
 					<SettingsCard>

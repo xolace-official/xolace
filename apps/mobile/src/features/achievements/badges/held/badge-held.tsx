@@ -1,3 +1,4 @@
+import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useRef } from "react";
 import {
 	BackHandler,
@@ -67,8 +68,11 @@ export function BadgeHeld({ pose }: { pose: SharedValue<Pose> }) {
 		glowSv.set(glow);
 	}, [o.x, o.y, W, H, glow, reach, glowSv]);
 
+	// Only while Achievements is on top: a screen pushed from the badge (the
+	// share card, Settings › Widget) takes Back for itself.
+	const focused = useIsFocused();
 	useEffect(() => {
-		if (!open) {
+		if (!(open && focused)) {
 			return;
 		}
 		const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -79,7 +83,7 @@ export function BadgeHeld({ pose }: { pose: SharedValue<Pose> }) {
 			return true;
 		});
 		return () => sub.remove();
-	}, [open, close]);
+	}, [open, focused, close]);
 
 	return (
 		<GestureDetector gesture={gestures.pan}>

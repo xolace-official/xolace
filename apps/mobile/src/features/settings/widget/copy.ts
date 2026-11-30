@@ -62,10 +62,15 @@ export const WIDGET_SETUP_COPY = {
 		step: (n: number, text: string) => `Step ${n}. ${text}`,
 	},
 	title: "Widget",
+	unsupported: {
+		sub: "Once your iPhone is updated, you can add it here.",
+		title: "The widget needs iOS 17 or later",
+	},
 } as const;
 
 export const WIDGET_SETUP_ICONS = {
 	action: { android: "air", ios: "wind" },
 	eyebrow: { android: "local_fire_department", ios: "flame.fill" },
 	placed: { android: "check_circle", ios: "checkmark.circle.fill" },
+	unsupported: { android: "info", ios: "info.circle" },
 } as const satisfies Record<string, IconName>;
