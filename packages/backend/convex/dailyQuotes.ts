@@ -15,16 +15,13 @@ import {
 	MODERATION_UNAVAILABLE,
 	moderateInput,
 } from "./ai/providers/moderation";
+import { quoteDay } from "./dailyQuotes/day";
 import { noteQuoteOpened } from "./dailyQuotes/opened";
 import { requireAuth } from "./lib/auth";
 import { hasPremium, requirePremium } from "./lib/premium";
 import { rateLimiter } from "./lib/rateLimits";
 import { QUOTE_REPLY_MAX_CHARS } from "./lib/shared";
 import { recordActivity } from "./streaks/activityLog";
-
-function utcDateString(): string {
-	return new Date().toISOString().split("T")[0];
-}
 
 /** Shape of a `daily_quotes` row, as returned to the client. */
 const quoteValidator = v.object({
@@ -62,7 +59,7 @@ export const getToday = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
-		const today = utcDateString();
+		const today = quoteDay();
 
 		const fiveDaysAgo =
 			new Date(today + "T00:00:00Z").getTime() - 5 * 24 * 60 * 60 * 1000;

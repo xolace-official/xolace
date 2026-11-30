@@ -3,6 +3,7 @@ import type { Doc } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
 import { badgeArt, badgeArtValidator } from "../achievements/art";
 import { findAchievement } from "../achievements/catalog";
+import { quoteDay } from "../dailyQuotes/day";
 import { cardTextIsPublic } from "../followUps/publicSurface";
 import { findWaitingCard } from "../followUps/waiting";
 import { letterProfileOf } from "../letters/profiles";
@@ -247,7 +248,7 @@ async function quoteSnapshot(
 	plus: boolean,
 	now: number
 ) {
-	const date = new Date(now).toISOString().slice(0, "YYYY-MM-DD".length);
+	const date = quoteDay(now);
 	const today = (type: Doc<"daily_quotes">["type"]) =>
 		ctx.db
 			.query("daily_quotes")
@@ -278,18 +279,13 @@ async function sparksSnapshot(
 		)
 		.order("desc")
 		.take(LATEST_CANDIDATES);
-	let latestBadge: { achievementId: string; title: string } | null = null;
-	for (const row of rows) {
-		const achievement = findAchievement(row.achievementId);
-		if (achievement) {
-			latestBadge = {
-				achievementId: row.achievementId,
-				title: achievement.title,
-			};
-			break;
-		}
-	}
-	return { balance: profile.sparkBalance ?? 0, latestBadge };
+	const latest = rows.find((r) => findAchievement(r.achievementId));
+	const title = latest && findAchievement(latest.achievementId)?.title;
+	return {
+		balance: profile.sparkBalance ?? 0,
+		latestBadge:
+			latest && title ? { achievementId: latest.achievementId, title } : null,
+	};
 }
 
 /**

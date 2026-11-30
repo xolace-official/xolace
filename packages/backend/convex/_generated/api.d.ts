@@ -153,6 +153,7 @@ import type * as consent from "../consent.js";
 import type * as crons from "../crons.js";
 import type * as dailyQuotes from "../dailyQuotes.js";
 import type * as dailyQuotes_copy from "../dailyQuotes/copy.js";
+import type * as dailyQuotes_day from "../dailyQuotes/day.js";
 import type * as dailyQuotes_opened from "../dailyQuotes/opened.js";
 import type * as dailyQuotes_push from "../dailyQuotes/push.js";
 import type * as dailyQuotes_pushSettings from "../dailyQuotes/pushSettings.js";
@@ -548,6 +549,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   dailyQuotes: typeof dailyQuotes;
   "dailyQuotes/copy": typeof dailyQuotes_copy;
+  "dailyQuotes/day": typeof dailyQuotes_day;
   "dailyQuotes/opened": typeof dailyQuotes_opened;
   "dailyQuotes/push": typeof dailyQuotes_push;
   "dailyQuotes/pushSettings": typeof dailyQuotes_pushSettings;
