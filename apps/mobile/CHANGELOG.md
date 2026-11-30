@@ -4,6 +4,34 @@ All notable changes to Xolace are documented here.
 
 ---
 
+## [1.18.0] - Unreleased
+
+### Added
+
+- **Home and lock-screen widget** — one Xolace widget, home small and medium (iOS and Android) and the iOS lock screen (circle, rectangle, inline). It shows one headline and one quick action: a follow-up waiting (Check in), an unopened letter (Read it, never its words), after 18:00 a streak not kept yet today (Sit for a minute), a new badge (See it), or else a showing-up fact (Vent). iOS gets dated entries for midnight, 18:00 and when a follow-up starts and stops waiting. What it shows follows ADR 0005: a follow-up's card text is held back when the card is acute, escalation-derived or names a compounding domain. Signing out leaves only "Open Xolace". Fed by the new `widgets.snapshot.get` query (#950–#955, #960).
+- **Pinned widgets (iOS)** — the widget's settings pick what it always shows (Xolace, streak, days showed up, sparks, today's quote) and its quick action (Vent, Talk, Sit, Check in). This makes the widget iOS 17+; iOS 16 gets none (#956, #961).
+- **Your week (large widget)** — Xolace+ members get a large widget with the last 7 local days and "N of the last 7 days". Free users see a locked state that opens the paywall (`surface=widget`). Android picks compact, regular or large from the size the launcher reports (#957, #961).
+- **Frosted-glass widget with Flux** — each headline kind has its own colour field and Flux pose in the corner (he waves for a check-in); small widgets show him only for a badge or a fact. Tinted and clear iOS home screens drop the field. Android ships the fields as generated PNGs (`bun run widget-art`) (#962).
+- **Add the widget from Settings** — a Widget row under Preferences ("On your screen" once one is placed) opens a page with a preview and the steps for each platform. On Android, "Add to home screen" asks the launcher to place it. The locked "Within reach" badge links there (#963).
+- **Widget achievements** — "One tap in" for opening Xolace from the widget and "Within reach" for placing one, 10 sparks each (#958, #959, #961).
+- **Offline banner** — a "You're offline." pill under the status bar while the device has no internet, hidden over sheets and modals. Screen readers hear "Back online" when it ends. One connection model (NetInfo, the Convex socket, app state, 3 s grace) now feeds every feature that cared (#938, #939, #945).
+- **Can't reach Xolace** — screens that used to wait forever now say so: Today, Explore, Connect, You and badges show "Can't load this right now." and fill in once the data lands. Chat's strip says "Can't reach chat right now." unless the device is offline. An offline cold start shows the message under the launch cover with **Need help now?**, which opens the bundled crisis resources; sign-in retries on its own once Xolace is reachable (#940–#942, #946).
+- **Kindling info** — an "i" on Today's kindling card explains what a kindling is and how one gets lit (#930).
+
+### Changed
+
+- **The personal daily quote's push shows its words** — a Xolace+ member's personal quote push now opens on the quote's first words, like the curated one. Telegram still gets only the generic line (#949).
+- **Mic hints** — while holding the mic, a capsule points up to cancel and chevrons in the pill run toward the lock, replacing "Slide up to cancel" (#930).
+- **Escalated follow-up nudges** — a nudge push for an escalation-derived standard or elevated card no longer carries its card text (#960).
+
+### Fixed
+
+- **Welcome emails** — no welcome had gone out since the outreach adapters landed (an import cycle). Fixed, with a one-off to resend the missed ones (#930).
+- **Long mirrors** — a long mirror in Reflect scrolls between the header and the actions instead of running under them (#930).
+- **Daily quote reminders** — handing over old quote reminders now registers the device first (#930).
+
+---
+
 ## [1.17.0] - Unreleased
 
 ### Added

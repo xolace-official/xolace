@@ -16,6 +16,34 @@ export type Release = {
 
 const RELEASES: readonly [Release, ...Release[]] = [
 	{
+		date: "December 2026",
+		highlights: [
+			{
+				body: "Add Xolace to your home screen, or your lock screen on iPhone. It shows one thing at a glance, like your streak, a check-in waiting or a letter that came, with Flux in the corner and one tap straight in. Find it in Settings, under Widget.",
+				icon: { android: "widgets", ios: "square.grid.2x2.fill" },
+				title: "Xolace, one glance away",
+				tone: "ember",
+			},
+			{
+				body: "On iPhone, choose what your widget always shows, like your streak, your sparks or today's quote, and what a tap opens. Xolace+ members also get a large widget with your week.",
+				icon: { android: "tune", ios: "slider.horizontal.3" },
+				title: "Make it yours",
+			},
+			{
+				body: "Xolace now tells you when you're offline or it can't be reached, instead of loading forever. Help is still there: Need help now? opens crisis resources even without a connection.",
+				icon: { android: "wifi_off", ios: "wifi.slash" },
+				title: "Clear when you're offline",
+			},
+			{
+				body: "Your personal daily quote now shows its first words in the notification. The mic shows where to slide to cancel or lock, long mirrors scroll properly, and the kindling card explains itself.",
+				icon: { android: "auto_fix_high", ios: "wand.and.stars" },
+				title: "And a few more things",
+			},
+		],
+		id: "1.18.0",
+		label: "Version 1.18.0",
+	},
+	{
 		date: "November 2026",
 		highlights: [
 			{
