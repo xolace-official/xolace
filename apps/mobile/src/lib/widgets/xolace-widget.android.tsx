@@ -49,7 +49,10 @@ type AndroidEnvironment = WidgetEnvironment & {
  * view. A Button whose children are all text draws as a Material button, so
  * each wraps a layout. Glance has no border or weight here: a day not showed
  * up is a ring drawn as two circles, and each day's column gets an explicit
- * width.
+ * width. With no weight there's no spacer that grows, so the large layout
+ * pins its action to the bottom (as iOS does) by stacking two full-size
+ * layers in a Box: the content from the top, with room kept for the action,
+ * and the action from the bottom.
  */
 function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	"use no memo";
@@ -66,6 +69,9 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 		largeFromHeight: 280,
 		largeFromWidth: 220,
 		padding: { compact: 10, regular: 16 },
+		// Under the large layout's content, for the action pinned below it: the
+		// pill's height at the largest font scale, and a gap.
+		pinnedActionRoom: 60,
 	} as const;
 	const widgetSize = environment.widgetSize;
 	const compact = (widgetSize?.height ?? 1000) < sizes.compactBelowHeight;
@@ -124,115 +130,143 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	const dot = 28;
 	const ring = 2;
 
-	return (
-		<Button {...{ url: props.url }} modifiers={[fillMaxSize()]}>
-			<Column
-				modifiers={[
-					fillMaxSize(),
-					cornerRadius(24),
-					background(colors.background),
-					paddingAll(inset),
-				]}
-				verticalArrangement={showsWeek ? "top" : "center"}
-			>
-				{compact ? null : (
-					<Column>
-						<Text
-							color={colors.muted}
-							maxLines={1}
-							style={{ fontSize: 12, fontWeight: "600" }}
-						>
-							Xolace
-						</Text>
-						<Spacer modifiers={[height(4)]} />
-					</Column>
-				)}
-				<Text
-					color={colors.foreground}
-					maxLines={headlineLines}
-					style={{ fontSize: headlineSize, fontWeight: "bold" }}
-				>
-					{compact ? props.headlineShort : props.headline}
-				</Text>
-				{props.detail && !compact && !showsWeek ? (
-					<Text color={colors.muted} maxLines={1} style={{ fontSize: 13 }}>
-						{props.detail}
+	// A Column, not a fragment: this function can't import React's Fragment.
+	const content = (
+		<Column>
+			{compact ? null : (
+				<Column>
+					<Text
+						color={colors.muted}
+						maxLines={1}
+						style={{ fontSize: 12, fontWeight: "600" }}
+					>
+						Xolace
 					</Text>
-				) : null}
-				{week?.state === "locked" ? (
-					<Button {...{ url: week.url }}>
-						<Column>
-							<Spacer modifiers={[height(14)]} />
-							{weekTitle}
-							<Spacer modifiers={[height(2)]} />
-							<Text color={colors.muted} maxLines={2} style={{ fontSize: 13 }}>
-								{week.summary}
-							</Text>
-						</Column>
-					</Button>
-				) : null}
-				{week?.state === "open" ? (
+					<Spacer modifiers={[height(4)]} />
+				</Column>
+			)}
+			<Text
+				color={colors.foreground}
+				maxLines={headlineLines}
+				style={{ fontSize: headlineSize, fontWeight: "bold" }}
+			>
+				{compact ? props.headlineShort : props.headline}
+			</Text>
+			{props.detail && !compact && !showsWeek ? (
+				<Text color={colors.muted} maxLines={1} style={{ fontSize: 13 }}>
+					{props.detail}
+				</Text>
+			) : null}
+			{week?.state === "locked" ? (
+				<Button {...{ url: week.url }}>
 					<Column>
 						<Spacer modifiers={[height(14)]} />
 						{weekTitle}
-						<Spacer modifiers={[height(8)]} />
-						<Row>
-							{week.days.map((day, position) => (
-								<Column
-									horizontalAlignment="center"
-									// The days have no ids or dates (the payload leaves them
-									// out), and their initials repeat: each is its place.
-									key={position}
-									modifiers={[width(dayWidth)]}
-								>
-									<Box
-										contentAlignment="center"
-										modifiers={[
-											size(dot, dot),
-											cornerRadius(dot / 2),
-											background(day.showedUp ? colors.accent : colors.muted),
-										]}
-									>
-										{day.showedUp ? (
-											<Text
-												color={colors.onAccent}
-												maxLines={1}
-												style={{ fontSize: 13, fontWeight: "bold" }}
-											>
-												✓
-											</Text>
-										) : (
-											<Box
-												modifiers={[
-													size(dot - 2 * ring, dot - 2 * ring),
-													cornerRadius(dot / 2 - ring),
-													background(colors.background),
-												]}
-											/>
-										)}
-									</Box>
-									<Spacer modifiers={[height(4)]} />
-									<Text
-										color={day.today ? colors.foreground : colors.muted}
-										maxLines={1}
-										style={{
-											fontSize: 12,
-											fontWeight: day.today ? "bold" : "normal",
-										}}
-									>
-										{day.label}
-									</Text>
-								</Column>
-							))}
-						</Row>
-						<Spacer modifiers={[height(8)]} />
-						<Text color={colors.muted} maxLines={1} style={{ fontSize: 13 }}>
+						<Spacer modifiers={[height(2)]} />
+						<Text color={colors.muted} maxLines={2} style={{ fontSize: 13 }}>
 							{week.summary}
 						</Text>
 					</Column>
-				) : null}
+				</Button>
+			) : null}
+			{week?.state === "open" ? (
+				<Column>
+					<Spacer modifiers={[height(14)]} />
+					{weekTitle}
+					<Spacer modifiers={[height(8)]} />
+					<Row>
+						{week.days.map((day, position) => (
+							<Column
+								horizontalAlignment="center"
+								// The days have no ids or dates (the payload leaves them
+								// out), and their initials repeat: each is its place.
+								key={position}
+								modifiers={[width(dayWidth)]}
+							>
+								<Box
+									contentAlignment="center"
+									modifiers={[
+										size(dot, dot),
+										cornerRadius(dot / 2),
+										background(day.showedUp ? colors.accent : colors.muted),
+									]}
+								>
+									{day.showedUp ? (
+										<Text
+											color={colors.onAccent}
+											maxLines={1}
+											style={{ fontSize: 13, fontWeight: "bold" }}
+										>
+											✓
+										</Text>
+									) : (
+										<Box
+											modifiers={[
+												size(dot - 2 * ring, dot - 2 * ring),
+												cornerRadius(dot / 2 - ring),
+												background(colors.background),
+											]}
+										/>
+									)}
+								</Box>
+								<Spacer modifiers={[height(4)]} />
+								<Text
+									color={day.today ? colors.foreground : colors.muted}
+									maxLines={1}
+									style={{
+										fontSize: 12,
+										fontWeight: day.today ? "bold" : "normal",
+									}}
+								>
+									{day.label}
+								</Text>
+							</Column>
+						))}
+					</Row>
+					<Spacer modifiers={[height(8)]} />
+					<Text color={colors.muted} maxLines={1} style={{ fontSize: 13 }}>
+						{week.summary}
+					</Text>
+				</Column>
+			) : null}
+		</Column>
+	);
+	const action = pill(props.actionLabel, props.actionUrl);
+	const card = [cornerRadius(24), background(colors.background)];
+
+	if (showsWeek) {
+		return (
+			<Button {...{ url: props.url }} modifiers={[fillMaxSize()]}>
+				<Box modifiers={[fillMaxSize(), ...card]}>
+					<Column
+						modifiers={[
+							fillMaxSize(),
+							padding(inset, inset, inset, inset + sizes.pinnedActionRoom),
+						]}
+						verticalArrangement="top"
+					>
+						{content}
+					</Column>
+					<Column
+						modifiers={[fillMaxSize(), paddingAll(inset)]}
+						verticalArrangement="bottom"
+					>
+						{action}
+					</Column>
+				</Box>
+			</Button>
+		);
+	}
+
+	return (
+		<Button {...{ url: props.url }} modifiers={[fillMaxSize()]}>
+			<Column
+				modifiers={[fillMaxSize(), ...card, paddingAll(inset)]}
+				verticalArrangement="center"
+			>
+				{content}
 				<Spacer modifiers={[height(compact ? 6 : 12)]} />
-				{pill(props.actionLabel, props.actionUrl)}
+				{action}
 			</Column>
 		</Button>
 	);
