@@ -413,7 +413,9 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   unchanged ones. Every Clerk sign-out goes through `clearingWidget(signOut)`, which
   draws the neutral "Open Xolace" first; a new sign-out site must too. The host also
   clears on unmount, which covers a session Clerk ends by itself (revoked, expired)
-  but only after the switch, so it is the safety net, not the path.
+  while the app runs; the root layout clears once Clerk loads with no session
+  (`useClearWidgetWhileSignedOut`), which covers one that ended while it was closed.
+  Both are safety nets, not the path.
 - **Headlines, in priority order** (`payloadFor` in `widget-headline.ts`), each with one
   quick action whose link carries `from=widget`: a waiting follow-up (Check in), an
   unopened letter (Read it, `/letters/read/<id>`, never its words), a streak not kept
@@ -424,10 +426,10 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
 - **Dated entries** (`widgetTimeline`; wall-clock helpers in `widget-clock.ts`): the
   local midnight (today stops counting; a streak today didn't keep lapses unless
   `freezeCoversToday`), 18:00 when a streak is going and today doesn't count, and a
-  follow-up's `waitingFrom` and `waitingUntil`, all within 24 hours. Tomorrow's 18:00
-  brings the midnight that closes it, so iOS never ends on a day that's over. A
-  freeze is known only for today: past a second midnight the widget shows days
-  showed up, never a lost streak.
+  follow-up's `waitingFrom` and `waitingUntil` however far off (a card never outlives
+  its wait). The timeline always runs to the second midnight, so iOS never ends on a
+  streak or a day that's over. A freeze is known only for today: past a second
+  midnight the widget shows days showed up, never a lost streak.
 - **A waiting follow-up** (#953): the server decides whether its card text may show
   (`followUps/publicSurface.ts`, the same check as the push nudge). Check in opens
   `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is

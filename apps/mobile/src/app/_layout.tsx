@@ -21,6 +21,7 @@ import { isPresentedRoute } from "@/features/navigation/presented-routes";
 import { isGroupOpen } from "@/features/navigation/root-gate";
 import { useRootGate } from "@/features/navigation/use-root-gate";
 import { ReflectDraftGuard } from "@/features/reflect/reflect-draft";
+import { useClearWidgetWhileSignedOut } from "@/features/widgets/widget-sync-host";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import { fitSheet } from "@/lib/root-screen";
@@ -129,6 +130,7 @@ const AppContent = () => {
 		revealed,
 	});
 	const rootSheet = useRootSheet();
+	useClearWidgetWhileSignedOut(isClerkLoaded && !isSignedIn);
 
 	useEffect(() => {
 		Sentry.setUser(userId ? { id: userId } : null);
