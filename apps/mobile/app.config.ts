@@ -2,6 +2,7 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 import { NATIVE_SPLASH } from "./native-splash.ts";
 import { assertProductionEnvironment } from "./release/production-guard.ts";
 import { APP_SCHEME } from "./src/lib/app-scheme.ts";
+import { XOLACE_WIDGET_CONFIGURATION } from "./src/lib/widgets/widget-configuration.ts";
 import { XOLACE_WIDGET_KIND } from "./src/lib/widgets/widget-kind.ts";
 
 function requireEnv(name: string, value: string | undefined): string {
@@ -355,6 +356,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 						description: "Your streak, and a way in to vent.",
 						displayName: "Xolace",
 						ios: {
+							// Pinning (#956). WidgetKit offers it from iOS 17, and expo-widgets then
+							// builds the kind for iOS 17+ only: iOS 16 gets no Xolace widget.
+							configuration: XOLACE_WIDGET_CONFIGURATION,
 							initialLayout: "src/lib/widgets/xolace-widget.ios.tsx",
 							supportedFamilies: [
 								"systemSmall",

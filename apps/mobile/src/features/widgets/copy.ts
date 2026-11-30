@@ -38,6 +38,33 @@ export const WIDGET_COPY = {
 		inline: (fact: string) => `${fact} · Xolace`,
 		name: "Xolace",
 	},
+	/** A pinned widget (#956): what it shows, and its quick actions. */
+	pinned: {
+		actions: {
+			checkIn: "Check in",
+			sit: "Sit",
+			talk: "Talk",
+			vent: "Vent",
+		},
+		quote: {
+			curated: "Today's quote",
+			/** Before today's quote is picked. */
+			none: "Today's quote is on its way",
+			noneShort: "Quote on its way",
+			personal: "Your quote for today",
+		},
+		sparks: {
+			count: (sparks: number) =>
+				sparks === 1 ? "1 spark" : `${sparks} sparks`,
+			label: "Sparks",
+			latest: (title: string) => `Latest: ${title}`,
+		},
+		/** Pinned to the streak with none going: a start, never a 0 or a loss. */
+		streakStart: {
+			headline: "A new streak starts today",
+			short: "New streak",
+		},
+	},
 	streak: (day: number) => `Day ${day}`,
 	/** From 18:00, a streak today hasn't kept yet. Gentle: no countdown, no loss. */
 	streakAtRisk: {

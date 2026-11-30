@@ -442,6 +442,18 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   title: both can run past two lines. iOS draws these in one tint (vibrant, tinted,
   clear) and dims them on the always-on display, so they use no palette colours, only
   the primary and secondary styles, and their text stops at `xxLarge`.
+- **Pinned** (iOS 17+, #956): each placed widget has two settings, `show` (Xolace
+  chooses, streak, days showed up, sparks and latest badge, today's quote) and
+  `quickAction` (Vent, Talk, Sit, Check in), in `src/lib/widgets/widget-configuration.ts`,
+  which `app.config.ts` hands `expo-widgets` as `ios.configuration`. Their names and
+  values are permanent (placed widgets store them; only append, the test pins them).
+  WidgetKit keeps one timeline per kind, so every payload carries every pinned view
+  (`pinned`) and every quick action (`quickActions`, from `widget-pinned.ts`); the
+  layout picks the ones its settings name. A pinned view never takes Xolace's headline.
+  Today's quote is the personal one when the snapshot has it (Plus only, decided by the
+  server), else the curated one. Check in opens the waiting check-in, else Reflect.
+  A configured kind is iOS 17+ only: iOS 16 has no Xolace widget. Android has no
+  pinning in v1.
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
   18:00 and midnight flips wait for the next write there. Glance gets no size, so one layout
   serves small and medium, and its dark mode follows the system theme only when it

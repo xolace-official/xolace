@@ -23,6 +23,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
 import { type WidgetPayload, welcomePayload } from "./payload";
+import type { XolaceWidgetConfiguration } from "./widget-configuration";
 import { XOLACE_WIDGET_KIND } from "./widget-kind";
 
 /**
@@ -41,10 +42,36 @@ import { XOLACE_WIDGET_KIND } from "./widget-kind";
  * and clear looks) and dims them on the always-on display, so they use no
  * palette colours: only the primary and secondary styles it maps itself.
  * Their container background is clear because iOS removes it there anyway.
+ *
+ * Pinned (#956, iOS 17+): a placed widget whose settings pin it to one thing
+ * draws that thing's view from `props.pinned` over the headline fields, and
+ * its chosen quick action opens on any tap. "Xolace chooses" (the default,
+ * and every widget placed before pinning) finds no pinned view and draws the
+ * headline as before. A small pinned widget also shows its quiet line (the
+ * latest badge, or that today counts), since it can't follow Xolace's lead.
  */
-function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
+function XolaceWidget(
+	props: WidgetPayload,
+	environment: WidgetEnvironment<XolaceWidgetConfiguration>
+) {
 	"use no memo";
 	"widget";
+
+	const show = environment.configuration?.show;
+	const pin = show && show !== "xolace" ? props.pinned?.[show] : undefined;
+	const action = pin
+		? props.quickActions?.[environment.configuration?.quickAction ?? "vent"]
+		: undefined;
+	const view =
+		pin && action
+			? {
+					...props,
+					...pin,
+					actionLabel: action.label,
+					actionUrl: action.url,
+					url: action.url,
+				}
+			: props;
 
 	const colors =
 		environment.colorScheme === "dark"
@@ -52,7 +79,8 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 			: props.palette.light;
 	const family = environment.widgetFamily;
 	const isSmall = family === "systemSmall";
-	const isSentence = props.kind !== "fact" && props.kind !== "neutral";
+	const isQuote = view.kind === "quote";
+	const isSentence = view.kind !== "fact" && view.kind !== "neutral";
 	const clearBackground = containerBackground("#00000000", "widget");
 	const secondary = foregroundStyle({
 		style: "secondary",
@@ -61,8 +89,8 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 
 	if (family === "accessoryInline") {
 		return (
-			<Text modifiers={[clearBackground, widgetURL(props.url)]}>
-				{props.lockInline}
+			<Text modifiers={[clearBackground, widgetURL(view.url)]}>
+				{view.lockInline}
 			</Text>
 		);
 	}
@@ -73,12 +101,12 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 				modifiers={[
 					clearBackground,
 					dynamicTypeSize({ max: "xxLarge" }),
-					accessibilityLabel(props.lockInline),
-					widgetURL(props.url),
+					accessibilityLabel(view.lockInline),
+					widgetURL(view.url),
 				]}
 			>
 				<AccessoryWidgetBackground />
-				{props.lockCount ? (
+				{view.lockCount ? (
 					<VStack spacing={0}>
 						<Text
 							modifiers={[
@@ -87,7 +115,7 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 								lineLimit(1),
 							]}
 						>
-							{props.lockCountLabel}
+							{view.lockCountLabel}
 						</Text>
 						<Text
 							modifiers={[
@@ -97,7 +125,7 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 								padding({ horizontal: 4 }),
 							]}
 						>
-							{props.lockCount}
+							{view.lockCount}
 						</Text>
 					</VStack>
 				) : (
@@ -124,7 +152,7 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 					clearBackground,
 					frame({ alignment: "leading", maxHeight: 10_000, maxWidth: 10_000 }),
 					dynamicTypeSize({ max: "xxLarge" }),
-					widgetURL(props.url),
+					widgetURL(view.url),
 				]}
 				spacing={0}
 			>
@@ -144,7 +172,7 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 						minimumScaleFactor(0.8),
 					]}
 				>
-					{props.lockHeadline}
+					{view.lockHeadline}
 				</Text>
 			</VStack>
 		);
@@ -174,7 +202,7 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 				clipShape("capsule"),
 			]}
 		>
-			{props.actionLabel}
+			{view.actionLabel}
 		</Text>
 	);
 
@@ -190,7 +218,7 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 						maxWidth: 10_000,
 					}),
 					dynamicTypeSize({ max: "accessibility1" }),
-					widgetURL(props.actionUrl),
+					widgetURL(view.actionUrl),
 				]}
 				spacing={4}
 			>
@@ -198,17 +226,34 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 				<Spacer minLength={0} />
 				<Text
 					modifiers={[
-						font({
-							textStyle: isSentence ? "title3" : "title",
-							weight: "bold",
-						}),
+						font(
+							isQuote
+								? {
+										design: "serif",
+										textStyle: "subheadline",
+										weight: "medium",
+									}
+								: { textStyle: isSentence ? "title3" : "title", weight: "bold" }
+						),
 						foregroundStyle(colors.foreground),
-						lineLimit(isSentence ? 3 : 2),
+						lineLimit(isQuote ? 5 : isSentence ? 3 : 2),
 						minimumScaleFactor(isSentence ? 0.7 : 0.5),
 					]}
 				>
-					{props.headlineShort}
+					{view.headlineShort}
 				</Text>
+				{pin && !isQuote && view.detail ? (
+					<Text
+						modifiers={[
+							font({ textStyle: "caption" }),
+							foregroundStyle(colors.muted),
+							lineLimit(1),
+							minimumScaleFactor(0.8),
+						]}
+					>
+						{view.detail}
+					</Text>
+				) : null}
 				<Spacer minLength={0} />
 				{pill}
 			</VStack>
@@ -222,7 +267,7 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 				containerBackground(colors.background, "widget"),
 				frame({ alignment: "topLeading", maxHeight: 10_000, maxWidth: 10_000 }),
 				dynamicTypeSize({ max: "accessibility1" }),
-				widgetURL(props.url),
+				widgetURL(view.url),
 			]}
 			spacing={12}
 		>
@@ -232,18 +277,20 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 				<Text
 					modifiers={[
 						font(
-							isSentence
-								? { textStyle: "title3", weight: "semibold" }
-								: { textStyle: "largeTitle", weight: "bold" }
+							isQuote
+								? { design: "serif", textStyle: "headline", weight: "medium" }
+								: isSentence
+									? { textStyle: "title3", weight: "semibold" }
+									: { textStyle: "largeTitle", weight: "bold" }
 						),
 						foregroundStyle(colors.foreground),
-						lineLimit(isSentence ? 3 : 2),
+						lineLimit(isQuote ? 4 : isSentence ? 3 : 2),
 						minimumScaleFactor(isSentence ? 0.7 : 0.5),
 					]}
 				>
-					{props.headline}
+					{view.headline}
 				</Text>
-				{props.detail ? (
+				{view.detail ? (
 					<Text
 						modifiers={[
 							font({ textStyle: "footnote" }),
@@ -252,14 +299,18 @@ function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
 							minimumScaleFactor(0.7),
 						]}
 					>
-						{props.detail}
+						{view.detail}
 					</Text>
 				) : null}
 			</VStack>
 			<Spacer minLength={0} />
-			<Link destination={props.actionUrl}>{pill}</Link>
+			<Link destination={view.actionUrl}>{pill}</Link>
 		</HStack>
 	);
 }
 
-export default createWidget(XOLACE_WIDGET_KIND, XolaceWidget, welcomePayload());
+export default createWidget<WidgetPayload, XolaceWidgetConfiguration>(
+	XOLACE_WIDGET_KIND,
+	XolaceWidget,
+	welcomePayload()
+);
