@@ -13,8 +13,11 @@ import {
 	WAITING_CARD_LIFETIME_MS,
 	waitingSince,
 } from "../lib/followUpCadence";
+import { hasPremium } from "../lib/premium";
 import { ACTION_WEIGHTS, localDayKey } from "../streaks/activityLog";
 import { streakState } from "../streaks/state";
+
+const quoteTextValidator = v.object({ text: v.string() });
 
 /**
  * The widget snapshot (#950): everything a home-screen widget may show for the
@@ -23,10 +26,10 @@ import { streakState } from "../streaks/state";
  * widget's headline and quick action (`features/widgets/` in mobile).
  *
  * Each headline kind is one top-level key: a waiting follow-up (#953), an
- * unopened letter and a new achievement (#954), the streak. Later ones
- * (sparks, today's quote, the week) are appended the same way: adding a key
- * to `returns` is additive for every shipped client. Never rename or remove
- * one.
+ * unopened letter and a new achievement (#954), the streak; then what a
+ * pinned widget shows (#956): sparks, today's quote, and Plus status. Later
+ * ones (the week) are appended the same way: adding a key to `returns` is
+ * additive for every shipped client. Never rename or remove one.
  *
  * Index-only and cheap: the app subscribes to it while open. It deliberately
  * doesn't reuse `profile.getSummary`, which also returns the user's words.
@@ -36,10 +39,14 @@ export const get = query({
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
+		const plus = await hasPremium(ctx, profile);
 		return {
 			achievement: await achievementSnapshot(ctx, profile),
 			followUp: await followUpSnapshot(ctx, profile, now),
 			letter: await letterSnapshot(ctx, profile),
+			plus,
+			quote: await quoteSnapshot(ctx, profile, plus, now),
+			sparks: await sparksSnapshot(ctx, profile),
 			streak: await streakSnapshot(ctx, profile, now),
 		};
 	},
@@ -92,6 +99,38 @@ export const get = query({
 		 * (ADR 0005 allows a letter's presence on a public surface).
 		 */
 		letter: v.union(v.null(), v.object({ letterId: v.id("letters") })),
+		/**
+		 * Whether the user has Xolace+ (#956), so the widget follows a
+		 * subscribe, cancel or restore through the normal sync.
+		 */
+		plus: v.boolean(),
+		/**
+		 * Today's quotes, for a widget pinned to today's quote (#956): the
+		 * curated one, and the personal session quote only with Plus (null
+		 * otherwise, even when one was written). ADR 0005 lets a personal
+		 * quote's words show on a public surface. Each is null until today's
+		 * is picked; "today" is the quote's UTC day, as in the app.
+		 */
+		quote: v.object({
+			curated: v.union(v.null(), quoteTextValidator),
+			personal: v.union(v.null(), quoteTextValidator),
+		}),
+		/**
+		 * For a widget pinned to sparks and the latest badge (#956): the spark
+		 * balance (what's left to spend) and the newest badge earned, seen or
+		 * not, or null before any the catalog knows. ADR 0005 lets both show.
+		 */
+		sparks: v.object({
+			balance: v.number(),
+			latestBadge: v.union(
+				v.null(),
+				v.object({
+					/** Permanent catalog id. */
+					achievementId: v.string(),
+					title: v.string(),
+				})
+			),
+		}),
 		streak: v.object({
 			/** Freeze-aware live streak, the same number every surface shows. */
 			current: v.number(),
@@ -116,6 +155,12 @@ export const get = query({
  * once (the unlock moment lists 10), and a week on they fold quiet.
  */
 const UNSEEN_CANDIDATES = 20;
+
+/**
+ * Earned badges read to find the newest one the catalog knows. Only a retired
+ * id is ever skipped, so the first is almost always it.
+ */
+const LATEST_CANDIDATES = 10;
 
 /** Most activity_log rows one local day can hold: one per action type. */
 const ROWS_PER_DAY = Object.keys(ACTION_WEIGHTS).length;
@@ -190,6 +235,61 @@ async function achievementSnapshot(
 		id: newest.row._id,
 		title: newest.title,
 	};
+}
+
+/**
+ * Today's quote rows, as `dailyQuotes.getToday` finds them: keyed by the UTC
+ * date, one of each type. The personal one isn't read without Plus.
+ */
+async function quoteSnapshot(
+	ctx: QueryCtx,
+	profile: Doc<"emotional_profiles">,
+	plus: boolean,
+	now: number
+) {
+	const date = new Date(now).toISOString().slice(0, "YYYY-MM-DD".length);
+	const today = (type: Doc<"daily_quotes">["type"]) =>
+		ctx.db
+			.query("daily_quotes")
+			.withIndex("by_profile_date_type", (q) =>
+				q
+					.eq("emotionalProfileId", profile._id)
+					.eq("date", date)
+					.eq("type", type)
+			)
+			.first();
+	const curated = await today("curated");
+	const personal = plus ? await today("session") : null;
+	return {
+		curated: curated ? { text: curated.text } : null,
+		personal: personal ? { text: personal.text } : null,
+	};
+}
+
+/** The balance and the badge the achievements screen calls the latest. */
+async function sparksSnapshot(
+	ctx: QueryCtx,
+	profile: Doc<"emotional_profiles">
+) {
+	const rows = await ctx.db
+		.query("user_achievements")
+		.withIndex("by_emotionalProfileId_and_earnedAt", (q) =>
+			q.eq("emotionalProfileId", profile._id)
+		)
+		.order("desc")
+		.take(LATEST_CANDIDATES);
+	let latestBadge: { achievementId: string; title: string } | null = null;
+	for (const row of rows) {
+		const achievement = findAchievement(row.achievementId);
+		if (achievement) {
+			latestBadge = {
+				achievementId: row.achievementId,
+				title: achievement.title,
+			};
+			break;
+		}
+	}
+	return { balance: profile.sparkBalance ?? 0, latestBadge };
 }
 
 /**

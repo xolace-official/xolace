@@ -16,6 +16,9 @@
  * opened letter or a badge already seen still offered, another user's letter
  * or badge appearing; and the times the widget flips on its own: a freeze that
  * keeps the streak past midnight, and when a waiting card stops waiting.
+ *
+ * #956: what a pinned widget shows. The leak here is a free user's personal
+ * quote, which is Xolace+, reaching the widget.
  */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +36,9 @@ import {
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../revenuecat", () => revenuecatMock(false));
+const stub = vi.hoisted(() => ({ isPlus: false }));
+
+vi.mock("../revenuecat", () => revenuecatMock(() => stub.isPlus));
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -44,6 +49,7 @@ const BASE = Date.UTC(2026, 0, 5, 12);
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(BASE);
+	stub.isPlus = false;
 });
 afterEach(() => {
 	vi.useRealTimers();
@@ -94,6 +100,13 @@ describe("widgets.snapshot.get (#952)", () => {
 			achievement: expect.objectContaining({ achievementId: "joined" }),
 			followUp: null,
 			letter: null,
+			plus: false,
+			quote: { curated: null, personal: null },
+			// Joined's sparks, and Joined as the latest badge.
+			sparks: {
+				balance: 10,
+				latestBadge: { achievementId: "joined", title: "Joined Xolace" },
+			},
 			streak: {
 				current: 0,
 				daysShowedUp: 0,
@@ -556,5 +569,97 @@ describe("widgets.snapshot.get: a freeze covering today (#954)", () => {
 
 		await giveFreezes(user, 2);
 		expect((await snapshotOf(user)).streak.freezeCoversToday).toBe(true);
+	});
+});
+
+describe("widgets.snapshot.get: what a pinned widget shows (#956)", () => {
+	it("has the spark balance and the newest badge earned, seen or not", async () => {
+		const user = await asNewUser();
+		await earn(user, "first-session");
+		const ids = (await user.t.query(api.achievements.unlock.unseen, {})).map(
+			(badge) => badge.id
+		);
+		await user.t.mutation(api.achievements.unlock.markSeen, { ids });
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, { sparkBalance: 35 })
+		);
+		expect((await snapshotOf(user)).sparks).toEqual({
+			balance: 35,
+			latestBadge: { achievementId: "first-session", title: "First session" },
+		});
+	});
+});
+
+/** Today in `daily_quotes`, which keys a day by its UTC date. */
+const TODAY = "2026-01-05";
+
+const seedQuote = (
+	user: SeededUser,
+	type: "curated" | "session",
+	text: string,
+	date = TODAY
+) =>
+	user.root.run((ctx) =>
+		ctx.db.insert("daily_quotes", {
+			createdAt: Date.now(),
+			date,
+			emotionalProfileId: user.profileId,
+			isPremium: type === "session",
+			text,
+			type,
+		})
+	);
+
+describe("widgets.snapshot.get: today's quote (#956)", () => {
+	it("has no quote before today's is picked", async () => {
+		const user = await asNewUser();
+		await seedQuote(user, "curated", "Yesterday's words.", "2026-01-04");
+		expect((await snapshotOf(user)).quote).toEqual({
+			curated: null,
+			personal: null,
+		});
+	});
+
+	it("has today's curated quote for everyone", async () => {
+		const user = await asNewUser();
+		await seedQuote(user, "curated", "Rest is part of the work.");
+		expect((await snapshotOf(user)).quote.curated).toEqual({
+			text: "Rest is part of the work.",
+		});
+	});
+
+	it("never gives a free user their personal quote, even one already written", async () => {
+		const user = await asNewUser();
+		await seedQuote(user, "curated", "Rest is part of the work.");
+		await seedQuote(user, "session", "You kept going on Tuesday.");
+		const snapshot = await snapshotOf(user);
+		expect(snapshot.plus).toBe(false);
+		expect(snapshot.quote.personal).toBeNull();
+		expect(JSON.stringify(snapshot)).not.toContain("Tuesday");
+	});
+
+	it("gives a Plus user their personal quote beside the curated one", async () => {
+		stub.isPlus = true;
+		const user = await asNewUser();
+		await seedQuote(user, "curated", "Rest is part of the work.");
+		await seedQuote(user, "session", "You kept going on Tuesday.");
+		const snapshot = await snapshotOf(user);
+		expect(snapshot.plus).toBe(true);
+		expect(snapshot.quote).toEqual({
+			curated: { text: "Rest is part of the work." },
+			personal: { text: "You kept going on Tuesday." },
+		});
+	});
+
+	it("never shows another user's quote", async () => {
+		stub.isPlus = true;
+		const first = await asNewUser(1);
+		const second = await asNewUser(2, first.root);
+		await seedQuote(second, "curated", "Second's curated.");
+		await seedQuote(second, "session", "Second's own.");
+		expect((await snapshotOf(first)).quote).toEqual({
+			curated: null,
+			personal: null,
+		});
 	});
 });
