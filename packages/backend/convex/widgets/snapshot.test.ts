@@ -19,6 +19,10 @@
  *
  * #956: what a pinned widget shows. The leak here is a free user's personal
  * quote, which is Xolace+, reaching the widget.
+ *
+ * #957: the large "your week" widget. Its seven days judged on the server's
+ * UTC calendar instead of the user's, a window that ends before today or runs
+ * eight days, or a day that didn't count (a zero-weight action) drawn as one.
  */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -114,6 +118,15 @@ describe("widgets.snapshot.get (#952)", () => {
 				showedUpToday: false,
 				timezone: "UTC",
 			},
+			week: [
+				{ dayKey: "2025-12-30", showedUp: false },
+				{ dayKey: "2025-12-31", showedUp: false },
+				{ dayKey: "2026-01-01", showedUp: false },
+				{ dayKey: "2026-01-02", showedUp: false },
+				{ dayKey: "2026-01-03", showedUp: false },
+				{ dayKey: "2026-01-04", showedUp: false },
+				{ dayKey: "2026-01-05", showedUp: false },
+			],
 		});
 	});
 
@@ -214,6 +227,80 @@ describe("widgets.snapshot.get (#952)", () => {
 			daysShowedUp: 2,
 			showedUpToday: true,
 		});
+		const firstWeek = (await snapshotOf(first)).week;
+		expect(firstWeek.some((day) => day.showedUp)).toBe(false);
+	});
+});
+
+describe("widgets.snapshot.get: the last 7 local days (#957)", () => {
+	const showedUpDays = (week: { dayKey: string; showedUp: boolean }[]) =>
+		week.filter((day) => day.showedUp).map((day) => day.dayKey);
+
+	it("runs seven local days, oldest first, ending today, across a timezone boundary", async () => {
+		const user = await asNewUser();
+		await setTimezone(user, "Asia/Tokyo");
+		// 16:00 UTC on 31 Dec is 01:00 on 1 Jan in Tokyo: the oldest day in the
+		// window, though in UTC it would be the day before the window.
+		await record(user, Date.UTC(2025, 11, 31, 16));
+		// 14:00 UTC on 30 Dec is 23:00 on 30 Dec in Tokyo: one day too old.
+		await record(user, Date.UTC(2025, 11, 30, 14));
+		// 20:00 UTC on the 5th is 05:00 on the 6th in Tokyo.
+		await record(user, BASE + 8 * HOUR);
+		// 15:30 UTC on the 6th is 00:30 on the 7th in Tokyo: today, there.
+		await record(user, BASE + DAY + 3 * HOUR + 30 * MINUTE);
+
+		// 16:00 UTC on the 6th is 01:00 on the 7th in Tokyo.
+		vi.setSystemTime(BASE + DAY + 4 * HOUR);
+		const { streak, week } = await snapshotOf(user);
+		expect(week.map((day) => day.dayKey)).toEqual([
+			"2026-01-01",
+			"2026-01-02",
+			"2026-01-03",
+			"2026-01-04",
+			"2026-01-05",
+			"2026-01-06",
+			"2026-01-07",
+		]);
+		expect(showedUpDays(week)).toEqual([
+			"2026-01-01",
+			"2026-01-06",
+			"2026-01-07",
+		]);
+		// Today's day agrees with the streak's "today".
+		expect(streak.showedUpToday).toBe(true);
+	});
+
+	it("today is in the week before the user has shown up today", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - DAY);
+		const { week } = await snapshotOf(user);
+		expect(week.at(-1)).toEqual({ dayKey: "2026-01-05", showedUp: false });
+		expect(showedUpDays(week)).toEqual(["2026-01-04"]);
+	});
+
+	it("a day only a zero-weight action touched isn't a day showed up", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - 2 * DAY, "quotes");
+		await record(user, BASE - 3 * DAY, "quotes");
+		await record(user, BASE - 3 * DAY + HOUR, "reflect");
+		expect(showedUpDays((await snapshotOf(user)).week)).toEqual(["2026-01-02"]);
+	});
+
+	it("today still counts after a data wipe empties it, as the streak does", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - HOUR);
+		await user.root.run(async (ctx) => {
+			const rows = await ctx.db
+				.query("activity_log")
+				.withIndex("by_emotionalProfileId_and_dayKey_and_actionType", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect();
+			for (const row of rows) {
+				await ctx.db.delete("activity_log", row._id);
+			}
+		});
+		expect(showedUpDays((await snapshotOf(user)).week)).toEqual(["2026-01-05"]);
 	});
 });
 

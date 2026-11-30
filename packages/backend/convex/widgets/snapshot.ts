@@ -15,7 +15,7 @@ import {
 	waitingSince,
 } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
-import { ACTION_WEIGHTS, localDayKey } from "../streaks/activityLog";
+import { localDayKey, showedUpWeek } from "../streaks/activityLog";
 import { streakState } from "../streaks/state";
 
 const quoteTextValidator = v.object({ text: v.string() });
@@ -28,9 +28,10 @@ const quoteTextValidator = v.object({ text: v.string() });
  *
  * Each headline kind is one top-level key: a waiting follow-up (#953), an
  * unopened letter and a new achievement (#954), the streak; then what a
- * pinned widget shows (#956): sparks, today's quote, and Plus status. Later
- * ones (the week) are appended the same way: adding a key to `returns` is
- * additive for every shipped client. Never rename or remove one.
+ * pinned widget shows (#956): sparks, today's quote, and Plus status; then
+ * the large widget's week (#957). Later ones are appended the same way:
+ * adding a key to `returns` is additive for every shipped client. Never
+ * rename or remove one.
  *
  * Index-only and cheap: the app subscribes to it while open. It deliberately
  * doesn't reuse `profile.getSummary`, which also returns the user's words.
@@ -41,6 +42,7 @@ export const get = query({
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 		const plus = await hasPremium(ctx, profile);
+		const { streak, week } = await showingUpSnapshot(ctx, profile, now);
 		return {
 			achievement: await achievementSnapshot(ctx, profile),
 			followUp: await followUpSnapshot(ctx, profile, now),
@@ -48,7 +50,8 @@ export const get = query({
 			plus,
 			quote: await quoteSnapshot(ctx, profile, plus, now),
 			sparks: await sparksSnapshot(ctx, profile),
-			streak: await streakSnapshot(ctx, profile, now),
+			streak,
+			week,
 		};
 	},
 	returns: v.object({
@@ -148,6 +151,14 @@ export const get = query({
 			/** IANA timezone the local day is judged in. */
 			timezone: v.string(),
 		}),
+		/**
+		 * The last 7 local days, oldest first, ending with today (#957), each
+		 * showed up or not, for the large "your week" widget. Today's agrees
+		 * with `streak.showedUpToday`; a day a freeze or revive covered is not
+		 * one showed up. Everyone gets it: whether the widget draws it or its
+		 * locked state is `plus`'s to say. Judged in `streak.timezone`.
+		 */
+		week: v.array(v.object({ dayKey: v.string(), showedUp: v.boolean() })),
 	}),
 });
 
@@ -162,9 +173,6 @@ const UNSEEN_CANDIDATES = 20;
  * id is ever skipped, so the first is almost always it.
  */
 const LATEST_CANDIDATES = 10;
-
-/** Most activity_log rows one local day can hold: one per action type. */
-const ROWS_PER_DAY = Object.keys(ACTION_WEIGHTS).length;
 
 async function followUpSnapshot(
 	ctx: QueryCtx,
@@ -310,30 +318,32 @@ async function letterSnapshot(
 	return unopened ? { letterId: letter._id } : null;
 }
 
-async function streakSnapshot(
+/**
+ * The streak and the last 7 local days. A frozen or revived day never has an
+ * activity row, so it can't count as showed up. lastShowedUpDay is set only by
+ * a row that counted, and outlives the rows a data wipe deletes, so a day that
+ * counted before a wipe still does.
+ */
+async function showingUpSnapshot(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
 	now: number
 ) {
 	const state = await streakState(ctx, profile, now);
 	const today = localDayKey(now, state.timezone);
-	// A frozen or revived day never has a row, so it can't count as showed up.
-	// lastShowedUpDay is set only by a row that counted, and outlives the rows
-	// a data wipe deletes, so a day that counted before a wipe still does.
-	const todaysRows = await ctx.db
-		.query("activity_log")
-		.withIndex("by_emotionalProfileId_and_dayKey_and_actionType", (q) =>
-			q.eq("emotionalProfileId", profile._id).eq("dayKey", today)
-		)
-		.take(ROWS_PER_DAY);
+	const week = (await showedUpWeek(ctx, profile._id, today)).map((day) => ({
+		dayKey: day.dayKey,
+		showedUp: day.showedUp || day.dayKey === profile.lastShowedUpDay,
+	}));
 	return {
-		current: state.streak,
-		daysShowedUp: profile.daysShowedUp ?? 0,
-		// `freezes` is what's left after bridging the missed days up to today.
-		freezeCoversToday: state.streak > 0 && state.freezes > 0,
-		showedUpToday:
-			profile.lastShowedUpDay === today ||
-			todaysRows.some((row) => ACTION_WEIGHTS[row.actionType] > 0),
-		timezone: state.timezone,
+		streak: {
+			current: state.streak,
+			daysShowedUp: profile.daysShowedUp ?? 0,
+			// `freezes` is what's left after bridging the missed days up to today.
+			freezeCoversToday: state.streak > 0 && state.freezes > 0,
+			showedUpToday: week.at(-1)?.showedUp ?? false,
+			timezone: state.timezone,
+		},
+		week,
 	};
 }
