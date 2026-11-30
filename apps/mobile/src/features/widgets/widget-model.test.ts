@@ -981,6 +981,29 @@ describe("what each pinned widget shows (#956)", () => {
 		expect(noBadge.detail).toBe("");
 	});
 
+	it("takes the quote down at the UTC midnight that ends its day, with the app closed", () => {
+		// Los Angeles: UTC midnight is 16:00 local, before the local midnight.
+		const entries = widgetTimeline(
+			snapshot({ timezone: "America/Los_Angeles" }, null, {
+				plus: true,
+				quote: { curated: CURATED, personal: PERSONAL },
+			}),
+			NOON_UTC
+		);
+		const quoteDayEnds = Date.UTC(2026, 0, 6);
+		const before = entries.filter((e) => e.date.getTime() < quoteDayEnds);
+		const after = entries.filter((e) => e.date.getTime() >= quoteDayEnds);
+		expect(after[0]?.date.getTime()).toBe(quoteDayEnds);
+		for (const entry of before) {
+			expect(entry.payload.pinned.quote.headline).toBe(PERSONAL.text);
+		}
+		for (const entry of after) {
+			expect(entry.payload.pinned.quote.headline).toBe(
+				"Today's quote is on its way"
+			);
+		}
+	});
+
 	it("pinned to today's quote, shows a free user the curated one", () => {
 		const view = nowEntry(
 			snapshot({}, null, { quote: { curated: CURATED, personal: null } })
@@ -1271,6 +1294,43 @@ describe("the large widget's week (#957)", () => {
 			showedUp: true,
 			today: false,
 		});
+	});
+
+	it("keeps moving a day each midnight for a week with the app closed, then calls no day today", () => {
+		const entries = widgetTimeline(
+			plusWeek(
+				{ current: 1, daysShowedUp: 1, showedUpToday: true },
+				weekOf("2026-01-05")
+			),
+			NOON_UTC
+		);
+		const weekAt = (day: number) =>
+			entries.find((e) => e.date.getTime() === Date.UTC(2026, 0, day))?.payload
+				.week;
+		// Three days on, Monday the 5th is still in the week, and Thursday is today.
+		expect(weekAt(8)?.days.map((d) => d.label)).toEqual([
+			"F",
+			"S",
+			"S",
+			"M",
+			"T",
+			"W",
+			"T",
+		]);
+		expect(weekAt(8)?.days.at(-1)?.today).toBe(true);
+		expect(weekAt(8)?.summary).toBe("1 of the last 7 days");
+		// Seven days on, the 5th has aged out: nothing showed up, Monday the 12th is today.
+		expect(weekAt(12)?.days.at(-1)).toEqual({
+			label: "M",
+			showedUp: false,
+			today: true,
+		});
+		expect(weekAt(12)?.summary).toBe("Your week starts here");
+		// The timeline ends on a week that names no day, never a stale today.
+		const last = entries.at(-1);
+		expect(last?.date.getTime()).toBe(Date.UTC(2026, 0, 13));
+		expect(last?.payload.week.days).toEqual([]);
+		expect(last?.payload.week.summary).toBe("Your week starts here");
 	});
 
 	it("shows nothing of a week while signed out or before the app has run", () => {

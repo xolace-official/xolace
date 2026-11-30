@@ -430,7 +430,10 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   follow-up's `waitingFrom` and `waitingUntil` however far off (a card never outlives
   its wait). The timeline always runs to the second midnight, so iOS never ends on a
   streak or a day that's over. A freeze is known only for today: past a second
-  midnight the widget shows days showed up, never a lost streak.
+  midnight the widget shows days showed up, never a lost streak. With Plus it runs to
+  the eighth: the large widget's week moves on a day at each of seven midnights, then
+  starts over naming no day today. The UTC midnight that ends today's quote's day
+  takes a pinned quote down ("on its way") until the next snapshot.
 - **A waiting follow-up** (#953): the server decides whether its card text may show
   (`followUps/publicSurface.ts`, the same check as the push nudge). Check in opens
   `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is
