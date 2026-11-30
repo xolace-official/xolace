@@ -181,6 +181,12 @@ export const FIXED_ACHIEVEMENTS = [
 	),
 	// Widget v1 (#950): trying the widget once, from a `from=widget` open (#958).
 	exploring("widget-opened", "One tap in", "You found a quicker way in."),
+	// Putting a widget on a home or lock screen, as the device reports it (#959).
+	exploring(
+		"widget-placed",
+		"Within reach",
+		"You gave Xolace a place on your screen."
+	),
 	understanding(
 		1,
 		"First area unlocked",
