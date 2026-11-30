@@ -367,10 +367,14 @@ function XolaceWidget(
 										{day.showedUp ? (
 											<Circle modifiers={[foregroundStyle(colors.accent)]} />
 										) : (
+											// A ring: a clear circle (it would fill with the foreground
+											// style) with a circular border (rectangular by default).
 											<Circle
 												modifiers={[
+													foregroundStyle("#00000000"),
 													strokeBorder({
 														content: colors.muted,
+														shape: "circle",
 														style: { lineWidth: 1.5 },
 													}),
 												]}
