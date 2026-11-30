@@ -44,7 +44,7 @@ All notable changes to Xolace are documented here.
 
 ---
 
-## [1.16.0] - Unreleased
+## [1.16.0] - Released (2026-11-05)
 
 ### Added
 
