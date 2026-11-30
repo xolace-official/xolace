@@ -28,6 +28,13 @@ function loadWidget(): Promise<XolaceWidget | null> {
 	return loading;
 }
 
+/** Where the widget's art was copied, or "" (`widget-art.ts`, loaded lazily for its images). */
+function artFolder(): Promise<string> {
+	return import("./widget-art")
+		.then((module) => module.widgetArtDirectory())
+		.catch(() => "");
+}
+
 function draw(widget: XolaceWidget, entries: readonly WidgetTimelineEntry[]) {
 	const [first] = entries;
 	if (!first) {
@@ -82,10 +89,17 @@ export async function writeWidgetTimeline(
 	generation += 1;
 	const thisWrite = generation;
 	const widget = await loadWidget();
+	const artDirectory = widget ? await artFolder() : "";
 	if (!widget || thisWrite !== generation || !sessionOpen) {
 		return;
 	}
-	draw(widget, entries);
+	draw(
+		widget,
+		entries.map((entry) => ({
+			...entry,
+			payload: { ...entry.payload, artDirectory },
+		}))
+	);
 	lastDrawn = key;
 }
 

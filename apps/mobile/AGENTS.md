@@ -406,6 +406,21 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   (`src/lib/app-scheme.ts`), the same constant `app.config.ts` registers.
 - **What leaves the app** is `WidgetPayload` (`src/lib/widgets/payload.ts`): display-ready
   strings and colours only. `widget-model.test.ts` pins the keys; a new key goes in both.
+- **The look** (iOS home screen): frosted glass. Each headline kind has its own colour
+  field (three radial glows, `tones` in the layout), a small eyebrow naming the kind
+  (`WIDGET_COPY.eyebrow`, never words from the headline) and, where there's room, a pose
+  of Flux in the empty corner (`looks`; on small widgets only the badge and the fact).
+  The glass is faked (white fill and hairline over the field): a widget can't blur the
+  wallpaper. Tinted and clear home screens drop the field and draw Flux desaturated
+  (`accentedDesaturated`). The layout is one
+  `'widget'` function, so it stays one long file: it can't call helpers from elsewhere.
+- **Art:** a widget can't load the app's bundled images. `src/lib/widgets/widget-art.ts`
+  copies the trimmed poses in `assets/images/widget/` to the App Group folder
+  (`widgetsDirectory`) once a run, and the store puts that folder in every payload as
+  `artDirectory` ("" until the copy lands, and the widget then draws without Flux). A new
+  pose goes in both `ART` there and `looks` in the layout. Flux sits in a zero-minimum
+  frame and its glow in a zero-size one, so neither grows the widget or pulls Flux off
+  its corner.
 - **Writing:** `features/widgets/` (a root host, `use-widget-sync.ts`) turns
   `api.widgets.snapshot.get` into a dated timeline (`widget-model.ts`) and hands it to
   `src/lib/widgets/widget-store.ts`, which imports `expo-widgets` lazily (dev clients

@@ -46,6 +46,11 @@ export type WidgetPayload = {
 	lockHeadline: string;
 	/** One quiet line under the headline on the medium widget; may be empty. */
 	detail: string;
+	/**
+	 * The small label over the headline ("Check-in", "Your streak"): what kind
+	 * of thing it is, never anything from it.
+	 */
+	eyebrow: string;
 	/** The quick action's label. */
 	actionLabel: string;
 	/** The quick action's deep link. */
@@ -78,6 +83,18 @@ export type WidgetPayload = {
 	 * and quick action (or a pinned view) the other sizes show.
 	 */
 	week: WidgetWeek;
+	/**
+	 * The streak beside the eyebrow on the medium and large widgets, the
+	 * number alone ("12"); "" while none is lit.
+	 */
+	streak: string;
+	/**
+	 * The App Group folder (a `file://` URL ending in "/") holding the widget's
+	 * art, Flux's poses (`widget-art.ts`); "" until the app has copied them
+	 * there, and the layout then draws without Flux. Set where the widget is
+	 * written, never by the model.
+	 */
+	artDirectory: string;
 	palette: { light: WidgetColors; dark: WidgetColors };
 };
 
@@ -86,6 +103,7 @@ export type WidgetAction = { label: string; url: string };
 
 export const PINNED_VIEW_KEYS = [
 	"kind",
+	"eyebrow",
 	"headline",
 	"headlineShort",
 	"lockHeadline",
@@ -100,6 +118,7 @@ export type PinnedView = Pick<WidgetPayload, (typeof PINNED_VIEW_KEYS)[number]>;
 
 export const WIDGET_PAYLOAD_KEYS = [
 	"kind",
+	"eyebrow",
 	"headline",
 	"headlineShort",
 	"lockHeadline",
@@ -113,6 +132,8 @@ export const WIDGET_PAYLOAD_KEYS = [
 	"pinned",
 	"quickActions",
 	"week",
+	"streak",
+	"artDirectory",
 	"palette",
 ] as const satisfies readonly (keyof WidgetPayload)[];
 
@@ -179,6 +200,7 @@ export function neutralPayload(): WidgetPayload {
 	const open = widgetLink("");
 	const view: PinnedView = {
 		detail: "",
+		eyebrow: "Xolace",
 		headline: "Open Xolace",
 		headlineShort: "Xolace",
 		kind: "neutral",
@@ -192,9 +214,11 @@ export function neutralPayload(): WidgetPayload {
 		...view,
 		actionLabel: action.label,
 		actionUrl: action.url,
+		artDirectory: "",
 		palette: WIDGET_PALETTE,
 		pinned: sameForEach(PINNED_SHOWS, view),
 		quickActions: sameForEach(WIDGET_QUICK_ACTIONS, action),
+		streak: "",
 		url: open,
 		week: NO_WEEK,
 	};

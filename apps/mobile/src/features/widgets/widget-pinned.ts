@@ -52,6 +52,8 @@ const todayLine = (streak: Streak) =>
 
 /** A count drawn large, with its lock-screen forms. */
 function countView(count: {
+	/** The label over the headline. */
+	eyebrow: string;
 	/** The number itself, for the lock-screen circle. */
 	value: number;
 	/** The circle's word under the number. */
@@ -65,6 +67,7 @@ function countView(count: {
 }): PinnedView {
 	return {
 		detail: count.detail,
+		eyebrow: count.eyebrow,
 		headline: count.line,
 		headlineShort: count.short,
 		kind: "fact",
@@ -78,12 +81,14 @@ function countView(count: {
 /** A line with no number for the circle, which then shows the name. */
 function wordsView(
 	kind: PinnedView["kind"],
+	eyebrow: string,
 	headline: string,
 	short: string,
 	detail = ""
 ): PinnedView {
 	return {
 		detail,
+		eyebrow,
 		headline,
 		headlineShort: short,
 		kind,
@@ -96,11 +101,17 @@ function wordsView(
 
 function streakView(streak: Streak): PinnedView {
 	if (streak.current === 0) {
-		return wordsView("fact", P.streakStart.headline, P.streakStart.short);
+		return wordsView(
+			"fact",
+			C.eyebrow.streak,
+			P.streakStart.headline,
+			P.streakStart.short
+		);
 	}
 	const day = C.streak(streak.current);
 	return countView({
 		detail: todayLine(streak),
+		eyebrow: C.eyebrow.streak,
 		label: C.lock.day,
 		line: day,
 		short: day,
@@ -111,10 +122,16 @@ function streakView(streak: Streak): PinnedView {
 function daysView(streak: Streak): PinnedView {
 	const days = streak.daysShowedUp;
 	if (days === 0) {
-		return wordsView("fact", C.firstDay.headline, C.firstDay.short);
+		return wordsView(
+			"fact",
+			C.eyebrow.daysShowedUp,
+			C.firstDay.headline,
+			C.firstDay.short
+		);
 	}
 	return countView({
 		detail: todayLine(streak),
+		eyebrow: C.eyebrow.daysShowedUp,
 		label: C.lock.days(days),
 		line: C.daysShowedUp(days),
 		short: C.daysShowedUpShort(days),
@@ -129,6 +146,7 @@ function sparksView(sparks: WidgetSnapshot["sparks"]): PinnedView {
 		: "";
 	return countView({
 		detail: latest,
+		eyebrow: C.eyebrow.sparks,
 		label: P.sparks.label,
 		line: count,
 		short: count,
@@ -145,8 +163,9 @@ function quoteView(quote: WidgetSnapshot["quote"]): PinnedView {
 		? { detail: P.quote.personal, text: quote.personal.text }
 		: quote.curated && { detail: P.quote.curated, text: quote.curated.text };
 	if (!chosen) {
-		return wordsView("quote", P.quote.none, P.quote.noneShort);
+		return wordsView("quote", P.quote.curated, P.quote.none, P.quote.noneShort);
 	}
 	const text = removeEmDash(chosen.text);
-	return wordsView("quote", text, text, chosen.detail);
+	// The label rides as both: the eyebrow (iOS) and the quiet line (Android).
+	return wordsView("quote", chosen.detail, text, text, chosen.detail);
 }
