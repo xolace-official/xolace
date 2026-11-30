@@ -470,6 +470,13 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   `api.widgets.usage.record({ event: "opened" })` once signed in, which awards the
   one-off "One tap in" badge (the unlock moment plays it like any live award). It stays
   pending until a report succeeds. A new widget link needs only `widgetLink`.
+- **Placed a widget** (#959): the local module `modules/widget-info` says whether any
+  Xolace widget is placed (iOS: WidgetKit's current configurations; Android: widget ids
+  for every provider in the app's package, which covers the generated `XolaceProvider`
+  in every variant). The sync host asks on mount and on each return to the foreground,
+  and reports the first yes with `record({ event: "placed" })` ("Within reach"); once a
+  report lands it stops asking for the rest of the process. A build without the module
+  answers no (`requireOptionalNativeModule`).
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
   18:00 and midnight flips wait for the next write there. One widget the user resizes:
   our patch passes the size Glance renders at (`environment.widgetSize`, dp), and the

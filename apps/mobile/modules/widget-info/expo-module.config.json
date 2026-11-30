@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["WidgetInfoModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.widgetinfo.WidgetInfoModule"]
+  }
+}

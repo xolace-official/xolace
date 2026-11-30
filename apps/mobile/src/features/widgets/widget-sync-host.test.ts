@@ -13,6 +13,7 @@ vi.mock("@/lib/widgets/widget-store", () => ({
 }));
 vi.mock("./use-widget-sync", () => ({ useWidgetSync: vi.fn() }));
 vi.mock("./use-widget-opens", () => ({ useWidgetOpens: vi.fn() }));
+vi.mock("./use-widget-placed", () => ({ useWidgetPlaced: vi.fn() }));
 
 describe("WidgetSyncHost", () => {
 	afterEach(() => {
