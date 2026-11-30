@@ -125,6 +125,24 @@ describe("widgets.snapshot.get (#952)", () => {
 		expect(streak.showedUpToday).toBe(false);
 	});
 
+	it("a day a data wipe emptied still counts, as the streak does", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - HOUR);
+		// The wipe deletes the activity rows but keeps lastShowedUpDay.
+		await user.root.run(async (ctx) => {
+			const rows = await ctx.db
+				.query("activity_log")
+				.withIndex("by_emotionalProfileId_and_dayKey_and_actionType", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect();
+			for (const row of rows) {
+				await ctx.db.delete("activity_log", row._id);
+			}
+		});
+		expect((await snapshotOf(user)).streak.showedUpToday).toBe(true);
+	});
+
 	it("a day only a zero-weight action touched isn't showing up", async () => {
 		const user = await asNewUser();
 		await record(user, BASE - HOUR, "quotes");

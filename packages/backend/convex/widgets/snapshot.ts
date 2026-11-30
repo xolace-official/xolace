@@ -222,6 +222,8 @@ async function streakSnapshot(
 	const state = await streakState(ctx, profile, now);
 	const today = localDayKey(now, state.timezone);
 	// A frozen or revived day never has a row, so it can't count as showed up.
+	// lastShowedUpDay is set only by a row that counted, and outlives the rows
+	// a data wipe deletes, so a day that counted before a wipe still does.
 	const todaysRows = await ctx.db
 		.query("activity_log")
 		.withIndex("by_emotionalProfileId_and_dayKey_and_actionType", (q) =>
@@ -233,7 +235,9 @@ async function streakSnapshot(
 		daysShowedUp: profile.daysShowedUp ?? 0,
 		// `freezes` is what's left after bridging the missed days up to today.
 		freezeCoversToday: state.streak > 0 && state.freezes > 0,
-		showedUpToday: todaysRows.some((row) => ACTION_WEIGHTS[row.actionType] > 0),
+		showedUpToday:
+			profile.lastShowedUpDay === today ||
+			todaysRows.some((row) => ACTION_WEIGHTS[row.actionType] > 0),
 		timezone: state.timezone,
 	};
 }
