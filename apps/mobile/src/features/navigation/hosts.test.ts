@@ -25,6 +25,9 @@ vi.mock("@/features/offline-banner/offline-banner-host", () => ({
 vi.mock("@/features/ratings/open-ask-host", () => ({
 	OpenAskHost: () => null,
 }));
+vi.mock("@/features/widgets/widget-sync-host", () => ({
+	WidgetSyncHost: () => null,
+}));
 vi.mock("@/features/launch/launch-store", () => ({
 	useLaunch: { getState: () => ({ phase: "cover" }) },
 	useLaunchRevealed: () => false,

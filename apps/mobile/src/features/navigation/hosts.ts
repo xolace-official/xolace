@@ -10,6 +10,7 @@ import { GoneHost } from "@/features/peer-reflection/gone-host";
 import { NowPlayingHost } from "@/features/player/now-playing/now-playing-host";
 import { ReminderHandoverHost } from "@/features/quotes/reminders/reminder-handover-host";
 import { OpenAskHost } from "@/features/ratings/open-ask-host";
+import { WidgetSyncHost } from "@/features/widgets/widget-sync-host";
 
 export type RootHost = {
 	readonly name: string;
@@ -47,4 +48,5 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: ReminderHandoverHost, name: "daily-quote-handover" },
 	{ Host: FeedbackShake, name: "feedback-shake" },
 	{ Host: OpenAsk, name: "open-ask" },
+	{ Host: WidgetSyncHost, name: "widget-sync" },
 ];

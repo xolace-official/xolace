@@ -25,6 +25,7 @@ import { saveFailed } from "@/features/settings/use-save-failed";
 import { getGrantedPushToken } from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 import { useSingleFlight } from "@/lib/use-single-flight";
+import { clearingWidget } from "@/lib/widgets/widget-store";
 
 const PUSH_DETACH_TIMEOUT_MS = 2500;
 
@@ -34,7 +35,8 @@ const STORE_SUBSCRIPTIONS =
 		: "https://apps.apple.com/account/subscriptions";
 
 function useSignOut() {
-	const { signOut } = useClerk();
+	const clerk = useClerk();
+	const signOut = clearingWidget(() => clerk.signOut());
 	const removeToken = useMutation(api.notifications.removeToken);
 	const posthog = usePostHog();
 	return async () => {

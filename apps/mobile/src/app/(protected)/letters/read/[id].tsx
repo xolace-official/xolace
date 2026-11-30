@@ -9,7 +9,8 @@ export default function ReadLetterRoute() {
 	}>();
 	return (
 		<ReaderData id={id}>
-			<ReadScreen fromPush={from === "push"} />
+			{/* A widget's Read it opens from outside the app, as a push does. */}
+			<ReadScreen fromPush={from === "push" || from === "widget"} />
 		</ReaderData>
 	);
 }

@@ -1,0 +1,265 @@
+import {
+	AccessoryWidgetBackground,
+	HStack,
+	Link,
+	Spacer,
+	Text,
+	VStack,
+	ZStack,
+} from "@expo/ui/swift-ui";
+import {
+	accessibilityLabel,
+	background,
+	clipShape,
+	containerBackground,
+	dynamicTypeSize,
+	font,
+	foregroundStyle,
+	frame,
+	lineLimit,
+	minimumScaleFactor,
+	padding,
+	widgetURL,
+} from "@expo/ui/swift-ui/modifiers";
+import { createWidget, type WidgetEnvironment } from "expo-widgets";
+import { type WidgetPayload, welcomePayload } from "./payload";
+import { XOLACE_WIDGET_KIND } from "./widget-kind";
+
+/**
+ * The Xolace home-screen widget on iOS (SwiftUI through @expo/ui). This
+ * function is turned into a string and runs in the widget's own runtime: it
+ * can use only its props, the environment and @expo/ui, nothing it imports or
+ * closes over. Small: the short headline, and the whole widget opens the quick
+ * action (small widgets can't hold links). Medium: the full headline, a quiet
+ * line, and the quick action as its own link. Every headline but a fact or
+ * neutral one is a sentence (a follow-up's may be the card's own words), so it
+ * draws smaller, over more lines.
+ *
+ * The lock screen (#955): a circle with the streak, a rectangle with the
+ * lock-screen headline (the whole widget opens the quick action) and an inline
+ * line beside the date. iOS draws them in one tint (vibrant, or the tinted
+ * and clear looks) and dims them on the always-on display, so they use no
+ * palette colours: only the primary and secondary styles it maps itself.
+ * Their container background is clear because iOS removes it there anyway.
+ */
+function XolaceWidget(props: WidgetPayload, environment: WidgetEnvironment) {
+	"use no memo";
+	"widget";
+
+	const colors =
+		environment.colorScheme === "dark"
+			? props.palette.dark
+			: props.palette.light;
+	const family = environment.widgetFamily;
+	const isSmall = family === "systemSmall";
+	const isSentence = props.kind !== "fact" && props.kind !== "neutral";
+	const clearBackground = containerBackground("#00000000", "widget");
+	const secondary = foregroundStyle({
+		style: "secondary",
+		type: "hierarchical",
+	});
+
+	if (family === "accessoryInline") {
+		return (
+			<Text modifiers={[clearBackground, widgetURL(props.url)]}>
+				{props.lockInline}
+			</Text>
+		);
+	}
+
+	if (family === "accessoryCircular") {
+		return (
+			<ZStack
+				modifiers={[
+					clearBackground,
+					dynamicTypeSize({ max: "xxLarge" }),
+					accessibilityLabel(props.lockInline),
+					widgetURL(props.url),
+				]}
+			>
+				<AccessoryWidgetBackground />
+				{props.lockCount ? (
+					<VStack spacing={0}>
+						<Text
+							modifiers={[
+								font({ textStyle: "caption2", weight: "semibold" }),
+								secondary,
+								lineLimit(1),
+							]}
+						>
+							{props.lockCountLabel}
+						</Text>
+						<Text
+							modifiers={[
+								font({ design: "rounded", size: 22, weight: "bold" }),
+								lineLimit(1),
+								minimumScaleFactor(0.5),
+								padding({ horizontal: 4 }),
+							]}
+						>
+							{props.lockCount}
+						</Text>
+					</VStack>
+				) : (
+					<Text
+						modifiers={[
+							font({ textStyle: "caption", weight: "semibold" }),
+							lineLimit(1),
+							minimumScaleFactor(0.6),
+							padding({ horizontal: 4 }),
+						]}
+					>
+						Xolace
+					</Text>
+				)}
+			</ZStack>
+		);
+	}
+
+	if (family === "accessoryRectangular") {
+		return (
+			<VStack
+				alignment="leading"
+				modifiers={[
+					clearBackground,
+					frame({ alignment: "leading", maxHeight: 10_000, maxWidth: 10_000 }),
+					dynamicTypeSize({ max: "xxLarge" }),
+					widgetURL(props.url),
+				]}
+				spacing={0}
+			>
+				<Text
+					modifiers={[
+						font({ textStyle: "caption", weight: "semibold" }),
+						secondary,
+						lineLimit(1),
+					]}
+				>
+					Xolace
+				</Text>
+				<Text
+					modifiers={[
+						font({ textStyle: "headline" }),
+						lineLimit(2),
+						minimumScaleFactor(0.8),
+					]}
+				>
+					{props.lockHeadline}
+				</Text>
+			</VStack>
+		);
+	}
+
+	const brand = (
+		<Text
+			modifiers={[
+				font({ textStyle: "caption", weight: "semibold" }),
+				foregroundStyle(colors.muted),
+				lineLimit(1),
+			]}
+		>
+			Xolace
+		</Text>
+	);
+
+	const pill = (
+		<Text
+			modifiers={[
+				font({ textStyle: "subheadline", weight: "semibold" }),
+				foregroundStyle(colors.onAccent),
+				lineLimit(1),
+				minimumScaleFactor(0.7),
+				padding({ horizontal: 14, vertical: 7 }),
+				background(colors.accent),
+				clipShape("capsule"),
+			]}
+		>
+			{props.actionLabel}
+		</Text>
+	);
+
+	if (isSmall) {
+		return (
+			<VStack
+				alignment="leading"
+				modifiers={[
+					containerBackground(colors.background, "widget"),
+					frame({
+						alignment: "topLeading",
+						maxHeight: 10_000,
+						maxWidth: 10_000,
+					}),
+					dynamicTypeSize({ max: "accessibility1" }),
+					widgetURL(props.actionUrl),
+				]}
+				spacing={4}
+			>
+				{brand}
+				<Spacer minLength={0} />
+				<Text
+					modifiers={[
+						font({
+							textStyle: isSentence ? "title3" : "title",
+							weight: "bold",
+						}),
+						foregroundStyle(colors.foreground),
+						lineLimit(isSentence ? 3 : 2),
+						minimumScaleFactor(isSentence ? 0.7 : 0.5),
+					]}
+				>
+					{props.headlineShort}
+				</Text>
+				<Spacer minLength={0} />
+				{pill}
+			</VStack>
+		);
+	}
+
+	return (
+		<HStack
+			alignment="bottom"
+			modifiers={[
+				containerBackground(colors.background, "widget"),
+				frame({ alignment: "topLeading", maxHeight: 10_000, maxWidth: 10_000 }),
+				dynamicTypeSize({ max: "accessibility1" }),
+				widgetURL(props.url),
+			]}
+			spacing={12}
+		>
+			<VStack alignment="leading" spacing={4}>
+				{brand}
+				<Spacer minLength={0} />
+				<Text
+					modifiers={[
+						font(
+							isSentence
+								? { textStyle: "title3", weight: "semibold" }
+								: { textStyle: "largeTitle", weight: "bold" }
+						),
+						foregroundStyle(colors.foreground),
+						lineLimit(isSentence ? 3 : 2),
+						minimumScaleFactor(isSentence ? 0.7 : 0.5),
+					]}
+				>
+					{props.headline}
+				</Text>
+				{props.detail ? (
+					<Text
+						modifiers={[
+							font({ textStyle: "footnote" }),
+							foregroundStyle(colors.muted),
+							lineLimit(2),
+							minimumScaleFactor(0.7),
+						]}
+					>
+						{props.detail}
+					</Text>
+				) : null}
+			</VStack>
+			<Spacer minLength={0} />
+			<Link destination={props.actionUrl}>{pill}</Link>
+		</HStack>
+	);
+}
+
+export default createWidget(XOLACE_WIDGET_KIND, XolaceWidget, welcomePayload());

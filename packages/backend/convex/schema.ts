@@ -1323,15 +1323,16 @@ export default defineSchema({
 		// on outage — so the sheet always has text and never renders a spinner.
 		cardText: v.string(),
 
-		// The compounding domain the card names (#522). Set → the push stays
-		// generic, since the lock screen isn't private.
+		// The compounding domain the card names (#522). Set → the push and the
+		// widget stay generic, since the lock screen isn't private (ADR 0005).
 		compoundingDomain: v.optional(domainValidator),
 
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
 
 		// Whether the triggering session was escalation-derived. Gates the
-		// "resources are still here" link in the UI.
+		// "resources are still here" link in the UI, and keeps the card text off
+		// public surfaces (ADR 0005, `followUps/publicSurface`).
 		escalationDerived: v.boolean(),
 		// First viewing, never re-stamped: a shown card expires
 		// WAITING_CARD_LIFETIME_MS after it. Absent on cards shown before B1.

@@ -12,8 +12,8 @@
  * waiting; old builds still send "dismissed" (decided: accept the mix).
  */
 import { v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
-import { internalMutation, query } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import {
 	isCardWaiting,
@@ -50,27 +50,36 @@ export const getWaitingCard = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
-		const byStatus = (status: "ready" | "shown") =>
-			ctx.db
-				.query("follow_up_cards")
-				.withIndex("by_profile_status", (q) =>
-					q.eq("emotionalProfileId", profile._id).eq("status", status)
-				)
-				.order("desc")
-				.take(CANDIDATES_PER_STATUS);
-		const [ready, shown] = await Promise.all([
-			byStatus("ready"),
-			byStatus("shown"),
-		]);
-
-		const now = Date.now();
-		const card = [...ready, ...shown]
-			.filter((c) => isCardWaiting(c, now))
-			.sort((a, b) => b.createdAt - a.createdAt)[0];
+		const card = await findWaitingCard(ctx, profile._id, Date.now());
 		return card ? toWaitingCard(card) : null;
 	},
 	returns: v.union(waitingCardValidator, v.null()),
 });
+
+/** The card `getWaitingCard` returns, as its row. Also read by the widget snapshot. */
+export async function findWaitingCard(
+	ctx: QueryCtx,
+	emotionalProfileId: Id<"emotional_profiles">,
+	now: number
+): Promise<Doc<"follow_up_cards"> | null> {
+	const byStatus = (status: "ready" | "shown") =>
+		ctx.db
+			.query("follow_up_cards")
+			.withIndex("by_profile_status", (q) =>
+				q.eq("emotionalProfileId", emotionalProfileId).eq("status", status)
+			)
+			.order("desc")
+			.take(CANDIDATES_PER_STATUS);
+	const [ready, shown] = await Promise.all([
+		byStatus("ready"),
+		byStatus("shown"),
+	]);
+	return (
+		[...ready, ...shown]
+			.filter((c) => isCardWaiting(c, now))
+			.sort((a, b) => b.createdAt - a.createdAt)[0] ?? null
+	);
+}
 
 function toWaitingCard(card: Doc<"follow_up_cards">) {
 	return {
