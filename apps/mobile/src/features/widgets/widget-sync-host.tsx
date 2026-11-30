@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/react-native";
 import { useEffect } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import { clearWidget } from "@/lib/widgets/widget-store";
+import { useWidgetOpens } from "./use-widget-opens";
 import { useWidgetSync } from "./use-widget-sync";
 
 function WidgetSync() {
@@ -9,11 +10,18 @@ function WidgetSync() {
 	return null;
 }
 
+/** Reports opens from a widget (#958), outside the sync's error boundary. */
+function WidgetOpens() {
+	useWidgetOpens();
+	return null;
+}
+
 const report = (error: unknown) =>
 	Sentry.captureException(error, { tags: { area: "widgets", op: "sync" } });
 
 /**
- * Keeps the home-screen widget in step with the signed-in user (a root host).
+ * Keeps the home-screen widget in step with the signed-in user (a root host),
+ * and reports each open from a widget, which earns its achievement (#958).
  * A failing snapshot query stops the syncing, never the app: the widget keeps
  * what it last drew until the next launch. Unmounting draws nothing: Android
  * unmounts the whole tree when it recreates the activity (a font-size change,
@@ -23,9 +31,12 @@ const report = (error: unknown) =>
  */
 export function WidgetSyncHost() {
 	return (
-		<ErrorBoundary fallback={null} onError={report}>
-			<WidgetSync />
-		</ErrorBoundary>
+		<>
+			<ErrorBoundary fallback={null} onError={report}>
+				<WidgetSync />
+			</ErrorBoundary>
+			<WidgetOpens />
+		</>
 	);
 }
 

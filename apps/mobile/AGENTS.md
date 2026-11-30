@@ -465,6 +465,11 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   action, with a locked line under it that opens the same screen. Signed out it
   draws as the medium. Plus status is in the snapshot, so subscribing, cancelling or
   restoring redraws it through the normal sync.
+- **Opened from a widget** (#958): `+native-intent` sees every incoming link, cold or
+  warm, and notes a `from=widget` one (`widget-opens.ts`); the sync host reports it with
+  `api.widgets.usage.record({ event: "opened" })` once signed in, which awards the
+  one-off "One tap in" badge (the unlock moment plays it like any live award). It stays
+  pending until a report succeeds. A new widget link needs only `widgetLink`.
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
   18:00 and midnight flips wait for the next write there. One widget the user resizes:
   our patch passes the size Glance renders at (`environment.widgetSize`, dp), and the
