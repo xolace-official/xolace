@@ -505,6 +505,19 @@ describe("a follow-up that stops waiting (#954)", () => {
 		]);
 	});
 
+	it("shows the card gone when the app writes an old snapshot after its wait", () => {
+		// Got at noon on Monday, written again on Friday with no new result.
+		const friday = Date.UTC(2026, 0, 9, 9);
+		const entries = widgetTimeline(
+			snapshot({ current: 4, daysShowedUp: 9 }, waiting()),
+			friday,
+			NOON_UTC
+		);
+		expect(entries).toHaveLength(1);
+		expect(entries[0].payload.kind).toBe("fact");
+		expect(entries[0].payload.headline).toBe(C.daysShowedUp(9));
+	});
+
 	it("ends a wait days away, so a card never outlives it on the widget", () => {
 		// A ready card with three days left, and the app never opened again.
 		const entries = widgetTimeline(
@@ -549,6 +562,20 @@ describe("across a DST change (#954)", () => {
 			"fact",
 		]);
 		expect(entries[2].payload.headline).toBe(C.daysShowedUp(5));
+	});
+
+	it("reaches the midnight that ends a 25-hour day", () => {
+		// 00:15 EDT on Sunday 1 November: that day's midnight is 24 h 45 min off.
+		const earlyEdt = Date.UTC(2026, 10, 1, 4, 15);
+		const entries = widgetTimeline(
+			snapshot({ current: 3, daysShowedUp: 5, timezone: NY }),
+			earlyEdt
+		);
+		expect(entries.map((e) => e.date.getTime())).toContain(
+			Date.UTC(2026, 10, 2, 5)
+		);
+		expect(entries.at(-1)?.payload.kind).toBe("fact");
+		expect(entries.at(-1)?.payload.headline).toBe(C.daysShowedUp(5));
 	});
 
 	it("flips at local midnight on the fall-back day", () => {
