@@ -35,9 +35,9 @@ const RELEASES: readonly [Release, ...Release[]] = [
 				title: "Clear when you're offline",
 			},
 			{
-				body: "Your personal daily quote now shows its first words in the notification. The mic shows where to slide to cancel or lock, long mirrors scroll properly, and the kindling card explains itself.",
-				icon: { android: "auto_fix_high", ios: "wand.and.stars" },
-				title: "And a few more things",
+				body: "Your personal daily quote now shows its first words in the notification, so you can read it at a glance. Plus two new badges for using your widget.",
+				icon: { android: "format_quote", ios: "quote.bubble.fill" },
+				title: "Your quote, at a glance",
 			},
 		],
 		id: "1.18.0",

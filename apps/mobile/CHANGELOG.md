@@ -16,31 +16,31 @@ All notable changes to Xolace are documented here.
 - **Widget achievements** — "One tap in" for opening Xolace from the widget and "Within reach" for placing one, 10 sparks each (#958, #959, #961).
 - **Offline banner** — a "You're offline." pill under the status bar while the device has no internet, hidden over sheets and modals. Screen readers hear "Back online" when it ends. One connection model (NetInfo, the Convex socket, app state, 3 s grace) now feeds every feature that cared (#938, #939, #945).
 - **Can't reach Xolace** — screens that used to wait forever now say so: Today, Explore, Connect, You and badges show "Can't load this right now." and fill in once the data lands. Chat's strip says "Can't reach chat right now." unless the device is offline. An offline cold start shows the message under the launch cover with **Need help now?**, which opens the bundled crisis resources; sign-in retries on its own once Xolace is reachable (#940–#942, #946).
-- **Kindling info** — an "i" on Today's kindling card explains what a kindling is and how one gets lit (#930).
 
 ### Changed
 
 - **The personal daily quote's push shows its words** — a Xolace+ member's personal quote push now opens on the quote's first words, like the curated one. Telegram still gets only the generic line (#949).
-- **Mic hints** — while holding the mic, a capsule points up to cancel and chevrons in the pill run toward the lock, replacing "Slide up to cancel" (#930).
 - **Escalated follow-up nudges** — a nudge push for an escalation-derived standard or elevated card no longer carries its card text (#960).
+
+---
+
+## [1.17.0] - Released (2026-11-22)
+
+### Added
+
+- **What's New and a rating ask** — the first plain open after an update shows that release's notes, once. A "Help someone find Xolace" screen may follow, or come on its own after a session that ended lighter or the same: it asks the store for a rating, links to writing a review, and has a Tell us form for anything that's not quite right. It waits while someone is hurting (a much heavier session or check-in in the last 48 hours, a heavier follow-up still open, Get help now in the last 7 days), shows at most once every 90 days, and not for a year after a rating or review. Settings has a What's new row (#884).
+- **Kindling info** — an "i" on Today's kindling card explains what a kindling is and how one gets lit (#930).
+
+### Changed
+
+- **One What's New** — the shake menu's "What's new" opens the same screen, showing only the newest release instead of the whole history (#884).
+- **Mic hints** — while holding the mic, a capsule points up to cancel and chevrons in the pill run toward the lock, replacing "Slide up to cancel" (#930).
 
 ### Fixed
 
 - **Welcome emails** — no welcome had gone out since the outreach adapters landed (an import cycle). Fixed, with a one-off to resend the missed ones (#930).
 - **Long mirrors** — a long mirror in Reflect scrolls between the header and the actions instead of running under them (#930).
 - **Daily quote reminders** — handing over old quote reminders now registers the device first (#930).
-
----
-
-## [1.17.0] - Unreleased
-
-### Added
-
-- **What's New and a rating ask** — the first plain open after an update shows that release's notes, once. A "Help someone find Xolace" screen may follow, or come on its own after a session that ended lighter or the same: it asks the store for a rating, links to writing a review, and has a Tell us form for anything that's not quite right. It waits while someone is hurting (a much heavier session or check-in in the last 48 hours, a heavier follow-up still open, Get help now in the last 7 days), shows at most once every 90 days, and not for a year after a rating or review. Settings has a What's new row (#884).
-
-### Changed
-
-- **One What's New** — the shake menu's "What's new" opens the same screen, showing only the newest release instead of the whole history (#884).
 
 ---
 
