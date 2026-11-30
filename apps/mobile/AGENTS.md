@@ -411,11 +411,12 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   `src/lib/widgets/widget-store.ts`, which imports `expo-widgets` lazily (dev clients
   without the module just skip), drops stale writes (generation counter) and skips
   unchanged ones. Every Clerk sign-out goes through `clearingWidget(signOut)`, which
-  draws the neutral "Open Xolace" first; a new sign-out site must too. The host also
-  clears on unmount, which covers a session Clerk ends by itself (revoked, expired)
-  while the app runs; the root layout clears once Clerk loads with no session
-  (`useClearWidgetWhileSignedOut`), which covers one that ended while it was closed.
-  Both are safety nets, not the path.
+  draws the neutral "Open Xolace" first; a new sign-out site must too. The root layout
+  clears once Clerk loads with no session (`useClearWidgetWhileSignedOut`), which
+  covers a session Clerk ends by itself (revoked, expired), whether the app was open
+  or closed; it is a safety net, not the path. Never clear on the host's unmount:
+  Android unmounts the tree when it recreates the activity (font size, back out of
+  the app) while the user is still signed in.
 - **Headlines, in priority order** (`payloadFor` in `widget-headline.ts`), each with one
   quick action whose link carries `from=widget`: a waiting follow-up (Check in), an
   unopened letter (Read it, `/letters/read/<id>`, never its words), a streak not kept

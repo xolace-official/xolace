@@ -15,17 +15,13 @@ const report = (error: unknown) =>
 /**
  * Keeps the home-screen widget in step with the signed-in user (a root host).
  * A failing snapshot query stops the syncing, never the app: the widget keeps
- * what it last drew until the next launch. Leaving the signed-in tree clears
- * it, which covers a session Clerk ends without a sign-out from the app while
- * it runs; `useClearWidgetWhileSignedOut` covers one that ended while it didn't.
+ * what it last drew until the next launch. Unmounting draws nothing: Android
+ * unmounts the whole tree when it recreates the activity (a font-size change,
+ * backing out of the app) while the user is still signed in. Signing out goes
+ * through `clearingWidget`, and a session Clerk ends on its own goes through
+ * `useClearWidgetWhileSignedOut`.
  */
 export function WidgetSyncHost() {
-	useEffect(
-		() => () => {
-			clearWidget().catch(() => undefined);
-		},
-		[]
-	);
 	return (
 		<ErrorBoundary fallback={null} onError={report}>
 			<WidgetSync />
@@ -35,10 +31,11 @@ export function WidgetSyncHost() {
 
 /**
  * Clears the widget once Clerk has loaded with no session (the root layout).
- * A session revoked or expired while the app was closed opens it signed out,
- * where this host never mounts and no sign-out runs, so without this the
- * widget would keep the last account's headline. Offline, Clerk never
- * loads, so it waits: nothing says the session is gone yet.
+ * Covers a session Clerk ends on its own (revoked, expired) with no sign-out
+ * from the app: while the app runs (signed-in flips to signed out) and while
+ * it was closed (it opens signed out, where the sync host never mounts).
+ * Without it the widget would keep the last account's headline. Offline,
+ * Clerk never loads, so it waits: nothing says the session is gone yet.
  */
 export function useClearWidgetWhileSignedOut(signedOut: boolean) {
 	useEffect(() => {

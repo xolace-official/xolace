@@ -91,8 +91,9 @@ export async function writeWidgetTimeline(
 
 /**
  * The widget shows the neutral "Open Xolace", and nothing the old account's
- * sync still has in flight can draw over it. Also run when the sync host
- * unmounts, so a session Clerk ends on its own (revoked, expired) clears too.
+ * sync still has in flight can draw over it. Run on sign-out
+ * (`clearingWidget`) and when Clerk ends the session on its own
+ * (`useClearWidgetWhileSignedOut`), never because the tree unmounted.
  */
 export async function clearWidget(): Promise<void> {
 	sessionOpen = false;
