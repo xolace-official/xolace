@@ -37,9 +37,15 @@ export function SettingsHomeScreen() {
 				<OpenRow
 					icon={I.notifications}
 					label={C.rows.notifications}
-					last
 					onPress={() => actions.open("notifications")}
 					value={state.notifications}
+				/>
+				<OpenRow
+					icon={I.widget}
+					label={C.rows.widget}
+					last
+					onPress={() => actions.open("widget")}
+					value={state.widget}
 				/>
 			</View>
 			<View className="mb-8">

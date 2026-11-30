@@ -16,6 +16,7 @@ const NOTIFICATIONS_OPTIONS = { title: "Notifications" };
 const DATA_OPTIONS = { title: "Privacy & Data" };
 const ACCOUNT_OPTIONS = { title: "Account" };
 const FOLLOW_OPTIONS = { title: "Follow & Support" };
+const WIDGET_OPTIONS = { title: "Widget" };
 const REACH_OPTIONS = {
 	presentation: "pageSheet",
 	title: "Reach me on…",
@@ -71,6 +72,7 @@ export default function SettingsLayout() {
 			<Stack.Screen name="delete" options={deleteOptions} />
 			<Stack.Screen name="account" options={ACCOUNT_OPTIONS} />
 			<Stack.Screen name="follow" options={FOLLOW_OPTIONS} />
+			<Stack.Screen name="widget" options={WIDGET_OPTIONS} />
 		</Stack>
 	);
 }

@@ -103,7 +103,13 @@ export function useBadges(): Badges {
 	const missing = () => toast(COPY.badge.gone);
 
 	return {
-		actions: { buyFreeze: buy, missing, share, togglePin },
+		actions: {
+			addWidget: () => router.push("/settings/widget"),
+			buyFreeze: buy,
+			missing,
+			share,
+			togglePin,
+		},
 		state: { buying: purchase.busy, freeze, view },
 	};
 }

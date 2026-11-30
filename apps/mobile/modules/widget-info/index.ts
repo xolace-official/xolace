@@ -1,1 +1,5 @@
-export { isAnyWidgetPlaced } from "./src/WidgetInfoModule";
+export {
+	canRequestPin,
+	isAnyWidgetPlaced,
+	requestPinWidget,
+} from "./src/WidgetInfoModule";

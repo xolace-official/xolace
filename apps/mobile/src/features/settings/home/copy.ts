@@ -39,6 +39,7 @@ export const HOME_COPY = {
 		updateReady: "Update ready",
 		updates: "Check for updates",
 		whatsNew: "What's new",
+		widget: "Widget",
 	},
 	signIn: { apple: "Apple", email: "Email", google: "Google" },
 	updateAvailable: "Available",
@@ -57,4 +58,5 @@ export const HOME_ICONS = {
 	privacy: { android: "shield_lock", ios: "lock.shield" },
 	updates: { android: "replay", ios: "arrow.counterclockwise" },
 	whatsNew: { android: "auto_awesome", ios: "sparkles" },
+	widget: { android: "widgets", ios: "square.grid.2x2" },
 } as const satisfies Record<string, IconName>;
