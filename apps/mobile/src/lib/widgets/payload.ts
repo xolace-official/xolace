@@ -186,14 +186,14 @@ export function neutralPayload(): WidgetPayload {
 		actionLabel: action.label,
 		actionUrl: action.url,
 		palette: WIDGET_PALETTE,
-		pinned: everyOne(PINNED_SHOWS, view),
-		quickActions: everyOne(WIDGET_QUICK_ACTIONS, action),
+		pinned: sameForEach(PINNED_SHOWS, view),
+		quickActions: sameForEach(WIDGET_QUICK_ACTIONS, action),
 		url: open,
 	};
 }
 
 /** `value` under every key. */
-function everyOne<K extends string, V>(
+function sameForEach<K extends string, V>(
 	keys: readonly K[],
 	value: V
 ): Record<K, V> {

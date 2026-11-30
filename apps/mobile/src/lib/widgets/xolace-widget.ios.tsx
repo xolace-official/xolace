@@ -60,7 +60,9 @@ function XolaceWidget(
 	const show = environment.configuration?.show;
 	const pin = show && show !== "xolace" ? props.pinned?.[show] : undefined;
 	const action = pin
-		? props.quickActions?.[environment.configuration?.quickAction ?? "vent"]
+		? // "vent" is the setting's default (widget-configuration.ts), repeated
+			// here because this function can't import it.
+			props.quickActions?.[environment.configuration?.quickAction ?? "vent"]
 		: undefined;
 	const view =
 		pin && action
@@ -81,6 +83,36 @@ function XolaceWidget(
 	const isSmall = family === "systemSmall";
 	const isQuote = view.kind === "quote";
 	const isSentence = view.kind !== "fact" && view.kind !== "neutral";
+	// How the headline draws: a quote in serif with the most lines, any other
+	// sentence smaller over a few, a fact or neutral line large and short.
+	// Inline because this function can't import constants.
+	const headlineStyles = {
+		fact: {
+			lines: { medium: 2, small: 2 },
+			medium: { textStyle: "largeTitle", weight: "bold" },
+			minScale: 0.5,
+			small: { textStyle: "title", weight: "bold" },
+		},
+		quote: {
+			lines: { medium: 4, small: 5 },
+			medium: { design: "serif", textStyle: "headline", weight: "medium" },
+			minScale: 0.7,
+			small: { design: "serif", textStyle: "subheadline", weight: "medium" },
+		},
+		sentence: {
+			lines: { medium: 3, small: 3 },
+			medium: { textStyle: "title3", weight: "semibold" },
+			minScale: 0.7,
+			small: { textStyle: "title3", weight: "bold" },
+		},
+	} as const;
+	let headlineStyle: (typeof headlineStyles)[keyof typeof headlineStyles] =
+		headlineStyles.fact;
+	if (isQuote) {
+		headlineStyle = headlineStyles.quote;
+	} else if (isSentence) {
+		headlineStyle = headlineStyles.sentence;
+	}
 	const clearBackground = containerBackground("#00000000", "widget");
 	const secondary = foregroundStyle({
 		style: "secondary",
@@ -226,18 +258,10 @@ function XolaceWidget(
 				<Spacer minLength={0} />
 				<Text
 					modifiers={[
-						font(
-							isQuote
-								? {
-										design: "serif",
-										textStyle: "subheadline",
-										weight: "medium",
-									}
-								: { textStyle: isSentence ? "title3" : "title", weight: "bold" }
-						),
+						font(headlineStyle.small),
 						foregroundStyle(colors.foreground),
-						lineLimit(isQuote ? 5 : isSentence ? 3 : 2),
-						minimumScaleFactor(isSentence ? 0.7 : 0.5),
+						lineLimit(headlineStyle.lines.small),
+						minimumScaleFactor(headlineStyle.minScale),
 					]}
 				>
 					{view.headlineShort}
@@ -276,16 +300,10 @@ function XolaceWidget(
 				<Spacer minLength={0} />
 				<Text
 					modifiers={[
-						font(
-							isQuote
-								? { design: "serif", textStyle: "headline", weight: "medium" }
-								: isSentence
-									? { textStyle: "title3", weight: "semibold" }
-									: { textStyle: "largeTitle", weight: "bold" }
-						),
+						font(headlineStyle.medium),
 						foregroundStyle(colors.foreground),
-						lineLimit(isQuote ? 4 : isSentence ? 3 : 2),
-						minimumScaleFactor(isSentence ? 0.7 : 0.5),
+						lineLimit(headlineStyle.lines.medium),
+						minimumScaleFactor(headlineStyle.minScale),
 					]}
 				>
 					{view.headline}

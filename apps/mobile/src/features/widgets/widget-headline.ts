@@ -45,14 +45,14 @@ type LockFacts = Pick<
 	"lockCount" | "lockCountLabel" | "lockInline"
 >;
 /** Xolace's headline and quick action, before what a pinned widget shows. */
-type Chosen = Omit<WidgetPayload, "pinned" | "quickActions">;
+type XolaceChoice = Omit<WidgetPayload, "pinned" | "quickActions">;
 
 function payload(
 	kind: WidgetPayload["kind"],
 	headline: Headline,
 	lockFacts: LockFacts,
 	action: WidgetAction
-): Chosen {
+): XolaceChoice {
 	return {
 		...headline,
 		...lockFacts,
@@ -85,7 +85,7 @@ export function payloadFor(
  * badge, then a showing-up fact. The lock screen's circle and inline line
  * carry the showing-up fact whichever headline leads.
  */
-function chosenFor(snapshot: WidgetSnapshot, evening: boolean): Chosen {
+function chosenFor(snapshot: WidgetSnapshot, evening: boolean): XolaceChoice {
 	const { achievement, followUp, letter, streak } = snapshot;
 	const fact = showingUpFact(streak);
 	const lockFacts = lockFactsFor(fact);

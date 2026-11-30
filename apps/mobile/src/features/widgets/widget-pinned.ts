@@ -51,22 +51,27 @@ const todayLine = (streak: Streak) =>
 	streak.showedUpToday ? C.detail.showedUp : "";
 
 /** A count drawn large, with its lock-screen forms. */
-function countView(
-	line: string,
-	short: string,
-	count: number,
-	countLabel: string,
-	detail: string
-): PinnedView {
+function countView(count: {
+	/** The number itself, for the lock-screen circle. */
+	value: number;
+	/** The circle's word under the number. */
+	label: string;
+	/** The full line; also the lock-screen rectangle's. */
+	line: string;
+	/** The small widget's line; also the inline one's. */
+	short: string;
+	/** The quiet line under it, or "". */
+	detail: string;
+}): PinnedView {
 	return {
-		detail,
-		headline: line,
-		headlineShort: short,
+		detail: count.detail,
+		headline: count.line,
+		headlineShort: count.short,
 		kind: "fact",
-		lockCount: String(count),
-		lockCountLabel: countLabel,
-		lockHeadline: line,
-		lockInline: C.lock.inline(short),
+		lockCount: String(count.value),
+		lockCountLabel: count.label,
+		lockHeadline: count.line,
+		lockInline: C.lock.inline(count.short),
 	};
 }
 
@@ -94,7 +99,13 @@ function streakView(streak: Streak): PinnedView {
 		return wordsView("fact", P.streakStart.headline, P.streakStart.short);
 	}
 	const day = C.streak(streak.current);
-	return countView(day, day, streak.current, C.lock.day, todayLine(streak));
+	return countView({
+		detail: todayLine(streak),
+		label: C.lock.day,
+		line: day,
+		short: day,
+		value: streak.current,
+	});
 }
 
 function daysView(streak: Streak): PinnedView {
@@ -102,13 +113,13 @@ function daysView(streak: Streak): PinnedView {
 	if (days === 0) {
 		return wordsView("fact", C.firstDay.headline, C.firstDay.short);
 	}
-	return countView(
-		C.daysShowedUp(days),
-		C.daysShowedUpShort(days),
-		days,
-		C.lock.days(days),
-		todayLine(streak)
-	);
+	return countView({
+		detail: todayLine(streak),
+		label: C.lock.days(days),
+		line: C.daysShowedUp(days),
+		short: C.daysShowedUpShort(days),
+		value: days,
+	});
 }
 
 function sparksView(sparks: WidgetSnapshot["sparks"]): PinnedView {
@@ -116,7 +127,13 @@ function sparksView(sparks: WidgetSnapshot["sparks"]): PinnedView {
 	const latest = sparks.latestBadge
 		? P.sparks.latest(sparks.latestBadge.title)
 		: "";
-	return countView(count, count, sparks.balance, P.sparks.label, latest);
+	return countView({
+		detail: latest,
+		label: P.sparks.label,
+		line: count,
+		short: count,
+		value: sparks.balance,
+	});
 }
 
 /**
