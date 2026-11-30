@@ -268,5 +268,10 @@
     "artKey": "widget-opened",
     "generationId": "Nn4LqYtH0IRF7MZyBC91",
     "source": "widget-opened.png"
+  },
+  {
+    "artKey": "widget-placed",
+    "generationId": "RUcn7NvTGzqmjCwhuUhM",
+    "source": "widget-placed.png"
   }
 ]

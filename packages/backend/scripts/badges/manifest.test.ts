@@ -51,27 +51,11 @@ describe("parseManifest", () => {
 	});
 });
 
-/**
- * Badges in the catalog whose art isn't approved yet: they show the fallback
- * until it is. Take a key off when its manifest entry lands.
- */
-const AWAITING_ART = new Set(["widget-placed"]);
-
 describe("the committed manifest", () => {
-	it("has an approved image for every artKey but those awaiting art, and the fallback", () => {
+	it("has an approved image for every artKey, and the fallback", () => {
 		const listed = parseManifest(committed).map((e) => e.artKey);
 		expect(new Set(listed)).toEqual(
-			new Set(
-				[...BADGE_ART_KEYS, BADGE_ART_FALLBACK].filter(
-					(key) => !AWAITING_ART.has(key)
-				)
-			)
+			new Set([...BADGE_ART_KEYS, BADGE_ART_FALLBACK])
 		);
-	});
-
-	it("waits on art only for badges the catalog shows", () => {
-		for (const key of AWAITING_ART) {
-			expect(BADGE_ART_KEYS).toContain(key);
-		}
 	});
 });
