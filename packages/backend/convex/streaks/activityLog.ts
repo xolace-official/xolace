@@ -1,5 +1,5 @@
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { awardAchievement } from "../achievements/award";
 import { awardShowingUpRung, awardStreakRungs } from "../achievements/ladders";
 import type { MilestoneDetail } from "./milestones";
@@ -201,7 +201,9 @@ export async function recordActivity(
 					detail: {
 						added,
 						dayKey,
-						week: await showedUpWeek(ctx, args.emotionalProfileId, dayKey),
+						week: (
+							await showedUpWeek(ctx, args.emotionalProfileId, dayKey)
+						).map((day) => day.showedUp),
 					},
 					rung: newStreak,
 				}
@@ -223,18 +225,20 @@ export function milestoneAdded(
 	return after.freezes > before.freezes ? "freeze" : "nothing";
 }
 
+/** Local days in a week that ends on a given day, that day included. */
 const WEEK_DAYS = 7;
 
 /**
- * The seven local days ending on `dayKey`, oldest first: true for a day showed
- * up (a row that counts toward the streak), false for one a freeze or a
- * revive kept. Read once, on the day the milestone is reached.
+ * The seven local days ending on `dayKey`, oldest first, each showed up (a
+ * row that counts toward the streak) or not (missed, or a day a freeze or a
+ * revive kept). A streak milestone reads it once, on the day it's reached;
+ * the widget snapshot reads it for the large widget's week (#957).
  */
-async function showedUpWeek(
-	ctx: MutationCtx,
+export async function showedUpWeek(
+	ctx: QueryCtx | MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
 	dayKey: string
-): Promise<boolean[]> {
+): Promise<{ dayKey: string; showedUp: boolean }[]> {
 	const first = shiftDayKey(dayKey, 1 - WEEK_DAYS);
 	const shown = new Set<string>();
 	for await (const row of ctx.db
@@ -249,9 +253,10 @@ async function showedUpWeek(
 			shown.add(row.dayKey);
 		}
 	}
-	return Array.from({ length: WEEK_DAYS }, (_, i) =>
-		shown.has(shiftDayKey(first, i))
-	);
+	return Array.from({ length: WEEK_DAYS }, (_, i) => {
+		const day = shiftDayKey(first, i);
+		return { dayKey: day, showedUp: shown.has(day) };
+	});
 }
 
 /** The instant a local day begins. Two passes land right across a DST change. */

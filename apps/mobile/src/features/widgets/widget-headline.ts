@@ -2,10 +2,13 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import {
 	WIDGET_PALETTE,
+	type WidgetAction,
 	type WidgetPayload,
 	widgetLink,
 } from "@/lib/widgets/payload";
 import { WIDGET_COPY as C } from "./copy";
+import { pinnedViews, quickActions } from "./widget-pinned";
+import { weekView } from "./widget-week";
 
 /**
  * What the widget says and offers at one moment: the headline, in the
@@ -42,15 +45,15 @@ type LockFacts = Pick<
 	WidgetPayload,
 	"lockCount" | "lockCountLabel" | "lockInline"
 >;
-/** A quick action: its label, and the link it (and a tap anywhere) opens. */
-type Action = { label: string; url: string };
+/** Xolace's headline and quick action, before what a pinned widget shows. */
+type XolaceChoice = Omit<WidgetPayload, "pinned" | "quickActions" | "week">;
 
 function payload(
 	kind: WidgetPayload["kind"],
 	headline: Headline,
 	lockFacts: LockFacts,
-	action: Action
-): WidgetPayload {
+	action: WidgetAction
+): XolaceChoice {
 	return {
 		...headline,
 		...lockFacts,
@@ -63,15 +66,29 @@ function payload(
 }
 
 /**
- * What the widget says and offers. The priority order (#950): a waiting
- * follow-up, an unopened letter, a streak not kept yet after 18:00, a new
- * badge, then a showing-up fact. The lock screen's circle and inline line
- * carry the showing-up fact whichever headline leads.
+ * What the widget says and offers: Xolace's headline, what a widget pinned
+ * to each thing shows instead (#956, `widget-pinned.ts`), and the large
+ * widget's week (#957, `widget-week.ts`).
  */
 export function payloadFor(
 	snapshot: WidgetSnapshot,
 	evening: boolean
 ): WidgetPayload {
+	return {
+		...chosenFor(snapshot, evening),
+		pinned: pinnedViews(snapshot),
+		quickActions: quickActions(snapshot),
+		week: weekView(snapshot),
+	};
+}
+
+/**
+ * The headline Xolace chooses, in the priority order (#950): a waiting
+ * follow-up, an unopened letter, a streak not kept yet after 18:00, a new
+ * badge, then a showing-up fact. The lock screen's circle and inline line
+ * carry the showing-up fact whichever headline leads.
+ */
+function chosenFor(snapshot: WidgetSnapshot, evening: boolean): XolaceChoice {
 	const { achievement, followUp, letter, streak } = snapshot;
 	const fact = showingUpFact(streak);
 	const lockFacts = lockFactsFor(fact);

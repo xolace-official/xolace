@@ -2,6 +2,13 @@
 // with a Metro config that resolves only relative paths (anything else becomes an empty module).
 import { THEME_BY_ID } from "../../design/themes";
 import { APP_SCHEME } from "../app-scheme";
+import { NO_WEEK, type WidgetWeek } from "./week-payload";
+import {
+	PINNED_SHOWS,
+	type PinnedShow,
+	WIDGET_QUICK_ACTIONS,
+	type WidgetQuickAction,
+} from "./widget-configuration";
 
 /**
  * What the app writes to the Xolace widget (#950). The widget runs in its own
@@ -24,7 +31,8 @@ export type WidgetPayload = {
 		| "streak-at-risk"
 		| "achievement"
 		| "fact"
-		| "neutral";
+		| "neutral"
+		| "quote";
 	/** The full headline (medium widget). */
 	headline: string;
 	/** The short headline (small widget). */
@@ -53,8 +61,42 @@ export type WidgetPayload = {
 	lockCount: string;
 	lockCountLabel: string;
 	lockInline: string;
+	/**
+	 * What a widget pinned to each thing shows (#956, iOS 17+), in place of
+	 * the headline fields above. Each placed widget picks one in its own
+	 * settings (`widget-configuration.ts`), so every entry carries them all.
+	 * Never the headline Xolace chose: a pinned widget keeps to its thing.
+	 */
+	pinned: Record<PinnedShow, PinnedView>;
+	/**
+	 * A pinned widget's quick action, the one its settings name. It also
+	 * opens on a tap anywhere, as an unpinned widget's does.
+	 */
+	quickActions: Record<WidgetQuickAction, WidgetAction>;
+	/**
+	 * The large "your week" widget's extra (#957), drawn beside the headline
+	 * and quick action (or a pinned view) the other sizes show.
+	 */
+	week: WidgetWeek;
 	palette: { light: WidgetColors; dark: WidgetColors };
 };
+
+/** A quick action: its label, and the link it (and a tap anywhere) opens. */
+export type WidgetAction = { label: string; url: string };
+
+export const PINNED_VIEW_KEYS = [
+	"kind",
+	"headline",
+	"headlineShort",
+	"lockHeadline",
+	"detail",
+	"lockCount",
+	"lockCountLabel",
+	"lockInline",
+] as const satisfies readonly (keyof WidgetPayload)[];
+
+/** What a pinned widget draws in place of the headline fields. */
+export type PinnedView = Pick<WidgetPayload, (typeof PINNED_VIEW_KEYS)[number]>;
 
 export const WIDGET_PAYLOAD_KEYS = [
 	"kind",
@@ -68,6 +110,9 @@ export const WIDGET_PAYLOAD_KEYS = [
 	"lockCount",
 	"lockCountLabel",
 	"lockInline",
+	"pinned",
+	"quickActions",
+	"week",
 	"palette",
 ] as const satisfies readonly (keyof WidgetPayload)[];
 
@@ -126,12 +171,13 @@ export function welcomePayload(): WidgetPayload {
 	return { ...neutralPayload(), headline: welcome, lockHeadline: welcome };
 }
 
-/** Signed out: nothing about anyone, just a way in. */
+/**
+ * Signed out: nothing about anyone, just a way in. A pinned widget says the
+ * same, whatever it's pinned to, and each of its quick actions opens the app.
+ */
 export function neutralPayload(): WidgetPayload {
 	const open = widgetLink("");
-	return {
-		actionLabel: "Open",
-		actionUrl: open,
+	const view: PinnedView = {
 		detail: "",
 		headline: "Open Xolace",
 		headlineShort: "Xolace",
@@ -140,7 +186,24 @@ export function neutralPayload(): WidgetPayload {
 		lockCountLabel: "",
 		lockHeadline: "Open Xolace",
 		lockInline: "Xolace",
-		palette: WIDGET_PALETTE,
-		url: open,
 	};
+	const action: WidgetAction = { label: "Open", url: open };
+	return {
+		...view,
+		actionLabel: action.label,
+		actionUrl: action.url,
+		palette: WIDGET_PALETTE,
+		pinned: sameForEach(PINNED_SHOWS, view),
+		quickActions: sameForEach(WIDGET_QUICK_ACTIONS, action),
+		url: open,
+		week: NO_WEEK,
+	};
+}
+
+/** `value` under every key. */
+function sameForEach<K extends string, V>(
+	keys: readonly K[],
+	value: V
+): Record<K, V> {
+	return Object.fromEntries(keys.map((key) => [key, value])) as Record<K, V>;
 }

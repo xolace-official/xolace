@@ -40,6 +40,7 @@ export const PAYWALL_SURFACE_FEATURE: Record<
 	telegram_cap: "caps",
 	timeline_extended: "timeline",
 	week_intensity: "insights",
+	widget: null,
 };
 
 export const PAYWALL_SURFACE_LINE: Partial<Record<PaywallSurface, string>> = {
@@ -55,4 +56,6 @@ export const PAYWALL_SURFACE_LINE: Partial<Record<PaywallSurface, string>> = {
 		"Xolace+ lets you talk it through out loud with {name}. When you finish, the whole talk becomes your mirror.",
 	telegram_cap:
 		"Xolace+ gives you more replies on Telegram each day, so you can keep writing back.",
+	widget:
+		"Xolace+ puts your week on your home screen: the days you showed up, at a glance.",
 };

@@ -45,7 +45,10 @@ export type PaywallSurface =
 	// The Telegram card on "Reach me on…" when Telegram needs Xolace+ (#776).
 	| "reach_telegram"
 	// Get Xolace+ on Telegram's reply-cap line, through the bot's app link (#771).
-	| "telegram_cap";
+	| "telegram_cap"
+	// A free user's tap on the large widget's locked week (#957), through its
+	// `upgrade?surface=widget&from=widget` link.
+	| "widget";
 
 type PaywallState = {
 	open: (

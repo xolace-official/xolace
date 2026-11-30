@@ -16,6 +16,13 @@
  * opened letter or a badge already seen still offered, another user's letter
  * or badge appearing; and the times the widget flips on its own: a freeze that
  * keeps the streak past midnight, and when a waiting card stops waiting.
+ *
+ * #956: what a pinned widget shows. The leak here is a free user's personal
+ * quote, which is Xolace+, reaching the widget.
+ *
+ * #957: the large "your week" widget. Its seven days judged on the server's
+ * UTC calendar instead of the user's, a window that ends before today or runs
+ * eight days, or a day that didn't count (a zero-weight action) drawn as one.
  */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +40,9 @@ import {
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../revenuecat", () => revenuecatMock(false));
+const stub = vi.hoisted(() => ({ isPlus: false }));
+
+vi.mock("../revenuecat", () => revenuecatMock(() => stub.isPlus));
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -44,6 +53,7 @@ const BASE = Date.UTC(2026, 0, 5, 12);
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(BASE);
+	stub.isPlus = false;
 });
 afterEach(() => {
 	vi.useRealTimers();
@@ -94,6 +104,13 @@ describe("widgets.snapshot.get (#952)", () => {
 			achievement: expect.objectContaining({ achievementId: "joined" }),
 			followUp: null,
 			letter: null,
+			plus: false,
+			quote: { curated: null, personal: null },
+			// Joined's sparks, and Joined as the latest badge.
+			sparks: {
+				balance: 10,
+				latestBadge: { achievementId: "joined", title: "Joined Xolace" },
+			},
 			streak: {
 				current: 0,
 				daysShowedUp: 0,
@@ -101,6 +118,15 @@ describe("widgets.snapshot.get (#952)", () => {
 				showedUpToday: false,
 				timezone: "UTC",
 			},
+			week: [
+				{ dayKey: "2025-12-30", showedUp: false },
+				{ dayKey: "2025-12-31", showedUp: false },
+				{ dayKey: "2026-01-01", showedUp: false },
+				{ dayKey: "2026-01-02", showedUp: false },
+				{ dayKey: "2026-01-03", showedUp: false },
+				{ dayKey: "2026-01-04", showedUp: false },
+				{ dayKey: "2026-01-05", showedUp: false },
+			],
 		});
 	});
 
@@ -201,6 +227,80 @@ describe("widgets.snapshot.get (#952)", () => {
 			daysShowedUp: 2,
 			showedUpToday: true,
 		});
+		const firstWeek = (await snapshotOf(first)).week;
+		expect(firstWeek.some((day) => day.showedUp)).toBe(false);
+	});
+});
+
+describe("widgets.snapshot.get: the last 7 local days (#957)", () => {
+	const showedUpDays = (week: { dayKey: string; showedUp: boolean }[]) =>
+		week.filter((day) => day.showedUp).map((day) => day.dayKey);
+
+	it("runs seven local days, oldest first, ending today, across a timezone boundary", async () => {
+		const user = await asNewUser();
+		await setTimezone(user, "Asia/Tokyo");
+		// 16:00 UTC on 31 Dec is 01:00 on 1 Jan in Tokyo: the oldest day in the
+		// window, though in UTC it would be the day before the window.
+		await record(user, Date.UTC(2025, 11, 31, 16));
+		// 14:00 UTC on 30 Dec is 23:00 on 30 Dec in Tokyo: one day too old.
+		await record(user, Date.UTC(2025, 11, 30, 14));
+		// 20:00 UTC on the 5th is 05:00 on the 6th in Tokyo.
+		await record(user, BASE + 8 * HOUR);
+		// 15:30 UTC on the 6th is 00:30 on the 7th in Tokyo: today, there.
+		await record(user, BASE + DAY + 3 * HOUR + 30 * MINUTE);
+
+		// 16:00 UTC on the 6th is 01:00 on the 7th in Tokyo.
+		vi.setSystemTime(BASE + DAY + 4 * HOUR);
+		const { streak, week } = await snapshotOf(user);
+		expect(week.map((day) => day.dayKey)).toEqual([
+			"2026-01-01",
+			"2026-01-02",
+			"2026-01-03",
+			"2026-01-04",
+			"2026-01-05",
+			"2026-01-06",
+			"2026-01-07",
+		]);
+		expect(showedUpDays(week)).toEqual([
+			"2026-01-01",
+			"2026-01-06",
+			"2026-01-07",
+		]);
+		// Today's day agrees with the streak's "today".
+		expect(streak.showedUpToday).toBe(true);
+	});
+
+	it("today is in the week before the user has shown up today", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - DAY);
+		const { week } = await snapshotOf(user);
+		expect(week.at(-1)).toEqual({ dayKey: "2026-01-05", showedUp: false });
+		expect(showedUpDays(week)).toEqual(["2026-01-04"]);
+	});
+
+	it("a day only a zero-weight action touched isn't a day showed up", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - 2 * DAY, "quotes");
+		await record(user, BASE - 3 * DAY, "quotes");
+		await record(user, BASE - 3 * DAY + HOUR, "reflect");
+		expect(showedUpDays((await snapshotOf(user)).week)).toEqual(["2026-01-02"]);
+	});
+
+	it("today still counts after a data wipe empties it, as the streak does", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - HOUR);
+		await user.root.run(async (ctx) => {
+			const rows = await ctx.db
+				.query("activity_log")
+				.withIndex("by_emotionalProfileId_and_dayKey_and_actionType", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect();
+			for (const row of rows) {
+				await ctx.db.delete("activity_log", row._id);
+			}
+		});
+		expect(showedUpDays((await snapshotOf(user)).week)).toEqual(["2026-01-05"]);
 	});
 });
 
@@ -556,5 +656,97 @@ describe("widgets.snapshot.get: a freeze covering today (#954)", () => {
 
 		await giveFreezes(user, 2);
 		expect((await snapshotOf(user)).streak.freezeCoversToday).toBe(true);
+	});
+});
+
+describe("widgets.snapshot.get: what a pinned widget shows (#956)", () => {
+	it("has the spark balance and the newest badge earned, seen or not", async () => {
+		const user = await asNewUser();
+		await earn(user, "first-session");
+		const ids = (await user.t.query(api.achievements.unlock.unseen, {})).map(
+			(badge) => badge.id
+		);
+		await user.t.mutation(api.achievements.unlock.markSeen, { ids });
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, { sparkBalance: 35 })
+		);
+		expect((await snapshotOf(user)).sparks).toEqual({
+			balance: 35,
+			latestBadge: { achievementId: "first-session", title: "First session" },
+		});
+	});
+});
+
+/** Today in `daily_quotes`, which keys a day by its UTC date. */
+const TODAY = "2026-01-05";
+
+const seedQuote = (
+	user: SeededUser,
+	type: "curated" | "session",
+	text: string,
+	date = TODAY
+) =>
+	user.root.run((ctx) =>
+		ctx.db.insert("daily_quotes", {
+			createdAt: Date.now(),
+			date,
+			emotionalProfileId: user.profileId,
+			isPremium: type === "session",
+			text,
+			type,
+		})
+	);
+
+describe("widgets.snapshot.get: today's quote (#956)", () => {
+	it("has no quote before today's is picked", async () => {
+		const user = await asNewUser();
+		await seedQuote(user, "curated", "Yesterday's words.", "2026-01-04");
+		expect((await snapshotOf(user)).quote).toEqual({
+			curated: null,
+			personal: null,
+		});
+	});
+
+	it("has today's curated quote for everyone", async () => {
+		const user = await asNewUser();
+		await seedQuote(user, "curated", "Rest is part of the work.");
+		expect((await snapshotOf(user)).quote.curated).toEqual({
+			text: "Rest is part of the work.",
+		});
+	});
+
+	it("never gives a free user their personal quote, even one already written", async () => {
+		const user = await asNewUser();
+		await seedQuote(user, "curated", "Rest is part of the work.");
+		await seedQuote(user, "session", "You kept going on Tuesday.");
+		const snapshot = await snapshotOf(user);
+		expect(snapshot.plus).toBe(false);
+		expect(snapshot.quote.personal).toBeNull();
+		expect(JSON.stringify(snapshot)).not.toContain("Tuesday");
+	});
+
+	it("gives a Plus user their personal quote beside the curated one", async () => {
+		stub.isPlus = true;
+		const user = await asNewUser();
+		await seedQuote(user, "curated", "Rest is part of the work.");
+		await seedQuote(user, "session", "You kept going on Tuesday.");
+		const snapshot = await snapshotOf(user);
+		expect(snapshot.plus).toBe(true);
+		expect(snapshot.quote).toEqual({
+			curated: { text: "Rest is part of the work." },
+			personal: { text: "You kept going on Tuesday." },
+		});
+	});
+
+	it("never shows another user's quote", async () => {
+		stub.isPlus = true;
+		const first = await asNewUser(1);
+		const second = await asNewUser(2, first.root);
+		await seedQuote(second, "curated", "Second's curated.");
+		await seedQuote(second, "session", "Second's own.");
+		expect((await snapshotOf(first)).quote).toEqual({
+			curated: null,
+			personal: null,
+		});
 	});
 });

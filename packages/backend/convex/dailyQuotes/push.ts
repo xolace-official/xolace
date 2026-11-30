@@ -6,6 +6,7 @@ import { updateNotificationPrefs } from "../lib/notificationPrefs";
 import { hasPremium } from "../lib/premium";
 import { accountDeleted } from "../outreach/router";
 import { DAILY_QUOTE_COPY, openingWords } from "./copy";
+import { quoteDay } from "./day";
 import { quoteOpened } from "./opened";
 import { LATE_LIMIT_MS, nextSlotAt, SWEEP_EVERY_MS } from "./schedule";
 import type { DailyQuoteSetting } from "./validators";
@@ -35,11 +36,6 @@ const EVERY_OTHER_DAY_GAP_MS = 36 * HOUR;
 
 /** Rows one sweep takes; a full batch sweeps again straight away. */
 const SWEEP_BATCH = 50;
-
-/** The UTC date the quote is made for, as `dailyQuotes.getToday` reads it. */
-function quoteDate(at: number): string {
-	return new Date(at).toISOString().split("T")[0];
-}
 
 /**
  * Today's quote as the app would show it: the personalised one for Xolace+,
@@ -168,7 +164,7 @@ export async function decide(
 	if (ignored >= PAUSE_AFTER) {
 		await ctx.runMutation(internal.outreach.enqueue.enqueue, {
 			content: { ...DAILY_QUOTE_COPY.paused },
-			dedupeKey: `daily_quote_paused:${row.emotionalProfileId}:${quoteDate(now)}`,
+			dedupeKey: `daily_quote_paused:${row.emotionalProfileId}:${quoteDay(now)}`,
 			emotionalProfileId: row.emotionalProfileId,
 			intent: "daily_quote",
 			provenance: { triggerReason: "daily_quote_paused" },
@@ -180,7 +176,7 @@ export async function decide(
 		return "paused";
 	}
 
-	const date = quoteDate(now);
+	const date = quoteDay(now);
 	const today = await todaysQuote(ctx, profile, date);
 	if (!today) {
 		// Still being made: look again next sweep, while the slot lasts.

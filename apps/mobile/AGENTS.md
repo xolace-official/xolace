@@ -411,11 +411,12 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   `src/lib/widgets/widget-store.ts`, which imports `expo-widgets` lazily (dev clients
   without the module just skip), drops stale writes (generation counter) and skips
   unchanged ones. Every Clerk sign-out goes through `clearingWidget(signOut)`, which
-  draws the neutral "Open Xolace" first; a new sign-out site must too. The host also
-  clears on unmount, which covers a session Clerk ends by itself (revoked, expired)
-  while the app runs; the root layout clears once Clerk loads with no session
-  (`useClearWidgetWhileSignedOut`), which covers one that ended while it was closed.
-  Both are safety nets, not the path.
+  draws the neutral "Open Xolace" first; a new sign-out site must too. The root layout
+  clears once Clerk loads with no session (`useClearWidgetWhileSignedOut`), which
+  covers a session Clerk ends by itself (revoked, expired), whether the app was open
+  or closed; it is a safety net, not the path. Never clear on the host's unmount:
+  Android unmounts the tree when it recreates the activity (font size, back out of
+  the app) while the user is still signed in.
 - **Headlines, in priority order** (`payloadFor` in `widget-headline.ts`), each with one
   quick action whose link carries `from=widget`: a waiting follow-up (Check in), an
   unopened letter (Read it, `/letters/read/<id>`, never its words), a streak not kept
@@ -429,7 +430,10 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   follow-up's `waitingFrom` and `waitingUntil` however far off (a card never outlives
   its wait). The timeline always runs to the second midnight, so iOS never ends on a
   streak or a day that's over. A freeze is known only for today: past a second
-  midnight the widget shows days showed up, never a lost streak.
+  midnight the widget shows days showed up, never a lost streak. With Plus it runs to
+  the eighth: the large widget's week moves on a day at each of seven midnights, then
+  starts over naming no day today. The UTC midnight that ends today's quote's day
+  takes a pinned quote down ("on its way") until the next snapshot.
 - **A waiting follow-up** (#953): the server decides whether its card text may show
   (`followUps/publicSurface.ts`, the same check as the push nudge). Check in opens
   `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is
@@ -442,19 +446,60 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   title: both can run past two lines. iOS draws these in one tint (vibrant, tinted,
   clear) and dims them on the always-on display, so they use no palette colours, only
   the primary and secondary styles, and their text stops at `xxLarge`.
+- **Pinned** (iOS 17+, #956): each placed widget has two settings, `show` (Xolace
+  chooses, streak, days showed up, sparks and latest badge, today's quote) and
+  `quickAction` (Vent, Talk, Sit, Check in), in `src/lib/widgets/widget-configuration.ts`,
+  which `app.config.ts` hands `expo-widgets` as `ios.configuration`. Their names and
+  values are permanent (placed widgets store them; only append, the test pins them).
+  WidgetKit keeps one timeline per kind, so every payload carries every pinned view
+  (`pinned`) and every quick action (`quickActions`, from `widget-pinned.ts`); the
+  layout picks the ones its settings name. A pinned view never takes Xolace's headline.
+  Today's quote is the personal one when the snapshot has it (Plus only, decided by the
+  server), else the curated one. Check in opens the waiting check-in, else Reflect.
+  A configured kind is iOS 17+ only: iOS 16 has no Xolace widget. Android has no
+  pinning in v1.
+- **Large, "your week"** (Plus, #957): the medium's headline and quick action over the
+  last 7 local days (`week` in the snapshot, the server's days in the user's timezone;
+  `widget-week.ts` names them and moves them on a day at each midnight). A pinned large
+  widget keeps its pin in the headline's place, with the week under it. On iOS a free
+  user's large widget is only the locked state, whatever its pin: a tap anywhere opens
+  `/upgrade?surface=widget&from=widget` (the `widget` paywall surface). On Android,
+  where large is only a stretched widget, a free user keeps the headline and its quick
+  action, with a locked line under it that opens the same screen. Signed out it
+  draws as the medium. Plus status is in the snapshot, so subscribing, cancelling or
+  restoring redraws it through the normal sync.
+- **Opened from a widget** (#958): `+native-intent` sees every incoming link, cold or
+  warm, and notes a `from=widget` one (`widget-opens.ts`); the sync host reports it with
+  `api.widgets.usage.record({ event: "opened" })` once signed in, which awards the
+  one-off "One tap in" badge (the unlock moment plays it like any live award). It stays
+  pending until a report succeeds. A new widget link needs only `widgetLink`.
+- **Placed a widget** (#959): the local module `modules/widget-info` says whether any
+  Xolace widget is placed (iOS: WidgetKit's current configurations; Android: widget ids
+  for every provider in the app's package, which covers the generated `XolaceProvider`
+  in every variant). The sync host asks on mount and on each return to the foreground,
+  and reports the first yes with `record({ event: "placed" })` ("Within reach"); once a
+  report lands it stops asking while that account stays signed in (the host's mount),
+  so the next account to sign in asks afresh. A build without the module
+  answers no (`requireOptionalNativeModule`).
 - **Android:** iOS draws the dated entries itself; Android only shows the first, so the
-  18:00 and midnight flips wait for the next write there. Glance gets no size, so one layout
-  serves small and medium, and its dark mode follows the system theme only when it
-  redraws. Only a `Button` is tappable; its `url` comes from our patch.
+  18:00 and midnight flips wait for the next write there. One widget the user resizes:
+  our patch passes the size Glance renders at (`environment.widgetSize`, dp), and the
+  layout picks compact (under 150 dp tall: one-line short headline and the action, no
+  brand or quiet line), regular, or large (the week, from 280 dp tall and 220 dp wide;
+  the headline drops to two lines and loses its quiet line). Its dark
+  mode follows the system theme only when it redraws. Only a `Button` is tappable; its
+  `url` comes from our patch. Glance here has no borders or weights: a day not showed
+  up is two stacked circles, and each day's column gets its width from the size.
 - **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
-  the Android Button `url` (expo/expo#51766) and resolves the project root through
-  `realpath` for the layout registry (bun's isolated linker symlinks). Bumping
+  the Android Button `url` (expo/expo#51766), passes Android's widget size to the
+  layout as `widgetSize` (#957), and resolves the project root through `realpath` for
+  the layout registry (bun's isolated linker symlinks). Bumping
   `expo-widgets`: `bun patch expo-widgets`, re-apply, `bun patch --commit`, and drop
   whatever upstream has merged.
 - **Verify:** native change, so a fresh dev build (`APP_VARIANT=development expo prebuild
   -p ios` / `-p android`, then `expo run:*`). iOS: long-press the home screen › Edit ›
   Add Widget › Xolace; Android: long-press › Widgets › Xolace. Sign in with the agent
-  link, check small and medium in light, dark and the largest text size, tap the widget
+  link, check small, medium and large in light, dark and the largest text size, tap the widget
   and Vent (`?from=widget` in the opened URL), sign out (neutral). Simulators can't
   prove real-device refresh timing or link-on-tap on a real launcher.
 

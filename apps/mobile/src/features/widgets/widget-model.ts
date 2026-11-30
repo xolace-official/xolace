@@ -6,9 +6,19 @@ import {
 	streakAtRisk,
 	type WidgetSnapshot,
 } from "./widget-headline";
+import { weekAfterMidnight } from "./widget-week";
 
 /** From this local hour a streak today hasn't kept yet speaks up (#950). */
 const EVENING_HOUR = 18;
+
+/** Days in the large widget's week. */
+const WEEK_DAYS = 7;
+/** Midnights the streak needs: today, then a tomorrow that didn't count either. */
+const STREAK_MIDNIGHTS = 2;
+/** Midnights the week needs: each of its days ages out, then it starts over. */
+const WEEK_MIDNIGHTS = WEEK_DAYS + 1;
+/** Today's quote is the UTC day's (`quoteDay` on the server). */
+const QUOTE_ZONE = "UTC";
 
 /**
  * The widget's timeline from `now`: what it shows now, then each moment it
@@ -16,7 +26,11 @@ const EVENING_HOUR = 18;
  * uses only the first). Those moments are:
  * - the next two local midnights: at the first today stops counting; at the
  *   second, with no write since, tomorrow didn't count either, so the widget
- *   never ends on a streak or a "today" that's over;
+ *   never ends on a streak or a "today" that's over. With Plus, eight: the
+ *   large widget's week moves on a day at each of the first seven, and at the
+ *   eighth it starts over, naming no day today;
+ * - the UTC midnight that ends today's quote's day (when there is a quote),
+ *   after which a pinned quote says the next one is on its way;
  * - 18:00 local, when a streak today hasn't kept yet speaks up (only when one
  *   is going then, today's or, after the first midnight, tomorrow's);
  * - when a follow-up starts waiting (a pending card once the app would show
@@ -43,9 +57,16 @@ export function widgetTimeline(
 	receivedAt = now
 ): WidgetTimelineEntry[] {
 	const { timezone } = snapshot.streak;
-	const midnight = nextLocalMidnight(receivedAt, timezone);
-	const midnights = [midnight, nextLocalMidnight(midnight, timezone)];
-	const stateAt = (at: number) => snapshotAt(snapshot, at, midnights);
+	const midnights = [nextLocalMidnight(receivedAt, timezone)];
+	const count = snapshot.plus ? WEEK_MIDNIGHTS : STREAK_MIDNIGHTS;
+	while (midnights.length < count) {
+		midnights.push(nextLocalMidnight(midnights.at(-1) ?? receivedAt, timezone));
+	}
+	const quoteDayEnds = hasQuote(snapshot)
+		? nextLocalMidnight(receivedAt, QUOTE_ZONE)
+		: undefined;
+	const stateAt = (at: number) =>
+		snapshotAt(snapshot, at, midnights, quoteDayEnds);
 	const firstEvening = nextLocalTime(receivedAt, timezone, EVENING_HOUR);
 	const evenings = [
 		firstEvening,
@@ -55,6 +76,7 @@ export function widgetTimeline(
 	const candidates = [
 		...midnights,
 		...evenings,
+		quoteDayEnds,
 		snapshot.followUp?.waitingFrom,
 		snapshot.followUp?.waitingUntil,
 	];
@@ -77,22 +99,42 @@ export function widgetTimeline(
 	];
 }
 
-/** The snapshot as it stands at `at`: past each midnight, or outside a follow-up's wait. */
+const hasQuote = ({ quote }: WidgetSnapshot) =>
+	quote.curated !== null || quote.personal !== null;
+
+/**
+ * The snapshot as it stands at `at`: past each midnight (the streak, and the
+ * large widget's week moves on a day), past the end of its quote's day, or
+ * outside a follow-up's wait.
+ */
 function snapshotAt(
 	snapshot: WidgetSnapshot,
 	at: number,
-	midnights: readonly number[]
+	midnights: readonly number[],
+	quoteDayEnds: number | undefined
 ): WidgetSnapshot {
 	const { followUp } = snapshot;
 	const waiting =
 		followUp && at >= followUp.waitingFrom && at < followUp.waitingUntil;
-	let { streak } = snapshot;
-	for (const midnight of midnights) {
+	let { quote, streak, week } = snapshot;
+	for (const [i, midnight] of midnights.entries()) {
 		if (at >= midnight) {
 			streak = afterMidnight(streak);
+			// Past the last midnight no day of the snapshot's week is left to
+			// show, and naming one today would be wrong: the week starts over.
+			week = i < WEEK_DAYS ? weekAfterMidnight(week) : [];
 		}
 	}
-	return { ...snapshot, followUp: waiting ? followUp : null, streak };
+	if (quoteDayEnds !== undefined && at >= quoteDayEnds) {
+		quote = { curated: null, personal: null };
+	}
+	return {
+		...snapshot,
+		followUp: waiting ? followUp : null,
+		quote,
+		streak,
+		week,
+	};
 }
 
 /** The new day: nothing counts yet, and the streak stays only if today was kept or frozen. */

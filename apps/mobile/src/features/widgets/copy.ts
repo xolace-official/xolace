@@ -38,6 +38,33 @@ export const WIDGET_COPY = {
 		inline: (fact: string) => `${fact} · Xolace`,
 		name: "Xolace",
 	},
+	/** A pinned widget (#956): what it shows, and its quick actions. */
+	pinned: {
+		actions: {
+			checkIn: "Check in",
+			sit: "Sit",
+			talk: "Talk",
+			vent: "Vent",
+		},
+		quote: {
+			curated: "Today's quote",
+			/** Before today's quote is picked. */
+			none: "Today's quote is on its way",
+			noneShort: "Quote on its way",
+			personal: "Your quote for today",
+		},
+		sparks: {
+			count: (sparks: number) =>
+				sparks === 1 ? "1 spark" : `${sparks} sparks`,
+			label: "Sparks",
+			latest: (title: string) => `Latest: ${title}`,
+		},
+		/** Pinned to the streak with none going: a start, never a 0 or a loss. */
+		streakStart: {
+			headline: "A new streak starts today",
+			short: "New streak",
+		},
+	},
 	streak: (day: number) => `Day ${day}`,
 	/** From 18:00, a streak today hasn't kept yet. Gentle: no countdown, no loss. */
 	streakAtRisk: {
@@ -47,4 +74,35 @@ export const WIDGET_COPY = {
 		short: "Still time today",
 	},
 	vent: "Vent",
+	/**
+	 * The large "your week" widget (#957). A missed day is never a loss: the
+	 * line counts the days showed up, or says the week starts here.
+	 */
+	week: {
+		every: "Every day this week",
+		/** Weekday initials, Sunday first (`Date.getUTCDay`). */
+		initials: ["S", "M", "T", "W", "T", "F", "S"],
+		locked: {
+			action: "See Xolace+",
+			summary:
+				"See the days you showed up this week, at a glance. Part of Xolace+.",
+		},
+		/** Weekday names, Sunday first, for the spoken week. */
+		names: [
+			"Sunday",
+			"Monday",
+			"Tuesday",
+			"Wednesday",
+			"Thursday",
+			"Friday",
+			"Saturday",
+		],
+		none: "Your week starts here",
+		some: (days: number) => `${days} of the last 7 days`,
+		spoken: (days: number, list: string) =>
+			`You showed up ${days} of the last 7 days: ${list}.`,
+		spokenEvery: "You showed up every day this week.",
+		title: "Your week",
+		today: "today",
+	},
 } as const;
