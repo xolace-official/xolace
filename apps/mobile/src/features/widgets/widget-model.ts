@@ -7,21 +7,21 @@ import {
 	type WidgetSnapshot,
 } from "./widget-headline";
 
-const DAY = 24 * 60 * 60 * 1000;
 /** From this local hour a streak today hasn't kept yet speaks up (#950). */
 const EVENING_HOUR = 18;
 
 /**
- * The widget's timeline from `now` through the next 24 hours: what it shows
- * now, then each moment it must change without the app (iOS draws dated
- * entries on its own; Android uses only the first). Those moments are:
- * - the local midnight, when "showed up today" stops being true;
+ * The widget's timeline from `now`: what it shows now, then each moment it
+ * must change without the app (iOS draws dated entries on its own; Android
+ * uses only the first). Those moments are:
+ * - the next two local midnights: at the first today stops counting; at the
+ *   second, with no write since, tomorrow didn't count either, so the widget
+ *   never ends on a streak or a "today" that's over;
  * - 18:00 local, when a streak today hasn't kept yet speaks up (only when one
- *   is going then, today's or, after midnight, tomorrow's). Tomorrow's comes
- *   with the midnight that closes it, past the 24 hours, so iOS never keeps
- *   drawing "still time today" for a day that's over;
+ *   is going then, today's or, after the first midnight, tomorrow's);
  * - when a follow-up starts waiting (a pending card once the app would show
- *   it) and when it stops (its workflow or its 3-day wait would expire it).
+ *   it) and when it stops (its workflow or its 3-day wait would expire it),
+ *   however far off, so a card never outlives its wait on the widget.
  *
  * `receivedAt` is when the app got the snapshot (a fresh query result, so
  * about when the server worked it out). A Convex query doesn't re-run as the
@@ -31,8 +31,8 @@ const EVENING_HOUR = 18;
  *
  * At each midnight that day stops counting. A streak it didn't keep lapses
  * then, unless a freeze covers the day (`freezeCoversToday`, known only for
- * today: after a second midnight with no write the widget shows days showed
- * up, never a lost streak).
+ * today: after the second midnight with no write the widget shows days showed
+ * up, never a lost streak). Nothing about the streak changes after that.
  *
  * A new headline kind goes in `payloadFor` (`widget-headline.ts`, where the
  * priority order lives), and a new time it flips adds a moment here.
@@ -44,25 +44,24 @@ export function widgetTimeline(
 ): WidgetTimelineEntry[] {
 	const { timezone } = snapshot.streak;
 	const midnight = nextLocalMidnight(receivedAt, timezone);
-	const evening = nextLocalTime(receivedAt, timezone, EVENING_HOUR);
-	const midnights = [midnight];
+	const midnights = [midnight, nextLocalMidnight(midnight, timezone)];
 	const stateAt = (at: number) => snapshotAt(snapshot, at, midnights);
+	const firstEvening = nextLocalTime(receivedAt, timezone, EVENING_HOUR);
+	const evenings = [
+		firstEvening,
+		nextLocalTime(firstEvening, timezone, EVENING_HOUR),
+	].filter((at) => streakAtRisk(stateAt(at).streak));
 	const times = new Set([receivedAt]);
 	const candidates = [
-		midnight,
+		...midnights,
+		...evenings,
 		snapshot.followUp?.waitingFrom,
 		snapshot.followUp?.waitingUntil,
-		streakAtRisk(stateAt(evening).streak) ? evening : undefined,
 	];
 	for (const at of candidates) {
-		if (at !== undefined && at > receivedAt && at <= receivedAt + DAY) {
+		if (at !== undefined && at > receivedAt) {
 			times.add(at);
 		}
-	}
-	if (times.has(evening) && evening > midnight) {
-		const closing = nextLocalMidnight(evening, timezone);
-		midnights.push(closing);
-		times.add(closing);
 	}
 	const moments: WidgetTimelineEntry[] = [...times]
 		.sort((a, b) => a - b)

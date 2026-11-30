@@ -138,11 +138,17 @@ describe("a waiting follow-up (#953)", () => {
 			NOON_UTC,
 			NOON_UTC + 3 * HOUR,
 			Date.UTC(2026, 0, 6),
+			Date.UTC(2026, 0, 6, 18),
+			Date.UTC(2026, 0, 7),
+			NOON_UTC + 3 * 24 * HOUR,
 		]);
 		expect(entries.map((e) => e.payload.kind)).toEqual([
 			"fact",
 			"follow-up",
 			"follow-up",
+			"follow-up",
+			"follow-up",
+			"fact",
 		]);
 		expect(entries[0].payload.actionUrl).toBe(VENT);
 	});
@@ -162,7 +168,12 @@ describe("a waiting follow-up (#953)", () => {
 			snapshot({ current: 4, showedUpToday: true }, waiting()),
 			NOON_UTC
 		);
-		expect(entries.map((e) => e.payload.headline)).toEqual([
+		const beforeItsEnd = entries.filter(
+			(e) => e.date.getTime() < NOON_UTC + 3 * 24 * HOUR
+		);
+		expect(beforeItsEnd.map((e) => e.payload.headline)).toEqual([
+			"A check-in is waiting",
+			"A check-in is waiting",
 			"A check-in is waiting",
 			"A check-in is waiting",
 		]);
@@ -182,7 +193,7 @@ describe("the timeline", () => {
 			snapshot({ current: 4, showedUpToday: true }),
 			NOON_UTC
 		);
-		expect(entries.map((e) => e.date.getTime())).toEqual([
+		expect(entries.map((e) => e.date.getTime()).slice(0, 2)).toEqual([
 			NOON_UTC,
 			Date.UTC(2026, 0, 6),
 		]);
@@ -217,26 +228,37 @@ describe("the timeline", () => {
 			nextMorning,
 			NOON_UTC
 		);
-		expect(entries.map((e) => e.date.getTime())).toEqual([nextMorning]);
+		expect(entries[0].date.getTime()).toBe(nextMorning);
 		expect(entries[0].payload.detail).toBe("");
+		expect(entries[0].payload.headline).toBe("Day 4");
 	});
 
-	it("covers no more than the next 24 hours, but for the midnight closing a tomorrow evening", () => {
+	it("ends at the second midnight, where no write since means tomorrow didn't count", () => {
+		// Kept today, at noon: the last entry is no streak still going on Wednesday.
 		const entries = widgetTimeline(
-			snapshot({ current: 2, showedUpToday: true }),
-			EVENING_UTC
+			snapshot({ current: 4, daysShowedUp: 9, showedUpToday: true }),
+			NOON_UTC
 		);
-		const beyond = entries.filter(
-			(e) => e.date.getTime() - EVENING_UTC > 24 * HOUR
-		);
-		expect(beyond.map((e) => e.date.getTime())).toEqual([Date.UTC(2026, 0, 7)]);
+		expect(entries.map((e) => e.date.getTime())).toEqual([
+			NOON_UTC,
+			Date.UTC(2026, 0, 6),
+			Date.UTC(2026, 0, 6, 18),
+			Date.UTC(2026, 0, 7),
+		]);
+		expect(entries.map((e) => e.payload.kind)).toEqual([
+			"fact",
+			"fact",
+			"streak-at-risk",
+			"fact",
+		]);
+		expect(entries.at(-1)?.payload.headline).toBe(C.daysShowedUp(9));
 	});
 
-	it("covers no more than the next 24 hours", () => {
+	it("goes no further than the second midnight without a follow-up", () => {
 		for (const timezone of ["UTC", "Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
 			for (const entry of widgetTimeline(snapshot({ timezone }), NOON_UTC)) {
 				expect(entry.date.getTime() - NOON_UTC).toBeGreaterThanOrEqual(0);
-				expect(entry.date.getTime() - NOON_UTC).toBeLessThanOrEqual(24 * HOUR);
+				expect(entry.date.getTime() - NOON_UTC).toBeLessThanOrEqual(48 * HOUR);
 			}
 		}
 	});
@@ -292,6 +314,7 @@ describe("a streak not kept yet today, after 18:00 (#954)", () => {
 			NOON_UTC,
 			at(18),
 			Date.UTC(2026, 0, 6),
+			Date.UTC(2026, 0, 7),
 		]);
 		const evening = entries[1].payload;
 		expect(evening.kind).toBe("streak-at-risk");
@@ -322,10 +345,7 @@ describe("a streak not kept yet today, after 18:00 (#954)", () => {
 
 	it("never comes without a streak going", () => {
 		const entries = widgetTimeline(snapshot({ daysShowedUp: 9 }), NOON_UTC);
-		expect(entries.map((e) => e.date.getTime())).toEqual([
-			NOON_UTC,
-			Date.UTC(2026, 0, 6),
-		]);
+		expect(entries.map((e) => e.payload.kind)).not.toContain("streak-at-risk");
 		expect(nowEntry(snapshot({ daysShowedUp: 9 }), EVENING_UTC).kind).toBe(
 			"fact"
 		);
@@ -363,6 +383,7 @@ describe("a streak not kept yet today, after 18:00 (#954)", () => {
 			NOON_UTC,
 			at(23),
 			Date.UTC(2026, 0, 6, 5),
+			Date.UTC(2026, 0, 7, 5),
 		]);
 		expect(entries[1].payload.kind).toBe("streak-at-risk");
 	});
@@ -452,7 +473,10 @@ describe("a freeze covering today (#954)", () => {
 			snapshot({ current: 4, daysShowedUp: 9, freezeCoversToday: true }),
 			NOON_UTC
 		);
-		expect(entries.at(-1)?.payload.headline).toBe("Day 4");
+		const afterMidnight = entries.find(
+			(e) => e.date.getTime() === Date.UTC(2026, 0, 6)
+		);
+		expect(afterMidnight?.payload.headline).toBe("Day 4");
 	});
 });
 
@@ -469,12 +493,29 @@ describe("a follow-up that stops waiting (#954)", () => {
 			NOON_UTC,
 			NOON_UTC + 2 * HOUR,
 			Date.UTC(2026, 0, 6),
+			Date.UTC(2026, 0, 6, 18),
+			Date.UTC(2026, 0, 7),
 		]);
 		expect(entries.map((e) => e.payload.kind)).toEqual([
 			"follow-up",
 			"fact",
 			"fact",
+			"streak-at-risk",
+			"fact",
 		]);
+	});
+
+	it("ends a wait days away, so a card never outlives it on the widget", () => {
+		// A ready card with three days left, and the app never opened again.
+		const entries = widgetTimeline(
+			snapshot({ current: 4 }, waiting()),
+			NOON_UTC
+		);
+		const end = entries.find(
+			(e) => e.date.getTime() === NOON_UTC + 3 * 24 * HOUR
+		);
+		expect(end?.payload.kind).toBe("fact");
+		expect(entries.at(-1)?.payload.kind).toBe("fact");
 	});
 
 	it("never shows one whose wait ended before the write", () => {
@@ -499,10 +540,12 @@ describe("across a DST change (#954)", () => {
 			noonEdt,
 			Date.UTC(2026, 2, 8, 22),
 			Date.UTC(2026, 2, 9, 4),
+			Date.UTC(2026, 2, 10, 4),
 		]);
 		expect(entries.map((e) => e.payload.kind)).toEqual([
 			"fact",
 			"streak-at-risk",
+			"fact",
 			"fact",
 		]);
 		expect(entries[2].payload.headline).toBe(C.daysShowedUp(5));
