@@ -1,13 +1,13 @@
 /**
  * A talk's openings (the talk, and each "Say more" reopening, #604): the
  * reservation each makes, the conversation it attaches, and the webhook's
- * way back to its charge. The ledger itself is in ledger.ts.
+ * way back to its charge. The credits behind them are in credits/credits.ts.
  */
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { hold, refill, releaseHold } from "../credits/credits";
 import { mintTalkKey, REOPEN_CEILING_MS, TALK_CEILING_MS } from "./clock";
-import { credits, release, topUp, weekStartOf } from "./ledger";
 
 /** One talk's ceiling, before what's left of the week limits it. */
 const TALK_CEILING_S = TALK_CEILING_MS / 1000;
@@ -34,7 +34,7 @@ export async function reserveTalk(
 	key: { startedAt: number; secret: string; reopen?: boolean }
 ) {
 	const now = Date.now();
-	const { balance } = await topUp(ctx, profileId, now);
+	const { balance } = await refill(ctx, profileId, now);
 	if (balance < MIN_START_S) {
 		throw new ConvexError({ code: "talk_time_used" });
 	}
@@ -43,21 +43,7 @@ export async function reserveTalk(
 		balance
 	);
 	const talkKey = mintTalkKey(key.startedAt, ceilingS, key.secret, key.reopen);
-	const { chargeId } = await credits.reserve(ctx, {
-		amount: ceilingS,
-		key: `talk:${sessionId}:${talkKey}:reserve`,
-		owner: profileId,
-		reason: "talk",
-		reference: sessionId,
-	});
-	await ctx.db.insert("talk_charges", {
-		chargeId,
-		emotionalProfileId: profileId,
-		reserved: ceilingS,
-		sessionId,
-		startedAt: now,
-		talkKey,
-	});
+	await hold(ctx, { amount: ceilingS, now, profileId, sessionId, talkKey });
 	return { ceilingS, talkKey };
 }
 
@@ -97,11 +83,7 @@ export async function releaseUnconnected(
 			(c) => c.talkKey === row.talkKey
 		);
 	if (!attached) {
-		await release(
-			ctx,
-			row,
-			await weekStartOf(ctx, session.emotionalProfileId, Date.now())
-		);
+		await releaseHold(ctx, row, Date.now());
 	}
 }
 

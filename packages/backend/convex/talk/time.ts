@@ -1,35 +1,25 @@
 /**
  * Weekly talk time (#596, decided in #582): 15 min a week for all of Plus,
- * topped up to on the person's local Monday. The one way into the credits
- * ledger (1 credit = 1 s; owner = the profile id), so the component can be
- * vendored under the same mount name without touching callers.
+ * topped up to on the person's local Monday. Talk time is credits
+ * (1 credit = 1 s), and every ledger read and write goes through
+ * credits/credits.ts, which also holds the period and forfeit rules.
  *
- * A talk reserves its ceiling at start, then the post-call webhook charges
- * the connected duration ElevenLabs reports and refunds the rest. Keys are
- * per opening (the talk, or a "Say more" reopening, #604), not conversation:
- * the conversation id arrives after the reservation. Every write tops up
- * first. A reservation from before Monday is last week's: it doesn't count
- * toward the new 900, and what it didn't use is forfeited (as any leftover
- * is at Monday), not refunded onto the new week.
- *
- * The ledger outlives account deletion and data wipe (no text, ids and
- * amounts only; the component has no delete). Documented under "Survives
- * deletion" in docs/foundation/xolace-technical.md. Purging it on deletion
- * means vendoring the component.
+ * A talk holds its ceiling at start, then the post-call webhook charges
+ * the connected duration ElevenLabs reports and gives the rest back. Holds
+ * are per opening (the talk, or a "Say more" reopening, #604), not
+ * conversation: the conversation id arrives after the hold.
  */
 import { v } from "convex/values";
 import { internalMutation, query } from "../_generated/server";
+import {
+	readCredits,
+	refill,
+	releaseHold,
+	settleHold,
+} from "../credits/credits";
 import { requireAuth } from "../lib/auth";
 import { hasPremium } from "../lib/premium";
 import { posthog } from "../posthog";
-import {
-	credits,
-	keyOf,
-	openReservations,
-	release,
-	secondsLeft,
-	topUp,
-} from "./ledger";
 import { attachTo, chargeFor } from "./openings";
 
 // Webhook retries stop after ~40.5 min and the agent's backstop is 26 min.
@@ -53,16 +43,17 @@ export const left = query({
 		if (!(await hasPremium(ctx, profile))) {
 			return null;
 		}
-		const { balance, week, resetsAt, topUp } = await secondsLeft(
+		const { balance, period, refillsAt, settling } = await readCredits(
 			ctx,
 			profile,
 			now
 		);
-		// Not the session: every turn patches it, and this would re-run with it.
-		const settling = (await openReservations(ctx, profile._id)).some(
-			(r) => r.endedAt !== undefined
-		);
-		return { resetsAt, secondsLeft: balance + topUp, settling, week };
+		return {
+			resetsAt: refillsAt,
+			secondsLeft: balance,
+			settling,
+			week: period,
+		};
 	},
 	returns: v.union(
 		v.null(),
@@ -116,28 +107,7 @@ export const settle = internalMutation({
 				properties: { durationS, sessionId: session._id },
 			});
 		}
-		const { weekStart } = await topUp(ctx, row.emotionalProfileId, Date.now());
-
-		const used = Math.min(row.reserved, Math.max(0, Math.ceil(durationS)));
-		// Last week's talk: its unused time was forfeited at Monday, not refunded.
-		const forfeit = row.startedAt < weekStart;
-		if (used === 0 || forfeit) {
-			await release(ctx, row, weekStart);
-			return null;
-		}
-		await credits.complete(ctx, {
-			chargeId: row.chargeId,
-			key: keyOf(row, "complete"),
-		});
-		if (row.reserved > used) {
-			await credits.refund(ctx, {
-				amount: row.reserved - used,
-				chargeId: row.chargeId,
-				key: keyOf(row, "refund"),
-				reason: "unused talk time",
-			});
-		}
-		await ctx.db.delete("talk_charges", row._id);
+		await settleHold(ctx, row, Math.ceil(durationS), Date.now());
 		return null;
 	},
 	returns: v.null(),
@@ -154,8 +124,8 @@ export const sweep = internalMutation({
 			.withIndex("by_startedAt", (q) => q.lt("startedAt", now - SWEEP_AFTER_MS))
 			.take(BATCH);
 		for (const row of stale) {
-			const { weekStart } = await topUp(ctx, row.emotionalProfileId, now);
-			await release(ctx, row, weekStart);
+			await refill(ctx, row.emotionalProfileId, now);
+			await releaseHold(ctx, row, now);
 		}
 		return null;
 	},
