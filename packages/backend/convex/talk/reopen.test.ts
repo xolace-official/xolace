@@ -147,7 +147,7 @@ async function talkToMirror(user: SeededUser) {
 			state: "mirror_delivered",
 		})
 	);
-	expect(await secondsLeft(user)).toBe(2100);
+	expect(await secondsLeft(user)).toBe(1500);
 	return sessionId;
 }
 
@@ -193,7 +193,7 @@ describe("talk.reopen.start (#604)", () => {
 			...key(),
 		});
 		expect(talkKey).toMatch(/^\d+\.300\.r/);
-		expect(await secondsLeft(user)).toBe(1800);
+		expect(await secondsLeft(user)).toBe(1200);
 		expect((await session(user, sessionId))?.talkMemory).toContain(
 			"Them: Work is too much."
 		);
@@ -237,9 +237,9 @@ describe("talk.reopen.start (#604)", () => {
 
 		// Its webhook settles its own reservation; a redelivery of the first changes nothing.
 		await webhook(user, "conv_2", 120, { sessionId, talkKey });
-		expect(await secondsLeft(user)).toBe(1980);
+		expect(await secondsLeft(user)).toBe(1380);
 		await webhook(user, "conv_1", 300, { sessionId, talkKey: "1.900.stale" });
-		expect(await secondsLeft(user)).toBe(1980);
+		expect(await secondsLeft(user)).toBe(1380);
 		const deleted = fetchMock.mock.calls
 			.map(([url]) => String(url))
 			.filter((u) => u.includes("/conversations/"));
@@ -268,7 +268,7 @@ describe("talk.reopen.start (#604)", () => {
 		const back = await session(user, sessionId);
 		expect(back?.state).toBe("mirror_delivered");
 		expect(back?.mirrorAudioStorageId).toBeDefined();
-		expect(await secondsLeft(user)).toBe(2100);
+		expect(await secondsLeft(user)).toBe(1500);
 	});
 
 	it("only reopens from the mirror, and not under 2 min left", async () => {
@@ -283,10 +283,10 @@ describe("talk.reopen.start (#604)", () => {
 
 		const other = await asNewUser(2, user.root);
 		const mirrored = await talkToMirror(other);
-		// 35 min left; talks of 15, 15 and 3:01 leave 1:59, under the 2-min minimum.
+		// 25 min left; talks of 15, 5 and 3:01 leave 1:59, under the 2-min minimum.
 		for (const [conversationId, durationS] of [
 			["conv_3", 900],
-			["conv_4", 900],
+			["conv_4", 300],
 			["conv_5", 181],
 		] as const) {
 			const { sessionId: next, talkKey } = await other.t.mutation(

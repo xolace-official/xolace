@@ -1,4 +1,7 @@
 import type { PaywallSurface } from "@/features/purchases/use-paywall";
+import { PLUS_TALK_MINUTES } from "@/lib/talk/talk-time";
+
+const TALK_MINUTES_LINE = `Xolace+ gives you ${PLUS_TALK_MINUTES} talk minutes every month, plus everything else.`;
 
 export type PaywallFeatureId =
 	| "insights"
@@ -50,14 +53,12 @@ export const PAYWALL_SURFACE_LINE: Partial<Record<PaywallSurface, string>> = {
 		"Xolace+ shows you the pattern: how far it's moved from your usual, and since when.",
 	dictation:
 		"Xolace+ writes down what you say more sharply, then leaves it for you to edit.",
-	more_talk_time:
-		"Xolace+ gives you 40 talk minutes every month, plus everything else.",
+	more_talk_time: TALK_MINUTES_LINE,
 	reach_telegram:
 		"Xolace+ brings your check-ins to Telegram, where you can answer with a tap or write back.",
 	steadiness_numbers:
 		"Your steadiness is already counted. Xolace+ shows you the numbers.",
-	talk_door:
-		"Xolace+ gives you 40 talk minutes every month, plus everything else.",
+	talk_door: TALK_MINUTES_LINE,
 	telegram_cap:
 		"Xolace+ gives you more replies on Telegram each day, so you can keep writing back.",
 	widget:

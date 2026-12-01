@@ -145,9 +145,9 @@ describe("the monthly allotment (#966)", () => {
 		plus.on = true;
 		const user = await asNewUser();
 		expect(await credits(user)).toMatchObject({
-			allotted: 2400,
-			talkMinutes: 40,
-			total: 2400,
+			allotted: 1800,
+			talkMinutes: 30,
+			total: 1800,
 		});
 	});
 });
@@ -157,18 +157,18 @@ describe("refilling at the month boundary (#966)", () => {
 		plus.on = true;
 		const user = await asNewUser();
 		await talk(user, 600);
-		expect(await total(user)).toBe(1800);
+		expect(await total(user)).toBe(1200);
 
 		vi.setSystemTime(NOV_1);
 		expect(await credits(user)).toMatchObject({
 			refillsOn: "2026-12-01",
-			total: 2400,
+			total: 1800,
 		});
 		// A second read (and write) the same month adds nothing.
 		await talk(user, 60);
-		expect(await total(user)).toBe(2340);
+		expect(await total(user)).toBe(1740);
 		vi.setSystemTime(NOV_1 + 24 * HOUR);
-		expect(await total(user)).toBe(2340);
+		expect(await total(user)).toBe(1740);
 	});
 
 	it("a timezone moved west never refills the same month twice", async () => {
@@ -176,34 +176,34 @@ describe("refilling at the month boundary (#966)", () => {
 		const user = await asNewUser();
 		vi.setSystemTime(NOV_1);
 		await talk(user, 600); // refills UTC's November
-		expect(await total(user)).toBe(1800);
+		expect(await total(user)).toBe(1200);
 
 		// In New York it's still October 31: no refill, no step back.
 		await moveTo(user, "America/New_York");
 		await talk(user, 0);
 		expect(await credits(user)).toMatchObject({
 			refillsOn: "2026-12-01",
-			total: 1800,
+			total: 1200,
 		});
 
 		// New York's November is the month already refilled.
 		vi.setSystemTime(NOV_1 + 5 * HOUR);
 		await talk(user, 0);
-		expect(await total(user)).toBe(1800);
+		expect(await total(user)).toBe(1200);
 	});
 
 	it("a hold open across the boundary forfeits its unused part", async () => {
 		plus.on = true;
 		const user = await asNewUser();
 		vi.setSystemTime(NOV_1 - 2 * HOUR); // October 31, 22:30
-		const open = await startTalk(user); // holds 900 of October's 2400
-		expect(await total(user)).toBe(1500);
+		const open = await startTalk(user); // holds 900 of October's 1800
+		expect(await total(user)).toBe(900);
 
 		vi.setSystemTime(NOV_1);
-		expect(await total(user)).toBe(2400);
+		expect(await total(user)).toBe(1800);
 		await settle(user, open, 100);
 		// Its unused 800 was October's: forfeited, not added to November's.
-		expect(await total(user)).toBe(2400);
+		expect(await total(user)).toBe(1800);
 	});
 });
 
@@ -213,7 +213,7 @@ describe("Plus starting and ending (#966)", () => {
 		await plusEnds(user); // a free user whose month is already refilled
 		expect(await total(user)).toBe(300);
 		await plusStarts(user);
-		expect(await credits(user)).toMatchObject({ talkMinutes: 40, total: 2400 });
+		expect(await credits(user)).toMatchObject({ talkMinutes: 30, total: 1800 });
 	});
 
 	it("Plus ending clamps allotted credits to the free allotment, and starting again tops up", async () => {
@@ -224,16 +224,14 @@ describe("Plus starting and ending (#966)", () => {
 		expect(await total(user)).toBe(300);
 		// Back the same month: the new start has its own key, so it lands.
 		await plusStarts(user);
-		expect(await total(user)).toBe(2400);
+		expect(await total(user)).toBe(1800);
 	});
 
 	it("Plus ending leaves credits already under the free allotment alone", async () => {
 		plus.on = true;
 		const user = await asNewUser();
-		for (const _ of [1, 2]) {
-			await talk(user, 900);
-		}
-		await talk(user, 400); // 200 left
+		await talk(user, 900);
+		await talk(user, 700); // 200 left
 		expect(await total(user)).toBe(200);
 		await plusEnds(user);
 		expect(await total(user)).toBe(200);
@@ -242,7 +240,7 @@ describe("Plus starting and ending (#966)", () => {
 	it("Plus ending during a talk: what the talk gives back doesn't lift credits past the free allotment", async () => {
 		plus.on = true;
 		const user = await asNewUser();
-		const open = await startTalk(user); // holds 900, 1500 left
+		const open = await startTalk(user); // holds 900, 900 left
 		await plusEnds(user);
 		expect(await total(user)).toBe(0); // the open hold counts toward the 300
 		await settle(user, open, 100); // 800 comes back
@@ -257,7 +255,7 @@ describe("Plus starting and ending (#966)", () => {
 			appUserId: user.profileId,
 			sourceEventType: "EXPIRATION",
 		});
-		expect(await total(user)).toBe(2400);
+		expect(await total(user)).toBe(1800);
 	});
 });
 
@@ -278,9 +276,9 @@ describe("existing users at the switch-over (#966)", () => {
 				talkWeekOf: "2026-10-19",
 			});
 		});
-		expect(await total(user)).toBe(2400);
+		expect(await total(user)).toBe(1800);
 		await talk(user, 60);
-		expect(await total(user)).toBe(2340);
+		expect(await total(user)).toBe(1740);
 	});
 
 	it("a user who lapsed from Plus before the switch-over drops to the free allotment", async () => {
@@ -309,7 +307,7 @@ describe("existing users at the switch-over (#966)", () => {
 		expect(await user.t.query(api.talk.time.left, { now: Date.now() })).toEqual(
 			{
 				resetsAt: Date.UTC(2026, 10, 1),
-				secondsLeft: 2400,
+				secondsLeft: 1800,
 				settling: false,
 				week: "2026-10-01",
 			}

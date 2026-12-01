@@ -11,8 +11,10 @@ export const TALK_CREDITS_PER_MINUTE = 60;
 /** What a free user's allotted credits refill to each local month (5 talk minutes). */
 export const FREE_ALLOTMENT = 300;
 
-/** What a Plus user's allotted credits refill to each local month (40 talk minutes). */
-export const PLUS_ALLOTMENT = 2400;
+/** What a Plus user's allotted credits refill to each local month (30 talk minutes; 40 once
+ * annual Plus is priced above $49.99, so the heaviest annual user keeps a
+ * margin at about $0.10 a talk minute). */
+export const PLUS_ALLOTMENT = 1800;
 
 /**
  * @public Fewer credits than this and a talk or "Say more" can't start (2 talk

@@ -9,7 +9,7 @@ describe("the More talk time sheet (#967)", () => {
 				{
 					cta: "See Xolace+",
 					kind: "plus",
-					line: "40 talk minutes every month, plus everything else",
+					line: "30 talk minutes every month, plus everything else",
 					title: "Xolace+",
 				},
 			],
@@ -22,7 +22,7 @@ describe("the More talk time sheet (#967)", () => {
 		const sheet = moreTalkTime("plus");
 		expect(sheet.offers).toEqual([]);
 		expect(sheet.sub).toBe(
-			"You've used this month's 40 talk minutes. They refill on the 1st."
+			"You've used this month's 30 talk minutes. They refill on the 1st."
 		);
 		expect(sheet.done).toBe("OK");
 	});

@@ -151,10 +151,10 @@ describe("dayStartMs", () => {
 describe("talk time (#596, monthly since #966)", () => {
 	it("a new Plus person has the Plus allotment, and a talk reserves its ceiling", async () => {
 		const user = await asNewUser();
-		expect(await left(user)).toEqual({ secondsLeft: 2400 });
+		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 		const { talkKey } = await startTalk(user);
 		expect(talkKey).toMatch(/^\d+\.900\./);
-		expect(await left(user)).toEqual({ secondsLeft: 1500 });
+		expect(await left(user)).toEqual({ secondsLeft: 900 });
 	});
 
 	it("charges the reported duration and refunds the rest, once", async () => {
@@ -162,9 +162,9 @@ describe("talk time (#596, monthly since #966)", () => {
 		const { sessionId } = await startTalk(user);
 		await attach(user, sessionId, "conv_1");
 		await webhook(user, "conv_1", 300.4);
-		expect(await left(user)).toEqual({ secondsLeft: 2099 });
+		expect(await left(user)).toEqual({ secondsLeft: 1499 });
 		await webhook(user, "conv_1", 300.4);
-		expect(await left(user)).toEqual({ secondsLeft: 2099 });
+		expect(await left(user)).toEqual({ secondsLeft: 1499 });
 	});
 
 	it("releases a talk with nothing used, and never refunds past the reservation", async () => {
@@ -172,20 +172,23 @@ describe("talk time (#596, monthly since #966)", () => {
 		const a = await startTalk(user);
 		await attach(user, a.sessionId, "conv_a");
 		await webhook(user, "conv_a", 0);
-		expect(await left(user)).toEqual({ secondsLeft: 2400 });
+		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 
 		const b = await startTalk(user);
 		await attach(user, b.sessionId, "conv_b");
 		await webhook(user, "conv_b", 1200);
-		expect(await left(user)).toEqual({ secondsLeft: 1500 });
+		expect(await left(user)).toEqual({ secondsLeft: 900 });
 	});
 
 	it("limits a talk to what's left, and refuses one under 2 min", async () => {
 		const user = await asNewUser();
-		for (const id of ["conv_a1", "conv_a2"]) {
+		for (const [id, durationS] of [
+			["conv_a1", 900],
+			["conv_a2", 300],
+		] as const) {
 			const a = await startTalk(user);
 			await attach(user, a.sessionId, id);
-			await webhook(user, id, 900);
+			await webhook(user, id, durationS);
 		}
 		const b = await startTalk(user);
 		expect(b.talkKey).toMatch(/^\d+\.600\./);
@@ -197,25 +200,28 @@ describe("talk time (#596, monthly since #966)", () => {
 
 	it("tops up to the allotment on the local 1st; last month's open talk neither counts nor refunds", async () => {
 		const user = await asNewUser();
-		for (const id of ["conv_a1", "conv_a2"]) {
+		for (const [id, durationS] of [
+			["conv_a1", 900],
+			["conv_a2", 300],
+		] as const) {
 			const a = await startTalk(user);
 			await attach(user, a.sessionId, id);
-			await webhook(user, id, 900);
+			await webhook(user, id, durationS);
 		}
 		const b = await startTalk(user); // holds the remaining 600
 		await attach(user, b.sessionId, "conv_b");
 
 		vi.setSystemTime(NEXT_MONTH);
-		expect(await left(user)).toEqual({ secondsLeft: 2400 });
+		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 		await webhook(user, "conv_b", 100);
-		// Its unused 500 was last month's: forfeited, not added to the new 2400.
-		expect(await left(user)).toEqual({ secondsLeft: 2400 });
+		// Its unused 500 was last month's: forfeited, not added to the new 1800.
+		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 
 		// A second read the same month doesn't top up again.
 		const c = await startTalk(user);
 		await attach(user, c.sessionId, "conv_c");
 		await webhook(user, "conv_c", 60);
-		expect(await left(user)).toEqual({ secondsLeft: 2340 });
+		expect(await left(user)).toEqual({ secondsLeft: 1740 });
 	});
 
 	it("a lost webhook from last month is swept without landing on the new month", async () => {
@@ -224,7 +230,7 @@ describe("talk time (#596, monthly since #966)", () => {
 		await attach(user, sessionId, "conv_lost_sun");
 		vi.setSystemTime(NEXT_MONTH + 3 * HOUR);
 		await user.root.mutation(internal.talk.time.sweep, {});
-		expect(await left(user)).toEqual({ secondsLeft: 2400 });
+		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 	});
 
 	it("the sweeper releases a reservation whose webhook never came", async () => {
@@ -233,7 +239,7 @@ describe("talk time (#596, monthly since #966)", () => {
 		await attach(user, sessionId, "conv_lost");
 		vi.setSystemTime(WED + 3 * HOUR);
 		await user.root.mutation(internal.talk.time.sweep, {});
-		expect(await left(user)).toEqual({ secondsLeft: 2400 });
+		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 	});
 
 	it("a talk that closes without connecting gives its time back at once", async () => {
@@ -242,7 +248,7 @@ describe("talk time (#596, monthly since #966)", () => {
 		expect(await user.t.mutation(api.talk.session.end, { sessionId })).toBe(
 			false
 		);
-		expect(await left(user)).toEqual({ secondsLeft: 2400 });
+		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 		const retry = await startTalk(user);
 		expect(retry.talkKey).toMatch(/^\d+\.900\./);
 	});
@@ -251,14 +257,14 @@ describe("talk time (#596, monthly since #966)", () => {
 		const user = await asNewUser();
 		const { sessionId, talkKey } = await startTalk(user);
 		await webhook(user, "conv_unattached", 120, { sessionId: "nope", talkKey });
-		expect(await left(user)).toEqual({ secondsLeft: 1500 }); // a wrong id charges nothing
+		expect(await left(user)).toEqual({ secondsLeft: 900 }); // a wrong id charges nothing
 		await webhook(user, "conv_unattached", 120, {
 			sessionId,
 			talkKey: "wrong",
 		});
-		expect(await left(user)).toEqual({ secondsLeft: 1500 }); // nor a wrong key
+		expect(await left(user)).toEqual({ secondsLeft: 900 }); // nor a wrong key
 		await webhook(user, "conv_unattached", 120, { sessionId, talkKey });
-		expect(await left(user)).toEqual({ secondsLeft: 2280 });
+		expect(await left(user)).toEqual({ secondsLeft: 1680 });
 		// The key also attaches it, so their copy is deleted (not left forever).
 		expect(fetch).toHaveBeenCalledWith(
 			expect.stringContaining("conv_unattached"),
@@ -276,7 +282,7 @@ describe("talk time (#596, monthly since #966)", () => {
 		const { sessionId, talkKey } = await startTalk(user); // app died before attaching
 		await user.t.mutation(api.talk.session.end, { sessionId }); // idle close releases it
 		await webhook(user, "conv_late", 120, { sessionId, talkKey });
-		expect(await left(user)).toEqual({ secondsLeft: 2400 }); // nothing left to charge
+		expect(await left(user)).toEqual({ secondsLeft: 1800 }); // nothing left to charge
 		expect(fetch).toHaveBeenCalledWith(
 			expect.stringContaining("conv_late"),
 			expect.objectContaining({ method: "DELETE" })
@@ -298,7 +304,7 @@ describe("talk time (#596, monthly since #966)", () => {
 		expect(await user.t.query(api.talk.time.left, { now: Date.now() })).toEqual(
 			{
 				resetsAt: Date.UTC(2026, 10, 1),
-				secondsLeft: 2340,
+				secondsLeft: 1740,
 				settling: false,
 				week: "2026-10-01",
 			}

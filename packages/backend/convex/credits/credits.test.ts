@@ -104,17 +104,17 @@ describe("credits behind talk (#973)", () => {
 		vi.setSystemTime(NEXT_MONTH);
 		const a = await startTalk(user); // refills UTC's November
 		await settle(user, a, 600);
-		expect(await secondsLeft(user)).toBe(1800);
+		expect(await secondsLeft(user)).toBe(1200);
 
 		// In New York it's still October: no refill, no step back.
 		await moveTo(user, "America/New_York");
 		const b = await startTalk(user);
 		await settle(user, b, 0);
-		expect(await secondsLeft(user)).toBe(1800);
+		expect(await secondsLeft(user)).toBe(1200);
 
 		// New York's November is the month already refilled.
 		vi.setSystemTime(NEXT_MONTH + 5 * HOUR);
-		expect(await secondsLeft(user)).toBe(1800);
+		expect(await secondsLeft(user)).toBe(1200);
 	});
 
 	it("a talk that never connected, closed after the 1st, forfeits last month's hold", async () => {
@@ -122,8 +122,8 @@ describe("credits behind talk (#973)", () => {
 		const a = await startTalk(user); // holds 900, never connects
 		vi.setSystemTime(NEXT_MONTH);
 		await startTalk(user); // refills the new month and holds 900 of it
-		expect(await secondsLeft(user)).toBe(1500);
+		expect(await secondsLeft(user)).toBe(900);
 		await user.t.mutation(api.talk.session.end, { sessionId: a.sessionId });
-		expect(await secondsLeft(user)).toBe(1500);
+		expect(await secondsLeft(user)).toBe(900);
 	});
 });

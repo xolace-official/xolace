@@ -1,4 +1,4 @@
-import { OUT_OF_TALK_TIME } from "@/lib/talk/talk-time";
+import { OUT_OF_TALK_TIME, PLUS_TALK_MINUTES } from "@/lib/talk/talk-time";
 
 export const TALK_COPY = {
 	kept: {
@@ -56,13 +56,13 @@ export const TALK_COPY = {
 		ok: "OK",
 		plus: {
 			cta: "See Xolace+",
-			line: "40 talk minutes every month, plus everything else",
+			line: `${PLUS_TALK_MINUTES} talk minutes every month, plus everything else`,
 			title: "Xolace+",
 		},
 		sub: {
 			free: "You're out of talk time for now. Your free minutes refill on the 1st.",
 			loading: OUT_OF_TALK_TIME,
-			plus: "You've used this month's 40 talk minutes. They refill on the 1st.",
+			plus: `You've used this month's ${PLUS_TALK_MINUTES} talk minutes. They refill on the 1st.`,
 		},
 		title: "More talk time",
 	},
