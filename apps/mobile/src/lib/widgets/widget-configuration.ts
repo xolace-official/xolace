@@ -39,6 +39,18 @@ export const PINNED_SHOWS = SHOW.map((option) => option.value).filter(
 );
 export const WIDGET_QUICK_ACTIONS = QUICK_ACTION.map((option) => option.value);
 
+/**
+ * The quick-action widget's one setting: which action it opens. Talk leads
+ * (its default); the values are the pinned quick action's, so both widgets
+ * name an action the same way.
+ */
+const ACTION = [
+	{ name: "Talk", value: "talk" },
+	{ name: "Vent", value: "vent" },
+	{ name: "Sit", value: "sit" },
+	{ name: "Check in", value: "checkIn" },
+] as const satisfies readonly { name: string; value: WidgetQuickAction }[];
+
 /** What the layout reads from `environment.configuration`. */
 export type XolaceWidgetConfiguration = {
 	show: WidgetShow;
@@ -62,4 +74,16 @@ export const XOLACE_WIDGET_CONFIGURATION = {
 		],
 	]),
 	title: "Xolace",
+};
+
+/** What the quick-action widget's layout reads from `environment.configuration`. */
+export type QuickActionWidgetConfiguration = { action: WidgetQuickAction };
+
+/** The quick-action widget's `ios.configuration` for `expo-widgets`. */
+export const QUICK_ACTION_WIDGET_CONFIGURATION = {
+	description: "Choose what one tap opens.",
+	parameters: {
+		action: { default: "talk", title: "Action", type: "enum", values: ACTION },
+	},
+	title: "Quick action",
 };

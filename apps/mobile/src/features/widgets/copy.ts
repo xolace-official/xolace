@@ -1,3 +1,5 @@
+import { QUICK_ACTION_WORDS } from "@/lib/widgets/quick-action-payload";
+
 /** Every string the widget model writes into a widget headline or action. */
 export const WIDGET_COPY = {
 	achievement: {
@@ -54,11 +56,12 @@ export const WIDGET_COPY = {
 	},
 	/** A pinned widget (#956): what it shows, and its quick actions. */
 	pinned: {
+		/** The same words as the quick-action widget's. */
 		actions: {
-			checkIn: "Check in",
-			sit: "Sit",
-			talk: "Talk",
-			vent: "Vent",
+			checkIn: QUICK_ACTION_WORDS.checkIn.label,
+			sit: QUICK_ACTION_WORDS.sit.label,
+			talk: QUICK_ACTION_WORDS.talk.label,
+			vent: QUICK_ACTION_WORDS.vent.label,
 		},
 		quote: {
 			curated: "Today's quote",

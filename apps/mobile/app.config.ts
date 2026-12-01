@@ -2,8 +2,14 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 import { NATIVE_SPLASH } from "./native-splash.ts";
 import { assertProductionEnvironment } from "./release/production-guard.ts";
 import { APP_SCHEME } from "./src/lib/app-scheme.ts";
-import { XOLACE_WIDGET_CONFIGURATION } from "./src/lib/widgets/widget-configuration.ts";
-import { XOLACE_WIDGET_KIND } from "./src/lib/widgets/widget-kind.ts";
+import {
+	QUICK_ACTION_WIDGET_CONFIGURATION,
+	XOLACE_WIDGET_CONFIGURATION,
+} from "./src/lib/widgets/widget-configuration.ts";
+import {
+	QUICK_ACTION_WIDGET_KIND,
+	XOLACE_WIDGET_KIND,
+} from "./src/lib/widgets/widget-kind.ts";
 
 function requireEnv(name: string, value: string | undefined): string {
 	if (!value) {
@@ -370,6 +376,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 							],
 						},
 						name: XOLACE_WIDGET_KIND,
+					},
+					{
+						// One tap to the action its settings pick (Talk by default). iOS only
+						// for now: no `android` key, so Glance builds no provider for it.
+						description: "One tap to Talk, Vent, Sit or Check in.",
+						displayName: "Quick action",
+						ios: {
+							configuration: QUICK_ACTION_WIDGET_CONFIGURATION,
+							initialLayout: "src/lib/widgets/quick-action-widget.ios.tsx",
+							supportedFamilies: [
+								"systemSmall",
+								"accessoryCircular",
+								"accessoryRectangular",
+							],
+						},
+						name: QUICK_ACTION_WIDGET_KIND,
 					},
 				],
 			},
