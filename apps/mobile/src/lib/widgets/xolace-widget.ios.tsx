@@ -18,6 +18,7 @@ import {
 	accessibilityElement,
 	accessibilityHidden,
 	accessibilityLabel,
+	accessibilityValue,
 	aspectRatio,
 	clipShape,
 	containerBackground,
@@ -232,6 +233,13 @@ function XolaceWidget(
 			// Before a first day, and signed out: Flux waving hello.
 			content = lockFlux("flux-wave.png", 46);
 		}
+		// VoiceOver hears the ring close too (WIDGET_COPY.detail.showedUp, inline
+		// because this function can't import it). Nothing is added while it's
+		// open, so it never reads as a loss.
+		const ringClosed =
+			Boolean(view.lockCount) &&
+			lockCountKind !== "sparks" &&
+			Boolean(props.todayCounts);
 		return (
 			<ZStack
 				modifiers={[
@@ -239,6 +247,7 @@ function XolaceWidget(
 					dynamicTypeSize({ max: "xxLarge" }),
 					accessibilityElement("ignore"),
 					accessibilityLabel(view.lockInline),
+					accessibilityValue(ringClosed ? "You showed up today." : ""),
 					widgetURL(view.url),
 				]}
 			>
