@@ -54,8 +54,24 @@ Put a dependency in the package that uses it; shared versions come from the root
   ladder (5-, 10-, 20-day streak) is its own achievement with its own badge.
 - **spark**: the points an achievement awards; sized by how much showing up it took,
   never by struggle. A user has **sparks earned** (lifetime, only grows) and a
-  **spark balance** (what's left to spend, e.g. on a streak freeze). Distinct from
-  *ember*, *kindling*, and the vent's spark particles.
+  **spark balance** (what's left to spend, e.g. on a streak freeze). Earned only,
+  never bought. Distinct from a **credit**, *ember*, *kindling*, and the vent's spark
+  particles.
+- **credit**: the one currency a user spends on features that cost Xolace per use
+  (talk, later music generation). Each such feature has a price in credits. Credits
+  are given or bought, never earned by showing up, and never convert to or from
+  sparks. A user's **credit balance** is their allotted credits plus their purchased
+  credits.
+- **allotment**: the credits Xolace gives a user each month (the user's local
+  calendar month): one size for free users, a larger one with Plus. Each month refills
+  the user's **allotted credits** back up to the allotment; what was left does not
+  carry over. Plus ending drops allotted credits to the free allotment. A new user's first allotment
+  arrives at signup; there is no separate welcome grant. Allotted credits are spent
+  before purchased ones.
+- **purchased credits**: credits a user bought in a **credit pack**, or that Xolace
+  staff granted them as goodwill. They never expire, survive Plus starting or ending,
+  and belong to the Xolace account that holds them: they never move to another
+  account and are forfeited when the account is deleted.
 - **showed up** (a day): a local day on which the user did at least one thing that
   counts toward the streak. Several actions are still one day; a day a freeze or
   revive covered is not one. **Days showed up** is the lifetime total, gaps
