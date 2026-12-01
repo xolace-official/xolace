@@ -13,31 +13,81 @@ export const PACKS_AUTH = "packs-webhook-secret-for-tests-0123456789";
 const SECRET_KEY = "sk_test_v2";
 const PROJECT = "proj_test";
 
+/** One purchase as v2 lists it (trimmed to the fields a grant reads). */
 type Listed = {
+	object: "purchase";
+	id: string;
+	/** RevenueCat's own product id ("prod…"), not the store identifier. */
 	product_id: string;
 	store_purchase_identifier: string;
-	environment?: string;
-	store?: string;
-	status?: string;
+	environment: string;
+	store: string;
+	status: string;
 };
 
+/** RevenueCat's product id for a store identifier, as the stub hands them out. */
+export const rcProductId = (storeIdentifier: string) =>
+	`prod${storeIdentifier.replaceAll("_", "")}`;
+
+const PAGE_SIZE_DEFAULT = 20;
+
 /**
- * Stubs `fetch`: RevenueCat's customer purchases list answers from
- * `buy`'s records; any other URL gets an empty 200 (talk's ElevenLabs calls).
+ * Stubs `fetch` with RevenueCat's v2 shapes: the customer purchases list
+ * answers from `buy`'s records, a page at a time with a `next_page` path;
+ * the product endpoint maps RevenueCat's product id back to its store
+ * identifier. Any other URL gets an empty 200 (talk's ElevenLabs calls).
  */
 export function stubRevenueCat() {
 	vi.stubEnv("REVENUECAT_PACKS_WEBHOOK_AUTH", PACKS_AUTH);
 	vi.stubEnv("REVENUECAT_SECRET_KEY", SECRET_KEY);
 	vi.stubEnv("REVENUECAT_PROJECT_ID", PROJECT);
 	const customers = new Map<string, Listed[]>();
+	const products = new Map<string, string>();
 	const asked: string[] = [];
-	const state = { down: 0 };
-	const prefix = `https://api.revenuecat.com/v2/projects/${PROJECT}/customers/`;
+	const state = { down: 0, pageSize: PAGE_SIZE_DEFAULT };
+	const base = `/v2/projects/${PROJECT}`;
+	const api = "https://api.revenuecat.com";
+
+	const listPage = (customer: string, url: URL) => {
+		asked.push(customer);
+		const items = customers.get(customer);
+		if (!items) {
+			return new Response(null, { status: 404 });
+		}
+		const limit = Math.min(
+			Number(url.searchParams.get("limit") ?? PAGE_SIZE_DEFAULT),
+			state.pageSize
+		);
+		const after = url.searchParams.get("starting_after");
+		const from = after ? items.findIndex((i) => i.id === after) + 1 : 0;
+		const page = items.slice(from, from + limit);
+		const path = `${base}/customers/${encodeURIComponent(customer)}/purchases`;
+		const last = page.at(-1);
+		const more = from + limit < items.length && last;
+		return Response.json({
+			items: page,
+			object: "list",
+			url: path,
+			...(more ? { next_page: `${path}?starting_after=${last.id}` } : {}),
+		});
+	};
+
+	const product = (id: string) => {
+		const storeIdentifier = products.get(id);
+		return storeIdentifier
+			? Response.json({
+					id,
+					object: "product",
+					store_identifier: storeIdentifier,
+				})
+			: new Response(null, { status: 404 });
+	};
+
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-			const url = String(input instanceof Request ? input.url : input);
-			if (!url.startsWith(prefix)) {
+			const raw = String(input instanceof Request ? input.url : input);
+			if (!raw.startsWith(`${api}${base}/`)) {
 				return new Response(null, { status: 200 });
 			}
 			const auth = new Headers(init?.headers).get("Authorization");
@@ -47,21 +97,27 @@ export function stubRevenueCat() {
 			if (state.down > 0) {
 				return new Response(null, { status: state.down });
 			}
-			const customer = decodeURIComponent(
-				url.slice(prefix.length).split("/")[0] ?? ""
-			);
-			asked.push(customer);
-			const items = customers.get(customer);
-			if (!items) {
-				return new Response(null, { status: 404 });
+			const url = new URL(raw);
+			const [kind, id, sub] = url.pathname
+				.slice(base.length + 1)
+				.split("/")
+				.map(decodeURIComponent);
+			if (kind === "customers" && id && sub === "purchases") {
+				return listPage(id, url);
 			}
-			return Response.json({ items, next_page: null, object: "list" });
+			if (kind === "products" && id && !sub) {
+				return product(id);
+			}
+			return new Response(null, { status: 404 });
 		})
 	);
 	return {
-		/** The customers RevenueCat was asked about, in order. */
+		/** The customers RevenueCat was asked about, one entry per page. */
 		asked,
-		/** RevenueCat lists a one-time purchase for `customer`. */
+		/**
+		 * RevenueCat lists a one-time purchase for `customer`; `productId` is
+		 * the store identifier, which v2 only gives through the product.
+		 */
 		buy(
 			customer: string,
 			purchase: {
@@ -72,10 +128,14 @@ export function stubRevenueCat() {
 				status?: "owned" | "refunded";
 			}
 		) {
+			const productId = rcProductId(purchase.productId);
+			products.set(productId, purchase.productId);
 			const list = customers.get(customer) ?? [];
 			list.push({
 				environment: purchase.environment ?? "production",
-				product_id: purchase.productId,
+				id: `purc${customer}${list.length}`,
+				object: "purchase",
+				product_id: productId,
 				status: purchase.status ?? "owned",
 				store: purchase.store ?? "app_store",
 				store_purchase_identifier: purchase.transactionId,
@@ -85,6 +145,10 @@ export function stubRevenueCat() {
 		/** RevenueCat answers every request with `status` until set back to 0. */
 		down(status: number) {
 			state.down = status;
+		},
+		/** RevenueCat pages its lists at most `size` items at a time. */
+		pageSize(size: number) {
+			state.pageSize = size;
 		},
 	};
 }

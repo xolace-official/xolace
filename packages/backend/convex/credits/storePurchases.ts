@@ -3,12 +3,15 @@
  * (#968): what a credit pack grant is verified against. Server-only: it
  * reads the secret key from the env, so no client may import it.
  *
- * Endpoint: `GET /v2/projects/{project_id}/customers/{customer_id}/purchases`
- * (permission `customer_information:purchases:read`, a v2 secret key). Each
- * item's `store_purchase_identifier` is the store's transaction id, the
- * same value the webhook sends as `transaction_id`.
+ * Endpoints (a v2 secret key with `customer_information:purchases:read` and
+ * `project_configuration:products:read`):
+ * - `GET /v2/projects/{project_id}/customers/{customer_id}/purchases`, paged
+ *   by a `next_page` path. Each item's `store_purchase_identifier` is the
+ *   store's transaction id, the value the webhook sends as `transaction_id`.
+ *   Its `product_id` is RevenueCat's own id ("prod…"), not the store's.
+ * - `GET /v2/projects/{project_id}/products/{product_id}`, whose
+ *   `store_identifier` is the store product id the catalogue knows.
  */
-
 const API = "https://api.revenuecat.com";
 const PAGE_SIZE = 100;
 // ponytail: 5 pages of 100 one-time purchases is far past any real customer.
@@ -17,6 +20,7 @@ const NOT_FOUND = 404;
 
 /** One one-time purchase, with only what a grant needs. */
 export type StorePurchase = {
+	/** The store product identifier, e.g. "xolace_credits_240". */
 	productId: string;
 	transactionId: string;
 	/** Lowercase, as v2 sends them: "production" | "sandbox". */
@@ -37,24 +41,55 @@ export const isObject = (value: unknown): value is Fields =>
 export const text = (value: unknown) =>
 	typeof value === "string" ? value : "";
 
-function asPurchase(item: unknown): StorePurchase | null {
+/** A listed purchase before its product is looked up. */
+type Listed = Omit<StorePurchase, "productId"> & { rcProductId: string };
+
+/** Store ids come back as strings, though v2's samples show a number too. */
+const identifier = (value: unknown) =>
+	typeof value === "number" ? String(value) : text(value);
+
+function asListed(item: unknown): Listed | null {
 	if (!isObject(item)) {
 		return null;
 	}
-	const purchase = {
+	const listed = {
 		environment: text(item.environment).toLowerCase(),
-		productId: text(item.product_id),
+		rcProductId: text(item.product_id),
 		status: text(item.status).toLowerCase(),
 		store: text(item.store).toLowerCase(),
-		transactionId: text(item.store_purchase_identifier),
+		transactionId: identifier(item.store_purchase_identifier),
 	};
-	return purchase.productId && purchase.transactionId ? purchase : null;
+	return listed.rcProductId && listed.transactionId ? listed : null;
+}
+
+/** A GET against v2: the JSON body, or null on a 404. */
+async function get(key: string, path: string): Promise<unknown> {
+	let res: Response;
+	try {
+		res = await fetch(`${API}${path}`, {
+			headers: { Authorization: `Bearer ${key}` },
+		});
+	} catch (error) {
+		throw new StoreUnavailable(`RevenueCat unreachable: ${String(error)}`);
+	}
+	if (res.status === NOT_FOUND) {
+		return null;
+	}
+	if (!res.ok) {
+		throw new StoreUnavailable(`RevenueCat answered ${res.status}`);
+	}
+	const body: unknown = await res.json().catch(() => undefined);
+	if (!isObject(body)) {
+		throw new StoreUnavailable("RevenueCat sent an unexpected body");
+	}
+	return body;
 }
 
 /**
- * Every one-time purchase RevenueCat holds for `appUserId`; none for a
- * customer it doesn't know. Throws `StoreUnavailable` when the keys are
- * unset or RevenueCat fails, so a webhook can ask for a retry.
+ * Every one-time purchase RevenueCat holds for `appUserId`, each named by
+ * its store product identifier; none for a customer it doesn't know, and
+ * none whose product it no longer has. Throws `StoreUnavailable` when the
+ * keys are unset or RevenueCat fails, so a webhook can ask for a retry.
  */
 export async function customerPurchases(
 	appUserId: string
@@ -66,36 +101,47 @@ export async function customerPurchases(
 			"REVENUECAT_SECRET_KEY or REVENUECAT_PROJECT_ID is unset"
 		);
 	}
-	const purchases: StorePurchase[] = [];
+	const base = `/v2/projects/${encodeURIComponent(project)}`;
+	const listed: Listed[] = [];
 	let path: string | null =
-		`/v2/projects/${encodeURIComponent(project)}/customers/` +
-		`${encodeURIComponent(appUserId)}/purchases?limit=${PAGE_SIZE}`;
+		`${base}/customers/${encodeURIComponent(appUserId)}` +
+		`/purchases?limit=${PAGE_SIZE}`;
 	for (let page = 0; path && page < MAX_PAGES; page++) {
-		let res: Response;
-		try {
-			res = await fetch(`${API}${path}`, {
-				headers: { Authorization: `Bearer ${key}` },
-			});
-		} catch (error) {
-			throw new StoreUnavailable(`RevenueCat unreachable: ${String(error)}`);
+		const body = await get(key, path);
+		if (body === null) {
+			break;
 		}
-		if (res.status === NOT_FOUND) {
-			return purchases;
-		}
-		if (!res.ok) {
-			throw new StoreUnavailable(`RevenueCat answered ${res.status}`);
-		}
-		const body: unknown = await res.json().catch(() => null);
 		if (!(isObject(body) && Array.isArray(body.items))) {
 			throw new StoreUnavailable("RevenueCat sent an unexpected body");
 		}
 		for (const item of body.items) {
-			const purchase = asPurchase(item);
-			if (purchase) {
-				purchases.push(purchase);
+			const one = asListed(item);
+			if (one) {
+				listed.push(one);
 			}
 		}
 		path = typeof body.next_page === "string" ? body.next_page : null;
+	}
+
+	// One lookup per product, however many times it was bought.
+	const storeIds = new Map<string, string>();
+	for (const id of new Set(listed.map((l) => l.rcProductId))) {
+		const product = await get(
+			key,
+			`${base}/products/${encodeURIComponent(id)}`
+		);
+		const storeId = isObject(product) ? text(product.store_identifier) : "";
+		if (storeId) {
+			storeIds.set(id, storeId);
+		}
+	}
+
+	const purchases: StorePurchase[] = [];
+	for (const { rcProductId, ...rest } of listed) {
+		const productId = storeIds.get(rcProductId);
+		if (productId) {
+			purchases.push({ ...rest, productId });
+		}
 	}
 	return purchases;
 }

@@ -1,7 +1,7 @@
 import { api } from "@xolace/backend/api";
 import { useAction, useQuery } from "convex/react";
 import { router } from "expo-router";
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { creditPacksFrom } from "@/features/purchases/credit-packs";
 import { useRevenueCat } from "@/features/purchases/revenuecat-context";
@@ -13,8 +13,10 @@ import { useCompanionName } from "@/lib/talk/use-companion-name";
 import { useTalkStyle } from "@/lib/talk/use-talk-style";
 import { TALK_COPY } from "./copy";
 import {
+	claimDelay,
 	IDLE,
 	isBusy,
+	isWaiting,
 	PROCESSING_TIMEOUT_MS,
 	packPurchase,
 } from "./sheets/pack-purchase-model";
@@ -22,18 +24,21 @@ import type { TalkSheets } from "./talk-sheets-data";
 
 /**
  * Credit packs on the "More talk time" sheet (#968): the store purchase,
- * the claim right after it, and waiting for the caller's pack credits
- * granted, ever, to reach what they were plus the pack (never the balance,
- * which a settling talk or a refill also moves). The claim's failure is
- * silent: RevenueCat's webhook grants the same purchase.
+ * the claims after it, and waiting for the caller's pack credits granted,
+ * ever, to reach what they were plus the pack (never the balance, which a
+ * settling talk or a refill also moves). Claims follow `claimDelay` until
+ * the pack arrives; a failed one is silent, since the next claim or
+ * RevenueCat's webhook grants the same purchase.
  */
 function usePackSale() {
 	const { offerings, buyPack } = useRevenueCat();
 	const claim = useAction(api.credits.packs.claim);
 	const granted = useQuery(api.credits.packs.bought, {})?.credits;
 	const [purchase, dispatch] = useReducer(packPurchase, IDLE);
+	const [claims, setClaims] = useState(0);
 	const packs = creditPacksFrom(offerings);
-	const waiting = purchase.step === "processing";
+	const processing = purchase.step === "processing";
+	const waiting = isWaiting(purchase);
 
 	// Also on the step: the credits may have landed while the store sheet was up.
 	useEffect(() => {
@@ -43,7 +48,7 @@ function usePackSale() {
 	}, [granted, purchase.step]);
 
 	useEffect(() => {
-		if (!waiting) {
+		if (!processing) {
 			return;
 		}
 		const id = setTimeout(
@@ -51,7 +56,22 @@ function usePackSale() {
 			PROCESSING_TIMEOUT_MS
 		);
 		return () => clearTimeout(id);
-	}, [waiting]);
+	}, [processing]);
+
+	// Claim until the pack arrives: at once, then a few retries further apart.
+	useEffect(() => {
+		const delay = waiting ? claimDelay(claims) : null;
+		if (delay === null) {
+			return;
+		}
+		const id = setTimeout(() => {
+			setClaims((made) => made + 1);
+			claim({}).catch(() => {
+				// The next claim, or the webhook, grants it instead.
+			});
+		}, delay);
+		return () => clearTimeout(id);
+	}, [waiting, claims, claim]);
 
 	async function buy(packId: string) {
 		const pack = packs.find((p) => p.id === packId);
@@ -73,12 +93,8 @@ function usePackSale() {
 			}
 			return;
 		}
+		setClaims(0);
 		dispatch({ target, type: "bought" });
-		try {
-			await claim({});
-		} catch {
-			// The webhook grants it instead; the sheet says "on its way" if slow.
-		}
 	}
 
 	return {

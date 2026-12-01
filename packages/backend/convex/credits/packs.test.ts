@@ -116,6 +116,31 @@ describe("the pack webhook (#968)", () => {
 		expect(await purchased(other)).toBe(0);
 	});
 
+	it("finds a pack past the first page of the customer's purchases", async () => {
+		const user = await asNewUser();
+		rc.pageSize(2);
+		for (const n of [1, 2, 3, 4]) {
+			rc.buy(user.profileId, { productId: PACK, transactionId: `txn_${n}` });
+		}
+
+		expect((await postPack(user, event(user, "evt_4", "txn_4"))).status).toBe(
+			200
+		);
+		expect(await purchased(user)).toBe(240);
+		expect(await user.t.action(api.credits.packs.claim, {})).toEqual({
+			credits: 720,
+		});
+	});
+
+	it("knows a pack by its store identifier, not RevenueCat's product id", async () => {
+		const user = await asNewUser();
+		rc.buy(user.profileId, { productId: PACK, transactionId: "txn_1" });
+		// The webhook names the store product; the REST list names RevenueCat's
+		// own id for it, which the grant has to look up.
+		expect((await postPack(user, event(user, "evt_1"))).status).toBe(200);
+		expect(await purchased(user)).toBe(240);
+	});
+
 	it("asks for a retry while the transaction isn't listed yet, and grants once it is", async () => {
 		const user = await asNewUser();
 		expect((await postPack(user, event(user, "evt_1"))).status).toBe(503);

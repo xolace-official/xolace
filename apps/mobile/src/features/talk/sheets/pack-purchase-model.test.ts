@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+	CLAIM_SCHEDULE_MS,
+	claimDelay,
 	IDLE,
 	isBusy,
+	isWaiting,
 	type PackPurchase,
 	packPurchase,
 } from "./pack-purchase-model";
@@ -75,5 +78,34 @@ describe("buying a credit pack (#968)", () => {
 	it("ignores a timeout or grant that isn't waited for", () => {
 		expect(packPurchase(IDLE, { type: "timeout" })).toBe(IDLE);
 		expect(packPurchase(IDLE, { total: 9999, type: "granted" })).toBe(IDLE);
+	});
+});
+
+describe("claiming a bought pack until it arrives (#974 review)", () => {
+	it("claims at once, then retries a few times further apart, then leaves it to the webhook", () => {
+		expect(claimDelay(0)).toBe(0);
+		const delays = CLAIM_SCHEDULE_MS.map((_, made) => claimDelay(made));
+		expect(delays).toEqual([...CLAIM_SCHEDULE_MS]);
+		for (const [i, delay] of CLAIM_SCHEDULE_MS.slice(1).entries()) {
+			expect(delay).toBeGreaterThan(CLAIM_SCHEDULE_MS[i] ?? 0);
+		}
+		expect(claimDelay(CLAIM_SCHEDULE_MS.length)).toBeNull();
+	});
+
+	it("stays inside the server's claim burst of 5", () => {
+		expect(CLAIM_SCHEDULE_MS.length).toBeLessThanOrEqual(5);
+	});
+
+	it("waits for the credits while processing or on its way, not before or after", () => {
+		const buying = run({ packId: PACK, type: "buy" });
+		const processing = packPurchase(buying, { target: 540, type: "bought" });
+		const onItsWay = packPurchase(processing, { type: "timeout" });
+		expect(isWaiting(IDLE)).toBe(false);
+		expect(isWaiting(buying)).toBe(false);
+		expect(isWaiting(processing)).toBe(true);
+		expect(isWaiting(onItsWay)).toBe(true);
+		expect(
+			isWaiting(packPurchase(onItsWay, { total: 540, type: "granted" }))
+		).toBe(false);
 	});
 });

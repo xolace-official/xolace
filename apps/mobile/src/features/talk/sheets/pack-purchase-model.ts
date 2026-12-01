@@ -11,6 +11,17 @@
 /** How long to show "processing" before "on its way". */
 export const PROCESSING_TIMEOUT_MS = 20_000;
 
+/**
+ * When to claim a bought pack, counted from the last claim: at once, then
+ * again while it hasn't arrived. Four claims stay inside the server's burst
+ * of 5 (`creditPackClaim`); past them RevenueCat's webhook still grants it.
+ */
+export const CLAIM_SCHEDULE_MS = [0, 3000, 10_000, 30_000] as const;
+
+/** Milliseconds before the next claim once `made` have been made; null when done. */
+export const claimDelay = (made: number): number | null =>
+	CLAIM_SCHEDULE_MS[made] ?? null;
+
 export type PackPurchase =
 	| { step: "idle" }
 	| { step: "buying"; packId: string }
@@ -35,6 +46,12 @@ export const IDLE: PackPurchase = { step: "idle" };
 export const isBusy = (state: PackPurchase) =>
 	state.step === "buying" || state.step === "processing";
 
+/** True while a bought pack's credits haven't arrived yet. */
+export const isWaiting = (
+	state: PackPurchase
+): state is Extract<PackPurchase, { target: number }> =>
+	state.step === "processing" || state.step === "on-its-way";
+
 /** The next state; anything not expected in a state leaves it as it is. */
 export function packPurchase(
 	state: PackPurchase,
@@ -51,8 +68,7 @@ export function packPurchase(
 		case "failed":
 			return state.step === "buying" ? IDLE : state;
 		case "granted":
-			return (state.step === "processing" || state.step === "on-its-way") &&
-				event.total >= state.target
+			return isWaiting(state) && event.total >= state.target
 				? { packId: state.packId, step: "arrived" }
 				: state;
 		case "timeout":
