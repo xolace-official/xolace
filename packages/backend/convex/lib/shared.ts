@@ -50,6 +50,11 @@ export const TALK_DEMO_LINE_MAX_CHARS = 1000;
  * may only move down: a build holding a higher one hides talk a little early.
  */
 export const TALK_MIN_TO_START = 120;
+/**
+ * 1 credit = 1 talk second (ADR 0006): what a client divides by to show
+ * credits as talk minutes. Server code reads it from `credits/config.ts`.
+ */
+export const TALK_CREDITS_PER_MINUTE = 60;
 export const INTAKE_MAX_SELECTIONS = 3;
 export const DISPLAY_NAME_MAX_CODE_POINTS = 30;
 

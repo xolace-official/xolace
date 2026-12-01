@@ -1,17 +1,106 @@
+import { api } from "@xolace/backend/api";
+import { useAction, useQuery } from "convex/react";
 import { router } from "expo-router";
+import { useEffect, useReducer } from "react";
+import { toast } from "@/components/shared/toast";
+import { creditPacksFrom } from "@/features/purchases/credit-packs";
+import { useRevenueCat } from "@/features/purchases/revenuecat-context";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useCredits } from "@/lib/credits/use-credits";
 import { talkCredits } from "@/lib/talk/talk-time";
 import { useCompanionName } from "@/lib/talk/use-companion-name";
 import { useTalkStyle } from "@/lib/talk/use-talk-style";
+import { TALK_COPY } from "./copy";
+import {
+	IDLE,
+	isBusy,
+	PROCESSING_TIMEOUT_MS,
+	packPurchase,
+} from "./sheets/pack-purchase-model";
 import type { TalkSheets } from "./talk-sheets-data";
+
+/**
+ * Credit packs on the "More talk time" sheet (#968): the store purchase,
+ * the claim right after it, and waiting for the caller's pack credits
+ * granted, ever, to reach what they were plus the pack (never the balance,
+ * which a settling talk or a refill also moves). The claim's failure is
+ * silent: RevenueCat's webhook grants the same purchase.
+ */
+function usePackSale() {
+	const { offerings, buyPack } = useRevenueCat();
+	const claim = useAction(api.credits.packs.claim);
+	const granted = useQuery(api.credits.packs.bought, {})?.credits;
+	const [purchase, dispatch] = useReducer(packPurchase, IDLE);
+	const packs = creditPacksFrom(offerings);
+	const waiting = purchase.step === "processing";
+
+	// Also on the step: the credits may have landed while the store sheet was up.
+	useEffect(() => {
+		if (granted !== undefined) {
+			dispatch({ total: granted, type: "granted" });
+		}
+	}, [granted, purchase.step]);
+
+	useEffect(() => {
+		if (!waiting) {
+			return;
+		}
+		const id = setTimeout(
+			() => dispatch({ type: "timeout" }),
+			PROCESSING_TIMEOUT_MS
+		);
+		return () => clearTimeout(id);
+	}, [waiting]);
+
+	async function buy(packId: string) {
+		const pack = packs.find((p) => p.id === packId);
+		// Not knowing what was granted before, arrival can't be told apart.
+		if (!pack || granted === undefined || isBusy(purchase)) {
+			return;
+		}
+		const target = granted + pack.credits;
+		dispatch({ packId, type: "buy" });
+		const result = await buyPack(pack.pkg);
+		if (result !== "bought") {
+			dispatch({ type: result });
+			if (result === "failed") {
+				const { status } = TALK_COPY.more;
+				toast(status.failed, {
+					description: status.failedHint,
+					variant: "danger",
+				});
+			}
+			return;
+		}
+		dispatch({ target, type: "bought" });
+		try {
+			await claim({});
+		} catch {
+			// The webhook grants it instead; the sheet says "on its way" if slow.
+		}
+	}
+
+	return {
+		buy,
+		packs: packs.map(({ credits, id, minutes, price }) => ({
+			credits,
+			id,
+			minutes,
+			price,
+		})),
+		purchase,
+	};
+}
 
 export function useTalkSheetsData(): TalkSheets {
 	const style = useTalkStyle();
 	const plus = usePlusEntitlement().status;
+	const credits = useCredits();
+	const sale = usePackSale();
 	return {
 		actions: {
+			buyPack: sale.buy,
 			openPlus() {
 				router.back();
 				usePaywall.getState().open("more_talk_time");
@@ -20,11 +109,13 @@ export function useTalkSheetsData(): TalkSheets {
 			setPace: style.setPace,
 		},
 		state: {
-			credits: talkCredits(useCredits()),
+			credits: talkCredits(credits),
 			directness: style.directness,
 			name: useCompanionName(),
 			pace: style.pace,
+			packs: sale.packs,
 			plus,
+			purchase: sale.purchase,
 		},
 	};
 }

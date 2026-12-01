@@ -64,6 +64,16 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// points at support rather than at tomorrow.
 	concernReport: { kind: "fixed window", period: DAY, rate: 2 },
 
+	// A credit pack claim (#968): each asks RevenueCat's REST API, whose rate
+	// limit is per project. A claim runs once after each purchase; this is
+	// room for a few retries, not a loop.
+	creditPackClaim: {
+		capacity: 5,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
 	// daily_quote (B19) — one a day, its own bucket so it never spends a
 	// gentle return's. 20 hours, not a day: a clock change brings the next
 	// slot round in 23, and a day-long bucket would drop it.

@@ -7,6 +7,13 @@ export const FIXTURE_NAME = "Ember";
 /** Credits (1 = 1 talk second): plenty, under the 2-minute minimum, some. */
 export const CREDITS = { full: 15 * 60, low: 90, some: 12 * 60 } as const;
 
+/** Credit packs as the store would sell them (#968); prices are made up. */
+export const PACKS = [
+	{ credits: 240, id: "xolace_credits_240", minutes: 4, price: "$0.99" },
+	{ credits: 1200, id: "xolace_credits_1200", minutes: 20, price: "$3.99" },
+	{ credits: 3600, id: "xolace_credits_3600", minutes: 60, price: "$9.99" },
+] as const;
+
 export const CLOCK_FROM_S = 120;
 export const TALK_LEFT_S = { late: 108, mid: 11 * 60 + 20 } as const;
 

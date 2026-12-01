@@ -153,6 +153,8 @@ import type * as consent from "../consent.js";
 import type * as credits_balance from "../credits/balance.js";
 import type * as credits_config from "../credits/config.js";
 import type * as credits_credits from "../credits/credits.js";
+import type * as credits_packs from "../credits/packs.js";
+import type * as credits_storePurchases from "../credits/storePurchases.js";
 import type * as crons from "../crons.js";
 import type * as dailyQuotes from "../dailyQuotes.js";
 import type * as dailyQuotes_copy from "../dailyQuotes/copy.js";
@@ -552,6 +554,8 @@ declare const fullApi: ApiFromModules<{
   "credits/balance": typeof credits_balance;
   "credits/config": typeof credits_config;
   "credits/credits": typeof credits_credits;
+  "credits/packs": typeof credits_packs;
+  "credits/storePurchases": typeof credits_storePurchases;
   crons: typeof crons;
   dailyQuotes: typeof dailyQuotes;
   "dailyQuotes/copy": typeof dailyQuotes_copy;

@@ -4,10 +4,12 @@ import { View } from "react-native";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Directness } from "@/lib/talk/use-talk-style";
 import { KeptSheet } from "../sheets/kept-sheet";
+import type { SheetPack } from "../sheets/more-talk-time-model";
 import { MoreTalkTimeSheet } from "../sheets/more-talk-time-sheet";
+import { IDLE, type PackPurchase } from "../sheets/pack-purchase-model";
 import { TalkStyleSheet } from "../sheets/talk-style-sheet";
 import { type TalkSheets, TalkSheetsProvider } from "../talk-sheets-data";
-import { CREDITS, FIXTURE_NAME } from "./fixtures";
+import { CREDITS, FIXTURE_NAME, PACKS } from "./fixtures";
 
 const SHEET_RADIUS = 40;
 
@@ -30,13 +32,34 @@ function AsSheet({ children }: { children: ReactNode }) {
 
 function useFixtureSheets(
 	credits: number,
-	plus: PlusStatus = "free"
+	{
+		plus = "free",
+		packs = [],
+		purchase = IDLE,
+	}: {
+		plus?: PlusStatus;
+		packs?: readonly SheetPack[];
+		purchase?: PackPurchase;
+	} = {}
 ): TalkSheets {
 	const [pace, setPace] = useState<TalkPace>("normal");
 	const [directness, setDirectness] = useState<Directness>("balanced");
 	return {
-		actions: { openPlus: () => undefined, setDirectness, setPace },
-		state: { credits, directness, name: FIXTURE_NAME, pace, plus },
+		actions: {
+			buyPack: () => Promise.resolve(),
+			openPlus: () => undefined,
+			setDirectness,
+			setPace,
+		},
+		state: {
+			credits,
+			directness,
+			name: FIXTURE_NAME,
+			pace,
+			packs,
+			plus,
+			purchase,
+		},
 	};
 }
 
@@ -64,12 +87,31 @@ export function FixtureKeptSheet({
 	);
 }
 
-export function FixtureMoreTalkTime({ plus }: { plus: PlusStatus }) {
+export function FixtureMoreTalkTime(sheet: {
+	plus: PlusStatus;
+	packs?: readonly SheetPack[];
+	purchase?: PackPurchase;
+}) {
 	return (
-		<TalkSheetsProvider value={useFixtureSheets(CREDITS.low, plus)}>
+		<TalkSheetsProvider value={useFixtureSheets(CREDITS.low, sheet)}>
 			<AsSheet>
 				<MoreTalkTimeSheet />
 			</AsSheet>
 		</TalkSheetsProvider>
 	);
+}
+
+/** A free user partway through buying the 20-minute pack (#968). */
+export function FixturePackPurchase({
+	step,
+}: {
+	step: Exclude<PackPurchase["step"], "idle">;
+}) {
+	const packId = PACKS[1].id;
+	const target = CREDITS.low + PACKS[1].credits;
+	const purchase: PackPurchase =
+		step === "processing" || step === "on-its-way"
+			? { packId, step, target }
+			: { packId, step };
+	return <FixtureMoreTalkTime packs={PACKS} plus="free" purchase={purchase} />;
 }

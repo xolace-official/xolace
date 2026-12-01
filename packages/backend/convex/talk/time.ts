@@ -35,7 +35,7 @@ const BATCH = 100;
  * and hide talk from free users, so nothing of theirs needs a free balance,
  * and a free user's number would only ever show somewhere it never did.
  * Contract kept for shipped builds (store-gap): `secondsLeft` is the credit
- * balance, which can now exceed the old weekly 900; `resetsAt` is the next
+ * total, purchased credits included (#968), which can exceed the old weekly 900; `resetsAt` is the next
  * monthly refill in the profile's timezone. `now` comes from the client (a
  * query must not read the clock) and is re-sent once `resetsAt` has passed.
  * Display only: every write refills on the server's clock. `week` is the
@@ -50,14 +50,14 @@ export const left = query({
 		if (!(await hasPremium(ctx, profile))) {
 			return null;
 		}
-		const { balance, period, refillsAt, settling } = await readCredits(
+		const { period, refillsAt, settling, total } = await readCredits(
 			ctx,
 			profile,
 			now
 		);
 		return {
 			resetsAt: refillsAt,
-			secondsLeft: balance,
+			secondsLeft: total,
 			settling,
 			week: period,
 		};

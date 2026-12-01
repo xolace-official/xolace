@@ -2,6 +2,8 @@ import type { TalkPace } from "@xolace/backend/convex/lib/voices";
 import { createContext, type ReactNode, use } from "react";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Directness } from "@/lib/talk/use-talk-style";
+import type { SheetPack } from "./sheets/more-talk-time-model";
+import type { PackPurchase } from "./sheets/pack-purchase-model";
 import type { CreditsLeft } from "./talk-model";
 import { useTalkSheetsData } from "./use-talk-sheets";
 
@@ -12,10 +14,16 @@ export type TalkSheets = {
 		directness: Directness;
 		credits: CreditsLeft;
 		plus: PlusStatus;
+		/** Credit packs for sale (#968): none until the `credits` offering exists. */
+		packs: readonly SheetPack[];
+		/** A pack purchase from the "More talk time" sheet, and how it's going. */
+		purchase: PackPurchase;
 	};
 	actions: {
 		/** The "More talk time" sheet's Plus offer: closes it, opens the paywall. */
 		openPlus: () => void;
+		/** Buys a pack, claims it, and waits for the balance to show it. */
+		buyPack: (packId: string) => Promise<void>;
 		setPace: (pace: TalkPace) => void;
 		setDirectness: (directness: Directness) => void;
 	};

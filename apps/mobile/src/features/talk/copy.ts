@@ -53,17 +53,35 @@ export const TALK_COPY = {
 	},
 	more: {
 		dismiss: "Not now",
+		done: "Done",
 		ok: "OK",
+		pack: {
+			line: (credits: number) =>
+				`${credits.toLocaleString("en-US")} credits. Never expire.`,
+			title: (minutes: number) => `${minutes} talk minutes`,
+		},
 		plus: {
 			cta: "See Xolace+",
 			line: `${PLUS_TALK_MINUTES} talk minutes every month, plus everything else`,
 			title: "Xolace+",
 		},
-		sub: {
-			free: "You're out of talk time for now. Your free minutes refill on the 1st.",
-			loading: OUT_OF_TALK_TIME,
-			plus: `You've used this month's ${PLUS_TALK_MINUTES} talk minutes. They refill on the 1st.`,
+		status: {
+			arrived: (minutes: number) =>
+				`${minutes} talk minutes added. They never expire.`,
+			failed: "Purchase didn't go through",
+			failedHint: "Please try again.",
+			onItsWay:
+				"Your talk minutes are on their way. They can take a few minutes to show up.",
+			processing: "Adding your talk minutes…",
 		},
+		sub: {
+			free: "You're out of talk time for now. Your free minutes refill on the 1st",
+			loading: OUT_OF_TALK_TIME,
+			plus: `You've used this month's ${PLUS_TALK_MINUTES} talk minutes. They refill on the 1st`,
+		},
+		subEnd: ".",
+		/** Ends a sub when packs are for sale: what's bought doesn't refill, it stays. */
+		subPacks: ", and minutes you buy never expire.",
 		title: "More talk time",
 	},
 	start: {

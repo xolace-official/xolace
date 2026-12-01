@@ -1,8 +1,8 @@
 /**
  * The signed-in user's credits (#966), for every client that shows a
  * balance: the Settings card today, "Plus & credits" (#970) and talk (#967)
- * next. Additive: `purchased` is 0 until credit packs land (#968), and
- * `total` is what to show as the balance.
+ * next. `allotted` refills monthly; `purchased` (#968) came from credit
+ * packs and never expires; `total` is their sum, what to show as the balance.
  */
 import { v } from "convex/values";
 import { query } from "../_generated/server";
@@ -23,19 +23,16 @@ export const mine = query({
 	args: { now: v.number() },
 	handler: async (ctx, { now }) => {
 		const { profile } = await requireAuth(ctx);
-		const { balance, refillsAt, refillsOn, settling } = await readCredits(
-			ctx,
-			profile,
-			now
-		);
+		const { allotted, purchased, refillsAt, refillsOn, settling, total } =
+			await readCredits(ctx, profile, now);
 		return {
-			allotted: balance,
-			purchased: 0,
+			allotted,
+			purchased,
 			refillsAt,
 			refillsOn,
 			settling,
-			talkMinutes: Math.floor(balance / TALK_CREDITS_PER_MINUTE),
-			total: balance,
+			talkMinutes: Math.floor(total / TALK_CREDITS_PER_MINUTE),
+			total,
 		};
 	},
 	returns: v.object({

@@ -96,7 +96,7 @@ describe("talk time (credits, #967)", () => {
 		expect(keptTimeLine(900)).toBe("A talk lasts up to 15 minutes.");
 		expect(keptTimeLine(undefined)).toBe("A talk lasts up to 15 minutes.");
 		expect(keptTimeLine(600)).toBe(
-			"About 10 talk minutes left. Talk time refills on the 1st."
+			"About 10 talk minutes left. Monthly talk time refills on the 1st."
 		);
 		expect(keptTimeLine(60)).toBe(
 			"You're out of talk time for now. It refills on the 1st."

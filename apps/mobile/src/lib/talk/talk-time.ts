@@ -7,8 +7,8 @@ export const TALK_CEILING_S = 15 * 60;
  * (credits/config.ts) over 60. Display only; change both together.
  */
 export const PLUS_TALK_MINUTES = 30;
-/** Allotted credits refill on the user's local 1st (#966). */
-const TALK_TIME_RESETS = "Talk time refills on the 1st";
+/** Allotted credits refill on the local 1st (#966); bought ones never expire (#968). */
+const TALK_TIME_RESETS = "Monthly talk time refills on the 1st";
 /** Fewer credits than a talk needs to start (#967). */
 export const OUT_OF_TALK_TIME =
 	"You're out of talk time for now. It refills on the 1st.";

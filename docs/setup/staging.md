@@ -148,6 +148,10 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `STREAM_API_KEY` | Stream Chat (Xolacer chat) | Dev Stream app OK |
 | `STREAM_API_SECRET` | Stream Chat server secret | Dev Stream app OK |
 | `REVENUECAT_WEBHOOK_AUTH` | Authorizes RevenueCat webhooks (32+ chars) | New random value; only matters if RevenueCat sends sandbox events to staging |
+| `REVENUECAT_PACKS_WEBHOOK_AUTH` | Authorizes the credit pack webhook (`/webhooks/revenuecat-packs`, #968) | New random value, set as that integration's Authorization header |
+| `REVENUECAT_SECRET_KEY` | v2 secret key (`customer_information:purchases:read`): verifies a pack purchase before granting it | The project's v2 secret key |
+| `REVENUECAT_PROJECT_ID` | The RevenueCat project that key belongs to | The project id |
+| `REVENUECAT_PACKS_ALLOW_SANDBOX` | `true` grants sandbox and Test Store pack purchases | `true` on staging and dev; never set on prod |
 | `R2_ACCESS_KEY_ID` | Cloudflare R2 (audio tracks) | Dev bucket OK |
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 | Dev bucket OK |
 | `R2_ENDPOINT` | Cloudflare R2 | Dev bucket OK |

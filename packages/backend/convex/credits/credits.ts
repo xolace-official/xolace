@@ -4,21 +4,27 @@
  * imports the component, so the buckets, the period and the hold lifecycle
  * can change here without touching callers. Prices and allotments: ./config.
  *
- * Today there is one bucket, the component's default account: **allotted
- * credits**. They refill lazily to the allotment for the user's current tier
+ * Two buckets per owner. **Allotted credits** are the component's default
+ * account, as they were before purchased credits existed. They refill lazily to the allotment for the user's current tier
  * (free or Plus) on the first read or write of a new period, the user's
  * local calendar month (#966): what was left doesn't carry over, so a
  * leftover above the allotment is forfeited too. Every write refills
  * first. Plus starting tops them up to the Plus allotment at once; Plus
  * ending clamps them to the free one, and so does a hold giving credits
- * back to a free user.
+ * back to a free user. **Purchased credits** (#968) are their own namespace
+ * (`purchased`), granted once per store transaction by a credit pack and
+ * never expiring: no refill, forfeit or clamp ever touches them. What a
+ * caller sees as the balance is the total of both.
  *
  * A **hold** sets credits aside for one feature use (today a talk opening)
- * and is recorded as a `talk_charges` row. It is later settled to what was
- * used, the rest given back, or released whole. A hold from an earlier
- * period doesn't count toward the new allotment, and what it didn't use is
- * forfeited (as any leftover is at the refill), never given back into the
- * new period.
+ * and is recorded as a `talk_charges` row. It takes allotted credits first,
+ * then purchased, and may span both: one component charge per bucket on
+ * the one row. It is later settled to what was used (allotted first), the
+ * rest given back, or released whole. A hold's allotted part from an
+ * earlier period doesn't count toward the new allotment, and what it didn't
+ * use is forfeited (as any leftover is at the refill), never given back into
+ * the new period. Its purchased part never expires: it is charged only what
+ * the talk used past the allotted part, and the rest given back.
  *
  * The ledger outlives account deletion and data wipe (no text, ids and
  * amounts only; the component has no delete). Documented under "Survives
@@ -33,7 +39,10 @@ import { dayStartMs, localDayKey } from "../streaks/activityLog";
 import { profileTimezone } from "../streaks/state";
 import { FREE_ALLOTMENT, PLUS_ALLOTMENT } from "./config";
 
+/** Allotted credits: the default namespace, so balances and keys from before #968 hold. */
 const ledger = new Credits(components.credits);
+/** Purchased credits (#968). Idempotency keys are per namespace. */
+const purchasedLedger = new Credits(components.credits, "purchased");
 
 // ponytail: a person has one or two open talks at most; 20 is generous.
 const MAX_OPEN_HOLDS = 20;
@@ -92,7 +101,13 @@ function openHolds(ctx: QueryCtx, profileId: ProfileId) {
 		.take(MAX_OPEN_HOLDS);
 }
 
-/** What this period's open holds have set aside: they count toward the allotment. */
+/** What a hold set aside from allotted credits; the rest of it is purchased. */
+const allottedPart = (row: Hold) => row.reserved - (row.purchasedReserved ?? 0);
+
+/**
+ * What this period's open holds have set aside from allotted credits: it
+ * counts toward the allotment. Their purchased parts never do.
+ */
 async function heldSince(
 	ctx: QueryCtx,
 	profileId: ProfileId,
@@ -100,7 +115,7 @@ async function heldSince(
 ) {
 	return (await openHolds(ctx, profileId))
 		.filter((r) => r.startedAt >= periodStart)
-		.reduce((s, r) => s + r.reserved, 0);
+		.reduce((s, r) => s + allottedPart(r), 0);
 }
 
 const allotmentFor = async (ctx: QueryCtx, profile: Profile) =>
@@ -113,7 +128,7 @@ const allotmentFor = async (ctx: QueryCtx, profile: Profile) =>
 const gapTo = (allotment: number, balance: number, held: number) =>
 	Math.max(-balance, allotment - (balance + held));
 
-/** The ledger balance and what a refill at `now` would change it by. */
+/** The allotted balance and what a refill at `now` would change it by. */
 async function creditsAt(ctx: QueryCtx, profile: Profile, now: number) {
 	const balance = await ledger.balance(ctx, { owner: profile._id });
 	const period = await periodAt(ctx, profile, now);
@@ -177,7 +192,8 @@ async function clampToFree(
 
 /**
  * A user's credits as the next write will see them, refill included.
- * Read-only. `period` names the current period (its local first day,
+ * Read-only. `allotted` and `purchased` are the two buckets, `total` their
+ * sum, the balance to show and gate on. `period` names the current period (its local first day,
  * "YYYY-MM-01"); `refillsAt` / `refillsOn` are the next refill's instant and
  * local date; `settling` is true while a hold's use has ended but it isn't
  * settled yet.
@@ -192,23 +208,27 @@ export async function readCredits(
 		profile,
 		now
 	);
+	const purchased = await purchasedLedger.balance(ctx, { owner: profile._id });
 	// Not the session: every turn patches it, and this would re-run with it.
 	const settling = (await openHolds(ctx, profile._id)).some(
 		(r) => r.endedAt !== undefined
 	);
 	return {
-		balance: balance + change,
+		allotted: balance + change,
 		period: `${month}-01`,
+		purchased,
 		refillsAt,
 		refillsOn,
 		settling,
+		total: balance + change + purchased,
 	};
 }
 
 /**
  * Refills allotted credits to the allotment if a new period has begun, once
- * per period: tops up, or forfeits a leftover above it. Returns the balance
- * after it and the current period.
+ * per period: tops up, or forfeits a leftover above it. Returns the
+ * allotted balance after it, the total with purchased credits, and the
+ * current period.
  */
 export async function refill(
 	ctx: MutationCtx,
@@ -217,7 +237,7 @@ export async function refill(
 ) {
 	const profile = await ctx.db.get("emotional_profiles", profileId);
 	if (!profile) {
-		return { balance: 0, month: "", periodStart: now };
+		return { allotted: 0, month: "", periodStart: now, total: 0 };
 	}
 	const at = await creditsAt(ctx, profile, now);
 	const key = `credits:${profileId}:month:${at.month}`;
@@ -243,10 +263,13 @@ export async function refill(
 			creditsMonthOf: at.month,
 		});
 	}
+	const allotted = at.balance + at.change;
+	const purchased = await purchasedLedger.balance(ctx, { owner: profileId });
 	return {
-		balance: at.balance + at.change,
+		allotted,
 		month: at.month,
 		periodStart: at.periodStart,
+		total: allotted + purchased,
 	};
 }
 
@@ -268,7 +291,11 @@ export async function applyPlusChange(
 	if (!profile) {
 		return;
 	}
-	const { balance, month, periodStart } = await refill(ctx, profileId, now);
+	const {
+		allotted: balance,
+		month,
+		periodStart,
+	} = await refill(ctx, profileId, now);
 	const key = `credits:${profileId}:month:${month}:plus-${change}:${now}`;
 	if (change === "ended") {
 		await clampToFree(ctx, profile, periodStart, key, "Plus ended");
@@ -291,9 +318,11 @@ export async function applyPlusChange(
 }
 
 /**
- * Sets `amount` credits aside for one talk opening. The caller refills and
- * sizes it first (`amount` must not exceed the balance); the opening's
- * session and key name the hold, so a retry can't hold twice.
+ * Sets `amount` credits aside for one talk opening: allotted credits first,
+ * then purchased. The caller refills and sizes it first (`amount` must not
+ * exceed the total); the opening's session and key name the hold, so a
+ * retry can't hold twice. Each bucket's charge has the same key in its own
+ * namespace.
  */
 export async function hold(
 	ctx: MutationCtx,
@@ -305,16 +334,33 @@ export async function hold(
 		now: number;
 	}
 ) {
-	const { chargeId } = await ledger.reserve(ctx, {
-		amount: use.amount,
+	const allotted = await ledger.balance(ctx, { owner: use.profileId });
+	const fromAllotted = Math.min(use.amount, allotted);
+	const fromPurchased = use.amount - fromAllotted;
+	const reserve = {
 		key: `talk:${use.sessionId}:${use.talkKey}:reserve`,
 		owner: use.profileId,
 		reason: "talk",
 		reference: use.sessionId,
-	});
+	};
+	const allottedCharge =
+		fromAllotted > 0
+			? await ledger.reserve(ctx, { ...reserve, amount: fromAllotted })
+			: null;
+	const purchasedCharge =
+		fromPurchased > 0
+			? await purchasedLedger.reserve(ctx, {
+					...reserve,
+					amount: fromPurchased,
+				})
+			: null;
 	await ctx.db.insert("talk_charges", {
-		chargeId,
+		chargeId: allottedCharge?.chargeId,
 		emotionalProfileId: use.profileId,
+		...(purchasedCharge && {
+			purchasedChargeId: purchasedCharge.chargeId,
+			purchasedReserved: fromPurchased,
+		}),
 		reserved: use.amount,
 		sessionId: use.sessionId,
 		startedAt: use.now,
@@ -352,34 +398,84 @@ async function clampAfterGiveBack(
 	}
 }
 
-/** Gives a hold back, or charges it in full if it's from an earlier period. */
-async function releaseOrForfeit(
+/**
+ * Charges one bucket's part of a hold `charged` of its `reserved` credits
+ * and gives the rest back: released whole when nothing was charged.
+ */
+async function settlePart(
 	ctx: MutationCtx,
-	row: Hold,
-	periodStart: number
+	bucket: Credits,
+	part: { chargeId: string; reserved: number; charged: number },
+	key: (step: string) => string
 ) {
-	const earlier = row.startedAt < periodStart;
-	if (earlier) {
-		await ledger.complete(ctx, {
-			chargeId: row.chargeId,
-			key: keyOf(row, "complete"),
+	if (part.charged === 0) {
+		await bucket.release(ctx, {
+			chargeId: part.chargeId,
+			key: key("release"),
 		});
-	} else {
-		await ledger.release(ctx, {
-			chargeId: row.chargeId,
-			key: keyOf(row, "release"),
+		return;
+	}
+	await bucket.complete(ctx, {
+		chargeId: part.chargeId,
+		key: key("complete"),
+	});
+	if (part.reserved > part.charged) {
+		await bucket.refund(ctx, {
+			amount: part.reserved - part.charged,
+			chargeId: part.chargeId,
+			key: key("refund"),
+			reason: "unused talk time",
 		});
 	}
+}
+
+/**
+ * Settles a hold to `used` credits (capped at the hold), allotted first,
+ * and deletes it. A hold from an earlier period forfeits its whole allotted
+ * part; its purchased part is charged only what the talk used past that,
+ * the rest given back. Each bucket's calls have their own keys, so a retry
+ * after a partial run replays instead of charging twice.
+ */
+async function finish(
+	ctx: MutationCtx,
+	row: Hold,
+	used: number,
+	periodStart: number
+) {
+	const charged = Math.min(row.reserved, Math.max(0, used));
+	const earlier = row.startedAt < periodStart;
+	const allotted = allottedPart(row);
+	const allottedCharged = earlier ? allotted : Math.min(allotted, charged);
+	const key = (step: string) => keyOf(row, step);
+	if (row.chargeId !== undefined) {
+		await settlePart(
+			ctx,
+			ledger,
+			{ charged: allottedCharged, chargeId: row.chargeId, reserved: allotted },
+			key
+		);
+	}
+	if (row.purchasedChargeId !== undefined) {
+		await settlePart(
+			ctx,
+			purchasedLedger,
+			{
+				charged: Math.max(0, charged - allotted),
+				chargeId: row.purchasedChargeId,
+				reserved: row.purchasedReserved ?? 0,
+			},
+			key
+		);
+	}
 	await ctx.db.delete("talk_charges", row._id);
-	if (!earlier) {
+	if (allottedCharged < allotted) {
 		await clampAfterGiveBack(ctx, row, periodStart);
 	}
 }
 
 /**
- * Charges a hold `used` credits (capped at the hold) and gives the rest
- * back. Nothing used, or a hold from an earlier period, is released as
- * `releaseHold` would. The hold is gone after, so a redelivery finds nothing.
+ * Charges a hold `used` credits (capped at the hold), allotted first, and
+ * gives the rest back. The hold is gone after, so a redelivery finds nothing.
  */
 export async function settleHold(
 	ctx: MutationCtx,
@@ -388,32 +484,12 @@ export async function settleHold(
 	now: number
 ) {
 	const { periodStart } = await refill(ctx, row.emotionalProfileId, now);
-	const charged = Math.min(row.reserved, Math.max(0, used));
-	if (charged === 0 || row.startedAt < periodStart) {
-		await releaseOrForfeit(ctx, row, periodStart);
-		return;
-	}
-	await ledger.complete(ctx, {
-		chargeId: row.chargeId,
-		key: keyOf(row, "complete"),
-	});
-	if (row.reserved > charged) {
-		await ledger.refund(ctx, {
-			amount: row.reserved - charged,
-			chargeId: row.chargeId,
-			key: keyOf(row, "refund"),
-			reason: "unused talk time",
-		});
-	}
-	await ctx.db.delete("talk_charges", row._id);
-	if (row.reserved > charged) {
-		await clampAfterGiveBack(ctx, row, periodStart);
-	}
+	await finish(ctx, row, used, periodStart);
 }
 
 /**
- * Gives a whole hold back, unless it's from an earlier period: that
- * leftover was forfeited at the refill, so it is charged in full instead.
+ * Gives a whole hold back, except an allotted part from an earlier period:
+ * that leftover was forfeited at the refill, so it is charged in full.
  * Doesn't refill: a caller that should (the sweep) calls `refill` first.
  */
 export async function releaseHold(ctx: MutationCtx, row: Hold, now: number) {
@@ -424,5 +500,29 @@ export async function releaseHold(ctx: MutationCtx, row: Hold, now: number) {
 	const periodStart = profile
 		? (await periodAt(ctx, profile, now)).periodStart
 		: now;
-	await releaseOrForfeit(ctx, row, periodStart);
+	await finish(ctx, row, 0, periodStart);
+}
+
+/**
+ * Grants a verified credit pack's credits to purchased credits (#968), once
+ * per store transaction: the key is the transaction, and the same
+ * transaction always brings the same product and credits. The caller
+ * verifies it with the store first and records the grant.
+ */
+export async function grantPack(
+	ctx: MutationCtx,
+	pack: {
+		profileId: ProfileId;
+		credits: number;
+		productId: string;
+		transactionId: string;
+	}
+) {
+	await purchasedLedger.grant(ctx, {
+		amount: pack.credits,
+		key: `pack:${pack.transactionId}`,
+		owner: pack.profileId,
+		reason: "credit pack",
+		reference: pack.productId,
+	});
 }

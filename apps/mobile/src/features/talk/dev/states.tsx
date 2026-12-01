@@ -2,10 +2,11 @@ import type { DevState } from "@/dev/dev-state";
 import {
 	FixtureKeptSheet,
 	FixtureMoreTalkTime,
+	FixturePackPurchase,
 	FixtureStyleSheet,
 } from "./fixture-sheets";
 import { FixtureTalk } from "./fixture-talk";
-import { CREDITS, HELP, START_ERROR } from "./fixtures";
+import { CREDITS, HELP, PACKS, START_ERROR } from "./fixtures";
 
 const OWN_HEADER = { headerShown: false };
 
@@ -116,6 +117,42 @@ export const devStates: readonly DevState[] = [
 		options: OWN_HEADER,
 		Screen: () => <FixtureMoreTalkTime plus="plus" />,
 		title: "More talk time, Plus out of credits",
+	},
+	{
+		id: "more-talk-time-packs",
+		options: OWN_HEADER,
+		Screen: () => <FixtureMoreTalkTime packs={PACKS} plus="free" />,
+		title: "More talk time, free: Xolace+ and credit packs",
+	},
+	{
+		id: "more-talk-time-packs-plus",
+		options: OWN_HEADER,
+		Screen: () => <FixtureMoreTalkTime packs={PACKS} plus="plus" />,
+		title: "More talk time, Plus: credit packs only",
+	},
+	{
+		id: "more-talk-time-buying",
+		options: OWN_HEADER,
+		Screen: () => <FixturePackPurchase step="buying" />,
+		title: "Buying a pack: store sheet up",
+	},
+	{
+		id: "more-talk-time-processing",
+		options: OWN_HEADER,
+		Screen: () => <FixturePackPurchase step="processing" />,
+		title: "Pack bought: adding the minutes",
+	},
+	{
+		id: "more-talk-time-arrived",
+		options: OWN_HEADER,
+		Screen: () => <FixturePackPurchase step="arrived" />,
+		title: "Pack bought: minutes added",
+	},
+	{
+		id: "more-talk-time-on-its-way",
+		options: OWN_HEADER,
+		Screen: () => <FixturePackPurchase step="on-its-way" />,
+		title: "Pack bought: slow grant, on its way",
 	},
 	{
 		id: "coming-back",

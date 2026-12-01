@@ -126,6 +126,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    100,
 			  ],
 			  "STREAK_MILESTONE_EVERY": 100,
+			  "TALK_CREDITS_PER_MINUTE": 60,
 			  "TALK_DEMO_LINE_MAX_CHARS": 1000,
 			  "TALK_FALLBACK_VOICE": "vesper",
 			  "TALK_MIN_TO_START": 120,

@@ -122,6 +122,14 @@ describe("deleteSheet", () => {
 		);
 	});
 
+	it("says credits are forfeited, purchased ones too, on every account sheet (#968)", () => {
+		const line = "Your credits, including any you bought";
+		for (const plus of ["free", "plus", "loading"] as const) {
+			expect(deleteSheet("account", plus, "ios").goes).toContain(line);
+		}
+		expect(deleteSheet("data", "free", "ios").goes).not.toContain(line);
+	});
+
 	it("adds the billing line on Xolace+ only, in the store's words", () => {
 		expect(deleteSheet("account", "plus", "ios").stays.at(-1)).toBe(
 			DELETE_COPY.plusBilling.ios

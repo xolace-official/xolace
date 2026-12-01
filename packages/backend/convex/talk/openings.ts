@@ -23,7 +23,7 @@ const chargesOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
 
 /**
  * At the start of a talk or a reopening: reserves its ceiling (15 or 5 min),
- * limited by the credits left, and mints its key. Throws `talk_time_used`
+ * limited by the credits left (allotted and purchased, #968), and mints its key. Throws `talk_time_used`
  * under the 2-minute minimum (#967; old builds match on the code).
  */
 export async function reserveTalk(
@@ -33,7 +33,7 @@ export async function reserveTalk(
 	key: { startedAt: number; secret: string; reopen?: boolean }
 ) {
 	const now = Date.now();
-	const { balance } = await refill(ctx, profileId, now);
+	const { total: balance } = await refill(ctx, profileId, now);
 	if (balance < TALK_MIN_TO_START) {
 		throw new ConvexError({ code: "talk_time_used" });
 	}

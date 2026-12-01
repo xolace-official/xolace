@@ -1,5 +1,6 @@
 import { httpRouter } from "convex/server";
 import { chatCompletions } from "./ai/talk/chatCompletions";
+import { PACKS_WEBHOOK_PATH, packWebhook } from "./credits/packs";
 import { lanternPreview, PREVIEW_PATH } from "./library/preview";
 import {
 	EMAIL_LINK_PATH_PREFIX,
@@ -88,6 +89,15 @@ http.route({
 	handler: lanternPreview,
 	method: "GET",
 	path: PREVIEW_PATH,
+});
+
+// RevenueCat's second webhook integration, for credit packs only (#968):
+// checks Authorization against REVENUECAT_PACKS_WEBHOOK_AUTH and grants a
+// one-time pack purchase once it is verified with RevenueCat's REST API.
+http.route({
+	handler: packWebhook,
+	method: "POST",
+	path: PACKS_WEBHOOK_PATH,
 });
 
 // Mounts POST /webhooks/revenuecat — the component verifies the
