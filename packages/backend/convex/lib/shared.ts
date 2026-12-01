@@ -43,6 +43,30 @@ export const TALK_FALLBACK_VOICE: VoiceSlug = "vesper";
 export const COMPANION_FALLBACK_NAME = "Ember";
 
 export const TALK_DEMO_LINE_MAX_CHARS = 1000;
+/**
+ * Fewer credits than this (1 credit = 1 talk second) and a talk or "Say
+ * more" can't start (#967): the server throws `talk_time_used`, the app
+ * offers "More talk time" instead. A shipped build keeps its value, so it
+ * may only move down: a build holding a higher one hides talk a little early.
+ */
+export const TALK_MIN_TO_START = 120;
+/**
+ * 1 credit = 1 talk second (ADR 0006): what a client divides by to show
+ * credits as talk minutes. Server code reads it from `credits/config.ts`.
+ */
+export const TALK_CREDITS_PER_MINUTE = 60;
+/**
+ * The credit pack catalogue (#968): store product id → the credits its pack
+ * grants. The server grants only these, and the app offers only these, so a
+ * product in the store's `credits` offering but not here is never sold. A
+ * shipped build keeps its copy: add packs freely, but take one out of the
+ * store's offering before removing it here.
+ */
+export const CREDIT_PACKS: Readonly<Record<string, number>> = {
+	xolace_credits_240: 240, // 4 talk minutes
+	xolace_credits_1200: 1200, // 20 talk minutes
+	xolace_credits_3600: 3600, // 60 talk minutes
+};
 export const INTAKE_MAX_SELECTIONS = 3;
 export const DISPLAY_NAME_MAX_CODE_POINTS = 30;
 

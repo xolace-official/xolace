@@ -91,6 +91,11 @@ describe("lib/shared, the values every client bundles", () => {
 			  "BRIDGE_ADDRESS_TERM_MAX_CHARS": 40,
 			  "BRIDGE_NAME_MAX_CHARS": 60,
 			  "COMPANION_FALLBACK_NAME": "Ember",
+			  "CREDIT_PACKS": {
+			    "xolace_credits_1200": 1200,
+			    "xolace_credits_240": 240,
+			    "xolace_credits_3600": 3600,
+			  },
 			  "CRISIS_RESOURCES_KIND": "crisis_resources",
 			  "DICTATION_BIT_RATE": 32000,
 			  "DICTATION_MAX_TAKE_MS": 180000,
@@ -126,8 +131,10 @@ describe("lib/shared, the values every client bundles", () => {
 			    100,
 			  ],
 			  "STREAK_MILESTONE_EVERY": 100,
+			  "TALK_CREDITS_PER_MINUTE": 60,
 			  "TALK_DEMO_LINE_MAX_CHARS": 1000,
 			  "TALK_FALLBACK_VOICE": "vesper",
+			  "TALK_MIN_TO_START": 120,
 			  "TELEGRAM_LINK_TTL_MS": 900000,
 			  "VOICE_SLUGS": [
 			    "sage",

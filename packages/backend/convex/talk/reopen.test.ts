@@ -147,7 +147,7 @@ async function talkToMirror(user: SeededUser) {
 			state: "mirror_delivered",
 		})
 	);
-	expect(await secondsLeft(user)).toBe(600);
+	expect(await secondsLeft(user)).toBe(1500);
 	return sessionId;
 }
 
@@ -193,7 +193,7 @@ describe("talk.reopen.start (#604)", () => {
 			...key(),
 		});
 		expect(talkKey).toMatch(/^\d+\.300\.r/);
-		expect(await secondsLeft(user)).toBe(300);
+		expect(await secondsLeft(user)).toBe(1200);
 		expect((await session(user, sessionId))?.talkMemory).toContain(
 			"Them: Work is too much."
 		);
@@ -237,9 +237,9 @@ describe("talk.reopen.start (#604)", () => {
 
 		// Its webhook settles its own reservation; a redelivery of the first changes nothing.
 		await webhook(user, "conv_2", 120, { sessionId, talkKey });
-		expect(await secondsLeft(user)).toBe(480);
+		expect(await secondsLeft(user)).toBe(1380);
 		await webhook(user, "conv_1", 300, { sessionId, talkKey: "1.900.stale" });
-		expect(await secondsLeft(user)).toBe(480);
+		expect(await secondsLeft(user)).toBe(1380);
 		const deleted = fetchMock.mock.calls
 			.map(([url]) => String(url))
 			.filter((u) => u.includes("/conversations/"));
@@ -268,10 +268,10 @@ describe("talk.reopen.start (#604)", () => {
 		const back = await session(user, sessionId);
 		expect(back?.state).toBe("mirror_delivered");
 		expect(back?.mirrorAudioStorageId).toBeDefined();
-		expect(await secondsLeft(user)).toBe(600);
+		expect(await secondsLeft(user)).toBe(1500);
 	});
 
-	it("only reopens from the mirror, and not under 3 min left", async () => {
+	it("only reopens from the mirror, and not under 2 min left", async () => {
 		const user = await asNewUser();
 		const { sessionId } = await user.t.mutation(
 			internal.talk.session.start,
@@ -283,17 +283,26 @@ describe("talk.reopen.start (#604)", () => {
 
 		const other = await asNewUser(2, user.root);
 		const mirrored = await talkToMirror(other);
-		// 10 min left; a second talk of 8 leaves 2.
-		const { sessionId: second, talkKey } = await other.t.mutation(
-			internal.talk.session.start,
-			key()
-		);
-		await other.t.mutation(api.talk.session.attachConversation, {
-			conversationId: "conv_3",
-			sessionId: second,
-		});
-		await webhook(other, "conv_3", 480, { sessionId: second, talkKey });
-		expect(await secondsLeft(other)).toBe(120);
+		// 25 min left; talks of 15, 5 and 3:01 leave 1:59, under the 2-min minimum.
+		for (const [conversationId, durationS] of [
+			["conv_3", 900],
+			["conv_4", 300],
+			["conv_5", 181],
+		] as const) {
+			const { sessionId: next, talkKey } = await other.t.mutation(
+				internal.talk.session.start,
+				key()
+			);
+			await other.t.mutation(api.talk.session.attachConversation, {
+				conversationId,
+				sessionId: next,
+			});
+			await webhook(other, conversationId, durationS, {
+				sessionId: next,
+				talkKey,
+			});
+		}
+		expect(await secondsLeft(other)).toBe(119);
 		await expect(
 			other.t.mutation(internal.talk.reopen.start, {
 				sessionId: mirrored,
@@ -365,6 +374,34 @@ describe("wrap-up cues (#582, #604)", () => {
 		expect(cueAt("1000.180.abc", 110)).not.toContain("nearing its end");
 		expect(cueAt("1000.180.abc", 130)).toContain("nearing its end");
 		expect(cueAt("1000.180.abc", 160)).toContain("ends soon");
+	});
+
+	it("a talk held short by credits gets its wrap-up about a minute before the hold ends, never at its start, and ends at the hold (#967)", () => {
+		// The 2-minute minimum: wrap-up from 1:00 left, not 0:40.
+		expect(cueAt("1000.120.abc", 0)).not.toContain("no new threads");
+		expect(cueAt("1000.120.abc", 50)).not.toContain("nearing its end");
+		expect(cueAt("1000.120.abc", 65)).toContain("nearing its end");
+		expect(cueAt("1000.120.abc", 110)).toContain("ends soon");
+		expect(
+			talkCue(
+				talkClockOf("1000.120.abc", [{ role: "person", text: "hi" }], 121_000)!
+			).closing
+		).toBe(true);
+		// A "Say more" held to 2:30 by credits: still about a minute.
+		expect(cueAt("1000.150.rabc", 80)).not.toContain("nearing its end");
+		expect(cueAt("1000.150.rabc", 95)).toContain("nearing its end");
+	});
+
+	it("a talk held short by credits hears it ends soon about a minute before the hold ends (#967)", () => {
+		// The free 5 min: at 1:00 left, not the compressed 0:40.
+		expect(cueAt("1000.300.abc", 235)).not.toContain("ends soon");
+		expect(cueAt("1000.300.abc", 245)).toContain("ends soon");
+		// 10 min left of credits: its share, 1:20, is already about a minute.
+		expect(cueAt("1000.600.abc", 515)).not.toContain("ends soon");
+		expect(cueAt("1000.600.abc", 525)).toContain("ends soon");
+		// A full talk keeps its 2 min.
+		expect(cueAt("1000.900.abc", 775)).not.toContain("ends soon");
+		expect(cueAt("1000.900.abc", 785)).toContain("ends soon");
 	});
 
 	it("at crisis keep the clock and point every cue to help, not the mirror (#581)", () => {

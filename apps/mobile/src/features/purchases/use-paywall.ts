@@ -40,8 +40,11 @@ export type PaywallSurface =
 	| "compounding_upsell"
 	// A free user's first mic tap after Plus dictation shipped (#559). Once per device.
 	| "dictation"
-	// A free person's tap on Reflect home's talk door (#594).
+	// A free person's tap on Reflect home's talk door (#594). Talk is credits since #967;
+	// kept for its events.
 	| "talk_door"
+	// The "More talk time" sheet's Xolace+ offer, for a free user out of credits (#967).
+	| "more_talk_time"
 	// The Telegram card on "Reach me on…" when Telegram needs Xolace+ (#776).
 	| "reach_telegram"
 	// Get Xolace+ on Telegram's reply-cap line, through the bot's app link (#771).

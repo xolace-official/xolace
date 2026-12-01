@@ -582,6 +582,38 @@ export default defineSchema({
 		// Account deletion sweeps the rows a xolacer received.
 		.index("by_xolacer", ["xolacerProfileId"]),
 
+	// RevenueCat pack webhook events already handled (#968), by RevenueCat's
+	// event id, which its retries reuse: a redelivery is acknowledged without
+	// asking RevenueCat again. Only pack purchases are recorded.
+	credit_pack_events: defineTable({
+		eventId: v.string(),
+		outcome: v.union(
+			v.literal("granted"),
+			v.literal("already_granted"),
+			v.literal("not_grantable")
+		),
+		receivedAt: v.number(),
+	}).index("by_eventId", ["eventId"]),
+
+	// A credit pack's purchased credits, granted once per store transaction
+	// (#968), from RevenueCat's pack webhook or the app's claim right after a
+	// purchase, both verified against RevenueCat's REST API. Kept so a refund
+	// can find the grant by its transaction (#969). Ids and amounts only.
+	credit_pack_grants: defineTable({
+		credits: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The webhook event that granted it; absent when the claim did.
+		eventId: v.optional(v.string()),
+		grantedAt: v.number(),
+		productId: v.string(),
+		source: v.union(v.literal("webhook"), v.literal("claim")),
+		// The store's transaction id, as RevenueCat's REST API names it
+		// (`store_purchase_identifier`) and its webhook (`transaction_id`).
+		transactionId: v.string(),
+	})
+		.index("by_transactionId", ["transactionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
 	// The daily quote push's schedule and backoff (B19), one row per profile
 	// while `preferences.notifications.dailyQuote.enabled`. The setting is the
 	// truth; this is kept in step with it by `updateNotificationPrefs`, so the
@@ -947,6 +979,10 @@ export default defineSchema({
 
 		// --- Timestamps ---
 		createdAt: v.number(),
+		// The local month ("YYYY-MM") whose allotted credits were last refilled
+		// (#966). Lazily, at the person's next credits read or write; never
+		// stepped back when the timezone moves west.
+		creditsMonthOf: v.optional(v.string()),
 
 		// --- Cognition Layer: semantic memory pointer ---
 		// Current semantic profile version (row in semantic_profiles).
@@ -1065,8 +1101,11 @@ export default defineSchema({
 		// (convex/streaks/milestones.ts), capped at SAVER_CAP. Spent by an
 		// explicit revive (convex/streaks/revive.ts). Optional — reads as `?? 0`.
 		streakSavers: v.optional(v.number()),
-		// The local Monday ("YYYY-MM-DD") of the week whose talk time was last
-		// topped up (#596). Lazily, at the person's next talk-time read or start.
+		/**
+		 * @deprecated Weekly talk time's marker (#596), unused since credits
+		 * refill monthly (#966); `creditsMonthOf` replaced it.
+		 */
+		// DEPRECATED(remove-after: data): nothing reads or writes it; drop once no row carries it (DEPRECATIONS.md).
 		talkWeekOf: v.optional(v.string()),
 
 		// When the user typically processes. Learned from
@@ -3467,11 +3506,18 @@ export default defineSchema({
 	// once the post-call webhook settles it or the sweeper releases it. The
 	// ledger itself lives in the credits component (convex/talk/time.ts).
 	talk_charges: defineTable({
-		chargeId: v.string(),
+		// The allotted credits' charge. Absent when the hold took only
+		// purchased credits (#968); always set on rows from before it.
+		chargeId: v.optional(v.string()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		// Set when its talk closes: the charge is settling until the webhook lands.
 		endedAt: v.optional(v.number()),
-		reserved: v.number(), // seconds
+		// The purchased credits' charge and how much of `reserved` it holds
+		// (#968): a hold takes allotted credits first, then purchased. Absent
+		// on rows from before #968 and on holds within the allotted credits.
+		purchasedChargeId: v.optional(v.string()),
+		purchasedReserved: v.optional(v.number()),
+		reserved: v.number(), // seconds, both buckets together
 		sessionId: v.id("sessions"),
 		startedAt: v.number(),
 		// The opening it reserved for (#604): a reopening has its own key and

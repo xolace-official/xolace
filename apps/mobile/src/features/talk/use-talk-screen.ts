@@ -9,12 +9,12 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
-import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { useCredits } from "@/lib/credits/use-credits";
 import { playAffirmativePress } from "@/lib/haptics";
+import { talkCredits } from "@/lib/talk/talk-time";
 import { useCompanionName } from "@/lib/talk/use-companion-name";
 import { useTalkStyle } from "@/lib/talk/use-talk-style";
-import { useTalkTime } from "@/lib/talk/use-talk-time";
 import { useVoicePreview } from "@/lib/talk/use-voice-preview";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { TALK_COPY } from "./copy";
@@ -48,11 +48,10 @@ export function useReopenedThread(): Reopen | "loading" | undefined {
 
 export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	const talk = useTalk(reopen);
-	const style = useTalkStyle();
-	const time = useTalkTime();
+	const style = useTalkStyle(usePlusEntitlement().status !== "free");
+	const credits = talkCredits(useCredits());
 	const name = useCompanionName();
 	const preview = useVoicePreview();
-	const locked = usePlusEntitlement().status === "free";
 	const help =
 		useQuery(
 			api.talk.safety.help,
@@ -62,7 +61,6 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	const { busy: starting, run: runStart } = useSingleFlight();
 	const [startError, setStartError] = useState<string | null>(null);
 	const justEnded = useRef(false);
-	const week = time === undefined || time === null ? time : time.secondsLeft;
 
 	useEffect(() => {
 		getRecordingPermissionsAsync()
@@ -75,6 +73,13 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 		}
 	});
 	useEffect(() => startReopened(), []);
+	// The server's refusal, when the app couldn't tell first (credits still
+	// loading, or spent elsewhere): offer the way to more, as a low start does.
+	useEffect(() => {
+		if (talk.error === TALK_COPY.start.timeUsed) {
+			router.push("/more-talk-time");
+		}
+	}, [talk.error]);
 	// Only an error that arrives after "Just end" cancels the toast: one from earlier in the
 	// talk stays set until the next start.
 	const errorAtEnd = useRef<string | null>(null);
@@ -92,7 +97,11 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 					justEnded.current = false;
 					setStartError(null);
 					preview.stop();
-					if (locked || isLow(week) || talk.started) {
+					if (talk.started) {
+						return;
+					}
+					if (isLow(credits)) {
+						router.push("/more-talk-time");
 						return;
 					}
 					playAffirmativePress();
@@ -141,19 +150,15 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 			setView: style.setView,
 			stopSample: preview.stop,
 			toggleMic: talk.toggleMic,
-			unlock() {
-				preview.stop();
-				usePaywall.getState().open("talk_door");
-			},
 		},
 		state: {
 			clockFromS: talk.clockFromS,
+			credits,
 			directness: style.directness,
 			endsAt: talk.connected ? talk.endsAt : null,
 			error: talk.error ?? startError,
 			help,
 			live: talk.live,
-			locked,
 			look: style.look,
 			micAsk,
 			micLevel: talk.micLevel,
@@ -168,7 +173,6 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 			turns: talk.turns,
 			view: style.view,
 			voice: style.voice,
-			week,
 		},
 	};
 }

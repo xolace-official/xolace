@@ -1,3 +1,4 @@
+import { PLUS_TALK_MINUTES } from "@/lib/talk/talk-time";
 import type { PaywallFeatureId } from "./paywall-surface-map";
 
 type Feature = { id: PaywallFeatureId; title: string; description: string };
@@ -18,6 +19,12 @@ export const PAYWALL = {
 	sections: [
 		{
 			features: [
+				{
+					description:
+						"Talk it through out loud, then keep the talk as your mirror",
+					id: "talk",
+					title: `${PLUS_TALK_MINUTES} talk minutes every month`,
+				},
 				{
 					description:
 						"The thing that keeps coming back, the third time instead of the thirtieth",

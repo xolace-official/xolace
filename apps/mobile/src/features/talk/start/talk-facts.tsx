@@ -5,11 +5,11 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { TALK_COPY } from "../copy";
 import type { TalkScreen } from "../talk-data";
 import {
+	type CreditsLeft,
+	creditsFact,
 	footnoteLead,
 	isLow,
 	labelIn,
-	type WeekLeft,
-	weekFact,
 } from "../talk-model";
 
 const FACT = "text-[13.5px] leading-[18px]";
@@ -42,7 +42,13 @@ function Fact({
 	);
 }
 
-export function TalkFacts({ name, week }: { name: string; week: WeekLeft }) {
+export function TalkFacts({
+	name,
+	credits,
+}: {
+	name: string;
+	credits: CreditsLeft;
+}) {
 	const { facts } = TALK_COPY.start;
 	return (
 		<View className="gap-[9px] px-7">
@@ -56,8 +62,8 @@ export function TalkFacts({ name, week }: { name: string; week: WeekLeft }) {
 			/>
 			<Fact
 				icon={{ android: "schedule", ios: "clock" }}
-				text={weekFact(week)}
-				warn={isLow(week)}
+				text={creditsFact(credits)}
+				warn={isLow(credits)}
 			/>
 		</View>
 	);
@@ -108,15 +114,13 @@ export function PaceLine({
 }
 
 export function Footnote({
-	week,
+	credits,
 	micAsk,
-	locked,
 	error,
 	onKept,
 }: {
-	week: WeekLeft;
+	credits: CreditsLeft;
 	micAsk: boolean;
-	locked: boolean;
 	error: string | null;
 	onKept: () => void;
 }) {
@@ -129,7 +133,7 @@ export function Footnote({
 	}
 	return (
 		<AppText center className={FOOT} color="subtle" variant="caption">
-			{footnoteLead(week, micAsk, locked)}
+			{footnoteLead(credits, micAsk)}
 			<AppText
 				accessibilityRole="link"
 				className={FOOT}

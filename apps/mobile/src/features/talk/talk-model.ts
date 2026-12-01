@@ -1,7 +1,11 @@
 import type { Resource } from "@xolace/backend/convex/lib/crisisResources";
 import type { VoiceSlug } from "@xolace/backend/convex/lib/voices";
 import { convexErrorCode } from "@/lib/convex-error-code";
-import { MIN_TALK_S, talkTimeLine, WEEKLY_TALK_S } from "@/lib/talk/talk-time";
+import {
+	TALK_CEILING_S,
+	talkTimeLine,
+	tooFewToTalk,
+} from "@/lib/talk/talk-time";
 import { TALK_CAST } from "@/lib/talk/voice-options";
 import { TALK_COPY } from "./copy";
 import type { Presence } from "./use-talk";
@@ -28,34 +32,31 @@ export function phaseOf(talk: TalkStatus, reopened: boolean): Phase {
 	return talk.connected ? "talk" : "connecting";
 }
 
-export type WeekLeft = number | null | undefined;
+/** The user's total credits (1 credit = 1 talk second); undefined while loading (#967). */
+export type CreditsLeft = number | undefined;
 
-export const isLow = (week: WeekLeft): boolean =>
-	week != null && week < MIN_TALK_S;
+export const isLow = (credits: CreditsLeft): boolean => tooFewToTalk(credits);
 
-export function weekFact(week: WeekLeft): string {
+export function creditsFact(credits: CreditsLeft): string {
 	const { facts } = TALK_COPY.start;
-	if (week == null || week >= WEEKLY_TALK_S) {
+	if (credits === undefined || credits >= TALK_CEILING_S) {
 		return facts.full;
 	}
-	if (week < MIN_TALK_S) {
+	if (isLow(credits)) {
 		return facts.none;
 	}
-	return facts.some(Math.floor(week / 60));
+	return facts.some(Math.floor(credits / 60));
 }
 
-export const keptTimeLine = (week: WeekLeft): string =>
-	(week == null ? null : talkTimeLine(week)) ?? TALK_COPY.kept.full;
+export const keptTimeLine = (credits: CreditsLeft): string =>
+	(credits === undefined ? null : talkTimeLine(credits)) ?? TALK_COPY.kept.full;
 
-export function footnoteLead(
-	week: WeekLeft,
-	micAsk: boolean,
-	locked = false
-): string {
-	if (locked) {
-		return TALK_COPY.start.footnote.locked;
-	}
-	if (isLow(week)) {
+/** Too few credits to start: the button offers "More talk time" instead (#967). */
+export const startLabel = (credits: CreditsLeft): string =>
+	isLow(credits) ? TALK_COPY.start.more : TALK_COPY.start.button;
+
+export function footnoteLead(credits: CreditsLeft, micAsk: boolean): string {
+	if (isLow(credits)) {
 		return TALK_COPY.start.footnote.low;
 	}
 	return micAsk ? TALK_COPY.start.footnote.mic : "";

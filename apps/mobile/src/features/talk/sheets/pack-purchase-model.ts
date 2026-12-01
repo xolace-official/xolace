@@ -1,0 +1,124 @@
+/**
+ * Buying a credit pack from the "More talk time" sheet (#968). The store
+ * says bought; the credits land when RevenueCat's webhook or the app's
+ * claim grants them, so the sheet waits for the credits the caller's packs
+ * have ever brought (`credits.packs.bought`) to reach what they were plus
+ * this pack: never the balance, which a settling talk or a refill also
+ * moves. Waiting too long reads "on its way", never an error; a cancel is
+ * silent.
+ */
+
+/** How long to show "processing" before "on its way". */
+export const PROCESSING_TIMEOUT_MS = 20_000;
+
+/**
+ * When to claim a bought pack, counted from the last claim: at once, then
+ * again while it hasn't arrived. Four claims stay inside the server's burst
+ * of 5 (`creditPackClaim`); past them RevenueCat's webhook still grants it.
+ */
+export const CLAIM_SCHEDULE_MS = [0, 3000, 10_000, 30_000] as const;
+
+/** Milliseconds before the next claim once `made` have been made; null when done. */
+export const claimDelay = (made: number): number | null =>
+	CLAIM_SCHEDULE_MS[made] ?? null;
+
+export type PackPurchase =
+	| { step: "idle" }
+	| { step: "buying"; packId: string }
+	/** Bought: waiting for pack credits granted, ever, to reach `target`. */
+	| { step: "processing"; packId: string; target: number }
+	| { step: "arrived"; packId: string }
+	/** Still waiting past the timeout: it can still arrive. */
+	| { step: "on-its-way"; packId: string; target: number };
+
+export type PackPurchaseEvent =
+	| { type: "buy"; packId: string }
+	| { type: "bought"; target: number }
+	| { type: "cancelled" }
+	| { type: "failed" }
+	/** Pack credits granted to the caller, ever. */
+	| { type: "granted"; total: number }
+	| { type: "timeout" };
+
+export const IDLE: PackPurchase = { step: "idle" };
+
+/** True while a purchase is under way: no second one starts. */
+export const isBusy = (state: PackPurchase) =>
+	state.step === "buying" || state.step === "processing";
+
+/** True while a bought pack's credits haven't arrived yet. */
+export const isWaiting = (
+	state: PackPurchase
+): state is Extract<PackPurchase, { target: number }> =>
+	state.step === "processing" || state.step === "on-its-way";
+
+/**
+ * What the caller's pack credits granted, ever, must reach for a new pack
+ * to have arrived. `outstanding` is the target of a pack bought earlier
+ * whose credits haven't landed; it outlives the sheet, so that pack's
+ * landing never reads as the new one's, even after a close and reopen.
+ */
+export const targetFor = (
+	granted: number,
+	credits: number,
+	outstanding: number | undefined
+): number => Math.max(granted, outstanding ?? 0) + credits;
+
+/** An outstanding target, or none once its credits have been granted. */
+export const outstandingAfter = (
+	outstanding: number | undefined,
+	granted: number
+): number | undefined =>
+	outstanding !== undefined && granted < outstanding ? outstanding : undefined;
+
+/** Each signed-in user's pending pack target, as kept on the device. */
+export type PendingTargets = Readonly<Record<string, number>>;
+
+/** Pending targets read back from storage: only whole, non-negative counts. */
+export function pendingTargetsFrom(stored: unknown): PendingTargets {
+	const targets =
+		typeof stored === "object" && stored !== null && "targets" in stored
+			? stored.targets
+			: null;
+	if (
+		typeof targets !== "object" ||
+		targets === null ||
+		Array.isArray(targets)
+	) {
+		return {};
+	}
+	return Object.fromEntries(
+		Object.entries(targets).filter(
+			(entry): entry is [string, number] =>
+				Number.isSafeInteger(entry[1]) && entry[1] >= 0
+		)
+	);
+}
+
+/** The next state; anything not expected in a state leaves it as it is. */
+export function packPurchase(
+	state: PackPurchase,
+	event: PackPurchaseEvent
+): PackPurchase {
+	switch (event.type) {
+		case "buy":
+			return isBusy(state) ? state : { packId: event.packId, step: "buying" };
+		case "bought":
+			return state.step === "buying"
+				? { packId: state.packId, step: "processing", target: event.target }
+				: state;
+		case "cancelled":
+		case "failed":
+			return state.step === "buying" ? IDLE : state;
+		case "granted":
+			return isWaiting(state) && event.total >= state.target
+				? { packId: state.packId, step: "arrived" }
+				: state;
+		case "timeout":
+			return state.step === "processing"
+				? { packId: state.packId, step: "on-its-way", target: state.target }
+				: state;
+		default:
+			return state;
+	}
+}

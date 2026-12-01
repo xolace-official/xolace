@@ -1,5 +1,8 @@
 import type { IconName } from "@/components/shared/icon";
 
+const talkMinutes = (n: number) =>
+	`${n} talk ${n === 1 ? "minute" : "minutes"}`;
+
 export const HOME_COPY = {
 	brand: "Xolace",
 	checking: "Checking…",
@@ -10,22 +13,25 @@ export const HOME_COPY = {
 	on: "On",
 	personal: "Personal",
 	plus: {
-		a11yFree:
-			"Xolace+. Talk it through out loud, keep the quotes that land, and more themes. See Xolace+.",
-		a11yPlus: (left: string | null) =>
-			["Xolace+, active.", left && `${left}.`, "Refills Monday."]
+		a11yFree: (credits: string | null) =>
+			[
+				"Xolace+. Talk it through out loud, keep the quotes that land, and more themes.",
+				credits && `${credits}.`,
+				"See Xolace+.",
+			]
 				.filter(Boolean)
 				.join(" "),
+		a11yPlus: (credits: string | null) =>
+			["Xolace+, active.", credits && `${credits}.`].filter(Boolean).join(" "),
 		active: "Active",
+		credits: (minutes: number, day: string) =>
+			`≈ ${talkMinutes(minutes)} · refills ${day}`,
+		creditsSpoken: (minutes: number, day: string) =>
+			`About ${talkMinutes(minutes)}, refills ${day}`,
 		cta: "See Xolace+",
 		freeLine:
 			"Talk it through out loud, keep the quotes that land, and more themes.",
-		left: (minutes: number) => `${minutes} min of talk left this week`,
-		leftSpoken: (minutes: number) =>
-			`${minutes} ${minutes === 1 ? "minute" : "minutes"} of talk left this week`,
 		name: "Xolace+",
-		refills: "Refills Monday",
-		weekly: "15 min a week",
 	},
 	preferences: "Preferences",
 	reopen: "Reopen to apply",

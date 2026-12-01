@@ -38,12 +38,7 @@ describe("row values", () => {
 });
 
 describe("plusCard", () => {
-	it("free: one line and the button, and a tap opens the paywall", () => {
-		expect(plusCard("free", null)).toMatchObject({
-			kind: "free",
-			opensPaywall: true,
-		});
-	});
+	const DEC_1 = "2026-12-01";
 
 	it("while Xolace+ loads: neither the offer nor the minutes, and a tap does nothing", () => {
 		expect(plusCard("loading", undefined)).toEqual({
@@ -51,43 +46,68 @@ describe("plusCard", () => {
 			kind: "loading",
 			opensPaywall: false,
 		});
-		expect(plusCard("loading", { secondsLeft: 60 }).kind).toBe("loading");
+		expect(plusCard("loading", { refillsOn: DEC_1, talkMinutes: 5 }).kind).toBe(
+			"loading"
+		);
 	});
 
-	it("Plus never opens the paywall, loaded or not", () => {
-		expect(plusCard("plus", { secondsLeft: 60 }).opensPaywall).toBe(false);
-		expect(plusCard("plus", undefined).opensPaywall).toBe(false);
-	});
-
-	it("Plus: minutes left and the bar", () => {
-		const card = plusCard("plus", { secondsLeft: 12 * 60 + 30 });
+	it("free: the offer and the credits, and a tap opens the paywall", () => {
+		const card = plusCard("free", { refillsOn: DEC_1, talkMinutes: 5 });
 		expect(card).toMatchObject({
-			fill: (12 * 60 + 30) / (15 * 60),
-			kind: "plus",
-			line: "12 min of talk left this week",
+			kind: "free",
+			line: "≈ 5 talk minutes · refills 1 Dec",
+			opensPaywall: true,
 		});
 		expect(card.a11y).toBe(
-			"Xolace+, active. 12 minutes of talk left this week. Refills Monday."
+			"Xolace+. Talk it through out loud, keep the quotes that land, and more themes. About 5 talk minutes, refills 1 December. See Xolace+."
 		);
 	});
 
-	it("Plus while talk time loads: no line, no bar", () => {
-		expect(plusCard("plus", undefined)).toMatchObject({
-			fill: null,
+	it("Plus: the credits and the refill date, and the card never opens the paywall", () => {
+		const card = plusCard("plus", { refillsOn: DEC_1, talkMinutes: 40 });
+		expect(card).toEqual({
+			a11y: "Xolace+, active. About 40 talk minutes, refills 1 December.",
+			kind: "plus",
+			line: "≈ 40 talk minutes · refills 1 Dec",
+			opensPaywall: false,
+		});
+	});
+
+	it("while the credits load: no line, never an empty or locked state", () => {
+		expect(plusCard("plus", undefined)).toEqual({
+			a11y: "Xolace+, active.",
+			kind: "plus",
+			line: null,
+			opensPaywall: false,
+		});
+		expect(plusCard("free", undefined)).toMatchObject({
+			kind: "free",
+			line: null,
+			opensPaywall: true,
+		});
+		expect(plusCard("free", undefined).a11y).toBe(
+			"Xolace+. Talk it through out loud, keep the quotes that land, and more themes. See Xolace+."
+		);
+	});
+
+	it("while a talk's charge settles: no line, never zero minutes (#974 review)", () => {
+		const settling = { refillsOn: DEC_1, settling: true, talkMinutes: 0 };
+		expect(plusCard("free", settling)).toMatchObject({
+			a11y: plusCard("free", undefined).a11y,
 			line: null,
 		});
-		expect(plusCard("plus", undefined).a11y).toBe(
-			"Xolace+, active. Refills Monday."
-		);
+		expect(plusCard("plus", settling)).toMatchObject({ line: null });
+		expect(
+			plusCard("plus", { ...settling, settling: false, talkMinutes: 3 })
+		).toMatchObject({ line: expect.stringContaining("3 talk minutes") });
 	});
 
-	it("clamps a top-up past the week and a negative balance", () => {
-		expect(plusCard("plus", { secondsLeft: 20 * 60 })).toMatchObject({
-			fill: 1,
-		});
-		expect(plusCard("plus", { secondsLeft: -5 })).toMatchObject({
-			fill: 0,
-			line: "0 min of talk left this week",
+	it("says one minute, and names the refill month", () => {
+		expect(
+			plusCard("plus", { refillsOn: "2027-01-01", talkMinutes: 1 })
+		).toMatchObject({
+			a11y: "Xolace+, active. About 1 talk minute, refills 1 January.",
+			line: "≈ 1 talk minute · refills 1 Jan",
 		});
 	});
 });
