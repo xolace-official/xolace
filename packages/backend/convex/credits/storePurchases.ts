@@ -14,7 +14,12 @@
  */
 const API = "https://api.revenuecat.com";
 const PAGE_SIZE = 100;
-// ponytail: 5 pages of 100 one-time purchases is far past any real customer.
+/**
+ * ponytail: 5 pages of 100 one-time purchases is far past any real customer.
+ * Past it the list is partial (read as complete): a purchase on a later page
+ * is never granted. If a real customer gets near it, look a webhook's
+ * transaction up by v2's purchase search instead of listing.
+ */
 const MAX_PAGES = 5;
 const NOT_FOUND = 404;
 
@@ -86,7 +91,8 @@ async function get(key: string, path: string): Promise<unknown> {
 }
 
 /**
- * Every one-time purchase RevenueCat holds for `appUserId`, each named by
+ * The one-time purchases RevenueCat holds for `appUserId` (up to
+ * `MAX_PAGES` pages of them), each named by
  * its store product identifier; none for a customer it doesn't know, and
  * none whose product it no longer has. Throws `StoreUnavailable` when the
  * keys are unset or RevenueCat fails, so a webhook can ask for a retry.

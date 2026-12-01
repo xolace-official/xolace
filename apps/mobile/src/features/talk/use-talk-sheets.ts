@@ -19,6 +19,7 @@ import {
 	isWaiting,
 	PROCESSING_TIMEOUT_MS,
 	packPurchase,
+	targetFor,
 } from "./sheets/pack-purchase-model";
 import type { TalkSheets } from "./talk-sheets-data";
 
@@ -79,7 +80,7 @@ function usePackSale() {
 		if (!pack || granted === undefined || isBusy(purchase)) {
 			return;
 		}
-		const target = granted + pack.credits;
+		const target = targetFor(purchase, granted, pack.credits);
 		dispatch({ packId, type: "buy" });
 		const result = await buyPack(pack.pkg);
 		if (result !== "bought") {
@@ -99,12 +100,15 @@ function usePackSale() {
 
 	return {
 		buy,
-		packs: packs.map(({ credits, id, minutes, price }) => ({
-			credits,
-			id,
-			minutes,
-			price,
-		})),
+		// None until what was granted before is known: arrival needs it.
+		packs: (granted === undefined ? [] : packs).map(
+			({ credits, id, minutes, price }) => ({
+				credits,
+				id,
+				minutes,
+				price,
+			})
+		),
 		purchase,
 	};
 }

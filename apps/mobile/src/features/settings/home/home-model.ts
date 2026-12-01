@@ -29,9 +29,13 @@ export function signInOf(providers: readonly string[]): SignIn {
 	return "email";
 }
 
-/** The user's credits for the card (`credits.balance.mine`); undefined while loading. */
+/**
+ * The user's credits for the card (`credits.balance.mine`); undefined while
+ * loading. `settling`: a talk's hold is out of the total until its charge
+ * lands, so the minutes aren't shown until then.
+ */
 export type CardCredits =
-	| { talkMinutes: number; refillsOn: string }
+	| { talkMinutes: number; refillsOn: string; settling?: boolean }
 	| undefined;
 
 export type PlusCard =
@@ -54,9 +58,9 @@ const LONG_DAY = new Intl.DateTimeFormat("en-GB", {
 const dayOf = (date: string, format: Intl.DateTimeFormat) =>
 	format.format(new Date(`${date}T00:00:00Z`));
 
-/** The credits line and its spoken form, or nulls while they load. */
+/** The credits line and its spoken form, or nulls while they load or settle. */
 function creditsLines(credits: CardCredits) {
-	if (!credits) {
+	if (!credits || credits.settling) {
 		return { line: null, spoken: null };
 	}
 	return {
@@ -74,7 +78,8 @@ function creditsLines(credits: CardCredits) {
 /**
  * The Settings Plus card (#966): every user's credits as talk minutes and
  * the refill date. While Plus status loads it is neutral (no offer, no
- * minutes); while the credits load it has no line, never an empty one.
+ * minutes); while the credits load or a talk's charge settles it has no
+ * line, never an empty one or a misleading zero.
  */
 export function plusCard(plus: PlusStatus, credits: CardCredits): PlusCard {
 	if (plus === "loading") {

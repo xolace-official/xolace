@@ -5,6 +5,7 @@
  */
 import {
 	TALK_MIN_TO_START as SHARED_MIN_TO_START,
+	CREDIT_PACKS as SHARED_PACKS,
 	TALK_CREDITS_PER_MINUTE as SHARED_PER_MINUTE,
 } from "../lib/shared";
 
@@ -28,13 +29,5 @@ export const TALK_MIN_TO_START = SHARED_MIN_TO_START;
 /** A call shorter than this many connected seconds costs nothing. */
 export const TALK_FREE_UNDER_S = 10;
 
-/**
- * The credit pack catalogue (#968): store product id → the credits its pack
- * grants. A product id names its credit count, never its price: prices live
- * in the stores. A product not listed here is never granted.
- */
-export const CREDIT_PACKS: Readonly<Record<string, number>> = {
-	xolace_credits_240: 240, // 4 talk minutes
-	xolace_credits_1200: 1200, // 20 talk minutes
-	xolace_credits_3600: 3600, // 60 talk minutes
-};
+/** The credit pack catalogue (#968). Lives in `lib/shared` so the app offers only these. */
+export const CREDIT_PACKS = SHARED_PACKS;

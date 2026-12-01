@@ -20,7 +20,7 @@ const offerings = (packages: PurchasesPackage[] | null) =>
 	}) as unknown as PurchasesOfferings;
 
 describe("credit packs from the credits offering (#968)", () => {
-	it("reads each pack's credits from its product id, smallest first", () => {
+	it("reads each pack's credits from the shared catalogue, smallest first", () => {
 		const packs = creditPacksFrom(
 			offerings([
 				pkg("xolace_credits_3600", "$12.99"),
@@ -52,6 +52,17 @@ describe("credit packs from the credits offering (#968)", () => {
 		expect(creditPacksFrom(null)).toEqual([]);
 		expect(creditPacksFrom(offerings(null))).toEqual([]);
 		expect(creditPacksFrom(offerings([]))).toEqual([]);
+	});
+
+	it("never offers a pack the server doesn't grant (#974 review)", () => {
+		expect(
+			creditPacksFrom(
+				offerings([
+					pkg("xolace_credits_600", "$2.49"),
+					pkg("xolace_credits_240", "$0.99"),
+				])
+			).map((p) => p.id)
+		).toEqual(["xolace_credits_240"]);
 	});
 
 	it("skips a product that doesn't name its credits", () => {

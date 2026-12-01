@@ -7,6 +7,7 @@ import {
 	isWaiting,
 	type PackPurchase,
 	packPurchase,
+	targetFor,
 } from "./pack-purchase-model";
 
 const PACK = "xolace_credits_240";
@@ -107,5 +108,43 @@ describe("claiming a bought pack until it arrives (#974 review)", () => {
 		expect(
 			isWaiting(packPurchase(onItsWay, { total: 540, type: "granted" }))
 		).toBe(false);
+	});
+});
+
+describe("a second pack bought while the first is on its way (#974 review)", () => {
+	it("waits for both packs' credits, so the first landing doesn't read as the second", () => {
+		const onItsWay = run(
+			{ packId: PACK, type: "buy" },
+			{ target: 540, type: "bought" },
+			{ type: "timeout" }
+		);
+		// 300 granted so far; the first pack's 240 hasn't landed.
+		const target = targetFor(onItsWay, 300, 240);
+		expect(target).toBe(780);
+		const second = run(
+			{ packId: PACK, type: "buy" },
+			{ target, type: "bought" }
+		);
+		expect(packPurchase(second, { total: 540, type: "granted" })).toBe(second);
+		expect(packPurchase(second, { total: 780, type: "granted" }).step).toBe(
+			"arrived"
+		);
+	});
+
+	it("counts from what was granted when nothing is outstanding", () => {
+		expect(targetFor(IDLE, 300, 240)).toBe(540);
+		const arrived = run(
+			{ packId: PACK, type: "buy" },
+			{ target: 540, type: "bought" },
+			{ total: 540, type: "granted" }
+		);
+		expect(targetFor(arrived, 540, 1200)).toBe(1740);
+		// Granted already past the old target: the grant is what counts.
+		const onItsWay = run(
+			{ packId: PACK, type: "buy" },
+			{ target: 540, type: "bought" },
+			{ type: "timeout" }
+		);
+		expect(targetFor(onItsWay, 600, 240)).toBe(840);
 	});
 });

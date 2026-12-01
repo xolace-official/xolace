@@ -91,6 +91,11 @@ describe("lib/shared, the values every client bundles", () => {
 			  "BRIDGE_ADDRESS_TERM_MAX_CHARS": 40,
 			  "BRIDGE_NAME_MAX_CHARS": 60,
 			  "COMPANION_FALLBACK_NAME": "Ember",
+			  "CREDIT_PACKS": {
+			    "xolace_credits_1200": 1200,
+			    "xolace_credits_240": 240,
+			    "xolace_credits_3600": 3600,
+			  },
 			  "CRISIS_RESOURCES_KIND": "crisis_resources",
 			  "DICTATION_BIT_RATE": 32000,
 			  "DICTATION_MAX_TAKE_MS": 180000,

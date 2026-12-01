@@ -52,6 +52,18 @@ export const isWaiting = (
 ): state is Extract<PackPurchase, { target: number }> =>
 	state.step === "processing" || state.step === "on-its-way";
 
+/**
+ * What the caller's pack credits granted, ever, must reach for a new pack
+ * to have arrived. A pack still on its way counts as granted, so its
+ * landing never reads as the new one's.
+ */
+export const targetFor = (
+	state: PackPurchase,
+	granted: number,
+	credits: number
+): number =>
+	(isWaiting(state) ? Math.max(granted, state.target) : granted) + credits;
+
 /** The next state; anything not expected in a state leaves it as it is. */
 export function packPurchase(
 	state: PackPurchase,

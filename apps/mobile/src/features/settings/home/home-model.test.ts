@@ -90,6 +90,18 @@ describe("plusCard", () => {
 		);
 	});
 
+	it("while a talk's charge settles: no line, never zero minutes (#974 review)", () => {
+		const settling = { refillsOn: DEC_1, settling: true, talkMinutes: 0 };
+		expect(plusCard("free", settling)).toMatchObject({
+			a11y: plusCard("free", undefined).a11y,
+			line: null,
+		});
+		expect(plusCard("plus", settling)).toMatchObject({ line: null });
+		expect(
+			plusCard("plus", { ...settling, settling: false, talkMinutes: 3 })
+		).toMatchObject({ line: expect.stringContaining("3 talk minutes") });
+	});
+
 	it("says one minute, and names the refill month", () => {
 		expect(
 			plusCard("plus", { refillsOn: "2027-01-01", talkMinutes: 1 })

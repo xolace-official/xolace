@@ -1,4 +1,4 @@
-import { TALK_CREDITS_PER_MINUTE } from "@xolace/backend/shared";
+import { CREDIT_PACKS, TALK_CREDITS_PER_MINUTE } from "@xolace/backend/shared";
 import type {
 	PurchasesOfferings,
 	PurchasesPackage,
@@ -6,9 +6,6 @@ import type {
 
 /** The RevenueCat offering that sells credit packs, apart from Plus's (#968). */
 const CREDITS_OFFERING = "credits";
-
-/** A pack's product id names its credits, never its price (#965). */
-const PACK_PRODUCT = /^xolace_credits_(\d+)$/;
 
 /** A credit pack for sale: its credits, the talk minutes they buy, the store's price. */
 export type CreditPack = {
@@ -23,7 +20,8 @@ export type CreditPack = {
 /**
  * The packs the `credits` offering sells, smallest first. Empty until that
  * offering exists (#972 creates it): the sheet then shows no packs, and no
- * error. A product that doesn't name its credits is left out.
+ * error. Only the server's catalogue is offered (`CREDIT_PACKS`): a product
+ * it doesn't grant is left out, so it can't be bought for nothing.
  */
 export function creditPacksFrom(
 	offerings: PurchasesOfferings | null
@@ -31,14 +29,13 @@ export function creditPacksFrom(
 	const packages = offerings?.all[CREDITS_OFFERING]?.availablePackages ?? [];
 	return packages
 		.flatMap((pkg) => {
-			const credits = Number(
-				PACK_PRODUCT.exec(pkg.product.identifier)?.[1] ?? 0
-			);
-			return credits > 0
+			const id = pkg.product.identifier;
+			const credits = Object.hasOwn(CREDIT_PACKS, id) ? CREDIT_PACKS[id] : 0;
+			return credits
 				? [
 						{
 							credits,
-							id: pkg.product.identifier,
+							id,
 							minutes: Math.floor(credits / TALK_CREDITS_PER_MINUTE),
 							pkg,
 							price: pkg.product.priceString,
