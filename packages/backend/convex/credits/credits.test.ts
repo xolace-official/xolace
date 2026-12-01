@@ -2,10 +2,12 @@
 /**
  * Credits behind talk (#973): the ledger rules the credits module owns, seen
  * through talk's functions. `talk/time.test.ts` covers the everyday path;
- * these pin the corners it doesn't. Failure modes: off Plus, `talk.time.left`
- * shows a number; a timezone moved west steps the period marker back, so the
- * same period refills twice; a talk that never connected, closed after the
- * period ends, gives last period's hold back into the new one.
+ * these pin the corners it doesn't. The period is the local month since
+ * #966 (`balance.test.ts` covers the allotment). Failure modes: off Plus,
+ * `talk.time.left` shows a number; a timezone moved west steps the period
+ * marker back, so the same period refills twice; a talk that never
+ * connected, closed after the period ends, gives last period's hold back
+ * into the new one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -31,8 +33,8 @@ vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
 // Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const WED = Date.UTC(2026, 9, 21, 12);
-// Monday 00:30 UTC: still Sunday evening (EDT) in New York.
-const NEXT_MON = Date.UTC(2026, 9, 26, 0, 30);
+// November 1, 00:30 UTC: still October 31 (EDT) in New York.
+const NEXT_MONTH = Date.UTC(2026, 10, 1, 0, 30);
 const HOUR = 60 * 60 * 1000;
 
 beforeEach(() => {
@@ -97,31 +99,31 @@ describe("credits behind talk (#973)", () => {
 		).toBeNull();
 	});
 
-	it("a timezone moved west never refills the same week twice", async () => {
+	it("a timezone moved west never refills the same month twice", async () => {
 		const user = await asNewUser();
-		vi.setSystemTime(NEXT_MON);
-		const a = await startTalk(user); // refills the UTC week of 10-26
+		vi.setSystemTime(NEXT_MONTH);
+		const a = await startTalk(user); // refills UTC's November
 		await settle(user, a, 600);
-		expect(await secondsLeft(user)).toBe(300);
+		expect(await secondsLeft(user)).toBe(1800);
 
-		// In New York it's still the week of 10-19: no refill, no step back.
+		// In New York it's still October: no refill, no step back.
 		await moveTo(user, "America/New_York");
 		const b = await startTalk(user);
 		await settle(user, b, 0);
-		expect(await secondsLeft(user)).toBe(300);
+		expect(await secondsLeft(user)).toBe(1800);
 
-		// New York's Monday is the week already refilled.
-		vi.setSystemTime(NEXT_MON + 5 * HOUR);
-		expect(await secondsLeft(user)).toBe(300);
+		// New York's November is the month already refilled.
+		vi.setSystemTime(NEXT_MONTH + 5 * HOUR);
+		expect(await secondsLeft(user)).toBe(1800);
 	});
 
-	it("a talk that never connected, closed after Monday, forfeits last week's hold", async () => {
+	it("a talk that never connected, closed after the 1st, forfeits last month's hold", async () => {
 		const user = await asNewUser();
-		const a = await startTalk(user); // holds all 900, never connects
-		vi.setSystemTime(NEXT_MON);
-		await startTalk(user); // refills the new week and holds it
-		expect(await secondsLeft(user)).toBe(0);
+		const a = await startTalk(user); // holds 900, never connects
+		vi.setSystemTime(NEXT_MONTH);
+		await startTalk(user); // refills the new month and holds 900 of it
+		expect(await secondsLeft(user)).toBe(1500);
 		await user.t.mutation(api.talk.session.end, { sessionId: a.sessionId });
-		expect(await secondsLeft(user)).toBe(0);
+		expect(await secondsLeft(user)).toBe(1500);
 	});
 });

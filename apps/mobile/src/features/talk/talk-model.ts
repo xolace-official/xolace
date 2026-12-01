@@ -1,7 +1,7 @@
 import type { Resource } from "@xolace/backend/convex/lib/crisisResources";
 import type { VoiceSlug } from "@xolace/backend/convex/lib/voices";
 import { convexErrorCode } from "@/lib/convex-error-code";
-import { MIN_TALK_S, talkTimeLine, WEEKLY_TALK_S } from "@/lib/talk/talk-time";
+import { MIN_TALK_S, TALK_CEILING_S, talkTimeLine } from "@/lib/talk/talk-time";
 import { TALK_CAST } from "@/lib/talk/voice-options";
 import { TALK_COPY } from "./copy";
 import type { Presence } from "./use-talk";
@@ -35,7 +35,7 @@ export const isLow = (week: WeekLeft): boolean =>
 
 export function weekFact(week: WeekLeft): string {
 	const { facts } = TALK_COPY.start;
-	if (week == null || week >= WEEKLY_TALK_S) {
+	if (week == null || week >= TALK_CEILING_S) {
 		return facts.full;
 	}
 	if (week < MIN_TALK_S) {

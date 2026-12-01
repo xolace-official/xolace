@@ -60,9 +60,9 @@ export const TALK_COPY = {
 			ai: (name: string) => `${name} is an AI, part of Xolace.`,
 			full: "Up to 15 minutes. End whenever you like.",
 			kept: "Kept as text with your reflections. No recording.",
-			none: "Not enough talk time left this week. More on Monday.",
+			none: "Not enough talk time left this month. More on the 1st.",
 			some: (minutes: number) =>
-				`About ${minutes} minutes left this week. End whenever you like.`,
+				`About ${minutes} minutes left this month. End whenever you like.`,
 		},
 		footnote: {
 			kept: "What’s kept",
@@ -83,7 +83,7 @@ export const TALK_COPY = {
 			`Pace ${pace}, Directness ${directness}`,
 		resets: TALK_TIME_RESETS,
 		sub: "Speak or type. When you finish, the talk becomes your mirror.",
-		timeUsed: `There isn't enough talk time left this week. ${TALK_TIME_RESETS}.`,
+		timeUsed: `There isn't enough talk time left this month. ${TALK_TIME_RESETS}.`,
 		title: (name: string) => `Talk it through\nwith ${name}`,
 		unlock: "Unlock with Xolace+",
 		unlockHint: "Shows Xolace+",

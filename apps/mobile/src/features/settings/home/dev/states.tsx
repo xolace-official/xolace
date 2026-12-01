@@ -34,7 +34,7 @@ export const devStates: readonly DevState[] = [
 		id: "home-loading",
 		options: OPTIONS,
 		Screen: () => <FixtureHome state={HOME_LOADING} />,
-		title: "Settings while preferences and talk time load",
+		title: "Settings while preferences and credits load",
 	},
 	{
 		id: "home-plus-loading",

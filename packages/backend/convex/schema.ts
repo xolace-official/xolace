@@ -947,6 +947,10 @@ export default defineSchema({
 
 		// --- Timestamps ---
 		createdAt: v.number(),
+		// The local month ("YYYY-MM") whose allotted credits were last refilled
+		// (#966). Lazily, at the person's next credits read or write; never
+		// stepped back when the timezone moves west.
+		creditsMonthOf: v.optional(v.string()),
 
 		// --- Cognition Layer: semantic memory pointer ---
 		// Current semantic profile version (row in semantic_profiles).
@@ -1065,8 +1069,11 @@ export default defineSchema({
 		// (convex/streaks/milestones.ts), capped at SAVER_CAP. Spent by an
 		// explicit revive (convex/streaks/revive.ts). Optional — reads as `?? 0`.
 		streakSavers: v.optional(v.number()),
-		// The local Monday ("YYYY-MM-DD") of the week whose talk time was last
-		// topped up (#596). Lazily, at the person's next talk-time read or start.
+		/**
+		 * @deprecated Weekly talk time's marker (#596), unused since credits
+		 * refill monthly (#966); `creditsMonthOf` replaced it.
+		 */
+		// DEPRECATED(remove-after: data): nothing reads or writes it; drop once no row carries it (DEPRECATIONS.md).
 		talkWeekOf: v.optional(v.string()),
 
 		// When the user typically processes. Learned from

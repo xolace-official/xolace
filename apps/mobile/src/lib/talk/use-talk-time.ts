@@ -1,7 +1,7 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useEffect, useState } from "react";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import { WEEKLY_TALK_S } from "@/lib/talk/talk-time";
+import { TALK_CEILING_S } from "@/lib/talk/talk-time";
 import { useTimeLeft } from "@/lib/talk/use-time-left";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -18,7 +18,7 @@ export function useTalkTime(enabled = true) {
 		return () => clearTimeout(id);
 	}, [expired]);
 	if (time && expired) {
-		return { secondsLeft: WEEKLY_TALK_S, settling: false };
+		return { secondsLeft: TALK_CEILING_S, settling: false };
 	}
 	return time;
 }

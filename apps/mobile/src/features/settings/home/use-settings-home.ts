@@ -21,7 +21,7 @@ import type { SettingsHome } from "@/features/settings/home/settings-home-data";
 import { shownTone } from "@/features/settings/mirror/mirror-model";
 import { usePlacedWidget } from "@/features/settings/widget/use-placed-widget";
 import { widgetRowValue } from "@/features/settings/widget/widget-setup-model";
-import { useTalkTime } from "@/lib/talk/use-talk-time";
+import { useCredits } from "@/lib/credits/use-credits";
 import { useAppStore } from "@/store/store";
 
 const UPDATES_ENABLED = Updates.isEnabled && !__DEV__;
@@ -81,8 +81,8 @@ function useUpdateCheck() {
 export function useSettingsHome(): SettingsHome {
 	const preferences = useQuery(api.preferences.get);
 	const { user } = useUser();
-	const { status, isPlus } = usePlusEntitlement();
-	const time = useTalkTime(isPlus);
+	const { status } = usePlusEntitlement();
+	const credits = useCredits();
 	const openPaywall = usePaywall((s) => s.open);
 	const theme = useAppStore((s) => s.theme);
 	const update = useUpdateCheck();
@@ -106,7 +106,7 @@ export function useSettingsHome(): SettingsHome {
 		state: {
 			mode: modeLabel(theme),
 			notifications: notificationsLabel(preferences?.notifications?.enabled),
-			plus: plusCard(status, time),
+			plus: plusCard(status, credits),
 			signIn,
 			tone: toneLabel(
 				preferences?.mirrorTone && shownTone(preferences.mirrorTone, status)

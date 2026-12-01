@@ -147,7 +147,7 @@ async function talkToMirror(user: SeededUser) {
 			state: "mirror_delivered",
 		})
 	);
-	expect(await secondsLeft(user)).toBe(600);
+	expect(await secondsLeft(user)).toBe(2100);
 	return sessionId;
 }
 
@@ -193,7 +193,7 @@ describe("talk.reopen.start (#604)", () => {
 			...key(),
 		});
 		expect(talkKey).toMatch(/^\d+\.300\.r/);
-		expect(await secondsLeft(user)).toBe(300);
+		expect(await secondsLeft(user)).toBe(1800);
 		expect((await session(user, sessionId))?.talkMemory).toContain(
 			"Them: Work is too much."
 		);
@@ -237,9 +237,9 @@ describe("talk.reopen.start (#604)", () => {
 
 		// Its webhook settles its own reservation; a redelivery of the first changes nothing.
 		await webhook(user, "conv_2", 120, { sessionId, talkKey });
-		expect(await secondsLeft(user)).toBe(480);
+		expect(await secondsLeft(user)).toBe(1980);
 		await webhook(user, "conv_1", 300, { sessionId, talkKey: "1.900.stale" });
-		expect(await secondsLeft(user)).toBe(480);
+		expect(await secondsLeft(user)).toBe(1980);
 		const deleted = fetchMock.mock.calls
 			.map(([url]) => String(url))
 			.filter((u) => u.includes("/conversations/"));
@@ -268,7 +268,7 @@ describe("talk.reopen.start (#604)", () => {
 		const back = await session(user, sessionId);
 		expect(back?.state).toBe("mirror_delivered");
 		expect(back?.mirrorAudioStorageId).toBeDefined();
-		expect(await secondsLeft(user)).toBe(600);
+		expect(await secondsLeft(user)).toBe(2100);
 	});
 
 	it("only reopens from the mirror, and not under 3 min left", async () => {
@@ -283,16 +283,25 @@ describe("talk.reopen.start (#604)", () => {
 
 		const other = await asNewUser(2, user.root);
 		const mirrored = await talkToMirror(other);
-		// 10 min left; a second talk of 8 leaves 2.
-		const { sessionId: second, talkKey } = await other.t.mutation(
-			internal.talk.session.start,
-			key()
-		);
-		await other.t.mutation(api.talk.session.attachConversation, {
-			conversationId: "conv_3",
-			sessionId: second,
-		});
-		await webhook(other, "conv_3", 480, { sessionId: second, talkKey });
+		// 35 min left; talks of 15, 15 and 3 leave 2.
+		for (const [conversationId, durationS] of [
+			["conv_3", 900],
+			["conv_4", 900],
+			["conv_5", 180],
+		] as const) {
+			const { sessionId: next, talkKey } = await other.t.mutation(
+				internal.talk.session.start,
+				key()
+			);
+			await other.t.mutation(api.talk.session.attachConversation, {
+				conversationId,
+				sessionId: next,
+			});
+			await webhook(other, conversationId, durationS, {
+				sessionId: next,
+				talkKey,
+			});
+		}
 		expect(await secondsLeft(other)).toBe(120);
 		await expect(
 			other.t.mutation(internal.talk.reopen.start, {

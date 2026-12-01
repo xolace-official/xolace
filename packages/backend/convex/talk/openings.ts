@@ -9,7 +9,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { hold, refill, releaseHold } from "../credits/credits";
 import { mintTalkKey, REOPEN_CEILING_MS, TALK_CEILING_MS } from "./clock";
 
-/** One talk's ceiling, before what's left of the week limits it. */
+/** One talk's ceiling, before the credits left limit it. */
 const TALK_CEILING_S = TALK_CEILING_MS / 1000;
 const REOPEN_CEILING_S = REOPEN_CEILING_MS / 1000;
 /** Under this, a talk isn't offered. */

@@ -1,6 +1,5 @@
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import { HOME_COPY as C } from "@/features/settings/home/copy";
-import { WEEKLY_TALK_S } from "@/lib/talk/talk-time";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -30,42 +29,70 @@ export function signInOf(providers: readonly string[]): SignIn {
 	return "email";
 }
 
-export type TalkTime = { secondsLeft: number } | null | undefined;
+/** The user's credits for the card (`credits.balance.mine`); undefined while loading. */
+export type CardCredits =
+	| { talkMinutes: number; refillsOn: string }
+	| undefined;
 
 export type PlusCard =
 	| { kind: "loading"; a11y: string; opensPaywall: false }
-	| { kind: "free"; a11y: string; opensPaywall: true }
-	| {
-			kind: "plus";
-			opensPaywall: false;
-			line: string | null;
-			fill: number | null;
-			a11y: string;
-	  };
+	| { kind: "free"; a11y: string; opensPaywall: true; line: string | null }
+	| { kind: "plus"; a11y: string; opensPaywall: false; line: string | null };
 
-export function plusCard(plus: PlusStatus, time: TalkTime): PlusCard {
+const SHORT_DAY = new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "short",
+	timeZone: "UTC",
+});
+const LONG_DAY = new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "long",
+	timeZone: "UTC",
+});
+
+/** "1 Dec" / "1 December" for a local date ("YYYY-MM-DD"): read as UTC, so no timezone shifts it. */
+const dayOf = (date: string, format: Intl.DateTimeFormat) =>
+	format.format(new Date(`${date}T00:00:00Z`));
+
+/** The credits line and its spoken form, or nulls while they load. */
+function creditsLines(credits: CardCredits) {
+	if (!credits) {
+		return { line: null, spoken: null };
+	}
+	return {
+		line: C.plus.credits(
+			credits.talkMinutes,
+			dayOf(credits.refillsOn, SHORT_DAY)
+		),
+		spoken: C.plus.creditsSpoken(
+			credits.talkMinutes,
+			dayOf(credits.refillsOn, LONG_DAY)
+		),
+	};
+}
+
+/**
+ * The Settings Plus card (#966): every user's credits as talk minutes and
+ * the refill date. While Plus status loads it is neutral (no offer, no
+ * minutes); while the credits load it has no line, never an empty one.
+ */
+export function plusCard(plus: PlusStatus, credits: CardCredits): PlusCard {
 	if (plus === "loading") {
 		return { a11y: C.plus.name, kind: "loading", opensPaywall: false };
 	}
+	const { line, spoken } = creditsLines(credits);
 	if (plus === "free") {
-		return { a11y: C.plus.a11yFree, kind: "free", opensPaywall: true };
-	}
-	if (!time) {
 		return {
-			a11y: C.plus.a11yPlus(null),
-			fill: null,
-			kind: "plus",
-			line: null,
-			opensPaywall: false,
+			a11y: C.plus.a11yFree(spoken),
+			kind: "free",
+			line,
+			opensPaywall: true,
 		};
 	}
-	const seconds = Math.max(0, Math.min(time.secondsLeft, WEEKLY_TALK_S));
-	const minutes = Math.floor(seconds / 60);
 	return {
-		a11y: C.plus.a11yPlus(C.plus.leftSpoken(minutes)),
-		fill: seconds / WEEKLY_TALK_S,
+		a11y: C.plus.a11yPlus(spoken),
 		kind: "plus",
-		line: C.plus.left(minutes),
+		line,
 		opensPaywall: false,
 	};
 }

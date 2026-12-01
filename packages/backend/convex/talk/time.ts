@@ -1,8 +1,8 @@
 /**
- * Weekly talk time (#596, decided in #582): 15 min a week for all of Plus,
- * topped up to on the person's local Monday. Talk time is credits
- * (1 credit = 1 s), and every ledger read and write goes through
- * credits/credits.ts, which also holds the period and forfeit rules.
+ * Talk time (#596): credits (1 credit = 1 s), refilled monthly to the
+ * allotment since #966 (was 15 min a week, #582). Every ledger read and
+ * write goes through credits/credits.ts, which also holds the period and
+ * forfeit rules.
  *
  * A talk holds its ceiling at start, then the post-call webhook charges
  * the connected duration ElevenLabs reports and gives the rest back. Holds
@@ -28,11 +28,14 @@ const ALERT_AFTER_S = 16 * 60;
 const BATCH = 100;
 
 /**
- * Minutes for the door, consent card, mirror and settings. Null off Plus.
- * `now` comes from the client (a query must not read the clock) and is
- * re-sent once `resetsAt`, when this answer's week ends in the profile's
- * timezone, has passed. Display only: every write tops up on the server's
- * clock. `week` is that Monday, kept for the shipped UI.
+ * Seconds for the door, consent card, mirror and settings of builds before
+ * #966; new builds read `credits.balance.mine`. Null off Plus (until #967).
+ * Contract kept for shipped builds (store-gap): `secondsLeft` is the credit
+ * balance, which can now exceed the old weekly 900; `resetsAt` is the next
+ * monthly refill in the profile's timezone. `now` comes from the client (a
+ * query must not read the clock) and is re-sent once `resetsAt` has passed.
+ * Display only: every write refills on the server's clock. `week` is the
+ * period's first day ("YYYY-MM-01"), kept for its type; no shipped UI reads it.
  * `settling`: a talk has ended but its charge hasn't landed, so the number is
  * low for now.
  */

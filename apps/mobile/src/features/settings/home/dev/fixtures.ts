@@ -10,12 +10,12 @@ export const HOME_ACTIONS: SettingsHome["actions"] = {
 	openWhatsNew: ignore,
 };
 
-const TWELVE_MINUTES = 12 * 60;
+const REFILLS_ON = "2026-12-01";
 
 export const HOME_PLUS: SettingsHome["state"] = {
 	mode: "System",
 	notifications: "On",
-	plus: plusCard("plus", { secondsLeft: TWELVE_MINUTES }),
+	plus: plusCard("plus", { refillsOn: REFILLS_ON, talkMinutes: 32 }),
 	signIn: "Apple",
 	tone: "Gentle",
 	update: { label: "Check for updates", value: "" },
@@ -25,7 +25,7 @@ export const HOME_PLUS: SettingsHome["state"] = {
 
 export const HOME_FREE: SettingsHome["state"] = {
 	...HOME_PLUS,
-	plus: plusCard("free", null),
+	plus: plusCard("free", { refillsOn: REFILLS_ON, talkMinutes: 5 }),
 };
 
 export const HOME_UPDATED: SettingsHome["state"] = {

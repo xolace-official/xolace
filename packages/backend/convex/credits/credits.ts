@@ -2,12 +2,16 @@
  * Credits (#973; designed in #965, ADR 0006): the one way into the `convex-credits` ledger.
  * 1 credit = 1 talk second; the owner is the emotional profile. Nothing else
  * imports the component, so the buckets, the period and the hold lifecycle
- * can change here without touching callers.
+ * can change here without touching callers. Prices and allotments: ./config.
  *
- * Today there is one bucket, the component's default account, which becomes
- * **allotted credits**. It refills lazily to the allotment (15 min, Plus
- * only) on the first read or write of a new period, the person's local week
- * from Monday. Every write refills first.
+ * Today there is one bucket, the component's default account: **allotted
+ * credits**. They refill lazily to the allotment for the user's current tier
+ * (free or Plus) on the first read or write of a new period, the user's
+ * local calendar month (#966): what was left doesn't carry over, so a
+ * leftover above the allotment is forfeited too. Every write refills
+ * first. Plus starting tops them up to the Plus allotment at once; Plus
+ * ending clamps them to the free one, and so does a hold giving credits
+ * back to a free user.
  *
  * A **hold** sets credits aside for one feature use (today a talk opening)
  * and is recorded as a `talk_charges` row. It is later settled to what was
@@ -24,29 +28,59 @@ import { Credits } from "@clipin/convex-credits";
 import { components } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { dayStartMs, localDayKey, shiftDayKey } from "../streaks/activityLog";
+import { hasPremium } from "../lib/premium";
+import { dayStartMs, localDayKey } from "../streaks/activityLog";
 import { profileTimezone } from "../streaks/state";
+import { FREE_ALLOTMENT, PLUS_ALLOTMENT } from "./config";
 
 const ledger = new Credits(components.credits);
 
-/** What a week's refill tops the balance up to. #966 makes it monthly. */
-const WEEKLY_ALLOTMENT = 15 * 60;
-const DAYS_PER_WEEK = 7;
 // ponytail: a person has one or two open talks at most; 20 is generous.
 const MAX_OPEN_HOLDS = 20;
+/** UTC+14: where a month starts first, so no refill of it can be earlier. */
+const EARLIEST_TIMEZONE = "Pacific/Kiritimati";
 
 /** A hold: credits set aside for one feature use, until settled or released. */
 export type Hold = Doc<"talk_charges">;
 type ProfileId = Id<"emotional_profiles">;
+type Profile = Doc<"emotional_profiles">;
 
-/** The local Monday ("YYYY-MM-DD") of the week `now` falls in. */
-function weekOf(now: number, timezone: string): string {
-	const day = new Date(`${localDayKey(now, timezone)}T00:00:00Z`);
-	// getUTCDay() is 0 on Sunday; Monday is the week's first day.
-	day.setUTCDate(
-		day.getUTCDate() - ((day.getUTCDay() + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK)
-	);
-	return day.toISOString().slice(0, 10);
+/** "YYYY-MM" is the first 7 characters of a "YYYY-MM-DD" date. */
+const MONTH_KEY_LENGTH = 7;
+
+/** The month ("YYYY-MM") after `month`. */
+function nextMonth(month: string): string {
+	const [year, oneBased] = month.split("-").map(Number);
+	// Date.UTC's month is 0-based, so the 1-based month is already the next one.
+	const next = new Date(Date.UTC(year, oneBased, 1));
+	return next.toISOString().slice(0, MONTH_KEY_LENGTH);
+}
+
+/**
+ * The current period: the local month `now` falls in, or the marker's if
+ * that is later (a timezone moved west never steps back into a month
+ * already refilled). Its name, when it started, and the next refill.
+ */
+async function periodAt(ctx: QueryCtx, profile: Profile, now: number) {
+	const timezone = await profileTimezone(ctx, profile);
+	const local = localDayKey(now, timezone).slice(0, MONTH_KEY_LENGTH);
+	const marked = profile.creditsMonthOf;
+	const ahead = marked !== undefined && marked > local;
+	const month = ahead ? marked : local;
+	const refillsOn = `${nextMonth(month)}-01`;
+	return {
+		month,
+		// Ahead, the marker's month hasn't begun here yet but was refilled
+		// elsewhere: its start is the earliest anywhere, not one still to come.
+		periodStart: dayStartMs(
+			`${month}-01`,
+			ahead ? EARLIEST_TIMEZONE : timezone
+		),
+		/** True once this period's allotment has been refilled. */
+		refilled: marked !== undefined && marked >= local,
+		refillsAt: dayStartMs(refillsOn, timezone),
+		refillsOn,
+	};
 }
 
 function openHolds(ctx: QueryCtx, profileId: ProfileId) {
@@ -58,45 +92,102 @@ function openHolds(ctx: QueryCtx, profileId: ProfileId) {
 		.take(MAX_OPEN_HOLDS);
 }
 
-/** The ledger balance and what a refill at `now` would add to it. */
-async function creditsAt(
+/** What this period's open holds have set aside: they count toward the allotment. */
+async function heldSince(
 	ctx: QueryCtx,
-	profile: Doc<"emotional_profiles">,
-	now: number
+	profileId: ProfileId,
+	periodStart: number
 ) {
-	const balance = await ledger.balance(ctx, { owner: profile._id });
-	const timezone = await profileTimezone(ctx, profile);
-	const period = weekOf(now, timezone);
-	const periodStart = dayStartMs(period, timezone);
-	const refillsAt = dayStartMs(shiftDayKey(period, DAYS_PER_WEEK), timezone);
-	if (profile.talkWeekOf && profile.talkWeekOf >= period) {
-		return { balance, period, periodStart, refill: 0, refillsAt };
-	}
-	// This period's holds are already out of the balance, so they count
-	// toward the allotment. Earlier ones don't: their leftover is forfeited.
-	const held = (await openHolds(ctx, profile._id))
+	return (await openHolds(ctx, profileId))
 		.filter((r) => r.startedAt >= periodStart)
 		.reduce((s, r) => s + r.reserved, 0);
-	return {
-		balance,
-		period,
-		periodStart,
-		refill: Math.max(0, WEEKLY_ALLOTMENT - (balance + held)),
-		refillsAt,
-	};
+}
+
+const allotmentFor = async (ctx: QueryCtx, profile: Profile) =>
+	(await hasPremium(ctx, profile)) ? PLUS_ALLOTMENT : FREE_ALLOTMENT;
+
+/**
+ * How far `balance` is from `allotment`, counting this period's open holds:
+ * positive to top up, negative to forfeit (never more than the balance).
+ */
+const gapTo = (allotment: number, balance: number, held: number) =>
+	Math.max(-balance, allotment - (balance + held));
+
+/** The ledger balance and what a refill at `now` would change it by. */
+async function creditsAt(ctx: QueryCtx, profile: Profile, now: number) {
+	const balance = await ledger.balance(ctx, { owner: profile._id });
+	const period = await periodAt(ctx, profile, now);
+	if (period.refilled) {
+		return { ...period, balance, change: 0 };
+	}
+	const held = await heldSince(ctx, profile._id, period.periodStart);
+	const allotment = await allotmentFor(ctx, profile);
+	return { ...period, balance, change: gapTo(allotment, balance, held) };
+}
+
+/** Takes `amount` credits away: the component has no debit, so a reserve completed at once. */
+async function forfeit(
+	ctx: MutationCtx,
+	use: {
+		profileId: ProfileId;
+		amount: number;
+		key: string;
+		reason: string;
+		reference: string;
+	}
+) {
+	const { chargeId } = await ledger.reserve(ctx, {
+		amount: use.amount,
+		key: `${use.key}:reserve`,
+		owner: use.profileId,
+		reason: use.reason,
+		reference: use.reference,
+	});
+	await ledger.complete(ctx, { chargeId, key: `${use.key}:complete` });
+}
+
+/**
+ * Drops a free user's allotted credits to the free allotment if above it,
+ * this period's open holds counted (they're left alone). Re-checks Plus, so
+ * nothing changes while Plus is still active.
+ */
+async function clampToFree(
+	ctx: MutationCtx,
+	profile: Profile,
+	periodStart: number,
+	key: string,
+	reason: string
+) {
+	if (await hasPremium(ctx, profile)) {
+		return;
+	}
+	const balance = await ledger.balance(ctx, { owner: profile._id });
+	const held = await heldSince(ctx, profile._id, periodStart);
+	const gap = gapTo(FREE_ALLOTMENT, balance, held);
+	if (gap < 0) {
+		await forfeit(ctx, {
+			amount: -gap,
+			key,
+			profileId: profile._id,
+			reason,
+			reference: key,
+		});
+	}
 }
 
 /**
  * A user's credits as the next write will see them, refill included.
- * Read-only. `period` names the current period (today its local Monday);
- * `settling` is true while a hold's use has ended but it isn't settled yet.
+ * Read-only. `period` names the current period (its local first day,
+ * "YYYY-MM-01"); `refillsAt` / `refillsOn` are the next refill's instant and
+ * local date; `settling` is true while a hold's use has ended but it isn't
+ * settled yet.
  */
 export async function readCredits(
 	ctx: QueryCtx,
-	profile: Doc<"emotional_profiles">,
+	profile: Profile,
 	now: number
 ) {
-	const { balance, period, refill, refillsAt } = await creditsAt(
+	const { balance, change, month, refillsAt, refillsOn } = await creditsAt(
 		ctx,
 		profile,
 		now
@@ -105,12 +196,19 @@ export async function readCredits(
 	const settling = (await openHolds(ctx, profile._id)).some(
 		(r) => r.endedAt !== undefined
 	);
-	return { balance: balance + refill, period, refillsAt, settling };
+	return {
+		balance: balance + change,
+		period: `${month}-01`,
+		refillsAt,
+		refillsOn,
+		settling,
+	};
 }
 
 /**
- * Refills allotted credits if a new period has begun, once per period.
- * Returns the balance after it and the start of the current period.
+ * Refills allotted credits to the allotment if a new period has begun, once
+ * per period: tops up, or forfeits a leftover above it. Returns the balance
+ * after it and the current period.
  */
 export async function refill(
 	ctx: MutationCtx,
@@ -119,28 +217,77 @@ export async function refill(
 ) {
 	const profile = await ctx.db.get("emotional_profiles", profileId);
 	if (!profile) {
-		return { balance: 0, periodStart: now };
+		return { balance: 0, month: "", periodStart: now };
 	}
 	const at = await creditsAt(ctx, profile, now);
-	if (at.refill > 0) {
+	const key = `credits:${profileId}:month:${at.month}`;
+	if (at.change > 0) {
 		await ledger.grant(ctx, {
-			amount: at.refill,
-			key: `talk:${profileId}:week:${at.period}`,
+			amount: at.change,
+			key,
 			owner: profileId,
-			reason: "weekly talk time",
-			reference: at.period,
+			reason: "monthly allotment",
+			reference: at.month,
+		});
+	} else if (at.change < 0) {
+		await forfeit(ctx, {
+			amount: -at.change,
+			key: `${key}:over-allotment`,
+			profileId,
+			reason: "monthly allotment",
+			reference: at.month,
 		});
 	}
-	// A timezone moved west can read an earlier period: never step back.
-	if (!profile.talkWeekOf || profile.talkWeekOf < at.period) {
+	if (!at.refilled) {
 		await ctx.db.patch("emotional_profiles", profileId, {
-			talkWeekOf: at.period,
+			creditsMonthOf: at.month,
 		});
 	}
 	return {
-		balance: at.balance + at.refill,
+		balance: at.balance + at.change,
+		month: at.month,
 		periodStart: at.periodStart,
 	};
+}
+
+/**
+ * Plus started or ended (#966). Started: allotted credits top up to the
+ * Plus allotment now. Ended (a lapse or a refund): they drop to the free
+ * allotment if above it. Both refill first and re-check Plus, so a hook
+ * that doesn't match the entitlement changes nothing; this period's open
+ * holds count toward the allotment and are left alone. Each change has its
+ * own key, so a second change in the same month still lands.
+ */
+export async function applyPlusChange(
+	ctx: MutationCtx,
+	profileId: ProfileId,
+	change: "started" | "ended",
+	now: number
+) {
+	const profile = await ctx.db.get("emotional_profiles", profileId);
+	if (!profile) {
+		return;
+	}
+	const { balance, month, periodStart } = await refill(ctx, profileId, now);
+	const key = `credits:${profileId}:month:${month}:plus-${change}:${now}`;
+	if (change === "ended") {
+		await clampToFree(ctx, profile, periodStart, key, "Plus ended");
+		return;
+	}
+	if (!(await hasPremium(ctx, profile))) {
+		return;
+	}
+	const held = await heldSince(ctx, profileId, periodStart);
+	const topUp = gapTo(PLUS_ALLOTMENT, balance, held);
+	if (topUp > 0) {
+		await ledger.grant(ctx, {
+			amount: topUp,
+			key,
+			owner: profileId,
+			reason: "Plus started",
+			reference: month,
+		});
+	}
 }
 
 /**
@@ -181,13 +328,38 @@ const keyOf = (row: Hold, step: string) =>
 		? `talk:${row.sessionId}:${row.talkKey}:${step}`
 		: `talk:${row.sessionId}:${step}`;
 
+/**
+ * A hold gave credits back: if Plus ended while it was open, they mustn't
+ * lift a free user past the free allotment.
+ */
+async function clampAfterGiveBack(
+	ctx: MutationCtx,
+	row: Hold,
+	periodStart: number
+) {
+	const profile = await ctx.db.get(
+		"emotional_profiles",
+		row.emotionalProfileId
+	);
+	if (profile) {
+		await clampToFree(
+			ctx,
+			profile,
+			periodStart,
+			keyOf(row, "clamp"),
+			"Plus ended"
+		);
+	}
+}
+
 /** Gives a hold back, or charges it in full if it's from an earlier period. */
 async function releaseOrForfeit(
 	ctx: MutationCtx,
 	row: Hold,
 	periodStart: number
 ) {
-	if (row.startedAt < periodStart) {
+	const earlier = row.startedAt < periodStart;
+	if (earlier) {
 		await ledger.complete(ctx, {
 			chargeId: row.chargeId,
 			key: keyOf(row, "complete"),
@@ -199,6 +371,9 @@ async function releaseOrForfeit(
 		});
 	}
 	await ctx.db.delete("talk_charges", row._id);
+	if (!earlier) {
+		await clampAfterGiveBack(ctx, row, periodStart);
+	}
 }
 
 /**
@@ -231,6 +406,9 @@ export async function settleHold(
 		});
 	}
 	await ctx.db.delete("talk_charges", row._id);
+	if (row.reserved > charged) {
+		await clampAfterGiveBack(ctx, row, periodStart);
+	}
 }
 
 /**
@@ -243,10 +421,8 @@ export async function releaseHold(ctx: MutationCtx, row: Hold, now: number) {
 		"emotional_profiles",
 		row.emotionalProfileId
 	);
-	let periodStart = now;
-	if (profile) {
-		const timezone = await profileTimezone(ctx, profile);
-		periodStart = dayStartMs(weekOf(now, timezone), timezone);
-	}
+	const periodStart = profile
+		? (await periodAt(ctx, profile, now)).periodStart
+		: now;
 	await releaseOrForfeit(ctx, row, periodStart);
 }

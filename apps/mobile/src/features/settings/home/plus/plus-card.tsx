@@ -12,8 +12,11 @@ const C = HOME_COPY.plus;
 const FROM = { x: 0.09, y: 0.21 };
 const TO = { x: 0.91, y: 0.79 };
 const CHEVRON = { android: "chevron_right", ios: "chevron.right" } as const;
-const H_PLUS = 138;
-const H_FREE = 166;
+// The card's drawn heights: padding, the name row, then Plus's credits line,
+// or the free offer, its credits line and the button. Held as a minimum so
+// nothing jumps while the credits load.
+const H_PLUS = 97;
+const H_FREE = 191;
 
 export function PlusCard({
 	card,
@@ -28,6 +31,7 @@ export function PlusCard({
 	const glow = useTokenColor("plus-card-glow");
 	const plus = card.kind === "plus";
 	const opens = card.opensPaywall;
+	const height = card.kind === "free" ? H_FREE : H_PLUS;
 	return (
 		<Pressable
 			accessibilityLabel={card.a11y}
@@ -45,9 +49,9 @@ export function PlusCard({
 				colors={[from, to]}
 				end={TO}
 				start={FROM}
-				style={card.kind === "loading" ? { minHeight: H_PLUS } : undefined}
+				style={{ minHeight: height }}
 			>
-				<PlusHighlight height={card.kind === "free" ? H_FREE : H_PLUS} />
+				<PlusHighlight height={height} />
 				<View className="flex-row items-center gap-2.5">
 					<View className="size-7.5 items-center justify-center rounded-[9px] border-continuous bg-on-art/16">
 						<Icon color={white} name={HOME_ICONS.plus} size={17} />
@@ -77,51 +81,26 @@ export function PlusCard({
 						</View>
 					) : null}
 				</View>
-				{plus ? <PlusTime card={card} /> : null}
-				{card.kind === "free" ? <FreeOffer /> : null}
+				{plus && card.line ? <CreditsLine line={card.line} /> : null}
+				{card.kind === "free" ? <FreeOffer line={card.line} /> : null}
 			</LinearGradient>
 		</Pressable>
 	);
 }
 
-function PlusTime({ card }: { card: Extract<Card, { kind: "plus" }> }) {
+/** "≈ N talk minutes · refills <date>": Plus's line, under the name. */
+function CreditsLine({ line }: { line: string }) {
 	return (
-		<>
-			{card.line ? (
-				<AppText
-					className="mt-3.5 text-[15px] text-on-art leading-[21px] opacity-94"
-					variant="body"
-				>
-					{card.line}
-				</AppText>
-			) : null}
-			{card.fill === null ? null : (
-				<View className="mt-2.5 h-1.5 overflow-hidden rounded-[3px] bg-on-art/20">
-					<View
-						className="h-full rounded-[3px] bg-on-art"
-						style={{ width: `${card.fill * 100}%` }}
-					/>
-				</View>
-			)}
-			<View className="mt-2 flex-row justify-between opacity-72">
-				<AppText
-					className="text-[13px] text-on-art leading-[17px]"
-					variant="body"
-				>
-					{C.refills}
-				</AppText>
-				<AppText
-					className="text-[13px] text-on-art leading-[17px]"
-					variant="body"
-				>
-					{C.weekly}
-				</AppText>
-			</View>
-		</>
+		<AppText
+			className="mt-3.5 text-[15px] text-on-art leading-[21px] opacity-94"
+			variant="body"
+		>
+			{line}
+		</AppText>
 	);
 }
 
-function FreeOffer() {
+function FreeOffer({ line }: { line: string | null }) {
 	return (
 		<>
 			<AppText
@@ -130,6 +109,14 @@ function FreeOffer() {
 			>
 				{C.freeLine}
 			</AppText>
+			{line ? (
+				<AppText
+					className="mt-2 text-[13px] text-on-art leading-[17px] opacity-72"
+					variant="body"
+				>
+					{line}
+				</AppText>
+			) : null}
 			<View className="mt-3.5 h-8.5 justify-center self-start rounded-full bg-on-art px-3.5">
 				<AppText
 					className="text-[15px] text-plus-card-ink leading-5"

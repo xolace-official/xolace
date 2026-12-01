@@ -76,16 +76,16 @@ describe("talk time", () => {
 		expect(isLow(null)).toBe(false);
 	});
 
-	it("says the short fact for a full, part and empty week", () => {
+	it("says the short fact for a full, part and empty month", () => {
 		expect(weekFact(900)).toBe("Up to 15 minutes. End whenever you like.");
 		expect(weekFact(undefined)).toBe(
 			"Up to 15 minutes. End whenever you like."
 		);
 		expect(weekFact(12 * 60 + 40)).toBe(
-			"About 12 minutes left this week. End whenever you like."
+			"About 12 minutes left this month. End whenever you like."
 		);
 		expect(weekFact(120)).toBe(
-			"Not enough talk time left this week. More on Monday."
+			"Not enough talk time left this month. More on the 1st."
 		);
 	});
 
@@ -93,10 +93,10 @@ describe("talk time", () => {
 		expect(keptTimeLine(900)).toBe("A talk lasts up to 15 minutes.");
 		expect(keptTimeLine(undefined)).toBe("A talk lasts up to 15 minutes.");
 		expect(keptTimeLine(600)).toBe(
-			"About 10 minutes of talking left this week. More on Monday."
+			"About 10 minutes of talking left this month. More on the 1st."
 		);
 		expect(keptTimeLine(60)).toBe(
-			"Not enough talk time left for a talk this week. More on Monday."
+			"Not enough talk time left for a talk this month. More on the 1st."
 		);
 	});
 });
@@ -214,7 +214,7 @@ describe("talkErrorMessage", () => {
 	it("names the refusals the server codes", () => {
 		expect(
 			talkErrorMessage(new ConvexError({ code: "talk_time_used" }), FALLBACK)
-		).toMatch(/^There isn't enough talk time left this week\./);
+		).toMatch(/^There isn't enough talk time left this month\./);
 		expect(
 			talkErrorMessage(new ConvexError({ code: "not_reopenable" }), FALLBACK)
 		).toBe(
