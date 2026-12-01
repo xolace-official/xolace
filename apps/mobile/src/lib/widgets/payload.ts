@@ -67,6 +67,19 @@ export type WidgetPayload = {
 	lockCountLabel: string;
 	lockInline: string;
 	/**
+	 * The lock screen's rectangle leads with the showing-up fact, as a short
+	 * title ("Day 6", "12 days"; "" before a first day, when it leads with
+	 * the eyebrow), and both lock-screen shapes mark it with its symbol:
+	 * `lockCountKind` says which count it is ("" when there is none).
+	 */
+	lockTitle: string;
+	lockCountKind: "streak" | "days" | "sparks" | "";
+	/**
+	 * Whether today counts yet: the lock screen's circle closes its ring once
+	 * it does. Never a loss: until then the ring is only open.
+	 */
+	todayCounts: boolean;
+	/**
 	 * What a widget pinned to each thing shows (#956, iOS 17+), in place of
 	 * the headline fields above. Each placed widget picks one in its own
 	 * settings (`widget-configuration.ts`), so every entry carries them all.
@@ -111,6 +124,8 @@ export const PINNED_VIEW_KEYS = [
 	"lockCount",
 	"lockCountLabel",
 	"lockInline",
+	"lockTitle",
+	"lockCountKind",
 ] as const satisfies readonly (keyof WidgetPayload)[];
 
 /** What a pinned widget draws in place of the headline fields. */
@@ -129,6 +144,9 @@ export const WIDGET_PAYLOAD_KEYS = [
 	"lockCount",
 	"lockCountLabel",
 	"lockInline",
+	"lockTitle",
+	"lockCountKind",
+	"todayCounts",
 	"pinned",
 	"quickActions",
 	"week",
@@ -205,9 +223,11 @@ export function neutralPayload(): WidgetPayload {
 		headlineShort: "Xolace",
 		kind: "neutral",
 		lockCount: "",
+		lockCountKind: "",
 		lockCountLabel: "",
 		lockHeadline: "Open Xolace",
 		lockInline: "Xolace",
+		lockTitle: "",
 	};
 	const action: WidgetAction = { label: "Open", url: open };
 	return {
@@ -219,6 +239,7 @@ export function neutralPayload(): WidgetPayload {
 		pinned: sameForEach(PINNED_SHOWS, view),
 		quickActions: sameForEach(WIDGET_QUICK_ACTIONS, action),
 		streak: "",
+		todayCounts: false,
 		url: open,
 		week: NO_WEEK,
 	};

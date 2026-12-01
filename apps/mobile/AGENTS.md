@@ -393,7 +393,8 @@ the foreground, not by the minute like the prototype's clock.
 
 ## Home-screen widget
 
-One widget kind, `"Xolace"` (`XOLACE_WIDGET_KIND`, `src/lib/widgets/widget-kind.ts`), on
+Two widget kinds: `"Xolace"` (`XOLACE_WIDGET_KIND`, `src/lib/widgets/widget-kind.ts`) and
+the iOS-only quick action (below), on
 `expo-widgets` (pinned exact) through `app.config.ts`. Never rename the kind: placed
 widgets are keyed by it. The extension (`<bundle id>.ExpoWidgetsTarget`) and App Group
 (`group.<bundle id>`) come from each variant's bundle id there and nowhere else; EAS
@@ -463,13 +464,20 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is
   waiting from the server (`coming-back/use-linked-card.ts`), never from the link.
 - **Lock screen** (iOS, #955): the same kind in `accessoryCircular` (the streak, or days
-  showed up while it is 0, never a 0), `accessoryRectangular` (`lockHeadline`, two
-  lines; the whole widget opens the quick action) and `accessoryInline` ("Day 6 ·
-  Xolace"). The circle and inline line carry the showing-up fact whichever headline
-  leads (`lockFactsFor`). The rectangle never shows a follow-up's words or a badge's
-  title: both can run past two lines. iOS draws these in one tint (vibrant, tinted,
-  clear) and dims them on the always-on display, so they use no palette colours, only
-  the primary and secondary styles, and their text stops at `xxLarge`.
+  showed up while it is 0, never a 0, under its symbol, in a ring that closes once
+  `todayCounts`; before a first day, Flux waving), `accessoryRectangular` (a frosted
+  card: the fact as its title, "🔥 Day 6" from `lockTitle`, `lockHeadline` under it,
+  and Flux beside them in the headline's pose; the whole widget opens the quick action)
+  and `accessoryInline` ("Day 6 · Xolace" with the count's symbol). Each count names
+  its kind (`lockCountKind`: streak, days, sparks) for the symbol: flame, sun, sparkle.
+  The circle, title and inline line carry the showing-up fact whichever headline leads
+  (`lockFactsFor`). The rectangle never shows a follow-up's words or a badge's title:
+  both can run past two lines. iOS draws these in one tint (vibrant, tinted, clear) and
+  dims them on the always-on display, so they use no palette colours, only the primary
+  and secondary styles (Flux in that tint), and their text stops at `xxLarge`. The
+  widget runtime drops a `Gauge`'s value label, so the count is stacked over a
+  label-less ring; iOS draws the rectangle's `AccessoryWidgetBackground`
+  square-cornered, so it is clipped round.
 - **Pinned** (iOS 17+, #956): each placed widget has two settings, `show` (Xolace
   chooses, streak, days showed up, sparks and latest badge, today's quote) and
   `quickAction` (Vent, Talk, Sit, Check in), in `src/lib/widgets/widget-configuration.ts`,
@@ -482,6 +490,22 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   server), else the curated one. Check in opens the waiting check-in, else Reflect.
   A configured kind is iOS 17+ only: iOS 16 has no Xolace widget. Android has no
   pinning in v1.
+- **Quick action** (iOS 17+): a second kind, `"XolaceQuickAction"`
+  (`QUICK_ACTION_WIDGET_KIND`; never rename it either), in `systemSmall`,
+  `accessoryCircular` and `accessoryRectangular`. One setting, `action` (Talk, Vent,
+  Sit, Check in; Talk by default; `QUICK_ACTION_WIDGET_CONFIGURATION`, only append),
+  and the whole widget opens it. It says nothing about the user, only the action's
+  name and line (`QUICK_ACTION_WORDS`, which the Xolace widget's pinned quick action
+  shares). Its layout is `quick-action-widget.ios.tsx`; the store draws it from the
+  same timeline as the Xolace widget (`quickActionPayloadFrom` each entry's
+  `quickActions`, so Check in follows a waiting check-in) and clears it with it.
+  Its `app.config.ts` entry sets `android: null`, so Android builds no provider (leaving
+  the key out still registers one, with no layout);
+  `quick-action-widget.tsx` is the null stub there. `quick-action-widget.test.ts`
+  pins its keys and setting. Adding the kind needs a native build.
+- **Testing widget settings:** the iOS 26.5 simulator ignores every widget setting
+  (each AppEnum resolves to nil, so the layout gets the default), for both kinds. Our
+  code is not the cause. Test settings on an iOS 27.1 simulator or a device.
 - **Large, "your week"** (Plus, #957): the medium's headline and quick action over the
   last 7 local days (`week` in the snapshot, the server's days in the user's timezone;
   `widget-week.ts` names them and moves them on a day at each midnight). A pinned large

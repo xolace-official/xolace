@@ -2,13 +2,23 @@ import * as Sentry from "@sentry/react-native";
 import type { Widget } from "expo-widgets";
 import { Platform } from "react-native";
 import { neutralPayload, type WidgetPayload } from "./payload";
+import {
+	type QuickActionPayload,
+	quickActionPayloadFrom,
+} from "./quick-action-payload";
 
 /** One dated widget state. iOS draws each from its date on; Android only the first. */
 export type WidgetTimelineEntry = { date: Date; payload: WidgetPayload };
 
-type XolaceWidget = Widget<WidgetPayload>;
+type Dated<P> = { date: Date; payload: P };
 
-let loading: Promise<XolaceWidget | null> | null = null;
+/** Every widget kind the app writes; a kind this build or platform lacks is null. */
+type Widgets = {
+	quickAction: Widget<QuickActionPayload> | null;
+	xolace: Widget<WidgetPayload> | null;
+};
+
+let loading: Promise<Widgets> | null = null;
 /** Bumped by every write and by sign-out: an older write that finishes late is dropped. */
 let generation = 0;
 /** False from sign-out until the sync host mounts for the next account. */
@@ -18,15 +28,24 @@ let lastDrawn: string | null = null;
 
 /**
  * expo-widgets throws on import when the native module is missing (a dev
- * client built before widgets, web), so it loads lazily, once, and a failure
- * leaves the widget alone for the rest of the run.
+ * client built before widgets, web), so the widgets load lazily, once, and a
+ * failure leaves that widget alone for the rest of the run. The quick-action
+ * widget is iOS only: elsewhere its module is a null stub.
  */
-function loadWidget(): Promise<XolaceWidget | null> {
-	loading ??= import("./xolace-widget")
-		.then((module) => module.default ?? null)
-		.catch(() => null);
+function loadWidgets(): Promise<Widgets> {
+	loading ??= Promise.all([
+		import("./xolace-widget")
+			.then((module) => module.default ?? null)
+			.catch(() => null),
+		import("./quick-action-widget")
+			.then((module) => module.default ?? null)
+			.catch(() => null),
+	]).then(([xolace, quickAction]) => ({ quickAction, xolace }));
 	return loading;
 }
+
+const hasAny = (widgets: Widgets) =>
+	widgets.xolace !== null || widgets.quickAction !== null;
 
 /** Where the widget's art was copied, or "" (`widget-art.ts`, loaded lazily for its images). */
 function artFolder(): Promise<string> {
@@ -61,7 +80,10 @@ const withArt = (
 		payload: { ...entry.payload, artDirectory },
 	}));
 
-function draw(widget: XolaceWidget, entries: readonly WidgetTimelineEntry[]) {
+function draw<P extends object>(
+	widget: Widget<P>,
+	entries: readonly Dated<P>[]
+) {
 	const [first] = entries;
 	if (!first) {
 		return;
@@ -76,6 +98,33 @@ function draw(widget: XolaceWidget, entries: readonly WidgetTimelineEntry[]) {
 		}
 	} catch (error) {
 		Sentry.captureException(error, { tags: { area: "widgets", op: "draw" } });
+	}
+}
+
+/**
+ * Draw every widget from the Xolace widget's timeline: the quick-action one
+ * takes each entry's quick actions (their links change with what's waiting,
+ * a check-in's card) and the same art.
+ */
+function drawAll(
+	widgets: Widgets,
+	entries: readonly WidgetTimelineEntry[],
+	artDirectory: string
+) {
+	if (widgets.xolace) {
+		draw(widgets.xolace, withArt(entries, artDirectory));
+	}
+	if (widgets.quickAction) {
+		draw(
+			widgets.quickAction,
+			entries.map((entry) => ({
+				date: entry.date,
+				payload: quickActionPayloadFrom(
+					entry.payload.quickActions,
+					artDirectory
+				),
+			}))
+		);
 	}
 }
 
@@ -114,19 +163,19 @@ export async function writeWidgetTimeline(
 	}
 	generation += 1;
 	const thisWrite = generation;
-	const widget = await loadWidget();
-	const artDirectory = widget ? await artFolderSoon() : "";
-	if (!widget || thisWrite !== generation || !sessionOpen) {
+	const widgets = await loadWidgets();
+	const artDirectory = hasAny(widgets) ? await artFolderSoon() : "";
+	if (!hasAny(widgets) || thisWrite !== generation || !sessionOpen) {
 		return;
 	}
-	draw(widget, withArt(entries, artDirectory));
+	drawAll(widgets, entries, artDirectory);
 	lastDrawn = key;
 	if (!artDirectory) {
 		// The copy was slow (or failed: then it stays ""): add Flux once it
 		// lands, unless a newer write or a sign-out came first.
 		const late = await artFolder();
 		if (late && thisWrite === generation && sessionOpen) {
-			draw(widget, withArt(entries, late));
+			drawAll(widgets, entries, late);
 		}
 	}
 }
@@ -142,11 +191,11 @@ export async function clearWidget(): Promise<void> {
 	generation += 1;
 	const thisClear = generation;
 	lastDrawn = null;
-	const widget = await loadWidget();
-	if (!widget || thisClear !== generation) {
+	const widgets = await loadWidgets();
+	if (!hasAny(widgets) || thisClear !== generation) {
 		return;
 	}
-	draw(widget, [{ date: new Date(), payload: neutralPayload() }]);
+	drawAll(widgets, [{ date: new Date(), payload: neutralPayload() }], "");
 }
 
 /**

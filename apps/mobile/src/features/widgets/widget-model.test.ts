@@ -673,13 +673,16 @@ describe("the payload allowlist", () => {
 			"headlineShort",
 			"kind",
 			"lockCount",
+			"lockCountKind",
 			"lockCountLabel",
 			"lockHeadline",
 			"lockInline",
+			"lockTitle",
 			"palette",
 			"pinned",
 			"quickActions",
 			"streak",
+			"todayCounts",
 			"url",
 			"week",
 		]);
@@ -693,9 +696,11 @@ describe("the payload allowlist", () => {
 			"headlineShort",
 			"kind",
 			"lockCount",
+			"lockCountKind",
 			"lockCountLabel",
 			"lockHeadline",
 			"lockInline",
+			"lockTitle",
 		]);
 		for (const payload of payloads) {
 			expect(Object.keys(payload.pinned).sort()).toEqual([
@@ -769,7 +774,10 @@ describe("the payload allowlist", () => {
 
 	it("holds only display-ready text and colours", () => {
 		for (const payload of payloads) {
-			const { palette, pinned, quickActions, week, ...text } = payload;
+			const { palette, pinned, quickActions, todayCounts, week, ...text } =
+				payload;
+			// The one flag: whether the lock screen's ring is closed.
+			expect(typeof todayCounts).toBe("boolean");
 			const { days, ...weekText } = week;
 			const strings = [
 				...Object.values(text),
@@ -931,6 +939,42 @@ describe("the lock screen (#955)", () => {
 		expect(welcomePayload().lockHeadline).toBe("Welcome to Xolace");
 	});
 
+	it("titles the rectangle with the showing-up fact and names its count, whichever headline leads", () => {
+		const facts = [
+			snapshot({ current: 6, daysShowedUp: 20 }, waiting()),
+			snapshot({ daysShowedUp: 12 }, null, { letter: LETTER }),
+			snapshot({ daysShowedUp: 1 }),
+			snapshot(),
+		].map((s) => {
+			const payload = nowEntry(s, EVENING_UTC);
+			return [payload.lockTitle, payload.lockCountKind];
+		});
+		expect(facts).toEqual([
+			["Day 6", "streak"],
+			["12 days", "days"],
+			["1 day", "days"],
+			["", ""],
+		]);
+		expect([
+			neutralPayload().lockTitle,
+			neutralPayload().lockCountKind,
+		]).toEqual(["", ""]);
+	});
+
+	it("closes the circle's ring once today counts, and opens it again at midnight", () => {
+		const entries = widgetTimeline(
+			snapshot({ current: 6, showedUpToday: true }),
+			NOON_UTC
+		);
+		const midnight = entries.find(
+			(e) => e.date.getTime() === Date.UTC(2026, 0, 6)
+		);
+		expect(entries[0].payload.todayCounts).toBe(true);
+		expect(midnight?.payload.todayCounts).toBe(false);
+		expect(nowEntry(snapshot({ current: 6 })).todayCounts).toBe(false);
+		expect(neutralPayload().todayCounts).toBe(false);
+	});
+
 	it("never puts a follow-up's words in the rectangle, only that a check-in waits", () => {
 		const withWords = nowEntry(snapshot({}, waiting({ cardText: WORDS })));
 		const restricted = nowEntry(snapshot({}, waiting()));
@@ -1019,8 +1063,10 @@ describe("what each pinned widget shows (#956)", () => {
 			headline: "45 sparks",
 			headlineShort: "45 sparks",
 			lockCount: "45",
+			lockCountKind: "sparks",
 			lockCountLabel: "Sparks",
 			lockInline: "45 sparks · Xolace",
+			lockTitle: "45 sparks",
 		});
 		const noBadge = nowEntry(
 			snapshot({}, null, { sparks: { balance: 1, latestBadge: null } })
