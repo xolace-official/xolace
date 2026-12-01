@@ -1,7 +1,11 @@
 import type { DevState } from "@/dev/dev-state";
-import { FixtureKeptSheet, FixtureStyleSheet } from "./fixture-sheets";
+import {
+	FixtureKeptSheet,
+	FixtureMoreTalkTime,
+	FixtureStyleSheet,
+} from "./fixture-sheets";
 import { FixtureTalk } from "./fixture-talk";
-import { HELP, START_ERROR, WEEK } from "./fixtures";
+import { CREDITS, HELP, START_ERROR } from "./fixtures";
 
 const OWN_HEADER = { headerShown: false };
 
@@ -12,12 +16,6 @@ export const devStates: readonly DevState[] = [
 		options: OWN_HEADER,
 		Screen: () => <FixtureTalk micAsk />,
 		title: "Start, first talk (Flux, Vesper)",
-	},
-	{
-		id: "start-locked",
-		options: OWN_HEADER,
-		Screen: () => <FixtureTalk locked />,
-		title: "Start, free: Unlock with Xolace+",
 	},
 	{
 		id: "look-moss",
@@ -104,13 +102,27 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "no-time",
 		options: OWN_HEADER,
-		Screen: () => <FixtureTalk week={WEEK.low} />,
-		title: "No time left",
+		Screen: () => <FixtureTalk credits={CREDITS.low} />,
+		title: "Out of talk time: More talk time",
+	},
+	{
+		id: "more-talk-time",
+		options: OWN_HEADER,
+		Screen: () => <FixtureMoreTalkTime plus="free" />,
+		title: "More talk time, free: Xolace+",
+	},
+	{
+		id: "more-talk-time-plus",
+		options: OWN_HEADER,
+		Screen: () => <FixtureMoreTalkTime plus="plus" />,
+		title: "More talk time, Plus out of credits",
 	},
 	{
 		id: "coming-back",
 		options: OWN_HEADER,
-		Screen: () => <FixtureTalk look="ember" voice="ash" week={WEEK.some} />,
+		Screen: () => (
+			<FixtureTalk credits={CREDITS.some} look="ember" voice="ash" />
+		),
 		title: "Coming back: 12 min left, Marigold, Ash",
 	},
 	{

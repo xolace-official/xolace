@@ -20,6 +20,12 @@ export const PAYWALL = {
 			features: [
 				{
 					description:
+						"Talk it through out loud, then keep the talk as your mirror",
+					id: "talk",
+					title: "40 talk minutes every month",
+				},
+				{
+					description:
 						"The thing that keeps coming back, the third time instead of the thirtieth",
 					id: "insights",
 					title: "Pattern & language insights",

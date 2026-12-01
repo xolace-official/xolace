@@ -7,13 +7,12 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { hold, refill, releaseHold } from "../credits/credits";
+import { TALK_MIN_TO_START } from "../lib/shared";
 import { mintTalkKey, REOPEN_CEILING_MS, TALK_CEILING_MS } from "./clock";
 
-/** One talk's ceiling, before the credits left limit it. */
+/** One talk's ceiling, before the credits left limit it (1 credit = 1 s). */
 const TALK_CEILING_S = TALK_CEILING_MS / 1000;
 const REOPEN_CEILING_S = REOPEN_CEILING_MS / 1000;
-/** Under this, a talk isn't offered. */
-export const MIN_START_S = 3 * 60;
 
 /** A session's open reservations: one per opening not settled yet. */
 const chargesOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
@@ -24,8 +23,8 @@ const chargesOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
 
 /**
  * At the start of a talk or a reopening: reserves its ceiling (15 or 5 min),
- * limited by what's left, and mints its key. Throws `talk_time_used` under
- * the 3-min minimum.
+ * limited by the credits left, and mints its key. Throws `talk_time_used`
+ * under the 2-minute minimum (#967; old builds match on the code).
  */
 export async function reserveTalk(
 	ctx: MutationCtx,
@@ -35,7 +34,7 @@ export async function reserveTalk(
 ) {
 	const now = Date.now();
 	const { balance } = await refill(ctx, profileId, now);
-	if (balance < MIN_START_S) {
+	if (balance < TALK_MIN_TO_START) {
 		throw new ConvexError({ code: "talk_time_used" });
 	}
 	const ceilingS = Math.min(

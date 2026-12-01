@@ -194,11 +194,14 @@ export function nameQuestionSaid(
 /**
  * Who's talking and how it sounds, read at talk start (#601, #602, #603).
  * `session` is snapshot on the talk; voice and speed go to the client once,
- * as the agent's per-talk overrides.
+ * as the agent's per-talk overrides. The voice picked on the talk screen is
+ * anyone's; falling back to the custom mirror voice is Plus-only (#967), so
+ * off Plus a talk with no pick has Vesper.
  */
 export async function talkSetup(
 	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	plus: boolean
 ) {
 	const preferences = await ctx.db
 		.query("preferences")
@@ -221,7 +224,7 @@ export async function talkSetup(
 		},
 		speed: TALK_SPEED[preferences?.talkPace ?? "normal"],
 		voiceId: resolveVoiceId(
-			preferences?.talkVoice ?? preferences?.voice,
+			preferences?.talkVoice ?? (plus ? preferences?.voice : undefined),
 			VOICE_CATALOG[TALK_FALLBACK_VOICE].elevenLabsId
 		),
 	};

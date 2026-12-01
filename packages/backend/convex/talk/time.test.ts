@@ -4,7 +4,7 @@
  * new Plus person has no time to start; the monthly refill runs twice, or a
  * talk open at the refill eats into the new month, or its refund (or a
  * sweep) pushes the balance past the allotment; a talk starts with under
- * 3 min left, or reserves more
+ * 2 min left (#967), or reserves more
  * than is left; a webhook redelivery charges twice; a duration past the
  * reservation over-refunds, a 0 s talk throws on a 0 refund; a lost webhook
  * holds the minutes forever; a talk that never connected blocks the retry; a
@@ -180,7 +180,7 @@ describe("talk time (#596, monthly since #966)", () => {
 		expect(await left(user)).toEqual({ secondsLeft: 1500 });
 	});
 
-	it("limits a talk to what's left, and refuses one under 3 min", async () => {
+	it("limits a talk to what's left, and refuses one under 2 min", async () => {
 		const user = await asNewUser();
 		for (const id of ["conv_a1", "conv_a2"]) {
 			const a = await startTalk(user);
@@ -190,8 +190,8 @@ describe("talk time (#596, monthly since #966)", () => {
 		const b = await startTalk(user);
 		expect(b.talkKey).toMatch(/^\d+\.600\./);
 		await attach(user, b.sessionId, "conv_b");
-		await webhook(user, "conv_b", 450);
-		expect(await left(user)).toEqual({ secondsLeft: 150 });
+		await webhook(user, "conv_b", 481);
+		expect(await left(user)).toEqual({ secondsLeft: 119 });
 		await expect(startTalk(user)).rejects.toThrow(/talk_time_used/);
 	});
 

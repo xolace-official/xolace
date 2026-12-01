@@ -16,12 +16,14 @@ import { readCredits } from "./credits";
  * the server's clock. `refillsOn` is that refill's local date
  * ("YYYY-MM-DD"), so a client can name it without knowing the timezone.
  * `talkMinutes` is whole talk minutes the total buys, rounded down.
+ * `settling` (#967): a talk has ended but its charge hasn't landed, so the
+ * total is low for now and should not read as "out of talk time".
  */
 export const mine = query({
 	args: { now: v.number() },
 	handler: async (ctx, { now }) => {
 		const { profile } = await requireAuth(ctx);
-		const { balance, refillsAt, refillsOn } = await readCredits(
+		const { balance, refillsAt, refillsOn, settling } = await readCredits(
 			ctx,
 			profile,
 			now
@@ -31,6 +33,7 @@ export const mine = query({
 			purchased: 0,
 			refillsAt,
 			refillsOn,
+			settling,
 			talkMinutes: Math.floor(balance / TALK_CREDITS_PER_MINUTE),
 			total: balance,
 		};
@@ -40,6 +43,7 @@ export const mine = query({
 		purchased: v.number(),
 		refillsAt: v.number(),
 		refillsOn: v.string(),
+		settling: v.boolean(),
 		talkMinutes: v.number(),
 		total: v.number(),
 	}),

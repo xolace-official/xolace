@@ -8,7 +8,7 @@ import {
 } from "../_generated/server";
 import { patternRisk, type TalkPeak } from "../ai/safeguard";
 import { requireAuth, requireSessionOwnership } from "../lib/auth";
-import { requirePremium } from "../lib/premium";
+import { hasPremium } from "../lib/premium";
 import { rateLimiter, SESSION_INITIATE_LIMITS_PLUS } from "../lib/rateLimits";
 import { getDayOfWeek, getTimeOfDay } from "../lib/timeOfDay";
 import { MAX_TURNS } from "../sessionTurns";
@@ -35,28 +35,38 @@ export const TALK_IDLE_MS = 5 * 60 * 1000;
 export const MAX_TALK_LINES = 1000;
 
 /**
- * Every opening (a talk, or a "Say more" reopening) spends the same initiate
- * budget as a typed Plus session: an opening mints an ElevenLabs token before
- * anything connects, and one that never connects refunds its time in full.
+ * Every opening (a talk, or a "Say more" reopening) mints an ElevenLabs
+ * token before anything connects, and one that never connects refunds its
+ * credits in full, so openings are rate limited. With Plus they spend the
+ * same initiate budget as a typed Plus session; a free user's spend their own
+ * `talkStart` bucket, so a talk doesn't use up the typed-session taste (#967).
  * (Override spread as in sessions.initiate: the named limit's type doesn't list `config`.)
  */
 export const limitTalkStart = (
 	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	plus: boolean
 ) =>
-	rateLimiter.limit(ctx, "sessionInitiate", {
-		key: profileId,
-		throws: true,
-		...{ config: SESSION_INITIATE_LIMITS_PLUS },
-	});
+	plus
+		? rateLimiter.limit(ctx, "sessionInitiate", {
+				key: profileId,
+				throws: true,
+				...{ config: SESSION_INITIATE_LIMITS_PLUS },
+			})
+		: rateLimiter.limit(ctx, "talkStart", { key: profileId, throws: true });
 
-/** A talk is a session (#592): created for the signed-in Plus person at talk start. */
+/**
+ * A talk is a session (#592), created for the signed-in person at talk start.
+ * Credits gate it, not Plus (#967): `reserveTalk` throws `talk_time_used`
+ * under the minimum. Plus-only options inside it (the custom voice) keep
+ * their check in `talkSetup`.
+ */
 export const start = internalMutation({
 	args: { secret: v.string(), startedAt: v.number() },
 	handler: async (ctx, { startedAt, secret }) => {
 		const { profile } = await requireAuth(ctx);
-		await requirePremium(ctx, profile, "talk");
-		await limitTalkStart(ctx, profile._id);
+		const plus = await hasPremium(ctx, profile);
+		await limitTalkStart(ctx, profile._id, plus);
 		const now = Date.now();
 		const sessionId = await ctx.db.insert("sessions", {
 			createdAt: now,
@@ -75,7 +85,7 @@ export const start = internalMutation({
 		);
 		const { talkMemory, recall } = await talkPreload(ctx, profile, now);
 		const opening = await historyOpening(ctx, profile._id, now);
-		const setup = await talkSetup(ctx, profile._id);
+		const setup = await talkSetup(ctx, profile._id, plus);
 		await ctx.db.patch("sessions", sessionId, {
 			talkKey,
 			...setup.session,

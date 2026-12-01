@@ -1,7 +1,8 @@
 import type { TalkPace } from "@xolace/backend/convex/lib/voices";
 import { createContext, type ReactNode, use } from "react";
+import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Directness } from "@/lib/talk/use-talk-style";
-import type { WeekLeft } from "./talk-model";
+import type { CreditsLeft } from "./talk-model";
 import { useTalkSheetsData } from "./use-talk-sheets";
 
 export type TalkSheets = {
@@ -9,9 +10,12 @@ export type TalkSheets = {
 		name: string;
 		pace: TalkPace;
 		directness: Directness;
-		week: WeekLeft;
+		credits: CreditsLeft;
+		plus: PlusStatus;
 	};
 	actions: {
+		/** The "More talk time" sheet's Plus offer: closes it, opens the paywall. */
+		openPlus: () => void;
 		setPace: (pace: TalkPace) => void;
 		setDirectness: (directness: Directness) => void;
 	};

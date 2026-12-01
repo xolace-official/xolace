@@ -8,11 +8,15 @@ const HOUR_MS = 60 * 60 * 1000;
 /**
  * The signed-in user's credits (#966): allotted, purchased, total, the next
  * refill and the talk minutes they buy. Undefined while loading, and again
- * once the refill passes, until the query answers for the new month.
+ * once the refill passes, until the query answers for the new month, and
+ * while `enabled` is false (the query is skipped).
  */
-export function useCredits() {
+export function useCredits(enabled = true) {
 	const [now, setNow] = useState(Date.now);
-	const credits = useStableQuery(api.credits.balance.mine, { now });
+	const credits = useStableQuery(
+		api.credits.balance.mine,
+		enabled ? { now } : "skip"
+	);
 	const refilled = useTimeLeft(credits?.refillsAt ?? null, HOUR_MS) === 0;
 	useEffect(() => {
 		if (!refilled) {

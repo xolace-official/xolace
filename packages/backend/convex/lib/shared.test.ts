@@ -128,6 +128,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "STREAK_MILESTONE_EVERY": 100,
 			  "TALK_DEMO_LINE_MAX_CHARS": 1000,
 			  "TALK_FALLBACK_VOICE": "vesper",
+			  "TALK_MIN_TO_START": 120,
 			  "TELEGRAM_LINK_TTL_MS": 900000,
 			  "VOICE_SLUGS": [
 			    "sage",

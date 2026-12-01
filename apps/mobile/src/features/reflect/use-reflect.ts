@@ -154,6 +154,7 @@ export function useReflectData(): Reflect {
 				setAsked(asked ?? "asking");
 				void m.handleGaveUpPathSelection();
 			},
+			moreTalkTime: () => talk?.openMore(),
 			notNow: () => void m.handleEscalationDismiss(),
 			notQuite: (line) => {
 				if (line === undefined) {
@@ -274,6 +275,7 @@ export function useReflectData(): Reflect {
 			nqReason: s.missReason,
 			nqText: s.clarifyText,
 			nudge: s.screen === "typing-nudge",
+			outOfTalkTime: talk?.out ?? false,
 			pickMode: ui.pickMode,
 			picks: s.selectedTextures,
 			prompt: promptFor({ eventPrompt, late, replySeed }),

@@ -62,7 +62,7 @@ const credits = (user: SeededUser) =>
 
 const total = async (user: SeededUser) => (await credits(user)).total;
 
-/** A talk opening (Plus only until #967): holds up to 15 min of credits. */
+/** A talk opening: holds up to 15 min of credits, or the balance if smaller. */
 const startTalk = (user: SeededUser) =>
 	user.t.mutation(internal.talk.session.start, {
 		secret: crypto.randomUUID(),
@@ -135,6 +135,7 @@ describe("the monthly allotment (#966)", () => {
 			purchased: 0,
 			refillsAt: Date.UTC(2026, 10, 1),
 			refillsOn: "2026-11-01",
+			settling: false,
 			talkMinutes: 5,
 			total: 300,
 		});

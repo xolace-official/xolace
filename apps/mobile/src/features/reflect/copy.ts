@@ -1,3 +1,5 @@
+import { OUT_OF_TALK_TIME } from "@/lib/talk/talk-time";
+
 export const COPY = {
 	care: {
 		a11y: {
@@ -57,7 +59,9 @@ export const COPY = {
 		label: "THE MIRROR",
 		leaveIt: "Leave it here. It still counts.",
 		lineAction: "This part missed",
+		moreTalkTime: "More talk time",
 		notQuite: "Not quite",
+		outOfTalkTime: OUT_OF_TALK_TIME,
 		pause: "Pause",
 		pickHint: "Which part missed? Tap it.",
 		readAloud: "Read it aloud",

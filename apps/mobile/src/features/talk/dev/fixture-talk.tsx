@@ -16,9 +16,9 @@ import {
 	type TalkScreen,
 	TalkScreenProvider,
 } from "../talk-data";
-import { phaseOf } from "../talk-model";
+import { isLow, phaseOf } from "../talk-model";
 import { TalkScreen as Screen } from "../talk-screen";
-import { CLOCK_FROM_S, FIXTURE_NAME, WEEK } from "./fixtures";
+import { CLOCK_FROM_S, CREDITS, FIXTURE_NAME } from "./fixtures";
 import { type Seed, useScriptedTalk } from "./use-scripted-talk";
 
 type Step = "sample" | "begin" | "leave";
@@ -31,17 +31,16 @@ export type FixtureTalkProps = {
 	view?: TalkView;
 	pace?: TalkPace;
 	directness?: Directness;
-	week?: number;
+	credits?: number;
 	micAsk?: boolean;
-	locked?: boolean;
 	help?: TalkHelp;
 	error?: string;
 	step?: Step;
 };
 
 export function FixtureTalk(p: FixtureTalkProps) {
-	const week = p.week ?? WEEK.full;
-	const talk = useScriptedTalk(p.seed, week);
+	const credits = p.credits ?? CREDITS.full;
+	const talk = useScriptedTalk(p.seed, credits);
 	const preview = useVoicePreview();
 	const [look, setLook] = useState<TalkLook>(p.look ?? "xolace");
 	const [voice, setVoice] = useState<VoiceSlug>(p.voice ?? "vesper");
@@ -55,6 +54,10 @@ export function FixtureTalk(p: FixtureTalkProps) {
 		gate.run(async () => {
 			preview.stop();
 			if (talk.status.started) {
+				return;
+			}
+			if (isLow(credits)) {
+				router.push("/dev/talk/more-talk-time");
 				return;
 			}
 			setStarting(true);
@@ -90,16 +93,15 @@ export function FixtureTalk(p: FixtureTalkProps) {
 			setView,
 			stopSample: preview.stop,
 			toggleMic: talk.toggleMic,
-			unlock: () => undefined,
 		},
 		state: {
 			clockFromS: CLOCK_FROM_S,
+			credits,
 			directness: p.directness ?? "balanced",
 			endsAt: talk.endsAt,
 			error: p.error ?? null,
 			help: p.help ?? null,
 			live: talk.live,
-			locked: p.locked ?? false,
 			look,
 			micAsk,
 			micLevel: talk.level,
@@ -114,7 +116,6 @@ export function FixtureTalk(p: FixtureTalkProps) {
 			turns: talk.turns,
 			view,
 			voice,
-			week,
 		},
 	};
 

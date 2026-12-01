@@ -11,6 +11,7 @@
  */
 import { v } from "convex/values";
 import { internalMutation, query } from "../_generated/server";
+import { TALK_FREE_UNDER_S } from "../credits/config";
 import {
 	readCredits,
 	refill,
@@ -29,7 +30,10 @@ const BATCH = 100;
 
 /**
  * Seconds for the door, consent card, mirror and settings of builds before
- * #966; new builds read `credits.balance.mine`. Null off Plus (until #967).
+ * #966; new builds read `credits.balance.mine`. Still null off Plus after
+ * #967 made talk free with credits: those builds check Plus on the device
+ * and hide talk from free users, so nothing of theirs needs a free balance,
+ * and a free user's number would only ever show somewhere it never did.
  * Contract kept for shipped builds (store-gap): `secondsLeft` is the credit
  * balance, which can now exceed the old weekly 900; `resetsAt` is the next
  * monthly refill in the profile's timezone. `now` comes from the client (a
@@ -69,9 +73,15 @@ export const left = query({
 	),
 });
 
+/** Credits a call of `durationS` connected seconds costs: none under 10 s (#967). */
+const talkCharge = (durationS: number) =>
+	durationS < TALK_FREE_UNDER_S ? 0 : Math.ceil(durationS);
+
 /**
  * The post-call webhook's charge: the connected duration, capped at what was
- * reserved. Idempotent: the open row goes with the first delivery.
+ * reserved, so the balance never goes below zero; a call under 10 s is free
+ * and its hold given back whole. Idempotent: the open row goes with the
+ * first delivery.
  */
 export const settle = internalMutation({
 	args: {
@@ -110,7 +120,7 @@ export const settle = internalMutation({
 				properties: { durationS, sessionId: session._id },
 			});
 		}
-		await settleHold(ctx, row, Math.ceil(durationS), Date.now());
+		await settleHold(ctx, row, talkCharge(durationS), Date.now());
 		return null;
 	},
 	returns: v.null(),

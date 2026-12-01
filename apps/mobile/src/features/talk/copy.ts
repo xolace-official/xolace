@@ -1,4 +1,4 @@
-import { TALK_TIME_RESETS } from "@/lib/talk/talk-time";
+import { OUT_OF_TALK_TIME } from "@/lib/talk/talk-time";
 
 export const TALK_COPY = {
 	kept: {
@@ -51,6 +51,21 @@ export const TALK_COPY = {
 		],
 		you: "You",
 	},
+	more: {
+		dismiss: "Not now",
+		ok: "OK",
+		plus: {
+			cta: "See Xolace+",
+			line: "40 talk minutes every month, plus everything else",
+			title: "Xolace+",
+		},
+		sub: {
+			free: "You're out of talk time for now. Your free minutes refill on the 1st.",
+			loading: OUT_OF_TALK_TIME,
+			plus: "You've used this month's 40 talk minutes. They refill on the 1st.",
+		},
+		title: "More talk time",
+	},
 	start: {
 		back: "Back",
 		button: "Start talking",
@@ -60,13 +75,12 @@ export const TALK_COPY = {
 			ai: (name: string) => `${name} is an AI, part of Xolace.`,
 			full: "Up to 15 minutes. End whenever you like.",
 			kept: "Kept as text with your reflections. No recording.",
-			none: "Not enough talk time left this month. More on the 1st.",
+			none: OUT_OF_TALK_TIME,
 			some: (minutes: number) =>
-				`About ${minutes} minutes left this month. End whenever you like.`,
+				`About ${minutes} talk minutes left. End whenever you like.`,
 		},
 		footnote: {
 			kept: "What’s kept",
-			locked: "Talking out loud is part of Xolace+ · ",
 			low: "You can still write a reflection any time · ",
 			mic: "We’ll ask for the microphone once · ",
 		},
@@ -74,6 +88,8 @@ export const TALK_COPY = {
 		lookValue: (label: string, n: number, of: number) =>
 			`${label}, ${n} of ${of}`,
 		micOff: "Microphone is off. Turn it on in Settings to talk.",
+		more: "More talk time",
+		moreHint: "Shows ways to get more talk time",
 		notReopenable:
 			"This talk can't be picked up again right now. Its mirror is in Moments.",
 		openSettings: "Open Settings",
@@ -81,12 +97,9 @@ export const TALK_COPY = {
 		pace: "Pace",
 		paceLabel: (pace: string, directness: string) =>
 			`Pace ${pace}, Directness ${directness}`,
-		resets: TALK_TIME_RESETS,
 		sub: "Speak or type. When you finish, the talk becomes your mirror.",
-		timeUsed: `There isn't enough talk time left this month. ${TALK_TIME_RESETS}.`,
+		timeUsed: OUT_OF_TALK_TIME,
 		title: (name: string) => `Talk it through\nwith ${name}`,
-		unlock: "Unlock with Xolace+",
-		unlockHint: "Shows Xolace+",
 		voice: (name: string) => `${name} voice`,
 		voiceHint: (trait: string) => `${trait}. Plays a sample.`,
 	},

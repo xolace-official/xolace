@@ -9,20 +9,46 @@ import type { TalkLine } from "./transcript";
 
 /** One talk's ceiling at most. The agent's 1,560 s `max_duration_seconds` is only a backstop. */
 export const TALK_CEILING_MS = 15 * 60 * 1000;
-/** A "Say more" reopening's own ceiling (#604), before what's left of the week limits it. */
+/** A "Say more" reopening's own ceiling (#604), before the credits left limit it. */
 export const REOPEN_CEILING_MS = 5 * 60 * 1000;
 const WRAP_UP_MS = 5 * 60 * 1000;
 const ENDING_SOON_MS = 2 * 60 * 1000;
 
 /**
+ * However short the hold, the wrap-up starts at least this long before its
+ * end, and "ends soon" comes about this long before it (#967).
+ */
+const LAST_MINUTE_MS = 60 * 1000;
+
+/**
  * The cues sit at 5 and 2 min left of a full talk; a shorter ceiling (a
- * reopening's 5 min, or a first talk cut short by the week, #604) gets them
- * compressed to its share of the full 15, so no talk opens in wrap-up (#582).
+ * reopening's 5 min, or a talk held short by the credits left, #604, #967)
+ * gets them compressed to its share of the full 15, so no talk opens in
+ * wrap-up (#582).
  */
 const share = (ms: number, ceilingMs: number) =>
 	(ms * Math.min(ceilingMs, TALK_CEILING_MS)) / TALK_CEILING_MS;
-/** When the wrap-up starts; the app's clock shows from here too. */
-export const wrapUpMs = (ceilingMs: number) => share(WRAP_UP_MS, ceilingMs);
+/**
+ * When the wrap-up starts (time left); the app's clock shows from here too.
+ * Never later than a minute before the end, so a talk held to the 2-minute
+ * minimum still winds down gently (#967), and never in its first half.
+ */
+export const wrapUpMs = (ceilingMs: number) =>
+	Math.max(
+		share(WRAP_UP_MS, ceilingMs),
+		Math.min(LAST_MINUTE_MS, ceilingMs / 2)
+	);
+
+/**
+ * When "ends soon" comes (time left): about a minute before a hold the
+ * credits cut short, never sooner than its share of the full talk's 2 min,
+ * and in a very short hold no earlier than its last quarter (#967).
+ */
+const endingSoonMs = (ceilingMs: number) =>
+	Math.max(
+		share(ENDING_SOON_MS, ceilingMs),
+		Math.min(LAST_MINUTE_MS, ceilingMs / 4)
+	);
 
 /**
  * `silentTurns`: companion lines since the person last spoke or typed, when
@@ -44,7 +70,7 @@ export type TalkClock = {
  * without waiting on the database. Trusted only because a turn is served
  * once `syncLines` matches the whole key to the session's. The ceiling is the
  * time reserved for the talk (#596): 15 min (5 on a reopening, #604), or
- * what's left of the week. A reopening's secret starts with `r`, never a hex digit.
+ * the credits left (1 credit = 1 s, #967). A reopening's secret starts with `r`, never a hex digit.
  */
 export const mintTalkKey = (
 	startedAt: number,
@@ -122,7 +148,7 @@ export function talkCue(
 			stageDirection: null,
 		};
 	}
-	if (left <= share(ENDING_SOON_MS, ceilingMs)) {
+	if (left <= endingSoonMs(ceilingMs)) {
 		return {
 			closing: false,
 			note: `${clock}\nThe talk ends soon. If you haven't already, say plainly and in your own words that the talk will end soon, and ${crisis ? "ask who they can reach once it ends" : "ask if anything else belongs in their mirror"}. Open no new threads.`,

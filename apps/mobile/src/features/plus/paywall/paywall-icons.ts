@@ -41,6 +41,11 @@ const AUDIO_ICON: CrossPlatformSymbol = {
 	ios: "headphones",
 	web: "headphones",
 };
+const TALK_ICON: CrossPlatformSymbol = {
+	android: "record_voice_over",
+	ios: "waveform.and.mic",
+	web: "record_voice_over",
+};
 
 export const FEATURE_ICON: Record<PaywallFeatureId, CrossPlatformSymbol> = {
 	audio: AUDIO_ICON,
@@ -49,6 +54,7 @@ export const FEATURE_ICON: Record<PaywallFeatureId, CrossPlatformSymbol> = {
 	insights: INSIGHTS_ICON,
 	mirror_tone: MIRROR_TONE_ICON,
 	quotes: QUOTES_ICON,
+	talk: TALK_ICON,
 	themes: THEMES_ICON,
 	timeline: TIMELINE_ICON,
 };

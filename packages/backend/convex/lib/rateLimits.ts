@@ -178,6 +178,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// the shared bucket would swallow the milestone. Cadence caps it anyway.
 	streakMilestone: { kind: "fixed window", period: DAY, rate: 1 },
 
+	// A free user's talk openings (#967): a talk or a "Say more" mints an
+	// ElevenLabs token before anything connects, and one that never connects
+	// costs no credits, so this is the cost guard. Its own bucket so a talk
+	// doesn't spend the 2/hour typed-session taste (sessionInitiate); Plus
+	// talks keep spending SESSION_INITIATE_LIMITS_PLUS there, as before.
+	talkStart: { capacity: 3, kind: "token bucket", period: HOUR, rate: 6 },
+
 	// The "this link has expired" reply (#766), per chat: enough for a person
 	// retrying an old link, not a way around the stranger reply's 24 h limit.
 	telegramExpiredLinkReply: {

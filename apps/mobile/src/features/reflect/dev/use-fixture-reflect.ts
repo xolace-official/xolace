@@ -50,6 +50,7 @@ const FIXTURE_DEFAULTS: FixtureState = {
 	nqReason: null,
 	nqText: "",
 	nudge: false,
+	outOfTalkTime: false,
 	pickMode: false,
 	picks: [],
 	prompt: COPY.write.prompt.evening,
@@ -152,6 +153,7 @@ export function useFixtureReflect(initial: Partial<FixtureState>): Reflect {
 				path === "exit" ? patch({ stage: "heard" }) : undefined,
 			leaveIt: () =>
 				patch({ nextPick: null, stage: "next", whatHappened: true }),
+			moreTalkTime: () => undefined,
 			notNow: () => patch({ nextPick: null, stage: "next" }),
 			notQuite: (line) => {
 				if (line === undefined) {

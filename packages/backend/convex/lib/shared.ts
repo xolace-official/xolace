@@ -43,6 +43,13 @@ export const TALK_FALLBACK_VOICE: VoiceSlug = "vesper";
 export const COMPANION_FALLBACK_NAME = "Ember";
 
 export const TALK_DEMO_LINE_MAX_CHARS = 1000;
+/**
+ * Fewer credits than this (1 credit = 1 talk second) and a talk or "Say
+ * more" can't start (#967): the server throws `talk_time_used`, the app
+ * offers "More talk time" instead. A shipped build keeps its value, so it
+ * may only move down: a build holding a higher one hides talk a little early.
+ */
+export const TALK_MIN_TO_START = 120;
 export const INTAKE_MAX_SELECTIONS = 3;
 export const DISPLAY_NAME_MAX_CODE_POINTS = 30;
 
