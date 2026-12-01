@@ -5,6 +5,7 @@ import {
 	IDLE,
 	isBusy,
 	isWaiting,
+	outstandingAfter,
 	type PackPurchase,
 	packPurchase,
 	targetFor,
@@ -111,40 +112,35 @@ describe("claiming a bought pack until it arrives (#974 review)", () => {
 	});
 });
 
-describe("a second pack bought while the first is on its way (#974 review)", () => {
-	it("waits for both packs' credits, so the first landing doesn't read as the second", () => {
-		const onItsWay = run(
-			{ packId: PACK, type: "buy" },
-			{ target: 540, type: "bought" },
-			{ type: "timeout" }
-		);
-		// 300 granted so far; the first pack's 240 hasn't landed.
-		const target = targetFor(onItsWay, 300, 240);
-		expect(target).toBe(780);
+describe("a pack bought while an earlier one is still on its way (#974 review)", () => {
+	it("waits for both packs' credits, even after the sheet was closed and reopened", () => {
+		// 300 granted; a 1,200 pack bought: outstanding until 1,500 is granted.
+		const first = targetFor(300, 1200, undefined);
+		expect(first).toBe(1500);
+		// The sheet closes (its state goes) and reopens; a 240 pack is bought.
+		const target = targetFor(300, 240, outstandingAfter(first, 300));
+		expect(target).toBe(1740);
 		const second = run(
 			{ packId: PACK, type: "buy" },
 			{ target, type: "bought" }
 		);
-		expect(packPurchase(second, { total: 540, type: "granted" })).toBe(second);
-		expect(packPurchase(second, { total: 780, type: "granted" }).step).toBe(
+		// The first pack landing isn't the second arriving.
+		expect(packPurchase(second, { total: 1500, type: "granted" })).toBe(second);
+		expect(packPurchase(second, { total: 1740, type: "granted" }).step).toBe(
 			"arrived"
 		);
 	});
 
 	it("counts from what was granted when nothing is outstanding", () => {
-		expect(targetFor(IDLE, 300, 240)).toBe(540);
-		const arrived = run(
-			{ packId: PACK, type: "buy" },
-			{ target: 540, type: "bought" },
-			{ total: 540, type: "granted" }
-		);
-		expect(targetFor(arrived, 540, 1200)).toBe(1740);
+		expect(targetFor(300, 240, undefined)).toBe(540);
 		// Granted already past the old target: the grant is what counts.
-		const onItsWay = run(
-			{ packId: PACK, type: "buy" },
-			{ target: 540, type: "bought" },
-			{ type: "timeout" }
-		);
-		expect(targetFor(onItsWay, 600, 240)).toBe(840);
+		expect(targetFor(600, 240, 540)).toBe(840);
+	});
+
+	it("forgets an outstanding target once its credits are granted", () => {
+		expect(outstandingAfter(1500, 300)).toBe(1500);
+		expect(outstandingAfter(1500, 1500)).toBeUndefined();
+		expect(outstandingAfter(1500, 2000)).toBeUndefined();
+		expect(outstandingAfter(undefined, 300)).toBeUndefined();
 	});
 });

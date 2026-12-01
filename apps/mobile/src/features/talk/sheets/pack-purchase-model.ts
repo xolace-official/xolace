@@ -54,15 +54,22 @@ export const isWaiting = (
 
 /**
  * What the caller's pack credits granted, ever, must reach for a new pack
- * to have arrived. A pack still on its way counts as granted, so its
- * landing never reads as the new one's.
+ * to have arrived. `outstanding` is the target of a pack bought earlier
+ * whose credits haven't landed; it outlives the sheet, so that pack's
+ * landing never reads as the new one's, even after a close and reopen.
  */
 export const targetFor = (
-	state: PackPurchase,
 	granted: number,
-	credits: number
-): number =>
-	(isWaiting(state) ? Math.max(granted, state.target) : granted) + credits;
+	credits: number,
+	outstanding: number | undefined
+): number => Math.max(granted, outstanding ?? 0) + credits;
+
+/** An outstanding target, or none once its credits have been granted. */
+export const outstandingAfter = (
+	outstanding: number | undefined,
+	granted: number
+): number | undefined =>
+	outstanding !== undefined && granted < outstanding ? outstanding : undefined;
 
 /** The next state; anything not expected in a state leaves it as it is. */
 export function packPurchase(
