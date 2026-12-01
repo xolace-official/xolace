@@ -18,11 +18,11 @@ import {
 	IDLE,
 	isBusy,
 	isWaiting,
-	outstandingAfter,
 	PROCESSING_TIMEOUT_MS,
 	packPurchase,
 	targetFor,
 } from "./sheets/pack-purchase-model";
+import { usePendingPacks } from "./sheets/pending-packs";
 import type { TalkSheets } from "./talk-sheets-data";
 
 /**
@@ -33,13 +33,6 @@ import type { TalkSheets } from "./talk-sheets-data";
  * the pack arrives; a failed one is silent, since the next claim or
  * RevenueCat's webhook grants the same purchase.
  */
-/**
- * A bought pack's target, per signed-in user, until its credits land. It
- * outlives the sheet (whose state goes when it closes), so a pack bought
- * after reopening still waits for the earlier one. In memory only.
- */
-const outstanding = new Map<string, number>();
-
 function usePackSale() {
 	const { userId } = useAuth();
 	const { offerings, buyPack } = useRevenueCat();
@@ -90,9 +83,8 @@ function usePackSale() {
 		if (!pack || granted === undefined || isBusy(purchase)) {
 			return;
 		}
-		const earlier = userId
-			? outstandingAfter(outstanding.get(userId), granted)
-			: undefined;
+		const pending = usePendingPacks.getState();
+		const earlier = userId ? pending.outstanding(userId, granted) : undefined;
 		const target = targetFor(granted, pack.credits, earlier);
 		dispatch({ packId, type: "buy" });
 		const result = await buyPack(pack.pkg);
@@ -108,7 +100,7 @@ function usePackSale() {
 			return;
 		}
 		if (userId) {
-			outstanding.set(userId, target);
+			pending.keep(userId, target);
 		}
 		setClaims(0);
 		dispatch({ target, type: "bought" });

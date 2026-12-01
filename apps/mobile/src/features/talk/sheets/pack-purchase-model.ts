@@ -71,6 +71,30 @@ export const outstandingAfter = (
 ): number | undefined =>
 	outstanding !== undefined && granted < outstanding ? outstanding : undefined;
 
+/** Each signed-in user's pending pack target, as kept on the device. */
+export type PendingTargets = Readonly<Record<string, number>>;
+
+/** Pending targets read back from storage: only whole, non-negative counts. */
+export function pendingTargetsFrom(stored: unknown): PendingTargets {
+	const targets =
+		typeof stored === "object" && stored !== null && "targets" in stored
+			? stored.targets
+			: null;
+	if (
+		typeof targets !== "object" ||
+		targets === null ||
+		Array.isArray(targets)
+	) {
+		return {};
+	}
+	return Object.fromEntries(
+		Object.entries(targets).filter(
+			(entry): entry is [string, number] =>
+				Number.isSafeInteger(entry[1]) && entry[1] >= 0
+		)
+	);
+}
+
 /** The next state; anything not expected in a state leaves it as it is. */
 export function packPurchase(
 	state: PackPurchase,

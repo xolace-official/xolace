@@ -1,0 +1,49 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { zustandJSONStorage } from "@/lib/storage/unified-storage";
+import {
+	outstandingAfter,
+	type PendingTargets,
+	pendingTargetsFrom,
+} from "./pack-purchase-model";
+
+type PendingPacks = {
+	targets: PendingTargets;
+	/** Keeps `target` for `userId` once a pack is bought. */
+	keep: (userId: string, target: number) => void;
+	/** The user's target still waiting on its credits, dropping it once granted. */
+	outstanding: (userId: string, granted: number) => number | undefined;
+};
+
+/**
+ * A bought pack's target, per signed-in user, until its credits land
+ * (#974 review). Kept on the device, so a pack bought after the sheet
+ * closes, or the app restarts, still waits for the earlier one.
+ */
+export const usePendingPacks = create<PendingPacks>()(
+	persist(
+		(set, get) => ({
+			keep: (userId, target) =>
+				set({ targets: { ...get().targets, [userId]: target } }),
+			outstanding: (userId, granted) => {
+				const left = outstandingAfter(get().targets[userId], granted);
+				if (left === undefined && userId in get().targets) {
+					const { [userId]: _done, ...rest } = get().targets;
+					set({ targets: rest });
+				}
+				return left;
+			},
+			targets: {},
+		}),
+		{
+			merge: (stored, current) => ({
+				...current,
+				targets: pendingTargetsFrom(stored),
+			}),
+			name: "xolace-pending-packs",
+			partialize: ({ targets }) => ({ targets }),
+			storage: createJSONStorage(() => zustandJSONStorage),
+			version: 1,
+		}
+	)
+);

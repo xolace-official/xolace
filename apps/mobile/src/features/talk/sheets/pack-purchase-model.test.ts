@@ -8,6 +8,7 @@ import {
 	outstandingAfter,
 	type PackPurchase,
 	packPurchase,
+	pendingTargetsFrom,
 	targetFor,
 } from "./pack-purchase-model";
 
@@ -142,5 +143,21 @@ describe("a pack bought while an earlier one is still on its way (#974 review)",
 		expect(outstandingAfter(1500, 1500)).toBeUndefined();
 		expect(outstandingAfter(1500, 2000)).toBeUndefined();
 		expect(outstandingAfter(undefined, 300)).toBeUndefined();
+	});
+});
+
+describe("pending pack targets kept across an app restart (#974 review)", () => {
+	it("reads back each user's target, and nothing that isn't one", () => {
+		expect(
+			pendingTargetsFrom({ targets: { user_a: 1500, user_b: 540 } })
+		).toEqual({ user_a: 1500, user_b: 540 });
+		expect(
+			pendingTargetsFrom({
+				targets: { a: -1, b: "1500", c: Number.NaN, d: 1500.5, e: 900 },
+			})
+		).toEqual({ e: 900 });
+		for (const junk of [null, undefined, 3, "x", {}, { targets: [] }]) {
+			expect(pendingTargetsFrom(junk)).toEqual({});
+		}
 	});
 });
