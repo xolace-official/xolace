@@ -2,8 +2,10 @@ import {
 	AccessoryWidgetBackground,
 	Capsule,
 	Circle,
+	Gauge,
 	HStack,
 	Image,
+	Label,
 	Link,
 	Rectangle,
 	RoundedRectangle,
@@ -17,11 +19,13 @@ import {
 	accessibilityHidden,
 	accessibilityLabel,
 	aspectRatio,
+	clipShape,
 	containerBackground,
 	dynamicTypeSize,
 	font,
 	foregroundStyle,
 	frame,
+	gaugeStyle,
 	layoutPriority,
 	lineLimit,
 	minimumScaleFactor,
@@ -65,12 +69,15 @@ type SymbolName = NonNullable<Parameters<typeof Image>[0]["systemName"]>;
  * one is a sentence (a follow-up's may be the card's own words), so it draws
  * smaller, over more lines.
  *
- * The lock screen (#955): a circle with the streak, a rectangle with the
- * lock-screen headline (the whole widget opens the quick action) and an inline
- * line beside the date. iOS draws them in one tint (vibrant, or the tinted
- * and clear looks) and dims them on the always-on display, so they use no
- * palette colours: only the primary and secondary styles it maps itself.
- * Their container background is clear because iOS removes it there anyway.
+ * The lock screen (#955): a frosted circle with the showing-up count under
+ * its symbol, in a ring that closes once today counts; a frosted card with
+ * that count as its title, the lock-screen headline under it and Flux beside
+ * them (the whole widget opens the quick action); and an inline line beside
+ * the date, with the count's symbol. iOS draws them in one tint (vibrant, or
+ * the tinted and clear looks) and dims them on the always-on display, so they
+ * use no palette colours: only the primary and secondary styles it maps
+ * itself, and Flux in that tint. Their container background is clear because
+ * iOS removes it there anyway; the frost is `AccessoryWidgetBackground`.
  *
  * Pinned (#956, iOS 17+): a placed widget whose settings pin it to one thing
  * draws that thing's view from `props.pinned` over the headline fields, and
@@ -122,94 +129,212 @@ function XolaceWidget(
 		type: "hierarchical",
 	});
 
+	// "" until the app has copied the art; an old payload has no field at all.
+	const artDirectory = props.artDirectory ?? "";
+
+	// ---- The lock screen (#955): one tint, so only the primary and secondary styles ----
+	// A payload from before these fields has none: it draws without the symbol
+	// and the ring, as a count-less widget would.
+	const lockCountKind = view.lockCountKind ?? "";
+	const lockTitle = view.lockTitle ?? "";
+	const countSymbols = {
+		days: "sun.max.fill",
+		sparks: "sparkle",
+		streak: "flame.fill",
+	} as const;
+	const kindSymbols = {
+		achievement: "sparkles",
+		fact: "sparkle",
+		"follow-up": "bubble.left.fill",
+		letter: "envelope.fill",
+		neutral: "sparkle",
+		quote: "quote.opening",
+		"streak-at-risk": "flame.fill",
+	} as const;
+	const lockSymbol: SymbolName = lockCountKind
+		? countSymbols[lockCountKind]
+		: (kindSymbols[view.kind] ?? "sparkle");
+	/**
+	 * Flux as the lock screen draws him: in its one tint, from the App Group
+	 * art. A fixed frame (the poses are about two thirds as wide as tall), so
+	 * the words beside him can't squeeze him out.
+	 */
+	const lockFlux = (file: string, height: number) =>
+		artDirectory ? (
+			<Image
+				modifiers={[
+					resizable(),
+					aspectRatio({ contentMode: "fit" }),
+					frame({ height, width: Math.round(height * 0.66) }),
+					widgetAccentedRenderingMode("accentedDesaturated"),
+					accessibilityHidden(true),
+				]}
+				uiImage={`${artDirectory}${file}`}
+			/>
+		) : null;
+
 	if (family === "accessoryInline") {
 		return (
-			<Text modifiers={[clearBackground, widgetURL(view.url)]}>
-				{view.lockInline}
-			</Text>
+			<Label
+				modifiers={[clearBackground, widgetURL(view.url)]}
+				systemImage={lockSymbol}
+				title={view.lockInline}
+			/>
 		);
 	}
 
 	if (family === "accessoryCircular") {
+		// The number under its count's symbol. The streak and days showed up sit
+		// in a ring that closes once today counts (open until then, never a
+		// loss); sparks have no day to close, so they go without one.
+		const count = (
+			<VStack spacing={0}>
+				<Image size={12} systemName={lockSymbol} />
+				<Text
+					modifiers={[
+						font({ design: "rounded", size: 20, weight: "bold" }),
+						lineLimit(1),
+						minimumScaleFactor(0.5),
+						padding({ horizontal: 3 }),
+					]}
+				>
+					{view.lockCount}
+				</Text>
+			</VStack>
+		);
+		let content: ReactNode = (
+			<Text
+				modifiers={[
+					font({ design: "rounded", textStyle: "caption", weight: "bold" }),
+					lineLimit(1),
+					minimumScaleFactor(0.6),
+					padding({ horizontal: 4 }),
+				]}
+			>
+				Xolace
+			</Text>
+		);
+		if (view.lockCount && lockCountKind === "sparks") {
+			content = count;
+		} else if (view.lockCount) {
+			// The widget runtime drops a gauge's value label, so the count sits
+			// over a label-less ring instead.
+			content = (
+				<ZStack>
+					<Gauge
+						modifiers={[gaugeStyle("circularCapacity")]}
+						value={props.todayCounts ? 1 : 0}
+					/>
+					{count}
+				</ZStack>
+			);
+		} else if (artDirectory) {
+			// Before a first day, and signed out: Flux waving hello.
+			content = lockFlux("flux-wave.png", 46);
+		}
 		return (
 			<ZStack
 				modifiers={[
 					clearBackground,
 					dynamicTypeSize({ max: "xxLarge" }),
+					accessibilityElement("ignore"),
 					accessibilityLabel(view.lockInline),
 					widgetURL(view.url),
 				]}
 			>
 				<AccessoryWidgetBackground />
-				{view.lockCount ? (
-					<VStack spacing={0}>
-						<Text
-							modifiers={[
-								font({ textStyle: "caption2", weight: "semibold" }),
-								secondary,
-								lineLimit(1),
-							]}
-						>
-							{view.lockCountLabel}
-						</Text>
-						<Text
-							modifiers={[
-								font({ design: "rounded", size: 22, weight: "bold" }),
-								lineLimit(1),
-								minimumScaleFactor(0.5),
-								padding({ horizontal: 4 }),
-							]}
-						>
-							{view.lockCount}
-						</Text>
-					</VStack>
-				) : (
-					<Text
-						modifiers={[
-							font({ textStyle: "caption", weight: "semibold" }),
-							lineLimit(1),
-							minimumScaleFactor(0.6),
-							padding({ horizontal: 4 }),
-						]}
-					>
-						Xolace
-					</Text>
-				)}
+				{content}
 			</ZStack>
 		);
 	}
 
 	if (family === "accessoryRectangular") {
+		// A frosted card: the showing-up fact as its title ("Day 6"), the
+		// headline under it, and Flux beside them in a pose that fits. Before a
+		// first day (and signed out) the eyebrow is the title. With the fact
+		// leading, the fact's own headline would only repeat it, so its quiet
+		// line ("You showed up today.") or eyebrow ("Your streak") says what
+		// the number is instead.
+		const title = lockTitle || view.eyebrow || "Xolace";
+		const line =
+			lockTitle && view.kind === "fact"
+				? view.detail || view.eyebrow
+				: view.lockHeadline;
+		const poses = {
+			achievement: "flux-hearts.png",
+			fact: "flux-stones.png",
+			"follow-up": "flux-wave.png",
+			letter: "flux-note.png",
+			neutral: "flux-wave.png",
+			quote: "",
+			"streak-at-risk": "flux-fire.png",
+		} as const;
+		let pose: string = poses[view.kind] ?? "";
+		if (view.kind === "fact" && lockCountKind === "streak") {
+			pose = "flux-fire.png";
+		} else if (view.kind === "fact" && lockCountKind === "sparks") {
+			pose = "flux-hearts.png";
+		}
+		// A quote's words take the whole width, in serif.
+		const isLockQuote = view.kind === "quote";
 		return (
-			<VStack
-				alignment="leading"
+			<ZStack
 				modifiers={[
 					clearBackground,
-					frame({ alignment: "leading", maxHeight: 10_000, maxWidth: 10_000 }),
 					dynamicTypeSize({ max: "xxLarge" }),
 					widgetURL(view.url),
 				]}
-				spacing={0}
 			>
-				<Text
-					modifiers={[
-						font({ textStyle: "caption", weight: "semibold" }),
-						secondary,
-						lineLimit(1),
-					]}
+				{/* iOS draws the rectangle's frost square-cornered: round it like a card. */}
+				<AccessoryWidgetBackground
+					modifiers={[clipShape("roundedRectangle", 16)]}
+				/>
+				<HStack
+					modifiers={[padding({ bottom: 5, leading: 10, top: 5, trailing: 4 })]}
+					spacing={2}
 				>
-					Xolace
-				</Text>
-				<Text
-					modifiers={[
-						font({ textStyle: "headline" }),
-						lineLimit(2),
-						minimumScaleFactor(0.8),
-					]}
-				>
-					{view.lockHeadline}
-				</Text>
-			</VStack>
+					<VStack
+						alignment="leading"
+						modifiers={[
+							frame({ alignment: "leading", maxWidth: 10_000 }),
+							layoutPriority(1),
+						]}
+						spacing={1}
+					>
+						<HStack spacing={4}>
+							<Image size={13} systemName={lockSymbol} />
+							<Text
+								modifiers={[
+									font({
+										design: "rounded",
+										textStyle: "headline",
+										weight: "bold",
+									}),
+									lineLimit(1),
+									minimumScaleFactor(0.7),
+								]}
+							>
+								{title}
+							</Text>
+						</HStack>
+						<Text
+							modifiers={[
+								font(
+									isLockQuote
+										? { design: "serif", textStyle: "footnote" }
+										: { textStyle: "footnote", weight: "semibold" }
+								),
+								...(isLockQuote ? [] : [secondary]),
+								lineLimit(2),
+								minimumScaleFactor(0.8),
+							]}
+						>
+							{line}
+						</Text>
+					</VStack>
+					{pose ? lockFlux(pose, 58) : null}
+				</HStack>
+			</ZStack>
 		);
 	}
 
@@ -323,8 +448,6 @@ function XolaceWidget(
 	const glassShadow = dark ? "#0000002E" : "#3C285A1F";
 
 	const isMedium = family === "systemMedium";
-	// "" until the app has copied the art; an old payload has no field at all.
-	const artDirectory = props.artDirectory ?? "";
 	const art = look.art;
 	const lockedLarge =
 		family === "systemLarge" && props.week?.state === "locked";

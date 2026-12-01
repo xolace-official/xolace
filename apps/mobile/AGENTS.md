@@ -463,13 +463,20 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is
   waiting from the server (`coming-back/use-linked-card.ts`), never from the link.
 - **Lock screen** (iOS, #955): the same kind in `accessoryCircular` (the streak, or days
-  showed up while it is 0, never a 0), `accessoryRectangular` (`lockHeadline`, two
-  lines; the whole widget opens the quick action) and `accessoryInline` ("Day 6 ·
-  Xolace"). The circle and inline line carry the showing-up fact whichever headline
-  leads (`lockFactsFor`). The rectangle never shows a follow-up's words or a badge's
-  title: both can run past two lines. iOS draws these in one tint (vibrant, tinted,
-  clear) and dims them on the always-on display, so they use no palette colours, only
-  the primary and secondary styles, and their text stops at `xxLarge`.
+  showed up while it is 0, never a 0, under its symbol, in a ring that closes once
+  `todayCounts`; before a first day, Flux waving), `accessoryRectangular` (a frosted
+  card: the fact as its title, "🔥 Day 6" from `lockTitle`, `lockHeadline` under it,
+  and Flux beside them in the headline's pose; the whole widget opens the quick action)
+  and `accessoryInline` ("Day 6 · Xolace" with the count's symbol). Each count names
+  its kind (`lockCountKind`: streak, days, sparks) for the symbol: flame, sun, sparkle.
+  The circle, title and inline line carry the showing-up fact whichever headline leads
+  (`lockFactsFor`). The rectangle never shows a follow-up's words or a badge's title:
+  both can run past two lines. iOS draws these in one tint (vibrant, tinted, clear) and
+  dims them on the always-on display, so they use no palette colours, only the primary
+  and secondary styles (Flux in that tint), and their text stops at `xxLarge`. The
+  widget runtime drops a `Gauge`'s value label, so the count is stacked over a
+  label-less ring; iOS draws the rectangle's `AccessoryWidgetBackground`
+  square-cornered, so it is clipped round.
 - **Pinned** (iOS 17+, #956): each placed widget has two settings, `show` (Xolace
   chooses, streak, days showed up, sparks and latest badge, today's quote) and
   `quickAction` (Vent, Talk, Sit, Check in), in `src/lib/widgets/widget-configuration.ts`,

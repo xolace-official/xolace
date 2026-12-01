@@ -43,12 +43,12 @@ type Headline = Pick<
 /** What the lock screen shows whatever the headline: the showing-up fact. */
 type LockFacts = Pick<
 	WidgetPayload,
-	"lockCount" | "lockCountLabel" | "lockInline"
+	"lockCount" | "lockCountLabel" | "lockInline" | "lockTitle" | "lockCountKind"
 >;
 /** Xolace's headline and quick action, before what a pinned widget shows. */
 type XolaceChoice = Omit<
 	WidgetPayload,
-	"pinned" | "quickActions" | "week" | "streak" | "artDirectory"
+	"pinned" | "quickActions" | "week" | "streak" | "artDirectory" | "todayCounts"
 >;
 
 function payload(
@@ -85,6 +85,7 @@ export function payloadFor(
 		pinned: pinnedViews(snapshot),
 		quickActions: quickActions(snapshot),
 		streak: current > 0 ? String(current) : "",
+		todayCounts: snapshot.streak.showedUpToday,
 		week: weekView(snapshot),
 	};
 }
@@ -164,6 +165,8 @@ type ShowingUpFact = {
 	count: string;
 	/** The caption over that number. */
 	countLabel: string;
+	/** Which count it is, for its symbol on the lock screen. */
+	countKind: "streak" | "days";
 	/** The label over the headline: a streak, or days showed up. */
 	eyebrow: string;
 	headline: string;
@@ -179,6 +182,7 @@ function showingUpFact(streak: Streak): ShowingUpFact | null {
 		const day = C.streak(streak.current);
 		return {
 			count: String(streak.current),
+			countKind: "streak",
 			countLabel: C.lock.day,
 			eyebrow: C.eyebrow.streak,
 			headline: day,
@@ -189,6 +193,7 @@ function showingUpFact(streak: Streak): ShowingUpFact | null {
 	if (days > 0) {
 		return {
 			count: String(days),
+			countKind: "days",
 			countLabel: C.lock.days(days),
 			eyebrow: C.eyebrow.daysShowedUp,
 			headline: C.daysShowedUp(days),
@@ -225,14 +230,25 @@ function factHeadline(
 	};
 }
 
-/** The circle and the inline line; before a first day, only the name. */
+/**
+ * The circle, the inline line and the rectangle's title; before a first day,
+ * only the name.
+ */
 function lockFactsFor(fact: ShowingUpFact | null): LockFacts {
 	if (!fact) {
-		return { lockCount: "", lockCountLabel: "", lockInline: C.lock.name };
+		return {
+			lockCount: "",
+			lockCountKind: "",
+			lockCountLabel: "",
+			lockInline: C.lock.name,
+			lockTitle: "",
+		};
 	}
 	return {
 		lockCount: fact.count,
+		lockCountKind: fact.countKind,
 		lockCountLabel: fact.countLabel,
 		lockInline: C.lock.inline(fact.short),
+		lockTitle: fact.short,
 	};
 }

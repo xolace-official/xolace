@@ -64,6 +64,8 @@ function countView(count: {
 	short: string;
 	/** The quiet line under it, or "". */
 	detail: string;
+	/** Which count it is, for its symbol on the lock screen. */
+	kind: PinnedView["lockCountKind"];
 }): PinnedView {
 	return {
 		detail: count.detail,
@@ -72,9 +74,11 @@ function countView(count: {
 		headlineShort: count.short,
 		kind: "fact",
 		lockCount: String(count.value),
+		lockCountKind: count.kind,
 		lockCountLabel: count.label,
 		lockHeadline: count.line,
 		lockInline: C.lock.inline(count.short),
+		lockTitle: count.short,
 	};
 }
 
@@ -93,9 +97,11 @@ function wordsView(
 		headlineShort: short,
 		kind,
 		lockCount: "",
+		lockCountKind: "",
 		lockCountLabel: "",
 		lockHeadline: headline,
 		lockInline: C.lock.name,
+		lockTitle: "",
 	};
 }
 
@@ -112,6 +118,7 @@ function streakView(streak: Streak): PinnedView {
 	return countView({
 		detail: todayLine(streak),
 		eyebrow: C.eyebrow.streak,
+		kind: "streak",
 		label: C.lock.day,
 		line: day,
 		short: day,
@@ -132,6 +139,7 @@ function daysView(streak: Streak): PinnedView {
 	return countView({
 		detail: todayLine(streak),
 		eyebrow: C.eyebrow.daysShowedUp,
+		kind: "days",
 		label: C.lock.days(days),
 		line: C.daysShowedUp(days),
 		short: C.daysShowedUpShort(days),
@@ -147,6 +155,7 @@ function sparksView(sparks: WidgetSnapshot["sparks"]): PinnedView {
 	return countView({
 		detail: latest,
 		eyebrow: C.eyebrow.sparks,
+		kind: "sparks",
 		label: P.sparks.label,
 		line: count,
 		short: count,
