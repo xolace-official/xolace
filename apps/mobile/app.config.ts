@@ -379,7 +379,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 					},
 					{
 						// One tap to the action its settings pick (Talk by default). iOS only
-						// for now: no `android` key, so Glance builds no provider for it.
+						// for now: `android: null` keeps Glance from registering a provider
+						// (leaving the key out still registers one, with no layout).
+						android: null,
 						description: "One tap to Talk, Vent, Sit or Check in.",
 						displayName: "Quick action",
 						ios: {

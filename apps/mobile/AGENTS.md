@@ -499,7 +499,8 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   shares). Its layout is `quick-action-widget.ios.tsx`; the store draws it from the
   same timeline as the Xolace widget (`quickActionPayloadFrom` each entry's
   `quickActions`, so Check in follows a waiting check-in) and clears it with it.
-  No `android` key in its `app.config.ts` entry, so Android builds no provider;
+  Its `app.config.ts` entry sets `android: null`, so Android builds no provider (leaving
+  the key out still registers one, with no layout);
   `quick-action-widget.tsx` is the null stub there. `quick-action-widget.test.ts`
   pins its keys and setting. Adding the kind needs a native build.
 - **Testing widget settings:** the iOS 26.5 simulator ignores every widget setting
