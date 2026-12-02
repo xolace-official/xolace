@@ -3,7 +3,8 @@
  * Refunded credit packs and account rules (#969), with RevenueCat's REST API
  * stubbed. Failure modes: a refund takes credits twice (a redelivery, a new
  * event for the same transaction); it takes allotted credits, or more than
- * is left; it takes from whoever the event names rather than whoever was
+ * is left; it spares goodwill credits while the pack's own are spent; it
+ * takes from whoever the event names rather than whoever was
  * granted; a refund seen before its grant lets the grant through later; a
  * refund lowers `bought` and strands the app's pack sheet; the repeated-
  * refund flag is set on the first refund, or by a redelivery; a TRANSFER
@@ -19,7 +20,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { grantPack } from "./credits";
+import { grantGoodwill, grantPack } from "./credits";
 import {
 	packEvent,
 	postPack,
@@ -203,6 +204,27 @@ describe("a refund floored at zero (#969)", () => {
 		await refund(user, "evt_r1", "txn_1", { productId: BIG_PACK });
 		// 840 left, 1200 asked: all of it goes, the other pack's included.
 		expect(await credits(user)).toMatchObject({ purchased: 0 });
+	});
+
+	it("takes goodwill credits for a pack already spent: purchased credits are one balance", async () => {
+		const user = await asNewUser();
+		await buy(user, "txn_1"); // 300 allotted + 240 purchased
+		await settle(user, await startTalk(user), 500); // 300 allotted, 200 purchased
+		await user.root.run((ctx) =>
+			grantGoodwill(ctx, {
+				credits: 600,
+				grantId: "grant_1",
+				profileId: user.profileId,
+			})
+		);
+		expect(await credits(user)).toMatchObject({ purchased: 640 });
+
+		await refund(user, "evt_r1", "txn_1");
+		// 40 of the pack left, 240 asked: the other 200 comes out of the grant.
+		expect(await credits(user)).toMatchObject({ purchased: 400 });
+		expect(await refundsOf(user, "txn_1")).toEqual([
+			expect.objectContaining({ requested: 240, takenBack: 240 }),
+		]);
 	});
 
 	it("takes what a talk in progress held once it gives it back", async () => {

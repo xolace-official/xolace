@@ -683,7 +683,9 @@ async function collectOwedRefunds(
 /**
  * Grants `credits` purchased credits as goodwill from Xolace staff (#971),
  * once per `grantId` (the caller's own record of the grant). They never
- * expire and are never taken back by a pack's refund.
+ * expire. They share one balance with pack credits, so a refunded pack whose
+ * own credits were already spent takes its shortfall from them
+ * (`takeBackPack`).
  *
  * @public #971's admin grant calls it; the activity (#970) reads it back.
  */
