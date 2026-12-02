@@ -1,37 +1,47 @@
 {
-  "version": 2,
   "skills": {
     "animate-expo": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "computedHash": "f221c9cfe03d9255ac3e2383bfb8b1481036142fe2fe9567403eb071d21092bb",
       "skillPath": "skills/animate-expo/SKILL.md",
-      "computedHash": "3cbc0a9466a1404de98bec73eb6789257556e632f82c58319308a64ff42a5771"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "convex-cost": {
-      "source": "convex/agent-skills",
       "commit": "603f4920e15334e26614dcdca44816a4007ee255",
-      "sourceType": "github",
+      "computedHash": "58e9127f8430c964a39a69fe2ed00052f1220dff4a539c84873eb7c27a22991b",
       "skillPath": "skills/convex-cost/SKILL.md",
-      "computedHash": "58e9127f8430c964a39a69fe2ed00052f1220dff4a539c84873eb7c27a22991b"
+      "source": "convex/agent-skills",
+      "sourceType": "github"
     },
     "convex-optimize": {
-      "source": "convex/agent-skills",
-      "commit": "603f4920e15334e26614dcdca44816a4007ee255",
-      "sourceType": "github",
+      "commit": "a4e8db88b6082753ddd6524066239b4919445d48",
+      "computedHash": "c8cd7a4aa2439ab3b130a130ab8b6efd360f1163e12b424ee1cf6028bf38f625",
       "skillPath": "skills/convex-optimize/SKILL.md",
-      "computedHash": "93ce86919e573e394805fb36452d6afffba2d2cec70d625c28a7a74b4d2ad93d"
+      "source": "convex/agent-skills",
+      "sourceType": "github"
+    },
+    "music": {
+      "commit": "6be8ff288ff1cf1b89e7095f3d6b8a097b562df7",
+      "computedHash": "526c5156d1c711c459c6ad8688a8bee245a6605545a59c0c46decc948337a701",
+      "skillPath": "music/SKILL.md",
+      "source": "elevenlabs/skills",
+      "sourceType": "github"
     },
     "react-native-best-practices": {
-      "source": "callstackincubator/agent-skills",
-      "sourceType": "github",
+      "commit": "59e9d17446a248b21d86f078fcd0bd2d36db1ca4",
+      "computedHash": "03a527a04426ca72763396170997a51d6d07600100a549f09915a6b4e8dc10c1",
       "skillPath": "skills/react-native-best-practices/SKILL.md",
-      "computedHash": "03a527a04426ca72763396170997a51d6d07600100a549f09915a6b4e8dc10c1"
+      "source": "callstackincubator/agent-skills",
+      "sourceType": "github"
     },
     "vercel-react-best-practices": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
       "skillPath": "skills/react-best-practices/SKILL.md",
-      "computedHash": ""
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
