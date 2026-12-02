@@ -4,8 +4,13 @@ import { PLUS_TALK_MINUTES } from "@/lib/talk/talk-time";
 const plural = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`;
 const count = (n: number) => n.toLocaleString("en-US");
-/** A signed count with a true minus sign: "+1,200", "−540". */
-const signed = (n: number) => `${n < 0 ? "−" : "+"}${count(Math.abs(n))}`;
+/** A signed count with a true minus sign: "+1,200", "−540"; a bare "0". */
+function signed(n: number) {
+	if (n === 0) {
+		return "0";
+	}
+	return `${n < 0 ? "−" : "+"}${count(Math.abs(n))}`;
+}
 
 /** Every string on "Plus & credits" (#970), in the root glossary's words. */
 export const PLUS_CREDITS_COPY = {

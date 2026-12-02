@@ -165,6 +165,29 @@ describe("credit activity (#970)", () => {
 		]);
 	});
 
+	it("a refund of a pack already spent still shows, taking nothing", async () => {
+		const user = await asNewUser();
+		await buy(user, "txn_1"); // 300 allotted + 1200 purchased
+		later();
+		await talkFor(user, 900);
+		await talkFor(user, 600);
+		later();
+		const res = await postPack(
+			user,
+			refundEvent({
+				appUserId: user.profileId,
+				id: "evt_refund_1",
+				productId: PACK,
+				transactionId: "txn_1",
+			})
+		);
+		expect(res.status).toBe(200);
+		expect((await activity(user)).slice(0, 2)).toEqual([
+			{ credits: 0, kind: "packRefund", pending: false },
+			{ credits: -600, kind: "talk", pending: false },
+		]);
+	});
+
 	it("a talk that ends the month after it started reads as what it used", async () => {
 		const user = await asNewUser();
 		await refillNow(user);

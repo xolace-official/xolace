@@ -1,7 +1,9 @@
 /**
  * The signed-in user's recent credit activity (#970), for "Plus & credits":
  * each talk, pack, refund, monthly refill, Plus change and goodwill grant,
- * newest first, across both buckets. Only the caller's own ledger.
+ * newest first, across both buckets. Only the caller's own ledger, plus
+ * the refunds that took nothing (the pack was already spent): the ledger
+ * has no movement for those, so they come from the refund's own record.
  *
  * A talk is one entry however it moved: its hold, the unused part given
  * back and a release are summed (in both buckets) into what it cost. Until
@@ -81,16 +83,51 @@ export const activityEntry = v.object({
 });
 
 export type ActivityEntry = Infer<typeof activityEntry>;
+/** An entry and what sorts it: its movement's or row's creation time. */
+type SortableEntry = ActivityEntry & { createdAt: number };
+
+/**
+ * The profile's refunds that have taken nothing back (so far): nothing was
+ * left of the pack, and the ledger can't record a movement of 0. Each is an
+ * entry of 0 credits, so the refund still shows. Once a talk open at the
+ * refund gives some back, the ledger's own movement replaces it. Among the
+ * latest `limit` refunds: an older one is behind `limit` newer entries.
+ */
+async function emptyRefunds(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	limit: number
+): Promise<SortableEntry[]> {
+	const refunds = await ctx.db
+		.query("credit_pack_refunds")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.order("desc")
+		.take(limit);
+	return refunds
+		.filter((refund) => refund.takenBack === 0)
+		.map((refund) => ({
+			at: refund.refundedAt,
+			createdAt: refund._creationTime,
+			credits: 0,
+			id: refund._id,
+			kind: "packRefund",
+			pending: false,
+		}));
+}
 
 /**
  * Groups movements into entries, newest first, at most `limit`. Only what
  * happened after `since` counts: before it one bucket wasn't read, so an
  * older entry could show in place of a newer one that wasn't, or a talk
  * as part of what it moved. A talk without its hold is dropped too, and
- * a settled talk that cost nothing unless `freeTalks` keeps it.
+ * a settled talk that cost nothing unless `freeTalks` keeps it. `extra`
+ * are entries the ledger doesn't hold (`emptyRefunds`).
  */
 function entriesFrom(
 	{ movements, since }: LedgerHistory,
+	extra: SortableEntry[],
 	limit: number,
 	freeTalks: boolean
 ): ActivityEntry[] {
@@ -104,7 +141,7 @@ function entriesFrom(
 			groups.set(id, [m]);
 		}
 	}
-	const entries: (ActivityEntry & { createdAt: number })[] = [];
+	const entries = extra.filter((e) => since === null || e.at > since);
 	for (const [id, group] of groups) {
 		// The group's earliest movement: a talk is when it started.
 		const start = group.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
@@ -148,10 +185,11 @@ export async function recentActivity(
 	{ freeTalks = false }: { freeTalks?: boolean } = {}
 ): Promise<ActivityEntry[]> {
 	const wanted = Math.max(1, Math.min(MAX_LIMIT, Math.floor(limit)));
+	const refunds = await emptyRefunds(ctx, profileId, wanted);
 	let take = wanted * MOVEMENTS_PER_ENTRY;
 	for (;;) {
 		const history = await ledgerHistory(ctx, profileId, take);
-		const entries = entriesFrom(history, wanted, freeTalks);
+		const entries = entriesFrom(history, refunds, wanted, freeTalks);
 		if (
 			entries.length >= wanted ||
 			history.since === null ||
