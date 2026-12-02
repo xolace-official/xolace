@@ -60,27 +60,27 @@ export async function recordTalkUsage(
 			q.eq("month", month).eq("tier", tier).eq("shard", shard)
 		)
 		.unique();
-	const free = charged ? 0 : 1;
+	const uncharged = charged ? 0 : 1;
 	if (row) {
 		await ctx.db.patch("talk_usage_months", row._id, {
-			freeTalks: row.freeTalks + free,
 			seconds: row.seconds + seconds,
 			talks: row.talks + 1,
+			unchargedTalks: row.unchargedTalks + uncharged,
 		});
 		return;
 	}
 	await ctx.db.insert("talk_usage_months", {
-		freeTalks: free,
 		month,
 		seconds,
 		shard,
 		talks: 1,
 		tier,
+		unchargedTalks: uncharged,
 	});
 }
 
 export type MonthUsage = {
-	freeTalks: number;
+	unchargedTalks: number;
 	month: string;
 	seconds: number;
 	talks: number;
@@ -106,10 +106,10 @@ export async function usageFor(
 	const tiers: PremiumTier[] = ["free", "plus"];
 	return months.flatMap((month) =>
 		tiers.map((tier) => {
-			const usage = { freeTalks: 0, month, seconds: 0, talks: 0, tier };
+			const usage = { month, seconds: 0, talks: 0, tier, unchargedTalks: 0 };
 			for (const row of rows) {
 				if (row.month === month && row.tier === tier) {
-					usage.freeTalks += row.freeTalks;
+					usage.unchargedTalks += row.unchargedTalks;
 					usage.seconds += row.seconds;
 					usage.talks += row.talks;
 				}

@@ -446,42 +446,42 @@ describe("talkUsage", () => {
 		expect(rows).toEqual([
 			{
 				estimatedCostUsd: 0,
-				freeTalks: 0,
 				minutes: 0,
 				month: "2026-11",
 				seconds: 0,
 				talks: 0,
 				tier: "free",
+				unchargedTalks: 0,
 			},
 			{
 				// 1.5 min × $0.10 + 1 talk × $0.05
 				estimatedCostUsd: 0.2,
-				freeTalks: 0,
 				minutes: 1.5,
 				month: "2026-11",
 				seconds: 90,
 				talks: 1,
 				tier: "plus",
+				unchargedTalks: 0,
 			},
 			{
 				// 5 min 5 s × $0.10 + 2 talks × $0.05 = $0.6083
 				estimatedCostUsd: 0.61,
-				freeTalks: 1,
 				minutes: 305 / 60,
 				month: "2026-10",
 				seconds: 305,
 				talks: 2,
 				tier: "free",
+				unchargedTalks: 1,
 			},
 			{
 				// 10 min × $0.10 + 1 talk × $0.05
 				estimatedCostUsd: 1.05,
-				freeTalks: 0,
 				minutes: 10,
 				month: "2026-10",
 				seconds: 600,
 				talks: 1,
 				tier: "plus",
+				unchargedTalks: 0,
 			},
 		]);
 	});
@@ -493,7 +493,11 @@ describe("talkUsage", () => {
 
 		const [october] = (await usage(user, 1)).filter((r) => r.tier === "free");
 
-		expect(october).toMatchObject({ freeTalks: 1, seconds: 408, talks: 2 });
+		expect(october).toMatchObject({
+			seconds: 408,
+			talks: 2,
+			unchargedTalks: 1,
+		});
 	});
 
 	it("counts a redelivered settle once", async () => {

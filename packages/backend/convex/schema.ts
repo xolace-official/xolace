@@ -3626,8 +3626,6 @@ export default defineSchema({
 	// person. A tier's month is split over a few shards (by profile) so
 	// concurrent settles rarely write the same row. Counts only from #971 on.
 	talk_usage_months: defineTable({
-		// Talks under the free minimum: counted in `talks`, not charged.
-		freeTalks: v.number(),
 		month: v.string(), // "YYYY-MM", UTC
 		// Seconds the settled talks ran, past the hold or under the free
 		// minimum too (each rounded up): what the provider bills.
@@ -3636,6 +3634,8 @@ export default defineSchema({
 		talks: v.number(),
 		// The person's tier when the talk settled.
 		tier: v.union(v.literal("free"), v.literal("plus")),
+		// Talks under the free minimum: counted in `talks`, not charged.
+		unchargedTalks: v.number(),
 	}).index("by_month_and_tier_and_shard", ["month", "tier", "shard"]),
 
 	// This deployment's Telegram bot (#765): a single row, absent on a

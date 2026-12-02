@@ -36,9 +36,9 @@ function totalOf(rows: readonly UsageRow[]) {
 				(sum, r) => sum + Math.round(r.estimatedCostUsd * CENTS_PER_DOLLAR),
 				0
 			) / CENTS_PER_DOLLAR,
-		freeTalks: rows.reduce((sum, r) => sum + r.freeTalks, 0),
 		minutes: rows.reduce((sum, r) => sum + r.minutes, 0),
 		talks: rows.reduce((sum, r) => sum + r.talks, 0),
+		unchargedTalks: rows.reduce((sum, r) => sum + r.unchargedTalks, 0),
 	};
 }
 
@@ -75,7 +75,7 @@ export function UsageTable({ rows }: { rows: readonly UsageRow[] }) {
 										{COUNT.format(row.talks)}
 									</TableCell>
 									<TableCell className="text-right">
-										{COUNT.format(row.freeTalks)}
+										{COUNT.format(row.unchargedTalks)}
 									</TableCell>
 									<TableCell className="text-right">
 										{formatTalkMinutes(row.minutes)}
@@ -92,7 +92,7 @@ export function UsageTable({ rows }: { rows: readonly UsageRow[] }) {
 									{COUNT.format(total.talks)}
 								</TableCell>
 								<TableCell className="text-right">
-									{COUNT.format(total.freeTalks)}
+									{COUNT.format(total.unchargedTalks)}
 								</TableCell>
 								<TableCell className="text-right">
 									{formatTalkMinutes(total.minutes)}

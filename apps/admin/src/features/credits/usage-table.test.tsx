@@ -8,10 +8,10 @@ afterEach(cleanup);
 
 const row = (r: Partial<UsageRow> & Pick<UsageRow, "month" | "tier">) => ({
 	estimatedCostUsd: 0,
-	freeTalks: 0,
 	minutes: 0,
 	seconds: 0,
 	talks: 0,
+	unchargedTalks: 0,
 	...r,
 });
 
@@ -27,12 +27,12 @@ const ROWS: UsageRow[] = [
 	}),
 	row({
 		estimatedCostUsd: 0.6,
-		freeTalks: 1,
 		minutes: 5,
 		month: "2026-10",
 		seconds: 300,
 		talks: 2,
 		tier: "free",
+		unchargedTalks: 1,
 	}),
 	row({
 		estimatedCostUsd: 1234.5,

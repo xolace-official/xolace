@@ -367,12 +367,12 @@ export const talkUsage = adminQuery({
 	returns: v.array(
 		v.object({
 			estimatedCostUsd: v.number(),
-			freeTalks: v.number(),
 			minutes: v.number(),
 			month: v.string(),
 			seconds: v.number(),
 			talks: v.number(),
 			tier: v.union(v.literal("free"), v.literal("plus")),
+			unchargedTalks: v.number(),
 		})
 	),
 });
