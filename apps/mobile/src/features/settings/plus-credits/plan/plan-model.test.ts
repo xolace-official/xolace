@@ -125,4 +125,38 @@ describe("planView: the Xolace+ section (#970)", () => {
 			title: "Xolace+",
 		});
 	});
+
+	describe("Google plans that share one product (#976 review)", () => {
+		const GOOGLE = [
+			{
+				packageType: "MONTHLY",
+				product: { identifier: "xolace_plus:monthly", priceString: "$4.99" },
+			},
+			{
+				packageType: "ANNUAL",
+				product: { identifier: "xolace_plus:annual", priceString: "$49.99" },
+			},
+		];
+		const on = (productIdentifier: string) => ({
+			expirationDate: null,
+			productIdentifier,
+			willRenew: true,
+		});
+
+		it("takes the package that matches the entitlement exactly", () => {
+			expect(
+				plusPlanFrom(on("xolace_plus:annual"), GOOGLE, "UTC")
+			).toMatchObject({ period: "annual", price: "$49.99" });
+			expect(
+				plusPlanFrom(on("xolace_plus:monthly"), GOOGLE, "UTC")
+			).toMatchObject({ period: "monthly", price: "$4.99" });
+		});
+
+		it("names no plan when the product alone could be either", () => {
+			expect(plusPlanFrom(on("xolace_plus"), GOOGLE, "UTC")).toMatchObject({
+				period: null,
+				price: null,
+			});
+		});
+	});
 });

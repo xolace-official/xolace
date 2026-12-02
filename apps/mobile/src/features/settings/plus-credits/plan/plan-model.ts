@@ -49,6 +49,29 @@ export type PlusPlan = {
 /** Google ids carry the base plan ("product:base-plan"); Apple's don't. */
 const productOf = (id: string) => id.split(":")[0];
 
+/**
+ * The offering's package for an entitlement's product: the exact id first,
+ * else the one package with the same product. Google's plans can share a
+ * product ("xolace_plus:monthly", "xolace_plus:annual"), so a product
+ * that two packages share names neither.
+ */
+function packageFor(
+	productIdentifier: string,
+	packages: readonly PlusPackage[]
+): PlusPackage | undefined {
+	const exact = packages.find(
+		(p) => p.product.identifier === productIdentifier
+	);
+	if (exact) {
+		return exact;
+	}
+	const product = productOf(productIdentifier);
+	const same = packages.filter(
+		(p) => productOf(p.product.identifier) === product
+	);
+	return same.length === 1 ? same[0] : undefined;
+}
+
 function periodOf(pkg: PlusPackage): PlusPlan["period"] {
 	const period = pkg.product.subscriptionPeriod;
 	if (pkg.packageType === "ANNUAL" || period === "P1Y") {
@@ -74,8 +97,7 @@ export function plusPlanFrom(
 	if (!entitlement) {
 		return null;
 	}
-	const product = productOf(entitlement.productIdentifier);
-	const pkg = packages.find((p) => productOf(p.product.identifier) === product);
+	const pkg = packageFor(entitlement.productIdentifier, packages);
 	return {
 		period: pkg ? periodOf(pkg) : null,
 		price: pkg?.product.priceString ?? null,

@@ -27,9 +27,11 @@ export type PacksView = {
 
 /**
  * The credit packs, bought as on the "More talk time" sheet (#968): each
- * pack while none is being bought; once one is, only how it's going. No
- * section at all while nothing is for sale (until #972 creates the
- * offering), and no error.
+ * pack, and once one is bought, how it's going. While it processes that
+ * status stands in for the offers; once it has arrived or is on its way
+ * they come back beside it, since this screen stays open (the pending
+ * target keeps a second pack's arrival its own). No section at all while
+ * nothing is for sale (until #972 creates the offering), and no error.
  */
 export function packsView(
 	packs: readonly PackForSale[],
@@ -42,15 +44,16 @@ export function packsView(
 	const pending = (id: string) => isBuying(purchase, id);
 	return {
 		busy: isBusy(purchase),
-		offers: status
-			? []
-			: packs.map((p) => ({
-					id: p.id,
-					line: C.packs.line(p.credits),
-					pending: pending(p.id),
-					price: pending(p.id) ? C.packs.buying : p.price,
-					title: C.packs.offer(p.minutes),
-				})),
+		offers:
+			status && isBusy(purchase)
+				? []
+				: packs.map((p) => ({
+						id: p.id,
+						line: C.packs.line(p.credits),
+						pending: pending(p.id),
+						price: pending(p.id) ? C.packs.buying : p.price,
+						title: C.packs.offer(p.minutes),
+					})),
 		status,
 	};
 }

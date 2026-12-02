@@ -46,15 +46,14 @@ describe("packsView: credit packs on Plus & credits (#970)", () => {
 		expect(view?.offers[1].price).toBe("Buying…");
 	});
 
-	it("once bought, says how it's going in place of the offers", () => {
+	it("once bought, says how it's going", () => {
 		expect(
 			packsView(PACKS, {
 				packId: "xolace_credits_1200",
 				step: "arrived",
 			})
-		).toEqual({
+		).toMatchObject({
 			busy: false,
-			offers: [],
 			status: {
 				line: "20 talk minutes added. They never expire.",
 				step: "arrived",
@@ -67,5 +66,35 @@ describe("packsView: credit packs on Plus & credits (#970)", () => {
 				target: 1200,
 			})?.status?.step
 		).toBe("on-its-way");
+	});
+
+	it("hides the offers only while the bought pack is processing (#976 review)", () => {
+		const processing = packsView(PACKS, {
+			packId: "xolace_credits_1200",
+			step: "processing",
+			target: 1200,
+		});
+		expect(processing?.busy).toBe(true);
+		expect(processing?.offers).toEqual([]);
+		expect(processing?.status?.step).toBe("processing");
+	});
+
+	it("offers the packs again beside the status once it arrived or is on its way (#976 review)", () => {
+		for (const purchase of [
+			{ packId: "xolace_credits_1200", step: "arrived" as const },
+			{
+				packId: "xolace_credits_1200",
+				step: "on-its-way" as const,
+				target: 1200,
+			},
+		]) {
+			const view = packsView(PACKS, purchase);
+			expect(view?.busy).toBe(false);
+			expect(view?.status?.step).toBe(purchase.step);
+			expect(view?.offers.map((o) => [o.id, o.pending, o.price])).toEqual([
+				["xolace_credits_240", false, "$0.99"],
+				["xolace_credits_1200", false, "$3.99"],
+			]);
+		}
 	});
 });
