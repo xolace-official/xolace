@@ -205,7 +205,7 @@ describe("a refund floored at zero (#969)", () => {
 		expect(await credits(user)).toMatchObject({ purchased: 0 });
 	});
 
-	it("leaves credits a talk in progress holds, and what it gives back stays", async () => {
+	it("takes what a talk in progress held once it gives it back", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1", BIG_PACK);
 		const opening = await startTalk(user); // holds 300 allotted + 600 purchased
@@ -214,15 +214,41 @@ describe("a refund floored at zero (#969)", () => {
 		await refund(user, "evt_r1", "txn_1", { productId: BIG_PACK });
 		expect(await credits(user)).toMatchObject({ purchased: 0 });
 		expect(await refundsOf(user, "txn_1")).toEqual([
-			expect.objectContaining({ requested: 1200, takenBack: 600 }),
+			expect.objectContaining({ owed: 600, requested: 1200, takenBack: 600 }),
 		]);
 
 		await settle(user, opening, 400); // 300 allotted, 100 purchased used
 		expect(await credits(user)).toEqual({
 			allotted: 0,
-			purchased: 500,
-			total: 500,
+			purchased: 0,
+			total: 0,
 		});
+		// The 100 the talk used were spent: nothing more is owed.
+		expect(await refundsOf(user, "txn_1")).toEqual([
+			expect.objectContaining({ owed: 0, requested: 1200, takenBack: 1100 }),
+		]);
+	});
+
+	it("owes nothing a talk in progress couldn't give back, and leaves later packs", async () => {
+		const user = await asNewUser();
+		await buy(user, "txn_1"); // 300 allotted + 240 purchased
+		const opening = await startTalk(user); // holds all 540
+		await refund(user, "evt_r1", "txn_1");
+		expect(await refundsOf(user, "txn_1")).toEqual([
+			expect.objectContaining({ owed: 240, requested: 240, takenBack: 0 }),
+		]);
+
+		await buy(user, "txn_2");
+		await settle(user, opening, 500); // 300 allotted, 200 purchased used
+		// 40 given back and taken; the second pack's 240 stay.
+		expect(await credits(user)).toMatchObject({ purchased: 240 });
+		expect(await refundsOf(user, "txn_1")).toEqual([
+			expect.objectContaining({ owed: 0, takenBack: 40 }),
+		]);
+
+		const later = await startTalk(user);
+		await settle(user, later, 0);
+		expect(await credits(user)).toMatchObject({ purchased: 240 });
 	});
 });
 

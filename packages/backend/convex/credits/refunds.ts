@@ -11,8 +11,10 @@
  *
  * The refund takes the pack's credits back from whoever it was granted to,
  * not whoever the event names (a TRANSFER may have moved the purchase since),
- * from purchased credits only and never below zero. It is recorded once per
- * transaction, so a redelivery or a second event for it takes nothing more,
+ * from purchased credits only and never below zero. Credits a talk in
+ * progress holds are taken when it gives them back (`owed` on the row). It
+ * is recorded once per transaction, so a redelivery or a second event for it
+ * takes nothing more,
  * and a refund seen before any grant keeps the transaction from ever being
  * granted. A second refunded pack on one profile flags it for admin (#971);
  * nothing is blocked.
@@ -94,7 +96,7 @@ async function flagIfRepeated(
 
 /**
  * Applies a store refund of a credit pack once per transaction. Returns the
- * credits taken back (0 for a redelivery or a pack never granted).
+ * credits taken back now (0 for a redelivery or a pack never granted).
  */
 export const refund = internalMutation({
 	args: {
@@ -122,7 +124,7 @@ export const refund = internalMutation({
 		const profile = grant
 			? await ctx.db.get("emotional_profiles", grant.emotionalProfileId)
 			: null;
-		const takenBack =
+		const { owed, takenBack } =
 			grant && profile
 				? await takeBackPack(ctx, {
 						credits: grant.credits,
@@ -130,10 +132,11 @@ export const refund = internalMutation({
 						profileId: grant.emotionalProfileId,
 						transactionId: args.transactionId,
 					})
-				: 0;
+				: { owed: 0, takenBack: 0 };
 		await ctx.db.insert("credit_pack_refunds", {
 			emotionalProfileId: grant?.emotionalProfileId,
 			eventId: args.eventId,
+			...(owed > 0 && { owed }),
 			productId: grant?.productId ?? args.productId,
 			refundedAt: now,
 			requested: grant?.credits ?? 0,

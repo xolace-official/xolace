@@ -642,17 +642,23 @@ export default defineSchema({
 		// Who the pack was granted to; absent when it never was.
 		emotionalProfileId: v.optional(v.id("emotional_profiles")),
 		eventId: v.string(),
+		// Still to take back: the shortfall that talks in progress at the
+		// refund held, taken from what they give back when they settle. Absent
+		// or 0 when nothing is owed.
+		owed: v.optional(v.number()),
 		productId: v.string(),
 		refundedAt: v.number(),
 		// The credits the grant brought: what the refund asked back. 0 without a grant.
 		requested: v.number(),
-		// What was actually taken back: the purchased credits available then,
-		// up to `requested`. Credits held by a talk in progress weren't available.
+		// What was actually taken back so far: the purchased credits available
+		// at the refund, plus what holds open then have given back since, up
+		// to `requested`.
 		takenBack: v.number(),
 		transactionId: v.string(),
 	})
 		.index("by_transactionId", ["transactionId"])
-		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_emotionalProfileId_owed", ["emotionalProfileId", "owed"]),
 
 	// The daily quote push's schedule and backoff (B19), one row per profile
 	// while `preferences.notifications.dailyQuote.enabled`. The setting is the

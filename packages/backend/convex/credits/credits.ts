@@ -73,6 +73,8 @@ const purchasedLedger = new Credits(components.credits, "purchased");
 
 // ponytail: a person has one or two open talks at most; 20 is generous.
 const MAX_OPEN_HOLDS = 20;
+// ponytail: refunds still owed from open holds; a second one already flags the profile.
+const MAX_OWING_REFUNDS = 20;
 /** UTC+14: where a month starts first, so no refill of it can be earlier. */
 const EARLIEST_TIMEZONE = "Pacific/Kiritimati";
 
@@ -502,6 +504,14 @@ async function finish(
 	if (allottedCharged < allotted) {
 		await clampAfterGiveBack(ctx, row, periodStart);
 	}
+	if (row.purchasedChargeId !== undefined) {
+		const purchasedCharged = Math.max(0, charged - allotted);
+		await collectOwedRefunds(
+			ctx,
+			row,
+			(row.purchasedReserved ?? 0) - purchasedCharged
+		);
+	}
 }
 
 /**
@@ -573,22 +583,20 @@ export async function grantPack(ctx: MutationCtx, pack: PackTransaction) {
 	});
 }
 
-/**
- * Takes a refunded pack's credits back from purchased credits (#969), never
- * allotted ones and never below zero: up to what is available now, so
- * credits a talk in progress holds aren't taken (what it gives back when it
- * settles stays with the user). Keyed by the transaction, so a second call
- * for it takes nothing more. Returns the credits taken back.
- */
-export async function takeBackPack(ctx: MutationCtx, pack: PackTransaction) {
+/** Takes up to `wanted` purchased credits for a refunded pack, never below zero. */
+async function takePurchased(
+	ctx: MutationCtx,
+	pack: Omit<PackTransaction, "credits">,
+	wanted: number,
+	key: string
+) {
 	const available = await purchasedLedger.balance(ctx, {
 		owner: pack.profileId,
 	});
-	const amount = Math.min(pack.credits, Math.max(0, available));
+	const amount = Math.min(wanted, Math.max(0, available));
 	if (amount === 0) {
 		return 0;
 	}
-	const key = `pack:${pack.transactionId}:refund`;
 	const { chargeId } = await purchasedLedger.reserve(ctx, {
 		amount,
 		key: `${key}:reserve`,
@@ -598,6 +606,78 @@ export async function takeBackPack(ctx: MutationCtx, pack: PackTransaction) {
 	});
 	await purchasedLedger.complete(ctx, { chargeId, key: `${key}:complete` });
 	return amount;
+}
+
+/** The purchased credits open holds started by `at` have set aside. */
+const purchasedHeld = (holds: Hold[], at: number) =>
+	holds
+		.filter((row) => row.startedAt <= at)
+		.reduce((sum, row) => sum + (row.purchasedReserved ?? 0), 0);
+
+/**
+ * Takes a refunded pack's credits back from purchased credits (#969), never
+ * allotted ones and never below zero: up to what is available now. Credits
+ * a talk in progress holds can't be taken yet, so the shortfall they could
+ * cover is returned as `owed`, for the caller to record: it is taken from
+ * what those holds give back when they settle (`collectOwedRefunds`). What
+ * the talk uses is spent, as anything spent before the refund is. Keyed by
+ * the transaction, so a second call for it takes nothing more.
+ */
+export async function takeBackPack(ctx: MutationCtx, pack: PackTransaction) {
+	const takenBack = await takePurchased(
+		ctx,
+		pack,
+		pack.credits,
+		`pack:${pack.transactionId}:refund`
+	);
+	const held = purchasedHeld(await openHolds(ctx, pack.profileId), Date.now());
+	return { owed: Math.min(pack.credits - takenBack, held), takenBack };
+}
+
+/**
+ * A hold (already deleted) gave `givenBack` purchased credits back: takes
+ * from them what refunds recorded while it was open are still owed, oldest
+ * first. What is left owed is capped at what the other holds open at the
+ * refund still have, so it ends at zero once the last of them settles and
+ * never reaches credits bought or held later.
+ */
+async function collectOwedRefunds(
+	ctx: MutationCtx,
+	row: Hold,
+	givenBack: number
+) {
+	const owing = await ctx.db
+		.query("credit_pack_refunds")
+		.withIndex("by_emotionalProfileId_owed", (q) =>
+			q.eq("emotionalProfileId", row.emotionalProfileId).gt("owed", 0)
+		)
+		.take(MAX_OWING_REFUNDS);
+	if (owing.length === 0) {
+		return;
+	}
+	const stillOpen = await openHolds(ctx, row.emotionalProfileId);
+	let left = givenBack;
+	for (const refund of owing.sort((a, b) => a.refundedAt - b.refundedAt)) {
+		if (row.startedAt > refund.refundedAt) {
+			continue;
+		}
+		const owed = refund.owed ?? 0;
+		const taken = await takePurchased(
+			ctx,
+			{
+				productId: refund.productId,
+				profileId: row.emotionalProfileId,
+				transactionId: refund.transactionId,
+			},
+			Math.min(owed, left),
+			`pack:${refund.transactionId}:refund:${keyOf(row, "owed")}`
+		);
+		left -= taken;
+		await ctx.db.patch("credit_pack_refunds", refund._id, {
+			owed: Math.min(owed - taken, purchasedHeld(stillOpen, refund.refundedAt)),
+			takenBack: refund.takenBack + taken,
+		});
+	}
 }
 
 /**
