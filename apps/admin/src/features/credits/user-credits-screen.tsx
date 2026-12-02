@@ -20,6 +20,7 @@ import {
 import { formatCredits } from "./format";
 import type { GoodwillGrant } from "./goodwill-form";
 import type { UserCredits } from "./types";
+import { useHeld } from "./use-held";
 import { useMinuteNow } from "./use-minute-now";
 import { UserCreditsView } from "./user-credits-view";
 
@@ -39,9 +40,14 @@ export function UserCreditsScreen() {
 	// Display only: the next write refills on the server's clock. Moves on
 	// with the clock, so a refill coming due shows without a reload.
 	const now = useMinuteNow();
-	const data = useQuery(
-		api.admin.credits.userCredits,
-		isAuthenticated && lookup !== "" ? { lookup, now } : "skip"
+	// Held while the next minute's result loads, so the page doesn't blank
+	// each minute; a new lookup still starts empty.
+	const data = useHeld(
+		useQuery(
+			api.admin.credits.userCredits,
+			isAuthenticated && lookup !== "" ? { lookup, now } : "skip"
+		),
+		lookup
 	);
 	const grant = useMutation(api.admin.credits.grantGoodwill);
 

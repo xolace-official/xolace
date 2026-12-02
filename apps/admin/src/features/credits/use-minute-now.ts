@@ -7,6 +7,12 @@ const MINUTE_MS = 60_000;
 /** `ms` rounded down to its minute. */
 export const minuteOf = (ms: number) => ms - (ms % MINUTE_MS);
 
+/** The first moment of `ms`'s UTC month. */
+export function utcMonthStart(ms: number) {
+	const at = new Date(ms);
+	return Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1);
+}
+
 /**
  * The time, to the minute, for a query that takes `now` as an argument:
  * it moves on each minute and when the page is seen again, so an open page

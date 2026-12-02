@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { minuteOf } from "./use-minute-now";
+import { minuteOf, utcMonthStart } from "./use-minute-now";
 
 const MINUTE = 60_000;
 
@@ -16,5 +16,18 @@ describe("minuteOf", () => {
 		const lastMinute = Date.UTC(2026, 10, 30, 23, 59, 30);
 		expect(new Date(minuteOf(lastMinute)).getUTCMonth()).toBe(10);
 		expect(new Date(minuteOf(lastMinute + MINUTE)).getUTCMonth()).toBe(11);
+	});
+});
+
+describe("utcMonthStart", () => {
+	it("is the same all month, so the usage query isn't re-subscribed each minute", () => {
+		const first = Date.UTC(2026, 11, 1);
+		expect(utcMonthStart(first)).toBe(first);
+		expect(utcMonthStart(Date.UTC(2026, 11, 17, 9, 41))).toBe(first);
+		expect(utcMonthStart(Date.UTC(2026, 11, 31, 23, 59, 59))).toBe(first);
+	});
+
+	it("moves on at the UTC month boundary", () => {
+		expect(utcMonthStart(Date.UTC(2027, 0, 1))).toBe(Date.UTC(2027, 0, 1));
 	});
 });

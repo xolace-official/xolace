@@ -11,7 +11,7 @@ import {
 	PageHeaderTitle,
 } from "@/features/shell/page-header";
 import { UsageTable } from "./usage-table";
-import { useMinuteNow } from "./use-minute-now";
+import { useMinuteNow, utcMonthStart } from "./use-minute-now";
 
 /** Months the page shows: a year, to compare the allotments against. */
 const MONTHS = 12;
@@ -19,8 +19,10 @@ const MONTHS = 12;
 /** `/credits/usage`: talk minutes and estimated cost per month and tier. */
 export function UsageScreen() {
 	const { isAuthenticated } = useConvexAuth();
-	// Moves on with the clock, so a new UTC month shows without a reload.
-	const now = useMinuteNow();
+	// The query only needs the month: passing its start keeps the args the
+	// same all month (no reload each minute), and a new UTC month still
+	// shows within a minute without a reload.
+	const now = utcMonthStart(useMinuteNow());
 	const rows = useQuery(
 		api.admin.credits.talkUsage,
 		isAuthenticated ? { months: MONTHS, now } : "skip"
