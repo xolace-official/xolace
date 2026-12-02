@@ -66,7 +66,7 @@ export function UserCreditsView({
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<GoodwillForm onGrant={onGrant} />
+					<GoodwillForm key={data.profileId} onGrant={onGrant} />
 				</CardContent>
 			</Card>
 
