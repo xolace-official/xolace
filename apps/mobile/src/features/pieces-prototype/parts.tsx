@@ -10,9 +10,12 @@ import { playSoftPress } from "@/lib/haptics";
 import { useTokenColor, useTokenColors } from "@/lib/use-token-color";
 import { COPY, PIECES, type ProtoPiece } from "./fixtures";
 
-export const openComposer = () => {
+export const openComposer = (from?: "kindling") => {
 	playSoftPress();
-	router.push("/pieces-prototype-compose");
+	router.push({
+		params: from ? { from } : {},
+		pathname: "/pieces-prototype-compose",
+	});
 };
 
 export const openAllPieces = () => {
@@ -22,12 +25,11 @@ export const openAllPieces = () => {
 
 const playPiece = (p: ProtoPiece) => {
 	playSoftPress();
-	Alert.alert(
-		p.title,
-		p.making
-			? "Still being made. It plays here once it's ready."
-			: "Plays in the full-screen player (the composer ticket decides how)."
-	);
+	if (p.making) {
+		Alert.alert(p.title, "Still being made. It plays here once it's ready.");
+		return;
+	}
+	router.push({ params: { id: p.id }, pathname: "/pieces-prototype-player" });
 };
 
 export function Cover({ piece, size }: { piece: ProtoPiece; size: number }) {
@@ -55,7 +57,13 @@ export function Cover({ piece, size }: { piece: ProtoPiece; size: number }) {
 }
 
 export function PieceRow({ piece }: { piece: ProtoPiece }) {
-	const meta = [piece.made, piece.length, piece.lyrics ? COPY.withLyrics : ""]
+	const meta = (
+		piece.status === "waiting"
+			? ["Waiting to start"]
+			: piece.status === "making"
+				? ["Being made · about a minute"]
+				: [piece.made, piece.length, piece.lyrics ? COPY.withLyrics : ""]
+	)
 		.filter(Boolean)
 		.join(" · ");
 	return (
@@ -121,7 +129,7 @@ export function PieceShelf({ title = COPY.allTitle }: { title?: string }) {
 function MakeTile() {
 	const ink = useTokenColor("muted");
 	return (
-		<PressScale className="w-32 gap-1.5" onPress={openComposer}>
+		<PressScale className="w-32 gap-1.5" onPress={() => openComposer()}>
 			<View className="h-32 w-32 items-center justify-center rounded-[28px] border border-continuous border-muted/50 border-dashed">
 				<Icon color={ink} name={{ android: "add", ios: "plus" }} size={30} />
 			</View>
@@ -138,7 +146,7 @@ export function MakePill({ className }: { className?: string }) {
 	return (
 		<GlassButton
 			className={`h-12 flex-row items-center justify-center gap-2 ${className ?? ""}`}
-			onPress={openComposer}
+			onPress={() => openComposer()}
 		>
 			<Icon color={page} name={{ android: "add", ios: "plus" }} size={17} />
 			<AppText color="background" variant="callout" weight="semibold">
@@ -153,7 +161,7 @@ export function MakeCard() {
 	const [a, b] = useTokenColors(["browse-music", "accent"]);
 	const ink = useTokenColor("foreground");
 	return (
-		<PressScale card className="mx-4" onPress={openComposer}>
+		<PressScale card className="mx-4" onPress={() => openComposer()}>
 			<LinearGradient
 				className="flex-row items-center gap-3.5 rounded-card border-continuous p-4"
 				colors={[a, b]}

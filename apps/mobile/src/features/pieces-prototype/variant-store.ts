@@ -17,7 +17,7 @@ export const VARIANTS = [
 
 export type VariantKey = (typeof VARIANTS)[number]["key"];
 
-let current: VariantKey = "A";
+let current: VariantKey = "B"; // #986: #987 chose the Make tab
 const listeners = new Set<() => void>();
 
 export function setVariant(next: VariantKey) {

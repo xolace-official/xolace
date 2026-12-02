@@ -13,7 +13,8 @@ export function PrototypeSwitcher() {
 	const variant = useVariant();
 	const insets = useSafeAreaInsets();
 	const page = useTokenColor("background");
-	if (!__DEV__) {
+	if (!__DEV__ || variant === "B") {
+		// #986: placement decided; hide #987's pill
 		return null;
 	}
 	const name = VARIANTS.find((v) => v.key === variant)?.name;

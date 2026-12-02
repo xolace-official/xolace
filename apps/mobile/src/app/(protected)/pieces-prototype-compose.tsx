@@ -1,6 +1,6 @@
-// PROTOTYPE (#987). Throwaway.
-import { ComposePlaceholder } from "@/features/pieces-prototype/compose-placeholder";
+// PROTOTYPE (#986). Throwaway.
+import { ComposerScreen } from "@/features/pieces-prototype/composer/composer-screen";
 
 export default function PiecesPrototypeComposeRoute() {
-	return <ComposePlaceholder />;
+	return <ComposerScreen />;
 }
