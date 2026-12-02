@@ -9,6 +9,7 @@ import { lanternScreens } from "@/features/lantern/screens";
 import { lettersScreens } from "@/features/letters/screens";
 import { navigationScreens } from "@/features/navigation/screens";
 import { peerReflectionScreens } from "@/features/peer-reflection/screens";
+import { piecesPrototypeScreens } from "@/features/pieces-prototype/screens";
 import { playerScreens } from "@/features/player/screens";
 import { plusScreens } from "@/features/plus/screens";
 import { quotesScreens } from "@/features/quotes/screens";
@@ -34,6 +35,7 @@ export const ROOT_SCREENS: readonly RootScreen[] = [
 	...navigationScreens,
 	...peerReflectionScreens,
 	...playerScreens,
+	...piecesPrototypeScreens, // PROTOTYPE #987
 	...plusScreens,
 	...quotesScreens,
 	...ratingsScreens,

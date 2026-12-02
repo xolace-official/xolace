@@ -4,6 +4,8 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { View } from "react-native";
 import { Tabs } from "react-native-collapsible-tab";
 import { Loading } from "@/components/shared/loading";
+import { PiecesList } from "@/features/pieces-prototype/pieces-home";
+import { useVariant } from "@/features/pieces-prototype/variant-store";
 import { COPY } from "@/features/you/copy";
 import { FollowUpsTab } from "@/features/you/home/follow-ups/follow-ups-tab";
 import { YouHeader } from "@/features/you/home/header/you-header";
@@ -36,6 +38,7 @@ export function YouScreen() {
 	const { state, actions } = useYouHome();
 	const { startTab, tabs } = useYouUi();
 	const page = useTokenColor("background");
+	const variant = useVariant(); // PROTOTYPE #987
 
 	return (
 		<View className="flex-1 bg-background">
@@ -66,6 +69,7 @@ export function YouScreen() {
 					// Solid: a tab keeps its own offset, so its content can sit under the expanded header.
 					headerBackgroundColor={page}
 					initialTabName={startTab}
+					key={variant}
 					minHeaderHeight={headerHeight}
 					ref={tabs}
 					renderHeader={() => <YouHeader topBarHeight={headerHeight} />}
@@ -82,6 +86,16 @@ export function YouScreen() {
 					<Tabs.Tab label={COPY.screen.tabs.followUps} name={FOLLOW_UPS}>
 						<FollowUpsTab />
 					</Tabs.Tab>
+					{/* PROTOTYPE #987 (variant C): your pieces live on You. */}
+					{variant === "C" ? (
+						<Tabs.Tab label="Pieces" name="pieces">
+							<Tabs.ScrollView
+								contentContainerStyle={{ paddingBottom: 140, paddingTop: 12 }}
+							>
+								<PiecesList />
+							</Tabs.ScrollView>
+						</Tabs.Tab>
+					) : null}
 				</Tabs.Container>
 			) : null}
 

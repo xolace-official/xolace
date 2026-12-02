@@ -6,6 +6,8 @@ import {
 import { useThemeColor } from "heroui-native";
 import { View } from "react-native";
 import { TABS } from "@/features/navigation/tabs";
+import { PrototypeSwitcher } from "@/features/pieces-prototype/switcher";
+import { useVariant } from "@/features/pieces-prototype/variant-store";
 import { MiniPlayerAccessory } from "@/features/player/now-playing/mini-player-accessory";
 import { MiniPlayerOverlay } from "@/features/player/now-playing/mini-player-overlay";
 import { useYouTabIcon } from "@/features/you/avatar/use-you-tab-icon";
@@ -37,6 +39,7 @@ export default function AppTabs() {
 	const showPlayer = useMiniPlayerShown();
 	const avatarIcon = useYouTabIcon();
 	const glass = isLiquidGlassAvailable();
+	const variant = useVariant(); // PROTOTYPE #987
 
 	return (
 		<View className="flex-1">
@@ -72,7 +75,13 @@ export default function AppTabs() {
 						)}
 					</NativeTabs.Trigger>
 				))}
+				{/* PROTOTYPE #987 (variant B): a separate glass "+" beside the tab bar. */}
+				<NativeTabs.Trigger hidden={variant !== "B"} name="make" role="search">
+					<NativeTabs.Trigger.Icon md="add" sf="plus" />
+					<NativeTabs.Trigger.Label>Make</NativeTabs.Trigger.Label>
+				</NativeTabs.Trigger>
 			</NativeTabs>
+			<PrototypeSwitcher />
 			{showPlayer && !glass && <MiniPlayerOverlay />}
 		</View>
 	);

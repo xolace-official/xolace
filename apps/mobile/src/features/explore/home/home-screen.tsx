@@ -26,6 +26,8 @@ import {
 	ShortShelf,
 	TileShelf,
 } from "@/features/explore/home/parts/shelves";
+import { MakeCard, PieceShelf } from "@/features/pieces-prototype/parts";
+import { useVariant } from "@/features/pieces-prototype/variant-store";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 
 const DOORS_TOP = 8;
@@ -36,6 +38,7 @@ export function HomeScreen() {
 	const playerInset = useMiniPlayerInset();
 	const { cont, featured, forYou, fresh, hour, short } = state;
 	const pool = hour && short ? pickPool(hour, short) : [];
+	const variant = useVariant(); // PROTOTYPE #987
 
 	return (
 		<ScrollView
@@ -46,6 +49,17 @@ export function HomeScreen() {
 			<HomeSection top={DOORS_TOP}>
 				<Doors />
 			</HomeSection>
+			{/* PROTOTYPE #987 (variant A): Make lives with music, in Explore. */}
+			{variant === "A" ? (
+				<>
+					<HomeSection>
+						<MakeCard />
+					</HomeSection>
+					<HomeSection>
+						<PieceShelf />
+					</HomeSection>
+				</>
+			) : null}
 			{/* The shelves still loading step aside for one message once Xolace can't be reached. */}
 			{shelvesLoading(state) ? <Loading>{null}</Loading> : null}
 			{cont && cont.length > 0 ? (

@@ -11,6 +11,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollViewMarker } from "react-native-screens/experimental";
 import { Loading } from "@/components/shared/loading";
 import { useScheme } from "@/design/scheme";
+import { PieceShelf } from "@/features/pieces-prototype/parts";
+import { useVariant } from "@/features/pieces-prototype/variant-store";
 import { useClock, useLive } from "@/lib/motion/clock";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useQualityGate } from "@/lib/motion/use-quality-gate";
@@ -129,6 +131,7 @@ function TodayBody({ flameClock, pill, revealed, ...frame }: BodyProps) {
 	}, [intro, waiting]);
 	const low = useQualityGate(intro && !waiting);
 	const late = state.phase === "late";
+	const variant = useVariant(); // PROTOTYPE #987
 
 	return (
 		<TodayFrame value={{ ...frame, intro, low, waiting }}>
@@ -137,6 +140,12 @@ function TodayBody({ flameClock, pill, revealed, ...frame }: BodyProps) {
 				<TodayHeader flameClock={flameClock} pill={pill} />
 			</View>
 			<ReflectCard />
+			{/* PROTOTYPE #987 (variant C): your pieces and Make, right on Today. */}
+			{variant === "C" ? (
+				<View className="mt-6">
+					<PieceShelf />
+				</View>
+			) : null}
 			{/* Until Today's data arrives the modules draw their own placeholders; once Xolace
 			can't be reached, one message stands in for them. */}
 			<Loading loaded={state.ready}>
