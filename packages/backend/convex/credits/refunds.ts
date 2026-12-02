@@ -121,6 +121,14 @@ export const refund = internalMutation({
 		// No grant: nothing to take, but the row keeps the transaction from
 		// ever being granted (`packs.grant` checks it). A deleted account
 		// forfeited its credits already: nothing to take either.
+		if (!grant) {
+			// Rare when ids line up (a refund ahead of its grant). Loud, because
+			// it is also what a refund keyed by a different id than its grant
+			// looks like (#972), and that one takes nothing from anyone.
+			console.error(
+				`[credits] pack refund matches no grant: transaction ${args.transactionId}, product ${args.productId}, event ${args.eventId}`
+			);
+		}
 		const profile = grant
 			? await ctx.db.get("emotional_profiles", grant.emotionalProfileId)
 			: null;
