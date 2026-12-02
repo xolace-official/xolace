@@ -20,6 +20,7 @@ import {
 import { formatCredits } from "./format";
 import type { GoodwillGrant } from "./goodwill-form";
 import type { UserCredits } from "./types";
+import { useMinuteNow } from "./use-minute-now";
 import { UserCreditsView } from "./user-credits-view";
 
 /**
@@ -35,8 +36,9 @@ export function UserCreditsScreen() {
 		parseAsString.withDefault("")
 	);
 	const [draft, setDraft] = useState(lookup);
-	// Display only: the next write refills on the server's clock.
-	const [now] = useState(() => Date.now());
+	// Display only: the next write refills on the server's clock. Moves on
+	// with the clock, so a refill coming due shows without a reload.
+	const now = useMinuteNow();
 	const data = useQuery(
 		api.admin.credits.userCredits,
 		isAuthenticated && lookup !== "" ? { lookup, now } : "skip"

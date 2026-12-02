@@ -36,7 +36,8 @@ function creditsFrom(text: string): number | null {
 
 /**
  * Grant a user goodwill credits: how many and why, both required. They go
- * to purchased credits, so they never expire. One request id per grant:
+ * to purchased credits, so they never expire. Both fields are locked while
+ * a grant is pending, so one landing never clears newer edits. One request id per grant:
  * kept after a failure so resending can't grant twice, renewed once one
  * lands or the grant is edited. `onGrant` resolves true when it landed.
  */
@@ -75,6 +76,7 @@ export function GoodwillForm({
 				<Field>
 					<FieldLabel htmlFor="goodwill-credits">Credits</FieldLabel>
 					<Input
+						disabled={pending}
 						id="goodwill-credits"
 						inputMode="numeric"
 						max={GOODWILL_MAX_CREDITS}
@@ -98,6 +100,7 @@ export function GoodwillForm({
 				<Field>
 					<FieldLabel htmlFor="goodwill-reason">Reason</FieldLabel>
 					<Textarea
+						disabled={pending}
 						id="goodwill-reason"
 						maxLength={GOODWILL_REASON_MAX_CHARS}
 						onChange={(event) => {

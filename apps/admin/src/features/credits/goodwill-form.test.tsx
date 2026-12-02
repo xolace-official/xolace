@@ -76,10 +76,15 @@ describe("GoodwillForm", () => {
 		});
 		expect(submit()).toHaveProperty("disabled", true);
 		expect(submit().textContent).toMatch(GRANTING);
+		// Locked while pending, so a landed grant never clears newer edits.
+		expect(credits).toHaveProperty("disabled", true);
+		expect(reason).toHaveProperty("disabled", true);
 
 		finish(true);
 		await vi.waitFor(() => expect(reason).toHaveProperty("value", ""));
 		expect(credits).toHaveProperty("value", "");
+		expect(credits).toHaveProperty("disabled", false);
+		expect(reason).toHaveProperty("disabled", false);
 	});
 
 	it("keeps the request id after a failure, so a retry can't grant twice, and starts a new one after success", async () => {

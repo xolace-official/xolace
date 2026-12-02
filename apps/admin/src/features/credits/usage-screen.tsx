@@ -3,7 +3,6 @@
 import { api } from "@xolace/backend/api";
 import { Spinner } from "@xolace/ui/components/spinner";
 import { useConvexAuth, useQuery } from "convex/react";
-import { useState } from "react";
 
 import {
 	PageHeader,
@@ -11,8 +10,8 @@ import {
 	PageHeaderHeading,
 	PageHeaderTitle,
 } from "@/features/shell/page-header";
-
 import { UsageTable } from "./usage-table";
+import { useMinuteNow } from "./use-minute-now";
 
 /** Months the page shows: a year, to compare the allotments against. */
 const MONTHS = 12;
@@ -20,7 +19,8 @@ const MONTHS = 12;
 /** `/credits/usage`: talk minutes and estimated cost per month and tier. */
 export function UsageScreen() {
 	const { isAuthenticated } = useConvexAuth();
-	const [now] = useState(() => Date.now());
+	// Moves on with the clock, so a new UTC month shows without a reload.
+	const now = useMinuteNow();
 	const rows = useQuery(
 		api.admin.credits.talkUsage,
 		isAuthenticated ? { months: MONTHS, now } : "skip"
