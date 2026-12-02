@@ -1,4 +1,5 @@
 import type { PlusStatus } from "@/features/purchases/plus-status";
+import { formatLocalDate } from "@/features/settings/day-format";
 import { HOME_COPY as C } from "@/features/settings/home/copy";
 
 export type ThemeMode = "system" | "light" | "dark";
@@ -43,21 +44,6 @@ export type PlusCard =
 	| { kind: "free"; a11y: string; line: string | null }
 	| { kind: "plus"; a11y: string; line: string | null };
 
-const SHORT_DAY = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "short",
-	timeZone: "UTC",
-});
-const LONG_DAY = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "long",
-	timeZone: "UTC",
-});
-
-/** "1 Dec" / "1 December" for a local date ("YYYY-MM-DD"): read as UTC, so no timezone shifts it. */
-const dayOf = (date: string, format: Intl.DateTimeFormat) =>
-	format.format(new Date(`${date}T00:00:00Z`));
-
 /** The credits line and its spoken form, or nulls while they load or settle. */
 function creditsLines(credits: CardCredits) {
 	if (!credits || credits.settling) {
@@ -66,11 +52,11 @@ function creditsLines(credits: CardCredits) {
 	return {
 		line: C.plus.credits(
 			credits.talkMinutes,
-			dayOf(credits.refillsOn, SHORT_DAY)
+			formatLocalDate(credits.refillsOn, "short")
 		),
 		spoken: C.plus.creditsSpoken(
 			credits.talkMinutes,
-			dayOf(credits.refillsOn, LONG_DAY)
+			formatLocalDate(credits.refillsOn, "long")
 		),
 	};
 }

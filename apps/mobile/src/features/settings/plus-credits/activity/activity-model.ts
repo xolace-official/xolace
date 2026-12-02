@@ -1,5 +1,6 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
+import { dayFormat } from "../../day-format";
 import { PLUS_CREDITS_COPY as C } from "../copy";
 import { talkMinutes } from "../plus-credits-model";
 
@@ -57,13 +58,6 @@ function minutesOf({ kind, credits, pending }: ActivityEntry): string | null {
 	return talkMinutes(Math.abs(credits));
 }
 
-const shortDay = (timeZone?: string) =>
-	new Intl.DateTimeFormat("en-GB", {
-		day: "numeric",
-		month: "short",
-		timeZone,
-	});
-
 /**
  * Recent activity: loading until the query answers, a line when there is
  * none, else one row per entry with its talk minutes and the day it
@@ -79,7 +73,7 @@ export function activityView(
 	if (entries.length === 0) {
 		return { kind: "empty", line: C.activity.empty };
 	}
-	const day = shortDay(timeZone);
+	const day = dayFormat("short", timeZone);
 	return {
 		kind: "list",
 		rows: entries.map((e) => {

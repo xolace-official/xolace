@@ -1,13 +1,6 @@
 import { TALK_CREDITS_PER_MINUTE } from "@xolace/backend/shared";
+import { formatLocalDate } from "../day-format";
 import { PLUS_CREDITS_COPY as C } from "./copy";
-
-/** "1 December" for a local date ("YYYY-MM-DD"): read as UTC, so no timezone shifts it. */
-const LONG_DAY = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "long",
-	timeZone: "UTC",
-});
-const dayOf = (date: string) => LONG_DAY.format(new Date(`${date}T00:00:00Z`));
 
 /** The talk minutes `credits` buy, rounded down: never "≈ 0". */
 export function talkMinutes(credits: number): string {
@@ -62,7 +55,7 @@ export function balanceView(credits: BalanceInput): BalanceView {
 		allotted: bucket(
 			C.balance.allotted,
 			credits.allotted,
-			C.balance.refillsOn(dayOf(credits.refillsOn))
+			C.balance.refillsOn(formatLocalDate(credits.refillsOn, "long"))
 		),
 		kind: "ready",
 		purchased: bucket(

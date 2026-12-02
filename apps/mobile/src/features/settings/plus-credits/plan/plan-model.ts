@@ -1,15 +1,6 @@
 import type { PlusStatus } from "@/features/purchases/plus-status";
+import { formatLocalDate } from "../../day-format";
 import { PLUS_CREDITS_COPY as C } from "../copy";
-
-const FULL_DAY = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "long",
-	timeZone: "UTC",
-	year: "numeric",
-});
-/** "3 March 2027" for a local date ("YYYY-MM-DD"). */
-const fullDayOf = (date: string) =>
-	FULL_DAY.format(new Date(`${date}T00:00:00Z`));
 
 /** The local date ("YYYY-MM-DD") an instant falls on in `timeZone` (the device's by default). */
 export const localDate = (iso: string, timeZone?: string) =>
@@ -137,7 +128,7 @@ export function planView(plus: PlusStatus, plan: PlusPlan | null): PlanView {
 	}
 	let renewal: string | null = null;
 	if (plan?.renewsOn) {
-		const day = fullDayOf(plan.renewsOn);
+		const day = formatLocalDate(plan.renewsOn, "full");
 		renewal = plan.willRenew ? C.plan.renews(day) : C.plan.ends(day);
 	}
 	return {
