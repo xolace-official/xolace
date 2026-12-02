@@ -1,14 +1,13 @@
+import type { PackForSale } from "@/features/purchases/credit-packs";
+import {
+	isBusy,
+	isBuying,
+	type PackPurchase,
+	type PackStatus,
+	packStatus,
+} from "@/features/purchases/pack-purchase-model";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import { TALK_COPY } from "../copy";
-import { isBusy, type PackPurchase } from "./pack-purchase-model";
-
-/** A credit pack as the sheet shows it; its price is the store's. */
-export type SheetPack = {
-	id: string;
-	credits: number;
-	minutes: number;
-	price: string;
-};
 
 /** One way to more talk time: Plus, or a credit pack (#968). */
 export type MoreTalkOffer = {
@@ -29,32 +28,10 @@ export type MoreTalkTime = {
 	/** A purchase under way: no offer can be tapped. */
 	busy: boolean;
 	/** After the store said bought; never reads as an error. */
-	status: {
-		step: "processing" | "arrived" | "on-its-way";
-		line: string;
-	} | null;
+	status: PackStatus | null;
 	/** The close button: "Not now" beside an offer, "OK" with none, "Done" once it arrived. */
 	done: string;
 };
-
-function statusOf(purchase: PackPurchase, packs: readonly SheetPack[]) {
-	const { status } = TALK_COPY.more;
-	switch (purchase.step) {
-		case "processing":
-			return { line: status.processing, step: purchase.step };
-		case "arrived": {
-			const minutes = packs.find((p) => p.id === purchase.packId)?.minutes;
-			return {
-				line: minutes === undefined ? status.onItsWay : status.arrived(minutes),
-				step: purchase.step,
-			};
-		}
-		case "on-its-way":
-			return { line: status.onItsWay, step: purchase.step };
-		default:
-			return null;
-	}
-}
 
 /**
  * What the "More talk time" sheet shows someone out of credits: a free
@@ -68,13 +45,12 @@ export function moreTalkTime({
 	purchase,
 }: {
 	plus: PlusStatus;
-	packs: readonly SheetPack[];
+	packs: readonly PackForSale[];
 	purchase: PackPurchase;
 }): MoreTalkTime {
 	const { more } = TALK_COPY;
-	const status = statusOf(purchase, packs);
-	const pending = (id: string) =>
-		purchase.step === "buying" && purchase.packId === id;
+	const status = packStatus(purchase, packs);
+	const pending = (id: string) => isBuying(purchase, id);
 	const forSale: MoreTalkOffer[] =
 		plus === "loading"
 			? []

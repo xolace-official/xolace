@@ -11,22 +11,35 @@ type PendingPacks = {
 	targets: PendingTargets;
 	/** Keeps `target` for `userId` once a pack is bought. */
 	keep: (userId: string, target: number) => void;
-	/** The user's target still waiting on its credits, dropping it once granted. */
+	/**
+	 * The user's target still waiting on its credits, dropping it once
+	 * granted or expired.
+	 */
 	outstanding: (userId: string, granted: number) => number | undefined;
 };
 
 /**
  * A bought pack's target, per signed-in user, until its credits land
  * (#974 review). Kept on the device, so a pack bought after the sheet
- * closes, or the app restarts, still waits for the earlier one.
+ * closes, or the app restarts, still waits for the earlier one. A target
+ * whose credits never land expires (`PENDING_TARGET_TTL_MS`).
  */
 export const usePendingPacks = create<PendingPacks>()(
 	persist(
 		(set, get) => ({
 			keep: (userId, target) =>
-				set({ targets: { ...get().targets, [userId]: target } }),
+				set({
+					targets: {
+						...get().targets,
+						[userId]: { keptAt: Date.now(), target },
+					},
+				}),
 			outstanding: (userId, granted) => {
-				const left = outstandingAfter(get().targets[userId], granted);
+				const left = outstandingAfter(
+					get().targets[userId],
+					granted,
+					Date.now()
+				);
 				if (left === undefined && userId in get().targets) {
 					const { [userId]: _done, ...rest } = get().targets;
 					set({ targets: rest });
@@ -38,7 +51,7 @@ export const usePendingPacks = create<PendingPacks>()(
 		{
 			merge: (stored, current) => ({
 				...current,
-				targets: pendingTargetsFrom(stored),
+				targets: pendingTargetsFrom(stored, Date.now()),
 			}),
 			name: "xolace-pending-packs",
 			partialize: ({ targets }) => ({ targets }),

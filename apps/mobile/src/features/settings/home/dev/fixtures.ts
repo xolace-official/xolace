@@ -6,7 +6,6 @@ const ignore = () => undefined;
 export const HOME_ACTIONS: SettingsHome["actions"] = {
 	checkForUpdates: ignore,
 	open: ignore,
-	openPlus: ignore,
 	openWhatsNew: ignore,
 };
 

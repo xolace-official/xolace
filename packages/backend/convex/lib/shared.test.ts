@@ -110,6 +110,8 @@ describe("lib/shared, the values every client bundles", () => {
 			  "EVENT_PROMPT_CARRY_MS": 604800000,
 			  "EXERCISE_MAX_SWAPS": 2,
 			  "FEEDBACK_MAX_CHARS": 1000,
+			  "GOODWILL_MAX_CREDITS": 3600,
+			  "GOODWILL_REASON_MAX_CHARS": 500,
 			  "INTAKE_MAX_SELECTIONS": 3,
 			  "LETTER_MAX_CHARS": 500,
 			  "LETTER_MIN_CHARS": 40,

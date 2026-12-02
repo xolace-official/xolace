@@ -1,4 +1,5 @@
 import type { PlusStatus } from "@/features/purchases/plus-status";
+import { formatLocalDate } from "@/features/settings/day-format";
 import { HOME_COPY as C } from "@/features/settings/home/copy";
 
 export type ThemeMode = "system" | "light" | "dark";
@@ -39,24 +40,9 @@ export type CardCredits =
 	| undefined;
 
 export type PlusCard =
-	| { kind: "loading"; a11y: string; opensPaywall: false }
-	| { kind: "free"; a11y: string; opensPaywall: true; line: string | null }
-	| { kind: "plus"; a11y: string; opensPaywall: false; line: string | null };
-
-const SHORT_DAY = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "short",
-	timeZone: "UTC",
-});
-const LONG_DAY = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "long",
-	timeZone: "UTC",
-});
-
-/** "1 Dec" / "1 December" for a local date ("YYYY-MM-DD"): read as UTC, so no timezone shifts it. */
-const dayOf = (date: string, format: Intl.DateTimeFormat) =>
-	format.format(new Date(`${date}T00:00:00Z`));
+	| { kind: "loading"; a11y: string }
+	| { kind: "free"; a11y: string; line: string | null }
+	| { kind: "plus"; a11y: string; line: string | null };
 
 /** The credits line and its spoken form, or nulls while they load or settle. */
 function creditsLines(credits: CardCredits) {
@@ -66,24 +52,25 @@ function creditsLines(credits: CardCredits) {
 	return {
 		line: C.plus.credits(
 			credits.talkMinutes,
-			dayOf(credits.refillsOn, SHORT_DAY)
+			formatLocalDate(credits.refillsOn, "short")
 		),
 		spoken: C.plus.creditsSpoken(
 			credits.talkMinutes,
-			dayOf(credits.refillsOn, LONG_DAY)
+			formatLocalDate(credits.refillsOn, "long")
 		),
 	};
 }
 
 /**
  * The Settings Plus card (#966): every user's credits as talk minutes and
- * the refill date. While Plus status loads it is neutral (no offer, no
- * minutes); while the credits load or a talk's charge settles it has no
- * line, never an empty one or a misleading zero.
+ * the refill date. Every kind opens Plus & credits (#970). While Plus
+ * status loads it is neutral (no offer, no minutes); while the credits
+ * load or a talk's charge settles it has no line, never an empty one or a
+ * misleading zero.
  */
 export function plusCard(plus: PlusStatus, credits: CardCredits): PlusCard {
 	if (plus === "loading") {
-		return { a11y: C.plus.name, kind: "loading", opensPaywall: false };
+		return { a11y: C.plus.name, kind: "loading" };
 	}
 	const { line, spoken } = creditsLines(credits);
 	if (plus === "free") {
@@ -91,14 +78,12 @@ export function plusCard(plus: PlusStatus, credits: CardCredits): PlusCard {
 			a11y: C.plus.a11yFree(spoken),
 			kind: "free",
 			line,
-			opensPaywall: true,
 		};
 	}
 	return {
 		a11y: C.plus.a11yPlus(spoken),
 		kind: "plus",
 		line,
-		opensPaywall: false,
 	};
 }
 

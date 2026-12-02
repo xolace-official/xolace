@@ -32,6 +32,7 @@ export const PAYWALL_SURFACE_FEATURE: Record<
 	mirror_tone: "mirror_tone",
 	mirror_voice: "mirror_tone",
 	more_talk_time: "talk",
+	plus_credits: "talk",
 	premium_avatar: "avatars",
 	premium_theme: "themes",
 	profile_insight: "insights",
@@ -54,6 +55,7 @@ export const PAYWALL_SURFACE_LINE: Partial<Record<PaywallSurface, string>> = {
 	dictation:
 		"Xolace+ writes down what you say more sharply, then leaves it for you to edit.",
 	more_talk_time: TALK_MINUTES_LINE,
+	plus_credits: TALK_MINUTES_LINE,
 	reach_telegram:
 		"Xolace+ brings your check-ins to Telegram, where you can answer with a tap or write back.",
 	steadiness_numbers:

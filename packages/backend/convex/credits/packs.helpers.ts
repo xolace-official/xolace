@@ -180,6 +180,46 @@ export function packEvent(e: {
 	};
 }
 
+/**
+ * A CANCELLATION webhook body (#969): RevenueCat's refund of a one-time
+ * purchase, `cancel_reason` CUSTOMER_SUPPORT unless given.
+ */
+export function refundEvent(e: {
+	id: string;
+	appUserId: string;
+	productId: string;
+	transactionId: string;
+	cancelReason?: string;
+	environment?: "PRODUCTION" | "SANDBOX";
+}) {
+	const body = packEvent({ ...e, type: "CANCELLATION" });
+	return {
+		...body,
+		event: {
+			...body.event,
+			cancel_reason: e.cancelReason ?? "CUSTOMER_SUPPORT",
+			expiration_at_ms: null,
+			original_transaction_id: e.transactionId,
+			period_type: "NORMAL",
+		},
+	};
+}
+
+/** A TRANSFER webhook body: only who it moved from and to. */
+export const transferEvent = (e: { id: string; from: string; to: string }) => ({
+	api_version: "1.0",
+	event: {
+		app_id: "app_test",
+		environment: "PRODUCTION",
+		event_timestamp_ms: Date.now(),
+		id: e.id,
+		store: "APP_STORE",
+		transferred_from: [e.from],
+		transferred_to: [e.to],
+		type: "TRANSFER",
+	},
+});
+
 /** Posts a body to the pack webhook with an Authorization header (none for null). */
 export const postPack = (
 	user: SeededUser,

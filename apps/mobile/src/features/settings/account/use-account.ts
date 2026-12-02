@@ -5,9 +5,9 @@ import { useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useState } from "react";
-import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useRevenueCat } from "@/features/purchases/revenuecat-context";
+import { openStoreSubscriptions } from "@/features/purchases/store-subscriptions";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import type { Account } from "@/features/settings/account/account-data";
 import {
@@ -28,11 +28,6 @@ import { useSingleFlight } from "@/lib/use-single-flight";
 import { clearingWidget } from "@/lib/widgets/widget-store";
 
 const PUSH_DETACH_TIMEOUT_MS = 2500;
-
-const STORE_SUBSCRIPTIONS =
-	Platform.OS === "android"
-		? "https://play.google.com/store/account/subscriptions"
-		: "https://apps.apple.com/account/subscriptions";
 
 function useSignOut() {
 	const clerk = useClerk();
@@ -134,9 +129,7 @@ export function useAccount(): Account {
 				logOut().catch(() => undefined);
 			},
 			manageSubscription: () => {
-				Linking.openURL(
-					customerInfo?.managementURL ?? STORE_SUBSCRIPTIONS
-				).catch(() => undefined);
+				openStoreSubscriptions(customerInfo?.managementURL ?? null);
 			},
 			openPrivacy: () => router.push("/settings/data"),
 			resetSpace: () => {

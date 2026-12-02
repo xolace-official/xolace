@@ -1,12 +1,15 @@
 import type { TalkPace } from "@xolace/backend/convex/lib/voices";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
+import type { PackForSale } from "@/features/purchases/credit-packs";
+import {
+	IDLE,
+	type PackPurchase,
+} from "@/features/purchases/pack-purchase-model";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Directness } from "@/lib/talk/use-talk-style";
 import { KeptSheet } from "../sheets/kept-sheet";
-import type { SheetPack } from "../sheets/more-talk-time-model";
 import { MoreTalkTimeSheet } from "../sheets/more-talk-time-sheet";
-import { IDLE, type PackPurchase } from "../sheets/pack-purchase-model";
 import { TalkStyleSheet } from "../sheets/talk-style-sheet";
 import { type TalkSheets, TalkSheetsProvider } from "../talk-sheets-data";
 import { CREDITS, FIXTURE_NAME, PACKS } from "./fixtures";
@@ -38,7 +41,7 @@ function useFixtureSheets(
 		purchase = IDLE,
 	}: {
 		plus?: PlusStatus;
-		packs?: readonly SheetPack[];
+		packs?: readonly PackForSale[];
 		purchase?: PackPurchase;
 	} = {}
 ): TalkSheets {
@@ -89,7 +92,7 @@ export function FixtureKeptSheet({
 
 export function FixtureMoreTalkTime(sheet: {
 	plus: PlusStatus;
-	packs?: readonly SheetPack[];
+	packs?: readonly PackForSale[];
 	purchase?: PackPurchase;
 }) {
 	return (

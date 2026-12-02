@@ -30,14 +30,12 @@ export function PlusCard({
 	const white = useTokenColor("on-art");
 	const glow = useTokenColor("plus-card-glow");
 	const plus = card.kind === "plus";
-	const opens = card.opensPaywall;
 	const height = card.kind === "free" ? H_FREE : H_PLUS;
 	return (
 		<Pressable
 			accessibilityLabel={card.a11y}
-			accessibilityRole={opens ? "button" : "summary"}
+			accessibilityRole="button"
 			className="mx-4 mb-7.5 rounded-[24px] border-continuous"
-			disabled={!opens}
 			onPress={() => {
 				playSoftPress();
 				onPress();
@@ -75,11 +73,9 @@ export function PlusCard({
 						</View>
 					) : null}
 					<View className="flex-1" />
-					{opens ? (
-						<View className="opacity-70">
-							<Icon color={white} name={CHEVRON} size={14} weight="bold" />
-						</View>
-					) : null}
+					<View className="opacity-70">
+						<Icon color={white} name={CHEVRON} size={14} weight="bold" />
+					</View>
 				</View>
 				{plus && card.line ? <CreditsLine line={card.line} /> : null}
 				{card.kind === "free" ? <FreeOffer line={card.line} /> : null}

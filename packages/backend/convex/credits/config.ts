@@ -26,8 +26,20 @@ export const PLUS_ALLOTMENT = 1800;
  */
 export const TALK_MIN_TO_START = SHARED_MIN_TO_START;
 
+/**
+ * What a talk costs Xolace, about (#971, ADR 0007): the voice provider per
+ * talk minute, plus the model and setup per talk. Admin's usage view
+ * estimates cost with these; nothing charges a user by them.
+ */
+export const TALK_COST_PER_MINUTE_USD = 0.1;
+export const TALK_COST_PER_TALK_USD = 0.05;
+
 /** A call shorter than this many connected seconds costs nothing. */
 export const TALK_FREE_UNDER_S = 10;
 
 /** The credit pack catalogue (#968). Lives in `lib/shared` so the app offers only these. */
 export const CREDIT_PACKS = SHARED_PACKS;
+
+/** A catalogue pack's credits, or undefined for any other product. */
+export const packCredits = (productId: string): number | undefined =>
+	Object.hasOwn(CREDIT_PACKS, productId) ? CREDIT_PACKS[productId] : undefined;

@@ -9,7 +9,8 @@ export type SettingsPage =
 	| "data"
 	| "account"
 	| "follow"
-	| "widget";
+	| "widget"
+	| "plus-credits";
 
 export type SettingsHome = {
 	state: {
@@ -25,7 +26,6 @@ export type SettingsHome = {
 	};
 	actions: {
 		open: (page: SettingsPage) => void;
-		openPlus: () => void;
 		openWhatsNew: () => void;
 		checkForUpdates: () => void;
 	};

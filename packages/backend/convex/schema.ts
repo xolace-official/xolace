@@ -582,6 +582,25 @@ export default defineSchema({
 		// Account deletion sweeps the rows a xolacer received.
 		.index("by_xolacer", ["xolacerProfileId"]),
 
+	// Purchased credits Xolace staff granted as goodwill (#971), one row per
+	// grant, written before the ledger grant (`goodwill:<this row's id>`):
+	// the audit of who gave whom how many credits, and why. Staff's own text
+	// in `reason`, never the user's. Kept after account deletion like the
+	// ledger it explains (ids and amounts, plus the staff reason).
+	credit_goodwill_grants: defineTable({
+		// The granting admin's Clerk user id, from their token.
+		adminClerkUserId: v.string(),
+		createdAt: v.number(),
+		credits: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// Trimmed, never empty.
+		reason: v.string(),
+		// The admin form's id for one submit: a second submit of it grants nothing.
+		requestId: v.string(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_requestId", ["requestId"]),
+
 	// RevenueCat pack webhook events already handled (#968), by RevenueCat's
 	// event id, which its retries reuse: a redelivery is acknowledged without
 	// asking RevenueCat again. Only pack purchases are recorded.
@@ -613,6 +632,33 @@ export default defineSchema({
 	})
 		.index("by_transactionId", ["transactionId"])
 		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// A credit pack the store refunded (#969), one row per store transaction,
+	// from RevenueCat's pack webhook (a CANCELLATION for a refund). Its grant
+	// stays in credit_pack_grants, so `credits.packs.bought` never goes down.
+	// A refund seen before any grant is kept too, so the transaction is never
+	// granted later. Ids and amounts only; admin (#971) reads it.
+	credit_pack_refunds: defineTable({
+		// Who the pack was granted to; absent when it never was.
+		emotionalProfileId: v.optional(v.id("emotional_profiles")),
+		eventId: v.string(),
+		// Still to take back: the shortfall that talks in progress at the
+		// refund held, taken from what they give back when they settle. Absent
+		// or 0 when nothing is owed.
+		owed: v.optional(v.number()),
+		productId: v.string(),
+		refundedAt: v.number(),
+		// The credits the grant brought: what the refund asked back. 0 without a grant.
+		requested: v.number(),
+		// What was actually taken back so far: the purchased credits available
+		// at the refund, plus what holds open then have given back since, up
+		// to `requested`.
+		takenBack: v.number(),
+		transactionId: v.string(),
+	})
+		.index("by_transactionId", ["transactionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_emotionalProfileId_owed", ["emotionalProfileId", "owed"]),
 
 	// The daily quote push's schedule and backoff (B19), one row per profile
 	// while `preferences.notifications.dailyQuote.enabled`. The setting is the
@@ -979,6 +1025,9 @@ export default defineSchema({
 
 		// --- Timestamps ---
 		createdAt: v.number(),
+		// When a second granted credit pack of this profile was refunded (#969):
+		// flagged for admin (#971), nothing blocked. Set once, never cleared here.
+		creditPackRefundsFlaggedAt: v.optional(v.number()),
 		// The local month ("YYYY-MM") whose allotted credits were last refilled
 		// (#966). Lazily, at the person's next credits read or write; never
 		// stepped back when the timezone moves west.
@@ -1134,7 +1183,9 @@ export default defineSchema({
 		ventDailyMinutesUsed: v.optional(v.number()),
 		// UTC midnight timestamp of the last reset. Used for lazy daily reset logic.
 		ventDailyResetAt: v.optional(v.number()),
-	}),
+	})
+		// Admin's flagged list (#971): only flagged rows sort at or after 0.
+		.index("by_creditPackRefundsFlaggedAt", ["creditPackRefundsFlaggedAt"]),
 
 	// ===========================================================
 	// 9. ESCALATION EVENTS
@@ -3569,6 +3620,26 @@ export default defineSchema({
 		sessionId: v.id("sessions"),
 		text: v.string(),
 	}).index("by_session_and_seq", ["sessionId", "seq"]),
+
+	// Talk usage rolled up per UTC month and tier (#971), for admin's usage
+	// view: added to when a talk settles (credits/usage.ts), never per
+	// person. A tier's month is split over a few shards (by profile) so
+	// concurrent settles rarely write the same row. Counts only from #971 on.
+	talk_usage_months: defineTable({
+		month: v.string(), // "YYYY-MM", UTC
+		// Seconds the settled talks ran, past the hold or under the free
+		// minimum too (each rounded up): what the provider bills.
+		seconds: v.number(),
+		shard: v.number(),
+		talks: v.number(),
+		// The person's tier when the talk settled.
+		tier: v.union(v.literal("free"), v.literal("plus")),
+		// Talks under the free minimum: counted in `talks`, not charged.
+		unchargedTalks: v.number(),
+		// Connected talks the sweep released: their end was never reported,
+		// so they are in neither `talks` nor `seconds`. Absent when none.
+		unreportedTalks: v.optional(v.number()),
+	}).index("by_month_and_tier_and_shard", ["month", "tier", "shard"]),
 
 	// This deployment's Telegram bot (#765): a single row, absent on a
 	// deployment with no bot. Written by outreach/telegram/bot.ts's

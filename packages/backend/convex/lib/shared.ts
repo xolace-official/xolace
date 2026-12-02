@@ -67,6 +67,13 @@ export const CREDIT_PACKS: Readonly<Record<string, number>> = {
 	xolace_credits_1200: 1200, // 20 talk minutes
 	xolace_credits_3600: 3600, // 60 talk minutes
 };
+/**
+ * The most one goodwill grant can give (#971): 60 talk minutes, the biggest
+ * credit pack. More needs a second grant with its own reason. Admin only.
+ */
+export const GOODWILL_MAX_CREDITS = 3600;
+/** A goodwill grant's reason, at its longest after trimming (#971). */
+export const GOODWILL_REASON_MAX_CHARS = 500;
 export const INTAKE_MAX_SELECTIONS = 3;
 export const DISPLAY_NAME_MAX_CODE_POINTS = 30;
 

@@ -5,7 +5,6 @@ import Constants from "expo-constants";
 import { router } from "expo-router";
 import * as Updates from "expo-updates";
 import { useState } from "react";
-import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { HOME_COPY } from "@/features/settings/home/copy";
 import {
@@ -83,7 +82,6 @@ export function useSettingsHome(): SettingsHome {
 	const { user } = useUser();
 	const { status } = usePlusEntitlement();
 	const credits = useCredits();
-	const openPaywall = usePaywall((s) => s.open);
 	const theme = useAppStore((s) => s.theme);
 	const update = useUpdateCheck();
 	const widgetPlaced = usePlacedWidget();
@@ -100,7 +98,6 @@ export function useSettingsHome(): SettingsHome {
 				update.check().catch(() => undefined);
 			},
 			open: (to) => router.push(`/settings/${to}`),
-			openPlus: () => openPaywall("settings_row"),
 			openWhatsNew: () => router.push("/ratings/whats-new"),
 		},
 		state: {

@@ -2,7 +2,10 @@ import {
 	AudioLinesIcon,
 	BookOpenTextIcon,
 	CalendarHeartIcon,
+	ChartColumnIcon,
+	CoinsIcon,
 	FileUpIcon,
+	FlagIcon,
 	LandmarkIcon,
 	LayoutDashboardIcon,
 	LibraryBigIcon,
@@ -54,6 +57,14 @@ export const NAV: NavGroup[] = [
 	{
 		items: [{ href: "/imports", icon: FileUpIcon, label: "Imports" }],
 		title: "Ingest",
+	},
+	{
+		items: [
+			{ href: "/credits", icon: CoinsIcon, label: "User credits" },
+			{ href: "/credits/flagged", icon: FlagIcon, label: "Flagged" },
+			{ href: "/credits/usage", icon: ChartColumnIcon, label: "Talk usage" },
+		],
+		title: "Credits",
 	},
 	{
 		items: [
