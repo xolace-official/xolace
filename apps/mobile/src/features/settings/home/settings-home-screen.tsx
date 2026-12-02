@@ -17,7 +17,10 @@ export function SettingsHomeScreen() {
 			contentContainerClassName="pt-1 pb-7.5"
 			contentInsetAdjustmentBehavior="automatic"
 		>
-			<PlusCard card={state.plus} onPress={actions.openPlus} />
+			<PlusCard
+				card={state.plus}
+				onPress={() => actions.open("plus-credits")}
+			/>
 			<View className="mb-8">
 				<SectionTitle inset={ROW_INSET} pb={TITLE_GAP}>
 					{C.preferences}

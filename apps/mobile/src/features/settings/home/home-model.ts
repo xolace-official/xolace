@@ -39,9 +39,9 @@ export type CardCredits =
 	| undefined;
 
 export type PlusCard =
-	| { kind: "loading"; a11y: string; opensPaywall: false }
-	| { kind: "free"; a11y: string; opensPaywall: true; line: string | null }
-	| { kind: "plus"; a11y: string; opensPaywall: false; line: string | null };
+	| { kind: "loading"; a11y: string }
+	| { kind: "free"; a11y: string; line: string | null }
+	| { kind: "plus"; a11y: string; line: string | null };
 
 const SHORT_DAY = new Intl.DateTimeFormat("en-GB", {
 	day: "numeric",
@@ -77,13 +77,14 @@ function creditsLines(credits: CardCredits) {
 
 /**
  * The Settings Plus card (#966): every user's credits as talk minutes and
- * the refill date. While Plus status loads it is neutral (no offer, no
- * minutes); while the credits load or a talk's charge settles it has no
- * line, never an empty one or a misleading zero.
+ * the refill date. Every kind opens Plus & credits (#970). While Plus
+ * status loads it is neutral (no offer, no minutes); while the credits
+ * load or a talk's charge settles it has no line, never an empty one or a
+ * misleading zero.
  */
 export function plusCard(plus: PlusStatus, credits: CardCredits): PlusCard {
 	if (plus === "loading") {
-		return { a11y: C.plus.name, kind: "loading", opensPaywall: false };
+		return { a11y: C.plus.name, kind: "loading" };
 	}
 	const { line, spoken } = creditsLines(credits);
 	if (plus === "free") {
@@ -91,14 +92,12 @@ export function plusCard(plus: PlusStatus, credits: CardCredits): PlusCard {
 			a11y: C.plus.a11yFree(spoken),
 			kind: "free",
 			line,
-			opensPaywall: true,
 		};
 	}
 	return {
 		a11y: C.plus.a11yPlus(spoken),
 		kind: "plus",
 		line,
-		opensPaywall: false,
 	};
 }
 

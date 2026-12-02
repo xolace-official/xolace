@@ -17,6 +17,9 @@ export type CreditPack = {
 	pkg: PurchasesPackage;
 };
 
+/** A credit pack as a seller shows it: no store package. */
+export type PackForSale = Omit<CreditPack, "pkg">;
+
 /**
  * The packs the `credits` offering sells, smallest first. Empty until that
  * offering exists (#972 creates it): the sheet then shows no packs, and no

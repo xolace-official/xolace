@@ -34,10 +34,7 @@
         "@op-engineering/op-sqlite",
         "react-native-teleport",
         // Turned on with EXPO_ATLAS=1; never imported.
-        "expo-atlas",
-        // Native module with no JS import. Removing it changes the native
-        // fingerprint, so it goes out with the next store build.
-        "react-native-purchases-ui"
+        "expo-atlas"
       ]
     }
   }

@@ -1,0 +1,127 @@
+/**
+ * The signed-in user's recent credit activity (#970), for "Plus & credits":
+ * each talk, pack, refund, monthly refill, Plus change and goodwill grant,
+ * newest first, across both buckets. Only the caller's own ledger.
+ *
+ * A talk is one entry however it moved: its hold, the unused part given
+ * back and a release are summed (in both buckets) into what it cost. Until
+ * it settles it reads as `pending`, with what it holds. A settled talk that
+ * cost nothing (a call under the minimum) is left out.
+ */
+import { v } from "convex/values";
+import { query } from "../_generated/server";
+import { requireAuth } from "../lib/auth";
+import {
+	type LedgerHistory,
+	type LedgerMovement,
+	ledgerHistory,
+	type MovementKind,
+	movementKind,
+} from "./credits";
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 50;
+/**
+ * Movements first read per bucket for each entry asked for: a talk is at
+ * most two movements in each bucket, so three per entry usually leaves
+ * room. Calls under the minimum (two movements each, then left out) can
+ * use it up, so the read doubles until it holds enough, up to this many.
+ */
+const MOVEMENTS_PER_ENTRY = 3;
+const MAX_MOVEMENTS = 1000;
+
+export type ActivityEntry = {
+	at: number;
+	credits: number;
+	id: string;
+	kind: MovementKind;
+	pending: boolean;
+};
+
+/**
+ * Groups movements into entries, newest first, at most `limit`. Only what
+ * happened after `since` counts: before it one bucket wasn't read, so an
+ * older entry could show in place of a newer one that wasn't, or a talk
+ * as part of what it moved. A talk without its hold is dropped too.
+ */
+function entriesFrom(
+	{ movements, since }: LedgerHistory,
+	limit: number
+): ActivityEntry[] {
+	const groups = new Map<string, LedgerMovement[]>();
+	for (const m of movements) {
+		const group = groups.get(m.group);
+		if (group) {
+			group.push(m);
+		} else {
+			groups.set(m.group, [m]);
+		}
+	}
+	const entries: (ActivityEntry & { createdAt: number })[] = [];
+	for (const [id, group] of groups) {
+		// The group's earliest movement: a talk is when it started.
+		const start = group.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
+		if (since !== null && start.at <= since) {
+			continue;
+		}
+		if (start.kind === "talk" && !group.some((m) => m.isHold)) {
+			continue;
+		}
+		const credits = group.reduce((sum, m) => sum + m.credits, 0);
+		const pending = group.some((m) => m.pending);
+		if (start.kind === "talk" && credits === 0 && !pending) {
+			continue;
+		}
+		entries.push({
+			at: start.at,
+			createdAt: start.createdAt,
+			credits,
+			id,
+			kind: start.kind,
+			pending,
+		});
+	}
+	return entries
+		.sort((a, b) => b.createdAt - a.createdAt)
+		.slice(0, limit)
+		.map(({ createdAt: _, ...entry }) => entry);
+}
+
+/**
+ * `limit` defaults to 20 and is capped at 50. `credits` is signed: what the
+ * entry added to or took from the balance (a pending talk: what it holds).
+ * `at` is when it happened (a talk: when it started). `kind` may grow;
+ * a client shows an unknown one with a neutral label.
+ */
+export const mine = query({
+	args: { limit: v.optional(v.number()) },
+	handler: async (ctx, { limit }) => {
+		const { profile } = await requireAuth(ctx);
+		const asked = Number.isFinite(limit)
+			? Math.floor(limit ?? 0)
+			: DEFAULT_LIMIT;
+		const wanted = Math.max(1, Math.min(MAX_LIMIT, asked));
+		let take = wanted * MOVEMENTS_PER_ENTRY;
+		for (;;) {
+			const history = await ledgerHistory(ctx, profile._id, take);
+			const entries = entriesFrom(history, wanted);
+			if (
+				entries.length >= wanted ||
+				history.since === null ||
+				take >= MAX_MOVEMENTS
+			) {
+				return entries;
+			}
+			take = Math.min(MAX_MOVEMENTS, take * 2);
+		}
+	},
+	returns: v.array(
+		v.object({
+			at: v.number(),
+			credits: v.number(),
+			id: v.string(),
+			kind: movementKind,
+			pending: v.boolean(),
+		})
+	),
+});

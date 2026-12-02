@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { moreTalkTime, type SheetPack } from "./more-talk-time-model";
-import { IDLE } from "./pack-purchase-model";
+import type { PackForSale } from "@/features/purchases/credit-packs";
+import { IDLE } from "@/features/purchases/pack-purchase-model";
+import { moreTalkTime } from "./more-talk-time-model";
 
-const PACKS: SheetPack[] = [
+const PACKS: PackForSale[] = [
 	{ credits: 240, id: "xolace_credits_240", minutes: 4, price: "$0.99" },
 	{ credits: 1200, id: "xolace_credits_1200", minutes: 20, price: "$4.49" },
 ];

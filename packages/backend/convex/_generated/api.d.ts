@@ -150,6 +150,7 @@ import type * as compounding_trend from "../compounding/trend.js";
 import type * as compounding_unlocks from "../compounding/unlocks.js";
 import type * as compounding_upsell from "../compounding/upsell.js";
 import type * as consent from "../consent.js";
+import type * as credits_activity from "../credits/activity.js";
 import type * as credits_balance from "../credits/balance.js";
 import type * as credits_config from "../credits/config.js";
 import type * as credits_credits from "../credits/credits.js";
@@ -552,6 +553,7 @@ declare const fullApi: ApiFromModules<{
   "compounding/unlocks": typeof compounding_unlocks;
   "compounding/upsell": typeof compounding_upsell;
   consent: typeof consent;
+  "credits/activity": typeof credits_activity;
   "credits/balance": typeof credits_balance;
   "credits/config": typeof credits_config;
   "credits/credits": typeof credits_credits;

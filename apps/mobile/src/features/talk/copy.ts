@@ -65,15 +65,6 @@ export const TALK_COPY = {
 			line: `${PLUS_TALK_MINUTES} talk minutes every month, plus everything else`,
 			title: "Xolace+",
 		},
-		status: {
-			arrived: (minutes: number) =>
-				`${minutes} talk minutes added. They never expire.`,
-			failed: "Purchase didn't go through",
-			failedHint: "Please try again.",
-			onItsWay:
-				"Your talk minutes are on their way. They can take a few minutes to show up.",
-			processing: "Adding your talk minutes…",
-		},
 		sub: {
 			free: "You're out of talk time for now. Your free minutes refill on the 1st",
 			loading: OUT_OF_TALK_TIME,

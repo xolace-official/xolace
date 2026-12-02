@@ -5,6 +5,7 @@ import { create } from "zustand";
 export type PaywallSurface =
 	| "insight_teaser"
 	| "week_intensity"
+	// The Settings Plus card, until it opened "Plus & credits" (#970); kept for its events.
 	| "settings_row"
 	| "profile_row"
 	| "premium_theme"
@@ -51,7 +52,9 @@ export type PaywallSurface =
 	| "telegram_cap"
 	// A free user's tap on the large widget's locked week (#957), through its
 	// `upgrade?surface=widget&from=widget` link.
-	| "widget";
+	| "widget"
+	// "Plus & credits"' Get Xolace+ row (#970).
+	| "plus_credits";
 
 type PaywallState = {
 	open: (

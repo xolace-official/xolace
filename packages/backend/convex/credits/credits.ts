@@ -31,6 +31,7 @@
  * deletion" in docs/foundation/xolace-technical.md.
  */
 import { Credits } from "@clipin/convex-credits";
+import { type Infer, v } from "convex/values";
 import { components } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -38,6 +39,31 @@ import { hasPremium } from "../lib/premium";
 import { dayStartMs, localDayKey } from "../streaks/activityLog";
 import { profileTimezone } from "../streaks/state";
 import { FREE_ALLOTMENT, PLUS_ALLOTMENT } from "./config";
+
+/**
+ * Why each ledger movement happened: written here, and read back by the
+ * activity (#970), which names each one. Never rename a value: the ledger
+ * keeps what was written.
+ */
+const REASON = {
+	goodwill: "goodwill",
+	monthly: "monthly allotment",
+	pack: "credit pack",
+	packRefunded: "credit pack refunded",
+	plusEnded: "Plus ended",
+	plusStarted: "Plus started",
+	talk: "talk",
+	unusedTalk: "unused talk time",
+	/** Weekly talk time's top-up, before the monthly allotment (#966): read only. */
+	weekly: "weekly talk time",
+} as const;
+
+/**
+ * Goodwill grants (#971): purchased credits Xolace staff give, keyed
+ * `goodwill:<grantId>` in the `purchased` namespace, so they never collide
+ * with a pack's `pack:<txn>` keys and survive like any purchased credit.
+ */
+export const GOODWILL_KEY_PREFIX = "goodwill:";
 
 /** Allotted credits: the default namespace, so balances and keys from before #968 hold. */
 const ledger = new Credits(components.credits);
@@ -246,7 +272,7 @@ export async function refill(
 			amount: at.change,
 			key,
 			owner: profileId,
-			reason: "monthly allotment",
+			reason: REASON.monthly,
 			reference: at.month,
 		});
 	} else if (at.change < 0) {
@@ -254,7 +280,7 @@ export async function refill(
 			amount: -at.change,
 			key: `${key}:over-allotment`,
 			profileId,
-			reason: "monthly allotment",
+			reason: REASON.monthly,
 			reference: at.month,
 		});
 	}
@@ -298,7 +324,7 @@ export async function applyPlusChange(
 	} = await refill(ctx, profileId, now);
 	const key = `credits:${profileId}:month:${month}:plus-${change}:${now}`;
 	if (change === "ended") {
-		await clampToFree(ctx, profile, periodStart, key, "Plus ended");
+		await clampToFree(ctx, profile, periodStart, key, REASON.plusEnded);
 		return;
 	}
 	if (!(await hasPremium(ctx, profile))) {
@@ -311,7 +337,7 @@ export async function applyPlusChange(
 			amount: topUp,
 			key,
 			owner: profileId,
-			reason: "Plus started",
+			reason: REASON.plusStarted,
 			reference: month,
 		});
 	}
@@ -340,7 +366,7 @@ export async function hold(
 	const reserve = {
 		key: `talk:${use.sessionId}:${use.talkKey}:reserve`,
 		owner: use.profileId,
-		reason: "talk",
+		reason: REASON.talk,
 		reference: use.sessionId,
 	};
 	const allottedCharge =
@@ -393,7 +419,7 @@ async function clampAfterGiveBack(
 			profile,
 			periodStart,
 			keyOf(row, "clamp"),
-			"Plus ended"
+			REASON.plusEnded
 		);
 	}
 }
@@ -424,7 +450,7 @@ async function settlePart(
 			amount: part.reserved - part.charged,
 			chargeId: part.chargeId,
 			key: key("refund"),
-			reason: "unused talk time",
+			reason: REASON.unusedTalk,
 		});
 	}
 }
@@ -522,7 +548,7 @@ export async function grantPack(ctx: MutationCtx, pack: PackTransaction) {
 		amount: pack.credits,
 		key: `pack:${pack.transactionId}`,
 		owner: pack.profileId,
-		reason: "credit pack",
+		reason: REASON.pack,
 		reference: pack.productId,
 	});
 }
@@ -547,9 +573,140 @@ export async function takeBackPack(ctx: MutationCtx, pack: PackTransaction) {
 		amount,
 		key: `${key}:reserve`,
 		owner: pack.profileId,
-		reason: "credit pack refunded",
+		reason: REASON.packRefunded,
 		reference: pack.productId,
 	});
 	await purchasedLedger.complete(ctx, { chargeId, key: `${key}:complete` });
 	return amount;
+}
+
+/**
+ * Grants `credits` purchased credits as goodwill from Xolace staff (#971),
+ * once per `grantId` (the caller's own record of the grant). They never
+ * expire and are never taken back by a pack's refund.
+ *
+ * @public #971's admin grant calls it; the activity (#970) reads it back.
+ */
+export async function grantGoodwill(
+	ctx: MutationCtx,
+	grant: { profileId: ProfileId; credits: number; grantId: string }
+) {
+	await purchasedLedger.grant(ctx, {
+		amount: grant.credits,
+		key: `${GOODWILL_KEY_PREFIX}${grant.grantId}`,
+		owner: grant.profileId,
+		reason: REASON.goodwill,
+		reference: grant.grantId,
+	});
+}
+
+/**
+ * What a ledger movement was, named for the activity (#970): the validator
+ * `credits.activity.mine` returns, and its type. Add a kind here and in
+ * `KIND_OF_REASON`; clients show one they don't know as an adjustment.
+ */
+export const movementKind = v.union(
+	v.literal("goodwill"),
+	v.literal("other"),
+	v.literal("pack"),
+	v.literal("packRefund"),
+	v.literal("plusEnded"),
+	v.literal("plusStarted"),
+	v.literal("refill"),
+	v.literal("talk")
+);
+export type MovementKind = Infer<typeof movementKind>;
+
+const KIND_OF_REASON: Record<string, MovementKind> = {
+	[REASON.goodwill]: "goodwill",
+	[REASON.monthly]: "refill",
+	[REASON.pack]: "pack",
+	[REASON.packRefunded]: "packRefund",
+	[REASON.plusEnded]: "plusEnded",
+	[REASON.plusStarted]: "plusStarted",
+	[REASON.talk]: "talk",
+	[REASON.unusedTalk]: "talk",
+	[REASON.weekly]: "refill",
+};
+
+/**
+ * One movement of either bucket, newest first. `group` joins a talk's hold,
+ * give-back and release, in both buckets, by their shared key stem
+ * (`talk:<session>[:<opening>]`); any other movement is its own group.
+ * `isHold` marks a talk's hold, `pending` a hold not settled yet.
+ * `createdAt` sorts them: two movements of one write share `at`, never
+ * `createdAt`.
+ */
+export type LedgerMovement = {
+	at: number;
+	createdAt: number;
+	credits: number;
+	group: string;
+	isHold: boolean;
+	kind: MovementKind;
+	pending: boolean;
+};
+
+/**
+ * The movements read, and `since`: what they are complete back to. Every
+ * movement after `since` was read, in both buckets; at or before it, one
+ * bucket was cut short. Null when both were read to their first movement.
+ */
+export type LedgerHistory = {
+	movements: LedgerMovement[];
+	since: number | null;
+};
+
+/** A talk key without its last step (`:reserve`, `:refund`, `:release`). */
+const stemOf = (key: string) => key.slice(0, key.lastIndexOf(":"));
+
+/**
+ * The latest `take` movements of each bucket, newest first. Read-only; the
+ * caller groups and trims them, and ignores what is not after `since`.
+ */
+export async function ledgerHistory(
+	ctx: QueryCtx,
+	profileId: ProfileId,
+	take: number
+): Promise<LedgerHistory> {
+	const open = new Set<string>();
+	for (const row of await openHolds(ctx, profileId)) {
+		for (const id of [row.chargeId, row.purchasedChargeId]) {
+			if (id !== undefined) {
+				open.add(id);
+			}
+		}
+	}
+	const pages = await Promise.all(
+		[ledger, purchasedLedger].map((bucket) =>
+			bucket.history(ctx, {
+				owner: profileId,
+				paginationOpts: { cursor: null, numItems: take },
+			})
+		)
+	);
+	// Pages run newest first, so a cut-short page's last movement is the
+	// oldest it reached.
+	const cutAt = pages
+		.filter(({ isDone, page }) => !isDone && page.length > 0)
+		.map(({ page }) => page.at(-1)?.occurredAt ?? 0);
+	const movements = pages
+		.flatMap(({ page }) => page)
+		.map((m) => {
+			const kind = KIND_OF_REASON[m.reason] ?? "other";
+			return {
+				at: m.occurredAt,
+				createdAt: m._creationTime,
+				credits: m.delta,
+				group: kind === "talk" ? stemOf(m.operationKey) : m._id,
+				isHold: kind === "talk" && m.kind === "reserve",
+				kind,
+				pending: m.chargeId !== undefined && open.has(m.chargeId),
+			};
+		})
+		.sort((a, b) => b.createdAt - a.createdAt);
+	return {
+		movements,
+		since: cutAt.length > 0 ? Math.max(...cutAt) : null,
+	};
 }

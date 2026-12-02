@@ -1,11 +1,13 @@
+import { PACK_SALE_COPY } from "./pack-sale-copy";
+
 /**
- * Buying a credit pack from the "More talk time" sheet (#968). The store
- * says bought; the credits land when RevenueCat's webhook or the app's
- * claim grants them, so the sheet waits for the credits the caller's packs
- * have ever brought (`credits.packs.bought`) to reach what they were plus
- * this pack: never the balance, which a settling talk or a refill also
- * moves. Waiting too long reads "on its way", never an error; a cancel is
- * silent.
+ * Buying a credit pack (#968), from the "More talk time" sheet or "Plus &
+ * credits" (#970). The store says bought; the credits land when
+ * RevenueCat's webhook or the app's claim grants them, so the seller waits
+ * for the credits the caller's packs have ever brought
+ * (`credits.packs.bought`) to reach what they were plus this pack: never
+ * the balance, which a settling talk or a refill also moves. Waiting too
+ * long reads "on its way", never an error; a cancel is silent.
  */
 
 /** How long to show "processing" before "on its way". */
@@ -45,6 +47,10 @@ export const IDLE: PackPurchase = { step: "idle" };
 /** True while a purchase is under way: no second one starts. */
 export const isBusy = (state: PackPurchase) =>
 	state.step === "buying" || state.step === "processing";
+
+/** True while the store's sheet is up for this pack. */
+export const isBuying = (state: PackPurchase, packId: string) =>
+	state.step === "buying" && state.packId === packId;
 
 /** True while a bought pack's credits haven't arrived yet. */
 export const isWaiting = (
@@ -120,5 +126,37 @@ export function packPurchase(
 				: state;
 		default:
 			return state;
+	}
+}
+
+/** How a bought pack is going, as one line; null before the store said bought. */
+export type PackStatus = {
+	step: "processing" | "arrived" | "on-its-way";
+	line: string;
+};
+
+/**
+ * The line for a bought pack: processing, arrived (with the minutes it
+ * added, when the pack is still for sale), or on its way. Never an error.
+ */
+export function packStatus(
+	purchase: PackPurchase,
+	packs: readonly { id: string; minutes: number }[]
+): PackStatus | null {
+	const { status } = PACK_SALE_COPY;
+	switch (purchase.step) {
+		case "processing":
+			return { line: status.processing, step: purchase.step };
+		case "arrived": {
+			const minutes = packs.find((p) => p.id === purchase.packId)?.minutes;
+			return {
+				line: minutes === undefined ? status.onItsWay : status.arrived(minutes),
+				step: purchase.step,
+			};
+		}
+		case "on-its-way":
+			return { line: status.onItsWay, step: purchase.step };
+		default:
+			return null;
 	}
 }
