@@ -39,6 +39,7 @@ import { hasPremium } from "../lib/premium";
 import { dayStartMs, localDayKey } from "../streaks/activityLog";
 import { profileTimezone } from "../streaks/state";
 import { FREE_ALLOTMENT, PLUS_ALLOTMENT } from "./config";
+import { recordTalkUsage } from "./usage";
 
 /**
  * Why each ledger movement happened: written here, and read back by the
@@ -455,6 +456,10 @@ async function settlePart(
 	}
 }
 
+/** What a hold is charged for `used` credits: never below 0 or past the hold. */
+const chargedOf = (row: Hold, used: number) =>
+	Math.min(row.reserved, Math.max(0, used));
+
 /**
  * Settles a hold to `used` credits (capped at the hold), allotted first,
  * and deletes it. A hold from an earlier period forfeits its whole allotted
@@ -468,7 +473,7 @@ async function finish(
 	used: number,
 	periodStart: number
 ) {
-	const charged = Math.min(row.reserved, Math.max(0, used));
+	const charged = chargedOf(row, used);
 	const earlier = row.startedAt < periodStart;
 	const allotted = allottedPart(row);
 	const allottedCharged = earlier ? allotted : Math.min(allotted, charged);
@@ -502,15 +507,30 @@ async function finish(
 /**
  * Charges a hold `used` credits (capped at the hold), allotted first, and
  * gives the rest back. The hold is gone after, so a redelivery finds nothing.
+ * Counts the talk in the usage rollup (#971), for admin's usage view, as
+ * `talkedS` seconds: what the call ran, past the hold or under the free
+ * minimum too, since that is what the provider bills.
  */
 export async function settleHold(
 	ctx: MutationCtx,
 	row: Hold,
 	used: number,
-	now: number
+	now: number,
+	talkedS = used
 ) {
 	const { periodStart } = await refill(ctx, row.emotionalProfileId, now);
 	await finish(ctx, row, used, periodStart);
+	const profile = await ctx.db.get(
+		"emotional_profiles",
+		row.emotionalProfileId
+	);
+	if (profile) {
+		await recordTalkUsage(ctx, profile, {
+			charged: chargedOf(row, used) > 0,
+			now,
+			seconds: talkedS,
+		});
+	}
 }
 
 /**

@@ -8,14 +8,14 @@
  * it settles it reads as `pending`, with what it holds. A settled talk that
  * cost nothing (a call under the minimum) is left out.
  */
-import { v } from "convex/values";
-import { query } from "../_generated/server";
+import { type Infer, v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
+import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import {
 	type LedgerHistory,
 	type LedgerMovement,
 	ledgerHistory,
-	type MovementKind,
 	movementKind,
 } from "./credits";
 
@@ -30,13 +30,16 @@ const MAX_LIMIT = 50;
 const MOVEMENTS_PER_ENTRY = 3;
 const MAX_MOVEMENTS = 1000;
 
-export type ActivityEntry = {
-	at: number;
-	credits: number;
-	id: string;
-	kind: MovementKind;
-	pending: boolean;
-};
+/** One activity entry, as `mine` and admin's credits view return it. */
+export const activityEntry = v.object({
+	at: v.number(),
+	credits: v.number(),
+	id: v.string(),
+	kind: movementKind,
+	pending: v.boolean(),
+});
+
+export type ActivityEntry = Infer<typeof activityEntry>;
 
 /**
  * Groups movements into entries, newest first, at most `limit`. Only what
@@ -88,6 +91,32 @@ function entriesFrom(
 }
 
 /**
+ * A profile's latest `limit` entries (1–50), newest first: reads more of
+ * the ledger until it has them or the ledger ends. Read-only. Admin's
+ * credits view (#971) shows the same entries the user sees.
+ */
+export async function recentActivity(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	limit: number
+): Promise<ActivityEntry[]> {
+	const wanted = Math.max(1, Math.min(MAX_LIMIT, Math.floor(limit)));
+	let take = wanted * MOVEMENTS_PER_ENTRY;
+	for (;;) {
+		const history = await ledgerHistory(ctx, profileId, take);
+		const entries = entriesFrom(history, wanted);
+		if (
+			entries.length >= wanted ||
+			history.since === null ||
+			take >= MAX_MOVEMENTS
+		) {
+			return entries;
+		}
+		take = Math.min(MAX_MOVEMENTS, take * 2);
+	}
+}
+
+/**
  * `limit` defaults to 20 and is capped at 50. `credits` is signed: what the
  * entry added to or took from the balance (a pending talk: what it holds).
  * `at` is when it happened (a talk: when it started). `kind` may grow;
@@ -100,28 +129,7 @@ export const mine = query({
 		const asked = Number.isFinite(limit)
 			? Math.floor(limit ?? 0)
 			: DEFAULT_LIMIT;
-		const wanted = Math.max(1, Math.min(MAX_LIMIT, asked));
-		let take = wanted * MOVEMENTS_PER_ENTRY;
-		for (;;) {
-			const history = await ledgerHistory(ctx, profile._id, take);
-			const entries = entriesFrom(history, wanted);
-			if (
-				entries.length >= wanted ||
-				history.since === null ||
-				take >= MAX_MOVEMENTS
-			) {
-				return entries;
-			}
-			take = Math.min(MAX_MOVEMENTS, take * 2);
-		}
+		return await recentActivity(ctx, profile._id, asked);
 	},
-	returns: v.array(
-		v.object({
-			at: v.number(),
-			credits: v.number(),
-			id: v.string(),
-			kind: movementKind,
-			pending: v.boolean(),
-		})
-	),
+	returns: v.array(activityEntry),
 });
