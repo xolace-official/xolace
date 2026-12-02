@@ -13,12 +13,12 @@ import type { ReactNode } from "react";
 
 import { formatCredits, formatDateTime, formatSignedCredits } from "./format";
 import { Section } from "./section";
-import { KIND_LABEL, type UserCredits } from "./types";
+import { type ActivityEntry, KIND_LABEL, type UserCredits } from "./types";
 
 /**
  * The history half of one user's credits (#971): the activity they see in
- * the app, then their credit packs, refunds and goodwill grants, newest
- * first.
+ * the app, plus the talks that cost nothing (marked "Not charged"), then
+ * their credit packs, refunds and goodwill grants, newest first.
  */
 export function UserCreditsHistory({ data }: { data: UserCredits }) {
 	return (
@@ -35,6 +35,7 @@ export function UserCreditsHistory({ data }: { data: UserCredits }) {
 								{entry.pending ? (
 									<Badge variant="ember">In progress</Badge>
 								) : null}
+								{isFreeTalk(entry) ? <Badge>Not charged</Badge> : null}
 							</span>,
 							formatSignedCredits(entry.credits),
 						],
@@ -106,6 +107,10 @@ export function UserCreditsHistory({ data }: { data: UserCredits }) {
 		</>
 	);
 }
+
+/** A settled talk under the minimum: the user's own activity leaves it out. */
+const isFreeTalk = (entry: ActivityEntry) =>
+	entry.kind === "talk" && entry.credits === 0 && !entry.pending;
 
 function ListTable({
 	head,

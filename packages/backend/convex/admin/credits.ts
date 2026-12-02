@@ -191,7 +191,8 @@ const userCreditsValidator = v.object({
 /**
  * One user's credits, for support: both balances as the next write will
  * see them (a new month's refill included, not written), the tier, the
- * activity they see in the app, their pack grants and refunds, goodwill
+ * activity they see in the app plus the talks that cost nothing (a call
+ * under the minimum, 0 credits), their pack grants and refunds, goodwill
  * grants, and the repeated-refund flag. Lists are the latest 50, newest
  * first. `lookup` is a Clerk user id or a profile id; null when it names
  * no one. `now` comes from the admin's browser (a query must not read
@@ -255,7 +256,9 @@ export const userCredits = adminQuery({
 			}))
 		);
 		return {
-			activity: await recentActivity(ctx, profile._id, VIEW_LIST_LIMIT),
+			activity: await recentActivity(ctx, profile._id, VIEW_LIST_LIMIT, {
+				freeTalks: true,
+			}),
 			balance: { allotted, purchased, refillsOn, settling, total },
 			clerkUserId: found.clerkUserId,
 			flaggedAt: profile.creditPackRefundsFlaggedAt ?? null,

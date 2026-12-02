@@ -6,7 +6,8 @@
  * A talk is one entry however it moved: its hold, the unused part given
  * back and a release are summed (in both buckets) into what it cost. Until
  * it settles it reads as `pending`, with what it holds. A settled talk that
- * cost nothing (a call under the minimum) is left out.
+ * cost nothing (a call under the minimum) is left out for the user; admin's
+ * credits view keeps it.
  */
 import { type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
@@ -85,11 +86,13 @@ export type ActivityEntry = Infer<typeof activityEntry>;
  * Groups movements into entries, newest first, at most `limit`. Only what
  * happened after `since` counts: before it one bucket wasn't read, so an
  * older entry could show in place of a newer one that wasn't, or a talk
- * as part of what it moved. A talk without its hold is dropped too.
+ * as part of what it moved. A talk without its hold is dropped too, and
+ * a settled talk that cost nothing unless `freeTalks` keeps it.
  */
 function entriesFrom(
 	{ movements, since }: LedgerHistory,
-	limit: number
+	limit: number,
+	freeTalks: boolean
 ): ActivityEntry[] {
 	const groups = new Map<string, LedgerMovement[]>();
 	for (const m of movements) {
@@ -114,7 +117,7 @@ function entriesFrom(
 		}
 		const credits = group.reduce((sum, m) => sum + m.credits, 0);
 		const pending = group.some((m) => m.pending);
-		if (kind === "talk" && credits === 0 && !pending) {
+		if (kind === "talk" && credits === 0 && !(pending || freeTalks)) {
 			continue;
 		}
 		entries.push({
@@ -135,18 +138,20 @@ function entriesFrom(
 /**
  * A profile's latest `limit` entries (1–50), newest first: reads more of
  * the ledger until it has them or the ledger ends. Read-only. Admin's
- * credits view (#971) shows the same entries the user sees.
+ * credits view (#971) asks for `freeTalks`: the user's entries plus the
+ * settled talks that cost nothing (0 credits), which the user doesn't see.
  */
 export async function recentActivity(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	limit: number
+	limit: number,
+	{ freeTalks = false }: { freeTalks?: boolean } = {}
 ): Promise<ActivityEntry[]> {
 	const wanted = Math.max(1, Math.min(MAX_LIMIT, Math.floor(limit)));
 	let take = wanted * MOVEMENTS_PER_ENTRY;
 	for (;;) {
 		const history = await ledgerHistory(ctx, profileId, take);
-		const entries = entriesFrom(history, wanted);
+		const entries = entriesFrom(history, wanted, freeTalks);
 		if (
 			entries.length >= wanted ||
 			history.since === null ||

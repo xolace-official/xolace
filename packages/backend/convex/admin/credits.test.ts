@@ -321,6 +321,27 @@ describe("userCredits", () => {
 		]);
 	});
 
+	it("shows a talk that cost nothing, which the user's own activity leaves out", async () => {
+		const user = await asNewUser();
+		vi.setSystemTime(MID_OCT + 60_000);
+		await talk(user, 5); // under 10 seconds: all given back
+
+		const seen = await view(user, user.profileId);
+
+		expect(
+			seen?.activity.map(({ credits: c, kind, pending }) => ({
+				credits: c,
+				kind,
+				pending,
+			}))
+		).toEqual([
+			{ credits: 0, kind: "talk", pending: false },
+			{ credits: 300, kind: "refill", pending: false },
+		]);
+		const own = await user.t.query(api.credits.activity.mine, {});
+		expect(own.map(({ kind }) => kind)).toEqual(["refill"]);
+	});
+
 	it("lists pack grants, refunds and goodwill grants newest first, and the flag", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");

@@ -9,6 +9,7 @@ const FLAGGED = /Flagged for repeated refunds/;
 const GOODWILL_ROW = /Goodwill.*\+600 · 10 talk minutes/;
 const REFUND_ROW = /Pack refunded.*−240 · 4 talk minutes/;
 const TALK_ROW = /Talk.*In progress.*−120 · 2 talk minutes/;
+const FREE_TALK_ROW = /Talk.*Not charged.*0 · no talk minutes/;
 
 afterEach(cleanup);
 
@@ -20,6 +21,7 @@ const DATA: UserCredits = {
 		{ at: OCT_21, credits: 600, id: "a", kind: "goodwill", pending: false },
 		{ at: OCT_21, credits: -240, id: "b", kind: "packRefund", pending: false },
 		{ at: OCT_21, credits: -120, id: "c", kind: "talk", pending: true },
+		{ at: OCT_21, credits: 0, id: "d", kind: "talk", pending: false },
 	],
 	balance: {
 		allotted: 1800,
@@ -91,13 +93,14 @@ describe("UserCreditsView", () => {
 		expect(screen.queryByText(FLAGGED)).toBeNull();
 	});
 
-	it("lists the activity as the user sees it, signed, with minutes", () => {
+	it("lists the activity signed, with minutes, and marks a talk that cost nothing", () => {
 		setup();
 		const rows = within(section("Activity")).getAllByRole("row").slice(1);
 		expect(rows.map((r) => r.textContent)).toEqual([
 			expect.stringMatching(GOODWILL_ROW),
 			expect.stringMatching(REFUND_ROW),
 			expect.stringMatching(TALK_ROW),
+			expect.stringMatching(FREE_TALK_ROW),
 		]);
 	});
 
