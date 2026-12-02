@@ -22,8 +22,9 @@
  * the one row. It is later settled to what was used (allotted first), the
  * rest given back, or released whole. A hold's allotted part from an
  * earlier period doesn't count toward the new allotment, and what it didn't
- * use is forfeited (as any leftover is at the refill), never given back into
- * the new period. Its purchased part never expires: it is charged only what
+ * use is forfeited (as any leftover is at the refill, and written as one: a
+ * monthly movement of its own, so the talk still reads as what it used),
+ * never given back into the new period. Its purchased part never expires: it is charged only what
  * the talk used past the allotted part, and the rest given back.
  *
  * The ledger outlives account deletion and data wipe (no text, ids and
@@ -467,9 +468,11 @@ const chargedOf = (row: Hold, used: number) =>
 
 /**
  * Settles a hold to `used` credits (capped at the hold), allotted first,
- * and deletes it. A hold from an earlier period forfeits its whole allotted
- * part; its purchased part is charged only what the talk used past that,
- * the rest given back. Each bucket's calls have their own keys, so a retry
+ * and deletes it. A hold from an earlier period forfeits the allotted
+ * credits it didn't use: given back, then taken as the month's leftover, so
+ * the talk's own movements sum to what it used. Its purchased part is
+ * charged only what the talk used past the allotted part, the rest given
+ * back. Each bucket's calls have their own keys, so a retry
  * after a partial run replays instead of charging twice.
  */
 async function finish(
@@ -481,7 +484,8 @@ async function finish(
 	const charged = chargedOf(row, used);
 	const earlier = row.startedAt < periodStart;
 	const allotted = allottedPart(row);
-	const allottedCharged = earlier ? allotted : Math.min(allotted, charged);
+	const allottedCharged = Math.min(allotted, charged);
+	const unused = allotted - allottedCharged;
 	const key = (step: string) => keyOf(row, step);
 	if (row.chargeId !== undefined) {
 		await settlePart(
@@ -504,7 +508,15 @@ async function finish(
 		);
 	}
 	await ctx.db.delete("talk_charges", row._id);
-	if (allottedCharged < allotted) {
+	if (earlier && unused > 0) {
+		await forfeit(ctx, {
+			amount: unused,
+			key: key("lapsed"),
+			profileId: row.emotionalProfileId,
+			reason: REASON.monthly,
+			reference: row.sessionId,
+		});
+	} else if (unused > 0) {
 		await clampAfterGiveBack(ctx, row, periodStart);
 	}
 	if (row.purchasedChargeId !== undefined) {
@@ -546,7 +558,7 @@ export async function settleHold(
 
 /**
  * Gives a whole hold back, except an allotted part from an earlier period:
- * that leftover was forfeited at the refill, so it is charged in full.
+ * that leftover is forfeited, as any is at the refill.
  * Doesn't refill: a caller that should (the sweep) calls `refill` first.
  */
 export async function releaseHold(ctx: MutationCtx, row: Hold, now: number) {

@@ -165,6 +165,22 @@ describe("credit activity (#970)", () => {
 		]);
 	});
 
+	it("a talk that ends the month after it started reads as what it used", async () => {
+		const user = await asNewUser();
+		await refillNow(user);
+		later();
+		const opening = await startTalk(user); // holds October's 300
+		vi.setSystemTime(Date.UTC(2026, 10, 1, 0, 1));
+		await settle(user, opening, 60);
+		expect(await activity(user)).toEqual([
+			// The 240 it didn't use were October's: forfeited, as a leftover is.
+			{ credits: -240, kind: "refill", pending: false },
+			{ credits: 300, kind: "refill", pending: false },
+			{ credits: -60, kind: "talk", pending: false },
+			{ credits: 300, kind: "refill", pending: false },
+		]);
+	});
+
 	it("a goodwill grant is given once per grant id", async () => {
 		const user = await asNewUser();
 		const give = () =>
