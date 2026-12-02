@@ -31,7 +31,6 @@
  * deletion" in docs/foundation/xolace-technical.md.
  */
 import { Credits } from "@clipin/convex-credits";
-import { type Infer, v } from "convex/values";
 import { components } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -43,10 +42,10 @@ import { recordTalkUsage } from "./usage";
 
 /**
  * Why each ledger movement happened: written here, and read back by the
- * activity (#970), which names each one. Never rename a value: the ledger
- * keeps what was written.
+ * activity (#970, ./activity), which names each one. Never rename a
+ * value: the ledger keeps what was written.
  */
-const REASON = {
+export const REASON = {
 	goodwill: "goodwill",
 	monthly: "monthly allotment",
 	pack: "credit pack",
@@ -397,7 +396,11 @@ export async function hold(
 	});
 }
 
-/** A row from before #604 keeps the session's keys; an opening's own are apart. */
+/**
+ * A row from before #604 keeps the session's keys; an opening's own are
+ * apart. The step stays last: the activity groups a talk's movements by
+ * the key without it.
+ */
 const keyOf = (row: Hold, step: string) =>
 	row.talkKey
 		? `talk:${row.sessionId}:${row.talkKey}:${step}`
@@ -701,50 +704,22 @@ export async function grantGoodwill(
 }
 
 /**
- * What a ledger movement was, named for the activity (#970): the validator
- * `credits.activity.mine` returns, and its type. Add a kind here and in
- * `KIND_OF_REASON`; clients show one they don't know as an adjustment.
- */
-export const movementKind = v.union(
-	v.literal("goodwill"),
-	v.literal("other"),
-	v.literal("pack"),
-	v.literal("packRefund"),
-	v.literal("plusEnded"),
-	v.literal("plusStarted"),
-	v.literal("refill"),
-	v.literal("talk")
-);
-export type MovementKind = Infer<typeof movementKind>;
-
-const KIND_OF_REASON: Record<string, MovementKind> = {
-	[REASON.goodwill]: "goodwill",
-	[REASON.monthly]: "refill",
-	[REASON.pack]: "pack",
-	[REASON.packRefunded]: "packRefund",
-	[REASON.plusEnded]: "plusEnded",
-	[REASON.plusStarted]: "plusStarted",
-	[REASON.talk]: "talk",
-	[REASON.unusedTalk]: "talk",
-	[REASON.weekly]: "refill",
-};
-
-/**
- * One movement of either bucket, newest first. `group` joins a talk's hold,
- * give-back and release, in both buckets, by their shared key stem
- * (`talk:<session>[:<opening>]`); any other movement is its own group.
- * `isHold` marks a talk's hold, `pending` a hold not settled yet.
- * `createdAt` sorts them: two movements of one write share `at`, never
- * `createdAt`.
+ * One movement of either bucket, as the ledger has it: its `reason` (a
+ * `REASON` value), its idempotency `key` and its own `id`. `isReserve`
+ * marks credits set aside (a hold), `pending` one whose hold isn't settled
+ * yet. `createdAt` sorts them: two movements of one write share `at`,
+ * never `createdAt`. What each one means to a user is the activity's to
+ * say (./activity).
  */
 export type LedgerMovement = {
 	at: number;
 	createdAt: number;
 	credits: number;
-	group: string;
-	isHold: boolean;
-	kind: MovementKind;
+	id: string;
+	isReserve: boolean;
+	key: string;
 	pending: boolean;
+	reason: string;
 };
 
 /**
@@ -757,12 +732,10 @@ export type LedgerHistory = {
 	since: number | null;
 };
 
-/** A talk key without its last step (`:reserve`, `:refund`, `:release`). */
-const stemOf = (key: string) => key.slice(0, key.lastIndexOf(":"));
-
 /**
  * The latest `take` movements of each bucket, newest first. Read-only; the
- * caller groups and trims them, and ignores what is not after `since`.
+ * caller names, groups and trims them, and ignores what is not after
+ * `since`.
  */
 export async function ledgerHistory(
 	ctx: QueryCtx,
@@ -792,18 +765,16 @@ export async function ledgerHistory(
 		.map(({ page }) => page.at(-1)?.occurredAt ?? 0);
 	const movements = pages
 		.flatMap(({ page }) => page)
-		.map((m) => {
-			const kind = KIND_OF_REASON[m.reason] ?? "other";
-			return {
-				at: m.occurredAt,
-				createdAt: m._creationTime,
-				credits: m.delta,
-				group: kind === "talk" ? stemOf(m.operationKey) : m._id,
-				isHold: kind === "talk" && m.kind === "reserve",
-				kind,
-				pending: m.chargeId !== undefined && open.has(m.chargeId),
-			};
-		})
+		.map((m) => ({
+			at: m.occurredAt,
+			createdAt: m._creationTime,
+			credits: m.delta,
+			id: m._id,
+			isReserve: m.kind === "reserve",
+			key: m.operationKey,
+			pending: m.chargeId !== undefined && open.has(m.chargeId),
+			reason: m.reason,
+		}))
 		.sort((a, b) => b.createdAt - a.createdAt);
 	return {
 		movements,

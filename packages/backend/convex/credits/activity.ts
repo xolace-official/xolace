@@ -16,7 +16,7 @@ import {
 	type LedgerHistory,
 	type LedgerMovement,
 	ledgerHistory,
-	movementKind,
+	REASON,
 } from "./credits";
 
 const DEFAULT_LIMIT = 20;
@@ -29,6 +29,46 @@ const MAX_LIMIT = 50;
  */
 const MOVEMENTS_PER_ENTRY = 3;
 const MAX_MOVEMENTS = 1000;
+
+/**
+ * What a ledger movement was, named for the user: the validator `mine`
+ * returns. Add a kind here and in `KIND_OF_REASON`; clients show one they
+ * don't know as an adjustment.
+ */
+const movementKind = v.union(
+	v.literal("goodwill"),
+	v.literal("other"),
+	v.literal("pack"),
+	v.literal("packRefund"),
+	v.literal("plusEnded"),
+	v.literal("plusStarted"),
+	v.literal("refill"),
+	v.literal("talk")
+);
+type MovementKind = Infer<typeof movementKind>;
+
+const KIND_OF_REASON: Record<string, MovementKind> = {
+	[REASON.goodwill]: "goodwill",
+	[REASON.monthly]: "refill",
+	[REASON.pack]: "pack",
+	[REASON.packRefunded]: "packRefund",
+	[REASON.plusEnded]: "plusEnded",
+	[REASON.plusStarted]: "plusStarted",
+	[REASON.talk]: "talk",
+	[REASON.unusedTalk]: "talk",
+	[REASON.weekly]: "refill",
+};
+
+const kindOf = (m: LedgerMovement) => KIND_OF_REASON[m.reason] ?? "other";
+
+/**
+ * What joins a talk's hold, give-back and release, in both buckets: their
+ * shared key stem (`talk:<session>[:<opening>]`), the key without its last
+ * step (`:reserve`, `:refund`, `:release`). Any other movement is its own
+ * group.
+ */
+const groupOf = (m: LedgerMovement) =>
+	kindOf(m) === "talk" ? m.key.slice(0, m.key.lastIndexOf(":")) : m.id;
 
 /** One activity entry, as `mine` and admin's credits view return it. */
 export const activityEntry = v.object({
@@ -53,11 +93,12 @@ function entriesFrom(
 ): ActivityEntry[] {
 	const groups = new Map<string, LedgerMovement[]>();
 	for (const m of movements) {
-		const group = groups.get(m.group);
+		const id = groupOf(m);
+		const group = groups.get(id);
 		if (group) {
 			group.push(m);
 		} else {
-			groups.set(m.group, [m]);
+			groups.set(id, [m]);
 		}
 	}
 	const entries: (ActivityEntry & { createdAt: number })[] = [];
@@ -67,12 +108,13 @@ function entriesFrom(
 		if (since !== null && start.at <= since) {
 			continue;
 		}
-		if (start.kind === "talk" && !group.some((m) => m.isHold)) {
+		const kind = kindOf(start);
+		if (kind === "talk" && !group.some((m) => m.isReserve)) {
 			continue;
 		}
 		const credits = group.reduce((sum, m) => sum + m.credits, 0);
 		const pending = group.some((m) => m.pending);
-		if (start.kind === "talk" && credits === 0 && !pending) {
+		if (kind === "talk" && credits === 0 && !pending) {
 			continue;
 		}
 		entries.push({
@@ -80,7 +122,7 @@ function entriesFrom(
 			createdAt: start.createdAt,
 			credits,
 			id,
-			kind: start.kind,
+			kind,
 			pending,
 		});
 	}
