@@ -64,6 +64,16 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// points at support rather than at tomorrow.
 	concernReport: { kind: "fixed window", period: DAY, rate: 2 },
 
+	// A credit pack claim (#968): each asks RevenueCat's REST API, whose rate
+	// limit is per project. A claim runs once after each purchase; this is
+	// room for a few retries, not a loop.
+	creditPackClaim: {
+		capacity: 5,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
 	// daily_quote (B19) — one a day, its own bucket so it never spends a
 	// gentle return's. 20 hours, not a day: a clock change brings the next
 	// slot round in 23, and a day-long bucket would drop it.
@@ -177,6 +187,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// milestone is often the one a gentle_return brought back the same day, and
 	// the shared bucket would swallow the milestone. Cadence caps it anyway.
 	streakMilestone: { kind: "fixed window", period: DAY, rate: 1 },
+
+	// A free user's talk openings (#967): a talk or a "Say more" mints an
+	// ElevenLabs token before anything connects, and one that never connects
+	// costs no credits, so this is the cost guard. Its own bucket so a talk
+	// doesn't spend the 2/hour typed-session taste (sessionInitiate); Plus
+	// talks keep spending SESSION_INITIATE_LIMITS_PLUS there, as before.
+	talkStart: { capacity: 3, kind: "token bucket", period: HOUR, rate: 6 },
 
 	// The "this link has expired" reply (#766), per chat: enough for a person
 	// retrying an old link, not a way around the stranger reply's 24 h limit.

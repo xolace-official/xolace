@@ -93,11 +93,10 @@ export function FootnoteOverlay({
 			style={[top, fade]}
 		>
 			<Footnote
+				credits={state.credits}
 				error={state.error}
-				locked={state.locked}
 				micAsk={state.micAsk}
 				onKept={actions.openKept}
-				week={state.week}
 			/>
 		</Animated.View>
 	);

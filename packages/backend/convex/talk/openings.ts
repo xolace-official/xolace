@@ -1,19 +1,18 @@
 /**
  * A talk's openings (the talk, and each "Say more" reopening, #604): the
  * reservation each makes, the conversation it attaches, and the webhook's
- * way back to its charge. The ledger itself is in ledger.ts.
+ * way back to its charge. The credits behind them are in credits/credits.ts.
  */
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { hold, refill, releaseHold } from "../credits/credits";
+import { TALK_MIN_TO_START } from "../lib/shared";
 import { mintTalkKey, REOPEN_CEILING_MS, TALK_CEILING_MS } from "./clock";
-import { credits, release, topUp, weekStartOf } from "./ledger";
 
-/** One talk's ceiling, before what's left of the week limits it. */
+/** One talk's ceiling, before the credits left limit it (1 credit = 1 s). */
 const TALK_CEILING_S = TALK_CEILING_MS / 1000;
 const REOPEN_CEILING_S = REOPEN_CEILING_MS / 1000;
-/** Under this, a talk isn't offered. */
-export const MIN_START_S = 3 * 60;
 
 /** A session's open reservations: one per opening not settled yet. */
 const chargesOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
@@ -24,8 +23,8 @@ const chargesOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
 
 /**
  * At the start of a talk or a reopening: reserves its ceiling (15 or 5 min),
- * limited by what's left, and mints its key. Throws `talk_time_used` under
- * the 3-min minimum.
+ * limited by the credits left (allotted and purchased, #968), and mints its key. Throws `talk_time_used`
+ * under the 2-minute minimum (#967; old builds match on the code).
  */
 export async function reserveTalk(
 	ctx: MutationCtx,
@@ -34,8 +33,8 @@ export async function reserveTalk(
 	key: { startedAt: number; secret: string; reopen?: boolean }
 ) {
 	const now = Date.now();
-	const { balance } = await topUp(ctx, profileId, now);
-	if (balance < MIN_START_S) {
+	const { total: balance } = await refill(ctx, profileId, now);
+	if (balance < TALK_MIN_TO_START) {
 		throw new ConvexError({ code: "talk_time_used" });
 	}
 	const ceilingS = Math.min(
@@ -43,21 +42,7 @@ export async function reserveTalk(
 		balance
 	);
 	const talkKey = mintTalkKey(key.startedAt, ceilingS, key.secret, key.reopen);
-	const { chargeId } = await credits.reserve(ctx, {
-		amount: ceilingS,
-		key: `talk:${sessionId}:${talkKey}:reserve`,
-		owner: profileId,
-		reason: "talk",
-		reference: sessionId,
-	});
-	await ctx.db.insert("talk_charges", {
-		chargeId,
-		emotionalProfileId: profileId,
-		reserved: ceilingS,
-		sessionId,
-		startedAt: now,
-		talkKey,
-	});
+	await hold(ctx, { amount: ceilingS, now, profileId, sessionId, talkKey });
 	return { ceilingS, talkKey };
 }
 
@@ -97,12 +82,22 @@ export async function releaseUnconnected(
 			(c) => c.talkKey === row.talkKey
 		);
 	if (!attached) {
-		await release(
-			ctx,
-			row,
-			await weekStartOf(ctx, session.emotionalProfileId, Date.now())
+		await releaseHold(ctx, row, Date.now());
+	}
+}
+
+/**
+ * Whether a hold's opening ever connected: a conversation was attached to
+ * it (before #604, to its session), so the provider billed the call.
+ */
+export async function hasConnected(ctx: QueryCtx, row: Doc<"talk_charges">) {
+	if (row.talkKey) {
+		return (await conversationsOf(ctx, row.sessionId)).some(
+			(c) => c.talkKey === row.talkKey
 		);
 	}
+	const session = await ctx.db.get("sessions", row.sessionId);
+	return Boolean(session?.elevenLabsConversationId);
 }
 
 export const conversationsOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>

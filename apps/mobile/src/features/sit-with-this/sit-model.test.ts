@@ -112,6 +112,16 @@ describe("where Sit reads its exercise", () => {
 		});
 	});
 
+	it("plays Three breaths from the widget's quick action, with no session (#954)", () => {
+		expect(sitFrom("widget")).toBe("widget");
+		expect(isStandalone("widget")).toBe(true);
+		expect(sitSource("widget", ids)).toEqual({
+			sessionId: null,
+			standalone: "reset",
+		});
+		expect(closeLabel("widget", "pre")).toBe("Leave Sit with this");
+	});
+
 	it("plays Three breaths from Today, with no session", () => {
 		expect(sitSource("today", ids)).toEqual({
 			sessionId: null,

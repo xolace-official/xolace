@@ -18,8 +18,7 @@ import { type Achievement, findAchievement } from "./catalog";
  * push also waits while the user is in the app, where the moment can still
  * show what went unseen. A badge whose own check came and went without a push
  * isn't picked up by a later one; it waits for the moment or the summary.
- * Backfill rows never push. Badge names and copy are lock-screen safe (#683);
- * sparks never reach the lock screen.
+ * Backfill rows never push. Badge names and copy are lock-screen safe (#683).
  */
 
 /** Far more than land between two checks; any past it still show in-app. */

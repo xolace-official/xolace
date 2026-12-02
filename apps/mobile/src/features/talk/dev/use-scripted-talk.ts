@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { TalkStatus } from "../talk-model";
 import type { Presence } from "../use-talk";
 import type { Turn } from "../use-thread";
-import { PACE, SCRIPT, said, TALK_LEFT_S, WEEK } from "./fixtures";
+import { CREDITS, PACE, SCRIPT, said, TALK_LEFT_S } from "./fixtures";
 import { useSimulatedLevel } from "./use-simulated-level";
 
 const BURSTS = [3, 2, 4] as const;
@@ -29,7 +29,7 @@ const LIVE: TalkStatus = {
 	wasLive: true,
 };
 
-export function useScriptedTalk(seed: Seed | undefined, week: number) {
+export function useScriptedTalk(seed: Seed | undefined, credits: number) {
 	const [status, setStatus] = useState<TalkStatus>(
 		seed ? { ...LIVE, presence: seed.presence ?? "Listening" } : IDLE
 	);
@@ -124,7 +124,7 @@ export function useScriptedTalk(seed: Seed | undefined, week: number) {
 			setStatus({ ...IDLE, started: true });
 			at(PACE.connectMs, () => {
 				setStatus(LIVE);
-				setEndsAt(Date.now() + Math.min(week, WEEK.full) * S);
+				setEndsAt(Date.now() + Math.min(credits, CREDITS.full) * S);
 				say(0, PACE.livePlays);
 			});
 		},

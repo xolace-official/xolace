@@ -119,6 +119,17 @@ export function tileLabel(b: BadgeView): string {
 		.join(", ");
 }
 
+/** Earned by placing a widget (#959). */
+const WIDGET_BADGE = "widget-placed";
+
+/**
+ * A locked "Within reach" opens the Widget page in Settings: the badge is
+ * earned by placing a widget, so its way in is how to add one.
+ */
+export function opensWidgetSetup(b: BadgeView | undefined): boolean {
+	return b?.id === WIDGET_BADGE && b.earnedAt === undefined;
+}
+
 export function heldHint(earned: boolean, reduced: boolean): string {
 	if (!earned) {
 		return COPY.badge.hint.locked;

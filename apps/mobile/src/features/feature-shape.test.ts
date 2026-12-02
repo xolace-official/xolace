@@ -7,6 +7,7 @@ import {
 	devImportsFromOutside,
 	oldFolderImportsFromNewCode,
 	portedFolderImportsFromOldCode,
+	sharedModuleImportsFeatures,
 	staleListings,
 } from "@/features/feature-shape";
 import { type Import, type ImportGraph, SRC } from "@/features/import-graph";
@@ -43,14 +44,14 @@ describe("oldFolderImportsFromNewCode", () => {
 	it("flags a ported folder or a lower layer importing an old folder, types included", () => {
 		const graph = graphOf({
 			"components/shared/card.tsx": [local("features/intake/tile.tsx")],
-			"design/type.ts": [local("features/browse/faces.ts", true)],
+			"design/type.ts": [local("features/intake/faces.ts", true)],
 			"features/today/today-screen.tsx": [
 				local("features/intake/components/intake-screen.tsx"),
 			],
 		});
 		expect(oldFolderImportsFromNewCode(graph)).toEqual([
 			"components/shared/card.tsx -> features/intake/tile.tsx",
-			"design/type.ts -> features/browse/faces.ts",
+			"design/type.ts -> features/intake/faces.ts",
 			"features/today/today-screen.tsx -> features/intake/components/intake-screen.tsx",
 		]);
 	});
@@ -61,11 +62,11 @@ describe("oldFolderImportsFromNewCode", () => {
 				local("features/intake/components/intake-screen.tsx"),
 			],
 			"features/intake/quotes-screen.tsx": [
-				local("features/browse/browse-home.tsx"),
+				local("features/purchases/plans.ts"),
 				local("features/intake/tile.tsx"),
 			],
 			"features/navigation/root-screens.ts": [
-				local("features/browse/screens.ts"),
+				local("features/intake/screens.ts"),
 			],
 			"features/today/today-screen.tsx": [
 				local("features/purchases/use-paywall.ts"),
@@ -218,9 +219,19 @@ describe("backendCallsOutsideDataHooks", () => {
 		expect(backendCallsOutsideDataHooks(graph)).toEqual([]);
 	});
 
+	it("leaves the shared modules alone: they hold no screens", () => {
+		const graph = graphOf({
+			"features/purchases/revenuecat-context.tsx": [
+				pkg("convex/react", ["useQuery"]),
+				pkg("posthog-react-native", ["usePostHog"]),
+			],
+		});
+		expect(backendCallsOutsideDataHooks(graph)).toEqual([]);
+	});
+
 	it("allows data hooks, type-only imports, other heroui parts and old folders", () => {
 		const graph = graphOf({
-			"features/browse/streak-card.tsx": [pkg("convex/react", ["useQuery"])],
+			"features/intake/streak-card.tsx": [pkg("convex/react", ["useQuery"])],
 			"features/today/hero/hero.tsx": [
 				{ ...pkg("@xolace/backend/convex/_generated/api"), typeOnly: true },
 				pkg("heroui-native", ["Button"]),
@@ -257,14 +268,14 @@ describe("crossFeatureImportsFromPorted", () => {
 
 	it("leaves an import of an old folder to oldFolderImportsFromNewCode", () => {
 		const graph = graphOf({
-			"features/today/today-screen.tsx": [local("features/browse/x.ts")],
+			"features/today/today-screen.tsx": [local("features/intake/x.ts")],
 		});
 		expect(crossFeatureImportsFromPorted(graph)).toEqual([]);
 	});
 
 	it("allows the shared modules, lower layers, old folders and the navigation hub", () => {
 		const graph = graphOf({
-			"features/intake/quote-screen.tsx": [local("features/browse/x.ts")],
+			"features/intake/quote-screen.tsx": [local("features/purchases/x.ts")],
 			"features/navigation/root-screens.ts": [
 				local("features/today/screens.ts"),
 			],
@@ -280,7 +291,39 @@ describe("crossFeatureImportsFromPorted", () => {
 describe("staleListings", () => {
 	it("names listed folders that no longer exist", () => {
 		expect(staleListings(["navigation", "streak"])).toContain("intake");
+		expect(staleListings(["navigation", "streak"])).toContain("purchases");
 		expect(staleListings(["navigation", "streak"])).not.toContain("streak");
+	});
+});
+
+describe("sharedModuleImportsFeatures", () => {
+	it("flags a shared module importing any other feature, old or ported, types included", () => {
+		const graph = graphOf({
+			"features/purchases/plans.ts": [
+				local("features/plus/paywall/paywall-period-picker.tsx", true),
+				local("features/intake/analytics.ts"),
+			],
+		});
+		expect(sharedModuleImportsFeatures(graph)).toEqual([
+			"features/purchases/plans.ts -> features/plus/paywall/paywall-period-picker.tsx",
+			"features/purchases/plans.ts -> features/intake/analytics.ts",
+		]);
+	});
+
+	it("allows its own files, lower layers, and features importing it", () => {
+		const graph = graphOf({
+			"features/intake/v2/name-step.tsx": [
+				local("features/purchases/use-plus-entitlement.ts"),
+			],
+			"features/plus/paywall/use-paywall-screen.ts": [
+				local("features/purchases/plans.ts"),
+			],
+			"features/purchases/plans.ts": [
+				local("features/purchases/free-trial.ts"),
+				local("lib/utils.ts"),
+			],
+		});
+		expect(sharedModuleImportsFeatures(graph)).toEqual([]);
 	});
 });
 
@@ -304,7 +347,7 @@ describe("portedFolderImportsFromOldCode", () => {
 				local("features/today/today-screen.tsx"),
 			],
 			"features/intake/library-strip.tsx": [
-				local("features/browse/use-open-track.ts"),
+				local("features/purchases/plus-status.ts"),
 				local("features/navigation/tabs.ts"),
 				local("features/purchases/use-paywall.ts"),
 			],

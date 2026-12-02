@@ -115,6 +115,7 @@ export const DELETE_COPY = {
 				"Your account and sign-in",
 				"Everything you’ve written",
 				"Badges, sparks and streak",
+				"Your credits, including any you bought",
 				"Your settings",
 			],
 			keep: "Keep my account",

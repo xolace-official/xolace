@@ -1,0 +1,23 @@
+executionPrerequisite: Xolace dev build (__DEV__, so Dev tools render) signed in and onboarded (open xolace://e2e-sign-in?onboarded=1), DEV_TOOLS_ENABLED on the dev deployment, on any screen with no composer or sheet open.
+steps:
+  - echo: Seed a ready standard follow-up card (replaces any active card)
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  # Dev tools sit last on Account: bring them on screen first.
+  - scroll-to: "Bump streak +1"
+  - await: { visible: "Bump streak +1" }
+  - wait: 500
+  - scroll-to: "Seed follow-up · standard"
+  - tap: { text: "Seed follow-up · standard" }
+  - await: { visible: "Follow-up card seeded", timeout: 10000 }
+  - echo: Home → the check-in takes the screen, picker showing all four chips and the vent doorway
+  - tool: open-url
+    args: { url: "xolace://" }
+  # Raw tools: the pushed check-in screen is missing from the full native hierarchy.
+  - tool: await-ui-element
+    args: { condition: visible, selector: { text: "Checking back in" }, timeoutMs: 15000 }
+  - tool: await-ui-element
+    args: { condition: visible, selector: { text: "I worked through it" } }
+  - tool: await-ui-element
+    args: { condition: hidden, selector: { text: "Follow-up card seeded" }, timeoutMs: 10000 }

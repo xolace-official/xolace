@@ -54,8 +54,24 @@ Put a dependency in the package that uses it; shared versions come from the root
   ladder (5-, 10-, 20-day streak) is its own achievement with its own badge.
 - **spark**: the points an achievement awards; sized by how much showing up it took,
   never by struggle. A user has **sparks earned** (lifetime, only grows) and a
-  **spark balance** (what's left to spend, e.g. on a streak freeze). Distinct from
-  *ember*, *kindling*, and the vent's spark particles.
+  **spark balance** (what's left to spend, e.g. on a streak freeze). Earned only,
+  never bought. Distinct from a **credit**, *ember*, *kindling*, and the vent's spark
+  particles.
+- **credit**: the one currency a user spends on features that cost Xolace per use
+  (talk, later music generation). Each such feature has a price in credits. Credits
+  are given or bought, never earned by showing up, and never convert to or from
+  sparks. A user's **credit balance** is their allotted credits plus their purchased
+  credits.
+- **allotment**: the credits Xolace gives a user each month (the user's local
+  calendar month): one size for free users, a larger one with Plus. Each month refills
+  the user's **allotted credits** back up to the allotment; what was left does not
+  carry over. Plus ending drops allotted credits to the free allotment. A new user's first allotment
+  arrives at signup; there is no separate welcome grant. Allotted credits are spent
+  before purchased ones.
+- **purchased credits**: credits a user bought in a **credit pack**, or that Xolace
+  staff granted them as goodwill. They never expire, survive Plus starting or ending,
+  and belong to the Xolace account that holds them: they never move to another
+  account and are forfeited when the account is deleted.
 - **showed up** (a day): a local day on which the user did at least one thing that
   counts toward the streak. Several actions are still one day; a day a freeze or
   revive covered is not one. **Days showed up** is the lifetime total, gaps
@@ -105,6 +121,26 @@ Put a dependency in the package that uses it; shared versions come from the root
   its **contributor**; a contributor is never shown their own. Not a letter (a
   person writes that to a stranger, Xolace only distils a peer reflection).
   Avoid "echo", an early name for these.
+- **offline**: the user's device has no internet: mobile data off or out of range,
+  airplane mode, no Wi-Fi. Being offline means Xolace can't be reached either, but
+  Xolace being unreachable while the device has internet is not being offline.
+- **widget**: Xolace on the user's home screen or lock screen. It shows one
+  **headline** and one **quick action**. Not a channel: what it shows is not outreach
+  and has no delivery; removing the widget is the opt-out.
+- **headline**: what a widget says right now. Either Xolace speaking first (a
+  follow-up waiting, an unopened letter, a streak not yet kept today, a new
+  achievement) or, when it has nothing to say, a showing-up fact. Avoid "prompt"
+  and "nudge" for it.
+- **quick action**: a widget's one-tap way into the app. Every widget has one, in
+  every state; it follows the headline unless the widget is pinned.
+- **pinned widget**: a widget the user set to always show one thing (a showing-up
+  fact or today's quote), with a quick action they pick, instead of letting Xolace
+  choose its headline. Not a pinned badge, which is a badge the user put on their
+  profile row.
+- **public surface**: anywhere someone other than the user may see what Xolace
+  shows: widgets, the lock screen, notification previews. Telegram counts too, at
+  a stricter bar, since its history outlives the lock screen. Not a **surface**
+  (something that ships).
 
 ## Hit every surface
 
@@ -195,7 +231,9 @@ that fails before the fix and passes after. State what the simulator **can't** p
 microphone and voice, purchases, push, native auth sheets.
 
 **Mobile on a simulator:** use the argent MCP tools. `describe` (or
-`debugger-component-tree`) before every tap; never guess coordinates. Stop the
+`debugger-component-tree`) before every tap; never guess coordinates. Sign in with
+`xolace://e2e-sign-in?reset=1&onboarded=1` (dev builds), never a person's account; E2E
+tests and how to write them: `docs/testing/mobile-e2e.md`. Stop the
 simulator sessions you started when done (scope the stop to your devices; an unscoped
 stop kills other agents' sessions).
 

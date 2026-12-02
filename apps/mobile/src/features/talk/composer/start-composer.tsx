@@ -6,7 +6,7 @@ import Animated, {
 	useSharedValue,
 } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
-import { Icon, type IconName } from "@/components/shared/icon";
+import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { useScheme } from "@/design/scheme";
 import { press } from "@/design/springs";
@@ -17,20 +17,12 @@ import type { TalkGeometry } from "../motion/talk-geometry";
 import { LAYOUT } from "../motion/talk-motion";
 import type { TalkMotion } from "../motion/use-talk-motion";
 import { useTalkScreen } from "../talk-data";
-import { isLow } from "../talk-model";
+import { isLow, startLabel } from "../talk-model";
 import { LevelBars } from "./level-bars";
 import { MuteButton } from "./mute-button";
 import { HAS_GLASS, ROUND, useComposerMorph } from "./use-composer-morph";
 
 const START_PRESS = 0.97;
-const LOCK: IconName = { android: "lock", ios: "lock.fill" };
-
-function startLabel(locked: boolean, low: boolean): string {
-	if (locked) {
-		return TALK_COPY.start.unlock;
-	}
-	return low ? TALK_COPY.start.resets : TALK_COPY.start.button;
-}
 
 type Props = {
 	geo: TalkGeometry;
@@ -45,11 +37,9 @@ export function StartComposer({ geo, motion, startTop, lift, before }: Props) {
 	const scheme = useScheme();
 	const [text, setText] = useState("");
 	const typed = text.trim().length > 0;
-	const { locked } = state;
-	const low = !locked && isLow(state.week);
+	const low = isLow(state.credits);
 	const pressed = useSharedValue(1);
 	const fill = useTokenColor(low ? "surface-secondary" : "foreground");
-	const background = useTokenColor("background");
 	const glass = useTokenColor("glass");
 	const accentForeground = useTokenColor("accent-foreground");
 
@@ -110,30 +100,25 @@ export function StartComposer({ geo, motion, startTop, lift, before }: Props) {
 					style={morph.label}
 				>
 					<Pressable
-						accessibilityHint={locked ? TALK_COPY.start.unlockHint : undefined}
+						accessibilityHint={low ? TALK_COPY.start.moreHint : undefined}
 						accessibilityRole="button"
-						accessibilityState={{ busy: state.starting, disabled: low }}
+						accessibilityState={{ busy: state.starting }}
 						className="flex-1 items-center justify-center"
-						disabled={low || state.starting}
-						onPress={locked ? actions.unlock : actions.begin}
+						disabled={state.starting}
+						onPress={actions.begin}
 						onPressIn={() =>
 							pressed.set(press(START_PRESS, motion.reduced.get()))
 						}
 						onPressOut={() => pressed.set(press(1, motion.reduced.get()))}
 					>
-						<View className="flex-row items-center gap-2">
-							{locked ? (
-								<Icon color={background} name={LOCK} size={15} />
-							) : null}
-							<AppText
-								className="text-[17px] leading-[22px]"
-								color={low ? "subtle" : "background"}
-								variant="body"
-								weight="semibold"
-							>
-								{startLabel(locked, low)}
-							</AppText>
-						</View>
+						<AppText
+							className="text-[17px] leading-[22px]"
+							color={low ? "foreground" : "background"}
+							variant="body"
+							weight="semibold"
+						>
+							{startLabel(state.credits)}
+						</AppText>
 					</Pressable>
 				</Animated.View>
 				<Animated.View

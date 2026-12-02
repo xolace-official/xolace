@@ -26,15 +26,15 @@
       "ignoreIssues": {
         "src/components/ui/**": ["exports", "types"]
       },
+      // Installed globally, not a devDependency (its optional deps pull in
+      // Electron and node-pty): docs/testing/mobile-e2e.md.
+      "ignoreBinaries": ["argent"],
       "ignoreDependencies": [
         // Peer dependencies of stream-chat-react-native-core (stream-chat-expo).
         "@op-engineering/op-sqlite",
         "react-native-teleport",
         // Turned on with EXPO_ATLAS=1; never imported.
-        "expo-atlas",
-        // Native module with no JS import. Removing it changes the native
-        // fingerprint, so it goes out with the next store build.
-        "react-native-purchases-ui"
+        "expo-atlas"
       ]
     }
   }

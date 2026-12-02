@@ -242,6 +242,13 @@ export default defineSchema({
 		.index("by_family_and_topic", ["family", "topic"])
 		.index("by_family_and_secondaryTopic", ["family", "secondaryTopic"])
 		.index("by_family_and_active", ["family", "active"]) // Browse per-family list (#339)
+		// Browse hub (browse/hub.ts): the New pool's top-up, newest first. Not
+		// redundant with the two below: they order by their second field.
+		.index("by_active", ["active"])
+		// Browse hub: the New pool's fresh tracks, latest window first.
+		.index("by_active_and_newUntil", ["active", "newUntil"])
+		// Browse hub hero: the hand-picked track.
+		.index("by_active_and_featured", ["active", "featured"])
 		// Explore's "Five minutes or less" (B6): short active tracks of a family.
 		.index("by_family_and_active_and_durationSec", [
 			"family",
@@ -574,6 +581,84 @@ export default defineSchema({
 		.index("by_rater", ["raterProfileId"])
 		// Account deletion sweeps the rows a xolacer received.
 		.index("by_xolacer", ["xolacerProfileId"]),
+
+	// Purchased credits Xolace staff granted as goodwill (#971), one row per
+	// grant, written before the ledger grant (`goodwill:<this row's id>`):
+	// the audit of who gave whom how many credits, and why. Staff's own text
+	// in `reason`, never the user's. Kept after account deletion like the
+	// ledger it explains (ids and amounts, plus the staff reason).
+	credit_goodwill_grants: defineTable({
+		// The granting admin's Clerk user id, from their token.
+		adminClerkUserId: v.string(),
+		createdAt: v.number(),
+		credits: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// Trimmed, never empty.
+		reason: v.string(),
+		// The admin form's id for one submit: a second submit of it grants nothing.
+		requestId: v.string(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_requestId", ["requestId"]),
+
+	// RevenueCat pack webhook events already handled (#968), by RevenueCat's
+	// event id, which its retries reuse: a redelivery is acknowledged without
+	// asking RevenueCat again. Only pack purchases are recorded.
+	credit_pack_events: defineTable({
+		eventId: v.string(),
+		outcome: v.union(
+			v.literal("granted"),
+			v.literal("already_granted"),
+			v.literal("not_grantable")
+		),
+		receivedAt: v.number(),
+	}).index("by_eventId", ["eventId"]),
+
+	// A credit pack's purchased credits, granted once per store transaction
+	// (#968), from RevenueCat's pack webhook or the app's claim right after a
+	// purchase, both verified against RevenueCat's REST API. Kept so a refund
+	// can find the grant by its transaction (#969). Ids and amounts only.
+	credit_pack_grants: defineTable({
+		credits: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The webhook event that granted it; absent when the claim did.
+		eventId: v.optional(v.string()),
+		grantedAt: v.number(),
+		productId: v.string(),
+		source: v.union(v.literal("webhook"), v.literal("claim")),
+		// The store's transaction id, as RevenueCat's REST API names it
+		// (`store_purchase_identifier`) and its webhook (`transaction_id`).
+		transactionId: v.string(),
+	})
+		.index("by_transactionId", ["transactionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// A credit pack the store refunded (#969), one row per store transaction,
+	// from RevenueCat's pack webhook (a CANCELLATION for a refund). Its grant
+	// stays in credit_pack_grants, so `credits.packs.bought` never goes down.
+	// A refund seen before any grant is kept too, so the transaction is never
+	// granted later. Ids and amounts only; admin (#971) reads it.
+	credit_pack_refunds: defineTable({
+		// Who the pack was granted to; absent when it never was.
+		emotionalProfileId: v.optional(v.id("emotional_profiles")),
+		eventId: v.string(),
+		// Still to take back: the shortfall that talks in progress at the
+		// refund held, taken from what they give back when they settle. Absent
+		// or 0 when nothing is owed.
+		owed: v.optional(v.number()),
+		productId: v.string(),
+		refundedAt: v.number(),
+		// The credits the grant brought: what the refund asked back. 0 without a grant.
+		requested: v.number(),
+		// What was actually taken back so far: the purchased credits available
+		// at the refund, plus what holds open then have given back since, up
+		// to `requested`.
+		takenBack: v.number(),
+		transactionId: v.string(),
+	})
+		.index("by_transactionId", ["transactionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_emotionalProfileId_owed", ["emotionalProfileId", "owed"]),
 
 	// The daily quote push's schedule and backoff (B19), one row per profile
 	// while `preferences.notifications.dailyQuote.enabled`. The setting is the
@@ -940,6 +1025,13 @@ export default defineSchema({
 
 		// --- Timestamps ---
 		createdAt: v.number(),
+		// When a second granted credit pack of this profile was refunded (#969):
+		// flagged for admin (#971), nothing blocked. Set once, never cleared here.
+		creditPackRefundsFlaggedAt: v.optional(v.number()),
+		// The local month ("YYYY-MM") whose allotted credits were last refilled
+		// (#966). Lazily, at the person's next credits read or write; never
+		// stepped back when the timezone moves west.
+		creditsMonthOf: v.optional(v.string()),
 
 		// --- Cognition Layer: semantic memory pointer ---
 		// Current semantic profile version (row in semantic_profiles).
@@ -1058,8 +1150,11 @@ export default defineSchema({
 		// (convex/streaks/milestones.ts), capped at SAVER_CAP. Spent by an
 		// explicit revive (convex/streaks/revive.ts). Optional — reads as `?? 0`.
 		streakSavers: v.optional(v.number()),
-		// The local Monday ("YYYY-MM-DD") of the week whose talk time was last
-		// topped up (#596). Lazily, at the person's next talk-time read or start.
+		/**
+		 * @deprecated Weekly talk time's marker (#596), unused since credits
+		 * refill monthly (#966); `creditsMonthOf` replaced it.
+		 */
+		// DEPRECATED(remove-after: data): nothing reads or writes it; drop once no row carries it (DEPRECATIONS.md).
 		talkWeekOf: v.optional(v.string()),
 
 		// When the user typically processes. Learned from
@@ -1088,7 +1183,9 @@ export default defineSchema({
 		ventDailyMinutesUsed: v.optional(v.number()),
 		// UTC midnight timestamp of the last reset. Used for lazy daily reset logic.
 		ventDailyResetAt: v.optional(v.number()),
-	}),
+	})
+		// Admin's flagged list (#971): only flagged rows sort at or after 0.
+		.index("by_creditPackRefundsFlaggedAt", ["creditPackRefundsFlaggedAt"]),
 
 	// ===========================================================
 	// 9. ESCALATION EVENTS
@@ -1316,15 +1413,16 @@ export default defineSchema({
 		// on outage — so the sheet always has text and never renders a spinner.
 		cardText: v.string(),
 
-		// The compounding domain the card names (#522). Set → the push stays
-		// generic, since the lock screen isn't private.
+		// The compounding domain the card names (#522). Set → the push and the
+		// widget stay generic, since the lock screen isn't private (ADR 0005).
 		compoundingDomain: v.optional(domainValidator),
 
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
 
 		// Whether the triggering session was escalation-derived. Gates the
-		// "resources are still here" link in the UI.
+		// "resources are still here" link in the UI, and keeps the card text off
+		// public surfaces (ADR 0005, `followUps/publicSurface`).
 		escalationDerived: v.boolean(),
 		// First viewing, never re-stamped: a shown card expires
 		// WAITING_CARD_LIFETIME_MS after it. Absent on cards shown before B1.
@@ -2704,6 +2802,17 @@ export default defineSchema({
 		.index("by_key", ["key"])
 		.index("by_active_and_order", ["active", "order"]),
 
+	// One row per theme a `quotes` row carries, so the nightly curated pick
+	// (quotes.pickCuratedQuote) reads the quotes of a few themes instead of the
+	// whole library for every person. Written with the quote by `quotes.seed`;
+	// `migrations:backfillQuoteThemes` fills it for older rows.
+	quote_themes: defineTable({
+		quoteId: v.id("quotes"),
+		theme: v.string(),
+	})
+		.index("by_theme", ["theme"])
+		.index("by_quoteId", ["quoteId"]),
+
 	// ===========================================================
 	// 13. QUOTES LIBRARY
 	// ===========================================================
@@ -3448,11 +3557,18 @@ export default defineSchema({
 	// once the post-call webhook settles it or the sweeper releases it. The
 	// ledger itself lives in the credits component (convex/talk/time.ts).
 	talk_charges: defineTable({
-		chargeId: v.string(),
+		// The allotted credits' charge. Absent when the hold took only
+		// purchased credits (#968); always set on rows from before it.
+		chargeId: v.optional(v.string()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		// Set when its talk closes: the charge is settling until the webhook lands.
 		endedAt: v.optional(v.number()),
-		reserved: v.number(), // seconds
+		// The purchased credits' charge and how much of `reserved` it holds
+		// (#968): a hold takes allotted credits first, then purchased. Absent
+		// on rows from before #968 and on holds within the allotted credits.
+		purchasedChargeId: v.optional(v.string()),
+		purchasedReserved: v.optional(v.number()),
+		reserved: v.number(), // seconds, both buckets together
 		sessionId: v.id("sessions"),
 		startedAt: v.number(),
 		// The opening it reserved for (#604): a reopening has its own key and
@@ -3504,6 +3620,26 @@ export default defineSchema({
 		sessionId: v.id("sessions"),
 		text: v.string(),
 	}).index("by_session_and_seq", ["sessionId", "seq"]),
+
+	// Talk usage rolled up per UTC month and tier (#971), for admin's usage
+	// view: added to when a talk settles (credits/usage.ts), never per
+	// person. A tier's month is split over a few shards (by profile) so
+	// concurrent settles rarely write the same row. Counts only from #971 on.
+	talk_usage_months: defineTable({
+		month: v.string(), // "YYYY-MM", UTC
+		// Seconds the settled talks ran, past the hold or under the free
+		// minimum too (each rounded up): what the provider bills.
+		seconds: v.number(),
+		shard: v.number(),
+		talks: v.number(),
+		// The person's tier when the talk settled.
+		tier: v.union(v.literal("free"), v.literal("plus")),
+		// Talks under the free minimum: counted in `talks`, not charged.
+		unchargedTalks: v.number(),
+		// Connected talks the sweep released: their end was never reported,
+		// so they are in neither `talks` nor `seconds`. Absent when none.
+		unreportedTalks: v.optional(v.number()),
+	}).index("by_month_and_tier_and_shard", ["month", "tier", "shard"]),
 
 	// This deployment's Telegram bot (#765): a single row, absent on a
 	// deployment with no bot. Written by outreach/telegram/bot.ts's
@@ -3599,7 +3735,13 @@ export default defineSchema({
 			v.literal("deleted"),
 			v.literal("purging")
 		),
-		authProvider: v.union(v.literal("apple"), v.literal("google")),
+		// "email" is the Clerk test-email sign-in that dev and E2E builds use
+		// (apps/mobile/src/features/first-run/e2e); store builds only send apple/google.
+		authProvider: v.union(
+			v.literal("apple"),
+			v.literal("google"),
+			v.literal("email")
+		),
 
 		// The verified Clerk user id (identity.subject, "user_..."), set server-side
 		// from the JWT — never the client. Not their email. Not their name.

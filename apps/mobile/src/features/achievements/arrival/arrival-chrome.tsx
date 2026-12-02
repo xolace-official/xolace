@@ -108,6 +108,7 @@ export function ArrivalChrome({
 						accessibilityLabel={COPY.arrival.close}
 						className="size-11 items-center justify-center"
 						onPress={onClose}
+						testID="arrival-close"
 					>
 						<Icon
 							color={foreground}

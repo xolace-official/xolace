@@ -74,9 +74,16 @@ local.db-*
 packages/backend/scripts/badges/
 packages/backend/scripts/kindling/
 packages/backend/scripts/library/
+packages/backend/scripts/quote-backgrounds/media/
 
-# Agent and editor local state
+# Agent and editor local state: agent skills and rules, per-worktree setup
+# (ports, markers) and the screenshots agents save for PR proof
+.agents/
 .claude/
+.codex/
+.cursor/
+.xolace/
+.zed/
 .argent/
 apps/mobile/.argent/
 .heroui-docs/

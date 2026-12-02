@@ -68,6 +68,7 @@ export default function IntakeIndex() {
 				<ScrollView
 					contentContainerClassName="px-6 pt-7 pb-12 gap-5"
 					showsVerticalScrollIndicator={false}
+					testID="intake-founder-letter"
 				>
 					<AppText className="font-[Poppins-Regular] text-foreground text-lg">
 						{FOUNDER_MESSAGE.greeting}
@@ -106,7 +107,7 @@ export default function IntakeIndex() {
 			</View>
 
 			<View className="px-6 pt-2">
-				<Button onPress={beginIntake} variant="primary">
+				<Button onPress={beginIntake} testID="intake-begin" variant="primary">
 					{FOUNDER_MESSAGE.cta}
 				</Button>
 			</View>

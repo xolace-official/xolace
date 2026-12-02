@@ -1,6 +1,6 @@
 import type { PlusStatus } from "@/features/purchases/plus-status";
+import { formatLocalDate } from "@/features/settings/day-format";
 import { HOME_COPY as C } from "@/features/settings/home/copy";
-import { WEEKLY_TALK_S } from "@/lib/talk/talk-time";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -30,43 +30,60 @@ export function signInOf(providers: readonly string[]): SignIn {
 	return "email";
 }
 
-export type TalkTime = { secondsLeft: number } | null | undefined;
+/**
+ * The user's credits for the card (`credits.balance.mine`); undefined while
+ * loading. `settling`: a talk's hold is out of the total until its charge
+ * lands, so the minutes aren't shown until then.
+ */
+export type CardCredits =
+	| { talkMinutes: number; refillsOn: string; settling?: boolean }
+	| undefined;
 
 export type PlusCard =
-	| { kind: "loading"; a11y: string; opensPaywall: false }
-	| { kind: "free"; a11y: string; opensPaywall: true }
-	| {
-			kind: "plus";
-			opensPaywall: false;
-			line: string | null;
-			fill: number | null;
-			a11y: string;
-	  };
+	| { kind: "loading"; a11y: string }
+	| { kind: "free"; a11y: string; line: string | null }
+	| { kind: "plus"; a11y: string; line: string | null };
 
-export function plusCard(plus: PlusStatus, time: TalkTime): PlusCard {
+/** The credits line and its spoken form, or nulls while they load or settle. */
+function creditsLines(credits: CardCredits) {
+	if (!credits || credits.settling) {
+		return { line: null, spoken: null };
+	}
+	return {
+		line: C.plus.credits(
+			credits.talkMinutes,
+			formatLocalDate(credits.refillsOn, "short")
+		),
+		spoken: C.plus.creditsSpoken(
+			credits.talkMinutes,
+			formatLocalDate(credits.refillsOn, "long")
+		),
+	};
+}
+
+/**
+ * The Settings Plus card (#966): every user's credits as talk minutes and
+ * the refill date. Every kind opens Plus & credits (#970). While Plus
+ * status loads it is neutral (no offer, no minutes); while the credits
+ * load or a talk's charge settles it has no line, never an empty one or a
+ * misleading zero.
+ */
+export function plusCard(plus: PlusStatus, credits: CardCredits): PlusCard {
 	if (plus === "loading") {
-		return { a11y: C.plus.name, kind: "loading", opensPaywall: false };
+		return { a11y: C.plus.name, kind: "loading" };
 	}
+	const { line, spoken } = creditsLines(credits);
 	if (plus === "free") {
-		return { a11y: C.plus.a11yFree, kind: "free", opensPaywall: true };
-	}
-	if (!time) {
 		return {
-			a11y: C.plus.a11yPlus(null),
-			fill: null,
-			kind: "plus",
-			line: null,
-			opensPaywall: false,
+			a11y: C.plus.a11yFree(spoken),
+			kind: "free",
+			line,
 		};
 	}
-	const seconds = Math.max(0, Math.min(time.secondsLeft, WEEKLY_TALK_S));
-	const minutes = Math.floor(seconds / 60);
 	return {
-		a11y: C.plus.a11yPlus(C.plus.leftSpoken(minutes)),
-		fill: seconds / WEEKLY_TALK_S,
+		a11y: C.plus.a11yPlus(spoken),
 		kind: "plus",
-		line: C.plus.left(minutes),
-		opensPaywall: false,
+		line,
 	};
 }
 

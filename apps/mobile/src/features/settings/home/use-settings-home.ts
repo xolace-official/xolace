@@ -5,7 +5,6 @@ import Constants from "expo-constants";
 import { router } from "expo-router";
 import * as Updates from "expo-updates";
 import { useState } from "react";
-import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { HOME_COPY } from "@/features/settings/home/copy";
 import {
@@ -19,7 +18,9 @@ import {
 } from "@/features/settings/home/home-model";
 import type { SettingsHome } from "@/features/settings/home/settings-home-data";
 import { shownTone } from "@/features/settings/mirror/mirror-model";
-import { useTalkTime } from "@/lib/talk/use-talk-time";
+import { usePlacedWidget } from "@/features/settings/widget/use-placed-widget";
+import { widgetRowValue } from "@/features/settings/widget/widget-setup-model";
+import { useCredits } from "@/lib/credits/use-credits";
 import { useAppStore } from "@/store/store";
 
 const UPDATES_ENABLED = Updates.isEnabled && !__DEV__;
@@ -79,11 +80,11 @@ function useUpdateCheck() {
 export function useSettingsHome(): SettingsHome {
 	const preferences = useQuery(api.preferences.get);
 	const { user } = useUser();
-	const { status, isPlus } = usePlusEntitlement();
-	const time = useTalkTime(isPlus);
-	const openPaywall = usePaywall((s) => s.open);
+	const { status } = usePlusEntitlement();
+	const credits = useCredits();
 	const theme = useAppStore((s) => s.theme);
 	const update = useUpdateCheck();
+	const widgetPlaced = usePlacedWidget();
 
 	const signIn = user
 		? HOME_COPY.signIn[
@@ -97,19 +98,19 @@ export function useSettingsHome(): SettingsHome {
 				update.check().catch(() => undefined);
 			},
 			open: (to) => router.push(`/settings/${to}`),
-			openPlus: () => openPaywall("settings_row"),
 			openWhatsNew: () => router.push("/ratings/whats-new"),
 		},
 		state: {
 			mode: modeLabel(theme),
 			notifications: notificationsLabel(preferences?.notifications?.enabled),
-			plus: plusCard(status, time),
+			plus: plusCard(status, credits),
 			signIn,
 			tone: toneLabel(
 				preferences?.mirrorTone && shownTone(preferences.mirrorTone, status)
 			),
 			update: update.row,
 			version: update.version,
+			widget: widgetRowValue(widgetPlaced),
 		},
 	};
 }

@@ -42,7 +42,7 @@ export function KeptSheet() {
 			/>
 			<Row
 				icon={{ android: "schedule", ios: "clock" }}
-				text={keptTimeLine(state.week)}
+				text={keptTimeLine(state.credits)}
 			/>
 			<Row icon={{ android: "lock", ios: "lock" }} text={kept.privacy} />
 			<View className="mt-[5px]">

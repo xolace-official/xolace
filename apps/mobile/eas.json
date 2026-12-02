@@ -24,6 +24,21 @@
       "autoIncrement": true,
       "channel": "preview"
     },
+    "e2e": {
+      "distribution": "internal",
+      "environment": "preview",
+      "ios": {
+        "simulator": true
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_VARIANT": "development",
+        "EXPO_PUBLIC_E2E": "1",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "x86_64,arm64-v8a"
+      }
+    },
     "production": {
       "environment": "production",
       "env": {

@@ -49,6 +49,7 @@ export function FixtureCheckIn({
 						state: {
 							card,
 							careful,
+							loading: false,
 							nod: NOD,
 							note,
 							picked,

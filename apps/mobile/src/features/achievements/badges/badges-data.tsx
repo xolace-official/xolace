@@ -17,6 +17,8 @@ export type Badges = {
 		share: (badge: BadgeView) => void;
 		buyFreeze: () => void;
 		missing: () => void;
+		/** A locked "Within reach": the Widget page in Settings. */
+		addWidget: () => void;
 	};
 };
 

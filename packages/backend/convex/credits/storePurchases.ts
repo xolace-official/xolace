@@ -1,0 +1,153 @@
+/**
+ * A customer's one-time purchases, as RevenueCat's REST API v2 lists them
+ * (#968): what a credit pack grant is verified against. Server-only: it
+ * reads the secret key from the env, so no client may import it.
+ *
+ * Endpoints (a v2 secret key with `customer_information:purchases:read` and
+ * `project_configuration:products:read`):
+ * - `GET /v2/projects/{project_id}/customers/{customer_id}/purchases`, paged
+ *   by a `next_page` path. Each item's `store_purchase_identifier` is the
+ *   store's transaction id, the value the webhook sends as `transaction_id`.
+ *   Its `product_id` is RevenueCat's own id ("prod…"), not the store's.
+ * - `GET /v2/projects/{project_id}/products/{product_id}`, whose
+ *   `store_identifier` is the store product id the catalogue knows.
+ */
+const API = "https://api.revenuecat.com";
+const PAGE_SIZE = 100;
+/**
+ * ponytail: 5 pages of 100 one-time purchases is far past any real customer.
+ * Past it the list is partial (read as complete): a purchase on a later page
+ * is never granted. If a real customer gets near it, look a webhook's
+ * transaction up by v2's purchase search instead of listing.
+ */
+const MAX_PAGES = 5;
+const NOT_FOUND = 404;
+
+/** One one-time purchase, with only what a grant needs. */
+export type StorePurchase = {
+	/** The store product identifier, e.g. "xolace_credits_240". */
+	productId: string;
+	transactionId: string;
+	/** Lowercase, as v2 sends them: "production" | "sandbox". */
+	environment: string;
+	/** Lowercase, as v2 sends them: "app_store", "play_store", "test_store"… */
+	store: string;
+	/** "owned" | "refunded". */
+	status: string;
+};
+
+/** RevenueCat couldn't answer, or this deployment can't ask: worth a retry later. */
+export class StoreUnavailable extends Error {}
+
+type Fields = Record<string, unknown>;
+/** JSON guards for RevenueCat's REST and webhook bodies. */
+export const isObject = (value: unknown): value is Fields =>
+	typeof value === "object" && value !== null;
+export const text = (value: unknown) =>
+	typeof value === "string" ? value : "";
+
+/** A listed purchase before its product is looked up. */
+type Listed = Omit<StorePurchase, "productId"> & { rcProductId: string };
+
+/** Store ids come back as strings, though v2's samples show a number too. */
+const identifier = (value: unknown) =>
+	typeof value === "number" ? String(value) : text(value);
+
+function asListed(item: unknown): Listed | null {
+	if (!isObject(item)) {
+		return null;
+	}
+	const listed = {
+		environment: text(item.environment).toLowerCase(),
+		rcProductId: text(item.product_id),
+		status: text(item.status).toLowerCase(),
+		store: text(item.store).toLowerCase(),
+		transactionId: identifier(item.store_purchase_identifier),
+	};
+	return listed.rcProductId && listed.transactionId ? listed : null;
+}
+
+/** A GET against v2: the JSON body, or null on a 404. */
+async function get(key: string, path: string): Promise<unknown> {
+	let res: Response;
+	try {
+		res = await fetch(`${API}${path}`, {
+			headers: { Authorization: `Bearer ${key}` },
+		});
+	} catch (error) {
+		throw new StoreUnavailable(`RevenueCat unreachable: ${String(error)}`);
+	}
+	if (res.status === NOT_FOUND) {
+		return null;
+	}
+	if (!res.ok) {
+		throw new StoreUnavailable(`RevenueCat answered ${res.status}`);
+	}
+	const body: unknown = await res.json().catch(() => undefined);
+	if (!isObject(body)) {
+		throw new StoreUnavailable("RevenueCat sent an unexpected body");
+	}
+	return body;
+}
+
+/**
+ * The one-time purchases RevenueCat holds for `appUserId` (up to
+ * `MAX_PAGES` pages of them), each named by
+ * its store product identifier; none for a customer it doesn't know, and
+ * none whose product it no longer has. Throws `StoreUnavailable` when the
+ * keys are unset or RevenueCat fails, so a webhook can ask for a retry.
+ */
+export async function customerPurchases(
+	appUserId: string
+): Promise<StorePurchase[]> {
+	const key = process.env.REVENUECAT_SECRET_KEY;
+	const project = process.env.REVENUECAT_PROJECT_ID;
+	if (!(key && project)) {
+		throw new StoreUnavailable(
+			"REVENUECAT_SECRET_KEY or REVENUECAT_PROJECT_ID is unset"
+		);
+	}
+	const base = `/v2/projects/${encodeURIComponent(project)}`;
+	const listed: Listed[] = [];
+	let path: string | null =
+		`${base}/customers/${encodeURIComponent(appUserId)}` +
+		`/purchases?limit=${PAGE_SIZE}`;
+	for (let page = 0; path && page < MAX_PAGES; page++) {
+		const body = await get(key, path);
+		if (body === null) {
+			break;
+		}
+		if (!(isObject(body) && Array.isArray(body.items))) {
+			throw new StoreUnavailable("RevenueCat sent an unexpected body");
+		}
+		for (const item of body.items) {
+			const one = asListed(item);
+			if (one) {
+				listed.push(one);
+			}
+		}
+		path = typeof body.next_page === "string" ? body.next_page : null;
+	}
+
+	// One lookup per product, however many times it was bought.
+	const storeIds = new Map<string, string>();
+	for (const id of new Set(listed.map((l) => l.rcProductId))) {
+		const product = await get(
+			key,
+			`${base}/products/${encodeURIComponent(id)}`
+		);
+		const storeId = isObject(product) ? text(product.store_identifier) : "";
+		if (storeId) {
+			storeIds.set(id, storeId);
+		}
+	}
+
+	const purchases: StorePurchase[] = [];
+	for (const { rcProductId, ...rest } of listed) {
+		const productId = storeIds.get(rcProductId);
+		if (productId) {
+			purchases.push({ ...rest, productId });
+		}
+	}
+	return purchases;
+}

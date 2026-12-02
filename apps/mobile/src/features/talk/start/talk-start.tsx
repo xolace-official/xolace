@@ -122,7 +122,7 @@ export function TalkStart({
 			</StartGroup>
 			<StartGroup enter={3} exit={4} motion={motion}>
 				<View className="mt-2.5">
-					<TalkFacts name={state.name} week={state.week} />
+					<TalkFacts credits={state.credits} name={state.name} />
 				</View>
 			</StartGroup>
 			<View

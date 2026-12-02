@@ -14,7 +14,8 @@ bundled into the user web app or desktop.
 ## Boundaries
 
 - May import: `@xolace/ui/*`, `@xolace/backend/api` (including `api.admin.*`),
-  `@xolace/backend/dataModel`.
+  `@xolace/backend/dataModel`, `@xolace/backend/shared` (limits the server
+  checks too, e.g. the goodwill grant's).
 - Must not import: `apps/*`. Nothing in `apps/web`, `apps/mobile` or `apps/cli` may
   import from here.
 
@@ -49,6 +50,9 @@ bundled into the user web app or desktop.
   import uploads only what compare says changed (unchanged items and media are
   skipped), and apply writes server-side. Don't reintroduce "re-upload everything"
   flows.
+- Credits (`/credits*`, `api.admin.credits`): a user is looked up by Clerk user id
+  or profile id, never email. Talk usage comes from `talk_usage_months`, written as
+  each talk settles since #971 shipped; nothing earlier is backfilled.
 - Next.js 16 differs from training data; read `node_modules/next/dist/docs/` first.
 - The managed block below is re-added by `next dev` if missing; keep it verbatim.
 

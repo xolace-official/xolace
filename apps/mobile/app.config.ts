@@ -1,6 +1,15 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 import { NATIVE_SPLASH } from "./native-splash.ts";
 import { assertProductionEnvironment } from "./release/production-guard.ts";
+import { APP_SCHEME } from "./src/lib/app-scheme.ts";
+import {
+	QUICK_ACTION_WIDGET_CONFIGURATION,
+	XOLACE_WIDGET_CONFIGURATION,
+} from "./src/lib/widgets/widget-configuration.ts";
+import {
+	QUICK_ACTION_WIDGET_KIND,
+	XOLACE_WIDGET_KIND,
+} from "./src/lib/widgets/widget-kind.ts";
 
 function requireEnv(name: string, value: string | undefined): string {
 	if (!value) {
@@ -18,6 +27,8 @@ function requireEnv(name: string, value: string | undefined): string {
 const IS_DEV = process.env.APP_VARIANT === "development";
 const IS_PREVIEW = process.env.APP_VARIANT === "preview";
 const IS_PRODUCTION = !(IS_DEV || IS_PREVIEW);
+// The `e2e` build profile (eas.json): a Release simulator build for the E2E suite.
+const IS_E2E = process.env.EXPO_PUBLIC_E2E === "1";
 
 assertProductionEnvironment();
 
@@ -331,6 +342,63 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 		"expo-web-browser",
 		"expo-sharing",
 		[
+			// The home-screen widget (#950). The extension and the App Group follow each
+			// variant's bundle id, so dev, preview and production never share widget data.
+			"expo-widgets",
+			{
+				bundleIdentifier: `${getUniqueIdentifier()}.ExpoWidgetsTarget`,
+				enableAndroid: true,
+				groupIdentifier: `group.${getUniqueIdentifier()}`,
+				widgets: [
+					{
+						android: {
+							initialLayout: "src/lib/widgets/xolace-widget.android.tsx",
+							minHeight: 110,
+							minWidth: 110,
+							resizeMode: "both",
+							targetCellHeight: 2,
+							targetCellWidth: 2,
+						},
+						description: "Your streak, and a way in to vent.",
+						displayName: "Xolace",
+						ios: {
+							// Pinning (#956). WidgetKit offers it from iOS 17, and expo-widgets then
+							// builds the kind for iOS 17+ only: iOS 16 gets no Xolace widget.
+							configuration: XOLACE_WIDGET_CONFIGURATION,
+							initialLayout: "src/lib/widgets/xolace-widget.ios.tsx",
+							supportedFamilies: [
+								"systemSmall",
+								"systemMedium",
+								"systemLarge",
+								"accessoryCircular",
+								"accessoryRectangular",
+								"accessoryInline",
+							],
+						},
+						name: XOLACE_WIDGET_KIND,
+					},
+					{
+						// One tap to the action its settings pick (Talk by default). iOS only
+						// for now: `android: null` keeps Glance from registering a provider
+						// (leaving the key out still registers one, with no layout).
+						android: null,
+						description: "One tap to Talk, Vent, Sit or Check in.",
+						displayName: "Quick action",
+						ios: {
+							configuration: QUICK_ACTION_WIDGET_CONFIGURATION,
+							initialLayout: "src/lib/widgets/quick-action-widget.ios.tsx",
+							supportedFamilies: [
+								"systemSmall",
+								"accessoryCircular",
+								"accessoryRectangular",
+							],
+						},
+						name: QUICK_ACTION_WIDGET_KIND,
+					},
+				],
+			},
+		],
+		[
 			"expo-media-library",
 			{
 				isAccessMediaLocationEnabled: false,
@@ -351,13 +419,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 	runtimeVersion: {
 		policy: IS_PRODUCTION ? "fingerprint" : "appVersion",
 	},
-	scheme: "xolace",
+	scheme: APP_SCHEME,
 	slug: "xolace",
 	updates: {
 		url: "https://u.expo.dev/9b49d23b-d85c-48c9-84a4-db117b864dd3",
+		// E2E builds never take an OTA, so the bundle under test is the one built.
+		// Spread only there: a new key on every build would change prod's fingerprint.
+		...(IS_E2E ? { enabled: false } : {}),
 	},
 	userInterfaceStyle: "automatic",
-	version: "1.17.0",
+	version: "1.18.0",
 	web: {
 		favicon: "./assets/images/favicon.png",
 		output: "static",

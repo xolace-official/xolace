@@ -54,6 +54,7 @@ export function useFixtureBadges(): Badges {
 
 	return {
 		actions: {
+			addWidget: ignore,
 			buyFreeze: ignore,
 			missing: ignore,
 			share: ignore,
