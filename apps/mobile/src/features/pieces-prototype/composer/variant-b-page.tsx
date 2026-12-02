@@ -38,16 +38,17 @@ import { type DraftApi, useDraft } from "./use-draft";
 
 export function VariantB() {
 	const d = useDraft();
-	const { pieces, notice } = useComposerState();
+	const { pieces } = useComposerState();
 	const [id, setId] = useState<string | null>(null);
 	const piece = pieces.find((p) => p.id === id);
-	if (id && piece) {
+	const failed = piece?.status === "failed";
+	if (id && piece && !failed) {
 		return <Made onAnother={() => setId(null)} piece={piece} />;
 	}
 	return (
 		<Compose
 			d={d}
-			failed={Boolean(id && !piece && notice)}
+			failed={failed}
 			onStarted={(i) => (d.kindling ? router.back() : setId(i))}
 		/>
 	);

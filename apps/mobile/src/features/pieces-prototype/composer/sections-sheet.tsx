@@ -128,9 +128,15 @@ export function SectionsSheet() {
 									/>
 								))}
 							</View>
+							{lyrics ? null : (
+								<AppText color="subtle" variant="caption">
+									Instrumental, so the parts carry no words. Turn on Lyrics to
+									write lines for each one.
+								</AppText>
+							)}
 							{work.sections.map((s) => (
 								<View
-									className="gap-2 rounded-card border-continuous bg-surface p-4"
+									className="gap-2 rounded-card border-continuous bg-surface-secondary p-4"
 									key={s.id}
 								>
 									<View className="flex-row items-center gap-2">
@@ -265,7 +271,7 @@ function StyleChip({
 	return (
 		<PressScale
 			accessibilityLabel={`Remove ${label}`}
-			className={`flex-row items-center gap-1 rounded-full bg-surface-secondary ${small ? "px-2.5 py-1" : "px-3 py-1.5"}`}
+			className={`flex-row items-center gap-1 rounded-full ${small ? "bg-surface px-2.5 py-1" : "bg-surface-secondary px-3 py-1.5"}`}
 			onPress={onRemove}
 		>
 			<AppText variant={small ? "caption" : "footnote"} weight="semibold">
@@ -286,7 +292,7 @@ function Stepper({
 }) {
 	const fg = useTokenColor("foreground");
 	return (
-		<View className="flex-row items-center gap-0.5 rounded-full bg-surface-secondary px-1">
+		<View className="flex-row items-center gap-0.5 rounded-full bg-surface px-1">
 			<PressScale
 				accessibilityLabel="Shorter"
 				className="p-1.5"

@@ -15,7 +15,13 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { useTokenColor } from "@/lib/use-token-color";
 import { Cover } from "../parts";
 import { PlayerLink } from "./player-link";
-import type { MakerPiece } from "./store";
+import {
+	type Length,
+	type MakerPiece,
+	priceOf,
+	removePiece,
+	takeWordsBack,
+} from "./store";
 
 const BARS = 48;
 const peaks = (seed: string) => {
@@ -116,6 +122,9 @@ export function ThreadCard({ piece }: { piece: MakerPiece }) {
 	const pb = usePlayback(piece.durationSec);
 	const ink = useTokenColor("foreground");
 	const ready = piece.status === "ready";
+	if (piece.status === "failed") {
+		return <FailedCard piece={piece} />;
+	}
 	return (
 		<View className="gap-2.5 py-3">
 			<AppText color="muted" numberOfLines={2} variant="footnote">
@@ -160,6 +169,57 @@ export function ThreadCard({ piece }: { piece: MakerPiece }) {
 					<MakingShimmer height={20} />
 				)}
 			</View>
+		</View>
+	);
+}
+
+/** A piece that didn't come through: the hold is released and the maker's words come
+ * back on a tap. Nothing is made again until they tap generate. */
+function FailedCard({ piece }: { piece: MakerPiece }) {
+	const ink = useTokenColor("foreground");
+	const muted = useTokenColor("muted");
+	return (
+		<View className="gap-2.5 py-3">
+			<AppText color="muted" numberOfLines={2} variant="footnote">
+				{piece.description}
+			</AppText>
+			<View className="flex-row items-center gap-3">
+				<View style={{ opacity: 0.4 }}>
+					<Cover piece={piece} size={56} />
+				</View>
+				<View className="flex-1 gap-0.5">
+					<AppText variant="body" weight="semibold">
+						That one didn't come through
+					</AppText>
+					<AppText color="subtle" variant="caption">
+						{`Your ${priceOf(piece.durationSec as Length)} credits are back.`}
+					</AppText>
+				</View>
+				<PressScale
+					accessibilityLabel="Remove"
+					hitSlop={10}
+					onPress={() => removePiece(piece.id)}
+				>
+					<Icon color={muted} name="xmark" size={12} />
+				</PressScale>
+			</View>
+			<PressScale
+				className="h-11 flex-row items-center justify-center gap-2 rounded-full bg-surface"
+				onPress={() => {
+					playSoftPress();
+					takeWordsBack(piece.id);
+				}}
+			>
+				<Icon
+					color={ink}
+					name="arrow.uturn.backward"
+					size={13}
+					weight="semibold"
+				/>
+				<AppText variant="callout" weight="semibold">
+					Use these words
+				</AppText>
+			</PressScale>
 		</View>
 	);
 }

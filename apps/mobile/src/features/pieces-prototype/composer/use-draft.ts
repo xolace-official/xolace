@@ -1,14 +1,15 @@
 // PROTOTYPE (#986): the maker's words and choices, kept through refusals. Throwaway.
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { canAfford, openCareSheet } from "./controls";
-import { getPlan, planLyrics } from "./plan";
+import { getPlan, planLyrics, setPlan } from "./plan";
 import {
 	type Draft,
 	generate,
 	KINDLING_DRAFT,
 	type Length,
 	type Outcome,
+	restored,
 	useComposerState,
 } from "./store";
 
@@ -18,7 +19,7 @@ const CHECK_MS = 700;
 export function useDraft() {
 	const { from } = useLocalSearchParams<{ from?: string }>();
 	const kindling = from === "kindling";
-	const { scenario, pieces } = useComposerState();
+	const { scenario, pieces, restore } = useComposerState();
 	const [description, setDescription] = useState(
 		kindling ? KINDLING_DRAFT : ""
 	);
@@ -67,7 +68,24 @@ export function useDraft() {
 		}, DRAFT_MS);
 	};
 
-	const busy = pieces.some((p) => p.status !== "ready");
+	// A failed piece handed its words back ("Use these words"): fill the composer
+	// as the maker left it. Nothing generates until they tap generate again.
+	useEffect(() => {
+		if (!restore) {
+			return;
+		}
+		setDescription(restore.description);
+		setLyricsOnRaw(restore.lyricsOn);
+		setLyrics(restore.lyrics);
+		setLengthRaw(restore.length);
+		setTouched(true);
+		setPlan(restore.plan);
+		restored();
+	}, [restore]);
+
+	const busy = pieces.some(
+		(p) => p.status === "waiting" || p.status === "making"
+	);
 	const ready =
 		description.trim().length > 2 &&
 		canAfford(length, scenario) &&
@@ -82,7 +100,13 @@ export function useDraft() {
 			setChecking(false);
 			const plan = getPlan();
 			const words = plan && lyricsOn ? planLyrics(plan) : lyrics;
-			const d: Draft = { description, length, lyrics: words, lyricsOn };
+			const d: Draft = {
+				asked: { description, length, lyrics, lyricsOn, plan },
+				description,
+				length,
+				lyrics: words,
+				lyricsOn,
+			};
 			const out = generate(d);
 			if (out.kind === "crisis") {
 				openCareSheet();

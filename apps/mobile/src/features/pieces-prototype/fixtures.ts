@@ -8,7 +8,7 @@ export type ProtoPiece = {
 	made: string;
 	lyrics: boolean;
 	making?: boolean;
-	status?: "waiting" | "making" | "ready";
+	status?: "waiting" | "making" | "ready" | "failed";
 	/** Two theme tokens for the cover's wash. */
 	wash: readonly [string, string];
 };

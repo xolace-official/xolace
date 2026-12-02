@@ -15,6 +15,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { PIECES, type ProtoPiece } from "../fixtures";
+import type { Plan } from "./plan";
 
 export const VARIANTS = [
 	{ key: "A", name: "Thread" },
@@ -42,9 +43,20 @@ export const priceOf = (l: Length) => (l / 60) * CREDITS_PER_MINUTE;
 export const lengthLabel = (l: Length) => (l === 30 ? "30 s" : `${l / 60} min`);
 
 export type MakerPiece = ProtoPiece & {
-	status: "waiting" | "making" | "ready";
+	status: "waiting" | "making" | "ready" | "failed";
 	durationSec: number;
 	lyricsText?: string;
+	/** What the maker asked for, kept so a failure can hand the words back. */
+	asked?: Asked;
+};
+
+/** The composer as the maker left it on generate: their own fields, not what was sent. */
+export type Asked = {
+	description: string;
+	lyricsOn: boolean;
+	lyrics: string;
+	length: Length;
+	plan: Plan | null;
 };
 
 type State = {
@@ -53,6 +65,8 @@ type State = {
 	pieces: MakerPiece[];
 	/** A line Your pieces shows once, e.g. after a failure. */
 	notice: string | null;
+	/** Words a failed piece hands back to the composer, picked up once. */
+	restore: Asked | null;
 };
 
 const seed: MakerPiece[] = PIECES.filter((p) => !p.making).map((p) => ({
@@ -62,7 +76,13 @@ const seed: MakerPiece[] = PIECES.filter((p) => !p.making).map((p) => ({
 	status: "ready",
 }));
 
-let state: State = { notice: null, pieces: seed, scenario: "ok", variant: "A" };
+let state: State = {
+	notice: null,
+	pieces: seed,
+	restore: null,
+	scenario: "ok",
+	variant: "A",
+};
 const listeners = new Set<() => void>();
 const emit = (next: Partial<State>) => {
 	state = { ...state, ...next };
@@ -101,6 +121,7 @@ export type Draft = {
 	lyricsOn: boolean;
 	lyrics: string;
 	length: Length;
+	asked: Asked;
 };
 
 export type Outcome =
@@ -136,6 +157,7 @@ export function generate(d: Draft): Outcome {
 	}
 	const id = `new-${Date.now()}`;
 	const piece: MakerPiece = {
+		asked: d.asked,
 		description: d.description,
 		durationSec: d.length,
 		id,
@@ -160,8 +182,8 @@ export function generate(d: Draft): Outcome {
 				if (s === "failed") {
 					emit({
 						notice: "That one didn't come through. Your credits are back.",
-						pieces: state.pieces.filter((x) => x.id !== id),
 					});
+					patch({ making: false, status: "failed" });
 					return;
 				}
 				const secs = d.length;
@@ -177,6 +199,19 @@ export function generate(d: Draft): Outcome {
 	);
 	return { id, kind: "started" };
 }
+
+/** "Use these words": back into the composer, and the failed card leaves the thread. */
+export const takeWordsBack = (id: string) => {
+	const p = state.pieces.find((x) => x.id === id);
+	emit({
+		notice: null,
+		pieces: state.pieces.filter((x) => x.id !== id),
+		restore: p?.asked ?? null,
+	});
+};
+export const removePiece = (id: string) =>
+	emit({ notice: null, pieces: state.pieces.filter((x) => x.id !== id) });
+export const restored = () => emit({ restore: null });
 
 export const findPiece = (id: string | undefined) =>
 	state.pieces.find((p) => p.id === id);

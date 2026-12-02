@@ -45,9 +45,11 @@ export function PiecesList({ showMake = true }: { showMake?: boolean }) {
 					</AppText>
 				</PressScale>
 			) : null}
-			{pieces.map((p) => (
-				<PieceRow key={p.id} piece={p} />
-			))}
+			{pieces
+				.filter((p) => p.status !== "failed")
+				.map((p) => (
+					<PieceRow key={p.id} piece={p} />
+				))}
 		</View>
 	);
 }
