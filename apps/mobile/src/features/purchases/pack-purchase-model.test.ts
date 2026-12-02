@@ -7,12 +7,14 @@ import {
 	isWaiting,
 	outstandingAfter,
 	type PackPurchase,
+	PENDING_TARGET_TTL_MS,
 	packPurchase,
 	pendingTargetsFrom,
 	targetFor,
 } from "./pack-purchase-model";
 
 const PACK = "xolace_credits_240";
+const NOW = 1_800_000_000_000;
 
 const run = (...events: Parameters<typeof packPurchase>[1][]): PackPurchase =>
 	events.reduce(packPurchase, IDLE);
@@ -119,7 +121,11 @@ describe("a pack bought while an earlier one is still on its way (#974 review)",
 		const first = targetFor(300, 1200, undefined);
 		expect(first).toBe(1500);
 		// The sheet closes (its state goes) and reopens; a 240 pack is bought.
-		const target = targetFor(300, 240, outstandingAfter(first, 300));
+		const target = targetFor(
+			300,
+			240,
+			outstandingAfter({ keptAt: NOW, target: first }, 300, NOW)
+		);
 		expect(target).toBe(1740);
 		const second = run(
 			{ packId: PACK, type: "buy" },
@@ -139,25 +145,59 @@ describe("a pack bought while an earlier one is still on its way (#974 review)",
 	});
 
 	it("forgets an outstanding target once its credits are granted", () => {
-		expect(outstandingAfter(1500, 300)).toBe(1500);
-		expect(outstandingAfter(1500, 1500)).toBeUndefined();
-		expect(outstandingAfter(1500, 2000)).toBeUndefined();
-		expect(outstandingAfter(undefined, 300)).toBeUndefined();
+		const pending = { keptAt: NOW, target: 1500 };
+		expect(outstandingAfter(pending, 300, NOW)).toBe(1500);
+		expect(outstandingAfter(pending, 1500, NOW)).toBeUndefined();
+		expect(outstandingAfter(pending, 2000, NOW)).toBeUndefined();
+		expect(outstandingAfter(undefined, 300, NOW)).toBeUndefined();
+	});
+
+	it("forgets a target whose credits never landed, so a later pack can arrive", () => {
+		// 300 granted; a 1,200 pack bought and refunded before its grant.
+		const pending = { keptAt: NOW, target: 1500 };
+		const justBefore = NOW + PENDING_TARGET_TTL_MS - 1;
+		expect(outstandingAfter(pending, 300, justBefore)).toBe(1500);
+		const after = NOW + PENDING_TARGET_TTL_MS;
+		expect(outstandingAfter(pending, 300, after)).toBeUndefined();
+		// The next 240 pack waits for 540, which its grant reaches.
+		const target = targetFor(300, 240, outstandingAfter(pending, 300, after));
+		const next = run({ packId: PACK, type: "buy" }, { target, type: "bought" });
+		expect(packPurchase(next, { total: 540, type: "granted" }).step).toBe(
+			"arrived"
+		);
 	});
 });
 
 describe("pending pack targets kept across an app restart (#974 review)", () => {
 	it("reads back each user's target, and nothing that isn't one", () => {
+		const kept = { keptAt: NOW - 5000, target: 1500 };
+		expect(pendingTargetsFrom({ targets: { user_a: kept } }, NOW)).toEqual({
+			user_a: kept,
+		});
 		expect(
-			pendingTargetsFrom({ targets: { user_a: 1500, user_b: 540 } })
-		).toEqual({ user_a: 1500, user_b: 540 });
-		expect(
-			pendingTargetsFrom({
-				targets: { a: -1, b: "1500", c: Number.NaN, d: 1500.5, e: 900 },
-			})
-		).toEqual({ e: 900 });
+			pendingTargetsFrom(
+				{
+					targets: {
+						a: { keptAt: NOW, target: -1 },
+						b: { keptAt: NOW, target: "1500" },
+						c: { keptAt: Number.NaN, target: 1500 },
+						d: { target: 1500 },
+						e: "1500",
+						f: 1500.5,
+						g: null,
+					},
+				},
+				NOW
+			)
+		).toEqual({});
 		for (const junk of [null, undefined, 3, "x", {}, { targets: [] }]) {
-			expect(pendingTargetsFrom(junk)).toEqual({});
+			expect(pendingTargetsFrom(junk, NOW)).toEqual({});
 		}
+	});
+
+	it("starts the wait now for a target stored before targets expired", () => {
+		expect(pendingTargetsFrom({ targets: { user_a: 1500 } }, NOW)).toEqual({
+			user_a: { keptAt: NOW, target: 1500 },
+		});
 	});
 });

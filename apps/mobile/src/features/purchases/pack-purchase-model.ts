@@ -70,18 +70,65 @@ export const targetFor = (
 	outstanding: number | undefined
 ): number => Math.max(granted, outstanding ?? 0) + credits;
 
-/** An outstanding target, or none once its credits have been granted. */
+/**
+ * How long a bought pack's target is kept while its credits haven't landed.
+ * A grant comes within minutes (the claims, then RevenueCat's webhook and
+ * its retries); a pack still not granted after a day (refunded first, say)
+ * never will be, and its target would sit above what can ever be granted,
+ * so every later pack would read "on its way" for good.
+ */
+export const PENDING_TARGET_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** A bought pack's target and when (epoch ms) it was kept. */
+export type PendingTarget = { target: number; keptAt: number };
+
+/**
+ * An outstanding target, or none once its credits have been granted or it
+ * has waited `PENDING_TARGET_TTL_MS`.
+ */
 export const outstandingAfter = (
-	outstanding: number | undefined,
-	granted: number
+	pending: PendingTarget | undefined,
+	granted: number,
+	now: number
 ): number | undefined =>
-	outstanding !== undefined && granted < outstanding ? outstanding : undefined;
+	pending !== undefined &&
+	granted < pending.target &&
+	now - pending.keptAt < PENDING_TARGET_TTL_MS
+		? pending.target
+		: undefined;
 
 /** Each signed-in user's pending pack target, as kept on the device. */
-export type PendingTargets = Readonly<Record<string, number>>;
+export type PendingTargets = Readonly<Record<string, PendingTarget>>;
 
-/** Pending targets read back from storage: only whole, non-negative counts. */
-export function pendingTargetsFrom(stored: unknown): PendingTargets {
+const isCount = (value: unknown): value is number =>
+	typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** One stored entry; a bare count is the shape from before targets expired. */
+function pendingTargetFrom(entry: unknown, now: number): PendingTarget | null {
+	if (isCount(entry)) {
+		return { keptAt: now, target: entry };
+	}
+	if (
+		typeof entry === "object" &&
+		entry !== null &&
+		"target" in entry &&
+		"keptAt" in entry &&
+		isCount(entry.target) &&
+		isCount(entry.keptAt)
+	) {
+		return { keptAt: entry.keptAt, target: entry.target };
+	}
+	return null;
+}
+
+/**
+ * Pending targets read back from storage: only whole, non-negative counts.
+ * One stored without a time starts its wait at `now`.
+ */
+export function pendingTargetsFrom(
+	stored: unknown,
+	now: number
+): PendingTargets {
 	const targets =
 		typeof stored === "object" && stored !== null && "targets" in stored
 			? stored.targets
@@ -93,12 +140,14 @@ export function pendingTargetsFrom(stored: unknown): PendingTargets {
 	) {
 		return {};
 	}
-	return Object.fromEntries(
-		Object.entries(targets).filter(
-			(entry): entry is [string, number] =>
-				Number.isSafeInteger(entry[1]) && entry[1] >= 0
-		)
-	);
+	const kept: Record<string, PendingTarget> = {};
+	for (const [userId, entry] of Object.entries(targets)) {
+		const pending = pendingTargetFrom(entry, now);
+		if (pending) {
+			kept[userId] = pending;
+		}
+	}
+	return kept;
 }
 
 /** The next state; anything not expected in a state leaves it as it is. */
