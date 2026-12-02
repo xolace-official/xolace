@@ -518,15 +518,13 @@ async function finish(
  * Charges a hold `used` credits (capped at the hold), allotted first, and
  * gives the rest back. The hold is gone after, so a redelivery finds nothing.
  * Counts the talk in the usage rollup (#971), for admin's usage view, as
- * `talkedS` seconds: what the call ran, past the hold or under the free
- * minimum too, since that is what the provider bills.
+ * `talkedS` seconds (`used` by default): what the call ran, past the hold
+ * or under the free minimum too, since that is what the provider bills.
  */
 export async function settleHold(
 	ctx: MutationCtx,
 	row: Hold,
-	used: number,
-	now: number,
-	talkedS = used
+	{ used, now, talkedS = used }: { used: number; now: number; talkedS?: number }
 ) {
 	const { periodStart } = await refill(ctx, row.emotionalProfileId, now);
 	await finish(ctx, row, used, periodStart);

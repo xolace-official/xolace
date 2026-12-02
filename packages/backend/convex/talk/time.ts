@@ -120,13 +120,11 @@ export const settle = internalMutation({
 				properties: { durationS, sessionId: session._id },
 			});
 		}
-		await settleHold(
-			ctx,
-			row,
-			talkCharge(durationS),
-			Date.now(),
-			Math.ceil(durationS)
-		);
+		await settleHold(ctx, row, {
+			now: Date.now(),
+			talkedS: Math.ceil(durationS),
+			used: talkCharge(durationS),
+		});
 		return null;
 	},
 	returns: v.null(),
