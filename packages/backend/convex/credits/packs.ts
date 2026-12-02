@@ -1,6 +1,8 @@
 /**
  * Credit packs (#968): a pack's purchased credits arrive two ways, and the
- * same store transaction is granted once whichever lands first.
+ * same store transaction is granted once whichever lands first. A store
+ * refund of one arrives at the same webhook and takes them back
+ * (`refunds.ts`, #969); a TRANSFER moves none.
  *
  * - `packWebhook`: RevenueCat's second webhook integration, for packs only
  *   (the `convex-revenuecat` component at /webhooks/revenuecat handles Plus).
@@ -26,8 +28,9 @@ import { requireAuth } from "../lib/auth";
 import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
 import { constantTimeEqual } from "../outreach/telegram/botApi";
-import { CREDIT_PACKS } from "./config";
+import { packCredits } from "./config";
 import { grantPack } from "./credits";
+import { asPackRefund, refundOf } from "./refunds";
 import {
 	customerPurchases,
 	isObject,
@@ -50,14 +53,18 @@ const isSandbox = (environment: string, store: string) =>
 	environment.toLowerCase() === "sandbox" ||
 	store.toLowerCase() === "test_store";
 
-const creditsOf = (productId: string): number | undefined =>
-	Object.hasOwn(CREDIT_PACKS, productId) ? CREDIT_PACKS[productId] : undefined;
+/** A catalogue pack, and not a sandbox one unless this deployment allows it. */
+const forThisDeployment = (e: {
+	productId: string;
+	environment: string;
+	store: string;
+}) =>
+	packCredits(e.productId) !== undefined &&
+	(sandboxAllowed() || !isSandbox(e.environment, e.store));
 
 /** A listed purchase this deployment may grant. */
 const grantable = (p: StorePurchase) =>
-	p.status === "owned" &&
-	creditsOf(p.productId) !== undefined &&
-	(sandboxAllowed() || !isSandbox(p.environment, p.store));
+	p.status === "owned" && forThisDeployment(p);
 
 /** A webhook body's one-time purchase, or null for anything else. */
 function asPackPurchase(body: unknown) {
@@ -88,7 +95,9 @@ function asPackPurchase(body: unknown) {
  * header (or no secret set here); 503 when RevenueCat's REST API can't
  * answer or doesn't list the transaction for that customer yet, so it
  * retries (its retries end; the app's claim grants it too); 200 for
- * everything else, ignored or granted, so nothing settled is retried.
+ * everything else, ignored, granted or refunded, so nothing settled is
+ * retried. A refund isn't verified with the REST API: the header is the
+ * webhook's own secret, and a refund only ever takes credits away.
  */
 export const packWebhook = httpAction(async (ctx, request) => {
 	const secret = process.env.REVENUECAT_PACKS_WEBHOOK_AUTH;
@@ -97,12 +106,22 @@ export const packWebhook = httpAction(async (ctx, request) => {
 		return new Response(null, { status: UNAUTHORIZED });
 	}
 	const done = () => new Response(null, { status: DONE });
-	const purchase = asPackPurchase(await request.json().catch(() => null));
-	if (
-		!purchase ||
-		creditsOf(purchase.productId) === undefined ||
-		(isSandbox(purchase.environment, purchase.store) && !sandboxAllowed())
-	) {
+	const body: unknown = await request.json().catch(() => null);
+	const refund = asPackRefund(body);
+	if (refund) {
+		// Gated on the grant, not today's catalogue: a retired pack's refund still counts.
+		if (sandboxAllowed() || !isSandbox(refund.environment, refund.store)) {
+			await ctx.runMutation(internal.credits.refunds.refund, {
+				eventId: refund.eventId,
+				productId: refund.productId,
+				transactionId: refund.transactionId,
+			});
+		}
+		return done();
+	}
+	// Anything else, a TRANSFER included, moves no credits.
+	const purchase = asPackPurchase(body);
+	if (!(purchase && forThisDeployment(purchase))) {
 		return done();
 	}
 	const { eventId, productId, transactionId } = purchase;
@@ -226,6 +245,19 @@ const outcomeValidator = v.union(
 	v.literal("not_grantable")
 );
 
+const outcomeOf = ({
+	fresh,
+	refunded,
+}: {
+	fresh: boolean;
+	refunded: boolean;
+}): Infer<typeof outcomeValidator> => {
+	if (fresh) {
+		return "granted";
+	}
+	return refunded ? "not_grantable" : "already_granted";
+};
+
 async function recordOnce(
 	ctx: MutationCtx,
 	eventId: string,
@@ -257,7 +289,9 @@ export const recordEvent = internalMutation({
 /**
  * Grants a verified pack purchase once per store transaction, and records
  * it for a later refund (#969). A transaction already granted, to anyone,
- * grants nothing more; neither does a catalogue miss or a profile gone.
+ * grants nothing more (so a purchase RevenueCat transferred to another
+ * customer can't be granted twice); neither does a transaction already
+ * refunded, a catalogue miss or a profile gone.
  * Returns the credits this call granted.
  */
 export const grant = internalMutation({
@@ -269,7 +303,7 @@ export const grant = internalMutation({
 		transactionId: v.string(),
 	},
 	handler: async (ctx, args) => {
-		const credits = creditsOf(args.productId);
+		const credits = packCredits(args.productId);
 		const profile = await ctx.db.get("emotional_profiles", args.profileId);
 		const granted = await ctx.db
 			.query("credit_pack_grants")
@@ -277,7 +311,10 @@ export const grant = internalMutation({
 				q.eq("transactionId", args.transactionId)
 			)
 			.first();
-		const fresh = credits !== undefined && profile !== null && !granted;
+		// Refunded before it was ever granted (#969): never granted after.
+		const refunded = (await refundOf(ctx, args.transactionId)) !== null;
+		const fresh =
+			credits !== undefined && profile !== null && !granted && !refunded;
 		if (fresh) {
 			await grantPack(ctx, {
 				credits,
@@ -296,11 +333,7 @@ export const grant = internalMutation({
 			});
 		}
 		if (args.eventId) {
-			await recordOnce(
-				ctx,
-				args.eventId,
-				fresh ? "granted" : "already_granted"
-			);
+			await recordOnce(ctx, args.eventId, outcomeOf({ fresh, refunded }));
 		}
 		return { credits: fresh ? credits : 0 };
 	},

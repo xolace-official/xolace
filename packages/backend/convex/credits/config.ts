@@ -31,3 +31,7 @@ export const TALK_FREE_UNDER_S = 10;
 
 /** The credit pack catalogue (#968). Lives in `lib/shared` so the app offers only these. */
 export const CREDIT_PACKS = SHARED_PACKS;
+
+/** A catalogue pack's credits, or undefined for any other product. */
+export const packCredits = (productId: string): number | undefined =>
+	Object.hasOwn(CREDIT_PACKS, productId) ? CREDIT_PACKS[productId] : undefined;

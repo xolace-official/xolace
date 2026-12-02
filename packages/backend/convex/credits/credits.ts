@@ -503,21 +503,21 @@ export async function releaseHold(ctx: MutationCtx, row: Hold, now: number) {
 	await finish(ctx, row, 0, periodStart);
 }
 
+/** One store transaction of a credit pack, and the credits it brings. */
+type PackTransaction = {
+	profileId: ProfileId;
+	credits: number;
+	productId: string;
+	transactionId: string;
+};
+
 /**
  * Grants a verified credit pack's credits to purchased credits (#968), once
  * per store transaction: the key is the transaction, and the same
  * transaction always brings the same product and credits. The caller
  * verifies it with the store first and records the grant.
  */
-export async function grantPack(
-	ctx: MutationCtx,
-	pack: {
-		profileId: ProfileId;
-		credits: number;
-		productId: string;
-		transactionId: string;
-	}
-) {
+export async function grantPack(ctx: MutationCtx, pack: PackTransaction) {
 	await purchasedLedger.grant(ctx, {
 		amount: pack.credits,
 		key: `pack:${pack.transactionId}`,
@@ -525,4 +525,31 @@ export async function grantPack(
 		reason: "credit pack",
 		reference: pack.productId,
 	});
+}
+
+/**
+ * Takes a refunded pack's credits back from purchased credits (#969), never
+ * allotted ones and never below zero: up to what is available now, so
+ * credits a talk in progress holds aren't taken (what it gives back when it
+ * settles stays with the user). Keyed by the transaction, so a second call
+ * for it takes nothing more. Returns the credits taken back.
+ */
+export async function takeBackPack(ctx: MutationCtx, pack: PackTransaction) {
+	const available = await purchasedLedger.balance(ctx, {
+		owner: pack.profileId,
+	});
+	const amount = Math.min(pack.credits, Math.max(0, available));
+	if (amount === 0) {
+		return 0;
+	}
+	const key = `pack:${pack.transactionId}:refund`;
+	const { chargeId } = await purchasedLedger.reserve(ctx, {
+		amount,
+		key: `${key}:reserve`,
+		owner: pack.profileId,
+		reason: "credit pack refunded",
+		reference: pack.productId,
+	});
+	await purchasedLedger.complete(ctx, { chargeId, key: `${key}:complete` });
+	return amount;
 }

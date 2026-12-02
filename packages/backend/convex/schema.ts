@@ -614,6 +614,27 @@ export default defineSchema({
 		.index("by_transactionId", ["transactionId"])
 		.index("by_emotionalProfileId", ["emotionalProfileId"]),
 
+	// A credit pack the store refunded (#969), one row per store transaction,
+	// from RevenueCat's pack webhook (a CANCELLATION for a refund). Its grant
+	// stays in credit_pack_grants, so `credits.packs.bought` never goes down.
+	// A refund seen before any grant is kept too, so the transaction is never
+	// granted later. Ids and amounts only; admin (#971) reads it.
+	credit_pack_refunds: defineTable({
+		// Who the pack was granted to; absent when it never was.
+		emotionalProfileId: v.optional(v.id("emotional_profiles")),
+		eventId: v.string(),
+		productId: v.string(),
+		refundedAt: v.number(),
+		// The credits the grant brought: what the refund asked back. 0 without a grant.
+		requested: v.number(),
+		// What was actually taken back: the purchased credits available then,
+		// up to `requested`. Credits held by a talk in progress weren't available.
+		takenBack: v.number(),
+		transactionId: v.string(),
+	})
+		.index("by_transactionId", ["transactionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
 	// The daily quote push's schedule and backoff (B19), one row per profile
 	// while `preferences.notifications.dailyQuote.enabled`. The setting is the
 	// truth; this is kept in step with it by `updateNotificationPrefs`, so the
@@ -979,6 +1000,9 @@ export default defineSchema({
 
 		// --- Timestamps ---
 		createdAt: v.number(),
+		// When a second granted credit pack of this profile was refunded (#969):
+		// flagged for admin (#971), nothing blocked. Set once, never cleared here.
+		creditPackRefundsFlaggedAt: v.optional(v.number()),
 		// The local month ("YYYY-MM") whose allotted credits were last refilled
 		// (#966). Lazily, at the person's next credits read or write; never
 		// stepped back when the timezone moves west.
@@ -1134,7 +1158,9 @@ export default defineSchema({
 		ventDailyMinutesUsed: v.optional(v.number()),
 		// UTC midnight timestamp of the last reset. Used for lazy daily reset logic.
 		ventDailyResetAt: v.optional(v.number()),
-	}),
+	})
+		// Admin's flagged list (#971): only flagged rows sort at or after 0.
+		.index("by_creditPackRefundsFlaggedAt", ["creditPackRefundsFlaggedAt"]),
 
 	// ===========================================================
 	// 9. ESCALATION EVENTS
