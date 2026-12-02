@@ -1,5 +1,4 @@
 // PROTOTYPE (#986): how a piece looks while it's made and once it plays. Throwaway.
-import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import Animated, {
@@ -15,6 +14,7 @@ import { playSoftPress } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useTokenColor } from "@/lib/use-token-color";
 import { Cover } from "../parts";
+import { PlayerLink } from "./player-link";
 import type { MakerPiece } from "./store";
 
 const BARS = 48;
@@ -69,7 +69,6 @@ export function Waveform({
 		<View className="flex-1 flex-row items-center gap-[2px]" style={{ height }}>
 			{p.map((v, i) => (
 				<View
-					// biome-ignore lint/suspicious/noArrayIndexKey: fixed bars
 					key={i}
 					style={{
 						backgroundColor: i / BARS <= progress ? on : off,
@@ -112,14 +111,6 @@ export function statusLine(p: MakerPiece) {
 	return [p.length, p.lyrics ? "With lyrics" : "Instrumental"].join(" · ");
 }
 
-export const openPlayer = (p: MakerPiece) => {
-	if (p.status !== "ready") {
-		return;
-	}
-	playSoftPress();
-	router.push({ params: { id: p.id }, pathname: "/pieces-prototype-player" });
-};
-
 /** A piece in the thread (variant A): words asked for, cover + title, then the waveform. */
 export function ThreadCard({ piece }: { piece: MakerPiece }) {
 	const pb = usePlayback(piece.durationSec);
@@ -130,21 +121,23 @@ export function ThreadCard({ piece }: { piece: MakerPiece }) {
 			<AppText color="muted" numberOfLines={2} variant="footnote">
 				{piece.description}
 			</AppText>
-			<PressScale
-				className="flex-row items-center gap-3"
-				disabled={!ready}
-				onPress={() => openPlayer(piece)}
-			>
-				<Cover piece={piece} size={56} />
-				<View className="flex-1 gap-0.5">
-					<AppText numberOfLines={1} variant="body" weight="semibold">
-						{piece.title}
-					</AppText>
-					<AppText color="subtle" variant="caption">
-						{statusLine(piece)}
-					</AppText>
-				</View>
-			</PressScale>
+			<PlayerLink id={piece.id} ready={ready}>
+				<PressScale
+					className="flex-row items-center gap-3"
+					disabled={!ready}
+					onPress={playSoftPress}
+				>
+					<Cover piece={piece} size={56} />
+					<View className="flex-1 gap-0.5">
+						<AppText numberOfLines={1} variant="body" weight="semibold">
+							{piece.title}
+						</AppText>
+						<AppText color="subtle" variant="caption">
+							{statusLine(piece)}
+						</AppText>
+					</View>
+				</PressScale>
+			</PlayerLink>
 			<View className="h-11 flex-row items-center gap-3 rounded-full bg-surface px-3">
 				{ready ? (
 					<>

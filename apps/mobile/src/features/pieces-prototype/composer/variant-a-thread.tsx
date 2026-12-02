@@ -16,6 +16,7 @@ import {
 	RefusalNote,
 } from "./controls";
 import { ThreadCard } from "./piece-parts";
+import { setPlan, usePlan } from "./plan";
 import { useComposerState } from "./store";
 import { useDraft } from "./use-draft";
 
@@ -24,6 +25,16 @@ const COMPOSER_ROOM = 230;
 export function VariantA() {
 	const d = useDraft();
 	const { pieces } = useComposerState();
+	const plan = usePlan();
+	const openSections = () =>
+		router.push({
+			params: {
+				description: d.description,
+				length: String(d.length),
+				lyrics: d.lyricsOn ? "1" : "0",
+			},
+			pathname: "/pieces-prototype-sections",
+		});
 	const insets = useSafeAreaInsets();
 	const muted = useTokenColor("muted");
 	const fg = useTokenColor("foreground");
@@ -59,6 +70,12 @@ export function VariantA() {
 								onPress={() => d.setLyricsOn(!d.lyricsOn)}
 							/>
 							<Chip
+								icon={plan ? "checkmark" : "plus"}
+								label={plan ? `${plan.sections.length} sections` : "Sections"}
+								on={Boolean(plan)}
+								onPress={openSections}
+							/>
+							<Chip
 								icon="sparkles"
 								label={d.drafting ? "Drafting…" : "Draft for me"}
 								onPress={() =>
@@ -68,7 +85,12 @@ export function VariantA() {
 								}
 							/>
 						</View>
-						{d.lyricsOn ? (
+						{d.lyricsOn && plan ? (
+							<AppText color="subtle" onPress={openSections} variant="caption">
+								Your lyrics are in the sections. Tap to change them.
+							</AppText>
+						) : null}
+						{d.lyricsOn && !plan ? (
 							<View className="gap-1.5 rounded-tile bg-surface-secondary/60 p-2.5">
 								<TextInput
 									multiline
@@ -137,6 +159,7 @@ export function VariantA() {
 									d.submit(() => {
 										d.setDescription("");
 										d.setLyrics("");
+										setPlan(null);
 										if (d.kindling) {
 											router.back();
 										}

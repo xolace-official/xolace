@@ -2,6 +2,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { canAfford, openCareSheet } from "./controls";
+import { getPlan, planLyrics } from "./plan";
 import {
 	type Draft,
 	generate,
@@ -79,7 +80,9 @@ export function useDraft() {
 		// The server checks the words before any hold.
 		setTimeout(() => {
 			setChecking(false);
-			const d: Draft = { description, length, lyrics, lyricsOn };
+			const plan = getPlan();
+			const words = plan && lyricsOn ? planLyrics(plan) : lyrics;
+			const d: Draft = { description, length, lyrics: words, lyricsOn };
 			const out = generate(d);
 			if (out.kind === "crisis") {
 				openCareSheet();
