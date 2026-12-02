@@ -12,7 +12,13 @@ import { useCredits } from "@/lib/credits/use-credits";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { activityView } from "./activity/activity-model";
 import { packsView } from "./packs/packs-model";
-import { planView, plusPlanFrom } from "./plan/plan-model";
+import {
+	planView,
+	plusPackages,
+	plusPlanFrom,
+	unpricedProduct,
+} from "./plan/plan-model";
+import { useStoreProducts } from "./plan/use-store-products";
 import type { PlusCredits } from "./plus-credits-data";
 import { balanceView } from "./plus-credits-model";
 
@@ -35,9 +41,14 @@ export function usePlusCredits(): PlusCredits {
 	const sale = usePackSale();
 	const activity = useQuery(api.credits.activity.mine, {});
 	const restoring = useSingleFlight();
+	const entitlement = activePlus(customerInfo);
+	// A plan no offering sells any more is priced from the store itself.
+	const storeProducts = useStoreProducts(
+		unpricedProduct(entitlement, plusPackages(offerings))
+	);
 	const plan = plusPlanFrom(
-		activePlus(customerInfo),
-		offerings?.current?.availablePackages ?? []
+		entitlement,
+		plusPackages(offerings, storeProducts)
 	);
 	return {
 		actions: {

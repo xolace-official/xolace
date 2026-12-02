@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { localDate, planView, plusPlanFrom } from "./plan-model";
+import {
+	localDate,
+	planView,
+	plusPackages,
+	plusPlanFrom,
+	unpricedProduct,
+} from "./plan-model";
 
 const PACKAGES = [
 	{
@@ -66,6 +72,71 @@ describe("plusPlanFrom: the Plus plan RevenueCat describes", () => {
 
 	it("no active entitlement, no plan", () => {
 		expect(plusPlanFrom(null, PACKAGES, "UTC")).toBeNull();
+	});
+});
+
+describe("a Plus plan the current offering doesn't sell", () => {
+	const on = (productIdentifier: string) => ({
+		expirationDate: null,
+		productIdentifier,
+		willRenew: true,
+	});
+	const PROMO = {
+		packageType: "ANNUAL",
+		product: { identifier: "xolace_plus_annual_promo", priceString: "$19.99" },
+	};
+	const OFFERINGS = {
+		all: {
+			default: { availablePackages: PACKAGES },
+			promo: { availablePackages: [PROMO] },
+		},
+		current: { availablePackages: PACKAGES },
+	};
+	const RETIRED = {
+		identifier: "xolace_plus_quarterly",
+		priceString: "$11.99",
+		subscriptionPeriod: "P1Y",
+	};
+
+	it("is priced from another offering that sells it", () => {
+		const packages = plusPackages(OFFERINGS);
+		expect(
+			plusPlanFrom(on("xolace_plus_annual_promo"), packages, "UTC")
+		).toMatchObject({ period: "annual", price: "$19.99" });
+		expect(
+			unpricedProduct(on("xolace_plus_annual_promo"), packages)
+		).toBeNull();
+	});
+
+	it("counts a product two offerings share once, so it still names a plan", () => {
+		const packages = plusPackages(OFFERINGS);
+		expect(packages).toHaveLength(3);
+		expect(
+			plusPlanFrom(on("xolace_plus_monthly:monthly"), packages, "UTC")
+		).toMatchObject({ period: "monthly", price: "$4.99" });
+	});
+
+	it("a retired plan no offering sells is read from the store, by its product", () => {
+		const packages = plusPackages(OFFERINGS);
+		expect(unpricedProduct(on("xolace_plus_quarterly:base"), packages)).toBe(
+			"xolace_plus_quarterly"
+		);
+		expect(
+			plusPlanFrom(
+				on("xolace_plus_quarterly:base"),
+				plusPackages(OFFERINGS, [RETIRED]),
+				"UTC"
+			)
+		).toMatchObject({ period: "annual", price: "$11.99" });
+	});
+
+	it("reads nothing from the store without an entitlement, or for a grant", () => {
+		expect(unpricedProduct(null, [])).toBeNull();
+		expect(unpricedProduct(on("rc_promo_xolace-plus_monthly"), [])).toBeNull();
+	});
+
+	it("has no offerings yet: no packages", () => {
+		expect(plusPackages(null)).toEqual([]);
 	});
 });
 

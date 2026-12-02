@@ -63,6 +63,58 @@ function packageFor(
 	return same.length === 1 ? same[0] : undefined;
 }
 
+/** RevenueCat's own grants ("rc_promo_…") are no store product: nothing to price. */
+const GRANTED_PREFIX = "rc_promo_";
+/** A store product read on its own is in no package. */
+const NO_PACKAGE = "UNKNOWN";
+
+/**
+ * Where a Plus plan can be found, most trusted first: the current
+ * offering, then the other offerings (a promotion, an earlier offering),
+ * then products read from the store itself (a retired plan no offering
+ * sells any more). A product keeps its first place; the same product in
+ * two offerings is still one plan.
+ */
+export function plusPackages(
+	offerings: {
+		all: Record<string, { availablePackages: readonly PlusPackage[] }>;
+		current: { availablePackages: readonly PlusPackage[] } | null;
+	} | null,
+	storeProducts: readonly PlusPackage["product"][] = []
+): PlusPackage[] {
+	const found = new Map<string, PlusPackage>();
+	const all = [
+		...(offerings?.current?.availablePackages ?? []),
+		...Object.values(offerings?.all ?? {}).flatMap((o) => o.availablePackages),
+		...storeProducts.map((product) => ({ packageType: NO_PACKAGE, product })),
+	];
+	for (const pkg of all) {
+		if (!found.has(pkg.product.identifier)) {
+			found.set(pkg.product.identifier, pkg);
+		}
+	}
+	return [...found.values()];
+}
+
+/**
+ * The store product to read for an entitlement no offering prices, or null
+ * when there is nothing to read: no entitlement, a plan already found, or
+ * a grant from RevenueCat rather than a store purchase.
+ */
+export function unpricedProduct(
+	entitlement: PlusEntitlement | null,
+	packages: readonly PlusPackage[]
+): string | null {
+	if (
+		!entitlement ||
+		entitlement.productIdentifier.startsWith(GRANTED_PREFIX) ||
+		packageFor(entitlement.productIdentifier, packages)
+	) {
+		return null;
+	}
+	return productOf(entitlement.productIdentifier);
+}
+
 function periodOf(pkg: PlusPackage): PlusPlan["period"] {
 	const period = pkg.product.subscriptionPeriod;
 	if (pkg.packageType === "ANNUAL" || period === "P1Y") {
@@ -76,9 +128,9 @@ function periodOf(pkg: PlusPackage): PlusPlan["period"] {
 
 /**
  * The plan behind an active Plus entitlement: its period and price from the
- * offering's package for the same product, and when it renews (or ends).
- * A product the offering doesn't sell (a promotion, a retired plan) has
- * neither. Null without an entitlement.
+ * package for the same product (see `plusPackages`), and when it renews (or
+ * ends). A product none of them has (a grant, a plan the store no longer
+ * knows) has neither. Null without an entitlement.
  */
 export function plusPlanFrom(
 	entitlement: PlusEntitlement | null,
