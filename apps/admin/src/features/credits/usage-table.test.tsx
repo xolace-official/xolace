@@ -12,6 +12,7 @@ const row = (r: Partial<UsageRow> & Pick<UsageRow, "month" | "tier">) => ({
 	seconds: 0,
 	talks: 0,
 	unchargedTalks: 0,
+	unreportedTalks: 0,
 	...r,
 });
 
@@ -33,6 +34,7 @@ const ROWS: UsageRow[] = [
 		talks: 2,
 		tier: "free",
 		unchargedTalks: 1,
+		unreportedTalks: 2,
 	}),
 	row({
 		estimatedCostUsd: 1234.5,
@@ -53,15 +55,15 @@ const cells = () =>
 		);
 
 describe("UsageTable", () => {
-	it("shows each month by tier: talks, those under 10 s, talk minutes and estimated cost", () => {
+	it("shows each month by tier: talks, those under 10 s, talk minutes, estimated cost and unreported talks", () => {
 		render(<UsageTable rows={ROWS} />);
 		expect(cells()).toEqual([
-			["Nov 2026", "Free", "0", "0", "0", "$0.00"],
-			["", "Xolace+", "1", "0", "1.5", "$0.20"],
-			["", "Total", "1", "0", "1.5", "$0.20"],
-			["Oct 2026", "Free", "2", "1", "5", "$0.60"],
-			["", "Xolace+", "1", "0", "12,000.3", "$1,234.50"],
-			["", "Total", "3", "1", "12,005.3", "$1,235.10"],
+			["Nov 2026", "Free", "0", "0", "0", "$0.00", "0"],
+			["", "Xolace+", "1", "0", "1.5", "$0.20", "0"],
+			["", "Total", "1", "0", "1.5", "$0.20", "0"],
+			["Oct 2026", "Free", "2", "1", "5", "$0.60", "2"],
+			["", "Xolace+", "1", "0", "12,000.3", "$1,234.50", "0"],
+			["", "Total", "3", "1", "12,005.3", "$1,235.10", "2"],
 		]);
 	});
 });

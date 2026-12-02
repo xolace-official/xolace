@@ -39,13 +39,15 @@ function totalOf(rows: readonly UsageRow[]) {
 		minutes: rows.reduce((sum, r) => sum + r.minutes, 0),
 		talks: rows.reduce((sum, r) => sum + r.talks, 0),
 		unchargedTalks: rows.reduce((sum, r) => sum + r.unchargedTalks, 0),
+		unreportedTalks: rows.reduce((sum, r) => sum + r.unreportedTalks, 0),
 	};
 }
 
 /**
  * Talk usage per UTC month and tier (#971), newest month first, each with
  * a total. The cost is an estimate: about $0.10 a talk minute plus $0.05 a
- * talk, calls under 10 s counted as talks.
+ * talk, calls under 10 s counted as talks. Unreported talks connected but
+ * their end never reached Xolace: they are in no other column.
  */
 export function UsageTable({ rows }: { rows: readonly UsageRow[] }) {
 	return (
@@ -58,6 +60,7 @@ export function UsageTable({ rows }: { rows: readonly UsageRow[] }) {
 					<TableHead className="text-right">Under 10 s</TableHead>
 					<TableHead className="text-right">Talk minutes</TableHead>
 					<TableHead className="text-right">Est. cost</TableHead>
+					<TableHead className="text-right">Unreported</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody>
@@ -83,6 +86,9 @@ export function UsageTable({ rows }: { rows: readonly UsageRow[] }) {
 									<TableCell className="text-right">
 										{formatUsd(row.estimatedCostUsd)}
 									</TableCell>
+									<TableCell className="text-right">
+										{COUNT.format(row.unreportedTalks)}
+									</TableCell>
 								</TableRow>
 							))}
 							<TableRow className="font-semibold">
@@ -99,6 +105,9 @@ export function UsageTable({ rows }: { rows: readonly UsageRow[] }) {
 								</TableCell>
 								<TableCell className="text-right">
 									{formatUsd(total.cost)}
+								</TableCell>
+								<TableCell className="text-right">
+									{COUNT.format(total.unreportedTalks)}
 								</TableCell>
 							</TableRow>
 						</Fragment>

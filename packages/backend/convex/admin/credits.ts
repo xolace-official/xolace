@@ -346,7 +346,9 @@ const estimatedCostUsd = (minutes: number, talks: number) =>
  * `now`'s month first: for each month, a free row then a Plus row, with
  * talks settled, how many were under the free minimum, talk minutes
  * charged, and the estimated cost ($0.10 a talk minute plus $0.05 a talk,
- * free talks included). The tier is the person's when the talk settled.
+ * free talks included). `unreportedTalks` are connected talks whose end
+ * was never reported: in neither the talks, the minutes nor the cost. The
+ * tier is the person's when the talk settled.
  * Talks from before #971 shipped aren't counted. `now` comes from the
  * admin's browser.
  */
@@ -376,6 +378,7 @@ export const talkUsage = adminQuery({
 			talks: v.number(),
 			tier: v.union(v.literal("free"), v.literal("plus")),
 			unchargedTalks: v.number(),
+			unreportedTalks: v.number(),
 		})
 	),
 });

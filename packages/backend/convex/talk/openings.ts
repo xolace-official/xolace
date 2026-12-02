@@ -86,6 +86,20 @@ export async function releaseUnconnected(
 	}
 }
 
+/**
+ * Whether a hold's opening ever connected: a conversation was attached to
+ * it (before #604, to its session), so the provider billed the call.
+ */
+export async function hasConnected(ctx: QueryCtx, row: Doc<"talk_charges">) {
+	if (row.talkKey) {
+		return (await conversationsOf(ctx, row.sessionId)).some(
+			(c) => c.talkKey === row.talkKey
+		);
+	}
+	const session = await ctx.db.get("sessions", row.sessionId);
+	return Boolean(session?.elevenLabsConversationId);
+}
+
 export const conversationsOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
 	ctx.db
 		.query("talk_conversations")

@@ -3636,6 +3636,9 @@ export default defineSchema({
 		tier: v.union(v.literal("free"), v.literal("plus")),
 		// Talks under the free minimum: counted in `talks`, not charged.
 		unchargedTalks: v.number(),
+		// Connected talks the sweep released: their end was never reported,
+		// so they are in neither `talks` nor `seconds`. Absent when none.
+		unreportedTalks: v.optional(v.number()),
 	}).index("by_month_and_tier_and_shard", ["month", "tier", "shard"]),
 
 	// This deployment's Telegram bot (#765): a single row, absent on a

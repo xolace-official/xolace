@@ -18,10 +18,11 @@ import {
 	releaseHold,
 	settleHold,
 } from "../credits/credits";
+import { recordUnreportedTalk } from "../credits/usage";
 import { requireAuth } from "../lib/auth";
 import { hasPremium } from "../lib/premium";
 import { posthog } from "../posthog";
-import { attachTo, chargeFor } from "./openings";
+import { attachTo, chargeFor, hasConnected } from "./openings";
 
 // Webhook retries stop after ~40.5 min and the agent's backstop is 26 min.
 const SWEEP_AFTER_MS = 2 * 60 * 60 * 1000;
@@ -130,7 +131,11 @@ export const settle = internalMutation({
 	returns: v.null(),
 });
 
-/** Cron: releases reservations whose webhook never arrived. */
+/**
+ * Cron: releases reservations whose webhook never arrived. One that had
+ * connected was a real call the provider billed: admin's usage view counts
+ * it as unreported (#971).
+ */
 export const sweep = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -143,6 +148,13 @@ export const sweep = internalMutation({
 		for (const row of stale) {
 			await refill(ctx, row.emotionalProfileId, now);
 			await releaseHold(ctx, row, now);
+			const profile = await ctx.db.get(
+				"emotional_profiles",
+				row.emotionalProfileId
+			);
+			if (profile && (await hasConnected(ctx, row))) {
+				await recordUnreportedTalk(ctx, profile, row.startedAt);
+			}
 		}
 		return null;
 	},

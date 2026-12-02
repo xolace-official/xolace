@@ -473,6 +473,7 @@ describe("talkUsage", () => {
 				talks: 0,
 				tier: "free",
 				unchargedTalks: 0,
+				unreportedTalks: 0,
 			},
 			{
 				// 1.5 min × $0.10 + 1 talk × $0.05
@@ -483,6 +484,7 @@ describe("talkUsage", () => {
 				talks: 1,
 				tier: "plus",
 				unchargedTalks: 0,
+				unreportedTalks: 0,
 			},
 			{
 				// 5 min 5 s × $0.10 + 2 talks × $0.05 = $0.6083
@@ -493,6 +495,7 @@ describe("talkUsage", () => {
 				talks: 2,
 				tier: "free",
 				unchargedTalks: 1,
+				unreportedTalks: 0,
 			},
 			{
 				// 10 min × $0.10 + 1 talk × $0.05
@@ -503,6 +506,7 @@ describe("talkUsage", () => {
 				talks: 1,
 				tier: "plus",
 				unchargedTalks: 0,
+				unreportedTalks: 0,
 			},
 		]);
 	});
@@ -545,7 +549,31 @@ describe("talkUsage", () => {
 
 		const [october] = (await usage(user, 1)).filter((r) => r.tier === "free");
 
-		expect(october).toMatchObject({ month: "2026-10", talks: 0 });
+		expect(october).toMatchObject({
+			month: "2026-10",
+			talks: 0,
+			unreportedTalks: 0, // never connected: the provider billed nothing
+		});
+	});
+
+	it("counts a connected talk the sweep released as unreported, with no talk or seconds", async () => {
+		const user = await asNewUser();
+		const { sessionId } = await startTalk(user);
+		await user.t.mutation(api.talk.session.attachConversation, {
+			conversationId: "conv_lost",
+			sessionId,
+		});
+		vi.setSystemTime(NOV_1 + 3 * 60 * 60 * 1000);
+		await user.root.mutation(internal.talk.time.sweep, {});
+		await user.root.mutation(internal.talk.time.sweep, {});
+
+		const rows = (await usage(user, 2)).filter((r) => r.tier === "free");
+
+		// In the month it started, once.
+		expect(rows).toMatchObject([
+			{ month: "2026-11", unreportedTalks: 0 },
+			{ estimatedCostUsd: 0, month: "2026-10", talks: 0, unreportedTalks: 1 },
+		]);
 	});
 
 	it("shows 6 months by default, at most 24", async () => {

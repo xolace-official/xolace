@@ -39,7 +39,9 @@ export function UsageScreen() {
 					with the talk minutes charged and an estimated cost (about $0.10 a
 					talk minute plus $0.05 a talk). For sizing the 5- and 30-minute
 					allotments. Counted from when this view shipped; earlier months read
-					as zero, and talks whose end was never reported aren't counted.
+					as zero. Unreported talks connected but their end never reached
+					Xolace: the voice provider billed them, and they are in none of the
+					other columns, so the estimate runs low by about that many talks.
 				</PageHeaderDescription>
 			</PageHeader>
 
