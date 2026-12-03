@@ -2487,6 +2487,76 @@ export default defineSchema({
 			"generatedAt",
 		]),
 
+	// A piece: music Xolace made for its maker, who alone hears it (#997, ADR
+	// 0008). Never a row in `audio_tracks`, and no catalogue reader sees it.
+	// Kept until its maker deletes it or their account; what a piece keeps is
+	// what a library track would be built from (#985).
+	pieces: defineTable({
+		// The MP3 exactly as ElevenLabs sent it, in R2 under `piece/<id>/`.
+		audioKey: v.optional(v.string()),
+		c2pa: v.optional(v.boolean()),
+		// The composition plan used, as ElevenLabs returned it (JSON): its
+		// shape is theirs and changes by model.
+		compositionPlan: v.optional(v.string()),
+		// What the maker asked for: their words (trimmed), instrumental, and
+		// the length chosen (30, 60, 120 or 180 s).
+		description: v.string(),
+		durationMs: v.optional(v.number()),
+		// The maker.
+		emotionalProfileId: v.id("emotional_profiles"),
+		failedAt: v.optional(v.number()),
+		generatedAt: v.optional(v.number()),
+		// The open credit hold, until it is completed or released (the hold
+		// row is deleted then; the ledger keeps `piece:<id>`).
+		holdId: v.optional(v.id("credit_holds")),
+		instrumental: v.boolean(),
+		lengthS: v.number(),
+		makingAt: v.optional(v.number()),
+		// Provenance.
+		modelId: v.string(),
+		// Where it was started. Kindling joins later (additive).
+		origin: v.literal("make"),
+		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
+		peaks: v.optional(v.array(v.number())),
+		// The price shown and held, in credits; charged whole once ready.
+		price: v.number(),
+		providerRequestId: v.optional(v.string()),
+		readyAt: v.optional(v.number()),
+		requestedAt: v.number(),
+		// The client's id for one generate tap: a second send of it makes
+		// nothing more.
+		requestId: v.string(),
+		sha256: v.optional(v.string()),
+		songMetadata: v.optional(
+			v.object({
+				description: v.optional(v.string()),
+				genres: v.array(v.string()),
+				isExplicit: v.optional(v.boolean()),
+				languages: v.array(v.string()),
+				title: v.optional(v.string()),
+			})
+		),
+		// waiting → making → ready, or failed.
+		state: v.union(
+			v.literal("waiting"),
+			v.literal("making"),
+			v.literal("ready"),
+			v.literal("failed")
+		),
+		// What ElevenLabs returned. The title is theirs, or the description's
+		// first words when none came back.
+		title: v.optional(v.string()),
+	})
+		.index("by_emotionalProfileId_and_requestedAt", [
+			"emotionalProfileId",
+			"requestedAt",
+		])
+		.index("by_emotionalProfileId_and_state", ["emotionalProfileId", "state"])
+		.index("by_emotionalProfileId_and_requestId", [
+			"emotionalProfileId",
+			"requestId",
+		]),
+
 	// ===========================================================
 	// 3. PREFERENCES
 	// ===========================================================

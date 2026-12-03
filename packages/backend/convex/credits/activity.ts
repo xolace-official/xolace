@@ -43,6 +43,7 @@ const movementKind = v.union(
 	v.literal("other"),
 	v.literal("pack"),
 	v.literal("packRefund"),
+	v.literal("piece"),
 	v.literal("plusEnded"),
 	v.literal("plusStarted"),
 	v.literal("refill"),
@@ -55,6 +56,7 @@ const KIND_OF_REASON: Record<string, MovementKind> = {
 	[REASON.monthly]: "refill",
 	[REASON.pack]: "pack",
 	[REASON.packRefunded]: "packRefund",
+	[REASON.piece]: "piece",
 	[REASON.plusEnded]: "plusEnded",
 	[REASON.plusStarted]: "plusStarted",
 	[REASON.talk]: "talk",
@@ -64,14 +66,20 @@ const KIND_OF_REASON: Record<string, MovementKind> = {
 
 const kindOf = (m: LedgerMovement) => KIND_OF_REASON[m.reason] ?? "other";
 
+/** Kinds whose hold, charge, give-back and release are one entry. */
+const HELD_KINDS = new Set<MovementKind>(["piece", "talk"]);
+
 /**
- * What joins a talk's hold, give-back and release, in both buckets: their
- * shared key stem (`talk:<session>[:<opening>]`), the key without its last
+ * What joins a hold's movements in both buckets: their shared key stem
+ * (`talk:<session>[:<opening>]`, `piece:<piece>`), the key without its last
  * step (`:reserve`, `:refund`, `:release`). Any other movement is its own
  * group.
  */
 const groupOf = (m: LedgerMovement) =>
-	kindOf(m) === "talk" ? m.key.slice(0, m.key.lastIndexOf(":")) : m.id;
+	HELD_KINDS.has(kindOf(m)) ? m.key.slice(0, m.key.lastIndexOf(":")) : m.id;
+
+/** A piece entry's piece id: its group's key stem is `piece:<id>`. */
+const PIECE_STEM = "piece:";
 
 /** One activity entry, as `mine` and admin's credits view return it. */
 export const activityEntry = v.object({
@@ -80,6 +88,8 @@ export const activityEntry = v.object({
 	id: v.string(),
 	kind: movementKind,
 	pending: v.boolean(),
+	/** A piece's entry (#997): the piece, while it exists, to link to. */
+	pieceId: v.optional(v.id("pieces")),
 });
 
 export type ActivityEntry = Infer<typeof activityEntry>;
@@ -149,12 +159,16 @@ function entriesFrom(
 			continue;
 		}
 		const kind = kindOf(start);
-		if (kind === "talk" && !group.some((m) => m.isReserve)) {
+		if (HELD_KINDS.has(kind) && !group.some((m) => m.isReserve)) {
 			continue;
 		}
 		const credits = group.reduce((sum, m) => sum + m.credits, 0);
 		const pending = group.some((m) => m.pending);
 		if (kind === "talk" && credits === 0 && !(pending || freeTalks)) {
+			continue;
+		}
+		// A released piece took nothing (#995 story 37): only real spending shows.
+		if (kind === "piece" && credits === 0 && !pending) {
 			continue;
 		}
 		entries.push({
@@ -170,6 +184,29 @@ function entriesFrom(
 		.sort((a, b) => b.createdAt - a.createdAt)
 		.slice(0, limit)
 		.map(({ createdAt: _, ...entry }) => entry);
+}
+
+/**
+ * Links each piece entry to its piece while the maker still has it; a
+ * deleted piece's entry stays, unlinked (#985).
+ */
+async function withPieces(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	entries: ActivityEntry[]
+): Promise<ActivityEntry[]> {
+	return await Promise.all(
+		entries.map(async (entry) => {
+			const pieceId =
+				entry.kind === "piece" && entry.id.startsWith(PIECE_STEM)
+					? ctx.db.normalizeId("pieces", entry.id.slice(PIECE_STEM.length))
+					: null;
+			const piece = pieceId && (await ctx.db.get("pieces", pieceId));
+			return piece?.emotionalProfileId === profileId
+				? { ...entry, pieceId: piece._id }
+				: entry;
+		})
+	);
 }
 
 /**
@@ -195,7 +232,7 @@ export async function recentActivity(
 			history.since === null ||
 			take >= MAX_MOVEMENTS
 		) {
-			return entries;
+			return await withPieces(ctx, profileId, entries);
 		}
 		take = Math.min(MAX_MOVEMENTS, take * 2);
 	}

@@ -1,0 +1,37 @@
+/**
+ * The fake music provider (#997): a fixture MP3 and made-up metadata after
+ * a short delay, so the app and E2E can make a piece without ElevenLabs.
+ * `composePiece` reaches it only where `usesFakeMusic()` holds (./provider).
+ */
+
+import { FIXTURE_DURATION_MS, FIXTURE_MP3_BASE64 } from "./fakeMusic.fixture";
+import type { Composed, ComposeRequest } from "./provider";
+
+/** Long enough to see "Being made" on the card, short enough for E2E. */
+const FAKE_DELAY_MS = 6000;
+/** The card's waveform: a gentle swell, the shape of the fixture's chord. */
+const FAKE_PEAKS = Array.from(
+	{ length: 60 },
+	(_, i) => 0.3 + 0.25 * Math.sin(i / 4) ** 2 + 0.15 * Math.sin(i / 1.3) ** 2
+);
+
+export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
+	await new Promise((resolve) => setTimeout(resolve, FAKE_DELAY_MS));
+	const audio = Uint8Array.from(atob(FIXTURE_MP3_BASE64), (c) =>
+		c.charCodeAt(0)
+	);
+	return {
+		audio,
+		c2pa: false,
+		durationMs: FIXTURE_DURATION_MS,
+		modelId: "fake",
+		peaks: FAKE_PEAKS,
+		songMetadata: {
+			description: "A soft chord, made by the fake provider.",
+			genres: ["ambient"],
+			isExplicit: false,
+			languages: [],
+			title: req.instrumental ? "Fake Instrumental" : "Fake Song",
+		},
+	};
+}

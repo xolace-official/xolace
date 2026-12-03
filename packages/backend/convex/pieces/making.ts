@@ -1,0 +1,197 @@
+/**
+ * Making a piece (#997), scheduled by generate: ask the provider, store the
+ * MP3 unchanged in R2 under the piece's own prefix with its sha256, then
+ * settle: charge exactly the held price and mark the piece ready. Any error
+ * releases the whole hold instead. Scheduled actions run at most once, so a
+ * piece stuck past a deadline needs the sweep (#998).
+ */
+import { v } from "convex/values";
+import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import {
+	internalAction,
+	internalMutation,
+	type MutationCtx,
+} from "../_generated/server";
+import { r2 } from "../ai/paths/audioTracks";
+import { completeHold, refill, releaseHold } from "../credits/credits";
+import { composePiece } from "./provider";
+
+/** A title from the description when ElevenLabs sends none (#985). */
+const FALLBACK_TITLE_WORDS = 6;
+/** A piece's title, at its longest (#985: renames are 60 characters too). */
+const TITLE_MAX_CHARS = 60;
+
+export const titleFrom = (description: string) =>
+	description
+		.split(/\s+/)
+		.filter(Boolean)
+		.slice(0, FALLBACK_TITLE_WORDS)
+		.join(" ")
+		.slice(0, TITLE_MAX_CHARS);
+
+/** Where a piece's MP3 lives: its own prefix, so deleting it is one prefix. */
+export const audioKeyOf = (pieceId: Id<"pieces">) =>
+	`piece/${pieceId}/audio.mp3`;
+
+async function sha256Of(bytes: Uint8Array<ArrayBuffer>) {
+	const digest = await crypto.subtle.digest("SHA-256", bytes);
+	return Array.from(new Uint8Array(digest), (b) =>
+		b.toString(16).padStart(2, "0")
+	).join("");
+}
+
+const songMetadata = v.object({
+	description: v.optional(v.string()),
+	genres: v.array(v.string()),
+	isExplicit: v.optional(v.boolean()),
+	languages: v.array(v.string()),
+	title: v.optional(v.string()),
+});
+
+/** Waiting → making. What to ask for, or null when it isn't waiting any more. */
+export const start = internalMutation({
+	args: { pieceId: v.id("pieces") },
+	handler: async (ctx, { pieceId }) => {
+		const piece = await ctx.db.get("pieces", pieceId);
+		if (piece?.state !== "waiting") {
+			return null;
+		}
+		await ctx.db.patch("pieces", pieceId, {
+			makingAt: Date.now(),
+			state: "making",
+		});
+		return {
+			instrumental: piece.instrumental,
+			lengthS: piece.lengthS,
+			prompt: piece.description,
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			instrumental: v.boolean(),
+			lengthS: v.number(),
+			prompt: v.string(),
+		})
+	),
+});
+
+export const make = internalAction({
+	args: { pieceId: v.id("pieces") },
+	handler: async (ctx, { pieceId }) => {
+		const job = await ctx.runMutation(internal.pieces.making.start, {
+			pieceId,
+		});
+		if (!job) {
+			return null;
+		}
+		let audioKey: string | undefined;
+		try {
+			const composed = await composePiece(job);
+			const sha256 = await sha256Of(composed.audio);
+			audioKey = await r2.store(ctx, composed.audio, {
+				key: audioKeyOf(pieceId),
+				type: "audio/mpeg",
+			});
+			await ctx.runMutation(internal.pieces.making.settle, {
+				audioKey,
+				c2pa: composed.c2pa,
+				compositionPlan: composed.compositionPlan,
+				durationMs: composed.durationMs,
+				modelId: composed.modelId,
+				peaks: composed.peaks,
+				pieceId,
+				providerRequestId: composed.requestId,
+				sha256,
+				songMetadata: composed.songMetadata,
+			});
+		} catch (err) {
+			console.error("[pieces] making failed", pieceId, err);
+			await ctx.runMutation(internal.pieces.making.fail, {
+				audioKey,
+				pieceId,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Charges exactly the held price and marks the piece ready. Once only. */
+export const settle = internalMutation({
+	args: {
+		audioKey: v.string(),
+		c2pa: v.boolean(),
+		compositionPlan: v.optional(v.string()),
+		durationMs: v.number(),
+		modelId: v.string(),
+		peaks: v.optional(v.array(v.number())),
+		pieceId: v.id("pieces"),
+		providerRequestId: v.optional(v.string()),
+		sha256: v.string(),
+		songMetadata: v.optional(songMetadata),
+	},
+	handler: async (ctx, { pieceId, ...made }) => {
+		const piece = await ctx.db.get("pieces", pieceId);
+		if (piece?.state !== "making") {
+			return null;
+		}
+		const now = Date.now();
+		const hold =
+			piece.holdId && (await ctx.db.get("credit_holds", piece.holdId));
+		if (hold) {
+			await completeHold(ctx, hold, now);
+		}
+		await ctx.db.patch("pieces", pieceId, {
+			...made,
+			generatedAt: now,
+			holdId: undefined,
+			readyAt: now,
+			state: "ready",
+			title: made.songMetadata?.title ?? titleFrom(piece.description),
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Gives a piece's whole hold back, refilling first as a release must. */
+async function releasePieceHold(
+	ctx: MutationCtx,
+	holdId: Id<"credit_holds"> | undefined,
+	now: number
+) {
+	const hold = holdId && (await ctx.db.get("credit_holds", holdId));
+	if (hold) {
+		await refill(ctx, hold.emotionalProfileId, now);
+		await releaseHold(ctx, hold, now);
+	}
+}
+
+/**
+ * Any error, timeout or storage failure: the whole hold back, any stored
+ * audio deleted, the piece failed. The failed card, its kinds and its
+ * expiry are #998's.
+ */
+export const fail = internalMutation({
+	args: { audioKey: v.optional(v.string()), pieceId: v.id("pieces") },
+	handler: async (ctx, { audioKey, pieceId }) => {
+		const piece = await ctx.db.get("pieces", pieceId);
+		if (!piece || piece.state === "ready" || piece.state === "failed") {
+			return null;
+		}
+		const now = Date.now();
+		await releasePieceHold(ctx, piece.holdId, now);
+		if (audioKey) {
+			await r2.deleteObject(ctx, audioKey);
+		}
+		await ctx.db.patch("pieces", pieceId, {
+			failedAt: now,
+			holdId: undefined,
+			state: "failed",
+		});
+		return null;
+	},
+	returns: v.null(),
+});

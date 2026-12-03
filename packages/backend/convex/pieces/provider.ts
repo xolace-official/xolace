@@ -1,0 +1,204 @@
+/**
+ * Who makes a piece's music (#997): ElevenLabs' detailed compose, or, on a
+ * dev or e2e deployment that switches it on, a fake that returns a fixture
+ * MP3 so E2E never spends ElevenLabs money. One function, `composePiece`;
+ * the caller can't tell which answered.
+ */
+import { fakeCompose } from "./fakeMusic";
+
+/** Always sent: the API still defaults to `music_v1`, removed 2027-01-31. */
+export const PIECE_MODEL_ID = "music_v2_5";
+/** ElevenLabs' default for v2 models, named so a stored MP3's format is known. */
+const OUTPUT_FORMAT = "mp3_48000_192";
+const BITS_PER_KBIT = 1000;
+const OUTPUT_KBPS = 192;
+const MS_PER_S = 1000;
+const BITS_PER_BYTE = 8;
+/**
+ * C2PA signing (#997): asked for only once a real piece showed it is free
+ * and plays as usual. Measured on a dev deployment; see the PR.
+ */
+const SIGN_WITH_C2PA = false;
+/** The card's waveform: as many bars as a library track's peaks. */
+const PEAK_COUNT = 60;
+/** `waveform_visual` runs -1000..1000. */
+const WAVEFORM_FULL_SCALE = 1000;
+
+export type ComposeRequest = {
+	prompt: string;
+	lengthS: number;
+	instrumental: boolean;
+};
+
+export type Composed = {
+	/** The MP3, byte for byte as it came: never re-encoded. */
+	audio: Uint8Array<ArrayBuffer>;
+	durationMs: number;
+	modelId: string;
+	requestId?: string;
+	songMetadata?: {
+		description?: string;
+		genres: string[];
+		isExplicit?: boolean;
+		languages: string[];
+		title?: string;
+	};
+	/** The composition plan used, as JSON. */
+	compositionPlan?: string;
+	peaks?: number[];
+	c2pa: boolean;
+};
+
+/**
+ * The fake answers only where both hold: the deployment sets
+ * `PIECES_FAKE_MUSIC=1` (dev and e2e only; prod and staging never do), and
+ * it isn't production, as a second lock should the flag ever leak there.
+ */
+export const usesFakeMusic = () =>
+	process.env.PIECES_FAKE_MUSIC === "1" &&
+	process.env.CONVEX_ENV !== "production";
+
+export async function composePiece(req: ComposeRequest): Promise<Composed> {
+	if (usesFakeMusic()) {
+		return await fakeCompose(req);
+	}
+	return await elevenLabsCompose(req);
+}
+
+async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
+	const apiKey = process.env.ELEVENLABS_MUSIC_API_KEY;
+	if (!apiKey) {
+		throw new Error("[pieces] ELEVENLABS_MUSIC_API_KEY not set");
+	}
+	const res = await fetch(
+		`https://api.elevenlabs.io/v1/music/detailed?output_format=${OUTPUT_FORMAT}`,
+		{
+			body: JSON.stringify({
+				force_instrumental: req.instrumental,
+				model_id: PIECE_MODEL_ID,
+				music_length_ms: req.lengthS * MS_PER_S,
+				prompt: req.prompt,
+				sign_with_c2pa: SIGN_WITH_C2PA,
+				with_waveform_visual: true,
+			}),
+			headers: { "content-type": "application/json", "xi-api-key": apiKey },
+			method: "POST",
+		}
+	);
+	if (!res.ok) {
+		// The body names the refusal (`bad_prompt` …); never the words sent.
+		throw new Error(
+			`[pieces] ElevenLabs compose failed: ${res.status} ${(await res.text()).slice(0, 500)}`
+		);
+	}
+	const { json, audio } = parseDetailed(
+		new Uint8Array(await res.arrayBuffer()),
+		res.headers.get("content-type")
+	);
+	return {
+		audio,
+		c2pa: SIGN_WITH_C2PA,
+		compositionPlan:
+			json.composition_plan === undefined
+				? undefined
+				: JSON.stringify(json.composition_plan),
+		// CBR, so the length follows from the size.
+		durationMs: Math.round(
+			(audio.length * BITS_PER_BYTE * MS_PER_S) / (OUTPUT_KBPS * BITS_PER_KBIT)
+		),
+		modelId: PIECE_MODEL_ID,
+		peaks: peaksOf(json.waveform_visual),
+		requestId: res.headers.get("request-id") ?? undefined,
+		songMetadata: songMetadataOf(json.song_metadata),
+	};
+}
+
+type DetailedJson = {
+	composition_plan?: unknown;
+	song_metadata?: unknown;
+	waveform_visual?: unknown;
+};
+
+/**
+ * Splits detailed compose's `multipart/mixed` body into its JSON part and its
+ * audio part. The boundary comes from the content type, else the first line.
+ */
+export function parseDetailed(
+	body: Uint8Array<ArrayBuffer>,
+	contentType: string | null
+): { json: DetailedJson; audio: Uint8Array<ArrayBuffer> } {
+	// One character per byte, so an index into the text is one into the body.
+	const text = new TextDecoder("latin1").decode(body);
+	const boundary =
+		/boundary="?([^";]+)"?/i.exec(contentType ?? "")?.[1] ??
+		text.slice(0, text.search(/\r?\n/)).replace(/^--/, "");
+	const delimiter = `--${boundary}`;
+	let json: DetailedJson | undefined;
+	let audio: Uint8Array<ArrayBuffer> | undefined;
+	let at = text.indexOf(delimiter);
+	while (at !== -1) {
+		const partStart = at + delimiter.length;
+		if (text.startsWith("--", partStart)) {
+			break;
+		}
+		const next = text.indexOf(`\n${delimiter}`, partStart);
+		const end = next === -1 ? text.length : next;
+		const split = /\r?\n\r?\n/.exec(text.slice(partStart, end));
+		if (split) {
+			const part = text.slice(partStart, end);
+			const headers = part.slice(0, split.index).toLowerCase();
+			const bodyStart = partStart + split.index + split[0].length;
+			// The part's own trailing CRLF belongs to the delimiter.
+			const bodyEnd = text[end - 1] === "\r" ? end - 1 : end;
+			if (headers.includes("application/json")) {
+				json = JSON.parse(text.slice(bodyStart, bodyEnd));
+			} else if (headers.includes("audio/")) {
+				audio = body.slice(bodyStart, bodyEnd);
+			}
+		}
+		at = next === -1 ? -1 : next + 1;
+	}
+	if (!(json && audio?.length)) {
+		throw new Error("[pieces] detailed compose: no JSON or audio part");
+	}
+	return { audio, json };
+}
+
+const strings = (value: unknown) =>
+	Array.isArray(value)
+		? value.filter((s): s is string => typeof s === "string")
+		: [];
+
+const optional = <T>(value: unknown, type: "string" | "boolean") =>
+	typeof value === type ? (value as T) : undefined;
+
+function songMetadataOf(value: unknown): Composed["songMetadata"] {
+	if (typeof value !== "object" || value === null) {
+		return;
+	}
+	const m = value as Record<string, unknown>;
+	const title = optional<string>(m.title, "string")?.trim();
+	return {
+		description: optional<string>(m.description, "string"),
+		genres: strings(m.genres),
+		isExplicit: optional<boolean>(m.is_explicit, "boolean"),
+		languages: strings(m.languages),
+		title: title || undefined,
+	};
+}
+
+/** `waveform_visual` (4 a second, ±1000) folded into PEAK_COUNT bars, 0–1. */
+function peaksOf(value: unknown): number[] | undefined {
+	const samples = Array.isArray(value)
+		? value.filter((n): n is number => typeof n === "number")
+		: [];
+	if (samples.length < PEAK_COUNT) {
+		return;
+	}
+	const per = samples.length / PEAK_COUNT;
+	return Array.from({ length: PEAK_COUNT }, (_, i) => {
+		const bin = samples.slice(Math.floor(i * per), Math.floor((i + 1) * per));
+		const peak = Math.max(...bin.map((n) => Math.abs(n)));
+		return Math.min(1, peak / WAVEFORM_FULL_SCALE);
+	});
+}
