@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import {
+	canMake,
+	clock,
+	coverHue,
+	isBusy,
+	lengthLabel,
+	notice,
+	priceLine,
+	statusLine,
+	waveBars,
+} from "./pieces-model";
+
+describe("lengthLabel", () => {
+	it.each([
+		[30, "30 sec"],
+		[60, "1 min"],
+		[120, "2 min"],
+		[180, "3 min"],
+	])("%i s reads %s", (s, label) => {
+		expect(lengthLabel(s)).toBe(label);
+	});
+});
+
+describe("priceLine: the price before generate (100 credits a minute)", () => {
+	it("waits for the balance", () => {
+		expect(priceLine(60, undefined)).toEqual({ kind: "loading" });
+	});
+
+	it("names the price and what the maker has", () => {
+		expect(priceLine(60, 1200)).toEqual({
+			kind: "price",
+			text: "100 credits · you have 1,200",
+		});
+		expect(priceLine(30, 50)).toEqual({
+			kind: "price",
+			text: "50 credits · you have 50",
+		});
+	});
+
+	it("short: what's missing, a length they can afford, and where to get credits", () => {
+		expect(priceLine(180, 120)).toEqual({
+			kind: "short",
+			text: "You need 180 more credits · or make a 1 min piece (100) · Get credits",
+		});
+	});
+
+	it("short of even the shortest: no shorter offer", () => {
+		expect(priceLine(30, 20)).toEqual({
+			kind: "short",
+			text: "You need 30 more credits · Get credits",
+		});
+	});
+});
+
+describe("canMake", () => {
+	const ready = {
+		busy: false,
+		description: "rain on a window",
+		lengthS: 60,
+		sending: false,
+		total: 100,
+	};
+
+	it("with words, the price covered, nothing being made and no tap in flight", () => {
+		expect(canMake(ready)).toBe(true);
+	});
+
+	it.each([
+		["no words", { description: "   " }],
+		["too many words", { description: "a".repeat(1001) }],
+		["short of credits", { total: 99 }],
+		["balance loading", { total: undefined }],
+		["a piece on its way", { busy: true }],
+		["a tap in flight", { sending: true }],
+	])("not with %s", (_, change) => {
+		expect(canMake({ ...ready, ...change })).toBe(false);
+	});
+});
+
+describe("coverHue: a default cover tinted from the piece's id", () => {
+	it("is a whole degree, the same every time for one piece", () => {
+		const hue = coverHue("k17abc");
+		expect(Number.isInteger(hue)).toBe(true);
+		expect(hue).toBeGreaterThanOrEqual(0);
+		expect(hue).toBeLessThan(360);
+		expect(coverHue("k17abc")).toBe(hue);
+	});
+
+	it("differs between pieces", () => {
+		const hues = new Set(
+			["k17abc", "k17abd", "j9zz01", "m2pq88", "n0aa00"].map(coverHue)
+		);
+		expect(hues.size).toBe(5);
+	});
+});
+
+describe("statusLine", () => {
+	it.each([
+		[{ lengthS: 60, state: "waiting" as const }, "Waiting to start"],
+		[
+			{ lengthS: 60, state: "making" as const },
+			"Being made · it carries on if you leave",
+		],
+		[{ lengthS: 120, state: "ready" as const }, "2 min · Instrumental"],
+	])("%o reads %s", (piece, line) => {
+		expect(statusLine(piece)).toBe(line);
+	});
+});
+
+describe("clock", () => {
+	it.each([
+		[0, "0:00"],
+		[9.6, "0:09"],
+		[65, "1:05"],
+		[180, "3:00"],
+	])("%d s reads %s", (s, text) => {
+		expect(clock(s)).toBe(text);
+	});
+});
+
+describe("waveBars", () => {
+	it("draws the piece's own peaks, at least a sliver tall", () => {
+		expect(waveBars([0, 0.5, 1], 3)).toEqual([0.12, 0.5, 1]);
+	});
+
+	it("resamples to the bars there is room for", () => {
+		expect(waveBars([0.2, 0.4, 0.6, 0.8], 2)).toEqual([0.4, 0.8]);
+	});
+
+	it("without peaks, an even line", () => {
+		expect(waveBars(undefined, 3)).toEqual([0.3, 0.3, 0.3]);
+	});
+});
+
+describe("notice: what generate says when it didn't start", () => {
+	it.each([
+		[
+			{ outcome: "busy" as const },
+			"One piece at a time. This one's on its way.",
+		],
+		[
+			{ outcome: "short" as const, price: 300, total: 120 },
+			"You need 180 more credits",
+		],
+		[
+			{ outcome: "priceChanged" as const, price: 120 },
+			"The price is now 120 credits. Tap again to make it.",
+		],
+		[{ outcome: "started" as const }, null],
+	])("%o", (outcome, line) => {
+		expect(notice(outcome)).toBe(line);
+	});
+});
+
+describe("isBusy: one piece at a time", () => {
+	it("while one waits or is being made", () => {
+		expect(isBusy([{ state: "ready" }, { state: "making" }])).toBe(true);
+		expect(isBusy([{ state: "waiting" }])).toBe(true);
+	});
+
+	it("not once all are ready, nor before the list loads", () => {
+		expect(isBusy([{ state: "ready" }])).toBe(false);
+		expect(isBusy(undefined)).toBe(false);
+	});
+});

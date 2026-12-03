@@ -12,8 +12,10 @@ export type ActivityEntry = FunctionReturnType<
 export type ActivityRow = {
 	id: string;
 	label: string;
-	/** The talk minutes it moved; null for a talk in progress or a refill down. */
+	/** The talk minutes it moved; null for a talk in progress, a refill down or a piece. */
 	minutes: string | null;
+	/** The piece a "Made a piece" row opens (#997). */
+	pieceId?: string;
 	when: string;
 	a11y: string;
 };
@@ -33,6 +35,8 @@ export function activityLabel({ kind, credits, pending }: ActivityEntry) {
 	switch (kind) {
 		case "talk":
 			return pending ? K.talkPending : K.talk(credits);
+		case "piece":
+			return pending ? K.piecePending : K.piece(credits);
 		case "refill":
 			return K.refill;
 		case "goodwill":
@@ -49,10 +53,10 @@ export function activityLabel({ kind, credits, pending }: ActivityEntry) {
 /**
  * The talk minutes an entry moved. None for a talk in progress, nor for a
  * refill that took allotted credits down (above a lowered allotment), so
- * it never reads like minutes gained.
+ * it never reads like minutes gained, nor for a piece, which isn't talk.
  */
 function minutesOf({ kind, credits, pending }: ActivityEntry): string | null {
-	if (pending || (kind === "refill" && credits < 0)) {
+	if (pending || kind === "piece" || (kind === "refill" && credits < 0)) {
 		return null;
 	}
 	return talkMinutes(Math.abs(credits));
@@ -85,6 +89,7 @@ export function activityView(
 				id: e.id,
 				label,
 				minutes,
+				pieceId: e.pieceId,
 				when,
 			};
 		}),

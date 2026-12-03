@@ -9,9 +9,10 @@ import { PLUS_CREDITS_COPY as C } from "../copy";
 import { LoadingRow } from "../loading-row";
 import { usePlusCreditsScreen } from "../plus-credits-data";
 
-/** The latest talks, packs, refills, refunds and goodwill grants. */
+/** The latest talks, pieces, packs, refills, refunds and goodwill grants; a piece opens. */
 export function ActivitySection() {
-	const { activity } = usePlusCreditsScreen().state;
+	const { state, actions } = usePlusCreditsScreen();
+	const { activity } = state;
 	return (
 		<View className="mt-7">
 			<SectionTitle>{C.activity.title}</SectionTitle>
@@ -21,12 +22,15 @@ export function ActivitySection() {
 				<SettingsCard>
 					{activity.kind === "loading" ? <LoadingRow /> : null}
 					{activity.kind === "list"
-						? activity.rows.map((row, i) => (
+						? activity.rows.map(({ pieceId, ...row }, i) => (
 								<TileRow
 									a11y={row.a11y}
 									key={row.id}
 									label={row.label}
 									last={i === activity.rows.length - 1}
+									onPress={
+										pieceId ? () => actions.openPiece(pieceId) : undefined
+									}
 									shrinkValue
 									sub={row.minutes ?? undefined}
 									value={row.when}

@@ -21,6 +21,8 @@ export const PLUS_CREDITS_COPY = {
 			other: (n: number) => `Adjustment · ${signed(n)}`,
 			pack: (n: number) => `Pack · ${signed(n)}`,
 			packRefund: (n: number) => `Refund · ${signed(n)}`,
+			piece: (n: number) => `Made a piece · ${signed(n)}`,
+			piecePending: "Making a piece",
 			plusEnded: (n: number) => `Xolace+ ended · ${signed(n)}`,
 			plusStarted: (n: number) => `Xolace+ started · ${signed(n)}`,
 			refill: "Monthly refill",

@@ -1,0 +1,55 @@
+import type { Id } from "@xolace/backend/dataModel";
+import type { Piece } from "../pieces-data";
+
+const MIN = 60_000;
+const NOW = Date.UTC(2026, 11, 3, 12);
+const PEAKS = Array.from(
+	{ length: 60 },
+	(_, i) => 0.3 + 0.35 * Math.sin(i / 5) ** 2 + 0.2 * Math.sin(i / 1.7) ** 2
+);
+
+const piece = (
+	id: string,
+	fields: Partial<Piece> & Pick<Piece, "state" | "description">
+): Piece => ({
+	_id: id as Id<"pieces">,
+	durationMs: undefined,
+	lengthS: 60,
+	peaks: undefined,
+	price: 100,
+	requestedAt: NOW,
+	title: undefined,
+	...fields,
+});
+
+export const READY: Piece = piece("k17fixtureready01", {
+	description: "Soft rain on a window, slow piano, late at night",
+	durationMs: 60_000,
+	peaks: PEAKS,
+	requestedAt: NOW - 30 * MIN,
+	state: "ready",
+	title: "Rain on the Glass",
+});
+
+const OLDER: Piece = piece("j9fixtureolder002", {
+	description: "Warm morning light, acoustic guitar, unhurried",
+	durationMs: 120_000,
+	lengthS: 120,
+	peaks: PEAKS.toReversed(),
+	price: 200,
+	requestedAt: NOW - 2 * 24 * 60 * MIN,
+	state: "ready",
+	title: "First Coffee",
+});
+
+export const MAKING: Piece = piece("m2fixturemaking03", {
+	description: "Something steady to walk to, gentle drums",
+	requestedAt: NOW,
+	state: "making",
+});
+
+export const WAITING: Piece = { ...MAKING, state: "waiting" };
+
+/** Newest first, as `pieces.mine` sends them. */
+export const MADE = [READY, OLDER] as const;
+export const ONE_ON_ITS_WAY = [MAKING, READY, OLDER] as const;

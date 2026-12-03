@@ -33,6 +33,8 @@ describe("activityLabel: each entry in plain words (#970)", () => {
 		[entry("plusEnded", -1500), "Xolace+ ended · −1,500"],
 		[entry("other", -10), "Adjustment · −10"],
 		[entry("talk", -300, true), "Talk · in progress"],
+		[entry("piece", -100), "Made a piece · −100"],
+		[entry("piece", -300, true), "Making a piece"],
 	])("%o reads %s", (e, label) => {
 		expect(activityLabel(e)).toBe(label);
 	});
@@ -105,6 +107,19 @@ describe("activityView", () => {
 		expect(view.kind === "list" && view.rows[0]).toMatchObject({
 			label: "Talk · in progress",
 			minutes: null,
+		});
+	});
+
+	it("a piece shows no talk minutes and links to the piece (#997)", () => {
+		const made = { ...entry("piece", -100), pieceId: "piece_1" };
+		const view = activityView([made] as ActivityEntry[], "UTC");
+		expect(view.kind === "list" && view.rows[0]).toEqual({
+			a11y: "Made a piece · −100, 21 Oct",
+			id: "piece--100",
+			label: "Made a piece · −100",
+			minutes: null,
+			pieceId: "piece_1",
+			when: "21 Oct",
 		});
 	});
 

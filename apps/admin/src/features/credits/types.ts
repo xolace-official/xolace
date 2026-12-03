@@ -22,6 +22,7 @@ export const KIND_LABEL: Record<ActivityKind, string> = {
 	other: "Adjustment",
 	pack: "Credit pack",
 	packRefund: "Pack refunded",
+	piece: "Made a piece",
 	plusEnded: "Xolace+ ended",
 	plusStarted: "Xolace+ started",
 	refill: "Monthly refill",

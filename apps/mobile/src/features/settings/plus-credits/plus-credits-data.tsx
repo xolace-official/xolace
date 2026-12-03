@@ -22,6 +22,8 @@ export type PlusCredits = {
 		manage: () => void;
 		/** Restores Xolace+ from the store. Never grants credits. */
 		restore: () => void;
+		/** A "Made a piece" row's piece, in the composer's thread (#997). */
+		openPiece: (pieceId: string) => void;
 	};
 };
 

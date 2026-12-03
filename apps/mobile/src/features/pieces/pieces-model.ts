@@ -1,0 +1,150 @@
+import {
+	PIECE_DESCRIPTION_MAX_CHARS,
+	PIECE_LENGTHS_S,
+	type PieceLengthS,
+	piecePrice,
+} from "@xolace/backend/shared";
+import { PIECES_COPY as C } from "./copy";
+
+export {
+	PIECE_DESCRIPTION_MAX_CHARS,
+	PIECE_LENGTHS_S,
+	type PieceLengthS,
+	piecePrice,
+};
+
+export type PieceState = "waiting" | "making" | "ready";
+
+const SECONDS_PER_MINUTE = 60;
+const HUE_TURN = 360;
+/** The lowest a bar is drawn, so a quiet moment still shows. */
+const MIN_BAR = 0.12;
+/** A waveform before the piece has peaks of its own. */
+const FLAT_BAR = 0.3;
+
+/** A piece is waiting or being made: generate waits for it (one at a time). */
+export const isBusy = (
+	pieces: readonly { state: PieceState }[] | undefined
+): boolean => pieces?.some((p) => p.state !== "ready") ?? false;
+
+export const lengthLabel = (lengthS: number): string =>
+	C.length[lengthS as PieceLengthS] ?? `${lengthS} sec`;
+
+export type PriceLine =
+	| { kind: "loading" }
+	| { kind: "price"; text: string }
+	| { kind: "short"; text: string };
+
+/**
+ * The price before generate, or, short of it, what's missing, the longest
+ * length the balance covers and where to get credits (#982).
+ */
+export function priceLine(
+	lengthS: number,
+	total: number | undefined
+): PriceLine {
+	if (total === undefined) {
+		return { kind: "loading" };
+	}
+	const price = piecePrice(lengthS);
+	if (price <= total) {
+		return { kind: "price", text: C.price(price, total) };
+	}
+	const shorter = [...PIECE_LENGTHS_S]
+		.reverse()
+		.find((s) => piecePrice(s) <= total);
+	return {
+		kind: "short",
+		text: [
+			C.short(price - total),
+			shorter ? C.orShorter(lengthLabel(shorter), piecePrice(shorter)) : "",
+			` · ${C.getCredits}`,
+		].join(""),
+	};
+}
+
+export type Draft = {
+	description: string;
+	lengthS: number;
+	total: number | undefined;
+	/** A piece of this maker's is waiting or being made. */
+	busy: boolean;
+	/** A generate tap is on its way to the server. */
+	sending: boolean;
+};
+
+export function canMake({ description, lengthS, total, busy, sending }: Draft) {
+	const words = description.trim();
+	return (
+		words.length > 0 &&
+		words.length <= PIECE_DESCRIPTION_MAX_CHARS &&
+		total !== undefined &&
+		piecePrice(lengthS) <= total &&
+		!busy &&
+		!sending
+	);
+}
+
+/** A piece's cover hue, 0–359, from its id: stable, and spread between pieces (FNV-1a). */
+export function coverHue(id: string): number {
+	let h = 0x81_1c_9d_c5;
+	for (const c of id) {
+		h ^= c.charCodeAt(0);
+		h = Math.imul(h, 0x01_00_01_93);
+	}
+	return (h >>> 0) % HUE_TURN;
+}
+
+/** The two stops of a piece's default cover. */
+export function coverColors(id: string): [string, string] {
+	const hue = coverHue(id);
+	const next = (hue + 40) % HUE_TURN;
+	return [`hsl(${hue}, 55%, 62%)`, `hsl(${next}, 50%, 40%)`];
+}
+
+export function statusLine(piece: { state: PieceState; lengthS: number }) {
+	if (piece.state === "ready") {
+		return `${lengthLabel(piece.lengthS)} · ${C.instrumental}`;
+	}
+	return C.status[piece.state];
+}
+
+export const clock = (seconds: number) => {
+	const s = Math.floor(seconds);
+	return `${Math.floor(s / SECONDS_PER_MINUTE)}:${String(s % SECONDS_PER_MINUTE).padStart(2, "0")}`;
+};
+
+/** `count` bar heights, 0–1: the loudest peak in each stretch, or an even line without peaks. */
+export function waveBars(
+	peaks: readonly number[] | undefined,
+	count: number
+): number[] {
+	if (!peaks?.length) {
+		return Array.from({ length: count }, () => FLAT_BAR);
+	}
+	return Array.from({ length: count }, (_, i) => {
+		const from = Math.floor((i * peaks.length) / count);
+		const to = Math.max(from + 1, Math.floor(((i + 1) * peaks.length) / count));
+		return Math.max(MIN_BAR, ...peaks.slice(from, to));
+	});
+}
+
+export type GenerateOutcome =
+	| { outcome: "started" }
+	| { outcome: "busy" }
+	| { outcome: "short"; price: number; total: number }
+	| { outcome: "priceChanged"; price: number };
+
+/** What the composer says when a tap didn't start a piece; null when it did. */
+export function notice(result: GenerateOutcome): string | null {
+	switch (result.outcome) {
+		case "busy":
+			return C.busy;
+		case "short":
+			return C.short(result.price - result.total);
+		case "priceChanged":
+			return C.priceChanged(result.price);
+		default:
+			return null;
+	}
+}

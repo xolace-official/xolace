@@ -1,5 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { useQuery } from "convex/react";
+import { router } from "expo-router";
 import type { CustomerInfo } from "react-native-purchases";
 import RevenueCatUI from "react-native-purchases-ui";
 import { appConfig } from "@/config/app";
@@ -61,6 +62,7 @@ export function usePlusCredits(): PlusCredits {
 					openStoreSubscriptions(customerInfo?.managementURL ?? null)
 				);
 			},
+			openPiece: () => router.push("/pieces/compose"),
 			openPlus: () => usePaywall.getState().open("plus_credits"),
 			restore: () => {
 				restoring
