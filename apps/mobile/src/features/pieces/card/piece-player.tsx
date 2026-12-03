@@ -57,7 +57,7 @@ function LivePlayer({ piece }: { piece: Piece }) {
 	const p = usePlayback(
 		piece._id,
 		() => actions.playable(piece._id),
-		() => ({ artist: "Xolace", title: piece.title ?? C.title })
+		() => ({ artist: C.lockScreenArtist, title: piece.title ?? C.title })
 	);
 	const started = useRef(false);
 	useEffect(() => {

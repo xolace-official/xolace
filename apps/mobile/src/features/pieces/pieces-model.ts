@@ -41,23 +41,26 @@ export type PriceLine =
  */
 export function priceLine(
 	lengthS: number,
-	total: number | undefined
+	total: number | undefined,
+	quoted: Quote | null = null
 ): PriceLine {
 	if (total === undefined) {
 		return { kind: "loading" };
 	}
-	const price = piecePrice(lengthS);
+	const price = priceToSend(lengthS, quoted);
 	if (price <= total) {
 		return { kind: "price", text: C.price(price, total) };
 	}
 	const shorter = [...PIECE_LENGTHS_S]
 		.reverse()
-		.find((s) => piecePrice(s) <= total);
+		.find((s) => priceToSend(s, quoted) <= total);
 	return {
 		kind: "short",
 		text: [
 			C.short(price - total),
-			shorter ? C.orShorter(lengthLabel(shorter), piecePrice(shorter)) : "",
+			shorter
+				? C.orShorter(lengthLabel(shorter), priceToSend(shorter, quoted))
+				: "",
 			` · ${C.getCredits}`,
 		].join(""),
 	};
@@ -71,15 +74,24 @@ export type Draft = {
 	busy: boolean;
 	/** A generate tap is on its way to the server. */
 	sending: boolean;
+	/** The server's price for a length, when it quoted one back. */
+	quoted?: Quote | null;
 };
 
-export function canMake({ description, lengthS, total, busy, sending }: Draft) {
+export function canMake({
+	description,
+	lengthS,
+	total,
+	busy,
+	sending,
+	quoted = null,
+}: Draft) {
 	const words = description.trim();
 	return (
 		words.length > 0 &&
 		words.length <= PIECE_DESCRIPTION_MAX_CHARS &&
 		total !== undefined &&
-		piecePrice(lengthS) <= total &&
+		priceToSend(lengthS, quoted) <= total &&
 		!busy &&
 		!sending
 	);

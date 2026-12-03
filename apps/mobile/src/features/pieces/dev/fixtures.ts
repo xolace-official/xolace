@@ -22,7 +22,7 @@ const piece = (
 	...fields,
 });
 
-export const READY: Piece = piece("k17fixtureready01", {
+const READY: Piece = piece("k17fixtureready01", {
 	description: "Soft rain on a window, slow piano, late at night",
 	durationMs: 60_000,
 	peaks: PEAKS,
@@ -42,7 +42,7 @@ const OLDER: Piece = piece("j9fixtureolder002", {
 	title: "First Coffee",
 });
 
-export const MAKING: Piece = piece("m2fixturemaking03", {
+const MAKING: Piece = piece("m2fixturemaking03", {
 	description: "Something steady to walk to, gentle drums",
 	requestedAt: NOW,
 	state: "making",

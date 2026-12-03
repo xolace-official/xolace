@@ -57,10 +57,12 @@ Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
   screen's road, stop tints and the tend's light, Connect's avatar art and Xolace flame,
   Reflect's sky and light, Letters' paper and ember, the launch cover's splash colours,
   Coming back's month-prompt rose and banner, the check-in's paper and answer cards,
-  the rating screen's ember scene),
+  the rating screen's ember scene, a piece's default cover),
   still as tokens in `global.css`. Today's sky is the hour's,
   not the theme's, and its gradient stops stay strings in `features/today/sky/` because
-  worklets interpolate them. Connect's art is content a person or the brand wears, the
+  worklets interpolate them. A piece's cover is tinted by a hue from its id, so its stops
+  are computed `hsl()` strings (`coverColors` in `features/pieces/pieces-model.ts`); only
+  its ink is a token. Connect's art is content a person or the brand wears, the
   same in every theme. First run's colours are `first-run-*` tokens too; only the
   colours a worklet mixes per frame stay RGB triplets, in `features/first-run/first-run-palette.ts`.
   The home-screen widget's frosted look (colour fields, glass, ink) is a fixed palette

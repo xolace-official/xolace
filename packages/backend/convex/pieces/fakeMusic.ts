@@ -9,9 +9,11 @@ import type { Composed, ComposeRequest } from "./provider";
 
 /** Long enough to see "Being made" on the card, short enough for E2E. */
 const FAKE_DELAY_MS = 6000;
+/** As many bars as `PEAK_COUNT` in ./provider. */
+const FAKE_BARS = 60;
 /** The card's waveform: a gentle swell, the shape of the fixture's chord. */
 const FAKE_PEAKS = Array.from(
-	{ length: 60 },
+	{ length: FAKE_BARS },
 	(_, i) => 0.3 + 0.25 * Math.sin(i / 4) ** 2 + 0.15 * Math.sin(i / 1.3) ** 2
 );
 

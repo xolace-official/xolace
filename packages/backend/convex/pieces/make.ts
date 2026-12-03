@@ -73,7 +73,10 @@ export const generate = mutation({
 			description.length > PIECE_DESCRIPTION_MAX_CHARS ||
 			!(PIECE_LENGTHS_S as readonly number[]).includes(args.lengthS)
 		) {
-			throw new ConvexError({ code: "invalid_piece" });
+			throw new ConvexError({
+				code: "invalid_piece",
+				message: "A piece needs words and one of the offered lengths.",
+			});
 		}
 		const repeated = await ctx.db
 			.query("pieces")

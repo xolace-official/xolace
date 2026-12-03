@@ -99,10 +99,7 @@ describe("coverHue: a default cover tinted from the piece's id", () => {
 describe("statusLine", () => {
 	it.each([
 		[{ lengthS: 60, state: "waiting" as const }, "Waiting to start"],
-		[
-			{ lengthS: 60, state: "making" as const },
-			"Being made · it carries on if you leave",
-		],
+		[{ lengthS: 60, state: "making" as const }, "Being made · about a minute"],
 		[{ lengthS: 120, state: "ready" as const }, "2 min · Instrumental"],
 	])("%o reads %s", (piece, line) => {
 		expect(statusLine(piece)).toBe(line);
@@ -177,5 +174,32 @@ describe("priceToSend: the price a tap offers the server", () => {
 
 	it("ignores a quote for another length", () => {
 		expect(priceToSend(30, { lengthS: 60, price: 120 })).toBe(50);
+	});
+});
+
+describe("a quoted price is the one shown and checked", () => {
+	const quoted = { lengthS: 60, price: 120 };
+
+	it("shows the quote for its length, so the line matches what a tap holds", () => {
+		expect(priceLine(60, 1200, quoted)).toEqual({
+			kind: "price",
+			text: "120 credits · you have 1,200",
+		});
+		expect(priceLine(30, 1200, quoted)).toEqual({
+			kind: "price",
+			text: "50 credits · you have 1,200",
+		});
+	});
+
+	it("checks the balance against the quote", () => {
+		const draft = {
+			busy: false,
+			description: "rain on a window",
+			lengthS: 60,
+			sending: false,
+			total: 110,
+		};
+		expect(canMake(draft)).toBe(true);
+		expect(canMake({ ...draft, quoted })).toBe(false);
 	});
 });

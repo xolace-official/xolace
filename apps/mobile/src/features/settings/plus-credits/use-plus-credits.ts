@@ -62,7 +62,11 @@ export function usePlusCredits(): PlusCredits {
 					openStoreSubscriptions(customerInfo?.managementURL ?? null)
 				);
 			},
-			openPiece: () => router.push("/pieces/compose"),
+			openPiece: (pieceId) =>
+				router.push({
+					params: { piece: pieceId },
+					pathname: "/pieces/compose",
+				}),
 			openPlus: () => usePaywall.getState().open("plus_credits"),
 			restore: () => {
 				restoring

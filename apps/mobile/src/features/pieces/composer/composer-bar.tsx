@@ -29,6 +29,7 @@ export function ComposerBar() {
 		busy: isBusy(state.pieces),
 		description,
 		lengthS,
+		quoted: state.quoted,
 		sending: state.sending,
 		total: state.total,
 	});

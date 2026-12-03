@@ -61,6 +61,6 @@ export function usePieces(): Pieces {
 			playable: (pieceId) =>
 				convex.query(api.pieces.pieces.playable, { pieceId }),
 		},
-		state: { notice: line, pieces, sending, total: credits?.total },
+		state: { notice: line, pieces, quoted, sending, total: credits?.total },
 	};
 }

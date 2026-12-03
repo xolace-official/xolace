@@ -2,6 +2,7 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, type ReactNode, use } from "react";
 import type { Playable } from "@/lib/audio/use-playback";
+import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
 
 /** One of the maker's pieces, as `pieces.mine` sends it. */
@@ -16,6 +17,8 @@ export type Pieces = {
 		sending: boolean;
 		/** Why the last tap didn't start a piece. */
 		notice: string | null;
+		/** The server's price for a length, after it quoted one back. */
+		quoted: Quote | null;
 	};
 	actions: {
 		/** Asks for a piece; true when it started. */

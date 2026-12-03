@@ -21,7 +21,7 @@ export function PriceLine({ lengthS }: { lengthS: number }) {
 			</AppText>
 		);
 	}
-	const line = priceLine(lengthS, state.total);
+	const line = priceLine(lengthS, state.total, state.quoted);
 	if (line.kind === "loading") {
 		return null;
 	}

@@ -15,6 +15,8 @@ export const PIECES_COPY = {
 	},
 	lengthOption: (label: string, price: number) =>
 		`${label} · ${count(price)} credits`,
+	/** Who the lock screen says a piece is by. */
+	lockScreenArtist: "Xolace",
 	make: "Make a piece",
 	makeIt: "Make it",
 	none: "Nothing made yet. Describe something you'd like to hear and Xolace makes it for you.",
@@ -29,7 +31,7 @@ export const PIECES_COPY = {
 		`The price is now ${count(price)} credits. Tap again to make it.`,
 	short: (missing: number) => `You need ${count(missing)} more credits`,
 	status: {
-		making: "Being made · it carries on if you leave",
+		making: "Being made · about a minute",
 		waiting: "Waiting to start",
 	},
 	title: "Your pieces",

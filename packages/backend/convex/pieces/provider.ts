@@ -5,6 +5,7 @@
  * the caller can't tell which answered.
  */
 import { fakeCompose } from "./fakeMusic";
+import type { SongMetadata } from "./validators";
 
 /** Always sent: the API still defaults to `music_v1`, removed 2027-01-31. */
 export const PIECE_MODEL_ID = "music_v2_5";
@@ -15,12 +16,15 @@ const OUTPUT_KBPS = 192;
 const MS_PER_S = 1000;
 const BITS_PER_BYTE = 8;
 /**
- * C2PA signing (#997): asked for only once a real piece showed it is free
- * and plays as usual. Measured on a dev deployment; see the PR.
+ * C2PA signing (#997): off until a real piece shows it is free and plays as
+ * usual. Not measured yet (no ElevenLabs key on a dev deployment); the PR
+ * says so.
  */
 const SIGN_WITH_C2PA = false;
 /** The card's waveform: as many bars as a library track's peaks. */
 const PEAK_COUNT = 60;
+/** How much of a failed response's body the log keeps. */
+const ERROR_BODY_CHARS = 500;
 /** `waveform_visual` runs -1000..1000. */
 const WAVEFORM_FULL_SCALE = 1000;
 
@@ -36,13 +40,7 @@ export type Composed = {
 	durationMs: number;
 	modelId: string;
 	requestId?: string;
-	songMetadata?: {
-		description?: string;
-		genres: string[];
-		isExplicit?: boolean;
-		languages: string[];
-		title?: string;
-	};
+	songMetadata?: SongMetadata;
 	/** The composition plan used, as JSON. */
 	compositionPlan?: string;
 	peaks?: number[];
@@ -88,7 +86,7 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	if (!res.ok) {
 		// The body names the refusal (`bad_prompt` …); never the words sent.
 		throw new Error(
-			`[pieces] ElevenLabs compose failed: ${res.status} ${(await res.text()).slice(0, 500)}`
+			`[pieces] ElevenLabs compose failed: ${res.status} ${(await res.text()).slice(0, ERROR_BODY_CHARS)}`
 		);
 	}
 	const { json, audio } = parseDetailed(

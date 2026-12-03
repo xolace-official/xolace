@@ -55,7 +55,11 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "composer-price-changed",
 		Screen: () => (
-			<FixturePieces notice={C.priceChanged(120)} pieces={MADE}>
+			<FixturePieces
+				notice={C.priceChanged(120)}
+				pieces={MADE}
+				quoted={{ lengthS: 60, price: 120 }}
+			>
 				<ComposerScreen />
 			</FixturePieces>
 		),

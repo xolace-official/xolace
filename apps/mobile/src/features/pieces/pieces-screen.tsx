@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
+import { Loading } from "@/components/shared/loading";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 import { PieceCard } from "./card/piece-card";
@@ -8,7 +9,8 @@ import { PIECES_COPY as C } from "./copy";
 import { MakePill } from "./home/make-pill";
 import { usePiecesScreen } from "./pieces-data";
 
-const BOTTOM = 140;
+/** Room under the last card for the floating tab bar. */
+const TAB_BAR_ROOM = 140;
 
 /** "Your pieces": the Make tab's root. Newest first, one still being made included. */
 export function PiecesScreen() {
@@ -18,7 +20,7 @@ export function PiecesScreen() {
 	return (
 		<ScrollView
 			className="flex-1 bg-background"
-			contentContainerStyle={{ paddingBottom: BOTTOM + tail }}
+			contentContainerStyle={{ paddingBottom: TAB_BAR_ROOM + tail }}
 			contentInsetAdjustmentBehavior="automatic"
 		>
 			<Stack.Screen options={{ ...header, title: C.title }} />
@@ -27,7 +29,11 @@ export function PiecesScreen() {
 				<AppText color="subtle" variant="footnote" weight="semibold">
 					{C.onlyYou}
 				</AppText>
-				{pieces === undefined ? <ActivityIndicator className="py-8" /> : null}
+				{pieces === undefined ? (
+					<Loading>
+						<ActivityIndicator className="py-8" />
+					</Loading>
+				) : null}
 				{pieces?.length === 0 ? (
 					<AppText className="py-6" color="muted" variant="body">
 						{C.none}

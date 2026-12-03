@@ -349,6 +349,7 @@ import type * as pieces_make from "../pieces/make.js";
 import type * as pieces_making from "../pieces/making.js";
 import type * as pieces_pieces from "../pieces/pieces.js";
 import type * as pieces_provider from "../pieces/provider.js";
+import type * as pieces_validators from "../pieces/validators.js";
 import type * as plusOffers from "../plusOffers.js";
 import type * as posthog from "../posthog.js";
 import type * as preferences from "../preferences.js";
@@ -759,6 +760,7 @@ declare const fullApi: ApiFromModules<{
   "pieces/making": typeof pieces_making;
   "pieces/pieces": typeof pieces_pieces;
   "pieces/provider": typeof pieces_provider;
+  "pieces/validators": typeof pieces_validators;
   plusOffers: typeof plusOffers;
   posthog: typeof posthog;
   preferences: typeof preferences;

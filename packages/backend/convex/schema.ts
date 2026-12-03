@@ -74,6 +74,7 @@ import {
 	revokedReasonValidator,
 	suppressedReasonValidator,
 } from "./outreach/validators";
+import { songMetadataValidator } from "./pieces/validators";
 import { milestoneDetailValidator } from "./streaks/milestones";
 
 // =============================================================
@@ -2527,15 +2528,7 @@ export default defineSchema({
 		// nothing more.
 		requestId: v.string(),
 		sha256: v.optional(v.string()),
-		songMetadata: v.optional(
-			v.object({
-				description: v.optional(v.string()),
-				genres: v.array(v.string()),
-				isExplicit: v.optional(v.boolean()),
-				languages: v.array(v.string()),
-				title: v.optional(v.string()),
-			})
-		),
+		songMetadata: v.optional(songMetadataValidator),
 		// waiting → making → ready, or failed.
 		state: v.union(
 			v.literal("waiting"),

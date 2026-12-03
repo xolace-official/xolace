@@ -16,6 +16,7 @@ import {
 import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
 import { composePiece } from "./provider";
+import { songMetadataValidator } from "./validators";
 
 /** A title from the description when ElevenLabs sends none (#985). */
 const FALLBACK_TITLE_WORDS = 6;
@@ -40,14 +41,6 @@ async function sha256Of(bytes: Uint8Array<ArrayBuffer>) {
 		b.toString(16).padStart(2, "0")
 	).join("");
 }
-
-const songMetadata = v.object({
-	description: v.optional(v.string()),
-	genres: v.array(v.string()),
-	isExplicit: v.optional(v.boolean()),
-	languages: v.array(v.string()),
-	title: v.optional(v.string()),
-});
 
 /** Waiting → making. What to ask for, or null when it isn't waiting any more. */
 export const start = internalMutation({
@@ -130,7 +123,7 @@ export const settle = internalMutation({
 		pieceId: v.id("pieces"),
 		providerRequestId: v.optional(v.string()),
 		sha256: v.string(),
-		songMetadata: v.optional(songMetadata),
+		songMetadata: v.optional(songMetadataValidator),
 	},
 	handler: async (ctx, { pieceId, ...made }) => {
 		const piece = await ctx.db.get("pieces", pieceId);

@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useRef } from "react";
+import type { LayoutChangeEvent } from "react-native";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
@@ -18,16 +19,31 @@ const COMPOSER_ROOM = 170;
  * The full-screen composer: the maker's pieces as a thread, oldest at the
  * top, with the glass composer pinned at the bottom. The thread pads under
  * the header itself: iOS's `scrollToEnd` ignores an automatic top inset and
- * would slide a short thread up under the header.
+ * would slide a short thread up under the header. Opened at a piece
+ * (`focus`), it starts there instead of at the end, unless that piece is gone.
  */
-export function ComposerScreen() {
+export function ComposerScreen({ focus }: { focus?: string }) {
 	const { pieces } = usePiecesScreen().state;
 	const header = useHeaderOptions("small");
 	const headerH = useHeaderHeight();
 	const insets = useSafeAreaInsets();
 	const scroll = useRef<ScrollViewInstance>(null);
 	const thread = pieces ? [...pieces].reverse() : [];
-	const toEnd = () => scroll.current?.scrollToEnd();
+	const pending = useRef(Boolean(focus));
+	const focusGone =
+		pieces !== undefined && !thread.some((p) => p._id === focus);
+	const toEnd = () => {
+		if (!pending.current || focusGone) {
+			scroll.current?.scrollToEnd();
+		}
+	};
+	// The card's y inside the thread is also the offset that puts it under the header.
+	const toFocus = (e: LayoutChangeEvent) => {
+		if (pending.current) {
+			pending.current = false;
+			scroll.current?.scrollTo({ animated: false, y: e.nativeEvent.layout.y });
+		}
+	};
 	return (
 		<View className="flex-1 bg-background">
 			<Stack.Screen options={{ ...header, title: C.composerTitle }} />
@@ -47,7 +63,9 @@ export function ComposerScreen() {
 						{C.onlyYou}
 					</AppText>
 					{thread.map((p) => (
-						<PieceCard key={p._id} piece={p} />
+						<View key={p._id} onLayout={p._id === focus ? toFocus : undefined}>
+							<PieceCard piece={p} />
+						</View>
 					))}
 				</View>
 			</ScrollView>
