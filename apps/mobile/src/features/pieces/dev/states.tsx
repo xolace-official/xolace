@@ -3,7 +3,7 @@ import { ComposerScreen } from "../composer-screen";
 import { PIECES_COPY as C } from "../copy";
 import { PiecesScreen } from "../pieces-screen";
 import { FixturePieces } from "./fixture-pieces";
-import { MADE, ONE_ON_ITS_WAY, WAITING } from "./fixtures";
+import { FAILED, MADE, ONE_ON_ITS_WAY, WAITING } from "./fixtures";
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -64,5 +64,14 @@ export const devStates: readonly DevState[] = [
 			</FixturePieces>
 		),
 		title: "Composer: the price changed",
+	},
+	{
+		id: "composer-failed",
+		Screen: () => (
+			<FixturePieces pieces={[FAILED, ...MADE]}>
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: a piece that didn't come through",
 	},
 ];

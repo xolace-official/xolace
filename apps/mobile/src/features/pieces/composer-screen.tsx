@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KeyboardSpacer } from "@/lib/keyboard/keyboard-spacer";
-import { PieceCard } from "./card/piece-card";
+import { ThreadCard } from "./card/thread-card";
 import { ComposerBar } from "./composer/composer-bar";
 import { PIECES_COPY as C } from "./copy";
 import { usePiecesScreen } from "./pieces-data";
@@ -74,7 +74,7 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 					</AppText>
 					{thread.map((p) => (
 						<View key={p._id} onLayout={p._id === focus ? toFocus : undefined}>
-							<PieceCard piece={p} />
+							<ThreadCard piece={p} />
 						</View>
 					))}
 				</View>

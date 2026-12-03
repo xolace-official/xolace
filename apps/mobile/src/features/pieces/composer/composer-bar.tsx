@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,7 +10,6 @@ import { LengthMenu } from "./length-menu";
 import { MakeOrb } from "./make-orb";
 import { PriceLine } from "./price-line";
 
-const DEFAULT_LENGTH_S = 60;
 const RADIUS = 28;
 const FIELD = { fontSize: 17, maxHeight: 110, minHeight: 28 };
 const KEYBOARD_GAP = 8;
@@ -20,8 +18,7 @@ const UNDER = 4;
 /** The glass composer pinned at the bottom: the words, the length, the price and generate. */
 export function ComposerBar() {
 	const { state, actions } = usePiecesScreen();
-	const [description, setDescription] = useState("");
-	const [lengthS, setLengthS] = useState(DEFAULT_LENGTH_S);
+	const { description, lengthS } = state.words;
 	const insets = useSafeAreaInsets();
 	const muted = useTokenColor("muted");
 	const fg = useTokenColor("foreground");
@@ -33,11 +30,6 @@ export function ComposerBar() {
 		sending: state.sending,
 		total: state.total,
 	});
-	const make = async () => {
-		if (await actions.make(description, lengthS)) {
-			setDescription("");
-		}
-	};
 	return (
 		<KeyboardStickyView
 			offset={{ closed: 0, opened: insets.bottom - KEYBOARD_GAP }}
@@ -49,12 +41,7 @@ export function ComposerBar() {
 						accessibilityLabel={C.descriptionPlaceholder}
 						maxLength={PIECE_DESCRIPTION_MAX_CHARS}
 						multiline
-						onChangeText={(t) => {
-							setDescription(t);
-							if (state.notice) {
-								actions.clearNotice();
-							}
-						}}
+						onChangeText={(t) => actions.setWords({ description: t })}
 						placeholder={C.descriptionPlaceholder}
 						placeholderTextColor={muted}
 						style={{ ...FIELD, color: fg }}
@@ -63,16 +50,17 @@ export function ComposerBar() {
 					/>
 					<View className="flex-row items-center gap-2.5">
 						<LengthMenu
-							onChange={(s) => {
-								setLengthS(s);
-								actions.clearNotice();
-							}}
+							onChange={(s) => actions.setWords({ lengthS: s })}
 							value={lengthS}
 						/>
 						<View className="flex-1">
 							<PriceLine lengthS={lengthS} />
 						</View>
-						<MakeOrb disabled={!ready} onPress={make} sending={state.sending} />
+						<MakeOrb
+							disabled={!ready}
+							onPress={actions.make}
+							sending={state.sending}
+						/>
 					</View>
 				</GlassSurface>
 			</View>

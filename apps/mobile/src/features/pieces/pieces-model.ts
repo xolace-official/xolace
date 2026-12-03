@@ -13,7 +13,7 @@ export {
 	piecePrice,
 };
 
-export type PieceState = "waiting" | "making" | "ready";
+export type PieceState = "waiting" | "making" | "ready" | "failed";
 
 const SECONDS_PER_MINUTE = 60;
 const HUE_TURN = 360;
@@ -22,10 +22,14 @@ const MIN_BAR = 0.12;
 /** A waveform before the piece has peaks of its own. */
 const FLAT_BAR = 0.3;
 
-/** A piece is waiting or being made: generate waits for it (one at a time). */
+/**
+ * A piece is waiting or being made: generate waits for it (one at a time).
+ * A failed one holds nothing up (#998).
+ */
 export const isBusy = (
 	pieces: readonly { state: PieceState }[] | undefined
-): boolean => pieces?.some((p) => p.state !== "ready") ?? false;
+): boolean =>
+	pieces?.some((p) => p.state === "waiting" || p.state === "making") ?? false;
 
 export const lengthLabel = (lengthS: number): string =>
 	C.length[lengthS as PieceLengthS] ?? `${lengthS} sec`;
@@ -114,7 +118,10 @@ export function coverColors(id: string): [string, string] {
 	return [`hsl(${hue}, 55%, 62%)`, `hsl(${next}, 50%, 40%)`];
 }
 
-export function statusLine(piece: { state: PieceState; lengthS: number }) {
+export function statusLine(piece: {
+	state: Exclude<PieceState, "failed">;
+	lengthS: number;
+}) {
 	if (piece.state === "ready") {
 		return `${lengthLabel(piece.lengthS)} · ${C.instrumental}`;
 	}
@@ -193,4 +200,25 @@ export function followsThreadEnd({
 		return true;
 	}
 	return focusedAt !== null && length > focusedAt;
+}
+
+/** A failed card's line about the credits: the whole price came back (#998). */
+export const releasedLine = (released: number): string => C.released(released);
+
+/** What the composer holds: the words and the length. */
+export type Words = { description: string; lengthS: number };
+
+/**
+ * "Use these words" on a failed card (#998): the card's words and length,
+ * exactly, and whether to ask first because the composer holds other words.
+ */
+export function reuseWords(
+	current: Words,
+	failed: Words
+): { ask: boolean; words: Words } {
+	const writing = current.description.trim();
+	return {
+		ask: writing.length > 0 && writing !== failed.description.trim(),
+		words: { description: failed.description, lengthS: failed.lengthS },
+	};
 }

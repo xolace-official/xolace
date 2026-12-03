@@ -4,7 +4,7 @@ import { AppText } from "@/components/shared/app-text";
 import { Loading } from "@/components/shared/loading";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
-import { PieceCard } from "./card/piece-card";
+import { ThreadCard } from "./card/thread-card";
 import { PIECES_COPY as C } from "./copy";
 import { MakePill } from "./home/make-pill";
 import { usePiecesScreen } from "./pieces-data";
@@ -40,7 +40,7 @@ export function PiecesScreen() {
 					</AppText>
 				) : null}
 				{pieces?.map((p) => (
-					<PieceCard key={p._id} piece={p} />
+					<ThreadCard key={p._id} piece={p} />
 				))}
 			</View>
 		</ScrollView>

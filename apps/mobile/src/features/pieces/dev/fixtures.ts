@@ -1,5 +1,5 @@
 import type { Id } from "@xolace/backend/dataModel";
-import type { Piece } from "../pieces-data";
+import type { FailedPiece, Piece } from "../pieces-data";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 3, 12);
@@ -53,3 +53,13 @@ export const WAITING: Piece = { ...MAKING, state: "waiting" };
 /** Newest first, as `pieces.mine` sends them. */
 export const MADE = [READY, OLDER] as const;
 export const ONE_ON_ITS_WAY = [MAKING, READY, OLDER] as const;
+
+/** A piece that didn't come through (#998): its words, and its 200 credits back. */
+export const FAILED: FailedPiece = {
+	_id: "f4fixturefailed04" as Id<"pieces">,
+	description: "A slow cello under city rain, with space to breathe",
+	lengthS: 120,
+	released: 200,
+	requestedAt: NOW - 5 * MIN,
+	state: "failed",
+};

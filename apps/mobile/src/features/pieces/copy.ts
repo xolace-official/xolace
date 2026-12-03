@@ -5,6 +5,9 @@ export const PIECES_COPY = {
 	busy: "One piece at a time. This one's on its way.",
 	composerTitle: "Make",
 	descriptionPlaceholder: "What do you want to hear?",
+	/** A failed card (#998). */
+	dismiss: "Dismiss",
+	failed: "That one didn't come through",
 	getCredits: "Get credits",
 	instrumental: "Instrumental",
 	length: {
@@ -29,6 +32,12 @@ export const PIECES_COPY = {
 		`${count(price)} credits · you have ${count(total)}`,
 	priceChanged: (price: number) =>
 		`The price is now ${count(price)} credits. Tap again to make it.`,
+	released: (credits: number) => `Your ${count(credits)} credits are back`,
+	replace: {
+		keep: "Keep mine",
+		replace: "Replace",
+		title: "Replace what you're writing?",
+	},
 	short: (missing: number) => `You need ${count(missing)} more credits`,
 	status: {
 		making: "Being made · about a minute",
@@ -36,4 +45,5 @@ export const PIECES_COPY = {
 	},
 	title: "Your pieces",
 	tryAgain: "That didn't go through. Try again.",
+	useWords: "Use these words",
 } as const;
