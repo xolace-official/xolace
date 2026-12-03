@@ -135,6 +135,17 @@ export type GenerateOutcome =
 	| { outcome: "short"; price: number; total: number }
 	| { outcome: "priceChanged"; price: number };
 
+/** A price the server quoted back for one length (`priceChanged`). */
+export type Quote = { lengthS: number; price: number };
+
+/**
+ * The price a tap offers: the app's own, or the server's quote on a retry at
+ * that length. Offering the app's own again would only be refused again.
+ */
+export function priceToSend(lengthS: number, quoted: Quote | null): number {
+	return quoted?.lengthS === lengthS ? quoted.price : piecePrice(lengthS);
+}
+
 /** What the composer says when a tap didn't start a piece; null when it did. */
 export function notice(result: GenerateOutcome): string | null {
 	switch (result.outcome) {

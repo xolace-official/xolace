@@ -7,7 +7,7 @@ import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
 import { PIECES_COPY as C } from "./copy";
 import type { Pieces } from "./pieces-data";
-import { notice, piecePrice } from "./pieces-model";
+import { notice, priceToSend, type Quote } from "./pieces-model";
 
 /**
  * A maker's pieces (#997): the list, the balance, generate and a ready
@@ -20,6 +20,7 @@ export function usePieces(): Pieces {
 	const generate = useMutation(api.pieces.make.generate);
 	const [sending, setSending] = useState(false);
 	const [line, setLine] = useState<string | null>(null);
+	const [quoted, setQuoted] = useState<Quote | null>(null);
 
 	const make = async (description: string, lengthS: number) => {
 		setSending(true);
@@ -28,9 +29,14 @@ export function usePieces(): Pieces {
 			const result = await generate({
 				description: description.trim(),
 				lengthS,
-				price: piecePrice(lengthS),
+				price: priceToSend(lengthS, quoted),
 				requestId: randomUUID(),
 			});
+			setQuoted(
+				result.outcome === "priceChanged"
+					? { lengthS, price: result.price }
+					: null
+			);
 			const said = notice(result);
 			setLine(said);
 			return said === null;

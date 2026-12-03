@@ -7,6 +7,7 @@ import {
 	lengthLabel,
 	notice,
 	priceLine,
+	priceToSend,
 	statusLine,
 	waveBars,
 } from "./pieces-model";
@@ -162,5 +163,19 @@ describe("isBusy: one piece at a time", () => {
 	it("not once all are ready, nor before the list loads", () => {
 		expect(isBusy([{ state: "ready" }])).toBe(false);
 		expect(isBusy(undefined)).toBe(false);
+	});
+});
+
+describe("priceToSend: the price a tap offers the server", () => {
+	it("is the app's own price until the server quotes another", () => {
+		expect(priceToSend(60, null)).toBe(100);
+	});
+
+	it("is the server's quote on a retry at that length, so 'tap again' can start it", () => {
+		expect(priceToSend(60, { lengthS: 60, price: 120 })).toBe(120);
+	});
+
+	it("ignores a quote for another length", () => {
+		expect(priceToSend(30, { lengthS: 60, price: 120 })).toBe(50);
 	});
 });
