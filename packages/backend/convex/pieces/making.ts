@@ -8,7 +8,7 @@
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
@@ -16,8 +16,12 @@ import {
 } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
-import { composePiece } from "./provider";
-import { songMetadataValidator } from "./validators";
+import { composePiece, isTimeout } from "./provider";
+import {
+	type PieceFailure,
+	pieceFailureValidator,
+	songMetadataValidator,
+} from "./validators";
 
 /** How short of its length a piece may come back and still cost its price. */
 const SHORT_GRACE_MS = 1000;
@@ -100,11 +104,13 @@ export const make = internalAction({
 		if (!job) {
 			return null;
 		}
-		let audioKey: string | undefined;
+		// Where it got to, so a failure says which kind it was.
+		let stage: "provider" | "storage" = "provider";
 		try {
 			const composed = await composePiece(job);
 			const sha256 = await sha256Of(composed.audio);
-			audioKey = await r2.store(ctx, composed.audio, {
+			stage = "storage";
+			const audioKey = await r2.store(ctx, composed.audio, {
 				key: audioKeyOf(pieceId),
 				type: "audio/mpeg",
 			});
@@ -123,7 +129,7 @@ export const make = internalAction({
 		} catch (err) {
 			console.error("[pieces] making failed", pieceId, err);
 			await ctx.runMutation(internal.pieces.making.fail, {
-				audioKey,
+				kind: stage === "provider" && isTimeout(err) ? "timeout" : stage,
 				pieceId,
 			});
 		}
@@ -151,7 +157,13 @@ export const settle = internalMutation({
 	},
 	handler: async (ctx, { pieceId, ...made }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
-		if (piece?.state !== "making") {
+		if (!piece || piece.state === "failed") {
+			// The sweep failed it while the action ran on: nothing to charge,
+			// and nothing of it kept.
+			await r2.deleteObject(ctx, made.audioKey);
+			return null;
+		}
+		if (piece.state !== "making") {
 			return null;
 		}
 		const now = Date.now();
@@ -186,28 +198,54 @@ async function releasePieceHold(
 	}
 }
 
+/** How long a failed piece's card stays, unless the maker clears it first. */
+export const FAILED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
- * Any error, timeout or storage failure: the whole hold back, any stored
- * audio deleted, the piece failed. The failed card, its kinds and its
- * expiry are #998's.
+ * Fails a piece still waiting or being made: the whole hold back, the
+ * piece's audio deleted at once (by its key, so a partial upload goes too),
+ * the piece failed with its kind, and its card set to go in 7 days. A ready
+ * or failed piece is left as it is.
+ */
+export async function failPiece(
+	ctx: MutationCtx,
+	piece: Doc<"pieces">,
+	kind: PieceFailure,
+	now: number
+) {
+	if (piece.state === "ready" || piece.state === "failed") {
+		return;
+	}
+	await releasePieceHold(ctx, piece.holdId, now);
+	await r2.deleteObject(ctx, audioKeyOf(piece._id));
+	await ctx.db.patch("pieces", piece._id, {
+		failedAt: now,
+		failure: kind,
+		holdId: undefined,
+		state: "failed",
+	});
+	await ctx.scheduler.runAfter(FAILED_KEPT_MS, internal.pieces.failure.expire, {
+		pieceId: piece._id,
+	});
+}
+
+/**
+ * Any error, timeout or storage failure, from the making action:
+ * `failPiece`. Once only.
  */
 export const fail = internalMutation({
-	args: { audioKey: v.optional(v.string()), pieceId: v.id("pieces") },
-	handler: async (ctx, { audioKey, pieceId }) => {
+	args: {
+		// DEPRECATED: before #998 the action passed the key it stored; the
+		// piece's own key is deleted now whatever it passes.
+		audioKey: v.optional(v.string()),
+		kind: v.optional(pieceFailureValidator),
+		pieceId: v.id("pieces"),
+	},
+	handler: async (ctx, { kind = "provider", pieceId }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
-		if (!piece || piece.state === "ready" || piece.state === "failed") {
-			return null;
+		if (piece) {
+			await failPiece(ctx, piece, kind, Date.now());
 		}
-		const now = Date.now();
-		await releasePieceHold(ctx, piece.holdId, now);
-		if (audioKey) {
-			await r2.deleteObject(ctx, audioKey);
-		}
-		await ctx.db.patch("pieces", pieceId, {
-			failedAt: now,
-			holdId: undefined,
-			state: "failed",
-		});
 		return null;
 	},
 	returns: v.null(),

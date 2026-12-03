@@ -30,6 +30,20 @@ const PEAK_COUNT = 60;
 const ERROR_BODY_CHARS = 500;
 /** `waveform_visual` runs -1000..1000. */
 const WAVEFORM_FULL_SCALE = 1000;
+/**
+ * How long ElevenLabs may take (#998). A 3 min piece took about 11 s; both
+ * together stay well inside an action's 10 minutes, so a piece past them
+ * fails as a timeout instead of the action dying with its hold open.
+ */
+const PLAN_TIMEOUT_MS = 30_000;
+const COMPOSE_TIMEOUT_MS = 4 * 60_000;
+
+/** A request to ElevenLabs that ran past its deadline. */
+export const isTimeout = (err: unknown) =>
+	typeof err === "object" &&
+	err !== null &&
+	"name" in err &&
+	(err.name === "TimeoutError" || err.name === "AbortError");
 
 export type ComposeRequest = {
 	prompt: string;
@@ -88,7 +102,8 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 						prompt: req.prompt,
 					}),
 		},
-		apiKey
+		apiKey,
+		COMPOSE_TIMEOUT_MS
 	);
 	if (!res.ok) {
 		// The body names the refusal (`bad_prompt` …); never the words sent.
@@ -119,11 +134,12 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	};
 }
 
-const post = (url: string, body: unknown, apiKey: string) =>
+const post = (url: string, body: unknown, apiKey: string, timeoutMs: number) =>
 	fetch(url, {
 		body: JSON.stringify(body),
 		headers: { "content-type": "application/json", "xi-api-key": apiKey },
 		method: "POST",
+		signal: AbortSignal.timeout(timeoutMs),
 	});
 
 /**
@@ -144,7 +160,8 @@ async function planFor(
 				music_length_ms: lengthMs,
 				prompt: req.prompt,
 			},
-			apiKey
+			apiKey,
+			PLAN_TIMEOUT_MS
 		);
 		if (!res.ok) {
 			console.warn(`[pieces] ElevenLabs plan failed: ${res.status}`);

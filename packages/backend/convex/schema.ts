@@ -74,7 +74,10 @@ import {
 	revokedReasonValidator,
 	suppressedReasonValidator,
 } from "./outreach/validators";
-import { songMetadataValidator } from "./pieces/validators";
+import {
+	pieceFailureValidator,
+	songMetadataValidator,
+} from "./pieces/validators";
 import { milestoneDetailValidator } from "./streaks/milestones";
 
 // =============================================================
@@ -623,7 +626,9 @@ export default defineSchema({
 		subject: v.string(),
 	})
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
-		.index("by_kind_and_subject", ["kind", "subject"]),
+		.index("by_kind_and_subject", ["kind", "subject"])
+		// The stuck-piece sweep (#998): holds still open past a deadline.
+		.index("by_startedAt", ["startedAt"]),
 
 	// RevenueCat pack webhook events already handled (#968), by RevenueCat's
 	// event id, which its retries reuse: a redelivery is acknowledged without
@@ -2506,6 +2511,9 @@ export default defineSchema({
 		// The maker.
 		emotionalProfileId: v.id("emotional_profiles"),
 		failedAt: v.optional(v.number()),
+		// Why it failed (#998); kept until the failed row goes (✕, "Use
+		// these words" or 7 days).
+		failure: v.optional(pieceFailureValidator),
 		generatedAt: v.optional(v.number()),
 		// The open credit hold, until it is completed or released (the hold
 		// row is deleted then; the ledger keeps `piece:<id>`).

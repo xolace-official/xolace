@@ -344,6 +344,7 @@ import type * as outreach_validators from "../outreach/validators.js";
 import type * as outreach_welcome from "../outreach/welcome.js";
 import type * as paths from "../paths.js";
 import type * as paths_settingUp from "../paths/settingUp.js";
+import type * as pieces_failure from "../pieces/failure.js";
 import type * as pieces_fakeMusic from "../pieces/fakeMusic.js";
 import type * as pieces_make from "../pieces/make.js";
 import type * as pieces_making from "../pieces/making.js";
@@ -756,6 +757,7 @@ declare const fullApi: ApiFromModules<{
   "outreach/welcome": typeof outreach_welcome;
   paths: typeof paths;
   "paths/settingUp": typeof paths_settingUp;
+  "pieces/failure": typeof pieces_failure;
   "pieces/fakeMusic": typeof pieces_fakeMusic;
   "pieces/make": typeof pieces_make;
   "pieces/making": typeof pieces_making;

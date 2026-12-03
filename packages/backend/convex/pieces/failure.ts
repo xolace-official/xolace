@@ -1,0 +1,64 @@
+/**
+ * When a piece fails (#998): its card stays with the maker's words until
+ * they dismiss it, reuse the words or 7 days pass, and nothing of it is
+ * charged. `making.fail` fails a piece; this module clears failed cards.
+ */
+import { v } from "convex/values";
+import { internalMutation } from "../_generated/server";
+import { refill, releaseHold } from "../credits/credits";
+import { failPiece } from "./making";
+
+/**
+ * How long a hold may stay open before the sweep calls its piece stuck.
+ * The making action dies at Convex's 10 minutes, so past this nothing is
+ * still working on it: a scheduled action runs at most once and never
+ * retries.
+ */
+const STUCK_AFTER_MS = 15 * 60 * 1000;
+// ponytail: 100 a run, no reschedule; stuck pieces should be rare.
+const BATCH = 100;
+
+/**
+ * Cron: every piece hold open past its deadline. A piece still waiting or
+ * being made fails as `swept`, with its whole hold back; a hold left over
+ * from a piece that's ready, failed or gone is released whole on its own.
+ * Every open hold is a piece's today (`credit_holds.kind`).
+ */
+export const sweep = internalMutation({
+	args: {},
+	handler: async (ctx) => {
+		const now = Date.now();
+		const stale = await ctx.db
+			.query("credit_holds")
+			.withIndex("by_startedAt", (q) => q.lt("startedAt", now - STUCK_AFTER_MS))
+			.take(BATCH);
+		for (const hold of stale) {
+			const pieceId = ctx.db.normalizeId("pieces", hold.subject);
+			const piece = pieceId && (await ctx.db.get("pieces", pieceId));
+			if (
+				piece?.holdId === hold._id &&
+				(piece.state === "waiting" || piece.state === "making")
+			) {
+				await failPiece(ctx, piece, "swept", now);
+			} else {
+				await refill(ctx, hold.emotionalProfileId, now);
+				await releaseHold(ctx, hold, now);
+			}
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Seven days after a piece failed (`making.fail` schedules it): its row goes. */
+export const expire = internalMutation({
+	args: { pieceId: v.id("pieces") },
+	handler: async (ctx, { pieceId }) => {
+		const piece = await ctx.db.get("pieces", pieceId);
+		if (piece?.state === "failed") {
+			await ctx.db.delete("pieces", pieceId);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
