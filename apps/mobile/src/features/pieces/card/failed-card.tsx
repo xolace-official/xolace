@@ -5,11 +5,12 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
 import { type FailedPiece, usePiecesScreen } from "../pieces-data";
-import { releasedLine } from "../pieces-model";
 
 const XMARK: IconName = { android: "close", ios: "xmark" };
 const GLYPH = 14;
-const HIT = 12;
+/** The smallest tap target, in points (Apple's HIG). */
+const MIN_TARGET = 44;
+const HIT = (MIN_TARGET - GLYPH) / 2;
 
 /**
  * A piece that didn't come through (#998): the maker's words, that the
@@ -44,7 +45,7 @@ export function FailedCard({ piece }: { piece: FailedPiece }) {
 					{C.failed}
 				</AppText>
 				<AppText color="subtle" variant="caption">
-					{releasedLine(piece.released)}
+					{C.released(piece.released)}
 				</AppText>
 			</View>
 			<PressScale

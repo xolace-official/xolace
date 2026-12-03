@@ -235,8 +235,11 @@ export async function failPiece(
  */
 export const fail = internalMutation({
 	args: {
-		// DEPRECATED: before #998 the action passed the key it stored; the
-		// piece's own key is deleted now whatever it passes.
+		/**
+		 * @deprecated The piece's own audio key is deleted whatever this says.
+		 */
+		// DEPRECATED(remove-after: one deploy past #998): a making action
+		// started on the code before it passes the key it stored. Ignored.
 		audioKey: v.optional(v.string()),
 		kind: v.optional(pieceFailureValidator),
 		pieceId: v.id("pieces"),

@@ -201,24 +201,3 @@ export function followsThreadEnd({
 	}
 	return focusedAt !== null && length > focusedAt;
 }
-
-/** A failed card's line about the credits: the whole price came back (#998). */
-export const releasedLine = (released: number): string => C.released(released);
-
-/** What the composer holds: the words and the length. */
-export type Words = { description: string; lengthS: number };
-
-/**
- * "Use these words" on a failed card (#998): the card's words and length,
- * exactly, and whether to ask first because the composer holds other words.
- */
-export function reuseWords(
-	current: Words,
-	failed: Words
-): { ask: boolean; words: Words } {
-	const writing = current.description.trim();
-	return {
-		ask: writing.length > 0 && writing !== failed.description.trim(),
-		words: { description: failed.description, lengthS: failed.lengthS },
-	};
-}

@@ -8,16 +8,8 @@ import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
 import { PIECES_COPY as C } from "./copy";
 import type { Pieces } from "./pieces-data";
-import {
-	notice,
-	priceToSend,
-	type Quote,
-	reuseWords,
-	type Words,
-} from "./pieces-model";
-
-/** The length the composer starts at: 1 min for an instrumental (#995 story 18). */
-const DEFAULT_LENGTH_S = 60;
+import { notice, priceToSend, type Quote } from "./pieces-model";
+import { DEFAULT_LENGTH_S, reuseWords, type Words } from "./words-model";
 
 /**
  * A maker's pieces (#997): the list, the balance, generate and a ready

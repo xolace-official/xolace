@@ -5,7 +5,8 @@ import {
 	type Pieces,
 	PiecesProvider,
 } from "../pieces-data";
-import type { Quote, Words } from "../pieces-model";
+import type { Quote } from "../pieces-model";
+import { DEFAULT_LENGTH_S, type Words } from "../words-model";
 
 const ignore = () => undefined;
 
@@ -28,7 +29,10 @@ export function FixturePieces({
 	children: ReactNode;
 }) {
 	const [shown, setShown] = useState(pieces);
-	const [words, setWords] = useState<Words>({ description: "", lengthS: 60 });
+	const [words, setWords] = useState<Words>({
+		description: "",
+		lengthS: DEFAULT_LENGTH_S,
+	});
 	const dismiss = (id: string) =>
 		setShown((all) => all?.filter((p) => p._id !== id));
 	const actions: Pieces["actions"] = {

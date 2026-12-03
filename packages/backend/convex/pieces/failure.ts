@@ -1,7 +1,9 @@
 /**
  * When a piece fails (#998): its card stays with the maker's words until
  * they dismiss it, reuse the words or 7 days pass, and nothing of it is
- * charged. `making.fail` fails a piece; this module clears failed cards.
+ * charged. The making action fails a piece through `making.fail`; this
+ * module fails the pieces nothing is still making, and clears failed cards.
+ * Both fail through `making.failPiece`.
  */
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
@@ -15,14 +17,14 @@ import { failPiece } from "./making";
  * retries.
  */
 const STUCK_AFTER_MS = 15 * 60 * 1000;
-// ponytail: 100 a run, no reschedule; stuck pieces should be rare.
+// 100 a run and no reschedule: stuck pieces should be rare, and the
+// next run takes the rest.
 const BATCH = 100;
 
 /**
  * Cron: every piece hold open past its deadline. A piece still waiting or
  * being made fails as `swept`, with its whole hold back; a hold left over
  * from a piece that's ready, failed or gone is released whole on its own.
- * Every open hold is a piece's today (`credit_holds.kind`).
  */
 export const sweep = internalMutation({
 	args: {},
@@ -30,7 +32,9 @@ export const sweep = internalMutation({
 		const now = Date.now();
 		const stale = await ctx.db
 			.query("credit_holds")
-			.withIndex("by_startedAt", (q) => q.lt("startedAt", now - STUCK_AFTER_MS))
+			.withIndex("by_kind_and_startedAt", (q) =>
+				q.eq("kind", "piece").lt("startedAt", now - STUCK_AFTER_MS)
+			)
 			.take(BATCH);
 		for (const hold of stale) {
 			const pieceId = ctx.db.normalizeId("pieces", hold.subject);

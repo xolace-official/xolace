@@ -2,8 +2,9 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, type ReactNode, use } from "react";
 import type { Playable } from "@/lib/audio/use-playback";
-import type { Quote, Words } from "./pieces-model";
+import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
+import type { Words } from "./words-model";
 
 /** One of the maker's pieces on its way or ready, as `pieces.mine` sends it. */
 export type Piece = FunctionReturnType<typeof api.pieces.pieces.mine>[number];

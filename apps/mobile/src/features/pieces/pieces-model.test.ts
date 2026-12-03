@@ -9,8 +9,6 @@ import {
 	notice,
 	priceLine,
 	priceToSend,
-	releasedLine,
-	reuseWords,
 	statusLine,
 	waveBars,
 } from "./pieces-model";
@@ -238,42 +236,5 @@ describe("followsThreadEnd: whether the composer keeps its newest piece in view"
 describe("isBusy: a failed piece doesn't hold up the next (#998)", () => {
 	it("lets a maker make again after a piece failed", () => {
 		expect(isBusy([{ state: "failed" }, { state: "ready" }])).toBe(false);
-	});
-});
-
-describe("releasedLine: what a failed card says came back (#998)", () => {
-	it("names the credits given back", () => {
-		expect(releasedLine(200)).toBe("Your 200 credits are back");
-		expect(releasedLine(1200)).toBe("Your 1,200 credits are back");
-	});
-});
-
-describe("reuseWords: 'Use these words' on a failed card (#998)", () => {
-	const failed = { description: "soft rain, slow piano", lengthS: 120 };
-
-	it("puts the words and length back exactly into an empty composer", () => {
-		expect(reuseWords({ description: "", lengthS: 60 }, failed)).toEqual({
-			ask: false,
-			words: { description: "soft rain, slow piano", lengthS: 120 },
-		});
-		expect(reuseWords({ description: "  \n", lengthS: 60 }, failed).ask).toBe(
-			false
-		);
-	});
-
-	it("asks before replacing words the maker is writing", () => {
-		expect(
-			reuseWords({ description: "a brass band at dawn", lengthS: 60 }, failed)
-		).toEqual({
-			ask: true,
-			words: { description: "soft rain, slow piano", lengthS: 120 },
-		});
-	});
-
-	it("doesn't ask when the composer already holds the same words", () => {
-		expect(
-			reuseWords({ description: "soft rain, slow piano", lengthS: 30 }, failed)
-				.ask
-		).toBe(false);
 	});
 });

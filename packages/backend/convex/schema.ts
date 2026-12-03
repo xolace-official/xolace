@@ -627,8 +627,8 @@ export default defineSchema({
 	})
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
 		.index("by_kind_and_subject", ["kind", "subject"])
-		// The stuck-piece sweep (#998): holds still open past a deadline.
-		.index("by_startedAt", ["startedAt"]),
+		// The stuck-piece sweep (#998): a kind's holds still open past a deadline.
+		.index("by_kind_and_startedAt", ["kind", "startedAt"]),
 
 	// RevenueCat pack webhook events already handled (#968), by RevenueCat's
 	// event id, which its retries reuse: a redelivery is acknowledged without
