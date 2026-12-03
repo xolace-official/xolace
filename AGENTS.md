@@ -58,7 +58,7 @@ Put a dependency in the package that uses it; shared versions come from the root
   never bought. Distinct from a **credit**, *ember*, *kindling*, and the vent's spark
   particles.
 - **credit**: the one currency a user spends on features that cost Xolace per use
-  (talk, later music generation). Each such feature has a price in credits. Credits
+  (talk, making a piece). Each such feature has a price in credits. Credits
   are given or bought, never earned by showing up, and never convert to or from
   sparks. A user's **credit balance** is their allotted credits plus their purchased
   credits.
@@ -141,6 +141,11 @@ Put a dependency in the package that uses it; shared versions come from the root
   shows: widgets, the lock screen, notification previews. Telegram counts too, at
   a stricter bar, since its history outlives the lock screen. Not a **surface**
   (something that ships).
+- **piece**: a piece of music a user had Xolace make for them, from a description
+  and, if they want, lyrics (their own or ones Xolace drafted). It belongs to the
+  user who made it (its **maker**), and no one else hears it unless the maker
+  chooses to share it. It is theirs until they delete it or their account. Not a
+  library track, though a piece its maker offers up may one day become one.
 
 ## Hit every surface
 
