@@ -3,6 +3,7 @@ import {
 	canMake,
 	clock,
 	coverHue,
+	followsThreadEnd,
 	isBusy,
 	lengthLabel,
 	notice,
@@ -201,5 +202,33 @@ describe("a quoted price is the one shown and checked", () => {
 		};
 		expect(canMake(draft)).toBe(true);
 		expect(canMake({ ...draft, quoted })).toBe(false);
+	});
+});
+
+describe("followsThreadEnd: whether the composer keeps its newest piece in view", () => {
+	const at = { focusedAt: null, focusGone: false, length: 5 };
+
+	it("follows the end when opened without a piece", () => {
+		expect(followsThreadEnd({ ...at })).toBe(true);
+	});
+
+	it("waits for the piece it was opened at", () => {
+		expect(followsThreadEnd({ ...at, focus: "p1" })).toBe(false);
+	});
+
+	it("stays at that piece once there, as the thread lays out again", () => {
+		expect(followsThreadEnd({ ...at, focus: "p1", focusedAt: 5 })).toBe(false);
+	});
+
+	it("follows the end again once a new piece joins the thread", () => {
+		expect(
+			followsThreadEnd({ ...at, focus: "p1", focusedAt: 5, length: 6 })
+		).toBe(true);
+	});
+
+	it("follows the end when that piece is gone", () => {
+		expect(followsThreadEnd({ ...at, focus: "p1", focusGone: true })).toBe(
+			true
+		);
 	});
 });

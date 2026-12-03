@@ -171,3 +171,26 @@ export function notice(result: GenerateOutcome): string | null {
 			return null;
 	}
 }
+
+/**
+ * Whether the composer's thread keeps its newest piece in view. Opened at a
+ * piece, it waits for that piece and then stays there through later layout
+ * passes, until a new piece joins (`length` past `focusedAt`, the thread's
+ * length once it got there) or that piece is gone.
+ */
+export function followsThreadEnd({
+	focus,
+	focusGone,
+	focusedAt,
+	length,
+}: {
+	focus?: string;
+	focusGone: boolean;
+	focusedAt: number | null;
+	length: number;
+}): boolean {
+	if (!focus || focusGone) {
+		return true;
+	}
+	return focusedAt !== null && length > focusedAt;
+}

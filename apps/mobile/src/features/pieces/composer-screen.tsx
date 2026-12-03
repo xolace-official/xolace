@@ -11,6 +11,7 @@ import { PieceCard } from "./card/piece-card";
 import { ComposerBar } from "./composer/composer-bar";
 import { PIECES_COPY as C } from "./copy";
 import { usePiecesScreen } from "./pieces-data";
+import { followsThreadEnd } from "./pieces-model";
 
 /** Room under the thread for the pinned composer. */
 const COMPOSER_ROOM = 170;
@@ -20,7 +21,8 @@ const COMPOSER_ROOM = 170;
  * top, with the glass composer pinned at the bottom. The thread pads under
  * the header itself: iOS's `scrollToEnd` ignores an automatic top inset and
  * would slide a short thread up under the header. Opened at a piece
- * (`focus`), it starts there instead of at the end, unless that piece is gone.
+ * (`focus`), it starts there instead of at the end and stays until a new
+ * piece joins, unless that piece is gone.
  */
 export function ComposerScreen({ focus }: { focus?: string }) {
 	const { pieces } = usePiecesScreen().state;
@@ -29,18 +31,26 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 	const insets = useSafeAreaInsets();
 	const scroll = useRef<ScrollViewInstance>(null);
 	const thread = pieces ? [...pieces].reverse() : [];
-	const pending = useRef(Boolean(focus));
+	// The thread's length once it reached `focus`; null until then.
+	const focusedAt = useRef<number | null>(null);
 	const focusGone =
 		pieces !== undefined && !thread.some((p) => p._id === focus);
 	const toEnd = () => {
-		if (!pending.current || focusGone) {
+		if (
+			followsThreadEnd({
+				focus,
+				focusedAt: focusedAt.current,
+				focusGone,
+				length: thread.length,
+			})
+		) {
 			scroll.current?.scrollToEnd();
 		}
 	};
 	// The card's y inside the thread is also the offset that puts it under the header.
 	const toFocus = (e: LayoutChangeEvent) => {
-		if (pending.current) {
-			pending.current = false;
+		if (focusedAt.current === null) {
+			focusedAt.current = thread.length;
 			scroll.current?.scrollTo({ animated: false, y: e.nativeEvent.layout.y });
 		}
 	};
