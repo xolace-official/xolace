@@ -1,7 +1,8 @@
 /**
  * Making a piece (#997), scheduled by generate: ask the provider, store the
  * MP3 unchanged in R2 under the piece's own prefix with its sha256, then
- * settle: charge exactly the held price and mark the piece ready. Any error
+ * settle: charge the held price (less, for a piece that came back short)
+ * and mark the piece ready. Any error
  * releases the whole hold instead. Scheduled actions run at most once, so a
  * piece stuck past a deadline needs the sweep (#998).
  */
@@ -17,6 +18,26 @@ import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
 import { composePiece } from "./provider";
 import { songMetadataValidator } from "./validators";
+
+/** How short of its length a piece may come back and still cost its price. */
+const SHORT_GRACE_MS = 1000;
+const MS_PER_S = 1000;
+
+/**
+ * What a piece costs once made: its price, or, more than a second short of
+ * its length, the share of the price it delivered (rounded, as `piecePrice`
+ * rounds). Never more than the price.
+ */
+function chargeFor(
+	piece: { price: number; lengthS: number },
+	durationMs: number
+) {
+	const lengthMs = piece.lengthS * MS_PER_S;
+	if (durationMs >= lengthMs - SHORT_GRACE_MS) {
+		return piece.price;
+	}
+	return Math.round((piece.price * Math.max(0, durationMs)) / lengthMs);
+}
 
 /** A title from the description when ElevenLabs sends none (#985). */
 const FALLBACK_TITLE_WORDS = 6;
@@ -111,7 +132,10 @@ export const make = internalAction({
 	returns: v.null(),
 });
 
-/** Charges exactly the held price and marks the piece ready. Once only. */
+/**
+ * Charges the held price, or what a short piece delivered of it
+ * (`chargeFor`), and marks the piece ready. Once only.
+ */
 export const settle = internalMutation({
 	args: {
 		audioKey: v.string(),
@@ -134,7 +158,7 @@ export const settle = internalMutation({
 		const hold =
 			piece.holdId && (await ctx.db.get("credit_holds", piece.holdId));
 		if (hold) {
-			await completeHold(ctx, hold, now);
+			await completeHold(ctx, hold, now, chargeFor(piece, made.durationMs));
 		}
 		await ctx.db.patch("pieces", pieceId, {
 			...made,

@@ -692,16 +692,19 @@ export async function settleHold(
 }
 
 /**
- * Charges a fixed-price hold its whole price (#996), allotted first, and
- * deletes it. Refills first. Records no talk usage: it isn't talk.
+ * Charges a fixed-price hold its whole price (#996), or `used` of it when
+ * less was delivered (never more than held), allotted first, and deletes
+ * it; the rest goes back. Refills first. Records no talk usage: it isn't
+ * talk.
  */
 export async function completeHold(
 	ctx: MutationCtx,
 	row: FixedHold,
-	now: number
+	now: number,
+	used = row.reserved
 ) {
 	const { periodStart } = await refill(ctx, row.emotionalProfileId, now);
-	await finish(ctx, row, row.reserved, periodStart);
+	await finish(ctx, row, used, periodStart);
 }
 
 /**

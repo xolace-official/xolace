@@ -2519,7 +2519,8 @@ export default defineSchema({
 		origin: v.literal("make"),
 		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
 		peaks: v.optional(v.array(v.number())),
-		// The price shown and held, in credits; charged whole once ready.
+		// The price shown and held, in credits; charged whole once ready, or
+		// the share delivered when the piece came back over a second short.
 		price: v.number(),
 		providerRequestId: v.optional(v.string()),
 		readyAt: v.optional(v.number()),

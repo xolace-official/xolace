@@ -1,10 +1,12 @@
 /**
- * Who makes a piece's music (#997): ElevenLabs' detailed compose, or, on a
+ * Who makes a piece's music (#997): ElevenLabs (a plan fitted to the length
+ * paid for, then detailed compose from it), or, on a
  * dev or e2e deployment that switches it on, a fake that returns a fixture
  * MP3 so E2E never spends ElevenLabs money. One function, `composePiece`;
  * the caller can't tell which answered.
  */
 import { fakeCompose } from "./fakeMusic";
+import { fitPlan, type Plan } from "./plan";
 import type { SongMetadata } from "./validators";
 
 /** Always sent: the API still defaults to `music_v1`, removed 2027-01-31. */
@@ -21,6 +23,7 @@ const BITS_PER_BYTE = 8;
  * says so.
  */
 const SIGN_WITH_C2PA = false;
+const API = "https://api.elevenlabs.io/v1/music";
 /** The card's waveform: as many bars as a library track's peaks. */
 const PEAK_COUNT = 60;
 /** How much of a failed response's body the log keeps. */
@@ -68,20 +71,24 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	if (!apiKey) {
 		throw new Error("[pieces] ELEVENLABS_MUSIC_API_KEY not set");
 	}
-	const res = await fetch(
-		`https://api.elevenlabs.io/v1/music/detailed?output_format=${OUTPUT_FORMAT}`,
+	const lengthMs = req.lengthS * MS_PER_S;
+	const plan = await planFor(req, lengthMs, apiKey);
+	const res = await post(
+		`${API}/detailed?output_format=${OUTPUT_FORMAT}`,
 		{
-			body: JSON.stringify({
-				force_instrumental: req.instrumental,
-				model_id: PIECE_MODEL_ID,
-				music_length_ms: req.lengthS * MS_PER_S,
-				prompt: req.prompt,
-				sign_with_c2pa: SIGN_WITH_C2PA,
-				with_waveform_visual: true,
-			}),
-			headers: { "content-type": "application/json", "xi-api-key": apiKey },
-			method: "POST",
-		}
+			model_id: PIECE_MODEL_ID,
+			sign_with_c2pa: SIGN_WITH_C2PA,
+			with_waveform_visual: true,
+			// A plan can't go with a prompt, a length or force_instrumental.
+			...(plan
+				? { composition_plan: plan }
+				: {
+						force_instrumental: req.instrumental,
+						music_length_ms: lengthMs,
+						prompt: req.prompt,
+					}),
+		},
+		apiKey
 	);
 	if (!res.ok) {
 		// The body names the refusal (`bad_prompt` …); never the words sent.
@@ -106,9 +113,51 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 		),
 		modelId: PIECE_MODEL_ID,
 		peaks: peaksOf(json.waveform_visual),
-		requestId: res.headers.get("request-id") ?? undefined,
+		requestId:
+			res.headers.get("song-id") ?? res.headers.get("request-id") ?? undefined,
 		songMetadata: songMetadataOf(json.song_metadata),
 	};
+}
+
+const post = (url: string, body: unknown, apiKey: string) =>
+	fetch(url, {
+		body: JSON.stringify(body),
+		headers: { "content-type": "application/json", "xi-api-key": apiKey },
+		method: "POST",
+	});
+
+/**
+ * ElevenLabs' plan for the piece (free, but rate limited), fitted to the
+ * length paid for. Undefined when none comes or it can't be fitted: the
+ * piece is then composed from the prompt, as long as ElevenLabs makes it.
+ */
+async function planFor(
+	req: ComposeRequest,
+	lengthMs: number,
+	apiKey: string
+): Promise<Plan | undefined> {
+	try {
+		const res = await post(
+			`${API}/plan`,
+			{
+				model_id: PIECE_MODEL_ID,
+				music_length_ms: lengthMs,
+				prompt: req.prompt,
+			},
+			apiKey
+		);
+		if (!res.ok) {
+			console.warn(`[pieces] ElevenLabs plan failed: ${res.status}`);
+			return;
+		}
+		const plan = fitPlan(await res.json(), lengthMs, req.instrumental);
+		if (!plan) {
+			console.warn("[pieces] ElevenLabs plan couldn't be fitted");
+		}
+		return plan;
+	} catch (err) {
+		console.warn("[pieces] ElevenLabs plan failed", err);
+	}
 }
 
 type DetailedJson = {

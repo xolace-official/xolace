@@ -4,11 +4,12 @@
  * `composePiece` reaches it only where `usesFakeMusic()` holds (./provider).
  */
 
-import { FIXTURE_DURATION_MS, FIXTURE_MP3_BASE64 } from "./fakeMusic.fixture";
+import { FIXTURE_MP3_BASE64 } from "./fakeMusic.fixture";
 import type { Composed, ComposeRequest } from "./provider";
 
 /** Long enough to see "Being made" on the card, short enough for E2E. */
 const FAKE_DELAY_MS = 6000;
+const MS_PER_S = 1000;
 /** As many bars as `PEAK_COUNT` in ./provider. */
 const FAKE_BARS = 60;
 /** The card's waveform: a gentle swell, the shape of the fixture's chord. */
@@ -25,7 +26,9 @@ export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
 	return {
 		audio,
 		c2pa: false,
-		durationMs: FIXTURE_DURATION_MS,
+		// It stands in for a piece as long as asked, so it costs its price;
+		// the fixture itself is 10 s.
+		durationMs: req.lengthS * MS_PER_S,
 		modelId: "fake",
 		peaks: FAKE_PEAKS,
 		songMetadata: {
