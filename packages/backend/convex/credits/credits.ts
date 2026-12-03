@@ -16,16 +16,20 @@
  * never expiring: no refill, forfeit or clamp ever touches them. What a
  * caller sees as the balance is the total of both.
  *
- * A **hold** sets credits aside for one feature use (today a talk opening)
- * and is recorded as a `talk_charges` row. It takes allotted credits first,
- * then purchased, and may span both: one component charge per bucket on
- * the one row. It is later settled to what was used (allotted first), the
- * rest given back, or released whole. A hold's allotted part from an
- * earlier period doesn't count toward the new allotment, and what it didn't
- * use is forfeited (as any leftover is at the refill, and written as one: a
- * monthly movement of its own, so the talk still reads as what it used),
- * never given back into the new period. Its purchased part never expires: it is charged only what
- * the talk used past the allotted part, and the rest given back.
+ * A **hold** sets credits aside for one feature use. A talk opening's is a
+ * `talk_charges` row; a fixed-price spend's (a piece, #996) is a
+ * `credit_holds` row, whose `kind` names its ledger keys and reason. Either
+ * takes allotted credits first, then purchased, and may span both: one
+ * component charge per bucket on the one row. Holds of every kind add up
+ * against the one balance, with no priority between them. A talk's is later
+ * settled to what was used (allotted first), the rest given back; a
+ * fixed-price hold is completed whole. Either can be released whole. A
+ * hold's allotted part from an earlier period doesn't count toward the new
+ * allotment, and what it didn't use is forfeited (as any leftover is at the
+ * refill, and written as one: a monthly movement of its own, so the hold
+ * still reads as what it used), never given back into the new period. Its
+ * purchased part never expires: it is charged only what was used past the
+ * allotted part, and the rest given back.
  *
  * The ledger outlives account deletion and data wipe (no text, ids and
  * amounts only; the component has no delete). Documented under "Survives
@@ -51,6 +55,8 @@ export const REASON = {
 	monthly: "monthly allotment",
 	pack: "credit pack",
 	packRefunded: "credit pack refunded",
+	/** A piece's fixed-price hold (#996). */
+	piece: "piece",
 	plusEnded: "Plus ended",
 	plusStarted: "Plus started",
 	talk: "talk",
@@ -71,15 +77,27 @@ const ledger = new Credits(components.credits);
 /** Purchased credits (#968). Idempotency keys are per namespace. */
 const purchasedLedger = new Credits(components.credits, "purchased");
 
-// ponytail: a person has one or two open talks at most; 20 is generous.
+// ponytail: a person has one or two open talks, and one piece making, at
+// most; 20 of each is generous.
 const MAX_OPEN_HOLDS = 20;
 // ponytail: refunds still owed from open holds; a second one already flags the profile.
 const MAX_OWING_REFUNDS = 20;
 /** UTC+14: where a month starts first, so no refill of it can be earlier. */
 const EARLIEST_TIMEZONE = "Pacific/Kiritimati";
 
+/** A talk opening's hold, settled to what the talk used. */
+type TalkHold = Doc<"talk_charges">;
+/** A fixed-price hold (#996), completed or released whole. */
+export type FixedHold = Doc<"credit_holds">;
 /** A hold: credits set aside for one feature use, until settled or released. */
-export type Hold = Doc<"talk_charges">;
+export type Hold = TalkHold | FixedHold;
+
+const isFixed = (row: Hold): row is FixedHold => "kind" in row;
+
+/** Each fixed-price kind's ledger reason. */
+const REASON_OF_KIND = {
+	piece: REASON.piece,
+} as const satisfies Record<FixedHold["kind"], string>;
 type ProfileId = Id<"emotional_profiles">;
 type Profile = Doc<"emotional_profiles">;
 
@@ -121,13 +139,23 @@ async function periodAt(ctx: QueryCtx, profile: Profile, now: number) {
 	};
 }
 
-function openHolds(ctx: QueryCtx, profileId: ProfileId) {
-	return ctx.db
-		.query("talk_charges")
-		.withIndex("by_emotionalProfileId", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.take(MAX_OPEN_HOLDS);
+/** Every open hold of the profile's, of every kind. */
+async function openHolds(ctx: QueryCtx, profileId: ProfileId): Promise<Hold[]> {
+	const [talk, fixed] = await Promise.all([
+		ctx.db
+			.query("talk_charges")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.take(MAX_OPEN_HOLDS),
+		ctx.db
+			.query("credit_holds")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.take(MAX_OPEN_HOLDS),
+	]);
+	return [...talk, ...fixed];
 }
 
 /** What a hold set aside from allotted credits; the rest of it is purchased. */
@@ -224,7 +252,7 @@ async function clampToFree(
  * Read-only. `allotted` and `purchased` are the two buckets, `total` their
  * sum, the balance to show and gate on. `period` names the current period (its local first day,
  * "YYYY-MM-01"); `refillsAt` / `refillsOn` are the next refill's instant and
- * local date; `settling` is true while a hold's use has ended but it isn't
+ * local date; `settling` is true while a talk has ended but its hold isn't
  * settled yet.
  */
 export async function readCredits(
@@ -240,7 +268,7 @@ export async function readCredits(
 	const purchased = await purchasedLedger.balance(ctx, { owner: profile._id });
 	// Not the session: every turn patches it, and this would re-run with it.
 	const settling = (await openHolds(ctx, profile._id)).some(
-		(r) => r.endedAt !== undefined
+		(r) => !isFixed(r) && r.endedAt !== undefined
 	);
 	return {
 		allotted: balance + change,
@@ -347,6 +375,51 @@ export async function applyPlusChange(
 }
 
 /**
+ * Reserves `amount` credits, allotted first, then purchased: a charge in
+ * each bucket it takes from, both under `key` (each in its own namespace).
+ * Returns the hold row's charge fields.
+ */
+async function reserveBuckets(
+	ctx: MutationCtx,
+	use: {
+		profileId: ProfileId;
+		amount: number;
+		key: string;
+		reason: string;
+		reference: string;
+	}
+) {
+	const allotted = await ledger.balance(ctx, { owner: use.profileId });
+	const fromAllotted = Math.min(use.amount, allotted);
+	const fromPurchased = use.amount - fromAllotted;
+	const reserve = {
+		key: use.key,
+		owner: use.profileId,
+		reason: use.reason,
+		reference: use.reference,
+	};
+	const allottedCharge =
+		fromAllotted > 0
+			? await ledger.reserve(ctx, { ...reserve, amount: fromAllotted })
+			: null;
+	const purchasedCharge =
+		fromPurchased > 0
+			? await purchasedLedger.reserve(ctx, {
+					...reserve,
+					amount: fromPurchased,
+				})
+			: null;
+	return {
+		chargeId: allottedCharge?.chargeId,
+		...(purchasedCharge && {
+			purchasedChargeId: purchasedCharge.chargeId,
+			purchasedReserved: fromPurchased,
+		}),
+		reserved: use.amount,
+	};
+}
+
+/**
  * Sets `amount` credits aside for one talk opening: allotted credits first,
  * then purchased. The caller refills and sizes it first (`amount` must not
  * exceed the total); the opening's session and key name the hold, so a
@@ -363,49 +436,106 @@ export async function hold(
 		now: number;
 	}
 ) {
-	const allotted = await ledger.balance(ctx, { owner: use.profileId });
-	const fromAllotted = Math.min(use.amount, allotted);
-	const fromPurchased = use.amount - fromAllotted;
-	const reserve = {
+	const charges = await reserveBuckets(ctx, {
+		amount: use.amount,
 		key: `talk:${use.sessionId}:${use.talkKey}:reserve`,
-		owner: use.profileId,
+		profileId: use.profileId,
 		reason: REASON.talk,
 		reference: use.sessionId,
-	};
-	const allottedCharge =
-		fromAllotted > 0
-			? await ledger.reserve(ctx, { ...reserve, amount: fromAllotted })
-			: null;
-	const purchasedCharge =
-		fromPurchased > 0
-			? await purchasedLedger.reserve(ctx, {
-					...reserve,
-					amount: fromPurchased,
-				})
-			: null;
+	});
 	await ctx.db.insert("talk_charges", {
-		chargeId: allottedCharge?.chargeId,
+		...charges,
 		emotionalProfileId: use.profileId,
-		...(purchasedCharge && {
-			purchasedChargeId: purchasedCharge.chargeId,
-			purchasedReserved: fromPurchased,
-		}),
-		reserved: use.amount,
 		sessionId: use.sessionId,
 		startedAt: use.now,
 		talkKey: use.talkKey,
 	});
 }
 
+/** Whether a bucket's charge is still only reserved: true when there is none. */
+async function isPendingCharge(
+	ctx: QueryCtx,
+	bucket: Credits,
+	chargeId: string | undefined
+) {
+	if (chargeId === undefined) {
+		return true;
+	}
+	const charge = await bucket.getCharge(ctx, { chargeId });
+	return charge?.state.kind === "pending";
+}
+
 /**
- * A row from before #604 keeps the session's keys; an opening's own are
- * apart. The step stays last: the activity groups a talk's movements by
- * the key without it.
+ * Sets a fixed price aside for one use of `kind` (#996), allotted credits
+ * first, then purchased, until it is completed (`completeHold`) or released
+ * (`releaseHold`) whole. The caller refills and checks the balance first
+ * (`amount` must not exceed the total). `subject` names the use (a piece's
+ * id): its ledger keys are `<kind>:<subject>:<step>`, its reason the kind's.
+ * One hold per subject, ever: while it is open, holding it again returns it
+ * and sets nothing more aside; once completed or released, holding it again
+ * throws.
  */
-const keyOf = (row: Hold, step: string) =>
-	row.talkKey
+export async function holdFixed(
+	ctx: MutationCtx,
+	use: {
+		profileId: ProfileId;
+		kind: FixedHold["kind"];
+		subject: string;
+		amount: number;
+		now: number;
+	}
+): Promise<Id<"credit_holds">> {
+	const open = await ctx.db
+		.query("credit_holds")
+		.withIndex("by_kind_and_subject", (q) =>
+			q.eq("kind", use.kind).eq("subject", use.subject)
+		)
+		.unique();
+	if (open) {
+		return open._id;
+	}
+	const charges = await reserveBuckets(ctx, {
+		amount: use.amount,
+		key: `${use.kind}:${use.subject}:reserve`,
+		profileId: use.profileId,
+		reason: REASON_OF_KIND[use.kind],
+		reference: use.subject,
+	});
+	// The ledger replays a reserve by its key, so a subject held and settled
+	// before gets its old, settled charge back, setting nothing aside.
+	const pending = await Promise.all([
+		isPendingCharge(ctx, ledger, charges.chargeId),
+		isPendingCharge(ctx, purchasedLedger, charges.purchasedChargeId),
+	]);
+	if (!pending.every(Boolean)) {
+		throw new Error(`${use.kind}:${use.subject} was already held and settled`);
+	}
+	return await ctx.db.insert("credit_holds", {
+		...charges,
+		emotionalProfileId: use.profileId,
+		kind: use.kind,
+		startedAt: use.now,
+		subject: use.subject,
+	});
+}
+
+/**
+ * A hold's ledger key for `step`. A fixed-price hold's is its kind and
+ * subject. A talk row from before #604 keeps the session's keys; an
+ * opening's own are apart. The step stays last: the activity groups a
+ * talk's movements by the key without it.
+ */
+const keyOf = (row: Hold, step: string) => {
+	if (isFixed(row)) {
+		return `${row.kind}:${row.subject}:${step}`;
+	}
+	return row.talkKey
 		? `talk:${row.sessionId}:${row.talkKey}:${step}`
 		: `talk:${row.sessionId}:${step}`;
+};
+
+/** What a hold's ledger movements refer to: the piece, or the talk's session. */
+const referenceOf = (row: Hold) => (isFixed(row) ? row.subject : row.sessionId);
 
 /**
  * A hold gave credits back: if Plus ended while it was open, they mustn't
@@ -433,7 +563,8 @@ async function clampAfterGiveBack(
 
 /**
  * Charges one bucket's part of a hold `charged` of its `reserved` credits
- * and gives the rest back: released whole when nothing was charged.
+ * and gives the rest back: released whole when nothing was charged. Only a
+ * talk is ever charged part of its hold, so the give-back is unused talk.
  */
 async function settlePart(
 	ctx: MutationCtx,
@@ -470,10 +601,10 @@ const chargedOf = (row: Hold, used: number) =>
  * Settles a hold to `used` credits (capped at the hold), allotted first,
  * and deletes it. A hold from an earlier period forfeits the allotted
  * credits it didn't use: given back, then taken as the month's leftover, so
- * the talk's own movements sum to what it used. Its purchased part is
- * charged only what the talk used past the allotted part, the rest given
- * back. Each bucket's calls have their own keys, so a retry
- * after a partial run replays instead of charging twice.
+ * the hold's own movements sum to what it used. Its purchased part is
+ * charged only what was used past the allotted part, the rest given back.
+ * Each bucket's calls have their own keys, so a retry after a partial run
+ * replays instead of charging twice.
  */
 async function finish(
 	ctx: MutationCtx,
@@ -507,14 +638,18 @@ async function finish(
 			key
 		);
 	}
-	await ctx.db.delete("talk_charges", row._id);
+	if (isFixed(row)) {
+		await ctx.db.delete("credit_holds", row._id);
+	} else {
+		await ctx.db.delete("talk_charges", row._id);
+	}
 	if (earlier && unused > 0) {
 		await forfeit(ctx, {
 			amount: unused,
 			key: key("lapsed"),
 			profileId: row.emotionalProfileId,
 			reason: REASON.monthly,
-			reference: row.sessionId,
+			reference: referenceOf(row),
 		});
 	} else if (unused > 0) {
 		await clampAfterGiveBack(ctx, row, periodStart);
@@ -538,7 +673,7 @@ async function finish(
  */
 export async function settleHold(
 	ctx: MutationCtx,
-	row: Hold,
+	row: TalkHold,
 	{ used, now, talkedS = used }: { used: number; now: number; talkedS?: number }
 ) {
 	const { periodStart } = await refill(ctx, row.emotionalProfileId, now);
@@ -557,8 +692,21 @@ export async function settleHold(
 }
 
 /**
- * Gives a whole hold back, except an allotted part from an earlier period:
- * that leftover is forfeited, as any is at the refill.
+ * Charges a fixed-price hold its whole price (#996), allotted first, and
+ * deletes it. Refills first. Records no talk usage: it isn't talk.
+ */
+export async function completeHold(
+	ctx: MutationCtx,
+	row: FixedHold,
+	now: number
+) {
+	const { periodStart } = await refill(ctx, row.emotionalProfileId, now);
+	await finish(ctx, row, row.reserved, periodStart);
+}
+
+/**
+ * Gives a whole hold of any kind back, except an allotted part from an
+ * earlier period: that leftover is forfeited, as any is at the refill.
  * Doesn't refill: a caller that should (the sweep) calls `refill` first.
  */
 export async function releaseHold(ctx: MutationCtx, row: Hold, now: number) {

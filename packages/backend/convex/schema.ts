@@ -601,6 +601,29 @@ export default defineSchema({
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
 		.index("by_requestId", ["requestId"]),
 
+	// An open fixed-price hold of credits for a spend that isn't talk (#996):
+	// a piece. Held whole, then completed or released whole; gone after either.
+	// Talk's holds stay in `talk_charges`. The ledger itself lives in the
+	// credits component (convex/credits/credits.ts).
+	credit_holds: defineTable({
+		// The allotted credits' charge. Absent when the hold took only
+		// purchased credits.
+		chargeId: v.optional(v.string()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// What it was held for: names its ledger keys and reason.
+		kind: v.literal("piece"),
+		// The purchased credits' charge and how much of `reserved` it holds:
+		// allotted credits go first. Absent on holds within the allotted credits.
+		purchasedChargeId: v.optional(v.string()),
+		purchasedReserved: v.optional(v.number()),
+		reserved: v.number(), // credits, both buckets together
+		startedAt: v.number(),
+		// The one use of `kind` it's for (a piece's id): one hold each.
+		subject: v.string(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_kind_and_subject", ["kind", "subject"]),
+
 	// RevenueCat pack webhook events already handled (#968), by RevenueCat's
 	// event id, which its retries reuse: a redelivery is acknowledged without
 	// asking RevenueCat again. Only pack purchases are recorded.
