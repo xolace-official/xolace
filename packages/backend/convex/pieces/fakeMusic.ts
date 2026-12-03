@@ -18,8 +18,17 @@ const FAKE_PEAKS = Array.from(
 	(_, i) => 0.3 + 0.25 * Math.sin(i / 4) ** 2 + 0.15 * Math.sin(i / 1.3) ** 2
 );
 
+/**
+ * Words carrying this make the fake fail like an ElevenLabs error (#998),
+ * so dev and E2E can see a failed card. Only the fake reads it.
+ */
+export const FAKE_FAIL_MARKER = "fake:fail";
+
 export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
 	await new Promise((resolve) => setTimeout(resolve, FAKE_DELAY_MS));
+	if (req.prompt.includes(FAKE_FAIL_MARKER)) {
+		throw new Error("[pieces] fake provider failed on request");
+	}
 	const audio = Uint8Array.from(atob(FIXTURE_MP3_BASE64), (c) =>
 		c.charCodeAt(0)
 	);
