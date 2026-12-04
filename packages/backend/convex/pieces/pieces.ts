@@ -22,6 +22,8 @@ const pieceCard = v.object({
 	_id: v.id("pieces"),
 	description: v.string(),
 	durationMs: v.optional(v.number()),
+	/** Sung pieces have lyrics (#1000); the card says which it is. */
+	instrumental: v.boolean(),
 	lengthS: v.number(),
 	peaks: v.optional(v.array(v.number())),
 	price: v.number(),
@@ -37,6 +39,7 @@ const cardOf = (p: PieceRow, state: "waiting" | "making" | "ready") => ({
 	_id: p._id,
 	description: p.description,
 	durationMs: p.durationMs,
+	instrumental: p.instrumental,
 	lengthS: p.lengthS,
 	peaks: p.peaks,
 	price: p.price,

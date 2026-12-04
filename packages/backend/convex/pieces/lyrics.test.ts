@@ -207,6 +207,8 @@ describe("making a piece with lyrics (#1000)", () => {
 			],
 		});
 		expect(await total(user)).toBe(FREE - 200);
+		const [card] = await user.t.query(api.pieces.pieces.mine, {});
+		expect(card).toMatchObject({ instrumental: false, state: "ready" });
 	});
 
 	it("makes blank lyrics an instrumental, with no lyrics kept", async () => {
