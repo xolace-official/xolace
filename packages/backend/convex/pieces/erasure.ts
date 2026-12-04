@@ -7,7 +7,7 @@
  * from before.
  */
 import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { type MutationCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { refill, releaseHold } from "../credits/credits";
@@ -26,11 +26,13 @@ export const PIECE_ERASE_BATCH = 25;
 
 /**
  * One batch of the maker's pieces, each with its audio, then, once none are
- * left, any piece hold still open. A piece still waiting or being made is
- * never made: its whole hold goes back, anything already uploaded under its
- * key goes, and a making job that finishes later finds no row, so it
- * charges nothing and deletes what it stored (`making.settle`). A waiting
- * piece's minutes go back too; one being made keeps them counted toward the
+ * left, any piece hold still open. A piece still waiting or being made goes
+ * first, ahead of older ones, so it is never made: its whole hold goes
+ * back, anything already uploaded under its key goes, and a making job that
+ * finishes later finds no row, so it charges nothing and deletes what it
+ * stored (`making.settle`). Taken in a later pass, its job could settle in
+ * between and charge for a piece the drain then deletes. A waiting piece's
+ * minutes go back too; one being made keeps them counted toward the
  * month's ceiling, since ElevenLabs may already be making it. True when a
  * batch was full.
  */
@@ -39,36 +41,28 @@ export async function drainPieces(
 	profileId: ProfileId
 ): Promise<boolean> {
 	const now = Date.now();
-	const pieces = await ctx.db
-		.query("pieces")
-		.withIndex("by_emotionalProfileId_and_requestedAt", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.take(PIECE_ERASE_BATCH);
-	let freed = false;
-	for (const piece of pieces) {
-		const onItsWay = piece.state === "waiting" || piece.state === "making";
-		if (onItsWay) {
-			await releasePieceHold(ctx, piece.holdId, now);
-			freed = true;
-		}
-		if (piece.state === "waiting") {
-			await giveBackPiece(ctx, piece);
-		}
-		// A failed or refused piece's audio went when it did; one on its way
-		// may have some already, under the key it would be kept at.
-		const audioKey = piece.audioKey ?? (onItsWay && audioKeyOf(piece._id));
-		if (audioKey) {
-			await r2.deleteObject(ctx, audioKey);
-		}
-		await ctx.db.delete("pieces", piece._id);
+	const onTheirWay = await piecesOnTheirWay(ctx, profileId);
+	for (const piece of onTheirWay) {
+		await erasePiece(ctx, piece, now);
 	}
 	// Its slot goes to the next maker's waiting piece, as the stuck-piece
 	// sweep does.
-	if (freed) {
+	if (onTheirWay.length > 0) {
 		await startNext(ctx, now);
 	}
-	if (pieces.length === PIECE_ERASE_BATCH) {
+	const rest =
+		onTheirWay.length < PIECE_ERASE_BATCH
+			? await ctx.db
+					.query("pieces")
+					.withIndex("by_emotionalProfileId_and_requestedAt", (q) =>
+						q.eq("emotionalProfileId", profileId)
+					)
+					.take(PIECE_ERASE_BATCH - onTheirWay.length)
+			: [];
+	for (const piece of rest) {
+		await erasePiece(ctx, piece, now);
+	}
+	if (onTheirWay.length + rest.length === PIECE_ERASE_BATCH) {
 		return true;
 	}
 	// With every piece gone, a hold still open has no piece on its way (the
@@ -84,6 +78,40 @@ export async function drainPieces(
 		await releaseHold(ctx, hold, now);
 	}
 	return holds.length === PIECE_ERASE_BATCH;
+}
+
+/** The maker's pieces still waiting or being made, at most one batch. */
+async function piecesOnTheirWay(ctx: MutationCtx, profileId: ProfileId) {
+	const pieces: Doc<"pieces">[] = [];
+	for (const state of ["waiting", "making"] as const) {
+		pieces.push(
+			...(await ctx.db
+				.query("pieces")
+				.withIndex("by_emotionalProfileId_and_state", (q) =>
+					q.eq("emotionalProfileId", profileId).eq("state", state)
+				)
+				.take(PIECE_ERASE_BATCH - pieces.length))
+		);
+	}
+	return pieces;
+}
+
+/** One piece and its audio; one on its way gives its hold back first. */
+async function erasePiece(ctx: MutationCtx, piece: Doc<"pieces">, now: number) {
+	const onItsWay = piece.state === "waiting" || piece.state === "making";
+	if (onItsWay) {
+		await releasePieceHold(ctx, piece.holdId, now);
+	}
+	if (piece.state === "waiting") {
+		await giveBackPiece(ctx, piece);
+	}
+	// A failed or refused piece's audio went when it did; one on its way
+	// may have some already, under the key it would be kept at.
+	const audioKey = piece.audioKey ?? (onItsWay && audioKeyOf(piece._id));
+	if (audioKey) {
+		await r2.deleteObject(ctx, audioKey);
+	}
+	await ctx.db.delete("pieces", piece._id);
 }
 
 /**

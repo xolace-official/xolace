@@ -277,17 +277,25 @@ describe("a data wipe (#1008)", () => {
 		expect(await monthSeconds(user)).toBe(0);
 	});
 
-	it("keeps a piece on its way, and its hold, until the drain reaches it", async () => {
+	it("takes a piece on its way first, ahead of older pieces, so its making can't charge between passes", async () => {
 		const user = await maker();
 		const pieceId = await started(user);
-		// Older than it, so a pass takes them first.
+		// A full batch of older pieces, which oldest-first would take instead.
 		await seedReady(user, PIECE_ERASE_BATCH);
 
 		const more = await user.root.run((ctx) => drainPieces(ctx, user.profileId));
 
 		expect(more).toBe(true);
-		expect((await row(user, pieceId))?.state).toBe("making");
-		expect(await openHolds(user)).toHaveLength(1);
+		expect(await row(user, pieceId)).toBeNull();
+		expect(await openHolds(user)).toEqual([]);
+		expect(await total(user)).toBe(FREE);
+		// The rest of the batch was the oldest pieces.
+		expect(await piecesOf(user)).toHaveLength(1);
+
+		// Its making comes back between passes: nothing is charged.
+		await makeAll(user);
+		expect(await total(user)).toBe(FREE);
+		expect(await row(user, pieceId)).toBeNull();
 	});
 
 	it("gives a piece still being made its credits back, and its making writes nothing back; its minutes stay counted, as ElevenLabs may be making it", async () => {
