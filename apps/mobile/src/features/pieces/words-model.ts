@@ -20,7 +20,7 @@ export type CardWords = {
 };
 
 /** The length the composer starts at: 1 min for an instrumental (#995 story 18). */
-export const DEFAULT_LENGTH_S = 60;
+const DEFAULT_LENGTH_S = 60;
 /** With lyrics, 2 min (#982), until the maker picks a length. */
 const SUNG_LENGTH_S = 120;
 
