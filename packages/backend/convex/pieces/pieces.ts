@@ -8,6 +8,7 @@ import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
 import { ERROR_CODES, PIECE_TITLE_MAX_CHARS } from "../lib/shared";
+import { countRemoval } from "./limits";
 import {
 	pieceRefusalValidator,
 	pieceSectionsValidator,
@@ -213,7 +214,8 @@ export const rename = mutation({
 
 /**
  * Deletes a maker's ready piece for good (#1007), after the app asked once:
- * the row and its audio in R2. No credits come back, and its credit
+ * the row and its audio in R2. No credits come back, it still counts toward
+ * the day's ten, and its credit
  * activity line stays, no longer linking here. A piece Make again made
  * from it keeps going. Anyone else's piece, or one not ready yet, is left
  * as it is (a failed or refused card goes by `dismiss`).
@@ -227,6 +229,13 @@ export const remove = mutation({
 				await r2.deleteObject(ctx, piece.audioKey);
 			}
 			await ctx.db.delete("pieces", pieceId);
+			const profile = await ctx.db.get(
+				"emotional_profiles",
+				piece.emotionalProfileId
+			);
+			if (profile) {
+				await countRemoval(ctx, profile, piece.requestedAt, Date.now());
+			}
 		}
 		return null;
 	},

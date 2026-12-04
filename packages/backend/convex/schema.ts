@@ -2516,13 +2516,22 @@ export default defineSchema({
 		seconds: v.number(),
 	}).index("by_month", ["month"]),
 
-	// Refused words per UTC day by kind (#999), for staff's refusal counts
-	// (#1004). Counts only: never the words, the maker or the piece.
 	piece_refusal_days: defineTable({
 		count: v.number(),
 		day: v.string(),
 		kind: pieceRefusalKindValidator,
 	}).index("by_day_and_kind", ["day", "kind"]),
+
+	// Refused words per UTC day by kind (#999), for staff's refusal counts
+	// (#1004). Counts only: never the words, the maker or the piece.
+	// Ready pieces a maker deleted on the local day they were made (#1007),
+	// still counted toward that day's ten: deleting a piece never frees a
+	// slot. One row per maker, for the last day they deleted one.
+	piece_removals: defineTable({
+		count: v.number(),
+		day: v.string(),
+		emotionalProfileId: v.id("emotional_profiles"),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
 
 	// Staff's settings for Make (#1003): the switch that pauses it for
 	// everyone, and the monthly ceiling in minutes. One row each, absent

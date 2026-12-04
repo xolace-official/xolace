@@ -181,6 +181,26 @@ describe("ten pieces a day (#1002)", () => {
 		expect(await generate(user)).toEqual({ outcome: "limit" });
 	});
 
+	it("keeps counting a piece the maker deleted, so deleting never frees a slot", async () => {
+		const user = await maker(500);
+		await makeMany(user, 10);
+		const [newest] = await thread(user);
+		await user.t.mutation(api.pieces.pieces.remove, { pieceId: newest._id });
+		expect(await generate(user)).toEqual({ outcome: "limit" });
+	});
+
+	it("counts a deleted piece only on the day it was made", async () => {
+		const user = await maker(500);
+		await makeMany(user, 1);
+		vi.setSystemTime(MID_OCT + 24 * HOUR);
+		const [yesterdays] = await thread(user);
+		await user.t.mutation(api.pieces.pieces.remove, {
+			pieceId: yesterdays._id,
+		});
+		await makeMany(user, 10);
+		expect(await generate(user)).toEqual({ outcome: "limit" });
+	});
+
 	it("starts one piece when two taps race for the tenth slot", async () => {
 		const user = await maker(500);
 		await makeMany(user, 9);

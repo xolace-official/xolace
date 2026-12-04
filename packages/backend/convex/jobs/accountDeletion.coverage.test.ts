@@ -65,6 +65,7 @@ const ERASED: Record<string, string> = {
 	notification_log: "jobs/accountDeletionSteps.ts",
 	outreach: "outreach/erasure.ts",
 	paths: "lib/sessionCascade.ts",
+	piece_removals: "pieces/erasure.ts",
 	// With their audio in R2 (#1008).
 	pieces: "pieces/erasure.ts",
 	preferences: "jobs/accountDeletionFinalize.ts",

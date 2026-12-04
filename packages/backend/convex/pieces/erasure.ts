@@ -26,7 +26,7 @@ export const PIECE_ERASE_BATCH = 25;
 
 /**
  * One batch of the maker's pieces, each with its audio, then, once none are
- * left, any piece hold still open. A piece still waiting or being made goes
+ * left, any piece hold still open and the count of pieces deleted today. A piece still waiting or being made goes
  * first, ahead of older ones, so it is never made: its whole hold goes
  * back, anything already uploaded under its key goes, and a making job that
  * finishes later finds no row, so it charges nothing and deletes what it
@@ -77,7 +77,20 @@ export async function drainPieces(
 		await refill(ctx, profileId, now);
 		await releaseHold(ctx, hold, now);
 	}
-	return holds.length === PIECE_ERASE_BATCH;
+	if (holds.length === PIECE_ERASE_BATCH) {
+		return true;
+	}
+	// The count of today's deleted pieces (#1007): one row at most.
+	const removals = await ctx.db
+		.query("piece_removals")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.unique();
+	if (removals) {
+		await ctx.db.delete("piece_removals", removals._id);
+	}
+	return false;
 }
 
 /** The maker's pieces still waiting or being made, at most one batch. */
