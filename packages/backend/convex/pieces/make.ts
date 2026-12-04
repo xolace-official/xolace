@@ -9,14 +9,9 @@
 import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import {
-	action,
-	internalMutation,
-	type MutationCtx,
-	type QueryCtx,
-} from "../_generated/server";
+import { action, internalMutation, type QueryCtx } from "../_generated/server";
 import { checkPieceWords } from "../ai/pieces/check";
-import { CRISIS_RESOURCES, type TalkPeak } from "../ai/safeguard";
+import { CRISIS_RESOURCES } from "../ai/safeguard";
 import { holdFixed, readCredits, refill } from "../credits/credits";
 import { raiseEscalation } from "../escalation/events";
 import { requireAuth } from "../lib/auth";
@@ -156,26 +151,6 @@ export const gate = internalMutation({
 });
 
 /**
- * A maker's words read as a crisis: one `"piece"` escalation a day, with
- * the check's trigger as evidence and never the words.
- */
-export async function escalatePiece(
-	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">,
-	peak?: TalkPeak
-) {
-	await raiseEscalation(ctx, {
-		actionTaken: "crisis_line_presented",
-		emotionalProfileId: profileId,
-		resourcesPresented: CRISIS_RESOURCES,
-		source: "piece",
-		triggerConfidence: peak?.triggerConfidence ?? 0,
-		triggerEvidence: peak?.triggerEvidence ?? "piece check: crisis",
-		triggerType: peak?.triggerType ?? "implicit_risk_language",
-	});
-}
-
-/**
  * Words that won't become a piece (#999): counted by kind for staff, and
  * a crisis raises one `"piece"` escalation a day, with the check's trigger
  * as evidence and never the words. Nothing else is written.
@@ -194,7 +169,15 @@ export const turnAway = internalMutation({
 		const now = Date.now();
 		await countRefusal(ctx, kind, now);
 		if (kind === "crisis") {
-			await escalatePiece(ctx, profile._id, peak);
+			await raiseEscalation(ctx, {
+				actionTaken: "crisis_line_presented",
+				emotionalProfileId: profile._id,
+				resourcesPresented: CRISIS_RESOURCES,
+				source: "piece",
+				triggerConfidence: peak?.triggerConfidence ?? 0,
+				triggerEvidence: peak?.triggerEvidence ?? "piece check: crisis",
+				triggerType: peak?.triggerType ?? "implicit_risk_language",
+			});
 		}
 		return null;
 	},

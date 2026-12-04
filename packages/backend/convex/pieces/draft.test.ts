@@ -6,7 +6,8 @@
  * model failure loses the maker's words instead of keeping them; lyrics are
  * drafted from words that read as a crisis or that the safeguard rejects,
  * or before the description is checked; a crisis raises no escalation, or
- * one carrying the words; drafting runs past the day's limit.
+ * one carrying the words; words turned away while drafting are left out of
+ * staff's refusal counts; drafting runs past the day's limit.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -20,6 +21,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { refusalsOn, utcDayOf } from "./refusals";
 
 const check = vi.hoisted(() => ({
 	result: { kind: "pass" } as PieceWordsCheck,
@@ -112,6 +114,9 @@ const escalationsOf = (user: SeededUser) =>
 			)
 			.collect()
 	);
+
+const refusals = (user: SeededUser) =>
+	user.root.run((ctx) => refusalsOn(ctx, utcDayOf(Date.now())));
 
 describe("Draft for me: a description (#1000)", () => {
 	it("hands back a draft, for free, keeping nothing", async () => {
@@ -206,6 +211,7 @@ describe("Draft for me: lyrics (#1000)", () => {
 			triggerType: "explicit_crisis_language",
 		});
 		expect(JSON.stringify(event)).not.toContain("guitar");
+		expect(await refusals(user)).toEqual({ crisis: 1 });
 		await nothingKept(user);
 	});
 
@@ -215,6 +221,7 @@ describe("Draft for me: lyrics (#1000)", () => {
 		expect(await draftLyrics(user)).toEqual({ outcome: "refused" });
 		expect(model.asked).toEqual([]);
 		expect(await escalationsOf(user)).toEqual([]);
+		expect(await refusals(user)).toEqual({ content: 1 });
 	});
 
 	it("keeps the maker's words when the check can't run or the model fails", async () => {
@@ -222,6 +229,7 @@ describe("Draft for me: lyrics (#1000)", () => {
 		check.result = { kind: "unavailable" };
 		expect(await draftLyrics(user)).toEqual({ outcome: "kept" });
 		expect(model.asked).toEqual([]);
+		expect(await refusals(user)).toEqual({ unavailable: 1 });
 		check.result = { kind: "pass" };
 		model.reply = null;
 		expect(await draftLyrics(user)).toEqual({ outcome: "kept" });

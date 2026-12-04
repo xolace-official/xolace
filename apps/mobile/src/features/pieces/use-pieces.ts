@@ -94,12 +94,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 						})
 					: await draftDescription({ description });
 			if (result.outcome === "drafted") {
-				setWordsState((w) => ({
-					...w,
-					...(what === "lyrics"
-						? { lyrics: result.text }
-						: { description: result.text }),
-				}));
+				setWordsState((w) => ({ ...w, [what]: result.text }));
 			}
 			setLine(draftNotice(result));
 			setCare(result.outcome === "crisis");

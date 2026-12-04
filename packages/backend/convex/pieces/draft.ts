@@ -4,7 +4,9 @@
  * held and nothing is stored. Any failure hands back `kept`, and the
  * maker's words stay as they were. Lyrics are drafted only from words
  * that pass the words check (#999): a song shouldn't be written around a
- * crisis or around words Xolace wouldn't make a piece from.
+ * crisis or around words Xolace wouldn't make a piece from. Words turned
+ * away here are turned away as generate would: counted for staff, and a
+ * crisis raises the escalation.
  */
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -17,9 +19,7 @@ import {
 	PIECE_LENGTHS_S,
 	PIECE_LYRICS_MAX_CHARS,
 } from "../lib/shared";
-import { talkPeakValidator } from "../lib/validators";
 import { spendDraft } from "./limits";
-import { escalatePiece } from "./make";
 
 /**
  * What a draft did. `drafted`: the text to put in the field. `kept`: no
@@ -42,6 +42,12 @@ const lyricsResult = v.union(
 
 const KEPT = { outcome: "kept" } as const;
 const SPENT = { outcome: "spent" } as const;
+/** What the app hears when the words check turns the lyrics draft away. */
+const TURNED_AWAY = {
+	content: { outcome: "refused" },
+	crisis: { outcome: "crisis" },
+	unavailable: KEPT,
+} as const;
 
 function invalid(): never {
 	throw new ConvexError({
@@ -58,17 +64,6 @@ export const spend = internalMutation({
 		return await spendDraft(ctx, profile, Date.now());
 	},
 	returns: v.boolean(),
-});
-
-/** Words that read as a crisis: the escalation, and nothing else written. */
-export const escalate = internalMutation({
-	args: { peak: v.optional(talkPeakValidator) },
-	handler: async (ctx, { peak }) => {
-		const { profile } = await requireAuth(ctx);
-		await escalatePiece(ctx, profile._id, peak);
-		return null;
-	},
-	returns: v.null(),
 });
 
 /** A description of the music, from the maker's description, or from nothing. */
@@ -118,17 +113,12 @@ export const lyrics = action({
 		const check = await checkPieceWords(
 			lyrics ? [description, lyrics] : [description]
 		);
-		if (check.kind === "crisis") {
-			await ctx.runMutation(internal.pieces.draft.escalate, {
-				...(check.peak && { peak: check.peak }),
+		if (check.kind !== "pass") {
+			await ctx.runMutation(internal.pieces.make.turnAway, {
+				kind: check.kind,
+				...(check.kind === "crisis" && check.peak && { peak: check.peak }),
 			});
-			return { outcome: "crisis" as const };
-		}
-		if (check.kind === "content") {
-			return { outcome: "refused" as const };
-		}
-		if (check.kind === "unavailable") {
-			return KEPT;
+			return TURNED_AWAY[check.kind];
 		}
 		const text = await draftLyrics({
 			description,

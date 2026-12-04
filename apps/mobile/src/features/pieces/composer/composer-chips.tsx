@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { cn } from "@/lib/cn";
 import { playSoftPress } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
@@ -31,7 +32,10 @@ function Chip({
 		<PressScale
 			accessibilityLabel={label}
 			accessibilityState={{ disabled, selected: on }}
-			className={`flex-row items-center gap-1.5 rounded-full px-3 py-1.5 ${on ? "bg-accent" : "bg-surface-secondary"}`}
+			className={cn(
+				"flex-row items-center gap-1.5 rounded-full px-3 py-1.5",
+				on ? "bg-accent" : "bg-surface-secondary"
+			)}
 			disabled={disabled}
 			haptic={playSoftPress}
 			onPress={onPress}

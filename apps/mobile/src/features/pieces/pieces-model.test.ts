@@ -102,6 +102,7 @@ describe("canMake", () => {
 		["Make paused (#1003)", { paused: true }],
 		["Lyrics on with none written (#1000)", { lyrics: "  ", lyricsOn: true }],
 		["too many lyrics (#1000)", { lyrics: "a".repeat(3001), lyricsOn: true }],
+		["a draft on its way (#1000)", { drafting: true }],
 	])("not with %s", (_, change) => {
 		expect(canMake({ ...ready, ...change })).toBe(false);
 	});

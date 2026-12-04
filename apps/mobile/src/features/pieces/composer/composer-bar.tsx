@@ -30,6 +30,7 @@ export function ComposerBar() {
 	const ready = canMake({
 		busy: isBusy(state.pieces),
 		description,
+		drafting: state.drafting,
 		lengthS,
 		lyrics,
 		lyricsOn,

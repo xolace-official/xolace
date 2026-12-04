@@ -108,6 +108,8 @@ export type Draft = {
 	/** The maker's lyrics, sent only with Lyrics on (#1000). */
 	lyrics?: string;
 	lyricsOn?: boolean;
+	/** Draft for me is writing into the fields (#1000). */
+	drafting?: boolean;
 };
 
 export function canMake({
@@ -120,6 +122,7 @@ export function canMake({
 	paused = false,
 	lyrics = "",
 	lyricsOn = false,
+	drafting = false,
 }: Draft) {
 	const words = description.trim();
 	const sung = lyrics.trim();
@@ -132,6 +135,7 @@ export function canMake({
 		priceToSend(lengthS, quoted) <= total &&
 		!busy &&
 		!sending &&
+		!drafting &&
 		!paused
 	);
 }
