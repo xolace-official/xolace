@@ -20,10 +20,19 @@ export function PieceCard({ piece }: { piece: Piece }) {
 			<View className="flex-row items-center gap-3">
 				<PieceCover id={piece._id} making={!ready} size={COVER} />
 				<View className="flex-1 gap-0.5">
-					<AppText numberOfLines={1} variant="body" weight="semibold">
+					<AppText
+						numberOfLines={1}
+						testID="piece-title"
+						variant="body"
+						weight="semibold"
+					>
 						{piece.title ?? piece.description}
 					</AppText>
-					<AppText color="subtle" variant="caption">
+					<AppText
+						color="subtle"
+						testID={ready ? "piece-status-ready" : "piece-status-wait"}
+						variant="caption"
+					>
 						{statusLine(piece)}
 					</AppText>
 				</View>

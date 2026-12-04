@@ -108,6 +108,7 @@ function PlayButton({
 			accessibilityRole="button"
 			hitSlop={10}
 			onPress={onPress}
+			testID={playing ? "piece-pause" : "piece-play"}
 		>
 			<Icon color={ink} name={playing ? PAUSE : PLAY} size={GLYPH} />
 		</PressScale>

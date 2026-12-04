@@ -17,6 +17,7 @@ export function MakePill() {
 			accessibilityRole="button"
 			className="mb-3 h-12 flex-row items-center justify-center gap-2"
 			onPress={actions.openComposer}
+			testID="make-pill"
 		>
 			<Icon color={page} name={{ android: "add", ios: "plus" }} size={GLYPH} />
 			<AppText color="background" variant="callout" weight="semibold">
