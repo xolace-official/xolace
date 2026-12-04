@@ -229,7 +229,10 @@ export function parseDetailed(
 			// The part's own trailing CRLF belongs to the delimiter.
 			const bodyEnd = text[end - 1] === "\r" ? end - 1 : end;
 			if (headers.includes("application/json")) {
-				json = JSON.parse(text.slice(bodyStart, bodyEnd));
+				// The offsets are bytes; the JSON itself is UTF-8 (titles like "Café").
+				json = JSON.parse(
+					new TextDecoder().decode(body.slice(bodyStart, bodyEnd))
+				);
 			} else if (headers.includes("audio/")) {
 				audio = body.slice(bodyStart, bodyEnd);
 			}
