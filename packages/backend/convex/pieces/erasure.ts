@@ -25,12 +25,14 @@ type ProfileId = Id<"emotional_profiles">;
 export const PIECE_ERASE_BATCH = 25;
 
 /**
- * One batch of the maker's pieces, each with its audio, then any piece hold
- * still open. A piece still waiting or being made is never made: its whole
- * hold and the month's minutes go back, anything already uploaded under its
- * key goes, and a making job that finishes later finds no row, so it charges
- * nothing and deletes what it stored (`making.settle`). True when a batch
- * was full.
+ * One batch of the maker's pieces, each with its audio, then, once none are
+ * left, any piece hold still open. A piece still waiting or being made is
+ * never made: its whole hold goes back, anything already uploaded under its
+ * key goes, and a making job that finishes later finds no row, so it
+ * charges nothing and deletes what it stored (`making.settle`). A waiting
+ * piece's minutes go back too; one being made keeps them counted toward the
+ * month's ceiling, since ElevenLabs may already be making it. True when a
+ * batch was full.
  */
 export async function drainPieces(
 	ctx: MutationCtx,
@@ -48,16 +50,29 @@ export async function drainPieces(
 		const onItsWay = piece.state === "waiting" || piece.state === "making";
 		if (onItsWay) {
 			await releasePieceHold(ctx, piece.holdId, now);
-			await giveBackPiece(ctx, piece);
 			freed = true;
 		}
-		// A failed or refused piece's audio went when it did.
-		if (piece.audioKey ?? onItsWay) {
-			await r2.deleteObject(ctx, piece.audioKey ?? audioKeyOf(piece._id));
+		if (piece.state === "waiting") {
+			await giveBackPiece(ctx, piece);
+		}
+		// A failed or refused piece's audio went when it did; one on its way
+		// may have some already, under the key it would be kept at.
+		const audioKey = piece.audioKey ?? (onItsWay && audioKeyOf(piece._id));
+		if (audioKey) {
+			await r2.deleteObject(ctx, audioKey);
 		}
 		await ctx.db.delete("pieces", piece._id);
 	}
-	// A hold its piece no longer points at (the sweep's case): released whole.
+	// Its slot goes to the next maker's waiting piece, as the stuck-piece
+	// sweep does.
+	if (freed) {
+		await startNext(ctx, now);
+	}
+	if (pieces.length === PIECE_ERASE_BATCH) {
+		return true;
+	}
+	// With every piece gone, a hold still open has no piece on its way (the
+	// sweep's case, or one left mid-flight): released whole.
 	const holds = await ctx.db
 		.query("credit_holds")
 		.withIndex("by_emotionalProfileId", (q) =>
@@ -68,13 +83,7 @@ export async function drainPieces(
 		await refill(ctx, profileId, now);
 		await releaseHold(ctx, hold, now);
 	}
-	// Their slot goes to the next maker's waiting piece.
-	if (freed) {
-		await startNext(ctx, now);
-	}
-	return (
-		pieces.length === PIECE_ERASE_BATCH || holds.length === PIECE_ERASE_BATCH
-	);
+	return holds.length === PIECE_ERASE_BATCH;
 }
 
 /**

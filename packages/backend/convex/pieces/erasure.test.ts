@@ -23,7 +23,8 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { PIECE_ERASE_BATCH } from "./erasure";
+import { drainPieces, PIECE_ERASE_BATCH } from "./erasure";
+import { MAKING_SLOTS } from "./queue";
 
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
@@ -180,6 +181,28 @@ const openHolds = (user: SeededUser) =>
 			.collect()
 	);
 
+const SEEDED_BEFORE_MS = 1000;
+
+/** Every making slot taken by someone else's pieces, so the next one waits. */
+const fillSlots = (user: SeededUser) =>
+	user.root.run(async (ctx) => {
+		for (let i = 0; i < MAKING_SLOTS; i++) {
+			await ctx.db.insert("pieces", {
+				description: DESCRIPTION,
+				emotionalProfileId: user.profileId,
+				instrumental: true,
+				lengthS: 60,
+				makingAt: MID_OCT,
+				modelId: "music_v2_5",
+				origin: "make",
+				price: 100,
+				requestedAt: MID_OCT,
+				requestId: `slot-${i}`,
+				state: "making",
+			});
+		}
+	});
+
 /** Requested seconds held or charged this UTC month, for the ceiling. */
 const monthSeconds = (user: SeededUser) =>
 	user.root.run(
@@ -192,7 +215,10 @@ const monthSeconds = (user: SeededUser) =>
 			)?.seconds ?? 0
 	);
 
-/** Ready pieces with audio, written straight in: past the daily cap. */
+/**
+ * Ready pieces with audio, written straight in: past the daily cap, and
+ * asked for before anything the test starts.
+ */
 async function seedReady(user: SeededUser, count: number) {
 	await user.root.run(async (ctx) => {
 		for (let i = 0; i < count; i++) {
@@ -205,7 +231,7 @@ async function seedReady(user: SeededUser, count: number) {
 				origin: "make",
 				price: 100,
 				readyAt: MID_OCT,
-				requestedAt: MID_OCT + i,
+				requestedAt: MID_OCT - SEEDED_BEFORE_MS * (count - i),
 				requestId: `seed-${i}`,
 				state: "ready",
 			});
@@ -236,7 +262,35 @@ describe("a data wipe (#1008)", () => {
 		expect(await user.t.query(api.pieces.pieces.mine, {})).toEqual([]);
 	});
 
-	it("gives a piece still being made its credits and the month's minutes back, and its making writes nothing back", async () => {
+	it("gives a waiting piece its credits and the month's minutes back", async () => {
+		const user = await maker(1);
+		await fillSlots(await maker(2, user.root));
+		const pieceId = await started(user, 120);
+		expect((await row(user, pieceId))?.state).toBe("waiting");
+		expect(await total(user)).toBe(FREE - 200);
+
+		await wipe(user);
+
+		expect(await row(user, pieceId)).toBeNull();
+		expect(await total(user)).toBe(FREE);
+		expect(await openHolds(user)).toEqual([]);
+		expect(await monthSeconds(user)).toBe(0);
+	});
+
+	it("keeps a piece on its way, and its hold, until the drain reaches it", async () => {
+		const user = await maker();
+		const pieceId = await started(user);
+		// Older than it, so a pass takes them first.
+		await seedReady(user, PIECE_ERASE_BATCH);
+
+		const more = await user.root.run((ctx) => drainPieces(ctx, user.profileId));
+
+		expect(more).toBe(true);
+		expect((await row(user, pieceId))?.state).toBe("making");
+		expect(await openHolds(user)).toHaveLength(1);
+	});
+
+	it("gives a piece still being made its credits back, and its making writes nothing back; its minutes stay counted, as ElevenLabs may be making it", async () => {
 		const user = await maker();
 		const pieceId = await started(user, 120);
 		expect(await total(user)).toBe(FREE - 200);
@@ -247,7 +301,7 @@ describe("a data wipe (#1008)", () => {
 		});
 		expect(await row(user, pieceId)).toBeNull();
 		expect(await total(user)).toBe(FREE);
-		expect(await monthSeconds(user)).toBe(0);
+		expect(await monthSeconds(user)).toBe(120);
 
 		await makeAll(user);
 		expect(await row(user, pieceId)).toBeNull();
@@ -331,8 +385,8 @@ describe("account deletion (#1008)", () => {
 		expect(await row(user, making)).toBeNull();
 		expect(await piecesOf(user)).toEqual([]);
 		expect(await openHolds(user)).toEqual([]);
-		// The two ready pieces' minutes stay counted; the unmade one's go back.
-		expect(await monthSeconds(user)).toBe(120);
+		// Two ready pieces and one being made, which ElevenLabs may be billing.
+		expect(await monthSeconds(user)).toBe(180);
 		expect((await row(other, theirs))?.state).toBe("ready");
 		expect([...bucket.keys()]).toEqual([`piece/${theirs}/audio.mp3`]);
 	});
