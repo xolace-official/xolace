@@ -9,7 +9,7 @@
  * one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -204,14 +204,29 @@ describe("the ready push (#1005)", () => {
 		expect(said).not.toContain(DESCRIPTION);
 	});
 
-	it("uses the title the card shows when ElevenLabs sends none: the description's first words", async () => {
+	it('says only "Your piece" when ElevenLabs sends no title, never the description\'s words', async () => {
 		elevenlabs.title = undefined;
 		const user = await maker();
 		await make(user);
 
 		expect(pushes.sent.map((p) => p.notification.title)).toEqual([
-			"soft rain on a window, slow",
+			"Your piece",
 		]);
+		expect(JSON.stringify(pushes.sent)).not.toContain("soft rain");
+	});
+
+	it("takes the maker's own title once they've renamed the piece", async () => {
+		const user = await maker();
+		const pieceId = await make(user);
+		await user.t.mutation(api.pieces.pieces.rename, {
+			pieceId,
+			title: "For Ama",
+		});
+		pushes.sent = [];
+
+		await user.root.mutation(internal.pieces.notice.push, { pieceId });
+
+		expect(pushes.sent.map((p) => p.notification.title)).toEqual(["For Ama"]);
 	});
 });
 
@@ -345,6 +360,23 @@ describe("pieces the maker hasn't seen yet: the Make tab's dot (#1005)", () => {
 
 		await user.t.mutation(api.pieces.notice.markSeen, {});
 		expect(await unseen(user)).toEqual([]);
+	});
+
+	it("names a ready piece as its push does: the maker's title, else ElevenLabs', else \"Your piece\"", async () => {
+		elevenlabs.title = undefined;
+		const user = await maker();
+		const pieceId = await make(user);
+		expect(await unseen(user)).toEqual([
+			{ _id: pieceId, state: "ready", title: "Your piece" },
+		]);
+
+		await user.t.mutation(api.pieces.pieces.rename, {
+			pieceId,
+			title: "For Ama",
+		});
+		expect(await unseen(user)).toEqual([
+			{ _id: pieceId, state: "ready", title: "For Ama" },
+		]);
 	});
 
 	it("lists a failed or refused piece as failed, with the credits back", async () => {

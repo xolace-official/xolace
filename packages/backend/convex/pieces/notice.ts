@@ -6,8 +6,9 @@
  * switch stop it. The app suppresses it in the foreground and shows its own
  * banner instead.
  *
- * Never more than the piece's title: no lyrics, no description beyond the
- * words a title made from it already shows on the card.
+ * Never the lyrics or the description's words: the lock screen is a public
+ * surface. A ready piece is named by a title someone chose for it, the
+ * maker's or ElevenLabs', else just "Your piece".
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -23,17 +24,28 @@ import { requireAuth } from "../lib/auth";
 import { NUDGE_NOTIFICATION_SOUND } from "../lib/notificationSounds";
 import { sendPushToProfile } from "../lib/pushNotifications";
 import type { PieceNoticeType } from "../lib/shared";
-import { isCleared, newestOf, readyOwn, titleOf } from "./pieces";
+import { isCleared, newestOf, readyOwn } from "./pieces";
 
 /** The push's `data.type`s, in `lib/shared.ts` for the app's tap handling. */
 const READY = "piece_ready" satisfies PieceNoticeType;
 const FAILED = "piece_failed" satisfies PieceNoticeType;
 
+/** A ready piece's name when no one chose a title for it. */
+const UNTITLED = "Your piece";
+
 /**
- * What the push says: a ready piece by the title its card shows (the
- * maker's, ElevenLabs', or the description's first words when ElevenLabs
- * sent none); a failed or refused one (ElevenLabs turned the words away) by
- * the credits it gave back. Null for a piece still on its way.
+ * The title a ready piece goes by on a public surface (the push) and in the
+ * app's banner: the maker's, else ElevenLabs', else "Your piece". Never the
+ * card's fallback, the description's first words (`titleFrom`).
+ */
+function publicTitle(piece: Doc<"pieces">): string {
+	return piece.renamedTitle ?? (piece.songMetadata?.title?.trim() || UNTITLED);
+}
+
+/**
+ * What the push says: a ready piece by its `publicTitle`; a failed or
+ * refused one (ElevenLabs turned the words away) by the credits it gave
+ * back. Null for a piece still on its way.
  */
 function pushFor(piece: Doc<"pieces">) {
 	const data = { pieceId: piece._id };
@@ -41,7 +53,7 @@ function pushFor(piece: Doc<"pieces">) {
 		return {
 			body: "Your piece is ready. Tap to hear it.",
 			data: { ...data, type: READY },
-			title: titleOf(piece) ?? "",
+			title: publicTitle(piece),
 		};
 	}
 	if (piece.state === "failed" || piece.state === "refused") {
@@ -128,8 +140,8 @@ async function unseenOf(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
  * The maker's pieces that became ready, failed or were refused since they
  * last opened Your pieces or the thread, newest first (#1005): the Make
  * tab's dot while there are any, and the in-app banner for one that
- * arrives. A ready one carries the title its card shows; a failed or
- * refused one, the credits it gave back.
+ * arrives. A ready one carries the title its push shows (`publicTitle`);
+ * a failed or refused one, the credits it gave back.
  */
 export const unseen = query({
 	args: {},
@@ -141,7 +153,7 @@ export const unseen = query({
 				? {
 						_id: p._id,
 						state: "ready" as const,
-						title: titleOf(p) ?? p.description,
+						title: publicTitle(p),
 					}
 				: { _id: p._id, released: p.price, state: "failed" as const }
 		);

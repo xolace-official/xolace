@@ -46,7 +46,7 @@ const pieceCard = v.object({
 type PieceRow = Doc<"pieces">;
 
 /** The title a piece shows: the maker's own (#1007), else ElevenLabs'. */
-export const titleOf = (p: PieceRow) => p.renamedTitle ?? p.title;
+const titleOf = (p: PieceRow) => p.renamedTitle ?? p.title;
 
 /**
  * A piece still on its way or ready, as its card shows it, with the words
