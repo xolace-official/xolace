@@ -36,6 +36,7 @@ export const lengthLabel = (lengthS: number): string =>
 
 export type PriceLine =
 	| { kind: "loading" }
+	| { kind: "paused"; text: string }
 	| { kind: "price"; text: string }
 	| {
 			kind: "short";
@@ -50,13 +51,18 @@ export type PriceLine =
 /**
  * The price before generate, or, short of it, what's missing, the longest
  * length the balance covers (offered, never switched to) and where to get
- * credits (#982, #1002).
+ * credits (#982, #1002). While Make is paused (#1003), one line instead,
+ * whatever the length: never some lengths missing.
  */
 export function priceLine(
 	lengthS: number,
 	total: number | undefined,
-	quoted: Quote | null = null
+	quoted: Quote | null = null,
+	paused = false
 ): PriceLine {
+	if (paused) {
+		return { kind: "paused", text: C.paused };
+	}
 	if (total === undefined) {
 		return { kind: "loading" };
 	}
@@ -95,6 +101,8 @@ export type Draft = {
 	sending: boolean;
 	/** The server's price for a length, when it quoted one back. */
 	quoted?: Quote | null;
+	/** Staff paused Make (#1003). */
+	paused?: boolean;
 };
 
 export function canMake({
@@ -104,6 +112,7 @@ export function canMake({
 	busy,
 	sending,
 	quoted = null,
+	paused = false,
 }: Draft) {
 	const words = description.trim();
 	return (
@@ -112,7 +121,8 @@ export function canMake({
 		total !== undefined &&
 		priceToSend(lengthS, quoted) <= total &&
 		!busy &&
-		!sending
+		!sending &&
+		!paused
 	);
 }
 
@@ -167,6 +177,8 @@ export type GenerateOutcome =
 	| { outcome: "started" }
 	| { outcome: "busy" }
 	| { outcome: "limit" }
+	| { outcome: "checksSpent" }
+	| { outcome: "paused" }
 	| { outcome: "short"; price: number; total: number }
 	| { outcome: "priceChanged"; price: number }
 	| { outcome: "refused" }
@@ -194,6 +206,10 @@ export function notice(result: GenerateOutcome): string | null {
 			return C.busy;
 		case "limit":
 			return C.limit;
+		case "checksSpent":
+			return C.checksSpent;
+		case "paused":
+			return C.paused;
 		case "short":
 			return C.short(result.price - result.total);
 		case "priceChanged":

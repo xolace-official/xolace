@@ -14,12 +14,15 @@ import { DEFAULT_LENGTH_S, reuseWords, type Words } from "./words-model";
 /**
  * A maker's pieces (#997): the list, the balance, generate and a ready
  * piece's signed link. The composer (`thread`) also gets failed (#998) and
- * refused (#999) cards and what clears them, and the care sheet (#999). Only `pieces.*` and the credit balance.
+ * refused (#999) cards and what clears them, the care sheet (#999) and
+ * whether staff paused Make (#1003). Only `pieces.*` and the credit balance.
  */
 export function usePieces({ thread }: { thread: boolean }): Pieces {
 	const convex = useConvex();
 	const listed = useQuery(api.pieces.pieces.mine, thread ? "skip" : {});
 	const threaded = useQuery(api.pieces.pieces.thread, thread ? {} : "skip");
+	// One state, whatever paused it (#1003); the server re-checks on every tap.
+	const paused = useQuery(api.pieces.pause.isPaused, thread ? {} : "skip");
 	const credits = useCredits();
 	// An action: the words are checked before anything is held (#999).
 	const generate = useAction(api.pieces.make.generate);
@@ -126,6 +129,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 		state: {
 			care,
 			notice: line,
+			paused,
 			pieces: thread ? threaded : listed,
 			quoted,
 			sending,

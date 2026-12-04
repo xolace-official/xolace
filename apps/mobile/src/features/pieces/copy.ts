@@ -12,6 +12,8 @@ export const PIECES_COPY = {
 		talk: "Talk to a Xolacer",
 		title: "I hear you.",
 	},
+	/** Thirty words checks a local day (#1002), refused or not. */
+	checksSpent: "That's enough tries for today. You can try again tomorrow.",
 	composerTitle: "Make",
 	descriptionPlaceholder: "What do you want to hear?",
 	/** A failed card (#998). */
@@ -45,6 +47,8 @@ export const PIECES_COPY = {
 	orShorter: (label: string, price: number) =>
 		`or make a ${label} piece (${count(price)})`,
 	pause: "Pause",
+	/** Staff paused Make, by the switch or the monthly ceiling (#1003): nothing is held. */
+	paused: "Making pieces is paused for now. Your credits are untouched.",
 	play: "Play",
 	price: (price: number, total: number) =>
 		`${count(price)} credits · you have ${count(total)}`,

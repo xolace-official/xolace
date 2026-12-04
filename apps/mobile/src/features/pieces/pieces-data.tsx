@@ -40,6 +40,11 @@ export type Pieces = {
 		care: boolean;
 		/** The server's price for a length, after it quoted one back. */
 		quoted: Quote | null;
+		/**
+		 * Staff paused Make, by the switch or the monthly ceiling (#1003);
+		 * undefined while loading or outside the composer.
+		 */
+		paused: boolean | undefined;
 	};
 	actions: {
 		/** Asks for a piece from the composer's words; true when it started. */

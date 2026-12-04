@@ -6,11 +6,19 @@ import { usePiecesScreen } from "../pieces-data";
 import { isBusy, priceLine } from "../pieces-model";
 
 /**
- * Under the words: one piece at a time, why the last tap didn't start, the
- * price, or what's short and the ways past it.
+ * Under the words: Make paused (#1003), one piece at a time, why the last
+ * tap didn't start, the price, or what's short and the ways past it.
  */
 export function PriceLine({ lengthS }: { lengthS: number }) {
 	const { state, actions } = usePiecesScreen();
+	const line = priceLine(lengthS, state.total, state.quoted, state.paused);
+	if (line.kind === "paused") {
+		return (
+			<AppText color="subtle" testID="piece-paused" variant="caption">
+				{line.text}
+			</AppText>
+		);
+	}
 	if (isBusy(state.pieces)) {
 		return (
 			<AppText color="subtle" variant="caption">
@@ -25,7 +33,6 @@ export function PriceLine({ lengthS }: { lengthS: number }) {
 			</AppText>
 		);
 	}
-	const line = priceLine(lengthS, state.total, state.quoted);
 	if (line.kind === "loading") {
 		return null;
 	}

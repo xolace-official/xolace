@@ -62,6 +62,24 @@ export const devStates: readonly DevState[] = [
 		title: "Composer: ten pieces today",
 	},
 	{
+		id: "composer-checks-spent",
+		Screen: () => (
+			<FixturePieces notice={C.checksSpent} pieces={MADE}>
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: thirty words checks today",
+	},
+	{
+		id: "composer-paused",
+		Screen: () => (
+			<FixturePieces paused pieces={MADE} words="soft rain on a window">
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: Make paused by staff",
+	},
+	{
 		id: "composer-price-changed",
 		Screen: () => (
 			<FixturePieces

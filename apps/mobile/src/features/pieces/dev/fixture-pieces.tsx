@@ -18,6 +18,7 @@ export function FixturePieces({
 	quoted = null,
 	care: careAtFirst = false,
 	words: wordsAtFirst = "",
+	paused = false,
 	children,
 }: {
 	pieces: Pieces["state"]["pieces"];
@@ -26,6 +27,7 @@ export function FixturePieces({
 	quoted?: Quote | null;
 	care?: boolean;
 	words?: string;
+	paused?: boolean;
 	children: ReactNode;
 }) {
 	const [shown, setShown] = useState(pieces);
@@ -57,6 +59,7 @@ export function FixturePieces({
 				state: {
 					care,
 					notice,
+					paused,
 					pieces: shown,
 					quoted,
 					sending: false,

@@ -50,6 +50,18 @@ describe("priceLine: the price before generate (100 credits a minute)", () => {
 		});
 	});
 
+	it("paused (#1003): one line for every length, before the balance loads too", () => {
+		const paused = {
+			kind: "paused",
+			text: "Making pieces is paused for now. Your credits are untouched.",
+		};
+		for (const lengthS of [30, 60, 120, 180]) {
+			expect(priceLine(lengthS, 20, null, true)).toEqual(paused);
+		}
+		expect(priceLine(60, undefined, null, true)).toEqual(paused);
+		expect(priceLine(60, 1200, null, false).kind).toBe("price");
+	});
+
 	it("short of even the shortest: no shorter offer", () => {
 		expect(priceLine(30, 20)).toEqual({
 			getCredits: "Get credits",
@@ -81,6 +93,7 @@ describe("canMake", () => {
 		["balance loading", { total: undefined }],
 		["a piece on its way", { busy: true }],
 		["a tap in flight", { sending: true }],
+		["Make paused (#1003)", { paused: true }],
 	])("not with %s", (_, change) => {
 		expect(canMake({ ...ready, ...change })).toBe(false);
 	});
@@ -163,6 +176,14 @@ describe("notice: what generate says when it didn't start", () => {
 		[
 			{ outcome: "limit" as const },
 			"That's all for today. You can make more pieces tomorrow.",
+		],
+		[
+			{ outcome: "checksSpent" as const },
+			"That's enough tries for today. You can try again tomorrow.",
+		],
+		[
+			{ outcome: "paused" as const },
+			"Making pieces is paused for now. Your credits are untouched.",
 		],
 		// The care sheet speaks for a crisis (#999), not a line.
 		[{ outcome: "crisis" as const }, null],
