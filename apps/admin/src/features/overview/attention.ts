@@ -11,6 +11,7 @@ import type {
 // read across every content type so nobody has to open each list to find them.
 
 export const ATTENTION_KINDS = [
+	"make",
 	"failed",
 	"safety",
 	"consent",
@@ -24,6 +25,7 @@ export const ATTENTION_HEADING: Record<AttentionKind, string> = {
 	consent: "Stories missing consent",
 	failed: "Failed processing",
 	hub: "Live hubs with hidden items",
+	make: "Making pieces",
 	permission: "Permission pending",
 	safety: "Awaiting safety review",
 	stale: "Sources past their refresh",
