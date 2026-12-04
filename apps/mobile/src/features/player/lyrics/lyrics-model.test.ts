@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentRow, lyricRows } from "./lyrics-model";
+import { currentRow, lyricRows, lyricsMeasure } from "./lyrics-model";
 
 /** Words at the given [start, end] ms, as a piece stores its word timestamps. */
 const sung = (...words: [string, number, number][]) =>
@@ -47,9 +47,71 @@ describe("lyricRows", () => {
 				i * 300 + 250,
 			]);
 		expect(lyricRows(sung(...words)).map((r) => r.text)).toEqual([
-			"and I keep on walking down the",
-			"quiet road until the morning",
-			"comes around again",
+			"and I keep on walking down",
+			"the quiet road until the",
+			"morning comes around again",
+		]);
+	});
+
+	it("splits a phrase just past a row into even halves, not a row and an orphan", () => {
+		const words = "Hold on to the quiet in the morning"
+			.split(" ")
+			.map((word, i): [string, number, number] => [
+				word,
+				i * 300,
+				i * 300 + 250,
+			]);
+		expect(lyricRows(sung(...words)).map((r) => r.text)).toEqual([
+			"Hold on to the",
+			"quiet in the morning",
+		]);
+	});
+
+	it("breaks at a clause once the row has some length, never after a short one", () => {
+		const words = "Oh, slow rain on the glass, and I stay inside"
+			.split(" ")
+			.map((word, i): [string, number, number] => [
+				word,
+				i * 300,
+				i * 300 + 250,
+			]);
+		expect(lyricRows(sung(...words)).map((r) => r.text)).toEqual([
+			"Oh, slow rain on the glass,",
+			"and I stay inside",
+		]);
+	});
+
+	it("breaks at a dash or a semicolon as at a comma", () => {
+		const words = "I waited by the door — you came back; the night went still"
+			.split(" ")
+			.map((word, i): [string, number, number] => [
+				word,
+				i * 300,
+				i * 300 + 250,
+			]);
+		expect(lyricRows(sung(...words)).map((r) => r.text)).toEqual([
+			"I waited by the door —",
+			"you came back;",
+			"the night went still",
+		]);
+	});
+
+	it("keeps rows shorter when the text is larger", () => {
+		const words = "Hold on to the quiet in the morning"
+			.split(" ")
+			.map((word, i): [string, number, number] => [
+				word,
+				i * 300,
+				i * 300 + 250,
+			]);
+		expect(lyricRows(sung(...words), 25).map((r) => r.text)).toEqual([
+			"Hold on to the",
+			"quiet in the morning",
+		]);
+		expect(lyricRows(sung(...words), 12).map((r) => r.text)).toEqual([
+			"Hold on to",
+			"the quiet in",
+			"the morning",
 		]);
 	});
 
@@ -113,5 +175,21 @@ describe("currentRow", () => {
 
 	it("is none without rows", () => {
 		expect(currentRow([], 1000)).toBe(-1);
+	});
+});
+
+describe("lyricsMeasure", () => {
+	it("is the full row and gap at the default text size, or smaller", () => {
+		expect(lyricsMeasure(1)).toEqual({ rowChars: 30, rowGap: 14 });
+		expect(lyricsMeasure(0.82)).toEqual({ rowChars: 30, rowGap: 14 });
+	});
+
+	it("shortens the rows and opens the gap as the text grows", () => {
+		expect(lyricsMeasure(1.18)).toEqual({ rowChars: 25, rowGap: 17 });
+	});
+
+	it("stops where the lyrics stop growing, at the display type's cap", () => {
+		expect(lyricsMeasure(1.25)).toEqual({ rowChars: 24, rowGap: 18 });
+		expect(lyricsMeasure(3.1)).toEqual({ rowChars: 24, rowGap: 18 });
 	});
 });

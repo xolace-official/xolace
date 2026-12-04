@@ -24,18 +24,18 @@ describe("pieceTrack", () => {
 		});
 	});
 
-	it("carries a sung piece's words as phrase rows", () => {
-		expect(pieceTrack(SONG).lyrics).toEqual([
-			{ endMs: 800, key: "0", startMs: 0, text: "Morning finds" },
-		]);
+	it("carries a sung piece's timed words, for the lyrics to shape at the reader's text size", () => {
+		expect(pieceTrack(SONG).lyrics).toEqual(SONG.words);
 	});
 
-	it("has no lyrics for an instrumental, or a song without timings", () => {
+	it("has no lyrics for an instrumental, a song without timings, or only blank words", () => {
 		const { words: _, ...untimed } = SONG;
+		const blank = [{ endMs: 10, startMs: 0, word: " \n" }];
 		expect(pieceTrack({ ...SONG, instrumental: true })).not.toHaveProperty(
 			"lyrics"
 		);
 		expect(pieceTrack(untimed)).not.toHaveProperty("lyrics");
+		expect(pieceTrack({ ...SONG, words: blank })).not.toHaveProperty("lyrics");
 	});
 
 	it("draws its waveform from its peaks, tinted like its card's cover", () => {

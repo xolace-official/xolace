@@ -4,7 +4,7 @@
  */
 import { coverColors } from "@/lib/piece-cover";
 import { PLAYER_COPY } from "../copy";
-import { lyricRows, type SungWord } from "../lyrics/lyrics-model";
+import type { SungWord } from "../lyrics/lyrics-model";
 import type { PlayerStatus, PlayerTrack } from "../player-model";
 
 /** A ready piece, as `pieces.pieces.listen` sends it to its maker. */
@@ -18,7 +18,7 @@ export type ListenedPiece = {
 };
 
 export function pieceTrack(piece: ListenedPiece): PlayerTrack {
-	const rows = piece.instrumental || !piece.words ? [] : lyricRows(piece.words);
+	const words = piece.instrumental ? undefined : piece.words;
 	return {
 		attribution: PLAYER_COPY.piece.made,
 		crisis: false,
@@ -28,7 +28,7 @@ export function pieceTrack(piece: ListenedPiece): PlayerTrack {
 		peaks: piece.peaks?.length ? piece.peaks : null,
 		tint: coverColors(piece._id),
 		title: piece.title,
-		...(rows.length > 0 && { lyrics: rows }),
+		...(words?.some((w) => w.word.trim()) && { lyrics: words }),
 	};
 }
 

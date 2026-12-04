@@ -80,9 +80,9 @@ export const AT = { heavy: 64, music: 82, spoken: 186, sung: 12 } as const;
 /** A sung piece's lines, one every few seconds, each word a beat apart. */
 const LINES = [
 	"Morning comes in slow",
-	"Nothing here to prove",
+	"Hold on to the quiet in the morning",
 	"I can set the weight down",
-	"Let the window light move",
+	"Oh, slow rain on the glass, and I stay inside",
 	"Breathe and let it go",
 	"One more quiet hour",
 ];
