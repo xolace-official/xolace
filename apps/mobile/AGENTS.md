@@ -323,7 +323,8 @@ older piece.
 
 - **Pieces:** `Card` + `SectionHeader`, `MediaRow` + `Kicker`, `CareRow`, `Avatar`,
   `BackButton`, `GlassGroup`, `DetachedSheet` (its route takes `DETACHED_SHEET`), `RollDigits`,
-  `CountryMenu`, `Flux`, `Aura`.
+  `CountryMenu`, `Flux`, `Aura`, `CareSheet` (the "I hear you." sheet a crisis opens;
+  each feature passes its copy and `from`) and the `SheetFade` it rises on.
 - **Filled buttons** are `GlassButton` (`fill`: `foreground`, `accent`, or the solid
   `secondary`), never a `PressScale` with `bg-foreground`/`bg-accent`: tinted Liquid Glass
   on iOS 26+, a solid fill elsewhere. Same `className`, minus the `bg-*`; it moves padding,

@@ -2,6 +2,7 @@ export const COPY = {
 	backToKindling: "Back to your kindling",
 	backToLetter: "Back to your letter",
 	backToToday: "Back to Today",
+	backToWords: "Back to your words",
 	begin: "Begin",
 	different: "Something different",
 	empty: { back: "Go back", body: "No exercise available right now." },

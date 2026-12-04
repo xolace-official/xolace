@@ -39,11 +39,13 @@ describe("the screen around the beats", () => {
 		expect(closeLabel("today", "close")).toBe("Leave Sit with this");
 		expect(closeLabel("letter", "pre")).toBe("Back to your letter");
 		expect(closeLabel("letter", "play")).toBe("Leave Sit with this");
+		expect(closeLabel("piece", "pre")).toBe("Back to your words");
 	});
 
 	it("reads where it was opened, and runs on its own outside a reflection", () => {
 		expect(sitFrom("today")).toBe("today");
 		expect(sitFrom("letter")).toBe("letter");
+		expect(sitFrom("piece")).toBe("piece");
 		expect(sitFrom("kindling")).toBe("kindling");
 		expect(sitFrom(undefined)).toBe("reflect");
 		expect(sitFrom("anything")).toBe("reflect");
