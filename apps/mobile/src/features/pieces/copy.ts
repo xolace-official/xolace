@@ -50,6 +50,9 @@ export const PIECES_COPY = {
 	/** Staff paused Make, by the switch or the monthly ceiling (#1003): nothing is held. */
 	paused: "Making pieces is paused for now. Your credits are untouched.",
 	play: "Play",
+	/** Fetching the play link failed: the play button tries again (#1014 review). */
+	playFailed: "Couldn't play",
+	playRetry: "Try playing again",
 	price: (price: number, total: number) =>
 		`${count(price)} credits · you have ${count(total)}`,
 	priceChanged: (price: number) =>

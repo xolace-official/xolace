@@ -28,22 +28,22 @@ const lengthSec = (piece: Piece) =>
 
 /**
  * A ready piece's play row. Nothing is fetched until the first tap: then the
- * live player mints the maker-only link and plays along the waveform.
+ * live player mints the maker-only link and plays along the waveform. If the
+ * link can't be had, a tap mounts a fresh live player, which asks again.
  */
 export function PiecePlayer({ piece }: { piece: Piece }) {
-	const [live, setLive] = useState(false);
-	if (live) {
-		return <LivePlayer piece={piece} />;
+	// 0 until the first tap; each retry is a new key, so a new player and link.
+	const [attempt, setAttempt] = useState(0);
+	const start = () => {
+		playSoftPress();
+		setAttempt((a) => a + 1);
+	};
+	if (attempt > 0) {
+		return <LivePlayer key={attempt} onRetry={start} piece={piece} />;
 	}
 	return (
 		<>
-			<PlayButton
-				onPress={() => {
-					playSoftPress();
-					setLive(true);
-				}}
-				playing={false}
-			/>
+			<PlayButton onPress={start} playing={false} />
 			<Waveform height={WAVE_HEIGHT} peaks={piece.peaks} progress={0} />
 			<AppText color="subtle" variant="caption">
 				{clock(lengthSec(piece))}
@@ -52,7 +52,7 @@ export function PiecePlayer({ piece }: { piece: Piece }) {
 	);
 }
 
-function LivePlayer({ piece }: { piece: Piece }) {
+function LivePlayer({ piece, onRetry }: { piece: Piece; onRetry: () => void }) {
 	const { actions } = usePiecesScreen();
 	const p = usePlayback(
 		piece._id,
@@ -67,10 +67,23 @@ function LivePlayer({ piece }: { piece: Piece }) {
 		}
 	}, [p.track, p.toggle]);
 	const duration = p.duration || lengthSec(piece);
-	const loading = p.track === undefined || (p.track !== null && !p.isLoaded);
+	// No link (an error, or none for this piece): nothing here can play it.
+	const failed = p.error !== null || p.track === null;
+	if (failed) {
+		return (
+			<>
+				<PlayButton label={C.playRetry} onPress={onRetry} playing={false} />
+				<Waveform height={WAVE_HEIGHT} peaks={piece.peaks} progress={0} />
+				<AppText color="subtle" variant="caption">
+					{C.playFailed}
+				</AppText>
+			</>
+		);
+	}
+	const loading = p.track === undefined || !p.isLoaded;
 	return (
 		<>
-			{loading && !p.error ? (
+			{loading ? (
 				<ActivityIndicator size="small" />
 			) : (
 				<PlayButton
@@ -97,14 +110,16 @@ function LivePlayer({ piece }: { piece: Piece }) {
 function PlayButton({
 	playing,
 	onPress,
+	label,
 }: {
 	playing: boolean;
 	onPress: () => void;
+	label?: string;
 }) {
 	const ink = useTokenColor("foreground");
 	return (
 		<PressScale
-			accessibilityLabel={playing ? C.pause : C.play}
+			accessibilityLabel={label ?? (playing ? C.pause : C.play)}
 			accessibilityRole="button"
 			hitSlop={10}
 			onPress={onPress}
