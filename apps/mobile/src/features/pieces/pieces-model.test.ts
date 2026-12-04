@@ -40,11 +40,12 @@ describe("priceLine: the price before generate (100 credits a minute)", () => {
 		});
 	});
 
-	it("short: what's missing, a length they can afford to pick, and where to get credits", () => {
+	it("short: the price, what's missing, a length they can afford to pick, and where to get credits", () => {
 		expect(priceLine(180, 120)).toEqual({
 			getCredits: "Get credits",
 			kind: "short",
 			missing: "You need 180 more credits",
+			price: "300 credits · you have 120",
 			shorter: { lengthS: 60, text: "or make a 1 min piece (100)" },
 		});
 	});
@@ -54,6 +55,7 @@ describe("priceLine: the price before generate (100 credits a minute)", () => {
 			getCredits: "Get credits",
 			kind: "short",
 			missing: "You need 30 more credits",
+			price: "50 credits · you have 20",
 			shorter: null,
 		});
 	});

@@ -3,12 +3,12 @@
  * they dismiss it, reuse the words or 7 days pass, and nothing of it is
  * charged. The making action fails a piece through `making.fail`; this
  * module fails the pieces nothing is still making, and clears failed cards.
- * Both fail through `making.failPiece`.
+ * Both fail through `making.failWithoutStarting`.
  */
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { refill, releaseHold } from "../credits/credits";
-import { failPiece } from "./making";
+import { failWithoutStarting } from "./making";
 import { startNext } from "./queue";
 
 /**
@@ -32,8 +32,10 @@ const BATCH = 100;
 /**
  * Cron: a piece making past its deadline, or waiting past its own, fails as
  * `swept` with its whole hold back; a piece hold open longer than any piece
- * could need is released whole (its piece is ready, failed or gone). Then
- * any free slot is filled, so a queue nothing woke still moves.
+ * could need is released whole (its piece is ready, failed or gone). Then,
+ * once, any free slot is filled, so a queue nothing woke still moves; none
+ * is filled mid-run, so a piece just started is never failed from the
+ * waiting list read before it.
  */
 export const sweep = internalMutation({
 	args: {},
@@ -52,7 +54,7 @@ export const sweep = internalMutation({
 			)
 			.take(BATCH);
 		for (const piece of [...making, ...waiting]) {
-			await failPiece(ctx, piece, "swept", now);
+			await failWithoutStarting(ctx, piece, "swept", now);
 		}
 		const stale = await ctx.db
 			.query("credit_holds")
@@ -64,7 +66,7 @@ export const sweep = internalMutation({
 			const pieceId = ctx.db.normalizeId("pieces", hold.subject);
 			const piece = pieceId && (await ctx.db.get("pieces", pieceId));
 			if (piece?.holdId === hold._id) {
-				await failPiece(ctx, piece, "swept", now);
+				await failWithoutStarting(ctx, piece, "swept", now);
 			} else {
 				await refill(ctx, hold.emotionalProfileId, now);
 				await releaseHold(ctx, hold, now);

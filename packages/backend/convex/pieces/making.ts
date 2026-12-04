@@ -13,6 +13,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
+	internalQuery,
 	type MutationCtx,
 } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
@@ -76,7 +77,7 @@ async function sha256Of(bytes: Uint8Array<ArrayBuffer>) {
  * What to ask for, for a piece the queue started (`queue.startNext`), or
  * null when it isn't being made any more (the sweep failed it).
  */
-export const job = internalMutation({
+export const job = internalQuery({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
@@ -102,7 +103,7 @@ export const job = internalMutation({
 export const make = internalAction({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
-		const job = await ctx.runMutation(internal.pieces.making.job, {
+		const job = await ctx.runQuery(internal.pieces.making.job, {
 			pieceId,
 		});
 		if (!job) {
@@ -217,9 +218,10 @@ export const FAILED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
  * Fails a piece still waiting or being made: the whole hold back, the
  * piece's audio deleted at once (by its key, so a partial upload goes too),
  * the piece failed with its kind, and its card set to go in 7 days. A ready
- * or failed piece is left as it is.
+ * or failed piece is left as it is. Starts no queued piece: the sweep fails
+ * many and fills the free slots once, after (`failPiece` does it for one).
  */
-export async function failPiece(
+export async function failWithoutStarting(
 	ctx: MutationCtx,
 	piece: Doc<"pieces">,
 	kind: PieceFailure,
@@ -239,6 +241,16 @@ export async function failPiece(
 	await ctx.scheduler.runAfter(FAILED_KEPT_MS, internal.pieces.failure.expire, {
 		pieceId: piece._id,
 	});
+}
+
+/** `failWithoutStarting`, then the freed slot goes to the next queued piece. */
+export async function failPiece(
+	ctx: MutationCtx,
+	piece: Doc<"pieces">,
+	kind: PieceFailure,
+	now: number
+) {
+	await failWithoutStarting(ctx, piece, kind, now);
 	await startNext(ctx, now);
 }
 

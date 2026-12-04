@@ -6,7 +6,7 @@ import { useCredits } from "@/lib/credits/use-credits";
 import { talkCredits } from "@/lib/talk/talk-time";
 import { useCompanionName } from "@/lib/talk/use-companion-name";
 import { useTalkStyle } from "@/lib/talk/use-talk-style";
-import type { MoreFor } from "./sheets/more-talk-time-model";
+import { MORE_FOR, type MoreFor } from "./sheets/more-talk-time-model";
 import type { TalkSheets } from "./talk-sheets-data";
 
 export function useTalkSheetsData(sheetFor: MoreFor): TalkSheets {
@@ -19,9 +19,7 @@ export function useTalkSheetsData(sheetFor: MoreFor): TalkSheets {
 			buyPack: sale.buy,
 			openPlus() {
 				router.back();
-				usePaywall
-					.getState()
-					.open(sheetFor === "piece" ? "piece_short" : "more_talk_time");
+				usePaywall.getState().open(MORE_FOR[sheetFor].surface);
 			},
 			setDirectness: style.setDirectness,
 			setPace: style.setPace,

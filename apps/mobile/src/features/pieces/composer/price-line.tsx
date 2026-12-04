@@ -30,11 +30,14 @@ export function PriceLine({ lengthS }: { lengthS: number }) {
 		return null;
 	}
 	if (line.kind === "short") {
-		// Short (#1002): what's missing, a length they can afford to pick
-		// (never switched for them), and talk's packs sheet with Plus.
+		// Short (#1002): the price, what's missing, a length they can afford
+		// to pick (never switched for them), and talk's packs sheet with Plus.
 		const { shorter } = line;
 		return (
 			<View className="gap-0.5">
+				<AppText color="subtle" variant="caption">
+					{line.price}
+				</AppText>
 				<AppText color="dangerInk" variant="caption" weight="semibold">
 					{line.missing}
 				</AppText>

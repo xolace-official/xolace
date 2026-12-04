@@ -37,11 +37,14 @@ vi.mock("../ai/paths/audioTracks", async (orig) => ({
 }));
 const check = vi.hoisted(() => ({
 	calls: 0,
+	/** Runs while the words are being checked, between gate and hold. */
+	during: null as null | (() => Promise<unknown>),
 	kind: "pass" as "pass" | "content",
 }));
 vi.mock("../ai/pieces/check", () => ({
 	checkPieceWords: async () => {
 		check.calls += 1;
+		await check.during?.();
 		return { kind: check.kind };
 	},
 }));
@@ -60,6 +63,7 @@ const HOUR = 60 * 60 * 1000;
 
 beforeEach(() => {
 	check.calls = 0;
+	check.during = null;
 	check.kind = "pass";
 	vi.useFakeTimers();
 	vi.setSystemTime(MID_OCT);
@@ -177,6 +181,18 @@ describe("ten pieces a day (#1002)", () => {
 		expect(await generate(user)).toEqual({ outcome: "limit" });
 	});
 
+	it("starts one piece when two taps race for the tenth slot", async () => {
+		const user = await maker(500);
+		await makeMany(user, 9);
+		const outcomes = await Promise.allSettled([generate(user), generate(user)]);
+		const settled = outcomes.map((o) =>
+			o.status === "fulfilled" ? o.value.outcome : "threw"
+		);
+		expect(settled.filter((o) => o === "started")).toHaveLength(1);
+		await makeNow(user);
+		expect(await generate(user)).toEqual({ outcome: "limit" });
+	});
+
 	it("counts the maker's own day, not UTC's", async () => {
 		const user = await maker(500);
 		await setTimezone(user, "America/Los_Angeles");
@@ -215,6 +231,19 @@ describe("thirty words checks a day (#1002)", () => {
 		}
 		expect(await generate(user)).toEqual({ outcome: "limit" });
 		// Noon UTC is 21:00 in Tokyo; 15:30 UTC is past midnight there.
+		vi.setSystemTime(MID_OCT + 3.5 * HOUR);
+		expect(await generate(user)).toEqual({ outcome: "refused" });
+	});
+
+	it("moves the reset to a maker's new midnight when they change timezone", async () => {
+		const user = await maker();
+		check.kind = "content";
+		for (let i = 0; i < 30; i++) {
+			await generate(user);
+		}
+		expect(await generate(user)).toEqual({ outcome: "limit" });
+		// 15:30 UTC, still the 21st in UTC, is the 22nd in Tokyo.
+		await setTimezone(user, "Asia/Tokyo");
 		vi.setSystemTime(MID_OCT + 3.5 * HOUR);
 		expect(await generate(user)).toEqual({ outcome: "refused" });
 	});
@@ -296,6 +325,30 @@ describe("the sweep and the queue (#1002)", () => {
 			}
 		});
 
+	it("fails a piece left waiting an hour, with its credits back, and starts nothing in its place", async () => {
+		const root = backend();
+		const makers: SeededUser[] = [];
+		for (let n = 1; n <= 6; n++) {
+			makers.push(await maker(0, n, root));
+		}
+		for (const user of makers) {
+			await generate(user);
+		}
+		await killMakings(root);
+		const queued = makers[5] as SeededUser;
+		expect(await stateOf(queued)).toBe("waiting");
+
+		// No sweep ran for an hour: the stuck five and the queued one all go.
+		vi.advanceTimersByTime(61 * MINUTE);
+		await root.mutation(internal.pieces.failure.sweep, {});
+		const states = await Promise.all(makers.map(stateOf));
+		expect(states).toEqual(Array.from({ length: 6 }, () => "failed"));
+		const balance = await queued.t.query(api.credits.balance.mine, {
+			now: Date.now(),
+		});
+		expect(balance.total).toBe(300);
+	});
+
 	it("counts a queued piece's deadline from when its making started, not from the tap", async () => {
 		const root = backend();
 		const makers: SeededUser[] = [];
@@ -356,5 +409,16 @@ describe("pieces and talk share the one balance (#1002)", () => {
 			total: 0,
 		});
 		expect(check.calls).toBe(0);
+	});
+
+	it("turns a piece away, holding nothing, when a talk takes the credits while its words are checked", async () => {
+		const user = await maker();
+		check.during = () => startTalk(user);
+		expect(await generate(user)).toEqual({
+			outcome: "short",
+			price: 50,
+			total: 0,
+		});
+		expect(await thread(user)).toEqual([]);
 	});
 });

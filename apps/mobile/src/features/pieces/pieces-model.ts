@@ -39,6 +39,8 @@ export type PriceLine =
 	| { kind: "price"; text: string }
 	| {
 			kind: "short";
+			/** The price, still shown while generate is off. */
+			price: string;
 			missing: string;
 			/** The longest length the balance covers, for the maker to pick. */
 			shorter: { lengthS: number; text: string } | null;
@@ -69,6 +71,7 @@ export function priceLine(
 		getCredits: C.getCredits,
 		kind: "short",
 		missing: C.short(price - total),
+		price: C.price(price, total),
 		shorter:
 			shorter === undefined
 				? null

@@ -7,6 +7,7 @@ import {
 	packStatus,
 } from "@/features/purchases/pack-purchase-model";
 import type { PlusStatus } from "@/features/purchases/plus-status";
+import type { PaywallSurface } from "@/features/purchases/use-paywall";
 import { TALK_COPY } from "../copy";
 
 /** One way to more talk time: Plus, or a credit pack (#968). */
@@ -36,14 +37,39 @@ export type MoreTalkTime = {
 /** What the sheet was opened for: a talk, or a piece short of credits (#1002). */
 export type MoreFor = "talk" | "piece";
 
-function packOffer(p: PackForSale, sheetFor: MoreFor) {
-	if (sheetFor === "piece") {
-		const { pack } = TALK_COPY.moreCredits;
-		return { line: pack.line, title: pack.title(p.credits) };
+/**
+ * Everything that differs by what the sheet was opened for: its words, a
+ * pack's title and line, the unit a bought pack arrives in, and the paywall
+ * surface its Plus offer opens.
+ */
+export const MORE_FOR = {
+	piece: {
+		copy: TALK_COPY.moreCredits,
+		pack: (p: PackForSale) => ({
+			line: TALK_COPY.moreCredits.pack.line,
+			title: TALK_COPY.moreCredits.pack.title(p.credits),
+		}),
+		surface: "piece_short",
+		unit: "credits",
+	},
+	talk: {
+		copy: TALK_COPY.more,
+		pack: (p: PackForSale) => ({
+			line: TALK_COPY.more.pack.line(p.credits),
+			title: TALK_COPY.more.pack.title(p.minutes),
+		}),
+		surface: "more_talk_time",
+		unit: "minutes",
+	},
+} as const satisfies Record<
+	MoreFor,
+	{
+		copy: unknown;
+		pack: (p: PackForSale) => { line: string; title: string };
+		surface: PaywallSurface;
+		unit: "minutes" | "credits";
 	}
-	const { pack } = TALK_COPY.more;
-	return { line: pack.line(p.credits), title: pack.title(p.minutes) };
-}
+>;
 
 /**
  * What the "More talk time" sheet shows someone out of credits: a free
@@ -63,12 +89,9 @@ export function moreTalkTime({
 	packs: readonly PackForSale[];
 	purchase: PackPurchase;
 }): MoreTalkTime {
-	const more = sheetFor === "piece" ? TALK_COPY.moreCredits : TALK_COPY.more;
-	const status = packStatus(
-		purchase,
-		packs,
-		sheetFor === "piece" ? "credits" : "minutes"
-	);
+	const opened = MORE_FOR[sheetFor];
+	const more = opened.copy;
+	const status = packStatus(purchase, packs, opened.unit);
 	const pending = (id: string) => isBuying(purchase, id);
 	const forSale: MoreTalkOffer[] =
 		plus === "loading"
@@ -78,7 +101,7 @@ export function moreTalkTime({
 					id: p.id,
 					kind: "pack",
 					pending: pending(p.id),
-					...packOffer(p, sheetFor),
+					...opened.pack(p),
 				}));
 	const offers: MoreTalkOffer[] = status
 		? []
