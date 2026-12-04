@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert } from "react-native";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
@@ -19,7 +19,7 @@ import {
 	sectionsToSend,
 	toggleLyrics,
 } from "./words-model";
-import { useWordsStore } from "./words-store";
+import { useComposing, useUpdateWords } from "./words-store";
 
 /**
  * A maker's pieces (#997): the list, the balance, generate and a ready
@@ -27,9 +27,9 @@ import { useWordsStore } from "./words-store";
  * refused (#999) cards and what clears them, the care sheet (#999),
  * whether staff paused Make (#1003), the lyrics and Draft for me (#1000),
  * and the plan the Sections sheet keeps (#1001). The words live in
- * `words-store.ts`, which the sheet shares, for as long as the composer is
- * open. A ready piece's ⋯ menu (#1007) acts from wherever it sits
- * (`place`). Only `pieces.*` and the credit balance.
+ * `words-store.ts`, which the sheet shares, kept on the device until a
+ * piece starts from them (#1008). A ready piece's ⋯ menu (#1007) acts from
+ * wherever it sits (`place`). Only `pieces.*` and the credit balance.
  */
 export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	const thread = place === "thread";
@@ -66,14 +66,12 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	const [line, setLine] = useState<string | null>(null);
 	const [care, setCare] = useState(false);
 	const [quoted, setQuoted] = useState<Quote | null>(null);
-	const words = useWordsStore((s) => s.words);
-	const madeFrom = useWordsStore((s) => s.madeFrom);
+	const words = useComposing("words");
+	const madeFrom = useComposing("madeFrom");
 	const menu = usePieceMenu(place);
-	const updateWords = useWordsStore((s) => s.update);
+	// Kept on the device until a piece starts from them (#1008).
+	const { started: wordsStarted, update: updateWords } = useUpdateWords();
 	const [drafting, setDrafting] = useState(false);
-	// The words go when the composer closes (#1001).
-	const reset = useWordsStore((s) => s.reset);
-	useEffect(() => (thread ? reset : undefined), [thread, reset]);
 
 	const setWords: Pieces["actions"]["setWords"] = (next) => {
 		updateWords((s) => {
@@ -171,10 +169,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			// Every other outcome keeps the words (#999).
 			const started = result.outcome === "started";
 			if (started) {
-				updateWords((s) => ({
-					madeFrom: null,
-					words: { ...s.words, description: "", lyrics: "", sections: null },
-				}));
+				wordsStarted();
 			}
 			return started;
 		} catch (e) {

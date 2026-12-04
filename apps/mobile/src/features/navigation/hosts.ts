@@ -8,6 +8,7 @@ import { isPresentedRoute } from "@/features/navigation/presented-routes";
 import { OfflineBannerHost } from "@/features/offline-banner/offline-banner-host";
 import { GoneHost } from "@/features/peer-reflection/gone-host";
 import { PieceNoticeHost } from "@/features/pieces/notice/notice-host";
+import { WordsEraseHost } from "@/features/pieces/words-erase-host";
 import { NowPlayingHost } from "@/features/player/now-playing/now-playing-host";
 import { ReminderHandoverHost } from "@/features/quotes/reminders/reminder-handover-host";
 import { OpenAskHost } from "@/features/ratings/open-ask-host";
@@ -48,6 +49,7 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: Arrivals, name: "arrivals" },
 	{ Host: GoneHost, name: "peer-reflections-gone" },
 	{ Host: PieceNotice, name: "piece-notice" },
+	{ Host: WordsEraseHost, name: "piece-words-erase" },
 	{ Host: NowPlayingHost, name: "now-playing" },
 	{ Host: AgeAskHost, name: "age-ask" },
 	{ Host: LateRisk, name: "letters-late-risk" },

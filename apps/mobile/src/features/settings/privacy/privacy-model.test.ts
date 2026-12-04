@@ -130,6 +130,12 @@ describe("deleteSheet", () => {
 		expect(deleteSheet("data", "free", "ios").goes).not.toContain(line);
 	});
 
+	it("names the pieces a maker made on both sheets (#1008)", () => {
+		const line = "Pieces you’ve made, and their music";
+		expect(deleteSheet("data", "free", "ios").goes).toContain(line);
+		expect(deleteSheet("account", "free", "ios").goes).toContain(line);
+	});
+
 	it("adds the billing line on Xolace+ only, in the store's words", () => {
 		expect(deleteSheet("account", "plus", "ios").stays.at(-1)).toBe(
 			DELETE_COPY.plusBilling.ios

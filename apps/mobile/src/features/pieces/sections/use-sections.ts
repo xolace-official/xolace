@@ -3,7 +3,7 @@ import { useAction } from "convex/react";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
 import { draftNotice } from "../pieces-model";
-import { useWordsStore } from "../words-store";
+import { useComposing, useUpdateWords } from "../words-store";
 import type { Sections } from "./sections-data";
 import {
 	addPart,
@@ -20,8 +20,8 @@ import {
  * Draft for me's daily drafts, and holds and stores nothing.
  */
 export function useSections(): Sections {
-	const words = useWordsStore((s) => s.words);
-	const updateWords = useWordsStore((s) => s.update);
+	const words = useComposing("words");
+	const { update: updateWords } = useUpdateWords();
 	const draftSections = useAction(api.pieces.draft.sections);
 	const [sheet, setSheet] = useState<SheetPlan | null>(() =>
 		words.sections ? toSheet(words.sections) : null

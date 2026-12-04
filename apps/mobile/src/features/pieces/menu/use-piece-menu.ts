@@ -8,7 +8,7 @@ import { toast } from "@/components/shared/toast";
 import { LANDING } from "@/lib/landing";
 import { PIECES_COPY as C } from "../copy";
 import { makeAgain as wordsAgain } from "../words-model";
-import { useWordsStore } from "../words-store";
+import { useComposing, useUpdateWords } from "../words-store";
 
 type PieceId = Id<"pieces">;
 
@@ -46,8 +46,8 @@ const leavePlayer = () =>
  * first if it holds other words, and opens it where the menu isn't in it.
  */
 export function usePieceMenu(place: MenuPlace) {
-	const words = useWordsStore((s) => s.words);
-	const updateWords = useWordsStore((s) => s.update);
+	const words = useComposing("words");
+	const { update: updateWords } = useUpdateWords();
 	const renameOn = useMutation(api.pieces.pieces.rename).withOptimisticUpdate(
 		(store, { pieceId, title }) =>
 			patchLists(store, (cards) =>
