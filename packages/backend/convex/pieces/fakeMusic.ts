@@ -34,21 +34,35 @@ const FAKE_REFUSE_MARKER = "fake:refuse";
 const FAKE_SUGGESTION =
 	"Soft rain on a window, a slow piano and a warm, quiet hum";
 
+/** How long the fixture MP3 plays, whatever length was asked for. */
+const FIXTURE_MS = 10_000;
+/** The pause between two lines, so the player's lyrics group them in rows. */
+const LINE_GAP_MS = 600;
+
 /**
- * A song's words spread evenly over its length (#1000), so dev and E2E
- * have timings for the player's lyrics; none for an instrumental.
+ * A song's words along the fixture (#1000, #1006): each line its share of
+ * the 10 s, a breath after it, so dev and E2E can watch the player's
+ * lyrics follow. None for an instrumental.
  */
-function fakeTimings(lyrics: string | undefined, durationMs: number) {
-	const words = lyrics?.split(/\s+/).filter(Boolean) ?? [];
-	if (words.length === 0) {
+function fakeTimings(lyrics: string | undefined) {
+	const lines = (lyrics ?? "")
+		.split("\n")
+		.map((line) => line.split(/\s+/).filter(Boolean))
+		.filter((line) => line.length > 0);
+	if (lines.length === 0) {
 		return;
 	}
-	const each = Math.floor(durationMs / words.length);
-	return words.map((word, i) => ({
-		endMs: (i + 1) * each,
-		startMs: i * each,
-		word,
-	}));
+	const share = FIXTURE_MS / lines.length;
+	const gap = Math.min(LINE_GAP_MS, share / 2);
+	return lines.flatMap((line, l) => {
+		const each = (share - gap) / line.length;
+		const from = l * share;
+		return line.map((word, i) => ({
+			endMs: Math.round(from + (i + 1) * each),
+			startMs: Math.round(from + i * each),
+			word,
+		}));
+	});
 }
 
 export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
@@ -84,6 +98,6 @@ export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
 			languages: [],
 			title: sung ? "Fake Song" : "Fake Instrumental",
 		},
-		wordTimestamps: fakeTimings(lyrics, durationMs),
+		wordTimestamps: fakeTimings(lyrics),
 	};
 }

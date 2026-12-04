@@ -7,7 +7,11 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
-import { pieceRefusalValidator, pieceSectionsValidator } from "./validators";
+import {
+	pieceRefusalValidator,
+	pieceSectionsValidator,
+	wordTimestampValidator,
+} from "./validators";
 
 /** The most a maker's list returns: the newest. */
 const MINE_LIMIT = 50;
@@ -162,6 +166,18 @@ export const dismiss = mutation({
 	returns: v.null(),
 });
 
+/** The maker's own piece once it is ready; anyone else's, or one not ready, is null. */
+async function readyOwn(ctx: QueryCtx, pieceId: Id<"pieces">) {
+	const { profile } = await requireAuth(ctx);
+	const piece = await ctx.db.get("pieces", pieceId);
+	return piece?.state === "ready" && piece.emotionalProfileId === profile._id
+		? piece
+		: null;
+}
+
+const lengthSec = (p: PieceRow) =>
+	(p.durationMs ?? p.lengthS * MS_PER_S) / MS_PER_S;
+
 /**
  * A ready piece's signed link, for its maker only: anyone else, or a piece
  * not ready, gets null. No Plus gate; apart from the library's
@@ -170,16 +186,12 @@ export const dismiss = mutation({
 export const playable = query({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
-		const { profile } = await requireAuth(ctx);
-		const piece = await ctx.db.get("pieces", pieceId);
-		if (
-			!(piece?.audioKey && piece.state === "ready") ||
-			piece.emotionalProfileId !== profile._id
-		) {
+		const piece = await readyOwn(ctx, pieceId);
+		if (!piece?.audioKey) {
 			return null;
 		}
 		return {
-			durationSec: (piece.durationMs ?? piece.lengthS * MS_PER_S) / MS_PER_S,
+			durationSec: lengthSec(piece),
 			expiresAt: Date.now() + PIECE_URL_TTL_S * MS_PER_S,
 			url: await r2.getUrl(piece.audioKey, { expiresIn: PIECE_URL_TTL_S }),
 		};
@@ -190,6 +202,41 @@ export const playable = query({
 			durationSec: v.number(),
 			expiresAt: v.number(),
 			url: v.string(),
+		})
+	),
+});
+
+/**
+ * A ready piece as the full-screen player shows it (#1006), for its maker
+ * only: anyone else, or a piece not ready, gets null. A sung piece carries
+ * its word timings, which the lyrics follow; an instrumental carries none.
+ */
+export const listen = query({
+	args: { pieceId: v.id("pieces") },
+	handler: async (ctx, { pieceId }) => {
+		const piece = await readyOwn(ctx, pieceId);
+		if (!piece) {
+			return null;
+		}
+		const words = piece.instrumental ? undefined : piece.wordTimestamps;
+		return {
+			_id: piece._id,
+			durationSec: lengthSec(piece),
+			instrumental: piece.instrumental,
+			...(piece.peaks && { peaks: piece.peaks }),
+			title: piece.title ?? piece.description,
+			...(words?.length && { words }),
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			_id: v.id("pieces"),
+			durationSec: v.number(),
+			instrumental: v.boolean(),
+			peaks: v.optional(v.array(v.number())),
+			title: v.string(),
+			words: v.optional(v.array(wordTimestampValidator)),
 		})
 	),
 });
