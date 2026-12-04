@@ -33,23 +33,43 @@ const FAKE_REFUSE_MARKER = "fake:refuse";
 const FAKE_SUGGESTION =
 	"Soft rain on a window, a slow piano and a warm, quiet hum";
 
+/**
+ * A song's words spread evenly over its length (#1000), so dev and E2E
+ * have timings for the player's lyrics; none for an instrumental.
+ */
+function fakeTimings(lyrics: string | undefined, durationMs: number) {
+	const words = lyrics?.split(/\s+/).filter(Boolean) ?? [];
+	if (words.length === 0) {
+		return;
+	}
+	const each = Math.floor(durationMs / words.length);
+	return words.map((word, i) => ({
+		endMs: (i + 1) * each,
+		startMs: i * each,
+		word,
+	}));
+}
+
 export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
 	await new Promise((resolve) => setTimeout(resolve, FAKE_DELAY_MS));
-	if (req.prompt.includes(FAKE_FAIL_MARKER)) {
+	const words = `${req.description}\n${req.lyrics ?? ""}`;
+	if (words.includes(FAKE_FAIL_MARKER)) {
 		throw new Error("[pieces] fake provider failed on request");
 	}
-	if (req.prompt.includes(FAKE_REFUSE_MARKER)) {
+	if (words.includes(FAKE_REFUSE_MARKER)) {
 		throw new PieceRefused({ kind: "names", suggestion: FAKE_SUGGESTION });
 	}
 	const audio = Uint8Array.from(atob(FIXTURE_MP3_BASE64), (c) =>
 		c.charCodeAt(0)
 	);
+	const durationMs = req.lengthS * MS_PER_S;
+	const sung = Boolean(req.lyrics?.trim());
 	return {
 		audio,
 		c2pa: false,
 		// It stands in for a piece as long as asked, so it costs its price;
 		// the fixture itself is 10 s.
-		durationMs: req.lengthS * MS_PER_S,
+		durationMs,
 		modelId: "fake",
 		peaks: FAKE_PEAKS,
 		songMetadata: {
@@ -57,7 +77,8 @@ export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
 			genres: ["ambient"],
 			isExplicit: false,
 			languages: [],
-			title: req.instrumental ? "Fake Instrumental" : "Fake Song",
+			title: sung ? "Fake Song" : "Fake Instrumental",
 		},
+		wordTimestamps: fakeTimings(req.lyrics, durationMs),
 	};
 }

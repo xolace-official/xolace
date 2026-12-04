@@ -9,21 +9,27 @@
 import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { action, internalMutation, type QueryCtx } from "../_generated/server";
+import {
+	action,
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
 import { checkPieceWords } from "../ai/pieces/check";
-import { CRISIS_RESOURCES } from "../ai/safeguard";
+import { CRISIS_RESOURCES, type TalkPeak } from "../ai/safeguard";
 import { holdFixed, readCredits, refill } from "../credits/credits";
 import { raiseEscalation } from "../escalation/events";
 import { requireAuth } from "../lib/auth";
 import {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LENGTHS_S,
+	PIECE_LYRICS_MAX_CHARS,
 	piecePrice,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
 import { PIECES_PER_DAY, piecesToday, spendWordsCheck } from "./limits";
 import { countPiece, makePause } from "./pause";
-import { PIECE_MODEL_ID } from "./provider";
+import { PIECE_MODEL_ID } from "./prompt";
 import { startNext } from "./queue";
 import { countRefusal } from "./refusals";
 
@@ -150,6 +156,26 @@ export const gate = internalMutation({
 });
 
 /**
+ * A maker's words read as a crisis: one `"piece"` escalation a day, with
+ * the check's trigger as evidence and never the words.
+ */
+export async function escalatePiece(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	peak?: TalkPeak
+) {
+	await raiseEscalation(ctx, {
+		actionTaken: "crisis_line_presented",
+		emotionalProfileId: profileId,
+		resourcesPresented: CRISIS_RESOURCES,
+		source: "piece",
+		triggerConfidence: peak?.triggerConfidence ?? 0,
+		triggerEvidence: peak?.triggerEvidence ?? "piece check: crisis",
+		triggerType: peak?.triggerType ?? "implicit_risk_language",
+	});
+}
+
+/**
  * Words that won't become a piece (#999): counted by kind for staff, and
  * a crisis raises one `"piece"` escalation a day, with the check's trigger
  * as evidence and never the words. Nothing else is written.
@@ -168,15 +194,7 @@ export const turnAway = internalMutation({
 		const now = Date.now();
 		await countRefusal(ctx, kind, now);
 		if (kind === "crisis") {
-			await raiseEscalation(ctx, {
-				actionTaken: "crisis_line_presented",
-				emotionalProfileId: profile._id,
-				resourcesPresented: CRISIS_RESOURCES,
-				source: "piece",
-				triggerConfidence: peak?.triggerConfidence ?? 0,
-				triggerEvidence: peak?.triggerEvidence ?? "piece check: crisis",
-				triggerType: peak?.triggerType ?? "implicit_risk_language",
-			});
+			await escalatePiece(ctx, profile._id, peak);
 		}
 		return null;
 	},
@@ -190,8 +208,12 @@ export const turnAway = internalMutation({
  * there is no cancel.
  */
 export const hold = internalMutation({
-	args: { ...tapArgs, description: v.string() },
-	handler: async (ctx, { description, ...tap }) => {
+	args: {
+		...tapArgs,
+		description: v.string(),
+		lyrics: v.optional(v.string()),
+	},
+	handler: async (ctx, { description, lyrics, ...tap }) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 		const answer = await answerBefore(ctx, profile, tap, now);
@@ -206,8 +228,10 @@ export const hold = internalMutation({
 		const pieceId = await ctx.db.insert("pieces", {
 			description,
 			emotionalProfileId: profile._id,
-			instrumental: true,
+			// A piece with lyrics is sung; without, an instrumental (#1000).
+			instrumental: lyrics === undefined,
 			lengthS: tap.lengthS,
+			...(lyrics !== undefined && { lyrics }),
 			modelId: PIECE_MODEL_ID,
 			origin: "make",
 			price,
@@ -233,19 +257,27 @@ export const hold = internalMutation({
 
 /**
  * Checks, in order: who's asking, a repeated tap, Make paused (#1003),
- * another piece making, today's pieces (#1002), the price shown, the balance, then the words (#999). Only words that pass
- * are held.
+ * another piece making, today's pieces (#1002), the price shown, the
+ * balance, then the words (#999): the description and the lyrics together
+ * (#1000). Only words that pass are held. Blank or no lyrics make an
+ * instrumental.
  */
 export const generate = action({
-	args: { ...tapArgs, description: v.string() },
+	args: {
+		...tapArgs,
+		description: v.string(),
+		lyrics: v.optional(v.string()),
+	},
 	handler: async (
 		ctx,
-		{ description: words, ...tap }
+		{ description: words, lyrics: sung, ...tap }
 	): Promise<GenerateResult> => {
 		const description = words.trim();
+		const lyrics = sung?.trim() || undefined;
 		if (
 			!description ||
 			description.length > PIECE_DESCRIPTION_MAX_CHARS ||
+			(lyrics?.length ?? 0) > PIECE_LYRICS_MAX_CHARS ||
 			!(PIECE_LENGTHS_S as readonly number[]).includes(tap.lengthS)
 		) {
 			throw new ConvexError({
@@ -257,7 +289,9 @@ export const generate = action({
 		if (answer) {
 			return answer;
 		}
-		const check = await checkPieceWords([description]);
+		const check = await checkPieceWords(
+			lyrics ? [description, lyrics] : [description]
+		);
 		if (check.kind !== "pass") {
 			await ctx.runMutation(internal.pieces.make.turnAway, {
 				kind: check.kind,
@@ -268,6 +302,7 @@ export const generate = action({
 		return await ctx.runMutation(internal.pieces.make.hold, {
 			...tap,
 			description,
+			lyrics,
 		});
 	},
 	returns: generateResult,

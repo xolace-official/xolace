@@ -125,6 +125,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    120,
 			    180,
 			  ],
+			  "PIECE_LYRICS_MAX_CHARS": 3000,
 			  "PRESENCE_HEARTBEAT_MS": 30000,
 			  "PRESENCE_ROOM": "app",
 			  "QUOTE_REPLY_MAX_CHARS": 500,

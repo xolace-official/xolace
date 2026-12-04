@@ -53,6 +53,7 @@ const failedCard = v.object({
 	_id: v.id("pieces"),
 	description: v.string(),
 	lengthS: v.number(),
+	lyrics: v.optional(v.string()),
 	released: v.number(),
 	requestedAt: v.number(),
 	state: v.literal("failed"),
@@ -67,6 +68,7 @@ const refusedCard = v.object({
 	_id: v.id("pieces"),
 	description: v.string(),
 	lengthS: v.number(),
+	lyrics: v.optional(v.string()),
 	refusal: pieceRefusalValidator,
 	requestedAt: v.number(),
 	state: v.literal("refused"),
@@ -109,10 +111,12 @@ export const thread = query({
 		const { profile } = await requireAuth(ctx);
 		const pieces = await newestOf(ctx, profile._id);
 		return pieces.map((p) => {
+			// The words asked for, lyrics included (#1000), for Use these words.
 			const asked = {
 				_id: p._id,
 				description: p.description,
 				lengthS: p.lengthS,
+				...(p.lyrics !== undefined && { lyrics: p.lyrics }),
 				requestedAt: p.requestedAt,
 			};
 			if (p.state === "failed") {

@@ -79,6 +79,7 @@ import {
 	pieceRefusalKindValidator,
 	pieceRefusalValidator,
 	songMetadataValidator,
+	wordTimestampValidator,
 } from "./pieces/validators";
 import { milestoneDetailValidator } from "./streaks/milestones";
 
@@ -2560,6 +2561,9 @@ export default defineSchema({
 		holdId: v.optional(v.id("credit_holds")),
 		instrumental: v.boolean(),
 		lengthS: v.number(),
+		// The maker's lyrics (trimmed) as sent on generate (#1000), or none
+		// for an instrumental: theirs or a draft they kept.
+		lyrics: v.optional(v.string()),
 		makingAt: v.optional(v.number()),
 		// Provenance.
 		modelId: v.string(),
@@ -2594,6 +2598,9 @@ export default defineSchema({
 		// What ElevenLabs returned. The title is theirs, or the description's
 		// first words when none came back.
 		title: v.optional(v.string()),
+		// Each sung word's timing (#1000), for the player's lyrics; only a
+		// piece with lyrics has them.
+		wordTimestamps: v.optional(v.array(wordTimestampValidator)),
 	})
 		.index("by_emotionalProfileId_and_requestedAt", [
 			"emotionalProfileId",

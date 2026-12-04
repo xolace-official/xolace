@@ -52,3 +52,15 @@ export const pieceRefusalValidator = v.object({
 });
 
 export type PieceRefusal = Infer<typeof pieceRefusalValidator>;
+
+/**
+ * One sung word and when it is sung, in ms, as ElevenLabs timed it (#1000):
+ * the player's lyrics follow these. Only a piece with lyrics has them.
+ */
+export const wordTimestampValidator = v.object({
+	endMs: v.number(),
+	startMs: v.number(),
+	word: v.string(),
+});
+
+export type WordTimestamp = Infer<typeof wordTimestampValidator>;

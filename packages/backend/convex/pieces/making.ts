@@ -28,6 +28,7 @@ import {
 	pieceFailureValidator,
 	pieceRefusalValidator,
 	songMetadataValidator,
+	wordTimestampValidator,
 } from "./validators";
 
 /** How short of its length a piece may come back and still cost its price. */
@@ -86,17 +87,17 @@ export const job = internalQuery({
 			return null;
 		}
 		return {
-			instrumental: piece.instrumental,
+			description: piece.description,
 			lengthS: piece.lengthS,
-			prompt: piece.description,
+			...(piece.lyrics !== undefined && { lyrics: piece.lyrics }),
 		};
 	},
 	returns: v.union(
 		v.null(),
 		v.object({
-			instrumental: v.boolean(),
+			description: v.string(),
 			lengthS: v.number(),
-			prompt: v.string(),
+			lyrics: v.optional(v.string()),
 		})
 	),
 });
@@ -131,6 +132,7 @@ export const make = internalAction({
 				providerRequestId: composed.requestId,
 				sha256,
 				songMetadata: composed.songMetadata,
+				wordTimestamps: composed.wordTimestamps,
 			});
 		} catch (err) {
 			if (err instanceof PieceRefused) {
@@ -167,6 +169,7 @@ export const settle = internalMutation({
 		providerRequestId: v.optional(v.string()),
 		sha256: v.string(),
 		songMetadata: v.optional(songMetadataValidator),
+		wordTimestamps: v.optional(v.array(wordTimestampValidator)),
 	},
 	handler: async (ctx, { pieceId, ...made }) => {
 		const piece = await ctx.db.get("pieces", pieceId);

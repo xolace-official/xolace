@@ -81,3 +81,28 @@ export async function spendWordsCheck(
 	});
 	return ok;
 }
+
+/**
+ * Draft for me's a local day (#1000): each is a model call, and a lyrics
+ * draft a words check too, all free, so they're capped like the checks.
+ */
+const DRAFTS_PER_DAY = 30;
+
+/** Spends one of today's drafts; false once they're spent. As {@link spendWordsCheck}. */
+export async function spendDraft(
+	ctx: MutationCtx,
+	profile: Doc<"emotional_profiles">,
+	now: number
+) {
+	const day = await localDay(ctx, profile, now);
+	const { ok } = await rateLimiter.limit(ctx, "pieceDraft", {
+		config: {
+			kind: "fixed window",
+			period: LONGEST_DAY_MS,
+			rate: DRAFTS_PER_DAY,
+			start: day.start,
+		},
+		key: `${profile._id}:${day.key}`,
+	});
+	return ok;
+}

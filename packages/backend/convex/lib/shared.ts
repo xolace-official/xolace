@@ -87,6 +87,12 @@ export const piecePrice = (lengthS: number): number =>
 /** A piece's description, at its longest after trimming (#997). */
 export const PIECE_DESCRIPTION_MAX_CHARS = 1000;
 /**
+ * A piece's lyrics, at their longest after trimming (#1000): room for a
+ * 3-minute song's verses and choruses. May only grow: a shipped build
+ * caps its field at the value it was built with.
+ */
+export const PIECE_LYRICS_MAX_CHARS = 3000;
+/**
  * The most one goodwill grant can give (#971): 60 talk minutes, the biggest
  * credit pack. More needs a second grant with its own reason. Admin only.
  */
