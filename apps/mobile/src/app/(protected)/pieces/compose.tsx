@@ -6,7 +6,7 @@ import { PiecesData } from "@/features/pieces/pieces-data";
 export default function ComposePieceRoute() {
 	const { piece } = useLocalSearchParams<{ piece?: string }>();
 	return (
-		<PiecesData thread>
+		<PiecesData place="thread">
 			<ComposerScreen focus={piece} />
 		</PiecesData>
 	);

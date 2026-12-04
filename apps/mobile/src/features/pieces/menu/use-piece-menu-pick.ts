@@ -8,12 +8,18 @@ export function usePieceMenuPick(piece: Piece) {
 	const { actions } = usePiecesScreen();
 	const [renaming, setRenaming] = useState(false);
 	const pick = (key: PieceMenuItem["key"]) => {
-		if (key === "rename") {
-			setRenaming(true);
-		} else if (key === "makeAgain") {
-			actions.makeAgain(piece);
-		} else {
-			actions.remove(piece._id);
+		switch (key) {
+			case "rename":
+				setRenaming(true);
+				break;
+			case "makeAgain":
+				actions.makeAgain(piece);
+				break;
+			case "delete":
+				actions.remove(piece._id);
+				break;
+			default:
+				break;
 		}
 	};
 	return { closeRename: () => setRenaming(false), pick, renaming };

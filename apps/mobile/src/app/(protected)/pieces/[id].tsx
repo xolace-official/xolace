@@ -31,7 +31,7 @@ export default function PieceRoute() {
 	const pieceId = id as Id<"pieces">;
 	return (
 		<PiecePlayerData pieceId={pieceId}>
-			<PiecesData player>
+			<PiecesData place="player">
 				<WithMenu pieceId={pieceId} />
 			</PiecesData>
 		</PiecePlayerData>

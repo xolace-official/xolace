@@ -2,6 +2,7 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, type ReactNode, use } from "react";
 import type { Playable } from "@/lib/audio/use-playback";
+import type { MenuPlace } from "./menu/use-piece-menu";
 import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
 import type { CardWords, Words } from "./words-model";
@@ -98,19 +99,16 @@ export function PiecesProvider({
 }
 
 /**
- * The pieces' provider: `thread` for the composer, with failed cards;
- * `player` for the full-screen player's ⋯ menu (#1007); else "Your pieces".
+ * The pieces' provider, for where it sits: "Your pieces" (the default), the
+ * composer's thread (with failed cards), or the full-screen player's ⋯ menu.
  */
 export function PiecesData({
-	thread = false,
-	player = false,
+	place = "list",
 	children,
 }: {
-	thread?: boolean;
-	player?: boolean;
+	place?: MenuPlace;
 	children: ReactNode;
 }) {
-	const place = thread ? "thread" : player ? "player" : "list";
 	return (
 		<PiecesProvider value={usePieces({ place })}>{children}</PiecesProvider>
 	);

@@ -76,10 +76,15 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	useEffect(() => (thread ? reset : undefined), [thread, reset]);
 
 	const setWords: Pieces["actions"]["setWords"] = (next) => {
-		updateWords((s) => ({
-			picked: s.picked || next.lengthS !== undefined,
-			words: { ...s.words, ...next },
-		}));
+		updateWords((s) => {
+			const words = { ...s.words, ...next };
+			return {
+				// A wiped description starts something new, not a remake.
+				madeFrom: words.description.trim() === "" ? null : s.madeFrom,
+				picked: s.picked || next.lengthS !== undefined,
+				words,
+			};
+		});
 		setLine(null);
 	};
 
