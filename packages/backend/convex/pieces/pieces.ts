@@ -190,7 +190,9 @@ export const rename = mutation({
 	args: { pieceId: v.id("pieces"), title: v.string() },
 	handler: async (ctx, { pieceId, title }) => {
 		const renamed = title.trim();
-		if (!renamed || renamed.length > PIECE_TITLE_MAX_CHARS) {
+		// Characters as the app's field counts them (code points), so an
+		// emoji is one.
+		if (!renamed || [...renamed].length > PIECE_TITLE_MAX_CHARS) {
 			throw new ConvexError({
 				code: "invalid_piece_title",
 				message: "A piece's title needs a word or two, up to 60 characters.",

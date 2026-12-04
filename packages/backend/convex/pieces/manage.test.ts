@@ -200,6 +200,16 @@ describe("renaming a piece (#1007)", () => {
 		expect((await row(user, pieceId))?.title).toBe("Morning Glass");
 	});
 
+	it("counts characters as the app's field does: 60 emoji fit", async () => {
+		const user = await maker();
+		const pieceId = await readyPiece(user);
+		const emoji = "🌧".repeat(60);
+
+		await user.t.mutation(api.pieces.pieces.rename, { pieceId, title: emoji });
+
+		expect((await mine(user))[0]?.title).toBe(emoji);
+	});
+
 	it("leaves someone else's piece, and one still being made, as they were", async () => {
 		const user = await maker(1);
 		const other = await maker(2, user.root);
