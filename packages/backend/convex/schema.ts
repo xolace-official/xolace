@@ -2565,6 +2565,9 @@ export default defineSchema({
 		// The maker's lyrics (trimmed) as sent on generate (#1000), or none
 		// for an instrumental: theirs or a draft they kept.
 		lyrics: v.optional(v.string()),
+		// The earlier piece "Make again" started this one from (#1007),
+		// shown nowhere in v1. It may dangle once that piece is deleted.
+		madeFrom: v.optional(v.id("pieces")),
 		makingAt: v.optional(v.number()),
 		// Provenance.
 		modelId: v.string(),
@@ -2582,6 +2585,9 @@ export default defineSchema({
 		// until Use this, Edit mine, ✕ or 7 days.
 		refusal: v.optional(pieceRefusalValidator),
 		refusedAt: v.optional(v.number()),
+		// The maker's own title (#1007), shown in place of `title`, which
+		// stays as ElevenLabs returned it.
+		renamedTitle: v.optional(v.string()),
 		requestedAt: v.number(),
 		// The client's id for one generate tap: a second send of it makes
 		// nothing more.

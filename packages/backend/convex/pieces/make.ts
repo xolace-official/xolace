@@ -197,9 +197,10 @@ export const hold = internalMutation({
 		...tapArgs,
 		description: v.string(),
 		lyrics: v.optional(v.string()),
+		madeFrom: v.optional(v.id("pieces")),
 		sections: v.optional(pieceSectionsValidator),
 	},
-	handler: async (ctx, { description, lyrics, sections, ...tap }) => {
+	handler: async (ctx, { description, lyrics, madeFrom, sections, ...tap }) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 		const answer = await answerBefore(ctx, profile, tap, now);
@@ -211,6 +212,8 @@ export const hold = internalMutation({
 		if (total < price) {
 			return { outcome: "short" as const, price, total };
 		}
+		// Make again's link back (#1007), only to the maker's own piece.
+		const earlier = madeFrom && (await ctx.db.get("pieces", madeFrom));
 		const pieceId = await ctx.db.insert("pieces", {
 			description,
 			emotionalProfileId: profile._id,
@@ -218,6 +221,9 @@ export const hold = internalMutation({
 			instrumental: lyrics === undefined,
 			lengthS: tap.lengthS,
 			...(lyrics !== undefined && { lyrics }),
+			...(earlier?.emotionalProfileId === profile._id && {
+				madeFrom: earlier._id,
+			}),
 			modelId: PIECE_MODEL_ID,
 			...(sections && { sections }),
 			origin: "make",
@@ -250,17 +256,20 @@ export const hold = internalMutation({
  * of the plan. Only words that pass are held. Blank or no lyrics make an
  * instrumental; with a plan, the lines in its sections are the lyrics, and
  * a plan with none is an instrumental. The plan is stored with the piece.
+ * "Make again" (#1007) is a generate like any other, at the full price and
+ * through every check; `madeFrom` names the piece it started from.
  */
 export const generate = action({
 	args: {
 		...tapArgs,
 		description: v.string(),
 		lyrics: v.optional(v.string()),
+		madeFrom: v.optional(v.id("pieces")),
 		sections: v.optional(pieceSectionsValidator),
 	},
 	handler: async (
 		ctx,
-		{ description: words, lyrics: sung, sections, ...tap }
+		{ description: words, lyrics: sung, madeFrom, sections, ...tap }
 	): Promise<GenerateResult> => {
 		const description = words.trim();
 		// With a section plan, the lyrics are its lines (#1001).
@@ -300,6 +309,7 @@ export const generate = action({
 			...tap,
 			description,
 			lyrics,
+			madeFrom,
 			sections,
 		});
 	},

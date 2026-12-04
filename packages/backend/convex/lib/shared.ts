@@ -93,6 +93,11 @@ export const PIECE_DESCRIPTION_MAX_CHARS = 1000;
  */
 export const PIECE_LYRICS_MAX_CHARS = 3000;
 /**
+ * A piece's title as its maker renames it (#1007), at its longest after
+ * trimming. May only grow: a shipped build caps its field at this value.
+ */
+export const PIECE_TITLE_MAX_CHARS = 60;
+/**
  * A maker's section plan (#1001), within ElevenLabs' composition-plan
  * limits (30 chunks of 3–120 s, 30 lines of 200 characters each, styles in
  * English). Eight sections still fit a 30 s piece at 3 s each. Each may

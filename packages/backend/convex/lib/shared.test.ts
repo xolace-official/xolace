@@ -134,6 +134,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "PIECE_SECTION_WEIGHT_MAX": 4,
 			  "PIECE_STYLES_MAX": 8,
 			  "PIECE_STYLE_MAX_CHARS": 60,
+			  "PIECE_TITLE_MAX_CHARS": 60,
 			  "PRESENCE_HEARTBEAT_MS": 30000,
 			  "PRESENCE_ROOM": "app",
 			  "QUOTE_REPLY_MAX_CHARS": 500,

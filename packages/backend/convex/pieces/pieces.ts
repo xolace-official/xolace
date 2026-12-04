@@ -2,11 +2,12 @@
  * A maker's pieces (#997): "Your pieces" and the thread read `mine`, and a
  * ready piece plays from `playable`'s link. Only the maker ever gets either.
  */
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
+import { PIECE_TITLE_MAX_CHARS } from "../lib/shared";
 import {
 	pieceRefusalValidator,
 	pieceSectionsValidator,
@@ -29,27 +30,40 @@ const pieceCard = v.object({
 	/** Sung pieces have lyrics (#1000); the card says which it is. */
 	instrumental: v.boolean(),
 	lengthS: v.number(),
+	/** The maker's lyrics as sent (#1007), for Make again; none for an instrumental. */
+	lyrics: v.optional(v.string()),
 	peaks: v.optional(v.array(v.number())),
 	price: v.number(),
 	requestedAt: v.number(),
+	/** The maker's section plan as sent (#1007), for Make again. */
+	sections: v.optional(pieceSectionsValidator),
 	state: v.union(v.literal("waiting"), v.literal("making"), v.literal("ready")),
 	title: v.optional(v.string()),
 });
 
 type PieceRow = Doc<"pieces">;
 
-/** A piece still on its way or ready, as its card shows it. */
+/** The title a piece shows: the maker's own (#1007), else ElevenLabs'. */
+const titleOf = (p: PieceRow) => p.renamedTitle ?? p.title;
+
+/**
+ * A piece still on its way or ready, as its card shows it, with the words
+ * the maker asked for (never what ElevenLabs made of them), which Make
+ * again puts back in the composer (#1007), offline too.
+ */
 const cardOf = (p: PieceRow, state: "waiting" | "making" | "ready") => ({
 	_id: p._id,
 	description: p.description,
 	durationMs: p.durationMs,
 	instrumental: p.instrumental,
 	lengthS: p.lengthS,
+	...(p.lyrics !== undefined && { lyrics: p.lyrics }),
 	peaks: p.peaks,
 	price: p.price,
 	requestedAt: p.requestedAt,
+	...(p.sections && { sections: p.sections }),
 	state,
-	title: p.title,
+	title: titleOf(p),
 });
 
 /**
@@ -166,6 +180,53 @@ export const dismiss = mutation({
 	returns: v.null(),
 });
 
+/**
+ * Renames a maker's ready piece (#1007): up to 60 characters once trimmed,
+ * never blank, and no words check (only its maker ever sees it). What
+ * ElevenLabs called it is kept. Anyone else's piece, or one not ready, is
+ * left as it is.
+ */
+export const rename = mutation({
+	args: { pieceId: v.id("pieces"), title: v.string() },
+	handler: async (ctx, { pieceId, title }) => {
+		const renamed = title.trim();
+		if (!renamed || renamed.length > PIECE_TITLE_MAX_CHARS) {
+			throw new ConvexError({
+				code: "invalid_piece_title",
+				message: "A piece's title needs a word or two, up to 60 characters.",
+			});
+		}
+		const piece = await readyOwn(ctx, pieceId);
+		if (piece) {
+			await ctx.db.patch("pieces", pieceId, { renamedTitle: renamed });
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * Deletes a maker's ready piece for good (#1007), after the app asked once:
+ * the row and its audio in R2. No credits come back, and its credit
+ * activity line stays, no longer linking here. A piece Make again made
+ * from it keeps going. Anyone else's piece, or one not ready yet, is left
+ * as it is (a failed or refused card goes by `dismiss`).
+ */
+export const remove = mutation({
+	args: { pieceId: v.id("pieces") },
+	handler: async (ctx, { pieceId }) => {
+		const piece = await readyOwn(ctx, pieceId);
+		if (piece) {
+			if (piece.audioKey) {
+				await r2.deleteObject(ctx, piece.audioKey);
+			}
+			await ctx.db.delete("pieces", pieceId);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
 /** The maker's own piece once it is ready; anyone else's, or one not ready, is null. */
 async function readyOwn(ctx: QueryCtx, pieceId: Id<"pieces">) {
 	const { profile } = await requireAuth(ctx);
@@ -224,7 +285,7 @@ export const listen = query({
 			durationSec: lengthSec(piece),
 			instrumental: piece.instrumental,
 			...(piece.peaks && { peaks: piece.peaks }),
-			title: piece.title ?? piece.description,
+			title: titleOf(piece) ?? piece.description,
 			...(words?.length && { words }),
 		};
 	},
