@@ -4,7 +4,7 @@ import { createContext, type ReactNode, use } from "react";
 import type { Playable } from "@/lib/audio/use-playback";
 import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
-import type { Words } from "./words-model";
+import type { CardWords, Words } from "./words-model";
 
 /** One of the maker's pieces on its way or ready, as `pieces.mine` sends it. */
 export type Piece = FunctionReturnType<typeof api.pieces.pieces.mine>[number];
@@ -34,7 +34,9 @@ export type Pieces = {
 		/** The credit balance; undefined while loading. */
 		total: number | undefined;
 		sending: boolean;
-		/** Why the last tap didn't start a piece. */
+		/** Draft for me is on its way (#1000): the fields wait for it. */
+		drafting: boolean;
+		/** Why the last tap didn't start a piece, or didn't draft. */
 		notice: string | null;
 		/** The words read as a crisis: the care sheet is open (#999). */
 		care: boolean;
@@ -49,12 +51,18 @@ export type Pieces = {
 	actions: {
 		/** Asks for a piece from the composer's words; true when it started. */
 		make: () => Promise<boolean>;
-		setWords: (words: Partial<Words>) => void;
+		/** A length set here counts as the maker's pick (#1000). */
+		setWords: (words: Partial<Omit<Words, "lyricsOn">>) => void;
+		/** The Lyrics chip (#1000): the length follows it until the maker picks one. */
+		toggleLyrics: (on: boolean) => void;
+		/** Draft for me (#1000): lyrics with Lyrics on and a description, else the description. */
+		draft: () => Promise<void>;
 		/**
-		 * "Use these words" (#998), Use this or Edit mine (#999): words back
-		 * in the composer, asking first if it holds others, then the card goes.
+		 * "Use these words" (#998), Use this or Edit mine (#999): words, and
+		 * lyrics (#1000), back in the composer, asking first if it holds
+		 * others, then the card goes.
 		 */
-		reuse: (pieceId: ClearedPiece["_id"], words: Words) => void;
+		reuse: (pieceId: ClearedPiece["_id"], words: CardWords) => void;
 		/** ✕ on a failed or refused card. */
 		dismiss: (pieceId: ClearedPiece["_id"]) => void;
 		clearNotice: () => void;

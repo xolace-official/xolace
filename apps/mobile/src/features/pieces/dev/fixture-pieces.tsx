@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type Pieces, PiecesProvider } from "../pieces-data";
 import type { Quote } from "../pieces-model";
-import { DEFAULT_LENGTH_S, type Words } from "../words-model";
+import { NO_WORDS, toggleLyrics, type Words } from "../words-model";
 
 const ignore = () => undefined;
 
@@ -18,6 +18,8 @@ export function FixturePieces({
 	quoted = null,
 	care: careAtFirst = false,
 	words: wordsAtFirst = "",
+	lyrics,
+	drafting = false,
 	paused = false,
 	children,
 }: {
@@ -27,14 +29,20 @@ export function FixturePieces({
 	quoted?: Quote | null;
 	care?: boolean;
 	words?: string;
+	/** Lyrics on, holding these (#1000). */
+	lyrics?: string;
+	/** Draft for me on its way (#1000). */
+	drafting?: boolean;
 	paused?: boolean;
 	children: ReactNode;
 }) {
 	const [shown, setShown] = useState(pieces);
 	const [care, setCare] = useState(careAtFirst);
-	const [words, setWords] = useState<Words>({
-		description: wordsAtFirst,
-		lengthS: DEFAULT_LENGTH_S,
+	const [words, setWords] = useState<Words>(() => {
+		const typed = { ...NO_WORDS, description: wordsAtFirst };
+		return lyrics === undefined
+			? typed
+			: { ...toggleLyrics(typed, true, false), lyrics };
 	});
 	const dismiss = (id: string) =>
 		setShown((all) => all?.filter((p) => p._id !== id));
@@ -42,15 +50,22 @@ export function FixturePieces({
 		clearNotice: ignore,
 		closeCare: () => setCare(false),
 		dismiss,
+		draft: () => Promise.resolve(),
 		make: () => Promise.resolve(false),
 		openComposer: ignore,
 		openCredits: ignore,
 		playable: () => Promise.resolve(null),
 		reuse: (pieceId, next) => {
-			setWords(next);
+			setWords({
+				description: next.description,
+				lengthS: next.lengthS,
+				lyrics: next.lyrics ?? "",
+				lyricsOn: next.lyrics !== undefined,
+			});
 			dismiss(pieceId);
 		},
 		setWords: (next) => setWords((w) => ({ ...w, ...next })),
+		toggleLyrics: (on) => setWords((w) => toggleLyrics(w, on, false)),
 	};
 	return (
 		<PiecesProvider
@@ -58,6 +73,7 @@ export function FixturePieces({
 				actions,
 				state: {
 					care,
+					drafting,
 					notice,
 					paused,
 					pieces: shown,

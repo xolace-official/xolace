@@ -1,6 +1,7 @@
 import {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LENGTHS_S,
+	PIECE_LYRICS_MAX_CHARS,
 	type PieceLengthS,
 	piecePrice,
 } from "@xolace/backend/shared";
@@ -9,6 +10,7 @@ import { PIECES_COPY as C } from "./copy";
 export {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LENGTHS_S,
+	PIECE_LYRICS_MAX_CHARS,
 	type PieceLengthS,
 	piecePrice,
 };
@@ -103,6 +105,9 @@ export type Draft = {
 	quoted?: Quote | null;
 	/** Staff paused Make (#1003). */
 	paused?: boolean;
+	/** The maker's lyrics, sent only with Lyrics on (#1000). */
+	lyrics?: string;
+	lyricsOn?: boolean;
 };
 
 export function canMake({
@@ -113,11 +118,16 @@ export function canMake({
 	sending,
 	quoted = null,
 	paused = false,
+	lyrics = "",
+	lyricsOn = false,
 }: Draft) {
 	const words = description.trim();
+	const sung = lyrics.trim();
 	return (
 		words.length > 0 &&
 		words.length <= PIECE_DESCRIPTION_MAX_CHARS &&
+		// With Lyrics on, there are lyrics to sing (#1000).
+		(!lyricsOn || (sung.length > 0 && sung.length <= PIECE_LYRICS_MAX_CHARS)) &&
 		total !== undefined &&
 		priceToSend(lengthS, quoted) <= total &&
 		!busy &&
@@ -146,9 +156,11 @@ export function coverColors(id: string): [string, string] {
 export function statusLine(piece: {
 	state: Exclude<PieceState, "failed" | "refused">;
 	lengthS: number;
+	/** Sung pieces have lyrics (#1000). */
+	instrumental: boolean;
 }) {
 	if (piece.state === "ready") {
-		return `${lengthLabel(piece.lengthS)} · ${C.instrumental}`;
+		return `${lengthLabel(piece.lengthS)} · ${piece.instrumental ? C.instrumental : C.withLyrics}`;
 	}
 	return C.status[piece.state];
 }
@@ -218,6 +230,30 @@ export function notice(result: GenerateOutcome): string | null {
 			return C.refused;
 		case "unavailable":
 			return C.unavailable;
+		default:
+			return null;
+	}
+}
+
+export type DraftOutcome =
+	| { outcome: "drafted"; text: string }
+	| { outcome: "kept" }
+	| { outcome: "spent" }
+	| { outcome: "refused" }
+	| { outcome: "crisis" };
+
+/**
+ * What the composer says when Draft for me didn't draft (#1000); null when
+ * it did, or for a crisis, which the care sheet answers instead.
+ */
+export function draftNotice(result: DraftOutcome): string | null {
+	switch (result.outcome) {
+		case "kept":
+			return C.draft.kept;
+		case "spent":
+			return C.draft.spent;
+		case "refused":
+			return C.draft.refused;
 		default:
 			return null;
 	}

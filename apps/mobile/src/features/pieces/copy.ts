@@ -18,6 +18,15 @@ export const PIECES_COPY = {
 	descriptionPlaceholder: "What do you want to hear?",
 	/** A failed card (#998). */
 	dismiss: "Dismiss",
+	/** Draft for me (#1000): free, never a generate. */
+	draft: {
+		chip: "Draft for me",
+		drafting: "Drafting…",
+		kept: "Couldn't draft that just now. Your words are as you left them.",
+		refused:
+			"I can't write lyrics for these words. Change anything you like and try again.",
+		spent: "That's all the drafts for today. You can draft more tomorrow.",
+	},
 	/** A refused card's Edit mine (#999): the maker's own words back. */
 	editMine: "Edit mine",
 	failed: "That one didn't come through",
@@ -35,6 +44,15 @@ export const PIECES_COPY = {
 	limit: "That's all for today. You can make more pieces tomorrow.",
 	/** Who the lock screen says a piece is by. */
 	lockScreenArtist: "Xolace",
+	/** The Lyrics chip and field (#1000). */
+	lyrics: {
+		chip: "Lyrics",
+		label: "Lyrics",
+		placeholder: "Your lyrics, or tap Draft for me",
+		/** Said once, by the field: where the words go. */
+		privacy:
+			"Your description and lyrics go to Xolace's music partner to make this piece.",
+	},
 	make: "Make a piece",
 	makeIt: "Make it",
 	/** ElevenLabs turned away names or lines from a song (#999, #983). */
@@ -66,6 +84,8 @@ export const PIECES_COPY = {
 		replace: "Replace",
 		title: "Replace what you're writing?",
 	},
+	/** Sections (#1001): shown, not yet on. */
+	sections: "Sections",
 	short: (missing: number) => `You need ${count(missing)} more credits`,
 	status: {
 		making: "Being made · about a minute",
@@ -79,4 +99,6 @@ export const PIECES_COPY = {
 	/** A refused card's suggestion into the composer (#999). */
 	useThis: "Use this",
 	useWords: "Use these words",
+	/** A ready piece that's sung (#1000). */
+	withLyrics: "With lyrics",
 } as const;
