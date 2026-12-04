@@ -32,8 +32,15 @@ const ERASED: Record<string, string> = {
 	compounding_stretches: "jobs/accountDeletionSteps.ts",
 	consent_records: "jobs/accountDeletionSteps.ts",
 	conversation_ratings: "jobs/accountDeletionFinalize.ts",
+	// Deleted: staff's reason is about the person; the ledger keeps the
+	// movement.
+	credit_goodwill_grants: "credits/erasure.ts",
 	// Released whole with the pieces they held for (#1008).
 	credit_holds: "pieces/erasure.ts",
+	// Owner stripped: kept so the store transaction is never granted again.
+	credit_pack_grants: "credits/erasure.ts",
+	// Owner stripped, as its grant's.
+	credit_pack_refunds: "credits/erasure.ts",
 	daily_quote_pushes: "dailyQuotes/schedule.ts",
 	daily_quotes: "jobs/accountDeletionSteps.ts",
 	email_channel_states: "outreach/email/state.ts",
@@ -70,6 +77,7 @@ const ERASED: Record<string, string> = {
 	sessions: "jobs/accountDeletionSteps.ts",
 	spark_spends: "jobs/accountDeletionSteps.ts",
 	steadiness_insights: "jobs/accountDeletionSteps.ts",
+	talk_charges: "talk/erasure.ts",
 	talk_demos: "jobs/accountDeletionSteps.ts",
 	user_achievements: "jobs/accountDeletionSteps.ts",
 	users: "jobs/accountDeletionFinalize.ts",
@@ -82,16 +90,11 @@ const ERASED: Record<string, string> = {
  * reviewer would accept; "not erased yet" names the gap so it can't be
  * mistaken for a decision.
  */
-const KEPT: Record<string, string> = {
-	credit_goodwill_grants:
-		"Not erased yet: staff's goodwill grants (ids, amounts, staff's reason) predate this guard. Whether deletion drops or anonymizes credits records is open.",
-	credit_pack_grants:
-		"Not erased yet: pack grants (ids and amounts) predate this guard; a store refund finds its grant here.",
-	credit_pack_refunds:
-		"Not erased yet: pack refunds (ids and amounts) predate this guard.",
-	talk_charges:
-		"Not erased yet: talk's credit holds and charges (ids and amounts) predate this guard.",
-};
+const KEPT: Record<string, string> = {};
+
+// Outside this walk: the credits component's ledger keys its rows by the
+// profile id as a string, so no validator here names it. It is kept on
+// purpose (no delete, no text): see `credits/erasure.ts`.
 
 const OWNER_TABLES = new Set(["emotional_profiles", "users"]);
 
@@ -166,6 +169,12 @@ describe("account deletion's reach over profile-scoped tables (#1008)", () => {
 	it("finds a non-trivial set (guards against a broken schema walk)", () => {
 		expect(profileScopedTables().length).toBeGreaterThanOrEqual(40);
 		expect(profileScopedTables()).toContain("pieces");
+	});
+
+	it("keeps no table for want of erasing it", () => {
+		for (const reason of Object.values(KEPT)) {
+			expect(reason).not.toMatch(/not erased yet/i);
+		}
 	});
 
 	it("never both erases and keeps a table", () => {

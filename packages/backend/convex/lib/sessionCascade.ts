@@ -45,7 +45,7 @@ export const SESSION_ID_EXEMPT = {
 	outreach_deliveries:
 		"One row per channel attempt of an `outreach` row; follows that row's lifecycle, not its session's.",
 	talk_charges:
-		"An open talk-time reservation (#596), no text: it must still be released after its session is wiped. The talk-time sweeper removes it within ~2 h.",
+		"An open talk-time reservation (#596), no text: it must still be released after its session is wiped. The talk-time sweeper removes it within ~2 h; account deletion releases it before the sessions go (talk/erasure.ts).",
 } as const;
 
 /**

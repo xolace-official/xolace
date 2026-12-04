@@ -650,10 +650,13 @@ export default defineSchema({
 	// A credit pack's purchased credits, granted once per store transaction
 	// (#968), from RevenueCat's pack webhook or the app's claim right after a
 	// purchase, both verified against RevenueCat's REST API. Kept so a refund
-	// can find the grant by its transaction (#969). Ids and amounts only.
+	// can find the grant by its transaction (#969), and so the transaction is
+	// never granted again, even after the account is deleted (then without
+	// its owner). Ids and amounts only.
 	credit_pack_grants: defineTable({
 		credits: v.number(),
-		emotionalProfileId: v.id("emotional_profiles"),
+		// Who it was granted to; absent once their account was deleted.
+		emotionalProfileId: v.optional(v.id("emotional_profiles")),
 		// The webhook event that granted it; absent when the claim did.
 		eventId: v.optional(v.string()),
 		grantedAt: v.number(),
@@ -670,9 +673,11 @@ export default defineSchema({
 	// from RevenueCat's pack webhook (a CANCELLATION for a refund). Its grant
 	// stays in credit_pack_grants, so `credits.packs.bought` never goes down.
 	// A refund seen before any grant is kept too, so the transaction is never
-	// granted later. Ids and amounts only; admin (#971) reads it.
+	// granted later; so is one whose account was deleted, without its owner.
+	// Ids and amounts only; admin (#971) reads it.
 	credit_pack_refunds: defineTable({
-		// Who the pack was granted to; absent when it never was.
+		// Who the pack was granted to; absent when it never was, or once
+		// their account was deleted.
 		emotionalProfileId: v.optional(v.id("emotional_profiles")),
 		eventId: v.string(),
 		// Still to take back: the shortfall that talks in progress at the

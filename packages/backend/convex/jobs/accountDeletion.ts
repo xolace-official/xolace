@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
+import { drainCreditRecords } from "../credits/erasure";
 import { drainLettersForDeletion } from "../letters/erasure";
 import { drainPromptStates } from "../monthlyEvents/prompt";
 import {
@@ -11,6 +12,7 @@ import {
 	eraseForDeletion,
 } from "../outreach/erasure";
 import { drainPieces } from "../pieces/erasure";
+import { drainTalkHolds } from "../talk/erasure";
 import {
 	drainConversations,
 	drainPushDevices,
@@ -123,6 +125,9 @@ export const purgeUser = internalMutation({
 			drainOutreach,
 			drainChannelIdentities,
 			drainLinkTokens,
+			// Open talk holds, released while their sessions still say
+			// whether the call connected.
+			drainTalkHolds,
 			drainSessions,
 			drainEscalations,
 			drainConsentRecords,
@@ -152,6 +157,9 @@ export const purgeUser = internalMutation({
 			// Pieces and their audio (#1008), while the profile still holds
 			// the credits an open hold goes back to.
 			drainPieces,
+			// Pack grants and refunds lose their owner, goodwill grants go,
+			// once no hold is open to pay a refund still owed.
+			drainCreditRecords,
 		];
 
 		let hasMore = false;

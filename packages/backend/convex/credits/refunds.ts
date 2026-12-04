@@ -129,20 +129,23 @@ export const refund = internalMutation({
 				`[credits] pack refund matches no grant: transaction ${args.transactionId}, product ${args.productId}, event ${args.eventId}`
 			);
 		}
-		const profile = grant
-			? await ctx.db.get("emotional_profiles", grant.emotionalProfileId)
+		// A grant whose account was deleted kept no owner (#1008): its credits
+		// were forfeited with the account.
+		const owner = grant?.emotionalProfileId;
+		const profile = owner
+			? await ctx.db.get("emotional_profiles", owner)
 			: null;
 		const { owed, takenBack } =
 			grant && profile
 				? await takeBackPack(ctx, {
 						credits: grant.credits,
 						productId: grant.productId,
-						profileId: grant.emotionalProfileId,
+						profileId: profile._id,
 						transactionId: args.transactionId,
 					})
 				: { owed: 0, takenBack: 0 };
 		await ctx.db.insert("credit_pack_refunds", {
-			emotionalProfileId: grant?.emotionalProfileId,
+			emotionalProfileId: owner,
 			eventId: args.eventId,
 			...(owed > 0 && { owed }),
 			productId: grant?.productId ?? args.productId,
