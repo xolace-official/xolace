@@ -12,6 +12,8 @@ export const P = {
 	ctrlTop: 630,
 	footTop: 776,
 	glass: 44,
+	/** Between two glass buttons side by side. */
+	glassGap: 8,
 	glassSide: 16,
 	glassTop: 4,
 	labelTop: 438,

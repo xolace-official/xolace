@@ -114,8 +114,13 @@ export const devStates: readonly DevState[] = [
 		...fixture({ at: AT.sung, paused: true, piece: SUNG }),
 	},
 	{
+		id: "piece-lyrics-sleep",
+		title: "A piece, sung, with the sleep timer beside the lyrics",
+		...fixture({ at: AT.sung, piece: SUNG, sleep: pickSleep(15) }),
+	},
+	{
 		id: "piece-instrumental",
-		title: "A piece with no words: no lyrics, no switch",
+		title: "A piece with no words: no lyrics, its sleep timer at the edge",
 		...fixture({ at: AT.sung, piece: INSTRUMENTAL, still: true }),
 	},
 	{

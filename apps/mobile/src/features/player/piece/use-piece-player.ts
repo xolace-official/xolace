@@ -5,7 +5,6 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { usePlayback } from "@/lib/audio/use-playback";
 import { LANDING } from "@/lib/landing";
-import { SLEEP_OFF } from "@/lib/now-playing/sleep-timer";
 import { PLAYER_COPY } from "../copy";
 import type { Player, PlayerClock } from "../player-data";
 import {
@@ -17,19 +16,13 @@ import {
 	sleepVoice,
 } from "../player-model";
 import { pieceStatus, pieceTrack } from "./piece-model";
-
-/** A piece has no sleep timer: the player's sleep state rests at off. */
-const SLEEP = {
-	choice: SLEEP_OFF.choice,
-	fading: sleepFading(SLEEP_OFF),
-	pill: sleepPill(SLEEP_OFF),
-	voice: sleepVoice(SLEEP_OFF),
-};
+import { usePieceSleep, useSleepCountdown } from "./use-piece-sleep";
 
 /**
  * The full-screen player for one of the maker's pieces (#1006): the piece
  * from `pieces.listen` and its sound from `pieces.playable`, both the maker's
- * only. It plays once the link is in; a retry asks for a new link.
+ * only. It plays once the link is in; a retry asks for a new link. Its
+ * sleep timer is its own (`usePieceSleep`).
  */
 export function usePiecePlayerData(pieceId: Id<"pieces">): {
 	player: Player;
@@ -38,14 +31,17 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 	const convex = useConvex();
 	const piece = useQuery(api.pieces.pieces.listen, { pieceId });
 	const [attempt, setAttempt] = useState(0);
+	const sleep = usePieceSleep();
 	const playback = usePlayback(
 		`${pieceId}:${attempt}`,
 		() => convex.query(api.pieces.pieces.playable, { pieceId }),
 		() => ({
 			artist: PLAYER_COPY.piece.lockScreenArtist,
 			title: piece?.title ?? PLAYER_COPY.piece.label,
-		})
+		}),
+		sleep.options
 	);
+	useSleepCountdown(sleep, playback);
 	const started = useRef(false);
 	useEffect(() => {
 		if (playback.track && !started.current) {
@@ -79,7 +75,7 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 			},
 			seek,
 			setRepeat: playback.setLoop,
-			setSleep: () => undefined,
+			setSleep: sleep.pick,
 			settled: (position) =>
 				settledPosition(position, lastSeek.current, Date.now()),
 			setVolume: playback.setVolume,
@@ -91,13 +87,21 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 				);
 				seek(skipTarget(from, by, duration));
 			},
-			toggle: playback.toggle,
+			toggle: () => {
+				sleep.wake();
+				playback.toggle();
+			},
 		},
 		state: {
 			playing: playback.isPlaying,
 			repeat: playback.loop,
-			sleep: SLEEP,
-			slept: false,
+			sleep: {
+				choice: sleep.timer.choice,
+				fading: sleepFading(sleep.timer),
+				pill: sleepPill(sleep.timer),
+				voice: sleepVoice(sleep.timer),
+			},
+			slept: sleep.timer.slept,
 			status,
 			track: piece ? pieceTrack(piece) : null,
 			volume: playback.volume,

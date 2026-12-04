@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { canAppleZoom } from "@/lib/apple-zoom";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { CloseButton } from "../chrome/close-button";
+import { SleepTimerButton } from "../chrome/sleep-timer-button";
 import { Transport } from "../controls/transport";
 import { VolumeRow } from "../controls/volume-row";
 import { LyricsToggle } from "../lyrics/lyrics-toggle";
@@ -28,12 +29,15 @@ import { useStageFrame } from "../stage/use-stage-frame";
 const ABOVE_TITLE = 16;
 /** The cover's square, or the lyrics in its place, down to just above the title. */
 const STAGE_H = fromCover(P.labelTop) - ABOVE_TITLE;
+/** The sleep timer's edge when the lyrics switch holds the corner. */
+const BESIDE_TOGGLE = P.glassSide + P.glass + P.glassGap;
 
 /**
  * One of the maker's pieces in Xolace's full-screen player (#1006): the
  * library player's stage, transport and scrub, pushed (zoomed from the
- * card's cover on iOS 18+) rather than slid up, with no sleep timer, and
- * for a sung piece its lyrics in the cover's place.
+ * card's cover on iOS 18+) rather than slid up, and for a sung piece its
+ * lyrics in the cover's place, switched at the edge with the sleep timer
+ * beside them.
  */
 export function PieceScreen() {
 	const { state } = usePlayer();
@@ -119,6 +123,13 @@ export function PieceScreen() {
 				)}
 			</View>
 			<CloseButton top={glassTop} />
+			{track && !failed ? (
+				<SleepTimerButton
+					reduced={reduced}
+					right={track.lyrics ? BESIDE_TOGGLE : P.glassSide}
+					top={glassTop}
+				/>
+			) : null}
 			{track?.lyrics && !failed ? (
 				<LyricsToggle on={lyricsOn} onChange={setLyricsOn} top={glassTop} />
 			) : null}

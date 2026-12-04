@@ -19,7 +19,7 @@ const GLASS = {
 	width: P.glass,
 } as const;
 
-/** Lyrics on or off, where the library's sleep timer sits (#1006). */
+/** Lyrics on or off, at the edge with the sleep timer beside it (#1006). */
 export function LyricsToggle({
 	top,
 	on,
