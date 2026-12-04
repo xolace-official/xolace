@@ -208,7 +208,7 @@ export const settle = internalMutation({
 });
 
 /** Gives a piece's whole hold back, refilling first as a release must. */
-async function releasePieceHold(
+export async function releasePieceHold(
 	ctx: MutationCtx,
 	holdId: Id<"credit_holds"> | undefined,
 	now: number

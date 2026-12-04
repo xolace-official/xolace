@@ -1099,6 +1099,11 @@ export default defineSchema({
 		// Updated incrementally after each session.
 		// Powers faster pattern matching and context building.
 		dominantEmotionTags: v.array(v.string()),
+		// When Xolace last began erasing this account's content (#1008): a
+		// data wipe asked for, or account deletion starting its drain. Never
+		// cleared, so a deletion cancelled mid-drain still counts. Devices
+		// drop words they kept from before it (`pieces.erasure.erasedAt`).
+		erasedAt: v.optional(v.number()),
 
 		firstSessionAt: v.optional(v.number()),
 		// Latest frozen_days dayKey the app has acknowledged in-app (#436), so the

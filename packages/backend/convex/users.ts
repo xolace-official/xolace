@@ -383,6 +383,7 @@ export const requestDataWipe = mutation({
 
 		await ctx.db.patch("emotional_profiles", profile._id, {
 			dataWipeInProgress: true,
+			erasedAt: Date.now(),
 		});
 
 		await ctx.scheduler.runAfter(0, internal.jobs.dataWipe.wipe, {

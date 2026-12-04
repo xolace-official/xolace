@@ -10,6 +10,7 @@ import {
 	drainOutreach,
 	eraseForDeletion,
 } from "../outreach/erasure";
+import { drainPieces } from "../pieces/erasure";
 import {
 	drainConversations,
 	drainPushDevices,
@@ -68,6 +69,14 @@ export const purge = internalMutation({
 
 		for (const user of deletedUsers) {
 			await ctx.db.patch("users", user._id, { accountStatus: "purging" });
+			// From here content goes, even if they sign back in mid-drain: a
+			// device drops words it kept from before (#1008). A profile already
+			// gone never holds up the sweep.
+			if (await ctx.db.get("emotional_profiles", user.emotionalProfileId)) {
+				await ctx.db.patch("emotional_profiles", user.emotionalProfileId, {
+					erasedAt: Date.now(),
+				});
+			}
 			await ctx.scheduler.runAfter(0, internal.jobs.accountDeletion.purgeUser, {
 				userId: user._id,
 			});
@@ -140,6 +149,9 @@ export const purgeUser = internalMutation({
 			drainTalkDemos,
 			drainPromptStates,
 			drainLettersForDeletion,
+			// Pieces and their audio (#1008), while the profile still holds
+			// the credits an open hold goes back to.
+			drainPieces,
 		];
 
 		let hasMore = false;
