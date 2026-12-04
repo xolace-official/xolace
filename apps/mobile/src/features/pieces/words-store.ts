@@ -66,11 +66,11 @@ export function useKeptWords() {
 				useKept.setState(afterErased(k, erasedAt));
 			}
 		},
-		kept: useKept((k) => wordsKept(keptWordsFor(k, owner))),
+		hasWords: useKept((k) => wordsKept(keptWordsFor(k, owner))),
 	};
 }
 
-/** A data wipe on this device (#1008): whatever words it kept go. */
+/** A wipe, or account deletion, asked for on this device (#1008): its kept words go. */
 export function wipePieceWords() {
 	useKept.setState(nothingKept(null));
 }

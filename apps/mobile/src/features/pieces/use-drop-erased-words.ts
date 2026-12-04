@@ -9,8 +9,11 @@ import { useKeptWords } from "./words-store";
  * or another. Asks only while there are words to drop.
  */
 export function useDropErasedWords() {
-	const { dropIfErased, kept } = useKeptWords();
-	const erasedAt = useQuery(api.pieces.erasure.erasedAt, kept ? {} : "skip");
+	const { dropIfErased, hasWords } = useKeptWords();
+	const erasedAt = useQuery(
+		api.pieces.erasure.erasedAt,
+		hasWords ? {} : "skip"
+	);
 	useEffect(() => {
 		if (erasedAt !== undefined) {
 			dropIfErased(erasedAt);

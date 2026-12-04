@@ -15,7 +15,10 @@ import { useAppStore } from "@/store/store";
 
 export function useDeleteSheet(
 	kind: SheetKind,
-	onDataWiped: () => Promise<void>
+	{
+		onAccountDeleted,
+		onDataWiped,
+	}: { onAccountDeleted: () => void; onDataWiped: () => Promise<void> }
 ): DeleteSheet {
 	const requestDataWipe = useMutation(api.users.requestDataWipe);
 	const requestDeletion = useMutation(api.users.requestDeletion);
@@ -49,6 +52,7 @@ export function useDeleteSheet(
 			}
 		}
 		setDeleted(true);
+		onAccountDeleted();
 		if (userId) {
 			useAppStore.getState().clearAccountFlags(userId);
 		}
