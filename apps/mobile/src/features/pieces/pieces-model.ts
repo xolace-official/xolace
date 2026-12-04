@@ -37,11 +37,18 @@ export const lengthLabel = (lengthS: number): string =>
 export type PriceLine =
 	| { kind: "loading" }
 	| { kind: "price"; text: string }
-	| { kind: "short"; text: string };
+	| {
+			kind: "short";
+			missing: string;
+			/** The longest length the balance covers, for the maker to pick. */
+			shorter: { lengthS: number; text: string } | null;
+			getCredits: string;
+	  };
 
 /**
  * The price before generate, or, short of it, what's missing, the longest
- * length the balance covers and where to get credits (#982).
+ * length the balance covers (offered, never switched to) and where to get
+ * credits (#982, #1002).
  */
 export function priceLine(
 	lengthS: number,
@@ -59,14 +66,19 @@ export function priceLine(
 		.reverse()
 		.find((s) => priceToSend(s, quoted) <= total);
 	return {
+		getCredits: C.getCredits,
 		kind: "short",
-		text: [
-			C.short(price - total),
-			shorter
-				? C.orShorter(lengthLabel(shorter), priceToSend(shorter, quoted))
-				: "",
-			` · ${C.getCredits}`,
-		].join(""),
+		missing: C.short(price - total),
+		shorter:
+			shorter === undefined
+				? null
+				: {
+						lengthS: shorter,
+						text: C.orShorter(
+							lengthLabel(shorter),
+							priceToSend(shorter, quoted)
+						),
+					},
 	};
 }
 
@@ -151,6 +163,7 @@ export function waveBars(
 export type GenerateOutcome =
 	| { outcome: "started" }
 	| { outcome: "busy" }
+	| { outcome: "limit" }
 	| { outcome: "short"; price: number; total: number }
 	| { outcome: "priceChanged"; price: number }
 	| { outcome: "refused" }
@@ -176,6 +189,8 @@ export function notice(result: GenerateOutcome): string | null {
 	switch (result.outcome) {
 		case "busy":
 			return C.busy;
+		case "limit":
+			return C.limit;
 		case "short":
 			return C.short(result.price - result.total);
 		case "priceChanged":

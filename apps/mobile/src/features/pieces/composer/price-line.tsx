@@ -1,10 +1,14 @@
+import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { PIECES_COPY as C } from "../copy";
 import { usePiecesScreen } from "../pieces-data";
 import { isBusy, priceLine } from "../pieces-model";
 
-/** Under the words: one piece at a time, why the last tap didn't start, or the price. */
+/**
+ * Under the words: one piece at a time, why the last tap didn't start, the
+ * price, or what's short and the ways past it.
+ */
 export function PriceLine({ lengthS }: { lengthS: number }) {
 	const { state, actions } = usePiecesScreen();
 	if (isBusy(state.pieces)) {
@@ -26,12 +30,30 @@ export function PriceLine({ lengthS }: { lengthS: number }) {
 		return null;
 	}
 	if (line.kind === "short") {
+		// Short (#1002): what's missing, a length they can afford to pick
+		// (never switched for them), and talk's packs sheet with Plus.
+		const { shorter } = line;
 		return (
-			<PressScale accessibilityRole="link" onPress={actions.openCredits}>
+			<View className="gap-0.5">
 				<AppText color="dangerInk" variant="caption" weight="semibold">
-					{line.text}
+					{line.missing}
 				</AppText>
-			</PressScale>
+				{shorter ? (
+					<PressScale
+						accessibilityRole="button"
+						onPress={() => actions.setWords({ lengthS: shorter.lengthS })}
+					>
+						<AppText color="subtle" variant="caption">
+							{shorter.text}
+						</AppText>
+					</PressScale>
+				) : null}
+				<PressScale accessibilityRole="link" onPress={actions.openCredits}>
+					<AppText color="accentInk" variant="caption" weight="semibold">
+						{line.getCredits}
+					</AppText>
+				</PressScale>
+			</View>
 		);
 	}
 	return (

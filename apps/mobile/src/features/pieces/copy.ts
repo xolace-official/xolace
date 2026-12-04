@@ -29,6 +29,8 @@ export const PIECES_COPY = {
 	},
 	lengthOption: (label: string, price: number) =>
 		`${label} · ${count(price)} credits`,
+	/** Ten pieces a local day (#1002); failed and refused ones don't count. */
+	limit: "That's all for today. You can make more pieces tomorrow.",
 	/** Who the lock screen says a piece is by. */
 	lockScreenArtist: "Xolace",
 	make: "Make a piece",
@@ -41,7 +43,7 @@ export const PIECES_COPY = {
 	none: "Nothing made yet. Describe something you'd like to hear and Xolace makes it for you.",
 	onlyYou: "Only you hear these",
 	orShorter: (label: string, price: number) =>
-		` · or make a ${label} piece (${count(price)})`,
+		`or make a ${label} piece (${count(price)})`,
 	pause: "Pause",
 	play: "Play",
 	price: (price: number, total: number) =>

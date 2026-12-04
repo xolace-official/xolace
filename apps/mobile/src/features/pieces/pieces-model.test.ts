@@ -40,17 +40,21 @@ describe("priceLine: the price before generate (100 credits a minute)", () => {
 		});
 	});
 
-	it("short: what's missing, a length they can afford, and where to get credits", () => {
+	it("short: what's missing, a length they can afford to pick, and where to get credits", () => {
 		expect(priceLine(180, 120)).toEqual({
+			getCredits: "Get credits",
 			kind: "short",
-			text: "You need 180 more credits · or make a 1 min piece (100) · Get credits",
+			missing: "You need 180 more credits",
+			shorter: { lengthS: 60, text: "or make a 1 min piece (100)" },
 		});
 	});
 
 	it("short of even the shortest: no shorter offer", () => {
 		expect(priceLine(30, 20)).toEqual({
+			getCredits: "Get credits",
 			kind: "short",
-			text: "You need 30 more credits · Get credits",
+			missing: "You need 30 more credits",
+			shorter: null,
 		});
 	});
 });
@@ -153,6 +157,10 @@ describe("notice: what generate says when it didn't start", () => {
 		[
 			{ outcome: "unavailable" as const },
 			"I couldn't get that ready just now. Nothing was charged. Try again in a moment.",
+		],
+		[
+			{ outcome: "limit" as const },
+			"That's all for today. You can make more pieces tomorrow.",
 		],
 		// The care sheet speaks for a crisis (#999), not a line.
 		[{ outcome: "crisis" as const }, null],

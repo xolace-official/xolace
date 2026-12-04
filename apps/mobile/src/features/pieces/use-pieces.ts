@@ -115,7 +115,9 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 				playSoftPress();
 				router.push("/pieces/compose");
 			},
-			openCredits: () => router.push("/settings/plus-credits"),
+			// Talk's packs sheet, in credits, with Plus offered there (#1002).
+			openCredits: () =>
+				router.push({ params: { for: "piece" }, pathname: "/more-talk-time" }),
 			playable: (pieceId) =>
 				convex.query(api.pieces.pieces.playable, { pieceId }),
 			reuse,

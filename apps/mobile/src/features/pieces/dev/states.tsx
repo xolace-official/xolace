@@ -46,11 +46,20 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "composer-short",
 		Screen: () => (
-			<FixturePieces pieces={MADE} total={120}>
+			<FixturePieces pieces={MADE} total={80}>
 				<ComposerScreen />
 			</FixturePieces>
 		),
 		title: "Composer: short of credits",
+	},
+	{
+		id: "composer-limit",
+		Screen: () => (
+			<FixturePieces notice={C.limit} pieces={MADE}>
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: ten pieces today",
 	},
 	{
 		id: "composer-price-changed",

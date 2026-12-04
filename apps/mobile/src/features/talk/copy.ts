@@ -75,6 +75,26 @@ export const TALK_COPY = {
 		subPacks: ", and minutes you buy never expire.",
 		title: "More talk time",
 	},
+	/** The same sheet opened from a piece short of credits (#1002): credits, not minutes. */
+	moreCredits: {
+		pack: {
+			line: "Never expire.",
+			title: (credits: number) => `${credits.toLocaleString("en-US")} credits`,
+		},
+		plus: {
+			cta: "See Xolace+",
+			line: "More credits every month, plus everything else",
+			title: "Xolace+",
+		},
+		sub: {
+			free: "Your free credits refill on the 1st",
+			loading: "Your credits refill on the 1st",
+			plus: "This month's credits refill on the 1st",
+		},
+		subEnd: ".",
+		subPacks: ", and credits you buy never expire.",
+		title: "More credits",
+	},
 	start: {
 		back: "Back",
 		button: "Start talking",

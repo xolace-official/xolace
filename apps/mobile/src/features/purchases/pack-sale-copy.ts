@@ -4,6 +4,14 @@
  * error once the store said bought.
  */
 export const PACK_SALE_COPY = {
+	/** The same, in credits: a pack bought for a piece (#1002). */
+	credits: {
+		arrived: (credits: number) =>
+			`${credits.toLocaleString("en-US")} credits added. They never expire.`,
+		onItsWay:
+			"Your credits are on their way. They can take a few minutes to show up.",
+		processing: "Adding your credits…",
+	},
 	status: {
 		arrived: (minutes: number) =>
 			`${minutes} talk minutes added. They never expire.`,

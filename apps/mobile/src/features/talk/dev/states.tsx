@@ -131,6 +131,12 @@ export const devStates: readonly DevState[] = [
 		title: "More talk time, Plus: credit packs only",
 	},
 	{
+		id: "more-credits-piece",
+		options: OWN_HEADER,
+		Screen: () => <FixtureMoreTalkTime for="piece" packs={PACKS} plus="free" />,
+		title: "More credits, from a piece: Xolace+ and credit packs",
+	},
+	{
 		id: "more-talk-time-buying",
 		options: OWN_HEADER,
 		Screen: () => <FixturePackPurchase step="buying" />,
