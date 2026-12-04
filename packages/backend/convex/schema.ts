@@ -78,6 +78,7 @@ import {
 	pieceFailureValidator,
 	pieceRefusalKindValidator,
 	pieceRefusalValidator,
+	pieceSectionsValidator,
 	songMetadataValidator,
 	wordTimestampValidator,
 } from "./pieces/validators";
@@ -2585,6 +2586,10 @@ export default defineSchema({
 		// The client's id for one generate tap: a second send of it makes
 		// nothing more.
 		requestId: v.string(),
+		// The maker's section plan as sent on generate (#1001), if they shaped
+		// one: its lines are the lyrics above. `compositionPlan` is what
+		// ElevenLabs composed from it.
+		sections: v.optional(pieceSectionsValidator),
 		sha256: v.optional(v.string()),
 		songMetadata: v.optional(songMetadataValidator),
 		// waiting → making → ready, or failed, or refused by ElevenLabs.

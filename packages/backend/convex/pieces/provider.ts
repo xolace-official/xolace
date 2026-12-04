@@ -83,7 +83,8 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	if (!apiKey) {
 		throw new Error("[pieces] ELEVENLABS_MUSIC_API_KEY not set");
 	}
-	const plan = await planFor(req, apiKey);
+	// A maker's section plan is composed as it is (#1001): no plan to ask for.
+	const plan = req.sections ? undefined : await planFor(req, apiKey);
 	const res = await post(
 		`${API}/detailed?output_format=${OUTPUT_FORMAT}`,
 		{

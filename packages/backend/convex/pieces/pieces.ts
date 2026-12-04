@@ -7,7 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
-import { pieceRefusalValidator } from "./validators";
+import { pieceRefusalValidator, pieceSectionsValidator } from "./validators";
 
 /** The most a maker's list returns: the newest. */
 const MINE_LIMIT = 50;
@@ -59,6 +59,8 @@ const failedCard = v.object({
 	lyrics: v.optional(v.string()),
 	released: v.number(),
 	requestedAt: v.number(),
+	/** The maker's section plan (#1001), for Use these words. */
+	sections: v.optional(pieceSectionsValidator),
 	state: v.literal("failed"),
 });
 
@@ -74,6 +76,7 @@ const refusedCard = v.object({
 	lyrics: v.optional(v.string()),
 	refusal: pieceRefusalValidator,
 	requestedAt: v.number(),
+	sections: v.optional(pieceSectionsValidator),
 	state: v.literal("refused"),
 });
 
@@ -114,13 +117,15 @@ export const thread = query({
 		const { profile } = await requireAuth(ctx);
 		const pieces = await newestOf(ctx, profile._id);
 		return pieces.map((p) => {
-			// The words asked for, lyrics included (#1000), for Use these words.
+			// The words asked for, lyrics (#1000) and section plan (#1001)
+			// included, for Use these words.
 			const asked = {
 				_id: p._id,
 				description: p.description,
 				lengthS: p.lengthS,
 				...(p.lyrics !== undefined && { lyrics: p.lyrics }),
 				requestedAt: p.requestedAt,
+				...(p.sections && { sections: p.sections }),
 			};
 			if (p.state === "failed") {
 				return { ...asked, released: p.price, state: p.state };

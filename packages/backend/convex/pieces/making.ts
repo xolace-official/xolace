@@ -27,6 +27,7 @@ import {
 	type PieceFailure,
 	pieceFailureValidator,
 	pieceRefusalValidator,
+	pieceSectionsValidator,
 	songMetadataValidator,
 	wordTimestampValidator,
 } from "./validators";
@@ -90,6 +91,7 @@ export const job = internalQuery({
 			description: piece.description,
 			lengthS: piece.lengthS,
 			...(piece.lyrics !== undefined && { lyrics: piece.lyrics }),
+			...(piece.sections && { sections: piece.sections }),
 		};
 	},
 	returns: v.union(
@@ -98,6 +100,7 @@ export const job = internalQuery({
 			description: v.string(),
 			lengthS: v.number(),
 			lyrics: v.optional(v.string()),
+			sections: v.optional(pieceSectionsValidator),
 		})
 	),
 });

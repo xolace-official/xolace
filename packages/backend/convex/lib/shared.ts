@@ -93,6 +93,56 @@ export const PIECE_DESCRIPTION_MAX_CHARS = 1000;
  */
 export const PIECE_LYRICS_MAX_CHARS = 3000;
 /**
+ * A maker's section plan (#1001), within ElevenLabs' composition-plan
+ * limits (30 chunks of 3–120 s, 30 lines of 200 characters each, styles in
+ * English). Eight sections still fit a 30 s piece at 3 s each. Each may
+ * only grow: a shipped build caps its sheet at the values it was built with.
+ */
+export const PIECE_SECTIONS_MAX = 8;
+/** How long a section is next to the others: 1 (shortest) to 4. */
+export const PIECE_SECTION_WEIGHT_MAX = 4;
+export const PIECE_SECTION_NAME_MAX_CHARS = 40;
+/** Styles for the whole piece, and for one section. */
+export const PIECE_STYLES_MAX = 8;
+export const PIECE_SECTION_STYLES_MAX = 5;
+export const PIECE_STYLE_MAX_CHARS = 60;
+/** One section's lines, and one line's length (ElevenLabs' own limit). */
+export const PIECE_SECTION_LINES_MAX = 16;
+export const PIECE_LINE_MAX_CHARS = 200;
+/** ElevenLabs' bounds on one section of a plan, in ms. */
+const SECTION_MIN_MS = 3000;
+const SECTION_MAX_MS = 120_000;
+
+const clampSection = (ms: number) =>
+	Math.min(SECTION_MAX_MS, Math.max(SECTION_MIN_MS, ms));
+
+/**
+ * Section lengths in the given shares that add up to `targetMs` exactly,
+ * each within ElevenLabs' 3–120 s; undefined when they can't. The server
+ * fits a plan with it and the Sections sheet shows each section's time
+ * with it, so both agree to the millisecond.
+ */
+export function fitSectionMs(
+	shares: readonly number[],
+	targetMs: number
+): number[] | undefined {
+	const sum = shares.reduce((a, b) => a + b, 0);
+	if (shares.length === 0 || !(sum > 0)) {
+		return;
+	}
+	const fitted = shares.map((s) =>
+		clampSection(Math.floor((s * targetMs) / sum))
+	);
+	let left = targetMs - fitted.reduce((a, b) => a + b, 0);
+	// From the last section back, each takes what it can of the difference.
+	for (let i = fitted.length - 1; i >= 0 && left !== 0; i--) {
+		const next = clampSection(fitted[i] + left);
+		left -= next - fitted[i];
+		fitted[i] = next;
+	}
+	return left === 0 ? fitted : undefined;
+}
+/**
  * The most one goodwill grant can give (#971): 60 talk minutes, the biggest
  * credit pack. More needs a second grant with its own reason. Admin only.
  */

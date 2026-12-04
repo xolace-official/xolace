@@ -1,13 +1,17 @@
 /**
  * The one prompt builder (#1000): what ElevenLabs is asked for, from
  * Xolace's fixed layers and the maker's words. The maker's words sit in one
- * layer only, the prompt: the description, then the lyrics exactly as
- * written. Xolace's layers are the framing around them and, on a plan, the
- * no-vocals style an instrumental needs. Nothing of the maker's is ever put
- * in a style list or copied into a plan's sections by us: ElevenLabs lays
- * the lyrics out when it plans. Pure, so it is tested on its own.
+ * layer only. Without a section plan that is the prompt: the description,
+ * then the lyrics exactly as written, and ElevenLabs lays the lyrics out
+ * when it plans. With the maker's section plan (#1001) it is the plan
+ * itself: each part's label and lines in its chunk's text, its styles (and
+ * the whole piece's, which Xolace drafted in English) in its style list,
+ * and no prompt, since a plan can't go with one. Xolace's layers are the
+ * framing around them and the no-vocals style a wordless part needs.
+ * Pure, so it is tested on its own.
  */
-import { fitPlan, type Plan } from "./plan";
+import { fitPlan, type Plan, type PlanChunk } from "./plan";
+import type { PieceSections } from "./validators";
 
 /** Always sent: the API still defaults to `music_v1`, removed 2027-01-31. */
 export const PIECE_MODEL_ID = "music_v2_5";
@@ -20,6 +24,11 @@ export type PieceAsk = {
 	/** Their lyrics, or none for an instrumental. */
 	lyrics?: string;
 	lengthS: number;
+	/**
+	 * The maker's section plan (#1001): composed as it is, with the lyrics
+	 * in its parts' lines, and ElevenLabs never asked to plan.
+	 */
+	sections?: PieceSections;
 };
 
 /** Xolace's fixed layers around the maker's words. */
@@ -28,7 +37,45 @@ const LAYERS = {
 	lyrics: "Sung, with these lyrics exactly as written:",
 } as const;
 
-const sungLyrics = (ask: PieceAsk) => ask.lyrics?.trim() || undefined;
+/** The lines sung across a section plan, part by part, or none. */
+export const sectionsLyrics = (plan: PieceSections): string | undefined =>
+	plan.sections
+		.map((s) => s.lines?.trim() ?? "")
+		.filter(Boolean)
+		.join("\n\n") || undefined;
+
+const sungLyrics = (ask: PieceAsk) =>
+	ask.sections ? sectionsLyrics(ask.sections) : ask.lyrics?.trim() || undefined;
+
+/** A part's name as the plan's `[Name]` label: nothing in it can close the label. */
+const label = (name: string) =>
+	`[${
+		name
+			.replace(/[[\]\r\n]+/g, " ")
+			.replace(/\s+/g, " ")
+			.trim() || "Section"
+	}]`;
+
+/** What a song's wordless part avoids: ElevenLabs sings only the maker's lines. */
+const NO_VOCALS = "vocals";
+
+/**
+ * The maker's parts as ElevenLabs' chunks, in their shares of the length:
+ * the label, then the part's lines. `fitPlan` fits them exactly.
+ */
+function sectionsChunks(plan: PieceSections, lengthMs: number): PlanChunk[] {
+	const total = plan.sections.reduce((a, s) => a + s.weight, 0);
+	return plan.sections.map((s) => {
+		const lines = s.lines?.trim();
+		return {
+			duration_ms: Math.max(1, Math.round((lengthMs * s.weight) / total)),
+			negative_styles: lines ? [] : [NO_VOCALS],
+			// The whole piece's styles lead every part, so each keeps its tone.
+			positive_styles: [...new Set([...plan.styles, ...s.styles])],
+			text: lines ? `${label(s.name)}\n${lines}` : label(s.name),
+		};
+	});
+}
 
 /** The prompt: the maker's description, then the vocal layer (and their lyrics). */
 function piecePrompt(ask: PieceAsk) {
@@ -62,17 +109,21 @@ type ComposeBody = {
 );
 
 /**
- * The body for detailed compose: ElevenLabs' plan fitted to the length paid
- * for (an instrumental's words taken out), or, when there's no plan or it
- * can't be fitted, the prompt with the length. A plan goes alone: it can't
+ * The body for detailed compose: the maker's section plan (#1001) or else
+ * ElevenLabs' plan, fitted to the length paid for (an instrumental's words
+ * taken out), or, when there's no plan or it can't be fitted, the prompt
+ * with the length. A plan goes alone: it can't
  * go with a prompt, a length or `force_instrumental`. A song asks for its
  * word timestamps.
  */
 export function composeBody(ask: PieceAsk, plan?: unknown): ComposeBody {
 	const sung = sungLyrics(ask) !== undefined;
 	const lengthMs = ask.lengthS * MS_PER_S;
+	const asked = ask.sections
+		? { chunks: sectionsChunks(ask.sections, lengthMs) }
+		: plan;
 	const fitted =
-		plan === undefined ? undefined : fitPlan(plan, lengthMs, !sung);
+		asked === undefined ? undefined : fitPlan(asked, lengthMs, !sung);
 	const shared = { model_id: PIECE_MODEL_ID, with_timestamps: sung };
 	if (fitted) {
 		return { ...shared, composition_plan: fitted };

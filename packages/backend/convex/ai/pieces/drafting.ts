@@ -1,6 +1,6 @@
 /**
- * Draft for me's model calls (#1000), for `pieces/draft.ts`. Each returns
- * the draft, or null on any failure (an error, an unreadable reply, the
+ * Draft for me's model calls (#1000), and the Sections sheet's (#1001), for
+ * `pieces/draft.ts`. Each returns the draft, or null on any failure (an error, an unreadable reply, the
  * deadline): the maker's words then stay as they were. Neither stores or
  * logs the words.
  */
@@ -8,6 +8,7 @@ import {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LYRICS_MAX_CHARS,
 } from "../../lib/shared";
+import type { PieceSections } from "../../pieces/validators";
 import { within } from "../intake/read";
 import {
 	extractTextFromResponse,
@@ -20,6 +21,11 @@ import {
 	PIECE_DRAFT_MODEL,
 	parseDraft,
 } from "./draft";
+import {
+	buildSectionsDraftPrompt,
+	parseSectionsDraft,
+	type SectionsAsk,
+} from "./sections";
 
 /** Each try's limit; {@link DRAFT_DEADLINE_MS} bounds the call as a whole. */
 const REQUEST_OPTIONS = { maxRetries: 1, timeout: 10_000 };
@@ -27,15 +33,19 @@ const REQUEST_OPTIONS = { maxRetries: 1, timeout: 10_000 };
 /** The maker is waiting on a spinner: past this, their words stay. */
 const DRAFT_DEADLINE_MS = 15_000;
 
-/** Room for a description, or 24 lines of lyrics, and the JSON around them. */
+/**
+ * Room for a description, or 24 lines of lyrics, or eight parts with their
+ * styles and lines, and the JSON around them.
+ */
 const DESCRIPTION_MAX_TOKENS = 300;
 const LYRICS_MAX_TOKENS = 900;
+const SECTIONS_MAX_TOKENS = 1400;
 
-async function draft(
+async function draft<T>(
 	prompt: { system: string; user: string },
 	maxTokens: number,
-	maxChars: number
-): Promise<string | null> {
+	parse: (raw: string) => T | null
+): Promise<T | null> {
 	const abort = new AbortController();
 	const call = getAnthropicClient()
 		.messages.create(
@@ -48,7 +58,7 @@ async function draft(
 			},
 			{ ...REQUEST_OPTIONS, signal: abort.signal }
 		)
-		.then((response) => parseDraft(extractTextFromResponse(response), maxChars))
+		.then((response) => parse(extractTextFromResponse(response)))
 		.catch((err: unknown) => {
 			// The deadline's own abort has already logged.
 			if (!abort.signal.aborted) {
@@ -74,7 +84,7 @@ export function draftDescription(ask: {
 	return draft(
 		buildDescriptionDraftPrompt(ask),
 		DESCRIPTION_MAX_TOKENS,
-		PIECE_DESCRIPTION_MAX_CHARS
+		(raw) => parseDraft(raw, PIECE_DESCRIPTION_MAX_CHARS)
 	);
 }
 
@@ -84,9 +94,14 @@ export function draftLyrics(ask: {
 	lengthS: number;
 	lyrics?: string;
 }): Promise<string | null> {
-	return draft(
-		buildLyricsDraftPrompt(ask),
-		LYRICS_MAX_TOKENS,
-		PIECE_LYRICS_MAX_CHARS
+	return draft(buildLyricsDraftPrompt(ask), LYRICS_MAX_TOKENS, (raw) =>
+		parseDraft(raw, PIECE_LYRICS_MAX_CHARS)
+	);
+}
+
+/** A piece's parts and whole-piece styles, sized to its length, for the Sections sheet. */
+export function draftSections(ask: SectionsAsk): Promise<PieceSections | null> {
+	return draft(buildSectionsDraftPrompt(ask), SECTIONS_MAX_TOKENS, (raw) =>
+		parseSectionsDraft(raw, ask.sung)
 	);
 }

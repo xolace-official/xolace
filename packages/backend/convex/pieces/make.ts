@@ -24,9 +24,11 @@ import {
 import { talkPeakValidator } from "../lib/validators";
 import { PIECES_PER_DAY, piecesToday, spendWordsCheck } from "./limits";
 import { countPiece, makePause } from "./pause";
-import { PIECE_MODEL_ID } from "./prompt";
+import { PIECE_MODEL_ID, sectionsLyrics } from "./prompt";
 import { startNext } from "./queue";
 import { countRefusal } from "./refusals";
+import { sectionsWords, validSections } from "./sections";
+import { pieceSectionsValidator } from "./validators";
 
 /**
  * What a generate did. `started`: the piece is held and on its way (a
@@ -195,8 +197,9 @@ export const hold = internalMutation({
 		...tapArgs,
 		description: v.string(),
 		lyrics: v.optional(v.string()),
+		sections: v.optional(pieceSectionsValidator),
 	},
-	handler: async (ctx, { description, lyrics, ...tap }) => {
+	handler: async (ctx, { description, lyrics, sections, ...tap }) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 		const answer = await answerBefore(ctx, profile, tap, now);
@@ -216,6 +219,7 @@ export const hold = internalMutation({
 			lengthS: tap.lengthS,
 			...(lyrics !== undefined && { lyrics }),
 			modelId: PIECE_MODEL_ID,
+			...(sections && { sections }),
 			origin: "make",
 			price,
 			requestedAt: now,
@@ -242,22 +246,29 @@ export const hold = internalMutation({
  * Checks, in order: who's asking, a repeated tap, Make paused (#1003),
  * another piece making, today's pieces (#1002), the price shown, the
  * balance, then the words (#999): the description and the lyrics together
- * (#1000). Only words that pass are held. Blank or no lyrics make an
- * instrumental.
+ * (#1000), or with a section plan (#1001) the description and every word
+ * of the plan. Only words that pass are held. Blank or no lyrics make an
+ * instrumental; with a plan, the lines in its sections are the lyrics, and
+ * a plan with none is an instrumental. The plan is stored with the piece.
  */
 export const generate = action({
 	args: {
 		...tapArgs,
 		description: v.string(),
 		lyrics: v.optional(v.string()),
+		sections: v.optional(pieceSectionsValidator),
 	},
 	handler: async (
 		ctx,
-		{ description: words, lyrics: sung, ...tap }
+		{ description: words, lyrics: sung, sections, ...tap }
 	): Promise<GenerateResult> => {
 		const description = words.trim();
-		const lyrics = sung?.trim() || undefined;
+		// With a section plan, the lyrics are its lines (#1001).
+		const lyrics = sections
+			? sectionsLyrics(sections)
+			: sung?.trim() || undefined;
 		if (
+			(sections && !validSections(sections)) ||
 			!description ||
 			description.length > PIECE_DESCRIPTION_MAX_CHARS ||
 			(lyrics?.length ?? 0) > PIECE_LYRICS_MAX_CHARS ||
@@ -272,8 +283,13 @@ export const generate = action({
 		if (answer) {
 			return answer;
 		}
+		// Every word ElevenLabs will get: a plan's names, styles and lines too.
 		const check = await checkPieceWords(
-			lyrics ? [description, lyrics] : [description]
+			sections
+				? [description, sectionsWords(sections)]
+				: lyrics
+					? [description, lyrics]
+					: [description]
 		);
 		if (check.kind !== "pass") {
 			await ctx.runMutation(internal.pieces.make.turnAway, {
@@ -286,6 +302,7 @@ export const generate = action({
 			...tap,
 			description,
 			lyrics,
+			sections,
 		});
 	},
 	returns: generateResult,

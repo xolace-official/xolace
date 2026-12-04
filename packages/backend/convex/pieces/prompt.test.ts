@@ -123,3 +123,147 @@ describe("composeBody: what ElevenLabs composes from", () => {
 		expect(body.music_length_ms).toBe(180_000);
 	});
 });
+
+const SECTIONS = {
+	sections: [
+		{ name: "Intro", styles: ["soft piano"], weight: 1 },
+		{
+			lines: "Streetlights hum a quiet tune\nI walk home slow",
+			name: "Verse",
+			styles: ["close vocal"],
+			weight: 2,
+		},
+		{
+			lines: "Beneath the moon",
+			name: "Chorus",
+			styles: ["strings swell"],
+			weight: 2,
+		},
+		{ name: "Outro", styles: ["fade"], weight: 1 },
+	],
+	styles: ["warm", "unhurried", "acoustic"],
+};
+
+describe("composeBody: a maker's section plan (#1001)", () => {
+	it("composes the maker's parts in order, fitted to the length paid for, without asking ElevenLabs to plan", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 60,
+			sections: SECTIONS,
+		});
+		const chunks = body.composition_plan?.chunks ?? [];
+		expect(chunks.map((c) => c.text)).toEqual([
+			"[Intro]",
+			"[Verse]\nStreetlights hum a quiet tune\nI walk home slow",
+			"[Chorus]\nBeneath the moon",
+			"[Outro]",
+		]);
+		// Shares 1:2:2:1 of a minute.
+		expect(chunks.map((c) => c.duration_ms)).toEqual([
+			10_000, 20_000, 20_000, 10_000,
+		]);
+		expect(body).not.toHaveProperty("prompt");
+		expect(body).not.toHaveProperty("force_instrumental");
+		expect(body.model_id).toBe("music_v2_5");
+		expect(body.with_timestamps).toBe(true);
+	});
+
+	it("carries the whole piece's styles on every part, first, once each", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 60,
+			sections: {
+				...SECTIONS,
+				sections: [
+					{ name: "Verse", styles: ["warm", "close vocal"], weight: 1 },
+					{ name: "Chorus", styles: ["strings swell"], weight: 1 },
+				],
+			},
+		});
+		expect(body.composition_plan?.chunks.map((c) => c.positive_styles)).toEqual(
+			[
+				["warm", "unhurried", "acoustic", "close vocal"],
+				["warm", "unhurried", "acoustic", "strings swell"],
+			]
+		);
+	});
+
+	it("keeps a song's wordless parts free of vocals, so ElevenLabs sings only the maker's lines", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 60,
+			sections: SECTIONS,
+		});
+		const chunks = body.composition_plan?.chunks ?? [];
+		expect(chunks.map((c) => c.negative_styles?.includes("vocals"))).toEqual([
+			true,
+			false,
+			false,
+			true,
+		]);
+	});
+
+	it("makes a plan with no lines an instrumental: labels only, no vocals, no timestamps", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 30,
+			sections: {
+				...SECTIONS,
+				sections: SECTIONS.sections.map(({ lines: _, ...s }) => s),
+			},
+		});
+		const chunks = body.composition_plan?.chunks ?? [];
+		expect(chunks.map((c) => c.text)).toEqual([
+			"[Intro]",
+			"[Verse]",
+			"[Chorus]",
+			"[Outro]",
+		]);
+		expect(chunks.every((c) => c.negative_styles?.includes("vocals"))).toBe(
+			true
+		);
+		expect(body.with_timestamps).toBe(false);
+	});
+
+	it("sings the plan's lines, not lyrics sent beside it, and never sends the description", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 60,
+			lyrics: "Other words entirely",
+			sections: SECTIONS,
+		});
+		const sent = JSON.stringify(body);
+		expect(sent).not.toContain("Other words entirely");
+		expect(sent).not.toContain(DESCRIPTION);
+	});
+
+	it("keeps every part of eight within ElevenLabs' 3 s floor on a 30 s piece", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 30,
+			sections: {
+				sections: Array.from({ length: 8 }, (_, i) => ({
+					name: `Part ${i}`,
+					styles: [],
+					weight: i === 0 ? 4 : 1,
+				})),
+				styles: ["calm"],
+			},
+		});
+		const ms = body.composition_plan?.chunks.map((c) => c.duration_ms) ?? [];
+		expect(ms.reduce((a, b) => a + b, 0)).toBe(30_000);
+		expect(Math.min(...ms)).toBeGreaterThanOrEqual(3000);
+	});
+
+	it("keeps a renamed part's label one label, whatever the name holds", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 30,
+			sections: {
+				sections: [{ name: "Big ]\n[Drop", styles: [], weight: 1 }],
+				styles: [],
+			},
+		});
+		expect(body.composition_plan?.chunks[0].text).toBe("[Big Drop]");
+	});
+});
