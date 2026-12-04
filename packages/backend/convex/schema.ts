@@ -2573,7 +2573,11 @@ export default defineSchema({
 		.index("by_emotionalProfileId_and_requestId", [
 			"emotionalProfileId",
 			"requestId",
-		]),
+		])
+		// The queue (#1002): the pieces making now, and those waiting, oldest
+		// first; the sweep reads both by when they started or were asked for.
+		.index("by_state_and_makingAt", ["state", "makingAt"])
+		.index("by_state_and_requestedAt", ["state", "requestedAt"]),
 
 	// ===========================================================
 	// 3. PREFERENCES

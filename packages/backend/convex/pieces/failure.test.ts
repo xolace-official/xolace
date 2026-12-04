@@ -235,7 +235,10 @@ describe("a failed card (#998)", () => {
 	});
 });
 
-/** Generates a piece whose making never runs: the action died, or never started. */
+/**
+ * Generates a piece whose making never runs: the action died, or, for a
+ * piece still `waiting`, the queue never reached it (#1002).
+ */
 async function stuck(user: SeededUser, state: "waiting" | "making") {
 	const started = await generate(user);
 	if (started.outcome !== "started") {
@@ -249,12 +252,13 @@ async function stuck(user: SeededUser, state: "waiting" | "making") {
 				await ctx.scheduler.cancel(job._id);
 			}
 		}
+		if (state === "waiting") {
+			await ctx.db.patch("pieces", started.pieceId, {
+				makingAt: undefined,
+				state: "waiting",
+			});
+		}
 	});
-	if (state === "making") {
-		await user.root.mutation(internal.pieces.making.start, {
-			pieceId: started.pieceId,
-		});
-	}
 	return started.pieceId;
 }
 
@@ -267,7 +271,8 @@ describe("the sweep for stuck pieces (#998)", () => {
 		const waiting = await stuck(user, "waiting");
 		expect(await total(user)).toBe(FREE - 100);
 
-		vi.advanceTimersByTime(16 * MINUTE);
+		// An hour in the queue (#1002).
+		vi.advanceTimersByTime(61 * MINUTE);
 		await sweep(user);
 
 		expect(await failureOf(user, waiting)).toBe("swept");
@@ -303,7 +308,8 @@ describe("the sweep for stuck pieces (#998)", () => {
 		await user.root.run(async (ctx) => {
 			await ctx.db.delete("pieces", pieceId);
 		});
-		vi.advanceTimersByTime(16 * MINUTE);
+		// Longer than any piece waits and makes (#1002).
+		vi.advanceTimersByTime(76 * MINUTE);
 		await sweep(user);
 		expect(await total(user)).toBe(FREE);
 	});

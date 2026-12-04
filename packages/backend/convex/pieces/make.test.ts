@@ -386,8 +386,9 @@ describe("generating a piece (#997)", () => {
 		await makeAll(user);
 		await generate(user);
 		const pieces = await mine(user);
+		// A slot was free, so it started at once (#1002).
 		expect(pieces.map((p) => [p.state, p.lengthS])).toEqual([
-			["waiting", 60],
+			["making", 60],
 			["ready", 30],
 		]);
 		expect(await user.t.query(api.credits.activity.mine, {})).toEqual(

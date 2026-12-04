@@ -18,6 +18,7 @@ import {
 import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
 import { composePiece, isTimeout } from "./provider";
+import { startNext } from "./queue";
 import { PieceRefused } from "./refusal";
 import { countRefusal } from "./refusals";
 import {
@@ -71,18 +72,17 @@ async function sha256Of(bytes: Uint8Array<ArrayBuffer>) {
 	).join("");
 }
 
-/** Waiting → making. What to ask for, or null when it isn't waiting any more. */
-export const start = internalMutation({
+/**
+ * What to ask for, for a piece the queue started (`queue.startNext`), or
+ * null when it isn't being made any more (the sweep failed it).
+ */
+export const job = internalMutation({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
-		if (piece?.state !== "waiting") {
+		if (piece?.state !== "making") {
 			return null;
 		}
-		await ctx.db.patch("pieces", pieceId, {
-			makingAt: Date.now(),
-			state: "making",
-		});
 		return {
 			instrumental: piece.instrumental,
 			lengthS: piece.lengthS,
@@ -102,7 +102,7 @@ export const start = internalMutation({
 export const make = internalAction({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
-		const job = await ctx.runMutation(internal.pieces.making.start, {
+		const job = await ctx.runMutation(internal.pieces.making.job, {
 			pieceId,
 		});
 		if (!job) {
@@ -191,6 +191,7 @@ export const settle = internalMutation({
 			state: "ready",
 			title: made.songMetadata?.title ?? titleFrom(piece.description),
 		});
+		await startNext(ctx, now);
 		return null;
 	},
 	returns: v.null(),
@@ -238,6 +239,7 @@ export async function failPiece(
 	await ctx.scheduler.runAfter(FAILED_KEPT_MS, internal.pieces.failure.expire, {
 		pieceId: piece._id,
 	});
+	await startNext(ctx, now);
 }
 
 /**
@@ -288,6 +290,7 @@ export const refuse = internalMutation({
 				pieceId,
 			}
 		);
+		await startNext(ctx, now);
 		return null;
 	},
 	returns: v.null(),

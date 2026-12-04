@@ -8,13 +8,8 @@
  */
 import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import {
-	action,
-	internalMutation,
-	internalQuery,
-	type QueryCtx,
-} from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
+import { action, internalMutation, type QueryCtx } from "../_generated/server";
 import { checkPieceWords } from "../ai/pieces/check";
 import { CRISIS_RESOURCES } from "../ai/safeguard";
 import { holdFixed, readCredits, refill } from "../credits/credits";
@@ -26,7 +21,9 @@ import {
 	piecePrice,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
+import { PIECES_PER_DAY, piecesToday, spendWordsCheck } from "./limits";
 import { PIECE_MODEL_ID } from "./provider";
+import { startNext } from "./queue";
 import { countRefusal } from "./refusals";
 
 /**
@@ -36,6 +33,7 @@ import { countRefusal } from "./refusals";
  * price shown isn't the server's. `refused`: Xolace won't make a piece
  * from these words. `crisis`: the words read as a crisis; the app opens
  * the care sheet. `unavailable`: the words couldn't be checked just now.
+ * `limit`: the maker has made today's pieces (#1002).
  * Nothing is held for any but `started`.
  */
 const generateResult = v.union(
@@ -49,7 +47,8 @@ const generateResult = v.union(
 	v.object({ outcome: v.literal("priceChanged"), price: v.number() }),
 	v.object({ outcome: v.literal("refused") }),
 	v.object({ outcome: v.literal("crisis") }),
-	v.object({ outcome: v.literal("unavailable") })
+	v.object({ outcome: v.literal("unavailable") }),
+	v.object({ outcome: v.literal("limit") })
 );
 
 type GenerateResult = Infer<typeof generateResult>;
@@ -83,13 +82,16 @@ type Tap = Infer<typeof tapValidator>;
 
 /**
  * The answer a tap gets before any words are checked, or null when it may
- * go on: a repeated tap, another piece making, the price shown, the balance.
+ * go on: a repeated tap, another piece making, today's pieces, the price
+ * shown. The balance is the caller's: `gate` reads it, `hold` refills it.
  */
 async function answerBefore(
 	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">,
-	tap: Tap
+	profile: Doc<"emotional_profiles">,
+	tap: Tap,
+	now: number
 ): Promise<GenerateResult | null> {
+	const profileId = profile._id;
 	const repeated = await ctx.db
 		.query("pieces")
 		.withIndex("by_emotionalProfileId_and_requestId", (q) =>
@@ -103,6 +105,9 @@ async function answerBefore(
 	if (making) {
 		return { outcome: "busy", pieceId: making._id };
 	}
+	if ((await piecesToday(ctx, profile, now)) >= PIECES_PER_DAY) {
+		return { outcome: "limit" };
+	}
 	const price = piecePrice(tap.lengthS);
 	if (tap.price !== price) {
 		return { outcome: "priceChanged", price };
@@ -110,19 +115,28 @@ async function answerBefore(
 	return null;
 }
 
-/** The checks a tap can fail without spending a words check. */
-export const gate = internalQuery({
+/**
+ * The checks a tap can fail without spending a words check; a tap that
+ * passes them spends one of the day's (#1002), or gets `limit`.
+ */
+export const gate = internalMutation({
 	args: tapArgs,
 	handler: async (ctx, tap) => {
 		const { profile } = await requireAuth(ctx);
-		const answer = await answerBefore(ctx, profile._id, tap);
+		const now = Date.now();
+		const answer = await answerBefore(ctx, profile, tap, now);
 		if (answer) {
 			return answer;
 		}
 		// The balance as it reads now; the hold refills for real.
-		const { total } = await readCredits(ctx, profile, Date.now());
+		const { total } = await readCredits(ctx, profile, now);
 		const price = piecePrice(tap.lengthS);
-		return total < price ? { outcome: "short" as const, price, total } : null;
+		if (total < price) {
+			return { outcome: "short" as const, price, total };
+		}
+		return (await spendWordsCheck(ctx, profile, now))
+			? null
+			: { outcome: "limit" as const };
 	},
 	returns: v.union(v.null(), generateResult),
 });
@@ -163,19 +177,20 @@ export const turnAway = internalMutation({
 
 /**
  * The checks again (another tap may have got in while the words were
- * checked), then the piece, its price held under its id, and the making,
- * which carries on whatever the maker does next: there is no cancel.
+ * checked), then the piece, its price held under its id, and its place in
+ * the queue (#1002). Its making carries on whatever the maker does next:
+ * there is no cancel.
  */
 export const hold = internalMutation({
 	args: { ...tapArgs, description: v.string() },
 	handler: async (ctx, { description, ...tap }) => {
 		const { profile } = await requireAuth(ctx);
-		const answer = await answerBefore(ctx, profile._id, tap);
+		const now = Date.now();
+		const answer = await answerBefore(ctx, profile, tap, now);
 		if (answer) {
 			return answer;
 		}
 		const price = piecePrice(tap.lengthS);
-		const now = Date.now();
 		const { total } = await refill(ctx, profile._id, now);
 		if (total < price) {
 			return { outcome: "short" as const, price, total };
@@ -200,15 +215,16 @@ export const hold = internalMutation({
 			subject: pieceId,
 		});
 		await ctx.db.patch("pieces", pieceId, { holdId });
-		await ctx.scheduler.runAfter(0, internal.pieces.making.make, { pieceId });
+		// Into a free slot now, or waiting for one (#1002).
+		await startNext(ctx, now);
 		return { outcome: "started" as const, pieceId };
 	},
 	returns: generateResult,
 });
 
 /**
- * Checks, in order: who's asking, a repeated tap, another piece making, the
- * price shown, the balance, then the words (#999). Only words that pass
+ * Checks, in order: who's asking, a repeated tap, another piece making,
+ * today's pieces (#1002), the price shown, the balance, then the words (#999). Only words that pass
  * are held.
  */
 export const generate = action({
@@ -228,7 +244,7 @@ export const generate = action({
 				message: "A piece needs words and one of the offered lengths.",
 			});
 		}
-		const answer = await ctx.runQuery(internal.pieces.make.gate, tap);
+		const answer = await ctx.runMutation(internal.pieces.make.gate, tap);
 		if (answer) {
 			return answer;
 		}
