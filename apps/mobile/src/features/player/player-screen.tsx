@@ -1,11 +1,10 @@
 import { StatusBar } from "expo-status-bar";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
 	useAnimatedStyle,
 	useSharedValue,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { CloseButton } from "./chrome/close-button";
 import { SleepTimerButton } from "./chrome/sleep-timer-button";
@@ -25,11 +24,11 @@ import { PlayerCover } from "./stage/player-cover";
 import { PlayerError } from "./stage/player-error";
 import { PlayerFoot } from "./stage/player-foot";
 import { PlayerHeader } from "./stage/player-header";
+import { useStageFrame } from "./stage/use-stage-frame";
 
 export function PlayerScreen() {
 	const { state, actions } = usePlayer();
-	const insets = useSafeAreaInsets();
-	const { height } = useWindowDimensions();
+	const { height, stageTop, glassTop } = useStageFrame();
 	const reduced = useEffectiveReducedMotion();
 	const head = usePlayhead();
 	const y = useSharedValue(0);
@@ -44,15 +43,6 @@ export function PlayerScreen() {
 		return <View className="flex-1 bg-player-scrim" />;
 	}
 
-	const extra = Math.max(
-		0,
-		height -
-			insets.top -
-			insets.bottom -
-			(P.boardH - P.boardTopInset - P.boardBottomInset)
-	);
-	const stageTop = insets.top + P.coverTop - P.boardTopInset + extra / 2;
-	const glassTop = insets.top + P.glassTop;
 	const { track, status, repeat } = state;
 	const failed = status === "error" || status === "gone";
 	const duration = track?.durationSec ?? 0;

@@ -62,6 +62,7 @@ export const PIECES_COPY = {
 		"Our music partner can't use the names of artists, songs or labels, or lines from existing songs. Here's a version that should work:",
 	none: "Nothing made yet. Describe something you'd like to hear and Xolace makes it for you.",
 	onlyYou: "Only you hear these",
+	openHint: "Opens it in the player",
 	orShorter: (label: string, price: number) =>
 		`or make a ${label} piece (${count(price)})`,
 	pause: "Pause",

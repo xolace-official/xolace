@@ -6,6 +6,8 @@ import {
 	type SleepTimer,
 	tickSleep,
 } from "@/lib/now-playing/sleep-timer";
+import { type ListenedPiece, pieceTrack } from "../piece/piece-model";
+import { PieceScreen } from "../piece/piece-screen";
 import { type Player, PlayerProvider } from "../player-data";
 import {
 	type BoundTrackFields,
@@ -27,6 +29,8 @@ const VOLUME = 0.78;
 
 export type FixtureProps = {
 	track?: BoundTrackFields;
+	/** One of the maker's pieces, in its own player (#1006), in place of `track`. */
+	piece?: ListenedPiece;
 	status?: PlayerStatus;
 	at?: number;
 	paused?: boolean;
@@ -37,8 +41,16 @@ export type FixtureProps = {
 	unguarded?: boolean;
 };
 
+const fixtureTrack = (track?: BoundTrackFields, piece?: ListenedPiece) => {
+	if (piece) {
+		return pieceTrack(piece);
+	}
+	return track ? toPlayerTrack(track) : null;
+};
+
 function FixturePlayer({
 	track,
+	piece,
 	status = "ready",
 	at = 0,
 	paused = false,
@@ -53,7 +65,7 @@ function FixturePlayer({
 	const [repeat, setRepeat] = useState(repeatAt);
 	const [volume, setVolume] = useState(VOLUME);
 	const [sleep, setSleep] = useState(sleepAt);
-	const duration = track?.durationSec ?? 0;
+	const duration = piece?.durationSec ?? track?.durationSec ?? 0;
 	const lastSeek = useRef<Seek | null>(null);
 	const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const tickMs = seekLatencyMs > 0 ? SLOW_TICK_MS : TICK_MS;
@@ -129,13 +141,13 @@ function FixturePlayer({
 			},
 			slept: sleep.slept,
 			status,
-			track: track && status === "ready" ? toPlayerTrack(track) : null,
+			track: status === "ready" ? fixtureTrack(track, piece) : null,
 			volume,
 		},
 	};
 	return (
 		<PlayerProvider clock={{ duration, position }} value={value}>
-			<PlayerScreen />
+			{piece ? <PieceScreen /> : <PlayerScreen />}
 		</PlayerProvider>
 	);
 }

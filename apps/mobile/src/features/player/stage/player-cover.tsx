@@ -7,6 +7,7 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 import { CoverImage } from "@/components/shared/cover-image";
+import { PieceArt } from "@/components/shared/piece-art";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { useTokenColor } from "@/lib/use-token-color";
 import { usePlayer } from "../player-data";
@@ -14,7 +15,12 @@ import { MOTION, P } from "../player-metrics";
 import type { Playhead } from "../scrub/use-playhead";
 
 const REDUCED = { duration: REDUCED_FADE_MS, ...PLAY_AS_CHOSEN };
-
+const ART = {
+	borderCurve: "continuous",
+	borderRadius: P.coverRadius,
+	height: P.cover,
+	width: P.cover,
+} as const;
 export function PlayerCover({
 	head,
 	reduced,
@@ -54,15 +60,15 @@ export function PlayerCover({
 				style,
 			]}
 		>
-			<CoverImage
-				style={{
-					borderCurve: "continuous",
-					borderRadius: P.coverRadius,
-					height: P.cover,
-					width: P.cover,
-				}}
-				uri={state.track?.coverUrl}
-			/>
+			{state.track?.tint && !state.track.coverUrl ? (
+				<PieceArt
+					colors={state.track.tint}
+					radius={P.coverRadius}
+					size={P.cover}
+				/>
+			) : (
+				<CoverImage style={ART} uri={state.track?.coverUrl} />
+			)}
 			<View
 				className="absolute inset-0 border-[0.5px] border-player-ink/8"
 				style={{ borderCurve: "continuous", borderRadius: P.coverRadius }}

@@ -1,0 +1,168 @@
+import MaskedView from "@react-native-masked-view/masked-view";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useRef, useState } from "react";
+import {
+	Platform,
+	Pressable,
+	ScrollView,
+	type ScrollViewInstance,
+	View,
+} from "react-native";
+import { AppText } from "@/components/shared/app-text";
+import { tap } from "@/lib/haptics";
+import { PLAYER_COPY } from "../copy";
+import { usePlayer, usePlayerClock } from "../player-data";
+import { P } from "../player-metrics";
+import { LyricLine } from "./lyric-line";
+import { currentRow } from "./lyrics-model";
+
+const MS_PER_S = 1000;
+/** After a browse, the lyrics wait this long before following the music again. */
+const RESUME_FOLLOW_MS = 2000;
+/** How far the rows fade out at the top and bottom of the view. */
+const FADE = 0.18;
+const MASK = [
+	"rgba(0,0,0,0)",
+	"rgba(0,0,0,1)",
+	"rgba(0,0,0,1)",
+	"rgba(0,0,0,0)",
+] as const;
+const MASK_AT = [0, FADE, 1 - FADE, 1] as const;
+
+/** Between two rows: the redesign's module gap (`gap-module`). */
+const ROW_GAP = 14;
+
+type Spot = { y: number; h: number };
+
+/**
+ * A sung piece's lyrics (#1006): phrase rows that follow the music with the
+ * current one in focus and centred. Scrolling them pauses the follow until
+ * the reader lets go for a moment; tapping a row plays from it. Reduced, the
+ * follow jumps and the focus changes without fading.
+ */
+export function LyricsView({ reduced }: { reduced: boolean }) {
+	const { state, actions } = usePlayer();
+	const { position } = usePlayerClock();
+	const rows = state.track?.lyrics ?? [];
+	const active = currentRow(rows, actions.settled(position) * MS_PER_S);
+	const scroll = useRef<ScrollViewInstance>(null);
+	const spots = useRef(new Map<string, Spot>());
+	// Bumped whenever a row lands somewhere new (the first layout, the padding
+	// arriving with the view's height, a row rewrapping), so the follow re-aims.
+	const [laidOut, setLaidOut] = useState(0);
+	const [viewH, setViewH] = useState(0);
+	const [browsing, setBrowsing] = useState(false);
+	const resume = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const shown = useRef(false);
+
+	const stopTimer = () => {
+		if (resume.current) {
+			clearTimeout(resume.current);
+			resume.current = null;
+		}
+	};
+	const letGo = () => {
+		stopTimer();
+		resume.current = setTimeout(() => setBrowsing(false), RESUME_FOLLOW_MS);
+	};
+	useEffect(() => stopTimer, []);
+
+	const focusKey = rows[Math.max(active, 0)]?.key;
+	useEffect(() => {
+		const spot = focusKey ? spots.current.get(focusKey) : undefined;
+		if (browsing || !spot || laidOut === 0 || viewH === 0) {
+			return;
+		}
+		// The first follow lands at once; after that it glides, unless reduced.
+		scroll.current?.scrollTo({
+			animated: shown.current && !reduced,
+			y: spot.y + spot.h / 2 - viewH / 2,
+		});
+		shown.current = true;
+	}, [focusKey, browsing, laidOut, viewH, reduced]);
+
+	const list = (
+		<ScrollView
+			contentContainerStyle={{
+				gap: ROW_GAP,
+				paddingHorizontal: P.side,
+				paddingVertical: viewH / 2,
+			}}
+			onLayout={(e) => setViewH(e.nativeEvent.layout.height)}
+			onMomentumScrollBegin={stopTimer}
+			onMomentumScrollEnd={letGo}
+			onScrollBeginDrag={() => {
+				stopTimer();
+				setBrowsing(true);
+			}}
+			onScrollEndDrag={letGo}
+			ref={scroll}
+			scrollEventThrottle={16}
+			showsVerticalScrollIndicator={false}
+			style={{ flex: 1 }}
+			testID="piece-lyrics"
+		>
+			{rows.map((row, i) => (
+				<Pressable
+					accessibilityHint={PLAYER_COPY.piece.lineHint}
+					accessibilityLabel={row.text}
+					accessibilityRole="button"
+					accessibilityState={{ selected: i === active }}
+					key={row.key}
+					onLayout={(e) => {
+						const { y, height } = e.nativeEvent.layout;
+						const was = spots.current.get(row.key);
+						if (was?.y === y && was.h === height) {
+							return;
+						}
+						spots.current.set(row.key, { h: height, y });
+						if (spots.current.size >= rows.length) {
+							setLaidOut((n) => n + 1);
+						}
+					}}
+					onPress={() => {
+						stopTimer();
+						setBrowsing(false);
+						tap();
+						actions.seek(row.startMs / MS_PER_S);
+					}}
+					testID={`lyric-${i}`}
+				>
+					<LyricLine
+						distance={active < 0 ? i + 1 : Math.abs(i - active)}
+						reduced={reduced}
+					>
+						<AppText
+							className="text-[24px] text-player-ink leading-[30px] tracking-[-0.3px]"
+							variant="title"
+							weight="bold"
+						>
+							{row.text}
+						</AppText>
+					</LyricLine>
+				</Pressable>
+			))}
+		</ScrollView>
+	);
+
+	return (
+		<View className="flex-1 self-stretch">
+			{Platform.OS === "ios" ? (
+				<MaskedView
+					maskElement={
+						<LinearGradient
+							colors={MASK}
+							locations={MASK_AT}
+							style={{ flex: 1 }}
+						/>
+					}
+					style={{ flex: 1 }}
+				>
+					{list}
+				</MaskedView>
+			) : (
+				list
+			)}
+		</View>
+	);
+}
