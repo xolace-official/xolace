@@ -133,12 +133,16 @@ describe("the Make switch (#1003)", () => {
 	it("pauses generate for everyone, holding nothing and checking no words", async () => {
 		const root = backend();
 		const user = await maker(root);
-		expect(await user.t.query(api.pieces.pause.isPaused, {})).toBe(false);
+		expect(
+			await user.t.query(api.pieces.pause.isPaused, { now: Date.now() })
+		).toBe(false);
 		const before = await balance(user);
 
 		await admin(root).mutation(api.admin.makeSettings.setOn, { on: false });
 
-		expect(await user.t.query(api.pieces.pause.isPaused, {})).toBe(true);
+		expect(
+			await user.t.query(api.pieces.pause.isPaused, { now: Date.now() })
+		).toBe(true);
 		expect(await generate(user)).toEqual({ outcome: "paused" });
 		expect(check.calls).toBe(0);
 		expect(await thread(user)).toEqual([]);
@@ -189,10 +193,14 @@ describe("the monthly ceiling (#1003)", () => {
 
 		expect((await generate(a, 60)).outcome).toBe("started");
 		// a's minute is only held, and counts: 3 left, still enough.
-		expect(await c.t.query(api.pieces.pause.isPaused, {})).toBe(false);
+		expect(
+			await c.t.query(api.pieces.pause.isPaused, { now: Date.now() })
+		).toBe(false);
 		expect((await generate(b, 180)).outcome).toBe("started");
 
-		expect(await c.t.query(api.pieces.pause.isPaused, {})).toBe(true);
+		expect(
+			await c.t.query(api.pieces.pause.isPaused, { now: Date.now() })
+		).toBe(true);
 		expect(await generate(c, 30)).toEqual({ outcome: "paused" });
 		expect(check.calls).toBe(2);
 
@@ -250,7 +258,15 @@ describe("the monthly ceiling (#1003)", () => {
 		await makeNow(a);
 		expect(await generate(b, 30)).toEqual({ outcome: "paused" });
 
-		vi.setSystemTime(Date.UTC(2026, 10, 1, 0, 0, 1));
+		// The app asks with its own clock: the new month reads as open
+		// before anyone taps (a query isn't re-run as time passes).
+		const nextMonth = Date.UTC(2026, 10, 1, 0, 0, 1);
+		const isPaused = (now: number) =>
+			b.t.query(api.pieces.pause.isPaused, { now });
+		expect(await isPaused(Date.UTC(2026, 9, 31, 23, 55))).toBe(true);
+		expect(await isPaused(nextMonth)).toBe(false);
+
+		vi.setSystemTime(nextMonth);
 		expect((await generate(b, 30)).outcome).toBe("started");
 	});
 });

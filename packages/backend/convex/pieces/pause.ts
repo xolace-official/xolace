@@ -16,7 +16,7 @@ import { type MutationCtx, type QueryCtx, query } from "../_generated/server";
 import { utcMonth } from "../credits/usage";
 import { PIECE_LENGTHS_S } from "../lib/shared";
 
-const SECONDS_PER_MINUTE = 60;
+export const SECONDS_PER_MINUTE = 60;
 
 /**
  * The ceiling until staff set one (config, #982, #988): under the ElevenLabs
@@ -66,18 +66,30 @@ export async function monthSeconds(ctx: QueryCtx, now: number) {
 	return (await monthRow(ctx, utcMonth(now)))?.seconds ?? 0;
 }
 
+/** Why Make is paused, from the switch, the ceiling and the month so far. */
+export function pauseFrom(settings: {
+	on: boolean;
+	ceilingMinutes: number;
+	monthSeconds: number;
+}): MakePause {
+	if (!settings.on) {
+		return "switch";
+	}
+	const left =
+		settings.ceilingMinutes * SECONDS_PER_MINUTE - settings.monthSeconds;
+	return left < MIN_LEFT_S ? "ceiling" : null;
+}
+
 /** Why Make is paused right now, or null. */
 export async function makePause(
 	ctx: QueryCtx,
 	now: number
 ): Promise<MakePause> {
-	if (!(await makeOn(ctx))) {
-		return "switch";
-	}
-	const left =
-		(await ceilingMinutes(ctx)) * SECONDS_PER_MINUTE -
-		(await monthSeconds(ctx, now));
-	return left < MIN_LEFT_S ? "ceiling" : null;
+	return pauseFrom({
+		ceilingMinutes: await ceilingMinutes(ctx),
+		monthSeconds: await monthSeconds(ctx, now),
+		on: await makeOn(ctx),
+	});
 }
 
 /** Adds `seconds` to the UTC month `piece` was asked for in. */
@@ -115,10 +127,13 @@ export async function giveBackPiece(ctx: MutationCtx, piece: Doc<"pieces">) {
 
 /**
  * The app's "Make paused" state: one state whatever paused it. Nothing in
- * it is about the maker.
+ * it is about the maker. `now` is the client's clock, which it moves on when
+ * the UTC month turns: a query isn't re-run as time passes, so a ceiling
+ * pause would otherwise outlive its month. Only for showing; generate checks
+ * the server's clock on every tap.
  */
 export const isPaused = query({
-	args: {},
-	handler: async (ctx) => (await makePause(ctx, Date.now())) !== null,
+	args: { now: v.number() },
+	handler: async (ctx, { now }) => (await makePause(ctx, now)) !== null,
 	returns: v.boolean(),
 });

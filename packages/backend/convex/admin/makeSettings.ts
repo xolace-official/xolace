@@ -9,13 +9,13 @@ import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { PIECE_CEILING_MINUTES_MAX } from "../lib/shared";
 import {
 	CEILING_MINUTES_DEFAULT,
-	makePause,
 	monthSeconds,
 	PLAN_MINUTES,
+	pauseFrom,
+	SECONDS_PER_MINUTE,
 	settingRow,
 } from "../pieces/pause";
 
-const SECONDS_PER_MINUTE = 60;
 const audit = {
 	updatedAt: v.optional(v.number()),
 	/** The admin's Clerk user id, from their token. */
@@ -31,28 +31,34 @@ const audit = {
 export const get = adminQuery({
 	args: {},
 	handler: async (ctx) => {
-		const now = Date.now();
-		const make = await settingRow(ctx, "make");
-		const ceiling = await settingRow(ctx, "ceiling");
+		const makeRow = await settingRow(ctx, "make");
+		const ceilingRow = await settingRow(ctx, "ceiling");
+		const ceiling =
+			ceilingRow?.key === "ceiling"
+				? {
+						minutes: ceilingRow.minutes,
+						updatedAt: ceilingRow.updatedAt,
+						updatedBy: ceilingRow.updatedBy,
+					}
+				: { minutes: CEILING_MINUTES_DEFAULT };
+		const make =
+			makeRow?.key === "make"
+				? {
+						on: makeRow.on,
+						updatedAt: makeRow.updatedAt,
+						updatedBy: makeRow.updatedBy,
+					}
+				: { on: true };
+		const seconds = await monthSeconds(ctx, Date.now());
 		return {
-			ceiling:
-				ceiling?.key === "ceiling"
-					? {
-							minutes: ceiling.minutes,
-							updatedAt: ceiling.updatedAt,
-							updatedBy: ceiling.updatedBy,
-						}
-					: { minutes: CEILING_MINUTES_DEFAULT },
-			make:
-				make?.key === "make"
-					? {
-							on: make.on,
-							updatedAt: make.updatedAt,
-							updatedBy: make.updatedBy,
-						}
-					: { on: true },
-			monthMinutes: (await monthSeconds(ctx, now)) / SECONDS_PER_MINUTE,
-			paused: await makePause(ctx, now),
+			ceiling,
+			make,
+			monthMinutes: seconds / SECONDS_PER_MINUTE,
+			paused: pauseFrom({
+				ceilingMinutes: ceiling.minutes,
+				monthSeconds: seconds,
+				on: make.on,
+			}),
 			planMinutes: PLAN_MINUTES,
 		};
 	},

@@ -22,14 +22,16 @@ import { type FormEvent, useState } from "react";
 
 import { ChangedLine } from "./changed-line";
 import {
+	ATTENTION_SHARE,
 	ceilingFrom,
 	type MakeSettings,
+	MIN_LEFT_MINUTES,
 	planWarning,
 	usageLine,
+	usedShare,
 } from "./make-model";
 
 const PERCENT = 100;
-const NEAR = 80;
 
 /**
  * The monthly ceiling: month to date against it, and a form to raise or
@@ -50,10 +52,7 @@ export function CeilingCard({
 		minutes ?? settings.ceiling.minutes,
 		settings.planMinutes
 	);
-	const used = Math.min(
-		PERCENT,
-		(settings.monthMinutes / settings.ceiling.minutes) * PERCENT
-	);
+	const share = usedShare(settings);
 
 	async function submit(event: FormEvent) {
 		event.preventDefault();
@@ -72,14 +71,14 @@ export function CeilingCard({
 				<CardDescription>
 					Minutes of ElevenLabs music a UTC month: pieces charged plus pieces
 					held. Failed and refused pieces give theirs back. Make pauses when
-					fewer than 3 minutes are left.
+					fewer than {MIN_LEFT_MINUTES} minutes are left.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-6">
 				<Progress
 					aria-label="Month to date against the ceiling"
-					tone={used >= NEAR ? "coral" : "mint"}
-					value={used}
+					tone={share >= ATTENTION_SHARE ? "coral" : "mint"}
+					value={Math.min(PERCENT, share * PERCENT)}
 				>
 					<span className="type-body text-ink tabular-nums">
 						{usageLine(settings)}

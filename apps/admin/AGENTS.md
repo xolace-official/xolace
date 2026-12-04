@@ -53,6 +53,12 @@ bundled into the user web app or desktop.
 - Credits (`/credits*`, `api.admin.credits`): a user is looked up by Clerk user id
   or profile id, never email. Talk usage comes from `talk_usage_months`, written as
   each talk settles since #971 shipped; nothing earlier is backfilled.
+- Make (`/make`, `api.admin.makeSettings`): the switch and the monthly ceiling hold
+  coded defaults until an admin sets them (`CEILING_MINUTES_DEFAULT` 1,000 and the
+  plan's `PLAN_MINUTES` 1,100 in `convex/pieces/pause.ts`; the plan figure is
+  unconfirmed, #982). Month minutes come from `piece_months`, kept from #1003 on;
+  nothing earlier is backfilled. An open page reads the month it was loaded in:
+  reload it after the UTC month turns.
 - Next.js 16 differs from training data; read `node_modules/next/dist/docs/` first.
 - The managed block below is re-added by `next dev` if missing; keep it verbatim.
 

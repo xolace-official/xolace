@@ -4,9 +4,11 @@ import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert } from "react-native";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
 import { PIECES_COPY as C } from "./copy";
+import { useUtcMonthNow } from "./month-clock";
 import type { Pieces } from "./pieces-data";
 import { notice, priceToSend, type Quote } from "./pieces-model";
 import { DEFAULT_LENGTH_S, reuseWords, type Words } from "./words-model";
@@ -22,7 +24,12 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 	const listed = useQuery(api.pieces.pieces.mine, thread ? "skip" : {});
 	const threaded = useQuery(api.pieces.pieces.thread, thread ? {} : "skip");
 	// One state, whatever paused it (#1003); the server re-checks on every tap.
-	const paused = useQuery(api.pieces.pause.isPaused, thread ? {} : "skip");
+	// Asked again when the UTC month turns, and kept while that answer loads.
+	const now = useUtcMonthNow();
+	const paused = useStableQuery(
+		api.pieces.pause.isPaused,
+		thread ? { now } : "skip"
+	);
 	const credits = useCredits();
 	// An action: the words are checked before anything is held (#999).
 	const generate = useAction(api.pieces.make.generate);
