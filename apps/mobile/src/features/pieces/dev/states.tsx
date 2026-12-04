@@ -3,7 +3,7 @@ import { ComposerScreen } from "../composer-screen";
 import { PIECES_COPY as C } from "../copy";
 import { PiecesScreen } from "../pieces-screen";
 import { FixturePieces } from "./fixture-pieces";
-import { FAILED, MADE, ONE_ON_ITS_WAY, WAITING } from "./fixtures";
+import { FAILED, MADE, ONE_ON_ITS_WAY, REFUSED, WAITING } from "./fixtures";
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -73,5 +73,49 @@ export const devStates: readonly DevState[] = [
 			</FixturePieces>
 		),
 		title: "Composer: a piece that didn't come through",
+	},
+	{
+		id: "composer-refused",
+		Screen: () => (
+			<FixturePieces pieces={[REFUSED, ...MADE]}>
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: words our music partner turned away",
+	},
+	{
+		id: "composer-words-refused",
+		Screen: () => (
+			<FixturePieces
+				notice={C.refused}
+				pieces={MADE}
+				words="Words Xolace won't make a piece from"
+			>
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: words Xolace won't make a piece from",
+	},
+	{
+		id: "composer-unavailable",
+		Screen: () => (
+			<FixturePieces
+				notice={C.unavailable}
+				pieces={MADE}
+				words="A slow cello under city rain"
+			>
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: the words couldn't be checked",
+	},
+	{
+		id: "composer-crisis",
+		Screen: () => (
+			<FixturePieces care pieces={MADE} words="Words that sound really heavy">
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: the care sheet",
 	},
 ];

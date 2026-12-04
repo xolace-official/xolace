@@ -51,7 +51,7 @@ export function FailedCard({ piece }: { piece: FailedPiece }) {
 			<PressScale
 				accessibilityRole="button"
 				className="self-start rounded-full bg-surface px-4 py-2"
-				onPress={() => actions.reuse(piece)}
+				onPress={() => actions.reuse(piece._id, piece)}
 				testID="piece-failed-reuse"
 			>
 				<AppText variant="callout" weight="semibold">

@@ -146,6 +146,16 @@ describe("notice: what generate says when it didn't start", () => {
 			{ outcome: "priceChanged" as const, price: 120 },
 			"The price is now 120 credits. Tap again to make it.",
 		],
+		[
+			{ outcome: "refused" as const },
+			"I can't make a piece from these words. Change anything you like and try again. Nothing was charged.",
+		],
+		[
+			{ outcome: "unavailable" as const },
+			"I couldn't get that ready just now. Nothing was charged. Try again in a moment.",
+		],
+		// The care sheet speaks for a crisis (#999), not a line.
+		[{ outcome: "crisis" as const }, null],
 		[{ outcome: "started" as const }, null],
 	])("%o", (outcome, line) => {
 		expect(notice(outcome)).toBe(line);
@@ -236,5 +246,9 @@ describe("followsThreadEnd: whether the composer keeps its newest piece in view"
 describe("isBusy: a failed piece doesn't hold up the next (#998)", () => {
 	it("lets a maker make again after a piece failed", () => {
 		expect(isBusy([{ state: "failed" }, { state: "ready" }])).toBe(false);
+	});
+
+	it("nor does a refused one (#999)", () => {
+		expect(isBusy([{ state: "refused" }])).toBe(false);
 	});
 });

@@ -1,5 +1,5 @@
 import { api } from "@xolace/backend/api";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -13,15 +13,16 @@ import { DEFAULT_LENGTH_S, reuseWords, type Words } from "./words-model";
 
 /**
  * A maker's pieces (#997): the list, the balance, generate and a ready
- * piece's signed link. The composer (`thread`) also gets failed cards and
- * what clears them (#998). Only `pieces.*` and the credit balance.
+ * piece's signed link. The composer (`thread`) also gets failed (#998) and
+ * refused (#999) cards and what clears them, and the care sheet (#999). Only `pieces.*` and the credit balance.
  */
 export function usePieces({ thread }: { thread: boolean }): Pieces {
 	const convex = useConvex();
 	const listed = useQuery(api.pieces.pieces.mine, thread ? "skip" : {});
 	const threaded = useQuery(api.pieces.pieces.thread, thread ? {} : "skip");
 	const credits = useCredits();
-	const generate = useMutation(api.pieces.make.generate);
+	// An action: the words are checked before anything is held (#999).
+	const generate = useAction(api.pieces.make.generate);
 	// The card goes at once, offline too: the mutation waits for the server.
 	const clear = useMutation(api.pieces.pieces.dismiss).withOptimisticUpdate(
 		(store, { pieceId }) => {
@@ -37,6 +38,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 	);
 	const [sending, setSending] = useState(false);
 	const [line, setLine] = useState<string | null>(null);
+	const [care, setCare] = useState(false);
 	const [quoted, setQuoted] = useState<Quote | null>(null);
 	const [words, setWordsState] = useState<Words>({
 		description: "",
@@ -70,12 +72,14 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 					? { lengthS, price: result.price }
 					: null
 			);
-			const said = notice(result);
-			setLine(said);
-			if (said === null) {
+			setLine(notice(result));
+			setCare(result.outcome === "crisis");
+			// Every other outcome keeps the words (#999).
+			const started = result.outcome === "started";
+			if (started) {
 				setWordsState((w) => ({ ...w, description: "" }));
 			}
-			return said === null;
+			return started;
 		} catch (e) {
 			console.error("[pieces] generate failed:", e);
 			setLine(C.tryAgain);
@@ -85,11 +89,11 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 		}
 	};
 
-	const reuse: Pieces["actions"]["reuse"] = (piece) => {
-		const { ask, words: next } = reuseWords(words, piece);
+	const reuse: Pieces["actions"]["reuse"] = (pieceId, card) => {
+		const { ask, words: next } = reuseWords(words, card);
 		const put = () => {
 			setWords(next);
-			dismiss(piece._id);
+			dismiss(pieceId);
 		};
 		if (!ask) {
 			put();
@@ -104,6 +108,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 	return {
 		actions: {
 			clearNotice: () => setLine(null),
+			closeCare: () => setCare(false),
 			dismiss,
 			make,
 			openComposer: () => {
@@ -117,6 +122,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 			setWords,
 		},
 		state: {
+			care,
 			notice: line,
 			pieces: thread ? threaded : listed,
 			quoted,

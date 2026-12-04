@@ -15,13 +15,20 @@ type ThreadItem = FunctionReturnType<typeof api.pieces.pieces.thread>[number];
 /** A failed piece's card (#998): its words and the credits given back. */
 export type FailedPiece = Extract<ThreadItem, { state: "failed" }>;
 
+/** A piece ElevenLabs turned away (#999): its words and why, nothing held. */
+export type RefusedPiece = Extract<ThreadItem, { state: "refused" }>;
+
+/** A card the maker can clear: failed (#998) or refused (#999). */
+type ClearedPiece = FailedPiece | RefusedPiece;
+
 export type Pieces = {
 	state: {
 		/**
 		 * Newest first, one still being made included; undefined while
-		 * loading. The composer's thread also has failed cards (#998).
+		 * loading. The composer's thread also has failed (#998) and refused
+		 * (#999) cards.
 		 */
-		pieces: readonly (Piece | FailedPiece)[] | undefined;
+		pieces: readonly (Piece | ClearedPiece)[] | undefined;
 		/** What the composer holds, until a piece starts. */
 		words: Words;
 		/** The credit balance; undefined while loading. */
@@ -29,6 +36,8 @@ export type Pieces = {
 		sending: boolean;
 		/** Why the last tap didn't start a piece. */
 		notice: string | null;
+		/** The words read as a crisis: the care sheet is open (#999). */
+		care: boolean;
 		/** The server's price for a length, after it quoted one back. */
 		quoted: Quote | null;
 	};
@@ -37,13 +46,15 @@ export type Pieces = {
 		make: () => Promise<boolean>;
 		setWords: (words: Partial<Words>) => void;
 		/**
-		 * "Use these words" (#998): the failed card's words back in the
-		 * composer, asking first if it holds others, then the card goes.
+		 * "Use these words" (#998), Use this or Edit mine (#999): words back
+		 * in the composer, asking first if it holds others, then the card goes.
 		 */
-		reuse: (piece: FailedPiece) => void;
-		/** ✕ on a failed card (#998). */
-		dismiss: (pieceId: FailedPiece["_id"]) => void;
+		reuse: (pieceId: ClearedPiece["_id"], words: Words) => void;
+		/** ✕ on a failed or refused card. */
+		dismiss: (pieceId: ClearedPiece["_id"]) => void;
 		clearNotice: () => void;
+		/** "Not right now" on the care sheet: back to the composer, words kept. */
+		closeCare: () => void;
 		openComposer: () => void;
 		openCredits: () => void;
 		playable: (pieceId: Piece["_id"]) => Promise<Playable | null>;

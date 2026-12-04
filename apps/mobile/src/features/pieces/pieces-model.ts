@@ -13,7 +13,7 @@ export {
 	piecePrice,
 };
 
-export type PieceState = "waiting" | "making" | "ready" | "failed";
+export type PieceState = "waiting" | "making" | "ready" | "failed" | "refused";
 
 const SECONDS_PER_MINUTE = 60;
 const HUE_TURN = 360;
@@ -119,7 +119,7 @@ export function coverColors(id: string): [string, string] {
 }
 
 export function statusLine(piece: {
-	state: Exclude<PieceState, "failed">;
+	state: Exclude<PieceState, "failed" | "refused">;
 	lengthS: number;
 }) {
 	if (piece.state === "ready") {
@@ -152,7 +152,10 @@ export type GenerateOutcome =
 	| { outcome: "started" }
 	| { outcome: "busy" }
 	| { outcome: "short"; price: number; total: number }
-	| { outcome: "priceChanged"; price: number };
+	| { outcome: "priceChanged"; price: number }
+	| { outcome: "refused" }
+	| { outcome: "crisis" }
+	| { outcome: "unavailable" };
 
 /** A price the server quoted back for one length (`priceChanged`). */
 export type Quote = { lengthS: number; price: number };
@@ -165,7 +168,10 @@ export function priceToSend(lengthS: number, quoted: Quote | null): number {
 	return quoted?.lengthS === lengthS ? quoted.price : piecePrice(lengthS);
 }
 
-/** What the composer says when a tap didn't start a piece; null when it did. */
+/**
+ * What the composer says when a tap didn't start a piece; null when it did,
+ * or for a crisis, which the care sheet answers instead (#999).
+ */
 export function notice(result: GenerateOutcome): string | null {
 	switch (result.outcome) {
 		case "busy":
@@ -174,6 +180,10 @@ export function notice(result: GenerateOutcome): string | null {
 			return C.short(result.price - result.total);
 		case "priceChanged":
 			return C.priceChanged(result.price);
+		case "refused":
+			return C.refused;
+		case "unavailable":
+			return C.unavailable;
 		default:
 			return null;
 	}

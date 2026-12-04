@@ -5,8 +5,10 @@ import type { LayoutChangeEvent } from "react-native";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
+import { CareSheet } from "@/components/shared/care-sheet";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KeyboardSpacer } from "@/lib/keyboard/keyboard-spacer";
+import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { ThreadCard } from "./card/thread-card";
 import { ComposerBar } from "./composer/composer-bar";
 import { PIECES_COPY as C } from "./copy";
@@ -22,10 +24,13 @@ const COMPOSER_ROOM = 170;
  * the header itself: iOS's `scrollToEnd` ignores an automatic top inset and
  * would slide a short thread up under the header. Opened at a piece
  * (`focus`), it starts there instead of at the end and stays until a new
- * piece joins, unless that piece is gone.
+ * piece joins, unless that piece is gone. Words that read as a crisis open
+ * the care sheet over it (#999).
  */
 export function ComposerScreen({ focus }: { focus?: string }) {
-	const { pieces } = usePiecesScreen().state;
+	const { actions, state } = usePiecesScreen();
+	const { pieces } = state;
+	const reduced = useEffectiveReducedMotion();
 	const header = useHeaderOptions("small");
 	const headerH = useHeaderHeight();
 	const insets = useSafeAreaInsets();
@@ -82,6 +87,15 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 			{/* The composer rides the keyboard; the thread shrinks to keep its end in view. */}
 			<KeyboardSpacer />
 			<ComposerBar />
+			{/* Words that read as a crisis (#999): nothing made, the words kept. */}
+			<CareSheet
+				copy={C.care}
+				from="piece"
+				onClose={actions.closeCare}
+				onLeave={actions.closeCare}
+				open={state.care}
+				reduced={reduced}
+			/>
 		</View>
 	);
 }

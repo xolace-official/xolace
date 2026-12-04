@@ -1,5 +1,5 @@
 import type { Id } from "@xolace/backend/dataModel";
-import type { FailedPiece, Piece } from "../pieces-data";
+import type { FailedPiece, Piece, RefusedPiece } from "../pieces-data";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 3, 12);
@@ -62,4 +62,18 @@ export const FAILED: FailedPiece = {
 	released: 200,
 	requestedAt: NOW - 5 * MIN,
 	state: "failed",
+};
+
+/** Words ElevenLabs turned away for naming a band (#999), with its suggestion. */
+export const REFUSED: RefusedPiece = {
+	_id: "f5fixturerefused05" as Id<"pieces">,
+	description: "Something that sounds like a famous Manchester band in 1995",
+	lengthS: 60,
+	refusal: {
+		kind: "names",
+		suggestion:
+			"Jangly 90s British guitar pop, warm and hazy, with a slow build",
+	},
+	requestedAt: NOW - 3 * MIN,
+	state: "refused",
 };
