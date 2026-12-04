@@ -153,6 +153,27 @@ export function reuseWords(
 	};
 }
 
+/**
+ * Make again on a ready piece (#1007): only what the maker asked for (the
+ * words, their lyrics or none, the length and the plan they shaped), never
+ * what ElevenLabs made of them, back in the composer, asking first as
+ * "Use these words" does. The new piece is its own, linked back by `madeFrom`.
+ */
+export function makeAgain<Id extends string>(
+	current: Words,
+	{ _id, description, lengthS, lyrics, sections }: CardWords & { _id: Id }
+): { ask: boolean; madeFrom: Id; words: Words } {
+	return {
+		...reuseWords(current, {
+			description,
+			lengthS,
+			...(lyrics !== undefined && { lyrics }),
+			...(sections && { sections }),
+		}),
+		madeFrom: _id,
+	};
+}
+
 /** Why ElevenLabs turned a piece's words away, as the card shows it (#999). */
 export type Refusal = { kind: "names" | "harmful"; suggestion?: string };
 

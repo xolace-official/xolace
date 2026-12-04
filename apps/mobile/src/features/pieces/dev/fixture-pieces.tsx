@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { type Pieces, PiecesProvider } from "../pieces-data";
 import type { Quote } from "../pieces-model";
 import {
+	makeAgain,
 	NO_WORDS,
 	type PlanSections,
 	reuseWords,
@@ -14,8 +15,9 @@ const ignore = () => undefined;
 /**
  * A pieces screen on fixtures: nothing reaches the backend and nothing
  * plays. The composer's words still type, a failed or refused card's ✕
- * and words act on the fixture (#998, #999), and "Not right now" closes
- * the care sheet.
+ * and words act on the fixture (#998, #999), a ready card's ⋯ menu renames,
+ * deletes (no asking) and makes again on it (#1007), and "Not right now"
+ * closes the care sheet.
  */
 export function FixturePieces({
 	pieces,
@@ -61,10 +63,16 @@ export function FixturePieces({
 		dismiss,
 		draft: () => Promise.resolve(),
 		make: () => Promise.resolve(false),
+		makeAgain: (piece) => setWords(makeAgain(NO_WORDS, piece).words),
 		openComposer: ignore,
 		openCredits: ignore,
 		openSections: ignore,
 		playable: () => Promise.resolve(null),
+		remove: dismiss,
+		rename: (pieceId, title) =>
+			setShown((all) =>
+				all?.map((p) => (p._id === pieceId ? { ...p, title } : p))
+			),
 		reuse: (pieceId, next) => {
 			setWords(reuseWords(NO_WORDS, next).words);
 			dismiss(pieceId);

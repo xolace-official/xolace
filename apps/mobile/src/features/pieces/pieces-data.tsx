@@ -72,6 +72,15 @@ export type Pieces = {
 		/** The Sections chip (#1001): the sheet over the composer. */
 		openSections: () => void;
 		openCredits: () => void;
+		/**
+		 * The ⋯ menu's Make again (#1007): what the maker asked for, back in
+		 * the composer as a new piece, asking first if it holds other words.
+		 */
+		makeAgain: (piece: Piece) => void;
+		/** Rename (#1007): up to `PIECE_TITLE_MAX_CHARS`, shown at once. */
+		rename: (pieceId: Piece["_id"], title: string) => void;
+		/** Delete (#1007), after asking: the piece and its audio go, no credits back. */
+		remove: (pieceId: Piece["_id"]) => void;
 		playable: (pieceId: Piece["_id"]) => Promise<Playable | null>;
 	};
 };
@@ -88,16 +97,22 @@ export function PiecesProvider({
 	return <PiecesContext value={value}>{children}</PiecesContext>;
 }
 
-/** The pieces' provider: `thread` for the composer, with failed cards; else "Your pieces". */
+/**
+ * The pieces' provider: `thread` for the composer, with failed cards;
+ * `player` for the full-screen player's ⋯ menu (#1007); else "Your pieces".
+ */
 export function PiecesData({
 	thread = false,
+	player = false,
 	children,
 }: {
 	thread?: boolean;
+	player?: boolean;
 	children: ReactNode;
 }) {
+	const place = thread ? "thread" : player ? "player" : "list";
 	return (
-		<PiecesProvider value={usePieces({ thread })}>{children}</PiecesProvider>
+		<PiecesProvider value={usePieces({ place })}>{children}</PiecesProvider>
 	);
 }
 

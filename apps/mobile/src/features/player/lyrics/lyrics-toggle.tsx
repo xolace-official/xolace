@@ -22,10 +22,13 @@ const GLASS = {
 /** Lyrics on or off, at the edge with the sleep timer beside it (#1006). */
 export function LyricsToggle({
 	top,
+	right = P.glassSide,
 	on,
 	onChange,
 }: {
 	top: number;
+	/** From the screen's edge: further in when a button sits outside it. */
+	right?: number;
 	on: boolean;
 	onChange: (on: boolean) => void;
 }) {
@@ -42,7 +45,7 @@ export function LyricsToggle({
 				playSoftPress();
 				onChange(!on);
 			}}
-			style={{ right: P.glassSide, top }}
+			style={{ right, top }}
 			testID="piece-lyrics-toggle"
 		>
 			<PlayerGlass style={GLASS}>

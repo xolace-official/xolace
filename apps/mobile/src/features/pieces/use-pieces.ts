@@ -8,6 +8,7 @@ import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
 import { PIECES_COPY as C } from "./copy";
+import { type MenuPlace, usePieceMenu } from "./menu/use-piece-menu";
 import { useUtcMonthNow } from "./month-clock";
 import type { Pieces } from "./pieces-data";
 import { draftNotice, notice, priceToSend, type Quote } from "./pieces-model";
@@ -27,9 +28,11 @@ import { useWordsStore } from "./words-store";
  * whether staff paused Make (#1003), the lyrics and Draft for me (#1000),
  * and the plan the Sections sheet keeps (#1001). The words live in
  * `words-store.ts`, which the sheet shares, for as long as the composer is
- * open. Only `pieces.*` and the credit balance.
+ * open. A ready piece's ⋯ menu (#1007) acts from wherever it sits
+ * (`place`). Only `pieces.*` and the credit balance.
  */
-export function usePieces({ thread }: { thread: boolean }): Pieces {
+export function usePieces({ place }: { place: MenuPlace }): Pieces {
+	const thread = place === "thread";
 	const convex = useConvex();
 	const listed = useQuery(api.pieces.pieces.mine, thread ? "skip" : {});
 	const threaded = useQuery(api.pieces.pieces.thread, thread ? {} : "skip");
@@ -64,6 +67,8 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 	const [care, setCare] = useState(false);
 	const [quoted, setQuoted] = useState<Quote | null>(null);
 	const words = useWordsStore((s) => s.words);
+	const madeFrom = useWordsStore((s) => s.madeFrom);
+	const menu = usePieceMenu(place);
 	const updateWords = useWordsStore((s) => s.update);
 	const [drafting, setDrafting] = useState(false);
 	// The words go when the composer closes (#1001).
@@ -129,6 +134,8 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 				description: description.trim(),
 				lengthS,
 				lyrics,
+				// Make again (#1007): its own piece, which remembers the one before.
+				madeFrom: madeFrom ?? undefined,
 				price: priceToSend(lengthS, quoted),
 				requestId: randomUUID(),
 				sections,
@@ -144,6 +151,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 			const started = result.outcome === "started";
 			if (started) {
 				updateWords((s) => ({
+					madeFrom: null,
 					words: { ...s.words, description: "", lyrics: "", sections: null },
 				}));
 			}
@@ -161,7 +169,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 		const { ask, words: next } = reuseWords(words, card);
 		const put = () => {
 			// The card's length counts as picked: it's the one they chose.
-			updateWords(() => ({ picked: true, words: next }));
+			updateWords(() => ({ madeFrom: null, picked: true, words: next }));
 			setLine(null);
 			dismiss(pieceId);
 		};
@@ -182,6 +190,10 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 			dismiss,
 			draft,
 			make,
+			makeAgain: (piece) => {
+				menu.makeAgain(piece);
+				setLine(null);
+			},
 			openComposer: () => {
 				playSoftPress();
 				router.push("/pieces/compose");
@@ -192,6 +204,8 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 			openSections: () => router.push("/pieces/sections"),
 			playable: (pieceId) =>
 				convex.query(api.pieces.pieces.playable, { pieceId }),
+			remove: menu.remove,
+			rename: menu.rename,
 			reuse,
 			setWords,
 			toggleLyrics: lyricsChip,

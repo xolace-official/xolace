@@ -15,6 +15,13 @@ export const PIECES_COPY = {
 	/** Thirty words checks a local day (#1002), refused or not. */
 	checksSpent: "That's enough tries for today. You can try again tomorrow.",
 	composerTitle: "Make",
+	/** Delete on a ready piece (#1007), asked once: nothing comes back. */
+	delete: {
+		body: "You won't get the credits back.",
+		cancel: "Cancel",
+		confirm: "Delete",
+		title: "Delete this piece?",
+	},
 	descriptionPlaceholder: "What do you want to hear?",
 	/** A failed card (#998). */
 	dismiss: "Dismiss",
@@ -55,6 +62,13 @@ export const PIECES_COPY = {
 	},
 	make: "Make a piece",
 	makeIt: "Make it",
+	/** A ready piece's ⋯ menu, on its card and in the player (#1007). */
+	menu: {
+		delete: "Delete",
+		label: "More",
+		makeAgain: "Make again",
+		rename: "Rename",
+	},
 	/** ElevenLabs turned away names or lines from a song (#999, #983). */
 	names:
 		"Our music partner can't use the names of artists, songs or labels, or lines from existing songs.",
@@ -80,6 +94,15 @@ export const PIECES_COPY = {
 	refused:
 		"I can't make a piece from these words. Change anything you like and try again. Nothing was charged.",
 	released: (credits: number) => `Your ${count(credits)} credits are back`,
+	/** Rename (#1007): only the maker sees the title, so nothing checks it. */
+	rename: {
+		cancel: "Cancel",
+		desc: "Only you see this title.",
+		field: "Title",
+		save: "Save",
+		title: "Rename this piece",
+		tooLong: (max: number) => `Up to ${max} characters.`,
+	},
 	replace: {
 		keep: "Keep mine",
 		replace: "Replace",

@@ -3,6 +3,7 @@ import { PIECES_COPY as C } from "./copy";
 import {
 	draftTarget,
 	lyricsToSend,
+	makeAgain,
 	type PlanSections,
 	refusedCard,
 	reuseWords,
@@ -356,5 +357,59 @@ describe("reuseWords puts a piece's plan back (#1001)", () => {
 			refusal: { kind: "names", suggestion: "rain" },
 		});
 		expect(choices.map((c) => c.words.sections)).toEqual([PLAN, PLAN]);
+	});
+});
+
+describe("makeAgain: Make again from a ready piece (#1007)", () => {
+	/** A ready piece as its card carries it: what was asked, and what came back. */
+	const ready = {
+		_id: "piece_1",
+		description: "soft rain, slow piano",
+		instrumental: false,
+		lengthS: 120,
+		lyrics: "Rain on the glass",
+		peaks: [0.2, 0.8],
+		price: 200,
+		sections: {
+			sections: [
+				{ name: "Intro", styles: ["piano"], weight: 1 },
+				{ lines: "Rain on the glass", name: "Verse", styles: [], weight: 2 },
+			],
+			styles: ["warm"],
+		},
+		title: "Morning Glass",
+	};
+
+	it("puts back what the maker asked for, and names the piece it's made from", () => {
+		expect(makeAgain(EMPTY, ready)).toEqual({
+			ask: false,
+			madeFrom: "piece_1",
+			words: {
+				description: "soft rain, slow piano",
+				lengthS: 120,
+				lyrics: "Rain on the glass",
+				lyricsOn: true,
+				sections: ready.sections,
+			},
+		});
+	});
+
+	it("an instrumental comes back with Lyrics off", () => {
+		const { lyrics: _, sections: __, ...sung } = ready;
+		const instrumental = { ...sung, instrumental: true, lengthS: 60 };
+		expect(makeAgain(EMPTY, instrumental).words).toEqual({
+			description: "soft rain, slow piano",
+			lengthS: 60,
+			lyrics: "",
+			lyricsOn: false,
+			sections: null,
+		});
+	});
+
+	it("asks 'Replace what you're writing?' only when the composer holds other words", () => {
+		const writing = { ...EMPTY, description: "a brass band at dawn" };
+		expect(makeAgain(writing, ready).ask).toBe(true);
+		const same = makeAgain(EMPTY, ready).words;
+		expect(makeAgain(same, ready).ask).toBe(false);
 	});
 });

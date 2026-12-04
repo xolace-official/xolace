@@ -1,10 +1,11 @@
 import { Link, usePreventZoomTransitionDismissal } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { canAppleZoom } from "@/lib/apple-zoom";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { CloseButton } from "../chrome/close-button";
+import { PlayerGlass } from "../chrome/player-glass";
 import { SleepTimerButton } from "../chrome/sleep-timer-button";
 import { Transport } from "../controls/transport";
 import { VolumeRow } from "../controls/volume-row";
@@ -29,17 +30,25 @@ import { useStageFrame } from "../stage/use-stage-frame";
 const ABOVE_TITLE = 16;
 /** The cover's square, or the lyrics in its place, down to just above the title. */
 const STAGE_H = fromCover(P.labelTop) - ABOVE_TITLE;
-/** The sleep timer's edge when the lyrics switch holds the corner. */
-const BESIDE_TOGGLE = P.glassSide + P.glass + P.glassGap;
+/** One glass button further in from the corner. */
+const STEP = P.glass + P.glassGap;
+const MENU_GLASS = {
+	borderCurve: "continuous",
+	borderRadius: P.glass / 2,
+	height: P.glass,
+	overflow: "hidden",
+	width: P.glass,
+} as const;
 
 /**
  * One of the maker's pieces in Xolace's full-screen player (#1006): the
  * library player's stage, transport and scrub, pushed (zoomed from the
  * card's cover on iOS 18+) rather than slid up, and for a sung piece its
  * lyrics in the cover's place, switched at the edge with the sleep timer
- * beside them.
+ * beside them. The route may put a ⋯ menu in the corner (#1007), which
+ * moves the others in.
  */
-export function PieceScreen() {
+export function PieceScreen({ menu }: { menu?: ReactNode }) {
 	const { state } = usePlayer();
 	const { duration } = usePlayerClock();
 	const reduced = useEffectiveReducedMotion();
@@ -49,6 +58,10 @@ export function PieceScreen() {
 	const { track, status, repeat } = state;
 	const failed = status === "error" || status === "gone";
 	const showLyrics = !!track?.lyrics && lyricsOn;
+	const toggles = !!track?.lyrics && !failed;
+	// From the corner in: the menu, the lyrics switch, the sleep timer.
+	const toggleRight = P.glassSide + (menu ? STEP : 0);
+	const sleepRight = toggleRight + (toggles ? STEP : 0);
 	// The zoom's swipe-down dismissal would take the lyrics' scroll: it may
 	// begin only above them. Without a zoom there is nothing to keep it from.
 	usePreventZoomTransitionDismissal(
@@ -124,14 +137,24 @@ export function PieceScreen() {
 			</View>
 			<CloseButton top={glassTop} />
 			{track && !failed ? (
-				<SleepTimerButton
-					reduced={reduced}
-					right={track.lyrics ? BESIDE_TOGGLE : P.glassSide}
+				<SleepTimerButton reduced={reduced} right={sleepRight} top={glassTop} />
+			) : null}
+			{toggles ? (
+				<LyricsToggle
+					on={lyricsOn}
+					onChange={setLyricsOn}
+					right={toggleRight}
 					top={glassTop}
 				/>
 			) : null}
-			{track?.lyrics && !failed ? (
-				<LyricsToggle on={lyricsOn} onChange={setLyricsOn} top={glassTop} />
+			{menu ? (
+				<View
+					className="absolute"
+					style={{ right: P.glassSide, top: glassTop }}
+					testID="piece-player-menu"
+				>
+					<PlayerGlass style={MENU_GLASS}>{menu}</PlayerGlass>
+				</View>
 			) : null}
 		</View>
 	);
