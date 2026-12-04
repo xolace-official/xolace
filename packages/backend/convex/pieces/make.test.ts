@@ -45,6 +45,10 @@ vi.mock("../ai/paths/audioTracks", async (orig) => ({
 		},
 	},
 }));
+// The words check passes: what it turns away is ./words.test.ts's (#999).
+vi.mock("../ai/pieces/check", () => ({
+	checkPieceWords: async () => ({ kind: "pass" }),
+}));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../rag", () => ragMock());
@@ -175,7 +179,7 @@ const generate = (
 	user: SeededUser,
 	args: Partial<{ requestId: string; lengthS: number; price: number }> = {}
 ) =>
-	user.t.mutation(api.pieces.make.generate, {
+	user.t.action(api.pieces.make.generate, {
 		description: "  soft rain on a window, slow piano  ",
 		lengthS: 60,
 		price: 100,

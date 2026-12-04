@@ -7,6 +7,7 @@
  */
 import { fakeCompose } from "./fakeMusic";
 import { fitPlan, type Plan } from "./plan";
+import { PieceRefused, refusalOf } from "./refusal";
 import type { SongMetadata } from "./validators";
 
 /** Always sent: the API still defaults to `music_v1`, removed 2027-01-31. */
@@ -106,9 +107,13 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 		COMPOSE_TIMEOUT_MS
 	);
 	if (!res.ok) {
-		// The body names the refusal (`bad_prompt` …); never the words sent.
+		const body = await res.text();
+		const refusal = refusalOf(body);
+		if (refusal) {
+			throw new PieceRefused(refusal);
+		}
 		throw new Error(
-			`[pieces] ElevenLabs compose failed: ${res.status} ${(await res.text()).slice(0, ERROR_BODY_CHARS)}`
+			`[pieces] ElevenLabs compose failed: ${res.status} ${body.slice(0, ERROR_BODY_CHARS)}`
 		);
 	}
 	const { json, audio } = parseDetailed(
@@ -146,6 +151,8 @@ const post = (url: string, body: unknown, apiKey: string, timeoutMs: number) =>
  * ElevenLabs' plan for the piece (free, but rate limited), fitted to the
  * length paid for. Undefined when none comes or it can't be fitted: the
  * piece is then composed from the prompt, as long as ElevenLabs makes it.
+ * Words it refuses throw `PieceRefused` (#999): composing them would only
+ * be refused again.
  */
 async function planFor(
 	req: ComposeRequest,
@@ -164,6 +171,10 @@ async function planFor(
 			PLAN_TIMEOUT_MS
 		);
 		if (!res.ok) {
+			const refusal = refusalOf(await res.text());
+			if (refusal) {
+				throw new PieceRefused(refusal);
+			}
 			console.warn(`[pieces] ElevenLabs plan failed: ${res.status}`);
 			return;
 		}
@@ -173,6 +184,9 @@ async function planFor(
 		}
 		return plan;
 	} catch (err) {
+		if (err instanceof PieceRefused) {
+			throw err;
+		}
 		console.warn("[pieces] ElevenLabs plan failed", err);
 	}
 }

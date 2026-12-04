@@ -24,3 +24,31 @@ export const pieceFailureValidator = v.union(
 );
 
 export type PieceFailure = Infer<typeof pieceFailureValidator>;
+
+/**
+ * Why a piece's words were turned away (#999), for staff's refusal counts:
+ * a crisis, Xolace's content check, ElevenLabs refusing names of artists,
+ * songs or labels or lines from existing songs, ElevenLabs refusing for
+ * anything else, or the check unable to run. Never the words themselves.
+ */
+export const pieceRefusalKindValidator = v.union(
+	v.literal("crisis"),
+	v.literal("content"),
+	v.literal("names"),
+	v.literal("harmful"),
+	v.literal("unavailable")
+);
+
+export type PieceRefusalKind = Infer<typeof pieceRefusalKindValidator>;
+
+/**
+ * ElevenLabs turned a held piece's words away (#999): names (with its
+ * suggested words, when it sent some) or anything else (`harmful`, shown
+ * as a content refusal, never a crisis).
+ */
+export const pieceRefusalValidator = v.object({
+	kind: v.union(v.literal("names"), v.literal("harmful")),
+	suggestion: v.optional(v.string()),
+});
+
+export type PieceRefusal = Infer<typeof pieceRefusalValidator>;

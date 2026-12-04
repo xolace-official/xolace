@@ -54,12 +54,15 @@ export const sweep = internalMutation({
 	returns: v.null(),
 });
 
-/** Seven days after a piece failed (`making.fail` schedules it): its row goes. */
+/**
+ * Seven days after a piece failed (`making.fail` schedules it) or was
+ * refused (`making.refuse`, #999): its row goes.
+ */
 export const expire = internalMutation({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
-		if (piece?.state === "failed") {
+		if (piece?.state === "failed" || piece?.state === "refused") {
 			await ctx.db.delete("pieces", pieceId);
 		}
 		return null;

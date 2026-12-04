@@ -3,7 +3,8 @@
  * MP3 unchanged in R2 under the piece's own prefix with its sha256, then
  * settle: charge the held price (less, for a piece that came back short)
  * and mark the piece ready. Any error
- * releases the whole hold instead. Scheduled actions run at most once, so a
+ * releases the whole hold instead; so does ElevenLabs refusing the words
+ * (#999), which isn't a failure. Scheduled actions run at most once, so a
  * piece stuck past a deadline needs the sweep (#998).
  */
 import { v } from "convex/values";
@@ -17,9 +18,12 @@ import {
 import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
 import { composePiece, isTimeout } from "./provider";
+import { PieceRefused } from "./refusal";
+import { countRefusal } from "./refusals";
 import {
 	type PieceFailure,
 	pieceFailureValidator,
+	pieceRefusalValidator,
 	songMetadataValidator,
 } from "./validators";
 
@@ -127,6 +131,13 @@ export const make = internalAction({
 				songMetadata: composed.songMetadata,
 			});
 		} catch (err) {
+			if (err instanceof PieceRefused) {
+				await ctx.runMutation(internal.pieces.making.refuse, {
+					pieceId,
+					refusal: err.refusal,
+				});
+				return null;
+			}
 			console.error("[pieces] making failed", pieceId, err);
 			await ctx.runMutation(internal.pieces.making.fail, {
 				kind: stage === "provider" && isTimeout(err) ? "timeout" : stage,
@@ -243,6 +254,40 @@ export const fail = internalMutation({
 		if (piece) {
 			await failPiece(ctx, piece, kind, Date.now());
 		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * ElevenLabs turned the words away (#999): not a failure. The whole hold
+ * goes back, the refusal is counted by kind, and the card shows why (with
+ * ElevenLabs' suggested words, if it sent some) until Use this, Edit mine,
+ * ✕ or 7 days. Only a piece still waiting or being made; once only.
+ */
+export const refuse = internalMutation({
+	args: { pieceId: v.id("pieces"), refusal: pieceRefusalValidator },
+	handler: async (ctx, { pieceId, refusal }) => {
+		const piece = await ctx.db.get("pieces", pieceId);
+		if (!(piece?.state === "waiting" || piece?.state === "making")) {
+			return null;
+		}
+		const now = Date.now();
+		await releasePieceHold(ctx, piece.holdId, now);
+		await ctx.db.patch("pieces", pieceId, {
+			holdId: undefined,
+			refusal,
+			refusedAt: now,
+			state: "refused",
+		});
+		await countRefusal(ctx, refusal.kind, now);
+		await ctx.scheduler.runAfter(
+			FAILED_KEPT_MS,
+			internal.pieces.failure.expire,
+			{
+				pieceId,
+			}
+		);
 		return null;
 	},
 	returns: v.null(),

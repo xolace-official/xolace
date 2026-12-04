@@ -76,6 +76,8 @@ import {
 } from "./outreach/validators";
 import {
 	pieceFailureValidator,
+	pieceRefusalKindValidator,
+	pieceRefusalValidator,
 	songMetadataValidator,
 } from "./pieces/validators";
 import { milestoneDetailValidator } from "./streaks/milestones";
@@ -2493,6 +2495,14 @@ export default defineSchema({
 			"generatedAt",
 		]),
 
+	// Refused words per UTC day by kind (#999), for staff's refusal counts
+	// (#1004). Counts only: never the words, the maker or the piece.
+	piece_refusal_days: defineTable({
+		count: v.number(),
+		day: v.string(),
+		kind: pieceRefusalKindValidator,
+	}).index("by_day_and_kind", ["day", "kind"]),
+
 	// A piece: music Xolace made for its maker, who alone hears it (#997, ADR
 	// 0008). Never a row in `audio_tracks`, and no catalogue reader sees it.
 	// Kept until its maker deletes it or their account; what a piece keeps is
@@ -2532,18 +2542,24 @@ export default defineSchema({
 		price: v.number(),
 		providerRequestId: v.optional(v.string()),
 		readyAt: v.optional(v.number()),
+		// ElevenLabs turned the words away after the hold (#999): the hold is
+		// back, and the card shows why (and its suggestion, if one came)
+		// until Use this, Edit mine, ✕ or 7 days.
+		refusal: v.optional(pieceRefusalValidator),
+		refusedAt: v.optional(v.number()),
 		requestedAt: v.number(),
 		// The client's id for one generate tap: a second send of it makes
 		// nothing more.
 		requestId: v.string(),
 		sha256: v.optional(v.string()),
 		songMetadata: v.optional(songMetadataValidator),
-		// waiting → making → ready, or failed.
+		// waiting → making → ready, or failed, or refused by ElevenLabs.
 		state: v.union(
 			v.literal("waiting"),
 			v.literal("making"),
 			v.literal("ready"),
-			v.literal("failed")
+			v.literal("failed"),
+			v.literal("refused")
 		),
 		// What ElevenLabs returned. The title is theirs, or the description's
 		// first words when none came back.

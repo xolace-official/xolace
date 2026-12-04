@@ -7,6 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
+import { pieceRefusalValidator } from "./validators";
 
 /** The most a maker's list returns: the newest. */
 const MINE_LIMIT = 50;
@@ -57,6 +58,24 @@ const failedCard = v.object({
 	state: v.literal("failed"),
 });
 
+/**
+ * A piece ElevenLabs turned away after the hold (#999): the words asked
+ * for, why, and its suggested words when it sent some, for Use this /
+ * Edit mine. The hold is back whole; nothing was charged.
+ */
+const refusedCard = v.object({
+	_id: v.id("pieces"),
+	description: v.string(),
+	lengthS: v.number(),
+	refusal: pieceRefusalValidator,
+	requestedAt: v.number(),
+	state: v.literal("refused"),
+});
+
+/** A card the thread shows but "Your pieces" never lists. */
+const isCleared = (p: PieceRow) =>
+	p.state === "failed" || p.state === "refused";
+
 const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	ctx.db
 		.query("pieces")
@@ -66,55 +85,64 @@ const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 		.order("desc")
 		.take(MINE_LIMIT);
 
-/** The maker's pieces, newest first, one still being made included; never a failed one. */
+/** The maker's pieces, newest first, one still being made included; never a failed or refused one. */
 export const mine = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
 		const pieces = await newestOf(ctx, profile._id);
 		return pieces.flatMap((p) =>
-			p.state === "failed" ? [] : [cardOf(p, p.state)]
+			p.state === "failed" || p.state === "refused" ? [] : [cardOf(p, p.state)]
 		);
 	},
 	returns: v.array(pieceCard),
 });
 
 /**
- * The composer's thread (#998): `mine`, plus each failed piece's card
- * until the maker dismisses it, reuses its words or it expires.
+ * The composer's thread (#998): `mine`, plus each failed or refused
+ * piece's card until the maker dismisses it, reuses its words or it
+ * expires.
  */
 export const thread = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
 		const pieces = await newestOf(ctx, profile._id);
-		return pieces.map((p) =>
-			p.state === "failed"
-				? {
-						_id: p._id,
-						description: p.description,
-						lengthS: p.lengthS,
-						released: p.price,
-						requestedAt: p.requestedAt,
-						state: p.state,
-					}
-				: cardOf(p, p.state)
-		);
+		return pieces.map((p) => {
+			const asked = {
+				_id: p._id,
+				description: p.description,
+				lengthS: p.lengthS,
+				requestedAt: p.requestedAt,
+			};
+			if (p.state === "failed") {
+				return { ...asked, released: p.price, state: p.state };
+			}
+			if (p.state === "refused") {
+				return {
+					...asked,
+					refusal: p.refusal ?? { kind: "harmful" as const },
+					state: p.state,
+				};
+			}
+			return cardOf(p, p.state);
+		});
 	},
-	returns: v.array(v.union(pieceCard, failedCard)),
+	returns: v.array(v.union(pieceCard, failedCard, refusedCard)),
 });
 
 /**
  * Clears a failed piece's card (#998): ✕, or "Use these words" once the
- * app has put the words back in the composer. Only the maker's own failed
- * piece; anything else, or one already gone, is left as it is.
+ * app has put the words back in the composer; and a refused one's (#999):
+ * ✕, Use this or Edit mine. Only the maker's own; anything else, or one
+ * already gone, is left as it is.
  */
 export const dismiss = mutation({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
 		const { profile } = await requireAuth(ctx);
 		const piece = await ctx.db.get("pieces", pieceId);
-		if (piece?.state === "failed" && piece.emotionalProfileId === profile._id) {
+		if (piece && isCleared(piece) && piece.emotionalProfileId === profile._id) {
 			await ctx.db.delete("pieces", pieceId);
 		}
 		return null;

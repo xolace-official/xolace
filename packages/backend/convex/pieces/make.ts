@@ -1,26 +1,42 @@
 /**
- * Generate (#997): the one tap that holds credits and starts a piece. Later
- * tickets add their checks here, before the hold, and their outcomes to
- * `generateResult` (refusals, the daily cap, the pause, a stale tap).
+ * Generate (#997): the one tap that holds credits and starts a piece. The
+ * cheap checks come first, then the words check (#999), which needs the
+ * network and so makes generate an action, then the hold, which repeats
+ * the cheap checks so two taps can't both pass. Later tickets add their
+ * checks to `answerBefore` and their outcomes to `generateResult` (the
+ * daily cap, the pause, a stale tap).
  */
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { mutation, type QueryCtx } from "../_generated/server";
-import { holdFixed, refill } from "../credits/credits";
+import {
+	action,
+	internalMutation,
+	internalQuery,
+	type QueryCtx,
+} from "../_generated/server";
+import { checkPieceWords } from "../ai/pieces/check";
+import { CRISIS_RESOURCES } from "../ai/safeguard";
+import { holdFixed, readCredits, refill } from "../credits/credits";
+import { raiseEscalation } from "../escalation/events";
 import { requireAuth } from "../lib/auth";
 import {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LENGTHS_S,
 	piecePrice,
 } from "../lib/shared";
+import { talkPeakValidator } from "../lib/validators";
 import { PIECE_MODEL_ID } from "./provider";
+import { countRefusal } from "./refusals";
 
 /**
  * What a generate did. `started`: the piece is held and on its way (a
  * repeated tap returns the same piece). `busy`: another piece is still
- * making; nothing was held. `short`: the balance can't cover the price.
- * `priceChanged`: the price shown isn't the server's; nothing was held.
+ * making. `short`: the balance can't cover the price. `priceChanged`: the
+ * price shown isn't the server's. `refused`: Xolace won't make a piece
+ * from these words. `crisis`: the words read as a crisis; the app opens
+ * the care sheet. `unavailable`: the words couldn't be checked just now.
+ * Nothing is held for any but `started`.
  */
 const generateResult = v.union(
 	v.object({ outcome: v.literal("started"), pieceId: v.id("pieces") }),
@@ -30,8 +46,13 @@ const generateResult = v.union(
 		price: v.number(),
 		total: v.number(),
 	}),
-	v.object({ outcome: v.literal("priceChanged"), price: v.number() })
+	v.object({ outcome: v.literal("priceChanged"), price: v.number() }),
+	v.object({ outcome: v.literal("refused") }),
+	v.object({ outcome: v.literal("crisis") }),
+	v.object({ outcome: v.literal("unavailable") })
 );
+
+type GenerateResult = Infer<typeof generateResult>;
 
 /** The maker's piece still waiting or being made, if any: one at a time. */
 export async function makingPiece(
@@ -52,49 +73,108 @@ export async function makingPiece(
 	return null;
 }
 
+const tapArgs = {
+	lengthS: v.number(),
+	price: v.number(),
+	requestId: v.string(),
+};
+const tapValidator = v.object(tapArgs);
+type Tap = Infer<typeof tapValidator>;
+
 /**
- * Checks, in order: who's asking, a repeated tap, another piece making, the
- * price shown, the balance. Then inserts the piece, holds its price under
- * the piece's id, and schedules the making, which carries on whatever the
- * maker does next: there is no cancel.
+ * The answer a tap gets before any words are checked, or null when it may
+ * go on: a repeated tap, another piece making, the price shown, the balance.
  */
-export const generate = mutation({
-	args: {
-		description: v.string(),
-		lengthS: v.number(),
-		price: v.number(),
-		requestId: v.string(),
-	},
-	handler: async (ctx, args) => {
+async function answerBefore(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	tap: Tap
+): Promise<GenerateResult | null> {
+	const repeated = await ctx.db
+		.query("pieces")
+		.withIndex("by_emotionalProfileId_and_requestId", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("requestId", tap.requestId)
+		)
+		.first();
+	if (repeated) {
+		return { outcome: "started", pieceId: repeated._id };
+	}
+	const making = await makingPiece(ctx, profileId);
+	if (making) {
+		return { outcome: "busy", pieceId: making._id };
+	}
+	const price = piecePrice(tap.lengthS);
+	if (tap.price !== price) {
+		return { outcome: "priceChanged", price };
+	}
+	return null;
+}
+
+/** The checks a tap can fail without spending a words check. */
+export const gate = internalQuery({
+	args: tapArgs,
+	handler: async (ctx, tap) => {
 		const { profile } = await requireAuth(ctx);
-		const description = args.description.trim();
-		if (
-			!description ||
-			description.length > PIECE_DESCRIPTION_MAX_CHARS ||
-			!(PIECE_LENGTHS_S as readonly number[]).includes(args.lengthS)
-		) {
-			throw new ConvexError({
-				code: "invalid_piece",
-				message: "A piece needs words and one of the offered lengths.",
+		const answer = await answerBefore(ctx, profile._id, tap);
+		if (answer) {
+			return answer;
+		}
+		// The balance as it reads now; the hold refills for real.
+		const { total } = await readCredits(ctx, profile, Date.now());
+		const price = piecePrice(tap.lengthS);
+		return total < price ? { outcome: "short" as const, price, total } : null;
+	},
+	returns: v.union(v.null(), generateResult),
+});
+
+/**
+ * Words that won't become a piece (#999): counted by kind for staff, and
+ * a crisis raises one `"piece"` escalation a day, with the check's trigger
+ * as evidence and never the words. Nothing else is written.
+ */
+export const turnAway = internalMutation({
+	args: {
+		kind: v.union(
+			v.literal("content"),
+			v.literal("unavailable"),
+			v.literal("crisis")
+		),
+		peak: v.optional(talkPeakValidator),
+	},
+	handler: async (ctx, { kind, peak }) => {
+		const { profile } = await requireAuth(ctx);
+		const now = Date.now();
+		await countRefusal(ctx, kind, now);
+		if (kind === "crisis") {
+			await raiseEscalation(ctx, {
+				actionTaken: "crisis_line_presented",
+				emotionalProfileId: profile._id,
+				resourcesPresented: CRISIS_RESOURCES,
+				source: "piece",
+				triggerConfidence: peak?.triggerConfidence ?? 0,
+				triggerEvidence: peak?.triggerEvidence ?? "piece check: crisis",
+				triggerType: peak?.triggerType ?? "implicit_risk_language",
 			});
 		}
-		const repeated = await ctx.db
-			.query("pieces")
-			.withIndex("by_emotionalProfileId_and_requestId", (q) =>
-				q.eq("emotionalProfileId", profile._id).eq("requestId", args.requestId)
-			)
-			.first();
-		if (repeated) {
-			return { outcome: "started" as const, pieceId: repeated._id };
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * The checks again (another tap may have got in while the words were
+ * checked), then the piece, its price held under its id, and the making,
+ * which carries on whatever the maker does next: there is no cancel.
+ */
+export const hold = internalMutation({
+	args: { ...tapArgs, description: v.string() },
+	handler: async (ctx, { description, ...tap }) => {
+		const { profile } = await requireAuth(ctx);
+		const answer = await answerBefore(ctx, profile._id, tap);
+		if (answer) {
+			return answer;
 		}
-		const making = await makingPiece(ctx, profile._id);
-		if (making) {
-			return { outcome: "busy" as const, pieceId: making._id };
-		}
-		const price = piecePrice(args.lengthS);
-		if (args.price !== price) {
-			return { outcome: "priceChanged" as const, price };
-		}
+		const price = piecePrice(tap.lengthS);
 		const now = Date.now();
 		const { total } = await refill(ctx, profile._id, now);
 		if (total < price) {
@@ -104,12 +184,12 @@ export const generate = mutation({
 			description,
 			emotionalProfileId: profile._id,
 			instrumental: true,
-			lengthS: args.lengthS,
+			lengthS: tap.lengthS,
 			modelId: PIECE_MODEL_ID,
 			origin: "make",
 			price,
 			requestedAt: now,
-			requestId: args.requestId,
+			requestId: tap.requestId,
 			state: "waiting",
 		});
 		const holdId = await holdFixed(ctx, {
@@ -122,6 +202,48 @@ export const generate = mutation({
 		await ctx.db.patch("pieces", pieceId, { holdId });
 		await ctx.scheduler.runAfter(0, internal.pieces.making.make, { pieceId });
 		return { outcome: "started" as const, pieceId };
+	},
+	returns: generateResult,
+});
+
+/**
+ * Checks, in order: who's asking, a repeated tap, another piece making, the
+ * price shown, the balance, then the words (#999). Only words that pass
+ * are held.
+ */
+export const generate = action({
+	args: { ...tapArgs, description: v.string() },
+	handler: async (
+		ctx,
+		{ description: words, ...tap }
+	): Promise<GenerateResult> => {
+		const description = words.trim();
+		if (
+			!description ||
+			description.length > PIECE_DESCRIPTION_MAX_CHARS ||
+			!(PIECE_LENGTHS_S as readonly number[]).includes(tap.lengthS)
+		) {
+			throw new ConvexError({
+				code: "invalid_piece",
+				message: "A piece needs words and one of the offered lengths.",
+			});
+		}
+		const answer = await ctx.runQuery(internal.pieces.make.gate, tap);
+		if (answer) {
+			return answer;
+		}
+		const check = await checkPieceWords([description]);
+		if (check.kind !== "pass") {
+			await ctx.runMutation(internal.pieces.make.turnAway, {
+				kind: check.kind,
+				...(check.kind === "crisis" && check.peak && { peak: check.peak }),
+			});
+			return { outcome: check.kind === "content" ? "refused" : check.kind };
+		}
+		return await ctx.runMutation(internal.pieces.make.hold, {
+			...tap,
+			description,
+		});
 	},
 	returns: generateResult,
 });

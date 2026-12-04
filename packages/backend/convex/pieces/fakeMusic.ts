@@ -6,6 +6,7 @@
 
 import { FIXTURE_MP3_BASE64 } from "./fakeMusic.fixture";
 import type { Composed, ComposeRequest } from "./provider";
+import { PieceRefused } from "./refusal";
 
 /** Long enough to see "Being made" on the card, short enough for E2E. */
 const FAKE_DELAY_MS = 6000;
@@ -24,10 +25,21 @@ const FAKE_PEAKS = Array.from(
  */
 export const FAKE_FAIL_MARKER = "fake:fail";
 
+/**
+ * Words carrying this make the fake refuse them as ElevenLabs refuses names
+ * (#999), with a suggestion, so dev and E2E can see a refused card.
+ */
+const FAKE_REFUSE_MARKER = "fake:refuse";
+const FAKE_SUGGESTION =
+	"Soft rain on a window, a slow piano and a warm, quiet hum";
+
 export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
 	await new Promise((resolve) => setTimeout(resolve, FAKE_DELAY_MS));
 	if (req.prompt.includes(FAKE_FAIL_MARKER)) {
 		throw new Error("[pieces] fake provider failed on request");
+	}
+	if (req.prompt.includes(FAKE_REFUSE_MARKER)) {
+		throw new PieceRefused({ kind: "names", suggestion: FAKE_SUGGESTION });
 	}
 	const audio = Uint8Array.from(atob(FIXTURE_MP3_BASE64), (c) =>
 		c.charCodeAt(0)

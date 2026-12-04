@@ -48,6 +48,10 @@ vi.mock("../ai/paths/audioTracks", async (orig) => ({
 		},
 	},
 }));
+// The words check passes: what it turns away is ./words.test.ts's (#999).
+vi.mock("../ai/pieces/check", () => ({
+	checkPieceWords: async () => ({ kind: "pass" }),
+}));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../rag", () => ragMock());
@@ -92,7 +96,7 @@ const total = async (user: SeededUser) =>
 	(await user.t.query(api.credits.balance.mine, { now: Date.now() })).total;
 
 const generate = (user: SeededUser, requestId: string = crypto.randomUUID()) =>
-	user.t.mutation(api.pieces.make.generate, {
+	user.t.action(api.pieces.make.generate, {
 		description: "soft rain on a window, slow piano",
 		lengthS: 60,
 		price: 100,
@@ -390,7 +394,7 @@ describe("the fake music provider fails on request (#998)", () => {
 	it("fails a piece whose words carry fake:fail, so dev and E2E can see a failed card", async () => {
 		vi.stubEnv("PIECES_FAKE_MUSIC", "1");
 		const user = await maker();
-		await user.t.mutation(api.pieces.make.generate, {
+		await user.t.action(api.pieces.make.generate, {
 			description: "soft rain fake:fail",
 			lengthS: 60,
 			price: 100,
