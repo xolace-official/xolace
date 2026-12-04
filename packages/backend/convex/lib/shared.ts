@@ -1,4 +1,5 @@
 export const ERROR_CODES = {
+	invalidPieceTitle: "invalid_piece_title",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
 	safeguardRejected: "content_policy_violation",

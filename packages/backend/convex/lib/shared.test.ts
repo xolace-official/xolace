@@ -101,6 +101,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "DICTATION_MAX_TAKE_MS": 180000,
 			  "DISPLAY_NAME_MAX_CODE_POINTS": 30,
 			  "ERROR_CODES": {
+			    "invalidPieceTitle": "invalid_piece_title",
 			    "rateLimited": "rate_limited",
 			    "reflectionRateLimited": "reflection_rate_limited",
 			    "safeguardRejected": "content_policy_violation",

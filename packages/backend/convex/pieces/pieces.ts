@@ -7,7 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
-import { PIECE_TITLE_MAX_CHARS } from "../lib/shared";
+import { ERROR_CODES, PIECE_TITLE_MAX_CHARS } from "../lib/shared";
 import {
 	pieceRefusalValidator,
 	pieceSectionsValidator,
@@ -194,8 +194,8 @@ export const rename = mutation({
 		// emoji is one.
 		if (!renamed || [...renamed].length > PIECE_TITLE_MAX_CHARS) {
 			throw new ConvexError({
-				code: "invalid_piece_title",
-				message: "A piece's title needs a word or two, up to 60 characters.",
+				code: ERROR_CODES.invalidPieceTitle,
+				message: `A piece's title needs a word or two, up to ${PIECE_TITLE_MAX_CHARS} characters.`,
 			});
 		}
 		const piece = await readyOwn(ctx, pieceId);
