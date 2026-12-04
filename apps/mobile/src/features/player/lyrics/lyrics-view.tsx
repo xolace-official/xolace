@@ -143,6 +143,10 @@ export function LyricsView({ reduced }: { reduced: boolean }) {
 						setBrowsing(false);
 						tap();
 						actions.seek(row.startMs / MS_PER_S);
+						// It plays from there: a paused piece starts, a playing one keeps on.
+						if (!state.playing) {
+							actions.toggle();
+						}
 					}}
 					testID={`lyric-${i}`}
 				>

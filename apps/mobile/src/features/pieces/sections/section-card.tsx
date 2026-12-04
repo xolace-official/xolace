@@ -49,6 +49,7 @@ export function SectionCard({
 				<TextInput
 					accessibilityLabel={C.sectionsSheet.nameLabel}
 					className="font-display-bold"
+					editable={!state.drafting}
 					maxLength={PIECE_SECTION_NAME_MAX_CHARS}
 					onChangeText={(t) => actions.edit((s) => rename(s, key, t))}
 					style={{ ...NAME, color: fg }}
@@ -93,6 +94,7 @@ export function SectionCard({
 			{state.sung ? (
 				<TextInput
 					accessibilityLabel={C.sectionsSheet.linesLabel(part.name)}
+					editable={!state.drafting}
 					multiline
 					onChangeText={(t) => actions.edit((s) => setLines(s, key, t))}
 					placeholder={C.sectionsSheet.linesPlaceholder}

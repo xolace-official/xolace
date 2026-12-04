@@ -75,7 +75,11 @@ export function SheetPlanView({ sheet }: { sheet: SheetPlan }) {
 						{state.drafting ? C.draft.drafting : C.sectionsSheet.draftAgain}
 					</AppText>
 				</PressScale>
-				<PressScale onPress={actions.clear} testID="sections-clear">
+				<PressScale
+					disabled={state.drafting}
+					onPress={actions.clear}
+					testID="sections-clear"
+				>
 					<AppText color="muted" variant="footnote" weight="semibold">
 						{C.sectionsSheet.clear}
 					</AppText>

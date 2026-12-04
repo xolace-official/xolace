@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect } from "react";
+import { useAppActive } from "@/components/shared/use-app-active";
 import type { Unseen } from "./notice-model";
 
 const report = (error: unknown) => Sentry.captureException(error);
@@ -18,7 +19,9 @@ export function usePiecesDot(): boolean {
 
 /**
  * Your pieces or the thread is in front of the maker: every settled piece is
- * seen, now and as more settle, and the dot goes.
+ * seen, now and as more settle, and the dot goes. Only while the app is in
+ * the foreground: a route stays focused in the background, where a piece
+ * that settles hasn't been seen.
  */
 export function useSeeingPieces(focused: boolean) {
 	const unseen = useUnseenPieces();
@@ -27,7 +30,8 @@ export function useSeeingPieces(focused: boolean) {
 			store.setQuery(api.pieces.notice.unseen, {}, []);
 		}
 	);
-	const pending = focused && (unseen?.length ?? 0) > 0;
+	const active = useAppActive();
+	const pending = focused && active && (unseen?.length ?? 0) > 0;
 	useEffect(() => {
 		if (pending) {
 			markSeen().catch(report);

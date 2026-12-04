@@ -61,13 +61,21 @@ export function useSections(): Sections {
 
 	const problem = sheet ? sheetProblem(sheet, sung) : null;
 
+	// While a draft runs the sheet is locked: its reply replaces the whole
+	// plan, so a change made meanwhile would be lost.
 	return {
 		actions: {
 			addPart: () => {
+				if (drafting) {
+					return;
+				}
 				added.current += 1;
 				setSheet((s) => s && addPart(s, `added-${added.current}`));
 			},
 			clear: () => {
+				if (drafting) {
+					return;
+				}
 				setSheet(null);
 				setLine(null);
 			},
@@ -75,6 +83,9 @@ export function useSections(): Sections {
 			closeCare: () => setCare(false),
 			draft,
 			edit: (change) => {
+				if (drafting) {
+					return;
+				}
 				setSheet((s) => s && change(s));
 				setLine(null);
 			},
