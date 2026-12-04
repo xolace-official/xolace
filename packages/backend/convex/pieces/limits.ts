@@ -86,7 +86,7 @@ export async function spendWordsCheck(
  * Draft for me's a local day (#1000): each is a model call, and a lyrics
  * draft a words check too, all free, so they're capped like the checks.
  */
-const DRAFTS_PER_DAY = 30;
+const DRAFTS_PER_DAY = 20;
 
 /** Spends one of today's drafts; false once they're spent. As {@link spendWordsCheck}. */
 export async function spendDraft(
