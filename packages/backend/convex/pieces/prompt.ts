@@ -10,6 +10,7 @@
  * framing around them and the no-vocals style a wordless part needs.
  * Pure, so it is tested on its own.
  */
+import { sectionSplits } from "../lib/shared";
 import { fitPlan, NO_VOCALS, type Plan, type PlanChunk } from "./plan";
 import type { PieceSections } from "./validators";
 
@@ -56,21 +57,41 @@ const label = (name: string) =>
 			.trim() || "Section"
 	}]`;
 
+/** A part's lines in `n` runs, in order, as even as whole lines allow. */
+function linesIn(lines: string, n: number): string[] {
+	const all = lines.split("\n");
+	const per = Math.ceil(all.length / n);
+	return Array.from({ length: n }, (_, i) =>
+		all.slice(i * per, (i + 1) * per).join("\n")
+	);
+}
+
 /**
  * The maker's parts as ElevenLabs' chunks, in their shares of the length:
- * the label, then the part's lines. `fitPlan` fits them exactly.
+ * the label, then the part's lines. A part longer than ElevenLabs' 120 s
+ * goes in several chunks (`sectionSplits`), each with its label and styles
+ * and its lines shared out in order, so none of the maker's choices is
+ * dropped. `fitPlan` fits them exactly.
  */
 function sectionsChunks(plan: PieceSections, lengthMs: number): PlanChunk[] {
-	const total = plan.sections.reduce((a, s) => a + s.weight, 0);
-	return plan.sections.map((s) => {
+	const weights = plan.sections.map((s) => s.weight);
+	const total = weights.reduce((a, b) => a + b, 0);
+	const splits = sectionSplits(weights, lengthMs);
+	return plan.sections.flatMap((s, i) => {
+		const n = splits[i];
 		const lines = s.lines?.trim();
-		return {
-			duration_ms: Math.max(1, Math.round((lengthMs * s.weight) / total)),
-			negative_styles: lines ? [] : [NO_VOCALS],
-			// The whole piece's styles lead every part, so each keeps its tone.
-			positive_styles: [...new Set([...plan.styles, ...s.styles])],
-			text: lines ? `${label(s.name)}\n${lines}` : label(s.name),
-		};
+		const runs = lines ? linesIn(lines, n) : [];
+		// The whole piece's styles lead every part, so each keeps its tone.
+		const styles = [...new Set([...plan.styles, ...s.styles])];
+		return Array.from({ length: n }, (_, j) => {
+			const run = runs[j];
+			return {
+				duration_ms: Math.max(1, Math.round((lengthMs * s.weight) / total / n)),
+				negative_styles: run ? [] : [NO_VOCALS],
+				positive_styles: styles,
+				text: run ? `${label(s.name)}\n${run}` : label(s.name),
+			};
+		});
 	});
 }
 

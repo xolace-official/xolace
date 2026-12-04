@@ -255,6 +255,55 @@ describe("composeBody: a maker's section plan (#1001)", () => {
 		expect(Math.min(...ms)).toBeGreaterThanOrEqual(3000);
 	});
 
+	it("makes a part longer than ElevenLabs' 120 s in several chunks, keeping its name, styles and lines", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 180,
+			sections: {
+				sections: [
+					{
+						lines: "One\nTwo\nThree",
+						name: "Whole",
+						styles: ["slow"],
+						weight: 1,
+					},
+				],
+				styles: ["warm"],
+			},
+		});
+		const chunks = body.composition_plan?.chunks ?? [];
+		expect(body).not.toHaveProperty("prompt");
+		expect(chunks.map((c) => c.text)).toEqual([
+			"[Whole]\nOne\nTwo",
+			"[Whole]\nThree",
+		]);
+		expect(chunks.map((c) => c.duration_ms)).toEqual([90_000, 90_000]);
+		expect(chunks.every((c) => c.positive_styles.join() === "warm,slow")).toBe(
+			true
+		);
+	});
+
+	it("splits only the part that is too long, in its share of the length", () => {
+		const body = composeBody({
+			description: DESCRIPTION,
+			lengthS: 180,
+			sections: {
+				sections: [
+					{ name: "Intro", styles: [], weight: 1 },
+					{ name: "Drift", styles: [], weight: 4 },
+				],
+				styles: [],
+			},
+		});
+		const chunks = body.composition_plan?.chunks ?? [];
+		expect(chunks.map((c) => c.text)).toEqual([
+			"[Intro]",
+			"[Drift]",
+			"[Drift]",
+		]);
+		expect(chunks.map((c) => c.duration_ms)).toEqual([36_000, 72_000, 72_000]);
+	});
+
 	it("keeps a renamed part's label one label, whatever the name holds", () => {
 		const body = composeBody({
 			description: DESCRIPTION,

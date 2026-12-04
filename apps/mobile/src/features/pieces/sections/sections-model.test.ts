@@ -53,6 +53,11 @@ describe("the Sections sheet's edits (#1001)", () => {
 		expect(partTimes(sheet(), 120)).toEqual(["0:30", "1:00", "0:30"]);
 	});
 
+	it("shows one part filling a 3 min piece, as it will be made", () => {
+		const one = { ...sheet(), sections: sheet().sections.slice(0, 1) };
+		expect(partTimes(one, 180)).toEqual(["3:00"]);
+	});
+
 	it("removes a style from the whole piece, or from one part", () => {
 		expect(dropStyle(sheet(), null, "warm").styles).toEqual(["unhurried"]);
 		const s = dropStyle(sheet(), keyOf(sheet(), 0), "rain");

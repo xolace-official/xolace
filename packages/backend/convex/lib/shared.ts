@@ -157,6 +157,49 @@ export function fitSectionMs(
 	return left === 0 ? fitted : undefined;
 }
 /**
+ * How many chunks each section is made in (#1001): one, or more when its
+ * share of `targetMs` is past ElevenLabs' 120 s, each with the part's name
+ * and styles. So any plan the Sections sheet allows fills any length, one
+ * part on a 3 min piece included.
+ */
+export function sectionSplits(
+	shares: readonly number[],
+	targetMs: number
+): number[] {
+	const sum = shares.reduce((a, b) => a + b, 0);
+	return shares.map((s) =>
+		sum > 0 ? Math.max(1, Math.ceil((s * targetMs) / sum / SECTION_MAX_MS)) : 1
+	);
+}
+
+/**
+ * Each section's whole time in `targetMs`, as it will be made in the chunks
+ * `sectionSplits` gives it; undefined when they can't fit. What the
+ * Sections sheet shows.
+ */
+export function sectionMs(
+	shares: readonly number[],
+	targetMs: number
+): number[] | undefined {
+	const splits = sectionSplits(shares, targetMs);
+	const fitted = fitSectionMs(
+		shares.flatMap((s, i) =>
+			Array.from({ length: splits[i] }, () => s / splits[i])
+		),
+		targetMs
+	);
+	if (!fitted) {
+		return;
+	}
+	let at = 0;
+	return splits.map((n) => {
+		const ms = fitted.slice(at, at + n).reduce((a, b) => a + b, 0);
+		at += n;
+		return ms;
+	});
+}
+
+/**
  * The most one goodwill grant can give (#971): 60 talk minutes, the biggest
  * credit pack. More needs a second grant with its own reason. Admin only.
  */

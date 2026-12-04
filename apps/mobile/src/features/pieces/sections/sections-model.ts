@@ -1,10 +1,10 @@
 import {
-	fitSectionMs,
 	PIECE_LINE_MAX_CHARS,
 	PIECE_LYRICS_MAX_CHARS,
 	PIECE_SECTION_LINES_MAX,
 	PIECE_SECTION_WEIGHT_MAX,
 	PIECE_SECTIONS_MAX,
+	sectionMs,
 } from "@xolace/backend/shared";
 import { PIECES_COPY as C } from "../copy";
 import { clock } from "../pieces-model";
@@ -100,7 +100,7 @@ export const dropPart = (sheet: SheetPlan, key: string): SheetPlan =>
 
 /** Each part's time in the length chosen, as the piece will be made (`0:15`). */
 export function partTimes(sheet: SheetPlan, lengthS: number): string[] {
-	const ms = fitSectionMs(
+	const ms = sectionMs(
 		sheet.sections.map((p) => p.weight),
 		lengthS * MS_PER_S
 	);
