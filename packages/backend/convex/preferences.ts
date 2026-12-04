@@ -181,6 +181,10 @@ const updateArgs = {
 			letters: v.optional(v.boolean()),
 			milestone: v.boolean(),
 			patternNudge: v.boolean(),
+			// The pieces push (#1005, absent = on): accepted so an echo of `get`
+			// stays legal, and merged like `letters`; its switch is
+			// `pieces.settings.setPush`.
+			pieces: v.optional(v.boolean()),
 			quietWindow: v.optional(
 				v.object({ dontReachAfter: v.number(), dontReachBefore: v.number() })
 			),

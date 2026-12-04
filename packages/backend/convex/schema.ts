@@ -2575,6 +2575,9 @@ export default defineSchema({
 		origin: v.literal("make"),
 		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
 		peaks: v.optional(v.array(v.number())),
+		// When its maker first played it (#1005): until then a ready piece
+		// shows "New".
+		playedAt: v.optional(v.number()),
 		// The price shown and held, in credits; charged whole once ready, or
 		// the share delivered when the piece came back over a second short.
 		price: v.number(),
@@ -2596,6 +2599,9 @@ export default defineSchema({
 		// one: its lines are the lyrics above. `compositionPlan` is what
 		// ElevenLabs composed from it.
 		sections: v.optional(pieceSectionsValidator),
+		// When its maker first opened Your pieces or the thread after it was
+		// ready, failed or refused (#1005): until then the Make tab has a dot.
+		seenAt: v.optional(v.number()),
 		sha256: v.optional(v.string()),
 		songMetadata: v.optional(songMetadataValidator),
 		// waiting → making → ready, or failed, or refused by ElevenLabs.
@@ -2732,6 +2738,9 @@ export default defineSchema({
 			letters: v.optional(v.boolean()),
 			milestone: v.boolean(), // "30 days of showing up"
 			patternNudge: v.boolean(), // "Sunday evening..."
+			// A piece the user made is ready, or didn't come through (#1005).
+			// Optional; absent means on, like `letters`. Ignores quiet hours.
+			pieces: v.optional(v.boolean()),
 			// Quiet Window: suppress notifications outside these local hours (0–23).
 			quietWindow: v.optional(
 				v.object({

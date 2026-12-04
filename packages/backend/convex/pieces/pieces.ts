@@ -29,6 +29,8 @@ const pieceCard = v.object({
 	durationMs: v.optional(v.number()),
 	/** Sung pieces have lyrics (#1000); the card says which it is. */
 	instrumental: v.boolean(),
+	/** A ready piece its maker hasn't played yet (#1005): the card says "New". */
+	isNew: v.optional(v.boolean()),
 	lengthS: v.number(),
 	/** The maker's lyrics as sent (#1007), for Make again; none for an instrumental. */
 	lyrics: v.optional(v.string()),
@@ -56,6 +58,7 @@ const cardOf = (p: PieceRow, state: "waiting" | "making" | "ready") => ({
 	description: p.description,
 	durationMs: p.durationMs,
 	instrumental: p.instrumental,
+	...(state === "ready" && { isNew: p.playedAt === undefined }),
 	lengthS: p.lengthS,
 	...(p.lyrics !== undefined && { lyrics: p.lyrics }),
 	peaks: p.peaks,
@@ -102,7 +105,8 @@ const refusedCard = v.object({
 const isCleared = (p: PieceRow) =>
 	p.state === "failed" || p.state === "refused";
 
-const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
+/** The maker's newest pieces, newest first: everything a list or the thread reads. */
+export const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	ctx.db
 		.query("pieces")
 		.withIndex("by_emotionalProfileId_and_requestedAt", (q) =>
@@ -230,7 +234,7 @@ export const remove = mutation({
 });
 
 /** The maker's own piece once it is ready; anyone else's, or one not ready, is null. */
-async function readyOwn(ctx: QueryCtx, pieceId: Id<"pieces">) {
+export async function readyOwn(ctx: QueryCtx, pieceId: Id<"pieces">) {
 	const { profile } = await requireAuth(ctx);
 	const piece = await ctx.db.get("pieces", pieceId);
 	return piece?.state === "ready" && piece.emotionalProfileId === profile._id

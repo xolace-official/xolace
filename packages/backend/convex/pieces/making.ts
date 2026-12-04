@@ -18,6 +18,7 @@ import {
 } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
+import { tellMaker } from "./notice";
 import { giveBackPiece } from "./pause";
 import { composePiece, isTimeout } from "./provider";
 import { startNext } from "./queue";
@@ -199,6 +200,7 @@ export const settle = internalMutation({
 			state: "ready",
 			title: made.songMetadata?.title ?? titleFrom(piece.description),
 		});
+		await tellMaker(ctx, pieceId);
 		await startNext(ctx, now);
 		return null;
 	},
@@ -249,6 +251,7 @@ export async function failWithoutStarting(
 	await ctx.scheduler.runAfter(FAILED_KEPT_MS, internal.pieces.failure.expire, {
 		pieceId: piece._id,
 	});
+	await tellMaker(ctx, piece._id);
 }
 
 /** `failWithoutStarting`, then the freed slot goes to the next queued piece. */
@@ -304,6 +307,7 @@ export const refuse = internalMutation({
 			state: "refused",
 		});
 		await countRefusal(ctx, refusal.kind, now);
+		await tellMaker(ctx, pieceId);
 		await ctx.scheduler.runAfter(
 			FAILED_KEPT_MS,
 			internal.pieces.failure.expire,

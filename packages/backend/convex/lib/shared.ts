@@ -99,6 +99,14 @@ export const PIECE_LYRICS_MAX_CHARS = 3000;
  */
 export const PIECE_TITLE_MAX_CHARS = 60;
 /**
+ * The pushes telling a maker a piece is ready or didn't come through
+ * (#1005), as their `data.type`: the app suppresses them in the foreground
+ * and opens the thread on a tap. Only append: a shipped build knows the
+ * ones it was built with, and sends any other tap home.
+ */
+export const PIECE_NOTICE_TYPES = ["piece_ready", "piece_failed"] as const;
+export type PieceNoticeType = (typeof PIECE_NOTICE_TYPES)[number];
+/**
  * A maker's section plan (#1001), within ElevenLabs' composition-plan
  * limits (30 chunks of 3–120 s, 30 lines of 200 characters each, styles in
  * English). Eight sections still fit a 30 s piece at 3 s each. Each may

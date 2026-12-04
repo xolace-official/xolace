@@ -128,6 +128,10 @@ describe("lib/shared, the values every client bundles", () => {
 			  ],
 			  "PIECE_LINE_MAX_CHARS": 200,
 			  "PIECE_LYRICS_MAX_CHARS": 3000,
+			  "PIECE_NOTICE_TYPES": [
+			    "piece_ready",
+			    "piece_failed",
+			  ],
 			  "PIECE_SECTIONS_MAX": 8,
 			  "PIECE_SECTION_LINES_MAX": 16,
 			  "PIECE_SECTION_NAME_MAX_CHARS": 40,

@@ -564,6 +564,7 @@ export const preferencesDocValidator = v.object({
 		letters: v.optional(v.boolean()),
 		milestone: v.boolean(),
 		patternNudge: v.boolean(),
+		pieces: v.optional(v.boolean()),
 		quietWindow: v.optional(
 			v.object({
 				dontReachAfter: v.number(),
