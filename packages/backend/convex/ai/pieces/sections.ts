@@ -21,9 +21,9 @@ import {
 	PIECE_SECTION_STYLES_MAX,
 	PIECE_SECTION_WEIGHT_MAX,
 	PIECE_SECTIONS_MAX,
-	PIECE_STYLE_MAX_CHARS,
 	PIECE_STYLES_MAX,
 } from "../../lib/shared";
+import { styleOk } from "../../pieces/sections";
 import type { PieceSections } from "../../pieces/validators";
 import { DRAFT_RULES, SECONDS_PER_LINE, tagged } from "./draft";
 
@@ -42,18 +42,24 @@ export type SectionsAsk = {
 	lyrics?: string;
 };
 
+/** What the parts' lines are: none, the maker's laid in, or drafted to about `lines`. */
+function wordsRule(ask: SectionsAsk, lines: number): string {
+	if (!ask.sung) {
+		return "It is an instrumental: give every part no lines.";
+	}
+	if (ask.lyrics) {
+		return "The maker wrote lyrics, between <lyrics> and </lyrics>. Lay them into the sung parts exactly as written, line for line and in order, without changing, adding or dropping a word; parts their lyrics don't reach get no lines.";
+	}
+	return `Give each sung part its lines: original lyrics that fit the music, about ${lines} lines across the whole piece, short enough to sing. Intro and outro usually have no lines.`;
+}
+
 /** The parts and whole-piece styles for the music described, sized to its length. */
 export function buildSectionsDraftPrompt(ask: SectionsAsk): Prompt {
 	const parts = Math.max(
 		FEWEST_PARTS,
 		Math.min(PIECE_SECTIONS_MAX, Math.round(ask.lengthS / SECONDS_PER_PART))
 	);
-	const lines = Math.round(ask.lengthS / SECONDS_PER_LINE);
-	const words = ask.sung
-		? ask.lyrics
-			? `The maker wrote lyrics, between <lyrics> and </lyrics>. Lay them into the sung parts exactly as written, line for line and in order, without changing, adding or dropping a word; parts their lyrics don't reach get no lines.`
-			: `Give each sung part its lines: original lyrics that fit the music, about ${lines} lines across the whole piece, short enough to sing. Intro and outro usually have no lines.`
-		: "It is an instrumental: give every part no lines.";
+	const words = wordsRule(ask, Math.round(ask.lengthS / SECONDS_PER_LINE));
 	const system = `You help someone on Xolace, a mental health app, shape a short piece of music that Xolace will make just for them. You'll get the music they described, between <description> and </description>${ask.sung && ask.lyrics ? ", and their lyrics, between <lyrics> and </lyrics>" : ""}.
 
 Draft the piece's parts, in order: about ${parts}, each with a short name like Intro, Verse, Chorus, Bridge or Outro; a weight from 1 to ${PIECE_SECTION_WEIGHT_MAX} saying how long it is next to the others; and up to ${PIECE_SECTION_STYLES_MAX} styles of its own (instrumentation, energy, vocal delivery). Also draft up to ${PIECE_STYLES_MAX} styles for the whole piece: its genre, mood, tempo and main instruments. Styles are short phrases and always in English, whatever language the maker wrote in; describe the sound, never a person. ${words}
@@ -69,9 +75,6 @@ Return ONLY a JSON object, no preamble and no fences:
 	return { system, user };
 }
 
-/** Printable ASCII: ElevenLabs takes styles in English only. */
-const ENGLISH = /^[\x20-\x7E]+$/;
-
 /** Styles that are strings, English, trimmed, within length, once each, at most `max`. */
 function stylesOf(value: unknown, max: number): string[] {
 	if (!Array.isArray(value)) {
@@ -80,10 +83,7 @@ function stylesOf(value: unknown, max: number): string[] {
 	const kept = value
 		.filter((s): s is string => typeof s === "string")
 		.map((s) => s.trim())
-		.filter(
-			(s) =>
-				s.length > 0 && s.length <= PIECE_STYLE_MAX_CHARS && ENGLISH.test(s)
-		);
+		.filter(styleOk);
 	return [...new Set(kept)].slice(0, max);
 }
 

@@ -120,7 +120,7 @@ const clampSection = (ms: number) =>
  * Section lengths in the given shares that add up to `targetMs` exactly,
  * each within ElevenLabs' 3–120 s; undefined when they can't. The server
  * fits a plan with it and the Sections sheet shows each section's time
- * with it, so both agree to the millisecond.
+ * with it, so the times shown are the times made, to within a few ms.
  */
 export function fitSectionMs(
 	shares: readonly number[],

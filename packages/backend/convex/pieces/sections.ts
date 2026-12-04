@@ -20,7 +20,8 @@ import type { PieceSections } from "./validators";
 /** Printable ASCII: ElevenLabs takes styles in English only. */
 const ENGLISH = /^[\x20-\x7E]+$/;
 
-const styleOk = (s: string) =>
+/** A style generate takes: not blank, within length, in English. */
+export const styleOk = (s: string) =>
 	s.trim().length > 0 && s.length <= PIECE_STYLE_MAX_CHARS && ENGLISH.test(s);
 
 const linesOk = (lines: string | undefined) => {

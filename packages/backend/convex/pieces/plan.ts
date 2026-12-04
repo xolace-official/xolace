@@ -9,7 +9,8 @@ import { fitSectionMs } from "../lib/shared";
 
 /** What an instrumental's section says when the plan gave it no name. */
 const NO_NAME = "[Instrumental]";
-const NO_VOCALS = "vocals";
+/** What a wordless section avoids: ElevenLabs sings only the maker's lines. */
+export const NO_VOCALS = "vocals";
 
 export type PlanChunk = {
 	text: string;

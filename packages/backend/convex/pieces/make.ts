@@ -284,13 +284,11 @@ export const generate = action({
 			return answer;
 		}
 		// Every word ElevenLabs will get: a plan's names, styles and lines too.
-		const check = await checkPieceWords(
-			sections
-				? [description, sectionsWords(sections)]
-				: lyrics
-					? [description, lyrics]
-					: [description]
-		);
+		const check = await checkPieceWords([
+			description,
+			...(sections ? [sectionsWords(sections)] : []),
+			...(!sections && lyrics ? [lyrics] : []),
+		]);
 		if (check.kind !== "pass") {
 			await ctx.runMutation(internal.pieces.make.turnAway, {
 				kind: check.kind,

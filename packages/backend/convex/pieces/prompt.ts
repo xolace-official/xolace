@@ -10,7 +10,7 @@
  * framing around them and the no-vocals style a wordless part needs.
  * Pure, so it is tested on its own.
  */
-import { fitPlan, type Plan, type PlanChunk } from "./plan";
+import { fitPlan, NO_VOCALS, type Plan, type PlanChunk } from "./plan";
 import type { PieceSections } from "./validators";
 
 /** Always sent: the API still defaults to `music_v1`, removed 2027-01-31. */
@@ -55,9 +55,6 @@ const label = (name: string) =>
 			.replace(/\s+/g, " ")
 			.trim() || "Section"
 	}]`;
-
-/** What a song's wordless part avoids: ElevenLabs sings only the maker's lines. */
-const NO_VOCALS = "vocals";
 
 /**
  * The maker's parts as ElevenLabs' chunks, in their shares of the length:
