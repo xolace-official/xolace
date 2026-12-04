@@ -93,6 +93,12 @@ export const PIECE_DESCRIPTION_MAX_CHARS = 1000;
 export const GOODWILL_MAX_CREDITS = 3600;
 /** A goodwill grant's reason, at its longest after trimming (#971). */
 export const GOODWILL_REASON_MAX_CHARS = 500;
+/**
+ * The monthly music ceiling staff may set, in whole minutes (#1003): at
+ * least 1 (it is never removed) and at most 50,000, ten times the biggest
+ * ElevenLabs plan, so a typo can't take the ceiling off. Admin only.
+ */
+export const PIECE_CEILING_MINUTES_MAX = 50_000;
 export const INTAKE_MAX_SELECTIONS = 3;
 export const DISPLAY_NAME_MAX_CODE_POINTS = 30;
 

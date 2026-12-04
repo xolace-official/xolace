@@ -18,6 +18,7 @@ import {
 } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
+import { giveBackPiece } from "./pause";
 import { composePiece, isTimeout } from "./provider";
 import { startNext } from "./queue";
 import { PieceRefused } from "./refusal";
@@ -231,6 +232,7 @@ export async function failWithoutStarting(
 		return;
 	}
 	await releasePieceHold(ctx, piece.holdId, now);
+	await giveBackPiece(ctx, piece);
 	await r2.deleteObject(ctx, audioKeyOf(piece._id));
 	await ctx.db.patch("pieces", piece._id, {
 		failedAt: now,
@@ -288,6 +290,7 @@ export const refuse = internalMutation({
 		}
 		const now = Date.now();
 		await releasePieceHold(ctx, piece.holdId, now);
+		await giveBackPiece(ctx, piece);
 		await ctx.db.patch("pieces", pieceId, {
 			holdId: undefined,
 			refusal,

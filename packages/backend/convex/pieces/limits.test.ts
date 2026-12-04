@@ -218,7 +218,7 @@ describe("thirty words checks a day (#1002)", () => {
 		check.kind = "pass";
 		await makeMany(user, 1);
 		check.kind = "content";
-		expect(await generate(user)).toEqual({ outcome: "limit" });
+		expect(await generate(user)).toEqual({ outcome: "checksSpent" });
 		expect(check.calls).toBe(30);
 	});
 
@@ -229,7 +229,7 @@ describe("thirty words checks a day (#1002)", () => {
 		for (let i = 0; i < 30; i++) {
 			await generate(user);
 		}
-		expect(await generate(user)).toEqual({ outcome: "limit" });
+		expect(await generate(user)).toEqual({ outcome: "checksSpent" });
 		// Noon UTC is 21:00 in Tokyo; 15:30 UTC is past midnight there.
 		vi.setSystemTime(MID_OCT + 3.5 * HOUR);
 		expect(await generate(user)).toEqual({ outcome: "refused" });
@@ -241,7 +241,7 @@ describe("thirty words checks a day (#1002)", () => {
 		for (let i = 0; i < 30; i++) {
 			await generate(user);
 		}
-		expect(await generate(user)).toEqual({ outcome: "limit" });
+		expect(await generate(user)).toEqual({ outcome: "checksSpent" });
 		// 15:30 UTC, still the 21st in UTC, is the 22nd in Tokyo.
 		await setTimezone(user, "Asia/Tokyo");
 		vi.setSystemTime(MID_OCT + 3.5 * HOUR);

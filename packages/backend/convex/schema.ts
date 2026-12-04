@@ -2495,6 +2495,15 @@ export default defineSchema({
 			"generatedAt",
 		]),
 
+	// Requested seconds of pieces held or charged per UTC month (#1003), for
+	// the monthly ceiling: added when a piece is held, given back when it
+	// fails or is refused, under the month it was asked for. One row a month,
+	// so every generate reads it and two taps at the ceiling can't both pass.
+	piece_months: defineTable({
+		month: v.string(), // "YYYY-MM", UTC
+		seconds: v.number(),
+	}).index("by_month", ["month"]),
+
 	// Refused words per UTC day by kind (#999), for staff's refusal counts
 	// (#1004). Counts only: never the words, the maker or the piece.
 	piece_refusal_days: defineTable({
@@ -2502,6 +2511,27 @@ export default defineSchema({
 		day: v.string(),
 		kind: pieceRefusalKindValidator,
 	}).index("by_day_and_kind", ["day", "kind"]),
+
+	// Staff's settings for Make (#1003): the switch that pauses it for
+	// everyone, and the monthly ceiling in minutes. One row each, absent
+	// until an admin first sets it (the coded default holds till then), with
+	// who set it last (their Clerk user id) and when.
+	piece_settings: defineTable(
+		v.union(
+			v.object({
+				key: v.literal("make"),
+				on: v.boolean(),
+				updatedAt: v.number(),
+				updatedBy: v.string(),
+			}),
+			v.object({
+				key: v.literal("ceiling"),
+				minutes: v.number(),
+				updatedAt: v.number(),
+				updatedBy: v.string(),
+			})
+		)
+	).index("by_key", ["key"]),
 
 	// A piece: music Xolace made for its maker, who alone hears it (#997, ADR
 	// 0008). Never a row in `audio_tracks`, and no catalogue reader sees it.
