@@ -55,12 +55,13 @@ function Chip({
 }
 
 /**
- * Lyrics, Sections and Draft for me over the composer's words (#1000).
- * Sections is shown but not on until #1001.
+ * Lyrics, Sections (#1001) and Draft for me over the composer's words
+ * (#1000). Sections is on once the maker kept a plan.
  */
 export function ComposerChips() {
 	const { state, actions } = usePiecesScreen();
 	const { lyricsOn } = state.words;
+	const planned = state.words.sections !== null;
 	return (
 		<View className="flex-row flex-wrap gap-2">
 			<Chip
@@ -75,9 +76,15 @@ export function ComposerChips() {
 				testID="piece-lyrics-chip"
 			/>
 			<Chip
-				disabled
-				icon={{ android: "add", ios: "plus" }}
+				disabled={state.drafting || state.sending}
+				icon={
+					planned
+						? { android: "check", ios: "checkmark" }
+						: { android: "add", ios: "plus" }
+				}
 				label={C.sections}
+				on={planned}
+				onPress={actions.openSections}
 				testID="piece-sections-chip"
 			/>
 			<Chip

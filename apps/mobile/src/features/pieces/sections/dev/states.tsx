@@ -1,0 +1,82 @@
+import type { DevState } from "@/dev/dev-state";
+import { ComposerScreen } from "../../composer-screen";
+import { PIECES_COPY as C } from "../../copy";
+import { FixturePieces } from "../../dev/fixture-pieces";
+import { MADE } from "../../dev/fixtures";
+import { SectionsSheet } from "../sections-sheet";
+import { FixtureSections } from "./fixture-sections";
+import { PLAN_INSTRUMENTAL, PLAN_SUNG, SUNG_DESCRIPTION } from "./fixtures";
+
+const SHEET = { headerShown: false } as const;
+
+/** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
+export const devStates: readonly DevState[] = [
+	{
+		id: "sections-empty",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections description={SUNG_DESCRIPTION}>
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: nothing drafted yet",
+	},
+	{
+		id: "sections-no-description",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections description="">
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: no description to draft from",
+	},
+	{
+		id: "sections-sung",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections description={SUNG_DESCRIPTION} plan={PLAN_SUNG}>
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: a sung plan",
+	},
+	{
+		id: "sections-instrumental",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections
+				description={SUNG_DESCRIPTION}
+				plan={PLAN_INSTRUMENTAL}
+				sung={false}
+			>
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: an instrumental plan",
+	},
+	{
+		id: "sections-draft-kept",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections description={SUNG_DESCRIPTION} notice={C.draft.kept}>
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: the draft didn't come back",
+	},
+	{
+		id: "composer-sections",
+		Screen: () => (
+			<FixturePieces
+				lyrics=""
+				pieces={MADE}
+				sections={PLAN_SUNG}
+				words={SUNG_DESCRIPTION}
+			>
+				<ComposerScreen />
+			</FixturePieces>
+		),
+		title: "Composer: a plan kept, with Lyrics on",
+	},
+];

@@ -52,14 +52,14 @@ export type Pieces = {
 		/** Asks for a piece from the composer's words; true when it started. */
 		make: () => Promise<boolean>;
 		/** A length set here counts as the maker's pick (#1000). */
-		setWords: (words: Partial<Omit<Words, "lyricsOn">>) => void;
+		setWords: (words: Partial<Omit<Words, "lyricsOn" | "sections">>) => void;
 		/** The Lyrics chip (#1000): the length follows it until the maker picks one. */
 		toggleLyrics: (on: boolean) => void;
 		/** Draft for me (#1000): lyrics with Lyrics on and a description, else the description. */
 		draft: () => Promise<void>;
 		/**
-		 * "Use these words" (#998), Use this or Edit mine (#999): words, and
-		 * lyrics (#1000), back in the composer, asking first if it holds
+		 * "Use these words" (#998), Use this or Edit mine (#999): words,
+		 * lyrics (#1000) and the plan (#1001), back in the composer, asking first if it holds
 		 * others, then the card goes.
 		 */
 		reuse: (pieceId: ClearedPiece["_id"], words: CardWords) => void;
@@ -69,6 +69,8 @@ export type Pieces = {
 		/** "Not right now" on the care sheet: back to the composer, words kept. */
 		closeCare: () => void;
 		openComposer: () => void;
+		/** The Sections chip (#1001): the sheet over the composer. */
+		openSections: () => void;
 		openCredits: () => void;
 		playable: (pieceId: Piece["_id"]) => Promise<Playable | null>;
 	};

@@ -3,8 +3,11 @@ import { PIECES_COPY as C } from "./copy";
 import {
 	draftTarget,
 	lyricsToSend,
+	type PlanSections,
 	refusedCard,
 	reuseWords,
+	sectionsToSend,
+	sungWords,
 	toggleLyrics,
 	type Words,
 } from "./words-model";
@@ -15,6 +18,7 @@ const EMPTY: Words = {
 	lengthS: 60,
 	lyrics: "",
 	lyricsOn: false,
+	sections: null,
 };
 
 describe("C.released: what a failed card says came back (#998)", () => {
@@ -35,6 +39,7 @@ describe("reuseWords: 'Use these words' on a failed card (#998)", () => {
 				lengthS: 120,
 				lyrics: "",
 				lyricsOn: false,
+				sections: null,
 			},
 		});
 		expect(reuseWords({ ...EMPTY, description: "  \n" }, failed).ask).toBe(
@@ -52,6 +57,7 @@ describe("reuseWords: 'Use these words' on a failed card (#998)", () => {
 				lengthS: 120,
 				lyrics: "",
 				lyricsOn: false,
+				sections: null,
 			},
 		});
 	});
@@ -74,6 +80,7 @@ describe("reuseWords: 'Use these words' on a failed card (#998)", () => {
 			lengthS: 120,
 			lyrics: "Light comes in before I do",
 			lyricsOn: true,
+			sections: null,
 		});
 	});
 
@@ -222,5 +229,132 @@ describe("refusedCard keeps a sung piece's lyrics (#1000)", () => {
 			"Light comes in",
 			"Light comes in",
 		]);
+	});
+});
+
+/** A plan as the Sections sheet keeps it (#1001). */
+const PLAN: PlanSections = {
+	sections: [
+		{ name: "Intro", styles: ["soft pads"], weight: 1 },
+		{
+			lines: "  Slow rain on the glass  \nI let it fall  ",
+			name: "Verse",
+			styles: [],
+			weight: 2,
+		},
+		{ lines: "  ", name: "Outro", styles: [], weight: 1 },
+	],
+	styles: ["warm", "unhurried"],
+};
+
+describe("sectionsToSend: what generate sends with a plan (#1001)", () => {
+	it("sends nothing without a plan", () => {
+		expect(sectionsToSend(EMPTY)).toBeUndefined();
+	});
+
+	it("with Lyrics on, the plan with each part's lines trimmed, and blank lines left off", () => {
+		expect(
+			sectionsToSend({ ...EMPTY, lyricsOn: true, sections: PLAN })
+		).toEqual({
+			sections: [
+				{ name: "Intro", styles: ["soft pads"], weight: 1 },
+				{
+					lines: "Slow rain on the glass\nI let it fall",
+					name: "Verse",
+					styles: [],
+					weight: 2,
+				},
+				{ name: "Outro", styles: [], weight: 1 },
+			],
+			styles: ["warm", "unhurried"],
+		});
+	});
+
+	it("with Lyrics off, the plan without any lines: an instrumental", () => {
+		const sent = sectionsToSend({ ...EMPTY, sections: PLAN });
+		expect(sent?.sections.map((s) => s.lines)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+		]);
+		expect(sent?.styles).toEqual(["warm", "unhurried"]);
+	});
+});
+
+describe("sungWords: what the piece will sing (#1001)", () => {
+	it("the plan's lines with a plan, the lyrics field without one, nothing with Lyrics off", () => {
+		expect(
+			sungWords({ ...EMPTY, lyrics: "mine", lyricsOn: true, sections: PLAN })
+		).toBe("Slow rain on the glass\nI let it fall");
+		expect(sungWords({ ...EMPTY, lyrics: " mine ", lyricsOn: true })).toBe(
+			"mine"
+		);
+		expect(sungWords({ ...EMPTY, lyrics: "mine", sections: PLAN })).toBe("");
+	});
+});
+
+describe("Draft for me with a plan (#1001)", () => {
+	it("drafts the description: the lyrics are in the sections", () => {
+		expect(
+			draftTarget({
+				...EMPTY,
+				description: "rain",
+				lyricsOn: true,
+				sections: PLAN,
+			})
+		).toBe("description");
+	});
+});
+
+describe("reuseWords puts a piece's plan back (#1001)", () => {
+	const card = {
+		description: "rain on the glass",
+		lengthS: 60,
+		lyrics: "Slow rain on the glass",
+		sections: PLAN,
+	};
+
+	it("restores the sections with the words, Lyrics on for a sung plan", () => {
+		expect(reuseWords(EMPTY, card).words).toEqual({
+			description: "rain on the glass",
+			lengthS: 60,
+			lyrics: "Slow rain on the glass",
+			lyricsOn: true,
+			sections: PLAN,
+		});
+	});
+
+	it("restores an instrumental plan with Lyrics off", () => {
+		const { lyrics: _, ...instrumental } = card;
+		expect(reuseWords(EMPTY, instrumental).words).toMatchObject({
+			lyricsOn: false,
+			sections: PLAN,
+		});
+	});
+
+	it("asks before replacing a plan the maker shaped", () => {
+		const shaped = {
+			...EMPTY,
+			sections: { ...PLAN, styles: ["bright"] },
+		};
+		expect(reuseWords(shaped, card).ask).toBe(true);
+		expect(reuseWords({ ...EMPTY, sections: PLAN }, card).ask).toBe(false);
+	});
+
+	it("a card without a plan clears the one in the composer", () => {
+		expect(
+			reuseWords(
+				{ ...EMPTY, sections: PLAN },
+				{ description: "x", lengthS: 60 }
+			).words.sections
+		).toBeNull();
+	});
+
+	it("refused cards keep the plan in both choices", () => {
+		const { choices } = refusedCard({
+			...card,
+			refusal: { kind: "names", suggestion: "rain" },
+		});
+		expect(choices.map((c) => c.words.sections)).toEqual([PLAN, PLAN]);
 	});
 });

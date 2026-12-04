@@ -319,7 +319,7 @@ describe("draftNotice: what Draft for me says when it didn't draft (#1000)", () 
 	});
 
 	it("says nothing for a draft, or a crisis the care sheet answers", () => {
-		expect(draftNotice({ outcome: "drafted", text: "x" })).toBeNull();
+		expect(draftNotice({ outcome: "drafted" })).toBeNull();
 		expect(draftNotice({ outcome: "crisis" })).toBeNull();
 	});
 });

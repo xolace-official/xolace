@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert } from "react-native";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
@@ -14,18 +14,20 @@ import { draftNotice, notice, priceToSend, type Quote } from "./pieces-model";
 import {
 	draftTarget,
 	lyricsToSend,
-	NO_WORDS,
 	reuseWords,
+	sectionsToSend,
 	toggleLyrics,
-	type Words,
 } from "./words-model";
+import { useWordsStore } from "./words-store";
 
 /**
  * A maker's pieces (#997): the list, the balance, generate and a ready
  * piece's signed link. The composer (`thread`) also gets failed (#998) and
  * refused (#999) cards and what clears them, the care sheet (#999),
- * whether staff paused Make (#1003), and the lyrics and Draft for me
- * (#1000). Only `pieces.*` and the credit balance.
+ * whether staff paused Make (#1003), the lyrics and Draft for me (#1000),
+ * and the plan the Sections sheet keeps (#1001). The words live in
+ * `words-store.ts`, which the sheet shares, for as long as the composer is
+ * open. Only `pieces.*` and the credit balance.
  */
 export function usePieces({ thread }: { thread: boolean }): Pieces {
 	const convex = useConvex();
@@ -61,21 +63,23 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 	const [line, setLine] = useState<string | null>(null);
 	const [care, setCare] = useState(false);
 	const [quoted, setQuoted] = useState<Quote | null>(null);
-	const [words, setWordsState] = useState<Words>(NO_WORDS);
-	// The maker picked a length: Lyrics no longer moves it (#1000).
-	const [picked, setPicked] = useState(false);
+	const words = useWordsStore((s) => s.words);
+	const updateWords = useWordsStore((s) => s.update);
 	const [drafting, setDrafting] = useState(false);
+	// The words go when the composer closes (#1001).
+	const reset = useWordsStore((s) => s.reset);
+	useEffect(() => (thread ? reset : undefined), [thread, reset]);
 
 	const setWords: Pieces["actions"]["setWords"] = (next) => {
-		if (next.lengthS !== undefined) {
-			setPicked(true);
-		}
-		setWordsState((w) => ({ ...w, ...next }));
+		updateWords((s) => ({
+			picked: s.picked || next.lengthS !== undefined,
+			words: { ...s.words, ...next },
+		}));
 		setLine(null);
 	};
 
 	const lyricsChip = (on: boolean) => {
-		setWordsState((w) => toggleLyrics(w, on, picked));
+		updateWords((s) => ({ words: toggleLyrics(s.words, on, s.picked) }));
 		setLine(null);
 	};
 
@@ -94,7 +98,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 						})
 					: await draftDescription({ description });
 			if (result.outcome === "drafted") {
-				setWordsState((w) => ({ ...w, [what]: result.text }));
+				updateWords((s) => ({ words: { ...s.words, [what]: result.text } }));
 			}
 			setLine(draftNotice(result));
 			setCare(result.outcome === "crisis");
@@ -115,7 +119,9 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 
 	const make = async () => {
 		const { description, lengthS } = words;
-		const lyrics = lyricsToSend(words);
+		// With a plan, its lines are the lyrics (#1001).
+		const sections = sectionsToSend(words);
+		const lyrics = sections ? undefined : lyricsToSend(words);
 		setSending(true);
 		setLine(null);
 		try {
@@ -125,6 +131,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 				lyrics,
 				price: priceToSend(lengthS, quoted),
 				requestId: randomUUID(),
+				sections,
 			});
 			setQuoted(
 				result.outcome === "priceChanged"
@@ -136,7 +143,9 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 			// Every other outcome keeps the words (#999).
 			const started = result.outcome === "started";
 			if (started) {
-				setWordsState((w) => ({ ...w, description: "", lyrics: "" }));
+				updateWords((s) => ({
+					words: { ...s.words, description: "", lyrics: "", sections: null },
+				}));
 			}
 			return started;
 		} catch (e) {
@@ -152,8 +161,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 		const { ask, words: next } = reuseWords(words, card);
 		const put = () => {
 			// The card's length counts as picked: it's the one they chose.
-			setPicked(true);
-			setWordsState(next);
+			updateWords(() => ({ picked: true, words: next }));
 			setLine(null);
 			dismiss(pieceId);
 		};
@@ -181,6 +189,7 @@ export function usePieces({ thread }: { thread: boolean }): Pieces {
 			// Talk's packs sheet, in credits, with Plus offered there (#1002).
 			openCredits: () =>
 				router.push({ params: { for: "piece" }, pathname: "/more-talk-time" }),
+			openSections: () => router.push("/pieces/sections"),
 			playable: (pieceId) =>
 				convex.query(api.pieces.pieces.playable, { pieceId }),
 			reuse,

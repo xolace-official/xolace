@@ -6,11 +6,13 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
 import { usePiecesScreen } from "../pieces-data";
 import { canMake, isBusy, PIECE_DESCRIPTION_MAX_CHARS } from "../pieces-model";
+import { sungWords } from "../words-model";
 import { ComposerChips } from "./composer-chips";
 import { LengthMenu } from "./length-menu";
 import { LyricsField } from "./lyrics-field";
 import { MakeOrb } from "./make-orb";
 import { PriceLine } from "./price-line";
+import { SectionsNote } from "./sections-note";
 
 const RADIUS = 28;
 const FIELD = { fontSize: 17, maxHeight: 110, minHeight: 28 };
@@ -19,11 +21,12 @@ const UNDER = 4;
 
 /**
  * The glass composer pinned at the bottom: the chips (#1000), the lyrics
- * with Lyrics on, the words, the length, the price and generate.
+ * with Lyrics on (or, with a plan, where they are: #1001), the words, the
+ * length, the price and generate.
  */
 export function ComposerBar() {
 	const { state, actions } = usePiecesScreen();
-	const { description, lengthS, lyrics, lyricsOn } = state.words;
+	const { description, lengthS, lyricsOn, sections } = state.words;
 	const insets = useSafeAreaInsets();
 	const muted = useTokenColor("muted");
 	const fg = useTokenColor("foreground");
@@ -32,7 +35,8 @@ export function ComposerBar() {
 		description,
 		drafting: state.drafting,
 		lengthS,
-		lyrics,
+		// With a plan, its lines are what's sung (#1001).
+		lyrics: sungWords(state.words),
 		lyricsOn,
 		paused: state.paused,
 		quoted: state.quoted,
@@ -47,7 +51,8 @@ export function ComposerBar() {
 			<View className="px-3" style={{ paddingBottom: insets.bottom + UNDER }}>
 				<GlassSurface className="gap-2.5 px-3.5 pt-3 pb-3" radius={RADIUS}>
 					<ComposerChips />
-					{lyricsOn ? <LyricsField /> : null}
+					{lyricsOn && sections ? <SectionsNote /> : null}
+					{lyricsOn && !sections ? <LyricsField /> : null}
 					<TextInput
 						accessibilityLabel={C.descriptionPlaceholder}
 						editable={!state.drafting}

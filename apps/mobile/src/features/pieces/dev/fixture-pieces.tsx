@@ -1,7 +1,13 @@
 import { type ReactNode, useState } from "react";
 import { type Pieces, PiecesProvider } from "../pieces-data";
 import type { Quote } from "../pieces-model";
-import { NO_WORDS, toggleLyrics, type Words } from "../words-model";
+import {
+	NO_WORDS,
+	type PlanSections,
+	reuseWords,
+	toggleLyrics,
+	type Words,
+} from "../words-model";
 
 const ignore = () => undefined;
 
@@ -19,6 +25,7 @@ export function FixturePieces({
 	care: careAtFirst = false,
 	words: wordsAtFirst = "",
 	lyrics,
+	sections = null,
 	drafting = false,
 	paused = false,
 	children,
@@ -31,6 +38,8 @@ export function FixturePieces({
 	words?: string;
 	/** Lyrics on, holding these (#1000). */
 	lyrics?: string;
+	/** A plan the Sections sheet kept (#1001). */
+	sections?: PlanSections | null;
 	/** Draft for me on its way (#1000). */
 	drafting?: boolean;
 	paused?: boolean;
@@ -39,7 +48,7 @@ export function FixturePieces({
 	const [shown, setShown] = useState(pieces);
 	const [care, setCare] = useState(careAtFirst);
 	const [words, setWords] = useState<Words>(() => {
-		const typed = { ...NO_WORDS, description: wordsAtFirst };
+		const typed = { ...NO_WORDS, description: wordsAtFirst, sections };
 		return lyrics === undefined
 			? typed
 			: { ...toggleLyrics(typed, true, false), lyrics };
@@ -54,14 +63,10 @@ export function FixturePieces({
 		make: () => Promise.resolve(false),
 		openComposer: ignore,
 		openCredits: ignore,
+		openSections: ignore,
 		playable: () => Promise.resolve(null),
 		reuse: (pieceId, next) => {
-			setWords({
-				description: next.description,
-				lengthS: next.lengthS,
-				lyrics: next.lyrics ?? "",
-				lyricsOn: next.lyrics !== undefined,
-			});
+			setWords(reuseWords(NO_WORDS, next).words);
 			dismiss(pieceId);
 		},
 		setWords: (next) => setWords((w) => ({ ...w, ...next })),

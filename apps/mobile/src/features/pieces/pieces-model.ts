@@ -240,7 +240,7 @@ export function notice(result: GenerateOutcome): string | null {
 }
 
 export type DraftOutcome =
-	| { outcome: "drafted"; text: string }
+	| { outcome: "drafted" }
 	| { outcome: "kept" }
 	| { outcome: "spent" }
 	| { outcome: "refused" }

@@ -1,22 +1,38 @@
+import type { api } from "@xolace/backend/api";
+import type { FunctionArgs } from "convex/server";
 import { PIECES_COPY as C } from "./copy";
 
 /**
+ * A piece's section plan (#1001): styles for the whole piece, and its
+ * parts with a name, a relative weight, their own styles and their lines.
+ */
+export type PlanSections = NonNullable<
+	FunctionArgs<typeof api.pieces.make.generate>["sections"]
+>;
+
+/**
  * What the composer holds (#998): the words and the length, and the
- * maker's lyrics with the Lyrics chip (#1000). Lyrics written while the
- * chip is off stay, for switching back on, but aren't sent.
+ * maker's lyrics with the Lyrics chip (#1000), and the plan the Sections
+ * sheet kept (#1001). Lyrics, or a plan's lines, written while the chip is
+ * off stay, for switching back on, but aren't sent.
  */
 export type Words = {
 	description: string;
 	lengthS: number;
 	lyrics: string;
 	lyricsOn: boolean;
+	sections: PlanSections | null;
 };
 
-/** The words a failed or refused card hands back: lyrics only on a sung piece. */
+/**
+ * The words a failed or refused card hands back: lyrics only on a sung
+ * piece, and the plan it was made from (#1001).
+ */
 export type CardWords = {
 	description: string;
 	lengthS: number;
 	lyrics?: string;
+	sections?: PlanSections;
 };
 
 /** The length the composer starts at: 1 min for an instrumental (#995 story 18). */
@@ -30,6 +46,7 @@ export const NO_WORDS: Words = {
 	lengthS: DEFAULT_LENGTH_S,
 	lyrics: "",
 	lyricsOn: false,
+	sections: null,
 };
 
 /**
@@ -50,17 +67,70 @@ export function toggleLyrics(
 export const lyricsToSend = (words: Words): string | undefined =>
 	(words.lyricsOn && words.lyrics.trim()) || undefined;
 
+/** A part's lines, each trimmed, blank ones dropped; "" for none. */
+export const tidyLines = (lines: string | undefined) =>
+	(lines ?? "")
+		.split("\n")
+		.map((l) => l.trim())
+		.filter(Boolean)
+		.join("\n");
+
+/**
+ * The plan generate sends (#1001): each part's lines trimmed, blank ones
+ * left off, and no lines at all with Lyrics off; none without a plan.
+ */
+export function sectionsToSend(words: Words): PlanSections | undefined {
+	if (!words.sections) {
+		return;
+	}
+	return {
+		sections: words.sections.sections.map(({ lines, ...part }) => {
+			const sung = words.lyricsOn ? tidyLines(lines) : "";
+			return sung ? { ...part, lines: sung } : part;
+		}),
+		styles: words.sections.styles,
+	};
+}
+
+/**
+ * What the piece will sing: with a plan, its parts' lines (#1001); without
+ * one, the lyrics; with Lyrics off, nothing.
+ */
+export function sungWords(words: Words): string {
+	if (!words.lyricsOn) {
+		return "";
+	}
+	if (!words.sections) {
+		return words.lyrics.trim();
+	}
+	return planLines(words.sections);
+}
+
+/** A plan's lines, part by part, a blank line between parts. */
+export const planLines = (plan: PlanSections): string =>
+	plan.sections
+		.map((s) => tidyLines(s.lines))
+		.filter(Boolean)
+		.join("\n\n");
+
 /**
  * What Draft for me drafts (#1000): lyrics, once Lyrics is on and there's
- * a description to write them for; the description otherwise.
+ * a description to write them for, and no plan holding the lines (#1001);
+ * the description otherwise.
  */
 export const draftTarget = (words: Words): "description" | "lyrics" =>
-	words.lyricsOn && words.description.trim() ? "lyrics" : "description";
+	words.lyricsOn && !words.sections && words.description.trim()
+		? "lyrics"
+		: "description";
+
+const samePlan = (a: PlanSections | null, b: PlanSections | undefined) =>
+	JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * "Use these words" on a failed card (#998), or Use this / Edit mine on a
- * refused one (#999): the card's words, length and lyrics (#1000),
- * exactly, and whether to ask first because the composer holds other words.
+ * refused one (#999): the card's words, length, lyrics (#1000) and plan
+ * (#1001), exactly, and whether to ask first because the composer holds
+ * other words.
  */
 export function reuseWords(
 	current: Words,
@@ -71,12 +141,14 @@ export function reuseWords(
 	return {
 		ask:
 			(writing.length > 0 && writing !== card.description.trim()) ||
-			(writingLyrics !== undefined && writingLyrics !== card.lyrics?.trim()),
+			(writingLyrics !== undefined && writingLyrics !== card.lyrics?.trim()) ||
+			(current.sections !== null && !samePlan(current.sections, card.sections)),
 		words: {
 			description: card.description,
 			lengthS: card.lengthS,
 			lyrics: card.lyrics ?? "",
 			lyricsOn: card.lyrics !== undefined,
+			sections: card.sections ?? null,
 		},
 	};
 }
@@ -96,6 +168,7 @@ export function refusedCard({
 	description,
 	lengthS,
 	lyrics,
+	sections,
 	refusal,
 }: CardWords & { refusal: Refusal }): {
 	choices: RefusedChoice[];
@@ -106,7 +179,12 @@ export function refusedCard({
 	const mine: RefusedChoice = {
 		id: "edit",
 		label: C.editMine,
-		words: { description, lengthS, ...(lyrics !== undefined && { lyrics }) },
+		words: {
+			description,
+			lengthS,
+			...(lyrics !== undefined && { lyrics }),
+			...(sections && { sections }),
+		},
 	};
 	const { suggestion } = refusal;
 	if (!suggestion) {
@@ -121,6 +199,7 @@ export function refusedCard({
 					description: suggestion,
 					lengthS,
 					...(lyrics !== undefined && { lyrics }),
+					...(sections && { sections }),
 				},
 			},
 			mine,
