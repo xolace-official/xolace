@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import { GlassBanner } from "@/components/shared/glass-banner";
 import { useAppActive } from "@/components/shared/use-app-active";
 import { PIECES_COPY } from "../copy";
-import { nextNotice, noticeOf, type Unseen } from "./notice-model";
+import {
+	type NoticeMode,
+	nextNotice,
+	noticeOf,
+	type Unseen,
+} from "./notice-model";
 import { useUnseenPieces } from "./use-notice";
 
 /** Your pieces and the thread: there the card itself changes, so no banner. */
@@ -13,6 +18,13 @@ const OWN_PATHS: ReadonlySet<string> = new Set(["/make", "/pieces/compose"]);
  * the query may deliver them a moment after the app is active again.
  */
 const RESUME_GRACE_MS = 3000;
+
+function modeOf(away: boolean, sheet: boolean): NoticeMode {
+	if (away) {
+		return "away";
+	}
+	return sheet ? "hold" : "listen";
+}
 
 /**
  * The glass banner for a piece that became ready, or didn't come through,
@@ -27,7 +39,10 @@ export function PieceNoticeHost({
 	const unseen = useUnseenPieces();
 	const pathname = usePathname();
 	const active = useAppActive();
-	const covered = OWN_PATHS.has(pathname) || isPresented(pathname);
+	const own = OWN_PATHS.has(pathname);
+	// Hosts can't draw over a presented screen: the banner waits for it to go.
+	const sheet = !own && isPresented(pathname);
+	const covered = own || sheet;
 
 	const [wasActive, setWasActive] = useState(active);
 	const [settling, setSettling] = useState(false);
@@ -39,13 +54,17 @@ export function PieceNoticeHost({
 		if (!settling) {
 			return;
 		}
-		const t = setTimeout(() => setSettling(false), RESUME_GRACE_MS);
-		return () => clearTimeout(t);
+		const timer = setTimeout(() => setSettling(false), RESUME_GRACE_MS);
+		return () => clearTimeout(timer);
 	}, [settling]);
 
 	const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
 	const [shown, setShown] = useState<Unseen | null>(null);
-	const next = nextNotice(known, unseen, active && !covered && !settling);
+	const next = nextNotice(
+		known,
+		unseen,
+		modeOf(!active || settling || own, sheet)
+	);
 	if (next.known !== known) {
 		setKnown(next.known);
 		if (next.arrived) {

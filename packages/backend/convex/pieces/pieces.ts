@@ -46,7 +46,7 @@ const pieceCard = v.object({
 type PieceRow = Doc<"pieces">;
 
 /** The title a piece shows: the maker's own (#1007), else ElevenLabs'. */
-const titleOf = (p: PieceRow) => p.renamedTitle ?? p.title;
+export const titleOf = (p: PieceRow) => p.renamedTitle ?? p.title;
 
 /**
  * A piece still on its way or ready, as its card shows it, with the words
@@ -102,7 +102,7 @@ const refusedCard = v.object({
 });
 
 /** A card the thread shows but "Your pieces" never lists. */
-const isCleared = (p: PieceRow) =>
+export const isCleared = (p: PieceRow) =>
 	p.state === "failed" || p.state === "refused";
 
 /** The maker's newest pieces, newest first: everything a list or the thread reads. */

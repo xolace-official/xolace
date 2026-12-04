@@ -75,7 +75,8 @@ export default function AppTabs() {
 							</NativeTabs.Trigger.Badge>
 						)}
 						{tab.badge === "pieces" && (
-							// No children: a dot, not a count.
+							// No children: a dot, not a count. Checked on iOS 26.5's glass
+							// search-role tab (#1005): it draws there too.
 							<NativeTabs.Trigger.Badge hidden={!piecesDot} />
 						)}
 					</NativeTabs.Trigger>

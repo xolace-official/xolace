@@ -14,41 +14,54 @@ const failed = (id: string, released = 100): Unseen => ({
 
 describe("nextNotice", () => {
 	it("announces nothing on the first load: those were told by push, or before", () => {
-		const next = nextNotice(null, [ready("a")], true);
+		const next = nextNotice(null, [ready("a")], "listen");
 		expect(next.arrived).toBeNull();
 		expect(next.known).toEqual(new Set(["a"]));
 	});
 
 	it("waits while the pieces are still loading", () => {
-		expect(nextNotice(null, undefined, true)).toEqual({
+		expect(nextNotice(null, undefined, "listen")).toEqual({
 			arrived: null,
 			known: null,
 		});
 	});
 
 	it("announces a piece that settles while the maker is elsewhere in the app", () => {
-		const next = nextNotice(new Set(["a"]), [ready("b"), ready("a")], true);
+		const next = nextNotice(new Set(["a"]), [ready("b"), ready("a")], "listen");
 		expect(next.arrived).toEqual(ready("b"));
 		expect(next.known).toEqual(new Set(["a", "b"]));
 	});
 
 	it("announces only the newest when two settle at once", () => {
-		const next = nextNotice(new Set(), [ready("c"), failed("b")], true);
+		const next = nextNotice(new Set(), [ready("c"), failed("b")], "listen");
 		expect(next.arrived).toEqual(ready("c"));
 		expect(next.known).toEqual(new Set(["b", "c"]));
 	});
 
-	it("never announces one that settled while not listening, even later", () => {
-		const away = nextNotice(new Set(), [ready("b")], false);
+	it("never announces one that settled while away, even later", () => {
+		const away = nextNotice(new Set(), [ready("b")], "away");
 		expect(away.arrived).toBeNull();
-		const back = nextNotice(away.known, [ready("b")], true);
+		const back = nextNotice(away.known, [ready("b")], "listen");
 		expect(back.arrived).toBeNull();
+	});
+
+	it("holds one that settles under a sheet, and announces it once the sheet goes", () => {
+		const held = nextNotice(new Set(["a"]), [ready("b"), ready("a")], "hold");
+		expect(held.arrived).toBeNull();
+		const back = nextNotice(held.known, [ready("b"), ready("a")], "listen");
+		expect(back.arrived).toEqual(ready("b"));
+	});
+
+	it("still takes in the first load under a sheet: those were told before", () => {
+		const held = nextNotice(null, [ready("a")], "hold");
+		expect(held.known).toEqual(new Set(["a"]));
+		expect(nextNotice(held.known, [ready("a")], "listen").arrived).toBeNull();
 	});
 
 	it("keeps the same set when nothing new came, so a render can compare it", () => {
 		const known = new Set(["a"]);
-		expect(nextNotice(known, [ready("a")], true).known).toBe(known);
-		expect(nextNotice(known, [], true).known).toBe(known);
+		expect(nextNotice(known, [ready("a")], "listen").known).toBe(known);
+		expect(nextNotice(known, [], "listen").known).toBe(known);
 	});
 });
 

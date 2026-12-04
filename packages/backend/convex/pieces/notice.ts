@@ -23,7 +23,7 @@ import { requireAuth } from "../lib/auth";
 import { NUDGE_NOTIFICATION_SOUND } from "../lib/notificationSounds";
 import { sendPushToProfile } from "../lib/pushNotifications";
 import type { PieceNoticeType } from "../lib/shared";
-import { newestOf, readyOwn } from "./pieces";
+import { isCleared, newestOf, readyOwn, titleOf } from "./pieces";
 
 /** The push's `data.type`s, in `lib/shared.ts` for the app's tap handling. */
 const READY = "piece_ready" satisfies PieceNoticeType;
@@ -41,7 +41,7 @@ function pushFor(piece: Doc<"pieces">) {
 		return {
 			body: "Your piece is ready. Tap to hear it.",
 			data: { ...data, type: READY },
-			title: piece.renamedTitle ?? piece.title ?? "",
+			title: titleOf(piece) ?? "",
 		};
 	}
 	if (piece.state === "failed" || piece.state === "refused") {
@@ -116,8 +116,7 @@ export async function tellMaker(ctx: MutationCtx, pieceId: Id<"pieces">) {
 }
 
 /** Ready, failed or refused: what the maker is told about, and sees once. */
-const settled = (p: Doc<"pieces">) =>
-	p.state === "ready" || p.state === "failed" || p.state === "refused";
+const settled = (p: Doc<"pieces">) => p.state === "ready" || isCleared(p);
 
 /** The maker's settled pieces they haven't seen since, newest first. */
 async function unseenOf(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
@@ -142,7 +141,7 @@ export const unseen = query({
 				? {
 						_id: p._id,
 						state: "ready" as const,
-						title: p.renamedTitle ?? p.title ?? p.description,
+						title: titleOf(p) ?? p.description,
 					}
 				: { _id: p._id, released: p.price, state: "failed" as const }
 		);
