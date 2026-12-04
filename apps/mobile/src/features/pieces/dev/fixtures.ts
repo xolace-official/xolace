@@ -26,6 +26,8 @@ const piece = (
 const READY: Piece = piece("k17fixtureready01", {
 	description: "Soft rain on a window, slow piano, late at night",
 	durationMs: 60_000,
+	// Not played yet (#1005): its card says "New".
+	isNew: true,
 	peaks: PEAKS,
 	requestedAt: NOW - 30 * MIN,
 	state: "ready",

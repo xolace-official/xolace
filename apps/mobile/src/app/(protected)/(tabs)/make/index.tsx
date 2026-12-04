@@ -1,6 +1,7 @@
 import { useIsFocused } from "expo-router/react-navigation";
 import { useState } from "react";
 import { View } from "react-native";
+import { useSeeingPieces } from "@/features/pieces/notice/use-notice";
 import { PiecesData } from "@/features/pieces/pieces-data";
 import { PiecesScreen } from "@/features/pieces/pieces-screen";
 
@@ -11,6 +12,7 @@ import { PiecesScreen } from "@/features/pieces/pieces-screen";
 export default function MakeRoute() {
 	const isFocused = useIsFocused();
 	const [everFocused, setEverFocused] = useState(isFocused);
+	useSeeingPieces(isFocused);
 	if (isFocused && !everFocused) {
 		setEverFocused(true);
 	}

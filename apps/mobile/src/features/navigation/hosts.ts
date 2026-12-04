@@ -7,6 +7,7 @@ import { LateRiskHost } from "@/features/letters/late-risk-host";
 import { isPresentedRoute } from "@/features/navigation/presented-routes";
 import { OfflineBannerHost } from "@/features/offline-banner/offline-banner-host";
 import { GoneHost } from "@/features/peer-reflection/gone-host";
+import { PieceNoticeHost } from "@/features/pieces/notice/notice-host";
 import { NowPlayingHost } from "@/features/player/now-playing/now-playing-host";
 import { ReminderHandoverHost } from "@/features/quotes/reminders/reminder-handover-host";
 import { OpenAskHost } from "@/features/ratings/open-ask-host";
@@ -29,6 +30,10 @@ function OfflineBanner() {
 	return createElement(OfflineBannerHost, { isPresented: isPresentedRoute });
 }
 
+function PieceNotice() {
+	return createElement(PieceNoticeHost, { isPresented: isPresentedRoute });
+}
+
 function OpenAsk() {
 	const [firstRun] = useState(() => useLaunch.getState().phase === "gone");
 	return createElement(OpenAskHost, {
@@ -42,6 +47,7 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: OfflineBanner, name: "offline-banner" },
 	{ Host: Arrivals, name: "arrivals" },
 	{ Host: GoneHost, name: "peer-reflections-gone" },
+	{ Host: PieceNotice, name: "piece-notice" },
 	{ Host: NowPlayingHost, name: "now-playing" },
 	{ Host: AgeAskHost, name: "age-ask" },
 	{ Host: LateRisk, name: "letters-late-risk" },

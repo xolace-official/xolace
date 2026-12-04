@@ -10,6 +10,7 @@ export const NOTIFY_ACTIONS: Notifications["actions"] = {
 	setDailyQuote: ignore,
 	setDailyQuoteSlot: ignore,
 	setLetters: ignore,
+	setPieces: ignore,
 	setQuiet: ignore,
 	setQuietHour: ignore,
 	setReach: ignore,
@@ -25,6 +26,7 @@ export const NOTIFY_HELD: State = {
 	dailyQuote: { on: true, paused: false, slot: "morning" },
 	letters: true,
 	loading: false,
+	pieces: true,
 	quiet: { after: 21, before: 8 },
 	reach: "warm",
 	reachMeOn: null,
@@ -61,6 +63,7 @@ export const NOTIFY_BLOCKED: State = {
 	chat: false,
 	dailyQuote: { on: false, paused: false, slot: "morning" },
 	letters: false,
+	pieces: false,
 	reminders: false,
 };
 
@@ -84,6 +87,7 @@ export const NOTIFY_LOADING: State = {
 	chat: false,
 	letters: null,
 	loading: true,
+	pieces: null,
 	quiet: null,
 	reminders: false,
 };

@@ -74,7 +74,16 @@ export const PIECES_COPY = {
 		"Our music partner can't use the names of artists, songs or labels, or lines from existing songs.",
 	namesSuggestion:
 		"Our music partner can't use the names of artists, songs or labels, or lines from existing songs. Here's a version that should work:",
+	/** A ready piece not yet played (#1005). */
+	new: "New",
 	none: "Nothing made yet. Describe something you'd like to hear and Xolace makes it for you.",
+	/** A piece that settled while the maker was elsewhere in the app (#1005). */
+	notice: {
+		failed: "Your piece didn't come through",
+		listen: "Opens it in Make",
+		ready: "Your piece is ready · Listen",
+		released: (credits: number) => `Your ${count(credits)} credits are back`,
+	},
 	onlyYou: "Only you hear these",
 	openHint: "Opens it in the player",
 	orShorter: (label: string, price: number) =>

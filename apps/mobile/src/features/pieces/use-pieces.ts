@@ -121,6 +121,22 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 		}
 	};
 
+	// "New" goes at once (#1005); the server sets it once, for the maker only.
+	const markPlayed = useMutation(
+		api.pieces.notice.markPlayed
+	).withOptimisticUpdate((store, { pieceId }) => {
+		const played = <T extends { _id: string; isNew?: boolean }>(p: T) =>
+			p._id === pieceId ? { ...p, isNew: false } : p;
+		const list = store.getQuery(api.pieces.pieces.mine, {});
+		if (list) {
+			store.setQuery(api.pieces.pieces.mine, {}, list.map(played));
+		}
+		const cards = store.getQuery(api.pieces.pieces.thread, {});
+		if (cards) {
+			store.setQuery(api.pieces.pieces.thread, {}, cards.map(played));
+		}
+	});
+
 	const dismiss: Pieces["actions"]["dismiss"] = (pieceId) => {
 		clear({ pieceId }).catch((e: unknown) => {
 			console.error("[pieces] dismiss failed:", e);
@@ -207,8 +223,14 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			openCredits: () =>
 				router.push({ params: { for: "piece" }, pathname: "/more-talk-time" }),
 			openSections: () => router.push("/pieces/sections"),
-			playable: (pieceId) =>
-				convex.query(api.pieces.pieces.playable, { pieceId }),
+			// The card fetches its link only on the first tap: that's a play,
+			// so the piece isn't New any more (#1005).
+			playable: (pieceId) => {
+				markPlayed({ pieceId }).catch((e: unknown) => {
+					console.error("[pieces] markPlayed failed:", e);
+				});
+				return convex.query(api.pieces.pieces.playable, { pieceId });
+			},
 			remove: menu.remove,
 			rename: menu.rename,
 			reuse,

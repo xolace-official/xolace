@@ -6,6 +6,7 @@ import {
 import { useThemeColor } from "heroui-native";
 import { View } from "react-native";
 import { TABS } from "@/features/navigation/tabs";
+import { usePiecesDot } from "@/features/pieces/notice/use-notice";
 import { MiniPlayerAccessory } from "@/features/player/now-playing/mini-player-accessory";
 import { MiniPlayerOverlay } from "@/features/player/now-playing/mini-player-overlay";
 import { useYouTabIcon } from "@/features/you/avatar/use-you-tab-icon";
@@ -34,6 +35,7 @@ export default function AppTabs() {
 	const accent = useThemeColor("accent");
 	const background = useThemeColor("background");
 	const unread = useUnreadBadge();
+	const piecesDot = usePiecesDot();
 	const showPlayer = useMiniPlayerShown();
 	const avatarIcon = useYouTabIcon();
 	const glass = isLiquidGlassAvailable();
@@ -71,6 +73,10 @@ export default function AppTabs() {
 							<NativeTabs.Trigger.Badge hidden={!unread}>
 								{unread ? String(unread) : undefined}
 							</NativeTabs.Trigger.Badge>
+						)}
+						{tab.badge === "pieces" && (
+							// No children: a dot, not a count.
+							<NativeTabs.Trigger.Badge hidden={!piecesDot} />
 						)}
 					</NativeTabs.Trigger>
 				))}

@@ -52,7 +52,7 @@ function useOsBlocked() {
 
 export function useNotifications(
 	reachMeOn: ReachMeOn | null,
-	letters: ComposedSwitch
+	{ letters, pieces }: { letters: ComposedSwitch; pieces: ComposedSwitch }
 ): Notifications {
 	const preferences = useQuery(api.preferences.get);
 	const updatePreferences = usePreferenceMutation();
@@ -174,6 +174,16 @@ export function useNotifications(
 				}
 				letters.set(on);
 			},
+			setPieces: (on) => {
+				if (loading || pieces === null) {
+					return;
+				}
+				if (on && osBlocked) {
+					setAlertOpen(true);
+					return;
+				}
+				pieces.set(on);
+			},
 			setQuiet: (on) => {
 				if (loading) {
 					return;
@@ -206,6 +216,7 @@ export function useNotifications(
 			dailyQuote: { ...dailyQuote, on: dailyQuoteOn },
 			letters: loading || letters === null ? null : !osBlocked && letters.on,
 			loading,
+			pieces: loading || pieces === null ? null : !osBlocked && pieces.on,
 			quiet: toQuiet(window),
 			reach: notifications?.reach ?? "warm",
 			reachMeOn,

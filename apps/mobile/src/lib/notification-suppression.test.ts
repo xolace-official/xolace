@@ -40,6 +40,15 @@ describe("suppressedInForeground", () => {
 		expect(suppressedInForeground({ screen: "quotes" })).toBe(false);
 	});
 
+	it("always suppresses a piece's push: the app shows its own banner (#1005)", () => {
+		expect(suppressedInForeground({ pieceId: "p1", type: "piece_ready" })).toBe(
+			true
+		);
+		expect(
+			suppressedInForeground({ pieceId: "p1", type: "piece_failed" })
+		).toBe(true);
+	});
+
 	it("leaves a payload with no type alone", () => {
 		expect(suppressedInForeground(undefined)).toBe(false);
 		expect(suppressedInForeground({})).toBe(false);

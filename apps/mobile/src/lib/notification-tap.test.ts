@@ -223,6 +223,25 @@ describe("notificationTapPlan", () => {
 		});
 	});
 
+	it("opens the thread at the piece a pieces push names, without stacking a copy (#1005)", () => {
+		for (const type of ["piece_ready", "piece_failed"]) {
+			expect(
+				notificationTapPlan({ pieceId: "p1", type }, null, 1, ON_TABS)
+			).toEqual({
+				navigation: {
+					action: "navigate",
+					href: { params: { piece: "p1" }, pathname: "/pieces/compose" },
+				},
+			});
+		}
+	});
+
+	it("opens the thread at its end when a pieces push names no piece", () => {
+		expect(
+			notificationTapPlan({ type: "piece_ready" }, null, 1, ON_TABS).navigation
+		).toEqual({ action: "navigate", href: "/pieces/compose" });
+	});
+
 	it("opens a letter placed with you in the reader, by id", () => {
 		expect(
 			notificationTapPlan(

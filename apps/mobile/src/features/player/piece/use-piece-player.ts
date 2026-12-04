@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
-import { useConvex, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { usePlayback } from "@/lib/audio/use-playback";
@@ -30,11 +30,18 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 } {
 	const convex = useConvex();
 	const piece = useQuery(api.pieces.pieces.listen, { pieceId });
+	const markPlayed = useMutation(api.pieces.notice.markPlayed);
 	const [attempt, setAttempt] = useState(0);
 	const sleep = usePieceSleep();
 	const playback = usePlayback(
 		`${pieceId}:${attempt}`,
-		() => convex.query(api.pieces.pieces.playable, { pieceId }),
+		// It plays once the link is in: that's a play, so not New any more (#1005).
+		() => {
+			markPlayed({ pieceId }).catch((e: unknown) => {
+				console.error("[piece player] markPlayed failed:", e);
+			});
+			return convex.query(api.pieces.pieces.playable, { pieceId });
+		},
 		() => ({
 			artist: PLAYER_COPY.piece.lockScreenArtist,
 			title: piece?.title ?? PLAYER_COPY.piece.label,

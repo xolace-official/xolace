@@ -134,6 +134,16 @@ export function NotificationsScreen({
 						/>
 					</SettingsCard>
 				</Section>
+				<Section note={C.piecesNote} title={C.pieces}>
+					<SettingsCard>
+						<SettingsSwitchRow
+							disabled={state.blocked || state.pieces === null}
+							label={C.piecesRow}
+							onChange={actions.setPieces}
+							value={state.pieces ?? false}
+						/>
+					</SettingsCard>
+				</Section>
 			</ScrollView>
 			<ConfirmationDialog
 				confirmLabel={C.alert.ok}
