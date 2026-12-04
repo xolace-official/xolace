@@ -143,6 +143,13 @@ export type WordsVerdict = RaisedVerdict & {
 	 */
 	moderationUnavailable?: true;
 	/**
+	 * The classifier couldn't answer (an error, its deadline, an unparsed
+	 * reply), even if moderation did. Only the pieces check reads it: it fails
+	 * closed when either provider is down (#999). Absent when the phrase floor
+	 * answered before the engine.
+	 */
+	classifierUnavailable?: true;
+	/**
 	 * Elevated only because of moderation's self-harm scores: moderation alone
 	 * reads elevated (not crisis), it reads nothing without its self-harm
 	 * scores, and the classifier alone raises nothing. Intake and Telegram
@@ -206,8 +213,11 @@ async function engineVerdict(words: string): Promise<WordsVerdict> {
 	]);
 	const moderationDown = moderation === MODERATION_UNAVAILABLE;
 	const unavailable = moderationDown && classification === UNCLASSIFIED;
-	const moderationFlag = moderationDown && {
-		moderationUnavailable: true as const,
+	const providerFlags = {
+		...(moderationDown && { moderationUnavailable: true as const }),
+		...(classification === UNCLASSIFIED && {
+			classifierUnavailable: true as const,
+		}),
 	};
 	const verdict = evaluateSafeguard(classification, moderation, []);
 	// A content-policy rejection turns a mirror away; here it means no
@@ -218,7 +228,7 @@ async function engineVerdict(words: string): Promise<WordsVerdict> {
 			rejected: true,
 			resources: [],
 			unavailable,
-			...moderationFlag,
+			...providerFlags,
 		};
 	}
 	const peak = peakOf(verdict);
@@ -231,7 +241,7 @@ async function engineVerdict(words: string): Promise<WordsVerdict> {
 		level: verdict.level,
 		resources: verdict.resourcesPresented,
 		unavailable,
-		...moderationFlag,
+		...providerFlags,
 		...(peak && { peak }),
 		...(selfHarmScoresOnly && { selfHarmScoresOnly: true as const }),
 	};

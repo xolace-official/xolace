@@ -42,6 +42,7 @@ export type Stage = "pre" | "play" | "close";
 const OPENED_FROM = {
 	kindling: { alone: false },
 	letter: { alone: true },
+	piece: { alone: true },
 	today: { alone: true },
 	widget: { alone: true },
 } as const;
@@ -119,6 +120,9 @@ export function closeLabel(from: SitFrom, stage: Stage): string {
 	}
 	if (stage === "pre" && from === "letter") {
 		return COPY.backToLetter;
+	}
+	if (stage === "pre" && from === "piece") {
+		return COPY.backToWords;
 	}
 	return COPY.leave;
 }

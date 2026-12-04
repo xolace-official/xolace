@@ -10,6 +10,7 @@ import {
 	LayoutDashboardIcon,
 	LibraryBigIcon,
 	type LucideIcon,
+	MusicIcon,
 	PaletteIcon,
 	RadioTowerIcon,
 	ScanSearchIcon,
@@ -65,6 +66,10 @@ export const NAV: NavGroup[] = [
 			{ href: "/credits/usage", icon: ChartColumnIcon, label: "Talk usage" },
 		],
 		title: "Credits",
+	},
+	{
+		items: [{ href: "/make", icon: MusicIcon, label: "Make" }],
+		title: "Pieces",
 	},
 	{
 		items: [

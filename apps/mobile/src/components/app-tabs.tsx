@@ -57,6 +57,8 @@ export default function AppTabs() {
 						disableAutomaticContentInsets={tab.ownInsets}
 						key={tab.name}
 						name={tab.name}
+						role={tab.role}
+						testID={`tab-${tab.name}`}
 					>
 						<NativeTabs.Trigger.Icon
 							{...(tab.avatar && avatarIcon

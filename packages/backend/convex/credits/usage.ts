@@ -26,7 +26,7 @@ const USAGE_SHARDS = 8;
 const MONTH_KEY_LENGTH = 7;
 
 /** The UTC month ("YYYY-MM") `ms` falls in. */
-const utcMonth = (ms: number) =>
+export const utcMonth = (ms: number) =>
 	new Date(ms).toISOString().slice(0, MONTH_KEY_LENGTH);
 
 /** `count` UTC months ending with `now`'s, newest first. */

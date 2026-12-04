@@ -1,0 +1,63 @@
+/**
+ * The fake music provider (#997): a fixture MP3 and made-up metadata after
+ * a short delay, so the app and E2E can make a piece without ElevenLabs.
+ * `composePiece` reaches it only where `usesFakeMusic()` holds (./provider).
+ */
+
+import { FIXTURE_MP3_BASE64 } from "./fakeMusic.fixture";
+import type { Composed, ComposeRequest } from "./provider";
+import { PieceRefused } from "./refusal";
+
+/** Long enough to see "Being made" on the card, short enough for E2E. */
+const FAKE_DELAY_MS = 6000;
+const MS_PER_S = 1000;
+/** As many bars as `PEAK_COUNT` in ./provider. */
+const FAKE_BARS = 60;
+/** The card's waveform: a gentle swell, the shape of the fixture's chord. */
+const FAKE_PEAKS = Array.from(
+	{ length: FAKE_BARS },
+	(_, i) => 0.3 + 0.25 * Math.sin(i / 4) ** 2 + 0.15 * Math.sin(i / 1.3) ** 2
+);
+
+/**
+ * Words carrying this make the fake fail like an ElevenLabs error (#998),
+ * so dev and E2E can see a failed card. Only the fake reads it.
+ */
+export const FAKE_FAIL_MARKER = "fake:fail";
+
+/**
+ * Words carrying this make the fake refuse them as ElevenLabs refuses names
+ * (#999), with a suggestion, so dev and E2E can see a refused card.
+ */
+const FAKE_REFUSE_MARKER = "fake:refuse";
+const FAKE_SUGGESTION =
+	"Soft rain on a window, a slow piano and a warm, quiet hum";
+
+export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
+	await new Promise((resolve) => setTimeout(resolve, FAKE_DELAY_MS));
+	if (req.prompt.includes(FAKE_FAIL_MARKER)) {
+		throw new Error("[pieces] fake provider failed on request");
+	}
+	if (req.prompt.includes(FAKE_REFUSE_MARKER)) {
+		throw new PieceRefused({ kind: "names", suggestion: FAKE_SUGGESTION });
+	}
+	const audio = Uint8Array.from(atob(FIXTURE_MP3_BASE64), (c) =>
+		c.charCodeAt(0)
+	);
+	return {
+		audio,
+		c2pa: false,
+		// It stands in for a piece as long as asked, so it costs its price;
+		// the fixture itself is 10 s.
+		durationMs: req.lengthS * MS_PER_S,
+		modelId: "fake",
+		peaks: FAKE_PEAKS,
+		songMetadata: {
+			description: "A soft chord, made by the fake provider.",
+			genres: ["ambient"],
+			isExplicit: false,
+			languages: [],
+			title: req.instrumental ? "Fake Instrumental" : "Fake Song",
+		},
+	};
+}

@@ -6,3 +6,4 @@ continueOnFailure: true
 tests:
   - sign-in
   - sign-in-onboarded
+  - make-a-piece

@@ -35,7 +35,11 @@ Each run needs:
 2. **`E2E_ENABLED=1` on the Convex deployment that build talks to**, for `reset=1`. On your
    own dev deployment: `bunx convex env set E2E_ENABLED 1` in `packages/backend`. Never on
    staging or prod.
-3. **Your functions on that deployment**: `bun run dev:server`, or
+3. **`PIECES_FAKE_MUSIC=1` on that deployment**, for `make-a-piece`: the fake music
+   provider answers in seconds and costs nothing. Without it, Make calls ElevenLabs and
+   spends real money. The words check before it still calls the AI provider, so the
+   deployment needs `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` too (a person sets them).
+4. **Your functions on that deployment**: `bun run dev:server`, or
    `bunx convex dev --once` in `packages/backend`.
 
 Then, from `apps/mobile`:
@@ -112,7 +116,15 @@ Rules that keep tests honest:
 - **Select by `testID`** (`{ id: ... }`). Add one to the component instead of matching
   text or coordinates; copy changes, ids don't. Ids used so far: `e2e-sign-in-screen`,
   `e2e-sign-in-status`, `e2e-sign-in-error`, `e2e-sign-in-retry`, `e2e-config-error`,
-  `intake-founder-letter`, `intake-begin`, `today-screen`, `arrival-close`.
+  `intake-founder-letter`, `intake-begin`, `today-screen`, `arrival-close`, the tabs
+  (`tab-<name>`, e.g. `tab-make`), `make-pill`, `piece-description`, `make-it`, a
+  piece's card (`piece-<state>`), its title (`piece-title`), its status line
+  (`piece-status-wait` until it's ready, then `piece-status-ready`) and its button
+  (`piece-play` / `piece-pause`).
+- **The runner sees more than the recorder.** The recorder reads the accessibility
+  tree, where a plain `View` or `Text` testID (`today-screen`, `piece-status-*`) can be
+  missing; the replay reads the native view tree, where it's there. Write those checks
+  as `await:` / `assert:` and prove them with a replay.
 - **Prove you moved.** After a navigation, wait for something only the new screen has,
   and when the old screen might still match, wait for the step in between to show and go
   (`sign-in.yaml` waits for `e2e-sign-in-screen` before checking intake). The first
@@ -143,9 +155,10 @@ build fails. Agents never start EAS builds.
 
 ## What a simulator can't prove
 
-Microphone and voice, purchases, push, native auth sheets (the real Apple/Google sign-in
-is exactly what the test sign-in skips), haptics, and real-device performance. Say so in
-the PR when a change touches them.
+Microphone and voice, audio actually being heard (`make-a-piece` proves playback
+started: the button turns to Pause), purchases, push, native auth sheets (the real
+Apple/Google sign-in is exactly what the test sign-in skips), haptics, and real-device
+performance. Say so in the PR when a change touches them.
 
 ## CI (next PR)
 
@@ -157,8 +170,9 @@ Planned, not built:
    `argent e2e run apps/mobile/.argent/e2e --platform ios --output e2e-artifacts`.
 3. JUnit and failure screenshots upload as artifacts, with one PR comment.
 
-Needs from a person: the dedicated E2E Convex deployment with `E2E_ENABLED=1`, its URL in
-the profile, and `EXPO_TOKEN` in GitHub. Android follows once iOS is green.
+Needs from a person: the dedicated E2E Convex deployment with `E2E_ENABLED=1`,
+`PIECES_FAKE_MUSIC=1` and the AI provider keys, its URL in the profile, and `EXPO_TOKEN`
+in GitHub. Android follows once iOS is green.
 
 ## Other tools we looked at
 

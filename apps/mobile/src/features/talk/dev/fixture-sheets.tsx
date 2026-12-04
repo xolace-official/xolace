@@ -9,6 +9,7 @@ import {
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Directness } from "@/lib/talk/use-talk-style";
 import { KeptSheet } from "../sheets/kept-sheet";
+import type { MoreFor } from "../sheets/more-talk-time-model";
 import { MoreTalkTimeSheet } from "../sheets/more-talk-time-sheet";
 import { TalkStyleSheet } from "../sheets/talk-style-sheet";
 import { type TalkSheets, TalkSheetsProvider } from "../talk-sheets-data";
@@ -36,10 +37,12 @@ function AsSheet({ children }: { children: ReactNode }) {
 function useFixtureSheets(
 	credits: number,
 	{
+		for: sheetFor = "talk",
 		plus = "free",
 		packs = [],
 		purchase = IDLE,
 	}: {
+		for?: MoreFor;
 		plus?: PlusStatus;
 		packs?: readonly PackForSale[];
 		purchase?: PackPurchase;
@@ -57,6 +60,7 @@ function useFixtureSheets(
 		state: {
 			credits,
 			directness,
+			for: sheetFor,
 			name: FIXTURE_NAME,
 			pace,
 			packs,
@@ -91,6 +95,7 @@ export function FixtureKeptSheet({
 }
 
 export function FixtureMoreTalkTime(sheet: {
+	for?: MoreFor;
 	plus: PlusStatus;
 	packs?: readonly PackForSale[];
 	purchase?: PackPurchase;

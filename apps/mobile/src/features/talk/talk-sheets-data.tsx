@@ -4,6 +4,7 @@ import type { PackForSale } from "@/features/purchases/credit-packs";
 import type { PackPurchase } from "@/features/purchases/pack-purchase-model";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { Directness } from "@/lib/talk/use-talk-style";
+import type { MoreFor } from "./sheets/more-talk-time-model";
 import type { CreditsLeft } from "./talk-model";
 import { useTalkSheetsData } from "./use-talk-sheets";
 
@@ -18,6 +19,8 @@ export type TalkSheets = {
 		packs: readonly PackForSale[];
 		/** A pack purchase from the "More talk time" sheet, and how it's going. */
 		purchase: PackPurchase;
+		/** What "More talk time" was opened for: a talk, or a piece short of credits (#1002). */
+		for: MoreFor;
 	};
 	actions: {
 		/** The "More talk time" sheet's Plus offer: closes it, opens the paywall. */
@@ -49,7 +52,13 @@ export function useTalkSheets(): TalkSheets {
 	return sheets;
 }
 
-export function TalkSheetsData({ children }: { children: ReactNode }) {
-	const value = useTalkSheetsData();
+export function TalkSheetsData({
+	children,
+	for: sheetFor = "talk",
+}: {
+	children: ReactNode;
+	for?: MoreFor;
+}) {
+	const value = useTalkSheetsData(sheetFor);
 	return <TalkSheetsProvider value={value}>{children}</TalkSheetsProvider>;
 }

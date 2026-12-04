@@ -7,6 +7,8 @@ export type TabSpec = {
 	readonly badge?: "unread";
 	readonly ownInsets?: boolean;
 	readonly avatar?: true;
+	/** iOS draws a search-role tab apart, a glass button beside the bar; Android as a fifth tab. */
+	readonly role?: "search";
 };
 
 export const TABS: readonly TabSpec[] = [
@@ -50,5 +52,11 @@ export const TABS: readonly TabSpec[] = [
 		},
 		label: "You",
 		name: "you",
+	},
+	{
+		icon: { md: "add", sf: "plus" },
+		label: "Make",
+		name: "make",
+		role: "search",
 	},
 ];

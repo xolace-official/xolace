@@ -185,26 +185,29 @@ export type PackStatus = {
 };
 
 /**
- * The line for a bought pack: processing, arrived (with the minutes it
- * added, when the pack is still for sale), or on its way. Never an error.
+ * The line for a bought pack: processing, arrived (with what it added, when
+ * the pack is still for sale), or on its way. Never an error. In talk minutes,
+ * or in credits where the pack was bought for a piece (#1002).
  */
 export function packStatus(
 	purchase: PackPurchase,
-	packs: readonly { id: string; minutes: number }[]
+	packs: readonly { id: string; minutes: number; credits: number }[],
+	unit: "minutes" | "credits" = "minutes"
 ): PackStatus | null {
-	const { status } = PACK_SALE_COPY;
+	const lines =
+		unit === "credits" ? PACK_SALE_COPY.credits : PACK_SALE_COPY.status;
 	switch (purchase.step) {
 		case "processing":
-			return { line: status.processing, step: purchase.step };
+			return { line: lines.processing, step: purchase.step };
 		case "arrived": {
-			const minutes = packs.find((p) => p.id === purchase.packId)?.minutes;
+			const pack = packs.find((p) => p.id === purchase.packId);
 			return {
-				line: minutes === undefined ? status.onItsWay : status.arrived(minutes),
+				line: pack ? lines.arrived(pack[unit]) : lines.onItsWay,
 				step: purchase.step,
 			};
 		}
 		case "on-its-way":
-			return { line: status.onItsWay, step: purchase.step };
+			return { line: lines.onItsWay, step: purchase.step };
 		default:
 			return null;
 	}

@@ -183,7 +183,10 @@ export const escalationSourceValidator = v.union(
 	v.literal("telegram"),
 	// The check at send found the letter's writer may be at risk (#750). No
 	// sessionId, and never the letter's words.
-	v.literal("letter")
+	v.literal("letter"),
+	// A piece's words read as a crisis at generate (#999): no piece was made.
+	// No sessionId, and never the words.
+	v.literal("piece")
 );
 
 export const actionTakenValidator = v.union(

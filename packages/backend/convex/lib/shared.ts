@@ -68,12 +68,37 @@ export const CREDIT_PACKS: Readonly<Record<string, number>> = {
 	xolace_credits_3600: 3600, // 60 talk minutes
 };
 /**
+ * A piece's lengths, in seconds (#982): 30 s, 1, 2 and 3 min, nothing else.
+ * The server refuses any other. A shipped build keeps its list: add a length
+ * on the server before any build offers it.
+ */
+export const PIECE_LENGTHS_S = [30, 60, 120, 180] as const;
+export type PieceLengthS = (typeof PIECE_LENGTHS_S)[number];
+/**
+ * What a piece costs (#982): 100 credits a minute, for free and Plus alike.
+ * The app shows `piecePrice` before generate; the server computes it again
+ * and refuses a generate whose shown price differs, so a build holding an
+ * old price is told the new one, never charged it unseen.
+ */
+export const PIECE_CREDITS_PER_MINUTE = 100;
+const SECONDS_PER_MINUTE = 60;
+export const piecePrice = (lengthS: number): number =>
+	Math.round((lengthS * PIECE_CREDITS_PER_MINUTE) / SECONDS_PER_MINUTE);
+/** A piece's description, at its longest after trimming (#997). */
+export const PIECE_DESCRIPTION_MAX_CHARS = 1000;
+/**
  * The most one goodwill grant can give (#971): 60 talk minutes, the biggest
  * credit pack. More needs a second grant with its own reason. Admin only.
  */
 export const GOODWILL_MAX_CREDITS = 3600;
 /** A goodwill grant's reason, at its longest after trimming (#971). */
 export const GOODWILL_REASON_MAX_CHARS = 500;
+/**
+ * The monthly music ceiling staff may set, in whole minutes (#1003): at
+ * least 1 (it is never removed) and at most 50,000, ten times the biggest
+ * ElevenLabs plan, so a typo can't take the ceiling off. Admin only.
+ */
+export const PIECE_CEILING_MINUTES_MAX = 50_000;
 export const INTAKE_MAX_SELECTIONS = 3;
 export const DISPLAY_NAME_MAX_CODE_POINTS = 30;
 

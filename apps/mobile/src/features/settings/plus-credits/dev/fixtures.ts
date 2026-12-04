@@ -14,6 +14,7 @@ const ignore = () => undefined;
 export const PLUS_CREDITS_ACTIONS: PlusCredits["actions"] = {
 	buyPack: ignore,
 	manage: ignore,
+	openPiece: ignore,
 	openPlus: ignore,
 	restore: ignore,
 };

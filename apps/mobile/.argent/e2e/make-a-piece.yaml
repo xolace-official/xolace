@@ -1,0 +1,95 @@
+# Make a piece (#1012): a brand-new onboarded account opens Make, writes plain
+# words, generates at the default 1 min (100 credits; a fresh free allotment is
+# 300) and sees the card wait, go ready and play.
+#
+# Needs a deployment with E2E_ENABLED=1 (the e2e sign-in) and
+# PIECES_FAKE_MUSIC=1 (the fake music provider). Without the fake, Make calls
+# ElevenLabs and spends real money. The words check still calls the AI
+# provider, so OPENAI_API_KEY / ANTHROPIC_API_KEY must be set there too.
+# The simulator can't prove the audio is heard: the run proves playback
+# started (the button turns to Pause) and stops it again.
+version: 2
+requires:
+  platform: ios
+steps:
+  - echo: Any start state. Relaunch, then sign in a brand-new onboarded test account
+      (fresh allotment, 300 credits)
+  - launch: com.xolaceincorg.xolace.dev
+  - await: { idle: true }
+  - tool: open-url
+    args:
+      url: xolace://e2e-sign-in?reset=1&onboarded=1
+  - await: { visible: { id: e2e-sign-in-screen } }
+  - await: { hidden: { id: e2e-sign-in-screen }, timeout: 30000 }
+  - await: { visible: { id: today-screen }, timeout: 15000 }
+  - assert: { hidden: { id: intake-begin } }
+  # A new account's "Joined Xolace" badge arrives over Today; close it.
+  - await: { visible: { id: arrival-close }, timeout: 15000 }
+  - tap: { id: arrival-close }
+  - await: { hidden: { id: arrival-close }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: "Optional: a second badge (Within reach, when the simulator has a Xolace
+      widget placed). Close it too"
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close }, timeout: 10000 }
+  - await: { visible: { id: today-screen } }
+  - await: { visible: { id: tab-make }, timeout: 10000 }
+  - echo: Signed in, on the tabs. Open the Make tab; expect Your pieces
+  - tap: { id: tab-make }
+  - await: { visible: { id: make-pill }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: On Your pieces, nothing made yet. Open the composer
+  - tap: { id: make-pill }
+  - await: { visible: { id: piece-description }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: In the composer at the default 1 min (100 credits, the fresh allotment has
+      300). Write plain words the words check passes
+  - type:
+      into: { id: piece-description }
+      text: A calm piano melody with soft rain in the background
+      submit: false
+  - assert:
+      text:
+        in: { id: piece-description }
+        contains: A calm piano melody with soft rain in the background
+  - echo: Generate. Expect the new piece's card in its wait (waiting or being made),
+      then ready
+  - tap: { id: make-it }
+  - await: { visible: { id: piece-status-wait }, timeout: 30000 }
+  - await: { visible: { id: piece-status-ready }, timeout: 60000 }
+  - assert: { hidden: { id: piece-status-wait } }
+  # The fake provider's title: on a deployment without PIECES_FAKE_MUSIC=1 this
+  # fails, so a real ElevenLabs piece can't pass for a green run.
+  - assert:
+      text:
+        in: { id: piece-title }
+        contains: Fake Instrumental
+  - await: { visible: { id: piece-play } }
+  - echo: The words field keeps focus after generate. The first tap on the thread
+      only closes the keyboard (ScrollView default), then Play plays
+  # Raw on purpose: the keyboard's Return key is in the accessibility tree these
+  # read, not in the native tree an `await:` reads, so the directive form fails.
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        identifier: Return
+      timeoutMs: 5000
+  - tap: { id: piece-play }
+  - tool: await-ui-element
+    args:
+      condition: hidden
+      selector:
+        identifier: Return
+      timeoutMs: 5000
+  - await: { visible: { id: piece-play } }
+  - echo: The piece is ready. Play it; expect the button to turn to Pause once the
+      signed link loads and playback starts
+  - tap: { id: piece-play }
+  - await: { visible: { id: piece-pause }, timeout: 20000 }
+  - echo: Playing. Pause it so the run leaves nothing playing; expect Play back
+  - tap: { id: piece-pause }
+  - await: { hidden: { id: piece-pause } }
+  - await: { visible: { id: piece-play } }

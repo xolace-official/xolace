@@ -150,3 +150,95 @@ describe("credit packs on the sheet (#968)", () => {
 		expect(sheet.done).toBe("OK");
 	});
 });
+
+describe("opened from a piece short of credits (#1002)", () => {
+	it("speaks of credits, not talk time: Plus first, then the packs by their credits", () => {
+		const sheet = moreTalkTime({
+			for: "piece",
+			packs: PACKS,
+			plus: "free",
+			purchase: IDLE,
+		});
+		expect(sheet.title).toBe("More credits");
+		expect(sheet.sub).toBe(
+			"Your free credits refill on the 1st, and credits you buy never expire."
+		);
+		expect(sheet.offers).toEqual([
+			{
+				cta: "See Xolace+",
+				id: "plus",
+				kind: "plus",
+				line: "More credits every month, plus everything else",
+				pending: false,
+				title: "Xolace+",
+			},
+			{
+				cta: "$0.99",
+				id: "xolace_credits_240",
+				kind: "pack",
+				line: "Never expire.",
+				pending: false,
+				title: "240 credits",
+			},
+			{
+				cta: "$4.49",
+				id: "xolace_credits_1200",
+				kind: "pack",
+				line: "Never expire.",
+				pending: false,
+				title: "1,200 credits",
+			},
+		]);
+	});
+
+	it("tells a Plus user when theirs refill", () => {
+		const sheet = moreTalkTime({
+			for: "piece",
+			packs: [],
+			plus: "plus",
+			purchase: IDLE,
+		});
+		expect(sheet.sub).toBe("This month's credits refill on the 1st.");
+		expect(sheet.offers).toEqual([]);
+	});
+
+	it("names the credits that arrived", () => {
+		const sheet = moreTalkTime({
+			for: "piece",
+			packs: PACKS,
+			plus: "free",
+			purchase: { packId: "xolace_credits_1200", step: "arrived" },
+		});
+		expect(sheet.status).toEqual({
+			line: "1,200 credits added. They never expire.",
+			step: "arrived",
+		});
+	});
+
+	it("says credits are being added, and on their way when slow", () => {
+		const processing = moreTalkTime({
+			for: "piece",
+			packs: PACKS,
+			plus: "free",
+			purchase: {
+				packId: "xolace_credits_240",
+				step: "processing",
+				target: 300,
+			},
+		});
+		expect(processing.status?.line).toBe("Adding your credits…");
+		const slow = moreTalkTime({
+			for: "piece",
+			packs: PACKS,
+			plus: "free",
+			purchase: {
+				packId: "xolace_credits_240",
+				step: "on-its-way",
+				target: 300,
+			},
+		});
+		expect(slow.status?.line).toBe(
+			"Your credits are on their way. They can take a few minutes to show up."
+		);
+	});
+});

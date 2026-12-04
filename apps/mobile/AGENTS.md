@@ -57,10 +57,12 @@ Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
   screen's road, stop tints and the tend's light, Connect's avatar art and Xolace flame,
   Reflect's sky and light, Letters' paper and ember, the launch cover's splash colours,
   Coming back's month-prompt rose and banner, the check-in's paper and answer cards,
-  the rating screen's ember scene),
+  the rating screen's ember scene, a piece's default cover),
   still as tokens in `global.css`. Today's sky is the hour's,
   not the theme's, and its gradient stops stay strings in `features/today/sky/` because
-  worklets interpolate them. Connect's art is content a person or the brand wears, the
+  worklets interpolate them. A piece's cover is tinted by a hue from its id, so its stops
+  are computed `hsl()` strings (`coverColors` in `features/pieces/pieces-model.ts`); only
+  its ink is a token. Connect's art is content a person or the brand wears, the
   same in every theme. First run's colours are `first-run-*` tokens too; only the
   colours a worklet mixes per frame stay RGB triplets, in `features/first-run/first-run-palette.ts`.
   The home-screen widget's frosted look (colour fields, glass, ink) is a fixed palette
@@ -321,7 +323,8 @@ older piece.
 
 - **Pieces:** `Card` + `SectionHeader`, `MediaRow` + `Kicker`, `CareRow`, `Avatar`,
   `BackButton`, `GlassGroup`, `DetachedSheet` (its route takes `DETACHED_SHEET`), `RollDigits`,
-  `CountryMenu`, `Flux`, `Aura`.
+  `CountryMenu`, `Flux`, `Aura`, `CareSheet` (the "I hear you." sheet a crisis opens;
+  each feature passes its copy and `from`) and the `SheetFade` it rises on.
 - **Filled buttons** are `GlassButton` (`fill`: `foreground`, `accent`, or the solid
   `secondary`), never a `PressScale` with `bg-foreground`/`bg-accent`: tinted Liquid Glass
   on iOS 26+, a solid fill elsewhere. Same `className`, minus the `bg-*`; it moves padding,

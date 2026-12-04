@@ -85,6 +85,15 @@ crons.interval(
 	{}
 );
 
+// Release the holds of pieces stuck past their deadline (#998): a
+// scheduled action runs at most once, so nothing else would.
+crons.interval(
+	"sweep stuck pieces",
+	{ minutes: 15 },
+	internal.pieces.failure.sweep,
+	{}
+);
+
 // Drop xolacer index entries a one-shot removal (pause, deletion) missed (#570).
 crons.interval(
 	"sweep xolacer index",

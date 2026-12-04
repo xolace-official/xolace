@@ -74,6 +74,12 @@ import {
 	revokedReasonValidator,
 	suppressedReasonValidator,
 } from "./outreach/validators";
+import {
+	pieceFailureValidator,
+	pieceRefusalKindValidator,
+	pieceRefusalValidator,
+	songMetadataValidator,
+} from "./pieces/validators";
 import { milestoneDetailValidator } from "./streaks/milestones";
 
 // =============================================================
@@ -600,6 +606,31 @@ export default defineSchema({
 	})
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
 		.index("by_requestId", ["requestId"]),
+
+	// An open fixed-price hold of credits for a spend that isn't talk (#996):
+	// a piece. Held whole, then completed or released whole; gone after either.
+	// Talk's holds stay in `talk_charges`. The ledger itself lives in the
+	// credits component (convex/credits/credits.ts).
+	credit_holds: defineTable({
+		// The allotted credits' charge. Absent when the hold took only
+		// purchased credits.
+		chargeId: v.optional(v.string()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// What it was held for: names its ledger keys and reason.
+		kind: v.literal("piece"),
+		// The purchased credits' charge and how much of `reserved` it holds:
+		// allotted credits go first. Absent on holds within the allotted credits.
+		purchasedChargeId: v.optional(v.string()),
+		purchasedReserved: v.optional(v.number()),
+		reserved: v.number(), // credits, both buckets together
+		startedAt: v.number(),
+		// The one use of `kind` it's for (a piece's id): one hold each.
+		subject: v.string(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_kind_and_subject", ["kind", "subject"])
+		// The stuck-piece sweep (#998): a kind's holds still open past a deadline.
+		.index("by_kind_and_startedAt", ["kind", "startedAt"]),
 
 	// RevenueCat pack webhook events already handled (#968), by RevenueCat's
 	// event id, which its retries reuse: a redelivery is acknowledged without
@@ -2463,6 +2494,120 @@ export default defineSchema({
 			"emotionalProfileId",
 			"generatedAt",
 		]),
+
+	// Requested seconds of pieces held or charged per UTC month (#1003), for
+	// the monthly ceiling: added when a piece is held, given back when it
+	// fails or is refused, under the month it was asked for. One row a month,
+	// so every generate reads it and two taps at the ceiling can't both pass.
+	piece_months: defineTable({
+		month: v.string(), // "YYYY-MM", UTC
+		seconds: v.number(),
+	}).index("by_month", ["month"]),
+
+	// Refused words per UTC day by kind (#999), for staff's refusal counts
+	// (#1004). Counts only: never the words, the maker or the piece.
+	piece_refusal_days: defineTable({
+		count: v.number(),
+		day: v.string(),
+		kind: pieceRefusalKindValidator,
+	}).index("by_day_and_kind", ["day", "kind"]),
+
+	// Staff's settings for Make (#1003): the switch that pauses it for
+	// everyone, and the monthly ceiling in minutes. One row each, absent
+	// until an admin first sets it (the coded default holds till then), with
+	// who set it last (their Clerk user id) and when.
+	piece_settings: defineTable(
+		v.union(
+			v.object({
+				key: v.literal("make"),
+				on: v.boolean(),
+				updatedAt: v.number(),
+				updatedBy: v.string(),
+			}),
+			v.object({
+				key: v.literal("ceiling"),
+				minutes: v.number(),
+				updatedAt: v.number(),
+				updatedBy: v.string(),
+			})
+		)
+	).index("by_key", ["key"]),
+
+	// A piece: music Xolace made for its maker, who alone hears it (#997, ADR
+	// 0008). Never a row in `audio_tracks`, and no catalogue reader sees it.
+	// Kept until its maker deletes it or their account; what a piece keeps is
+	// what a library track would be built from (#985).
+	pieces: defineTable({
+		// The MP3 exactly as ElevenLabs sent it, in R2 under `piece/<id>/`.
+		audioKey: v.optional(v.string()),
+		c2pa: v.optional(v.boolean()),
+		// The composition plan used, as ElevenLabs returned it (JSON): its
+		// shape is theirs and changes by model.
+		compositionPlan: v.optional(v.string()),
+		// What the maker asked for: their words (trimmed), instrumental, and
+		// the length chosen (30, 60, 120 or 180 s).
+		description: v.string(),
+		durationMs: v.optional(v.number()),
+		// The maker.
+		emotionalProfileId: v.id("emotional_profiles"),
+		failedAt: v.optional(v.number()),
+		// Why it failed (#998); kept until the failed row goes (✕, "Use
+		// these words" or 7 days).
+		failure: v.optional(pieceFailureValidator),
+		generatedAt: v.optional(v.number()),
+		// The open credit hold, until it is completed or released (the hold
+		// row is deleted then; the ledger keeps `piece:<id>`).
+		holdId: v.optional(v.id("credit_holds")),
+		instrumental: v.boolean(),
+		lengthS: v.number(),
+		makingAt: v.optional(v.number()),
+		// Provenance.
+		modelId: v.string(),
+		// Where it was started. Kindling joins later (additive).
+		origin: v.literal("make"),
+		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
+		peaks: v.optional(v.array(v.number())),
+		// The price shown and held, in credits; charged whole once ready, or
+		// the share delivered when the piece came back over a second short.
+		price: v.number(),
+		providerRequestId: v.optional(v.string()),
+		readyAt: v.optional(v.number()),
+		// ElevenLabs turned the words away after the hold (#999): the hold is
+		// back, and the card shows why (and its suggestion, if one came)
+		// until Use this, Edit mine, ✕ or 7 days.
+		refusal: v.optional(pieceRefusalValidator),
+		refusedAt: v.optional(v.number()),
+		requestedAt: v.number(),
+		// The client's id for one generate tap: a second send of it makes
+		// nothing more.
+		requestId: v.string(),
+		sha256: v.optional(v.string()),
+		songMetadata: v.optional(songMetadataValidator),
+		// waiting → making → ready, or failed, or refused by ElevenLabs.
+		state: v.union(
+			v.literal("waiting"),
+			v.literal("making"),
+			v.literal("ready"),
+			v.literal("failed"),
+			v.literal("refused")
+		),
+		// What ElevenLabs returned. The title is theirs, or the description's
+		// first words when none came back.
+		title: v.optional(v.string()),
+	})
+		.index("by_emotionalProfileId_and_requestedAt", [
+			"emotionalProfileId",
+			"requestedAt",
+		])
+		.index("by_emotionalProfileId_and_state", ["emotionalProfileId", "state"])
+		.index("by_emotionalProfileId_and_requestId", [
+			"emotionalProfileId",
+			"requestId",
+		])
+		// The queue (#1002): the pieces making now, and those waiting, oldest
+		// first; the sweep reads both by when they started or were asked for.
+		.index("by_state_and_makingAt", ["state", "makingAt"])
+		.index("by_state_and_requestedAt", ["state", "requestedAt"]),
 
 	// ===========================================================
 	// 3. PREFERENCES

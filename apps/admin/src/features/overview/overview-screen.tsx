@@ -1,5 +1,6 @@
 "use client";
 
+import { api } from "@xolace/backend/api";
 import { Badge } from "@xolace/ui/components/badge";
 import { buttonVariants } from "@xolace/ui/components/button";
 import {
@@ -20,6 +21,7 @@ import {
 	ItemTitle,
 } from "@xolace/ui/components/item";
 import { cn } from "@xolace/ui/lib/utils";
+import { useConvexAuth, useQuery } from "convex/react";
 import {
 	AudioLinesIcon,
 	BellRingIcon,
@@ -31,6 +33,7 @@ import {
 	HourglassIcon,
 	LibraryBigIcon,
 	type LucideIcon,
+	MusicIcon,
 	OctagonAlertIcon,
 	PlusIcon,
 	ShieldAlertIcon,
@@ -48,6 +51,7 @@ import { RunStateBadge } from "@/features/imports/imports-screen";
 import { runLabel, TARGET_LABEL } from "@/features/imports/types";
 import { useLibrary } from "@/features/library/library-provider";
 import { formatDate } from "@/features/library/types";
+import { makeAttention } from "@/features/make/make-model";
 import {
 	PageHeader,
 	PageHeaderActions,
@@ -70,6 +74,7 @@ const KIND_STYLE: Record<AttentionKind, { icon: LucideIcon; tone: string }> = {
 	consent: { icon: HandshakeIcon, tone: "bg-ember-soft text-ember-text" },
 	failed: { icon: OctagonAlertIcon, tone: "bg-coral-soft text-coral-text" },
 	hub: { icon: EyeOffIcon, tone: "bg-sky-soft text-sky-text" },
+	make: { icon: MusicIcon, tone: "bg-coral-soft text-coral-text" },
 	permission: { icon: HourglassIcon, tone: "bg-ember-soft text-ember-text" },
 	safety: { icon: ShieldAlertIcon, tone: "bg-ember-soft text-ember-text" },
 	stale: { icon: ClockAlertIcon, tone: "bg-ember-soft text-ember-text" },
@@ -85,14 +90,23 @@ export function OverviewScreen() {
 		state: { runs },
 	} = useImports();
 	const { entries, hubs, sources } = library.state;
-	const attention = needsAttention({
-		entries,
-		hubs,
-		now: library.meta.now,
-		runs,
-		sources,
-		tracks,
-	});
+	// Skipped until Convex has the Clerk token (see LibraryProvider).
+	const { isAuthenticated } = useConvexAuth();
+	const make = useQuery(
+		api.admin.makeSettings.get,
+		isAuthenticated ? {} : "skip"
+	);
+	const attention = [
+		...(make ? makeAttention(make) : []),
+		...needsAttention({
+			entries,
+			hubs,
+			now: library.meta.now,
+			runs,
+			sources,
+			tracks,
+		}),
+	];
 	const live = <T extends { status: string }>(items: readonly T[]) =>
 		items.filter((item) => item.status === "live").length;
 
@@ -116,7 +130,8 @@ export function OverviewScreen() {
 					</PageHeaderActions>
 				</PageHeaderHeading>
 				<PageHeaderDescription>
-					What needs someone across Library and Audio, and the latest imports.
+					What needs someone across Library, Audio and Make, and the latest
+					imports.
 				</PageHeaderDescription>
 			</PageHeader>
 
