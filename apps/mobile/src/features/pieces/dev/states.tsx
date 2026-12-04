@@ -1,9 +1,27 @@
+import type { ComponentProps } from "react";
 import type { DevState } from "@/dev/dev-state";
 import { ComposerScreen } from "../composer-screen";
 import { PIECES_COPY as C } from "../copy";
 import { PiecesScreen } from "../pieces-screen";
 import { FixturePieces } from "./fixture-pieces";
-import { FAILED, MADE, ONE_ON_ITS_WAY, REFUSED, WAITING } from "./fixtures";
+import {
+	FAILED,
+	FAILED_SUNG,
+	LYRICS,
+	MADE,
+	ONE_ON_ITS_WAY,
+	REFUSED,
+	WAITING,
+} from "./fixtures";
+
+/** The composer on fixtures. */
+const OnComposer = (
+	props: Omit<ComponentProps<typeof FixturePieces>, "children">
+) => (
+	<FixturePieces {...props}>
+		<ComposerScreen />
+	</FixturePieces>
+);
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -27,122 +45,123 @@ export const devStates: readonly DevState[] = [
 	},
 	{
 		id: "composer",
-		Screen: () => (
-			<FixturePieces pieces={MADE}>
-				<ComposerScreen />
-			</FixturePieces>
-		),
+		Screen: () => <OnComposer pieces={MADE} />,
 		title: "Composer: two ready, 1,200 credits",
 	},
 	{
 		id: "composer-busy",
-		Screen: () => (
-			<FixturePieces pieces={[WAITING, ...MADE]}>
-				<ComposerScreen />
-			</FixturePieces>
-		),
+		Screen: () => <OnComposer pieces={[WAITING, ...MADE]} />,
 		title: "Composer: one piece at a time",
 	},
 	{
 		id: "composer-short",
-		Screen: () => (
-			<FixturePieces pieces={MADE} total={80}>
-				<ComposerScreen />
-			</FixturePieces>
-		),
+		Screen: () => <OnComposer pieces={MADE} total={80} />,
 		title: "Composer: short of credits",
 	},
 	{
 		id: "composer-limit",
-		Screen: () => (
-			<FixturePieces notice={C.limit} pieces={MADE}>
-				<ComposerScreen />
-			</FixturePieces>
-		),
+		Screen: () => <OnComposer notice={C.limit} pieces={MADE} />,
 		title: "Composer: ten pieces today",
 	},
 	{
 		id: "composer-checks-spent",
-		Screen: () => (
-			<FixturePieces notice={C.checksSpent} pieces={MADE}>
-				<ComposerScreen />
-			</FixturePieces>
-		),
+		Screen: () => <OnComposer notice={C.checksSpent} pieces={MADE} />,
 		title: "Composer: thirty words checks today",
 	},
 	{
 		id: "composer-paused",
 		Screen: () => (
-			<FixturePieces paused pieces={MADE} words="soft rain on a window">
-				<ComposerScreen />
-			</FixturePieces>
+			<OnComposer paused pieces={MADE} words="soft rain on a window" />
 		),
 		title: "Composer: Make paused by staff",
 	},
 	{
 		id: "composer-price-changed",
 		Screen: () => (
-			<FixturePieces
+			<OnComposer
 				notice={C.priceChanged(120)}
 				pieces={MADE}
 				quoted={{ lengthS: 60, price: 120 }}
-			>
-				<ComposerScreen />
-			</FixturePieces>
+			/>
 		),
 		title: "Composer: the price changed",
 	},
 	{
 		id: "composer-failed",
-		Screen: () => (
-			<FixturePieces pieces={[FAILED, ...MADE]}>
-				<ComposerScreen />
-			</FixturePieces>
-		),
+		Screen: () => <OnComposer pieces={[FAILED, ...MADE]} />,
 		title: "Composer: a piece that didn't come through",
 	},
 	{
 		id: "composer-refused",
-		Screen: () => (
-			<FixturePieces pieces={[REFUSED, ...MADE]}>
-				<ComposerScreen />
-			</FixturePieces>
-		),
+		Screen: () => <OnComposer pieces={[REFUSED, ...MADE]} />,
 		title: "Composer: words our music partner turned away",
 	},
 	{
 		id: "composer-words-refused",
 		Screen: () => (
-			<FixturePieces
+			<OnComposer
 				notice={C.refused}
 				pieces={MADE}
 				words="Words Xolace won't make a piece from"
-			>
-				<ComposerScreen />
-			</FixturePieces>
+			/>
 		),
 		title: "Composer: words Xolace won't make a piece from",
 	},
 	{
 		id: "composer-unavailable",
 		Screen: () => (
-			<FixturePieces
+			<OnComposer
 				notice={C.unavailable}
 				pieces={MADE}
 				words="A slow cello under city rain"
-			>
-				<ComposerScreen />
-			</FixturePieces>
+			/>
 		),
 		title: "Composer: the words couldn't be checked",
 	},
 	{
 		id: "composer-crisis",
 		Screen: () => (
-			<FixturePieces care pieces={MADE} words="Words that sound really heavy">
-				<ComposerScreen />
-			</FixturePieces>
+			<OnComposer care pieces={MADE} words="Words that sound really heavy" />
 		),
 		title: "Composer: the care sheet",
+	},
+	{
+		id: "composer-lyrics",
+		Screen: () => (
+			<OnComposer
+				lyrics={LYRICS}
+				pieces={MADE}
+				words="Warm acoustic guitar, gentle and hopeful"
+			/>
+		),
+		title: "Composer: Lyrics on, with the maker's lyrics",
+	},
+	{
+		id: "composer-drafting",
+		Screen: () => (
+			<OnComposer
+				drafting
+				lyrics=""
+				pieces={MADE}
+				words="Warm acoustic guitar, gentle and hopeful"
+			/>
+		),
+		title: "Composer: Draft for me on its way",
+	},
+	{
+		id: "composer-draft-kept",
+		Screen: () => (
+			<OnComposer
+				notice={C.draft.kept}
+				pieces={MADE}
+				words="A slow cello under city rain"
+			/>
+		),
+		title: "Composer: Draft for me didn't come back",
+	},
+	{
+		id: "composer-failed-sung",
+		Screen: () => <OnComposer pieces={[FAILED_SUNG, ...MADE]} />,
+		title: "Composer: a sung piece that didn't come through",
 	},
 ];

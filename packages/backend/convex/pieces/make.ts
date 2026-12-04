@@ -18,14 +18,17 @@ import { requireAuth } from "../lib/auth";
 import {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LENGTHS_S,
+	PIECE_LYRICS_MAX_CHARS,
 	piecePrice,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
 import { PIECES_PER_DAY, piecesToday, spendWordsCheck } from "./limits";
 import { countPiece, makePause } from "./pause";
-import { PIECE_MODEL_ID } from "./provider";
+import { PIECE_MODEL_ID, sectionsLyrics } from "./prompt";
 import { startNext } from "./queue";
 import { countRefusal } from "./refusals";
+import { sectionsWords, validSections } from "./sections";
+import { pieceSectionsValidator } from "./validators";
 
 /**
  * What a generate did. `started`: the piece is held and on its way (a
@@ -190,8 +193,14 @@ export const turnAway = internalMutation({
  * there is no cancel.
  */
 export const hold = internalMutation({
-	args: { ...tapArgs, description: v.string() },
-	handler: async (ctx, { description, ...tap }) => {
+	args: {
+		...tapArgs,
+		description: v.string(),
+		lyrics: v.optional(v.string()),
+		madeFrom: v.optional(v.id("pieces")),
+		sections: v.optional(pieceSectionsValidator),
+	},
+	handler: async (ctx, { description, lyrics, madeFrom, sections, ...tap }) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 		const answer = await answerBefore(ctx, profile, tap, now);
@@ -203,12 +212,20 @@ export const hold = internalMutation({
 		if (total < price) {
 			return { outcome: "short" as const, price, total };
 		}
+		// Make again's link back (#1007), only to the maker's own piece.
+		const earlier = madeFrom && (await ctx.db.get("pieces", madeFrom));
 		const pieceId = await ctx.db.insert("pieces", {
 			description,
 			emotionalProfileId: profile._id,
-			instrumental: true,
+			// A piece with lyrics is sung; without, an instrumental (#1000).
+			instrumental: lyrics === undefined,
 			lengthS: tap.lengthS,
+			...(lyrics !== undefined && { lyrics }),
+			...(earlier?.emotionalProfileId === profile._id && {
+				madeFrom: earlier._id,
+			}),
 			modelId: PIECE_MODEL_ID,
+			...(sections && { sections }),
 			origin: "make",
 			price,
 			requestedAt: now,
@@ -233,19 +250,37 @@ export const hold = internalMutation({
 
 /**
  * Checks, in order: who's asking, a repeated tap, Make paused (#1003),
- * another piece making, today's pieces (#1002), the price shown, the balance, then the words (#999). Only words that pass
- * are held.
+ * another piece making, today's pieces (#1002), the price shown, the
+ * balance, then the words (#999): the description and the lyrics together
+ * (#1000), or with a section plan (#1001) the description and every word
+ * of the plan. Only words that pass are held. Blank or no lyrics make an
+ * instrumental; with a plan, the lines in its sections are the lyrics, and
+ * a plan with none is an instrumental. The plan is stored with the piece.
+ * "Make again" (#1007) is a generate like any other, at the full price and
+ * through every check; `madeFrom` names the piece it started from.
  */
 export const generate = action({
-	args: { ...tapArgs, description: v.string() },
+	args: {
+		...tapArgs,
+		description: v.string(),
+		lyrics: v.optional(v.string()),
+		madeFrom: v.optional(v.id("pieces")),
+		sections: v.optional(pieceSectionsValidator),
+	},
 	handler: async (
 		ctx,
-		{ description: words, ...tap }
+		{ description: words, lyrics: sung, madeFrom, sections, ...tap }
 	): Promise<GenerateResult> => {
 		const description = words.trim();
+		// With a section plan, the lyrics are its lines (#1001).
+		const lyrics = sections
+			? sectionsLyrics(sections)
+			: sung?.trim() || undefined;
 		if (
+			(sections && !validSections(sections)) ||
 			!description ||
 			description.length > PIECE_DESCRIPTION_MAX_CHARS ||
+			(lyrics?.length ?? 0) > PIECE_LYRICS_MAX_CHARS ||
 			!(PIECE_LENGTHS_S as readonly number[]).includes(tap.lengthS)
 		) {
 			throw new ConvexError({
@@ -257,7 +292,12 @@ export const generate = action({
 		if (answer) {
 			return answer;
 		}
-		const check = await checkPieceWords([description]);
+		// Every word ElevenLabs will get: a plan's names, styles and lines too.
+		const check = await checkPieceWords([
+			description,
+			...(sections ? [sectionsWords(sections)] : []),
+			...(!sections && lyrics ? [lyrics] : []),
+		]);
 		if (check.kind !== "pass") {
 			await ctx.runMutation(internal.pieces.make.turnAway, {
 				kind: check.kind,
@@ -268,6 +308,9 @@ export const generate = action({
 		return await ctx.runMutation(internal.pieces.make.hold, {
 			...tap,
 			description,
+			lyrics,
+			madeFrom,
+			sections,
 		});
 	},
 	returns: generateResult,

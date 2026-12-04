@@ -14,7 +14,7 @@ export const PRIVACY_POLICY: LegalDocument = {
 			heading: "What We Collect",
 		},
 		{
-			body: "Your emotional input is processed by Anthropic (Claude) to generate reflections. This data is transmitted securely and is not used to train AI models. Content is also automatically screened for safety signals to detect potential crisis situations. Voice features use ElevenLabs for voice audio generation and speech transcription: when you speak to Xolace, your recorded audio is sent to ElevenLabs to be transcribed and is never stored.",
+			body: "Your emotional input is processed by Anthropic (Claude) to generate reflections. This data is transmitted securely and is not used to train AI models. Content is also automatically screened for safety signals to detect potential crisis situations. Voice features use ElevenLabs for voice audio generation and speech transcription: when you speak to Xolace, your recorded audio is sent to ElevenLabs to be transcribed and is never stored. When you make a piece of music, its description and any lyrics go to ElevenLabs, our music partner, to make it. If you ask Xolace to draft a description or lyrics, your words are sent to Anthropic (Claude) to write the draft, and nothing is kept unless you make the piece.",
 			heading: "AI Processing",
 		},
 		{
@@ -26,7 +26,7 @@ export const PRIVACY_POLICY: LegalDocument = {
 			heading: "Crash & Error Monitoring",
 		},
 		{
-			body: "We use the following sub-processors to operate the service: Anthropic (AI reflection generation), Convex (database and backend infrastructure), Clerk (authentication), ElevenLabs (voice audio generation and speech transcription), PostHog (product analytics), Sentry (crash and error monitoring), and Apple / Google (sign-in). Each processes only the data necessary for their function.",
+			body: "We use the following sub-processors to operate the service: Anthropic (AI reflection generation), Convex (database and backend infrastructure), Clerk (authentication), ElevenLabs (voice audio generation, speech transcription and music generation), PostHog (product analytics), Sentry (crash and error monitoring), and Apple / Google (sign-in). Each processes only the data necessary for their function.",
 			heading: "Third-Party Services",
 		},
 		{

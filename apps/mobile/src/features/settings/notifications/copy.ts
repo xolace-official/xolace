@@ -34,6 +34,10 @@ export const NOTIFY_COPY = {
 	lettersRow: "Letters",
 	notAfter: "Not after",
 	notBefore: "Not before",
+	pieces: "Pieces",
+	piecesNote:
+		"One line when a piece you made is ready, with its title, or when one didn’t come through. Never its lyrics. It comes as soon as the piece does, quiet hours or not.",
+	piecesRow: "Pieces",
 	quiet: "Quiet hours",
 	quietNote: (after: string, before: string) =>
 		`No reminders between ${after} and ${before}. One that’s due waits until morning.`,

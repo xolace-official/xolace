@@ -8,4 +8,7 @@ export const playerScreens: readonly RootScreen[] = [
 			presentation: "transparentModal",
 		}),
 	},
+	// #1006: a ready piece in the full-screen player, pushed: zoomed from its
+	// card's cover on iOS 18+, an ordinary push with Reduce Motion or earlier.
+	{ name: "pieces/[id]", options: { headerShown: false } },
 ];

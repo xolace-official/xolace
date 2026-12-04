@@ -31,14 +31,19 @@ export function DeleteSheetProvider({
 export function DeleteSheetData({
 	kind,
 	onDataWiped,
+	onAccountDeleted,
 	children,
 }: {
 	kind: SheetKind;
 	onDataWiped: () => Promise<void>;
+	/** What this device kept of the account goes once deletion is asked for. */
+	onAccountDeleted: () => void;
 	children: ReactNode;
 }) {
 	return (
-		<DeleteSheetProvider value={useDeleteSheet(kind, onDataWiped)}>
+		<DeleteSheetProvider
+			value={useDeleteSheet(kind, { onAccountDeleted, onDataWiped })}
+		>
 			{children}
 		</DeleteSheetProvider>
 	);

@@ -1,4 +1,5 @@
 export const ERROR_CODES = {
+	invalidPieceTitle: "invalid_piece_title",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
 	safeguardRejected: "content_policy_violation",
@@ -86,6 +87,118 @@ export const piecePrice = (lengthS: number): number =>
 	Math.round((lengthS * PIECE_CREDITS_PER_MINUTE) / SECONDS_PER_MINUTE);
 /** A piece's description, at its longest after trimming (#997). */
 export const PIECE_DESCRIPTION_MAX_CHARS = 1000;
+/**
+ * A piece's lyrics, at their longest after trimming (#1000): room for a
+ * 3-minute song's verses and choruses. May only grow: a shipped build
+ * caps its field at the value it was built with.
+ */
+export const PIECE_LYRICS_MAX_CHARS = 3000;
+/**
+ * A piece's title as its maker renames it (#1007), at its longest after
+ * trimming. May only grow: a shipped build caps its field at this value.
+ */
+export const PIECE_TITLE_MAX_CHARS = 60;
+/**
+ * The pushes telling a maker a piece is ready or didn't come through
+ * (#1005), as their `data.type`: the app suppresses them in the foreground
+ * and opens the thread on a tap. Only append: a shipped build knows the
+ * ones it was built with, and sends any other tap home.
+ */
+export const PIECE_NOTICE_TYPES = ["piece_ready", "piece_failed"] as const;
+export type PieceNoticeType = (typeof PIECE_NOTICE_TYPES)[number];
+/**
+ * A maker's section plan (#1001), within ElevenLabs' composition-plan
+ * limits (30 chunks of 3–120 s, 30 lines of 200 characters each, styles in
+ * English). Eight sections still fit a 30 s piece at 3 s each. Each may
+ * only grow: a shipped build caps its sheet at the values it was built with.
+ */
+export const PIECE_SECTIONS_MAX = 8;
+/** How long a section is next to the others: 1 (shortest) to 4. */
+export const PIECE_SECTION_WEIGHT_MAX = 4;
+export const PIECE_SECTION_NAME_MAX_CHARS = 40;
+/** Styles for the whole piece, and for one section. */
+export const PIECE_STYLES_MAX = 8;
+export const PIECE_SECTION_STYLES_MAX = 5;
+export const PIECE_STYLE_MAX_CHARS = 60;
+/** One section's lines, and one line's length (ElevenLabs' own limit). */
+export const PIECE_SECTION_LINES_MAX = 16;
+export const PIECE_LINE_MAX_CHARS = 200;
+/** ElevenLabs' bounds on one section of a plan, in ms. */
+const SECTION_MIN_MS = 3000;
+const SECTION_MAX_MS = 120_000;
+
+const clampSection = (ms: number) =>
+	Math.min(SECTION_MAX_MS, Math.max(SECTION_MIN_MS, ms));
+
+/**
+ * Section lengths in the given shares that add up to `targetMs` exactly,
+ * each within ElevenLabs' 3–120 s; undefined when they can't. The server
+ * fits a plan with it and the Sections sheet shows each section's time
+ * with it, so the times shown are the times made, to within a few ms.
+ */
+export function fitSectionMs(
+	shares: readonly number[],
+	targetMs: number
+): number[] | undefined {
+	const sum = shares.reduce((a, b) => a + b, 0);
+	if (shares.length === 0 || !(sum > 0)) {
+		return;
+	}
+	const fitted = shares.map((s) =>
+		clampSection(Math.floor((s * targetMs) / sum))
+	);
+	let left = targetMs - fitted.reduce((a, b) => a + b, 0);
+	// From the last section back, each takes what it can of the difference.
+	for (let i = fitted.length - 1; i >= 0 && left !== 0; i--) {
+		const next = clampSection(fitted[i] + left);
+		left -= next - fitted[i];
+		fitted[i] = next;
+	}
+	return left === 0 ? fitted : undefined;
+}
+/**
+ * How many chunks each section is made in (#1001): one, or more when its
+ * share of `targetMs` is past ElevenLabs' 120 s, each with the part's name
+ * and styles. So any plan the Sections sheet allows fills any length, one
+ * part on a 3 min piece included.
+ */
+export function sectionSplits(
+	shares: readonly number[],
+	targetMs: number
+): number[] {
+	const sum = shares.reduce((a, b) => a + b, 0);
+	return shares.map((s) =>
+		sum > 0 ? Math.max(1, Math.ceil((s * targetMs) / sum / SECTION_MAX_MS)) : 1
+	);
+}
+
+/**
+ * Each section's whole time in `targetMs`, as it will be made in the chunks
+ * `sectionSplits` gives it; undefined when they can't fit. What the
+ * Sections sheet shows.
+ */
+export function sectionMs(
+	shares: readonly number[],
+	targetMs: number
+): number[] | undefined {
+	const splits = sectionSplits(shares, targetMs);
+	const fitted = fitSectionMs(
+		shares.flatMap((s, i) =>
+			Array.from({ length: splits[i] }, () => s / splits[i])
+		),
+		targetMs
+	);
+	if (!fitted) {
+		return;
+	}
+	let at = 0;
+	return splits.map((n) => {
+		const ms = fitted.slice(at, at + n).reduce((a, b) => a + b, 0);
+		at += n;
+		return ms;
+	});
+}
+
 /**
  * The most one goodwill grant can give (#971): 60 talk minutes, the biggest
  * credit pack. More needs a second grant with its own reason. Admin only.

@@ -61,7 +61,7 @@ Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
   still as tokens in `global.css`. Today's sky is the hour's,
   not the theme's, and its gradient stops stay strings in `features/today/sky/` because
   worklets interpolate them. A piece's cover is tinted by a hue from its id, so its stops
-  are computed `hsl()` strings (`coverColors` in `features/pieces/pieces-model.ts`); only
+  are computed `hsl()` strings (`coverColors` in `src/lib/piece-cover.ts`, drawn by the kit's `PieceArt` for the cards and the player); only
   its ink is a token. Connect's art is content a person or the brand wears, the
   same in every theme. First run's colours are `first-run-*` tokens too; only the
   colours a worklet mixes per frame stay RGB triplets, in `features/first-run/first-run-palette.ts`.

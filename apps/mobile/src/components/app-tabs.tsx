@@ -6,6 +6,8 @@ import {
 import { useThemeColor } from "heroui-native";
 import { View } from "react-native";
 import { TABS } from "@/features/navigation/tabs";
+import { useMakeTabIcon } from "@/features/pieces/notice/use-make-tab-icon";
+import { usePiecesDot } from "@/features/pieces/notice/use-notice";
 import { MiniPlayerAccessory } from "@/features/player/now-playing/mini-player-accessory";
 import { MiniPlayerOverlay } from "@/features/player/now-playing/mini-player-overlay";
 import { useYouTabIcon } from "@/features/you/avatar/use-you-tab-icon";
@@ -20,23 +22,31 @@ const SCREEN_LISTENERS = {
 };
 
 /**
- * The avatar over a tab's own icon. Android keeps the Material glyph: there `md` wins over
- * `src`. No `sf`, since on iOS `sf` would win over the avatar.
+ * A drawn image over a tab's own icon (You's avatar, Make's plus with its
+ * dot). Android keeps the Material glyph: there `md` wins over `src`. No
+ * `sf`, since on iOS `sf` would win over the image.
  */
-function withAvatar(
+function withImage(
 	icon: NativeTabsTriggerIconProps,
-	avatar: NativeTabsTriggerIconProps
+	image: NativeTabsTriggerIconProps | null
 ): NativeTabsTriggerIconProps {
-	return "md" in icon && icon.md ? { ...avatar, md: icon.md } : avatar;
+	if (!image) {
+		return icon;
+	}
+	return "md" in icon && icon.md ? { ...image, md: icon.md } : image;
 }
 
 export default function AppTabs() {
 	const accent = useThemeColor("accent");
 	const background = useThemeColor("background");
 	const unread = useUnreadBadge();
+	const piecesDot = usePiecesDot();
 	const showPlayer = useMiniPlayerShown();
 	const avatarIcon = useYouTabIcon();
 	const glass = isLiquidGlassAvailable();
+	// On iOS 26 Make is a glass button that clips the system badge, so the
+	// dot is drawn inside its icon there instead.
+	const makeIcon = useMakeTabIcon(glass && piecesDot);
 
 	return (
 		<View className="flex-1">
@@ -61,9 +71,12 @@ export default function AppTabs() {
 						testID={`tab-${tab.name}`}
 					>
 						<NativeTabs.Trigger.Icon
-							{...(tab.avatar && avatarIcon
-								? withAvatar(tab.icon, avatarIcon)
-								: tab.icon)}
+							{...withImage(
+								tab.icon,
+								(tab.avatar && avatarIcon) ||
+									(tab.badge === "pieces" && makeIcon) ||
+									null
+							)}
 						/>
 						<NativeTabs.Trigger.Label>{tab.label}</NativeTabs.Trigger.Label>
 						{tab.badge === "unread" && (
@@ -71,6 +84,11 @@ export default function AppTabs() {
 							<NativeTabs.Trigger.Badge hidden={!unread}>
 								{unread ? String(unread) : undefined}
 							</NativeTabs.Trigger.Badge>
+						)}
+						{tab.badge === "pieces" && (
+							// No children: a dot, not a count. Not on iOS 26's glass button,
+							// which cuts it off: `makeIcon` carries the dot there.
+							<NativeTabs.Trigger.Badge hidden={!piecesDot || glass} />
 						)}
 					</NativeTabs.Trigger>
 				))}

@@ -6,12 +6,10 @@
  * the caller can't tell which answered.
  */
 import { fakeCompose } from "./fakeMusic";
-import { fitPlan, type Plan } from "./plan";
+import { composeBody, PIECE_MODEL_ID, type PieceAsk, planBody } from "./prompt";
 import { PieceRefused, refusalOf } from "./refusal";
-import type { SongMetadata } from "./validators";
+import type { SongMetadata, WordTimestamp } from "./validators";
 
-/** Always sent: the API still defaults to `music_v1`, removed 2027-01-31. */
-export const PIECE_MODEL_ID = "music_v2_5";
 /** ElevenLabs' default for v2 models, named so a stored MP3's format is known. */
 const OUTPUT_FORMAT = "mp3_48000_192";
 const BITS_PER_KBIT = 1000;
@@ -46,11 +44,8 @@ export const isTimeout = (err: unknown) =>
 	"name" in err &&
 	(err.name === "TimeoutError" || err.name === "AbortError");
 
-export type ComposeRequest = {
-	prompt: string;
-	lengthS: number;
-	instrumental: boolean;
-};
+/** What the maker asked for (#1000): the prompt builder makes the request from it. */
+export type ComposeRequest = PieceAsk;
 
 export type Composed = {
 	/** The MP3, byte for byte as it came: never re-encoded. */
@@ -62,6 +57,8 @@ export type Composed = {
 	/** The composition plan used, as JSON. */
 	compositionPlan?: string;
 	peaks?: number[];
+	/** Each sung word's timing; only a piece with lyrics has them. */
+	wordTimestamps?: WordTimestamp[];
 	c2pa: boolean;
 };
 
@@ -86,22 +83,14 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	if (!apiKey) {
 		throw new Error("[pieces] ELEVENLABS_MUSIC_API_KEY not set");
 	}
-	const lengthMs = req.lengthS * MS_PER_S;
-	const plan = await planFor(req, lengthMs, apiKey);
+	// A maker's section plan is composed as it is (#1001): no plan to ask for.
+	const plan = req.sections ? undefined : await planFor(req, apiKey);
 	const res = await post(
 		`${API}/detailed?output_format=${OUTPUT_FORMAT}`,
 		{
-			model_id: PIECE_MODEL_ID,
+			...composeBody(req, plan),
 			sign_with_c2pa: SIGN_WITH_C2PA,
 			with_waveform_visual: true,
-			// A plan can't go with a prompt, a length or force_instrumental.
-			...(plan
-				? { composition_plan: plan }
-				: {
-						force_instrumental: req.instrumental,
-						music_length_ms: lengthMs,
-						prompt: req.prompt,
-					}),
 		},
 		apiKey,
 		COMPOSE_TIMEOUT_MS
@@ -136,6 +125,7 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 		requestId:
 			res.headers.get("song-id") ?? res.headers.get("request-id") ?? undefined,
 		songMetadata: songMetadataOf(json.song_metadata),
+		wordTimestamps: wordTimestampsOf(json.words_timestamps),
 	};
 }
 
@@ -148,25 +138,16 @@ const post = (url: string, body: unknown, apiKey: string, timeoutMs: number) =>
 	});
 
 /**
- * ElevenLabs' plan for the piece (free, but rate limited), fitted to the
- * length paid for. Undefined when none comes or it can't be fitted: the
- * piece is then composed from the prompt, as long as ElevenLabs makes it.
- * Words it refuses throw `PieceRefused` (#999): composing them would only
- * be refused again.
+ * ElevenLabs' plan for the piece (free, but rate limited), as it came: the
+ * prompt builder fits it to the length paid for, or composes from the
+ * prompt when it can't. Undefined when none comes. Words it refuses throw
+ * `PieceRefused` (#999): composing them would only be refused again.
  */
-async function planFor(
-	req: ComposeRequest,
-	lengthMs: number,
-	apiKey: string
-): Promise<Plan | undefined> {
+async function planFor(req: ComposeRequest, apiKey: string): Promise<unknown> {
 	try {
 		const res = await post(
 			`${API}/plan`,
-			{
-				model_id: PIECE_MODEL_ID,
-				music_length_ms: lengthMs,
-				prompt: req.prompt,
-			},
+			planBody(req),
 			apiKey,
 			PLAN_TIMEOUT_MS
 		);
@@ -178,11 +159,7 @@ async function planFor(
 			console.warn(`[pieces] ElevenLabs plan failed: ${res.status}`);
 			return;
 		}
-		const plan = fitPlan(await res.json(), lengthMs, req.instrumental);
-		if (!plan) {
-			console.warn("[pieces] ElevenLabs plan couldn't be fitted");
-		}
-		return plan;
+		return await res.json();
 	} catch (err) {
 		if (err instanceof PieceRefused) {
 			throw err;
@@ -195,6 +172,7 @@ type DetailedJson = {
 	composition_plan?: unknown;
 	song_metadata?: unknown;
 	waveform_visual?: unknown;
+	words_timestamps?: unknown;
 };
 
 /**
@@ -282,4 +260,25 @@ function peaksOf(value: unknown): number[] | undefined {
 		const peak = Math.max(...bin.map((n) => Math.abs(n)));
 		return Math.min(1, peak / WAVEFORM_FULL_SCALE);
 	});
+}
+
+/**
+ * `words_timestamps` (`[{ word, start_ms, end_ms }]`, probed 2026-12-04) as
+ * the piece keeps them; an item it can't read is dropped, and none at all
+ * is undefined.
+ */
+export function wordTimestampsOf(value: unknown): WordTimestamp[] | undefined {
+	if (!Array.isArray(value)) {
+		return;
+	}
+	const words = value.flatMap((item): WordTimestamp[] => {
+		const w = typeof item === "object" && item !== null ? item : {};
+		const { word, start_ms, end_ms } = w as Record<string, unknown>;
+		return typeof word === "string" &&
+			typeof start_ms === "number" &&
+			typeof end_ms === "number"
+			? [{ endMs: end_ms, startMs: start_ms, word }]
+			: [];
+	});
+	return words.length > 0 ? words : undefined;
 }

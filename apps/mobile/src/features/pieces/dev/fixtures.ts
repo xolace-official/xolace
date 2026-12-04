@@ -14,6 +14,7 @@ const piece = (
 ): Piece => ({
 	_id: id as Id<"pieces">,
 	durationMs: undefined,
+	instrumental: true,
 	lengthS: 60,
 	peaks: undefined,
 	price: 100,
@@ -25,6 +26,8 @@ const piece = (
 const READY: Piece = piece("k17fixtureready01", {
 	description: "Soft rain on a window, slow piano, late at night",
 	durationMs: 60_000,
+	// Not played yet (#1005): its card says "New".
+	isNew: true,
 	peaks: PEAKS,
 	requestedAt: NOW - 30 * MIN,
 	state: "ready",
@@ -34,6 +37,8 @@ const READY: Piece = piece("k17fixtureready01", {
 const OLDER: Piece = piece("j9fixtureolder002", {
 	description: "Warm morning light, acoustic guitar, unhurried",
 	durationMs: 120_000,
+	// Sung (#1000): its card says "With lyrics".
+	instrumental: false,
 	lengthS: 120,
 	peaks: PEAKS.toReversed(),
 	price: 200,
@@ -76,4 +81,16 @@ export const REFUSED: RefusedPiece = {
 	},
 	requestedAt: NOW - 3 * MIN,
 	state: "refused",
+};
+
+/** Lyrics the maker wrote (#1000). */
+export const LYRICS =
+	"Morning finds the window first\nLight comes in before I do\n\nI don't have to have it figured\nJust to let the day come through";
+
+/** A sung piece that didn't come through (#1000): Use these words puts its lyrics back too. */
+export const FAILED_SUNG: FailedPiece = {
+	...FAILED,
+	_id: "f6fixturefailsung06" as Id<"pieces">,
+	description: "Warm acoustic guitar, gentle and hopeful",
+	lyrics: LYRICS,
 };

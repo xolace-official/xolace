@@ -52,3 +52,39 @@ export const pieceRefusalValidator = v.object({
 });
 
 export type PieceRefusal = Infer<typeof pieceRefusalValidator>;
+
+/**
+ * One sung word and when it is sung, in ms, as ElevenLabs timed it (#1000):
+ * the player's lyrics follow these. Only a piece with lyrics has them.
+ */
+export const wordTimestampValidator = v.object({
+	endMs: v.number(),
+	startMs: v.number(),
+	word: v.string(),
+});
+
+export type WordTimestamp = Infer<typeof wordTimestampValidator>;
+
+/**
+ * One part of a maker's section plan (#1001): its name, how long it is
+ * next to the others (1–4), its styles, and the lines sung in it (none for
+ * a part without words).
+ */
+export const pieceSectionValidator = v.object({
+	lines: v.optional(v.string()),
+	name: v.string(),
+	styles: v.array(v.string()),
+	weight: v.number(),
+});
+
+/**
+ * A maker's section plan (#1001): styles for the whole piece, then its
+ * parts in order. Xolace drafts it; the maker shapes it. `pieces/prompt.ts`
+ * turns it into the composition plan ElevenLabs is sent.
+ */
+export const pieceSectionsValidator = v.object({
+	sections: v.array(pieceSectionValidator),
+	styles: v.array(v.string()),
+});
+
+export type PieceSections = Infer<typeof pieceSectionsValidator>;

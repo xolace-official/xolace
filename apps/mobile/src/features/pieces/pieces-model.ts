@@ -1,6 +1,7 @@
 import {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LENGTHS_S,
+	PIECE_LYRICS_MAX_CHARS,
 	type PieceLengthS,
 	piecePrice,
 } from "@xolace/backend/shared";
@@ -9,6 +10,7 @@ import { PIECES_COPY as C } from "./copy";
 export {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LENGTHS_S,
+	PIECE_LYRICS_MAX_CHARS,
 	type PieceLengthS,
 	piecePrice,
 };
@@ -16,7 +18,6 @@ export {
 export type PieceState = "waiting" | "making" | "ready" | "failed" | "refused";
 
 const SECONDS_PER_MINUTE = 60;
-const HUE_TURN = 360;
 /** The lowest a bar is drawn, so a quiet moment still shows. */
 const MIN_BAR = 0.12;
 /** A waveform before the piece has peaks of its own. */
@@ -103,6 +104,11 @@ export type Draft = {
 	quoted?: Quote | null;
 	/** Staff paused Make (#1003). */
 	paused?: boolean;
+	/** The maker's lyrics, sent only with Lyrics on (#1000). */
+	lyrics?: string;
+	lyricsOn?: boolean;
+	/** Draft for me is writing into the fields (#1000). */
+	drafting?: boolean;
 };
 
 export function canMake({
@@ -113,42 +119,34 @@ export function canMake({
 	sending,
 	quoted = null,
 	paused = false,
+	lyrics = "",
+	lyricsOn = false,
+	drafting = false,
 }: Draft) {
 	const words = description.trim();
+	const sung = lyrics.trim();
 	return (
 		words.length > 0 &&
 		words.length <= PIECE_DESCRIPTION_MAX_CHARS &&
+		// With Lyrics on, there are lyrics to sing (#1000).
+		(!lyricsOn || (sung.length > 0 && sung.length <= PIECE_LYRICS_MAX_CHARS)) &&
 		total !== undefined &&
 		priceToSend(lengthS, quoted) <= total &&
 		!busy &&
 		!sending &&
+		!drafting &&
 		!paused
 	);
-}
-
-/** A piece's cover hue, 0–359, from its id: stable, and spread between pieces (FNV-1a). */
-export function coverHue(id: string): number {
-	let h = 0x81_1c_9d_c5;
-	for (const c of id) {
-		h ^= c.charCodeAt(0);
-		h = Math.imul(h, 0x01_00_01_93);
-	}
-	return (h >>> 0) % HUE_TURN;
-}
-
-/** The two stops of a piece's default cover. */
-export function coverColors(id: string): [string, string] {
-	const hue = coverHue(id);
-	const next = (hue + 40) % HUE_TURN;
-	return [`hsl(${hue}, 55%, 62%)`, `hsl(${next}, 50%, 40%)`];
 }
 
 export function statusLine(piece: {
 	state: Exclude<PieceState, "failed" | "refused">;
 	lengthS: number;
+	/** Sung pieces have lyrics (#1000). */
+	instrumental: boolean;
 }) {
 	if (piece.state === "ready") {
-		return `${lengthLabel(piece.lengthS)} · ${C.instrumental}`;
+		return `${lengthLabel(piece.lengthS)} · ${piece.instrumental ? C.instrumental : C.withLyrics}`;
 	}
 	return C.status[piece.state];
 }
@@ -218,6 +216,30 @@ export function notice(result: GenerateOutcome): string | null {
 			return C.refused;
 		case "unavailable":
 			return C.unavailable;
+		default:
+			return null;
+	}
+}
+
+export type DraftOutcome =
+	| { outcome: "drafted" }
+	| { outcome: "kept" }
+	| { outcome: "spent" }
+	| { outcome: "refused" }
+	| { outcome: "crisis" };
+
+/**
+ * What the composer says when Draft for me didn't draft (#1000); null when
+ * it did, or for a crisis, which the care sheet answers instead.
+ */
+export function draftNotice(result: DraftOutcome): string | null {
+	switch (result.outcome) {
+		case "kept":
+			return C.draft.kept;
+		case "spent":
+			return C.draft.spent;
+		case "refused":
+			return C.draft.refused;
 		default:
 			return null;
 	}

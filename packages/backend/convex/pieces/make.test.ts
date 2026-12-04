@@ -232,11 +232,15 @@ describe("generating a piece (#997)", () => {
 		expect(bodyOf(plan)).toEqual({
 			model_id: "music_v2_5",
 			music_length_ms: 120_000,
-			prompt: "soft rain on a window, slow piano",
+			prompt:
+				"soft rain on a window, slow piano\n\nInstrumental only, with no vocals.",
 		});
 		expect(compose[0]).toContain("/v1/music/detailed");
 		const sent = bodyOf(compose);
-		expect(sent).toMatchObject({ model_id: "music_v2_5" });
+		expect(sent).toMatchObject({
+			model_id: "music_v2_5",
+			with_timestamps: false,
+		});
 		// A plan can't go with a prompt, a length or force_instrumental.
 		expect(sent).not.toHaveProperty("prompt");
 		expect(sent).not.toHaveProperty("music_length_ms");
@@ -283,7 +287,8 @@ describe("generating a piece (#997)", () => {
 			force_instrumental: true,
 			model_id: "music_v2_5",
 			music_length_ms: 30_000,
-			prompt: "soft rain on a window, slow piano",
+			prompt:
+				"soft rain on a window, slow piano\n\nInstrumental only, with no vocals.",
 		});
 		expect(sent).not.toHaveProperty("composition_plan");
 		expect(bucket.get(`piece/${pieceId}/audio.mp3`)).toEqual(mp3Of(30_000));

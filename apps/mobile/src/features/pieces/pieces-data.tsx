@@ -2,9 +2,10 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, type ReactNode, use } from "react";
 import type { Playable } from "@/lib/audio/use-playback";
+import type { MenuPlace } from "./menu/use-piece-menu";
 import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
-import type { Words } from "./words-model";
+import type { CardWords, Words } from "./words-model";
 
 /** One of the maker's pieces on its way or ready, as `pieces.mine` sends it. */
 export type Piece = FunctionReturnType<typeof api.pieces.pieces.mine>[number];
@@ -34,7 +35,9 @@ export type Pieces = {
 		/** The credit balance; undefined while loading. */
 		total: number | undefined;
 		sending: boolean;
-		/** Why the last tap didn't start a piece. */
+		/** Draft for me is on its way (#1000): the fields wait for it. */
+		drafting: boolean;
+		/** Why the last tap didn't start a piece, or didn't draft. */
 		notice: string | null;
 		/** The words read as a crisis: the care sheet is open (#999). */
 		care: boolean;
@@ -49,19 +52,36 @@ export type Pieces = {
 	actions: {
 		/** Asks for a piece from the composer's words; true when it started. */
 		make: () => Promise<boolean>;
-		setWords: (words: Partial<Words>) => void;
+		/** A length set here counts as the maker's pick (#1000). */
+		setWords: (words: Partial<Omit<Words, "lyricsOn" | "sections">>) => void;
+		/** The Lyrics chip (#1000): the length follows it until the maker picks one. */
+		toggleLyrics: (on: boolean) => void;
+		/** Draft for me (#1000): lyrics with Lyrics on and a description, else the description. */
+		draft: () => Promise<void>;
 		/**
-		 * "Use these words" (#998), Use this or Edit mine (#999): words back
-		 * in the composer, asking first if it holds others, then the card goes.
+		 * "Use these words" (#998), Use this or Edit mine (#999): words,
+		 * lyrics (#1000) and the plan (#1001), back in the composer, asking first if it holds
+		 * others, then the card goes.
 		 */
-		reuse: (pieceId: ClearedPiece["_id"], words: Words) => void;
+		reuse: (pieceId: ClearedPiece["_id"], words: CardWords) => void;
 		/** ✕ on a failed or refused card. */
 		dismiss: (pieceId: ClearedPiece["_id"]) => void;
 		clearNotice: () => void;
 		/** "Not right now" on the care sheet: back to the composer, words kept. */
 		closeCare: () => void;
 		openComposer: () => void;
+		/** The Sections chip (#1001): the sheet over the composer. */
+		openSections: () => void;
 		openCredits: () => void;
+		/**
+		 * The ⋯ menu's Make again (#1007): what the maker asked for, back in
+		 * the composer as a new piece, asking first if it holds other words.
+		 */
+		makeAgain: (piece: Piece) => void;
+		/** Rename (#1007): up to `PIECE_TITLE_MAX_CHARS`, shown at once. */
+		rename: (pieceId: Piece["_id"], title: string) => void;
+		/** Delete (#1007), after asking: the piece and its audio go, no credits back. */
+		remove: (pieceId: Piece["_id"]) => void;
 		playable: (pieceId: Piece["_id"]) => Promise<Playable | null>;
 	};
 };
@@ -78,16 +98,19 @@ export function PiecesProvider({
 	return <PiecesContext value={value}>{children}</PiecesContext>;
 }
 
-/** The pieces' provider: `thread` for the composer, with failed cards; else "Your pieces". */
+/**
+ * The pieces' provider, for where it sits: "Your pieces" (the default), the
+ * composer's thread (with failed cards), or the full-screen player's ⋯ menu.
+ */
 export function PiecesData({
-	thread = false,
+	place = "list",
 	children,
 }: {
-	thread?: boolean;
+	place?: MenuPlace;
 	children: ReactNode;
 }) {
 	return (
-		<PiecesProvider value={usePieces({ thread })}>{children}</PiecesProvider>
+		<PiecesProvider value={usePieces({ place })}>{children}</PiecesProvider>
 	);
 }
 

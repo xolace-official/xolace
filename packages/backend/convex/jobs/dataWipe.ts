@@ -14,6 +14,7 @@ import {
 	drainUnusedLinkTokens,
 	eraseForWipe,
 } from "../outreach/erasure";
+import { drainPieces } from "../pieces/erasure";
 
 const BATCH_SIZE = 100;
 
@@ -27,6 +28,8 @@ const BATCH_SIZE = 100;
  *          monthly_event_states, activity_log,
  *          frozen_days, compounding_stretches, steadiness_insights, outreach,
  *          the letters they sent and received (letters/erasure.ts),
+ *          their pieces and the pieces' audio in R2, a piece still on its
+ *          way giving its credit hold back (pieces/erasure.ts, #1008),
  *          outreach_deliveries, the email_channel_states row (#916), the
  *          linked chats' inbound_events, an unused channel_link_tokens row,
  *          and the bot's last 48 h of Telegram messages (#773)
@@ -164,6 +167,13 @@ export const wipe = internalMutation({
 		// ── Letters (B12, decision B) ────────────────────────────────
 		// What they sent and received; the opt-in and day cap stay.
 		if (await wipeLetters(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		// ── Pieces (#1008) ───────────────────────────────────────────
+		// Every piece they made, with its audio. Credits aren't content: a
+		// piece still on its way gives its hold back.
+		if (await drainPieces(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

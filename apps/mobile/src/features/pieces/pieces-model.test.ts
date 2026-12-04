@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	canMake,
 	clock,
-	coverHue,
+	draftNotice,
 	followsThreadEnd,
 	isBusy,
 	lengthLabel,
@@ -86,6 +86,11 @@ describe("canMake", () => {
 		expect(canMake(ready)).toBe(true);
 	});
 
+	it("with lyrics written, or blank ones switched off (#1000)", () => {
+		expect(canMake({ ...ready, lyrics: "a line", lyricsOn: true })).toBe(true);
+		expect(canMake({ ...ready, lyrics: "", lyricsOn: false })).toBe(true);
+	});
+
 	it.each([
 		["no words", { description: "   " }],
 		["too many words", { description: "a".repeat(1001) }],
@@ -94,33 +99,32 @@ describe("canMake", () => {
 		["a piece on its way", { busy: true }],
 		["a tap in flight", { sending: true }],
 		["Make paused (#1003)", { paused: true }],
+		["Lyrics on with none written (#1000)", { lyrics: "  ", lyricsOn: true }],
+		["too many lyrics (#1000)", { lyrics: "a".repeat(3001), lyricsOn: true }],
+		["a draft on its way (#1000)", { drafting: true }],
 	])("not with %s", (_, change) => {
 		expect(canMake({ ...ready, ...change })).toBe(false);
 	});
 });
 
-describe("coverHue: a default cover tinted from the piece's id", () => {
-	it("is a whole degree, the same every time for one piece", () => {
-		const hue = coverHue("k17abc");
-		expect(Number.isInteger(hue)).toBe(true);
-		expect(hue).toBeGreaterThanOrEqual(0);
-		expect(hue).toBeLessThan(360);
-		expect(coverHue("k17abc")).toBe(hue);
-	});
-
-	it("differs between pieces", () => {
-		const hues = new Set(
-			["k17abc", "k17abd", "j9zz01", "m2pq88", "n0aa00"].map(coverHue)
-		);
-		expect(hues.size).toBe(5);
-	});
-});
-
 describe("statusLine", () => {
 	it.each([
-		[{ lengthS: 60, state: "waiting" as const }, "Waiting to start"],
-		[{ lengthS: 60, state: "making" as const }, "Being made · about a minute"],
-		[{ lengthS: 120, state: "ready" as const }, "2 min · Instrumental"],
+		[
+			{ instrumental: true, lengthS: 60, state: "waiting" as const },
+			"Waiting to start",
+		],
+		[
+			{ instrumental: true, lengthS: 60, state: "making" as const },
+			"Being made · about a minute",
+		],
+		[
+			{ instrumental: true, lengthS: 120, state: "ready" as const },
+			"2 min · Instrumental",
+		],
+		[
+			{ instrumental: false, lengthS: 120, state: "ready" as const },
+			"2 min · With lyrics",
+		],
 	])("%o reads %s", (piece, line) => {
 		expect(statusLine(piece)).toBe(line);
 	});
@@ -281,5 +285,23 @@ describe("isBusy: a failed piece doesn't hold up the next (#998)", () => {
 
 	it("nor does a refused one (#999)", () => {
 		expect(isBusy([{ state: "refused" }])).toBe(false);
+	});
+});
+
+describe("draftNotice: what Draft for me says when it didn't draft (#1000)", () => {
+	it.each([
+		["kept", "Couldn't draft that just now. Your words are as you left them."],
+		["spent", "That's all the drafts for today. You can draft more tomorrow."],
+		[
+			"refused",
+			"I can't write lyrics for these words. Change anything you like and try again.",
+		],
+	] as const)("%s", (outcome, line) => {
+		expect(draftNotice({ outcome })).toBe(line);
+	});
+
+	it("says nothing for a draft, or a crisis the care sheet answers", () => {
+		expect(draftNotice({ outcome: "drafted" })).toBeNull();
+		expect(draftNotice({ outcome: "crisis" })).toBeNull();
 	});
 });

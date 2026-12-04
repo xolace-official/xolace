@@ -5,13 +5,12 @@
  * asks ElevenLabs for a plan (free), fits its sections to the length paid
  * for here, and composes from that.
  */
+import { fitSectionMs } from "../lib/shared";
 
-/** ElevenLabs' bounds on one section of a plan. */
-const MIN_SECTION_MS = 3000;
-const MAX_SECTION_MS = 120_000;
 /** What an instrumental's section says when the plan gave it no name. */
 const NO_NAME = "[Instrumental]";
-const NO_VOCALS = "vocals";
+/** What a wordless section avoids: ElevenLabs sings only the maker's lines. */
+export const NO_VOCALS = "vocals";
 
 export type PlanChunk = {
 	text: string;
@@ -38,26 +37,6 @@ function isChunk(value: unknown): value is PlanChunk {
 		isStrings(c.positive_styles) &&
 		(c.negative_styles === undefined || isStrings(c.negative_styles))
 	);
-}
-
-const clamp = (ms: number) =>
-	Math.min(MAX_SECTION_MS, Math.max(MIN_SECTION_MS, ms));
-
-/**
- * Section lengths in the plan's proportions that add up to `targetMs`
- * exactly, each within ElevenLabs' bounds; undefined when they can't.
- */
-function fitDurations(planned: number[], targetMs: number) {
-	const sum = planned.reduce((a, b) => a + b, 0);
-	const fitted = planned.map((ms) => clamp(Math.floor((ms * targetMs) / sum)));
-	let left = targetMs - fitted.reduce((a, b) => a + b, 0);
-	// From the last section back, each takes what it can of the difference.
-	for (let i = fitted.length - 1; i >= 0 && left !== 0; i--) {
-		const next = clamp(fitted[i] + left);
-		left -= next - fitted[i];
-		fitted[i] = next;
-	}
-	return left === 0 ? fitted : undefined;
 }
 
 /** An instrumental keeps a section's `[name]` only: no words to sing. */
@@ -89,7 +68,7 @@ export function fitPlan(
 	if (!(Array.isArray(chunks) && chunks.length > 0 && chunks.every(isChunk))) {
 		return;
 	}
-	const fitted = fitDurations(
+	const fitted = fitSectionMs(
 		chunks.map((c) => c.duration_ms),
 		targetMs
 	);

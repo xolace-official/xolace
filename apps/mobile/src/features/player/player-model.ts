@@ -2,6 +2,7 @@ import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { SleepChoice, SleepTimer } from "@/lib/now-playing/sleep-timer";
 import { SLEEP_FADE_S } from "@/lib/now-playing/sleep-timer";
 import { PLAYER_COPY } from "./copy";
+import type { SungWord } from "./lyrics/lyrics-model";
 import { fmtVo } from "./player-format";
 
 export type BoundTrackFields = {
@@ -24,6 +25,13 @@ export type PlayerTrack = {
 	isMusic: boolean;
 	attribution?: string;
 	crisis: boolean;
+	/** A piece's default cover (#1006), where there is no art: its two stops. */
+	tint?: readonly [string, string];
+	/**
+	 * A sung piece's timed words (#1006), which the lyrics shape into rows at
+	 * the reader's text size; an instrumental has none.
+	 */
+	lyrics?: readonly SungWord[];
 };
 
 export function trackLabel(

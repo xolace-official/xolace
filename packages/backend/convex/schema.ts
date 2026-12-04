@@ -78,7 +78,9 @@ import {
 	pieceFailureValidator,
 	pieceRefusalKindValidator,
 	pieceRefusalValidator,
+	pieceSectionsValidator,
 	songMetadataValidator,
+	wordTimestampValidator,
 } from "./pieces/validators";
 import { milestoneDetailValidator } from "./streaks/milestones";
 
@@ -648,10 +650,13 @@ export default defineSchema({
 	// A credit pack's purchased credits, granted once per store transaction
 	// (#968), from RevenueCat's pack webhook or the app's claim right after a
 	// purchase, both verified against RevenueCat's REST API. Kept so a refund
-	// can find the grant by its transaction (#969). Ids and amounts only.
+	// can find the grant by its transaction (#969), and so the transaction is
+	// never granted again, even after the account is deleted (then without
+	// its owner). Ids and amounts only.
 	credit_pack_grants: defineTable({
 		credits: v.number(),
-		emotionalProfileId: v.id("emotional_profiles"),
+		// Who it was granted to; absent once their account was deleted.
+		emotionalProfileId: v.optional(v.id("emotional_profiles")),
 		// The webhook event that granted it; absent when the claim did.
 		eventId: v.optional(v.string()),
 		grantedAt: v.number(),
@@ -668,9 +673,11 @@ export default defineSchema({
 	// from RevenueCat's pack webhook (a CANCELLATION for a refund). Its grant
 	// stays in credit_pack_grants, so `credits.packs.bought` never goes down.
 	// A refund seen before any grant is kept too, so the transaction is never
-	// granted later. Ids and amounts only; admin (#971) reads it.
+	// granted later; so is one whose account was deleted, without its owner.
+	// Ids and amounts only; admin (#971) reads it.
 	credit_pack_refunds: defineTable({
-		// Who the pack was granted to; absent when it never was.
+		// Who the pack was granted to; absent when it never was, or once
+		// their account was deleted.
 		emotionalProfileId: v.optional(v.id("emotional_profiles")),
 		eventId: v.string(),
 		// Still to take back: the shortfall that talks in progress at the
@@ -1097,6 +1104,11 @@ export default defineSchema({
 		// Updated incrementally after each session.
 		// Powers faster pattern matching and context building.
 		dominantEmotionTags: v.array(v.string()),
+		// When Xolace last began erasing this account's content (#1008): a
+		// data wipe asked for, or account deletion starting its drain. Never
+		// cleared, so a deletion cancelled mid-drain still counts. Devices
+		// drop words they kept from before it (`pieces.erasure.erasedAt`).
+		erasedAt: v.optional(v.number()),
 
 		firstSessionAt: v.optional(v.number()),
 		// Latest frozen_days dayKey the app has acknowledged in-app (#436), so the
@@ -2504,13 +2516,22 @@ export default defineSchema({
 		seconds: v.number(),
 	}).index("by_month", ["month"]),
 
-	// Refused words per UTC day by kind (#999), for staff's refusal counts
-	// (#1004). Counts only: never the words, the maker or the piece.
 	piece_refusal_days: defineTable({
 		count: v.number(),
 		day: v.string(),
 		kind: pieceRefusalKindValidator,
 	}).index("by_day_and_kind", ["day", "kind"]),
+
+	// Refused words per UTC day by kind (#999), for staff's refusal counts
+	// (#1004). Counts only: never the words, the maker or the piece.
+	// Ready pieces a maker deleted on the local day they were made (#1007),
+	// still counted toward that day's ten: deleting a piece never frees a
+	// slot. One row per maker, for the last day they deleted one.
+	piece_removals: defineTable({
+		count: v.number(),
+		day: v.string(),
+		emotionalProfileId: v.id("emotional_profiles"),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
 
 	// Staff's settings for Make (#1003): the switch that pauses it for
 	// everyone, and the monthly ceiling in minutes. One row each, absent
@@ -2560,6 +2581,12 @@ export default defineSchema({
 		holdId: v.optional(v.id("credit_holds")),
 		instrumental: v.boolean(),
 		lengthS: v.number(),
+		// The maker's lyrics (trimmed) as sent on generate (#1000), or none
+		// for an instrumental: theirs or a draft they kept.
+		lyrics: v.optional(v.string()),
+		// The earlier piece "Make again" started this one from (#1007),
+		// shown nowhere in v1. It may dangle once that piece is deleted.
+		madeFrom: v.optional(v.id("pieces")),
 		makingAt: v.optional(v.number()),
 		// Provenance.
 		modelId: v.string(),
@@ -2567,6 +2594,9 @@ export default defineSchema({
 		origin: v.literal("make"),
 		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
 		peaks: v.optional(v.array(v.number())),
+		// When its maker first played it (#1005): until then a ready piece
+		// shows "New".
+		playedAt: v.optional(v.number()),
 		// The price shown and held, in credits; charged whole once ready, or
 		// the share delivered when the piece came back over a second short.
 		price: v.number(),
@@ -2577,10 +2607,20 @@ export default defineSchema({
 		// until Use this, Edit mine, ✕ or 7 days.
 		refusal: v.optional(pieceRefusalValidator),
 		refusedAt: v.optional(v.number()),
+		// The maker's own title (#1007), shown in place of `title`, which
+		// stays as ElevenLabs returned it.
+		renamedTitle: v.optional(v.string()),
 		requestedAt: v.number(),
 		// The client's id for one generate tap: a second send of it makes
 		// nothing more.
 		requestId: v.string(),
+		// The maker's section plan as sent on generate (#1001), if they shaped
+		// one: its lines are the lyrics above. `compositionPlan` is what
+		// ElevenLabs composed from it.
+		sections: v.optional(pieceSectionsValidator),
+		// When its maker first opened Your pieces or the thread after it was
+		// ready, failed or refused (#1005): until then the Make tab has a dot.
+		seenAt: v.optional(v.number()),
 		sha256: v.optional(v.string()),
 		songMetadata: v.optional(songMetadataValidator),
 		// waiting → making → ready, or failed, or refused by ElevenLabs.
@@ -2594,6 +2634,9 @@ export default defineSchema({
 		// What ElevenLabs returned. The title is theirs, or the description's
 		// first words when none came back.
 		title: v.optional(v.string()),
+		// Each sung word's timing (#1000), for the player's lyrics; only a
+		// piece with lyrics has them.
+		wordTimestamps: v.optional(v.array(wordTimestampValidator)),
 	})
 		.index("by_emotionalProfileId_and_requestedAt", [
 			"emotionalProfileId",
@@ -2714,6 +2757,9 @@ export default defineSchema({
 			letters: v.optional(v.boolean()),
 			milestone: v.boolean(), // "30 days of showing up"
 			patternNudge: v.boolean(), // "Sunday evening..."
+			// A piece the user made is ready, or didn't come through (#1005).
+			// Optional; absent means on, like `letters`. Ignores quiet hours.
+			pieces: v.optional(v.boolean()),
 			// Quiet Window: suppress notifications outside these local hours (0–23).
 			quietWindow: v.optional(
 				v.object({

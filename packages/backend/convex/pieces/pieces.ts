@@ -2,12 +2,18 @@
  * A maker's pieces (#997): "Your pieces" and the thread read `mine`, and a
  * ready piece plays from `playable`'s link. Only the maker ever gets either.
  */
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
-import { pieceRefusalValidator } from "./validators";
+import { ERROR_CODES, PIECE_TITLE_MAX_CHARS } from "../lib/shared";
+import { countRemoval } from "./limits";
+import {
+	pieceRefusalValidator,
+	pieceSectionsValidator,
+	wordTimestampValidator,
+} from "./validators";
 
 /** The most a maker's list returns: the newest. */
 const MINE_LIMIT = 50;
@@ -22,27 +28,46 @@ const pieceCard = v.object({
 	_id: v.id("pieces"),
 	description: v.string(),
 	durationMs: v.optional(v.number()),
+	/** Sung pieces have lyrics (#1000); the card says which it is. */
+	instrumental: v.boolean(),
+	/** A ready piece its maker hasn't played yet (#1005): the card says "New". */
+	isNew: v.optional(v.boolean()),
 	lengthS: v.number(),
+	/** The maker's lyrics as sent (#1007), for Make again; none for an instrumental. */
+	lyrics: v.optional(v.string()),
 	peaks: v.optional(v.array(v.number())),
 	price: v.number(),
 	requestedAt: v.number(),
+	/** The maker's section plan as sent (#1007), for Make again. */
+	sections: v.optional(pieceSectionsValidator),
 	state: v.union(v.literal("waiting"), v.literal("making"), v.literal("ready")),
 	title: v.optional(v.string()),
 });
 
 type PieceRow = Doc<"pieces">;
 
-/** A piece still on its way or ready, as its card shows it. */
+/** The title a piece shows: the maker's own (#1007), else ElevenLabs'. */
+const titleOf = (p: PieceRow) => p.renamedTitle ?? p.title;
+
+/**
+ * A piece still on its way or ready, as its card shows it, with the words
+ * the maker asked for (never what ElevenLabs made of them), which Make
+ * again puts back in the composer (#1007), offline too.
+ */
 const cardOf = (p: PieceRow, state: "waiting" | "making" | "ready") => ({
 	_id: p._id,
 	description: p.description,
 	durationMs: p.durationMs,
+	instrumental: p.instrumental,
+	...(state === "ready" && { isNew: p.playedAt === undefined }),
 	lengthS: p.lengthS,
+	...(p.lyrics !== undefined && { lyrics: p.lyrics }),
 	peaks: p.peaks,
 	price: p.price,
 	requestedAt: p.requestedAt,
+	...(p.sections && { sections: p.sections }),
 	state,
-	title: p.title,
+	title: titleOf(p),
 });
 
 /**
@@ -53,8 +78,11 @@ const failedCard = v.object({
 	_id: v.id("pieces"),
 	description: v.string(),
 	lengthS: v.number(),
+	lyrics: v.optional(v.string()),
 	released: v.number(),
 	requestedAt: v.number(),
+	/** The maker's section plan (#1001), for Use these words. */
+	sections: v.optional(pieceSectionsValidator),
 	state: v.literal("failed"),
 });
 
@@ -67,16 +95,19 @@ const refusedCard = v.object({
 	_id: v.id("pieces"),
 	description: v.string(),
 	lengthS: v.number(),
+	lyrics: v.optional(v.string()),
 	refusal: pieceRefusalValidator,
 	requestedAt: v.number(),
+	sections: v.optional(pieceSectionsValidator),
 	state: v.literal("refused"),
 });
 
 /** A card the thread shows but "Your pieces" never lists. */
-const isCleared = (p: PieceRow) =>
+export const isCleared = (p: PieceRow) =>
 	p.state === "failed" || p.state === "refused";
 
-const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
+/** The maker's newest pieces, newest first: everything a list or the thread reads. */
+export const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	ctx.db
 		.query("pieces")
 		.withIndex("by_emotionalProfileId_and_requestedAt", (q) =>
@@ -109,11 +140,15 @@ export const thread = query({
 		const { profile } = await requireAuth(ctx);
 		const pieces = await newestOf(ctx, profile._id);
 		return pieces.map((p) => {
+			// The words asked for, lyrics (#1000) and section plan (#1001)
+			// included, for Use these words.
 			const asked = {
 				_id: p._id,
 				description: p.description,
 				lengthS: p.lengthS,
+				...(p.lyrics !== undefined && { lyrics: p.lyrics }),
 				requestedAt: p.requestedAt,
+				...(p.sections && { sections: p.sections }),
 			};
 			if (p.state === "failed") {
 				return { ...asked, released: p.price, state: p.state };
@@ -151,6 +186,75 @@ export const dismiss = mutation({
 });
 
 /**
+ * Renames a maker's ready piece (#1007): up to 60 characters once trimmed,
+ * never blank, and no words check (only its maker ever sees it). What
+ * ElevenLabs called it is kept. Anyone else's piece, or one not ready, is
+ * left as it is.
+ */
+export const rename = mutation({
+	args: { pieceId: v.id("pieces"), title: v.string() },
+	handler: async (ctx, { pieceId, title }) => {
+		const renamed = title.trim();
+		// Characters as the app's field counts them (code points), so an
+		// emoji is one.
+		if (!renamed || [...renamed].length > PIECE_TITLE_MAX_CHARS) {
+			throw new ConvexError({
+				code: ERROR_CODES.invalidPieceTitle,
+				message: `A piece's title needs a word or two, up to ${PIECE_TITLE_MAX_CHARS} characters.`,
+			});
+		}
+		const piece = await readyOwn(ctx, pieceId);
+		if (piece) {
+			await ctx.db.patch("pieces", pieceId, { renamedTitle: renamed });
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * Deletes a maker's ready piece for good (#1007), after the app asked once:
+ * the row and its audio in R2. No credits come back, it still counts toward
+ * the day's ten, and its credit
+ * activity line stays, no longer linking here. A piece Make again made
+ * from it keeps going. Anyone else's piece, or one not ready yet, is left
+ * as it is (a failed or refused card goes by `dismiss`).
+ */
+export const remove = mutation({
+	args: { pieceId: v.id("pieces") },
+	handler: async (ctx, { pieceId }) => {
+		const piece = await readyOwn(ctx, pieceId);
+		if (piece) {
+			if (piece.audioKey) {
+				await r2.deleteObject(ctx, piece.audioKey);
+			}
+			await ctx.db.delete("pieces", pieceId);
+			const profile = await ctx.db.get(
+				"emotional_profiles",
+				piece.emotionalProfileId
+			);
+			if (profile) {
+				await countRemoval(ctx, profile, piece.requestedAt, Date.now());
+			}
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** The maker's own piece once it is ready; anyone else's, or one not ready, is null. */
+export async function readyOwn(ctx: QueryCtx, pieceId: Id<"pieces">) {
+	const { profile } = await requireAuth(ctx);
+	const piece = await ctx.db.get("pieces", pieceId);
+	return piece?.state === "ready" && piece.emotionalProfileId === profile._id
+		? piece
+		: null;
+}
+
+const lengthSec = (p: PieceRow) =>
+	(p.durationMs ?? p.lengthS * MS_PER_S) / MS_PER_S;
+
+/**
  * A ready piece's signed link, for its maker only: anyone else, or a piece
  * not ready, gets null. No Plus gate; apart from the library's
  * `paths.getBoundAudioTrack`, so nothing records a listen.
@@ -158,16 +262,12 @@ export const dismiss = mutation({
 export const playable = query({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
-		const { profile } = await requireAuth(ctx);
-		const piece = await ctx.db.get("pieces", pieceId);
-		if (
-			!(piece?.audioKey && piece.state === "ready") ||
-			piece.emotionalProfileId !== profile._id
-		) {
+		const piece = await readyOwn(ctx, pieceId);
+		if (!piece?.audioKey) {
 			return null;
 		}
 		return {
-			durationSec: (piece.durationMs ?? piece.lengthS * MS_PER_S) / MS_PER_S,
+			durationSec: lengthSec(piece),
 			expiresAt: Date.now() + PIECE_URL_TTL_S * MS_PER_S,
 			url: await r2.getUrl(piece.audioKey, { expiresIn: PIECE_URL_TTL_S }),
 		};
@@ -178,6 +278,41 @@ export const playable = query({
 			durationSec: v.number(),
 			expiresAt: v.number(),
 			url: v.string(),
+		})
+	),
+});
+
+/**
+ * A ready piece as the full-screen player shows it (#1006), for its maker
+ * only: anyone else, or a piece not ready, gets null. A sung piece carries
+ * its word timings, which the lyrics follow; an instrumental carries none.
+ */
+export const listen = query({
+	args: { pieceId: v.id("pieces") },
+	handler: async (ctx, { pieceId }) => {
+		const piece = await readyOwn(ctx, pieceId);
+		if (!piece) {
+			return null;
+		}
+		const words = piece.instrumental ? undefined : piece.wordTimestamps;
+		return {
+			_id: piece._id,
+			durationSec: lengthSec(piece),
+			instrumental: piece.instrumental,
+			...(piece.peaks && { peaks: piece.peaks }),
+			title: titleOf(piece) ?? piece.description,
+			...(words?.length && { words }),
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			_id: v.id("pieces"),
+			durationSec: v.number(),
+			instrumental: v.boolean(),
+			peaks: v.optional(v.array(v.number())),
+			title: v.string(),
+			words: v.optional(v.array(wordTimestampValidator)),
 		})
 	),
 });

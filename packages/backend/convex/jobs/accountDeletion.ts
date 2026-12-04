@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
+import { drainCreditRecords } from "../credits/erasure";
 import { drainLettersForDeletion } from "../letters/erasure";
 import { drainPromptStates } from "../monthlyEvents/prompt";
 import {
@@ -10,6 +11,8 @@ import {
 	drainOutreach,
 	eraseForDeletion,
 } from "../outreach/erasure";
+import { drainPieces } from "../pieces/erasure";
+import { drainTalkHolds } from "../talk/erasure";
 import {
 	drainConversations,
 	drainPushDevices,
@@ -68,6 +71,14 @@ export const purge = internalMutation({
 
 		for (const user of deletedUsers) {
 			await ctx.db.patch("users", user._id, { accountStatus: "purging" });
+			// From here content goes, even if they sign back in mid-drain: a
+			// device drops words it kept from before (#1008). A profile already
+			// gone never holds up the sweep.
+			if (await ctx.db.get("emotional_profiles", user.emotionalProfileId)) {
+				await ctx.db.patch("emotional_profiles", user.emotionalProfileId, {
+					erasedAt: Date.now(),
+				});
+			}
 			await ctx.scheduler.runAfter(0, internal.jobs.accountDeletion.purgeUser, {
 				userId: user._id,
 			});
@@ -114,6 +125,9 @@ export const purgeUser = internalMutation({
 			drainOutreach,
 			drainChannelIdentities,
 			drainLinkTokens,
+			// Open talk holds, released while their sessions still say
+			// whether the call connected.
+			drainTalkHolds,
 			drainSessions,
 			drainEscalations,
 			drainConsentRecords,
@@ -140,6 +154,12 @@ export const purgeUser = internalMutation({
 			drainTalkDemos,
 			drainPromptStates,
 			drainLettersForDeletion,
+			// Pieces and their audio (#1008), while the profile still holds
+			// the credits an open hold goes back to.
+			drainPieces,
+			// Pack grants and refunds lose their owner, goodwill grants go,
+			// once no hold is open to pay a refund still owed.
+			drainCreditRecords,
 		];
 
 		let hasMore = false;

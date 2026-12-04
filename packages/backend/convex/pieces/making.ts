@@ -18,6 +18,7 @@ import {
 } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
+import { tellMaker } from "./notice";
 import { giveBackPiece } from "./pause";
 import { composePiece, isTimeout } from "./provider";
 import { startNext } from "./queue";
@@ -27,7 +28,9 @@ import {
 	type PieceFailure,
 	pieceFailureValidator,
 	pieceRefusalValidator,
+	pieceSectionsValidator,
 	songMetadataValidator,
+	wordTimestampValidator,
 } from "./validators";
 
 /** How short of its length a piece may come back and still cost its price. */
@@ -86,17 +89,19 @@ export const job = internalQuery({
 			return null;
 		}
 		return {
-			instrumental: piece.instrumental,
+			description: piece.description,
 			lengthS: piece.lengthS,
-			prompt: piece.description,
+			...(piece.lyrics !== undefined && { lyrics: piece.lyrics }),
+			...(piece.sections && { sections: piece.sections }),
 		};
 	},
 	returns: v.union(
 		v.null(),
 		v.object({
-			instrumental: v.boolean(),
+			description: v.string(),
 			lengthS: v.number(),
-			prompt: v.string(),
+			lyrics: v.optional(v.string()),
+			sections: v.optional(pieceSectionsValidator),
 		})
 	),
 });
@@ -131,6 +136,7 @@ export const make = internalAction({
 				providerRequestId: composed.requestId,
 				sha256,
 				songMetadata: composed.songMetadata,
+				wordTimestamps: composed.wordTimestamps,
 			});
 		} catch (err) {
 			if (err instanceof PieceRefused) {
@@ -167,6 +173,7 @@ export const settle = internalMutation({
 		providerRequestId: v.optional(v.string()),
 		sha256: v.string(),
 		songMetadata: v.optional(songMetadataValidator),
+		wordTimestamps: v.optional(v.array(wordTimestampValidator)),
 	},
 	handler: async (ctx, { pieceId, ...made }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
@@ -193,6 +200,7 @@ export const settle = internalMutation({
 			state: "ready",
 			title: made.songMetadata?.title ?? titleFrom(piece.description),
 		});
+		await tellMaker(ctx, pieceId);
 		await startNext(ctx, now);
 		return null;
 	},
@@ -200,7 +208,7 @@ export const settle = internalMutation({
 });
 
 /** Gives a piece's whole hold back, refilling first as a release must. */
-async function releasePieceHold(
+export async function releasePieceHold(
 	ctx: MutationCtx,
 	holdId: Id<"credit_holds"> | undefined,
 	now: number
@@ -243,6 +251,7 @@ export async function failWithoutStarting(
 	await ctx.scheduler.runAfter(FAILED_KEPT_MS, internal.pieces.failure.expire, {
 		pieceId: piece._id,
 	});
+	await tellMaker(ctx, piece._id);
 }
 
 /** `failWithoutStarting`, then the freed slot goes to the next queued piece. */
@@ -298,6 +307,7 @@ export const refuse = internalMutation({
 			state: "refused",
 		});
 		await countRefusal(ctx, refusal.kind, now);
+		await tellMaker(ctx, pieceId);
 		await ctx.scheduler.runAfter(
 			FAILED_KEPT_MS,
 			internal.pieces.failure.expire,

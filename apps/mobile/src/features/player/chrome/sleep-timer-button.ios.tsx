@@ -36,9 +36,12 @@ const WIDEN = LinearTransition.duration(MOTION.widen)
 export function SleepTimerButton({
 	top,
 	reduced,
+	right = P.glassSide,
 }: {
 	top: number;
 	reduced: boolean;
+	/** From the screen's edge: further in when a button sits outside it. */
+	right?: number;
 }) {
 	const { state } = usePlayer();
 	const { choice, pill, fading, voice } = state.sleep;
@@ -49,7 +52,7 @@ export function SleepTimerButton({
 		<Animated.View
 			className="absolute"
 			layout={reduced ? undefined : WIDEN}
-			style={{ right: P.glassSide, top }}
+			style={{ right, top }}
 		>
 			<PlayerGlass
 				style={{

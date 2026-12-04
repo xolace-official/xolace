@@ -5,6 +5,7 @@
  */
 
 import { FIXTURE_MP3_BASE64 } from "./fakeMusic.fixture";
+import { composeBody, sectionsLyrics } from "./prompt";
 import type { Composed, ComposeRequest } from "./provider";
 import { PieceRefused } from "./refusal";
 
@@ -33,23 +34,61 @@ const FAKE_REFUSE_MARKER = "fake:refuse";
 const FAKE_SUGGESTION =
 	"Soft rain on a window, a slow piano and a warm, quiet hum";
 
+/** How long the fixture MP3 plays, whatever length was asked for. */
+const FIXTURE_MS = 10_000;
+/** The pause between two lines, so the player's lyrics group them in rows. */
+const LINE_GAP_MS = 600;
+
+/**
+ * A song's words along the fixture (#1000, #1006): each line its share of
+ * the 10 s, a breath after it, so dev and E2E can watch the player's
+ * lyrics follow. None for an instrumental.
+ */
+function fakeTimings(lyrics: string | undefined) {
+	const lines = (lyrics ?? "")
+		.split("\n")
+		.map((line) => line.split(/\s+/).filter(Boolean))
+		.filter((line) => line.length > 0);
+	if (lines.length === 0) {
+		return;
+	}
+	const share = FIXTURE_MS / lines.length;
+	const gap = Math.min(LINE_GAP_MS, share / 2);
+	return lines.flatMap((line, l) => {
+		const each = (share - gap) / line.length;
+		const from = l * share;
+		return line.map((word, i) => ({
+			endMs: Math.round(from + (i + 1) * each),
+			startMs: Math.round(from + i * each),
+			word,
+		}));
+	});
+}
+
 export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
 	await new Promise((resolve) => setTimeout(resolve, FAKE_DELAY_MS));
-	if (req.prompt.includes(FAKE_FAIL_MARKER)) {
+	const words = `${req.description}\n${req.lyrics ?? ""}\n${JSON.stringify(req.sections ?? "")}`;
+	if (words.includes(FAKE_FAIL_MARKER)) {
 		throw new Error("[pieces] fake provider failed on request");
 	}
-	if (req.prompt.includes(FAKE_REFUSE_MARKER)) {
+	if (words.includes(FAKE_REFUSE_MARKER)) {
 		throw new PieceRefused({ kind: "names", suggestion: FAKE_SUGGESTION });
 	}
 	const audio = Uint8Array.from(atob(FIXTURE_MP3_BASE64), (c) =>
 		c.charCodeAt(0)
 	);
+	const durationMs = req.lengthS * MS_PER_S;
+	// The plan ElevenLabs would compose, as detailed compose hands it back (#1001).
+	const plan = req.sections ? composeBody(req).composition_plan : undefined;
+	const lyrics = req.sections ? sectionsLyrics(req.sections) : req.lyrics;
+	const sung = Boolean(lyrics?.trim());
 	return {
 		audio,
 		c2pa: false,
+		...(plan && { compositionPlan: JSON.stringify(plan) }),
 		// It stands in for a piece as long as asked, so it costs its price;
 		// the fixture itself is 10 s.
-		durationMs: req.lengthS * MS_PER_S,
+		durationMs,
 		modelId: "fake",
 		peaks: FAKE_PEAKS,
 		songMetadata: {
@@ -57,7 +96,8 @@ export async function fakeCompose(req: ComposeRequest): Promise<Composed> {
 			genres: ["ambient"],
 			isExplicit: false,
 			languages: [],
-			title: req.instrumental ? "Fake Instrumental" : "Fake Song",
+			title: sung ? "Fake Song" : "Fake Instrumental",
 		},
+		wordTimestamps: fakeTimings(lyrics),
 	};
 }
