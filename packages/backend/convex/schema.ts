@@ -2457,6 +2457,11 @@ export default defineSchema({
 
 	path_steps: defineTable({
 		actionType: v.string(), // catalog key
+		// Music twigs only (#1010): no track in the topic reached
+		// SIMILARITY_FLOOR.track after the not-twice rule, so Kindling may
+		// offer to make a piece for it. Absent on a close match and on rows
+		// from before it.
+		looseMatch: v.optional(v.boolean()),
 		order: v.number(), // model's suggested sequence, 1-based
 		params: v.any(), // binding output: { slug } | exerciseId | xolacerRef
 		pathId: v.id("paths"),

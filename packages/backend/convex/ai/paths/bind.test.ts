@@ -3,6 +3,7 @@ import {
 	type BindTrack,
 	type BindUnderstanding,
 	bindTwig,
+	bindTwigFit,
 	slugKey,
 } from "./bind";
 
@@ -466,5 +467,43 @@ describe("a track never comes twice in a row", () => {
 				reofferSlugs: k("best"),
 			})
 		).toEqual({ slug: "next" });
+	});
+});
+
+describe("a music twig says whether its track was a loose match (#1010)", () => {
+	const MUSIC = "music_topic_anxiety_relief";
+	const tune = (slug: string, similarity?: number) =>
+		track({ family: "music", similarity, slug, topic: MUSIC });
+	const fit = (tracks: BindTrack[], over?: Partial<BindUnderstanding>) =>
+		bindTwigFit(MUSIC, u(over), tracks);
+
+	it("loose when no candidate reaches the floor, close when one does", () => {
+		expect(fit([tune("a", 0.1), tune("b")])).toMatchObject({ loose: true });
+		expect(fit([tune("a", 0.5), tune("b", 0.1)])).toEqual({
+			params: { slug: "a" },
+		});
+	});
+
+	it("judges after the not-twice rule: the close track sitting out leaves a loose one", () => {
+		const twice = { lastOfferedSlugs: [slugKey(MUSIC, "a")] };
+		expect(fit([tune("a", 0.8), tune("b", 0.1)], twice)).toEqual({
+			loose: true,
+			params: { slug: "b" },
+		});
+	});
+
+	it("a topic's only track, close, still binds close though it sat out", () => {
+		const twice = { lastOfferedSlugs: [slugKey(MUSIC, "a")] };
+		expect(fit([tune("a", 0.8)], twice)).toEqual({ params: { slug: "a" } });
+	});
+
+	it("never marks a support track or another twig type", () => {
+		expect(
+			bindTwigFit("audio_topic_anxiety_relief", u(), [track({ slug: "s" })])
+		).toEqual({ params: { slug: "s" } });
+		expect(bindTwigFit("breathing", u(), [])).toEqual({
+			params: { exercise: "sit-with-this" },
+		});
+		expect(bindTwigFit(MUSIC, u(), [])).toBeNull();
 	});
 });

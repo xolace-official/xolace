@@ -260,6 +260,7 @@ async function loadSessionText(ctx: QueryCtx, sessionId: Id<"sessions">) {
 
 const twigValidator = v.object({
 	actionType: v.string(),
+	looseMatch: v.optional(v.boolean()),
 	order: v.number(),
 	params: v.any(),
 	why: v.string(),

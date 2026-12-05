@@ -12,7 +12,7 @@ import {
 	PATHS_VERSION,
 	thinkingOff,
 } from "../providers/anthropic";
-import { bindTwig } from "./bind";
+import { bindTwig, bindTwigFit } from "./bind";
 import { CATALOG } from "./catalog";
 import type { GenerateContext } from "./generateDb";
 import { withhold } from "./history";
@@ -176,9 +176,19 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 	context.tracks = scored.tracks;
 	const twigs = [];
 	for (const twig of picked) {
-		const params = bind(twig.actionType, context);
-		if (params) {
-			twigs.push({ ...twig, params });
+		const fit = bindTwigFit(
+			twig.actionType,
+			context.binding,
+			context.tracks,
+			context.entries
+		);
+		if (fit) {
+			// A loose music match lets Kindling offer to make a piece (#1010).
+			twigs.push({
+				...twig,
+				params: fit.params,
+				...(fit.loose && { looseMatch: true }),
+			});
 		} else {
 			dropped.push({ actionType: twig.actionType, reason: "unbindable" });
 		}
