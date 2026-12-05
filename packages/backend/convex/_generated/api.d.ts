@@ -354,6 +354,7 @@ import type * as pieces_draft from "../pieces/draft.js";
 import type * as pieces_erasure from "../pieces/erasure.js";
 import type * as pieces_failure from "../pieces/failure.js";
 import type * as pieces_fakeMusic from "../pieces/fakeMusic.js";
+import type * as pieces_kindling from "../pieces/kindling.js";
 import type * as pieces_limits from "../pieces/limits.js";
 import type * as pieces_make from "../pieces/make.js";
 import type * as pieces_making from "../pieces/making.js";
@@ -785,6 +786,7 @@ declare const fullApi: ApiFromModules<{
   "pieces/erasure": typeof pieces_erasure;
   "pieces/failure": typeof pieces_failure;
   "pieces/fakeMusic": typeof pieces_fakeMusic;
+  "pieces/kindling": typeof pieces_kindling;
   "pieces/limits": typeof pieces_limits;
   "pieces/make": typeof pieces_make;
   "pieces/making": typeof pieces_making;

@@ -8,6 +8,7 @@ import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
 import { ERROR_CODES, PIECE_TITLE_MAX_CHARS } from "../lib/shared";
+import { forgetOnTwig } from "./kindling";
 import { countRemoval } from "./limits";
 import {
 	pieceRefusalValidator,
@@ -178,6 +179,8 @@ export const dismiss = mutation({
 		const { profile } = await requireAuth(ctx);
 		const piece = await ctx.db.get("pieces", pieceId);
 		if (piece && isCleared(piece) && piece.emotionalProfileId === profile._id) {
+			// Its Kindling twig offers again (#1010).
+			await forgetOnTwig(ctx, piece);
 			await ctx.db.delete("pieces", pieceId);
 		}
 		return null;

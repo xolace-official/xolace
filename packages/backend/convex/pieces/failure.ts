@@ -8,6 +8,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { refill, releaseHold } from "../credits/credits";
+import { forgetOnTwig } from "./kindling";
 import { failWithoutStarting } from "./making";
 import { startNext } from "./queue";
 
@@ -87,6 +88,8 @@ export const expire = internalMutation({
 	handler: async (ctx, { pieceId }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
 		if (piece?.state === "failed" || piece?.state === "refused") {
+			// Its Kindling twig offers again (#1010).
+			await forgetOnTwig(ctx, piece);
 			await ctx.db.delete("pieces", pieceId);
 		}
 		return null;

@@ -27,6 +27,7 @@ import {
 	piecePrice,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
+import { linkableTwig } from "./kindling";
 import { PIECES_PER_DAY, piecesToday, spendWordsCheck } from "./limits";
 import { countPiece, makePause } from "./pause";
 import { PIECE_MODEL_ID, sectionsLyrics } from "./prompt";
@@ -114,6 +115,12 @@ const tapArgs = {
 	lengthS: v.number(),
 	price: v.number(),
 	requestId: v.string(),
+	/**
+	 * The Kindling twig "Make one for this" was tapped on (#1010): the
+	 * piece is made for it, and the twig points back at it. Only the
+	 * maker's own music twig, and one piece per twig.
+	 */
+	twigId: v.optional(v.id("path_steps")),
 };
 const tapValidator = v.object(tapArgs);
 type Tap = Infer<typeof tapValidator>;
@@ -138,6 +145,19 @@ async function answerBefore(
 		.first();
 	if (repeated) {
 		return { outcome: "started", pieceId: repeated._id };
+	}
+	if (tap.twigId) {
+		const twig = await linkableTwig(ctx, profileId, tap.twigId);
+		if (!twig) {
+			throw new ConvexError({
+				code: "invalid_piece",
+				message: "That twig can't have a piece made for it.",
+			});
+		}
+		// One piece per twig: the one already on its way or ready.
+		if (twig.existing) {
+			return { outcome: "started", pieceId: twig.existing };
+		}
 	}
 	if (await makePause(ctx, now)) {
 		return { outcome: "paused" };
@@ -256,12 +276,18 @@ export const hold = internalMutation({
 			}),
 			modelId: PIECE_MODEL_ID,
 			...(sections && { sections }),
-			origin: "make",
+			// From Kindling (#1010): it outlives the twig, which may go.
+			origin: tap.twigId ? "kindling" : "make",
 			price,
 			requestedAt: now,
 			requestId: tap.requestId,
 			state: "waiting",
+			...(tap.twigId && { twigId: tap.twigId }),
 		});
+		if (tap.twigId) {
+			// Generating doesn't tend the twig; it only points at its piece.
+			await ctx.db.patch("path_steps", tap.twigId, { pieceId });
+		}
 		const holdId = await holdFixed(ctx, {
 			amount: price,
 			kind: "piece",
@@ -289,6 +315,7 @@ export const hold = internalMutation({
  * a plan with none is an instrumental. The plan is stored with the piece.
  * "Make again" (#1007) is a generate like any other, at the full price and
  * through every check; `madeFrom` names the piece it started from.
+ * From Kindling (#1010), `twigId` makes it that twig's one piece.
  */
 export const generate = action({
 	args: {

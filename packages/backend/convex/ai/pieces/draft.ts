@@ -10,7 +10,7 @@
  */
 
 // Changing a prompt or the model? Bump this.
-export const PIECE_DRAFT_VERSION = "piece-draft-v1-haiku-5.5";
+export const PIECE_DRAFT_VERSION = "piece-draft-v2-haiku-5.5";
 
 /** Kept here, beside its version, so a pieces change doesn't touch `providers/anthropic.ts`. */
 export const PIECE_DRAFT_MODEL = "claude-haiku-5-5";
@@ -48,6 +48,83 @@ Write one description of the music: its mood, instruments, tempo and feel, in on
 
 ${SHARED_RULES}`;
 	return { system, user: tagged("description", ask.description) };
+}
+
+/**
+ * What Kindling's "Make one for this" drafts from (#1010): the session's
+ * coded Understanding, the twig's topic and the bound track's style, and
+ * nothing else. Never the person's own phrases (`userLanguageTags`), the
+ * session's text, its temporal context, the semantic profile or
+ * compounding domains: the type has no room for them.
+ */
+export type KindlingAsk = {
+	granularLabel?: string;
+	intensity: number;
+	primaryEmotion: string;
+	secondaryEmotion?: string;
+	thematicTags: string[];
+	topic: string;
+	trackStyle?: {
+		arc?: string;
+		beat?: string;
+		energy: number;
+		instruments?: string[];
+		valence?: number;
+	};
+};
+
+/** The nearest library track's style, which only loosely fit. */
+function styleLine(style: KindlingAsk["trackStyle"]): string | null {
+	if (!style) {
+		return null;
+	}
+	const parts = [`energy ${style.energy}/5`];
+	if (style.valence !== undefined) {
+		parts.push(`brightness ${style.valence}/5`);
+	}
+	if (style.beat) {
+		parts.push(`beat ${style.beat}`);
+	}
+	if (style.arc) {
+		parts.push(`arc ${style.arc}`);
+	}
+	if (style.instruments?.length) {
+		parts.push(`instruments ${style.instruments.join(", ")}`);
+	}
+	return `nearest library track: ${parts.join(", ")}`;
+}
+
+/** The coded mood, one labelled line each, for the Kindling draft. */
+function moodLines(ask: KindlingAsk): string {
+	const emotions = [ask.primaryEmotion, ask.secondaryEmotion]
+		.filter(Boolean)
+		.join(", ");
+	return [
+		`emotions: ${emotions}`,
+		ask.granularLabel ? `feeling: ${ask.granularLabel}` : null,
+		`intensity (1-10): ${ask.intensity}`,
+		ask.thematicTags.length > 0
+			? `themes: ${ask.thematicTags.join(", ")}`
+			: null,
+		`music topic: ${ask.topic}`,
+		styleLine(ask.trackStyle),
+	]
+		.filter((l): l is string => l !== null)
+		.join("\n");
+}
+
+/**
+ * An instrumental description for Kindling's offer (#1010), from the coded
+ * mood alone. The library's nearest track only loosely fit, so the draft
+ * leans on its style without copying it.
+ */
+export function buildKindlingDraftPrompt(ask: KindlingAsk): Prompt {
+	const system = `You help someone on Xolace, a mental health app, describe a short instrumental piece of music (about one minute) that Xolace will make just for them, to sit with how they feel right now. You'll get coded labels for their mood, between <mood> and </mood>: emotions, a finer feeling, intensity, themes, a music topic, and the style of the nearest track in Xolace's library, which didn't fit closely.
+
+Write one description of the music: its mood, instruments, tempo and feel, in one to three sentences and under 400 characters. No vocals or lyrics. Meet the mood gently: soothing where it's heavy, steady where it's anxious, never bleak. Describe only the music, never the person or what they feel, and never repeat the labels word for word.
+
+${SHARED_RULES}`;
+	return { system, user: tagged("mood", moodLines(ask)) };
 }
 
 /** Lyrics for the piece described, sized to its length, building on the maker's lines. */

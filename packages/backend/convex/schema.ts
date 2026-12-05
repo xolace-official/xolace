@@ -2465,6 +2465,10 @@ export default defineSchema({
 		order: v.number(), // model's suggested sequence, 1-based
 		params: v.any(), // binding output: { slug } | exerciseId | xolacerRef
 		pathId: v.id("paths"),
+		// The piece the maker had made for this twig (#1010), set on generate.
+		// One per twig. It may dangle: a deleted piece leaves the twig on its
+		// track and offering nothing again.
+		pieceId: v.optional(v.id("pieces")),
 		state: v.union(
 			v.literal("pending"),
 			v.literal("done"),
@@ -2595,8 +2599,9 @@ export default defineSchema({
 		makingAt: v.optional(v.number()),
 		// Provenance.
 		modelId: v.string(),
-		// Where it was started. Kindling joins later (additive).
-		origin: v.literal("make"),
+		// Where it was started: the Make tab, or a Kindling twig's offer
+		// (#1010), which also links `twigId`.
+		origin: v.union(v.literal("make"), v.literal("kindling")),
 		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
 		peaks: v.optional(v.array(v.number())),
 		// When its maker first played it (#1005): until then a ready piece
@@ -2639,6 +2644,10 @@ export default defineSchema({
 		// What ElevenLabs returned. The title is theirs, or the description's
 		// first words when none came back.
 		title: v.optional(v.string()),
+		// The Kindling twig it was made for (#1010), with origin "kindling".
+		// It may dangle once the kindling's session is deleted: the piece
+		// outlives both.
+		twigId: v.optional(v.id("path_steps")),
 		// Each sung word's timing (#1000), for the player's lyrics; only a
 		// piece with lyrics has them.
 		wordTimestamps: v.optional(v.array(wordTimestampValidator)),
