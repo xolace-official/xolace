@@ -2516,6 +2516,15 @@ export default defineSchema({
 			"generatedAt",
 		]),
 
+	// Failed pieces per UTC day by kind (#1004), for staff's failures by
+	// kind: counted when a piece fails, on the day it failed. Counts only:
+	// never the maker or the piece.
+	piece_failure_days: defineTable({
+		count: v.number(),
+		day: v.string(), // "YYYY-MM-DD", UTC
+		kind: pieceFailureValidator,
+	}).index("by_day_and_kind", ["day", "kind"]),
+
 	// Requested seconds of pieces held or charged per UTC month (#1003), for
 	// the monthly ceiling: added when a piece is held, given back when it
 	// fails or is refused, under the month it was asked for. One row a month,
@@ -2525,14 +2534,14 @@ export default defineSchema({
 		seconds: v.number(),
 	}).index("by_month", ["month"]),
 
+	// Refused words per UTC day by kind (#999), for staff's refusal counts
+	// (#1004). Counts only: never the words, the maker or the piece.
 	piece_refusal_days: defineTable({
 		count: v.number(),
 		day: v.string(),
 		kind: pieceRefusalKindValidator,
 	}).index("by_day_and_kind", ["day", "kind"]),
 
-	// Refused words per UTC day by kind (#999), for staff's refusal counts
-	// (#1004). Counts only: never the words, the maker or the piece.
 	// Ready pieces a maker deleted on the local day they were made (#1007),
 	// still counted toward that day's ten: deleting a piece never frees a
 	// slot. One row per maker, for the last day they deleted one.
@@ -2562,6 +2571,21 @@ export default defineSchema({
 			})
 		)
 	).index("by_key", ["key"]),
+
+	// Pieces made per UTC day and tier (#1004), for staff's piece usage:
+	// added to as each piece is charged, on the day it became ready, under
+	// the maker's tier then. Totals only: never the maker or the piece.
+	piece_usage_days: defineTable({
+		// Credits charged: the price, or a short piece's share of it.
+		credits: v.number(),
+		day: v.string(), // "YYYY-MM-DD", UTC
+		// How long the pieces came back, in ms.
+		madeMs: v.number(),
+		pieces: v.number(),
+		// The lengths the makers chose, in s: what ElevenLabs bills.
+		requestedSeconds: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	}).index("by_day_and_tier", ["day", "tier"]),
 
 	// A piece: music Xolace made for its maker, who alone hears it (#997, ADR
 	// 0008). Never a row in `audio_tracks`, and no catalogue reader sees it.

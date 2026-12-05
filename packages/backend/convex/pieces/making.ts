@@ -4,7 +4,8 @@
  * settle: charge the held price (less, for a piece that came back short)
  * and mark the piece ready. Any error
  * releases the whole hold instead; so does ElevenLabs refusing the words
- * (#999), which isn't a failure. Scheduled actions run at most once, so a
+ * (#999), which isn't a failure. Both made and failed pieces are counted
+ * for staff (./usage, #1004). Scheduled actions run at most once, so a
  * piece stuck past a deadline needs the sweep (#998).
  */
 import { v } from "convex/values";
@@ -24,6 +25,7 @@ import { composePiece, isTimeout } from "./provider";
 import { startNext } from "./queue";
 import { PieceRefused } from "./refusal";
 import { countRefusal } from "./refusals";
+import { countFailure, countMade } from "./usage";
 import {
 	type PieceFailure,
 	pieceFailureValidator,
@@ -189,9 +191,11 @@ export const settle = internalMutation({
 		const now = Date.now();
 		const hold =
 			piece.holdId && (await ctx.db.get("credit_holds", piece.holdId));
+		const credits = hold ? chargeFor(piece, made.durationMs) : 0;
 		if (hold) {
-			await completeHold(ctx, hold, now, chargeFor(piece, made.durationMs));
+			await completeHold(ctx, hold, now, credits);
 		}
+		await countMade(ctx, piece, { credits, madeMs: made.durationMs, now });
 		await ctx.db.patch("pieces", pieceId, {
 			...made,
 			generatedAt: now,
@@ -248,6 +252,7 @@ export async function failWithoutStarting(
 		holdId: undefined,
 		state: "failed",
 	});
+	await countFailure(ctx, kind, now);
 	await ctx.scheduler.runAfter(FAILED_KEPT_MS, internal.pieces.failure.expire, {
 		pieceId: piece._id,
 	});
