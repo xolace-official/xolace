@@ -55,7 +55,7 @@ export type PriceLine =
  * Why generate is off while Xolace can't be reached (#1009), "offline" only
  * when the device is; null when it can be reached.
  */
-export function unreachableLine(reach: Reach): string | null {
+function unreachableLine(reach: Reach): string | null {
 	switch (reach) {
 		case "offline":
 			return C.offline.make;

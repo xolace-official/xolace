@@ -13,6 +13,8 @@ import { type MenuPlace, usePieceMenu } from "./menu/use-piece-menu";
 import { useUtcMonthNow } from "./month-clock";
 import type { Pieces } from "./pieces-data";
 import { draftNotice, notice, priceToSend, type Quote } from "./pieces-model";
+import { tapTime } from "./server-clock";
+import { useServerClock } from "./use-server-clock";
 import {
 	draftTarget,
 	lyricsToSend,
@@ -48,6 +50,8 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	// Convex queues a call made without a connection and sends it on
 	// reconnect: generate and drafting wait for one instead (#1009).
 	const reach = useReach();
+	// The tap time goes on Xolace's clock, not the phone's (#1009).
+	const offset = useServerClock(reach);
 	// An action: the words are checked before anything is held (#999).
 	const generate = useAction(api.pieces.make.generate);
 	// Free, and never a generate: nothing is held or stored (#1000).
@@ -169,8 +173,9 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 				price: priceToSend(lengthS, quoted),
 				requestId: randomUUID(),
 				sections,
-				// The server refuses a tap that arrives over a minute late (#1009).
-				tappedAt: Date.now(),
+				// The server refuses a tap that arrives over a minute late (#1009),
+				// timed on its own clock so a phone set slow isn't refused.
+				tappedAt: tapTime(Date.now(), offset),
 			});
 			setQuoted(
 				result.outcome === "priceChanged"
