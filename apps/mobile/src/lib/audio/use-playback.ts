@@ -152,9 +152,12 @@ export function usePlayback<T extends Playable>(
 		player.loop = nativeLoop(loop, stopAtEnd);
 	}, [player, loop, stopAtEnd]);
 
+	// A new player (another track, or a fresh link) starts with nothing run
+	// dry: an old track's offline pause mustn't carry over to it (#1009).
 	useEffect(() => {
 		lastTime.current = 0;
 		reached.current = 0;
+		setDry(false);
 	}, [player]);
 
 	useEffect(() => {
