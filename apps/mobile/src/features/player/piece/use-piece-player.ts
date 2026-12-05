@@ -22,9 +22,13 @@ import { usePieceSleep, useSleepCountdown } from "./use-piece-sleep";
  * The full-screen player for one of the maker's pieces (#1006): the piece
  * from `pieces.listen` and its sound from `pieces.playable`, both the maker's
  * only. It plays once the link is in; a retry asks for a new link. Its
- * sleep timer is its own (`usePieceSleep`).
+ * sleep timer is its own (`usePieceSleep`). Opened from a Kindling twig
+ * (`stepId`), playing it to the end tends the twig (#1010).
  */
-export function usePiecePlayerData(pieceId: Id<"pieces">): {
+export function usePiecePlayerData(
+	pieceId: Id<"pieces">,
+	stepId?: Id<"path_steps">
+): {
 	player: Player;
 	clock: PlayerClock;
 } {
@@ -49,6 +53,7 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 		sleep.options
 	);
 	useSleepCountdown(sleep, playback);
+	useTendOnFinish(playback, stepId);
 	const started = useRef(false);
 	useEffect(() => {
 		if (playback.track && !started.current) {
@@ -116,4 +121,29 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 		},
 	};
 	return { clock: { duration, position: playback.currentTime }, player };
+}
+
+/**
+ * The twig a piece was made for is tended once the piece plays to the end
+ * (#1010), whichever of it and the track got there first; once per opening.
+ */
+function useTendOnFinish(
+	playback: { didJustFinish: boolean; laps: number },
+	stepId: Id<"path_steps"> | undefined
+) {
+	const completeStep = useMutation(api.paths.completeStep);
+	const tended = useRef(false);
+	const armedLaps = useRef(playback.laps);
+	useEffect(() => {
+		const finished =
+			playback.didJustFinish || playback.laps > armedLaps.current;
+		if (!finished || tended.current || !stepId) {
+			return;
+		}
+		tended.current = true;
+		completeStep({ by: "piece", stepId }).catch((e: unknown) => {
+			tended.current = false;
+			console.error("[piece player] completeStep failed:", e);
+		});
+	}, [playback.didJustFinish, playback.laps, stepId, completeStep]);
 }

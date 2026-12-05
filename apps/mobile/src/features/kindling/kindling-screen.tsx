@@ -148,6 +148,8 @@ function KindlingBody({ view: ready }: { view: TrailView | null }) {
 								onAgain: k.actions.again,
 								onBack: actions.back,
 								onBrowse: k.actions.browse,
+								onMake: k.actions.make,
+								onPlayPiece: k.actions.playPiece,
 								onSkip: k.actions.skip,
 								onUndo: k.actions.undo,
 							}}

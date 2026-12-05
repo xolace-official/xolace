@@ -25,12 +25,22 @@ function WithMenu({ pieceId }: { pieceId: Id<"pieces"> }) {
 	);
 }
 
-/** One of the maker's pieces in the full-screen player (#1006), zoomed from its card. */
+/**
+ * One of the maker's pieces in the full-screen player (#1006), zoomed from
+ * its card; from a Kindling twig (`?stepId=`), playing it to the end tends
+ * the twig (#1010).
+ */
 export default function PieceRoute() {
-	const { id } = useLocalSearchParams<{ id: string }>();
+	const { id, stepId } = useLocalSearchParams<{
+		id: string;
+		stepId?: string;
+	}>();
 	const pieceId = id as Id<"pieces">;
 	return (
-		<PiecePlayerData pieceId={pieceId}>
+		<PiecePlayerData
+			pieceId={pieceId}
+			stepId={stepId as Id<"path_steps"> | undefined}
+		>
 			<PiecesData place="player">
 				<WithMenu pieceId={pieceId} />
 			</PiecesData>

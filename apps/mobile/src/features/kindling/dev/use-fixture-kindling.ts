@@ -62,7 +62,13 @@ export function useFixtureKindling({
 		actions: {
 			back: goHome,
 			browse: () => undefined,
+			make: () => undefined,
 			open: (id, again) => {
+				if (!again) {
+					setTimeout(() => mark(id, "done"), RETURN_MS);
+				}
+			},
+			playPiece: (id, again) => {
 				if (!again) {
 					setTimeout(() => mark(id, "done"), RETURN_MS);
 				}

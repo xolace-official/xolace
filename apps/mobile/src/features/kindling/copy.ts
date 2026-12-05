@@ -124,6 +124,14 @@ export const COPY = {
 	finding: "Finding someone",
 	lastSession: "your last session",
 	loading: "Setting up your kindling…",
+	/** Kindling's offer to make a piece on a loose match (#1010). */
+	make: {
+		fits: "Nothing in the library fits this closely.",
+		making: "Being made · about a minute",
+		offer: "Make one for this",
+		orPlay: (track: string) => `Or play ${track}`,
+		playYours: "Play yours",
+	},
 	more: "More",
 	none: "When a session leaves something to sit with, a little kindling shows up here.",
 	notForMe: "Not for me",

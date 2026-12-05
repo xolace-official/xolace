@@ -243,12 +243,30 @@ export function useTrail(
 					k.browse(twig.id);
 				}
 			},
+			make: (i: number) => {
+				schedule.choose();
+				commit("chose");
+				const twig = twigAt(i);
+				if (twig) {
+					playSoftPress();
+					k.make(twig.id);
+				}
+			},
 			openStop: (i: number) => {
 				schedule.choose();
 				commit("chose");
 				if (i !== open) {
 					playTextureSelect();
 					setOpen(i);
+				}
+			},
+			playPiece: (i: number, again: boolean) => {
+				schedule.choose();
+				commit("chose");
+				const twig = twigAt(i);
+				if (twig) {
+					playSoftPress();
+					k.playPiece(twig.id, again);
 				}
 			},
 			skip: (i: number) => {

@@ -127,8 +127,33 @@ export function useKindlingData(): Kindling {
 					router.push(href, { withAnchor: true });
 				}
 			},
+			make: (id) => {
+				const twig = twigOf(id);
+				if (twig?.offer) {
+					router.push({
+						params: { twig: twig._id },
+						pathname: "/pieces/compose",
+					});
+				}
+			},
 			open: (id, again) => {
 				open(id, again).catch(report);
+			},
+			playPiece: (id, again) => {
+				const twig = twigOf(id);
+				if (!(last && twig) || twig.piece?.state !== "ready") {
+					return;
+				}
+				if (!again) {
+					posthog.capture("step_started", {
+						actionType: twig.actionType,
+						pathId: last._id,
+					});
+				}
+				router.push({
+					params: { id: twig.piece._id, stepId: twig._id },
+					pathname: "/pieces/[id]",
+				});
 			},
 			putOut: () => {
 				if (!last) {

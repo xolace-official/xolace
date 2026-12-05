@@ -22,7 +22,19 @@ export type KeptWords = Composing & {
 	savedAt: number;
 };
 
+const TWIG_LENGTH_S = 60;
+
 const NOTHING: Composing = { madeFrom: null, picked: false, words: NO_WORDS };
+
+/**
+ * What Kindling's composer opens with (#1010) before its draft is in: an
+ * instrumental of 1 min, the length counted as picked so Lyrics won't move it.
+ */
+export const TWIG_START: Composing = {
+	madeFrom: null,
+	picked: true,
+	words: { ...NO_WORDS, lengthS: TWIG_LENGTH_S, lyricsOn: false },
+};
 
 /** No words, for `owner`. */
 export const nothingKept = (owner: string | null): KeptWords => ({

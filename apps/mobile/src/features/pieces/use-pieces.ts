@@ -1,8 +1,9 @@
 import { api } from "@xolace/backend/api";
+import type { Id } from "@xolace/backend/dataModel";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useReach } from "@/lib/connection/use-connection";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
@@ -22,7 +23,12 @@ import {
 	sectionsToSend,
 	toggleLyrics,
 } from "./words-model";
-import { useComposing, useUpdateWords } from "./words-store";
+import {
+	useComposing,
+	useTwigSeeded,
+	useTwigSlot,
+	useUpdateWords,
+} from "./words-store";
 
 /**
  * A maker's pieces (#997): the list, the balance, generate and a ready
@@ -32,7 +38,10 @@ import { useComposing, useUpdateWords } from "./words-store";
  * and the plan the Sections sheet keeps (#1001). The words live in
  * `words-store.ts`, which the sheet shares, kept on the device until a
  * piece starts from them (#1008). A ready piece's ⋯ menu (#1007) acts from
- * wherever it sits (`place`). Only `pieces.*` and the credit balance.
+ * wherever it sits (`place`). Opened from a Kindling twig (#1010), the
+ * composer drafts its words from the session's coded mood, links the piece
+ * to the twig and goes back to the card once it starts. Only `pieces.*`
+ * and the credit balance.
  */
 export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	const thread = place === "thread";
@@ -80,6 +89,8 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	// Kept on the device until a piece starts from them (#1008).
 	const { started: wordsStarted, update: updateWords } = useUpdateWords();
 	const [drafting, setDrafting] = useState(false);
+	const twig = useTwigSlot();
+	useTwigOpening({ reach, setDrafting, setLine, twig, updateWords });
 
 	const setWords: Pieces["actions"]["setWords"] = (next) => {
 		updateWords((s) => {
@@ -169,13 +180,15 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 				lengthS,
 				lyrics,
 				// Make again (#1007): its own piece, which remembers the one before.
-				madeFrom: madeFrom ?? undefined,
+				madeFrom: twig ? undefined : (madeFrom ?? undefined),
 				price: priceToSend(lengthS, quoted),
 				requestId: randomUUID(),
 				sections,
 				// The server refuses a tap that arrives over a minute late (#1009),
 				// timed on its own clock so a phone set slow isn't refused.
 				tappedAt: tapTime(Date.now(), offset),
+				// Kindling's twig (#1010): the piece and the twig link both ways.
+				twigId: twig ?? undefined,
 			});
 			setQuoted(
 				result.outcome === "priceChanged"
@@ -188,6 +201,10 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			const started = result.outcome === "started";
 			if (started) {
 				wordsStarted();
+				// Back to the Kindling card, which says it's being made (#1010).
+				if (twig && router.canGoBack()) {
+					router.back();
+				}
 			}
 			return started;
 		} catch (e) {
@@ -235,7 +252,12 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			// Talk's packs sheet, in credits, with Plus offered there (#1002).
 			openCredits: () =>
 				router.push({ params: { for: "piece" }, pathname: "/more-talk-time" }),
-			openSections: () => router.push("/pieces/sections"),
+			openSections: () =>
+				router.push(
+					twig
+						? { params: { twig }, pathname: "/pieces/sections" }
+						: "/pieces/sections"
+				),
 			// The card fetches its link only on the first tap: that's a play,
 			// so the piece isn't New any more (#1005).
 			playable: (pieceId) => {
@@ -263,4 +285,58 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			words,
 		},
 	};
+}
+
+/**
+ * Kindling's composer (#1010) opens with words drafted from the session's
+ * coded mood, or the maker's own from a piece for this twig that failed or
+ * was refused; free, from the daily drafts. Once per twig while the app
+ * runs: after that the words are the maker's.
+ */
+function useTwigOpening({
+	twig,
+	reach,
+	updateWords,
+	setDrafting,
+	setLine,
+}: {
+	twig: Id<"path_steps"> | null;
+	reach: Pieces["state"]["reach"];
+	updateWords: ReturnType<typeof useUpdateWords>["update"];
+	setDrafting: (on: boolean) => void;
+	setLine: (line: string | null) => void;
+}) {
+	const draftForTwig = useAction(api.pieces.kindling.draft);
+	const seeded = useTwigSeeded(twig);
+	const asked = useRef<string | null>(null);
+	useEffect(() => {
+		if (!twig || seeded || reach !== "reachable" || asked.current === twig) {
+			return;
+		}
+		asked.current = twig;
+		const open = async () => {
+			setDrafting(true);
+			try {
+				const result = await draftForTwig({ stepId: twig });
+				updateWords((s) => {
+					if (result.outcome === "again") {
+						// Their own words, length, lyrics and plan, as they last sent them.
+						return { words: reuseWords(s.words, result.words).words };
+					}
+					// What the maker typed while it was on its way stays theirs.
+					return result.outcome === "drafted" && s.words.description === ""
+						? { words: { ...s.words, description: result.text } }
+						: {};
+				});
+				// No offer, or no answer: the composer opens blank, saying nothing.
+				setLine(result.outcome === "spent" ? draftNotice(result) : null);
+			} catch (e) {
+				asked.current = null;
+				console.error("[pieces] twig draft failed:", e);
+			} finally {
+				setDrafting(false);
+			}
+		};
+		open();
+	}, [twig, seeded, reach, draftForTwig, updateWords, setDrafting, setLine]);
 }

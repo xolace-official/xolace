@@ -2,8 +2,6 @@ import { Image } from "expo-image";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
-import { PressScale } from "@/components/shared/press-scale";
-import { COPY } from "../copy";
 import {
 	type CardRow,
 	cardText,
@@ -13,20 +11,17 @@ import {
 import { CAMPFIRE_STILL, isCleanPose, poseOf } from "../poses";
 import { SwapText } from "../swap-text";
 import type { KindlingColours } from "../trail/kindling-colours";
-import { FinishRow, PassedRow, TendedRow, WaitingRow } from "./card-row";
+import {
+	type CardHandlers,
+	CardLinks,
+	otherLink,
+	rowFor,
+	WAITING,
+} from "./card-actions";
 import { RowSwap } from "./row-swap";
 
 const THUMB = 50;
 const CLEAN = { top: 5, width: 40 };
-
-export type CardHandlers = {
-	onAct: (i: number) => void;
-	onSkip: (i: number) => void;
-	onUndo: () => void;
-	onAgain: (i: number) => void;
-	onBrowse: (i: number) => void;
-	onBack: () => void;
-};
 
 type Props = {
 	id: number;
@@ -56,25 +51,7 @@ export function CardContent({
 		eyebrowColor = c.emberInk;
 	}
 
-	const row = (r: CardRow): ReactNode => {
-		if (!twig || r === "all") {
-			return <FinishRow onBack={h.onBack} />;
-		}
-		if (r === "wait") {
-			return (
-				<WaitingRow
-					action={twig.action}
-					matching={matching === twig.id}
-					onAct={() => h.onAct(id)}
-					onSkip={() => h.onSkip(id)}
-				/>
-			);
-		}
-		if (r === "done") {
-			return <TendedRow again={twig.again} onAgain={() => h.onAgain(id)} />;
-		}
-		return <PassedRow onUndo={r === "undo" ? h.onUndo : undefined} />;
-	};
+	const row = (r: CardRow): ReactNode => rowFor(r, { h, id, matching, twig });
 
 	return (
 		<View className="px-4.5 pt-4.5 pb-4">
@@ -112,16 +89,16 @@ export function CardContent({
 					{twig.detail}
 				</AppText>
 			) : null}
-			{twig?.browsable && text.row === "wait" ? (
-				<PressScale
-					accessibilityRole="link"
-					className="mt-2 self-start py-1"
-					onPress={() => h.onBrowse(id)}
-				>
-					<AppText color="accent" variant="footnote" weight="semibold">
-						{COPY.browseMore}
-					</AppText>
-				</PressScale>
+			{text.note ? (
+				<AppText className="mt-1.5" color="subtle" variant="footnote">
+					{text.note}
+				</AppText>
+			) : null}
+			{twig && WAITING.includes(text.row) ? (
+				<CardLinks
+					browse={twig.browsable ? () => h.onBrowse(id) : null}
+					other={otherLink(twig, text.row, id, h)}
+				/>
 			) : null}
 			<RowSwap id={text.row} reduced={reduced} render={row} />
 		</View>
