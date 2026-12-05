@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
 	enterComposer,
 	firstShort,
@@ -7,64 +7,45 @@ import {
 	visitStarted,
 } from "./composer-visit";
 
-const recorder = () => ({ capture: vi.fn() });
-let posthog = recorder();
-const events = () => posthog.capture.mock.calls;
-
 beforeEach(() => {
-	posthog = recorder();
 	// Module state: close whatever the last test left open.
-	leaveComposer(recorder(), false);
-	leaveComposer(recorder(), false);
+	leaveComposer();
+	leaveComposer();
 });
 
 describe("a visit to the composer (#1011)", () => {
-	it("is opened, then left with or without words", () => {
-		enterComposer(posthog, "make_tab");
-		leaveComposer(posthog, true);
-		expect(events()).toEqual([
-			["piece_composer_opened", { entry: "make_tab" }],
-			["piece_composer_left", { had_words: true }],
-		]);
+	it("opens with its own entry and is left when nothing started", () => {
+		expect(enterComposer("make_tab")).toBe("make_tab");
+		expect(leaveComposer()).toBe(true);
 	});
 
 	it("isn't left when a piece started from it", () => {
-		enterComposer(posthog, "kindling");
+		enterComposer("kindling");
 		visitStarted();
-		leaveComposer(posthog, false);
-		expect(events()).toEqual([
-			["piece_composer_opened", { entry: "kindling" }],
-		]);
+		expect(leaveComposer()).toBe(false);
 	});
 
 	it("takes Make again's entry when that opens the composer", () => {
-		restartVisit(posthog, "make_again");
-		expect(events()).toEqual([]);
-		enterComposer(posthog, "make_tab");
-		expect(events()).toEqual([
-			["piece_composer_opened", { entry: "make_again" }],
-		]);
+		expect(restartVisit("make_again")).toBeNull();
+		expect(enterComposer("make_tab")).toBe("make_again");
+		leaveComposer();
+		expect(enterComposer("make_tab")).toBe("make_tab");
 	});
 
 	it("starts afresh in place for words put back while it's open", () => {
-		enterComposer(posthog, "make_tab");
+		enterComposer("make_tab");
 		visitStarted();
-		restartVisit(posthog, "use_these_words");
-		leaveComposer(posthog, true);
-		expect(events()).toEqual([
-			["piece_composer_opened", { entry: "make_tab" }],
-			["piece_composer_opened", { entry: "use_these_words" }],
-			["piece_composer_left", { had_words: true }],
-		]);
+		expect(restartVisit("use_these_words")).toBe("use_these_words");
+		expect(leaveComposer()).toBe(true);
 	});
 
-	it("is short of credits once, with its entry", () => {
-		enterComposer(posthog, "kindling");
+	it("is short of credits once a visit, with its entry", () => {
+		enterComposer("kindling");
 		expect(firstShort()).toBe("kindling");
 		expect(firstShort()).toBeNull();
-		leaveComposer(posthog, false);
+		leaveComposer();
 		expect(firstShort()).toBeNull();
-		enterComposer(posthog, "make_tab");
+		enterComposer("make_tab");
 		expect(firstShort()).toBe("make_tab");
 	});
 });

@@ -7,7 +7,10 @@ import { usePostHog } from "posthog-react-native";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { LANDING } from "@/lib/landing";
-import { trackMakeAgainTapped } from "@/lib/piece-analytics";
+import {
+	trackComposerOpened,
+	trackMakeAgainTapped,
+} from "@/lib/piece-analytics";
 import { afterPutBack } from "../composed-model";
 import { restartVisit } from "../composer-visit";
 import { PIECES_COPY as C } from "../copy";
@@ -99,7 +102,10 @@ export function usePieceMenu(place: MenuPlace) {
 			updateWords(() => ({ madeFrom, picked: true, words: next }));
 			// Its words are what Make again put back, not a reuse (#1011).
 			provenance.change(() => afterPutBack(next, false));
-			restartVisit(posthog, "make_again");
+			const reopened = restartVisit("make_again");
+			if (reopened) {
+				trackComposerOpened(posthog, reopened);
+			}
 			if (place === "list") {
 				router.push("/pieces/compose");
 			} else if (place === "player") {

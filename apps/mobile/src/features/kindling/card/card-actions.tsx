@@ -21,6 +21,8 @@ export type CardHandlers = {
 	onBack: () => void;
 	/** Make one for this (#1010): the composer, prefilled for the twig. */
 	onMake: (i: number) => void;
+	/** The card shows Make one for this (#1011), by the twig's id. */
+	onOfferShown: (twigId: string) => void;
 	/** The twig's own piece, once it's ready (#1010). */
 	onPlayPiece: (i: number, again: boolean) => void;
 };

@@ -63,6 +63,7 @@ export function useFixtureKindling({
 			back: goHome,
 			browse: () => undefined,
 			make: () => undefined,
+			offerShown: () => undefined,
 			open: (id, again) => {
 				if (!again) {
 					setTimeout(() => mark(id, "done"), RETURN_MS);

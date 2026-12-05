@@ -1,13 +1,17 @@
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
-import { trackShortShown } from "@/lib/piece-analytics";
+import {
+	trackComposerLeft,
+	trackComposerOpened,
+	trackShortShown,
+} from "@/lib/piece-analytics";
 import { enterComposer, firstShort, leaveComposer } from "./composer-visit";
 import { priceToSend, type Quote } from "./pieces-model";
 import { lyricsToSend, type Words } from "./words-model";
 
 /** Whether the maker had written anything: a description, lyrics or a plan. */
-export const hadWords = (words: Words) =>
+const hadWords = (words: Words) =>
 	words.description.trim() !== "" ||
 	lyricsToSend(words) !== undefined ||
 	words.sections !== null;
@@ -43,8 +47,15 @@ export function useComposerVisit({
 		if (!active) {
 			return;
 		}
-		enterComposer(posthog, kindling ? "kindling" : "make_tab");
-		return () => leaveComposer(posthog, hadWords(latest.current));
+		trackComposerOpened(
+			posthog,
+			enterComposer(kindling ? "kindling" : "make_tab")
+		);
+		return () => {
+			if (leaveComposer()) {
+				trackComposerLeft(posthog, hadWords(latest.current));
+			}
+		};
 	}, [active, kindling, posthog]);
 
 	const { lengthS } = words;

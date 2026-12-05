@@ -11,7 +11,8 @@ import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
 import {
-	originOf,
+	listenOf,
+	trackComposerOpened,
 	trackDraftAsked,
 	trackFinished,
 	trackPlayed,
@@ -276,7 +277,10 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			updateWords(() => ({ madeFrom: null, picked: true, words: next }));
 			provenance.change(() => afterPutBack(next, true));
 			trackWordsReused(posthog, pieceId);
-			restartVisit(posthog, "use_these_words");
+			const reopened = restartVisit("use_these_words");
+			if (reopened) {
+				trackComposerOpened(posthog, reopened);
+			}
 			setLine(null);
 			dismiss(pieceId);
 		};
@@ -297,13 +301,8 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			dismiss,
 			draft,
 			listened: (heard, piece, firstPlay) => {
-				const listen = {
-					first_play: firstPlay,
-					origin: originOf(piece.origin),
-					pieceId: piece._id,
-					// The player has its own events (use-piece-player).
-					surface: thread ? ("thread" as const) : ("list" as const),
-				};
+				// The player has its own events (use-piece-player).
+				const listen = listenOf(piece, thread ? "thread" : "list", firstPlay);
 				if (heard === "played") {
 					trackPlayed(posthog, listen);
 				} else {

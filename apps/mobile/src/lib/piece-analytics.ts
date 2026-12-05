@@ -141,6 +141,18 @@ export const originOf = (
 	origin: "make" | "kindling" | undefined
 ): PieceOrigin | undefined => (origin === "make" ? "make_tab" : origin);
 
+/** What a play or finish says of a piece (#1011), wherever it played. */
+export const listenOf = (
+	piece: { _id: string; origin?: "make" | "kindling" },
+	surface: ListenSurface,
+	firstPlay: boolean
+): Listen => ({
+	first_play: firstPlay,
+	origin: originOf(piece.origin),
+	pieceId: piece._id,
+	surface,
+});
+
 export const trackOfferShown = (posthog: Capture, offer: Offer) =>
 	capture(posthog, "piece_offer_shown", offer);
 

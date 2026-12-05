@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import {
@@ -52,6 +52,13 @@ export function CardContent({
 	}
 
 	const row = (r: CardRow): ReactNode => rowFor(r, { h, id, matching, twig });
+	const offering = text.row === "offer" ? twig?.id : undefined;
+	const { onOfferShown } = h;
+	useEffect(() => {
+		if (offering) {
+			onOfferShown(offering);
+		}
+	}, [offering, onOfferShown]);
 
 	return (
 		<View className="px-4.5 pt-4.5 pb-4">

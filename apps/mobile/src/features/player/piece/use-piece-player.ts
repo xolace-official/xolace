@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useListenMarks } from "@/lib/audio/use-listen-marks";
 import { usePlayback } from "@/lib/audio/use-playback";
 import { LANDING } from "@/lib/landing";
-import { originOf, trackFinished, trackPlayed } from "@/lib/piece-analytics";
+import { listenOf, trackFinished, trackPlayed } from "@/lib/piece-analytics";
 import { PLAYER_COPY } from "../copy";
 import type { Player, PlayerClock } from "../player-data";
 import {
@@ -145,24 +145,23 @@ function useListenEvents(
 			wasNew.current = piece.isNew;
 		}
 	}, [piece]);
-	const listen = () =>
+	const listen = (first: boolean) =>
 		piece
-			? {
-					first_play: wasNew.current === true,
-					origin: originOf(piece.origin),
-					pieceId: piece._id,
-					surface: stepId ? ("kindling" as const) : ("player" as const),
-				}
+			? listenOf(
+					piece,
+					stepId ? "kindling" : "player",
+					first && wasNew.current === true
+				)
 			: null;
 	useListenMarks(playback, {
-		finished: () => {
-			const heard = listen();
+		finished: (first) => {
+			const heard = listen(first);
 			if (heard) {
 				trackFinished(posthog, heard);
 			}
 		},
-		played: () => {
-			const heard = listen();
+		played: (first) => {
+			const heard = listen(first);
 			if (heard) {
 				trackPlayed(posthog, heard);
 			}

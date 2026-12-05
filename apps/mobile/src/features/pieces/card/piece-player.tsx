@@ -94,8 +94,9 @@ function LivePlayer({
 	// New when this player mounted: the first tap marks it played (#1005).
 	const [firstPlay] = useState(piece.isNew === true);
 	useListenMarks(p, {
-		finished: () => actions.listened("finished", piece, firstPlay),
-		played: () => actions.listened("played", piece, firstPlay),
+		finished: (first) =>
+			actions.listened("finished", piece, firstPlay && first),
+		played: (first) => actions.listened("played", piece, firstPlay && first),
 	});
 	const started = useRef(false);
 	useEffect(() => {

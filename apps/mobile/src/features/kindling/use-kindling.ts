@@ -17,12 +17,11 @@ import {
 	keptView,
 	trailView,
 } from "./kindling-model";
+import { firstOfferShown } from "./offers-shown";
 import { twigBrowseHref, twigHref, twigSlug } from "./twig-links";
 import { useXolacerMatch } from "./use-xolacer-match";
 
 const report = (error: unknown) => Sentry.captureException(error);
-/** Twigs whose Make offer was counted as shown (#1011): once each while the app runs. */
-const offersShown = new Set<string>();
 const tryAgain = (label: string) =>
 	toast(label, { description: COPY.toast.again, variant: "danger" });
 
@@ -57,10 +56,6 @@ export function useKindlingData(): Kindling {
 		opened.current = last._id;
 		posthog.capture("path_opened", { pathId: last._id });
 		for (const twig of last.twigs) {
-			if (twig.offer && !offersShown.has(twig._id)) {
-				offersShown.add(twig._id);
-				trackOfferShown(posthog, offerOf(last._id, twig));
-			}
 			const slug = twigSlug(twig);
 			if (twig.kind === "read" && slug) {
 				trackLibrary(posthog, "library_twig_shown", {
@@ -142,6 +137,13 @@ export function useKindlingData(): Kindling {
 						params: { twig: twig._id },
 						pathname: "/pieces/compose",
 					});
+				}
+			},
+			// The card first offers Make (#1011): once per twig on this device.
+			offerShown: (id) => {
+				const twig = twigOf(id);
+				if (last && twig?.offer && firstOfferShown(twig._id)) {
+					trackOfferShown(posthog, offerOf(last._id, twig));
 				}
 			},
 			open: (id, again) => {
