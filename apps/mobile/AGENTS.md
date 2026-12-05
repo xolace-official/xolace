@@ -49,7 +49,9 @@ Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
   `rounded-card` 24, `rounded-hero` 36 (all continuous corners), `p-gutter` 16,
   `gap-module` 14, `mt-section` 22, `shadow-card`.
 - **Colors:** CSS variables (`--background`, `--foreground`, `--accent`, ...), never
-  hex, even inline. Every theme defines the same variables. `useThemeColor` from
+  hex, even inline. A Biome plugin (`tools/biome/no-hex-color.grit`) flags hex
+  string literals outside the files `apps/mobile/biome.json` exempts; a new fixed
+  palette's file goes on that list. Every theme defines the same variables. `useThemeColor` from
   `heroui-native` for JS values. A fixed palette is allowed only for the listed
   "printed object" surfaces (quotes poster, vent, first run, Lantern reader pages, Talk's
   voice orbs, look glows, aurora and leave scrim, Today's sky and light, Today's
@@ -176,7 +178,7 @@ src/features/<feature>/
 - **Enforced** by `src/features/import-cycles.test.ts` for every folder not on
   `LEGACY_FEATURES` in `feature-shape.ts` (the old folders: `REPLACED_FEATURES`, which
   screen PRs replace; it only shrinks) or `SHARED_FEATURES`;
-  `bun run check:changed` warns on `.tsx` over 200 lines. Porting a prototype screen:
+  `bun run check:changed` warns on changed `.ts` and `.tsx` files over 200 lines. Porting a prototype screen:
   the `port-screen` skill.
 
 ## Dev states
