@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import type { Reach } from "@/lib/connection/connection-model";
 import type { PlanSections } from "../../words-model";
 import { type Sections, SectionsProvider } from "../sections-data";
 import {
@@ -21,6 +22,7 @@ export function FixtureSections({
 	description,
 	notice = null,
 	drafting = false,
+	reach = "reachable",
 	children,
 }: {
 	plan?: PlanSections | null;
@@ -28,6 +30,7 @@ export function FixtureSections({
 	description: string;
 	notice?: string | null;
 	drafting?: boolean;
+	reach?: Reach;
 	children: ReactNode;
 }) {
 	const [sheet, setSheet] = useState<SheetPlan | null>(() =>
@@ -59,6 +62,7 @@ export function FixtureSections({
 					drafting,
 					lengthS: sung ? 120 : 60,
 					notice: (sheet && sheetProblem(sheet, sung)) ?? notice,
+					reach,
 					sheet,
 					sung,
 				},

@@ -13,20 +13,24 @@ import { FlagIcon } from "lucide-react";
 import { formatCredits, formatDateTime, formatDay } from "./format";
 import { GoodwillForm, type GoodwillGrant } from "./goodwill-form";
 import { Section } from "./section";
-import { TIER_LABEL, type UserCredits } from "./types";
+import { type MakerPiece, TIER_LABEL, type UserCredits } from "./types";
 import { UserCreditsHistory } from "./user-credits-history";
 
 /**
  * One user's credits for support (#971): who, the tier and the refund flag;
  * both balances; a goodwill grant; then the activity they see in the app,
- * their credit packs, refunds and goodwill grants. Every credit number has
+ * their ready pieces (#1004), their credit packs, refunds and goodwill
+ * grants. Every credit number has
  * its talk minutes beside it.
  */
 export function UserCreditsView({
 	data,
+	pieces,
 	onGrant,
 }: {
 	data: UserCredits;
+	/** Their ready pieces; undefined while loading. */
+	pieces: readonly MakerPiece[] | undefined;
 	onGrant: (grant: GoodwillGrant) => Promise<boolean>;
 }) {
 	return (
@@ -70,7 +74,7 @@ export function UserCreditsView({
 				</CardContent>
 			</Card>
 
-			<UserCreditsHistory data={data} />
+			<UserCreditsHistory data={data} pieces={pieces} />
 		</div>
 	);
 }

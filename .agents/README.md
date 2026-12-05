@@ -13,6 +13,7 @@ file only when your task touches its topic.
 | `rules/testing.md` | choosing what to run, writing tests, PR proof |
 | `rules/pull-requests.md` | writing or editing a PR body |
 | `rules/env-and-secrets.md` | adding/using env vars, worktree env files |
+| `rules/analytics.md` | adding or changing a PostHog event, on the server or a client |
 | `rules/release.md` | anything deploy- or release-shaped (stub until Phase 3) |
 
 Per-package rules live in each package's `AGENTS.md`.

@@ -22,6 +22,30 @@ export const devStates: readonly DevState[] = [
 		title: "Sections: nothing drafted yet",
 	},
 	{
+		id: "sections-offline",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections description={SUNG_DESCRIPTION} reach="offline">
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: offline, nothing drafted yet",
+	},
+	{
+		id: "sections-plan-offline",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections
+				description={SUNG_DESCRIPTION}
+				plan={PLAN_SUNG}
+				reach="offline"
+			>
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: offline, a plan to edit",
+	},
+	{
 		id: "sections-no-description",
 		options: SHEET,
 		Screen: () => (

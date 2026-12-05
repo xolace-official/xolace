@@ -76,6 +76,37 @@ export const devStates: readonly DevState[] = [
 		title: "Composer: Make paused by staff",
 	},
 	{
+		id: "composer-offline",
+		Screen: () => (
+			<OnComposer
+				pieces={ONE_ON_ITS_WAY}
+				reach="offline"
+				words="soft rain on a window"
+			/>
+		),
+		title: "Composer: offline, one being made",
+	},
+	{
+		id: "composer-cant-reach",
+		Screen: () => (
+			<OnComposer
+				pieces={MADE}
+				reach="cant_reach"
+				words="soft rain on a window"
+			/>
+		),
+		title: "Composer: Xolace out of reach",
+	},
+	{
+		id: "your-pieces-offline",
+		Screen: () => (
+			<FixturePieces pieces={ONE_ON_ITS_WAY} reach="offline">
+				<PiecesScreen />
+			</FixturePieces>
+		),
+		title: "Your pieces: offline, one being made",
+	},
+	{
 		id: "composer-price-changed",
 		Screen: () => (
 			<OnComposer

@@ -10,6 +10,25 @@ export type LatestKindling = FunctionReturnType<typeof api.paths.getLatest>;
 
 export type TwigState = "wait" | "done" | "passed" | "undo";
 
+/**
+ * What a music twig's card offers of Make (#1010): nothing, "Make one for
+ * this" on a loose match, its piece on the way, or its piece ready to play.
+ */
+export type TwigMake =
+	| { kind: "none" }
+	| { kind: "offer" }
+	| { kind: "making" }
+	| { kind: "ready"; pieceId: string };
+
+function twigMake(t: ServerTwig): TwigMake {
+	if (t.piece) {
+		return t.piece.state === "ready"
+			? { kind: "ready", pieceId: t.piece._id }
+			: { kind: "making" };
+	}
+	return t.offer ? { kind: "offer" } : { kind: "none" };
+}
+
 export type TrailTwig = {
 	id: string;
 	kind: string;
@@ -22,6 +41,7 @@ export type TrailTwig = {
 	again: string | null;
 	tint: TintKey;
 	browsable: boolean;
+	make: TwigMake;
 };
 
 export type TrailView = {
@@ -67,6 +87,7 @@ export function trailView(active: ActiveKindling | null): TrailView | null {
 				detail: t.detail?.trim() || null,
 				id: t._id,
 				kind: t.kind,
+				make: twigMake(t),
 				tint: look.tint,
 				title: t.title?.trim() || look.title,
 				trailEyebrow: look.trail,
@@ -184,7 +205,30 @@ export function heldOn(generatedAt: number, now: number): string {
 }
 
 export type CardTone = "violet" | "ember" | "quiet";
-export type CardRow = "wait" | "done" | "undo" | "passed" | "all";
+export type CardRow =
+	| "wait"
+	| "offer"
+	| "yours"
+	| "done"
+	| "undo"
+	| "passed"
+	| "all";
+
+/** A waiting twig's row: Make's offer or its ready piece (#1010), else the usual. */
+function waitingRow(make: TwigMake): CardRow {
+	if (make.kind === "offer") {
+		return "offer";
+	}
+	return make.kind === "ready" ? "yours" : "wait";
+}
+
+/** The line under a waiting music twig's why (#1010), with no price on the card. */
+function makeNote(make: TwigMake): string | null {
+	if (make.kind === "offer") {
+		return COPY.make.fits;
+	}
+	return make.kind === "making" ? COPY.make.making : null;
+}
 
 export function cardText(
 	twigs: readonly TrailTwig[],
@@ -204,13 +248,19 @@ export function cardText(
 		}
 		return {
 			eyebrow,
+			note: null,
 			row: "all" as CardRow,
 			title: n ? A.title : A.titleNone,
 			tone: "ember" as CardTone,
 			why: n ? A.body(n, states.length) : A.bodyNone,
 		};
 	}
-	const base = { row: state as CardRow, title: twig.title, why: twig.why };
+	const base = {
+		note: null as string | null,
+		row: state as CardRow,
+		title: twig.title,
+		why: twig.why,
+	};
 	if (state === "done") {
 		return {
 			...base,
@@ -219,7 +269,13 @@ export function cardText(
 		};
 	}
 	if (state === "wait") {
-		return { ...base, eyebrow: twig.cardEyebrow, tone: "violet" as CardTone };
+		return {
+			...base,
+			eyebrow: twig.cardEyebrow,
+			note: makeNote(twig.make),
+			row: waitingRow(twig.make),
+			tone: "violet" as CardTone,
+		};
 	}
 	return {
 		...base,

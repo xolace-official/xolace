@@ -17,10 +17,15 @@ import {
 } from "../providers/anthropic";
 import {
 	buildDescriptionDraftPrompt,
+	buildKindlingDraftPrompt,
 	buildLyricsDraftPrompt,
+	type KindlingAsk,
 	PIECE_DRAFT_MODEL,
 	parseDraft,
 } from "./draft";
+
+export type { KindlingAsk } from "./draft";
+
 import {
 	buildSectionsDraftPrompt,
 	parseSectionsDraft,
@@ -85,6 +90,15 @@ export function draftDescription(ask: {
 		buildDescriptionDraftPrompt(ask),
 		DESCRIPTION_MAX_TOKENS,
 		(raw) => parseDraft(raw, PIECE_DESCRIPTION_MAX_CHARS)
+	);
+}
+
+/** Kindling's instrumental description (#1010), from the session's coded mood only. */
+export function draftKindlingDescription(
+	ask: KindlingAsk
+): Promise<string | null> {
+	return draft(buildKindlingDraftPrompt(ask), DESCRIPTION_MAX_TOKENS, (raw) =>
+		parseDraft(raw, PIECE_DESCRIPTION_MAX_CHARS)
 	);
 }
 

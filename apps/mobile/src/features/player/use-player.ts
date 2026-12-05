@@ -70,7 +70,7 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 		plus,
 		track: p.track,
 	});
-	const { track, isPlaying, loop, volume } = p;
+	const { track, isPlaying, loop, volume, pausedOffline } = p;
 	const lastSeek = useRef<Seek | null>(null);
 
 	const player = useMemo((): Player => {
@@ -112,6 +112,7 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 				},
 			},
 			state: {
+				pausedOffline,
 				playing: isPlaying,
 				repeat: loop,
 				sleep: { choice, fading, pill, voice },
@@ -134,6 +135,7 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 		fading,
 		voice,
 		slept,
+		pausedOffline,
 	]);
 
 	return {

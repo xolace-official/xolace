@@ -19,7 +19,7 @@ import {
 
 import { formatCredits } from "./format";
 import type { GoodwillGrant } from "./goodwill-form";
-import type { UserCredits } from "./types";
+import type { MakerPiece, UserCredits } from "./types";
 import { useHeld } from "./use-held";
 import { useMinuteNow } from "./use-minute-now";
 import { UserCreditsView } from "./user-credits-view";
@@ -48,6 +48,10 @@ export function UserCreditsScreen() {
 			isAuthenticated && lookup !== "" ? { lookup, now } : "skip"
 		),
 		lookup
+	);
+	const pieces = useQuery(
+		api.admin.pieces.makerPieces,
+		isAuthenticated && data ? { profileId: data.profileId } : "skip"
 	);
 	const grant = useMutation(api.admin.credits.grantGoodwill);
 
@@ -90,6 +94,7 @@ export function UserCreditsScreen() {
 						`Granted ${formatCredits(args.credits)}`
 					)
 				}
+				pieces={pieces}
 			/>
 		</>
 	);
@@ -98,9 +103,11 @@ export function UserCreditsScreen() {
 function Result({
 	lookup,
 	data,
+	pieces,
 	onGrant,
 }: {
 	lookup: string;
+	pieces: readonly MakerPiece[] | undefined;
 	/** Undefined while loading; null when the lookup names no one. */
 	data: UserCredits | null | undefined;
 	onGrant: (
@@ -141,6 +148,7 @@ function Result({
 		<UserCreditsView
 			data={data}
 			onGrant={(grant) => onGrant(grant, data.profileId)}
+			pieces={pieces}
 		/>
 	);
 }

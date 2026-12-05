@@ -1,26 +1,31 @@
 "use client";
 
 import { Badge } from "@xolace/ui/components/badge";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@xolace/ui/components/table";
-import type { ReactNode } from "react";
 
 import { formatCredits, formatDateTime, formatSignedCredits } from "./format";
+import { ListTable } from "./list-table";
+import { MakerPieces } from "./maker-pieces";
 import { Section } from "./section";
-import { type ActivityEntry, KIND_LABEL, type UserCredits } from "./types";
+import {
+	type ActivityEntry,
+	KIND_LABEL,
+	type MakerPiece,
+	type UserCredits,
+} from "./types";
 
 /**
  * The history half of one user's credits (#971): the activity they see in
- * the app, plus the talks that cost nothing (marked "Not charged"), then
- * their credit packs, refunds and goodwill grants, newest first.
+ * the app, plus the talks that cost nothing (marked "Not charged"), their
+ * ready pieces (#1004: facts and titles only; undefined while loading),
+ * then their credit packs, refunds and goodwill grants, newest first.
  */
-export function UserCreditsHistory({ data }: { data: UserCredits }) {
+export function UserCreditsHistory({
+	data,
+	pieces,
+}: {
+	data: UserCredits;
+	pieces: readonly MakerPiece[] | undefined;
+}) {
 	return (
 		<>
 			<Section title="Activity">
@@ -43,6 +48,8 @@ export function UserCreditsHistory({ data }: { data: UserCredits }) {
 					}))}
 				/>
 			</Section>
+
+			<MakerPieces pieces={pieces} />
 
 			<Section title="Credit packs">
 				<ListTable
@@ -111,42 +118,3 @@ export function UserCreditsHistory({ data }: { data: UserCredits }) {
 /** A settled talk under the minimum: the user's own activity leaves it out. */
 const isFreeTalk = (entry: ActivityEntry) =>
 	entry.kind === "talk" && entry.credits === 0 && !entry.pending;
-
-function ListTable({
-	head,
-	rows,
-	empty,
-}: {
-	head: string[];
-	rows: { key: string; cells: ReactNode[] }[];
-	empty: string;
-}) {
-	return (
-		<Table>
-			<TableHeader>
-				<TableRow>
-					{head.map((label) => (
-						<TableHead key={label}>{label}</TableHead>
-					))}
-				</TableRow>
-			</TableHeader>
-			<TableBody>
-				{rows.length === 0 ? (
-					<TableRow>
-						<TableCell className="text-ink-muted" colSpan={head.length}>
-							{empty}
-						</TableCell>
-					</TableRow>
-				) : (
-					rows.map((row) => (
-						<TableRow key={row.key}>
-							{head.map((label, i) => (
-								<TableCell key={label}>{row.cells[i]}</TableCell>
-							))}
-						</TableRow>
-					))
-				)}
-			</TableBody>
-		</Table>
-	);
-}

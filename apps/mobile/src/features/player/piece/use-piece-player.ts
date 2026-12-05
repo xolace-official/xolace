@@ -1,10 +1,14 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useConvex, useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
+import { useListenMarks } from "@/lib/audio/use-listen-marks";
 import { usePlayback } from "@/lib/audio/use-playback";
 import { LANDING } from "@/lib/landing";
+import { listenOf, trackFinished, trackPlayed } from "@/lib/piece-analytics";
 import { PLAYER_COPY } from "../copy";
 import type { Player, PlayerClock } from "../player-data";
 import {
@@ -22,9 +26,13 @@ import { usePieceSleep, useSleepCountdown } from "./use-piece-sleep";
  * The full-screen player for one of the maker's pieces (#1006): the piece
  * from `pieces.listen` and its sound from `pieces.playable`, both the maker's
  * only. It plays once the link is in; a retry asks for a new link. Its
- * sleep timer is its own (`usePieceSleep`).
+ * sleep timer is its own (`usePieceSleep`). Opened from a Kindling twig
+ * (`stepId`), playing it to the end tends the twig (#1010).
  */
-export function usePiecePlayerData(pieceId: Id<"pieces">): {
+export function usePiecePlayerData(
+	pieceId: Id<"pieces">,
+	stepId?: Id<"path_steps">
+): {
 	player: Player;
 	clock: PlayerClock;
 } {
@@ -49,6 +57,8 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 		sleep.options
 	);
 	useSleepCountdown(sleep, playback);
+	useTendOnFinish(playback, stepId);
+	useListenEvents(playback, piece, stepId);
 	const started = useRef(false);
 	useEffect(() => {
 		if (playback.track && !started.current) {
@@ -100,6 +110,7 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 			},
 		},
 		state: {
+			pausedOffline: playback.pausedOffline,
 			playing: playback.isPlaying,
 			repeat: playback.loop,
 			sleep: {
@@ -115,4 +126,70 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 		},
 	};
 	return { clock: { duration, position: playback.currentTime }, player };
+}
+
+/**
+ * The player's plays and finishes (#1011): from Kindling when opened from
+ * its twig. `first_play`: the piece was New when the player first had it,
+ * before this play marked it played.
+ */
+function useListenEvents(
+	playback: Parameters<typeof useListenMarks>[0],
+	piece: FunctionReturnType<typeof api.pieces.pieces.listen> | undefined,
+	stepId: Id<"path_steps"> | undefined
+) {
+	const posthog = usePostHog();
+	const wasNew = useRef<boolean | null>(null);
+	useEffect(() => {
+		if (piece && wasNew.current === null) {
+			wasNew.current = piece.isNew === true;
+		}
+	}, [piece]);
+	const listen = (first: boolean) =>
+		piece
+			? listenOf(
+					piece,
+					stepId ? "kindling" : "player",
+					first && wasNew.current === true
+				)
+			: null;
+	useListenMarks(playback, {
+		finished: (first) => {
+			const heard = listen(first);
+			if (heard) {
+				trackFinished(posthog, heard);
+			}
+		},
+		played: (first) => {
+			const heard = listen(first);
+			if (heard) {
+				trackPlayed(posthog, heard);
+			}
+		},
+	});
+}
+
+/**
+ * The twig a piece was made for is tended once the piece plays to the end
+ * (#1010), whichever of it and the track got there first; once per opening.
+ */
+function useTendOnFinish(
+	playback: { didJustFinish: boolean; laps: number },
+	stepId: Id<"path_steps"> | undefined
+) {
+	const completeStep = useMutation(api.paths.completeStep);
+	const tended = useRef(false);
+	const armedLaps = useRef(playback.laps);
+	useEffect(() => {
+		const finished =
+			playback.didJustFinish || playback.laps > armedLaps.current;
+		if (!finished || tended.current || !stepId) {
+			return;
+		}
+		tended.current = true;
+		completeStep({ by: "piece", stepId }).catch((e: unknown) => {
+			tended.current = false;
+			console.error("[piece player] completeStep failed:", e);
+		});
+	}, [playback.didJustFinish, playback.laps, stepId, completeStep]);
 }

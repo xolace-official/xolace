@@ -76,6 +76,7 @@ import {
 } from "./outreach/validators";
 import {
 	pieceFailureValidator,
+	pieceOriginValidator,
 	pieceRefusalKindValidator,
 	pieceRefusalValidator,
 	pieceSectionsValidator,
@@ -2457,9 +2458,22 @@ export default defineSchema({
 
 	path_steps: defineTable({
 		actionType: v.string(), // catalog key
+		// Music twigs only (#1010): no track in the topic reached
+		// SIMILARITY_FLOOR.track after the not-twice rule, so Kindling may
+		// offer to make a piece for it. Absent on a close match and on rows
+		// from before it.
+		looseMatch: v.optional(v.boolean()),
+		// With `looseMatch` (#1011): how close the topic's best track came,
+		// when the search ran (below SIMILARITY_FLOOR.track). The offer's
+		// analytics read it to tune the floor; never shown.
+		looseScore: v.optional(v.number()),
 		order: v.number(), // model's suggested sequence, 1-based
 		params: v.any(), // binding output: { slug } | exerciseId | xolacerRef
 		pathId: v.id("paths"),
+		// The piece the maker had made for this twig (#1010), set on generate.
+		// One per twig. It may dangle: a deleted piece leaves the twig on its
+		// track and offering nothing again.
+		pieceId: v.optional(v.id("pieces")),
 		state: v.union(
 			v.literal("pending"),
 			v.literal("done"),
@@ -2507,6 +2521,15 @@ export default defineSchema({
 			"generatedAt",
 		]),
 
+	// Failed pieces per UTC day by kind (#1004), for staff's failures by
+	// kind: counted when a piece fails, on the day it failed. Counts only:
+	// never the maker or the piece.
+	piece_failure_days: defineTable({
+		count: v.number(),
+		day: v.string(), // "YYYY-MM-DD", UTC
+		kind: pieceFailureValidator,
+	}).index("by_day_and_kind", ["day", "kind"]),
+
 	// Requested seconds of pieces held or charged per UTC month (#1003), for
 	// the monthly ceiling: added when a piece is held, given back when it
 	// fails or is refused, under the month it was asked for. One row a month,
@@ -2516,14 +2539,14 @@ export default defineSchema({
 		seconds: v.number(),
 	}).index("by_month", ["month"]),
 
+	// Refused words per UTC day by kind (#999), for staff's refusal counts
+	// (#1004). Counts only: never the words, the maker or the piece.
 	piece_refusal_days: defineTable({
 		count: v.number(),
 		day: v.string(),
 		kind: pieceRefusalKindValidator,
 	}).index("by_day_and_kind", ["day", "kind"]),
 
-	// Refused words per UTC day by kind (#999), for staff's refusal counts
-	// (#1004). Counts only: never the words, the maker or the piece.
 	// Ready pieces a maker deleted on the local day they were made (#1007),
 	// still counted toward that day's ten: deleting a piece never frees a
 	// slot. One row per maker, for the last day they deleted one.
@@ -2553,6 +2576,21 @@ export default defineSchema({
 			})
 		)
 	).index("by_key", ["key"]),
+
+	// Pieces made per UTC day and tier (#1004), for staff's piece usage:
+	// added to as each piece is charged, on the day it became ready, under
+	// the maker's tier then. Totals only: never the maker or the piece.
+	piece_usage_days: defineTable({
+		// Credits charged: the price, or a short piece's share of it.
+		credits: v.number(),
+		day: v.string(), // "YYYY-MM-DD", UTC
+		// How long the pieces came back, in ms.
+		madeMs: v.number(),
+		pieces: v.number(),
+		// The lengths the makers chose, in s: what ElevenLabs bills.
+		requestedSeconds: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	}).index("by_day_and_tier", ["day", "tier"]),
 
 	// A piece: music Xolace made for its maker, who alone hears it (#997, ADR
 	// 0008). Never a row in `audio_tracks`, and no catalogue reader sees it.
@@ -2590,8 +2628,9 @@ export default defineSchema({
 		makingAt: v.optional(v.number()),
 		// Provenance.
 		modelId: v.string(),
-		// Where it was started. Kindling joins later (additive).
-		origin: v.literal("make"),
+		// Where it was started: the Make tab, or a Kindling twig's offer
+		// (#1010), which also links `twigId`.
+		origin: pieceOriginValidator,
 		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
 		peaks: v.optional(v.array(v.number())),
 		// When its maker first played it (#1005): until then a ready piece
@@ -2634,6 +2673,10 @@ export default defineSchema({
 		// What ElevenLabs returned. The title is theirs, or the description's
 		// first words when none came back.
 		title: v.optional(v.string()),
+		// The Kindling twig it was made for (#1010), with origin "kindling".
+		// It may dangle once the kindling's session is deleted: the piece
+		// outlives both.
+		twigId: v.optional(v.id("path_steps")),
 		// Each sung word's timing (#1000), for the player's lyrics; only a
 		// piece with lyrics has them.
 		wordTimestamps: v.optional(v.array(wordTimestampValidator)),

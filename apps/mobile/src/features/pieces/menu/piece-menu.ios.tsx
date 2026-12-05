@@ -1,16 +1,23 @@
-import { Button, Image, Menu } from "@expo/ui/swift-ui";
-import { accessibilityLabel, frame } from "@expo/ui/swift-ui/modifiers";
+import { Button, Image, Menu, Text } from "@expo/ui/swift-ui";
+import {
+	accessibilityLabel,
+	disabled,
+	frame,
+} from "@expo/ui/swift-ui/modifiers";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
-import type { Piece } from "../pieces-data";
-import { type MenuTone, PIECE_MENU } from "./menu-items";
+import { type Piece, usePiecesScreen } from "../pieces-data";
+import { type MenuTone, pieceMenu } from "./menu-items";
 import { RenameDialog } from "./rename-dialog";
 import { usePieceMenuPick } from "./use-piece-menu-pick";
 
 const GLYPH = 17;
 
-/** A ready piece's ⋯ menu (#1007): Rename, Make again, Delete. */
+/**
+ * A ready piece's ⋯ menu (#1007): Rename, Make again, Delete. Without a
+ * connection, Rename and Delete are off and say why under their label (#1009).
+ */
 export function PieceMenu({
 	piece,
 	tone,
@@ -23,6 +30,7 @@ export function PieceMenu({
 }) {
 	const ink = useTokenColor(tone === "player" ? "player-ink" : "muted");
 	const { pick, renaming, closeRename } = usePieceMenuPick(piece);
+	const items = pieceMenu(usePiecesScreen().state.reach);
 	return (
 		<>
 			<ThemedHost
@@ -42,15 +50,27 @@ export function PieceMenu({
 						/>
 					}
 				>
-					{PIECE_MENU.map((item) => (
-						<Button
-							key={item.key}
-							label={item.label}
-							onPress={() => pick(item.key)}
-							role={item.destructive ? "destructive" : undefined}
-							systemImage={item.symbol}
-						/>
-					))}
+					{items.map((item) =>
+						item.off ? (
+							// Two texts in a menu button: its title and a subtitle.
+							<Button
+								key={item.key}
+								modifiers={[disabled(true)]}
+								onPress={() => undefined}
+							>
+								<Text>{item.label}</Text>
+								<Text>{item.off}</Text>
+							</Button>
+						) : (
+							<Button
+								key={item.key}
+								label={item.label}
+								onPress={() => pick(item.key)}
+								role={item.destructive ? "destructive" : undefined}
+								systemImage={item.symbol}
+							/>
+						)
+					)}
 				</Menu>
 			</ThemedHost>
 			{renaming ? (

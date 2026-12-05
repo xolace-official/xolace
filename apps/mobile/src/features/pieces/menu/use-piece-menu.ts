@@ -3,12 +3,20 @@ import type { Id } from "@xolace/backend/dataModel";
 import type { OptimisticLocalStore } from "convex/browser";
 import { useMutation } from "convex/react";
 import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { LANDING } from "@/lib/landing";
+import {
+	trackComposerOpened,
+	trackMakeAgainTapped,
+} from "@/lib/piece-analytics";
+import { afterPutBack } from "../composed-model";
+import { restartVisit } from "../composer-visit";
 import { PIECES_COPY as C } from "../copy";
 import { makeAgain as wordsAgain } from "../words-model";
-import { useComposing, useUpdateWords } from "../words-store";
+import { useComposing, useProvenance, useUpdateWords } from "../words-store";
 
 type PieceId = Id<"pieces">;
 
@@ -48,6 +56,9 @@ const leavePlayer = () =>
 export function usePieceMenu(place: MenuPlace) {
 	const words = useComposing("words");
 	const { update: updateWords } = useUpdateWords();
+	const posthog = usePostHog();
+	const { status } = usePlusEntitlement();
+	const provenance = useProvenance();
 	const renameOn = useMutation(api.pieces.pieces.rename).withOptimisticUpdate(
 		(store, { pieceId, title }) =>
 			patchLists(store, (cards) =>
@@ -87,9 +98,16 @@ export function usePieceMenu(place: MenuPlace) {
 
 	const makeAgain = (piece: AskedWords) => {
 		const { ask, madeFrom, words: next } = wordsAgain(words, piece);
+		trackMakeAgainTapped(posthog, piece._id);
 		const put = () => {
 			// The piece's length counts as picked: it's the one they chose.
 			updateWords(() => ({ madeFrom, picked: true, words: next }));
+			// Its words are what Make again put back, not a reuse (#1011).
+			provenance.change(() => afterPutBack(next, false));
+			const reopened = restartVisit("make_again");
+			if (reopened) {
+				trackComposerOpened(posthog, reopened, status);
+			}
 			if (place === "list") {
 				router.push("/pieces/compose");
 			} else if (place === "player") {

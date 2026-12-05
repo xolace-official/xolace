@@ -78,5 +78,22 @@ export function formatDay(day: string) {
 	return DAY.format(Date.UTC(year ?? 0, (oneBased ?? 1) - 1, date ?? 1));
 }
 
+/** A piece's chosen length: "30 s", "1 min", "3 min". */
+export function formatPieceLength(seconds: number) {
+	return seconds < SECONDS_PER_MINUTE
+		? `${seconds} s`
+		: `${MINUTES.format(seconds / SECONDS_PER_MINUTE)} min`;
+}
+
+const MS_PER_SECOND = 1000;
+const TWO_DIGITS = 2;
+
+/** How long a piece came back, to the second: "0:59", "3:00". */
+export function formatPlayTime(ms: number) {
+	const total = Math.round(ms / MS_PER_SECOND);
+	const seconds = String(total % SECONDS_PER_MINUTE).padStart(TWO_DIGITS, "0");
+	return `${Math.floor(total / SECONDS_PER_MINUTE)}:${seconds}`;
+}
+
 /** Fixed locale and zone so server and client render the same string. */
 export const formatDateTime = (ms: number) => DATE_TIME.format(ms);

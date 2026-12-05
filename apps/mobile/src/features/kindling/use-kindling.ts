@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { goHome } from "@/lib/landing";
 import { trackLibrary } from "@/lib/library-analytics";
+import { trackOfferShown, trackOfferTapped } from "@/lib/piece-analytics";
 import { COPY } from "./copy";
 import type { Kindling } from "./kindling-data";
 import {
@@ -16,6 +17,7 @@ import {
 	keptView,
 	trailView,
 } from "./kindling-model";
+import { firstOfferShown } from "./offers-shown";
 import { twigBrowseHref, twigHref, twigSlug } from "./twig-links";
 import { useXolacerMatch } from "./use-xolacer-match";
 
@@ -127,8 +129,41 @@ export function useKindlingData(): Kindling {
 					router.push(href, { withAnchor: true });
 				}
 			},
+			make: (id) => {
+				const twig = twigOf(id);
+				if (last && twig?.offer) {
+					trackOfferTapped(posthog, offerOf(last._id, twig));
+					router.push({
+						params: { twig: twig._id },
+						pathname: "/pieces/compose",
+					});
+				}
+			},
+			// The card first offers Make (#1011): once per twig on this device.
+			offerShown: (id) => {
+				const twig = twigOf(id);
+				if (last && twig?.offer && firstOfferShown(twig._id)) {
+					trackOfferShown(posthog, offerOf(last._id, twig));
+				}
+			},
 			open: (id, again) => {
 				open(id, again).catch(report);
+			},
+			playPiece: (id, again) => {
+				const twig = twigOf(id);
+				if (!(last && twig) || twig.piece?.state !== "ready") {
+					return;
+				}
+				if (!again) {
+					posthog.capture("step_started", {
+						actionType: twig.actionType,
+						pathId: last._id,
+					});
+				}
+				router.push({
+					params: { id: twig.piece._id, stepId: twig._id },
+					pathname: "/pieces/[id]",
+				});
 			},
 			putOut: () => {
 				if (!last) {
@@ -152,3 +187,13 @@ export function useKindlingData(): Kindling {
 		},
 	};
 }
+
+/** What Make's offer events say of a twig (#1011): never its words. */
+const offerOf = (
+	pathId: string,
+	twig: { order: number; topScore?: number }
+) => ({
+	order: twig.order,
+	pathId,
+	...(twig.topScore !== undefined && { topScore: twig.topScore }),
+});

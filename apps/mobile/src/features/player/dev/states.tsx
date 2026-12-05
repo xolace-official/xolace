@@ -74,6 +74,11 @@ export const devStates: readonly DevState[] = [
 		}),
 	},
 	{
+		id: "paused-offline",
+		title: "13 Paused · you're offline",
+		...fixture({ ...SPOKEN_AT, paused: true, pausedOffline: true }),
+	},
+	{
 		id: "crisis-line",
 		title: "14 A tier-4 track: the crisis line",
 		...fixture({ at: AT.heavy, still: true, track: HEAVY }),

@@ -70,6 +70,35 @@ export const WITH_XOLACER = kindling("fixture-xolacer", [
 	},
 ]);
 
+const musicKindling = (id: string, make: Partial<ServerTwig>) =>
+	kindling(id, [
+		{
+			actionType: "breathing_box",
+			kind: "breathing",
+			why: "Breathing helped you settle on Tuesday. Two minutes, the same as then.",
+		},
+		{
+			actionType: "music_topic_anxiety_relief",
+			kind: "music",
+			title: "Quiet Keys",
+			why: "Something low and slow for the mornings that start too fast.",
+			...make,
+		},
+	]);
+
+/** A loose music match (#1010): Make one for this. */
+export const MUSIC_OFFER = musicKindling("fixture-music-offer", {
+	offer: true,
+});
+/** Its piece on the way (#1010). */
+export const MUSIC_MAKING = musicKindling("fixture-music-making", {
+	piece: { _id: "fixture-piece", state: "making" } as ServerTwig["piece"],
+});
+/** Its piece ready (#1010). */
+export const MUSIC_READY = musicKindling("fixture-music-ready", {
+	piece: { _id: "fixture-piece", state: "ready" } as ServerTwig["piece"],
+});
+
 export function viewOf(
 	active: ActiveKindling,
 	states?: readonly TwigState[]

@@ -13,7 +13,7 @@ export function useTalkSheetsData(sheetFor: MoreFor): TalkSheets {
 	const style = useTalkStyle();
 	const plus = usePlusEntitlement().status;
 	const credits = useCredits();
-	const sale = usePackSale();
+	const sale = usePackSale(MORE_FOR[sheetFor].packSurface);
 	return {
 		actions: {
 			buyPack: sale.buy,

@@ -115,21 +115,44 @@ export function bindTwig(
 	tracks: readonly BindTrack[],
 	entries: readonly BindEntry[] = []
 ): BoundParams | null {
+	return bindTwigFit(actionType, u, tracks, entries)?.params ?? null;
+}
+
+/**
+ * What a twig bound, and for a music twig whether its track was only a
+ * loose match (#1010): no candidate left by the not-twice rule reached
+ * `SIMILARITY_FLOOR.track`, so it bound on tag overlap. Kindling offers to
+ * make a piece for such a twig. A close match, and every other twig type,
+ * carries no `loose`.
+ */
+export type BoundFit = { params: BoundParams; loose?: true };
+
+export function bindTwigFit(
+	actionType: string,
+	u: BindUnderstanding,
+	tracks: readonly BindTrack[],
+	entries: readonly BindEntry[] = []
+): BoundFit | null {
+	const fit = (params: BoundParams | null) => (params ? { params } : null);
 	switch (actionType) {
 		case "read":
-			return bindEntry(u, entries);
+			return fit(bindEntry(u, entries));
 		case "breathing":
-			return { exercise: "sit-with-this" };
+			return fit({ exercise: "sit-with-this" });
 		case "bridge":
-			return { exercise: "trusted-bridge" };
+			return fit({ exercise: "trusted-bridge" });
 		case "xolacer":
 			// The person is chosen at read time by `ai/xolacers/suggest.sessionSuggestion`
 			// and never stored — only the ranker's resolved specialty travels.
-			return u.suggestedSpecialty ? { specialty: u.suggestedSpecialty } : null;
+			return fit(
+				u.suggestedSpecialty ? { specialty: u.suggestedSpecialty } : null
+			);
 		default:
 			// Try-this (#567): the curated step is the content; only a catalogued one exists.
 			if (isTryThis(actionType)) {
-				return CATALOG_BY_KEY.has(actionType) ? { exercise: actionType } : null;
+				return fit(
+					CATALOG_BY_KEY.has(actionType) ? { exercise: actionType } : null
+				);
 			}
 			return bindTrack(actionType, u, tracks);
 	}
@@ -139,7 +162,7 @@ function bindTrack(
 	actionType: string,
 	u: BindUnderstanding,
 	tracks: readonly BindTrack[]
-): { slug: string } | null {
+): BoundFit | null {
 	const entry = CATALOG_BY_KEY.get(actionType);
 	if (!entry) {
 		return null;
@@ -177,12 +200,14 @@ function bindTrack(
 		(t) => (t.similarity ?? -1) >= SIMILARITY_FLOOR.track
 	);
 	if (close.length > 0) {
-		return pickSeeded(
-			actionType,
-			close,
-			(t) => similarityBand(t.similarity!),
-			u
-		);
+		return {
+			params: pickSeeded(
+				actionType,
+				close,
+				(t) => similarityBand(t.similarity!),
+				u
+			),
+		};
 	}
 
 	const wanted = new Set([
@@ -195,7 +220,8 @@ function bindTrack(
 	const score = (t: BindTrack) =>
 		t.tags.filter((tag) => wanted.has(tag)).length;
 
-	return pickSeeded(actionType, candidates, score, u);
+	const params = pickSeeded(actionType, candidates, score, u);
+	return family === "music" ? { loose: true, params } : { params };
 }
 
 /**
