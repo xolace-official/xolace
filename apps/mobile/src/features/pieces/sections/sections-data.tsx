@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { Reach } from "@/lib/connection/connection-model";
 import type { SheetPlan } from "./sections-model";
 import { useSections } from "./use-sections";
 
@@ -12,6 +13,8 @@ export type Sections = {
 		/** Lyrics are on: the parts carry lines. */
 		sung: boolean;
 		drafting: boolean;
+		/** Drafting needs Xolace; editing the plan doesn't (#1009). */
+		reach: Reach;
 		/** Why a draft didn't come, or why ✓ can't keep the plan yet. */
 		notice: string | null;
 		/** The words read as a crisis: the care sheet is open. */

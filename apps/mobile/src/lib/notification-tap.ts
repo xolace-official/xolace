@@ -50,6 +50,16 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
 	return () => subscription.remove();
 }
 
+/**
+ * A piece's notice, opened (#1011): `from` and `notice` let the composer
+ * count it; `piece` opens the thread at it (#1005).
+ */
+type PieceNoticeParams = {
+	from: "push";
+	notice: "ready" | "failed";
+	piece?: string;
+};
+
 export type TapNavigation =
 	| {
 			action: "navigate";
@@ -57,8 +67,10 @@ export type TapNavigation =
 				| ReturnType<typeof chatNotificationRoute>
 				| "/(protected)/achievements"
 				| "/(protected)/letters"
-				| "/pieces/compose"
-				| { pathname: "/pieces/compose"; params: { piece: string } };
+				| {
+						pathname: "/pieces/compose";
+						params: PieceNoticeParams;
+				  };
 	  }
 	| { action: "home" }
 	| {
@@ -143,11 +155,13 @@ export function notificationTapPlan(
 	} else if (isPieceNotice(data)) {
 		// The thread, with the piece at the top (#1005); nothing plays by itself.
 		const piece = typeof data?.pieceId === "string" ? data.pieceId : "";
+		const notice = data?.type === "piece_failed" ? "failed" : "ready";
 		plan.navigation = {
 			action: "navigate",
-			href: piece
-				? { params: { piece }, pathname: "/pieces/compose" }
-				: "/pieces/compose",
+			href: {
+				params: { from: "push", notice, ...(piece && { piece }) },
+				pathname: "/pieces/compose",
+			},
 		};
 	} else if (data?.type === "kindling_ready") {
 		plan.navigation = { action: "push", href: "/(protected)/kindling" };

@@ -1,17 +1,47 @@
 import { api } from "@xolace/backend/api";
+import type { Id } from "@xolace/backend/dataModel";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { useState } from "react";
+import { usePostHog } from "posthog-react-native";
+import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { useReach } from "@/lib/connection/use-connection";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
+import {
+	listenOf,
+	trackComposerOpened,
+	trackDraftAsked,
+	trackFinished,
+	trackPlayed,
+	trackShorterPicked,
+	trackWordsReused,
+} from "@/lib/piece-analytics";
+import {
+	afterDraft,
+	afterPutBack,
+	composedOf,
+	type Provenance,
+} from "./composed-model";
+import { restartVisit, visitStarted } from "./composer-visit";
 import { PIECES_COPY as C } from "./copy";
 import { type MenuPlace, usePieceMenu } from "./menu/use-piece-menu";
 import { useUtcMonthNow } from "./month-clock";
 import type { Pieces } from "./pieces-data";
-import { draftNotice, notice, priceToSend, type Quote } from "./pieces-model";
+import {
+	draftNotice,
+	isBusy,
+	notice,
+	priceLine,
+	priceToSend,
+	type Quote,
+} from "./pieces-model";
+import { tapTime } from "./server-clock";
+import { useComposerVisit } from "./use-composer-visit";
+import { useServerClock } from "./use-server-clock";
 import {
 	draftTarget,
 	lyricsToSend,
@@ -19,7 +49,13 @@ import {
 	sectionsToSend,
 	toggleLyrics,
 } from "./words-model";
-import { useComposing, useUpdateWords } from "./words-store";
+import {
+	useComposing,
+	useProvenance,
+	useTwigSeeded,
+	useTwigSlot,
+	useUpdateWords,
+} from "./words-store";
 
 /**
  * A maker's pieces (#997): the list, the balance, generate and a ready
@@ -29,7 +65,10 @@ import { useComposing, useUpdateWords } from "./words-store";
  * and the plan the Sections sheet keeps (#1001). The words live in
  * `words-store.ts`, which the sheet shares, kept on the device until a
  * piece starts from them (#1008). A ready piece's ⋯ menu (#1007) acts from
- * wherever it sits (`place`). Only `pieces.*` and the credit balance.
+ * wherever it sits (`place`). Opened from a Kindling twig (#1010), the
+ * composer drafts its words from the session's coded mood, links the piece
+ * to the twig and goes back to the card once it starts. Only `pieces.*`
+ * and the credit balance.
  */
 export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	const thread = place === "thread";
@@ -44,6 +83,11 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 		thread ? { now } : "skip"
 	);
 	const credits = useCredits();
+	// Convex queues a call made without a connection and sends it on
+	// reconnect: generate and drafting wait for one instead (#1009).
+	const reach = useReach();
+	// The tap time goes on Xolace's clock, not the phone's (#1009).
+	const offset = useServerClock(reach);
 	// An action: the words are checked before anything is held (#999).
 	const generate = useAction(api.pieces.make.generate);
 	// Free, and never a generate: nothing is held or stored (#1000).
@@ -72,6 +116,31 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	// Kept on the device until a piece starts from them (#1008).
 	const { started: wordsStarted, update: updateWords } = useUpdateWords();
 	const [drafting, setDrafting] = useState(false);
+	const twig = useTwigSlot();
+	const posthog = usePostHog();
+	const { status: plusStatus } = usePlusEntitlement();
+	// Where the words came from, for piece_started's flags (#1011).
+	const provenance = useProvenance();
+	useTwigOpening({
+		changeProvenance: provenance.change,
+		reach,
+		setDrafting,
+		setLine,
+		twig,
+		updateWords,
+	});
+	const shortNow =
+		thread &&
+		!isBusy(threaded) &&
+		priceLine(words.lengthS, credits?.total, quoted, paused, reach).kind ===
+			"short";
+	useComposerVisit({
+		active: thread,
+		kindling: twig !== null,
+		quoted,
+		short: shortNow ? (credits?.total ?? null) : null,
+		words,
+	});
 
 	const setWords: Pieces["actions"]["setWords"] = (next) => {
 		updateWords((s) => {
@@ -92,8 +161,12 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	};
 
 	const draft = async () => {
+		if (reach !== "reachable") {
+			return;
+		}
 		const what = draftTarget(words);
 		const description = words.description.trim();
+		trackDraftAsked(posthog, what);
 		setDrafting(true);
 		setLine(null);
 		try {
@@ -107,6 +180,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 					: await draftDescription({ description });
 			if (result.outcome === "drafted") {
 				updateWords((s) => ({ words: { ...s.words, [what]: result.text } }));
+				provenance.change((p) => afterDraft(p, what, result.text));
 			}
 			setLine(draftNotice(result));
 			setCare(result.outcome === "crisis");
@@ -142,6 +216,10 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	};
 
 	const make = async () => {
+		// Nothing held, charged or queued without a connection (#1009).
+		if (reach !== "reachable") {
+			return false;
+		}
 		const { description, lengthS } = words;
 		// With a plan, its lines are the lyrics (#1001).
 		const sections = sectionsToSend(words);
@@ -150,14 +228,21 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 		setLine(null);
 		try {
 			const result = await generate({
+				// Flags only, never words (#1011).
+				composed: composedOf(provenance.read(), words),
 				description: description.trim(),
 				lengthS,
 				lyrics,
 				// Make again (#1007): its own piece, which remembers the one before.
-				madeFrom: madeFrom ?? undefined,
+				madeFrom: twig ? undefined : (madeFrom ?? undefined),
 				price: priceToSend(lengthS, quoted),
 				requestId: randomUUID(),
 				sections,
+				// The server refuses a tap that arrives over a minute late (#1009),
+				// timed on its own clock so a phone set slow isn't refused.
+				tappedAt: tapTime(Date.now(), offset),
+				// Kindling's twig (#1010): the piece and the twig link both ways.
+				twigId: twig ?? undefined,
 			});
 			setQuoted(
 				result.outcome === "priceChanged"
@@ -169,7 +254,13 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			// Every other outcome keeps the words (#999).
 			const started = result.outcome === "started";
 			if (started) {
+				visitStarted();
+				provenance.forget();
 				wordsStarted();
+				// Back to the Kindling card, which says it's being made (#1010).
+				if (twig && router.canGoBack()) {
+					router.back();
+				}
 			}
 			return started;
 		} catch (e) {
@@ -186,6 +277,12 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 		const put = () => {
 			// The card's length counts as picked: it's the one they chose.
 			updateWords(() => ({ madeFrom: null, picked: true, words: next }));
+			provenance.change(() => afterPutBack(next, true));
+			trackWordsReused(posthog, pieceId);
+			const reopened = restartVisit("use_these_words");
+			if (reopened) {
+				trackComposerOpened(posthog, reopened, plusStatus);
+			}
 			setLine(null);
 			dismiss(pieceId);
 		};
@@ -205,6 +302,15 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			closeCare: () => setCare(false),
 			dismiss,
 			draft,
+			listened: (heard, piece, firstPlay) => {
+				// The player has its own events (use-piece-player).
+				const listen = listenOf(piece, thread ? "thread" : "list", firstPlay);
+				if (heard === "played") {
+					trackPlayed(posthog, listen);
+				} else {
+					trackFinished(posthog, listen);
+				}
+			},
 			make,
 			makeAgain: (piece) => {
 				menu.makeAgain(piece);
@@ -217,7 +323,17 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			// Talk's packs sheet, in credits, with Plus offered there (#1002).
 			openCredits: () =>
 				router.push({ params: { for: "piece" }, pathname: "/more-talk-time" }),
-			openSections: () => router.push("/pieces/sections"),
+			openSections: () =>
+				router.push(
+					twig
+						? { params: { twig }, pathname: "/pieces/sections" }
+						: "/pieces/sections"
+				),
+			// The short line's shorter length (#1002), never switched for them.
+			pickShorter: (lengthS) => {
+				trackShorterPicked(posthog, words.lengthS, lengthS);
+				setWords({ lengthS });
+			},
 			// The card fetches its link only on the first tap: that's a play,
 			// so the piece isn't New any more (#1005).
 			playable: (pieceId) => {
@@ -239,9 +355,79 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			paused,
 			pieces: thread ? threaded : listed,
 			quoted,
+			reach,
 			sending,
 			total: credits?.total,
 			words,
 		},
 	};
+}
+
+/**
+ * Kindling's composer (#1010) opens with words drafted from the session's
+ * coded mood, or the maker's own from a piece for this twig that failed or
+ * was refused; free, from the daily drafts. Once per twig while the app
+ * runs: after that the words are the maker's.
+ */
+function useTwigOpening({
+	twig,
+	reach,
+	updateWords,
+	changeProvenance,
+	setDrafting,
+	setLine,
+}: {
+	twig: Id<"path_steps"> | null;
+	changeProvenance: (next: (p: Provenance) => Provenance) => void;
+	reach: Pieces["state"]["reach"];
+	updateWords: ReturnType<typeof useUpdateWords>["update"];
+	setDrafting: (on: boolean) => void;
+	setLine: (line: string | null) => void;
+}) {
+	const draftForTwig = useAction(api.pieces.kindling.draft);
+	const seeded = useTwigSeeded(twig);
+	const asked = useRef<string | null>(null);
+	useEffect(() => {
+		if (!twig || seeded || reach !== "reachable" || asked.current === twig) {
+			return;
+		}
+		asked.current = twig;
+		const open = async () => {
+			setDrafting(true);
+			try {
+				const result = await draftForTwig({ stepId: twig });
+				updateWords((s) => {
+					if (result.outcome === "again") {
+						// Their own words, length, lyrics and plan, as they last sent them.
+						const again = reuseWords(s.words, result.words).words;
+						changeProvenance(() => afterPutBack(again, true));
+						return { words: again };
+					}
+					// What the maker typed while it was on its way stays theirs.
+					if (result.outcome === "drafted" && s.words.description === "") {
+						changeProvenance((p) => afterDraft(p, "description", result.text));
+						return { words: { ...s.words, description: result.text } };
+					}
+					return {};
+				});
+				// No offer, or no answer: the composer opens blank, saying nothing.
+				setLine(result.outcome === "spent" ? draftNotice(result) : null);
+			} catch (e) {
+				asked.current = null;
+				console.error("[pieces] twig draft failed:", e);
+			} finally {
+				setDrafting(false);
+			}
+		};
+		open();
+	}, [
+		twig,
+		seeded,
+		reach,
+		draftForTwig,
+		updateWords,
+		changeProvenance,
+		setDrafting,
+		setLine,
+	]);
 }

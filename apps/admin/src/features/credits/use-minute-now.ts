@@ -13,6 +13,11 @@ export function utcMonthStart(ms: number) {
 	return Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1);
 }
 
+const DAY_MS = 24 * 60 * MINUTE_MS;
+
+/** The first moment of `ms`'s UTC day. */
+export const utcDayStart = (ms: number) => ms - (ms % DAY_MS);
+
 /**
  * The time, to the minute, for a query that takes `now` as an argument:
  * it moves on each minute and when the page is seen again, so an open page

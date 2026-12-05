@@ -286,3 +286,73 @@ describe("stopLabel", () => {
 		);
 	});
 });
+
+describe("a music twig's offer to make a piece (#1010)", () => {
+	const music = (extra: Partial<ServerTwig>) =>
+		trailView(
+			active([
+				twig("m", "music", "pending", {
+					actionType: "music_topic_sleep",
+					title: "Quiet Keys",
+					...extra,
+				}),
+			])
+		) as TrailView;
+
+	it("reads the offer and the piece from the server", () => {
+		expect(music({}).twigs[0]?.make).toEqual({ kind: "none" });
+		expect(music({ offer: true }).twigs[0]?.make).toEqual({ kind: "offer" });
+		for (const state of ["waiting", "making"] as const) {
+			const piece = { _id: "p1", state } as unknown as ServerTwig["piece"];
+			expect(music({ piece }).twigs[0]?.make).toEqual({ kind: "making" });
+		}
+		const ready = {
+			_id: "p1",
+			state: "ready",
+		} as unknown as ServerTwig["piece"];
+		expect(music({ piece: ready }).twigs[0]?.make).toEqual({
+			kind: "ready",
+			pieceId: "p1",
+		});
+	});
+
+	it("offers under a plain line, with no price", () => {
+		const v = music({ offer: true });
+		expect(cardText(v.twigs, ["wait"], 0)).toMatchObject({
+			note: COPY.make.fits,
+			row: "offer",
+			tone: "violet",
+		});
+	});
+
+	it("says it's being made while Play still plays the track", () => {
+		const piece = {
+			_id: "p1",
+			state: "making",
+		} as unknown as ServerTwig["piece"];
+		expect(cardText(music({ piece }).twigs, ["wait"], 0)).toMatchObject({
+			note: COPY.make.making,
+			row: "wait",
+		});
+	});
+
+	it("plays theirs once it's ready", () => {
+		const piece = {
+			_id: "p1",
+			state: "ready",
+		} as unknown as ServerTwig["piece"];
+		expect(cardText(music({ piece }).twigs, ["wait"], 0)).toMatchObject({
+			note: null,
+			row: "yours",
+		});
+	});
+
+	it("shows nothing of Make once tended or passed by", () => {
+		const v = music({ offer: true });
+		expect(cardText(v.twigs, ["done"], 0)).toMatchObject({
+			note: null,
+			row: "done",
+		});
+		expect(cardText(v.twigs, ["passed"], 0).row).toBe("passed");
+	});
+});

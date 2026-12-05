@@ -4,6 +4,8 @@ import {
 	formatCredits,
 	formatDay,
 	formatMonth,
+	formatPieceLength,
+	formatPlayTime,
 	formatSignedCredits,
 	formatTalkMinutes,
 	formatUsd,
@@ -60,5 +62,21 @@ describe("usage", () => {
 	it("names a calendar day as written", () => {
 		expect(formatDay("2026-11-01")).toBe("1 Nov 2026");
 		expect(formatDay("2027-01-31")).toBe("31 Jan 2027");
+	});
+});
+
+describe("formatPieceLength", () => {
+	it("names a piece's chosen length in seconds under a minute, else minutes", () => {
+		expect(formatPieceLength(30)).toBe("30 s");
+		expect(formatPieceLength(60)).toBe("1 min");
+		expect(formatPieceLength(180)).toBe("3 min");
+	});
+});
+
+describe("formatPlayTime", () => {
+	it("shows how long a piece came back, to the second", () => {
+		expect(formatPlayTime(59_600)).toBe("1:00");
+		expect(formatPlayTime(58_400)).toBe("0:58");
+		expect(formatPlayTime(180_000)).toBe("3:00");
 	});
 });

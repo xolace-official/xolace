@@ -6,12 +6,26 @@ import { usePiecesScreen } from "../pieces-data";
 import { isBusy, priceLine } from "../pieces-model";
 
 /**
- * Under the words: Make paused (#1003), one piece at a time, why the last
- * tap didn't start, the price, or what's short and the ways past it.
+ * Under the words: offline or Xolace out of reach (#1009), Make paused
+ * (#1003), one piece at a time, why the last tap didn't start, the price,
+ * or what's short and the ways past it.
  */
 export function PriceLine({ lengthS }: { lengthS: number }) {
 	const { state, actions } = usePiecesScreen();
-	const line = priceLine(lengthS, state.total, state.quoted, state.paused);
+	const line = priceLine(
+		lengthS,
+		state.total,
+		state.quoted,
+		state.paused,
+		state.reach
+	);
+	if (line.kind === "unreachable") {
+		return (
+			<AppText color="subtle" testID="piece-offline" variant="caption">
+				{line.text}
+			</AppText>
+		);
+	}
 	if (line.kind === "paused") {
 		return (
 			<AppText color="subtle" testID="piece-paused" variant="caption">
@@ -51,7 +65,7 @@ export function PriceLine({ lengthS }: { lengthS: number }) {
 				{shorter ? (
 					<PressScale
 						accessibilityRole="button"
-						onPress={() => actions.setWords({ lengthS: shorter.lengthS })}
+						onPress={() => actions.pickShorter(shorter.lengthS)}
 					>
 						<AppText color="subtle" variant="caption">
 							{shorter.text}

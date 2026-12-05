@@ -16,6 +16,7 @@ const piece = (
 	durationMs: undefined,
 	instrumental: true,
 	lengthS: 60,
+	origin: "make",
 	peaks: undefined,
 	price: 100,
 	requestedAt: NOW,

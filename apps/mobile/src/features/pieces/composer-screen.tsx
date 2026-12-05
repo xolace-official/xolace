@@ -6,6 +6,7 @@ import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { CareSheet } from "@/components/shared/care-sheet";
+import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KeyboardSpacer } from "@/lib/keyboard/keyboard-spacer";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
@@ -25,11 +26,14 @@ const COMPOSER_ROOM = 170;
  * would slide a short thread up under the header. Opened at a piece
  * (`focus`), it starts there instead of at the end and stays until a new
  * piece joins, unless that piece is gone. Words that read as a crisis open
- * the care sheet over it (#999).
+ * the care sheet over it (#999). Offline, its price line speaks for the
+ * root strip (#1009).
  */
 export function ComposerScreen({ focus }: { focus?: string }) {
 	const { actions, state } = usePiecesScreen();
 	const { pieces } = state;
+	// The price line says it's offline instead of the root strip (#1009).
+	useClaimOfflineMessage();
 	const reduced = useEffectiveReducedMotion();
 	const header = useHeaderOptions("small");
 	const headerH = useHeaderHeight();

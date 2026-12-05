@@ -11,6 +11,12 @@ import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { hasPremium, requirePremium } from "./lib/premium";
 import { trackPeaksValidator } from "./lib/validators";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
+import {
+	isMusicTwig,
+	kindlingGates,
+	twigMake,
+	twigPieceValidator,
+} from "./pieces/kindling";
 import { posthog } from "./posthog";
 import { recordActivity } from "./streaks/activityLog";
 import type { Understanding } from "./understanding";
@@ -67,13 +73,29 @@ const twigValidator = v.object({
 		v.literal("read"),
 		v.literal("try")
 	),
+	/**
+	 * A loose music twig's offer to make a piece (#1010): the session wasn't
+	 * flagged, Make isn't paused, and the twig has no piece yet (or its last
+	 * failed or was refused).
+	 */
+	offer: v.optional(v.boolean()),
 	order: v.number(),
 	params: v.any(),
+	/** The piece the maker had made for this twig (#1010), on its way or ready. */
+	piece: v.optional(twigPieceValidator),
 	state: v.union(v.literal("pending"), v.literal("done"), v.literal("skipped")),
 	/** Track or entry title for bound audio/music/read, the catalog's for try-this; undefined for breathing + xolacer. */
 	title: v.optional(v.string()),
+	/**
+	 * With `offer` (#1011): how close the topic's best track came, for the
+	 * app's `piece_offer_shown`. Absent when the search didn't run.
+	 */
+	topScore: v.optional(v.number()),
 	why: v.string(),
 });
+
+/** No twig in this kindling could offer: the gates aren't read, and nothing offers. */
+const NO_OFFER = { flagged: true, paused: true } as const;
 
 /**
  * The one active kindling, or null — null being the common answer: free user,
@@ -109,6 +131,12 @@ export const getActive = query({
 			.withIndex("by_path", (q) => q.eq("pathId", path._id))
 			.collect();
 
+		// Read once, and only when a twig could offer to make a piece (#1010).
+		const gates = steps.some(
+			(s) => s.pieceId || (s.looseMatch && isMusicTwig(s.actionType))
+		)
+			? await kindlingGates(ctx, path, Date.now())
+			: NO_OFFER;
 		const twigs = [];
 		for (const step of steps.sort((a, b) => a.order - b.order)) {
 			const kind = twigKind(step.actionType);
@@ -132,11 +160,15 @@ export const getActive = query({
 							.withIndex("by_slug", (q) => q.eq("slug", slug))
 							.unique()
 				: null;
+			const { make } = await twigMake(ctx, step, gates);
 			twigs.push({
 				_id: step._id,
 				actionType: step.actionType,
 				detail: curated?.detail,
 				kind,
+				...make,
+				...(make.offer &&
+					step.looseScore !== undefined && { topScore: step.looseScore }),
 				order: step.order,
 				params: step.params,
 				state: step.state,
@@ -376,7 +408,14 @@ const setState = (
 	state: "done" | "skipped"
 ) =>
 	mutation({
-		args: { stepId: v.id("path_steps") },
+		args: {
+			/**
+			 * What tended a music twig (#1010): its own piece or its track,
+			 * played to the end. Older apps send none.
+			 */
+			by: v.optional(v.union(v.literal("piece"), v.literal("track"))),
+			stepId: v.id("path_steps"),
+		},
 		handler: async (ctx, args) => {
 			const { profile, step, path } = await ownedStep(ctx, args.stepId);
 			// Only a pending twig can change; same-state retry and any other
@@ -399,6 +438,7 @@ const setState = (
 				event,
 				properties: {
 					actionType: step.actionType,
+					...(args.by && { by: args.by }),
 					order: step.order,
 					pathId: path._id,
 				},

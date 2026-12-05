@@ -8,8 +8,11 @@ import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
 import { ERROR_CODES, PIECE_TITLE_MAX_CHARS } from "../lib/shared";
+import { ageBucketOf, capturePiece } from "./analytics";
+import { forgetOnTwig } from "./kindling";
 import { countRemoval } from "./limits";
 import {
+	pieceOriginValidator,
 	pieceRefusalValidator,
 	pieceSectionsValidator,
 	wordTimestampValidator,
@@ -35,6 +38,8 @@ const pieceCard = v.object({
 	lengthS: v.number(),
 	/** The maker's lyrics as sent (#1007), for Make again; none for an instrumental. */
 	lyrics: v.optional(v.string()),
+	/** Where it was started (#1010), for the app's playback events (#1011). */
+	origin: pieceOriginValidator,
 	peaks: v.optional(v.array(v.number())),
 	price: v.number(),
 	requestedAt: v.number(),
@@ -62,6 +67,7 @@ const cardOf = (p: PieceRow, state: "waiting" | "making" | "ready") => ({
 	...(state === "ready" && { isNew: p.playedAt === undefined }),
 	lengthS: p.lengthS,
 	...(p.lyrics !== undefined && { lyrics: p.lyrics }),
+	origin: p.origin,
 	peaks: p.peaks,
 	price: p.price,
 	requestedAt: p.requestedAt,
@@ -178,6 +184,8 @@ export const dismiss = mutation({
 		const { profile } = await requireAuth(ctx);
 		const piece = await ctx.db.get("pieces", pieceId);
 		if (piece && isCleared(piece) && piece.emotionalProfileId === profile._id) {
+			// Its Kindling twig offers again (#1010).
+			await forgetOnTwig(ctx, piece);
 			await ctx.db.delete("pieces", pieceId);
 		}
 		return null;
@@ -206,6 +214,9 @@ export const rename = mutation({
 		const piece = await readyOwn(ctx, pieceId);
 		if (piece) {
 			await ctx.db.patch("pieces", pieceId, { renamedTitle: renamed });
+			await capturePiece(ctx, "piece_renamed", piece.emotionalProfileId, {
+				pieceId,
+			});
 		}
 		return null;
 	},
@@ -233,9 +244,15 @@ export const remove = mutation({
 				"emotional_profiles",
 				piece.emotionalProfileId
 			);
+			const now = Date.now();
 			if (profile) {
-				await countRemoval(ctx, profile, piece.requestedAt, Date.now());
+				await countRemoval(ctx, profile, piece.requestedAt, now);
 			}
+			await capturePiece(ctx, "piece_deleted", piece.emotionalProfileId, {
+				age_bucket: ageBucketOf(now - (piece.readyAt ?? piece.requestedAt)),
+				pieceId,
+				played: piece.playedAt !== undefined,
+			});
 		}
 		return null;
 	},
@@ -299,6 +316,8 @@ export const listen = query({
 			_id: piece._id,
 			durationSec: lengthSec(piece),
 			instrumental: piece.instrumental,
+			isNew: piece.playedAt === undefined,
+			origin: piece.origin,
 			...(piece.peaks && { peaks: piece.peaks }),
 			title: titleOf(piece) ?? piece.description,
 			...(words?.length && { words }),
@@ -310,6 +329,10 @@ export const listen = query({
 			_id: v.id("pieces"),
 			durationSec: v.number(),
 			instrumental: v.boolean(),
+			/** Not played yet (#1005), for the app's `first_play` (#1011). */
+			isNew: v.optional(v.boolean()),
+			/** Where it was started (#1010), for the app's playback events (#1011). */
+			origin: pieceOriginValidator,
 			peaks: v.optional(v.array(v.number())),
 			title: v.string(),
 			words: v.optional(v.array(wordTimestampValidator)),

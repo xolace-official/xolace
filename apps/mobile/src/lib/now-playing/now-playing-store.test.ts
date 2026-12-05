@@ -103,6 +103,7 @@ function minted(currentTime: number, isPlaying: boolean) {
 		isPlaying,
 		laps: 0,
 		loop: false,
+		pausedOffline: false,
 		seekTo: async () => undefined,
 		setLoop: () => undefined,
 		setVolume: () => undefined,

@@ -34,6 +34,13 @@ export const TALK_MIN_TO_START = SHARED_MIN_TO_START;
 export const TALK_COST_PER_MINUTE_USD = 0.1;
 export const TALK_COST_PER_TALK_USD = 0.05;
 
+/**
+ * What a piece costs Xolace, about (#982, #1004): ElevenLabs per requested
+ * minute, whatever length came back. Admin's piece usage estimates cost
+ * with it; nothing charges a maker by it.
+ */
+export const PIECE_COST_PER_MINUTE_USD = 0.15;
+
 /** A call shorter than this many connected seconds costs nothing. */
 export const TALK_FREE_UNDER_S = 10;
 

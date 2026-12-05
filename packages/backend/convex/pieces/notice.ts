@@ -24,6 +24,7 @@ import { requireAuth } from "../lib/auth";
 import { NUDGE_NOTIFICATION_SOUND } from "../lib/notificationSounds";
 import { sendPushToProfile } from "../lib/pushNotifications";
 import type { PieceNoticeType } from "../lib/shared";
+import { capturePiece } from "./analytics";
 import { isCleared, newestOf, readyOwn } from "./pieces";
 
 /** The push's `data.type`s, in `lib/shared.ts` for the app's tap handling. */
@@ -79,11 +80,14 @@ async function activeAccount(
 	return user?.accountStatus === "active";
 }
 
-/** Whether the maker's switches let a pieces push through: main on, Pieces not off. */
-async function piecesPushAllowed(
+/**
+ * Which of the maker's switches stops a pieces push, or null when it may go
+ * through: main on, Pieces not off.
+ */
+async function piecesPushOff(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
-): Promise<boolean> {
+): Promise<"notifications_off" | "pieces_off" | null> {
 	const preferences = await ctx.db
 		.query("preferences")
 		.withIndex("by_profile", (q) =>
@@ -91,7 +95,10 @@ async function piecesPushAllowed(
 		)
 		.unique();
 	const notifications = preferences?.notifications;
-	return !!notifications?.enabled && notifications.pieces !== false;
+	if (!notifications?.enabled) {
+		return "notifications_off";
+	}
+	return notifications.pieces === false ? "pieces_off" : null;
 }
 
 /**
@@ -108,14 +115,26 @@ export const push = internalMutation({
 			return null;
 		}
 		const to = piece.emotionalProfileId;
-		if (
-			!((await activeAccount(ctx, to)) && (await piecesPushAllowed(ctx, to)))
-		) {
+		// An account on its way out is no one to tell, or to measure.
+		if (!(await activeAccount(ctx, to))) {
 			return null;
 		}
-		await sendPushToProfile(ctx, {
+		const outcome = piece.state === "ready" ? "ready" : "failed";
+		const off = await piecesPushOff(ctx, to);
+		if (off) {
+			await capturePiece(ctx, "piece_notice_sent", to, {
+				outcome,
+				suppressed: off,
+			});
+			return null;
+		}
+		const sent = await sendPushToProfile(ctx, {
 			emotionalProfileId: to,
 			notification: { ...notification, ...NUDGE_NOTIFICATION_SOUND },
+		});
+		await capturePiece(ctx, "piece_notice_sent", to, {
+			outcome,
+			...(sent === 0 && { suppressed: "no_device" as const }),
 		});
 		return null;
 	},

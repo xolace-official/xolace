@@ -1,4 +1,5 @@
 import type { PackForSale } from "@/features/purchases/credit-packs";
+import type { PackSurface } from "@/features/purchases/pack-purchase";
 import {
 	isBusy,
 	isBuying,
@@ -49,6 +50,8 @@ export const MORE_FOR = {
 			line: TALK_COPY.moreCredits.pack.line,
 			title: TALK_COPY.moreCredits.pack.title(p.credits),
 		}),
+		/** The pack purchase events say a piece sold it (#1011). */
+		packSurface: "piece_composer",
 		surface: "piece_short",
 		unit: "credits",
 	},
@@ -58,6 +61,7 @@ export const MORE_FOR = {
 			line: TALK_COPY.more.pack.line(p.credits),
 			title: TALK_COPY.more.pack.title(p.minutes),
 		}),
+		packSurface: undefined,
 		surface: "more_talk_time",
 		unit: "minutes",
 	},
@@ -66,6 +70,7 @@ export const MORE_FOR = {
 	{
 		copy: unknown;
 		pack: (p: PackForSale) => { line: string; title: string };
+		packSurface: PackSurface | undefined;
 		surface: PaywallSurface;
 		unit: "minutes" | "credits";
 	}

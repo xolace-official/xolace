@@ -155,6 +155,8 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 		plan: "free",
 	},
 	"admin/outreachView:viewUserOutreach": { clerkUserId: "user_x" },
+	"admin/pieces:makerPieces": { profileId: "1emotional_profiles" },
+	"admin/pieces:usage": { now: 0 },
 	"admin/searchIndex:removeStale": { index: "exercises" },
 	"admin/searchIndex:start": { index: "exercises" },
 	"admin/searchIndex:status": {},

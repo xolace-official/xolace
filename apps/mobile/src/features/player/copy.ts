@@ -14,6 +14,8 @@ export const PLAYER_COPY = {
 		sleeping: ", sleep timer on",
 	},
 	pause: "Pause",
+	/** The track ran out of what it had loaded offline (#1009); a tap resumes it once back. */
+	pausedOffline: "Paused · you're offline",
 	piece: {
 		label: "Your piece",
 		lineHint: "Plays from this line",

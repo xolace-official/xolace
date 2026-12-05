@@ -1,9 +1,14 @@
 import { api } from "@xolace/backend/api";
 import { useAction } from "convex/react";
 import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { useRef, useState } from "react";
+import { useReach } from "@/lib/connection/use-connection";
+import { trackDraftAsked } from "@/lib/piece-analytics";
+import { afterPlanDrafted } from "../composed-model";
 import { draftNotice } from "../pieces-model";
-import { useComposing, useUpdateWords } from "../words-store";
+import type { PlanSections } from "../words-model";
+import { useComposing, useProvenance, useUpdateWords } from "../words-store";
 import type { Sections } from "./sections-data";
 import {
 	addPart,
@@ -23,6 +28,8 @@ export function useSections(): Sections {
 	const words = useComposing("words");
 	const { update: updateWords } = useUpdateWords();
 	const draftSections = useAction(api.pieces.draft.sections);
+	// A draft queued offline would replace the plan later (#1009).
+	const reach = useReach();
 	const [sheet, setSheet] = useState<SheetPlan | null>(() =>
 		words.sections ? toSheet(words.sections) : null
 	);
@@ -31,10 +38,19 @@ export function useSections(): Sections {
 	const [care, setCare] = useState(false);
 	// Keys for parts added here, unlike the drafted ones.
 	const added = useRef(0);
+	const posthog = usePostHog();
+	const provenance = useProvenance();
+	// The last plan drafted here, as ✓ would keep it: piece_started says
+	// whether the maker changed it (#1011). Only once ✓ keeps the sheet.
+	const drafted = useRef<PlanSections | null | undefined>(undefined);
 	const sung = words.lyricsOn;
 	const description = words.description.trim();
 
 	const draft = async () => {
+		if (reach !== "reachable") {
+			return;
+		}
+		trackDraftAsked(posthog, "sections");
 		setDrafting(true);
 		setLine(null);
 		try {
@@ -46,7 +62,9 @@ export function useSections(): Sections {
 				sung,
 			});
 			if (result.outcome === "drafted") {
-				setSheet(toSheet(result.sections));
+				const plan = toSheet(result.sections);
+				drafted.current = fromSheet(plan);
+				setSheet(plan);
 			}
 			setLine(draftNotice(result));
 			setCare(result.outcome === "crisis");
@@ -96,6 +114,10 @@ export function useSections(): Sections {
 				updateWords((s) => ({
 					words: { ...s.words, sections: sheet && fromSheet(sheet) },
 				}));
+				const plan = drafted.current;
+				if (plan !== undefined) {
+					provenance.change((p) => afterPlanDrafted(p, plan));
+				}
 				router.back();
 			},
 		},
@@ -105,6 +127,7 @@ export function useSections(): Sections {
 			drafting,
 			lengthS: words.lengthS,
 			notice: problem ?? line,
+			reach,
 			sheet,
 			sung,
 		},

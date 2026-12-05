@@ -40,6 +40,7 @@ export function ComposerBar() {
 		lyricsOn,
 		paused: state.paused,
 		quoted: state.quoted,
+		reach: state.reach,
 		sending: state.sending,
 		total: state.total,
 	});

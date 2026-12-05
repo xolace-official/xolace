@@ -2302,3 +2302,67 @@ describe("tracks bind on meaning inside the picked topic (#572)", () => {
 		);
 	});
 });
+
+describe("a music twig records whether its track was a loose match (#1010)", () => {
+	const MUSIC = "music_topic_anxiety_relief";
+	async function runMusic(hits: { key: string; scores: number[] }[]) {
+		const user = await asNewUser();
+		await user.root.run(async (ctx) => {
+			for (const slug of ["tagged", "on-dread"]) {
+				await ctx.db.insert("audio_tracks", {
+					active: true,
+					durationSec: 60,
+					family: "music",
+					key: "k",
+					sha256: "s",
+					slug,
+					sourceTags: [],
+					tags: slug === "tagged" ? ["anxiety"] : [],
+					thumbKey: "t",
+					thumbSha256: "ts",
+					title: `Title ${slug}`,
+					topic: MUSIC,
+				});
+			}
+		});
+		stub.trackHits = { [`track:${MUSIC}`]: hits };
+		stub.reply = JSON.stringify([
+			twig(MUSIC, 1),
+			twig("breathing", 2),
+			twig("xolacer", 3),
+			twig("bridge", 4),
+		]);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			rawInput: "a dread I can't name sits on my chest every morning",
+			state: "confirmed",
+		});
+		await seedMetadata(user.root, sessionId, user.profileId, {
+			primaryEmotion: "anxiety",
+			suggestedSpecialty: "burnout",
+			supportNeed: "light",
+			thematicTags: [],
+		});
+		await generate(user, sessionId);
+		const active = (await readPaths(user)).find((p) => p.status === "active")!;
+		const steps = await readSteps(user, active._id);
+		return {
+			music: steps.find((t) => t.actionType === MUSIC)!,
+			others: steps.filter((t) => t.actionType !== MUSIC),
+		};
+	}
+
+	it("below the floor the twig is marked loose; above it, not", async () => {
+		const loose = await runMusic([{ key: "on-dread", scores: [0.1] }]);
+		expect(loose.music).toMatchObject({
+			looseMatch: true,
+			// How close the best track came, for the offer's analytics (#1011).
+			looseScore: 0.1,
+			params: { slug: "tagged" },
+		});
+		expect(loose.others.every((t) => t.looseMatch === undefined)).toBe(true);
+		const close = await runMusic([{ key: "on-dread", scores: [0.6] }]);
+		expect(close.music.looseMatch).toBeUndefined();
+		expect(close.music.looseScore).toBeUndefined();
+		expect(close.music.params).toEqual({ slug: "on-dread" });
+	});
+});

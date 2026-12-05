@@ -44,6 +44,8 @@ export const SESSION_ID_EXEMPT = {
 		"The per-profile record of what Xolace sent (#760); `followUpId` is provenance and reads as absent once the card is purged. Drained per profile by account deletion and data wipe (#760 slice 9, purge guard #735).",
 	outreach_deliveries:
 		"One row per channel attempt of an `outreach` row; follows that row's lifecycle, not its session's.",
+	pieces:
+		"A maker's own piece of music (#1010): it outlives the Kindling twig it was made for and that twig's session, as the maker keeps it until they delete it or their account (pieces/erasure.ts). `twigId` is provenance and may dangle; it holds no session text.",
 	talk_charges:
 		"An open talk-time reservation (#596), no text: it must still be released after its session is wiped. The talk-time sweeper removes it within ~2 h; account deletion releases it before the sessions go (talk/erasure.ts).",
 } as const;

@@ -74,6 +74,7 @@ const IDLE: Playback = {
 	isPlaying: false,
 	laps: 0,
 	loop: false,
+	pausedOffline: false,
 	seekTo: noopAsync,
 	setLoop: noop,
 	setVolume: noop,

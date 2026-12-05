@@ -4,6 +4,7 @@ import { useAction, useQuery } from "convex/react";
 import { useEffect, useReducer, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { creditPacksFrom, type PackForSale } from "./credit-packs";
+import type { PackSurface } from "./pack-purchase";
 import {
 	claimDelay,
 	IDLE,
@@ -35,8 +36,9 @@ export type PackSale = {
  * silent, since the next claim or RevenueCat's webhook grants the same
  * purchase. A pack bought here and not yet landed is kept per user on the
  * device (`usePendingPacks`), so the other seller waits for it too.
+ * `surface` goes on the purchase events (#1011).
  */
-export function usePackSale(): PackSale {
+export function usePackSale(surface?: PackSurface): PackSale {
 	const { userId } = useAuth();
 	const { offerings, buyPack } = useRevenueCat();
 	const claim = useAction(api.credits.packs.claim);
@@ -90,7 +92,7 @@ export function usePackSale(): PackSale {
 		const earlier = userId ? pending.outstanding(userId, granted) : undefined;
 		const target = targetFor(granted, pack.credits, earlier);
 		dispatch({ packId, type: "buy" });
-		const result = await buyPack(pack.pkg);
+		const result = await buyPack(pack.pkg, surface);
 		if (result !== "bought") {
 			dispatch({ type: result });
 			if (result === "failed") {

@@ -9,7 +9,7 @@ import {
 	noticeOf,
 	type Unseen,
 } from "./notice-model";
-import { useUnseenPieces } from "./use-notice";
+import { useNoticeShown, useUnseenPieces } from "./use-notice";
 
 /** Your pieces and the thread: there the card itself changes, so no banner. */
 const OWN_PATHS: ReadonlySet<string> = new Set(["/make", "/pieces/compose"]);
@@ -74,6 +74,7 @@ export function PieceNoticeHost({
 	if (shown && covered) {
 		setShown(null);
 	}
+	useNoticeShown(shown);
 
 	if (!shown) {
 		return null;
@@ -88,7 +89,10 @@ export function PieceNoticeHost({
 			key={piece}
 			onDismiss={() => setShown(null)}
 			onPress={() =>
-				router.navigate({ params: { piece }, pathname: "/pieces/compose" })
+				router.navigate({
+					params: { from: "banner", notice: shown.state, piece },
+					pathname: "/pieces/compose",
+				})
 			}
 		/>
 	);
