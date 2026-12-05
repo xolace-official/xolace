@@ -183,11 +183,17 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 			context.entries
 		);
 		if (fit) {
-			// A loose music match lets Kindling offer to make a piece (#1010).
+			// A loose music match lets Kindling offer to make a piece (#1010),
+			// with how close its best track came, for the offer's analytics (#1011).
+			const looseScore = fit.loose
+				? scored.logs.find((log) => log.actionType === twig.actionType)
+						?.topScore
+				: undefined;
 			twigs.push({
 				...twig,
 				params: fit.params,
 				...(fit.loose && { looseMatch: true }),
+				...(looseScore !== undefined && { looseScore }),
 			});
 		} else {
 			dropped.push({ actionType: twig.actionType, reason: "unbindable" });

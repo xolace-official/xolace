@@ -2355,11 +2355,14 @@ describe("a music twig records whether its track was a loose match (#1010)", () 
 		const loose = await runMusic([{ key: "on-dread", scores: [0.1] }]);
 		expect(loose.music).toMatchObject({
 			looseMatch: true,
+			// How close the best track came, for the offer's analytics (#1011).
+			looseScore: 0.1,
 			params: { slug: "tagged" },
 		});
 		expect(loose.others.every((t) => t.looseMatch === undefined)).toBe(true);
 		const close = await runMusic([{ key: "on-dread", scores: [0.6] }]);
 		expect(close.music.looseMatch).toBeUndefined();
+		expect(close.music.looseScore).toBeUndefined();
 		expect(close.music.params).toEqual({ slug: "on-dread" });
 	});
 });

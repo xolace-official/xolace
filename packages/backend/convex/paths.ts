@@ -86,6 +86,11 @@ const twigValidator = v.object({
 	state: v.union(v.literal("pending"), v.literal("done"), v.literal("skipped")),
 	/** Track or entry title for bound audio/music/read, the catalog's for try-this; undefined for breathing + xolacer. */
 	title: v.optional(v.string()),
+	/**
+	 * With `offer` (#1011): how close the topic's best track came, for the
+	 * app's `piece_offer_shown`. Absent when the search didn't run.
+	 */
+	topScore: v.optional(v.number()),
 	why: v.string(),
 });
 
@@ -162,6 +167,8 @@ export const getActive = query({
 				detail: curated?.detail,
 				kind,
 				...make,
+				...(make.offer &&
+					step.looseScore !== undefined && { topScore: step.looseScore }),
 				order: step.order,
 				params: step.params,
 				state: step.state,

@@ -2462,6 +2462,10 @@ export default defineSchema({
 		// offer to make a piece for it. Absent on a close match and on rows
 		// from before it.
 		looseMatch: v.optional(v.boolean()),
+		// With `looseMatch` (#1011): how close the topic's best track came,
+		// when the search ran (below SIMILARITY_FLOOR.track). The offer's
+		// analytics read it to tune the floor; never shown.
+		looseScore: v.optional(v.number()),
 		order: v.number(), // model's suggested sequence, 1-based
 		params: v.any(), // binding output: { slug } | exerciseId | xolacerRef
 		pathId: v.id("paths"),
