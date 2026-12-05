@@ -12,6 +12,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
 	action,
 	internalMutation,
+	type MutationCtx,
 	mutation,
 	type QueryCtx,
 } from "../_generated/server";
@@ -27,6 +28,12 @@ import {
 	piecePrice,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
+import {
+	captureBlocked,
+	capturePiece,
+	captureRefused,
+	planOf,
+} from "./analytics";
 import { linkableTwig } from "./kindling";
 import { PIECES_PER_DAY, piecesToday, spendWordsCheck } from "./limits";
 import { countPiece, makePause } from "./pause";
@@ -34,7 +41,11 @@ import { PIECE_MODEL_ID, sectionsLyrics } from "./prompt";
 import { startNext } from "./queue";
 import { countRefusal } from "./refusals";
 import { sectionsWords, validSections } from "./sections";
-import { pieceSectionsValidator } from "./validators";
+import {
+	type PieceComposed,
+	pieceComposedValidator,
+	pieceSectionsValidator,
+} from "./validators";
 
 /**
  * What a generate did. `started`: the piece is held and on its way (a
@@ -176,6 +187,27 @@ async function answerBefore(
 	return null;
 }
 
+async function gateAnswer(
+	ctx: MutationCtx,
+	profile: Doc<"emotional_profiles">,
+	tap: Tap,
+	now: number
+): Promise<GenerateResult | null> {
+	const answer = await answerBefore(ctx, profile, tap, now);
+	if (answer) {
+		return answer;
+	}
+	// The balance as it reads now; the hold refills for real.
+	const { total } = await readCredits(ctx, profile, now);
+	const price = piecePrice(tap.lengthS);
+	if (total < price) {
+		return { outcome: "short", price, total };
+	}
+	return (await spendWordsCheck(ctx, profile, now))
+		? null
+		: { outcome: "checksSpent" };
+}
+
 /**
  * The checks a tap can fail without spending a words check; a tap that
  * passes them spends one of the day's (#1002), or gets `checksSpent`.
@@ -185,19 +217,11 @@ export const gate = internalMutation({
 	handler: async (ctx, tap) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
-		const answer = await answerBefore(ctx, profile, tap, now);
+		const answer = await gateAnswer(ctx, profile, tap, now);
 		if (answer) {
-			return answer;
+			await captureBlocked(ctx, profile._id, answer.outcome, tap.lengthS);
 		}
-		// The balance as it reads now; the hold refills for real.
-		const { total } = await readCredits(ctx, profile, now);
-		const price = piecePrice(tap.lengthS);
-		if (total < price) {
-			return { outcome: "short" as const, price, total };
-		}
-		return (await spendWordsCheck(ctx, profile, now))
-			? null
-			: { outcome: "checksSpent" as const };
+		return answer;
 	},
 	returns: v.union(v.null(), generateResult),
 });
@@ -214,12 +238,18 @@ export const turnAway = internalMutation({
 			v.literal("unavailable"),
 			v.literal("crisis")
 		),
+		/** The length asked for, for `piece_refused` (#1011). */
+		lengthS: v.optional(v.number()),
 		peak: v.optional(talkPeakValidator),
 	},
-	handler: async (ctx, { kind, peak }) => {
+	handler: async (ctx, { kind, lengthS, peak }) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 		await countRefusal(ctx, kind, now);
+		// Never a crisis: `captureRefused` sends nothing for one.
+		if (lengthS !== undefined) {
+			await captureRefused(ctx, profile._id, kind, lengthS);
+		}
 		if (kind === "crisis") {
 			await raiseEscalation(ctx, {
 				actionTaken: "crisis_line_presented",
@@ -245,21 +275,27 @@ export const turnAway = internalMutation({
 export const hold = internalMutation({
 	args: {
 		...tapArgs,
+		composed: v.optional(pieceComposedValidator),
 		description: v.string(),
 		lyrics: v.optional(v.string()),
 		madeFrom: v.optional(v.id("pieces")),
 		sections: v.optional(pieceSectionsValidator),
 	},
-	handler: async (ctx, { description, lyrics, madeFrom, sections, ...tap }) => {
+	handler: async (
+		ctx,
+		{ composed, description, lyrics, madeFrom, sections, ...tap }
+	) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 		const answer = await answerBefore(ctx, profile, tap, now);
 		if (answer) {
+			await captureBlocked(ctx, profile._id, answer.outcome, tap.lengthS);
 			return answer;
 		}
 		const price = piecePrice(tap.lengthS);
 		const { total } = await refill(ctx, profile._id, now);
 		if (total < price) {
+			await captureBlocked(ctx, profile._id, "short", tap.lengthS);
 			return { outcome: "short" as const, price, total };
 		}
 		// Make again's link back (#1007), only to the maker's own piece.
@@ -299,10 +335,45 @@ export const hold = internalMutation({
 		await countPiece(ctx, { lengthS: tap.lengthS, requestedAt: now });
 		// Into a free slot now, or waiting for one (#1002).
 		await startNext(ctx, now);
+		await capturePiece(ctx, "piece_started", profile._id, async () => ({
+			...startedFlags(composed, { lyrics, sections }),
+			length_s: tap.lengthS,
+			made_again: earlier?.emotionalProfileId === profile._id,
+			origin: tap.twigId ? "kindling" : "make_tab",
+			pieceId,
+			plan: await planOf(ctx, profile._id),
+			price,
+		}));
 		return { outcome: "started" as const, pieceId };
 	},
 	returns: generateResult,
 });
+
+/**
+ * `piece_started`'s flags (#1011): what the piece was made from, from its
+ * words, and how the maker got there, from the app's `composed`. An older
+ * app sends no `composed`: own words, nothing edited.
+ */
+function startedFlags(
+	composed: PieceComposed | undefined,
+	made: { lyrics: string | undefined; sections: unknown }
+) {
+	const lyrics: "none" | "own" | "drafted" =
+		made.lyrics === undefined
+			? "none"
+			: composed?.lyricsDrafted
+				? "drafted"
+				: "own";
+	return {
+		edited_description: composed?.editedDescription === true,
+		edited_lyrics: composed?.editedLyrics === true,
+		edited_sections: composed?.editedSections === true,
+		instrumental: made.lyrics === undefined,
+		lyrics,
+		sections_edited: made.sections !== undefined,
+		words_reused: composed?.wordsReused === true,
+	};
+}
 
 /**
  * Checks, in order: a tap that arrived more than a minute late (#1009),
@@ -320,6 +391,11 @@ export const hold = internalMutation({
 export const generate = action({
 	args: {
 		...tapArgs,
+		/**
+		 * How the maker got to these words (#1011), for analytics only.
+		 * Older apps send none.
+		 */
+		composed: v.optional(pieceComposedValidator),
 		description: v.string(),
 		lyrics: v.optional(v.string()),
 		madeFrom: v.optional(v.id("pieces")),
@@ -332,7 +408,15 @@ export const generate = action({
 	},
 	handler: async (
 		ctx,
-		{ description: words, lyrics: sung, madeFrom, sections, tappedAt, ...tap }
+		{
+			composed,
+			description: words,
+			lyrics: sung,
+			madeFrom,
+			sections,
+			tappedAt,
+			...tap
+		}
 	): Promise<GenerateResult> => {
 		// First, so a stale tap spends nothing, not even a words check.
 		if (
@@ -371,12 +455,14 @@ export const generate = action({
 		if (check.kind !== "pass") {
 			await ctx.runMutation(internal.pieces.make.turnAway, {
 				kind: check.kind,
+				lengthS: tap.lengthS,
 				...(check.kind === "crisis" && check.peak && { peak: check.peak }),
 			});
 			return { outcome: check.kind === "content" ? "refused" : check.kind };
 		}
 		return await ctx.runMutation(internal.pieces.make.hold, {
 			...tap,
+			composed,
 			description,
 			lyrics,
 			madeFrom,

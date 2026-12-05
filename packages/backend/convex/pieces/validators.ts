@@ -88,3 +88,20 @@ export const pieceSectionsValidator = v.object({
 });
 
 export type PieceSections = Infer<typeof pieceSectionsValidator>;
+
+/**
+ * How the maker got to the words they sent (#1011), for analytics only:
+ * flags, never words. Each is the app's to know: whether they reused a
+ * failed or refused piece's words ("Use these words"), whether the lyrics
+ * are a draft Xolace wrote, and whether they changed the description, the
+ * lyrics or the section plan from what Xolace drafted or put back.
+ */
+export const pieceComposedValidator = v.object({
+	editedDescription: v.optional(v.boolean()),
+	editedLyrics: v.optional(v.boolean()),
+	editedSections: v.optional(v.boolean()),
+	lyricsDrafted: v.optional(v.boolean()),
+	wordsReused: v.optional(v.boolean()),
+});
+
+export type PieceComposed = Infer<typeof pieceComposedValidator>;

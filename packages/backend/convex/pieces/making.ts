@@ -19,6 +19,13 @@ import {
 } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { completeHold, refill, releaseHold } from "../credits/credits";
+import {
+	captureFailed,
+	capturePiece,
+	captureRefused,
+	planOf,
+	waitBucketOf,
+} from "./analytics";
 import { tellMaker } from "./notice";
 import { giveBackPiece } from "./pause";
 import { composePiece, isTimeout } from "./provider";
@@ -206,6 +213,21 @@ export const settle = internalMutation({
 		});
 		await tellMaker(ctx, pieceId);
 		await startNext(ctx, now);
+		await capturePiece(
+			ctx,
+			"piece_ready",
+			piece.emotionalProfileId,
+			async () => ({
+				// Charged less than its price: it came back over a second short.
+				duration_short:
+					made.durationMs < piece.lengthS * MS_PER_S - SHORT_GRACE_MS,
+				length_s: piece.lengthS,
+				pieceId,
+				plan: await planOf(ctx, piece.emotionalProfileId),
+				price: piece.price,
+				wait_bucket: waitBucketOf(now - piece.requestedAt),
+			})
+		);
 		return null;
 	},
 	returns: v.null(),
@@ -253,6 +275,7 @@ export async function failWithoutStarting(
 		state: "failed",
 	});
 	await countFailure(ctx, kind, now);
+	await captureFailed(ctx, piece, kind);
 	await ctx.scheduler.runAfter(FAILED_KEPT_MS, internal.pieces.failure.expire, {
 		pieceId: piece._id,
 	});
@@ -312,6 +335,12 @@ export const refuse = internalMutation({
 			state: "refused",
 		});
 		await countRefusal(ctx, refusal.kind, now);
+		await captureRefused(
+			ctx,
+			piece.emotionalProfileId,
+			refusal.kind,
+			piece.lengthS
+		);
 		await tellMaker(ctx, pieceId);
 		await ctx.scheduler.runAfter(
 			FAILED_KEPT_MS,

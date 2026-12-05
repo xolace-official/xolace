@@ -8,6 +8,7 @@ import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
 import { ERROR_CODES, PIECE_TITLE_MAX_CHARS } from "../lib/shared";
+import { ageBucketOf, capturePiece } from "./analytics";
 import { forgetOnTwig } from "./kindling";
 import { countRemoval } from "./limits";
 import {
@@ -209,6 +210,9 @@ export const rename = mutation({
 		const piece = await readyOwn(ctx, pieceId);
 		if (piece) {
 			await ctx.db.patch("pieces", pieceId, { renamedTitle: renamed });
+			await capturePiece(ctx, "piece_renamed", piece.emotionalProfileId, {
+				pieceId,
+			});
 		}
 		return null;
 	},
@@ -236,9 +240,15 @@ export const remove = mutation({
 				"emotional_profiles",
 				piece.emotionalProfileId
 			);
+			const now = Date.now();
 			if (profile) {
-				await countRemoval(ctx, profile, piece.requestedAt, Date.now());
+				await countRemoval(ctx, profile, piece.requestedAt, now);
 			}
+			await capturePiece(ctx, "piece_deleted", piece.emotionalProfileId, {
+				age_bucket: ageBucketOf(now - (piece.readyAt ?? piece.requestedAt)),
+				pieceId,
+				played: piece.playedAt !== undefined,
+			});
 		}
 		return null;
 	},
