@@ -1,5 +1,6 @@
 import {
 	AudioLinesIcon,
+	AudioWaveformIcon,
 	BookOpenTextIcon,
 	CalendarHeartIcon,
 	ChartColumnIcon,
@@ -64,6 +65,11 @@ export const NAV: NavGroup[] = [
 			{ href: "/credits", icon: CoinsIcon, label: "User credits" },
 			{ href: "/credits/flagged", icon: FlagIcon, label: "Flagged" },
 			{ href: "/credits/usage", icon: ChartColumnIcon, label: "Talk usage" },
+			{
+				href: "/credits/pieces",
+				icon: AudioWaveformIcon,
+				label: "Piece usage",
+			},
 		],
 		title: "Credits",
 	},

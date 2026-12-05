@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import type { Id } from "@xolace/backend/dataModel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { UserCredits } from "./types";
+import type { MakerPiece, UserCredits } from "./types";
 import { UserCreditsView } from "./user-credits-view";
 
 const FLAGGED = /Flagged for repeated refunds/;
@@ -64,8 +64,42 @@ const DATA: UserCredits = {
 	tier: "plus",
 };
 
-function setup(data: UserCredits = DATA) {
-	render(<UserCreditsView data={data} onGrant={vi.fn(async () => true)} />);
+const PIECES: MakerPiece[] = [
+	{
+		durationMs: 58_400,
+		lengthS: 60,
+		madeAt: OCT_21,
+		modelId: "music_v2_5",
+		origin: "kindling",
+		pieceId: "piece_1" as Id<"pieces">,
+		price: 100,
+		state: "ready",
+		title: "Morning Glass",
+	},
+	{
+		durationMs: 30_000,
+		lengthS: 30,
+		madeAt: OCT_21,
+		modelId: "music_v2_5",
+		origin: "make",
+		pieceId: "piece_2" as Id<"pieces">,
+		price: 50,
+		state: "ready",
+		title: null,
+	},
+];
+
+function setup(
+	data: UserCredits = DATA,
+	{ pieces = PIECES }: { pieces?: MakerPiece[] | "loading" } = {}
+) {
+	render(
+		<UserCreditsView
+			data={data}
+			onGrant={vi.fn(async () => true)}
+			pieces={pieces === "loading" ? undefined : pieces}
+		/>
+	);
 }
 
 const section = (name: string) => screen.getByRole("region", { name });
@@ -119,6 +153,46 @@ describe("UserCreditsView", () => {
 		const grants = section("Goodwill grants");
 		expect(grants.textContent).toContain("Talk dropped twice");
 		expect(grants.textContent).toContain("user_staff");
+	});
+
+	it("lists the maker's ready pieces with their facts and titles", () => {
+		setup();
+		const rows = within(section("Pieces"))
+			.getAllByRole("row")
+			.slice(1)
+			.map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent));
+		expect(rows).toEqual([
+			[
+				expect.stringContaining("21 Oct 2026"),
+				"Morning Glass",
+				"1 min",
+				"0:58",
+				"100 credits · 1 talk minute",
+				"Ready",
+				"Kindling",
+				"music_v2_5",
+			],
+			[
+				expect.stringContaining("21 Oct 2026"),
+				"Untitled",
+				"30 s",
+				"0:30",
+				"50 credits · under a talk minute",
+				"Ready",
+				"Make tab",
+				"music_v2_5",
+			],
+		]);
+	});
+
+	it("says the pieces are loading, then that there are none", () => {
+		setup(DATA, { pieces: "loading" });
+		expect(
+			within(section("Pieces")).getByText("Reading their pieces…")
+		).toBeTruthy();
+		cleanup();
+		setup(DATA, { pieces: [] });
+		expect(within(section("Pieces")).getByText("No pieces.")).toBeTruthy();
 	});
 
 	it("says when a list is empty", () => {
