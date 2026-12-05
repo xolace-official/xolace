@@ -1,7 +1,7 @@
 /**
  * What pieces tell PostHog (#1011): the one way the server's piece code
  * talks to it, so the team can read whether pieces work. The app captures
- * taps, screens and playback in `features/pieces/analytics.ts`; no event
+ * taps, screens and playback in `apps/mobile/src/lib/piece-analytics.ts`; no event
  * is sent from both sides. `distinctId` is the maker's emotional profile
  * id, as the app's identity is.
  *
@@ -18,6 +18,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { hasPremium } from "../lib/premium";
 import { posthog } from "../posthog";
+import type { GenerateOutcome } from "./make";
 import type { PieceFailure, PieceRefusalKind } from "./validators";
 
 type Plan = "free" | "plus";
@@ -251,7 +252,7 @@ export async function captureRefused(
 }
 
 /** The generate outcomes that are a block, by the reason PostHog sees. */
-const BLOCKED_BY: Partial<Record<string, BlockedReason>> = {
+const BLOCKED_BY: Partial<Record<GenerateOutcome, BlockedReason>> = {
 	busy: "making_one",
 	checksSpent: "checks_spent",
 	limit: "daily_cap",
@@ -266,7 +267,7 @@ const BLOCKED_BY: Partial<Record<string, BlockedReason>> = {
 export async function captureBlocked(
 	ctx: MutationCtx,
 	maker: Id<"emotional_profiles">,
-	outcome: string,
+	outcome: GenerateOutcome,
 	lengthS: number
 ): Promise<void> {
 	const reason = BLOCKED_BY[outcome];

@@ -80,6 +80,8 @@ const generateResult = v.union(
 );
 
 type GenerateResult = Infer<typeof generateResult>;
+/** What a generate answered, for `piece_blocked` (#1011). */
+export type GenerateOutcome = GenerateResult["outcome"];
 
 /**
  * How long after its tap a generate may still arrive (#1009). The client
