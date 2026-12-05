@@ -26,9 +26,13 @@ const FADE_OUT = FadeOut.duration(FADE_MS).reduceMotion(
 function Middle({ head }: { head: Playhead }) {
 	const { state } = usePlayer();
 	const hide = useAnimatedStyle(() => ({ opacity: 1 - head.touch.get() }));
-	if (!state.slept) {
+	if (!(state.pausedOffline || state.slept)) {
 		return null;
 	}
+	// Why it paused, when it wasn't the listener: offline (#1009) or the timer.
+	const why = state.pausedOffline
+		? PLAYER_COPY.pausedOffline
+		: PLAYER_COPY.sleptBy;
 	return (
 		<Animated.View entering={FADE_IN} exiting={FADE_OUT} style={hide}>
 			<AppText
@@ -37,7 +41,7 @@ function Middle({ head }: { head: Playhead }) {
 				variant="caption"
 				weight="medium"
 			>
-				{PLAYER_COPY.sleptBy}
+				{why}
 			</AppText>
 		</Animated.View>
 	);

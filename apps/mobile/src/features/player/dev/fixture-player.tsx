@@ -36,6 +36,8 @@ export type FixtureProps = {
 	paused?: boolean;
 	repeat?: boolean;
 	sleep?: SleepTimer;
+	/** Ran out of what it had loaded offline (#1009). */
+	pausedOffline?: boolean;
 	still?: boolean;
 	seekLatencyMs?: number;
 	unguarded?: boolean;
@@ -56,6 +58,7 @@ function FixturePlayer({
 	paused = false,
 	repeat: repeatAt = false,
 	sleep: sleepAt = SLEEP_OFF,
+	pausedOffline = false,
 	still = false,
 	seekLatencyMs = 0,
 	unguarded = false,
@@ -131,6 +134,7 @@ function FixturePlayer({
 			},
 		},
 		state: {
+			pausedOffline: pausedOffline && !playing,
 			playing,
 			repeat,
 			sleep: {

@@ -5,6 +5,7 @@ import {
 	useAudioPlayerStatus,
 } from "expo-audio";
 import { useEffect, useRef, useState } from "react";
+import { afterDryTap, ranDry, seekWithin } from "@/lib/audio/offline-playback";
 import { nativeLoop, nativeVolume } from "@/lib/audio/playback-level";
 import {
 	audioFocusEpoch,
@@ -12,6 +13,7 @@ import {
 	claimAudioSession,
 	holdsAudioFocus,
 } from "@/lib/audio/session";
+import { useOffline } from "@/lib/connection/use-connection";
 
 export type Playable = { url: string; expiresAt: number; durationSec: number };
 
@@ -37,6 +39,12 @@ export type PlaybackReturn<T> = {
 	/** Natural plays to the end while looping. A looping player never reports `didJustFinish`,
 	 * so this is the finish signal then. */
 	laps: number;
+	/**
+	 * The track ran out of what it had loaded while the device is offline and
+	 * paused ("Paused · you're offline", #1009). Once back, a tap gets a
+	 * fresh link and resumes from the same spot; nothing resumes on its own.
+	 */
+	pausedOffline: boolean;
 };
 
 export type PlaybackOptions = {
@@ -60,6 +68,13 @@ export function usePlayback<T extends Playable>(
 	const [laps, setLaps] = useState(0);
 	const lastTime = useRef(0);
 	const focus = useRef(null);
+	// Offline (#1009): it plays on from what's loaded, then pauses (`dry`)
+	// until a tap once back. `wantsToPlay` is the listener's last ask, which
+	// a stall doesn't change; `reached` is how far this player has played.
+	const offline = useOffline();
+	const [dry, setDry] = useState(false);
+	const wantsToPlay = useRef(false);
+	const reached = useRef(0);
 
 	const mint = async (): Promise<T | null> => {
 		for (let attempt = 0; ; attempt++) {
@@ -139,12 +154,31 @@ export function usePlayback<T extends Playable>(
 
 	useEffect(() => {
 		lastTime.current = 0;
+		reached.current = 0;
 	}, [player]);
+
+	useEffect(() => {
+		if (!status.isBuffering) {
+			wantsToPlay.current = status.playing;
+		}
+		if (
+			ranDry({
+				buffering: status.isBuffering,
+				offline,
+				wantsToPlay: wantsToPlay.current,
+			})
+		) {
+			wantsToPlay.current = false;
+			setDry(true);
+			player.pause();
+		}
+	}, [status.playing, status.isBuffering, offline, player]);
 
 	// Native looping wraps to 0 without a finish event; spot the wrap instead.
 	useEffect(() => {
 		const prev = lastTime.current;
 		lastTime.current = status.currentTime;
+		reached.current = Math.max(reached.current, status.currentTime);
 		if (
 			loop &&
 			status.playing &&
@@ -175,10 +209,8 @@ export function usePlayback<T extends Playable>(
 	// native player first, and its `sharedObjectWillRelease` already clears the
 	// active lock-screen player. Calling into the released object throws.
 
-	const remintIfExpired = async (seek: number, play: boolean) => {
-		if (!track || Date.now() + EXPIRY_MARGIN_MS < track.expiresAt) {
-			return false;
-		}
+	// A new link and a new player, which seeks (and plays) once it loads.
+	const remint = async (seek: number, play: boolean) => {
 		pending.current = { epoch: audioFocusEpoch(), play, seek };
 		try {
 			setTrack(await mint());
@@ -187,6 +219,13 @@ export function usePlayback<T extends Playable>(
 			console.error("[usePlayback] re-mint failed:", e);
 			setError(e instanceof Error ? e : new Error(String(e)));
 		}
+	};
+
+	const remintIfExpired = async (seek: number, play: boolean) => {
+		if (!track || Date.now() + EXPIRY_MARGIN_MS < track.expiresAt) {
+			return false;
+		}
+		await remint(seek, play);
 		return true;
 	};
 
@@ -196,7 +235,18 @@ export function usePlayback<T extends Playable>(
 		}
 		try {
 			if (status.playing) {
+				wantsToPlay.current = false;
 				player.pause();
+				return;
+			}
+			const tap = afterDryTap({ dry, offline });
+			if (tap === "wait") {
+				return;
+			}
+			if (tap === "fresh") {
+				// The stalled player may never recover its stream: start over.
+				setDry(false);
+				await remint(status.currentTime, true);
 				return;
 			}
 			const from = status.didJustFinish ? 0 : status.currentTime;
@@ -230,6 +280,12 @@ export function usePlayback<T extends Playable>(
 			0,
 			Math.min(seconds, status.duration || track.durationSec)
 		);
+		// Offline, never past what's loaded (#1009).
+		if (
+			seekWithin({ offline, reached: reached.current, to: clamped }) === null
+		) {
+			return;
+		}
 		try {
 			// A range request on a dead URL 403s, so seeking re-mints too.
 			if (await remintIfExpired(clamped, status.playing)) {
@@ -251,6 +307,7 @@ export function usePlayback<T extends Playable>(
 		isPlaying: status.playing,
 		laps,
 		loop,
+		pausedOffline: dry && offline,
 		seekTo,
 		setLoop,
 		setVolume: (v) => setVolumeState(Math.max(0, Math.min(1, v))),

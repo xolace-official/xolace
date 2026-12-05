@@ -100,6 +100,7 @@ export function usePiecePlayerData(pieceId: Id<"pieces">): {
 			},
 		},
 		state: {
+			pausedOffline: playback.pausedOffline,
 			playing: playback.isPlaying,
 			repeat: playback.loop,
 			sleep: {

@@ -17,6 +17,8 @@ export type Player = {
 			voice: string;
 		};
 		slept: boolean;
+		/** Ran out of what it had loaded while offline (#1009). */
+		pausedOffline: boolean;
 	};
 	actions: {
 		toggle: () => void;
