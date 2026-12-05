@@ -298,6 +298,8 @@ describe("the full-screen player's piece (#1006)", () => {
 			_id: started.pieceId,
 			durationSec: 120,
 			instrumental: false,
+			isNew: true,
+			origin: "make",
 			title: "warm acoustic guitar, gentle and hopeful",
 			words: [
 				{ endMs: 11_060, startMs: 10_000, word: "Morning" },

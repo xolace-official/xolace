@@ -76,6 +76,7 @@ import {
 } from "./outreach/validators";
 import {
 	pieceFailureValidator,
+	pieceOriginValidator,
 	pieceRefusalKindValidator,
 	pieceRefusalValidator,
 	pieceSectionsValidator,
@@ -2629,7 +2630,7 @@ export default defineSchema({
 		modelId: v.string(),
 		// Where it was started: the Make tab, or a Kindling twig's offer
 		// (#1010), which also links `twigId`.
-		origin: v.union(v.literal("make"), v.literal("kindling")),
+		origin: pieceOriginValidator,
 		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
 		peaks: v.optional(v.array(v.number())),
 		// When its maker first played it (#1005): until then a ready piece

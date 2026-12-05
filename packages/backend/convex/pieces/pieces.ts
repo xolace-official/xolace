@@ -12,6 +12,7 @@ import { ageBucketOf, capturePiece } from "./analytics";
 import { forgetOnTwig } from "./kindling";
 import { countRemoval } from "./limits";
 import {
+	pieceOriginValidator,
 	pieceRefusalValidator,
 	pieceSectionsValidator,
 	wordTimestampValidator,
@@ -37,6 +38,8 @@ const pieceCard = v.object({
 	lengthS: v.number(),
 	/** The maker's lyrics as sent (#1007), for Make again; none for an instrumental. */
 	lyrics: v.optional(v.string()),
+	/** Where it was started (#1010), for the app's playback events (#1011). */
+	origin: pieceOriginValidator,
 	peaks: v.optional(v.array(v.number())),
 	price: v.number(),
 	requestedAt: v.number(),
@@ -64,6 +67,7 @@ const cardOf = (p: PieceRow, state: "waiting" | "making" | "ready") => ({
 	...(state === "ready" && { isNew: p.playedAt === undefined }),
 	lengthS: p.lengthS,
 	...(p.lyrics !== undefined && { lyrics: p.lyrics }),
+	origin: p.origin,
 	peaks: p.peaks,
 	price: p.price,
 	requestedAt: p.requestedAt,
@@ -312,6 +316,8 @@ export const listen = query({
 			_id: piece._id,
 			durationSec: lengthSec(piece),
 			instrumental: piece.instrumental,
+			isNew: piece.playedAt === undefined,
+			origin: piece.origin,
 			...(piece.peaks && { peaks: piece.peaks }),
 			title: titleOf(piece) ?? piece.description,
 			...(words?.length && { words }),
@@ -323,6 +329,10 @@ export const listen = query({
 			_id: v.id("pieces"),
 			durationSec: v.number(),
 			instrumental: v.boolean(),
+			/** Not played yet (#1005), for the app's `first_play` (#1011). */
+			isNew: v.optional(v.boolean()),
+			/** Where it was started (#1010), for the app's playback events (#1011). */
+			origin: pieceOriginValidator,
 			peaks: v.optional(v.array(v.number())),
 			title: v.string(),
 			words: v.optional(v.array(wordTimestampValidator)),
