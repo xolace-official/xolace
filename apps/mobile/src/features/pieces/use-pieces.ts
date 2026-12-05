@@ -3,18 +3,42 @@ import type { Id } from "@xolace/backend/dataModel";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useReach } from "@/lib/connection/use-connection";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
+import {
+	originOf,
+	trackDraftAsked,
+	trackFinished,
+	trackPlayed,
+	trackShorterPicked,
+	trackWordsReused,
+} from "@/lib/piece-analytics";
+import {
+	afterDraft,
+	afterPutBack,
+	composedOf,
+	type Provenance,
+} from "./composed-model";
+import { restartVisit, visitStarted } from "./composer-visit";
 import { PIECES_COPY as C } from "./copy";
 import { type MenuPlace, usePieceMenu } from "./menu/use-piece-menu";
 import { useUtcMonthNow } from "./month-clock";
 import type { Pieces } from "./pieces-data";
-import { draftNotice, notice, priceToSend, type Quote } from "./pieces-model";
+import {
+	draftNotice,
+	isBusy,
+	notice,
+	priceLine,
+	priceToSend,
+	type Quote,
+} from "./pieces-model";
 import { tapTime } from "./server-clock";
+import { useComposerVisit } from "./use-composer-visit";
 import { useServerClock } from "./use-server-clock";
 import {
 	draftTarget,
@@ -25,6 +49,7 @@ import {
 } from "./words-model";
 import {
 	useComposing,
+	useProvenance,
 	useTwigSeeded,
 	useTwigSlot,
 	useUpdateWords,
@@ -90,7 +115,29 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	const { started: wordsStarted, update: updateWords } = useUpdateWords();
 	const [drafting, setDrafting] = useState(false);
 	const twig = useTwigSlot();
-	useTwigOpening({ reach, setDrafting, setLine, twig, updateWords });
+	const posthog = usePostHog();
+	// Where the words came from, for piece_started's flags (#1011).
+	const provenance = useProvenance();
+	useTwigOpening({
+		changeProvenance: provenance.change,
+		reach,
+		setDrafting,
+		setLine,
+		twig,
+		updateWords,
+	});
+	const shortNow =
+		thread &&
+		!isBusy(threaded) &&
+		priceLine(words.lengthS, credits?.total, quoted, paused, reach).kind ===
+			"short";
+	useComposerVisit({
+		active: thread,
+		kindling: twig !== null,
+		quoted,
+		short: shortNow ? (credits?.total ?? null) : null,
+		words,
+	});
 
 	const setWords: Pieces["actions"]["setWords"] = (next) => {
 		updateWords((s) => {
@@ -116,6 +163,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 		}
 		const what = draftTarget(words);
 		const description = words.description.trim();
+		trackDraftAsked(posthog, what);
 		setDrafting(true);
 		setLine(null);
 		try {
@@ -129,6 +177,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 					: await draftDescription({ description });
 			if (result.outcome === "drafted") {
 				updateWords((s) => ({ words: { ...s.words, [what]: result.text } }));
+				provenance.change((p) => afterDraft(p, what, result.text));
 			}
 			setLine(draftNotice(result));
 			setCare(result.outcome === "crisis");
@@ -176,6 +225,8 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 		setLine(null);
 		try {
 			const result = await generate({
+				// Flags only, never words (#1011).
+				composed: composedOf(provenance.read(), words),
 				description: description.trim(),
 				lengthS,
 				lyrics,
@@ -200,6 +251,8 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			// Every other outcome keeps the words (#999).
 			const started = result.outcome === "started";
 			if (started) {
+				visitStarted();
+				provenance.forget();
 				wordsStarted();
 				// Back to the Kindling card, which says it's being made (#1010).
 				if (twig && router.canGoBack()) {
@@ -221,6 +274,9 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 		const put = () => {
 			// The card's length counts as picked: it's the one they chose.
 			updateWords(() => ({ madeFrom: null, picked: true, words: next }));
+			provenance.change(() => afterPutBack(next, true));
+			trackWordsReused(posthog, pieceId);
+			restartVisit(posthog, "use_these_words");
 			setLine(null);
 			dismiss(pieceId);
 		};
@@ -240,6 +296,20 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			closeCare: () => setCare(false),
 			dismiss,
 			draft,
+			listened: (heard, piece, firstPlay) => {
+				const listen = {
+					first_play: firstPlay,
+					origin: originOf(piece.origin),
+					pieceId: piece._id,
+					// The player has its own events (use-piece-player).
+					surface: thread ? ("thread" as const) : ("list" as const),
+				};
+				if (heard === "played") {
+					trackPlayed(posthog, listen);
+				} else {
+					trackFinished(posthog, listen);
+				}
+			},
 			make,
 			makeAgain: (piece) => {
 				menu.makeAgain(piece);
@@ -258,6 +328,11 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 						? { params: { twig }, pathname: "/pieces/sections" }
 						: "/pieces/sections"
 				),
+			// The short line's shorter length (#1002), never switched for them.
+			pickShorter: (lengthS) => {
+				trackShorterPicked(posthog, words.lengthS, lengthS);
+				setWords({ lengthS });
+			},
 			// The card fetches its link only on the first tap: that's a play,
 			// so the piece isn't New any more (#1005).
 			playable: (pieceId) => {
@@ -297,10 +372,12 @@ function useTwigOpening({
 	twig,
 	reach,
 	updateWords,
+	changeProvenance,
 	setDrafting,
 	setLine,
 }: {
 	twig: Id<"path_steps"> | null;
+	changeProvenance: (next: (p: Provenance) => Provenance) => void;
 	reach: Pieces["state"]["reach"];
 	updateWords: ReturnType<typeof useUpdateWords>["update"];
 	setDrafting: (on: boolean) => void;
@@ -321,12 +398,16 @@ function useTwigOpening({
 				updateWords((s) => {
 					if (result.outcome === "again") {
 						// Their own words, length, lyrics and plan, as they last sent them.
-						return { words: reuseWords(s.words, result.words).words };
+						const again = reuseWords(s.words, result.words).words;
+						changeProvenance(() => afterPutBack(again, true));
+						return { words: again };
 					}
 					// What the maker typed while it was on its way stays theirs.
-					return result.outcome === "drafted" && s.words.description === ""
-						? { words: { ...s.words, description: result.text } }
-						: {};
+					if (result.outcome === "drafted" && s.words.description === "") {
+						changeProvenance((p) => afterDraft(p, "description", result.text));
+						return { words: { ...s.words, description: result.text } };
+					}
+					return {};
 				});
 				// No offer, or no answer: the composer opens blank, saying nothing.
 				setLine(result.outcome === "spent" ? draftNotice(result) : null);
@@ -338,5 +419,14 @@ function useTwigOpening({
 			}
 		};
 		open();
-	}, [twig, seeded, reach, draftForTwig, updateWords, setDrafting, setLine]);
+	}, [
+		twig,
+		seeded,
+		reach,
+		draftForTwig,
+		updateWords,
+		changeProvenance,
+		setDrafting,
+		setLine,
+	]);
 }

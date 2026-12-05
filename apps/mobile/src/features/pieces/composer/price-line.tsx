@@ -65,7 +65,7 @@ export function PriceLine({ lengthS }: { lengthS: number }) {
 				{shorter ? (
 					<PressScale
 						accessibilityRole="button"
-						onPress={() => actions.setWords({ lengthS: shorter.lengthS })}
+						onPress={() => actions.pickShorter(shorter.lengthS)}
 					>
 						<AppText color="subtle" variant="caption">
 							{shorter.text}

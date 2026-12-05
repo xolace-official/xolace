@@ -76,6 +76,8 @@ export type Pieces = {
 		/** "Not right now" on the care sheet: back to the composer, words kept. */
 		closeCare: () => void;
 		openComposer: () => void;
+		/** The short line's shorter length (#1002): picked by the maker, never for them. */
+		pickShorter: (lengthS: number) => void;
 		/** The Sections chip (#1001): the sheet over the composer. */
 		openSections: () => void;
 		openCredits: () => void;
@@ -89,6 +91,15 @@ export type Pieces = {
 		/** Delete (#1007), after asking: the piece and its audio go, no credits back. */
 		remove: (pieceId: Piece["_id"]) => void;
 		playable: (pieceId: Piece["_id"]) => Promise<Playable | null>;
+		/**
+		 * A card's play started, or played to the end (#1011). `firstPlay`:
+		 * the piece was New when this card's player started.
+		 */
+		listened: (
+			heard: "played" | "finished",
+			piece: Piece,
+			firstPlay: boolean
+		) => void;
 	};
 };
 

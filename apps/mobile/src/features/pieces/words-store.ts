@@ -4,6 +4,7 @@ import { createContext, createElement, type ReactNode, use } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
+import { NO_PROVENANCE, type Provenance } from "./composed-model";
 import {
 	afterErased,
 	afterStart,
@@ -119,8 +120,34 @@ export function useKeptWords() {
 	};
 }
 
+/**
+ * Where each composer's words came from (#1011), for `piece_started`'s
+ * flags: by owner for Make, by twig for Kindling. In memory only, and flags
+ * only: never words of a session.
+ */
+const useProvenances = create<Partial<Record<string, Provenance>>>()(
+	() => ({})
+);
+
+/** The composer's provenance: read it at generate, change it as words arrive. */
+export function useProvenance() {
+	const owner = useOwner();
+	const twig = useTwigSlot();
+	const key = twig ?? `make:${owner}`;
+	return {
+		change: (next: (p: Provenance) => Provenance) =>
+			useProvenances.setState((all) => ({
+				[key]: next(all[key] ?? NO_PROVENANCE),
+			})),
+		/** A piece started: the next words start afresh. */
+		forget: () => useProvenances.setState({ [key]: undefined }),
+		read: (): Provenance => useProvenances.getState()[key] ?? NO_PROVENANCE,
+	};
+}
+
 /** A wipe, or account deletion, asked for on this device (#1008): its kept words go. */
 export function wipePieceWords() {
 	useKept.setState(nothingKept(null));
 	useTwigWords.setState({}, true);
+	useProvenances.setState({}, true);
 }

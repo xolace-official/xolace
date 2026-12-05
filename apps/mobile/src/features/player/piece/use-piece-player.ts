@@ -1,10 +1,14 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useConvex, useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
+import { useListenMarks } from "@/lib/audio/use-listen-marks";
 import { usePlayback } from "@/lib/audio/use-playback";
 import { LANDING } from "@/lib/landing";
+import { originOf, trackFinished, trackPlayed } from "@/lib/piece-analytics";
 import { PLAYER_COPY } from "../copy";
 import type { Player, PlayerClock } from "../player-data";
 import {
@@ -54,6 +58,7 @@ export function usePiecePlayerData(
 	);
 	useSleepCountdown(sleep, playback);
 	useTendOnFinish(playback, stepId);
+	useListenEvents(playback, piece, stepId);
 	const started = useRef(false);
 	useEffect(() => {
 		if (playback.track && !started.current) {
@@ -121,6 +126,48 @@ export function usePiecePlayerData(
 		},
 	};
 	return { clock: { duration, position: playback.currentTime }, player };
+}
+
+/**
+ * The player's plays and finishes (#1011): from Kindling when opened from
+ * its twig. `first_play`: the piece was New when the player first had it,
+ * before this play marked it played.
+ */
+function useListenEvents(
+	playback: Parameters<typeof useListenMarks>[0],
+	piece: FunctionReturnType<typeof api.pieces.pieces.listen> | undefined,
+	stepId: Id<"path_steps"> | undefined
+) {
+	const posthog = usePostHog();
+	const wasNew = useRef<boolean | null>(null);
+	useEffect(() => {
+		if (piece && wasNew.current === null) {
+			wasNew.current = piece.isNew;
+		}
+	}, [piece]);
+	const listen = () =>
+		piece
+			? {
+					first_play: wasNew.current === true,
+					origin: originOf(piece.origin),
+					pieceId: piece._id,
+					surface: stepId ? ("kindling" as const) : ("player" as const),
+				}
+			: null;
+	useListenMarks(playback, {
+		finished: () => {
+			const heard = listen();
+			if (heard) {
+				trackFinished(posthog, heard);
+			}
+		},
+		played: () => {
+			const heard = listen();
+			if (heard) {
+				trackPlayed(posthog, heard);
+			}
+		},
+	});
 }
 
 /**

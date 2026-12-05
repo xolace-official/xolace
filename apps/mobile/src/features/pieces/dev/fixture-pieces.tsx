@@ -66,11 +66,13 @@ export function FixturePieces({
 		closeCare: () => setCare(false),
 		dismiss,
 		draft: () => Promise.resolve(),
+		listened: ignore,
 		make: () => Promise.resolve(false),
 		makeAgain: (piece) => setWords(makeAgain(NO_WORDS, piece).words),
 		openComposer: ignore,
 		openCredits: ignore,
 		openSections: ignore,
+		pickShorter: (lengthS) => setWords((w) => ({ ...w, lengthS })),
 		playable: () => Promise.resolve(null),
 		remove: dismiss,
 		rename: (pieceId, title) =>

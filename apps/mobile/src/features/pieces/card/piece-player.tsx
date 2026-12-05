@@ -3,6 +3,7 @@ import { ActivityIndicator } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { useListenMarks } from "@/lib/audio/use-listen-marks";
 import { usePlayback } from "@/lib/audio/use-playback";
 import { playSoftPress } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -90,6 +91,12 @@ function LivePlayer({
 		() => actions.playable(piece._id),
 		() => ({ artist: C.lockScreenArtist, title: piece.title ?? C.title })
 	);
+	// New when this player mounted: the first tap marks it played (#1005).
+	const [firstPlay] = useState(piece.isNew === true);
+	useListenMarks(p, {
+		finished: () => actions.listened("finished", piece, firstPlay),
+		played: () => actions.listened("played", piece, firstPlay),
+	});
 	const started = useRef(false);
 	useEffect(() => {
 		if (p.track && !started.current) {

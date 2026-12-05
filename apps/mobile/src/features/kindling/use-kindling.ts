@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { goHome } from "@/lib/landing";
 import { trackLibrary } from "@/lib/library-analytics";
+import { trackOfferShown, trackOfferTapped } from "@/lib/piece-analytics";
 import { COPY } from "./copy";
 import type { Kindling } from "./kindling-data";
 import {
@@ -20,6 +21,8 @@ import { twigBrowseHref, twigHref, twigSlug } from "./twig-links";
 import { useXolacerMatch } from "./use-xolacer-match";
 
 const report = (error: unknown) => Sentry.captureException(error);
+/** Twigs whose Make offer was counted as shown (#1011): once each while the app runs. */
+const offersShown = new Set<string>();
 const tryAgain = (label: string) =>
 	toast(label, { description: COPY.toast.again, variant: "danger" });
 
@@ -54,6 +57,10 @@ export function useKindlingData(): Kindling {
 		opened.current = last._id;
 		posthog.capture("path_opened", { pathId: last._id });
 		for (const twig of last.twigs) {
+			if (twig.offer && !offersShown.has(twig._id)) {
+				offersShown.add(twig._id);
+				trackOfferShown(posthog, offerOf(last._id, twig));
+			}
 			const slug = twigSlug(twig);
 			if (twig.kind === "read" && slug) {
 				trackLibrary(posthog, "library_twig_shown", {
@@ -129,7 +136,8 @@ export function useKindlingData(): Kindling {
 			},
 			make: (id) => {
 				const twig = twigOf(id);
-				if (twig?.offer) {
+				if (last && twig?.offer) {
+					trackOfferTapped(posthog, offerOf(last._id, twig));
 					router.push({
 						params: { twig: twig._id },
 						pathname: "/pieces/compose",
@@ -177,3 +185,13 @@ export function useKindlingData(): Kindling {
 		},
 	};
 }
+
+/** What Make's offer events say of a twig (#1011): never its words. */
+const offerOf = (
+	pathId: string,
+	twig: { order: number; topScore?: number }
+) => ({
+	order: twig.order,
+	pathId,
+	...(twig.topScore !== undefined && { topScore: twig.topScore }),
+});
