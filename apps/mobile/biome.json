@@ -48,7 +48,7 @@
           "style": {
             "noExportedImports": "off",
             "noIncrementDecrement": "off",
-            "noNestedTernary": "off",
+            "noNestedTernary": "warn",
             "noNonNullAssertion": "off",
             "useAtIndex": "off",
             "useConsistentMethodSignatures": "off",
@@ -108,6 +108,23 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!src/design/**",
+        "!**/dev/**",
+        "!**/*-palette.ts",
+        "!src/features/today/sky/**",
+        "!src/lib/widgets/**",
+        "!src/lib/push-token.ts",
+        "!src/features/plus/paywall/progressive-blur-view.tsx",
+        "!src/features/explore/explore-style.ts",
+        "!src/components/ui/heatmap-chart/use-heatmap-model.ts"
+      ],
+      "plugins": ["../../tools/biome/no-hex-color.grit"]
     }
   ],
   "javascript": {

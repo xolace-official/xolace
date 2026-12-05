@@ -1,0 +1,8 @@
+// Mobile colours come from theme tokens, never hex (apps/mobile/AGENTS.md,
+// "Colors"). Fixed palettes live in the files apps/mobile/biome.json exempts.
+language js
+
+JsStringLiteralExpression() as $color where {
+	$color <: r"^[\"']#[0-9a-fA-F]{3,8}[\"']$",
+	register_diagnostic(span=$color, message="Hex colour in mobile: use a theme token (CSS variable, or useThemeColor for JS). Fixed palettes belong in a *-palette.ts file or global.css; see apps/mobile/AGENTS.md, Colors.")
+}

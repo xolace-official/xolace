@@ -9,7 +9,8 @@
  *      own package.json / biome.json changed. A root config change lints all.
  *   3. Test files that sit next to changed source (`foo.ts` -> `foo.test.ts`)
  *      and changed test files, run through the owning package's runner.
- *   4. A warning (never a failure) for changed `.tsx` files over 200 lines.
+ *   4. A warning (never a failure) for changed source files over 200 lines:
+ *      `.tsx` anywhere, `.ts` in the client apps (`apps/`).
  *
  * Usage: bun run check:changed [--base <ref>] [--list]
  *   --base  compare against the merge-base with this ref instead. Default: the
@@ -177,13 +178,31 @@ export interface LongFile {
 	lines: number;
 }
 
-/** Changed, existing `.tsx` files (tests aside) over the line limit, longest first. */
+/**
+ * Whether the ~200-line file rule covers `file`: components anywhere, and the
+ * client apps' `.ts` modules (models, hooks). Backend modules and generated or
+ * declaration files are exempt.
+ */
+const isLengthChecked = (file: string): boolean => {
+	if (
+		isTestFile(file) ||
+		file.endsWith(".d.ts") ||
+		file.includes(".generated.")
+	) {
+		return false;
+	}
+	return (
+		file.endsWith(".tsx") || (file.startsWith("apps/") && file.endsWith(".ts"))
+	);
+};
+
+/** Changed, existing files the length rule covers that are over the limit, longest first. */
 export const findLongFiles = (
 	files: readonly string[],
 	countLines: (file: string) => number
 ): LongFile[] =>
 	files
-		.filter((file) => file.endsWith(".tsx") && !isTestFile(file))
+		.filter(isLengthChecked)
 		.map((file) => ({ file, lines: countLines(file) }))
 		.filter(({ lines }) => lines > LONG_FILE_LINES)
 		.sort((a, b) => b.lines - a.lines);
@@ -454,6 +473,9 @@ const runBiome = (root: string, files: string[]): Promise<StepResult> =>
 			[
 				"biome",
 				"check",
+				// Warnings mark rules old code still breaks (nested ternaries):
+				// they fail only on files this branch touches.
+				"--error-on-warnings",
 				"--no-errors-on-unmatched",
 				"--files-ignore-unknown=true",
 				...files,
@@ -556,7 +578,7 @@ const lineCount = (path: string): number =>
 
 /** Never fails the run: an old long file you only touched still passes. */
 const checkFileLength = (root: string, files: string[]): StepResult => {
-	const name = `file length (.tsx over ${LONG_FILE_LINES} lines)`;
+	const name = `file length (over ${LONG_FILE_LINES} lines)`;
 	heading(name);
 	const long = findLongFiles(files, (file) => lineCount(join(root, file)));
 	for (const { file, lines } of long) {

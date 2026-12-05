@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "bunx ultracite fix --skip=correctness/noUnusedImports --hook",
+            "command": "bun \"$CLAUDE_PROJECT_DIR/scripts/format-on-edit.ts\"",
             "type": "command"
           }
         ],

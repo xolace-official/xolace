@@ -135,11 +135,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/setup
         with:
           turbo-cache: "false"
           ignore-scripts: "true"
       - run: bun run check
+      # Warnings mark rules old code still breaks (nested ternaries). They fail
+      # only on files this PR changes, as in `bun run check:changed`.
+      - name: Biome warnings on changed files
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git diff --name-only --diff-filter=d "origin/$BASE_REF...HEAD" \
+            | xargs -r -d '\n' bunx biome check --error-on-warnings \
+              --no-errors-on-unmatched --files-ignore-unknown=true
 
   # Unused files, exports and dependencies (knip.jsonc). Mobile only for now.
   knip:

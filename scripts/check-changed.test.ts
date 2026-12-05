@@ -308,18 +308,24 @@ describe("pickBaseRef", () => {
 });
 
 describe("findLongFiles", () => {
-	test("lists changed .tsx files over 200 lines, longest first", () => {
+	test("lists covered files over 200 lines, longest first", () => {
 		const lines: Record<string, number> = {
 			"apps/mobile/src/a.tsx": 201,
 			"apps/mobile/src/b.tsx": 200,
 			"apps/mobile/src/c.test.tsx": 900,
 			"apps/mobile/src/c.tsx": 640,
 			"apps/mobile/src/d.ts": 900,
+			"apps/mobile/src/e.d.ts": 900,
+			"apps/mobile/src/f.generated.ts": 900,
+			"packages/backend/convex/schema.ts": 3000,
+			"packages/ui/src/g.tsx": 300,
 		};
 		expect(
 			findLongFiles(Object.keys(lines), (file) => lines[file] ?? 0)
 		).toEqual([
+			{ file: "apps/mobile/src/d.ts", lines: 900 },
 			{ file: "apps/mobile/src/c.tsx", lines: 640 },
+			{ file: "packages/ui/src/g.tsx", lines: 300 },
 			{ file: "apps/mobile/src/a.tsx", lines: 201 },
 		]);
 	});
