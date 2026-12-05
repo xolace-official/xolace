@@ -11,7 +11,7 @@
  * back short is charged in full; the MP3 is stored
  * re-encoded, under another prefix or without its sha256; another user can
  * get a maker's link; a failure keeps the credits; the fake provider runs
- * where it mustn't.
+ * where it mustn't; a tap sent offline starts a piece minutes later (#1009).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -25,6 +25,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { PIECE_TAP_MAX_AGE_MS } from "./make";
 
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
@@ -177,7 +178,12 @@ const total = async (user: SeededUser) =>
 
 const generate = (
 	user: SeededUser,
-	args: Partial<{ requestId: string; lengthS: number; price: number }> = {}
+	args: Partial<{
+		requestId: string;
+		lengthS: number;
+		price: number;
+		tappedAt: number;
+	}> = {}
 ) =>
 	user.t.action(api.pieces.make.generate, {
 		description: "  soft rain on a window, slow piano  ",
@@ -383,6 +389,30 @@ describe("generating a piece (#997)", () => {
 			total: FREE - 100,
 		});
 		expect(await total(user)).toBe(FREE - 100);
+	});
+
+	it("refuses a tap that arrives more than a minute late, holding nothing (#1009)", async () => {
+		const user = await maker();
+		const late = Date.now() - PIECE_TAP_MAX_AGE_MS - 1;
+		expect(await generate(user, { tappedAt: late })).toEqual({
+			outcome: "stale",
+		});
+		expect(await total(user)).toBe(FREE);
+		expect(await mine(user)).toEqual([]);
+		// Nothing spent: the same words go through on a fresh tap.
+		const fresh = await generate(user, { tappedAt: Date.now() });
+		expect(fresh.outcome).toBe("started");
+	});
+
+	it("starts a tap that arrives within the minute, or one with no tap time (#1009)", async () => {
+		const user = await maker();
+		const inTime = Date.now() - PIECE_TAP_MAX_AGE_MS;
+		expect((await generate(user, { tappedAt: inTime })).outcome).toBe(
+			"started"
+		);
+		await makeAll(user);
+		// An older app sends no tap time and is never stale.
+		expect((await generate(user)).outcome).toBe("started");
 	});
 
 	it("lists a piece still being made, newest first", async () => {

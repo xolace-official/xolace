@@ -40,6 +40,8 @@ import { pieceSectionsValidator } from "./validators";
  * `limit`: the maker has made today's pieces (#1002). `checksSpent`: their
  * words were checked as many times today as a day allows, made or not.
  * `paused`: staff paused Make, by the switch or the monthly ceiling (#1003).
+ * `stale`: the tap reached the server too long after it was made, e.g. sent
+ * offline and held by the client until it was back (#1009).
  * Nothing is held for any but `started`.
  */
 const generateResult = v.union(
@@ -56,10 +58,18 @@ const generateResult = v.union(
 	v.object({ outcome: v.literal("unavailable") }),
 	v.object({ outcome: v.literal("limit") }),
 	v.object({ outcome: v.literal("checksSpent") }),
-	v.object({ outcome: v.literal("paused") })
+	v.object({ outcome: v.literal("paused") }),
+	v.object({ outcome: v.literal("stale") })
 );
 
 type GenerateResult = Infer<typeof generateResult>;
+
+/**
+ * How long after its tap a generate may still arrive (#1009). The client
+ * queues an action made while it can't reach Xolace and sends it on
+ * reconnect; a piece must never start minutes after the maker let it go.
+ */
+export const PIECE_TAP_MAX_AGE_MS = 60_000;
 
 /** The maker's piece still waiting or being made, if any: one at a time. */
 export async function makingPiece(
@@ -249,7 +259,8 @@ export const hold = internalMutation({
 });
 
 /**
- * Checks, in order: who's asking, a repeated tap, Make paused (#1003),
+ * Checks, in order: a tap that arrived more than a minute late (#1009),
+ * who's asking, a repeated tap, Make paused (#1003),
  * another piece making, today's pieces (#1002), the price shown, the
  * balance, then the words (#999): the description and the lyrics together
  * (#1000), or with a section plan (#1001) the description and every word
@@ -266,11 +277,23 @@ export const generate = action({
 		lyrics: v.optional(v.string()),
 		madeFrom: v.optional(v.id("pieces")),
 		sections: v.optional(pieceSectionsValidator),
+		/**
+		 * When the maker tapped, by the device's clock (#1009). Older apps
+		 * send none and are never refused as stale.
+		 */
+		tappedAt: v.optional(v.number()),
 	},
 	handler: async (
 		ctx,
-		{ description: words, lyrics: sung, madeFrom, sections, ...tap }
+		{ description: words, lyrics: sung, madeFrom, sections, tappedAt, ...tap }
 	): Promise<GenerateResult> => {
+		// First, so a stale tap spends nothing, not even a words check.
+		if (
+			tappedAt !== undefined &&
+			Date.now() - tappedAt > PIECE_TAP_MAX_AGE_MS
+		) {
+			return { outcome: "stale" };
+		}
 		const description = words.trim();
 		// With a section plan, the lyrics are its lines (#1001).
 		const lyrics = sections
