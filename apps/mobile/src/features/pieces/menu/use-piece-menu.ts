@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { LANDING } from "@/lib/landing";
 import {
 	trackComposerOpened,
@@ -56,6 +57,7 @@ export function usePieceMenu(place: MenuPlace) {
 	const words = useComposing("words");
 	const { update: updateWords } = useUpdateWords();
 	const posthog = usePostHog();
+	const { status } = usePlusEntitlement();
 	const provenance = useProvenance();
 	const renameOn = useMutation(api.pieces.pieces.rename).withOptimisticUpdate(
 		(store, { pieceId, title }) =>
@@ -104,7 +106,7 @@ export function usePieceMenu(place: MenuPlace) {
 			provenance.change(() => afterPutBack(next, false));
 			const reopened = restartVisit("make_again");
 			if (reopened) {
-				trackComposerOpened(posthog, reopened);
+				trackComposerOpened(posthog, reopened, status);
 			}
 			if (place === "list") {
 				router.push("/pieces/compose");

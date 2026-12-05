@@ -59,7 +59,7 @@ describe("allowlisted: only an event's own keys leave the app (#1011)", () => {
 describe("the track functions", () => {
 	it("send the event with its allowlisted properties", () => {
 		const posthog = recorder();
-		trackComposerOpened(posthog, "kindling");
+		trackComposerOpened(posthog, "kindling", "plus");
 		trackPlayed(posthog, {
 			first_play: false,
 			origin: "make_tab",
@@ -67,7 +67,7 @@ describe("the track functions", () => {
 			surface: "player",
 		});
 		expect(posthog.capture.mock.calls).toEqual([
-			["piece_composer_opened", { entry: "kindling" }],
+			["piece_composer_opened", { entry: "kindling", plan: "plus" }],
 			[
 				"piece_played",
 				{
@@ -80,6 +80,16 @@ describe("the track functions", () => {
 		]);
 	});
 
+	it("leave the plan off a composer visit while it is still loading, never calling it free", () => {
+		const posthog = recorder();
+		trackComposerOpened(posthog, "make_tab", "loading");
+		trackComposerOpened(posthog, "make_again", "free");
+		expect(posthog.capture.mock.calls).toEqual([
+			["piece_composer_opened", { entry: "make_tab" }],
+			["piece_composer_opened", { entry: "make_again", plan: "free" }],
+		]);
+	});
+
 	it("never throw when the capture does: the tap goes on", () => {
 		const posthog = {
 			capture: vi.fn(() => {
@@ -89,7 +99,9 @@ describe("the track functions", () => {
 		const error = vi.spyOn(console, "error").mockImplementation(() => {
 			// The failure is logged, not thrown.
 		});
-		expect(() => trackComposerOpened(posthog, "make_tab")).not.toThrow();
+		expect(() =>
+			trackComposerOpened(posthog, "make_tab", "free")
+		).not.toThrow();
 		error.mockRestore();
 	});
 

@@ -29,7 +29,7 @@ App (`apps/mobile/src/lib/piece-analytics.ts`):
 |---|---|---|
 | `piece_offer_shown` | once per twig on the device, the first time its card shows "Make one for this" | `pathId`, `order`, `topScore` |
 | `piece_offer_tapped` | Make one for this | `pathId`, `order`, `topScore` |
-| `piece_composer_opened` | a visit to the composer starts | `entry` (make_tab, kindling, make_again, use_these_words) |
+| `piece_composer_opened` | a visit to the composer starts | `entry` (make_tab, kindling, make_again, use_these_words), `plan` (free, plus; left off while Xolace+ status is still loading) |
 | `piece_composer_left` | a visit ended with no piece started | `had_words` |
 | `piece_draft_asked` | Draft for me, or the Sections sheet's draft | `what` (description, lyrics, sections) |
 | `piece_make_again_tapped` | ⋯ › Make again | `pieceId` |

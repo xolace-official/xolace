@@ -17,7 +17,8 @@ const hadWords = (words: Words) =>
 	words.sections !== null;
 
 /**
- * The composer's visit events (#1011): opened on mount, left on unmount
+ * The composer's visit events (#1011): opened on mount (with the plan,
+ * unless it is still loading), left on unmount
  * when no piece started, and once a visit, short of credits while generate
  * is off for it (never while the plan is still loading: it isn't "free"
  * yet). Only for the composer (`active`).
@@ -42,6 +43,11 @@ export function useComposerVisit({
 	useEffect(() => {
 		latest.current = words;
 	}, [words]);
+	// The plan when the visit opens, without reopening it when it loads.
+	const planAtOpen = useRef(status);
+	useEffect(() => {
+		planAtOpen.current = status;
+	}, [status]);
 
 	useEffect(() => {
 		if (!active) {
@@ -49,7 +55,8 @@ export function useComposerVisit({
 		}
 		trackComposerOpened(
 			posthog,
-			enterComposer(kindling ? "kindling" : "make_tab")
+			enterComposer(kindling ? "kindling" : "make_tab"),
+			planAtOpen.current
 		);
 		return () => {
 			if (leaveComposer()) {

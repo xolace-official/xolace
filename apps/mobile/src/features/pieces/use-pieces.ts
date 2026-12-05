@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useReach } from "@/lib/connection/use-connection";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
@@ -117,6 +118,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	const [drafting, setDrafting] = useState(false);
 	const twig = useTwigSlot();
 	const posthog = usePostHog();
+	const { status: plusStatus } = usePlusEntitlement();
 	// Where the words came from, for piece_started's flags (#1011).
 	const provenance = useProvenance();
 	useTwigOpening({
@@ -279,7 +281,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			trackWordsReused(posthog, pieceId);
 			const reopened = restartVisit("use_these_words");
 			if (reopened) {
-				trackComposerOpened(posthog, reopened);
+				trackComposerOpened(posthog, reopened, plusStatus);
 			}
 			setLine(null);
 			dismiss(pieceId);

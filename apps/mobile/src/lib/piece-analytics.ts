@@ -31,6 +31,8 @@ export type ComposerEntry =
 export type ListenSurface = "thread" | "list" | "player" | "kindling";
 
 type Plan = "free" | "plus";
+/** Xolace+ status as the app knows it; "loading" sends no plan. */
+type KnownPlan = Plan | "loading";
 type Outcome = "ready" | "failed";
 
 type Offer = { order: number; pathId: string; topScore?: number };
@@ -43,7 +45,8 @@ type Listen = {
 
 type PieceClientEvents = {
 	piece_composer_left: { had_words: boolean };
-	piece_composer_opened: { entry: ComposerEntry };
+	/** `plan` is left off while it is still loading, never sent as free. */
+	piece_composer_opened: { entry: ComposerEntry; plan?: Plan };
 	piece_draft_asked: { what: "description" | "lyrics" | "sections" };
 	piece_finished: Listen;
 	piece_make_again_tapped: { pieceId: string };
@@ -73,7 +76,7 @@ const LISTEN_KEYS = ["first_play", "origin", "pieceId", "surface"] as const;
  */
 export const PIECE_CLIENT_EVENT_KEYS = {
 	piece_composer_left: ["had_words"],
-	piece_composer_opened: ["entry"],
+	piece_composer_opened: ["entry", "plan"],
 	piece_draft_asked: ["what"],
 	piece_finished: LISTEN_KEYS,
 	piece_make_again_tapped: ["pieceId"],
@@ -159,8 +162,15 @@ export const trackOfferShown = (posthog: Capture, offer: Offer) =>
 export const trackOfferTapped = (posthog: Capture, offer: Offer) =>
 	capture(posthog, "piece_offer_tapped", offer);
 
-export const trackComposerOpened = (posthog: Capture, entry: ComposerEntry) =>
-	capture(posthog, "piece_composer_opened", { entry });
+export const trackComposerOpened = (
+	posthog: Capture,
+	entry: ComposerEntry,
+	plan: KnownPlan
+) =>
+	capture(posthog, "piece_composer_opened", {
+		entry,
+		...(plan !== "loading" && { plan }),
+	});
 
 export const trackComposerLeft = (posthog: Capture, hadWords: boolean) =>
 	capture(posthog, "piece_composer_left", { had_words: hadWords });
