@@ -404,6 +404,11 @@ describe("generating a piece (#997)", () => {
 		expect(fresh.outcome).toBe("started");
 	});
 
+	it("tells the app the server's time, to send its tap time on (#1009)", async () => {
+		const user = await maker();
+		expect(await user.t.mutation(api.pieces.make.clock, {})).toBe(Date.now());
+	});
+
 	it("starts a tap that arrives within the minute, or one with no tap time (#1009)", async () => {
 		const user = await maker();
 		const inTime = Date.now() - PIECE_TAP_MAX_AGE_MS;

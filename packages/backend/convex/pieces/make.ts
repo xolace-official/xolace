@@ -9,7 +9,12 @@
 import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { action, internalMutation, type QueryCtx } from "../_generated/server";
+import {
+	action,
+	internalMutation,
+	mutation,
+	type QueryCtx,
+} from "../_generated/server";
 import { checkPieceWords } from "../ai/pieces/check";
 import { CRISIS_RESOURCES } from "../ai/safeguard";
 import { holdFixed, readCredits, refill } from "../credits/credits";
@@ -70,6 +75,21 @@ type GenerateResult = Infer<typeof generateResult>;
  * reconnect; a piece must never start minutes after the maker let it go.
  */
 export const PIECE_TAP_MAX_AGE_MS = 60_000;
+
+/**
+ * The server's clock, so the app can send `tappedAt` on it (#1009): a
+ * phone whose own clock runs a minute slow would otherwise have every tap
+ * refused as stale. A mutation, never a query: a query's result is cached
+ * and its time would go stale with it.
+ */
+export const clock = mutation({
+	args: {},
+	handler: async (ctx) => {
+		await requireAuth(ctx);
+		return Date.now();
+	},
+	returns: v.number(),
+});
 
 /** The maker's piece still waiting or being made, if any: one at a time. */
 export async function makingPiece(
