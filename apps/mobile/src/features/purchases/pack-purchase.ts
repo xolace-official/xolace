@@ -9,6 +9,13 @@ type PackSdk = {
 
 export type PackPurchaseResult = "bought" | "cancelled" | "failed";
 
+/**
+ * Where a pack was sold from, when the purchase events should say (#1011):
+ * the sheet a piece short of credits opens. Talk's and Plus & credits' sales
+ * send none, as before.
+ */
+export type PackSurface = "piece_composer";
+
 const cancelled = (error: unknown) =>
 	typeof error === "object" &&
 	error !== null &&

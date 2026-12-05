@@ -20,7 +20,11 @@ import { toast } from "@/components/shared/toast";
 import { appConfig } from "@/config/app";
 import { playAffirmativePress } from "@/lib/haptics";
 import { useAppStore } from "@/store/store";
-import { type PackPurchaseResult, purchasePack } from "./pack-purchase";
+import {
+	type PackPurchaseResult,
+	type PackSurface,
+	purchasePack,
+} from "./pack-purchase";
 import { logInIfNeeded } from "./revenuecat-identity";
 import { startRevenueCat } from "./revenuecat-start";
 
@@ -46,8 +50,14 @@ type RevenueCatContextType = {
 	isProUser: boolean;
 	isLoading: boolean;
 	purchase: (pkg: PurchasesPackage, surface?: string) => Promise<boolean>;
-	/** Buys a credit pack (#968). Says nothing itself: the caller shows the outcome. */
-	buyPack: (pkg: PurchasesPackage) => Promise<PackPurchaseResult>;
+	/**
+	 * Buys a credit pack (#968). Says nothing itself: the caller shows the
+	 * outcome. `surface`: where it was sold from, when that's a piece (#1011).
+	 */
+	buyPack: (
+		pkg: PurchasesPackage,
+		surface?: PackSurface
+	) => Promise<PackPurchaseResult>;
 	restorePurchases: () => Promise<boolean>;
 	refreshOfferings: () => Promise<boolean>;
 };
@@ -226,11 +236,17 @@ export function RevenueCatProvider({
 	);
 
 	const buyPack = useCallback(
-		async (pkg: PurchasesPackage): Promise<PackPurchaseResult> => {
-			const product = pkg.product.identifier;
-			posthog.capture("pack_purchase_started", { product });
+		async (
+			pkg: PurchasesPackage,
+			surface?: PackSurface
+		): Promise<PackPurchaseResult> => {
+			const props = {
+				product: pkg.product.identifier,
+				...(surface && { surface }),
+			};
+			posthog.capture("pack_purchase_started", props);
 			const result = await purchasePack(Purchases, appUserId, pkg);
-			posthog.capture(`pack_purchase_${result}`, { product });
+			posthog.capture(`pack_purchase_${result}`, props);
 			return result;
 		},
 		[posthog, appUserId]
