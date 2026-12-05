@@ -142,7 +142,7 @@ function useListenEvents(
 	const wasNew = useRef<boolean | null>(null);
 	useEffect(() => {
 		if (piece && wasNew.current === null) {
-			wasNew.current = piece.isNew;
+			wasNew.current = piece.isNew === true;
 		}
 	}, [piece]);
 	const listen = (first: boolean) =>

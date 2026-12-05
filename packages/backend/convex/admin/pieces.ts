@@ -120,7 +120,9 @@ const MAKER_PIECES_LIMIT = 50;
  * One maker's ready pieces, newest first (the latest 50), for support: when
  * each was made, the length chosen, how long it came back, its price, state,
  * where it was started, the model and its title (the maker's own, if they
- * renamed it). Never its audio, description, lyrics, sections or plan.
+ * renamed it, else ElevenLabs'; null without either, since the stored
+ * fallback title is the description's first words). Never its audio,
+ * description, lyrics, sections or plan.
  */
 export const makerPieces = adminQuery({
 	args: { profileId: v.id("emotional_profiles") },
@@ -142,7 +144,7 @@ export const makerPieces = adminQuery({
 				pieceId: p._id,
 				price: p.price,
 				state: "ready" as const,
-				title: p.renamedTitle ?? p.title ?? null,
+				title: p.renamedTitle ?? (p.songMetadata?.title?.trim() || null),
 			}))
 			.sort((a, b) => b.madeAt - a.madeAt);
 	},

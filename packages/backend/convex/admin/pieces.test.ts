@@ -33,6 +33,8 @@ import {
 const state = vi.hoisted(() => ({
 	/** ElevenLabs fails the next piece with this. */
 	error: undefined as Error | undefined,
+	/** Whether ElevenLabs leaves the next piece untitled. */
+	noTitle: false,
 	/** Whether the maker has Plus. */
 	plus: false,
 	/** How short of its length the next piece comes back. */
@@ -55,7 +57,7 @@ vi.mock("../pieces/provider", async (orig) => ({
 				description: "A warm ambient piece",
 				genres: ["ambient"],
 				languages: [],
-				title: "Morning Glass",
+				...(!state.noTitle && { title: "Morning Glass" }),
 			},
 		};
 	},
@@ -90,6 +92,7 @@ const FORBIDDEN = /forbidden|Admin role required/;
 
 beforeEach(() => {
 	state.error = undefined;
+	state.noTitle = false;
 	state.plus = false;
 	state.shortMs = 0;
 	vi.useFakeTimers();
@@ -375,5 +378,18 @@ describe("a maker's pieces (#1004)", () => {
 		]) {
 			expect(sent).not.toContain(secret);
 		}
+	});
+
+	it("leaves a piece ElevenLabs didn't title untitled, never its description's words", async () => {
+		const user = await maker();
+		state.noTitle = true;
+		await make(user, { description: WORDS });
+
+		const pieces = await asAdmin(9, user.root).query(
+			api.admin.pieces.makerPieces,
+			{ profileId: user.profileId }
+		);
+		expect(pieces).toEqual([expect.objectContaining({ title: null })]);
+		expect(JSON.stringify(pieces)).not.toContain("soft rain");
 	});
 });
