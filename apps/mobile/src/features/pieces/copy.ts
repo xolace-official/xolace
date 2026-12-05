@@ -84,6 +84,20 @@ export const PIECES_COPY = {
 		ready: "Your piece is ready · Listen",
 		released: (credits: number) => `Your ${count(credits)} credits are back`,
 	},
+	/** Without a connection (#1009): nothing is held, charged or queued. */
+	offline: {
+		cantReach:
+			"Can't reach Xolace right now. You can make this when it's back.",
+		make: "You're offline. You can make this when you're back.",
+		/** A piece waiting or being made: the making runs on Xolace, not the phone. */
+		making:
+			"You're offline. It's still being made, and you'll see it when you're back.",
+		/** Rename, Delete and drafting wait for a connection. */
+		needsConnection: "Needs a connection.",
+		/** A playing piece ran out of what it had loaded. */
+		paused: "Paused · you're offline",
+		play: "You're offline. Your pieces play when you're back.",
+	},
 	onlyYou: "Only you hear these",
 	openHint: "Opens it in the player",
 	orShorter: (label: string, price: number) =>
@@ -156,6 +170,9 @@ export const PIECES_COPY = {
 		whole: "The whole piece",
 	},
 	short: (missing: number) => `You need ${count(missing)} more credits`,
+	/** A generate that reached Xolace over a minute after its tap (#1009). */
+	stale:
+		"That took too long to reach Xolace, so nothing was made or charged. Tap again to make it.",
 	status: {
 		making: "Being made · about a minute",
 		waiting: "Waiting to start",

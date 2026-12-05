@@ -1,5 +1,6 @@
 import {
 	Box,
+	Column,
 	DropdownMenu,
 	DropdownMenuItem,
 	Text,
@@ -11,14 +12,17 @@ import { Icon } from "@/components/shared/icon";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
-import type { Piece } from "../pieces-data";
-import { type MenuTone, PIECE_MENU } from "./menu-items";
+import { type Piece, usePiecesScreen } from "../pieces-data";
+import { type MenuTone, pieceMenu } from "./menu-items";
 import { RenameDialog } from "./rename-dialog";
 import { usePieceMenuPick } from "./use-piece-menu-pick";
 
 const GLYPH = 20;
 
-/** A ready piece's ⋯ menu (#1007): Rename, Make again, Delete. */
+/**
+ * A ready piece's ⋯ menu (#1007): Rename, Make again, Delete. Without a
+ * connection, Rename and Delete are off and say why under their label (#1009).
+ */
 export function PieceMenu({
 	piece,
 	tone,
@@ -31,6 +35,8 @@ export function PieceMenu({
 }) {
 	const ink = useTokenColor(tone === "player" ? "player-ink" : "muted");
 	const danger = useTokenColor("danger");
+	const muted = useTokenColor("muted");
+	const items = pieceMenu(usePiecesScreen().state.reach);
 	const { pick, renaming, closeRename } = usePieceMenuPick(piece);
 	const [open, setOpen] = useState(false);
 	return (
@@ -60,8 +66,9 @@ export function PieceMenu({
 							<Box modifiers={[square(1, 1)]} />
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Items>
-							{PIECE_MENU.map((item) => (
+							{items.map((item) => (
 								<DropdownMenuItem
+									enabled={item.off === null}
 									key={item.key}
 									onClick={() => {
 										setOpen(false);
@@ -69,9 +76,16 @@ export function PieceMenu({
 									}}
 								>
 									<DropdownMenuItem.Text>
-										<Text color={item.destructive ? danger : undefined}>
-											{item.label}
-										</Text>
+										<Column>
+											<Text
+												color={
+													item.destructive && !item.off ? danger : undefined
+												}
+											>
+												{item.label}
+											</Text>
+											{item.off ? <Text color={muted}>{item.off}</Text> : null}
+										</Column>
 									</DropdownMenuItem.Text>
 								</DropdownMenuItem>
 							))}

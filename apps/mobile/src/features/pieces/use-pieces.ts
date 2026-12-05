@@ -4,6 +4,7 @@ import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert } from "react-native";
+import { useReach } from "@/lib/connection/use-connection";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
@@ -44,6 +45,9 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 		thread ? { now } : "skip"
 	);
 	const credits = useCredits();
+	// Convex queues a call made without a connection and sends it on
+	// reconnect: generate and drafting wait for one instead (#1009).
+	const reach = useReach();
 	// An action: the words are checked before anything is held (#999).
 	const generate = useAction(api.pieces.make.generate);
 	// Free, and never a generate: nothing is held or stored (#1000).
@@ -92,6 +96,9 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	};
 
 	const draft = async () => {
+		if (reach !== "reachable") {
+			return;
+		}
 		const what = draftTarget(words);
 		const description = words.description.trim();
 		setDrafting(true);
@@ -142,6 +149,10 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	};
 
 	const make = async () => {
+		// Nothing held, charged or queued without a connection (#1009).
+		if (reach !== "reachable") {
+			return false;
+		}
 		const { description, lengthS } = words;
 		// With a plan, its lines are the lyrics (#1001).
 		const sections = sectionsToSend(words);
@@ -158,6 +169,8 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 				price: priceToSend(lengthS, quoted),
 				requestId: randomUUID(),
 				sections,
+				// The server refuses a tap that arrives over a minute late (#1009).
+				tappedAt: Date.now(),
 			});
 			setQuoted(
 				result.outcome === "priceChanged"
@@ -239,6 +252,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			paused,
 			pieces: thread ? threaded : listed,
 			quoted,
+			reach,
 			sending,
 			total: credits?.total,
 			words,

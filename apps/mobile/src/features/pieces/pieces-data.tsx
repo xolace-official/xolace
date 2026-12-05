@@ -2,6 +2,7 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, type ReactNode, use } from "react";
 import type { Playable } from "@/lib/audio/use-playback";
+import type { Reach } from "@/lib/connection/connection-model";
 import type { MenuPlace } from "./menu/use-piece-menu";
 import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
@@ -48,6 +49,11 @@ export type Pieces = {
 		 * undefined while loading or outside the composer.
 		 */
 		paused: boolean | undefined;
+		/**
+		 * Whether Xolace can be reached (#1009). Without it, generate,
+		 * drafting, Rename and Delete wait, and play buttons dim offline.
+		 */
+		reach: Reach;
 	};
 	actions: {
 		/** Asks for a piece from the composer's words; true when it started. */

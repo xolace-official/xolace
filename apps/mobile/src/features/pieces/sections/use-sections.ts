@@ -2,6 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useAction } from "convex/react";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
+import { useReach } from "@/lib/connection/use-connection";
 import { draftNotice } from "../pieces-model";
 import { useComposing, useUpdateWords } from "../words-store";
 import type { Sections } from "./sections-data";
@@ -23,6 +24,8 @@ export function useSections(): Sections {
 	const words = useComposing("words");
 	const { update: updateWords } = useUpdateWords();
 	const draftSections = useAction(api.pieces.draft.sections);
+	// A draft queued offline would replace the plan later (#1009).
+	const reach = useReach();
 	const [sheet, setSheet] = useState<SheetPlan | null>(() =>
 		words.sections ? toSheet(words.sections) : null
 	);
@@ -35,6 +38,9 @@ export function useSections(): Sections {
 	const description = words.description.trim();
 
 	const draft = async () => {
+		if (reach !== "reachable") {
+			return;
+		}
 		setDrafting(true);
 		setLine(null);
 		try {
@@ -105,6 +111,7 @@ export function useSections(): Sections {
 			drafting,
 			lengthS: words.lengthS,
 			notice: problem ?? line,
+			reach,
 			sheet,
 			sung,
 		},

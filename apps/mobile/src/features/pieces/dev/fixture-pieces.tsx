@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import type { Reach } from "@/lib/connection/connection-model";
 import { type Pieces, PiecesProvider } from "../pieces-data";
 import type { Quote } from "../pieces-model";
 import {
@@ -30,6 +31,7 @@ export function FixturePieces({
 	sections = null,
 	drafting = false,
 	paused = false,
+	reach = "reachable",
 	children,
 }: {
 	pieces: Pieces["state"]["pieces"];
@@ -45,6 +47,8 @@ export function FixturePieces({
 	/** Draft for me on its way (#1000). */
 	drafting?: boolean;
 	paused?: boolean;
+	/** Offline or Xolace out of reach (#1009). */
+	reach?: Reach;
 	children: ReactNode;
 }) {
 	const [shown, setShown] = useState(pieces);
@@ -91,6 +95,7 @@ export function FixturePieces({
 					paused,
 					pieces: shown,
 					quoted,
+					reach,
 					sending: false,
 					total,
 					words,

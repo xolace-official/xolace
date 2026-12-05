@@ -4,14 +4,18 @@ import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
+import { canDraft } from "../pieces-model";
 import { SectionCard } from "./section-card";
 import { useSectionsSheet } from "./sections-data";
 import { canAdd, dropStyle, partTimes, type SheetPlan } from "./sections-model";
 import { StyleChip } from "./style-chip";
 
+const DISABLED_OPACITY = 0.4;
+
 /**
  * A drafted plan on the sheet (#1001): the whole piece's styles, the
- * parts, Add a section, and Draft again or Clear sections.
+ * parts, Add a section, and Draft again or Clear sections. Draft again
+ * waits for a connection (#1009).
  */
 export function SheetPlanView({ sheet }: { sheet: SheetPlan }) {
 	const { state, actions } = useSectionsSheet();
@@ -67,8 +71,17 @@ export function SheetPlanView({ sheet }: { sheet: SheetPlan }) {
 			) : null}
 			<View className="flex-row justify-center gap-6 pt-1">
 				<PressScale
-					disabled={state.drafting || !state.description}
+					// Drafting needs Xolace; the plan's edits don't (#1009).
+					accessibilityHint={
+						state.reach === "reachable" ? undefined : C.offline.needsConnection
+					}
+					disabled={!(canDraft(state) && state.description)}
 					onPress={actions.draft}
+					style={
+						state.reach === "reachable"
+							? undefined
+							: { opacity: DISABLED_OPACITY }
+					}
 					testID="sections-draft-again"
 				>
 					<AppText color="accent" variant="footnote" weight="semibold">

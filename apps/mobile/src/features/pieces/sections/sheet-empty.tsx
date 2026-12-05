@@ -4,6 +4,7 @@ import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
+import { canDraft } from "../pieces-model";
 import { useSectionsSheet } from "./sections-data";
 
 const DISABLED_OPACITY = 0.4;
@@ -12,7 +13,9 @@ const DISABLED_OPACITY = 0.4;
 export function SheetEmpty() {
 	const { state, actions } = useSectionsSheet();
 	const fg = useTokenColor("foreground");
-	const disabled = state.drafting || !state.description;
+	const disabled = !(canDraft(state) && state.description);
+	// The root strip hides under a sheet, so the sheet says why (#1009).
+	const offline = state.reach !== "reachable";
 	return (
 		<View className="items-center gap-3 pt-10">
 			<AppText center color="muted" variant="callout">
@@ -43,7 +46,12 @@ export function SheetEmpty() {
 					{state.drafting ? C.sectionsSheet.drafting : C.sectionsSheet.draft}
 				</AppText>
 			</PressScale>
-			{state.description ? null : (
+			{offline ? (
+				<AppText color="subtle" testID="sections-offline" variant="caption">
+					{C.offline.needsConnection}
+				</AppText>
+			) : null}
+			{state.description || offline ? null : (
 				<AppText color="subtle" variant="caption">
 					{C.sectionsSheet.needWords}
 				</AppText>

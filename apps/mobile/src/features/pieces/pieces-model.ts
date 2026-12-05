@@ -5,6 +5,7 @@ import {
 	type PieceLengthS,
 	piecePrice,
 } from "@xolace/backend/shared";
+import type { Reach } from "@/lib/connection/connection-model";
 import { PIECES_COPY as C } from "./copy";
 
 export {
@@ -37,6 +38,7 @@ export const lengthLabel = (lengthS: number): string =>
 
 export type PriceLine =
 	| { kind: "loading" }
+	| { kind: "unreachable"; text: string }
 	| { kind: "paused"; text: string }
 	| { kind: "price"; text: string }
 	| {
@@ -50,17 +52,38 @@ export type PriceLine =
 	  };
 
 /**
+ * Why generate is off while Xolace can't be reached (#1009), "offline" only
+ * when the device is; null when it can be reached.
+ */
+export function unreachableLine(reach: Reach): string | null {
+	switch (reach) {
+		case "offline":
+			return C.offline.make;
+		case "cant_reach":
+			return C.offline.cantReach;
+		default:
+			return null;
+	}
+}
+
+/**
  * The price before generate, or, short of it, what's missing, the longest
  * length the balance covers (offered, never switched to) and where to get
  * credits (#982, #1002). While Make is paused (#1003), one line instead,
- * whatever the length: never some lengths missing.
+ * whatever the length: never some lengths missing. While Xolace can't be
+ * reached (#1009), why generate is off, before anything the last answer said.
  */
 export function priceLine(
 	lengthS: number,
 	total: number | undefined,
 	quoted: Quote | null = null,
-	paused = false
+	paused = false,
+	reach: Reach = "reachable"
 ): PriceLine {
+	const away = unreachableLine(reach);
+	if (away) {
+		return { kind: "unreachable", text: away };
+	}
 	if (paused) {
 		return { kind: "paused", text: C.paused };
 	}
@@ -109,6 +132,11 @@ export type Draft = {
 	lyricsOn?: boolean;
 	/** Draft for me is writing into the fields (#1000). */
 	drafting?: boolean;
+	/**
+	 * Whether Xolace can be reached (#1009). Convex would queue a tap made
+	 * without it and send it on reconnect, so generate waits for it.
+	 */
+	reach?: Reach;
 };
 
 export function canMake({
@@ -122,6 +150,7 @@ export function canMake({
 	lyrics = "",
 	lyricsOn = false,
 	drafting = false,
+	reach = "reachable",
 }: Draft) {
 	const words = description.trim();
 	const sung = lyrics.trim();
@@ -135,9 +164,22 @@ export function canMake({
 		!busy &&
 		!sending &&
 		!drafting &&
-		!paused
+		!paused &&
+		reach === "reachable"
 	);
 }
+
+/**
+ * Draft for me and section drafting (#1000, #1001): free, but they need
+ * Xolace, and a tap queued offline would rewrite the fields later (#1009).
+ */
+export const canDraft = ({
+	drafting,
+	reach,
+}: {
+	drafting: boolean;
+	reach: Reach;
+}): boolean => !drafting && reach === "reachable";
 
 export function statusLine(piece: {
 	state: Exclude<PieceState, "failed" | "refused">;
@@ -181,7 +223,8 @@ export type GenerateOutcome =
 	| { outcome: "priceChanged"; price: number }
 	| { outcome: "refused" }
 	| { outcome: "crisis" }
-	| { outcome: "unavailable" };
+	| { outcome: "unavailable" }
+	| { outcome: "stale" };
 
 /** A price the server quoted back for one length (`priceChanged`). */
 export type Quote = { lengthS: number; price: number };
@@ -216,6 +259,8 @@ export function notice(result: GenerateOutcome): string | null {
 			return C.refused;
 		case "unavailable":
 			return C.unavailable;
+		case "stale":
+			return C.stale;
 		default:
 			return null;
 	}

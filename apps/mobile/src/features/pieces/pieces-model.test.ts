@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	canDraft,
 	canMake,
 	clock,
 	draftNotice,
@@ -107,6 +108,51 @@ describe("canMake", () => {
 	});
 });
 
+describe("without a connection (#1009)", () => {
+	const ready = {
+		busy: false,
+		description: "rain on a window",
+		lengthS: 60,
+		sending: false,
+		total: 100,
+	};
+	const offline = {
+		kind: "unreachable",
+		text: "You're offline. You can make this when you're back.",
+	};
+	const cantReach = {
+		kind: "unreachable",
+		text: "Can't reach Xolace right now. You can make this when it's back.",
+	};
+
+	it("generate is off offline and when Xolace can't be reached", () => {
+		expect(canMake({ ...ready, reach: "reachable" })).toBe(true);
+		expect(canMake({ ...ready, reach: "offline" })).toBe(false);
+		expect(canMake({ ...ready, reach: "cant_reach" })).toBe(false);
+	});
+
+	it("the price line says why, offline only when the device is", () => {
+		expect(priceLine(60, 1200, null, false, "offline")).toEqual(offline);
+		expect(priceLine(60, 1200, null, false, "cant_reach")).toEqual(cantReach);
+		expect(priceLine(60, 1200, null, false, "reachable").kind).toBe("price");
+	});
+
+	it("says so before a pause, a short balance or a balance still loading", () => {
+		expect(priceLine(60, 1200, null, true, "offline")).toEqual(offline);
+		expect(priceLine(180, 20, null, false, "offline")).toEqual(offline);
+		expect(priceLine(60, undefined, null, false, "cant_reach")).toEqual(
+			cantReach
+		);
+	});
+
+	it("drafting waits for a connection too, and for a draft on its way", () => {
+		expect(canDraft({ drafting: false, reach: "reachable" })).toBe(true);
+		expect(canDraft({ drafting: false, reach: "offline" })).toBe(false);
+		expect(canDraft({ drafting: false, reach: "cant_reach" })).toBe(false);
+		expect(canDraft({ drafting: true, reach: "reachable" })).toBe(false);
+	});
+});
+
 describe("statusLine", () => {
 	it.each([
 		[
@@ -188,6 +234,10 @@ describe("notice: what generate says when it didn't start", () => {
 		[
 			{ outcome: "paused" as const },
 			"Making pieces is paused for now. Your credits are untouched.",
+		],
+		[
+			{ outcome: "stale" as const },
+			"That took too long to reach Xolace, so nothing was made or charged. Tap again to make it.",
 		],
 		// The care sheet speaks for a crisis (#999), not a line.
 		[{ outcome: "crisis" as const }, null],
