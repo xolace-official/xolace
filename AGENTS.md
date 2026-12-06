@@ -204,17 +204,21 @@ worktree (except the backend's `.env.local`, which the Convex CLI owns), and wri
 When the task needs a backend or stacks on another branch:
 
 ```sh
-bun run setup:worktree --convex new --convex-env-from <dev deployment> --base <branch>
+bun run setup:worktree --convex new --base <branch>
 ```
 
 - `--convex new` creates this worktree's dev deployment (`dev/<folder>-<hash>`,
-  expires in 14 days; `--convex-expiration` changes that), or makes a new one when
-  the old one expired. `--convex <ref>` selects an existing dev deployment instead.
-  App env files with a `*CONVEX_URL` become copies pointing at it. Deployments
-  another worktree uses are refused.
-- `--convex-env-from` copies Convex env vars from another dev deployment (ask the
-  user which), only into a deployment this worktree created. `TELEGRAM_BOT_TOKEN`
-  and `EMAIL_TEST_MODE` stay behind.
+  expires in 5 days, the most Convex allows; `--convex-expiration` shortens it), or
+  makes a new one when the old one expired. `--convex <ref>` selects an existing dev
+  deployment instead. App env files with a `*CONVEX_URL` become copies pointing at
+  it. Deployments another worktree uses are refused.
+- Convex env vars are copied only into a deployment this worktree created, never
+  `TELEGRAM_BOT_TOKEN` or `EMAIL_TEST_MODE`. By default they come from the main
+  worktree's dev deployment (its `packages/backend/.env.local`), and only while the
+  target has none yet, so re-running `--convex new` fills an empty deployment but
+  never overwrites. `--convex-env-from <dev deployment>` picks another source and
+  copies over existing values (alone, it copies into the deployment you already
+  have); `--convex-env-from none` copies nothing.
 - `--base` saves the branch to `.xolace/base`; `check:changed` diffs against it.
   `--base none` clears it.
 

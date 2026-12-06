@@ -35,9 +35,11 @@ Values live in the platform that runs the code. The repo holds **names only**.
   file that sets a `*CONVEX_URL` / `*CONVEX_SITE_URL` with a copy pointing at it.
   Other values in the copy stay as they were in main's file. A file that is already
   a copy changes only on a `--convex` run.
-- `--convex-env-from` pipes Convex env vars from one dev deployment to another
-  without printing them, and never copies `TELEGRAM_BOT_TOKEN` or
-  `EMAIL_TEST_MODE`. To read a value yourself, ask the user first.
+- `--convex new` pipes Convex env vars into the new deployment without printing
+  them: from the main worktree's dev deployment by default, or from
+  `--convex-env-from <dev deployment>` (`none` to skip). It never copies
+  `TELEGRAM_BOT_TOKEN` or `EMAIL_TEST_MODE`. To read a value yourself, ask the user
+  first.
 
 ## Adding a variable
 

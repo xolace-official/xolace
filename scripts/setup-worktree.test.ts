@@ -136,7 +136,7 @@ describe("parseSetupArgs", () => {
 			base: undefined,
 			convex: {
 				envFrom: undefined,
-				expiration: "in 14 days",
+				expiration: "in 5 days",
 				request: undefined,
 			},
 			skipInstall: false,

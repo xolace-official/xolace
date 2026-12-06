@@ -10,9 +10,12 @@
  *      deployment, and a symlink would let the CLI overwrite the main file.
  *   4. Convex, only when asked (scripts/lib/convex-worktree.ts):
  *      `--convex new` creates this worktree's own dev deployment,
- *      `--convex <ref>` selects an existing dev deployment instead, and
- *      `--convex-env-from <deployment>` copies env vars into it from another dev
- *      deployment (values are never printed). Then app env files that set a
+ *      (expires in 5 days, the most Convex allows; `--convex-expiration`),
+ *      `--convex <ref>` selects an existing dev deployment instead. Env vars
+ *      are copied into a deployment this worktree created (values are never
+ *      printed): from `--convex-env-from <deployment>`, else from the main
+ *      worktree's dev deployment when the target has none yet;
+ *      `--convex-env-from none` copies nothing. Then app env files that set a
  *      `*CONVEX_URL` / `*CONVEX_SITE_URL` become copies pointing at it.
  *   5. `--base <branch>` saves the branch this work stacks on to
  *      `.xolace/base`; check:changed diffs against it. `--base none` clears it.
@@ -20,7 +23,7 @@
  *   6. Picks stable per-worktree dev ports and writes `.xolace/ports.json`.
  *
  * Usage: bun run setup:worktree [--skip-install] [--convex new|<ref>]
- *          [--convex-env-from <deployment>] [--convex-expiration <when>]
+ *          [--convex-env-from <deployment>|none] [--convex-expiration <when>]
  *          [--base <branch>|none]
  */
 import { spawnSync } from "node:child_process";
@@ -350,10 +353,10 @@ const printNextSteps = (
 		log(
 			"\nConvex: this worktree has no dev deployment of its own yet. When you need a backend:"
 		);
+		log("  bun run setup:worktree --skip-install --convex new");
 		log(
-			"  bun run setup:worktree --skip-install --convex new --convex-env-from <dev deployment>"
+			"  (copies env vars from the main worktree's dev deployment; --convex-env-from <dev deployment> picks another)"
 		);
-		log("  (ask the user which dev deployment to copy env vars from)");
 	}
 	log(
 		"\nLinked env files point at the main worktree's files: replace a link with"

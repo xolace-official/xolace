@@ -1,7 +1,8 @@
 /**
  * The Convex half of `setup:worktree`: give a worktree its own dev deployment
  * (`--convex new|<ref>`), copy env vars into it from another dev deployment
- * (`--convex-env-from`), and point the apps' env files at it.
+ * (`--convex-env-from`, by default the main worktree's deployment), and point
+ * the apps' env files at it.
  *
  * Every deployment this touches is checked first: it must be a dev deployment,
  * and a target must not be one another worktree on this machine uses (main's
@@ -24,7 +25,11 @@ import { basename, join, resolve } from "node:path";
 import { fnv1a, git, STATE_DIR } from "./workspace";
 
 export const BACKEND_DIR = "packages/backend";
-export const DEFAULT_EXPIRATION = "in 14 days";
+/** The most `convex deployment create` accepts: "expiresAt cannot be more than 5 days in the future". */
+export const DEFAULT_EXPIRATION = "in 5 days";
+
+/** `--convex-env-from none`: copy no env vars, not even the default ones. */
+export const NO_ENV_SOURCE = "none";
 
 /** The deployment this worktree created with `--convex new`. */
 export const CREATED_DEPLOYMENT_FILE = `${STATE_DIR}/convex-deployment`;
@@ -35,6 +40,8 @@ export const CREATED_DEPLOYMENT_FILE = `${STATE_DIR}/convex-deployment`;
  * stays in email test mode.
  */
 export const EXCLUDED_ENV = ["TELEGRAM_BOT_TOKEN", "EMAIL_TEST_MODE"] as const;
+
+export type ConvexRequest = { kind: "new" } | { kind: "select"; ref: string };
 
 /** What `.env.local` says after the Convex CLI selects a deployment. */
 export interface DeploymentFacts {
@@ -214,6 +221,85 @@ export const rewriteConvexUrls = (
 	return { content: next, keys };
 };
 
+/** Where `--convex-env-from` copies env vars from, or why nothing is copied. */
+export type EnvSource =
+	| { kind: "explicit"; ref: string }
+	| { kind: "default"; ref: string }
+	| { kind: "skip"; reason?: string };
+
+/**
+ * An explicit `--convex-env-from <deployment>` wins and `none` opts out.
+ * Otherwise a `--convex` run defaults to the main worktree's dev deployment
+ * (its `packages/backend/.env.local`), so a new deployment gets the env vars
+ * `convex codegen` needs (the Clerk ones `auth.config.ts` reads).
+ */
+export const resolveEnvSource = (
+	envFrom: string | undefined,
+	request: ConvexRequest | undefined,
+	mainEnv: DeploymentFacts | undefined
+): EnvSource => {
+	if (envFrom === NO_ENV_SOURCE) {
+		return {
+			kind: "skip",
+			reason: `--convex-env-from ${NO_ENV_SOURCE}: copying no env vars`,
+		};
+	}
+	if (envFrom) {
+		return { kind: "explicit", ref: envFrom };
+	}
+	if (!request) {
+		return { kind: "skip" };
+	}
+	if (!mainEnv) {
+		return {
+			kind: "skip",
+			reason:
+				"the main worktree's packages/backend/.env.local names no deployment to copy env vars from; pass --convex-env-from <dev deployment>",
+		};
+	}
+	if (mainEnv.type !== "dev") {
+		return {
+			kind: "skip",
+			reason: `the main worktree uses ${mainEnv.type}:${mainEnv.name}, not a dev deployment; not copying its env vars. Pass --convex-env-from <dev deployment>`,
+		};
+	}
+	return { kind: "default", ref: mainEnv.name };
+};
+
+export type EnvCopyDecision = { copy: true } | { copy: false; reason: string };
+
+/**
+ * Whether to copy into `target`. Only into a deployment this worktree created:
+ * an explicit source throws otherwise, the default one just skips. The default
+ * also skips a target that already has env vars, so a re-run never overwrites
+ * values set by hand, while a deployment left empty (an earlier bare
+ * `--convex new`) still gets filled.
+ */
+export const decideEnvCopy = (
+	source: Extract<EnvSource, { ref: string }>,
+	target: string,
+	createdHere: boolean,
+	targetEnvNames: () => readonly string[]
+): EnvCopyDecision => {
+	if (!createdHere) {
+		const why = `--convex-env-from copies only into a deployment this worktree created with --convex new (${CREATED_DEPLOYMENT_FILE}); ${target} may be shared`;
+		if (source.kind === "explicit") {
+			throw new Error(why);
+		}
+		return { copy: false, reason: why };
+	}
+	if (source.kind === "default") {
+		const existing = targetEnvNames().length;
+		if (existing > 0) {
+			return {
+				copy: false,
+				reason: `${target} already has ${existing} env var(s); not copying from ${source.ref}. Pass --convex-env-from ${source.ref} to copy over them`,
+			};
+		}
+	}
+	return { copy: true };
+};
+
 // ---------------------------------------------------------------------------
 // Side effects
 // ---------------------------------------------------------------------------
@@ -317,8 +403,6 @@ const runConvex = (root: string, args: string[], hint = "") => {
 		);
 	}
 };
-
-export type ConvexRequest = { kind: "new" } | { kind: "select"; ref: string };
 
 export interface ConvexOptions {
 	envFrom?: string;
@@ -444,12 +528,22 @@ const envList = (root: string, deployment: string, flag: string): string => {
 };
 
 /** Pipes `env list` of the source into `env set` of the target. Values stay in the pipe. */
-const copyEnv = (ctx: Context, sourceRef: string, target: DeploymentFacts) => {
-	if (readCreated(ctx.root) !== target.name) {
-		throw new Error(
-			`--convex-env-from copies only into a deployment this worktree created with --convex new (${CREATED_DEPLOYMENT_FILE}); ${target.name} may be shared`
-		);
+const copyEnv = (
+	ctx: Context,
+	sourceSpec: Extract<EnvSource, { ref: string }>,
+	target: DeploymentFacts
+) => {
+	const decision = decideEnvCopy(
+		sourceSpec,
+		target.name,
+		readCreated(ctx.root) === target.name,
+		() => parseNames(envList(ctx.root, target.name, "--names-only"))
+	);
+	if (!decision.copy) {
+		log(`convex: ${decision.reason}`);
+		return;
 	}
+	const sourceRef = sourceSpec.ref;
 	const source = probeDeployment(
 		ctx.root,
 		qualifyRef(
@@ -582,7 +676,12 @@ export const setupConvex = (
 		scope: lazyScope(root, mainRoot),
 		taken: otherWorktreeDeployments(root),
 	};
-	if (!(options.request || options.envFrom)) {
+	const envSource = resolveEnvSource(
+		options.envFrom,
+		options.request,
+		readBackendEnv(mainRoot)
+	);
+	if (!options.request && envSource.kind === "skip") {
 		// No flags: no Convex calls. Still point linked app env files at a
 		// deployment this worktree already has, unless another worktree uses it.
 		const own = readBackendEnv(root);
@@ -604,8 +703,12 @@ export const setupConvex = (
 		);
 	}
 	refuse("target", target, ctx);
-	if (options.envFrom) {
-		copyEnv(ctx, options.envFrom, target);
+	if (envSource.kind === "skip") {
+		if (envSource.reason) {
+			log(`convex: ${envSource.reason}`);
+		}
+	} else {
+		copyEnv(ctx, envSource, target);
 	}
 	pointEnvFilesAt(root, envFiles, target, Boolean(options.request));
 };

@@ -1,13 +1,21 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
+	BACKEND_DIR,
+	DEFAULT_EXPIRATION,
+	decideEnvCopy,
 	deploymentRefFor,
 	dropEnvEntries,
 	isProjectRelative,
 	parseConvexEnvLocal,
 	parseNames,
 	qualifyRef,
+	readBackendEnv,
 	refuseDeployment,
+	resolveEnvSource,
 	rewriteConvexUrls,
 } from "./convex-worktree";
 
@@ -193,5 +201,123 @@ describe("rewriteConvexUrls", () => {
 			content: "FOO=1\n",
 			keys: [],
 		});
+	});
+});
+
+describe("DEFAULT_EXPIRATION", () => {
+	test("stays within the 5 days convex deployment create accepts", () => {
+		expect(DEFAULT_EXPIRATION).toBe("in 5 days");
+	});
+});
+
+describe("resolveEnvSource", () => {
+	const mainEnv = { name: "groovy-mandrill-892", type: "dev" };
+	const create = { kind: "new" } as const;
+
+	test("a --convex run defaults to the main worktree's dev deployment", () => {
+		expect(resolveEnvSource(undefined, create, mainEnv)).toEqual({
+			kind: "default",
+			ref: "groovy-mandrill-892",
+		});
+		expect(
+			resolveEnvSource(undefined, { kind: "select", ref: "dev/x" }, mainEnv)
+		).toEqual({ kind: "default", ref: "groovy-mandrill-892" });
+	});
+
+	test("an explicit --convex-env-from wins, with or without --convex", () => {
+		expect(resolveEnvSource("happy-otter-123", create, mainEnv)).toEqual({
+			kind: "explicit",
+			ref: "happy-otter-123",
+		});
+		expect(resolveEnvSource("happy-otter-123", undefined, mainEnv)).toEqual({
+			kind: "explicit",
+			ref: "happy-otter-123",
+		});
+	});
+
+	test("--convex-env-from none opts out", () => {
+		const source = resolveEnvSource("none", create, mainEnv);
+		expect(source.kind).toBe("skip");
+		expect(source.kind === "skip" && source.reason).toContain("none");
+	});
+
+	test("without --convex there is nothing to default", () => {
+		expect(resolveEnvSource(undefined, undefined, mainEnv)).toEqual({
+			kind: "skip",
+		});
+	});
+
+	test("falls back to no copy when main has no backend .env.local", () => {
+		const source = resolveEnvSource(undefined, create, undefined);
+		expect(source.kind).toBe("skip");
+		expect(source.kind === "skip" && source.reason).toContain(
+			"--convex-env-from <dev deployment>"
+		);
+	});
+
+	test("never defaults to a non-dev deployment main points at", () => {
+		const source = resolveEnvSource(undefined, create, {
+			name: "calm-fox-9",
+			type: "prod",
+		});
+		expect(source.kind).toBe("skip");
+		expect(source.kind === "skip" && source.reason).toContain("prod");
+	});
+});
+
+describe("decideEnvCopy", () => {
+	const explicit = { kind: "explicit", ref: "happy-otter-123" } as const;
+	const fallback = { kind: "default", ref: "groovy-mandrill-892" } as const;
+	const noNames = () => [];
+	const someNames = () => ["CLERK_JWT_ISSUER_DOMAIN"];
+
+	test("an explicit source copies into this worktree's deployment, over existing vars", () => {
+		expect(decideEnvCopy(explicit, "mine-1", true, someNames)).toEqual({
+			copy: true,
+		});
+	});
+
+	test("an explicit source refuses a deployment this worktree did not create", () => {
+		expect(() => decideEnvCopy(explicit, "shared-1", false, noNames)).toThrow(
+			"may be shared"
+		);
+	});
+
+	test("the default fills an empty deployment this worktree created", () => {
+		expect(decideEnvCopy(fallback, "mine-1", true, noNames)).toEqual({
+			copy: true,
+		});
+	});
+
+	test("the default leaves a deployment that already has env vars alone", () => {
+		const decision = decideEnvCopy(fallback, "mine-1", true, someNames);
+		expect(decision.copy).toBe(false);
+		expect(!decision.copy && decision.reason).toContain(
+			"--convex-env-from groovy-mandrill-892"
+		);
+	});
+
+	test("the default skips, without throwing or listing, a deployment it did not create", () => {
+		let listed = false;
+		const decision = decideEnvCopy(fallback, "shared-1", false, () => {
+			listed = true;
+			return [];
+		});
+		expect(decision.copy).toBe(false);
+		expect(listed).toBe(false);
+	});
+});
+
+describe("readBackendEnv", () => {
+	test("is undefined when the checkout has no backend .env.local", () => {
+		const root = mkdtempSync(join(tmpdir(), "xolace-backend-env-"));
+		try {
+			expect(readBackendEnv(root)).toBeUndefined();
+			mkdirSync(join(root, BACKEND_DIR), { recursive: true });
+			writeFileSync(join(root, BACKEND_DIR, ".env.local"), CLI_FILE);
+			expect(readBackendEnv(root)?.name).toBe("happy-otter-123");
+		} finally {
+			rmSync(root, { force: true, recursive: true });
+		}
 	});
 });
