@@ -68,8 +68,8 @@ Put a dependency in the package that uses it; shared versions come from the root
   carry over. Plus ending drops allotted credits to the free allotment. A new user's first allotment
   arrives at signup; there is no separate welcome grant. Allotted credits are spent
   before purchased ones.
-- **purchased credits**: credits a user bought in a **credit pack**, or that Xolace
-  staff granted them as goodwill. They never expire, survive Plus starting or ending,
+- **purchased credits**: credits a user bought in a **credit pack**, claimed from a
+  **gift**, or that Xolace staff granted them as goodwill. They never expire, survive Plus starting or ending,
   and belong to the Xolace account that holds them: they never move to another
   account and are forfeited when the account is deleted.
 - **showed up** (a day): a local day on which the user did at least one thing that
@@ -146,6 +146,16 @@ Put a dependency in the package that uses it; shared versions come from the root
   user who made it (its **maker**), and no one else hears it unless the maker
   chooses to share it. It is theirs until they delete it or their account. Not a
   library track, though a piece its maker offers up may one day become one.
+- **gift**: credits (in a credit pack's size) or one month of Plus that one user
+  (the **giver**) buys new for someone else, never taken from what the giver already
+  holds. It reaches that person however the giver chooses to send it, and becomes
+  theirs once they **claim** it. The giver learns only whether it was claimed, never
+  anything about the account that claimed it. A Plus month claimed by someone who
+  already has Plus waits and starts when their Plus ends. A gift the giver is refunded
+  for before it's claimed is cancelled. Not a letter (a gift has a price) and
+  not a referral. A maker sending someone their piece is sharing it, not gifting it.
+- **gift offer**: Xolace inviting a user, inside the app, to give a gift. It is never
+  outreach and never shown to anyone under 18. Not a gift.
 
 ## Hit every surface
 
