@@ -37,7 +37,8 @@ export interface DeploymentFacts {
 // ---------------------------------------------------------------------------
 
 const DEPLOYMENT_LINE = /^\s*CONVEX_DEPLOYMENT\s*=\s*([a-z-]+):([a-z0-9-]+)/m;
-const TEAM_PROJECT_LINE = /^#\s*team:\s*([\w-]+),\s*project:\s*([\w-]+)/m;
+// The CLI writes it after CONVEX_DEPLOYMENT on the same line.
+const TEAM_PROJECT = /#\s*team:\s*([\w-]+),\s*project:\s*([\w-]+)/;
 const SITE_URL_LINE =
 	/^\s*(?:export\s+)?[A-Z0-9_]*CONVEX_SITE_URL\s*=\s*(\S+)/m;
 const URL_LINE = /^\s*(?:export\s+)?[A-Z0-9_]*CONVEX_URL\s*=\s*(\S+)/m;
@@ -54,7 +55,7 @@ export const parseConvexEnvLocal = (
 	if (!(deployment?.[1] && deployment[2])) {
 		return;
 	}
-	const teamProject = TEAM_PROJECT_LINE.exec(content);
+	const teamProject = TEAM_PROJECT.exec(content);
 	return {
 		name: deployment[2],
 		project: teamProject?.[2],
@@ -235,7 +236,7 @@ const ensureDeployment = (
 	} else {
 		if (!ref.includes(":")) {
 			throw new Error(
-				"cannot tell which Convex team and project to create the deployment in: the main worktree has no packages/backend/.env.local"
+				"cannot tell which Convex team and project to create the deployment in: the main worktree's packages/backend/.env.local names no deployment the CLI can resolve. Pass a full ref instead: --convex <team>:<project>:dev/<name>"
 			);
 		}
 		runConvex(root, [

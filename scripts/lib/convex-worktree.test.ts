@@ -18,18 +18,18 @@ CONVEX_SITE_URL=https://happy-otter-123.convex.site
 `;
 
 describe("parseConvexEnvLocal", () => {
-	test("reads type, name, team, project and URLs", () => {
+	test("reads type, name, the inline team/project comment and URLs", () => {
 		expect(parseConvexEnvLocal(CLI_FILE)).toEqual({
 			name: "happy-otter-123",
-			project: undefined,
+			project: "app-1",
 			siteUrl: "https://happy-otter-123.convex.site",
-			team: undefined,
+			team: "acme",
 			type: "dev",
 			url: "https://happy-otter-123.convex.cloud",
 		});
 	});
 
-	test("reads the team/project comment line and prefixed, quoted URLs", () => {
+	test("reads a team/project comment on its own line and prefixed, quoted URLs", () => {
 		const content = [
 			"# team: acme, project: app-1",
 			"CONVEX_DEPLOYMENT=prod:calm-fox-9",
