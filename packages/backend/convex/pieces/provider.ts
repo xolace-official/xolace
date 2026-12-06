@@ -97,7 +97,7 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	);
 	if (!res.ok) {
 		const body = await res.text();
-		const refusal = refusalOf(body);
+		const refusal = refusalOf(body, req);
 		if (refusal) {
 			throw new PieceRefused(refusal);
 		}
@@ -152,7 +152,7 @@ async function planFor(req: ComposeRequest, apiKey: string): Promise<unknown> {
 			PLAN_TIMEOUT_MS
 		);
 		if (!res.ok) {
-			const refusal = refusalOf(await res.text());
+			const refusal = refusalOf(await res.text(), req);
 			if (refusal) {
 				throw new PieceRefused(refusal);
 			}

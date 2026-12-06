@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { PieceWordsCheck } from "../ai/pieces/check";
+import { PIECE_DESCRIPTION_MAX_CHARS } from "../lib/shared";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -298,6 +299,33 @@ describe("ElevenLabs turning the words away (#999)", () => {
 		const [piece] = await piecesOf(user);
 		expect(piece?.failure).toBeUndefined();
 		expect(piece?.holdId).toBeUndefined();
+	});
+
+	it("shows a rewritten prompt as a description: Xolace's layer taken back out", async () => {
+		const { user } = await refusedBy(
+			refusal("bad_prompt", {
+				prompt_suggestion:
+					"An upbeat pop song\n\nInstrumental only, with no vocals.",
+				reason: "copyrighted_material_detected",
+			})
+		);
+		expect(await thread(user)).toMatchObject([
+			{ refusal: { kind: "names", suggestion: "An upbeat pop song" } },
+		]);
+	});
+
+	it("shows no suggestion the composer couldn't take", async () => {
+		const { user } = await refusedBy(
+			refusal("bad_prompt", {
+				prompt_suggestion: "a".repeat(PIECE_DESCRIPTION_MAX_CHARS + 1),
+				reason: "copyrighted_material_detected",
+			})
+		);
+		const [card] = await thread(user);
+		expect(card).toMatchObject({ refusal: { kind: "names" } });
+		expect(card && "refusal" in card && card.refusal.suggestion).toBe(
+			undefined
+		);
 	});
 
 	it("shows a refused plan for names with no suggestion when none came", async () => {

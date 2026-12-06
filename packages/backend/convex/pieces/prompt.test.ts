@@ -5,10 +5,13 @@
  * appear twice or leak into a style list; lyrics are reworded or dropped;
  * an instrumental is sung, or a song is forced instrumental; word timestamps
  * aren't asked for a song; the model falls back to ElevenLabs' default;
- * a plan that can't reach the length is sent anyway.
+ * a plan that can't reach the length is sent anyway; a refused card's
+ * suggestion carries Xolace's layer or the lyrics into the description, or
+ * runs past what the composer takes.
  */
 import { describe, expect, it } from "vitest";
-import { composeBody, planBody } from "./prompt";
+import { PIECE_DESCRIPTION_MAX_CHARS } from "../lib/shared";
+import { composeBody, planBody, suggestedDescription } from "./prompt";
 
 const DESCRIPTION = "A slow cello under city rain, with space to breathe";
 const LYRICS =
@@ -314,5 +317,60 @@ describe("composeBody: a maker's section plan (#1001)", () => {
 			},
 		});
 		expect(body.composition_plan?.chunks[0].text).toBe("[Big Drop]");
+	});
+});
+
+describe("suggestedDescription: a rewritten prompt, as a description (#999)", () => {
+	const REWRITE = "A slow cello under rain, in the style of a quiet film score";
+	const sung = { description: DESCRIPTION, lengthS: 120, lyrics: LYRICS };
+	const wordless = { description: DESCRIPTION, lengthS: 60 };
+
+	it("keeps a rewrite of the description alone as it came", () => {
+		expect(suggestedDescription(`  ${REWRITE}  `, wordless)).toBe(REWRITE);
+		expect(suggestedDescription(REWRITE, sung)).toBe(REWRITE);
+	});
+
+	it("takes Xolace's instrumental layer back out", () => {
+		const prompt = planBody({ ...wordless, description: REWRITE }).prompt;
+		expect(suggestedDescription(prompt, wordless)).toBe(REWRITE);
+	});
+
+	it("takes the lyrics layer and the lyrics back out of a song's rewrite", () => {
+		const prompt = planBody({ ...sung, description: REWRITE }).prompt;
+		expect(suggestedDescription(prompt, sung)).toBe(REWRITE);
+	});
+
+	it("gives none when the maker's lyrics are in it with no layer to cut at", () => {
+		expect(
+			suggestedDescription(`${REWRITE}. Lyrics:\n${LYRICS}`, sung)
+		).toBeUndefined();
+	});
+
+	it("gives none when a section plan's lines are in it", () => {
+		expect(
+			suggestedDescription(`${REWRITE}\nStreetlights hum a quiet tune`, {
+				description: DESCRIPTION,
+				lengthS: 60,
+				sections: {
+					sections: [
+						{
+							lines: "Streetlights hum a quiet tune",
+							name: "Verse",
+							styles: [],
+							weight: 1,
+						},
+					],
+					styles: [],
+				},
+			})
+		).toBeUndefined();
+	});
+
+	it("gives none past the composer's limit, and none when nothing is left", () => {
+		const long = "a".repeat(PIECE_DESCRIPTION_MAX_CHARS + 1);
+		expect(suggestedDescription(long, wordless)).toBeUndefined();
+		expect(suggestedDescription(long.slice(1), wordless)).toBe(long.slice(1));
+		const layerOnly = planBody({ ...wordless, description: "" }).prompt;
+		expect(suggestedDescription(layerOnly, wordless)).toBeUndefined();
 	});
 });

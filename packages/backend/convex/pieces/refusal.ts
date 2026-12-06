@@ -5,8 +5,9 @@
  * `detail.status` `bad_prompt` (from the plan or a prompt compose) or
  * `bad_composition_plan` (a plan compose), and `detail.data.reason`;
  * names of artists, songs or labels read `copyrighted_material_detected`
- * and may carry `prompt_suggestion`.
+ * and may carry `prompt_suggestion`, a rewrite of the whole prompt sent.
  */
+import { type PieceAsk, suggestedDescription } from "./prompt";
 import type { PieceRefusal } from "./validators";
 
 const REFUSAL_STATUSES = new Set(["bad_prompt", "bad_composition_plan"]);
@@ -33,9 +34,10 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
  * bad key, an outage, a malformed request): those are failures. The reason
  * alone decides the kind: names read as `names`, anything else as
  * `harmful`, which the maker sees as a content refusal and never as a
- * crisis. A suggestion rides along with either.
+ * crisis. A suggestion rides along with either, as a description of what
+ * was asked for (`suggestedDescription`), or not at all when it isn't one.
  */
-export function refusalOf(body: string): PieceRefusal | null {
+export function refusalOf(body: string, ask: PieceAsk): PieceRefusal | null {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(body);
@@ -51,8 +53,8 @@ export function refusalOf(body: string): PieceRefusal | null {
 	const data = record(detail.data);
 	const suggestion =
 		typeof data?.prompt_suggestion === "string"
-			? data.prompt_suggestion.trim()
-			: "";
+			? suggestedDescription(data.prompt_suggestion, ask)
+			: undefined;
 	const kind = data?.reason === NAMES_REASON ? "names" : "harmful";
 	return suggestion ? { kind, suggestion } : { kind };
 }
