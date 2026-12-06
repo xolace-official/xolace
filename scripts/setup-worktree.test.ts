@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	BASE_PORTS,
+	chooseBaseRef,
 	definesConvexDeployment,
 	envFileCandidates,
 	fnv1a,
 	PORT_SLOTS,
 	parseMainWorktree,
+	parseSetupArgs,
 	planEnvLinks,
 	portSlotFor,
 	portsForSlot,
@@ -125,5 +127,71 @@ describe("env file discovery", () => {
 		].join("\n");
 		expect(parseMainWorktree(porcelain)).toBe("/repos/xolace");
 		expect(parseMainWorktree("")).toBeUndefined();
+	});
+});
+
+describe("parseSetupArgs", () => {
+	test("defaults: install, no Convex, no base", () => {
+		expect(parseSetupArgs([])).toEqual({
+			base: undefined,
+			convex: {
+				envFrom: undefined,
+				expiration: "in 14 days",
+				request: undefined,
+			},
+			skipInstall: false,
+		});
+	});
+
+	test("reads every flag", () => {
+		expect(
+			parseSetupArgs([
+				"--skip-install",
+				"--convex",
+				"new",
+				"--convex-env-from",
+				"happy-otter-123",
+				"--convex-expiration",
+				"in 1 day",
+				"--base",
+				"feat/pieces",
+			])
+		).toEqual({
+			base: "feat/pieces",
+			convex: {
+				envFrom: "happy-otter-123",
+				expiration: "in 1 day",
+				request: { kind: "new" },
+			},
+			skipInstall: true,
+		});
+		expect(parseSetupArgs(["--convex", "dev/x"]).convex.request).toEqual({
+			kind: "select",
+			ref: "dev/x",
+		});
+	});
+
+	test("a flag without a value throws", () => {
+		expect(() => parseSetupArgs(["--convex"])).toThrow("--convex needs");
+		expect(() => parseSetupArgs(["--base", "--skip-install"])).toThrow(
+			"--base needs"
+		);
+	});
+});
+
+describe("chooseBaseRef", () => {
+	const has = (refs: string[]) => (ref: string) => refs.includes(ref);
+	test("prefers the remote branch, then the local one", () => {
+		expect(chooseBaseRef("feat/x", has(["origin/feat/x", "feat/x"]))).toBe(
+			"origin/feat/x"
+		);
+		expect(chooseBaseRef("feat/x", has(["feat/x"]))).toBe("feat/x");
+		expect(chooseBaseRef("feat/x", has([]))).toBeUndefined();
+	});
+
+	test("takes an origin/ ref as given", () => {
+		expect(chooseBaseRef("origin/feat/x", has(["origin/feat/x"]))).toBe(
+			"origin/feat/x"
+		);
 	});
 });

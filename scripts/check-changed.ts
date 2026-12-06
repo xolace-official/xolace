@@ -14,7 +14,8 @@
  *
  * Usage: bun run check:changed [--base <ref>] [--list]
  *   --base  compare against the merge-base with this ref instead. Default: the
- *           first of origin/dev, dev, origin/main, main that exists. Work
+ *           ref in `.xolace/base` (written by `setup:worktree --base`), else
+ *           the first of origin/dev, dev, origin/main, main that exists. Work
  *           branches off dev, and dev runs far ahead of main between releases.
  *   --list  print the plan and exit without running anything.
  */
@@ -360,6 +361,23 @@ export const parseArgs = (
 	return { base, listOnly: argv.includes("--list") };
 };
 
+/** Where `setup:worktree --base` saves the branch this worktree stacks on. */
+const SAVED_BASE_FILE = ".xolace/base";
+
+/** The ref in `.xolace/base`, if the file has one. */
+export const parseSavedBase = (content: string): string | undefined =>
+	content
+		.split("\n")
+		.map((line) => line.trim())
+		.find(Boolean);
+
+const readSavedBase = (root: string): string | undefined => {
+	const file = join(root, SAVED_BASE_FILE);
+	return existsSync(file)
+		? parseSavedBase(readFileSync(file, "utf8"))
+		: undefined;
+};
+
 const refExists = (ref: string, root: string): boolean => {
 	try {
 		git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], root);
@@ -372,13 +390,16 @@ const refExists = (ref: string, root: string): boolean => {
 /** The ref to diff against: `--base` if given, else the first default that exists. */
 export const pickBaseRef = (
 	exists: (ref: string) => boolean,
-	requested?: string
+	requested?: string,
+	saved?: string
 ): string => {
-	const candidates = requested ? [requested] : DEFAULT_BASE_CANDIDATES;
+	const pinned = requested ?? saved;
+	const candidates = pinned ? [pinned] : DEFAULT_BASE_CANDIDATES;
 	const ref = candidates.find(exists);
 	if (!ref) {
+		const fix = saved && !requested ? ` or fix ${SAVED_BASE_FILE}` : "";
 		throw new Error(
-			`No base ref found (tried ${candidates.join(", ")}). Pass --base <ref>.`
+			`No base ref found (tried ${candidates.join(", ")}). Pass --base <ref>${fix}.`
 		);
 	}
 	return ref;
@@ -387,9 +408,20 @@ export const pickBaseRef = (
 const resolveBase = (
 	root: string,
 	requested?: string
-): { ref: string; sha: string } => {
-	const ref = pickBaseRef((candidate) => refExists(candidate, root), requested);
-	return { ref, sha: git(["merge-base", "HEAD", ref], root) };
+): { ref: string; sha: string; source: string } => {
+	const saved = requested ? undefined : readSavedBase(root);
+	const ref = pickBaseRef(
+		(candidate) => refExists(candidate, root),
+		requested,
+		saved
+	);
+	let source = "default";
+	if (requested) {
+		source = "--base";
+	} else if (saved) {
+		source = SAVED_BASE_FILE;
+	}
+	return { ref, sha: git(["merge-base", "HEAD", ref], root), source };
 };
 
 const splitLines = (text: string): string[] =>
@@ -528,12 +560,12 @@ const runTestGroup = (root: string, group: TestGroup): Promise<StepResult> => {
 };
 
 const printPlan = (
-	base: { ref: string; sha: string },
+	base: { ref: string; sha: string; source: string },
 	changed: string[],
 	plan: CheckPlan
 ) => {
 	process.stdout.write(
-		`base: ${base.sha.slice(0, 12)} (merge-base with ${base.ref})\n`
+		`base: ${base.sha.slice(0, 12)} (merge-base with ${base.ref}, from ${base.source})\n`
 	);
 	process.stdout.write(`changed files: ${changed.length}\n`);
 	process.stdout.write(`biome files: ${plan.biomeFiles.length}\n`);

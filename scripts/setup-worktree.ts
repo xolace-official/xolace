@@ -8,9 +8,19 @@
  *      Files that pin a Convex deployment, and the backend's `.env.local` (the
  *      Convex CLI writes it), are NOT linked: each worktree needs its own dev
  *      deployment, and a symlink would let the CLI overwrite the main file.
- *   4. Picks stable per-worktree dev ports and writes `.xolace/ports.json`.
+ *   4. Convex, only when asked (scripts/lib/convex-worktree.ts):
+ *      `--convex new` creates this worktree's own dev deployment,
+ *      `--convex <ref>` selects an existing dev deployment instead, and
+ *      `--convex-env-from <deployment>` copies env vars into it from another dev
+ *      deployment (values are never printed). Then app env files that set a
+ *      `*CONVEX_URL` / `*CONVEX_SITE_URL` become copies pointing at it.
+ *   5. `--base <branch>` saves the branch this work stacks on to
+ *      `.xolace/base`; check:changed diffs against it.
+ *   6. Picks stable per-worktree dev ports and writes `.xolace/ports.json`.
  *
- * Usage: bun run setup:worktree [--skip-install]
+ * Usage: bun run setup:worktree [--skip-install] [--convex new|<ref>]
+ *          [--convex-env-from <deployment>] [--convex-expiration <when>]
+ *          [--base <branch>]
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -24,6 +34,12 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
+import {
+	type ConvexOptions,
+	type ConvexRequest,
+	DEFAULT_EXPIRATION,
+	setupConvex,
+} from "./lib/convex-worktree";
 import { findRepoRoot, git, listWorkspacePackages } from "./lib/workspace";
 
 export const STATE_DIR = ".xolace";
@@ -31,6 +47,9 @@ const MARKERS = ["setup-running", "setup-done", "setup-failed"] as const;
 type Marker = (typeof MARKERS)[number];
 
 export const ENV_FILE_NAMES = [".env", ".env.local"] as const;
+
+/** Where `--base` is saved; check:changed reads it. */
+export const BASE_FILE = "base";
 
 /** Default dev ports. The main worktree keeps these exactly. */
 export const BASE_PORTS = {
@@ -141,6 +160,67 @@ export const planEnvLinks = (
 export const definesConvexDeployment = (content: string): boolean =>
 	CONVEX_DEPLOYMENT_LINE.test(content);
 
+export interface SetupArgs {
+	base?: string;
+	convex: ConvexOptions;
+	skipInstall: boolean;
+}
+
+const VALUE_FLAGS = [
+	"--base",
+	"--convex",
+	"--convex-env-from",
+	"--convex-expiration",
+] as const;
+
+const convexRequest = (
+	value: string | undefined
+): ConvexRequest | undefined => {
+	if (!value) {
+		return;
+	}
+	return value === "new" ? { kind: "new" } : { kind: "select", ref: value };
+};
+
+export const parseSetupArgs = (argv: readonly string[]): SetupArgs => {
+	const values = new Map<string, string>();
+	for (const flag of VALUE_FLAGS) {
+		const index = argv.indexOf(flag);
+		if (index === -1) {
+			continue;
+		}
+		const value = argv[index + 1];
+		if (!value || value.startsWith("--")) {
+			throw new Error(`${flag} needs a value`);
+		}
+		values.set(flag, value);
+	}
+	const convex = values.get("--convex");
+	return {
+		base: values.get("--base"),
+		convex: {
+			envFrom: values.get("--convex-env-from"),
+			expiration: values.get("--convex-expiration") ?? DEFAULT_EXPIRATION,
+			request: convexRequest(convex),
+		},
+		skipInstall: argv.includes("--skip-install"),
+	};
+};
+
+/**
+ * The ref check:changed should diff against for `--base <branch>`: the remote
+ * branch when there is one (what the PR is compared with), else the local one.
+ */
+export const chooseBaseRef = (
+	branch: string,
+	exists: (ref: string) => boolean
+): string | undefined => {
+	const candidates = branch.startsWith("origin/")
+		? [branch]
+		: [`origin/${branch}`, branch];
+	return candidates.find(exists);
+};
+
 /** First `worktree` entry of `git worktree list --porcelain` is the main checkout. */
 export const parseMainWorktree = (porcelain: string): string | undefined => {
 	for (const line of porcelain.split("\n")) {
@@ -189,9 +269,11 @@ const install = (root: string) => {
 	}
 };
 
-const linkEnvFiles = (root: string, mainRoot: string) => {
+/** Links env files from the main worktree; returns every candidate path. */
+const linkEnvFiles = (root: string, mainRoot: string): string[] => {
 	const packageDirs = listWorkspacePackages(root).map((pkg) => pkg.dir);
-	const actions = planEnvLinks(envFileCandidates(packageDirs), {
+	const candidates = envFileCandidates(packageDirs);
+	const actions = planEnvLinks(candidates, {
 		definesConvexDeployment: (file) =>
 			definesConvexDeployment(readFileSync(join(mainRoot, file), "utf8")),
 		inMain: (file) => existsSync(join(mainRoot, file)),
@@ -213,6 +295,26 @@ const linkEnvFiles = (root: string, mainRoot: string) => {
 		symlinkSync(target, join(root, entry.file));
 		log(`env: linked ${entry.file} -> ${target}`);
 	}
+	return candidates;
+};
+
+const refExists = (root: string, ref: string): boolean =>
+	spawnSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+		cwd: root,
+		stdio: "ignore",
+	}).status === 0;
+
+const saveBase = (root: string, branch: string) => {
+	const ref = chooseBaseRef(branch, (candidate) => refExists(root, candidate));
+	if (!ref) {
+		throw new Error(
+			`--base ${branch}: no such branch (tried origin/${branch} and ${branch}); fetch it first`
+		);
+	}
+	writeFileSync(join(root, STATE_DIR, BASE_FILE), `${ref}\n`);
+	log(
+		`base: check:changed will diff against ${ref} (${STATE_DIR}/${BASE_FILE})`
+	);
 };
 
 const writePorts = (root: string, isMain: boolean): Ports => {
@@ -226,7 +328,11 @@ const writePorts = (root: string, isMain: boolean): Ports => {
 	return ports;
 };
 
-const printNextSteps = (ports: Ports, isMain: boolean) => {
+const printNextSteps = (
+	ports: Ports,
+	isMain: boolean,
+	hasDeployment: boolean
+) => {
 	log(`\nports (${STATE_DIR}/ports.json):`);
 	for (const [name, port] of Object.entries(ports)) {
 		log(`  ${name.padEnd(6)} ${port}`);
@@ -237,20 +343,18 @@ const printNextSteps = (ports: Ports, isMain: boolean) => {
 	if (isMain) {
 		return;
 	}
+	if (!hasDeployment) {
+		log(
+			"\nConvex: this worktree has no dev deployment of its own yet. When you need a backend:"
+		);
+		log(
+			"  bun run setup:worktree --skip-install --convex new --convex-env-from <a dev deployment>"
+		);
+	}
 	log(
-		"\nConvex: this worktree needs its OWN dev deployment. Do not point it at"
+		"\nLinked env files point at the main worktree's files: replace a link with"
 	);
-	log(
-		"another worktree's deployment, and never at prod. When you need a backend:"
-	);
-	log(
-		"  cd packages/backend && bunx convex dev --configure   (choose: new dev deployment)"
-	);
-	log(
-		"Then set *_CONVEX_URL for the apps you run in this worktree. Linked env"
-	);
-	log("files point at the main worktree's files: replace a link with a copy");
-	log("before editing it, or you will edit the main worktree's file.");
+	log("a copy before editing it, or you will edit the main worktree's file.");
 };
 
 const main = () => {
@@ -261,17 +365,32 @@ const main = () => {
 			git(["worktree", "list", "--porcelain"], root)
 		);
 		const isMain = !mainRoot || resolve(mainRoot) === resolve(root);
-		if (!process.argv.includes("--skip-install")) {
+		const args = parseSetupArgs(process.argv.slice(2));
+		const wantsConvex = Boolean(args.convex.request || args.convex.envFrom);
+		if (isMain && wantsConvex) {
+			throw new Error(
+				"--convex and --convex-env-from are for worktrees; the main worktree keeps its deployment"
+			);
+		}
+		if (!args.skipInstall) {
 			install(root);
 		}
 		if (isMain || !mainRoot) {
 			log("env: this is the main worktree; nothing to link");
 		} else {
-			linkEnvFiles(root, mainRoot);
+			const envFiles = linkEnvFiles(root, mainRoot);
+			setupConvex(root, mainRoot, envFiles, args.convex);
+		}
+		if (args.base) {
+			saveBase(root, args.base);
 		}
 		const ports = writePorts(root, isMain);
 		writeMarker(root, "setup-done", JSON.stringify(ports));
-		printNextSteps(ports, isMain);
+		printNextSteps(
+			ports,
+			isMain,
+			existsSync(join(root, "packages/backend/.env.local"))
+		);
 		log(`\nsetup:worktree done (${STATE_DIR}/setup-done)`);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);

@@ -6,6 +6,7 @@ import {
 	isBiomeSupported,
 	isInertPath,
 	parseArgs,
+	parseSavedBase,
 	parseTurboFailures,
 	pickBaseRef,
 	planChecks,
@@ -328,5 +329,26 @@ describe("findLongFiles", () => {
 			{ file: "packages/ui/src/g.tsx", lines: 300 },
 			{ file: "apps/mobile/src/a.tsx", lines: 201 },
 		]);
+	});
+});
+
+describe("saved base", () => {
+	const has = (refs: string[]) => (ref: string) => refs.includes(ref);
+
+	test("parseSavedBase reads the first non-empty line", () => {
+		expect(parseSavedBase("\n  origin/feat/x \n")).toBe("origin/feat/x");
+		expect(parseSavedBase("\n")).toBeUndefined();
+	});
+
+	test("a saved base wins over the defaults, --base wins over both", () => {
+		const refs = has(["origin/dev", "origin/feat/x", "main"]);
+		expect(pickBaseRef(refs, undefined, "origin/feat/x")).toBe("origin/feat/x");
+		expect(pickBaseRef(refs, "main", "origin/feat/x")).toBe("main");
+	});
+
+	test("a saved base that no longer exists says how to fix it", () => {
+		expect(() => pickBaseRef(has(["origin/dev"]), undefined, "gone")).toThrow(
+			".xolace/base"
+		);
 	});
 });
