@@ -141,7 +141,8 @@ const post = (url: string, body: unknown, apiKey: string, timeoutMs: number) =>
  * ElevenLabs' plan for the piece (free, but rate limited), as it came: the
  * prompt builder fits it to the length paid for, or composes from the
  * prompt when it can't. Undefined when none comes. Words it refuses throw
- * `PieceRefused` (#999): composing them would only be refused again.
+ * `PieceRefused` (#999): composing them would only be refused again. A
+ * refusal status for any other reason is a plan that didn't come.
  */
 async function planFor(req: ComposeRequest, apiKey: string): Promise<unknown> {
 	try {

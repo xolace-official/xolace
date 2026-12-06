@@ -374,6 +374,29 @@ describe("ElevenLabs turning the words away (#999)", () => {
 		expect(await counts(user)).toEqual({ harmful: 1 });
 	});
 
+	it("fails, not refuses, a plan turned away for a reason not about the words", async () => {
+		const { user } = await refusedBy(
+			refusal("bad_composition_plan", { reason: "invalid_composition_plan" })
+		);
+		expect(await total(user)).toBe(FREE);
+		expect(await thread(user)).toMatchObject([{ state: "failed" }]);
+		expect(await counts(user)).toEqual({});
+	});
+
+	it("fails with no reason given, and logs the reason, never the suggestion", async () => {
+		const logged = vi.spyOn(console, "error").mockImplementation(() => null);
+		const { user } = await refusedBy(
+			refusal("bad_prompt", { prompt_suggestion: "A rewrite of the words" })
+		);
+		expect(await thread(user)).toMatchObject([{ state: "failed" }]);
+		expect(await counts(user)).toEqual({});
+		const lines = logged.mock.calls.map((args) => args.map(String).join(" "));
+		expect(lines.join("\n")).toContain("bad_prompt");
+		expect(lines.join("\n")).toContain("reason not about the words: none");
+		expect(lines.join("\n")).not.toContain("A rewrite of the words");
+		logged.mockRestore();
+	});
+
 	it("still fails, not refuses, when ElevenLabs is only down", async () => {
 		const { user } = await refusedBy(
 			new Response("upstream down", { status: 500 })
