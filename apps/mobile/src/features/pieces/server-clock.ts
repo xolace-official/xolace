@@ -2,8 +2,8 @@
  * The phone's clock against Xolace's (#1009). Generate sends the tap time so
  * the server can refuse one that arrives over a minute late; a phone whose
  * own clock runs slow would otherwise have every tap refused. The offset is
- * measured once a run, over one round trip to the server, asked again while
- * a trip can't tell.
+ * measured over one round trip to the server each time the app comes to the
+ * front, asked again while a trip can't tell.
  */
 
 /** A round trip slower than this can't say where the server's clock is. */
