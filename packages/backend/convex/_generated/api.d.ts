@@ -163,6 +163,7 @@ import type * as credits_balance from "../credits/balance.js";
 import type * as credits_config from "../credits/config.js";
 import type * as credits_credits from "../credits/credits.js";
 import type * as credits_erasure from "../credits/erasure.js";
+import type * as credits_oneTimePurchases from "../credits/oneTimePurchases.js";
 import type * as credits_packs from "../credits/packs.js";
 import type * as credits_refunds from "../credits/refunds.js";
 import type * as credits_storePurchases from "../credits/storePurchases.js";
@@ -598,6 +599,7 @@ declare const fullApi: ApiFromModules<{
   "credits/config": typeof credits_config;
   "credits/credits": typeof credits_credits;
   "credits/erasure": typeof credits_erasure;
+  "credits/oneTimePurchases": typeof credits_oneTimePurchases;
   "credits/packs": typeof credits_packs;
   "credits/refunds": typeof credits_refunds;
   "credits/storePurchases": typeof credits_storePurchases;
