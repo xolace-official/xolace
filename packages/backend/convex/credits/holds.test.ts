@@ -262,6 +262,25 @@ describe("a fixed-price hold's ledger movements follow its kind (#996)", () => {
 		expect(movements.some((m) => m.reason === "talk")).toBe(false);
 	});
 
+	it("give back what a short piece didn't use for the piece's reason, not talk's", async () => {
+		const user = await asNewUser();
+		const holdId = await holdPiece(user, "piece_a", 300);
+		const used = 200;
+		await user.root.run(async (ctx) =>
+			completeHold(ctx, await openHold(ctx, holdId), Date.now(), used)
+		);
+
+		const { movements } = await user.root.run((ctx) =>
+			ledgerHistory(ctx, user.profileId, 20)
+		);
+		expect(
+			movements
+				.filter((m) => m.key === "piece:piece_a:refund")
+				.map(({ credits: c, reason }) => ({ credits: c, reason }))
+		).toEqual([{ credits: 100, reason: "piece came back short" }]);
+		expect(movements.some((m) => m.reason === "unused talk time")).toBe(false);
+	});
+
 	it("read as pending while the hold is open", async () => {
 		const user = await asNewUser();
 		await holdPiece(user, "piece_a", 100);

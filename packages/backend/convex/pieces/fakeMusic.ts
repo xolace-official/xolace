@@ -1,18 +1,18 @@
 /**
  * The fake music provider (#997): a fixture MP3 and made-up metadata after
  * a short delay, so the app and E2E can make a piece without ElevenLabs.
- * `composePiece` reaches it only where `usesFakeMusic()` holds (./provider).
+ * `composePiece` reaches it only where `usesFakeMusic()` holds (../ai/pieces/provider).
  */
 
+import type { Composed, ComposeRequest } from "../ai/pieces/provider";
 import { FIXTURE_MP3_BASE64 } from "./fakeMusic.fixture";
 import { composeBody, sectionsLyrics } from "./prompt";
-import type { Composed, ComposeRequest } from "./provider";
 import { PieceRefused } from "./refusal";
 
 /** Long enough to see "Being made" on the card, short enough for E2E. */
 const FAKE_DELAY_MS = 6000;
 const MS_PER_S = 1000;
-/** As many bars as `PEAK_COUNT` in ./provider. */
+/** As many bars as `PEAK_COUNT` in ../ai/pieces/provider. */
 const FAKE_BARS = 60;
 /** The card's waveform: a gentle swell, the shape of the fixture's chord. */
 const FAKE_PEAKS = Array.from(

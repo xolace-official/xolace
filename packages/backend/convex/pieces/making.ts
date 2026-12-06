@@ -14,10 +14,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
-	internalQuery,
 	type MutationCtx,
 } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
+import { composePiece, isTimeout } from "../ai/pieces/provider";
 import { completeHold, refill, releaseHold } from "../credits/credits";
 import {
 	captureFailed,
@@ -28,7 +28,6 @@ import {
 } from "./analytics";
 import { tellMaker } from "./notice";
 import { giveBackPiece } from "./pause";
-import { composePiece, isTimeout } from "./provider";
 import { startNext } from "./queue";
 import { PieceRefused } from "./refusal";
 import { countRefusal } from "./refusals";
@@ -87,16 +86,20 @@ async function sha256Of(bytes: Uint8Array<ArrayBuffer>) {
 }
 
 /**
- * What to ask for, for a piece the queue started (`queue.startNext`), or
- * null when it isn't being made any more (the sweep failed it).
+ * The making begins: what to ask for, for a piece the queue started
+ * (`queue.startNext`), or null when it isn't being made any more (the sweep
+ * failed it). Stamps `makingAt` again, so the sweep's deadline runs from
+ * here, where the provider's own does, and never from the queue's start
+ * however late the scheduler got to this.
  */
-export const job = internalQuery({
+export const begin = internalMutation({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
 		if (piece?.state !== "making") {
 			return null;
 		}
+		await ctx.db.patch("pieces", pieceId, { makingAt: Date.now() });
 		return {
 			description: piece.description,
 			lengthS: piece.lengthS,
@@ -118,7 +121,7 @@ export const job = internalQuery({
 export const make = internalAction({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
-		const job = await ctx.runQuery(internal.pieces.making.job, {
+		const job = await ctx.runMutation(internal.pieces.making.begin, {
 			pieceId,
 		});
 		if (!job) {

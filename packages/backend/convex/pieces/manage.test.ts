@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 /**
  * A maker keeping their pieces (#1007): rename, delete and Make again,
- * through `pieces.pieces.{rename,remove,mine,thread,listen}` and
+ * through `pieces.pieces.{rename,remove,minePage,thread,listen}` and
  * `pieces.make.generate`, with ElevenLabs faked at `fetch` and R2 in
  * memory. Failure modes: a title past 60 characters, a blank one, or
  * someone else's piece gets renamed; a rename loses what ElevenLabs
@@ -22,6 +22,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
@@ -164,7 +165,7 @@ async function readyPiece(
 	return started.pieceId;
 }
 
-const mine = (user: SeededUser) => user.t.query(api.pieces.pieces.mine, {});
+const mine = yourPieces;
 
 const row = (user: SeededUser, pieceId: Id<"pieces">) =>
 	user.root.run((ctx) => ctx.db.get("pieces", pieceId));

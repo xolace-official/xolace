@@ -7,24 +7,35 @@
  */
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
+import { PROVIDER_DEADLINE_MS } from "../ai/pieces/provider";
 import { refill, releaseHold } from "../credits/credits";
 import { forgetOnTwig } from "./kindling";
 import { failWithoutStarting } from "./making";
 import { startNext } from "./queue";
 
+/** Storing a few MB of MP3 and settling takes seconds; this is slack. */
+const STORE_GRACE_MS = 90 * 1000;
 /**
- * How long a piece may be making before the sweep calls it stuck, from
- * when the queue started it (#1002). The making action dies at Convex's 10
- * minutes, so past this nothing is still working on it: a scheduled action
- * runs at most once and never retries.
+ * How long a piece may be making before the sweep calls it stuck (#1002):
+ * 6 minutes, from when its making began (`making.begin`), or from when the
+ * queue started it if its action never got that far. ElevenLabs has
+ * answered or timed out by `PROVIDER_DEADLINE_MS` after the making began,
+ * so a piece still making past this has an action that died (a scheduled
+ * action runs at most once and never retries) or a store that hung, and
+ * `making.settle` drops what a hung one brings late. Until then it keeps its credits held and one of the
+ * `MAKING_SLOTS`, so this stays close to the longest a live action takes.
  */
-const STUCK_AFTER_MS = 15 * 60 * 1000;
+const STUCK_AFTER_MS = PROVIDER_DEADLINE_MS + STORE_GRACE_MS;
 /**
  * How long a piece may wait in the queue (#1002). Slots free in seconds,
  * so an hour's wait means the queue itself is stuck.
  */
 const WAITING_AFTER_MS = 60 * 60 * 1000;
-/** No piece's hold is open longer than its wait and its making. */
+/**
+ * No piece's hold is open longer than its wait and its making, unless its
+ * making began late (`making.begin`): the hold of a piece still waiting or
+ * being made is left to that piece's own deadline.
+ */
 const HELD_AFTER_MS = WAITING_AFTER_MS + STUCK_AFTER_MS;
 // 100 a run and no reschedule: stuck pieces should be rare, and the
 // next run takes the rest.
@@ -33,7 +44,9 @@ const BATCH = 100;
 /**
  * Cron: a piece making past its deadline, or waiting past its own, fails as
  * `swept` with its whole hold back; a piece hold open longer than any piece
- * could need is released whole (its piece is ready, failed or gone). Then,
+ * should need is released whole, unless its piece is still waiting or being
+ * made inside its own deadline (otherwise the piece is ready, failed or
+ * gone). Then,
  * once, any free slot is filled, so a queue nothing woke still moves; none
  * is filled mid-run, so a piece just started is never failed from the
  * waiting list read before it.
@@ -66,9 +79,11 @@ export const sweep = internalMutation({
 		for (const hold of stale) {
 			const pieceId = ctx.db.normalizeId("pieces", hold.subject);
 			const piece = pieceId && (await ctx.db.get("pieces", pieceId));
-			if (piece?.holdId === hold._id) {
-				await failWithoutStarting(ctx, piece, "swept", now);
-			} else {
+			// Past their deadlines, the two lists above have failed these.
+			const live =
+				piece?.holdId === hold._id &&
+				(piece.state === "waiting" || piece.state === "making");
+			if (!live) {
 				await refill(ctx, hold.emotionalProfileId, now);
 				await releaseHold(ctx, hold, now);
 			}

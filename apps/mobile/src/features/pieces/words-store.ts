@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import { NO_PROVENANCE, type Provenance } from "./composed-model";
+import { knownOffset } from "./use-server-clock";
 import {
 	afterErased,
 	afterStart,
@@ -99,24 +100,29 @@ export function useUpdateWords() {
 			update: change,
 		};
 	}
+	const stamp = () => ({ now: Date.now(), offset: knownOffset() });
 	return {
-		started: () => set((k, o) => afterStart(k, o, Date.now())),
+		started: () => set((k, o) => afterStart(k, o, stamp())),
 		update: (change: (s: Composing) => Partial<Composing>) =>
-			set((k, o) => withChange(k, o, Date.now(), change)),
+			set((k, o) => withChange(k, o, stamp(), change)),
 	};
 }
 
-/** Whether the signed-in maker has words kept, and dropping them once erased. */
+/**
+ * Whether the signed-in maker has words kept, whether they carry the offset
+ * they were saved with (`placed`), and dropping them once erased.
+ */
 export function useKeptWords() {
 	const owner = useOwner();
 	return {
-		dropIfErased: (erasedAt: number | null) => {
+		dropIfErased: (erasedAt: number | null, offset: number | null) => {
 			const k = useKept.getState();
 			if (k.owner === owner) {
-				useKept.setState(afterErased(k, erasedAt));
+				useKept.setState(afterErased(k, erasedAt, offset));
 			}
 		},
 		hasWords: useKept((k) => wordsKept(keptWordsFor(k, owner))),
+		placed: useKept((k) => keptWordsFor(k, owner).savedOffset !== null),
 	};
 }
 

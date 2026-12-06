@@ -5,10 +5,15 @@
  * MP3 so E2E never spends ElevenLabs money. One function, `composePiece`;
  * the caller can't tell which answered.
  */
-import { fakeCompose } from "./fakeMusic";
-import { composeBody, PIECE_MODEL_ID, type PieceAsk, planBody } from "./prompt";
-import { PieceRefused, refusalOf } from "./refusal";
-import type { SongMetadata, WordTimestamp } from "./validators";
+import { fakeCompose } from "../../pieces/fakeMusic";
+import {
+	composeBody,
+	PIECE_MODEL_ID,
+	type PieceAsk,
+	planBody,
+} from "../../pieces/prompt";
+import { PieceRefused, refusalOf } from "../../pieces/refusal";
+import type { SongMetadata, WordTimestamp } from "../../pieces/validators";
 
 /** ElevenLabs' default for v2 models, named so a stored MP3's format is known. */
 const OUTPUT_FORMAT = "mp3_48000_192";
@@ -16,6 +21,38 @@ const BITS_PER_KBIT = 1000;
 const OUTPUT_KBPS = 192;
 const MS_PER_S = 1000;
 const BITS_PER_BYTE = 8;
+/**
+ * Layer III bitrates in kbps, by the 4-bit index in a frame's header: MPEG-1
+ * (32, 44.1 and 48 kHz), then MPEG-2 and 2.5 (the lower rates). 0 is an
+ * index that names none.
+ */
+const MPEG1_KBPS = [
+	0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
+];
+const MPEG2_KBPS = [
+	0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
+];
+/**
+ * A frame's header: 11 sync bits, then in its second byte the MPEG version
+ * (bits 3–4) and the layer (bits 1–2), and in the high half of its third the
+ * bitrate's index.
+ */
+const FRAME_SYNC = 0xff;
+const FRAME_SYNC_REST = 0xe0;
+const VERSION_SHIFT = 3;
+const LAYER_SHIFT = 1;
+const TWO_BITS = 0b11;
+const MPEG1 = 0b11;
+const LAYER3 = 0b01;
+const BITRATE_SHIFT = 4;
+/** An ID3v2 tag: "ID3", a 10-byte header, its size in four 7-bit bytes. */
+const ID3_MAGIC = [0x49, 0x44, 0x33];
+const ID3_HEADER_BYTES = 10;
+const ID3_SIZE_AT = 6;
+const ID3_SIZE_BYTES = 4;
+const ID3_BITS_PER_SIZE_BYTE = 7;
+const ID3_FLAGS_AT = 5;
+const ID3_HAS_FOOTER = 0x10;
 /**
  * C2PA signing (#997): off until a real piece shows it is free and plays as
  * usual. Not measured yet (no ElevenLabs key on a dev deployment); the PR
@@ -36,6 +73,8 @@ const WAVEFORM_FULL_SCALE = 1000;
  */
 const PLAN_TIMEOUT_MS = 30_000;
 const COMPOSE_TIMEOUT_MS = 4 * 60_000;
+/** The longest `composePiece` can take: past it, it has answered or thrown. */
+export const PROVIDER_DEADLINE_MS = PLAN_TIMEOUT_MS + COMPOSE_TIMEOUT_MS;
 
 /** A request to ElevenLabs that ran past its deadline. */
 export const isTimeout = (err: unknown) =>
@@ -97,7 +136,7 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	);
 	if (!res.ok) {
 		const body = await res.text();
-		const refusal = refusalOf(body);
+		const refusal = refusalOf(body, req);
 		if (refusal) {
 			throw new PieceRefused(refusal);
 		}
@@ -116,10 +155,7 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 			json.composition_plan === undefined
 				? undefined
 				: JSON.stringify(json.composition_plan),
-		// CBR, so the length follows from the size.
-		durationMs: Math.round(
-			(audio.length * BITS_PER_BYTE * MS_PER_S) / (OUTPUT_KBPS * BITS_PER_KBIT)
-		),
+		durationMs: mp3DurationMs(audio),
 		modelId: PIECE_MODEL_ID,
 		peaks: peaksOf(json.waveform_visual),
 		requestId:
@@ -127,6 +163,56 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 		songMetadata: songMetadataOf(json.song_metadata),
 		wordTimestamps: wordTimestampsOf(json.words_timestamps),
 	};
+}
+
+/** How many bytes an ID3v2 tag takes before the audio: 0 with none. */
+function id3Bytes(mp3: Uint8Array) {
+	if (
+		mp3.length < ID3_HEADER_BYTES ||
+		ID3_MAGIC.some((byte, i) => mp3[i] !== byte)
+	) {
+		return 0;
+	}
+	let size = 0;
+	for (let i = 0; i < ID3_SIZE_BYTES; i++) {
+		size = size * 2 ** ID3_BITS_PER_SIZE_BYTE + mp3[ID3_SIZE_AT + i];
+	}
+	const footer = mp3[ID3_FLAGS_AT] & ID3_HAS_FOOTER ? ID3_HEADER_BYTES : 0;
+	return ID3_HEADER_BYTES + size + footer;
+}
+
+/**
+ * The bitrate the Layer III frame starting at `at` names in its header, or
+ * undefined when no such frame starts there.
+ */
+function frameKbps(mp3: Uint8Array, at: number) {
+	const [sync = 0, versionAndLayer = 0, bitrateAndRate = 0] = mp3.subarray(at);
+	const isLayer3 =
+		sync === FRAME_SYNC &&
+		(versionAndLayer & FRAME_SYNC_REST) === FRAME_SYNC_REST &&
+		((versionAndLayer >> LAYER_SHIFT) & TWO_BITS) === LAYER3;
+	if (!isLayer3) {
+		return;
+	}
+	const version = (versionAndLayer >> VERSION_SHIFT) & TWO_BITS;
+	const table = version === MPEG1 ? MPEG1_KBPS : MPEG2_KBPS;
+	return table[bitrateAndRate >> BITRATE_SHIFT] || undefined;
+}
+
+/**
+ * How long an MP3 plays. It is CBR, so the length follows from the size and
+ * the bitrate; the bitrate is the one its own first frame names, not the one
+ * asked for, since the charge and the player both read this length. Only a
+ * stream whose first frame can't be read is taken at `OUTPUT_FORMAT`'s. A
+ * tag before the audio isn't counted as audio.
+ */
+export function mp3DurationMs(mp3: Uint8Array) {
+	const tag = id3Bytes(mp3);
+	const kbps = frameKbps(mp3, tag) ?? OUTPUT_KBPS;
+	const audioBytes = Math.max(0, mp3.length - tag);
+	return Math.round(
+		(audioBytes * BITS_PER_BYTE * MS_PER_S) / (kbps * BITS_PER_KBIT)
+	);
 }
 
 const post = (url: string, body: unknown, apiKey: string, timeoutMs: number) =>
@@ -141,7 +227,8 @@ const post = (url: string, body: unknown, apiKey: string, timeoutMs: number) =>
  * ElevenLabs' plan for the piece (free, but rate limited), as it came: the
  * prompt builder fits it to the length paid for, or composes from the
  * prompt when it can't. Undefined when none comes. Words it refuses throw
- * `PieceRefused` (#999): composing them would only be refused again.
+ * `PieceRefused` (#999): composing them would only be refused again. A
+ * refusal status for any other reason is a plan that didn't come.
  */
 async function planFor(req: ComposeRequest, apiKey: string): Promise<unknown> {
 	try {
@@ -152,7 +239,7 @@ async function planFor(req: ComposeRequest, apiKey: string): Promise<unknown> {
 			PLAN_TIMEOUT_MS
 		);
 		if (!res.ok) {
-			const refusal = refusalOf(await res.text());
+			const refusal = refusalOf(await res.text(), req);
 			if (refusal) {
 				throw new PieceRefused(refusal);
 			}

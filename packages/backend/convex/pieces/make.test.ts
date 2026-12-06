@@ -25,6 +25,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 import { PIECE_TAP_MAX_AGE_MS } from "./make";
 
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
@@ -196,7 +197,7 @@ const generate = (
 const makeAll = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-const mine = (user: SeededUser) => user.t.query(api.pieces.pieces.mine, {});
+const mine = yourPieces;
 
 describe("generating a piece (#997)", () => {
 	it("holds the price, makes the piece and charges exactly the price shown", async () => {
@@ -297,7 +298,10 @@ describe("generating a piece (#997)", () => {
 				"soft rain on a window, slow piano\n\nInstrumental only, with no vocals.",
 		});
 		expect(sent).not.toHaveProperty("composition_plan");
-		expect(bucket.get(`piece/${pieceId}/audio.mp3`)).toEqual(mp3Of(30_000));
+		// As buffers: `toEqual` walks the 720,000 bytes one by one, about a
+		// second of the test's five, and past them on a busy runner.
+		const kept = bucket.get(`piece/${pieceId}/audio.mp3`) ?? new Uint8Array();
+		expect(Buffer.from(kept).equals(mp3Of(30_000))).toBe(true);
 		const stored = await user.root.run((ctx) => ctx.db.get("pieces", pieceId));
 		expect(stored).toMatchObject({
 			modelId: "music_v2_5",

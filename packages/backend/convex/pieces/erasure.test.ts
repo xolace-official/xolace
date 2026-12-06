@@ -23,6 +23,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 import { drainPieces, PIECE_ERASE_BATCH } from "./erasure";
 import { MAKING_SLOTS } from "./queue";
 
@@ -259,7 +260,7 @@ describe("a data wipe (#1008)", () => {
 
 		expect(await row(user, pieceId)).toBeNull();
 		expect(bucket.size).toBe(0);
-		expect(await user.t.query(api.pieces.pieces.mine, {})).toEqual([]);
+		expect(await yourPieces(user)).toEqual([]);
 	});
 
 	it("gives a waiting piece its credits and the month's minutes back", async () => {

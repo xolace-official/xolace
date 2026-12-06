@@ -1,6 +1,5 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
-import type { OptimisticLocalStore } from "convex/browser";
 import { useMutation } from "convex/react";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
@@ -15,6 +14,7 @@ import {
 import { afterPutBack } from "../composed-model";
 import { restartVisit } from "../composer-visit";
 import { PIECES_COPY as C } from "../copy";
+import { patchPieces } from "../use-piece-list";
 import { makeAgain as wordsAgain } from "../words-model";
 import { useComposing, useProvenance, useUpdateWords } from "../words-store";
 
@@ -28,21 +28,6 @@ export type MenuPlace = "list" | "thread" | "player";
 
 /** What Make again takes from a ready piece's card: only what was asked. */
 type AskedWords = Parameters<typeof wordsAgain<PieceId>>[1];
-
-/** A change to both lists a ready piece shows in, at once, offline too. */
-function patchLists(
-	store: OptimisticLocalStore,
-	change: <T extends { _id: PieceId }>(cards: T[]) => T[]
-) {
-	const listed = store.getQuery(api.pieces.pieces.mine, {});
-	if (listed) {
-		store.setQuery(api.pieces.pieces.mine, {}, change(listed));
-	}
-	const threaded = store.getQuery(api.pieces.pieces.thread, {});
-	if (threaded) {
-		store.setQuery(api.pieces.pieces.thread, {}, change(threaded));
-	}
-}
 
 const leavePlayer = () =>
 	router.canGoBack() ? router.back() : router.dismissTo(LANDING);
@@ -61,7 +46,7 @@ export function usePieceMenu(place: MenuPlace) {
 	const provenance = useProvenance();
 	const renameOn = useMutation(api.pieces.pieces.rename).withOptimisticUpdate(
 		(store, { pieceId, title }) =>
-			patchLists(store, (cards) =>
+			patchPieces(store, (cards) =>
 				cards.map((p) =>
 					p._id === pieceId ? { ...p, title: title.trim() } : p
 				)
@@ -69,7 +54,7 @@ export function usePieceMenu(place: MenuPlace) {
 	);
 	const removeOn = useMutation(api.pieces.pieces.remove).withOptimisticUpdate(
 		(store, { pieceId }) =>
-			patchLists(store, (cards) => cards.filter((p) => p._id !== pieceId))
+			patchPieces(store, (cards) => cards.filter((p) => p._id !== pieceId))
 	);
 
 	const rename = (pieceId: PieceId, title: string) => {

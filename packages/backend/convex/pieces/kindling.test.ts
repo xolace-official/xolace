@@ -25,6 +25,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 import { FAKE_FAIL_MARKER } from "./fakeMusic";
 
 const stub = vi.hoisted(() => ({
@@ -303,7 +304,7 @@ describe("making the twig's piece (#1010)", () => {
 		await makeAll(user);
 		const second = await generate(user, music);
 		expect(second).toEqual(first);
-		const pieces = await user.t.query(api.pieces.pieces.mine, {});
+		const pieces = await yourPieces(user);
 		expect(pieces).toHaveLength(1);
 	});
 
@@ -407,7 +408,7 @@ describe("making the twig's piece (#1010)", () => {
 			await ctx.db.delete("paths", pathId);
 			await ctx.db.delete("sessions", sessionId);
 		});
-		expect(await user.t.query(api.pieces.pieces.mine, {})).toEqual([
+		expect(await yourPieces(user)).toEqual([
 			expect.objectContaining({ state: "ready" }),
 		]);
 	});

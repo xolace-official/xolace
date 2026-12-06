@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CLOCK_MAX_ROUND_TRIP_MS, serverOffset, tapTime } from "./server-clock";
+import {
+	CLOCK_MAX_ROUND_TRIP_MS,
+	clockRetryIn,
+	serverOffset,
+	tapTime,
+} from "./server-clock";
 
 describe("serverOffset: the phone's clock against Xolace's (#1009)", () => {
 	it("finds a phone running two minutes slow, from the middle of the trip", () => {
@@ -27,6 +32,14 @@ describe("serverOffset: the phone's clock against Xolace's (#1009)", () => {
 				serverNow: 0,
 			})
 		).toBeNull();
+	});
+});
+
+describe("clockRetryIn: asking again after a trip that couldn't tell", () => {
+	it("waits 5 s, then twice as long each time, up to a minute", () => {
+		expect([0, 1, 2, 3, 4, 5, 2000].map(clockRetryIn)).toEqual([
+			5000, 10_000, 20_000, 40_000, 60_000, 60_000, 60_000,
+		]);
 	});
 });
 

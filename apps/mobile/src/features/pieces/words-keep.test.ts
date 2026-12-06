@@ -19,6 +19,7 @@ const A_WORDS: KeptWords = {
 	owner: "user_a",
 	picked: true,
 	savedAt: SAVED_AT,
+	savedOffset: null,
 	words: {
 		description: "Rain on a tin roof, slow piano",
 		lengthS: 90,
@@ -80,18 +81,21 @@ describe("the composer's words kept on the device (#1008)", () => {
 	});
 
 	it("keeps a change, stamped with when, for its owner", () => {
-		const next = withChange(A_WORDS, "user_a", SAVED_AT + 5, (s) => ({
+		const at = { now: SAVED_AT + 5, offset: 120_000 };
+		const next = withChange(A_WORDS, "user_a", at, (s) => ({
 			words: { ...s.words, description: "Waves" },
 		}));
 		expect(next).toEqual({
 			...A_WORDS,
 			savedAt: SAVED_AT + 5,
+			savedOffset: 120_000,
 			words: { ...A_WORDS.words, description: "Waves" },
 		});
 	});
 
 	it("drops A's words when B writes on the same device", () => {
-		const next = withChange(A_WORDS, "user_b", SAVED_AT + 5, () => ({
+		const at = { now: SAVED_AT + 5, offset: null };
+		const next = withChange(A_WORDS, "user_b", at, () => ({
 			picked: true,
 		}));
 		expect(next).toEqual({
@@ -102,17 +106,65 @@ describe("the composer's words kept on the device (#1008)", () => {
 	});
 
 	it("drops them once a wipe or deletion began after they were saved", () => {
-		expect(afterErased(A_WORDS, SAVED_AT + 1)).toEqual(nothingKept("user_a"));
+		expect(afterErased(A_WORDS, SAVED_AT + 1, 0)).toEqual(
+			nothingKept("user_a")
+		);
 	});
 
 	it("keeps them when the erasing came before them, or never came", () => {
-		expect(afterErased(A_WORDS, SAVED_AT - 1)).toBe(A_WORDS);
-		expect(afterErased(A_WORDS, SAVED_AT)).toBe(A_WORDS);
-		expect(afterErased(A_WORDS, null)).toBe(A_WORDS);
+		expect(afterErased(A_WORDS, SAVED_AT - 1, 0)).toBe(A_WORDS);
+		expect(afterErased(A_WORDS, SAVED_AT, 0)).toBe(A_WORDS);
+		expect(afterErased(A_WORDS, null, 0)).toBe(A_WORDS);
+	});
+
+	it("places the erasing on the phone's clock, fast or slow", () => {
+		const TEN_MIN = 600_000;
+		// A phone 10 min fast: Xolace's clock is 10 min behind it, and the
+		// words were saved a minute before the wipe.
+		const wipeOnFast = SAVED_AT - TEN_MIN + 60_000;
+		expect(afterErased(A_WORDS, wipeOnFast, -TEN_MIN)).toEqual(
+			nothingKept("user_a")
+		);
+		// A phone 10 min slow: the words were saved a minute after the wipe.
+		const wipeOnSlow = SAVED_AT + TEN_MIN - 60_000;
+		expect(afterErased(A_WORDS, wipeOnSlow, TEN_MIN)).toBe(A_WORDS);
+	});
+
+	it("places words by the offset they were saved with, not the one now", () => {
+		const TEN_MIN = 600_000;
+		// Saved a minute after the wipe on a phone in step with Xolace, whose
+		// clock was then moved 10 min on: the offset now is 10 min behind.
+		const after = { ...A_WORDS, savedOffset: 0 };
+		expect(afterErased(after, SAVED_AT - 60_000, -TEN_MIN)).toBe(after);
+		// Saved a minute before the wipe, then the clock moved 10 min back.
+		const before = { ...A_WORDS, savedOffset: 0 };
+		expect(afterErased(before, SAVED_AT + 60_000, TEN_MIN)).toEqual(
+			nothingKept("user_a")
+		);
+		// With their own offset they need no trip to the server at all.
+		expect(afterErased(before, SAVED_AT + 60_000, null)).toEqual(
+			nothingKept("user_a")
+		);
+	});
+
+	it("keeps words saved with no offset until one is known", () => {
+		expect(afterErased(A_WORDS, SAVED_AT + 1, null)).toBe(A_WORDS);
+	});
+
+	it("reads words kept before offsets were saved as saved with none", () => {
+		const { savedOffset: _, ...old } = A_WORDS;
+		expect(validKeptWords(old)).toEqual(A_WORDS);
+		expect(validKeptWords({ ...A_WORDS, savedOffset: 90_000 })).toEqual({
+			...A_WORDS,
+			savedOffset: 90_000,
+		});
 	});
 
 	it("clears the words a piece started from, keeping the length and Lyrics chip", () => {
-		const next = afterStart(A_WORDS, "user_a", SAVED_AT + 5);
+		const next = afterStart(A_WORDS, "user_a", {
+			now: SAVED_AT + 5,
+			offset: null,
+		});
 		expect(next).toEqual({
 			...A_WORDS,
 			madeFrom: null,

@@ -10,7 +10,7 @@
  * framing around them and the no-vocals style a wordless part needs.
  * Pure, so it is tested on its own.
  */
-import { sectionSplits } from "../lib/shared";
+import { PIECE_DESCRIPTION_MAX_CHARS, sectionSplits } from "../lib/shared";
 import { fitPlan, NO_VOCALS, type Plan, type PlanChunk } from "./plan";
 import type { PieceSections } from "./validators";
 
@@ -102,6 +102,57 @@ function piecePrompt(ask: PieceAsk) {
 		ask.description.trim(),
 		lyrics ? `${LAYERS.lyrics}\n${lyrics}` : LAYERS.instrumental,
 	].join("\n\n");
+}
+
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Whether `line` is in `text` as whole words: "la" is in "la la la" and
+ * not in "relaxing". An end of the line that isn't a letter or digit needs
+ * no gap beside it.
+ */
+function holdsLine(text: string, line: string) {
+	const needsGap = (edge: string, beside: string) =>
+		WORD_CHAR.test(edge) && WORD_CHAR.test(beside);
+	let at = text.indexOf(line);
+	while (at !== -1) {
+		const end = at + line.length;
+		const inWord =
+			needsGap(line[0], text[at - 1] ?? "") ||
+			needsGap(line.at(-1) ?? "", text[end] ?? "");
+		if (!inWord) {
+			return true;
+		}
+		at = text.indexOf(line, at + 1);
+	}
+	return false;
+}
+
+/**
+ * ElevenLabs' rewrite of a refused prompt (#999), as a description the
+ * composer can take: the prompt it rewrote was the description, Xolace's
+ * vocal layer and the lyrics, and Make adds the last two again, so both
+ * come back out. None when a line of the maker's lyrics is still in what's
+ * left (no layer to cut at), or it is empty or past the description's limit.
+ */
+export function suggestedDescription(
+	suggestion: string,
+	ask: PieceAsk
+): string | undefined {
+	const [beforeLyrics] = suggestion.split(LAYERS.lyrics);
+	const described = beforeLyrics.replace(LAYERS.instrumental, "").trim();
+	const lines = (sungLyrics(ask) ?? "")
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	if (
+		!described ||
+		described.length > PIECE_DESCRIPTION_MAX_CHARS ||
+		lines.some((line) => holdsLine(described, line))
+	) {
+		return;
+	}
+	return described;
 }
 
 /** The body for ElevenLabs' plan (free, rate limited). */

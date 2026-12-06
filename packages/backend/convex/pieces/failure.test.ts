@@ -22,6 +22,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 
 const r2State = vi.hoisted(() => ({
 	bucket: new Map<string, Uint8Array>(),
@@ -131,7 +132,7 @@ describe("a piece that fails (#998)", () => {
 			}),
 		]);
 		expect(await total(user)).toBe(FREE);
-		expect(await user.t.query(api.pieces.pieces.mine, {})).toEqual([]);
+		expect(await yourPieces(user)).toEqual([]);
 		const activity = await user.t.query(api.credits.activity.mine, {});
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});
@@ -282,7 +283,7 @@ describe("the sweep for stuck pieces (#998)", () => {
 		]);
 
 		const making = await stuck(user, "making");
-		vi.advanceTimersByTime(16 * MINUTE);
+		vi.advanceTimersByTime(7 * MINUTE);
 		await sweep(user);
 		expect(await failureOf(user, making)).toBe("swept");
 		expect(await total(user)).toBe(FREE);
@@ -290,10 +291,52 @@ describe("the sweep for stuck pieces (#998)", () => {
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});
 
+	it("counts the deadline from when the making began, however late that was", async () => {
+		const user = await maker();
+		const pieceId = await stuck(user, "making");
+		// The scheduler got to it 5 minutes late: ElevenLabs is asked from now.
+		vi.advanceTimersByTime(5 * MINUTE);
+		await user.root.mutation(internal.pieces.making.begin, { pieceId });
+
+		vi.advanceTimersByTime(5 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBeNull();
+
+		vi.advanceTimersByTime(2 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBe("swept");
+	});
+
+	it("leaves an old hold alone while its piece, started late, is still inside its deadline", async () => {
+		const user = await maker();
+		const pieceId = await stuck(user, "waiting");
+		// 59 minutes in the queue, then 5 before its making began.
+		vi.advanceTimersByTime(59 * MINUTE);
+		await user.root.run(async (ctx) => {
+			await ctx.db.patch("pieces", pieceId, {
+				makingAt: Date.now(),
+				state: "making",
+			});
+		});
+		vi.advanceTimersByTime(5 * MINUTE);
+		await user.root.mutation(internal.pieces.making.begin, { pieceId });
+
+		// The hold is 67 minutes old; ElevenLabs was asked 3 minutes ago.
+		vi.advanceTimersByTime(3 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBeNull();
+		expect(await total(user)).toBe(FREE - 100);
+
+		vi.advanceTimersByTime(4 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBe("swept");
+		expect(await total(user)).toBe(FREE);
+	});
+
 	it("leaves a piece alone while it is still inside its deadline", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "making");
-		vi.advanceTimersByTime(14 * MINUTE);
+		vi.advanceTimersByTime(5 * MINUTE);
 		await sweep(user);
 		expect(await failureOf(user, pieceId)).toBeNull();
 		expect(await thread(user)).toEqual([
@@ -309,7 +352,7 @@ describe("the sweep for stuck pieces (#998)", () => {
 			await ctx.db.delete("pieces", pieceId);
 		});
 		// Longer than any piece waits and makes (#1002).
-		vi.advanceTimersByTime(76 * MINUTE);
+		vi.advanceTimersByTime(67 * MINUTE);
 		await sweep(user);
 		expect(await total(user)).toBe(FREE);
 	});
@@ -317,7 +360,7 @@ describe("the sweep for stuck pieces (#998)", () => {
 	it("charges nothing for a piece that settles after the sweep, and deletes its audio", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "making");
-		vi.advanceTimersByTime(16 * MINUTE);
+		vi.advanceTimersByTime(7 * MINUTE);
 		await sweep(user);
 
 		const audioKey = `piece/${pieceId}/audio.mp3`;

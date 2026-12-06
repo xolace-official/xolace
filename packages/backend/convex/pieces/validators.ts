@@ -43,7 +43,7 @@ export type PieceRefusalKind = Infer<typeof pieceRefusalKindValidator>;
 
 /**
  * ElevenLabs turned a held piece's words away (#999): names (with its
- * suggested words, when it sent some) or anything else (`harmful`, shown
+ * suggested words, when it sent some) or harmful content (`harmful`, shown
  * as a content refusal, never a crisis).
  */
 export const pieceRefusalValidator = v.object({

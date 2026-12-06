@@ -59,6 +59,7 @@ const KIND_OF_REASON: Record<string, MovementKind> = {
 	[REASON.piece]: "piece",
 	[REASON.plusEnded]: "plusEnded",
 	[REASON.plusStarted]: "plusStarted",
+	[REASON.shortPiece]: "piece",
 	[REASON.talk]: "talk",
 	[REASON.unusedTalk]: "talk",
 	[REASON.weekly]: "refill",

@@ -56,7 +56,7 @@ const MAKING: Piece = piece("m2fixturemaking03", {
 
 export const WAITING: Piece = { ...MAKING, state: "waiting" };
 
-/** Newest first, as `pieces.mine` sends them. */
+/** Newest first, as `pieces.minePage` sends them. */
 export const MADE = [READY, OLDER] as const;
 export const ONE_ON_ITS_WAY = [MAKING, READY, OLDER] as const;
 

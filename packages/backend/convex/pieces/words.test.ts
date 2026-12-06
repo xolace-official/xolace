@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { PieceWordsCheck } from "../ai/pieces/check";
+import { PIECE_DESCRIPTION_MAX_CHARS } from "../lib/shared";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -24,6 +25,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 import { refusalsOn } from "./refusals";
 
 const check = vi.hoisted(() => ({
@@ -290,13 +292,40 @@ describe("ElevenLabs turning the words away (#999)", () => {
 				state: "refused",
 			},
 		]);
-		expect(await user.t.query(api.pieces.pieces.mine, {})).toEqual([]);
+		expect(await yourPieces(user)).toEqual([]);
 		const activity = await user.t.query(api.credits.activity.mine, {});
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 		expect(await counts(user)).toEqual({ names: 1 });
 		const [piece] = await piecesOf(user);
 		expect(piece?.failure).toBeUndefined();
 		expect(piece?.holdId).toBeUndefined();
+	});
+
+	it("shows a rewritten prompt as a description: Xolace's layer taken back out", async () => {
+		const { user } = await refusedBy(
+			refusal("bad_prompt", {
+				prompt_suggestion:
+					"An upbeat pop song\n\nInstrumental only, with no vocals.",
+				reason: "copyrighted_material_detected",
+			})
+		);
+		expect(await thread(user)).toMatchObject([
+			{ refusal: { kind: "names", suggestion: "An upbeat pop song" } },
+		]);
+	});
+
+	it("shows no suggestion the composer couldn't take", async () => {
+		const { user } = await refusedBy(
+			refusal("bad_prompt", {
+				prompt_suggestion: "a".repeat(PIECE_DESCRIPTION_MAX_CHARS + 1),
+				reason: "copyrighted_material_detected",
+			})
+		);
+		const [card] = await thread(user);
+		expect(card).toMatchObject({ refusal: { kind: "names" } });
+		expect(card && "refusal" in card && card.refusal.suggestion).toBe(
+			undefined
+		);
 	});
 
 	it("shows a refused plan for names with no suggestion when none came", async () => {
@@ -343,6 +372,29 @@ describe("ElevenLabs turning the words away (#999)", () => {
 			},
 		]);
 		expect(await counts(user)).toEqual({ harmful: 1 });
+	});
+
+	it("fails, not refuses, a plan turned away for a reason not about the words", async () => {
+		const { user } = await refusedBy(
+			refusal("bad_composition_plan", { reason: "invalid_composition_plan" })
+		);
+		expect(await total(user)).toBe(FREE);
+		expect(await thread(user)).toMatchObject([{ state: "failed" }]);
+		expect(await counts(user)).toEqual({});
+	});
+
+	it("fails with no reason given, and logs the reason, never the suggestion", async () => {
+		const logged = vi.spyOn(console, "error").mockImplementation(() => null);
+		const { user } = await refusedBy(
+			refusal("bad_prompt", { prompt_suggestion: "A rewrite of the words" })
+		);
+		expect(await thread(user)).toMatchObject([{ state: "failed" }]);
+		expect(await counts(user)).toEqual({});
+		const lines = logged.mock.calls.map((args) => args.map(String).join(" "));
+		expect(lines.join("\n")).toContain("bad_prompt");
+		expect(lines.join("\n")).toContain("reason not about the words: none");
+		expect(lines.join("\n")).not.toContain("A rewrite of the words");
+		logged.mockRestore();
 	});
 
 	it("still fails, not refuses, when ElevenLabs is only down", async () => {

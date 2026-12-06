@@ -59,8 +59,8 @@ vi.mock("../posthog", () => ({
 vi.mock("../ai/pieces/check", () => ({
 	checkPieceWords: async () => h.check,
 }));
-vi.mock("./provider", async (orig) => ({
-	...(await orig<typeof import("./provider")>()),
+vi.mock("../ai/pieces/provider", async (orig) => ({
+	...(await orig<typeof import("../ai/pieces/provider")>()),
 	composePiece: async (job: { lengthS: number }) => {
 		if (h.compose === "names") {
 			throw new PieceRefused({ kind: "names" });

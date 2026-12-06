@@ -19,6 +19,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
@@ -408,7 +409,7 @@ describe("pieces the maker hasn't seen yet: the Make tab's dot (#1005)", () => {
 
 describe("a ready piece is New until it's played once (#1005)", () => {
 	const isNew = async (user: SeededUser) =>
-		(await user.t.query(api.pieces.pieces.mine, {})).map((p) => p.isNew);
+		(await yourPieces(user)).map((p) => p.isNew);
 
 	it("shows New until its maker plays it", async () => {
 		const user = await maker();

@@ -1,7 +1,12 @@
 /**
- * A maker's pieces (#997): "Your pieces" and the thread read `mine`, and a
- * ready piece plays from `playable`'s link. Only the maker ever gets either.
+ * A maker's pieces (#997): "Your pieces" reads `minePage`, the thread reads
+ * `thread`, and a ready piece plays from `playable`'s link. Only the maker
+ * ever gets any of them.
  */
+import {
+	paginationOptsValidator,
+	paginationResultValidator,
+} from "convex/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
@@ -18,8 +23,8 @@ import {
 	wordTimestampValidator,
 } from "./validators";
 
-/** The most a maker's list returns: the newest. */
-const MINE_LIMIT = 50;
+/** The most the thread and the unseen notices read: the newest. */
+const NEWEST_LIMIT = 50;
 /**
  * One hour, as the library's links: covers a listen and a pause, and the
  * client mints a new link past it (`usePlayback`).
@@ -112,31 +117,58 @@ const refusedCard = v.object({
 export const isCleared = (p: PieceRow) =>
 	p.state === "failed" || p.state === "refused";
 
-/** The maker's newest pieces, newest first: everything a list or the thread reads. */
-export const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
+/** The maker's pieces, newest first. */
+const newestFirst = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	ctx.db
 		.query("pieces")
 		.withIndex("by_emotionalProfileId_and_requestedAt", (q) =>
 			q.eq("emotionalProfileId", profileId)
 		)
-		.order("desc")
-		.take(MINE_LIMIT);
+		.order("desc");
 
-/** The maker's pieces, newest first, one still being made included; never a failed or refused one. */
-export const mine = query({
-	args: {},
-	handler: async (ctx) => {
+/** The maker's newest pieces, newest first: what the thread and the unseen notices read. */
+export const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
+	newestFirst(ctx, profileId).take(NEWEST_LIMIT);
+
+/**
+ * "Your pieces", a page at a time, newest first, back to the maker's first
+ * piece: one still being made included, never a failed or refused one. Those
+ * are dropped after the page is read, so a page can come back short, or
+ * empty, with more behind it.
+ */
+export const minePage = query({
+	args: { paginationOpts: paginationOptsValidator },
+	handler: async (ctx, { paginationOpts }) => {
 		const { profile } = await requireAuth(ctx);
-		const pieces = await newestOf(ctx, profile._id);
-		return pieces.flatMap((p) =>
-			p.state === "failed" || p.state === "refused" ? [] : [cardOf(p, p.state)]
-		);
+		const result = await newestFirst(ctx, profile._id).paginate(paginationOpts);
+		return {
+			...result,
+			page: result.page.flatMap((p) =>
+				p.state === "failed" || p.state === "refused"
+					? []
+					: [cardOf(p, p.state)]
+			),
+		};
 	},
-	returns: v.array(pieceCard),
+	returns: paginationResultValidator(pieceCard),
 });
 
 /**
- * The composer's thread (#998): `mine`, plus each failed or refused
+ * One ready piece as its card, for its maker only: the full-screen player's
+ * ⋯ menu (#1007), wherever the piece sits in the list. Anyone else's, or
+ * one not ready, is null.
+ */
+export const card = query({
+	args: { pieceId: v.id("pieces") },
+	handler: async (ctx, { pieceId }) => {
+		const piece = await readyOwn(ctx, pieceId);
+		return piece ? cardOf(piece, "ready") : null;
+	},
+	returns: v.union(v.null(), pieceCard),
+});
+
+/**
+ * The composer's thread (#998): the newest pieces, plus each failed or refused
  * piece's card until the maker dismisses it, reuses its words or it
  * expires.
  */
