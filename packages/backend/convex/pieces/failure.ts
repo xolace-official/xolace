@@ -31,7 +31,11 @@ const STUCK_AFTER_MS = PROVIDER_DEADLINE_MS + STORE_GRACE_MS;
  * so an hour's wait means the queue itself is stuck.
  */
 const WAITING_AFTER_MS = 60 * 60 * 1000;
-/** No piece's hold is open longer than its wait and its making. */
+/**
+ * No piece's hold is open longer than its wait and its making, unless its
+ * making began late (`making.begin`): the hold of a piece still waiting or
+ * being made is left to that piece's own deadline.
+ */
 const HELD_AFTER_MS = WAITING_AFTER_MS + STUCK_AFTER_MS;
 // 100 a run and no reschedule: stuck pieces should be rare, and the
 // next run takes the rest.
@@ -40,7 +44,9 @@ const BATCH = 100;
 /**
  * Cron: a piece making past its deadline, or waiting past its own, fails as
  * `swept` with its whole hold back; a piece hold open longer than any piece
- * could need is released whole (its piece is ready, failed or gone). Then,
+ * should need is released whole, unless its piece is still waiting or being
+ * made inside its own deadline (otherwise the piece is ready, failed or
+ * gone). Then,
  * once, any free slot is filled, so a queue nothing woke still moves; none
  * is filled mid-run, so a piece just started is never failed from the
  * waiting list read before it.
@@ -73,9 +79,11 @@ export const sweep = internalMutation({
 		for (const hold of stale) {
 			const pieceId = ctx.db.normalizeId("pieces", hold.subject);
 			const piece = pieceId && (await ctx.db.get("pieces", pieceId));
-			if (piece?.holdId === hold._id) {
-				await failWithoutStarting(ctx, piece, "swept", now);
-			} else {
+			// Past their deadlines, the two lists above have failed these.
+			const live =
+				piece?.holdId === hold._id &&
+				(piece.state === "waiting" || piece.state === "making");
+			if (!live) {
 				await refill(ctx, hold.emotionalProfileId, now);
 				await releaseHold(ctx, hold, now);
 			}
