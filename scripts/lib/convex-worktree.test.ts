@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	deploymentRefFor,
-	envNames,
+	dropEnvEntries,
+	isProjectRelative,
 	parseConvexEnvLocal,
+	parseNames,
 	qualifyRef,
 	refuseDeployment,
 	rewriteConvexUrls,
@@ -51,21 +53,40 @@ describe("parseConvexEnvLocal", () => {
 	});
 });
 
+const HASHED = /^dev\/([a-z0-9-]+)-([0-9a-f]{6})$/;
+
 describe("deploymentRefFor", () => {
-	test("slugs the worktree folder name", () => {
-		expect(deploymentRefFor("/r/.claude/worktrees/Pieces Offline")).toBe(
-			"dev/pieces-offline"
+	test("slugs the worktree folder name and adds a path hash", () => {
+		expect(
+			HASHED.exec(deploymentRefFor("/r/.claude/worktrees/Pieces Offline"))?.[1]
+		).toBe("pieces-offline");
+		expect(HASHED.exec(deploymentRefFor("/r/wt/feat_x--y"))?.[1]).toBe(
+			"feat-x--y"
 		);
-		expect(deploymentRefFor("/r/wt/feat_x--y")).toBe("dev/feat-x--y");
-		expect(deploymentRefFor("/r/wt/___")).toBe("dev/worktree");
-		expect(deploymentRefFor(`/r/${"a".repeat(60)}`)).toBe(
-			`dev/${"a".repeat(40)}`
+		expect(HASHED.exec(deploymentRefFor("/r/wt/___"))?.[1]).toBe("worktree");
+		expect(HASHED.exec(deploymentRefFor(`/r/${"a".repeat(60)}`))?.[1]).toBe(
+			"a".repeat(40)
+		);
+	});
+
+	test("same folder name in different places gets different refs", () => {
+		expect(deploymentRefFor("/a/fix-login")).not.toBe(
+			deploymentRefFor("/b/fix-login")
+		);
+		expect(deploymentRefFor("/a/fix-login")).toBe(
+			deploymentRefFor("/a/fix-login")
 		);
 	});
 });
 
 describe("qualifyRef", () => {
 	const scope = { project: "app-1", team: "acme" };
+	test("isProjectRelative", () => {
+		expect(isProjectRelative("dev/x")).toBe(true);
+		expect(isProjectRelative("happy-otter-123")).toBe(false);
+		expect(isProjectRelative("t:p:dev/x")).toBe(false);
+	});
+
 	test("qualifies project-relative refs only", () => {
 		expect(qualifyRef("dev/x", scope)).toBe("acme:app-1:dev/x");
 		expect(qualifyRef("happy-otter-123", scope)).toBe("happy-otter-123");
@@ -76,32 +97,64 @@ describe("qualifyRef", () => {
 
 describe("refuseDeployment", () => {
 	const dev = { name: "happy-otter-123", type: "dev" };
-	test("allows a dev deployment that is not the main worktree's", () => {
-		expect(refuseDeployment("target", dev, "groovy-x-1")).toBeUndefined();
-		expect(refuseDeployment("env source", dev, "groovy-x-1")).toBeUndefined();
+	const none = new Map<string, string>();
+	const taken = new Map([[dev.name, "/repos/xolace"]]);
+
+	test("allows a dev deployment no other worktree uses", () => {
+		expect(refuseDeployment("target", dev, none)).toBeUndefined();
+		expect(refuseDeployment("env source", dev, none)).toBeUndefined();
 	});
 
 	test("refuses prod and preview deployments in either role", () => {
 		for (const type of ["prod", "preview"]) {
 			const facts = { name: "calm-fox-9", type };
-			expect(refuseDeployment("target", facts, undefined)).toContain(type);
-			expect(refuseDeployment("env source", facts, undefined)).toContain(type);
+			expect(refuseDeployment("target", facts, none)).toContain(type);
+			expect(refuseDeployment("env source", facts, none)).toContain(type);
 		}
 	});
 
-	test("refuses the main worktree's deployment as a target, not as a source", () => {
-		expect(refuseDeployment("target", dev, dev.name)).toContain("main");
-		expect(refuseDeployment("env source", dev, dev.name)).toBeUndefined();
+	test("refuses another worktree's deployment as a target, not as a source", () => {
+		expect(refuseDeployment("target", dev, taken)).toContain("/repos/xolace");
+		expect(refuseDeployment("env source", dev, taken)).toBeUndefined();
 	});
 });
 
-describe("envNames", () => {
-	test("returns names only", () => {
-		expect(envNames("A=1\nexport B='two'\n# C=3\n\nlower_d=4\n")).toEqual([
+describe("parseNames", () => {
+	test("keeps only variable-name lines", () => {
+		expect(parseNames("A\nB_2\n\n  C  \nnot a name\n")).toEqual([
 			"A",
-			"B",
-			"lower_d",
+			"B_2",
+			"C",
 		]);
+	});
+});
+
+describe("dropEnvEntries", () => {
+	const PEM =
+		"'-----BEGIN KEY-----\nAbCdEfGh12==\nTELEGRAM_BOT_TOKEN=lookalike\n-----END KEY-----'";
+	const listing = [
+		"API_KEY=one",
+		`PEM_KEY=${PEM}`,
+		"TELEGRAM_BOT_TOKEN=secret",
+		"EMAIL_TEST_MODE=false",
+		"Z=last",
+	].join("\n");
+	const names = [
+		"API_KEY",
+		"PEM_KEY",
+		"TELEGRAM_BOT_TOKEN",
+		"EMAIL_TEST_MODE",
+		"Z",
+	];
+
+	test("drops whole entries and keeps multi-line values intact", () => {
+		expect(
+			dropEnvEntries(listing, names, ["TELEGRAM_BOT_TOKEN", "EMAIL_TEST_MODE"])
+		).toBe(["API_KEY=one", `PEM_KEY=${PEM}`, "Z=last"].join("\n"));
+	});
+
+	test("drops nothing when nothing is excluded", () => {
+		expect(dropEnvEntries(listing, names, [])).toBe(listing);
 	});
 });
 

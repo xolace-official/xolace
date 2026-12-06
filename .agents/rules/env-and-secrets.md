@@ -33,9 +33,11 @@ Values live in the platform that runs the code. The repo holds **names only**.
   (`setup:worktree --convex new`).
 - Once this worktree has a deployment, `setup:worktree` replaces each linked app env
   file that sets a `*CONVEX_URL` / `*CONVEX_SITE_URL` with a copy pointing at it.
-  Other values in the copy stay as they were in main's file.
+  Other values in the copy stay as they were in main's file. A file that is already
+  a copy changes only on a `--convex` run.
 - `--convex-env-from` pipes Convex env vars from one dev deployment to another
-  without printing them. To read a value yourself, ask the user first.
+  without printing them, and never copies `TELEGRAM_BOT_TOKEN` or
+  `EMAIL_TEST_MODE`. To read a value yourself, ask the user first.
 
 ## Adding a variable
 

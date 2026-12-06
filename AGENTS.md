@@ -207,13 +207,16 @@ When the task needs a backend or stacks on another branch:
 bun run setup:worktree --convex new --convex-env-from <dev deployment> --base <branch>
 ```
 
-- `--convex new` creates this worktree's dev deployment (`dev/<folder>`, expires in
-  14 days; `--convex-expiration` changes that). `--convex <ref>` selects an existing
-  dev deployment instead. App env files with a `*CONVEX_URL` become copies pointing
-  at it.
+- `--convex new` creates this worktree's dev deployment (`dev/<folder>-<hash>`,
+  expires in 14 days; `--convex-expiration` changes that), or makes a new one when
+  the old one expired. `--convex <ref>` selects an existing dev deployment instead.
+  App env files with a `*CONVEX_URL` become copies pointing at it. Deployments
+  another worktree uses are refused.
 - `--convex-env-from` copies Convex env vars from another dev deployment (ask the
-  user which). Only dev deployments are accepted.
+  user which), only into a deployment this worktree created. `TELEGRAM_BOT_TOKEN`
+  and `EMAIL_TEST_MODE` stay behind.
 - `--base` saves the branch to `.xolace/base`; `check:changed` diffs against it.
+  `--base none` clears it.
 
 Ports are stable per worktree path (main worktree = defaults):
 

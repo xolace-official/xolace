@@ -15,12 +15,13 @@
  *      deployment (values are never printed). Then app env files that set a
  *      `*CONVEX_URL` / `*CONVEX_SITE_URL` become copies pointing at it.
  *   5. `--base <branch>` saves the branch this work stacks on to
- *      `.xolace/base`; check:changed diffs against it.
+ *      `.xolace/base`; check:changed diffs against it. `--base none` clears it.
+ *      It is checked before anything else runs.
  *   6. Picks stable per-worktree dev ports and writes `.xolace/ports.json`.
  *
  * Usage: bun run setup:worktree [--skip-install] [--convex new|<ref>]
  *          [--convex-env-from <deployment>] [--convex-expiration <when>]
- *          [--base <branch>]
+ *          [--base <branch>|none]
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -38,18 +39,23 @@ import {
 	type ConvexOptions,
 	type ConvexRequest,
 	DEFAULT_EXPIRATION,
+	readBackendEnv,
 	setupConvex,
 } from "./lib/convex-worktree";
-import { findRepoRoot, git, listWorkspacePackages } from "./lib/workspace";
+import {
+	findRepoRoot,
+	fnv1a,
+	git,
+	listWorkspacePackages,
+	refExists,
+	SAVED_BASE_FILE,
+	STATE_DIR,
+} from "./lib/workspace";
 
-export const STATE_DIR = ".xolace";
 const MARKERS = ["setup-running", "setup-done", "setup-failed"] as const;
 type Marker = (typeof MARKERS)[number];
 
 export const ENV_FILE_NAMES = [".env", ".env.local"] as const;
-
-/** Where `--base` is saved; check:changed reads it. */
-export const BASE_FILE = "base";
 
 /** Default dev ports. The main worktree keeps these exactly. */
 export const BASE_PORTS = {
@@ -69,26 +75,11 @@ export type Ports = Record<PortName, number>;
 export const PORT_STRIDE = 10;
 export const PORT_SLOTS = 99;
 
-const FNV_OFFSET_BASIS = 0x81_1c_9d_c5;
-const FNV_PRIME = 0x01_00_01_93;
-
 const CONVEX_DEPLOYMENT_LINE = /^\s*(export\s+)?CONVEX_DEPLOYMENT\s*=/m;
 
 // ---------------------------------------------------------------------------
 // Pure parts (unit-tested in setup-worktree.test.ts)
 // ---------------------------------------------------------------------------
-
-/** 32-bit FNV-1a; stable across runs and machines for the same string. */
-export const fnv1a = (input: string): number => {
-	let hash = FNV_OFFSET_BASIS;
-	for (const byte of new TextEncoder().encode(input)) {
-		// biome-ignore lint/suspicious/noBitwiseOperators: FNV-1a is defined with xor
-		hash ^= byte;
-		hash = Math.imul(hash, FNV_PRIME);
-	}
-	// biome-ignore lint/suspicious/noBitwiseOperators: coerce to unsigned 32-bit
-	return hash >>> 0;
-};
 
 /** Slot 0 is reserved for the main worktree; others get 1..PORT_SLOTS. */
 export const portSlotFor = (worktreePath: string, isMain: boolean): number =>
@@ -141,7 +132,7 @@ export const planEnvLinks = (
 				action: "skip",
 				file,
 				reason:
-					"the Convex CLI writes this file; `convex dev --configure` creates this worktree's own",
+					"the Convex CLI writes this file; `setup:worktree --convex new` creates this worktree's own",
 			});
 		} else if (facts.definesConvexDeployment(file)) {
 			actions.push({
@@ -211,14 +202,34 @@ export const parseSetupArgs = (argv: readonly string[]): SetupArgs => {
  * The ref check:changed should diff against for `--base <branch>`: the remote
  * branch when there is one (what the PR is compared with), else the local one.
  */
+export const baseCandidates = (branch: string): string[] =>
+	branch.startsWith("origin/") ? [branch] : [`origin/${branch}`, branch];
+
 export const chooseBaseRef = (
 	branch: string,
 	exists: (ref: string) => boolean
-): string | undefined => {
-	const candidates = branch.startsWith("origin/")
-		? [branch]
-		: [`origin/${branch}`, branch];
-	return candidates.find(exists);
+): string | undefined => baseCandidates(branch).find(exists);
+
+/** `--base none` clears the saved base: check:changed goes back to its defaults. */
+export const CLEAR_BASE = "none";
+
+export type BasePlan = { kind: "clear" } | { kind: "set"; ref: string };
+
+/** Resolves `--base` up front, so a typo fails before any install or deployment. */
+export const planBase = (
+	branch: string,
+	exists: (ref: string) => boolean
+): BasePlan => {
+	if (branch === CLEAR_BASE) {
+		return { kind: "clear" };
+	}
+	const ref = chooseBaseRef(branch, exists);
+	if (!ref) {
+		throw new Error(
+			`--base ${branch}: no such branch (tried ${baseCandidates(branch).join(" and ")}); fetch it first`
+		);
+	}
+	return { kind: "set", ref };
 };
 
 /** First `worktree` entry of `git worktree list --porcelain` is the main checkout. */
@@ -298,23 +309,15 @@ const linkEnvFiles = (root: string, mainRoot: string): string[] => {
 	return candidates;
 };
 
-const refExists = (root: string, ref: string): boolean =>
-	spawnSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
-		cwd: root,
-		stdio: "ignore",
-	}).status === 0;
-
-const saveBase = (root: string, branch: string) => {
-	const ref = chooseBaseRef(branch, (candidate) => refExists(root, candidate));
-	if (!ref) {
-		throw new Error(
-			`--base ${branch}: no such branch (tried origin/${branch} and ${branch}); fetch it first`
-		);
+const saveBase = (root: string, plan: BasePlan) => {
+	const file = join(root, SAVED_BASE_FILE);
+	if (plan.kind === "clear") {
+		rmSync(file, { force: true });
+		log(`base: cleared ${SAVED_BASE_FILE}; check:changed uses its defaults`);
+		return;
 	}
-	writeFileSync(join(root, STATE_DIR, BASE_FILE), `${ref}\n`);
-	log(
-		`base: check:changed will diff against ${ref} (${STATE_DIR}/${BASE_FILE})`
-	);
+	writeFileSync(file, `${plan.ref}\n`);
+	log(`base: check:changed will diff against ${plan.ref} (${SAVED_BASE_FILE})`);
 };
 
 const writePorts = (root: string, isMain: boolean): Ports => {
@@ -348,8 +351,9 @@ const printNextSteps = (
 			"\nConvex: this worktree has no dev deployment of its own yet. When you need a backend:"
 		);
 		log(
-			"  bun run setup:worktree --skip-install --convex new --convex-env-from <a dev deployment>"
+			"  bun run setup:worktree --skip-install --convex new --convex-env-from <dev deployment>"
 		);
+		log("  (ask the user which dev deployment to copy env vars from)");
 	}
 	log(
 		"\nLinked env files point at the main worktree's files: replace a link with"
@@ -366,6 +370,9 @@ const main = () => {
 		);
 		const isMain = !mainRoot || resolve(mainRoot) === resolve(root);
 		const args = parseSetupArgs(process.argv.slice(2));
+		const basePlan = args.base
+			? planBase(args.base, (ref) => refExists(ref, root))
+			: undefined;
 		const wantsConvex = Boolean(args.convex.request || args.convex.envFrom);
 		if (isMain && wantsConvex) {
 			throw new Error(
@@ -381,16 +388,12 @@ const main = () => {
 			const envFiles = linkEnvFiles(root, mainRoot);
 			setupConvex(root, mainRoot, envFiles, args.convex);
 		}
-		if (args.base) {
-			saveBase(root, args.base);
+		if (basePlan) {
+			saveBase(root, basePlan);
 		}
 		const ports = writePorts(root, isMain);
 		writeMarker(root, "setup-done", JSON.stringify(ports));
-		printNextSteps(
-			ports,
-			isMain,
-			existsSync(join(root, "packages/backend/.env.local"))
-		);
+		printNextSteps(ports, isMain, Boolean(readBackendEnv(root)));
 		log(`\nsetup:worktree done (${STATE_DIR}/setup-done)`);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);

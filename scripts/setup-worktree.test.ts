@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
-
+import { fnv1a } from "./lib/workspace";
 import {
 	BASE_PORTS,
 	chooseBaseRef,
 	definesConvexDeployment,
 	envFileCandidates,
-	fnv1a,
 	PORT_SLOTS,
 	parseMainWorktree,
 	parseSetupArgs,
+	planBase,
 	planEnvLinks,
 	portSlotFor,
 	portsForSlot,
@@ -192,6 +192,26 @@ describe("chooseBaseRef", () => {
 	test("takes an origin/ ref as given", () => {
 		expect(chooseBaseRef("origin/feat/x", has(["origin/feat/x"]))).toBe(
 			"origin/feat/x"
+		);
+	});
+});
+
+describe("planBase", () => {
+	const has = (refs: string[]) => (ref: string) => refs.includes(ref);
+	test("resolves a branch, or clears with none", () => {
+		expect(planBase("feat/x", has(["origin/feat/x"]))).toEqual({
+			kind: "set",
+			ref: "origin/feat/x",
+		});
+		expect(planBase("none", has([]))).toEqual({ kind: "clear" });
+	});
+
+	test("names exactly the refs it tried", () => {
+		expect(() => planBase("feat/x", has([]))).toThrow(
+			"tried origin/feat/x and feat/x"
+		);
+		expect(() => planBase("origin/feat/x", has([]))).toThrow(
+			"(tried origin/feat/x)"
 		);
 	});
 });

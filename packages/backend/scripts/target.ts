@@ -53,7 +53,7 @@ export function resolveTarget(
 	const deployment = env.CONVEX_DEPLOYMENT ?? envLocal.CONVEX_DEPLOYMENT;
 	if (!deployment) {
 		throw new Error(
-			"no dev deployment: run `bunx convex dev --configure` in packages/backend first"
+			"no dev deployment: run `bun run setup:worktree --skip-install --convex new` from the repo root first"
 		);
 	}
 	if (!OWN_DEPLOYMENT.test(deployment)) {

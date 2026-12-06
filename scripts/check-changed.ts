@@ -27,6 +27,8 @@ import {
 	findRepoRoot,
 	git,
 	listWorkspacePackages,
+	refExists,
+	SAVED_BASE_FILE,
 	type WorkspacePackage,
 } from "./lib/workspace";
 
@@ -361,9 +363,6 @@ export const parseArgs = (
 	return { base, listOnly: argv.includes("--list") };
 };
 
-/** Where `setup:worktree --base` saves the branch this worktree stacks on. */
-const SAVED_BASE_FILE = ".xolace/base";
-
 /** The ref in `.xolace/base`, if the file has one. */
 export const parseSavedBase = (content: string): string | undefined =>
 	content
@@ -378,50 +377,59 @@ const readSavedBase = (root: string): string | undefined => {
 		: undefined;
 };
 
-const refExists = (ref: string, root: string): boolean => {
-	try {
-		git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], root);
-		return true;
-	} catch {
-		return false;
-	}
-};
+export interface BaseChoice {
+	ref: string;
+	/** Where the ref came from, for the plan line. */
+	source: string;
+	/** Set when `.xolace/base` names a ref that is gone (merged and pruned). */
+	staleSaved?: string;
+}
 
-/** The ref to diff against: `--base` if given, else the first default that exists. */
+/**
+ * The ref to diff against: `--base`, else the saved base, else the first
+ * default that exists. A saved base that no longer exists falls back to the
+ * defaults (its branch was merged and pruned), with `staleSaved` set.
+ */
 export const pickBaseRef = (
 	exists: (ref: string) => boolean,
 	requested?: string,
 	saved?: string
-): string => {
-	const pinned = requested ?? saved;
-	const candidates = pinned ? [pinned] : DEFAULT_BASE_CANDIDATES;
-	const ref = candidates.find(exists);
+): BaseChoice => {
+	if (requested) {
+		if (!exists(requested)) {
+			throw new Error(`No base ref ${requested}. Pass another --base <ref>.`);
+		}
+		return { ref: requested, source: "--base" };
+	}
+	if (saved && exists(saved)) {
+		return { ref: saved, source: SAVED_BASE_FILE };
+	}
+	const ref = DEFAULT_BASE_CANDIDATES.find(exists);
 	if (!ref) {
-		const fix = saved && !requested ? ` or fix ${SAVED_BASE_FILE}` : "";
 		throw new Error(
-			`No base ref found (tried ${candidates.join(", ")}). Pass --base <ref>${fix}.`
+			`No base ref found (tried ${DEFAULT_BASE_CANDIDATES.join(", ")}). Pass --base <ref>.`
 		);
 	}
-	return ref;
+	return saved
+		? { ref, source: "default", staleSaved: saved }
+		: { ref, source: "default" };
 };
 
 const resolveBase = (
 	root: string,
 	requested?: string
-): { ref: string; sha: string; source: string } => {
-	const saved = requested ? undefined : readSavedBase(root);
-	const ref = pickBaseRef(
+): BaseChoice & { sha: string } => {
+	const choice = pickBaseRef(
 		(candidate) => refExists(candidate, root),
 		requested,
-		saved
+		requested ? undefined : readSavedBase(root)
 	);
-	let source = "default";
-	if (requested) {
-		source = "--base";
-	} else if (saved) {
-		source = SAVED_BASE_FILE;
+	if (choice.staleSaved) {
+		process.stderr.write(
+			`warning: ${SAVED_BASE_FILE} names ${choice.staleSaved}, which no longer exists; using ${choice.ref}. Reset it with \`bun run setup:worktree --skip-install --base none\`.\n`
+		);
 	}
-	return { ref, sha: git(["merge-base", "HEAD", ref], root), source };
+	return { ...choice, sha: git(["merge-base", "HEAD", choice.ref], root) };
 };
 
 const splitLines = (text: string): string[] =>
