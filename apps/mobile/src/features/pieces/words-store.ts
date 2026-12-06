@@ -110,10 +110,10 @@ export function useUpdateWords() {
 export function useKeptWords() {
 	const owner = useOwner();
 	return {
-		dropIfErased: (erasedAt: number | null) => {
+		dropIfErased: (erasedAt: number | null, offset: number) => {
 			const k = useKept.getState();
 			if (k.owner === owner) {
-				useKept.setState(afterErased(k, erasedAt));
+				useKept.setState(afterErased(k, erasedAt, offset));
 			}
 		},
 		hasWords: useKept((k) => wordsKept(keptWordsFor(k, owner))),

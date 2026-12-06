@@ -102,13 +102,28 @@ describe("the composer's words kept on the device (#1008)", () => {
 	});
 
 	it("drops them once a wipe or deletion began after they were saved", () => {
-		expect(afterErased(A_WORDS, SAVED_AT + 1)).toEqual(nothingKept("user_a"));
+		expect(afterErased(A_WORDS, SAVED_AT + 1, 0)).toEqual(
+			nothingKept("user_a")
+		);
 	});
 
 	it("keeps them when the erasing came before them, or never came", () => {
-		expect(afterErased(A_WORDS, SAVED_AT - 1)).toBe(A_WORDS);
-		expect(afterErased(A_WORDS, SAVED_AT)).toBe(A_WORDS);
-		expect(afterErased(A_WORDS, null)).toBe(A_WORDS);
+		expect(afterErased(A_WORDS, SAVED_AT - 1, 0)).toBe(A_WORDS);
+		expect(afterErased(A_WORDS, SAVED_AT, 0)).toBe(A_WORDS);
+		expect(afterErased(A_WORDS, null, 0)).toBe(A_WORDS);
+	});
+
+	it("places the erasing on the phone's clock, fast or slow", () => {
+		const TEN_MIN = 600_000;
+		// A phone 10 min fast: Xolace's clock is 10 min behind it, and the
+		// words were saved a minute before the wipe.
+		const wipeOnFast = SAVED_AT - TEN_MIN + 60_000;
+		expect(afterErased(A_WORDS, wipeOnFast, -TEN_MIN)).toEqual(
+			nothingKept("user_a")
+		);
+		// A phone 10 min slow: the words were saved a minute after the wipe.
+		const wipeOnSlow = SAVED_AT + TEN_MIN - 60_000;
+		expect(afterErased(A_WORDS, wipeOnSlow, TEN_MIN)).toBe(A_WORDS);
 	});
 
 	it("clears the words a piece started from, keeping the length and Lyrics chip", () => {

@@ -9,13 +9,14 @@ let known: number | null = null;
 
 /**
  * How far Xolace's clock is ahead of the phone's (#1009), asked once a run
- * when Xolace can be reached; null until a trip has told.
+ * when Xolace can be reached; null until a trip has told. A caller that
+ * may never need it passes `needed`, and nothing is asked until it does.
  */
-export function useServerClock(reach: Reach): number | null {
+export function useServerClock(reach: Reach, needed = true): number | null {
 	const clock = useMutation(api.pieces.make.clock);
 	const [offset, setOffset] = useState(known);
 	useEffect(() => {
-		if (reach !== "reachable" || offset !== null) {
+		if (!needed || reach !== "reachable" || offset !== null) {
 			return;
 		}
 		let live = true;
@@ -40,6 +41,6 @@ export function useServerClock(reach: Reach): number | null {
 		return () => {
 			live = false;
 		};
-	}, [reach, offset, clock]);
+	}, [needed, reach, offset, clock]);
 	return offset;
 }

@@ -126,13 +126,16 @@ export const afterStart = (
 /**
  * Xolace began erasing this account's content at `erasedAt` (a data wipe,
  * or deletion's drain): words saved before it go, wherever they were
- * written. Null: never erased.
+ * written. Null: never erased. `erasedAt` is on Xolace's clock and
+ * `savedAt` on the phone's, so `offset` (how far Xolace's is ahead,
+ * `server-clock.ts`) puts the erasing on the phone's before they're compared.
  */
 export const afterErased = (
 	k: KeptWords,
-	erasedAt: number | null
+	erasedAt: number | null,
+	offset: number
 ): KeptWords =>
-	erasedAt !== null && erasedAt > k.savedAt ? nothingKept(k.owner) : k;
+	erasedAt !== null && erasedAt - offset > k.savedAt ? nothingKept(k.owner) : k;
 
 /** Whether there's anything the maker wrote, worth asking the server about. */
 export const wordsKept = ({ madeFrom, words }: KeptWords): boolean =>
