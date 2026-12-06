@@ -59,6 +59,8 @@ export const REASON = {
 	piece: "piece",
 	plusEnded: "Plus ended",
 	plusStarted: "Plus started",
+	/** What a piece that came back short gives back of its hold (#997). */
+	shortPiece: "piece came back short",
 	talk: "talk",
 	unusedTalk: "unused talk time",
 	/** Weekly talk time's top-up, before the monthly allotment (#966): read only. */
@@ -98,6 +100,15 @@ const isFixed = (row: Hold): row is FixedHold => "kind" in row;
 const REASON_OF_KIND = {
 	piece: REASON.piece,
 } as const satisfies Record<FixedHold["kind"], string>;
+
+/** Why each fixed-price kind gives part of its hold back. */
+const GIVE_BACK_OF_KIND = {
+	piece: REASON.shortPiece,
+} as const satisfies Record<FixedHold["kind"], string>;
+
+/** Why a hold charged part of what it held gives the rest back. */
+const giveBackReasonOf = (row: Hold) =>
+	isFixed(row) ? GIVE_BACK_OF_KIND[row.kind] : REASON.unusedTalk;
 type ProfileId = Id<"emotional_profiles">;
 type Profile = Doc<"emotional_profiles">;
 
@@ -563,14 +574,15 @@ async function clampAfterGiveBack(
 
 /**
  * Charges one bucket's part of a hold `charged` of its `reserved` credits
- * and gives the rest back: released whole when nothing was charged. Only a
- * talk is ever charged part of its hold, so the give-back is unused talk.
+ * and gives the rest back, for `giveBack`: released whole when nothing was
+ * charged.
  */
 async function settlePart(
 	ctx: MutationCtx,
 	bucket: Credits,
 	part: { chargeId: string; reserved: number; charged: number },
-	key: (step: string) => string
+	key: (step: string) => string,
+	giveBack: string
 ) {
 	if (part.charged === 0) {
 		await bucket.release(ctx, {
@@ -588,7 +600,7 @@ async function settlePart(
 			amount: part.reserved - part.charged,
 			chargeId: part.chargeId,
 			key: key("refund"),
-			reason: REASON.unusedTalk,
+			reason: giveBack,
 		});
 	}
 }
@@ -618,12 +630,14 @@ async function finish(
 	const allottedCharged = Math.min(allotted, charged);
 	const unused = allotted - allottedCharged;
 	const key = (step: string) => keyOf(row, step);
+	const giveBack = giveBackReasonOf(row);
 	if (row.chargeId !== undefined) {
 		await settlePart(
 			ctx,
 			ledger,
 			{ charged: allottedCharged, chargeId: row.chargeId, reserved: allotted },
-			key
+			key,
+			giveBack
 		);
 	}
 	if (row.purchasedChargeId !== undefined) {
@@ -635,7 +649,8 @@ async function finish(
 				chargeId: row.purchasedChargeId,
 				reserved: row.purchasedReserved ?? 0,
 			},
-			key
+			key,
+			giveBack
 		);
 	}
 	if (isFixed(row)) {
