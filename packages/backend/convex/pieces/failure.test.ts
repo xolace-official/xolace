@@ -291,6 +291,22 @@ describe("the sweep for stuck pieces (#998)", () => {
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});
 
+	it("counts the deadline from when the making began, however late that was", async () => {
+		const user = await maker();
+		const pieceId = await stuck(user, "making");
+		// The scheduler got to it 5 minutes late: ElevenLabs is asked from now.
+		vi.advanceTimersByTime(5 * MINUTE);
+		await user.root.mutation(internal.pieces.making.begin, { pieceId });
+
+		vi.advanceTimersByTime(5 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBeNull();
+
+		vi.advanceTimersByTime(2 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBe("swept");
+	});
+
 	it("leaves a piece alone while it is still inside its deadline", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "making");

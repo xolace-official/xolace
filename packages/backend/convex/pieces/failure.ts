@@ -16,12 +16,13 @@ import { startNext } from "./queue";
 /** Storing a few MB of MP3 and settling takes seconds; this is slack. */
 const STORE_GRACE_MS = 90 * 1000;
 /**
- * How long a piece may be making before the sweep calls it stuck, from
- * when the queue started it (#1002): 6 minutes. ElevenLabs has answered or
- * timed out by `PROVIDER_DEADLINE_MS`, so a piece still making past this
- * has an action that died (a scheduled action runs at most once and never
- * retries) or a store that hung, and `making.settle` drops what a hung one
- * brings late. Until then it keeps its credits held and one of the
+ * How long a piece may be making before the sweep calls it stuck (#1002):
+ * 6 minutes, from when its making began (`making.begin`), or from when the
+ * queue started it if its action never got that far. ElevenLabs has
+ * answered or timed out by `PROVIDER_DEADLINE_MS` after the making began,
+ * so a piece still making past this has an action that died (a scheduled
+ * action runs at most once and never retries) or a store that hung, and
+ * `making.settle` drops what a hung one brings late. Until then it keeps its credits held and one of the
  * `MAKING_SLOTS`, so this stays close to the longest a live action takes.
  */
 const STUCK_AFTER_MS = PROVIDER_DEADLINE_MS + STORE_GRACE_MS;
