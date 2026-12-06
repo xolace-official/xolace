@@ -1,15 +1,5 @@
-import { TALK_CREDITS_PER_MINUTE } from "@xolace/backend/shared";
 import { formatLocalDate } from "../day-format";
 import { PLUS_CREDITS_COPY as C } from "./copy";
-
-/** The talk minutes `credits` buy, rounded down: never "≈ 0". */
-export function talkMinutes(credits: number): string {
-	const minutes = Math.floor(credits / TALK_CREDITS_PER_MINUTE);
-	if (minutes > 0) {
-		return C.minutes.about(minutes);
-	}
-	return credits > 0 ? C.minutes.underOne : C.minutes.none;
-}
 
 /** The user's credits (`credits.balance.mine`); undefined while loading. */
 export type BalanceInput =
@@ -31,17 +21,17 @@ export type BalanceView =
 
 function bucket(title: string, credits: number, note: string): Bucket {
 	const shown = C.balance.credits(credits);
-	const minutes = talkMinutes(credits);
+	const buys = C.buys(credits);
 	return {
-		a11y: C.balance.spoken(title, shown, minutes, note),
+		a11y: C.balance.spoken(title, shown, buys, note),
 		credits: shown,
-		line: `${minutes} · ${note}`,
+		line: `${buys} · ${note}`,
 	};
 }
 
 /**
  * The balance split into allotted credits (with the next refill) and
- * purchased ones (never expire), each beside its talk minutes. Nothing
+ * purchased ones (never expire), each beside what it buys in talk and music. Nothing
  * while it loads, and no number while a talk settles: never a wrong one.
  */
 export function balanceView(credits: BalanceInput): BalanceView {

@@ -2,7 +2,6 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { dayFormat } from "../../day-format";
 import { PLUS_CREDITS_COPY as C } from "../copy";
-import { talkMinutes } from "../plus-credits-model";
 
 /** One entry of `credits.activity.mine`: signed credits, newest first. */
 export type ActivityEntry = FunctionReturnType<
@@ -12,8 +11,11 @@ export type ActivityEntry = FunctionReturnType<
 export type ActivityRow = {
 	id: string;
 	label: string;
-	/** The talk minutes it moved; null for a talk in progress, a refill down or a piece. */
-	minutes: string | null;
+	/**
+	 * A talk's length, or what the credits it added buy; null for a talk in
+	 * progress, a refill down or a piece (its label has its credits).
+	 */
+	detail: string | null;
 	/** The piece a "Made a piece" row opens (#997). */
 	pieceId?: string;
 	when: string;
@@ -51,20 +53,22 @@ export function activityLabel({ kind, credits, pending }: ActivityEntry) {
 }
 
 /**
- * The talk minutes an entry moved. None for a talk in progress, nor for a
- * refill that took allotted credits down (above a lowered allotment), so
- * it never reads like minutes gained, nor for a piece, which isn't talk.
+ * An entry's second line: how long a talk ran, or what the credits an entry
+ * moved buy in talk and music. None for a talk in progress, nor for a refill
+ * that took allotted credits down (above a lowered allotment), so it never
+ * reads like credits gained, nor for a piece, whose label says it all.
  */
-function minutesOf({ kind, credits, pending }: ActivityEntry): string | null {
+function detailOf({ kind, credits, pending }: ActivityEntry): string | null {
 	if (pending || kind === "piece" || (kind === "refill" && credits < 0)) {
 		return null;
 	}
-	return talkMinutes(Math.abs(credits));
+	const moved = Math.abs(credits);
+	return kind === "talk" ? C.activity.talkLength(moved) : C.buys(moved);
 }
 
 /**
  * Recent activity: loading until the query answers, a line when there is
- * none, else one row per entry with its talk minutes and the day it
+ * none, else one row per entry with its detail and the day it
  * happened, in `timeZone` (the device's by default).
  */
 export function activityView(
@@ -82,13 +86,13 @@ export function activityView(
 		kind: "list",
 		rows: entries.map((e) => {
 			const label = activityLabel(e);
-			const minutes = minutesOf(e);
+			const detail = detailOf(e);
 			const when = day.format(e.at);
 			return {
-				a11y: [label, minutes, when].filter(Boolean).join(", "),
+				a11y: [label, detail, when].filter(Boolean).join(", "),
+				detail,
 				id: e.id,
 				label,
-				minutes,
 				pieceId: e.pieceId,
 				when,
 			};

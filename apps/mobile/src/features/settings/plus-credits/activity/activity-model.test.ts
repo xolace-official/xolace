@@ -55,11 +55,11 @@ describe("activityView", () => {
 	it("says what will show when there is nothing yet", () => {
 		expect(activityView([], "UTC")).toEqual({
 			kind: "empty",
-			line: "Nothing yet. Talks, packs and refills will show here.",
+			line: "Nothing yet. Talks, pieces, packs and refills will show here.",
 		});
 	});
 
-	it("rows carry the label, the talk minutes and the day", () => {
+	it("rows carry the label, a talk's length or what credits buy, and the day", () => {
 		expect(
 			activityView(
 				[entry("talk", -540), entry("refill", 300), entry("talk", -30)],
@@ -69,55 +69,55 @@ describe("activityView", () => {
 			kind: "list",
 			rows: [
 				{
-					a11y: "Talk · −540, ≈ 9 talk minutes, 21 Oct",
+					a11y: "Talk · −540, ≈ 9 min of talk, 21 Oct",
+					detail: "≈ 9 min of talk",
 					id: "talk--540",
 					label: "Talk · −540",
-					minutes: "≈ 9 talk minutes",
 					when: "21 Oct",
 				},
 				{
-					a11y: "Monthly refill, ≈ 5 talk minutes, 21 Oct",
+					a11y: "Monthly refill, ≈ 5 min of talk or 3 of music, 21 Oct",
+					detail: "≈ 5 min of talk or 3 of music",
 					id: "refill-300",
 					label: "Monthly refill",
-					minutes: "≈ 5 talk minutes",
 					when: "21 Oct",
 				},
 				{
-					a11y: "Talk · −30, Under a talk minute, 21 Oct",
+					a11y: "Talk · −30, Under a minute of talk, 21 Oct",
+					detail: "Under a minute of talk",
 					id: "talk--30",
 					label: "Talk · −30",
-					minutes: "Under a talk minute",
 					when: "21 Oct",
 				},
 			],
 		});
 	});
 
-	it("a refill that took allotted credits down shows no minutes", () => {
+	it("a refill that took allotted credits down shows no detail", () => {
 		const view = activityView([entry("refill", -200)], "UTC");
 		expect(view.kind === "list" && view.rows[0]).toMatchObject({
 			a11y: "Monthly refill, 21 Oct",
+			detail: null,
 			label: "Monthly refill",
-			minutes: null,
 		});
 	});
 
-	it("a talk in progress has no minutes yet", () => {
+	it("a talk in progress has no detail yet", () => {
 		const view = activityView([entry("talk", -300, true)], "UTC");
 		expect(view.kind === "list" && view.rows[0]).toMatchObject({
+			detail: null,
 			label: "Talk · in progress",
-			minutes: null,
 		});
 	});
 
-	it("a piece shows no talk minutes and links to the piece (#997)", () => {
+	it("a piece shows no detail and links to the piece (#997)", () => {
 		const made = { ...entry("piece", -100), pieceId: "piece_1" };
 		const view = activityView([made] as ActivityEntry[], "UTC");
 		expect(view.kind === "list" && view.rows[0]).toEqual({
 			a11y: "Made a piece · −100, 21 Oct",
+			detail: null,
 			id: "piece--100",
 			label: "Made a piece · −100",
-			minutes: null,
 			pieceId: "piece_1",
 			when: "21 Oct",
 		});

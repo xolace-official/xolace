@@ -1,9 +1,13 @@
+import { TALK_CREDITS_PER_MINUTE } from "@xolace/backend/shared";
 import type { IconName } from "@/components/shared/icon";
-import { PLUS_TALK_MINUTES } from "@/lib/talk/talk-time";
+import {
+	CREDITS_PAY_FOR,
+	creditCount,
+	creditsBuy,
+	PLUS_MONTHLY_CREDITS,
+} from "@/lib/credits/credits-buy";
 
-const plural = (n: number, one: string, many: string) =>
-	`${n} ${n === 1 ? one : many}`;
-const count = (n: number) => n.toLocaleString("en-US");
+const count = creditCount;
 /** A signed count with a true minus sign: "+1,200", "−540"; a bare "0". */
 function signed(n: number) {
 	if (n === 0) {
@@ -15,7 +19,7 @@ function signed(n: number) {
 /** Every string on "Plus & credits" (#970), in the root glossary's words. */
 export const PLUS_CREDITS_COPY = {
 	activity: {
-		empty: "Nothing yet. Talks, packs and refills will show here.",
+		empty: "Nothing yet. Talks, pieces, packs and refills will show here.",
 		kind: {
 			goodwill: (n: number) => `Goodwill · ${signed(n)}`,
 			other: (n: number) => `Adjustment · ${signed(n)}`,
@@ -29,38 +33,41 @@ export const PLUS_CREDITS_COPY = {
 			talk: (n: number) => `Talk · ${signed(n)}`,
 			talkPending: "Talk · in progress",
 		},
+		/** How long a talk ran, from what it used: "≈ 9 min of talk". */
+		talkLength: (credits: number) => {
+			const minutes = Math.floor(credits / TALK_CREDITS_PER_MINUTE);
+			return minutes > 0
+				? `≈ ${minutes} min of talk`
+				: "Under a minute of talk";
+		},
 		title: "Recent activity",
 	},
 	balance: {
 		allotted: "Allotted credits",
 		credits: (n: number) => count(n),
-		footnote:
-			"1 credit is 1 second of talk. Allotted credits are used first; purchased credits never expire.",
+		footnote: `${CREDITS_PAY_FOR} Allotted credits are used first; purchased credits never expire.`,
 		neverExpire: "Never expire",
 		purchased: "Purchased credits",
 		refillsOn: (day: string) => `Refills on ${day}`,
 		settling: "Updating after your talk…",
-		spoken: (title: string, credits: string, minutes: string, note: string) =>
-			`${title}: ${credits}, ${minutes}. ${note}.`,
+		spoken: (title: string, credits: string, buys: string, note: string) =>
+			`${title}: ${credits}, ${buys}. ${note}.`,
 		title: "Credits",
 	},
-	minutes: {
-		about: (n: number) => `≈ ${plural(n, "talk minute", "talk minutes")}`,
-		none: "No talk minutes",
-		underOne: "Under a talk minute",
-	},
+	/** What credits buy, in talk and music: "≈ 20 min of talk or 12 of music". */
+	buys: creditsBuy,
 	packs: {
 		buying: "Buying…",
-		footnote: "Talk is the only thing credits pay for, for now.",
-		line: (credits: number) => `${count(credits)} credits. Never expire.`,
-		offer: (minutes: number) => plural(minutes, "talk minute", "talk minutes"),
+		footnote: `Spend them on talks and pieces. ${CREDITS_PAY_FOR}`,
+		line: (credits: number) => `${creditsBuy(credits)}. Never expire.`,
+		offer: (credits: number) => `${count(credits)} credits`,
 		title: "Credit packs",
 	},
 	plan: {
 		annual: "Xolace+ yearly",
 		ends: (day: string) => `Ends on ${day}`,
 		free: {
-			line: `${PLUS_TALK_MINUTES} talk minutes every month, plus everything else`,
+			line: `${count(PLUS_MONTHLY_CREDITS)} credits every month for talks and pieces, plus everything else`,
 			title: "Get Xolace+",
 		},
 		manage: "Manage subscription",

@@ -37,7 +37,7 @@ export function packsView(
 	packs: readonly PackForSale[],
 	purchase: PackPurchase
 ): PacksView | null {
-	const status = packStatus(purchase, packs);
+	const status = packStatus(purchase, packs, "credits");
 	if (!status && packs.length === 0) {
 		return null;
 	}
@@ -52,7 +52,7 @@ export function packsView(
 						line: C.packs.line(p.credits),
 						pending: pending(p.id),
 						price: pending(p.id) ? C.packs.buying : p.price,
-						title: C.packs.offer(p.minutes),
+						title: C.packs.offer(p.credits),
 					})),
 		status,
 	};

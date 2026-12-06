@@ -33,10 +33,10 @@ export function signInOf(providers: readonly string[]): SignIn {
 /**
  * The user's credits for the card (`credits.balance.mine`); undefined while
  * loading. `settling`: a talk's hold is out of the total until its charge
- * lands, so the minutes aren't shown until then.
+ * lands, so what they buy isn't shown until then.
  */
 export type CardCredits =
-	| { talkMinutes: number; refillsOn: string; settling?: boolean }
+	| { total: number; refillsOn: string; settling?: boolean }
 	| undefined;
 
 export type PlusCard =
@@ -51,20 +51,20 @@ function creditsLines(credits: CardCredits) {
 	}
 	return {
 		line: C.plus.credits(
-			credits.talkMinutes,
+			credits.total,
 			formatLocalDate(credits.refillsOn, "short")
 		),
 		spoken: C.plus.creditsSpoken(
-			credits.talkMinutes,
+			credits.total,
 			formatLocalDate(credits.refillsOn, "long")
 		),
 	};
 }
 
 /**
- * The Settings Plus card (#966): every user's credits as talk minutes and
- * the refill date. Every kind opens Plus & credits (#970). While Plus
- * status loads it is neutral (no offer, no minutes); while the credits
+ * The Settings Plus card (#966): what every user's credits buy, in talk and
+ * music, and the refill date. Every kind opens Plus & credits (#970). While Plus
+ * status loads it is neutral (no offer, no credits line); while the credits
  * load or a talk's charge settles it has no line, never an empty one or a
  * misleading zero.
  */

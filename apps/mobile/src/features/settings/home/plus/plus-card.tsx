@@ -84,7 +84,7 @@ export function PlusCard({
 	);
 }
 
-/** "≈ N talk minutes · refills <date>": Plus's line, under the name. */
+/** "≈ 20 min of talk or 12 of music · refills <date>": Plus's line, under the name. */
 function CreditsLine({ line }: { line: string }) {
 	return (
 		<AppText

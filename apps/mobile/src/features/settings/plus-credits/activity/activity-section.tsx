@@ -32,7 +32,7 @@ export function ActivitySection() {
 										pieceId ? () => actions.openPiece(pieceId) : undefined
 									}
 									shrinkValue
-									sub={row.minutes ?? undefined}
+									sub={row.detail ?? undefined}
 									value={row.when}
 								/>
 							))
