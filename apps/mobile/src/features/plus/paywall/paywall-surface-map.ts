@@ -1,7 +1,11 @@
 import type { PaywallSurface } from "@/features/purchases/use-paywall";
+import { creditCount, PLUS_MONTHLY_CREDITS } from "@/lib/credits/credits-buy";
 import { PLUS_TALK_MINUTES } from "@/lib/talk/talk-time";
 
+/** Opened from talk: its minutes. */
 const TALK_MINUTES_LINE = `Xolace+ gives you ${PLUS_TALK_MINUTES} talk minutes every month, plus everything else.`;
+/** Opened from Plus & credits: credits, which pay for more than talk. */
+const PLUS_CREDITS_LINE = `Xolace+ gives you ${creditCount(PLUS_MONTHLY_CREDITS)} credits every month for talks and pieces, plus everything else.`;
 
 export type PaywallFeatureId =
 	| "insights"
@@ -58,7 +62,7 @@ export const PAYWALL_SURFACE_LINE: Partial<Record<PaywallSurface, string>> = {
 	more_talk_time: TALK_MINUTES_LINE,
 	piece_short:
 		"Xolace+ gives you more credits every month, for pieces and talks, plus everything else.",
-	plus_credits: TALK_MINUTES_LINE,
+	plus_credits: PLUS_CREDITS_LINE,
 	reach_telegram:
 		"Xolace+ brings your check-ins to Telegram, where you can answer with a tap or write back.",
 	steadiness_numbers:

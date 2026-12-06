@@ -156,7 +156,7 @@ describe("planView: the Xolace+ section (#970)", () => {
 	it("a free user gets the way into the paywall", () => {
 		expect(planView("free", null)).toEqual({
 			kind: "free",
-			line: "30 talk minutes every month, plus everything else",
+			line: "1,800 credits every month for talks and pieces, plus everything else",
 			title: "Get Xolace+",
 		});
 	});

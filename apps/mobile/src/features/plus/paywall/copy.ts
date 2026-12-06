@@ -1,4 +1,8 @@
-import { PLUS_TALK_MINUTES } from "@/lib/talk/talk-time";
+import {
+	creditCount,
+	creditsBuy,
+	PLUS_MONTHLY_CREDITS,
+} from "@/lib/credits/credits-buy";
 import type { PaywallFeatureId } from "./paywall-surface-map";
 
 type Feature = { id: PaywallFeatureId; title: string; description: string };
@@ -20,10 +24,9 @@ export const PAYWALL = {
 		{
 			features: [
 				{
-					description:
-						"Talk it through out loud, then keep the talk as your mirror",
+					description: `For talking it through out loud and making pieces of music: ${creditsBuy(PLUS_MONTHLY_CREDITS)}`,
 					id: "talk",
-					title: `${PLUS_TALK_MINUTES} talk minutes every month`,
+					title: `${creditCount(PLUS_MONTHLY_CREDITS)} credits every month`,
 				},
 				{
 					description:
