@@ -36,6 +36,8 @@ const WAVEFORM_FULL_SCALE = 1000;
  */
 const PLAN_TIMEOUT_MS = 30_000;
 const COMPOSE_TIMEOUT_MS = 4 * 60_000;
+/** The longest `composePiece` can take: past it, it has answered or thrown. */
+export const PROVIDER_DEADLINE_MS = PLAN_TIMEOUT_MS + COMPOSE_TIMEOUT_MS;
 
 /** A request to ElevenLabs that ran past its deadline. */
 export const isTimeout = (err: unknown) =>

@@ -283,7 +283,7 @@ describe("the sweep for stuck pieces (#998)", () => {
 		]);
 
 		const making = await stuck(user, "making");
-		vi.advanceTimersByTime(16 * MINUTE);
+		vi.advanceTimersByTime(7 * MINUTE);
 		await sweep(user);
 		expect(await failureOf(user, making)).toBe("swept");
 		expect(await total(user)).toBe(FREE);
@@ -294,7 +294,7 @@ describe("the sweep for stuck pieces (#998)", () => {
 	it("leaves a piece alone while it is still inside its deadline", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "making");
-		vi.advanceTimersByTime(14 * MINUTE);
+		vi.advanceTimersByTime(5 * MINUTE);
 		await sweep(user);
 		expect(await failureOf(user, pieceId)).toBeNull();
 		expect(await thread(user)).toEqual([
@@ -310,7 +310,7 @@ describe("the sweep for stuck pieces (#998)", () => {
 			await ctx.db.delete("pieces", pieceId);
 		});
 		// Longer than any piece waits and makes (#1002).
-		vi.advanceTimersByTime(76 * MINUTE);
+		vi.advanceTimersByTime(67 * MINUTE);
 		await sweep(user);
 		expect(await total(user)).toBe(FREE);
 	});
@@ -318,7 +318,7 @@ describe("the sweep for stuck pieces (#998)", () => {
 	it("charges nothing for a piece that settles after the sweep, and deletes its audio", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "making");
-		vi.advanceTimersByTime(16 * MINUTE);
+		vi.advanceTimersByTime(7 * MINUTE);
 		await sweep(user);
 
 		const audioKey = `piece/${pieceId}/audio.mp3`;

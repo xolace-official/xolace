@@ -383,14 +383,14 @@ describe("the sweep and the queue (#1002)", () => {
 		expect(await stateOf(queued)).toBe("waiting");
 
 		// The five stuck pieces are swept; their slots go to the queued one.
-		vi.advanceTimersByTime(16 * MINUTE);
+		vi.advanceTimersByTime(7 * MINUTE);
 		await root.mutation(internal.pieces.failure.sweep, {});
 		expect(await stateOf(makers[0] as SeededUser)).toBe("failed");
 		expect(await stateOf(queued)).toBe("making");
 		await killMakings(root);
 
-		// 30 minutes after the tap, 14 into its making: left alone.
-		vi.advanceTimersByTime(14 * MINUTE);
+		// 12 minutes after the tap, 5 into its making: left alone.
+		vi.advanceTimersByTime(5 * MINUTE);
 		await root.mutation(internal.pieces.failure.sweep, {});
 		expect(await stateOf(queued)).toBe("making");
 

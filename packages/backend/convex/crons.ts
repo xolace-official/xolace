@@ -86,10 +86,12 @@ crons.interval(
 );
 
 // Release the holds of pieces stuck past their deadline (#998): a
-// scheduled action runs at most once, so nothing else would.
+// scheduled action runs at most once, so nothing else would. A stuck piece
+// keeps a making slot until the run after its 6 minutes, so 5 between runs
+// on prod. Elsewhere hourly: `convex run pieces/failure:sweep` frees one now.
 crons.interval(
 	"sweep stuck pieces",
-	{ minutes: 15 },
+	isProd ? { minutes: 5 } : { hours: 1 },
 	internal.pieces.failure.sweep,
 	{}
 );
