@@ -20,25 +20,36 @@ const packages: WorkspacePackage[] = [
 	{
 		biomeOnlyLint: true,
 		dir: "apps/web",
+		eslintDirs: [],
 		name: "@xolace/web",
 		usesVitest: false,
 	},
 	{
 		biomeOnlyLint: true,
 		dir: "apps/mobile",
+		eslintDirs: [],
 		name: "@xolace/mobile",
 		usesVitest: true,
 	},
 	{
 		biomeOnlyLint: false,
 		dir: "packages/backend",
+		eslintDirs: ["convex"],
 		name: "@xolace/backend",
 		usesVitest: true,
 	},
 	{
 		biomeOnlyLint: true,
 		dir: "packages/ui",
+		eslintDirs: [],
 		name: "@xolace/ui",
+		usesVitest: false,
+	},
+	{
+		biomeOnlyLint: false,
+		dir: "apps/cli",
+		eslintDirs: [],
+		name: "@xolace/cli",
 		usesVitest: false,
 	},
 ];
@@ -91,6 +102,7 @@ describe("findOwningPackage", () => {
 			{
 				biomeOnlyLint: true,
 				dir: "apps/web/plugin",
+				eslintDirs: [],
 				name: "plugin",
 				usesVitest: false,
 			},
@@ -222,13 +234,55 @@ describe("planChecks", () => {
 		expect(turboLintArgs(plan)).toBeNull();
 	});
 
-	test("a backend change typechecks its dependents but lints only itself", () => {
-		const changed = ["packages/backend/convex/a.ts"];
+	test("a package with its own lint script lints only itself, not dependents", () => {
+		const changed = ["apps/cli/src/a.ts"];
 		const plan = planChecks(changed, packages, existsIn(changed));
-		expect(turboArgs(plan)).toContain("--filter=...@xolace/backend");
 		const lint = turboLintArgs(plan) ?? [];
-		expect(lint).toContain("--filter=@xolace/backend");
-		expect(lint).not.toContain("--filter=...@xolace/backend");
+		expect(lint).toContain("--filter=@xolace/cli");
+		expect(lint).not.toContain("--filter=...@xolace/cli");
+		expect(plan.eslintGroups).toEqual([]);
+	});
+
+	test("a backend change typechecks its dependents and ESLints only the changed convex files", () => {
+		const changed = [
+			"packages/backend/convex/a.ts",
+			"packages/backend/convex/gone.ts",
+			"packages/backend/convex/notes.md",
+			"packages/backend/scripts/seed.ts",
+		];
+		const plan = planChecks(
+			changed,
+			packages,
+			existsIn(changed.filter((file) => !file.endsWith("gone.ts")))
+		);
+		expect(turboArgs(plan)).toContain("--filter=...@xolace/backend");
+		expect(turboLintArgs(plan)).toBeNull();
+		expect(plan.eslintGroups).toEqual([
+			{
+				dir: "packages/backend",
+				files: ["convex/a.ts"],
+				name: "@xolace/backend",
+			},
+		]);
+	});
+
+	test("a backend change outside convex/ needs no ESLint", () => {
+		const changed = ["packages/backend/scripts/seed.ts"];
+		const plan = planChecks(changed, packages, existsIn(changed));
+		expect(plan.eslintGroups).toEqual([]);
+		expect(turboLintArgs(plan)).toBeNull();
+	});
+
+	test("a backend ESLint or tsconfig change lints the whole package instead", () => {
+		for (const file of ["eslint.config.js", "tsconfig.json", "package.json"]) {
+			const changed = [
+				"packages/backend/convex/a.ts",
+				`packages/backend/${file}`,
+			];
+			const plan = planChecks(changed, packages, existsIn(changed));
+			expect(plan.lintPackages).toEqual(["@xolace/backend"]);
+			expect(plan.eslintGroups).toEqual([]);
+		}
 	});
 
 	test("a package's own lint config brings back its package-wide lint", () => {
@@ -244,6 +298,7 @@ describe("planChecks", () => {
 		const changed = ["biome.json"];
 		const plan = planChecks(changed, packages, existsIn(changed));
 		expect(plan.lintAll).toBe(true);
+		expect(plan.eslintGroups).toEqual([]);
 		expect(plan.runAllPackages).toBe(false);
 		expect(turboArgs(plan)).toBeNull();
 		expect(turboLintArgs(plan)).not.toBeNull();
