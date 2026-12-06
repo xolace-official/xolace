@@ -178,7 +178,7 @@ When you change behavior, walk this list and say in the PR which ones you checke
 - **Never** run `convex deploy`, or anything against the prod or staging Convex
   deployments. Only the release, staging and PR-preview pipelines deploy.
 - **Never** run `convex dev` against a deployment you share. Each worktree gets its own
-  dev deployment (`bunx convex dev --configure` in `packages/backend`, pick "new").
+  dev deployment (`bun run setup:worktree --convex new`, below).
 - **Never** commit secrets: `.env*` values, `google-services.json`,
   `GoogleService-Info.plist`, service-account / firebase-adminsdk JSON, deploy keys.
   Names go in `.env.example` / `.env.schema`; values go in EAS / Convex / Vercel env.
@@ -200,6 +200,20 @@ Fresh worktree: `bun run setup:worktree` (idempotent). It installs with
 `--frozen-lockfile`, symlinks gitignored `.env`/`.env.local` files from the main
 worktree (except the backend's `.env.local`, which the Convex CLI owns), and writes
 `.xolace/ports.json` plus `.xolace/setup-{running,done,failed}` markers.
+
+When the task needs a backend or stacks on another branch:
+
+```sh
+bun run setup:worktree --convex new --convex-env-from <dev deployment> --base <branch>
+```
+
+- `--convex new` creates this worktree's dev deployment (`dev/<folder>`, expires in
+  14 days; `--convex-expiration` changes that). `--convex <ref>` selects an existing
+  dev deployment instead. App env files with a `*CONVEX_URL` become copies pointing
+  at it.
+- `--convex-env-from` copies Convex env vars from another dev deployment (ask the
+  user which). Only dev deployments are accepted.
+- `--base` saves the branch to `.xolace/base`; `check:changed` diffs against it.
 
 Ports are stable per worktree path (main worktree = defaults):
 
@@ -223,7 +237,7 @@ Desktop dev (`tauri dev`) still expects web on 3001; run it from one worktree at
 
 | When | Run |
 |---|---|
-| Iterating | `bun run check:changed` (Biome on changed files, `check-types` for affected packages and dependents, sibling tests) since the merge-base with `origin/dev`. `--base <ref>` to compare elsewhere, `--list` to dry-run |
+| Iterating | `bun run check:changed` (Biome on changed files, `check-types` for affected packages and dependents, sibling tests) since the merge-base with `origin/dev` (or `.xolace/base`). `--base <ref>` to compare elsewhere, `--list` to dry-run |
 | One test file | `bunx vitest run <file>` inside the package, or `bunx turbo run test -F <pkg> -- <file>`; root scripts: `bun test scripts/` |
 | Before a PR | `bunx turbo run check-types lint test`, `bun run check` and `bun run knip` (unused files, exports and dependencies; mobile only for now) |
 

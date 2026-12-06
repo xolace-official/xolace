@@ -7,8 +7,8 @@ from `xolace_app/convex` in Phase 2. Full rules: `.agents/rules/convex.md`.
 
 ## Commands
 
-- Own dev deployment (once per worktree, interactive; run it yourself, an agent
-  should ask): `bunx convex dev --configure` → "create a new dev deployment".
+- Own dev deployment (once per worktree): `bun run setup:worktree --convex new`
+  from the root (see the root AGENTS.md, Worktrees and ports).
 - Dev sync: `bun run dev:server` from the root (`convex dev`, against *your* dev
   deployment only).
 - Check: `bun run check:changed` from the root; `bun run check-types` here (incremental:
