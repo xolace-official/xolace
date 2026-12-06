@@ -23,9 +23,10 @@ const cancelled = (error: unknown) =>
 	error.userCancelled === true;
 
 /**
- * Buys a credit pack as `appUserId`, the signed-in user's profile id (#968).
- * Without one it doesn't buy: a purchase on an anonymous RevenueCat id
- * couldn't be claimed for this account.
+ * Buys a credit pack as `appUserId`, the signed-in user's profile id (#968),
+ * or a gift (#1024): both are one-time purchases. Without an id it doesn't
+ * buy: a purchase on an anonymous RevenueCat id couldn't be claimed or
+ * recorded for this account.
  */
 export async function purchasePack(
 	sdk: PackSdk,

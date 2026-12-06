@@ -58,11 +58,18 @@ type RevenueCatContextType = {
 		pkg: PurchasesPackage,
 		surface?: PackSurface
 	) => Promise<PackPurchaseResult>;
+	/**
+	 * Buys a gift for someone else (#1024): a one-time purchase like a pack,
+	 * which the server records as a gift, never as the buyer's credits. Says
+	 * nothing itself: the caller shows the outcome.
+	 */
+	buyGift: (pkg: PurchasesPackage) => Promise<PackPurchaseResult>;
 	restorePurchases: () => Promise<boolean>;
 	refreshOfferings: () => Promise<boolean>;
 };
 
 const RevenueCatContext = createContext<RevenueCatContextType>({
+	buyGift: () => Promise.resolve("failed"),
 	buyPack: () => Promise.resolve("failed"),
 	customerInfo: null,
 	isLoading: true,
@@ -252,6 +259,17 @@ export function RevenueCatProvider({
 		[posthog, appUserId]
 	);
 
+	const buyGift = useCallback(
+		async (pkg: PurchasesPackage): Promise<PackPurchaseResult> => {
+			const props = { product: pkg.product.identifier };
+			posthog.capture("gift_purchase_started", props);
+			const result = await purchasePack(Purchases, appUserId, pkg);
+			posthog.capture(`gift_purchase_${result}`, props);
+			return result;
+		},
+		[posthog, appUserId]
+	);
+
 	const refreshOfferings = useCallback(async (): Promise<boolean> => {
 		if (!(appConfig.features.payments && getApiKey())) {
 			return false;
@@ -290,6 +308,7 @@ export function RevenueCatProvider({
 
 	const value = useMemo(
 		() => ({
+			buyGift,
 			buyPack,
 			customerInfo,
 			isLoading,
@@ -300,6 +319,7 @@ export function RevenueCatProvider({
 			restorePurchases,
 		}),
 		[
+			buyGift,
 			buyPack,
 			customerInfo,
 			offerings,

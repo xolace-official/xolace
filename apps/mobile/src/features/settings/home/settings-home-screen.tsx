@@ -67,6 +67,11 @@ export function SettingsHomeScreen() {
 					value={state.signIn}
 				/>
 				<OpenRow
+					icon={I.gifts}
+					label={C.rows.gifts}
+					onPress={() => actions.open("gifts")}
+				/>
+				<OpenRow
 					icon={I.follow}
 					label={C.rows.follow}
 					onPress={() => actions.open("follow")}
