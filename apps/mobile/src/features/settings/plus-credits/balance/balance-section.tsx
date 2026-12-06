@@ -9,7 +9,7 @@ import { PLUS_CREDITS_COPY as C } from "../copy";
 import { LoadingRow } from "../loading-row";
 import { usePlusCreditsScreen } from "../plus-credits-data";
 
-/** Allotted and purchased credits, each with its talk minutes. */
+/** Allotted and purchased credits, each with what it buys in talk and music. */
 export function BalanceSection() {
 	const { balance } = usePlusCreditsScreen().state;
 	return (

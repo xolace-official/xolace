@@ -9,23 +9,23 @@ const PACKS: PackForSale[] = [
 ];
 
 describe("packsView: credit packs on Plus & credits (#970)", () => {
-	it("offers each pack with its minutes, credits and the store's price", () => {
+	it("offers each pack in credits, with what they buy and the store's price", () => {
 		expect(packsView(PACKS, IDLE)).toEqual({
 			busy: false,
 			offers: [
 				{
 					id: "xolace_credits_240",
-					line: "240 credits. Never expire.",
+					line: "≈ 4 min of talk or 2 of music. Never expire.",
 					pending: false,
 					price: "$0.99",
-					title: "4 talk minutes",
+					title: "240 credits",
 				},
 				{
 					id: "xolace_credits_1200",
-					line: "1,200 credits. Never expire.",
+					line: "≈ 20 min of talk or 12 of music. Never expire.",
 					pending: false,
 					price: "$3.99",
-					title: "20 talk minutes",
+					title: "1,200 credits",
 				},
 			],
 			status: null,
@@ -55,7 +55,7 @@ describe("packsView: credit packs on Plus & credits (#970)", () => {
 		).toMatchObject({
 			busy: false,
 			status: {
-				line: "20 talk minutes added. They never expire.",
+				line: "1,200 credits added. They never expire.",
 				step: "arrived",
 			},
 		});

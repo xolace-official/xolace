@@ -40,33 +40,33 @@ describe("row values", () => {
 describe("plusCard", () => {
 	const DEC_1 = "2026-12-01";
 
-	it("while Xolace+ loads: neither the offer nor the minutes", () => {
+	it("while Xolace+ loads: neither the offer nor the credits", () => {
 		expect(plusCard("loading", undefined)).toEqual({
 			a11y: "Xolace+",
 			kind: "loading",
 		});
-		expect(plusCard("loading", { refillsOn: DEC_1, talkMinutes: 5 }).kind).toBe(
+		expect(plusCard("loading", { refillsOn: DEC_1, total: 300 }).kind).toBe(
 			"loading"
 		);
 	});
 
 	it("free: the offer and the credits", () => {
-		const card = plusCard("free", { refillsOn: DEC_1, talkMinutes: 5 });
+		const card = plusCard("free", { refillsOn: DEC_1, total: 300 });
 		expect(card).toMatchObject({
 			kind: "free",
-			line: "≈ 5 talk minutes · refills 1 Dec",
+			line: "≈ 5 min of talk or 3 of music · refills 1 Dec",
 		});
 		expect(card.a11y).toBe(
-			"Xolace+. Talk it through out loud, keep the quotes that land, and more themes. About 5 talk minutes, refills 1 December. See Xolace+."
+			"Xolace+. Talk it through out loud, keep the quotes that land, and more themes. 300 credits, ≈ 5 min of talk or 3 of music, refills 1 December. See Xolace+."
 		);
 	});
 
 	it("Plus: the credits and the refill date", () => {
-		const card = plusCard("plus", { refillsOn: DEC_1, talkMinutes: 40 });
+		const card = plusCard("plus", { refillsOn: DEC_1, total: 2400 });
 		expect(card).toEqual({
-			a11y: "Xolace+, active. About 40 talk minutes, refills 1 December.",
+			a11y: "Xolace+, active. 2,400 credits, ≈ 40 min of talk or 24 of music, refills 1 December.",
 			kind: "plus",
-			line: "≈ 40 talk minutes · refills 1 Dec",
+			line: "≈ 40 min of talk or 24 of music · refills 1 Dec",
 		});
 	});
 
@@ -85,24 +85,24 @@ describe("plusCard", () => {
 		);
 	});
 
-	it("while a talk's charge settles: no line, never zero minutes (#974 review)", () => {
-		const settling = { refillsOn: DEC_1, settling: true, talkMinutes: 0 };
+	it("while a talk's charge settles: no line, never zero credits (#974 review)", () => {
+		const settling = { refillsOn: DEC_1, settling: true, total: 0 };
 		expect(plusCard("free", settling)).toMatchObject({
 			a11y: plusCard("free", undefined).a11y,
 			line: null,
 		});
 		expect(plusCard("plus", settling)).toMatchObject({ line: null });
 		expect(
-			plusCard("plus", { ...settling, settling: false, talkMinutes: 3 })
-		).toMatchObject({ line: expect.stringContaining("3 talk minutes") });
+			plusCard("plus", { ...settling, settling: false, total: 180 })
+		).toMatchObject({ line: expect.stringContaining("3 min of talk") });
 	});
 
-	it("says one minute, and names the refill month", () => {
+	it("names a minute of talk under a minute of music, and the refill month", () => {
 		expect(
-			plusCard("plus", { refillsOn: "2027-01-01", talkMinutes: 1 })
+			plusCard("plus", { refillsOn: "2027-01-01", total: 90 })
 		).toMatchObject({
-			a11y: "Xolace+, active. About 1 talk minute, refills 1 January.",
-			line: "≈ 1 talk minute · refills 1 Jan",
+			a11y: "Xolace+, active. 90 credits, ≈ 1 min of talk, under a minute of music, refills 1 January.",
+			line: "≈ 1 min of talk, under a minute of music · refills 1 Jan",
 		});
 	});
 });

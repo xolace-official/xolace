@@ -1,7 +1,5 @@
 import type { IconName } from "@/components/shared/icon";
-
-const talkMinutes = (n: number) =>
-	`${n} talk ${n === 1 ? "minute" : "minutes"}`;
+import { creditCount, creditsBuy } from "@/lib/credits/credits-buy";
 
 export const HOME_COPY = {
 	brand: "Xolace",
@@ -24,10 +22,11 @@ export const HOME_COPY = {
 		a11yPlus: (credits: string | null) =>
 			["Xolace+, active.", credits && `${credits}.`].filter(Boolean).join(" "),
 		active: "Active",
-		credits: (minutes: number, day: string) =>
-			`≈ ${talkMinutes(minutes)} · refills ${day}`,
-		creditsSpoken: (minutes: number, day: string) =>
-			`About ${talkMinutes(minutes)}, refills ${day}`,
+		/** "≈ 20 min of talk or 12 of music · refills 1 Dec" */
+		credits: (credits: number, day: string) =>
+			`${creditsBuy(credits)} · refills ${day}`,
+		creditsSpoken: (credits: number, day: string) =>
+			`${creditCount(credits)} credits, ${creditsBuy(credits)}, refills ${day}`,
 		cta: "See Xolace+",
 		freeLine:
 			"Talk it through out loud, keep the quotes that land, and more themes.",

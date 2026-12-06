@@ -4,7 +4,7 @@ import { balanceView } from "./plus-credits-model";
 const DEC_1 = "2026-12-01";
 
 describe("balanceView: allotted and purchased credits (#970)", () => {
-	it("splits the balance, each with its talk minutes", () => {
+	it("splits the balance, each with what it buys in talk and music", () => {
 		expect(
 			balanceView({
 				allotted: 300,
@@ -14,15 +14,15 @@ describe("balanceView: allotted and purchased credits (#970)", () => {
 			})
 		).toEqual({
 			allotted: {
-				a11y: "Allotted credits: 300, ≈ 5 talk minutes. Refills on 1 December.",
+				a11y: "Allotted credits: 300, ≈ 5 min of talk or 3 of music. Refills on 1 December.",
 				credits: "300",
-				line: "≈ 5 talk minutes · Refills on 1 December",
+				line: "≈ 5 min of talk or 3 of music · Refills on 1 December",
 			},
 			kind: "ready",
 			purchased: {
-				a11y: "Purchased credits: 1,200, ≈ 20 talk minutes. Never expire.",
+				a11y: "Purchased credits: 1,200, ≈ 20 min of talk or 12 of music. Never expire.",
 				credits: "1,200",
-				line: "≈ 20 talk minutes · Never expire",
+				line: "≈ 20 min of talk or 12 of music · Never expire",
 			},
 		});
 	});
@@ -35,10 +35,10 @@ describe("balanceView: allotted and purchased credits (#970)", () => {
 			settling: false,
 		});
 		expect(view.kind === "ready" && view.allotted.line).toBe(
-			"Under a talk minute · Refills on 1 December"
+			"Under a minute of talk or music · Refills on 1 December"
 		);
 		expect(view.kind === "ready" && view.purchased.line).toBe(
-			"No talk minutes · Never expire"
+			"None left · Never expire"
 		);
 		const one = balanceView({
 			allotted: 119,
@@ -47,7 +47,7 @@ describe("balanceView: allotted and purchased credits (#970)", () => {
 			settling: false,
 		});
 		expect(one.kind === "ready" && one.allotted.line).toBe(
-			"≈ 1 talk minute · Refills on 1 January"
+			"≈ 1 min of talk or 1 of music · Refills on 1 January"
 		);
 	});
 

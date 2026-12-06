@@ -14,7 +14,7 @@ const REFILLS_ON = "2026-12-01";
 export const HOME_PLUS: SettingsHome["state"] = {
 	mode: "System",
 	notifications: "On",
-	plus: plusCard("plus", { refillsOn: REFILLS_ON, talkMinutes: 32 }),
+	plus: plusCard("plus", { refillsOn: REFILLS_ON, total: 1920 }),
 	signIn: "Apple",
 	tone: "Gentle",
 	update: { label: "Check for updates", value: "" },
@@ -24,7 +24,7 @@ export const HOME_PLUS: SettingsHome["state"] = {
 
 export const HOME_FREE: SettingsHome["state"] = {
 	...HOME_PLUS,
-	plus: plusCard("free", { refillsOn: REFILLS_ON, talkMinutes: 5 }),
+	plus: plusCard("free", { refillsOn: REFILLS_ON, total: 300 }),
 };
 
 export const HOME_UPDATED: SettingsHome["state"] = {
