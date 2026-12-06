@@ -11,8 +11,8 @@ import {
 
 const OFFERS = [
 	{ credits: 240, id: "xolace_gift_credits_240", price: "$0.99" },
-	{ credits: 1200, id: "xolace_gift_credits_1200", price: "$3.99" },
-	{ credits: 3600, id: "xolace_gift_credits_3600", price: "$9.99" },
+	{ credits: 1200, id: "xolace_gift_credits_1200", price: "$4.49" },
+	{ credits: 3600, id: "xolace_gift_credits_3600", price: "$12.99" },
 ];
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
