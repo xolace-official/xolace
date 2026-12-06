@@ -10,7 +10,7 @@
  * code and link again.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { packEvent, postPack, stubRevenueCat } from "../credits/packs.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
@@ -25,6 +25,12 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await mocks()).rateLimiterMock(),
 }));
 vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
+// Account deletion's push teardown: the component isn't registered in tests.
+vi.mock("../lib/pushNotifications", async (orig) => ({
+	...(await orig<typeof import("../lib/pushNotifications")>()),
+	profilePushDevices: async () => [],
+	pushNotifications: { removeToken: async () => null },
+}));
 
 const GIFT = "xolace_gift_credits_240";
 const CODE = /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/;
@@ -344,5 +350,52 @@ describe("gift codes (#1024)", () => {
 		expect(codes).toContain("9999-9999");
 		expect(new Set(codes).size).toBe(2);
 		vi.restoreAllMocks();
+	});
+});
+
+describe("a giver's account deletion (#1024; the rest is #1033)", () => {
+	/** Account deletion past its grace period, until the drain is done. */
+	async function deleteAccount(user: SeededUser) {
+		await user.root.run((ctx) =>
+			ctx.db.patch("users", user.userId, { accountStatus: "purging" })
+		);
+		await user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
+			userId: user.userId,
+		});
+	}
+
+	const giftByCode = (user: SeededUser, code: string) =>
+		user.root.run((ctx) =>
+			ctx.db
+				.query("gifts")
+				.withIndex("by_code", (q) => q.eq("code", code))
+				.unique()
+		);
+
+	it("keeps the gift claimable, without naming its giver", async () => {
+		vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
+		const user = await asNewUser();
+		const other = await asNewUser(2, user.root);
+		rc.buy(user.profileId, { productId: GIFT, transactionId: "txn_1" });
+		rc.buy(other.profileId, { productId: GIFT, transactionId: "txn_2" });
+		await record(user);
+		await record(other);
+		const [mine] = await given(user);
+		const [theirs] = await given(other);
+		if (!(mine && theirs)) {
+			throw new Error("both gifts should be recorded");
+		}
+
+		await deleteAccount(user);
+
+		const kept = await giftByCode(user, mine.code);
+		expect(kept).toMatchObject({ status: "unclaimed", transactionId: "txn_1" });
+		expect(kept?.giverProfileId).toBeUndefined();
+		// Someone else's gifts are untouched.
+		expect(await given(other)).toEqual([theirs]);
+		// The same store transaction is never recorded again, for anyone.
+		const next = await asNewUser(3, user.root);
+		rc.buy(next.profileId, { productId: GIFT, transactionId: "txn_1" });
+		expect(await record(next)).toEqual({ recorded: 0 });
 	});
 });

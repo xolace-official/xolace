@@ -52,6 +52,9 @@ const ERASED: Record<string, string> = {
 	follow_up_cards: "lib/sessionCascade.ts",
 	follow_up_responses: "lib/sessionCascade.ts",
 	frozen_days: "jobs/accountDeletionSteps.ts",
+	// Giver stripped: an unclaimed gift stays claimable, and the store
+	// transaction is recorded once ever (#1024). Name and note: #1033.
+	gifts: "gifts/erasure.ts",
 	insight_waitlist: "jobs/accountDeletionSteps.ts",
 	intake_responses: "jobs/accountDeletionFinalize.ts",
 	letter_blocks: "letters/erasure.ts",
