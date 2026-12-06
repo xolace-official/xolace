@@ -5,8 +5,11 @@
  *      everything that depends on them (`--filter=...<pkg>`): a backend change
  *      typechecks its clients, which is what guards the Convex contract.
  *   2b. `turbo run lint` only where step 1 doesn't already cover it: a package
- *      whose lint does more than `biome check .` (backend's eslint), or whose
- *      own package.json / biome.json changed. A root config change lints all.
+ *      whose lint script is something else, or whose own package.json, Biome,
+ *      ESLint or tsconfig changed. A root config change lints all.
+ *   2c. ESLint on the changed files of a package whose lint is
+ *      `biome check . && eslint <dirs>` (backend), in place of 2b. CI still
+ *      runs ESLint over the whole package.
  *   3. Test files that sit next to changed source (`foo.ts` -> `foo.test.ts`)
  *      and changed test files, run through the owning package's runner.
  *   4. A warning (never a failure) for changed source files over 200 lines:
@@ -52,6 +55,11 @@ const PACKAGE_LINT_FILES = [
 	"package.json",
 	"biome.json",
 	"biome.jsonc",
+	"eslint.config.js",
+	"eslint.config.mjs",
+	"eslint.config.ts",
+	// Type-aware ESLint rules resolve types through it.
+	"tsconfig.json",
 ] as const;
 
 /** Root files that change how every package builds; they widen to "all". */
@@ -89,6 +97,7 @@ const LONG_FILE_LINES = 200;
 const CI_ONLY = [
 	"typecheck/lint/test of packages not affected by your diff",
 	"`biome check .` over files you did not change (Biome ran on the changed ones)",
+	"ESLint over backend convex files you did not change",
 	"tests that are not siblings of a changed file (full `turbo run test`)",
 	"Convex codegen drift (`convex codegen` + `git diff --exit-code`)",
 	"production builds (next build, expo/EAS, tauri)",
@@ -215,9 +224,19 @@ export interface TestGroup {
 	runner: "bun" | "vitest" | "none";
 }
 
+export interface EslintGroup {
+	/** Package dir; ESLint runs there so its own config applies. */
+	dir: string;
+	/** Changed files relative to `dir`. */
+	files: string[];
+	name: string;
+}
+
 export interface CheckPlan {
 	affectedPackages: string[];
 	biomeFiles: string[];
+	/** ESLint on changed files, for packages whose package-wide lint is skipped. */
+	eslintGroups: EslintGroup[];
 	inertOnly: boolean;
 	/** Run `lint` in every package (a root config or the root Biome config changed). */
 	lintAll: boolean;
@@ -229,14 +248,45 @@ export interface CheckPlan {
 
 /**
  * A package's `lint` adds nothing to Biome-on-changed-files when it is only
- * `biome check .` and nothing changed that affects how its other files lint.
+ * `biome check .` (or that plus ESLint, which step 2c runs on the changed
+ * files) and nothing changed that affects how its other files lint.
  */
 const needsPackageLint = (
 	pkg: WorkspacePackage,
 	changed: ReadonlySet<string>
 ): boolean =>
-	!pkg.biomeOnlyLint ||
+	(!pkg.biomeOnlyLint && pkg.eslintDirs.length === 0) ||
 	PACKAGE_LINT_FILES.some((file) => changed.has(`${pkg.dir}/${file}`));
+
+/**
+ * Changed, existing source files under a package's ESLint dirs. ESLint itself
+ * skips what its config ignores (`convex/_generated`).
+ */
+const eslintFilesOf = (
+	pkg: WorkspacePackage,
+	live: readonly string[]
+): string[] =>
+	live
+		.filter(
+			(file) =>
+				SOURCE_EXTENSIONS.includes(posix.extname(file)) &&
+				pkg.eslintDirs.some((dir) => file.startsWith(`${pkg.dir}/${dir}/`))
+		)
+		.map((file) => file.slice(pkg.dir.length + 1));
+
+const planEslintGroups = (
+	packages: readonly WorkspacePackage[],
+	live: readonly string[],
+	linted: ReadonlySet<string>
+): EslintGroup[] =>
+	packages
+		.filter((pkg) => pkg.eslintDirs.length > 0 && !linted.has(pkg.name))
+		.map((pkg) => ({
+			dir: pkg.dir,
+			files: eslintFilesOf(pkg, live),
+			name: pkg.name,
+		}))
+		.filter((group) => group.files.length > 0);
 
 const ROOT_GROUP = "";
 
@@ -288,12 +338,14 @@ export const planChecks = (
 			}
 		}
 	}
+	const lintAll =
+		runAllPackages || relevant.some((file) => ROOT_BIOME_FILES.has(file));
 	return {
 		affectedPackages: [...affected].sort(),
 		biomeFiles,
+		eslintGroups: lintAll ? [] : planEslintGroups(packages, live, lint),
 		inertOnly: changed.length > 0 && relevant.length === 0,
-		lintAll:
-			runAllPackages || relevant.some((file) => ROOT_BIOME_FILES.has(file)),
+		lintAll,
 		lintPackages: [...lint].sort(),
 		runAllPackages,
 		testGroups: groupTestsByPackage(
@@ -510,6 +562,22 @@ const testCommand = (group: TestGroup): [string, string[]] =>
 		? ["bunx", ["vitest", "run", ...group.files]]
 		: ["bun", ["test", ...group.files.map((file) => `./${file}`)]];
 
+const runEslintGroup = (
+	root: string,
+	group: EslintGroup
+): Promise<StepResult> =>
+	timed(`eslint: ${group.name} (changed files)`, async () => {
+		const { code } = await runCommand(
+			"bunx",
+			["eslint", "--no-warn-ignored", ...group.files],
+			join(root, group.dir)
+		);
+		return {
+			detail: `${group.files.length} file(s)`,
+			status: code === 0 ? "pass" : "fail",
+		};
+	});
+
 const runTestGroup = (root: string, group: TestGroup): Promise<StepResult> => {
 	const name = `tests: ${group.name}`;
 	if (group.runner === "none") {
@@ -543,6 +611,11 @@ const printPlan = (
 	}
 	process.stdout.write(`affected packages: ${packagesLine}\n`);
 	process.stdout.write(`package-wide lint: ${lintScope(plan)}\n`);
+	for (const group of plan.eslintGroups) {
+		process.stdout.write(
+			`eslint (changed files): ${group.name}: ${group.files.join(", ")}\n`
+		);
+	}
 	const tests = plan.testGroups.flatMap((group) =>
 		group.files.map((file) => `${group.dir ? `${group.dir}/` : ""}${file}`)
 	);
@@ -659,6 +732,11 @@ const main = async (): Promise<number> => {
 			? await runTurbo(root, "turbo lint (package-wide)", lintScope(plan), lint)
 			: skip("turbo lint", lintScope(plan))
 	);
+
+	for (const group of plan.eslintGroups) {
+		// biome-ignore lint/performance/noAwaitInLoops: sequential on purpose so lint output does not interleave
+		steps.push(await runEslintGroup(root, group));
+	}
 
 	if (plan.testGroups.length === 0) {
 		steps.push(skip("tests", "no sibling or changed test files"));
