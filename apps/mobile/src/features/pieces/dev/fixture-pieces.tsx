@@ -67,6 +67,7 @@ export function FixturePieces({
 		dismiss,
 		draft: () => Promise.resolve(),
 		listened: ignore,
+		loadMore: ignore,
 		make: () => Promise.resolve(false),
 		makeAgain: (piece) => setWords(makeAgain(NO_WORDS, piece).words),
 		openComposer: ignore,
@@ -91,8 +92,10 @@ export function FixturePieces({
 			value={{
 				actions,
 				state: {
+					canLoadMore: false,
 					care,
 					drafting,
+					loadingMore: false,
 					notice,
 					paused,
 					pieces: shown,

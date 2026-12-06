@@ -1,4 +1,5 @@
 import type { api } from "@xolace/backend/api";
+import type { Id } from "@xolace/backend/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, type ReactNode, use } from "react";
 import type { Playable } from "@/lib/audio/use-playback";
@@ -8,8 +9,10 @@ import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
 import type { CardWords, Words } from "./words-model";
 
-/** One of the maker's pieces on its way or ready, as `pieces.mine` sends it. */
-export type Piece = FunctionReturnType<typeof api.pieces.pieces.mine>[number];
+/** One of the maker's pieces on its way or ready, as `pieces.minePage` sends it. */
+export type Piece = FunctionReturnType<
+	typeof api.pieces.pieces.minePage
+>["page"][number];
 
 /** A card in the composer's thread (`pieces.thread`): a piece, or a failed one's card. */
 type ThreadItem = FunctionReturnType<typeof api.pieces.pieces.thread>[number];
@@ -27,10 +30,15 @@ export type Pieces = {
 	state: {
 		/**
 		 * Newest first, one still being made included; undefined while
-		 * loading. The composer's thread also has failed (#998) and refused
-		 * (#999) cards.
+		 * loading. "Your pieces" holds what has loaded so far; the composer's
+		 * thread also has failed (#998) and refused (#999) cards; the player
+		 * has only its own piece.
 		 */
 		pieces: readonly (Piece | ClearedPiece)[] | undefined;
+		/** "Your pieces" has older pieces it hasn't asked for yet. */
+		canLoadMore: boolean;
+		/** Older pieces are on their way. */
+		loadingMore: boolean;
 		/** What the composer holds, until a piece starts. */
 		words: Words;
 		/** The credit balance; undefined while loading. */
@@ -76,6 +84,8 @@ export type Pieces = {
 		/** "Not right now" on the care sheet: back to the composer, words kept. */
 		closeCare: () => void;
 		openComposer: () => void;
+		/** The end of "Your pieces" is near: the next older pieces. */
+		loadMore: () => void;
 		/** The short line's shorter length (#1002): picked by the maker, never for them. */
 		pickShorter: (lengthS: number) => void;
 		/** The Sections chip (#1001): the sheet over the composer. */
@@ -117,17 +127,22 @@ export function PiecesProvider({
 
 /**
  * The pieces' provider, for where it sits: "Your pieces" (the default), the
- * composer's thread (with failed cards), or the full-screen player's ⋯ menu.
+ * composer's thread (with failed cards), or the full-screen player's ⋯ menu
+ * for the piece it plays (`pieceId`).
  */
 export function PiecesData({
 	place = "list",
+	pieceId,
 	children,
 }: {
 	place?: MenuPlace;
+	pieceId?: Id<"pieces">;
 	children: ReactNode;
 }) {
 	return (
-		<PiecesProvider value={usePieces({ place })}>{children}</PiecesProvider>
+		<PiecesProvider value={usePieces({ pieceId, place })}>
+			{children}
+		</PiecesProvider>
 	);
 }
 

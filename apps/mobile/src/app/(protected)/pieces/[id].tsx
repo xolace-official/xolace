@@ -41,7 +41,7 @@ export default function PieceRoute() {
 			pieceId={pieceId}
 			stepId={stepId as Id<"path_steps"> | undefined}
 		>
-			<PiecesData place="player">
+			<PiecesData pieceId={pieceId} place="player">
 				<WithMenu pieceId={pieceId} />
 			</PiecesData>
 		</PiecePlayerData>

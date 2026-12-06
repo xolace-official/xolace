@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
-import { useAction, useConvex, useMutation, useQuery } from "convex/react";
+import { useAction, useConvex, useMutation } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
@@ -41,6 +41,7 @@ import {
 } from "./pieces-model";
 import { tapTime } from "./server-clock";
 import { useComposerVisit } from "./use-composer-visit";
+import { patchPieces, usePieceList } from "./use-piece-list";
 import { useServerClock } from "./use-server-clock";
 import {
 	draftTarget,
@@ -58,23 +59,28 @@ import {
 } from "./words-store";
 
 /**
- * A maker's pieces (#997): the list, the balance, generate and a ready
- * piece's signed link. The composer (`thread`) also gets failed (#998) and
+ * A maker's pieces (#997): the list (`use-piece-list.ts`), the balance,
+ * generate and a ready piece's signed link. The composer (`thread`) also gets failed (#998) and
  * refused (#999) cards and what clears them, the care sheet (#999),
  * whether staff paused Make (#1003), the lyrics and Draft for me (#1000),
  * and the plan the Sections sheet keeps (#1001). The words live in
  * `words-store.ts`, which the sheet shares, kept on the device until a
  * piece starts from them (#1008). A ready piece's ⋯ menu (#1007) acts from
- * wherever it sits (`place`). Opened from a Kindling twig (#1010), the
+ * wherever it sits (`place`; the player names its piece). Opened from a Kindling twig (#1010), the
  * composer drafts its words from the session's coded mood, links the piece
  * to the twig and goes back to the card once it starts. Only `pieces.*`
  * and the credit balance.
  */
-export function usePieces({ place }: { place: MenuPlace }): Pieces {
+export function usePieces({
+	place,
+	pieceId,
+}: {
+	place: MenuPlace;
+	pieceId?: Id<"pieces">;
+}): Pieces {
 	const thread = place === "thread";
 	const convex = useConvex();
-	const listed = useQuery(api.pieces.pieces.mine, thread ? "skip" : {});
-	const threaded = useQuery(api.pieces.pieces.thread, thread ? {} : "skip");
+	const list = usePieceList(place, pieceId);
 	// One state, whatever paused it (#1003); the server re-checks on every tap.
 	// Asked again when the UTC month turns, and kept while that answer loads.
 	const now = useUtcMonthNow();
@@ -131,7 +137,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	});
 	const shortNow =
 		thread &&
-		!isBusy(threaded) &&
+		!isBusy(list.pieces) &&
 		priceLine(words.lengthS, credits?.total, quoted, paused, reach).kind ===
 			"short";
 	useComposerVisit({
@@ -199,14 +205,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 	).withOptimisticUpdate((store, { pieceId }) => {
 		const played = <T extends { _id: string; isNew?: boolean }>(p: T) =>
 			p._id === pieceId ? { ...p, isNew: false } : p;
-		const list = store.getQuery(api.pieces.pieces.mine, {});
-		if (list) {
-			store.setQuery(api.pieces.pieces.mine, {}, list.map(played));
-		}
-		const cards = store.getQuery(api.pieces.pieces.thread, {});
-		if (cards) {
-			store.setQuery(api.pieces.pieces.thread, {}, cards.map(played));
-		}
+		patchPieces(store, (cards) => cards.map(played));
 	});
 
 	const dismiss: Pieces["actions"]["dismiss"] = (pieceId) => {
@@ -311,6 +310,7 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 					trackFinished(posthog, listen);
 				}
 			},
+			loadMore: list.loadMore,
 			make,
 			makeAgain: (piece) => {
 				menu.makeAgain(piece);
@@ -349,11 +349,13 @@ export function usePieces({ place }: { place: MenuPlace }): Pieces {
 			toggleLyrics: lyricsChip,
 		},
 		state: {
+			canLoadMore: list.canLoadMore,
 			care,
 			drafting,
+			loadingMore: list.loadingMore,
 			notice: line,
 			paused,
-			pieces: thread ? threaded : listed,
+			pieces: list.pieces,
 			quoted,
 			reach,
 			sending,
