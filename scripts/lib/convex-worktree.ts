@@ -403,7 +403,17 @@ const ensureDeployment = (
 		}
 		createDeployment(ctx, expiration);
 	} else {
-		const ref = qualifyRef(request.ref, ctx.scope());
+		const owner = ctx.taken.get(request.ref);
+		if (owner) {
+			// Known locally: refuse before any network call.
+			throw new Error(
+				`${request.ref} is used by another worktree (${owner}); each worktree needs its own`
+			);
+		}
+		const ref = qualifyRef(
+			request.ref,
+			isProjectRelative(request.ref) ? ctx.scope() : undefined
+		);
 		refuse("target", probeDeployment(ctx.root, ref), ctx);
 		runConvex(ctx.root, ["deployment", "select", ref]);
 	}
