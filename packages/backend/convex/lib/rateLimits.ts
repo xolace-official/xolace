@@ -103,6 +103,15 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// General settings feedback — 5 per 24h per profile
 	generalFeedback: { kind: "fixed window", period: DAY, rate: 5 },
 
+	// Recording a gift right after its purchase (#1024): asks RevenueCat's
+	// REST API like a pack claim, with the same room for a few retries.
+	giftPurchaseRecord: {
+		capacity: 5,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
 	// Intake v2's first answer (#708): two model calls and moderation per read.
 	// A first answer, one follow-up and a few "say it again"s fit; past it the
 	// client falls back to the pick-list.

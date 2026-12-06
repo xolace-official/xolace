@@ -1585,6 +1585,42 @@ export default defineSchema({
 		"dayKey",
 	]),
 
+	// A gift (#1022, ADR 0009): credits or a month of Plus a giver bought for
+	// someone else, recorded once per store transaction (#1024) from
+	// RevenueCat's pack webhook or the app's action right after the purchase.
+	// The giver's own balance is never credited. `code` is what the claimer
+	// types or the link carries: single use, never expires. Ids and amounts
+	// only; nothing the giver typed lives here yet (#1026 adds the name and
+	// note).
+	gifts: defineTable({
+		// "K7QX-29PM": 8 of `gifts/code.ts`'s characters, grouped by four.
+		code: v.string(),
+		createdAt: v.number(),
+		// The credits a credit gift gives; absent on a Plus month.
+		credits: v.optional(v.number()),
+		// The webhook event that recorded it; absent when the app's action did.
+		eventId: v.optional(v.string()),
+		// Who bought it. Optional so a deleted giver's unclaimed gifts can
+		// stay claimable without them (#1022, account deletion).
+		giverProfileId: v.optional(v.id("emotional_profiles")),
+		kind: v.union(v.literal("credits"), v.literal("plus_month")),
+		productId: v.string(),
+		source: v.union(v.literal("webhook"), v.literal("claim")),
+		// "unclaimed" until claimed (#1025), cancelled by staff or refunded
+		// (#1030). Only "unclaimed" can be claimed.
+		status: v.union(
+			v.literal("unclaimed"),
+			v.literal("claimed"),
+			v.literal("cancelled"),
+			v.literal("refunded")
+		),
+		// The store's transaction id, as for `credit_pack_grants`.
+		transactionId: v.string(),
+	})
+		.index("by_code", ["code"])
+		.index("by_transactionId", ["transactionId"])
+		.index("by_giverProfileId", ["giverProfileId"]),
+
 	// Which source image a processed WebP was made from, noted by import
 	// compare (convex/imports/imageSources.ts). The browser's encoder makes
 	// different bytes than the scripts' sharp, so a re-dropped source would

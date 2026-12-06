@@ -111,6 +111,20 @@ describe("lib/shared, the values every client bundles", () => {
 			  "EVENT_PROMPT_CARRY_MS": 604800000,
 			  "EXERCISE_MAX_SWAPS": 2,
 			  "FEEDBACK_MAX_CHARS": 1000,
+			  "GIFT_PRODUCTS": {
+			    "xolace_gift_credits_1200": {
+			      "credits": 1200,
+			      "kind": "credits",
+			    },
+			    "xolace_gift_credits_240": {
+			      "credits": 240,
+			      "kind": "credits",
+			    },
+			    "xolace_gift_credits_3600": {
+			      "credits": 3600,
+			      "kind": "credits",
+			    },
+			  },
 			  "GOODWILL_MAX_CREDITS": 3600,
 			  "GOODWILL_REASON_MAX_CHARS": 500,
 			  "INTAKE_MAX_SELECTIONS": 3,

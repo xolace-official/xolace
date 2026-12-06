@@ -196,6 +196,8 @@ import type * as followUps from "../followUps.js";
 import type * as followUps_publicSurface from "../followUps/publicSurface.js";
 import type * as followUps_resolve from "../followUps/resolve.js";
 import type * as followUps_waiting from "../followUps/waiting.js";
+import type * as gifts_code from "../gifts/code.js";
+import type * as gifts_give from "../gifts/give.js";
 import type * as http from "../http.js";
 import type * as imports_apply from "../imports/apply.js";
 import type * as imports_compare from "../imports/compare.js";
@@ -632,6 +634,8 @@ declare const fullApi: ApiFromModules<{
   "followUps/publicSurface": typeof followUps_publicSurface;
   "followUps/resolve": typeof followUps_resolve;
   "followUps/waiting": typeof followUps_waiting;
+  "gifts/code": typeof gifts_code;
+  "gifts/give": typeof gifts_give;
   http: typeof http;
   "imports/apply": typeof imports_apply;
   "imports/compare": typeof imports_compare;

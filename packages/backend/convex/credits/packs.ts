@@ -13,6 +13,8 @@
  * Packs are one product family of `oneTimePurchases.ts` (#1023), which
  * verifies each purchase against RevenueCat's REST API and records it once
  * per transaction; `packProducts` is the pack catalogue and the grant.
+ * Gift products (#1024) reach the same webhook and go to `gifts/give.ts`,
+ * which never credits whoever paid.
  */
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -23,6 +25,7 @@ import {
 	internalQuery,
 	query,
 } from "../_generated/server";
+import { giftProducts } from "../gifts/give";
 import { requireAuth } from "../lib/auth";
 import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
@@ -112,7 +115,10 @@ export const packWebhook = httpAction(async (ctx, request) => {
 		return done();
 	}
 	// Anything else, a TRANSFER included, moves no credits.
-	const outcome = await verifyWebhookPurchase(ctx, body, [packProducts]);
+	const outcome = await verifyWebhookPurchase(ctx, body, [
+		packProducts,
+		giftProducts,
+	]);
 	return outcome === "retry"
 		? new Response(null, { status: UNAVAILABLE })
 		: done();

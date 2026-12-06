@@ -68,6 +68,24 @@ export const CREDIT_PACKS: Readonly<Record<string, number>> = {
 	xolace_credits_1200: 1200, // 20 talk minutes
 	xolace_credits_3600: 3600, // 60 talk minutes
 };
+/** What one gift product gives whoever claims it (#1022, ADR 0009). */
+export type GiftProduct =
+	| { kind: "credits"; credits: number }
+	| { kind: "plus_month" };
+/**
+ * The gift catalogue (#1024): store product id → what its gift gives. Its
+ * own products, never a pack's, so the pack grant can't credit a giver
+ * (ADR 0009); each credit gift is priced like its pack. The server records
+ * only these and the app sells only these. A shipped build keeps its copy:
+ * add gifts freely, but take one out of the store's offering before
+ * removing it here. The Plus month (`xolace_gift_plus_month`) comes with
+ * #1028.
+ */
+export const GIFT_PRODUCTS: Readonly<Record<string, GiftProduct>> = {
+	xolace_gift_credits_240: { credits: 240, kind: "credits" },
+	xolace_gift_credits_1200: { credits: 1200, kind: "credits" },
+	xolace_gift_credits_3600: { credits: 3600, kind: "credits" },
+};
 /**
  * A piece's lengths, in seconds (#982): 30 s, 1, 2 and 3 min, nothing else.
  * The server refuses any other. A shipped build keeps its list: add a length
