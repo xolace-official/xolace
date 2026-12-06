@@ -22,6 +22,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 
 const r2State = vi.hoisted(() => ({
 	bucket: new Map<string, Uint8Array>(),
@@ -131,7 +132,7 @@ describe("a piece that fails (#998)", () => {
 			}),
 		]);
 		expect(await total(user)).toBe(FREE);
-		expect(await user.t.query(api.pieces.pieces.mine, {})).toEqual([]);
+		expect(await yourPieces(user)).toEqual([]);
 		const activity = await user.t.query(api.credits.activity.mine, {});
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});

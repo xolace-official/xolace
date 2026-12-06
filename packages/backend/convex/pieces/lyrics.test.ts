@@ -25,6 +25,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 
 const check = vi.hoisted(() => ({
 	result: { kind: "pass" } as PieceWordsCheck,
@@ -207,7 +208,7 @@ describe("making a piece with lyrics (#1000)", () => {
 			],
 		});
 		expect(await total(user)).toBe(FREE - 200);
-		const [card] = await user.t.query(api.pieces.pieces.mine, {});
+		const [card] = await yourPieces(user);
 		expect(card).toMatchObject({ instrumental: false, state: "ready" });
 	});
 

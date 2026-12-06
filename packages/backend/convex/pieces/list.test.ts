@@ -1,12 +1,11 @@
 // @vitest-environment edge-runtime
 /**
  * "Your pieces" back to the maker's first piece, through
- * `pieces.pieces.{minePage,mine,card}` over rows seeded as generate leaves
+ * `pieces.pieces.{minePage,card}` over rows seeded as generate leaves
  * them. Failure modes: a piece past the newest 50 can't be reached; failed
  * or refused cards are listed, or hide a piece behind them; a page repeats
  * or skips a piece; someone else's pieces are listed; the player's card
- * comes back for someone else's piece or one not ready; `mine` changes
- * under a shipped build.
+ * comes back for someone else's piece or one not ready.
  */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -33,8 +32,8 @@ vi.mock("../revenuecat", () => revenuecatMock(() => false));
 // Wednesday 2026-10-21, noon UTC.
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const MINUTE_MS = 60_000;
-/** What `mine` reads: the newest rows, failed and refused ones counted. */
-const MINE_ROWS = 50;
+/** More cards that didn't come through than any one page asks for. */
+const CLEARED = 50;
 const PAGE = 20;
 
 type State = Doc<"pieces">["state"];
@@ -97,17 +96,12 @@ describe("Your pieces, a page at a time", () => {
 
 		expect(pages.flat()).toEqual([...ids].reverse());
 		expect(pages[0]).toHaveLength(PAGE);
-		// What a shipped build still gets: the newest 50 and no more.
-		const mine = await user.t.query(api.pieces.pieces.mine, {});
-		expect(mine.map((p) => p._id)).toEqual(
-			[...ids].reverse().slice(0, MINE_ROWS)
-		);
 	});
 
 	it("never lists a failed or refused card, and none hides a piece behind it", async () => {
 		const user = await maker();
 		// Ten ready pieces, then fifty cards that didn't come through.
-		const cleared = Array.from({ length: MINE_ROWS }, (_, i) =>
+		const cleared = Array.from({ length: CLEARED }, (_, i) =>
 			i % 2 === 0 ? ("failed" as const) : ("refused" as const)
 		);
 		const ids = await seed(user, [
@@ -118,8 +112,6 @@ describe("Your pieces, a page at a time", () => {
 		const pages = await allPages(user);
 
 		expect(pages.flat()).toEqual(ids.slice(0, 10).reverse());
-		// `mine` loses all ten behind the cards: the bug `minePage` fixes.
-		expect(await user.t.query(api.pieces.pieces.mine, {})).toEqual([]);
 	});
 
 	it("lists one still on its way, and only the maker's own", async () => {

@@ -23,8 +23,8 @@ import {
 	wordTimestampValidator,
 } from "./validators";
 
-/** The most `mine`, the thread and the unseen notices read: the newest. */
-const MINE_LIMIT = 50;
+/** The most the thread and the unseen notices read: the newest. */
+const NEWEST_LIMIT = 50;
 /**
  * One hour, as the library's links: covers a listen and a pause, and the
  * client mints a new link past it (`usePlayback`).
@@ -128,31 +128,7 @@ const newestFirst = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 
 /** The maker's newest pieces, newest first: what the thread and the unseen notices read. */
 export const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
-	newestFirst(ctx, profileId).take(MINE_LIMIT);
-
-/** The cards "Your pieces" lists: one still being made included, never a failed or refused one. */
-const listed = (pieces: PieceRow[]) =>
-	pieces.flatMap((p) =>
-		p.state === "failed" || p.state === "refused" ? [] : [cardOf(p, p.state)]
-	);
-
-/**
- * The maker's newest pieces, for app builds from before `minePage`: only the
- * newest 50 rows, failed and refused ones counted, so older pieces never
- * show.
- *
- * @deprecated Read `minePage`.
- */
-// DEPRECATED(remove-after: app >= first version whose Your pieces reads `minePage`):
-// capped at the newest 50 rows; replaced by the paginated `minePage`.
-export const mine = query({
-	args: {},
-	handler: async (ctx) => {
-		const { profile } = await requireAuth(ctx);
-		return listed(await newestOf(ctx, profile._id));
-	},
-	returns: v.array(pieceCard),
-});
+	newestFirst(ctx, profileId).take(NEWEST_LIMIT);
 
 /**
  * "Your pieces", a page at a time, newest first, back to the maker's first
@@ -165,7 +141,14 @@ export const minePage = query({
 	handler: async (ctx, { paginationOpts }) => {
 		const { profile } = await requireAuth(ctx);
 		const result = await newestFirst(ctx, profile._id).paginate(paginationOpts);
-		return { ...result, page: listed(result.page) };
+		return {
+			...result,
+			page: result.page.flatMap((p) =>
+				p.state === "failed" || p.state === "refused"
+					? []
+					: [cardOf(p, p.state)]
+			),
+		};
 	},
 	returns: paginationResultValidator(pieceCard),
 });
@@ -185,7 +168,7 @@ export const card = query({
 });
 
 /**
- * The composer's thread (#998): `mine`, plus each failed or refused
+ * The composer's thread (#998): the newest pieces, plus each failed or refused
  * piece's card until the maker dismisses it, reuses its words or it
  * expires.
  */

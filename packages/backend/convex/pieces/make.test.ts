@@ -25,6 +25,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 import { PIECE_TAP_MAX_AGE_MS } from "./make";
 
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
@@ -196,7 +197,7 @@ const generate = (
 const makeAll = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-const mine = (user: SeededUser) => user.t.query(api.pieces.pieces.mine, {});
+const mine = yourPieces;
 
 describe("generating a piece (#997)", () => {
 	it("holds the price, makes the piece and charges exactly the price shown", async () => {

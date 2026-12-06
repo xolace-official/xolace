@@ -29,6 +29,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 
 const state = vi.hoisted(() => ({
 	/** ElevenLabs fails the next piece with this. */
@@ -337,7 +338,7 @@ describe("a maker's pieces (#1004)", () => {
 		state.error = undefined;
 		const other = await maker(2, user.root);
 		await make(other);
-		const [newest] = await user.t.query(api.pieces.pieces.mine, {});
+		const [newest] = await yourPieces(user);
 		await user.t.mutation(api.pieces.pieces.rename, {
 			pieceId: newest._id,
 			title: "Rain, Again",

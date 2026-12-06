@@ -24,6 +24,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { yourPieces } from "../test/pieces.helpers";
 import { refusalsOn } from "./refusals";
 
 const check = vi.hoisted(() => ({
@@ -290,7 +291,7 @@ describe("ElevenLabs turning the words away (#999)", () => {
 				state: "refused",
 			},
 		]);
-		expect(await user.t.query(api.pieces.pieces.mine, {})).toEqual([]);
+		expect(await yourPieces(user)).toEqual([]);
 		const activity = await user.t.query(api.credits.activity.mine, {});
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 		expect(await counts(user)).toEqual({ names: 1 });
