@@ -366,6 +366,16 @@ describe("suggestedDescription: a rewritten prompt, as a description (#999)", ()
 		).toBeUndefined();
 	});
 
+	it("keeps a rewrite whose words only hold a short lyric inside them", () => {
+		const relaxing = "A relaxing piano instrumental";
+		const la = { ...sung, lyrics: "la" };
+		expect(suggestedDescription(relaxing, la)).toBe(relaxing);
+		expect(
+			suggestedDescription("A piano piece, singing la la la", la)
+		).toBeUndefined();
+		expect(suggestedDescription(`${relaxing}: la.`, la)).toBeUndefined();
+	});
+
 	it("gives none past the composer's limit, and none when nothing is left", () => {
 		const long = "a".repeat(PIECE_DESCRIPTION_MAX_CHARS + 1);
 		expect(suggestedDescription(long, wordless)).toBeUndefined();

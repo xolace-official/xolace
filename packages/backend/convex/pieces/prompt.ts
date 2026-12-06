@@ -104,12 +104,36 @@ function piecePrompt(ask: PieceAsk) {
 	].join("\n\n");
 }
 
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Whether `line` is in `text` as whole words: "la" is in "la la la" and
+ * not in "relaxing". An end of the line that isn't a letter or digit needs
+ * no gap beside it.
+ */
+function holdsLine(text: string, line: string) {
+	const needsGap = (edge: string, beside: string) =>
+		WORD_CHAR.test(edge) && WORD_CHAR.test(beside);
+	let at = text.indexOf(line);
+	while (at !== -1) {
+		const end = at + line.length;
+		const inWord =
+			needsGap(line[0], text[at - 1] ?? "") ||
+			needsGap(line.at(-1) ?? "", text[end] ?? "");
+		if (!inWord) {
+			return true;
+		}
+		at = text.indexOf(line, at + 1);
+	}
+	return false;
+}
+
 /**
  * ElevenLabs' rewrite of a refused prompt (#999), as a description the
  * composer can take: the prompt it rewrote was the description, Xolace's
  * vocal layer and the lyrics, and Make adds the last two again, so both
- * come back out. None when the maker's lyrics are still in what's left
- * (no layer to cut at), or it is empty or past the description's limit.
+ * come back out. None when a line of the maker's lyrics is still in what's
+ * left (no layer to cut at), or it is empty or past the description's limit.
  */
 export function suggestedDescription(
 	suggestion: string,
@@ -124,7 +148,7 @@ export function suggestedDescription(
 	if (
 		!described ||
 		described.length > PIECE_DESCRIPTION_MAX_CHARS ||
-		lines.some((line) => described.includes(line))
+		lines.some((line) => holdsLine(described, line))
 	) {
 		return;
 	}
