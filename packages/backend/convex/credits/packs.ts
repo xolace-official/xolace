@@ -4,24 +4,23 @@
  * refund of one arrives at the same webhook and takes them back
  * (`refunds.ts`, #969); a TRANSFER moves none.
  *
- * - `packWebhook`: RevenueCat's second webhook integration, for packs only
- *   (the `convex-revenuecat` component at /webhooks/revenuecat handles Plus).
+ * - `packWebhook`: RevenueCat's second webhook integration, for every
+ *   one-time purchase (the `convex-revenuecat` component at
+ *   /webhooks/revenuecat handles Plus).
  * - `claim`: the app calls it right after a purchase, for the caller's own
  *   RevenueCat customer, so the credits needn't wait on the webhook.
  *
- * Both grant only what RevenueCat's REST API lists for that customer
- * (`storePurchases.ts`): an owned one-time purchase of a catalogue product,
- * not a sandbox or Test Store one unless REVENUECAT_PACKS_ALLOW_SANDBOX is
- * "true" (dev and staging). The app user id is the emotional profile id.
+ * Packs are one product family of `oneTimePurchases.ts` (#1023), which
+ * verifies each purchase against RevenueCat's REST API and records it once
+ * per transaction; `packProducts` is the pack catalogue and the grant.
  */
-import { ConvexError, type Infer, v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import {
 	action,
 	httpAction,
 	internalMutation,
 	internalQuery,
-	type MutationCtx,
 	query,
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
@@ -30,14 +29,17 @@ import { ERROR_CODES } from "../lib/shared";
 import { constantTimeEqual } from "../outreach/telegram/botApi";
 import { packCredits } from "./config";
 import { grantPack } from "./credits";
-import { asPackRefund, refundOf } from "./refunds";
 import {
-	customerPurchases,
-	isObject,
-	type StorePurchase,
-	StoreUnavailable,
-	text,
-} from "./storePurchases";
+	asOneTimeRefund,
+	claimVerifiedPurchases,
+	eventOutcomeValidator,
+	type OneTimeProducts,
+	recordEventOnce,
+	recordPurchaseOnce,
+	storeAllowedHere,
+	verifiedPurchaseValidator,
+	verifyWebhookPurchase,
+} from "./oneTimePurchases";
 
 export const PACKS_WEBHOOK_PATH = "/webhooks/revenuecat-packs";
 
@@ -45,50 +47,40 @@ const DONE = 200;
 const UNAUTHORIZED = 401;
 const UNAVAILABLE = 503;
 
-const sandboxAllowed = () =>
-	process.env.REVENUECAT_PACKS_ALLOW_SANDBOX === "true";
-
-/** Sandbox or Test Store, in either API's casing. */
-const isSandbox = (environment: string, store: string) =>
-	environment.toLowerCase() === "sandbox" ||
-	store.toLowerCase() === "test_store";
-
-/** A catalogue pack, and not a sandbox one unless this deployment allows it. */
-const forThisDeployment = (e: {
-	productId: string;
-	environment: string;
-	store: string;
-}) =>
-	packCredits(e.productId) !== undefined &&
-	(sandboxAllowed() || !isSandbox(e.environment, e.store));
-
-/** A listed purchase this deployment may grant. */
-const grantable = (p: StorePurchase) =>
-	p.status === "owned" && forThisDeployment(p);
-
-/** A webhook body's one-time purchase, or null for anything else. */
-function asPackPurchase(body: unknown) {
-	const event = isObject(body) ? body.event : null;
-	if (!isObject(event) || event.type !== "NON_RENEWING_PURCHASE") {
-		return null;
-	}
-	const purchase = {
-		// The last-seen id first, then the first one and every alias.
-		appUserIds: [
-			event.app_user_id,
-			event.original_app_user_id,
-			...(Array.isArray(event.aliases) ? event.aliases : []),
-		].filter((id): id is string => typeof id === "string" && id !== ""),
-		environment: text(event.environment),
-		eventId: text(event.id),
-		productId: text(event.product_id),
-		store: text(event.store),
-		transactionId: text(event.transaction_id),
-	};
-	return purchase.eventId && purchase.productId && purchase.transactionId
-		? purchase
-		: null;
-}
+/**
+ * Credit packs as a one-time product family: a catalogue pack's credits go
+ * to purchased credits, and its grant is kept by transaction for a later
+ * refund (#969).
+ */
+const packProducts: OneTimeProducts<number, { credits: number }> = {
+	catalogue: packCredits,
+	isRecorded: async (ctx, transactionId) =>
+		(await ctx.db
+			.query("credit_pack_grants")
+			.withIndex("by_transactionId", (q) =>
+				q.eq("transactionId", transactionId)
+			)
+			.first()) !== null,
+	onVerified: (ctx, purchase) =>
+		ctx.runMutation(internal.credits.packs.grant, purchase),
+	record: async (ctx, purchase, credits) => {
+		await grantPack(ctx, {
+			credits,
+			productId: purchase.productId,
+			profileId: purchase.profileId,
+			transactionId: purchase.transactionId,
+		});
+		await ctx.db.insert("credit_pack_grants", {
+			credits,
+			emotionalProfileId: purchase.profileId,
+			eventId: purchase.eventId,
+			grantedAt: Date.now(),
+			productId: purchase.productId,
+			source: purchase.source,
+			transactionId: purchase.transactionId,
+		});
+	},
+};
 
 /**
  * RevenueCat's pack webhook. 401 on a missing or wrong Authorization
@@ -107,10 +99,10 @@ export const packWebhook = httpAction(async (ctx, request) => {
 	}
 	const done = () => new Response(null, { status: DONE });
 	const body: unknown = await request.json().catch(() => null);
-	const refund = asPackRefund(body);
+	const refund = asOneTimeRefund(body);
 	if (refund) {
 		// Gated on the grant, not today's catalogue: a retired pack's refund still counts.
-		if (sandboxAllowed() || !isSandbox(refund.environment, refund.store)) {
+		if (storeAllowedHere(refund)) {
 			await ctx.runMutation(internal.credits.refunds.refund, {
 				eventId: refund.eventId,
 				productId: refund.productId,
@@ -120,49 +112,10 @@ export const packWebhook = httpAction(async (ctx, request) => {
 		return done();
 	}
 	// Anything else, a TRANSFER included, moves no credits.
-	const purchase = asPackPurchase(body);
-	if (!(purchase && forThisDeployment(purchase))) {
-		return done();
-	}
-	const { eventId, productId, transactionId } = purchase;
-	if (await ctx.runQuery(internal.credits.packs.eventSeen, { eventId })) {
-		return done();
-	}
-	const profileId = await ctx.runQuery(internal.credits.packs.profileOf, {
-		appUserIds: purchase.appUserIds,
-	});
-	if (!profileId) {
-		return done();
-	}
-	let listed: StorePurchase[];
-	try {
-		listed = await customerPurchases(profileId);
-	} catch (error) {
-		if (error instanceof StoreUnavailable) {
-			console.error("[credits] pack webhook can't verify:", error.message);
-			return new Response(null, { status: UNAVAILABLE });
-		}
-		throw error;
-	}
-	const match = listed.find((p) => p.transactionId === transactionId);
-	if (!match) {
-		return new Response(null, { status: UNAVAILABLE });
-	}
-	if (match.productId !== productId || !grantable(match)) {
-		await ctx.runMutation(internal.credits.packs.recordEvent, {
-			eventId,
-			outcome: "not_grantable",
-		});
-		return done();
-	}
-	await ctx.runMutation(internal.credits.packs.grant, {
-		eventId,
-		productId,
-		profileId,
-		source: "webhook",
-		transactionId,
-	});
-	return done();
+	const outcome = await verifyWebhookPurchase(ctx, body, [packProducts]);
+	return outcome === "retry"
+		? new Response(null, { status: UNAVAILABLE })
+		: done();
 });
 
 /**
@@ -185,17 +138,8 @@ export const claim = action({
 				message: "Too many claims. Try again later.",
 			});
 		}
-		let credits = 0;
-		for (const p of (await customerPurchases(profileId)).filter(grantable)) {
-			const granted = await ctx.runMutation(internal.credits.packs.grant, {
-				productId: p.productId,
-				profileId,
-				source: "claim",
-				transactionId: p.transactionId,
-			});
-			credits += granted.credits;
-		}
-		return { credits };
+		const grants = await claimVerifiedPurchases(ctx, profileId, packProducts);
+		return { credits: grants.reduce((sum, g) => sum + g.credits, 0) };
 	},
 	returns: v.object({ credits: v.number() }),
 });
@@ -239,48 +183,11 @@ export const profileOf = internalQuery({
 	returns: v.union(v.null(), v.id("emotional_profiles")),
 });
 
-const outcomeValidator = v.union(
-	v.literal("granted"),
-	v.literal("already_granted"),
-	v.literal("not_grantable")
-);
-
-const outcomeOf = ({
-	fresh,
-	refunded,
-}: {
-	fresh: boolean;
-	refunded: boolean;
-}): Infer<typeof outcomeValidator> => {
-	if (fresh) {
-		return "granted";
-	}
-	return refunded ? "not_grantable" : "already_granted";
-};
-
-async function recordOnce(
-	ctx: MutationCtx,
-	eventId: string,
-	outcome: Infer<typeof outcomeValidator>
-) {
-	const seen = await ctx.db
-		.query("credit_pack_events")
-		.withIndex("by_eventId", (q) => q.eq("eventId", eventId))
-		.first();
-	if (!seen) {
-		await ctx.db.insert("credit_pack_events", {
-			eventId,
-			outcome,
-			receivedAt: Date.now(),
-		});
-	}
-}
-
 /** Notes a webhook event handled without a grant. */
 export const recordEvent = internalMutation({
-	args: { eventId: v.string(), outcome: outcomeValidator },
+	args: { eventId: v.string(), outcome: eventOutcomeValidator },
 	handler: async (ctx, { eventId, outcome }) => {
-		await recordOnce(ctx, eventId, outcome);
+		await recordEventOnce(ctx, eventId, outcome);
 		return null;
 	},
 	returns: v.null(),
@@ -295,48 +202,10 @@ export const recordEvent = internalMutation({
  * Returns the credits this call granted.
  */
 export const grant = internalMutation({
-	args: {
-		eventId: v.optional(v.string()),
-		productId: v.string(),
-		profileId: v.id("emotional_profiles"),
-		source: v.union(v.literal("webhook"), v.literal("claim")),
-		transactionId: v.string(),
-	},
-	handler: async (ctx, args) => {
-		const credits = packCredits(args.productId);
-		const profile = await ctx.db.get("emotional_profiles", args.profileId);
-		const granted = await ctx.db
-			.query("credit_pack_grants")
-			.withIndex("by_transactionId", (q) =>
-				q.eq("transactionId", args.transactionId)
-			)
-			.first();
-		// Refunded before it was ever granted (#969): never granted after.
-		const refunded = (await refundOf(ctx, args.transactionId)) !== null;
-		const fresh =
-			credits !== undefined && profile !== null && !granted && !refunded;
-		if (fresh) {
-			await grantPack(ctx, {
-				credits,
-				productId: args.productId,
-				profileId: args.profileId,
-				transactionId: args.transactionId,
-			});
-			await ctx.db.insert("credit_pack_grants", {
-				credits,
-				emotionalProfileId: args.profileId,
-				eventId: args.eventId,
-				grantedAt: Date.now(),
-				productId: args.productId,
-				source: args.source,
-				transactionId: args.transactionId,
-			});
-		}
-		if (args.eventId) {
-			await recordOnce(ctx, args.eventId, outcomeOf({ fresh, refunded }));
-		}
-		return { credits: fresh ? credits : 0 };
-	},
+	args: verifiedPurchaseValidator,
+	handler: async (ctx, args) => ({
+		credits: (await recordPurchaseOnce(ctx, packProducts, args)) ?? 0,
+	}),
 	returns: v.object({ credits: v.number() }),
 });
 
