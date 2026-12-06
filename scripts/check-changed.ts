@@ -17,7 +17,8 @@
  *
  * Usage: bun run check:changed [--base <ref>] [--list]
  *   --base  compare against the merge-base with this ref instead. Default: the
- *           first of origin/dev, dev, origin/main, main that exists. Work
+ *           ref in `.xolace/base` (written by `setup:worktree --base`), else
+ *           the first of origin/dev, dev, origin/main, main that exists. Work
  *           branches off dev, and dev runs far ahead of main between releases.
  *   --list  print the plan and exit without running anything.
  */
@@ -29,6 +30,8 @@ import {
 	findRepoRoot,
 	git,
 	listWorkspacePackages,
+	refExists,
+	SAVED_BASE_FILE,
 	type WorkspacePackage,
 } from "./lib/workspace";
 
@@ -412,36 +415,73 @@ export const parseArgs = (
 	return { base, listOnly: argv.includes("--list") };
 };
 
-const refExists = (ref: string, root: string): boolean => {
-	try {
-		git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], root);
-		return true;
-	} catch {
-		return false;
-	}
+/** The ref in `.xolace/base`, if the file has one. */
+export const parseSavedBase = (content: string): string | undefined =>
+	content
+		.split("\n")
+		.map((line) => line.trim())
+		.find(Boolean);
+
+const readSavedBase = (root: string): string | undefined => {
+	const file = join(root, SAVED_BASE_FILE);
+	return existsSync(file)
+		? parseSavedBase(readFileSync(file, "utf8"))
+		: undefined;
 };
 
-/** The ref to diff against: `--base` if given, else the first default that exists. */
+export interface BaseChoice {
+	ref: string;
+	/** Where the ref came from, for the plan line. */
+	source: string;
+	/** Set when `.xolace/base` names a ref that is gone (merged and pruned). */
+	staleSaved?: string;
+}
+
+/**
+ * The ref to diff against: `--base`, else the saved base, else the first
+ * default that exists. A saved base that no longer exists falls back to the
+ * defaults (its branch was merged and pruned), with `staleSaved` set.
+ */
 export const pickBaseRef = (
 	exists: (ref: string) => boolean,
-	requested?: string
-): string => {
-	const candidates = requested ? [requested] : DEFAULT_BASE_CANDIDATES;
-	const ref = candidates.find(exists);
+	requested?: string,
+	saved?: string
+): BaseChoice => {
+	if (requested) {
+		if (!exists(requested)) {
+			throw new Error(`No base ref ${requested}. Pass another --base <ref>.`);
+		}
+		return { ref: requested, source: "--base" };
+	}
+	if (saved && exists(saved)) {
+		return { ref: saved, source: SAVED_BASE_FILE };
+	}
+	const ref = DEFAULT_BASE_CANDIDATES.find(exists);
 	if (!ref) {
 		throw new Error(
-			`No base ref found (tried ${candidates.join(", ")}). Pass --base <ref>.`
+			`No base ref found (tried ${DEFAULT_BASE_CANDIDATES.join(", ")}). Pass --base <ref>.`
 		);
 	}
-	return ref;
+	return saved
+		? { ref, source: "default", staleSaved: saved }
+		: { ref, source: "default" };
 };
 
 const resolveBase = (
 	root: string,
 	requested?: string
-): { ref: string; sha: string } => {
-	const ref = pickBaseRef((candidate) => refExists(candidate, root), requested);
-	return { ref, sha: git(["merge-base", "HEAD", ref], root) };
+): BaseChoice & { sha: string } => {
+	const choice = pickBaseRef(
+		(candidate) => refExists(candidate, root),
+		requested,
+		requested ? undefined : readSavedBase(root)
+	);
+	if (choice.staleSaved) {
+		process.stderr.write(
+			`warning: ${SAVED_BASE_FILE} names ${choice.staleSaved}, which no longer exists; using ${choice.ref}. Reset it with \`bun run setup:worktree --skip-install --base none\`.\n`
+		);
+	}
+	return { ...choice, sha: git(["merge-base", "HEAD", choice.ref], root) };
 };
 
 const splitLines = (text: string): string[] =>
@@ -596,12 +636,12 @@ const runTestGroup = (root: string, group: TestGroup): Promise<StepResult> => {
 };
 
 const printPlan = (
-	base: { ref: string; sha: string },
+	base: { ref: string; sha: string; source: string },
 	changed: string[],
 	plan: CheckPlan
 ) => {
 	process.stdout.write(
-		`base: ${base.sha.slice(0, 12)} (merge-base with ${base.ref})\n`
+		`base: ${base.sha.slice(0, 12)} (merge-base with ${base.ref}, from ${base.source})\n`
 	);
 	process.stdout.write(`changed files: ${changed.length}\n`);
 	process.stdout.write(`biome files: ${plan.biomeFiles.length}\n`);

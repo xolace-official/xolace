@@ -31,7 +31,7 @@ Several people and agents usually work in parallel, each in their own worktree. 
 bun scripts/setup-worktree.ts
 ```
 
-It links your `.env` files, assigns per-worktree dev ports and points the worktree at its own Convex dev deployment, so two worktrees never fight over the same port or backend.
+It links your `.env` files and assigns per-worktree dev ports, so two worktrees never fight over the same port. Add `--convex new` to give the worktree its own Convex dev deployment, so two worktrees never share a backend (flags: the "Worktrees and ports" section of `AGENTS.md`).
 
 ## Branches and commits
 

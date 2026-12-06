@@ -6,6 +6,7 @@ import {
 	isBiomeSupported,
 	isInertPath,
 	parseArgs,
+	parseSavedBase,
 	parseTurboFailures,
 	pickBaseRef,
 	planChecks,
@@ -341,19 +342,21 @@ describe("pickBaseRef", () => {
 			refs.includes(ref);
 
 	test("defaults to dev, preferring origin/dev over the local branch", () => {
-		expect(pickBaseRef(has(["main", "origin/main", "dev", "origin/dev"]))).toBe(
-			"origin/dev"
-		);
-		expect(pickBaseRef(has(["main", "origin/main", "dev"]))).toBe("dev");
+		expect(
+			pickBaseRef(has(["main", "origin/main", "dev", "origin/dev"])).ref
+		).toBe("origin/dev");
+		expect(pickBaseRef(has(["main", "origin/main", "dev"])).ref).toBe("dev");
 	});
 
 	test("falls back to main only when no dev ref exists", () => {
-		expect(pickBaseRef(has(["main", "origin/main"]))).toBe("origin/main");
-		expect(pickBaseRef(has(["main"]))).toBe("main");
+		expect(pickBaseRef(has(["main", "origin/main"])).ref).toBe("origin/main");
+		expect(pickBaseRef(has(["main"])).ref).toBe("main");
 	});
 
 	test("--base wins and is never swapped for a default", () => {
-		expect(pickBaseRef(has(["origin/dev", "v1.2.0"]), "v1.2.0")).toBe("v1.2.0");
+		expect(pickBaseRef(has(["origin/dev", "v1.2.0"]), "v1.2.0").ref).toBe(
+			"v1.2.0"
+		);
 		expect(() => pickBaseRef(has(["origin/dev"]), "nope")).toThrow("nope");
 	});
 
@@ -383,5 +386,33 @@ describe("findLongFiles", () => {
 			{ file: "packages/ui/src/g.tsx", lines: 300 },
 			{ file: "apps/mobile/src/a.tsx", lines: 201 },
 		]);
+	});
+});
+
+describe("saved base", () => {
+	const has = (refs: string[]) => (ref: string) => refs.includes(ref);
+
+	test("parseSavedBase reads the first non-empty line", () => {
+		expect(parseSavedBase("\n  origin/feat/x \n")).toBe("origin/feat/x");
+		expect(parseSavedBase("\n")).toBeUndefined();
+	});
+
+	test("a saved base wins over the defaults, --base wins over both", () => {
+		const refs = has(["origin/dev", "origin/feat/x", "main"]);
+		expect(pickBaseRef(refs, undefined, "origin/feat/x").ref).toBe(
+			"origin/feat/x"
+		);
+		expect(pickBaseRef(refs, "main", "origin/feat/x").ref).toBe("main");
+	});
+
+	test("a saved base that no longer exists falls back to the defaults", () => {
+		expect(pickBaseRef(has(["origin/dev"]), undefined, "gone")).toEqual({
+			ref: "origin/dev",
+			source: "default",
+			staleSaved: "gone",
+		});
+		expect(
+			pickBaseRef(has(["origin/feat/x"]), undefined, "origin/feat/x")
+		).toEqual({ ref: "origin/feat/x", source: ".xolace/base" });
 	});
 });
