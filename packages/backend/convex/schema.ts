@@ -1605,7 +1605,9 @@ export default defineSchema({
 		giverProfileId: v.optional(v.id("emotional_profiles")),
 		kind: v.union(v.literal("credits"), v.literal("plus_month")),
 		productId: v.string(),
-		source: v.union(v.literal("webhook"), v.literal("claim")),
+		// Who recorded it: RevenueCat's webhook, or the giver's app right
+		// after the purchase. Not "claim": that is the recipient's word.
+		source: v.union(v.literal("webhook"), v.literal("app")),
 		// "unclaimed" until claimed (#1025), cancelled by staff or refunded
 		// (#1030). Only "unclaimed" can be claimed.
 		status: v.union(

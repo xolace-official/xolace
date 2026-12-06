@@ -7,49 +7,46 @@ import { useGiveScreen } from "../give-data";
 
 const C = GIFTS_COPY.give.ready;
 
-/** The gift just bought: its code to read out, its link, and ways to send them. */
-export function ReadyCard() {
+/** The gift just bought, or one picked from the list: its code to read out, its link, and ways to send them. */
+export function GiftCard() {
 	const { state, actions } = useGiveScreen();
-	const { ready } = state;
-	if (!ready) {
+	const { card } = state;
+	if (!card) {
 		return null;
 	}
 	return (
 		<SettingsCard className="mb-7 gap-3 px-5 py-5">
 			<View accessibilityLiveRegion="polite" className="gap-1">
 				<AppText variant="headline" weight="semibold">
-					{ready.title}
+					{card.title}
 				</AppText>
 				<AppText className="text-foreground/60" variant="footnote">
-					{ready.line}
+					{card.line}
 				</AppText>
 			</View>
 			<AppText
-				accessibilityLabel={ready.code.split("").join(" ")}
+				accessibilityLabel={card.spokenCode}
 				className="py-1 text-center tracking-[3px]"
 				selectable
 				variant="title"
 				weight="semibold"
 			>
-				{ready.code}
+				{card.code}
 			</AppText>
 			<AppText
 				className="text-center text-foreground/60"
 				selectable
 				variant="footnote"
 			>
-				{ready.link}
+				{card.link}
 			</AppText>
 			<View className="gap-2.5 pt-1">
 				<SheetButton
 					label={C.share}
-					onPress={() => actions.share(ready.id)}
+					onPress={() => actions.share(card.id)}
 					primary
 				/>
-				<SheetButton
-					label={C.copy}
-					onPress={() => actions.copyCode(ready.id)}
-				/>
+				<SheetButton label={C.copy} onPress={() => actions.copyCode(card.id)} />
 			</View>
 		</SettingsCard>
 	);

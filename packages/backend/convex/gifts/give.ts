@@ -24,19 +24,13 @@ import {
 } from "../credits/oneTimePurchases";
 import { requireAuth } from "../lib/auth";
 import { rateLimiter } from "../lib/rateLimits";
-import { ERROR_CODES, GIFT_PRODUCTS, type GiftProduct } from "../lib/shared";
+import { ERROR_CODES, type GiftProduct, giftProductOf } from "../lib/shared";
 import { giftLink, newGiftCode } from "./code";
 
 /** A fresh code clashing with a gift's is all but impossible; a few tries settle it. */
 const CODE_TRIES = 3;
 /** The most gifts the giver's list shows, newest first. */
 const GIVEN_LIMIT = 100;
-
-/** A catalogue gift's product, or undefined for any other product (a pack's included). */
-export const giftOf = (productId: string): GiftProduct | undefined =>
-	Object.hasOwn(GIFT_PRODUCTS, productId)
-		? GIFT_PRODUCTS[productId]
-		: undefined;
 
 const isRecorded = async (ctx: QueryCtx, transactionId: string) =>
 	(await ctx.db
@@ -53,7 +47,7 @@ export const giftProducts: Pick<
 	OneTimeProducts<GiftProduct, boolean>,
 	"catalogue" | "onVerified"
 > = {
-	catalogue: giftOf,
+	catalogue: giftProductOf,
 	onVerified: async (ctx, purchase) => {
 		for (let tried = 0; tried < CODE_TRIES; tried++) {
 			const outcome = await ctx.runMutation(internal.gifts.give.record, {
@@ -75,7 +69,7 @@ const recordingWith = (
 	OneTimeProducts<GiftProduct, boolean>,
 	"catalogue" | "isRecorded" | "record"
 > => ({
-	catalogue: giftOf,
+	catalogue: giftProductOf,
 	isRecorded,
 	record: async (ctx, purchase, product) => {
 		await ctx.db.insert("gifts", {
@@ -86,7 +80,7 @@ const recordingWith = (
 			giverProfileId: purchase.profileId,
 			kind: product.kind,
 			productId: purchase.productId,
-			source: purchase.source,
+			source: purchase.source === "claim" ? "app" : "webhook",
 			status: "unclaimed",
 			transactionId: purchase.transactionId,
 		});
@@ -95,9 +89,11 @@ const recordingWith = (
 
 /**
  * Records a verified gift purchase once per store transaction, as a gift
- * the buyer gives. A transaction recorded already (for anyone), refunded
- * first, not a catalogue gift or whose profile is gone records nothing;
- * "code_taken" when `code` is another gift's, so the caller tries a new one.
+ * the buyer gives. A transaction recorded already (for anyone), not a
+ * catalogue gift or whose profile is gone records nothing; "code_taken"
+ * when `code` is another gift's, so the caller tries a new one. A refund
+ * seen first blocks it only once refunds note gift transactions (#1030):
+ * today `credits/refunds.ts` notes packs only.
  */
 export const record = internalMutation({
 	args: { ...verifiedPurchaseValidator, code: v.string() },

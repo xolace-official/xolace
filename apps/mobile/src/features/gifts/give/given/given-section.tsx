@@ -11,7 +11,7 @@ import { useGiveScreen } from "../give-data";
 
 const C = GIFTS_COPY.give.given;
 
-/** Every gift the user has given, each opening the share sheet with its link again. */
+/** Every gift the user has given; each opens in the card with its code and link again. */
 export function GivenSection() {
 	const { state, actions } = useGiveScreen();
 	const { given } = state;
@@ -33,10 +33,9 @@ export function GivenSection() {
 							key={gift.id}
 							label={gift.title}
 							last={i === given.length - 1}
-							onPress={() => actions.share(gift.id)}
+							onPress={() => actions.show(gift.id)}
 							shrinkValue
 							sub={gift.line}
-							trail="out"
 							value={gift.status}
 						/>
 					))}

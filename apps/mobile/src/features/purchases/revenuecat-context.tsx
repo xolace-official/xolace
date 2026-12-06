@@ -18,6 +18,7 @@ import Purchases, {
 } from "react-native-purchases";
 import { toast } from "@/components/shared/toast";
 import { appConfig } from "@/config/app";
+import { trackGiftPurchase } from "@/lib/gift-analytics";
 import { playAffirmativePress } from "@/lib/haptics";
 import { useAppStore } from "@/store/store";
 import {
@@ -261,10 +262,10 @@ export function RevenueCatProvider({
 
 	const buyGift = useCallback(
 		async (pkg: PurchasesPackage): Promise<PackPurchaseResult> => {
-			const props = { product: pkg.product.identifier };
-			posthog.capture("gift_purchase_started", props);
+			const product = pkg.product.identifier;
+			trackGiftPurchase(posthog, "started", product);
 			const result = await purchasePack(Purchases, appUserId, pkg);
-			posthog.capture(`gift_purchase_${result}`, props);
+			trackGiftPurchase(posthog, result, product);
 			return result;
 		},
 		[posthog, appUserId]

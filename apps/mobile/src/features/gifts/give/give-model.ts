@@ -1,12 +1,12 @@
 import type { api } from "@xolace/backend/api";
-import { GIFT_PRODUCTS } from "@xolace/backend/shared";
+import { giftProductOf } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import type {
 	PurchasesOfferings,
 	PurchasesPackage,
 } from "react-native-purchases";
 import { GIFTS_COPY } from "../copy";
-import type { GiftPurchase } from "./gift-purchase-model";
+import { type GiftPurchase, isBusy } from "./gift-purchase-model";
 
 const C = GIFTS_COPY.give;
 
@@ -37,9 +37,7 @@ export function giftOffersFrom(
 	return packages
 		.flatMap((pkg) => {
 			const id = pkg.product.identifier;
-			const product = Object.hasOwn(GIFT_PRODUCTS, id)
-				? GIFT_PRODUCTS[id]
-				: undefined;
+			const product = giftProductOf(id);
 			return product?.kind === "credits"
 				? [
 						{
@@ -71,12 +69,12 @@ export function offersView(
 	const buying = (id: string) =>
 		purchase.step === "buying" && purchase.productId === id;
 	return {
-		busy: purchase.step === "buying" || purchase.step === "recording",
+		busy: isBusy(purchase),
 		offers: offers.map((o) => ({
 			id: o.id,
 			line: C.offers.line(o.credits),
 			price: buying(o.id) ? C.offers.buying : o.price,
-			title: C.offers.offer(o.credits),
+			title: C.what.credits(o.credits),
 		})),
 	};
 }
@@ -89,35 +87,46 @@ export function statusLine(purchase: GiftPurchase): string | null {
 	return purchase.step === "on-its-way" ? C.status.onItsWay : null;
 }
 
-/** What a gift gives, as its title: "240 credits". */
-const giftTitle = (g: GivenGift) => C.offers.offer(g.credits ?? 0);
+/** What a gift gives, as its title: "240 credits", or a month of Xolace+ (#1028). */
+const giftTitle = (g: Pick<GivenGift, "kind" | "credits">) =>
+	g.kind === "plus_month" ? C.what.plusMonth : C.what.credits(g.credits ?? 0);
 
-export type ReadyView = {
+export type GiftCardView = {
 	id: string;
 	title: string;
 	line: string;
 	code: string;
+	/** The code as a screen reader should say it. */
+	spokenCode: string;
 	link: string;
 };
 
-/** The gift just bought, once it is recorded: its code and link to send. */
-export function readyView(
+/**
+ * The gift the card at the top shows, with its code and link to send: the
+ * one just bought once it is recorded, else one picked from "Gifts you've
+ * given" (`picked`). Null while neither is in the list.
+ */
+export function giftCard(
 	purchase: GiftPurchase,
-	given: readonly GivenGift[] | undefined
-): ReadyView | null {
-	if (purchase.step !== "ready") {
+	picked: string | null,
+	given: readonly GivenGift[] | undefined,
+	formatDay: (ms: number) => string
+): GiftCardView | null {
+	const fresh = purchase.step === "ready";
+	const id = fresh ? purchase.giftId : picked;
+	const g = given?.find((x) => x.id === id);
+	if (!g) {
 		return null;
 	}
-	const g = given?.find((x) => x.id === purchase.giftId);
-	return g
-		? {
-				code: g.code,
-				id: g.id,
-				line: C.ready.line,
-				link: g.link,
-				title: C.ready.title(g.credits ?? 0),
-			}
-		: null;
+	const status = g.claimed ? C.given.claimed : C.given.notClaimed;
+	return {
+		code: g.code,
+		id: g.id,
+		line: fresh ? C.ready.line : C.ready.past(formatDay(g.createdAt), status),
+		link: g.link,
+		spokenCode: C.ready.spokenCode(g.code),
+		title: fresh ? C.ready.title(giftTitle(g)) : giftTitle(g),
+	};
 }
 
 export type GivenRow = {

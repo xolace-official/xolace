@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 import type { GiftPurchase } from "./gift-purchase-model";
 import {
 	type GivenGift,
+	giftCard,
 	giftOffersFrom,
 	givenView,
 	offersView,
-	readyView,
 	statusLine,
 } from "./give-model";
 
@@ -108,7 +108,7 @@ describe("how buying a gift is going", () => {
 		expect(statusLine({ giftId: "g1", step: "ready" })).toBeNull();
 	});
 
-	it("shows the ready gift's code, link and what it gives", () => {
+	it("shows the gift just bought, with its code, link and what it gives", () => {
 		const ready: GiftPurchase = { giftId: "g2", step: "ready" };
 		const given = [
 			gift(),
@@ -119,15 +119,38 @@ describe("how buying a gift is going", () => {
 				link: "https://www.xolaceinc.com/gift/AB2C-3DEF",
 			}),
 		];
-		expect(readyView(ready, given)).toEqual({
+		expect(giftCard(ready, null, given, day)).toEqual({
 			code: "AB2C-3DEF",
 			id: "g2",
 			line: "Send them the link, or read them the code. It never expires.",
 			link: "https://www.xolaceinc.com/gift/AB2C-3DEF",
+			spokenCode: "A B 2 C, 3 D E F",
 			title: "1,200 credits, ready to give",
 		});
-		expect(readyView({ step: "idle" }, given)).toBeNull();
-		expect(readyView(ready, undefined)).toBeNull();
+		expect(giftCard({ step: "idle" }, null, given, day)).toBeNull();
+		expect(giftCard(ready, null, undefined, day)).toBeNull();
+	});
+
+	it("shows a gift given before, picked from the list, until a new one is ready", () => {
+		const given = [gift({ claimed: true })];
+		expect(giftCard({ step: "idle" }, "g1", given, day)).toMatchObject({
+			code: "K7QX-29PM",
+			line: "Bought 2026-12-06 · Claimed",
+			title: "240 credits",
+		});
+		const fresh = gift({ id: "g2" });
+		expect(
+			giftCard({ giftId: "g2", step: "ready" }, "g1", [fresh, ...given], day)
+				?.id
+		).toBe("g2");
+	});
+
+	it("names a Plus month as a month, never as 0 credits", () => {
+		const plus = gift({ credits: undefined, id: "g3", kind: "plus_month" });
+		expect(givenView([plus], day)[0]?.title).toBe("A month of Xolace+");
+		expect(
+			giftCard({ giftId: "g3", step: "ready" }, null, [plus], day)?.title
+		).toBe("A month of Xolace+, ready to give");
 	});
 });
 
@@ -144,7 +167,7 @@ describe("Gifts you've given", () => {
 			expect.objectContaining({ id: "g1", status: "Not claimed yet" }),
 		]);
 		expect(rows[1]?.spoken).toBe(
-			"240 credits, bought 2026-12-06. Code K 7 Q X - 2 9 P M. Not claimed yet. Share its link."
+			"240 credits, bought 2026-12-06. Code K 7 Q X, 2 9 P M. Not claimed yet. Shows its code and link."
 		);
 	});
 });

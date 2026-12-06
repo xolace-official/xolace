@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
-import type { GivenRow, OffersView, ReadyView } from "./give-model";
+import type { GiftCardView, GivenRow, OffersView } from "./give-model";
 import { useGive } from "./use-give";
 
 export type Give = {
@@ -8,13 +8,15 @@ export type Give = {
 		offers: OffersView | null;
 		/** How a bought gift is going until its code shows. */
 		status: string | null;
-		/** The gift just bought, with its code and link. */
-		ready: ReadyView | null;
+		/** The gift just bought, or one picked from the list: its code and link. */
+		card: GiftCardView | null;
 		/** Undefined while the list loads. */
 		given: readonly GivenRow[] | undefined;
 	};
 	actions: {
 		buy: (productId: string) => void;
+		/** Shows a gift given before in the card, with its code and link. */
+		show: (giftId: string) => void;
 		/** Opens the share sheet with a given gift's link and code. */
 		share: (giftId: string) => void;
 		copyCode: (giftId: string) => void;

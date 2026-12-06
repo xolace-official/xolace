@@ -86,6 +86,11 @@ export const GIFT_PRODUCTS: Readonly<Record<string, GiftProduct>> = {
 	xolace_gift_credits_1200: { credits: 1200, kind: "credits" },
 	xolace_gift_credits_3600: { credits: 3600, kind: "credits" },
 };
+/** A catalogue gift's product, or undefined for any other product (a pack's included). */
+export const giftProductOf = (productId: string): GiftProduct | undefined =>
+	Object.hasOwn(GIFT_PRODUCTS, productId)
+		? GIFT_PRODUCTS[productId]
+		: undefined;
 /**
  * A piece's lengths, in seconds (#982): 30 s, 1, 2 and 3 min, nothing else.
  * The server refuses any other. A shipped build keeps its list: add a length

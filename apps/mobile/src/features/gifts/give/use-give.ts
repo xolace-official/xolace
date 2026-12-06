@@ -10,19 +10,21 @@ import {
 	PROCESSING_TIMEOUT_MS,
 } from "@/features/purchases/pack-purchase-model";
 import { useRevenueCat } from "@/features/purchases/revenuecat-context";
+import { trackGiftLinkShared } from "@/lib/gift-analytics";
 import { GIFTS_COPY } from "../copy";
 import { giftPurchase, IDLE, isBusy, isWaiting } from "./gift-purchase-model";
 import type { Give } from "./give-data";
 import {
+	giftCard,
 	giftOffersFrom,
 	givenView,
 	offersView,
-	readyView,
 	statusLine,
 } from "./give-model";
 
 const C = GIFTS_COPY.give;
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const formatDay = (ms: number) => DAY.format(ms);
 
 /**
  * Settings › Give a gift (#1024): the credit gifts for sale, the store
@@ -38,6 +40,7 @@ export function useGive(): Give {
 	const given = useQuery(api.gifts.give.given, {});
 	const [purchase, dispatch] = useReducer(giftPurchase, IDLE);
 	const [tries, setTries] = useState(0);
+	const [picked, setPicked] = useState<string | null>(null);
 	const offers = giftOffersFrom(offerings);
 	const recording = purchase.step === "recording";
 	const waiting = isWaiting(purchase);
@@ -81,6 +84,7 @@ export function useGive(): Give {
 		if (!(offer && given) || isBusy(purchase)) {
 			return;
 		}
+		setPicked(null);
 		dispatch({ known: given.map((g) => g.id), productId, type: "buy" });
 		const result = await buyGift(offer.pkg);
 		if (result !== "bought") {
@@ -108,7 +112,7 @@ export function useGive(): Give {
 			message: C.share(gift.link, gift.code),
 		});
 		if (action === Share.sharedAction) {
-			posthog.capture("gift_link_shared", { kind: gift.kind });
+			trackGiftLinkShared(posthog, gift.kind);
 		}
 	}
 
@@ -124,19 +128,23 @@ export function useGive(): Give {
 	return {
 		actions: {
 			buy: (productId) => {
+				// `buyGift` settles every store outcome itself; nothing is left to tell.
 				buy(productId).catch(() => undefined);
 			},
 			copyCode: (giftId) => {
+				// A clipboard that refuses leaves the code on screen to copy by hand.
 				copyCode(giftId).catch(() => undefined);
 			},
 			share: (giftId) => {
+				// A share sheet that won't open leaves the link on screen.
 				share(giftId).catch(() => undefined);
 			},
+			show: setPicked,
 		},
 		state: {
-			given: given && givenView(given, (ms) => DAY.format(ms)),
+			card: giftCard(purchase, picked, given, formatDay),
+			given: given && givenView(given, formatDay),
 			offers: offersView(given ? offers : [], purchase),
-			ready: readyView(purchase, given),
 			status: statusLine(purchase),
 		},
 	};

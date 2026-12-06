@@ -1,4 +1,4 @@
-import { GIFT_PRODUCTS } from "@xolace/backend/shared";
+import { giftProductOf } from "@xolace/backend/shared";
 
 /**
  * Buying a gift (#1024). The store says bought; the gift is recorded when
@@ -46,19 +46,20 @@ export const isWaiting = (
 ): state is Extract<GiftPurchase, { step: "recording" | "on-its-way" }> =>
 	state.step === "recording" || state.step === "on-its-way";
 
-const isGift = (productId: string) => Object.hasOwn(GIFT_PRODUCTS, productId);
-
 /** The first gift in `gifts` that is new since the purchase began and of the bought product. */
 function arrived(
 	gifts: readonly ListedGift[],
 	productId: string,
 	known: readonly string[]
 ): ListedGift | undefined {
-	const product = GIFT_PRODUCTS[productId];
+	const product = giftProductOf(productId);
+	if (!product) {
+		return undefined;
+	}
 	return gifts.find(
 		(g) =>
 			!known.includes(g.id) &&
-			g.kind === product?.kind &&
+			g.kind === product.kind &&
 			(product.kind !== "credits" || g.credits === product.credits)
 	);
 }
@@ -69,7 +70,7 @@ export function giftPurchase(
 ): GiftPurchase {
 	switch (event.type) {
 		case "buy":
-			return isBusy(state) || !isGift(event.productId)
+			return isBusy(state) || !giftProductOf(event.productId)
 				? state
 				: { known: event.known, productId: event.productId, step: "buying" };
 		case "bought":
