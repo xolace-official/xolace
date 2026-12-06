@@ -42,8 +42,8 @@ const state = vi.hoisted(() => ({
 	shortMs: 0,
 }));
 
-vi.mock("../pieces/provider", async (orig) => ({
-	...(await orig<typeof import("../pieces/provider")>()),
+vi.mock("../ai/pieces/provider", async (orig) => ({
+	...(await orig<typeof import("../ai/pieces/provider")>()),
 	composePiece: async (req: { lengthS: number }) => {
 		if (state.error) {
 			throw state.error;

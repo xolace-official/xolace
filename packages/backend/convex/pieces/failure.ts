@@ -7,10 +7,10 @@
  */
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
+import { PROVIDER_DEADLINE_MS } from "../ai/pieces/provider";
 import { refill, releaseHold } from "../credits/credits";
 import { forgetOnTwig } from "./kindling";
 import { failWithoutStarting } from "./making";
-import { PROVIDER_DEADLINE_MS } from "./provider";
 import { startNext } from "./queue";
 
 /** Storing a few MB of MP3 and settling takes seconds; this is slack. */

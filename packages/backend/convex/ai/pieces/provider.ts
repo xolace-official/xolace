@@ -5,10 +5,15 @@
  * MP3 so E2E never spends ElevenLabs money. One function, `composePiece`;
  * the caller can't tell which answered.
  */
-import { fakeCompose } from "./fakeMusic";
-import { composeBody, PIECE_MODEL_ID, type PieceAsk, planBody } from "./prompt";
-import { PieceRefused, refusalOf } from "./refusal";
-import type { SongMetadata, WordTimestamp } from "./validators";
+import { fakeCompose } from "../../pieces/fakeMusic";
+import {
+	composeBody,
+	PIECE_MODEL_ID,
+	type PieceAsk,
+	planBody,
+} from "../../pieces/prompt";
+import { PieceRefused, refusalOf } from "../../pieces/refusal";
+import type { SongMetadata, WordTimestamp } from "../../pieces/validators";
 
 /** ElevenLabs' default for v2 models, named so a stored MP3's format is known. */
 const OUTPUT_FORMAT = "mp3_48000_192";

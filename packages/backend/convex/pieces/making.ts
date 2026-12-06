@@ -18,6 +18,7 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
+import { composePiece, isTimeout } from "../ai/pieces/provider";
 import { completeHold, refill, releaseHold } from "../credits/credits";
 import {
 	captureFailed,
@@ -28,7 +29,6 @@ import {
 } from "./analytics";
 import { tellMaker } from "./notice";
 import { giveBackPiece } from "./pause";
-import { composePiece, isTimeout } from "./provider";
 import { startNext } from "./queue";
 import { PieceRefused } from "./refusal";
 import { countRefusal } from "./refusals";
