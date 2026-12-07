@@ -375,6 +375,32 @@ describe("a Plus month refunded while it's being granted (#1031)", () => {
 		);
 	});
 
+	it("reads as cancelled to its claimer when it had waited in the queue", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second); // claimed, and waits behind the first
+		let whileRevoking: unknown;
+		rc.onNextGrant(async () => {
+			await refund(giver, "evt_r2", "txn_2");
+			whileRevoking = await plusMonth(recipient, second);
+		});
+
+		// The first month ends and the sweep starts the second from the queue.
+		vi.setSystemTime(oneMonthAfter(NOW) + HOUR_MS);
+		await sweep(recipient);
+		await runAll(recipient);
+
+		// It had an end from the queue, but RevenueCat never confirmed it ran.
+		expect(whileRevoking).toBe("not_started");
+		expect(await plusMonth(recipient, second)).toBe("not_started");
+		expect(await preview(recipient, second)).toEqual(CANCELLED);
+		expect(await claim(recipient, second)).toEqual(CANCELLED);
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+	});
+
 	it("revokes a grant applied whose answer was lost, and stops retrying", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver, "txn_1");
