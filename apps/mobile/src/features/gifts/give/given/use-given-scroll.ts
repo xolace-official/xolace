@@ -11,14 +11,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { givenScrollY } from "./given-scroll-model";
 
 /**
- * Opens the Give screen at "Gifts you've given" when `on` (a tap on "Your
- * gift was claimed", #1032), and keeps it there until the person touches the
- * screen: the sections above load on their own time and push it down, and
- * iOS moves the offset itself once the header's room is set, after the first
- * layout. A tap while the screen is already open turns `on` there: it
- * follows again from where the layout already is.
+ * Opens the Give screen at "Gifts you've given" for a tap on "Your gift was
+ * claimed" (#1032), `tap` being that tap's key, and keeps it there until the
+ * person touches the screen: the sections above load on their own time and
+ * push it down, and iOS moves the offset itself once the header's room is
+ * set, after the first layout. Each new tap, the screen already open or
+ * not, follows again from where the layout already is.
  */
-export function useGivenScroll(on: boolean) {
+export function useGivenScroll(tap: string | undefined) {
+	const on = tap !== undefined;
 	const scroll = useRef<ScrollViewInstance>(null);
 	// iOS draws the content under the header and adds room under it for the
 	// home indicator (`contentInsetAdjustmentBehavior`); Android does neither.
@@ -52,10 +53,10 @@ export function useGivenScroll(on: boolean) {
 		follow();
 	});
 	useEffect(() => {
-		if (on) {
+		if (tap !== undefined) {
 			followAgain();
 		}
-	}, [on]);
+	}, [tap]);
 	return {
 		onSectionLayout: (e: LayoutChangeEvent) => {
 			seen.current.sectionY = e.nativeEvent.layout.y;

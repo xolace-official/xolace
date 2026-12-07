@@ -42,8 +42,28 @@ describe("pending gift", () => {
 		routeKeepingGiftCode(LINK);
 		keepReferrerGift("gift_ABCD2345");
 		expect(takePendingGift()).toEqual({ code: "K7QX-29PM", kind: "claim" });
+		expect(takePendingGift()).toBe(null);
+	});
+
+	it("keeps an install referrer's code when nothing came first", () => {
 		keepReferrerGift("gift_ABCD2345");
 		expect(takePendingGift()).toEqual({ code: "ABCD-2345", kind: "claim" });
+	});
+
+	it("a link that opens its claim sheet now drops an older kept code and the prompt", () => {
+		keepGiftCode("ABCD-2345");
+		notePromptDue();
+		setCanClaim(true);
+		expect(routeKeepingGiftCode(LINK)).toBe("/gift/K7QX-29PM");
+		expect(takePendingGift()).toBe(null);
+	});
+
+	it("a referrer read that lands after a link opened its claim sheet opens nothing", () => {
+		setCanClaim(true);
+		routeKeepingGiftCode(LINK);
+		keepReferrerGift("gift_ABCD2345");
+		expect(takePendingGift()).toBe(null);
+		expect(awaitsReferrer("android")).toBe(false);
 	});
 
 	it("on Android, waits for the install referrer until it's read; never on iOS", () => {

@@ -293,6 +293,29 @@ describe("a failed grant (#1028)", () => {
 		expect(await claimedByGiver(giver)).toBe(true);
 	});
 
+	it("a stopped month claimed again waits behind another month that started meanwhile", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		rc.failGrants(5);
+		await claim(recipient, first);
+		await runGrants(recipient);
+		// RevenueCat is back; a second month starts, since the first's run stopped.
+		await claim(recipient, second);
+		await runGrants(recipient);
+		expect(rc.grants).toHaveLength(1);
+
+		expect(await preview(recipient, first)).toMatchObject({ waiting: true });
+		expect(await claim(recipient, first)).toMatchObject({
+			claimed: true,
+			waiting: true,
+		});
+		await runGrants(recipient);
+		// Never two months at once.
+		expect(rc.grants).toHaveLength(1);
+		expect(await plusMonth(recipient, first)).toBe("waiting");
+	});
+
 	it("grants once when every answer was lost, and the claim again isn't refused as Plus", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver);

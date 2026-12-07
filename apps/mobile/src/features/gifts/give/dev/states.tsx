@@ -19,7 +19,7 @@ function FixtureGive({
 	toGiven,
 }: {
 	state: typeof GIVE_FIRST;
-	toGiven?: boolean;
+	toGiven?: string;
 }) {
 	return (
 		<GiveProvider value={{ actions: GIVE_ACTIONS, state }}>
@@ -39,7 +39,7 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "give-to-given",
 		options: OPTIONS,
-		Screen: () => <FixtureGive state={GIVE_READY} toGiven />,
+		Screen: () => <FixtureGive state={GIVE_READY} toGiven="fixture" />,
 		title: "Give a gift, opened from a claimed gift's push",
 	},
 	{

@@ -1679,7 +1679,13 @@ export default defineSchema({
 		.index("by_giverProfileId", ["giverProfileId"])
 		.index("by_claimerProfileId", ["claimerProfileId"])
 		// The hourly sweep's waiting months (#1029).
-		.index("by_plusGrantState", ["plusGrant.state"]),
+		.index("by_plusGrantState", ["plusGrant.state"])
+		// One claimer's Plus months in one state, by end: what runs, what waits.
+		.index("by_claimer_and_plusGrant", [
+			"claimerProfileId",
+			"plusGrant.state",
+			"plusGrant.endsAt",
+		]),
 
 	// Which source image a processed WebP was made from, noted by import
 	// compare (convex/imports/imageSources.ts). The browser's encoder makes

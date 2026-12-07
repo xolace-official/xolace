@@ -67,7 +67,10 @@ export type TapNavigation =
 				| ReturnType<typeof chatNotificationRoute>
 				| "/(protected)/achievements"
 				| "/(protected)/letters"
-				| { pathname: "/settings/gifts"; params: { show: "given" } }
+				| {
+						pathname: "/settings/gifts";
+						params: { show: "given"; t: string };
+				  }
 				| {
 						pathname: "/pieces/compose";
 						params: PieceNoticeParams;
@@ -158,9 +161,13 @@ export function notificationTapPlan(
 		plan.navigation = { action: "navigate", href: "/(protected)/letters" };
 	} else if (data?.type === GIFT_CLAIMED) {
 		// Give a gift, scrolled to "Gifts you've given", where it says Claimed.
+		// `t` is new on each tap, so a screen already open follows again.
 		plan.navigation = {
 			action: "navigate",
-			href: { params: { show: "given" }, pathname: "/settings/gifts" },
+			href: {
+				params: { show: "given", t: String(tappedAt) },
+				pathname: "/settings/gifts",
+			},
 		};
 	} else if (isPieceNotice(data)) {
 		// The thread, with the piece at the top (#1005); nothing plays by itself.

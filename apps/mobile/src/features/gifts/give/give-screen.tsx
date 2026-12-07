@@ -12,9 +12,10 @@ import { SignSection } from "./sign/sign-section";
 /**
  * Settings › Give a gift (#1024): sign it if they like (#1026), buy credits
  * for someone else, get the code and link, find past gifts again.
- * `toGiven` opens it at "Gifts you've given" (a claimed gift's push, #1032).
+ * `toGiven` opens it at "Gifts you've given" (a claimed gift's push, #1032):
+ * one key per tap, so a second tap scrolls there again.
  */
-export function GiveScreen({ toGiven = false }: { toGiven?: boolean }) {
+export function GiveScreen({ toGiven }: { toGiven?: string }) {
 	const { state, actions } = useGiveScreen();
 	const reduced = useEffectiveReducedMotion();
 	const given = useGivenScroll(toGiven);

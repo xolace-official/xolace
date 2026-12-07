@@ -196,13 +196,21 @@ export async function grantPromotionalEntitlement(
 		);
 	}
 	const base = `/v2/projects/${encodeURIComponent(project)}`;
-	const listed = await get(key, `${base}/entitlements?limit=${PAGE_SIZE}`);
-	const items =
-		isObject(listed) && Array.isArray(listed.items) ? listed.items : [];
-	const entitlement = items.find(
-		(item) => isObject(item) && text(item.lookup_key) === lookupKey
-	);
-	const entitlementId = isObject(entitlement) ? text(entitlement.id) : "";
+	let entitlementId = "";
+	let path: string | null = `${base}/entitlements?limit=${PAGE_SIZE}`;
+	for (let page = 0; path && !entitlementId && page < MAX_PAGES; page++) {
+		const listed = await get(key, path);
+		const items =
+			isObject(listed) && Array.isArray(listed.items) ? listed.items : [];
+		const entitlement = items.find(
+			(item) => isObject(item) && text(item.lookup_key) === lookupKey
+		);
+		entitlementId = isObject(entitlement) ? text(entitlement.id) : "";
+		path =
+			isObject(listed) && typeof listed.next_page === "string"
+				? listed.next_page
+				: null;
+	}
 	if (!entitlementId) {
 		throw new StoreUnavailable(`RevenueCat has no entitlement "${lookupKey}"`);
 	}

@@ -29,6 +29,7 @@ import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES, normalizeGiftCode } from "../lib/shared";
 import { captureGiftEvent } from "./analytics";
 import {
+	giftedMonthRuns,
 	isHeldFor,
 	isStarting,
 	isTrying,
@@ -153,7 +154,11 @@ async function findClaimable(
 /**
  * Whether the caller's Plus month waits (#1029): it does, or claiming it
  * would, since they have Plus or months before it. A month held for them
- * (#1028) never waits: it's already theirs to start.
+ * (#1028) is already theirs to start, whatever RevenueCat says (its own
+ * grant may be why they have Plus), so it waits only behind another gifted
+ * month running: one that started while its run had stopped. It then
+ * waits as a month of its own, starting fresh once that one ends; keeping
+ * its first end would lose it whole by then.
  */
 async function waits(
 	ctx: QueryCtx,
@@ -168,9 +173,9 @@ async function waits(
 		return isWaiting(gift);
 	}
 	const now = Date.now();
-	return (
-		!isHeldFor(gift, profile._id, now) && (await mustWait(ctx, profile, now))
-	);
+	return isHeldFor(gift, profile._id, now)
+		? await giftedMonthRuns(ctx, profile._id, now, gift._id)
+		: await mustWait(ctx, profile, now);
 }
 
 /**

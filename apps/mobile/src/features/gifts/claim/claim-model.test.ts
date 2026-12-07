@@ -153,7 +153,7 @@ describe("claiming a month of Xolace+ (#1028)", () => {
 			step: "claimed",
 		});
 		expect(view({ gift: PLUS, step: "claimed" })).toMatchObject({
-			line: "Xolace+ is on for the next month, from today.",
+			line: "It lasts one calendar month from the day it started.",
 			title: "Your month of Xolace+ is yours",
 		});
 		const stalled = plusMonthStep(starting, "not_started");

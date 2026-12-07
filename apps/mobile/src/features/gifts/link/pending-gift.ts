@@ -56,18 +56,33 @@ export function setCanClaim(value: boolean) {
 	canClaim = value;
 }
 
-/** `+native-intent`: where an incoming link goes, keeping a gift's code for later. */
+/**
+ * `+native-intent`: where an incoming link goes, keeping a gift's code for
+ * later. A gift link that opens its claim sheet now is the newest code too:
+ * an older kept code, the "Have a gift code?" prompt and a referrer read
+ * still under way are dropped, so none opens after it.
+ */
 export function routeKeepingGiftCode(path: string): string {
 	const route = giftLinkRoute(path, canClaim);
 	if (route.keep !== undefined) {
 		keepGiftCode(route.keep);
+	} else if (route.path !== path) {
+		usePendingGift.setState({
+			code: null,
+			promptDue: false,
+			referrerRead: true,
+		});
 	}
 	return route.path;
 }
 
-/** Keeps a code to claim once someone can; a newer code replaces an older one. */
+/**
+ * Keeps a code to claim once someone can; a newer code replaces an older
+ * one. A link or a typed code is newer than Play's install referrer, so the
+ * referrer counts as read: one still being read is dropped when it lands.
+ */
 export function keepGiftCode(code: string) {
-	usePendingGift.setState({ code });
+	usePendingGift.setState({ code, referrerRead: true });
 }
 
 /** Has this install's Play referrer been read yet? */
@@ -82,14 +97,16 @@ export const awaitsReferrer = (os: string) =>
 	os === "android" && referrerUnread();
 
 /**
- * Notes Play's install referrer as read, keeping its gift's code unless a
- * code is already kept (a link or a typed code is the newer intent).
+ * Notes Play's install referrer as read, keeping its gift's code. Ignored
+ * once a link or a typed code came first (the newer intent), even one that
+ * opened its claim sheet straight away and kept nothing.
  */
 export function keepReferrerGift(referrer: string | null) {
-	const code = giftCodeFromReferrer(referrer);
-	const { code: kept } = usePendingGift.getState();
+	if (!referrerUnread()) {
+		return;
+	}
 	usePendingGift.setState({
-		code: kept ?? code ?? null,
+		code: giftCodeFromReferrer(referrer) ?? null,
 		referrerRead: true,
 	});
 }

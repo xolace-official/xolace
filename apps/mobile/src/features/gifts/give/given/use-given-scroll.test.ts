@@ -1,7 +1,7 @@
 /**
  * Opening Give a gift at "Gifts you've given" from the claimed push (#1032).
- * Failure mode: the screen is already open when the push is tapped, the
- * tap turns `on` there, and the page stays where it was.
+ * Failure mode: the screen is already open when the push is tapped (or
+ * tapped again), and the page stays where it was.
  */
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -21,12 +21,12 @@ vi.mock("react-native-safe-area-context", () => ({
 const SECTION_Y = 900;
 
 /** Draws the screen: a viewport over long content, the section far down. */
-function drawn(on: boolean) {
+function drawn(tap: string | undefined) {
 	const scrollTo = vi.fn();
 	const hook = renderHook(
-		(props: { on: boolean }) => useGivenScroll(props.on),
+		(props: { tap: string | undefined }) => useGivenScroll(props.tap),
 		{
-			on,
+			tap,
 		}
 	);
 	const { scrollProps, onSectionLayout } = hook.result();
@@ -43,7 +43,7 @@ function drawn(on: boolean) {
 
 describe("useGivenScroll", () => {
 	it("opens at the section when the push opens the screen", () => {
-		const { hook, scrollTo } = drawn(true);
+		const { hook, scrollTo } = drawn("1");
 		expect(scrollTo).toHaveBeenLastCalledWith({
 			animated: false,
 			y: SECTION_Y,
@@ -52,16 +52,30 @@ describe("useGivenScroll", () => {
 	});
 
 	it("stays put when the screen is opened by hand", () => {
-		const { hook, scrollTo } = drawn(false);
+		const { hook, scrollTo } = drawn(undefined);
 		expect(scrollTo).not.toHaveBeenCalled();
 		hook.unmount();
 	});
 
 	it("scrolls to the section when the push is tapped with the screen already open", () => {
-		const { hook, scrollTo } = drawn(false);
+		const { hook, scrollTo } = drawn(undefined);
 		act(() => hook.result().scrollProps.onTouchStart());
 
-		hook.rerender({ on: true });
+		hook.rerender({ tap: "1" });
+
+		expect(scrollTo).toHaveBeenLastCalledWith({
+			animated: false,
+			y: SECTION_Y,
+		});
+		hook.unmount();
+	});
+
+	it("scrolls to the section again on a second tap, after the person scrolled away", () => {
+		const { hook, scrollTo } = drawn("1");
+		act(() => hook.result().scrollProps.onTouchStart());
+		scrollTo.mockClear();
+
+		hook.rerender({ tap: "2" });
 
 		expect(scrollTo).toHaveBeenLastCalledWith({
 			animated: false,

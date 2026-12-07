@@ -19,7 +19,8 @@ import { type ClaimStep, plusMonthStep, stepOf } from "./claim-step";
  *
  * A month of Xolace+ starts after the claim, once RevenueCat grants it
  * (#1028): the sheet watches how that goes, then reads the customer from
- * RevenueCat again so the app sees Plus without waiting.
+ * RevenueCat again so the app sees Plus without waiting. It reads it again
+ * too when it opens on a month already started.
  */
 export function useClaim(code: string): Claim {
 	const router = useRouter();
@@ -34,9 +35,11 @@ export function useClaim(code: string): Claim {
 		answered.step === "starting" ? { code } : "skip"
 	);
 	const step = plusMonthStep(answered, plusMonth);
-	const started = answered.step === "starting" && step.step === "claimed";
+	// A month of Xolace+ shown as theirs, whether it started while the sheet
+	// watched or before it opened (claimed, then the sheet closed and opened
+	// again): the app's Plus comes from RevenueCat. Never a waiting month.
+	const started = step.step === "claimed" && step.gift.kind === "plus_month";
 
-	// The month has started: the app's Plus comes from RevenueCat.
 	useEffect(() => {
 		if (started) {
 			refreshCustomerInfo().catch(() => undefined);

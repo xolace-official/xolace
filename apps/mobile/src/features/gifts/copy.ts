@@ -29,7 +29,7 @@ export const GIFTS_COPY = {
 			credits: (credits: number) => `${what.credits(credits)} are yours`,
 			line: "They're in your purchased credits and never expire.",
 			plusMonth: "Your month of Xolace+ is yours",
-			plusMonthLine: "Xolace+ is on for the next month, from today.",
+			plusMonthLine: "It lasts one calendar month from the day it started.",
 		},
 		connection: {
 			cantReach: "Can't reach Xolace right now",

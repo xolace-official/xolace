@@ -80,6 +80,8 @@ export function oneMonthAfter(ms: number): number {
 	);
 }
 
+/** Months being granted one claimer's look reads: one at a time, normally. */
+const TRYING_LOOK = 10;
 /** Longer than any action runs: a try this overdue never answered. */
 const OVERDUE_MS = 15 * MINUTE_MS;
 /**
@@ -130,23 +132,54 @@ export const needsStart = (gift: Doc<"gifts">, now: number) => {
 	return !(isStarting(gift) && run) || now > run.nextTryAt + OVERDUE_MS;
 };
 
-/** Every gift `profileId` claimed or holds, credits too. */
-const claimedBy = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
-	ctx.db
-		.query("gifts")
-		.withIndex("by_claimerProfileId", (q) =>
-			q.eq("claimerProfileId", profileId)
-		)
-		.collect();
+type GrantState = NonNullable<Doc<"gifts">["plusGrant"]>["state"];
+
+/**
+ * `profileId`'s Plus months in one state, by end; with `endsAfter`, only
+ * those ending later. Never their credit gifts or other months.
+ */
+const monthsIn = (
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	state: GrantState,
+	endsAfter?: number
+) =>
+	ctx.db.query("gifts").withIndex("by_claimer_and_plusGrant", (q) => {
+		const inState = q
+			.eq("claimerProfileId", profileId)
+			.eq("plusGrant.state", state);
+		return endsAfter === undefined
+			? inState
+			: inState.gt("plusGrant.endsAt", endsAfter);
+	});
 
 /** The months waiting for `profileId`, oldest claim first: the order they start in. */
 async function waitingFor(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
-	return (await claimedBy(ctx, profileId))
+	return (await monthsIn(ctx, profileId, "waiting").collect())
 		.filter(isWaiting)
 		.sort(
 			(a, b) =>
 				claimOrder(a) - claimOrder(b) || a._creationTime - b._creationTime
 		);
+}
+
+/**
+ * Whether `profileId` has a gifted month granted or being granted that
+ * hasn't ended, other than `except`: a new month would run alongside it.
+ */
+export async function giftedMonthRuns(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number,
+	except?: Id<"gifts">
+): Promise<boolean> {
+	for (const state of ["trying", "granted"] as const) {
+		const months = await monthsIn(ctx, profileId, state, now).take(2);
+		if (months.some((gift) => gift._id !== except)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -158,13 +191,10 @@ export async function hasPlusOrGiftedMonth(
 	profile: Doc<"emotional_profiles">,
 	now: number
 ): Promise<boolean> {
-	if (await hasPremium(ctx, profile)) {
-		return true;
-	}
-	return (await claimedBy(ctx, profile._id)).some((gift) => {
-		const run = runOf(gift);
-		return run !== undefined && run.state !== "stopped" && run.endsAt > now;
-	});
+	return (
+		(await hasPremium(ctx, profile)) ||
+		(await giftedMonthRuns(ctx, profile._id, now))
+	);
 }
 
 /**
@@ -285,8 +315,9 @@ export async function startWaitingAfterPlus(
 	if (await hasPremium(ctx, profile)) {
 		return;
 	}
+	const trying = await monthsIn(ctx, profile._id, "trying").take(TRYING_LOOK);
 	// A queued try that never answered: tried again with the same end.
-	for (const gift of await claimedBy(ctx, profile._id)) {
+	for (const gift of trying) {
 		const run = runOf(gift);
 		if (
 			run &&
@@ -296,13 +327,10 @@ export async function startWaitingAfterPlus(
 			return;
 		}
 	}
-	const running = (await claimedBy(ctx, profile._id)).some((gift) => {
-		const run = runOf(gift);
-		return (
-			run?.state === "trying" ||
-			(run?.state === "granted" && run.endsAt > now + ENDING_MS)
-		);
-	});
+	const running =
+		trying.length > 0 ||
+		(await monthsIn(ctx, profile._id, "granted", now + ENDING_MS).first()) !==
+			null;
 	if (!running) {
 		await startOldestWaiting(ctx, profile._id, now);
 	}

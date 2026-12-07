@@ -301,7 +301,10 @@ describe("notificationTapPlan", () => {
 		).toEqual({
 			navigation: {
 				action: "navigate",
-				href: { params: { show: "given" }, pathname: "/settings/gifts" },
+				href: {
+					params: { show: "given", t: "1" },
+					pathname: "/settings/gifts",
+				},
 			},
 		});
 	});
