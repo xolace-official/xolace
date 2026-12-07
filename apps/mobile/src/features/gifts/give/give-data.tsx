@@ -8,14 +8,16 @@ export type Give = {
 		offers: OffersView | null;
 		/** How a bought gift is going until its code shows. */
 		status: string | null;
-		/** The gift just bought, or one picked from the list: its code and link. */
+		/** The gift just bought, once recorded: its code and link. */
 		card: GiftCardView | null;
+		/** The gift opened in the list, shown in place with its link. */
+		picked: GiftCardView | null;
 		/** Undefined while the list loads. */
 		given: readonly GivenRow[] | undefined;
 	};
 	actions: {
 		buy: (productId: string) => void;
-		/** Shows a gift given before in the card, with its code and link. */
+		/** Opens a gift in the list with its link, or closes it if it was open. */
 		show: (giftId: string) => void;
 		/** Opens the share sheet with a given gift's link and code. */
 		share: (giftId: string) => void;

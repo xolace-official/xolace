@@ -139,12 +139,13 @@ export function useGive(): Give {
 				// A share sheet that won't open leaves the link on screen.
 				share(giftId).catch(() => undefined);
 			},
-			show: setPicked,
+			show: (giftId) => setPicked((open) => (open === giftId ? null : giftId)),
 		},
 		state: {
-			card: giftCard(purchase, picked, given, formatDay),
+			card: giftCard(purchase, null, given, formatDay),
 			given: given && givenView(given, formatDay),
 			offers: offersView(given ? offers : [], purchase),
+			picked: giftCard(IDLE, picked, given, formatDay),
 			status: statusLine(purchase),
 		},
 	};

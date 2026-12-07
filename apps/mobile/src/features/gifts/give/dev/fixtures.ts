@@ -56,6 +56,7 @@ export const GIVE_FIRST: Give["state"] = {
 	card: null,
 	given: [],
 	offers: offersView(OFFERS, IDLE),
+	picked: null,
 	status: null,
 };
 
@@ -63,6 +64,7 @@ export const GIVE_READY: Give["state"] = {
 	card: READY,
 	given: GIVEN,
 	offers: offersView(OFFERS, IDLE),
+	picked: null,
 	status: null,
 };
 
@@ -76,6 +78,7 @@ export const GIVE_RECORDING: Give["state"] = {
 	card: null,
 	given: GIVEN.slice(1),
 	offers: offersView(OFFERS, RECORDING),
+	picked: null,
 	status: statusLine(RECORDING),
 };
 
@@ -83,5 +86,6 @@ export const GIVE_LOADING: Give["state"] = {
 	card: null,
 	given: undefined,
 	offers: null,
+	picked: null,
 	status: null,
 };

@@ -7,7 +7,7 @@ import { useGiveScreen } from "../give-data";
 
 const C = GIFTS_COPY.give.ready;
 
-/** The gift just bought, or one picked from the list: its code to read out, its link, and ways to send them. */
+/** The gift just bought: its code to read out, its link, and ways to send them. */
 export function GiftCard() {
 	const { state, actions } = useGiveScreen();
 	const { card } = state;
