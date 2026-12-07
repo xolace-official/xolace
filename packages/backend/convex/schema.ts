@@ -1585,6 +1585,69 @@ export default defineSchema({
 		"dayKey",
 	]),
 
+	// A gift's name and note that passed the letters check before payment
+	// (#1026), as a hash of the words, never the words: signing a gift
+	// takes only words a row here vouches for, and uses the row up. Deleted
+	// at `expiresAt`, and with the giver's account.
+	gift_signature_checks: defineTable({
+		// When they passed: they sign only a gift recorded since.
+		checkedAt: v.number(),
+		expiresAt: v.number(),
+		hash: v.string(),
+		profileId: v.id("emotional_profiles"),
+	}).index("by_profileId_and_hash", ["profileId", "hash"]),
+
+	// A gift (#1022, ADR 0009): credits or a month of Plus a giver bought for
+	// someone else, recorded once per store transaction (#1024) from
+	// RevenueCat's pack webhook or the app's action right after the purchase.
+	// The giver's own balance is never credited. `code` is what the claimer
+	// types or the link carries: single use, never expires. Ids and amounts
+	// only; nothing the giver typed lives here yet (#1026 adds the name and
+	// note).
+	gifts: defineTable({
+		// When it was claimed (#1025). Admin and refunds only: the giver
+		// never sees it.
+		claimedAt: v.optional(v.number()),
+		// Who claimed it (#1025). Never shown to the giver. Stripped when the
+		// claimer's account is deleted; the gift stays claimed.
+		claimerProfileId: v.optional(v.id("emotional_profiles")),
+		// "K7QX-29PM": 8 of `lib/shared.ts`'s `GIFT_CODE_ALPHABET`, grouped by four.
+		code: v.string(),
+		createdAt: v.number(),
+		// The credits a credit gift gives; absent on a Plus month.
+		credits: v.optional(v.number()),
+		// The webhook event that recorded it; absent when the app's action did.
+		eventId: v.optional(v.string()),
+		// Who bought it. Optional so a deleted giver's unclaimed gifts can
+		// stay claimable without them (#1022, account deletion).
+		giverProfileId: v.optional(v.id("emotional_profiles")),
+		kind: v.union(v.literal("credits"), v.literal("plus_month")),
+		// The giver's typed name and note (#1026), both optional and set
+		// together once, only after they passed the check
+		// (`gift_signature_checks`); never changed after. Shown to whoever
+		// holds the code. Erased with the giver's account.
+		name: v.optional(v.string()),
+		note: v.optional(v.string()),
+		productId: v.string(),
+		// Who recorded it: RevenueCat's webhook, or the giver's app right
+		// after the purchase. Not "claim": that is the recipient's word.
+		source: v.union(v.literal("webhook"), v.literal("app")),
+		// "unclaimed" until claimed (#1025), cancelled by staff or refunded
+		// (#1030). Only "unclaimed" can be claimed.
+		status: v.union(
+			v.literal("unclaimed"),
+			v.literal("claimed"),
+			v.literal("cancelled"),
+			v.literal("refunded")
+		),
+		// The store's transaction id, as for `credit_pack_grants`.
+		transactionId: v.string(),
+	})
+		.index("by_code", ["code"])
+		.index("by_transactionId", ["transactionId"])
+		.index("by_giverProfileId", ["giverProfileId"])
+		.index("by_claimerProfileId", ["claimerProfileId"]),
+
 	// Which source image a processed WebP was made from, noted by import
 	// compare (convex/imports/imageSources.ts). The browser's encoder makes
 	// different bytes than the scripts' sharp, so a re-dropped source would

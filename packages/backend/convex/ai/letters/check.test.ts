@@ -25,6 +25,7 @@ describe("parseLetterCheckResponse", () => {
 		).toEqual({
 			crisisMention: "none",
 			fixable: null,
+			flagged: [],
 			hostile: false,
 			language: "en",
 		});
@@ -73,6 +74,7 @@ describe("parseLetterCheckResponse", () => {
 			})
 		);
 		expect(verdict?.fixable).toBe("selling");
+		expect(verdict?.flagged).toEqual(["selling", "medical", "off_topic"]);
 	});
 
 	const { medical: _medical, ...missingMedical } = FLAGS_OFF;

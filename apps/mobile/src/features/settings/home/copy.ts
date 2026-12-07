@@ -37,7 +37,9 @@ export const HOME_COPY = {
 	rows: {
 		account: "Account",
 		appearance: "Appearance",
+		claimGift: "Claim a gift",
 		follow: "Follow & Support",
+		gifts: "Give a gift",
 		mirror: "Mirror",
 		notifications: "Notifications",
 		privacy: "Privacy & Data",
@@ -56,7 +58,9 @@ export const HOME_COPY = {
 export const HOME_ICONS = {
 	account: { android: "account_circle", ios: "person.crop.circle" },
 	appearance: { android: "contrast", ios: "circle.lefthalf.filled" },
+	claimGift: { android: "featured_seasonal_and_gifts", ios: "giftcard" },
 	follow: { android: "favorite", ios: "heart" },
+	gifts: { android: "redeem", ios: "gift" },
 	mirror: { android: "format_quote", ios: "quote.bubble" },
 	notifications: { android: "notifications", ios: "bell" },
 	plus: { android: "auto_awesome", ios: "sparkles" },

@@ -40,6 +40,8 @@ export type Stage = "pre" | "play" | "close";
  * streak quick action (#954).
  */
 const OPENED_FROM = {
+	// The care sheet over a gift's note that read as a crisis (#1026).
+	gift: { alone: true },
 	kindling: { alone: false },
 	letter: { alone: true },
 	piece: { alone: true },
@@ -121,7 +123,7 @@ export function closeLabel(from: SitFrom, stage: Stage): string {
 	if (stage === "pre" && from === "letter") {
 		return COPY.backToLetter;
 	}
-	if (stage === "pre" && from === "piece") {
+	if (stage === "pre" && (from === "piece" || from === "gift")) {
 		return COPY.backToWords;
 	}
 	return COPY.leave;

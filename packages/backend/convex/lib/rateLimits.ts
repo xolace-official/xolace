@@ -103,6 +103,47 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// General settings feedback — 5 per 24h per profile
 	generalFeedback: { kind: "fixed window", period: DAY, rate: 5 },
 
+	// Looking up or claiming a gift by its code (#1025), right or wrong, so
+	// codes can't be guessed: 31^8 codes at 10 tries an hour per person.
+	// Seeing a gift and claiming it is two tries, so a few gifts at once fit.
+	giftClaim: { capacity: 10, kind: "token bucket", period: HOUR, rate: 10 },
+
+	// ...then in one backstop every visitor shares, for guessing spread over
+	// many addresses or a leaked secret: at 1,000 an hour among 31^8 codes,
+	// even with 10,000 gifts unclaimed the first lucky guess takes about ten
+	// years. Past it, the page still shows the code and the store buttons.
+	giftLookup: { capacity: 300, kind: "token bucket", period: HOUR, rate: 1000 },
+
+	// The public gift page's lookup (#1037), called only by the website with
+	// the visitor's address: each visitor's looks count in their own bucket
+	// first, right or wrong, before the code is read. Room to open a gift,
+	// refresh it, and mistype a code a few times.
+	giftLookupVisitor: {
+		capacity: 10,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
+	// Recording a gift right after its purchase (#1024): asks RevenueCat's
+	// REST API like a pack claim, with the same room for a few retries.
+	giftPurchaseRecord: {
+		capacity: 5,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
+	// Checking a gift's name and note before payment (#1026): two model
+	// calls each, like a letter's check. Room to edit a refused note a few
+	// times, not to use the check as a free classifier.
+	giftSignatureCheck: {
+		capacity: 10,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
 	// Intake v2's first answer (#708): two model calls and moderation per read.
 	// A first answer, one follow-up and a few "say it again"s fit; past it the
 	// client falls back to the pick-list.

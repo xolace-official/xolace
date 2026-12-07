@@ -4,6 +4,7 @@ import { comingBackScreens } from "@/features/coming-back/screens";
 import { connectScreens } from "@/features/connect/screens";
 import { exploreScreens } from "@/features/explore/screens";
 import { feedbackScreens } from "@/features/feedback/screens";
+import { giftsScreens } from "@/features/gifts/screens";
 import { kindlingScreens } from "@/features/kindling/screens";
 import { lanternScreens } from "@/features/lantern/screens";
 import { lettersScreens } from "@/features/letters/screens";
@@ -29,6 +30,7 @@ export const ROOT_SCREENS: readonly RootScreen[] = [
 	...connectScreens,
 	...exploreScreens,
 	...feedbackScreens,
+	...giftsScreens,
 	...kindlingScreens,
 	...lanternScreens,
 	...lettersScreens,

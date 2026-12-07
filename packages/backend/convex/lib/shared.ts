@@ -1,4 +1,14 @@
 export const ERROR_CODES = {
+	/** A gift someone already claimed (#1025). */
+	giftAlreadyClaimed: "gift_already_claimed",
+	/** A gift staff cancelled or its giver was refunded for (#1025, #1030, #1034). */
+	giftCancelled: "gift_cancelled",
+	/** No gift has this code, or what was typed can't be one (#1025). */
+	giftCodeUnknown: "gift_code_unknown",
+	/** The caller gave this gift: a gift is for someone else (#1025). */
+	giftOwn: "gift_own",
+	/** A gift's name or note over its limit (#1026). */
+	giftSignatureTooLong: "gift_signature_too_long",
 	invalidPieceTitle: "invalid_piece_title",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
@@ -68,6 +78,82 @@ export const CREDIT_PACKS: Readonly<Record<string, number>> = {
 	xolace_credits_1200: 1200, // 20 talk minutes
 	xolace_credits_3600: 3600, // 60 talk minutes
 };
+/** What one gift product gives whoever claims it (#1022, ADR 0009). */
+export type GiftProduct =
+	| { kind: "credits"; credits: number }
+	| { kind: "plus_month" };
+/**
+ * The gift catalogue (#1024): store product id → what its gift gives. Its
+ * own products, never a pack's, so the pack grant can't credit a giver
+ * (ADR 0009); each credit gift is priced like its pack. The server records
+ * only these and the app sells only these. A shipped build keeps its copy:
+ * add gifts freely, but take one out of the store's offering before
+ * removing it here. The Plus month (`xolace_gift_plus_month`) comes with
+ * #1028.
+ */
+export const GIFT_PRODUCTS: Readonly<Record<string, GiftProduct>> = {
+	xolace_gift_credits_240: { credits: 240, kind: "credits" },
+	xolace_gift_credits_1200: { credits: 1200, kind: "credits" },
+	xolace_gift_credits_3600: { credits: 3600, kind: "credits" },
+};
+/** A catalogue gift's product, or undefined for any other product (a pack's included). */
+export const giftProductOf = (productId: string): GiftProduct | undefined =>
+	Object.hasOwn(GIFT_PRODUCTS, productId)
+		? GIFT_PRODUCTS[productId]
+		: undefined;
+/**
+ * A gift code's characters (#1024): 8 digits and 23 letters, none mistaken
+ * for another when read or typed (no 0/O, no 1/I/L). A shipped build keeps
+ * its copy to check what's typed: never take a character out.
+ */
+export const GIFT_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/** A gift code's length, and its groups for reading out: "K7QX-29PM". */
+export const GIFT_CODE_LENGTH = 8;
+export const GIFT_CODE_GROUP = 4;
+/** Separators people type in a code, or a keyboard swaps in: spaces, dashes, dots. */
+const GIFT_CODE_SEPARATORS = /[\s\-\u2010-\u2015.]/g;
+const GIFT_CODE_SHAPE = new RegExp(
+	`^[${GIFT_CODE_ALPHABET}]{${GIFT_CODE_LENGTH}}$`
+);
+/**
+ * A gift code as typed, in its stored form ("k7qx 29pm" → "K7QX-29PM"), or
+ * undefined when it can't be one. Case, spaces and the dash don't matter.
+ * Look-alikes aren't mapped: no code holds 0, O, 1, I or L, so a code
+ * typed with one is mistyped whichever was meant.
+ */
+export function normalizeGiftCode(typed: string): string | undefined {
+	const bare = typed.replace(GIFT_CODE_SEPARATORS, "").toUpperCase();
+	if (!GIFT_CODE_SHAPE.test(bare)) {
+		return;
+	}
+	return `${bare.slice(0, GIFT_CODE_GROUP)}-${bare.slice(GIFT_CODE_GROUP)}`;
+}
+/**
+ * The longest name and note a giver may sign a gift with (#1026), in UTF-16
+ * units as a text field counts them, after trimming. The server refuses
+ * longer. A shipped build keeps its copy: may only grow.
+ */
+export const GIFT_NAME_MAX_CHARS = 40;
+export const GIFT_NOTE_MAX_CHARS = 200;
+/** The name and note a giver signs a gift with (#1026); either may be absent. */
+export type GiftSignature = { name?: string; note?: string };
+/**
+ * A gift's signature as typed, trimmed, with an empty name or note left
+ * out; undefined when a part is longer than its limit.
+ */
+export function giftSignatureOf(
+	typed: GiftSignature
+): GiftSignature | undefined {
+	const name = typed.name?.trim() ?? "";
+	const note = typed.note?.trim() ?? "";
+	if (name.length > GIFT_NAME_MAX_CHARS || note.length > GIFT_NOTE_MAX_CHARS) {
+		return;
+	}
+	return { ...(name && { name }), ...(note && { note }) };
+}
+/** Whether a signature says anything: a name, a note or both. */
+export const isSigned = (signature: GiftSignature): boolean =>
+	Boolean(signature.name || signature.note);
 /**
  * A piece's lengths, in seconds (#982): 30 s, 1, 2 and 3 min, nothing else.
  * The server refuses any other. A shipped build keeps its list: add a length

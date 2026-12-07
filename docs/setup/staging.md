@@ -152,6 +152,7 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `REVENUECAT_SECRET_KEY` | v2 secret key (`customer_information:purchases:read` and `project_configuration:products:read`): verifies a pack purchase before granting it | The project's v2 secret key |
 | `REVENUECAT_PROJECT_ID` | The RevenueCat project that key belongs to | The project id |
 | `REVENUECAT_PACKS_ALLOW_SANDBOX` | `true` grants sandbox and Test Store pack purchases | `true` on staging and dev; never set on prod |
+| `GIFT_LOOKUP_SECRET` | Bearer secret the website's gift page sends to `POST /gifts/lookup` (#1037). Unset rejects every lookup | New random value; the website deployment pointed at staging must send the same |
 | `R2_ACCESS_KEY_ID` | Cloudflare R2 (audio tracks) | Dev bucket OK |
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 | Dev bucket OK |
 | `R2_ENDPOINT` | Cloudflare R2 | Dev bucket OK |

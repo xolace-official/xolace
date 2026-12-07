@@ -3,6 +3,11 @@ import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { drainCreditRecords } from "../credits/erasure";
+import {
+	drainGiftSignatureChecks,
+	drainGiftsClaimed,
+	drainGiftsGiven,
+} from "../gifts/erasure";
 import { drainLettersForDeletion } from "../letters/erasure";
 import { drainPromptStates } from "../monthlyEvents/prompt";
 import {
@@ -160,6 +165,12 @@ export const purgeUser = internalMutation({
 			// Pack grants and refunds lose their owner, goodwill grants go,
 			// once no hold is open to pay a refund still owed.
 			drainCreditRecords,
+			// Gifts given stay claimable, without their giver (#1024); gifts
+			// claimed stay claimed, without their claimer (#1025). The giver's
+			// name and note go, and their passed checks (#1026).
+			drainGiftsGiven,
+			drainGiftsClaimed,
+			drainGiftSignatureChecks,
 		];
 
 		let hasMore = false;

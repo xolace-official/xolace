@@ -39,6 +39,7 @@ const MAX_MOVEMENTS = 1000;
  * don't know as an adjustment.
  */
 const movementKind = v.union(
+	v.literal("gift"),
 	v.literal("goodwill"),
 	v.literal("other"),
 	v.literal("pack"),
@@ -52,6 +53,7 @@ const movementKind = v.union(
 type MovementKind = Infer<typeof movementKind>;
 
 const KIND_OF_REASON: Record<string, MovementKind> = {
+	[REASON.gift]: "gift",
 	[REASON.goodwill]: "goodwill",
 	[REASON.monthly]: "refill",
 	[REASON.pack]: "pack",

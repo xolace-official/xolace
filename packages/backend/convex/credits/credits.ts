@@ -51,6 +51,8 @@ import { recordTalkUsage } from "./usage";
  * value: the ledger keeps what was written.
  */
 export const REASON = {
+	/** A credit gift someone else bought, claimed by its code (#1025). */
+	gift: "gift",
 	goodwill: "goodwill",
 	monthly: "monthly allotment",
 	pack: "credit pack",
@@ -857,6 +859,30 @@ async function collectOwedRefunds(
 			takenBack: refund.takenBack + taken,
 		});
 	}
+}
+
+/**
+ * Grants a claimed credit gift's credits to the claimer's purchased credits
+ * (#1025), the bucket packs fill: they never expire and are spent after
+ * allotted credits. Once per gift: the key is the gift, so a retry grants
+ * nothing more.
+ */
+export async function grantGift(
+	ctx: MutationCtx,
+	gift: {
+		profileId: ProfileId;
+		credits: number;
+		giftId: Id<"gifts">;
+		productId: string;
+	}
+) {
+	await purchasedLedger.grant(ctx, {
+		amount: gift.credits,
+		key: `gift:${gift.giftId}`,
+		owner: gift.profileId,
+		reason: REASON.gift,
+		reference: gift.productId,
+	});
 }
 
 /**

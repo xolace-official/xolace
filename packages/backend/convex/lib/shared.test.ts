@@ -6,6 +6,9 @@ import {
 	DICTATION_BIT_RATE,
 	DICTATION_MAX_TAKE_MS,
 	ERROR_CODES,
+	GIFT_NAME_MAX_CHARS,
+	GIFT_NOTE_MAX_CHARS,
+	giftSignatureOf,
 	hasSpokenContent,
 	isStreakMilestone,
 	isVoiceSlug,
@@ -101,6 +104,11 @@ describe("lib/shared, the values every client bundles", () => {
 			  "DICTATION_MAX_TAKE_MS": 180000,
 			  "DISPLAY_NAME_MAX_CODE_POINTS": 30,
 			  "ERROR_CODES": {
+			    "giftAlreadyClaimed": "gift_already_claimed",
+			    "giftCancelled": "gift_cancelled",
+			    "giftCodeUnknown": "gift_code_unknown",
+			    "giftOwn": "gift_own",
+			    "giftSignatureTooLong": "gift_signature_too_long",
 			    "invalidPieceTitle": "invalid_piece_title",
 			    "rateLimited": "rate_limited",
 			    "reflectionRateLimited": "reflection_rate_limited",
@@ -111,6 +119,25 @@ describe("lib/shared, the values every client bundles", () => {
 			  "EVENT_PROMPT_CARRY_MS": 604800000,
 			  "EXERCISE_MAX_SWAPS": 2,
 			  "FEEDBACK_MAX_CHARS": 1000,
+			  "GIFT_CODE_ALPHABET": "23456789ABCDEFGHJKMNPQRSTUVWXYZ",
+			  "GIFT_CODE_GROUP": 4,
+			  "GIFT_CODE_LENGTH": 8,
+			  "GIFT_NAME_MAX_CHARS": 40,
+			  "GIFT_NOTE_MAX_CHARS": 200,
+			  "GIFT_PRODUCTS": {
+			    "xolace_gift_credits_1200": {
+			      "credits": 1200,
+			      "kind": "credits",
+			    },
+			    "xolace_gift_credits_240": {
+			      "credits": 240,
+			      "kind": "credits",
+			    },
+			    "xolace_gift_credits_3600": {
+			      "credits": 3600,
+			      "kind": "credits",
+			    },
+			  },
 			  "GOODWILL_MAX_CREDITS": 3600,
 			  "GOODWILL_REASON_MAX_CHARS": 500,
 			  "INTAKE_MAX_SELECTIONS": 3,
@@ -226,5 +253,31 @@ describe("lib/shared, the values every client bundles", () => {
 		expect(hasSpokenContent("ok")).toBe(true);
 		expect(hasSpokenContent("はい")).toBe(true);
 		expect(hasSpokenContent("3")).toBe(true);
+	});
+});
+
+describe("giftSignatureOf (#1026)", () => {
+	it("trims each part and leaves an empty one out", () => {
+		expect(giftSignatureOf({ name: "  Kofi ", note: "\n Hi \n" })).toEqual({
+			name: "Kofi",
+			note: "Hi",
+		});
+		expect(giftSignatureOf({ name: " ", note: "" })).toEqual({});
+		expect(giftSignatureOf({})).toEqual({});
+	});
+
+	it("refuses a part over its limit, counted after trimming", () => {
+		const longest = {
+			name: "n".repeat(GIFT_NAME_MAX_CHARS),
+			note: ` ${"a".repeat(GIFT_NOTE_MAX_CHARS)} `,
+		};
+		expect(giftSignatureOf(longest)).toEqual({
+			name: longest.name,
+			note: "a".repeat(GIFT_NOTE_MAX_CHARS),
+		});
+		expect(giftSignatureOf({ name: `${longest.name}n` })).toBeUndefined();
+		expect(
+			giftSignatureOf({ note: "a".repeat(GIFT_NOTE_MAX_CHARS + 1) })
+		).toBeUndefined();
 	});
 });

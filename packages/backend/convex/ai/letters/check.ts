@@ -32,6 +32,13 @@ export type LetterVerdict = {
 	 * prompt's JSON keys are the category names.
 	 */
 	fixable: FixableCategory | null;
+	/**
+	 * Every fixable category flagged, in `FIXABLE_CATEGORIES` order, so a
+	 * caller that refuses only some (a gift's note, #1026) still sees the
+	 * first one it refuses. Absent on verdicts built before it existed: read
+	 * `fixable` then.
+	 */
+	flagged?: readonly FixableCategory[];
 	/** ISO 639-1, lowercase; `"und"` when the model couldn't say. */
 	language: string;
 	/** See {@link CRISIS_MENTIONS}. */
@@ -162,9 +169,11 @@ export function parseLetterCheckResponse(raw: string): LetterVerdict | null {
 	if (!crisisMention) {
 		return null;
 	}
+	const flagged = FIXABLE_CATEGORIES.filter((c) => fields[c] === true);
 	return {
 		crisisMention,
-		fixable: FIXABLE_CATEGORIES.find((c) => fields[c] === true) ?? null,
+		fixable: flagged[0] ?? null,
+		flagged,
 		hostile: fields.hostile,
 		language,
 	};

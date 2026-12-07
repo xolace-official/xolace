@@ -1,13 +1,13 @@
 /**
  * Refunded credit packs (#969). RevenueCat sends a store refund of a
  * one-time purchase to the pack webhook as a CANCELLATION ("A subscription or
- * non-renewing purchase was canceled or refunded", its webhook docs);
- * `transaction_id` is the store transaction the grant was keyed by. A pack
- * can't be unsubscribed, so every CANCELLATION of one is a refund or a
- * revocation (CUSTOMER_SUPPORT for a store or support refund; Google's
- * DEVELOPER_INITIATED; Apple's UNKNOWN) except the reasons only a
- * subscription can have. A subscription's own cancellation never matches a
- * pack grant, so it changes nothing.
+ * non-renewing purchase was canceled or refunded", its webhook docs), which
+ * `oneTimePurchases.asOneTimeRefund` reads; `transaction_id` is the store
+ * transaction the grant was keyed by. A pack can't be unsubscribed, so every
+ * CANCELLATION of one is a refund or a revocation (CUSTOMER_SUPPORT for a
+ * store or support refund; Google's DEVELOPER_INITIATED; Apple's UNKNOWN)
+ * except the reasons only a subscription can have. A subscription's own
+ * cancellation never matches a pack grant, so it changes nothing.
  *
  * The refund takes the pack's credits back from whoever it was granted to,
  * not whoever the event names (a TRANSFER may have moved the purchase since),
@@ -28,42 +28,9 @@ import {
 } from "../_generated/server";
 import { packCredits } from "./config";
 import { takeBackPack } from "./credits";
-import { isObject, text } from "./storePurchases";
 
 /** Refunded packs, each once granted, that flag a profile for admin. */
 const REFUNDS_TO_FLAG = 2;
-
-/** `cancel_reason`s only a subscription can have: never a pack refund. */
-const SUBSCRIPTION_ONLY_REASONS = new Set([
-	"UNSUBSCRIBE",
-	"COMMITMENT_UNSUBSCRIBE",
-	"BILLING_ERROR",
-	"PRICE_INCREASE",
-	"SUBSCRIPTION_PAUSED",
-]);
-
-/** A webhook body's refund of a one-time purchase, or null for anything else. */
-export function asPackRefund(body: unknown) {
-	const event = isObject(body) ? body.event : null;
-	if (
-		!isObject(event) ||
-		event.type !== "CANCELLATION" ||
-		SUBSCRIPTION_ONLY_REASONS.has(text(event.cancel_reason))
-	) {
-		return null;
-	}
-	const refund = {
-		environment: text(event.environment),
-		eventId: text(event.id),
-		productId: text(event.product_id),
-		store: text(event.store),
-		transactionId:
-			text(event.transaction_id) || text(event.original_transaction_id),
-	};
-	return refund.eventId && refund.productId && refund.transactionId
-		? refund
-		: null;
-}
 
 /** The refund recorded for a store transaction, if any. */
 export const refundOf = (ctx: QueryCtx, transactionId: string) =>

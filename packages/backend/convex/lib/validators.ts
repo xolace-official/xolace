@@ -186,7 +186,10 @@ export const escalationSourceValidator = v.union(
 	v.literal("letter"),
 	// A piece's words read as a crisis at generate (#999): no piece was made.
 	// No sessionId, and never the words.
-	v.literal("piece")
+	v.literal("piece"),
+	// A gift's name or note read as a crisis before payment (#1026): it
+	// wasn't signed. No sessionId, and never the words.
+	v.literal("gift")
 );
 
 export const actionTakenValidator = v.union(

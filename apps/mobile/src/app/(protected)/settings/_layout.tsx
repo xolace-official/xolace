@@ -18,6 +18,8 @@ const ACCOUNT_OPTIONS = { title: "Account" };
 const FOLLOW_OPTIONS = { title: "Follow & Support" };
 const WIDGET_OPTIONS = { title: "Widget" };
 const PLUS_CREDITS_OPTIONS = { title: "Plus & credits" };
+const GIFTS_OPTIONS = { title: "Give a gift" };
+const CLAIM_GIFT_OPTIONS = { title: "Claim a gift" };
 const REACH_OPTIONS = {
 	presentation: "pageSheet",
 	title: "Reach me on…",
@@ -75,6 +77,8 @@ export default function SettingsLayout() {
 			<Stack.Screen name="follow" options={FOLLOW_OPTIONS} />
 			<Stack.Screen name="widget" options={WIDGET_OPTIONS} />
 			<Stack.Screen name="plus-credits" options={PLUS_CREDITS_OPTIONS} />
+			<Stack.Screen name="gifts" options={GIFTS_OPTIONS} />
+			<Stack.Screen name="claim-gift" options={CLAIM_GIFT_OPTIONS} />
 		</Stack>
 	);
 }

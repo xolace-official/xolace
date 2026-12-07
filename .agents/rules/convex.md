@@ -64,6 +64,9 @@ against prod.
   through a runtime import. Type imports are fine: Metro drops them.
 - A refusal the client reacts to is a `ConvexError({ code, message })` with a code
   from `ERROR_CODES`. A plain `Error` reaches a production client as "Server Error".
+  One exception: a refusal that must keep a rate-limit try it counted (a wrong
+  guess at a gift code, `gifts/claim.ts`) is returned as `{ ok: false, code }`,
+  since a throw rolls the count back.
 
 ## AI
 
@@ -75,5 +78,7 @@ Memory as input instead of calling a model to re-derive them. Changes under
 
 `convex-test` on the edge-runtime vitest environment, beside the code. Security suite
 expectations: one user can't read/modify another's data (`withIdentity`), anonymous
-HTTP calls get 401, `api.admin.*` rejects non-admins, quota/idempotent mutations
-survive concurrent calls (`Promise.allSettled`).
+HTTP calls get 401 (except the website's public reads, which answer only their
+allow-listed fields: `library/preview.ts`), `api.admin.*` rejects
+non-admins, quota/idempotent mutations survive concurrent calls
+(`Promise.allSettled`).

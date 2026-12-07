@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { chatCompletions } from "./ai/talk/chatCompletions";
 import { PACKS_WEBHOOK_PATH, packWebhook } from "./credits/packs";
+import { GIFT_LOOKUP_PATH, giftLookup } from "./gifts/lookup";
 import { lanternPreview, PREVIEW_PATH } from "./library/preview";
 import {
 	EMAIL_LINK_PATH_PREFIX,
@@ -89,6 +90,17 @@ http.route({
 	handler: lanternPreview,
 	method: "GET",
 	path: PREVIEW_PATH,
+});
+
+// The gift page at xolaceinc.com/gift/<code> (#1037), read server-side by
+// the website with no one signed in: what the gift gives, its signature and
+// whether it can still be claimed. The code goes in a POST body, out of
+// request logs. Checks the GIFT_LOOKUP_SECRET bearer itself; limited per
+// visitor, then by a shared backstop.
+http.route({
+	handler: giftLookup,
+	method: "POST",
+	path: GIFT_LOOKUP_PATH,
 });
 
 // RevenueCat's second webhook integration, for credit packs only (#968):
