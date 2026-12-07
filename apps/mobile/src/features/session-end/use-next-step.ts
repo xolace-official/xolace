@@ -69,13 +69,11 @@ export function useNextStep(
 		sessionId && status === "free" ? { sessionId } : "skip"
 	);
 	const upsell = useHeld(sessionId === null || isPlus ? null : upsellLive);
-	const unlockRead =
-		session === undefined
-			? undefined
-			: session?.domainUnlock && session.domainUnlock.seenAt === undefined
-				? session.domainUnlock.domains
-				: null;
-	const unlock = useHeld(unlockRead);
+	const unseenUnlock =
+		session?.domainUnlock && session.domainUnlock.seenAt === undefined
+			? session.domainUnlock.domains
+			: null;
+	const unlock = useHeld(session === undefined ? undefined : unseenUnlock);
 
 	const allowed =
 		context != null &&
