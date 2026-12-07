@@ -18,6 +18,7 @@ export type UsageRow = FunctionReturnType<
 
 /** What each activity entry is, worded as the app words it (#970). */
 export const KIND_LABEL: Record<ActivityKind, string> = {
+	gift: "Gift claimed",
 	goodwill: "Goodwill",
 	other: "Adjustment",
 	pack: "Credit pack",
