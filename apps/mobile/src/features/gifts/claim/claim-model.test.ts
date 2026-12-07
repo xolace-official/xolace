@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-	type ClaimStep,
-	claimView,
-	enteredCode,
-	plusMonthStep,
-	stepOf,
-} from "./claim-model";
+import { claimView, enteredCode } from "./claim-model";
+import { type ClaimStep, plusMonthStep, stepOf } from "./claim-step";
 
 const CREDITS = { credits: 240, kind: "credits" } as const;
+const PLUS = { kind: "plus_month" } as const;
 
 describe("a code as typed (#1025)", () => {
 	it("takes any case, spacing or dash", () => {
@@ -135,7 +131,6 @@ describe("a signed gift on the claim sheet (#1026)", () => {
 });
 
 describe("claiming a month of Xolace+ (#1028)", () => {
-	const PLUS = { kind: "plus_month" } as const;
 	const starting: ClaimStep = { gift: PLUS, step: "starting" };
 
 	it("waits while Xolace+ starts, its button busy", () => {
@@ -171,11 +166,35 @@ describe("claiming a month of Xolace+ (#1028)", () => {
 		const found: ClaimStep = { gift: PLUS, step: "found" };
 		expect(plusMonthStep(found, "started")).toBe(found);
 	});
+});
 
-	it("tells someone who already has Xolace+ to claim it later", () => {
-		expect(view({ code: "gift_plus_active", step: "refused" })).toMatchObject({
-			primary: { action: "close" },
-			title: "You already have Xolace+",
+describe("a month of Xolace+ for someone who has it (#1029)", () => {
+	it("says before claiming that it will wait for their Xolace+ to end", () => {
+		const found = stepOf({
+			claimed: false,
+			gift: PLUS,
+			ok: true,
+			waiting: true,
+		});
+		expect(found).toEqual({ gift: PLUS, step: "found", waits: true });
+		expect(view(found)).toMatchObject({
+			line: "Someone gave you a month of Xolace+. It starts once the Xolace+ you have now ends, so none of it is lost.",
+			primary: { action: "claim", label: "Claim gift" },
+		});
+	});
+
+	it("says it's theirs and waiting once claimed", () => {
+		const waiting = stepOf({
+			claimed: true,
+			gift: PLUS,
+			ok: true,
+			waiting: true,
+		});
+		expect(waiting).toEqual({ gift: PLUS, step: "waiting" });
+		expect(view(waiting)).toMatchObject({
+			line: "It starts once the Xolace+ you have now ends. Plus & credits shows it waiting.",
+			primary: { action: "close", label: "Done" },
+			title: "Your month of Xolace+ is waiting",
 		});
 	});
 });

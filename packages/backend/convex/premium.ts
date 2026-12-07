@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, query } from "./_generated/server";
 import { hasInsights } from "./compounding/insightStore";
 import { applyPlusChange } from "./credits/credits";
+import { startWaitingAfterPlus } from "./gifts/plusMonth";
 import { requireAuth } from "./lib/auth";
 import { hasPremium, PLUS_ENTITLEMENT_ID } from "./lib/premium";
 import { queueKindling } from "./paths/settingUp";
@@ -154,8 +155,11 @@ export const onEntitlementActivated = internalMutation({
 
 /**
  * Fired when the component marks an entitlement inactive (expiration,
- * refund, cancellation past expiry). Server-side PostHog signal, and
- * allotted credits clamped to the free allotment (#966).
+ * refund, cancellation past expiry). Server-side PostHog signal, allotted
+ * credits clamped to the free allotment (#966), and the next gifted Plus
+ * month waiting for this Plus to end started (#1029). Plus that simply runs
+ * out doesn't fire this (RevenueCat's webhook lands after the end, when the
+ * component already counts it inactive): an hourly sweep starts those.
  */
 export const onEntitlementDeactivated = internalMutation({
 	args: {
@@ -185,8 +189,12 @@ export const onEntitlementDeactivated = internalMutation({
 			},
 		});
 		const profileId = ctx.db.normalizeId("emotional_profiles", args.appUserId);
-		if (profileId && (await ctx.db.get("emotional_profiles", profileId))) {
-			await applyPlusChange(ctx, profileId, "ended", Date.now());
+		const profile = profileId
+			? await ctx.db.get("emotional_profiles", profileId)
+			: null;
+		if (profile) {
+			await applyPlusChange(ctx, profile._id, "ended", Date.now());
+			await startWaitingAfterPlus(ctx, profile, Date.now());
 		}
 	},
 });

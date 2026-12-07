@@ -87,6 +87,16 @@ export const PLUS_CREDITS_COPY = {
 		},
 		restoring: "Restoring…",
 		title: "Xolace+",
+		/** Gifted months of Xolace+ waiting for this one to end (#1029). */
+		waiting: {
+			after: (day: string) => `after ${day}`,
+			line: (count: number, when: string) =>
+				count > 1 ? `The first starts ${when}` : `Starts ${when}`,
+			soon: "soon",
+			title: (count: number) =>
+				count > 1 ? `${count} Xolace+ months waiting` : "Xolace+ month waiting",
+			whenEnds: "when your current Xolace+ ends",
+		},
 	},
 	title: "Plus & credits",
 } as const;
@@ -95,4 +105,5 @@ export const PLUS_CREDITS_ICONS = {
 	manage: { android: "settings", ios: "gearshape" },
 	plus: { android: "auto_awesome", ios: "sparkles" },
 	restore: { android: "restore", ios: "arrow.counterclockwise" },
+	waiting: { android: "redeem", ios: "gift" },
 } as const satisfies Record<string, IconName>;

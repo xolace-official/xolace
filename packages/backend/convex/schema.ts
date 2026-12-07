@@ -1634,18 +1634,25 @@ export default defineSchema({
 		// retry failed, until that claimer tries again. `endsAt` is fixed per
 		// run of tries, so a retried grant matches the first (RevenueCat
 		// ignores a grant ending within 2 h of another) and can't stack.
+		// "waiting" (#1029): claimed by someone who had Plus, so the month
+		// waits, in `claimedAt` order, until their Plus ends; the
+		// entitlement-deactivated hook then starts it as a run of tries
+		// ("trying", the gift already "claimed"), its end fixed from then.
 		plusGrant: v.optional(
-			v.object({
-				attempts: v.number(),
-				endsAt: v.number(),
-				/** When the current try is due: a claim restarts a try long overdue. */
-				nextTryAt: v.number(),
-				state: v.union(
-					v.literal("trying"),
-					v.literal("granted"),
-					v.literal("stopped")
-				),
-			})
+			v.union(
+				v.object({
+					attempts: v.number(),
+					endsAt: v.number(),
+					/** When the current try is due: a claim restarts a try long overdue. */
+					nextTryAt: v.number(),
+					state: v.union(
+						v.literal("trying"),
+						v.literal("granted"),
+						v.literal("stopped")
+					),
+				}),
+				v.object({ state: v.literal("waiting") })
+			)
 		),
 		productId: v.string(),
 		// Who recorded it: RevenueCat's webhook, or the giver's app right
@@ -1665,7 +1672,9 @@ export default defineSchema({
 		.index("by_code", ["code"])
 		.index("by_transactionId", ["transactionId"])
 		.index("by_giverProfileId", ["giverProfileId"])
-		.index("by_claimerProfileId", ["claimerProfileId"]),
+		.index("by_claimerProfileId", ["claimerProfileId"])
+		// The hourly sweep's waiting months (#1029).
+		.index("by_plusGrantState", ["plusGrant.state"]),
 
 	// Which source image a processed WebP was made from, noted by import
 	// compare (convex/imports/imageSources.ts). The browser's encoder makes

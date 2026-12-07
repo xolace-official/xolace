@@ -60,6 +60,9 @@ export const GIFTS_COPY = {
 			plusMonthFrom: (name: string) => `${name} gave you a month of Xolace+.`,
 			/** How a screen reader introduces the giver's note. */
 			spokenNote: (note: string) => `Their note: ${note}`,
+			/** Claimed by someone who has Xolace+, the month waits (#1029). */
+			waits:
+				"It starts once the Xolace+ you have now ends, so none of it is lost.",
 		},
 		looking: "Opening your gift…",
 		refused: {
@@ -79,11 +82,6 @@ export const GIFTS_COPY = {
 				line: "Gifts are for someone else. Send them its link or code.",
 				title: "This is a gift you gave",
 			},
-			/** #1029 will save the month for when their Xolace+ ends. */
-			[ERROR_CODES.giftPlusActive]: {
-				line: "Keep the code, and claim this month once your Xolace+ ends. It never expires.",
-				title: "You already have Xolace+",
-			},
 			other: {
 				line: "Ask whoever sent it to check it.",
 				title: "This gift can't be claimed",
@@ -99,6 +97,11 @@ export const GIFTS_COPY = {
 		},
 		/** A month of Xolace+ while RevenueCat grants it (#1028). */
 		starting: "Starting your month of Xolace+…",
+		/** Claimed by someone who has Xolace+: it waits for that to end (#1029). */
+		waiting: {
+			line: "It starts once the Xolace+ you have now ends. Plus & credits shows it waiting.",
+			title: "Your month of Xolace+ is waiting",
+		},
 		what,
 	},
 	give: {
@@ -127,7 +130,7 @@ export const GIFTS_COPY = {
 				"Credits arrive as purchased credits, which never expire. What you hold doesn't change.",
 			/** The footnote while a month of Xolace+ is for sale too. */
 			footnotePlusMonth:
-				"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it. What you hold doesn't change.",
+				"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it, or once the Xolace+ they have ends. What you hold doesn't change.",
 			line: (credits: number) => creditsBuy(credits),
 			plusMonthLine: "Starts when they claim it",
 			title: "Choose a gift",

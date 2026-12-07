@@ -2,7 +2,8 @@ import { ScrollView } from "react-native";
 import type { DevState } from "@/dev/dev-state";
 import type { Reach } from "@/lib/connection/connection-model";
 import { ClaimProvider } from "../claim-data";
-import { type ClaimStep, claimView } from "../claim-model";
+import { claimView } from "../claim-model";
+import type { ClaimStep } from "../claim-step";
 import { ClaimSheet } from "../sheet/claim-sheet";
 
 const GIFT = { credits: 1200, kind: "credits" } as const;
@@ -88,10 +89,18 @@ export const devStates: readonly DevState[] = [
 		title: "Claim a month of Xolace+, claimed",
 	},
 	{
-		id: "claim-plus-active",
+		id: "claim-plus-waits",
 		options: OPTIONS,
-		Screen: () => <FixtureClaim step={refused("gift_plus_active")} />,
+		Screen: () => (
+			<FixtureClaim step={{ gift: PLUS, step: "found", waits: true }} />
+		),
 		title: "Claim a month of Xolace+ while having Xolace+",
+	},
+	{
+		id: "claim-plus-waiting",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "waiting" }} />,
+		title: "Claim a month of Xolace+, waiting",
 	},
 	{
 		id: "claim-unknown",

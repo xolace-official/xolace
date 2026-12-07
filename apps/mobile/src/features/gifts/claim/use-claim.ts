@@ -6,12 +6,8 @@ import { useRevenueCat } from "@/features/purchases/revenuecat-context";
 import { useReach } from "@/lib/connection/use-connection";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import type { Claim } from "./claim-data";
-import {
-	type ClaimStep,
-	claimView,
-	plusMonthStep,
-	stepOf,
-} from "./claim-model";
+import { claimView } from "./claim-model";
+import { type ClaimStep, plusMonthStep, stepOf } from "./claim-step";
 
 /**
  * The claim sheet for one code (#1025): looks the gift up once Xolace can
@@ -80,7 +76,11 @@ export function useClaim(code: string): Claim {
 		) {
 			return;
 		}
-		setAnswered({ gift: step.gift, step: "claiming" });
+		setAnswered({
+			gift: step.gift,
+			step: "claiming",
+			...(step.step === "found" && step.waits && { waits: true }),
+		});
 		try {
 			setAnswered(stepOf(await claimGift({ code })));
 		} catch {

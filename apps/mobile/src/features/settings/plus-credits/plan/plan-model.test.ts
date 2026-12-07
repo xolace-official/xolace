@@ -231,3 +231,43 @@ describe("planView: the Xolace+ section (#970)", () => {
 		});
 	});
 });
+
+describe("planView: gifted months of Xolace+ waiting (#1029)", () => {
+	const ENDING = {
+		period: null,
+		price: null,
+		renewsOn: "2027-01-07",
+		willRenew: false,
+	};
+
+	it("shows nothing when none waits", () => {
+		expect(planView("plus", ENDING, 0)).not.toHaveProperty("waiting");
+		expect(planView("free", null, 0)).not.toHaveProperty("waiting");
+	});
+
+	it("says when a waiting month starts: after Xolace+ ends", () => {
+		expect(planView("plus", ENDING, 1)).toMatchObject({
+			waiting: {
+				line: "Starts after 7 January 2027",
+				title: "Xolace+ month waiting",
+			},
+		});
+		expect(planView("plus", { ...ENDING, willRenew: true }, 2)).toMatchObject({
+			waiting: {
+				line: "The first starts when your current Xolace+ ends",
+				title: "2 Xolace+ months waiting",
+			},
+		});
+	});
+
+	it("says it starts soon in the gap after Xolace+ ended", () => {
+		expect(planView("free", null, 1)).toMatchObject({
+			kind: "free",
+			waiting: { line: "Starts soon", title: "Xolace+ month waiting" },
+		});
+	});
+
+	it("shows nothing while Plus status loads", () => {
+		expect(planView("loading", null, 1)).toEqual({ kind: "loading" });
+	});
+});

@@ -15,9 +15,18 @@
  * earlier try was applied after all. A try that never answered (its action
  * died) is started again by the next claim once it's long overdue.
  *
- * Someone who already has Plus, or a gifted month running, is refused for
- * now (`gift_plus_active`) and the gift stays claimable: #1029 saves the
- * month to start when their Plus ends.
+ * Someone who already has Plus, a gifted month running, or months already
+ * waiting saves the month instead (#1029): it's theirs at once ("claimed",
+ * so the giver sees it arrived) and waits in claim order. Once nothing runs
+ * (no Plus, no month being granted or unended), the oldest waiting month
+ * starts as a run of tries like the above, its end a month from then. Only
+ * one month runs at a time. Two things start it: the entitlement-
+ * deactivated hook, at once, when Plus ends early (a refund, a
+ * cancellation with time left); and an hourly sweep, since RevenueCat's
+ * webhook for Plus simply running out lands after it has, when the
+ * component no longer counts it active and fires no hook. A waiting
+ * month's run that fails every try waits again, first in line, for the
+ * next sweep.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -28,8 +37,10 @@ import {
 	internalQuery,
 	type MutationCtx,
 	type QueryCtx,
+	query,
 } from "../_generated/server";
 import { grantPromotionalEntitlement } from "../credits/storePurchases";
+import { requireAuth } from "../lib/auth";
 import { hasPremium, PLUS_ENTITLEMENT_ID } from "../lib/premium";
 import { captureGiftEvent } from "./analytics";
 
@@ -66,10 +77,31 @@ export function oneMonthAfter(ms: number): number {
 
 /** Longer than any action runs: a try this overdue never answered. */
 const OVERDUE_MS = 15 * MINUTE_MS;
+/**
+ * A gifted month ending this soon counts as over when Plus ends: its own
+ * expiry reaches us about when it ends, give or take the clocks.
+ */
+const ENDING_MS = 10 * MINUTE_MS;
+
+type Run = Extract<NonNullable<Doc<"gifts">["plusGrant"]>, { endsAt: number }>;
+
+/** A Plus month's run of grant tries, once it has one (not while it waits). */
+const runOf = (gift: Doc<"gifts">): Run | undefined =>
+	gift.plusGrant?.state === "waiting" ? undefined : gift.plusGrant;
+
+/** A Plus month being granted: held for its claimer, or started from the queue. */
+export const isTrying = (gift: Doc<"gifts">) => runOf(gift)?.state === "trying";
 
 /** A Plus month held for its claimer while RevenueCat grants it. */
 export const isStarting = (gift: Doc<"gifts">) =>
-	gift.status === "unclaimed" && gift.plusGrant?.state === "trying";
+	gift.status === "unclaimed" && isTrying(gift);
+
+/** A claimed Plus month waiting for its claimer's Plus to end (#1029). */
+export const isWaiting = (gift: Doc<"gifts">) =>
+	gift.status === "claimed" && gift.plusGrant?.state === "waiting";
+
+/** When a waiting month was claimed: its place in the queue. */
+const claimOrder = (gift: Doc<"gifts">) => gift.claimedAt ?? gift._creationTime;
 
 /**
  * A month `profileId` claimed that hasn't started and hasn't ended: being
@@ -82,16 +114,35 @@ export const isHeldFor = (
 ) =>
 	gift.status === "unclaimed" &&
 	gift.claimerProfileId === profileId &&
-	gift.plusGrant !== undefined &&
-	gift.plusGrant.endsAt > now;
+	(runOf(gift)?.endsAt ?? 0) > now;
 
 /**
  * Whether a claim (re)starts the grant: nobody's granting it, its run
  * stopped, or its try is long overdue. A retry while it's going starts nothing.
  */
-export const needsStart = (gift: Doc<"gifts">, now: number) =>
-	!(isStarting(gift) && gift.plusGrant) ||
-	now > gift.plusGrant.nextTryAt + OVERDUE_MS;
+export const needsStart = (gift: Doc<"gifts">, now: number) => {
+	const run = runOf(gift);
+	return !(isStarting(gift) && run) || now > run.nextTryAt + OVERDUE_MS;
+};
+
+/** Every gift `profileId` claimed or holds, credits too. */
+const claimedBy = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
+	ctx.db
+		.query("gifts")
+		.withIndex("by_claimerProfileId", (q) =>
+			q.eq("claimerProfileId", profileId)
+		)
+		.collect();
+
+/** The months waiting for `profileId`, oldest claim first: the order they start in. */
+async function waitingFor(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
+	return (await claimedBy(ctx, profileId))
+		.filter(isWaiting)
+		.sort(
+			(a, b) =>
+				claimOrder(a) - claimOrder(b) || a._creationTime - b._creationTime
+		);
+}
 
 /**
  * Whether `profileId` has Plus now, or a gifted month granted or being
@@ -105,19 +156,161 @@ export async function hasPlusOrGiftedMonth(
 	if (await hasPremium(ctx, profile)) {
 		return true;
 	}
-	const claimed = await ctx.db
-		.query("gifts")
-		.withIndex("by_claimerProfileId", (q) =>
-			q.eq("claimerProfileId", profile._id)
-		)
-		.collect();
-	return claimed.some(
-		({ plusGrant }) =>
-			plusGrant !== undefined &&
-			plusGrant.state !== "stopped" &&
-			plusGrant.endsAt > now
+	return (await claimedBy(ctx, profile._id)).some((gift) => {
+		const run = runOf(gift);
+		return run !== undefined && run.state !== "stopped" && run.endsAt > now;
+	});
+}
+
+/**
+ * Whether a Plus month `profile` claims now must wait (#1029): they have
+ * Plus or a gifted month running, or months already wait, which go first.
+ */
+export async function mustWait(
+	ctx: QueryCtx,
+	profile: Doc<"emotional_profiles">,
+	now: number
+): Promise<boolean> {
+	return (
+		(await hasPlusOrGiftedMonth(ctx, profile, now)) ||
+		(await waitingFor(ctx, profile._id)).length > 0
 	);
 }
+
+/**
+ * Starts `profileId`'s oldest waiting month, if any: its end a month from
+ * now, granted by the same tries as a free user's claim. The caller has
+ * made sure no other month runs.
+ */
+async function startOldestWaiting(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+) {
+	const [next] = await waitingFor(ctx, profileId);
+	if (!next) {
+		return;
+	}
+	await ctx.db.patch("gifts", next._id, {
+		plusGrant: {
+			attempts: 0,
+			endsAt: oneMonthAfter(now),
+			nextTryAt: now,
+			state: "trying",
+		},
+	});
+	await ctx.scheduler.runAfter(0, internal.gifts.plusMonth.grant, {
+		giftId: next._id,
+	});
+}
+
+/**
+ * Saves a Plus month for `profile`, who has Plus or months before it
+ * (#1029): theirs now, waiting its turn. If nothing actually runs (their
+ * Plus ended while months waited, and no hook started them), the oldest
+ * starts now.
+ */
+export async function waitPlusMonth(
+	ctx: MutationCtx,
+	gift: Doc<"gifts">,
+	profile: Doc<"emotional_profiles">,
+	now: number
+) {
+	await ctx.db.patch("gifts", gift._id, {
+		claimedAt: now,
+		claimerProfileId: profile._id,
+		plusGrant: { state: "waiting" },
+		status: "claimed",
+	});
+	await captureGiftEvent(ctx, profile._id, {
+		event: "gift_claimed",
+		properties: { kind: gift.kind },
+	});
+	// #1032 schedules the giver's "Your gift was claimed" push here too.
+	if (!(await hasPlusOrGiftedMonth(ctx, profile, now))) {
+		await startOldestWaiting(ctx, profile._id, now);
+	}
+}
+
+/**
+ * Starts `profile`'s oldest waiting month if nothing runs (#1029): called
+ * when Plus ends (the entitlement-deactivated hook) and by the hourly
+ * sweep. Nothing starts while they have Plus, a month is being granted, or
+ * a granted month hasn't ended (RevenueCat's webhook for it not landed
+ * yet). Transactions run one at a time, so redelivered or concurrent
+ * webhooks and sweeps start one month: the second sees the first's tries.
+ */
+export async function startWaitingAfterPlus(
+	ctx: MutationCtx,
+	profile: Doc<"emotional_profiles">,
+	now: number
+) {
+	if (await hasPremium(ctx, profile)) {
+		return;
+	}
+	const running = (await claimedBy(ctx, profile._id)).some((gift) => {
+		const run = runOf(gift);
+		return (
+			run?.state === "trying" ||
+			(run?.state === "granted" && run.endsAt > now + ENDING_MS)
+		);
+	});
+	if (!running) {
+		await startOldestWaiting(ctx, profile._id, now);
+	}
+}
+
+/** Waiting months the sweep looks at per transaction. */
+const SWEEP_PAGE = 100;
+
+/**
+ * Every claimer with a month waiting gets one look (`startWaitingAfterPlus`):
+ * the hourly cron's backstop for Plus that ran out with no hook (#1029).
+ * Pages through the waiting months, a transaction per page.
+ */
+export const sweepWaiting = internalMutation({
+	args: { cursor: v.optional(v.union(v.string(), v.null())) },
+	handler: async (ctx, { cursor }) => {
+		const page = await ctx.db
+			.query("gifts")
+			.withIndex("by_plusGrantState", (q) => q.eq("plusGrant.state", "waiting"))
+			.paginate({ cursor: cursor ?? null, numItems: SWEEP_PAGE });
+		const claimers = new Set(
+			page.page.flatMap((gift) =>
+				isWaiting(gift) && gift.claimerProfileId ? [gift.claimerProfileId] : []
+			)
+		);
+		const now = Date.now();
+		for (const profileId of claimers) {
+			const profile = await ctx.db.get("emotional_profiles", profileId);
+			if (profile) {
+				await startWaitingAfterPlus(ctx, profile, now);
+			}
+		}
+		if (!page.isDone) {
+			await ctx.scheduler.runAfter(0, internal.gifts.plusMonth.sweepWaiting, {
+				cursor: page.continueCursor,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * The caller's gifted Plus months waiting to start, in the order they will
+ * (#1029): when each was claimed. The app shows "Xolace+ month waiting".
+ */
+export const waiting = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireAuth(ctx);
+		return (await waitingFor(ctx, profile._id)).map((gift) => ({
+			claimedAt: claimOrder(gift),
+		}));
+	},
+	returns: v.array(v.object({ claimedAt: v.number() })),
+});
 
 /**
  * Holds a Plus-month gift for `profileId` and schedules its grant: a month
@@ -130,10 +323,8 @@ export async function startPlusMonth(
 	profileId: Id<"emotional_profiles">,
 	now: number
 ) {
-	const endsAt =
-		isHeldFor(gift, profileId, now) && gift.plusGrant
-			? gift.plusGrant.endsAt
-			: oneMonthAfter(now);
+	const held = isHeldFor(gift, profileId, now) ? runOf(gift) : undefined;
+	const endsAt = held ? held.endsAt : oneMonthAfter(now);
 	await ctx.db.patch("gifts", gift._id, {
 		claimerProfileId: profileId,
 		plusGrant: { attempts: 0, endsAt, nextTryAt: now, state: "trying" },
@@ -148,8 +339,9 @@ export const target = internalQuery({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
-		return gift && isStarting(gift) && gift.claimerProfileId && gift.plusGrant
-			? { endsAt: gift.plusGrant.endsAt, profileId: gift.claimerProfileId }
+		const run = gift && isTrying(gift) ? runOf(gift) : undefined;
+		return run && gift?.claimerProfileId
+			? { endsAt: run.endsAt, profileId: gift.claimerProfileId }
 			: null;
 	},
 	returns: v.union(
@@ -185,19 +377,27 @@ export const grant = internalAction({
 	returns: v.null(),
 });
 
-/** RevenueCat granted it: the gift is claimed. Once, however often it's called. */
+/**
+ * RevenueCat granted it: the gift is claimed. Once, however often it's
+ * called. A waiting month was claimed already: it's only running now.
+ */
 export const granted = internalMutation({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
-		if (
-			!(gift && isStarting(gift) && gift.claimerProfileId && gift.plusGrant)
-		) {
+		const run = gift && isTrying(gift) ? runOf(gift) : undefined;
+		if (!(gift && run && gift.claimerProfileId)) {
+			return null;
+		}
+		if (gift.status === "claimed") {
+			await ctx.db.patch("gifts", giftId, {
+				plusGrant: { ...run, state: "granted" },
+			});
 			return null;
 		}
 		await ctx.db.patch("gifts", giftId, {
 			claimedAt: Date.now(),
-			plusGrant: { ...gift.plusGrant, state: "granted" },
+			plusGrant: { ...run, state: "granted" },
 			status: "claimed",
 		});
 		await captureGiftEvent(ctx, gift.claimerProfileId, {
@@ -210,21 +410,31 @@ export const granted = internalMutation({
 	returns: v.null(),
 });
 
-/** A try failed: retry after the next wait, or stop the run after the last. */
+/**
+ * A try failed: retry after the next wait, or stop the run after the last.
+ * A month started from the queue (already claimed) goes back to waiting
+ * instead, first in line, so it isn't lost.
+ */
 export const failed = internalMutation({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
-		if (!(gift && isStarting(gift) && gift.plusGrant)) {
+		const run = gift && isTrying(gift) ? runOf(gift) : undefined;
+		if (!(gift && run)) {
 			return null;
 		}
-		const attempts = gift.plusGrant.attempts + 1;
+		const now = Date.now();
+		const attempts = run.attempts + 1;
 		const wait = RETRY_DELAYS_MS[attempts - 1];
+		if (wait === undefined && gift.status === "claimed") {
+			await ctx.db.patch("gifts", giftId, { plusGrant: { state: "waiting" } });
+			return null;
+		}
 		await ctx.db.patch("gifts", giftId, {
 			plusGrant: {
-				...gift.plusGrant,
+				...run,
 				attempts,
-				nextTryAt: Date.now() + (wait ?? 0),
+				nextTryAt: now + (wait ?? 0),
 				state: wait === undefined ? "stopped" : "trying",
 			},
 		});

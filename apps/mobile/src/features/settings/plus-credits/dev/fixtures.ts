@@ -96,6 +96,16 @@ export const STATE_PLUS_ENDING: PlusCredits["state"] = {
 	}),
 };
 
+/** A gifted Plus month running out, two more waiting (#1029). */
+export const STATE_PLUS_WAITING: PlusCredits["state"] = {
+	...STATE_PLUS,
+	plan: planView(
+		"plus",
+		{ period: null, price: null, renewsOn: "2027-01-07", willRenew: false },
+		2
+	),
+};
+
 export const STATE_LOADING: PlusCredits["state"] = {
 	activity: activityView(undefined),
 	balance: balanceView(undefined),

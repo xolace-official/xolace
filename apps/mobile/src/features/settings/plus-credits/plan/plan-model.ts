@@ -1,6 +1,7 @@
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import { formatLocalDate } from "../../day-format";
 import { PLUS_CREDITS_COPY as C } from "../copy";
+import { type Waiting, waitingOf } from "./waiting-model";
 
 /** The local date ("YYYY-MM-DD") an instant falls on in `timeZone` (the device's by default). */
 export const localDate = (iso: string, timeZone?: string) =>
@@ -153,25 +154,29 @@ export function plusPlanFrom(
 
 export type PlanView =
 	| { kind: "loading" }
-	| { kind: "free"; title: string; line: string }
-	| {
+	| ({ kind: "free"; title: string; line: string } & Waiting)
+	| ({
 			kind: "plus";
 			title: string;
 			price: string | null;
 			renewal: string | null;
-	  };
+	  } & Waiting);
 
 /**
  * The Xolace+ section: a free user's way to the paywall; a Plus user's
- * plan, price and renewal (or end) date. Neutral while Plus status loads:
- * nothing locked, nothing offered.
+ * plan, price and renewal (or end) date; either's gifted months waiting
+ * (#1029). Neutral while Plus status loads: nothing locked, nothing offered.
  */
-export function planView(plus: PlusStatus, plan: PlusPlan | null): PlanView {
+export function planView(
+	plus: PlusStatus,
+	plan: PlusPlan | null,
+	waiting = 0
+): PlanView {
 	if (plus === "loading") {
 		return { kind: "loading" };
 	}
 	if (plus === "free") {
-		return { kind: "free", ...C.plan.free };
+		return { kind: "free", ...C.plan.free, ...waitingOf(waiting, plus, plan) };
 	}
 	const period = plan?.period ?? null;
 	let price = plan?.price ?? null;
@@ -188,5 +193,6 @@ export function planView(plus: PlusStatus, plan: PlusPlan | null): PlanView {
 		price,
 		renewal,
 		title: period ? C.plan[period] : C.plan.plus,
+		...waitingOf(waiting, plus, plan),
 	};
 }

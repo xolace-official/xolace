@@ -87,7 +87,7 @@ describe("the gifts for sale", () => {
 			title: "A month of Xolace+",
 		});
 		expect(offersView(offers, { step: "idle" })?.footnote).toBe(
-			"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it. What you hold doesn't change."
+			"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it, or once the Xolace+ they have ends. What you hold doesn't change."
 		);
 	});
 

@@ -1,69 +1,9 @@
-import type { api } from "@xolace/backend/api";
 import { normalizeGiftCode } from "@xolace/backend/shared";
-import type { FunctionReturnType } from "convex/server";
 import type { Reach } from "@/lib/connection/connection-model";
 import { GIFTS_COPY } from "../copy";
+import type { ClaimStep, GiftView, Refusal } from "./claim-step";
 
 const C = GIFTS_COPY.claim;
-
-type Outcome = FunctionReturnType<typeof api.gifts.claim.preview>;
-/** How the caller's claim of a month of Xolace+ is going (#1028). */
-type PlusMonth = FunctionReturnType<typeof api.gifts.claim.plusMonth>;
-/** What a gift gives, as the server shows it to whoever holds its code. */
-export type GiftView = Extract<Outcome, { ok: true }>["gift"];
-/** Why a code can't be claimed. A newer server may send a code this build doesn't know. */
-type Refusal = Extract<Outcome, { ok: false }>["code"] | (string & {});
-
-/**
- * Where a claim is: looking the code up, the gift found, claiming it,
- * claimed, or refused. A month of Xolace+ is "starting" while RevenueCat
- * grants it, and "stalled" if that stopped before it did (#1028).
- */
-export type ClaimStep =
-	| { step: "looking" }
-	| { step: "found"; gift: GiftView }
-	| { step: "claiming"; gift: GiftView }
-	| { step: "starting"; gift: GiftView }
-	| { step: "stalled"; gift: GiftView }
-	| { step: "claimed"; gift: GiftView }
-	| { step: "refused"; code: Refusal }
-	| { step: "failed" };
-
-/**
- * The step a lookup or claim's answer leads to: a gift already theirs reads
- * as claimed, a month of Xolace+ being granted for them as starting.
- */
-export function stepOf(outcome: Outcome): ClaimStep {
-	if (!outcome.ok) {
-		return { code: outcome.code, step: "refused" };
-	}
-	if (outcome.claimed) {
-		return { gift: outcome.gift, step: "claimed" };
-	}
-	return { gift: outcome.gift, step: outcome.starting ? "starting" : "found" };
-}
-
-/**
- * A month of Xolace+ being started, once the server says how it went:
- * claimed once granted, stalled if the grant stopped. Any other step, or no
- * answer yet, stays as it is.
- */
-export function plusMonthStep(
-	step: ClaimStep,
-	status: PlusMonth | undefined
-): ClaimStep {
-	if (
-		step.step !== "starting" ||
-		status === undefined ||
-		status === "starting"
-	) {
-		return step;
-	}
-	return {
-		gift: step.gift,
-		step: status === "started" ? "claimed" : "stalled",
-	};
-}
 
 type Action = "claim" | "close" | "retry";
 type Button = { action: Action; label: string };
@@ -119,11 +59,16 @@ const noteOf = (gift: GiftView): Pick<ClaimView, "note" | "spokenNote"> =>
 		? { note: gift.note, spokenNote: C.found.spokenNote(gift.note) }
 		: { note: null, spokenNote: null };
 
-/** What the gift gives and who from: the giver's name when they signed it, else "Someone". */
-const foundLine = ({ name, ...gift }: GiftView) =>
-	name
+/**
+ * What the gift gives and who from: the giver's name when they signed it,
+ * else "Someone". A month that will wait says so (#1029).
+ */
+const foundLine = ({ name, ...gift }: GiftView, waits = false) => {
+	const line = name
 		? byKind(gift, () => C.found.creditsFrom(name), C.found.plusMonthFrom(name))
 		: byKind(gift, () => C.found.credits, C.found.plusMonth);
+	return waits ? `${line} ${C.found.waits}` : line;
+};
 
 const isKnownRefusal = (code: Refusal): code is keyof typeof C.refused =>
 	Object.hasOwn(C.refused, code);
@@ -155,7 +100,9 @@ export function claimView(step: ClaimStep, reach: Reach): ClaimView {
 		case "starting":
 			return sheet(
 				byKind(step.gift, C.what.credits, C.what.plusMonth),
-				step.step === "starting" ? C.starting : foundLine(step.gift),
+				step.step === "starting"
+					? C.starting
+					: foundLine(step.gift, step.waits),
 				{ action: "claim", label: B.claim },
 				{
 					busy: step.step !== "found",
@@ -174,6 +121,13 @@ export function claimView(step: ClaimStep, reach: Reach): ClaimView {
 			return sheet(
 				byKind(step.gift, C.claimed.credits, C.claimed.plusMonth),
 				byKind(step.gift, () => C.claimed.line, C.claimed.plusMonthLine),
+				close(B.done),
+				noteOf(step.gift)
+			);
+		case "waiting":
+			return sheet(
+				C.waiting.title,
+				C.waiting.line,
 				close(B.done),
 				noteOf(step.gift)
 			);

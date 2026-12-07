@@ -13,8 +13,9 @@ const STORE = Platform.OS === "android" ? "android" : "ios";
 
 /**
  * Xolace+: a Plus user's plan, price and renewal with Manage (Customer
- * Center); a free user's way to the paywall. Restore for both, and while
- * Plus status loads (it locks nothing).
+ * Center); a free user's way to the paywall. Either's gifted months
+ * waiting (#1029). Restore for both, and while Plus status loads (it locks
+ * nothing).
  */
 export function PlanSection() {
 	const { state, actions } = usePlusCreditsScreen();
@@ -46,6 +47,13 @@ export function PlanSection() {
 							onPress={actions.manage}
 						/>
 					</>
+				) : null}
+				{plan.kind !== "loading" && plan.waiting ? (
+					<TileRow
+						icon={I.waiting}
+						label={plan.waiting.title}
+						sub={plan.waiting.line}
+					/>
 				) : null}
 				<TileRow
 					icon={I.restore}

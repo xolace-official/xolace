@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import {
 	PLUS_ENTITLEMENT_RC_ID,
 	stubRevenueCat,
@@ -338,46 +338,48 @@ describe("a failed grant (#1028)", () => {
 	});
 });
 
-describe("someone who already has Plus (#1028, until #1029)", () => {
-	it("is refused, and the gift stays claimable", async () => {
+const waiting = (user: SeededUser) =>
+	user.t.query(api.gifts.plusMonth.waiting, {});
+
+describe("claiming a Plus month while subscribed (#1029)", () => {
+	it("saves the month to wait, grants nothing yet, and reads as claimed", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const other = await asNewUser(3, giver.root);
 		const code = await buyGift(giver);
 		plus.holders.add(recipient.profileId);
 
-		const refusal = { code: "gift_plus_active", ok: false };
-		expect(await preview(recipient, code)).toEqual(refusal);
-		expect(await claim(recipient, code)).toEqual(refusal);
+		expect(await preview(recipient, code)).toEqual({
+			...plusMonthGift,
+			claimed: false,
+			waiting: true,
+		});
+		expect(await claim(recipient, code)).toEqual({
+			...plusMonthGift,
+			claimed: true,
+			waiting: true,
+		});
 		await runGrants(recipient);
+
 		expect(rc.grantRequests).toEqual([]);
-		expect(await claimedByGiver(giver)).toBe(false);
-
-		expect(await claim(other, code)).toMatchObject({ ok: true });
-	});
-
-	it("is refused a second month while a gifted one runs", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-
-		await claim(recipient, first);
-		// Being granted counts as running too.
-		expect(await claim(recipient, second)).toEqual({
-			code: "gift_plus_active",
+		expect(await plusMonth(recipient, code)).toBe("waiting");
+		expect(await waiting(recipient)).toEqual([{ claimedAt: NOW }]);
+		expect(await claimedByGiver(giver)).toBe(true);
+		expect(posthog.captured).toContainEqual({
+			distinctId: recipient.profileId,
+			event: "gift_claimed",
+			properties: { kind: "plus_month" },
+		});
+		// Theirs now: a retry answers the same, and no one else can take it.
+		expect(await claim(recipient, code)).toEqual({
+			...plusMonthGift,
+			claimed: true,
+			waiting: true,
+		});
+		expect(await claim(other, code)).toEqual({
+			code: "gift_already_claimed",
 			ok: false,
 		});
-		await runGrants(recipient);
-		expect(await claim(recipient, second)).toEqual({
-			code: "gift_plus_active",
-			ok: false,
-		});
-
-		// Once that month has ended, the next one can start.
-		vi.setSystemTime(MONTH_LATER + 1);
-		expect(await claim(recipient, second)).toMatchObject({
-			ok: true,
-			starting: true,
-		});
+		expect(await waiting(other)).toEqual([]);
 	});
 
 	it("still gets credit gifts", async () => {
@@ -390,6 +392,263 @@ describe("someone who already has Plus (#1028, until #1029)", () => {
 			ok: true,
 		});
 		expect(await purchased(recipient)).toBe(240);
+		expect(await waiting(recipient)).toEqual([]);
+	});
+});
+
+/** RevenueCat says `user`'s Plus ended: the server stops seeing it, then the hook runs. */
+async function plusEnds(user: SeededUser) {
+	plus.holders.delete(user.profileId);
+	await user.root.mutation(internal.premium.onEntitlementDeactivated, {
+		appUserId: user.profileId,
+		entitlementId: "xolace-plus",
+		isSandbox: false,
+		sourceEventType: "EXPIRATION",
+	});
+}
+
+/** RevenueCat says `user` has Plus: the server sees it from now on. */
+function plusStarts(user: SeededUser) {
+	plus.holders.add(user.profileId);
+}
+
+describe("a waiting month starts when Plus ends (#1029)", () => {
+	it("is granted a month from when Plus ended, not from the claim", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		plusStarts(recipient);
+		await claim(recipient, code);
+
+		const ENDED = NOW + 10 * DAY_MS;
+		vi.setSystemTime(ENDED);
+		await plusEnds(recipient);
+		expect(await plusMonth(recipient, code)).toBe("starting");
+		await runGrants(recipient);
+
+		expect(rc.grants).toEqual([
+			{
+				customer: recipient.profileId,
+				entitlementId: PLUS_ENTITLEMENT_RC_ID,
+				expiresAt: Date.UTC(2027, 0, 17, 12),
+			},
+		]);
+		expect(await plusMonth(recipient, code)).toBe("started");
+		expect(await waiting(recipient)).toEqual([]);
+		expect(await claimedByGiver(giver)).toBe(true);
+		// Claimed once: no second event when it starts.
+		expect(
+			posthog.captured.filter((e) => e.event === "gift_claimed")
+		).toHaveLength(1);
+	});
+
+	it("queues two months in claim order, each starting after the one before ends", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		plusStarts(recipient);
+		await claim(recipient, second);
+		vi.setSystemTime(NOW + HOUR_MS);
+		await claim(recipient, first);
+		expect(await waiting(recipient)).toEqual([
+			{ claimedAt: NOW },
+			{ claimedAt: NOW + HOUR_MS },
+		]);
+
+		vi.setSystemTime(NOW + DAY_MS);
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toHaveLength(1);
+		expect(await plusMonth(recipient, second)).toBe("started");
+		expect(await plusMonth(recipient, first)).toBe("waiting");
+		expect(await waiting(recipient)).toEqual([{ claimedAt: NOW + HOUR_MS }]);
+
+		// RevenueCat's webhook: the gifted month is Plus; later it ends too.
+		plusStarts(recipient);
+		const SECOND_ENDS = oneMonthAfter(NOW + DAY_MS);
+		vi.setSystemTime(SECOND_ENDS + HOUR_MS);
+		await plusEnds(recipient);
+		await runGrants(recipient);
+
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: SECOND_ENDS }),
+			expect.objectContaining({
+				expiresAt: oneMonthAfter(SECOND_ENDS + HOUR_MS),
+			}),
+		]);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await waiting(recipient)).toEqual([]);
+	});
+
+	it("starts the oldest when a free user claims behind months that never started", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		plusStarts(recipient);
+		await claim(recipient, first);
+		// Plus ended, but its webhook never reached the hook.
+		plus.holders.delete(recipient.profileId);
+
+		expect(await claim(recipient, second)).toMatchObject({
+			claimed: true,
+			waiting: true,
+		});
+		await runGrants(recipient);
+		expect(rc.grants).toHaveLength(1);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+
+	it("a free user's claim waits behind months already waiting", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		// Being granted counts as running: the next one waits.
+		expect(await claim(recipient, second)).toMatchObject({
+			claimed: true,
+			waiting: true,
+		});
+		await runGrants(recipient);
+		expect(rc.grants).toHaveLength(1);
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+});
+
+describe("the deactivated hook starts one month at a time (#1029)", () => {
+	async function twoWaiting() {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		plusStarts(recipient);
+		await claim(recipient, first);
+		await claim(recipient, second);
+		return { first, giver, recipient, second };
+	}
+
+	it("starts one, however often or at once the webhook lands", async () => {
+		const { first, recipient, second } = await twoWaiting();
+		plus.holders.delete(recipient.profileId);
+
+		await Promise.all([plusEnds(recipient), plusEnds(recipient)]);
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		// Its own webhook hasn't landed yet: a late redelivery starts nothing.
+		await plusEnds(recipient);
+		await runGrants(recipient);
+
+		expect(rc.grantRequests).toHaveLength(1);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+
+	it("starts nothing while the server still sees Plus", async () => {
+		const { first, recipient } = await twoWaiting();
+		await recipient.root.mutation(internal.premium.onEntitlementDeactivated, {
+			appUserId: recipient.profileId,
+			entitlementId: "xolace-plus",
+			isSandbox: false,
+			sourceEventType: "EXPIRATION",
+		});
+		await runGrants(recipient);
+
+		expect(rc.grantRequests).toEqual([]);
+		expect(await plusMonth(recipient, first)).toBe("waiting");
+	});
+
+	it("retries a failed grant until RevenueCat grants it", async () => {
+		const { first, giver, recipient } = await twoWaiting();
+		rc.failGrants(3);
+
+		await plusEnds(recipient);
+		await runGrants(recipient);
+
+		expect(rc.grantRequests).toHaveLength(4);
+		expect(new Set(rc.grantRequests.map((g) => g.expiresAt))).toEqual(
+			new Set([MONTH_LATER])
+		);
+		expect(rc.grants).toHaveLength(1);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await claimedByGiver(giver)).toBe(true);
+	});
+
+	it("waits again, first in line, when every try failed, and the sweep starts it", async () => {
+		const { first, recipient, second } = await twoWaiting();
+		rc.failGrants(5);
+
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([]);
+		expect(await plusMonth(recipient, first)).toBe("waiting");
+		expect(await waiting(recipient)).toHaveLength(2);
+
+		// RevenueCat is back: the hourly sweep starts it, a full month from now.
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: oneMonthAfter(Date.now()) }),
+		]);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+});
+
+/** The hourly sweep (crons.ts), as the cron runs it. */
+const sweep = (user: SeededUser) =>
+	user.root.mutation(internal.gifts.plusMonth.sweepWaiting, {});
+
+describe("Plus running out with no webhook (#1029)", () => {
+	// RevenueCat's EXPIRATION arrives after the end, when the component
+	// already counts Plus inactive, so the deactivated hook doesn't fire.
+	it("the sweep starts the next month once Plus has run out", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		plusStarts(recipient);
+		await claim(recipient, first);
+		await claim(recipient, second);
+
+		// Still Plus: the sweep starts nothing.
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grantRequests).toEqual([]);
+
+		plus.holders.delete(recipient.profileId);
+		const started = Date.now();
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		// The gifted month runs: nothing more starts until it ends.
+		plusStarts(recipient);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toHaveLength(1);
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+
+		// It ran out; RevenueCat says nothing.
+		plus.holders.delete(recipient.profileId);
+		// Within minutes of its end counts as ended.
+		vi.setSystemTime(oneMonthAfter(started) - 5 * 60 * 1000);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toHaveLength(2);
+		expect(await plusMonth(recipient, second)).toBe("started");
+	});
+
+	it("a granted month the webhook hasn't reported yet still counts as running", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		plusStarts(recipient);
+		await claim(recipient, first);
+		await claim(recipient, second);
+		await plusEnds(recipient);
+		await runGrants(recipient);
+
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toHaveLength(1);
+		expect(await plusMonth(recipient, second)).toBe("waiting");
 	});
 });
 

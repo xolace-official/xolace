@@ -11,8 +11,9 @@
  *
  * The giver's name and note show when they signed it (#1026). A month of
  * Plus is granted through RevenueCat after the claim (`plusMonth.ts`,
- * #1028): until then the claim answers `starting`. Later: the giver's push
- * on claim (#1032).
+ * #1028): until then the claim answers `starting`. Someone who already has
+ * Plus claims a month that waits for it to end (#1029): `waiting`. Later:
+ * the giver's push on claim (#1032).
  */
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
@@ -28,20 +29,25 @@ import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES, normalizeGiftCode } from "../lib/shared";
 import { captureGiftEvent } from "./analytics";
 import {
-	hasPlusOrGiftedMonth,
 	isHeldFor,
 	isStarting,
+	isTrying,
+	isWaiting,
+	mustWait,
 	needsStart,
 	startPlusMonth,
+	waitPlusMonth,
 } from "./plusMonth";
 
-/** Why a code can't be claimed by the caller. */
+/**
+ * Why a code can't be claimed by the caller. `gift_plus_active` (#1028's
+ * stopgap) is no longer sent: a month for someone with Plus waits (#1029).
+ */
 const refusalValidator = v.union(
 	v.literal(ERROR_CODES.giftCodeUnknown),
 	v.literal(ERROR_CODES.giftAlreadyClaimed),
 	v.literal(ERROR_CODES.giftCancelled),
 	v.literal(ERROR_CODES.giftOwn),
-	v.literal(ERROR_CODES.giftPlusActive),
 	v.literal(ERROR_CODES.rateLimited)
 );
 type Refusal = Infer<typeof refusalValidator>;
@@ -61,11 +67,14 @@ const outcomeValidator = v.union(
 	// `claimed`: the gift is the caller's, claimed now or before.
 	// `starting`: the caller's Plus month is being granted (#1028); it reads
 	// as claimed once RevenueCat has granted it (`plusMonth`).
+	// `waiting`: the caller's Plus month waits for their Plus to end (#1029):
+	// claimed, it's waiting; not claimed yet, claiming it would wait.
 	v.object({
 		claimed: v.boolean(),
 		gift: giftViewValidator,
 		ok: v.literal(true),
 		starting: v.optional(v.literal(true)),
+		waiting: v.optional(v.literal(true)),
 	}),
 	v.object({ code: refusalValidator, ok: v.literal(false) })
 );
@@ -103,8 +112,9 @@ async function tryCode(ctx: MutationCtx, typed: string) {
 			event: "gift_claim_refused",
 			properties: { reason: found.code },
 		});
+		return found;
 	}
-	return found;
+	return { ...found, profile, waits: await waits(ctx, found, profile) };
 }
 
 async function findClaimable(
@@ -136,14 +146,30 @@ async function findClaimable(
 	if (gift.claimerProfileId && gift.claimerProfileId !== profileId) {
 		return refused(ERROR_CODES.giftAlreadyClaimed);
 	}
-	if (
-		gift.kind === "plus_month" &&
-		!isHeldFor(gift, profileId, Date.now()) &&
-		(await hasPlusOrGiftedMonth(ctx, profile, Date.now()))
-	) {
-		return refused(ERROR_CODES.giftPlusActive);
-	}
 	return { claimed: false, gift, ok: true as const, profileId };
+}
+
+/**
+ * Whether the caller's Plus month waits (#1029): it does, or claiming it
+ * would, since they have Plus or months before it. A month held for them
+ * (#1028) never waits: it's already theirs to start.
+ */
+async function waits(
+	ctx: QueryCtx,
+	found: { claimed: boolean; gift: Doc<"gifts"> },
+	profile: Doc<"emotional_profiles">
+) {
+	const { claimed, gift } = found;
+	if (gift.kind !== "plus_month") {
+		return false;
+	}
+	if (claimed) {
+		return isWaiting(gift);
+	}
+	const now = Date.now();
+	return (
+		!isHeldFor(gift, profile._id, now) && (await mustWait(ctx, profile, now))
+	);
 }
 
 /**
@@ -162,6 +188,7 @@ export const preview = mutation({
 			gift: viewOf(found.gift),
 			ok: true as const,
 			...(isStarting(found.gift) && { starting: true as const }),
+			...(found.waits && { waiting: true as const }),
 		};
 	},
 	returns: outcomeValidator,
@@ -170,9 +197,11 @@ export const preview = mutation({
 /**
  * Claims the gift with this code for the caller: a credit gift's credits
  * join their purchased credits. A gift they claimed before answers the same
- * and grants nothing more. Refused for an unknown code, a gift someone else
- * claimed, cancelled or refunded, or the caller's own; the gift is then
- * unchanged and nothing is granted.
+ * and grants nothing more. A month of Plus for someone who has Plus (or
+ * months already waiting) is theirs at once and waits its turn (#1029).
+ * Refused for an unknown code, a gift someone else claimed, cancelled or
+ * refunded, or the caller's own; the gift is then unchanged and nothing is
+ * granted.
  */
 export const claim = mutation({
 	args: { code: v.string() },
@@ -181,9 +210,17 @@ export const claim = mutation({
 		if (!found.ok) {
 			return found;
 		}
-		const { gift, profileId } = found;
-		if (found.claimed) {
-			return { claimed: true, gift: viewOf(gift), ok: true as const };
+		const { gift, profile, profileId } = found;
+		if (found.claimed || found.waits) {
+			if (!found.claimed) {
+				await waitPlusMonth(ctx, gift, profile, Date.now());
+			}
+			return {
+				claimed: true,
+				gift: viewOf(gift),
+				ok: true as const,
+				...(found.waits && { waiting: true as const }),
+			};
 		}
 		if (gift.kind === "plus_month") {
 			// Already being granted for them: a retry starts nothing more.
@@ -223,9 +260,10 @@ export const claim = mutation({
 
 /**
  * How the caller's claim of this Plus month is going (#1028): "starting"
- * while RevenueCat grants it, "started" once it has. "not_started" for
- * anything else, a gift someone else holds or an unknown code included, so
- * it tells nobody anything a claim wouldn't. The claim sheet watches it.
+ * while RevenueCat grants it, "started" once it has, "waiting" while it
+ * waits for their Plus to end (#1029). "not_started" for anything else, a
+ * gift someone else holds or an unknown code included, so it tells nobody
+ * anything a claim wouldn't. The claim sheet watches it.
  */
 export const plusMonth = query({
 	args: { code: v.string() },
@@ -235,14 +273,21 @@ export const plusMonth = query({
 		if (gift?.kind !== "plus_month" || gift.claimerProfileId !== profile._id) {
 			return "not_started" as const;
 		}
-		if (gift.status === "claimed") {
-			return "started" as const;
+		if (isWaiting(gift)) {
+			return "waiting" as const;
 		}
-		return isStarting(gift) ? ("starting" as const) : ("not_started" as const);
+		// Held for them, or started from the queue: being granted.
+		if (isTrying(gift)) {
+			return "starting" as const;
+		}
+		return gift.status === "claimed"
+			? ("started" as const)
+			: ("not_started" as const);
 	},
 	returns: v.union(
 		v.literal("starting"),
 		v.literal("started"),
+		v.literal("waiting"),
 		v.literal("not_started")
 	),
 });

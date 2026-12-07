@@ -9,7 +9,8 @@ export const ERROR_CODES = {
 	giftOwn: "gift_own",
 	/**
 	 * A Plus month for someone who has Plus, or a gifted month running
-	 * (#1028). The gift stays claimable; #1029 saves the month instead.
+	 * (#1028's stopgap). No longer sent: since #1029 the month waits
+	 * instead. Kept so the code stays reserved and never means anything else.
 	 */
 	giftPlusActive: "gift_plus_active",
 	/** A gift's name or note over its limit (#1026). */
