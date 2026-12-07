@@ -148,6 +148,23 @@ describe("UserCreditsView", () => {
 		expect(within(section("Credit packs")).getByText("Refunded")).toBeTruthy();
 	});
 
+	it("marks a refund that was a gift's", () => {
+		const [refund] = DATA.packRefunds;
+		setup({
+			...DATA,
+			packRefunds: [
+				{
+					...(refund as UserCredits["packRefunds"][number]),
+					giftId: "gift_1" as Id<"gifts">,
+				},
+			],
+		});
+		expect(within(section("Refunded packs")).getByText("Gift")).toBeTruthy();
+		cleanup();
+		setup();
+		expect(within(section("Refunded packs")).queryByText("Gift")).toBeNull();
+	});
+
 	it("shows goodwill grants with their reason and the staff who gave them", () => {
 		setup();
 		const grants = section("Goodwill grants");

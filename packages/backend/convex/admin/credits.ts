@@ -178,6 +178,8 @@ const userCreditsValidator = v.object({
 	),
 	packRefunds: v.array(
 		v.object({
+			/** Set when the refund was a gift's (#1030): the claimer's credits it took. */
+			giftId: v.optional(v.id("gifts")),
 			productId: v.string(),
 			refundedAt: v.number(),
 			requested: v.number(),
@@ -272,6 +274,7 @@ export const userCredits = adminQuery({
 			})),
 			packGrants,
 			packRefunds: refunds.map((r) => ({
+				...(r.giftId !== undefined && { giftId: r.giftId }),
 				productId: r.productId,
 				refundedAt: r.refundedAt,
 				requested: r.requested,

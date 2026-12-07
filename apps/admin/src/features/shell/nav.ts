@@ -7,6 +7,7 @@ import {
 	CoinsIcon,
 	FileUpIcon,
 	FlagIcon,
+	GiftIcon,
 	LandmarkIcon,
 	LayoutDashboardIcon,
 	LibraryBigIcon,
@@ -64,6 +65,7 @@ export const NAV: NavGroup[] = [
 		items: [
 			{ href: "/credits", icon: CoinsIcon, label: "User credits" },
 			{ href: "/credits/flagged", icon: FlagIcon, label: "Flagged" },
+			{ href: "/gifts", icon: GiftIcon, label: "Gifts" },
 			{ href: "/credits/usage", icon: ChartColumnIcon, label: "Talk usage" },
 			{
 				href: "/credits/pieces",

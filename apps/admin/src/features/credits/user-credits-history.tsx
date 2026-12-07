@@ -80,7 +80,12 @@ export function UserCreditsHistory({
 					rows={data.packRefunds.map((refund) => ({
 						cells: [
 							formatDateTime(refund.refundedAt),
-							refund.productId,
+							<span className="flex items-center gap-2" key="pack">
+								{refund.productId}
+								{refund.giftId === undefined ? null : (
+									<Badge variant="lavender">Gift</Badge>
+								)}
+							</span>,
 							formatCredits(refund.requested),
 							formatCredits(refund.takenBack),
 							<code key="txn">{refund.transactionId}</code>,
@@ -90,7 +95,8 @@ export function UserCreditsHistory({
 				/>
 				<p className="type-small text-ink-muted">
 					Only purchased credits available at the refund are taken back, never
-					below zero; the rest of a spent pack isn't chased.
+					below zero; the rest of a spent pack isn't chased. A “Gift” row is a
+					gift this user claimed that its giver had refunded.
 				</p>
 			</Section>
 

@@ -22,6 +22,7 @@ import type * as achievements_unlock from "../achievements/unlock.js";
 import type * as admin_audio from "../admin/audio.js";
 import type * as admin_credits from "../admin/credits.js";
 import type * as admin_edits from "../admin/edits.js";
+import type * as admin_gifts from "../admin/gifts.js";
 import type * as admin_hubs from "../admin/hubs.js";
 import type * as admin_imports from "../admin/imports.js";
 import type * as admin_letters from "../admin/letters.js";
@@ -469,6 +470,7 @@ declare const fullApi: ApiFromModules<{
   "admin/audio": typeof admin_audio;
   "admin/credits": typeof admin_credits;
   "admin/edits": typeof admin_edits;
+  "admin/gifts": typeof admin_gifts;
   "admin/hubs": typeof admin_hubs;
   "admin/imports": typeof admin_imports;
   "admin/letters": typeof admin_letters;

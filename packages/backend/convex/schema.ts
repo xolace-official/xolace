@@ -1612,6 +1612,10 @@ export default defineSchema({
 	// only; nothing the giver typed lives here yet (#1026 adds the name and
 	// note).
 	gifts: defineTable({
+		// When staff cancelled it (#1034), and which admin (their Clerk user
+		// id). Set together, once, only on a gift cancelled from the admin app.
+		cancelledAt: v.optional(v.number()),
+		cancelledBy: v.optional(v.string()),
 		// When it was claimed (#1025). Admin and refunds only: the giver
 		// never sees it.
 		claimedAt: v.optional(v.number()),
