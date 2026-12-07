@@ -20,7 +20,6 @@ const isProd = CONVEX_ENV === "production";
 
 const crons = cronJobs();
 
-// Check for abandoned sessions
 // Gifted Plus months waiting for Plus that ran out (#1029): RevenueCat's
 // webhook for that lands too late to fire the deactivated hook.
 crons.interval(
@@ -30,6 +29,7 @@ crons.interval(
 	{}
 );
 
+// Check for abandoned sessions
 crons.interval(
 	"check abandoned sessions",
 	isProd ? { hours: 6 } : { hours: 12 },
