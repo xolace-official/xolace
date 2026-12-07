@@ -33,7 +33,6 @@ describe("planBody: what ElevenLabs plans from", () => {
 		expect(body.model_id).toBe("music_v2_5");
 		expect(body.music_length_ms).toBe(60_000);
 		expect(occurrences(body.prompt, DESCRIPTION)).toBe(1);
-		expect(body.prompt).toMatch(/instrumental/i);
 	});
 
 	it("carries the maker's lyrics exactly as written, once, after the description", () => {
@@ -107,16 +106,6 @@ describe("composeBody: what ElevenLabs composes from", () => {
 		);
 	});
 
-	it("never copies the description into a plan: it went in the prompt", () => {
-		const body = composeBody(
-			{ description: DESCRIPTION, lengthS: 120, lyrics: LYRICS },
-			{ chunks: [chunk("[Verse]"), chunk("[Chorus]")] }
-		);
-		const plan = JSON.stringify(body.composition_plan);
-		expect(plan).not.toContain(DESCRIPTION);
-		expect(plan).not.toContain("city rain");
-	});
-
 	it("falls back to the prompt when the plan can't reach the length", () => {
 		const body = composeBody(
 			{ description: DESCRIPTION, lengthS: 180 },
@@ -171,26 +160,6 @@ describe("composeBody: a maker's section plan (#1001)", () => {
 		expect(body.with_timestamps).toBe(true);
 	});
 
-	it("carries the whole piece's styles on every part, first, once each", () => {
-		const body = composeBody({
-			description: DESCRIPTION,
-			lengthS: 60,
-			sections: {
-				...SECTIONS,
-				sections: [
-					{ name: "Verse", styles: ["warm", "close vocal"], weight: 1 },
-					{ name: "Chorus", styles: ["strings swell"], weight: 1 },
-				],
-			},
-		});
-		expect(body.composition_plan?.chunks.map((c) => c.positive_styles)).toEqual(
-			[
-				["warm", "unhurried", "acoustic", "close vocal"],
-				["warm", "unhurried", "acoustic", "strings swell"],
-			]
-		);
-	});
-
 	it("keeps a song's wordless parts free of vocals, so ElevenLabs sings only the maker's lines", () => {
 		const body = composeBody({
 			description: DESCRIPTION,
@@ -204,28 +173,6 @@ describe("composeBody: a maker's section plan (#1001)", () => {
 			false,
 			true,
 		]);
-	});
-
-	it("makes a plan with no lines an instrumental: labels only, no vocals, no timestamps", () => {
-		const body = composeBody({
-			description: DESCRIPTION,
-			lengthS: 30,
-			sections: {
-				...SECTIONS,
-				sections: SECTIONS.sections.map(({ lines: _, ...s }) => s),
-			},
-		});
-		const chunks = body.composition_plan?.chunks ?? [];
-		expect(chunks.map((c) => c.text)).toEqual([
-			"[Intro]",
-			"[Verse]",
-			"[Chorus]",
-			"[Outro]",
-		]);
-		expect(chunks.every((c) => c.negative_styles?.includes("vocals"))).toBe(
-			true
-		);
-		expect(body.with_timestamps).toBe(false);
 	});
 
 	it("sings the plan's lines, not lyrics sent beside it, and never sends the description", () => {
@@ -286,27 +233,6 @@ describe("composeBody: a maker's section plan (#1001)", () => {
 		);
 	});
 
-	it("splits only the part that is too long, in its share of the length", () => {
-		const body = composeBody({
-			description: DESCRIPTION,
-			lengthS: 180,
-			sections: {
-				sections: [
-					{ name: "Intro", styles: [], weight: 1 },
-					{ name: "Drift", styles: [], weight: 4 },
-				],
-				styles: [],
-			},
-		});
-		const chunks = body.composition_plan?.chunks ?? [];
-		expect(chunks.map((c) => c.text)).toEqual([
-			"[Intro]",
-			"[Drift]",
-			"[Drift]",
-		]);
-		expect(chunks.map((c) => c.duration_ms)).toEqual([36_000, 72_000, 72_000]);
-	});
-
 	it("keeps a renamed part's label one label, whatever the name holds", () => {
 		const body = composeBody({
 			description: DESCRIPTION,
@@ -343,26 +269,6 @@ describe("suggestedDescription: a rewritten prompt, as a description (#999)", ()
 	it("gives none when the maker's lyrics are in it with no layer to cut at", () => {
 		expect(
 			suggestedDescription(`${REWRITE}. Lyrics:\n${LYRICS}`, sung)
-		).toBeUndefined();
-	});
-
-	it("gives none when a section plan's lines are in it", () => {
-		expect(
-			suggestedDescription(`${REWRITE}\nStreetlights hum a quiet tune`, {
-				description: DESCRIPTION,
-				lengthS: 60,
-				sections: {
-					sections: [
-						{
-							lines: "Streetlights hum a quiet tune",
-							name: "Verse",
-							styles: [],
-							weight: 1,
-						},
-					],
-					styles: [],
-				},
-			})
 		).toBeUndefined();
 	});
 

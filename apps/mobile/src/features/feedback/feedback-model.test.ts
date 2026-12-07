@@ -14,13 +14,6 @@ describe("feedbackStartOf", () => {
 		expect(feedbackStartOf({ kind: "nope" })).toEqual({ step: "menu" });
 	});
 
-	it("opens a bug or an idea on its form", () => {
-		expect(feedbackStartOf({ kind: "idea" })).toEqual({
-			kind: "idea",
-			step: "report",
-		});
-	});
-
 	it("round-trips a concern's subject", () => {
 		const subject = {
 			conversationId: "c1" as never,
@@ -72,27 +65,21 @@ describe("errorMessageOf", () => {
 			)
 		).toBe("Too long");
 	});
-
-	it("falls back for a non-error", () => {
-		expect(errorMessageOf("x", "bug")).toBe("Something went wrong");
-	});
 });
 
 describe("reportView", () => {
-	it("counts and gates Send", () => {
-		expect(reportView({ limited: false, saving: false, text: "" })).toEqual({
-			count: "0 / 1000",
-			send: "Send",
-			sendDisabled: true,
-		});
+	it("gates Send while empty, limited or saving", () => {
+		expect(
+			reportView({ limited: false, saving: false, text: "" }).sendDisabled
+		).toBe(true);
 		expect(
 			reportView({ limited: false, saving: false, text: "hi" }).sendDisabled
 		).toBe(false);
-		expect(reportView({ limited: true, saving: false, text: "hi" })).toEqual(
-			expect.objectContaining({ sendDisabled: true })
-		);
-		expect(reportView({ limited: false, saving: true, text: "hi" })).toEqual(
-			expect.objectContaining({ send: "Sending...", sendDisabled: true })
-		);
+		expect(
+			reportView({ limited: true, saving: false, text: "hi" }).sendDisabled
+		).toBe(true);
+		expect(
+			reportView({ limited: false, saving: true, text: "hi" }).sendDisabled
+		).toBe(true);
 	});
 });

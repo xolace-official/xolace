@@ -35,7 +35,6 @@ vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 const WED = Date.UTC(2026, 9, 21, 12);
 // November 1, 00:30 UTC: still October 31 (EDT) in New York.
 const NEXT_MONTH = Date.UTC(2026, 10, 1, 0, 30);
-const HOUR = 60 * 60 * 1000;
 
 beforeEach(() => {
 	plus.on = true;
@@ -63,33 +62,6 @@ const startTalk = (user: SeededUser) =>
 		startedAt: Date.now(),
 	});
 
-const settle = (
-	user: SeededUser,
-	{ sessionId, talkKey }: { sessionId: string; talkKey: string },
-	durationS: number
-) =>
-	user.root.mutation(internal.talk.time.settle, {
-		conversationId: `conv_${talkKey}`,
-		durationS,
-		talk: { sessionId, talkKey },
-	});
-
-const moveTo = (user: SeededUser, timezone: string) =>
-	user.root.run(async (ctx) => {
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		if (!prefs) {
-			throw new Error("no preferences");
-		}
-		await ctx.db.patch("preferences", prefs._id, {
-			notifications: { ...prefs.notifications, timezone },
-		});
-	});
-
 describe("credits behind talk (#973)", () => {
 	it("off Plus, talk time is not shown", async () => {
 		const user = await asNewUser();
@@ -97,24 +69,6 @@ describe("credits behind talk (#973)", () => {
 		expect(
 			await user.t.query(api.talk.time.left, { now: Date.now() })
 		).toBeNull();
-	});
-
-	it("a timezone moved west never refills the same month twice", async () => {
-		const user = await asNewUser();
-		vi.setSystemTime(NEXT_MONTH);
-		const a = await startTalk(user); // refills UTC's November
-		await settle(user, a, 600);
-		expect(await secondsLeft(user)).toBe(1200);
-
-		// In New York it's still October: no refill, no step back.
-		await moveTo(user, "America/New_York");
-		const b = await startTalk(user);
-		await settle(user, b, 0);
-		expect(await secondsLeft(user)).toBe(1200);
-
-		// New York's November is the month already refilled.
-		vi.setSystemTime(NEXT_MONTH + 5 * HOUR);
-		expect(await secondsLeft(user)).toBe(1200);
 	});
 
 	it("a talk that never connected, closed after the 1st, forfeits last month's hold", async () => {

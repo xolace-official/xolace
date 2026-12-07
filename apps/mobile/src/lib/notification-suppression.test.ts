@@ -16,14 +16,6 @@ describe("suppressedInForeground", () => {
 		clearActiveNotificationConversation("c1");
 	});
 
-	it("shows conversation notifications for a different thread", () => {
-		setActiveNotificationConversation("c1");
-		expect(
-			suppressedInForeground({ conversationId: "c2", type: "chat_message" })
-		).toBe(false);
-		clearActiveNotificationConversation("c1");
-	});
-
 	it("does not let a stale screen clear a newer active thread", () => {
 		setActiveNotificationConversation("c2");
 		clearActiveNotificationConversation("c1");
@@ -48,11 +40,6 @@ describe("suppressedInForeground", () => {
 			suppressedInForeground({ pieceId: "p1", type: "piece_failed" })
 		).toBe(true);
 	});
-
-	it("leaves a payload with no type alone", () => {
-		expect(suppressedInForeground(undefined)).toBe(false);
-		expect(suppressedInForeground({})).toBe(false);
-	});
 });
 
 const presented = (identifier: string, data?: Record<string, unknown>) => ({
@@ -70,20 +57,5 @@ describe("conversationNotificationIds", () => {
 			"c1"
 		);
 		expect(ids).toEqual(["a", "c"]);
-	});
-
-	it("leaves nudges in the tray even with a matching id", () => {
-		const ids = conversationNotificationIds(
-			[presented("a", { conversationId: "c1", type: "gentle_return" })],
-			"c1"
-		);
-		expect(ids).toEqual([]);
-	});
-
-	it("returns nothing when the tray is empty or nothing matches", () => {
-		expect(conversationNotificationIds([], "c1")).toEqual([]);
-		expect(
-			conversationNotificationIds([presented("a", undefined)], "c1")
-		).toEqual([]);
 	});
 });

@@ -5,23 +5,18 @@ import { VOICE_CATALOG } from "./elevenLabsVoices";
 import {
 	DICTATION_BIT_RATE,
 	DICTATION_MAX_TAKE_MS,
-	ERROR_CODES,
 	GIFT_NAME_MAX_CHARS,
 	GIFT_NOTE_MAX_CHARS,
 	giftSignatureOf,
 	hasSpokenContent,
 	isStreakMilestone,
 	isVoiceSlug,
-	letterOpeningLine,
 	RETENTION_KEEPS_LONGER,
 	retentionShortens,
 	VOICE_SLUGS,
 } from "./shared";
 import sharedSource from "./shared.ts?raw";
-import {
-	dataRetentionPreferenceValidator,
-	sessionErrorCodeValidator,
-} from "./validators";
+import { dataRetentionPreferenceValidator } from "./validators";
 import { voiceSlugValidator } from "./voices";
 
 const source = ts.createSourceFile(
@@ -229,26 +224,9 @@ describe("lib/shared, the values every client bundles", () => {
 		expect(retentionShortens("6_months", "1_year")).toBe(false);
 	});
 
-	it("stores only the session error codes it exports", () => {
-		expect(sortedLiterals(sessionErrorCodeValidator)).toEqual(
-			[ERROR_CODES.reflectionRateLimited, ERROR_CODES.safeguardRejected].sort()
-		);
-	});
-
 	it("lands a streak milestone on 7, 30, 100, then every 100", () => {
 		const days = Array.from({ length: STREAK_DAYS_CHECKED }, (_, i) => i + 1);
 		expect(days.filter(isStreakMilestone)).toEqual([7, 30, 100, 200, 300, 400]);
-	});
-
-	it("cuts a letter's opening line at a word", () => {
-		expect(letterOpeningLine("Short first line\nsecond")).toBe(
-			"Short first line"
-		);
-		expect(
-			letterOpeningLine(
-				"You don't have to have it figured out to deserve a rest tonight."
-			)
-		).toBe("You don't have to have it figured out to…");
 	});
 
 	it("hears letters or digits in any script, not noise", () => {

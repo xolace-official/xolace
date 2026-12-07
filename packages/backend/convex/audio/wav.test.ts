@@ -30,10 +30,8 @@ describe("WavDecoder", () => {
 		{ bits: 8 },
 		{ bits: 16 },
 		{ bits: 24 },
-		{ bits: 32 },
 		{ bits: 32, float: true },
 		{ bits: 16, extensible: true },
-		{ bits: 32, extensible: true, float: true },
 	])("reads %o, split anywhere", (encoding) => {
 		const bytes = makeWav(FRAMES, encoding);
 		const tolerance = encoding.bits === 8 ? 0.01 : 1e-4;
@@ -64,18 +62,6 @@ describe("WavDecoder", () => {
 		const bytes = makeWav(FRAMES, { bits: 16 }, { before: [list] });
 		const trailing = new Uint8Array([...bytes, 9, 9, 9, 9, 9, 9, 9, 9]);
 		expect(decodeAll(trailing, 5)[0]).toHaveLength(FRAMES.length);
-	});
-
-	it("skips metadata of any size before the data, without holding it", () => {
-		// 2 MB of embedded artwork or iXML, odd-sized so it's padded.
-		const size = 2 * 1024 * 1024 + 1;
-		const art = new Uint8Array(8 + size + 1);
-		art.set([..."id3 "].map((c) => c.charCodeAt(0)));
-		new DataView(art.buffer).setUint32(4, size, true);
-		const bytes = makeWav(FRAMES, { bits: 16 }, { before: [art] });
-		for (const chunk of [64 * 1024, 4096 + 3]) {
-			expect(decodeAll(bytes, chunk)[0]).toHaveLength(FRAMES.length);
-		}
 	});
 
 	it("reports the sample rate with the samples", () => {

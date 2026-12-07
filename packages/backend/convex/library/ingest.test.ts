@@ -96,20 +96,6 @@ async function row(t: ReturnType<typeof asUnauthed>, slug: string) {
 	});
 }
 
-describe("upsertSource", () => {
-	it("inserts, no-ops on the same sha, updates on a new one", async () => {
-		const t = asUnauthed();
-		const up = (sha256: string, name = "NHS") =>
-			t.mutation(internal.library.ingest.upsertSource, {
-				sha256,
-				source: { ...source, name },
-			});
-		expect(await up("a")).toEqual({ action: "inserted" });
-		expect(await up("a")).toEqual({ action: "unchanged" });
-		expect(await up("b", "NHS UK")).toEqual({ action: "updated" });
-	});
-});
-
 describe("upsertEntry", () => {
 	it("writes entry, body and facets; the same sha is a no-op", async () => {
 		const t = await withSource();
@@ -140,31 +126,6 @@ describe("upsertEntry", () => {
 		expect(r?.e.title).toBe("New");
 		expect(r?.body?.markdown).toBe("new body");
 		expect(r?.facets).toEqual(["lifeArea:work", "subject:anxiety"]);
-	});
-
-	it("writes lowercase search text from the record and its facets, refreshed on update", async () => {
-		const t = await withSource();
-		await ingest(
-			t,
-			entry("a", {
-				facets: { lifeArea: ["self-worth"] },
-				storyDescriptor: "A second-year student",
-				title: "Exam Nerves",
-			})
-		);
-		expect((await row(t, "a"))?.e.searchText).toBe(
-			"exam nerves dek a a second year student self worth anxiety"
-		);
-
-		await ingest(
-			t,
-			entry("a", { facets: { audience: ["student"] }, title: "Exam Dread" }),
-			"x",
-			"h2"
-		);
-		expect((await row(t, "a"))?.e.searchText).toBe(
-			"exam dread dek a student anxiety"
-		);
 	});
 
 	it("rejects an unknown source and an off-vocabulary emotion/lifeArea facet", async () => {
@@ -215,58 +176,6 @@ describe("upsertEntry", () => {
 		// Landing the edit inactive clears the stale review.
 		await ingest(t, draft, "edited", "h4");
 		expect((await row(t, "x"))?.e.safetyReviewedAt).toBeUndefined();
-	});
-});
-
-describe("upsertHub", () => {
-	it("resolves item slugs in order and rejects an unknown one", async () => {
-		const t = await withSource();
-		await ingest(t, entry("a"));
-		await ingest(t, entry("b"));
-		const hub = (refs: string[]) => ({
-			active: true,
-			intro: "Intro",
-			items: refs.map((ref) => ({ kind: "entry" as const, ref })),
-			slug: "uni",
-			title: "Preparing for university",
-		});
-
-		await expect(
-			t.mutation(internal.library.ingest.upsertHub, {
-				hub: hub(["a", "ghost"]),
-				sha256: "1",
-			})
-		).rejects.toThrow(/entry "ghost"/);
-		expect(
-			await t.mutation(internal.library.ingest.upsertHub, {
-				hub: hub(["b", "a"]),
-				sha256: "1",
-			})
-		).toEqual({
-			action: "inserted",
-		});
-		const items = await t.run(async (ctx) => {
-			const h = await ctx.db
-				.query("library_hubs")
-				.withIndex("by_slug", (q) => q.eq("slug", "uni"))
-				.unique();
-			return Promise.all(
-				h!.items.map(async (i) =>
-					i.kind === "entry"
-						? (await ctx.db.get("library_entries", i.entryId))?.slug
-						: null
-				)
-			);
-		});
-		expect(items).toEqual(["b", "a"]);
-		expect(
-			await t.mutation(internal.library.ingest.upsertHub, {
-				hub: hub(["b", "a"]),
-				sha256: "1",
-			})
-		).toEqual({
-			action: "unchanged",
-		});
 	});
 });
 

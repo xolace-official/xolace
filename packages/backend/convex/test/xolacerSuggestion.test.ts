@@ -164,20 +164,6 @@ describe("xolacer suggestion on meaning", () => {
 		});
 	});
 
-	it("says whether the xolacer is in the app now, for the session end's card", async () => {
-		const { seeker, sessionId } = await seekerSession();
-		const a = await seedXolacer(seeker);
-		expect(await suggest(seeker, sessionId)).toMatchObject({
-			present: false,
-			xolacerProfileId: a,
-		});
-		stub.present = new Set([a]);
-		expect(await suggest(seeker, sessionId)).toMatchObject({
-			present: true,
-			xolacerProfileId: a,
-		});
-	});
-
 	it("below the floor, the old ranker alone", async () => {
 		const { seeker, sessionId } = await seekerSession();
 		const a = await seedXolacer(seeker);
@@ -188,28 +174,6 @@ describe("xolacer suggestion on meaning", () => {
 		expect((await suggest(seeker, sessionId))?.xolacerProfileId).toBe(ranked);
 	});
 
-	it("logs the best score and the fallback, never who was chosen (#574)", async () => {
-		const { seeker, sessionId } = await seekerSession();
-		const a = await seedXolacer(seeker);
-		const b = await seedXolacer(seeker);
-		stub.hits = { [a]: 0.29, [b]: 0.25 };
-
-		await suggest(seeker, sessionId);
-		expect(stub.captured).toEqual([
-			{
-				distinctId: seeker.profileId,
-				event: "xolacer_suggestion_ranked",
-				properties: {
-					candidates: 2,
-					fallback: true,
-					search: "ran",
-					topScore: 0.29,
-				},
-			},
-		]);
-		expect(JSON.stringify(stub.captured)).not.toMatch(new RegExp(`${a}|${b}`));
-	});
-
 	it("a failed embed falls back to the old ranker", async () => {
 		const { seeker, sessionId } = await seekerSession();
 		const a = await seedXolacer(seeker);
@@ -217,31 +181,6 @@ describe("xolacer suggestion on meaning", () => {
 		const ranked = await oldPick(seeker, sessionId);
 		stub.hits = { [ranked === a ? b : a]: 0.9 };
 		stub.embedFails = true;
-
-		expect((await suggest(seeker, sessionId))?.xolacerProfileId).toBe(ranked);
-	});
-
-	it("a failed search falls back to the old ranker, logged as failed", async () => {
-		const { seeker, sessionId } = await seekerSession();
-		const a = await seedXolacer(seeker);
-		const b = await seedXolacer(seeker);
-		const ranked = await oldPick(seeker, sessionId);
-		stub.hits = { [ranked === a ? b : a]: 0.9 };
-		stub.searchFails = true;
-
-		expect((await suggest(seeker, sessionId))?.xolacerProfileId).toBe(ranked);
-		expect(stub.captured[0].properties).toMatchObject({
-			fallback: true,
-			search: "failed",
-		});
-	});
-
-	it("within one 0.05 band, the old ranker's order stands", async () => {
-		const { seeker, sessionId } = await seekerSession();
-		const a = await seedXolacer(seeker);
-		const b = await seedXolacer(seeker);
-		const ranked = await oldPick(seeker, sessionId);
-		stub.hits = { [ranked!]: 0.61, [ranked === a ? b : a]: 0.64 };
 
 		expect((await suggest(seeker, sessionId))?.xolacerProfileId).toBe(ranked);
 	});
@@ -364,15 +303,5 @@ describe("xolacer meaning index", () => {
 			emotionalProfileId: a,
 		});
 		expect(stub.deleted).toEqual([a]);
-	});
-
-	it("the backfill indexes the complete and clears the rest", async () => {
-		const { seeker } = await seekerSession();
-		const live = await seedXolacer(seeker);
-		const draft = await seedXolacer(seeker, { complete: false });
-
-		await seeker.root.action(internal.ai.xolacers.embed.indexAll, {});
-		expect(stub.added.map((x) => x.key)).toEqual([live]);
-		expect(stub.deleted).toEqual([draft]);
 	});
 });

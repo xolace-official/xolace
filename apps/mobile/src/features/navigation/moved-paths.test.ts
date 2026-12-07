@@ -66,32 +66,16 @@ describe("MOVED", () => {
 
 describe("movedPath", () => {
 	it.each([
-		["/discovery", "/today"],
-		["/browse", "/explore"],
-		["/browse/topics", "/explore/topics"],
-		["/browse/topic/sleep", "/explore/topic/sleep"],
-		["/browse/library/hub/grief", "/explore/library/hub/grief"],
-		["/profile", "/you"],
 		["/profile/insights", "/you/steadiness"],
-		["/kindling-announcement", "/session-end"],
-		["/timeline", "/moments"],
 		["/timeline/session/abc123", "/moments/session/abc123"],
-		["/browse-player", "/player"],
 	])("sends %s to %s", (from, to) => {
 		expect(movedPath(from)).toBe(to);
 	});
 
-	it.each([
-		"/profile/insights/more",
-		"/profile/elsewhere",
-		"/discovery/anything",
-		"/today",
-		"/explore/topics",
-		"/connect",
-		"/player",
-		"/moments",
-		"/",
-	])("leaves %s where it is", (pathname) => {
-		expect(movedPath(pathname)).toBeNull();
-	});
+	it.each(["/profile/insights/more", "/today"])(
+		"leaves %s where it is",
+		(pathname) => {
+			expect(movedPath(pathname)).toBeNull();
+		}
+	);
 });

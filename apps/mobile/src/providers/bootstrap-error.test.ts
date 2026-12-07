@@ -8,17 +8,6 @@ describe("isBootstrapError", () => {
 		}
 	});
 
-	it("does not classify bare message throws", () => {
-		// Production redacts a bare `Error` to "Server Error" before it reaches the
-		// client, so an untyped throw is never safely classifiable as transient.
-		expect(
-			isBootstrapError(new Error("Uncaught Error: Account is not active"))
-		).toBe(false);
-		expect(
-			isBootstrapError(new Error("User not found. Call getOrCreate first."))
-		).toBe(false);
-	});
-
 	it("does not swallow other auth or app errors", () => {
 		expect(isBootstrapError({ data: { code: "not_authenticated" } })).toBe(
 			false
@@ -33,5 +22,16 @@ describe("isBootstrapError", () => {
 		expect(isBootstrapError(null)).toBe(false);
 		expect(isBootstrapError(undefined)).toBe(false);
 		expect(isBootstrapError("Account is not active")).toBe(false);
+	});
+
+	it("does not classify bare message throws", () => {
+		// Production redacts a bare `Error` to "Server Error" before it reaches the
+		// client, so an untyped throw is never safely classifiable as transient.
+		expect(
+			isBootstrapError(new Error("Uncaught Error: Account is not active"))
+		).toBe(false);
+		expect(
+			isBootstrapError(new Error("User not found. Call getOrCreate first."))
+		).toBe(false);
 	});
 });

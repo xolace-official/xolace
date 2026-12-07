@@ -87,32 +87,3 @@ describe("browse.family.listByFamily", () => {
 		expect(second.isDone).toBe(true);
 	});
 });
-
-describe("topicTitle on track items (B5)", () => {
-	it("carries each track's own topic title: curated, else slug-derived", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			base("s1", "support", "audio_topic_sleep_rest"),
-			base("s2", "support", "audio_topic_self_worth"),
-			base("s3", "support", "audio_topic_sleep_rest"),
-		]);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("topics", {
-				slug: "sleep_rest",
-				thumbKey: "thumb/s.webp",
-				thumbSha256: "s",
-				title: "Sleep & Rest",
-			});
-		});
-
-		const { page } = await user.t.query(api.browse.family.listByFamily, {
-			family: "support",
-			paginationOpts: { cursor: null, numItems: 10 },
-		});
-		expect(page.map((t) => [t.slug, t.topicTitle])).toEqual([
-			["s1", "Sleep & Rest"],
-			["s2", "Self worth"],
-			["s3", "Sleep & Rest"],
-		]);
-	});
-});

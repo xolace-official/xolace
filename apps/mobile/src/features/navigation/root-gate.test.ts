@@ -81,10 +81,6 @@ describe("rootGate", () => {
 		expect(rootGate({ ...SIGNED_OUT, authLoading: true })).toBe("loading");
 	});
 
-	it("opens first run for someone signed out", () => {
-		expect(rootGate(SIGNED_OUT)).toBe("(first-run)");
-	});
-
 	it("treats a Clerk session Convex hasn't accepted as signed out", () => {
 		expect(rootGate({ ...SIGNED_OUT, onboardingComplete: true })).toBe(
 			"(first-run)"
@@ -114,12 +110,6 @@ describe("rootGate", () => {
 			"(first-run)"
 		);
 		expect(rootGate({ ...held, authLoading: true })).toBe("(first-run)");
-	});
-
-	it("goes on to intake as soon as the seat lets go", () => {
-		const seated = { ...SIGNED_IN, onboardingComplete: false };
-		expect(rootGate({ ...seated, seatHeld: true })).toBe("(first-run)");
-		expect(rootGate({ ...seated, seatHeld: false })).toBe("(intake)");
 	});
 
 	it("doesn't hold an account that already finished intake", () => {

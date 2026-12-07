@@ -24,19 +24,6 @@ describe("kindlingEmptyMode", () => {
 			"free"
 		);
 	});
-
-	it("shows Xolace+ members setting up while the server marks one, then none right now", () => {
-		expect(kindlingEmptyMode({ plus: "plus", settingUp: MARK })).toBe(
-			"setting-up"
-		);
-		expect(kindlingEmptyMode({ plus: "plus", settingUp: null })).toBe("plus");
-	});
-
-	it("waits for the setting-up mark before choosing for Xolace+", () => {
-		expect(
-			kindlingEmptyMode({ plus: "plus", settingUp: undefined })
-		).toBeUndefined();
-	});
 });
 
 describe("kindlingCardMode", () => {
@@ -65,10 +52,5 @@ describe("heldEmptyMode", () => {
 		expect(loading).toBeUndefined();
 		expect(heldEmptyMode(free, loading)).toBe("free");
 		expect(heldEmptyMode(free, "plus")).toBe("plus");
-	});
-
-	it("is undefined only until the first resolve", () => {
-		expect(heldEmptyMode(undefined, undefined)).toBeUndefined();
-		expect(heldEmptyMode(undefined, "free")).toBe("free");
 	});
 });

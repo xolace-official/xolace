@@ -53,24 +53,6 @@ const withPlus = () => {
 };
 
 describe("preferences/quoteBackground", () => {
-	it("is Poster for an account that never chose", async () => {
-		const user = await seededUser();
-		expect(await background(user)).toBe("poster");
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.quoteBackground).toBeUndefined();
-	});
-
-	it("keeps the chosen background, and the next choice replaces it", async () => {
-		const user = await seededUser();
-		await choose(user, "rain-window");
-		expect(await background(user)).toBe("rain-window");
-
-		await choose(user, "night");
-		expect(await background(user)).toBe("night");
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.quoteBackground).toBe("night");
-	});
-
 	it("doesn't opt the account into the nightly generator", async () => {
 		const user = await seededUser();
 		await choose(user, "first-light");

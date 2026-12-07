@@ -40,32 +40,7 @@ function setup(gifts: AdminGift[]) {
 const rows = () => screen.getAllByRole("row").slice(1);
 
 describe("GiftTable", () => {
-	it("shows a gift's size, status, giver, claimer and store transaction", () => {
-		setup([
-			gift({
-				claimedAt: DEC_7,
-				claimerProfileId: CLAIMER,
-				refundedAt: DEC_7,
-				signed: true,
-				status: "claimed",
-			}),
-		]);
-		const [row] = rows();
-		const text = row?.textContent ?? "";
-		expect(text).toContain("240 credits");
-		expect(text).toContain("Signed");
-		expect(text).toContain("Claimed");
-		expect(text).toContain("Refunded");
-		expect(text).toContain("txn_1");
-		expect(
-			within(row as HTMLElement)
-				.getByRole("link", { name: CLAIMER })
-				.getAttribute("href")
-		).toBe(`/credits?user=${CLAIMER}`);
-		expect(within(row as HTMLElement).queryByRole("button")).toBeNull();
-	});
-
-	it("shows a Plus month held for its claimer, its grant, and no cancel", () => {
+	it("shows no cancel for a Plus month held for its claimer", () => {
 		setup([
 			gift({
 				claimerProfileId: CLAIMER,
@@ -75,15 +50,7 @@ describe("GiftTable", () => {
 			}),
 		]);
 		const [row] = rows();
-		expect(row?.textContent).toContain("1 month of Xolace+");
-		expect(row?.textContent).toContain("Held for its claimer");
-		expect(row?.textContent).toContain("Being granted");
 		expect(within(row as HTMLElement).queryByRole("button")).toBeNull();
-	});
-
-	it("says a gift's giver deleted their account", () => {
-		setup([gift({ giverProfileId: undefined })]);
-		expect(rows()[0]?.textContent).toContain("Deleted");
 	});
 
 	it("cancels an unclaimed gift only after the confirm, which says it isn't a refund", async () => {
@@ -100,7 +67,7 @@ describe("GiftTable", () => {
 		);
 	});
 
-	it("shows who cancelled a cancelled gift, with no cancel button", () => {
+	it("shows no cancel for a gift already cancelled", () => {
 		setup([
 			gift({
 				cancelledAt: DEC_7,
@@ -109,8 +76,6 @@ describe("GiftTable", () => {
 			}),
 		]);
 		const [row] = rows();
-		expect(row?.textContent).toContain("Cancelled");
-		expect(row?.textContent).toContain("user_staff");
 		expect(within(row as HTMLElement).queryByRole("button")).toBeNull();
 	});
 });

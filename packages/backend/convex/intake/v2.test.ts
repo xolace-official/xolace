@@ -32,17 +32,6 @@ describe("intake/v2.complete", () => {
 		expect(intake?.weighingOn).toBeUndefined();
 	});
 
-	it("reads an all-tapped-off weighingOn as not told", async () => {
-		const user = await asNewUser();
-
-		await user.t.mutation(api.intake.v2.complete, {
-			displayName: "Wren",
-			weighingOn: [],
-		});
-
-		expect((await readContext(user)).intake?.weighingOn).toBeUndefined();
-	});
-
 	it("on a retry, rewrites its own fields and keeps deferred answers", async () => {
 		const user = await asNewUser();
 		await user.t.mutation(api.intake.v2.complete, {

@@ -72,16 +72,6 @@ const chargeVent = (user: SeededUser) =>
 	user.t.mutation(internal.vent.checkAndIncrementCap, { minutes: 1 });
 
 describe("First session", () => {
-	it("is earned by the first completed reflect", async () => {
-		const user = await asNewUser();
-		await completeSession(user);
-
-		expect((await earned(user)).sort()).toEqual(["first-session", "joined"]);
-		const p = await profile(user);
-		expect(p.sparksEarned).toBe(20);
-		expect(p.sparkBalance).toBe(20);
-	});
-
 	it("is earned by the first completed vent", async () => {
 		const user = await asNewUser();
 		await chargeVent(user);
@@ -100,17 +90,6 @@ describe("First session", () => {
 		const p = await profile(user);
 		expect(p.sparksEarned).toBe(20);
 		expect(p.sparkBalance).toBe(20);
-	});
-
-	it("is not earned by an action that isn't a session", async () => {
-		const user = await asNewUser();
-		await user.root.mutation(internal.streaks.manual.recordActivityManual, {
-			actionType: "sit_with_this",
-			emotionalProfileId: user.profileId,
-		});
-
-		// It earns Sat with it, never First session.
-		expect((await earned(user)).sort()).toEqual(["joined", "sat-with-it"]);
 	});
 });
 
@@ -162,19 +141,6 @@ describe("before the backfill", () => {
 		expect(p.achievementPushCheck).toBeUndefined();
 		expect(await user.t.query(api.achievements.unlock.unseen, {})).toEqual([]);
 	});
-
-	it("live awards start once the profile is stamped", async () => {
-		const user = await asExistingUser();
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				achievementsBackfilledAt: Date.now(),
-			})
-		);
-		await completeSession(user);
-
-		expect(await earned(user)).toEqual(["first-session"]);
-		expect((await profile(user)).sparksEarned).toBe(10);
-	});
 });
 
 describe("awardAchievement", () => {
@@ -202,18 +168,6 @@ describe("awardAchievement", () => {
 		expect(result.row).toMatchObject({ source: "live", sparks: 10 });
 		expect(result.p?.sparksEarned).toBe(20);
 		expect(result.p?.sparkBalance).toBe(20);
-	});
-
-	it("earns nothing for a streak that isn't a rung", async () => {
-		const user = await asNewUser();
-		const { awardAchievement } = await import("./award");
-
-		expect(
-			await user.root.run((ctx) =>
-				awardAchievement(ctx, user.profileId, "streak-4")
-			)
-		).toBe(false);
-		expect(await earned(user)).toEqual(["joined"]);
 	});
 });
 

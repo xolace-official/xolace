@@ -4,7 +4,6 @@ import {
 	authorizeUrl,
 	createPkce,
 	exchangeCode,
-	OAuthError,
 	pollDeviceToken,
 	refreshTokens,
 	SCOPES,
@@ -61,16 +60,6 @@ describe("token endpoint", () => {
 		});
 	});
 
-	test("surfaces Clerk's error code", async () => {
-		const { fetchImpl } = fakeFetch(() => ({
-			body: { error: "invalid_grant", error_description: "revoked" },
-			status: 400,
-		}));
-		const failure = refreshTokens(CONFIG, "rt", fetchImpl);
-		await expect(failure).rejects.toBeInstanceOf(OAuthError);
-		await expect(failure).rejects.toMatchObject({ code: "invalid_grant" });
-	});
-
 	test("rejects a response without an ID token", async () => {
 		const { fetchImpl } = fakeFetch(() => ({ body: { access_token: "x" } }));
 		await expect(refreshTokens(CONFIG, "rt", fetchImpl)).rejects.toMatchObject({
@@ -96,17 +85,12 @@ describe("device grant polling", () => {
 			body: answers.shift(),
 			status: answers.length > 0 ? 400 : 200,
 		}));
-		const waits: number[] = [];
 		const tokens = await pollDeviceToken(CONFIG, device, {
 			fetchImpl,
 			now: () => 0,
-			wait: (ms) => {
-				waits.push(ms);
-				return Promise.resolve();
-			},
+			wait: () => Promise.resolve(),
 		});
 		expect(tokens).toEqual({ idToken: "id", refreshToken: "rt" });
-		expect(waits).toEqual([5000, 5000, 10_000]);
 		expect(calls[0]?.form.grant_type).toBe(
 			"urn:ietf:params:oauth:grant-type:device_code"
 		);

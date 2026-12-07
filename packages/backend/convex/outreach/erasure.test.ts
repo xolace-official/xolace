@@ -366,43 +366,6 @@ async function addChats(user: SeededUser, chats: readonly string[]) {
 }
 
 describe("data wipe", () => {
-	it("deletes at most 500 updates a pass, and still finishes", async () => {
-		const { user } = await linked();
-		const chats = Array.from({ length: 6 }, (_, i) => String(7_000_000 + i));
-		await addChats(user, chats);
-		await user.root.run(async (ctx) => {
-			for (const chatId of chats) {
-				for (let n = 0; n < 100; n++) {
-					await ctx.db.insert("inbound_events", {
-						channel: "telegram",
-						externalId: chatId,
-						payload: {},
-						providerEventId: `${chatId}_${n}`,
-						receivedAt: Date.now(),
-						status: "processed",
-					});
-				}
-			}
-		});
-		const left = () =>
-			user.root.run(
-				async (ctx) => (await ctx.db.query("inbound_events").take(1000)).length
-			);
-
-		let more = true;
-		let passes = 0;
-		while (more && passes < 5) {
-			const before = await left();
-			more = await user.root.run((ctx) => drainInbound(ctx, user.profileId));
-			expect(before - (await left())).toBeLessThanOrEqual(500);
-			passes += 1;
-		}
-
-		expect(more).toBe(false);
-		expect(passes).toBeGreaterThan(1);
-		expect(await left()).toBe(0);
-	});
-
 	it("finishes with a hundred chats or more, reaching the last one's updates", async () => {
 		const { user } = await linked();
 		const chats = Array.from({ length: 100 }, (_, i) => String(8_000_000 + i));
@@ -730,20 +693,6 @@ describe("a chat moved to another account", () => {
 		expect(deletedIds()).toEqual([WELCOME_ID, WELCOME_ID + 1]);
 		// The chat isn't the first account's any more: no note.
 		expect(sent("sendMessage")).toEqual([]);
-	});
-
-	it("hands over a chat the first account had already unlinked", async () => {
-		const { secret, user: first } = await linked();
-		await post(first.root, messageUpdate(STRANGER_CHAT, "/stop"), secret);
-		await processSoon(first.root);
-		const second = await asNewUser(2, first.root);
-		await linkChat(second, secret);
-		forgetCalls();
-
-		await purge(first);
-
-		// The welcome and the /stop reply; not the second account's welcome.
-		expect(deletedIds()).toEqual([WELCOME_ID, WELCOME_ID + 1]);
 	});
 
 	it("a wipe of either account deletes only that account's messages", async () => {

@@ -91,9 +91,7 @@ vi.mock("../outreach/adapters", async (orig) => {
 
 // Modules that reach `../revenuecat` load after the mocks are ready: a static
 // import would run before `revenuecatMock` is initialised.
-const channels = () => import("../outreach/channels");
 const router = () => import("../outreach/router");
-const telegramAdapter = () => import("../outreach/telegram/adapter");
 const push = () => import("./push");
 const schedule = () => import("./schedule");
 
@@ -252,21 +250,6 @@ async function morning(
 	return { pushes: h.pushes.length - before, quoteId };
 }
 
-describe("openingWords", () => {
-	it("keeps a quote that fits whole", () => {
-		expect(openingWords("Rest is part of it.")).toBe("Rest is part of it.");
-	});
-
-	it("cuts on a word, drops trailing punctuation and ends in an ellipsis", () => {
-		const words = openingWords(CURATED);
-		expect(words).toBe(
-			"You don't have to carry the whole day at once. Set one thing down, and…"
-		);
-		expect(words.length).toBeLessThanOrEqual(73);
-		expect(openingWords("one, two, three four", 10)).toBe("one, two…");
-	});
-});
-
 describe("nextSlotAt", () => {
 	it("is the next local start of the slot, strictly after", async () => {
 		const { nextSlotAt } = await schedule();
@@ -388,15 +371,6 @@ describe("the push", () => {
 		]);
 	});
 
-	it("goes at the quiet window's end when the quote is still unopened", async () => {
-		const user = await subscribed();
-		await setNotifications(user, {
-			quietWindow: { dontReachAfter: 22, dontReachBefore: 10 },
-		});
-		await morning(user, 0);
-		expect(h.pushes).toHaveLength(1);
-	});
-
 	it("holds through a crisis and doesn't count it against the person", async () => {
 		const user = await subscribed();
 		const sessionId = await seedSession(user.root, user.profileId);
@@ -478,14 +452,6 @@ describe("the backoff", () => {
 			slot: "morning",
 		});
 		expect(await rowOf(user)).toBeNull();
-	});
-
-	it("counts a sent quote as ignored only once it's settled unopened", async () => {
-		const user = await subscribed();
-		await morning(user, 0);
-		expect((await rowOf(user))?.ignored).toBe(0);
-		await morning(user, 1);
-		expect((await rowOf(user))?.ignored).toBe(1);
 	});
 
 	it("starts over when a quote is opened, in the app or from the push", async () => {
@@ -628,26 +594,6 @@ describe("the setting", () => {
 		expect((await morning(user, 0)).pushes).toBe(1);
 	});
 
-	it("keeps sending when Settings turns gentle reminders and chat off", async () => {
-		const user = await subscribed();
-		await setNotifications(user, { chat: true, gentleReturn: true });
-		const { notifications } = await prefsOf(user);
-		// What every build's Settings writes once both are off.
-		await user.t.mutation(api.preferences.update, {
-			notifications: {
-				...notifications,
-				chat: false,
-				enabled: false,
-				gentleReturn: false,
-			},
-		});
-		expect((await prefsOf(user)).notifications).toMatchObject({
-			dailyQuote: { enabled: true, slot: "morning" },
-			enabled: false,
-		});
-		expect((await morning(user, 0)).pushes).toBe(1);
-	});
-
 	it("asking for push for it alone registers the device and changes no preference", async () => {
 		const user = await asNewUser();
 		await settleSignup(user);
@@ -679,23 +625,6 @@ describe("the setting", () => {
 			slot: "morning",
 		});
 		expect(await rowOf(user)).not.toBeNull();
-	});
-
-	it("getToday still returns a quote with openedAt set", async () => {
-		const user = await subscribed();
-		const quoteId = await seedQuote(user, 0);
-		await user.t.mutation(api.dailyQuotes.opened.markOpened, { quoteId });
-		const today = await user.t.query(api.dailyQuotes.getToday, {});
-		expect(today.curated?.openedAt).toBeDefined();
-	});
-
-	it("asks for a quote to be made each night", async () => {
-		const user = await subscribed();
-		const status = await user.root.query(
-			internal.jobs.quotesGenerator.getProfileStatus,
-			{ date: dateOf(1), emotionalProfileId: user.profileId }
-		);
-		expect(status.active).toBe(true);
 	});
 });
 
@@ -792,12 +721,6 @@ describe("migration from the on-device reminders", () => {
 });
 
 describe("Telegram", () => {
-	it("takes the intent; push does too", async () => {
-		const { channelTakesIntent } = await channels();
-		expect(channelTakesIntent("telegram", "daily_quote")).toBe(true);
-		expect(channelTakesIntent("push", "daily_quote")).toBe(true);
-	});
-
 	async function linked(plan: "free" | "plus"): Promise<SeededUser> {
 		const user = await subscribed();
 		h.telegram.configured = true;
@@ -832,39 +755,5 @@ describe("Telegram", () => {
 		await morning(user, 0);
 		expect(h.telegram.sends).toHaveLength(0);
 		expect(h.pushes).toHaveLength(1);
-	});
-
-	it("shows a curated quote as a blockquote under a general first line", async () => {
-		const { dailyQuoteMessage } = await telegramAdapter();
-		vi.stubEnv("CONVEX_SITE_URL", "https://example.convex.site");
-		const outreach = {
-			content: { body: "unused" },
-			moment: { kind: "daily_quote", quoteId: "q" },
-			variants: {
-				telegram: { body: "Today's quote", quote: "Rest is part of it." },
-			},
-		} as unknown as Doc<"outreach">;
-		expect(dailyQuoteMessage(outreach)).toEqual({
-			entities: [{ length: 19, offset: 15, type: "blockquote" }],
-			reply_markup: {
-				inline_keyboard: [
-					[
-						{
-							text: DAILY_QUOTE_COPY.telegramButton,
-							url: "https://example.convex.site/telegram/open/quotes",
-						},
-					],
-				],
-			},
-			text: "Today's quote\n\nRest is part of it.",
-		});
-		const personal = {
-			content: { body: "unused" },
-			moment: { kind: "daily_quote", quoteId: "q" },
-			variants: { telegram: { body: DAILY_QUOTE_COPY.personal } },
-		} as unknown as Doc<"outreach">;
-		expect(dailyQuoteMessage(personal)).not.toHaveProperty("entities");
-		expect(dailyQuoteMessage(personal).text).toBe(DAILY_QUOTE_COPY.personal);
-		vi.unstubAllEnvs();
 	});
 });

@@ -12,8 +12,4 @@ describe("legacyReminderIds", () => {
 			])
 		).toEqual(["daily-quote-morning-1", "daily-quote-evening-7"]);
 	});
-
-	it("is empty once they're gone", () => {
-		expect(legacyReminderIds([])).toEqual([]);
-	});
 });

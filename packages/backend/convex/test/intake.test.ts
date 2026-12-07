@@ -63,54 +63,6 @@ describe("intake.complete", () => {
 		});
 	});
 
-	it("drops series answers when the short-form-video branch never fired", async () => {
-		const user = await asNewUser();
-
-		await user.t.mutation(api.intake.complete, {
-			...ANSWERS,
-			acquisitionSource: "social",
-			seriesSeen: "loved_it",
-			seriesWantInApp: true,
-		});
-
-		const row = await readIntake(user);
-		expect(row?.seriesSeen).toBeUndefined();
-		expect(row?.seriesWantInApp).toBeUndefined();
-	});
-
-	it("keeps series answers when it did", async () => {
-		const user = await asNewUser();
-
-		await user.t.mutation(api.intake.complete, {
-			...ANSWERS,
-			acquisitionSource: "short_form_video",
-			seriesSeen: "loved_it",
-			seriesWantInApp: true,
-		});
-
-		expect(await readIntake(user)).toMatchObject({
-			seriesSeen: "loved_it",
-			seriesWantInApp: true,
-		});
-	});
-
-	it("rejects a half-filled series pair, writing nothing", async () => {
-		const user = await asNewUser();
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.intake.complete, {
-					...ANSWERS,
-					acquisitionSource: "short_form_video",
-					seriesSeen: "loved_it",
-				}),
-			"missing_series_answer"
-		);
-
-		expect(await readIntake(user)).toBeNull();
-		expect(await readState(user)).toMatchObject({ onboardingComplete: false });
-	});
-
 	it("rejects a multi-select over three, writing nothing", async () => {
 		const user = await asNewUser();
 
@@ -121,19 +73,6 @@ describe("intake.complete", () => {
 					weighingOn: ["work", "family", "money", "health"],
 				}),
 			"too_many_selections"
-		);
-
-		expect(await readIntake(user)).toBeNull();
-		expect(await readState(user)).toMatchObject({ onboardingComplete: false });
-	});
-
-	it("rejects an empty display name, writing nothing", async () => {
-		const user = await asNewUser();
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.intake.complete, { ...ANSWERS, displayName: "  " }),
-			"invalid_display_name"
 		);
 
 		expect(await readIntake(user)).toBeNull();

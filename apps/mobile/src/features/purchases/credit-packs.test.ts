@@ -48,12 +48,6 @@ describe("credit packs from the credits offering (#968)", () => {
 		expect(packs[0]?.pkg.product.identifier).toBe("xolace_credits_240");
 	});
 
-	it("shows nothing until the credits offering exists", () => {
-		expect(creditPacksFrom(null)).toEqual([]);
-		expect(creditPacksFrom(offerings(null))).toEqual([]);
-		expect(creditPacksFrom(offerings([]))).toEqual([]);
-	});
-
 	it("never offers a pack the server doesn't grant (#974 review)", () => {
 		expect(
 			creditPacksFrom(

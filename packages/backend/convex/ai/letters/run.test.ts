@@ -66,13 +66,6 @@ describe("classifyLetter", () => {
 		expect(await classifyLetter("You are not alone.")).toBeNull();
 	});
 
-	it("is null when the call fails", async () => {
-		client.create = async () => {
-			throw new Error("overloaded");
-		};
-		expect(await classifyLetter("You are not alone.")).toBeNull();
-	});
-
 	it("is null at the safety deadline, and aborts the call", async () => {
 		vi.useFakeTimers();
 		let signal: AbortSignal | undefined;

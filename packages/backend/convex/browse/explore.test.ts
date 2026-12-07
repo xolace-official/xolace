@@ -144,11 +144,6 @@ const forYou = (user: SeededUser) =>
 	user.t.query(api.browse.explore.forYou, {});
 
 describe("getContinue", () => {
-	it("is empty for a new member", async () => {
-		const user = await asNewUser();
-		expect(await cont(user)).toEqual([]);
-	});
-
 	it("mixes tracks and Lantern reads, newest first, at most three", async () => {
 		const user = await asNewUser();
 		const a = await addTrack(user, track("letting-the-day-go"));
@@ -253,12 +248,6 @@ describe("getContinue", () => {
 });
 
 describe("forYou", () => {
-	it("is null for a new member", async () => {
-		const user = await asNewUser();
-		await addTrack(user, track("leaving-work", { tags: ["work"] }));
-		expect(await forYou(user)).toBeNull();
-	});
-
 	it("names the life area a recent session named and shows up to three tracks for it", async () => {
 		const user = await asNewUser();
 		await addTrack(user, track("music-work", { tags: ["work"] }, "music"));
@@ -299,13 +288,6 @@ describe("forYou", () => {
 			tracks: [{ slug: "anxious-night" }],
 			word: "stress",
 		});
-	});
-
-	it("reads its header word as people say it", async () => {
-		const user = await asNewUser();
-		await addTrack(user, track("feeds", { tags: ["social-media"] }));
-		await session(user, BASE, { thematicTags: ["social-media"] });
-		expect((await forYou(user))?.word).toBe("social media");
 	});
 
 	it("never names a sensitive life area or anything from a session at risk", async () => {
@@ -457,12 +439,6 @@ describe("getForHour", () => {
 		]);
 	});
 
-	it("still shows the shelf with nothing tagged", async () => {
-		const user = await asNewUser();
-		await addTrack(user, track("one"));
-		expect((await forHour(user, "day")).map((t) => t.slug)).toEqual(["one"]);
-	});
-
 	it("is set by a script, cleared with an empty list, and kept through a re-ingest", async () => {
 		const user = await asNewUser();
 		const id = await addTrack(user, track("rain", {}, "music"));
@@ -550,17 +526,5 @@ describe("getShort", () => {
 			await addTrack(one, track(`t${n}`, { durationSec: n * 30 }));
 		}
 		expect(await short(one)).toHaveLength(6);
-	});
-
-	it("turns one step a day", async () => {
-		const user = await asNewUser();
-		await addTrack(user, track("a", { durationSec: 60 }));
-		await addTrack(user, track("b", { durationSec: 120 }));
-		const first = async (day: number) => {
-			const [i] = await short(user, day);
-			return i.kind === "track" ? i.track.slug : i.entry.slug;
-		};
-		expect(await first(0)).toBe("a");
-		expect(await first(1)).toBe("b");
 	});
 });

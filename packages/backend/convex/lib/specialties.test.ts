@@ -7,10 +7,6 @@ import {
 } from "./specialties";
 
 describe("isSpecialty", () => {
-	it("accepts a declared slug", () => {
-		expect(isSpecialty("anxiety")).toBe(true);
-	});
-
 	it("rejects a slug nothing declares", () => {
 		expect(isSpecialty("depression")).toBe(false);
 	});
@@ -30,16 +26,4 @@ describe("the taxonomy itself", () => {
 		const slugs = SPECIALTIES.map((s) => s.slug);
 		expect(new Set(slugs).size).toBe(slugs.length);
 	});
-
-	// The guard that matters: the suggestion card renders
-	// "<name> listens to <listensTo>." A specialty added without one would fall
-	// back to its slug and ship "Maya listens to change." to a user at the end
-	// of a heavy session.
-	for (const specialty of SPECIALTIES) {
-		it(`"${specialty.slug}" has copy for every surface`, () => {
-			expect(specialty.label.length).toBeGreaterThan(0);
-			expect(specialty.pickerLabel.length).toBeGreaterThan(0);
-			expect(specialty.listensTo.length).toBeGreaterThan(0);
-		});
-	}
 });

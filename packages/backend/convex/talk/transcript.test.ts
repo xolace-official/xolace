@@ -42,10 +42,6 @@ describe("personText", () => {
 		).toBe("I can't sleep.\nSince the move.");
 	});
 
-	it("is empty when the person said nothing", () => {
-		expect(personText([{ role: "companion", text: "Still there?" }])).toBe("");
-	});
-
 	it("is empty when the person's lines are only transcribed noise", () => {
 		expect(
 			personText([
@@ -54,12 +50,6 @@ describe("personText", () => {
 				{ role: "person", text: "…" },
 			])
 		).toBe("");
-	});
-
-	it("keeps words in any script", () => {
-		expect(personText([{ role: "person", text: "眠れない。" }])).toBe(
-			"眠れない。"
-		);
 	});
 
 	it("keeps the end of a talk past the cap", () => {

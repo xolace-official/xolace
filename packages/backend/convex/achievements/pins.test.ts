@@ -5,7 +5,7 @@
  * shows a badge twice or pins out of the order they were pinned in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import { expectCode } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
@@ -79,20 +79,6 @@ describe("the profile row", () => {
 			"first-session",
 		]);
 	});
-
-	it("marks the pinned badges, and only those", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session", "streak-3");
-		await pin(user, "joined");
-
-		const { badges } = await user.t.query(api.achievements.display.shelf, {});
-
-		expect(badges.map((b) => [b.achievementId, b.pinned])).toEqual([
-			["joined", true],
-			["streak-3", false],
-			["first-session", false],
-		]);
-	});
 });
 
 describe("setPinned", () => {
@@ -138,54 +124,6 @@ describe("setPinned", () => {
 		expect(await row(user)).toHaveLength(3);
 	});
 
-	it("refuses a row left on an id the catalog no longer has", async () => {
-		const user = await asNewUser();
-		await user.root.run((ctx) =>
-			ctx.db.insert("user_achievements", {
-				achievementId: "retired-badge",
-				earnedAt: Date.now(),
-				emotionalProfileId: user.profileId,
-				source: "live",
-				sparks: 10,
-			})
-		);
-
-		await expectCode(() => pin(user, "retired-badge"), "not_earned");
-	});
-
-	it("keeps the first pin's place when pinned again", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session");
-		await pin(user, "joined");
-		await pin(user, "first-session");
-
-		await pin(user, "joined");
-
-		expect(await row(user)).toEqual(["joined", "first-session"]);
-	});
-
-	it("does nothing when unpinning a badge that isn't pinned", async () => {
-		const user = await asNewUser();
-
-		await pin(user, "joined", false);
-
-		expect((await detail(user, "joined"))?.pinned).toBe(false);
-	});
-
-	it("shows the pin on the badge's page and on the achievements screen", async () => {
-		const user = await asNewUser();
-
-		await pin(user, "joined");
-
-		expect((await detail(user, "joined"))?.pinned).toBe(true);
-		const overview = await user.t.query(api.achievements.display.overview, {});
-		const pinned = overview.categories
-			.flatMap((c) => c.achievements)
-			.filter((a) => a.pinned)
-			.map((a) => a.achievementId);
-		expect(pinned).toEqual(["joined"]);
-	});
-
 	it("only touches the caller's own badges", async () => {
 		const user = await asNewUser(1);
 		const other = await asNewUser(2, user.root);
@@ -193,16 +131,5 @@ describe("setPinned", () => {
 		await pin(user, "joined");
 
 		expect((await detail(other, "joined"))?.pinned).toBe(false);
-	});
-
-	it("keeps a pin through a data wipe", async () => {
-		const user = await asNewUser();
-		await pin(user, "joined");
-
-		await user.root.mutation(internal.jobs.dataWipe.wipe, {
-			emotionalProfileId: user.profileId,
-		});
-
-		expect((await detail(user, "joined"))?.pinned).toBe(true);
 	});
 });

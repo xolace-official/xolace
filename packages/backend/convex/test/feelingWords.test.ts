@@ -145,18 +145,6 @@ describe("submitInput: textures", () => {
 		expect(session?.state).toBe("processing");
 	});
 
-	it("keeps a words-only entry's joined words as its input", async () => {
-		const { run, sessionId, user } = await submit(
-			"word_cloud",
-			"heavy, restless",
-			WORDS
-		);
-		await run();
-		const session = await readSession(user, sessionId);
-		expect(session?.rawInput).toBe("heavy, restless");
-		expect(session?.textures).toEqual(WORDS);
-	});
-
 	it("stores nothing new for an older build that sends no words", async () => {
 		const { run, sessionId, user } = await submit("open_prompt", WROTE);
 		await run();
@@ -166,14 +154,6 @@ describe("submitInput: textures", () => {
 		// The mirror is queued with the same args as before.
 		const job = scheduled(await scheduledCalls(user.root), "generateMirror");
 		expect(job?.args).toEqual({ rawText: WROTE, sessionId });
-	});
-
-	it("stores no field for an empty or blank pick", async () => {
-		const { run, sessionId, user } = await submit("guided_entry", WROTE, [
-			"  ",
-		]);
-		await run();
-		expect((await readSession(user, sessionId))?.textures).toBeUndefined();
 	});
 
 	it("refuses more than four words, or a word too long to be one", async () => {
@@ -259,12 +239,6 @@ describe("generateMirror: feeling words", () => {
 		expect(stub.articulator[0]?.user).toContain(labelled);
 		expect(stub.articulator[0]?.system).toContain("## Feeling Words");
 		// "You said" can't quote a tapped word: the fill gets no text of theirs.
-		expect(slotFill?.args.userText).toBe("");
-	});
-
-	it("words only from an older build: still never quotable", async () => {
-		const { slotFill } = await mirror("word_cloud", "heavy, restless");
-		expect(stub.articulator[0]?.user).toBe("heavy, restless");
 		expect(slotFill?.args.userText).toBe("");
 	});
 

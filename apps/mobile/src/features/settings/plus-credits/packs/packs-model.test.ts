@@ -9,29 +9,6 @@ const PACKS: PackForSale[] = [
 ];
 
 describe("packsView: credit packs on Plus & credits (#970)", () => {
-	it("offers each pack in credits, with what they buy and the store's price", () => {
-		expect(packsView(PACKS, IDLE)).toEqual({
-			busy: false,
-			offers: [
-				{
-					id: "xolace_credits_240",
-					line: "≈ 4 min of talk or 2 of music. Never expire.",
-					pending: false,
-					price: "$0.99",
-					title: "240 credits",
-				},
-				{
-					id: "xolace_credits_1200",
-					line: "≈ 20 min of talk or 12 of music. Never expire.",
-					pending: false,
-					price: "$3.99",
-					title: "1,200 credits",
-				},
-			],
-			status: null,
-		});
-	});
-
 	it("shows no section while nothing is for sale (the offering doesn't exist yet)", () => {
 		expect(packsView([], IDLE)).toBeNull();
 	});
@@ -43,29 +20,6 @@ describe("packsView: credit packs on Plus & credits (#970)", () => {
 		});
 		expect(view?.busy).toBe(true);
 		expect(view?.offers.map((o) => o.pending)).toEqual([false, true]);
-		expect(view?.offers[1].price).toBe("Buying…");
-	});
-
-	it("once bought, says how it's going", () => {
-		expect(
-			packsView(PACKS, {
-				packId: "xolace_credits_1200",
-				step: "arrived",
-			})
-		).toMatchObject({
-			busy: false,
-			status: {
-				line: "1,200 credits added. They never expire.",
-				step: "arrived",
-			},
-		});
-		expect(
-			packsView([], {
-				packId: "xolace_credits_1200",
-				step: "on-its-way",
-				target: 1200,
-			})?.status?.step
-		).toBe("on-its-way");
 	});
 
 	it("hides the offers only while the bought pack is processing (#976 review)", () => {

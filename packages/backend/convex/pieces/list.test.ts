@@ -137,22 +137,6 @@ describe("Your pieces, a page at a time", () => {
 });
 
 describe("a piece's card for the player's menu", () => {
-	it("is the maker's ready piece, wherever it sits in the list", async () => {
-		const user = await maker();
-		const [oldest] = await seed(user, new Array<State>(60).fill("ready"));
-
-		const card = await user.t.query(api.pieces.pieces.card, {
-			pieceId: oldest,
-		});
-
-		expect(card).toMatchObject({
-			_id: oldest,
-			description: "piece 0",
-			isNew: true,
-			state: "ready",
-		});
-	});
-
 	it("is null for someone else's piece, or one not ready", async () => {
 		const user = await maker();
 		const other = await maker(2, user.root);

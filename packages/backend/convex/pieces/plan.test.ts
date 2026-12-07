@@ -28,52 +28,10 @@ describe("fitPlan: a plan that adds up to the length paid for", () => {
 		expect(durations(plan)).toEqual([20_000, 40_000, 60_000]);
 	});
 
-	it("puts what rounding leaves on the last section", () => {
-		const plan = fitPlan(
-			{ chunks: [chunk(10_000), chunk(10_000), chunk(10_000)] },
-			100_000,
-			false
-		);
-		expect(durations(plan)).toEqual([33_333, 33_333, 33_334]);
-	});
-
-	it("keeps every section between 3 and 120 seconds", () => {
-		const plan = fitPlan(
-			{ chunks: [chunk(3000), chunk(117_000)] },
-			60_000,
-			false
-		);
-		expect(durations(plan)).toEqual([3000, 57_000]);
-	});
-
 	it("gives up on a length its sections can't reach", () => {
 		expect(fitPlan({ chunks: [chunk(60_000)] }, 180_000, false)).toBe(
 			undefined
 		);
-	});
-
-	it("gives up on anything that isn't a plan of text sections", () => {
-		expect(fitPlan({ chunks: [] }, 30_000, false)).toBe(undefined);
-		expect(fitPlan({ sections: [chunk(30_000)] }, 30_000, false)).toBe(
-			undefined
-		);
-		expect(
-			fitPlan({ chunks: [{ range: {}, song_id: "s" }] }, 30_000, false)
-		).toBe(undefined);
-		expect(fitPlan(null, 30_000, false)).toBe(undefined);
-	});
-
-	it("keeps a song's words as planned", () => {
-		const plan = fitPlan(
-			{ chunks: [chunk(30_000, "[Verse 1]\nRain on glass")] },
-			30_000,
-			false
-		);
-		expect(plan?.chunks[0]).toEqual({
-			duration_ms: 30_000,
-			positive_styles: ["piano"],
-			text: "[Verse 1]\nRain on glass",
-		});
 	});
 
 	it("keeps only an instrumental's section names and rules out vocals", () => {

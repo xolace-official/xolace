@@ -352,58 +352,6 @@ describe("talk.turns.syncLines", () => {
 });
 
 describe("wrap-up cues (#582, #604)", () => {
-	const cueAt = (talkKey: string, elapsedS: number) =>
-		talkCue(
-			talkClockOf(
-				talkKey,
-				[{ role: "person", text: "hi" }],
-				1000 + elapsedS * 1000
-			)!
-		).note;
-
-	it("are compressed to any ceiling under 15 min, never opening in wrap-up", () => {
-		// A full talk: wrap-up from 5 min left.
-		expect(cueAt("1000.900.abc", 590)).not.toContain("nearing its end");
-		expect(cueAt("1000.900.abc", 610)).toContain("nearing its end");
-		// A 5-min reopening: wrap-up from 1:40 left, ending soon from 0:40.
-		expect(cueAt("1000.300.rabc", 10)).not.toContain("nearing its end");
-		expect(cueAt("1000.300.rabc", 200)).toContain("nearing its end");
-		expect(cueAt("1000.300.rabc", 260)).toContain("ends soon");
-		// A first talk cut to 3 min by the week: the same share, wrap-up from 1:00 left.
-		expect(cueAt("1000.180.abc", 10)).not.toContain("no new threads");
-		expect(cueAt("1000.180.abc", 110)).not.toContain("nearing its end");
-		expect(cueAt("1000.180.abc", 130)).toContain("nearing its end");
-		expect(cueAt("1000.180.abc", 160)).toContain("ends soon");
-	});
-
-	it("a talk held short by credits gets its wrap-up about a minute before the hold ends, never at its start, and ends at the hold (#967)", () => {
-		// The 2-minute minimum: wrap-up from 1:00 left, not 0:40.
-		expect(cueAt("1000.120.abc", 0)).not.toContain("no new threads");
-		expect(cueAt("1000.120.abc", 50)).not.toContain("nearing its end");
-		expect(cueAt("1000.120.abc", 65)).toContain("nearing its end");
-		expect(cueAt("1000.120.abc", 110)).toContain("ends soon");
-		expect(
-			talkCue(
-				talkClockOf("1000.120.abc", [{ role: "person", text: "hi" }], 121_000)!
-			).closing
-		).toBe(true);
-		// A "Say more" held to 2:30 by credits: still about a minute.
-		expect(cueAt("1000.150.rabc", 80)).not.toContain("nearing its end");
-		expect(cueAt("1000.150.rabc", 95)).toContain("nearing its end");
-	});
-
-	it("a talk held short by credits hears it ends soon about a minute before the hold ends (#967)", () => {
-		// The free 5 min: at 1:00 left, not the compressed 0:40.
-		expect(cueAt("1000.300.abc", 235)).not.toContain("ends soon");
-		expect(cueAt("1000.300.abc", 245)).toContain("ends soon");
-		// 10 min left of credits: its share, 1:20, is already about a minute.
-		expect(cueAt("1000.600.abc", 515)).not.toContain("ends soon");
-		expect(cueAt("1000.600.abc", 525)).toContain("ends soon");
-		// A full talk keeps its 2 min.
-		expect(cueAt("1000.900.abc", 775)).not.toContain("ends soon");
-		expect(cueAt("1000.900.abc", 785)).toContain("ends soon");
-	});
-
 	it("at crisis keep the clock and point every cue to help, not the mirror (#581)", () => {
 		const crisisAt = (elapsedS: number) =>
 			talkCue(

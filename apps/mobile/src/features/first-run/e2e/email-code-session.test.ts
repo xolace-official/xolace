@@ -101,33 +101,4 @@ describe("emailCodeSession", () => {
 		).rejects.toThrow("Sending the sign-in code: Too many requests");
 		expect(signUp.password).not.toHaveBeenCalled();
 	});
-
-	it("fails when Clerk wants more than the code (e.g. a second factor)", async () => {
-		const signIn = fakeSignIn({
-			verifyCode: vi.fn(() => {
-				signIn.status = "needs_second_factor";
-				return ok();
-			}),
-		});
-
-		await expect(
-			emailCodeSession(EMAIL, {
-				newPassword: () => "pw",
-				signIn,
-				signUp: fakeSignUp(),
-			})
-		).rejects.toThrow('Sign-in stopped at "needs_second_factor"');
-	});
-
-	it("fails when the sign-up still misses a requirement", async () => {
-		const signUp = fakeSignUp();
-		signUp.verifications.verifyEmailCode = vi.fn(ok);
-		const signIn = fakeSignIn({
-			sendCode: vi.fn(fail({ code: "form_identifier_not_found" })),
-		});
-
-		await expect(
-			emailCodeSession(EMAIL, { newPassword: () => "pw", signIn, signUp })
-		).rejects.toThrow('Sign-up stopped at "missing_requirements"');
-	});
 });

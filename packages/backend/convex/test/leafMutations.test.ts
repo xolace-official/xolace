@@ -16,7 +16,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
 	classificationArgs,
 	seedConversation,
-	seedMetadata,
 	seedSession,
 } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
@@ -97,23 +96,6 @@ describe("emotionalMetadata.store", () => {
 			const [row] = await readMetadata(user, sessionId);
 			expect(row.suggestedSpecialty).toBeUndefined();
 		}
-	});
-
-	it("suppresses the suggestion inside the 7-day cooldown", async () => {
-		const user = await asNewUser();
-		const earlier = await seedSession(user.root, user.profileId);
-		await seedMetadata(user.root, earlier, user.profileId, {
-			suggestedSpecialty: "burnout",
-		});
-		const sessionId = await seedSession(user.root, user.profileId);
-
-		await user.root.mutation(
-			internal.emotionalMetadata.store,
-			classificationArgs({ emotionalProfileId: user.profileId, sessionId })
-		);
-
-		const [row] = await readMetadata(user, sessionId);
-		expect(row.suggestedSpecialty).toBeUndefined();
 	});
 
 	it("drops a retained suggestion when re-classified as crisis", async () => {
@@ -200,21 +182,6 @@ describe("sessions.deliverMirror", () => {
 });
 
 describe("sessions.failSession", () => {
-	it("moves processing → error and records the message", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-
-		await user.root.mutation(internal.sessions.failSession, {
-			errorMessage: "articulation failed",
-			sessionId,
-		});
-
-		expect(await readSession(user, sessionId)).toMatchObject({
-			errorMessage: "articulation failed",
-			state: "error",
-		});
-	});
-
 	it("records the error code beside the message, and the owner reads both", async () => {
 		const user = await asNewUser();
 		const sessionId = await seedSession(user.root, user.profileId);

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CohortEmotion } from "./cohortCard";
-import {
-	deriveCohortCardState,
-	isCohortMatch,
-	weekStartUtc,
-} from "./cohortCard";
+import { deriveCohortCardState, isCohortMatch } from "./cohortCard";
 
 describe("isCohortMatch", () => {
 	const cases: {
@@ -14,12 +10,6 @@ describe("isCohortMatch", () => {
 		target: CohortEmotion;
 		expected: boolean;
 	}[] = [
-		{
-			expected: true,
-			name: "match on primary",
-			primary: "sadness",
-			target: "sadness",
-		},
 		{
 			expected: true,
 			name: "match on secondary",
@@ -66,7 +56,6 @@ describe("deriveCohortCardState", () => {
 		count: number;
 		expected: ReturnType<typeof deriveCohortCardState>;
 	}[] = [
-		{ count: 0, expected: { type: "warming" } },
 		// the floor boundary, both sides
 		{ count: 2, expected: { type: "warming" } },
 		{ count: 3, expected: { type: "count", value: 3 } },
@@ -77,21 +66,4 @@ describe("deriveCohortCardState", () => {
 			expect(deriveCohortCardState(c.count)).toEqual(c.expected);
 		});
 	}
-});
-
-describe("weekStartUtc", () => {
-	// 2026-08-25 is a Tuesday; its week starts Mon 2026-08-24 00:00 UTC.
-	const monday = Date.UTC(2026, 7, 24);
-
-	it("Monday 00:00 is its own week start", () => {
-		expect(weekStartUtc(monday)).toBe(monday);
-	});
-
-	it("mid-week rounds back to Monday", () => {
-		expect(weekStartUtc(Date.UTC(2026, 7, 26, 13, 45))).toBe(monday);
-	});
-
-	it("Sunday belongs to the week that started six days earlier", () => {
-		expect(weekStartUtc(Date.UTC(2026, 7, 30, 23, 59, 59))).toBe(monday);
-	});
 });

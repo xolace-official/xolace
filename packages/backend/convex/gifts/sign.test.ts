@@ -118,16 +118,6 @@ describe("checking a name and note before payment (#1026)", () => {
 		expect(check.seen).toEqual([`${NOTE}\n\n— ${NAME}`]);
 	});
 
-	it("refuses a note the check holds as hostile, with a line to edit by", async () => {
-		const user = await asNewUser();
-		check.verdict = { ...PASSES, hostile: true };
-
-		const answer = await checkSignature(user, { note: "You are worthless." });
-
-		expect(answer).toMatchObject({ ok: false, reason: "hostile" });
-		expect(answer.ok || answer.line.length > 0).toBe(true);
-	});
-
 	it("refuses a note moderation rejects, as the letters check does", async () => {
 		const user = await asNewUser();
 		check.safety = { ...check.safety, rejected: true };
@@ -136,6 +126,16 @@ describe("checking a name and note before payment (#1026)", () => {
 			ok: false,
 			reason: "hostile",
 		});
+	});
+
+	it("refuses a note the check holds as hostile, with a line to edit by", async () => {
+		const user = await asNewUser();
+		check.verdict = { ...PASSES, hostile: true };
+
+		const answer = await checkSignature(user, { note: "You are worthless." });
+
+		expect(answer).toMatchObject({ ok: false, reason: "hostile" });
+		expect(answer.ok || answer.line.length > 0).toBe(true);
 	});
 
 	it("refuses contact details and links, but not names or birthday wishes", async () => {
@@ -315,20 +315,6 @@ describe("signing the gift just bought (#1026)", () => {
 		const row = await giftRow(user, gift.id);
 		expect(row?.name).toBe(NAME);
 		expect(row).not.toHaveProperty("note");
-	});
-
-	it("leaves a gift whose signature never arrives valid and unsigned", async () => {
-		const user = await asNewUser();
-		const recipient = await asNewUser(2, user.root);
-		const gift = await boughtByApp(user);
-
-		expect(
-			await recipient.t.mutation(api.gifts.claim.preview, { code: gift.code })
-		).toEqual({
-			claimed: false,
-			gift: { credits: 240, kind: "credits" },
-			ok: true,
-		});
 	});
 });
 

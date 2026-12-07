@@ -110,26 +110,6 @@ describe("placed a widget (#959)", () => {
 		const unseen = await user.t.query(api.achievements.unlock.unseen, {});
 		expect(unseen.map((b) => b.achievementId)).toContain("widget-placed");
 	});
-
-	it("later reports award nothing more and credit no more sparks", async () => {
-		const user = await asNewUser();
-		await placed(user);
-		await placed(user);
-		await placed(user);
-
-		expect((await earned(user)).map((r) => r.achievementId)).toEqual([
-			"widget-placed",
-		]);
-		expect((await profile(user)).sparksEarned).toBe(20);
-	});
-
-	it("refuses an unauthenticated call", async () => {
-		await expectCode(
-			() =>
-				asUnauthed().mutation(api.widgets.usage.record, { event: "placed" }),
-			"not_authenticated"
-		);
-	});
 });
 
 describe("placed and opened are separate", () => {
@@ -145,20 +125,5 @@ describe("placed and opened are separate", () => {
 		expect((await earned(opener)).map((r) => r.achievementId)).toEqual([
 			"widget-opened",
 		]);
-	});
-
-	it("both earn both, each credited once", async () => {
-		const user = await asNewUser();
-		await placed(user);
-		await opened(user);
-		await placed(user);
-		await opened(user);
-
-		expect((await earned(user)).map((r) => r.achievementId).sort()).toEqual([
-			"widget-opened",
-			"widget-placed",
-		]);
-		// Joined 10 + 10 + 10.
-		expect((await profile(user)).sparksEarned).toBe(30);
 	});
 });

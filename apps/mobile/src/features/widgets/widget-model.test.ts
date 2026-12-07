@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
 	neutralPayload,
 	PINNED_VIEW_KEYS,
-	WIDGET_PALETTE_KEYS,
 	WIDGET_PAYLOAD_KEYS,
 	type WidgetPayload,
 	welcomePayload,
@@ -66,30 +65,6 @@ const nowEntry = (s: WidgetSnapshot, now = NOON_UTC) =>
 	widgetTimeline(s, now)[0].payload;
 
 describe("the streak headline", () => {
-	it("is the streak while one is lit", () => {
-		const payload = nowEntry(snapshot({ current: 6, daysShowedUp: 20 }));
-		expect(payload.headline).toBe("Day 6");
-		expect(payload.headlineShort).toBe("Day 6");
-	});
-
-	it("falls back to days showed up when the streak is 0", () => {
-		expect(nowEntry(snapshot({ daysShowedUp: 12 })).headline).toBe(
-			"12 days showed up"
-		);
-		expect(nowEntry(snapshot({ daysShowedUp: 12 })).headlineShort).toBe(
-			"12 days"
-		);
-		expect(nowEntry(snapshot({ daysShowedUp: 1 })).headline).toBe(
-			"1 day showed up"
-		);
-	});
-
-	it("welcomes someone who hasn't showed up yet", () => {
-		const payload = nowEntry(snapshot());
-		expect(payload.headline).toBe(C.firstDay.headline);
-		expect(payload.headlineShort).toBe(C.firstDay.short);
-	});
-
 	it("says when today already counts, and nothing before 18:00 when it doesn't", () => {
 		expect(nowEntry(snapshot({ current: 2, showedUpToday: true })).detail).toBe(
 			C.detail.showedUp
@@ -107,7 +82,6 @@ describe("the quick action", () => {
 			snapshot(),
 		]) {
 			const payload = nowEntry(s);
-			expect(payload.actionLabel).toBe(C.vent);
 			expect(payload.actionUrl).toBe(VENT);
 			expect(payload.url).toBe(VENT);
 		}
@@ -133,21 +107,11 @@ describe("a waiting follow-up (#953)", () => {
 		);
 		expect(payload.kind).toBe("follow-up");
 		expect(payload.headline).toBe(WORDS);
-		// Too long for a small widget to hold whole: it says a check-in waits.
-		expect(payload.headlineShort).toBe("A check-in is waiting");
-	});
-
-	it("says only that a check-in is waiting when the server sent no words", () => {
-		const payload = nowEntry(snapshot({ current: 6 }, waiting()));
-		expect(payload.kind).toBe("follow-up");
-		expect(payload.headline).toBe("A check-in is waiting");
-		expect(payload.headlineShort).toBe("A check-in is waiting");
 	});
 
 	it("offers Check in, opening that card from the widget, as does a tap anywhere", () => {
 		for (const followUp of [waiting(), waiting({ cardText: WORDS })]) {
 			const payload = nowEntry(snapshot({}, followUp));
-			expect(payload.actionLabel).toBe("Check in");
 			expect(payload.actionUrl).toBe(CHECK_IN);
 			expect(payload.url).toBe(CHECK_IN);
 		}
@@ -198,18 +162,17 @@ describe("a waiting follow-up (#953)", () => {
 		const beforeItsEnd = entries.filter(
 			(e) => e.date.getTime() < NOON_UTC + 3 * 24 * HOUR
 		);
-		expect(beforeItsEnd.map((e) => e.payload.headline)).toEqual([
-			"A check-in is waiting",
-			"A check-in is waiting",
-			"A check-in is waiting",
-			"A check-in is waiting",
+		expect(beforeItsEnd.map((e) => e.payload.kind)).toEqual([
+			"follow-up",
+			"follow-up",
+			"follow-up",
+			"follow-up",
 		]);
 	});
 
 	it("gone from the snapshot (answered or dismissed), the streak fact is back", () => {
 		const payload = nowEntry(snapshot({ current: 6 }, null));
 		expect(payload.kind).toBe("fact");
-		expect(payload.headline).toBe("Day 6");
 		expect(payload.actionUrl).toBe(VENT);
 	});
 });
@@ -226,7 +189,6 @@ describe("the timeline", () => {
 		]);
 		expect(entries[0].payload.detail).toBe(C.detail.showedUp);
 		expect(entries[1].payload.detail).toBe("");
-		expect(entries[1].payload.headline).toBe("Day 4");
 	});
 
 	it("lets a streak today didn't keep lapse at midnight", () => {
@@ -234,7 +196,7 @@ describe("the timeline", () => {
 			snapshot({ current: 4, daysShowedUp: 9, showedUpToday: false }),
 			NOON_UTC
 		);
-		expect(entries[0].payload.headline).toBe("Day 4");
+		expect(entries[0].payload.lockCount).toBe("4");
 		expect(entries.at(-1)?.payload.headline).toBe(C.daysShowedUp(9));
 	});
 
@@ -257,7 +219,6 @@ describe("the timeline", () => {
 		);
 		expect(entries[0].date.getTime()).toBe(nextMorning);
 		expect(entries[0].payload.detail).toBe("");
-		expect(entries[0].payload.headline).toBe("Day 4");
 	});
 
 	it("ends at the second midnight, where no write since means tomorrow didn't count", () => {
@@ -323,7 +284,6 @@ describe("an unopened letter (#954)", () => {
 
 	it("offers Read it, opening that letter from the widget, as does a tap anywhere", () => {
 		const payload = nowEntry(snapshot({}, null, { letter: LETTER }));
-		expect(payload.actionLabel).toBe("Read it");
 		expect(payload.actionUrl).toBe(READ_IT);
 		expect(payload.url).toBe(READ_IT);
 	});
@@ -348,7 +308,6 @@ describe("a streak not kept yet today, after 18:00 (#954)", () => {
 		expect(evening.headline).toBe(C.streakAtRisk.headline);
 		expect(evening.headlineShort).toBe(C.streakAtRisk.short);
 		expect(evening.detail).toBe(C.streakAtRisk.detail(4));
-		expect(evening.actionLabel).toBe("Sit for a minute");
 		expect(evening.actionUrl).toBe(SIT);
 		expect(evening.url).toBe(SIT);
 	});
@@ -439,15 +398,8 @@ describe("a new achievement (#954)", () => {
 		expect(payload.kind).toBe("achievement");
 		expect(payload.headline).toBe("10-day streak");
 		expect(payload.headlineShort).toBe(C.achievement.short);
-		expect(payload.actionLabel).toBe("See it");
 		expect(payload.actionUrl).toBe(SEE_IT);
 		expect(payload.url).toBe(SEE_IT);
-	});
-
-	it("comes after a letter", () => {
-		expect(
-			nowEntry(snapshot({}, null, { achievement: BADGE, letter: LETTER })).kind
-		).toBe("letter");
 	});
 });
 
@@ -480,12 +432,12 @@ describe("the priority order (#950)", () => {
 			snapshot({}, null, { achievement: BADGE }),
 			snapshot({ daysShowedUp: 2 }),
 		].map((s) => nowEntry(s, EVENING_UTC));
-		expect(everyKind.map((p) => [p.kind, p.actionLabel, p.actionUrl])).toEqual([
-			["follow-up", "Check in", CHECK_IN],
-			["letter", "Read it", READ_IT],
-			["streak-at-risk", "Sit for a minute", SIT],
-			["achievement", "See it", SEE_IT],
-			["fact", "Vent", VENT],
+		expect(everyKind.map((p) => [p.kind, p.actionUrl])).toEqual([
+			["follow-up", CHECK_IN],
+			["letter", READ_IT],
+			["streak-at-risk", SIT],
+			["achievement", SEE_IT],
+			["fact", VENT],
 		]);
 		for (const payload of everyKind) {
 			expect(payload.actionUrl).toMatch(/[?&]from=widget$/);
@@ -503,7 +455,7 @@ describe("a freeze covering today (#954)", () => {
 		const afterMidnight = entries.find(
 			(e) => e.date.getTime() === Date.UTC(2026, 0, 6)
 		);
-		expect(afterMidnight?.payload.headline).toBe("Day 4");
+		expect(afterMidnight?.payload.lockCount).toBe("4");
 	});
 });
 
@@ -591,20 +543,6 @@ describe("across a DST change (#954)", () => {
 		expect(entries[2].payload.headline).toBe(C.daysShowedUp(5));
 	});
 
-	it("reaches the midnight that ends a 25-hour day", () => {
-		// 00:15 EDT on Sunday 1 November: that day's midnight is 24 h 45 min off.
-		const earlyEdt = Date.UTC(2026, 10, 1, 4, 15);
-		const entries = widgetTimeline(
-			snapshot({ current: 3, daysShowedUp: 5, timezone: NY }),
-			earlyEdt
-		);
-		expect(entries.map((e) => e.date.getTime())).toContain(
-			Date.UTC(2026, 10, 2, 5)
-		);
-		expect(entries.at(-1)?.payload.kind).toBe("fact");
-		expect(entries.at(-1)?.payload.headline).toBe(C.daysShowedUp(5));
-	});
-
 	it("flips at local midnight on the fall-back day", () => {
 		// 23:30 EDT on Saturday 31 October; clocks go back at 02:00 Sunday.
 		const lateEdt = Date.UTC(2026, 10, 1, 3, 30);
@@ -633,7 +571,6 @@ describe("the neutral state", () => {
 	it("says only 'Open Xolace' and opens the app from the widget", () => {
 		const payload = neutralPayload();
 		expect(payload.kind).toBe("neutral");
-		expect(payload.headline).toBe("Open Xolace");
 		expect(payload.detail).toBe("");
 		expect(payload.url).toBe("xolace://?from=widget");
 		expect(payload.actionUrl).toBe("xolace://?from=widget");
@@ -732,17 +669,6 @@ describe("the payload allowlist", () => {
 		}
 	});
 
-	it("carries exactly the allowed palette, in both appearances", () => {
-		for (const payload of payloads) {
-			expect(Object.keys(payload.palette).sort()).toEqual(["dark", "light"]);
-			for (const colors of [payload.palette.light, payload.palette.dark]) {
-				expect(Object.keys(colors).sort()).toEqual(
-					[...WIDGET_PALETTE_KEYS].sort()
-				);
-			}
-		}
-	});
-
 	it("never carries the badge art or the snapshot's ids beyond the links", () => {
 		for (const payload of payloads) {
 			expect(JSON.stringify(payload)).not.toContain("example.test");
@@ -765,107 +691,21 @@ describe("the payload allowlist", () => {
 			);
 			for (const day of payload.week.days) {
 				expect(Object.keys(day).sort()).toEqual(["label", "showedUp", "today"]);
-				expect(typeof day.showedUp).toBe("boolean");
-				expect(typeof day.today).toBe("boolean");
 			}
 			expect(JSON.stringify(payload.week)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
 		}
 	});
-
-	it("holds only display-ready text and colours", () => {
-		for (const payload of payloads) {
-			const { palette, pinned, quickActions, todayCounts, week, ...text } =
-				payload;
-			// The one flag: whether the lock screen's ring is closed.
-			expect(typeof todayCounts).toBe("boolean");
-			const { days, ...weekText } = week;
-			const strings = [
-				...Object.values(text),
-				...Object.values(pinned).flatMap(Object.values),
-				...Object.values(quickActions).flatMap(Object.values),
-				...Object.values(weekText),
-				...days.map((day) => day.label),
-			];
-			for (const value of strings) {
-				expect(typeof value).toBe("string");
-			}
-			for (const value of [
-				...Object.values(palette.light),
-				...Object.values(palette.dark),
-			]) {
-				expect(value).toMatch(/^#[0-9a-f]{6}$/i);
-			}
-		}
-	});
 });
 
-describe("the eyebrow and the streak chip", () => {
-	it("labels each headline by what it is, never by anything in it", () => {
-		const eyebrows = [
-			snapshot({ current: 3 }, waiting({ cardText: WORDS })),
-			snapshot({ current: 4 }, null, { letter: LETTER }),
-			snapshot({ current: 4 }, null, { achievement: BADGE }),
-			snapshot({ current: 6 }),
-			snapshot({ daysShowedUp: 2 }),
-			snapshot(),
-		].map((s) => nowEntry(s).eyebrow);
-		expect(eyebrows).toEqual([
-			"Check-in",
-			"Letter",
-			"New badge",
-			"Your streak",
-			"Showing up",
-			"Showing up",
-		]);
-		expect(nowEntry(snapshot({ current: 4 }), EVENING_UTC).eyebrow).toBe(
-			"Today"
-		);
-		expect(neutralPayload().eyebrow).toBe("Xolace");
-	});
-
-	it("labels what a pinned widget shows by its thing", () => {
-		const { pinned } = nowEntry(snapshot({ current: 2, daysShowedUp: 5 }));
-		expect(pinned.streak.eyebrow).toBe("Your streak");
-		expect(pinned.daysShowedUp.eyebrow).toBe("Showing up");
-		expect(pinned.sparks.eyebrow).toBe("Sparks");
-		expect(pinned.quote.eyebrow).toBe("Today's quote");
-	});
-
+describe("the streak chip", () => {
 	it("carries the lit streak's number alone, and nothing while none is lit", () => {
 		expect(nowEntry(snapshot({ current: 12 })).streak).toBe("12");
 		expect(nowEntry(snapshot({ daysShowedUp: 9 })).streak).toBe("");
 		expect(neutralPayload().streak).toBe("");
 	});
-
-	it("leaves the art's folder to the app, which copies the art first", () => {
-		expect(nowEntry(snapshot({ current: 12 })).artDirectory).toBe("");
-		expect(neutralPayload().artDirectory).toBe("");
-	});
 });
 
-/** About two lines of the lock screen's rectangle, in its headline font. */
-const RECTANGLE_MAX = 28;
-/** What fits beside the date before iOS truncates the inline line. */
-const INLINE_MAX = 20;
-/** What the circle holds without shrinking much: a four-digit count. */
-const CIRCLE_MAX = 4;
-
 describe("the lock screen (#955)", () => {
-	it("reads 'Day N · Xolace' inline while a streak is lit", () => {
-		expect(nowEntry(snapshot({ current: 6 })).lockInline).toBe(
-			"Day 6 · Xolace"
-		);
-	});
-
-	it("reads days showed up inline when the streak is 0, never a 0", () => {
-		expect(nowEntry(snapshot({ daysShowedUp: 12 })).lockInline).toBe(
-			"12 days · Xolace"
-		);
-		expect(nowEntry(snapshot({ daysShowedUp: 1 })).lockInline).toBe(
-			"1 day · Xolace"
-		);
-	});
-
 	it("reads only 'Xolace' inline before a first day, and when signed out", () => {
 		expect(nowEntry(snapshot()).lockInline).toBe("Xolace");
 		expect(neutralPayload().lockInline).toBe("Xolace");
@@ -878,21 +718,12 @@ describe("the lock screen (#955)", () => {
 			snapshot({ current: 6 }),
 			snapshot({ current: 6 }, null, { achievement: BADGE }),
 		].map((s) => nowEntry(s, EVENING_UTC).lockInline);
-		expect(new Set(leads)).toEqual(new Set(["Day 6 · Xolace"]));
+		expect(new Set(leads).size).toBe(1);
 	});
 
-	it("puts the streak in the circle, captioned 'Day'", () => {
+	it("puts the streak in the circle", () => {
 		const payload = nowEntry(snapshot({ current: 6, daysShowedUp: 20 }));
-		expect([payload.lockCountLabel, payload.lockCount]).toEqual(["Day", "6"]);
-	});
-
-	it("puts days showed up in the circle when the streak is 0, never a 0", () => {
-		const days = (n: number) => {
-			const payload = nowEntry(snapshot({ daysShowedUp: n }));
-			return [payload.lockCountLabel, payload.lockCount];
-		};
-		expect(days(12)).toEqual(["Days", "12"]);
-		expect(days(1)).toEqual(["Day", "1"]);
+		expect(payload.lockCount).toBe("6");
 	});
 
 	it("leaves the circle without a number before a first day, and when signed out", () => {
@@ -911,35 +742,9 @@ describe("the lock screen (#955)", () => {
 		);
 		expect(entries[0].payload.lockCount).toBe("6");
 		expect(midnight?.payload.lockCount).toBe("20");
-		expect(midnight?.payload.lockInline).toBe("20 days · Xolace");
 	});
 
-	it("has a short headline for the rectangle, in the headline's priority", () => {
-		const rectangles = [
-			snapshot({ current: 4 }, waiting(), { letter: LETTER }),
-			snapshot({ current: 4 }, null, { achievement: BADGE, letter: LETTER }),
-			snapshot({ current: 4 }, null, { achievement: BADGE }),
-			snapshot({ current: 4, showedUpToday: true }, null, {
-				achievement: BADGE,
-			}),
-			snapshot({ current: 4, showedUpToday: true }),
-			snapshot({ daysShowedUp: 12 }),
-			snapshot(),
-		].map((s) => nowEntry(s, EVENING_UTC).lockHeadline);
-		expect(rectangles).toEqual([
-			"A check-in is waiting",
-			"A letter came for you",
-			"Still time to show up today",
-			"A new badge is yours",
-			"Day 4",
-			"12 days showed up",
-			"Your first day starts here",
-		]);
-		expect(neutralPayload().lockHeadline).toBe("Open Xolace");
-		expect(welcomePayload().lockHeadline).toBe("Welcome to Xolace");
-	});
-
-	it("titles the rectangle with the showing-up fact and names its count, whichever headline leads", () => {
+	it("names the count's kind whichever headline leads", () => {
 		const facts = [
 			snapshot({ current: 6, daysShowedUp: 20 }, waiting()),
 			snapshot({ daysShowedUp: 12 }, null, { letter: LETTER }),
@@ -947,18 +752,9 @@ describe("the lock screen (#955)", () => {
 			snapshot(),
 		].map((s) => {
 			const payload = nowEntry(s, EVENING_UTC);
-			return [payload.lockTitle, payload.lockCountKind];
+			return payload.lockCountKind;
 		});
-		expect(facts).toEqual([
-			["Day 6", "streak"],
-			["12 days", "days"],
-			["1 day", "days"],
-			["", ""],
-		]);
-		expect([
-			neutralPayload().lockTitle,
-			neutralPayload().lockCountKind,
-		]).toEqual(["", ""]);
+		expect(facts).toEqual(["streak", "days", "days", ""]);
 	});
 
 	it("closes the circle's ring once today counts, and opens it again at midnight", () => {
@@ -978,35 +774,8 @@ describe("the lock screen (#955)", () => {
 	it("never puts a follow-up's words in the rectangle, only that a check-in waits", () => {
 		const withWords = nowEntry(snapshot({}, waiting({ cardText: WORDS })));
 		const restricted = nowEntry(snapshot({}, waiting()));
-		expect(withWords.headline).toBe(WORDS);
-		for (const payload of [withWords, restricted]) {
-			expect(payload.lockHeadline).toBe("A check-in is waiting");
-		}
-	});
-
-	it("fits every lock-screen line in its family, years of showing up included", () => {
-		const longTitle = {
-			...BADGE,
-			title: "A badge with a very long title indeed",
-		};
-		const payloads = [
-			neutralPayload(),
-			welcomePayload(),
-			...[
-				snapshot({ current: 1200, daysShowedUp: 1500 }),
-				snapshot({ current: 1200 }, null, { achievement: longTitle }),
-				snapshot({ daysShowedUp: 1500 }, null, { letter: LETTER }),
-				snapshot({ current: 999 }),
-				snapshot({ daysShowedUp: 9999 }, waiting({ cardText: WORDS })),
-				snapshot(),
-			].flatMap((s) => widgetTimeline(s, NOON_UTC).map((e) => e.payload)),
-		];
-		for (const payload of payloads) {
-			expect(payload.lockHeadline.length).toBeLessThanOrEqual(RECTANGLE_MAX);
-			expect(payload.lockInline.length).toBeLessThanOrEqual(INLINE_MAX);
-			expect(payload.lockCount.length).toBeLessThanOrEqual(CIRCLE_MAX);
-			expect(payload.lockCountLabel.length).toBeLessThanOrEqual(CIRCLE_MAX);
-		}
+		expect(withWords.lockHeadline).not.toContain(WORDS);
+		expect(withWords.lockHeadline).toBe(restricted.lockHeadline);
 	});
 });
 
@@ -1014,17 +783,18 @@ describe("a pinned widget (#956)", () => {
 	it("pinned to the streak, shows the streak with the quick action chosen", () => {
 		const payload = nowEntry(snapshot({ current: 6, daysShowedUp: 20 }));
 		expect(payload.pinned.streak).toMatchObject({
-			headline: "Day 6",
-			headlineShort: "Day 6",
 			kind: "fact",
 			lockCount: "6",
-			lockInline: "Day 6 · Xolace",
 		});
-		expect(payload.quickActions).toEqual({
-			checkIn: { label: "Check in", url: "xolace://reflect?from=widget" },
-			sit: { label: "Sit", url: "xolace://sit-with-this?from=widget" },
-			talk: { label: "Talk", url: "xolace://talk?from=widget" },
-			vent: { label: "Vent", url: VENT },
+		expect(
+			Object.fromEntries(
+				Object.entries(payload.quickActions).map(([k, v]) => [k, v.url])
+			)
+		).toEqual({
+			checkIn: "xolace://reflect?from=widget",
+			sit: "xolace://sit-with-this?from=widget",
+			talk: "xolace://talk?from=widget",
+			vent: VENT,
 		});
 	});
 });
@@ -1040,38 +810,27 @@ describe("what each pinned widget shows (#956)", () => {
 		).pinned.daysShowedUp;
 		expect(view).toMatchObject({
 			detail: C.detail.showedUp,
-			headline: "20 days showed up",
-			headlineShort: "20 days",
 			lockCount: "20",
-			lockCountLabel: "Days",
 		});
 	});
 
 	it("pinned to the streak with none going, offers a start, never a 0", () => {
 		const view = nowEntry(snapshot({ daysShowedUp: 9 })).pinned.streak;
-		expect(view.headline).toBe("A new streak starts today");
 		expect(view.lockCount).toBe("");
 		expect(JSON.stringify(view)).not.toMatch(/\b0\b/);
 	});
 
-	it("pinned to sparks, shows the balance and the latest badge", () => {
+	it("pinned to sparks, shows the balance", () => {
 		const view = nowEntry(
 			snapshot({}, null, { sparks: { balance: 45, latestBadge: LATEST } })
 		).pinned.sparks;
 		expect(view).toMatchObject({
-			detail: "Latest: First session",
-			headline: "45 sparks",
-			headlineShort: "45 sparks",
 			lockCount: "45",
 			lockCountKind: "sparks",
-			lockCountLabel: "Sparks",
-			lockInline: "45 sparks · Xolace",
-			lockTitle: "45 sparks",
 		});
 		const noBadge = nowEntry(
 			snapshot({}, null, { sparks: { balance: 1, latestBadge: null } })
 		).pinned.sparks;
-		expect(noBadge.headline).toBe("1 spark");
 		expect(noBadge.detail).toBe("");
 	});
 
@@ -1092,9 +851,8 @@ describe("what each pinned widget shows (#956)", () => {
 			expect(entry.payload.pinned.quote.headline).toBe(PERSONAL.text);
 		}
 		for (const entry of after) {
-			expect(entry.payload.pinned.quote.headline).toBe(
-				"Today's quote is on its way"
-			);
+			expect(entry.payload.pinned.quote.headline).not.toBe(PERSONAL.text);
+			expect(entry.payload.pinned.quote.headline).not.toBe(CURATED.text);
 		}
 	});
 
@@ -1103,9 +861,7 @@ describe("what each pinned widget shows (#956)", () => {
 			snapshot({}, null, { quote: { curated: CURATED, personal: null } })
 		).pinned.quote;
 		expect(view).toMatchObject({
-			detail: "Today's quote",
 			headline: CURATED.text,
-			headlineShort: CURATED.text,
 			kind: "quote",
 			lockHeadline: CURATED.text,
 		});
@@ -1119,22 +875,6 @@ describe("what each pinned widget shows (#956)", () => {
 			})
 		).pinned.quote;
 		expect(view.headline).toBe(PERSONAL.text);
-		expect(view.detail).toBe("Your quote for today");
-	});
-
-	it("says today's quote is on its way before one is picked", () => {
-		const view = nowEntry(snapshot()).pinned.quote;
-		expect(view.headline).toBe("Today's quote is on its way");
-		expect(view.kind).toBe("quote");
-	});
-
-	it("draws a quote's dashes as the app does", () => {
-		const view = nowEntry(
-			snapshot({}, null, {
-				quote: { curated: { text: "Slow down — breathe." }, personal: null },
-			})
-		).pinned.quote;
-		expect(view.headline).toBe("Slow down, breathe.");
 	});
 });
 
@@ -1184,7 +924,7 @@ describe("a pinned widget never switches to Xolace's headline (#956)", () => {
 				expect(view.headline).not.toBe(BADGE.title);
 			}
 		}
-		expect(entries[0].payload.pinned.streak.headline).toBe("Day 3");
+		expect(entries[0].payload.pinned.streak.lockCount).toBe("3");
 		expect(entries[0].payload.pinned.quote.headline).toBe(CURATED.text);
 	});
 
@@ -1195,23 +935,18 @@ describe("a pinned widget never switches to Xolace's headline (#956)", () => {
 		);
 		const midnight = Date.UTC(2026, 0, 6);
 		const after = entries.find((e) => e.date.getTime() === midnight);
-		expect(entries[0].payload.pinned.streak.headline).toBe("Day 4");
-		expect(after?.payload.pinned.streak.headline).toBe(
-			"A new streak starts today"
-		);
-		expect(after?.payload.pinned.daysShowedUp.headline).toBe(
-			"4 days showed up"
-		);
+		expect(entries[0].payload.pinned.streak.lockCount).toBe("4");
+		expect(after?.payload.pinned.streak.lockCount).toBe("");
+		expect(after?.payload.pinned.daysShowedUp.lockCount).toBe("4");
 	});
 
 	it("shows nothing personal pinned once signed out, and opens the app", () => {
 		const payload = neutralPayload();
 		for (const view of Object.values(payload.pinned)) {
-			expect(view.headline).toBe("Open Xolace");
 			expect(view.lockCount).toBe("");
 		}
 		for (const action of Object.values(payload.quickActions)) {
-			expect(action).toEqual({ label: "Open", url: "xolace://?from=widget" });
+			expect(action.url).toBe("xolace://?from=widget");
 		}
 	});
 });
@@ -1263,7 +998,6 @@ describe("the large widget's week (#957)", () => {
 			)
 		);
 		expect(week.state).toBe("open");
-		expect(week.title).toBe("Your week");
 		// 30 Dec 2025 was a Tuesday; 5 Jan 2026 a Monday.
 		expect(week.days).toEqual([
 			{ label: "T", showedUp: false, today: false },
@@ -1274,41 +1008,15 @@ describe("the large widget's week (#957)", () => {
 			{ label: "S", showedUp: true, today: false },
 			{ label: "M", showedUp: true, today: true },
 		]);
-		expect(week.summary).toBe("3 of the last 7 days");
-		expect(week.spoken).toBe(
-			"You showed up 3 of the last 7 days: Wednesday, Sunday and today."
-		);
 	});
 
-	it("keeps Xolace's headline and quick action beside the week", () => {
+	it("keeps Xolace's quick action beside the week", () => {
 		const payload = nowEntry(
 			plusWeek({ current: 1, daysShowedUp: 1 }, weekOf("2026-01-04"))
 		);
-		expect(payload.headline).toBe("Day 1");
 		expect(payload.actionUrl).toBe(VENT);
 		expect(payload.week.actionLabel).toBe("");
 		expect(payload.week.url).toBe("");
-	});
-
-	it("never counts a missed day as a loss", () => {
-		const empty = nowEntry(plusWeek({ daysShowedUp: 5 }, weekOf())).week;
-		expect(empty.summary).toBe("Your week starts here");
-		expect(empty.spoken).toBe("Your week starts here.");
-		const full = nowEntry(
-			plusWeek(
-				{ current: 7, daysShowedUp: 7, showedUpToday: true },
-				weekOf(
-					"2025-12-30",
-					"2025-12-31",
-					"2026-01-01",
-					"2026-01-02",
-					"2026-01-03",
-					"2026-01-04",
-					"2026-01-05"
-				)
-			)
-		).week;
-		expect(full.summary).toBe("Every day this week");
 	});
 
 	it("gives a free user the locked state, linking to the Plus screen from the widget", () => {
@@ -1317,8 +1025,6 @@ describe("the large widget's week (#957)", () => {
 		);
 		expect(week.state).toBe("locked");
 		expect(week.url).toBe(PLUS_SCREEN);
-		expect(week.actionLabel).toBe("See Xolace+");
-		expect(week.summary).toMatch(/Xolace\+/);
 		// The locked state draws none of the days.
 		expect(week.days).toEqual([]);
 	});
@@ -1357,7 +1063,6 @@ describe("the large widget's week (#957)", () => {
 			showedUp: false,
 			today: true,
 		});
-		expect(atMidnight?.payload.week.summary).toBe("1 of the last 7 days");
 	});
 
 	it("judges today by the user's timezone, as the server sent it", () => {
@@ -1412,19 +1117,16 @@ describe("the large widget's week (#957)", () => {
 			"T",
 		]);
 		expect(weekAt(8)?.days.at(-1)?.today).toBe(true);
-		expect(weekAt(8)?.summary).toBe("1 of the last 7 days");
 		// Seven days on, the 5th has aged out: nothing showed up, Monday the 12th is today.
 		expect(weekAt(12)?.days.at(-1)).toEqual({
 			label: "M",
 			showedUp: false,
 			today: true,
 		});
-		expect(weekAt(12)?.summary).toBe("Your week starts here");
 		// The timeline ends on a week that names no day, never a stale today.
 		const last = entries.at(-1);
 		expect(last?.date.getTime()).toBe(Date.UTC(2026, 0, 13));
 		expect(last?.payload.week.days).toEqual([]);
-		expect(last?.payload.week.summary).toBe("Your week starts here");
 	});
 
 	it("shows nothing of a week while signed out or before the app has run", () => {

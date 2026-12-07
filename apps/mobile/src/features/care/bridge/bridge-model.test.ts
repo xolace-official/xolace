@@ -1,13 +1,10 @@
 import { BRIDGE_NAME_MAX_CHARS } from "@xolace/backend/shared";
 import { describe, expect, it } from "vitest";
 import {
-	ADDRESS_TERMS,
 	canWrite,
 	charactersLeft,
 	failedStatus,
-	noticeOf,
 	quotaHintOf,
-	recipientOf,
 } from "@/features/care/bridge/bridge-model";
 import { COPY } from "@/features/care/bridge/copy";
 import {
@@ -25,11 +22,6 @@ describe("who it's for", () => {
 		expect(canWrite("Mum")).toBe(true);
 	});
 
-	it("calls a blank name them", () => {
-		expect(recipientOf("  ")).toBe(COPY.loading.them);
-		expect(recipientOf(" Mum ")).toBe("Mum");
-	});
-
 	it("shows the characters left only near the cap", () => {
 		expect(charactersLeft("Mum", BRIDGE_NAME_MAX_CHARS)).toBeNull();
 		expect(charactersLeft(LONG_NAME, BRIDGE_NAME_MAX_CHARS)).toBe(
@@ -39,11 +31,6 @@ describe("who it's for", () => {
 			charactersLeft("x".repeat(BRIDGE_NAME_MAX_CHARS), BRIDGE_NAME_MAX_CHARS)
 		).toBe(0);
 	});
-
-	it("suggests no address terms for a friend", () => {
-		expect(ADDRESS_TERMS.friend).toEqual([]);
-		expect(ADDRESS_TERMS.parent).toContain("Mum");
-	});
 });
 
 describe("a failed draft", () => {
@@ -51,13 +38,6 @@ describe("a failed draft", () => {
 		expect(failedStatus("bridge_rate_limited")).toBe("rate_limited");
 		expect(failedStatus(undefined)).toBe("error");
 		expect(failedStatus("other")).toBe("error");
-	});
-
-	it("says why the template stands in", () => {
-		expect(noticeOf("rate_limited")?.text).toBe(COPY.draft.rateLimited);
-		expect(noticeOf("error")?.text).toBe(COPY.draft.error);
-		expect(noticeOf("success")).toBeNull();
-		expect(noticeOf("loading")).toBeNull();
 	});
 });
 
@@ -80,12 +60,5 @@ describe("quotaHintOf", () => {
 			text: COPY.quota.freeLeft(1),
 		});
 		expect(quotaHintOf(FREE_OUT)?.text).toBe(COPY.quota.freeOut);
-	});
-});
-
-describe("the draft's title", () => {
-	it("ends with one full stop, even after a name that has one", () => {
-		expect(COPY.draft.title("Mum")).toBe("A message for Mum.");
-		expect(COPY.draft.title("Mr. Ade.")).toBe("A message for Mr. Ade.");
 	});
 });

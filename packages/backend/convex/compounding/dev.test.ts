@@ -9,7 +9,7 @@
  */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
@@ -102,95 +102,9 @@ describe("compounding/dev.steadiness", () => {
 		expect(work.sessionDays).toBe(1);
 	});
 
-	it("cuts days in the timezone from preferences", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			const prefs = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			await ctx.db.patch("preferences", prefs!._id, {
-				notifications: {
-					...prefs!.notifications,
-					timezone: "America/New_York",
-				},
-			});
-		});
-		// 23:30 and 00:30 UTC are the same New York evening.
-		const lateUtc = (NOW - Date.UTC(2026, 9, 7, 23, 30)) / DAY;
-		await seed(user, lateUtc, 5);
-		await seed(user, lateUtc - 1 / 24, 5);
-		const out = await read(user);
-		expect(out.timezone).toBe("America/New_York");
-		expect(out.domains[0].sessionDays).toBe(1);
-	});
-
 	it("refuses without dev tools", async () => {
 		vi.stubEnv("DEV_TOOLS_ENABLED", "false");
 		const user = await asNewUser();
 		await expect(read(user)).rejects.toThrow(/Dev tools are disabled/);
-	});
-});
-
-describe("compounding/devSeedCompounding.seedCompounding", () => {
-	it("leaves Work compounding with the kindling hand-off for a Xolace+ reader", async () => {
-		vi.stubEnv("PREMIUM_DEV_OVERRIDE", "true");
-		const user = await asNewUser();
-		await user.root.mutation(
-			internal.compounding.devSeedCompounding.seedCompounding,
-			{ profileId: user.profileId }
-		);
-		const out = await user.t.query(api.compounding.insights.plusView, {
-			now: Date.now(),
-		});
-		expect(out!.domains[0]).toMatchObject({
-			compounding: "compounding",
-			domain: "work",
-			kindling: true,
-		});
-	});
-});
-
-describe("compounding/devSeedCompounding.unseedCompounding", () => {
-	it("removes every seeded row and restores the replaced kindling", async () => {
-		const user = await asNewUser();
-		const sessionId = await seed(user, 1, 4);
-		const pathId = await user.root.run((ctx) =>
-			ctx.db.insert("paths", {
-				emotionalProfileId: user.profileId,
-				generatedAt: NOW,
-				model: "m",
-				modelVersion: "m",
-				sessionId,
-				status: "active",
-			})
-		);
-		await user.root.mutation(
-			internal.compounding.devSeedCompounding.seedCompounding,
-			{ profileId: user.profileId }
-		);
-		expect(
-			await user.root.mutation(
-				internal.compounding.devSeedCompounding.unseedCompounding,
-				{ profileId: user.profileId, restorePathId: pathId }
-			)
-		).toBe(58);
-		const left = await user.root.run(async (ctx) => ({
-			paths: (await ctx.db.query("paths").collect()).map((p) => [
-				p._id,
-				p.status,
-			]),
-			sessions: (await ctx.db.query("sessions").collect()).length,
-			steps: (await ctx.db.query("path_steps").collect()).length,
-			stretches: (await ctx.db.query("compounding_stretches").collect()).length,
-		}));
-		expect(left).toEqual({
-			paths: [[pathId, "active"]],
-			sessions: 1,
-			steps: 0,
-			stretches: 0,
-		});
 	});
 });

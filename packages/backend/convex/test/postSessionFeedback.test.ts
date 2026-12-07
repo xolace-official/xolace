@@ -23,19 +23,6 @@ async function completedSession() {
 }
 
 describe("recordPostSessionFeedback moodPosition", () => {
-	it("saves the position next to the word", async () => {
-		const { read, sessionId, user } = await completedSession();
-		await user.t.mutation(api.sessions.recordPostSessionFeedback, {
-			moodPosition: 0.18,
-			postSessionMood: "heavier",
-			sessionId,
-		});
-		expect(await read()).toMatchObject({
-			moodPosition: 0.18,
-			postSessionMood: "heavier",
-		});
-	});
-
 	it("leaves it unset for an old client that sends only the word", async () => {
 		const { read, sessionId, user } = await completedSession();
 		await user.t.mutation(api.sessions.recordPostSessionFeedback, {

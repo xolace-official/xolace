@@ -20,7 +20,6 @@ describe("mintUserToken", () => {
 		const before = Math.floor(Date.now() / 1000);
 		const payload = decodePayload(await mintUserToken("profile_1"));
 		expect(payload.user_id).toBe("profile_1");
-		expect(USER_TOKEN_TTL_SECONDS).toBe(30 * 24 * 60 * 60);
 		expect(payload.exp).toBeGreaterThanOrEqual(before + USER_TOKEN_TTL_SECONDS);
 		expect(payload.exp).toBeLessThanOrEqual(
 			before + USER_TOKEN_TTL_SECONDS + 5

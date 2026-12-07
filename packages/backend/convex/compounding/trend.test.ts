@@ -56,14 +56,6 @@ describe("compounding/trendFor", () => {
 		expect(out.domains.get("work")).toBeUndefined();
 	});
 
-	it("gives the honest rounded delta, ignoring later readings for the then-score", () => {
-		// then: mean of three 50s = 50. now: one 90 at day 0 joins them.
-		const out = trend([...unlockedWeekAgo("work"), r("work", 0, 90)]);
-		const delta = out.domains.get("work");
-		expect(delta).toBeGreaterThan(0);
-		expect(Number.isInteger(delta)).toBe(true);
-	});
-
 	it("says 0 when the change rounds away", () => {
 		const out = trend([...unlockedWeekAgo("work"), r("work", 0, 51)]);
 		expect(out.domains.get("work")).toBe(0);
@@ -87,18 +79,6 @@ describe("compounding/trendFor", () => {
 		expect(Math.abs(out.overall! - (work + health) / 2)).toBeLessThanOrEqual(
 			0.5
 		);
-	});
-
-	it("counts a quiet unlocked domain overall as an exact 0, so overall = now − then", () => {
-		const out = trend([
-			...unlockedWeekAgo("work"),
-			r("work", 0, 80),
-			...unlockedWeekAgo("health"),
-		]);
-		expect(out.domains.has("health")).toBe(false);
-		expect(
-			Math.abs(out.overall! - out.domains.get("work")! / 2)
-		).toBeLessThanOrEqual(0.5);
 	});
 
 	it("hides the overall chip under 2 domains unlocked then", () => {

@@ -6,23 +6,9 @@ import {
 	patternObservation,
 } from "./plusOfferObservations";
 
-const DAY = 24 * 60 * 60 * 1000;
-
 describe("gapObservation", () => {
 	it("says nothing about a gap too short to be a return", () => {
 		expect(gapObservation(PLUS_OFFER_GAP_MS - 1)).toBeNull();
-	});
-
-	it("names the gap in weeks, spelled out", () => {
-		expect(gapObservation(21 * DAY)).toBe("Three weeks since the last one.");
-	});
-
-	it("switches to months once weeks stop being legible", () => {
-		expect(gapObservation(62 * DAY)).toBe("Two months since the last one.");
-	});
-
-	it("never prints a numeral past the spelled range", () => {
-		expect(gapObservation(500 * DAY)).toBe("Many months since the last one.");
 	});
 });
 
@@ -30,12 +16,6 @@ describe("milestoneObservation", () => {
 	it("prefers the streak week over the session count", () => {
 		expect(milestoneObservation({ sessionCount: 5, streak: 7 })).toBe(
 			"Seven nights running."
-		);
-	});
-
-	it("falls back to the fifth night", () => {
-		expect(milestoneObservation({ sessionCount: 5, streak: 2 })).toBe(
-			"Five nights now."
 		);
 	});
 

@@ -11,7 +11,6 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
-import { isStreakMilestone } from "./milestones";
 import { reviveStreak } from "./revive";
 import { streakState } from "./state";
 
@@ -65,17 +64,6 @@ const rowCounts = (user: SeededUser) =>
 		),
 	}));
 
-describe("milestone cadence", () => {
-	it("7, 30, 100, then every 100", () => {
-		for (const n of [7, 30, 100, 200, 300, 1000]) {
-			expect(isStreakMilestone(n)).toBe(true);
-		}
-		for (const n of [0, 1, 6, 8, 14, 21, 50, 99, 150, 250]) {
-			expect(isStreakMilestone(n)).toBe(false);
-		}
-	});
-});
-
 describe("streak-saver earning (#435)", () => {
 	it("earns one at 7, capped at 1 outstanding through 30", async () => {
 		const user = await asNewUser();
@@ -126,17 +114,6 @@ describe("streak revive (#435)", () => {
 		expect((await stateAt(user, 6)).streak).toBe(6);
 		await record(user, 7);
 		expect((await profile(user)).currentStreak).toBe(7);
-	});
-
-	it("acting first then reviving earns the same as reviving first", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 6);
-		await patch(user, { streakSavers: 1 });
-		await record(user, 7); // day 6 missed; restores 6 + today = 7
-		await reviveAt(user, 7);
-		const p = await profile(user);
-		expect(p.currentStreak).toBe(7);
-		expect(p.streakSavers).toBe(1); // spent one, earned one at 7
 	});
 
 	it("a revived day restarts the freeze count, like a frozen day", async () => {

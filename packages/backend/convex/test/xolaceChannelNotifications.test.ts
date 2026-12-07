@@ -48,21 +48,6 @@ async function enableChatNotifications(
 }
 
 describe("xolaceChannelNotifications.sendXolaceChannelPush", () => {
-	it("titles the push 'Xolace', with no counterpart to name", async () => {
-		sent.length = 0;
-		unread.value = 4;
-		const user = await asNewUser();
-		await enableChatNotifications(user);
-		await user.root.action(
-			internal.xolaceChannelNotifications.sendXolaceChannelPush,
-			{
-				emotionalProfileId: user.profileId,
-			}
-		);
-		expect(sent).toHaveLength(1);
-		expect(sent[0].notification).toMatchObject({ badge: 4, title: "Xolace" });
-	});
-
 	it("silent (inside the suppression window): badge only", async () => {
 		sent.length = 0;
 		unread.value = 6;

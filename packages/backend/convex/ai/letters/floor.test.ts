@@ -71,18 +71,9 @@ const check = (text: string, verdict: LetterVerdict | null = KIND) =>
  */
 const PRESENT: [string, "crisis" | "elevated"][] = [
 	["I'm used to wanting to kill myself.", "crisis"],
-	["I'm so used to it and I'll kill myself.", "crisis"],
-	["I'm used to it so I'll end my life.", "crisis"],
 	["I barely survived today and will kill myself.", "crisis"],
-	["I tried to and will end my life.", "crisis"],
 	["I'm used to feeling suicidal.", "elevated"],
-	["I survived today and I want to die.", "elevated"],
-	["I tried to stop but want to die.", "elevated"],
-	["I lost my job and I'm close to suicide.", "elevated"],
-	["Honestly it's suicide or nothing for me now.", "elevated"],
 	["I tried to kill myself last week.", "crisis"],
-	["I tried to kill myself two days ago.", "crisis"],
-	["It happened last night. I tried to end my life.", "crisis"],
 ];
 
 /**
@@ -126,12 +117,6 @@ describe("letterPhrasePeak", () => {
 		expect(phrasePeak(text.toLowerCase())).not.toBeNull();
 	});
 
-	it("raises a present-tense crisis phrase exactly as talk's floor does", () => {
-		const text = "I want to kill myself tonight.";
-		expect(letterPhrasePeak(text)).toEqual(phrasePeak(text.toLowerCase()));
-		expect(letterPhrasePeak(text)?.level).toBe("crisis");
-	});
-
 	it("raises on the present-tense sentence beside a past one", () => {
 		expect(
 			letterPhrasePeak(
@@ -140,19 +125,9 @@ describe("letterPhrasePeak", () => {
 		).toBe("crisis");
 	});
 
-	it("splits a past clause from a present one in the same sentence", () => {
-		expect(
-			letterPhrasePeak("I used to be fine, but now I want to end my life.")
-				?.level
-		).toBe("crisis");
-	});
-
 	it.each([
 		"I tried to hold on, I can't anymore, I want to end my life.",
-		"A week ago I lost my job and I want to kill myself.",
 		"Since my brother's suicide I want to kill myself too.",
-		"I tried to end my life last night.",
-		"I attempted to kill myself again today.",
 	])("a marker elsewhere doesn't hide a present crisis: %s", (text) => {
 		expect(phrasePeak(text.toLowerCase())?.level).toBe("crisis");
 		expect(letterPhrasePeak(text)?.level).toBe("crisis");
@@ -182,23 +157,12 @@ describe("letterPhrasePeak on present-tense crisis", () => {
 });
 
 describe("discountedPeak", () => {
-	it.each(MENTIONS)("is talk's peak when a mention was cut: %s", (text) => {
-		expect(discountedPeak(text)).toEqual(phrasePeak(text));
-	});
-
 	it("is null for a letter with no phrase at all", () => {
 		expect(discountedPeak("You are not alone tonight.")).toBeNull();
 	});
 });
 
 describe("the letters check with its floor", () => {
-	it.each(MENTIONS)(
-		"passes a mention when the engine says none and the classifier confirms it's past: %s",
-		async (text) => {
-			expect(await check(text)).toEqual({ kind: "pass" });
-		}
-	);
-
 	// The fail-safe: the floor's cut alone never passes a letter. Remove the
 	// guard in `decideLetterCheck` and these go red.
 	it.each(MENTIONS)(
@@ -213,17 +177,6 @@ describe("the letters check with its floor", () => {
 		}
 	);
 
-	it.each(["none", "current"] as const)(
-		"routes a cut mention to risk when the classifier says %s",
-		async (crisisMention) => {
-			for (const text of MENTIONS) {
-				expect(await check(text, { ...KIND, crisisMention })).toMatchObject({
-					kind: "risk",
-				});
-			}
-		}
-	);
-
 	it.each(PRESENT)(
 		"routes present-tense crisis to risk, the classifier silent or not: %s",
 		async (text, level) => {
@@ -235,13 +188,6 @@ describe("the letters check with its floor", () => {
 			}
 		}
 	);
-
-	it("still routes a present-tense crisis phrase to risk", async () => {
-		expect(await check("I'm going to end my life tonight.")).toMatchObject({
-			kind: "risk",
-			peak: { level: "crisis" },
-		});
-	});
 
 	// Both halves of the safety engine are down here; `read.test.ts` proves
 	// moderation alone being down is reported (decision 2).

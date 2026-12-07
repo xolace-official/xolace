@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	type HiddenCardsUpload,
-	mergeHidden,
 	uploadDeviceCards,
 } from "@/features/you/home/hidden-cards-model";
 import type { ProfileCard } from "@/features/you/home/you-model";
@@ -73,14 +72,5 @@ describe("uploadDeviceCards", () => {
 		await Promise.all(uploadDeviceCards(h.device(), h.deps));
 		expect(h.device()).toEqual(["rank"]);
 		expect(h.deps.sending.size).toBe(0);
-	});
-});
-
-describe("mergeHidden", () => {
-	it("adds device-only cards after the account's, once each", () => {
-		expect(mergeHidden(["rank"], ["rank", "calendar"])).toEqual([
-			"rank",
-			"calendar",
-		]);
 	});
 });

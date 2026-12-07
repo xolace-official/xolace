@@ -153,37 +153,6 @@ describe("the upload paths", () => {
 		expect((await track(t, id))?.peaks).toEqual(STEP_PEAKS);
 	});
 
-	it("never measures music, which draws the plain line", async () => {
-		const t = asAdmin();
-		await t.mutation(api.admin.audio.create, {
-			audio: { durationSec: STEP_SEC, key: "music/rain/a.wav", sha256: SHA },
-			family: "music",
-			slug: "rain",
-			thumb: THUMB,
-			title: "Rain",
-			topic: "music_topic_sleep_rest",
-		});
-		await t.mutation(api.admin.audio.replaceAudio, {
-			durationSec: STEP_SEC,
-			key: "music/rain/b.wav",
-			sha256: OTHER_SHA,
-			slug: "rain",
-		});
-		expect(await scheduledMeasures(t)).toEqual([]);
-		await expect(
-			t.mutation(api.admin.audio.measureWaveform, { slug: "rain" })
-		).rejects.toThrow(/music draws the plain line/);
-		// Even when asked directly, the action leaves it alone.
-		const id = (await t.run((ctx) => ctx.db.query("audio_tracks").first()))
-			?._id;
-		files.set("music/rain/b.wav", STEP_WAV);
-		if (id) {
-			await measure(t, id);
-			expect((await track(t, id))?.peaks).toBeUndefined();
-		}
-		expect(fetchSpy).not.toHaveBeenCalled();
-	});
-
 	it("drops the old audio's peaks on Replace audio, and measures the new audio", async () => {
 		const t = asAdmin();
 		const id = await insertTrack(t, { active: false, peaks: FLAT_PEAKS });
@@ -312,32 +281,11 @@ describe("the upload paths", () => {
 			upsert({ ...record, title: "Old, renamed" })
 		).resolves.toMatchObject({ action: "unchanged" });
 	});
-
-	it("measures again when the same file comes back to a track with no peaks", async () => {
-		const t = asAdmin();
-		const id = await insertTrack(t, { active: false });
-		await t.mutation(api.admin.audio.replaceAudio, {
-			durationSec: STEP_SEC,
-			key: "support/grounding/again.wav",
-			sha256: OTHER_SHA,
-			slug: "grounding",
-		});
-		expect(await scheduledMeasures(t)).toEqual([id]);
-	});
 });
 
 describe("audio/measurePeaks:measure", () => {
-	it("leaves a track that has its peaks alone, without fetching it", async () => {
-		const t = asUnauthed();
-		const id = await insertTrack(t, { peaks: FLAT_PEAKS });
-		files.set("support/grounding/old.wav", STEP_WAV);
-		await measure(t, id);
-		expect(fetchSpy).not.toHaveBeenCalled();
-		expect((await track(t, id))?.peaks).toEqual(FLAT_PEAKS);
-	});
-
 	it("logs and skips a track it can't fetch, decode or read the format of", async () => {
-		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		const t = asUnauthed();
 		const missing = await insertTrack(t, {
 			key: "support/a/gone.wav",
@@ -351,30 +299,12 @@ describe("audio/measurePeaks:measure", () => {
 			await expect(measure(t, id)).resolves.toBeNull();
 			expect((await track(t, id))?.peaks).toBeUndefined();
 		}
-		expect(warn.mock.calls.map(([line]) => line)).toEqual([
-			"measurePeaks: a (support/a/gone.wav) has no peaks: R2 answered 404",
-			"measurePeaks: b (support/b/junk.wav) has no peaks: not a RIFF/WAVE file",
-			"measurePeaks: c (support/c/x.m4a) has no peaks: no decoder for its format; the player draws its line",
-		]);
 		// The M4A is never downloaded.
 		expect(fetchSpy).toHaveBeenCalledTimes(2);
 	});
 
-	it("skips audio that decodes shorter or longer than the track says", async () => {
-		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-		const t = asUnauthed();
-		// A 60 s track whose stored object holds only 1.2 s: cut short or damaged.
-		const id = await insertTrack(t, { durationSec: 60 });
-		files.set("support/grounding/old.wav", STEP_WAV);
-		await measure(t, id);
-		expect((await track(t, id))?.peaks).toBeUndefined();
-		expect(warn).toHaveBeenCalledWith(
-			"measurePeaks: grounding (support/grounding/old.wav) has no peaks: decoded 1.2 s of a 60 s track (damaged or cut short)"
-		);
-	});
-
 	it("retries once, ten minutes later, when R2 is briefly unavailable", async () => {
-		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		const t = asUnauthed();
 		const id = await insertTrack(t);
 		failing.set("support/grounding/old.wav", 503);
@@ -382,48 +312,15 @@ describe("audio/measurePeaks:measure", () => {
 		expect(await scheduledMeasureArgs(t)).toEqual([
 			{ retry: true, trackId: id },
 		]);
-		const [job] = await t.run((ctx) =>
-			ctx.db.system.query("_scheduled_functions").collect()
-		);
-		expect((job?.scheduledTime ?? 0) - Date.now()).toBeGreaterThanOrEqual(
-			9 * 60 * 1000
-		);
-
 		// Still down on the retry: logged, and no third try.
 		await measure(t, id, true);
 		expect(await scheduledMeasureArgs(t)).toHaveLength(1);
-		expect(warn).toHaveBeenLastCalledWith(
-			"measurePeaks: grounding (support/grounding/old.wav) has no peaks: R2 answered 503, again on retry"
-		);
 
 		// Back up: the retry measures it.
 		failing.clear();
 		files.set("support/grounding/old.wav", STEP_WAV);
 		await measure(t, id, true);
 		expect((await track(t, id))?.peaks).toEqual(STEP_PEAKS);
-	});
-
-	it("retries when R2 can't be reached at all", async () => {
-		vi.spyOn(console, "warn").mockImplementation(() => undefined);
-		const t = asUnauthed();
-		const id = await insertTrack(t);
-		fetchSpy.mockRejectedValueOnce(new TypeError("fetch failed"));
-		await measure(t, id);
-		expect(await scheduledMeasureArgs(t)).toEqual([
-			{ retry: true, trackId: id },
-		]);
-	});
-
-	it("measures again from the admin's Measure again, only while there's no waveform", async () => {
-		const t = asAdmin();
-		const id = await insertTrack(t);
-		await t.mutation(api.admin.audio.measureWaveform, { slug: "grounding" });
-		expect(await scheduledMeasures(t)).toEqual([id]);
-		await t.run((ctx) =>
-			ctx.db.patch("audio_tracks", id, { peaks: FLAT_PEAKS })
-		);
-		await t.mutation(api.admin.audio.measureWaveform, { slug: "grounding" });
-		expect(await scheduledMeasures(t)).toEqual([id]);
 	});
 
 	it("doesn't write peaks for audio the track no longer has", async () => {

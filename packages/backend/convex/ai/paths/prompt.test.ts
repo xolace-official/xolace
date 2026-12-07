@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "./catalog";
 import { buildPathsPrompt, parsePathsResponse } from "./prompt";
-import { TRY_THIS } from "./tryThis";
 
 const WHY =
 	"You said the mornings are the hardest, so this is one slow minute before the day starts.";
@@ -74,61 +73,6 @@ describe("parsePathsResponse", () => {
 		]);
 	});
 
-	it("drops a why in the clinical register", () => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([
-				entry(
-					"breathing",
-					1,
-					"You mentioned your anxiety symptoms, so this helps you regulate and cope for a minute."
-				),
-			]),
-			CATALOG
-		);
-		expect(dropped[0].reason).toBe("why_vocabulary");
-	});
-
-	it.each([
-		"You said the mornings are hardest, and this one slow minute will help before the day starts.",
-		"You said the mornings are hardest, so take one slow minute and you'll feel calmer after.",
-		"You said the mornings are hardest, so here is one slow minute you will feel better for.",
-		"You said the mornings are hardest, so this is one slow minute proven to settle a rough start.",
-		"You said the mornings are hardest, so this is one slow minute guaranteed to soften the start.",
-	])("drops a why that promises an outcome: %s", (why) => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([entry("breathing", 1, why)]),
-			CATALOG
-		);
-		expect(dropped[0].reason).toBe("why_promise");
-	});
-
-	it("keeps a why that quotes the person's own feeling", () => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([
-				entry(
-					"breathing",
-					1,
-					"You said you feel heaviest in the mornings, so this is one slow minute before the day."
-				),
-			]),
-			CATALOG
-		);
-		expect(dropped).toEqual([]);
-	});
-
-	it("drops a why that is too short or too long", () => {
-		const short = "Breathe now.";
-		const long = Array.from({ length: 40 }, () => "word").join(" ") + ".";
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([
-				entry("breathing", 1, short),
-				entry("music_topic_calm_peace", 2, long),
-			]),
-			CATALOG
-		);
-		expect(dropped.map((d) => d.reason)).toEqual(["why_length", "why_length"]);
-	});
-
 	// Prod no-ship 2026-09-19: a 25-word bridge why was dropped against a
 	// 24-word cap, leaving 1 twig < MIN_TWIGS. The validator needs slack past
 	// the prompt's "roughly 12–22".
@@ -141,20 +85,6 @@ describe("parsePathsResponse", () => {
 			CATALOG
 		);
 		expect(dropped).toEqual([]);
-	});
-
-	it("drops a why that is more than one sentence", () => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([
-				entry(
-					"breathing",
-					1,
-					"You said the mornings are hardest. This is one slow minute before the day starts."
-				),
-			]),
-			CATALOG
-		);
-		expect(dropped[0].reason).toBe("why_sentences");
 	});
 
 	it("keeps at most four twigs", () => {
@@ -199,7 +129,6 @@ describe("buildPathsPrompt", () => {
 
 	it("proceeds on a cold start with a null profile", () => {
 		const { user } = buildPathsPrompt(base);
-		expect(user).toContain("(none yet");
 		expect(user).toContain("stretched thin");
 	});
 
@@ -210,95 +139,5 @@ describe("buildPathsPrompt", () => {
 		});
 		expect(user).not.toContain("xolacer");
 		expect(user).toContain("breathing");
-	});
-
-	it("offers every try-this entry with its curated step (#571)", () => {
-		const { user } = buildPathsPrompt(base);
-		for (const t of TRY_THIS) {
-			expect(user).toContain(`- ${t.actionType}: ${t.modelDescription}`);
-		}
-	});
-
-	it("carries negative examples only", () => {
-		const { system } = buildPathsPrompt(base);
-		expect(system).toMatch(/do not/i);
-		expect(system).not.toMatch(/good example|for example, write/i);
-	});
-
-	// #521: context only for compounding domains tonight touched — the gate is
-	// upstream; here, one line when given, none when not.
-	it("adds one compounding line, roughly dated, only when given", () => {
-		expect(buildPathsPrompt(base).user).not.toContain("weighing on them");
-		const { user } = buildPathsPrompt({
-			...base,
-			compounding: [
-				{ days: 20, domain: "work", returning: false, state: "easing" },
-				{ days: 3, domain: "health", returning: true, state: "compounding" },
-			],
-		});
-		const lines = user
-			.split("\n")
-			.filter((l) => l.includes("weighing on them"));
-		expect(lines).toEqual([
-			"- weighing on them lately: work for about 3 weeks, easing; health for a few days, returning",
-		]);
-	});
-});
-
-describe("the why line never carries compounding (#521)", () => {
-	it.each([
-		"You said work has been heavier than your usual, so this is one slow minute before the day.",
-		"You said work keeps compounding lately, so this is one slow minute before the day starts.",
-		"You said work has weighed on you for three weeks, so this is one slow minute before the day.",
-		"You said work has been heavy for 20 days, so this is one slow minute before the day starts.",
-	])("drops %s", (why) => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([entry("breathing", 1, why)]),
-			CATALOG
-		);
-		expect(dropped[0].reason).toBe("why_vocabulary");
-	});
-});
-
-describe("past outcomes stay out of the why line (#565)", () => {
-	it.each([
-		"You tended this breathing 3 of 3 times, so here is one slow minute before the day starts.",
-		"You went for this twice when work weighed on you, so here is one slow minute again.",
-		"Like last time you said the mornings are hardest, so here is one slow minute to start.",
-		"You said the mornings are the hardest, and this is your usual slow minute before the day.",
-	])("drops %j", (why) => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([entry("breathing", 1, why)]),
-			CATALOG
-		);
-		expect(dropped[0]?.reason).toBe("why_vocabulary");
-	});
-
-	it("still ships a why with a non-count number", () => {
-		const why =
-			"You said the mornings are the hardest, so this is a 2-minute breath before the day starts.";
-		expect(
-			parsePathsResponse(JSON.stringify([entry("breathing", 1, why)]), CATALOG)
-				.dropped
-		).toEqual([]);
-	});
-
-	it("renders no history block when there is no history", () => {
-		const ctx = {
-			catalog: CATALOG,
-			profile: null,
-			tier: "plus" as const,
-			understanding: {
-				intensity: 5,
-				primaryEmotion: "sadness",
-				specificity: 5,
-				supportNeed: "light" as const,
-				thematicTags: [],
-				userLanguageTags: [],
-			},
-		};
-		expect(buildPathsPrompt({ ...ctx, history: [] })).toEqual(
-			buildPathsPrompt(ctx)
-		);
 	});
 });

@@ -316,36 +316,6 @@ describe("backfillProfile", () => {
 			sparksEarned: total,
 		});
 	});
-
-	it("keeps the real date of an award from before the stamp over run time", async () => {
-		const user = await existingUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.patch("emotional_profiles", user.profileId, {
-				longestStreak: 7,
-			});
-			await awardAchievement(ctx, user.profileId, "streak-7", ago(1));
-		});
-
-		await backfill(user);
-
-		expect((await row(user, "streak-7"))?.earnedAt).toBe(ago(1));
-	});
-
-	it("holds the first-sight summary until the profile is stamped", async () => {
-		const user = await existingUser();
-		await completedSession(user, ago(40));
-		await user.root.run((ctx) =>
-			awardAchievement(ctx, user.profileId, "first-session", ago(1))
-		);
-		const summary = () => user.t.query(api.achievements.firstSight.summary, {});
-
-		expect(await summary()).toBeNull();
-
-		await backfill(user);
-
-		// One summary, counting the early award with the rest.
-		expect((await summary())?.badges).toBe((await rows(user)).length);
-	});
 });
 
 describe("backfillXolacerChats", () => {

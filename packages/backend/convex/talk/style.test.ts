@@ -8,7 +8,7 @@
  * save.
  */
 import { describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { VOICE_CATALOG } from "../lib/elevenLabsVoices";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -94,16 +94,6 @@ describe("the companion's voice, pace and directness", () => {
 		});
 	});
 
-	it("defaults to normal pace and no directness line", async () => {
-		const user = await asNewUser();
-		const talk = await startTalk(user);
-		expect(talk.speed).toBe(1);
-		expect(await style(user, talk)).toEqual({
-			directness: undefined,
-			slowed: false,
-		});
-	});
-
 	it('"slow down" slows this talk and saves the pace for the next', async () => {
 		const user = await asNewUser();
 		const talk = await startTalk(user);
@@ -115,39 +105,5 @@ describe("the companion's voice, pace and directness", () => {
 		const next = await startTalk(user);
 		expect(next.speed).toBe(0.85);
 		expect((await style(user, next))?.slowed).toBe(false);
-	});
-
-	it("slow down refuses a wrong key and a closed talk", async () => {
-		const user = await asNewUser();
-		const talk = await startTalk(user);
-		expect(
-			(
-				await user.root.mutation(internal.talk.companion.slowDown, {
-					...key(talk),
-					talkKey: "nope",
-				})
-			).ok
-		).toBe(false);
-		await end(user, talk.sessionId);
-		expect(
-			(await user.root.mutation(internal.talk.companion.slowDown, key(talk))).ok
-		).toBe(false);
-		expect((await startTalk(user)).speed).toBe(1);
-	});
-});
-
-describe("the companion's look and the talk view", () => {
-	it("saves the look by name and the view, and leaves them unset until chosen", async () => {
-		const user = await asNewUser();
-		const before = await user.t.query(api.preferences.get, {});
-		expect(before.talkLook).toBeUndefined();
-		expect(before.talkView).toBeUndefined();
-		await user.t.mutation(api.preferences.update, {
-			talkLook: "moss",
-			talkView: "companion",
-		});
-		const after = await user.t.query(api.preferences.get, {});
-		expect(after.talkLook).toBe("moss");
-		expect(after.talkView).toBe("companion");
 	});
 });

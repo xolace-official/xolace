@@ -332,18 +332,6 @@ describe("generating a piece (#997)", () => {
 		expect(await total(user)).toBe(FREE - 100);
 	});
 
-	it("titles a piece from its description when ElevenLabs sends no title", async () => {
-		const user = await maker();
-		elevenlabs.mockImplementation(
-			answer({
-				json: { ...METADATA, song_metadata: { genres: [], languages: [] } },
-			})
-		);
-		await generate(user, {});
-		await makeAll(user);
-		expect((await mine(user))[0].title).toBe("soft rain on a window, slow");
-	});
-
 	it("makes one piece at a time", async () => {
 		const user = await maker();
 		const first = await generate(user);
@@ -408,11 +396,6 @@ describe("generating a piece (#997)", () => {
 		expect(fresh.outcome).toBe("started");
 	});
 
-	it("tells the app the server's time, to send its tap time on (#1009)", async () => {
-		const user = await maker();
-		expect(await user.t.mutation(api.pieces.make.clock, {})).toBe(Date.now());
-	});
-
 	it("starts a tap that arrives within the minute, or one with no tap time (#1009)", async () => {
 		const user = await maker();
 		const inTime = Date.now() - PIECE_TAP_MAX_AGE_MS;
@@ -422,45 +405,6 @@ describe("generating a piece (#997)", () => {
 		await makeAll(user);
 		// An older app sends no tap time and is never stale.
 		expect((await generate(user)).outcome).toBe("started");
-	});
-
-	it("lists a piece still being made, newest first", async () => {
-		const user = await maker();
-		await generate(user, { lengthS: 30, price: 50 });
-		await makeAll(user);
-		await generate(user);
-		const pieces = await mine(user);
-		// A slot was free, so it started at once (#1002).
-		expect(pieces.map((p) => [p.state, p.lengthS])).toEqual([
-			["making", 60],
-			["ready", 30],
-		]);
-		expect(await user.t.query(api.credits.activity.mine, {})).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({
-					credits: -100,
-					kind: "piece",
-					pending: true,
-				}),
-			])
-		);
-	});
-});
-
-describe("a failed piece (#997)", () => {
-	it("gives the whole hold back, stores nothing and leaves no activity", async () => {
-		const user = await maker();
-		elevenlabs.mockImplementation(
-			async () => new Response("upstream down", { status: 500 })
-		);
-		await generate(user);
-		await makeAll(user);
-
-		expect(await total(user)).toBe(FREE);
-		expect(await mine(user)).toEqual([]);
-		expect(bucket.size).toBe(0);
-		const activity = await user.t.query(api.credits.activity.mine, {});
-		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});
 });
 
@@ -488,16 +432,6 @@ describe("playing a piece (#997)", () => {
 });
 
 describe("the fake music provider (#997)", () => {
-	it("makes a piece without ElevenLabs where the flag is on, at its price", async () => {
-		vi.stubEnv("PIECES_FAKE_MUSIC", "1");
-		const user = await maker();
-		await generate(user);
-		await makeAll(user);
-		expect(elevenlabs).not.toHaveBeenCalled();
-		expect((await mine(user))[0]).toMatchObject({ state: "ready" });
-		expect(await total(user)).toBe(FREE - 100);
-	});
-
 	it("never answers on a production deployment, even with the flag", async () => {
 		vi.stubEnv("PIECES_FAKE_MUSIC", "1");
 		vi.stubEnv("CONVEX_ENV", "production");

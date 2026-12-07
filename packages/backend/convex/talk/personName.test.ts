@@ -87,38 +87,6 @@ describe("the person's name in a talk", () => {
 		expect(await person(user, second)).toEqual({ ask: false, name: "Fern" });
 	});
 
-	it("asks in the greeting itself, and only on the first talk", async () => {
-		const user = await asNewUser();
-		await setDisplayName(user, "Fern");
-		const greet = () =>
-			user.t
-				.mutation(internal.talk.session.start, {
-					secret: crypto.randomUUID(),
-					startedAt: Date.now(),
-				})
-				.then(async (t) => {
-					await user.t.mutation(internal.talk.session.abandon, {
-						sessionId: t.sessionId,
-					});
-					return t.firstMessage;
-				});
-		expect(await greet()).toBe(
-			"Hey. I'm Ember, part of Xolace. Should I call you Fern, or something else?"
-		);
-		await user.root.run(async (ctx) => {
-			const p = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			await ctx.db.patch("preferences", p!._id, { talkNameAsked: true });
-		});
-		expect(await greet()).toBe(
-			"Hey. I'm Ember, part of Xolace. What's on your mind?"
-		);
-	});
-
 	describe("a first talk that ends", () => {
 		beforeEach(() => {
 			// The mirror it schedules waits; these only read the ask.

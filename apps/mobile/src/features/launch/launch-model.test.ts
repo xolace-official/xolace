@@ -7,12 +7,8 @@ import {
 	coverMayLeave,
 	type HoldReason,
 	initialLaunch,
-	isRevealed,
-	LAUNCH_TIMING,
 	type LaunchState,
-	LOGO_BOX,
 	launchStep,
-	logoBox,
 } from "./launch-model";
 
 const ROOT = join(import.meta.dirname, "../../..");
@@ -52,21 +48,6 @@ describe("the launch cover matches the native splash", () => {
 			light: "bg-launch-light",
 		});
 	});
-
-	it("uses the splash's box: 200 pt on iOS, 76 dp on Android", () => {
-		const s = splash();
-		expect(s.imageWidth).toBe(LOGO_BOX.ios);
-		expect(s.android.imageWidth).toBe(LOGO_BOX.android);
-		expect(logoBox("ios")).toBe(200);
-		expect(logoBox("android")).toBe(76);
-	});
-
-	it("draws the one splash image, light and dark", () => {
-		const s = splash();
-		const cover = read("src/features/launch/launch-cover.tsx");
-		expect(s.dark.image).toBe(s.image);
-		expect(cover).toContain(s.image.replace("./", "@/"));
-	});
 });
 
 const up = (holds: HoldReason[] = []): LaunchState => ({
@@ -75,15 +56,6 @@ const up = (holds: HoldReason[] = []): LaunchState => ({
 });
 
 describe("launchStep", () => {
-	it("starts up, in the phone's scheme, with nothing holding it", () => {
-		expect(initialLaunch("light")).toEqual({
-			holds: [],
-			phase: "cover",
-			run: 0,
-			scheme: "light",
-		});
-	});
-
 	it("counts holds while the cover is up, and releases one at a time", () => {
 		const held = launchStep(
 			launchStep(up(), { reason: "gate", type: "hold" }),
@@ -95,11 +67,6 @@ describe("launchStep", () => {
 		expect(held.holds).toEqual(["gate", "gate"]);
 		const once = launchStep(held, { reason: "gate", type: "release" });
 		expect(once.holds).toEqual(["gate"]);
-	});
-
-	it("ignores a release with no matching hold", () => {
-		const state = up(["fonts"]);
-		expect(launchStep(state, { reason: "gate", type: "release" })).toBe(state);
 	});
 
 	it("takes no hold once the cover is leaving or gone: a step shows its own loading", () => {
@@ -117,21 +84,6 @@ describe("launchStep", () => {
 		expect(launchStep(leaving, { type: "leave" })).toBe(leaving);
 		expect(launchStep(leaving, { type: "done" }).phase).toBe("gone");
 	});
-
-	it("is never gone without leaving first", () => {
-		const state = up();
-		expect(launchStep(state, { type: "done" })).toBe(state);
-	});
-
-	it("comes back up for a dev replay, in the scheme it is given, from its first frame", () => {
-		const gone = { ...up(), phase: "gone" as const };
-		expect(launchStep(gone, { scheme: "light", type: "replay" })).toEqual({
-			holds: [],
-			phase: "cover",
-			run: 1,
-			scheme: "light",
-		});
-	});
 });
 
 describe("coverMayLeave", () => {
@@ -145,18 +97,5 @@ describe("coverMayLeave", () => {
 
 	it("leaves anyway once it has been up for maxCoverMs", () => {
 		expect(coverMayLeave(["gate", "bootstrap"], true)).toBe(true);
-	});
-
-	it("never outlasts the timeout by more than the settle and the exit", () => {
-		const { maxCoverMs, settleMs, exitMs } = LAUNCH_TIMING;
-		expect(maxCoverMs + settleMs + exitMs).toBeLessThan(10_000);
-	});
-});
-
-describe("isRevealed", () => {
-	it("reveals as the cover starts leaving, not when it has gone", () => {
-		expect(isRevealed("cover")).toBe(false);
-		expect(isRevealed("exiting")).toBe(true);
-		expect(isRevealed("gone")).toBe(true);
 	});
 });

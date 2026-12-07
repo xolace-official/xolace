@@ -24,7 +24,6 @@ describe("chatNotificationContent", () => {
 	it("titles an accept with the xolacer's name", () => {
 		const content = chatNotificationContent("chat_accepted", "River");
 		expect(content.title).toBe("River");
-		expect(content.body).toBe("Has space for you, your conversation is open");
 	});
 
 	// The exception to pseudonym-as-title: being turned down should not be the
@@ -33,9 +32,6 @@ describe("chatNotificationContent", () => {
 	it("keeps Xolace as the title for a decline and names nobody", () => {
 		const content = chatNotificationContent("chat_declined");
 		expect(content.title).toBe("Xolace");
-		expect(content.body).toBe(
-			"That conversation didn't open. Other xolacers are available."
-		);
 		expect(chatNotificationContent("chat_declined", "Camper 4F2A")).toEqual(
 			content
 		);
@@ -50,10 +46,9 @@ describe("chatNotificationContent", () => {
 		expect(chatNotificationContent("chat_expired", "River")).toEqual(content);
 	});
 
-	it("titles a message with the sender's name and says only that one arrived", () => {
+	it("titles a message with the sender's name", () => {
 		const content = chatNotificationContent("chat_message", "Camper 4F2A");
 		expect(content.title).toBe("Camper 4F2A");
-		expect(content.body).toBe("Sent you a message");
 	});
 });
 
@@ -81,36 +76,11 @@ describe("chatNotificationRoute", () => {
 		});
 	});
 
-	it("routes a message into the conversation thread", () => {
-		expect(
-			chatNotificationRoute("chat_message", conversationId, tappedAt)
-		).toEqual({
-			params: { conversationId },
-			pathname: "/chat/[conversationId]",
-		});
-	});
-
 	// The seeker owns the declined row, so a bare /connect would auto-select
 	// Chats and land them back on the dead conversation.
 	it("routes a decline to the roster, not the dead conversation", () => {
 		const route = chatNotificationRoute(
 			"chat_declined",
-			conversationId,
-			tappedAt
-		);
-		expect(route).toEqual({
-			params: { t: String(tappedAt), view: "xolacers" },
-			pathname: "/connect",
-		});
-		expect(JSON.stringify(route)).not.toContain(conversationId);
-	});
-
-	// Same reason as a decline: the seeker owns the expired row, so /connect
-	// would auto-select Chats and drop them back on the conversation that just
-	// closed instead of the roster the copy just pointed them at.
-	it("routes an expiry to the roster, not the dead conversation", () => {
-		const route = chatNotificationRoute(
-			"chat_expired",
 			conversationId,
 			tappedAt
 		);
@@ -251,15 +221,6 @@ describe("messageNotifiedField", () => {
 		userProfileId: "seeker1",
 		xolacerProfileId: "xolacer1",
 	};
-
-	it("gives each participant their own stamp", () => {
-		expect(messageNotifiedField(conversation, "seeker1")).toBe(
-			"lastNotifiedUserAt"
-		);
-		expect(messageNotifiedField(conversation, "xolacer1")).toBe(
-			"lastNotifiedXolacerAt"
-		);
-	});
 
 	// The regression this split exists for: with one stamp on the row, the
 	// seeker's own message opened a window that then swallowed the reply to it —

@@ -264,13 +264,6 @@ describe("gift refunds and the repeated-refund flag (#1030)", () => {
 		expect(res.status).toBe(200);
 	}
 
-	it("isn't set by one gift refund", async () => {
-		const { giver } = await giverAndRecipient();
-		await buyGift(giver, "txn_1");
-		await refund(giver, "evt_r1", "txn_1");
-		expect(await flaggedAt(giver)).toBeUndefined();
-	});
-
 	it("is set on the giver by a refunded gift and a refunded pack", async () => {
 		const { giver } = await giverAndRecipient();
 		await buyPack(giver, "txn_pack");

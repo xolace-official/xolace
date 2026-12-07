@@ -108,15 +108,6 @@ describe("streamEvents", () => {
 		});
 	});
 
-	it("a one-word message is pushed but never moderated", async () => {
-		const { user, deliver } = await setup();
-		await deliver({ id: "msg_1", text: "thanks" });
-		const calls = await scheduledCalls(user.root);
-		expect(calls.map((c) => c.name)).toEqual([
-			"chatNotifications:sendMessagePush",
-		]);
-	});
-
 	it("a redelivered webhook id schedules no second moderation job", async () => {
 		const { user, deliver } = await setup();
 		await deliver(

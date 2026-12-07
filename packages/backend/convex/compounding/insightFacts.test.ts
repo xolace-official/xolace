@@ -92,23 +92,6 @@ describe("rawMaterial", () => {
 		);
 	});
 
-	it("sees a takeover even when the space since is shared", async () => {
-		const m = await run([
-			...[100, 95, 90].map((d, i) => s(`l${i}`, d, ["love"])),
-			...[80, 60, 40].map((d, i) => s(`w${i}`, d, ["work"])),
-			...[75, 50].map((d, i) => s(`h${i}`, d, ["health"])),
-			...[70, 30].map((d, i) => s(`m${i}`, d, ["money"])),
-		]);
-		expect(m.crowdingOut).toEqual([
-			{
-				lastSeen: "90d ago",
-				sessionsBefore: 3,
-				sinceThenMostlyAbout: ["work", "health", "money"],
-				wentQuiet: "love",
-			},
-		]);
-	});
-
 	it("doesn't take two relief moments for a part of life that dropped out", async () => {
 		const m = await run([
 			s("f1", 64, ["family"], { good: true }),

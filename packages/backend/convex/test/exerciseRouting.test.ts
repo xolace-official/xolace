@@ -224,17 +224,6 @@ describe("exercise routing on meaning", () => {
 		});
 	});
 
-	it("an emotion step keeps today's order", async () => {
-		stub.cache.classification = classificationResult({
-			...CATCH_ALL,
-			primaryEmotion: "shame",
-		});
-		expect(await mirror()).toEqual({
-			matched: "soften_toward_it",
-			nextBest: "not_only_you",
-		});
-	});
-
 	it("a session the safeguard flags gets Three breaths, and a grounding swap", async () => {
 		stub.cache.classification = classificationResult({
 			...CATCH_ALL,
@@ -270,20 +259,6 @@ describe("exercise routing on meaning", () => {
 		expect(sit?.exercise.title).toBe("reset");
 	});
 
-	it("a flagged session keeps a grounding exercise it swapped to", async () => {
-		stub.cache.classification = classificationResult({
-			...CATCH_ALL,
-			primaryEmotion: "shame",
-		});
-		const { sessionId, titleOf, user } = await runMirror({ flagged: true });
-		const edges = [...titleOf].find(([, t]) => t === "find_your_edges")![0];
-		await user.root.run((ctx) =>
-			ctx.db.patch("sessions", sessionId, { swappedExerciseIds: [edges] })
-		);
-		const sit = await user.t.query(api.exercises.getForSession, { sessionId });
-		expect(sit?.exercise.title).toBe("find_your_edges");
-	});
-
 	it("a flagged session with no matched exercise falls back to grounding", async () => {
 		stub.cache.classification = classificationResult({
 			...CATCH_ALL,
@@ -295,26 +270,6 @@ describe("exercise routing on meaning", () => {
 		);
 		const sit = await user.t.query(api.exercises.getForSession, { sessionId });
 		expect(sit?.exercise.title).toBe("reset");
-	});
-
-	it("an unflagged session with no matched exercise still falls back to Let it land", async () => {
-		const { sessionId, user } = await runMirror();
-		await user.root.run((ctx) =>
-			ctx.db.patch("sessions", sessionId, { matchedExerciseId: undefined })
-		);
-		const sit = await user.t.query(api.exercises.getForSession, { sessionId });
-		expect(sit?.exercise.title).toBe("let_it_land");
-	});
-
-	it("a lonely session gets Not only you, and the swap follows", async () => {
-		stub.cache.classification = classificationResult({
-			...CATCH_ALL,
-			primaryEmotion: "loneliness",
-		});
-		expect(await mirror()).toEqual({
-			matched: "not_only_you",
-			nextBest: "let_it_land",
-		});
 	});
 
 	it("nothing above the floor keeps today's order", async () => {

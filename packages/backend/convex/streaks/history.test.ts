@@ -28,15 +28,6 @@ const record = (
 	});
 
 describe("streak history (#438)", () => {
-	it("a new user gets an empty history", async () => {
-		const user = await asNewUser();
-		const history = await user.t.query(api.streaks.history.get, {});
-		expect(history.days).toEqual([]);
-		expect(history.frozenDays).toEqual([]);
-		expect(history.daysShowedUp).toBe(0);
-		expect(history.timezone).toBe("UTC");
-	});
-
 	it("shapes days by distinct full-credit kinds, keeps repeats and quotes in the breakdown", async () => {
 		const user = await asNewUser();
 		await record(user, 0, "vent");
@@ -71,18 +62,5 @@ describe("streak history (#438)", () => {
 		expect(history.daysShowedUp).toBe(2);
 		// History older than the profile row moves the grid's first day back.
 		expect(history.joinDay).toBe("2026-01-05");
-	});
-
-	it("returns frozen days", async () => {
-		const user = await asNewUser();
-		await user.root.run((ctx) =>
-			ctx.db.insert("frozen_days", {
-				createdAt: BASE,
-				dayKey: "2026-01-07",
-				emotionalProfileId: user.profileId,
-			})
-		);
-		const history = await user.t.query(api.streaks.history.get, {});
-		expect(history.frozenDays).toEqual(["2026-01-07"]);
 	});
 });

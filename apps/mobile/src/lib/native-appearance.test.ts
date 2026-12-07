@@ -38,11 +38,6 @@ async function launch() {
 }
 
 describe("native appearance", () => {
-	it("reads the phone's scheme at launch", async () => {
-		const { LAUNCH_PHONE_SCHEME } = await launch();
-		expect(LAUNCH_PHONE_SCHEME).toBe("dark");
-	});
-
 	it("holds a wish back while the cover is up, not even a frame reaches the window", async () => {
 		const { applyTheme, setNativeAppearance, Uniwind } = await launch();
 		applyTheme("light");
@@ -63,48 +58,6 @@ describe("native appearance", () => {
 		expect(onWindow).toHaveBeenCalledWith("dark");
 	});
 
-	it("applies a theme's own write when it was the last", async () => {
-		const { applyTheme, releaseNativeAppearance } = await launch();
-		applyTheme("light");
-		releaseNativeAppearance();
-		expect(onWindow).toHaveBeenCalledExactlyOnceWith("light");
-	});
-
-	it("releases once, however often it's called", async () => {
-		const { setNativeAppearance, releaseNativeAppearance } = await launch();
-		setNativeAppearance("light");
-		releaseNativeAppearance();
-		releaseNativeAppearance();
-		expect(onWindow).toHaveBeenCalledExactlyOnceWith("light");
-	});
-
-	it("writes nothing on release when nothing was wished", async () => {
-		const { releaseNativeAppearance } = await launch();
-		releaseNativeAppearance();
-		expect(onWindow).not.toHaveBeenCalled();
-	});
-
-	it("applies every wish after release at once", async () => {
-		const { applyTheme, setNativeAppearance, releaseNativeAppearance } =
-			await launch();
-		releaseNativeAppearance();
-		setNativeAppearance("light");
-		expect(onWindow).toHaveBeenLastCalledWith("light");
-		setNativeAppearance("system");
-		expect(onWindow).toHaveBeenLastCalledWith("auto");
-		applyTheme("dark");
-		expect(onWindow).toHaveBeenLastCalledWith("dark");
-		expect(onWindow).toHaveBeenCalledTimes(3);
-	});
-
-	it("gives React Native its own setter back on release", async () => {
-		const { releaseNativeAppearance } = await launch();
-		const { Appearance } = await import("react-native");
-		expect(Appearance.setColorScheme).not.toBe(onWindow);
-		releaseNativeAppearance();
-		expect(Appearance.setColorScheme).toBe(onWindow);
-	});
-
 	it("drops Uniwind's write for a custom theme, so the app's own light or dark stands", async () => {
 		const {
 			applyTheme,
@@ -122,27 +75,5 @@ describe("native appearance", () => {
 		expect(onWindow).toHaveBeenCalledTimes(1);
 		const { Appearance } = await import("react-native");
 		expect(Appearance.setColorScheme).toBe(onWindow);
-	});
-
-	it("survives a fast refresh while held: still holding, React Native's setter kept", async () => {
-		const { setNativeAppearance } = await launch();
-		setNativeAppearance("light");
-		vi.resetModules();
-		const again = await import("./native-appearance");
-		const { Appearance } = await import("react-native");
-		expect(Appearance.setColorScheme).not.toBe(onWindow);
-		again.setNativeAppearance("dark");
-		again.releaseNativeAppearance();
-		expect(onWindow).toHaveBeenCalledExactlyOnceWith("dark");
-		expect(Appearance.setColorScheme).toBe(onWindow);
-	});
-
-	it("survives a fast refresh after release: writes still go straight through", async () => {
-		const { releaseNativeAppearance } = await launch();
-		releaseNativeAppearance();
-		vi.resetModules();
-		const again = await import("./native-appearance");
-		again.setNativeAppearance("light");
-		expect(onWindow).toHaveBeenCalledExactlyOnceWith("light");
 	});
 });

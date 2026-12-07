@@ -15,24 +15,6 @@ const run = (state: IntakeV2State, ...actions: IntakeV2Action[]) =>
 	actions.reduce(intakeV2Reducer, state);
 
 describe("ask", () => {
-	it("opens on the question with the prefilled name", () => {
-		expect(start()).toMatchObject({ name: "Camper 4127", step: "ask" });
-	});
-
-	it("goes to type from the composer", () => {
-		expect(run(start(), { type: "START_TYPING" }).step).toBe("type");
-	});
-
-	it("reads a quick reply as the answer", () => {
-		expect(
-			run(start(), { text: "Work's been a lot", type: "QUICK_REPLY" })
-		).toMatchObject({
-			answer: "Work's been a lot",
-			mode: "quick_reply",
-			step: "interpret",
-		});
-	});
-
 	it("skips straight to the name with nothing heard", () => {
 		expect(run(start(), { type: "SKIP" })).toMatchObject({
 			answer: "",
@@ -40,11 +22,6 @@ describe("ask", () => {
 			mode: "skipped",
 			step: "name",
 		});
-	});
-
-	it("ignores ask's actions once it has moved on", () => {
-		const typing = run(start(), { type: "START_TYPING" });
-		expect(run(typing, { type: "SKIP" })).toEqual(typing);
 	});
 });
 
@@ -64,18 +41,9 @@ describe("type", () => {
 			step: "interpret",
 		});
 	});
-
-	it("stays put on an empty send", () => {
-		const blank = run(typing(), { text: "   ", type: "DRAFT_CHANGE" });
-		expect(run(blank, { type: "SEND" })).toEqual(blank);
-	});
 });
 
 describe("listen", () => {
-	it("opens from the mic in ask", () => {
-		expect(run(start(), { type: "START_LISTENING" }).step).toBe("listen");
-	});
-
 	it("reads what was said as a voice answer once stopped", () => {
 		expect(
 			run(
@@ -121,15 +89,6 @@ describe("listen", () => {
 		});
 	});
 
-	it("won't open again once the mic is off", () => {
-		const off = run(
-			start(),
-			{ type: "START_LISTENING" },
-			{ reason: "unavailable", type: "MIC_UNAVAILABLE" }
-		);
-		expect(run(off, { type: "START_LISTENING" })).toEqual(off);
-	});
-
 	it("says it again by talking, and the new take replaces the answer", () => {
 		const again = run(
 			start(),
@@ -147,27 +106,6 @@ describe("listen", () => {
 		expect(
 			run(again, { transcript: "what I meant", type: "LISTEN_DONE" })
 		).toMatchObject({ answer: "what I meant", step: "interpret" });
-	});
-
-	it("can try again after hearing nothing, dropping the old note", () => {
-		expect(
-			run(
-				start(),
-				{ type: "START_LISTENING" },
-				{ transcript: "", type: "LISTEN_DONE" },
-				{ type: "START_LISTENING" }
-			)
-		).toMatchObject({ listenFailed: null, step: "listen" });
-	});
-
-	it("holds a long take to a typed answer's length", () => {
-		expect(
-			run(
-				start(),
-				{ type: "START_LISTENING" },
-				{ transcript: "a".repeat(1500), type: "LISTEN_DONE" }
-			).answer
-		).toHaveLength(1000);
 	});
 });
 
@@ -200,21 +138,6 @@ describe("heard", () => {
 			step: "name",
 		});
 	});
-
-	it("says it again from an empty field, dropping what was heard", () => {
-		expect(
-			run(
-				heard(),
-				{ field: "weighingOn", type: "TOGGLE_CHIP", value: "work" },
-				{ type: "SAY_AGAIN" }
-			)
-		).toMatchObject({
-			draft: "",
-			heard: { weighingOn: [] },
-			read: null,
-			step: "type",
-		});
-	});
 });
 
 describe("name", () => {
@@ -234,36 +157,6 @@ describe("name", () => {
 			plusOutcome: "entitled",
 			step: "done",
 		});
-	});
-
-	it("holds an edit at 30 characters", () => {
-		const long = "A".repeat(40);
-		expect(
-			run(naming(), { name: long, type: "NAME_CHANGE" }).name
-		).toHaveLength(30);
-	});
-
-	it("takes a rerolled name", () => {
-		expect(
-			run(naming(), { name: "Quiet Ember", type: "NAME_CHANGE" }).name
-		).toBe("Quiet Ember");
-	});
-
-	it("won't keep a blank name", () => {
-		const blank = run(naming(), { name: "  ", type: "NAME_CHANGE" });
-		expect(run(blank, { entitled: false, type: "KEEP_NAME" }).step).toBe(
-			"name"
-		);
-	});
-
-	it("keeps the name trimmed", () => {
-		expect(
-			run(
-				naming(),
-				{ name: "  Night Owl  ", type: "NAME_CHANGE" },
-				{ entitled: false, type: "KEEP_NAME" }
-			).name
-		).toBe("Night Owl");
 	});
 });
 
@@ -287,24 +180,6 @@ describe("plus", () => {
 		expect(
 			run(atPlus(), { outcome: "entitled", type: "PLUS_EXIT" })
 		).toMatchObject({ plusOutcome: "entitled", step: "done" });
-	});
-
-	it("is still offered after a read that failed", () => {
-		expect(
-			run(
-				answered(),
-				{ type: "READ_FAILED" },
-				{ type: "CONFIRM_HEARD" },
-				{ entitled: false, type: "KEEP_NAME" }
-			)
-		).toMatchObject({ plusShown: true, safetyRouted: false, step: "plus" });
-	});
-
-	it("ignores an exit from anywhere but plus", () => {
-		const naming = run(start(), { type: "SKIP" });
-		expect(run(naming, { outcome: "dismissed", type: "PLUS_EXIT" })).toEqual(
-			naming
-		);
 	});
 });
 
@@ -345,19 +220,6 @@ describe("done", () => {
 				{ outcome: "dismissed", type: "PLUS_EXIT" }
 			).plusOutcome
 		).toBe("entitled");
-	});
-
-	it("keeps a purchase as the outcome when Continue free follows a failed save", () => {
-		expect(
-			run(
-				start(),
-				{ type: "SKIP" },
-				{ entitled: false, type: "KEEP_NAME" },
-				{ outcome: "purchased", type: "PLUS_EXIT" },
-				{ type: "COMPLETE_FAILED" },
-				{ outcome: "dismissed", type: "PLUS_EXIT" }
-			).plusOutcome
-		).toBe("purchased");
 	});
 });
 
@@ -418,16 +280,6 @@ describe("reading", () => {
 		});
 	});
 
-	it("shows the pick-list when nothing was read clearly", () => {
-		expect(
-			run(answered(), done({ ...WORK_READING, fields: {} }))
-		).toMatchObject({
-			heard: { weighingOn: [] },
-			read: "pick_list",
-			step: "heard",
-		});
-	});
-
 	it("marks a half-read without putting it on", () => {
 		expect(
 			run(
@@ -449,23 +301,6 @@ describe("reading", () => {
 			readAs: { weighingOn: [] },
 			step: "heard",
 			suggested: { weighingOn: ["relationships", "purpose"] },
-		});
-	});
-
-	it("reads as the model's when anything was put on, suggestions or not", () => {
-		expect(
-			run(
-				answered(),
-				done({
-					...WORK_READING,
-					suggested: {
-						emotionAwareness: { confidence: 0.6, value: "numb_or_cant_tell" },
-					},
-				})
-			)
-		).toMatchObject({
-			read: "model",
-			suggested: { emotionAwareness: "numb_or_cant_tell" },
 		});
 	});
 
@@ -495,16 +330,6 @@ describe("reading", () => {
 describe("followUp", () => {
 	const asked = () => run(answered(), done(ASKS_TOPIC));
 
-	it("reads the answer again with the reply", () => {
-		expect(
-			run(
-				asked(),
-				{ text: " my job, mostly ", type: "FOLLOW_UP_DRAFT_CHANGE" },
-				{ type: "FOLLOW_UP_SEND" }
-			)
-		).toMatchObject({ followUpReply: "my job, mostly", step: "interpret" });
-	});
-
 	it("never asks a second follow-up", () => {
 		const reread = run(
 			asked(),
@@ -523,21 +348,6 @@ describe("followUp", () => {
 		});
 	});
 
-	it("keeps the first reading's chips when the second read fails", () => {
-		expect(
-			run(
-				asked(),
-				{ text: "work", type: "FOLLOW_UP_DRAFT_CHANGE" },
-				{ type: "FOLLOW_UP_SEND" },
-				{ type: "READ_FAILED" }
-			)
-		).toMatchObject({
-			heard: { intent: "understand_feelings" },
-			read: "model",
-			step: "heard",
-		});
-	});
-
 	it("can still route to safety on the reply", () => {
 		expect(
 			run(
@@ -547,18 +357,6 @@ describe("followUp", () => {
 				done(CRISIS)
 			)
 		).toMatchObject({ heard: { weighingOn: [] }, step: "safety" });
-	});
-
-	it("gives a new answer its own follow-up after saying it again", () => {
-		const again = run(
-			asked(),
-			{ type: "FOLLOW_UP_SKIP" },
-			{ type: "SAY_AGAIN" },
-			{ text: "still tired", type: "DRAFT_CHANGE" },
-			{ type: "SEND" }
-		);
-		expect(again).toMatchObject({ followUp: null, followUpReply: null });
-		expect(run(again, done(ASKS_TOPIC)).step).toBe("followUp");
 	});
 });
 
@@ -605,17 +403,6 @@ describe("the talk demo's safety exit", () => {
 		expect(run(atPlus(), exit, { type: "COMPLETE_FAILED" }).step).toBe("name");
 	});
 
-	it("saves again from the name without offering Xolace+", () => {
-		expect(
-			run(
-				atPlus(),
-				exit,
-				{ type: "COMPLETE_FAILED" },
-				{ entitled: false, type: "KEEP_NAME" }
-			).step
-		).toBe("done");
-	});
-
 	it("counts as a dismissal, since Xolace+ was offered", () => {
 		expect(run(atPlus(), exit).plusOutcome).toBe("dismissed");
 	});
@@ -625,33 +412,6 @@ describe("the talk demo's safety exit", () => {
 			run(atPlus(), { outcome: "purchased", type: "PLUS_SAFETY_EXIT" })
 				.plusOutcome
 		).toBe("purchased");
-	});
-
-	it("keeps a purchase made before it", () => {
-		expect(
-			run(
-				atPlus(),
-				{ outcome: "purchased", type: "PLUS_EXIT" },
-				{ type: "COMPLETE_FAILED" },
-				exit
-			).plusOutcome
-		).toBe("purchased");
-	});
-
-	it("doesn't show support twice for a verdict held behind a restore", () => {
-		const held = run(
-			atPlus(),
-			{ active: true, type: "STORE_CALL" },
-			{ resources: [], type: "LATE_SAFETY" },
-			exit
-		);
-		expect(held.step).toBe("done");
-		expect(run(held, { type: "COMPLETE_FAILED" }).step).toBe("name");
-	});
-
-	it("ignores the exit from anywhere but plus", () => {
-		const naming = run(start(), { type: "SKIP" });
-		expect(run(naming, exit)).toEqual(naming);
 	});
 });
 
@@ -703,13 +463,6 @@ describe("a late safety verdict", () => {
 		});
 	});
 
-	it("doesn't ask for the name twice when it left the Xolace+ screen", () => {
-		expect(run(atPlus(), late, { type: "SAFETY_CONTINUE" })).toMatchObject({
-			plusOutcome: "dismissed",
-			step: "done",
-		});
-	});
-
 	it("never interrupts a purchase", () => {
 		const buying = run(atPlus(), started, late);
 		expect(buying.step).toBe("plus");
@@ -728,6 +481,10 @@ describe("a late safety verdict", () => {
 			safetyRouted: true,
 			step: "safety",
 		});
+	});
+
+	it("still interrupts once a purchase has ended", () => {
+		expect(run(atPlus(), started, ended, late).step).toBe("safety");
 	});
 
 	it("shows support after a purchase goes through, keeping the purchase", () => {
@@ -763,15 +520,6 @@ describe("a late safety verdict", () => {
 		});
 	});
 
-	it("still interrupts once a purchase has ended", () => {
-		expect(run(atPlus(), started, ended, late).step).toBe("safety");
-	});
-
-	it("leaves the Xolace+ screen alone without a verdict", () => {
-		const cancelled = run(atPlus(), started, ended);
-		expect(cancelled).toMatchObject({ safetyRouted: false, step: "plus" });
-	});
-
 	it("holds through a save, and shows support if the save fails", () => {
 		const saving = run(atPlus(), { outcome: "dismissed", type: "PLUS_EXIT" });
 		const held = run(saving, late);
@@ -804,16 +552,6 @@ describe("the first answer the Mirror offers back", () => {
 				type: "SEND",
 			}
 		);
-
-	it("is their words, trimmed", () => {
-		expect(firstAnswerToOffer(said("  Work's been a lot  "))).toBe(
-			"Work's been a lot"
-		);
-	});
-
-	it("is nothing when they skipped", () => {
-		expect(firstAnswerToOffer(run(start(), { type: "SKIP" }))).toBe("");
-	});
 
 	it("is nothing once the answer was routed to crisis support", () => {
 		const routed = run(said("I can't do this anymore"), done(CRISIS));

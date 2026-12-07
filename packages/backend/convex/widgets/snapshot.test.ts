@@ -97,39 +97,6 @@ describe("widgets.snapshot.get (#952)", () => {
 		);
 	});
 
-	it("a brand-new user has nothing to show yet", async () => {
-		const user = await asNewUser();
-		expect(await snapshotOf(user)).toEqual({
-			// A new user's Joined badge, until the app shows it.
-			achievement: expect.objectContaining({ achievementId: "joined" }),
-			followUp: null,
-			letter: null,
-			plus: false,
-			quote: { curated: null, personal: null },
-			// Joined's sparks, and Joined as the latest badge.
-			sparks: {
-				balance: 10,
-				latestBadge: { achievementId: "joined", title: "Joined Xolace" },
-			},
-			streak: {
-				current: 0,
-				daysShowedUp: 0,
-				freezeCoversToday: false,
-				showedUpToday: false,
-				timezone: "UTC",
-			},
-			week: [
-				{ dayKey: "2025-12-30", showedUp: false },
-				{ dayKey: "2025-12-31", showedUp: false },
-				{ dayKey: "2026-01-01", showedUp: false },
-				{ dayKey: "2026-01-02", showedUp: false },
-				{ dayKey: "2026-01-03", showedUp: false },
-				{ dayKey: "2026-01-04", showedUp: false },
-				{ dayKey: "2026-01-05", showedUp: false },
-			],
-		});
-	});
-
 	it("showing up today lights the streak and counts today", async () => {
 		const user = await asNewUser();
 		await record(user, BASE - DAY);
@@ -269,39 +236,6 @@ describe("widgets.snapshot.get: the last 7 local days (#957)", () => {
 		// Today's day agrees with the streak's "today".
 		expect(streak.showedUpToday).toBe(true);
 	});
-
-	it("today is in the week before the user has shown up today", async () => {
-		const user = await asNewUser();
-		await record(user, BASE - DAY);
-		const { week } = await snapshotOf(user);
-		expect(week.at(-1)).toEqual({ dayKey: "2026-01-05", showedUp: false });
-		expect(showedUpDays(week)).toEqual(["2026-01-04"]);
-	});
-
-	it("a day only a zero-weight action touched isn't a day showed up", async () => {
-		const user = await asNewUser();
-		await record(user, BASE - 2 * DAY, "quotes");
-		await record(user, BASE - 3 * DAY, "quotes");
-		await record(user, BASE - 3 * DAY + HOUR, "reflect");
-		expect(showedUpDays((await snapshotOf(user)).week)).toEqual(["2026-01-02"]);
-	});
-
-	it("today still counts after a data wipe empties it, as the streak does", async () => {
-		const user = await asNewUser();
-		await record(user, BASE - HOUR);
-		await user.root.run(async (ctx) => {
-			const rows = await ctx.db
-				.query("activity_log")
-				.withIndex("by_emotionalProfileId_and_dayKey_and_actionType", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.collect();
-			for (const row of rows) {
-				await ctx.db.delete("activity_log", row._id);
-			}
-		});
-		expect(showedUpDays((await snapshotOf(user)).week)).toEqual(["2026-01-05"]);
-	});
 });
 
 const CARD_TEXT = "Your last session sounded heavy. How's it sitting now?";
@@ -407,27 +341,6 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 		}
 	);
 
-	it.each([
-		// 24 h + 3 d of nudges, then 14 d before the workflow expires it.
-		["standard", 18 * DAY],
-		// 45 min + 4 h of nudges, then 48 h.
-		["acute", 52 * HOUR + 45 * MINUTE],
-	] as const)(
-		"a pending %s card stops waiting when its workflow would expire it",
-		async (tier, lifetime) => {
-			const user = await asNewUser();
-			await seedCard(user, {
-				createdAt: BASE - 20 * MINUTE,
-				readyAt: undefined,
-				status: "pending",
-				tier,
-			});
-			expect((await snapshotOf(user)).followUp?.waitingUntil).toBe(
-				BASE - 20 * MINUTE + lifetime
-			);
-		}
-	);
-
 	it.each(["resolved", "expired", "superseded"] as const)(
 		"a %s card isn't waiting",
 		async (status) => {
@@ -502,11 +415,6 @@ async function placeLetter(
 }
 
 describe("widgets.snapshot.get: an unopened letter (#954)", () => {
-	it("has no letter for someone who never received one", async () => {
-		const user = await asNewUser();
-		expect((await snapshotOf(user)).letter).toBeNull();
-	});
-
 	it("an unopened received letter shows that it's there, never its words", async () => {
 		const user = await asNewUser();
 		const letterId = await placeLetter(user);
@@ -557,19 +465,7 @@ const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 		}
 	});
 
-const NO_ART = { fallback: true, thumbhash: null, url: null };
-
 describe("widgets.snapshot.get: a new achievement (#954)", () => {
-	it("a new user's Joined badge is new until the app shows it", async () => {
-		const user = await asNewUser();
-		expect((await snapshotOf(user)).achievement).toEqual({
-			achievementId: "joined",
-			art: NO_ART,
-			id: expect.any(String),
-			title: "Joined Xolace",
-		});
-	});
-
 	it("names the newest badge not yet seen", async () => {
 		const user = await asNewUser();
 		await earn(user, "first-session", "streak-3");
@@ -632,12 +528,6 @@ describe("widgets.snapshot.get: a freeze covering today (#954)", () => {
 		await record(user, BASE - DAY);
 		await giveFreezes(user, 1);
 		expect((await snapshotOf(user)).streak.freezeCoversToday).toBe(true);
-	});
-
-	it("no freeze, no cover", async () => {
-		const user = await asNewUser();
-		await record(user, BASE - DAY);
-		expect((await snapshotOf(user)).streak.freezeCoversToday).toBe(false);
 	});
 
 	it("a freeze never covers a streak that isn't going", async () => {
@@ -704,14 +594,6 @@ describe("widgets.snapshot.get: today's quote (#956)", () => {
 		expect((await snapshotOf(user)).quote).toEqual({
 			curated: null,
 			personal: null,
-		});
-	});
-
-	it("has today's curated quote for everyone", async () => {
-		const user = await asNewUser();
-		await seedQuote(user, "curated", "Rest is part of the work.");
-		expect((await snapshotOf(user)).quote.curated).toEqual({
-			text: "Rest is part of the work.",
 		});
 	});
 

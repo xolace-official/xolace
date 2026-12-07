@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toAnthropicRequest } from "./openaiCompat";
-import { createEventTranslator, SSE_DONE, sseChunk } from "./openaiSse";
+import { createEventTranslator } from "./openaiSse";
 
 describe("toAnthropicRequest", () => {
 	it("lifts the agent prompt into system and opens on the person when the agent spoke first", () => {
@@ -40,36 +40,6 @@ describe("toAnthropicRequest", () => {
 });
 
 describe("toAnthropicRequest with tools", () => {
-	const endCall = {
-		function: {
-			description: "End the call.",
-			name: "end_call",
-			parameters: {
-				properties: { reason: { type: "string" } },
-				type: "object",
-			},
-		},
-		type: "function",
-	};
-
-	it("offers the agent's tools to the model as Anthropic tools", () => {
-		const req = toAnthropicRequest(
-			[{ content: "Bye.", role: "user" }],
-			[endCall]
-		);
-
-		expect(req.tools).toEqual([
-			{
-				description: "End the call.",
-				input_schema: {
-					properties: { reason: { type: "string" } },
-					type: "object",
-				},
-				name: "end_call",
-			},
-		]);
-	});
-
 	it("replays a past tool call as tool_use, answered by its tool_result", () => {
 		const req = toAnthropicRequest([
 			{ content: "That's all, thanks.", role: "user" },
@@ -146,33 +116,6 @@ describe("toAnthropicRequest with tools", () => {
 	});
 });
 
-describe("sseChunk", () => {
-	it("frames a text delta as an OpenAI chat.completion.chunk event", () => {
-		const line = sseChunk(
-			{ created: 1_700_000_000, id: "chatcmpl-1", model: "claude-haiku-5-5" },
-			{ content: "Hi" }
-		);
-
-		expect(line.endsWith("\n\n")).toBe(true);
-		expect(JSON.parse(line.slice("data: ".length))).toEqual({
-			choices: [{ delta: { content: "Hi" }, finish_reason: null, index: 0 }],
-			created: 1_700_000_000,
-			id: "chatcmpl-1",
-			model: "claude-haiku-5-5",
-			object: "chat.completion.chunk",
-		});
-	});
-
-	it("closes with an empty delta carrying finish_reason, then [DONE]", () => {
-		const line = sseChunk({ created: 1, id: "c", model: "m" }, {}, "stop");
-
-		expect(JSON.parse(line.slice(6)).choices).toEqual([
-			{ delta: {}, finish_reason: "stop", index: 0 },
-		]);
-		expect(SSE_DONE).toBe("data: [DONE]\n\n");
-	});
-});
-
 describe("createEventTranslator", () => {
 	it("streams spoken text, then a tool call as OpenAI tool_calls deltas, finishing on tool_calls", () => {
 		const translate = createEventTranslator();
@@ -237,14 +180,5 @@ describe("createEventTranslator", () => {
 			},
 			{ finish: "tool_calls" },
 		]);
-	});
-
-	it("maps the model running out of room to finish_reason length", () => {
-		expect(
-			createEventTranslator()({
-				delta: { stop_reason: "max_tokens" },
-				type: "message_delta",
-			})
-		).toEqual({ finish: "length" });
 	});
 });

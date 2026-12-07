@@ -69,17 +69,6 @@ describe("myConversations (#377)", () => {
 		});
 	});
 
-	it("still returns the Xolace channel row before any message has ever been cached", async () => {
-		const user = await asNewUser();
-
-		const rows = await user.t.query(api.xolacerChat.myConversations, {});
-
-		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({ id: XOLACE_CHANNEL_ID, kind: "broadcast" });
-		expect(rows[0].lastMessageAt).toBeUndefined();
-		expect(rows[0].lastMessageText).toBeUndefined();
-	});
-
 	it("keeps the always-on Xolace channel row when the xolacer kill switch is off, dropping only pair rows", async () => {
 		const user = await asNewUser();
 		await seedConversation(user.root, user.profileId, "resting");

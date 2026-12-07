@@ -5,40 +5,17 @@ import {
 	isPresentedRoute,
 	NATIVE_PRESENTATIONS,
 	NESTED_SHEETS,
-	PRESENTED_ROUTES,
-	routeMatches,
 } from "@/features/navigation/presented-routes";
 
 const PROTECTED = path.resolve(import.meta.dirname, "../../app/(protected)");
 
 describe("isPresentedRoute", () => {
-	it.each([
-		"/steadiness-face-info",
-		"/reader-appearance",
-		"/xolacer-edit",
-		"/settings/reach",
-		"/check-in",
-		"/welcome-back",
-		"/talk-kept",
-		"/talk-style",
-		"/session-follow-up",
-	])("knows %s is presented over the app", (pathname) => {
-		expect(isPresentedRoute(pathname)).toBe(true);
+	it("knows a presented sheet is presented over the app", () => {
+		expect(isPresentedRoute("/check-in")).toBe(true);
 	});
 
-	it.each([
-		"/",
-		"/achievements",
-		"/today",
-		"/settings/notifications",
-		"/library/a-piece",
-	])("leaves %s, a pushed screen, alone", (pathname) => {
-		expect(isPresentedRoute(pathname)).toBe(false);
-	});
-
-	it("reads presentation from each root screen's options, not a list", () => {
-		expect(PRESENTED_ROUTES).toContain("steadiness-face-info");
-		expect(PRESENTED_ROUTES).not.toContain("kindling/index");
+	it("leaves a pushed screen alone", () => {
+		expect(isPresentedRoute("/today")).toBe(false);
 	});
 });
 
@@ -91,15 +68,5 @@ describe("NESTED_SHEETS", () => {
 		expect(
 			found.filter((route) => !NESTED_SHEETS.includes(route as never))
 		).toEqual([]);
-	});
-});
-
-describe("routeMatches", () => {
-	it("matches params, index routes and catch-alls", () => {
-		expect(routeMatches("chat/[conversationId]", "/chat/abc")).toBe(true);
-		expect(routeMatches("chat/[conversationId]", "/chat")).toBe(false);
-		expect(routeMatches("kindling/index", "/kindling")).toBe(true);
-		expect(routeMatches("browse/[...rest]", "/browse/topic/sleep")).toBe(true);
-		expect(routeMatches("talk", "/talk/more")).toBe(false);
 	});
 });

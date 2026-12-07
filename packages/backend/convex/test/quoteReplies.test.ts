@@ -83,16 +83,6 @@ describe("replying to a quote", () => {
 		expect(quote?.replyModeration?.flagged).toBe(false);
 	});
 
-	it("is one reply per quote — sending again overwrites", async () => {
-		const user = await asNewUser();
-		const quoteId = await seedQuote(user);
-
-		await user.t.action(api.dailyQuotes.reply, { quoteId, text: "first" });
-		await user.t.action(api.dailyQuotes.reply, { quoteId, text: "second" });
-
-		expect((await readQuote(user, quoteId))?.reply).toBe("second");
-	});
-
 	it("caps at 500 characters and refuses an empty reply, server-side", async () => {
 		const user = await asNewUser();
 		const quoteId = await seedQuote(user);

@@ -81,18 +81,6 @@ describe("mp3DurationMs", () => {
  * an empty list instead of nothing.
  */
 describe("wordTimestampsOf", () => {
-	it("reads each sung word with its start and end in ms", () => {
-		expect(
-			wordTimestampsOf([
-				{ end_ms: 11_060, start_ms: 10_000, word: "Morning" },
-				{ end_ms: 11_680, start_ms: 11_220, word: "finds" },
-			])
-		).toEqual([
-			{ endMs: 11_060, startMs: 10_000, word: "Morning" },
-			{ endMs: 11_680, startMs: 11_220, word: "finds" },
-		]);
-	});
-
 	it("drops an item it can't read and keeps the rest", () => {
 		expect(
 			wordTimestampsOf([

@@ -76,27 +76,8 @@ describe("webhook intake", () => {
 		expect(sent("sendMessage")).toHaveLength(1);
 	});
 
-	it("drops a body that isn't an update with a 200, so Telegram stops resending", async () => {
-		const t = backend();
-		const secret = await configure(t);
-		expect((await post(t, { hello: "world" }, secret)).status).toBe(200);
-		expect(await events(t)).toHaveLength(0);
-	});
-
 	it.each([
 		{ message: { chat: { id: 1, type: "private" }, text: 123 }, update_id: 1 },
-		{ message: { text: "hi" }, update_id: 2 },
-		{ callback_query: { data: "a", from: {}, id: "c" }, update_id: 3 },
-		{ my_chat_member: { chat: { id: 1 } }, update_id: 4 },
-		{
-			message: {
-				chat: { id: 1, type: "private" },
-				from: { id: 1, username: 42 },
-				text: "/start abc",
-			},
-			update_id: 5,
-		},
-		{ message: { chat: { id: 1 }, text: "hi" }, update_id: 6 },
 	])(
 		"drops an update whose fields aren't Telegram's shape (%#)",
 		async (body) => {

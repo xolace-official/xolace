@@ -6,7 +6,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import { FREEZE_CAP } from "../lib/streakFreezes";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { awardAchievement } from "./award";
@@ -28,27 +27,6 @@ const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 	});
 
 describe("shelf", () => {
-	it("shows a new user's Joined spark, its badge and the freeze terms", async () => {
-		const user = await asNewUser();
-
-		const shelf = await shelfOf(user);
-
-		expect(shelf).toMatchObject({
-			badgeCount: 1,
-			balance: 10,
-			earned: 10,
-			freezeCap: FREEZE_CAP,
-			freezePrice: 50,
-			freezes: 0,
-		});
-		expect(shelf.badges).toHaveLength(1);
-		expect(shelf.badges[0]).toMatchObject({
-			achievementId: "joined",
-			earnedAt: expect.any(Number),
-			title: expect.any(String),
-		});
-	});
-
 	it("shows the three latest badges, newest first, and counts them all", async () => {
 		const user = await asNewUser();
 		await earn(

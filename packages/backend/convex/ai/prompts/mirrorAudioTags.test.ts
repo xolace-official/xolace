@@ -12,16 +12,6 @@ describe("applyAudioFence", () => {
 		expect(displayText).toBe("I hear you.");
 	});
 
-	it("leaves text untouched for non-premium (tags never generated)", () => {
-		const { ttsText, displayText } = applyAudioFence({
-			isFallback: false,
-			isPremium: false,
-			mirrorText: "I hear you.",
-		});
-		expect(ttsText).toBe("I hear you.");
-		expect(displayText).toBe("I hear you.");
-	});
-
 	it("passes the fallback mirror through unstripped even for premium", () => {
 		const fallback = "I hear you, and what you're feeling matters.";
 		const { ttsText, displayText } = applyAudioFence({

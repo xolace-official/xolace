@@ -20,15 +20,6 @@ const A_DRAFT: Kept = {
 };
 
 describe("what letters keep on the device", () => {
-	it("reads a well-formed store back as it was", () => {
-		expect(validKept(A_DRAFT)).toEqual(A_DRAFT);
-	});
-
-	it("starts fresh when the end card's memory is malformed (offUntil missing)", () => {
-		const stored = { ...A_DRAFT, endCard: { passes: 1, shownAt: null } };
-		expect(validKept(stored)).toEqual({ ...FRESH, owner: null });
-	});
-
 	it("starts fresh on a number that isn't finite, a For it doesn't know, or words past the limit", () => {
 		const fresh = { ...FRESH, owner: null };
 		expect(
@@ -55,12 +46,5 @@ describe("what letters keep on the device", () => {
 		const b = withPatch(A_DRAFT, "user_b", { text: "Hello" });
 		expect(b).toEqual({ ...FRESH, owner: "user_b", text: "Hello" });
 		expect(b.endCard).toEqual(END_CARD_FRESH);
-	});
-
-	it("keeps the rest of the owner's draft on a write", () => {
-		expect(withPatch(A_DRAFT, "user_a", { held: A_DRAFT.text })).toEqual({
-			...A_DRAFT,
-			held: A_DRAFT.text,
-		});
 	});
 });

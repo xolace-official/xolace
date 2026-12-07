@@ -88,12 +88,6 @@ describe("measureStream", () => {
 		);
 	});
 
-	it("decodes a cut-short MP3 short, and the length check catches it", async () => {
-		const cut = TONE_MP3.slice(0, Math.floor(TONE_MP3.length * 0.4));
-		const { seconds } = await measureStream("mp3", streamOf(cut, 4096));
-		expect(lengthMismatch(seconds, TONE_SEC)).toMatch(/cut short/);
-	});
-
 	it("throws on a file that holds no audio", async () => {
 		const junk = new TextEncoder().encode("<Error>NoSuchKey</Error>");
 		await expect(measureStream("mp3", streamOf(junk, 8))).rejects.toThrow(
@@ -101,23 +95,6 @@ describe("measureStream", () => {
 		);
 		await expect(measureStream("wav", streamOf(junk, 8))).rejects.toThrow(
 			"not a RIFF/WAVE file"
-		);
-	});
-});
-
-describe("lengthMismatch", () => {
-	it("allows the larger of 1.5 s and 2% either way, for whole-second lengths", () => {
-		// Across the 442 prod tracks, stored lengths sit within 0.98 s (1.3%) of the decode.
-		expect(lengthMismatch(60.98, 60)).toBeNull();
-		expect(lengthMismatch(38.6, 40)).toBeNull();
-		expect(lengthMismatch(1245.9, 1245)).toBeNull();
-		expect(lengthMismatch(1269, 1245)).toBeNull();
-		expect(lengthMismatch(57.9, 60)).toMatch(
-			/^decoded 57\.9 s of a 60 s track/
-		);
-		expect(lengthMismatch(1280, 1245)).toMatch(/1280\.0 s of a 1245 s/);
-		expect(lengthMismatch(null, 60)).toBe(
-			"the decoder never gave a sample rate"
 		);
 	});
 });

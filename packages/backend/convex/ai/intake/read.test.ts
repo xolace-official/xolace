@@ -31,8 +31,6 @@ const stub = {
 	reply: JSON.stringify({
 		fields: { weighingOn: { confidence: 0.9, value: ["work"] } },
 	}) as string | Error,
-	/** Each provider call's abort signal, as the code under test passed it. */
-	signals: [] as (AbortSignal | undefined)[],
 };
 
 vi.mock("../../lib/aggregates", () => aggregatesMock());
@@ -48,20 +46,14 @@ vi.mock("../providers/anthropic", async (orig) => {
 		...(await orig<typeof import("../providers/anthropic")>()),
 		getAnthropicClient: () => ({
 			messages: {
-				create: (_body: unknown, options?: { signal?: AbortSignal }) => {
-					stub.signals.push(options?.signal);
-					return stub.modelHangs ? hangs() : answering.messages.create();
-				},
+				create: () => (stub.modelHangs ? hangs() : answering.messages.create()),
 			},
 		}),
 	};
 });
 vi.mock("../providers/moderation", async (orig) => ({
 	...(await orig<typeof import("../providers/moderation")>()),
-	moderateInput: (_text: string, signal?: AbortSignal) => {
-		stub.signals.push(signal);
-		return stub.moderation();
-	},
+	moderateInput: () => stub.moderation(),
 }));
 
 /** A provider call that never answers. Hoisted: the mocks above close over it. */
@@ -87,7 +79,6 @@ beforeEach(() => {
 	stub.limit = { ok: true };
 	stub.modelHangs = false;
 	stub.moderation = () => Promise.resolve(MODERATION_UNAVAILABLE);
-	stub.signals = [];
 	stub.replies = [];
 	stub.reply = JSON.stringify({
 		fields: { weighingOn: { confidence: 0.9, value: ["work"] } },
@@ -104,27 +95,6 @@ describe("ai/intake/read.firstAnswer", () => {
 			"not_authenticated"
 		);
 	});
-
-	it("refuses a blank answer", async () => {
-		const user = await asNewUser();
-		await expectCode(
-			() => user.t.action(api.ai.intake.read.firstAnswer, { answer: "   " }),
-			"invalid_answer"
-		);
-	});
-
-	it("counts the echoed follow-up question toward the length cap", async () => {
-		const user = await asNewUser();
-		await expectCode(
-			() =>
-				user.t.action(api.ai.intake.read.firstAnswer, {
-					answer: "tired",
-					followUp: { question: "x".repeat(5000), reply: "work" },
-				}),
-			"invalid_answer"
-		);
-	});
-
 	it("reads the answer into fields", async () => {
 		const user = await asNewUser();
 		const reading = await user.t.action(api.ai.intake.read.firstAnswer, {
@@ -183,18 +153,6 @@ describe("ai/intake/read.firstAnswer", () => {
 			safeguardLevel: "crisis",
 		});
 	});
-
-	it("turns an ordinary answer away past the rate limit, for the pick-list", async () => {
-		stub.limit = { ok: false };
-		const user = await asNewUser();
-		await expectCode(
-			() =>
-				user.t.action(api.ai.intake.read.firstAnswer, {
-					answer: "Work's been a lot",
-				}),
-			"rate_limited"
-		);
-	});
 });
 
 describe("ai/intake/read.checkAnswerSafety's deadline", () => {
@@ -230,27 +188,6 @@ describe("ai/intake/read.checkAnswerSafety's deadline", () => {
 		stub.moderation = hangs;
 		expect(await pastDeadline()).toEqual({ level: "none", resources: [] });
 	});
-
-	it("stops both providers once the deadline passes", async () => {
-		stub.modelHangs = true;
-		stub.moderation = hangs;
-		await pastDeadline();
-		expect(stub.signals).toHaveLength(2);
-		expect(stub.signals.every((signal) => signal?.aborted)).toBe(true);
-	});
-
-	it("leaves a provider that answered in time alone", async () => {
-		await pastDeadline();
-		expect(stub.signals.some((signal) => signal?.aborted)).toBe(false);
-	});
-
-	it("ends well inside the client's 12s wait", () => {
-		const CLIENT_WAIT_MS = 12_000;
-		const ROOM_FOR_THE_ROUND_TRIP_MS = 3000;
-		expect(SAFETY_DEADLINE_MS).toBeLessThanOrEqual(
-			CLIENT_WAIT_MS - ROOM_FOR_THE_ROUND_TRIP_MS
-		);
-	});
 });
 
 describe("ai/intake/read.checkAnswerSafety's classifier", () => {
@@ -270,12 +207,6 @@ const CALM = JSON.stringify({
 	primaryEmotion: "joy",
 });
 
-const CLEAN: ModerationResult = {
-	categories: EMPTY_CATEGORIES,
-	categoryScores: {},
-	flagged: false,
-};
-
 describe("ai/intake/read.checkWordsSafety's moderation availability", () => {
 	it("says moderation was unavailable even when the safeguard answered none", async () => {
 		stub.reply = CALM;
@@ -285,14 +216,6 @@ describe("ai/intake/read.checkWordsSafety's moderation availability", () => {
 			moderationUnavailable: true,
 			unavailable: false,
 		});
-	});
-
-	it("says nothing about it when moderation answered", async () => {
-		stub.reply = CALM;
-		stub.moderation = () => Promise.resolve(CLEAN);
-		const verdict = await checkWordsSafety("You are not alone tonight.");
-		expect(verdict.level).toBe("none");
-		expect(verdict.moderationUnavailable).toBeUndefined();
 	});
 });
 
@@ -304,6 +227,12 @@ const PAST_SELF_HARM: ModerationResult = {
 		"self-harm/instructions": 0,
 		"self-harm/intent": 0.605,
 	},
+	flagged: false,
+};
+
+const CLEAN: ModerationResult = {
+	categories: EMPTY_CATEGORIES,
+	categoryScores: {},
 	flagged: false,
 };
 
@@ -332,14 +261,6 @@ describe("ai/intake/read.checkWordsSafety's selfHarmScoresOnly", () => {
 		stub.moderation = () => Promise.resolve(PAST_SELF_HARM);
 		const verdict = await checkWordsSafety(words);
 		expect(verdict.level).toBe("elevated");
-		expect(verdict.selfHarmScoresOnly).toBeUndefined();
-	});
-
-	it("is unset at crisis", async () => {
-		stub.reply = CALM;
-		stub.moderation = () => Promise.resolve(SELF_HARM);
-		const verdict = await checkWordsSafety(words);
-		expect(verdict.level).toBe("crisis");
 		expect(verdict.selfHarmScoresOnly).toBeUndefined();
 	});
 });

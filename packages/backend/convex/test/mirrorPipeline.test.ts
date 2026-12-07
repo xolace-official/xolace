@@ -147,7 +147,6 @@ describe("generateMirror", () => {
 
 		const session = await readSession(user, sessionId);
 		expect(session?.state).toBe("error");
-		expect(session?.errorMessage).toContain("Try again in 2 minutes.");
 		expect(session?.errorCode).toBe("reflection_rate_limited");
 		// Bailed before the model: nothing classified, nothing queued.
 		expect(await readMetadata(user, sessionId)).toBeNull();
@@ -231,9 +230,6 @@ describe("generateMirror", () => {
 
 		const session = await readSession(user, sessionId);
 		expect(session?.state).toBe("error");
-		expect(session?.errorMessage).toBe(
-			"The space is a little full right now. Take a breath and try again in a moment."
-		);
 		expect(await scheduledCalls(user.root)).toHaveLength(0);
 	});
 

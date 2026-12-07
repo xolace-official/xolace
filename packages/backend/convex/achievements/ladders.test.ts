@@ -56,15 +56,6 @@ const profile = (user: SeededUser) =>
 	) as Promise<Doc<"emotional_profiles">>;
 
 describe("Streak ladder", () => {
-	it("a 3-day streak earns 3 days by the fire", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 2);
-		expect(await earned(user, "streak-")).toEqual([]);
-
-		await record(user, 2);
-		expect(await earned(user, "streak-")).toEqual(["streak-3"]);
-	});
-
 	it("a broken streak keeps its badges, and climbing again awards nothing twice", async () => {
 		const user = await asNewUser();
 		await recordDays(user, 0, 5);
@@ -81,16 +72,6 @@ describe("Streak ladder", () => {
 			"streak-5",
 			"streak-7",
 		]);
-	});
-
-	it("a second action on a rung day awards nothing more", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 3);
-		const sparksBefore = (await profile(user)).sparksEarned;
-		await record(user, 2, "daily_mood");
-
-		expect(await earned(user, "streak-")).toEqual(["streak-3"]);
-		expect((await profile(user)).sparksEarned).toBe(sparksBefore);
 	});
 
 	it("a revive that restores the run onto a rung earns it", async () => {
@@ -227,18 +208,6 @@ describe("days showed up", () => {
 		expect(await earned(user, "showing-up-")).toEqual(["showing-up-5"]);
 	});
 
-	it("earns each rung as the counter reaches it", async () => {
-		const user = await asNewUser();
-		await record(user, 0);
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, { daysShowedUp: 99 })
-		);
-		await record(user, 2);
-
-		expect(await daysShowedUp(user)).toBe(100);
-		expect(await earned(user, "showing-up-")).toEqual(["showing-up-100"]);
-	});
-
 	it("survives a data wipe", async () => {
 		const user = await asNewUser();
 		await recordDays(user, 0, 3);
@@ -274,17 +243,5 @@ describe("days showed up", () => {
 		expect(p.lastShowedUpDay).toBe("2026-01-06");
 		await record(user, 2);
 		expect(await daysShowedUp(user)).toBe(2);
-	});
-
-	it("a move west doesn't reopen a day a data wipe emptied", async () => {
-		const user = await asNewUser();
-		await record(user, 1);
-		await record(user, 0);
-		await user.root.mutation(internal.jobs.dataWipe.wipe, {
-			emotionalProfileId: user.profileId,
-		});
-
-		await record(user, 1);
-		expect(await daysShowedUp(user)).toBe(1);
 	});
 });

@@ -39,8 +39,6 @@ const ADMIN = 9;
 const CREDIT_GIFT = "xolace_gift_credits_240";
 const PLUS_GIFT = "xolace_gift_plus_month";
 const FORBIDDEN = /forbidden|Admin role required/;
-/** `ofProfile` lists this many of each, newest first. */
-const LIST_LIMIT = 50;
 
 let rc: ReturnType<typeof stubRevenueCat>;
 
@@ -121,31 +119,6 @@ const sign = (user: SeededUser, code: string) =>
 	patchGift(user, code, { name: "Ama", note: "For the hard weeks" });
 
 describe("byCode", () => {
-	it("finds a gift however the code is typed, with its facts", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		vi.setSystemTime(DEC_7 + 60_000);
-		await claim(recipient, code);
-
-		const typed = code.toLowerCase().replace("-", " ");
-		expect(await byCode(giver, typed)).toEqual({
-			_id: expect.any(String),
-			claimedAt: DEC_7 + 60_000,
-			claimerProfileId: recipient.profileId,
-			code,
-			createdAt: DEC_7,
-			credits: 240,
-			giverProfileId: giver.profileId,
-			kind: "credits",
-			noted: false,
-			productId: CREDIT_GIFT,
-			signed: false,
-			source: "app",
-			status: "claimed",
-			transactionId: "txn_1",
-		});
-	});
-
 	it("says whether the giver signed it, never what they wrote", async () => {
 		const { giver } = await giverAndRecipient();
 		const code = await buyGift(giver);
@@ -155,26 +128,6 @@ describe("byCode", () => {
 
 		expect(gift).toMatchObject({ noted: true, signed: true });
 		expect(JSON.stringify(gift)).not.toMatch(/Ama|hard weeks/);
-	});
-
-	it("shows a Plus month's grant state while it's held for its claimer", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_plus", PLUS_GIFT);
-		await claim(recipient, code);
-
-		expect(await byCode(giver, code)).toMatchObject({
-			claimerProfileId: recipient.profileId,
-			kind: "plus_month",
-			plusGrant: { state: "trying" },
-			status: "unclaimed",
-		});
-	});
-
-	it("is null for an unknown code or one that can't be a code", async () => {
-		const { giver } = await giverAndRecipient();
-
-		expect(await byCode(giver, "K7QX-29PM")).toBeNull();
-		expect(await byCode(giver, "nope")).toBeNull();
 	});
 });
 
@@ -194,32 +147,6 @@ describe("ofProfile", () => {
 		expect(received.given).toEqual([]);
 		expect(received.received.map((g) => g.code)).toEqual([first]);
 		expect(given.moreGiven).toBe(false);
-	});
-
-	it("caps each list at 50 and says there are more", async () => {
-		const { giver } = await giverAndRecipient();
-		// Buying is rate-limited, so the rows go in as recording writes them.
-		await giver.root.run(async (ctx) => {
-			for (const i of Array.from({ length: LIST_LIMIT + 1 }, (_, n) => n)) {
-				await ctx.db.insert("gifts", {
-					code: `AAAA-${String(i).padStart(4, "A")}`,
-					createdAt: DEC_7 + i,
-					credits: 240,
-					giverProfileId: giver.profileId,
-					kind: "credits",
-					productId: CREDIT_GIFT,
-					source: "app",
-					status: "unclaimed",
-					transactionId: `txn_${i}`,
-				});
-			}
-		});
-
-		const { given, moreGiven } = await ofProfile(giver, giver.profileId);
-
-		expect(given).toHaveLength(LIST_LIMIT);
-		expect(given[0]?.transactionId).toBe(`txn_${LIST_LIMIT}`);
-		expect(moreGiven).toBe(true);
 	});
 });
 

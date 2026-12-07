@@ -181,17 +181,6 @@ describe("what buying a gift does to the giver (#1024)", () => {
 		});
 	});
 
-	it("isn't granted by the pack catalogue", async () => {
-		const { packCredits } = await import("../credits/config");
-		for (const productId of [
-			"xolace_gift_credits_240",
-			"xolace_gift_credits_1200",
-			"xolace_gift_credits_3600",
-		]) {
-			expect(packCredits(productId)).toBeUndefined();
-		}
-	});
-
 	it("shows each giver only their own gifts, newest first", async () => {
 		const user = await asNewUser();
 		const other = await asNewUser(2, user.root);

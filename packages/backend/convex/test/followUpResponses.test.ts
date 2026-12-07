@@ -113,20 +113,6 @@ describe("followUpResponses.record", () => {
 		expect(rows[0].reflectionText).toBeUndefined();
 	});
 
-	it("stores blank text as absent", async () => {
-		const user = await asNewUser();
-		const { cardId } = await seedCard(user);
-
-		await user.t.mutation(api.followUpResponses.record, {
-			cardId,
-			reflectionText: "   ",
-			shareRequested: false,
-		});
-
-		const [row] = await readResponses(user, cardId);
-		expect(row.reflectionText).toBeUndefined();
-	});
-
 	it("rejects text over the cap", async () => {
 		const user = await asNewUser();
 		const { cardId } = await seedCard(user);

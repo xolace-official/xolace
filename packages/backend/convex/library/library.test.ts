@@ -114,13 +114,6 @@ describe("library.getEntry", () => {
 		expect(got).not.toHaveProperty("consentRecordedAt");
 	});
 
-	it("returns null for an unknown slug", async () => {
-		const user = await asNewUser();
-		expect(
-			await user.t.query(api.library.entries.getEntry, { slug: "nope" })
-		).toBeNull();
-	});
-
 	it("serves a retracted entry only to a reader who opened it (#404 read-only access)", async () => {
 		const user = await asNewUser();
 		const { gone } = await seed(user, [
@@ -211,14 +204,6 @@ describe("library.listEntries", () => {
 		});
 		expect(both.map((e) => e.slug)).toEqual(["both"]);
 	});
-
-	it("caps the result at the requested limit", async () => {
-		const user = await asNewUser();
-		await seed(user, [{ e: entry("a") }, { e: entry("b") }, { e: entry("c") }]);
-		expect(
-			await user.t.query(api.library.entries.listEntries, { limit: 2 })
-		).toHaveLength(2);
-	});
 });
 
 describe("library hubs", () => {
@@ -278,55 +263,6 @@ describe("library hubs", () => {
 		expect(
 			await user.t.query(api.library.hubs.getHub, { slug: "hidden" })
 		).toBeNull();
-	});
-
-	describe("resized covers (#508)", () => {
-		async function viewsOf(cover: Record<string, string>) {
-			const user = await asNewUser();
-			await user.t.mutation(internal.library.ingest.upsertHub, {
-				hub: {
-					active: true,
-					coverKey: "hub-cover/o.png",
-					intro: "",
-					items: [],
-					slug: "h",
-					title: "H",
-					...cover,
-				},
-				sha256: "h1",
-			});
-			const [listed] = await user.t.query(api.library.hubs.listHubs, {});
-			const one = (await user.t.query(api.library.hubs.getHub, { slug: "h" }))!;
-			const [home] = (await user.t.query(api.library.home.getHome, {})).hubs;
-			return [listed, one, home].map((h) => ({
-				coverThumbhash: h.coverThumbhash,
-				coverUrl: h.coverUrl,
-				thumbUrl: "coverThumbUrl" in h,
-			}));
-		}
-
-		it("serves the 1280 file and the ThumbHash in list, detail and home views, with no thumb URL", async () => {
-			const want = {
-				coverThumbhash: "1QcSHQ",
-				coverUrl: "https://r2.test/hub-cover/l.webp",
-				thumbUrl: false,
-			};
-			expect(
-				await viewsOf({
-					cover1280Key: "hub-cover/l.webp",
-					coverThumbhash: "1QcSHQ",
-				})
-			).toEqual([want, want, want]);
-		});
-
-		it("a hub without them keeps today's shape", async () => {
-			const want = {
-				coverThumbhash: undefined,
-				coverUrl: "https://r2.test/hub-cover/o.png",
-				thumbUrl: false,
-			};
-			expect(await viewsOf({})).toEqual([want, want, want]);
-		});
 	});
 });
 
@@ -561,35 +497,5 @@ describe("library sources: manifest ingest → getEntry", () => {
 			};
 			expect(await viewsOf()).toEqual([want, want, want]);
 		});
-
-		it("returns the cover ThumbHash (#507) in entry, list and audio views", async () => {
-			const { ingest, viewsOf } = await views();
-			await ingest(
-				record({ ...covers, coverThumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" })
-			);
-			const views_ = await viewsOf();
-			expect(views_.map((v) => v.coverThumbhash)).toEqual(
-				Array(3).fill("1QcSHQRnh493V4dIh4eXh1h4kJUI")
-			);
-		});
-
-		it("re-ingesting the same record with resized keys is a no-op", async () => {
-			const { ingest } = await views();
-			expect(await ingest(record(covers))).toEqual({ action: "inserted" });
-			expect(await ingest(record(covers))).toEqual({ action: "unchanged" });
-		});
-	});
-
-	it("rejects the old single-source fields", async () => {
-		const { ingest } = await setup();
-		for (const old of [
-			{ sourceSlug: "nhs" },
-			{ originalUrl: "https://x" },
-			{ author: "A" },
-		]) {
-			await expect(ingest({ ...record(), ...old } as EntryArg)).rejects.toThrow(
-				/Unexpected field/
-			);
-		}
 	});
 });

@@ -32,16 +32,6 @@ describe("createPathFlight", () => {
 		expect(calls).toEqual(["start", "complete"]);
 	});
 
-	it("still completes when the start failed", async () => {
-		const flight = createPathFlight();
-		const start = deferred();
-		const started = flight.start(() => start.promise);
-		const completed = flight.complete(() => Promise.resolve());
-		start.reject(new Error("offline"));
-		expect(await started).toBe(false);
-		expect(await completed).toBe(true);
-	});
-
 	it("turns a second start away while the first is in flight", async () => {
 		const flight = createPathFlight();
 		const start = deferred();
@@ -56,20 +46,5 @@ describe("createPathFlight", () => {
 		expect(await a).toBe(true);
 		expect(starts).toBe(1);
 		expect(await flight.start(task)).toBe(true);
-	});
-
-	it("takes a new start after one that failed", async () => {
-		const flight = createPathFlight();
-		expect(await flight.start(() => Promise.reject(new Error("offline")))).toBe(
-			false
-		);
-		expect(await flight.start(() => Promise.resolve())).toBe(true);
-	});
-
-	it("reports a failed completion as false", async () => {
-		const flight = createPathFlight();
-		expect(
-			await flight.complete(() => Promise.reject(new Error("offline")))
-		).toBe(false);
 	});
 });

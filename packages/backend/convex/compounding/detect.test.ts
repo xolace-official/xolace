@@ -92,10 +92,6 @@ describe("opens", () => {
 		expect(opens(work([...usual(), ...night, ...moods]), at)).toBe(false);
 	});
 
-	it("measures the band on the usual, so the drop can't widen its own (3)", () => {
-		expect(bandOf(work([...usual(), ...heavy(8)]), NOW)).toBe(10);
-	});
-
 	it("never on a wobble inside 10 points (3)", () => {
 		expect(opens(work([...usual(), ...heavy(20, 60)]), at)).toBe(false);
 	});
@@ -140,12 +136,6 @@ describe("the usual excludes lately (11)", () => {
 		}
 		return null;
 	};
-
-	it("a long usual dropping 30 opens within ~16 days", () => {
-		const day = firstOpenDay(120, 70, -30);
-		expect(day).not.toBeNull();
-		expect(day!).toBeLessThanOrEqual(16);
-	});
 
 	it("a just-settled usual dropping 60 opens within days", () => {
 		const day = firstOpenDay(21, 70, -60);

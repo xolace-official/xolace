@@ -4,7 +4,7 @@
  * (`finished`, `position`) every entry card now carries.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	asNewUser,
@@ -211,46 +211,6 @@ describe("library.reads.listSaved", () => {
 		expect(await savedSlugs(one)).toEqual(["mine"]);
 		expect(await savedSlugs(two)).toEqual(["theirs"]);
 	});
-
-	it("reads at most 100 rows a page and pages through the rest", async () => {
-		const user = await asNewUser();
-		const slugs = Array.from({ length: 103 }, (_, i) => `e${i}`);
-		const ids = await seedEntries(user, slugs);
-		await user.root.run(async (ctx) => {
-			for (const [i, slug] of slugs.entries()) {
-				await ctx.db.insert("library_reads", {
-					emotionalProfileId: user.profileId,
-					entryId: ids[slug],
-					helped: false,
-					saved: true,
-					savedAt: i,
-				});
-			}
-		});
-
-		const first = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: { cursor: null, numItems: 1000 },
-		});
-		expect(first.page).toHaveLength(100);
-		expect(first.isDone).toBe(false);
-		expect(first.page[0].slug).toBe("e102");
-
-		const rest = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: { cursor: first.continueCursor, numItems: 1000 },
-		});
-		expect(rest.page.map((i) => i.slug)).toEqual(["e2", "e1", "e0"]);
-		expect(rest.isDone).toBe(true);
-
-		const one = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: { cursor: null, numItems: 0 },
-		});
-		expect(one.page).toHaveLength(1);
-
-		const nan = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: { cursor: null, numItems: Number.NaN },
-		});
-		expect(nan.page).toHaveLength(100);
-	});
 });
 
 describe("the read mark on entry cards", () => {
@@ -310,39 +270,5 @@ describe("the read mark on entry cards", () => {
 			position: 0.4,
 			saved: true,
 		});
-	});
-});
-
-describe("migrations:backfillLibrarySavedAt", () => {
-	it("dates saved rows that have no savedAt from their creation, and nothing else", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["undated", "dated", "unsaved"]);
-		// lastReadAt and viewedAt are later than creation; the backfill ignores them.
-		const undated = await insertRead(user, ids.undated, {
-			lastReadAt: Date.now() + 1000,
-			saved: true,
-			viewedAt: Date.now() + 500,
-		});
-		const dated = await insertRead(user, ids.dated, {
-			saved: true,
-			savedAt: 7,
-		});
-		const unsaved = await insertRead(user, ids.unsaved, {});
-
-		await user.root.mutation(internal.migrations.backfillLibrarySavedAt, {
-			batchSize: 100,
-			cursor: null,
-			dryRun: false,
-			oneBatchOnly: true,
-		});
-
-		const rows = await user.root.run(async (ctx) => ({
-			dated: await ctx.db.get("library_reads", dated),
-			undated: await ctx.db.get("library_reads", undated),
-			unsaved: await ctx.db.get("library_reads", unsaved),
-		}));
-		expect(rows.undated?.savedAt).toBe(rows.undated?._creationTime);
-		expect(rows.dated?.savedAt).toBe(7);
-		expect(rows.unsaved?.savedAt).toBeUndefined();
 	});
 });

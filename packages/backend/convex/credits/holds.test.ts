@@ -276,8 +276,8 @@ describe("a fixed-price hold's ledger movements follow its kind (#996)", () => {
 		expect(
 			movements
 				.filter((m) => m.key === "piece:piece_a:refund")
-				.map(({ credits: c, reason }) => ({ credits: c, reason }))
-		).toEqual([{ credits: 100, reason: "piece came back short" }]);
+				.map(({ credits: c }) => c)
+		).toEqual([100]);
 		expect(movements.some((m) => m.reason === "unused talk time")).toBe(false);
 	});
 

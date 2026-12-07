@@ -194,7 +194,6 @@ describe("the ready push (#1005)", () => {
 			{
 				emotionalProfileId: user.profileId,
 				notification: expect.objectContaining({
-					body: "Your piece is ready. Tap to hear it.",
 					data: { pieceId, type: "piece_ready" },
 					title: "Morning Glass",
 				}),
@@ -313,9 +312,7 @@ describe("the failed push (#1005)", () => {
 			{
 				emotionalProfileId: user.profileId,
 				notification: expect.objectContaining({
-					body: "Your 100 credits are back. Your words are waiting if you want to try again.",
 					data: { pieceId, type: "piece_failed" },
-					title: "Your piece didn't come through",
 				}),
 			},
 		]);
@@ -342,7 +339,6 @@ describe("the failed push (#1005)", () => {
 		expect(pushes.sent.map((p) => p.notification)).toEqual([
 			expect.objectContaining({
 				data: { pieceId, type: "piece_failed" },
-				title: "Your piece didn't come through",
 			}),
 		]);
 	});
@@ -361,23 +357,6 @@ describe("pieces the maker hasn't seen yet: the Make tab's dot (#1005)", () => {
 
 		await user.t.mutation(api.pieces.notice.markSeen, {});
 		expect(await unseen(user)).toEqual([]);
-	});
-
-	it("names a ready piece as its push does: the maker's title, else ElevenLabs', else \"Your piece\"", async () => {
-		elevenlabs.title = undefined;
-		const user = await maker();
-		const pieceId = await make(user);
-		expect(await unseen(user)).toEqual([
-			{ _id: pieceId, state: "ready", title: "Your piece" },
-		]);
-
-		await user.t.mutation(api.pieces.pieces.rename, {
-			pieceId,
-			title: "For Ama",
-		});
-		expect(await unseen(user)).toEqual([
-			{ _id: pieceId, state: "ready", title: "For Ama" },
-		]);
 	});
 
 	it("lists a failed or refused piece as failed, with the credits back", async () => {

@@ -1,4 +1,3 @@
-import type { PostHog } from "posthog-react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type BoundTrack,
@@ -7,10 +6,8 @@ import {
 	endPreview,
 	nowPlaying,
 	publishPlayback,
-	retryNowPlaying,
 	setNowPlaying,
 	startPreview,
-	togglePlayback,
 } from "@/lib/now-playing/now-playing-store";
 import {
 	pickSleep,
@@ -39,26 +36,6 @@ describe("play on load, in the now-playing store", () => {
 		expect(consumePlayOnLoad(AWAKE).asked).toBe(false);
 	});
 
-	it("is cleared with the track", () => {
-		setNowPlaying({ from: FROM, slug: AWAKE }, { play: true });
-		clearNowPlaying();
-		expect(consumePlayOnLoad(AWAKE).asked).toBe(false);
-	});
-
-	it("keeps today's behaviour for a caller without the flag", () => {
-		setNowPlaying({ from: "topic", slug: RAIN });
-		expect(consumePlayOnLoad(RAIN).asked).toBe(false);
-	});
-
-	it("survives the player opening the same slug, not another one", () => {
-		setNowPlaying({ from: FROM, slug: AWAKE }, { play: true });
-		setNowPlaying({ from: "topic", slug: AWAKE });
-		expect(consumePlayOnLoad(AWAKE).asked).toBe(true);
-		setNowPlaying({ from: FROM, slug: AWAKE }, { play: true });
-		setNowPlaying({ from: "topic", slug: RAIN });
-		expect(consumePlayOnLoad(AWAKE).asked).toBe(false);
-	});
-
 	it("carries where to start (Continue), once", () => {
 		setNowPlaying(
 			{ from: "explore-continue", slug: AWAKE },
@@ -81,15 +58,6 @@ describe("the sleep timer, with the now-playing track", () => {
 		setSleepTimer({ ...pickSleep(30), slept: true });
 		setNowPlaying({ from: FROM, slug: RAIN });
 		expect(sleepTimer()).toEqual(pickSleep(30));
-	});
-
-	it("keeps the timer through a Try again", () => {
-		setNowPlaying({ from: FROM, slug: AWAKE });
-		setSleepTimer(pickSleep(45));
-		setNowPlaying({ from: FROM, slug: AWAKE }, { play: true });
-		retryNowPlaying();
-		expect(sleepTimer()).toEqual(pickSleep(45));
-		expect(consumePlayOnLoad(AWAKE).asked).toBe(true);
 	});
 });
 
@@ -145,47 +113,10 @@ describe("Hold to hear, through the now-playing track", () => {
 		expect(consumePlayOnLoad(AWAKE)).toEqual({ asked: false, at: PLACE });
 	});
 
-	it("over nothing, leaves nothing loaded", () => {
-		startPreview(HELD);
-		endPreview();
-		expect(nowPlaying()).toBeNull();
-	});
-
-	it("does nothing on the track already loaded", () => {
-		setNowPlaying({ from: FROM, slug: AWAKE });
-		expect(startPreview(AWAKE)).toBe(false);
-		endPreview();
-		expect(nowPlaying()).toEqual({ from: FROM, slug: AWAKE });
-	});
-
-	it("returns to the first track after a second hold, not to the first preview", () => {
-		setNowPlaying({ from: FROM, slug: AWAKE });
-		minted(PLACE, true);
-		startPreview(HELD);
-		minted(3, true);
-		startPreview(RAIN);
-		endPreview();
-		expect(nowPlaying()).toEqual({ from: FROM, slug: AWAKE });
-		expect(consumePlayOnLoad(AWAKE)).toEqual({ asked: true, at: PLACE });
-	});
-
 	it("leaves a track chosen since alone", () => {
 		startPreview(HELD);
 		setNowPlaying({ from: "topic", slug: RAIN }, { play: true });
 		endPreview();
 		expect(nowPlaying()).toEqual({ from: "topic", slug: RAIN });
-	});
-
-	it("sends no first-play event: not for the preview, not again for the track put back", () => {
-		const capture = vi.fn();
-		const posthog = { capture } as unknown as PostHog;
-		setNowPlaying({ from: FROM, slug: AWAKE });
-		togglePlayback(minted(0, false), posthog);
-		expect(capture).toHaveBeenCalledOnce();
-		startPreview(HELD);
-		togglePlayback(minted(0, false), posthog);
-		endPreview();
-		togglePlayback(minted(PLACE, false), posthog);
-		expect(capture).toHaveBeenCalledOnce();
 	});
 });

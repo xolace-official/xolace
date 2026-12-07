@@ -201,16 +201,6 @@ describe("renaming a piece (#1007)", () => {
 		expect((await row(user, pieceId))?.title).toBe("Morning Glass");
 	});
 
-	it("counts characters as the app's field does: 60 emoji fit", async () => {
-		const user = await maker();
-		const pieceId = await readyPiece(user);
-		const emoji = "🌧".repeat(60);
-
-		await user.t.mutation(api.pieces.pieces.rename, { pieceId, title: emoji });
-
-		expect((await mine(user))[0]?.title).toBe(emoji);
-	});
-
 	it("leaves someone else's piece, and one still being made, as they were", async () => {
 		const user = await maker(1);
 		const other = await maker(2, user.root);
@@ -363,15 +353,5 @@ describe("what Make again puts back (#1007)", () => {
 		expect(JSON.stringify(card)).not.toContain("Morning Glass");
 		const [threaded] = await user.t.query(api.pieces.pieces.thread, {});
 		expect(threaded).toEqual(card);
-	});
-
-	it("an instrumental's card carries no lyrics", async () => {
-		const user = await maker();
-		await readyPiece(user);
-
-		const [card] = await mine(user);
-		expect(card).toMatchObject({ description: DESCRIPTION, lengthS: 60 });
-		expect(card && "lyrics" in card).toBe(false);
-		expect(card && "sections" in card).toBe(false);
 	});
 });

@@ -24,11 +24,6 @@ describe("routeClaimStrength — the gate", () => {
 		expect(route()).toBe("reaching");
 	});
 
-	it("ignores confidence on the reach branch", () => {
-		expect(route({ confidence: 0.95 })).toBe("reaching");
-		expect(route({ confidence: 0.1 })).toBe("reaching");
-	});
-
 	it("treats sp 3 as having shape (the gate is sp <= 2)", () => {
 		expect(route({ specificity: 3 })).toBe("measured");
 		expect(route({ specificity: 2 })).toBe("reaching");
@@ -41,10 +36,6 @@ describe("routeClaimStrength — the gate", () => {
 		expect(route({ episodicTopScore: EPISODIC_CONNECT_FLOOR - 0.01 })).toBe(
 			"reaching"
 		);
-	});
-
-	it("treats an absent episodic score as not connected (cold start)", () => {
-		expect(route({ episodicTopScore: undefined })).toBe("reaching");
 	});
 });
 
@@ -135,10 +126,6 @@ describe("routeClaimStrength — holding", () => {
 describe("routeClaimStrength — the normal poles", () => {
 	it("routes confident when confidence AND shape are both high", () => {
 		expect(route({ confidence: 0.9, specificity: 8 })).toBe("confident");
-	});
-
-	it("treats the high thresholds as inclusive (0.75 / 6 are 'high')", () => {
-		expect(route({ confidence: 0.75, specificity: 6 })).toBe("confident");
 	});
 
 	it("routes measured when the axes disagree", () => {

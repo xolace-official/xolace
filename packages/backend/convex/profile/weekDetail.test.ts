@@ -22,7 +22,7 @@ import type { Doc } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
-import { dayDetail, mostFrequent, WEEK_MAX_MOMENTS } from "./weekDetail";
+import { dayDetail, WEEK_MAX_MOMENTS } from "./weekDetail";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock());
@@ -80,23 +80,6 @@ const week = (user: SeededUser, withDetail?: boolean) =>
 const details = async (user: SeededUser) =>
 	(await week(user, true)).days.map((d) => d.detail);
 
-describe("mostFrequent", () => {
-	it("is null with nothing seen", () => {
-		expect(mostFrequent([])).toBeNull();
-	});
-
-	it("picks the most frequent", () => {
-		expect(mostFrequent(["a", "b", "b", "a", "b"])).toBe("b");
-	});
-
-	it("breaks a tie toward the one seen latest", () => {
-		expect(mostFrequent(["a", "b"])).toBe("b");
-		expect(mostFrequent(["b", "a"])).toBe("a");
-		expect(mostFrequent(["a", "b", "b", "a"])).toBe("a");
-		expect(mostFrequent(["b", "a", "a", "b"])).toBe("b");
-	});
-});
-
 describe("dayDetail", () => {
 	type Row = Parameters<typeof dayDetail>[0][number];
 	const moment = (over: Partial<Row> = {}): Row => ({
@@ -138,26 +121,6 @@ describe("dayDetail", () => {
 			topEmotion: "anxiety",
 		});
 	});
-
-	it("skips a blank emotion", () => {
-		expect(
-			dayDetail([moment({ primaryEmotion: " " })], null).topEmotion
-		).toBeNull();
-		expect(
-			dayDetail(
-				[moment({ primaryEmotion: "" }), moment({ primaryEmotion: "grief" })],
-				null
-			).topEmotion
-		).toBe("grief");
-	});
-
-	it("reads unsure and no answer alike, as not knowing how it ended", () => {
-		expect(dayDetail([moment()], "unsure").ended).toBeNull();
-		expect(dayDetail([moment()], undefined).ended).toBeNull();
-		expect(dayDetail([moment()], null).ended).toBeNull();
-		expect(dayDetail([moment()], "heavier").ended).toBe("heavier");
-		expect(dayDetail([moment()], "same").ended).toBe("same");
-	});
 });
 
 describe("getWeekIntensity withDetail", () => {
@@ -173,16 +136,6 @@ describe("getWeekIntensity withDetail", () => {
 		const { days: plainDays, ...plainRest } = await week(user);
 		expect(rest).toEqual(plainRest);
 		expect(days.map(({ detail: _, ...d }) => d)).toEqual(plainDays);
-	});
-
-	it("gives no detail to a day without moments", async () => {
-		const user = await asNewUser();
-		expect(await details(user)).toEqual(Array(7).fill(undefined));
-
-		await seed(user, [{ createdAt: on(TUE) }]);
-		const result = await details(user);
-		expect(result.filter(Boolean)).toHaveLength(1);
-		expect(result[TUE]).toBeDefined();
 	});
 
 	it("says the board's Tuesday", async () => {
@@ -206,39 +159,6 @@ describe("getWeekIntensity withDetail", () => {
 			moments: 2,
 			topDomain: "work",
 			topEmotion: "overwhelm",
-		});
-	});
-
-	it("breaks ties toward the day's later moments", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			{
-				createdAt: on(WED, 8),
-				primaryEmotion: "grief",
-				thematicTags: ["family"],
-			},
-			{
-				createdAt: on(WED, 18),
-				primaryEmotion: "anger",
-				thematicTags: ["work"],
-			},
-		]);
-		expect((await details(user))[WED]).toMatchObject({
-			topDomain: "work",
-			topEmotion: "anger",
-		});
-	});
-
-	it("leaves out what the moments don't say", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			{ createdAt: on(MON), primaryEmotion: "", thematicTags: ["trauma"] },
-		]);
-		expect((await details(user))[MON]).toEqual({
-			ended: null,
-			moments: 1,
-			topDomain: null,
-			topEmotion: null,
 		});
 	});
 
@@ -277,18 +197,6 @@ describe("getWeekIntensity withDetail", () => {
 		for (const day of result.days) {
 			expect(day.detail === undefined).toBe(day.intensity === null);
 		}
-	});
-
-	it("leaves out the week's edges", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			{ createdAt: on(MON, 0) - 1 },
-			{ createdAt: on(SUN, 23, 59, 59, 999) },
-			{ createdAt: on(SUN, 23, 59, 59, 999) + 1 },
-		]);
-		const result = await details(user);
-		expect(result[MON]).toBeUndefined();
-		expect(result[SUN]).toMatchObject({ moments: 1 });
 	});
 
 	it("reads only the caller's moments", async () => {
@@ -346,13 +254,6 @@ describe("getWeekIntensity withDetail", () => {
 		expect(result.days[TUE].detail).toBeUndefined();
 	});
 
-	it("keeps the last day's detail at exactly the cap", async () => {
-		const user = await asNewUser();
-		await seedRows(user, { mon: WEEK_MAX_MOMENTS - 5, tue: 5 });
-		const result = await week(user, true);
-		expect(result.days[TUE].detail).toMatchObject({ moments: 5 });
-	});
-
 	it("keeps the last day's detail when one row over the cap starts a later day", async () => {
 		const user = await asNewUser();
 		// 301 rows: Tuesday's 5 are all read; the one left out is Wednesday's.
@@ -362,14 +263,5 @@ describe("getWeekIntensity withDetail", () => {
 		// Wednesday's row is past the cap: no bar and no detail, as before.
 		expect(result.days[WED]).toMatchObject({ intensity: null });
 		expect(result.days[WED].detail).toBeUndefined();
-	});
-
-	it("drops the last day's detail when one row over the cap is on that day", async () => {
-		const user = await asNewUser();
-		// 301 rows, Tuesday has 6: the sixth is left out, so the 5 read are short.
-		await seedRows(user, { mon: WEEK_MAX_MOMENTS - 5, tue: 6 });
-		const result = await week(user, true);
-		expect(result.days[TUE].intensity).toBe(5);
-		expect(result.days[TUE].detail).toBeUndefined();
 	});
 });

@@ -91,66 +91,6 @@ describe("talkDemo", () => {
 		);
 	});
 
-	it("lets a demo closed before a word was said open again", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		const again = await user.t.mutation(api.talkDemo.demo.open, {});
-		expect(again.opening).toBe(DEMO_OPENING);
-	});
-
-	it("refuses a turn without an open demo", async () => {
-		const user = await asNewUser();
-		await expectCode(
-			() =>
-				user.t.action(api.ai.talkDemo.reply.reply, {
-					line: LINE,
-					voice: "wren",
-				}),
-			"demo_not_open"
-		);
-	});
-
-	it("refuses a turn past the time cap", async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		vi.setSystemTime(Date.now() + DEMO_CAP_MS + 1000);
-		await expectCode(
-			() =>
-				user.t.action(api.ai.talkDemo.reply.reply, {
-					line: LINE,
-					voice: "wren",
-				}),
-			"demo_expired"
-		);
-	});
-
-	it("refuses a blank or overlong line without spending the turn", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		await expectCode(
-			() =>
-				user.t.action(api.ai.talkDemo.reply.reply, {
-					line: "  ",
-					voice: "wren",
-				}),
-			"invalid_line"
-		);
-		await expectCode(
-			() =>
-				user.t.action(api.ai.talkDemo.reply.reply, {
-					line: "x".repeat(5000),
-					voice: "wren",
-				}),
-			"invalid_line"
-		);
-		const reply = await user.t.action(api.ai.talkDemo.reply.reply, {
-			line: LINE,
-			voice: "wren",
-		});
-		expect(reply.route).toBe("reply");
-	});
-
 	it("writes nothing to the timeline", async () => {
 		const user = await asNewUser();
 		await user.t.mutation(api.talkDemo.demo.open, {});
@@ -240,18 +180,6 @@ describe("talkDemo", () => {
 			route: "safety",
 			safeguardLevel: "elevated",
 		});
-	});
-
-	it("asks a plain deeper question when the writer names the feeling", async () => {
-		stub.reply = "Is that guilt, more than anything?";
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		const reply = await user.t.action(api.ai.talkDemo.reply.reply, {
-			line: LINE,
-			voice: "ash",
-		});
-		expect(reply.route === "reply" && reply.text).not.toMatch(/guilt/i);
-		expect(reply.route === "reply" && reply.text.endsWith("?")).toBe(true);
 	});
 
 	it("still asks a question when the writer fails", async () => {

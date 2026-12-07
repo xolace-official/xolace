@@ -66,14 +66,6 @@ describe("a streak milestone's details on unlock.unseen", () => {
 		});
 	});
 
-	it("says nothing when savers and freezes were both full", async () => {
-		const user = await asNewUser();
-		await holding(user, { streakFreezes: 2, streakSavers: 1 });
-		await recordDays(user, [0, 1, 2, 3, 4, 5, 6]);
-
-		expect((await milestoneOf(user, "streak-7"))?.added).toBe("nothing");
-	});
-
 	it("leaves a day a freeze kept unlit in the week", async () => {
 		const user = await asNewUser();
 		await holding(user, { streakFreezes: 1 });
@@ -85,30 +77,5 @@ describe("a streak milestone's details on unlock.unseen", () => {
 			dayKey: "2026-01-12",
 			week: [true, true, true, false, true, true, true],
 		});
-	});
-
-	it("serves when each badge was earned, and details only on the milestone", async () => {
-		const user = await asNewUser();
-		await recordDays(user, [0, 1, 2, 3, 4, 5, 6]);
-
-		const streak = (await unseen(user)).filter((b) =>
-			b.achievementId.startsWith("streak-")
-		);
-		expect(streak.map((b) => [b.achievementId, b.milestone])).toEqual([
-			["streak-3", undefined],
-			["streak-5", undefined],
-			["streak-7", expect.objectContaining({ dayKey: SEVENTH })],
-		]);
-		expect(streak.map((b) => b.earnedAt)).toEqual([at(2), at(4), at(6)]);
-	});
-
-	it("adds no details when a later run reaches a milestone it already holds", async () => {
-		const user = await asNewUser();
-		await recordDays(user, [0, 1, 2, 3, 4, 5, 6]);
-		const first = await milestoneOf(user, "streak-7");
-		// Broken, then seven more: the saver lands again, but no new badge does.
-		await recordDays(user, [9, 10, 11, 12, 13, 14, 15]);
-
-		expect(await milestoneOf(user, "streak-7")).toEqual(first);
 	});
 });

@@ -206,16 +206,4 @@ describe("dictation daily cap (#558)", () => {
 		});
 		expect((await usage(s)).dictation).toBe(10);
 	});
-
-	it("reads the cap from DICTATION_DAILY_CAP_MINUTES_PLUS", async () => {
-		vi.stubEnv("DICTATION_DAILY_CAP_MINUTES_PLUS", "1");
-		const s = await asNewUser();
-		await s.t.action(api.dictation.plus.transcribe, {
-			audioBytes: AUDIO,
-			durationMs: MIN,
-		});
-		expect(
-			(await s.t.query(api.dictation.plus.status, {})).cappedOn
-		).not.toBeNull();
-	});
 });

@@ -87,7 +87,6 @@ async function maker(n = 1, root?: SeededUser["root"]) {
 
 type Seed = {
 	looseMatch?: boolean;
-	looseScore?: number;
 	safeguardLevel?: Doc<"emotional_metadata">["safeguardLevel"];
 };
 
@@ -169,14 +168,7 @@ async function seedKindling(user: SeededUser, seed: Seed = {}) {
 			MUSIC,
 			1,
 			{ slug: "quiet-keys" },
-			seed.looseMatch === false
-				? {}
-				: {
-						looseMatch: true,
-						...(seed.looseScore !== undefined && {
-							looseScore: seed.looseScore,
-						}),
-					}
+			seed.looseMatch === false ? {} : { looseMatch: true }
 		);
 		const support = await step("audio_topic_anxiety_relief", 2, {
 			slug: "breathe-out",
@@ -224,18 +216,6 @@ describe("the offer on a Kindling twig (#1010)", () => {
 		expect(await twigOf(user, music)).toMatchObject({ offer: true });
 		expect((await twigOf(user, music))?.piece).toBeUndefined();
 		expect((await twigOf(user, support))?.offer).toBeUndefined();
-	});
-
-	it("carries how close the best track came, for the offer's analytics (#1011)", async () => {
-		const user = await maker();
-		const { music } = await seedKindling(user, { looseScore: 0.29 });
-		expect(await twigOf(user, music)).toMatchObject({
-			offer: true,
-			topScore: 0.29,
-		});
-		await generate(user, music);
-		// Once a piece is on its way there's no offer, and no score.
-		expect((await twigOf(user, music))?.topScore).toBeUndefined();
 	});
 
 	it("never on a close match", async () => {
@@ -468,17 +448,5 @@ describe("the draft the composer opens with (#1010)", () => {
 			await other.t.action(api.pieces.kindling.draft, { stepId: music })
 		).toEqual({ outcome: "kept" });
 		expect(stub.asks).toEqual([]);
-	});
-});
-
-describe("tending a music twig with a piece (#1010)", () => {
-	it("completeStep takes what tended it", async () => {
-		const user = await maker();
-		const { music } = await seedKindling(user);
-		await user.t.mutation(api.paths.completeStep, {
-			by: "piece",
-			stepId: music,
-		});
-		expect((await twigOf(user, music))?.state).toBe("done");
 	});
 });

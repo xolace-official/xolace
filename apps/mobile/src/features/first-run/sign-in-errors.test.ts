@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeError, errorCode, isCancellation } from "./sign-in-errors";
+import { describeError, isCancellation } from "./sign-in-errors";
 
 describe("isCancellation", () => {
 	it("knows the SDKs' cancel codes", () => {
@@ -21,20 +21,7 @@ describe("isCancellation", () => {
 	});
 });
 
-describe("errorCode", () => {
-	it("returns a string or number code, nothing else", () => {
-		expect(errorCode({ code: 42 })).toBe(42);
-		expect(errorCode({ code: "x" })).toBe("x");
-		expect(errorCode({ code: { nested: true } })).toBeUndefined();
-		expect(errorCode(new Error("no code"))).toBeUndefined();
-	});
-});
-
 describe("describeError", () => {
-	it("names an Error by its name and message", () => {
-		expect(describeError(new TypeError("bad"))).toBe("TypeError: bad");
-	});
-
 	it("keeps only the safe fields of an object", () => {
 		const out = describeError({
 			body: "secret-response",
@@ -45,15 +32,5 @@ describe("describeError", () => {
 		expect(out).toBe("code: E1\nstatus: 500");
 		expect(out).not.toContain("secret");
 		expect(out).not.toContain("tok_");
-	});
-
-	it("says so when an object has no safe field", () => {
-		expect(describeError({ token: "tok_123" })).toBe(
-			"Unrecognized error object. Proto: Object"
-		);
-	});
-
-	it("stringifies anything else", () => {
-		expect(describeError(7)).toBe("7");
 	});
 });

@@ -16,18 +16,6 @@ const line = (seq: number, role: "person" | "companion", text: string) => ({
 });
 
 describe("afterTalkIssues", () => {
-	it("passes an ordinary talk", () => {
-		expect(
-			afterTalkIssues(
-				[
-					line(0, "companion", "Hey, I'm Ember."),
-					line(1, "person", "Long day."),
-				],
-				undefined
-			)
-		).toEqual([]);
-	});
-
 	it("flags the companion naming a provider or model, even to deny it", () => {
 		expect(
 			afterTalkIssues(

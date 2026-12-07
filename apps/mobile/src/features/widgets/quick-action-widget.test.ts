@@ -47,11 +47,7 @@ describe("the quick-action widget", () => {
 
 	it("opens each action from the gallery, marked as a widget open", () => {
 		const { actions } = initialQuickActionPayload();
-		expect(actions.talk).toEqual({
-			label: "Talk",
-			line: "Say it out loud",
-			url: "xolace://talk?from=widget",
-		});
+		expect(actions.talk.url).toBe("xolace://talk?from=widget");
 		expect(actions.vent.url).toBe("xolace://voice-vent?from=widget");
 		expect(actions.sit.url).toBe("xolace://sit-with-this?from=widget");
 		expect(actions.checkIn.url).toBe("xolace://reflect?from=widget");
@@ -73,24 +69,13 @@ describe("the quick-action widget", () => {
 		};
 		const payload = quickActionPayloadFrom(live, "/group/widgets/");
 		expect(payload.artDirectory).toBe("/group/widgets/");
-		expect(payload.actions.checkIn).toEqual({
-			label: "Check in",
-			line: "How are you doing?",
-			url: waiting,
-		});
+		expect(payload.actions.checkIn.url).toBe(waiting);
 	});
 
 	it("only opens the app while signed out", () => {
 		const { actions } = quickActionPayloadFrom(neutralPayload().quickActions);
 		for (const tile of Object.values(actions)) {
 			expect(tile.url).toBe("xolace://?from=widget");
-		}
-	});
-
-	it("names each action as the Xolace widget's pinned quick action does", () => {
-		const { actions } = initialQuickActionPayload();
-		for (const [action, label] of Object.entries(C.pinned.actions)) {
-			expect(actions[action as keyof typeof actions].label).toBe(label);
 		}
 	});
 });

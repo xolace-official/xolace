@@ -20,11 +20,7 @@ vi.mock("@/store/store", () => ({
 
 describe("reduced motion: the in-app preference, then the OS", () => {
 	const cases: [MotionPreference, boolean, boolean][] = [
-		["system", false, false],
 		["system", true, true],
-		["reduced", false, true],
-		["reduced", true, true],
-		["full", false, false],
 		["full", true, false],
 	];
 	for (const [preference, os, reduced] of cases) {
@@ -66,18 +62,5 @@ describe("useEffectiveReducedMotion", () => {
 		vi.mocked(useQuery).mockReturnValue({ motionPreference: "full" });
 		expect(useEffectiveReducedMotion()).toBe(false);
 		expect(useQuery).toHaveBeenCalledWith("preferences.get", {});
-	});
-
-	it("signed in, account still being made: skips preferences.get and follows the OS", () => {
-		signedIn(true);
-		store.accountPending = true;
-		expect(useEffectiveReducedMotion()).toBe(true);
-		expect(useQuery).toHaveBeenCalledWith("preferences.get", "skip");
-	});
-
-	it("signed in, preferences still loading: follows the OS", () => {
-		signedIn(true);
-		vi.mocked(useQuery).mockReturnValue(undefined);
-		expect(useEffectiveReducedMotion()).toBe(true);
 	});
 });

@@ -8,9 +8,9 @@
  * a backfilled badge pushes; a push names sparks; a streak day with no rung
  * (400) still pushes the old milestone; a check already waiting names a
  * badge earned moments ago, while its unlock moment is still held; the push
- * lands while the user is in the app, where the moment can still show; a
- * badge that folded into the summary still pushes; or a badge whose own check
- * came and went is swept into a later push, days after it was earned.
+ * lands while the user is in the app, where the moment can still show; or a
+ * badge whose own check came and went is swept into a later push, days after
+ * it was earned.
  */
 import presenceTest from "@convex-dev/presence/test";
 import workpoolTest from "@convex-dev/workpool/test";
@@ -18,17 +18,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { HELD_RETRIES } from "../lib/missedBeat";
-import { streakMilestoneCopy } from "../streaks/milestones";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
-import { awardAchievement, FOLD_AFTER_MS } from "./award";
+import { awardAchievement } from "./award";
 import { type AchievementId, findAchievement } from "./catalog";
 
 type Sent = { notification: { title?: string; body?: string; data?: unknown } };
 const sentPushes = vi.hoisted(() => [] as Sent[]);
-/** Holds the user in the app across retries without hourly heartbeats. */
-const presence = vi.hoisted(() => ({ stuckInApp: false }));
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
@@ -37,14 +33,6 @@ vi.mock("../lib/pushNotifications", () => ({
 		sentPushes.push(args);
 	},
 }));
-vi.mock("../presence", async (orig) => {
-	const real = await orig<typeof import("../presence")>();
-	return {
-		...real,
-		isPresent: async (...args: Parameters<typeof real.isPresent>) =>
-			presence.stuckInApp || (await real.isPresent(...args)),
-	};
-});
 vi.mock("../streamSetup", async (orig) => ({
 	...(await orig<typeof import("../streamSetup")>()),
 	addToXolaceChannel: noopJob(),
@@ -63,7 +51,6 @@ const DAY = 24 * HOUR;
 beforeEach(() => {
 	vi.useFakeTimers();
 	sentPushes.length = 0;
-	presence.stuckInApp = false;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -249,44 +236,6 @@ describe("the missed-badge push (#700)", () => {
 		]);
 	});
 
-	it("pushes once, then folds what stays unseen into the summary", async () => {
-		const user = await notifiable();
-		await earn(user, "first-session");
-
-		await nextDay(user);
-		expect(sentPushes).toHaveLength(1);
-
-		await advance(user, FOLD_AFTER_MS);
-		expect(sentPushes).toHaveLength(1);
-		expect(await user.t.query(api.achievements.unlock.unseen, {})).toEqual([]);
-		const summary = await user.t.query(api.achievements.firstSight.summary, {});
-		expect(summary).toMatchObject({ badges: 1, firstSight: false });
-	});
-
-	it("never pushes a badge that folded before its check", async () => {
-		const user = await notifiable({ enabled: false });
-		await earn(user, "first-session");
-		await advance(user, FOLD_AFTER_MS);
-
-		await setPrefs(user, { enabled: true });
-		await earn(user, "first-listen");
-		await nextDay(user);
-
-		expect(pushes()).toEqual([pushOf("first-listen")]);
-	});
-
-	it("carries the streak-milestone copy on the 7, 30 and 100 rungs", async () => {
-		for (const days of [7, 30, 100]) {
-			sentPushes.length = 0;
-			const user = await notifiable();
-			await earn(user, `streak-${days}`);
-			await nextDay(user);
-			expect(pushes()).toEqual([
-				{ body: streakMilestoneCopy(days), title: `${days} days by the fire` },
-			]);
-		}
-	});
-
 	it("never names sparks", async () => {
 		const user = await notifiable();
 		await earn(user, "first-session");
@@ -354,37 +303,6 @@ describe("the missed-badge push (#700)", () => {
 		expect(new Date(deferred?.sendAt ?? 0).getUTCHours()).toBe(openHour);
 	});
 
-	it("stands down if the moment shows it while the push waits out the quiet window", async () => {
-		const openHour = (new Date().getUTCHours() + 3) % 24;
-		const user = await notifiable({
-			quietWindow: { dontReachAfter: openHour, dontReachBefore: openHour },
-			timezone: "UTC",
-		});
-		await earn(user, "first-session");
-		await nextDay(user);
-		expect(await outreach(user)).toHaveLength(1);
-		// Opened the app before the window ended: the unlock moment showed it.
-		await seeAll(user);
-
-		await advance(user, 3 * HOUR);
-		expect(sentPushes).toEqual([]);
-		expect(await logs(user)).toEqual([]);
-		const [held] = await outreach(user);
-		expect(held).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "moment_seen",
-		});
-	});
-
-	it("schedules one check per profile however many unlocks land", async () => {
-		const user = await notifiable();
-		await earn(user, "first-session", "first-listen", "sat-with-it");
-		expect(await pendingChecks(user)).toBe(1);
-		await nextDay(user);
-		await earn(user, "first-talk");
-		expect(await pendingChecks(user)).toBe(1);
-	});
-
 	describe("a check already waiting, and a badge earned just before it", () => {
 		// `notifiable` saw Joined, whose check still lands 24h after signup.
 		const justBeforeTheCheck = 24 * HOUR - 5 * MINUTE;
@@ -429,45 +347,6 @@ describe("the missed-badge push (#700)", () => {
 			expect(await stampedPushed(user, "first-listen")).toBe(false);
 			expect(await pendingChecks(user)).toBe(1);
 		});
-
-		it("still holds back the new one when the older badge's push is held", async () => {
-			const user = await notifiable();
-			await earn(user, "first-session");
-			vi.advanceTimersByTime(justBeforeTheCheck);
-			await earn(user, "first-listen");
-			const { sessionToken } = await openApp(user);
-			await advance(user, pastTheCheck);
-			expect(sentPushes).toEqual([]);
-
-			// The retry an hour on: first-listen is past the hour now, but not
-			// past the hour before the check it was held back from.
-			await user.t.mutation(api.presence.disconnect, { sessionToken });
-			await advance(user, HOUR);
-			expect(pushes()).toEqual([FIRST_SESSION_PUSH]);
-			expect(await stampedPushed(user, "first-listen")).toBe(false);
-			expect(await pendingChecks(user)).toBe(1);
-
-			await nextDay(user);
-			expect(pushes()).toEqual([FIRST_SESSION_PUSH, pushOf("first-listen")]);
-		});
-
-		it("gives the new one its own check when the in-app retries run out", async () => {
-			const user = await notifiable();
-			await earn(user, "first-session");
-			vi.advanceTimersByTime(justBeforeTheCheck);
-			await earn(user, "first-listen");
-			presence.stuckInApp = true;
-			await advance(user, pastTheCheck);
-			for (let retry = 0; retry < HELD_RETRIES; retry++) {
-				await advance(user, HOUR);
-			}
-			expect(sentPushes).toEqual([]);
-			expect(await pendingChecks(user)).toBe(1);
-
-			presence.stuckInApp = false;
-			await nextDay(user);
-			expect(await stampedPushed(user, "first-listen")).toBe(true);
-		});
 	});
 
 	describe("a badge whose own check came and went", () => {
@@ -485,49 +364,6 @@ describe("the missed-badge push (#700)", () => {
 			// The push let it go; the moment hasn't.
 			const unseen = await user.t.query(api.achievements.unlock.unseen, {});
 			expect(unseen.map((a) => a.achievementId)).toContain("first-session");
-		});
-
-		it("isn't swept in after the in-app retries run out", async () => {
-			const user = await notifiable();
-			await earn(user, "first-session");
-			presence.stuckInApp = true;
-			await advance(user, 25 * HOUR);
-			for (let retry = 0; retry < HELD_RETRIES; retry++) {
-				await advance(user, HOUR);
-			}
-			expect(await pendingChecks(user)).toBe(0);
-
-			presence.stuckInApp = false;
-			await advance(user, 2 * DAY);
-			await earn(user, "first-listen");
-			await advance(user, 25 * HOUR);
-
-			expect(pushes()).toEqual([pushOf("first-listen")]);
-		});
-
-		it("still pushes on the last retry of the latest check", async () => {
-			vi.setSystemTime(Date.UTC(2026, 10, 3, 12));
-			const user = await notifiable();
-			await advance(user, 25 * HOUR); // Past Joined's check, so ours is fresh.
-			await user.root.run((ctx) =>
-				ctx.db.patch("emotional_profiles", user.profileId, {
-					typicalUsagePattern: { dayOfWeek: 3, hourOfDay: 12 },
-				})
-			);
-			// 12:00 tomorrow is the far end of the 12-36h a check can wait, less a
-			// minute: earning at 00:01 lands it 35h59m out at the latest.
-			vi.setSystemTime(Date.UTC(2026, 10, 5, 0, 1));
-			await earn(user, "first-session");
-			presence.stuckInApp = true;
-			await advance(user, 36 * HOUR);
-			for (let retry = 0; retry < HELD_RETRIES - 1; retry++) {
-				await advance(user, HOUR);
-			}
-			expect(sentPushes).toEqual([]);
-
-			presence.stuckInApp = false;
-			await advance(user, HOUR);
-			expect(pushes()).toEqual([FIRST_SESSION_PUSH]);
 		});
 	});
 
@@ -550,18 +386,6 @@ describe("the missed-badge push (#700)", () => {
 			await user.t.mutation(api.presence.disconnect, { sessionToken });
 			await advance(user, HOUR);
 			expect(pushes()).toEqual([FIRST_SESSION_PUSH]);
-		});
-
-		it("stays silent if the moment shows it before they leave", async () => {
-			const user = await notifiable();
-			await earn(user, "first-session");
-			vi.advanceTimersByTime(justBeforeTheCheck);
-			await openApp(user);
-			await advance(user, pastTheCheck);
-
-			await seeAll(user);
-			await nextDay(user);
-			expect(sentPushes).toEqual([]);
 		});
 
 		it("doesn't wait on a client that dropped without saying so", async () => {

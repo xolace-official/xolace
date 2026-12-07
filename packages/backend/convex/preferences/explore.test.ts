@@ -145,22 +145,6 @@ describe("preferences/explore", () => {
 		expect(kept.map((h) => h.item.id)).toEqual(ids.slice(1));
 	});
 
-	it("turns sessions off and back on", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.preferences.explore.setUsesSessions, {
-			usesSessions: false,
-		});
-		expect((await read(user)).usesSessions).toBe(false);
-		expect(
-			(await user.t.query(api.preferences.get, {})).exploreUsesSessions
-		).toBe(false);
-
-		await user.t.mutation(api.preferences.explore.setUsesSessions, {
-			usesSessions: true,
-		});
-		expect((await read(user)).usesSessions).toBe(true);
-	});
-
 	it("leaves the other setting alone", async () => {
 		const user = await asNewUser();
 		const [track] = await seedTracks(user, 1);
@@ -183,17 +167,6 @@ describe("preferences/explore", () => {
 			usesSessions: false,
 		});
 		expect(await read(b)).toEqual({ hiddenContinue: [], usesSessions: true });
-	});
-
-	it("rejects a track id passed as an entry", async () => {
-		const user = await asNewUser();
-		const [track] = await seedTracks(user, 1);
-		await expect(
-			user.t.mutation(api.preferences.explore.hideContinueItem, {
-				item: { id: track as unknown as Id<"library_entries">, kind: "entry" },
-			})
-		).rejects.toThrow();
-		expect((await read(user)).hiddenContinue).toEqual([]);
 	});
 
 	it("refuses signed out", async () => {

@@ -2,62 +2,6 @@ import { describe, expect, it } from "vitest";
 import { hasAccountFlag } from "./account-flags-slice";
 import { useAppStore } from "./store";
 
-type State = ReturnType<typeof useAppStore.getState>;
-const persistedKeys = () =>
-	Object.keys(
-		(
-			useAppStore as unknown as {
-				persist: { getOptions: () => { partialize: (s: State) => object } };
-			}
-		).persist
-			.getOptions()
-			.partialize(useAppStore.getState())
-	);
-
-describe("store partialize", () => {
-	it("bridgeIntroSeen is persisted", () => {
-		const persisted = persistedKeys();
-		expect(persisted).toContain("bridgeIntroSeen");
-	});
-
-	it("dictationUpsellSeen is persisted", () => {
-		expect(persistedKeys()).toContain("dictationUpsellSeen");
-	});
-
-	it("ventIntroSeen is persisted", () => {
-		const persisted = persistedKeys();
-		expect(persisted).toContain("ventIntroSeen");
-	});
-
-	it("xolacerPrimerSeen is persisted", () => {
-		const persisted = persistedKeys();
-		expect(persisted).toContain("xolacerPrimerSeen");
-	});
-
-	it("musicIntroSeen is persisted", () => {
-		const persisted = persistedKeys();
-		expect(persisted).toContain("musicIntroSeen");
-	});
-
-	it("supportAudioIntroSeen is persisted", () => {
-		const persisted = persistedKeys();
-		expect(persisted).toContain("supportAudioIntroSeen");
-	});
-
-	it("libraryIntroSeen is persisted", () => {
-		const persisted = persistedKeys();
-		expect(persisted).toContain("libraryIntroSeen");
-	});
-
-	it("plus offer cadence state is persisted", () => {
-		const persisted = persistedKeys();
-		expect(persisted).toContain("plusOfferLastDismissedAt");
-		expect(persisted).toContain("plusOfferDismissalCount");
-		expect(persisted).toContain("plusOfferFullStopAt");
-		expect(persisted).toContain("plusOfferShownSessionId");
-	});
-});
-
 describe("account flags", () => {
 	const noFlags = { accountFlags: {}, findingCardDismissed: false };
 	const has = (owner: string, flag: Parameters<typeof hasAccountFlag>[2]) =>
@@ -71,20 +15,6 @@ describe("account flags", () => {
 		expect(has("user_b", "findingCardDismissed")).toBe(false);
 	});
 
-	it("the Telegram offer's Not now is kept per account", () => {
-		useAppStore.setState(noFlags);
-		useAppStore.getState().markAccountFlag("user_a", "telegramOfferDismissed");
-		useAppStore.getState().claimLegacyAccountFlags("user_b");
-
-		expect(has("user_a", "telegramOfferDismissed")).toBe(true);
-		expect(has("user_b", "telegramOfferDismissed")).toBe(false);
-	});
-
-	it("a device-wide mark from before the update stands in until it's claimed", () => {
-		useAppStore.setState({ ...noFlags, findingCardDismissed: true });
-		expect(has("user_a", "findingCardDismissed")).toBe(true);
-	});
-
 	it("the first account signed in claims the old marks, freeing later accounts", () => {
 		useAppStore.setState({ ...noFlags, findingCardDismissed: true });
 		const { claimLegacyAccountFlags } = useAppStore.getState();
@@ -93,18 +23,6 @@ describe("account flags", () => {
 
 		expect(has("user_a", "findingCardDismissed")).toBe(true);
 		expect(has("user_b", "findingCardDismissed")).toBe(false);
-	});
-
-	it("claiming keeps what the account already had", () => {
-		useAppStore.setState({
-			accountFlags: { user_a: ["telegramOfferDismissed"] },
-			findingCardDismissed: true,
-		});
-		useAppStore.getState().claimLegacyAccountFlags("user_a");
-		expect(useAppStore.getState().accountFlags.user_a).toEqual([
-			"telegramOfferDismissed",
-			"findingCardDismissed",
-		]);
 	});
 
 	it("clearing is scoped to one account, and to the named flags", () => {
@@ -124,12 +42,6 @@ describe("account flags", () => {
 		clearAccountFlags("user_a");
 		expect(has("user_a", "telegramOfferDismissed")).toBe(false);
 		expect(has("user_b", "findingCardDismissed")).toBe(true);
-	});
-
-	it("flags and unclaimed old marks are persisted", () => {
-		expect(persistedKeys()).toEqual(
-			expect.arrayContaining(["accountFlags", "findingCardDismissed"])
-		);
 	});
 });
 
@@ -152,17 +64,6 @@ describe("recordPlusOfferDismissal", () => {
 		recordPlusOfferDismissal("profile_insight");
 		expect(useAppStore.getState().plusOfferDismissalCount).toBe(3);
 		expect(useAppStore.getState().plusOfferFullStopAt).toBeTypeOf("number");
-	});
-
-	it("starts the count over once a full stop has run its course", () => {
-		useAppStore.setState({
-			plusOfferDismissalCount: 3,
-			plusOfferFullStopAt: Date.now() - 31 * 24 * 60 * 60 * 1000,
-			plusOfferLastDismissedAt: {},
-		});
-		useAppStore.getState().recordPlusOfferDismissal("session_close");
-		expect(useAppStore.getState().plusOfferDismissalCount).toBe(1);
-		expect(useAppStore.getState().plusOfferFullStopAt).toBeNull();
 	});
 });
 

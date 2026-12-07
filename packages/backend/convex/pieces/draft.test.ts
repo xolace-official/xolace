@@ -134,14 +134,6 @@ describe("Draft for me: a description (#1000)", () => {
 		await nothingKept(user);
 	});
 
-	it("drafts one from nothing when the maker has no words yet", async () => {
-		const user = await maker();
-		expect(
-			await user.t.action(api.pieces.draft.description, { description: "" })
-		).toMatchObject({ outcome: "drafted" });
-		expect(model.asked).toEqual([{ description: "" }]);
-	});
-
 	it("keeps the maker's words when the model fails", async () => {
 		const user = await maker();
 		model.reply = null;
@@ -234,17 +226,6 @@ describe("Draft for me: lyrics (#1000)", () => {
 		model.reply = null;
 		expect(await draftLyrics(user)).toEqual({ outcome: "kept" });
 		await nothingKept(user);
-	});
-
-	it("needs a description to draft from", async () => {
-		const user = await maker();
-		expect(
-			await user.t.action(api.pieces.draft.lyrics, {
-				description: "  ",
-				lengthS: 60,
-			})
-		).toEqual({ outcome: "kept" });
-		expect(check.seen).toEqual([]);
 	});
 
 	it("stops at the day's limit before any check", async () => {

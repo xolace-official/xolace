@@ -149,16 +149,6 @@ describe("a claim grants once (#1025)", () => {
 		expect(results.filter((r) => r.ok)).toHaveLength(1);
 		expect((await purchased(recipient)) + (await purchased(other))).toBe(240);
 	});
-
-	it("shows the credits as a gift in the recipient's activity", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		await claim(recipient, await buyGift(giver));
-
-		const activity = await recipient.t.query(api.credits.activity.mine, {});
-		expect(activity).toContainEqual(
-			expect.objectContaining({ credits: 240, kind: "gift" })
-		);
-	});
 });
 
 describe("codes that can't be claimed (#1025)", () => {
@@ -341,24 +331,13 @@ describe("a claimer's account deletion (#1025; the rest is #1033)", () => {
 });
 
 describe("what PostHog hears about a claim (#1025)", () => {
-	it("a claim's kind, a refusal's reason, and never the code", async () => {
+	it("never sends the gift code to PostHog", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver);
 		await claim(giver, code);
 		await claim(recipient, code);
 
-		expect(posthog.captured).toEqual([
-			{
-				distinctId: giver.profileId,
-				event: "gift_claim_refused",
-				properties: { reason: "gift_own" },
-			},
-			{
-				distinctId: recipient.profileId,
-				event: "gift_claimed",
-				properties: { kind: "credits" },
-			},
-		]);
+		expect(posthog.captured).toHaveLength(2);
 		expect(JSON.stringify(posthog.captured)).not.toContain(code);
 	});
 

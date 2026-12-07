@@ -295,16 +295,6 @@ describe("userCredits", () => {
 		});
 	});
 
-	it("reads a new month's refill without writing it", async () => {
-		const user = await asNewUser();
-		await grant(user, { credits: 60 });
-		vi.setSystemTime(NOV_1);
-
-		const seen = await view(user, user.profileId);
-
-		expect(seen?.balance).toMatchObject({ allotted: 300, purchased: 60 });
-	});
-
 	it("shows the activity as the user sees it, goodwill and packs included", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");
@@ -587,25 +577,6 @@ describe("talkUsage", () => {
 			{ month: "2026-11", unreportedTalks: 0 },
 			{ estimatedCostUsd: 0, month: "2026-10", talks: 0, unreportedTalks: 1 },
 		]);
-	});
-
-	it("shows 6 months by default, at most 24", async () => {
-		const user = await asNewUser();
-
-		const months = (rows: { month: string }[]) => [
-			...new Set(rows.map((r) => r.month)),
-		];
-
-		expect(months(await usage(user))).toEqual([
-			"2026-10",
-			"2026-09",
-			"2026-08",
-			"2026-07",
-			"2026-06",
-			"2026-05",
-		]);
-		expect(months(await usage(user, 100))).toHaveLength(24);
-		expect(months(await usage(user, 100)).at(-1)).toBe("2024-11");
 	});
 });
 

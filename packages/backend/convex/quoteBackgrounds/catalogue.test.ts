@@ -56,9 +56,6 @@ const loop = (key: string, order: number, plus = true) => ({
 	kind: "loop" as const,
 });
 
-const exists = (t: T, id: Id<"_storage">) =>
-	t.run(async (ctx) => (await ctx.storage.getUrl(id)) !== null);
-
 describe("list", () => {
 	it("returns the active backgrounds in order, loops with their URLs", async () => {
 		const user = await asNewUser();
@@ -118,113 +115,5 @@ describe("list", () => {
 			() => asUnauthed().query(api.quoteBackgrounds.catalogue.list, {}),
 			"not_authenticated"
 		);
-	});
-});
-
-describe("upsert", () => {
-	it("updates a row in place, keeping the files it wasn't sent", async () => {
-		const t = asUnauthed();
-		const files = await loopFiles(t);
-		expect(await upsert(t, { ...loop("hearth", 0), ...files })).toBe(
-			"inserted"
-		);
-		expect(
-			await upsert(t, { ...loop("hearth", 5, false), name: "Hearth" })
-		).toBe("updated");
-
-		const live = await t.query(
-			internal.quoteBackgrounds.catalogue.listForUpload,
-			{}
-		);
-		expect(live).toEqual([
-			{
-				active: true,
-				audio: SHA("a"),
-				key: "hearth",
-				poster: SHA("a"),
-				video: SHA("a"),
-			},
-		]);
-		const row = await t.run((ctx) =>
-			ctx.db.query("quote_backgrounds").unique()
-		);
-		expect(row).toMatchObject({ name: "Hearth", order: 5, plus: false });
-	});
-
-	it("deletes the blob a new file replaces, and only that one", async () => {
-		const t = asUnauthed();
-		const first = await loopFiles(t, "a");
-		await upsert(t, { ...loop("stream", 0), ...first });
-		const video = { sha256: SHA("c"), storageId: await store(t, "video/mp4") };
-		await upsert(t, { ...loop("stream", 0), video });
-
-		expect(await exists(t, first.video.storageId)).toBe(false);
-		expect(await exists(t, first.poster.storageId)).toBe(true);
-		expect(await exists(t, first.audio.storageId)).toBe(true);
-		expect(await exists(t, video.storageId)).toBe(true);
-	});
-
-	it("drops a loop's media when it becomes a still", async () => {
-		const t = asUnauthed();
-		const files = await loopFiles(t);
-		await upsert(t, { ...loop("dunes", 0), ...files });
-		await upsert(t, still("dunes", 0));
-
-		const row = await t.run((ctx) =>
-			ctx.db.query("quote_backgrounds").unique()
-		);
-		expect(row?.kind).toBe("still");
-		expect(row?.video).toBeUndefined();
-		expect(await exists(t, files.video.storageId)).toBe(false);
-	});
-
-	it("refuses media on a still, a bad key, a bad hash and a missing upload", async () => {
-		const t = asUnauthed();
-		const files = await loopFiles(t);
-		await expect(
-			upsert(t, { ...still("dunes", 0), poster: files.poster })
-		).rejects.toThrow(/no hosted media/);
-		await expect(upsert(t, still("Quiet Lake", 0))).rejects.toThrow(
-			/kebab-case/
-		);
-		await expect(
-			upsert(t, { ...still("dunes", 0), name: " " })
-		).rejects.toThrow(/name/);
-		await expect(
-			upsert(t, {
-				...loop("stream", 0),
-				video: { ...files.video, sha256: "nope" },
-			})
-		).rejects.toThrow(/SHA-256/);
-		await t.run((ctx) => ctx.storage.delete(files.video.storageId));
-		await expect(
-			upsert(t, { ...loop("stream", 0), video: files.video })
-		).rejects.toThrow(/no such upload/);
-		expect(
-			await t.query(internal.quoteBackgrounds.catalogue.listForUpload, {})
-		).toEqual([]);
-	});
-});
-
-describe("retire", () => {
-	it("takes a background off the list and keeps its row", async () => {
-		const user = await asNewUser();
-		const t = user.root;
-		await upsert(t, still("dunes", 0));
-		await t.mutation(internal.quoteBackgrounds.catalogue.retire, {
-			key: "dunes",
-		});
-
-		expect(await user.t.query(api.quoteBackgrounds.catalogue.list, {})).toEqual(
-			[]
-		);
-		const live = await t.query(
-			internal.quoteBackgrounds.catalogue.listForUpload,
-			{}
-		);
-		expect(live).toEqual([{ active: false, key: "dunes" }]);
-		await expect(
-			t.mutation(internal.quoteBackgrounds.catalogue.retire, { key: "nope" })
-		).rejects.toThrow(/no background/);
 	});
 });

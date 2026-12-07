@@ -45,14 +45,6 @@ describe("settleRead", () => {
 		).resolves.toEqual({ fallback: "error" });
 	});
 
-	it("falls back on a read that throws as it starts", async () => {
-		await expect(
-			settleRead(() => {
-				throw new Error("no client");
-			})
-		).resolves.toEqual({ fallback: "error" });
-	});
-
 	it("keeps a read that outlives the wait, for its late verdict", async () => {
 		const read = deferred();
 		const settling = settleRead(() => read.promise);

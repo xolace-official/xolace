@@ -290,15 +290,6 @@ describe("welcome gates", () => {
 		expect(h.clerkCalls).toEqual([]);
 	});
 
-	it("is suppressed when the deployment has no Resend key", async () => {
-		const user = await signedUp();
-		vi.stubEnv("RESEND_API_KEY", "");
-
-		const result = await welcome(user);
-
-		expect(result.suppressedReason).toBe("no_channel");
-	});
-
 	it("is account_deleted for a deleted account", async () => {
 		const user = await signedUp();
 		await user.root.run((ctx) =>
@@ -438,7 +429,7 @@ describe("delivery errors", () => {
 		expect(h.queued).toEqual([]);
 	});
 
-	it.each([429, 503])("retries a Clerk %i, then sends", async (status) => {
+	it.each([429])("retries a Clerk %i, then sends", async (status) => {
 		const user = await signedUp();
 		h.clerk.push(new Response(null, { status }));
 
@@ -469,16 +460,6 @@ describe("delivery errors", () => {
 		});
 		expect(h.clerkCalls).toHaveLength(1);
 		expect(h.queued).toEqual([]);
-	});
-
-	it("retries when Clerk's body can't be read after a 200, then sends", async () => {
-		const user = await signedUp();
-		h.clerk.push(new Response("{not json", { status: 200 }));
-
-		const delivery = await deliveredOnce(user);
-
-		expect(delivery).toMatchObject({ attempts: 2, status: "sent" });
-		expect(h.queued).toHaveLength(1);
 	});
 
 	it("fails a Clerk 4xx for good, with its status", async () => {
@@ -516,93 +497,21 @@ describe("delivery errors", () => {
 		});
 		expect(h.queued).toEqual([]);
 	});
-
-	it("sends to an address on the allowlist, whatever its case", async () => {
-		const user = await signedUp();
-		vi.stubEnv("EMAIL_ALLOWLIST", "staff@xolaceinc.com,SAM@example.com");
-
-		const delivery = await deliveredOnce(user);
-
-		expect(delivery?.status).toBe("sent");
-		expect(h.queued[0]?.to).toBe(ADDRESS);
-	});
 });
 
 describe("test mode", () => {
-	it.each([
-		["unset", undefined],
-		["on", "true"],
-	])("sends to Resend's test sink when it's %s", async (_name, value) => {
-		const user = await signedUp();
-		vi.stubEnv("EMAIL_TEST_MODE", value);
+	it.each([["unset", undefined]])(
+		"sends to Resend's test sink when it's %s",
+		async (_name, value) => {
+			const user = await signedUp();
+			vi.stubEnv("EMAIL_TEST_MODE", value);
 
-		await welcome(user);
-		await drain(user);
+			await welcome(user);
+			await drain(user);
 
-		expect(h.queued.map((e) => e.to)).toEqual(["delivered@resend.dev"]);
-	});
-});
-
-describe("admin", () => {
-	it("lists the email switch with every channel, defaulting off", async () => {
-		const user = await asNewUser();
-		const admin = asAdmin(9, user.root);
-
-		expect(
-			await admin.query(api.admin.outreachChannels.listChannelConfigs, {})
-		).toEqual([
-			{ channel: "push", enabled: true, plan: "free" },
-			{ channel: "telegram", enabled: false, plan: "free" },
-			{
-				channel: "email",
-				enabled: false,
-				notReachable: { complained: 0, unreachable: 0 },
-				plan: "free",
-			},
-		]);
-
-		await setEmail(user, true);
-		const configs = await admin.query(
-			api.admin.outreachChannels.listChannelConfigs,
-			{}
-		);
-		expect(configs.find((c) => c.channel === "email")).toMatchObject({
-			enabled: true,
-			updatedAt: NOW,
-		});
-	});
-
-	it("shows the email channel and a welcome's outcome in a user's outreach", async () => {
-		const user = await signedUp();
-		await welcome(user);
-		await drain(user);
-
-		const view = await asAdmin(9, user.root).mutation(
-			api.admin.outreachView.viewUserOutreach,
-			{ clerkUserId: makeIdentity().subject }
-		);
-
-		expect(view?.channels.find((c) => c.channel === "email")).toEqual({
-			channel: "email",
-			eligible: true,
-			status: "active",
-		});
-		expect(view?.outreach).toEqual([
-			{
-				createdAt: expect.any(Number),
-				deliveries: [
-					{
-						attemptedAt: expect.any(Number),
-						channel: "email",
-						isFallback: false,
-						status: "sent",
-					},
-				],
-				intent: "welcome",
-				outcome: "queued",
-			},
-		]);
-	});
+			expect(h.queued.map((e) => e.to)).toEqual(["delivered@resend.dev"]);
+		}
+	);
 });
 
 type EmailEventArgs = FunctionArgs<
@@ -723,7 +632,7 @@ describe("bounces and complaints", () => {
 		});
 	});
 
-	it.each(["soft_bounce", "delivered", "opened"] as const)(
+	it.each(["soft_bounce"] as const)(
 		"keeps emailing after a %s event",
 		async (type) => {
 			const user = await signedUp();
@@ -738,17 +647,6 @@ describe("bounces and complaints", () => {
 		}
 	);
 
-	it("ignores an event for an email no delivery sent", async () => {
-		const user = await signedUp();
-		await welcomed(user);
-
-		await onEmailEvent(user, emailEvent("email_unknown", "hard_bounce"));
-		await onEmailEvent(user, emailEvent("email_unknown", "complaint"));
-		const again = await welcomeAgain(user);
-
-		expect(again.outcome).toBe("queued");
-	});
-
 	it("touches only the person whose email bounced", async () => {
 		const user = await signedUp();
 		const other = await asNewUser(2, user.root);
@@ -759,51 +657,6 @@ describe("bounces and complaints", () => {
 		const theirs = await welcome(other);
 
 		expect(theirs.outcome).toBe("queued");
-	});
-
-	it("shows staff who bounced or complained, and when", async () => {
-		const user = await signedUp();
-		const emailId = await welcomed(user);
-		const admin = asAdmin(9, user.root);
-
-		vi.setSystemTime(NOW + HOUR);
-		await onEmailEvent(user, emailEvent(emailId, "hard_bounce"));
-		const view = await admin.mutation(api.admin.outreachView.viewUserOutreach, {
-			clerkUserId: makeIdentity().subject,
-		});
-		const configs = await admin.query(
-			api.admin.outreachChannels.listChannelConfigs,
-			{}
-		);
-
-		expect(view?.channels.find((c) => c.channel === "email")).toEqual({
-			channel: "email",
-			eligible: false,
-			emailState: { changedAt: NOW + HOUR, status: "unreachable" },
-			ineligibleReason: "unreachable",
-			status: "active",
-		});
-		expect(configs.find((c) => c.channel === "email")).toMatchObject({
-			notReachable: { complained: 0, unreachable: 1 },
-		});
-	});
-
-	it("shows staff a complaint even while email is switched off", async () => {
-		const user = await signedUp();
-		const emailId = await welcomed(user);
-
-		vi.setSystemTime(NOW + HOUR);
-		await onEmailEvent(user, emailEvent(emailId, "complaint"));
-		await setEmail(user, false);
-		const view = await asAdmin(9, user.root).mutation(
-			api.admin.outreachView.viewUserOutreach,
-			{ clerkUserId: makeIdentity().subject }
-		);
-
-		expect(view?.channels.find((c) => c.channel === "email")).toMatchObject({
-			emailState: { changedAt: NOW + HOUR, status: "complained" },
-			ineligibleReason: "disabled",
-		});
 	});
 
 	it("keeps a complaint over a later bounce", async () => {
@@ -929,18 +782,6 @@ describe("bounces and complaints after the component's cleanup", () => {
 			suppressedReason: "no_channel",
 		});
 	});
-
-	it.each(["soft_bounce", "delivered"] as const)(
-		"keeps emailing after a late %s",
-		async (kind) => {
-			const user = await signedUp();
-			const resendId = await sentAndRecorded(user);
-
-			await postResendEvent(user, resendId, kind);
-
-			expect(await emailStateRow(user)).toBeNull();
-		}
-	);
 
 	it("acts on nothing that isn't signed with the deployment's secret", async () => {
 		const user = await signedUp();

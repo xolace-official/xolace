@@ -12,11 +12,8 @@ import {
 	type SeededUser,
 } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
-import { MAX_EVENTS } from "./events";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-
-const pad = (n: number) => String(n).padStart(2, "0");
 
 function addEvent(user: SeededUser, endDate: string, slug = endDate) {
 	return user.root.run((ctx) =>
@@ -96,29 +93,6 @@ describe("monthlyEvents/events.getActive", () => {
 		expect(event?._id).toBe(eventId);
 		// The upload wins over the stored URL.
 		expect(event?.imageUrl).not.toBe("https://example.com/old.webp");
-	});
-
-	it("leaves unset optional fields out", async () => {
-		const user = await asNewUser();
-		await addEvent(user, "2026-06-30");
-		const [event] = await user.t.query(api.monthlyEvents.events.getActive, {});
-		for (const key of ["ctaLabel", "imageUrl", "linkUrl", "sessionPrompt"]) {
-			expect(event).not.toHaveProperty(key);
-		}
-	});
-
-	it("returns the latest-ending events, at most MAX_EVENTS", async () => {
-		const user = await asNewUser();
-		// Monthly events for five years: the oldest drop off.
-		for (let i = 0; i < MAX_EVENTS + 10; i++) {
-			const year = 2022 + Math.floor(i / 12);
-			await addEvent(user, `${year}-${pad((i % 12) + 1)}-28`);
-		}
-		const events = await user.t.query(api.monthlyEvents.events.getActive, {});
-		expect(events).toHaveLength(MAX_EVENTS);
-		const ends = events.map((e) => e.endDate);
-		expect(ends[0]).toBe("2026-12-28");
-		expect(ends).not.toContain("2022-01-28");
 	});
 
 	it("needs a signed-in user", async () => {

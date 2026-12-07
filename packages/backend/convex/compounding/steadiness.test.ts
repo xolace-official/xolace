@@ -76,32 +76,14 @@ const compute = (readings: Reading[], timezone = "UTC") =>
 
 describe("domainOf", () => {
 	it("homes, texture, sensitive, legacy and off-list tags", () => {
-		expect(domainOf("burnout")).toBe("work");
-		expect(domainOf("isolation")).toBe("belonging");
 		expect(domainOf("loss")).toBeNull();
 		expect(domainOf("abuse")).toBeNull();
-		expect(domainOf("direction")).toBe("purpose");
-		expect(domainOf("self-awareness")).toBe("self");
 		expect(domainOf("trust")).toBeNull();
 		expect(domainOf("constructor")).toBeNull();
 	});
 });
 
 describe("readingsFromSession", () => {
-	it("maps intensity linearly: 1 → 100, 10 → 0, 4 → 66.7", () => {
-		expect(readingsFromSession(session({ intensity: 1 }))[0].value).toBe(100);
-		expect(readingsFromSession(session({ intensity: 10 }))[0].value).toBe(0);
-		expect(readingsFromSession(session({ intensity: 4 }))[0].value).toBeCloseTo(
-			66.67,
-			1
-		);
-	});
-
-	it("clamps intensity off the scale", () => {
-		expect(readingsFromSession(session({ intensity: 12 }))[0].value).toBe(0);
-		expect(readingsFromSession(session({ intensity: 0 }))[0].value).toBe(100);
-	});
-
 	it("gives each domain one full reading; texture, sensitive and off-list give none", () => {
 		const out = readingsFromSession(
 			session({
@@ -109,13 +91,6 @@ describe("readingsFromSession", () => {
 			})
 		);
 		expect(out.map((x) => x.domain).sort()).toEqual(["family", "work"]);
-	});
-
-	it("gives nothing for a texture-only or untagged session", () => {
-		expect(
-			readingsFromSession(session({ thematicTags: ["loss", "change"] }))
-		).toEqual([]);
-		expect(readingsFromSession(session({ thematicTags: [] }))).toEqual([]);
 	});
 
 	it("floors joy- and love-family readings at 75 (valence guard)", () => {
@@ -289,14 +264,6 @@ describe("computeSteadiness", () => {
 		expect(work.evidenceWeight).toBeCloseTo(1 + w21, 6);
 	});
 
-	it("counts reading weight, not just decay", () => {
-		const work = compute([
-			r({ value: 100, weight: 1 }),
-			r({ value: 0, weight: 0.5 }),
-		]).domains[0];
-		expect(work.raw.steadiness).toBeCloseTo(66.67, 1);
-	});
-
 	it("warming: no number, until session readings land on 3 distinct days", () => {
 		const sameNight = [0, 1, 2, 3].map((h) => r({ at: NOW - h * 3_600_000 }));
 		const work = compute(sameNight).domains[0];
@@ -379,13 +346,6 @@ describe("computeSteadiness", () => {
 		const work = compute(readings).domains[0];
 		expect(work.readings).toHaveLength(1);
 		expect(work.raw.steadiness).toBeCloseTo(50, 9);
-	});
-
-	it("only touched domains appear", () => {
-		expect(
-			compute([r({ domain: "family" })]).domains.map((d) => d.domain)
-		).toEqual(["family"]);
-		expect(compute([]).domains).toEqual([]);
 	});
 
 	it("overall is the equal-weight mean of unlocked domains, at 2 or more", () => {

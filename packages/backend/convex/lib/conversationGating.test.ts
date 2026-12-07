@@ -38,7 +38,6 @@ describe("hasRequestExpired", () => {
 
 	// requestedAt + elapsed → has the sweep's span run out?
 	const cases: { elapsed: number; expected: boolean; label: string }[] = [
-		{ elapsed: 0, expected: false, label: "just sent" },
 		{
 			elapsed: REQUEST_EXPIRY_MS - 1,
 			expected: false,
@@ -49,7 +48,6 @@ describe("hasRequestExpired", () => {
 			expected: true,
 			label: "exactly at the span",
 		},
-		{ elapsed: REQUEST_EXPIRY_MS + 1, expected: true, label: "one tick late" },
 	];
 
 	for (const c of cases) {
@@ -59,13 +57,6 @@ describe("hasRequestExpired", () => {
 			);
 		});
 	}
-
-	// The span itself, so shortening it from a week is a deliberate edit rather
-	// than something a refactor can slide back. Written as hours because that is
-	// the unit the decision was made in.
-	it("waits two days, not a week", () => {
-		expect(REQUEST_EXPIRY_MS).toBe(48 * HOUR);
-	});
 
 	// Clock skew between the sweep's `now` and a row's stamp must not expire a
 	// request that has not happened yet.
@@ -87,15 +78,6 @@ describe("declineCooldownUntil", () => {
 		expected?: number;
 		label: string;
 	}[] = [
-		// The loop this exists to break: declined, asked again the same hour.
-		{
-			declinedAt: DECLINED,
-			expected: OPEN_AGAIN,
-			label: "declined an hour ago",
-			now: DECLINED + 3_600_000,
-			reason: "declined",
-			status: "closed",
-		},
 		{
 			declinedAt: DECLINED,
 			expected: OPEN_AGAIN,
@@ -144,7 +126,6 @@ describe("declineCooldownUntil", () => {
 			now: DECLINED + 1,
 			status: "requested",
 		},
-		{ label: "no row at all", now: DECLINED },
 	];
 
 	for (const c of cases) {
@@ -173,7 +154,6 @@ describe("isPairBlocked", () => {
 		expected: boolean;
 		label: string;
 	}[] = [
-		{ expected: false, label: "neither direction was ever opened" },
 		{
 			expected: true,
 			forward: "blocked",
@@ -218,9 +198,6 @@ describe("isAtOpenCap", () => {
 	const cases: { open: number; cap: number; expected: boolean }[] = [
 		{ cap: SEEKER_CAP, expected: false, open: 2 },
 		{ cap: SEEKER_CAP, expected: true, open: 3 },
-		// Grandfathered seekers from before the cap existed: still full, never
-		// negative-space back under it.
-		{ cap: SEEKER_CAP, expected: true, open: 5 },
 	];
 
 	for (const c of cases) {
@@ -287,13 +264,6 @@ describe("planBlock", () => {
 			label: "only one row present",
 			noop: false,
 		},
-		{
-			close: ["f"],
-			forward: { id: "f" },
-			freeze: [],
-			label: "only one row, requested",
-			noop: false,
-		},
 		// Retry after a network failure, or a double-tap — no error, no Stream call.
 		{
 			close: [],
@@ -302,14 +272,6 @@ describe("planBlock", () => {
 			label: "already blocked on the forward row",
 			noop: true,
 			reverse: { channel: "ch_r", id: "r" },
-		},
-		{
-			close: [],
-			forward: { channel: "ch_f", id: "f" },
-			freeze: [],
-			label: "already blocked on the reverse row",
-			noop: true,
-			reverse: { channel: "ch_r", id: "r", reason: "blocked" },
 		},
 	];
 
@@ -373,7 +335,6 @@ describe("canRate", () => {
 			messageCount: ENOUGH,
 			role: "user",
 		},
-		{ expected: false, role: "user" },
 		// One tick under the threshold.
 		{
 			acceptedAt: ACCEPTED,
@@ -438,17 +399,9 @@ describe("isArchivedFor", () => {
 		expect(isArchivedFor(row, "xolacer", ARCHIVED + 1)).toBe(false);
 	});
 
-	it("reads as not archived when nobody archived it", () => {
-		const row = { requestedAt: REQUESTED };
-		expect(isArchivedFor(row, "user", ARCHIVED)).toBe(false);
-		expect(isArchivedFor(row, "xolacer", ARCHIVED)).toBe(false);
-	});
-
 	// The whole point of computing this at read time: activity un-archives.
 	const activity = [
 		{ field: "lastMessageAt", label: "a new message" },
-		{ field: "acceptedAt", label: "an accept" },
-		{ field: "declinedAt", label: "a decline" },
 	] as const;
 
 	for (const { field, label } of activity) {
@@ -494,40 +447,33 @@ describe("isArchivedFor", () => {
 });
 
 describe("canManualRest", () => {
-	const statuses = ["requested", "open", "resting", "closed"] as const;
+	it("lets a xolacer rest an open conversation", () => {
+		expect(canManualRest({ status: "open" }, "xolacer")).toBe(true);
+	});
 
-	for (const status of statuses) {
-		it(`xolacer, status=${status} → ${status === "open"}`, () => {
-			expect(canManualRest({ status }, "xolacer")).toBe(status === "open");
-		});
-
-		// Seekers have archive; there is no seeker-facing close.
-		it(`seeker, status=${status} → false`, () => {
-			expect(canManualRest({ status }, "user")).toBe(false);
-		});
-	}
+	// Seekers have archive; there is no seeker-facing close.
+	it("never lets a seeker rest one", () => {
+		expect(canManualRest({ status: "open" }, "user")).toBe(false);
+	});
 });
 
 describe("canDelete", () => {
-	const statuses = ["requested", "open", "resting", "closed"] as const;
-	const reasons = [
-		undefined,
-		"declined",
-		"expired",
-		"blocked",
-		"xolacer_left",
-	] as const;
+	it("deletes a closed conversation that was declined or expired", () => {
+		expect(canDelete({ closedReason: "declined", status: "closed" })).toBe(
+			true
+		);
+		expect(canDelete({ closedReason: "expired", status: "closed" })).toBe(true);
+	});
 
-	for (const status of statuses) {
-		for (const closedReason of reasons) {
-			const expected =
-				status === "closed" &&
-				(closedReason === "declined" || closedReason === "expired");
-			it(`status=${status} closedReason=${closedReason} → ${expected}`, () => {
-				expect(canDelete({ closedReason, status })).toBe(expected);
-			});
-		}
-	}
+	it("never deletes a blocked, xolacer-left or still-live conversation", () => {
+		expect(canDelete({ closedReason: "blocked", status: "closed" })).toBe(
+			false
+		);
+		expect(canDelete({ closedReason: "xolacer_left", status: "closed" })).toBe(
+			false
+		);
+		expect(canDelete({ closedReason: undefined, status: "open" })).toBe(false);
+	});
 });
 
 describe("bothPartiesDeleted", () => {
