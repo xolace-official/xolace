@@ -211,8 +211,9 @@ async function waitingFor(
 }
 
 /**
- * Whether `profileId` has a gifted month granted, being granted or being
- * revoked that hasn't ended, other than `except`: a new month would run
+ * Whether `profileId` has a gifted month granted or being granted that
+ * hasn't ended, or one being revoked (`isRevoking`, a held revoke past its
+ * month's end included), other than `except`: a new month would run
  * alongside it, or be ended by its revoke.
  */
 export async function giftedMonthRuns(
@@ -221,13 +222,13 @@ export async function giftedMonthRuns(
 	now: number,
 	except?: Id<"gifts">
 ): Promise<boolean> {
-	for (const state of ["trying", "granted", "revoking"] as const) {
+	for (const state of ["trying", "granted"] as const) {
 		const months = await monthsIn(ctx, profileId, state, now).take(2);
 		if (months.some((gift) => gift._id !== except)) {
 			return true;
 		}
 	}
-	return false;
+	return await isRevoking(ctx, profileId, now, except);
 }
 
 /**
@@ -407,7 +408,8 @@ export async function startWaitingAfterPlus(
 async function isRevoking(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	now: number
+	now: number,
+	except?: Id<"gifts">
 ) {
 	const revoking = await monthsIn(
 		ctx,
@@ -418,7 +420,9 @@ async function isRevoking(
 	return revoking.some((gift) => {
 		const run = runOf(gift);
 		return (
-			run?.state === "revoking" && (run.endsAt > now || run.nextTryAt > now)
+			gift._id !== except &&
+			run?.state === "revoking" &&
+			(run.endsAt > now || run.nextTryAt > now)
 		);
 	});
 }
