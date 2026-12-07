@@ -80,6 +80,7 @@ export function useNextStep(
 		pitchAllowed({
 			dismissalCount,
 			fullStopSince,
+			giftShownSessionId: context.giftOfferSessionId,
 			lastDismissedAt,
 			now: context.now,
 			previousSessionId: context.previousSessionId,

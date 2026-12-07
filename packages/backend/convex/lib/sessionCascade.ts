@@ -38,6 +38,8 @@ export const SESSION_ID_EXEMPT = {
 		"Safety-audit tombstone — retained (profileId stripped) even past account deletion; holds no user text by policy.",
 	feedback:
 		"Profile-scoped structural signal — anonymized in place on account deletion (owner link + text stripped), not cascaded with its session.",
+	gift_offers:
+		"A gift offer shown in the app (#1035), no text: `sessionId` only counts it against the one-offer-per-session budget it shares with the Plus offer. Drained per profile by account deletion and data wipe (gifts/erasure.ts); an id left dangling by retention matches no session and changes nothing.",
 	notification_log:
 		"Push's compatibility record (ADR 0001); reaches a session only through its optional `outreachId`. Kept per profile like it was before the outreach layer.",
 	outreach:

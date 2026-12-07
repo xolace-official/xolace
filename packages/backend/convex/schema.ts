@@ -3,6 +3,7 @@ import { vWorkIdValidator } from "@convex-dev/workpool";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "./dailyQuotes/validators";
+import { giftOfferMomentValidator } from "./gifts/offerSeasons";
 import {
 	bandValidator,
 	lateRiskValidator,
@@ -1591,6 +1592,24 @@ export default defineSchema({
 		"emotionalProfileId",
 		"dayKey",
 	]),
+
+	// A gift offer shown in the app (#1035): Xolace inviting the user to give
+	// a gift. One row per show, so the 30-day gap and the dismissal count
+	// survive a reinstall. Never outreach. Deleted with the account and on a
+	// data wipe.
+	gift_offers: defineTable({
+		// The show passed without a tap on it (it timed out or was closed).
+		dismissedAt: v.optional(v.number()),
+		moment: giftOfferMomentValidator,
+		// They tapped it and the give screen opened.
+		openedAt: v.optional(v.number()),
+		profileId: v.id("emotional_profiles"),
+		// `gifting_season` only: which season in which year ("december_holidays:2026").
+		seasonKey: v.optional(v.string()),
+		// The session in play when it showed, for the shared one-offer-per-session budget.
+		sessionId: v.optional(v.id("sessions")),
+		shownAt: v.number(),
+	}).index("by_profileId_and_shownAt", ["profileId", "shownAt"]),
 
 	// A gift's name and note that passed the letters check before payment
 	// (#1026), as a hash of the words, never the words: signing a gift

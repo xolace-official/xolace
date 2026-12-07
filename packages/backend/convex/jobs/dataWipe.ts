@@ -4,7 +4,7 @@ import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { forgetDailyQuotePushHistory } from "../dailyQuotes/schedule";
 import { purgeReplyEntries } from "../episodicMemory";
-import { drainGiftSignatureChecks } from "../gifts/erasure";
+import { drainGiftOffers, drainGiftSignatureChecks } from "../gifts/erasure";
 import { wipeLetters } from "../letters/erasure";
 import { rankReplace } from "../lib/aggregates";
 import { purgeSessions } from "../lib/sessionCascade";
@@ -35,7 +35,8 @@ const BATCH_SIZE = 100;
  *          linked chats' inbound_events, an unused channel_link_tokens row,
  *          and the bot's last 48 h of Telegram messages (#773), the
  *          gift_signature_checks they passed and the name and note on the
- *          gifts they gave that aren't claimed (gifts/erasure.ts, #1033)
+ *          gifts they gave that aren't claimed (gifts/erasure.ts, #1033),
+ *          and the gift_offers they were shown (#1035)
  * Anonymizes: escalation_events (strip profileId for safety audit)
  * Resets: emotional_profile counters, the companion's preferred name, the
  *         Continue cards removed from Explore (`exploreHiddenContinue`)
@@ -186,6 +187,10 @@ export const wipe = internalMutation({
 		// their gifts no one has claimed go on the last pass (below). Gifts
 		// given or claimed stay: purchases, not content.
 		if (await drainGiftSignatureChecks(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+		// The gift offers they were shown, and passed (#1035).
+		if (await drainGiftOffers(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

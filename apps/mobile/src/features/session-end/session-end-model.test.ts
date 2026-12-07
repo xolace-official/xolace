@@ -318,6 +318,12 @@ describe("pitchAllowed", () => {
 		expect(pitchAllowed({ ...quiet, shownSessionId: "s2" })).toBe(true);
 	});
 
+	it("shares its budget with the gift offer (#1035)", () => {
+		expect(pitchAllowed({ ...quiet, giftShownSessionId: "s2" })).toBe(false);
+		expect(pitchAllowed({ ...quiet, giftShownSessionId: "s1" })).toBe(false);
+		expect(pitchAllowed({ ...quiet, giftShownSessionId: "s0" })).toBe(true);
+	});
+
 	it("rests a week after a dismissal, and a month after three", () => {
 		const day = 24 * 60 * 60 * 1000;
 		expect(pitchAllowed({ ...quiet, lastDismissedAt: NOW - day })).toBe(false);

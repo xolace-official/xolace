@@ -37,6 +37,9 @@ vi.mock("@/features/widgets/widget-sync-host", () => ({
 vi.mock("@/features/gifts/link/gift-link-host", () => ({
 	GiftLinkHost: () => null,
 }));
+vi.mock("@/features/gifts/offer/gift-offer-host", () => ({
+	GiftOfferHost: () => null,
+}));
 vi.mock("@/features/launch/launch-store", () => ({
 	useLaunch: { getState: () => ({ phase: "cover" }) },
 	useLaunchRevealed: () => false,

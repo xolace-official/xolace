@@ -1,10 +1,13 @@
+import type { api } from "@xolace/backend/api";
+import type { FunctionReturnType } from "convex/server";
 import type { PostHog } from "posthog-react-native";
 
 /**
- * What the app tells PostHog about gifts (#1024): the store purchase and
- * sharing a gift's link. The server records the gift itself; no event is
- * sent from both sides. Here because two features send these: the
- * purchases module buys, the gifts feature shares.
+ * What the app tells PostHog about gifts (#1024): the store purchase,
+ * sharing a gift's link, and the taps on a gift offer (#1035). The server
+ * records the gift itself and each gift offer shown; no event is sent from
+ * both sides. Here because two features send these: the purchases module
+ * buys, the gifts feature shares and offers.
  *
  * Never sent: a gift's code or link, or anything the giver typed. Only the
  * store product id and the gift's kind. Each event's keys are allowlisted
@@ -14,9 +17,15 @@ import type { PostHog } from "posthog-react-native";
 
 type GiftPurchaseStep = "started" | "bought" | "cancelled" | "failed";
 type Purchase = { product: string };
+type GiftOfferMoment = FunctionReturnType<
+	typeof api.gifts.offer.context
+>["candidates"][number];
+type Offer = { moment: GiftOfferMoment };
 
 type GiftClientEvents = {
 	gift_link_shared: { kind: "credits" | "plus_month" };
+	gift_offer_dismissed: Offer;
+	gift_offer_opened: Offer;
 	gift_purchase_bought: Purchase;
 	gift_purchase_cancelled: Purchase;
 	gift_purchase_failed: Purchase;
@@ -29,6 +38,8 @@ const PURCHASE_KEYS = ["product"] as const;
 /** Every key each event may carry; a key added to a type and not here fails to compile. */
 const GIFT_CLIENT_EVENT_KEYS = {
 	gift_link_shared: ["kind"],
+	gift_offer_dismissed: ["moment"],
+	gift_offer_opened: ["moment"],
 	gift_purchase_bought: PURCHASE_KEYS,
 	gift_purchase_cancelled: PURCHASE_KEYS,
 	gift_purchase_failed: PURCHASE_KEYS,
@@ -83,3 +94,10 @@ export const trackGiftLinkShared = (
 	posthog: Capture,
 	kind: "credits" | "plus_month"
 ) => capture(posthog, "gift_link_shared", { kind });
+
+/** A gift offer was tapped open, or went without a tap, at its moment. */
+export const trackGiftOffer = (
+	posthog: Capture,
+	step: "opened" | "dismissed",
+	moment: GiftOfferMoment
+) => capture(posthog, `gift_offer_${step}`, { moment });

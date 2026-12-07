@@ -24,6 +24,9 @@
  * every gift they gave that isn't claimed, and the checks they passed. A
  * claimed gift keeps them for its recipient, as a received letter keeps
  * its text.
+ *
+ * The gift offers they were shown (#1035) go with deletion and a wipe:
+ * when Xolace invited them to give, and whether they passed, is about them.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -159,4 +162,19 @@ export async function drainGiftSignatureChecks(
 		await ctx.db.delete("gift_signature_checks", c._id);
 	}
 	return checks.length === GIFT_ERASE_BATCH;
+}
+
+/** One batch of the gift offers they were shown (#1035), deleted. True when more are left. */
+export async function drainGiftOffers(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const offers = await ctx.db
+		.query("gift_offers")
+		.withIndex("by_profileId_and_shownAt", (q) => q.eq("profileId", profileId))
+		.take(GIFT_ERASE_BATCH);
+	for (const o of offers) {
+		await ctx.db.delete("gift_offers", o._id);
+	}
+	return offers.length === GIFT_ERASE_BATCH;
 }

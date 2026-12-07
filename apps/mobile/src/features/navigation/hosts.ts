@@ -3,6 +3,7 @@ import { ArrivalsHost } from "@/features/achievements/arrival/arrivals-host";
 import { AgeAskHost } from "@/features/connect/age-gate/age-ask-host";
 import { FeedbackShake } from "@/features/feedback/shake/feedback-shake";
 import { GiftLinkHost } from "@/features/gifts/link/gift-link-host";
+import { GiftOfferHost } from "@/features/gifts/offer/gift-offer-host";
 import { useLaunch, useLaunchRevealed } from "@/features/launch/launch-store";
 import { LateRiskHost } from "@/features/letters/late-risk-host";
 import { isPresentedRoute } from "@/features/navigation/presented-routes";
@@ -43,6 +44,13 @@ function GiftLinks() {
 	});
 }
 
+function GiftOffer() {
+	return createElement(GiftOfferHost, {
+		isPresented: isPresentedRoute,
+		revealed: useLaunchRevealed(),
+	});
+}
+
 function OpenAsk() {
 	const [firstRun] = useState(() => useLaunch.getState().phase === "gone");
 	return createElement(OpenAskHost, {
@@ -66,4 +74,5 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: OpenAsk, name: "open-ask" },
 	{ Host: WidgetSyncHost, name: "widget-sync" },
 	{ Host: GiftLinks, name: "gift-links" },
+	{ Host: GiftOffer, name: "gift-offer" },
 ];

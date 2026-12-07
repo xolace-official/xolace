@@ -4,6 +4,7 @@ import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { drainCreditRecords } from "../credits/erasure";
 import {
+	drainGiftOffers,
 	drainGiftSignatureChecks,
 	drainGiftsClaimed,
 	drainGiftsGiven,
@@ -172,6 +173,8 @@ export const purgeUser = internalMutation({
 			drainGiftsGiven,
 			drainGiftsClaimed,
 			drainGiftSignatureChecks,
+			// The gift offers they were shown (#1035).
+			drainGiftOffers,
 		];
 
 		let hasMore = false;
