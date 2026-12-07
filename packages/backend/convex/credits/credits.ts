@@ -872,7 +872,7 @@ export async function grantGift(
 	gift: {
 		profileId: ProfileId;
 		credits: number;
-		giftId: string;
+		giftId: Id<"gifts">;
 		productId: string;
 	}
 ) {

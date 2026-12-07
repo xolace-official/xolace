@@ -17,7 +17,24 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
-vi.mock("../posthog", async () => (await mocks()).posthogMock());
+// What the server tells PostHog: each claim's event, or a capture that fails.
+const posthog = vi.hoisted(() => ({
+	captured: [] as { event: string; properties?: Record<string, unknown> }[],
+	fails: false,
+}));
+vi.mock("../posthog", () => ({
+	posthog: {
+		capture: async (
+			_ctx: unknown,
+			e: { event: string; properties?: Record<string, unknown> }
+		) => {
+			if (posthog.fails) {
+				throw new Error("PostHog is down");
+			}
+			posthog.captured.push(e);
+		},
+	},
+}));
 vi.mock("../rag", async () => (await mocks()).ragMock());
 vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
 // Account deletion's push teardown: the component isn't registered in tests.
@@ -38,6 +55,8 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(Date.UTC(2026, 11, 7, 12));
 	rc = stubRevenueCat();
+	posthog.captured = [];
+	posthog.fails = false;
 });
 
 afterEach(() => {
@@ -87,6 +106,7 @@ describe("claiming a credit gift (#1025)", () => {
 		const code = await buyGift(giver);
 
 		expect(await claim(recipient, code)).toEqual({
+			claimed: true,
 			gift: { credits: 240, kind: "credits" },
 			ok: true,
 		});
@@ -96,14 +116,21 @@ describe("claiming a credit gift (#1025)", () => {
 });
 
 describe("a claim grants once (#1025)", () => {
-	it("refuses the same code again, and grants nothing more", async () => {
+	it("grants nothing more for the same code again, whoever tries", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const other = await asNewUser(3, giver.root);
 		const code = await buyGift(giver);
 		await claim(recipient, code);
 
+		// The claimer's own retry reads as theirs, as when its answer was lost.
+		const theirs = {
+			claimed: true,
+			gift: { credits: 240, kind: "credits" },
+			ok: true,
+		};
+		expect(await claim(recipient, code)).toEqual(theirs);
+		expect(await preview(recipient, code)).toEqual(theirs);
 		const again = { code: "gift_already_claimed", ok: false };
-		expect(await claim(recipient, code)).toEqual(again);
 		expect(await claim(other, code)).toEqual(again);
 		expect(await preview(other, code)).toEqual(again);
 		expect(await purchased(recipient)).toBe(240);
@@ -215,6 +242,7 @@ describe("a code as people type it (#1025)", () => {
 			`${bare.slice(0, 4)}–${bare.slice(4)}`,
 		]) {
 			expect(await preview(recipient, typed)).toEqual({
+				claimed: false,
 				gift: { credits: 240, kind: "credits" },
 				ok: true,
 			});
@@ -229,6 +257,7 @@ describe("seeing a gift before claiming it (#1025)", () => {
 		const code = await buyGift(giver, "txn_1", "xolace_gift_credits_1200");
 
 		expect(await preview(recipient, code)).toEqual({
+			claimed: false,
 			gift: { credits: 1200, kind: "credits" },
 			ok: true,
 		});
@@ -308,6 +337,40 @@ describe("a claimer's account deletion (#1025; the rest is #1033)", () => {
 		expect(await giver.t.query(api.gifts.give.given, {})).toEqual([
 			expect.objectContaining({ claimed: true }),
 		]);
+	});
+});
+
+describe("what PostHog hears about a claim (#1025)", () => {
+	it("a claim's kind, a refusal's reason, and never the code", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		await claim(giver, code);
+		await claim(recipient, code);
+
+		expect(posthog.captured).toEqual([
+			{
+				distinctId: giver.profileId,
+				event: "gift_claim_refused",
+				properties: { reason: "gift_own" },
+			},
+			{
+				distinctId: recipient.profileId,
+				event: "gift_claimed",
+				properties: { kind: "credits" },
+			},
+		]);
+		expect(JSON.stringify(posthog.captured)).not.toContain(code);
+	});
+
+	it("keeps the claim when the capture fails", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		posthog.fails = true;
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+		expect((await claim(recipient, code)).ok).toBe(true);
+		expect(await purchased(recipient)).toBe(240);
+		vi.restoreAllMocks();
 	});
 });
 

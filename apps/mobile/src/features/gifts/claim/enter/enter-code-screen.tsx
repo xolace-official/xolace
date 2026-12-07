@@ -7,6 +7,8 @@ import { GIFTS_COPY } from "../../copy";
 import { enteredCode } from "../claim-model";
 
 const C = GIFTS_COPY.claim.enter;
+/** Room for a code typed with spaces and a dash, not an essay. */
+const MAX_TYPED = 20;
 
 /**
  * Settings › Claim a gift (#1025): where a gift's code is typed. A code that
@@ -44,7 +46,7 @@ export function EnterCodeScreen() {
 					autoCorrect={false}
 					autoFocus
 					className="py-2 text-center font-semibold text-[22px] text-foreground tracking-[3px]"
-					maxLength={20}
+					maxLength={MAX_TYPED}
 					onChangeText={setTyped}
 					onSubmitEditing={next}
 					placeholder={C.placeholder}

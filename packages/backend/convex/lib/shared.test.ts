@@ -116,6 +116,8 @@ describe("lib/shared, the values every client bundles", () => {
 			  "EXERCISE_MAX_SWAPS": 2,
 			  "FEEDBACK_MAX_CHARS": 1000,
 			  "GIFT_CODE_ALPHABET": "23456789ABCDEFGHJKMNPQRSTUVWXYZ",
+			  "GIFT_CODE_GROUP": 4,
+			  "GIFT_CODE_LENGTH": 8,
 			  "GIFT_PRODUCTS": {
 			    "xolace_gift_credits_1200": {
 			      "credits": 1200,

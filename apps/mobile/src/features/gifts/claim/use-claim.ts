@@ -1,11 +1,9 @@
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
-import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
 import { useReach } from "@/lib/connection/use-connection";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
-import { trackGiftClaimed, trackGiftClaimRefused } from "@/lib/gift-analytics";
 import type { Claim } from "./claim-data";
 import { type ClaimStep, claimView, stepOf } from "./claim-model";
 
@@ -14,11 +12,11 @@ import { type ClaimStep, claimView, stepOf } from "./claim-model";
  * be reached, then claims it on the recipient's tap. Both count as a try
  * against the server's rate limit, so the lookup runs once per sheet (and
  * again only on "Try again"). The sheet says itself when claiming needs a
- * connection, so the root banner steps aside.
+ * connection, so the root banner steps aside. The server tells PostHog
+ * about claims and refusals itself (`convex/gifts/analytics.ts`).
  */
 export function useClaim(code: string): Claim {
 	const router = useRouter();
-	const posthog = usePostHog();
 	const reach = useReach();
 	useClaimOfflineMessage();
 	const preview = useMutation(api.gifts.claim.preview);
@@ -31,10 +29,19 @@ export function useClaim(code: string): Claim {
 			return;
 		}
 		let live = true;
-		preview({ code }).then(
-			(outcome) => live && setStep(stepOf(outcome, false)),
-			() => live && setStep({ step: "failed" })
-		);
+		const lookUp = async () => {
+			try {
+				const outcome = await preview({ code });
+				if (live) {
+					setStep(stepOf(outcome));
+				}
+			} catch {
+				if (live) {
+					setStep({ step: "failed" });
+				}
+			}
+		};
+		lookUp().catch(() => undefined);
 		return () => {
 			live = false;
 		};
@@ -46,13 +53,7 @@ export function useClaim(code: string): Claim {
 		}
 		setStep({ gift: step.gift, step: "claiming" });
 		try {
-			const outcome = await claimGift({ code });
-			setStep(stepOf(outcome, true));
-			if (outcome.ok) {
-				trackGiftClaimed(posthog, outcome.gift.kind);
-			} else {
-				trackGiftClaimRefused(posthog, outcome.code);
-			}
+			setStep(stepOf(await claimGift({ code })));
 		} catch {
 			setStep({ step: "failed" });
 		}

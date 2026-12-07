@@ -1,3 +1,4 @@
+import { ERROR_CODES } from "@xolace/backend/shared";
 import type { IconName } from "@/components/shared/icon";
 import { creditCount, creditsBuy } from "@/lib/credits/credits-buy";
 
@@ -43,7 +44,6 @@ export const GIFTS_COPY = {
 			label: "Gift code",
 			next: "Continue",
 			placeholder: "K7QX-29PM",
-			title: "Claim a gift",
 		},
 		failed: {
 			line: "Something went wrong on our side.",
@@ -56,19 +56,19 @@ export const GIFTS_COPY = {
 		},
 		looking: "Opening your gift…",
 		refused: {
-			gift_already_claimed: {
+			[ERROR_CODES.giftAlreadyClaimed]: {
 				line: "Each gift can be claimed once.",
 				title: "This gift has been claimed",
 			},
-			gift_cancelled: {
+			[ERROR_CODES.giftCancelled]: {
 				line: "It can't be claimed any more. Ask whoever sent it.",
 				title: "This gift was cancelled",
 			},
-			gift_code_unknown: {
+			[ERROR_CODES.giftCodeUnknown]: {
 				line: "Check the code with whoever sent it, then try again.",
 				title: "We can't find that gift",
 			},
-			gift_own: {
+			[ERROR_CODES.giftOwn]: {
 				line: "Gifts are for someone else. Send them its link or code.",
 				title: "This is a gift you gave",
 			},
@@ -76,7 +76,7 @@ export const GIFTS_COPY = {
 				line: "Ask whoever sent it to check it.",
 				title: "This gift can't be claimed",
 			},
-			rate_limited: {
+			[ERROR_CODES.rateLimited]: {
 				line: "Try again in a little while.",
 				title: "Too many tries for now",
 			},

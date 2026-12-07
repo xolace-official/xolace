@@ -1599,7 +1599,7 @@ export default defineSchema({
 		// Who claimed it (#1025). Never shown to the giver. Stripped when the
 		// claimer's account is deleted; the gift stays claimed.
 		claimerProfileId: v.optional(v.id("emotional_profiles")),
-		// "K7QX-29PM": 8 of `gifts/code.ts`'s characters, grouped by four.
+		// "K7QX-29PM": 8 of `lib/shared.ts`'s `GIFT_CODE_ALPHABET`, grouped by four.
 		code: v.string(),
 		createdAt: v.number(),
 		// The credits a credit gift gives; absent on a Plus month.

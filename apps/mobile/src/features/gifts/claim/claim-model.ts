@@ -21,10 +21,10 @@ export type ClaimStep =
 	| { step: "refused"; code: Refusal }
 	| { step: "failed" };
 
-/** The step a lookup or claim's answer leads to. */
-export const stepOf = (outcome: Outcome, done: boolean): ClaimStep =>
+/** The step a lookup or claim's answer leads to: a gift already theirs reads as claimed. */
+export const stepOf = (outcome: Outcome): ClaimStep =>
 	outcome.ok
-		? { gift: outcome.gift, step: done ? "claimed" : "found" }
+		? { gift: outcome.gift, step: outcome.claimed ? "claimed" : "found" }
 		: { code: outcome.code, step: "refused" };
 
 type Action = "claim" | "close" | "retry";
@@ -45,10 +45,15 @@ export type ClaimView = {
 const B = C.buttons;
 const close = (label: string = B.close): Button => ({ action: "close", label });
 
-const giftTitle = (gift: GiftView) =>
-	gift.kind === "credits" && gift.credits !== undefined
-		? C.what.credits(gift.credits)
-		: C.what.plusMonth;
+/** A credit gift's credits; undefined for a month of Xolace+. */
+const creditsOf = (gift: GiftView) =>
+	gift.kind === "credits" ? gift.credits : undefined;
+
+/** The line for a gift: its credits' or a Plus month's. */
+const byKind = <T>(gift: GiftView, credits: (n: number) => T, plusMonth: T) => {
+	const n = creditsOf(gift);
+	return n === undefined ? plusMonth : credits(n);
+};
 
 const sheet = (
 	title: string,
@@ -65,10 +70,11 @@ const sheet = (
 	...extra,
 });
 
+const isKnownRefusal = (code: Refusal): code is keyof typeof C.refused =>
+	Object.hasOwn(C.refused, code);
+
 const refusalOf = (code: Refusal) =>
-	Object.hasOwn(C.refused, code)
-		? C.refused[code as keyof typeof C.refused]
-		: C.refused.other;
+	isKnownRefusal(code) ? C.refused[code] : C.refused.other;
 
 /**
  * The claim sheet for a step. Looking a code up or claiming it needs
@@ -92,16 +98,14 @@ export function claimView(step: ClaimStep, reach: Reach): ClaimView {
 		case "found":
 		case "claiming":
 			return sheet(
-				giftTitle(step.gift),
-				step.gift.kind === "credits" ? C.found.credits : C.found.plusMonth,
+				byKind(step.gift, C.what.credits, C.what.plusMonth),
+				byKind(step.gift, () => C.found.credits, C.found.plusMonth),
 				{ action: "claim", label: B.claim },
 				{ busy: step.step === "claiming", secondary: close(B.notNow) }
 			);
 		case "claimed":
 			return sheet(
-				step.gift.kind === "credits" && step.gift.credits !== undefined
-					? C.claimed.credits(step.gift.credits)
-					: C.claimed.plusMonth,
+				byKind(step.gift, C.claimed.credits, C.claimed.plusMonth),
 				C.claimed.line,
 				close(B.done)
 			);

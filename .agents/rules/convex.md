@@ -64,6 +64,9 @@ against prod.
   through a runtime import. Type imports are fine: Metro drops them.
 - A refusal the client reacts to is a `ConvexError({ code, message })` with a code
   from `ERROR_CODES`. A plain `Error` reaches a production client as "Server Error".
+  One exception: a refusal that must keep a rate-limit try it counted (a wrong
+  guess at a gift code, `gifts/claim.ts`) is returned as `{ ok: false, code }`,
+  since a throw rolls the count back.
 
 ## AI
 

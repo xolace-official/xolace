@@ -105,9 +105,14 @@ export const giftProductOf = (productId: string): GiftProduct | undefined =>
  * its copy to check what's typed: never take a character out.
  */
 export const GIFT_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/** A gift code's length, and its groups for reading out: "K7QX-29PM". */
+export const GIFT_CODE_LENGTH = 8;
+export const GIFT_CODE_GROUP = 4;
 /** Separators people type in a code, or a keyboard swaps in: spaces, dashes, dots. */
 const GIFT_CODE_SEPARATORS = /[\s\-\u2010-\u2015.]/g;
-const GIFT_CODE_SHAPE = new RegExp(`^[${GIFT_CODE_ALPHABET}]{8}$`);
+const GIFT_CODE_SHAPE = new RegExp(
+	`^[${GIFT_CODE_ALPHABET}]{${GIFT_CODE_LENGTH}}$`
+);
 /**
  * A gift code as typed, in its stored form ("k7qx 29pm" → "K7QX-29PM"), or
  * undefined when it can't be one. Case, spaces and the dash don't matter.
@@ -119,7 +124,7 @@ export function normalizeGiftCode(typed: string): string | undefined {
 	if (!GIFT_CODE_SHAPE.test(bare)) {
 		return;
 	}
-	return `${bare.slice(0, 4)}-${bare.slice(4)}`;
+	return `${bare.slice(0, GIFT_CODE_GROUP)}-${bare.slice(GIFT_CODE_GROUP)}`;
 }
 /**
  * A piece's lengths, in seconds (#982): 30 s, 1, 2 and 3 min, nothing else.

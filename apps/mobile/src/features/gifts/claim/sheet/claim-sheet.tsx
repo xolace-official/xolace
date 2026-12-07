@@ -12,11 +12,6 @@ export function ClaimSheet() {
 	const { state, actions } = useClaimSheet();
 	const { view } = state;
 	const [accent] = useTokenColors(["accent"]);
-	const act = {
-		claim: actions.claim,
-		close: actions.close,
-		retry: actions.retry,
-	};
 	return (
 		<View className="gap-5 px-6 pt-9 pb-8">
 			<View accessibilityLiveRegion="polite" className="items-center gap-2">
@@ -40,7 +35,7 @@ export function ClaimSheet() {
 					<SheetButton
 						busy={view.busy}
 						label={view.primary.label}
-						onPress={act[view.primary.action]}
+						onPress={actions[view.primary.action]}
 						primary
 					/>
 				) : null}
@@ -48,7 +43,7 @@ export function ClaimSheet() {
 					<SheetButton
 						disabled={view.busy}
 						label={view.secondary.label}
-						onPress={act[view.secondary.action]}
+						onPress={actions[view.secondary.action]}
 					/>
 				) : null}
 			</View>

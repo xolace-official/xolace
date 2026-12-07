@@ -6,10 +6,12 @@
  * in an action, where `crypto.getRandomValues` is the platform's own, not a
  * mutation's seeded generator.
  */
-import { GIFT_CODE_ALPHABET } from "../lib/shared";
+import {
+	GIFT_CODE_ALPHABET,
+	GIFT_CODE_GROUP as GROUP,
+	GIFT_CODE_LENGTH as LENGTH,
+} from "../lib/shared";
 
-const LENGTH = 8;
-const GROUP = 4;
 /** The largest multiple of the alphabet under 256: bytes past it are dropped, so no character is likelier. */
 const UNBIASED_BELOW =
 	Math.floor(256 / GIFT_CODE_ALPHABET.length) * GIFT_CODE_ALPHABET.length;
