@@ -6,7 +6,7 @@ import type {
 	Quiet,
 } from "@/features/settings/notifications/notifications-model";
 import { useNotifications } from "@/features/settings/notifications/use-notifications";
-import type { ComposedSwitch } from "@/features/settings/settings-switch-row";
+import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 
 export type ReachMeOn = { value: string };
 

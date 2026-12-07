@@ -1,15 +1,13 @@
-import { useGiftsPushSwitch } from "@/features/gifts/push/use-gifts-push";
-import { useLettersPushSwitch } from "@/features/letters/settings/use-letters-settings";
-import { usePiecesPushSwitch } from "@/features/pieces/notice/use-pieces-push";
 import { useReachMeOnRow } from "@/features/reach-me-on/use-reach-me-on-row";
 import { NotificationsData } from "@/features/settings/notifications/notifications-data";
 import { NotificationsScreen } from "@/features/settings/notifications/notifications-screen";
+import { usePushSwitch } from "@/lib/convex/use-push-switch";
 
 export default function NotificationsRoute() {
 	const reachMeOn = useReachMeOnRow();
-	const gifts = useGiftsPushSwitch();
-	const letters = useLettersPushSwitch();
-	const pieces = usePiecesPushSwitch();
+	const gifts = usePushSwitch("gifts");
+	const letters = usePushSwitch("letters");
+	const pieces = usePushSwitch("pieces");
 	return (
 		<NotificationsData
 			gifts={gifts}

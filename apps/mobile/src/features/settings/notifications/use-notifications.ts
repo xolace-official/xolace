@@ -20,8 +20,8 @@ import {
 	quietWith,
 	toQuiet,
 } from "@/features/settings/notifications/notifications-model";
-import type { ComposedSwitch } from "@/features/settings/settings-switch-row";
 import { saveFailed } from "@/features/settings/use-save-failed";
+import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 import { deviceTimezone, preparePushDelivery } from "@/lib/push-delivery";
 import { getGrantedPushToken, getPushPermissionState } from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";

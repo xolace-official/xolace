@@ -1,11 +1,8 @@
 import * as Sentry from "@sentry/react-native";
-import {
-	useLettersCalls,
-	useLettersPush,
-	useLettersStatus,
-} from "../use-letters-data";
+import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
+import { useLettersCalls, useLettersStatus } from "../use-letters-data";
 
-type LettersSwitch = { on: boolean; set: (on: boolean) => void } | null;
+type LettersSwitch = ComposedSwitch;
 
 const report = (error: unknown) => Sentry.captureException(error);
 
@@ -19,20 +16,6 @@ export function useReceiveLetters(): LettersSwitch {
 		on: status.optIn === "yes",
 		set: (on) => {
 			calls.setOptIn(on ? "yes" : "no").catch(report);
-		},
-	};
-}
-
-export function useLettersPushSwitch(): LettersSwitch {
-	const push = useLettersPush();
-	const calls = useLettersCalls();
-	if (push === undefined) {
-		return null;
-	}
-	return {
-		on: push,
-		set: (on) => {
-			calls.setPush(on).catch(report);
 		},
 	};
 }
