@@ -319,3 +319,25 @@ describe("a Plus-month gift's refund, until #1031", () => {
 		).toBeUndefined();
 	});
 });
+
+describe("a gift whose claimer's account is gone (#1030)", () => {
+	it("takes nothing, and still counts toward the giver's flag", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		await buyGift(giver, "txn_1");
+		const claimed = await buyGift(giver, "txn_2");
+		await claim(recipient, claimed);
+		await recipient.root.run((ctx) =>
+			ctx.db.delete("emotional_profiles", recipient.profileId)
+		);
+
+		await refund(giver, "evt_r1", "txn_1");
+		await refund(giver, "evt_r2", "txn_2");
+		expect(
+			(
+				await giver.root.run((ctx) =>
+					ctx.db.get("emotional_profiles", giver.profileId)
+				)
+			)?.creditPackRefundsFlaggedAt
+		).toBe(Date.now());
+	});
+});

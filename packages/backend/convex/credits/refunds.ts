@@ -22,24 +22,43 @@
  * A credit gift's refund (#1030) arrives the same way, on its giver's
  * transaction. Unclaimed, the gift turns "refunded" and its code stops
  * working; claimed, its credits are taken back from its claimer as a
- * pack's are from its buyer. It counts toward the giver's flag, never the
- * claimer's. A Plus-month gift's refund changes nothing until #1031.
+ * pack's are from its buyer (`gifts/refunds.ts`). It counts toward the
+ * giver's flag, never the claimer's. A Plus-month gift's refund changes
+ * nothing until #1031.
  */
-import { v } from "convex/values";
+import { type ObjectType, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalMutation,
 	type MutationCtx,
 	type QueryCtx,
 } from "../_generated/server";
+import { takeBackGift } from "../gifts/refunds";
 import { giftProductOf } from "../lib/shared";
 import { packCredits } from "./config";
 import { takeBackPack } from "./credits";
 
-type RefundArgs = {
-	eventId: string;
+type ProfileId = Id<"emotional_profiles">;
+
+const refundArgs = {
+	eventId: v.string(),
+	productId: v.string(),
+	transactionId: v.string(),
+};
+
+/**
+ * What one refund took, as its row in `credit_pack_refunds` keeps it, and
+ * who asked the store for it: the flag counts it on them.
+ */
+type Taken = {
+	askedBy: ProfileId | undefined;
+	/** Whose purchased credits it took back. */
+	from: ProfileId | undefined;
+	giftId?: Id<"gifts">;
+	owed: number;
 	productId: string;
-	transactionId: string;
+	requested: number;
+	takenBack: number;
 };
 
 /**
@@ -47,6 +66,11 @@ type RefundArgs = {
  * granted, and gifts they gave, each once recorded (#1030).
  */
 const REFUNDS_TO_FLAG = 2;
+/**
+ * Refund rows read per profile to count their packs' refunds: rows of
+ * gifts they claimed are skipped, and only a few people get many.
+ */
+const REFUND_ROWS_READ = 100;
 
 /** The refund recorded for a store transaction, if any. */
 export const refundOf = (ctx: QueryCtx, transactionId: string) =>
@@ -62,42 +86,39 @@ export const refundOf = (ctx: QueryCtx, transactionId: string) =>
  */
 export async function refundsAskedBy(
 	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">,
+	profileId: ProfileId,
 	cap: number
 ) {
-	let count = 0;
-	const theirs = ctx.db
+	const rows = await ctx.db
 		.query("credit_pack_refunds")
 		.withIndex("by_emotionalProfileId", (q) =>
 			q.eq("emotionalProfileId", profileId)
-		);
-	for await (const row of theirs) {
-		if (count >= cap) {
-			return count;
-		}
-		if (row.giftId === undefined) {
-			count += 1;
-		}
+		)
+		.take(REFUND_ROWS_READ);
+	const packs = Math.min(
+		cap,
+		rows.filter((row) => row.giftId === undefined).length
+	);
+	if (packs >= cap) {
+		return packs;
 	}
-	if (count >= cap) {
-		return count;
-	}
-	const giftsRefunded = await ctx.db
+	const gifts = await ctx.db
 		.query("gifts")
 		.withIndex("by_giverProfileId_and_refundedAt", (q) =>
 			q.eq("giverProfileId", profileId).gt("refundedAt", 0)
 		)
-		.take(cap - count);
-	return count + giftsRefunded.length;
+		.take(cap - packs);
+	return packs + gifts.length;
 }
 
 /** Flags a profile once it asked for `REFUNDS_TO_FLAG` refunds. */
 async function flagIfRepeated(
 	ctx: MutationCtx,
-	profile: Doc<"emotional_profiles">,
+	profileId: ProfileId,
 	now: number
 ) {
-	if (profile.creditPackRefundsFlaggedAt !== undefined) {
+	const profile = await ctx.db.get("emotional_profiles", profileId);
+	if (!profile || profile.creditPackRefundsFlaggedAt !== undefined) {
 		return;
 	}
 	if (
@@ -124,68 +145,46 @@ const familyOf = (productId: string) => {
 };
 
 /**
- * A store refund of a credit gift (#1030), once per transaction. An
- * unclaimed gift turns "refunded", so its code stops working. A claimed one
- * stays claimed (the giver learns only that), and its credits are taken
- * back from its claimer as a refunded pack's are from its buyer: purchased
- * credits only, never below zero, what a talk in progress holds once it
- * gives it back. A claimer whose account was deleted forfeited them
- * already. Either way the gift notes when it was refunded, for the giver's
- * flag.
+ * A pack's refund, or a refund matching nothing recorded. No grant:
+ * nothing to take, but its row keeps the transaction from ever being
+ * recorded (`recordPurchaseOnce` checks it), as a pack or a credit gift.
  */
-async function refundCreditGift(
+async function takeBackGrant(
 	ctx: MutationCtx,
-	args: RefundArgs,
-	gift: Doc<"gifts">,
-	now: number
-) {
-	await ctx.db.patch("gifts", gift._id, {
-		refundedAt: now,
-		...(gift.status === "unclaimed" && { status: "refunded" as const }),
-	});
-	const requested = gift.status === "claimed" ? (gift.credits ?? 0) : 0;
-	const claimer =
-		requested > 0 && gift.claimerProfileId
-			? await ctx.db.get("emotional_profiles", gift.claimerProfileId)
-			: null;
-	const { owed, takenBack } = claimer
-		? await takeBackPack(ctx, {
-				credits: requested,
-				productId: gift.productId,
-				profileId: claimer._id,
-				transactionId: args.transactionId,
-			})
-		: { owed: 0, takenBack: 0 };
-	await ctx.db.insert("credit_pack_refunds", {
-		emotionalProfileId: claimer?._id,
-		eventId: args.eventId,
-		giftId: gift._id,
-		...(owed > 0 && { owed }),
-		productId: gift.productId,
-		refundedAt: now,
-		requested,
+	args: ObjectType<typeof refundArgs>,
+	grant: Doc<"credit_pack_grants"> | null
+): Promise<Taken> {
+	// A grant whose account was deleted kept no owner (#1008): its credits
+	// were forfeited with the account.
+	const owner = grant?.emotionalProfileId;
+	const profile = owner ? await ctx.db.get("emotional_profiles", owner) : null;
+	const { owed, takenBack } =
+		grant && profile
+			? await takeBackPack(ctx, {
+					credits: grant.credits,
+					productId: grant.productId,
+					profileId: profile._id,
+					transactionId: args.transactionId,
+				})
+			: { owed: 0, takenBack: 0 };
+	return {
+		askedBy: owner,
+		from: owner,
+		owed,
+		productId: grant?.productId ?? args.productId,
+		requested: grant?.credits ?? 0,
 		takenBack,
-		transactionId: args.transactionId,
-	});
-	const giver = gift.giverProfileId
-		? await ctx.db.get("emotional_profiles", gift.giverProfileId)
-		: null;
-	if (giver) {
-		await flagIfRepeated(ctx, giver, now);
-	}
-	return { takenBack };
+	};
 }
 
 /**
- * Applies a store refund of a credit pack once per transaction. Returns the
- * credits taken back now (0 for a redelivery or a pack never granted).
+ * Applies a store refund of a credit pack or a credit gift (#1030) once per
+ * transaction, logs it, and flags whoever asked for it once it's their
+ * second. Returns the credits taken back now (0 for a redelivery, a gift
+ * not claimed, or a purchase never recorded).
  */
 export const refund = internalMutation({
-	args: {
-		eventId: v.string(),
-		productId: v.string(),
-		transactionId: v.string(),
-	},
+	args: refundArgs,
 	handler: async (ctx, args) => {
 		if (await refundOf(ctx, args.transactionId)) {
 			return { takenBack: 0 };
@@ -205,57 +204,42 @@ export const refund = internalMutation({
 						q.eq("transactionId", args.transactionId)
 					)
 					.first();
+		let taken: Taken;
 		if (gift) {
-			// A Plus month's refund is #1031's: until then it changes nothing.
-			return gift.kind === "credits"
-				? await refundCreditGift(ctx, args, gift, now)
-				: { takenBack: 0 };
+			if (gift.kind !== "credits") {
+				return { takenBack: 0 }; // a Plus month's refund is #1031's
+			}
+			taken = await takeBackGift(ctx, gift, now);
+		} else {
+			const family = grant ? "pack" : familyOf(args.productId);
+			if (!family) {
+				return { takenBack: 0 }; // a subscription's refund, or a Plus month's
+			}
+			if (!grant) {
+				// Rare when ids line up (a refund ahead of its grant). Loud, because
+				// it is also what a refund keyed by a different id than its grant
+				// looks like (#972), and that one takes nothing from anyone.
+				console.error(
+					`[credits] ${family} refund matches no purchase: transaction ${args.transactionId}, product ${args.productId}, event ${args.eventId}`
+				);
+			}
+			taken = await takeBackGrant(ctx, args, grant);
 		}
-		const family = grant ? "pack" : familyOf(args.productId);
-		if (!family) {
-			return { takenBack: 0 }; // a subscription's refund, or a Plus month's
-		}
-		// No grant: nothing to take, but the row keeps the transaction from
-		// ever being recorded (`recordPurchaseOnce` checks it), as a pack or a
-		// credit gift. A deleted account forfeited its credits already:
-		// nothing to take either.
-		if (!grant) {
-			// Rare when ids line up (a refund ahead of its grant). Loud, because
-			// it is also what a refund keyed by a different id than its grant
-			// looks like (#972), and that one takes nothing from anyone.
-			console.error(
-				`[credits] ${family} refund matches no purchase: transaction ${args.transactionId}, product ${args.productId}, event ${args.eventId}`
-			);
-		}
-		// A grant whose account was deleted kept no owner (#1008): its credits
-		// were forfeited with the account.
-		const owner = grant?.emotionalProfileId;
-		const profile = owner
-			? await ctx.db.get("emotional_profiles", owner)
-			: null;
-		const { owed, takenBack } =
-			grant && profile
-				? await takeBackPack(ctx, {
-						credits: grant.credits,
-						productId: grant.productId,
-						profileId: profile._id,
-						transactionId: args.transactionId,
-					})
-				: { owed: 0, takenBack: 0 };
 		await ctx.db.insert("credit_pack_refunds", {
-			emotionalProfileId: owner,
+			emotionalProfileId: taken.from,
 			eventId: args.eventId,
-			...(owed > 0 && { owed }),
-			productId: grant?.productId ?? args.productId,
+			...(taken.giftId && { giftId: taken.giftId }),
+			...(taken.owed > 0 && { owed: taken.owed }),
+			productId: taken.productId,
 			refundedAt: now,
-			requested: grant?.credits ?? 0,
-			takenBack,
+			requested: taken.requested,
+			takenBack: taken.takenBack,
 			transactionId: args.transactionId,
 		});
-		if (profile) {
-			await flagIfRepeated(ctx, profile, now);
+		if (taken.askedBy) {
+			await flagIfRepeated(ctx, taken.askedBy, now);
 		}
-		return { takenBack };
+		return { takenBack: taken.takenBack };
 	},
 	returns: v.object({ takenBack: v.number() }),
 });

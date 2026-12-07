@@ -16,7 +16,8 @@
  * event log (`credit_pack_events`, through `credits.packs.eventSeen` and
  * `recordEvent`) and the refund log (`credit_pack_refunds`): their names
  * predate gifts. A refund is detected here (`asOneTimeRefund`); what it takes
- * back is each family's own (`refunds.ts`, for packs and credit gifts).
+ * back is each family's own (`refunds.ts` for packs, `gifts/refunds.ts` for
+ * credit gifts), and `refunds.ts` logs each one.
  */
 import { type Infer, type ObjectType, v } from "convex/values";
 import { internal } from "../_generated/api";
