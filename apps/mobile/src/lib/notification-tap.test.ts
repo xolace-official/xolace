@@ -299,7 +299,10 @@ describe("notificationTapPlan", () => {
 		expect(
 			notificationTapPlan({ type: "gift_claimed" }, null, 1, ON_TABS)
 		).toEqual({
-			navigation: { action: "navigate", href: "/settings/gifts" },
+			navigation: {
+				action: "navigate",
+				href: { params: { show: "given" }, pathname: "/settings/gifts" },
+			},
 		});
 	});
 

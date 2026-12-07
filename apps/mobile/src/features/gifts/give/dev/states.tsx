@@ -14,10 +14,16 @@ import {
 
 const OPTIONS = { title: "Give a gift" };
 
-function FixtureGive({ state }: { state: typeof GIVE_FIRST }) {
+function FixtureGive({
+	state,
+	toGiven,
+}: {
+	state: typeof GIVE_FIRST;
+	toGiven?: boolean;
+}) {
 	return (
 		<GiveProvider value={{ actions: GIVE_ACTIONS, state }}>
-			<GiveScreen />
+			<GiveScreen toGiven={toGiven} />
 		</GiveProvider>
 	);
 }
@@ -29,6 +35,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureGive state={GIVE_FIRST} />,
 		title: "Give a gift, none given yet",
+	},
+	{
+		id: "give-to-given",
+		options: OPTIONS,
+		Screen: () => <FixtureGive state={GIVE_READY} toGiven />,
+		title: "Give a gift, opened from a claimed gift's push",
 	},
 	{
 		id: "give-recording",
