@@ -1,0 +1,74 @@
+import { getInstallReferrerAsync } from "expo-application";
+import { usePathname, useRouter } from "expo-router";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+import {
+	awaitsReferrer,
+	keepReferrerGift,
+	referrerUnread,
+	setCanClaim,
+	takePendingGift,
+	usePendingGiftState,
+} from "./pending-gift";
+
+type Props = {
+	/** Is a sheet or modal up? The claim sheet waits for it to close. */
+	isPresented: (pathname: string) => boolean;
+	/** The launch cover has gone. */
+	revealed: boolean;
+};
+
+/**
+ * Mounted while someone signed in and onboarded can claim (#1027). While it
+ * is, gift links open the claim sheet directly (`+native-intent`). When it
+ * mounts, after sign-in, signup and onboarding, it opens the claim sheet for
+ * a code kept while no one could claim, or else "Have a gift code?" once
+ * after onboarding. On Android it first reads Play's install referrer, once
+ * per install, for a gift page's `gift_<code>`.
+ */
+export function GiftLinkHost({ isPresented, revealed }: Props) {
+	const router = useRouter();
+	const pathname = usePathname();
+	const { code, promptDue, referrerRead } = usePendingGiftState();
+
+	useEffect(() => {
+		setCanClaim(true);
+		return () => setCanClaim(false);
+	}, []);
+
+	useEffect(() => {
+		if (Platform.OS !== "android" || !referrerUnread()) {
+			return;
+		}
+		const read = async () => {
+			try {
+				keepReferrerGift(await getInstallReferrerAsync());
+			} catch {
+				// No Play Store (an emulator, a sideload): no referrer to wait for.
+				keepReferrerGift(null);
+			}
+		};
+		read();
+	}, []);
+
+	useEffect(() => {
+		// "/" is the landing hand-off to Today: open over Today, not under it.
+		if (
+			!revealed ||
+			pathname === "/" ||
+			isPresented(pathname) ||
+			awaitsReferrer(Platform.OS)
+		) {
+			return;
+		}
+		const open = takePendingGift();
+		if (open?.kind === "claim") {
+			router.push({ params: { code: open.code }, pathname: "/gift/[code]" });
+		} else if (open?.kind === "prompt") {
+			router.push("/gift-code");
+		}
+		// The store's fields re-run this once the referrer is read, or a code kept.
+	}, [code, promptDue, referrerRead, revealed, pathname, isPresented, router]);
+
+	return null;
+}

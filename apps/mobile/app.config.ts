@@ -98,17 +98,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 		],
 		googleServicesFile: getGoogleServicesPath(),
 		// Lantern shares (`https://www.xolaceinc.com/lantern/<slug>`) open the
-		// entry. Verified against the site's /.well-known/assetlinks.json.
+		// entry, gift links (`/gift/<code>`, #1027) the claim sheet. Verified
+		// against the site's /.well-known/assetlinks.json.
 		intentFilters: [
 			{
 				action: "VIEW",
 				autoVerify: true,
 				category: ["BROWSABLE", "DEFAULT"],
-				data: SITE_HOSTS.map((host) => ({
-					host,
-					pathPrefix: "/lantern",
-					scheme: "https",
-				})),
+				data: SITE_HOSTS.flatMap((host) =>
+					["/lantern", "/gift/"].map((pathPrefix) => ({
+						host,
+						pathPrefix,
+						scheme: "https",
+					}))
+				),
 			},
 		],
 		package: getUniqueIdentifier(),
@@ -150,7 +153,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 	},
 	icon: "./assets/images/icon.png",
 	ios: {
-		// Universal Links for Lantern shares; the site's
+		// Universal Links for Lantern shares and gift links (#1027); the site's
 		// /.well-known/apple-app-site-association names the paths.
 		associatedDomains: SITE_HOSTS.map((host) => `applinks:${host}`),
 		bundleIdentifier: getUniqueIdentifier(),

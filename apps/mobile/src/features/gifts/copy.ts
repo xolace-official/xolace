@@ -65,6 +65,20 @@ export const GIFTS_COPY = {
 				"It starts once the Xolace+ you have now ends, so none of it is lost.",
 		},
 		looking: "Opening your gift…",
+		/**
+		 * "Have a gift code?" (#1027): from the sign-in screen, where the code is
+		 * kept until sign-in and signup finish, and once after onboarding.
+		 */
+		prompt: {
+			keepLine:
+				"Enter it now and it'll be waiting for you once you're signed in.",
+			line: "If someone gave you a gift, enter its code to claim it.",
+			saved: {
+				line: "It opens once you've signed in, ready to claim.",
+				title: "Your gift is saved",
+			},
+			title: "Have a gift code?",
+		},
 		refused: {
 			[ERROR_CODES.giftAlreadyClaimed]: {
 				line: "Each gift can be claimed once.",

@@ -4,6 +4,7 @@ import type { Reach } from "@/lib/connection/connection-model";
 import { ClaimProvider } from "../claim-data";
 import { claimView } from "../claim-model";
 import type { ClaimStep } from "../claim-step";
+import { GiftCodeSheet } from "../enter/gift-code-sheet";
 import { ClaimSheet } from "../sheet/claim-sheet";
 
 const GIFT = { credits: 1200, kind: "credits" } as const;
@@ -125,5 +126,25 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureClaim reach="offline" step={{ step: "looking" }} />,
 		title: "Claim a gift while offline",
+	},
+	{
+		id: "gift-code-signed-out",
+		options: OPTIONS,
+		Screen: () => (
+			<GiftCodeSheet keep onClose={() => undefined} onCode={() => undefined} />
+		),
+		title: "Have a gift code? from sign-in (type a code to see it saved)",
+	},
+	{
+		id: "gift-code-after-onboarding",
+		options: OPTIONS,
+		Screen: () => (
+			<GiftCodeSheet
+				keep={false}
+				onClose={() => undefined}
+				onCode={() => undefined}
+			/>
+		),
+		title: "Have a gift code? once after onboarding",
 	},
 ];

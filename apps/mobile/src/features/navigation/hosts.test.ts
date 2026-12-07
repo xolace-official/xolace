@@ -34,6 +34,9 @@ vi.mock("@/features/pieces/words-erase-host", () => ({
 vi.mock("@/features/widgets/widget-sync-host", () => ({
 	WidgetSyncHost: () => null,
 }));
+vi.mock("@/features/gifts/link/gift-link-host", () => ({
+	GiftLinkHost: () => null,
+}));
 vi.mock("@/features/launch/launch-store", () => ({
 	useLaunch: { getState: () => ({ phase: "cover" }) },
 	useLaunchRevealed: () => false,
