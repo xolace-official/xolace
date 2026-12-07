@@ -1677,6 +1677,8 @@ export default defineSchema({
 		.index("by_code", ["code"])
 		.index("by_transactionId", ["transactionId"])
 		.index("by_giverProfileId", ["giverProfileId"])
+		// Erasure reads every gift a profile claimed, credits too, in creation order.
+		// eslint-disable-next-line @convex-dev/no-duplicate-indexes
 		.index("by_claimerProfileId", ["claimerProfileId"])
 		// The hourly sweep's waiting months (#1029).
 		.index("by_plusGrantState", ["plusGrant.state"])
