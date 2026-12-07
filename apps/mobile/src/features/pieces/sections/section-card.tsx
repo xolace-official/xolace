@@ -9,13 +9,12 @@ import { useSectionsSheet } from "./sections-data";
 import {
 	canDrop,
 	dropPart,
-	dropStyle,
 	rename,
 	reweigh,
 	type SheetPart,
 	setLines,
 } from "./sections-model";
-import { StyleChip } from "./style-chip";
+import { StyleRow } from "./style-row";
 import { WeightStepper } from "./weight-stepper";
 
 const NAME = { flex: 1, fontSize: 17 };
@@ -23,8 +22,8 @@ const LINES = { fontSize: 16, minHeight: 44 };
 
 /**
  * One part of the piece (#1001): its name, its length next to the others
- * with its time, its styles and, with Lyrics on, its lines. Tinted so it
- * reads on the sheet in light mode too.
+ * with its time, its styles (with room to add one, #1040) and, with
+ * Lyrics on, its lines. Tinted so it reads on the sheet in light mode too.
  */
 export function SectionCard({
 	part,
@@ -79,18 +78,14 @@ export function SectionCard({
 					</PressScale>
 				) : null}
 			</View>
-			{part.styles.length > 0 ? (
-				<View className="flex-row flex-wrap gap-1.5">
-					{part.styles.map((style) => (
-						<StyleChip
-							key={style}
-							label={style}
-							onRemove={() => actions.edit((s) => dropStyle(s, key, style))}
-							small
-						/>
-					))}
-				</View>
-			) : null}
+			<StyleRow
+				// A part left without a name is a Section, as ✓ keeps it.
+				name={name.trim() || C.sectionsSheet.unnamed}
+				partKey={key}
+				small
+				styles={part.styles}
+				testID={`section-${index}-styles`}
+			/>
 			{state.sung ? (
 				<TextInput
 					accessibilityLabel={C.sectionsSheet.linesLabel(part.name)}

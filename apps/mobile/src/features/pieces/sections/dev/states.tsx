@@ -5,7 +5,12 @@ import { FixturePieces } from "../../dev/fixture-pieces";
 import { MADE } from "../../dev/fixtures";
 import { SectionsSheet } from "../sections-sheet";
 import { FixtureSections } from "./fixture-sections";
-import { PLAN_INSTRUMENTAL, PLAN_SUNG, SUNG_DESCRIPTION } from "./fixtures";
+import {
+	PLAN_INSTRUMENTAL,
+	PLAN_LONG,
+	PLAN_SUNG,
+	SUNG_DESCRIPTION,
+} from "./fixtures";
 
 const SHEET = { headerShown: false } as const;
 
@@ -64,6 +69,16 @@ export const devStates: readonly DevState[] = [
 			</FixtureSections>
 		),
 		title: "Sections: a sung plan",
+	},
+	{
+		id: "sections-long",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections description={SUNG_DESCRIPTION} plan={PLAN_LONG}>
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: eight parts, styles at the cap",
 	},
 	{
 		id: "sections-instrumental",

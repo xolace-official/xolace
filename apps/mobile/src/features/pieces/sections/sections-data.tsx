@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, use } from "react";
 import type { Reach } from "@/lib/connection/connection-model";
 import type { SheetPlan } from "./sections-model";
+import type { StyleHintState, ToldStyles } from "./style-model";
 import { useSections } from "./use-sections";
 
 /** The Sections sheet (#1001): the plan being shaped, and what the sheet can do to it. */
@@ -19,6 +20,10 @@ export type Sections = {
 		notice: string | null;
 		/** The words read as a crisis: the care sheet is open. */
 		care: boolean;
+		/** What a style is (#1040), over the sheet. */
+		hint: StyleHintState;
+		/** Styles in their fields the maker's been told can't be added, and why shows under. */
+		told: ToldStyles;
 	};
 	actions: {
 		/** Drafts the parts from the description; free, nothing kept until generate. */
@@ -27,11 +32,24 @@ export type Sections = {
 		/** Adds a part at the end, up to eight. */
 		addPart: () => void;
 		clear: () => void;
-		/** ✓: the composer takes the plan (or no plan, once cleared). */
+		/**
+		 * ✓: the composer takes the plan (or no plan, once cleared). A typed
+		 * style it can't add is told first, and the sheet stays that once.
+		 */
 		keep: () => void;
 		/** ✕: the composer's plan stays as it was. */
 		close: () => void;
 		closeCare: () => void;
+		/**
+		 * A style being typed on the whole piece (`key` null) or on one part,
+		 * null once its field closes: ✓ keeps it too, where it can be added.
+		 */
+		typeStyle: (key: string | null, text: string | null) => void;
+		/** Return or leaving the field didn't add this style: why shows under it. */
+		tellStyle: (key: string | null, text: string) => void;
+		/** Opens what a style is, asked on the whole piece (null) or on the part named. */
+		showHint: (partName: string | null) => void;
+		closeHint: () => void;
 	};
 };
 

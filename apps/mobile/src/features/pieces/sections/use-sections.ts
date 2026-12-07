@@ -18,6 +18,12 @@ import {
 	sheetProblem,
 	toSheet,
 } from "./sections-model";
+import {
+	addTyped,
+	NO_HINT,
+	type ToldStyles,
+	untoldStyles,
+} from "./style-model";
 
 /**
  * The Sections sheet's data (#1001). It edits its own copy of the
@@ -36,8 +42,13 @@ export function useSections(): Sections {
 	const [drafting, setDrafting] = useState(false);
 	const [line, setLine] = useState<string | null>(null);
 	const [care, setCare] = useState(false);
+	const [hint, setHint] = useState(NO_HINT);
 	// Keys for parts added here, unlike the drafted ones.
 	const added = useRef(0);
+	const drafts = useRef(0);
+	// Styles still in their fields, by part key (null: the whole piece).
+	const typed = useRef(new Map<string | null, string>());
+	const [told, setTold] = useState<ToldStyles>(new Map());
 	const posthog = usePostHog();
 	const provenance = useProvenance();
 	// The last plan drafted here, as ✓ would keep it: piece_started says
@@ -62,7 +73,8 @@ export function useSections(): Sections {
 				sung,
 			});
 			if (result.outcome === "drafted") {
-				const plan = toSheet(result.sections);
+				drafts.current += 1;
+				const plan = toSheet(result.sections, drafts.current);
 				drafted.current = fromSheet(plan);
 				setSheet(plan);
 			}
@@ -96,9 +108,12 @@ export function useSections(): Sections {
 				}
 				setSheet(null);
 				setLine(null);
+				typed.current.clear();
+				setTold(new Map());
 			},
 			close: () => router.back(),
 			closeCare: () => setCare(false),
+			closeHint: () => setHint((h) => ({ ...h, open: false })),
 			draft,
 			edit: (change) => {
 				if (drafting) {
@@ -111,8 +126,17 @@ export function useSections(): Sections {
 				if (problem) {
 					return;
 				}
+				// A style ✓ would leave out is said first; the next ✓ goes ahead.
+				const untold = sheet && untoldStyles(sheet, typed.current, told);
+				if (untold?.size) {
+					setTold(new Map([...told, ...untold]));
+					return;
+				}
 				updateWords((s) => ({
-					words: { ...s.words, sections: sheet && fromSheet(sheet) },
+					words: {
+						...s.words,
+						sections: sheet && fromSheet(addTyped(sheet, typed.current)),
+					},
 				}));
 				const plan = drafted.current;
 				if (plan !== undefined) {
@@ -120,16 +144,35 @@ export function useSections(): Sections {
 				}
 				router.back();
 			},
+			showHint: (partName) => setHint({ open: true, partName }),
+			tellStyle: (key, text) => setTold((t) => new Map(t).set(key, text)),
+			typeStyle: (key, text) => {
+				if (text === null) {
+					typed.current.delete(key);
+					setTold((t) => {
+						if (!t.has(key)) {
+							return t;
+						}
+						const rest = new Map(t);
+						rest.delete(key);
+						return rest;
+					});
+				} else {
+					typed.current.set(key, text);
+				}
+			},
 		},
 		state: {
 			care,
 			description,
 			drafting,
+			hint,
 			lengthS: words.lengthS,
 			notice: problem ?? line,
 			reach,
 			sheet,
 			sung,
+			told,
 		},
 	};
 }

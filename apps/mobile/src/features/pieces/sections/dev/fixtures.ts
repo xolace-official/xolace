@@ -28,4 +28,29 @@ export const PLAN_INSTRUMENTAL: PlanSections = {
 	styles: PLAN_SUNG.styles,
 };
 
+/**
+ * As many parts as a plan takes (#1040): the keyboard over the lower
+ * cards. The whole piece and the first part are full of styles, so neither
+ * offers another; the last part has none.
+ */
+export const PLAN_LONG: PlanSections = {
+	sections: [
+		{
+			name: "Intro",
+			styles: ["soft pads", "rain", "slow swell", "no drums", "wide"],
+			weight: 1,
+		},
+		...["Verse", "Chorus", "Verse 2", "Chorus 2", "Bridge", "Last chorus"].map(
+			(name) => ({
+				lines: "Morning finds the window first\nLight comes in before I do",
+				name,
+				styles: ["intimate vocals"],
+				weight: 2,
+			})
+		),
+		{ name: "Outro", styles: [], weight: 1 },
+	],
+	styles: [...PLAN_SUNG.styles, "fingerpicked", "close-miked", "tape hiss"],
+};
+
 export const SUNG_DESCRIPTION = "Warm acoustic guitar, gentle and hopeful";
