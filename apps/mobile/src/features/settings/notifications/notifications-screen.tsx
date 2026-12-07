@@ -134,6 +134,16 @@ export function NotificationsScreen({
 						/>
 					</SettingsCard>
 				</Section>
+				<Section note={C.giftsNote} title={C.gifts}>
+					<SettingsCard>
+						<SettingsSwitchRow
+							disabled={state.blocked || state.gifts === null}
+							label={C.giftsRow}
+							onChange={actions.setGifts}
+							value={state.gifts ?? false}
+						/>
+					</SettingsCard>
+				</Section>
 				<Section note={C.piecesNote} title={C.pieces}>
 					<SettingsCard>
 						<SettingsSwitchRow

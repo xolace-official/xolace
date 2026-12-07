@@ -43,6 +43,7 @@ import { grantPromotionalEntitlement } from "../credits/storePurchases";
 import { requireAuth } from "../lib/auth";
 import { hasPremium, PLUS_ENTITLEMENT_ID } from "../lib/premium";
 import { captureGiftEvent } from "./analytics";
+import { tellGiver } from "./push";
 
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -226,7 +227,8 @@ export async function waitPlusMonth(
 		event: "gift_claimed",
 		properties: { kind: gift.kind },
 	});
-	// #1032 schedules the giver's "Your gift was claimed" push here too.
+	// Claimed now, so the giver hears now; `granted` stays quiet when it starts.
+	await tellGiver(ctx, gift);
 	if (!(await hasPlusOrGiftedMonth(ctx, profile, now))) {
 		await startOldestWaiting(ctx, profile._id, now);
 	}
@@ -404,7 +406,7 @@ export const granted = internalMutation({
 			event: "gift_claimed",
 			properties: { kind: gift.kind },
 		});
-		// #1032 schedules the giver's "Your gift was claimed" push here.
+		await tellGiver(ctx, gift);
 		return null;
 	},
 	returns: v.null(),

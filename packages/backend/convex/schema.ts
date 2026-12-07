@@ -2886,6 +2886,9 @@ export default defineSchema({
 			dailyQuote: v.optional(dailyQuoteSettingValidator),
 			enabled: v.boolean(),
 			gentleReturn: v.boolean(), // "It's been a while..."
+			// The giver's push when their gift is claimed (#1032). Optional;
+			// absent means on, like `letters`.
+			gifts: v.optional(v.boolean()),
 			// Letter pushes: one reached you, yours was received or acknowledged.
 			// Optional; absent means on, like `chat`.
 			letters: v.optional(v.boolean()),

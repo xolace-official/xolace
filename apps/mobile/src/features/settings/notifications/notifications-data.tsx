@@ -17,6 +17,7 @@ export type Notifications = {
 		reminders: boolean;
 		chat: boolean;
 		dailyQuote: DailyQuote;
+		gifts: boolean | null;
 		letters: boolean | null;
 		pieces: boolean | null;
 		reach: Reach;
@@ -29,6 +30,7 @@ export type Notifications = {
 		setChat: (on: boolean) => void;
 		setDailyQuote: (on: boolean) => void;
 		setDailyQuoteSlot: (slot: DailyQuoteSlot) => void;
+		setGifts: (on: boolean) => void;
 		setLetters: (on: boolean) => void;
 		setPieces: (on: boolean) => void;
 		setReach: (reach: Reach) => void;
@@ -54,18 +56,20 @@ export function NotificationsProvider({
 
 export function NotificationsData({
 	reachMeOn,
+	gifts,
 	letters,
 	pieces,
 	children,
 }: {
 	reachMeOn: ReachMeOn | null;
+	gifts: ComposedSwitch;
 	letters: ComposedSwitch;
 	pieces: ComposedSwitch;
 	children: ReactNode;
 }) {
 	return (
 		<NotificationsProvider
-			value={useNotifications(reachMeOn, { letters, pieces })}
+			value={useNotifications(reachMeOn, { gifts, letters, pieces })}
 		>
 			{children}
 		</NotificationsProvider>

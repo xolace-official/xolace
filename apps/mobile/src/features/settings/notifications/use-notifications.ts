@@ -52,7 +52,7 @@ function useOsBlocked() {
 
 export function useNotifications(
 	reachMeOn: ReachMeOn | null,
-	{ letters, pieces }: { letters: ComposedSwitch; pieces: ComposedSwitch }
+	switches: Record<"gifts" | "letters" | "pieces", ComposedSwitch>
 ): Notifications {
 	const preferences = useQuery(api.preferences.get);
 	const updatePreferences = usePreferenceMutation();
@@ -134,6 +134,21 @@ export function useNotifications(
 	const window = notifications?.quietWindow ?? null;
 	const loading = preferences === undefined;
 
+	// A feature's own push switch (Letters, Pieces, Gifts): off while the OS
+	// blocks notifications, and turning it on then explains why it can't.
+	const setSwitch = (sw: ComposedSwitch) => (on: boolean) => {
+		if (loading || sw === null) {
+			return;
+		}
+		if (on && osBlocked) {
+			setAlertOpen(true);
+			return;
+		}
+		sw.set(on);
+	};
+	const switchState = (sw: ComposedSwitch) =>
+		loading || sw === null ? null : !osBlocked && sw.on;
+
 	return {
 		actions: {
 			closeAlert: () => setAlertOpen(false),
@@ -164,26 +179,9 @@ export function useNotifications(
 					},
 				}).catch(saveFailed);
 			},
-			setLetters: (on) => {
-				if (loading || letters === null) {
-					return;
-				}
-				if (on && osBlocked) {
-					setAlertOpen(true);
-					return;
-				}
-				letters.set(on);
-			},
-			setPieces: (on) => {
-				if (loading || pieces === null) {
-					return;
-				}
-				if (on && osBlocked) {
-					setAlertOpen(true);
-					return;
-				}
-				pieces.set(on);
-			},
+			setGifts: setSwitch(switches.gifts),
+			setLetters: setSwitch(switches.letters),
+			setPieces: setSwitch(switches.pieces),
 			setQuiet: (on) => {
 				if (loading) {
 					return;
@@ -214,9 +212,10 @@ export function useNotifications(
 			blocked: osBlocked,
 			chat: chatNotifications,
 			dailyQuote: { ...dailyQuote, on: dailyQuoteOn },
-			letters: loading || letters === null ? null : !osBlocked && letters.on,
+			gifts: switchState(switches.gifts),
+			letters: switchState(switches.letters),
 			loading,
-			pieces: loading || pieces === null ? null : !osBlocked && pieces.on,
+			pieces: switchState(switches.pieces),
 			quiet: toQuiet(window),
 			reach: notifications?.reach ?? "warm",
 			reachMeOn,

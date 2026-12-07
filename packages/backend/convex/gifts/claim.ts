@@ -12,8 +12,8 @@
  * The giver's name and note show when they signed it (#1026). A month of
  * Plus is granted through RevenueCat after the claim (`plusMonth.ts`,
  * #1028): until then the claim answers `starting`. Someone who already has
- * Plus claims a month that waits for it to end (#1029): `waiting`. Later:
- * the giver's push on claim (#1032).
+ * Plus claims a month that waits for it to end (#1029): `waiting`. The
+ * giver gets one push when the gift turns claimed (#1032, `push.ts`).
  */
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
@@ -38,6 +38,7 @@ import {
 	startPlusMonth,
 	waitPlusMonth,
 } from "./plusMonth";
+import { tellGiver } from "./push";
 
 /**
  * Why a code can't be claimed by the caller. `gift_plus_active` (#1028's
@@ -252,7 +253,7 @@ export const claim = mutation({
 			event: "gift_claimed",
 			properties: { kind: gift.kind },
 		});
-		// #1032 schedules the giver's "Your gift was claimed" push here.
+		await tellGiver(ctx, gift);
 		return { claimed: true, gift: viewOf(gift), ok: true as const };
 	},
 	returns: outcomeValidator,

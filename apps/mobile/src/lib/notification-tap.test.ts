@@ -295,6 +295,14 @@ describe("notificationTapPlan", () => {
 		}
 	});
 
+	it("opens Gifts you've given when the giver's gift was claimed (#1032), without stacking a copy", () => {
+		expect(
+			notificationTapPlan({ type: "gift_claimed" }, null, 1, ON_TABS)
+		).toEqual({
+			navigation: { action: "navigate", href: "/settings/gifts" },
+		});
+	});
+
 	it("opens letters over a held screen, since those stack rather than dismiss", () => {
 		expect(
 			notificationTapPlan(

@@ -564,6 +564,7 @@ export const preferencesDocValidator = v.object({
 		dailyQuote: v.optional(dailyQuoteSettingValidator),
 		enabled: v.boolean(),
 		gentleReturn: v.boolean(),
+		gifts: v.optional(v.boolean()),
 		letters: v.optional(v.boolean()),
 		milestone: v.boolean(),
 		patternNudge: v.boolean(),
