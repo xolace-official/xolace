@@ -705,6 +705,7 @@ export default defineSchema({
 	})
 		.index("by_transactionId", ["transactionId"])
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_emotionalProfileId_and_giftId", ["emotionalProfileId", "giftId"])
 		.index("by_emotionalProfileId_owed", ["emotionalProfileId", "owed"]),
 
 	// The daily quote push's schedule and backoff (B19), one row per profile

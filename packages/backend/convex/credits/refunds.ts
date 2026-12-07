@@ -67,12 +67,6 @@ type Taken = {
  * granted, and gifts they gave, each once recorded (#1030).
  */
 const REFUNDS_TO_FLAG = 2;
-/**
- * Refund rows read per profile to count their packs' refunds: rows of
- * gifts they claimed are skipped, and only a few people get many.
- */
-const REFUND_ROWS_READ = 100;
-
 /** The refund recorded for a store transaction, if any. */
 export const refundOf = (ctx: QueryCtx, transactionId: string) =>
 	ctx.db
@@ -90,16 +84,15 @@ export async function refundsAskedBy(
 	profileId: ProfileId,
 	cap: number
 ) {
-	const rows = await ctx.db
-		.query("credit_pack_refunds")
-		.withIndex("by_emotionalProfileId", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.take(REFUND_ROWS_READ);
-	const packs = Math.min(
-		cap,
-		rows.filter((row) => row.giftId === undefined).length
-	);
+	// Rows of their own packs only: a gift's row (`giftId`) names its claimer.
+	const packs = (
+		await ctx.db
+			.query("credit_pack_refunds")
+			.withIndex("by_emotionalProfileId_and_giftId", (q) =>
+				q.eq("emotionalProfileId", profileId).eq("giftId", undefined)
+			)
+			.take(cap)
+	).length;
 	if (packs >= cap) {
 		return packs;
 	}
