@@ -12,7 +12,13 @@ import {
 import { useRevenueCat } from "@/features/purchases/revenuecat-context";
 import { trackGiftLinkShared } from "@/lib/gift-analytics";
 import { GIFTS_COPY } from "../copy";
-import { giftPurchase, IDLE, isBusy, isWaiting } from "./gift-purchase-model";
+import {
+	giftPurchase,
+	IDLE,
+	isBusy,
+	isWaiting,
+	toSign,
+} from "./gift-purchase-model";
 import type { Give } from "./give-data";
 import {
 	giftCard,
@@ -21,6 +27,7 @@ import {
 	offersView,
 	statusLine,
 } from "./give-model";
+import { useSignature } from "./sign/use-signature";
 
 const C = GIFTS_COPY.give;
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -31,7 +38,9 @@ const formatDay = (ms: number) => DAY.format(ms);
  * purchase, then the app's post-purchase action until the gift shows in
  * "Gifts you've given" (on the pack claim's schedule; a failed try is
  * silent, since the next one or RevenueCat's webhook records it), and the
- * share sheet and clipboard for a gift's link and code.
+ * share sheet and clipboard for a gift's link and code. A name and note
+ * are checked before the store sheet and signed onto the gift once it
+ * shows (#1026, `useSignature`).
  */
 export function useGive(): Give {
 	const posthog = usePostHog();
@@ -41,6 +50,8 @@ export function useGive(): Give {
 	const [purchase, dispatch] = useReducer(giftPurchase, IDLE);
 	const [tries, setTries] = useState(0);
 	const [picked, setPicked] = useState<string | null>(null);
+	const signature = useSignature();
+	const signing = toSign(purchase);
 	const offers = giftOffersFrom(offerings);
 	const recording = purchase.step === "recording";
 	const waiting = isWaiting(purchase);
@@ -63,6 +74,14 @@ export function useGive(): Give {
 		return () => clearTimeout(id);
 	}, [recording]);
 
+	// Sign the gift just recorded, once.
+	useEffect(() => {
+		if (signing) {
+			dispatch({ type: "signed" });
+			signature.sign(signing.giftId, signing.signature);
+		}
+	}, [signing, signature]);
+
 	// Record until the gift shows: at once, then a few retries further apart.
 	useEffect(() => {
 		const delay = waiting ? claimDelay(tries) : null;
@@ -81,11 +100,16 @@ export function useGive(): Give {
 	async function buy(productId: string) {
 		const offer = offers.find((o) => o.id === productId);
 		// Not knowing the gifts given before, the new one can't be told apart.
-		if (!(offer && given) || isBusy(purchase)) {
+		if (!(offer && given) || isBusy(purchase) || signature.checking) {
+			return;
+		}
+		const known = given.map((g) => g.id);
+		const checked = await signature.checked(productId);
+		if (!checked.ok) {
 			return;
 		}
 		setPicked(null);
-		dispatch({ known: given.map((g) => g.id), productId, type: "buy" });
+		dispatch({ known, productId, signature: checked.signature, type: "buy" });
 		const result = await buyGift(offer.pkg);
 		if (result !== "bought") {
 			dispatch({ type: result });
@@ -131,6 +155,7 @@ export function useGive(): Give {
 				// `buyGift` settles every store outcome itself; nothing is left to tell.
 				buy(productId).catch(() => undefined);
 			},
+			...signature.actions,
 			copyCode: (giftId) => {
 				// A clipboard that refuses leaves the code on screen to copy by hand.
 				copyCode(giftId).catch(() => undefined);
@@ -143,9 +168,11 @@ export function useGive(): Give {
 		},
 		state: {
 			card: giftCard(purchase, null, given, formatDay),
+			care: signature.care,
 			given: given && givenView(given, formatDay),
-			offers: offersView(given ? offers : [], purchase),
+			offers: offersView(given ? offers : [], purchase, signature.checking),
 			picked: giftCard(IDLE, picked, given, formatDay),
+			sign: signature.view,
 			status: statusLine(purchase),
 		},
 	};

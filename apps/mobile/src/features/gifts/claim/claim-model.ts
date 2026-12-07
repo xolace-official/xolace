@@ -40,6 +40,9 @@ export type ClaimView = {
 	busy: boolean;
 	/** Looking the code up: nothing to show yet. */
 	loading: boolean;
+	/** The giver's note, when they wrote one (#1026), and how a screen reader introduces it. */
+	note: string | null;
+	spokenNote: string | null;
 };
 
 const B = C.buttons;
@@ -64,11 +67,25 @@ const sheet = (
 	busy: false,
 	line,
 	loading: false,
+	note: null,
 	primary,
 	secondary: null,
+	spokenNote: null,
 	title,
 	...extra,
 });
+
+/** The giver's note on the sheet, when the gift carries one. */
+const noteOf = (gift: GiftView): Pick<ClaimView, "note" | "spokenNote"> =>
+	gift.note
+		? { note: gift.note, spokenNote: C.found.spokenNote(gift.note) }
+		: { note: null, spokenNote: null };
+
+/** What the gift gives and who from: the giver's name when they signed it, else "Someone". */
+const foundLine = ({ name, ...gift }: GiftView) =>
+	name
+		? byKind(gift, () => C.found.creditsFrom(name), C.found.plusMonthFrom(name))
+		: byKind(gift, () => C.found.credits, C.found.plusMonth);
 
 const isKnownRefusal = (code: Refusal): code is keyof typeof C.refused =>
 	Object.hasOwn(C.refused, code);
@@ -99,15 +116,20 @@ export function claimView(step: ClaimStep, reach: Reach): ClaimView {
 		case "claiming":
 			return sheet(
 				byKind(step.gift, C.what.credits, C.what.plusMonth),
-				byKind(step.gift, () => C.found.credits, C.found.plusMonth),
+				foundLine(step.gift),
 				{ action: "claim", label: B.claim },
-				{ busy: step.step === "claiming", secondary: close(B.notNow) }
+				{
+					busy: step.step === "claiming",
+					secondary: close(B.notNow),
+					...noteOf(step.gift),
+				}
 			);
 		case "claimed":
 			return sheet(
 				byKind(step.gift, C.claimed.credits, C.claimed.plusMonth),
 				C.claimed.line,
-				close(B.done)
+				close(B.done),
+				noteOf(step.gift)
 			);
 		case "refused": {
 			const { title, line } = refusalOf(step.code);

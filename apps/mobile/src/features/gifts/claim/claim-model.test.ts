@@ -88,3 +88,42 @@ describe("the claim sheet (#1025)", () => {
 		});
 	});
 });
+
+describe("a signed gift on the claim sheet (#1026)", () => {
+	const signed = { ...CREDITS, name: "Kofi", note: "Happy birthday, Ama." };
+
+	it("names the giver and shows their note before it's claimed", () => {
+		expect(view({ gift: signed, step: "found" })).toMatchObject({
+			line: "Kofi gave you credits. Claim them to add them to your purchased credits. They never expire.",
+			note: "Happy birthday, Ama.",
+			spokenNote: "Their note: Happy birthday, Ama.",
+			title: "240 credits",
+		});
+		expect(
+			view({ gift: { kind: "plus_month", name: "Kofi" }, step: "found" })
+		).toMatchObject({
+			line: "Kofi gave you a month of Xolace+.",
+			note: null,
+		});
+	});
+
+	it("keeps the note on the sheet once claimed", () => {
+		expect(view({ gift: signed, step: "claimed" })).toMatchObject({
+			note: "Happy birthday, Ama.",
+		});
+	});
+
+	it("shows a note left unsigned under someone", () => {
+		expect(
+			view({ gift: { ...CREDITS, note: "Thinking of you" }, step: "found" })
+		).toMatchObject({
+			line: "Someone gave you credits. Claim them to add them to your purchased credits. They never expire.",
+			note: "Thinking of you",
+		});
+	});
+
+	it("shows no note for a gift without one", () => {
+		expect(view({ gift: CREDITS, step: "found" }).note).toBeNull();
+		expect(view({ code: "gift_own", step: "refused" }).note).toBeNull();
+	});
+});

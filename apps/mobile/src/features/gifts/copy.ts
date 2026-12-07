@@ -15,7 +15,7 @@ const what = {
 	plusMonth: "A month of Xolace+",
 };
 
-/** Every string about gifts (#1024, #1025), in the root glossary's words (gift, giver, claim). */
+/** Every string about gifts (#1024, #1025, #1026), in the root glossary's words (gift, giver, claim). */
 export const GIFTS_COPY = {
 	claim: {
 		buttons: {
@@ -52,7 +52,13 @@ export const GIFTS_COPY = {
 		found: {
 			credits:
 				"Someone gave you credits. Claim them to add them to your purchased credits. They never expire.",
+			/** The giver signed it (#1026). */
+			creditsFrom: (name: string) =>
+				`${name} gave you credits. Claim them to add them to your purchased credits. They never expire.`,
 			plusMonth: "Someone gave you a month of Xolace+.",
+			plusMonthFrom: (name: string) => `${name} gave you a month of Xolace+.`,
+			/** How a screen reader introduces the giver's note. */
+			spokenNote: (note: string) => `Their note: ${note}`,
 		},
 		looking: "Opening your gift…",
 		refused: {
@@ -84,6 +90,15 @@ export const GIFTS_COPY = {
 		what,
 	},
 	give: {
+		/** The "I hear you." sheet, when a note reads as a crisis (#1026). */
+		care: {
+			body: "What you wrote sounds heavier than a regular hard day. You don't have to hold it alone. There are people trained for moments like this.",
+			breathe: "Breathe with me first",
+			notNow: "Not right now",
+			show: "Show me who I can talk to",
+			talk: "Talk to a Xolacer",
+			title: "I hear you.",
+		},
 		given: {
 			claimed: "Claimed",
 			empty: "Gifts you buy show here, with their code and link.",
@@ -114,6 +129,22 @@ export const GIFTS_COPY = {
 		/** What the share sheet sends: the link, with the code as the fallback. */
 		share: (link: string, code: string) =>
 			`I got you a gift on Xolace 💛\n\nOpen it here: ${link}\n\nOr enter this code in the app: ${code}`,
+		/** Signing the gift before buying it (#1026). */
+		sign: {
+			checking: "Checking…",
+			/** "120/200", once something is typed. */
+			count: (typed: number, max: number) => `${typed}/${max}`,
+			failed:
+				"We couldn't check your note just now. Try again, or buy the gift without it.",
+			footnote:
+				"Both are optional. Whoever opens the gift sees them before claiming it. Leave the name empty to give it anonymously.",
+			name: "From",
+			namePlaceholder: "Your name",
+			note: "Note",
+			notePlaceholder: "A few words for them",
+			rateLimited: "Too many checks for now. Try again in a little while.",
+			title: "Sign your gift",
+		},
 		status: {
 			failed: "Purchase didn't go through",
 			failedHint: "Please try again.",

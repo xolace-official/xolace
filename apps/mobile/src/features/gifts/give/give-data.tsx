@@ -1,5 +1,10 @@
 import { createContext, type ReactNode, use } from "react";
-import type { GiftCardView, GivenRow, OffersView } from "./give-model";
+import type {
+	GiftCardView,
+	GivenRow,
+	OffersView,
+	SignView,
+} from "./give-model";
 import { useGive } from "./use-give";
 
 export type Give = {
@@ -14,6 +19,10 @@ export type Give = {
 		picked: GiftCardView | null;
 		/** Undefined while the list loads. */
 		given: readonly GivenRow[] | undefined;
+		/** The name and note to sign the next gift with (#1026). */
+		sign: SignView;
+		/** A note read as a crisis: the care sheet is up. */
+		care: boolean;
 	};
 	actions: {
 		buy: (productId: string) => void;
@@ -22,6 +31,9 @@ export type Give = {
 		/** Opens the share sheet with a given gift's link and code. */
 		share: (giftId: string) => void;
 		copyCode: (giftId: string) => void;
+		setName: (name: string) => void;
+		setNote: (note: string) => void;
+		closeCare: () => void;
 	};
 };
 

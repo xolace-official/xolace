@@ -30,6 +30,17 @@ export function ClaimSheet() {
 					</AppText>
 				) : null}
 			</View>
+			{view.note ? (
+				<View
+					accessibilityLabel={view.spokenNote ?? undefined}
+					accessible
+					className="rounded-row bg-foreground/5 px-4 py-3.5"
+				>
+					<AppText className="text-center" italic variant="body">
+						{view.note}
+					</AppText>
+				</View>
+			) : null}
 			<View className="gap-2.5">
 				{view.primary ? (
 					<SheetButton

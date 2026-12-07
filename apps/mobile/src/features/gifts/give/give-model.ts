@@ -1,5 +1,5 @@
 import type { api } from "@xolace/backend/api";
-import { giftProductOf } from "@xolace/backend/shared";
+import { GIFT_NOTE_MAX_CHARS, giftProductOf } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import type {
 	PurchasesOfferings,
@@ -58,24 +58,57 @@ export type OffersView = {
 	busy: boolean;
 };
 
-/** Each size for sale, with "Buying…" in place of the price while its store sheet is up. Null when none is for sale. */
+/**
+ * Each size for sale, with "Checking…" in place of the price while its
+ * name and note are checked (`checking`, #1026) and "Buying…" while its
+ * store sheet is up. Null when none is for sale.
+ */
 export function offersView(
 	offers: readonly Omit<GiftOffer, "pkg">[],
-	purchase: GiftPurchase
+	purchase: GiftPurchase,
+	checking: string | null = null
 ): OffersView | null {
 	if (offers.length === 0) {
 		return null;
 	}
 	const buying = (id: string) =>
 		purchase.step === "buying" && purchase.productId === id;
+	const priceOf = (o: Omit<GiftOffer, "pkg">) => {
+		if (checking === o.id) {
+			return C.sign.checking;
+		}
+		return buying(o.id) ? C.offers.buying : o.price;
+	};
 	return {
-		busy: isBusy(purchase),
+		busy: isBusy(purchase) || checking !== null,
 		offers: offers.map((o) => ({
 			id: o.id,
 			line: C.offers.line(o.credits),
-			price: buying(o.id) ? C.offers.buying : o.price,
+			price: priceOf(o),
 			title: C.what.credits(o.credits),
 		})),
+	};
+}
+
+export type SignView = {
+	name: string;
+	note: string;
+	/** "120/200" once a note is typed; "" before. */
+	noteCount: string;
+	/** Why the name or note can't go with the gift, until either is edited. */
+	refusal: string | null;
+};
+
+/** The name and note fields as typed, with the note's count and why they were refused. */
+export function signView(typed: {
+	name: string;
+	note: string;
+	refusal: string | null;
+}): SignView {
+	const { length } = typed.note.trim();
+	return {
+		...typed,
+		noteCount: length === 0 ? "" : C.sign.count(length, GIFT_NOTE_MAX_CHARS),
 	};
 }
 

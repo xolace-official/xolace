@@ -6,6 +6,7 @@ import {
 	giftCard,
 	givenView,
 	offersView,
+	signView,
 	statusLine,
 } from "../give-model";
 
@@ -47,24 +48,67 @@ const IDLE: GiftPurchase = { step: "idle" };
 /** A fixture's taps do nothing: the states only draw. */
 export const GIVE_ACTIONS: Give["actions"] = {
 	buy: () => undefined,
+	closeCare: () => undefined,
 	copyCode: () => undefined,
+	setName: () => undefined,
+	setNote: () => undefined,
 	share: () => undefined,
 	show: () => undefined,
 };
 
+const UNSIGNED = signView({ name: "", note: "", refusal: null });
+
 export const GIVE_FIRST: Give["state"] = {
 	card: null,
+	care: false,
 	given: [],
 	offers: offersView(OFFERS, IDLE),
 	picked: null,
+	sign: UNSIGNED,
 	status: null,
+};
+
+/** A note the check gave back to edit (#1026): its line under the fields. */
+export const GIVE_REFUSED: Give["state"] = {
+	...GIVE_FIRST,
+	sign: signView({
+		name: "Kofi",
+		note: "Happy birthday! Call me on 024 555 0199 when you get this.",
+		refusal:
+			"A gift’s note can’t carry contact details, since anyone with its link can read it. Could you take them out?",
+	}),
+};
+
+/** A note that read as a crisis (#1026): the care sheet over the screen. */
+export const GIVE_CARE: Give["state"] = {
+	...GIVE_FIRST,
+	care: true,
+	sign: signView({
+		name: "",
+		note: "I don't think I'll be around much longer.",
+		refusal:
+			"This can’t go with the gift. If things feel heavy, you don’t have to hold them alone.",
+	}),
+};
+
+/** The name and note being checked after a size was tapped (#1026). */
+export const GIVE_CHECKING: Give["state"] = {
+	...GIVE_FIRST,
+	offers: offersView(OFFERS, IDLE, "xolace_gift_credits_1200"),
+	sign: signView({
+		name: "Kofi",
+		note: "Happy birthday, Ama. Thinking of you this week.",
+		refusal: null,
+	}),
 };
 
 export const GIVE_READY: Give["state"] = {
 	card: READY,
+	care: false,
 	given: GIVEN,
 	offers: offersView(OFFERS, IDLE),
 	picked: null,
+	sign: UNSIGNED,
 	status: null,
 };
 
@@ -76,16 +120,20 @@ const RECORDING: GiftPurchase = {
 
 export const GIVE_RECORDING: Give["state"] = {
 	card: null,
+	care: false,
 	given: GIVEN.slice(1),
 	offers: offersView(OFFERS, RECORDING),
 	picked: null,
+	sign: UNSIGNED,
 	status: statusLine(RECORDING),
 };
 
 export const GIVE_LOADING: Give["state"] = {
 	card: null,
+	care: false,
 	given: undefined,
 	offers: null,
 	picked: null,
+	sign: UNSIGNED,
 	status: null,
 };

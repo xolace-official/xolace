@@ -11,6 +11,7 @@ import {
 	giftOffersFrom,
 	givenView,
 	offersView,
+	signView,
 	statusLine,
 } from "./give-model";
 
@@ -169,5 +170,42 @@ describe("Gifts you've given", () => {
 		expect(rows[1]?.spoken).toBe(
 			"240 credits, bought 2026-12-06. Code K 7 Q X, 2 9 P M. Not claimed yet. Shows its code and link."
 		);
+	});
+});
+
+describe("signing a gift before buying it (#1026)", () => {
+	const offers = [
+		{ credits: 240, id: "xolace_gift_credits_240", price: "$2.99" },
+	];
+
+	it("says the note is being checked on the size tapped, and buys nothing else meanwhile", () => {
+		expect(
+			offersView(offers, { step: "idle" }, "xolace_gift_credits_240")
+		).toMatchObject({
+			busy: true,
+			offers: [{ price: "Checking…" }],
+		});
+		expect(offersView(offers, { step: "idle" }, null)).toMatchObject({
+			busy: false,
+			offers: [{ price: "$2.99" }],
+		});
+	});
+
+	it("counts the note against its limit once something is typed", () => {
+		expect(signView({ name: "", note: "", refusal: null })).toEqual({
+			name: "",
+			note: "",
+			noteCount: "",
+			refusal: null,
+		});
+		expect(signView({ name: "Kofi", note: "Hi there", refusal: null })).toEqual(
+			{ name: "Kofi", note: "Hi there", noteCount: "8/200", refusal: null }
+		);
+	});
+
+	it("shows why a note was refused until it's edited", () => {
+		expect(
+			signView({ name: "", note: "Hi", refusal: "Could you take it out?" })
+		).toMatchObject({ refusal: "Could you take it out?" });
 	});
 });

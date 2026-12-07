@@ -5,6 +5,7 @@ import {
 	IDLE,
 	isBusy,
 	isWaiting,
+	toSign,
 } from "./gift-purchase-model";
 
 const GIFT = "xolace_gift_credits_240";
@@ -102,5 +103,38 @@ describe("buying a gift", () => {
 		expect(
 			run(IDLE, { known: [], productId: "xolace_credits_240", type: "buy" })
 		).toBe(IDLE);
+	});
+});
+
+describe("signing the gift bought (#1026)", () => {
+	const signature = { name: "Kofi", note: "Happy birthday" };
+
+	it("carries the name and note checked before buying to the gift that arrives", () => {
+		const ready = run(
+			IDLE,
+			{ known: ["g_old"], productId: GIFT, signature, type: "buy" },
+			{ type: "bought" },
+			{ type: "timeout" },
+			{ gifts: [fresh, old], type: "given" }
+		);
+		expect(ready).toEqual({ giftId: "g_new", signature, step: "ready" });
+		expect(toSign(ready)).toEqual({ giftId: "g_new", signature });
+
+		// Signed once: nothing is left to sign, and the gift stays shown.
+		const signed = run(ready, { type: "signed" });
+		expect(signed).toEqual({ giftId: "g_new", step: "ready" });
+		expect(toSign(signed)).toBeNull();
+	});
+
+	it("has nothing to sign for a gift bought unsigned", () => {
+		const ready = run(
+			IDLE,
+			{ known: [], productId: GIFT, type: "buy" },
+			{ type: "bought" },
+			{ gifts: [fresh], type: "given" }
+		);
+		expect(ready).toEqual({ giftId: "g_new", step: "ready" });
+		expect(toSign(ready)).toBeNull();
+		expect(toSign(IDLE)).toBeNull();
 	});
 });

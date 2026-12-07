@@ -6,6 +6,11 @@ import { type ClaimStep, claimView } from "../claim-model";
 import { ClaimSheet } from "../sheet/claim-sheet";
 
 const GIFT = { credits: 1200, kind: "credits" } as const;
+const SIGNED = {
+	...GIFT,
+	name: "Kofi",
+	note: "Happy birthday, Ama. Thinking of you this week, and every week.",
+} as const;
 const NOTHING = {
 	claim: () => undefined,
 	close: () => undefined,
@@ -34,6 +39,7 @@ function FixtureClaim({
 
 const FOUND: ClaimStep = { gift: GIFT, step: "found" };
 const CLAIMED: ClaimStep = { gift: GIFT, step: "claimed" };
+const FOUND_SIGNED: ClaimStep = { gift: SIGNED, step: "found" };
 const refused = (code: string): ClaimStep => ({ code, step: "refused" });
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
@@ -43,6 +49,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureClaim step={FOUND} />,
 		title: "Claim a gift, before claiming",
+	},
+	{
+		id: "claim-found-signed",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={FOUND_SIGNED} />,
+		title: "Claim a gift signed with a name and note",
 	},
 	{
 		id: "claim-claimed",

@@ -6,6 +6,9 @@ import { giftProductOf } from "@xolace/backend/shared";
  * screen waits for a gift of the bought size that wasn't in "Gifts you've
  * given" when the purchase started (`known`), then shows its code. Waiting
  * too long reads "on its way", never an error; a cancel is silent.
+ *
+ * A name and note checked before buying (#1026) ride along to the gift
+ * that arrives, to be signed once, then dropped.
  */
 
 /** A gift as "Gifts you've given" lists it, for telling a new one apart. */
@@ -15,24 +18,42 @@ export type ListedGift = {
 	credits?: number;
 };
 
+/** A name and note that passed the check, to sign the gift with. */
+export type Signature = { name?: string; note?: string };
+
+/** A purchase under way: the size bought, the gifts given before it, and its signature. */
+type Bought = {
+	productId: string;
+	known: readonly string[];
+	signature?: Signature;
+};
+
 export type GiftPurchase =
 	| { step: "idle" }
-	| { step: "buying"; productId: string; known: readonly string[] }
+	| ({ step: "buying" } & Bought)
 	/** Bought: waiting for its gift to be recorded. */
-	| { step: "recording"; productId: string; known: readonly string[] }
-	| { step: "ready"; giftId: string }
+	| ({ step: "recording" } & Bought)
+	/** `signature`: still to be signed with. */
+	| { step: "ready"; giftId: string; signature?: Signature }
 	/** Still waiting past the timeout: it can still arrive. */
-	| { step: "on-its-way"; productId: string; known: readonly string[] };
+	| ({ step: "on-its-way" } & Bought);
 
 export type GiftPurchaseEvent =
 	/** `known`: the gifts already given when this purchase started. */
-	| { type: "buy"; productId: string; known: readonly string[] }
+	| {
+			type: "buy";
+			productId: string;
+			known: readonly string[];
+			signature?: Signature;
+	  }
 	| { type: "bought" }
 	| { type: "cancelled" }
 	| { type: "failed" }
 	/** The caller's gifts given, as the list query has them now. */
 	| { type: "given"; gifts: readonly ListedGift[] }
-	| { type: "timeout" };
+	| { type: "timeout" }
+	/** The gift was signed (or signing was given up): nothing left to sign. */
+	| { type: "signed" };
 
 export const IDLE: GiftPurchase = { step: "idle" };
 
@@ -72,7 +93,12 @@ export function giftPurchase(
 		case "buy":
 			return isBusy(state) || !giftProductOf(event.productId)
 				? state
-				: { known: event.known, productId: event.productId, step: "buying" };
+				: {
+						known: event.known,
+						productId: event.productId,
+						step: "buying",
+						...(event.signature && { signature: event.signature }),
+					};
 		case "bought":
 			return state.step === "buying" ? { ...state, step: "recording" } : state;
 		case "cancelled":
@@ -83,7 +109,20 @@ export function giftPurchase(
 				return state;
 			}
 			const gift = arrived(event.gifts, state.productId, state.known);
-			return gift ? { giftId: gift.id, step: "ready" } : state;
+			if (!gift) {
+				return state;
+			}
+			return {
+				giftId: gift.id,
+				step: "ready",
+				...(state.signature && { signature: state.signature }),
+			};
+		}
+		case "signed": {
+			if (state.step !== "ready") {
+				return state;
+			}
+			return { giftId: state.giftId, step: "ready" };
 		}
 		case "timeout":
 			return state.step === "recording"
@@ -92,4 +131,13 @@ export function giftPurchase(
 		default:
 			return state;
 	}
+}
+
+/** The gift just recorded and the name and note to sign it with, once; null otherwise. */
+export function toSign(
+	state: GiftPurchase
+): { giftId: string; signature: Signature } | null {
+	return state.step === "ready" && state.signature
+		? { giftId: state.giftId, signature: state.signature }
+		: null;
 }
