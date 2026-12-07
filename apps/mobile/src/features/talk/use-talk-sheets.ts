@@ -17,6 +17,10 @@ export function useTalkSheetsData(sheetFor: MoreFor): TalkSheets {
 	return {
 		actions: {
 			buyPack: sale.buy,
+			giveGift() {
+				router.back();
+				router.push("/settings/gifts");
+			},
 			openPlus() {
 				router.back();
 				usePaywall.getState().open(MORE_FOR[sheetFor].surface);

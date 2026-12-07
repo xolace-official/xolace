@@ -25,6 +25,8 @@ export type TalkSheets = {
 	actions: {
 		/** The "More talk time" sheet's Plus offer: closes it, opens the paywall. */
 		openPlus: () => void;
+		/** "Buy for someone else": closes the sheet, opens the give screen (#1028). */
+		giveGift: () => void;
 		/** Buys a pack, claims it, and waits for the balance to show it. */
 		buyPack: (packId: string) => Promise<void>;
 		setPace: (pace: TalkPace) => void;

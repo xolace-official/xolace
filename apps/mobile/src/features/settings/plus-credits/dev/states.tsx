@@ -9,6 +9,7 @@ import {
 	STATE_NO_PACKS,
 	STATE_PLUS,
 	STATE_PLUS_ENDING,
+	STATE_PLUS_WAITING,
 	STATE_RESTORING,
 	STATE_SETTLING,
 } from "@/features/settings/plus-credits/dev/fixtures";
@@ -35,6 +36,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixturePlusCredits state={STATE_PLUS_ENDING} />,
 		title: "Plus & credits, Xolace+ that won't renew",
+	},
+	{
+		id: "plus-credits-plus-waiting",
+		options: OPTIONS,
+		Screen: () => <FixturePlusCredits state={STATE_PLUS_WAITING} />,
+		title: "Plus & credits, gifted Xolace+ months waiting",
 	},
 	{
 		id: "plus-credits-loading",

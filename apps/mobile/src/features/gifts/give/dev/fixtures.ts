@@ -11,9 +11,25 @@ import {
 } from "../give-model";
 
 const OFFERS = [
-	{ credits: 240, id: "xolace_gift_credits_240", price: "$0.99" },
-	{ credits: 1200, id: "xolace_gift_credits_1200", price: "$4.49" },
-	{ credits: 3600, id: "xolace_gift_credits_3600", price: "$12.99" },
+	{
+		credits: 240,
+		id: "xolace_gift_credits_240",
+		kind: "credits" as const,
+		price: "$0.99",
+	},
+	{
+		credits: 1200,
+		id: "xolace_gift_credits_1200",
+		kind: "credits" as const,
+		price: "$4.49",
+	},
+	{
+		credits: 3600,
+		id: "xolace_gift_credits_3600",
+		kind: "credits" as const,
+		price: "$12.99",
+	},
+	{ id: "xolace_gift_plus_month", kind: "plus_month" as const, price: "$7.99" },
 ];
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });

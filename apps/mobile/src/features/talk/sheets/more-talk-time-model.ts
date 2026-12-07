@@ -33,6 +33,8 @@ export type MoreTalkTime = {
 	status: PackStatus | null;
 	/** The close button: "Not now" beside an offer, "OK" with none, "Done" once it arrived. */
 	done: string;
+	/** "Buy for someone else" while packs are for sale (#1028): opens the give screen. Not a gift offer. */
+	giftLink: string | null;
 };
 
 /** What the sheet was opened for: a talk, or a piece short of credits (#1002). */
@@ -135,6 +137,7 @@ export function moreTalkTime({
 	return {
 		busy: isBusy(purchase),
 		done,
+		giftLink: !status && forSale.length > 0 ? TALK_COPY.more.giftLink : null,
 		offers,
 		status,
 		sub,

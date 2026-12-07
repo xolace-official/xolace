@@ -21,6 +21,7 @@ import { ink } from "../first-run-palette";
 import { type SEng, seatOpen } from "../story/story-scene";
 import type { AuthProvider } from "../use-sign-in";
 import { SeatButton } from "./seat-button";
+import { SeatGiftLink } from "./seat-gift-link";
 import { useSeatIn } from "./seat-in";
 import { SeatTerms } from "./seat-terms";
 import { SeatWords } from "./seat-words";
@@ -171,7 +172,8 @@ export function SeatSheet({
 					onPress={() => onSignIn("google")}
 					provider="google"
 				/>
-				<View className="mt-1.5 px-1">
+				<View className="mt-1.5 gap-3.5 px-1">
+					<SeatGiftLink disabled={signing !== null} eng={eng} />
 					<SeatTerms eng={eng} />
 				</View>
 			</ScrollView>

@@ -43,6 +43,22 @@ export const fitSheet = ({
 	sheetGrabberVisible: true,
 });
 
+/**
+ * `fitSheet` for a sheet outside `(protected)`, where the screen context isn't
+ * built: the root's update notice, first run's "Have a gift code?" (#1027).
+ */
+export const outsideSheet = (
+	surface: string
+): NativeStackNavigationOptions => ({
+	...fitSheet({
+		background: "",
+		liquidGlass: false,
+		reducedMotion: false,
+		surface,
+	}),
+	animation: "default",
+});
+
 export const DETACHED_SHEET = {
 	animation: "none",
 	contentStyle: { backgroundColor: "transparent" },

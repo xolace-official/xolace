@@ -24,7 +24,7 @@ import { ReflectDraftGuard } from "@/features/reflect/reflect-draft";
 import { useClearWidgetWhileSignedOut } from "@/features/widgets/widget-sync-host";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { useFullContext } from "@/lib/convex/use-full-context";
-import { fitSheet } from "@/lib/root-screen";
+import { outsideSheet } from "@/lib/root-screen";
 import { OBSERVE_FILTERED_PARAMS, screenName } from "@/lib/screen-name";
 import { ChatLocalDataGuard } from "@/lib/stream-chat/chat-local-data-guard";
 import { usePostHogIdentity } from "@/lib/use-posthog-identity";
@@ -86,19 +86,6 @@ const NO_HEADER = { headerShown: false };
 const TEST_BUILD = __DEV__ || process.env.EXPO_PUBLIC_E2E === "1";
 const ROOT_SCREEN_OPTIONS = { animation: "none", headerShown: false } as const;
 
-function useRootSheet() {
-	const surface = useThemeColor("surface");
-	return {
-		...fitSheet({
-			background: "",
-			liquidGlass: false,
-			reducedMotion: false,
-			surface,
-		}),
-		animation: "default",
-	} as const;
-}
-
 const AppContent = () => {
 	const introSeen = useAppStore((s) => s.introSeen);
 	const seatHeld = useAppStore((s) => s.seatHeld);
@@ -129,7 +116,7 @@ const AppContent = () => {
 		presented: isPresentedRoute(pathname),
 		revealed,
 	});
-	const rootSheet = useRootSheet();
+	const rootSheet = outsideSheet(useThemeColor("surface"));
 	useClearWidgetWhileSignedOut(isClerkLoaded && !isSignedIn);
 
 	useEffect(() => {

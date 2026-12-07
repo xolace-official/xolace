@@ -7,6 +7,12 @@ export const ERROR_CODES = {
 	giftCodeUnknown: "gift_code_unknown",
 	/** The caller gave this gift: a gift is for someone else (#1025). */
 	giftOwn: "gift_own",
+	/**
+	 * A Plus month for someone who has Plus, or a gifted month running
+	 * (#1028's stopgap). No longer sent: since #1029 the month waits
+	 * instead. Kept so the code stays reserved and never means anything else.
+	 */
+	giftPlusActive: "gift_plus_active",
 	/** A gift's name or note over its limit (#1026). */
 	giftSignatureTooLong: "gift_signature_too_long",
 	invalidPieceTitle: "invalid_piece_title",
@@ -88,13 +94,14 @@ export type GiftProduct =
  * (ADR 0009); each credit gift is priced like its pack. The server records
  * only these and the app sells only these. A shipped build keeps its copy:
  * add gifts freely, but take one out of the store's offering before
- * removing it here. The Plus month (`xolace_gift_plus_month`) comes with
- * #1028.
+ * removing it here. The Plus month (#1028) is attached to no entitlement in
+ * RevenueCat, so buying it never gives its giver Plus.
  */
 export const GIFT_PRODUCTS: Readonly<Record<string, GiftProduct>> = {
 	xolace_gift_credits_240: { credits: 240, kind: "credits" },
 	xolace_gift_credits_1200: { credits: 1200, kind: "credits" },
 	xolace_gift_credits_3600: { credits: 3600, kind: "credits" },
+	xolace_gift_plus_month: { kind: "plus_month" },
 };
 /** A catalogue gift's product, or undefined for any other product (a pack's included). */
 export const giftProductOf = (productId: string): GiftProduct | undefined =>

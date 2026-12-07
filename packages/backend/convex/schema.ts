@@ -1628,6 +1628,37 @@ export default defineSchema({
 		// holds the code. Erased with the giver's account.
 		name: v.optional(v.string()),
 		note: v.optional(v.string()),
+		// A Plus month's promotional grant (#1028), from the claim that
+		// started it. The gift stays "unclaimed", held for `claimerProfileId`,
+		// until RevenueCat grants it ("granted"); "stopped" after the last
+		// retry failed, until that claimer tries again. `endsAt` is fixed per
+		// run of tries, so a retried grant matches the first (RevenueCat
+		// ignores a grant ending within 2 h of another) and can't stack.
+		// "waiting" (#1029): claimed by someone who had Plus, so the month
+		// waits, in `claimedAt` order, until their Plus ends; the
+		// entitlement-deactivated hook then starts it as a run of tries
+		// ("trying", the gift already "claimed"), its end fixed from then.
+		plusGrant: v.optional(
+			v.union(
+				v.object({
+					attempts: v.number(),
+					endsAt: v.number(),
+					/** When the current try is due: a claim restarts a try long overdue. */
+					nextTryAt: v.number(),
+					state: v.union(
+						v.literal("trying"),
+						v.literal("granted"),
+						v.literal("stopped")
+					),
+				}),
+				v.object({
+					// A month that ran and failed every try keeps its end, so a
+					// grant RevenueCat applied after all isn't granted again.
+					endsAt: v.optional(v.number()),
+					state: v.literal("waiting"),
+				})
+			)
+		),
 		productId: v.string(),
 		// Who recorded it: RevenueCat's webhook, or the giver's app right
 		// after the purchase. Not "claim": that is the recipient's word.
@@ -1646,7 +1677,23 @@ export default defineSchema({
 		.index("by_code", ["code"])
 		.index("by_transactionId", ["transactionId"])
 		.index("by_giverProfileId", ["giverProfileId"])
-		.index("by_claimerProfileId", ["claimerProfileId"]),
+		// Erasure reads every gift a profile claimed, credits too, in creation order.
+		// eslint-disable-next-line @convex-dev/no-duplicate-indexes
+		.index("by_claimerProfileId", ["claimerProfileId"])
+		// The hourly sweep's waiting months (#1029).
+		.index("by_plusGrantState", ["plusGrant.state"])
+		// One claimer's Plus months in one state, by end: what runs, what waits.
+		.index("by_claimer_and_plusGrant", [
+			"claimerProfileId",
+			"plusGrant.state",
+			"plusGrant.endsAt",
+		])
+		// One claimer's waiting months in claim order (#1029), read a few at a time.
+		.index("by_claimer_and_plusGrant_claimedAt", [
+			"claimerProfileId",
+			"plusGrant.state",
+			"claimedAt",
+		]),
 
 	// Which source image a processed WebP was made from, noted by import
 	// compare (convex/imports/imageSources.ts). The browser's encoder makes
@@ -2858,6 +2905,9 @@ export default defineSchema({
 			dailyQuote: v.optional(dailyQuoteSettingValidator),
 			enabled: v.boolean(),
 			gentleReturn: v.boolean(), // "It's been a while..."
+			// The giver's push when their gift is claimed (#1032). Optional;
+			// absent means on, like `letters`.
+			gifts: v.optional(v.boolean()),
 			// Letter pushes: one reached you, yours was received or acknowledged.
 			// Optional; absent means on, like `chat`.
 			letters: v.optional(v.boolean()),

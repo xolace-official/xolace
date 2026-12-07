@@ -176,6 +176,10 @@ const updateArgs = {
 			dailyQuote: v.optional(dailyQuoteSettingValidator),
 			enabled: v.boolean(),
 			gentleReturn: v.boolean(),
+			// The giver's gift-claimed push (#1032, absent = on): accepted so an
+			// echo of `get` stays legal, merged like `letters`; its switch is
+			// `gifts.settings.setPush`.
+			gifts: v.optional(v.boolean()),
 			// The letters push (absent = on). Merged like the flags above; the
 			// letters screen's own switch is `letters.settings.setPush`.
 			letters: v.optional(v.boolean()),

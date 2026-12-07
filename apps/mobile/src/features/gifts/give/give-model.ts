@@ -16,19 +16,27 @@ const GIFTS_OFFERING = "gifts";
 /** A gift as the server lists it for its giver (`gifts.give.given`). */
 export type GivenGift = FunctionReturnType<typeof api.gifts.give.given>[number];
 
-/** A credit gift for sale: its credits and the store's localized price. */
-export type GiftOffer = {
-	id: string;
-	credits: number;
-	price: string;
-	pkg: PurchasesPackage;
-};
+/**
+ * A gift for sale, credits or a month of Xolace+ (#1028), with the store's
+ * localized price.
+ */
+export type GiftOffer = GiftShown & { pkg: PurchasesPackage };
+
+/** A gift for sale as the screen shows it, without the store's package. */
+type GiftShown = { id: string; price: string } & (
+	| { kind: "credits"; credits: number }
+	| { kind: "plus_month" }
+);
+
+/** Credit gifts smallest first, then the month of Xolace+. */
+const order = (offer: GiftShown) =>
+	offer.kind === "credits" ? offer.credits : Number.POSITIVE_INFINITY;
 
 /**
- * The credit gifts the `gifts` offering sells, smallest first. Empty until
- * that offering exists: the section then doesn't show. Only the server's
- * catalogue is offered (`GIFT_PRODUCTS`), so nothing it wouldn't record can
- * be bought.
+ * The gifts the `gifts` offering sells: credits smallest first, then a
+ * month of Xolace+. Empty until that offering exists: the section then
+ * doesn't show. Only the server's catalogue is offered (`GIFT_PRODUCTS`),
+ * so nothing it wouldn't record can be bought.
  */
 export function giftOffersFrom(
 	offerings: PurchasesOfferings | null
@@ -38,24 +46,19 @@ export function giftOffersFrom(
 		.flatMap((pkg) => {
 			const id = pkg.product.identifier;
 			const product = giftProductOf(id);
-			return product?.kind === "credits"
-				? [
-						{
-							credits: product.credits,
-							id,
-							pkg,
-							price: pkg.product.priceString,
-						},
-					]
+			return product
+				? [{ ...product, id, pkg, price: pkg.product.priceString }]
 				: [];
 		})
-		.sort((a, b) => a.credits - b.credits);
+		.sort((a, b) => order(a) - order(b));
 }
 
 export type OffersView = {
 	offers: readonly { id: string; title: string; line: string; price: string }[];
 	/** A purchase under way: no gift can be bought. */
 	busy: boolean;
+	/** Names the month of Xolace+ only while one is for sale. */
+	footnote: string;
 };
 
 /**
@@ -66,7 +69,7 @@ export type OffersView = {
  * when none is for sale.
  */
 export function offersView(
-	offers: readonly Omit<GiftOffer, "pkg">[],
+	offers: readonly GiftShown[],
 	purchase: GiftPurchase,
 	checking: string | null = null,
 	signing = false
@@ -76,7 +79,7 @@ export function offersView(
 	}
 	const buying = (id: string) =>
 		purchase.step === "buying" && purchase.productId === id;
-	const priceOf = (o: Omit<GiftOffer, "pkg">) => {
+	const priceOf = (o: GiftShown) => {
 		if (checking === o.id) {
 			return C.sign.checking;
 		}
@@ -84,11 +87,17 @@ export function offersView(
 	};
 	return {
 		busy: isBusy(purchase) || checking !== null || signing,
+		footnote: offers.some((o) => o.kind === "plus_month")
+			? C.offers.footnotePlusMonth
+			: C.offers.footnote,
 		offers: offers.map((o) => ({
 			id: o.id,
-			line: C.offers.line(o.credits),
+			line:
+				o.kind === "credits"
+					? C.offers.line(o.credits)
+					: C.offers.plusMonthLine,
 			price: priceOf(o),
-			title: C.what.credits(o.credits),
+			title: giftTitle(o),
 		})),
 	};
 }

@@ -2,7 +2,9 @@ import { ScrollView } from "react-native";
 import type { DevState } from "@/dev/dev-state";
 import type { Reach } from "@/lib/connection/connection-model";
 import { ClaimProvider } from "../claim-data";
-import { type ClaimStep, claimView } from "../claim-model";
+import { claimView } from "../claim-model";
+import type { ClaimStep } from "../claim-step";
+import { GiftCodeSheet } from "../enter/gift-code-sheet";
 import { ClaimSheet } from "../sheet/claim-sheet";
 
 const GIFT = { credits: 1200, kind: "credits" } as const;
@@ -41,6 +43,7 @@ const FOUND: ClaimStep = { gift: GIFT, step: "found" };
 const CLAIMED: ClaimStep = { gift: GIFT, step: "claimed" };
 const FOUND_SIGNED: ClaimStep = { gift: SIGNED, step: "found" };
 const refused = (code: string): ClaimStep => ({ code, step: "refused" });
+const PLUS = { kind: "plus_month" } as const;
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -61,6 +64,44 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureClaim step={CLAIMED} />,
 		title: "Claim a gift, claimed",
+	},
+	{
+		id: "claim-plus-found",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "found" }} />,
+		title: "Claim a month of Xolace+, before claiming",
+	},
+	{
+		id: "claim-plus-starting",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "starting" }} />,
+		title: "Claim a month of Xolace+, starting",
+	},
+	{
+		id: "claim-plus-stalled",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "stalled" }} />,
+		title: "Claim a month of Xolace+, didn't start",
+	},
+	{
+		id: "claim-plus-claimed",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "claimed" }} />,
+		title: "Claim a month of Xolace+, claimed",
+	},
+	{
+		id: "claim-plus-waits",
+		options: OPTIONS,
+		Screen: () => (
+			<FixtureClaim step={{ gift: PLUS, step: "found", waits: true }} />
+		),
+		title: "Claim a month of Xolace+ while having Xolace+",
+	},
+	{
+		id: "claim-plus-waiting",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "waiting" }} />,
+		title: "Claim a month of Xolace+, waiting",
 	},
 	{
 		id: "claim-unknown",
@@ -85,5 +126,25 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureClaim reach="offline" step={{ step: "looking" }} />,
 		title: "Claim a gift while offline",
+	},
+	{
+		id: "gift-code-signed-out",
+		options: OPTIONS,
+		Screen: () => (
+			<GiftCodeSheet keep onClose={() => undefined} onCode={() => undefined} />
+		),
+		title: "Have a gift code? from sign-in (type a code to see it saved)",
+	},
+	{
+		id: "gift-code-after-onboarding",
+		options: OPTIONS,
+		Screen: () => (
+			<GiftCodeSheet
+				keep={false}
+				onClose={() => undefined}
+				onCode={() => undefined}
+			/>
+		),
+		title: "Have a gift code? once after onboarding",
 	},
 ];

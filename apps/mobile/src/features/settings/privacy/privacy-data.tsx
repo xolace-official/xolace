@@ -2,7 +2,7 @@ import { createContext, type ReactNode, use } from "react";
 import type { Retention, SheetKind } from "@/features/settings/privacy/copy";
 import type { PastRetention } from "@/features/settings/privacy/privacy-model";
 import { usePrivacy } from "@/features/settings/privacy/use-privacy";
-import type { ComposedSwitch } from "@/features/settings/settings-switch-row";
+import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 
 export type Privacy = {
 	state: {

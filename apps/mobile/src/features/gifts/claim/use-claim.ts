@@ -1,11 +1,13 @@
 import { api } from "@xolace/backend/api";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { useRevenueCat } from "@/features/purchases/revenuecat-context";
 import { useReach } from "@/lib/connection/use-connection";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import type { Claim } from "./claim-data";
-import { type ClaimStep, claimView, stepOf } from "./claim-model";
+import { claimView } from "./claim-model";
+import { type ClaimStep, plusMonthStep, stepOf } from "./claim-step";
 
 /**
  * The claim sheet for one code (#1025): looks the gift up once Xolace can
@@ -14,6 +16,11 @@ import { type ClaimStep, claimView, stepOf } from "./claim-model";
  * again only on "Try again"). The sheet says itself when claiming needs a
  * connection, so the root banner steps aside. The server tells PostHog
  * about claims and refusals itself (`convex/gifts/analytics.ts`).
+ *
+ * A month of Xolace+ starts after the claim, once RevenueCat grants it
+ * (#1028): the sheet watches how that goes, then reads the customer from
+ * RevenueCat again so the app sees Plus without waiting. It reads it again
+ * too when it opens on a month already started.
  */
 export function useClaim(code: string): Claim {
 	const router = useRouter();
@@ -21,7 +28,23 @@ export function useClaim(code: string): Claim {
 	useClaimOfflineMessage();
 	const preview = useMutation(api.gifts.claim.preview);
 	const claimGift = useMutation(api.gifts.claim.claim);
-	const [step, setStep] = useState<ClaimStep>({ step: "looking" });
+	const { refreshCustomerInfo } = useRevenueCat();
+	const [answered, setAnswered] = useState<ClaimStep>({ step: "looking" });
+	const plusMonth = useQuery(
+		api.gifts.claim.plusMonth,
+		answered.step === "starting" ? { code } : "skip"
+	);
+	const step = plusMonthStep(answered, plusMonth);
+	// A month of Xolace+ shown as theirs, whether it started while the sheet
+	// watched or before it opened (claimed, then the sheet closed and opened
+	// again): the app's Plus comes from RevenueCat. Never a waiting month.
+	const started = step.step === "claimed" && step.gift.kind === "plus_month";
+
+	useEffect(() => {
+		if (started) {
+			refreshCustomerInfo().catch(() => undefined);
+		}
+	}, [started, refreshCustomerInfo]);
 	/** Each lookup ("Try again" starts the next); the newest one's answer counts. */
 	const [attempt, setAttempt] = useState(0);
 	const asked = useRef(-1);
@@ -38,11 +61,11 @@ export function useClaim(code: string): Claim {
 			try {
 				const outcome = await preview({ code });
 				if (asked.current === attempt) {
-					setStep(stepOf(outcome));
+					setAnswered(stepOf(outcome));
 				}
 			} catch {
 				if (asked.current === attempt) {
-					setStep({ step: "failed" });
+					setAnswered({ step: "failed" });
 				}
 			}
 		};
@@ -50,14 +73,21 @@ export function useClaim(code: string): Claim {
 	}, [looking, attempt, code, preview]);
 
 	async function claim() {
-		if (step.step !== "found" || reach !== "reachable") {
+		if (
+			!(step.step === "found" || step.step === "stalled") ||
+			reach !== "reachable"
+		) {
 			return;
 		}
-		setStep({ gift: step.gift, step: "claiming" });
+		setAnswered({
+			gift: step.gift,
+			step: "claiming",
+			...(step.step === "found" && step.waits && { waits: true }),
+		});
 		try {
-			setStep(stepOf(await claimGift({ code })));
+			setAnswered(stepOf(await claimGift({ code })));
 		} catch {
-			setStep({ step: "failed" });
+			setAnswered({ step: "failed" });
 		}
 	}
 
@@ -70,7 +100,7 @@ export function useClaim(code: string): Claim {
 			close: () => router.back(),
 			retry: () => {
 				setAttempt((made) => made + 1);
-				setStep({ step: "looking" });
+				setAnswered({ step: "looking" });
 			},
 		},
 		state: { view: claimView(step, reach) },

@@ -20,6 +20,15 @@ const isProd = CONVEX_ENV === "production";
 
 const crons = cronJobs();
 
+// Gifted Plus months waiting for Plus that ran out (#1029): RevenueCat's
+// webhook for that lands too late to fire the deactivated hook.
+crons.interval(
+	"start waiting gifted Plus months",
+	isProd ? { hours: 1 } : { hours: 12 },
+	internal.gifts.plusMonth.sweepWaiting,
+	{}
+);
+
 // Check for abandoned sessions
 crons.interval(
 	"check abandoned sessions",

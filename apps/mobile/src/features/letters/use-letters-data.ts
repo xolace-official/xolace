@@ -47,10 +47,6 @@ export function useReceivedLetter(
 	return useQuery(api.letters.received.get, { id });
 }
 
-export function useLettersPush(): boolean | undefined {
-	return useQuery(api.letters.settings.getPush);
-}
-
 export type LettersCalls = {
 	send: (draft: Draft) => Promise<SendOutcome>;
 	withdraw: (id: string) => Promise<"ok" | "received">;
@@ -62,7 +58,6 @@ export type LettersCalls = {
 	hide: (id: string) => Promise<void>;
 	unhide: (id: string) => Promise<void>;
 	report: (id: string, reason: ReportReason) => Promise<void>;
-	setPush: (on: boolean) => Promise<void>;
 	lateRiskShown: (shown: LateRisk) => Promise<void>;
 };
 
@@ -83,7 +78,6 @@ export function useLettersCalls(): LettersCalls {
 	const hide = useMutation(api.letters.received.hide);
 	const unhide = useMutation(api.letters.received.unhide);
 	const report = useMutation(api.letters.received.report);
-	const setPush = useMutation(api.letters.settings.setPush);
 	const lateRiskShown = useMutation(api.letters.status.lateRiskShown);
 
 	const answer = async (optIn: Exclude<OptIn, "unset">): Promise<void> => {
@@ -130,7 +124,6 @@ export function useLettersCalls(): LettersCalls {
 			}
 		},
 		setOptIn: answer,
-		setPush: (on) => setPush({ on }).then(() => undefined),
 		unhide: (id) =>
 			unhide({ id: letterId(id) }).then(() => undefined, unlessGone),
 		withdraw: (id) => withdraw({ id: letterId(id) }),

@@ -67,6 +67,12 @@ type RevenueCatContextType = {
 	buyGift: (pkg: PurchasesPackage) => Promise<PackPurchaseResult>;
 	restorePurchases: () => Promise<boolean>;
 	refreshOfferings: () => Promise<boolean>;
+	/**
+	 * Reads the customer from RevenueCat again, past the SDK's cache: for
+	 * Plus the server granted (a claimed month of Plus, #1028), which no
+	 * store purchase on this device announces.
+	 */
+	refreshCustomerInfo: () => Promise<void>;
 };
 
 const RevenueCatContext = createContext<RevenueCatContextType>({
@@ -77,6 +83,7 @@ const RevenueCatContext = createContext<RevenueCatContextType>({
 	isProUser: false,
 	offerings: null,
 	purchase: () => Promise.resolve(false),
+	refreshCustomerInfo: () => Promise.resolve(),
 	refreshOfferings: () => Promise.resolve(false),
 	restorePurchases: () => Promise.resolve(false),
 });
@@ -285,6 +292,15 @@ export function RevenueCatProvider({
 		}
 	}, []);
 
+	const refreshCustomerInfo = useCallback(async (): Promise<void> => {
+		try {
+			await Purchases.invalidateCustomerInfoCache();
+			setCustomerInfo(await Purchases.getCustomerInfo());
+		} catch (error) {
+			console.error("[RevenueCat] customer refresh failed:", error);
+		}
+	}, []);
+
 	const restorePurchases = useCallback(async (): Promise<boolean> => {
 		try {
 			const info = await Purchases.restorePurchases();
@@ -316,6 +332,7 @@ export function RevenueCatProvider({
 			isProUser,
 			offerings,
 			purchase,
+			refreshCustomerInfo,
 			refreshOfferings,
 			restorePurchases,
 		}),
@@ -327,6 +344,7 @@ export function RevenueCatProvider({
 			isProUser,
 			isLoading,
 			purchase,
+			refreshCustomerInfo,
 			restorePurchases,
 			refreshOfferings,
 		]

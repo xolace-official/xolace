@@ -21,6 +21,7 @@ import {
 	query,
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { featurePushGate } from "../lib/notificationPrefs";
 import { NUDGE_NOTIFICATION_SOUND } from "../lib/notificationSounds";
 import { sendPushToProfile } from "../lib/pushNotifications";
 import type { PieceNoticeType } from "../lib/shared";
@@ -67,40 +68,6 @@ function pushFor(piece: Doc<"pieces">) {
 	return null;
 }
 
-async function activeAccount(
-	ctx: MutationCtx,
-	emotionalProfileId: Id<"emotional_profiles">
-): Promise<boolean> {
-	const user = await ctx.db
-		.query("users")
-		.withIndex("by_emotional_profile", (q) =>
-			q.eq("emotionalProfileId", emotionalProfileId)
-		)
-		.unique();
-	return user?.accountStatus === "active";
-}
-
-/**
- * Which of the maker's switches stops a pieces push, or null when it may go
- * through: main on, Pieces not off.
- */
-async function piecesPushOff(
-	ctx: MutationCtx,
-	emotionalProfileId: Id<"emotional_profiles">
-): Promise<"notifications_off" | "pieces_off" | null> {
-	const preferences = await ctx.db
-		.query("preferences")
-		.withIndex("by_profile", (q) =>
-			q.eq("emotionalProfileId", emotionalProfileId)
-		)
-		.unique();
-	const notifications = preferences?.notifications;
-	if (!notifications?.enabled) {
-		return "notifications_off";
-	}
-	return notifications.pieces === false ? "pieces_off" : null;
-}
-
 /**
  * Scheduled with `runAfter(0)` when a piece settles, so a push that fails
  * never rolls the piece back. Re-reads the piece: one deleted since says
@@ -115,16 +82,17 @@ export const push = internalMutation({
 			return null;
 		}
 		const to = piece.emotionalProfileId;
+		const gate = await featurePushGate(ctx, to, "pieces");
 		// An account on its way out is no one to tell, or to measure.
-		if (!(await activeAccount(ctx, to))) {
+		if (!gate.open && gate.why === "account_inactive") {
 			return null;
 		}
 		const outcome = piece.state === "ready" ? "ready" : "failed";
-		const off = await piecesPushOff(ctx, to);
-		if (off) {
+		if (!gate.open) {
 			await capturePiece(ctx, "piece_notice_sent", to, {
 				outcome,
-				suppressed: off,
+				suppressed:
+					gate.why === "notifications_off" ? "notifications_off" : "pieces_off",
 			});
 			return null;
 		}

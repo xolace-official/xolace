@@ -108,6 +108,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "giftCancelled": "gift_cancelled",
 			    "giftCodeUnknown": "gift_code_unknown",
 			    "giftOwn": "gift_own",
+			    "giftPlusActive": "gift_plus_active",
 			    "giftSignatureTooLong": "gift_signature_too_long",
 			    "invalidPieceTitle": "invalid_piece_title",
 			    "rateLimited": "rate_limited",
@@ -136,6 +137,9 @@ describe("lib/shared, the values every client bundles", () => {
 			    "xolace_gift_credits_3600": {
 			      "credits": 3600,
 			      "kind": "credits",
+			    },
+			    "xolace_gift_plus_month": {
+			      "kind": "plus_month",
 			    },
 			  },
 			  "GOODWILL_MAX_CREDITS": 3600,

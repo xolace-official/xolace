@@ -48,12 +48,47 @@ describe("the gifts for sale", () => {
 				pkg("xolace_gift_unknown", "$1.00"),
 			])
 		);
-		expect(
-			offers.map(({ id, credits, price }) => ({ credits, id, price }))
-		).toEqual([
-			{ credits: 240, id: "xolace_gift_credits_240", price: "$2.99" },
-			{ credits: 3600, id: "xolace_gift_credits_3600", price: "$24.99" },
+		expect(offers.map(({ pkg: _, ...offer }) => offer)).toEqual([
+			{
+				credits: 240,
+				id: "xolace_gift_credits_240",
+				kind: "credits",
+				price: "$2.99",
+			},
+			{
+				credits: 3600,
+				id: "xolace_gift_credits_3600",
+				kind: "credits",
+				price: "$24.99",
+			},
 		]);
+	});
+
+	it("offers a month of Xolace+ after the credit gifts (#1028)", () => {
+		const offers = giftOffersFrom(
+			offerings([
+				pkg("xolace_gift_plus_month", "$7.99"),
+				pkg("xolace_gift_credits_240", "$2.99"),
+			])
+		);
+		expect(offers.map(({ pkg: _, ...offer }) => offer)).toEqual([
+			{
+				credits: 240,
+				id: "xolace_gift_credits_240",
+				kind: "credits",
+				price: "$2.99",
+			},
+			{ id: "xolace_gift_plus_month", kind: "plus_month", price: "$7.99" },
+		]);
+		expect(offersView(offers, { step: "idle" })?.offers[1]).toEqual({
+			id: "xolace_gift_plus_month",
+			line: "Starts when they claim it",
+			price: "$7.99",
+			title: "A month of Xolace+",
+		});
+		expect(offersView(offers, { step: "idle" })?.footnote).toBe(
+			"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it, or once the Xolace+ they have ends. What you hold doesn't change."
+		);
 	});
 
 	it("offers nothing until the gifts offering exists", () => {
@@ -67,8 +102,18 @@ describe("the gifts for sale", () => {
 
 	it("names each size with what it buys, and marks the one being bought", () => {
 		const offers = [
-			{ credits: 240, id: "xolace_gift_credits_240", price: "$2.99" },
-			{ credits: 1200, id: "xolace_gift_credits_1200", price: "$9.99" },
+			{
+				credits: 240,
+				id: "xolace_gift_credits_240",
+				kind: "credits" as const,
+				price: "$2.99",
+			},
+			{
+				credits: 1200,
+				id: "xolace_gift_credits_1200",
+				kind: "credits" as const,
+				price: "$9.99",
+			},
 		];
 		const buying: GiftPurchase = {
 			known: [],
@@ -77,6 +122,9 @@ describe("the gifts for sale", () => {
 		};
 		expect(offersView(offers, buying)).toEqual({
 			busy: true,
+			// No month of Xolace+ for sale: the footnote doesn't name one.
+			footnote:
+				"Credits arrive as purchased credits, which never expire. What you hold doesn't change.",
 			offers: [
 				{
 					id: "xolace_gift_credits_240",
@@ -185,7 +233,12 @@ describe("Gifts you've given", () => {
 
 describe("signing a gift before buying it (#1026)", () => {
 	const offers = [
-		{ credits: 240, id: "xolace_gift_credits_240", price: "$2.99" },
+		{
+			credits: 240,
+			id: "xolace_gift_credits_240",
+			kind: "credits" as const,
+			price: "$2.99",
+		},
 	];
 
 	it("says the note is being checked on the size tapped, and buys nothing else meanwhile", () => {

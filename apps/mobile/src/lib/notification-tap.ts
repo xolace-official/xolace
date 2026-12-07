@@ -68,6 +68,10 @@ export type TapNavigation =
 				| "/(protected)/achievements"
 				| "/(protected)/letters"
 				| {
+						pathname: "/settings/gifts";
+						params: { show: "given"; t: string };
+				  }
+				| {
 						pathname: "/pieces/compose";
 						params: PieceNoticeParams;
 				  };
@@ -102,6 +106,9 @@ const LETTER_SENT_TYPES: ReadonlySet<unknown> = new Set([
 	"letter_received",
 	"letter_acknowledged",
 ]);
+
+/** The giver's gift was claimed (#1032): opens "Gifts you've given". */
+const GIFT_CLAIMED = "gift_claimed";
 
 const REFLECT = "/reflect";
 
@@ -152,6 +159,16 @@ export function notificationTapPlan(
 		}
 	} else if (LETTER_SENT_TYPES.has(data?.type)) {
 		plan.navigation = { action: "navigate", href: "/(protected)/letters" };
+	} else if (data?.type === GIFT_CLAIMED) {
+		// Give a gift, scrolled to "Gifts you've given", where it says Claimed.
+		// `t` is new on each tap, so a screen already open follows again.
+		plan.navigation = {
+			action: "navigate",
+			href: {
+				params: { show: "given", t: String(tappedAt) },
+				pathname: "/settings/gifts",
+			},
+		};
 	} else if (isPieceNotice(data)) {
 		// The thread, with the piece at the top (#1005); nothing plays by itself.
 		const piece = typeof data?.pieceId === "string" ? data.pieceId : "";

@@ -1,6 +1,7 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import type { PurchasesPackage } from "react-native-purchases";
@@ -155,6 +156,7 @@ export function usePaywallScreen({
 		actions: {
 			buy,
 			dismiss,
+			giveGift: () => router.push("/settings/gifts"),
 			restore: restorePurchases,
 			retry,
 			select: setSelected,

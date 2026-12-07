@@ -53,6 +53,7 @@ function useFixtureSheets(
 	return {
 		actions: {
 			buyPack: () => Promise.resolve(),
+			giveGift: () => undefined,
 			openPlus: () => undefined,
 			setDirectness,
 			setPace,

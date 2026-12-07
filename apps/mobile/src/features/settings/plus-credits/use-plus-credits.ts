@@ -41,6 +41,8 @@ export function usePlusCredits(): PlusCredits {
 	const credits = useCredits();
 	const sale = usePackSale();
 	const activity = useQuery(api.credits.activity.mine, {});
+	// Gifted months of Xolace+ waiting for this one to end (#1029).
+	const waiting = useQuery(api.gifts.plusMonth.waiting, {});
 	const restoring = useSingleFlight();
 	const entitlement = activePlus(customerInfo);
 	// A plan no offering sells any more is priced from the store itself.
@@ -80,7 +82,7 @@ export function usePlusCredits(): PlusCredits {
 			activity: activityView(activity),
 			balance: balanceView(credits),
 			packs: packsView(sale.packs, sale.purchase),
-			plan: planView(status, plan),
+			plan: planView(status, plan, waiting?.length ?? 0),
 			restoring: restoring.busy,
 		},
 	};

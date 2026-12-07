@@ -10,6 +10,8 @@ export type PaywallValue = {
 	actions: {
 		buy: () => void;
 		dismiss: () => void;
+		/** "Gift Plus to someone": opens the give screen over the paywall (#1028). */
+		giveGift: () => void;
 		restore: () => Promise<unknown>;
 		retry: () => void;
 		select: (plan: PlanId) => void;

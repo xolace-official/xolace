@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type ClaimStep, claimView, enteredCode } from "./claim-model";
+import { claimView, enteredCode } from "./claim-model";
+import { type ClaimStep, plusMonthStep, stepOf } from "./claim-step";
 
 const CREDITS = { credits: 240, kind: "credits" } as const;
+const PLUS = { kind: "plus_month" } as const;
 
 describe("a code as typed (#1025)", () => {
 	it("takes any case, spacing or dash", () => {
@@ -125,5 +127,74 @@ describe("a signed gift on the claim sheet (#1026)", () => {
 	it("shows no note for a gift without one", () => {
 		expect(view({ gift: CREDITS, step: "found" }).note).toBeNull();
 		expect(view({ code: "gift_own", step: "refused" }).note).toBeNull();
+	});
+});
+
+describe("claiming a month of Xolace+ (#1028)", () => {
+	const starting: ClaimStep = { gift: PLUS, step: "starting" };
+
+	it("waits while Xolace+ starts, its button busy", () => {
+		expect(
+			stepOf({ claimed: false, gift: PLUS, ok: true, starting: true })
+		).toEqual(starting);
+		expect(view(starting)).toMatchObject({
+			busy: true,
+			line: "Starting your month of Xolace+…",
+			primary: { action: "claim", label: "Claim gift" },
+			title: "A month of Xolace+",
+		});
+	});
+
+	it("is theirs once it has started, and offers to try again if it didn't", () => {
+		expect(plusMonthStep(starting, "starting")).toEqual(starting);
+		expect(plusMonthStep(starting, undefined)).toEqual(starting);
+		expect(plusMonthStep(starting, "started")).toEqual({
+			gift: PLUS,
+			step: "claimed",
+		});
+		expect(view({ gift: PLUS, step: "claimed" })).toMatchObject({
+			line: "It lasts one calendar month from the day it started.",
+			title: "Your month of Xolace+ is yours",
+		});
+		const stalled = plusMonthStep(starting, "not_started");
+		expect(stalled).toEqual({ gift: PLUS, step: "stalled" });
+		expect(view(stalled)).toMatchObject({
+			primary: { action: "claim", label: "Try again" },
+			title: "Xolace+ didn't start yet",
+		});
+		// Only a month being started moves on.
+		const found: ClaimStep = { gift: PLUS, step: "found" };
+		expect(plusMonthStep(found, "started")).toBe(found);
+	});
+});
+
+describe("a month of Xolace+ for someone who has it (#1029)", () => {
+	it("says before claiming that it will wait for their Xolace+ to end", () => {
+		const found = stepOf({
+			claimed: false,
+			gift: PLUS,
+			ok: true,
+			waiting: true,
+		});
+		expect(found).toEqual({ gift: PLUS, step: "found", waits: true });
+		expect(view(found)).toMatchObject({
+			line: "Someone gave you a month of Xolace+. It starts once the Xolace+ you have now ends, so none of it is lost.",
+			primary: { action: "claim", label: "Claim gift" },
+		});
+	});
+
+	it("says it's theirs and waiting once claimed", () => {
+		const waiting = stepOf({
+			claimed: true,
+			gift: PLUS,
+			ok: true,
+			waiting: true,
+		});
+		expect(waiting).toEqual({ gift: PLUS, step: "waiting" });
+		expect(view(waiting)).toMatchObject({
+			line: "It starts once the Xolace+ you have now ends. Plus & credits shows it waiting.",
+			primary: { action: "close", label: "Done" },
+			title: "Your month of Xolace+ is waiting",
+		});
 	});
 });

@@ -22,6 +22,7 @@ describe("the More talk time sheet (#967)", () => {
 		expect(moreTalkTime({ packs: [], plus: "free", purchase: IDLE })).toEqual({
 			busy: false,
 			done: "Not now",
+			giftLink: null,
 			offers: [PLUS_OFFER],
 			status: null,
 			sub: "You're out of talk time for now. Your free minutes refill on the 1st.",
@@ -240,5 +241,34 @@ describe("opened from a piece short of credits (#1002)", () => {
 		expect(slow.status?.line).toBe(
 			"Your credits are on their way. They can take a few minutes to show up."
 		);
+	});
+});
+
+describe("buying a pack for someone else (#1028)", () => {
+	it("links to giving a gift whenever packs are for sale, for free and Plus users alike", () => {
+		for (const plus of ["free", "plus"] as const) {
+			const sheet = moreTalkTime({ packs: PACKS, plus, purchase: IDLE });
+			expect(sheet.giftLink).toBe("Buy for someone else");
+		}
+	});
+
+	it("has no link with no packs for sale, while Plus loads, or once a pack is bought", () => {
+		expect(
+			moreTalkTime({ packs: [], plus: "free", purchase: IDLE }).giftLink
+		).toBeNull();
+		expect(
+			moreTalkTime({ packs: PACKS, plus: "loading", purchase: IDLE }).giftLink
+		).toBeNull();
+		expect(
+			moreTalkTime({
+				packs: PACKS,
+				plus: "plus",
+				purchase: {
+					packId: "xolace_credits_240",
+					step: "processing",
+					target: 300,
+				},
+			}).giftLink
+		).toBeNull();
 	});
 });

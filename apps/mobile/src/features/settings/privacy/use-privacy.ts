@@ -15,8 +15,8 @@ import {
 	type PastRetention,
 	retentionPick,
 } from "@/features/settings/privacy/privacy-model";
-import type { ComposedSwitch } from "@/features/settings/settings-switch-row";
 import { saveFailed } from "@/features/settings/use-save-failed";
+import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 export function usePrivacy(letters: ComposedSwitch): Privacy {
