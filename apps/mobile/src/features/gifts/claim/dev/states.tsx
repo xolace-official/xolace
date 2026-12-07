@@ -1,3 +1,4 @@
+import { ScrollView } from "react-native";
 import type { DevState } from "@/dev/dev-state";
 import type { Reach } from "@/lib/connection/connection-model";
 import { ClaimProvider } from "../claim-data";
@@ -23,7 +24,10 @@ function FixtureClaim({
 		<ClaimProvider
 			value={{ actions: NOTHING, state: { view: claimView(step, reach) } }}
 		>
-			<ClaimSheet />
+			{/* The real sheet has no header; here it sits under the dev stack's. */}
+			<ScrollView contentInsetAdjustmentBehavior="automatic">
+				<ClaimSheet />
+			</ScrollView>
 		</ClaimProvider>
 	);
 }
