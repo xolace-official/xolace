@@ -85,6 +85,11 @@ export function patternCategory(text: string): FixableCategory | null {
  * risk always routes at the higher of the engine's level and the uncut one, so
  * a cut never lowers crisis to elevated.
  *
+ * `refused`: the fixable categories this caller turns words back for, every
+ * one when absent (a letter). A gift's note refuses fewer (#1026). The first
+ * refused one flagged decides, and a category not refused never stands in for
+ * a pass: the check still has to finish (unavailable otherwise).
+ *
  * A past mention moderation flags (owner, 19 Nov 2026): an elevated verdict
  * passes on, as if the engine said none, only when all four hold: it is
  * elevated, never crisis; the floor cut a mention and what's left raises
@@ -99,8 +104,10 @@ export function decideLetterCheck(input: {
 	discounted: TalkPeak | null;
 	/** The letters floor's peak of what's left after the cut. */
 	remainder: TalkPeak | null;
+	/** The fixable categories refused; every one when absent. */
+	refused?: readonly FixableCategory[];
 }): LetterCheck {
-	const { safety, verdict, pattern, discounted, remainder } = input;
+	const { safety, verdict, pattern, discounted, remainder, refused } = input;
 	const confirmedPast = verdict?.crisisMention === "past_or_others";
 	const engineRisk = safety.level === "elevated" || safety.level === "crisis";
 	const pastMentionFlagged =
@@ -132,7 +139,12 @@ export function decideLetterCheck(input: {
 	) {
 		return { kind: "lang", language: verdict.language };
 	}
-	const fixable = pattern ?? verdict?.fixable ?? null;
+	const flagged =
+		verdict?.flagged ?? (verdict?.fixable ? [verdict.fixable] : []);
+	const fixable = [pattern, ...flagged].find(
+		(c): c is FixableCategory =>
+			c !== null && (refused === undefined || refused.includes(c))
+	);
 	if (fixable) {
 		return { category: fixable, kind: "fixable" };
 	}
@@ -156,7 +168,8 @@ const SAFETY_THREW: WordsVerdict = {
  */
 export async function checkLetterText(
 	text: string,
-	deps: LetterCheckDeps
+	deps: LetterCheckDeps,
+	refused?: readonly FixableCategory[]
 ): Promise<LetterCheck> {
 	const pattern = patternCategory(text);
 	const [safety, verdict] = await Promise.all([
@@ -169,5 +182,6 @@ export async function checkLetterText(
 		remainder: letterPhrasePeak(text),
 		safety,
 		verdict,
+		...(refused && { refused }),
 	});
 }

@@ -70,7 +70,16 @@ describe("buying a gift", () => {
 			{ type: "timeout" }
 		);
 		expect(late.step).toBe("on-its-way");
-		expect(isBusy(late)).toBe(false);
+		// Still unrecorded: a second purchase would take this one's gift.
+		expect(isBusy(late)).toBe(true);
+		expect(
+			run(late, {
+				known: [],
+				productId: GIFT,
+				signature: { note: "For Kwame" },
+				type: "buy",
+			})
+		).toBe(late);
 		expect(isWaiting(late)).toBe(true);
 		expect(run(late, { gifts: [fresh], type: "given" })).toEqual({
 			giftId: "g_new",

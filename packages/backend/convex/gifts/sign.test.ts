@@ -165,6 +165,51 @@ describe("checking a name and note before payment (#1026)", () => {
 		});
 	});
 
+	it("refuses a category a gift refuses even when one it allows was flagged first", async () => {
+		const user = await asNewUser();
+		check.verdict = {
+			...PASSES,
+			fixable: "identifying",
+			flagged: ["identifying", "medical"],
+		};
+
+		expect(await checkSignature(user, { note: NOTE })).toMatchObject({
+			ok: false,
+			reason: "medical",
+		});
+	});
+
+	it("never lets a category a gift allows pass a check moderation couldn't finish", async () => {
+		const user = await asNewUser();
+		check.verdict = { ...PASSES, fixable: "off_topic", flagged: ["off_topic"] };
+		check.safety = { ...check.safety, moderationUnavailable: true };
+
+		expect(await checkSignature(user, { note: NOTE })).toMatchObject({
+			ok: false,
+			reason: "unavailable",
+		});
+	});
+
+	it("keeps no passed check for a giver whose account began going while the model ran", async () => {
+		const user = await asNewUser();
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, {
+				erasedAt: Date.now(),
+			})
+		);
+
+		await user.root.mutation(internal.gifts.sign.passed, {
+			hash: "late",
+			profileId: user.profileId,
+		});
+
+		expect(
+			await user.root.run((ctx) =>
+				ctx.db.query("gift_signature_checks").collect()
+			)
+		).toEqual([]);
+	});
+
 	it("refuses words that read as a crisis, and raises care, never storing them", async () => {
 		const user = await asNewUser();
 		check.safety = { level: "crisis", resources: [], unavailable: false };

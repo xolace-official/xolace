@@ -107,7 +107,9 @@ function signatureRefusal(check: LetterCheck): SignatureRefusal | null {
 		case "unavailable":
 			return "unavailable";
 		case "fixable":
-			return isRefusedFixable(check.category) ? check.category : null;
+			// The check returns only refused categories (`REFUSED_FIXABLE`
+			// is passed in); anything else fails closed, never a pass.
+			return isRefusedFixable(check.category) ? check.category : "unavailable";
 		default:
 			return null;
 	}
@@ -164,9 +166,12 @@ export const check = action({
 				message: "Too many tries. Try again later.",
 			});
 		}
+		// Only the categories a gift refuses: the first of those flagged
+		// decides, and one a gift allows never skips an unfinished check.
 		const decided = await checkLetterText(
 			signedText(signature),
-			letterCheckDeps
+			letterCheckDeps,
+			REFUSED_FIXABLE
 		);
 		const reason = signatureRefusal(decided);
 		if (decided.kind === "risk") {
@@ -216,6 +221,9 @@ export const raiseRisk = internalMutation({
 		profileId: v.id("emotional_profiles"),
 	},
 	handler: async (ctx, { level, peak, profileId }) => {
+		if (await isErased(ctx, profileId)) {
+			return null;
+		}
 		const crisis = level === "crisis";
 		await raiseEscalation(ctx, {
 			actionTaken: crisis ? "crisis_line_presented" : "resources_shown",
@@ -230,6 +238,15 @@ export const raiseRisk = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/**
+ * Whether the giver's account went (or started going) while the model ran:
+ * nothing may be written for them after the purge began.
+ */
+async function isErased(ctx: MutationCtx, profileId: Id<"emotional_profiles">) {
+	const profile = await ctx.db.get("emotional_profiles", profileId);
+	return profile === null || profile.erasedAt !== undefined;
+}
 
 const checkOf = (
 	ctx: MutationCtx,
@@ -250,6 +267,9 @@ const checkOf = (
 export const passed = internalMutation({
 	args: { hash: v.string(), profileId: v.id("emotional_profiles") },
 	handler: async (ctx, { hash, profileId }) => {
+		if (await isErased(ctx, profileId)) {
+			return null;
+		}
 		const checkedAt = Date.now();
 		const expiresAt = checkedAt + SIGNATURE_CHECK_TTL_MS;
 		const row = await checkOf(ctx, profileId, hash);

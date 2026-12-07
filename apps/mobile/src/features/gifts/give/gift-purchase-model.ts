@@ -57,9 +57,16 @@ export type GiftPurchaseEvent =
 
 export const IDLE: GiftPurchase = { step: "idle" };
 
-/** True while a purchase is under way: no second one starts. */
+/**
+ * True while a purchase is under way, or bought and not yet recorded: no
+ * second one starts. A gift is told apart only by its size and that it is
+ * new, so a second purchase started while the first is still on its way
+ * would take the first's gift (and sign it with the second's note).
+ */
 export const isBusy = (state: GiftPurchase) =>
-	state.step === "buying" || state.step === "recording";
+	state.step === "buying" ||
+	state.step === "recording" ||
+	state.step === "on-its-way";
 
 /** True while a bought gift hasn't been recorded yet. */
 export const isWaiting = (
