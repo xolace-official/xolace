@@ -19,7 +19,7 @@ export type ShownGiftOffer = DueGiftOffer & {
  * Recording never blocks the card: a failure is reported and dropped.
  */
 export function useGiftOffer(): {
-	state: { due: DueGiftOffer | null };
+	state: { due: DueGiftOffer | null; safeguardActive: boolean };
 	actions: {
 		show: (due: DueGiftOffer) => ShownGiftOffer;
 		open: (offer: ShownGiftOffer) => void;
@@ -59,6 +59,9 @@ export function useGiftOffer(): {
 				record: shown({ moment: due.moment }).catch(report),
 			}),
 		},
-		state: { due: dueGiftOffer(context, plusShownSessionId) },
+		state: {
+			due: dueGiftOffer(context, plusShownSessionId),
+			safeguardActive: context?.safeguardActive === true,
+		},
 	};
 }

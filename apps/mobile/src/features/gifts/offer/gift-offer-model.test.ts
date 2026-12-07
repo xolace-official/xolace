@@ -5,6 +5,7 @@ import {
 	dueGiftOffer,
 	type GiftOfferContext,
 	giftOfferLine,
+	offerMayStay,
 	offerPathOpen,
 } from "./gift-offer-model";
 
@@ -78,6 +79,14 @@ describe("offerPathOpen", () => {
 		expect(offerPathOpen("/talk", false)).toBe(false);
 		expect(offerPathOpen("/upgrade", false)).toBe(false);
 		expect(offerPathOpen("/settings/gifts", false)).toBe(false);
+	});
+});
+
+describe("offerMayStay", () => {
+	it("keeps a card on screen only on those places, with no safeguard active", () => {
+		expect(offerMayStay(true, false)).toBe(true);
+		expect(offerMayStay(false, false)).toBe(false);
+		expect(offerMayStay(true, true)).toBe(false);
 	});
 });
 

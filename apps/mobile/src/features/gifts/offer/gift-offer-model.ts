@@ -53,6 +53,16 @@ const OFFER_PATHS: ReadonlySet<string> = new Set([
 export const offerPathOpen = (pathname: string, presented: boolean): boolean =>
 	!presented && OFFER_PATHS.has(pathname);
 
+/**
+ * Whether a card already on screen may stay: only while they're still on
+ * one of those places and no safeguard is active. Otherwise it leaves at
+ * once, a dismissal unless they tapped it.
+ */
+export const offerMayStay = (
+	pathOpen: boolean,
+	safeguardActive: boolean
+): boolean => pathOpen && !safeguardActive;
+
 /** The card's line for its moment. */
 export function giftOfferLine({ moment, season }: DueGiftOffer): string {
 	const C = GIFT_OFFER_COPY;
