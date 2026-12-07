@@ -108,6 +108,8 @@ export function useSignature(
 			// `sign` settles every outcome itself.
 			sign(giftId, signature).catch(() => undefined);
 		},
+		/** The last gift's signing is in flight. */
+		signing,
 		view: signView({
 			locked: purchasing || checking !== null || signing,
 			name,

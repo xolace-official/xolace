@@ -52,6 +52,8 @@ export function useGive(): Give {
 	const [picked, setPicked] = useState<string | null>(null);
 	const signing = toSign(purchase);
 	const signer = useSignature(isBusy(purchase) || signing !== null);
+	/** The last gift is still to be signed: a new one would race its words. */
+	const held = signing !== null || signer.signing;
 	/** Set before the first await: a second tap during the check starts nothing. */
 	const buyingNow = useRef(false);
 	const offers = giftOffersFrom(offerings);
@@ -107,6 +109,7 @@ export function useGive(): Give {
 		if (
 			!(offer && given) ||
 			isBusy(purchase) ||
+			held ||
 			signer.checking ||
 			buyingNow.current
 		) {
@@ -192,7 +195,7 @@ export function useGive(): Give {
 			card: giftCard(purchase, null, given, formatDay),
 			care: signer.care,
 			given: given && givenView(given, formatDay),
-			offers: offersView(given ? offers : [], purchase, signer.checking),
+			offers: offersView(given ? offers : [], purchase, signer.checking, held),
 			picked: giftCard(IDLE, picked, given, formatDay),
 			sign: signer.view,
 			status: statusLine(purchase),

@@ -61,12 +61,15 @@ export type OffersView = {
 /**
  * Each size for sale, with "Checking…" in place of the price while its
  * name and note are checked (`checking`, #1026) and "Buying…" while its
- * store sheet is up. Null when none is for sale.
+ * store sheet is up. None can be bought while the last gift is still to be
+ * signed (`signing`): its signing would clear the next one's words. Null
+ * when none is for sale.
  */
 export function offersView(
 	offers: readonly Omit<GiftOffer, "pkg">[],
 	purchase: GiftPurchase,
-	checking: string | null = null
+	checking: string | null = null,
+	signing = false
 ): OffersView | null {
 	if (offers.length === 0) {
 		return null;
@@ -80,7 +83,7 @@ export function offersView(
 		return buying(o.id) ? C.offers.buying : o.price;
 	};
 	return {
-		busy: isBusy(purchase) || checking !== null,
+		busy: isBusy(purchase) || checking !== null || signing,
 		offers: offers.map((o) => ({
 			id: o.id,
 			line: C.offers.line(o.credits),

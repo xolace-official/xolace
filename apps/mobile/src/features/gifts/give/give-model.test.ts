@@ -201,6 +201,15 @@ describe("signing a gift before buying it (#1026)", () => {
 		});
 	});
 
+	it("buys nothing while the last gift is still being signed", () => {
+		const ready: GiftPurchase = { giftId: "g1", step: "ready" };
+		expect(offersView(offers, ready, null, true)).toMatchObject({
+			busy: true,
+			offers: [{ price: "$2.99" }],
+		});
+		expect(offersView(offers, ready, null, false)?.busy).toBe(false);
+	});
+
 	it("counts the note against its limit once something is typed", () => {
 		expect(signView({ name: "", note: "", refusal: null })).toEqual({
 			locked: false,
