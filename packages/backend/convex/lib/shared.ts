@@ -1,4 +1,12 @@
 export const ERROR_CODES = {
+	/** A gift someone already claimed (#1025). */
+	giftAlreadyClaimed: "gift_already_claimed",
+	/** A gift staff cancelled or its giver was refunded for (#1025, #1030, #1034). */
+	giftCancelled: "gift_cancelled",
+	/** No gift has this code, or what was typed can't be one (#1025). */
+	giftCodeUnknown: "gift_code_unknown",
+	/** The caller gave this gift: a gift is for someone else (#1025). */
+	giftOwn: "gift_own",
 	invalidPieceTitle: "invalid_piece_title",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
@@ -91,6 +99,28 @@ export const giftProductOf = (productId: string): GiftProduct | undefined =>
 	Object.hasOwn(GIFT_PRODUCTS, productId)
 		? GIFT_PRODUCTS[productId]
 		: undefined;
+/**
+ * A gift code's characters (#1024): 8 digits and 23 letters, none mistaken
+ * for another when read or typed (no 0/O, no 1/I/L). A shipped build keeps
+ * its copy to check what's typed: never take a character out.
+ */
+export const GIFT_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/** Separators people type in a code, or a keyboard swaps in: spaces, dashes, dots. */
+const GIFT_CODE_SEPARATORS = /[\s\-\u2010-\u2015.]/g;
+const GIFT_CODE_SHAPE = new RegExp(`^[${GIFT_CODE_ALPHABET}]{8}$`);
+/**
+ * A gift code as typed, in its stored form ("k7qx 29pm" → "K7QX-29PM"), or
+ * undefined when it can't be one. Case, spaces and the dash don't matter.
+ * Look-alikes aren't mapped: no code holds 0, O, 1, I or L, so a code
+ * typed with one is mistyped whichever was meant.
+ */
+export function normalizeGiftCode(typed: string): string | undefined {
+	const bare = typed.replace(GIFT_CODE_SEPARATORS, "").toUpperCase();
+	if (!GIFT_CODE_SHAPE.test(bare)) {
+		return;
+	}
+	return `${bare.slice(0, 4)}-${bare.slice(4)}`;
+}
 /**
  * A piece's lengths, in seconds (#982): 30 s, 1, 2 and 3 min, nothing else.
  * The server refuses any other. A shipped build keeps its list: add a length

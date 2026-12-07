@@ -103,6 +103,11 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// General settings feedback — 5 per 24h per profile
 	generalFeedback: { kind: "fixed window", period: DAY, rate: 5 },
 
+	// Looking up or claiming a gift by its code (#1025), right or wrong, so
+	// codes can't be guessed: 31^8 codes at 10 tries an hour per person.
+	// Seeing a gift and claiming it is two tries, so a few gifts at once fit.
+	giftClaim: { capacity: 10, kind: "token bucket", period: HOUR, rate: 10 },
+
 	// Recording a gift right after its purchase (#1024): asks RevenueCat's
 	// REST API like a pack claim, with the same room for a few retries.
 	giftPurchaseRecord: {

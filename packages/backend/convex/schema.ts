@@ -1593,6 +1593,12 @@ export default defineSchema({
 	// only; nothing the giver typed lives here yet (#1026 adds the name and
 	// note).
 	gifts: defineTable({
+		// When it was claimed (#1025). Admin and refunds only: the giver
+		// never sees it.
+		claimedAt: v.optional(v.number()),
+		// Who claimed it (#1025). Never shown to the giver. Stripped when the
+		// claimer's account is deleted; the gift stays claimed.
+		claimerProfileId: v.optional(v.id("emotional_profiles")),
 		// "K7QX-29PM": 8 of `gifts/code.ts`'s characters, grouped by four.
 		code: v.string(),
 		createdAt: v.number(),
@@ -1621,7 +1627,8 @@ export default defineSchema({
 	})
 		.index("by_code", ["code"])
 		.index("by_transactionId", ["transactionId"])
-		.index("by_giverProfileId", ["giverProfileId"]),
+		.index("by_giverProfileId", ["giverProfileId"])
+		.index("by_claimerProfileId", ["claimerProfileId"]),
 
 	// Which source image a processed WebP was made from, noted by import
 	// compare (convex/imports/imageSources.ts). The browser's encoder makes

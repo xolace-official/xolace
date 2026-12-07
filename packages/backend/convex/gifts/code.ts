@@ -6,9 +6,7 @@
  * in an action, where `crypto.getRandomValues` is the platform's own, not a
  * mutation's seeded generator.
  */
-
-/** 8 digits and 23 letters: none mistaken for another when read or typed. */
-export const GIFT_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+import { GIFT_CODE_ALPHABET } from "../lib/shared";
 
 const LENGTH = 8;
 const GROUP = 4;

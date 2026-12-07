@@ -101,6 +101,10 @@ describe("lib/shared, the values every client bundles", () => {
 			  "DICTATION_MAX_TAKE_MS": 180000,
 			  "DISPLAY_NAME_MAX_CODE_POINTS": 30,
 			  "ERROR_CODES": {
+			    "giftAlreadyClaimed": "gift_already_claimed",
+			    "giftCancelled": "gift_cancelled",
+			    "giftCodeUnknown": "gift_code_unknown",
+			    "giftOwn": "gift_own",
 			    "invalidPieceTitle": "invalid_piece_title",
 			    "rateLimited": "rate_limited",
 			    "reflectionRateLimited": "reflection_rate_limited",
@@ -111,6 +115,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "EVENT_PROMPT_CARRY_MS": 604800000,
 			  "EXERCISE_MAX_SWAPS": 2,
 			  "FEEDBACK_MAX_CHARS": 1000,
+			  "GIFT_CODE_ALPHABET": "23456789ABCDEFGHJKMNPQRSTUVWXYZ",
 			  "GIFT_PRODUCTS": {
 			    "xolace_gift_credits_1200": {
 			      "credits": 1200,
