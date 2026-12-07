@@ -235,12 +235,7 @@ export function pairPhrases(
 	return { mirror, words };
 }
 
-const plain = (text: string): Seg[] => (text ? [[text, -1]] : []);
-
-export const plainLines = (lines: readonly string[]): Seg[][] =>
-	lines.map((l) => plain(l));
-
-export const WRITE_IN = {
+const WRITE_IN = {
 	base: 0.15,
 	flashOut: 0.5,
 	heavyStagger: 0.09,

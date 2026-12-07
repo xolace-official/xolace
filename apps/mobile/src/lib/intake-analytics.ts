@@ -42,7 +42,7 @@ export function trackFirstReflection(posthog: PostHog) {
 	});
 }
 
-export const findingUsOnce = (
+const findingUsOnce = (
 	answers: Pick<
 		IntakeAnswers,
 		"acquisitionSource" | "seriesSeen" | "seriesWantInApp"

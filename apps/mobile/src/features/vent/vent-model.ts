@@ -2,9 +2,9 @@ import type { PlusStatus } from "@/features/purchases/plus-status";
 
 const FREE_CEILING_MS = 120_000;
 const PLUS_CEILING_MS = 150_000;
-export const SOON_MS = 10_000;
+const SOON_MS = 10_000;
 
-export const PER_WORD_MS = 240;
+const PER_WORD_MS = 240;
 export const LIT_MS = 900;
 const VOICE_TAIL_MS = 600;
 const COOLED_MS = 640;

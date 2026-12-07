@@ -66,7 +66,7 @@ export type BreathComposers = {
 	top: Composer;
 };
 
-export function breathPlayer(get: () => BreathComposers) {
+function breathPlayer(get: () => BreathComposers) {
 	return {
 		play: (step: BreathStep, ms: number) => {
 			const c = get();

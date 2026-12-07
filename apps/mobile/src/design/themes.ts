@@ -130,7 +130,7 @@ const DEFAULT: ThemePalettes = {
 
 const P = PRODUCTION_PALETTES;
 
-export const THEMES: readonly ThemeEntry[] = [
+const THEMES: readonly ThemeEntry[] = [
 	{
 		fonts: "warm",
 		id: "default",

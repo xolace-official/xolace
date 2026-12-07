@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import type { ScrollTarget } from "@/features/you/home/you-ui";
 
-export const SCROLL_AFTER_MS = 220;
+const SCROLL_AFTER_MS = 220;
 
 type Command = { target: ScrollTarget; key: number } | null;
 

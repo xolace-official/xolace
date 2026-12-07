@@ -26,7 +26,7 @@ const WEEK_DAYS = 7;
 const MONTH_DAYS = 30;
 const MONTH_WEEKS = 5;
 
-export function longAgo(timestamp: number, now: number): string {
+function longAgo(timestamp: number, now: number): string {
 	const days = Math.floor((now - timestamp) / DAY_MS);
 	if (days <= 0) {
 		return "today";

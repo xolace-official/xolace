@@ -22,9 +22,9 @@ export const PRESS = {
 } as const;
 
 export const SETTLE: WithSpringConfig = { dampingRatio: 0.82, duration: 340 };
-export const GLIDE: WithSpringConfig = { dampingRatio: 1, duration: 420 };
-export const BLOOM: WithSpringConfig = { damping: 11, mass: 1, stiffness: 160 };
-export const POP: WithSpringConfig = { damping: 15.5, mass: 1, stiffness: 240 };
+const GLIDE: WithSpringConfig = { dampingRatio: 1, duration: 420 };
+const BLOOM: WithSpringConfig = { damping: 11, mass: 1, stiffness: 160 };
+const POP: WithSpringConfig = { damping: 15.5, mass: 1, stiffness: 240 };
 
 export const BREATH = {
 	dayMs: 4800,

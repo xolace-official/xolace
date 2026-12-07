@@ -30,7 +30,7 @@ export type QuoteBackground = {
 	focus?: { x: number; y: number };
 };
 
-export const POSTER: QuoteBackground = {
+const POSTER: QuoteBackground = {
 	drawn: "poster",
 	ink: "dark",
 	key: "poster",
@@ -214,7 +214,7 @@ const SIZES = [
 	{ lineHeight: 1.12, max: 120, size: 34 },
 	{ lineHeight: 1.32, max: Number.POSITIVE_INFINITY, size: 23 },
 ] as const;
-export const LARGE_TEXT_STEP = 1.18;
+const LARGE_TEXT_STEP = 1.18;
 
 export function quoteType(
 	text: string,
@@ -258,7 +258,7 @@ const DAY = new Intl.DateTimeFormat("en-GB", {
 	weekday: "long",
 });
 
-export function keptDay(date: string): string {
+function keptDay(date: string): string {
 	const at = Date.parse(`${date}T00:00:00Z`);
 	if (Number.isNaN(at)) {
 		return date;

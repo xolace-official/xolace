@@ -67,7 +67,7 @@ export function minutesLeft(readMin: number, y: number, maxScroll: number) {
 	return Math.max(1, Math.ceil(readMin * (1 - share)));
 }
 
-export const END_SLACK = 40;
+const END_SLACK = 40;
 export function endOfRead(n: {
 	articleEnd: number;
 	sheetTop: number;

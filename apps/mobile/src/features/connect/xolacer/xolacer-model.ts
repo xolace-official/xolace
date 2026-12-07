@@ -42,11 +42,7 @@ export type ProfileView = {
 		| { kind: "rated"; stars: number };
 };
 
-export function monthYear(
-	timestamp: number,
-	now: number,
-	locale?: string
-): string {
+function monthYear(timestamp: number, now: number, locale?: string): string {
 	const date = new Date(timestamp);
 	const sameYear = date.getFullYear() === new Date(now).getFullYear();
 	return date.toLocaleDateString(locale, {

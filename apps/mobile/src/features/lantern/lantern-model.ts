@@ -81,7 +81,7 @@ export function readMarkOf(
 	return p > 0 && p < RESUME_CEILING ? { kind: "partway", share: p } : null;
 }
 
-export function readMarkLabel(mark: ReadMark | null) {
+function readMarkLabel(mark: ReadMark | null) {
 	if (!mark) {
 		return "";
 	}

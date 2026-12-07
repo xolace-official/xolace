@@ -7,7 +7,7 @@ export type ToastOptions = {
 	action?: { label: string; onPress: () => void };
 };
 
-export const TOAST_MS = { action: 5000, long: 4000, short: 2600 } as const;
+const TOAST_MS = { action: 5000, long: 4000, short: 2600 } as const;
 
 export const toastDuration = (opts: ToastOptions): number => {
 	if (opts.action) {

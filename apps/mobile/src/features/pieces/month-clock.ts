@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 const MAX_WAIT_MS = 2 ** 31 - 1;
 
 /** How long a timer waits for the next UTC month, capped at what it can wait. */
-export function msToNextUtcMonth(now: number) {
+function msToNextUtcMonth(now: number) {
 	const date = new Date(now);
 	const next = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
 	return Math.min(next - now, MAX_WAIT_MS);

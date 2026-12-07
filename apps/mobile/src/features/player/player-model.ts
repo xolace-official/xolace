@@ -34,7 +34,7 @@ export type PlayerTrack = {
 	lyrics?: readonly SungWord[];
 };
 
-export function trackLabel(
+function trackLabel(
 	family: BoundTrackFields["family"],
 	narrators?: readonly string[]
 ): string {
@@ -92,7 +92,7 @@ export function snapToBar(f: number, bars: number): number {
 	return bars > 0 ? Math.round(f * bars) / bars : f;
 }
 
-export const SEEK_SETTLE_MS = 3000;
+const SEEK_SETTLE_MS = 3000;
 const SEEK_LANDED_S = 1;
 
 export type Seek = { to: number; at: number };

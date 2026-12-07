@@ -10,7 +10,7 @@ export const COVER_CLASS: Record<LaunchScheme, string> = {
  * size, centred. iOS draws it at 200 pt; Android 12+ puts it in the icon's 288 dp canvas at 76 dp,
  * centred on the window, so the cover draws it there at that size.
  */
-export const LOGO_BOX = { android: 76, ios: 200 } as const;
+const LOGO_BOX = { android: 76, ios: 200 } as const;
 
 export const logoBox = (os: string): number =>
 	os === "android" ? LOGO_BOX.android : LOGO_BOX.ios;

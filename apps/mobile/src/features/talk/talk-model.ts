@@ -62,7 +62,7 @@ export function footnoteLead(credits: CreditsLeft, micAsk: boolean): string {
 	return micAsk ? TALK_COPY.start.footnote.mic : "";
 }
 
-export const clockOf = (seconds: number): string =>
+const clockOf = (seconds: number): string =>
 	`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 export const isLate = (secondsLeft: number | null, fromS: number): boolean =>
@@ -91,7 +91,7 @@ export const streams = (turn: Turn): boolean =>
 
 export type CastVoice = { id: VoiceSlug; name: string; trait: string };
 
-export const traitOf = (description: string): string =>
+const traitOf = (description: string): string =>
 	(description.split(". ")[0] ?? description).replace(/\.$/, "");
 
 export const CAST: readonly CastVoice[] = TALK_CAST.map((o) => ({

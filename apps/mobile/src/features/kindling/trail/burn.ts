@@ -106,7 +106,7 @@ export function arrivalOf(b: Burn) {
 export const lifeOf = (b: Burn) =>
 	arrivalOf(b) + Math.max(BURST_LIFE, SMOKE_FADE);
 
-export function burnU(trail: BurnTrail, b: Burn, tau: number) {
+function burnU(trail: BurnTrail, b: Burn, tau: number) {
 	"worklet";
 	const l = trail.runs[b.leg];
 	if (!l || tau >= BURN_AT + b.d) {

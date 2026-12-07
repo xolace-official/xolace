@@ -213,11 +213,7 @@ function derive(mode: ThemeMode, v: (name: string) => string): Palette {
 
 const VAR_REF = /^var\(--([a-z0-9-]+)\)$/;
 
-export function buildVariant(
-	name: string,
-	mode: ThemeMode,
-	own: Palette
-): Palette {
+function buildVariant(name: string, mode: ThemeMode, own: Palette): Palette {
 	const base: Palette = { ...SHARED[mode], ...own };
 	const resolve = (key: string, seen: string[] = []): string => {
 		const value = base[key];
@@ -261,7 +257,7 @@ function themeOf(id: string): ThemeEntry {
 	return theme;
 }
 
-export function buildPalettes(): Record<string, Palette> {
+function buildPalettes(): Record<string, Palette> {
 	const out: Record<string, Palette> = {};
 	for (const variant of VARIANTS) {
 		const own = themeOf(variant.themeId)[variant.base];

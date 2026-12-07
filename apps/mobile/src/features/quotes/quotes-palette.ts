@@ -5,7 +5,7 @@ export const POSTER_WASH = {
 	start: { x: 0.41, y: 0 },
 };
 
-export const SCRIM = {
+const SCRIM = {
 	colors: [
 		"rgba(0,0,0,0.36)",
 		"rgba(0,0,0,0.06)",
@@ -17,7 +17,7 @@ export const SCRIM = {
 };
 export const SCRIM_CLEAR = 0.45;
 
-export const PAPER_SCRIM = {
+const PAPER_SCRIM = {
 	colors: [
 		"rgba(255,253,248,0.24)",
 		"rgba(255,253,248,0.04)",
@@ -28,7 +28,7 @@ export const PAPER_SCRIM = {
 	locations: SCRIM.locations,
 };
 
-export const TILE_VEIL = {
+const TILE_VEIL = {
 	dark: "rgba(255,253,248,0.12)",
 	light: "rgba(0,0,0,0.18)",
 } as const;

@@ -6,7 +6,7 @@
 const HUE_TURN = 360;
 
 /** A piece's cover hue, 0–359, from its id: stable, and spread between pieces (FNV-1a). */
-export function coverHue(id: string): number {
+function coverHue(id: string): number {
 	let h = 0x81_1c_9d_c5;
 	for (const c of id) {
 		h ^= c.charCodeAt(0);

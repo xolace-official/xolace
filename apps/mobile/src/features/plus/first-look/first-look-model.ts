@@ -1,7 +1,7 @@
 import type { PaletteName } from "@/components/xolace-face/face-palette";
 import { FIRST_LOOK, type RowId, type VoiceId } from "./copy";
 
-export const SAID_MAX = 48;
+const SAID_MAX = 48;
 const ELLIPSIS = "…";
 const TRAILING = /[\s.,;:!?…]+$/u;
 

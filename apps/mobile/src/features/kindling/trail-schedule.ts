@@ -2,10 +2,10 @@ import { type Choices, chosen, moveOnLands, NO_CHOICES } from "./trail-flow";
 
 type Handle = ReturnType<typeof setTimeout>;
 
-export const SETTLE_MS = 450;
-export const STAGGER_MS = 300;
-export const PRESS_TEND_MS = 160;
-export const MOVE_ON_MS = 450;
+const SETTLE_MS = 450;
+const STAGGER_MS = 300;
+const PRESS_TEND_MS = 160;
+const MOVE_ON_MS = 450;
 export const SKIP_MOVE_ON_MS = 500;
 export const UNDO_MS = 4000;
 
