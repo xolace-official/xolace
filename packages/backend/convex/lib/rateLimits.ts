@@ -117,6 +117,16 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 		rate: 20,
 	},
 
+	// Checking a gift's name and note before payment (#1026): two model
+	// calls each, like a letter's check. Room to edit a refused note a few
+	// times, not to use the check as a free classifier.
+	giftSignatureCheck: {
+		capacity: 10,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
 	// Intake v2's first answer (#708): two model calls and moderation per read.
 	// A first answer, one follow-up and a few "say it again"s fit; past it the
 	// client falls back to the pick-list.

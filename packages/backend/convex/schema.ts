@@ -1585,6 +1585,16 @@ export default defineSchema({
 		"dayKey",
 	]),
 
+	// A gift's name and note that passed the letters check before payment
+	// (#1026), as a hash of the words, never the words: signing a gift
+	// takes only words a row here vouches for. Deleted at `expiresAt`, and
+	// with the giver's account.
+	gift_signature_checks: defineTable({
+		expiresAt: v.number(),
+		hash: v.string(),
+		profileId: v.id("emotional_profiles"),
+	}).index("by_profileId_and_hash", ["profileId", "hash"]),
+
 	// A gift (#1022, ADR 0009): credits or a month of Plus a giver bought for
 	// someone else, recorded once per store transaction (#1024) from
 	// RevenueCat's pack webhook or the app's action right after the purchase.
@@ -1610,6 +1620,12 @@ export default defineSchema({
 		// stay claimable without them (#1022, account deletion).
 		giverProfileId: v.optional(v.id("emotional_profiles")),
 		kind: v.union(v.literal("credits"), v.literal("plus_month")),
+		// The giver's typed name and note (#1026), both optional and set
+		// together once, only after they passed the check
+		// (`gift_signature_checks`); never changed after. Shown to whoever
+		// holds the code. Erased with the giver's account.
+		name: v.optional(v.string()),
+		note: v.optional(v.string()),
 		productId: v.string(),
 		// Who recorded it: RevenueCat's webhook, or the giver's app right
 		// after the purchase. Not "claim": that is the recipient's word.

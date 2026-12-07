@@ -6,6 +6,9 @@ import {
 	DICTATION_BIT_RATE,
 	DICTATION_MAX_TAKE_MS,
 	ERROR_CODES,
+	GIFT_NAME_MAX_CHARS,
+	GIFT_NOTE_MAX_CHARS,
+	giftSignatureOf,
 	hasSpokenContent,
 	isStreakMilestone,
 	isVoiceSlug,
@@ -118,6 +121,8 @@ describe("lib/shared, the values every client bundles", () => {
 			  "GIFT_CODE_ALPHABET": "23456789ABCDEFGHJKMNPQRSTUVWXYZ",
 			  "GIFT_CODE_GROUP": 4,
 			  "GIFT_CODE_LENGTH": 8,
+			  "GIFT_NAME_MAX_CHARS": 40,
+			  "GIFT_NOTE_MAX_CHARS": 200,
 			  "GIFT_PRODUCTS": {
 			    "xolace_gift_credits_1200": {
 			      "credits": 1200,
@@ -247,5 +252,31 @@ describe("lib/shared, the values every client bundles", () => {
 		expect(hasSpokenContent("ok")).toBe(true);
 		expect(hasSpokenContent("はい")).toBe(true);
 		expect(hasSpokenContent("3")).toBe(true);
+	});
+});
+
+describe("giftSignatureOf (#1026)", () => {
+	it("trims each part and leaves an empty one out", () => {
+		expect(giftSignatureOf({ name: "  Kofi ", note: "\n Hi \n" })).toEqual({
+			name: "Kofi",
+			note: "Hi",
+		});
+		expect(giftSignatureOf({ name: " ", note: "" })).toEqual({});
+		expect(giftSignatureOf({})).toEqual({});
+	});
+
+	it("refuses a part over its limit, counted after trimming", () => {
+		const longest = {
+			name: "n".repeat(GIFT_NAME_MAX_CHARS),
+			note: ` ${"a".repeat(GIFT_NOTE_MAX_CHARS)} `,
+		};
+		expect(giftSignatureOf(longest)).toEqual({
+			name: longest.name,
+			note: "a".repeat(GIFT_NOTE_MAX_CHARS),
+		});
+		expect(giftSignatureOf({ name: `${longest.name}n` })).toBeUndefined();
+		expect(
+			giftSignatureOf({ note: "a".repeat(GIFT_NOTE_MAX_CHARS + 1) })
+		).toBeUndefined();
 	});
 });

@@ -9,8 +9,8 @@
  * the caller already claimed answers `claimed: true` instead of a refusal,
  * so a claim retried after its answer was lost reads as theirs.
  *
- * Later: the giver's name and note (#1026), a month of Plus (#1028), the
- * giver's push on claim (#1032).
+ * The giver's name and note show when they signed it (#1026). Later: a
+ * month of Plus (#1028), the giver's push on claim (#1032).
  */
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,10 +31,15 @@ const refusalValidator = v.union(
 );
 type Refusal = Infer<typeof refusalValidator>;
 
-/** What a gift gives, as the claimer sees it. Nothing about its giver yet (#1026). */
+/**
+ * What a gift gives, as whoever holds its code sees it, with the name and
+ * note its giver signed it with, if any (#1026). Nothing else about them.
+ */
 const giftViewValidator = v.object({
 	credits: v.optional(v.number()),
 	kind: v.union(v.literal("credits"), v.literal("plus_month")),
+	name: v.optional(v.string()),
+	note: v.optional(v.string()),
 });
 
 const outcomeValidator = v.union(
@@ -52,6 +57,8 @@ const refused = (code: Refusal) => ({ code, ok: false as const });
 const viewOf = (gift: Doc<"gifts">) => ({
 	...(gift.credits !== undefined && { credits: gift.credits }),
 	kind: gift.kind,
+	...(gift.name !== undefined && { name: gift.name }),
+	...(gift.note !== undefined && { note: gift.note }),
 });
 
 /**

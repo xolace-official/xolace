@@ -127,6 +127,28 @@ export function normalizeGiftCode(typed: string): string | undefined {
 	return `${bare.slice(0, GIFT_CODE_GROUP)}-${bare.slice(GIFT_CODE_GROUP)}`;
 }
 /**
+ * The longest name and note a giver may sign a gift with (#1026), in UTF-16
+ * units as a text field counts them, after trimming. The server refuses
+ * longer. A shipped build keeps its copy: may only grow.
+ */
+export const GIFT_NAME_MAX_CHARS = 40;
+export const GIFT_NOTE_MAX_CHARS = 200;
+/**
+ * A gift's signature as typed, trimmed, with an empty name or note left
+ * out; undefined when a part is longer than its limit.
+ */
+export function giftSignatureOf(typed: {
+	name?: string;
+	note?: string;
+}): { name?: string; note?: string } | undefined {
+	const name = typed.name?.trim() ?? "";
+	const note = typed.note?.trim() ?? "";
+	if (name.length > GIFT_NAME_MAX_CHARS || note.length > GIFT_NOTE_MAX_CHARS) {
+		return;
+	}
+	return { ...(name && { name }), ...(note && { note }) };
+}
+/**
  * A piece's lengths, in seconds (#982): 30 s, 1, 2 and 3 min, nothing else.
  * The server refuses any other. A shipped build keeps its list: add a length
  * on the server before any build offers it.
