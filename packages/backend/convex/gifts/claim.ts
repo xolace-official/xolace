@@ -36,6 +36,7 @@ import {
 	isWaiting,
 	mustWait,
 	needsStart,
+	refundedBeforeItRan,
 	startPlusMonth,
 	waitPlusMonth,
 } from "./plusMonth";
@@ -137,9 +138,14 @@ async function findClaimable(
 		return refused(ERROR_CODES.giftOwn);
 	}
 	if (gift.status === "claimed") {
-		return gift.claimerProfileId === profileId
-			? { claimed: true, gift, ok: true as const, profileId }
-			: refused(ERROR_CODES.giftAlreadyClaimed);
+		if (gift.claimerProfileId !== profileId) {
+			return refused(ERROR_CODES.giftAlreadyClaimed);
+		}
+		// A Plus month refunded before it ran is cancelled for its claimer
+		// too (#1031); it stays "claimed" only for its giver's list.
+		return refundedBeforeItRan(gift)
+			? refused(ERROR_CODES.giftCancelled)
+			: { claimed: true, gift, ok: true as const, profileId };
 	}
 	if (gift.status !== "unclaimed") {
 		return refused(ERROR_CODES.giftCancelled);
@@ -282,11 +288,8 @@ export const plusMonth = query({
 		if (isWaiting(gift)) {
 			return "waiting" as const;
 		}
-		// Refunded while it waited (#1031): it never started.
-		if (
-			gift.plusGrant?.state === "refunded" &&
-			gift.plusGrant.endsAt === undefined
-		) {
+		// Refunded before it ran (#1031): it never started.
+		if (refundedBeforeItRan(gift)) {
 			return "not_started" as const;
 		}
 		// Held for them, or started from the queue: being granted.

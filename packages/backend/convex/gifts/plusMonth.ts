@@ -42,7 +42,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
-	internalQuery,
 	type MutationCtx,
 	type QueryCtx,
 	query,
@@ -114,6 +113,19 @@ export const runOf = (gift: Doc<"gifts">): Run | undefined => {
 		grant?.state === "forfeited"
 		? undefined
 		: grant;
+};
+
+/**
+ * A refunded Plus month that never ran (#1031): it was refunded while it
+ * waited, or before RevenueCat confirmed its grant. Its claimer sees it
+ * cancelled; one that ran stays theirs, as history.
+ */
+export const refundedBeforeItRan = (gift: Doc<"gifts">) => {
+	const grant = gift.plusGrant;
+	if (grant?.state === "refunded") {
+		return grant.endsAt === undefined || grant.wasGranted === false;
+	}
+	return grant?.state === "revoking" && grant.wasGranted === false;
 };
 
 /** A Plus month being granted: held for its claimer, or started from the queue. */
@@ -371,6 +383,7 @@ export async function startWaitingAfterPlus(
 			return;
 		}
 	}
+	await retryDeadRevokes(ctx, profile._id, now);
 	if (plusNow) {
 		return;
 	}
@@ -383,6 +396,37 @@ export async function startWaitingAfterPlus(
 		(await monthsIn(ctx, profile._id, "revoking", now).first()) !== null;
 	if (!running) {
 		await startOldestWaiting(ctx, profile._id, now);
+	}
+}
+
+/**
+ * A refunded month's revoke whose action died before it answered (#1031):
+ * Convex doesn't retry actions, so it would hold the queue to the month's
+ * end. It's tried again, once its try is long overdue and tries are left;
+ * the revoke gives itself up near the month's end (`refunds.revoke`).
+ */
+async function retryDeadRevokes(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+) {
+	const revoking = await monthsIn(ctx, profileId, "revoking", now).take(
+		TRYING_LOOK
+	);
+	for (const gift of revoking) {
+		const run = runOf(gift);
+		if (
+			run?.state === "revoking" &&
+			run.attempts <= RETRY_DELAYS_MS.length &&
+			now > run.nextTryAt + OVERDUE_MS
+		) {
+			await ctx.db.patch("gifts", gift._id, {
+				plusGrant: { ...run, nextTryAt: now },
+			});
+			await ctx.scheduler.runAfter(0, internal.gifts.refunds.revoke, {
+				giftId: gift._id,
+			});
+		}
 	}
 }
 
@@ -475,15 +519,21 @@ export async function startPlusMonth(
 	});
 }
 
-/** Who a grant is for and when it ends, while its gift is being granted. */
-export const target = internalQuery({
+/** Who a grant is for and when it ends, while its gift is being granted; starts its try. */
+export const target = internalMutation({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
 		const run = gift && isTrying(gift) ? runOf(gift) : undefined;
-		return run && gift?.claimerProfileId
-			? { endsAt: run.endsAt, profileId: gift.claimerProfileId }
-			: null;
+		if (!(run && gift?.claimerProfileId)) {
+			return null;
+		}
+		// The try begins now, however late the scheduler ran it: a refund
+		// waits for it from here (`OVERDUE_MS`), not from when it was due.
+		await ctx.db.patch("gifts", giftId, {
+			plusGrant: { ...run, nextTryAt: Date.now() },
+		});
+		return { endsAt: run.endsAt, profileId: gift.claimerProfileId };
 	},
 	returns: v.union(
 		v.null(),
@@ -495,7 +545,7 @@ export const target = internalQuery({
 export const grant = internalAction({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
-		const due = await ctx.runQuery(internal.gifts.plusMonth.target, {
+		const due = await ctx.runMutation(internal.gifts.plusMonth.target, {
 			giftId,
 		});
 		if (!due) {

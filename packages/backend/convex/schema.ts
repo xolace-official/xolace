@@ -1679,7 +1679,10 @@ export default defineSchema({
 				v.object({
 					attempts: v.number(),
 					endsAt: v.number(),
-					/** When the current try is due: a claim restarts a try long overdue. */
+					/**
+					 * When the current try is due, or began once it has: a claim
+					 * restarts a try long overdue.
+					 */
 					nextTryAt: v.number(),
 					state: v.union(
 						v.literal("trying"),
@@ -1687,6 +1690,9 @@ export default defineSchema({
 						v.literal("stopped"),
 						v.literal("revoking")
 					),
+					// "revoking" only (#1031): whether RevenueCat had confirmed the
+					// grant when the refund came. False: the month never ran.
+					wasGranted: v.optional(v.boolean()),
 				}),
 				v.object({
 					// A month that ran and failed every try keeps its end, so a
@@ -1697,6 +1703,9 @@ export default defineSchema({
 				v.object({
 					endsAt: v.optional(v.number()),
 					state: v.literal("refunded"),
+					// As on "revoking": false for a month whose grant was never
+					// confirmed, so it never ran. Absent: it ran, if it has `endsAt`.
+					wasGranted: v.optional(v.boolean()),
 				}),
 				// Its claimer's account was deleted (#1033) while it waited or
 				// was being granted: it went with them, out of the queue, and

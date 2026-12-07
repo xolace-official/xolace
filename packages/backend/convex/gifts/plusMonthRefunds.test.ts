@@ -20,7 +20,7 @@ import {
 	stubRevenueCat,
 } from "../credits/packs.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
-import { oneMonthAfter } from "./plusMonth";
+import { OVERDUE_MS, oneMonthAfter } from "./plusMonth";
 
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
@@ -141,6 +141,16 @@ const runAll = (user: SeededUser) =>
 /** The hourly sweep (crons.ts), as the cron runs it. */
 const sweep = (user: SeededUser) =>
 	user.root.mutation(internal.gifts.plusMonth.sweepWaiting, {});
+/** The gifts `user` claimed, as stored. */
+const giftsOf = (user: SeededUser) =>
+	user.root.run((ctx) =>
+		ctx.db
+			.query("gifts")
+			.withIndex("by_claimer_and_plusGrant", (q) =>
+				q.eq("claimerProfileId", user.profileId)
+			)
+			.collect()
+	);
 const refundRows = (user: SeededUser) =>
 	user.root.run((ctx) => ctx.db.query("credit_pack_refunds").collect());
 const flaggedAt = async (user: SeededUser) =>
@@ -342,10 +352,17 @@ describe("a Plus month refunded while it's being granted (#1031)", () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver, "txn_1");
 		await claim(recipient, code);
-		rc.onNextGrant(() => refund(giver, "evt_r1", "txn_1"));
+		let whileRevoking: unknown;
+		rc.onNextGrant(async () => {
+			await refund(giver, "evt_r1", "txn_1");
+			whileRevoking = await plusMonth(recipient, code);
+		});
 
 		await runAll(recipient);
 
+		// It never ran as theirs, before the revoke or after.
+		expect(whileRevoking).toBe("not_started");
+		expect(await plusMonth(recipient, code)).toBe("not_started");
 		expect(rc.grantRequests).toHaveLength(1);
 		expect(rc.revokes).toEqual([revokeOf(recipient)]);
 		expect(rc.grants).toEqual([]);
@@ -372,6 +389,66 @@ describe("a Plus month refunded while it's being granted (#1031)", () => {
 
 		expect(rc.grantRequests).toHaveLength(1);
 		expect(rc.grants).toEqual([]);
+	});
+});
+
+describe("a grant try the scheduler ran late (#1031)", () => {
+	it("is waited for by a refund from when it began, not when it was due", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver, "txn_1");
+		await claim(recipient, code);
+		const BEGAN = NOW + 20 * MINUTE_MS;
+		let revokeAt: number | undefined;
+		rc.onNextGrant(async () => {
+			await refund(giver, "evt_r1", "txn_1");
+			const [gift] = await giftsOf(recipient);
+			const grant = gift?.plusGrant;
+			revokeAt = grant && "nextTryAt" in grant ? grant.nextTryAt : undefined;
+		});
+		vi.setSystemTime(BEGAN); // the try due at NOW begins 20 minutes late
+		vi.advanceTimersByTime(1);
+		await recipient.root.finishInProgressScheduledFunctions();
+
+		expect(revokeAt).toBe(BEGAN + 1 + OVERDUE_MS);
+		await runAll(recipient);
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+		expect(rc.grants).toEqual([]);
+	});
+});
+
+describe("a refunded month's revoke whose action died (#1031)", () => {
+	it("is tried again by the sweep once long overdue, then the queue moves on", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second);
+
+		await refund(giver, "evt_r1", "txn_1");
+		const REFUNDED = Date.now();
+		// The revoke's action dies: nothing answers and nothing retries it.
+		await recipient.root.run(async (ctx) => {
+			for (const job of await ctx.db.system
+				.query("_scheduled_functions")
+				.collect()) {
+				if (job.state.kind === "pending") {
+					await ctx.scheduler.cancel(job._id);
+				}
+			}
+		});
+
+		vi.setSystemTime(REFUNDED + 5 * MINUTE_MS);
+		await sweep(recipient);
+		await runAll(recipient);
+		expect(rc.revokes).toEqual([]);
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+
+		vi.setSystemTime(REFUNDED + OVERDUE_MS + MINUTE_MS);
+		await sweep(recipient);
+		await runAll(recipient);
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+		expect(await plusMonth(recipient, second)).toBe("started");
 	});
 });
 
@@ -501,6 +578,9 @@ describe("a waiting Plus month refunded (#1031)", () => {
 		expect(rc.revokes).toEqual([]);
 		// The claim screen of an old build: it never started.
 		expect(await plusMonth(recipient, codes[1] ?? "")).toBe("not_started");
+		// A new build's: cancelled, as it is for anyone else.
+		expect(await preview(recipient, codes[1] ?? "")).toEqual(CANCELLED);
+		expect(await claim(recipient, codes[1] ?? "")).toEqual(CANCELLED);
 		expect(await waiting(recipient)).toEqual([
 			{ claimedAt: NOW },
 			{ claimedAt: NOW + 2 * HOUR_MS },

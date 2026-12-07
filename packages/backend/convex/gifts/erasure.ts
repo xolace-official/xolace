@@ -12,11 +12,13 @@
  * their claimer: the credits went with the rest of their purchased credits,
  * and the row keeps what refunds and admin need. A Plus month waiting for
  * them, or being granted to them, goes with them too ("forfeited"): out of
- * the queue, never granted, and never claimable again, since it was theirs
- * once they claimed it. The row stays, so its transaction can't be
+ * the queue, no grant tried again, and never claimable again, since it was
+ * theirs once they claimed it. The row stays, so its transaction can't be
  * recorded as a fresh gift and a later refund still finds it. A month
  * running, or being revoked, runs out on a RevenueCat customer no account
- * holds any more: nothing to do.
+ * holds any more: nothing to do. So does a grant already sent to RevenueCat
+ * when they went: it may land after all, and `granted` leaves the month
+ * forfeited, so a forfeited month isn't proof it was never granted.
  *
  * A data wipe keeps every gift as it is, given or claimed: credits and Plus
  * months are purchases, not content. The giver's typed words go where no

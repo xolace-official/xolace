@@ -141,7 +141,11 @@ async function takeBackPlusMonth(
 	) {
 		// Its last minutes, the next month started: revoking would end both.
 		await ctx.db.patch("gifts", gift._id, {
-			plusGrant: { endsAt: run.endsAt, state: "refunded" },
+			plusGrant: {
+				endsAt: run.endsAt,
+				state: "refunded",
+				wasGranted: run.state === "granted",
+			},
 		});
 		return;
 	}
@@ -154,6 +158,7 @@ async function takeBackPlusMonth(
 			endsAt: run.endsAt,
 			nextTryAt: revokeAt,
 			state: "revoking",
+			wasGranted: run.state === "granted",
 		},
 	});
 	await ctx.scheduler.runAfter(revokeAt - now, internal.gifts.refunds.revoke, {
@@ -224,7 +229,7 @@ export const revoked = internalMutation({
 	handler: async (ctx, { giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
 		if (gift?.plusGrant?.state === "revoking") {
-			await refundedNowRunsNoLonger(ctx, gift, gift.plusGrant.endsAt);
+			await refundedNowRunsNoLonger(ctx, gift, gift.plusGrant);
 		}
 		return null;
 	},
@@ -249,7 +254,7 @@ export const revokeGivenUp = internalMutation({
 					transactionId: gift.transactionId,
 				}
 			);
-			await refundedNowRunsNoLonger(ctx, gift, gift.plusGrant.endsAt);
+			await refundedNowRunsNoLonger(ctx, gift, gift.plusGrant);
 		}
 		return null;
 	},
@@ -260,10 +265,14 @@ export const revokeGivenUp = internalMutation({
 async function refundedNowRunsNoLonger(
 	ctx: MutationCtx,
 	gift: Doc<"gifts">,
-	endsAt: number
+	{ endsAt, wasGranted }: { endsAt: number; wasGranted?: boolean }
 ) {
 	await ctx.db.patch("gifts", gift._id, {
-		plusGrant: { endsAt, state: "refunded" },
+		plusGrant: {
+			endsAt,
+			state: "refunded",
+			...(wasGranted !== undefined && { wasGranted }),
+		},
 	});
 	const profile = gift.claimerProfileId
 		? await ctx.db.get("emotional_profiles", gift.claimerProfileId)
