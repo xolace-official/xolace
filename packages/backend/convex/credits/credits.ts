@@ -796,8 +796,9 @@ const purchasedHeld = (holds: Hold[], at: number) =>
 		.reduce((sum, row) => sum + (row.purchasedReserved ?? 0), 0);
 
 /**
- * Takes a refunded pack's credits back from purchased credits (#969), never
- * allotted ones and never below zero: up to what is available now. Credits
+ * Takes a refunded pack's credits back from purchased credits (#969), or a
+ * refunded credit gift's from its claimer (#1030): never allotted ones and
+ * never below zero, up to what is available now. Credits
  * a talk in progress holds can't be taken yet, so the shortfall they could
  * cover is returned as `owed`, for the caller to record: it is taken from
  * what those holds give back when they settle (`collectOwedRefunds`). What

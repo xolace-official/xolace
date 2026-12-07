@@ -90,10 +90,9 @@ const recordingWith = (
 /**
  * Records a verified gift purchase once per store transaction, as a gift
  * the buyer gives. A transaction recorded already (for anyone), not a
- * catalogue gift or whose profile is gone records nothing; "code_taken"
- * when `code` is another gift's, so the caller tries a new one. A refund
- * seen first blocks it only once refunds note gift transactions (#1030):
- * today `credits/refunds.ts` notes packs only.
+ * catalogue gift or whose profile is gone records nothing, and nor does
+ * a credit gift's transaction refunded before it was recorded (#1030);
+ * "code_taken" when `code` is another gift's, so the caller tries a new one.
  */
 export const record = internalMutation({
 	args: { ...verifiedPurchaseValidator, code: v.string() },

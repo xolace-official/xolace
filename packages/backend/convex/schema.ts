@@ -677,17 +677,24 @@ export default defineSchema({
 	// granted later; so is one whose account was deleted, without its owner.
 	// Ids and amounts only; admin (#971) reads it.
 	credit_pack_refunds: defineTable({
-		// Who the pack was granted to; absent when it never was, or once
+		// Whose purchased credits it takes back: who the pack was granted
+		// to, or who claimed a credit gift (#1030), not its giver. Absent
+		// when nothing was granted (or the gift wasn't claimed), or once
 		// their account was deleted.
 		emotionalProfileId: v.optional(v.id("emotional_profiles")),
 		eventId: v.string(),
+		// The credit gift refunded (#1030); absent for a pack, or a gift's
+		// transaction refunded before the gift was recorded. Its giver's
+		// flag counts it through `gifts.refundedAt`, not this row.
+		giftId: v.optional(v.id("gifts")),
 		// Still to take back: the shortfall that talks in progress at the
 		// refund held, taken from what they give back when they settle. Absent
 		// or 0 when nothing is owed.
 		owed: v.optional(v.number()),
 		productId: v.string(),
 		refundedAt: v.number(),
-		// The credits the grant brought: what the refund asked back. 0 without a grant.
+		// The credits the grant or claimed gift brought: what the refund
+		// asked back. 0 without a grant, or for a gift not claimed.
 		requested: v.number(),
 		// What was actually taken back so far: the purchased credits available
 		// at the refund, plus what holds open then have given back since, up
@@ -1660,6 +1667,12 @@ export default defineSchema({
 			)
 		),
 		productId: v.string(),
+		// When the store refunded it to the giver (#1030). Set whatever its
+		// status: an unclaimed gift turns "refunded", a claimed one stays
+		// "claimed" (the giver learns only that) and its credits are taken
+		// back (`credits/refunds.ts`). Counts toward the giver's
+		// repeated-refund flag.
+		refundedAt: v.optional(v.number()),
 		// Who recorded it: RevenueCat's webhook, or the giver's app right
 		// after the purchase. Not "claim": that is the recipient's word.
 		source: v.union(v.literal("webhook"), v.literal("app")),
@@ -1676,7 +1689,11 @@ export default defineSchema({
 	})
 		.index("by_code", ["code"])
 		.index("by_transactionId", ["transactionId"])
+		// The giver's list, newest first.
+		// eslint-disable-next-line @convex-dev/no-duplicate-indexes
 		.index("by_giverProfileId", ["giverProfileId"])
+		// A giver's refunded gifts, for the repeated-refund flag (#1030).
+		.index("by_giverProfileId_and_refundedAt", ["giverProfileId", "refundedAt"])
 		// Erasure reads every gift a profile claimed, credits too, in creation order.
 		// eslint-disable-next-line @convex-dev/no-duplicate-indexes
 		.index("by_claimerProfileId", ["claimerProfileId"])

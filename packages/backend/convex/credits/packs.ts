@@ -14,7 +14,8 @@
  * verifies each purchase against RevenueCat's REST API and records it once
  * per transaction; `packProducts` is the pack catalogue and the grant.
  * Gift products (#1024) reach the same webhook and go to `gifts/give.ts`,
- * which never credits whoever paid.
+ * which never credits whoever paid; a credit gift's refund goes to
+ * `refunds.ts` with the packs' (#1030).
  */
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
