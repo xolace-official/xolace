@@ -3,6 +3,7 @@ import {
 	awaitsReferrer,
 	keepGiftCode,
 	keepReferrerGift,
+	noteGiftOpened,
 	notePromptDue,
 	resetPendingGiftForTest,
 	routeKeepingGiftCode,
@@ -56,6 +57,23 @@ describe("pending gift", () => {
 		setCanClaim(true);
 		expect(routeKeepingGiftCode(LINK)).toBe("/gift/K7QX-29PM");
 		expect(takePendingGift()).toBe(null);
+	});
+
+	it("a gift's own path opening its claim sheet drops an older kept code too", () => {
+		keepGiftCode("ABCD-2345");
+		notePromptDue();
+		setCanClaim(true);
+		expect(routeKeepingGiftCode("/gift/K7QX-29PM")).toBe("/gift/K7QX-29PM");
+		keepReferrerGift("gift_ABCD2345");
+		expect(takePendingGift()).toBe(null);
+	});
+
+	it("a referrer read that lands after a typed code opened its claim sheet opens nothing", () => {
+		notePromptDue();
+		noteGiftOpened();
+		keepReferrerGift("gift_ABCD2345");
+		expect(takePendingGift()).toBe(null);
+		expect(awaitsReferrer("android")).toBe(false);
 	});
 
 	it("a referrer read that lands after a link opened its claim sheet opens nothing", () => {

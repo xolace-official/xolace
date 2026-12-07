@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import {
 	type GiftOpen,
+	giftCodeFromLink,
 	giftCodeFromReferrer,
 	giftLinkRoute,
 	type PendingGift,
@@ -58,22 +59,25 @@ export function setCanClaim(value: boolean) {
 
 /**
  * `+native-intent`: where an incoming link goes, keeping a gift's code for
- * later. A gift link that opens its claim sheet now is the newest code too:
- * an older kept code, the "Have a gift code?" prompt and a referrer read
- * still under way are dropped, so none opens after it.
+ * later, or noting its claim sheet opens now.
  */
 export function routeKeepingGiftCode(path: string): string {
 	const route = giftLinkRoute(path, canClaim);
 	if (route.keep !== undefined) {
 		keepGiftCode(route.keep);
-	} else if (route.path !== path) {
-		usePendingGift.setState({
-			code: null,
-			promptDue: false,
-			referrerRead: true,
-		});
+	} else if (giftCodeFromLink(path) !== undefined) {
+		noteGiftOpened();
 	}
 	return route.path;
+}
+
+/**
+ * A gift's claim sheet opens now, for a link or a typed code: the newest
+ * code, so an older kept code, the "Have a gift code?" prompt and a
+ * referrer read still under way are dropped, and none opens after it.
+ */
+export function noteGiftOpened() {
+	usePendingGift.setState({ code: null, promptDue: false, referrerRead: true });
 }
 
 /**

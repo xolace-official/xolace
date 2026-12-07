@@ -676,6 +676,33 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 	});
 });
 
+describe("a queued grant RevenueCat applied before its action died (#1029)", () => {
+	it("the sweep finishes it with the same end, though the server now sees Plus", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		plusStarts(recipient);
+		await claim(recipient, code);
+		await plusEnds(recipient);
+		await recipient.root.run(async (ctx) => {
+			for (const job of await ctx.db.system
+				.query("_scheduled_functions")
+				.collect()) {
+				await ctx.scheduler.cancel(job._id);
+			}
+		});
+		// RevenueCat's webhook for the applied grant: the server sees Plus.
+		plus.holders.add(recipient.profileId);
+
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: MONTH_LATER }),
+		]);
+		expect(await plusMonth(recipient, code)).toBe("started");
+	});
+});
+
 /** The hourly sweep (crons.ts), as the cron runs it. */
 const sweep = (user: SeededUser) =>
 	user.root.mutation(internal.gifts.plusMonth.sweepWaiting, {});

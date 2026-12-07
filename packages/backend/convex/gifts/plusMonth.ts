@@ -312,11 +312,10 @@ export async function startWaitingAfterPlus(
 	profile: Doc<"emotional_profiles">,
 	now: number
 ) {
-	if (await hasPremium(ctx, profile)) {
-		return;
-	}
 	const trying = await monthsIn(ctx, profile._id, "trying").take(TRYING_LOOK);
-	// A queued try that never answered: tried again with the same end.
+	// A queued try that never answered: tried again with the same end, even
+	// with Plus showing, since that may be its own grant (applied, then the
+	// action died before it said so). RevenueCat ignores the repeat.
 	for (const gift of trying) {
 		const run = runOf(gift);
 		if (
@@ -326,6 +325,9 @@ export async function startWaitingAfterPlus(
 		) {
 			return;
 		}
+	}
+	if (await hasPremium(ctx, profile)) {
+		return;
 	}
 	const running =
 		trying.length > 0 ||

@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { ScrollView } from "react-native";
+import { noteGiftOpened } from "../../link/pending-gift";
 import { CodeEntry } from "./code-entry";
 
 /**
@@ -16,9 +17,11 @@ export function EnterCodeScreen() {
 			keyboardShouldPersistTaps="handled"
 		>
 			<CodeEntry
-				onCode={(code) =>
-					router.push({ params: { code }, pathname: "/gift/[code]" })
-				}
+				onCode={(code) => {
+					// The newest code: nothing kept earlier opens after it.
+					noteGiftOpened();
+					router.push({ params: { code }, pathname: "/gift/[code]" });
+				}}
 			/>
 		</ScrollView>
 	);
