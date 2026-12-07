@@ -32,7 +32,12 @@ import type { FixableCategory } from "../letters/lines";
 import { textHashOf } from "../letters/rules";
 import { requireAuth } from "../lib/auth";
 import { rateLimiter } from "../lib/rateLimits";
-import { ERROR_CODES, giftSignatureOf } from "../lib/shared";
+import {
+	ERROR_CODES,
+	type GiftSignature,
+	giftSignatureOf,
+	isSigned,
+} from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
 
 /** How long words that passed `check` may sign a gift: the purchase, with room for the webhook. */
@@ -108,21 +113,19 @@ function signatureRefusal(check: LetterCheck): SignatureRefusal | null {
 	}
 }
 
-type Signature = { name?: string; note?: string };
-
 /** The signature as its reader sees it: the note, then the name under a dash. */
-const signedText = ({ name, note }: Signature) =>
+const signedText = ({ name, note }: GiftSignature) =>
 	[note, name && `— ${name}`].filter(Boolean).join("\n\n");
 
-const hashOf = (signature: Signature) =>
+const hashOf = (signature: GiftSignature) =>
 	textHashOf(JSON.stringify([signature.name ?? "", signature.note ?? ""]));
 
 /** The signature as typed, within its limits, or a thrown error. */
-function signatureFrom(typed: Signature): Signature {
+function signatureFrom(typed: GiftSignature): GiftSignature {
 	const signature = giftSignatureOf(typed);
 	if (!signature) {
 		throw new ConvexError({
-			code: "gift_signature_too_long",
+			code: ERROR_CODES.giftSignatureTooLong,
 			message: "That name or note is too long.",
 		});
 	}
@@ -148,7 +151,7 @@ export const check = action({
 		{ ok: true } | { ok: false; reason: SignatureRefusal; line: string }
 	> => {
 		const signature = signatureFrom(typed);
-		if (!(signature.name || signature.note)) {
+		if (!isSigned(signature)) {
 			return { ok: true };
 		}
 		const { ok, profileId } = await ctx.runMutation(
@@ -240,17 +243,25 @@ const checkOf = (
 		)
 		.unique();
 
-/** Words that passed: vouched for a day from now, then forgotten. */
+/**
+ * Words that passed: vouched for one gift recorded from now, for a day,
+ * then forgotten. Checking the same words again starts the day over.
+ */
 export const passed = internalMutation({
 	args: { hash: v.string(), profileId: v.id("emotional_profiles") },
 	handler: async (ctx, { hash, profileId }) => {
-		const expiresAt = Date.now() + SIGNATURE_CHECK_TTL_MS;
+		const checkedAt = Date.now();
+		const expiresAt = checkedAt + SIGNATURE_CHECK_TTL_MS;
 		const row = await checkOf(ctx, profileId, hash);
 		let id = row?._id;
 		if (id) {
-			await ctx.db.patch("gift_signature_checks", id, { expiresAt });
+			await ctx.db.patch("gift_signature_checks", id, {
+				checkedAt,
+				expiresAt,
+			});
 		} else {
 			id = await ctx.db.insert("gift_signature_checks", {
+				checkedAt,
 				expiresAt,
 				hash,
 				profileId,
@@ -278,7 +289,10 @@ export const expire = internalMutation({
 /**
  * Signs the caller's gift with a name and note that passed `check`. The app
  * calls it once the gift it bought shows in "Gifts you've given", whichever
- * recorded it. Answers what happened; nothing changes unless "signed".
+ * recorded it. Only an unclaimed gift recorded after the check passed, and
+ * each passed check signs one gift: so the words go on the gift bought
+ * with them, not on an older one, nor one its recipient already saw.
+ * Answers what happened; nothing changes unless "signed".
  */
 export const sign = mutation({
 	args: { giftId: v.id("gifts"), ...signatureArgs },
@@ -291,21 +305,33 @@ export const sign = mutation({
 		if (gift.name !== undefined || gift.note !== undefined) {
 			return "already_signed" as const;
 		}
+		if (gift.status !== "unclaimed") {
+			return "not_unclaimed" as const;
+		}
 		const signature = giftSignatureOf(typed);
 		const vouched =
 			signature &&
-			(signature.name || signature.note) &&
+			isSigned(signature) &&
 			(await checkOf(ctx, profile._id, await hashOf(signature)));
-		if (!(signature && vouched && vouched.expiresAt > Date.now())) {
+		if (
+			!(
+				signature &&
+				vouched &&
+				vouched.expiresAt > Date.now() &&
+				gift.createdAt >= vouched.checkedAt
+			)
+		) {
 			return "not_checked" as const;
 		}
 		await ctx.db.patch("gifts", giftId, signature);
+		await ctx.db.delete("gift_signature_checks", vouched._id);
 		return "signed" as const;
 	},
 	returns: v.union(
 		v.literal("signed"),
 		v.literal("already_signed"),
 		v.literal("not_checked"),
-		v.literal("not_giver")
+		v.literal("not_giver"),
+		v.literal("not_unclaimed")
 	),
 });

@@ -329,6 +329,40 @@ describe("what can't sign a gift (#1026)", () => {
 		expect(await giftRow(giver, gift.id)).not.toHaveProperty("note");
 	});
 
+	it("signs only a gift recorded after the check passed", async () => {
+		const user = await asNewUser();
+		const older = await boughtByApp(user, "txn_old");
+		vi.setSystemTime(Date.now() + 60_000);
+		await checkSignature(user, { name: NAME, note: NOTE });
+
+		expect(await sign(user, older.id)).toBe("not_checked");
+		expect(await giftRow(user, older.id)).not.toHaveProperty("name");
+	});
+
+	it("signs one gift per check", async () => {
+		const user = await asNewUser();
+		await checkSignature(user, { name: NAME, note: NOTE });
+		const first = await boughtByApp(user, "txn_1");
+		const second = await boughtByApp(user, "txn_2");
+
+		expect(await sign(user, second.id)).toBe("signed");
+		expect(await sign(user, first.id)).toBe("not_checked");
+		// The same words checked again sign the next one.
+		await checkSignature(user, { name: NAME, note: NOTE });
+		expect(await sign(user, first.id)).toBe("signed");
+	});
+
+	it("leaves a gift claimed before it was signed as it was", async () => {
+		const giver = await asNewUser();
+		const recipient = await asNewUser(2, giver.root);
+		await checkSignature(giver, { name: NAME, note: NOTE });
+		const gift = await boughtByApp(giver);
+		await recipient.t.mutation(api.gifts.claim.claim, { code: gift.code });
+
+		expect(await sign(giver, gift.id)).toBe("not_unclaimed");
+		expect(await giftRow(giver, gift.id)).not.toHaveProperty("note");
+	});
+
 	it("changes nothing once the gift is signed", async () => {
 		const user = await asNewUser();
 		await checkSignature(user, { name: NAME, note: NOTE });

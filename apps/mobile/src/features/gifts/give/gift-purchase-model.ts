@@ -1,4 +1,4 @@
-import { giftProductOf } from "@xolace/backend/shared";
+import { type GiftSignature, giftProductOf } from "@xolace/backend/shared";
 
 /**
  * Buying a gift (#1024). The store says bought; the gift is recorded when
@@ -19,7 +19,7 @@ export type ListedGift = {
 };
 
 /** A name and note that passed the check, to sign the gift with. */
-export type Signature = { name?: string; note?: string };
+type Signature = GiftSignature;
 
 /** A purchase under way: the size bought, the gifts given before it, and its signature. */
 type Bought = {

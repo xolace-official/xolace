@@ -7,6 +7,8 @@ export const ERROR_CODES = {
 	giftCodeUnknown: "gift_code_unknown",
 	/** The caller gave this gift: a gift is for someone else (#1025). */
 	giftOwn: "gift_own",
+	/** A gift's name or note over its limit (#1026). */
+	giftSignatureTooLong: "gift_signature_too_long",
 	invalidPieceTitle: "invalid_piece_title",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
@@ -133,14 +135,15 @@ export function normalizeGiftCode(typed: string): string | undefined {
  */
 export const GIFT_NAME_MAX_CHARS = 40;
 export const GIFT_NOTE_MAX_CHARS = 200;
+/** The name and note a giver signs a gift with (#1026); either may be absent. */
+export type GiftSignature = { name?: string; note?: string };
 /**
  * A gift's signature as typed, trimmed, with an empty name or note left
  * out; undefined when a part is longer than its limit.
  */
-export function giftSignatureOf(typed: {
-	name?: string;
-	note?: string;
-}): { name?: string; note?: string } | undefined {
+export function giftSignatureOf(
+	typed: GiftSignature
+): GiftSignature | undefined {
 	const name = typed.name?.trim() ?? "";
 	const note = typed.note?.trim() ?? "";
 	if (name.length > GIFT_NAME_MAX_CHARS || note.length > GIFT_NOTE_MAX_CHARS) {
@@ -148,6 +151,9 @@ export function giftSignatureOf(typed: {
 	}
 	return { ...(name && { name }), ...(note && { note }) };
 }
+/** Whether a signature says anything: a name, a note or both. */
+export const isSigned = (signature: GiftSignature): boolean =>
+	Boolean(signature.name || signature.note);
 /**
  * A piece's lengths, in seconds (#982): 30 s, 1, 2 and 3 min, nothing else.
  * The server refuses any other. A shipped build keeps its list: add a length

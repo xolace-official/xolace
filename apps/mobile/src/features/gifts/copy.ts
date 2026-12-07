@@ -142,6 +142,9 @@ export const GIFTS_COPY = {
 			namePlaceholder: "Your name",
 			note: "Note",
 			notePlaceholder: "A few words for them",
+			notSigned: "Your gift is ready, without your note",
+			notSignedHint:
+				"We couldn't add your name and note to it. Its code and link work as they are.",
 			rateLimited: "Too many checks for now. Try again in a little while.",
 			title: "Sign your gift",
 		},

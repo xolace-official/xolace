@@ -1587,9 +1587,11 @@ export default defineSchema({
 
 	// A gift's name and note that passed the letters check before payment
 	// (#1026), as a hash of the words, never the words: signing a gift
-	// takes only words a row here vouches for. Deleted at `expiresAt`, and
-	// with the giver's account.
+	// takes only words a row here vouches for, and uses the row up. Deleted
+	// at `expiresAt`, and with the giver's account.
 	gift_signature_checks: defineTable({
+		// When they passed: they sign only a gift recorded since.
+		checkedAt: v.number(),
 		expiresAt: v.number(),
 		hash: v.string(),
 		profileId: v.id("emotional_profiles"),

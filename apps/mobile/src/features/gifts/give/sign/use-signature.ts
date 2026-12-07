@@ -1,17 +1,22 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
-import { ERROR_CODES, giftSignatureOf } from "@xolace/backend/shared";
+import {
+	ERROR_CODES,
+	type GiftSignature,
+	giftSignatureOf,
+	isSigned,
+} from "@xolace/backend/shared";
 import { useAction, useMutation } from "convex/react";
 import { useState } from "react";
+import { toast } from "@/components/shared/toast";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { GIFTS_COPY } from "../../copy";
-import type { Signature } from "../gift-purchase-model";
 import { signView } from "../give-model";
 
 const C = GIFTS_COPY.give.sign;
 
 /** Whether a size may go to the store sheet, and the signature to sign its gift with. */
-type Checked = { ok: true; signature?: Signature } | { ok: false };
+type Checked = { ok: true; signature?: GiftSignature } | { ok: false };
 
 /**
  * The name and note a giver signs their next gift with (#1026): checked by
@@ -32,7 +37,7 @@ export function useSignature() {
 	async function checked(productId: string): Promise<Checked> {
 		// The fields hold no more than the limits, so this is never undefined.
 		const signature = giftSignatureOf({ name, note }) ?? {};
-		if (!(signature.name || signature.note)) {
+		if (!isSigned(signature)) {
 			return { ok: true };
 		}
 		setChecking(productId);
@@ -57,13 +62,21 @@ export function useSignature() {
 		}
 	}
 
-	/** Signs the gift just recorded, once, and clears the fields for the next. */
-	function sign(giftId: string, signature: Signature) {
-		setName("");
-		setNote("");
-		signGift({ giftId: giftId as Id<"gifts">, ...signature }).catch(() => {
-			// Unsigned is a valid gift; the code and link still go out.
-		});
+	/**
+	 * Signs the gift just recorded, once. Signed, the fields clear for the
+	 * next gift; not, they keep the words and the giver is told. The gift
+	 * itself is fine unsigned, and its code and link still show.
+	 */
+	async function sign(giftId: Id<"gifts">, signature: GiftSignature) {
+		const outcome = await signGift({ giftId, ...signature }).catch(
+			() => "failed" as const
+		);
+		if (outcome === "signed" || outcome === "already_signed") {
+			setName("");
+			setNote("");
+		} else {
+			toast(C.notSigned, { description: C.notSignedHint });
+		}
 	}
 
 	return {
@@ -81,7 +94,10 @@ export function useSignature() {
 		care,
 		checked,
 		checking,
-		sign,
+		sign: (giftId: Id<"gifts">, signature: GiftSignature) => {
+			// `sign` settles every outcome itself.
+			sign(giftId, signature).catch(() => undefined);
+		},
 		view: signView({ name, note, refusal }),
 	};
 }

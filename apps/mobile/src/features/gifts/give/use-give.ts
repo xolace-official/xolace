@@ -50,7 +50,7 @@ export function useGive(): Give {
 	const [purchase, dispatch] = useReducer(giftPurchase, IDLE);
 	const [tries, setTries] = useState(0);
 	const [picked, setPicked] = useState<string | null>(null);
-	const signature = useSignature();
+	const signer = useSignature();
 	const signing = toSign(purchase);
 	const offers = giftOffersFrom(offerings);
 	const recording = purchase.step === "recording";
@@ -76,11 +76,13 @@ export function useGive(): Give {
 
 	// Sign the gift just recorded, once.
 	useEffect(() => {
-		if (signing) {
+		// The id as the server listed it, typed, rather than the reducer's string.
+		const gift = signing && given?.find((g) => g.id === signing.giftId);
+		if (signing && gift) {
 			dispatch({ type: "signed" });
-			signature.sign(signing.giftId, signing.signature);
+			signer.sign(gift.id, signing.signature);
 		}
-	}, [signing, signature]);
+	}, [signing, given, signer]);
 
 	// Record until the gift shows: at once, then a few retries further apart.
 	useEffect(() => {
@@ -100,11 +102,11 @@ export function useGive(): Give {
 	async function buy(productId: string) {
 		const offer = offers.find((o) => o.id === productId);
 		// Not knowing the gifts given before, the new one can't be told apart.
-		if (!(offer && given) || isBusy(purchase) || signature.checking) {
+		if (!(offer && given) || isBusy(purchase) || signer.checking) {
 			return;
 		}
 		const known = given.map((g) => g.id);
-		const checked = await signature.checked(productId);
+		const checked = await signer.checked(productId);
 		if (!checked.ok) {
 			return;
 		}
@@ -155,7 +157,7 @@ export function useGive(): Give {
 				// `buyGift` settles every store outcome itself; nothing is left to tell.
 				buy(productId).catch(() => undefined);
 			},
-			...signature.actions,
+			...signer.actions,
 			copyCode: (giftId) => {
 				// A clipboard that refuses leaves the code on screen to copy by hand.
 				copyCode(giftId).catch(() => undefined);
@@ -168,11 +170,11 @@ export function useGive(): Give {
 		},
 		state: {
 			card: giftCard(purchase, null, given, formatDay),
-			care: signature.care,
+			care: signer.care,
 			given: given && givenView(given, formatDay),
-			offers: offersView(given ? offers : [], purchase, signature.checking),
+			offers: offersView(given ? offers : [], purchase, signer.checking),
 			picked: giftCard(IDLE, picked, given, formatDay),
-			sign: signature.view,
+			sign: signer.view,
 			status: statusLine(purchase),
 		},
 	};

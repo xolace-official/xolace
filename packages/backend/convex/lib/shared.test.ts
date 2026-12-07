@@ -108,6 +108,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "giftCancelled": "gift_cancelled",
 			    "giftCodeUnknown": "gift_code_unknown",
 			    "giftOwn": "gift_own",
+			    "giftSignatureTooLong": "gift_signature_too_long",
 			    "invalidPieceTitle": "invalid_piece_title",
 			    "rateLimited": "rate_limited",
 			    "reflectionRateLimited": "reflection_rate_limited",
