@@ -27,9 +27,12 @@ const MS_PER_S = 1000;
 export const canAdd = (s: SheetPlan) => s.sections.length < PIECE_SECTIONS_MAX;
 export const canDrop = (s: SheetPlan) => s.sections.length > 1;
 
-/** The composer's plan, ready to edit. */
-export const toSheet = (plan: PlanSections): SheetPlan => ({
-	sections: plan.sections.map((p, i) => ({ ...p, key: `part-${i}` })),
+/**
+ * A plan, ready to edit. `draft` counts the drafts made on this sheet, so a
+ * new draft's parts never take the keys of the parts it replaces.
+ */
+export const toSheet = (plan: PlanSections, draft = 0): SheetPlan => ({
+	sections: plan.sections.map((p, i) => ({ ...p, key: `part-${draft}-${i}` })),
 	styles: plan.styles,
 });
 
@@ -43,7 +46,8 @@ export const fromSheet = (sheet: SheetPlan): PlanSections => ({
 	styles: sheet.styles,
 });
 
-const edit = (
+/** One part changed, the others as they were. */
+export const editPart = (
 	sheet: SheetPlan,
 	key: string,
 	change: (p: SheetPart) => SheetPart
@@ -53,32 +57,17 @@ const edit = (
 });
 
 export const rename = (sheet: SheetPlan, key: string, name: string) =>
-	edit(sheet, key, (p) => ({ ...p, name }));
+	editPart(sheet, key, (p) => ({ ...p, name }));
 
 /** A part's length next to the others, 1 to 4. */
 export const reweigh = (sheet: SheetPlan, key: string, weight: number) =>
-	edit(sheet, key, (p) => ({
+	editPart(sheet, key, (p) => ({
 		...p,
 		weight: Math.min(PIECE_SECTION_WEIGHT_MAX, Math.max(1, Math.round(weight))),
 	}));
 
 export const setLines = (sheet: SheetPlan, key: string, lines: string) =>
-	edit(sheet, key, (p) => ({ ...p, lines }));
-
-/** Takes a style off the whole piece (`key` null) or off one part. */
-export function dropStyle(
-	sheet: SheetPlan,
-	key: string | null,
-	style: string
-): SheetPlan {
-	if (key === null) {
-		return { ...sheet, styles: sheet.styles.filter((s) => s !== style) };
-	}
-	return edit(sheet, key, (p) => ({
-		...p,
-		styles: p.styles.filter((s) => s !== style),
-	}));
-}
+	editPart(sheet, key, (p) => ({ ...p, lines }));
 
 /** A new part at the end, up to eight. */
 export const addPart = (sheet: SheetPlan, key: string): SheetPlan =>

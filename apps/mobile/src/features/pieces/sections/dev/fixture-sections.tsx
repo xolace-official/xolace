@@ -8,6 +8,7 @@ import {
 	sheetProblem,
 	toSheet,
 } from "../sections-model";
+import { NO_HINT } from "../style-model";
 import { PLAN_INSTRUMENTAL, PLAN_SUNG } from "./fixtures";
 
 const ignore = () => undefined;
@@ -37,6 +38,7 @@ export function FixtureSections({
 		plan ? toSheet(plan) : null
 	);
 	const [added, setAdded] = useState(0);
+	const [hint, setHint] = useState(NO_HINT);
 	const actions: Sections["actions"] = {
 		addPart: () => {
 			setAdded((n) => n + 1);
@@ -45,12 +47,15 @@ export function FixtureSections({
 		clear: () => setSheet(null),
 		close: ignore,
 		closeCare: ignore,
+		closeHint: () => setHint((h) => ({ ...h, open: false })),
 		draft: () => {
 			setSheet(toSheet(sung ? PLAN_SUNG : PLAN_INSTRUMENTAL));
 			return Promise.resolve();
 		},
 		edit: (change) => setSheet((s) => s && change(s)),
 		keep: ignore,
+		showHint: (partName) => setHint({ open: true, partName }),
+		typeStyle: ignore,
 	};
 	return (
 		<SectionsProvider
@@ -60,6 +65,7 @@ export function FixtureSections({
 					care: false,
 					description,
 					drafting,
+					hint,
 					lengthS: sung ? 120 : 60,
 					notice: (sheet && sheetProblem(sheet, sung)) ?? notice,
 					reach,

@@ -1,3 +1,5 @@
+import { SECTIONS_SHEET_COPY } from "./sections/copy";
+
 const count = (n: number) => n.toLocaleString("en-US");
 
 /** Every string on "Your pieces" and the composer (#997), in the root glossary's words. */
@@ -135,40 +137,8 @@ export const PIECES_COPY = {
 	sections: "Sections",
 	/** With a plan and Lyrics on, the composer's lyrics field gives way (#1001). */
 	sectionsNote: "Your lyrics are in the sections. Tap to change them.",
-	/** The Sections sheet (#1001): drafting is free, ✓ keeps the plan, ✕ leaves it. */
-	sectionsSheet: {
-		addPart: "Add a section",
-		clear: "Clear sections",
-		close: "Close",
-		draft: "Draft the sections · free",
-		draftAgain: "Draft again · free",
-		drafting: "Drafting the sections…",
-		empty:
-			"Xolace drafts the parts of your piece from your description. Change any of it. Drafting is free.",
-		heavier: (name: string) => `Make ${name} longer`,
-		instrumental:
-			"Instrumental, so the parts carry no words. Turn on Lyrics to write lines for each one.",
-		keep: "Use these sections",
-		lighter: (name: string) => `Make ${name} shorter`,
-		linesLabel: (name: string) => `Lines for ${name}`,
-		linesPlaceholder: "Lines for this part, or none",
-		lineTooLong: (name: string) =>
-			`A line in ${name} is too long to sing. Split it in two.`,
-		nameLabel: "Section name",
-		needWords: "Say what you want to hear first.",
-		privacy:
-			"Your sections and lyrics go to Xolace's music partner to make this piece.",
-		quoted: (description: string) => `“${description}”`,
-		removePart: (name: string) => `Remove ${name}`,
-		removeStyle: (style: string) => `Remove ${style}`,
-		subtitle: (length: string, sung: boolean) =>
-			`${length} · ${sung ? "with lyrics" : "instrumental"}`,
-		tooManyLines: (name: string) =>
-			`${name} has more lines than a part can sing. Move some to another part.`,
-		tooMuch: "That's more lyrics than a piece can sing. Shorten some parts.",
-		unnamed: "Section",
-		whole: "The whole piece",
-	},
+	/** The Sections sheet (#1001, #1040): its strings are in `sections/copy.ts`. */
+	sectionsSheet: SECTIONS_SHEET_COPY,
 	short: (missing: number) => `You need ${count(missing)} more credits`,
 	/** A generate that reached Xolace over a minute after its tap (#1009). */
 	stale:

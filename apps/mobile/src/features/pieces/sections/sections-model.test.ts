@@ -4,7 +4,6 @@ import { NO_WORDS, type PlanSections } from "../words-model";
 import {
 	addPart,
 	dropPart,
-	dropStyle,
 	fromSheet,
 	linesToKeep,
 	partTimes,
@@ -56,13 +55,6 @@ describe("the Sections sheet's edits (#1001)", () => {
 	it("shows one part filling a 3 min piece, as it will be made", () => {
 		const one = { ...sheet(), sections: sheet().sections.slice(0, 1) };
 		expect(partTimes(one, 180)).toEqual(["3:00"]);
-	});
-
-	it("removes a style from the whole piece, or from one part", () => {
-		expect(dropStyle(sheet(), null, "warm").styles).toEqual(["unhurried"]);
-		const s = dropStyle(sheet(), keyOf(sheet(), 0), "rain");
-		expect(s.sections[0]?.styles).toEqual(["soft pads"]);
-		expect(s.styles).toEqual(["warm", "unhurried"]);
 	});
 
 	it("writes a part's lines", () => {

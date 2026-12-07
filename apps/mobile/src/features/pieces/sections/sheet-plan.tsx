@@ -7,8 +7,8 @@ import { PIECES_COPY as C } from "../copy";
 import { canDraft } from "../pieces-model";
 import { SectionCard } from "./section-card";
 import { useSectionsSheet } from "./sections-data";
-import { canAdd, dropStyle, partTimes, type SheetPlan } from "./sections-model";
-import { StyleChip } from "./style-chip";
+import { canAdd, partTimes, type SheetPlan } from "./sections-model";
+import { StyleRow } from "./style-row";
 
 const DISABLED_OPACITY = 0.4;
 
@@ -26,15 +26,12 @@ export function SheetPlanView({ sheet }: { sheet: SheetPlan }) {
 			<AppText color="subtle" variant="footnote" weight="semibold">
 				{C.sectionsSheet.whole}
 			</AppText>
-			<View className="flex-row flex-wrap gap-2">
-				{sheet.styles.map((style) => (
-					<StyleChip
-						key={style}
-						label={style}
-						onRemove={() => actions.edit((s) => dropStyle(s, null, style))}
-					/>
-				))}
-			</View>
+			<StyleRow
+				name={null}
+				partKey={null}
+				styles={sheet.styles}
+				testID="sections-styles"
+			/>
 			{state.sung ? null : (
 				<AppText
 					color="subtle"
