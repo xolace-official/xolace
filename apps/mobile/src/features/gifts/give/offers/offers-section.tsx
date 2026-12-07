@@ -41,7 +41,7 @@ export function OffersSection() {
 					/>
 				))}
 			</SettingsCard>
-			<Footnote>{C.footnote}</Footnote>
+			<Footnote>{offers?.footnote ?? C.footnote}</Footnote>
 		</View>
 	);
 }

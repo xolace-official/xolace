@@ -124,6 +124,9 @@ export const GIFTS_COPY = {
 		offers: {
 			buying: "Buying…",
 			footnote:
+				"Credits arrive as purchased credits, which never expire. What you hold doesn't change.",
+			/** The footnote while a month of Xolace+ is for sale too. */
+			footnotePlusMonth:
 				"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it. What you hold doesn't change.",
 			line: (credits: number) => creditsBuy(credits),
 			plusMonthLine: "Starts when they claim it",

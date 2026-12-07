@@ -57,6 +57,8 @@ export type OffersView = {
 	offers: readonly { id: string; title: string; line: string; price: string }[];
 	/** A purchase under way: no gift can be bought. */
 	busy: boolean;
+	/** Names the month of Xolace+ only while one is for sale. */
+	footnote: string;
 };
 
 /**
@@ -85,6 +87,9 @@ export function offersView(
 	};
 	return {
 		busy: isBusy(purchase) || checking !== null || signing,
+		footnote: offers.some((o) => o.kind === "plus_month")
+			? C.offers.footnotePlusMonth
+			: C.offers.footnote,
 		offers: offers.map((o) => ({
 			id: o.id,
 			line:

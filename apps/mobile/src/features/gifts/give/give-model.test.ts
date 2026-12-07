@@ -86,6 +86,9 @@ describe("the gifts for sale", () => {
 			price: "$7.99",
 			title: "A month of Xolace+",
 		});
+		expect(offersView(offers, { step: "idle" })?.footnote).toBe(
+			"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it. What you hold doesn't change."
+		);
 	});
 
 	it("offers nothing until the gifts offering exists", () => {
@@ -119,6 +122,9 @@ describe("the gifts for sale", () => {
 		};
 		expect(offersView(offers, buying)).toEqual({
 			busy: true,
+			// No month of Xolace+ for sale: the footnote doesn't name one.
+			footnote:
+				"Credits arrive as purchased credits, which never expire. What you hold doesn't change.",
 			offers: [
 				{
 					id: "xolace_gift_credits_240",
