@@ -46,6 +46,13 @@ export const GIFT_OFFER_LETTER_WINDOW_MS = 30 * MINUTE_MS;
 export const GIFT_OFFER_PAID_FROM_MS = 3 * DAY_MS;
 export const GIFT_OFFER_PAID_UNTIL_MS = 10 * DAY_MS;
 
+/**
+ * Longer than the card ever stays on screen (a few seconds): a show not
+ * opened by then was passed over, a dismissal, even when the app closed
+ * before it could record one.
+ */
+export const GIFT_OFFER_PASSED_AFTER_MS = 10 * MINUTE_MS;
+
 /** A gift offer shows at most every 30 days, so this many rows is years of them. */
 const RECENT_OFFERS = 50;
 const RECENT_LETTERS = 5;
@@ -109,8 +116,10 @@ async function lastLetterSentAt(
 }
 
 /**
- * When they last paid: a credit pack they bought (not a gift they claimed)
- * that wasn't refunded, or a paid Plus subscription's first start. Never a
+ * When they last paid: a credit pack they bought that wasn't refunded,
+ * however it was recorded (the store webhook, or the app checking their
+ * purchases first: `source: "claim"` is that check, not a gift; credit
+ * gifts they claim write no pack grant), or a paid Plus subscription's first start. Never a
  * renewal: without RevenueCat's original purchase date, only a first period
  * counts. Plus that is gifted or granted by staff (RevenueCat's promotional
  * store or period), a free trial, or refunded isn't paying.
@@ -128,9 +137,6 @@ async function lastPaidAt(
 		.take(RECENT_PACKS);
 	let packAt: number | null = null;
 	for (const grant of grants) {
-		if (grant.source !== "webhook") {
-			continue;
-		}
 		const refund = await ctx.db
 			.query("credit_pack_refunds")
 			.withIndex("by_transactionId", (q) =>
@@ -195,7 +201,12 @@ export const context = query({
 			/** The moments open now, best first. */
 			candidates: MOMENT_RANK.filter((m) => open[m]),
 			completedSessions: profile.sessionCount,
-			dismissalCount: offers.filter((o) => o.dismissedAt !== undefined).length,
+			dismissalCount: offers.filter(
+				(o) =>
+					o.dismissedAt !== undefined ||
+					(o.openedAt === undefined &&
+						now - o.shownAt >= GIFT_OFFER_PASSED_AFTER_MS)
+			).length,
 			/** The December holidays: two dismissals don't stop the offer here. */
 			holidayWindow: season?.holiday === true,
 			lastShownAt: last?.shownAt ?? null,

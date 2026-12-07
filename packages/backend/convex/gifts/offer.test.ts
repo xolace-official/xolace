@@ -21,6 +21,7 @@ import {
 	GIFT_OFFER_LETTER_WINDOW_MS,
 	GIFT_OFFER_PAID_FROM_MS,
 	GIFT_OFFER_PAID_UNTIL_MS,
+	GIFT_OFFER_PASSED_AFTER_MS,
 } from "./offer";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -288,14 +289,13 @@ describe("gifts.offer.context", () => {
 			expect((await context(u))?.candidates).toEqual([]);
 		});
 
-		it("doesn't count a gift they claimed, or a pack that was refunded", async () => {
+		it("counts a pack the app recorded before the webhook, but not one refunded", async () => {
 			const u = await asNewUser();
 			const at = Date.now() - 4 * DAY_MS;
+			// The app checked their store purchases first (`source: "claim"`).
 			await buyPack(u, at, "claim");
-			expect((await context(u))?.candidates).toEqual([]);
-			await buyPack(u, at - MINUTE_MS);
 			expect((await context(u))?.candidates).toEqual(["paid_recently"]);
-			await refundPack(u, at - MINUTE_MS);
+			await refundPack(u, at);
 			expect((await context(u))?.candidates).toEqual([]);
 		});
 
@@ -417,6 +417,16 @@ describe("recording shows and dismissals", () => {
 		const passed = await show(u, "paid_recently");
 		await u.t.mutation(api.gifts.offer.dismissed, { offerId: passed });
 		await u.t.mutation(api.gifts.offer.dismissed, { offerId: passed });
+		expect((await context(u))?.dismissalCount).toBe(1);
+	});
+
+	it("counts a show never opened as a dismissal once the card is long gone", async () => {
+		const u = await asNewUser();
+		// The app closed before the card timed out: no dismissal was recorded.
+		await show(u, "paid_recently");
+		expect((await context(u))?.dismissalCount).toBe(0);
+
+		vi.setSystemTime(MARCH + GIFT_OFFER_PASSED_AFTER_MS);
 		expect((await context(u))?.dismissalCount).toBe(1);
 	});
 
