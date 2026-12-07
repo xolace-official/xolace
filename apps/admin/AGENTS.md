@@ -60,6 +60,12 @@ bundled into the user web app or desktop.
   `piece_failure_days` (#1004 on), refusals from `piece_refusal_days` (#999 on);
   nothing earlier is backfilled. Goodwill for a broken piece is the ordinary
   goodwill grant.
+- Gifts (`/gifts`, User credits' Gifts given and received, `api.admin.gifts`):
+  facts only, never the giver's typed name or note (`signed`/`noted` say whether
+  there was one); the returns validator enforces it. Cancel is not a refund: no
+  store call, no credits move. It refuses claimed and refunded gifts and a Plus
+  month held for its claimer (`unclaimed` with a `claimerProfileId`). A refund
+  is the store's; goodwill stays the goodwill grant.
 - Make (`/make`, `api.admin.makeSettings`): the switch and the monthly ceiling hold
   coded defaults until an admin sets them (`CEILING_MINUTES_DEFAULT` 1,000 and the
   plan's `PLAN_MINUTES` 1,100 in `convex/pieces/pause.ts`; the plan figure is
