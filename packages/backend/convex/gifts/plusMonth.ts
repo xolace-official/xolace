@@ -31,6 +31,10 @@
  * try that never answered (its action died) is started again by the sweep,
  * with the same end, or waits again keeping it while they have Plus. A month whose end passes while every try fails is
  * over, never granted afresh.
+ *
+ * A refunded month (#1031, `refunds.ts`) granted or being granted is
+ * revoked; until RevenueCat has revoked it, it counts as running, so no
+ * month starts that the revoke would end too.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -56,7 +60,7 @@ const HOUR_MS = 60 * MINUTE_MS;
  * Waits before each retry of a failed grant. With the first try, five in
  * all over about an hour and a quarter; then the run stops.
  */
-const RETRY_DELAYS_MS = [
+export const RETRY_DELAYS_MS = [
 	30 * SECOND_MS,
 	2 * MINUTE_MS,
 	10 * MINUTE_MS,
@@ -90,7 +94,7 @@ const QUEUE_SHOWN = 100;
 /** Months being granted one claimer's look reads: one at a time, normally. */
 const TRYING_LOOK = 10;
 /** Longer than any action runs: a try this overdue never answered. */
-const OVERDUE_MS = 15 * MINUTE_MS;
+export const OVERDUE_MS = 15 * MINUTE_MS;
 /**
  * A gifted month ending this soon counts as over when Plus ends: its own
  * expiry reaches us about when it ends, give or take the clocks.
@@ -99,9 +103,16 @@ const ENDING_MS = 10 * MINUTE_MS;
 
 type Run = Extract<NonNullable<Doc<"gifts">["plusGrant"]>, { endsAt: number }>;
 
-/** A Plus month's run of grant tries, once it has one (not while it waits). */
-const runOf = (gift: Doc<"gifts">): Run | undefined =>
-	gift.plusGrant?.state === "waiting" ? undefined : gift.plusGrant;
+/**
+ * A Plus month's run of grant tries (or its revoke), once it has one: not
+ * while it waits, nor once it's refunded.
+ */
+export const runOf = (gift: Doc<"gifts">): Run | undefined => {
+	const grant = gift.plusGrant;
+	return grant?.state === "waiting" || grant?.state === "refunded"
+		? undefined
+		: grant;
+};
 
 /** A Plus month being granted: held for its claimer, or started from the queue. */
 export const isTrying = (gift: Doc<"gifts">) => runOf(gift)?.state === "trying";
@@ -186,8 +197,9 @@ async function waitingFor(
 }
 
 /**
- * Whether `profileId` has a gifted month granted or being granted that
- * hasn't ended, other than `except`: a new month would run alongside it.
+ * Whether `profileId` has a gifted month granted, being granted or being
+ * revoked that hasn't ended, other than `except`: a new month would run
+ * alongside it, or be ended by its revoke.
  */
 export async function giftedMonthRuns(
 	ctx: QueryCtx,
@@ -195,7 +207,7 @@ export async function giftedMonthRuns(
 	now: number,
 	except?: Id<"gifts">
 ): Promise<boolean> {
-	for (const state of ["trying", "granted"] as const) {
+	for (const state of ["trying", "granted", "revoking"] as const) {
 		const months = await monthsIn(ctx, profileId, state, now).take(2);
 		if (months.some((gift) => gift._id !== except)) {
 			return true;
@@ -285,7 +297,9 @@ async function startOldestWaiting(
 	now: number
 ) {
 	for (const next of await waitingFor(ctx, profileId, QUEUE_LOOK)) {
-		const endsAt = next.plusGrant?.endsAt ?? oneMonthAfter(now);
+		const kept =
+			next.plusGrant?.state === "waiting" ? next.plusGrant.endsAt : undefined;
+		const endsAt = kept ?? oneMonthAfter(now);
 		if (await runClaimedMonth(ctx, next, endsAt, now)) {
 			return;
 		}
@@ -361,7 +375,10 @@ export async function startWaitingAfterPlus(
 	const running =
 		trying.length > 0 ||
 		(await monthsIn(ctx, profile._id, "granted", now + ENDING_MS).first()) !==
-			null;
+			null ||
+		// A refunded month whose grant isn't revoked yet: the revoke would
+		// end the next one too.
+		(await monthsIn(ctx, profile._id, "revoking", now).first()) !== null;
 	if (!running) {
 		await startOldestWaiting(ctx, profile._id, now);
 	}

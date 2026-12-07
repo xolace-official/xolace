@@ -1645,6 +1645,11 @@ export default defineSchema({
 		// waits, in `claimedAt` order, until their Plus ends; the
 		// entitlement-deactivated hook then starts it as a run of tries
 		// ("trying", the gift already "claimed"), its end fixed from then.
+		// Refunded (#1031): a month granted or being granted is "revoking"
+		// until RevenueCat revokes its grant (`nextTryAt`: when the latest
+		// revoke was due; it stays "revoking" if every try failed), then
+		// "refunded", keeping `endsAt` as it ran; a waiting one turns
+		// "refunded" with no `endsAt`, out of the queue.
 		plusGrant: v.optional(
 			v.union(
 				v.object({
@@ -1655,7 +1660,8 @@ export default defineSchema({
 					state: v.union(
 						v.literal("trying"),
 						v.literal("granted"),
-						v.literal("stopped")
+						v.literal("stopped"),
+						v.literal("revoking")
 					),
 				}),
 				v.object({
@@ -1663,6 +1669,10 @@ export default defineSchema({
 					// grant RevenueCat applied after all isn't granted again.
 					endsAt: v.optional(v.number()),
 					state: v.literal("waiting"),
+				}),
+				v.object({
+					endsAt: v.optional(v.number()),
+					state: v.literal("refunded"),
 				})
 			)
 		),

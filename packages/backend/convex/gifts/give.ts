@@ -91,7 +91,7 @@ const recordingWith = (
  * Records a verified gift purchase once per store transaction, as a gift
  * the buyer gives. A transaction recorded already (for anyone), not a
  * catalogue gift or whose profile is gone records nothing, and nor does
- * a credit gift's transaction refunded before it was recorded (#1030);
+ * a gift's transaction refunded before it was recorded (#1030, #1031);
  * "code_taken" when `code` is another gift's, so the caller tries a new one.
  */
 export const record = internalMutation({

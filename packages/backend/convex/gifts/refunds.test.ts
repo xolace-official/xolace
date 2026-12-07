@@ -8,8 +8,8 @@
  * talk in progress keeps what it held; a refund seen before the gift was
  * recorded lets it be recorded later; a redelivery takes back twice; the
  * giver's refunds escape the repeated-refund flag, or the claimer is
- * flagged for a refund they never asked for; a Plus-month gift's refund
- * changes anything before #1031.
+ * flagged for a refund they never asked for. Plus-month gifts' refunds
+ * (#1031) are in `plusMonthRefunds.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
@@ -35,7 +35,6 @@ const rateLimiterModules = import.meta.glob(
 
 const GIFT = "xolace_gift_credits_240";
 const BIG_GIFT = "xolace_gift_credits_1200";
-const PLUS_GIFT = "xolace_gift_plus_month";
 const PACK = "xolace_credits_240";
 let rc: ReturnType<typeof stubRevenueCat>;
 
@@ -294,29 +293,6 @@ describe("gift refunds and the repeated-refund flag (#1030)", () => {
 
 		expect(await flaggedAt(giver)).toBe(Date.now());
 		expect(await flaggedAt(recipient)).toBeUndefined();
-	});
-});
-
-describe("a Plus-month gift's refund, until #1031", () => {
-	it("changes nothing: the gift stays claimable and the giver unflagged", async () => {
-		const { giver } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_1", PLUS_GIFT);
-		const other = await buyGift(giver, "txn_2", PLUS_GIFT);
-		await refund(giver, "evt_r1", "txn_1", PLUS_GIFT);
-		await refund(giver, "evt_r2", "txn_2", PLUS_GIFT);
-
-		for (const c of [code, other]) {
-			expect(await lookup(giver, c)).toMatchObject({
-				gift: { claimable: true, kind: "plus_month" },
-			});
-		}
-		expect(
-			(
-				await giver.root.run((ctx) =>
-					ctx.db.get("emotional_profiles", giver.profileId)
-				)
-			)?.creditPackRefundsFlaggedAt
-		).toBeUndefined();
 	});
 });
 

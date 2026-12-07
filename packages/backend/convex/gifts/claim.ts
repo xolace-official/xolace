@@ -282,6 +282,13 @@ export const plusMonth = query({
 		if (isWaiting(gift)) {
 			return "waiting" as const;
 		}
+		// Refunded while it waited (#1031): it never started.
+		if (
+			gift.plusGrant?.state === "refunded" &&
+			gift.plusGrant.endsAt === undefined
+		) {
+			return "not_started" as const;
+		}
 		// Held for them, or started from the queue: being granted.
 		if (isTrying(gift)) {
 			return "starting" as const;

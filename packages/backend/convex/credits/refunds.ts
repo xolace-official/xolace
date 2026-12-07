@@ -23,8 +23,9 @@
  * transaction. Unclaimed, the gift turns "refunded" and its code stops
  * working; claimed, its credits are taken back from its claimer as a
  * pack's are from its buyer (`gifts/refunds.ts`). It counts toward the
- * giver's flag, never the claimer's. A Plus-month gift's refund changes
- * nothing until #1031.
+ * giver's flag, never the claimer's. A Plus-month gift's refund (#1031)
+ * cancels it the same way before it's claimed; after, the month is revoked
+ * or leaves the queue, and its row names no one, since no credits moved.
  */
 import { type ObjectType, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -133,21 +134,23 @@ async function flagIfRepeated(
 /**
  * Which one-time family a refunded product not recorded here belongs to:
  * a refund before its purchase still blocks it. Undefined for anything
- * else, a Plus-month gift included until #1031.
+ * else (a subscription).
  */
 const familyOf = (productId: string) => {
 	if (packCredits(productId) !== undefined) {
 		return "pack";
 	}
-	return giftProductOf(productId)?.kind === "credits"
-		? "credit gift"
-		: undefined;
+	const gift = giftProductOf(productId);
+	if (!gift) {
+		return;
+	}
+	return gift.kind === "credits" ? "credit gift" : "Plus-month gift";
 };
 
 /**
  * A pack's refund, or a refund matching nothing recorded. No grant:
  * nothing to take, but its row keeps the transaction from ever being
- * recorded (`recordPurchaseOnce` checks it), as a pack or a credit gift.
+ * recorded (`recordPurchaseOnce` checks it), as a pack or a gift.
  */
 async function takeBackGrant(
 	ctx: MutationCtx,
@@ -178,7 +181,7 @@ async function takeBackGrant(
 }
 
 /**
- * Applies a store refund of a credit pack or a credit gift (#1030) once per
+ * Applies a store refund of a credit pack or a gift (#1030, #1031) once per
  * transaction, logs it, and flags whoever asked for it once it's their
  * second. Returns the credits taken back now (0 for a redelivery, a gift
  * not claimed, or a purchase never recorded).
@@ -206,14 +209,11 @@ export const refund = internalMutation({
 					.first();
 		let taken: Taken;
 		if (gift) {
-			if (gift.kind !== "credits") {
-				return { takenBack: 0 }; // a Plus month's refund is #1031's
-			}
 			taken = await takeBackGift(ctx, gift, now);
 		} else {
 			const family = grant ? "pack" : familyOf(args.productId);
 			if (!family) {
-				return { takenBack: 0 }; // a subscription's refund, or a Plus month's
+				return { takenBack: 0 }; // a subscription's refund
 			}
 			if (!grant) {
 				// Rare when ids line up (a refund ahead of its grant). Loud, because

@@ -168,34 +168,28 @@ export async function customerPurchases(
 	return purchases;
 }
 
-/** How long one REST call may take before it counts as RevenueCat failing. */
-/**
- * Grants `appUserId` a promotional entitlement until `expiresAt` (#1028),
- * through v2's `POST /customers/{id}/actions/grant_entitlement`. v2 wants
- * RevenueCat's own entitlement id ("entl…"), so it's looked up by the
- * identifier the app and server use (`lookupKey`, e.g. "xolace-plus").
- *
- * Idempotent when `expiresAt` is: RevenueCat ignores a grant whose end is
- * within two hours of an existing grant of the same entitlement, so a retry
- * with the same end grants nothing more. Throws `StoreUnavailable` when the
- * keys are unset, the entitlement isn't found, or RevenueCat fails.
- *
- * Needs a v2 secret key with `customer_information:customers:read_write`
- * and `project_configuration:entitlements:read`.
- */
-export async function grantPromotionalEntitlement(
-	appUserId: string,
-	lookupKey: string,
-	expiresAt: number
-): Promise<void> {
+/** The project's v2 base path and secret key; `StoreUnavailable` when unset. */
+function v2Access() {
 	const key = process.env.REVENUECAT_SECRET_KEY;
-	const project = process.env.REVENUECAT_PROJECT_ID;
-	if (!(key && project)) {
+	const id = process.env.REVENUECAT_PROJECT_ID;
+	if (!(key && id)) {
 		throw new StoreUnavailable(
 			"REVENUECAT_SECRET_KEY or REVENUECAT_PROJECT_ID is unset"
 		);
 	}
-	const base = `/v2/projects/${encodeURIComponent(project)}`;
+	return { base: `/v2/projects/${encodeURIComponent(id)}`, key };
+}
+
+/**
+ * RevenueCat's own id ("entl…") for the entitlement the app and server call
+ * `lookupKey` (e.g. "xolace-plus"): v2 wants it. Throws `StoreUnavailable`
+ * when it isn't found or RevenueCat fails.
+ */
+async function entitlementIdOf(
+	key: string,
+	base: string,
+	lookupKey: string
+): Promise<string> {
 	let entitlementId = "";
 	let path: string | null = `${base}/entitlements?limit=${PAGE_SIZE}`;
 	for (let page = 0; path && !entitlementId && page < MAX_PAGES; page++) {
@@ -214,6 +208,28 @@ export async function grantPromotionalEntitlement(
 	if (!entitlementId) {
 		throw new StoreUnavailable(`RevenueCat has no entitlement "${lookupKey}"`);
 	}
+	return entitlementId;
+}
+
+/**
+ * Grants `appUserId` a promotional entitlement until `expiresAt` (#1028),
+ * through v2's `POST /customers/{id}/actions/grant_entitlement`.
+ *
+ * Idempotent when `expiresAt` is: RevenueCat ignores a grant whose end is
+ * within two hours of an existing grant of the same entitlement, so a retry
+ * with the same end grants nothing more. Throws `StoreUnavailable` when the
+ * keys are unset, the entitlement isn't found, or RevenueCat fails.
+ *
+ * Needs a v2 secret key with `customer_information:customers:read_write`
+ * and `project_configuration:entitlements:read`.
+ */
+export async function grantPromotionalEntitlement(
+	appUserId: string,
+	lookupKey: string,
+	expiresAt: number
+): Promise<void> {
+	const { base, key } = v2Access();
+	const entitlementId = await entitlementIdOf(key, base, lookupKey);
 	const res = await send(
 		key,
 		`${base}/customers/${encodeURIComponent(appUserId)}/actions/grant_entitlement`,
@@ -227,5 +243,33 @@ export async function grantPromotionalEntitlement(
 	);
 	if (!res.ok) {
 		throw new StoreUnavailable(`RevenueCat answered ${res.status} to a grant`);
+	}
+}
+
+/**
+ * Revokes `appUserId`'s promotional grants of an entitlement (#1031), through
+ * v2's `POST /customers/{id}/actions/revoke_granted_entitlement`: every
+ * active promotional grant of it ends at once. Store subscriptions aren't
+ * promotional grants and stay. A 404 (no such customer) leaves nothing to
+ * revoke. Throws `StoreUnavailable` when the keys are unset, the
+ * entitlement isn't found, or RevenueCat fails. Needs the same key
+ * permissions as `grantPromotionalEntitlement`.
+ */
+export async function revokePromotionalEntitlement(
+	appUserId: string,
+	lookupKey: string
+): Promise<void> {
+	const { base, key } = v2Access();
+	const entitlementId = await entitlementIdOf(key, base, lookupKey);
+	const res = await send(
+		key,
+		`${base}/customers/${encodeURIComponent(appUserId)}/actions/revoke_granted_entitlement`,
+		{
+			body: JSON.stringify({ entitlement_id: entitlementId }),
+			method: "POST",
+		}
+	);
+	if (!(res.ok || res.status === NOT_FOUND)) {
+		throw new StoreUnavailable(`RevenueCat answered ${res.status} to a revoke`);
 	}
 }
