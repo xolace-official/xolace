@@ -68,6 +68,14 @@ describe("pending gift", () => {
 		expect(takePendingGift()).toBe(null);
 	});
 
+	it("a referrer read that lands after a gift's own path opened its claim sheet opens nothing", () => {
+		setCanClaim(true);
+		expect(awaitsReferrer("android")).toBe(true);
+		routeKeepingGiftCode("/gift/K7QX-29PM");
+		keepReferrerGift("gift_ABCD2345");
+		expect(takePendingGift()).toBe(null);
+	});
+
 	it("a referrer read that lands after a typed code opened its claim sheet opens nothing", () => {
 		notePromptDue();
 		noteGiftOpened();

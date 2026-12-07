@@ -676,25 +676,64 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 	});
 });
 
-describe("a queued grant RevenueCat applied before its action died (#1029)", () => {
-	it("the sweep finishes it with the same end, though the server now sees Plus", async () => {
+/** Cancels every scheduled job: the grant's action died, nothing retries. */
+const killScheduled = (user: SeededUser) =>
+	user.root.run(async (ctx) => {
+		for (const job of await ctx.db.system
+			.query("_scheduled_functions")
+			.collect()) {
+			await ctx.scheduler.cancel(job._id);
+		}
+	});
+
+describe("a queued try that died while the server sees Plus (#1029)", () => {
+	it("RevenueCat applied it: it waits again, and is never granted a second time", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		plusStarts(recipient);
+		await claim(recipient, code);
+		// RevenueCat applies the first try but its answer is lost; the
+		// retry it scheduled dies.
+		rc.failGrants(1, 503, true);
+		await plusEnds(recipient);
+		vi.advanceTimersByTime(1);
+		await recipient.root.finishInProgressScheduledFunctions();
+		await killScheduled(recipient);
+		expect(rc.grants).toHaveLength(1);
+		// RevenueCat's webhook for the applied grant: the server sees Plus.
+		plusStarts(recipient);
+
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(await plusMonth(recipient, code)).toBe("waiting");
+
+		// The gifted Plus runs out: its end has passed, so nothing more.
+		vi.setSystemTime(MONTH_LATER + HOUR_MS);
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		expect(rc.grantRequests).toHaveLength(1);
+		expect(rc.grants).toHaveLength(1);
+	});
+
+	it("a subscription since: it waits, then runs with its first end once that ends", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver);
 		plusStarts(recipient);
 		await claim(recipient, code);
 		await plusEnds(recipient);
-		await recipient.root.run(async (ctx) => {
-			for (const job of await ctx.db.system
-				.query("_scheduled_functions")
-				.collect()) {
-				await ctx.scheduler.cancel(job._id);
-			}
-		});
-		// RevenueCat's webhook for the applied grant: the server sees Plus.
-		plus.holders.add(recipient.profileId);
+		await killScheduled(recipient);
+		// They subscribe; the gifted month was never asked for.
+		plusStarts(recipient);
 
 		vi.setSystemTime(Date.now() + HOUR_MS);
 		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grantRequests).toEqual([]);
+		expect(await plusMonth(recipient, code)).toBe("waiting");
+
+		vi.setSystemTime(NOW + 10 * DAY_MS);
+		await plusEnds(recipient);
 		await runGrants(recipient);
 		expect(rc.grants).toEqual([
 			expect.objectContaining({ expiresAt: MONTH_LATER }),

@@ -29,7 +29,7 @@
  * next sweep, keeping its end: RevenueCat may have applied a try whose
  * answer was lost, and the same end makes it ignore the repeat. A queued
  * try that never answered (its action died) is started again by the sweep,
- * with the same end. A month whose end passes while every try fails is
+ * with the same end, or waits again keeping it while they have Plus. A month whose end passes while every try fails is
  * over, never granted afresh.
  */
 import { v } from "convex/values";
@@ -335,20 +335,27 @@ export async function startWaitingAfterPlus(
 	now: number
 ) {
 	const trying = await monthsIn(ctx, profile._id, "trying").take(TRYING_LOOK);
-	// A queued try that never answered: tried again with the same end, even
-	// with Plus showing, since that may be its own grant (applied, then the
-	// action died before it said so). RevenueCat ignores the repeat.
+	const plusNow = await hasPremium(ctx, profile);
+	// A queued try that never answered (its action died): tried again with
+	// the same end. With Plus showing, that Plus may be its own grant
+	// (applied before the action died) or a subscription since: no telling
+	// which, so it waits again, first in line, keeping its end. Once Plus
+	// ends it starts again: RevenueCat ignores a repeat of an applied grant,
+	// and an end already passed means it ran. Never alongside a subscription.
 	for (const gift of trying) {
 		const run = runOf(gift);
-		if (
-			run &&
-			isStuck(gift, now) &&
-			(await runClaimedMonth(ctx, gift, run.endsAt, now))
-		) {
+		if (!(run && isStuck(gift, now))) {
+			continue;
+		}
+		if (plusNow) {
+			await ctx.db.patch("gifts", gift._id, {
+				plusGrant: { endsAt: run.endsAt, state: "waiting" },
+			});
+		} else if (await runClaimedMonth(ctx, gift, run.endsAt, now)) {
 			return;
 		}
 	}
-	if (await hasPremium(ctx, profile)) {
+	if (plusNow) {
 		return;
 	}
 	const running =
