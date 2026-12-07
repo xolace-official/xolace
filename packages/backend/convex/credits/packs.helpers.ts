@@ -55,6 +55,8 @@ export function stubRevenueCat() {
 		grantFails: { applied: false, count: 0, status: 0 },
 		/** Runs while a grant is on its way to RevenueCat, before it lands. */
 		onGrant: undefined as (() => Promise<void>) | undefined,
+		/** Runs while a revoke is on its way to RevenueCat, before it lands. */
+		onRevoke: undefined as (() => Promise<void>) | undefined,
 		pageSize: PAGE_SIZE_DEFAULT,
 		revokeFails: { count: 0, status: 0 },
 	};
@@ -143,7 +145,13 @@ export function stubRevenueCat() {
 	 * A revoke, as v2 handles one: every active promotional grant of the
 	 * entitlement for that customer ends. Fails as `failRevokes` says.
 	 */
-	const revoke = (customer: string, body: BodyInit | null | undefined) => {
+	const revoke = async (
+		customer: string,
+		body: BodyInit | null | undefined
+	) => {
+		const during = state.onRevoke;
+		state.onRevoke = undefined;
+		await during?.();
 		const { entitlement_id: entitlementId } = JSON.parse(String(body)) as {
 			entitlement_id: string;
 		};
@@ -285,6 +293,13 @@ export function stubRevenueCat() {
 		 */
 		onNextGrant(during: () => Promise<void>) {
 			state.onGrant = during;
+		},
+		/**
+		 * Runs `during` once, while the next revoke is on its way to
+		 * RevenueCat: what happens before a revoke in flight lands (#1031).
+		 */
+		onNextRevoke(during: () => Promise<void>) {
+			state.onRevoke = during;
 		},
 		/** RevenueCat pages its lists at most `size` items at a time. */
 		pageSize(size: number) {

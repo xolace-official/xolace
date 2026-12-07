@@ -99,8 +99,9 @@ export async function drainGiftsClaimed(
 	for (const g of gifts) {
 		const plusGrant = grantWithoutClaimer(g);
 		// Held for them while it was granted: they claimed it, it went with
-		// them. No push or claim event: it was never granted, and the claimer
-		// is gone.
+		// them. No push or claim event: Xolace never saw the grant confirmed
+		// (one already sent may still land on the orphaned customer), and the
+		// claimer is gone.
 		const heldForThem =
 			plusGrant?.state === "forfeited" && g.status === "unclaimed";
 		await ctx.db.patch("gifts", g._id, {

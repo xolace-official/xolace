@@ -400,10 +400,26 @@ export async function startWaitingAfterPlus(
 }
 
 /**
- * A refunded month's revoke whose action died before it answered (#1031):
- * Convex doesn't retry actions, so it would hold the queue to the month's
- * end. It's tried again, once its try is long overdue and tries are left;
- * the revoke gives itself up near the month's end (`refunds.revoke`).
+ * A refunded month's revoke gone quiet (#1031): its try is long overdue
+ * (never started, or began and must have answered) with tries left, and
+ * the month hasn't ended. Convex doesn't retry actions, so it would hold
+ * the queue, and keep Plus, to the month's end.
+ */
+const isDeadRevoke = (gift: Doc<"gifts">, now: number) => {
+	const run = runOf(gift);
+	return (
+		run?.state === "revoking" &&
+		run.attempts < RETRY_DELAYS_MS.length &&
+		now > run.nextTryAt + OVERDUE_MS &&
+		run.endsAt > now
+	);
+};
+
+/**
+ * Tries a revoke gone quiet again, as the next try: a try scheduled before
+ * that starts late is then stale and stops (`refunds.beginRevoke`), so no
+ * two tries run at once. The revoke still gives itself up near the month's
+ * end.
  */
 async function retryDeadRevokes(
 	ctx: MutationCtx,
@@ -415,15 +431,13 @@ async function retryDeadRevokes(
 	);
 	for (const gift of revoking) {
 		const run = runOf(gift);
-		if (
-			run?.state === "revoking" &&
-			run.attempts <= RETRY_DELAYS_MS.length &&
-			now > run.nextTryAt + OVERDUE_MS
-		) {
+		if (run?.state === "revoking" && isDeadRevoke(gift, now)) {
+			const attempt = run.attempts + 1;
 			await ctx.db.patch("gifts", gift._id, {
-				plusGrant: { ...run, nextTryAt: now },
+				plusGrant: { ...run, attempts: attempt, nextTryAt: now },
 			});
 			await ctx.scheduler.runAfter(0, internal.gifts.refunds.revoke, {
+				attempt,
 				giftId: gift._id,
 			});
 		}
@@ -434,17 +448,18 @@ async function retryDeadRevokes(
 const SWEEP_PAGE = 100;
 
 /**
- * Every claimer with a month waiting, or a queued try that never answered,
- * gets one look (`startWaitingAfterPlus`): the hourly cron's backstop for
- * Plus that ran out with no hook (#1029), and for a grant whose action
- * died. Pages through the waiting months, then the months being granted,
- * a transaction per page.
+ * Every claimer with a month waiting, a queued try that never answered, or
+ * a refunded month's revoke gone quiet gets one look
+ * (`startWaitingAfterPlus`): the hourly cron's backstop for Plus that ran
+ * out with no hook (#1029), and for a grant or revoke whose action died.
+ * Pages through the waiting months, then the months being granted, then
+ * those being revoked, a transaction per page.
  */
 export const sweepWaiting = internalMutation({
 	args: {
 		cursor: v.optional(v.union(v.string(), v.null())),
 		// Which months this page reads; absent is "waiting", which goes first.
-		state: v.optional(v.literal("trying")),
+		state: v.optional(v.union(v.literal("trying"), v.literal("revoking"))),
 	},
 	handler: async (ctx, { cursor, state }) => {
 		const page = await ctx.db
@@ -454,8 +469,12 @@ export const sweepWaiting = internalMutation({
 			)
 			.paginate({ cursor: cursor ?? null, numItems: SWEEP_PAGE });
 		const now = Date.now();
-		const needsLook = (gift: Doc<"gifts">) =>
-			state === "trying" ? isStuck(gift, now) : isWaiting(gift);
+		const needsLook = (gift: Doc<"gifts">) => {
+			if (state === "trying") {
+				return isStuck(gift, now);
+			}
+			return state === "revoking" ? isDeadRevoke(gift, now) : isWaiting(gift);
+		};
 		const claimers = new Set(
 			page.page.flatMap((gift) =>
 				needsLook(gift) && gift.claimerProfileId ? [gift.claimerProfileId] : []
@@ -472,9 +491,9 @@ export const sweepWaiting = internalMutation({
 				cursor: page.continueCursor,
 				...(state && { state }),
 			});
-		} else if (state === undefined) {
+		} else if (state !== "revoking") {
 			await ctx.scheduler.runAfter(0, internal.gifts.plusMonth.sweepWaiting, {
-				state: "trying",
+				state: state === undefined ? "trying" : "revoking",
 			});
 		}
 		return null;

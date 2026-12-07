@@ -478,6 +478,108 @@ describe("a refunded month's revoke whose action died (#1031)", () => {
 	});
 });
 
+describe("a refunded month's revoke tried again (#1031)", () => {
+	/** Cancels every job not yet run: as if each action died before it answered. */
+	const jobsDie = (user: SeededUser) =>
+		user.root.run(async (ctx) => {
+			for (const job of await ctx.db.system
+				.query("_scheduled_functions")
+				.collect()) {
+				if (job.state.kind === "pending") {
+					await ctx.scheduler.cancel(job._id);
+				}
+			}
+		});
+	const pendingRevokes = (user: SeededUser) =>
+		user.root.run(
+			async (ctx) =>
+				(await ctx.db.system.query("_scheduled_functions").collect()).filter(
+					(job) =>
+						job.name === "gifts/refunds:revoke" && job.state.kind === "pending"
+				).length
+		);
+	const giftIdOf = async (user: SeededUser, code: string) => {
+		const gift = (await giftsOf(user)).find((g) => g.code === code);
+		if (!gift) {
+			throw new Error("the gift should be claimed");
+		}
+		return gift._id;
+	};
+
+	it("runs one try at a time: a try that starts after its retry never reaches RevenueCat", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second);
+		const giftId = await giftIdOf(recipient, first);
+
+		await refund(giver, "evt_r1", "txn_1"); // try 0, which the scheduler holds up
+		vi.setSystemTime(Date.now() + OVERDUE_MS + MINUTE_MS);
+		await sweep(recipient); // try 1
+		let staleRan = false;
+		rc.onNextRevoke(async () => {
+			// Try 0 starts at last, with try 1 on its way to RevenueCat.
+			await recipient.root.action(internal.gifts.refunds.revoke, {
+				attempt: 0,
+				giftId,
+			});
+			staleRan = true;
+		});
+		await runAll(recipient);
+
+		expect(staleRan).toBe(true);
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+		expect(await plusMonth(recipient, second)).toBe("started");
+		expect(rc.grants).toHaveLength(1); // the second month's, which no revoke ended
+	});
+
+	it("isn't tried again while a try that began late is still on its way", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second);
+
+		await refund(giver, "evt_r1", "txn_1");
+		// The scheduler runs the try late; the sweep looks while it waits on RevenueCat.
+		vi.setSystemTime(Date.now() + OVERDUE_MS + MINUTE_MS);
+		let retried = -1;
+		rc.onNextRevoke(async () => {
+			vi.setSystemTime(Date.now() + 5 * MINUTE_MS);
+			await sweep(recipient);
+			retried = await pendingRevokes(recipient);
+		});
+		vi.advanceTimersByTime(1);
+		await recipient.root.finishInProgressScheduledFunctions();
+		await runAll(recipient);
+
+		expect(retried).toBe(0);
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+		expect(await plusMonth(recipient, second)).toBe("started");
+	});
+
+	it("is found by the sweep with no other month waiting, so Plus still ends early", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver, "txn_1");
+		await claim(recipient, code);
+		await runAll(recipient);
+		expect(rc.grants).toHaveLength(1);
+
+		await refund(giver, "evt_r1", "txn_1");
+		const REFUNDED = Date.now();
+		await jobsDie(recipient);
+		vi.setSystemTime(REFUNDED + OVERDUE_MS + MINUTE_MS);
+		await sweep(recipient);
+		await runAll(recipient);
+
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+		expect(rc.grants).toEqual([]);
+	});
+});
+
 describe("a refunded Plus month with nothing to revoke (#1031)", () => {
 	it("revokes nothing once its run stopped", async () => {
 		const { giver, recipient } = await giverAndRecipient();

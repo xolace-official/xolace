@@ -25,7 +25,10 @@
  * then runs to its own end and holds the queue until it does. A revoke not
  * done by `ENDING_MS` before that end is given up: the month runs out and
  * the queue moves on, as for any month ending, so a late retry never ends
- * the month that starts next.
+ * the month that starts next. Tries run one at a time, each numbered
+ * (`attempts`): a try that starts after its retry was scheduled stops
+ * before reaching RevenueCat, and a revoke gone quiet (its action died) is
+ * tried again by the hourly sweep once it must have answered.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -33,7 +36,6 @@ import type { Doc } from "../_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
-	internalQuery,
 	type MutationCtx,
 } from "../_generated/server";
 import { takeBackPack } from "../credits/credits";
@@ -162,20 +164,44 @@ async function takeBackPlusMonth(
 		},
 	});
 	await ctx.scheduler.runAfter(revokeAt - now, internal.gifts.refunds.revoke, {
+		attempt: 0,
 		giftId: gift._id,
 	});
 }
 
-/** Whose grant a refunded month's revoke ends, while it's being revoked. */
-export const revokeTarget = internalQuery({
-	args: { giftId: v.id("gifts") },
-	handler: async (ctx, { giftId }) => {
+/**
+ * The revoke run, while `attempt` is still its current try. One try at a
+ * time: a retry (`revokeFailed`, or the sweep's for a try gone quiet,
+ * `retryDeadRevokes`) moves `attempts` on, so a try scheduled before it
+ * that starts late stops here, and a try's answer applies only while it is
+ * the current one. A try that began can't outlive `OVERDUE_MS` (an action
+ * stops at 10 minutes), which the sweep waits out before trying again.
+ */
+const currentTry = (gift: Doc<"gifts"> | null, attempt: number) => {
+	const grant = gift?.plusGrant;
+	return grant?.state === "revoking" && grant.attempts === attempt
+		? grant
+		: undefined;
+};
+
+/**
+ * Starts try `attempt` at revoking a refunded month, if it is still the
+ * current one: whose grant it ends and when that runs out. Stamps when it
+ * began, so the sweep tries again only once it must have answered.
+ */
+export const beginRevoke = internalMutation({
+	args: { attempt: v.number(), giftId: v.id("gifts") },
+	handler: async (ctx, { attempt, giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
-		if (gift?.plusGrant?.state !== "revoking") {
+		const run = currentTry(gift, attempt);
+		if (!(gift && run)) {
 			return null;
 		}
+		await ctx.db.patch("gifts", giftId, {
+			plusGrant: { ...run, nextTryAt: Date.now() },
+		});
 		return {
-			endsAt: gift.plusGrant.endsAt,
+			endsAt: run.endsAt,
 			// A claimer whose account is gone took their RevenueCat customer with it.
 			...(gift.claimerProfileId && { profileId: gift.claimerProfileId }),
 		};
@@ -189,11 +215,12 @@ export const revokeTarget = internalQuery({
 	),
 });
 
-/** One try at revoking a refunded Plus month's grant. */
+/** One try at revoking a refunded Plus month's grant: try `attempt`. */
 export const revoke = internalAction({
-	args: { giftId: v.id("gifts") },
-	handler: async (ctx, { giftId }) => {
-		const due = await ctx.runQuery(internal.gifts.refunds.revokeTarget, {
+	args: { attempt: v.number(), giftId: v.id("gifts") },
+	handler: async (ctx, { attempt, giftId }) => {
+		const due = await ctx.runMutation(internal.gifts.refunds.beginRevoke, {
+			attempt,
 			giftId,
 		});
 		if (!due) {
@@ -202,7 +229,10 @@ export const revoke = internalAction({
 		if (due.endsAt - ENDING_MS <= Date.now()) {
 			// Too late: once it ends the queue moves on, and a revoke landing
 			// then would end the next month too.
-			await ctx.runMutation(internal.gifts.refunds.revokeGivenUp, { giftId });
+			await ctx.runMutation(internal.gifts.refunds.revokeGivenUp, {
+				attempt,
+				giftId,
+			});
 			return null;
 		}
 		if (due.profileId) {
@@ -210,11 +240,14 @@ export const revoke = internalAction({
 				await revokePromotionalEntitlement(due.profileId, PLUS_ENTITLEMENT_ID);
 			} catch (error) {
 				console.error("[gifts] Plus month revoke failed", error);
-				await ctx.runMutation(internal.gifts.refunds.revokeFailed, { giftId });
+				await ctx.runMutation(internal.gifts.refunds.revokeFailed, {
+					attempt,
+					giftId,
+				});
 				return null;
 			}
 		}
-		await ctx.runMutation(internal.gifts.refunds.revoked, { giftId });
+		await ctx.runMutation(internal.gifts.refunds.revoked, { attempt, giftId });
 		return null;
 	},
 	returns: v.null(),
@@ -225,11 +258,12 @@ export const revoke = internalAction({
  * next waiting month may start, as when any Plus ends.
  */
 export const revoked = internalMutation({
-	args: { giftId: v.id("gifts") },
-	handler: async (ctx, { giftId }) => {
+	args: { attempt: v.number(), giftId: v.id("gifts") },
+	handler: async (ctx, { attempt, giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
-		if (gift?.plusGrant?.state === "revoking") {
-			await refundedNowRunsNoLonger(ctx, gift, gift.plusGrant);
+		const run = currentTry(gift, attempt);
+		if (gift && run) {
+			await refundedNowRunsNoLonger(ctx, gift, run);
 		}
 		return null;
 	},
@@ -242,19 +276,20 @@ export const revoked = internalMutation({
  * is refunded, and the queue moves on as when a granted month is ending.
  */
 export const revokeGivenUp = internalMutation({
-	args: { giftId: v.id("gifts") },
-	handler: async (ctx, { giftId }) => {
+	args: { attempt: v.number(), giftId: v.id("gifts") },
+	handler: async (ctx, { attempt, giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
-		if (gift?.plusGrant?.state === "revoking") {
+		const run = currentTry(gift, attempt);
+		if (gift && run) {
 			console.warn(
 				"[gifts] refunded Plus month not revoked before its last minutes; it runs to its end",
 				{
-					endsAt: gift.plusGrant.endsAt,
+					endsAt: run.endsAt,
 					giftId,
 					transactionId: gift.transactionId,
 				}
 			);
-			await refundedNowRunsNoLonger(ctx, gift, gift.plusGrant);
+			await refundedNowRunsNoLonger(ctx, gift, run);
 		}
 		return null;
 	},
@@ -288,11 +323,11 @@ async function refundedNowRunsNoLonger(
  * until then.
  */
 export const revokeFailed = internalMutation({
-	args: { giftId: v.id("gifts") },
-	handler: async (ctx, { giftId }) => {
+	args: { attempt: v.number(), giftId: v.id("gifts") },
+	handler: async (ctx, { attempt, giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
-		const grant = gift?.plusGrant;
-		if (!(gift && grant?.state === "revoking")) {
+		const grant = currentTry(gift, attempt);
+		if (!(gift && grant)) {
 			return null;
 		}
 		const attempts = grant.attempts + 1;
@@ -311,6 +346,7 @@ export const revokeFailed = internalMutation({
 			plusGrant: { ...grant, attempts, nextTryAt: Date.now() + wait },
 		});
 		await ctx.scheduler.runAfter(wait, internal.gifts.refunds.revoke, {
+			attempt: attempts,
 			giftId,
 		});
 		return null;
