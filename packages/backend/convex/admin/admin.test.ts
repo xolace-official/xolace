@@ -97,6 +97,9 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	},
 	"admin/credits:talkUsage": { now: 0 },
 	"admin/credits:userCredits": { lookup: "user_x", now: 0 },
+	"admin/gifts:byCode": { code: "K7QX-29PM" },
+	"admin/gifts:cancel": { giftId: "1gifts" },
+	"admin/gifts:ofProfile": { profileId: "1emotional_profiles" },
 	"admin/hubs:cover": { linkWindow: 0, slug: "x" },
 	"admin/hubs:create": { slug: "x", title: "x" },
 	"admin/hubs:list": {},
@@ -193,7 +196,12 @@ function publicAdminFunctions() {
 			if (!f?.isPublic) {
 				continue;
 			}
-			const kind = f.isQuery ? "query" : f.isMutation ? "mutation" : "action";
+			let kind: "query" | "mutation" | "action" = "action";
+			if (f.isQuery) {
+				kind = "query";
+			} else if (f.isMutation) {
+				kind = "mutation";
+			}
 			found.push({ kind, path: `${module}:${name}` });
 		}
 	}

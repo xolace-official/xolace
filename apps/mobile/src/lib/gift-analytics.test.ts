@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	allowlisted,
 	trackGiftLinkShared,
+	trackGiftOffer,
 	trackGiftPurchase,
 } from "./gift-analytics";
 
@@ -42,5 +43,15 @@ describe("gift events (#1024)", () => {
 			.mockImplementation(() => undefined);
 		expect(() => trackGiftLinkShared(posthog, "credits")).not.toThrow();
 		quiet.mockRestore();
+	});
+
+	it("sends a gift offer's tap with its moment only (#1035)", () => {
+		const posthog = recorder();
+		trackGiftOffer(posthog, "opened", "gifting_season");
+		trackGiftOffer(posthog, "dismissed", "letter_sent");
+		expect(posthog.capture.mock.calls).toEqual([
+			["gift_offer_opened", { moment: "gifting_season" }],
+			["gift_offer_dismissed", { moment: "letter_sent" }],
+		]);
 	});
 });

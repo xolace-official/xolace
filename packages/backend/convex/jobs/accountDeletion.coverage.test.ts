@@ -52,11 +52,14 @@ const ERASED: Record<string, string> = {
 	follow_up_cards: "lib/sessionCascade.ts",
 	follow_up_responses: "lib/sessionCascade.ts",
 	frozen_days: "jobs/accountDeletionSteps.ts",
+	// The gift offers they were shown, and passed (#1035), deleted.
+	gift_offers: "gifts/erasure.ts",
 	// Hashes of a giver's words that passed the check (#1026), deleted.
 	gift_signature_checks: "gifts/erasure.ts",
 	// Giver and claimer stripped: an unclaimed gift stays claimable, a
 	// claimed one stays claimed, and the store transaction is recorded once
-	// ever (#1024, #1025). The giver's name and note go with them (#1026).
+	// ever (#1024, #1025). The giver's name and note go with them (#1026);
+	// the claimer's waiting or starting Plus months are forfeited (#1033).
 	gifts: "gifts/erasure.ts",
 	insight_waitlist: "jobs/accountDeletionSteps.ts",
 	intake_responses: "jobs/accountDeletionFinalize.ts",

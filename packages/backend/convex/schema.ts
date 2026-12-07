@@ -3,6 +3,7 @@ import { vWorkIdValidator } from "@convex-dev/workpool";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "./dailyQuotes/validators";
+import { giftOfferMomentValidator } from "./gifts/offerSeasons";
 import {
 	bandValidator,
 	lateRiskValidator,
@@ -677,17 +678,24 @@ export default defineSchema({
 	// granted later; so is one whose account was deleted, without its owner.
 	// Ids and amounts only; admin (#971) reads it.
 	credit_pack_refunds: defineTable({
-		// Who the pack was granted to; absent when it never was, or once
+		// Whose purchased credits it takes back: who the pack was granted
+		// to, or who claimed a credit gift (#1030), not its giver. Absent
+		// when nothing was granted (or the gift wasn't claimed), or once
 		// their account was deleted.
 		emotionalProfileId: v.optional(v.id("emotional_profiles")),
 		eventId: v.string(),
+		// The credit gift refunded (#1030); absent for a pack, or a gift's
+		// transaction refunded before the gift was recorded. Its giver's
+		// flag counts it through `gifts.refundedAt`, not this row.
+		giftId: v.optional(v.id("gifts")),
 		// Still to take back: the shortfall that talks in progress at the
 		// refund held, taken from what they give back when they settle. Absent
 		// or 0 when nothing is owed.
 		owed: v.optional(v.number()),
 		productId: v.string(),
 		refundedAt: v.number(),
-		// The credits the grant brought: what the refund asked back. 0 without a grant.
+		// The credits the grant or claimed gift brought: what the refund
+		// asked back. 0 without a grant, or for a gift not claimed.
 		requested: v.number(),
 		// What was actually taken back so far: the purchased credits available
 		// at the refund, plus what holds open then have given back since, up
@@ -697,6 +705,7 @@ export default defineSchema({
 	})
 		.index("by_transactionId", ["transactionId"])
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_emotionalProfileId_and_giftId", ["emotionalProfileId", "giftId"])
 		.index("by_emotionalProfileId_owed", ["emotionalProfileId", "owed"]),
 
 	// The daily quote push's schedule and backoff (B19), one row per profile
@@ -1585,6 +1594,24 @@ export default defineSchema({
 		"dayKey",
 	]),
 
+	// A gift offer shown in the app (#1035): Xolace inviting the user to give
+	// a gift. One row per show, so the 30-day gap and the dismissal count
+	// survive a reinstall. Never outreach. Deleted with the account and on a
+	// data wipe.
+	gift_offers: defineTable({
+		// The show passed without a tap on it (it timed out or was closed).
+		dismissedAt: v.optional(v.number()),
+		moment: giftOfferMomentValidator,
+		// They tapped it and the give screen opened.
+		openedAt: v.optional(v.number()),
+		profileId: v.id("emotional_profiles"),
+		// `gifting_season` only: which season in which year ("december_holidays:2026").
+		seasonKey: v.optional(v.string()),
+		// The session in play when it showed, for the shared one-offer-per-session budget.
+		sessionId: v.optional(v.id("sessions")),
+		shownAt: v.number(),
+	}).index("by_profileId_and_shownAt", ["profileId", "shownAt"]),
+
 	// A gift's name and note that passed the letters check before payment
 	// (#1026), as a hash of the words, never the words: signing a gift
 	// takes only words a row here vouches for, and uses the row up. Deleted
@@ -1605,6 +1632,10 @@ export default defineSchema({
 	// only; nothing the giver typed lives here yet (#1026 adds the name and
 	// note).
 	gifts: defineTable({
+		// When staff cancelled it (#1034), and which admin (their Clerk user
+		// id). Set together, once, only on a gift cancelled from the admin app.
+		cancelledAt: v.optional(v.number()),
+		cancelledBy: v.optional(v.string()),
 		// When it was claimed (#1025). Admin and refunds only: the giver
 		// never sees it.
 		claimedAt: v.optional(v.number()),
@@ -1638,28 +1669,60 @@ export default defineSchema({
 		// waits, in `claimedAt` order, until their Plus ends; the
 		// entitlement-deactivated hook then starts it as a run of tries
 		// ("trying", the gift already "claimed"), its end fixed from then.
+		// Refunded (#1031): a month granted or being granted is "revoking"
+		// until RevenueCat revokes its grant (`nextTryAt`: when the latest
+		// revoke was due; it stays "revoking" if every try failed), then
+		// "refunded", keeping `endsAt` as it ran; a waiting one turns
+		// "refunded" with no `endsAt`, out of the queue.
 		plusGrant: v.optional(
 			v.union(
 				v.object({
 					attempts: v.number(),
 					endsAt: v.number(),
-					/** When the current try is due: a claim restarts a try long overdue. */
+					/**
+					 * When the current try is due, or began once it has: a claim
+					 * restarts a try long overdue.
+					 */
 					nextTryAt: v.number(),
 					state: v.union(
 						v.literal("trying"),
 						v.literal("granted"),
-						v.literal("stopped")
+						v.literal("stopped"),
+						v.literal("revoking")
 					),
+					// "revoking" only (#1031): whether RevenueCat had confirmed the
+					// grant when the refund came. False: the month never ran.
+					wasGranted: v.optional(v.boolean()),
 				}),
 				v.object({
 					// A month that ran and failed every try keeps its end, so a
 					// grant RevenueCat applied after all isn't granted again.
 					endsAt: v.optional(v.number()),
 					state: v.literal("waiting"),
+				}),
+				v.object({
+					endsAt: v.optional(v.number()),
+					state: v.literal("refunded"),
+					// As on "revoking": false for a month whose grant was never
+					// confirmed, so it never ran. Absent: it ran, if it has `endsAt`.
+					wasGranted: v.optional(v.boolean()),
+				}),
+				// Its claimer's account was deleted (#1033) while it waited or
+				// was being granted: it went with them, out of the queue, and
+				// is never granted. `endsAt` kept from a run it had.
+				v.object({
+					endsAt: v.optional(v.number()),
+					state: v.literal("forfeited"),
 				})
 			)
 		),
 		productId: v.string(),
+		// When the store refunded it to the giver (#1030). Set whatever its
+		// status: an unclaimed gift turns "refunded", a claimed one stays
+		// "claimed" (the giver learns only that) and its credits are taken
+		// back (`credits/refunds.ts`). Counts toward the giver's
+		// repeated-refund flag.
+		refundedAt: v.optional(v.number()),
 		// Who recorded it: RevenueCat's webhook, or the giver's app right
 		// after the purchase. Not "claim": that is the recipient's word.
 		source: v.union(v.literal("webhook"), v.literal("app")),
@@ -1676,7 +1739,11 @@ export default defineSchema({
 	})
 		.index("by_code", ["code"])
 		.index("by_transactionId", ["transactionId"])
+		// The giver's list, newest first.
+		// eslint-disable-next-line @convex-dev/no-duplicate-indexes
 		.index("by_giverProfileId", ["giverProfileId"])
+		// A giver's refunded gifts, for the repeated-refund flag (#1030).
+		.index("by_giverProfileId_and_refundedAt", ["giverProfileId", "refundedAt"])
 		// Erasure reads every gift a profile claimed, credits too, in creation order.
 		// eslint-disable-next-line @convex-dev/no-duplicate-indexes
 		.index("by_claimerProfileId", ["claimerProfileId"])

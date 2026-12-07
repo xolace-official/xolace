@@ -431,6 +431,19 @@ describe("flaggedUsers", () => {
 			{ flaggedAt: MID_OCT, profileId: first.profileId, refunds: 3 },
 		]);
 	});
+
+	it("counts the gifts a giver had refunded with their packs (#1030)", async () => {
+		const giver = await asNewUser();
+		const GIFT = "xolace_gift_credits_240";
+		await buy(giver, "p1");
+		await buy(giver, "g1", GIFT);
+		await refund(giver, "p1");
+		await refund(giver, "g1", GIFT);
+
+		expect(
+			await admin(giver).query(api.admin.credits.flaggedUsers, {})
+		).toEqual([{ flaggedAt: MID_OCT, profileId: giver.profileId, refunds: 2 }]);
+	});
 });
 
 const startTalk = (user: SeededUser) =>

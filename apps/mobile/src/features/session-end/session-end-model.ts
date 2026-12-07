@@ -288,6 +288,8 @@ export type PitchContext = {
 	sessionId: string | null;
 	previousSessionId: string | null;
 	shownSessionId: string | null;
+	/** The session a gift offer last showed in (#1035): one budget for both offers. */
+	giftShownSessionId?: string | null;
 	lastDismissedAt: number | undefined;
 	dismissalCount: number;
 	fullStopSince: number | null;
@@ -308,7 +310,10 @@ export function pitchAllowed(c: PitchContext): boolean {
 	const cooling =
 		c.lastDismissedAt !== undefined &&
 		c.now - c.lastDismissedAt < PLUS_OFFER_COOLDOWN_MS;
-	return !(stopped || cooling || (shownLast && !shownThis));
+	const gift = c.giftShownSessionId ?? null;
+	const giftShown =
+		gift !== null && (gift === c.sessionId || gift === c.previousSessionId);
+	return !(stopped || cooling || giftShown || (shownLast && !shownThis));
 }
 
 export function keptAtMoment2<T>(

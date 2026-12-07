@@ -53,11 +53,18 @@ export function stubRevenueCat() {
 	const state = {
 		down: 0,
 		grantFails: { applied: false, count: 0, status: 0 },
+		/** Runs while a grant is on its way to RevenueCat, before it lands. */
+		onGrant: undefined as (() => Promise<void>) | undefined,
+		/** Runs while a revoke is on its way to RevenueCat, before it lands. */
+		onRevoke: undefined as (() => Promise<void>) | undefined,
 		pageSize: PAGE_SIZE_DEFAULT,
+		revokeFails: { count: 0, status: 0 },
 	};
 	/** Promotional grants RevenueCat applied, and every grant it was asked for. */
 	const grants: Grant[] = [];
 	const grantRequests: Grant[] = [];
+	/** Every revoke of a promotional entitlement RevenueCat was asked for. */
+	const revokes: Omit<Grant, "expiresAt">[] = [];
 	const base = `/v2/projects/${PROJECT}`;
 	const api = "https://api.revenuecat.com";
 
@@ -101,7 +108,10 @@ export function stubRevenueCat() {
 	 * entitlement whose end is within two hours of this one's is ignored as
 	 * a duplicate. Fails as `failGrants` says, after applying it or not.
 	 */
-	const grant = (customer: string, body: BodyInit | null | undefined) => {
+	const grant = async (customer: string, body: BodyInit | null | undefined) => {
+		const during = state.onGrant;
+		state.onGrant = undefined;
+		await during?.();
 		const parsed: unknown = JSON.parse(String(body));
 		const { entitlement_id: entitlementId, expires_at: expiresAt } = parsed as {
 			entitlement_id: string;
@@ -129,6 +139,39 @@ export function stubRevenueCat() {
 		return failing
 			? new Response(null, { status: fails.status })
 			: Response.json({ id: customer, object: "customer" }, { status: 201 });
+	};
+
+	/**
+	 * A revoke, as v2 handles one: every active promotional grant of the
+	 * entitlement for that customer ends. Fails as `failRevokes` says.
+	 */
+	const revoke = async (
+		customer: string,
+		body: BodyInit | null | undefined
+	) => {
+		const during = state.onRevoke;
+		state.onRevoke = undefined;
+		await during?.();
+		const { entitlement_id: entitlementId } = JSON.parse(String(body)) as {
+			entitlement_id: string;
+		};
+		revokes.push({ customer, entitlementId });
+		const fails = state.revokeFails;
+		if (fails.count > 0) {
+			fails.count -= 1;
+			return new Response(null, { status: fails.status });
+		}
+		const now = Date.now();
+		const kept = grants.filter(
+			(g) =>
+				!(
+					g.customer === customer &&
+					g.entitlementId === entitlementId &&
+					g.expiresAt > now
+				)
+		);
+		grants.splice(0, grants.length, ...kept);
+		return Response.json({ id: customer, object: "customer" });
 	};
 
 	vi.stubGlobal(
@@ -161,6 +204,15 @@ export function stubRevenueCat() {
 				init?.method === "POST"
 			) {
 				return grant(id, init.body);
+			}
+			if (
+				kind === "customers" &&
+				id &&
+				sub === "actions" &&
+				action === "revoke_granted_entitlement" &&
+				init?.method === "POST"
+			) {
+				return revoke(id, init.body);
 			}
 			if (kind === "entitlements" && !id) {
 				return Response.json({
@@ -227,14 +279,34 @@ export function stubRevenueCat() {
 		failGrants(count: number, status = 503, applied = false) {
 			state.grantFails = { applied, count, status };
 		},
+		/** The next `count` revokes answer `status` and revoke nothing (#1031). */
+		failRevokes(count: number, status = 503) {
+			state.revokeFails = { count, status };
+		},
 		/** Every promotional grant RevenueCat was asked for, duplicates too. */
 		grantRequests,
-		/** The promotional grants RevenueCat applied (#1028). */
+		/** The promotional grants RevenueCat applied (#1028), less those revoked. */
 		grants,
+		/**
+		 * Runs `during` once, while the next grant is on its way to
+		 * RevenueCat: what happens before a grant in flight lands.
+		 */
+		onNextGrant(during: () => Promise<void>) {
+			state.onGrant = during;
+		},
+		/**
+		 * Runs `during` once, while the next revoke is on its way to
+		 * RevenueCat: what happens before a revoke in flight lands (#1031).
+		 */
+		onNextRevoke(during: () => Promise<void>) {
+			state.onRevoke = during;
+		},
 		/** RevenueCat pages its lists at most `size` items at a time. */
 		pageSize(size: number) {
 			state.pageSize = size;
 		},
+		/** Every revoke RevenueCat was asked for (#1031). */
+		revokes,
 	};
 }
 

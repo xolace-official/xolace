@@ -4,6 +4,7 @@ import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { drainCreditRecords } from "../credits/erasure";
 import {
+	drainGiftOffers,
 	drainGiftSignatureChecks,
 	drainGiftsClaimed,
 	drainGiftsGiven,
@@ -167,10 +168,13 @@ export const purgeUser = internalMutation({
 			drainCreditRecords,
 			// Gifts given stay claimable, without their giver (#1024); gifts
 			// claimed stay claimed, without their claimer (#1025). The giver's
-			// name and note go, and their passed checks (#1026).
+			// name and note go, and their passed checks (#1026). Plus months
+			// waiting for the claimer, or being granted, are forfeited (#1033).
 			drainGiftsGiven,
 			drainGiftsClaimed,
 			drainGiftSignatureChecks,
+			// The gift offers they were shown (#1035).
+			drainGiftOffers,
 		];
 
 		let hasMore = false;

@@ -492,6 +492,41 @@ describe("the repeated-refund flag (#969)", () => {
 		expect(await credits(user)).toMatchObject({ purchased: 240 });
 	});
 
+	it("counts their own packs past any number of refunded gifts they claimed", async () => {
+		const user = await asNewUser();
+		// Rows of gifts they claimed name them, but were never theirs to refund.
+		await user.root.run(async (ctx) => {
+			const giftId = await ctx.db.insert("gifts", {
+				code: "GIFTROWS",
+				createdAt: Date.now(),
+				credits: 240,
+				kind: "credits",
+				productId: "xolace_gift_credits_240",
+				source: "webhook",
+				status: "claimed",
+				transactionId: "txn_gift",
+			});
+			for (let i = 0; i < 120; i++) {
+				await ctx.db.insert("credit_pack_refunds", {
+					emotionalProfileId: user.profileId,
+					eventId: `evt_gift_${i}`,
+					giftId,
+					productId: "xolace_gift_credits_240",
+					refundedAt: Date.now(),
+					requested: 0,
+					takenBack: 0,
+					transactionId: `txn_gift_${i}`,
+				});
+			}
+		});
+		await buy(user, "txn_1");
+		await buy(user, "txn_2");
+		await refund(user, "evt_r1", "txn_1");
+		expect(await flaggedAt(user)).toBeUndefined();
+		await refund(user, "evt_r2", "txn_2");
+		expect(await flaggedAt(user)).toBe(Date.now());
+	});
+
 	it("doesn't count a refund of a pack never granted", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");

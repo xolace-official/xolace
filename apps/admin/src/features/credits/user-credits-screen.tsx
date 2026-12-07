@@ -10,6 +10,11 @@ import { type FormEvent, useState } from "react";
 
 import { runAction } from "@/features/content/run-action";
 import { EmptyState } from "@/features/flux/empty-state";
+import { type OnCancelGift, useCancelGift } from "@/features/gifts/cancel-gift";
+import {
+	type GiftsOfProfile,
+	ProfileGifts,
+} from "@/features/gifts/profile-gifts";
 import {
 	PageHeader,
 	PageHeaderDescription,
@@ -53,7 +58,12 @@ export function UserCreditsScreen() {
 		api.admin.pieces.makerPieces,
 		isAuthenticated && data ? { profileId: data.profileId } : "skip"
 	);
+	const gifts = useQuery(
+		api.admin.gifts.ofProfile,
+		isAuthenticated && data ? { profileId: data.profileId } : "skip"
+	);
 	const grant = useMutation(api.admin.credits.grantGoodwill);
+	const cancelGift = useCancelGift();
 
 	function submit(event: FormEvent) {
 		event.preventDefault();
@@ -87,7 +97,9 @@ export function UserCreditsScreen() {
 
 			<Result
 				data={data}
+				gifts={gifts}
 				lookup={lookup}
+				onCancelGift={cancelGift}
 				onGrant={(args, profileId) =>
 					runAction(
 						() => grant({ ...args, profileId }),
@@ -103,10 +115,15 @@ export function UserCreditsScreen() {
 function Result({
 	lookup,
 	data,
+	gifts,
 	pieces,
+	onCancelGift,
 	onGrant,
 }: {
 	lookup: string;
+	/** Their gifts given and received (#1034); undefined while loading. */
+	gifts: GiftsOfProfile | undefined;
+	onCancelGift: OnCancelGift;
 	pieces: readonly MakerPiece[] | undefined;
 	/** Undefined while loading; null when the lookup names no one. */
 	data: UserCredits | null | undefined;
@@ -145,10 +162,13 @@ function Result({
 		);
 	}
 	return (
-		<UserCreditsView
-			data={data}
-			onGrant={(grant) => onGrant(grant, data.profileId)}
-			pieces={pieces}
-		/>
+		<div className="flex flex-col gap-8">
+			<UserCreditsView
+				data={data}
+				onGrant={(grant) => onGrant(grant, data.profileId)}
+				pieces={pieces}
+			/>
+			<ProfileGifts gifts={gifts} onCancel={onCancelGift} />
+		</div>
 	);
 }

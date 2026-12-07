@@ -31,6 +31,10 @@
  * try that never answered (its action died) is started again by the sweep,
  * with the same end, or waits again keeping it while they have Plus. A month whose end passes while every try fails is
  * over, never granted afresh.
+ *
+ * A refunded month (#1031, `refunds.ts`) granted or being granted is
+ * revoked; until RevenueCat has revoked it, it counts as running, so no
+ * month starts that the revoke would end too.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -38,7 +42,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
-	internalQuery,
 	type MutationCtx,
 	type QueryCtx,
 	query,
@@ -56,7 +59,7 @@ const HOUR_MS = 60 * MINUTE_MS;
  * Waits before each retry of a failed grant. With the first try, five in
  * all over about an hour and a quarter; then the run stops.
  */
-const RETRY_DELAYS_MS = [
+export const RETRY_DELAYS_MS = [
 	30 * SECOND_MS,
 	2 * MINUTE_MS,
 	10 * MINUTE_MS,
@@ -90,18 +93,40 @@ const QUEUE_SHOWN = 100;
 /** Months being granted one claimer's look reads: one at a time, normally. */
 const TRYING_LOOK = 10;
 /** Longer than any action runs: a try this overdue never answered. */
-const OVERDUE_MS = 15 * MINUTE_MS;
+export const OVERDUE_MS = 15 * MINUTE_MS;
 /**
  * A gifted month ending this soon counts as over when Plus ends: its own
  * expiry reaches us about when it ends, give or take the clocks.
  */
-const ENDING_MS = 10 * MINUTE_MS;
+export const ENDING_MS = 10 * MINUTE_MS;
 
 type Run = Extract<NonNullable<Doc<"gifts">["plusGrant"]>, { endsAt: number }>;
 
-/** A Plus month's run of grant tries, once it has one (not while it waits). */
-const runOf = (gift: Doc<"gifts">): Run | undefined =>
-	gift.plusGrant?.state === "waiting" ? undefined : gift.plusGrant;
+/**
+ * A Plus month's run of grant tries (or its revoke), once it has one: not
+ * while it waits, nor once it's refunded or forfeited (#1033).
+ */
+export const runOf = (gift: Doc<"gifts">): Run | undefined => {
+	const grant = gift.plusGrant;
+	return grant?.state === "waiting" ||
+		grant?.state === "refunded" ||
+		grant?.state === "forfeited"
+		? undefined
+		: grant;
+};
+
+/**
+ * A refunded Plus month that never ran (#1031): it was refunded while it
+ * waited, or before RevenueCat confirmed its grant. Its claimer sees it
+ * cancelled; one that ran stays theirs, as history.
+ */
+export const refundedBeforeItRan = (gift: Doc<"gifts">) => {
+	const grant = gift.plusGrant;
+	if (grant?.state === "refunded") {
+		return grant.endsAt === undefined || grant.wasGranted === false;
+	}
+	return grant?.state === "revoking" && grant.wasGranted === false;
+};
 
 /** A Plus month being granted: held for its claimer, or started from the queue. */
 export const isTrying = (gift: Doc<"gifts">) => runOf(gift)?.state === "trying";
@@ -187,7 +212,9 @@ async function waitingFor(
 
 /**
  * Whether `profileId` has a gifted month granted or being granted that
- * hasn't ended, other than `except`: a new month would run alongside it.
+ * hasn't ended, or one being revoked (`isRevoking`, a held revoke past its
+ * month's end included), other than `except`: a new month would run
+ * alongside it, or be ended by its revoke.
  */
 export async function giftedMonthRuns(
 	ctx: QueryCtx,
@@ -201,7 +228,7 @@ export async function giftedMonthRuns(
 			return true;
 		}
 	}
-	return false;
+	return await isRevoking(ctx, profileId, now, except);
 }
 
 /**
@@ -285,7 +312,9 @@ async function startOldestWaiting(
 	now: number
 ) {
 	for (const next of await waitingFor(ctx, profileId, QUEUE_LOOK)) {
-		const endsAt = next.plusGrant?.endsAt ?? oneMonthAfter(now);
+		const kept =
+			next.plusGrant?.state === "waiting" ? next.plusGrant.endsAt : undefined;
+		const endsAt = kept ?? oneMonthAfter(now);
 		if (await runClaimedMonth(ctx, next, endsAt, now)) {
 			return;
 		}
@@ -355,15 +384,91 @@ export async function startWaitingAfterPlus(
 			return;
 		}
 	}
+	await retryDeadRevokes(ctx, profile._id, now);
 	if (plusNow) {
 		return;
 	}
 	const running =
 		trying.length > 0 ||
 		(await monthsIn(ctx, profile._id, "granted", now + ENDING_MS).first()) !==
-			null;
+			null ||
+		(await isRevoking(ctx, profile._id, now));
 	if (!running) {
 		await startOldestWaiting(ctx, profile._id, now);
+	}
+}
+
+/**
+ * A refunded month whose grant isn't revoked yet, or whose revoke is held
+ * (`refunds.revoked`): a revoke landing would end the next month too. A
+ * hold can outlast the month, so it counts past the month's end. It began
+ * by that end (no try starts in the last `ENDING_MS`, and an action stops
+ * within it) and lasts `OVERDUE_MS`, so older months aren't read.
+ */
+async function isRevoking(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number,
+	except?: Id<"gifts">
+) {
+	const revoking = await monthsIn(
+		ctx,
+		profileId,
+		"revoking",
+		now - OVERDUE_MS
+	).take(TRYING_LOOK);
+	return revoking.some((gift) => {
+		const run = runOf(gift);
+		return (
+			gift._id !== except &&
+			run?.state === "revoking" &&
+			(run.endsAt > now || run.nextTryAt > now)
+		);
+	});
+}
+
+/**
+ * A refunded month's revoke gone quiet (#1031): its try is long overdue
+ * (never started, or began and must have answered), and the month hasn't
+ * ended. Convex doesn't retry actions, so it would hold the queue, and keep
+ * Plus, to the month's end. One given up after its last failure waits for
+ * that end (`refunds.revokeFailed`), so it's never overdue.
+ */
+const isDeadRevoke = (gift: Doc<"gifts">, now: number) => {
+	const run = runOf(gift);
+	return (
+		run?.state === "revoking" &&
+		now > run.nextTryAt + OVERDUE_MS &&
+		run.endsAt > now
+	);
+};
+
+/**
+ * Tries a revoke gone quiet again, as the next try: a try scheduled before
+ * that starts late is then stale and stops (`refunds.beginRevoke`), so no
+ * two tries run at once. The revoke still gives itself up near the month's
+ * end.
+ */
+async function retryDeadRevokes(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+) {
+	const revoking = await monthsIn(ctx, profileId, "revoking", now).take(
+		TRYING_LOOK
+	);
+	for (const gift of revoking) {
+		const run = runOf(gift);
+		if (run?.state === "revoking" && isDeadRevoke(gift, now)) {
+			const attempt = run.attempts + 1;
+			await ctx.db.patch("gifts", gift._id, {
+				plusGrant: { ...run, attempts: attempt, nextTryAt: now },
+			});
+			await ctx.scheduler.runAfter(0, internal.gifts.refunds.revoke, {
+				attempt,
+				giftId: gift._id,
+			});
+		}
 	}
 }
 
@@ -371,17 +476,18 @@ export async function startWaitingAfterPlus(
 const SWEEP_PAGE = 100;
 
 /**
- * Every claimer with a month waiting, or a queued try that never answered,
- * gets one look (`startWaitingAfterPlus`): the hourly cron's backstop for
- * Plus that ran out with no hook (#1029), and for a grant whose action
- * died. Pages through the waiting months, then the months being granted,
- * a transaction per page.
+ * Every claimer with a month waiting, a queued try that never answered, or
+ * a refunded month's revoke gone quiet gets one look
+ * (`startWaitingAfterPlus`): the hourly cron's backstop for Plus that ran
+ * out with no hook (#1029), and for a grant or revoke whose action died.
+ * Pages through the waiting months, then the months being granted, then
+ * those being revoked, a transaction per page.
  */
 export const sweepWaiting = internalMutation({
 	args: {
 		cursor: v.optional(v.union(v.string(), v.null())),
 		// Which months this page reads; absent is "waiting", which goes first.
-		state: v.optional(v.literal("trying")),
+		state: v.optional(v.union(v.literal("trying"), v.literal("revoking"))),
 	},
 	handler: async (ctx, { cursor, state }) => {
 		const page = await ctx.db
@@ -391,8 +497,12 @@ export const sweepWaiting = internalMutation({
 			)
 			.paginate({ cursor: cursor ?? null, numItems: SWEEP_PAGE });
 		const now = Date.now();
-		const needsLook = (gift: Doc<"gifts">) =>
-			state === "trying" ? isStuck(gift, now) : isWaiting(gift);
+		const needsLook = (gift: Doc<"gifts">) => {
+			if (state === "trying") {
+				return isStuck(gift, now);
+			}
+			return state === "revoking" ? isDeadRevoke(gift, now) : isWaiting(gift);
+		};
 		const claimers = new Set(
 			page.page.flatMap((gift) =>
 				needsLook(gift) && gift.claimerProfileId ? [gift.claimerProfileId] : []
@@ -409,9 +519,9 @@ export const sweepWaiting = internalMutation({
 				cursor: page.continueCursor,
 				...(state && { state }),
 			});
-		} else if (state === undefined) {
+		} else if (state !== "revoking") {
 			await ctx.scheduler.runAfter(0, internal.gifts.plusMonth.sweepWaiting, {
-				state: "trying",
+				state: state === undefined ? "trying" : "revoking",
 			});
 		}
 		return null;
@@ -456,15 +566,21 @@ export async function startPlusMonth(
 	});
 }
 
-/** Who a grant is for and when it ends, while its gift is being granted. */
-export const target = internalQuery({
+/** Who a grant is for and when it ends, while its gift is being granted; starts its try. */
+export const target = internalMutation({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
 		const run = gift && isTrying(gift) ? runOf(gift) : undefined;
-		return run && gift?.claimerProfileId
-			? { endsAt: run.endsAt, profileId: gift.claimerProfileId }
-			: null;
+		if (!(run && gift?.claimerProfileId)) {
+			return null;
+		}
+		// The try begins now, however late the scheduler ran it: a refund
+		// waits for it from here (`OVERDUE_MS`), not from when it was due.
+		await ctx.db.patch("gifts", giftId, {
+			plusGrant: { ...run, nextTryAt: Date.now() },
+		});
+		return { endsAt: run.endsAt, profileId: gift.claimerProfileId };
 	},
 	returns: v.union(
 		v.null(),
@@ -476,7 +592,7 @@ export const target = internalQuery({
 export const grant = internalAction({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
-		const due = await ctx.runQuery(internal.gifts.plusMonth.target, {
+		const due = await ctx.runMutation(internal.gifts.plusMonth.target, {
 			giftId,
 		});
 		if (!due) {

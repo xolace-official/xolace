@@ -19,6 +19,7 @@ import {
 	grantGoodwill as grantGoodwillCredits,
 	readCredits,
 } from "../credits/credits";
+import { refundsAskedBy } from "../credits/refunds";
 import { monthsBack, usageFor } from "../credits/usage";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { getTier } from "../lib/premium";
@@ -177,6 +178,8 @@ const userCreditsValidator = v.object({
 	),
 	packRefunds: v.array(
 		v.object({
+			/** Set when the refund was a gift's (#1030): the claimer's credits it took. */
+			giftId: v.optional(v.id("gifts")),
 			productId: v.string(),
 			refundedAt: v.number(),
 			requested: v.number(),
@@ -271,6 +274,7 @@ export const userCredits = adminQuery({
 			})),
 			packGrants,
 			packRefunds: refunds.map((r) => ({
+				...(r.giftId !== undefined && { giftId: r.giftId }),
 				productId: r.productId,
 				refundedAt: r.refundedAt,
 				requested: r.requested,
@@ -290,8 +294,8 @@ const FLAGGED_LIMIT = 100;
 const REFUND_COUNT_CAP = 50;
 
 /**
- * Users a second refunded credit pack flagged (#969), newest flag first,
- * with how many refunds they have (counted up to 50). The flag blocks
+ * Users a second refunded credit pack or gift flagged (#969, #1030), newest
+ * flag first, with how many refunds they asked for (counted up to 50). The flag blocks
  * nothing; it's for staff to look at. Read through the flag's own index.
  */
 export const flaggedUsers = adminQuery({
@@ -308,14 +312,7 @@ export const flaggedUsers = adminQuery({
 			profiles.map(async (p) => ({
 				flaggedAt: p.creditPackRefundsFlaggedAt ?? 0,
 				profileId: p._id,
-				refunds: (
-					await ctx.db
-						.query("credit_pack_refunds")
-						.withIndex("by_emotionalProfileId", (q) =>
-							q.eq("emotionalProfileId", p._id)
-						)
-						.take(REFUND_COUNT_CAP)
-				).length,
+				refunds: await refundsAskedBy(ctx, p._id, REFUND_COUNT_CAP),
 			}))
 		);
 	},
