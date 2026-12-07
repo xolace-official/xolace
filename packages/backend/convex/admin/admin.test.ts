@@ -196,7 +196,12 @@ function publicAdminFunctions() {
 			if (!f?.isPublic) {
 				continue;
 			}
-			const kind = f.isQuery ? "query" : f.isMutation ? "mutation" : "action";
+			let kind: "query" | "mutation" | "action" = "action";
+			if (f.isQuery) {
+				kind = "query";
+			} else if (f.isMutation) {
+				kind = "mutation";
+			}
 			found.push({ kind, path: `${module}:${name}` });
 		}
 	}
