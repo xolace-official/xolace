@@ -594,6 +594,75 @@ describe("a refunded month's revoke tried again (#1031)", () => {
 		expect(await plusMonth(recipient, second)).toBe("started");
 	});
 
+	it("keeps recovering a revoke whose retry went quiet too", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second);
+		const giftId = await giftIdOf(recipient, first);
+
+		await refund(giver, "evt_r1", "txn_1");
+		const REFUNDED = Date.now();
+		await jobsDie(recipient);
+		// The last try died, then so does the sweep's retry of it.
+		await recipient.root.run(async (ctx) => {
+			const gift = await ctx.db.get("gifts", giftId);
+			const grant = gift?.plusGrant;
+			if (grant?.state !== "revoking") {
+				throw new Error("the month should be being revoked");
+			}
+			await ctx.db.patch("gifts", giftId, {
+				plusGrant: { ...grant, attempts: 4, nextTryAt: REFUNDED },
+			});
+		});
+		vi.setSystemTime(REFUNDED + OVERDUE_MS + MINUTE_MS);
+		await sweep(recipient);
+		expect(await pendingRevokes(recipient)).toBe(1);
+		await jobsDie(recipient);
+		vi.setSystemTime(Date.now() + OVERDUE_MS + MINUTE_MS);
+		await sweep(recipient);
+		await runAll(recipient);
+
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+		expect(await plusMonth(recipient, second)).toBe("started");
+	});
+
+	it("holds the queue past the month's end when the hold outlasts it", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		const giftId = await giftIdOf(recipient, first);
+		const endsAt = await recipient.root.run(async (ctx) => {
+			const grant = (await ctx.db.get("gifts", giftId))?.plusGrant;
+			if (grant?.state !== "granted") {
+				throw new Error("the month should be running");
+			}
+			return grant.endsAt;
+		});
+		vi.setSystemTime(endsAt - 12 * MINUTE_MS);
+		await claim(recipient, second);
+		rc.failRevokes(1);
+
+		await refund(giver, "evt_r1", "txn_1");
+		vi.advanceTimersByTime(1);
+		await recipient.root.finishInProgressScheduledFunctions();
+		vi.advanceTimersByTime(30_000); // try 1 works, held 15 minutes
+		await recipient.root.finishInProgressScheduledFunctions();
+		expect(rc.revokes).toHaveLength(2);
+
+		// The month's end passes while the hold still runs.
+		vi.setSystemTime(endsAt + MINUTE_MS);
+		await sweep(recipient);
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+
+		await runAll(recipient);
+		expect(await plusMonth(recipient, second)).toBe("started");
+	});
+
 	it("holds the queue after a retry worked, so an earlier try landing late ends nothing new", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");

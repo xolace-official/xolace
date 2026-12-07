@@ -357,7 +357,8 @@ async function refundedNowRunsNoLonger(
 /**
  * A revoke failed: retry after the next wait. After the last, it's logged
  * and stays "revoking": its grant may run to its end, and holds the queue
- * until then.
+ * until then. Its next try is due at that end, so the sweep never takes it
+ * for a revoke gone quiet.
  */
 export const revokeFailed = internalMutation({
 	args: { attempt: v.number(), giftId: v.id("gifts") },
@@ -375,7 +376,7 @@ export const revokeFailed = internalMutation({
 				{ endsAt: grant.endsAt, giftId, transactionId: gift.transactionId }
 			);
 			await ctx.db.patch("gifts", giftId, {
-				plusGrant: { ...grant, attempts },
+				plusGrant: { ...grant, attempts, nextTryAt: grant.endsAt },
 			});
 			return null;
 		}

@@ -391,26 +391,49 @@ export async function startWaitingAfterPlus(
 		trying.length > 0 ||
 		(await monthsIn(ctx, profile._id, "granted", now + ENDING_MS).first()) !==
 			null ||
-		// A refunded month whose grant isn't revoked yet: the revoke would
-		// end the next one too.
-		(await monthsIn(ctx, profile._id, "revoking", now).first()) !== null;
+		(await isRevoking(ctx, profile._id, now));
 	if (!running) {
 		await startOldestWaiting(ctx, profile._id, now);
 	}
 }
 
 /**
+ * A refunded month whose grant isn't revoked yet, or whose revoke is held
+ * (`refunds.revoked`): a revoke landing would end the next month too. A
+ * hold can outlast the month, so it counts past the month's end. It began
+ * by that end (no try starts in the last `ENDING_MS`, and an action stops
+ * within it) and lasts `OVERDUE_MS`, so older months aren't read.
+ */
+async function isRevoking(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+) {
+	const revoking = await monthsIn(
+		ctx,
+		profileId,
+		"revoking",
+		now - OVERDUE_MS
+	).take(TRYING_LOOK);
+	return revoking.some((gift) => {
+		const run = runOf(gift);
+		return (
+			run?.state === "revoking" && (run.endsAt > now || run.nextTryAt > now)
+		);
+	});
+}
+
+/**
  * A refunded month's revoke gone quiet (#1031): its try is long overdue
- * (never started, or began and must have answered) with tries left, and
- * the month hasn't ended. Convex doesn't retry actions, so it would hold
- * the queue, and keep Plus, to the month's end.
+ * (never started, or began and must have answered), and the month hasn't
+ * ended. Convex doesn't retry actions, so it would hold the queue, and keep
+ * Plus, to the month's end. One given up after its last failure waits for
+ * that end (`refunds.revokeFailed`), so it's never overdue.
  */
 const isDeadRevoke = (gift: Doc<"gifts">, now: number) => {
 	const run = runOf(gift);
 	return (
 		run?.state === "revoking" &&
-		// Tries number 0 to `RETRY_DELAYS_MS.length`; past that it was logged.
-		run.attempts <= RETRY_DELAYS_MS.length &&
 		now > run.nextTryAt + OVERDUE_MS &&
 		run.endsAt > now
 	);
