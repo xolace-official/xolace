@@ -1,0 +1,57 @@
+import { ActivityIndicator, View } from "react-native";
+import { SheetButton } from "@/components/settings-kit/sheet-button";
+import { AppText } from "@/components/shared/app-text";
+import { Icon } from "@/components/shared/icon";
+import { Loading } from "@/components/shared/loading";
+import { useTokenColors } from "@/lib/use-token-color";
+import { GIFTS_ICONS } from "../../copy";
+import { useClaimSheet } from "../claim-data";
+
+/** The claim sheet (#1025): what the gift gives, then claimed; or why it can't be. */
+export function ClaimSheet() {
+	const { state, actions } = useClaimSheet();
+	const { view } = state;
+	const [accent] = useTokenColors(["accent"]);
+	const act = {
+		claim: actions.claim,
+		close: actions.close,
+		retry: actions.retry,
+	};
+	return (
+		<View className="gap-5 px-6 pt-9 pb-8">
+			<View accessibilityLiveRegion="polite" className="items-center gap-2">
+				<Icon color={accent} name={GIFTS_ICONS.gift} size={36} />
+				<AppText className="text-center" variant="title" weight="semibold">
+					{view.title}
+				</AppText>
+				{view.loading ? (
+					<Loading className="py-4">
+						<ActivityIndicator />
+					</Loading>
+				) : null}
+				{view.line ? (
+					<AppText className="text-center text-foreground/65" variant="body">
+						{view.line}
+					</AppText>
+				) : null}
+			</View>
+			<View className="gap-2.5">
+				{view.primary ? (
+					<SheetButton
+						busy={view.busy}
+						label={view.primary.label}
+						onPress={act[view.primary.action]}
+						primary
+					/>
+				) : null}
+				{view.secondary ? (
+					<SheetButton
+						disabled={view.busy}
+						label={view.secondary.label}
+						onPress={act[view.secondary.action]}
+					/>
+				) : null}
+			</View>
+		</View>
+	);
+}

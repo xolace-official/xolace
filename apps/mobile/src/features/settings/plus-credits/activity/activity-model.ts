@@ -41,6 +41,7 @@ export function activityLabel({ kind, credits, pending }: ActivityEntry) {
 			return pending ? K.piecePending : K.piece(credits);
 		case "refill":
 			return K.refill;
+		case "gift":
 		case "goodwill":
 		case "pack":
 		case "packRefund":

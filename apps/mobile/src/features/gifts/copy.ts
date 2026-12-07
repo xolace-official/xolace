@@ -8,8 +8,81 @@ const spokenCode = (code: string) =>
 		.map((group) => group.split("").join(" "))
 		.join(", ");
 
-/** Every string about gifts (#1024), in the root glossary's words (gift, giver, claim). */
+/** What a gift gives, as its title: "1,200 credits", "A month of Xolace+". */
+const what = {
+	credits: (credits: number) => `${creditCount(credits)} credits`,
+	plusMonth: "A month of Xolace+",
+};
+
+/** Every string about gifts (#1024, #1025), in the root glossary's words (gift, giver, claim). */
 export const GIFTS_COPY = {
+	claim: {
+		buttons: {
+			claim: "Claim gift",
+			close: "Close",
+			done: "Done",
+			notNow: "Not now",
+			retry: "Try again",
+		},
+		claimed: {
+			credits: (credits: number) => `${what.credits(credits)} are yours`,
+			line: "They're in your purchased credits and never expire.",
+			plusMonth: "Your month of Xolace+ is yours",
+		},
+		connection: {
+			cantReach: "Can't reach Xolace right now",
+			cantReachLine: "Try again in a moment.",
+			offline: "Claiming a gift needs a connection",
+			offlineLine: "You're offline. Try again once you're back online.",
+		},
+		/** Settings › Claim a gift: where the code is typed. */
+		enter: {
+			footnote:
+				"Whoever gave you the gift has its code. Case and dashes don't matter.",
+			hint: "Gift codes have 8 letters and numbers, like K7QX-29PM.",
+			label: "Gift code",
+			next: "Continue",
+			placeholder: "K7QX-29PM",
+			title: "Claim a gift",
+		},
+		failed: {
+			line: "Something went wrong on our side.",
+			title: "Couldn't open this gift",
+		},
+		found: {
+			credits:
+				"Someone gave you credits. Claim them to add them to your purchased credits. They never expire.",
+			plusMonth: "Someone gave you a month of Xolace+.",
+		},
+		looking: "Opening your gift…",
+		refused: {
+			gift_already_claimed: {
+				line: "Each gift can be claimed once.",
+				title: "This gift has been claimed",
+			},
+			gift_cancelled: {
+				line: "It can't be claimed any more. Ask whoever sent it.",
+				title: "This gift was cancelled",
+			},
+			gift_code_unknown: {
+				line: "Check the code with whoever sent it, then try again.",
+				title: "We can't find that gift",
+			},
+			gift_own: {
+				line: "Gifts are for someone else. Send them its link or code.",
+				title: "This is a gift you gave",
+			},
+			other: {
+				line: "Ask whoever sent it to check it.",
+				title: "This gift can't be claimed",
+			},
+			rate_limited: {
+				line: "Try again in a little while.",
+				title: "Too many tries for now",
+			},
+		},
+		what,
+	},
 	give: {
 		given: {
 			claimed: "Claimed",
@@ -49,11 +122,7 @@ export const GIFTS_COPY = {
 			recording: "Making your gift…",
 		},
 		title: "Give a gift",
-		/** What a gift gives, as its title: "1,200 credits", "A month of Xolace+". */
-		what: {
-			credits: (credits: number) => `${creditCount(credits)} credits`,
-			plusMonth: "A month of Xolace+",
-		},
+		what,
 	},
 } as const;
 

@@ -11,7 +11,8 @@ export type SettingsPage =
 	| "follow"
 	| "widget"
 	| "plus-credits"
-	| "gifts";
+	| "gifts"
+	| "claim-gift";
 
 export type SettingsHome = {
 	state: {

@@ -29,6 +29,7 @@ describe("activityLabel: each entry in plain words (#970)", () => {
 		[entry("packRefund", -1200), "Refund · −1,200"],
 		[entry("packRefund", 0), "Refund · 0"],
 		[entry("goodwill", 600), "Goodwill · +600"],
+		[entry("gift", 240), "Gift · +240"],
 		[entry("plusStarted", 1500), "Xolace+ started · +1,500"],
 		[entry("plusEnded", -1500), "Xolace+ ended · −1,500"],
 		[entry("other", -10), "Adjustment · −10"],

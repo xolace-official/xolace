@@ -21,6 +21,7 @@ export const PLUS_CREDITS_COPY = {
 	activity: {
 		empty: "Nothing yet. Talks, pieces, packs and refills will show here.",
 		kind: {
+			gift: (n: number) => `Gift · ${signed(n)}`,
 			goodwill: (n: number) => `Goodwill · ${signed(n)}`,
 			other: (n: number) => `Adjustment · ${signed(n)}`,
 			pack: (n: number) => `Pack · ${signed(n)}`,

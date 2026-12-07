@@ -1,0 +1,129 @@
+import type { api } from "@xolace/backend/api";
+import { normalizeGiftCode } from "@xolace/backend/shared";
+import type { FunctionReturnType } from "convex/server";
+import type { Reach } from "@/lib/connection/connection-model";
+import { GIFTS_COPY } from "../copy";
+
+const C = GIFTS_COPY.claim;
+
+type Outcome = FunctionReturnType<typeof api.gifts.claim.preview>;
+/** What a gift gives, as the server shows it to whoever holds its code. */
+export type GiftView = Extract<Outcome, { ok: true }>["gift"];
+/** Why a code can't be claimed. A newer server may send a code this build doesn't know. */
+type Refusal = Extract<Outcome, { ok: false }>["code"] | (string & {});
+
+/** Where a claim is: looking the code up, the gift found, claiming it, claimed, or refused. */
+export type ClaimStep =
+	| { step: "looking" }
+	| { step: "found"; gift: GiftView }
+	| { step: "claiming"; gift: GiftView }
+	| { step: "claimed"; gift: GiftView }
+	| { step: "refused"; code: Refusal }
+	| { step: "failed" };
+
+/** The step a lookup or claim's answer leads to. */
+export const stepOf = (outcome: Outcome, done: boolean): ClaimStep =>
+	outcome.ok
+		? { gift: outcome.gift, step: done ? "claimed" : "found" }
+		: { code: outcome.code, step: "refused" };
+
+type Action = "claim" | "close" | "retry";
+type Button = { action: Action; label: string };
+
+/** What the claim sheet draws: a title and line, its buttons, and whether it's waiting. */
+export type ClaimView = {
+	title: string;
+	line: string;
+	primary: Button | null;
+	secondary: Button | null;
+	/** Waiting on the claim itself: its button spins. */
+	busy: boolean;
+	/** Looking the code up: nothing to show yet. */
+	loading: boolean;
+};
+
+const B = C.buttons;
+const close = (label: string = B.close): Button => ({ action: "close", label });
+
+const giftTitle = (gift: GiftView) =>
+	gift.kind === "credits" && gift.credits !== undefined
+		? C.what.credits(gift.credits)
+		: C.what.plusMonth;
+
+const sheet = (
+	title: string,
+	line: string,
+	primary: Button | null,
+	extra: Partial<ClaimView> = {}
+): ClaimView => ({
+	busy: false,
+	line,
+	loading: false,
+	primary,
+	secondary: null,
+	title,
+	...extra,
+});
+
+const refusalOf = (code: Refusal) =>
+	Object.hasOwn(C.refused, code)
+		? C.refused[code as keyof typeof C.refused]
+		: C.refused.other;
+
+/**
+ * The claim sheet for a step. Looking a code up or claiming it needs
+ * Xolace: while it can't be reached, say so, "offline" only when the device
+ * is. A claim already sent keeps going, since Convex sends it once back.
+ */
+export function claimView(step: ClaimStep, reach: Reach): ClaimView {
+	const waiting = ["looking", "found", "failed"].includes(step.step);
+	if (waiting && reach !== "reachable") {
+		return reach === "offline"
+			? sheet(C.connection.offline, C.connection.offlineLine, null, {
+					secondary: close(),
+				})
+			: sheet(C.connection.cantReach, C.connection.cantReachLine, null, {
+					secondary: close(),
+				});
+	}
+	switch (step.step) {
+		case "looking":
+			return sheet(C.looking, "", null, { loading: true });
+		case "found":
+		case "claiming":
+			return sheet(
+				giftTitle(step.gift),
+				step.gift.kind === "credits" ? C.found.credits : C.found.plusMonth,
+				{ action: "claim", label: B.claim },
+				{ busy: step.step === "claiming", secondary: close(B.notNow) }
+			);
+		case "claimed":
+			return sheet(
+				step.gift.kind === "credits" && step.gift.credits !== undefined
+					? C.claimed.credits(step.gift.credits)
+					: C.claimed.plusMonth,
+				C.claimed.line,
+				close(B.done)
+			);
+		case "refused": {
+			const { title, line } = refusalOf(step.code);
+			return sheet(title, line, close());
+		}
+		default:
+			return sheet(
+				C.failed.title,
+				C.failed.line,
+				{ action: "retry", label: B.retry },
+				{ secondary: close() }
+			);
+	}
+}
+
+/** What's typed as a code: its stored form, a hint when it can't be one, or nothing yet. */
+export function enteredCode(typed: string): { code?: string; hint?: string } {
+	if (typed.trim() === "") {
+		return {};
+	}
+	const code = normalizeGiftCode(typed);
+	return code === undefined ? { hint: C.enter.hint } : { code };
+}
