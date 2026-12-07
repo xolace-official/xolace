@@ -105,11 +105,13 @@ type Run = Extract<NonNullable<Doc<"gifts">["plusGrant"]>, { endsAt: number }>;
 
 /**
  * A Plus month's run of grant tries (or its revoke), once it has one: not
- * while it waits, nor once it's refunded.
+ * while it waits, nor once it's refunded or forfeited (#1033).
  */
 export const runOf = (gift: Doc<"gifts">): Run | undefined => {
 	const grant = gift.plusGrant;
-	return grant?.state === "waiting" || grant?.state === "refunded"
+	return grant?.state === "waiting" ||
+		grant?.state === "refunded" ||
+		grant?.state === "forfeited"
 		? undefined
 		: grant;
 };

@@ -56,7 +56,8 @@ const ERASED: Record<string, string> = {
 	gift_signature_checks: "gifts/erasure.ts",
 	// Giver and claimer stripped: an unclaimed gift stays claimable, a
 	// claimed one stays claimed, and the store transaction is recorded once
-	// ever (#1024, #1025). The giver's name and note go with them (#1026).
+	// ever (#1024, #1025). The giver's name and note go with them (#1026);
+	// the claimer's waiting or starting Plus months are forfeited (#1033).
 	gifts: "gifts/erasure.ts",
 	insight_waitlist: "jobs/accountDeletionSteps.ts",
 	intake_responses: "jobs/accountDeletionFinalize.ts",

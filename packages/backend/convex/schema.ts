@@ -1673,6 +1673,13 @@ export default defineSchema({
 				v.object({
 					endsAt: v.optional(v.number()),
 					state: v.literal("refunded"),
+				}),
+				// Its claimer's account was deleted (#1033) while it waited or
+				// was being granted: it went with them, out of the queue, and
+				// is never granted. `endsAt` kept from a run it had.
+				v.object({
+					endsAt: v.optional(v.number()),
+					state: v.literal("forfeited"),
 				})
 			)
 		),
