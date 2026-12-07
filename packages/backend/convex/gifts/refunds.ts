@@ -28,7 +28,9 @@
  * the month that starts next. Tries run one at a time, each numbered
  * (`attempts`): a try that starts after its retry was scheduled stops
  * before reaching RevenueCat, and a revoke gone quiet (its action died) is
- * tried again by the hourly sweep once it must have answered.
+ * tried again by the hourly sweep once it must have answered. A revoke
+ * that worked only after an earlier try failed or went quiet holds the
+ * queue a while longer, until that try can't land either.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -255,9 +257,44 @@ export const revoke = internalAction({
 
 /**
  * RevenueCat revoked it: the month is refunded and runs no longer, so the
- * next waiting month may start, as when any Plus ends.
+ * next waiting month may start, as when any Plus ends. Unless an earlier
+ * try failed or went quiet: RevenueCat may still apply that one (a
+ * request we gave up on isn't proof it never landed), and landing after
+ * the next month started it would end that too. Then the month stays
+ * "revoking", holding the queue, for `OVERDUE_MS` (`settled`), and its try
+ * number moves on so no other try runs.
  */
 export const revoked = internalMutation({
+	args: { attempt: v.number(), giftId: v.id("gifts") },
+	handler: async (ctx, { attempt, giftId }) => {
+		const gift = await ctx.db.get("gifts", giftId);
+		const run = currentTry(gift, attempt);
+		if (!(gift && run)) {
+			return null;
+		}
+		if (attempt === 0) {
+			await refundedNowRunsNoLonger(ctx, gift, run);
+			return null;
+		}
+		const settling = attempt + 1;
+		await ctx.db.patch("gifts", giftId, {
+			plusGrant: {
+				...run,
+				attempts: settling,
+				nextTryAt: Date.now() + OVERDUE_MS,
+			},
+		});
+		await ctx.scheduler.runAfter(OVERDUE_MS, internal.gifts.refunds.settled, {
+			attempt: settling,
+			giftId,
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** A revoke held after earlier tries failed: none of them can land now. */
+export const settled = internalMutation({
 	args: { attempt: v.number(), giftId: v.id("gifts") },
 	handler: async (ctx, { attempt, giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);

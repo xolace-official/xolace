@@ -409,7 +409,8 @@ const isDeadRevoke = (gift: Doc<"gifts">, now: number) => {
 	const run = runOf(gift);
 	return (
 		run?.state === "revoking" &&
-		run.attempts < RETRY_DELAYS_MS.length &&
+		// Tries number 0 to `RETRY_DELAYS_MS.length`; past that it was logged.
+		run.attempts <= RETRY_DELAYS_MS.length &&
 		now > run.nextTryAt + OVERDUE_MS &&
 		run.endsAt > now
 	);

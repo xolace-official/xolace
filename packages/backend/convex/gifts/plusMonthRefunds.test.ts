@@ -19,6 +19,8 @@ import {
 	refundEvent,
 	stubRevenueCat,
 } from "../credits/packs.helpers";
+import { revokePromotionalEntitlement } from "../credits/storePurchases";
+import { PLUS_ENTITLEMENT_ID } from "../lib/premium";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { OVERDUE_MS, oneMonthAfter } from "./plusMonth";
 
@@ -559,6 +561,68 @@ describe("a refunded month's revoke tried again (#1031)", () => {
 		expect(retried).toBe(0);
 		expect(rc.revokes).toEqual([revokeOf(recipient)]);
 		expect(await plusMonth(recipient, second)).toBe("started");
+	});
+
+	it("recovers the last try too, when it went quiet", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second);
+		const giftId = await giftIdOf(recipient, first);
+
+		await refund(giver, "evt_r1", "txn_1");
+		const REFUNDED = Date.now();
+		await jobsDie(recipient);
+		// Four tries failed; the last one began, then its action died.
+		await recipient.root.run(async (ctx) => {
+			const gift = await ctx.db.get("gifts", giftId);
+			const grant = gift?.plusGrant;
+			if (grant?.state !== "revoking") {
+				throw new Error("the month should be being revoked");
+			}
+			await ctx.db.patch("gifts", giftId, {
+				plusGrant: { ...grant, attempts: 4, nextTryAt: REFUNDED },
+			});
+		});
+		vi.setSystemTime(REFUNDED + OVERDUE_MS + MINUTE_MS);
+		await sweep(recipient);
+		await runAll(recipient);
+
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+		expect(await plusMonth(recipient, second)).toBe("started");
+	});
+
+	it("holds the queue after a retry worked, so an earlier try landing late ends nothing new", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second);
+		rc.failRevokes(1); // try 0 times out on our side
+
+		await refund(giver, "evt_r1", "txn_1");
+		vi.advanceTimersByTime(1);
+		await recipient.root.finishInProgressScheduledFunctions();
+		vi.advanceTimersByTime(30_000); // try 1 works
+		await recipient.root.finishInProgressScheduledFunctions();
+		expect(rc.revokes).toHaveLength(2);
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+		await sweep(recipient); // nor does the sweep start it meanwhile
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+
+		// RevenueCat applies try 0 after all, a minute on.
+		vi.advanceTimersByTime(MINUTE_MS);
+		await revokePromotionalEntitlement(
+			recipient.profileId,
+			PLUS_ENTITLEMENT_ID
+		);
+		await runAll(recipient);
+
+		expect(await plusMonth(recipient, second)).toBe("started");
+		expect(rc.grants).toHaveLength(1); // the second month's, still there
 	});
 
 	it("is found by the sweep with no other month waiting, so Plus still ends early", async () => {
