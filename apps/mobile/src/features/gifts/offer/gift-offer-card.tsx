@@ -36,6 +36,10 @@ export function GiftOfferCard({
 				onGone();
 			}}
 			onPress={() => {
+				// A second tap while the banner leaves would open Give a gift twice.
+				if (opened.current) {
+					return;
+				}
 				opened.current = true;
 				onOpen();
 			}}

@@ -172,10 +172,34 @@ const plusFrom = (
 	];
 };
 
-const show = (
-	u: SeededUser,
-	moment: "letter_sent" | "paid_recently" | "gifting_season"
-) => u.t.mutation(api.gifts.offer.shown, { moment });
+type Moment = "letter_sent" | "paid_recently" | "gifting_season";
+
+const recordShow = (u: SeededUser, moment: Moment) =>
+	u.t.mutation(api.gifts.offer.shown, { moment });
+
+/**
+ * Show the offer as the app would: to an adult, at an open moment. Opens the
+ * moment first when it isn't (a letter just sent, a pack bought four days
+ * ago); the season can't be opened, so set the clock for it.
+ */
+async function show(u: SeededUser, moment: Moment) {
+	const before = await context(u);
+	if (before?.ageStatus !== "adult") {
+		await declareBorn(u, "1990-04-02");
+	}
+	if (!before?.candidates.includes(moment)) {
+		if (moment === "letter_sent") {
+			await sendLetter(u);
+		} else if (moment === "paid_recently") {
+			await buyPack(u, Date.now() - 4 * DAY_MS);
+		}
+	}
+	const offerId = await recordShow(u, moment);
+	if (offerId === null) {
+		throw new Error(`The offer may not show at ${moment}`);
+	}
+	return offerId;
+}
 
 describe("gifts.offer.context", () => {
 	it("starts with nothing shown, no session done and no age known", async () => {
@@ -394,6 +418,42 @@ describe("gifts.offer.context", () => {
 });
 
 describe("recording shows and dismissals", () => {
+	it("records nothing at a moment that isn't open", async () => {
+		const u = await asNewUser();
+		await declareBorn(u, "1990-04-02");
+		expect(await recordShow(u, "letter_sent")).toBeNull();
+		expect(await recordShow(u, "gifting_season")).toBeNull();
+		expect((await context(u))?.lastShownAt).toBeNull();
+	});
+
+	it("records nothing at a moment another device already showed", async () => {
+		const u = await asNewUser();
+		await show(u, "letter_sent");
+		vi.setSystemTime(MARCH + MINUTE_MS);
+		expect(await recordShow(u, "letter_sent")).toBeNull();
+		expect((await context(u))?.lastShownAt).toBe(MARCH);
+	});
+
+	it("records nothing while a safeguard is active", async () => {
+		const u = await asNewUser();
+		await declareBorn(u, "1990-04-02");
+		await sendLetter(u);
+		await seedSession(u.root, u.profileId, { safeguardLevel: "crisis" });
+		expect(await recordShow(u, "letter_sent")).toBeNull();
+		expect(captured.filter((e) => e.event === "gift_offer_shown")).toEqual([]);
+	});
+
+	it("records nothing for someone under 18 or who hasn't given an age", async () => {
+		const unknown = await asNewUser();
+		await sendLetter(unknown);
+		expect(await recordShow(unknown, "letter_sent")).toBeNull();
+
+		const teen = await asNewUser(2, unknown.root);
+		await declareBorn(teen, "2010-06-01");
+		await sendLetter(teen);
+		expect(await recordShow(teen, "letter_sent")).toBeNull();
+	});
+
 	it("keeps the last show and the session it showed in", async () => {
 		const u = await asNewUser();
 		const session = await completedSession(u);

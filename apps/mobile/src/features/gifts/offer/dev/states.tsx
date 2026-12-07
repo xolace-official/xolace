@@ -1,4 +1,3 @@
-import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
@@ -10,7 +9,7 @@ import type { DueGiftOffer } from "../gift-offer-model";
 /** No header: the card sits at the top, where the live host draws it over every screen. */
 const OPTIONS = { headerShown: false };
 
-/** The card over a plain screen; a tap opens Give a gift, as the host's does. Nothing is recorded. */
+/** The card over a plain screen. A tap does nothing and nothing is recorded: a fixture never reaches the backend, and Give a gift does. */
 function FixtureOffer({ offer }: { offer: DueGiftOffer }) {
 	const [round, setRound] = useState(0);
 	const [shown, setShown] = useState(true);
@@ -34,7 +33,7 @@ function FixtureOffer({ offer }: { offer: DueGiftOffer }) {
 					offer={offer}
 					onDismiss={() => undefined}
 					onGone={() => setShown(false)}
-					onOpen={() => router.push("/settings/gifts")}
+					onOpen={() => undefined}
 				/>
 			) : null}
 		</View>

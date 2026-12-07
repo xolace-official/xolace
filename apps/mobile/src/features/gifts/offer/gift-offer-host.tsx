@@ -6,13 +6,14 @@ import { type ShownGiftOffer, useGiftOffer } from "./use-gift-offer";
 
 /**
  * The gift offer (#1035), mounted while someone is signed in: when one is
- * due and they're on Today, Letters or You, it draws the card and records
- * the show in the same moment, so a show is never counted for a card that
- * didn't draw. The record moves the server's facts on; the card stays until
- * it leaves, or until they leave those places or a safeguard turns on, when
- * it goes at once (a dismissal unless they tapped it). Once per mount, so a
- * failed record never brings it back. In the app only: nothing here reaches
- * push, email or Telegram.
+ * due and they're on Today, Letters or You, it asks the server to record the
+ * show and draws the card only once it has, so two devices can't both show
+ * one moment and the server's own checks (age, safeguard) have the last word.
+ * The card stays until it leaves, or until they leave those places or a
+ * safeguard turns on, when it goes at once (a dismissal unless they tapped
+ * it); a show recorded after they left is dismissed without drawing. Once per
+ * mount, so a refused or failed record never brings it back. In the app only:
+ * nothing here reaches push, email or Telegram.
  */
 export function GiftOfferHost({
 	isPresented,
@@ -30,13 +31,28 @@ export function GiftOfferHost({
 	const open = revealed && offerPathOpen(pathname, isPresented(pathname));
 	const { due, safeguardActive } = state;
 	const mayStay = offerMayStay(open, safeguardActive);
+	/** Read when the record lands, which may be after they left. */
+	const mayStayNow = useRef(mayStay);
+
+	useEffect(() => {
+		mayStayNow.current = mayStay;
+	}, [mayStay]);
 
 	useEffect(() => {
 		if (!(open && due) || offered) {
 			return;
 		}
 		setOffered(true);
-		setShowing(actions.show(due));
+		actions.show(due).then((offer) => {
+			if (!offer) {
+				return;
+			}
+			if (mayStayNow.current) {
+				setShowing(offer);
+			} else {
+				actions.dismiss(offer);
+			}
+		});
 	}, [open, due, offered, actions]);
 
 	useEffect(() => {

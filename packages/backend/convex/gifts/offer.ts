@@ -167,34 +167,52 @@ async function lastPaidAt(
 	return times.length === 0 ? null : Math.max(...times);
 }
 
+type Signed = Awaited<ReturnType<typeof requireAuth>>;
+
+/**
+ * The moments open now, and the season in play. `context` sends them to the
+ * app; `shown` asks again, so a show is recorded only at a moment still open.
+ */
+async function openMoments(
+	ctx: QueryCtx,
+	{ profile, user }: Signed,
+	offers: Doc<"gift_offers">[],
+	now: number
+) {
+	const last = offers.at(0) ?? null;
+	const shownSince = (at: number) => last !== null && last.shownAt >= at;
+
+	const season = giftingSeasonOn(await userLocalDay(ctx, { profile, user }));
+	const letterAt = await lastLetterSentAt(ctx, profile._id);
+	const paidAt = await lastPaidAt(ctx, profile);
+
+	const open: Record<GiftOfferMoment, boolean> = {
+		gifting_season:
+			season !== null && !offers.some((o) => o.seasonKey === season.key),
+		letter_sent:
+			letterAt !== null &&
+			now - letterAt < GIFT_OFFER_LETTER_WINDOW_MS &&
+			!shownSince(letterAt),
+		paid_recently:
+			paidAt !== null &&
+			now - paidAt >= GIFT_OFFER_PAID_FROM_MS &&
+			now - paidAt < GIFT_OFFER_PAID_UNTIL_MS &&
+			!shownSince(paidAt),
+	};
+	return { open, season };
+}
+
 export const context = query({
 	args: {},
 	handler: async (ctx) => {
-		const { profile, user } = await requireAuth(ctx);
+		const signed = await requireAuth(ctx);
+		const { profile, user } = signed;
 		const now = Date.now();
 
 		const sessions = await recentSessions(ctx, profile._id, 2);
 		const offers = await recentOffers(ctx, profile._id);
 		const last = offers.at(0) ?? null;
-		const shownSince = (at: number) => last !== null && last.shownAt >= at;
-
-		const season = giftingSeasonOn(await userLocalDay(ctx, { profile, user }));
-		const letterAt = await lastLetterSentAt(ctx, profile._id);
-		const paidAt = await lastPaidAt(ctx, profile);
-
-		const open: Record<GiftOfferMoment, boolean> = {
-			gifting_season:
-				season !== null && !offers.some((o) => o.seasonKey === season.key),
-			letter_sent:
-				letterAt !== null &&
-				now - letterAt < GIFT_OFFER_LETTER_WINDOW_MS &&
-				!shownSince(letterAt),
-			paid_recently:
-				paidAt !== null &&
-				now - paidAt >= GIFT_OFFER_PAID_FROM_MS &&
-				now - paidAt < GIFT_OFFER_PAID_UNTIL_MS &&
-				!shownSince(paidAt),
-		};
+		const { open, season } = await openMoments(ctx, signed, offers, now);
 
 		return {
 			ageStatus: await effectiveAgeStatus(ctx, { profile, user }),
@@ -235,22 +253,38 @@ export const context = query({
 	}),
 });
 
-/** The app showed the gift offer at `moment`. Returns the show, to close it with. */
+/**
+ * The app is about to show the gift offer at `moment`. Records the show and
+ * returns it, to close it with, or returns null and records nothing when the
+ * offer may not show now: the moment has passed (another device showed it,
+ * or the window closed while the app waited), a safeguard is active in the
+ * session in play, or they aren't known to be an adult. The app shows the
+ * card only once this returns a show.
+ */
 export const shown = mutation({
 	args: { moment: giftOfferMomentValidator },
 	handler: async (ctx, { moment }) => {
-		const { profile, user } = await requireAuth(ctx);
+		const signed = await requireAuth(ctx);
+		const { profile, user } = signed;
+		const now = Date.now();
 		const [latest] = await recentSessions(ctx, profile._id, 1);
-		const season =
-			moment === "gifting_season"
-				? giftingSeasonOn(await userLocalDay(ctx, { profile, user }))
-				: null;
+		const offers = await recentOffers(ctx, profile._id);
+		const { open, season } = await openMoments(ctx, signed, offers, now);
+		if (
+			!open[moment] ||
+			safeguardActiveOn(latest) ||
+			(await effectiveAgeStatus(ctx, { profile, user })) !== "adult"
+		) {
+			return null;
+		}
 		const offerId = await ctx.db.insert("gift_offers", {
 			moment,
 			profileId: profile._id,
-			...(season ? { seasonKey: season.key } : {}),
+			...(moment === "gifting_season" && season
+				? { seasonKey: season.key }
+				: {}),
 			...(latest ? { sessionId: latest._id } : {}),
-			shownAt: Date.now(),
+			shownAt: now,
 		});
 		await captureGiftEvent(ctx, profile._id, {
 			event: "gift_offer_shown",
@@ -258,7 +292,7 @@ export const shown = mutation({
 		});
 		return offerId;
 	},
-	returns: v.id("gift_offers"),
+	returns: v.union(v.id("gift_offers"), v.null()),
 });
 
 /**
