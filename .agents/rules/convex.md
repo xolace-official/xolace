@@ -78,5 +78,7 @@ Memory as input instead of calling a model to re-derive them. Changes under
 
 `convex-test` on the edge-runtime vitest environment, beside the code. Security suite
 expectations: one user can't read/modify another's data (`withIdentity`), anonymous
-HTTP calls get 401, `api.admin.*` rejects non-admins, quota/idempotent mutations
-survive concurrent calls (`Promise.allSettled`).
+HTTP calls get 401 (except the website's public reads, which answer only their
+allow-listed fields: `library/preview.ts`, `gifts/lookup.ts`), `api.admin.*` rejects
+non-admins, quota/idempotent mutations survive concurrent calls
+(`Promise.allSettled`).

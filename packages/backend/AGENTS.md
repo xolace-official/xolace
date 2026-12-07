@@ -55,6 +55,13 @@ from `xolace_app/convex` in Phase 2. Full rules: `.agents/rules/convex.md`.
 - Refusals a client reacts to throw `ConvexError({ code, message })` with a code
   from `ERROR_CODES`; production replaces a plain `Error`'s message with
   "Server Error". Keep the old text in `message` for clients that still match on it.
+- The marketing site reads server-side, with no one signed in, through routes in
+  `http.ts` that call an internal function whose `returns` validator is the
+  allow-list (`library/preview.ts`, `gifts/lookup.ts`). A lookup by a secret (a gift
+  code) takes it in a POST body, not the URL, and is an internal mutation that counts
+  every try, right or wrong, in one shared bucket before reading. With no identity
+  there is no one to key on, and a per-guess key would only add rows. Every miss
+  answers alike.
 - Temporary `@xolace/backend/convex/*` for the mobile move: `_generated` plus the
   client-safe modules listed in `apps/mobile/src/features/backend-imports.ts`. The
   mobile import-graph test fails on any other value import, and on any listed

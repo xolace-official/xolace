@@ -14,7 +14,11 @@
  */
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { type MutationCtx, mutation } from "../_generated/server";
+import {
+	type MutationCtx,
+	mutation,
+	type QueryCtx,
+} from "../_generated/server";
 import { grantGift } from "../credits/credits";
 import { requireAuth } from "../lib/auth";
 import { rateLimiter } from "../lib/rateLimits";
@@ -35,7 +39,7 @@ type Refusal = Infer<typeof refusalValidator>;
  * What a gift gives, as whoever holds its code sees it, with the name and
  * note its giver signed it with, if any (#1026). Nothing else about them.
  */
-const giftViewValidator = v.object({
+export const giftViewValidator = v.object({
 	credits: v.optional(v.number()),
 	kind: v.union(v.literal("credits"), v.literal("plus_month")),
 	name: v.optional(v.string()),
@@ -54,12 +58,23 @@ const outcomeValidator = v.union(
 
 const refused = (code: Refusal) => ({ code, ok: false as const });
 
-const viewOf = (gift: Doc<"gifts">) => ({
+export const viewOf = (gift: Doc<"gifts">) => ({
 	...(gift.credits !== undefined && { credits: gift.credits }),
 	kind: gift.kind,
 	...(gift.name !== undefined && { name: gift.name }),
 	...(gift.note !== undefined && { note: gift.note }),
 });
+
+/** The gift with this code as someone typed it, or null (malformed too). */
+export async function giftByCode(ctx: QueryCtx, typed: string) {
+	const code = normalizeGiftCode(typed);
+	return code === undefined
+		? null
+		: await ctx.db
+				.query("gifts")
+				.withIndex("by_code", (q) => q.eq("code", code))
+				.unique();
+}
 
 /**
  * One counted try at a code: the caller, and the gift they may claim (or
@@ -87,14 +102,7 @@ async function findClaimable(
 	if (!ok) {
 		return refused(ERROR_CODES.rateLimited);
 	}
-	const code = normalizeGiftCode(typed);
-	const gift =
-		code === undefined
-			? null
-			: await ctx.db
-					.query("gifts")
-					.withIndex("by_code", (q) => q.eq("code", code))
-					.unique();
+	const gift = await giftByCode(ctx, typed);
 	if (!gift) {
 		return refused(ERROR_CODES.giftCodeUnknown);
 	}
