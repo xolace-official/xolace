@@ -1685,6 +1685,12 @@ export default defineSchema({
 			"claimerProfileId",
 			"plusGrant.state",
 			"plusGrant.endsAt",
+		])
+		// One claimer's waiting months in claim order (#1029), read a few at a time.
+		.index("by_claimer_and_plusGrant_claimedAt", [
+			"claimerProfileId",
+			"plusGrant.state",
+			"claimedAt",
 		]),
 
 	// Which source image a processed WebP was made from, noted by import

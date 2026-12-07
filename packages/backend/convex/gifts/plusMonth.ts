@@ -80,6 +80,13 @@ export function oneMonthAfter(ms: number): number {
 	);
 }
 
+/**
+ * Waiting months one look reads, oldest first: the next to start, and a few
+ * behind it in case it ended while every try failed.
+ */
+const QUEUE_LOOK = 10;
+/** Waiting months the app lists; far more than anyone holds. */
+const QUEUE_SHOWN = 100;
 /** Months being granted one claimer's look reads: one at a time, normally. */
 const TRYING_LOOK = 10;
 /** Longer than any action runs: a try this overdue never answered. */
@@ -153,9 +160,24 @@ const monthsIn = (
 			: inState.gt("plusGrant.endsAt", endsAfter);
 	});
 
-/** The months waiting for `profileId`, oldest claim first: the order they start in. */
-async function waitingFor(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
-	return (await monthsIn(ctx, profileId, "waiting").collect())
+/**
+ * The first `limit` months waiting for `profileId`, oldest claim first: the
+ * order they start in. The index keeps claim order (`claimedAt`, set on
+ * every waiting month, then creation), so only those are read.
+ */
+async function waitingFor(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	limit: number
+) {
+	return (
+		await ctx.db
+			.query("gifts")
+			.withIndex("by_claimer_and_plusGrant_claimedAt", (q) =>
+				q.eq("claimerProfileId", profileId).eq("plusGrant.state", "waiting")
+			)
+			.take(limit)
+	)
 		.filter(isWaiting)
 		.sort(
 			(a, b) =>
@@ -208,7 +230,7 @@ export async function mustWait(
 ): Promise<boolean> {
 	return (
 		(await hasPlusOrGiftedMonth(ctx, profile, now)) ||
-		(await waitingFor(ctx, profile._id)).length > 0
+		(await waitingFor(ctx, profile._id, 1)).length > 0
 	);
 }
 
@@ -262,7 +284,7 @@ async function startOldestWaiting(
 	profileId: Id<"emotional_profiles">,
 	now: number
 ) {
-	for (const next of await waitingFor(ctx, profileId)) {
+	for (const next of await waitingFor(ctx, profileId, QUEUE_LOOK)) {
 		const endsAt = next.plusGrant?.endsAt ?? oneMonthAfter(now);
 		if (await runClaimedMonth(ctx, next, endsAt, now)) {
 			return;
@@ -398,7 +420,7 @@ export const waiting = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
-		return (await waitingFor(ctx, profile._id)).map((gift) => ({
+		return (await waitingFor(ctx, profile._id, QUEUE_SHOWN)).map((gift) => ({
 			claimedAt: claimOrder(gift),
 		}));
 	},
