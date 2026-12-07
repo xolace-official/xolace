@@ -4,17 +4,19 @@ export type GivenLayout = {
 	sectionY: number;
 	/** The header drawn over the content's top (iOS); 0 where content starts below it. */
 	headerHeight: number;
+	/** The room iOS leaves under the content (the home indicator); 0 on Android. */
+	bottomInset: number;
 	contentHeight: number;
 	viewportHeight: number;
 };
 
 /**
- * Where to scroll so "Gifts you've given" starts just under the header, for a
- * tap on "Your gift was claimed" (#1032). `"end"` when the section sits too
- * near the bottom to reach the top: the screen scrolls as far as it goes
- * instead of past its end.
+ * The offset that puts "Gifts you've given" just under the header, for a tap
+ * on "Your gift was claimed" (#1032). A section too near the bottom to reach
+ * the top stops at the end instead of past it. React Native's own clamp
+ * leaves out the room iOS adds under the content, so the screen clamps here.
  */
-export function givenScroll(layout: GivenLayout): { y: number } | "end" {
-	const y = Math.max(0, layout.sectionY - layout.headerHeight);
-	return y >= layout.contentHeight - layout.viewportHeight ? "end" : { y };
+export function givenScrollY(layout: GivenLayout): number {
+	const end = layout.contentHeight + layout.bottomInset - layout.viewportHeight;
+	return Math.max(0, Math.min(layout.sectionY - layout.headerHeight, end));
 }
