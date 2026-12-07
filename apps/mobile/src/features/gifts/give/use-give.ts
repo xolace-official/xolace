@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useAction, useQuery } from "convex/react";
 import * as Clipboard from "expo-clipboard";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Share } from "react-native";
 import { toast } from "@/components/shared/toast";
 import {
@@ -50,8 +50,10 @@ export function useGive(): Give {
 	const [purchase, dispatch] = useReducer(giftPurchase, IDLE);
 	const [tries, setTries] = useState(0);
 	const [picked, setPicked] = useState<string | null>(null);
-	const signer = useSignature();
 	const signing = toSign(purchase);
+	const signer = useSignature(isBusy(purchase) || signing !== null);
+	/** Set before the first await: a second tap during the check starts nothing. */
+	const buyingNow = useRef(false);
 	const offers = giftOffersFrom(offerings);
 	const recording = purchase.step === "recording";
 	const waiting = isWaiting(purchase);
@@ -102,10 +104,28 @@ export function useGive(): Give {
 	async function buy(productId: string) {
 		const offer = offers.find((o) => o.id === productId);
 		// Not knowing the gifts given before, the new one can't be told apart.
-		if (!(offer && given) || isBusy(purchase) || signer.checking) {
+		if (
+			!(offer && given) ||
+			isBusy(purchase) ||
+			signer.checking ||
+			buyingNow.current
+		) {
 			return;
 		}
-		const known = given.map((g) => g.id);
+		buyingNow.current = true;
+		try {
+			await buyOffer(offer, productId, given);
+		} finally {
+			buyingNow.current = false;
+		}
+	}
+
+	async function buyOffer(
+		offer: (typeof offers)[number],
+		productId: string,
+		gifts: NonNullable<typeof given>
+	) {
+		const known = gifts.map((g) => g.id);
 		const checked = await signer.checked(productId);
 		if (!checked.ok) {
 			return;

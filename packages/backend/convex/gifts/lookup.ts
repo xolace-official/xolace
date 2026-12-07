@@ -107,16 +107,26 @@ const IPV6_GROUPS = 8;
 /** An IPv6 /64: the groups one home network or phone is handed. */
 const IPV6_NETWORK_GROUPS = 4;
 
+/** The groups of an IPv4-mapped IPv6 address before the IPv4 part: `::ffff:`. */
+const MAPPED_PREFIX = ["0", "0", "0", "0", "0", "ffff"];
+const BYTE = 256;
+
+/** Two hex groups as the dotted IPv4 address they carry. */
+function dottedOf(high: string, low: string) {
+	const words = [Number.parseInt(high, 16), Number.parseInt(low, 16)];
+	return words.flatMap((w) => [Math.floor(w / BYTE), w % BYTE]).join(".");
+}
+
 /**
  * Who an address stands for: an IPv4 address itself (IPv4-mapped IPv6
- * too), but an IPv6 address's /64, since one visitor can use any address
- * in theirs. Written any way (case, leading zeros, `::`), the same network
- * is the same visitor.
+ * too, dotted or in hex, and with any port dropped), but an IPv6 address's
+ * /64, since one visitor can use any address in theirs. Written any way
+ * (case, leading zeros, `::`), the same network is the same visitor.
  */
 function visitorOf(address: string) {
 	const a = address.trim().toLowerCase();
 	if (!a.includes(":") || a.includes(".")) {
-		return a.split(":").at(-1) ?? "";
+		return a.split(":").find((part) => part.includes(".")) ?? a;
 	}
 	const [head = "", tail] = a.split("::");
 	const left = head ? head.split(":") : [];
@@ -125,7 +135,13 @@ function visitorOf(address: string) {
 		{ length: Math.max(0, IPV6_GROUPS - left.length - right.length) },
 		() => "0"
 	);
-	const groups = tail === undefined ? left : [...left, ...zeros, ...right];
+	const groups = (
+		tail === undefined ? left : [...left, ...zeros, ...right]
+	).map((g) => g.replace(/^0+(?=.)/, ""));
+	const [high = "0", low = "0"] = groups.slice(MAPPED_PREFIX.length);
+	if (MAPPED_PREFIX.every((g, i) => groups[i] === g)) {
+		return dottedOf(high, low);
+	}
 	return `${groups
 		.slice(0, IPV6_NETWORK_GROUPS)
 		.map((g) => g.replace(/^0+(?=.)/, ""))

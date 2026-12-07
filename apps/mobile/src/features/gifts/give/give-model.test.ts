@@ -146,6 +146,16 @@ describe("how buying a gift is going", () => {
 		).toBe("g2");
 	});
 
+	it("shows the gift just bought as claimed once its recipient claims it", () => {
+		const ready: GiftPurchase = { giftId: "g1", step: "ready" };
+		expect(giftCard(ready, null, [gift({ claimed: true })], day)).toMatchObject(
+			{
+				line: "Bought 2026-12-06 · Claimed",
+				title: "240 credits",
+			}
+		);
+	});
+
 	it("names a Plus month as a month, never as 0 credits", () => {
 		const plus = gift({ credits: undefined, id: "g3", kind: "plus_month" });
 		expect(givenView([plus], day)[0]?.title).toBe("A month of Xolace+");
@@ -193,14 +203,27 @@ describe("signing a gift before buying it (#1026)", () => {
 
 	it("counts the note against its limit once something is typed", () => {
 		expect(signView({ name: "", note: "", refusal: null })).toEqual({
+			locked: false,
 			name: "",
 			note: "",
 			noteCount: "",
 			refusal: null,
 		});
 		expect(signView({ name: "Kofi", note: "Hi there", refusal: null })).toEqual(
-			{ name: "Kofi", note: "Hi there", noteCount: "8/200", refusal: null }
+			{
+				locked: false,
+				name: "Kofi",
+				note: "Hi there",
+				noteCount: "8/200",
+				refusal: null,
+			}
 		);
+	});
+
+	it("holds the fields still while a check, a purchase or a signing is in flight", () => {
+		expect(
+			signView({ locked: true, name: "Kofi", note: "Hi", refusal: null }).locked
+		).toBe(true);
 	});
 
 	it("shows why a note was refused until it's edited", () => {

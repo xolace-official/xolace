@@ -293,6 +293,23 @@ describe("lookups are limited, so codes can't be enumerated (#1037)", () => {
 		);
 	});
 
+	it("keeps IPv4 visitors apart when the website sends them IPv4-mapped, in hex or dotted, or with a port", async () => {
+		const giver = await aGiver();
+		await aGift(giver, "K7QX-29PM");
+
+		// 203.0.113.7, written three ways, is one visitor.
+		const same = ["::ffff:cb00:7107", "::ffff:203.0.113.7", "203.0.113.7:5678"];
+		for (let i = 0; i < VISITOR_CAPACITY; i += 1) {
+			const address = same[i % same.length] ?? "";
+			expect((await lookup(giver, "MMMM-MMMM", address)).status).toBe(404);
+		}
+		expect((await lookup(giver, "K7QX-29PM", "203.0.113.7")).status).toBe(429);
+		// 198.51.100.2 in hex is someone else, not the same "0:0:0:0::/64".
+		expect((await lookup(giver, "K7QX-29PM", "::ffff:c633:6402")).status).toBe(
+			200
+		);
+	});
+
 	it("refuses everyone once guesses from many visitors spent the shared backstop, then refills", async () => {
 		const giver = await aGiver();
 		await aGift(giver, "K7QX-29PM");

@@ -97,17 +97,27 @@ export type SignView = {
 	noteCount: string;
 	/** Why the name or note can't go with the gift, until either is edited. */
 	refusal: string | null;
+	/**
+	 * True while the words are being checked, the gift bought or signed:
+	 * the fields can't change under a check or a signing in flight.
+	 */
+	locked: boolean;
 };
 
 /** The name and note fields as typed, with the note's count and why they were refused. */
-export function signView(typed: {
+export function signView({
+	locked = false,
+	...typed
+}: {
 	name: string;
 	note: string;
 	refusal: string | null;
+	locked?: boolean;
 }): SignView {
 	const { length } = typed.note.trim();
 	return {
 		...typed,
+		locked,
 		noteCount: length === 0 ? "" : C.sign.count(length, GIFT_NOTE_MAX_CHARS),
 	};
 }
@@ -145,12 +155,14 @@ export function giftCard(
 	given: readonly GivenGift[] | undefined,
 	formatDay: (ms: number) => string
 ): GiftCardView | null {
-	const fresh = purchase.step === "ready";
-	const id = fresh ? purchase.giftId : picked;
+	const id = purchase.step === "ready" ? purchase.giftId : picked;
 	const g = given?.find((x) => x.id === id);
 	if (!g) {
 		return null;
 	}
+	// Just bought and not claimed yet: ready to give. Once claimed, it reads
+	// like any gift given, with its status.
+	const fresh = purchase.step === "ready" && !g.claimed;
 	const status = g.claimed ? C.given.claimed : C.given.notClaimed;
 	return {
 		code: g.code,

@@ -106,6 +106,8 @@ describe("a second product family through the webhook (#1023)", () => {
 	});
 
 	it("drops a sandbox purchase unless the flag allows it", async () => {
+		// Off for the first delivery, whatever the runner's environment says.
+		vi.stubEnv("REVENUECAT_PACKS_ALLOW_SANDBOX", "false");
 		const user = await asNewUser();
 		rc.buy(user.profileId, {
 			environment: "sandbox",

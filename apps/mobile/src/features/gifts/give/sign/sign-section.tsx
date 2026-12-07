@@ -35,6 +35,7 @@ export function SignSection() {
 						accessibilityLabel={C.name}
 						autoComplete="name"
 						className={INPUT}
+						editable={!sign.locked}
 						maxLength={GIFT_NAME_MAX_CHARS}
 						onChangeText={actions.setName}
 						placeholder={C.namePlaceholder}
@@ -56,6 +57,7 @@ export function SignSection() {
 					<TextInput
 						accessibilityLabel={C.note}
 						className={`${INPUT} min-h-[66px]`}
+						editable={!sign.locked}
 						maxLength={GIFT_NOTE_MAX_CHARS}
 						multiline
 						onChangeText={actions.setNote}

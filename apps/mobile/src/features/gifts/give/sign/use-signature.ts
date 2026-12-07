@@ -24,7 +24,10 @@ type Checked = { ok: true; signature?: GiftSignature } | { ok: false };
  * the gift once it's recorded. A refusal shows its line until either field
  * is edited; one that read as a crisis opens the care sheet.
  */
-export function useSignature() {
+export function useSignature(
+	/** A purchase under way or its gift waiting to be signed: the fields hold still. */
+	purchasing: boolean
+) {
 	const check = useAction(api.gifts.sign.check);
 	const signGift = useMutation(api.gifts.sign.sign);
 	const [name, setName] = useState("");
@@ -33,6 +36,7 @@ export function useSignature() {
 	const [care, setCare] = useState(false);
 	/** The size whose name and note are being checked. */
 	const [checking, setChecking] = useState<string | null>(null);
+	const [signing, setSigning] = useState(false);
 
 	async function checked(productId: string): Promise<Checked> {
 		// The fields hold no more than the limits, so this is never undefined.
@@ -68,12 +72,18 @@ export function useSignature() {
 	 * itself is fine unsigned, and its code and link still show.
 	 */
 	async function sign(giftId: Id<"gifts">, signature: GiftSignature) {
-		const outcome = await signGift({ giftId, ...signature }).catch(
-			() => "failed" as const
-		);
+		setSigning(true);
+		const outcome = await signGift({ giftId, ...signature })
+			.catch(() => "failed" as const)
+			.finally(() => setSigning(false));
 		if (outcome === "signed" || outcome === "already_signed") {
-			setName("");
-			setNote("");
+			// Only the words just signed: never a newer draft.
+			setName((typed) =>
+				typed.trim() === (signature.name ?? "") ? "" : typed
+			);
+			setNote((typed) =>
+				typed.trim() === (signature.note ?? "") ? "" : typed
+			);
 		} else {
 			toast(C.notSigned, { description: C.notSignedHint });
 		}
@@ -98,6 +108,11 @@ export function useSignature() {
 			// `sign` settles every outcome itself.
 			sign(giftId, signature).catch(() => undefined);
 		},
-		view: signView({ name, note, refusal }),
+		view: signView({
+			locked: purchasing || checking !== null || signing,
+			name,
+			note,
+			refusal,
+		}),
 	};
 }
