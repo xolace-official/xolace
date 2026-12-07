@@ -18,7 +18,12 @@ import {
 	sheetProblem,
 	toSheet,
 } from "./sections-model";
-import { addTyped, NO_HINT } from "./style-model";
+import {
+	addTyped,
+	NO_HINT,
+	type ToldStyles,
+	untoldStyles,
+} from "./style-model";
 
 /**
  * The Sections sheet's data (#1001). It edits its own copy of the
@@ -43,6 +48,7 @@ export function useSections(): Sections {
 	const drafts = useRef(0);
 	// Styles still in their fields, by part key (null: the whole piece).
 	const typed = useRef(new Map<string | null, string>());
+	const [told, setTold] = useState<ToldStyles>(new Map());
 	const posthog = usePostHog();
 	const provenance = useProvenance();
 	// The last plan drafted here, as ✓ would keep it: piece_started says
@@ -103,6 +109,7 @@ export function useSections(): Sections {
 				setSheet(null);
 				setLine(null);
 				typed.current.clear();
+				setTold(new Map());
 			},
 			close: () => router.back(),
 			closeCare: () => setCare(false),
@@ -119,6 +126,12 @@ export function useSections(): Sections {
 				if (problem) {
 					return;
 				}
+				// A style ✓ would leave out is said first; the next ✓ goes ahead.
+				const untold = sheet && untoldStyles(sheet, typed.current, told);
+				if (untold?.size) {
+					setTold(new Map([...told, ...untold]));
+					return;
+				}
 				updateWords((s) => ({
 					words: {
 						...s.words,
@@ -132,9 +145,18 @@ export function useSections(): Sections {
 				router.back();
 			},
 			showHint: (partName) => setHint({ open: true, partName }),
+			tellStyle: (key, text) => setTold((t) => new Map(t).set(key, text)),
 			typeStyle: (key, text) => {
 				if (text === null) {
 					typed.current.delete(key);
+					setTold((t) => {
+						if (!t.has(key)) {
+							return t;
+						}
+						const rest = new Map(t);
+						rest.delete(key);
+						return rest;
+					});
 				} else {
 					typed.current.set(key, text);
 				}
@@ -150,6 +172,7 @@ export function useSections(): Sections {
 			reach,
 			sheet,
 			sung,
+			told,
 		},
 	};
 }

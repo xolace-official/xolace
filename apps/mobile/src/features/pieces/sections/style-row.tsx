@@ -15,6 +15,7 @@ import {
 	dropStyle,
 	styleNotice,
 	styleRefusal,
+	styleWhy,
 } from "./style-model";
 
 const INFO = { android: "info", ios: "info.circle" } as const;
@@ -42,8 +43,10 @@ export function StyleRow({
 	const subtle = useTokenColor("subtle");
 	// The style being typed; null while the field is closed.
 	const [text, setText] = useState<string | null>(null);
-	const [why, setWhy] = useState<string | null>(null);
 	const { sheet } = state;
+	// Said once return, leaving the field or ✓ didn't add what's typed.
+	const why =
+		text !== null && sheet ? styleWhy(sheet, partKey, text, state.told) : null;
 	/** Opens, fills or closes the field, and tells the sheet: ✓ keeps what's typed. */
 	const type = (typing: string | null) => {
 		setText(typing);
@@ -57,15 +60,16 @@ export function StyleRow({
 		}
 		const refusal = styleRefusal(sheet, partKey, text);
 		if (refusal) {
-			const notice = styleNotice(refusal);
-			setWhy(notice);
-			// Nothing to say about an empty field: it closes.
-			type(notice === null ? null : text);
+			if (styleNotice(refusal)) {
+				actions.tellStyle(partKey, text);
+			} else {
+				// Nothing to say about an empty field: it closes.
+				type(null);
+			}
 			return;
 		}
 		const next = addStyle(sheet, partKey, text);
 		actions.edit((s) => addStyle(s, partKey, text));
-		setWhy(null);
 		type(another && canAddStyle(next, partKey) ? "" : null);
 	};
 
@@ -83,10 +87,7 @@ export function StyleRow({
 						<StyleChip
 							key={style}
 							label={style}
-							onRemove={() => {
-								actions.edit((s) => dropStyle(s, partKey, style));
-								setWhy(null);
-							}}
+							onRemove={() => actions.edit((s) => dropStyle(s, partKey, style))}
 							small={small}
 						/>
 					))}
@@ -94,10 +95,7 @@ export function StyleRow({
 						<StyleAdd
 							disabled={state.drafting}
 							name={name}
-							onChange={(t) => {
-								type(t);
-								setWhy(null);
-							}}
+							onChange={type}
 							onDone={() => add(false)}
 							onOpen={() => type("")}
 							onSubmit={() => add(true)}

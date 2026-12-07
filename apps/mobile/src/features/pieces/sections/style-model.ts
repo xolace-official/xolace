@@ -84,8 +84,9 @@ export function styleRefusal(
 		return "english";
 	}
 	// Chips are keyed by their label, and a style said twice adds nothing.
+	// A drafted style is read as tidied too: it can come with spaces inside.
 	const same = tidy.toLowerCase();
-	return stylesAt(sheet, key).some((s) => s.toLowerCase() === same)
+	return stylesAt(sheet, key).some((s) => tidyStyle(s).toLowerCase() === same)
 		? "duplicate"
 		: null;
 }
@@ -130,4 +131,39 @@ export function addTyped(
 		kept = addStyle(kept, key, style);
 	}
 	return kept;
+}
+
+/** Styles the maker's been told can't be added, by where they were typed. */
+export type ToldStyles = ReadonlyMap<string | null, string>;
+
+/** Why the style in a field isn't added, once the maker's been told; null while they type. */
+export function styleWhy(
+	sheet: SheetPlan,
+	key: string | null,
+	style: string,
+	told: ToldStyles
+): string | null {
+	const refusal =
+		told.get(key) === style ? styleRefusal(sheet, key, style) : null;
+	return refusal ? styleNotice(refusal) : null;
+}
+
+/**
+ * ✓ with styles still in their fields that can't be added and nobody has
+ * said why: those, to say so before the sheet closes without them.
+ */
+export function untoldStyles(
+	sheet: SheetPlan,
+	typed: ReadonlyMap<string | null, string>,
+	told: ToldStyles
+): ToldStyles {
+	const untold = new Map<string | null, string>();
+	for (const [key, style] of typed) {
+		const here = key === null || sheet.sections.some((p) => p.key === key);
+		const refusal = here ? styleRefusal(sheet, key, style) : null;
+		if (refusal && styleNotice(refusal) && told.get(key) !== style) {
+			untold.set(key, style);
+		}
+	}
+	return untold;
 }

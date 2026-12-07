@@ -10,6 +10,8 @@ import {
 	dropStyle,
 	styleNotice,
 	styleRefusal,
+	styleWhy,
+	untoldStyles,
 } from "./style-model";
 
 const PLAN: PlanSections = {
@@ -110,6 +112,13 @@ describe("adding a style (#1040)", () => {
 		expect(styleRefusal(sheet(), null, "rain")).toBeNull();
 	});
 
+	it("reads a drafted style as it would a typed one when looking for it", () => {
+		// A draft only loses the spaces around a style, not the ones inside.
+		const drafted = toSheet({ ...PLAN, styles: ["soft  pads"] });
+		expect(styleRefusal(drafted, null, "SOFT pads")).toBe("duplicate");
+		expect(addStyle(drafted, null, "Soft Pads").styles).toEqual(["soft  pads"]);
+	});
+
 	it("says why a style wasn't added, where the sheet doesn't already show it", () => {
 		expect(styleNotice("long")).toBe(C.sectionsSheet.styleTooLong(60));
 		expect(styleNotice("english")).toBe(C.sectionsSheet.styleEnglish);
@@ -132,6 +141,50 @@ describe("adding a style (#1040)", () => {
 		const refused = new Map<string | null, string>([[null, "café jazz"]]);
 		expect(addTyped(sheet(), refused)).toEqual(sheet());
 		expect(addTyped(sheet(), new Map())).toEqual(sheet());
+	});
+
+	it("says why before ✓ leaves a typed style out, once", () => {
+		const long = "a".repeat(61);
+		const k = keyOf(sheet(), 0);
+		const typed = new Map<string | null, string>([
+			[null, long],
+			[k, "Soft Pads"],
+			[keyOf(sheet(), 1), "piano"],
+			[keyOf(sheet(), 2), "  "],
+			// Its part was removed with the field still open.
+			["gone", long],
+		]);
+		const untold = untoldStyles(sheet(), typed, new Map());
+		expect([...untold]).toEqual([
+			[null, long],
+			[k, "Soft Pads"],
+		]);
+		// Told once, ✓ goes ahead without them.
+		expect(untoldStyles(sheet(), typed, untold).size).toBe(0);
+		// Typed over since: that's another style to speak of.
+		const retyped = new Map(typed).set(null, "café jazz");
+		expect([...untoldStyles(sheet(), retyped, untold)]).toEqual([
+			[null, "café jazz"],
+		]);
+	});
+
+	it("shows why under a field only once the maker's been told", () => {
+		const long = "a".repeat(61);
+		const told = new Map<string | null, string>([[null, long]]);
+		expect(styleWhy(sheet(), null, long, told)).toBe(
+			C.sectionsSheet.styleTooLong(60)
+		);
+		// Still typing: nothing interrupts.
+		expect(styleWhy(sheet(), null, long, new Map())).toBeNull();
+		expect(styleWhy(sheet(), null, `${long}b`, told)).toBeNull();
+		// Room was made for it since: nothing to say.
+		const dup = new Map<string | null, string>([[null, "Warm"]]);
+		expect(styleWhy(sheet(), null, "Warm", dup)).toBe(
+			C.sectionsSheet.styleDuplicate
+		);
+		expect(
+			styleWhy(dropStyle(sheet(), null, "warm"), null, "Warm", dup)
+		).toBeNull();
 	});
 
 	it("only builds plans generate takes", () => {

@@ -8,7 +8,7 @@ import {
 	sheetProblem,
 	toSheet,
 } from "../sections-model";
-import { NO_HINT } from "../style-model";
+import { NO_HINT, type ToldStyles } from "../style-model";
 import { PLAN_INSTRUMENTAL, PLAN_SUNG } from "./fixtures";
 
 const ignore = () => undefined;
@@ -39,6 +39,7 @@ export function FixtureSections({
 	);
 	const [added, setAdded] = useState(0);
 	const [hint, setHint] = useState(NO_HINT);
+	const [told, setTold] = useState<ToldStyles>(new Map());
 	const actions: Sections["actions"] = {
 		addPart: () => {
 			setAdded((n) => n + 1);
@@ -55,6 +56,7 @@ export function FixtureSections({
 		edit: (change) => setSheet((s) => s && change(s)),
 		keep: ignore,
 		showHint: (partName) => setHint({ open: true, partName }),
+		tellStyle: (key, text) => setTold((t) => new Map(t).set(key, text)),
 		typeStyle: ignore,
 	};
 	return (
@@ -71,6 +73,7 @@ export function FixtureSections({
 					reach,
 					sheet,
 					sung,
+					told,
 				},
 			}}
 		>
