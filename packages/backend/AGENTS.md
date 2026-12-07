@@ -58,10 +58,11 @@ from `xolace_app/convex` in Phase 2. Full rules: `.agents/rules/convex.md`.
 - The marketing site reads server-side, with no one signed in, through routes in
   `http.ts` that call an internal function whose `returns` validator is the
   allow-list (`library/preview.ts`, `gifts/lookup.ts`). A lookup by a secret (a gift
-  code) takes it in a POST body, not the URL, and is an internal mutation that counts
-  every try, right or wrong, in one shared bucket before reading. With no identity
-  there is no one to key on, and a per-guess key would only add rows. Every miss
-  answers alike.
+  code) takes it in a POST body, not the URL, and only from the website: it checks a
+  shared bearer secret, fails closed when unset, and keys a per-visitor bucket on an
+  HMAC of the address the site passes on (never the address), with a shared backstop
+  behind it. Every try counts, right or wrong, before reading; every miss answers
+  alike.
 - Temporary `@xolace/backend/convex/*` for the mobile move: `_generated` plus the
   client-safe modules listed in `apps/mobile/src/features/backend-imports.ts`. The
   mobile import-graph test fails on any other value import, and on any listed

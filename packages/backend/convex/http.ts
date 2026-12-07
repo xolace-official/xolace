@@ -95,7 +95,8 @@ http.route({
 // The gift page at xolaceinc.com/gift/<code> (#1037), read server-side by
 // the website with no one signed in: what the gift gives, its signature and
 // whether it can still be claimed. The code goes in a POST body, out of
-// request logs. One rate-limit bucket for everyone.
+// request logs. Checks the GIFT_LOOKUP_SECRET bearer itself; limited per
+// visitor, then by a shared backstop.
 http.route({
 	handler: giftLookup,
 	method: "POST",

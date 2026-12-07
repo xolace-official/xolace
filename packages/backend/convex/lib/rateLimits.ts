@@ -108,15 +108,22 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// Seeing a gift and claiming it is two tries, so a few gifts at once fit.
 	giftClaim: { capacity: 10, kind: "token bucket", period: HOUR, rate: 10 },
 
-	// The public gift page's lookup (#1037), with no one signed in, so no
-	// person to key on (the website calls it from its server, so no visitor
-	// address either): one bucket for everyone. Every look counts, right or
-	// wrong, before the code is read: at 300 an hour among 31^8 codes, even
-	// with 10,000 gifts unclaimed the first lucky guess takes about 30 years.
-	// No per-code bucket: each guess is a new code, and each key is a row
-	// the limiter keeps. One caller can spend it for everyone; the page then
-	// still shows the code and the store buttons.
-	giftLookup: { capacity: 100, kind: "token bucket", period: HOUR, rate: 300 },
+	// ...then in one backstop every visitor shares, for guessing spread over
+	// many addresses or a leaked secret: at 1,000 an hour among 31^8 codes,
+	// even with 10,000 gifts unclaimed the first lucky guess takes about ten
+	// years. Past it, the page still shows the code and the store buttons.
+	giftLookup: { capacity: 300, kind: "token bucket", period: HOUR, rate: 1000 },
+
+	// The public gift page's lookup (#1037), called only by the website with
+	// the visitor's address: each visitor's looks count in their own bucket
+	// first, right or wrong, before the code is read. Room to open a gift,
+	// refresh it, and mistype a code a few times.
+	giftLookupVisitor: {
+		capacity: 10,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
 
 	// Recording a gift right after its purchase (#1024): asks RevenueCat's
 	// REST API like a pack claim, with the same room for a few retries.
