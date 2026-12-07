@@ -14,6 +14,8 @@ export const PAYWALL = {
 		annual: { detail: "$4.17/mo, billed yearly", price: "$49.99/yr" },
 		monthly: { detail: "billed monthly", price: "$9.99/mo" },
 	},
+	/** Opens the give screen (#1028). A link, never a gift offer. */
+	gift: "Gift Plus to someone",
 	hero: {
 		line: "Plus opens up so much more and it goes a long way toward the change you're here to make.",
 		title: "Xolace+",

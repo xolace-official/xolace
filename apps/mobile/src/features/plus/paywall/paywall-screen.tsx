@@ -3,6 +3,8 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppText } from "@/components/shared/app-text";
+import { PressScale } from "@/components/shared/press-scale";
 import { PLAN_CTA } from "@/features/purchases/plans";
 import { PAYWALL } from "./copy";
 import { PaywallCta } from "./paywall-cta";
@@ -103,6 +105,16 @@ export function PaywallScreen() {
 							/>
 						</>
 					)}
+					<PressScale
+						accessibilityRole="link"
+						className="-mt-1 h-9 items-center justify-center self-center px-4"
+						disabled={state.busy || state.isExiting}
+						onPress={actions.giveGift}
+					>
+						<AppText color="muted" variant="subhead" weight="semibold">
+							{PAYWALL.gift}
+						</AppText>
+					</PressScale>
 				</View>
 			</View>
 		</>

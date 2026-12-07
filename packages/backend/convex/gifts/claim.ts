@@ -9,21 +9,31 @@
  * the caller already claimed answers `claimed: true` instead of a refusal,
  * so a claim retried after its answer was lost reads as theirs.
  *
- * The giver's name and note show when they signed it (#1026). Later: a
- * month of Plus (#1028), the giver's push on claim (#1032).
+ * The giver's name and note show when they signed it (#1026). A month of
+ * Plus is granted through RevenueCat after the claim (`plusMonth.ts`,
+ * #1028): until then the claim answers `starting`. Later: the giver's push
+ * on claim (#1032).
  */
 import { type Infer, v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import {
 	type MutationCtx,
 	mutation,
 	type QueryCtx,
+	query,
 } from "../_generated/server";
 import { grantGift } from "../credits/credits";
 import { requireAuth } from "../lib/auth";
 import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES, normalizeGiftCode } from "../lib/shared";
 import { captureGiftEvent } from "./analytics";
+import {
+	hasPlusOrGiftedMonth,
+	isHeldFor,
+	isStarting,
+	needsStart,
+	startPlusMonth,
+} from "./plusMonth";
 
 /** Why a code can't be claimed by the caller. */
 const refusalValidator = v.union(
@@ -31,6 +41,7 @@ const refusalValidator = v.union(
 	v.literal(ERROR_CODES.giftAlreadyClaimed),
 	v.literal(ERROR_CODES.giftCancelled),
 	v.literal(ERROR_CODES.giftOwn),
+	v.literal(ERROR_CODES.giftPlusActive),
 	v.literal(ERROR_CODES.rateLimited)
 );
 type Refusal = Infer<typeof refusalValidator>;
@@ -48,10 +59,13 @@ export const giftViewValidator = v.object({
 
 const outcomeValidator = v.union(
 	// `claimed`: the gift is the caller's, claimed now or before.
+	// `starting`: the caller's Plus month is being granted (#1028); it reads
+	// as claimed once RevenueCat has granted it (`plusMonth`).
 	v.object({
 		claimed: v.boolean(),
 		gift: giftViewValidator,
 		ok: v.literal(true),
+		starting: v.optional(v.literal(true)),
 	}),
 	v.object({ code: refusalValidator, ok: v.literal(false) })
 );
@@ -83,7 +97,7 @@ export async function giftByCode(ctx: QueryCtx, typed: string) {
  */
 async function tryCode(ctx: MutationCtx, typed: string) {
 	const { profile } = await requireAuth(ctx);
-	const found = await findClaimable(ctx, profile._id, typed);
+	const found = await findClaimable(ctx, profile, typed);
 	if (!found.ok) {
 		await captureGiftEvent(ctx, profile._id, {
 			event: "gift_claim_refused",
@@ -95,9 +109,10 @@ async function tryCode(ctx: MutationCtx, typed: string) {
 
 async function findClaimable(
 	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">,
+	profile: Doc<"emotional_profiles">,
 	typed: string
 ) {
+	const profileId = profile._id;
 	const { ok } = await rateLimiter.limit(ctx, "giftClaim", { key: profileId });
 	if (!ok) {
 		return refused(ERROR_CODES.rateLimited);
@@ -117,6 +132,17 @@ async function findClaimable(
 	if (gift.status !== "unclaimed") {
 		return refused(ERROR_CODES.giftCancelled);
 	}
+	// Held for someone else while their Plus month is granted.
+	if (gift.claimerProfileId && gift.claimerProfileId !== profileId) {
+		return refused(ERROR_CODES.giftAlreadyClaimed);
+	}
+	if (
+		gift.kind === "plus_month" &&
+		!isHeldFor(gift, profileId, Date.now()) &&
+		(await hasPlusOrGiftedMonth(ctx, profile, Date.now()))
+	) {
+		return refused(ERROR_CODES.giftPlusActive);
+	}
 	return { claimed: false, gift, ok: true as const, profileId };
 }
 
@@ -128,9 +154,15 @@ export const preview = mutation({
 	args: { code: v.string() },
 	handler: async (ctx, { code }) => {
 		const found = await tryCode(ctx, code);
-		return found.ok
-			? { claimed: found.claimed, gift: viewOf(found.gift), ok: true as const }
-			: found;
+		if (!found.ok) {
+			return found;
+		}
+		return {
+			claimed: found.claimed,
+			gift: viewOf(found.gift),
+			ok: true as const,
+			...(isStarting(found.gift) && { starting: true as const }),
+		};
 	},
 	returns: outcomeValidator,
 });
@@ -153,10 +185,20 @@ export const claim = mutation({
 		if (found.claimed) {
 			return { claimed: true, gift: viewOf(gift), ok: true as const };
 		}
-		if (gift.kind !== "credits" || gift.credits === undefined) {
-			// No Plus-month gift is sold yet: #1028 claims them. Unreachable
-			// until then (this throw would roll back the try's count).
-			throw new Error("[gifts] only credit gifts can be claimed");
+		if (gift.kind === "plus_month") {
+			// Already being granted for them: a retry starts nothing more.
+			if (needsStart(gift, Date.now())) {
+				await startPlusMonth(ctx, gift, profileId, Date.now());
+			}
+			return {
+				claimed: false,
+				gift: viewOf(gift),
+				ok: true as const,
+				starting: true as const,
+			};
+		}
+		if (gift.credits === undefined) {
+			throw new Error("[gifts] a credit gift without its credits");
 		}
 		await ctx.db.patch("gifts", gift._id, {
 			claimedAt: Date.now(),
@@ -177,4 +219,30 @@ export const claim = mutation({
 		return { claimed: true, gift: viewOf(gift), ok: true as const };
 	},
 	returns: outcomeValidator,
+});
+
+/**
+ * How the caller's claim of this Plus month is going (#1028): "starting"
+ * while RevenueCat grants it, "started" once it has. "not_started" for
+ * anything else, a gift someone else holds or an unknown code included, so
+ * it tells nobody anything a claim wouldn't. The claim sheet watches it.
+ */
+export const plusMonth = query({
+	args: { code: v.string() },
+	handler: async (ctx, { code }) => {
+		const { profile } = await requireAuth(ctx);
+		const gift = await giftByCode(ctx, code);
+		if (gift?.kind !== "plus_month" || gift.claimerProfileId !== profile._id) {
+			return "not_started" as const;
+		}
+		if (gift.status === "claimed") {
+			return "started" as const;
+		}
+		return isStarting(gift) ? ("starting" as const) : ("not_started" as const);
+	},
+	returns: v.union(
+		v.literal("starting"),
+		v.literal("started"),
+		v.literal("not_started")
+	),
 });

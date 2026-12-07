@@ -30,6 +30,12 @@ export const rcProductId = (storeIdentifier: string) =>
 	`prod${storeIdentifier.replaceAll("_", "")}`;
 
 const PAGE_SIZE_DEFAULT = 20;
+const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+/** RevenueCat's own id for the Plus entitlement, as the stub lists it. */
+export const PLUS_ENTITLEMENT_RC_ID = "entl_plus";
+
+/** A promotional entitlement grant, as RevenueCat was asked for it. */
+type Grant = { customer: string; entitlementId: string; expiresAt: number };
 
 /**
  * Stubs `fetch` with RevenueCat's v2 shapes: the customer purchases list
@@ -44,7 +50,14 @@ export function stubRevenueCat() {
 	const customers = new Map<string, Listed[]>();
 	const products = new Map<string, string>();
 	const asked: string[] = [];
-	const state = { down: 0, pageSize: PAGE_SIZE_DEFAULT };
+	const state = {
+		down: 0,
+		grantFails: { applied: false, count: 0, status: 0 },
+		pageSize: PAGE_SIZE_DEFAULT,
+	};
+	/** Promotional grants RevenueCat applied, and every grant it was asked for. */
+	const grants: Grant[] = [];
+	const grantRequests: Grant[] = [];
 	const base = `/v2/projects/${PROJECT}`;
 	const api = "https://api.revenuecat.com";
 
@@ -83,6 +96,41 @@ export function stubRevenueCat() {
 			: new Response(null, { status: 404 });
 	};
 
+	/**
+	 * A promotional grant, as v2 handles one: another grant of the same
+	 * entitlement whose end is within two hours of this one's is ignored as
+	 * a duplicate. Fails as `failGrants` says, after applying it or not.
+	 */
+	const grant = (customer: string, body: BodyInit | null | undefined) => {
+		const parsed: unknown = JSON.parse(String(body));
+		const { entitlement_id: entitlementId, expires_at: expiresAt } = parsed as {
+			entitlement_id: string;
+			expires_at: number;
+		};
+		const asked: Grant = { customer, entitlementId, expiresAt };
+		grantRequests.push(asked);
+		const fails = state.grantFails;
+		const failing = fails.count > 0;
+		if (failing) {
+			fails.count -= 1;
+		}
+		if (failing && !fails.applied) {
+			return new Response(null, { status: fails.status });
+		}
+		const duplicate = grants.some(
+			(g) =>
+				g.customer === customer &&
+				g.entitlementId === entitlementId &&
+				Math.abs(g.expiresAt - expiresAt) <= TWO_HOURS_MS
+		);
+		if (!duplicate) {
+			grants.push(asked);
+		}
+		return failing
+			? new Response(null, { status: fails.status })
+			: Response.json({ id: customer, object: "customer" }, { status: 201 });
+	};
+
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -98,12 +146,38 @@ export function stubRevenueCat() {
 				return new Response(null, { status: state.down });
 			}
 			const url = new URL(raw);
-			const [kind, id, sub] = url.pathname
+			const [kind, id, sub, action] = url.pathname
 				.slice(base.length + 1)
 				.split("/")
 				.map(decodeURIComponent);
 			if (kind === "customers" && id && sub === "purchases") {
 				return listPage(id, url);
+			}
+			if (
+				kind === "customers" &&
+				id &&
+				sub === "actions" &&
+				action === "grant_entitlement" &&
+				init?.method === "POST"
+			) {
+				return grant(id, init.body);
+			}
+			if (kind === "entitlements" && !id) {
+				return Response.json({
+					items: [
+						{
+							id: "entl_other",
+							lookup_key: "Xolace Pro",
+							object: "entitlement",
+						},
+						{
+							id: PLUS_ENTITLEMENT_RC_ID,
+							lookup_key: "xolace-plus",
+							object: "entitlement",
+						},
+					],
+					object: "list",
+				});
 			}
 			if (kind === "products" && id && !sub) {
 				return product(id);
@@ -146,6 +220,17 @@ export function stubRevenueCat() {
 		down(status: number) {
 			state.down = status;
 		},
+		/**
+		 * The next `count` grants answer `status`; with `applied`, RevenueCat
+		 * applies each one first, as when its answer is lost on the way back.
+		 */
+		failGrants(count: number, status = 503, applied = false) {
+			state.grantFails = { applied, count, status };
+		},
+		/** Every promotional grant RevenueCat was asked for, duplicates too. */
+		grantRequests,
+		/** The promotional grants RevenueCat applied (#1028). */
+		grants,
 		/** RevenueCat pages its lists at most `size` items at a time. */
 		pageSize(size: number) {
 			state.pageSize = size;

@@ -76,6 +76,18 @@ export function MoreTalkTimeSheet() {
 					}
 				/>
 			))}
+			{sheet.giftLink ? (
+				<PressScale
+					accessibilityRole="link"
+					className="h-11 items-center justify-center"
+					disabled={sheet.busy}
+					onPress={actions.giveGift}
+				>
+					<AppText color="accentInk" variant="subhead" weight="semibold">
+						{sheet.giftLink}
+					</AppText>
+				</PressScale>
+			) : null}
 			{sheet.offers.length > 0 ? (
 				<PressScale
 					accessibilityRole="button"

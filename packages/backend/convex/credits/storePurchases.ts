@@ -67,16 +67,32 @@ function asListed(item: unknown): Listed | null {
 	return listed.rcProductId && listed.transactionId ? listed : null;
 }
 
-/** A GET against v2: the JSON body, or null on a 404. */
-async function get(key: string, path: string): Promise<unknown> {
-	let res: Response;
+/** How long one request to RevenueCat may take before it counts as unreachable. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** One request to v2 with the secret key; throws `StoreUnavailable` if it never answers. */
+async function send(
+	key: string,
+	path: string,
+	init: { body?: string; method?: "POST" } = {}
+): Promise<Response> {
 	try {
-		res = await fetch(`${API}${path}`, {
-			headers: { Authorization: `Bearer ${key}` },
+		return await fetch(`${API}${path}`, {
+			...init,
+			headers: {
+				Authorization: `Bearer ${key}`,
+				...(init.body ? { "Content-Type": "application/json" } : {}),
+			},
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		});
 	} catch (error) {
 		throw new StoreUnavailable(`RevenueCat unreachable: ${String(error)}`);
 	}
+}
+
+/** A GET against v2: the JSON body, or null on a 404. */
+async function get(key: string, path: string): Promise<unknown> {
+	const res = await send(key, path);
 	if (res.status === NOT_FOUND) {
 		return null;
 	}
@@ -150,4 +166,58 @@ export async function customerPurchases(
 		}
 	}
 	return purchases;
+}
+
+/** How long one REST call may take before it counts as RevenueCat failing. */
+/**
+ * Grants `appUserId` a promotional entitlement until `expiresAt` (#1028),
+ * through v2's `POST /customers/{id}/actions/grant_entitlement`. v2 wants
+ * RevenueCat's own entitlement id ("entl…"), so it's looked up by the
+ * identifier the app and server use (`lookupKey`, e.g. "xolace-plus").
+ *
+ * Idempotent when `expiresAt` is: RevenueCat ignores a grant whose end is
+ * within two hours of an existing grant of the same entitlement, so a retry
+ * with the same end grants nothing more. Throws `StoreUnavailable` when the
+ * keys are unset, the entitlement isn't found, or RevenueCat fails.
+ *
+ * Needs a v2 secret key with `customer_information:customers:read_write`
+ * and `project_configuration:entitlements:read`.
+ */
+export async function grantPromotionalEntitlement(
+	appUserId: string,
+	lookupKey: string,
+	expiresAt: number
+): Promise<void> {
+	const key = process.env.REVENUECAT_SECRET_KEY;
+	const project = process.env.REVENUECAT_PROJECT_ID;
+	if (!(key && project)) {
+		throw new StoreUnavailable(
+			"REVENUECAT_SECRET_KEY or REVENUECAT_PROJECT_ID is unset"
+		);
+	}
+	const base = `/v2/projects/${encodeURIComponent(project)}`;
+	const listed = await get(key, `${base}/entitlements?limit=${PAGE_SIZE}`);
+	const items =
+		isObject(listed) && Array.isArray(listed.items) ? listed.items : [];
+	const entitlement = items.find(
+		(item) => isObject(item) && text(item.lookup_key) === lookupKey
+	);
+	const entitlementId = isObject(entitlement) ? text(entitlement.id) : "";
+	if (!entitlementId) {
+		throw new StoreUnavailable(`RevenueCat has no entitlement "${lookupKey}"`);
+	}
+	const res = await send(
+		key,
+		`${base}/customers/${encodeURIComponent(appUserId)}/actions/grant_entitlement`,
+		{
+			body: JSON.stringify({
+				entitlement_id: entitlementId,
+				expires_at: expiresAt,
+			}),
+			method: "POST",
+		}
+	);
+	if (!res.ok) {
+		throw new StoreUnavailable(`RevenueCat answered ${res.status} to a grant`);
+	}
 }

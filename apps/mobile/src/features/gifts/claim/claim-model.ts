@@ -7,25 +7,63 @@ import { GIFTS_COPY } from "../copy";
 const C = GIFTS_COPY.claim;
 
 type Outcome = FunctionReturnType<typeof api.gifts.claim.preview>;
+/** How the caller's claim of a month of Xolace+ is going (#1028). */
+type PlusMonth = FunctionReturnType<typeof api.gifts.claim.plusMonth>;
 /** What a gift gives, as the server shows it to whoever holds its code. */
 export type GiftView = Extract<Outcome, { ok: true }>["gift"];
 /** Why a code can't be claimed. A newer server may send a code this build doesn't know. */
 type Refusal = Extract<Outcome, { ok: false }>["code"] | (string & {});
 
-/** Where a claim is: looking the code up, the gift found, claiming it, claimed, or refused. */
+/**
+ * Where a claim is: looking the code up, the gift found, claiming it,
+ * claimed, or refused. A month of Xolace+ is "starting" while RevenueCat
+ * grants it, and "stalled" if that stopped before it did (#1028).
+ */
 export type ClaimStep =
 	| { step: "looking" }
 	| { step: "found"; gift: GiftView }
 	| { step: "claiming"; gift: GiftView }
+	| { step: "starting"; gift: GiftView }
+	| { step: "stalled"; gift: GiftView }
 	| { step: "claimed"; gift: GiftView }
 	| { step: "refused"; code: Refusal }
 	| { step: "failed" };
 
-/** The step a lookup or claim's answer leads to: a gift already theirs reads as claimed. */
-export const stepOf = (outcome: Outcome): ClaimStep =>
-	outcome.ok
-		? { gift: outcome.gift, step: outcome.claimed ? "claimed" : "found" }
-		: { code: outcome.code, step: "refused" };
+/**
+ * The step a lookup or claim's answer leads to: a gift already theirs reads
+ * as claimed, a month of Xolace+ being granted for them as starting.
+ */
+export function stepOf(outcome: Outcome): ClaimStep {
+	if (!outcome.ok) {
+		return { code: outcome.code, step: "refused" };
+	}
+	if (outcome.claimed) {
+		return { gift: outcome.gift, step: "claimed" };
+	}
+	return { gift: outcome.gift, step: outcome.starting ? "starting" : "found" };
+}
+
+/**
+ * A month of Xolace+ being started, once the server says how it went:
+ * claimed once granted, stalled if the grant stopped. Any other step, or no
+ * answer yet, stays as it is.
+ */
+export function plusMonthStep(
+	step: ClaimStep,
+	status: PlusMonth | undefined
+): ClaimStep {
+	if (
+		step.step !== "starting" ||
+		status === undefined ||
+		status === "starting"
+	) {
+		return step;
+	}
+	return {
+		gift: step.gift,
+		step: status === "started" ? "claimed" : "stalled",
+	};
+}
 
 type Action = "claim" | "close" | "retry";
 type Button = { action: Action; label: string };
@@ -99,7 +137,7 @@ const refusalOf = (code: Refusal) =>
  * is. A claim already sent keeps going, since Convex sends it once back.
  */
 export function claimView(step: ClaimStep, reach: Reach): ClaimView {
-	const waiting = ["looking", "found", "failed"].includes(step.step);
+	const waiting = ["looking", "found", "stalled", "failed"].includes(step.step);
 	if (waiting && reach !== "reachable") {
 		return reach === "offline"
 			? sheet(C.connection.offline, C.connection.offlineLine, null, {
@@ -114,20 +152,28 @@ export function claimView(step: ClaimStep, reach: Reach): ClaimView {
 			return sheet(C.looking, "", null, { loading: true });
 		case "found":
 		case "claiming":
+		case "starting":
 			return sheet(
 				byKind(step.gift, C.what.credits, C.what.plusMonth),
-				foundLine(step.gift),
+				step.step === "starting" ? C.starting : foundLine(step.gift),
 				{ action: "claim", label: B.claim },
 				{
-					busy: step.step === "claiming",
+					busy: step.step !== "found",
 					secondary: close(B.notNow),
 					...noteOf(step.gift),
 				}
 			);
+		case "stalled":
+			return sheet(
+				C.stalled.title,
+				C.stalled.line,
+				{ action: "claim", label: B.retry },
+				{ secondary: close(B.notNow) }
+			);
 		case "claimed":
 			return sheet(
 				byKind(step.gift, C.claimed.credits, C.claimed.plusMonth),
-				C.claimed.line,
+				byKind(step.gift, () => C.claimed.line, C.claimed.plusMonthLine),
 				close(B.done),
 				noteOf(step.gift)
 			);

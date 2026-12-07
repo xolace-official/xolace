@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type ClaimStep, claimView, enteredCode } from "./claim-model";
+import {
+	type ClaimStep,
+	claimView,
+	enteredCode,
+	plusMonthStep,
+	stepOf,
+} from "./claim-model";
 
 const CREDITS = { credits: 240, kind: "credits" } as const;
 
@@ -125,5 +131,51 @@ describe("a signed gift on the claim sheet (#1026)", () => {
 	it("shows no note for a gift without one", () => {
 		expect(view({ gift: CREDITS, step: "found" }).note).toBeNull();
 		expect(view({ code: "gift_own", step: "refused" }).note).toBeNull();
+	});
+});
+
+describe("claiming a month of Xolace+ (#1028)", () => {
+	const PLUS = { kind: "plus_month" } as const;
+	const starting: ClaimStep = { gift: PLUS, step: "starting" };
+
+	it("waits while Xolace+ starts, its button busy", () => {
+		expect(
+			stepOf({ claimed: false, gift: PLUS, ok: true, starting: true })
+		).toEqual(starting);
+		expect(view(starting)).toMatchObject({
+			busy: true,
+			line: "Starting your month of Xolace+…",
+			primary: { action: "claim", label: "Claim gift" },
+			title: "A month of Xolace+",
+		});
+	});
+
+	it("is theirs once it has started, and offers to try again if it didn't", () => {
+		expect(plusMonthStep(starting, "starting")).toEqual(starting);
+		expect(plusMonthStep(starting, undefined)).toEqual(starting);
+		expect(plusMonthStep(starting, "started")).toEqual({
+			gift: PLUS,
+			step: "claimed",
+		});
+		expect(view({ gift: PLUS, step: "claimed" })).toMatchObject({
+			line: "Xolace+ is on for the next month, from today.",
+			title: "Your month of Xolace+ is yours",
+		});
+		const stalled = plusMonthStep(starting, "not_started");
+		expect(stalled).toEqual({ gift: PLUS, step: "stalled" });
+		expect(view(stalled)).toMatchObject({
+			primary: { action: "claim", label: "Try again" },
+			title: "Xolace+ didn't start yet",
+		});
+		// Only a month being started moves on.
+		const found: ClaimStep = { gift: PLUS, step: "found" };
+		expect(plusMonthStep(found, "started")).toBe(found);
+	});
+
+	it("tells someone who already has Xolace+ to claim it later", () => {
+		expect(view({ code: "gift_plus_active", step: "refused" })).toMatchObject({
+			primary: { action: "close" },
+			title: "You already have Xolace+",
+		});
 	});
 });

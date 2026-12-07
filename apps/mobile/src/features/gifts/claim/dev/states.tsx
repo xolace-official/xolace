@@ -41,6 +41,7 @@ const FOUND: ClaimStep = { gift: GIFT, step: "found" };
 const CLAIMED: ClaimStep = { gift: GIFT, step: "claimed" };
 const FOUND_SIGNED: ClaimStep = { gift: SIGNED, step: "found" };
 const refused = (code: string): ClaimStep => ({ code, step: "refused" });
+const PLUS = { kind: "plus_month" } as const;
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -61,6 +62,36 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureClaim step={CLAIMED} />,
 		title: "Claim a gift, claimed",
+	},
+	{
+		id: "claim-plus-found",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "found" }} />,
+		title: "Claim a month of Xolace+, before claiming",
+	},
+	{
+		id: "claim-plus-starting",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "starting" }} />,
+		title: "Claim a month of Xolace+, starting",
+	},
+	{
+		id: "claim-plus-stalled",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "stalled" }} />,
+		title: "Claim a month of Xolace+, didn't start",
+	},
+	{
+		id: "claim-plus-claimed",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={{ gift: PLUS, step: "claimed" }} />,
+		title: "Claim a month of Xolace+, claimed",
+	},
+	{
+		id: "claim-plus-active",
+		options: OPTIONS,
+		Screen: () => <FixtureClaim step={refused("gift_plus_active")} />,
+		title: "Claim a month of Xolace+ while having Xolace+",
 	},
 	{
 		id: "claim-unknown",

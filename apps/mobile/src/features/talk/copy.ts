@@ -54,6 +54,8 @@ export const TALK_COPY = {
 	more: {
 		dismiss: "Not now",
 		done: "Done",
+		/** Opens the give screen (#1028). */
+		giftLink: "Buy for someone else",
 		ok: "OK",
 		pack: {
 			line: (credits: number) =>

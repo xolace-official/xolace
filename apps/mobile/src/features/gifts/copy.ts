@@ -29,6 +29,7 @@ export const GIFTS_COPY = {
 			credits: (credits: number) => `${what.credits(credits)} are yours`,
 			line: "They're in your purchased credits and never expire.",
 			plusMonth: "Your month of Xolace+ is yours",
+			plusMonthLine: "Xolace+ is on for the next month, from today.",
 		},
 		connection: {
 			cantReach: "Can't reach Xolace right now",
@@ -78,6 +79,11 @@ export const GIFTS_COPY = {
 				line: "Gifts are for someone else. Send them its link or code.",
 				title: "This is a gift you gave",
 			},
+			/** #1029 will save the month for when their Xolace+ ends. */
+			[ERROR_CODES.giftPlusActive]: {
+				line: "Keep the code, and claim this month once your Xolace+ ends. It never expires.",
+				title: "You already have Xolace+",
+			},
 			other: {
 				line: "Ask whoever sent it to check it.",
 				title: "This gift can't be claimed",
@@ -87,6 +93,12 @@ export const GIFTS_COPY = {
 				title: "Too many tries for now",
 			},
 		},
+		stalled: {
+			line: "Your gift is still yours. Try again in a moment.",
+			title: "Xolace+ didn't start yet",
+		},
+		/** A month of Xolace+ while RevenueCat grants it (#1028). */
+		starting: "Starting your month of Xolace+…",
 		what,
 	},
 	give: {
@@ -112,9 +124,10 @@ export const GIFTS_COPY = {
 		offers: {
 			buying: "Buying…",
 			footnote:
-				"They get them as purchased credits, which never expire. Your own credits don't change.",
+				"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it. What you hold doesn't change.",
 			line: (credits: number) => creditsBuy(credits),
-			title: "Give credits",
+			plusMonthLine: "Starts when they claim it",
+			title: "Choose a gift",
 		},
 		ready: {
 			copied: "Code copied",

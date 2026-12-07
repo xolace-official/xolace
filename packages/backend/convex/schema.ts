@@ -1628,6 +1628,25 @@ export default defineSchema({
 		// holds the code. Erased with the giver's account.
 		name: v.optional(v.string()),
 		note: v.optional(v.string()),
+		// A Plus month's promotional grant (#1028), from the claim that
+		// started it. The gift stays "unclaimed", held for `claimerProfileId`,
+		// until RevenueCat grants it ("granted"); "stopped" after the last
+		// retry failed, until that claimer tries again. `endsAt` is fixed per
+		// run of tries, so a retried grant matches the first (RevenueCat
+		// ignores a grant ending within 2 h of another) and can't stack.
+		plusGrant: v.optional(
+			v.object({
+				attempts: v.number(),
+				endsAt: v.number(),
+				/** When the current try is due: a claim restarts a try long overdue. */
+				nextTryAt: v.number(),
+				state: v.union(
+					v.literal("trying"),
+					v.literal("granted"),
+					v.literal("stopped")
+				),
+			})
+		),
 		productId: v.string(),
 		// Who recorded it: RevenueCat's webhook, or the giver's app right
 		// after the purchase. Not "claim": that is the recipient's word.

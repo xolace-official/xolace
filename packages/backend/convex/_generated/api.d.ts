@@ -202,6 +202,7 @@ import type * as gifts_code from "../gifts/code.js";
 import type * as gifts_erasure from "../gifts/erasure.js";
 import type * as gifts_give from "../gifts/give.js";
 import type * as gifts_lookup from "../gifts/lookup.js";
+import type * as gifts_plusMonth from "../gifts/plusMonth.js";
 import type * as gifts_sign from "../gifts/sign.js";
 import type * as http from "../http.js";
 import type * as imports_apply from "../imports/apply.js";
@@ -645,6 +646,7 @@ declare const fullApi: ApiFromModules<{
   "gifts/erasure": typeof gifts_erasure;
   "gifts/give": typeof gifts_give;
   "gifts/lookup": typeof gifts_lookup;
+  "gifts/plusMonth": typeof gifts_plusMonth;
   "gifts/sign": typeof gifts_sign;
   http: typeof http;
   "imports/apply": typeof imports_apply;
