@@ -22,7 +22,10 @@
  * waits until any try in flight must have answered (`OVERDUE_MS`), so it
  * comes after. Tries not begun see the refund and grant nothing. A revoke
  * that fails is retried with the grant's backoff, then logged; the month
- * then runs to its own end and holds the queue until it does.
+ * then runs to its own end and holds the queue until it does. A revoke not
+ * done by `ENDING_MS` before that end is given up: the month runs out and
+ * the queue moves on, as for any month ending, so a late retry never ends
+ * the month that starts next.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -37,6 +40,7 @@ import { takeBackPack } from "../credits/credits";
 import { revokePromotionalEntitlement } from "../credits/storePurchases";
 import { PLUS_ENTITLEMENT_ID } from "../lib/premium";
 import {
+	ENDING_MS,
 	giftedMonthRuns,
 	OVERDUE_MS,
 	RETRY_DELAYS_MS,
@@ -165,12 +169,18 @@ export const revokeTarget = internalQuery({
 		if (gift?.plusGrant?.state !== "revoking") {
 			return null;
 		}
-		// A claimer whose account is gone took their RevenueCat customer with it.
-		return gift.claimerProfileId ? { profileId: gift.claimerProfileId } : {};
+		return {
+			endsAt: gift.plusGrant.endsAt,
+			// A claimer whose account is gone took their RevenueCat customer with it.
+			...(gift.claimerProfileId && { profileId: gift.claimerProfileId }),
+		};
 	},
 	returns: v.union(
 		v.null(),
-		v.object({ profileId: v.optional(v.id("emotional_profiles")) })
+		v.object({
+			endsAt: v.number(),
+			profileId: v.optional(v.id("emotional_profiles")),
+		})
 	),
 });
 
@@ -182,6 +192,12 @@ export const revoke = internalAction({
 			giftId,
 		});
 		if (!due) {
+			return null;
+		}
+		if (due.endsAt - ENDING_MS <= Date.now()) {
+			// Too late: once it ends the queue moves on, and a revoke landing
+			// then would end the next month too.
+			await ctx.runMutation(internal.gifts.refunds.revokeGivenUp, { giftId });
 			return null;
 		}
 		if (due.profileId) {
@@ -207,22 +223,55 @@ export const revoked = internalMutation({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
 		const gift = await ctx.db.get("gifts", giftId);
-		if (gift?.plusGrant?.state !== "revoking") {
-			return null;
-		}
-		await ctx.db.patch("gifts", giftId, {
-			plusGrant: { endsAt: gift.plusGrant.endsAt, state: "refunded" },
-		});
-		const profile = gift.claimerProfileId
-			? await ctx.db.get("emotional_profiles", gift.claimerProfileId)
-			: null;
-		if (profile) {
-			await startWaitingAfterPlus(ctx, profile, Date.now());
+		if (gift?.plusGrant?.state === "revoking") {
+			await refundedNowRunsNoLonger(ctx, gift, gift.plusGrant.endsAt);
 		}
 		return null;
 	},
 	returns: v.null(),
 });
+
+/**
+ * Its revoke wasn't done in time (`ENDING_MS` before the month's end): the
+ * grant runs out on its own, a few minutes on, and it's logged. The month
+ * is refunded, and the queue moves on as when a granted month is ending.
+ */
+export const revokeGivenUp = internalMutation({
+	args: { giftId: v.id("gifts") },
+	handler: async (ctx, { giftId }) => {
+		const gift = await ctx.db.get("gifts", giftId);
+		if (gift?.plusGrant?.state === "revoking") {
+			console.warn(
+				"[gifts] refunded Plus month not revoked before its last minutes; it runs to its end",
+				{
+					endsAt: gift.plusGrant.endsAt,
+					giftId,
+					transactionId: gift.transactionId,
+				}
+			);
+			await refundedNowRunsNoLonger(ctx, gift, gift.plusGrant.endsAt);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** A refunded month that runs no longer: the next waiting month may start. */
+async function refundedNowRunsNoLonger(
+	ctx: MutationCtx,
+	gift: Doc<"gifts">,
+	endsAt: number
+) {
+	await ctx.db.patch("gifts", gift._id, {
+		plusGrant: { endsAt, state: "refunded" },
+	});
+	const profile = gift.claimerProfileId
+		? await ctx.db.get("emotional_profiles", gift.claimerProfileId)
+		: null;
+	if (profile) {
+		await startWaitingAfterPlus(ctx, profile, Date.now());
+	}
+}
 
 /**
  * A revoke failed: retry after the next wait. After the last, it's logged

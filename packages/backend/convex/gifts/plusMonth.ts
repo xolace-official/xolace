@@ -99,7 +99,7 @@ export const OVERDUE_MS = 15 * MINUTE_MS;
  * A gifted month ending this soon counts as over when Plus ends: its own
  * expiry reaches us about when it ends, give or take the clocks.
  */
-const ENDING_MS = 10 * MINUTE_MS;
+export const ENDING_MS = 10 * MINUTE_MS;
 
 type Run = Extract<NonNullable<Doc<"gifts">["plusGrant"]>, { endsAt: number }>;
 

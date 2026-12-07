@@ -64,6 +64,7 @@ const CREDIT_GIFT = "xolace_gift_credits_240";
 const NOW = Date.UTC(2026, 11, 7, 12);
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const MINUTE_MS = 60 * 1000;
 let rc: ReturnType<typeof stubRevenueCat>;
 
 beforeEach(() => {
@@ -413,6 +414,42 @@ describe("a refunded Plus month with nothing to revoke (#1031)", () => {
 			expect.objectContaining({
 				expiresAt: oneMonthAfter(oneMonthAfter(NOW) + HOUR_MS),
 			})
+		);
+	});
+});
+
+describe("a refunded month's revoke still failing near the month's end (#1031)", () => {
+	it("is given up before the end, so a late retry never ends the next month", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second);
+		const END = oneMonthAfter(NOW);
+		vi.setSystemTime(END - 20 * MINUTE_MS);
+		rc.failRevokes(4);
+
+		await refund(giver, "evt_r1", "txn_1");
+		// The first try and its retries, one at a time: 20, 19.5, 17.5 and
+		// 7.5 minutes before the end.
+		for (const wait of [1, 30_000, 2 * MINUTE_MS, 10 * MINUTE_MS]) {
+			vi.advanceTimersByTime(wait);
+			await recipient.root.finishInProgressScheduledFunctions();
+		}
+		// The month is over; the sweep moves the queue on before any later retry.
+		vi.setSystemTime(END + MINUTE_MS);
+		await sweep(recipient);
+		await runAll(recipient);
+
+		expect(rc.revokes).toHaveLength(3);
+		expect(await plusMonth(recipient, second)).toBe("started");
+		expect(rc.grants.filter((g) => g.expiresAt > END)).toHaveLength(1);
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining("last minutes"),
+			expect.anything()
 		);
 	});
 });
