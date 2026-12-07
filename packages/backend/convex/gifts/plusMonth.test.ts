@@ -581,15 +581,75 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 		expect(await plusMonth(recipient, first)).toBe("waiting");
 		expect(await waiting(recipient)).toHaveLength(2);
 
-		// RevenueCat is back: the hourly sweep starts it, a full month from now.
+		// RevenueCat is back: the hourly sweep starts it, with the end it kept.
 		vi.setSystemTime(Date.now() + HOUR_MS);
 		await sweep(recipient);
 		await runGrants(recipient);
 		expect(rc.grants).toEqual([
-			expect.objectContaining({ expiresAt: oneMonthAfter(Date.now()) }),
+			expect.objectContaining({ expiresAt: MONTH_LATER }),
 		]);
 		expect(await plusMonth(recipient, first)).toBe("started");
 		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+
+	it("never grants a queued month twice when RevenueCat applied it but every answer was lost", async () => {
+		const { first, recipient, second } = await twoWaiting();
+		rc.failGrants(5, 503, true);
+
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toHaveLength(1);
+		expect(await plusMonth(recipient, first)).toBe("waiting");
+
+		// Its webhook lands: the month RevenueCat applied is Plus, then runs out.
+		plusStarts(recipient);
+		await sweep(recipient);
+		await runGrants(recipient);
+		plus.holders.delete(recipient.profileId);
+		vi.setSystemTime(MONTH_LATER + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+
+		// The next month starts; the first isn't granted afresh.
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: MONTH_LATER }),
+			expect.objectContaining({
+				expiresAt: oneMonthAfter(MONTH_LATER + HOUR_MS),
+			}),
+		]);
+		expect(await plusMonth(recipient, second)).toBe("started");
+		expect(await waiting(recipient)).toEqual([]);
+	});
+
+	it("the sweep starts again a queued try that never answered, with the same end", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		plusStarts(recipient);
+		await claim(recipient, code);
+		await plusEnds(recipient);
+		// The grant's action died: nothing ran, nothing was rescheduled.
+		await recipient.root.run(async (ctx) => {
+			for (const job of await ctx.db.system
+				.query("_scheduled_functions")
+				.collect()) {
+				await ctx.scheduler.cancel(job._id);
+			}
+		});
+		// Not overdue yet. Only what's due now runs: the cancelled jobs'
+		// timers would move the clock on.
+		await sweep(recipient);
+		vi.advanceTimersByTime(1);
+		await recipient.root.finishInProgressScheduledFunctions();
+		expect(rc.grantRequests).toEqual([]);
+		expect(await plusMonth(recipient, code)).toBe("starting");
+
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: MONTH_LATER }),
+		]);
+		expect(await plusMonth(recipient, code)).toBe("started");
 	});
 });
 

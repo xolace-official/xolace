@@ -1651,7 +1651,12 @@ export default defineSchema({
 						v.literal("stopped")
 					),
 				}),
-				v.object({ state: v.literal("waiting") })
+				v.object({
+					// A month that ran and failed every try keeps its end, so a
+					// grant RevenueCat applied after all isn't granted again.
+					endsAt: v.optional(v.number()),
+					state: v.literal("waiting"),
+				})
 			)
 		),
 		productId: v.string(),

@@ -1,5 +1,5 @@
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import {
 	type LayoutChangeEvent,
 	type NativeScrollEvent,
@@ -15,7 +15,8 @@ import { givenScrollY } from "./given-scroll-model";
  * gift was claimed", #1032), and keeps it there until the person touches the
  * screen: the sections above load on their own time and push it down, and
  * iOS moves the offset itself once the header's room is set, after the first
- * layout.
+ * layout. A tap while the screen is already open turns `on` there: it
+ * follows again from where the layout already is.
  */
 export function useGivenScroll(on: boolean) {
 	const scroll = useRef<ScrollViewInstance>(null);
@@ -46,6 +47,15 @@ export function useGivenScroll(on: boolean) {
 	const release = () => {
 		seen.current.held = true;
 	};
+	const followAgain = useEffectEvent(() => {
+		seen.current.held = false;
+		follow();
+	});
+	useEffect(() => {
+		if (on) {
+			followAgain();
+		}
+	}, [on]);
 	return {
 		onSectionLayout: (e: LayoutChangeEvent) => {
 			seen.current.sectionY = e.nativeEvent.layout.y;
