@@ -104,7 +104,6 @@ const getLoaded = () => !!playback?.track;
 
 export const nowPlayingPiece = () => current;
 export const piecePlayback = (): PiecePlayback => playback ?? IDLE_PLAYBACK;
-export const pieceLoaded = getLoaded;
 
 export const useNowPlayingPiece = () =>
 	useSyncExternalStore(subscribe, getCurrent, getCurrent);
