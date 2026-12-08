@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { LayoutChangeEvent } from "react-native";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,20 +14,21 @@ import { ThreadCard } from "./card/thread-card";
 import { ComposerBar } from "./composer/composer-bar";
 import { PIECES_COPY as C } from "./copy";
 import { usePiecesScreen } from "./pieces-data";
-import { followsThreadEnd } from "./pieces-model";
+import { newPieceJoined } from "./pieces-model";
 
 /** Room under the thread for the pinned composer. */
 const COMPOSER_ROOM = 170;
 
 /**
- * The full-screen composer: the maker's pieces as a thread, oldest at the
- * top, with the glass composer pinned at the bottom. The thread pads under
- * the header itself: iOS's `scrollToEnd` ignores an automatic top inset and
- * would slide a short thread up under the header. Opened at a piece
- * (`focus`), it starts there instead of at the end and stays until a new
- * piece joins, unless that piece is gone. Words that read as a crisis open
- * the care sheet over it (#999). Offline, its price line speaks for the
- * root strip (#1009).
+ * The full-screen composer: the maker's pieces as a thread, newest at the
+ * top, with the glass composer pinned at the bottom. A new piece joins at
+ * the top, and the thread scrolls up to show it being made, however far
+ * down the maker had scrolled. The thread pads under iOS's transparent
+ * header itself, so scrolling to the top keeps the newest card clear of it;
+ * Android's solid header already sits above the thread. Opened at a piece
+ * (`focus`), it starts there instead of at the top. Words that read as a
+ * crisis open the care sheet over it (#999). Offline, its price line speaks
+ * for the root strip (#1009).
  */
 export function ComposerScreen({ focus }: { focus?: string }) {
 	const { actions, state } = usePiecesScreen();
@@ -39,27 +40,22 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 	const headerH = useHeaderHeight();
 	const insets = useSafeAreaInsets();
 	const scroll = useRef<ScrollViewInstance>(null);
-	const thread = pieces ? [...pieces].reverse() : [];
-	// The thread's length once it reached `focus`; null until then.
-	const focusedAt = useRef<number | null>(null);
-	const focusGone =
-		pieces !== undefined && !thread.some((p) => p._id === focus);
-	const toEnd = () => {
-		if (
-			followsThreadEnd({
-				focus,
-				focusedAt: focusedAt.current,
-				focusGone,
-				length: thread.length,
-			})
-		) {
-			scroll.current?.scrollToEnd();
+	const thread = pieces ?? [];
+	// When the newest card was asked for: a later one is a new piece joining.
+	const newest = thread[0]?.requestedAt;
+	const seenNewest = useRef(newest);
+	useEffect(() => {
+		if (newPieceJoined(seenNewest.current, newest)) {
+			scroll.current?.scrollTo({ animated: !reduced, y: 0 });
 		}
-	};
+		seenNewest.current = newest;
+	}, [newest, reduced]);
+	// Scrolled to `focus` once, on its first layout.
+	const focused = useRef(false);
 	// The card's y inside the thread is also the offset that puts it under the header.
 	const toFocus = (e: LayoutChangeEvent) => {
-		if (focusedAt.current === null) {
-			focusedAt.current = thread.length;
+		if (!focused.current) {
+			focused.current = true;
 			scroll.current?.scrollTo({ animated: false, y: e.nativeEvent.layout.y });
 		}
 	};
@@ -69,12 +65,10 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 			<ScrollView
 				contentContainerStyle={{
 					paddingBottom: COMPOSER_ROOM + insets.bottom,
-					paddingTop: headerH,
+					paddingTop: header.headerTransparent ? headerH : 0,
 				}}
 				contentInsetAdjustmentBehavior="never"
 				keyboardDismissMode="interactive"
-				onContentSizeChange={toEnd}
-				onLayout={toEnd}
 				ref={scroll}
 			>
 				<View className="px-4 pt-2">
@@ -88,7 +82,7 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 					))}
 				</View>
 			</ScrollView>
-			{/* The composer rides the keyboard; the thread shrinks to keep its end in view. */}
+			{/* The composer rides the keyboard; the thread shrinks above it. */}
 			<KeyboardSpacer />
 			<ComposerBar />
 			{/* Words that read as a crisis (#999): nothing made, the words kept. */}

@@ -4,6 +4,7 @@ import {
 	canMake,
 	draftNotice,
 	isBusy,
+	newPieceJoined,
 	notice,
 	priceLine,
 	priceToSend,
@@ -245,5 +246,21 @@ describe("draftNotice: what Draft for me says when it didn't draft (#1000)", () 
 	it("says nothing for a draft, or a crisis the care sheet answers", () => {
 		expect(draftNotice({ outcome: "drafted" })).toBeNull();
 		expect(draftNotice({ outcome: "crisis" })).toBeNull();
+	});
+});
+
+describe("newPieceJoined: the thread scrolls up to a new piece", () => {
+	it("when the newest card was asked for after the one before", () => {
+		expect(newPieceJoined(1000, 2000)).toBe(true);
+	});
+
+	it("not on the first load, nor while the thread hasn't changed", () => {
+		expect(newPieceJoined(undefined, 2000)).toBe(false);
+		expect(newPieceJoined(2000, 2000)).toBe(false);
+	});
+
+	it("not when the newest card is cleared or deleted", () => {
+		expect(newPieceJoined(2000, 1000)).toBe(false);
+		expect(newPieceJoined(2000, undefined)).toBe(false);
 	});
 });
