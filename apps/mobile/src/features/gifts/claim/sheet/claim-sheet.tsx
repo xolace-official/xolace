@@ -65,7 +65,7 @@ export function ClaimSheet() {
 				) : null}
 				{view.secondary ? (
 					<SheetButton
-						disabled={view.busy}
+						disabled={view.secondary.disabled}
 						label={view.secondary.label}
 						onPress={actions[view.secondary.action]}
 					/>
