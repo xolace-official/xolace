@@ -109,8 +109,14 @@ export function setNowPlaying(
 	emit();
 }
 
+/**
+ * Drops the library track. The sleep timer goes with it unless a piece is
+ * what's playing: the timer is the piece's then, and stays.
+ */
 export function clearNowPlaying() {
-	resetSleepTimer();
+	if (!nowPlayingPiece()) {
+		resetSleepTimer();
+	}
 	dropTrack();
 }
 

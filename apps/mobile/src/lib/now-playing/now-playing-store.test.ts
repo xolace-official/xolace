@@ -62,6 +62,19 @@ describe("the sleep timer, with the now-playing track", () => {
 		clearNowPlaying();
 	});
 
+	it("ends with the track, but not while a piece plays (plan lapsed)", () => {
+		setNowPlaying({ from: FROM, slug: AWAKE });
+		setSleepTimer(pickSleep(15));
+		clearNowPlaying();
+		expect(sleepTimer().choice).toBe("off");
+
+		playPiece({ pieceId: "k17morning" as Id<"pieces"> });
+		setSleepTimer(pickSleep(15));
+		clearNowPlaying();
+		expect(sleepTimer()).toEqual(pickSleep(15));
+		clearNowPlayingPiece();
+	});
+
 	it("carries a running timer to a new track, but not Paused by", () => {
 		setNowPlaying({ from: FROM, slug: AWAKE });
 		setSleepTimer({ ...pickSleep(30), slept: true });
