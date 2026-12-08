@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, Platform, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
-import { Flux } from "@/components/shared/flux";
+import { FluxFace } from "@/components/shared/flux-face";
 import { useBridgeScreen } from "@/features/care/bridge/bridge-data";
 import { recipientOf } from "@/features/care/bridge/bridge-model";
 import { COPY } from "@/features/care/bridge/copy";
@@ -23,11 +23,10 @@ export function DraftLoading() {
 			accessibilityLiveRegion="polite"
 			className="flex-1 items-center justify-center gap-3 px-8"
 		>
-			<Flux
-				breathe
+			<FluxFace
+				face="thinking"
 				height={FLUX_SIZE}
 				label={COPY.loading.mascot}
-				pose="thinking"
 				width={FLUX_SIZE}
 			/>
 			<ShimmerText text={title} />

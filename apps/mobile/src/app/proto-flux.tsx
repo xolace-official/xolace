@@ -1,25 +1,13 @@
-// PROTOTYPE (proto/flux-volume): xolace://proto-flux, dev clients only. ?bench=1 for the bench.
-// The screens are required only under __DEV__, so release bundles drop them and their imports.
-import { useLocalSearchParams } from "expo-router";
+// DEV ONLY: xolace://proto-flux, the Flux bench. Registered under __DEV__ in _layout.tsx.
+// The bench is required only under __DEV__, so release bundles drop it and its imports.
 import type { ComponentType } from "react";
 
-type Screens = { bench: ComponentType; proto: ComponentType };
-const screens: Screens | null = __DEV__
-	? {
-			bench: (
-				require("@/components/xolace-face/volume/proto-bench") as typeof import("@/components/xolace-face/volume/proto-bench")
-			).ProtoBench,
-			proto: (
-				require("@/components/xolace-face/volume/proto-screen") as typeof import("@/components/xolace-face/volume/proto-screen")
-			).ProtoFluxScreen,
-		}
+const Bench: ComponentType | null = __DEV__
+	? (
+			require("@/components/xolace-face/volume/proto-bench") as typeof import("@/components/xolace-face/volume/proto-bench")
+		).ProtoBench
 	: null;
 
 export default function ProtoFlux() {
-	const { bench } = useLocalSearchParams<{ bench?: string }>();
-	if (!screens) {
-		return null;
-	}
-	const Screen = bench ? screens.bench : screens.proto;
-	return <Screen />;
+	return Bench ? <Bench /> : null;
 }

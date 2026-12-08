@@ -103,7 +103,12 @@ function Slot({
 				disabled={hero !== null}
 				onPress={() => goTo(i)}
 			>
-				<XolaceFace {...faceProps(look)} face={hero ?? still} size={face} />
+				<XolaceFace
+					{...faceProps(look)}
+					face={hero ?? still}
+					size={face}
+					still={hero === null}
+				/>
 			</Pressable>
 		</Animated.View>
 	);

@@ -10,7 +10,7 @@ export const COPY = {
 			"Hey — I've been working through something lately and I'd really like to talk to you about it. Could we find some time soon?",
 		label: "YOUR WORDS",
 		later: "Not right now",
-		mascot: "Flux with a paper boat",
+		mascot: "Flux, looking over your message",
 		privacy: "Used only to write your draft · never stored",
 		rateLimited:
 			"That's every draft you have today. It comes back tomorrow, the template below is yours to edit in the meantime.",
