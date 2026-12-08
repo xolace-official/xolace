@@ -25,6 +25,11 @@ const RELEASES: readonly [Release, ...Release[]] = [
 				tone: "ember",
 			},
 			{
+				body: "Flux has a new look, rounder and with real depth. It breathes, blinks and looks around wherever you meet it. Before a talk, choose from five companions, each in its own colours: Flux, Tide, Moss, Dusk and Marigold.",
+				icon: { android: "mood", ios: "face.smiling.inverse" },
+				title: "A new look for Flux",
+			},
+			{
 				body: "Talking things through is no longer just for Xolace+. Everyone gets credits each month for talks and pieces, and you can top up any time. Xolace+ members get 1,800 credits a month. See yours in Settings, under Plus & credits.",
 				icon: { android: "graphic_eq", ios: "waveform" },
 				title: "Talk, now for everyone",

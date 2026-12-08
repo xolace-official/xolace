@@ -1,4 +1,4 @@
-// PROTOTYPE (proto/flux-volume): chip rows for the prototype screen.
+// DEV ONLY: chip rows for the Flux bench (xolace://proto-flux).
 import { Pressable, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
@@ -37,7 +37,7 @@ export function Chips<T extends string | number>({
 
 type ChipProps = { label: string; on: boolean; onPress: () => void };
 
-export function Chip({ label, on, onPress }: ChipProps) {
+function Chip({ label, on, onPress }: ChipProps) {
 	return (
 		<Pressable
 			accessibilityRole="button"

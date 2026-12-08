@@ -136,3 +136,27 @@ export function linesToKeep(
 	}
 	return planLines(fromSheet(sheet)) || undefined;
 }
+
+/** What a sheet draft does with lines already written: lays them in, or writes new ones. */
+export type LyricsChoice = "keep" | "new";
+
+/**
+ * The lyrics a sheet draft sends: none for "new", so the sung parts get
+ * fresh lines; the lines to keep otherwise (`linesToKeep`).
+ */
+export const lyricsForDraft = (
+	sheet: SheetPlan | null,
+	words: Words,
+	choice?: LyricsChoice
+): string | undefined =>
+	choice === "new" ? undefined : linesToKeep(sheet, words);
+
+/**
+ * What the sheet's draft buttons offer: with lines to keep (`linesToKeep`),
+ * a menu of keeping them or writing new ones; otherwise nothing, and one
+ * tap drafts as before.
+ */
+export const lyricsChoices = (
+	sheet: SheetPlan | null,
+	words: Words
+): LyricsChoice[] => (linesToKeep(sheet, words) ? ["keep", "new"] : []);

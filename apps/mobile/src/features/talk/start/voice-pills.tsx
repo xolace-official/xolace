@@ -34,7 +34,7 @@ function Bar({ delay, reduced }: { delay: number; reduced: boolean }) {
 	});
 	return (
 		<EaseView
-			className="h-3.5 w-[2.5px] rounded-[2px] bg-accent"
+			className="h-3 w-[2.5px] rounded-[2px] bg-orb-bars"
 			key={String(reduced)}
 			{...loop}
 		/>
@@ -82,9 +82,23 @@ function Pill({
 			onPress={onPress}
 			style={{ borderCurve: "continuous" }}
 		>
-			<Animated.View style={orb}>
-				<VoiceOrb running={running} size={ORB} voice={voice.id} />
-			</Animated.View>
+			{/* The bars sit over the orb, so a playing pill keeps its width and the
+			    row never re-wraps under the hero. */}
+			<View className="items-center justify-center">
+				<Animated.View style={orb}>
+					<VoiceOrb running={running} size={ORB} voice={voice.id} />
+				</Animated.View>
+				{playing ? (
+					<View
+						className="absolute flex-row items-center gap-0.5"
+						pointerEvents="none"
+					>
+						{BAR_DELAYS.map((d) => (
+							<Bar delay={d} key={d} reduced={reduced} />
+						))}
+					</View>
+				) : null}
+			</View>
 			<AppText
 				className="text-[14px] leading-[18px]"
 				color={selected ? "foreground" : "muted"}
@@ -93,13 +107,6 @@ function Pill({
 			>
 				{voice.name}
 			</AppText>
-			{playing ? (
-				<View className="-ml-0.5 h-3.5 flex-row items-center gap-0.5">
-					{BAR_DELAYS.map((d) => (
-						<Bar delay={d} key={d} reduced={reduced} />
-					))}
-				</View>
-			) : null}
 		</PressScale>
 	);
 }

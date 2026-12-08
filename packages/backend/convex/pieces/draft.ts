@@ -18,6 +18,7 @@ import { checkPieceWords } from "../ai/pieces/check";
 import {
 	draftDescription,
 	draftLyrics,
+	draftLyricsWithDescription,
 	draftSections,
 } from "../ai/pieces/drafting";
 import { requireAuth } from "../lib/auth";
@@ -34,14 +35,20 @@ import { pieceSectionsValidator } from "./validators";
  * draft (the model or the check didn't answer, or there was nothing to
  * draft from); the maker's words stay. `spent`: today's drafts are used.
  * `refused`: Xolace won't draft lyrics from these words. `crisis`: the
- * words read as a crisis; the app opens the care sheet.
+ * words read as a crisis; the app opens the care sheet. Drafted lyrics
+ * carry a `description` too when there was none: it fills that field.
  */
 const drafted = v.object({ outcome: v.literal("drafted"), text: v.string() });
+const lyricsDrafted = v.object({
+	description: v.optional(v.string()),
+	outcome: v.literal("drafted"),
+	text: v.string(),
+});
 const kept = v.object({ outcome: v.literal("kept") });
 const spent = v.object({ outcome: v.literal("spent") });
 const descriptionResult = v.union(drafted, kept, spent);
 const lyricsResult = v.union(
-	drafted,
+	lyricsDrafted,
 	kept,
 	spent,
 	v.object({ outcome: v.literal("refused") }),
@@ -102,7 +109,9 @@ export const description = action({
 /**
  * Lyrics for the music described, sized to the length chosen, keeping any
  * lines the maker wrote. The description (and their lines) are checked
- * first, as generate would.
+ * first, as generate would. With no description yet, the same one draft
+ * writes the description too, and lyrics for it; only the maker's own
+ * lines, if any, are checked, as there are no other words of theirs.
  */
 export const lyrics = action({
 	args: {
@@ -120,21 +129,32 @@ export const lyrics = action({
 		) {
 			invalid();
 		}
-		if (!description) {
-			return KEPT;
-		}
 		if (!(await ctx.runMutation(internal.pieces.draft.spend, {}))) {
 			return SPENT;
 		}
-		const check = await checkPieceWords(
-			lyrics ? [description, lyrics] : [description]
-		);
-		if (check.kind !== "pass") {
-			await ctx.runMutation(internal.pieces.make.turnAway, {
-				kind: check.kind,
-				...(check.kind === "crisis" && check.peak && { peak: check.peak }),
+		const words = [description, lyrics].filter((w): w is string => !!w);
+		if (words.length > 0) {
+			const check = await checkPieceWords(words);
+			if (check.kind !== "pass") {
+				await ctx.runMutation(internal.pieces.make.turnAway, {
+					kind: check.kind,
+					...(check.kind === "crisis" && check.peak && { peak: check.peak }),
+				});
+				return TURNED_AWAY[check.kind];
+			}
+		}
+		if (!description) {
+			const drafts = await draftLyricsWithDescription({
+				lengthS: args.lengthS,
+				...(lyrics && { lyrics }),
 			});
-			return TURNED_AWAY[check.kind];
+			return drafts
+				? {
+						description: drafts.description,
+						outcome: "drafted" as const,
+						text: drafts.lyrics,
+					}
+				: KEPT;
 		}
 		const text = await draftLyrics({
 			description,

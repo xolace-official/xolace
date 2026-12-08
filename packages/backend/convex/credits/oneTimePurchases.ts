@@ -8,9 +8,10 @@
  *
  * A purchase is verified when RevenueCat's REST API (`storePurchases.ts`)
  * lists it for that customer as an owned one-time purchase of a product in
- * the family's catalogue, and not a sandbox or Test Store one unless
- * REVENUECAT_PACKS_ALLOW_SANDBOX is "true" (dev and staging). The app user
- * id is the emotional profile id.
+ * the family's catalogue, and not a RevenueCat Test Store one unless
+ * REVENUECAT_ALLOW_TEST_STORE is "true" (dev and staging). App Store and
+ * Play sandbox purchases count everywhere, prod included (`storeAllowedHere`).
+ * The app user id is the emotional profile id.
  *
  * Every family shares the one webhook integration (`packs.packWebhook`), its
  * event log (`credit_pack_events`, through `credits.packs.eventSeen` and
@@ -82,22 +83,26 @@ export const eventOutcomeValidator = v.union(
 	v.literal("not_grantable")
 );
 
-const sandboxAllowed = () =>
-	process.env.REVENUECAT_PACKS_ALLOW_SANDBOX === "true";
+const testStoreAllowed = () =>
+	process.env.REVENUECAT_ALLOW_TEST_STORE === "true";
 
-/** Sandbox or Test Store, in either API's casing. */
-const isSandbox = (environment: string, store: string) =>
-	environment.toLowerCase() === "sandbox" ||
-	store.toLowerCase() === "test_store";
+/** RevenueCat's Test Store, in either API's casing. */
+const isTestStore = (store: string) => store.toLowerCase() === "test_store";
 
-/** Not a sandbox or Test Store purchase, unless this deployment allows them. */
-export const storeAllowedHere = (e: { environment: string; store: string }) =>
-	sandboxAllowed() || !isSandbox(e.environment, e.store);
+/**
+ * Not a Test Store purchase, unless this deployment allows them. A Test
+ * Store purchase is free to anyone holding a Test Store API key, so prod
+ * never takes one. An App Store or Play sandbox purchase counts everywhere:
+ * only TestFlight and Play test builds and the stores' own reviewers can
+ * make one, and App Review buys with sandbox accounts against prod.
+ */
+export const storeAllowedHere = (e: { store: string }) =>
+	testStoreAllowed() || !isTestStore(e.store);
 
 /** One of the family's products, from a store this deployment allows. */
 const forThisDeployment = (
 	family: Verifiable<unknown>,
-	e: { productId: string; environment: string; store: string }
+	e: { productId: string; store: string }
 ) => family.catalogue(e.productId) !== undefined && storeAllowedHere(e);
 
 /** A listed purchase the family may record here. */
@@ -117,7 +122,6 @@ function asOneTimePurchase(body: unknown) {
 			event.original_app_user_id,
 			...(Array.isArray(event.aliases) ? event.aliases : []),
 		].filter((id): id is string => typeof id === "string" && id !== ""),
-		environment: text(event.environment),
 		eventId: text(event.id),
 		productId: text(event.product_id),
 		store: text(event.store),
@@ -155,7 +159,6 @@ export function asOneTimeRefund(body: unknown) {
 		return null;
 	}
 	const refund = {
-		environment: text(event.environment),
 		eventId: text(event.id),
 		productId: text(event.product_id),
 		store: text(event.store),
@@ -172,7 +175,7 @@ export function asOneTimeRefund(body: unknown) {
  * catalogue has it. "retry" when RevenueCat's REST API can't answer or
  * doesn't list the transaction for that customer yet (its retries end; the
  * app's claim records it too); "done" for everything else: not a purchase,
- * no family's, sandbox here, already seen, no profile, not grantable, or
+ * no family's, Test Store here, already seen, no profile, not grantable, or
  * recorded.
  */
 export async function verifyWebhookPurchase(

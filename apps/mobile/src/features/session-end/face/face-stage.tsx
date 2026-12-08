@@ -152,6 +152,7 @@ export function FaceStage(p: Props) {
 					<XolaceFace
 						eyes={eyes}
 						face={face}
+						full
 						palette={late ? "ember" : undefined}
 						size={F.size}
 					/>
