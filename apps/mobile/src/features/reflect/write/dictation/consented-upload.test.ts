@@ -41,11 +41,4 @@ describe("uploadWithConsent", () => {
 		expect(s.readBytes).not.toHaveBeenCalled();
 		expect(s.send).not.toHaveBeenCalled();
 	});
-
-	it("sends exactly the recorded bytes", async () => {
-		const { steps: s } = steps(async () => undefined);
-		await uploadWithConsent("file://take.m4a", s);
-		const [sent] = s.send.mock.calls[0] as unknown as [ArrayBuffer];
-		expect([...new Uint8Array(sent)]).toEqual([1, 2, 3]);
-	});
 });

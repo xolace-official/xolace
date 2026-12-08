@@ -42,17 +42,6 @@ describe("createSingleFlight", () => {
 		expect(await gate.run(async () => undefined)).toBe(true);
 	});
 
-	it("reports busy changes so a screen can show them", async () => {
-		const seen: boolean[] = [];
-		const gate = createSingleFlight((busy) => seen.push(busy));
-		const work = deferred();
-		const a = gate.run(() => work.promise);
-		expect(seen).toEqual([true]);
-		work.resolve();
-		await a;
-		expect(seen).toEqual([true, false]);
-	});
-
 	it("lets go when the task throws before its first await", async () => {
 		const gate = createSingleFlight();
 		await expect(

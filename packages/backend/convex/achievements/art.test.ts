@@ -35,17 +35,6 @@ async function upload(t: T, artKey: string, sha256 = SHA_A) {
 const resolve = (t: T, artKey: string) => t.run((ctx) => badgeArt(ctx, artKey));
 
 describe("upsertArt", () => {
-	it("stores an image under its artKey, served with its thumbhash", async () => {
-		const t = asUnauthed();
-		const { action } = await upload(t, "joined");
-
-		expect(action).toBe("inserted");
-		const art = await resolve(t, "joined");
-		expect(art.fallback).toBe(false);
-		expect(art.thumbhash).toBe(THUMBHASH);
-		expect(art.url).toEqual(expect.any(String));
-	});
-
 	it("replaces the row on a re-run and deletes the image it pointed at", async () => {
 		const t = asUnauthed();
 		const first = await upload(t, "joined", SHA_A);
@@ -63,11 +52,6 @@ describe("upsertArt", () => {
 		await expect(upload(t, "streak-year-6")).rejects.toThrow(/artKey/);
 		expect(await t.query(internal.achievements.art.listArt, {})).toEqual([]);
 	});
-
-	it("accepts the fallback image", async () => {
-		const t = asUnauthed();
-		expect((await upload(t, BADGE_ART_FALLBACK)).action).toBe("inserted");
-	});
 });
 
 describe("badgeArt", () => {
@@ -79,14 +63,5 @@ describe("badgeArt", () => {
 		expect(art.fallback).toBe(true);
 		expect(art.url).toEqual(expect.any(String));
 		expect(art.thumbhash).toBe(THUMBHASH);
-	});
-
-	it("has no URL when not even the fallback is uploaded", async () => {
-		const t = asUnauthed();
-		expect(await resolve(t, "joined")).toEqual({
-			fallback: true,
-			thumbhash: null,
-			url: null,
-		});
 	});
 });

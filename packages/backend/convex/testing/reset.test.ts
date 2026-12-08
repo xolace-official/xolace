@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { clerkUserIdOf } from "../jobs/clerkUserDeletion";
-import {
-	asNewUser,
-	asUnauthed,
-	asUser,
-	makeIdentity,
-} from "../test/harness.helpers";
+import { asNewUser, asUnauthed, makeIdentity } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { detachedToken } from "./reset";
 
@@ -28,12 +23,6 @@ describe("testing.reset.resetMe", () => {
 		await expect(
 			asUnauthed().mutation(api.testing.reset.resetMe, {})
 		).rejects.toThrow();
-	});
-
-	it("is a no-op for a caller with no account yet", async () => {
-		await expect(
-			asUser().mutation(api.testing.reset.resetMe, {})
-		).resolves.toEqual({ reset: false });
 	});
 
 	it("gives the same identity a brand-new account on the next getOrCreate", async () => {

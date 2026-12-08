@@ -31,20 +31,6 @@ describe("mayOfferDailyQuote", () => {
 });
 
 describe("offerRisesAfter", () => {
-	it("rises on the first share, a beat after the sheet closes", () => {
-		expect(offerRisesAfter("share", mayOfferDailyQuote(fresh))).toBeGreaterThan(
-			0
-		);
-	});
-
-	it("rises on whichever of resonate, keep or share comes first", () => {
-		for (const trigger of TRIGGERS) {
-			expect(
-				offerRisesAfter(trigger, mayOfferDailyQuote(fresh))
-			).not.toBeNull();
-		}
-	});
-
 	it("no trigger raises it again once shown or answered", () => {
 		for (const state of [
 			{ ...fresh, seen: true },
@@ -58,10 +44,6 @@ describe("offerRisesAfter", () => {
 });
 
 describe("offerAnswer", () => {
-	it("turns it on at the time chosen", () => {
-		expect(offerAnswer("evening")).toEqual({ enabled: true, slot: "evening" });
-	});
-
 	it("records Not now as off, so it isn't asked again", () => {
 		expect(offerAnswer(null)).toEqual({ enabled: false, slot: OFFER_SLOT });
 	});

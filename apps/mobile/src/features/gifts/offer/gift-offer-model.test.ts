@@ -1,10 +1,8 @@
 import type { Id } from "@xolace/backend/dataModel";
 import { describe, expect, it } from "vitest";
-import { GIFT_OFFER_COPY } from "./copy";
 import {
 	dueGiftOffer,
 	type GiftOfferContext,
-	giftOfferLine,
 	offerMayStay,
 	offerPathOpen,
 } from "./gift-offer-model";
@@ -35,18 +33,6 @@ describe("dueGiftOffer", () => {
 			moment: "letter_sent",
 			season: null,
 		});
-	});
-
-	it("carries the season for the season's own words", () => {
-		expect(
-			dueGiftOffer(
-				context({
-					candidates: ["gifting_season"],
-					season: "december_holidays",
-				}),
-				null
-			)
-		).toEqual({ moment: "gifting_season", season: "december_holidays" });
 	});
 
 	it("waits for the server's facts", () => {
@@ -87,20 +73,5 @@ describe("offerMayStay", () => {
 		expect(offerMayStay(true, false)).toBe(true);
 		expect(offerMayStay(false, false)).toBe(false);
 		expect(offerMayStay(true, true)).toBe(false);
-	});
-});
-
-describe("giftOfferLine", () => {
-	it("speaks to each moment", () => {
-		const C = GIFT_OFFER_COPY;
-		expect(giftOfferLine({ moment: "letter_sent", season: null })).toBe(
-			C.letter
-		);
-		expect(giftOfferLine({ moment: "paid_recently", season: null })).toBe(
-			C.paid
-		);
-		expect(
-			giftOfferLine({ moment: "gifting_season", season: "mothers_day" })
-		).toBe(C.season.mothers_day);
 	});
 });

@@ -42,9 +42,9 @@ export default defineConfig({
 			...(RUN_EVALS ? [] : ["**/*.eval.test.ts"]),
 		],
 		include: ["convex/**/*.test.ts", "scripts/**/*.test.ts"],
-		// edge-runtime workers occasionally race their console.log RPC against
-		// worker teardown ("Closing rpc while onUserConsoleLog was pending"). One
-		// retry absorbs that flake in CI.
 		retry: process.env.CI ? 1 : 0,
+		// Silences console so edge-runtime workers have no log RPC to race
+		// against teardown (TEST_LOGS=1 to see logs).
+		setupFiles: ["./vitest.setup.ts"],
 	},
 });

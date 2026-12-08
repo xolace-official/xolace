@@ -1,4 +1,4 @@
-export const PROGRESS_EVERY_MS = 15_000;
+const PROGRESS_EVERY_MS = 15_000;
 
 export type ProgressTracker = {
 	lastAt?: number;

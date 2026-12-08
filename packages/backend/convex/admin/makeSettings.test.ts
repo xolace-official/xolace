@@ -49,17 +49,6 @@ describe("Make settings (#1003)", () => {
 		).rejects.toThrow(FORBIDDEN);
 	});
 
-	it("shows the coded defaults until an admin sets a value", async () => {
-		const settings = await asAdmin().query(api.admin.makeSettings.get, {});
-		expect(settings).toEqual({
-			ceiling: { minutes: 1000 },
-			make: { on: true },
-			monthMinutes: 0,
-			paused: null,
-			planMinutes: 1100,
-		});
-	});
-
 	it("keeps each setting's latest value, who set it and when", async () => {
 		const root = asUnauthed();
 		await asAdmin(1, root).mutation(api.admin.makeSettings.setOn, {

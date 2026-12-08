@@ -123,6 +123,19 @@ describe("requestConversation's age gate", () => {
 		await expect(requestFromOldClient(seeker, xolacer)).resolves.toBeDefined();
 	});
 
+	it("asks before resuming a resting conversation", async () => {
+		const seeker = await asNewUser();
+		const xolacer = await aXolacer(seeker);
+		const conversationId = await requestFromOldClient(seeker, xolacer);
+		await seeker.root.run((ctx) =>
+			ctx.db.patch("xolacer_conversations", conversationId, {
+				status: "resting",
+			})
+		);
+
+		await expectCode(() => request(seeker, xolacer), "age_required");
+	});
+
 	it("leaves a pending or open conversation where it is", async () => {
 		const seeker = await asNewUser();
 		const xolacer = await aXolacer(seeker);
@@ -149,19 +162,6 @@ describe("requestConversation's age gate", () => {
 		});
 
 		await expectCode(() => request(teen, xolacer), "age_restricted");
-	});
-
-	it("asks before resuming a resting conversation", async () => {
-		const seeker = await asNewUser();
-		const xolacer = await aXolacer(seeker);
-		const conversationId = await requestFromOldClient(seeker, xolacer);
-		await seeker.root.run((ctx) =>
-			ctx.db.patch("xolacer_conversations", conversationId, {
-				status: "resting",
-			})
-		);
-
-		await expectCode(() => request(seeker, xolacer), "age_required");
 	});
 });
 

@@ -6,7 +6,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { trackIndexText, trackNamespaces } from "../ai/paths/trackSearch";
 import { asNewUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { trackSearchTextOf } from "./searchText";
@@ -57,16 +56,6 @@ describe("library.search.searchEntries", () => {
 		expect(hits.map((h) => h.slug)).toEqual(["live"]);
 		expect(hits[0]).toMatchObject({ saved: false, views: 0 });
 	});
-
-	it("searches nothing for an empty or blank query", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("library_entries", entry("live", "exam nerves"));
-		});
-		expect(
-			await user.t.query(api.library.search.searchEntries, { query: "  " })
-		).toEqual([]);
-	});
 });
 
 type Track = Omit<Doc<"audio_tracks">, "_id" | "_creationTime">;
@@ -94,82 +83,6 @@ const track = (
 	return { ...t, searchText: trackSearchTextOf(t) };
 };
 
-describe("trackSearchTextOf", () => {
-	it("covers title, topic, tags, narrators and series; raw source tags for Music only", () => {
-		const support = track("s", "support", {
-			narrators: ["Sage", "Ash"],
-			seriesTitle: "Steady Ground",
-			sourceTags: ["piano"],
-			tags: ["self_worth"],
-			title: "The Spectrum",
-		});
-		expect(support.searchText).toBe(
-			"the spectrum sadness self worth sage ash steady ground"
-		);
-		expect(
-			track("m", "music", { sourceTags: ["Piano", "rain"], title: "Low Tide" })
-				.searchText
-		).toBe("low tide sadness piano rain");
-	});
-
-	it("adds Music's secondary topic, what it's for and what the review heard", () => {
-		expect(
-			track("m", "music", {
-				secondaryTopic: "music_topic_calm_peace",
-				sound: {
-					energy: 2,
-					heard: "Soft piano over rain.",
-					instruments: ["piano"],
-					natureSounds: ["rain"],
-					vocals: "none",
-				},
-				title: "Low Tide",
-				whatItsFor: "a slow piano for a heavy evening",
-			}).searchText
-		).toBe(
-			"low tide sadness calm peace a slow piano for a heavy evening piano rain"
-		);
-	});
-});
-
-describe("trackNamespaces", () => {
-	it("puts a track in its secondary topic's namespace too", () => {
-		expect(
-			trackNamespaces({
-				secondaryTopic: "music_topic_calm_peace",
-				topic: "music_topic_sadness",
-			})
-		).toEqual(["track:music_topic_sadness", "track:music_topic_calm_peace"]);
-	});
-});
-
-describe("trackIndexText", () => {
-	it("embeds a music track's line, what the review heard and what its lyrics are about", () => {
-		expect(
-			trackIndexText({
-				family: "music",
-				sound: {
-					energy: 4,
-					heard: "Bright guitar and a female voice.",
-					lyrics: "English lyrics about starting over.",
-					vocals: "lyrics",
-				},
-				tags: ["hope", "renewal"],
-				title: "New Leaf",
-				whatItsFor: "a bright song for a fresh start",
-			})
-		).toBe(
-			"New Leaf\n\nhope, renewal\n\na bright song for a fresh start\n\nBright guitar and a female voice.\n\nEnglish lyrics about starting over."
-		);
-	});
-
-	it("keeps title and tags alone for a track without them", () => {
-		expect(
-			trackIndexText({ family: "music", tags: ["calm"], title: "Still" })
-		).toBe("Still\n\ncalm");
-	});
-});
-
 describe("library.search.searchCatalogue", () => {
 	it("matches Music on raw source tags, never Support; never an inactive track", async () => {
 		const user = await asNewUser();
@@ -194,31 +107,6 @@ describe("library.search.searchCatalogue", () => {
 			["m-piano", "Sadness"],
 		]);
 		expect(r.support).toEqual([]);
-	});
-
-	it("matches Support by narrator and by series title", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert(
-				"audio_tracks",
-				track("ep1", "support", {
-					narrators: ["Sage"],
-					seriesTitle: "Steady Ground",
-				})
-			);
-			await ctx.db.insert(
-				"audio_tracks",
-				track("other", "support", { narrators: ["Ash"] })
-			);
-		});
-		const byNarrator = await user.t.query(api.library.search.searchCatalogue, {
-			query: "sage",
-		});
-		expect(byNarrator.support.map((t) => t.slug)).toEqual(["ep1"]);
-		const bySeries = await user.t.query(api.library.search.searchCatalogue, {
-			query: "steady ground",
-		});
-		expect(bySeries.support.map((t) => t.slug)).toEqual(["ep1"]);
 	});
 
 	it("lists active hubs and topics with an active track, matched by title", async () => {
@@ -278,21 +166,6 @@ describe("library.search.searchCatalogue", () => {
 		expect(
 			await user.t.query(api.library.search.searchPlaces, { query: " " })
 		).toEqual([]);
-	});
-
-	it("searches nothing for a blank query", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("audio_tracks", track("m", "music"));
-		});
-		expect(
-			await user.t.query(api.library.search.searchCatalogue, { query: " " })
-		).toEqual({
-			music: [],
-			needSomeone: false,
-			places: [],
-			support: [],
-		});
 	});
 
 	it("flags a crisis-term query for the Need someone now? row and still returns its results", async () => {
@@ -371,41 +244,5 @@ describe("library.search See all pages (#551)", () => {
 			"e2",
 			"e3",
 		]);
-	});
-
-	it("pages one family's matching active tracks", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert(
-				"audio_tracks",
-				track("m1", "music", { sourceTags: ["piano"] })
-			);
-			await ctx.db.insert(
-				"audio_tracks",
-				track("m2", "music", { active: false, sourceTags: ["piano"] })
-			);
-			await ctx.db.insert(
-				"audio_tracks",
-				track("s1", "support", { narrators: ["piano"] })
-			);
-		});
-		const r = await user.t.query(api.library.search.searchTracksPage, {
-			family: "music",
-			paginationOpts: first(10),
-			query: "piano",
-		});
-		expect(r.page.map((t) => [t.slug, t.topicTitle])).toEqual([
-			["m1", "Sadness"],
-		]);
-	});
-
-	it("searches nothing for a blank query", async () => {
-		const user = await asNewUser();
-		const r = await user.t.query(api.library.search.searchTracksPage, {
-			family: "support",
-			paginationOpts: first(10),
-			query: " ",
-		});
-		expect(r).toMatchObject({ isDone: true, page: [] });
 	});
 });

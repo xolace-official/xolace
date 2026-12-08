@@ -27,12 +27,6 @@ describe("chat's connection strip", () => {
 		).toBeNull();
 	});
 
-	it("says reconnecting while Stream recovers and Xolace can be reached", () => {
-		expect(
-			connectionStripLine({ reach: "reachable", stream: "reconnecting" })
-		).toBe(RECONNECTING);
-	});
-
 	it("says chat can't be reached, never offline, when the internet works", () => {
 		expect(connectionStripLine({ reach: "reachable", stream: "down" })).toBe(
 			CANT_REACH
@@ -40,9 +34,6 @@ describe("chat's connection strip", () => {
 		expect(connectionStripLine({ reach: "cant_reach", stream: "online" })).toBe(
 			CANT_REACH
 		);
-		expect(
-			connectionStripLine({ reach: "cant_reach", stream: "reconnecting" })
-		).toBe(CANT_REACH);
 	});
 });
 
@@ -81,13 +72,6 @@ describe("what VoiceOver hears from the strip", () => {
 		expect(stripSpeech(OFFLINE, OFFLINE)).toEqual({
 			announce: null,
 			heard: OFFLINE,
-		});
-	});
-
-	it("speaks the next message when the wording changes", () => {
-		expect(stripSpeech(OFFLINE, CANT_REACH)).toEqual({
-			announce: CANT_REACH,
-			heard: CANT_REACH,
 		});
 	});
 

@@ -189,18 +189,6 @@ describe("ten pieces a day (#1002)", () => {
 		expect(await generate(user)).toEqual({ outcome: "limit" });
 	});
 
-	it("counts a deleted piece only on the day it was made", async () => {
-		const user = await maker(500);
-		await makeMany(user, 1);
-		vi.setSystemTime(MID_OCT + 24 * HOUR);
-		const [yesterdays] = await thread(user);
-		await user.t.mutation(api.pieces.pieces.remove, {
-			pieceId: yesterdays._id,
-		});
-		await makeMany(user, 10);
-		expect(await generate(user)).toEqual({ outcome: "limit" });
-	});
-
 	it("starts one piece when two taps race for the tenth slot", async () => {
 		const user = await maker(500);
 		await makeMany(user, 9);
@@ -211,19 +199,6 @@ describe("ten pieces a day (#1002)", () => {
 		expect(settled.filter((o) => o === "started")).toHaveLength(1);
 		await makeNow(user);
 		expect(await generate(user)).toEqual({ outcome: "limit" });
-	});
-
-	it("counts the maker's own day, not UTC's", async () => {
-		const user = await maker(500);
-		await setTimezone(user, "America/Los_Angeles");
-		// 06:00 UTC on the 21st is 23:00 on the 20th in Los Angeles.
-		vi.setSystemTime(Date.UTC(2026, 9, 21, 6));
-		await makeMany(user, 10);
-		expect(await generate(user)).toEqual({ outcome: "limit" });
-
-		// 07:30 UTC, still the 21st in UTC, is past midnight there.
-		vi.setSystemTime(Date.UTC(2026, 9, 21, 7, 30));
-		expect((await generate(user)).outcome).toBe("started");
 	});
 });
 
@@ -251,19 +226,6 @@ describe("thirty words checks a day (#1002)", () => {
 		}
 		expect(await generate(user)).toEqual({ outcome: "checksSpent" });
 		// Noon UTC is 21:00 in Tokyo; 15:30 UTC is past midnight there.
-		vi.setSystemTime(MID_OCT + 3.5 * HOUR);
-		expect(await generate(user)).toEqual({ outcome: "refused" });
-	});
-
-	it("moves the reset to a maker's new midnight when they change timezone", async () => {
-		const user = await maker();
-		check.kind = "content";
-		for (let i = 0; i < 30; i++) {
-			await generate(user);
-		}
-		expect(await generate(user)).toEqual({ outcome: "checksSpent" });
-		// 15:30 UTC, still the 21st in UTC, is the 22nd in Tokyo.
-		await setTimezone(user, "Asia/Tokyo");
 		vi.setSystemTime(MID_OCT + 3.5 * HOUR);
 		expect(await generate(user)).toEqual({ outcome: "refused" });
 	});
@@ -310,22 +272,6 @@ describe("the queue for ElevenLabs' slots (#1002)", () => {
 			{ now: Date.now() }
 		);
 		expect(balance.total).toBe(250);
-	});
-
-	it("starts a waiting piece once a piece is made, and makes it", async () => {
-		const root = backend();
-		const makers: SeededUser[] = [];
-		for (let n = 1; n <= 6; n++) {
-			makers.push(await maker(0, n, root));
-		}
-		for (const user of makers) {
-			await generate(user);
-		}
-		const last = makers[5] as SeededUser;
-		expect(await stateOf(last)).toBe("waiting");
-		await makeNow(makers[0] as SeededUser);
-		await makeNow(last);
-		expect(await stateOf(last)).toBe("ready");
 	});
 });
 

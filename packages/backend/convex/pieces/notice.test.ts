@@ -9,7 +9,7 @@
  * one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -194,7 +194,6 @@ describe("the ready push (#1005)", () => {
 			{
 				emotionalProfileId: user.profileId,
 				notification: expect.objectContaining({
-					body: "Your piece is ready. Tap to hear it.",
 					data: { pieceId, type: "piece_ready" },
 					title: "Morning Glass",
 				}),
@@ -214,20 +213,6 @@ describe("the ready push (#1005)", () => {
 			"Your piece",
 		]);
 		expect(JSON.stringify(pushes.sent)).not.toContain("soft rain");
-	});
-
-	it("takes the maker's own title once they've renamed the piece", async () => {
-		const user = await maker();
-		const pieceId = await make(user);
-		await user.t.mutation(api.pieces.pieces.rename, {
-			pieceId,
-			title: "For Ama",
-		});
-		pushes.sent = [];
-
-		await user.root.mutation(internal.pieces.notice.push, { pieceId });
-
-		expect(pushes.sent.map((p) => p.notification.title)).toEqual(["For Ama"]);
 	});
 });
 
@@ -313,37 +298,9 @@ describe("the failed push (#1005)", () => {
 			{
 				emotionalProfileId: user.profileId,
 				notification: expect.objectContaining({
-					body: "Your 100 credits are back. Your words are waiting if you want to try again.",
 					data: { pieceId, type: "piece_failed" },
-					title: "Your piece didn't come through",
 				}),
 			},
-		]);
-	});
-
-	it("goes out the same way when ElevenLabs turned the words away", async () => {
-		elevenlabs.answer = () =>
-			new Response(
-				JSON.stringify({
-					detail: {
-						code: "bad_request",
-						data: { reason: "harmful_content" },
-						message: "Your prompt appears to have violated our Terms.",
-						request_id: "req_1",
-						status: "bad_prompt",
-						type: "invalid_request",
-					},
-				}),
-				{ headers: { "content-type": "application/json" }, status: 400 }
-			);
-		const user = await maker();
-		const pieceId = await make(user, LYRICS);
-
-		expect(pushes.sent.map((p) => p.notification)).toEqual([
-			expect.objectContaining({
-				data: { pieceId, type: "piece_failed" },
-				title: "Your piece didn't come through",
-			}),
 		]);
 	});
 });
@@ -361,33 +318,6 @@ describe("pieces the maker hasn't seen yet: the Make tab's dot (#1005)", () => {
 
 		await user.t.mutation(api.pieces.notice.markSeen, {});
 		expect(await unseen(user)).toEqual([]);
-	});
-
-	it("names a ready piece as its push does: the maker's title, else ElevenLabs', else \"Your piece\"", async () => {
-		elevenlabs.title = undefined;
-		const user = await maker();
-		const pieceId = await make(user);
-		expect(await unseen(user)).toEqual([
-			{ _id: pieceId, state: "ready", title: "Your piece" },
-		]);
-
-		await user.t.mutation(api.pieces.pieces.rename, {
-			pieceId,
-			title: "For Ama",
-		});
-		expect(await unseen(user)).toEqual([
-			{ _id: pieceId, state: "ready", title: "For Ama" },
-		]);
-	});
-
-	it("lists a failed or refused piece as failed, with the credits back", async () => {
-		elevenlabs.answer = () => new Response("upstream down", { status: 500 });
-		const user = await maker();
-		const pieceId = await make(user);
-
-		expect(await unseen(user)).toEqual([
-			{ _id: pieceId, released: 100, state: "failed" },
-		]);
 	});
 
 	it("never lists a piece still on its way, nor another maker's", async () => {

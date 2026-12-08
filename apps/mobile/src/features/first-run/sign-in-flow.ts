@@ -6,7 +6,7 @@ export type AuthProvider = "apple" | "google";
 export type SignInProvider = AuthProvider | "email";
 export type SignInOutcome = "signed-in" | "cancelled" | "failed";
 
-export const HOLD_MS = 8000;
+const HOLD_MS = 8000;
 
 type Cancel = () => void;
 

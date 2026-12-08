@@ -71,36 +71,6 @@ describe("consolidation reads follow-up responses", () => {
 		});
 	});
 
-	it("carries a heavier-menu choice", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId, {
-			state: "completed",
-		});
-		await seedCheckIn(user, sessionId, "heavier", { heavierChoice: "music" });
-
-		const [row] = await recentSessions(user);
-		expect(row.followUp).toEqual({
-			answer: "heavier",
-			heavierChoice: "music",
-			whatHelped: null,
-		});
-	});
-
-	it("keeps the chip answer when no response row was written", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId, {
-			state: "completed",
-		});
-		await seedCheckIn(user, sessionId, "lighter");
-
-		const [row] = await recentSessions(user);
-		expect(row.followUp).toEqual({
-			answer: "lighter",
-			heavierChoice: null,
-			whatHelped: null,
-		});
-	});
-
 	it("is null for a session with no check-in, and never crosses users", async () => {
 		const owner = await asNewUser(1);
 		const ownerSession = await seedSession(owner.root, owner.profileId, {

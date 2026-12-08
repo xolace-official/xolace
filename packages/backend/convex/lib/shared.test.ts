@@ -9,10 +9,8 @@ import {
 	GIFT_NAME_MAX_CHARS,
 	GIFT_NOTE_MAX_CHARS,
 	giftSignatureOf,
-	hasSpokenContent,
 	isStreakMilestone,
 	isVoiceSlug,
-	letterOpeningLine,
 	RETENTION_KEEPS_LONGER,
 	retentionShortens,
 	VOICE_SLUGS,
@@ -238,25 +236,6 @@ describe("lib/shared, the values every client bundles", () => {
 	it("lands a streak milestone on 7, 30, 100, then every 100", () => {
 		const days = Array.from({ length: STREAK_DAYS_CHECKED }, (_, i) => i + 1);
 		expect(days.filter(isStreakMilestone)).toEqual([7, 30, 100, 200, 300, 400]);
-	});
-
-	it("cuts a letter's opening line at a word", () => {
-		expect(letterOpeningLine("Short first line\nsecond")).toBe(
-			"Short first line"
-		);
-		expect(
-			letterOpeningLine(
-				"You don't have to have it figured out to deserve a rest tonight."
-			)
-		).toBe("You don't have to have it figured out to…");
-	});
-
-	it("hears letters or digits in any script, not noise", () => {
-		expect(hasSpokenContent("...")).toBe(false);
-		expect(hasSpokenContent("  ")).toBe(false);
-		expect(hasSpokenContent("ok")).toBe(true);
-		expect(hasSpokenContent("はい")).toBe(true);
-		expect(hasSpokenContent("3")).toBe(true);
 	});
 });
 

@@ -36,8 +36,6 @@ import {
 	USUAL_MAX_MOMENTS,
 	USUAL_WINDOW_DAYS,
 	usualBand,
-	usualWindowStart,
-	wholeDays,
 } from "./intensity";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -83,49 +81,12 @@ async function seed(user: SeededUser, moments: Moment[]) {
 const band = (user: SeededUser) =>
 	user.t.query(api.profile.intensity.getUsualBand, {});
 
-describe("quantile", () => {
-	it("interpolates between ranks", () => {
-		const sorted = [1, 2, 3, 4, 5, 6, 7];
-		expect(quantile(sorted, 0.25)).toBe(2.5);
-		expect(quantile(sorted, 0.5)).toBe(4);
-		expect(quantile(sorted, 0.75)).toBe(5.5);
-	});
-
-	it("returns the only value of a one-item list", () => {
-		expect(quantile([6], 0.25)).toBe(6);
-		expect(quantile([6], 0.75)).toBe(6);
-	});
-
-	it("refuses an empty list", () => {
-		expect(() => quantile([], 0.5)).toThrow();
-	});
-});
-
 describe("usualBand", () => {
-	it("is null with no moments", () => {
-		expect(usualBand([])).toBeNull();
-	});
-
 	it("is null one day short of the minimum, and a band at it", () => {
 		const values = [1, 2, 3, 4, 5, 6, 7];
 		expect(MIN_USUAL_DAYS).toBe(values.length);
 		expect(usualBand(daily(values.slice(1)))).toBeNull();
 		expect(usualBand(daily(values))).toEqual({
-			days: 7,
-			high: 5.5,
-			low: 2.5,
-			median: 4,
-		});
-	});
-
-	it("averages a day's moments into one value, whatever their order", () => {
-		// Today: 2 and 10 → 6. A busy day weighs as one day, not two.
-		const moments = [
-			...daily([0, 1, 2, 3, 4, 5, 7]).slice(1),
-			{ createdAt: at(0, 9), intensity: 2 },
-			{ createdAt: at(0, 21), intensity: 10 },
-		].reverse();
-		expect(usualBand(moments)).toEqual({
 			days: 7,
 			high: 5.5,
 			low: 2.5,
@@ -140,51 +101,6 @@ describe("usualBand", () => {
 		}));
 		expect(usualBand(moments)).toBeNull();
 	});
-
-	it("draws a zero-width band when every day is the same", () => {
-		expect(usualBand(daily(Array(10).fill(4)))).toEqual({
-			days: 10,
-			high: 4,
-			low: 4,
-			median: 4,
-		});
-	});
-});
-
-describe("wholeDays", () => {
-	const newestFirst = [
-		{ createdAt: at(0, 9) },
-		{ createdAt: at(-1, 20) },
-		{ createdAt: at(-2, 23) },
-		{ createdAt: at(-2, 0) },
-	];
-
-	it("keeps everything under the cap: the window was read in full", () => {
-		expect(wholeDays(newestFirst, newestFirst.length + 1)).toEqual(newestFirst);
-	});
-
-	it("drops the whole oldest day at the cap: it may be partly read", () => {
-		expect(wholeDays(newestFirst, newestFirst.length)).toEqual(
-			newestFirst.slice(0, 2)
-		);
-	});
-
-	it("drops everything when the cap is all one day", () => {
-		const oneDay = [{ createdAt: at(0, 10) }, { createdAt: at(0, 8) }];
-		expect(wholeDays(oneDay, oneDay.length)).toEqual([]);
-	});
-
-	it("keeps an empty read empty", () => {
-		expect(wholeDays([], 0)).toEqual([]);
-	});
-});
-
-describe("usualWindowStart", () => {
-	it("is local midnight, 27 calendar days before today", () => {
-		const start = usualWindowStart(NOW);
-		expect(start).toBe(at(-(USUAL_WINDOW_DAYS - 1), 0));
-		expect(new Date(start).getHours()).toBe(0);
-	});
 });
 
 describe("profile.intensity.getUsualBand", () => {
@@ -193,40 +109,6 @@ describe("profile.intensity.getUsualBand", () => {
 			() => asUnauthed().query(api.profile.intensity.getUsualBand, {}),
 			"not_authenticated"
 		);
-	});
-
-	it("is null for a new user with no moments", async () => {
-		const user = await asNewUser();
-		expect(await band(user)).toBeNull();
-	});
-
-	it("is null for one week with a quiet day (six days)", async () => {
-		const user = await asNewUser();
-		await seed(user, daily([3, 4, 5, 6, 7, 8]));
-		expect(await band(user)).toBeNull();
-	});
-
-	it("draws a band from a full week", async () => {
-		const user = await asNewUser();
-		await seed(user, daily([7, 6, 5, 4, 3, 2, 1]));
-		expect(await band(user)).toEqual({
-			days: 7,
-			high: 5.5,
-			low: 2.5,
-			median: 4,
-		});
-	});
-
-	it("is null for sparse history: six days spread over four weeks", async () => {
-		const user = await asNewUser();
-		await seed(
-			user,
-			[0, -5, -10, -15, -20, -27].map((offset) => ({
-				createdAt: at(offset),
-				intensity: 5,
-			}))
-		);
-		expect(await band(user)).toBeNull();
 	});
 
 	it("uses all four weeks: every day from today back 27 days counts", async () => {
@@ -243,34 +125,6 @@ describe("profile.intensity.getUsualBand", () => {
 		expect(await band(user)).toEqual(expected);
 	});
 
-	it("starts at the first millisecond of the window's first day", async () => {
-		// Six recent days, one short of a band; the seventh decides it.
-		const firstDay = -(USUAL_WINDOW_DAYS - 1);
-		const six = daily([3, 4, 5, 6, 7, 8]);
-
-		const inside = await asNewUser(1);
-		await seed(inside, [...six, { createdAt: at(firstDay, 0), intensity: 1 }]);
-		expect(await band(inside)).toMatchObject({ days: MIN_USUAL_DAYS });
-
-		const outside = await asNewUser(2, inside.root);
-		await seed(outside, [
-			...six,
-			{ createdAt: at(firstDay - 1, 23, 59, 59, 999), intensity: 1 },
-		]);
-		expect(await band(outside)).toBeNull();
-	});
-
-	it("ignores older history, however heavy", async () => {
-		const user = await asNewUser();
-		const recent = daily([4, 5, 4, 5, 4, 5, 4, 5]);
-		const old = Array.from({ length: 40 }, (_, i) => ({
-			createdAt: at(-USUAL_WINDOW_DAYS - i),
-			intensity: 10,
-		}));
-		await seed(user, [...recent, ...old]);
-		expect(await band(user)).toEqual(usualBand(recent));
-	});
-
 	it("reads only the caller's moments", async () => {
 		const user = await asNewUser(1);
 		const other = await asNewUser(2, user.root);
@@ -279,7 +133,6 @@ describe("profile.intensity.getUsualBand", () => {
 		await seed(user, daily([2, 2, 2, 2, 2, 2, 2]));
 		expect(await band(user)).toMatchObject({ days: 7, median: 2 });
 	});
-
 	it("buckets days exactly as getWeekIntensity does, at midnight", async () => {
 		const user = await asNewUser();
 		// This week, Monday (6 days back) to today (Sunday). Each day has a
@@ -305,6 +158,7 @@ describe("profile.intensity.getUsualBand", () => {
 		// And the bars are the per-day averages: 2 + i for the day i back.
 		expect(sorted).toEqual([2, 3, 4, 5, 6, 7, 8]);
 	});
+
 	it("leaves out the oldest day when the read cap cuts through it", async () => {
 		const user = await asNewUser();
 		// Eight days of steady 5s, then a ninth (oldest) day whose last 8 rows

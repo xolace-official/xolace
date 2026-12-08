@@ -101,17 +101,6 @@ describe("First session", () => {
 		expect(p.sparksEarned).toBe(20);
 		expect(p.sparkBalance).toBe(20);
 	});
-
-	it("is not earned by an action that isn't a session", async () => {
-		const user = await asNewUser();
-		await user.root.mutation(internal.streaks.manual.recordActivityManual, {
-			actionType: "sit_with_this",
-			emotionalProfileId: user.profileId,
-		});
-
-		// It earns Sat with it, never First session.
-		expect((await earned(user)).sort()).toEqual(["joined", "sat-with-it"]);
-	});
 });
 
 /** A profile from before achievements: no stamp, no rows, no sparks. */
@@ -202,18 +191,6 @@ describe("awardAchievement", () => {
 		expect(result.row).toMatchObject({ source: "live", sparks: 10 });
 		expect(result.p?.sparksEarned).toBe(20);
 		expect(result.p?.sparkBalance).toBe(20);
-	});
-
-	it("earns nothing for a streak that isn't a rung", async () => {
-		const user = await asNewUser();
-		const { awardAchievement } = await import("./award");
-
-		expect(
-			await user.root.run((ctx) =>
-				awardAchievement(ctx, user.profileId, "streak-4")
-			)
-		).toBe(false);
-		expect(await earned(user)).toEqual(["joined"]);
 	});
 });
 

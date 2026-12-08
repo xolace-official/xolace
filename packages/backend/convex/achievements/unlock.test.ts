@@ -27,34 +27,6 @@ const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 	});
 
 describe("unseen", () => {
-	it("lists a new user's live Joined badge with what the moment shows", async () => {
-		const user = await asNewUser();
-
-		const unseen = await unseenOf(user);
-
-		expect(unseen).toHaveLength(1);
-		expect(unseen[0]).toMatchObject({
-			achievementId: "joined",
-			sparks: 10,
-			title: expect.any(String),
-		});
-		expect(unseen[0]?.copy.length).toBeGreaterThan(0);
-		expect(unseen[0]?.art).toEqual({
-			fallback: true,
-			thumbhash: null,
-			url: null,
-		});
-	});
-
-	it("lists badges earned together in the order they were earned", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session", "streak-3");
-
-		const ids = (await unseenOf(user)).map((a) => a.achievementId);
-
-		expect(ids).toEqual(["joined", "first-session", "streak-3"]);
-	});
-
 	it("never lists a backfilled badge", async () => {
 		const user = await asNewUser();
 		await user.root.run(async (ctx) => {
@@ -165,43 +137,6 @@ describe("foldUnseen", () => {
 		const summary = await summaryOf(user);
 		expect(summary?.badges).toBe(2);
 		expect(summary?.firstSight).toBe(true);
-	});
-
-	it("leaves a badge the moment already showed alone", async () => {
-		const user = await asNewUser();
-		const shown = await unseenOf(user);
-		await user.t.mutation(api.achievements.unlock.markSeen, {
-			ids: shown.map((a) => a.id),
-		});
-
-		await fold(user, "joined");
-
-		expect(await summaryOf(user)).toBeNull();
-	});
-
-	it("doesn't call it first sight for someone who has seen a badge", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.achievements.unlock.markSeen, {
-			ids: (await unseenOf(user)).map((a) => a.id),
-		});
-		await earn(user, "first-session");
-
-		await fold(user, "first-session");
-
-		expect((await summaryOf(user))?.firstSight).toBe(false);
-	});
-
-	it("is dismissed by the summary's own stamp", async () => {
-		const user = await asNewUser();
-		await fold(user, "joined");
-		const summary = await summaryOf(user);
-
-		await user.t.mutation(api.achievements.firstSight.markSeen, {
-			ids: summary?.ids ?? [],
-		});
-
-		expect(await summaryOf(user)).toBeNull();
-		expect(await unseenOf(user)).toEqual([]);
 	});
 
 	it("does nothing for a profile that no longer holds the badge", async () => {

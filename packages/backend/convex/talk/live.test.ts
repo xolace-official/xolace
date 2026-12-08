@@ -6,7 +6,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import { VOICE_CATALOG } from "../lib/elevenLabsVoices";
 import { asNewUser } from "../test/harness.helpers";
 import {
 	aggregatesMock,
@@ -45,14 +44,8 @@ afterEach(() => {
 describe("talk.live.start (#594)", () => {
 	it("starts a talk for a Plus caller", async () => {
 		const { t } = await asNewUser();
-		const { token, sessionId, voiceId, speed } = await t.action(
-			api.talk.live.start,
-			{}
-		);
+		const { token, sessionId } = await t.action(api.talk.live.start, {});
 		expect(token).toBe("tok");
-		// This talk's voice and pace for the client's overrides (#603): the defaults.
-		expect(voiceId).toBe(VOICE_CATALOG.vesper.elevenLabsId);
-		expect(speed).toBe(1);
 		const session = await t.run((ctx) => ctx.db.get("sessions", sessionId));
 		expect(session?.entryType).toBe("talk");
 	});

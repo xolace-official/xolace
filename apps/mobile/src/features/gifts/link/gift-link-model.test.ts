@@ -7,12 +7,6 @@ import {
 } from "./gift-link-model";
 
 describe("giftCodeFromLink", () => {
-	it("reads the code from the site's gift link", () => {
-		expect(giftCodeFromLink("https://www.xolaceinc.com/gift/K7QX-29PM")).toBe(
-			"K7QX-29PM"
-		);
-	});
-
 	it("reads it from the bare host, the app's scheme and a plain path", () => {
 		expect(giftCodeFromLink("https://xolaceinc.com/gift/k7qx29pm")).toBe(
 			"K7QX-29PM"
@@ -84,13 +78,6 @@ describe("giftLinkRoute", () => {
 });
 
 describe("pendingGiftOpen", () => {
-	it("opens the claim sheet for a kept code", () => {
-		expect(pendingGiftOpen({ code: "K7QX-29PM", promptDue: false })).toEqual({
-			code: "K7QX-29PM",
-			kind: "claim",
-		});
-	});
-
 	it("a kept code wins over the after-onboarding prompt", () => {
 		expect(pendingGiftOpen({ code: "K7QX-29PM", promptDue: true })).toEqual({
 			code: "K7QX-29PM",

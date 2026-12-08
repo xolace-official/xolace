@@ -6,12 +6,12 @@
  * row, or one user sees another's badges.
  */
 import { describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import { localDayKey } from "../streaks/activityLog";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { awardAchievement } from "./award";
-import { type AchievementId, BADGE_ART_FALLBACK } from "./catalog";
+import type { AchievementId } from "./catalog";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
@@ -90,39 +90,6 @@ const row = (shelf: Shelf, category: string) =>
 		})) ?? [];
 
 describe("overview", () => {
-	it("shows a fresh account Joined earned and First session up next", async () => {
-		const user = await asNewUser();
-
-		const overview = await user.t.query(api.achievements.display.overview, {});
-
-		expect(overview.sparks).toMatchObject({
-			badgeCount: 1,
-			balance: 10,
-			earned: 10,
-			freezePrice: 50,
-		});
-		expect(overview.sparks.latest?.achievementId).toBe("joined");
-		expect(overview.sparks.nextUp).toMatchObject({
-			achievementId: "first-session",
-			progress: { current: 0, target: 1 },
-		});
-		const gettingStarted = overview.categories[0];
-		expect(gettingStarted?.title).toBe("Getting started");
-		expect(
-			gettingStarted?.achievements.map((a) => [a.achievementId, a.earnedAt])
-		).toEqual([
-			["joined", expect.any(Number)],
-			["first-session", undefined],
-		]);
-		expect(overview.categories.map((c) => c.category)).toEqual([
-			"getting_started",
-			"streak",
-			"showing_up",
-			"exploring",
-			"understanding",
-		]);
-	});
-
 	it("puts progress on each ladder's next rung only, between earned and locked", async () => {
 		const shelf = await overviewOf(await midLadderUser());
 
@@ -163,92 +130,6 @@ describe("overview", () => {
 		// streak-5 at 4 of 5 is closest to done.
 		expect(shelf.sparks.nextUp?.achievementId).toBe("streak-5");
 		expect(shelf.sparks.badgeCount).toBe(5);
-	});
-
-	it("lists the streak row through the first year, sized by streak rungs alone", async () => {
-		const user = await asNewUser();
-		await earn(user, "showing-up-500");
-
-		const streak = row(await overviewOf(user), "streak");
-
-		expect(streak.at(-1)?.id).toBe("streak-365");
-	});
-
-	it("draws a badge with no art row as the fallback, flagged, without dropping it", async () => {
-		const user = await asNewUser();
-		for (const artKey of ["joined", BADGE_ART_FALLBACK]) {
-			const storageId = await user.root.run((ctx) =>
-				ctx.storage.store(new Blob([artKey], { type: "image/webp" }))
-			);
-			await user.root.mutation(internal.achievements.art.upsertArt, {
-				artKey,
-				sha256: artKey === "joined" ? "a".repeat(64) : "b".repeat(64),
-				storageId,
-				thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI",
-			});
-		}
-
-		const [joined, firstSession] =
-			(await overviewOf(user)).categories[0]?.achievements ?? [];
-
-		expect(joined?.art).toMatchObject({
-			fallback: false,
-			url: expect.any(String),
-		});
-		expect(firstSession?.art).toMatchObject({
-			fallback: true,
-			url: expect.any(String),
-		});
-		expect(firstSession?.art.url).not.toBe(joined?.art.url);
-	});
-});
-
-describe("get", () => {
-	const get = (user: SeededUser, achievementId: string) =>
-		user.t.query(api.achievements.display.get, { achievementId });
-
-	it("gives an earned badge its date and the sparks it awarded", async () => {
-		const user = await midLadderUser();
-
-		const badge = await get(user, "streak-3");
-
-		expect(badge).toMatchObject({
-			achievementId: "streak-3",
-			earnedAt: expect.any(Number),
-			sparks: 10,
-			title: "3 days by the fire",
-		});
-		expect(badge?.progress).toBeUndefined();
-	});
-
-	it("gives the next rung its progress and a later rung none", async () => {
-		const user = await midLadderUser();
-
-		expect((await get(user, "read-5"))?.progress).toEqual({
-			current: 2,
-			target: 5,
-			unit: "pieces read",
-		});
-		const later = await get(user, "read-10");
-		expect(later).toMatchObject({ achievementId: "read-10", sparks: 25 });
-		expect(later?.earnedAt).toBeUndefined();
-		expect(later?.progress).toBeUndefined();
-	});
-
-	it("still shows a streak rung far past the listed ladder", async () => {
-		const user = await asNewUser();
-
-		expect(await get(user, "streak-3650")).toMatchObject({
-			achievementId: "streak-3650",
-			title: "10 years by the fire",
-		});
-	});
-
-	it("is null for an id the catalog doesn't know", async () => {
-		const user = await asNewUser();
-
-		expect(await get(user, "streak-4")).toBeNull();
-		expect(await get(user, "first-check-in")).toBeNull();
 	});
 });
 

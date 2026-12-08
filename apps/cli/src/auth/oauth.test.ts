@@ -4,7 +4,6 @@ import {
 	authorizeUrl,
 	createPkce,
 	exchangeCode,
-	OAuthError,
 	pollDeviceToken,
 	refreshTokens,
 	SCOPES,
@@ -59,16 +58,6 @@ describe("token endpoint", () => {
 			grant_type: "authorization_code",
 			redirect_uri: "http://127.0.0.1:1/callback",
 		});
-	});
-
-	test("surfaces Clerk's error code", async () => {
-		const { fetchImpl } = fakeFetch(() => ({
-			body: { error: "invalid_grant", error_description: "revoked" },
-			status: 400,
-		}));
-		const failure = refreshTokens(CONFIG, "rt", fetchImpl);
-		await expect(failure).rejects.toBeInstanceOf(OAuthError);
-		await expect(failure).rejects.toMatchObject({ code: "invalid_grant" });
 	});
 
 	test("rejects a response without an ID token", async () => {

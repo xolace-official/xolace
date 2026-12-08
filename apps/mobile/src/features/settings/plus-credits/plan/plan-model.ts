@@ -4,7 +4,7 @@ import { PLUS_CREDITS_COPY as C } from "../copy";
 import { type Waiting, waitingOf } from "./waiting-model";
 
 /** The local date ("YYYY-MM-DD") an instant falls on in `timeZone` (the device's by default). */
-export const localDate = (iso: string, timeZone?: string) =>
+const localDate = (iso: string, timeZone?: string) =>
 	new Intl.DateTimeFormat("en-CA", {
 		day: "2-digit",
 		month: "2-digit",

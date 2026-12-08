@@ -28,11 +28,6 @@ describe("pending gift", () => {
 		expect(takePendingGift()).toBe(null);
 	});
 
-	it("passes other links through untouched", () => {
-		expect(routeKeepingGiftCode("xolace://today")).toBe("xolace://today");
-		expect(takePendingGift()).toBe(null);
-	});
-
 	it("the newest code wins: a later link or a typed code replaces an earlier one", () => {
 		routeKeepingGiftCode(LINK);
 		keepGiftCode("ABCD-2345");

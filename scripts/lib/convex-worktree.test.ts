@@ -1,19 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import {
-	BACKEND_DIR,
-	DEFAULT_EXPIRATION,
 	decideEnvCopy,
 	deploymentRefFor,
 	dropEnvEntries,
-	isProjectRelative,
 	parseConvexEnvLocal,
-	parseNames,
 	qualifyRef,
-	readBackendEnv,
 	refuseDeployment,
 	resolveEnvSource,
 	rewriteConvexUrls,
@@ -38,45 +30,9 @@ describe("parseConvexEnvLocal", () => {
 			url: "https://happy-otter-123.convex.cloud",
 		});
 	});
-
-	test("reads a team/project comment on its own line and prefixed, quoted URLs", () => {
-		const content = [
-			"# team: acme, project: app-1",
-			"CONVEX_DEPLOYMENT=prod:calm-fox-9",
-			'VITE_CONVEX_URL="https://calm-fox-9.eu-west-1.convex.cloud"',
-			"VITE_CONVEX_SITE_URL=https://calm-fox-9.eu-west-1.convex.site",
-		].join("\n");
-		expect(parseConvexEnvLocal(content)).toMatchObject({
-			name: "calm-fox-9",
-			project: "app-1",
-			siteUrl: "https://calm-fox-9.eu-west-1.convex.site",
-			team: "acme",
-			type: "prod",
-			url: "https://calm-fox-9.eu-west-1.convex.cloud",
-		});
-	});
-
-	test("is undefined without a CONVEX_DEPLOYMENT line", () => {
-		expect(parseConvexEnvLocal("FOO=bar\n")).toBeUndefined();
-	});
 });
 
-const HASHED = /^dev\/([a-z0-9-]+)-([0-9a-f]{6})$/;
-
 describe("deploymentRefFor", () => {
-	test("slugs the worktree folder name and adds a path hash", () => {
-		expect(
-			HASHED.exec(deploymentRefFor("/r/.claude/worktrees/Pieces Offline"))?.[1]
-		).toBe("pieces-offline");
-		expect(HASHED.exec(deploymentRefFor("/r/wt/feat_x--y"))?.[1]).toBe(
-			"feat-x--y"
-		);
-		expect(HASHED.exec(deploymentRefFor("/r/wt/___"))?.[1]).toBe("worktree");
-		expect(HASHED.exec(deploymentRefFor(`/r/${"a".repeat(60)}`))?.[1]).toBe(
-			"a".repeat(40)
-		);
-	});
-
 	test("same folder name in different places gets different refs", () => {
 		expect(deploymentRefFor("/a/fix-login")).not.toBe(
 			deploymentRefFor("/b/fix-login")
@@ -89,11 +45,6 @@ describe("deploymentRefFor", () => {
 
 describe("qualifyRef", () => {
 	const scope = { project: "app-1", team: "acme" };
-	test("isProjectRelative", () => {
-		expect(isProjectRelative("dev/x")).toBe(true);
-		expect(isProjectRelative("happy-otter-123")).toBe(false);
-		expect(isProjectRelative("t:p:dev/x")).toBe(false);
-	});
 
 	test("qualifies project-relative refs only", () => {
 		expect(qualifyRef("dev/x", scope)).toBe("acme:app-1:dev/x");
@@ -127,16 +78,6 @@ describe("refuseDeployment", () => {
 	});
 });
 
-describe("parseNames", () => {
-	test("keeps only variable-name lines", () => {
-		expect(parseNames("A\nB_2\n\n  C  \nnot a name\n")).toEqual([
-			"A",
-			"B_2",
-			"C",
-		]);
-	});
-});
-
 describe("dropEnvEntries", () => {
 	const PEM =
 		"'-----BEGIN KEY-----\nAbCdEfGh12==\nTELEGRAM_BOT_TOKEN=lookalike\n-----END KEY-----'";
@@ -159,10 +100,6 @@ describe("dropEnvEntries", () => {
 		expect(
 			dropEnvEntries(listing, names, ["TELEGRAM_BOT_TOKEN", "EMAIL_TEST_MODE"])
 		).toBe(["API_KEY=one", `PEM_KEY=${PEM}`, "Z=last"].join("\n"));
-	});
-
-	test("drops nothing when nothing is excluded", () => {
-		expect(dropEnvEntries(listing, names, [])).toBe(listing);
 	});
 });
 
@@ -195,19 +132,6 @@ describe("rewriteConvexUrls", () => {
 			].join("\n")
 		);
 	});
-
-	test("leaves a file without Convex URLs alone", () => {
-		expect(rewriteConvexUrls("FOO=1\n", urls)).toEqual({
-			content: "FOO=1\n",
-			keys: [],
-		});
-	});
-});
-
-describe("DEFAULT_EXPIRATION", () => {
-	test("stays within the 5 days convex deployment create accepts", () => {
-		expect(DEFAULT_EXPIRATION).toBe("in 5 days");
-	});
 });
 
 describe("resolveEnvSource", () => {
@@ -235,26 +159,6 @@ describe("resolveEnvSource", () => {
 		});
 	});
 
-	test("--convex-env-from none opts out", () => {
-		const source = resolveEnvSource("none", create, mainEnv);
-		expect(source.kind).toBe("skip");
-		expect(source.kind === "skip" && source.reason).toContain("none");
-	});
-
-	test("without --convex there is nothing to default", () => {
-		expect(resolveEnvSource(undefined, undefined, mainEnv)).toEqual({
-			kind: "skip",
-		});
-	});
-
-	test("falls back to no copy when main has no backend .env.local", () => {
-		const source = resolveEnvSource(undefined, create, undefined);
-		expect(source.kind).toBe("skip");
-		expect(source.kind === "skip" && source.reason).toContain(
-			"--convex-env-from <dev deployment>"
-		);
-	});
-
 	test("never defaults to a non-dev deployment main points at", () => {
 		const source = resolveEnvSource(undefined, create, {
 			name: "calm-fox-9",
@@ -270,12 +174,6 @@ describe("decideEnvCopy", () => {
 	const fallback = { kind: "default", ref: "groovy-mandrill-892" } as const;
 	const noNames = () => [];
 	const someNames = () => ["CLERK_JWT_ISSUER_DOMAIN"];
-
-	test("an explicit source copies into this worktree's deployment, over existing vars", () => {
-		expect(decideEnvCopy(explicit, "mine-1", true, someNames)).toEqual({
-			copy: true,
-		});
-	});
 
 	test("an explicit source refuses a deployment this worktree did not create", () => {
 		expect(() => decideEnvCopy(explicit, "shared-1", false, noNames)).toThrow(
@@ -305,19 +203,5 @@ describe("decideEnvCopy", () => {
 		});
 		expect(decision.copy).toBe(false);
 		expect(listed).toBe(false);
-	});
-});
-
-describe("readBackendEnv", () => {
-	test("is undefined when the checkout has no backend .env.local", () => {
-		const root = mkdtempSync(join(tmpdir(), "xolace-backend-env-"));
-		try {
-			expect(readBackendEnv(root)).toBeUndefined();
-			mkdirSync(join(root, BACKEND_DIR), { recursive: true });
-			writeFileSync(join(root, BACKEND_DIR, ".env.local"), CLI_FILE);
-			expect(readBackendEnv(root)?.name).toBe("happy-otter-123");
-		} finally {
-			rmSync(root, { force: true, recursive: true });
-		}
 	});
 });

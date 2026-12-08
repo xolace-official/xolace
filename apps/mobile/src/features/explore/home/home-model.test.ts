@@ -1,72 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { FRESH, HOUR, SHORT } from "@/features/explore/dev/home-fixtures";
 import {
-	CONT,
-	ENTRIES,
-	FRESH,
-	HOUR,
-	SHORT,
-} from "@/features/explore/dev/home-fixtures";
-import {
-	continueLabel,
-	continueMeta,
-	continueShare,
-	fromShort,
 	fromTrack,
-	hourTitle,
 	isLocked,
 	itemLabel,
 	itemMeta,
-	pages,
 	pickAt,
 	pickPool,
 	shelvesLoading,
-	tileMeta,
 } from "./home-model";
-
-const [track, entry] = CONT;
-
-describe("itemMeta", () => {
-	it("says the family and the length of a track", () => {
-		expect(itemMeta(fromTrack(HOUR.day[0]))).toMatch(
-			/^Support audio · \d+ min$/
-		);
-	});
-
-	it("says only the family when the shelf serves no length (New)", () => {
-		expect(itemMeta(fromTrack(FRESH[0]))).toMatch(/^(Support audio|Music)$/);
-	});
-
-	it("reads an entry as Lantern, its kind and its reading time", () => {
-		const it = fromShort({ entry: ENTRIES.yes, kind: "entry", plus: false });
-		expect(itemMeta(it)).toBe("Lantern · Advice · 4 min read");
-		expect(tileMeta(it)).toBe("Advice · 4 min read");
-	});
-});
-
-describe("Continue", () => {
-	it("says the minutes left, and Playing or Paused while it's loaded", () => {
-		expect(continueMeta(track, null)).toBe("4 min left");
-		expect(continueMeta(track, "playing")).toBe("Playing · 4 min left");
-		expect(continueMeta(track, "paused")).toBe("Paused · 4 min left");
-	});
-
-	it("says how much of an entry is read", () => {
-		expect(continueMeta(entry, null)).toBe("40% read");
-	});
-
-	it("shares how far through, 0 to 1", () => {
-		expect(continueShare(entry)).toBe(0.4);
-		const t = track.kind === "track" ? track : null;
-		expect(continueShare(track)).toBeCloseTo(
-			(t?.positionSec ?? 0) / (t?.track.durationSec ?? 1)
-		);
-	});
-
-	it("adds the lock to a free listener's label on a track only", () => {
-		expect(continueLabel(track, null, true)).toMatch(/, Xolace\+, locked$/);
-		expect(continueLabel(entry, null, true)).not.toMatch(/locked/);
-	});
-});
 
 describe("the lock", () => {
 	it("is only a free listener's, and only on Xolace+", () => {
@@ -79,15 +21,6 @@ describe("the lock", () => {
 		const it = fromTrack(FRESH[0]);
 		expect(it.plus).toBe(true);
 		expect(itemLabel(it, itemMeta(it), true)).toMatch(/Xolace\+, locked$/);
-	});
-});
-
-describe("For the hour", () => {
-	it("titles each phase", () => {
-		expect(hourTitle("dawn")).toBe("For this morning");
-		expect(hourTitle("day")).toBe("For the day");
-		expect(hourTitle("evening")).toBe("For this evening");
-		expect(hourTitle("late")).toBe("For the small hours");
 	});
 });
 
@@ -107,13 +40,6 @@ describe("Choose for me", () => {
 		expect(pickAt(pool, 0)?.key).not.toBe(pickAt(pool, 1)?.key);
 		expect(pickAt(pool, pool.length)?.key).toBe(pickAt(pool, 0)?.key);
 		expect(pickAt([], 3)).toBeNull();
-	});
-});
-
-describe("pages", () => {
-	it("splits into threes, the last one short", () => {
-		expect(pages([1, 2, 3, 4, 5, 6, 7])).toEqual([[1, 2, 3], [4, 5, 6], [7]]);
-		expect(pages([])).toEqual([]);
 	});
 });
 

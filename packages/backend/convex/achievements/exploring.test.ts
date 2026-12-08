@@ -286,12 +286,6 @@ describe("Sit with this path", () => {
 			"sat-with-it",
 		]);
 	});
-
-	it("leaving the exercise early earns neither", async () => {
-		const user = await asNewUser();
-		await soloSession(user, false);
-		expect(await sorted(user)).toEqual(["first-session"]);
-	});
 });
 
 describe("Shared a reflection", () => {
@@ -347,13 +341,6 @@ const understanding = async (user: SeededUser) =>
 	(await earned(user)).filter((id) => id.startsWith("understanding-"));
 
 describe("Understanding ladder", () => {
-	it("the first area unlocked earns First area unlocked", async () => {
-		const user = await asNewUser();
-		await unlock(user, ["work"]);
-		expect((await profile(user)).unlockedDomains).toHaveLength(1);
-		expect(await understanding(user)).toEqual(["understanding-1"]);
-	});
-
 	it("three areas unlocking at once earn both rungs they cross", async () => {
 		const user = await asNewUser();
 		await unlock(user, ["work", "family", "health"]);

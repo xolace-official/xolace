@@ -12,7 +12,7 @@ export type MicPhase = "idle" | "holding" | "cancel" | "lock" | "locked";
 export type MicRelease = "tap" | "keep" | "cancel" | "lock" | "stop";
 
 /** Translation from where the press began, in points. Up and right are `dy < 0` and `dx > 0`. */
-export const MIC_DRAG = {
+const MIC_DRAG = {
 	cancelArm: -40,
 	cancelDisarm: -28,
 	lockArm: 64,

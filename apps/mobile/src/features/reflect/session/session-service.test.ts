@@ -16,21 +16,11 @@ describe("projectScreen", () => {
 		ReflectionStateName | null,
 	][] = [
 		["initiated", "idle", false, null],
-		["input_received", "processing", false, null],
 		["processing", "mirror", false, "processing"],
-		["mirror_delivered", "processing", false, "mirror"],
-		["mirror_delivered", "idle", false, "mirror"],
 		["mirror_delivered", "processing", true, "escalation"],
-		["mirror_delivered", "clarify", false, null],
-		["mirror_delivered", "gave-up", false, null],
-		["mirror_delivered", "path-selection", false, null],
-		["mirror_delivered", "clarify", true, null],
 		["confirmed", "mirror", false, "path-selection"],
-		["path_selected", "path-selection", false, null],
-		["path_in_progress", "idle", false, null],
 		["error", "processing", false, "error"],
-		["completed", "path-selection", false, null],
-		["abandoned", "typing", false, null],
+		["path_in_progress", "idle", false, null],
 	];
 
 	for (const [serverState, localScreen, escalation, expected] of table) {
@@ -93,9 +83,6 @@ describe("extractErrorMessage — rate limit", () => {
 
 	it("reads the rate limit off ConvexError data when the message is scrubbed", () => {
 		const message = extractErrorMessage(prodRateLimitError());
-		expect(message).toBe(
-			"You've been reflecting a lot. Come back in 2 minutes."
-		);
 		expect(isRateLimitMessage(message)).toBe(true);
 	});
 

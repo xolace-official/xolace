@@ -57,7 +57,6 @@ export const XOLACER: ChatStatus = {
 	xolacerActive: true,
 	xolacerProfileComplete: true,
 };
-export const XOLACER_PAUSED: ChatStatus = { ...XOLACER, xolacerActive: false };
 export const XOLACER_UNPUBLISHED: ChatStatus = {
 	...XOLACER,
 	xolacerProfileComplete: false,

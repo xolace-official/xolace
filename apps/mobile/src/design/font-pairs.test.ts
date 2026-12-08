@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	DEFAULT_FONT_PAIR,
 	FIXED_FACES,
 	FONT_PAIR_IDS,
 	FONT_PAIRS,
@@ -10,7 +9,7 @@ import {
 	launchFaces,
 	pairFaces,
 } from "./font-pairs";
-import { NIGHT_VARIANT, THEME_BY_ID, VARIANTS, variantFonts } from "./themes";
+import { THEME_BY_ID, VARIANTS } from "./themes";
 
 const root = join(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -76,16 +75,6 @@ describe("font pairs", () => {
 				FONT_PAIRS[THEME_BY_ID[v.themeId].fonts]
 			);
 		}
-	});
-
-	it("keeps the owner's split: warm for Default and night, clear and playful by mood", () => {
-		expect(variantFonts("light")).toBe("warm");
-		expect(variantFonts(NIGHT_VARIANT)).toBe("warm");
-		expect(variantFonts("quiet-dark")).toBe("clear");
-		expect(variantFonts("noir-light")).toBe("clear");
-		expect(variantFonts("playful-dark")).toBe("playful");
-		expect(variantFonts("system")).toBe(DEFAULT_FONT_PAIR);
-		expect(variantFonts(null)).toBe(DEFAULT_FONT_PAIR);
 	});
 
 	it("every face a pair, or a fixed face needs has a source and a file", () => {

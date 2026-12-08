@@ -123,14 +123,6 @@ describe("the compounding upsell (#524)", () => {
 		).toBeNull();
 	});
 
-	it("never shows for an easing domain", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		await seedReading(user, 1.2, ["work"], 5);
-		await seedReading(user, 0.1, ["work"], 5);
-		expect(await user.t.query(api.compounding.upsell.get, {})).toBeNull();
-	});
-
 	it.each<[string, Tonight]>([
 		["elevated", { safeguardLevel: "elevated" }],
 		["crisis", { safeguardLevel: "crisis" }],

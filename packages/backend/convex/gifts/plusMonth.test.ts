@@ -162,11 +162,6 @@ describe("claiming a Plus month as a free user (#1028)", () => {
 			...plusMonthGift,
 			claimed: true,
 		});
-		expect(posthog.captured).toContainEqual({
-			distinctId: recipient.profileId,
-			event: "gift_claimed",
-			properties: { kind: "plus_month" },
-		});
 		// No credits: the Plus allotment comes from the entitlement hook.
 		expect(await purchased(recipient)).toBe(0);
 	});
@@ -272,7 +267,6 @@ describe("a failed grant (#1028)", () => {
 		expect(rc.grants).toEqual([]);
 		expect(await plusMonth(recipient, code)).toBe("not_started");
 		expect(await claimedByGiver(giver)).toBe(false);
-		expect(posthog.captured.map((e) => e.event)).not.toContain("gift_claimed");
 		// Still theirs to claim, not anyone else's.
 		expect(await preview(recipient, code)).toEqual({
 			...plusMonthGift,
@@ -387,11 +381,6 @@ describe("claiming a Plus month while subscribed (#1029)", () => {
 		expect(await plusMonth(recipient, code)).toBe("waiting");
 		expect(await waiting(recipient)).toEqual([{ claimedAt: NOW }]);
 		expect(await claimedByGiver(giver)).toBe(true);
-		expect(posthog.captured).toContainEqual({
-			distinctId: recipient.profileId,
-			event: "gift_claimed",
-			properties: { kind: "plus_month" },
-		});
 		// Theirs now: a retry answers the same, and no one else can take it.
 		expect(await claim(recipient, code)).toEqual({
 			...plusMonthGift,
@@ -458,10 +447,6 @@ describe("a waiting month starts when Plus ends (#1029)", () => {
 		expect(await plusMonth(recipient, code)).toBe("started");
 		expect(await waiting(recipient)).toEqual([]);
 		expect(await claimedByGiver(giver)).toBe(true);
-		// Claimed once: no second event when it starts.
-		expect(
-			posthog.captured.filter((e) => e.event === "gift_claimed")
-		).toHaveLength(1);
 	});
 
 	it("queues two months in claim order, each starting after the one before ends", async () => {

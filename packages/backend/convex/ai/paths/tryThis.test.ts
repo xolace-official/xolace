@@ -6,14 +6,25 @@ import { withhold } from "./history";
 import { isTryThis, TRY_THIS } from "./tryThis";
 
 /**
- * Curation limits (#567, #571): what each try-this entry may never be.
- * Failure modes: an entry missing from the catalog or duplicated; an emotion
- * outside the Understanding's words (a silent never-match); wording that
- * slips into medication, diet, a specific person, crisis help or a cost;
- * a card title or step too long to read at a glance.
+ * Safety wording (#567): a try-this card may never point at medication, diet,
+ * crisis help, cost or quitting, and an emotion outside the Understanding's
+ * words would silently never match.
  */
 const FORBIDDEN =
 	/\b(medication|medicine|pills?|doctor|gp|therap(y|ist)|diagnos\w*|crisis|helpline|hotline|emergency|call|phone (him|her|them)|text (him|her|them)|alcohol|drink|caffeine|coffee|diet|eat|meal|buy|pay|subscribe|quit)\b/i;
+
+describe("try-this catalog safety wording (#567)", () => {
+	it("keeps every entry off forbidden wording and inside the emotion words", () => {
+		for (const t of TRY_THIS) {
+			expect(t.title).not.toMatch(FORBIDDEN);
+			expect(t.detail).not.toMatch(FORBIDDEN);
+			expect(t.humanContact).toBe(false);
+			for (const e of t.emotions) {
+				expect(PRIMARY_EMOTIONS).toContain(e);
+			}
+		}
+	});
+});
 
 describe("try-this catalog (#571)", () => {
 	it("ships all 34 researched entries, once each, in the catalog", () => {

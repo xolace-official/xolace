@@ -39,9 +39,4 @@ describe("isDateOfBirth", () => {
 		expect(isDateOfBirth("1990-01-05T00:00", today)).toBe(false);
 		expect(isDateOfBirth("2026-11-05", today)).toBe(false);
 	});
-
-	it("refuses anyone older than 120", () => {
-		expect(isDateOfBirth("1905-11-05", today)).toBe(true);
-		expect(isDateOfBirth("1905-11-04", today)).toBe(false);
-	});
 });

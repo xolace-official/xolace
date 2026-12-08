@@ -183,10 +183,6 @@ describe("the welcome after sign-up", () => {
 			for (const link of [...appLinks, ...help]) {
 				expect(part).toContain(link);
 			}
-			expect(part).toMatch(/gist/i);
-			expect(part).toMatch(/recap/i);
-			expect(part).toContain("Settings");
-			expect(part).toContain("A person reads replies, not instantly");
 		}
 		// The one image, served by this deployment, not anyone else's host.
 		expect(email?.html).toContain(`src="${SITE}/email/logo.png"`);

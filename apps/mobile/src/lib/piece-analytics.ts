@@ -132,7 +132,7 @@ type ShortBy = "up_to_100" | "up_to_300" | "more";
 const SHORT_SMALL = 100;
 const SHORT_MEDIUM = 300;
 
-export function shortByOf(missing: number): ShortBy {
+function shortByOf(missing: number): ShortBy {
 	if (missing <= SHORT_SMALL) {
 		return "up_to_100";
 	}
@@ -140,7 +140,7 @@ export function shortByOf(missing: number): ShortBy {
 }
 
 /** A piece's origin as the server stores it, as the events name it. */
-export const originOf = (
+const originOf = (
 	origin: "make" | "kindling" | undefined
 ): PieceOrigin | undefined => (origin === "make" ? "make_tab" : origin);
 

@@ -71,7 +71,7 @@ export function actionOf(resource: Resource): LineView["action"] {
 
 const HOST = /^[a-z]+:\/\/(?:www\.)?([^/]+)/i;
 
-export function hostOf(url: string): string {
+function hostOf(url: string): string {
 	return url.match(HOST)?.[1] ?? url;
 }
 

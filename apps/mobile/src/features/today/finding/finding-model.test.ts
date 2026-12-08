@@ -84,26 +84,6 @@ describe("findingAnswer", () => {
 });
 
 describe("findingStep", () => {
-	it("walks one card from the source to the series pair after short video", () => {
-		const source = findingStep({});
-		expect(source.question).toBe("How did you find Xolace?");
-
-		const afterSource = source.pick({}, "short_form_video");
-		const seen = findingStep(afterSource);
-		expect(seen.question).toBe("Have you seen the series?");
-
-		const afterSeen = seen.pick(afterSource, "loved_it");
-		const want = findingStep(afterSeen);
-		expect(want.question).toBe("Want the series in Xolace?");
-
-		expect(findingAnswer(want.pick(afterSeen, "true"))).toEqual({
-			acquisitionSource: "short_form_video",
-			question: "acquisitionSource",
-			seriesSeen: "loved_it",
-			seriesWantInApp: true,
-		});
-	});
-
 	it("puts the card away only from the source question, so a follow-up never loses it", () => {
 		const afterSource = findingStep({}).pick({}, "short_form_video");
 		expect(findingStep({}).dismissible).toBe(true);

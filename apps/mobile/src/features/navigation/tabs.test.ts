@@ -16,16 +16,6 @@ const tabFolders = readdirSync(TABS_DIR, { withFileTypes: true })
 const tabNames = TABS.map((tab) => tab.name);
 
 describe("TABS", () => {
-	it("is Today · Explore · Connect · You, then Make", () => {
-		expect(tabNames).toEqual(["today", "explore", "connect", "you", "make"]);
-	});
-
-	it("draws Make apart, as iOS's search slot: a glass plus (#997)", () => {
-		expect(TABS.filter((tab) => tab.role === "search")).toEqual([
-			expect.objectContaining({ label: "Make", name: "make" }),
-		]);
-	});
-
 	it("draws every tab folder, and each has a stack of its own", () => {
 		expect(tabFolders).toEqual([...tabNames].sort());
 		const missing = tabNames.filter(

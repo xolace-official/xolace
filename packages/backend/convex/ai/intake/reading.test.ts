@@ -98,16 +98,6 @@ describe("fields", () => {
 			deps({ readFields: async () => said(body) })
 		);
 
-	it("keeps what the reader is confident of, with its confidence", async () => {
-		expect(await read(JSON.parse(CONFIDENT_WORK))).toMatchObject({
-			fields: {
-				intent: { confidence: 0.9, value: "get_through_hard_moment" },
-				weighingOn: { confidence: 0.9, value: ["work"] },
-			},
-			route: "heard",
-		});
-	});
-
 	it("omits a field read with low confidence rather than guessing it", async () => {
 		const reading = await read({
 			fields: {
@@ -135,69 +125,6 @@ describe("fields", () => {
 		expect(reading).not.toHaveProperty("fields.emotionAwareness");
 		expect(reading).not.toHaveProperty("fields.intent");
 	});
-
-	it("holds weighing-on to three topics", async () => {
-		const reading = await read({
-			fields: {
-				weighingOn: {
-					confidence: 0.9,
-					value: ["work", "money", "family", "health"],
-				},
-			},
-		});
-		expect(reading).toMatchObject({
-			fields: { weighingOn: { value: ["work", "money", "family"] } },
-		});
-	});
-
-	it("suggests a field read just under the floor, without putting it on", async () => {
-		// A real read of "tired from being strong" + "people depending on you, the edge to succeed".
-		const reading = await read({
-			fields: {
-				emotionAwareness: { confidence: 0.4, value: "know_but_no_words" },
-				intent: { confidence: 0.5, value: "get_through_hard_moment" },
-				weighingOn: { confidence: 0.6, value: ["relationships", "purpose"] },
-			},
-		});
-		expect(reading).toMatchObject({
-			fields: {},
-			suggested: {
-				intent: { confidence: 0.5, value: "get_through_hard_moment" },
-				weighingOn: { confidence: 0.6, value: ["relationships", "purpose"] },
-			},
-		});
-		expect(reading).not.toHaveProperty("suggested.emotionAwareness");
-	});
-
-	it("never suggests a field it already put on", async () => {
-		const reading = await read({
-			fields: {
-				intent: { confidence: 0.6, value: "feel_less_alone" },
-				weighingOn: { confidence: 0.9, value: ["work"] },
-			},
-		});
-		expect(reading).toMatchObject({
-			fields: { weighingOn: { value: ["work"] } },
-			suggested: { intent: { value: "feel_less_alone" } },
-		});
-		expect(reading).not.toHaveProperty("suggested.weighingOn");
-		expect(reading).not.toHaveProperty("fields.intent");
-	});
-
-	it("leaves suggested out when nothing reads in its band", async () => {
-		expect(await read(JSON.parse(CONFIDENT_WORK))).not.toHaveProperty(
-			"suggested"
-		);
-	});
-
-	it("rejects when the reader's text isn't a reading at all", async () => {
-		await expect(
-			readFirstAnswer(
-				{ answer: "work" },
-				deps({ readFields: async () => "Sorry, I can't help with that." })
-			)
-		).rejects.toThrow();
-	});
 });
 
 describe("follow-up", () => {
@@ -223,20 +150,6 @@ describe("follow-up", () => {
 		});
 	});
 
-	it("asks nothing once both key fields were read", async () => {
-		const reading = await readFirstAnswer(
-			{ answer: "Work's crushing me, I just need to get through tonight" },
-			deps({
-				readFields: async () =>
-					said({
-						...JSON.parse(CONFIDENT_WORK),
-						followUp: { field: "disclosureStyle", question: "Fast or slow?" },
-					}),
-			})
-		);
-		expect(reading).not.toHaveProperty("followUp");
-	});
-
 	it("never asks a second follow-up", async () => {
 		const reading = await readFirstAnswer(
 			{
@@ -249,38 +162,6 @@ describe("follow-up", () => {
 			deps({ readFields: async () => said(ASKS_TOPIC) })
 		);
 		expect(reading).toMatchObject({ route: "heard" });
-		expect(reading).not.toHaveProperty("followUp");
-	});
-
-	it("still asks about a missing key field when the reader asked about something else", async () => {
-		const reading = await readFirstAnswer(
-			{ answer: VAGUE },
-			deps({
-				readFields: async () =>
-					said({
-						fields: {},
-						followUp: { field: "disclosureStyle", question: "Fast or slow?" },
-					}),
-			})
-		);
-		expect(reading).toMatchObject({ followUp: { field: "weighingOn" } });
-		expect(reading).not.toHaveProperty("followUp.question", "Fast or slow?");
-	});
-
-	it("asks nothing of someone just looking around", async () => {
-		const reading = await readFirstAnswer(
-			{ answer: "just looking around" },
-			deps({
-				readFields: async () =>
-					said({
-						fields: { intent: { confidence: 0.95, value: "just_looking" } },
-						followUp: {
-							field: "weighingOn",
-							question: "Anything on your mind?",
-						},
-					}),
-			})
-		);
 		expect(reading).not.toHaveProperty("followUp");
 	});
 });

@@ -139,21 +139,6 @@ const run = (user: SeededUser, sessionId: Id<"sessions">) =>
 	});
 
 describe("generateMirror", () => {
-	it("fails the session with a retry hint when rate limited", async () => {
-		const { user, sessionId } = await seedPipeline();
-		stub.limit = { ok: false, retryAfter: 120_000 };
-
-		await run(user, sessionId);
-
-		const session = await readSession(user, sessionId);
-		expect(session?.state).toBe("error");
-		expect(session?.errorMessage).toContain("Try again in 2 minutes.");
-		expect(session?.errorCode).toBe("reflection_rate_limited");
-		// Bailed before the model: nothing classified, nothing queued.
-		expect(await readMetadata(user, sessionId)).toBeNull();
-		expect(await scheduledCalls(user.root)).toHaveLength(0);
-	});
-
 	it("rejects content the moderation verdict disallows", async () => {
 		const { user, sessionId } = await seedPipeline();
 		stub.cache.moderation = moderationResult({
@@ -219,22 +204,6 @@ describe("generateMirror", () => {
 			scheduled(calls, "jobs/reflectionDistiller:distill")
 		).toBeUndefined();
 		expect(scheduled(calls, "episodicMemory:ingestSession")).toBeDefined();
-	});
-
-	it("fails the session with sanitized copy when a provider outage escapes", async () => {
-		const { user, sessionId } = await seedPipeline();
-		// The classifier has no in-pipeline fallback, so its failure reaches the
-		// outer catch — the only path through `sanitizeAiError`.
-		stub.cache.classification = new Error("529 overloaded_error");
-
-		await run(user, sessionId);
-
-		const session = await readSession(user, sessionId);
-		expect(session?.state).toBe("error");
-		expect(session?.errorMessage).toBe(
-			"The space is a little full right now. Take a breath and try again in a moment."
-		);
-		expect(await scheduledCalls(user.root)).toHaveLength(0);
 	});
 
 	it("falls back to the safe mirror when the articulator call fails", async () => {

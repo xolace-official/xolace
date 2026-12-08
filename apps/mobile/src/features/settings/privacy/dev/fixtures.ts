@@ -20,7 +20,7 @@ export const PRIVACY_ACTIONS: Privacy["actions"] = {
 type State = Privacy["state"];
 
 export const PAST_6_MONTHS: PastRetention = { capped: false, count: 17 };
-export const PAST_1_YEAR: PastRetention = { capped: false, count: 8 };
+const PAST_1_YEAR: PastRetention = { capped: false, count: 8 };
 export const PAST_CAPPED: PastRetention = { capped: true, count: 100 };
 
 export const PRIVACY_TOP: State = {

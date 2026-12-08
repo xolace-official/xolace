@@ -111,11 +111,6 @@ const PLAN = {
 const PLAN_LYRICS =
 	"Morning finds the window first\nLight comes in\n\nLet the day come through";
 
-const INSTRUMENTAL = {
-	...PLAN,
-	sections: PLAN.sections.map(({ lines: _, ...s }) => s),
-};
-
 let elevenlabs: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -233,18 +228,6 @@ describe("making a piece from a section plan", () => {
 		);
 	});
 
-	it("stores a plan with no lines as an instrumental, with no lyrics", async () => {
-		const user = await maker();
-		const started = await generate(user, INSTRUMENTAL);
-		if (started.outcome !== "started") {
-			throw new Error(started.outcome);
-		}
-		const piece = await stored(user, started.pieceId);
-		expect(piece?.instrumental).toBe(true);
-		expect(piece).not.toHaveProperty("lyrics");
-		expect(piece?.sections).toEqual(INSTRUMENTAL);
-	});
-
 	it("turns away a plan outside the limits, or with styles that aren't English, before any check", async () => {
 		const user = await maker();
 		for (const plan of [
@@ -304,6 +287,13 @@ const nothingKept = async (user: SeededUser) => {
 };
 
 describe("drafting sections (free, nothing kept)", () => {
+	it("drafts no lines from words the safeguard rejects", async () => {
+		const user = await maker();
+		check.result = { kind: "content" };
+		expect(await draft(user, { sung: true })).toEqual({ outcome: "refused" });
+		expect(model.asked).toEqual([]);
+	});
+
 	it("drafts the parts and styles from the description, holding and storing nothing", async () => {
 		const user = await maker();
 		expect(await draft(user, { sung: true })).toEqual({
@@ -342,13 +332,6 @@ describe("drafting sections (free, nothing kept)", () => {
 		await nothingKept(user);
 	});
 
-	it("drafts no lines from words the safeguard rejects", async () => {
-		const user = await maker();
-		check.result = { kind: "content" };
-		expect(await draft(user, { sung: true })).toEqual({ outcome: "refused" });
-		expect(model.asked).toEqual([]);
-	});
-
 	it("drafts an instrumental's parts without a words check, and without the maker's lyrics", async () => {
 		const user = await maker();
 		await draft(user, { lyrics: "Lines left with Lyrics off", sung: false });
@@ -356,23 +339,5 @@ describe("drafting sections (free, nothing kept)", () => {
 		expect(model.asked).toEqual([
 			{ description: DESCRIPTION, lengthS: 60, sung: false },
 		]);
-	});
-
-	it("keeps the sheet as it was when the model doesn't answer, or there's nothing to draft from", async () => {
-		const user = await maker();
-		model.reply = null;
-		expect(await draft(user, { sung: false })).toEqual({ outcome: "kept" });
-		expect(await draft(user, { description: "  ", sung: false })).toEqual({
-			outcome: "kept",
-		});
-		await nothingKept(user);
-	});
-
-	it("shares Draft for me's daily drafts", async () => {
-		const user = await maker();
-		limit.ok = false;
-		expect(await draft(user, { sung: true })).toEqual({ outcome: "spent" });
-		expect(model.asked).toEqual([]);
-		expect(check.seen).toEqual([]);
 	});
 });

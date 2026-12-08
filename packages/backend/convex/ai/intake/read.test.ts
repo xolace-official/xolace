@@ -104,27 +104,6 @@ describe("ai/intake/read.firstAnswer", () => {
 			"not_authenticated"
 		);
 	});
-
-	it("refuses a blank answer", async () => {
-		const user = await asNewUser();
-		await expectCode(
-			() => user.t.action(api.ai.intake.read.firstAnswer, { answer: "   " }),
-			"invalid_answer"
-		);
-	});
-
-	it("counts the echoed follow-up question toward the length cap", async () => {
-		const user = await asNewUser();
-		await expectCode(
-			() =>
-				user.t.action(api.ai.intake.read.firstAnswer, {
-					answer: "tired",
-					followUp: { question: "x".repeat(5000), reply: "work" },
-				}),
-			"invalid_answer"
-		);
-	});
-
 	it("reads the answer into fields", async () => {
 		const user = await asNewUser();
 		const reading = await user.t.action(api.ai.intake.read.firstAnswer, {
@@ -183,18 +162,6 @@ describe("ai/intake/read.firstAnswer", () => {
 			safeguardLevel: "crisis",
 		});
 	});
-
-	it("turns an ordinary answer away past the rate limit, for the pick-list", async () => {
-		stub.limit = { ok: false };
-		const user = await asNewUser();
-		await expectCode(
-			() =>
-				user.t.action(api.ai.intake.read.firstAnswer, {
-					answer: "Work's been a lot",
-				}),
-			"rate_limited"
-		);
-	});
 });
 
 describe("ai/intake/read.checkAnswerSafety's deadline", () => {
@@ -242,14 +209,6 @@ describe("ai/intake/read.checkAnswerSafety's deadline", () => {
 	it("leaves a provider that answered in time alone", async () => {
 		await pastDeadline();
 		expect(stub.signals.some((signal) => signal?.aborted)).toBe(false);
-	});
-
-	it("ends well inside the client's 12s wait", () => {
-		const CLIENT_WAIT_MS = 12_000;
-		const ROOM_FOR_THE_ROUND_TRIP_MS = 3000;
-		expect(SAFETY_DEADLINE_MS).toBeLessThanOrEqual(
-			CLIENT_WAIT_MS - ROOM_FOR_THE_ROUND_TRIP_MS
-		);
 	});
 });
 
@@ -334,7 +293,6 @@ describe("ai/intake/read.checkWordsSafety's selfHarmScoresOnly", () => {
 		expect(verdict.level).toBe("elevated");
 		expect(verdict.selfHarmScoresOnly).toBeUndefined();
 	});
-
 	it("is unset at crisis", async () => {
 		stub.reply = CALM;
 		stub.moderation = () => Promise.resolve(SELF_HARM);

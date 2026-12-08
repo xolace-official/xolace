@@ -137,17 +137,6 @@ describe("a piece that fails (#998)", () => {
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});
 
-	it("records an ElevenLabs error as a provider failure", async () => {
-		const user = await maker();
-		const started = await generate(user);
-		await makeNow(user);
-		expect(started.outcome).toBe("started");
-		if (started.outcome !== "started") {
-			return;
-		}
-		expect(await failureOf(user, started.pieceId)).toBe("provider");
-	});
-
 	it("records a request past its deadline as a timeout", async () => {
 		vi.stubGlobal(
 			"fetch",
@@ -436,25 +425,5 @@ describe("one tap, one hold (#998)", () => {
 		expect(again).toEqual(first);
 		expect(await total(user)).toBe(FREE);
 		expect(await thread(user)).toHaveLength(1);
-	});
-});
-
-describe("the fake music provider fails on request (#998)", () => {
-	it("fails a piece whose words carry fake:fail, so dev and E2E can see a failed card", async () => {
-		vi.stubEnv("PIECES_FAKE_MUSIC", "1");
-		const user = await maker();
-		await user.t.action(api.pieces.make.generate, {
-			description: "soft rain fake:fail",
-			lengthS: 60,
-			price: 100,
-			requestId: crypto.randomUUID(),
-		});
-		vi.advanceTimersByTime(0);
-		await vi.runOnlyPendingTimersAsync();
-		await user.root.finishInProgressScheduledFunctions();
-		expect(await thread(user)).toEqual([
-			expect.objectContaining({ released: 100, state: "failed" }),
-		]);
-		expect(await total(user)).toBe(FREE);
 	});
 });

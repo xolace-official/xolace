@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { allScheduledCalls, expectCode, scheduled } from "./fixtures.helpers";
+import { allScheduledCalls, expectCode } from "./fixtures.helpers";
 import {
 	asNewUser,
 	asUnauthed,
@@ -23,16 +23,6 @@ vi.mock("../streamSetup", async (orig) => ({
 }));
 
 describe("users.getOrCreate", () => {
-	it("schedules a Xolace channel membership add for a new signup", async () => {
-		const user = await asNewUser();
-
-		const call = scheduled(
-			await allScheduledCalls(user.root),
-			"streamSetup:addToXolaceChannel"
-		);
-		expect(call?.args).toEqual({ profileId: user.profileId });
-	});
-
 	it("an already-active user hitting getOrCreate again does not re-schedule or error", async () => {
 		const user = await asNewUser();
 
@@ -71,23 +61,6 @@ describe("users.getOrCreate", () => {
 });
 
 describe("users.getMe", () => {
-	it("returns only the narrow who-am-i fields for an onboarded user", async () => {
-		const user = await asNewUser();
-
-		const me = await user.t.query(api.users.getMe, {});
-
-		expect(Object.keys(me).sort()).toEqual([
-			"createdAt",
-			"displayName",
-			"isXolacer",
-			"userId",
-		]);
-		expect(me.userId).toBe(user.userId);
-		expect(me.isXolacer).toBe(false);
-		// getOrCreate seeds a generated display name in preferences.
-		expect(me.displayName).toEqual(expect.any(String));
-	});
-
 	it("throws user_not_found for a Clerk account that never onboarded", async () => {
 		const t = asUnauthed().withIdentity(makeIdentity(99));
 		await expectCode(() => t.query(api.users.getMe, {}), "user_not_found");

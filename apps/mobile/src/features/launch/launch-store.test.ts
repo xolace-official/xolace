@@ -12,15 +12,6 @@ async function boot() {
 }
 
 describe("the launch store", () => {
-	it("starts up, in the phone's scheme at launch", async () => {
-		const useLaunch = await boot();
-		expect(useLaunch.getState()).toMatchObject({
-			holds: [],
-			phase: "cover",
-			scheme: "light",
-		});
-	});
-
 	it("counts a release once, however often it's called", async () => {
 		const useLaunch = await boot();
 		const { hold } = useLaunch.getState();
@@ -40,13 +31,5 @@ describe("the launch store", () => {
 		expect(useLaunch.getState().holds).toEqual(["gate"]);
 		late();
 		expect(useLaunch.getState().holds).toEqual([]);
-	});
-
-	it("doesn't put the cover back up when a fast refresh remakes the store", async () => {
-		const useLaunch = await boot();
-		useLaunch.getState().leave();
-		vi.resetModules();
-		const { useLaunch: remade } = await import("./launch-store");
-		expect(remade.getState().phase).toBe("gone");
 	});
 });

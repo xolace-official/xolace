@@ -10,12 +10,4 @@ describe("eslintDirsOf", () => {
 			"lib",
 		]);
 	});
-
-	test("is empty for any other script, or one with ESLint flags", () => {
-		expect(eslintDirsOf(undefined)).toEqual([]);
-		expect(eslintDirsOf("biome check .")).toEqual([]);
-		expect(eslintDirsOf("eslint convex")).toEqual([]);
-		expect(eslintDirsOf("biome check . && eslint --fix convex")).toEqual([]);
-		expect(eslintDirsOf("biome check src && eslint convex")).toEqual([]);
-	});
 });

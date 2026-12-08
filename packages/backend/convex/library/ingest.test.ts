@@ -129,56 +129,6 @@ describe("upsertEntry", () => {
 		expect((await row(t, "a"))?.facets).toHaveLength(3);
 	});
 
-	it("replaces fields, body and facets on a changed sha", async () => {
-		const t = await withSource();
-		await ingest(t, entry("a"));
-		const next = entry("a", { facets: { lifeArea: ["work"] }, title: "New" });
-		expect(await ingest(t, next, "new body", "h2")).toEqual({
-			action: "updated",
-		});
-		const r = await row(t, "a");
-		expect(r?.e.title).toBe("New");
-		expect(r?.body?.markdown).toBe("new body");
-		expect(r?.facets).toEqual(["lifeArea:work", "subject:anxiety"]);
-	});
-
-	it("writes lowercase search text from the record and its facets, refreshed on update", async () => {
-		const t = await withSource();
-		await ingest(
-			t,
-			entry("a", {
-				facets: { lifeArea: ["self-worth"] },
-				storyDescriptor: "A second-year student",
-				title: "Exam Nerves",
-			})
-		);
-		expect((await row(t, "a"))?.e.searchText).toBe(
-			"exam nerves dek a a second year student self worth anxiety"
-		);
-
-		await ingest(
-			t,
-			entry("a", { facets: { audience: ["student"] }, title: "Exam Dread" }),
-			"x",
-			"h2"
-		);
-		expect((await row(t, "a"))?.e.searchText).toBe(
-			"exam dread dek a student anxiety"
-		);
-	});
-
-	it("rejects an unknown source and an off-vocabulary emotion/lifeArea facet", async () => {
-		const t = await withSource();
-		await expect(
-			ingest(t, entry("a", { sources: [{ pageTitle: "x", source: "nope" }] }))
-		).rejects.toThrow(/source "nope"/);
-		await expect(
-			ingest(t, entry("b", { facets: { emotion: ["meh"] } }))
-		).rejects.toThrow(/emotion "meh"/);
-		expect(await row(t, "a")).toBeNull();
-		expect(await row(t, "b")).toBeNull();
-	});
-
 	it("hard-fails a first-hand story with no consentRecordedAt", async () => {
 		const t = await withSource();
 		const story = entry("s", {

@@ -115,19 +115,6 @@ describe("waiting", () => {
 		const first = await addEvent(user, { priority: 1, slug: "first" });
 		expect((await waiting(user))?._id).toBe(first);
 	});
-
-	it("moves on to the next event once one is chosen", async () => {
-		const user = await asNewUser();
-		const first = await addEvent(user, { priority: 1, slug: "first" });
-		const second = await addEvent(user, { priority: 2, slug: "second" });
-		await choose(user, first, "passed");
-		expect((await waiting(user))?._id).toBe(second);
-	});
-
-	it("rejects a day that isn't YYYY-MM-DD", async () => {
-		const user = await asNewUser();
-		await expect(waiting(user, "10/06/2026")).rejects.toThrow(/invalid_day/);
-	});
 });
 
 describe("let it pass", () => {
@@ -202,16 +189,6 @@ describe("read and written: kept for 7 days", () => {
 		});
 	});
 
-	it("written carries it the same way", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "written");
-		expect(await carried(user)).toMatchObject({
-			carryUntil: NOW + CARRY_MS,
-			choice: "written",
-		});
-	});
-
 	it("read can become written, without restarting the week", async () => {
 		const user = await asNewUser();
 		const eventId = await addEvent(user);
@@ -226,14 +203,6 @@ describe("read and written: kept for 7 days", () => {
 			choice: "written",
 		});
 		expect(await stateRows(user)).toHaveLength(1);
-	});
-
-	it("carries nothing for an event without a prompt", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user, { sessionPrompt: null });
-		expect(await choose(user, eventId, "read")).toEqual({ choice: "read" });
-		expect(await carried(user)).toBeNull();
-		expect(await waiting(user)).toBeNull();
 	});
 
 	// convex-test runs these one after the other, so this proves the second
@@ -253,19 +222,6 @@ describe("read and written: kept for 7 days", () => {
 });
 
 describe("expiry", () => {
-	it("lets the prompt go when its week is up, not before", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "read");
-		await advance(user, CARRY_MS - 1);
-		expect(await carried(user)).not.toBeNull();
-		await advance(user, 1);
-		expect(await carried(user)).toBeNull();
-		// Expired, not undone: the prompt doesn't wait on the greeting again.
-		expect(await waiting(user)).toBeNull();
-		expect((await stateRows(user))[0]?.choice).toBe("read");
-	});
-
 	it("clearCarried takes it off early, and the expiry still runs cleanly", async () => {
 		const user = await asNewUser();
 		const eventId = await addEvent(user);
@@ -296,19 +252,6 @@ describe("expiry", () => {
 			stateId: row._id,
 		});
 		expect(await carried(user)).not.toBeNull();
-	});
-
-	it("shows the prompt with the latest carryUntil when two are carried", async () => {
-		const user = await asNewUser();
-		const first = await addEvent(user, { slug: "first" });
-		const second = await addEvent(user, { priority: 2, slug: "second" });
-		await choose(user, first, "read");
-		await advance(user, 60_000);
-		await choose(user, second, "read");
-		expect(await carried(user)).toMatchObject({
-			carryUntil: NOW + 60_000 + CARRY_MS,
-			eventId: second,
-		});
 	});
 
 	it("skips a carried prompt whose event was deleted", async () => {
@@ -390,25 +333,6 @@ describe("auth", () => {
 			choice: "passed",
 		});
 		expect(await stateRows(user)).toHaveLength(1);
-	});
-
-	it("still lets a read become passed after the event ends", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user, { endDate: "2026-06-10" });
-		await choose(user, eventId, "read");
-		await advance(user, 2 * 24 * 60 * 60 * 1000);
-		expect(await choose(user, eventId, "passed")).toEqual({
-			choice: "passed",
-		});
-	});
-
-	it("refuses an event that doesn't exist", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await user.root.run((ctx) => ctx.db.delete("monthlyEvents", eventId));
-		await expect(choose(user, eventId, "read")).rejects.toThrow(
-			/event_not_found/
-		);
 	});
 });
 

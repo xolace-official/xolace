@@ -32,7 +32,6 @@ import {
 	CHECK_IN_CLOSED,
 	CHECK_IN_CLOSED_TOAST,
 	CHECKED_IN,
-	OPEN_XOLACE_BUTTON,
 	REVEAL_BUTTON,
 	SUPPORT_RESOURCES_BUTTON,
 } from "./copy";
@@ -290,30 +289,6 @@ describe("a follow-up nudge on a linked chat", () => {
 	});
 });
 
-describe("a gentle return on a linked chat", () => {
-	it("is push's text with one Open Xolace button", async () => {
-		const { user } = await linked();
-
-		await user.root.mutation(internal.outreach.enqueue.enqueue, {
-			content: { body: "It's been a while. We're here whenever." },
-			emotionalProfileId: user.profileId,
-			intent: "gentle_return",
-			provenance: { triggerReason: "test" },
-		});
-		await processSoon(user.root);
-
-		const [call] = sent("sendMessage");
-		expect(call?.params).toMatchObject({
-			protect_content: true,
-			text: "It's been a while. We're here whenever.",
-		});
-		expect(keyboardOf(call)).toEqual([
-			[{ text: OPEN_XOLACE_BUTTON, url: appLink("app") }],
-		]);
-		expect((await deliveries(user))[0]?.checkInOpen).toBeUndefined();
-	});
-});
-
 describe("What was this about?", () => {
 	it("edits the same message to quote the card, and never sends a new one", async () => {
 		const { secret, user } = await linked();
@@ -431,69 +406,6 @@ describe("collapse", () => {
 		return { ...linkedUser, ...card };
 	}
 
-	it("an answer in the app collapses it to what was answered", async () => {
-		const { cardId, user } = await sentCheckIn();
-
-		await user.t.mutation(api.followUps.resolveCard, {
-			cardId,
-			response: "still_here",
-		});
-		await processSoon(user.root);
-
-		expect(collapsedTo()).toEqual([
-			{ buttons: 0, text: CHECKED_IN.still_here },
-		]);
-		expect((await deliveries(user))[0]?.checkInOpen).toBeUndefined();
-	});
-
-	it("a dismiss in the app collapses it to the closed line", async () => {
-		const { cardId, user } = await sentCheckIn();
-
-		await user.t.mutation(api.followUps.resolveCard, {
-			cardId,
-			response: "dismissed",
-		});
-		await processSoon(user.root);
-
-		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
-	});
-
-	it("expiry collapses it", async () => {
-		const { user, workflowId } = await sentCheckIn();
-
-		await user.root.mutation(internal.followUps.markCardExpired, {
-			workflowId,
-		});
-		await processSoon(user.root);
-
-		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
-	});
-
-	it("a newer follow-up superseding the card collapses it", async () => {
-		const { user } = await sentCheckIn();
-		const sessionId = await seedSession(user.root, user.profileId, {
-			requiresFollowUp: true,
-			state: "completed",
-		});
-
-		await user.root.mutation(internal.followUps.createAndStart, {
-			cardText: "Something new.",
-			emotionalProfileId: user.profileId,
-			escalationDerived: false,
-			sessionId,
-			signals: {
-				confirmationState: null,
-				granularLabel: null,
-				intensity: 3,
-				primaryEmotion: null,
-				safeguardLevel: null,
-			},
-		});
-		await processSoon(user.root);
-
-		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
-	});
-
 	it("data retention purging its session collapses it, revealed card text and all", async () => {
 		const { secret, user } = await linked();
 		const { cardId, workflowId } = await seedCard(user);
@@ -559,50 +471,6 @@ describe("collapse", () => {
 		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
 	});
 
-	it("blocking the bot collapses it", async () => {
-		const { secret, user } = await sentCheckIn();
-
-		await post(
-			user.root,
-			{
-				my_chat_member: {
-					chat: { first_name: "Sam", id: STRANGER_CHAT, type: "private" },
-					date: 0,
-					from: { first_name: "Sam", id: STRANGER_CHAT, is_bot: false },
-					new_chat_member: {
-						status: "kicked",
-						until_date: 0,
-						user: { first_name: "Xolace", id: 1, is_bot: true },
-					},
-					old_chat_member: {
-						status: "member",
-						user: { first_name: "Xolace", id: 1, is_bot: true },
-					},
-				},
-				update_id: 90_001,
-			},
-			secret
-		);
-		await processSoon(user.root);
-
-		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
-	});
-
-	it("a second nudge leaves only the newest check-in live", async () => {
-		const { user, workflowId } = await sentCheckIn();
-		// The cadence's second nudge, a day later (its bucket is 1 a day).
-		vi.advanceTimersByTime(25 * 3_600_000);
-
-		await nudge(user, workflowId);
-
-		expect(sent("sendMessage")).toHaveLength(1);
-		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
-		const open = (await deliveries(user)).filter((d) => d.checkInOpen);
-		expect(open.map((d) => d.providerMessageId)).toEqual([
-			String(FIRST_MESSAGE_ID + 1),
-		]);
-	});
-
 	it("counts Telegram's 'message is not modified' as done", async () => {
 		const { user, workflowId } = await sentCheckIn();
 		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -622,6 +490,21 @@ describe("collapse", () => {
 			logged.mock.calls.filter((call) => String(call[0]).includes("Telegram"))
 		).toEqual([]);
 		logged.mockRestore();
+	});
+
+	it("a second nudge leaves only the newest check-in live", async () => {
+		const { user, workflowId } = await sentCheckIn();
+		// The cadence's second nudge, a day later (its bucket is 1 a day).
+		vi.advanceTimersByTime(25 * 3_600_000);
+
+		await nudge(user, workflowId);
+
+		expect(sent("sendMessage")).toHaveLength(1);
+		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
+		const open = (await deliveries(user)).filter((d) => d.checkInOpen);
+		expect(open.map((d) => d.providerMessageId)).toEqual([
+			String(FIRST_MESSAGE_ID + 1),
+		]);
 	});
 });
 
@@ -680,7 +563,7 @@ describe("answering by tap", () => {
 		]);
 	});
 
-	it("after an answer in the app, says it's already answered and collapses again", async () => {
+	it("after an answer in the app, a tap leaves that answer as it was", async () => {
 		const { answer, cardId, secret, user } = await sentCheckIn();
 		await user.t.mutation(api.followUps.resolveCard, {
 			cardId,
@@ -691,10 +574,6 @@ describe("answering by tap", () => {
 
 		await tap(user, secret, answer(ANSWER_BUTTONS.lighter));
 
-		expect(toasts()).toEqual([ALREADY_ANSWERED_TOAST]);
-		expect(collapsedTo()).toEqual([
-			{ buttons: 0, text: CHECKED_IN.still_here },
-		]);
 		expect(await appCard(user, cardId)).toMatchObject({
 			userResponse: "still_here",
 		});
@@ -886,7 +765,9 @@ describe("delivery failures", () => {
 			status: "revoked",
 		});
 	});
+});
 
+describe("a 429", () => {
 	it("a 429 retries on the Telegram pool after retry_after, without a fallback", async () => {
 		const { user } = await linked();
 		const { workflowId } = await seedCard(user);

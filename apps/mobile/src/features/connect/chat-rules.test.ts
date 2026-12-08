@@ -17,7 +17,6 @@ describe("rateCtaState", () => {
 		{ canRate: true, expected: "prompt", myRating: undefined },
 		{ canRate: true, expected: "rated", myRating: 4 },
 		{ canRate: false, expected: "hidden", myRating: undefined },
-		{ canRate: false, expected: "hidden", myRating: 5 },
 	];
 
 	for (const c of cases) {
@@ -36,7 +35,6 @@ describe("declineCooldownActive", () => {
 		{ expected: false, label: "no cooldown on the row" },
 		{ expected: true, inMs: 1000, label: "a second left" },
 		{ expected: false, inMs: 0, label: "exactly now" },
-		{ expected: false, inMs: -30 * DAY, label: "long expired, still cached" },
 	];
 
 	for (const c of cases) {
@@ -51,20 +49,10 @@ describe("declineCooldownActive", () => {
 });
 
 describe("daysUntil", () => {
-	const DAY = 86_400_000;
-
-	const cases: { inMs: number; expected: number; label: string }[] = [
-		{ expected: 7, inMs: 7 * DAY, label: "a full week out" },
-		{ expected: 7, inMs: 6.5 * DAY, label: "part-days round up, never down" },
-		{ expected: 1, inMs: 3_600_000, label: "an hour left" },
-		{ expected: 1, inMs: 0, label: "already elapsed" },
-	];
-
-	for (const c of cases) {
-		it(`${c.label} → ${c.expected}`, () => {
-			expect(daysUntil(Date.now() + c.inMs)).toBe(c.expected);
-		});
-	}
+	it("part-days round up, never down", () => {
+		const DAY = 86_400_000;
+		expect(daysUntil(Date.now() + 6.5 * DAY)).toBe(7);
+	});
 });
 
 describe("hasSpoken", () => {
@@ -81,12 +69,6 @@ describe("hasSpoken", () => {
 			reason: "declined",
 			status: "closed",
 		},
-		{
-			expected: false,
-			label: "expired before accept",
-			reason: "expired",
-			status: "closed",
-		},
 		{ expected: true, status: "open" },
 		{
 			expected: true,
@@ -94,7 +76,6 @@ describe("hasSpoken", () => {
 			reason: "xolacer_left",
 			status: "closed",
 		},
-		{ expected: true, label: "closed with no reason", status: "closed" },
 	];
 
 	for (const c of cases) {

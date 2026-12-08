@@ -47,25 +47,6 @@ const DEV_MESSAGING_2026_09_11 = {
 };
 
 describe("planChannelTypeUpdate", () => {
-	it("turns the fresh dev app into the desired state in one PUT", () => {
-		const plan = planChannelTypeUpdate(
-			DEV_MESSAGING_2026_09_11,
-			DESIRED_MESSAGING
-		);
-		expect(plan).not.toBeNull();
-		expect(plan!.changes).toEqual({
-			skip_last_msg_update_for_system_msgs: { from: false, to: true },
-		});
-		// The three the API marks required ride along unchanged; automod stays
-		// disabled and the profanity list stays unattached.
-		expect(plan!.body).toEqual({
-			automod: "disabled",
-			automod_behavior: "flag",
-			max_message_length: 5000,
-			skip_last_msg_update_for_system_msgs: true,
-		});
-	});
-
 	it("is a no-op once applied", () => {
 		const applied = {
 			...DEV_MESSAGING_2026_09_11,

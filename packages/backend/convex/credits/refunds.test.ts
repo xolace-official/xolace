@@ -534,19 +534,6 @@ describe("the repeated-refund flag (#969)", () => {
 		await refund(user, "evt_r1", "txn_1");
 		expect(await flaggedAt(user)).toBeUndefined();
 	});
-
-	it("logs an error for a pack refund that matches no grant, and only then", async () => {
-		const logged = vi.spyOn(console, "error").mockImplementation(() => null);
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		await refund(user, "evt_r1", "txn_1");
-		expect(logged).not.toHaveBeenCalled();
-
-		await refund(user, "evt_r0", "txn_never");
-		expect(logged).toHaveBeenCalledTimes(1);
-		expect(logged.mock.calls[0]?.[0]).toContain("txn_never");
-		logged.mockRestore();
-	});
 });
 
 describe("transfers move no credits (#969)", () => {

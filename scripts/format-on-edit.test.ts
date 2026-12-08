@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { editedFile, withCwd } from "./format-on-edit";
+import { editedFile } from "./format-on-edit";
 
 describe("editedFile", () => {
 	test("reads tool_input.file_path", () => {
@@ -18,18 +18,5 @@ describe("editedFile", () => {
 		);
 		expect(editedFile("not json")).toBeUndefined();
 		expect(editedFile("null")).toBeUndefined();
-	});
-});
-
-describe("withCwd", () => {
-	test("replaces cwd and keeps the rest of the payload", () => {
-		const payload = JSON.stringify({
-			cwd: "/main",
-			tool_input: { file_path: "/main/.claude/worktrees/w/a.ts" },
-		});
-		expect(JSON.parse(withCwd(payload, "/main/.claude/worktrees/w"))).toEqual({
-			cwd: "/main/.claude/worktrees/w",
-			tool_input: { file_path: "/main/.claude/worktrees/w/a.ts" },
-		});
 	});
 });

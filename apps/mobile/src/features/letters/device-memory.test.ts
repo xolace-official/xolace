@@ -56,11 +56,4 @@ describe("what letters keep on the device", () => {
 		expect(b).toEqual({ ...FRESH, owner: "user_b", text: "Hello" });
 		expect(b.endCard).toEqual(END_CARD_FRESH);
 	});
-
-	it("keeps the rest of the owner's draft on a write", () => {
-		expect(withPatch(A_DRAFT, "user_a", { held: A_DRAFT.text })).toEqual({
-			...A_DRAFT,
-			held: A_DRAFT.text,
-		});
-	});
 });

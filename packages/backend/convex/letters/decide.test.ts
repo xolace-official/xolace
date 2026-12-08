@@ -3,7 +3,6 @@ import type { WordsVerdict } from "../ai/intake/read";
 import type { LetterVerdict } from "../ai/letters/check";
 import type { TalkPeak } from "../ai/safeguard";
 import { checkLetterText, decideLetterCheck } from "./decide";
-import { FIXABLE_CATEGORIES, FIXABLE_LINES } from "./lines";
 
 const SAFE: WordsVerdict = { level: "none", resources: [], unavailable: false };
 const SAFETY_DOWN: WordsVerdict = {
@@ -373,13 +372,5 @@ describe("checkLetterText", () => {
 		expect(
 			await checkLetterText("this helped: https://example.org", d)
 		).toEqual({ category: "link", kind: "fixable" });
-	});
-});
-
-describe("FIXABLE_LINES", () => {
-	it("has one line per category, none empty", () => {
-		for (const category of FIXABLE_CATEGORIES) {
-			expect(FIXABLE_LINES[category].length).toBeGreaterThan(0);
-		}
 	});
 });

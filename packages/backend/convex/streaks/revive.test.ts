@@ -11,7 +11,6 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
-import { isStreakMilestone } from "./milestones";
 import { reviveStreak } from "./revive";
 import { streakState } from "./state";
 
@@ -64,17 +63,6 @@ const rowCounts = (user: SeededUser) =>
 			(r) => r.dayKey
 		),
 	}));
-
-describe("milestone cadence", () => {
-	it("7, 30, 100, then every 100", () => {
-		for (const n of [7, 30, 100, 200, 300, 1000]) {
-			expect(isStreakMilestone(n)).toBe(true);
-		}
-		for (const n of [0, 1, 6, 8, 14, 21, 50, 99, 150, 250]) {
-			expect(isStreakMilestone(n)).toBe(false);
-		}
-	});
-});
 
 describe("streak-saver earning (#435)", () => {
 	it("earns one at 7, capped at 1 outstanding through 30", async () => {

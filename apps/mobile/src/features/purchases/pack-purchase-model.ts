@@ -18,7 +18,7 @@ export const PROCESSING_TIMEOUT_MS = 20_000;
  * again while it hasn't arrived. Four claims stay inside the server's burst
  * of 5 (`creditPackClaim`); past them RevenueCat's webhook still grants it.
  */
-export const CLAIM_SCHEDULE_MS = [0, 3000, 10_000, 30_000] as const;
+const CLAIM_SCHEDULE_MS = [0, 3000, 10_000, 30_000] as const;
 
 /** Milliseconds before the next claim once `made` have been made; null when done. */
 export const claimDelay = (made: number): number | null =>

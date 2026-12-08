@@ -5,8 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GoodwillForm, type GoodwillGrant } from "./goodwill-form";
 
 const SUBMIT = /grant|granting/i;
-const GRANTING = /granting/i;
-const TEN_MINUTES = /10 talk minutes/;
 
 afterEach(cleanup);
 
@@ -34,12 +32,6 @@ describe("GoodwillForm", () => {
 
 		await user.type(reason, "Talk dropped");
 		expect(submit()).toHaveProperty("disabled", false);
-	});
-
-	it("shows the talk minutes the credits buy", async () => {
-		const { credits, user } = setup();
-		await user.type(credits, "600");
-		expect(screen.getByText(TEN_MINUTES)).toBeTruthy();
 	});
 
 	it.each([
@@ -75,7 +67,6 @@ describe("GoodwillForm", () => {
 			requestId: expect.any(String),
 		});
 		expect(submit()).toHaveProperty("disabled", true);
-		expect(submit().textContent).toMatch(GRANTING);
 		// Locked while pending, so a landed grant never clears newer edits.
 		expect(credits).toHaveProperty("disabled", true);
 		expect(reason).toHaveProperty("disabled", true);

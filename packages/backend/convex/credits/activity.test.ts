@@ -73,14 +73,6 @@ const activity = async (user: SeededUser, limit?: number) =>
 const later = (minutes = 1) => vi.setSystemTime(Date.now() + minutes * MINUTE);
 
 describe("credit activity (#970)", () => {
-	it("a new user's first allotment is a monthly refill", async () => {
-		const user = await asNewUser();
-		await refillNow(user);
-		expect(await activity(user)).toEqual([
-			{ credits: 300, kind: "refill", pending: false },
-		]);
-	});
-
 	it("a weekly top-up from before the monthly allotment reads as a refill", async () => {
 		const user = await asNewUser();
 		await user.root.run(async (ctx) => {

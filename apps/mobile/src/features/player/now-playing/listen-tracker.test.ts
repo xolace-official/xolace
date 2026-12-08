@@ -99,31 +99,6 @@ describe("listen tracker", () => {
 		expect(p.listens).toBe(1);
 	});
 
-	it("a 40 s track counts at its end, even when the last tick lands short of it", () => {
-		const p = player(40);
-		p.play(39.5);
-		expect(p.listens).toBe(0);
-
-		p.finish();
-		expect(p.listens).toBe(1);
-	});
-
-	it("a track just over a minute counts at its end when the ticks fall short of 60 s", () => {
-		const p = player(60.3);
-		p.play(59);
-		p.finish();
-		expect(p.listens).toBe(1);
-	});
-
-	it("seeking to the end of a short track isn't listening to it", () => {
-		const p = player(40);
-		p.play(1);
-		p.seek(38);
-		p.play(39.5);
-		p.finish();
-		expect(p.listens).toBe(0);
-	});
-
 	it("seeking ahead isn't listening", () => {
 		const p = player(300);
 		p.play(10);

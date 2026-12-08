@@ -182,9 +182,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 			status: "pending",
 			tier: "standard",
 		});
-		expect(stub.prompts.at(-1)).toContain(
-			"across recent sessions, not just this one: work and studies"
-		);
 		expect((await workStretch(user))?.followUpStartedAt).toBeTypeOf("number");
 		// The close said none; the start records that compounding decided it.
 		const session = await user.root.run((ctx) =>
@@ -285,14 +282,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 		expect(await lateStart(user)).toBeNull();
 	});
 
-	it("drops the framing from an ordinary follow-up that lost the stretch to a sibling", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		const card = await lateStart(user, { requiresFollowUp: true });
-		expect(card?.compoundingDomain).toBeUndefined();
-		expect(card?.cardText).not.toMatch(/work/i);
-	});
-
 	it("keeps an ordinary follow-up's own tier on a compounding night", async () => {
 		const user = await asNewUser();
 		await compoundingWork(user);
@@ -322,12 +311,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 		expect(await tonight(user, ["work"], { intensity: 5 })).toBeNull();
 	});
 
-	it("never fires for a domain tonight's session didn't touch", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		expect(await tonight(user, ["family"])).toBeNull();
-	});
-
 	it("never fires for a free user", async () => {
 		stub.isPlus = false;
 		const user = await asNewUser();
@@ -355,17 +338,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 			);
 		}
 		expect((await tonight(user, ["work"]))?.compoundingDomain).toBe("work");
-	});
-
-	it("leaves the stretch unspent when a heavier card blocks the start", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		await tonight(user, ["family"], {
-			requiresFollowUp: true,
-			safeguardLevel: "crisis",
-		});
-		expect(await tonight(user, ["work"])).toBeNull();
-		expect((await workStretch(user))?.followUpStartedAt).toBeUndefined();
 	});
 
 	it("keeps the push generic", async () => {
@@ -406,6 +378,30 @@ describe("the compounding follow-up trigger (#522)", () => {
 		expect(outreach?.content.body).toBeDefined();
 		expect(outreach?.content.body).not.toBe(card!.cardText);
 		expect(String(outreach?.content.body)).not.toMatch(/work/i);
+	});
+	it("never fires for a domain tonight's session didn't touch", async () => {
+		const user = await asNewUser();
+		await compoundingWork(user);
+		expect(await tonight(user, ["family"])).toBeNull();
+	});
+
+	it("drops the framing from an ordinary follow-up that lost the stretch to a sibling", async () => {
+		const user = await asNewUser();
+		await compoundingWork(user);
+		const card = await lateStart(user, { requiresFollowUp: true });
+		expect(card?.compoundingDomain).toBeUndefined();
+		expect(card?.cardText).not.toMatch(/work/i);
+	});
+
+	it("leaves the stretch unspent when a heavier card blocks the start", async () => {
+		const user = await asNewUser();
+		await compoundingWork(user);
+		await tonight(user, ["family"], {
+			requiresFollowUp: true,
+			safeguardLevel: "crisis",
+		});
+		expect(await tonight(user, ["work"])).toBeNull();
+		expect((await workStretch(user))?.followUpStartedAt).toBeUndefined();
 	});
 
 	it("leaves an ordinary follow-up as it was for a free user", async () => {

@@ -10,7 +10,7 @@ import {
 	TAU,
 } from "@/features/achievements/motion-math";
 
-export const LAND_MS = 620;
+const LAND_MS = 620;
 const LAUNCH_END_MS = 1500;
 const SWAY_FROM_MS = 900;
 const SWAY_IN_MS = 500;
@@ -31,9 +31,9 @@ const SLOW_MS = 700;
 const BACK_MS = 600;
 const RATTLE_MS = 420;
 const RATTLE = { amp: 0.12, decay: 110, period: 24 } as const;
-export const CLOSE_MS = 560;
-export const FADE_MS = 200;
-export const IDLE_MS = 10_000;
+const CLOSE_MS = 560;
+const FADE_MS = 200;
+const IDLE_MS = 10_000;
 const REVEAL_AT = [520, 640, 700, 900, 960, 520] as const;
 const REVEAL_FADE_MS = 240;
 const REVEAL_RISE_MS = 420;

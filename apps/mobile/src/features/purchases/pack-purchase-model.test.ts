@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-	CLAIM_SCHEDULE_MS,
 	claimDelay,
 	IDLE,
 	isBusy,
@@ -87,18 +86,25 @@ describe("buying a credit pack (#968)", () => {
 });
 
 describe("claiming a bought pack until it arrives (#974 review)", () => {
-	it("claims at once, then retries a few times further apart, then leaves it to the webhook", () => {
-		expect(claimDelay(0)).toBe(0);
-		const delays = CLAIM_SCHEDULE_MS.map((_, made) => claimDelay(made));
-		expect(delays).toEqual([...CLAIM_SCHEDULE_MS]);
-		for (const [i, delay] of CLAIM_SCHEDULE_MS.slice(1).entries()) {
-			expect(delay).toBeGreaterThan(CLAIM_SCHEDULE_MS[i] ?? 0);
+	const schedule = () => {
+		const delays: number[] = [];
+		for (let made = 0; claimDelay(made) !== null; made++) {
+			delays.push(claimDelay(made) ?? 0);
 		}
-		expect(claimDelay(CLAIM_SCHEDULE_MS.length)).toBeNull();
+		return delays;
+	};
+
+	it("claims at once, then retries a few times further apart, then leaves it to the webhook", () => {
+		const delays = schedule();
+		expect(delays[0]).toBe(0);
+		for (const [i, delay] of delays.slice(1).entries()) {
+			expect(delay).toBeGreaterThan(delays[i] ?? 0);
+		}
+		expect(claimDelay(delays.length)).toBeNull();
 	});
 
 	it("stays inside the server's claim burst of 5", () => {
-		expect(CLAIM_SCHEDULE_MS.length).toBeLessThanOrEqual(5);
+		expect(schedule().length).toBeLessThanOrEqual(5);
 	});
 
 	it("waits for the credits while processing or on its way, not before or after", () => {

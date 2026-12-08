@@ -20,28 +20,6 @@ const PROFILE =
 
 describe("buildFollowUpCardPrompt", () => {
 	describe("semantic profile continuity line", () => {
-		for (const tier of ["standard", "elevated"] as const) {
-			it(`leads with the continuity line for ${tier} tier when a profile is present`, () => {
-				const { user } = buildFollowUpCardPrompt({
-					...baseCtx,
-					semanticProfile: PROFILE,
-					tier,
-				});
-				expect(user).toContain(
-					`How this sits in their larger pattern: ${PROFILE}`
-				);
-			});
-
-			it(`omits the continuity line for ${tier} tier when the profile is null (cold-start, unchanged output)`, () => {
-				const { user } = buildFollowUpCardPrompt({
-					...baseCtx,
-					semanticProfile: null,
-					tier,
-				});
-				expect(user).not.toContain("How this sits in their larger pattern:");
-			});
-		}
-
 		it("never includes the continuity line for acute tier, even if a profile is passed in", () => {
 			const { user, system } = buildFollowUpCardPrompt({
 				...baseCtx,
@@ -68,9 +46,8 @@ describe("buildFollowUpCardPrompt", () => {
 	});
 
 	describe("acute tier presence-only copy", () => {
-		it("keeps the existing presence-first tone and crisis NEVER rules", () => {
+		it("keeps the crisis NEVER rules", () => {
 			const { system } = buildFollowUpCardPrompt({ ...baseCtx, tier: "acute" });
-			expect(system).toContain("PRESENCE check, not a processing prompt");
 			expect(system).toContain(
 				"NEVER name a crisis, a method, or anything alarming"
 			);

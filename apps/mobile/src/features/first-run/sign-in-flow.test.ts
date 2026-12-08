@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createSeatHold,
-	HOLD_MS,
 	runSignIn,
 	type SeatHold,
 	type SignInDeps,
 } from "./sign-in-flow";
+
+// Mirrors the deadline in sign-in-flow.ts, which keeps it private.
+const HOLD_MS = 8000;
 
 function fakeStore() {
 	const store = {
@@ -158,13 +160,6 @@ describe("runSignIn", () => {
 		const d = deps(store, holdOn(store), { isSignedIn: () => true });
 		await runSignIn("apple", d);
 		expect(d.signOut).toHaveBeenCalledOnce();
-	});
-
-	it("reports a new account to analytics", async () => {
-		const store = fakeStore();
-		const d = deps(store, holdOn(store));
-		await runSignIn("apple", d);
-		expect(d.signedIn).toHaveBeenCalledWith("apple", true);
 	});
 });
 

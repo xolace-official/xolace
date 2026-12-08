@@ -32,4 +32,16 @@ describe("validateSpaceName deny list", () => {
 	])("allows %s", (name) => {
 		expect(validateSpaceName(name)).toEqual({ ok: true, trimmed: name });
 	});
+
+	it("rejects an AI product name", () => {
+		expect(validateSpaceName("ChatGPT").ok).toBe(false);
+	});
+
+	// A substring match on "Claude" would wrongly refuse a person's name.
+	it("allows a person's name that contains an AI product's letters", () => {
+		expect(validateSpaceName("Claudette")).toEqual({
+			ok: true,
+			trimmed: "Claudette",
+		});
+	});
 });

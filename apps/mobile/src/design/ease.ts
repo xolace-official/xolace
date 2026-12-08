@@ -7,7 +7,7 @@ import type {
 	TimingTransition,
 	Transition,
 } from "react-native-ease";
-import { CURVE, REDUCED_FADE_MS, type SpringName } from "./springs";
+import { CURVE, REDUCED_FADE_MS } from "./springs";
 
 export type {
 	AnimateProps,
@@ -34,24 +34,6 @@ export const EASING = {
 	sineInOut: [0.37, 0, 0.63, 1],
 } as const satisfies Record<string, CubicBezier>;
 
-export const SETTLE: SpringTransition = {
-	damping: 48.2,
-	mass: 1,
-	stiffness: 862.1,
-	type: "spring",
-};
-export const GLIDE: SpringTransition = {
-	damping: 39.3,
-	mass: 1,
-	stiffness: 385.4,
-	type: "spring",
-};
-const BLOOM: SpringTransition = {
-	damping: 11,
-	mass: 1,
-	stiffness: 160,
-	type: "spring",
-};
 export const POP: SpringTransition = {
 	damping: 15.5,
 	mass: 1,
@@ -65,20 +47,6 @@ export const REDUCED: TimingTransition = {
 	type: "timing",
 };
 export const NONE: NoneTransition = { type: "none" };
-
-const SPRINGS: Record<SpringName, SpringTransition> = {
-	bloom: BLOOM,
-	glide: GLIDE,
-	pop: POP,
-	settle: SETTLE,
-};
-
-export function springTransition(
-	name: SpringName,
-	reduced: boolean
-): Transition {
-	return reduced ? REDUCED : SPRINGS[name];
-}
 
 export const PRESS_TIMING: TimingTransition = {
 	duration: 150,

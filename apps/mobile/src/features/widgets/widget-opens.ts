@@ -21,7 +21,7 @@ let noted = 0;
 const listeners = new Set<() => void>();
 
 /** Does this incoming link come from a widget? */
-export const isWidgetOpen = (path: string) => FROM_WIDGET.test(path);
+const isWidgetOpen = (path: string) => FROM_WIDGET.test(path);
 
 /** Called with every incoming link (`+native-intent`); notes widget opens. */
 export function noteWidgetOpen(path: string) {

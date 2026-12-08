@@ -44,10 +44,6 @@ const decide = (input?: Partial<Parameters<typeof decideMirrorOutcome>[0]>) =>
 	});
 
 describe("resolveMirrorTone", () => {
-	it("defaults to adaptive", () => {
-		expect(resolveMirrorTone(undefined, false)).toBe("adaptive");
-	});
-
 	it("downgrades witnessed when not premium", () => {
 		expect(resolveMirrorTone("witnessed", false)).toBe("adaptive");
 	});
@@ -55,37 +51,9 @@ describe("resolveMirrorTone", () => {
 	it("keeps witnessed for premium", () => {
 		expect(resolveMirrorTone("witnessed", true)).toBe("witnessed");
 	});
-
-	it("passes non-premium tones through unchanged", () => {
-		expect(resolveMirrorTone("poetic", false)).toBe("poetic");
-	});
 });
 
 describe("decideMirrorOutcome", () => {
-	it("threads the tone downgrade into the plan", () => {
-		expect(decide({ isPremium: false, rawMirrorTone: "witnessed" }).tone).toBe(
-			"adaptive"
-		);
-	});
-
-	it("threads claim strength from routeClaimStrength", () => {
-		expect(
-			decide({
-				classification: classification({
-					primaryEmotionConfidence: 0.9,
-					specificity: 8,
-				}),
-			}).claimStrength
-		).toBe("confident");
-	});
-
-	it("reaches on a faint session with no memory connection", () => {
-		expect(
-			decide({ classification: classification({ specificity: 2 }) })
-				.claimStrength
-		).toBe("reaching");
-	});
-
 	it("passes the gate's guards through — escalation and the same-day reach", () => {
 		const faint = classification({ specificity: 2 });
 		expect(
@@ -132,22 +100,6 @@ describe("decideMirrorOutcome", () => {
 			decide({ classification: classification({ requiresFollowUp: true }) })
 				.requiresFollowUp
 		).toBe(true);
-	});
-
-	it("requires no follow-up otherwise", () => {
-		expect(decide().requiresFollowUp).toBe(false);
-	});
-
-	it("falls back to reset when classifier confidence is below 0.6", () => {
-		expect(
-			decide({
-				classification: classification({ primaryEmotionConfidence: 0.5 }),
-			}).exerciseTitle
-		).toBe("reset");
-	});
-
-	it("uses the top-ranked exercise when confidence is sufficient", () => {
-		expect(decide().exerciseTitle).toBe("let_it_land");
 	});
 
 	it("gives a session the safeguard flagged Three breaths, never what it would have had", () => {

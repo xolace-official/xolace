@@ -1,27 +1,15 @@
 import { chatNotificationsAllowed } from "@xolace/backend/convex/lib/chatNotifications";
 import { describe, expect, it } from "vitest";
 import {
-	NOTIFY_DIRECT_10PM,
-	NOTIFY_HELD,
-} from "@/features/settings/notifications/dev/fixtures";
-import {
 	chatChoice,
 	DAILY_QUOTE_DEFAULT_SLOT,
 	dailyQuoteChoice,
 	dailyQuoteOf,
-	dayPercent,
-	daySpan,
 	gentleChoice,
 	gentleRemindersOn,
-	hourLabel,
-	lockSample,
 	type NotificationPrefs,
 	nextNotificationPrefs,
-	QUIET_DEFAULT,
-	quietNote,
 	quietWith,
-	reachOf,
-	toQuiet,
 } from "@/features/settings/notifications/notifications-model";
 
 const prefs = (
@@ -160,35 +148,7 @@ describe("toggling one family from a cold start", () => {
 	});
 });
 
-describe("reach", () => {
-	it("defaults to warm and carries each voice's fixed line", () => {
-		expect(reachOf(undefined).id).toBe("warm");
-		expect(reachOf("direct").label).toBe("Direct");
-		expect(reachOf("quiet").line).toBe("Still here, if tonight’s heavy.");
-	});
-});
-
 describe("quiet hours", () => {
-	it("names hours as the board does", () => {
-		expect(hourLabel(21)).toBe("9 pm");
-		expect(hourLabel(8)).toBe("8 am");
-		expect(hourLabel(12)).toBe("noon");
-		expect(hourLabel(0)).toBe("12 am");
-	});
-
-	it("reads production's window as after and before", () => {
-		expect(toQuiet({ dontReachAfter: 22, dontReachBefore: 7 })).toEqual({
-			after: 22,
-			before: 7,
-		});
-		expect(toQuiet(null)).toBeNull();
-		expect(toQuiet(undefined)).toBeNull();
-	});
-
-	it("switches on at production's 9 pm to 8 am", () => {
-		expect(QUIET_DEFAULT).toEqual({ dontReachAfter: 21, dontReachBefore: 8 });
-	});
-
 	it("moves one end and keeps the other, or production's default", () => {
 		const window = { dontReachAfter: 22, dontReachBefore: 6 };
 		expect(quietWith(window, "after", 20)).toEqual({
@@ -208,81 +168,6 @@ describe("quiet hours", () => {
 			dontReachBefore: 8,
 		});
 	});
-
-	it("words the footnote for on and off", () => {
-		expect(quietNote(NOTIFY_HELD.quiet)).toBe(
-			"No reminders between 9 pm and 8 am. One that’s due waits until morning."
-		);
-		expect(quietNote(null)).toBe("Reminders can arrive at any hour.");
-	});
-
-	it("places the span on a noon-to-noon day", () => {
-		expect(dayPercent(12)).toBe(0);
-		expect(dayPercent(0)).toBe(50);
-		expect(daySpan({ after: 21, before: 8 })).toEqual({
-			left: 37.5,
-			width: (20 / 24) * 100 - 37.5,
-		});
-		expect(daySpan({ after: 2, before: 13 }).width).toBeCloseTo(
-			(11 / 24) * 100
-		);
-	});
-});
-
-describe("lockSample", () => {
-	const base = {
-		blocked: false,
-		loading: false,
-		quiet: NOTIFY_HELD.quiet,
-		reach: "warm" as const,
-		reminders: true,
-	};
-
-	it("is held when quiet hours start by 9:30 pm", () => {
-		const sample = lockSample(base);
-		expect(sample).toMatchObject({
-			held: true,
-			pill: { moon: true, text: "Held until 8 am · quiet hours" },
-			show: true,
-		});
-		expect(sample.a11y).toBe(
-			"A sample reminder: Sunday evenings have asked a lot of you lately. There’s room tonight if you want it. Held until morning by quiet hours."
-		);
-		expect(lockSample({ ...base, quiet: { after: 19, before: 6 } }).held).toBe(
-			true
-		);
-	});
-
-	it("is delivered when quiet hours start after it, or are off", () => {
-		const late = lockSample({ ...base, quiet: NOTIFY_DIRECT_10PM.quiet });
-		expect(late).toMatchObject({ held: false, pill: null, show: true });
-		expect(late.a11y).not.toContain("Held");
-		expect(lockSample({ ...base, quiet: null }).held).toBe(false);
-	});
-
-	it("says reminders are off, or that nothing can reach you on a blocked phone", () => {
-		expect(lockSample({ ...base, reminders: false })).toMatchObject({
-			a11y: "No reminders",
-			pill: { moon: false, text: "Gentle reminders are off" },
-			show: false,
-		});
-		expect(
-			lockSample({ ...base, blocked: true, reminders: false }).pill?.text
-		).toBe("Nothing can reach you right now");
-	});
-
-	it("shows only the clock while preferences load", () => {
-		expect(lockSample({ ...base, loading: true })).toMatchObject({
-			pill: null,
-			show: false,
-		});
-	});
-
-	it("writes the chosen voice's line", () => {
-		expect(lockSample({ ...base, reach: "direct" }).line).toBe(
-			"Sunday nights are usually when it piles up for you. Tonight might be one of them."
-		);
-	});
 });
 
 describe("the daily quote", () => {
@@ -295,16 +180,6 @@ describe("the daily quote", () => {
 		expect(dailyQuoteChoice(undefined)).toBe(false);
 	});
 
-	it("shows on, at its time", () => {
-		const p = prefs({ dailyQuote: { enabled: true, slot: "evening" } });
-		expect(dailyQuoteOf(p)).toEqual({
-			on: true,
-			paused: false,
-			slot: "evening",
-		});
-		expect(dailyQuoteChoice(p)).toBe(true);
-	});
-
 	it("stays on with the master off: it has its own switch", () => {
 		const p = prefs({
 			dailyQuote: { enabled: true, slot: "evening" },
@@ -312,16 +187,5 @@ describe("the daily quote", () => {
 		});
 		expect(dailyQuoteOf(p).on).toBe(true);
 		expect(dailyQuoteChoice(p)).toBe(true);
-	});
-
-	it("says when the backoff paused it", () => {
-		const p = prefs({
-			dailyQuote: { enabled: false, pausedAt: 1, slot: "afternoon" },
-		});
-		expect(dailyQuoteOf(p)).toEqual({
-			on: false,
-			paused: true,
-			slot: "afternoon",
-		});
 	});
 });

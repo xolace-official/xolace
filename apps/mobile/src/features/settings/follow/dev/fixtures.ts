@@ -15,7 +15,7 @@ export const FOLLOW_ACTIONS: Follow["actions"] = {
 
 type State = Follow["state"];
 
-export const FEEDBACK_NOTE =
+const FEEDBACK_NOTE =
 	"The breathing one helped last night. Could it keep going a bit longer before it stops?";
 
 export const FOLLOW_TOP: State = {

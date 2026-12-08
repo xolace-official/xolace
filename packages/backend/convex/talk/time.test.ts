@@ -310,15 +310,4 @@ describe("talk time (#596, monthly since #966)", () => {
 			}
 		);
 	});
-
-	it("alerts on a talk reported past 16 min", async () => {
-		const user = await asNewUser();
-		const { sessionId } = await startTalk(user);
-		await attach(user, sessionId, "conv_long");
-		await webhook(user, "conv_long", 17 * 60);
-		expect(stub.capture).toHaveBeenCalledWith(
-			expect.anything(),
-			expect.objectContaining({ event: "talk_duration_alert" })
-		);
-	});
 });

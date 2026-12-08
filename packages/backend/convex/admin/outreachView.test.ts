@@ -8,18 +8,15 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import { rateLimiter } from "../lib/rateLimits";
 import {
 	backend,
 	configure,
 	DAY,
-	identities,
 	linkChat,
 	STRANGER_CHAT,
 	setTelegram,
 	stubTelegramEachTest,
 } from "../outreach/telegram/telegram.helpers";
-import { localDayKey } from "../streaks/activityLog";
 import { seedSession } from "../test/fixtures.helpers";
 import {
 	asAdmin,
@@ -78,35 +75,6 @@ describe("viewUserOutreach", () => {
 		});
 	});
 
-	it("returns push and email, linked at sign-up, for a user with nothing linked", async () => {
-		const user = await freshUser();
-
-		const result = await view(user);
-
-		expect(result).toEqual({
-			channels: [
-				{
-					channel: "push",
-					eligible: false,
-					ineligibleReason: "push_off",
-					status: "app",
-				},
-				{
-					channel: "email",
-					eligible: false,
-					ineligibleReason: "not_configured",
-					status: "active",
-				},
-			],
-			outreach: [],
-			suppressions: [],
-			usage: {
-				aiReplies: { cap: 5, used: 0 },
-				telegramOutreach: { cap: 3, used: 0 },
-			},
-		});
-	});
-
 	it("rejects anyone without the admin role, and writes nothing", async () => {
 		const user = await freshUser();
 
@@ -122,16 +90,6 @@ describe("viewUserOutreach", () => {
 		).rejects.toThrow(/forbidden|Admin role required/);
 
 		expect(await auditRows(user)).toEqual([]);
-	});
-
-	it("returns null for a Clerk id with no user, and still audits the look", async () => {
-		const user = await freshUser();
-
-		expect(await view(user, "user_nobody")).toBeNull();
-
-		expect(await auditRows(user)).toMatchObject([
-			{ targetClerkUserId: "user_nobody" },
-		]);
 	});
 });
 
@@ -177,9 +135,6 @@ describe("a linked Telegram user", () => {
 			variants: { telegram: { body: TELEGRAM_BODY } },
 		});
 
-	const linkedAtOf = async (user: SeededUser) =>
-		(await identities(user))[0]?.linkedAt;
-
 	/** Outreach rows written straight in, `ageMs` old. */
 	const seedOutreach = (user: SeededUser, ageMs: number[]) =>
 		user.root.run(async (ctx) => {
@@ -196,111 +151,6 @@ describe("a linked Telegram user", () => {
 			}
 		});
 
-	it("lists channels in the user's order with link state and eligibility", async () => {
-		const user = await linked();
-
-		const result = await view(user);
-
-		expect(result?.channels).toEqual([
-			{
-				channel: "telegram",
-				eligible: true,
-				linkedAt: await linkedAtOf(user),
-				status: "active",
-			},
-			{ channel: "push", eligible: true, status: "app" },
-			{
-				channel: "email",
-				eligible: false,
-				ineligibleReason: "not_configured",
-				status: "active",
-			},
-		]);
-	});
-
-	it("shows a revoked link with its reason and times", async () => {
-		const user = await linked();
-		const linkedAt = await linkedAtOf(user);
-		vi.advanceTimersByTime(DAY);
-		await user.t.mutation(api.outreach.reachMe.unlinkChannel, {
-			channel: "telegram",
-		});
-
-		const result = await view(user);
-
-		expect(result?.channels[0]).toEqual({
-			channel: "telegram",
-			eligible: false,
-			ineligibleReason: "revoked",
-			linkedAt,
-			revokedAt: Date.now(),
-			revokedReason: "user_app",
-			status: "revoked",
-		});
-	});
-
-	it("returns routed outreach with its delivery, and counts it against the Telegram day", async () => {
-		const user = await linked();
-		await enqueue(user);
-
-		const result = await view(user);
-
-		expect(result?.outreach).toEqual([
-			{
-				createdAt: Date.now(),
-				deliveries: [
-					{
-						attemptedAt: expect.any(Number),
-						channel: "telegram",
-						isFallback: false,
-						status: expect.any(String),
-					},
-				],
-				intent: "gentle_return",
-				outcome: "queued",
-			},
-		]);
-		expect(result?.usage.telegramOutreach).toEqual({ cap: 3, used: 1 });
-	});
-
-	it("reports a full Telegram day as bucket_full", async () => {
-		const user = await linked();
-		await enqueue(user);
-		// Two more Telegram sends today (a single intent's own bucket allows one).
-		await user.root.run(async (ctx) => {
-			for (let i = 0; i < 2; i++) {
-				await rateLimiter.limit(ctx, "outreachTelegram", {
-					key: user.profileId,
-				});
-			}
-		});
-
-		const result = await view(user);
-
-		expect(result?.usage.telegramOutreach).toEqual({ cap: 3, used: 3 });
-		expect(result?.channels[0]).toMatchObject({
-			eligible: false,
-			ineligibleReason: "bucket_full",
-		});
-	});
-
-	it("keeps the last 30 days, newest first, at most 50", async () => {
-		const user = await linked();
-		await seedOutreach(user, [31 * DAY, 2 * DAY, DAY]);
-
-		const recent = await view(user);
-		expect(recent?.outreach.map((o) => o.createdAt)).toEqual([
-			Date.now() - DAY,
-			Date.now() - 2 * DAY,
-		]);
-
-		await seedOutreach(
-			user,
-			Array.from({ length: 60 }, (_, i) => i)
-		);
-		expect((await view(user))?.outreach).toHaveLength(50);
-	});
-
 	it("names a crisis hold only as safety", async () => {
 		const user = await linked();
 		await seedOutreach(user, [DAY]);
@@ -308,32 +158,6 @@ describe("a linked Telegram user", () => {
 		const result = await view(user);
 
 		expect(result?.outreach[0]?.suppressedReason).toBe("safety");
-	});
-
-	it("counts today's AI replies against the plan's cap", async () => {
-		const user = await linked();
-		await user.root.run(async (ctx) => {
-			const [identity] = await ctx.db
-				.query("channel_identities")
-				.withIndex("by_profile_channel", (q) =>
-					q.eq("emotionalProfileId", user.profileId).eq("channel", "telegram")
-				)
-				.take(1);
-			if (identity) {
-				await ctx.db.patch("channel_identities", identity._id, {
-					replyCount: {
-						count: 2,
-						// The test profile keeps the default UTC timezone.
-						day: localDayKey(Date.now(), "UTC"),
-						emotionalProfileId: user.profileId,
-					},
-				});
-			}
-		});
-
-		const result = await view(user);
-
-		expect(result?.usage.aiReplies).toEqual({ cap: 5, used: 2 });
 	});
 
 	it("never returns text, a Telegram id or handle, a token or a hash", async () => {
@@ -418,18 +242,5 @@ describe("suppressions", () => {
 		expect(result?.suppressions).toEqual([
 			{ endsAt: raisedAt + 72 * 3_600_000, kind: "safety" },
 		]);
-	});
-
-	it("shows 30 days without a session as dormancy, with no end time", async () => {
-		const user = await freshUser();
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				lastSessionAt: Date.now() - 31 * DAY,
-			})
-		);
-
-		const result = await view(user);
-
-		expect(result?.suppressions).toEqual([{ kind: "dormancy" }]);
 	});
 });

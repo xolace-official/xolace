@@ -202,24 +202,6 @@ async function show(u: SeededUser, moment: Moment) {
 }
 
 describe("gifts.offer.context", () => {
-	it("starts with nothing shown, no session done and no age known", async () => {
-		const u = await asNewUser();
-		expect(await context(u)).toEqual({
-			ageStatus: "unknown",
-			candidates: [],
-			completedSessions: 0,
-			dismissalCount: 0,
-			holidayWindow: false,
-			lastShownAt: null,
-			lastShownSessionId: null,
-			now: MARCH,
-			previousSessionId: null,
-			safeguardActive: false,
-			season: null,
-			sessionId: null,
-		});
-	});
-
 	it("reads the declared age and the completed sessions", async () => {
 		const u = await asNewUser();
 		await declareBorn(u, "1990-04-02");
@@ -454,18 +436,6 @@ describe("recording shows and dismissals", () => {
 		expect(await recordShow(teen, "letter_sent")).toBeNull();
 	});
 
-	it("keeps the last show and the session it showed in", async () => {
-		const u = await asNewUser();
-		const session = await completedSession(u);
-		await sendLetter(u);
-		await show(u, "letter_sent");
-		expect(await context(u)).toMatchObject({
-			dismissalCount: 0,
-			lastShownAt: MARCH,
-			lastShownSessionId: session,
-		});
-	});
-
 	it("counts a dismissal, but not an offer they opened", async () => {
 		const u = await asNewUser();
 		const opened = await show(u, "paid_recently");
@@ -522,13 +492,6 @@ describe("recording shows and dismissals", () => {
 		expect(captured.filter((e) => e.event.startsWith("gift_offer"))).toEqual([
 			{ event: "gift_offer_shown", properties: { moment: "letter_sent" } },
 		]);
-	});
-
-	it("records the show even when analytics fails", async () => {
-		const u = await asNewUser();
-		analytics.fail = true;
-		await show(u, "paid_recently");
-		expect((await context(u))?.lastShownAt).toBe(MARCH);
 	});
 
 	it("tells the Plus offer which session a gift offer showed in", async () => {

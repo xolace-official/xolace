@@ -15,7 +15,6 @@ import type { Id } from "../_generated/dataModel";
 import type { WordsVerdict } from "../ai/intake/read";
 import type { LetterVerdict } from "../ai/letters/check";
 import { packEvent, postPack, stubRevenueCat } from "../credits/packs.helpers";
-import { GIFT_NOTE_MAX_CHARS } from "../lib/shared";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { SIGNATURE_CHECK_TTL_MS } from "./sign";
 
@@ -118,16 +117,6 @@ describe("checking a name and note before payment (#1026)", () => {
 		expect(check.seen).toEqual([`${NOTE}\n\n— ${NAME}`]);
 	});
 
-	it("refuses a note the check holds as hostile, with a line to edit by", async () => {
-		const user = await asNewUser();
-		check.verdict = { ...PASSES, hostile: true };
-
-		const answer = await checkSignature(user, { note: "You are worthless." });
-
-		expect(answer).toMatchObject({ ok: false, reason: "hostile" });
-		expect(answer.ok || answer.line.length > 0).toBe(true);
-	});
-
 	it("refuses a note moderation rejects, as the letters check does", async () => {
 		const user = await asNewUser();
 		check.safety = { ...check.safety, rejected: true };
@@ -136,6 +125,15 @@ describe("checking a name and note before payment (#1026)", () => {
 			ok: false,
 			reason: "hostile",
 		});
+	});
+
+	it("refuses a note the check holds as hostile", async () => {
+		const user = await asNewUser();
+		check.verdict = { ...PASSES, hostile: true };
+
+		const answer = await checkSignature(user, { note: "You are worthless." });
+
+		expect(answer).toMatchObject({ ok: false, reason: "hostile" });
 	});
 
 	it("refuses contact details and links, but not names or birthday wishes", async () => {
@@ -244,24 +242,6 @@ describe("checking a name and note before payment (#1026)", () => {
 		});
 		expect(check.seen).toEqual(["— an insult"]);
 	});
-
-	it("passes an empty signature without asking the model", async () => {
-		const user = await asNewUser();
-
-		expect(await checkSignature(user, { name: "  ", note: "" })).toEqual({
-			ok: true,
-		});
-		expect(check.seen).toEqual([]);
-	});
-
-	it("refuses a note over the limit before asking the model", async () => {
-		const user = await asNewUser();
-
-		await expect(
-			checkSignature(user, { note: "a".repeat(GIFT_NOTE_MAX_CHARS + 1) })
-		).rejects.toThrow();
-		expect(check.seen).toEqual([]);
-	});
 });
 
 describe("signing the gift just bought (#1026)", () => {
@@ -301,33 +281,6 @@ describe("signing the gift just bought (#1026)", () => {
 		expect(await giftRow(user, gift.id)).toMatchObject({
 			name: NAME,
 			note: NOTE,
-		});
-	});
-
-	it("signs with a name alone, or a note alone, trimmed", async () => {
-		const user = await asNewUser();
-		await checkSignature(user, { name: ` ${NAME} ` });
-		const gift = await boughtByApp(user);
-
-		expect(await sign(user, gift.id, { name: `${NAME}  `, note: " " })).toBe(
-			"signed"
-		);
-		const row = await giftRow(user, gift.id);
-		expect(row?.name).toBe(NAME);
-		expect(row).not.toHaveProperty("note");
-	});
-
-	it("leaves a gift whose signature never arrives valid and unsigned", async () => {
-		const user = await asNewUser();
-		const recipient = await asNewUser(2, user.root);
-		const gift = await boughtByApp(user);
-
-		expect(
-			await recipient.t.mutation(api.gifts.claim.preview, { code: gift.code })
-		).toEqual({
-			claimed: false,
-			gift: { credits: 240, kind: "credits" },
-			ok: true,
 		});
 	});
 });

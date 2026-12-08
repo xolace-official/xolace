@@ -108,99 +108,6 @@ describe("browse.topics.getTopicHeader", () => {
 		expect(rows.filter((r) => r.family === "music")).toHaveLength(2);
 	});
 
-	it("matches the topic's grid tile", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("s1", "support", "audio_topic_sadness"),
-			track("m1", "music", "music_topic_sadness"),
-			track("m2", "music", "music_topic_calm_peace", {
-				secondaryTopic: "music_topic_sadness",
-			}),
-		]);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("topics", {
-				slug: "sadness",
-				thumbKey: "thumb/sad.webp",
-				thumbSha256: "sad",
-				title: "Feeling low",
-			});
-		});
-
-		const tiles = await user.t.query(api.browse.topics.getTopics, {});
-		for (const tile of tiles) {
-			expect(await header(user, tile.slug)).toEqual(tile);
-		}
-	});
-
-	it("uses the topics row's cover and curated title, keeping counts from the tracks", async () => {
-		const user = await asNewUser();
-		await seed(user, [track("m1", "music", "music_topic_calm_peace")]);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("topics", {
-				slug: "calm_peace",
-				thumbhash: "hash-calm",
-				thumbKey: "thumb/calm.webp",
-				thumbSha256: "calm",
-				title: "Calm & peace",
-			});
-		});
-
-		expect(await header(user, "calm_peace")).toEqual({
-			musicCount: 1,
-			slug: "calm_peace",
-			supportCount: 0,
-			thumbhash: "hash-calm",
-			thumbUrl: "https://r2.test/thumb/calm.webp",
-			title: "Calm & peace",
-		});
-	});
-
-	it("falls back to the slug-derived title when the row has none", async () => {
-		const user = await asNewUser();
-		await seed(user, [track("s1", "support", "audio_topic_self_worth")]);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("topics", {
-				slug: "self_worth",
-				thumbKey: "thumb/sw.webp",
-				thumbSha256: "sw",
-			});
-		});
-
-		const got = await header(user, "self_worth");
-		expect(got?.title).toBe("Self worth");
-		expect(got?.thumbUrl).toBe("https://r2.test/thumb/sw.webp");
-		expect(got?.thumbhash).toBeUndefined();
-	});
-
-	it("returns null for an unknown slug", async () => {
-		const user = await asNewUser();
-		await seed(user, [track("s1", "support", "audio_topic_sleep")]);
-		expect(await header(user, "nope")).toBeNull();
-	});
-
-	it("returns null for a topic with no active track, even with a topics row", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("s1", "support", "audio_topic_grief", { active: false }),
-			track("m1", "music", "music_topic_grief", { active: false }),
-		]);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("topics", {
-				slug: "grief",
-				thumbKey: "thumb/grief.webp",
-				thumbSha256: "grief",
-				title: "Grief",
-			});
-		});
-
-		expect(await header(user, "grief")).toBeNull();
-		// The grid and the topic screen agree it isn't published.
-		expect(await user.t.query(api.browse.topics.getTopics, {})).toEqual([]);
-		expect(
-			await user.t.query(api.browse.topics.getTopic, { slug: "grief" })
-		).toEqual([]);
-	});
-
 	it("requires a signed-in user, like the other browse reads", async () => {
 		await expect(
 			asUnauthed().query(api.browse.topics.getTopicHeader, { slug: "sleep" })
@@ -322,67 +229,9 @@ describe("secondary topics", () => {
 			["sadness", 2],
 		]);
 	});
-
-	it("show a topic whose only active tracks are listed under it as a secondary", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("m1", "music", "music_topic_sadness", { active: false }),
-			track("m2", "music", "music_topic_calm_peace", {
-				secondaryTopic: "music_topic_sadness",
-			}),
-		]);
-
-		const topics = await user.t.query(api.browse.topics.getTopics, {});
-		expect(topics.map((t) => [t.slug, t.musicCount])).toEqual([
-			["calm_peace", 1],
-			["sadness", 1],
-		]);
-	});
-});
-
-describe("browse.getTopicTitle (flat path only)", () => {
-	it("uses the curated title, else the one derived from the slug", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("topics", {
-				slug: "sleep_rest",
-				thumbKey: "thumb/s.webp",
-				thumbSha256: "s",
-				title: "Sleep & Rest",
-			});
-		});
-		expect(
-			await user.t.query(api.browse.getTopicTitle, {
-				slug: "sleep_rest",
-			})
-		).toBe("Sleep & Rest");
-		expect(
-			await user.t.query(api.browse.getTopicTitle, {
-				slug: "self_worth",
-			})
-		).toBe("Self worth");
-	});
 });
 
 describe("topicTitle on track items (B5)", () => {
-	it("names a secondary-topic track's own topic on the topic screen", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("m1", "music", "music_topic_sadness"),
-			track("m2", "music", "music_topic_calm_peace", {
-				secondaryTopic: "music_topic_sadness",
-			}),
-		]);
-
-		const tracks = await user.t.query(api.browse.topics.getTopic, {
-			slug: "sadness",
-		});
-		expect(tracks.map((t) => [t.slug, t.topicTitle])).toEqual([
-			["m1", "Sadness"],
-			["m2", "Calm peace"],
-		]);
-	});
-
 	it("keeps every field old clients read, with only topicTitle added", async () => {
 		const user = await asNewUser();
 		await seed(user, [

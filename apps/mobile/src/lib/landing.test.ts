@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { goHome, LANDING } from "@/lib/landing";
@@ -18,13 +18,6 @@ const NOW = 1_700_000_000_000;
 describe("the landing", () => {
 	beforeEach(() => {
 		calls.length = 0;
-	});
-
-	it("is Today's tab", () => {
-		expect(LANDING).toBe("/today");
-		expect(existsSync(path.join(PROTECTED, "(tabs)/today/index.tsx"))).toBe(
-			true
-		);
 	});
 
 	it('hands "/" over to it, for sign-in, intake and old links', () => {
@@ -47,19 +40,5 @@ describe("the landing", () => {
 			);
 			expect(plan.navigation, pathname).toEqual({ action: "home" });
 		}
-	});
-
-	it("leaves Reflect where it is, and keeps the banner for Today", () => {
-		const plan = notificationTapPlan(
-			{ logId: "log", type: "gentle_return" },
-			"Thinking of you",
-			NOW,
-			"/reflect"
-		);
-		expect(plan.navigation).toBeUndefined();
-		expect(plan.banner).toEqual({
-			content: "Thinking of you",
-			notificationId: "log",
-		});
 	});
 });

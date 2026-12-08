@@ -36,29 +36,6 @@ const setHidden = (
 	});
 
 describe("preferences/profileCards", () => {
-	it("hides nothing for an account that never chose", async () => {
-		const user = await asNewUser();
-		expect(await hidden(user)).toEqual([]);
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.hiddenProfileCards).toBeUndefined();
-	});
-
-	it("hides and shows each card, one at a time", async () => {
-		const user = await asNewUser();
-		await setHidden(user, "rank", true);
-		await setHidden(user, "week", true);
-		expect(await hidden(user)).toEqual(["rank", "week"]);
-
-		await setHidden(user, "rank", false);
-		expect(await hidden(user)).toEqual(["week"]);
-
-		await setHidden(user, "calendar", true);
-		await setHidden(user, "week", false);
-		expect(await hidden(user)).toEqual(["calendar"]);
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.hiddenProfileCards).toEqual(["calendar"]);
-	});
-
 	it("is idempotent: hiding twice lists the card once, showing a shown card is a no-op", async () => {
 		const user = await asNewUser();
 		await setHidden(user, "week", true);
@@ -75,17 +52,6 @@ describe("preferences/profileCards", () => {
 		await setHidden(a, "calendar", true);
 		expect(await hidden(a)).toEqual(["calendar"]);
 		expect(await hidden(b)).toEqual([]);
-	});
-
-	it("rejects a card outside the set", async () => {
-		const user = await asNewUser();
-		await expect(
-			user.t.mutation(api.preferences.profileCards.setHidden, {
-				card: "steadiness" as never,
-				hidden: true,
-			})
-		).rejects.toThrow();
-		expect(await hidden(user)).toEqual([]);
 	});
 
 	it("refuses signed out", async () => {

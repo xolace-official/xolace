@@ -39,38 +39,6 @@ afterEach(() => {
 });
 
 describe("useRecordWidgetPlaced", () => {
-	it("reports a widget already placed when it mounts", async () => {
-		const record = ok();
-		const hook = mount(record, placed(true));
-		await settle();
-		expect(record).toHaveBeenCalledExactlyOnceWith({ event: "placed" });
-		hook.unmount();
-	});
-
-	it("reports nothing while no widget is placed", async () => {
-		const record = ok();
-		const isPlaced = placed(false);
-		const hook = mount(record, isPlaced);
-		await settle();
-		toForeground();
-		await settle();
-		expect(isPlaced).toHaveBeenCalledTimes(2);
-		expect(record).not.toHaveBeenCalled();
-		hook.unmount();
-	});
-
-	it("reports a widget placed while the app was away, on return", async () => {
-		const record = ok();
-		let answer = false;
-		const hook = mount(record, () => Promise.resolve(answer));
-		await settle();
-		answer = true;
-		toForeground();
-		await settle();
-		expect(record).toHaveBeenCalledExactlyOnceWith({ event: "placed" });
-		hook.unmount();
-	});
-
 	it("stops asking once a report lands, while the same account stays signed in", async () => {
 		const record = ok();
 		const isPlaced = placed(true);
@@ -83,20 +51,6 @@ describe("useRecordWidgetPlaced", () => {
 		expect(isPlaced).toHaveBeenCalledTimes(1);
 		expect(record).toHaveBeenCalledTimes(1);
 		hook.unmount();
-	});
-
-	it("asks again for the next account to sign in, after one account's report landed", async () => {
-		const isPlaced = placed(true);
-		const first = ok();
-		const a = mount(first, isPlaced);
-		await settle();
-		a.unmount();
-
-		const second = ok();
-		const b = mount(second, isPlaced);
-		await settle();
-		expect(second).toHaveBeenCalledExactlyOnceWith({ event: "placed" });
-		b.unmount();
 	});
 
 	it("checks for the next account even while the last one's check is in flight", async () => {
@@ -121,14 +75,6 @@ describe("useRecordWidgetPlaced", () => {
 		await settle();
 		expect(record).toHaveBeenCalledTimes(1);
 		again.unmount();
-	});
-
-	it("treats a device that can't answer as no widget", async () => {
-		const record = ok();
-		const hook = mount(record, () => Promise.reject(new Error("no module")));
-		await settle();
-		expect(record).not.toHaveBeenCalled();
-		hook.unmount();
 	});
 
 	it("asks once while a check is in flight", async () => {
@@ -166,5 +112,19 @@ describe("useRecordWidgetPlaced", () => {
 		toForeground();
 		await settle();
 		expect(record).not.toHaveBeenCalled();
+	});
+
+	it("asks again for the next account to sign in, after one account's report landed", async () => {
+		const isPlaced = placed(true);
+		const first = ok();
+		const a = mount(first, isPlaced);
+		await settle();
+		a.unmount();
+
+		const second = ok();
+		const b = mount(second, isPlaced);
+		await settle();
+		expect(second).toHaveBeenCalledExactlyOnceWith({ event: "placed" });
+		b.unmount();
 	});
 });

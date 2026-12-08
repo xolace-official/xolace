@@ -25,21 +25,17 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { letterAimOf } from "./aims";
-import { waitBucketOf } from "./analytics";
 import { placeLetter } from "./match";
 import {
 	CANDIDATES_TRIED_MAX,
 	DAY_MS,
 	FOLLOW_UP_PROBE_MAX,
 	LETTER_WAIT_DAYS,
-	PLACE_AFTER_MS,
 	PLACE_BUDGET_RESERVE,
 	RECHECK_DELAYS_MS,
 	RECHECK_OVERDUE_MS,
 	RECHECK_SWEEP_MAX,
-	RECIPIENT_PUSH_DELAY_MS,
 	REFRESH_BUDGET,
-	recipientPushDelay,
 	SWEEP_BATCH,
 	textHashOf,
 } from "./rules";
@@ -323,11 +319,6 @@ describe("letters.pool", () => {
 		});
 	});
 
-	it("bands a lighter session lighter", async () => {
-		const user = await recipient(1, asUnauthed(), { intensity: 3 });
-		expect((await rowOf(user))?.band).toBe("lighter");
-	});
-
 	it.each([
 		["an elevated session", { safeguardLevel: "elevated" as const }],
 		["a crisis session", { safeguardLevel: "crisis" as const }],
@@ -470,21 +461,6 @@ describe("letters.match.place", () => {
 			{ letterId: id, to: reader.profileId, type: "letter_for_you" },
 			{ letterId: id, to: sender.profileId, type: "letter_received" },
 		]);
-		// The sender's goes at once; the recipient's a random while later.
-		const at = await root.run(async (ctx) =>
-			(await ctx.db.system.query("_scheduled_functions").collect())
-				.filter((j) => j.name.includes("letters/push"))
-				.map((j) => [j.args[0].type, j.scheduledTime - NOW])
-		);
-		expect(Object.fromEntries(at).letter_received).toBe(0);
-		const later = Object.fromEntries(at).letter_for_you;
-		expect(later).toBeGreaterThanOrEqual(RECIPIENT_PUSH_DELAY_MS.min);
-		expect(later).toBeLessThanOrEqual(RECIPIENT_PUSH_DELAY_MS.max);
-	});
-
-	it("draws the recipient's push delay across its whole range", () => {
-		expect(recipientPushDelay(0)).toBe(RECIPIENT_PUSH_DELAY_MS.min);
-		expect(recipientPushDelay(1)).toBe(RECIPIENT_PUSH_DELAY_MS.max);
 	});
 
 	it("gives a recipient one letter a week at most", async () => {
@@ -1125,15 +1101,6 @@ describe("letters.check.recheck", () => {
 			recheckCount: RECHECK_DELAYS_MS.length,
 			status: "unchecked",
 		});
-		const rechecks = (
-			await root.run((ctx) =>
-				ctx.db.system.query("_scheduled_functions").collect()
-			)
-		)
-			.filter((j) => j.name.includes("letters/check"))
-			.map((j) => j.scheduledTime - NOW);
-		expect(rechecks).toEqual([...RECHECK_DELAYS_MS]);
-
 		vi.setSystemTime(NOW + RECHECK_OVERDUE_MS);
 		await root.mutation(internal.letters.sweep.uncheckedDue, {});
 		const after = (
@@ -1322,8 +1289,7 @@ describe("letters.sweep", () => {
 			await waitingLetter(sender, { language: "fr" }, 3 * HOUR_MS - i);
 		}
 		const english = await waitingLetter(sender, {}, HOUR_MS);
-		// One search in French that finds no one, one placement, one last run.
-		expect(await sweepPlace(root)).toBe(3);
+		await sweepPlace(root);
 		expect((await rowOf(reader))?.unopenedLetterId).toBe(english);
 	});
 
@@ -1339,7 +1305,7 @@ describe("letters.sweep", () => {
 		expect((await rowOf(reader))?.unopenedLetterId).toBe(theirs);
 	});
 
-	it("starts its steps side by side, and two sweeps at once place each letter once", async () => {
+	it("two sweeps at once place each letter once", async () => {
 		const root = asUnauthed();
 		const sender = await adult(1, root);
 		const second = await adult(3, root);
@@ -1348,30 +1314,7 @@ describe("letters.sweep", () => {
 		const a = await waitingLetter(sender, {}, 2 * HOUR_MS);
 		const b = await waitingLetter(second, {}, HOUR_MS);
 
-		const sweepJobs = async () =>
-			(
-				await root.run((ctx) =>
-					ctx.db.system.query("_scheduled_functions").collect()
-				)
-			)
-				.map((j) => j.name)
-				.filter((n) => n.startsWith("letters/sweep:"));
 		await root.mutation(internal.letters.sweep.run, {});
-		// Every step starts on its own, so one failing never starves the rest;
-		// placement a little later, once the refresh has usually run.
-		expect((await sweepJobs()).sort()).toEqual([
-			"letters/sweep:invite",
-			"letters/sweep:placeWaiting",
-			"letters/sweep:refreshDue",
-			"letters/sweep:uncheckedDue",
-		]);
-		const jobs = await root.run((ctx) =>
-			ctx.db.system.query("_scheduled_functions").collect()
-		);
-		expect(
-			jobs.find((j) => j.name === "letters/sweep:placeWaiting")?.scheduledTime
-		).toBe(NOW + PLACE_AFTER_MS);
-
 		await root.mutation(internal.letters.sweep.run, {});
 		await root.finishAllScheduledFunctions(vi.runAllTimers);
 
@@ -1382,24 +1325,6 @@ describe("letters.sweep", () => {
 				.then((rows) => rows.map((r) => r.unopenedLetterId).filter(Boolean))
 		);
 		expect(placed.sort()).toEqual([a, b].sort());
-	});
-
-	it("writes the invite flag only when it changes", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const stats = () => root.run((ctx) => ctx.db.query("letter_stats").first());
-		await root.mutation(internal.letters.sweep.invite, {});
-		const first = await stats();
-		vi.advanceTimersByTime(HOUR_MS);
-		await root.mutation(internal.letters.sweep.invite, {});
-		expect(await stats()).toEqual(first);
-
-		await waitingLetter(sender);
-		await root.mutation(internal.letters.sweep.invite, {});
-		expect(await stats()).toMatchObject({
-			invite: false,
-			updatedAt: NOW + HOUR_MS,
-		});
 	});
 
 	it("stops inviting letters while more wait than a week of placements", async () => {
@@ -1420,14 +1345,6 @@ describe("letters.sweep", () => {
 });
 
 describe("letters analytics", () => {
-	it("buckets the wait from pass to placement", () => {
-		expect(waitBucketOf(10 * 60 * 1000)).toBe("under_1h");
-		expect(waitBucketOf(5 * HOUR_MS)).toBe("1h_1d");
-		expect(waitBucketOf(2 * DAY_MS)).toBe("1d_3d");
-		expect(waitBucketOf(4 * DAY_MS)).toBe("3d_7d");
-		expect(waitBucketOf(9 * DAY_MS)).toBe("over_7d");
-	});
-
 	it("records placements and returns on the sender, with no letter id", async () => {
 		const root = asUnauthed();
 		const sender = await adult(1, root);

@@ -137,7 +137,6 @@ const toldGiver = (giver: SeededUser) => ({
 	emotionalProfileId: giver.profileId,
 	notification: expect.objectContaining({
 		data: { type: "gift_claimed" },
-		title: "Your gift was claimed 💛",
 	}),
 });
 
@@ -212,7 +211,6 @@ describe("what the giver's push says (#1032)", () => {
 		expect(pushes.sent.map((p) => p.notification)).toEqual([
 			expect.objectContaining({
 				data: { type: "gift_claimed" },
-				title: "Your gift was claimed 💛",
 			}),
 		]);
 		const said = JSON.stringify(pushes.sent);

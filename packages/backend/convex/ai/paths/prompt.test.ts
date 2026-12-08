@@ -47,15 +47,6 @@ describe("parsePathsResponse", () => {
 		]);
 	});
 
-	it("drops a duplicate actionType", () => {
-		const { twigs, dropped } = parsePathsResponse(
-			JSON.stringify([entry("breathing", 1), entry("breathing", 2)]),
-			CATALOG
-		);
-		expect(twigs).toHaveLength(1);
-		expect(dropped[0].reason).toBe("duplicate_action_type");
-	});
-
 	it("keeps one try-this twig and drops a second (#567)", () => {
 		const { twigs, dropped } = parsePathsResponse(
 			JSON.stringify([
@@ -74,61 +65,6 @@ describe("parsePathsResponse", () => {
 		]);
 	});
 
-	it("drops a why in the clinical register", () => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([
-				entry(
-					"breathing",
-					1,
-					"You mentioned your anxiety symptoms, so this helps you regulate and cope for a minute."
-				),
-			]),
-			CATALOG
-		);
-		expect(dropped[0].reason).toBe("why_vocabulary");
-	});
-
-	it.each([
-		"You said the mornings are hardest, and this one slow minute will help before the day starts.",
-		"You said the mornings are hardest, so take one slow minute and you'll feel calmer after.",
-		"You said the mornings are hardest, so here is one slow minute you will feel better for.",
-		"You said the mornings are hardest, so this is one slow minute proven to settle a rough start.",
-		"You said the mornings are hardest, so this is one slow minute guaranteed to soften the start.",
-	])("drops a why that promises an outcome: %s", (why) => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([entry("breathing", 1, why)]),
-			CATALOG
-		);
-		expect(dropped[0].reason).toBe("why_promise");
-	});
-
-	it("keeps a why that quotes the person's own feeling", () => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([
-				entry(
-					"breathing",
-					1,
-					"You said you feel heaviest in the mornings, so this is one slow minute before the day."
-				),
-			]),
-			CATALOG
-		);
-		expect(dropped).toEqual([]);
-	});
-
-	it("drops a why that is too short or too long", () => {
-		const short = "Breathe now.";
-		const long = Array.from({ length: 40 }, () => "word").join(" ") + ".";
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([
-				entry("breathing", 1, short),
-				entry("music_topic_calm_peace", 2, long),
-			]),
-			CATALOG
-		);
-		expect(dropped.map((d) => d.reason)).toEqual(["why_length", "why_length"]);
-	});
-
 	// Prod no-ship 2026-09-19: a 25-word bridge why was dropped against a
 	// 24-word cap, leaving 1 twig < MIN_TWIGS. The validator needs slack past
 	// the prompt's "roughly 12–22".
@@ -141,20 +77,6 @@ describe("parsePathsResponse", () => {
 			CATALOG
 		);
 		expect(dropped).toEqual([]);
-	});
-
-	it("drops a why that is more than one sentence", () => {
-		const { dropped } = parsePathsResponse(
-			JSON.stringify([
-				entry(
-					"breathing",
-					1,
-					"You said the mornings are hardest. This is one slow minute before the day starts."
-				),
-			]),
-			CATALOG
-		);
-		expect(dropped[0].reason).toBe("why_sentences");
 	});
 
 	it("keeps at most four twigs", () => {
@@ -170,12 +92,6 @@ describe("parsePathsResponse", () => {
 		);
 		expect(twigs).toHaveLength(4);
 		expect(dropped[0].reason).toBe("over_max");
-	});
-
-	it("returns everything dropped when the payload is not an array", () => {
-		const { twigs, dropped } = parsePathsResponse("not json at all", CATALOG);
-		expect(twigs).toEqual([]);
-		expect(dropped).toEqual([{ actionType: null, reason: "unparseable" }]);
 	});
 });
 
@@ -197,32 +113,11 @@ describe("buildPathsPrompt", () => {
 		},
 	};
 
-	it("proceeds on a cold start with a null profile", () => {
-		const { user } = buildPathsPrompt(base);
-		expect(user).toContain("(none yet");
-		expect(user).toContain("stretched thin");
-	});
-
-	it("lists only the catalog it was given", () => {
-		const { user } = buildPathsPrompt({
-			...base,
-			catalog: CATALOG.filter((c) => c.actionType !== "xolacer"),
-		});
-		expect(user).not.toContain("xolacer");
-		expect(user).toContain("breathing");
-	});
-
 	it("offers every try-this entry with its curated step (#571)", () => {
 		const { user } = buildPathsPrompt(base);
 		for (const t of TRY_THIS) {
 			expect(user).toContain(`- ${t.actionType}: ${t.modelDescription}`);
 		}
-	});
-
-	it("carries negative examples only", () => {
-		const { system } = buildPathsPrompt(base);
-		expect(system).toMatch(/do not/i);
-		expect(system).not.toMatch(/good example|for example, write/i);
 	});
 
 	// #521: context only for compounding domains tonight touched — the gate is

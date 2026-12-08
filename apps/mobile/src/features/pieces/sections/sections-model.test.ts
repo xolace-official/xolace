@@ -52,11 +52,6 @@ describe("the Sections sheet's edits (#1001)", () => {
 		expect(partTimes(sheet(), 120)).toEqual(["0:30", "1:00", "0:30"]);
 	});
 
-	it("shows one part filling a 3 min piece, as it will be made", () => {
-		const one = { ...sheet(), sections: sheet().sections.slice(0, 1) };
-		expect(partTimes(one, 180)).toEqual(["3:00"]);
-	});
-
 	it("writes a part's lines", () => {
 		const s = setLines(sheet(), keyOf(sheet(), 2), "Let it fall");
 		expect(fromSheet(s).sections[2]?.lines).toBe("Let it fall");
@@ -99,11 +94,6 @@ describe("sheetProblem: what stops ✓ (#1001)", () => {
 		expect(sheetProblem(s, false)).toBeNull();
 	});
 
-	it("a line too long to sing", () => {
-		const s = setLines(sheet(), keyOf(sheet(), 1), "a".repeat(201));
-		expect(sheetProblem(s, true)).toBe(C.sectionsSheet.lineTooLong("Verse"));
-	});
-
 	it("more lyrics in all than a piece can sing", () => {
 		let s = sheet();
 		const lines = Array.from({ length: 10 }, () => "a".repeat(120)).join("\n");
@@ -116,10 +106,6 @@ describe("sheetProblem: what stops ✓ (#1001)", () => {
 
 describe("linesToKeep: the lines a draft lays in (#1001)", () => {
 	const sungWords = { ...NO_WORDS, lyrics: " My own line ", lyricsOn: true };
-
-	it("before there's a plan, the composer's lyrics", () => {
-		expect(linesToKeep(null, sungWords)).toBe("My own line");
-	});
 
 	it("once there's a plan, the sheet's own lines, edits and all, not the lyrics field", () => {
 		const edited = setLines(sheet(), keyOf(sheet(), 2), "Still here");

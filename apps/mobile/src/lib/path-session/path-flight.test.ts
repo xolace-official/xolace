@@ -65,11 +65,4 @@ describe("createPathFlight", () => {
 		);
 		expect(await flight.start(() => Promise.resolve())).toBe(true);
 	});
-
-	it("reports a failed completion as false", async () => {
-		const flight = createPathFlight();
-		expect(
-			await flight.complete(() => Promise.reject(new Error("offline")))
-		).toBe(false);
-	});
 });

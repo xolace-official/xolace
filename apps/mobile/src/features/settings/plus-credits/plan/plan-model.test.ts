@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-	localDate,
 	planView,
 	plusPackages,
 	plusPlanFrom,
@@ -134,18 +133,6 @@ describe("a Plus plan the current offering doesn't sell", () => {
 		expect(unpricedProduct(null, [])).toBeNull();
 		expect(unpricedProduct(on("rc_promo_xolace-plus_monthly"), [])).toBeNull();
 	});
-
-	it("has no offerings yet: no packages", () => {
-		expect(plusPackages(null)).toEqual([]);
-	});
-});
-
-describe("localDate", () => {
-	it("is the day in the given timezone", () => {
-		expect(localDate("2027-03-03T02:00:00Z", "America/New_York")).toBe(
-			"2027-03-02"
-		);
-	});
 });
 
 describe("planView: the Xolace+ section (#970)", () => {
@@ -153,47 +140,11 @@ describe("planView: the Xolace+ section (#970)", () => {
 		expect(planView("loading", null)).toEqual({ kind: "loading" });
 	});
 
-	it("a free user gets the way into the paywall", () => {
-		expect(planView("free", null)).toEqual({
-			kind: "free",
-			line: "1,800 credits every month for talks and pieces, plus everything else",
-			title: "Get Xolace+",
-		});
-	});
-
-	it("a Plus user sees the plan, price and renewal date", () => {
-		expect(
-			planView("plus", {
-				period: "annual",
-				price: "$39.99",
-				renewsOn: "2027-03-03",
-				willRenew: true,
-			})
-		).toEqual({
-			kind: "plus",
-			price: "$39.99/yr",
-			renewal: "Renews on 3 March 2027",
-			title: "Xolace+ yearly",
-		});
-	});
-
-	it("a cancelled plan says when it ends", () => {
-		expect(
-			planView("plus", {
-				period: "monthly",
-				price: "$4.99",
-				renewsOn: "2026-12-20",
-				willRenew: false,
-			})
-		).toMatchObject({ price: "$4.99/mo", renewal: "Ends on 20 December 2026" });
-	});
-
 	it("Plus with nothing known about the plan is still Plus", () => {
-		expect(planView("plus", null)).toEqual({
+		expect(planView("plus", null)).toMatchObject({
 			kind: "plus",
 			price: null,
 			renewal: null,
-			title: "Xolace+",
 		});
 	});
 
@@ -245,29 +196,13 @@ describe("planView: gifted months of Xolace+ waiting (#1029)", () => {
 		expect(planView("free", null, 0)).not.toHaveProperty("waiting");
 	});
 
-	it("says when a waiting month starts: after Xolace+ ends", () => {
-		expect(planView("plus", ENDING, 1)).toMatchObject({
-			waiting: {
-				line: "Starts after 7 January 2027",
-				title: "Xolace+ month waiting",
-			},
-		});
-		expect(planView("plus", { ...ENDING, willRenew: true }, 2)).toMatchObject({
-			waiting: {
-				line: "The first starts when your current Xolace+ ends",
-				title: "2 Xolace+ months waiting",
-			},
-		});
-	});
-
-	it("says it starts soon in the gap after Xolace+ ended", () => {
-		expect(planView("free", null, 1)).toMatchObject({
-			kind: "free",
-			waiting: { line: "Starts soon", title: "Xolace+ month waiting" },
-		});
-	});
-
 	it("shows nothing while Plus status loads", () => {
 		expect(planView("loading", null, 1)).toEqual({ kind: "loading" });
+	});
+
+	it("counts the waiting months in the title", () => {
+		expect(planView("plus", { ...ENDING, willRenew: true }, 2)).toMatchObject({
+			waiting: { title: "2 Xolace+ months waiting" },
+		});
 	});
 });

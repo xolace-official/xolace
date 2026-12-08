@@ -20,7 +20,7 @@ const ANY_CONTEXT: ScreenContext = {
 
 export const NESTED_SHEETS = ["settings/reach", "settings/delete"] as const;
 
-export const PRESENTED_ROUTES: readonly string[] = [
+const PRESENTED_ROUTES: readonly string[] = [
 	...ROOT_SCREENS.filter((screen) => {
 		const presentation = screenOptions(screen, ANY_CONTEXT)?.presentation;
 		return presentation !== undefined && NATIVE_PRESENTATIONS.has(presentation);
@@ -33,7 +33,7 @@ const PARAM = /^\[[^.\]]+\]$/;
 const CATCH_ALL = /^\[\.\.\.[^\]]+\]$/;
 
 /** Whether expo-router's `pathname` (groups stripped) is the route named `name`. */
-export function routeMatches(name: string, pathname: string): boolean {
+function routeMatches(name: string, pathname: string): boolean {
 	const want = name.replace(INDEX, "").split("/").filter(Boolean);
 	const have = pathname.split("/").filter(Boolean);
 	for (const [i, part] of want.entries()) {

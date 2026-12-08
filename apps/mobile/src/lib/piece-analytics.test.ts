@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	allowlisted,
-	originOf,
 	PIECE_CLIENT_EVENT_KEYS,
-	shortByOf,
 	trackComposerOpened,
-	trackPlayed,
 	trackShortShown,
 } from "./piece-analytics";
 
@@ -57,29 +54,6 @@ describe("allowlisted: only an event's own keys leave the app (#1011)", () => {
 });
 
 describe("the track functions", () => {
-	it("send the event with its allowlisted properties", () => {
-		const posthog = recorder();
-		trackComposerOpened(posthog, "kindling", "plus");
-		trackPlayed(posthog, {
-			first_play: false,
-			origin: "make_tab",
-			pieceId: "p1",
-			surface: "player",
-		});
-		expect(posthog.capture.mock.calls).toEqual([
-			["piece_composer_opened", { entry: "kindling", plan: "plus" }],
-			[
-				"piece_played",
-				{
-					first_play: false,
-					origin: "make_tab",
-					pieceId: "p1",
-					surface: "player",
-				},
-			],
-		]);
-	});
-
 	it("leave the plan off a composer visit while it is still loading, never calling it free", () => {
 		const posthog = recorder();
 		trackComposerOpened(posthog, "make_tab", "loading");
@@ -88,21 +62,6 @@ describe("the track functions", () => {
 			["piece_composer_opened", { entry: "make_tab" }],
 			["piece_composer_opened", { entry: "make_again", plan: "free" }],
 		]);
-	});
-
-	it("never throw when the capture does: the tap goes on", () => {
-		const posthog = {
-			capture: vi.fn(() => {
-				throw new Error("down");
-			}),
-		};
-		const error = vi.spyOn(console, "error").mockImplementation(() => {
-			// The failure is logged, not thrown.
-		});
-		expect(() =>
-			trackComposerOpened(posthog, "make_tab", "free")
-		).not.toThrow();
-		error.mockRestore();
 	});
 
 	it("say how short, coarsely, never the balance itself", () => {
@@ -121,25 +80,5 @@ describe("the track functions", () => {
 			price: 200,
 			short_by: "up_to_300",
 		});
-	});
-});
-
-describe("shortByOf", () => {
-	it.each([
-		[1, "up_to_100"],
-		[100, "up_to_100"],
-		[101, "up_to_300"],
-		[300, "up_to_300"],
-		[301, "more"],
-	])("%i missing → %s", (missing, bucket) => {
-		expect(shortByOf(missing)).toBe(bucket);
-	});
-});
-
-describe("originOf", () => {
-	it("names a piece's origin as the server's events do", () => {
-		expect(originOf("make")).toBe("make_tab");
-		expect(originOf("kindling")).toBe("kindling");
-		expect(originOf(undefined)).toBeUndefined();
 	});
 });

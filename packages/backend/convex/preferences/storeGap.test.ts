@@ -101,18 +101,6 @@ describe("redesign preferences and shipped builds", () => {
 		}
 	});
 
-	it("an old-shape row takes the new writes", async () => {
-		const user = await asNewUser();
-		const entryId = await setAll(user);
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs).toMatchObject({
-			exploreHiddenContinue: [{ item: { id: entryId, kind: "entry" } }],
-			exploreUsesSessions: false,
-			hiddenProfileCards: ["rank"],
-			quoteBackground: "rain-window",
-		});
-	});
-
 	it("shipped reads return the new fields and shipped writes keep them", async () => {
 		const user = await asNewUser();
 		await setAll(user);

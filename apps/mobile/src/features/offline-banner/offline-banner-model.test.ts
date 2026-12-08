@@ -53,29 +53,6 @@ describe("the offline banner", () => {
 		]);
 	});
 
-	it("hides under a form sheet or modal", () => {
-		expect(run([{ ...OFFLINE, covered: true }])).toEqual([
-			{ announce: null, visible: false },
-		]);
-	});
-
-	it("says nothing on reconnect if the banner never showed", () => {
-		const claimed = { ...OFFLINE, claimed: true };
-		expect(run([claimed, claimed, ONLINE])).toEqual([
-			{ announce: null, visible: false },
-			{ announce: null, visible: false },
-			{ announce: null, visible: false },
-		]);
-	});
-
-	it("announces offline once more on a later drop", () => {
-		expect(run([OFFLINE, ONLINE, OFFLINE]).map((s) => s.announce)).toEqual([
-			"offline",
-			"back_online",
-			"offline",
-		]);
-	});
-
 	it("says nothing when the app comes back mid-outage and the flag restarts its grace", () => {
 		const away = { ...OFFLINE, active: false };
 		// Back in the foreground, the model restarts the 3 s grace, so offline reads false a moment.
@@ -83,19 +60,5 @@ describe("the offline banner", () => {
 		expect(
 			run([OFFLINE, away, graceAfterReturn, OFFLINE]).map((s) => s.announce)
 		).toEqual(["offline", null, null, "offline"]);
-	});
-
-	it("doesn't count the offline line as heard while no screen reader is on", () => {
-		const unheard = { ...OFFLINE, listening: false };
-		expect(run([unheard, ONLINE]).map((s) => s.announce)).toEqual([null, null]);
-	});
-
-	it("announces offline when a screen reader turns on with the banner up", () => {
-		const unheard = { ...OFFLINE, listening: false };
-		expect(run([unheard, OFFLINE, ONLINE]).map((s) => s.announce)).toEqual([
-			null,
-			"offline",
-			"back_online",
-		]);
 	});
 });

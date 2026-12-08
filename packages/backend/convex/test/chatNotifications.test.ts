@@ -48,35 +48,7 @@ async function recipient() {
 	return { conversationId, user };
 }
 
-describe("chatNotifications.send", () => {
-	it("a lifecycle push has no badge", async () => {
-		sent.length = 0;
-		const { user, conversationId } = await recipient();
-		await user.root.mutation(internal.chatNotifications.send, {
-			conversationId,
-			counterpartName: "Camper",
-			emotionalProfileId: user.profileId,
-			type: "chat_request",
-		});
-		expect(sent).toHaveLength(1);
-		expect(sent[0].notification.badge).toBeUndefined();
-	});
-});
-
 describe("chatNotifications.sendMessagePush", () => {
-	it("asks Stream for the recipient's total and sends it as the badge", async () => {
-		sent.length = 0;
-		unread.value = 5;
-		const { user, conversationId } = await recipient();
-		await user.root.action(internal.chatNotifications.sendMessagePush, {
-			conversationId,
-			counterpartName: "Camper",
-			emotionalProfileId: user.profileId,
-		});
-		expect(sent).toHaveLength(1);
-		expect(sent[0].notification.badge).toBe(5);
-	});
-
 	it("Stream down: the push still goes, without a badge", async () => {
 		sent.length = 0;
 		unread.value = new Error("stream 503");

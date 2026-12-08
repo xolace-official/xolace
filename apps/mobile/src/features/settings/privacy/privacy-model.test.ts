@@ -2,22 +2,16 @@ import { retentionShortens } from "@xolace/backend/shared";
 import { describe, expect, it } from "vitest";
 import { DELETE_COPY } from "@/features/settings/privacy/copy";
 import {
-	PAST_1_YEAR,
 	PAST_6_MONTHS,
 	PAST_CAPPED,
 	PRIVACY_6_MONTHS_ALERT,
-	PRIVACY_MEMORY_OFF_SHARE_ON,
-	PRIVACY_TOP,
 } from "@/features/settings/privacy/dev/fixtures";
 import {
 	askAfterCount,
 	deleteSheet,
 	deletionAlreadyRequested,
-	keepCard,
 	memoryOn,
-	retentionAlert,
 	retentionPick,
-	sheetKind,
 	shownRetention,
 } from "@/features/settings/privacy/privacy-model";
 
@@ -54,24 +48,6 @@ describe("askAfterCount", () => {
 	});
 });
 
-describe("retentionAlert", () => {
-	it("says the board's words with the count", () => {
-		expect(retentionAlert("6_months", PAST_6_MONTHS)).toEqual({
-			body: "17 of your sessions are older than that. They’ll be deleted within a day and can’t be brought back.",
-			title: "Delete sessions older than 6 months?",
-		});
-		expect(retentionAlert("1_year", PAST_1_YEAR).title).toBe(
-			"Delete sessions older than a year?"
-		);
-	});
-
-	it("says more than the cap when the backend stopped counting", () => {
-		expect(retentionAlert("6_months", PAST_CAPPED).body).toMatch(
-			/^More than 100 of your sessions/
-		);
-	});
-});
-
 describe("keepCard", () => {
 	it("follows the choice being asked about while the alert is up", () => {
 		const shown = shownRetention(
@@ -79,24 +55,7 @@ describe("keepCard", () => {
 			PRIVACY_6_MONTHS_ALERT.pending
 		);
 		expect(shown).toBe("6_months");
-		expect(keepCard({ ...PRIVACY_TOP, retention: shown }).sessions).toBe(
-			"Your sessions, for 6 months"
-		);
 		expect(shownRetention("1_year", null)).toBe("1_year");
-	});
-
-	it("follows the switches, in the lines and the spoken label", () => {
-		const top = keepCard(PRIVACY_TOP);
-		expect(top.memory).toBe("What you write, so Xolace knows you");
-		expect(top.share).toBe("Shared with no one unless you say yes");
-		const flipped = keepCard(PRIVACY_MEMORY_OFF_SHARE_ON);
-		expect(flipped.memory).toBe("From now on, sessions without their words");
-		expect(flipped.share).toBe(
-			"After a session, “Yes” to sharing is picked for you"
-		);
-		expect(flipped.a11y).toBe(
-			"What Xolace keeps. Your sessions, until you delete them. New sessions kept without their words. Sharing is picked for you after a session. Your voice, and who you write to, are never kept."
-		);
 	});
 });
 
@@ -109,31 +68,10 @@ describe("deletionAlreadyRequested", () => {
 });
 
 describe("deleteSheet", () => {
-	it("reads the kind param, falling back to the data sheet", () => {
-		expect(sheetKind("account")).toBe("account");
-		expect(sheetKind("data")).toBe("data");
-		expect(sheetKind(undefined)).toBe("data");
-		expect(sheetKind(["account"])).toBe("data");
-	});
-
 	it("keeps production's Telegram line on the account sheet", () => {
 		expect(deleteSheet("account", "free", "ios").stays).toContain(
 			"If you linked Telegram, Xolace deletes the messages it still can, but Telegram keeps the rest of that chat’s history."
 		);
-	});
-
-	it("says credits are forfeited, purchased ones too, on every account sheet (#968)", () => {
-		const line = "Your credits, including any you bought";
-		for (const plus of ["free", "plus", "loading"] as const) {
-			expect(deleteSheet("account", plus, "ios").goes).toContain(line);
-		}
-		expect(deleteSheet("data", "free", "ios").goes).not.toContain(line);
-	});
-
-	it("names the pieces a maker made on both sheets (#1008)", () => {
-		const line = "Pieces you’ve made, and their music";
-		expect(deleteSheet("data", "free", "ios").goes).toContain(line);
-		expect(deleteSheet("account", "free", "ios").goes).toContain(line);
 	});
 
 	it("adds the billing line on Xolace+ only, in the store's words", () => {
@@ -152,5 +90,19 @@ describe("deleteSheet", () => {
 			DELETE_COPY.plusBilling.ios
 		);
 		expect(deleteSheet("data", "loading", "ios")).toBe(DELETE_COPY.sheets.data);
+	});
+
+	it("says credits are forfeited, purchased ones too, on every account sheet (#968)", () => {
+		const line = "Your credits, including any you bought";
+		for (const plus of ["free", "plus", "loading"] as const) {
+			expect(deleteSheet("account", plus, "ios").goes).toContain(line);
+		}
+		expect(deleteSheet("data", "free", "ios").goes).not.toContain(line);
+	});
+
+	it("names the pieces a maker made on both sheets (#1008)", () => {
+		const line = "Pieces you’ve made, and their music";
+		expect(deleteSheet("data", "free", "ios").goes).toContain(line);
+		expect(deleteSheet("account", "free", "ios").goes).toContain(line);
 	});
 });

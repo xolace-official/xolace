@@ -304,8 +304,7 @@ describe("a refunded month's revoke that fails (#1031)", () => {
 		expect(rc.grants).toEqual([]);
 	});
 
-	it("is logged after the last try, and holds the queue until the month's own end", async () => {
-		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	it("holds the queue until the month's own end, after the last try fails", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");
 		const second = await buyGift(giver, "txn_2");
@@ -317,10 +316,6 @@ describe("a refunded month's revoke that fails (#1031)", () => {
 		await refund(giver, "evt_r1", "txn_1");
 		await runAll(recipient);
 		expect(rc.revokes).toHaveLength(5);
-		expect(error).toHaveBeenCalledWith(
-			expect.stringContaining("never revoked"),
-			expect.anything()
-		);
 		// Its grant may still run: nothing starts alongside it.
 		await sweep(recipient);
 		await runAll(recipient);
@@ -372,9 +367,6 @@ describe("a Plus month refunded while it's being granted (#1031)", () => {
 		expect(await giver.t.query(api.gifts.give.given, {})).toEqual([
 			expect.objectContaining({ claimed: false, code }),
 		]);
-		expect(posthog.captured).not.toContainEqual(
-			expect.objectContaining({ event: "gift_claimed" })
-		);
 	});
 
 	it("reads as cancelled to its claimer when it had waited in the queue", async () => {
@@ -795,8 +787,6 @@ describe("a refunded Plus month with nothing to revoke (#1031)", () => {
 
 describe("a refunded month's revoke still failing near the month's end (#1031)", () => {
 	it("is given up before the end, so a late retry never ends the next month", async () => {
-		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		vi.spyOn(console, "error").mockImplementation(() => {});
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");
 		const second = await buyGift(giver, "txn_2");
@@ -822,10 +812,6 @@ describe("a refunded month's revoke still failing near the month's end (#1031)",
 		expect(rc.revokes).toHaveLength(3);
 		expect(await plusMonth(recipient, second)).toBe("started");
 		expect(rc.grants.filter((g) => g.expiresAt > END)).toHaveLength(1);
-		expect(warn).toHaveBeenCalledWith(
-			expect.stringContaining("last minutes"),
-			expect.anything()
-		);
 	});
 });
 

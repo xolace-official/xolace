@@ -304,7 +304,6 @@ const unseen = (a: AchievementView, n: number) => ({
 
 export const ONE = [unseen(QUOTE, 1)];
 export const TWO = [unseen(QUOTE, 1), unseen(UND_3, 2)];
-export const ARRIVAL_DAY = new Date(Date.UTC(2026, 10, 9, 12));
 const ARRIVAL_DAY_KEY = "2026-11-09";
 
 type Added = "saver" | "freeze" | "nothing";

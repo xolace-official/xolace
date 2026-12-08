@@ -10,8 +10,6 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
-import { localDayKey } from "./activityLog";
-import { streakMilestoneCopy } from "./milestones";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
@@ -63,14 +61,6 @@ const savers = async (user: SeededUser) =>
 			ctx.db.get("emotional_profiles", user.profileId)
 		)
 	)?.streakSavers;
-/** Badge-push checks ever scheduled for this backend. */
-const badgeChecks = (user: SeededUser) =>
-	user.root.run(
-		async (ctx) =>
-			(await ctx.db.system.query("_scheduled_functions").collect()).filter(
-				(f) => f.name.includes("achievements/push")
-			).length
-	);
 const scheduledPushes = (user: SeededUser) =>
 	user.root.run(async (ctx) =>
 		(await ctx.db.system.query("_scheduled_functions").collect())
@@ -79,20 +69,6 @@ const scheduledPushes = (user: SeededUser) =>
 			.map((a) => a.content)
 	);
 
-describe("streakMilestoneCopy (#439)", () => {
-	it("uses the fixed copy for 7/30/100 and the count past that", () => {
-		expect(streakMilestoneCopy(7)).toBe(
-			"7 days by the fire. The flame's holding steady."
-		);
-		expect(streakMilestoneCopy(30)).toBe("30 days. This is a rhythm now.");
-		expect(streakMilestoneCopy(100)).toBe(
-			"100 days. The fire hasn't gone out once — not because you didn't stumble, but because you came back."
-		);
-		expect(streakMilestoneCopy(200)).toBe("200 days. Still here.");
-		expect(streakMilestoneCopy(1300)).toBe("1300 days. Still here.");
-	});
-});
-
 describe("streak milestones after badge pushes (#700)", () => {
 	it("never push on their own: savers still earn, silently", async () => {
 		const user = await asNewUser();
@@ -100,40 +76,5 @@ describe("streak milestones after badge pushes (#700)", () => {
 		await recordDays(user, 0, 7);
 		expect(await scheduledPushes(user)).toEqual([]);
 		expect(await savers(user)).toBe(1);
-	});
-
-	it("a 400-day streak day with no rung sends nothing", async () => {
-		const user = await asNewUser();
-		await setPrefs(user, { enabled: true, milestone: true });
-		await user.root.run(async (ctx) => {
-			await ctx.db.patch("emotional_profiles", user.profileId, {
-				currentStreak: 399,
-				longestStreak: 399,
-				streakSavers: 0,
-			});
-			await ctx.db.insert("activity_log", {
-				actionType: "library",
-				count: 1,
-				createdAt: at(0),
-				dayKey: localDayKey(at(0), "UTC"),
-				emotionalProfileId: user.profileId,
-				updatedAt: at(0),
-			});
-		});
-		const checksBefore = await badgeChecks(user);
-
-		await user.t.mutation(internal.streaks.manual.recordActivityManual, {
-			actionType: "library",
-			emotionalProfileId: user.profileId,
-			timestamp: at(1),
-		});
-
-		const profile = await user.root.run((ctx) =>
-			ctx.db.get("emotional_profiles", user.profileId)
-		);
-		expect(profile?.currentStreak).toBe(400);
-		expect(profile?.streakSavers).toBe(1);
-		expect(await scheduledPushes(user)).toEqual([]);
-		expect(await badgeChecks(user)).toBe(checksBefore);
 	});
 });

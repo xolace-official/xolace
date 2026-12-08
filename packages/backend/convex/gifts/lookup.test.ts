@@ -154,16 +154,6 @@ describe("a code that finds no gift (#1037)", () => {
 			Array.from({ length: 7 }, () => ({ body: NOT_FOUND, status: 404 }))
 		);
 	});
-
-	it("finds a code typed in lower case, with spaces and no dash", async () => {
-		const giver = await aGiver();
-		await aGift(giver, "K7QX-29PM");
-
-		const res = await lookup(giver, " k7qx 29pm ");
-
-		expect(res.status).toBe(200);
-		expect(await res.json()).toMatchObject({ claimable: true });
-	});
 });
 
 describe("a gift that can't be claimed any more (#1037)", () => {

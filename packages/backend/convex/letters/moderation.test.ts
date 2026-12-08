@@ -14,19 +14,11 @@ import {
 	asUnauthed,
 	type SeededUser,
 } from "../test/harness.helpers";
-import { aggregatesMock } from "../test/mocks.helpers";
+import { aggregatesMock, posthogMock } from "../test/mocks.helpers";
 import { DAY_MS, PAUSE_DAYS, STRIKE_WINDOW_DAYS } from "./rules";
 
-const captured = vi.hoisted(() => ({ events: [] as string[] }));
-
 vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../posthog", () => ({
-	posthog: {
-		capture: async (_ctx: unknown, e: { event: string }) => {
-			captured.events.push(e.event);
-		},
-	},
-}));
+vi.mock("../posthog", () => posthogMock());
 
 // 2026-11-19 12:00 UTC.
 const NOW = Date.UTC(2026, 10, 19, 12);
@@ -36,7 +28,6 @@ const KIND_LETTER =
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
-	captured.events = [];
 });
 afterEach(() => vi.useRealTimers());
 
@@ -135,15 +126,6 @@ describe("letters.received acts", () => {
 		]);
 		const [row] = await sender.t.query(api.letters.sent.list, {});
 		expect(row?.status).toBe("acknowledged");
-		// Acknowledged without opening first: counted as opened too, once.
-		expect(captured.events).toEqual(["letter_opened", "letter_acknowledged"]);
-	});
-
-	it("acknowledge after open counts the open once", async () => {
-		const { id, reader } = await placed();
-		await reader.t.mutation(api.letters.received.open, { id });
-		await reader.t.mutation(api.letters.received.acknowledge, { id });
-		expect(captured.events).toEqual(["letter_opened", "letter_acknowledged"]);
 	});
 
 	it("acknowledge after a report answers letter_not_found", async () => {

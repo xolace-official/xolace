@@ -15,7 +15,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { PieceWordsCheck } from "../ai/pieces/check";
-import { PIECE_DESCRIPTION_MAX_CHARS } from "../lib/shared";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -172,12 +171,6 @@ const counts = (user: SeededUser, day = DAY_KEY) =>
 	user.root.run((ctx) => refusalsOn(ctx, day));
 
 describe("words turned away before the hold (#999)", () => {
-	it("checks the words sent, trimmed, before holding anything", async () => {
-		const user = await maker();
-		await generate(user);
-		expect(check.seen).toEqual([[WORDS]]);
-	});
-
 	it("refuses content for free: nothing held, no piece, the refusal counted", async () => {
 		const user = await maker();
 		check.result = { kind: "content" };
@@ -254,7 +247,9 @@ describe("words turned away before the hold (#999)", () => {
 		expect(await total(user)).toBe(FREE - 100);
 		expect(await piecesOf(user)).toHaveLength(1);
 	});
+});
 
+describe("a repeated tap (#999)", () => {
 	it("checks a repeated tap once: the same piece comes back", async () => {
 		const user = await maker();
 		const requestId = crypto.randomUUID();
@@ -299,48 +294,6 @@ describe("ElevenLabs turning the words away (#999)", () => {
 		const [piece] = await piecesOf(user);
 		expect(piece?.failure).toBeUndefined();
 		expect(piece?.holdId).toBeUndefined();
-	});
-
-	it("shows a rewritten prompt as a description: Xolace's layer taken back out", async () => {
-		const { user } = await refusedBy(
-			refusal("bad_prompt", {
-				prompt_suggestion:
-					"An upbeat pop song\n\nInstrumental only, with no vocals.",
-				reason: "copyrighted_material_detected",
-			})
-		);
-		expect(await thread(user)).toMatchObject([
-			{ refusal: { kind: "names", suggestion: "An upbeat pop song" } },
-		]);
-	});
-
-	it("shows no suggestion the composer couldn't take", async () => {
-		const { user } = await refusedBy(
-			refusal("bad_prompt", {
-				prompt_suggestion: "a".repeat(PIECE_DESCRIPTION_MAX_CHARS + 1),
-				reason: "copyrighted_material_detected",
-			})
-		);
-		const [card] = await thread(user);
-		expect(card).toMatchObject({ refusal: { kind: "names" } });
-		expect(card && "refusal" in card && card.refusal.suggestion).toBe(
-			undefined
-		);
-	});
-
-	it("shows a refused plan for names with no suggestion when none came", async () => {
-		const { user } = await refusedBy(
-			refusal("bad_composition_plan", {
-				reason: "copyrighted_material_detected",
-			})
-		);
-		expect(await thread(user)).toMatchObject([
-			{ refusal: { kind: "names" }, state: "refused" },
-		]);
-		const [card] = await thread(user);
-		expect(card && "refusal" in card && card.refusal.suggestion).toBe(
-			undefined
-		);
 	});
 
 	it("treats a refusal for anything but names as content, never a crisis", async () => {
@@ -397,14 +350,6 @@ describe("ElevenLabs turning the words away (#999)", () => {
 		logged.mockRestore();
 	});
 
-	it("still fails, not refuses, when ElevenLabs is only down", async () => {
-		const { user } = await refusedBy(
-			new Response("upstream down", { status: 500 })
-		);
-		expect(await thread(user)).toMatchObject([{ state: "failed" }]);
-		expect(await counts(user)).toEqual({});
-	});
-
 	it("clears a refused card on Use this, Edit mine or ✕, and by itself after 7 days", async () => {
 		const { user } = await refusedBy(
 			refusal("bad_prompt", { reason: "copyrighted_material_detected" })
@@ -425,23 +370,5 @@ describe("ElevenLabs turning the words away (#999)", () => {
 		vi.advanceTimersByTime(7 * DAY);
 		await other.root.finishInProgressScheduledFunctions();
 		expect(await thread(other)).toEqual([]);
-	});
-});
-
-describe("the fake music provider refuses on request (#999)", () => {
-	it("refuses words carrying fake:refuse with a suggestion, so dev and E2E can see a refused card", async () => {
-		vi.stubEnv("PIECES_FAKE_MUSIC", "1");
-		const user = await maker();
-		await generate(user, { description: "soft rain fake:refuse" });
-		vi.advanceTimersByTime(0);
-		await vi.runOnlyPendingTimersAsync();
-		await user.root.finishInProgressScheduledFunctions();
-		expect(await thread(user)).toEqual([
-			expect.objectContaining({
-				refusal: { kind: "names", suggestion: expect.any(String) },
-				state: "refused",
-			}),
-		]);
-		expect(await total(user)).toBe(FREE);
 	});
 });

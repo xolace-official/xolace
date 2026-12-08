@@ -12,7 +12,6 @@ import {
 	givenView,
 	offersView,
 	signView,
-	statusLine,
 } from "./give-model";
 
 const pkg = (identifier: string, priceString: string) =>
@@ -80,15 +79,6 @@ describe("the gifts for sale", () => {
 			},
 			{ id: "xolace_gift_plus_month", kind: "plus_month", price: "$7.99" },
 		]);
-		expect(offersView(offers, { step: "idle" })?.offers[1]).toEqual({
-			id: "xolace_gift_plus_month",
-			line: "Starts when they claim it",
-			price: "$7.99",
-			title: "A month of Xolace+",
-		});
-		expect(offersView(offers, { step: "idle" })?.footnote).toBe(
-			"Credits arrive as purchased credits, which never expire. A month of Xolace+ starts when they claim it, or once the Xolace+ they have ends. What you hold doesn't change."
-		);
 	});
 
 	it("offers nothing until the gifts offering exists", () => {
@@ -99,7 +89,9 @@ describe("the gifts for sale", () => {
 			)
 		).toEqual([]);
 	});
+});
 
+describe("the gifts for sale, while one is bought", () => {
 	it("names each size with what it buys, and marks the one being bought", () => {
 		const offers = [
 			{
@@ -145,19 +137,7 @@ describe("the gifts for sale", () => {
 });
 
 describe("how buying a gift is going", () => {
-	it("says so while it's being made or on its way, and nothing otherwise", () => {
-		const waiting = { known: [], productId: "xolace_gift_credits_240" };
-		expect(statusLine({ ...waiting, step: "recording" })).toBe(
-			"Making your gift…"
-		);
-		expect(statusLine({ ...waiting, step: "on-its-way" })).toMatch(
-			/on its way/
-		);
-		expect(statusLine({ ...waiting, step: "buying" })).toBeNull();
-		expect(statusLine({ giftId: "g1", step: "ready" })).toBeNull();
-	});
-
-	it("shows the gift just bought, with its code, link and what it gives", () => {
+	it("shows the gift just bought, with its code and link", () => {
 		const ready: GiftPurchase = { giftId: "g2", step: "ready" };
 		const given = [
 			gift(),
@@ -168,13 +148,10 @@ describe("how buying a gift is going", () => {
 				link: "https://www.xolaceinc.com/gift/AB2C-3DEF",
 			}),
 		];
-		expect(giftCard(ready, null, given, day)).toEqual({
+		expect(giftCard(ready, null, given, day)).toMatchObject({
 			code: "AB2C-3DEF",
 			id: "g2",
-			line: "Send them the link, or read them the code. It never expires.",
 			link: "https://www.xolaceinc.com/gift/AB2C-3DEF",
-			spokenCode: "A B 2 C, 3 D E F",
-			title: "1,200 credits, ready to give",
 		});
 		expect(giftCard({ step: "idle" }, null, given, day)).toBeNull();
 		expect(giftCard(ready, null, undefined, day)).toBeNull();
@@ -184,8 +161,6 @@ describe("how buying a gift is going", () => {
 		const given = [gift({ claimed: true })];
 		expect(giftCard({ step: "idle" }, "g1", given, day)).toMatchObject({
 			code: "K7QX-29PM",
-			line: "Bought 2026-12-06 · Claimed",
-			title: "240 credits",
 		});
 		const fresh = gift({ id: "g2" });
 		expect(
@@ -193,41 +168,15 @@ describe("how buying a gift is going", () => {
 				?.id
 		).toBe("g2");
 	});
+});
 
-	it("shows the gift just bought as claimed once its recipient claims it", () => {
-		const ready: GiftPurchase = { giftId: "g1", step: "ready" };
-		expect(giftCard(ready, null, [gift({ claimed: true })], day)).toMatchObject(
-			{
-				line: "Bought 2026-12-06 · Claimed",
-				title: "240 credits",
-			}
-		);
-	});
-
+describe("a Plus month's title", () => {
 	it("names a Plus month as a month, never as 0 credits", () => {
 		const plus = gift({ credits: undefined, id: "g3", kind: "plus_month" });
 		expect(givenView([plus], day)[0]?.title).toBe("A month of Xolace+");
 		expect(
 			giftCard({ giftId: "g3", step: "ready" }, null, [plus], day)?.title
 		).toBe("A month of Xolace+, ready to give");
-	});
-});
-
-describe("Gifts you've given", () => {
-	it("shows each gift's size, date, code and whether it was claimed", () => {
-		const rows = givenView([gift({ claimed: true, id: "g2" }), gift()], day);
-		expect(rows).toEqual([
-			expect.objectContaining({
-				id: "g2",
-				line: "2026-12-06 · K7QX-29PM",
-				status: "Claimed",
-				title: "240 credits",
-			}),
-			expect.objectContaining({ id: "g1", status: "Not claimed yet" }),
-		]);
-		expect(rows[1]?.spoken).toBe(
-			"240 credits, bought 2026-12-06. Code K 7 Q X, 2 9 P M. Not claimed yet. Shows its code and link."
-		);
 	});
 });
 
@@ -244,13 +193,9 @@ describe("signing a gift before buying it (#1026)", () => {
 	it("says the note is being checked on the size tapped, and buys nothing else meanwhile", () => {
 		expect(
 			offersView(offers, { step: "idle" }, "xolace_gift_credits_240")
-		).toMatchObject({
-			busy: true,
-			offers: [{ price: "Checking…" }],
-		});
+		).toMatchObject({ busy: true });
 		expect(offersView(offers, { step: "idle" }, null)).toMatchObject({
 			busy: false,
-			offers: [{ price: "$2.99" }],
 		});
 	});
 

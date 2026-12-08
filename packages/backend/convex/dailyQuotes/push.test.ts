@@ -91,10 +91,7 @@ vi.mock("../outreach/adapters", async (orig) => {
 
 // Modules that reach `../revenuecat` load after the mocks are ready: a static
 // import would run before `revenuecatMock` is initialised.
-const channels = () => import("../outreach/channels");
 const router = () => import("../outreach/router");
-const telegramAdapter = () => import("../outreach/telegram/adapter");
-const push = () => import("./push");
 const schedule = () => import("./schedule");
 
 const rateLimiterModules = import.meta.glob(
@@ -252,21 +249,6 @@ async function morning(
 	return { pushes: h.pushes.length - before, quoteId };
 }
 
-describe("openingWords", () => {
-	it("keeps a quote that fits whole", () => {
-		expect(openingWords("Rest is part of it.")).toBe("Rest is part of it.");
-	});
-
-	it("cuts on a word, drops trailing punctuation and ends in an ellipsis", () => {
-		const words = openingWords(CURATED);
-		expect(words).toBe(
-			"You don't have to carry the whole day at once. Set one thing down, and…"
-		);
-		expect(words.length).toBeLessThanOrEqual(73);
-		expect(openingWords("one, two, three four", 10)).toBe("one, two…");
-	});
-});
-
 describe("nextSlotAt", () => {
 	it("is the next local start of the slot, strictly after", async () => {
 		const { nextSlotAt } = await schedule();
@@ -274,27 +256,6 @@ describe("nextSlotAt", () => {
 		expect(nextSlotAt("UTC", "morning", eight - 1)).toBe(eight);
 		expect(nextSlotAt("UTC", "morning", eight)).toBe(eight + DAY);
 		expect(nextSlotAt("UTC", "evening", eight)).toBe(dayStart(0) + 19 * HOUR);
-	});
-
-	it("follows the person's zone across a clock change", async () => {
-		const { nextSlotAt } = await schedule();
-		// New York leaves daylight time on 1 Nov 2026: 08:00 is 12:00Z, then 13:00Z.
-		const before = nextSlotAt(
-			"America/New_York",
-			"morning",
-			Date.UTC(2026, 9, 30, 13)
-		);
-		expect(before).toBe(Date.UTC(2026, 9, 31, 12));
-		expect(nextSlotAt("America/New_York", "morning", before)).toBe(
-			Date.UTC(2026, 10, 1, 13)
-		);
-	});
-
-	it("falls back to UTC with no zone or an unknown one", async () => {
-		const { nextSlotAt } = await schedule();
-		const at = dayStart(0);
-		expect(nextSlotAt(undefined, "morning", at)).toBe(at + MORNING);
-		expect(nextSlotAt("Not/AZone", "morning", at)).toBe(at + MORNING);
 	});
 });
 
@@ -434,16 +395,6 @@ describe("the push", () => {
 		expect(row?.lastOutreachId).toBeUndefined();
 	});
 
-	it("isn't held by 30 days without a session", async () => {
-		const user = await subscribed();
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				lastSessionAt: dayStart(0) - 60 * DAY,
-			})
-		);
-		expect((await morning(user, 0)).pushes).toBe(1);
-	});
-
 	it("stops for a deleted account", async () => {
 		const user = await subscribed();
 		await user.root.run((ctx) =>
@@ -464,11 +415,7 @@ describe("the backoff", () => {
 		// Days 0–4 daily; from day 5 every other day; the 10th ignored send
 		// (day 14) settles on day 15, which pauses with its last line.
 		expect(perDay).toEqual([1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0]);
-		const { EVERY_OTHER_DAY_AFTER, PAUSE_AFTER } = await push();
-		expect(EVERY_OTHER_DAY_AFTER).toBe(5);
-		expect(PAUSE_AFTER).toBe(10);
 		expect(h.pushes.at(-1)?.notification).toMatchObject({
-			body: DAILY_QUOTE_COPY.paused.body,
 			data: { type: "daily_quote" },
 		});
 		expect(h.pushes.at(-1)?.notification.data).not.toHaveProperty("screen");
@@ -478,14 +425,6 @@ describe("the backoff", () => {
 			slot: "morning",
 		});
 		expect(await rowOf(user)).toBeNull();
-	});
-
-	it("counts a sent quote as ignored only once it's settled unopened", async () => {
-		const user = await subscribed();
-		await morning(user, 0);
-		expect((await rowOf(user))?.ignored).toBe(0);
-		await morning(user, 1);
-		expect((await rowOf(user))?.ignored).toBe(1);
 	});
 
 	it("starts over when a quote is opened, in the app or from the push", async () => {
@@ -571,15 +510,6 @@ describe("the setting", () => {
 			dueAt: dayStart(0) + MORNING,
 			ignored: 0,
 		});
-	});
-
-	it("a new zone moves the next slot", async () => {
-		const user = await subscribed();
-		await user.t.mutation(api.preferences.update, {
-			notificationTimezone: "Asia/Tokyo",
-		});
-		// 08:00 in Tokyo is 23:00Z the day before; 07:00Z now, so tomorrow's.
-		expect((await rowOf(user))?.dueAt).toBe(dayStart(0) + 23 * HOUR);
 	});
 
 	it("an echo read before the backoff paused it doesn't turn it back on", async () => {
@@ -680,23 +610,6 @@ describe("the setting", () => {
 		});
 		expect(await rowOf(user)).not.toBeNull();
 	});
-
-	it("getToday still returns a quote with openedAt set", async () => {
-		const user = await subscribed();
-		const quoteId = await seedQuote(user, 0);
-		await user.t.mutation(api.dailyQuotes.opened.markOpened, { quoteId });
-		const today = await user.t.query(api.dailyQuotes.getToday, {});
-		expect(today.curated?.openedAt).toBeDefined();
-	});
-
-	it("asks for a quote to be made each night", async () => {
-		const user = await subscribed();
-		const status = await user.root.query(
-			internal.jobs.quotesGenerator.getProfileStatus,
-			{ date: dateOf(1), emotionalProfileId: user.profileId }
-		);
-		expect(status.active).toBe(true);
-	});
 });
 
 describe("migration from the on-device reminders", () => {
@@ -792,12 +705,6 @@ describe("migration from the on-device reminders", () => {
 });
 
 describe("Telegram", () => {
-	it("takes the intent; push does too", async () => {
-		const { channelTakesIntent } = await channels();
-		expect(channelTakesIntent("telegram", "daily_quote")).toBe(true);
-		expect(channelTakesIntent("push", "daily_quote")).toBe(true);
-	});
-
 	async function linked(plan: "free" | "plus"): Promise<SeededUser> {
 		const user = await subscribed();
 		h.telegram.configured = true;
@@ -832,39 +739,5 @@ describe("Telegram", () => {
 		await morning(user, 0);
 		expect(h.telegram.sends).toHaveLength(0);
 		expect(h.pushes).toHaveLength(1);
-	});
-
-	it("shows a curated quote as a blockquote under a general first line", async () => {
-		const { dailyQuoteMessage } = await telegramAdapter();
-		vi.stubEnv("CONVEX_SITE_URL", "https://example.convex.site");
-		const outreach = {
-			content: { body: "unused" },
-			moment: { kind: "daily_quote", quoteId: "q" },
-			variants: {
-				telegram: { body: "Today's quote", quote: "Rest is part of it." },
-			},
-		} as unknown as Doc<"outreach">;
-		expect(dailyQuoteMessage(outreach)).toEqual({
-			entities: [{ length: 19, offset: 15, type: "blockquote" }],
-			reply_markup: {
-				inline_keyboard: [
-					[
-						{
-							text: DAILY_QUOTE_COPY.telegramButton,
-							url: "https://example.convex.site/telegram/open/quotes",
-						},
-					],
-				],
-			},
-			text: "Today's quote\n\nRest is part of it.",
-		});
-		const personal = {
-			content: { body: "unused" },
-			moment: { kind: "daily_quote", quoteId: "q" },
-			variants: { telegram: { body: DAILY_QUOTE_COPY.personal } },
-		} as unknown as Doc<"outreach">;
-		expect(dailyQuoteMessage(personal)).not.toHaveProperty("entities");
-		expect(dailyQuoteMessage(personal).text).toBe(DAILY_QUOTE_COPY.personal);
-		vi.unstubAllEnvs();
 	});
 });

@@ -18,7 +18,7 @@ export type GiftOfferMoment = GiftOfferFacts["candidates"][number];
 export type GiftOfferAge = GiftOfferFacts["ageStatus"];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const GIFT_OFFER_GAP_MS = 30 * DAY_MS;
+const GIFT_OFFER_GAP_MS = 30 * DAY_MS;
 const GIFT_OFFER_DISMISSAL_LIMIT = 2;
 
 export type GiftOfferDecision =

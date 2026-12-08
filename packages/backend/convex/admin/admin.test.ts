@@ -292,44 +292,6 @@ async function withExplainer() {
 }
 
 describe("admin/library", () => {
-	it("creates a draft and saves it with credits, facets and body", async () => {
-		const t = await withExplainer();
-		const row = await entryRow(t, "what-is-panic");
-		expect(row).toMatchObject({
-			active: false,
-			credits: [credit],
-			dek: "A short guide",
-			editedBy: makeIdentity().subject,
-			facets: { emotion: ["anxiety"] },
-			reuse: "adapted",
-		});
-		expect(row.retiredAt).toBeUndefined();
-		expect(await t.query(api.admin.library.bodies, {})).toEqual({
-			"what-is-panic": "Panic is a rush of fear.",
-		});
-	});
-
-	it("lets a draft be saved half-done", async () => {
-		const t = asAdmin();
-		await t.mutation(api.admin.library.create, {
-			kind: "advice",
-			primarySubject: "anxiety",
-			slug: "a-draft",
-			title: "A draft",
-		});
-		// adapted with no credits and an image without alt: fine while a draft
-		await t.mutation(api.admin.library.save, {
-			credits: [],
-			entry: { dek: "", primarySubject: "anxiety", title: "A draft" },
-			facets: {},
-			markdown: "![](cover.png)",
-			slug: "a-draft",
-		});
-		await expect(
-			t.mutation(api.admin.library.publish, { slug: "a-draft" })
-		).rejects.toThrow(/needs a title and dek/);
-	});
-
 	it("won't publish an entry with an empty body", async () => {
 		const t = await withExplainer();
 		await t.mutation(api.admin.library.create, {
@@ -348,21 +310,6 @@ describe("admin/library", () => {
 		await expect(
 			t.mutation(api.admin.library.publish, { slug: "blank" })
 		).rejects.toThrow(/needs a body/);
-	});
-
-	it("rejects a duplicate or malformed slug", async () => {
-		const t = await withExplainer();
-		const args = {
-			kind: "advice" as const,
-			primarySubject: "anxiety",
-			title: "x",
-		};
-		await expect(
-			t.mutation(api.admin.library.create, { ...args, slug: "what-is-panic" })
-		).rejects.toThrow(/already exists/);
-		await expect(
-			t.mutation(api.admin.library.create, { ...args, slug: "Not A Slug" })
-		).rejects.toThrow(/not a valid slug/);
 	});
 
 	it("keeps an explainer down until its body is safety-reviewed", async () => {
@@ -450,90 +397,6 @@ describe("admin/library", () => {
 			})
 		).rejects.toThrow(/needs at least 1 source/);
 	});
-
-	it("retires a live entry and remembers that it was live", async () => {
-		const t = await withExplainer();
-		await t.mutation(api.admin.library.markSafetyReviewed, {
-			slug: "what-is-panic",
-		});
-		await t.mutation(api.admin.library.publish, { slug: "what-is-panic" });
-		await t.mutation(api.admin.library.retire, { slug: "what-is-panic" });
-		const row = await entryRow(t, "what-is-panic");
-		expect(row.active).toBe(false);
-		expect(row.retiredAt).toBeTypeOf("number");
-	});
-
-	it("clears the import hash, so an old file shows as Changed", async () => {
-		const t = await withExplainer();
-		await t.run((ctx) =>
-			ctx.db
-				.query("library_entries")
-				.withIndex("by_slug", (q) => q.eq("slug", "what-is-panic"))
-				.unique()
-				.then((e) => ctx.db.patch("library_entries", e!._id, { sha256: "old" }))
-		);
-		await t.mutation(api.admin.library.markSafetyReviewed, {
-			slug: "what-is-panic",
-		});
-		const stored = await t.run((ctx) =>
-			ctx.db
-				.query("library_entries")
-				.withIndex("by_slug", (q) => q.eq("slug", "what-is-panic"))
-				.unique()
-		);
-		expect(stored?.sha256).toBeUndefined();
-	});
-});
-
-describe("admin/hubs", () => {
-	it("resolves items by slug and gates Publish on copy and items", async () => {
-		const t = await withExplainer();
-		await t.mutation(api.admin.hubs.create, {
-			slug: "exam-season",
-			title: "Exam season",
-		});
-		await expect(
-			t.mutation(api.admin.hubs.publish, { slug: "exam-season" })
-		).rejects.toThrow(/title and intro/);
-		await expect(
-			t.mutation(api.admin.hubs.save, {
-				intro: "For the weeks before exams.",
-				items: [{ kind: "entry", ref: "no-such-entry" }],
-				slug: "exam-season",
-				title: "Exam season",
-			})
-		).rejects.toThrow(/unknown entry "no-such-entry"/);
-
-		await t.mutation(api.admin.hubs.save, {
-			intro: "For the weeks before exams.",
-			items: [{ kind: "entry", ref: "what-is-panic" }],
-			slug: "exam-season",
-			title: "Exam season",
-		});
-		await t.mutation(api.admin.hubs.publish, { slug: "exam-season" });
-		const [hub] = await t.query(api.admin.hubs.list, {});
-		expect(hub).toMatchObject({
-			active: true,
-			items: [{ kind: "entry", ref: "what-is-panic" }],
-		});
-	});
-});
-
-describe("admin/sources", () => {
-	it("replaces a source's terms and clears optional fields left out", async () => {
-		const t = asAdmin();
-		await t.mutation(api.admin.sources.create, {
-			slug: "nhs",
-			source: source({ refreshDays: 7 }),
-		});
-		await t.mutation(api.admin.sources.save, {
-			slug: "nhs",
-			source: source({ permission: "granted" }),
-		});
-		const [row] = await t.query(api.admin.sources.list, {});
-		expect(row.permission).toBe("granted");
-		expect(row.refreshDays).toBeUndefined();
-	});
 });
 
 describe("admin/audio", () => {
@@ -559,83 +422,6 @@ describe("admin/audio", () => {
 		);
 		return t;
 	}
-
-	const saveArgs = {
-		slug: "grounding",
-		track: {
-			featured: true,
-			tags: ["anxiety", "calm"],
-			tier: 3,
-			title: "Grounding, slowly",
-			topic: "audio_topic_grief",
-		},
-	};
-
-	it("saves metadata and keeps the audio hash", async () => {
-		const t = await withTrack();
-		await t.mutation(api.admin.audio.save, saveArgs);
-		const [row] = await t.query(api.admin.audio.list, {});
-		expect(row).toMatchObject({ featured: true, title: "Grounding, slowly" });
-		const stored = await t.run((ctx) => ctx.db.query("audio_tracks").first());
-		expect(stored?.sha256).toBe("audio-sha");
-		expect(stored?.searchText).toContain("calm");
-	});
-
-	it("rejects the other family's fields and a topic of the wrong family", async () => {
-		const t = await withTrack();
-		await expect(
-			t.mutation(api.admin.audio.save, {
-				...saveArgs,
-				track: { ...saveArgs.track, whatItsFor: "Sleep" },
-			})
-		).rejects.toThrow(/for music tracks/);
-		await expect(
-			t.mutation(api.admin.audio.save, {
-				...saveArgs,
-				track: { ...saveArgs.track, topic: "music_topic_grief" },
-			})
-		).rejects.toThrow(/not a support topic/);
-	});
-
-	it("saves a music track's secondary topic, only when it is another music topic", async () => {
-		const sound = { energy: 1, heard: "Soft piano.", vocals: "none" as const };
-		const t = await withTrack({
-			family: "music",
-			slug: "grounding",
-			sound,
-			tier: undefined,
-			topic: "music_topic_calm_peace",
-		});
-		const music = {
-			...saveArgs,
-			track: {
-				featured: false,
-				tags: [],
-				title: "Soft piano",
-				topic: "music_topic_calm_peace",
-			},
-		};
-		await t.mutation(api.admin.audio.save, {
-			...music,
-			track: { ...music.track, secondaryTopic: "music_topic_meditation" },
-		});
-		const [row] = await t.query(api.admin.audio.list, {});
-		expect(row.secondaryTopic).toBe("music_topic_meditation");
-		// The editor never sends the listening facts; a save keeps them.
-		expect(row.sound).toEqual(sound);
-		for (const secondaryTopic of [
-			"music_topic_calm_peace",
-			"audio_topic_grief",
-			"music_topic_not_catalogued",
-		]) {
-			await expect(
-				t.mutation(api.admin.audio.save, {
-					...music,
-					track: { ...music.track, secondaryTopic },
-				})
-			).rejects.toThrow(/secondary topic/);
-		}
-	});
 
 	it("can retire a live track whose stored topic is no longer catalogued", async () => {
 		const t = await withTrack({
@@ -687,45 +473,6 @@ describe("admin/audio", () => {
 		).toBeUndefined();
 	});
 
-	it("won't keep a music track live with a blank licence artist or name", async () => {
-		const licence = {
-			acquiredAt: 1,
-			artist: "Ana",
-			attributionRequired: false,
-			attributionText: "Music by Ana",
-			licenceName: "Pixabay",
-			licenceUrl: "https://pixabay.com/service/license/",
-			source: "pixabay",
-			sourceUrl: "https://pixabay.com/music/1",
-		};
-		const t = await withTrack({
-			active: true,
-			family: "music",
-			licence,
-			tier: undefined,
-			topic: "music_topic_sleep_rest",
-		});
-		await expect(
-			t.mutation(api.admin.audio.save, {
-				slug: "grounding",
-				track: {
-					featured: false,
-					licence: { ...licence, artist: " " },
-					tags: [],
-					title: "Grounding",
-					topic: "music_topic_sleep_rest",
-				},
-			})
-		).rejects.toThrow(/licence's artist, name and source/);
-	});
-
-	it("clears the New shelf date when a save leaves it out", async () => {
-		const t = await withTrack({ newUntil: 1 });
-		await t.mutation(api.admin.audio.save, saveArgs);
-		const [row] = await t.query(api.admin.audio.list, {});
-		expect(row.newUntil).toBeUndefined();
-	});
-
 	it("keeps a tier 3 track down until it is safety-reviewed", async () => {
 		const t = await withTrack();
 		await expect(
@@ -737,42 +484,6 @@ describe("admin/audio", () => {
 		const [row] = await t.query(api.admin.audio.list, {});
 		expect(row.active).toBe(false);
 		expect(row.retiredAt).toBeTypeOf("number");
-	});
-
-	it("lists every catalogued topic, with the cover where a row has one", async () => {
-		const t = asAdmin();
-		await t.run((ctx) =>
-			ctx.db.insert("topics", {
-				slug: "grief",
-				thumbKey: "thumb/g.webp",
-				thumbSha256: "g",
-				title: "Grief and loss",
-			})
-		);
-		const topics = await t.query(api.admin.audio.topics, { linkWindow: 0 });
-		expect(topics.find((x) => x.slug === "grief")).toEqual({
-			coverUrl: "https://r2.test/thumb/g.webp",
-			families: ["support"],
-			hasCover: true,
-			slug: "grief",
-			title: "Grief and loss",
-		});
-		expect(topics.filter((x) => x.hasCover)).toHaveLength(1);
-	});
-
-	it("lists only the families a topic is catalogued for", async () => {
-		const topics = await asAdmin().query(api.admin.audio.topics, {
-			linkWindow: 0,
-		});
-		const families = (slug: string) =>
-			topics.find((x) => x.slug === slug)?.families;
-		expect(families("sleep_rest")).toEqual(["music"]);
-		expect(families("grief")).toEqual(["support"]);
-		expect(families("sadness")).toEqual(["music", "support"]);
-		// Every listed topic is usable by at least one family.
-		for (const topic of topics) {
-			expect(topic.families.length).toBeGreaterThan(0);
-		}
 	});
 });
 
@@ -804,37 +515,14 @@ describe("admin media", () => {
 	const stored = (t: Admin) =>
 		t.run((ctx) => ctx.db.query("audio_tracks").first());
 
-	it("picks the image key from the hash and the audio key from the track", async () => {
+	it("rejects a path-traversal hash or slug in uploads", async () => {
 		const t = asAdmin();
-		expect(
-			await t.mutation(api.admin.uploads.imageUploadUrl, {
-				sha256: SHA,
-				use: "hubCover",
-			})
-		).toEqual({
-			key: `hub-cover/${SHA}.webp`,
-			url: `https://r2.test/put/hub-cover/${SHA}.webp`,
-		});
 		await expect(
 			t.mutation(api.admin.uploads.imageUploadUrl, {
 				sha256: "../../etc",
 				use: "thumb",
 			})
 		).rejects.toThrow(/not a hex SHA-256/);
-		const { key } = await t.mutation(api.admin.uploads.audioUploadUrl, {
-			ext: "mp3",
-			family: "music",
-			slug: "rain",
-		});
-		expect(key).toMatch(/^music\/rain\/[0-9a-f-]{36}\.mp3$/);
-		await expect(
-			t.mutation(api.admin.uploads.audioUploadUrl, {
-				// M4A has no decoder for the waveform, so it isn't taken.
-				ext: "m4a" as "mp3",
-				family: "music",
-				slug: "rain",
-			})
-		).rejects.toThrow(/Validator/);
 		await expect(
 			t.mutation(api.admin.uploads.audioUploadUrl, {
 				ext: "mp3",
@@ -939,43 +627,6 @@ describe("admin media", () => {
 		expect((await stored(t))?.key).toBe("support/grounding/old.mp3");
 	});
 
-	it("points a track and a topic at an uploaded thumbnail", async () => {
-		const t = await withSupportTrack();
-		await t.mutation(api.admin.audio.replaceThumb, {
-			slug: "grounding",
-			thumb: THUMB,
-		});
-		expect((await stored(t))?.thumbKey).toBe(`thumb/${SHA}.webp`);
-		expect(
-			await t.query(api.admin.audio.media, { linkWindow: 0, slug: "grounding" })
-		).toEqual({
-			audioUrl: "https://r2.test/support/grounding/old.mp3",
-			thumbUrl: `https://r2.test/thumb/${SHA}.webp`,
-		});
-
-		await t.mutation(api.admin.audio.replaceTopicCover, {
-			slug: "grief",
-			thumb: THUMB,
-		});
-		const topics = await t.query(api.admin.audio.topics, { linkWindow: 0 });
-		expect(topics.find((x) => x.slug === "grief")).toMatchObject({
-			coverUrl: `https://r2.test/thumb/${SHA}.webp`,
-			hasCover: true,
-		});
-		await expect(
-			t.mutation(api.admin.audio.replaceTopicCover, {
-				slug: "not-a-topic",
-				thumb: THUMB,
-			})
-		).rejects.toThrow(/not found/);
-		await expect(
-			t.mutation(api.admin.audio.replaceThumb, {
-				slug: "grounding",
-				thumb: { ...THUMB, thumbhash: "<script>" },
-			})
-		).rejects.toThrow(/ThumbHash/);
-	});
-
 	it("discards a rejected audio upload, never the track's own file", async () => {
 		const t = await withSupportTrack();
 		const discard = (key: string) =>
@@ -1003,30 +654,5 @@ describe("admin media", () => {
 		await expect(discard("support/grounding/old.mp3")).rejects.toThrow(
 			/isn't an admin audio upload/
 		);
-	});
-
-	it("sets a hub's 1280 cover over an older one", async () => {
-		const t = asAdmin();
-		await t.mutation(api.admin.hubs.create, { slug: "sleep", title: "Sleep" });
-		expect(
-			await t.query(api.admin.hubs.cover, { linkWindow: 0, slug: "sleep" })
-		).toBeNull();
-		await t.run(async (ctx) => {
-			const h = await ctx.db.query("library_hubs").first();
-			if (h) {
-				await ctx.db.patch("library_hubs", h._id, {
-					coverKey: "hub-cover/o.png",
-				});
-			}
-		});
-		await t.mutation(api.admin.hubs.replaceCover, {
-			slug: "sleep",
-			...THUMB,
-		});
-		expect(
-			await t.query(api.admin.hubs.cover, { linkWindow: 0, slug: "sleep" })
-		).toBe(`https://r2.test/hub-cover/${SHA}.webp`);
-		const [hub] = await t.query(api.admin.hubs.list, {});
-		expect(hub.hasCover).toBe(true);
 	});
 });

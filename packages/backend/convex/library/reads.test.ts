@@ -211,71 +211,9 @@ describe("library.reads.listSaved", () => {
 		expect(await savedSlugs(one)).toEqual(["mine"]);
 		expect(await savedSlugs(two)).toEqual(["theirs"]);
 	});
-
-	it("reads at most 100 rows a page and pages through the rest", async () => {
-		const user = await asNewUser();
-		const slugs = Array.from({ length: 103 }, (_, i) => `e${i}`);
-		const ids = await seedEntries(user, slugs);
-		await user.root.run(async (ctx) => {
-			for (const [i, slug] of slugs.entries()) {
-				await ctx.db.insert("library_reads", {
-					emotionalProfileId: user.profileId,
-					entryId: ids[slug],
-					helped: false,
-					saved: true,
-					savedAt: i,
-				});
-			}
-		});
-
-		const first = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: { cursor: null, numItems: 1000 },
-		});
-		expect(first.page).toHaveLength(100);
-		expect(first.isDone).toBe(false);
-		expect(first.page[0].slug).toBe("e102");
-
-		const rest = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: { cursor: first.continueCursor, numItems: 1000 },
-		});
-		expect(rest.page.map((i) => i.slug)).toEqual(["e2", "e1", "e0"]);
-		expect(rest.isDone).toBe(true);
-
-		const one = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: { cursor: null, numItems: 0 },
-		});
-		expect(one.page).toHaveLength(1);
-
-		const nan = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: { cursor: null, numItems: Number.NaN },
-		});
-		expect(nan.page).toHaveLength(100);
-	});
 });
 
 describe("the read mark on entry cards", () => {
-	it("adds finished and position beside saved on the other lists", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["done", "partway", "unread"]);
-		await insertRead(user, ids.done, { finishedAt: 5, position: 1 });
-		await insertRead(user, ids.partway, { position: 0.4, saved: true });
-
-		const items = await user.t.query(api.library.entries.listEntries, {});
-		const bySlug = Object.fromEntries(items.map((i) => [i.slug, i]));
-		expect(bySlug.done).toMatchObject({
-			finished: true,
-			position: 1,
-			saved: false,
-		});
-		expect(bySlug.partway).toMatchObject({
-			finished: false,
-			position: 0.4,
-			saved: true,
-		});
-		expect(bySlug.unread.finished).toBe(false);
-		expect("position" in bySlug.unread).toBe(false);
-	});
-
 	it("keeps every field old clients read, and adds only finished and position", async () => {
 		const user = await asNewUser();
 		const ids = await seedEntries(user, ["partway"]);

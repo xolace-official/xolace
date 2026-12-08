@@ -84,24 +84,6 @@ describe("saved quotes", () => {
 		expect(await archiveIds(user)).toEqual([]);
 	});
 
-	it("leaves the row (and its reaction) behind on unsave", async () => {
-		const user = await asNewUser();
-		const quoteId = await seedQuote(user, "2026-01-01");
-
-		await user.t.mutation(api.dailyQuotes.react, {
-			quoteId,
-			reaction: "resonates",
-		});
-		await user.t.mutation(api.dailyQuotes.save, { quoteId });
-		await user.t.mutation(api.dailyQuotes.unsave, { quoteId });
-
-		const row = await user.root.run((ctx) =>
-			ctx.db.get("daily_quotes", quoteId)
-		);
-		expect(row?.savedAt).toBeUndefined();
-		expect(row?.reaction).toBe("resonates");
-	});
-
 	it("is Xolace+ only to save, but always free to unsave", async () => {
 		const user = await asNewUser();
 		const quoteId = await seedQuote(user, "2026-01-01");

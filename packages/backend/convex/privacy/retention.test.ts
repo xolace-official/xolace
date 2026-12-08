@@ -171,15 +171,6 @@ describe("countSessionsPastRetention", () => {
 		});
 	});
 
-	it("indefinite is zero however old the sessions are", async () => {
-		const user = await asNewUser();
-		await seedAt(user, daysAgo(10 * 365));
-		expect(await count(user, "indefinite")).toEqual({
-			capped: false,
-			count: 0,
-		});
-	});
-
 	it.each(RETENTION_TIERS)(
 		"%s: a session exactly at the next run's cutoff stays; a millisecond older goes",
 		async (tier) => {

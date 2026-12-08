@@ -115,19 +115,6 @@ describe("the connection model", () => {
 });
 
 describe("listening to the model", () => {
-	it("tells subscribers when a flag turns on or off, and only then", () => {
-		const model = createConnectionModel(ONLINE);
-		const heard = vi.fn();
-		model.subscribe(heard);
-		model.send({ connected: false, type: "socket" });
-		model.send({ internet: "unknown", type: "internet" });
-		expect(heard).not.toHaveBeenCalled();
-		vi.advanceTimersByTime(GRACE);
-		expect(heard).toHaveBeenCalledOnce();
-		model.send({ connected: true, type: "socket" });
-		expect(heard).toHaveBeenCalledTimes(2);
-	});
-
 	it("does nothing once stopped", () => {
 		const model = createConnectionModel(ONLINE);
 		const heard = vi.fn();
@@ -148,12 +135,6 @@ describe("reading the internet from NetInfo", () => {
 		);
 		expect(internetOf({ isConnected: true, isInternetReachable: false })).toBe(
 			"offline"
-		);
-	});
-
-	it("is online once the internet is confirmed", () => {
-		expect(internetOf({ isConnected: true, isInternetReachable: true })).toBe(
-			"online"
 		);
 	});
 

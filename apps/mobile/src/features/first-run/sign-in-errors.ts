@@ -13,7 +13,7 @@ const CANCEL_CODES: readonly (string | number)[] = [
 	-5,
 ];
 
-export function errorCode(error: unknown): string | number | undefined {
+function errorCode(error: unknown): string | number | undefined {
 	if (error && typeof error === "object" && "code" in error) {
 		const { code } = error as { code: unknown };
 		return typeof code === "string" || typeof code === "number"
