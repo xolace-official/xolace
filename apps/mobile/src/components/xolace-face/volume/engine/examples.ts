@@ -6,8 +6,8 @@ import type { AvatarDefinition } from './types.ts';
  * keep visible room (see faceRoom in volume.ts), and accessories stay small by
  * their outer extent, hollow loops included. Outlines wind clockwise;
  * holes (handles, loops) wind counter-clockwise so the nonzero fill rule cuts
- * them. Tests keep these equal to the skill's example run and the examples in
- * skills/generate-avatar/references/system-prompt.md.
+ * them. Upstream open-bot-avatar's tests keep these equal to its skill's example
+ * run and skills/generate-avatar/references/system-prompt.md; neither is vendored.
  */
 export const examples: AvatarDefinition[] = [
   // Front view: one squat body; the face sits on the wide center above the grips.
