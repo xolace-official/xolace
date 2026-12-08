@@ -43,7 +43,7 @@ export function Chip({ label, on, onPress }: ChipProps) {
 			accessibilityRole="button"
 			accessibilityState={{ selected: on }}
 			className={cn(
-				"rounded-row px-3 py-1.5",
+				"min-h-11 min-w-11 items-center justify-center rounded-row px-3 py-1.5",
 				on ? "bg-foreground" : "bg-foreground/10"
 			)}
 			onPress={onPress}
