@@ -8,7 +8,9 @@ import { type GiftSignature, giftProductOf } from "@xolace/backend/shared";
  * too long reads "on its way", never an error; a cancel is silent.
  *
  * A name and note checked before buying (#1026) ride along to the gift
- * that arrives, to be signed once, then dropped.
+ * that arrives, to be signed once, then dropped. Once bought they are kept
+ * on the device too (`sign/pending-signature-model.ts`), so a gift recorded after the
+ * screen closed or the app restarted is still signed.
  */
 
 /** A gift as "Gifts you've given" lists it, for telling a new one apart. */
@@ -75,11 +77,11 @@ export const isWaiting = (
 	state.step === "recording" || state.step === "on-its-way";
 
 /** The first gift in `gifts` that is new since the purchase began and of the bought product. */
-function arrived(
-	gifts: readonly ListedGift[],
+export function arrived<G extends ListedGift>(
+	gifts: readonly G[],
 	productId: string,
 	known: readonly string[]
-): ListedGift | undefined {
+): G | undefined {
 	const product = giftProductOf(productId);
 	if (!product) {
 		return undefined;

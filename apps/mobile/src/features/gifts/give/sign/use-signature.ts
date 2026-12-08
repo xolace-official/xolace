@@ -104,10 +104,10 @@ export function useSignature(
 		care,
 		checked,
 		checking,
-		sign: (giftId: Id<"gifts">, signature: GiftSignature) => {
+		/** Settles once the gift is signed or the giver was told it wasn't; never rejects. */
+		sign: (giftId: Id<"gifts">, signature: GiftSignature) =>
 			// `sign` settles every outcome itself.
-			sign(giftId, signature).catch(() => undefined);
-		},
+			sign(giftId, signature).catch(() => undefined),
 		/** The last gift's signing is in flight. */
 		signing,
 		view: signView({

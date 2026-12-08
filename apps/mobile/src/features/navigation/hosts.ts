@@ -2,6 +2,7 @@ import { type ComponentType, createElement, useState } from "react";
 import { ArrivalsHost } from "@/features/achievements/arrival/arrivals-host";
 import { AgeAskHost } from "@/features/connect/age-gate/age-ask-host";
 import { FeedbackShake } from "@/features/feedback/shake/feedback-shake";
+import { GiftSignatureHost } from "@/features/gifts/give/sign/gift-signature-host";
 import { GiftLinkHost } from "@/features/gifts/link/gift-link-host";
 import { GiftOfferHost } from "@/features/gifts/offer/gift-offer-host";
 import { useLaunch, useLaunchRevealed } from "@/features/launch/launch-store";
@@ -75,4 +76,5 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: WidgetSyncHost, name: "widget-sync" },
 	{ Host: GiftLinks, name: "gift-links" },
 	{ Host: GiftOffer, name: "gift-offer" },
+	{ Host: GiftSignatureHost, name: "gift-signature" },
 ];
