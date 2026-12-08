@@ -157,6 +157,12 @@ function useTendOnFinish(
 	const completeStep = useMutation(api.paths.completeStep);
 	const tended = useRef(false);
 	const armedLaps = useRef(playback.laps);
+	// The sound outlives an opening: a finish heard before this twig isn't its.
+	useEffect(() => {
+		tended.current = playback.didJustFinish;
+		armedLaps.current = playback.laps;
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm on the twig only, never on the finish itself
+	}, [stepId]);
 	useEffect(() => {
 		const finished =
 			playback.didJustFinish || playback.laps > armedLaps.current;
