@@ -8,6 +8,7 @@
       "!assets",
       "!src/uniwind-types.d.ts",
       "!src/components/xolace-face/volume/engine",
+      "!src/components/xolace-face/volume/built",
       "!src/themes/themes.generated.css",
       "!src/themes/type.generated.css",
       "!src/design/type-classes.generated.ts",

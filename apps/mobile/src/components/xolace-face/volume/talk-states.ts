@@ -16,7 +16,7 @@ export function speakingBeat(t: number): number {
 }
 
 /** Listening: leans in, head tilted, eyes on you, a small nod now and then. */
-export const LISTENING: AvatarStateDefinition = {
+const LISTENING: AvatarStateDefinition = {
 	id: "listening",
 	pose(ctx) {
 		const pose = ctx.rest(1.3);
@@ -32,7 +32,7 @@ export const LISTENING: AvatarStateDefinition = {
 };
 
 /** Speaking: a small bob on each syllable, eyes mostly on you. */
-export const SPEAKING: AvatarStateDefinition = {
+const SPEAKING: AvatarStateDefinition = {
 	id: "speaking",
 	pose(ctx) {
 		const pose = ctx.rest(0.9);

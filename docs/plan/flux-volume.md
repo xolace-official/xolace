@@ -21,9 +21,13 @@ shows fps and ms a frame).
   the way they pick a look today: Talk's look carousel at the top of Talk's start screen
   (`features/talk/hero/look-carousel.tsx`, `features/talk/companion-look.ts`). Keep that
   approach; this is not a new feature or a new screen.
-- **Owl and snail are kept, not shown.** Their designs stay in the code (with the owl's
-  beak), behind nothing a user can reach yet. Later they may unlock with an achievement or
-  come with Xolace Plus; that is a separate decision and a separate PR.
+- **Owl and snail are built in full, just not shown.** They are companions like the five:
+  body definitions, eye placement, the owl's beak, the full-face variants and a colour per
+  body, in the tests, with their design unchanged from the prototype. They render anywhere
+  a companion can (the Talk carousel, the face kit, a dev screen where they can be seen);
+  the only difference is that no user-facing path shows them yet. One switch decides that:
+  `HIDDEN_BODIES` beside `LINEUP` in `volume/companions.ts`. A later achievement unlock or
+  Xolace Plus turns them on by changing that one list (a separate decision and PR).
 - **A colour per body.** Each companion has its own palette; the user picks the body, not a
   colour. (Proposed mapping below.)
 - **Eyes only almost everywhere.** Talk and every other placement draw the engine's body
@@ -171,7 +175,8 @@ the file's aspect in `ANDROID_ART` (see `apps/mobile/AGENTS.md`, Home-screen wid
 ### 6. Remove the flat Flux and the prototype
 
 Delete the flat bodies and anything only they used, the dev route `proto-flux.tsx` and its
-line in `_layout.tsx`, and the prototype screen files. Keep the engine's licence.
+line in `_layout.tsx`, and the prototype screen files. Keep the engine's licence. Owl and
+snail are not part of the cleanup: don't delete, simplify or stub them.
 
 Split into PRs as it makes sense (for example: kit + perf; placements; Talk states and
 looks; images and cleanup). Each PR walks the surfaces list in the root `AGENTS.md` (mobile
