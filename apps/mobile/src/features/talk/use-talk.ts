@@ -24,6 +24,28 @@ export type Presence =
 
 const lift = (v: number) => Math.min(1, Math.sqrt(Math.max(0, v)));
 
+function presenceOf(s: {
+	connected: boolean;
+	ending: boolean;
+	isMuted: boolean;
+	isSpeaking: boolean;
+	thinking: boolean;
+}): Presence {
+	if (s.ending) {
+		return "Ending…";
+	}
+	if (!s.connected) {
+		return "Connecting…";
+	}
+	if (s.isSpeaking) {
+		return "Speaking";
+	}
+	if (s.thinking) {
+		return "Thinking…";
+	}
+	return s.isMuted ? "Mic off" : "Listening";
+}
+
 export function useTalk(reopen?: {
 	sessionId: Id<"sessions">;
 	thread: ThreadLine[];
@@ -161,17 +183,13 @@ export function useTalk(reopen?: {
 		};
 	}, [connected, isMuted, getInputVolume, getOutputVolume, level, micLevel]);
 
-	const presence: Presence = ending
-		? "Ending…"
-		: connected
-			? isSpeaking
-				? "Speaking"
-				: thinking
-					? "Thinking…"
-					: isMuted
-						? "Mic off"
-						: "Listening"
-			: "Connecting…";
+	const presence = presenceOf({
+		connected,
+		ending,
+		isMuted,
+		isSpeaking,
+		thinking,
+	});
 
 	return {
 		clockFromS,
@@ -199,7 +217,7 @@ export function useTalk(reopen?: {
 		presence,
 		send(text: string) {
 			const line = text.trim();
-			if (!(line && connected)) {
+			if (!(line && connected) || ending) {
 				return;
 			}
 			lastTyped.current = line;
@@ -254,7 +272,13 @@ export function useTalk(reopen?: {
 			}
 		},
 		started,
-		toggleMic: () => setMuted(!isMuted),
+		toggleMic() {
+			// Once the room drops or End is tapped the SDK has released its
+			// conversation, and setMuted throws (REACT-NATIVE-7C).
+			if (connected && !ending) {
+				setMuted(!isMuted);
+			}
+		},
 		turns: thread.turns,
 		wasLive,
 	};
