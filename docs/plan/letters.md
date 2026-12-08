@@ -16,7 +16,7 @@
 `porting/…` paths are in the redesign handoff (`design/handoff/porting/` in the prototype
 repository); "open question N" is `porting/open-questions.md`.
 
-Domain terms (root `AGENTS.md` → Glossary): **letter**, **sender**, **recipient**,
+Domain terms (root `GLOSSARY.md`): **letter**, **sender**, **recipient**,
 **received** (placed with the recipient, read or not), **acknowledge**. Never "message",
 "note", "DM" or "delivered" (that is outreach's word). A letter push is a
 **notification**, not outreach.

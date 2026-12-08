@@ -2,7 +2,7 @@
 
 Read when opening or editing a PR. The body follows
 `.github/pull_request_template.md`; this file says how to fill it. Short prose, no
-preamble, and the terms from the Glossary in the root `AGENTS.md`.
+preamble, and the terms from the root `GLOSSARY.md`.
 
 The `pr` skill (mattpocock-skills) is welcome for its style, but this template wins:
 keep every section below, in this order.
