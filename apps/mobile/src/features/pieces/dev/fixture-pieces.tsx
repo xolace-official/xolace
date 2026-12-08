@@ -18,7 +18,8 @@ const ignore = () => undefined;
  * plays. The composer's words still type, a failed or refused card's ✕
  * and words act on the fixture (#998, #999), a ready card's ⋯ menu renames,
  * deletes (no asking) and makes again on it (#1007), and "Not right now"
- * closes the care sheet.
+ * closes the care sheet. Draft for me, or a pick from its menu, drafts
+ * nothing.
  */
 export function FixturePieces({
 	pieces,

@@ -31,7 +31,7 @@ App (`apps/mobile/src/lib/piece-analytics.ts`):
 | `piece_offer_tapped` | Make one for this | `pathId`, `order`, `topScore` |
 | `piece_composer_opened` | a visit to the composer starts | `entry` (make_tab, kindling, make_again, use_these_words), `plan` (free, plus; left off while Xolace+ status is still loading) |
 | `piece_composer_left` | a visit ended with no piece started | `had_words` |
-| `piece_draft_asked` | Draft for me, or the Sections sheet's draft | `what` (description, lyrics, sections; `lyrics` is any draft with Lyrics on, which also writes the description when it's empty) |
+| `piece_draft_asked` | Draft for me, or the Sections sheet's draft | `what` (description, lyrics, sections; `lyrics` drafts lyrics, and the description too when it's empty; with Lyrics on and a description written, the chip's menu picks `lyrics` or `description`, a polish of that description) |
 | `piece_make_again_tapped` | ⋯ › Make again | `pieceId` |
 | `piece_words_reused` | "Use these words", Use this, Edit mine | `pieceId` |
 | `piece_short_shown` | the short-of-credits line, once a visit | `entry`, `length_s`, `price`, `plan`, `short_by` (up_to_100, up_to_300, more) |

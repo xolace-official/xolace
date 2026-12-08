@@ -113,13 +113,29 @@ export const planLines = (plan: PlanSections): string =>
 		.filter(Boolean)
 		.join("\n\n");
 
+/** What one Draft for me drafts (#1000): the description, or lyrics. */
+export type DraftTarget = "description" | "lyrics";
+
 /**
- * What Draft for me drafts (#1000): lyrics, once Lyrics is on and no plan
- * holds the lines (#1001), with the description too when there's none yet
- * (one draft writes both); the description otherwise.
+ * What Draft for me drafts on a single tap (#1000): lyrics, once Lyrics is
+ * on and no plan holds the lines (#1001), with the description too when
+ * there's none yet (one draft writes both); the description otherwise.
  */
-export const draftTarget = (words: Words): "description" | "lyrics" =>
+export const draftTarget = (words: Words): DraftTarget =>
 	words.lyricsOn && !words.sections ? "lyrics" : "description";
+
+/**
+ * What the Draft for me chip offers: with Lyrics on, no plan and a
+ * description written, a menu of drafting lyrics or polishing that
+ * description; otherwise one tap, `draftTarget`'s.
+ */
+export function draftChoices(words: Words): DraftTarget[] {
+	const target = draftTarget(words);
+	const described = words.description.trim() !== "";
+	return target === "lyrics" && described
+		? ["lyrics", "description"]
+		: [target];
+}
 
 /**
  * A draft Xolace handed back (#1000): the text for the field drafted, and
@@ -130,7 +146,7 @@ export type Drafted = { text: string; description?: string };
 /** The composer's words with a draft in its field, and the description it came with. */
 export const withDraft = (
 	words: Words,
-	what: "description" | "lyrics",
+	what: DraftTarget,
 	drafted: Drafted
 ): Words => ({
 	...words,

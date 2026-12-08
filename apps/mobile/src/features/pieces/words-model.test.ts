@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	draftChoices,
 	draftTarget,
 	lyricsToSend,
 	makeAgain,
@@ -210,6 +211,45 @@ describe("draftTarget: what Draft for me drafts (#1000)", () => {
 
 	it("leaves the lines to a kept plan (#1001)", () => {
 		expect(draftTarget({ ...sung, sections: PLAN })).toBe("description");
+	});
+});
+
+describe("draftChoices: a menu on the Draft for me chip, or one tap", () => {
+	const sung = { ...EMPTY, lyricsOn: true };
+
+	it("offers drafting lyrics or polishing the description with Lyrics on and a description", () => {
+		expect(draftChoices({ ...sung, description: "soft rain" })).toEqual([
+			"lyrics",
+			"description",
+		]);
+		expect(
+			draftChoices({ ...sung, description: "soft rain", lyrics: "my line" })
+		).toEqual(["lyrics", "description"]);
+	});
+
+	it("drafts both in one tap with Lyrics on and no description", () => {
+		expect(draftChoices(sung)).toEqual(["lyrics"]);
+		expect(draftChoices({ ...sung, description: "  \n " })).toEqual(["lyrics"]);
+		expect(draftChoices({ ...sung, lyrics: "my own line" })).toEqual([
+			"lyrics",
+		]);
+	});
+
+	it("polishes the description in one tap for an instrumental", () => {
+		expect(draftChoices(EMPTY)).toEqual(["description"]);
+		expect(draftChoices({ ...EMPTY, description: "soft rain" })).toEqual([
+			"description",
+		]);
+		expect(
+			draftChoices({ ...EMPTY, description: "soft rain", lyrics: "kept" })
+		).toEqual(["description"]);
+	});
+
+	it("polishes the description in one tap while a plan holds the lines (#1001)", () => {
+		expect(
+			draftChoices({ ...sung, description: "soft rain", sections: PLAN })
+		).toEqual(["description"]);
+		expect(draftChoices({ ...sung, sections: PLAN })).toEqual(["description"]);
 	});
 });
 

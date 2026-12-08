@@ -7,7 +7,7 @@ import type { Reach } from "@/lib/connection/connection-model";
 import type { MenuPlace } from "./menu/use-piece-menu";
 import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
-import type { CardWords, Words } from "./words-model";
+import type { CardWords, DraftTarget, Words } from "./words-model";
 
 /** One of the maker's pieces on its way or ready, as `pieces.minePage` sends it. */
 export type Piece = FunctionReturnType<
@@ -46,7 +46,10 @@ export type Pieces = {
 		sending: boolean;
 		/** Draft for me is on its way (#1000): the fields wait for it. */
 		drafting: boolean;
-		/** What's on its way is lyrics (with a description, if there was none). */
+		/**
+		 * What's on its way is lyrics (with a description, if there was none),
+		 * not a description polished.
+		 */
 		draftingLyrics: boolean;
 		/** Why the last tap didn't start a piece, or didn't draft. */
 		notice: string | null;
@@ -73,10 +76,12 @@ export type Pieces = {
 		/** The Lyrics chip (#1000): the length follows it until the maker picks one. */
 		toggleLyrics: (on: boolean) => void;
 		/**
-		 * Draft for me (#1000): lyrics with Lyrics on (and the description
-		 * with them, when there's none yet), else the description.
+		 * Draft for me (#1000): `what` when the chip's menu names it (with
+		 * Lyrics on and a description, lyrics or a polished description);
+		 * otherwise lyrics with Lyrics on (and the description with them,
+		 * when there's none yet), else the description.
 		 */
-		draft: () => Promise<void>;
+		draft: (what?: DraftTarget) => Promise<void>;
 		/**
 		 * "Use these words" (#998), Use this or Edit mine (#999): words,
 		 * lyrics (#1000) and the plan (#1001), back in the composer, asking first if it holds

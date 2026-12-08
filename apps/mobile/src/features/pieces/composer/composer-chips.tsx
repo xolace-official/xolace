@@ -1,59 +1,10 @@
 import { View } from "react-native";
-import { AppText } from "@/components/shared/app-text";
-import { Icon, type IconName } from "@/components/shared/icon";
-import { PressScale } from "@/components/shared/press-scale";
-import { cn } from "@/lib/cn";
-import { playSoftPress } from "@/lib/haptics";
-import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
 import { usePiecesScreen } from "../pieces-data";
 import { canDraft, draftChipLabel } from "../pieces-model";
-
-const ICON_SIZE = 12;
-const DISABLED_OPACITY = 0.4;
-
-/** A soft chip on the composer, e.g. "+ Lyrics" (#1000). */
-function Chip({
-	label,
-	icon,
-	on = false,
-	disabled = false,
-	onPress,
-	testID,
-}: {
-	label: string;
-	icon: IconName;
-	on?: boolean;
-	disabled?: boolean;
-	onPress?: () => void;
-	testID?: string;
-}) {
-	const ink = useTokenColor(on ? "accent-foreground" : "muted");
-	return (
-		<PressScale
-			accessibilityLabel={label}
-			accessibilityState={{ disabled, selected: on }}
-			className={cn(
-				"flex-row items-center gap-1.5 rounded-full px-3 py-1.5",
-				on ? "bg-accent" : "bg-surface-secondary"
-			)}
-			disabled={disabled}
-			haptic={playSoftPress}
-			onPress={onPress}
-			style={disabled ? { opacity: DISABLED_OPACITY } : undefined}
-			testID={testID}
-		>
-			<Icon color={ink} name={icon} size={ICON_SIZE} weight="semibold" />
-			<AppText
-				color={on ? "accentForeground" : "muted"}
-				variant="footnote"
-				weight="semibold"
-			>
-				{label}
-			</AppText>
-		</PressScale>
-	);
-}
+import { draftChoices } from "../words-model";
+import { Chip, DRAFT_CHIP } from "./chip";
+import { DraftMenu } from "./draft-menu";
 
 /**
  * Lyrics, Sections (#1001) and Draft for me over the composer's words
@@ -88,14 +39,39 @@ export function ComposerChips() {
 				onPress={actions.openSections}
 				testID="piece-sections-chip"
 			/>
-			<Chip
-				// Free, but it needs Xolace (#1009): the price line says why.
-				disabled={!canDraft(state)}
-				icon={{ android: "auto_awesome", ios: "sparkles" }}
-				label={draftChipLabel(state)}
-				onPress={actions.draft}
-				testID="piece-draft-chip"
-			/>
+			<DraftChip />
 		</View>
+	);
+}
+
+/**
+ * Draft for me: one tap, or with Lyrics on and a description written, a
+ * menu of drafting lyrics or polishing the description. Free, but it needs
+ * Xolace (#1009): the price line says why it's off.
+ */
+function DraftChip() {
+	const { state, actions } = usePiecesScreen();
+	const choices = draftChoices(state.words);
+	const label = draftChipLabel(state);
+	const off = !canDraft(state);
+	if (choices.length > 1) {
+		return (
+			<DraftMenu
+				choices={choices}
+				disabled={off}
+				label={label}
+				onPick={(what) => actions.draft(what)}
+			/>
+		);
+	}
+	return (
+		<Chip
+			disabled={off}
+			icon={DRAFT_CHIP.icon}
+			label={label}
+			// Not `actions.draft` itself: the press event would arrive as the target.
+			onPress={() => actions.draft()}
+			testID={DRAFT_CHIP.testID}
+		/>
 	);
 }

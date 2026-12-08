@@ -45,6 +45,7 @@ import { useComposerVisit } from "./use-composer-visit";
 import { patchPieces, usePieceList } from "./use-piece-list";
 import { useServerClock } from "./use-server-clock";
 import {
+	type DraftTarget,
 	draftTarget,
 	lyricsToSend,
 	reuseWords,
@@ -169,11 +170,13 @@ export function usePieces({
 		setLine(null);
 	};
 
-	const draft = async () => {
+	// The chip's menu names what to draft (polish the description while
+	// Lyrics is on); a single tap drafts `draftTarget`'s.
+	const draft = async (target?: DraftTarget) => {
 		if (reach !== "reachable") {
 			return;
 		}
-		const what = draftTarget(words);
+		const what = target ?? draftTarget(words);
 		const description = words.description.trim();
 		trackDraftAsked(posthog, what);
 		setDrafting(true);
