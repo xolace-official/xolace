@@ -54,7 +54,8 @@ For a behavior change, tick each one you checked under the PR's "Surfaces touche
 - **Code** (`CODING_STANDARDS.md`): writing or reviewing code.
 - **Convex** (`.agents/rules/convex.md`): backend code, or a client's Convex calls.
 - **Tests** (`.agents/rules/testing.md`): writing or running tests, pre-PR checks, PR evidence.
-- **Worktrees** (`.agents/rules/worktrees.md`): `setup:worktree` flags, dev server ports.
+- **Worktrees** (`.agents/rules/worktrees.md`): a fresh worktree (`bun run setup:worktree`),
+  or one that needs a backend, a base branch or dev server ports.
 - **Env** (`.agents/rules/env-and-secrets.md`): adding, reading or editing a variable.
 - **PRs** (`.agents/rules/pull-requests.md`): writing a PR body, or merging one.
 - **Expo** (`.agents/rules/expo-monorepo.md`): changing mobile dependencies, Metro or EAS.
