@@ -11,6 +11,7 @@ const regular = indexHistory(fixtureHistory("regular"), FIXTURE_TODAY);
 describe("the board's history", () => {
 	it("keeps frozen days out of the count", () => {
 		expect(cellState("2026-09-26", regular)).toBe("frozen");
+		expect(regular.daysShowedUp).toBe(fixtureHistory("regular").days.length);
 	});
 });
 

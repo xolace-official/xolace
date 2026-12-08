@@ -45,6 +45,12 @@ describe("e2eAccess", () => {
 		expect(access.state).toBe("misconfigured");
 	});
 
+	it("refuses a missing key", () => {
+		expect(e2eAccess({ ...base, publishableKey: undefined }).state).toBe(
+			"misconfigured"
+		);
+	});
+
 	it("prefers the deep-link address, then the build default", () => {
 		expect(
 			e2eAccess({
@@ -65,8 +71,12 @@ describe("e2eAccess", () => {
 });
 
 describe("isTestAddress", () => {
-	it("accepts a +clerk_test address", () => {
-		expect(isTestAddress("agent+clerk_test@example.com")).toBe(true);
+	it.each([
+		"agent+clerk_test@example.com",
+		"Agent+Clerk_Test@Example.com",
+		"ci+clerk_test_run42@example.com",
+	])("accepts %s", (email) => {
+		expect(isTestAddress(email)).toBe(true);
 	});
 
 	it.each([

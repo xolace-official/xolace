@@ -432,4 +432,29 @@ describe("migrations:tagReflectionAuthors", () => {
 			"only mine",
 		]);
 	});
+
+	it("leaves a seed with the same text untagged", async () => {
+		const a = await asNewUser(1);
+		await a.root.mutation(internal.reflections.seed, {
+			reflections: [
+				{
+					displayText: "a line everyone feels",
+					intensity: 8,
+					primaryEmotion: "anxiety",
+					thematicTags: ["work"],
+				},
+			],
+		});
+		await matchingSession(a, {
+			contributedReflection: true,
+			distilledText: "a line everyone feels",
+			kept: true,
+		});
+
+		await runBackfill(a.root);
+
+		expect(await shownTo(a, await matchingSession(a))).toEqual([
+			"a line everyone feels",
+		]);
+	});
 });

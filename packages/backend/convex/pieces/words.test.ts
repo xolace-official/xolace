@@ -249,6 +249,16 @@ describe("words turned away before the hold (#999)", () => {
 	});
 });
 
+describe("a repeated tap (#999)", () => {
+	it("checks a repeated tap once: the same piece comes back", async () => {
+		const user = await maker();
+		const requestId = crypto.randomUUID();
+		const first = await generate(user, { requestId });
+		expect(await generate(user, { requestId })).toEqual(first);
+		expect(check.seen).toHaveLength(1);
+	});
+});
+
 describe("ElevenLabs turning the words away (#999)", () => {
 	async function refusedBy(response: Response) {
 		const user = await maker();
@@ -324,6 +334,20 @@ describe("ElevenLabs turning the words away (#999)", () => {
 		expect(await total(user)).toBe(FREE);
 		expect(await thread(user)).toMatchObject([{ state: "failed" }]);
 		expect(await counts(user)).toEqual({});
+	});
+
+	it("fails with no reason given, and logs the reason, never the suggestion", async () => {
+		const logged = vi.spyOn(console, "error").mockImplementation(() => null);
+		const { user } = await refusedBy(
+			refusal("bad_prompt", { prompt_suggestion: "A rewrite of the words" })
+		);
+		expect(await thread(user)).toMatchObject([{ state: "failed" }]);
+		expect(await counts(user)).toEqual({});
+		const lines = logged.mock.calls.map((args) => args.map(String).join(" "));
+		expect(lines.join("\n")).toContain("bad_prompt");
+		expect(lines.join("\n")).toContain("reason not about the words: none");
+		expect(lines.join("\n")).not.toContain("A rewrite of the words");
+		logged.mockRestore();
 	});
 
 	it("clears a refused card on Use this, Edit mine or ✕, and by itself after 7 days", async () => {

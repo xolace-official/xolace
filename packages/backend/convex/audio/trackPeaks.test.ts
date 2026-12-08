@@ -285,6 +285,13 @@ describe("audio/measurePeaks:measure", () => {
 		expect(await scheduledMeasureArgs(t)).toEqual([
 			{ retry: true, trackId: id },
 		]);
+		const [job] = await t.run((ctx) =>
+			ctx.db.system.query("_scheduled_functions").collect()
+		);
+		expect((job?.scheduledTime ?? 0) - Date.now()).toBeGreaterThanOrEqual(
+			9 * 60 * 1000
+		);
+
 		// Still down on the retry: logged, and no third try.
 		await measure(t, id, true);
 		expect(await scheduledMeasureArgs(t)).toHaveLength(1);
@@ -294,6 +301,26 @@ describe("audio/measurePeaks:measure", () => {
 		files.set("support/grounding/old.wav", STEP_WAV);
 		await measure(t, id, true);
 		expect((await track(t, id))?.peaks).toEqual(STEP_PEAKS);
+	});
+
+	it("retries when R2 can't be reached at all", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		const t = asUnauthed();
+		const id = await insertTrack(t);
+		fetchSpy.mockRejectedValueOnce(new TypeError("fetch failed"));
+		await measure(t, id);
+		expect(await scheduledMeasureArgs(t)).toEqual([
+			{ retry: true, trackId: id },
+		]);
+	});
+
+	it("leaves a track that has its peaks alone, without fetching it", async () => {
+		const t = asUnauthed();
+		const id = await insertTrack(t, { peaks: FLAT_PEAKS });
+		files.set("support/grounding/old.wav", STEP_WAV);
+		await measure(t, id);
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect((await track(t, id))?.peaks).toEqual(FLAT_PEAKS);
 	});
 
 	it("doesn't write peaks for audio the track no longer has", async () => {

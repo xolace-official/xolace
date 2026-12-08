@@ -116,6 +116,17 @@ describe("streak revive (#435)", () => {
 		expect((await profile(user)).currentStreak).toBe(7);
 	});
 
+	it("acting first then reviving earns the same as reviving first", async () => {
+		const user = await asNewUser();
+		await recordDays(user, 0, 6);
+		await patch(user, { streakSavers: 1 });
+		await record(user, 7); // day 6 missed; restores 6 + today = 7
+		await reviveAt(user, 7);
+		const p = await profile(user);
+		expect(p.currentStreak).toBe(7);
+		expect(p.streakSavers).toBe(1); // spent one, earned one at 7
+	});
+
 	it("a revived day restarts the freeze count, like a frozen day", async () => {
 		const user = await asNewUser();
 		await recordDays(user, 0, 4);

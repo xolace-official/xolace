@@ -678,15 +678,25 @@ describe("batches", () => {
 			}
 		});
 		const strikesLeft = async () => (await allStrikes(root)).length;
+		const runs = async () =>
+			(
+				await root.run((ctx) =>
+					ctx.db.system.query("_scheduled_functions").collect()
+				)
+			).filter((j) => j.name === "letters/retention:run").length;
+
 		await root.mutation(internal.letters.retention.run, {});
 		expect(await strikesLeft()).toBe(5);
+		expect(await runs()).toBe(1);
 
 		await root.mutation(internal.letters.retention.run, {});
 		expect(await strikesLeft()).toBe(0);
+		expect(await runs()).toBe(1);
 
 		await root.mutation(internal.letters.retention.run, {});
 		expect(await get(root, "letters", held)).not.toBeNull();
 		expect(await get(root, "letter_reviews", reviewId)).not.toBeNull();
+		expect(await runs()).toBe(1);
 	});
 });
 

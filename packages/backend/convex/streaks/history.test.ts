@@ -63,4 +63,17 @@ describe("streak history (#438)", () => {
 		// History older than the profile row moves the grid's first day back.
 		expect(history.joinDay).toBe("2026-01-05");
 	});
+
+	it("returns frozen days", async () => {
+		const user = await asNewUser();
+		await user.root.run((ctx) =>
+			ctx.db.insert("frozen_days", {
+				createdAt: BASE,
+				dayKey: "2026-01-07",
+				emotionalProfileId: user.profileId,
+			})
+		);
+		const history = await user.t.query(api.streaks.history.get, {});
+		expect(history.frozenDays).toEqual(["2026-01-07"]);
+	});
 });

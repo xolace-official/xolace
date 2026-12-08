@@ -181,6 +181,17 @@ describe("plus", () => {
 			run(atPlus(), { outcome: "entitled", type: "PLUS_EXIT" })
 		).toMatchObject({ plusOutcome: "entitled", step: "done" });
 	});
+
+	it("is still offered after a read that failed", () => {
+		expect(
+			run(
+				answered(),
+				{ type: "READ_FAILED" },
+				{ type: "CONFIRM_HEARD" },
+				{ entitled: false, type: "KEEP_NAME" }
+			)
+		).toMatchObject({ plusShown: true, safetyRouted: false, step: "plus" });
+	});
 });
 
 describe("done", () => {
@@ -220,6 +231,19 @@ describe("done", () => {
 				{ outcome: "dismissed", type: "PLUS_EXIT" }
 			).plusOutcome
 		).toBe("entitled");
+	});
+
+	it("keeps a purchase as the outcome when Continue free follows a failed save", () => {
+		expect(
+			run(
+				start(),
+				{ type: "SKIP" },
+				{ entitled: false, type: "KEEP_NAME" },
+				{ outcome: "purchased", type: "PLUS_EXIT" },
+				{ type: "COMPLETE_FAILED" },
+				{ outcome: "dismissed", type: "PLUS_EXIT" }
+			).plusOutcome
+		).toBe("purchased");
 	});
 });
 
@@ -403,6 +427,17 @@ describe("the talk demo's safety exit", () => {
 		expect(run(atPlus(), exit, { type: "COMPLETE_FAILED" }).step).toBe("name");
 	});
 
+	it("saves again from the name without offering Xolace+", () => {
+		expect(
+			run(
+				atPlus(),
+				exit,
+				{ type: "COMPLETE_FAILED" },
+				{ entitled: false, type: "KEEP_NAME" }
+			).step
+		).toBe("done");
+	});
+
 	it("counts as a dismissal, since Xolace+ was offered", () => {
 		expect(run(atPlus(), exit).plusOutcome).toBe("dismissed");
 	});
@@ -412,6 +447,28 @@ describe("the talk demo's safety exit", () => {
 			run(atPlus(), { outcome: "purchased", type: "PLUS_SAFETY_EXIT" })
 				.plusOutcome
 		).toBe("purchased");
+	});
+
+	it("keeps a purchase made before it", () => {
+		expect(
+			run(
+				atPlus(),
+				{ outcome: "purchased", type: "PLUS_EXIT" },
+				{ type: "COMPLETE_FAILED" },
+				exit
+			).plusOutcome
+		).toBe("purchased");
+	});
+
+	it("doesn't show support twice for a verdict held behind a restore", () => {
+		const held = run(
+			atPlus(),
+			{ active: true, type: "STORE_CALL" },
+			{ resources: [], type: "LATE_SAFETY" },
+			exit
+		);
+		expect(held.step).toBe("done");
+		expect(run(held, { type: "COMPLETE_FAILED" }).step).toBe("name");
 	});
 });
 
@@ -463,6 +520,13 @@ describe("a late safety verdict", () => {
 		});
 	});
 
+	it("doesn't ask for the name twice when it left the Xolace+ screen", () => {
+		expect(run(atPlus(), late, { type: "SAFETY_CONTINUE" })).toMatchObject({
+			plusOutcome: "dismissed",
+			step: "done",
+		});
+	});
+
 	it("never interrupts a purchase", () => {
 		const buying = run(atPlus(), started, late);
 		expect(buying.step).toBe("plus");
@@ -485,6 +549,11 @@ describe("a late safety verdict", () => {
 
 	it("still interrupts once a purchase has ended", () => {
 		expect(run(atPlus(), started, ended, late).step).toBe("safety");
+	});
+
+	it("leaves the Xolace+ screen alone without a verdict", () => {
+		const cancelled = run(atPlus(), started, ended);
+		expect(cancelled).toMatchObject({ safetyRouted: false, step: "plus" });
 	});
 
 	it("shows support after a purchase goes through, keeping the purchase", () => {

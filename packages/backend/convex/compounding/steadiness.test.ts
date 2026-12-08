@@ -41,6 +41,7 @@ import {
 	CLASSIFIER_MODEL,
 	CLASSIFIER_VERSION,
 } from "../ai/providers/anthropic";
+import { domainOf } from "../lib/understandingVocab";
 import {
 	INTENSITY_OFFSET,
 	readingsFromSession,
@@ -72,6 +73,19 @@ const r = (o: Partial<Reading>): Reading => ({
 
 const compute = (readings: Reading[], timezone = "UTC") =>
 	computeSteadiness(readings, { now: NOW, timezone });
+
+describe("domainOf", () => {
+	it("homes, texture, sensitive, legacy and off-list tags", () => {
+		expect(domainOf("burnout")).toBe("work");
+		expect(domainOf("isolation")).toBe("belonging");
+		expect(domainOf("loss")).toBeNull();
+		expect(domainOf("abuse")).toBeNull();
+		expect(domainOf("direction")).toBe("purpose");
+		expect(domainOf("self-awareness")).toBe("self");
+		expect(domainOf("trust")).toBeNull();
+		expect(domainOf("constructor")).toBeNull();
+	});
+});
 
 describe("readingsFromSession", () => {
 	it("gives each domain one full reading; texture, sensitive and off-list give none", () => {

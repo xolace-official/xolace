@@ -288,4 +288,26 @@ describe("talk time (#596, monthly since #966)", () => {
 			expect.objectContaining({ method: "DELETE" })
 		);
 	});
+
+	it("says a talk's charge is still settling once it has ended", async () => {
+		const user = await asNewUser();
+		const { sessionId } = await startTalk(user);
+		await attach(user, sessionId, "conv_s");
+		expect(
+			(await user.t.query(api.talk.time.left, { now: Date.now() }))?.settling
+		).toBe(false);
+		await user.t.mutation(api.talk.session.end, { sessionId });
+		expect(
+			(await user.t.query(api.talk.time.left, { now: Date.now() }))?.settling
+		).toBe(true);
+		await webhook(user, "conv_s", 60);
+		expect(await user.t.query(api.talk.time.left, { now: Date.now() })).toEqual(
+			{
+				resetsAt: Date.UTC(2026, 10, 1),
+				secondsLeft: 1740,
+				settling: false,
+				week: "2026-10-01",
+			}
+		);
+	});
 });

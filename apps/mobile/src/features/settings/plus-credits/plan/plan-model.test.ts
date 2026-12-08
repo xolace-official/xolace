@@ -37,6 +37,19 @@ describe("plusPlanFrom: the Plus plan RevenueCat describes", () => {
 		});
 	});
 
+	it("matches Google's product:base-plan ids either way round", () => {
+		const plan = plusPlanFrom(
+			{
+				expirationDate: null,
+				productIdentifier: "xolace_plus_monthly:monthly",
+				willRenew: true,
+			},
+			PACKAGES,
+			"UTC"
+		);
+		expect(plan).toMatchObject({ period: "monthly", price: "$4.99" });
+	});
+
 	it("a plan the offering doesn't sell has no price or period", () => {
 		expect(
 			plusPlanFrom(
@@ -54,6 +67,10 @@ describe("plusPlanFrom: the Plus plan RevenueCat describes", () => {
 			renewsOn: null,
 			willRenew: false,
 		});
+	});
+
+	it("no active entitlement, no plan", () => {
+		expect(plusPlanFrom(null, PACKAGES, "UTC")).toBeNull();
 	});
 });
 
@@ -79,6 +96,24 @@ describe("a Plus plan the current offering doesn't sell", () => {
 		priceString: "$11.99",
 		subscriptionPeriod: "P1Y",
 	};
+
+	it("is priced from another offering that sells it", () => {
+		const packages = plusPackages(OFFERINGS);
+		expect(
+			plusPlanFrom(on("xolace_plus_annual_promo"), packages, "UTC")
+		).toMatchObject({ period: "annual", price: "$19.99" });
+		expect(
+			unpricedProduct(on("xolace_plus_annual_promo"), packages)
+		).toBeNull();
+	});
+
+	it("counts a product two offerings share once, so it still names a plan", () => {
+		const packages = plusPackages(OFFERINGS);
+		expect(packages).toHaveLength(3);
+		expect(
+			plusPlanFrom(on("xolace_plus_monthly:monthly"), packages, "UTC")
+		).toMatchObject({ period: "monthly", price: "$4.99" });
+	});
 
 	it("a retired plan no offering sells is read from the store, by its product", () => {
 		const packages = plusPackages(OFFERINGS);
@@ -159,6 +194,10 @@ describe("planView: gifted months of Xolace+ waiting (#1029)", () => {
 	it("shows nothing when none waits", () => {
 		expect(planView("plus", ENDING, 0)).not.toHaveProperty("waiting");
 		expect(planView("free", null, 0)).not.toHaveProperty("waiting");
+	});
+
+	it("shows nothing while Plus status loads", () => {
+		expect(planView("loading", null, 1)).toEqual({ kind: "loading" });
 	});
 
 	it("counts the waiting months in the title", () => {

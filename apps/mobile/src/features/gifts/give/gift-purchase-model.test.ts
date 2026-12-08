@@ -134,4 +134,16 @@ describe("signing the gift bought (#1026)", () => {
 		expect(signed).toEqual({ giftId: "g_new", step: "ready" });
 		expect(toSign(signed)).toBeNull();
 	});
+
+	it("has nothing to sign for a gift bought unsigned", () => {
+		const ready = run(
+			IDLE,
+			{ known: [], productId: GIFT, type: "buy" },
+			{ type: "bought" },
+			{ gifts: [fresh], type: "given" }
+		);
+		expect(ready).toEqual({ giftId: "g_new", step: "ready" });
+		expect(toSign(ready)).toBeNull();
+		expect(toSign(IDLE)).toBeNull();
+	});
 });

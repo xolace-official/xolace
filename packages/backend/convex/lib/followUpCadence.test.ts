@@ -66,6 +66,11 @@ describe("followUpTier", () => {
 });
 
 describe("shouldSupersede (weight-aware)", () => {
+	it("equal weight refreshes", () => {
+		expect(shouldSupersede("acute", "acute")).toBe(true);
+		expect(shouldSupersede("standard", "standard")).toBe(true);
+	});
+
 	it("higher weight supersedes", () => {
 		expect(shouldSupersede("acute", "elevated")).toBe(true);
 		expect(shouldSupersede("elevated", "standard")).toBe(true);
@@ -78,6 +83,10 @@ describe("shouldSupersede (weight-aware)", () => {
 });
 
 describe("computeRequiresFollowUp", () => {
+	it("true when stored flag is set", () => {
+		expect(computeRequiresFollowUp({ storedFlag: true })).toBe(true);
+	});
+
 	it("true when confirmationState is gave_up (only known at completion)", () => {
 		expect(computeRequiresFollowUp({ confirmationState: "gave_up" })).toBe(
 			true
@@ -292,6 +301,12 @@ describe("followUpDecisionSource", () => {
 		).toBe("none");
 	});
 
+	it("names each source on its own", () => {
+		expect(decide({ escalationTriggered: true })).toBe("escalation");
+		expect(decide({ classifierFlagged: true })).toBe("ai");
+		expect(decide({ confirmationState: "gave_up" })).toBe("gave_up");
+	});
+
 	it("escalation first, then the classifier, then gave_up", () => {
 		expect(
 			decide({
@@ -303,5 +318,9 @@ describe("followUpDecisionSource", () => {
 		expect(
 			decide({ classifierFlagged: true, confirmationState: "gave_up" })
 		).toBe("ai");
+	});
+
+	it("a stored flag with no other trace is the classifier's", () => {
+		expect(decide({})).toBe("ai");
 	});
 });

@@ -4,8 +4,9 @@
  * or freeze stock disagree with what buyFreeze checks, the badge row shows
  * old badges first or more than three, or the count misses badges.
  */
-import { describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import { FREEZE_CAP } from "../lib/streakFreezes";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { awardAchievement } from "./award";
@@ -27,6 +28,27 @@ const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 	});
 
 describe("shelf", () => {
+	it("shows a new user's Joined spark, its badge and the freeze terms", async () => {
+		const user = await asNewUser();
+
+		const shelf = await shelfOf(user);
+
+		expect(shelf).toMatchObject({
+			badgeCount: 1,
+			balance: 10,
+			earned: 10,
+			freezeCap: FREEZE_CAP,
+			freezePrice: 50,
+			freezes: 0,
+		});
+		expect(shelf.badges).toHaveLength(1);
+		expect(shelf.badges[0]).toMatchObject({
+			achievementId: "joined",
+			earnedAt: expect.any(Number),
+			title: expect.any(String),
+		});
+	});
+
 	it("shows the three latest badges, newest first, and counts them all", async () => {
 		const user = await asNewUser();
 		await earn(
@@ -63,5 +85,32 @@ describe("shelf", () => {
 			earned: 60,
 			freezes: 1,
 		});
+	});
+});
+
+describe("shelf around a missed day", () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	const DAY = 24 * 60 * 60 * 1000;
+	const BASE = Date.UTC(2026, 0, 5, 12); // test users have no timezone → UTC
+	const showUp = (user: SeededUser, day: number) =>
+		user.t.mutation(internal.streaks.manual.recordActivityManual, {
+			actionType: "vent",
+			emotionalProfileId: user.profileId,
+			timestamp: BASE + day * DAY,
+		});
+
+	it("flags a lapsed streak, so the card can say why it won't sell a freeze", async () => {
+		const user = await asNewUser();
+		await showUp(user, 0);
+		await showUp(user, 1);
+		vi.setSystemTime(BASE + 2 * DAY);
+		expect((await shelfOf(user)).streakLapsed).toBe(false);
+
+		// Days 2 and 3 missed with no freeze.
+		vi.setSystemTime(BASE + 4 * DAY);
+
+		expect((await shelfOf(user)).streakLapsed).toBe(true);
 	});
 });

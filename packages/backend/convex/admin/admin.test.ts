@@ -587,6 +587,21 @@ describe("admin media", () => {
 		);
 	});
 
+	it("keeps the stored audio when the same file comes back", async () => {
+		const t = await withSupportTrack();
+		await t.mutation(api.admin.audio.replaceAudio, {
+			durationSec: 300,
+			key: "support/grounding/again.mp3",
+			sha256: OTHER_SHA,
+			slug: "grounding",
+		});
+		expect((await stored(t))?.key).toBe("support/grounding/old.mp3");
+		expect(r2.deleteObject).toHaveBeenCalledWith(
+			expect.anything(),
+			"support/grounding/again.mp3"
+		);
+	});
+
 	it("never deletes the stored audio when the same upload is sent again", async () => {
 		const t = await withSupportTrack();
 		await t.mutation(api.admin.audio.replaceAudio, {

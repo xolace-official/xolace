@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	AUTH,
 	ageAuth,
 	ageSpin,
 	authOk,
@@ -68,6 +69,32 @@ describe("the seat", () => {
 });
 
 describe("signing in", () => {
+	it("waits short of the sheet's return until the account is back", () => {
+		const e = story(1000, true);
+		beginAuth(e, PROV.google);
+		expect(e.authProv).toBe(PROV.google);
+		const ev = run(e, 20_000);
+		expect(ageAuth(e)).toBe(AUTH.back - 1);
+		expect(ageSpin(e)).toBeGreaterThan(19_000);
+		expect(ev & (EV.seated | EV.intake)).toBe(0);
+	});
+
+	it("fires the seated moment and the hand-on once each", () => {
+		const e = story(1000, true);
+		beginAuth(e, PROV.apple);
+		authOk(e);
+		let count = 0;
+		for (let t = 0; t < AUTH.done * 2; t += FRAME) {
+			e.now += FRAME;
+			stepStory(e, FRAME);
+			if (e.ev & EV.intake) {
+				count++;
+			}
+			e.ev = 0;
+		}
+		expect(count).toBe(1);
+	});
+
 	it("starts over cleanly after a cancel", () => {
 		const e = story(1000, true);
 		beginAuth(e, PROV.apple);

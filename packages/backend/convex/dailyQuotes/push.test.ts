@@ -349,6 +349,15 @@ describe("the push", () => {
 		]);
 	});
 
+	it("goes at the quiet window's end when the quote is still unopened", async () => {
+		const user = await subscribed();
+		await setNotifications(user, {
+			quietWindow: { dontReachAfter: 22, dontReachBefore: 10 },
+		});
+		await morning(user, 0);
+		expect(h.pushes).toHaveLength(1);
+	});
+
 	it("holds through a crisis and doesn't count it against the person", async () => {
 		const user = await subscribed();
 		const sessionId = await seedSession(user.root, user.profileId);
@@ -546,6 +555,26 @@ describe("the setting", () => {
 				)
 			).not.toBeNull();
 		}
+		expect((await morning(user, 0)).pushes).toBe(1);
+	});
+
+	it("keeps sending when Settings turns gentle reminders and chat off", async () => {
+		const user = await subscribed();
+		await setNotifications(user, { chat: true, gentleReturn: true });
+		const { notifications } = await prefsOf(user);
+		// What every build's Settings writes once both are off.
+		await user.t.mutation(api.preferences.update, {
+			notifications: {
+				...notifications,
+				chat: false,
+				enabled: false,
+				gentleReturn: false,
+			},
+		});
+		expect((await prefsOf(user)).notifications).toMatchObject({
+			dailyQuote: { enabled: true, slot: "morning" },
+			enabled: false,
+		});
 		expect((await morning(user, 0)).pushes).toBe(1);
 	});
 

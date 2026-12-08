@@ -77,4 +77,19 @@ describe("ChannelsTable", () => {
 			plan: "free",
 		});
 	});
+
+	it("locks only the rows whose write is in flight", () => {
+		setup(new Set<Channel>(["email", "push"]));
+		const locked = (name: string) =>
+			screen.getByRole("switch", { name }).hasAttribute("data-disabled");
+
+		expect(locked("Email outreach")).toBe(true);
+		expect(locked("Push outreach")).toBe(true);
+		expect(locked("Telegram outreach")).toBe(false);
+		expect(
+			screen
+				.getByRole("combobox", { name: "Email is open to" })
+				.hasAttribute("data-disabled")
+		).toBe(true);
+	});
 });

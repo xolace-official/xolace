@@ -33,4 +33,10 @@ describe("describeError", () => {
 		expect(out).not.toContain("secret");
 		expect(out).not.toContain("tok_");
 	});
+
+	it("says so when an object has no safe field", () => {
+		expect(describeError({ token: "tok_123" })).toBe(
+			"Unrecognized error object. Proto: Object"
+		);
+	});
 });

@@ -13,8 +13,14 @@ describe("lanternSystemPath", () => {
 	});
 
 	it.each([
+		"https://www.xolaceinc.com/",
+		"https://www.xolaceinc.com/lantern",
+		"https://www.xolaceinc.com/lantern/calm/extra",
 		"https://evil.example/lantern/calm",
 		"https://xolaceinc.com.evil.example/lantern/calm",
+		"xolace://library/calm?from=share",
+		"xolace://crisis-resources?from=telegram",
+		"/explore/library/hub/calm",
 	])("leaves %s alone", (input) => {
 		expect(lanternSystemPath(input)).toBe(input);
 	});

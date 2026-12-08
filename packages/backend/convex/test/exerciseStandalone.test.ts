@@ -32,6 +32,16 @@ async function seedReset(user: SeededUser, active: boolean) {
 }
 
 describe("exercises.getStandalone", () => {
+	it("returns Three breaths when it's active, for a free user too", async () => {
+		const user = await asNewUser();
+		await seedReset(user, true);
+		const exercise = await user.t.query(api.exercises.getStandalone, {
+			title: "reset",
+		});
+		expect(exercise).toMatchObject({ active: true, title: "reset" });
+		expect(exercise?.steps).toHaveLength(1);
+	});
+
 	it("needs a signed-in user", async () => {
 		const user = await asNewUser();
 		await seedReset(user, true);

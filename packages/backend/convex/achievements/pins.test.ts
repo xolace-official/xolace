@@ -5,7 +5,7 @@
  * shows a badge twice or pins out of the order they were pinned in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { expectCode } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
@@ -97,6 +97,21 @@ describe("setPinned", () => {
 		expect(await row(user)).toHaveLength(3);
 	});
 
+	it("refuses a row left on an id the catalog no longer has", async () => {
+		const user = await asNewUser();
+		await user.root.run((ctx) =>
+			ctx.db.insert("user_achievements", {
+				achievementId: "retired-badge",
+				earnedAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				source: "live",
+				sparks: 10,
+			})
+		);
+
+		await expectCode(() => pin(user, "retired-badge"), "not_earned");
+	});
+
 	it("only touches the caller's own badges", async () => {
 		const user = await asNewUser(1);
 		const other = await asNewUser(2, user.root);
@@ -104,5 +119,16 @@ describe("setPinned", () => {
 		await pin(user, "joined");
 
 		expect((await detail(other, "joined"))?.pinned).toBe(false);
+	});
+
+	it("keeps a pin through a data wipe", async () => {
+		const user = await asNewUser();
+		await pin(user, "joined");
+
+		await user.root.mutation(internal.jobs.dataWipe.wipe, {
+			emotionalProfileId: user.profileId,
+		});
+
+		expect((await detail(user, "joined"))?.pinned).toBe(true);
 	});
 });

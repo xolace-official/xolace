@@ -1,4 +1,5 @@
 import {
+	COUNTRY_RESOURCES,
 	IASP_DIRECTORY_URL,
 	type Resource,
 } from "@xolace/backend/convex/lib/crisisResources";
@@ -12,6 +13,7 @@ import {
 import {
 	actionOf,
 	choiceOf,
+	HELP_OPTIONS,
 	helpView,
 	lineOf,
 } from "@/features/care/help/help-model";
@@ -26,6 +28,16 @@ const phone = (over: Partial<Resource> = {}): Resource => ({
 });
 
 describe("the country menu", () => {
+	it("offers all ten countries by name, then somewhere else", () => {
+		expect(HELP_OPTIONS).toHaveLength(11);
+		const names = HELP_OPTIONS.slice(0, -1).map((o) => o.label);
+		expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+		expect(HELP_OPTIONS.at(-1)).toEqual({
+			id: "elsewhere",
+			label: COPY.elsewhere,
+		});
+	});
+
 	it("opens on the device's region when the list covers it", () => {
 		expect(choiceOf("GH")).toBe("GH");
 		expect(choiceOf("BR")).toBe("elsewhere");
@@ -34,10 +46,12 @@ describe("the country menu", () => {
 });
 
 describe("helpView", () => {
-	it("leads with the country's emergency number", () => {
+	it("leads with the country's emergency number and lists every line in order", () => {
 		const view = helpView(GHANA);
 		expect(view.emergency).toBe("112");
-		expect(view.lines.length).toBeGreaterThan(0);
+		expect(view.lines.map((l) => l.title)).toEqual(
+			COUNTRY_RESOURCES.GH.resources.map((r) => r.label)
+		);
 	});
 
 	it("gives a country the list doesn't cover IASP's directory and no number", () => {

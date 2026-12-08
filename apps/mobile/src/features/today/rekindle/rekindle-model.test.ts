@@ -52,4 +52,12 @@ describe("offer → revive", () => {
 		expect(rekindleOffer(undefined, expired)).toBeNull();
 		expect(rekindleOffer(12, keptExpiry(12, expired))).toBe(12);
 	});
+
+	it("leaves the offer up after a network failure", async () => {
+		const result = await runRekindle(() =>
+			Promise.reject(new Error("Network request failed"))
+		);
+		expect(result).toEqual({ failure: "retry", ok: false });
+		expect(rekindleOffer(12, undefined)).toBe(12);
+	});
 });

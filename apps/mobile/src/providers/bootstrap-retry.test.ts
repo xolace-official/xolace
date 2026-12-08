@@ -11,4 +11,8 @@ describe("attemptsFor", () => {
 			attemptsFor({ attempt: MAX_RETRIES, session: "sess_a" }, "sess_b")
 		).toBe(0);
 	});
+
+	it("starts fresh after sign-out", () => {
+		expect(attemptsFor({ attempt: 2, session: "sess_a" }, null)).toBe(0);
+	});
 });

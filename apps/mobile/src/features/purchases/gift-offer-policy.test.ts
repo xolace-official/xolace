@@ -30,6 +30,34 @@ describe("chooseGiftOffer", () => {
 		).toEqual({ reason: "safeguard", show: false });
 	});
 
+	it("stops for good after two dismissals", () => {
+		expect(chooseGiftOffer(base({ dismissalCount: 1 }))).toEqual({
+			moment: "letter_sent",
+			show: true,
+		});
+		expect(chooseGiftOffer(base({ dismissalCount: 2 }))).toEqual({
+			reason: "stopped",
+			show: false,
+		});
+		expect(
+			chooseGiftOffer(
+				base({ dismissalCount: 2, lastShownAt: NOW - 400 * 86_400_000 })
+			)
+		).toEqual({ reason: "stopped", show: false });
+	});
+
+	it("lifts that stop in the yearly holiday window", () => {
+		expect(
+			chooseGiftOffer(
+				base({
+					candidates: ["gifting_season"],
+					dismissalCount: 5,
+					holidayWindow: true,
+				})
+			)
+		).toEqual({ moment: "gifting_season", show: true });
+	});
+
 	it("never offers to anyone under 18", () => {
 		expect(chooseGiftOffer(base({ ageStatus: "13_17" }))).toEqual({
 			reason: "under_18",

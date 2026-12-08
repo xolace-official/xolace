@@ -41,6 +41,43 @@ describe("createCheck", () => {
 		expect(first.ask).toHaveBeenCalledOnce();
 	});
 
+	it("clears the flag only once the draft change has landed", async () => {
+		const check = createCheck();
+		const { answer, ask } = pending();
+		const seen: boolean[] = [];
+		const running = check.run(ask, () =>
+			seen.push(check.store.getState().running)
+		);
+		expect(check.store.getState().running).toBe(true);
+		answer(RISE);
+		await running;
+		expect(seen).toEqual([true]);
+		expect(check.store.getState().running).toBe(false);
+	});
+
+	it("frees Write past the ceiling when the check never answers", async () => {
+		const check = createCheck();
+		const { ask } = pending();
+		const running = check.run(ask, vi.fn());
+		vi.advanceTimersByTime(CHECK_CEILING_MS - 1);
+		expect(check.store.getState().running).toBe(true);
+		vi.advanceTimersByTime(1);
+		expect(check.store.getState().running).toBe(false);
+		expect(await running).toBe("ceiling");
+	});
+
+	it("still lands an answer that comes past the ceiling, if no check started since", async () => {
+		const check = createCheck();
+		const { answer, ask } = pending();
+		const settle = vi.fn();
+		const running = check.run(ask, settle);
+		vi.advanceTimersByTime(CHECK_CEILING_MS);
+		await running;
+		answer(CARE);
+		await vi.waitFor(() => expect(settle).toHaveBeenCalledWith(CARE));
+		expect(check.store.getState().unplayed).toEqual(CARE);
+	});
+
 	it("drops a late answer once a newer check has started", async () => {
 		const check = createCheck();
 		const old = pending();

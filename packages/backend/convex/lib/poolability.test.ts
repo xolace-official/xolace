@@ -10,12 +10,15 @@ describe("isPoolable", () => {
 		expected: boolean;
 	}[] = [
 		{ contributed: true, expected: true, kept: true, safeguard: "none" },
+		{ contributed: true, expected: true, kept: true, safeguard: "gentle" },
 		{ contributed: true, expected: true, kept: true, safeguard: "elevated" },
 		// safety row: crisis never enters the pool
 		{ contributed: true, expected: false, kept: true, safeguard: "crisis" },
 		{ contributed: true, expected: false, kept: false, safeguard: "none" },
+		{ contributed: true, expected: false, kept: undefined, safeguard: "none" },
 		// consent row: only a contributed reflection enters the pool
 		{ contributed: false, expected: false, kept: true, safeguard: "none" },
+		{ contributed: undefined, expected: false, kept: true, safeguard: "none" },
 	];
 
 	for (const c of cases) {

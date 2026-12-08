@@ -68,11 +68,28 @@ describe("declineCooldownUntil", () => {
 		expected?: number;
 		label: string;
 	}[] = [
+		// The loop this exists to break: declined, asked again the same hour.
+		{
+			declinedAt: DECLINED,
+			expected: OPEN_AGAIN,
+			label: "declined an hour ago",
+			now: DECLINED + 3_600_000,
+			reason: "declined",
+			status: "closed",
+		},
 		{
 			declinedAt: DECLINED,
 			expected: OPEN_AGAIN,
 			label: "one tick before the window closes",
 			now: OPEN_AGAIN - 1,
+			reason: "declined",
+			status: "closed",
+		},
+		// The genuine second attempt has to still work.
+		{
+			declinedAt: DECLINED,
+			label: "exactly at the boundary",
+			now: OPEN_AGAIN,
 			reason: "declined",
 			status: "closed",
 		},
@@ -82,6 +99,15 @@ describe("declineCooldownUntil", () => {
 			label: "expired rather than declined",
 			now: DECLINED + 1,
 			reason: "expired",
+			status: "closed",
+		},
+		// Blocked has its own, permanent refusal upstream; it must not read as a
+		// timed one that expires into a reopened door.
+		{
+			declinedAt: DECLINED,
+			label: "blocked",
+			now: DECLINED + 1,
+			reason: "blocked",
 			status: "closed",
 		},
 		// Rows declined before the stamp existed wait for nothing.
@@ -127,6 +153,12 @@ describe("isPairBlocked", () => {
 		expected: boolean;
 		label: string;
 	}[] = [
+		{ expected: false, label: "neither direction was ever opened" },
+		{
+			expected: true,
+			forward: "blocked",
+			label: "forward pairing blocked",
+		},
 		// The regression this predicate exists for: A blocked B on the row where A
 		// asked, so B must not be able to open the row where B asks.
 		{
@@ -164,7 +196,11 @@ describe("isAtOpenCap", () => {
 
 	// openCount | cap → is this party full?
 	const cases: { open: number; cap: number; expected: boolean }[] = [
+		{ cap: SEEKER_CAP, expected: false, open: 2 },
 		{ cap: SEEKER_CAP, expected: true, open: 3 },
+		// Grandfathered seekers from before the cap existed: still full, never
+		// negative-space back under it.
+		{ cap: SEEKER_CAP, expected: true, open: 5 },
 	];
 
 	for (const c of cases) {
@@ -231,6 +267,13 @@ describe("planBlock", () => {
 			label: "only one row present",
 			noop: false,
 		},
+		{
+			close: ["f"],
+			forward: { id: "f" },
+			freeze: [],
+			label: "only one row, requested",
+			noop: false,
+		},
 		// Retry after a network failure, or a double-tap — no error, no Stream call.
 		{
 			close: [],
@@ -239,6 +282,14 @@ describe("planBlock", () => {
 			label: "already blocked on the forward row",
 			noop: true,
 			reverse: { channel: "ch_r", id: "r" },
+		},
+		{
+			close: [],
+			forward: { channel: "ch_f", id: "f" },
+			freeze: [],
+			label: "already blocked on the reverse row",
+			noop: true,
+			reverse: { channel: "ch_r", id: "r", reason: "blocked" },
 		},
 	];
 

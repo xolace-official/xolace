@@ -13,6 +13,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { WordsVerdict } from "../ai/intake/read";
 import type { LetterVerdict } from "../ai/letters/check";
 import {
+	classificationArgs,
 	scheduledCalls,
 	seedMetadata,
 	seedSession,
@@ -22,11 +23,7 @@ import {
 	asUnauthed,
 	type SeededUser,
 } from "../test/harness.helpers";
-import {
-	aggregatesMock,
-	posthogMock,
-	rateLimiterMock,
-} from "../test/mocks.helpers";
+import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { letterAimOf } from "./aims";
 import { placeLetter } from "./match";
 import {
@@ -48,7 +45,14 @@ type Pushed = {
 	notification: { title: string; body?: string; data: Record<string, unknown> };
 };
 
+type Captured = {
+	distinctId: string;
+	event: string;
+	properties?: Record<string, unknown>;
+};
+
 const stub = vi.hoisted(() => ({
+	events: [] as Captured[],
 	pushes: [] as Pushed[],
 	safety: { level: "none", resources: [], unavailable: false } as WordsVerdict,
 	verdict: {
@@ -60,7 +64,13 @@ const stub = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../posthog", () => posthogMock());
+vi.mock("../posthog", () => ({
+	posthog: {
+		capture: async (_ctx: unknown, event: Captured) => {
+			stub.events.push(event);
+		},
+	},
+}));
 vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
 	...rateLimiterMock(() => ({ ok: true })),
@@ -90,6 +100,7 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
 	stub.pushes = [];
+	stub.events = [];
 	stub.safety = { level: "none", resources: [], unavailable: false };
 	stub.verdict = {
 		crisisMention: "none",
@@ -401,6 +412,27 @@ describe("letters.pool", () => {
 			promptVersion: "letters.offer.v1",
 		});
 		expectOut(await rowOf(user));
+	});
+
+	it("refreshes after a session is stored, for people receiving letters only", async () => {
+		const root = asUnauthed();
+		const receiving = await adult(1, root);
+		await optIn(receiving);
+		const quiet = await adult(2, root);
+
+		for (const user of [receiving, quiet]) {
+			const sessionId = await seedSession(root, user.profileId);
+			await root.mutation(
+				internal.emotionalMetadata.store,
+				classificationArgs({ emotionalProfileId: user.profileId, sessionId })
+			);
+		}
+		const refreshes = (await scheduledCalls(root)).filter((c) =>
+			c.name.endsWith("letters/pool:refresh")
+		);
+		expect(refreshes.map((c) => c.args.emotionalProfileId)).toEqual([
+			receiving.profileId,
+		]);
 	});
 });
 
@@ -1309,5 +1341,32 @@ describe("letters.sweep", () => {
 		await sweepPlace(root);
 		await root.mutation(internal.letters.sweep.invite, {});
 		expect((await status()).invite).toBe(true);
+	});
+});
+
+describe("letters analytics", () => {
+	it("records placements and returns on the sender, with no letter id", async () => {
+		const root = asUnauthed();
+		const sender = await adult(1, root);
+		await recipient(2, root);
+		await place(root, await waitingLetter(sender, {}, 5 * HOUR_MS));
+		await waitingLetter(sender, {}, LETTER_WAIT_DAYS * DAY_MS);
+		await sweepPlace(root);
+
+		const letterEvents = stub.events.filter((e) =>
+			e.event.startsWith("letter_")
+		);
+		expect(letterEvents).toEqual([
+			{
+				distinctId: sender.profileId,
+				event: "letter_placed",
+				properties: { waitBucket: "1h_1d" },
+			},
+			{
+				distinctId: sender.profileId,
+				event: "letter_returned",
+				properties: { why: "unplaced" },
+			},
+		]);
 	});
 });

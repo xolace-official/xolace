@@ -27,6 +27,13 @@ describe("stepForError", () => {
 			stepForError(convexError({ code: "age_restricted", status: "under_13" }))
 		).toBe("under_13");
 	});
+
+	it("is null for any other failure", () => {
+		expect(
+			stepForError(convexError({ code: "pending_request_limit" }))
+		).toBeNull();
+		expect(stepForError(new Error("offline"))).toBeNull();
+	});
 });
 
 describe("calendarDate", () => {

@@ -16,6 +16,13 @@ const RAN: ReleaseRan = { at: SHIPPED, id: LATEST_RELEASE.id };
 
 const SEEN: RatingsRecord = { ...RATINGS_FRESH, seen: [LATEST_RELEASE.id] };
 
+const RELEASE_WAITING: RatingsRecord = {
+	...RATINGS_FRESH,
+	firstAsked: true,
+	lightSession: true,
+	seen: [],
+};
+
 const input = (
 	record: Partial<RatingsRecord>,
 	cardWaiting = false,
@@ -37,6 +44,14 @@ describe("planOpen: never while hurting", () => {
 		expect(
 			planOpen(input({ lightSession: true, ...record }, cardWaiting))
 		).toMatchObject({ rate: false, whatsNew: false });
+	});
+});
+
+describe("planOpen: a release waiting while hurting", () => {
+	it("What's New still shows, without the rating screen", () => {
+		expect(
+			planOpen(input({ ...RELEASE_WAITING, heavyAt: ago(HOUR) }))
+		).toMatchObject({ rate: false, whatsNew: true });
 	});
 });
 

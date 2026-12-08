@@ -11,6 +11,12 @@ describe("shouldModerateChatMessage", () => {
 		expect(shouldModerateChatMessage("kill myself")).toBe(true);
 	});
 
+	it("moderates a real sentence", () => {
+		expect(shouldModerateChatMessage("i don't want to be here anymore")).toBe(
+			true
+		);
+	});
+
 	it("counts words in scripts without spaces", () => {
 		expect(shouldModerateChatMessage("我不想活了")).toBe(true);
 	});

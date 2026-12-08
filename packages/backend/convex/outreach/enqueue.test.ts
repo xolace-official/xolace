@@ -289,6 +289,16 @@ describe("push delivery", () => {
 		await drain(user);
 		expect(h.pushes[0]?.notification.data?.type).toBe("affirmation");
 	});
+
+	it("retries a `retry` error inside the workpool, then sends", async () => {
+		const user = await reachable();
+		h.pushFailures.push(new ChannelError("retry", { afterMs: 1000 }));
+		const { outreachId } = await enqueue(user);
+		await drain(user);
+		const [delivery] = await deliveriesOf(user, outreachId);
+		expect(delivery).toMatchObject({ attempts: 2, status: "sent" });
+		expect(h.pushes).toHaveLength(1);
+	});
 });
 
 describe("gates", () => {
@@ -367,7 +377,7 @@ describe("gates", () => {
 		).toMatchObject({ outcome: "queued" });
 	});
 
-	it.each(["superseded"] as const)(
+	it.each(["ready", "shown", "superseded"] as const)(
 		"stops holding once a %s escalation-derived card would have expired",
 		async (status) => {
 			const user = await reachable();
@@ -381,6 +391,19 @@ describe("gates", () => {
 			expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
 		}
 	);
+
+	it("holds while a seen escalation-derived card is inside its own window", async () => {
+		const user = await reachable();
+		await seedCard(user, {
+			createdAt: NOW - 50 * HOUR,
+			escalationDerived: true,
+			status: "shown",
+			tier: "acute",
+		});
+		expect(await enqueue(user)).toMatchObject({
+			suppressedReason: "escalation_active",
+		});
+	});
 
 	it("finds a live escalation-derived card behind a newer lapsed one", async () => {
 		const user = await reachable();
@@ -402,7 +425,7 @@ describe("gates", () => {
 		});
 	});
 
-	it.each(["pending"] as const)(
+	it.each(["pending", "ready", "shown", "superseded"] as const)(
 		"holds a %s standard escalation-derived card for 72 h at most",
 		async (status) => {
 			const user = await reachable();
@@ -426,6 +449,12 @@ describe("gates", () => {
 			expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
 		}
 	);
+
+	it("lets outreach through once the 72 h hold has passed", async () => {
+		const user = await reachable();
+		await seedEscalation(user, NOW - 73 * HOUR);
+		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
+	});
 
 	it("holds every intent for 72 h after an escalation event", async () => {
 		const user = await reachable();
@@ -558,7 +587,7 @@ describe("gates", () => {
 		expect(delivery?.status).toBe("canceled");
 	});
 
-	it.each(["ready"] as const)(
+	it.each(["ready", "shown"] as const)(
 		"drops a deferred nudge once the user is back to its card (%s)",
 		async (status) => {
 			vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
@@ -606,6 +635,27 @@ describe("gates", () => {
 		});
 		const [delivery] = await deliveriesOf(user, outreachId);
 		expect(delivery?.status).toBe("canceled");
+	});
+
+	it("doesn't push a deferred outreach after push was turned off", async () => {
+		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
+		const user = await reachable();
+		await setNotifications(user, {
+			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
+			timezone: "UTC",
+		});
+		const { outreachId } = await enqueue(user, { intent: "achievement" });
+		await setNotifications(user, { enabled: false });
+
+		await drain(user);
+		expect(h.pushes).toHaveLength(0);
+		expect(await outreachRow(user, outreachId)).toMatchObject({
+			outcome: "suppressed",
+			suppressedReason: "no_channel",
+		});
+		expect(await deliveriesOf(user, outreachId)).toEqual([
+			expect.objectContaining({ channel: "push", status: "canceled" }),
+		]);
 	});
 
 	it.each([
@@ -684,6 +734,28 @@ describe("gates", () => {
 			expect((await outreachRow(user, outreachId))?.sendAt).toBe(ends);
 		}
 	);
+
+	it("finds an open escalation-derived card behind many ordinary ones", async () => {
+		const user = await reachable();
+		for (let i = 0; i < 60; i++) {
+			await seedCard(user, { status: "superseded" });
+		}
+		await seedCard(user, { escalationDerived: true, status: "superseded" });
+		expect(await enqueue(user)).toMatchObject({
+			suppressedReason: "escalation_active",
+		});
+	});
+
+	it("suppresses with no_channel when push is off and nothing else is linked", async () => {
+		const user = await reachable();
+		await setNotifications(user, { enabled: false });
+		expect(await enqueue(user)).toMatchObject({
+			suppressedReason: "no_channel",
+		});
+		await drain(user);
+		expect(h.pushes).toHaveLength(0);
+		expect(await user.t.query(api.notifications.list, {})).toHaveLength(0);
+	});
 });
 
 describe("channel config", () => {
@@ -852,6 +924,15 @@ describe("channel config", () => {
 });
 
 describe("fallback", () => {
+	it("routes to the first channel in the person's order", async () => {
+		const user = await reachable();
+		await linkTelegram(user, ["telegram", "push"]);
+		await enqueue(user);
+		await drain(user);
+		expect(h.telegram.sends).toEqual(["It's been a little while."]);
+		expect(h.pushes).toHaveLength(0);
+	});
+
 	it("falls back once when the first channel is unreachable", async () => {
 		const user = await reachable();
 		await linkTelegram(user, ["telegram", "push"]);
@@ -912,6 +993,14 @@ describe("fallback", () => {
 		]);
 	});
 
+	it("doesn't fall back when the outreach was delivered", async () => {
+		const user = await reachable();
+		await linkTelegram(user, ["telegram", "push"]);
+		const { outreachId } = await enqueue(user);
+		await drain(user);
+		expect(await deliveriesOf(user, outreachId)).toHaveLength(1);
+	});
+
 	it("falls through to push once Telegram's three a day are spent", async () => {
 		const user = await reachable();
 		await linkTelegram(user, ["telegram", "push"]);
@@ -942,6 +1031,9 @@ describe("rollout stage 2: the push cutover (#764)", () => {
 		["../**/*.ts", "!../_generated/**", "!../**/*.test.ts", "!./**"],
 		{ eager: true, import: "default", query: "?raw" }
 	);
+	const reachesOut = (text: string) =>
+		text.includes("internal.outreach.enqueue.enqueue") ||
+		text.includes("suppressionFor(");
 
 	it("leaves no caller of the deprecated schedule", () => {
 		expect(Object.keys(sources).length).toBeGreaterThan(50);
@@ -949,5 +1041,20 @@ describe("rollout stage 2: the push cutover (#764)", () => {
 			.filter(([, text]) => text.includes("internal.notifications.schedule"))
 			.map(([path]) => path);
 		expect(callers).toEqual([]);
+	});
+
+	it("leaves the quiet window, escalation and dormancy to the layer", () => {
+		const callers = Object.entries(sources).filter(([, text]) =>
+			reachesOut(text)
+		);
+		// The seven `schedule` call sites, the crons and the deprecated wrapper.
+		expect(callers.length).toBeGreaterThanOrEqual(8);
+		// What each of them used to read to gate itself.
+		const gate =
+			/quietWindow|inQuietWindow|escalation_events|by_profile_escalation_status|INACTIVE_THRESHOLD_MS/;
+		const gating = callers
+			.filter(([, text]) => gate.test(text))
+			.map(([path]) => path);
+		expect(gating).toEqual([]);
 	});
 });

@@ -531,6 +531,12 @@ describe("letters strikes", () => {
 			null
 		);
 	});
+
+	it("two further apart than 90 days don't", async () => {
+		const user = await writer();
+		const row = await holdTwo(user, 91);
+		expect(row?.pausedUntil).toBeUndefined();
+	});
 });
 
 describe("letters.sent", () => {
@@ -809,6 +815,36 @@ describe("letters.optIn", () => {
 		expect(
 			(await user.t.query(api.letters.status.get, {})).unopenedId
 		).toBeNull();
+	});
+});
+
+describe("letters.settings", () => {
+	it("the push switch is on until turned off", async () => {
+		const user = await asNewUser();
+		expect(await user.t.query(api.letters.settings.getPush, {})).toBe(true);
+		await user.t.mutation(api.letters.settings.setPush, { on: false });
+		expect(await user.t.query(api.letters.settings.getPush, {})).toBe(false);
+		await user.t.mutation(api.letters.settings.setPush, { on: true });
+		expect(await user.t.query(api.letters.settings.getPush, {})).toBe(true);
+	});
+
+	it("the push switch says so when the account has no preferences row", async () => {
+		const user = await asNewUser();
+		await user.root.run(async (ctx) => {
+			const row = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			if (row) {
+				await ctx.db.delete("preferences", row._id);
+			}
+		});
+		await expectCode(
+			() => user.t.mutation(api.letters.settings.setPush, { on: false }),
+			"preferences_not_found"
+		);
 	});
 });
 

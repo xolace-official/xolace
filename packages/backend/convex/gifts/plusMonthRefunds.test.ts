@@ -555,6 +555,37 @@ describe("a refunded month's revoke tried again (#1031)", () => {
 		expect(await plusMonth(recipient, second)).toBe("started");
 	});
 
+	it("recovers the last try too, when it went quiet", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		await claim(recipient, first);
+		await runAll(recipient);
+		await claim(recipient, second);
+		const giftId = await giftIdOf(recipient, first);
+
+		await refund(giver, "evt_r1", "txn_1");
+		const REFUNDED = Date.now();
+		await jobsDie(recipient);
+		// Four tries failed; the last one began, then its action died.
+		await recipient.root.run(async (ctx) => {
+			const gift = await ctx.db.get("gifts", giftId);
+			const grant = gift?.plusGrant;
+			if (grant?.state !== "revoking") {
+				throw new Error("the month should be being revoked");
+			}
+			await ctx.db.patch("gifts", giftId, {
+				plusGrant: { ...grant, attempts: 4, nextTryAt: REFUNDED },
+			});
+		});
+		vi.setSystemTime(REFUNDED + OVERDUE_MS + MINUTE_MS);
+		await sweep(recipient);
+		await runAll(recipient);
+
+		expect(rc.revokes).toEqual([revokeOf(recipient)]);
+		expect(await plusMonth(recipient, second)).toBe("started");
+	});
+
 	it("keeps recovering a revoke whose retry went quiet too", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");

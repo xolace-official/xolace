@@ -101,6 +101,15 @@ describe("grantGoodwill", () => {
 		expect(activity[0]).toMatchObject({ credits: 600, kind: "goodwill" });
 	});
 
+	it("survives the monthly refill", async () => {
+		const user = await asNewUser();
+		await grant(user, { credits: 600 });
+
+		vi.setSystemTime(NOV_1);
+
+		expect(await credits(user)).toEqual({ allotted: 300, purchased: 600 });
+	});
+
 	it("survives Plus starting and ending", async () => {
 		const user = await asNewUser();
 		await grant(user, { credits: 600 });
@@ -264,6 +273,16 @@ describe("userCredits", () => {
 		});
 	});
 
+	it("reads a new month's refill without writing it", async () => {
+		const user = await asNewUser();
+		await grant(user, { credits: 60 });
+		vi.setSystemTime(NOV_1);
+
+		const seen = await view(user, user.profileId);
+
+		expect(seen?.balance).toMatchObject({ allotted: 300, purchased: 60 });
+	});
+
 	it("shows a talk that cost nothing, which the user's own activity leaves out", async () => {
 		const user = await asNewUser();
 		vi.setSystemTime(MID_OCT + 60_000);
@@ -331,6 +350,14 @@ describe("userCredits", () => {
 			}),
 		]);
 		expect(seen?.flaggedAt).toBe(MID_OCT + 60_000);
+	});
+
+	it("has no flag for a user with one refund", async () => {
+		const user = await asNewUser();
+		await buy(user, "txn_1");
+		await refund(user, "txn_1");
+
+		expect((await view(user, user.profileId))?.flaggedAt).toBeNull();
 	});
 });
 
@@ -549,6 +576,13 @@ describe("every function refuses anyone but an admin", () => {
 		await expect(call(user.t, user.profileId)).rejects.toThrow(
 			/Admin role required/
 		);
+	});
+
+	it.each(calls)("%s: a signed-out caller is refused", async (_, call) => {
+		const user = await asNewUser();
+		await expect(
+			call(user.root as unknown as ReturnType<typeof asUser>, user.profileId)
+		).rejects.toThrow(/Not authenticated/);
 	});
 
 	it("a refused grant grants nothing", async () => {

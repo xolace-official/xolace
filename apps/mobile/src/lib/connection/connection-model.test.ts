@@ -55,6 +55,33 @@ describe("the connection model", () => {
 		expect(model.flags()).toEqual({ cantReachXolace: false, offline: false });
 	});
 
+	it("restarts the timer when the app comes back to the foreground", () => {
+		const model = createConnectionModel(ONLINE);
+		model.send({ connected: false, type: "socket" });
+		vi.advanceTimersByTime(GRACE);
+		expect(model.flags().cantReachXolace).toBe(true);
+		model.send({ type: "background" });
+		vi.advanceTimersByTime(GRACE * 10);
+		model.send({ type: "foreground" });
+		expect(model.flags().cantReachXolace).toBe(false);
+		vi.advanceTimersByTime(GRACE - 1);
+		expect(model.flags().cantReachXolace).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(model.flags().cantReachXolace).toBe(true);
+	});
+
+	it("doesn't let a timer started before the background finish after it", () => {
+		const model = createConnectionModel(ONLINE);
+		model.send({ internet: "offline", type: "internet" });
+		vi.advanceTimersByTime(GRACE - 1);
+		model.send({ type: "background" });
+		model.send({ type: "foreground" });
+		vi.advanceTimersByTime(GRACE - 1);
+		expect(model.flags().offline).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(model.flags().offline).toBe(true);
+	});
+
 	it("never counts unknown internet as offline", () => {
 		const model = createConnectionModel({ ...ONLINE, internet: "unknown" });
 		model.send({ internet: "unknown", type: "internet" });
@@ -62,11 +89,42 @@ describe("the connection model", () => {
 		expect(model.flags()).toEqual({ cantReachXolace: false, offline: false });
 	});
 
+	it("counts Wi-Fi confirmed to have no internet as offline after 3 seconds", () => {
+		const model = createConnectionModel(ONLINE);
+		model.send({
+			internet: internetOf({ isConnected: true, isInternetReachable: false }),
+			type: "internet",
+		});
+		vi.advanceTimersByTime(GRACE);
+		expect(model.flags()).toEqual({ cantReachXolace: true, offline: true });
+	});
+
+	it("turns can't reach Xolace on with offline, before the socket notices", () => {
+		const model = createConnectionModel(ONLINE);
+		model.send({ internet: "offline", type: "internet" });
+		vi.advanceTimersByTime(GRACE);
+		expect(model.flags()).toEqual({ cantReachXolace: true, offline: true });
+	});
+
 	it("leaves offline false when only Xolace can't be reached", () => {
 		const model = createConnectionModel(ONLINE);
 		model.send({ connected: false, type: "socket" });
 		vi.advanceTimersByTime(GRACE);
 		expect(model.flags()).toEqual({ cantReachXolace: true, offline: false });
+	});
+});
+
+describe("listening to the model", () => {
+	it("does nothing once stopped", () => {
+		const model = createConnectionModel(ONLINE);
+		const heard = vi.fn();
+		model.subscribe(heard);
+		model.send({ connected: false, type: "socket" });
+		model.stop();
+		model.send({ internet: "offline", type: "internet" });
+		vi.advanceTimersByTime(GRACE * 2);
+		expect(heard).not.toHaveBeenCalled();
+		expect(model.flags().cantReachXolace).toBe(false);
 	});
 });
 

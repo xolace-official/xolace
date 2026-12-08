@@ -68,6 +68,11 @@ describe("nextNotificationPrefs", () => {
 		);
 	});
 
+	it("never carries the daily quote: it's set on its own", () => {
+		const next = nextNotificationPrefs({ chat: true, gentle: true });
+		expect("dailyQuote" in next).toBe(false);
+	});
+
 	it("mutes chat without touching the AI nudges", () => {
 		const next = nextNotificationPrefs({
 			chat: false,
@@ -88,6 +93,26 @@ describe("nextNotificationPrefs", () => {
 		expect(next.gentleReturn).toBe(false);
 		expect(next.patternNudge).toBe(false);
 		expect(next.milestone).toBe(false);
+	});
+
+	it("round-trips through the read helpers", () => {
+		for (const gentle of [true, false]) {
+			for (const chat of [true, false]) {
+				const next = nextNotificationPrefs({ chat, gentle });
+				expect(gentleRemindersOn(next)).toBe(gentle);
+				expect(chatNotificationsAllowed(next)).toBe(chat);
+			}
+		}
+	});
+
+	it("says nothing about reach, quiet window, or timezone", () => {
+		const next = nextNotificationPrefs({
+			chat: true,
+			gentle: false,
+		});
+		expect("reach" in next).toBe(false);
+		expect("quietWindow" in next).toBe(false);
+		expect("timezone" in next).toBe(false);
 	});
 });
 
@@ -115,6 +140,11 @@ describe("toggling one family from a cold start", () => {
 	it("does not switch on AI nudges when a fresh user turns on chat", () => {
 		expect(gentleRemindersOn(enableChat(allOff))).toBe(false);
 		expect(chatNotificationsAllowed(enableChat(allOff))).toBe(true);
+	});
+
+	it("keeps AI nudges on when chat is re-enabled beside them", () => {
+		const chatMuted = prefs({ chat: false });
+		expect(gentleRemindersOn(enableChat(chatMuted))).toBe(true);
 	});
 });
 
@@ -148,5 +178,14 @@ describe("the daily quote", () => {
 			slot: DAILY_QUOTE_DEFAULT_SLOT,
 		});
 		expect(dailyQuoteChoice(undefined)).toBe(false);
+	});
+
+	it("stays on with the master off: it has its own switch", () => {
+		const p = prefs({
+			dailyQuote: { enabled: true, slot: "evening" },
+			enabled: false,
+		});
+		expect(dailyQuoteOf(p).on).toBe(true);
+		expect(dailyQuoteChoice(p)).toBe(true);
 	});
 });

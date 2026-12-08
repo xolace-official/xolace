@@ -250,12 +250,17 @@ describe("account deletion and credits records", () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");
 		await deleteAccount(user);
+		const error = vi.spyOn(console, "error").mockImplementation(() => null);
 
 		expect((await refund(user, "evt_r1", "txn_1")).status).toBe(200);
 
 		expect(await byTransaction(user, "credit_pack_refunds", "txn_1")).toEqual([
 			expect.objectContaining({ requested: 240, takenBack: 0 }),
 		]);
+		expect(error).not.toHaveBeenCalledWith(
+			expect.stringContaining("matches no grant")
+		);
+		error.mockRestore();
 	});
 
 	it("waits while a hold is open, so a refund still owed is paid first", async () => {

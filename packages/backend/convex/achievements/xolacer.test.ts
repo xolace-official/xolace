@@ -93,6 +93,25 @@ describe("Asked for a chat", () => {
 		expect(await earned(seeker)).toEqual(["asked-for-chat"]);
 		expect((await profile(seeker)).sparksEarned).toBe(sparksBefore);
 	});
+
+	it("a re-request on a pair from before badges existed awards nothing", async () => {
+		const { seeker, xolacer } = await seekerAndXolacer();
+		// Declined long ago, before Asked for a chat could be earned live: its
+		// request is the backfill's to date (#686), not the re-request's.
+		const conversationId = await seeker.root.run((ctx) =>
+			ctx.db.insert("xolacer_conversations", {
+				closedReason: "declined",
+				declinedAt: Date.now() - DECLINE_COOLDOWN_MS,
+				requestedAt: Date.now() - DECLINE_COOLDOWN_MS,
+				status: "closed",
+				userProfileId: seeker.profileId,
+				xolacerProfileId: xolacer.profileId,
+			})
+		);
+
+		expect(await request(seeker, xolacer)).toBe(conversationId);
+		expect(await earned(seeker)).toEqual([]);
+	});
 });
 
 // ── The message webhook ──────────────────────────────────────────

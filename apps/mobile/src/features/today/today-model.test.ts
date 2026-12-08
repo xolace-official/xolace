@@ -100,6 +100,17 @@ describe("device records are per user", () => {
 		expect(parseSeenStreak(seenA, B)).toBeNull();
 	});
 
+	it("ignores a record in the wrong shape, or none", () => {
+		expect(
+			parseSeenStreak(JSON.stringify({ count: "3", userId: A }), A)
+		).toBeNull();
+		expect(parseSeenStreak("not json", A)).toBeNull();
+		expect(parseSeenStreak(null, A)).toBeNull();
+		expect(
+			parseSeenStreak(JSON.stringify({ count: 3, day: "x", userId: A }), A)
+		).toBeNull();
+	});
+
 	it("reads the intro day for this user only", () => {
 		const raw = JSON.stringify({ day: "2026-11-18", userId: A });
 		expect(parseIntroDay(raw, A)).toBe("2026-11-18");
@@ -156,6 +167,13 @@ describe("todayReady", () => {
 	it("with no kindling, waits for what the card shows instead", () => {
 		expect(todayReady({ ...drawn, kindlingEmpty: undefined })).toBe(false);
 		expect(todayReady({ ...drawn, kindlingEmpty: "setting-up" })).toBe(true);
+	});
+
+	it("with a live kindling, never waits on the entitlement", () => {
+		const live = { id: "k", twigs: [] };
+		expect(
+			todayReady({ ...drawn, kindling: live, kindlingEmpty: undefined })
+		).toBe(true);
 	});
 
 	it("late, waits for the rail instead: the page's only module", () => {

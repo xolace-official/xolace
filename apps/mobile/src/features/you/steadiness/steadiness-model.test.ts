@@ -29,6 +29,7 @@ describe("dialOf", () => {
 describe("partsOf, free", () => {
 	it("shows no number, only the stage word", () => {
 		expect(free.every((p) => p.value === null && p.trend === null)).toBe(true);
+		expect(free.every((p) => p.noticed.length === 0)).toBe(true);
 	});
 });
 

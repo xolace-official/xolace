@@ -6,6 +6,21 @@ import {
 	matchExercise,
 } from "./match";
 
+const FIRST_SIX: ExerciseTitle[] = [
+	"let_it_land",
+	"find_your_edges",
+	"make_room",
+	"speak_to_it",
+	"soften_toward_it",
+	"reset",
+];
+const MODERATE: ExerciseTitle[] = [
+	"pause_before_acting",
+	"slow_it_down",
+	"not_only_you",
+	"name_the_room",
+];
+
 const GROUNDING: ExerciseTitle[] = [
 	"reset",
 	"find_your_edges",
@@ -100,6 +115,33 @@ describe("matchExercise", () => {
 					}
 				}
 			}
+		});
+
+		it("orders the rest as the feeling would have", () => {
+			const flagged = (input: Partial<MatchInput>) =>
+				matchExercise({ ...base, ...input, atRisk: true });
+			expect(flagged({ primaryEmotion: "numbness" })).toEqual([
+				"reset",
+				"find_your_edges",
+				"name_the_room",
+				"slow_it_down",
+			]);
+			expect(flagged({ primaryEmotion: "anxiety" })).toEqual([
+				"reset",
+				"slow_it_down",
+				"find_your_edges",
+				"name_the_room",
+			]);
+		});
+
+		it("keeps today's matching just below the line", () => {
+			const ranked = matchExercise({
+				...base,
+				intensity: 7,
+				primaryEmotion: "shame",
+			});
+			expect(ranked[0]).toBe("soften_toward_it");
+			expect(ranked).toHaveLength(FIRST_SIX.length + MODERATE.length);
 		});
 	});
 

@@ -1,6 +1,12 @@
 import type { PostHog } from "posthog-react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { intakeOutcomeOf } from "@/features/intake/analytics";
+import {
+	initialIntakeV2State,
+	type PlusOutcome,
+} from "@/features/intake/v2/machine";
+
 describe("intake events (#704)", () => {
 	let analytics: typeof import("@/features/intake/analytics");
 	let capture: ReturnType<typeof vi.fn>;
@@ -24,5 +30,56 @@ describe("intake events (#704)", () => {
 		expect(captured("intake_answer_given")).toEqual([
 			{ answer_length: 16, answer_mode: "typed", intake_arm: "v2" },
 		]);
+	});
+
+	describe("reading the first answer (#708)", () => {
+		it("records the follow-up's field, never its question or the reply", () => {
+			analytics.trackIntakeStarted(posthog, 0);
+			analytics.trackFollowUpShown(posthog, "weighingOn");
+			expect(captured("intake_follow_up_shown")).toEqual([
+				{ field: "weighingOn", intake_arm: "v2" },
+			]);
+		});
+
+		it("records the safety route with its level", () => {
+			analytics.trackIntakeStarted(posthog, 0);
+			analytics.trackSafetyRouted(posthog, "crisis");
+			expect(captured("intake_safety_routed")).toEqual([
+				{ intake_arm: "v2", safeguard_level: "crisis" },
+			]);
+		});
+
+		it("records a late safety verdict and where it found the person", () => {
+			analytics.trackIntakeStarted(posthog, 0);
+			analytics.trackSafetyLate(posthog, "elevated", "plus");
+			expect(captured("intake_safety_late")).toEqual([
+				{ intake_arm: "v2", safeguard_level: "elevated", step: "plus" },
+			]);
+		});
+
+		it("records why the pick-list stood in for a reading", () => {
+			analytics.trackIntakeStarted(posthog, 0);
+			analytics.trackReadFallback(posthog, "timeout");
+			expect(captured("intake_read_fallback")).toEqual([
+				{ intake_arm: "v2", reason: "timeout" },
+			]);
+		});
+	});
+});
+
+describe("intakeOutcomeOf (#713)", () => {
+	const endedWith = (plusOutcome: PlusOutcome | null) => ({
+		...initialIntakeV2State("Camper 4127"),
+		plusOutcome,
+	});
+
+	it("names each way the Xolace+ step can end", () => {
+		expect(intakeOutcomeOf(endedWith("purchased"))).toBe("purchased");
+		expect(intakeOutcomeOf(endedWith("dismissed"))).toBe("dismissed_paywall");
+		expect(intakeOutcomeOf(endedWith("entitled"))).toBe("skipped_paywall");
+	});
+
+	it("counts an intake with no Xolace+ step as nothing offered", () => {
+		expect(intakeOutcomeOf(endedWith(null))).toBe("no_offer");
 	});
 });

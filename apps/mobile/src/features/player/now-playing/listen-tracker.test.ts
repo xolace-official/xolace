@@ -39,8 +39,17 @@ function player(durationSec: number) {
 			laps += 1;
 			tick();
 		},
+		lateTick(sec: number) {
+			now += sec * 1000;
+			currentTime += sec;
+			tick();
+		},
 		get listens() {
 			return listens;
+		},
+		pause() {
+			playing = false;
+			tick();
 		},
 		play(toSec: number) {
 			playing = true;
@@ -60,6 +69,9 @@ function player(durationSec: number) {
 			currentTime = toSec;
 			tick();
 		},
+		wait(ms: number) {
+			now += ms;
+		},
 	};
 }
 
@@ -73,6 +85,20 @@ describe("listen tracker", () => {
 		expect(p.listens).toBe(1);
 	});
 
+	it("pausing and resuming the same play doesn't log twice, or count the pause", () => {
+		const p = player(300);
+		p.play(30);
+		p.pause();
+		p.wait(10 * 60 * 1000);
+		p.play(59);
+		expect(p.listens).toBe(0);
+
+		p.play(61);
+		p.pause();
+		p.play(200);
+		expect(p.listens).toBe(1);
+	});
+
 	it("seeking ahead isn't listening", () => {
 		const p = player(300);
 		p.play(10);
@@ -81,6 +107,13 @@ describe("listen tracker", () => {
 		expect(p.listens).toBe(0);
 
 		p.play(251);
+		expect(p.listens).toBe(1);
+	});
+
+	it("a late tick from a locked screen still counts the time it covers", () => {
+		const p = player(300);
+		p.play(5);
+		p.lateTick(90);
 		expect(p.listens).toBe(1);
 	});
 
@@ -110,6 +143,33 @@ describe("sendListen", () => {
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.restoreAllMocks();
+	});
+
+	it("tries again after a rejection and stops once one lands", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const send = vi
+			.fn<() => Promise<null>>()
+			.mockRejectedValueOnce(new Error("server"))
+			.mockResolvedValue(null);
+
+		sendListen(send, () => true);
+		await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS);
+
+		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	it("gives up on an error that lasts", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const send = vi
+			.fn<() => Promise<null>>()
+			.mockRejectedValue(new Error("account_inactive"));
+
+		sendListen(send, () => true);
+		await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS);
+
+		expect(send).toHaveBeenCalledTimes(4);
 	});
 
 	it("stops retrying once another account is signed in", async () => {

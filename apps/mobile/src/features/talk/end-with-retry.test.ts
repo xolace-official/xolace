@@ -14,6 +14,16 @@ describe("endWithRetry", () => {
 		expect(end).toHaveBeenCalledTimes(2);
 	});
 
+	it("gives up after the last retry", async () => {
+		const end = vi
+			.fn<() => Promise<boolean>>()
+			.mockRejectedValue(new Error("Network request failed"));
+		await expect(endWithRetry(end, [1, 2], noWait)).rejects.toThrow(
+			"Network request failed"
+		);
+		expect(end).toHaveBeenCalledTimes(3);
+	});
+
 	it("doesn't retry the server's own refusal", async () => {
 		const end = vi
 			.fn<() => Promise<boolean>>()

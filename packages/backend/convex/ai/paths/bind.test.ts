@@ -47,7 +47,8 @@ describe("bindTwig", () => {
 		).toBeNull();
 	});
 
-	it("an uncatalogued try-this twig never binds (#567)", () => {
+	it("a catalogued try-this twig binds without content; an uncatalogued one never binds (#567)", () => {
+		expect(bind("try_brisk_walk", [])).toEqual({ exercise: "try_brisk_walk" });
 		expect(bind("try_quit_your_job", [])).toBeNull();
 	});
 
@@ -164,6 +165,27 @@ describe("bindTwig", () => {
 			)
 		).toEqual({ slug: "on-worry" });
 	});
+	it("history only touches slugs of its own twig type (#566)", () => {
+		const a = track({ slug: "a", tags: ["anxiety"] });
+		const b = track({ slug: "b", tags: ["anxiety"] });
+		const first = bind("audio_topic_anxiety_relief", [a, b]) as {
+			slug: string;
+		};
+		const other = first.slug === "a" ? "b" : "a";
+		// A read with the same slug, or another topic's track, leaves this type alone.
+		const elsewhere = [
+			slugKey("read", first.slug),
+			slugKey("audio_topic_grief", first.slug),
+		];
+		expect(
+			bind("audio_topic_anxiety_relief", [a, b], { skippedSlugs: elsewhere })
+		).toEqual(first);
+		expect(
+			bind("audio_topic_anxiety_relief", [a, b], {
+				reofferSlugs: [slugKey("read", other)],
+			})
+		).toEqual(first);
+	});
 	describe("read binds on meaning (#568)", () => {
 		const entry = (
 			slug: string,
@@ -223,6 +245,23 @@ describe("bindTwig", () => {
 					at("on-dread", 0.62),
 				])
 			).toEqual({ slug: "on-dread" });
+		});
+		it("below the floor falls back to tag overlap; a topic with one track binds it", () => {
+			expect(
+				relief([at("tagged", 0.05, { tags: ["anxiety"] }), at("far", 0.1)])
+			).toEqual({ slug: "tagged" });
+			expect(relief([at("only", 0.01)])).toEqual({ slug: "only" });
+		});
+		it("a better band wins; inside one band the history rules decide (#566)", () => {
+			expect(
+				relief([at("a", 0.61), at("b", 0.71)], { skippedSlugs: k("b") })
+			).toEqual({ slug: "b" });
+			const tied = [at("a", 0.61), at("b", 0.64)];
+			const first = relief(tied) as { slug: string };
+			const other = first.slug === "a" ? "b" : "a";
+			expect(relief(tied, { skippedSlugs: k(first.slug) })).toEqual({
+				slug: other,
+			});
 		});
 		it("never leaves the model's topic, however close another topic's track is", () => {
 			const other = at("elsewhere", 0.95, { topic: "audio_topic_grief" });
@@ -293,9 +332,18 @@ describe("a music twig says whether its track was a loose match (#1010)", () => 
 		});
 	});
 
+	it("a topic's only track, close, still binds close though it sat out", () => {
+		const twice = { lastOfferedSlugs: [slugKey(MUSIC, "a")] };
+		expect(fit([tune("a", 0.8)], twice)).toEqual({ params: { slug: "a" } });
+	});
+
 	it("never marks a support track or another twig type", () => {
 		expect(
 			bindTwigFit("audio_topic_anxiety_relief", u(), [track({ slug: "s" })])
 		).toEqual({ params: { slug: "s" } });
+		expect(bindTwigFit("breathing", u(), [])).toEqual({
+			params: { exercise: "sit-with-this" },
+		});
+		expect(bindTwigFit(MUSIC, u(), [])).toBeNull();
 	});
 });

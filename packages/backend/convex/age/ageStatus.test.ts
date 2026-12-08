@@ -17,6 +17,10 @@ describe("ageStatusOn", () => {
 		expect(ageStatusOn("2008-02-29", "2026-02-28")).toBe("13_17");
 		expect(ageStatusOn("2008-02-29", "2026-03-01")).toBe("adult");
 	});
+
+	it("is unknown with no date of birth", () => {
+		expect(ageStatusOn(undefined, "2026-11-04")).toBe("unknown");
+	});
 });
 
 describe("isDateOfBirth", () => {

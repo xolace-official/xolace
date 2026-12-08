@@ -51,11 +51,31 @@ describe("useGivenScroll", () => {
 		hook.unmount();
 	});
 
+	it("stays put when the screen is opened by hand", () => {
+		const { hook, scrollTo } = drawn(undefined);
+		expect(scrollTo).not.toHaveBeenCalled();
+		hook.unmount();
+	});
+
 	it("scrolls to the section when the push is tapped with the screen already open", () => {
 		const { hook, scrollTo } = drawn(undefined);
 		act(() => hook.result().scrollProps.onTouchStart());
 
 		hook.rerender({ tap: "1" });
+
+		expect(scrollTo).toHaveBeenLastCalledWith({
+			animated: false,
+			y: SECTION_Y,
+		});
+		hook.unmount();
+	});
+
+	it("scrolls to the section again on a second tap, after the person scrolled away", () => {
+		const { hook, scrollTo } = drawn("1");
+		act(() => hook.result().scrollProps.onTouchStart());
+		scrollTo.mockClear();
+
+		hook.rerender({ tap: "2" });
 
 		expect(scrollTo).toHaveBeenLastCalledWith({
 			animated: false,

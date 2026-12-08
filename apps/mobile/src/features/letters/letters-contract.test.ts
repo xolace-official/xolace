@@ -1,6 +1,12 @@
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
-import { isAgeRefusal, lateCareDue, statusFrom } from "./letters-contract";
+import { FOR } from "./copy";
+import {
+	aimOf,
+	isAgeRefusal,
+	lateCareDue,
+	statusFrom,
+} from "./letters-contract";
 
 const SERVER = {
 	invite: true,
@@ -12,6 +18,17 @@ const SERVER = {
 } as const;
 
 describe("statusFrom", () => {
+	it("keeps what the screens read, and drops what they don't", () => {
+		expect(
+			statusFrom({ ...SERVER, invite: false, lateRisk: "crisis" }, "2026-11-19")
+		).toEqual({
+			invite: false,
+			optIn: "yes",
+			unopenedId: null,
+			writeLimit: null,
+		});
+	});
+
 	it("lifts today's limit once the device's day has moved on", () => {
 		const s = statusFrom(
 			{ ...SERVER, lastSentDay: "2026-11-19", writeLimit: "today" },
@@ -26,6 +43,22 @@ describe("statusFrom", () => {
 			"2026-11-20"
 		);
 		expect(s.writeLimit).toBe("three");
+	});
+});
+
+describe("aimOf", () => {
+	it("sends no aim for Anyone", () => {
+		expect(aimOf("Anyone")).toBeUndefined();
+	});
+
+	it("maps every other For to the contract's keys", () => {
+		expect(FOR.filter((f) => f !== "Anyone").map(aimOf)).toEqual([
+			"anxiety",
+			"loneliness",
+			"grief",
+			"sleep",
+			"low",
+		]);
 	});
 });
 

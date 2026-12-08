@@ -41,6 +41,7 @@ import {
 	botCalls,
 	configure,
 	events,
+	failNext,
 	forgetCalls,
 	identities,
 	linkChat,
@@ -329,6 +330,27 @@ describe("What was this about?", () => {
 		expect(sent("sendMessage")).toHaveLength(0);
 	});
 
+	it("on a closed check-in, says it has closed and collapses it again", async () => {
+		const { secret, user } = await linked();
+		const { workflowId } = await seedCard(user);
+		await nudge(user, workflowId);
+		const { messageId, reveal } = theCheckIn();
+		await user.root.mutation(internal.followUps.markCardExpired, {
+			workflowId,
+		});
+		await processSoon(user.root);
+		forgetCalls();
+
+		await post(user.root, tapUpdate(reveal, messageId), secret);
+		await processSoon(user.root);
+
+		expect(sent("answerCallbackQuery")[0]?.params.text).toBe(
+			CHECK_IN_CLOSED_TOAST
+		);
+		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
+		expect(sent("sendMessage")).toHaveLength(0);
+	});
+
 	it("a reveal edit retried after the check-in collapsed never shows the card again", async () => {
 		const { user } = await linked();
 		const { workflowId } = await seedCard(user);
@@ -449,6 +471,27 @@ describe("collapse", () => {
 		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECK_IN_CLOSED }]);
 	});
 
+	it("counts Telegram's 'message is not modified' as done", async () => {
+		const { user, workflowId } = await sentCheckIn();
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		failNext("editMessageText", {
+			description:
+				"Bad Request: message is not modified: specified new message content and reply markup are exactly the same",
+			error_code: 400,
+		});
+
+		await user.root.mutation(internal.followUps.markCardExpired, {
+			workflowId,
+		});
+		await processSoon(user.root);
+
+		expect(sent("editMessageText")).toHaveLength(1);
+		expect(
+			logged.mock.calls.filter((call) => String(call[0]).includes("Telegram"))
+		).toEqual([]);
+		logged.mockRestore();
+	});
+
 	it("a second nudge leaves only the newest check-in live", async () => {
 		const { user, workflowId } = await sentCheckIn();
 		// The cadence's second nudge, a day later (its bucket is 1 a day).
@@ -536,6 +579,23 @@ describe("answering by tap", () => {
 		});
 	});
 
+	it("counts any app response but a dismiss as already answered", async () => {
+		const { answer, cardId, secret, user } = await sentCheckIn();
+		await user.t.mutation(api.followUps.resolveCard, {
+			cardId,
+			response: "processed",
+		});
+		await processSoon(user.root);
+		forgetCalls();
+
+		await tap(user, secret, answer(ANSWER_BUTTONS.lighter));
+
+		expect(toasts()).toEqual([ALREADY_ANSWERED_TOAST]);
+		expect(await appCard(user, cardId)).toMatchObject({
+			userResponse: "processed",
+		});
+	});
+
 	it("answered in Telegram first, a later app answer changes nothing", async () => {
 		const { answer, cardId, secret, user } = await sentCheckIn();
 		await tap(user, secret, answer(ANSWER_BUTTONS.heavier));
@@ -553,10 +613,41 @@ describe("answering by tap", () => {
 
 	it.each([
 		[
+			"dismissed",
+			async ({ cardId, user }: Sent) => {
+				await user.t.mutation(api.followUps.resolveCard, {
+					cardId,
+					response: "dismissed",
+				});
+			},
+		],
+		[
 			"expired",
 			async ({ user, workflowId }: Sent) => {
 				await user.root.mutation(internal.followUps.markCardExpired, {
 					workflowId,
+				});
+			},
+		],
+		[
+			"superseded",
+			async ({ user }: Sent) => {
+				const sessionId = await seedSession(user.root, user.profileId, {
+					requiresFollowUp: true,
+					state: "completed",
+				});
+				await user.root.mutation(internal.followUps.createAndStart, {
+					cardText: "Something new.",
+					emotionalProfileId: user.profileId,
+					escalationDerived: false,
+					sessionId,
+					signals: {
+						confirmationState: null,
+						granularLabel: null,
+						intensity: 3,
+						primaryEmotion: null,
+						safeguardLevel: null,
+					},
 				});
 			},
 		],
@@ -673,6 +764,31 @@ describe("delivery failures", () => {
 			revokedReason: "unreachable",
 			status: "revoked",
 		});
+	});
+});
+
+describe("a 429", () => {
+	it("a 429 retries on the Telegram pool after retry_after, without a fallback", async () => {
+		const { user } = await linked();
+		const { workflowId } = await seedCard(user);
+		failNext("sendMessage", {
+			description: "Too Many Requests: retry after 3",
+			error_code: 429,
+			parameters: { retry_after: 3 },
+		});
+
+		await nudge(user, workflowId);
+		await processSoon(user.root);
+
+		expect(sent("sendMessage")).toHaveLength(2);
+		const rows = await deliveries(user);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			attempts: 2,
+			channel: "telegram",
+			status: "sent",
+		});
+		expect(h.pushes).toHaveLength(0);
 	});
 });
 

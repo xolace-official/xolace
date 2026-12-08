@@ -11,4 +11,13 @@ describe("claiming the offline message", () => {
 		channel();
 		expect(claims.claimed()).toBe(false);
 	});
+
+	it("ignores a second release of the same claim", () => {
+		const claims = createOfflineClaims();
+		const first = claims.claim();
+		claims.claim();
+		first();
+		first();
+		expect(claims.claimed()).toBe(true);
+	});
 });

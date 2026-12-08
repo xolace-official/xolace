@@ -31,22 +31,39 @@ describe("parseLetterCheckResponse", () => {
 		});
 	});
 
-	it.each(["current"] as const)("reads crisis_mention %s", (mention) => {
-		expect(
-			parseLetterCheckResponse(
-				JSON.stringify({
-					...FLAGS_OFF,
-					crisis_mention: mention,
-					hostile: false,
-					language: "en",
-				})
-			)?.crisisMention
-		).toBe(mention);
-	});
+	it.each(["none", "past_or_others", "current"] as const)(
+		"reads crisis_mention %s",
+		(mention) => {
+			expect(
+				parseLetterCheckResponse(
+					JSON.stringify({
+						...FLAGS_OFF,
+						crisis_mention: mention,
+						hostile: false,
+						language: "en",
+					})
+				)?.crisisMention
+			).toBe(mention);
+		}
+	);
 
 	const { medical: _medical, ...missingMedical } = FLAGS_OFF;
 	it.each([
 		["prose", "I can't classify this letter."],
+		["broken JSON", '{"hostile": false,'],
+		[
+			"no hostile answer",
+			JSON.stringify({ ...FLAGS_OFF, ...NO_MENTION, language: "en" }),
+		],
+		[
+			"a non-boolean hostile",
+			JSON.stringify({
+				...FLAGS_OFF,
+				...NO_MENTION,
+				hostile: "no",
+				language: "en",
+			}),
+		],
 		[
 			"a missing category",
 			JSON.stringify({
@@ -57,12 +74,39 @@ describe("parseLetterCheckResponse", () => {
 			}),
 		],
 		[
+			"a non-boolean category",
+			JSON.stringify({
+				...FLAGS_OFF,
+				...NO_MENTION,
+				hostile: false,
+				language: "en",
+				link: "false",
+			}),
+		],
+		[
+			"no crisis_mention",
+			JSON.stringify({ ...FLAGS_OFF, hostile: false, language: "en" }),
+		],
+		[
 			"an unknown crisis_mention",
 			JSON.stringify({
 				...FLAGS_OFF,
 				crisis_mention: "past",
 				hostile: false,
 				language: "en",
+			}),
+		],
+		[
+			"no language",
+			JSON.stringify({ ...FLAGS_OFF, ...NO_MENTION, hostile: false }),
+		],
+		[
+			"a language that isn't a code",
+			JSON.stringify({
+				...FLAGS_OFF,
+				...NO_MENTION,
+				hostile: false,
+				language: "English",
 			}),
 		],
 	])("is null for %s, never a pass", (_label, raw) => {

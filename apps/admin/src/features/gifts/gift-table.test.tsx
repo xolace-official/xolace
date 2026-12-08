@@ -40,6 +40,20 @@ function setup(gifts: AdminGift[]) {
 const rows = () => screen.getAllByRole("row").slice(1);
 
 describe("GiftTable", () => {
+	it("shows no cancel for a gift already claimed", () => {
+		setup([
+			gift({
+				claimedAt: DEC_7,
+				claimerProfileId: CLAIMER,
+				refundedAt: DEC_7,
+				signed: true,
+				status: "claimed",
+			}),
+		]);
+		const [row] = rows();
+		expect(within(row as HTMLElement).queryByRole("button")).toBeNull();
+	});
+
 	it("shows no cancel for a Plus month held for its claimer", () => {
 		setup([
 			gift({

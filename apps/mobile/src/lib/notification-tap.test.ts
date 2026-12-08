@@ -99,6 +99,20 @@ describe("subscribeToNotificationTaps", () => {
 		expect(first).toHaveBeenCalledTimes(1);
 		expect(second).not.toHaveBeenCalled();
 	});
+
+	it("does not replay a warm tap to a later subscriber", () => {
+		const src = source(null);
+		const first = vi.fn();
+		const unsubscribe = subscribeToNotificationTaps(src, first);
+		src.emit(response("n5", { conversationId: "c5", type: "chat_message" }));
+		unsubscribe();
+
+		const second = vi.fn();
+		subscribeToNotificationTaps(src, second);
+
+		expect(first).toHaveBeenCalledTimes(1);
+		expect(second).not.toHaveBeenCalled();
+	});
 });
 
 const ON_TABS = "/today";
@@ -213,6 +227,20 @@ describe("notificationTapPlan", () => {
 				).navigation
 			).toBeUndefined();
 		}
+	});
+
+	it("opens Gifts you've given when the giver's gift was claimed (#1032), without stacking a copy", () => {
+		expect(
+			notificationTapPlan({ type: "gift_claimed" }, null, 1, ON_TABS)
+		).toEqual({
+			navigation: {
+				action: "navigate",
+				href: {
+					params: { show: "given", t: "1" },
+					pathname: "/settings/gifts",
+				},
+			},
+		});
 	});
 
 	it("opens letters over a held screen, since those stack rather than dismiss", () => {

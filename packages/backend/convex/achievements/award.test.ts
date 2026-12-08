@@ -72,6 +72,16 @@ const chargeVent = (user: SeededUser) =>
 	user.t.mutation(internal.vent.checkAndIncrementCap, { minutes: 1 });
 
 describe("First session", () => {
+	it("is earned by the first completed reflect", async () => {
+		const user = await asNewUser();
+		await completeSession(user);
+
+		expect((await earned(user)).sort()).toEqual(["first-session", "joined"]);
+		const p = await profile(user);
+		expect(p.sparksEarned).toBe(20);
+		expect(p.sparkBalance).toBe(20);
+	});
+
 	it("is earned by the first completed vent", async () => {
 		const user = await asNewUser();
 		await chargeVent(user);
@@ -140,6 +150,19 @@ describe("before the backfill", () => {
 		// Never a push check, and never in the unlock moment.
 		expect(p.achievementPushCheck).toBeUndefined();
 		expect(await user.t.query(api.achievements.unlock.unseen, {})).toEqual([]);
+	});
+
+	it("live awards start once the profile is stamped", async () => {
+		const user = await asExistingUser();
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, {
+				achievementsBackfilledAt: Date.now(),
+			})
+		);
+		await completeSession(user);
+
+		expect(await earned(user)).toEqual(["first-session"]);
+		expect((await profile(user)).sparksEarned).toBe(10);
 	});
 });
 

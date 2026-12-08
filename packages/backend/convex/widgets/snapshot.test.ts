@@ -235,22 +235,30 @@ async function seedCard(
 }
 
 describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
-	it("a standard card shows its own words", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { tier: "standard" });
-		expect((await snapshotOf(user)).followUp).toEqual({
-			cardId,
-			cardText: CARD_TEXT,
-			waitingFrom: BASE - HOUR,
-			waitingUntil: BASE - HOUR + 3 * DAY,
-		});
-	});
+	it.each(["standard", "elevated"] as const)(
+		"a %s card shows its own words",
+		async (tier) => {
+			const user = await asNewUser();
+			const cardId = await seedCard(user, { tier });
+			expect((await snapshotOf(user)).followUp).toEqual({
+				cardId,
+				cardText: CARD_TEXT,
+				waitingFrom: BASE - HOUR,
+				waitingUntil: BASE - HOUR + 3 * DAY,
+			});
+		}
+	);
 
 	it.each<[string, Partial<Doc<"follow_up_cards">>]>([
+		["an acute card", { escalationDerived: true, tier: "acute" }],
 		["an acute card not from an escalation", { tier: "acute" }],
 		[
 			"an escalation-derived standard card",
 			{ escalationDerived: true, tier: "standard" },
+		],
+		[
+			"an escalation-derived elevated card",
+			{ escalationDerived: true, tier: "elevated" },
 		],
 		["a card naming a compounding domain", { compoundingDomain: "work" }],
 	])("%s never sends its card text", async (_, fields) => {
@@ -295,6 +303,15 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 			waitingFrom: BASE - 20 * MINUTE + 8 * HOUR,
 		});
 	});
+
+	it.each(["resolved", "expired", "superseded"] as const)(
+		"a %s card isn't waiting",
+		async (status) => {
+			const user = await asNewUser();
+			await seedCard(user, { status, userResponse: "lighter" });
+			expect((await snapshotOf(user)).followUp).toBeNull();
+		}
+	);
 
 	it("a shown card past its 3-day wait isn't waiting", async () => {
 		const user = await asNewUser();

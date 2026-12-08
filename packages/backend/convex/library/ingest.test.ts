@@ -96,6 +96,20 @@ async function row(t: ReturnType<typeof asUnauthed>, slug: string) {
 	});
 }
 
+describe("upsertSource", () => {
+	it("inserts, no-ops on the same sha, updates on a new one", async () => {
+		const t = asUnauthed();
+		const up = (sha256: string, name = "NHS") =>
+			t.mutation(internal.library.ingest.upsertSource, {
+				sha256,
+				source: { ...source, name },
+			});
+		expect(await up("a")).toEqual({ action: "inserted" });
+		expect(await up("a")).toEqual({ action: "unchanged" });
+		expect(await up("b", "NHS UK")).toEqual({ action: "updated" });
+	});
+});
+
 describe("upsertEntry", () => {
 	it("writes entry, body and facets; the same sha is a no-op", async () => {
 		const t = await withSource();
@@ -154,6 +168,58 @@ describe("upsertEntry", () => {
 	});
 });
 
+describe("upsertHub", () => {
+	it("resolves item slugs in order and rejects an unknown one", async () => {
+		const t = await withSource();
+		await ingest(t, entry("a"));
+		await ingest(t, entry("b"));
+		const hub = (refs: string[]) => ({
+			active: true,
+			intro: "Intro",
+			items: refs.map((ref) => ({ kind: "entry" as const, ref })),
+			slug: "uni",
+			title: "Preparing for university",
+		});
+
+		await expect(
+			t.mutation(internal.library.ingest.upsertHub, {
+				hub: hub(["a", "ghost"]),
+				sha256: "1",
+			})
+		).rejects.toThrow(/entry "ghost"/);
+		expect(
+			await t.mutation(internal.library.ingest.upsertHub, {
+				hub: hub(["b", "a"]),
+				sha256: "1",
+			})
+		).toEqual({
+			action: "inserted",
+		});
+		const items = await t.run(async (ctx) => {
+			const h = await ctx.db
+				.query("library_hubs")
+				.withIndex("by_slug", (q) => q.eq("slug", "uni"))
+				.unique();
+			return Promise.all(
+				h!.items.map(async (i) =>
+					i.kind === "entry"
+						? (await ctx.db.get("library_entries", i.entryId))?.slug
+						: null
+				)
+			);
+		});
+		expect(items).toEqual(["b", "a"]);
+		expect(
+			await t.mutation(internal.library.ingest.upsertHub, {
+				hub: hub(["b", "a"]),
+				sha256: "1",
+			})
+		).toEqual({
+			action: "unchanged",
+		});
+	});
+});
+
 describe("setActive", () => {
 	it("flips an entry, and refuses to publish one that fails its gate", async () => {
 		const t = await withSource();
@@ -198,5 +264,12 @@ describe("library index (#568)", () => {
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		expect(index.deleted).toEqual([id]);
 		expect(index.added).toHaveLength(1);
+	});
+
+	it("never embeds an entry ingested inactive", async () => {
+		const t = await withSource();
+		await ingest(t, entry("off", { active: false }));
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(index.added).toEqual([]);
 	});
 });

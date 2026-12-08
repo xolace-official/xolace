@@ -6,7 +6,9 @@ import {
 	demoReducer,
 	finishedBy,
 	initialDemoState,
+	isSettling,
 	openRefused,
+	refusalOf,
 } from "@/features/plus/first-look/talk-demo/demo-machine";
 
 const run = (state: DemoState, ...actions: DemoAction[]) =>
@@ -43,6 +45,25 @@ describe("opening on a demo that already ended", () => {
 		});
 		expect(safety({})).toMatchObject({ phase: "safety", resources: [] });
 	});
+
+	it("doesn't count it as finished again: that turn ended on an earlier screen", () => {
+		expect(finishedBy(safety({ resources: [RESOURCE] }))).toBeNull();
+	});
+
+	it("stays a plain used demo for one that ended on a reply", () => {
+		expect(
+			run(
+				initialDemoState(),
+				openRefused(new ConvexError({ code: "demo_used" }))
+			).phase
+		).toBe("used");
+	});
+
+	it("knows a verdict still out from every other refusal", () => {
+		expect(isSettling(new ConvexError({ code: "demo_settling" }))).toBe(true);
+		expect(isSettling(new ConvexError({ code: "demo_used" }))).toBe(false);
+		expect(isSettling(new Error("offline"))).toBe(false);
+	});
 });
 
 describe("the reply", () => {
@@ -60,5 +81,23 @@ describe("the reply", () => {
 		});
 		expect(state).toMatchObject({ phase: "safety", resources: [RESOURCE] });
 		expect(finishedBy(state)).toBe("safety");
+	});
+});
+
+describe("refusalOf", () => {
+	it("reads a spent demo or turn as used", () => {
+		expect(refusalOf(new ConvexError({ code: "demo_used" }))).toBe("used");
+		expect(refusalOf(new ConvexError({ code: "turn_taken" }))).toBe("used");
+	});
+
+	it("reads a timed-out demo as expired", () => {
+		expect(refusalOf(new ConvexError({ code: "demo_expired" }))).toBe(
+			"expired"
+		);
+	});
+
+	it("reads anything else as an error", () => {
+		expect(refusalOf(new ConvexError({ code: "demo_not_open" }))).toBe("error");
+		expect(refusalOf(new Error("offline"))).toBe("error");
 	});
 });

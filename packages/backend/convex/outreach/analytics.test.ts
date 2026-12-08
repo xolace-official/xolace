@@ -198,6 +198,22 @@ async function write(user: SeededUser, secret: string, text: string) {
 }
 
 describe("telegram_inbound", () => {
+	it("a stranger's text is stranger, under no person", async () => {
+		const { secret, user } = await linkable();
+		await write(user, secret, "hello?");
+		expect(h.captured).toEqual([
+			{
+				distinctId: "telegram_stranger",
+				event: "telegram_inbound",
+				properties: {
+					$process_person_profile: false,
+					kind: "text",
+					outcome: "stranger",
+				},
+			},
+		]);
+	});
+
 	it("a crisis text sends nothing to PostHog", async () => {
 		const { secret, user } = await linked();
 		await write(user, secret, CRISIS_TEXT);

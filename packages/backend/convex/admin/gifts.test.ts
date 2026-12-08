@@ -127,6 +127,19 @@ describe("byCode", () => {
 		expect(gift).toMatchObject({ noted: true, signed: true });
 		expect(JSON.stringify(gift)).not.toMatch(/Ama|hard weeks/);
 	});
+
+	it("shows a Plus month's grant state while it's held for its claimer", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver, "txn_plus", PLUS_GIFT);
+		await claim(recipient, code);
+
+		expect(await byCode(giver, code)).toMatchObject({
+			claimerProfileId: recipient.profileId,
+			kind: "plus_month",
+			plusGrant: { state: "trying" },
+			status: "unclaimed",
+		});
+	});
 });
 
 describe("a claimed gift the store refunded (#1030)", () => {

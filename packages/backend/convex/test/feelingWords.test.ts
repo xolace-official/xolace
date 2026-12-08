@@ -214,4 +214,23 @@ describe("generateMirror: feeling words", () => {
 		// "You said" can't quote a tapped word: the fill gets no text of theirs.
 		expect(slotFill?.args.userText).toBe("");
 	});
+
+	it("words only from an older build: still never quotable", async () => {
+		const { slotFill } = await mirror("word_cloud", "heavy, restless");
+		expect(stub.articulator[0]?.user).toBe("heavy, restless");
+		expect(slotFill?.args.userText).toBe("");
+	});
+
+	it("both: two labelled parts for every reader; only the writing is quotable", async () => {
+		const { slotFill } = await mirror("guided_entry", WROTE, WORDS);
+		const both = `What they wrote:\n${WROTE}\n\nFeeling words they picked: heavy, restless`;
+		expect(stub.moderation[0]?.text).toBe(both);
+		expect(stub.classifier[0]?.userPrompt).toContain(both);
+		expect(stub.classifier[0]?.userPrompt).toContain(
+			"Feeling words were also picked alongside it"
+		);
+		expect(stub.articulator[0]?.user).toBe(both);
+		expect(stub.articulator[0]?.system).toContain("describe the same moment");
+		expect(slotFill?.args.userText).toBe(WROTE);
+	});
 });

@@ -94,6 +94,16 @@ describe("isMissingMoment", () => {
 		).toBe(true);
 	});
 
+	it("is gone when the link's id isn't a session's", () => {
+		expect(
+			isMissingMoment(
+				new Error(
+					"[CONVEX Q(sessions:getSessionDetails)] ArgumentValidationError: Value does not match validator."
+				)
+			)
+		).toBe(true);
+	});
+
 	it("rethrows anything else", () => {
 		expect(isMissingMoment(new ConvexError({ code: "unauthenticated" }))).toBe(
 			false

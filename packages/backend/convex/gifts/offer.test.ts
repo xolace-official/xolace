@@ -247,6 +247,13 @@ describe("gifts.offer.context", () => {
 			await sendLetter(u, "held");
 			expect((await context(u))?.candidates).toEqual([]);
 		});
+
+		it("isn't offered again for the same letter", async () => {
+			const u = await asNewUser();
+			await sendLetter(u, "waiting", Date.now() - MINUTE_MS);
+			await show(u, "letter_sent");
+			expect((await context(u))?.candidates).toEqual([]);
+		});
 	});
 
 	describe("paid_recently", () => {
@@ -308,6 +315,20 @@ describe("gifts.offer.context", () => {
 			expect((await context(u))?.candidates).toEqual([]);
 			plusFrom(start, { refundedAtMs: Date.now() - DAY_MS });
 			expect((await context(u))?.candidates).toEqual([]);
+		});
+
+		it("never dates Plus by a renewal, even without its original start", async () => {
+			const u = await asNewUser();
+			plusFrom(
+				{ purchasedAtMs: Date.now() - 4 * DAY_MS },
+				{ renewalNumber: 3 }
+			);
+			expect((await context(u))?.candidates).toEqual([]);
+			plusFrom(
+				{ purchasedAtMs: Date.now() - 4 * DAY_MS },
+				{ renewalNumber: 1 }
+			);
+			expect((await context(u))?.candidates).toEqual(["paid_recently"]);
 		});
 
 		it("doesn't count Plus they didn't pay for (a gift or a staff grant)", async () => {
@@ -401,6 +422,7 @@ describe("recording shows and dismissals", () => {
 		await sendLetter(u);
 		await seedSession(u.root, u.profileId, { safeguardLevel: "crisis" });
 		expect(await recordShow(u, "letter_sent")).toBeNull();
+		expect(captured.filter((e) => e.event === "gift_offer_shown")).toEqual([]);
 	});
 
 	it("records nothing for someone under 18 or who hasn't given an age", async () => {
@@ -461,6 +483,15 @@ describe("recording shows and dismissals", () => {
 			other.t.mutation(api.gifts.offer.opened, { offerId: offer })
 		).rejects.toThrow();
 		expect((await context(u))?.dismissalCount).toBe(0);
+	});
+
+	it("sends a show to analytics with only its moment; the taps are the app's", async () => {
+		const u = await asNewUser();
+		const offer = await show(u, "letter_sent");
+		await u.t.mutation(api.gifts.offer.dismissed, { offerId: offer });
+		expect(captured.filter((e) => e.event.startsWith("gift_offer"))).toEqual([
+			{ event: "gift_offer_shown", properties: { moment: "letter_sent" } },
+		]);
 	});
 
 	it("tells the Plus offer which session a gift offer showed in", async () => {

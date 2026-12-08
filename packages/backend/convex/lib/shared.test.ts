@@ -5,6 +5,7 @@ import { VOICE_CATALOG } from "./elevenLabsVoices";
 import {
 	DICTATION_BIT_RATE,
 	DICTATION_MAX_TAKE_MS,
+	ERROR_CODES,
 	GIFT_NAME_MAX_CHARS,
 	GIFT_NOTE_MAX_CHARS,
 	giftSignatureOf,
@@ -15,7 +16,10 @@ import {
 	VOICE_SLUGS,
 } from "./shared";
 import sharedSource from "./shared.ts?raw";
-import { dataRetentionPreferenceValidator } from "./validators";
+import {
+	dataRetentionPreferenceValidator,
+	sessionErrorCodeValidator,
+} from "./validators";
 import { voiceSlugValidator } from "./voices";
 
 const source = ts.createSourceFile(
@@ -221,6 +225,12 @@ describe("lib/shared, the values every client bundles", () => {
 		);
 		expect(retentionShortens("indefinite", "6_months")).toBe(true);
 		expect(retentionShortens("6_months", "1_year")).toBe(false);
+	});
+
+	it("stores only the session error codes it exports", () => {
+		expect(sortedLiterals(sessionErrorCodeValidator)).toEqual(
+			[ERROR_CODES.reflectionRateLimited, ERROR_CODES.safeguardRejected].sort()
+		);
 	});
 
 	it("lands a streak milestone on 7, 30, 100, then every 100", () => {

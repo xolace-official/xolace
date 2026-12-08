@@ -26,6 +26,16 @@ describe("shakeTipDue", () => {
 		).toBe(true);
 	});
 
+	it("shows straight away for an account onboarded before intake answers were stored", () => {
+		expect(
+			shakeTipDue({
+				intakeVersion: undefined,
+				onboarded: true,
+				sessionCount: 0,
+			})
+		).toBe(true);
+	});
+
 	it("holds a v2 user's tip until their third session", () => {
 		const v2 = { intakeVersion: INTAKE_V2_VERSION, onboarded: true };
 		expect(shakeTipDue({ ...v2, sessionCount: 2 })).toBe(false);

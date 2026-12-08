@@ -6,6 +6,9 @@ import {
 	type SignInDeps,
 } from "./sign-in-flow";
 
+// Mirrors the deadline in sign-in-flow.ts, which keeps it private.
+const HOLD_MS = 8000;
+
 function fakeStore() {
 	const store = {
 		accountPending: false,
@@ -87,6 +90,38 @@ describe("runSignIn", () => {
 		expect(store.seatHeld).toBe(true);
 	});
 
+	it("keeps the root readers waiting while getOrCreate is slow", async () => {
+		const store = fakeStore();
+		let land = () => {};
+		const slow = new Promise<void>((resolve) => {
+			land = resolve;
+		});
+		const running = runSignIn(
+			"google",
+			deps(store, holdOn(store), { getOrCreate: () => slow })
+		);
+		await vi.advanceTimersByTimeAsync(HOLD_MS / 2);
+		expect(store.accountPending).toBe(true);
+		land();
+		await running;
+		expect(store.accountPending).toBe(false);
+	});
+
+	it("lets go of the seat and the account after HOLD_MS if getOrCreate never answers", async () => {
+		const store = fakeStore();
+		runSignIn(
+			"apple",
+			deps(store, holdOn(store), {
+				getOrCreate: () => new Promise(() => {}),
+			})
+		);
+		await vi.advanceTimersByTimeAsync(HOLD_MS - 1);
+		expect(store.seatHeld).toBe(true);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(store.seatHeld).toBe(false);
+		expect(store.accountPending).toBe(false);
+	});
+
 	it("never holds the seat for a closed sheet", async () => {
 		const store = fakeStore();
 		const outcome = await runSignIn(
@@ -129,6 +164,17 @@ describe("runSignIn", () => {
 });
 
 describe("createSeatHold", () => {
+	it("lets go when the seated moment hands over, and its deadline is cleared", async () => {
+		const store = fakeStore();
+		const hold = holdOn(store);
+		hold.begin();
+		hold.release();
+		expect(store.seatHeld).toBe(false);
+		store.setSeatHeld(true);
+		await vi.advanceTimersByTimeAsync(HOLD_MS);
+		expect(store.seatHeld).toBe(true);
+	});
+
 	it("lets go when the app goes to the background, not when it goes inactive", () => {
 		const store = fakeStore();
 		const hold = holdOn(store);
@@ -137,5 +183,51 @@ describe("createSeatHold", () => {
 		expect(store.seatHeld).toBe(true);
 		hold.appState("background");
 		expect(store.seatHeld).toBe(false);
+	});
+
+	it("lets go on unmount and clears its timer, so it can't release a later hold", async () => {
+		const store = fakeStore();
+		const hold = holdOn(store);
+		hold.begin();
+		hold.dispose();
+		expect(store.seatHeld).toBe(false);
+		store.setSeatHeld(true);
+		await vi.advanceTimersByTimeAsync(HOLD_MS);
+		expect(store.seatHeld).toBe(true);
+	});
+
+	it("does nothing once unmounted", () => {
+		const store = fakeStore();
+		const hold = holdOn(store);
+		hold.dispose();
+		store.log.length = 0;
+		hold.begin();
+		hold.release();
+		hold.appState("background");
+		expect(store.log).toEqual([]);
+	});
+
+	it("still clears a pending account after the seat unmounts", async () => {
+		const store = fakeStore();
+		const hold = holdOn(store);
+		hold.begin();
+		hold.dispose();
+		expect(store.accountPending).toBe(true);
+		await vi.advanceTimersByTimeAsync(HOLD_MS);
+		expect(store.accountPending).toBe(false);
+	});
+
+	it("leaves a newer sign-in's pending account alone", async () => {
+		const store = fakeStore();
+		const first = holdOn(store);
+		first.begin();
+		first.dispose();
+		await vi.advanceTimersByTimeAsync(HOLD_MS / 2);
+		const second = holdOn(store);
+		second.begin();
+		await vi.advanceTimersByTimeAsync(HOLD_MS / 2);
+		expect(store.accountPending).toBe(true);
+		second.accountSettled();
+		expect(store.accountPending).toBe(false);
 	});
 });

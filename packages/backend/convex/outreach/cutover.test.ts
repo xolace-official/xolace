@@ -282,6 +282,21 @@ describe("the follow-up nudge sender (#764)", () => {
 		await drain(user);
 		expect(pushes).toHaveLength(1);
 	});
+
+	it("leaves the toggle to the layer: gentle return off records toggle_off", async () => {
+		const user = await reachable();
+		await setNotifications(user, { gentleReturn: false });
+		const { workflowId } = await seedCard(user);
+		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
+			workflowId,
+		});
+		await drain(user);
+
+		expect(pushes).toEqual([]);
+		expect((await outreachRows(user)).map((r) => r.suppressedReason)).toEqual([
+			"toggle_off",
+		]);
+	});
 });
 
 async function completedSession(user: SeededUser) {
@@ -385,6 +400,17 @@ describe("the gentle-return and pattern crons (#764)", () => {
 		const user = await reachable();
 		await lapsed(user);
 		await seedCard(user, { escalationDerived: true });
+		await user.root.mutation(
+			internal.jobs.notificationTriggers.checkGentleReturn,
+			{}
+		);
+		expect(await generations(user)).toEqual([]);
+	});
+
+	it("asks the layer first: no copy is written for someone push can't reach", async () => {
+		const user = await reachable();
+		await lapsed(user);
+		await setNotifications(user, { enabled: false });
 		await user.root.mutation(
 			internal.jobs.notificationTriggers.checkGentleReturn,
 			{}

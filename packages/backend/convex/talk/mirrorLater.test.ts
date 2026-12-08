@@ -169,6 +169,36 @@ describe("talk.session.end with mirrorLater", () => {
 		});
 	});
 
+	it("completes a delivered mirror the pipeline never closed, without the day's wait", async () => {
+		const user = await asNewUser();
+		const ended = await talk(user);
+		await user.t.mutation(api.talk.session.end, {
+			mirrorLater: true,
+			sessionId: ended,
+		});
+		// An old client's talk, delivered alongside: it still waits the day.
+		const other = await asNewUser(2, user.root);
+		const kept = await talk(other);
+		await other.t.mutation(api.talk.session.end, { sessionId: kept });
+		for (const sessionId of [ended, kept]) {
+			await user.root.mutation(internal.sessions.deliverMirror, {
+				sessionId,
+				...MIRROR,
+			});
+		}
+
+		// The cron's 30 minutes, not the 24 hours a talk waits for its person.
+		vi.setSystemTime(Date.now() + 31 * 60 * 1000);
+		await user.root.mutation(internal.sessions.checkAbandoned, {});
+		expect(await session(user, ended)).toMatchObject({
+			pathCompleted: false,
+			state: "completed",
+		});
+		expect(await session(other, kept)).toMatchObject({
+			state: "mirror_delivered",
+		});
+	});
+
 	it("retries a failed mirror on the server, never on home, then drops it", async () => {
 		const user = await asNewUser();
 		const sessionId = await talk(user);
@@ -221,6 +251,14 @@ describe("talk.session.end with mirrorLater", () => {
 		expect(s).toMatchObject({ state: "abandoned" });
 		expect(s?.talkMirrorRetries).toBeUndefined();
 		expect(await user.t.query(api.sessions.getActive, {})).toBeNull();
+	});
+
+	it("leaves a talk that's already closed to `end`", async () => {
+		const user = await asNewUser();
+		const sessionId = await talk(user);
+		await user.t.mutation(api.talk.session.end, { sessionId });
+		await user.t.mutation(api.talk.session.markMirrorLater, { sessionId });
+		expect((await session(user, sessionId))?.talkMirrorLater).toBeUndefined();
 	});
 
 	it("keeps an old client's failed talk on home, for its retry", async () => {

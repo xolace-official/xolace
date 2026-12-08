@@ -55,8 +55,19 @@ const STILLS = { dunes: 2, "first-light": 1 };
 describe("shownBackground", () => {
 	const list = resolveBackgrounds(ROWS, STILLS);
 
+	it("shows the saved choice", () => {
+		expect(shownBackground("dunes", list, "plus").key).toBe("dunes");
+		expect(shownBackground("first-light", list, "free").key).toBe(
+			"first-light"
+		);
+	});
+
 	it("falls back to Poster when Xolace+ lapsed", () => {
 		expect(shownBackground("dunes", list, "free").key).toBe("poster");
+	});
+
+	it("keeps a saved Plus background while Xolace+ loads", () => {
+		expect(shownBackground("dunes", list, "loading").key).toBe("dunes");
 	});
 });
 
@@ -71,6 +82,27 @@ describe("backgroundToShow", () => {
 			stills: STILLS,
 			...o,
 		});
+
+	it("shows the saved choice once the catalogue, the choice and Xolace+ are known", () => {
+		expect(show({})).toMatchObject({
+			background: { key: "first-light" },
+			settled: true,
+		});
+		expect(show({ plus: "free", saved: "dunes" })).toMatchObject({
+			background: { key: "poster" },
+			settled: true,
+		});
+	});
+
+	it("waits for Xolace+ before settling on a saved Plus background", () => {
+		expect(
+			show({ plus: "loading", remembered: dunes, saved: "dunes" })
+		).toMatchObject({
+			background: { key: "dunes" },
+			settled: false,
+		});
+		expect(show({ plus: "loading", saved: "first-light" }).settled).toBe(true);
+	});
 
 	it("never shows a remembered Plus background once Xolace+ has lapsed", () => {
 		expect(
@@ -95,6 +127,11 @@ describe("tileTap", () => {
 
 	it("opens Xolace+ for a free account on a Plus tile, without applying it", () => {
 		expect(tileTap(dunes, "poster", "free")).toBe("plus");
+	});
+
+	it("applies a free tile, or any tile with Xolace+", () => {
+		expect(tileTap(first, "poster", "free")).toBe("apply");
+		expect(tileTap(dunes, "poster", "plus")).toBe("apply");
 	});
 
 	it("neither applies nor opens Xolace+ on a Plus tile while it loads", () => {

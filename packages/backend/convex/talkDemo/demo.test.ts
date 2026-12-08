@@ -91,6 +91,59 @@ describe("talkDemo", () => {
 		);
 	});
 
+	it("refuses a turn without an open demo", async () => {
+		const user = await asNewUser();
+		await expectCode(
+			() =>
+				user.t.action(api.ai.talkDemo.reply.reply, {
+					line: LINE,
+					voice: "wren",
+				}),
+			"demo_not_open"
+		);
+	});
+
+	it("refuses a turn past the time cap", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const user = await asNewUser();
+		await user.t.mutation(api.talkDemo.demo.open, {});
+		vi.setSystemTime(Date.now() + DEMO_CAP_MS + 1000);
+		await expectCode(
+			() =>
+				user.t.action(api.ai.talkDemo.reply.reply, {
+					line: LINE,
+					voice: "wren",
+				}),
+			"demo_expired"
+		);
+	});
+
+	it("refuses a blank or overlong line without spending the turn", async () => {
+		const user = await asNewUser();
+		await user.t.mutation(api.talkDemo.demo.open, {});
+		await expectCode(
+			() =>
+				user.t.action(api.ai.talkDemo.reply.reply, {
+					line: "  ",
+					voice: "wren",
+				}),
+			"invalid_line"
+		);
+		await expectCode(
+			() =>
+				user.t.action(api.ai.talkDemo.reply.reply, {
+					line: "x".repeat(5000),
+					voice: "wren",
+				}),
+			"invalid_line"
+		);
+		const reply = await user.t.action(api.ai.talkDemo.reply.reply, {
+			line: LINE,
+			voice: "wren",
+		});
+		expect(reply.route).toBe("reply");
+	});
+
 	it("writes nothing to the timeline", async () => {
 		const user = await asNewUser();
 		await user.t.mutation(api.talkDemo.demo.open, {});

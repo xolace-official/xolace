@@ -18,6 +18,12 @@ describe("planPremiumThemeReset", () => {
 		expect(planPremiumThemeReset({ ...LAPSE, plus: "plus" })).toBeNull();
 	});
 
+	it("is a no-op on a free theme", () => {
+		expect(
+			planPremiumThemeReset({ ...LAPSE, colorThemeId: "default" })
+		).toBeNull();
+	});
+
 	it("re-applies the stored base on a live premium theme", () => {
 		expect(planPremiumThemeReset(LAPSE)).toEqual({
 			applyBaseTheme: "dark",
@@ -29,5 +35,11 @@ describe("planPremiumThemeReset", () => {
 		expect(
 			planPremiumThemeReset({ ...LAPSE, previousTheme: "velvet-dark" })
 		).toEqual({ applyBaseTheme: "dark", clearPreviousTheme: true });
+	});
+
+	it("leaves the live theme alone when nightly is applied", () => {
+		expect(
+			planPremiumThemeReset({ ...LAPSE, currentTheme: "nightly-dark" })
+		).toEqual({ applyBaseTheme: null, clearPreviousTheme: false });
 	});
 });

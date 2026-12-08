@@ -19,6 +19,7 @@ import {
 	LINKED_COMMANDS,
 	OLD_CHAT,
 	RELINKED,
+	REVOKED_REPLY,
 	STOP_REPLY,
 	STRANGER_REPLY,
 	WELCOME,
@@ -26,9 +27,11 @@ import {
 import { REVOKED_RETENTION_MS } from "./lifecycle";
 import {
 	backend,
+	blockChat,
 	configure,
 	consents,
 	forgetCalls,
+	HOUR,
 	identities,
 	linkChat,
 	messageUpdate,
@@ -242,6 +245,22 @@ describe("/stop and /help", () => {
 	});
 });
 
+describe("a revoked chat", () => {
+	it("gets the how-to-link-again line once a day, whatever it sends", async () => {
+		const { secret, user } = await linked();
+		await say(user, secret, "/stop");
+		forgetCalls();
+		await say(user, secret, "hello?");
+		await say(user, secret, "/stop");
+		await say(user, secret, "/help");
+		expect(replies()).toEqual([REVOKED_REPLY]);
+		vi.advanceTimersByTime(24 * HOUR);
+		await say(user, secret, "still there?");
+		expect(replies()).toEqual([REVOKED_REPLY, REVOKED_REPLY]);
+		expect(await consents(user)).toHaveLength(2);
+	});
+});
+
 describe("blocks", () => {
 	it("my_chat_member kicked revokes blocked, quietly; unblocking doesn't relink", async () => {
 		const { secret, user } = await linked();
@@ -259,6 +278,22 @@ describe("blocks", () => {
 		await processSoon(user.root);
 		expect(await telegramEntry(user)).toMatchObject({ status: "disconnected" });
 		expect(sent("sendMessage")).toEqual([]);
+	});
+});
+
+describe("a 403", () => {
+	it("a 403 on any send revokes unreachable", async () => {
+		const { secret, user } = await linked();
+		blockChat(STRANGER_CHAT);
+		await say(user, secret, "/help");
+		expect(await telegramEntry(user)).toMatchObject({
+			revokedReason: "unreachable",
+			status: "disconnected",
+		});
+		expect((await consents(user)).map((c) => c.status)).toEqual([
+			"granted",
+			"revoked",
+		]);
 	});
 });
 

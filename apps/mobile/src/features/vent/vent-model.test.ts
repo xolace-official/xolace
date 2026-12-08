@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ANSWERS } from "@/features/vent/dev/fixtures";
-import { afterBurn, ceilingMs, displayWords } from "@/features/vent/vent-model";
+import {
+	afterBurn,
+	ceilingMs,
+	ceilingPlan,
+	displayWords,
+} from "@/features/vent/vent-model";
 
 const server = (
 	over: Partial<Exclude<Parameters<typeof afterBurn>[0], "error">>
@@ -50,5 +55,32 @@ describe("afterBurn", () => {
 			capReached: false,
 			stage: "gone",
 		});
+	});
+});
+
+describe("ceilingPlan", () => {
+	const LAST_TEN_SECONDS_MS = 10_000;
+
+	it("changes the line 10 s before the ceiling, then lets go at it", () => {
+		expect(ceilingPlan(120_000, 30_000)).toEqual({
+			releaseIn: 90_000,
+			soonIn: 80_000,
+			soonNow: false,
+		});
+	});
+
+	it("is already in the last 10 s when a take starts near the end", () => {
+		expect(ceilingPlan(120_000, 115_000)).toEqual({
+			releaseIn: 5000,
+			soonIn: null,
+			soonNow: true,
+		});
+	});
+
+	it("lets go at once past the ceiling (Plus lapsed mid-take)", () => {
+		expect(ceilingPlan(120_000, 130_000).releaseIn).toBe(0);
+		expect(ceilingPlan(120_000, 120_000 - LAST_TEN_SECONDS_MS).soonNow).toBe(
+			true
+		);
 	});
 });

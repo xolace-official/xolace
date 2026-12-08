@@ -217,6 +217,15 @@ describe("generate and what comes of it", () => {
 		expectNothingWritten();
 	});
 
+	it("a repeated tap starts nothing twice", async () => {
+		const user = await maker();
+		const requestId = crypto.randomUUID();
+		await generate(user, { requestId });
+		await generate(user, { requestId });
+		expect(named("piece_started")).toHaveLength(1);
+		expect(named("piece_blocked")).toEqual([]);
+	});
+
 	it("a crisis never reaches PostHog", async () => {
 		const user = await maker();
 		h.check = { kind: "crisis" };

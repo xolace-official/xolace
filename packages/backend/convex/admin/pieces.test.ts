@@ -13,7 +13,7 @@
  * plan.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import {
 	asAdmin,
@@ -134,6 +134,38 @@ describe("piece usage (#1004)", () => {
 		await expect(
 			user.query(api.admin.pieces.usage, { now: MID_OCT })
 		).rejects.toThrow(FORBIDDEN);
+	});
+
+	it("counts refusals by kind per day, never the words", async () => {
+		const user = await maker();
+		await user.t.mutation(internal.pieces.make.turnAway, { kind: "content" });
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("piece_refusal_days", {
+				count: 2,
+				day: "2026-10-20",
+				kind: "names",
+			});
+		});
+
+		const result = await usage(user.root);
+		expect(result.refusals.slice(0, 2)).toEqual([
+			{
+				content: 1,
+				crisis: 0,
+				day: "2026-10-21",
+				harmful: 0,
+				names: 0,
+				unavailable: 0,
+			},
+			{
+				content: 0,
+				crisis: 0,
+				day: "2026-10-20",
+				harmful: 0,
+				names: 2,
+				unavailable: 0,
+			},
+		]);
 	});
 
 	it("reads the month so far against the ceiling, as Make counts it", async () => {

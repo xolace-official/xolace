@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { findVariant, oppositeVariant, themeVariant, VARIANTS } from "./themes";
+import {
+	FREE_THEMES,
+	findVariant,
+	oppositeVariant,
+	PREMIUM_THEMES,
+	themeVariant,
+	VARIANTS,
+} from "./themes";
 
 const SAVED_THEME_IDS = [
 	"default",
@@ -56,5 +63,22 @@ describe("theme registry", () => {
 			expect(findVariant(other)?.base, name).not.toBe(base);
 			expect(oppositeVariant(other)).toBe(name);
 		}
+	});
+
+	it("offers four free and six Plus themes", () => {
+		expect(FREE_THEMES.map((t) => t.id)).toEqual([
+			"default",
+			"quiet",
+			"reverie",
+			"human",
+		]);
+		expect(PREMIUM_THEMES.map((t) => t.id)).toEqual([
+			"emerald",
+			"rose",
+			"platinum",
+			"velvet",
+			"noir",
+			"playful",
+		]);
 	});
 });

@@ -85,6 +85,16 @@ describe("extractErrorMessage — rate limit", () => {
 		const message = extractErrorMessage(prodRateLimitError());
 		expect(isRateLimitMessage(message)).toBe(true);
 	});
+
+	it("reads the auth code off ConvexError data when the message is scrubbed", () => {
+		expect(
+			extractErrorMessage(
+				Object.assign(new Error("[Request ID: abc] Server Error"), {
+					data: { code: "not_authenticated", message: "Not authenticated" },
+				})
+			)
+		).toBe("Your session expired. Please sign in again.");
+	});
 });
 
 describe("isRateLimitMessage", () => {

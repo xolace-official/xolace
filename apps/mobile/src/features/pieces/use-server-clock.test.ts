@@ -8,6 +8,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
+import { CLOCK_MAX_ROUND_TRIP_MS, clockRetryIn } from "./server-clock";
 import { knownOffset, useServerClock } from "./use-server-clock";
 
 type Listener = (state: string) => void;
@@ -52,11 +53,54 @@ describe("useServerClock", () => {
 		vi.useRealTimers();
 	});
 
-	it("forgets the offset when the app comes back to the front, and asks again", async () => {
+	it("asks nothing more once it's unmounted or no longer needed", async () => {
+		clock.mockRejectedValue(new Error("no"));
+		const gone = mount(true);
+		await wait(0);
+		gone.unmount();
+		const idle = mount(true);
+		await wait(0);
+		idle.rerender(false);
+		expect(clock).toHaveBeenCalledTimes(2);
+
+		await wait(clockRetryIn(0) * 10);
+		expect(clock).toHaveBeenCalledTimes(2);
+		idle.unmount();
+	});
+
+	it("asks again after a trip that fails or is too slow, until one tells", async () => {
 		const TWO_MIN = 120_000;
-		clock.mockResolvedValueOnce(Date.now() + TWO_MIN);
+		clock
+			.mockRejectedValueOnce(new Error("no"))
+			.mockImplementationOnce(async () => {
+				await new Promise((r) => setTimeout(r, CLOCK_MAX_ROUND_TRIP_MS + 1));
+				return Date.now() + TWO_MIN;
+			})
+			.mockImplementationOnce(async () => Date.now() + TWO_MIN);
 		const hook = mount(true);
 		await wait(0);
+		expect(clock).toHaveBeenCalledTimes(1);
+
+		await wait(clockRetryIn(0) - 1);
+		expect(clock).toHaveBeenCalledTimes(1);
+		await wait(1);
+		expect(clock).toHaveBeenCalledTimes(2);
+
+		await wait(CLOCK_MAX_ROUND_TRIP_MS + 1);
+		expect(hook.result()).toBeNull();
+		await wait(clockRetryIn(1));
+		expect(clock).toHaveBeenCalledTimes(3);
+		expect(hook.result()).toBe(TWO_MIN);
+		expect(knownOffset()).toBe(TWO_MIN);
+
+		await wait(clockRetryIn(2) * 10);
+		expect(clock).toHaveBeenCalledTimes(3);
+		hook.unmount();
+	});
+
+	it("forgets the offset when the app comes back to the front, and asks again", async () => {
+		const TWO_MIN = 120_000;
+		const hook = mount(true);
 		expect(hook.result()).toBe(TWO_MIN);
 		clock.mockClear();
 

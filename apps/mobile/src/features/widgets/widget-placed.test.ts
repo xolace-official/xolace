@@ -18,6 +18,12 @@ type Record = (args: { event: "placed" }) => Promise<unknown>;
 type IsPlaced = () => Promise<boolean>;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const toForeground = () => {
+	for (const listener of appState.listeners) {
+		listener("background");
+		listener("active");
+	}
+};
 const mount = (record: Record, isPlaced: IsPlaced) =>
 	renderHook(
 		(p: { record: Record; isPlaced: IsPlaced }) =>
@@ -33,6 +39,81 @@ afterEach(() => {
 });
 
 describe("useRecordWidgetPlaced", () => {
+	it("stops asking once a report lands, while the same account stays signed in", async () => {
+		const record = ok();
+		const isPlaced = placed(true);
+		const hook = mount(record, isPlaced);
+		await settle();
+		toForeground();
+		await settle();
+		toForeground();
+		await settle();
+		expect(isPlaced).toHaveBeenCalledTimes(1);
+		expect(record).toHaveBeenCalledTimes(1);
+		hook.unmount();
+	});
+
+	it("checks for the next account even while the last one's check is in flight", async () => {
+		const slow = vi.fn<IsPlaced>(() => new Promise<boolean>(() => undefined));
+		mount(ok(), slow).unmount();
+
+		const record = ok();
+		const hook = mount(record, placed(true));
+		await settle();
+		expect(record).toHaveBeenCalledExactlyOnceWith({ event: "placed" });
+		hook.unmount();
+	});
+
+	it("asks again after a failed report", async () => {
+		const failing = vi.fn<Record>(() => Promise.reject(new Error("offline")));
+		const hook = mount(failing, placed(true));
+		await settle();
+		hook.unmount();
+
+		const record = ok();
+		const again = mount(record, placed(true));
+		await settle();
+		expect(record).toHaveBeenCalledTimes(1);
+		again.unmount();
+	});
+
+	it("asks once while a check is in flight", async () => {
+		let answer: (placed: boolean) => void = () => undefined;
+		const isPlaced = vi.fn<IsPlaced>(
+			() =>
+				new Promise((r) => {
+					answer = r;
+				})
+		);
+		const record = ok();
+		const hook = mount(record, isPlaced);
+		toForeground();
+		toForeground();
+		expect(isPlaced).toHaveBeenCalledTimes(1);
+		answer(true);
+		await settle();
+		expect(record).toHaveBeenCalledTimes(1);
+		hook.unmount();
+	});
+
+	it("reports nothing once unmounted, even mid-check", async () => {
+		let answer: (placed: boolean) => void = () => undefined;
+		const record = ok();
+		const hook = mount(
+			record,
+			() =>
+				new Promise((r) => {
+					answer = r;
+				})
+		);
+		hook.unmount();
+		answer(true);
+		await settle();
+		toForeground();
+		await settle();
+		expect(record).not.toHaveBeenCalled();
+	});
+
 	it("asks again for the next account to sign in, after one account's report landed", async () => {
 		const isPlaced = placed(true);
 		const first = ok();

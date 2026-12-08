@@ -81,6 +81,13 @@ describe("insights gates", () => {
 	});
 });
 
+describe("the fixture tab", () => {
+	it("offers the Xolace+ row only to free users", () => {
+		expect(fixtureYou({ plus: true }).state.plusRow).toBe(false);
+		expect(fixtureYou({ plus: false }).state.plusRow).toBe(true);
+	});
+});
+
 describe("rankView", () => {
 	it("shows no percentile while still warming", () => {
 		expect(rankView({ sessionCount: 9, status: "warming" }).pct).toBeNull();

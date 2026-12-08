@@ -37,7 +37,7 @@ import {
 	SUPPORT_RESOURCES_BUTTON,
 } from "./copy";
 import { eraseTelegramChats } from "./erase";
-import { TEXT_MAX_CHARS } from "./reply";
+import { BURST_MAX_TEXTS, REFLECTION_WINDOW_MS, TEXT_MAX_CHARS } from "./reply";
 import {
 	backend,
 	beforeNext,
@@ -53,6 +53,7 @@ import {
 	processFor,
 	processSoon,
 	SECOND,
+	SITE_URL,
 	STRANGER_CHAT,
 	sent,
 	setTelegram,
@@ -676,6 +677,16 @@ describe("what helped, after Lighter", () => {
 		expect(identity?.awaitingReflection).toBeUndefined();
 	});
 
+	it("saves nothing once the window has passed", async () => {
+		const { tap, user, write } = await checkedIn();
+		await tap("lighter");
+
+		vi.advanceTimersByTime(REFLECTION_WINDOW_MS + 60_000);
+		await write("A walk helped");
+
+		expect(await responseOf(user)).toBeNull();
+	});
+
 	it("saves nothing at elevated, and the window is spent", async () => {
 		const { tap, user, write } = await checkedIn();
 		await tap("lighter");
@@ -773,6 +784,12 @@ describe("the daily reply cap", () => {
 		(c: Awaited<ReturnType<typeof checkedIn>>) => Promise<void>,
 	][] = [
 		["an elevated card", { tier: "elevated" }, (c) => c.write("Still here")],
+		["an acute card", { tier: "acute" }, (c) => c.write("Still here")],
+		[
+			"an escalation-derived card",
+			{ escalationDerived: true },
+			(c) => c.write("Still here"),
+		],
 		["a Heavier answer", {}, (c) => c.tap("heavier")],
 		[
 			"an elevated text this turn",
@@ -819,6 +836,22 @@ describe("the daily reply cap", () => {
 		}
 	);
 
+	it("still offers the upsell when the only elevated card closed long ago", async () => {
+		const longAgo = Date.now() - 30 * 24 * HOUR;
+		const c = await checkedIn({
+			createdAt: longAgo,
+			resolvedAt: longAgo,
+			status: "resolved",
+			tier: "elevated",
+			userResponse: "heavier",
+		});
+		await c.useReplies(DAILY_REPLY_CAP.free);
+
+		await c.write("One more thing");
+
+		expect(lastReply()?.params.text).toBe(CAP_UPSELL);
+	});
+
 	it("keeps Support resources on the cap line when the safeguard couldn't run", async () => {
 		const { useReplies, write } = await checkedIn();
 		await useReplies(DAILY_REPLY_CAP.free);
@@ -856,6 +889,49 @@ describe("the daily reply cap", () => {
 		await useReplies(DAILY_REPLY_CAP.free);
 
 		expect(stub.asked).toHaveLength(DAILY_REPLY_CAP.free + 1);
+		expect(lastReply()?.params.text).toBe(stub.reply);
+	});
+
+	it("doesn't count a reply that failed before the model", async () => {
+		const { useReplies, write } = await checkedIn();
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		stub.memoryFails = true;
+		await write("Long day");
+		expect(lastReply()?.params.text).toBe(REPLY_FAILED);
+		stub.memoryFails = false;
+
+		await useReplies(DAILY_REPLY_CAP.free);
+
+		expect(lastReply()?.params.text).toBe(stub.reply);
+	});
+
+	it("doesn't count a reply that failed before Telegram was asked", async () => {
+		const { useReplies, write } = await checkedIn();
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		stub.moderation = ELEVATED;
+		// The reply's buttons can't be made once it's written.
+		stub.duringReply = async () => {
+			Reflect.deleteProperty(process.env, "CONVEX_SITE_URL");
+		};
+		await write("Some days I don't see the point");
+		expect(lastReply()?.params.text).toBe(REPLY_FAILED);
+		process.env.CONVEX_SITE_URL = SITE_URL;
+		stub.moderation = CLEAN;
+
+		await useReplies(DAILY_REPLY_CAP.free);
+
+		expect(lastReply()?.params.text).toBe(stub.reply);
+	});
+
+	it("doesn't count a reply the model failed to write", async () => {
+		const { useReplies, write } = await checkedIn();
+		stub.reply = new Error("overloaded");
+		await write("Long day");
+		expect(lastReply()?.params.text).toBe(REPLY_FAILED);
+		stub.reply = "Thanks for telling me.\nWhat's been on your mind?";
+
+		await useReplies(DAILY_REPLY_CAP.free);
+
 		expect(lastReply()?.params.text).toBe(stub.reply);
 	});
 
@@ -974,6 +1050,45 @@ describe("a burst of texts", () => {
 		expect(stub.asked[0]?.user).toContain("Work again");
 	});
 
+	it("still waits 6 s after the later text when an earlier one finishes screening last", async () => {
+		const { user, writeQuickly } = await checkedIn();
+		const later = { receivedAt: 0 };
+
+		// Screenings run side by side: a later text is queued while this one
+		// is still being screened.
+		stub.duringScreen = async () => {
+			const [identity] = await identities(user);
+			if (!identity) {
+				throw new Error("no identity");
+			}
+			const link = { identityId: identity._id, linkedAt: identity.linkedAt };
+			later.receivedAt = Date.now() + 2 * SECOND;
+			await user.root.mutation(
+				internal.outreach.telegram.reply.noteScreening,
+				link
+			);
+			await user.root.mutation(internal.outreach.telegram.reply.queueText, {
+				...link,
+				chatId: String(STRANGER_CHAT),
+				level: "none",
+				receivedAt: later.receivedAt,
+				since: Date.now(),
+				support: false,
+				text: "Work again",
+			});
+		};
+		await writeQuickly("Long day", 2 * SECOND);
+
+		const [identity] = await identities(user);
+		expect(identity?.pendingBurst?.dueAt).toBe(
+			later.receivedAt + BURST_WAIT_MS
+		);
+		await processSoon(user.root);
+		expect(sentMessages()).toHaveLength(1);
+		expect(stub.asked[0]?.user).toContain("Long day");
+		expect(stub.asked[0]?.user).toContain("Work again");
+	});
+
 	it("keeps its texts in the order they arrived when an earlier one finishes screening last", async () => {
 		const { user, writeQuickly } = await checkedIn();
 		const earlier = "a".repeat(TEXT_MAX_CHARS);
@@ -1010,6 +1125,36 @@ describe("a burst of texts", () => {
 		expect(sentMessages()).toHaveLength(1);
 		// Its newest words survive the trim, last, as they were sent.
 		expect(stub.asked[0]?.user).toContain("a\nThe newest thing I said");
+	});
+
+	it("keeps its latest arrivals when an earlier text is queued into a full burst", async () => {
+		const { user } = await checkedIn();
+		const [identity] = await identities(user);
+		if (!identity) {
+			throw new Error("no identity");
+		}
+		const start = Date.now();
+		const queue = (text: string, receivedAt: number) =>
+			user.root.mutation(internal.outreach.telegram.reply.queueText, {
+				chatId: String(STRANGER_CHAT),
+				identityId: identity._id,
+				level: "none",
+				linkedAt: identity.linkedAt,
+				receivedAt,
+				support: false,
+				text,
+			});
+		for (let i = 1; i <= BURST_MAX_TEXTS; i++) {
+			await queue(`text ${i}`, start + i * SECOND);
+		}
+
+		// The oldest of all finishes screening last: it's the one let go.
+		await queue("text 0", start);
+
+		const [after] = await identities(user);
+		expect(after?.pendingBurst?.texts).toEqual(
+			Array.from({ length: BURST_MAX_TEXTS }, (_, i) => `text ${i + 1}`)
+		);
 	});
 
 	it("adds to a burst queued before arrivals were kept, after its texts", async () => {

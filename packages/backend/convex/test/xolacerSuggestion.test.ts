@@ -153,6 +153,28 @@ describe("xolacer suggestion on meaning", () => {
 		});
 	});
 
+	it("logs the best score and the fallback, never who was chosen (#574)", async () => {
+		const { seeker, sessionId } = await seekerSession();
+		const a = await seedXolacer(seeker);
+		const b = await seedXolacer(seeker);
+		stub.hits = { [a]: 0.29, [b]: 0.25 };
+
+		await suggest(seeker, sessionId);
+		expect(stub.captured).toEqual([
+			{
+				distinctId: seeker.profileId,
+				event: "xolacer_suggestion_ranked",
+				properties: {
+					candidates: 2,
+					fallback: true,
+					search: "ran",
+					topScore: 0.29,
+				},
+			},
+		]);
+		expect(JSON.stringify(stub.captured)).not.toMatch(new RegExp(`${a}|${b}`));
+	});
+
 	it("meaning never lets an ineligible xolacer through", async () => {
 		const { seeker, sessionId } = await seekerSession();
 		const paused = await seedXolacer(seeker, { active: false });

@@ -476,6 +476,35 @@ describe("the kindling_ready notification (#335)", () => {
 		expect(sentPushes).toEqual([]);
 	});
 
+	it("suppresses while a superseded escalation-derived follow-up is unresolved", async () => {
+		const user = await asNotifiableUser();
+		const sessionId = await seedQualifying(user);
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("follow_up_cards", {
+				cardText: "still here",
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				escalationDerived: true,
+				sessionId,
+				status: "superseded",
+				tier: "acute",
+				workflowId: "wf1" as WorkflowId,
+			});
+		});
+
+		await generate(user, sessionId);
+
+		expect(await readNotifications(user)).toEqual([]);
+		expect(await readOutreach(user)).toMatchObject([
+			{
+				intent: "kindling_ready",
+				outcome: "suppressed",
+				suppressedReason: "escalation_active",
+			},
+		]);
+		expect(sentPushes).toEqual([]);
+	});
+
 	it("is not starved by the shared notification bucket already being spent today", async () => {
 		const user = await asNotifiableUser();
 		const sessionId = await seedQualifying(user);

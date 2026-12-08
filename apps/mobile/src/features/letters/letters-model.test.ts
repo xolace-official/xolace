@@ -55,6 +55,15 @@ describe("answerOf: the check's six outcomes", () => {
 		expect(answerOf({ kind: "pass" })).toEqual({ next: "rise" });
 		expect(answerOf({ kind: "unavailable" })).toEqual({ next: "rise" });
 	});
+	it("comes back with the check's line when fixable", () => {
+		expect(answerOf({ kind: "fixable", line: "Take out the handle." })).toEqual(
+			{
+				held: false,
+				line: "Take out the handle.",
+				next: "back",
+			}
+		);
+	});
 	it("comes back held, so Send stays off until the words change", () => {
 		expect(answerOf({ kind: "held" })).toEqual({
 			held: true,
@@ -62,8 +71,21 @@ describe("answerOf: the check's six outcomes", () => {
 			next: "back",
 		});
 	});
+	it("comes back with the English line when not English", () => {
+		expect(answerOf({ kind: "lang" })).toEqual({
+			held: false,
+			line: LETTERS.check.lang,
+			next: "back",
+		});
+	});
 	it("rests for care at risk, with no line", () => {
 		expect(answerOf({ kind: "risk" })).toEqual({ next: "care" });
+	});
+	it("says the limit another device used first", () => {
+		expect(answerOf({ kind: "limit", reason: "three" })).toEqual({
+			next: "limit",
+			reason: "three",
+		});
 	});
 });
 
@@ -254,5 +276,22 @@ describe("lateMoves", () => {
 			line: null,
 			stage: "rest",
 		});
+	});
+
+	it("shows a held or fixable line over the words, and says it", () => {
+		expect(lateMoves(answerOf({ kind: "held" }))).toEqual({
+			announce: LETTERS.check.held,
+			care: false,
+			line: LETTERS.check.held,
+			stage: "edit",
+		});
+		expect(
+			lateMoves(answerOf({ kind: "fixable", line: "Softer." }))?.line
+		).toBe("Softer.");
+	});
+
+	it("leaves a pass and a limit to the draft and the status", () => {
+		expect(lateMoves(answerOf({ kind: "pass" }))).toBeNull();
+		expect(lateMoves(answerOf({ kind: "limit", reason: "today" }))).toBeNull();
 	});
 });

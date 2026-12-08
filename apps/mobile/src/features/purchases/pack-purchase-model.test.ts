@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	claimDelay,
 	IDLE,
 	isBusy,
+	isWaiting,
 	outstandingAfter,
 	type PackPurchase,
 	PENDING_TARGET_TTL_MS,
@@ -76,6 +78,47 @@ describe("buying a credit pack (#968)", () => {
 		expect(isBusy(IDLE)).toBe(false);
 		expect(isBusy(packPurchase(processing, { type: "timeout" }))).toBe(false);
 	});
+
+	it("ignores a timeout or grant that isn't waited for", () => {
+		expect(packPurchase(IDLE, { type: "timeout" })).toBe(IDLE);
+		expect(packPurchase(IDLE, { total: 9999, type: "granted" })).toBe(IDLE);
+	});
+});
+
+describe("claiming a bought pack until it arrives (#974 review)", () => {
+	const schedule = () => {
+		const delays: number[] = [];
+		for (let made = 0; claimDelay(made) !== null; made++) {
+			delays.push(claimDelay(made) ?? 0);
+		}
+		return delays;
+	};
+
+	it("claims at once, then retries a few times further apart, then leaves it to the webhook", () => {
+		const delays = schedule();
+		expect(delays[0]).toBe(0);
+		for (const [i, delay] of delays.slice(1).entries()) {
+			expect(delay).toBeGreaterThan(delays[i] ?? 0);
+		}
+		expect(claimDelay(delays.length)).toBeNull();
+	});
+
+	it("stays inside the server's claim burst of 5", () => {
+		expect(schedule().length).toBeLessThanOrEqual(5);
+	});
+
+	it("waits for the credits while processing or on its way, not before or after", () => {
+		const buying = run({ packId: PACK, type: "buy" });
+		const processing = packPurchase(buying, { target: 540, type: "bought" });
+		const onItsWay = packPurchase(processing, { type: "timeout" });
+		expect(isWaiting(IDLE)).toBe(false);
+		expect(isWaiting(buying)).toBe(false);
+		expect(isWaiting(processing)).toBe(true);
+		expect(isWaiting(onItsWay)).toBe(true);
+		expect(
+			isWaiting(packPurchase(onItsWay, { total: 540, type: "granted" }))
+		).toBe(false);
+	});
 });
 
 describe("a pack bought while an earlier one is still on its way (#974 review)", () => {
@@ -105,6 +148,14 @@ describe("a pack bought while an earlier one is still on its way (#974 review)",
 		expect(targetFor(300, 240, undefined)).toBe(540);
 		// Granted already past the old target: the grant is what counts.
 		expect(targetFor(600, 240, 540)).toBe(840);
+	});
+
+	it("forgets an outstanding target once its credits are granted", () => {
+		const pending = { keptAt: NOW, target: 1500 };
+		expect(outstandingAfter(pending, 300, NOW)).toBe(1500);
+		expect(outstandingAfter(pending, 1500, NOW)).toBeUndefined();
+		expect(outstandingAfter(pending, 2000, NOW)).toBeUndefined();
+		expect(outstandingAfter(undefined, 300, NOW)).toBeUndefined();
 	});
 
 	it("forgets a target whose credits never landed, so a later pack can arrive", () => {
@@ -148,5 +199,11 @@ describe("pending pack targets kept across an app restart (#974 review)", () => 
 		for (const junk of [null, undefined, 3, "x", {}, { targets: [] }]) {
 			expect(pendingTargetsFrom(junk, NOW)).toEqual({});
 		}
+	});
+
+	it("starts the wait now for a target stored before targets expired", () => {
+		expect(pendingTargetsFrom({ targets: { user_a: 1500 } }, NOW)).toEqual({
+			user_a: { keptAt: NOW, target: 1500 },
+		});
 	});
 });

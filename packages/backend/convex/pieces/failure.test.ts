@@ -296,6 +296,44 @@ describe("the sweep for stuck pieces (#998)", () => {
 		expect(await failureOf(user, pieceId)).toBe("swept");
 	});
 
+	it("leaves an old hold alone while its piece, started late, is still inside its deadline", async () => {
+		const user = await maker();
+		const pieceId = await stuck(user, "waiting");
+		// 59 minutes in the queue, then 5 before its making began.
+		vi.advanceTimersByTime(59 * MINUTE);
+		await user.root.run(async (ctx) => {
+			await ctx.db.patch("pieces", pieceId, {
+				makingAt: Date.now(),
+				state: "making",
+			});
+		});
+		vi.advanceTimersByTime(5 * MINUTE);
+		await user.root.mutation(internal.pieces.making.begin, { pieceId });
+
+		// The hold is 67 minutes old; ElevenLabs was asked 3 minutes ago.
+		vi.advanceTimersByTime(3 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBeNull();
+		expect(await total(user)).toBe(FREE - 100);
+
+		vi.advanceTimersByTime(4 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBe("swept");
+		expect(await total(user)).toBe(FREE);
+	});
+
+	it("leaves a piece alone while it is still inside its deadline", async () => {
+		const user = await maker();
+		const pieceId = await stuck(user, "making");
+		vi.advanceTimersByTime(5 * MINUTE);
+		await sweep(user);
+		expect(await failureOf(user, pieceId)).toBeNull();
+		expect(await thread(user)).toEqual([
+			expect.objectContaining({ state: "making" }),
+		]);
+		expect(await total(user)).toBe(FREE - 100);
+	});
+
 	it("gives back a hold whose piece is gone", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "waiting");

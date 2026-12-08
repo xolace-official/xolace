@@ -33,6 +33,14 @@ const A_WORDS: KeptWords = {
 };
 
 describe("the composer's words kept on the device (#1008)", () => {
+	it("reads a well-formed store back as it was", () => {
+		expect(validKeptWords(A_WORDS)).toEqual(A_WORDS);
+		expect(validKeptWords({ ...A_WORDS, madeFrom: null })).toEqual({
+			...A_WORDS,
+			madeFrom: null,
+		});
+	});
+
 	it("starts empty on anything malformed", () => {
 		const empty = nothingKept(null);
 		const words = A_WORDS.words;
@@ -117,6 +125,10 @@ describe("the composer's words kept on the device (#1008)", () => {
 		expect(afterErased(before, SAVED_AT + 60_000, null)).toEqual(
 			nothingKept("user_a")
 		);
+	});
+
+	it("keeps words saved with no offset until one is known", () => {
+		expect(afterErased(A_WORDS, SAVED_AT + 1, null)).toBe(A_WORDS);
 	});
 
 	it("reads words kept before offsets were saved as saved with none", () => {

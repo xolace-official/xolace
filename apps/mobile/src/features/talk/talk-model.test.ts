@@ -1,10 +1,13 @@
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import {
+	creditsFact,
 	isLate,
 	isLow,
+	keptTimeLine,
 	phaseOf,
 	resourceUrl,
+	startLabel,
 	streams,
 	type TalkStatus,
 	talkErrorMessage,
@@ -58,6 +61,39 @@ describe("talk time (credits, #967)", () => {
 		expect(isLow(119)).toBe(true);
 		expect(isLow(120)).toBe(false);
 		expect(isLow(undefined)).toBe(false);
+	});
+
+	it("says the short fact for plenty, some and too few credits", () => {
+		expect(creditsFact(900)).toBe("Up to 15 minutes. End whenever you like.");
+		expect(creditsFact(undefined)).toBe(
+			"Up to 15 minutes. End whenever you like."
+		);
+		expect(creditsFact(12 * 60 + 40)).toBe(
+			"About 12 talk minutes left. End whenever you like."
+		);
+		expect(creditsFact(120)).toBe(
+			"About 2 talk minutes left. End whenever you like."
+		);
+		expect(creditsFact(119)).toBe(
+			"You're out of talk time for now. It refills on the 1st."
+		);
+	});
+
+	it("keeps production's long line in What's kept", () => {
+		expect(keptTimeLine(900)).toBe("A talk lasts up to 15 minutes.");
+		expect(keptTimeLine(undefined)).toBe("A talk lasts up to 15 minutes.");
+		expect(keptTimeLine(600)).toBe(
+			"About 10 talk minutes left. Monthly talk time refills on the 1st."
+		);
+		expect(keptTimeLine(60)).toBe(
+			"You're out of talk time for now. It refills on the 1st."
+		);
+	});
+
+	it("offers more talk time instead of starting when credits are too few", () => {
+		expect(startLabel(900)).toBe("Start talking");
+		expect(startLabel(undefined)).toBe("Start talking");
+		expect(startLabel(119)).toBe("More talk time");
 	});
 });
 

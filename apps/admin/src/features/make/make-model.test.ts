@@ -11,7 +11,7 @@ const SETTINGS: MakeSettings = {
 };
 
 describe("ceilingFrom: the minutes typed into the ceiling field", () => {
-	it.each(["", "0", "50001"])(
+	it.each(["", "0", "-5", "2.5", "50001", "1e3", "abc"])(
 		"refuses %o: never removed, never nonsense",
 		(text) => {
 			expect(ceilingFrom(text)).toBeNull();

@@ -24,6 +24,10 @@ describe("memoryOn", () => {
 });
 
 describe("retentionPick", () => {
+	it("does nothing for the saved choice", () => {
+		expect(retentionPick("1_year", "1_year")).toBe("none");
+	});
+
 	it("counts first when the period gets shorter", () => {
 		expect(retentionShortens("indefinite", "1_year")).toBe(true);
 		expect(retentionPick("indefinite", "6_months")).toBe("count");

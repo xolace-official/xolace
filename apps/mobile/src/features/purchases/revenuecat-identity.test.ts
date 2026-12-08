@@ -20,6 +20,12 @@ describe("logInIfNeeded", () => {
 		expect(s.calls).toEqual(["user_1"]);
 	});
 
+	it("does nothing when the SDK already has this user", async () => {
+		const s = sdk("user_1");
+		await logInIfNeeded(s, "user_1");
+		expect(s.calls).toEqual([]);
+	});
+
 	it("does nothing before the account's id is known", async () => {
 		const s = sdk("$RCAnonymousID:a");
 		await logInIfNeeded(s, null);

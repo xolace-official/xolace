@@ -275,6 +275,77 @@ describe("the queue for ElevenLabs' slots (#1002)", () => {
 	});
 });
 
+describe("the sweep and the queue (#1002)", () => {
+	const MINUTE = 60 * SECOND;
+	const stateOf = async (user: SeededUser) => (await thread(user))[0]?.state;
+
+	/** Cancels every making scheduled so far: those actions died. */
+	const killMakings = (root: SeededUser["root"]) =>
+		root.run(async (ctx) => {
+			for (const job of await ctx.db.system
+				.query("_scheduled_functions")
+				.collect()) {
+				if (job.name.includes("pieces/making")) {
+					await ctx.scheduler.cancel(job._id);
+				}
+			}
+		});
+
+	it("fails a piece left waiting an hour, with its credits back, and starts nothing in its place", async () => {
+		const root = backend();
+		const makers: SeededUser[] = [];
+		for (let n = 1; n <= 6; n++) {
+			makers.push(await maker(0, n, root));
+		}
+		for (const user of makers) {
+			await generate(user);
+		}
+		await killMakings(root);
+		const queued = makers[5] as SeededUser;
+		expect(await stateOf(queued)).toBe("waiting");
+
+		// No sweep ran for an hour: the stuck five and the queued one all go.
+		vi.advanceTimersByTime(61 * MINUTE);
+		await root.mutation(internal.pieces.failure.sweep, {});
+		const states = await Promise.all(makers.map(stateOf));
+		expect(states).toEqual(Array.from({ length: 6 }, () => "failed"));
+		const balance = await queued.t.query(api.credits.balance.mine, {
+			now: Date.now(),
+		});
+		expect(balance.total).toBe(300);
+	});
+
+	it("counts a queued piece's deadline from when its making started, not from the tap", async () => {
+		const root = backend();
+		const makers: SeededUser[] = [];
+		for (let n = 1; n <= 6; n++) {
+			makers.push(await maker(0, n, root));
+		}
+		for (const user of makers) {
+			await generate(user);
+		}
+		await killMakings(root);
+		const queued = makers[5] as SeededUser;
+		expect(await stateOf(queued)).toBe("waiting");
+
+		// The five stuck pieces are swept; their slots go to the queued one.
+		vi.advanceTimersByTime(7 * MINUTE);
+		await root.mutation(internal.pieces.failure.sweep, {});
+		expect(await stateOf(makers[0] as SeededUser)).toBe("failed");
+		expect(await stateOf(queued)).toBe("making");
+		await killMakings(root);
+
+		// 12 minutes after the tap, 5 into its making: left alone.
+		vi.advanceTimersByTime(5 * MINUTE);
+		await root.mutation(internal.pieces.failure.sweep, {});
+		expect(await stateOf(queued)).toBe("making");
+
+		vi.advanceTimersByTime(2 * MINUTE);
+		await root.mutation(internal.pieces.failure.sweep, {});
+		expect(await stateOf(queued)).toBe("failed");
+	});
+});
+
 describe("pieces and talk share the one balance (#1002)", () => {
 	const startTalk = (user: SeededUser) =>
 		user.t.mutation(internal.talk.session.start, {

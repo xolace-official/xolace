@@ -53,6 +53,10 @@ describe("telegramOfferVisible", () => {
 		);
 	});
 
+	it("never shows when the card's tier is missing", () => {
+		expect(telegramOfferVisible({ ...base, tier: undefined })).toBe(false);
+	});
+
 	it("stays hidden once dismissed, or with the flag off or still loading", () => {
 		expect(telegramOfferVisible({ ...base, dismissed: true })).toBe(false);
 		expect(telegramOfferVisible({ ...base, flagOn: false })).toBe(false);
@@ -83,6 +87,13 @@ describe("telegramOfferVisible", () => {
 				false
 			);
 		}
+	});
+
+	it("never shows once a past link has been purged", () => {
+		const purged = telegram({ everLinked: true });
+		expect(telegramOfferVisible({ ...base, channels: [push, purged] })).toBe(
+			false
+		);
 	});
 
 	it("hides when the backend doesn't say whether Telegram was ever linked", () => {

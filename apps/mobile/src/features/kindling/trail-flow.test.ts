@@ -48,9 +48,25 @@ describe("Not for me and its Undo (§8)", () => {
 		expect(s.moveOn).toBe(false);
 	});
 
+	it("leaving (blur, unmount, background) still sends the skip", () => {
+		const s = commitStep(skipStep(NO_LOCAL, "b").local, "left");
+		expect(s.skip).toBe("b");
+		expect(s.moveOn).toBe(false);
+	});
+
 	it("sends a skip once: a second close finds nothing open", () => {
 		const first = commitStep(skipStep(NO_LOCAL, "b").local, "closed");
 		expect(commitStep(first.local, "left").skip).toBeUndefined();
+	});
+
+	it("a second Not for me sends the first skip and opens the new window", () => {
+		const s = skipStep(skipStep(NO_LOCAL, "b").local, "c");
+		expect(s.skip).toBe("b");
+		expect(s.moveOn).toBe(false);
+		expect(effectiveStates(view, s.local).slice(1, 3)).toEqual([
+			"passed",
+			"undo",
+		]);
 	});
 
 	it("a refused skip puts the twig back", () => {
@@ -70,6 +86,15 @@ describe("I did this", () => {
 		const s = tendStep(NO_LOCAL, "c", false);
 		expect(s.tend).toBe("c");
 		expect(effectiveStates(view, s.local)[2]).toBe("done");
+	});
+
+	it("a second tap sends nothing", () => {
+		const once = tendStep(NO_LOCAL, "c", false);
+		expect(tendStep(once.local, "c", false).tend).toBeUndefined();
+	});
+
+	it("sends nothing for a twig the server already has done", () => {
+		expect(tendStep(NO_LOCAL, "a", true).tend).toBeUndefined();
 	});
 
 	it("a refused tend puts the twig back", () => {

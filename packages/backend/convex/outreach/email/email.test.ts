@@ -263,6 +263,49 @@ describe("welcome", () => {
 });
 
 describe("welcome gates", () => {
+	it("sends nothing for a repeat with the same welcome key", async () => {
+		const user = await signedUp();
+
+		const first = await welcome(user);
+		await drain(user);
+		const second = await welcome(user);
+		await drain(user);
+
+		expect(second.outreachId).toBe(first.outreachId);
+		expect(h.queued).toHaveLength(1);
+	});
+
+	it("is suppressed, and nothing sent, while the email channel is off", async () => {
+		const user = await signedUp();
+		await setEmail(user, false);
+
+		const result = await welcome(user);
+		await drain(user);
+
+		expect(result).toMatchObject({
+			outcome: "suppressed",
+			suppressedReason: "no_channel",
+		});
+		expect(h.queued).toEqual([]);
+		expect(h.clerkCalls).toEqual([]);
+	});
+
+	it("is account_deleted for a deleted account", async () => {
+		const user = await signedUp();
+		await user.root.run((ctx) =>
+			ctx.db.patch("users", user.userId, { accountStatus: "deleted" })
+		);
+
+		const result = await welcome(user);
+		await drain(user);
+
+		expect(result).toMatchObject({
+			outcome: "suppressed",
+			suppressedReason: "account_deleted",
+		});
+		expect(h.queued).toEqual([]);
+	});
+
 	it("ignores the quiet window", async () => {
 		// 23:30 UTC, inside a window that reaches people 08:00–21:59 only.
 		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
@@ -373,7 +416,7 @@ describe("delivery errors", () => {
 		expect(h.queued).toEqual([]);
 	});
 
-	it.each([429])("retries a Clerk %i, then sends", async (status) => {
+	it.each([429, 503])("retries a Clerk %i, then sends", async (status) => {
 		const user = await signedUp();
 		h.clerk.push(new Response(null, { status }));
 
@@ -404,6 +447,16 @@ describe("delivery errors", () => {
 		});
 		expect(h.clerkCalls).toHaveLength(1);
 		expect(h.queued).toEqual([]);
+	});
+
+	it("retries when Clerk's body can't be read after a 200, then sends", async () => {
+		const user = await signedUp();
+		h.clerk.push(new Response("{not json", { status: 200 }));
+
+		const delivery = await deliveredOnce(user);
+
+		expect(delivery).toMatchObject({ attempts: 2, status: "sent" });
+		expect(h.queued).toHaveLength(1);
 	});
 
 	it("fails a Clerk 4xx for good, with its status", async () => {
@@ -444,18 +497,18 @@ describe("delivery errors", () => {
 });
 
 describe("test mode", () => {
-	it.each([["unset", undefined]])(
-		"sends to Resend's test sink when it's %s",
-		async (_name, value) => {
-			const user = await signedUp();
-			vi.stubEnv("EMAIL_TEST_MODE", value);
+	it.each([
+		["unset", undefined],
+		["on", "true"],
+	])("sends to Resend's test sink when it's %s", async (_name, value) => {
+		const user = await signedUp();
+		vi.stubEnv("EMAIL_TEST_MODE", value);
 
-			await welcome(user);
-			await drain(user);
+		await welcome(user);
+		await drain(user);
 
-			expect(h.queued.map((e) => e.to)).toEqual(["delivered@resend.dev"]);
-		}
-	);
+		expect(h.queued.map((e) => e.to)).toEqual(["delivered@resend.dev"]);
+	});
 });
 
 type EmailEventArgs = FunctionArgs<
@@ -590,6 +643,17 @@ describe("bounces and complaints", () => {
 			expect(h.queued).toHaveLength(2);
 		}
 	);
+
+	it("ignores an event for an email no delivery sent", async () => {
+		const user = await signedUp();
+		await welcomed(user);
+
+		await onEmailEvent(user, emailEvent("email_unknown", "hard_bounce"));
+		await onEmailEvent(user, emailEvent("email_unknown", "complaint"));
+		const again = await welcomeAgain(user);
+
+		expect(again.outcome).toBe("queued");
+	});
 
 	it("touches only the person whose email bounced", async () => {
 		const user = await signedUp();

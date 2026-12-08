@@ -35,6 +35,10 @@ describe("dueGiftOffer", () => {
 		});
 	});
 
+	it("waits for the server's facts", () => {
+		expect(dueGiftOffer(undefined, null)).toBeNull();
+	});
+
 	it("isn't due in a session where the Plus offer showed, or the one after", () => {
 		expect(dueGiftOffer(context(), "s2")).toBeNull();
 		expect(dueGiftOffer(context(), "s1")).toBeNull();

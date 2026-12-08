@@ -159,6 +159,17 @@ describe("let it pass", () => {
 		});
 		expect(await carried(user)).not.toBeNull();
 	});
+
+	it("is final: a later read or write changes nothing", async () => {
+		const user = await asNewUser();
+		const eventId = await addEvent(user);
+		await choose(user, eventId, "passed");
+		expect(await choose(user, eventId, "read")).toEqual({ choice: "passed" });
+		expect(await choose(user, eventId, "written")).toEqual({
+			choice: "passed",
+		});
+		expect(await carried(user)).toBeNull();
+	});
 });
 
 describe("read and written: kept for 7 days", () => {

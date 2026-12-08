@@ -32,6 +32,21 @@ describe("pins", () => {
 });
 
 describe("freezeView", () => {
+	it("refuses at the cap, holding two", () => {
+		expect(freezeView(SHELF)).toEqual({
+			buy: "Buy a freeze · 50",
+			line: "You're holding the max of 2 freezes.",
+			reason: "You're holding the max of 2 freezes.",
+		});
+	});
+
+	it("says how many it holds when a buy is open", () => {
+		expect(freezeView({ ...SHELF, freezes: 1 })).toMatchObject({
+			line: "Covers one missed day · you hold 1 of 2",
+			reason: null,
+		});
+	});
+
 	it("puts an ended streak first, then sparks short, as buyFreeze checks", () => {
 		expect(
 			freezeView({ ...SHELF, balance: 10, streakLapsed: true }).reason

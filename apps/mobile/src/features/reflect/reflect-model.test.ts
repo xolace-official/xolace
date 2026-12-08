@@ -87,8 +87,10 @@ describe("canSend", () => {
 describe("resourceRows", () => {
 	it("puts the lowest priority first and opens each by its kind", () => {
 		const rows = resourceRows(RESOURCES);
+		expect(rows.map((r) => r.name)[0]).toBe("Xolace support");
 		expect(rows[0].href).toBe("mailto:support@xolaceinc.com");
 		expect(rows[1].href).toBe("tel:0800678678");
+		expect(rows[1].sub).toBe("0800 678 678 · free, 24/7");
 		expect(rows.at(-1)?.href).toBe("https://findahelpline.com");
 	});
 

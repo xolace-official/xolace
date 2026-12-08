@@ -57,9 +57,30 @@ describe("refusedCard: what a card ElevenLabs turned away offers (#999)", () => 
 	const words = { description: "in the style of a famous band", lengthS: 120 };
 
 	it("harmful reads as a content refusal, never a crisis", () => {
+		expect(refusedCard({ ...words, refusal: { kind: "harmful" } })).toEqual({
+			choices: [{ id: "edit", label: "Edit mine", words }],
+			line: "I can't make a piece from these words. Change anything you like and try again. Nothing was charged.",
+		});
+	});
+
+	it("harmful with a suggestion: the content line, the suggestion, Use this and Edit mine", () => {
 		expect(
-			refusedCard({ ...words, refusal: { kind: "harmful" } }).choices
-		).toEqual([{ id: "edit", label: "Edit mine", words }]);
+			refusedCard({
+				...words,
+				refusal: { kind: "harmful", suggestion: "a calm string piece" },
+			})
+		).toEqual({
+			choices: [
+				{
+					id: "use",
+					label: "Use this",
+					words: { description: "a calm string piece", lengthS: 120 },
+				},
+				{ id: "edit", label: "Edit mine", words },
+			],
+			line: "I can't make a piece from these words. Change anything you like and try again. Nothing was charged.",
+			suggestion: "a calm string piece",
+		});
 	});
 });
 

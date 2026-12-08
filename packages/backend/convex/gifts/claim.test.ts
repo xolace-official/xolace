@@ -295,6 +295,16 @@ describe("what the giver learns (#1025)", () => {
 			{ ...before, claimed: true },
 		]);
 	});
+
+	it("a deleted giver's gift can still be claimed", async () => {
+		vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		await deleteAccount(giver);
+
+		expect((await claim(recipient, code)).ok).toBe(true);
+		expect(await purchased(recipient)).toBe(240);
+	});
 });
 
 describe("a claimer's account deletion (#1025; the rest is #1033)", () => {

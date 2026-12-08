@@ -66,4 +66,10 @@ describe("catalogueFor", () => {
 		expect(catalogueFor(["--prod"])).toBe("prod");
 		expect(catalogueFor(["--prod", "--thumbs-only"])).toBe("prod");
 	});
+
+	it("gives your dev deployment and a deploy key (staging) the dev fixtures", () => {
+		expect(catalogueFor([])).toBe("dev");
+		expect(catalogueFor(["--deploy-key"])).toBe("dev");
+		expect(catalogueFor(["--deploy-key", "--cover-variants"])).toBe("dev");
+	});
 });

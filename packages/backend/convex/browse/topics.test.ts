@@ -134,6 +134,41 @@ describe("browse.topics.getTopics", () => {
 		expect(topics[0].title).toBe("Calm peace");
 		expect(topics[1].thumbUrl).toBe("https://r2.test/thumb/s1.webp");
 	});
+
+	it("uses a topic row's cover and title when present, first-track fallback otherwise (#353)", async () => {
+		const user = await asNewUser();
+		await seed(user, [
+			track("s1", "support", "audio_topic_sadness"),
+			track("m3", "music", "music_topic_calm_peace"),
+			track("s5", "support", "audio_topic_anxiety"),
+			track("s9", "support", "audio_topic_grief", { active: false }),
+		]);
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("topics", {
+				slug: "sadness",
+				thumbKey: "thumb/sad.webp",
+				thumbSha256: "sad",
+				title: "Feeling low",
+			});
+			await ctx.db.insert("topics", {
+				slug: "calm_peace",
+				thumbKey: "thumb/calm.webp",
+				thumbSha256: "calm",
+			});
+			await ctx.db.insert("topics", {
+				slug: "grief",
+				thumbKey: "thumb/grief.webp",
+				thumbSha256: "grief",
+			});
+		});
+
+		const topics = await user.t.query(api.browse.topics.getTopics, {});
+		expect(topics.map((t) => [t.slug, t.title, t.thumbUrl])).toEqual([
+			["anxiety", "Anxiety", "https://r2.test/thumb/s5.webp"],
+			["calm_peace", "Calm peace", "https://r2.test/thumb/calm.webp"],
+			["sadness", "Feeling low", "https://r2.test/thumb/sad.webp"],
+		]);
+	});
 });
 
 describe("browse.topics.getTopic", () => {

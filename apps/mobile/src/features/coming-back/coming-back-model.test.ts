@@ -125,6 +125,24 @@ describe("rows' words", () => {
 });
 
 describe("cardFromParams", () => {
+	it("builds the card from You's params", () => {
+		expect(
+			cardFromParams({
+				cardId: "c1",
+				cardText: "How is it?",
+				createdAt: "1700000000000",
+				escalation: "1",
+				tier: "elevated",
+			})
+		).toEqual({
+			_id: "c1",
+			cardText: "How is it?",
+			createdAt: 1_700_000_000_000,
+			escalationDerived: true,
+			shown: true,
+			tier: "elevated",
+		});
+	});
 	it("is null without an id or with an unknown tier", () => {
 		expect(cardFromParams({})).toBeNull();
 		expect(cardFromParams({ cardId: "c1" })).toBeNull();

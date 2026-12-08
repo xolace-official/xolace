@@ -74,6 +74,16 @@ describe("Streak ladder", () => {
 		]);
 	});
 
+	it("a second action on a rung day awards nothing more", async () => {
+		const user = await asNewUser();
+		await recordDays(user, 0, 3);
+		const sparksBefore = (await profile(user)).sparksEarned;
+		await record(user, 2, "daily_mood");
+
+		expect(await earned(user, "streak-")).toEqual(["streak-3"]);
+		expect((await profile(user)).sparksEarned).toBe(sparksBefore);
+	});
+
 	it("a revive that restores the run onto a rung earns it", async () => {
 		const user = await asNewUser();
 		await recordDays(user, 0, 6);
@@ -243,5 +253,17 @@ describe("days showed up", () => {
 		expect(p.lastShowedUpDay).toBe("2026-01-06");
 		await record(user, 2);
 		expect(await daysShowedUp(user)).toBe(2);
+	});
+
+	it("a move west doesn't reopen a day a data wipe emptied", async () => {
+		const user = await asNewUser();
+		await record(user, 1);
+		await record(user, 0);
+		await user.root.mutation(internal.jobs.dataWipe.wipe, {
+			emotionalProfileId: user.profileId,
+		});
+
+		await record(user, 1);
+		expect(await daysShowedUp(user)).toBe(1);
 	});
 });

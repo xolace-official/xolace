@@ -85,12 +85,17 @@ describe("device grant polling", () => {
 			body: answers.shift(),
 			status: answers.length > 0 ? 400 : 200,
 		}));
+		const waits: number[] = [];
 		const tokens = await pollDeviceToken(CONFIG, device, {
 			fetchImpl,
 			now: () => 0,
-			wait: () => Promise.resolve(),
+			wait: (ms) => {
+				waits.push(ms);
+				return Promise.resolve();
+			},
 		});
 		expect(tokens).toEqual({ idToken: "id", refreshToken: "rt" });
+		expect(waits).toEqual([5000, 5000, 10_000]);
 		expect(calls[0]?.form.grant_type).toBe(
 			"urn:ietf:params:oauth:grant-type:device_code"
 		);

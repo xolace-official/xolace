@@ -37,6 +37,12 @@ describe("chatNotificationContent", () => {
 		expect(content.title).toBe("Xolace");
 		expect(chatNotificationContent("chat_expired", "River")).toEqual(content);
 	});
+
+	it("titles a message with the sender's name and says only that one arrived", () => {
+		const content = chatNotificationContent("chat_message", "Camper 4F2A");
+		expect(content.title).toBe("Camper 4F2A");
+		expect(content.body).toBe("Sent you a message");
+	});
 });
 
 describe("chatNotificationRoute", () => {
@@ -63,11 +69,36 @@ describe("chatNotificationRoute", () => {
 		});
 	});
 
+	it("routes a message into the conversation thread", () => {
+		expect(
+			chatNotificationRoute("chat_message", conversationId, tappedAt)
+		).toEqual({
+			params: { conversationId },
+			pathname: "/chat/[conversationId]",
+		});
+	});
+
 	// The seeker owns the declined row, so a bare /connect would auto-select
 	// Chats and land them back on the dead conversation.
 	it("routes a decline to the roster, not the dead conversation", () => {
 		const route = chatNotificationRoute(
 			"chat_declined",
+			conversationId,
+			tappedAt
+		);
+		expect(route).toEqual({
+			params: { t: String(tappedAt), view: "xolacers" },
+			pathname: "/connect",
+		});
+		expect(JSON.stringify(route)).not.toContain(conversationId);
+	});
+
+	// Same reason as a decline: the seeker owns the expired row, so /connect
+	// would auto-select Chats and drop them back on the conversation that just
+	// closed instead of the roster the copy just pointed them at.
+	it("routes an expiry to the roster, not the dead conversation", () => {
+		const route = chatNotificationRoute(
+			"chat_expired",
 			conversationId,
 			tappedAt
 		);
@@ -100,6 +131,10 @@ describe("chatNotificationsAllowed", () => {
 	// preference existed; those users must still be reachable.
 	it("allows when the chat preference is absent", () => {
 		expect(chatNotificationsAllowed({ enabled: true })).toBe(true);
+	});
+
+	it("allows when the chat preference is explicitly true", () => {
+		expect(chatNotificationsAllowed({ chat: true, enabled: true })).toBe(true);
 	});
 
 	it("suppresses when the chat preference is explicitly false", () => {
@@ -202,5 +237,19 @@ describe("messageNotifiedField", () => {
 		expect(messageNotificationSuppressed(row[seekerField], now + 45_000)).toBe(
 			false
 		);
+	});
+
+	// The half that must keep working: one person typing four thoughts in a row
+	// is still one buzz for the person reading them.
+	it("still suppresses a burst from the same sender", () => {
+		const now = 1_754_600_000_000;
+		const row: {
+			userProfileId: string;
+			xolacerProfileId: string;
+			lastNotifiedUserAt?: number;
+			lastNotifiedXolacerAt?: number;
+		} = { ...conversation, lastNotifiedXolacerAt: now };
+		const field = messageNotifiedField(row, "xolacer1");
+		expect(messageNotificationSuppressed(row[field], now + 30_000)).toBe(true);
 	});
 });
