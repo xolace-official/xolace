@@ -42,6 +42,7 @@ const EYE_STYLES = ["round", "sparkle", "sleepy"] as const;
 
 const fmt = (n: number, digits = 2) => n.toFixed(digits);
 
+/** @public proto-flux requires it under __DEV__, which knip can't follow. */
 export function ProtoFluxScreen() {
 	const insets = useSafeAreaInsets();
 	const reduced = useEffectiveReducedMotion();

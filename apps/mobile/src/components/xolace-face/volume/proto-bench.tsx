@@ -55,6 +55,7 @@ function UiFace({
 	);
 }
 
+/** @public proto-flux requires it under __DEV__, which knip can't follow. */
 export function ProtoBench() {
 	const insets = useSafeAreaInsets();
 	const reduced = useEffectiveReducedMotion();
