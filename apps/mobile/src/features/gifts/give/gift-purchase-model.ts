@@ -49,6 +49,8 @@ export type GiftPurchaseEvent =
 			signature?: Signature;
 	  }
 	| { type: "bought" }
+	/** The store hasn't charged yet (Ask to Buy, a pending payment): it can still arrive. */
+	| { type: "pending" }
 	| { type: "cancelled" }
 	| { type: "failed" }
 	/** The caller's gifts given, as the list query has them now. */
@@ -110,6 +112,8 @@ export function giftPurchase(
 					};
 		case "bought":
 			return state.step === "buying" ? { ...state, step: "recording" } : state;
+		case "pending":
+			return state.step === "buying" ? { ...state, step: "on-its-way" } : state;
 		case "cancelled":
 		case "failed":
 			return state.step === "buying" ? IDLE : state;

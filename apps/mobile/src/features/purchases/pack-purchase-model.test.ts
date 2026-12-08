@@ -59,6 +59,18 @@ describe("buying a credit pack (#968)", () => {
 		).toEqual({ packId: PACK, step: "arrived" });
 	});
 
+	it("a pending payment is on its way at once, and arrives when granted", () => {
+		const pending = run(
+			{ packId: PACK, type: "buy" },
+			{ target: 540, type: "pending" }
+		);
+		expect(pending).toEqual({ packId: PACK, step: "on-its-way", target: 540 });
+		expect(packPurchase(pending, { total: 540, type: "granted" })).toEqual({
+			packId: PACK,
+			step: "arrived",
+		});
+	});
+
 	it("a cancelled or failed purchase goes back to the packs", () => {
 		expect(run({ packId: PACK, type: "buy" }, { type: "cancelled" })).toBe(
 			IDLE

@@ -143,6 +143,21 @@ describe("useGive", () => {
 		again.unmount();
 	});
 
+	it("a pending payment reads on its way, keeps its words and starts no second buy", async () => {
+		backend.check.mockResolvedValue({ ok: true });
+		backend.buyGift.mockResolvedValue("pending");
+		const hook = renderHook(() => useGive(), undefined);
+		act(() => hook.result().actions.setName("Kofi"));
+		act(() => hook.result().actions.buy(PRODUCT));
+		await settle();
+		expect(hook.result().state.status).toMatch(/on its way/);
+		expect(pendingSignatureOf("user_1")?.signature).toEqual({ name: "Kofi" });
+		act(() => hook.result().actions.buy(PRODUCT));
+		await settle();
+		expect(backend.buyGift).toHaveBeenCalledTimes(1);
+		hook.unmount();
+	});
+
 	it("keeps nothing for a purchase the store didn't finish", async () => {
 		backend.check.mockResolvedValue({ ok: true });
 		backend.buyGift.mockResolvedValue("cancelled");

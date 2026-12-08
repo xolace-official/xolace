@@ -33,6 +33,13 @@ describe("buying a credit pack from the store (#968)", () => {
 		expect(await purchasePack(store, "profile_1", PKG)).toBe("cancelled");
 	});
 
+	it("a payment the store hasn't charged yet is pending, not a failure", async () => {
+		const store = sdk(async () => {
+			throw Object.assign(new Error("payment pending"), { code: "20" });
+		});
+		expect(await purchasePack(store, "profile_1", PKG)).toBe("pending");
+	});
+
 	it("a store error is a failure", async () => {
 		const store = sdk(async () => {
 			throw new Error("store down");

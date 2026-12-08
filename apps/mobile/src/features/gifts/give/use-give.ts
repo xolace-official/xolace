@@ -161,7 +161,7 @@ export function useGive(): Give {
 		setPicked(null);
 		dispatch({ known, productId, signature: checked.signature, type: "buy" });
 		const result = await buyGift(offer.pkg);
-		if (result !== "bought") {
+		if (result === "cancelled" || result === "failed") {
 			dispatch({ type: result });
 			if (result === "failed") {
 				toast(C.status.failed, {
@@ -171,7 +171,8 @@ export function useGive(): Give {
 			}
 			return;
 		}
-		// From here the gift exists whether or not this screen sees it recorded.
+		// From here the gift exists, or will once a pending payment clears,
+		// whether or not this screen sees it recorded.
 		if (userId && checked.signature) {
 			keepPendingSignature(userId, {
 				known,
@@ -180,7 +181,7 @@ export function useGive(): Give {
 			});
 		}
 		setTries(0);
-		dispatch({ type: "bought" });
+		dispatch({ type: result });
 	}
 
 	const giftById = (giftId: string) => given?.find((g) => g.id === giftId);

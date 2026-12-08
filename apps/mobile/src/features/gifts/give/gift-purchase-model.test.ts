@@ -87,6 +87,17 @@ describe("buying a gift", () => {
 		});
 	});
 
+	it("a pending payment is on its way at once: no second buy, and its gift still arrives", () => {
+		const buying = run(IDLE, { known: [], productId: GIFT, type: "buy" });
+		const pending = run(buying, { type: "pending" });
+		expect(pending).toEqual({ known: [], productId: GIFT, step: "on-its-way" });
+		expect(isBusy(pending)).toBe(true);
+		expect(run(pending, { gifts: [fresh], type: "given" })).toEqual({
+			giftId: "g_new",
+			step: "ready",
+		});
+	});
+
 	it("goes back to idle on a cancel or a failure", () => {
 		const buying = run(IDLE, { known: [], productId: GIFT, type: "buy" });
 		expect(run(buying, { type: "cancelled" })).toEqual(IDLE);

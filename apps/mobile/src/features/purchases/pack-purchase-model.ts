@@ -36,6 +36,8 @@ export type PackPurchase =
 export type PackPurchaseEvent =
 	| { type: "buy"; packId: string }
 	| { type: "bought"; target: number }
+	/** The store hasn't charged yet (Ask to Buy, a pending payment): it can still arrive. */
+	| { type: "pending"; target: number }
 	| { type: "cancelled" }
 	| { type: "failed" }
 	/** Pack credits granted to the caller, ever. */
@@ -161,6 +163,10 @@ export function packPurchase(
 		case "bought":
 			return state.step === "buying"
 				? { packId: state.packId, step: "processing", target: event.target }
+				: state;
+		case "pending":
+			return state.step === "buying"
+				? { packId: state.packId, step: "on-its-way", target: event.target }
 				: state;
 		case "cancelled":
 		case "failed":
