@@ -93,7 +93,7 @@ const TEST_INFIXES = [".test", ".spec"] as const;
 const TEST_FILE_PATTERN = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const DECLARATION_FILE_PATTERN = /\.d\.[cm]?ts$/;
 
-/** The code-style limit for a component file; past it, split by screen area. */
+/** The CODING_STANDARDS.md limit for a component file; past it, split by screen area. */
 const LONG_FILE_LINES = 200;
 
 /** Everything a passing local run still does not prove. Printed at the end. */

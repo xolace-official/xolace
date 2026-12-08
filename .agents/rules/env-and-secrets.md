@@ -25,21 +25,13 @@ Values live in the platform that runs the code. The repo holds **names only**.
 
 ## Local files and worktrees
 
-- `bun run setup:worktree` symlinks `.env` / `.env.local` from the main worktree.
-  Editing a symlink edits the main worktree's file: if this worktree needs different
-  values, `rm` the link and `cp` the main file in its place first.
-- `packages/backend/.env.local` is never linked: the Convex CLI writes
-  `CONVEX_DEPLOYMENT` there, and each worktree needs its own dev deployment
-  (`setup:worktree --convex new`).
-- Once this worktree has a deployment, `setup:worktree` replaces each linked app env
-  file that sets a `*CONVEX_URL` / `*CONVEX_SITE_URL` with a copy pointing at it.
-  Other values in the copy stay as they were in main's file. A file that is already
-  a copy changes only on a `--convex` run.
-- `--convex new` pipes Convex env vars into the new deployment without printing
-  them: from the main worktree's dev deployment by default, or from
-  `--convex-env-from <dev deployment>` (`none` to skip). It never copies
-  `TELEGRAM_BOT_TOKEN` or `EMAIL_TEST_MODE`. To read a value yourself, ask the user
-  first.
+- A worktree's `.env` / `.env.local` files are symlinks to the main worktree's
+  (`bun run setup:worktree`). Editing a symlink edits the main worktree's file: if
+  this worktree needs different values, `rm` the link and `cp` the main file in its
+  place first.
+- To read a Convex env value yourself, ask the user first.
+- What `setup:worktree` links, copies and pipes into a new dev deployment:
+  `.agents/rules/worktrees.md`.
 
 ## Adding a variable
 

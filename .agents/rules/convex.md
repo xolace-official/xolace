@@ -7,14 +7,17 @@ the CLI. Package-level commands and the store-gap rule: `packages/backend/AGENTS
 
 | Deployment | Who touches it |
 |---|---|
-| prod | release pipeline only (`convex deploy` from the web build). Never by hand, never by an agent |
-| preview | Vercel preview builds via deploy key |
-| dev (one per worktree) | you, through `convex dev` in your worktree |
+| prod | `release.yml` on push to `main` only. Never by hand, never by an agent |
+| staging | `staging.yml` on push to `dev` only; Vercel Previews of web/admin read it |
+| preview (`pr-<n>`) | `pr-preview.yml`, for a PR labelled `preview-backend` |
+| dev (one per worktree) | you, through `convex dev` in your worktree (`.agents/rules/worktrees.md`) |
 | e2e | E2E runs only; test-only functions refuse to run unless `E2E_ENABLED=1` |
+
+Topology and deploy keys: `packages/backend/AGENTS.md`, "Deploy topology".
 
 Never share a dev deployment between worktrees: two `convex dev` processes overwrite
 each other's functions. Never run `convex env set` / `convex import` / `convex run`
-against prod.
+against prod or staging.
 
 ## Functions
 
@@ -22,7 +25,8 @@ against prod.
   (`returns: v.null()` when nothing comes back).
 - `query` / `mutation` / `action` only for what clients call; everything else is
   `internalQuery` / `internalMutation` / `internalAction`, referenced via `internal.*`.
-- Domain folders: `convex/<feature>/<fn>.ts`, tests beside them. File names are
+- Domain folders, not one flat directory: `convex/<feature>/<fn>.ts`, tests beside
+  them. File names are
   camelCase or kebab-case (Biome enforces it).
 - Some older modules still sit flat in `convex/`. When you substantially change one,
   move that domain into its folder in the same branch, following #778: a public
@@ -48,12 +52,13 @@ against prod.
   never by trusting a `userId` argument. Check ownership on every document you read or
   write on a user's behalf.
 - Admin: functions in `convex/admin/*` only, built with `adminQuery` /
-  `adminMutation` / `adminAction` (they check the `role` claim and throw). `apps/web`,
-  `apps/mobile` and `apps/cli` must not import `api.admin.*`.
+  `adminMutation` / `adminAction` (they check the `role` claim and throw). Only
+  `apps/admin` imports `api.admin.*`; `tools/biome/no-admin-api.grit` fails the
+  import in web, mobile, cli, docs and `packages/ui`.
 
 ## Client imports
 
-- Clients import `@xolace/backend/api`, `@xolace/backend/dataModel` and
+- Clients import only `@xolace/backend/api`, `@xolace/backend/dataModel` and
   `@xolace/backend/shared` (`convex/lib/shared.ts`: shared limits, error codes and
   pure helpers; no runtime imports, no env). Put a value both sides need there,
   not in a client copy.

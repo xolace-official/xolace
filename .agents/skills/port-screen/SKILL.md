@@ -160,7 +160,7 @@ Work in this order; each step leaves something you can test.
 - `bun run check:changed` green, including `src/features/import-cycles.test.ts`. A
   feature-shape failure names the import and the fix; move the code, never the rule.
   Address any file-length warning on a file you wrote.
-- Before the PR: the "Before a PR" row of the root `AGENTS.md` "Verifying".
+- Before the PR: the "Before a PR" row of `.agents/rules/testing.md` "Commands".
 - Screenshots of every state the PR changes, light and dark, on a simulator through
   argent (`describe` before every tap; use a simulator no other session holds; stop your
   sessions when done). Open each one by its link, `xolace://dev/<feature>/<state>`

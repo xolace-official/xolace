@@ -15,10 +15,19 @@
 Tiers beyond "Changed only" and "Unit" land with Phase 1E/2/3; until a command
 exists, say in the PR that the tier was not run.
 
+## Commands
+
+| When | Run |
+|---|---|
+| Iterating | `bun run check:changed` (below). `--base <ref>` to compare elsewhere, `--list` to dry-run |
+| One test file | `bunx vitest run <file>` inside the package, or `bunx turbo run test -F <pkg> -- <file>`; root scripts: `bun test scripts/` |
+| Before a PR | `bunx turbo run check-types lint test`, `bun run check` and `bun run knip` (unused files, exports and dependencies; mobile only for now) |
+
 ## How `check:changed` decides
 
-- Base: merge-base of `HEAD` with `origin/dev` (else `dev`, else `main`;
-  `--base <ref>` to override). Files = committed since base + staged + unstaged
+- Base: merge-base of `HEAD` with the ref in `.xolace/base` (written by
+  `setup:worktree --base`), else `origin/dev` (else `dev`, else `main`);
+  `--base <ref>` overrides. Files = committed since base + staged + unstaged
   + untracked.
 - Inert (no typecheck, no tests): `*.md`, `.agents/**`, root `docs/**`.
 - Typecheck widens to dependents (`--filter=...<pkg>`): a backend change typechecks
@@ -38,7 +47,8 @@ exists, say in the PR that the tier was not run.
 
 - Bug fix: write the test that fails first, then fix. That test is the proof.
 - Before writing a component in isolation, list the ways it can fail; test those.
-- Test behavior through public interfaces, not internals. No `.only`/`.skip` committed.
+- Test behavior through public interfaces, not internals. Test code style:
+  `CODING_STANDARDS.md`, "Tests".
 - Convex: `convex-test` with `t.withIdentity(...)` for auth paths; never hit a cloud
   deployment from unit tests.
 - Mobile E2E (`docs/testing/mobile-e2e.md`): select by `testID`; add one rather than
@@ -49,6 +59,10 @@ exists, say in the PR that the tier was not run.
 
 ## Proof in PRs
 
-Pick the evidence before reproducing: visual → before/after screenshots; timing or
-animation → recording; logic → failing-then-passing test. State what the simulator
-can't prove (microphone/voice, purchases, push, native auth sheets).
+Pick the evidence before reproducing a bug: visual → before/after screenshots; timing
+or animation → a recording; logic → a test that fails before the fix and passes after.
+State what the simulator can't prove (microphone/voice, purchases, push, native auth
+sheets).
+
+On a simulator, drive the app with the argent MCP tools and sign in as
+`apps/mobile/AGENTS.md` "Signing in as an agent" says, never with a person's account.
