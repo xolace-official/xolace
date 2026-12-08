@@ -7,7 +7,7 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
-import { Flux } from "@/components/shared/flux";
+import { FluxFace } from "@/components/shared/flux-face";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
@@ -134,7 +134,7 @@ export function CheckInHead() {
 				className="absolute top-21 left-[22px]"
 				style={[{ transformOrigin: "0% 0%" }, flux]}
 			>
-				<Flux breathe height={H.fluxH} pose="whisper" width={H.fluxW} />
+				<FluxFace face="lean" height={H.fluxH} width={H.fluxW} />
 			</Animated.View>
 			<View
 				className="mr-5.5"
