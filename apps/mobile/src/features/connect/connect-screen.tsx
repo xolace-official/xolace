@@ -79,6 +79,7 @@ export function ConnectScreen({ letters = null }: { letters?: ReactNode }) {
 				</View>
 			</View>
 			<View className="flex-1">
+				{/* One list per segment: a list emptied of its chats kept a row's height above the roster. */}
 				<ChatsList
 					actions={actions}
 					bottom={BOTTOM}
@@ -114,6 +115,7 @@ export function ConnectScreen({ letters = null }: { letters?: ReactNode }) {
 							) : null}
 						</>
 					}
+					key={state.segment}
 					rows={chats && ready ? ready.rows : []}
 					top={EDGE_FADE}
 				/>
