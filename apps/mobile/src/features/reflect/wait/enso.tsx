@@ -11,6 +11,7 @@ import {
 import { useDerivedValue } from "react-native-reanimated";
 import { FaceDrawing } from "@/components/xolace-face/face-drawing";
 import type { FaceHandle } from "@/components/xolace-face/use-face";
+import { useVolumePicture } from "@/components/xolace-face/volume/use-volume-picture";
 import { useTokenColor } from "@/lib/use-token-color";
 import { buildEnso, ensoGuide } from "./enso-art";
 import { EnsoPaper } from "./enso-paper";
@@ -30,7 +31,7 @@ type Props = {
 	reduced: boolean;
 	low: boolean;
 	late: boolean;
-	face?: FaceHandle | null;
+	face: FaceHandle;
 	faceSize: number;
 	follow: boolean;
 	bleedOnce?: { delayMs: number; ms: number };
@@ -49,7 +50,7 @@ export function Enso({
 	reduced,
 	low,
 	late,
-	face = null,
+	face,
 	faceSize,
 	follow,
 	bleedOnce,
@@ -70,6 +71,13 @@ export function Enso({
 		mode,
 		reduced,
 		running,
+	});
+
+	// Made here, outside the canvas: the canvas's children can't read React context.
+	const facePicture = useVolumePicture({
+		face,
+		palette: late ? "ember" : undefined,
+		size: faceSize,
 	});
 
 	const inkColor = rgbOf(ink);
@@ -129,15 +137,11 @@ export function Enso({
 						<Shader source={inkEffect} uniforms={uniforms} />
 					</Vertices>
 				) : null}
-				{face ? (
-					<FaceDrawing
-						face={face}
-						palette={late ? "ember" : undefined}
-						size={faceSize}
-						x={centre - faceSize / 2}
-						y={centre - faceSize / 2}
-					/>
-				) : null}
+				<FaceDrawing
+					picture={facePicture}
+					x={centre - faceSize / 2}
+					y={centre - faceSize / 2}
+				/>
 			</Group>
 		</Canvas>
 	);

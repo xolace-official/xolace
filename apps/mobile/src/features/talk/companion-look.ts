@@ -1,7 +1,7 @@
 import type { TalkLook } from "@xolace/backend/convex/lib/voices";
-import type { BodyName } from "@/components/xolace-face/bodies";
 import type { EyeStyle } from "@/components/xolace-face/face-geo";
 import type { PaletteName } from "@/components/xolace-face/face-palette";
+import type { BodyName } from "@/components/xolace-face/volume/companions";
 import { TALK_LOOKS } from "@/lib/talk/talk-looks";
 
 type Look = {
@@ -14,7 +14,7 @@ type Look = {
 
 export const LOOKS: Record<TalkLook, Look> = {
 	chalk: {
-		body: "square",
+		body: "flame",
 		eyes: "round",
 		glow: "foreground",
 		label: "Chalk",
@@ -28,28 +28,28 @@ export const LOOKS: Record<TalkLook, Look> = {
 		palette: "dusk",
 	},
 	ember: {
-		body: "flame",
+		body: "lantern",
 		eyes: "sparkle",
 		glow: "talk-glow-marigold",
 		label: "Marigold",
 		palette: "ember",
 	},
 	moss: {
-		body: "orb",
+		body: "sprout",
 		eyes: "sleepy",
 		glow: "talk-glow-moss",
 		label: "Moss",
 		palette: "moss",
 	},
 	theme: {
-		body: "orb",
+		body: "flame",
 		eyes: "round",
 		glow: "accent",
 		label: "Theme",
 		palette: "theme",
 	},
 	tide: {
-		body: "drop",
+		body: "teacup",
 		eyes: "round",
 		glow: "talk-glow-tide",
 		label: "Tide",

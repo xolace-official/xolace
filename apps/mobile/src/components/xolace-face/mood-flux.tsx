@@ -13,6 +13,7 @@ import Animated, {
 import type { PaletteName } from "@/components/xolace-face/face-palette";
 import { MOOD_POSES, type Mood } from "@/components/xolace-face/pose";
 import { useFace } from "@/components/xolace-face/use-face";
+import type { Act } from "@/components/xolace-face/volume/acts";
 import { XolaceFace } from "@/components/xolace-face/xolace-face";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 
@@ -31,6 +32,15 @@ const DOTS = [
 	{ r: 0.035, x: 0.95, y: 0.05 },
 ] as const;
 export const SAY_MS_PER_CHAR = 38;
+// Eyes only, so talking shows as the body's speaking bob, not a mouth.
+const MOOD_ACTS: Record<Mood, Act> = {
+	happy: "rest",
+	idle: "rest",
+	listening: "listening",
+	talking: "speaking",
+	thinking: "thinking",
+	warm: "rest",
+};
 
 type Props = { mood: Mood; palette?: PaletteName; size: number };
 
@@ -63,7 +73,12 @@ export function MoodFlux({ mood, palette, size }: Props) {
 						reduced={reduced}
 					/>
 				))}
-			<XolaceFace face={face} palette={palette} size={size} />
+			<XolaceFace
+				act={MOOD_ACTS[mood]}
+				face={face}
+				palette={palette}
+				size={size}
+			/>
 			{mood === "thinking" &&
 				DOTS.map((dot, i) => (
 					<ThoughtDot

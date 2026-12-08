@@ -75,7 +75,7 @@ function roundStack(s: StackSlices): StackSlices {
 }
 
 /** Run the engine for one body (both face modes). Slow: a script and a test call it. */
-export function buildBody(body: BodyName): BuiltVolume {
+function buildBody(body: BodyName): BuiltVolume {
 	const def = definitionOf(body, "eyes");
 	const vol = buildVolume(def, 1, analyzeBody(def.body.path));
 	const d: string[] = [];
