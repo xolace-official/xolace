@@ -151,7 +151,7 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `REVENUECAT_PACKS_WEBHOOK_AUTH` | Authorizes the credit pack webhook (`/webhooks/revenuecat-packs`, #968) | New random value, set as that integration's Authorization header |
 | `REVENUECAT_SECRET_KEY` | v2 secret key (`customer_information:purchases:read`, `project_configuration:products:read`, and for gifted Plus months `customer_information:customers:read_write` and `project_configuration:entitlements:read`): verifies a pack purchase before granting it, grants a claimed Plus month (#1028), and revokes a refunded one (#1031) | The project's v2 secret key |
 | `REVENUECAT_PROJECT_ID` | The RevenueCat project that key belongs to | The project id |
-| `REVENUECAT_PACKS_ALLOW_SANDBOX` | `true` grants sandbox and Test Store pack purchases | `true` on staging and dev; never set on prod |
+| `REVENUECAT_ALLOW_TEST_STORE` | `true` grants RevenueCat Test Store purchases of packs and gifts. App Store and Play sandbox purchases are granted everywhere without it, so TestFlight and App Review work against prod. Replaces `REVENUECAT_PACKS_ALLOW_SANDBOX`, which nothing reads | `true` on staging and dev; never set on prod |
 | `GIFT_LOOKUP_SECRET` | Bearer secret the website's gift page sends to `POST /gifts/lookup` (#1037). Unset rejects every lookup | New random value; the website deployment pointed at staging must send the same |
 | `R2_ACCESS_KEY_ID` | Cloudflare R2 (audio tracks) | Dev bucket OK |
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 | Dev bucket OK |

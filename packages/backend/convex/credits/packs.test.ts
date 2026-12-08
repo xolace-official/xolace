@@ -168,7 +168,7 @@ describe("the pack webhook (#968)", () => {
 		expect((await postPack(user, event(user, "evt_1"), "")).status).toBe(401);
 	});
 
-	it("drops sandbox and Test Store purchases unless the flag allows them", async () => {
+	it("grants App Store sandbox purchases, and Test Store ones only where the flag allows them", async () => {
 		const user = await asNewUser();
 		rc.buy(user.profileId, {
 			environment: "sandbox",
@@ -197,16 +197,15 @@ describe("the pack webhook (#968)", () => {
 				transactionId: "txn_2",
 			});
 
-		// Prod: neither flag set.
+		// Prod: no flag. TestFlight and App Review buy in the sandbox.
 		expect((await postPack(user, sandbox("evt_1"))).status).toBe(200);
 		expect((await postPack(user, testStore("evt_2"))).status).toBe(200);
-		expect(await purchased(user)).toBe(0);
-		expect(rc.asked).toHaveLength(0);
+		expect(await purchased(user)).toBe(240);
+		expect(rc.asked).toHaveLength(1);
 
 		// Staging and dev.
-		vi.stubEnv("REVENUECAT_PACKS_ALLOW_SANDBOX", "true");
-		await postPack(user, sandbox("evt_3"));
-		await postPack(user, testStore("evt_4"));
+		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "true");
+		await postPack(user, testStore("evt_3"));
 		expect(await purchased(user)).toBe(480);
 	});
 
@@ -323,17 +322,22 @@ describe("the claim after a purchase (#968)", () => {
 		expect(await purchased(other)).toBe(0);
 	});
 
-	it("follows the sandbox rule too", async () => {
+	it("follows the Test Store rule too", async () => {
 		const user = await asNewUser();
 		rc.buy(user.profileId, {
 			environment: "sandbox",
 			productId: PACK,
 			transactionId: "txn_1",
 		});
-		expect(await user.t.action(api.credits.packs.claim, {})).toEqual({
-			credits: 0,
+		rc.buy(user.profileId, {
+			productId: PACK,
+			store: "test_store",
+			transactionId: "txn_2",
 		});
-		vi.stubEnv("REVENUECAT_PACKS_ALLOW_SANDBOX", "true");
+		expect(await user.t.action(api.credits.packs.claim, {})).toEqual({
+			credits: 240,
+		});
+		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "true");
 		expect(await user.t.action(api.credits.packs.claim, {})).toEqual({
 			credits: 240,
 		});

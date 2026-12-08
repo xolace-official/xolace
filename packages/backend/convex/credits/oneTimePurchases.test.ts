@@ -105,9 +105,9 @@ describe("a second product family through the webhook (#1023)", () => {
 		);
 	});
 
-	it("drops a sandbox purchase unless the flag allows it", async () => {
-		// Off for the first delivery, whatever the runner's environment says.
-		vi.stubEnv("REVENUECAT_PACKS_ALLOW_SANDBOX", "false");
+	it("takes an App Store sandbox purchase with no flag set", async () => {
+		// Prod: off, whatever the runner's environment says.
+		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "false");
 		const user = await asNewUser();
 		rc.buy(user.profileId, {
 			environment: "sandbox",
@@ -122,11 +122,35 @@ describe("a second product family through the webhook (#1023)", () => {
 			transactionId: "txn_1",
 		});
 		expect(await user.root.action(webhook, { body })).toBe("done");
+		expect(await user.root.query(recordedFor, { transactionId: "txn_1" })).toBe(
+			user.profileId
+		);
+	});
+
+	it("drops a Test Store purchase unless the flag allows it", async () => {
+		// Off for the first delivery, whatever the runner's environment says.
+		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "false");
+		const user = await asNewUser();
+		rc.buy(user.profileId, {
+			environment: "sandbox",
+			productId: THING,
+			store: "test_store",
+			transactionId: "txn_1",
+		});
+		const body = packEvent({
+			appUserId: user.profileId,
+			environment: "SANDBOX",
+			id: "evt_1",
+			productId: THING,
+			store: "TEST_STORE",
+			transactionId: "txn_1",
+		});
+		expect(await user.root.action(webhook, { body })).toBe("done");
 		expect(
 			await user.root.query(recordedFor, { transactionId: "txn_1" })
 		).toBeNull();
 
-		vi.stubEnv("REVENUECAT_PACKS_ALLOW_SANDBOX", "true");
+		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "true");
 		expect(
 			await user.root.action(webhook, {
 				body: { ...body, event: { ...body.event, id: "evt_2" } },
