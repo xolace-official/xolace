@@ -99,7 +99,7 @@ How the engine thinks, so body edits keep working:
   others are rounded slabs (`inflate`, depth capped at 30). Parts are centred on z = 0, so a
   small part inside the body is hidden by it (that's why the beak is painted on the face
   plane, not drawn as a part). Eyes sit on the highest part under the eye centres.
-- Check a new or edited outline with `validateDefinition` and look at the winding of every
+- Check a new or edited outline with `validateAvatar` and look at the winding of every
   subpath; a mirrored outline comes out wound the wrong way unless it's reversed.
 
 Measured on the iPhone 17 Pro simulator: 60 fps, about 1–2 ms of JS a frame, with eight
@@ -119,7 +119,7 @@ long sessions (memory).
 - `XolaceFace` (and `Flux` in `src/components/shared/flux.tsx`, `mood-flux.tsx`) draw the
   volume body. Keep their props and the poses (`pose.ts`) so call sites change as little as
   possible; add `face: "eyes" | "full"` (default eyes).
-- Tests (vitest, pure): every body passes `validateDefinition`, part kinds and depths stay
+- Tests (vitest, pure): every body passes `validateAvatar`, part kinds and depths stay
   what we expect, eye centres sit on the host part, the beak sits under the happy arcs, the
   look mapping covers every `TalkLook` id. Files under ~200 lines, no hex (palettes are
   tokens or the listed fixed palettes), the repo's feature/kit rules.
