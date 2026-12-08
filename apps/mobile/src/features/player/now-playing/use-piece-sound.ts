@@ -17,7 +17,12 @@ import {
 	sleepGain,
 	useSleepTimerState,
 } from "@/lib/now-playing/sleep-timer";
-import { listenOf, trackFinished, trackPlayed } from "@/lib/piece-analytics";
+import {
+	type ListenSurface,
+	listenOf,
+	trackFinished,
+	trackPlayed,
+} from "@/lib/piece-analytics";
 import { pieceCoverFile } from "@/lib/piece-cover-file";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PLAYER_COPY } from "../copy";
@@ -107,8 +112,9 @@ export function usePieceSound(
 
 /**
  * The piece's plays and finishes (#1011): from Kindling when opened from
- * its twig. `first_play`: the piece was New when the player first had it,
- * before this play marked it played.
+ * its twig. A finish is from where its play started: the sound outlives an
+ * opening, so the twig may come or go mid-listen. `first_play`: the piece
+ * was New when the player first had it, before this play marked it played.
  */
 function useListenEvents(
 	playback: Parameters<typeof useListenMarks>[0],
@@ -122,23 +128,20 @@ function useListenEvents(
 			wasNew.current = piece.isNew === true;
 		}
 	}, [piece]);
-	const listen = (first: boolean) =>
-		piece
-			? listenOf(
-					piece,
-					stepId ? "kindling" : "player",
-					first && wasNew.current === true
-				)
-			: null;
+	const playedOn = useRef<ListenSurface | null>(null);
+	const surface = (): ListenSurface => (stepId ? "kindling" : "player");
+	const listen = (first: boolean, on: ListenSurface) =>
+		piece ? listenOf(piece, on, first && wasNew.current === true) : null;
 	useListenMarks(playback, {
 		finished: (first) => {
-			const heard = listen(first);
+			const heard = listen(first, playedOn.current ?? surface());
 			if (heard) {
 				trackFinished(posthog, heard);
 			}
 		},
 		played: (first) => {
-			const heard = listen(first);
+			playedOn.current = surface();
+			const heard = listen(first, playedOn.current);
 			if (heard) {
 				trackPlayed(posthog, heard);
 			}
