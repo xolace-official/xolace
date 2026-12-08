@@ -731,6 +731,62 @@ describe("a queued try that died while the server sees Plus (#1029)", () => {
 const sweep = (user: SeededUser) =>
 	user.root.mutation(internal.gifts.plusMonth.sweepWaiting, {});
 
+describe("a queued month whose kept end passed under Plus (#1029)", () => {
+	/** Every try fails, the month waits keeping its end, and they resubscribe past it. */
+	async function failedThenSubscribedPastItsEnd() {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		plusStarts(recipient);
+		await claim(recipient, first);
+		await claim(recipient, second);
+		rc.failGrants(5);
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([]);
+		plusStarts(recipient);
+		const ENDED = MONTH_LATER + 30 * DAY_MS;
+		vi.setSystemTime(ENDED);
+		return { ENDED, first, recipient, second };
+	}
+
+	it("never ran: it starts with a fresh end, ahead of the months behind it", async () => {
+		const { ENDED, first, recipient, second } =
+			await failedThenSubscribedPastItsEnd();
+
+		await plusEnds(recipient);
+		await runGrants(recipient);
+
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: oneMonthAfter(ENDED) }),
+		]);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+
+	it("waits, starting nothing, until RevenueCat can say whether it ran", async () => {
+		const { first, recipient, second } = await failedThenSubscribedPastItsEnd();
+		rc.down(503);
+
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		expect(rc.grantRequests).toHaveLength(5);
+		expect(await plusMonth(recipient, first)).toBe("waiting");
+		expect(await waiting(recipient)).toHaveLength(2);
+
+		rc.down(0);
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		const at = Date.now();
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: oneMonthAfter(at) }),
+		]);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+});
+
 describe("Plus running out with no webhook (#1029)", () => {
 	// RevenueCat's EXPIRATION arrives after the end, when the component
 	// already counts Plus inactive, so the deactivated hook doesn't fire.

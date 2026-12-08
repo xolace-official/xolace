@@ -214,6 +214,26 @@ export function stubRevenueCat() {
 			) {
 				return revoke(id, init.body);
 			}
+			if (kind === "customers" && id && sub === "subscriptions") {
+				// Promotional grants, over or not, as the subscriptions they are.
+				return Response.json({
+					items: grants
+						.filter((g) => g.customer === id)
+						.map((g, i) => ({
+							current_period_ends_at: g.expiresAt,
+							ends_at: g.expiresAt,
+							entitlements: {
+								items: [{ id: g.entitlementId, object: "entitlement" }],
+								object: "list",
+							},
+							id: `sub${i}`,
+							object: "subscription",
+							product_id: null,
+							store: "promotional",
+						})),
+					object: "list",
+				});
+			}
 			if (kind === "entitlements" && !id) {
 				return Response.json({
 					items: [
