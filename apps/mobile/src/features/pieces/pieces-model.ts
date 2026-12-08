@@ -291,24 +291,12 @@ export function draftNotice(result: DraftOutcome): string | null {
 }
 
 /**
- * Whether the composer's thread keeps its newest piece in view. Opened at a
- * piece, it waits for that piece and then stays there through later layout
- * passes, until a new piece joins (`length` past `focusedAt`, the thread's
- * length once it got there) or that piece is gone.
+ * Whether a new piece joined the top of the composer's thread, newest
+ * first, so the thread scrolls up to show it being made: its newest card
+ * was asked for after the newest one before. Not on the first load, nor
+ * when the newest card is cleared or deleted.
  */
-export function followsThreadEnd({
-	focus,
-	focusGone,
-	focusedAt,
-	length,
-}: {
-	focus?: string;
-	focusGone: boolean;
-	focusedAt: number | null;
-	length: number;
-}): boolean {
-	if (!focus || focusGone) {
-		return true;
-	}
-	return focusedAt !== null && length > focusedAt;
-}
+export const newPieceJoined = (
+	before: number | undefined,
+	newest: number | undefined
+): boolean => before !== undefined && newest !== undefined && newest > before;
