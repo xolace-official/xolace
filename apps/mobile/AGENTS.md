@@ -570,7 +570,8 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   `get-build` per platform → OTA to channel `production` if a compatible store build
   exists, else build + submit (TestFlight, Play internal). Started by
   `.github/workflows/release.yml` after the prod Convex deploy; by hand: `bunx eas-cli workflow:run release.yml`
-  here (`-F force_native=true` for new binaries). Agents never run it.
+  here (`-F force_native=true` for new binaries; on a merge, the repo variable
+  `RELEASE_MOBILE_DEFAULT=native` does the same). Agents never run it.
 - `.eas/workflows/preview-update.yml` (manual/CLI only): OTA to channel `preview`
   with the EAS `preview` environment (staging backend). Started by
   `.github/workflows/staging.yml` after the staging Convex deploy, only when the repo
