@@ -4,7 +4,7 @@ import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
-import { canDraft } from "../pieces-model";
+import { DraftButton } from "./draft-button";
 import { SectionCard } from "./section-card";
 import { useSectionsSheet } from "./sections-data";
 import { canAdd, partTimes, type SheetPlan } from "./sections-model";
@@ -21,6 +21,9 @@ export function SheetPlanView({ sheet }: { sheet: SheetPlan }) {
 	const { state, actions } = useSectionsSheet();
 	const fg = useTokenColor("foreground");
 	const times = partTimes(sheet, state.lengthS);
+	const draftLabel = state.drafting
+		? C.draft.drafting
+		: C.sectionsSheet.draftAgain;
 	return (
 		<View className="gap-3">
 			<AppText color="subtle" variant="footnote" weight="semibold">
@@ -67,13 +70,11 @@ export function SheetPlanView({ sheet }: { sheet: SheetPlan }) {
 				</AppText>
 			) : null}
 			<View className="flex-row justify-center gap-6 pt-1">
-				<PressScale
-					// Drafting needs Xolace; the plan's edits don't (#1009).
-					accessibilityHint={
+				<DraftButton
+					hint={
 						state.reach === "reachable" ? undefined : C.offline.needsConnection
 					}
-					disabled={!(canDraft(state) && state.description)}
-					onPress={actions.draft}
+					label={draftLabel}
 					style={
 						state.reach === "reachable"
 							? undefined
@@ -82,9 +83,9 @@ export function SheetPlanView({ sheet }: { sheet: SheetPlan }) {
 					testID="sections-draft-again"
 				>
 					<AppText color="accent" variant="footnote" weight="semibold">
-						{state.drafting ? C.draft.drafting : C.sectionsSheet.draftAgain}
+						{draftLabel}
 					</AppText>
-				</PressScale>
+				</DraftButton>
 				<PressScale
 					disabled={state.drafting}
 					onPress={actions.clear}

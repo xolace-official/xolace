@@ -22,6 +22,22 @@ export const PLAN_SUNG: PlanSections = {
 	styles: ["warm acoustic folk", "gentle", "hopeful", "80 BPM", "G major"],
 };
 
+/** Draft again's "Write new lyrics": the same parts, new lines for the sung ones. */
+export const PLAN_NEW_LINES: PlanSections = {
+	sections: PLAN_SUNG.sections.map((part) =>
+		part.lines
+			? {
+					...part,
+					lines:
+						part.name === "Verse"
+							? "Coffee going cold beside me\nI let the quiet stay"
+							: "Nothing here needs fixing\nI can meet it as it comes",
+				}
+			: part
+	),
+	styles: PLAN_SUNG.styles,
+};
+
 /** The same parts as an instrumental: no lines. */
 export const PLAN_INSTRUMENTAL: PlanSections = {
 	sections: PLAN_SUNG.sections.map(({ lines: _, ...part }) => part),

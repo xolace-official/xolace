@@ -6,6 +6,8 @@ import {
 	dropPart,
 	fromSheet,
 	linesToKeep,
+	lyricsChoices,
+	lyricsForDraft,
 	partTimes,
 	rename,
 	reweigh,
@@ -120,5 +122,50 @@ describe("linesToKeep: the lines a draft lays in (#1001)", () => {
 		expect(linesToKeep(sheet(), { ...sungWords, lyricsOn: false })).toBe(
 			undefined
 		);
+	});
+});
+
+describe("lyricsChoices: what the sheet's draft buttons offer", () => {
+	const sungWords = { ...NO_WORDS, lyrics: "My own line", lyricsOn: true };
+
+	it("one tap for an instrumental, even with lines written", () => {
+		expect(lyricsChoices(null, { ...sungWords, lyricsOn: false })).toEqual([]);
+		expect(lyricsChoices(sheet(), { ...sungWords, lyricsOn: false })).toEqual(
+			[]
+		);
+	});
+
+	it("one tap with Lyrics on and nothing written", () => {
+		expect(lyricsChoices(null, { ...sungWords, lyrics: "  " })).toEqual([]);
+		const bare = setLines(sheet(), keyOf(sheet(), 1), " ");
+		expect(lyricsChoices(bare, sungWords)).toEqual([]);
+	});
+
+	it("keep or new, before a plan, for the composer's lyrics", () => {
+		expect(lyricsChoices(null, sungWords)).toEqual(["keep", "new"]);
+	});
+
+	it("keep or new, under a plan, for its own lines, whatever the lyrics field holds", () => {
+		expect(lyricsChoices(sheet(), { ...sungWords, lyrics: "" })).toEqual([
+			"keep",
+			"new",
+		]);
+	});
+});
+
+describe("lyricsForDraft: the lyrics a sheet draft sends", () => {
+	const sungWords = { ...NO_WORDS, lyrics: "My own line", lyricsOn: true };
+
+	it("the lines to keep, picked or by default", () => {
+		expect(lyricsForDraft(null, sungWords)).toBe("My own line");
+		expect(lyricsForDraft(null, sungWords, "keep")).toBe("My own line");
+		expect(lyricsForDraft(sheet(), sungWords, "keep")).toBe(
+			"Slow rain on the glass"
+		);
+	});
+
+	it("none for new lyrics, so the sung parts get fresh lines", () => {
+		expect(lyricsForDraft(null, sungWords, "new")).toBeUndefined();
+		expect(lyricsForDraft(sheet(), sungWords, "new")).toBeUndefined();
 	});
 });

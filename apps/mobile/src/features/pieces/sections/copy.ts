@@ -21,6 +21,10 @@ export const SECTIONS_SHEET_COPY = {
 	linesPlaceholder: "Lines for this part, or none",
 	lineTooLong: (name: string) =>
 		`A line in ${name} is too long to sing. Split it in two.`,
+	/** The draft buttons' menu, with lines written (the maker's or a draft's). */
+	lyricsChoices: { keep: "Keep the lyrics", new: "Write new lyrics" },
+	/** Android: the draft button opens that menu. */
+	lyricsMenuHint: "Keep the lyrics or write new ones",
 	nameLabel: "Section name",
 	needWords: "Say what you want to hear first.",
 	privacy:

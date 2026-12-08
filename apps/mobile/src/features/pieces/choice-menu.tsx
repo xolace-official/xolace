@@ -8,39 +8,40 @@ import { size as square } from "@expo/ui/jetpack-compose/modifiers";
 import { useState } from "react";
 import { View } from "react-native";
 import { Presets } from "react-native-pulsar";
+import { PressScale } from "@/components/shared/press-scale";
 import { ThemedHost } from "@/components/shared/themed-host";
-import { PIECES_COPY as C } from "../copy";
-import type { DraftTarget } from "../words-model";
-import { Chip, DRAFT_CHIP } from "./chip";
+import { type ChoiceMenuProps, TriggerFace } from "./choice-face";
 
 /**
- * The Draft for me chip with a choice (Lyrics on, a description written):
- * the chip the others are, opening a Material menu of drafting lyrics or
- * polishing the description.
+ * A trigger that opens a menu of choices: on Android the trigger as drawn,
+ * opening a Material menu anchored under it.
  */
-export function DraftMenu({
-	label,
-	disabled,
+export function ChoiceMenu<T extends string>({
 	choices,
 	onPick,
-}: {
-	label: string;
-	disabled: boolean;
-	choices: readonly DraftTarget[];
-	onPick: (what: DraftTarget) => void;
-}) {
+	disabled,
+	label,
+	menuHint,
+	offHint,
+	testID,
+	haptic,
+	children,
+}: ChoiceMenuProps<T>) {
 	const [open, setOpen] = useState(false);
 	return (
 		<View>
-			<Chip
-				accessibilityHint={C.draft.menuHint}
+			<PressScale
+				accessibilityHint={offHint ?? menuHint}
+				accessibilityLabel={label}
+				accessibilityState={{ disabled }}
 				disabled={disabled}
-				icon={DRAFT_CHIP.icon}
-				label={label}
+				haptic={haptic}
 				onPress={() => setOpen(true)}
-				testID={DRAFT_CHIP.testID}
-			/>
-			{/* The menu opens from the chip's corner, under a trigger nobody sees. */}
+				testID={testID}
+			>
+				<TriggerFace>{children}</TriggerFace>
+			</PressScale>
+			{/* The menu opens from the trigger's corner, under an anchor nobody sees. */}
 			<View className="absolute bottom-0 left-0">
 				<ThemedHost matchContents>
 					<DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
@@ -48,17 +49,17 @@ export function DraftMenu({
 							<Box modifiers={[square(1, 1)]} />
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Items>
-							{choices.map((what) => (
+							{choices.map((c) => (
 								<DropdownMenuItem
-									key={what}
+									key={c.id}
 									onClick={() => {
 										Presets.System.selection();
 										setOpen(false);
-										onPick(what);
+										onPick(c.id);
 									}}
 								>
 									<DropdownMenuItem.Text>
-										<Text>{C.draft.choices[what]}</Text>
+										<Text>{c.label}</Text>
 									</DropdownMenuItem.Text>
 								</DropdownMenuItem>
 							))}

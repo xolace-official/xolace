@@ -1,10 +1,11 @@
 import { View } from "react-native";
+import { playSoftPress } from "@/lib/haptics";
+import { ChoiceMenu } from "../choice-menu";
 import { PIECES_COPY as C } from "../copy";
 import { usePiecesScreen } from "../pieces-data";
 import { canDraft, draftChipLabel } from "../pieces-model";
 import { draftChoices } from "../words-model";
-import { Chip, DRAFT_CHIP } from "./chip";
-import { DraftMenu } from "./draft-menu";
+import { Chip, ChipFace, DRAFT_CHIP } from "./chip";
 
 /**
  * Lyrics, Sections (#1001) and Draft for me over the composer's words
@@ -56,12 +57,17 @@ function DraftChip() {
 	const off = !canDraft(state);
 	if (choices.length > 1) {
 		return (
-			<DraftMenu
-				choices={choices}
+			<ChoiceMenu
+				choices={choices.map((id) => ({ id, label: C.draft.choices[id] }))}
 				disabled={off}
+				haptic={playSoftPress}
 				label={label}
+				menuHint={C.draft.menuHint}
 				onPick={(what) => actions.draft(what)}
-			/>
+				testID={DRAFT_CHIP.testID}
+			>
+				<ChipFace disabled={off} icon={DRAFT_CHIP.icon} label={label} />
+			</ChoiceMenu>
 		);
 	}
 	return (

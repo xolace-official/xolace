@@ -29,15 +29,10 @@ const capsule = ({
 	style: disabled ? { opacity: DISABLED_OPACITY } : undefined,
 });
 
-/** What a chip draws, with nothing to press: a native menu's label wears it. */
+/** What a chip draws, with nothing to press: a menu's trigger wears it. */
 export function ChipFace({ label, icon, on, disabled }: Look) {
 	return (
-		<View
-			accessibilityElementsHidden
-			accessible={false}
-			importantForAccessibility="no-hide-descendants"
-			{...capsule({ disabled, on })}
-		>
+		<View {...capsule({ disabled, on })}>
 			<ChipInside icon={icon} label={label} on={on} />
 		</View>
 	);
