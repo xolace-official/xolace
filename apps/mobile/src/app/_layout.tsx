@@ -189,6 +189,12 @@ const AppContent = () => {
 				<Stack.Protected guard={TEST_BUILD}>
 					<Stack.Screen name="e2e-sign-in" options={NO_HEADER} />
 				</Stack.Protected>
+				<Stack.Protected guard={__DEV__}>
+					<Stack.Screen
+						name="proto-flux"
+						options={{ gestureEnabled: false, headerShown: false }}
+					/>
+				</Stack.Protected>
 			</Stack>
 		</>
 	);
