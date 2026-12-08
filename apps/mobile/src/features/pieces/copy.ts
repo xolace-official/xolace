@@ -30,15 +30,17 @@ export const PIECES_COPY = {
 	/** Draft for me (#1000): free, never a generate. */
 	draft: {
 		chip: "Draft for me",
-		/** The chip's menu, with Lyrics on and a description written. */
+		/** The chip's menu, with Lyrics on and lyrics or a description written. */
 		choices: {
 			description: "Polish the description",
+			finishLyrics: "Finish the lyrics",
 			lyrics: "Draft lyrics",
+			newLyrics: "Write new lyrics",
 		},
 		drafting: "Drafting…",
 		draftingLyrics: "Drafting lyrics…",
 		kept: "Couldn't draft that just now. Your words are as you left them.",
-		menuHint: "Draft lyrics or polish the description",
+		menuHint: "Choose what to draft",
 		refused:
 			"I can't write lyrics for these words. Change anything you like and try again.",
 		spent: "That's all the drafts for today. You can draft more tomorrow.",

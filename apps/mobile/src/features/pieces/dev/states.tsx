@@ -176,7 +176,26 @@ export const devStates: readonly DevState[] = [
 				words="Warm acoustic guitar, gentle and hopeful"
 			/>
 		),
-		title: "Composer: Draft for me offers lyrics or polishing the description",
+		title:
+			"Composer: Draft for me with an empty lyrics field offers lyrics or polishing the description",
+	},
+	{
+		id: "composer-draft-choice-lyrics",
+		Screen: () => (
+			<OnComposer
+				lyrics={LYRICS}
+				pieces={MADE}
+				words="Warm acoustic guitar, gentle and hopeful"
+			/>
+		),
+		title:
+			"Composer: Draft for me offers new lyrics, finishing them or polishing the description",
+	},
+	{
+		id: "composer-draft-choice-lyrics-only",
+		Screen: () => <OnComposer lyrics={LYRICS} pieces={MADE} />,
+		title:
+			"Composer: Draft for me offers new lyrics or finishing them, with no description",
 	},
 	{
 		id: "composer-drafting",

@@ -2,9 +2,9 @@ import { View } from "react-native";
 import { playSoftPress } from "@/lib/haptics";
 import { ChoiceMenu } from "../choice-menu";
 import { PIECES_COPY as C } from "../copy";
+import { draftChoices } from "../draft-model";
 import { usePiecesScreen } from "../pieces-data";
 import { canDraft, draftChipLabel } from "../pieces-model";
-import { draftChoices } from "../words-model";
 import { Chip, ChipFace, DRAFT_CHIP } from "./chip";
 
 /**
@@ -46,8 +46,8 @@ export function ComposerChips() {
 }
 
 /**
- * Draft for me: one tap, or with Lyrics on and a description written, a
- * menu of drafting lyrics or polishing the description. Free, but it needs
+ * Draft for me: one tap, or with Lyrics on and lyrics or a description
+ * written, a menu of what to draft (`draftChoices`). Free, but it needs
  * Xolace (#1009): the price line says why it's off.
  */
 function DraftChip() {
@@ -63,7 +63,7 @@ function DraftChip() {
 				haptic={playSoftPress}
 				label={label}
 				menuHint={C.draft.menuHint}
-				onPick={(what) => actions.draft(what)}
+				onPick={(choice) => actions.draft(choice)}
 				testID={DRAFT_CHIP.testID}
 			>
 				<ChipFace disabled={off} icon={DRAFT_CHIP.icon} label={label} />

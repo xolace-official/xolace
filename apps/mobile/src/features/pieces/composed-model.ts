@@ -1,11 +1,7 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionArgs } from "convex/server";
-import {
-	type Drafted,
-	lyricsToSend,
-	type PlanSections,
-	type Words,
-} from "./words-model";
+import type { Drafted } from "./draft-model";
+import { lyricsToSend, type PlanSections, type Words } from "./words-model";
 
 /** What generate's `composed` says (#1011): flags only, never words. */
 export type Composed = NonNullable<

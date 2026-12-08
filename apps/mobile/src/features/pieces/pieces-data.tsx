@@ -4,10 +4,11 @@ import type { FunctionReturnType } from "convex/server";
 import { createContext, type ReactNode, use } from "react";
 import type { Playable } from "@/lib/audio/use-playback";
 import type { Reach } from "@/lib/connection/connection-model";
+import type { DraftChoice } from "./draft-model";
 import type { MenuPlace } from "./menu/use-piece-menu";
 import type { Quote } from "./pieces-model";
 import { usePieces } from "./use-pieces";
-import type { CardWords, DraftTarget, Words } from "./words-model";
+import type { CardWords, Words } from "./words-model";
 
 /** One of the maker's pieces on its way or ready, as `pieces.minePage` sends it. */
 export type Piece = FunctionReturnType<
@@ -76,12 +77,13 @@ export type Pieces = {
 		/** The Lyrics chip (#1000): the length follows it until the maker picks one. */
 		toggleLyrics: (on: boolean) => void;
 		/**
-		 * Draft for me (#1000): `what` when the chip's menu names it (with
-		 * Lyrics on and a description, lyrics or a polished description);
-		 * otherwise lyrics with Lyrics on (and the description with them,
-		 * when there's none yet), else the description.
+		 * Draft for me (#1000): `choice` when the chip's menu names it
+		 * (`draftChoices`: lyrics into an empty lyrics field, new lyrics or
+		 * the written ones finished, a polished description); otherwise
+		 * lyrics with Lyrics on (and the description with them, when there's
+		 * none yet), else the description.
 		 */
-		draft: (what?: DraftTarget) => Promise<void>;
+		draft: (choice?: DraftChoice) => Promise<void>;
 		/**
 		 * "Use these words" (#998), Use this or Edit mine (#999): words,
 		 * lyrics (#1000) and the plan (#1001), back in the composer, asking first if it holds

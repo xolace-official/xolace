@@ -29,6 +29,13 @@ import {
 } from "./composed-model";
 import { restartVisit, visitStarted } from "./composer-visit";
 import { PIECES_COPY as C } from "./copy";
+import {
+	type DraftChoice,
+	draftedField,
+	draftTarget,
+	lyricsForDraft,
+	withDraft,
+} from "./draft-model";
 import { type MenuPlace, usePieceMenu } from "./menu/use-piece-menu";
 import { useUtcMonthNow } from "./month-clock";
 import type { Pieces } from "./pieces-data";
@@ -45,13 +52,10 @@ import { useComposerVisit } from "./use-composer-visit";
 import { patchPieces, usePieceList } from "./use-piece-list";
 import { useServerClock } from "./use-server-clock";
 import {
-	type DraftTarget,
-	draftTarget,
 	lyricsToSend,
 	reuseWords,
 	sectionsToSend,
 	toggleLyrics,
-	withDraft,
 } from "./words-model";
 import {
 	useComposing,
@@ -170,13 +174,13 @@ export function usePieces({
 		setLine(null);
 	};
 
-	// The chip's menu names what to draft (polish the description while
-	// Lyrics is on); a single tap drafts `draftTarget`'s.
-	const draft = async (target?: DraftTarget) => {
+	// The chip's menu names what to draft (new lyrics, the written ones
+	// finished, or the description polished); a single tap drafts `draftTarget`'s.
+	const draft = async (choice?: DraftChoice) => {
 		if (reach !== "reachable") {
 			return;
 		}
-		const what = target ?? draftTarget(words);
+		const what = choice ? draftedField(choice) : draftTarget(words);
 		const description = words.description.trim();
 		trackDraftAsked(posthog, what);
 		setDrafting(true);
@@ -188,7 +192,7 @@ export function usePieces({
 					? await draftLyrics({
 							description,
 							lengthS: words.lengthS,
-							lyrics: lyricsToSend(words),
+							lyrics: lyricsForDraft(words, choice),
 						})
 					: await draftDescription({ description });
 			if (result.outcome === "drafted") {
