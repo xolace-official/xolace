@@ -7,19 +7,9 @@ import {
 	publishPlayback,
 	togglePlayback,
 } from "@/lib/now-playing/now-playing-store";
-import {
-	clearSlept,
-	endOfTrack,
-	setSleepTimer,
-	sleepGain,
-	sleepTimer,
-	tickSleep,
-	useSleepTimerState,
-} from "@/lib/now-playing/sleep-timer";
+import { sleepGain, useSleepTimerState } from "@/lib/now-playing/sleep-timer";
+import { useSleepCountdown } from "./use-sleep-countdown";
 import { useTrackPlayback } from "./use-track-playback";
-
-const TICK_MS = 1000;
-const MS_PER_S = 1000;
 
 export function useNowPlayingAudio(
 	slug: string,
@@ -69,44 +59,5 @@ export function useNowPlayingAudio(
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [p.isLoaded]);
 
-	useEffect(() => {
-		if (p.isPlaying) {
-			clearSlept();
-		}
-	}, [p.isPlaying]);
-
-	const timed = typeof timer.choice === "number";
-	useEffect(() => {
-		if (!(timed && p.isPlaying)) {
-			return;
-		}
-		let last = Date.now();
-		const count = () => {
-			const now = Date.now();
-			const step = tickSleep(sleepTimer(), (now - last) / MS_PER_S);
-			last = now;
-			return step;
-		};
-		const id = setInterval(() => {
-			const { next, pause } = count();
-			setSleepTimer(next);
-			const live = nowPlayingPlayback();
-			if (pause && live.isPlaying) {
-				live.toggle();
-			}
-		}, TICK_MS);
-		return () => {
-			clearInterval(id);
-			const { next, pause } = count();
-			if (!pause) {
-				setSleepTimer(next);
-			}
-		};
-	}, [timed, p.isPlaying]);
-
-	useEffect(() => {
-		if (p.didJustFinish) {
-			setSleepTimer(endOfTrack(sleepTimer()));
-		}
-	}, [p.didJustFinish]);
+	useSleepCountdown(p, nowPlayingPlayback);
 }
