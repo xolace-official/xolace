@@ -1,10 +1,10 @@
-// Flux with volume: a companion body drawn on the UI thread from a volume built once, posed by
-// the face kit (useFace) plus its own resting motion and Talk's states. One clock for every face;
-// a face off screen or under reduced motion records no frames until its pose changes.
-import { Canvas, createPicture, Picture } from "@shopify/react-native-skia";
+// Flux with volume as a Skia picture recorded on the UI thread: a companion body built ahead of
+// time, posed by the face kit (useFace) plus its own resting motion and Talk's states. One clock
+// for every face; a face off screen, still or under reduced motion records no frames until its
+// pose changes. XolaceFace draws it in its own canvas, FaceDrawing inside someone else's.
+import { createPicture } from "@shopify/react-native-skia";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
 import {
 	ReduceMotion,
 	type SharedValue,
@@ -28,7 +28,7 @@ import { lookOf, pathsOf } from "./ui-skia";
 import { lookSpec } from "./volume-look";
 import { volumePose } from "./volume-pose";
 
-type Props = {
+export type VolumeProps = {
 	body?: BodyName;
 	face: FaceHandle;
 	size: number;
@@ -60,7 +60,7 @@ const now = () => {
 	return globalThis.performance?.now?.() ?? Date.now();
 };
 
-export function VolumeFace({
+export function useVolumePicture({
 	act = "rest",
 	body = "flame",
 	eyes = "round",
@@ -70,7 +70,7 @@ export function VolumeFace({
 	size,
 	still = false,
 	stats,
-}: Props) {
+}: VolumeProps) {
 	const reduced = useEffectiveReducedMotion();
 	const onScreen = useIsFocused();
 	const moving = onScreen && !reduced && !still;
@@ -122,7 +122,7 @@ export function VolumeFace({
 	const pose = still ? restPose : face.pose;
 	const hopAmount = still ? rest : face.hopAmount;
 	const nodAmount = still ? rest : face.nodAmount;
-	const picture = useDerivedValue(() => {
+	return useDerivedValue(() => {
 		const start = now();
 		const p = pose.get();
 		const vp = volumePose({
@@ -157,16 +157,4 @@ export function VolumeFace({
 		}
 		return pic;
 	});
-
-	return (
-		<View
-			accessibilityElementsHidden
-			importantForAccessibility="no-hide-descendants"
-			style={{ height: size, width: size }}
-		>
-			<Canvas style={{ height: size, width: size }}>
-				<Picture picture={picture} />
-			</Canvas>
-		</View>
-	);
 }

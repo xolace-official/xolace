@@ -1,9 +1,6 @@
-// PROTOTYPE (proto/flux-volume): xolace://proto-flux, dev clients only. ?bench=1 for the bench.
-import { useLocalSearchParams } from "expo-router";
+// DEV ONLY: xolace://proto-flux, the Flux bench. Registered under __DEV__ in _layout.tsx.
 import { ProtoBench } from "@/components/xolace-face/volume/proto-bench";
-import { ProtoFluxScreen } from "@/components/xolace-face/volume/proto-screen";
 
 export default function ProtoFlux() {
-	const { bench } = useLocalSearchParams<{ bench?: string }>();
-	return bench ? <ProtoBench /> : <ProtoFluxScreen />;
+	return <ProtoBench />;
 }

@@ -29,7 +29,7 @@ type Options = {
 	running: boolean;
 	reduced: boolean;
 	low: boolean;
-	face: FaceHandle | null;
+	face: FaceHandle;
 	follow: boolean;
 	bleedOnce?: { delayMs: number; ms: number };
 	length: number;
@@ -68,7 +68,7 @@ export function useEnsoInk({
 		elapsed.set(elapsed.get() + dt);
 		const p = ENSO.cap * (1 - Math.exp(-elapsed.get() / ENSO.tau));
 		head.set(p * length);
-		if (face && follow) {
+		if (follow) {
 			const a = (ENSO.startDeg + p * ENSO.sweepDeg) * DEG;
 			face.lookNow(Math.cos(a), Math.sin(a));
 		}
@@ -134,7 +134,7 @@ export function useEnsoInk({
 			return;
 		}
 		cancelAnimation(head);
-		if (face && follow) {
+		if (follow) {
 			face.look(0, 0);
 		}
 		if (reduced) {
