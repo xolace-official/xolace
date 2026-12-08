@@ -24,7 +24,13 @@
       // Component kits whose barrels export a full API (props types, hooks)
       // ahead of the app using all of it. Unused files there still count.
       "ignoreIssues": {
-        "src/components/ui/**": ["exports", "types"]
+        "src/components/ui/**": ["exports", "types"],
+        // Vendored open-bot-avatar (MIT): kept whole so it can be updated from upstream.
+        "src/components/xolace-face/volume/engine/**": [
+          "files",
+          "exports",
+          "types"
+        ]
       },
       // Installed globally, not a devDependency (its optional deps pull in
       // Electron and node-pty): docs/testing/mobile-e2e.md.

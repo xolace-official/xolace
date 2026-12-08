@@ -63,9 +63,17 @@ jobs:
       #   input. Remove this once picomatch ships a fix past 4.0.7: override
       #   the 4.x copy to it in the root package.json, and check whether the
       #   2.x copies still trip the audit (micromatch and jest-util need ^2).
+      # - GHSA-37g9-w4hg-h9qr ws >=8.0.0 <8.23.0: memory exhaustion when a peer
+      #   floods pings and ws queues a pong for each. Fixed in 8.23.0, but
+      #   convex pins ws to exactly 8.21.0 (still so in convex 1.51.1), and an
+      #   override would also move metro's and react-native's ws 7 to 8. Our
+      #   ws 8 is only the Convex client's socket, which talks to Convex's own
+      #   servers, never to an untrusted peer. Remove this once convex depends
+      #   on ws 8.23.0 or later.
       - run: >-
           bun audit --audit-level=high
           --ignore=GHSA-vfj7-8cjw-p6xm
           --ignore=GHSA-86w9-cpqp-85rv
           --ignore=GHSA-mrhx-c7xc-m3w5
           --ignore=GHSA-fc5q-39xc-vjpf
+          --ignore=GHSA-37g9-w4hg-h9qr
