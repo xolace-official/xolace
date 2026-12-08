@@ -199,7 +199,10 @@ export const preview = mutation({
 			claimed: found.claimed,
 			gift: viewOf(found.gift),
 			ok: true as const,
-			...(isStarting(found.gift) && { starting: true as const }),
+			// A try long overdue never answered: not starting, so the sheet
+			// offers the claim that starts it again.
+			...(isStarting(found.gift) &&
+				!needsStart(found.gift, Date.now()) && { starting: true as const }),
 			...(found.waits && { waiting: true as const }),
 		};
 	},

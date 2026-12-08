@@ -795,3 +795,55 @@ describe("one month (#1028)", () => {
 		expect(oneMonthAfter(Date.UTC(2028, 0, 31))).toBe(Date.UTC(2028, 1, 29));
 	});
 });
+
+describe("a free user's try that died (#1028)", () => {
+	it("the sweep starts it again with the same end, without another claim", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		await claim(recipient, code);
+		await killScheduled(recipient);
+
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: MONTH_LATER }),
+		]);
+		expect(await plusMonth(recipient, code)).toBe("started");
+		expect(await claimedByGiver(giver)).toBe(true);
+	});
+
+	it("the sweep stops it once its end has passed, so the queue moves on", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const held = await buyGift(giver, "txn_1");
+		const queued = await buyGift(giver, "txn_2");
+		await claim(recipient, held);
+		await killScheduled(recipient);
+		// Claimed behind the held month: it waits.
+		expect(await claim(recipient, queued)).toMatchObject({ waiting: true });
+
+		vi.setSystemTime(MONTH_LATER + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(await plusMonth(recipient, held)).toBe("not_started");
+		expect(rc.grants).toEqual([
+			expect.objectContaining({
+				expiresAt: oneMonthAfter(MONTH_LATER + HOUR_MS),
+			}),
+		]);
+		expect(await plusMonth(recipient, queued)).toBe("started");
+	});
+
+	it("the sheet offers the claim again once the try is overdue", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		await claim(recipient, code);
+		await killScheduled(recipient);
+		expect(await preview(recipient, code)).toMatchObject({ starting: true });
+
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		const again = await preview(recipient, code);
+		expect(again).toMatchObject({ claimed: false, ok: true });
+		expect(again).not.toHaveProperty("starting");
+	});
+});
