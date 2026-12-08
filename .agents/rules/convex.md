@@ -21,6 +21,8 @@ against prod or staging.
 
 ## Functions
 
+- Read `convex/_generated/ai/guidelines.md` when present: it overrides training data
+  on Convex APIs.
 - Object syntax with validators on every `args` **and** `returns`
   (`returns: v.null()` when nothing comes back).
 - `query` / `mutation` / `action` only for what clients call; everything else is
@@ -48,8 +50,8 @@ against prod or staging.
 
 - Users are keyed by `identity.tokenIdentifier` (`iss|sub`, `by_token` index). Every
   client must present Clerk-issued tokens or the same person becomes a new user.
-- Resolve the caller with the shared helper (`requireAuth()` in `convex/lib/auth.ts`),
-  never by trusting a `userId` argument. Check ownership on every document you read or
+- Resolve the caller with the shared helpers in `convex/lib/auth.ts` (`requireAuth()`,
+  `requireSessionOwnership()`), never by trusting a `userId` argument. Check ownership on every document you read or
   write on a user's behalf.
 - Admin: functions in `convex/admin/*` only, built with `adminQuery` /
   `adminMutation` / `adminAction` (they check the `role` claim and throw). Only
@@ -60,24 +62,29 @@ against prod or staging.
 
 - Clients import only `@xolace/backend/api`, `@xolace/backend/dataModel` and
   `@xolace/backend/shared` (`convex/lib/shared.ts`: shared limits, error codes and
-  pure helpers; no runtime imports, no env). Put a value both sides need there,
-  not in a client copy.
+  pure helpers; no runtime imports, no env, which `lib/shared.test.ts` enforces).
+  Put a value both sides need there, not in a client copy. A shipped binary keeps
+  the value it was built with, so changing one is a store-gap change: say in the PR
+  which way it may move.
 - `@xolace/backend/convex/*` is a temporary bridge for the mobile move; only
   `_generated` and the client-safe modules listed in
   `apps/mobile/src/features/backend-imports.ts`. Never `"use node"` files,
   `process.env`, `ai/providers`, `jobs` or `lib/elevenLabsVoices.ts`, directly or
-  through a runtime import. Type imports are fine: Metro drops them.
+  through a runtime import; mobile's import-graph test fails on either. Type imports
+  are fine: Metro drops them.
 - A refusal the client reacts to is a `ConvexError({ code, message })` with a code
   from `ERROR_CODES`. A plain `Error` reaches a production client as "Server Error".
+  Keep the old text in `message` for clients that still match on it.
   One exception: a refusal that must keep a rate-limit try it counted (a wrong
   guess at a gift code, `gifts/claim.ts`) is returned as `{ ok: false, code }`,
   since a throw rolls the count back.
 
 ## AI
 
-All model calls live under `convex/ai/`. Features take the session's Understanding and
-Memory as input instead of calling a model to re-derive them. Changes under
-`convex/ai/**` trigger the live eval gates in CI.
+All model calls live under `convex/ai/`. Features take the session's Understanding
+(`internal.understanding.getUnderstanding`) and Memory as input instead of calling a
+model to re-derive them; a new model call needs genuinely new signal (a new modality
+or artifact type). Changes under `convex/ai/**` trigger the live eval gates in CI.
 
 ## Tests
 

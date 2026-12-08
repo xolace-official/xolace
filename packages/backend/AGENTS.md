@@ -2,8 +2,8 @@
 
 The single Convex backend for every client: schema, queries/mutations/actions, crons,
 HTTP routes, Clerk auth config. Its generated API is **the contract** that shipped
-mobile binaries, web, admin, desktop and the CLI all call. The real backend moves in
-from `xolace_app/convex` in Phase 2. Full rules: `.agents/rules/convex.md`.
+mobile binaries, web, admin, desktop and the CLI all call. How to write functions,
+read data, check auth and what clients may import: `.agents/rules/convex.md`.
 
 ## Commands
 
@@ -16,12 +16,10 @@ from `xolace_app/convex` in Phase 2. Full rules: `.agents/rules/convex.md`.
 - Tests: `bun run test` here. Live evals spend Anthropic credits and run only on
   request: `bun run test:evals` (or `:intensity` / `:talk` / `:letters`), with
   `ANTHROPIC_API_KEY` set.
-- Never: `convex deploy`, `convex dev` against a shared/prod deployment,
-  `convex env set` on prod. Only the release pipeline deploys Convex (below).
 
 ## Deploy topology
 
-- **Only CI deploys Convex**, and agents never run either deploy:
+- **Only CI deploys Convex**:
   - push to `dev` → `.github/workflows/staging.yml` → **staging** (the Production
     deployment of the separate `xolace-staging` project), then an opt-in EAS OTA to
     the `preview` channel. Vercel Previews deploy on their own.
@@ -45,16 +43,11 @@ from `xolace_app/convex` in Phase 2. Full rules: `.agents/rules/convex.md`.
 
 ## Public surface
 
-- `@xolace/backend/api` (`convex/_generated/api`) and `@xolace/backend/dataModel`.
-- `@xolace/backend/shared` (`convex/lib/shared.ts`): the limits, error codes and
-  small pure helpers a client must agree with the server on. It has no runtime
-  imports and reads no env (`lib/shared.test.ts` enforces this and snapshots the
-  values). The owning server module imports from it and keeps its old name as an
-  alias. A shipped binary keeps the value it was built with, so changing one is a
-  store-gap change: say in the PR which way it may move.
-- Refusals a client reacts to throw `ConvexError({ code, message })` with a code
-  from `ERROR_CODES`; production replaces a plain `Error`'s message with
-  "Server Error". Keep the old text in `message` for clients that still match on it.
+What clients may import, and how a refusal reaches them: `.agents/rules/convex.md`,
+"Client imports". Beyond that:
+
+- A value moved into `convex/lib/shared.ts` stays importable from its owning server
+  module under its old name, as an alias; `lib/shared.test.ts` snapshots the values.
 - The marketing site reads server-side, with no one signed in, through routes in
   `http.ts` that call an internal function whose `returns` validator is the
   allow-list (`library/preview.ts`, `gifts/lookup.ts`). A lookup by a secret (a gift
@@ -63,31 +56,11 @@ from `xolace_app/convex` in Phase 2. Full rules: `.agents/rules/convex.md`.
   HMAC of the address the site passes on (never the address), with a shared backstop
   behind it. Every try counts, right or wrong, before reading; every miss answers
   alike.
-- Temporary `@xolace/backend/convex/*` for the mobile move: `_generated` plus the
-  client-safe modules listed in `apps/mobile/src/features/backend-imports.ts`. The
-  mobile import-graph test fails on any other value import, and on any listed
-  module that reaches server-only code at runtime (`"use node"`, `process.env`,
-  `ai/providers`, `jobs`, the ElevenLabs ids in `lib/elevenLabsVoices.ts`).
-
-## Rules
-
-- Domain folders (`convex/<feature>/`), tests beside the code.
-- Validators on all `args` and `returns`; `internal*` unless a client calls it.
-- `.withIndex()`, never `.filter()` over a table.
-- Auth through `requireAuth()` / `requireSessionOwnership()` (`convex/lib/auth.ts`).
-- Admin functions only in `convex/admin/*` via `adminQuery` / `adminMutation` /
-  `adminAction`.
-- **All model calls live under `convex/ai/`.** No feature calls an LLM to re-derive
-  what the session's Understanding already holds (read it via
-  `internal.understanding.getUnderstanding`). A new model call needs genuinely new
-  signal (a new modality or artifact type).
-- Read `convex/_generated/ai/guidelines.md` when present; it overrides training data
-  on Convex APIs.
 
 ## Store-gap rule (backward compatibility)
 
 The backend deploys before app-store review clears, so the *old* app runs against the
-*new* backend for days. The schema must always match existing data.
+*new* backend for days or weeks. Every change is additive.
 
 - Safe: new tables, new functions, new optional args, making an arg optional,
   widening an arg to a union that still accepts the old type.
@@ -97,9 +70,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 - Never delete a function, field or arg the minimum supported app may call. Mark it:
   JSDoc `@deprecated` plus
   `// DEPRECATED(remove-after: app >= X.Y.Z): <reason + replacement>`, and add a line
-  to `packages/backend/DEPRECATIONS.md` (moved from `xolace_app/docs/deprecations.md`
-  in Phase 2). Read that ledger before removing anything. Delete only once the minimum
-  supported store version no longer references it.
+  to `packages/backend/DEPRECATIONS.md`. Read that ledger before removing anything.
+  Delete only once the minimum supported store version no longer references it.
 
 ## Gotchas
 
