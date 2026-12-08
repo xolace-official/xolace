@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/react-native";
-import { api } from "@xolace/backend/convex/_generated/api";
-import type { Id } from "@xolace/backend/convex/_generated/dataModel";
+import { api } from "@xolace/backend/api";
+import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
 import { trackGiftOffer } from "@/lib/gift-analytics";
