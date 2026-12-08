@@ -12,7 +12,11 @@ import {
 	publishPiecePlayback,
 	takePieceResume,
 } from "@/lib/now-playing/piece-now-playing";
-import { sleepGain, useSleepTimerState } from "@/lib/now-playing/sleep-timer";
+import {
+	resetSleepTimer,
+	sleepGain,
+	useSleepTimerState,
+} from "@/lib/now-playing/sleep-timer";
 import { listenOf, trackFinished, trackPlayed } from "@/lib/piece-analytics";
 import { pieceCoverFile } from "@/lib/piece-cover-file";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -62,9 +66,11 @@ export function usePieceSound(
 	useTendOnFinish(p, stepId);
 	useListenEvents(p, piece, stepId);
 
+	// The timer was the piece's: it goes with it, as when it's dismissed.
 	useEffect(() => {
 		if (piece === null) {
 			clearNowPlayingPiece();
+			resetSleepTimer();
 		}
 	}, [piece]);
 
