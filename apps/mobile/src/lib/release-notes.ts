@@ -19,15 +19,25 @@ const RELEASES: readonly [Release, ...Release[]] = [
 		date: "December 2026",
 		highlights: [
 			{
-				body: "Add Xolace to your home screen, or your lock screen on iPhone. It shows one thing at a glance, like your streak, a check-in waiting or a letter that came, with Flux in the corner and one tap straight in. Find it in Settings, under Widget.",
-				icon: { android: "widgets", ios: "square.grid.2x2.fill" },
-				title: "Xolace, one glance away",
+				body: "Tell Xolace what you'd like to hear, and it makes a piece of music just for you. Write your own lyrics or let Xolace draft them, shape it in sections, and follow the words as it plays. Only you hear your pieces. Find them in the new Make tab.",
+				icon: { android: "music_note", ios: "music.note" },
+				title: "Music made for you",
 				tone: "ember",
 			},
 			{
-				body: "On iPhone, choose what your widget always shows, like your streak, your sparks or today's quote, and what a tap opens. Xolace+ members also get a large widget with your week.",
-				icon: { android: "tune", ios: "slider.horizontal.3" },
-				title: "Make it yours",
+				body: "Talking things through is no longer just for Xolace+. Everyone gets credits each month for talks and pieces, and you can top up any time. Xolace+ members get 1,800 credits a month. See yours in Settings, under Plus & credits.",
+				icon: { android: "graphic_eq", ios: "waveform" },
+				title: "Talk, now for everyone",
+			},
+			{
+				body: "Give someone credits or a month of Xolace+, with your name and a short note if you like. They open it from a link or a code. Find it in Settings, under Give a gift.",
+				icon: { android: "redeem", ios: "gift.fill" },
+				title: "Give a gift",
+			},
+			{
+				body: "Add Xolace to your home screen, or your lock screen on iPhone. It shows one thing at a glance, like your streak, a check-in waiting or a letter that came, with one tap straight in. On iPhone, choose what it always shows. Find it in Settings, under Widget.",
+				icon: { android: "widgets", ios: "square.grid.2x2.fill" },
+				title: "Xolace, one glance away",
 			},
 			{
 				body: "Xolace now tells you when you're offline or it can't be reached, instead of loading forever. Help is still there: Need help now? opens crisis resources even without a connection.",
@@ -35,9 +45,9 @@ const RELEASES: readonly [Release, ...Release[]] = [
 				title: "Clear when you're offline",
 			},
 			{
-				body: "Your personal daily quote now shows its first words in the notification, so you can read it at a glance. Plus two new badges for using your widget.",
-				icon: { android: "format_quote", ios: "quote.bubble.fill" },
-				title: "Your quote, at a glance",
+				body: "Your personal daily quote shows its first words in the notification. Swipe a chat in Connect to reveal Archive, then tap to archive it. Plus two new badges for using your widget.",
+				icon: { android: "auto_fix_high", ios: "wand.and.stars" },
+				title: "And a few more things",
 			},
 		],
 		id: "1.18.0",
