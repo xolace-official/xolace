@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { BackButton } from "@/components/shared/back-button";
 import { CtaButton } from "@/components/shared/cta-button";
-import { Flux } from "@/components/shared/flux";
+import { FluxFace } from "@/components/shared/flux-face";
 import type { IconName } from "@/components/shared/icon";
 import { useBridgeScreen } from "@/features/care/bridge/bridge-data";
 import { recipientOf } from "@/features/care/bridge/bridge-model";
@@ -41,11 +41,10 @@ export function DraftStep() {
 				/>
 				{draft.shared ? <DonePill onPress={actions.complete} /> : null}
 				{draft.shared || loading ? null : (
-					<Flux
-						breathe
+					<FluxFace
+						face="aside"
 						height={FLUX_H}
 						label={COPY.draft.mascot}
-						pose="bundle"
 						width={FLUX_W}
 					/>
 				)}
