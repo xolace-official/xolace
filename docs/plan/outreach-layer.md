@@ -8,7 +8,7 @@
 >
 > **Ready to cut into build issues.** The last section, "Build slices", suggests how.
 
-Domain terms (root `AGENTS.md` → Glossary): **outreach** (and its **intent**),
+Domain terms (root `GLOSSARY.md`): **outreach** (and its **intent**),
 **channel** (a user **links** one), **delivery**, **follow-up**, **answer**, **nudge**.
 "Engine" is not a domain term; this is the outreach layer.
 

@@ -601,4 +601,6 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   Metro with `--clear`. `expo run:ios` keeps the old cache, which can keep serving the
   previous version's files (seen as a `get NativeModules` stack overflow on uniwind 1.12).
 - Simulators can't prove: microphone/voice, purchases, push, native auth sheets.
-  Say so in the PR. Use argent: `describe` before tapping, stop your sessions after.
+  Say so in the PR. Use argent: `describe` before tapping. When done, stop the
+  simulator sessions you started, naming your devices (`devices: [...]`); this repo
+  wants them stopped, over argent's default of leaving them running for reuse.

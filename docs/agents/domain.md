@@ -6,7 +6,7 @@ Layout: **single-context**. Every surface (mobile, web, desktop, admin, cli, doc
 
 ## Before exploring, read these
 
-- **`GLOSSARY.md`** at the repo root. Until it exists, the `## Glossary` section of `AGENTS.md` is the glossary.
+- **`GLOSSARY.md`** at the repo root.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in.
 - **`docs/plan/`**: longer-form plans (e.g. `workspace-migration-plan.md`) that record decisions not yet split into ADRs.
 
