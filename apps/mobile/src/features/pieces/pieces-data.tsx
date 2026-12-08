@@ -46,6 +46,8 @@ export type Pieces = {
 		sending: boolean;
 		/** Draft for me is on its way (#1000): the fields wait for it. */
 		drafting: boolean;
+		/** What's on its way is lyrics (with a description, if there was none). */
+		draftingLyrics: boolean;
 		/** Why the last tap didn't start a piece, or didn't draft. */
 		notice: string | null;
 		/** The words read as a crisis: the care sheet is open (#999). */
@@ -70,7 +72,10 @@ export type Pieces = {
 		setWords: (words: Partial<Omit<Words, "lyricsOn" | "sections">>) => void;
 		/** The Lyrics chip (#1000): the length follows it until the maker picks one. */
 		toggleLyrics: (on: boolean) => void;
-		/** Draft for me (#1000): lyrics with Lyrics on and a description, else the description. */
+		/**
+		 * Draft for me (#1000): lyrics with Lyrics on (and the description
+		 * with them, when there's none yet), else the description.
+		 */
 		draft: () => Promise<void>;
 		/**
 		 * "Use these words" (#998), Use this or Edit mine (#999): words,

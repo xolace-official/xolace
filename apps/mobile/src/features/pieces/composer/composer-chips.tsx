@@ -7,7 +7,7 @@ import { playSoftPress } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
 import { usePiecesScreen } from "../pieces-data";
-import { canDraft } from "../pieces-model";
+import { canDraft, draftChipLabel } from "../pieces-model";
 
 const ICON_SIZE = 12;
 const DISABLED_OPACITY = 0.4;
@@ -92,7 +92,7 @@ export function ComposerChips() {
 				// Free, but it needs Xolace (#1009): the price line says why.
 				disabled={!canDraft(state)}
 				icon={{ android: "auto_awesome", ios: "sparkles" }}
-				label={state.drafting ? C.draft.drafting : C.draft.chip}
+				label={draftChipLabel(state)}
 				onPress={actions.draft}
 				testID="piece-draft-chip"
 			/>

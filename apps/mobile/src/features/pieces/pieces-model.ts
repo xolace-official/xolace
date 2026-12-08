@@ -181,6 +181,20 @@ export const canDraft = ({
 	reach: Reach;
 }): boolean => !drafting && reach === "reachable";
 
+/** The Draft for me chip (#1000): what it's drafting while it's on its way. */
+export const draftChipLabel = ({
+	drafting,
+	draftingLyrics,
+}: {
+	drafting: boolean;
+	draftingLyrics: boolean;
+}): string => {
+	if (!drafting) {
+		return C.draft.chip;
+	}
+	return draftingLyrics ? C.draft.draftingLyrics : C.draft.drafting;
+};
+
 export function statusLine(piece: {
 	state: Exclude<PieceState, "failed" | "refused">;
 	lengthS: number;

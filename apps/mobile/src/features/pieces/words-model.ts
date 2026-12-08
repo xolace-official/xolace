@@ -114,14 +114,31 @@ export const planLines = (plan: PlanSections): string =>
 		.join("\n\n");
 
 /**
- * What Draft for me drafts (#1000): lyrics, once Lyrics is on and there's
- * a description to write them for, and no plan holding the lines (#1001);
- * the description otherwise.
+ * What Draft for me drafts (#1000): lyrics, once Lyrics is on and no plan
+ * holds the lines (#1001), with the description too when there's none yet
+ * (one draft writes both); the description otherwise.
  */
 export const draftTarget = (words: Words): "description" | "lyrics" =>
-	words.lyricsOn && !words.sections && words.description.trim()
-		? "lyrics"
-		: "description";
+	words.lyricsOn && !words.sections ? "lyrics" : "description";
+
+/**
+ * A draft Xolace handed back (#1000): the text for the field drafted, and
+ * a description too when lyrics were drafted with none to write them for.
+ */
+export type Drafted = { text: string; description?: string };
+
+/** The composer's words with a draft in its field, and the description it came with. */
+export const withDraft = (
+	words: Words,
+	what: "description" | "lyrics",
+	drafted: Drafted
+): Words => ({
+	...words,
+	[what]: drafted.text,
+	...(drafted.description !== undefined && {
+		description: drafted.description,
+	}),
+});
 
 const samePlan = (a: PlanSections | null, b: PlanSections | undefined) =>
 	JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

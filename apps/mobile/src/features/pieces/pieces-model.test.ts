@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	canDraft,
 	canMake,
+	draftChipLabel,
 	draftNotice,
 	isBusy,
 	newPieceJoined,
@@ -262,5 +263,22 @@ describe("newPieceJoined: the thread scrolls up to a new piece", () => {
 	it("not when the newest card is cleared or deleted", () => {
 		expect(newPieceJoined(2000, 1000)).toBe(false);
 		expect(newPieceJoined(2000, undefined)).toBe(false);
+	});
+});
+
+describe("draftChipLabel: the Draft for me chip (#1000)", () => {
+	it("reads Draft for me until it's tapped", () => {
+		expect(draftChipLabel({ drafting: false, draftingLyrics: false })).toBe(
+			"Draft for me"
+		);
+	});
+
+	it("says what's on its way: lyrics, or just drafting", () => {
+		expect(draftChipLabel({ drafting: true, draftingLyrics: true })).toBe(
+			"Drafting lyrics…"
+		);
+		expect(draftChipLabel({ drafting: true, draftingLyrics: false })).toBe(
+			"Drafting…"
+		);
 	});
 });

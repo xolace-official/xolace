@@ -30,6 +30,7 @@ export function FixturePieces({
 	lyrics,
 	sections = null,
 	drafting = false,
+	draftingLyrics = false,
 	paused = false,
 	reach = "reachable",
 	children,
@@ -46,6 +47,8 @@ export function FixturePieces({
 	sections?: PlanSections | null;
 	/** Draft for me on its way (#1000). */
 	drafting?: boolean;
+	/** What's on its way is lyrics. */
+	draftingLyrics?: boolean;
 	paused?: boolean;
 	/** Offline or Xolace out of reach (#1009). */
 	reach?: Reach;
@@ -95,6 +98,7 @@ export function FixturePieces({
 					canLoadMore: false,
 					care,
 					drafting,
+					draftingLyrics,
 					loadingMore: false,
 					notice,
 					paused,

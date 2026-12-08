@@ -19,9 +19,11 @@ import {
 	buildDescriptionDraftPrompt,
 	buildKindlingDraftPrompt,
 	buildLyricsDraftPrompt,
+	buildLyricsWithDescriptionDraftPrompt,
 	type KindlingAsk,
 	PIECE_DRAFT_MODEL,
 	parseDraft,
+	parseLyricsWithDescription,
 } from "./draft";
 
 export type { KindlingAsk } from "./draft";
@@ -39,11 +41,13 @@ const REQUEST_OPTIONS = { maxRetries: 1, timeout: 10_000 };
 const DRAFT_DEADLINE_MS = 15_000;
 
 /**
- * Room for a description, or 24 lines of lyrics, or eight parts with their
- * styles and lines, and the JSON around them.
+ * Room for a description, or 24 lines of lyrics, or both, or eight parts
+ * with their styles and lines, and the JSON around them.
  */
 const DESCRIPTION_MAX_TOKENS = 300;
 const LYRICS_MAX_TOKENS = 900;
+const LYRICS_WITH_DESCRIPTION_MAX_TOKENS =
+	DESCRIPTION_MAX_TOKENS + LYRICS_MAX_TOKENS;
 const SECTIONS_MAX_TOKENS = 1400;
 
 async function draft<T>(
@@ -110,6 +114,25 @@ export function draftLyrics(ask: {
 }): Promise<string | null> {
 	return draft(buildLyricsDraftPrompt(ask), LYRICS_MAX_TOKENS, (raw) =>
 		parseDraft(raw, PIECE_LYRICS_MAX_CHARS)
+	);
+}
+
+/**
+ * A description of the music and lyrics for it, in one call, for a maker
+ * with Lyrics on who hasn't described the music yet; around their lines.
+ */
+export function draftLyricsWithDescription(ask: {
+	lengthS: number;
+	lyrics?: string;
+}): Promise<{ description: string; lyrics: string } | null> {
+	return draft(
+		buildLyricsWithDescriptionDraftPrompt(ask),
+		LYRICS_WITH_DESCRIPTION_MAX_TOKENS,
+		(raw) =>
+			parseLyricsWithDescription(raw, {
+				description: PIECE_DESCRIPTION_MAX_CHARS,
+				lyrics: PIECE_LYRICS_MAX_CHARS,
+			})
 	);
 }
 

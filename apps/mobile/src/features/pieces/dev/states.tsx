@@ -172,12 +172,19 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<OnComposer
 				drafting
-				lyrics=""
 				pieces={MADE}
 				words="Warm acoustic guitar, gentle and hopeful"
 			/>
 		),
 		title: "Composer: Draft for me on its way",
+	},
+	{
+		id: "composer-drafting-lyrics",
+		Screen: () => (
+			<OnComposer drafting draftingLyrics lyrics="" pieces={MADE} />
+		),
+		title:
+			"Composer: Draft for me drafting lyrics, and the description with them",
 	},
 	{
 		id: "composer-draft-kept",

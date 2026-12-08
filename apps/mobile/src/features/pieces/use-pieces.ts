@@ -22,6 +22,7 @@ import {
 } from "@/lib/piece-analytics";
 import {
 	afterDraft,
+	afterDrafted,
 	afterPutBack,
 	composedOf,
 	type Provenance,
@@ -49,6 +50,7 @@ import {
 	reuseWords,
 	sectionsToSend,
 	toggleLyrics,
+	withDraft,
 } from "./words-model";
 import {
 	useComposing,
@@ -122,6 +124,7 @@ export function usePieces({
 	// Kept on the device until a piece starts from them (#1008).
 	const { started: wordsStarted, update: updateWords } = useUpdateWords();
 	const [drafting, setDrafting] = useState(false);
+	const [draftingLyrics, setDraftingLyrics] = useState(false);
 	const twig = useTwigSlot();
 	const posthog = usePostHog();
 	const { status: plusStatus } = usePlusEntitlement();
@@ -174,6 +177,7 @@ export function usePieces({
 		const description = words.description.trim();
 		trackDraftAsked(posthog, what);
 		setDrafting(true);
+		setDraftingLyrics(what === "lyrics");
 		setLine(null);
 		try {
 			const result =
@@ -185,8 +189,8 @@ export function usePieces({
 						})
 					: await draftDescription({ description });
 			if (result.outcome === "drafted") {
-				updateWords((s) => ({ words: { ...s.words, [what]: result.text } }));
-				provenance.change((p) => afterDraft(p, what, result.text));
+				updateWords((s) => ({ words: withDraft(s.words, what, result) }));
+				provenance.change((p) => afterDrafted(p, what, result));
 			}
 			setLine(draftNotice(result));
 			setCare(result.outcome === "crisis");
@@ -196,6 +200,7 @@ export function usePieces({
 			setLine(draftNotice({ outcome: "kept" }));
 		} finally {
 			setDrafting(false);
+			setDraftingLyrics(false);
 		}
 	};
 
@@ -352,6 +357,7 @@ export function usePieces({
 			canLoadMore: list.canLoadMore,
 			care,
 			drafting,
+			draftingLyrics,
 			loadingMore: list.loadingMore,
 			notice: line,
 			paused,

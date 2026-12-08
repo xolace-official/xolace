@@ -31,6 +31,7 @@ export const PIECES_COPY = {
 	draft: {
 		chip: "Draft for me",
 		drafting: "Drafting…",
+		draftingLyrics: "Drafting lyrics…",
 		kept: "Couldn't draft that just now. Your words are as you left them.",
 		refused:
 			"I can't write lyrics for these words. Change anything you like and try again.",
