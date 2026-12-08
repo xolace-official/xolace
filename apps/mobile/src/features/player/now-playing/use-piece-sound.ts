@@ -13,6 +13,8 @@ import {
 } from "@/lib/now-playing/piece-now-playing";
 import { sleepGain, useSleepTimerState } from "@/lib/now-playing/sleep-timer";
 import { listenOf, trackFinished, trackPlayed } from "@/lib/piece-analytics";
+import { pieceCoverFile } from "@/lib/piece-cover-file";
+import { useTokenColor } from "@/lib/use-token-color";
 import { PLAYER_COPY } from "../copy";
 import { useSleepCountdown } from "./use-sleep-countdown";
 
@@ -24,7 +26,8 @@ type Listened = FunctionReturnType<typeof api.pieces.pieces.listen>;
  * and its sound from `pieces.playable`, both the maker's only. It plays once
  * the link is in, and again on each retry (`attempt`). It runs the shared
  * sleep timer, counts plays and finishes (#1011), and tends the twig it was
- * opened from once it plays to the end (#1010). A piece that's gone (deleted) stops.
+ * opened from once it plays to the end (#1010). The lock screen gets the
+ * piece's cover, drawn to a file. A piece that's gone (deleted) stops.
  */
 export function usePieceSound(
 	pieceId: Id<"pieces">,
@@ -35,6 +38,7 @@ export function usePieceSound(
 	const piece = useQuery(api.pieces.pieces.listen, { pieceId });
 	const markPlayed = useMutation(api.pieces.notice.markPlayed);
 	const timer = useSleepTimerState();
+	const ink = useTokenColor("piece-cover-ink");
 	const p = usePlayback(
 		`${pieceId}:${attempt}`,
 		// It plays once the link is in: that's a play, so not New any more (#1005).
@@ -46,6 +50,7 @@ export function usePieceSound(
 		},
 		() => ({
 			artist: PLAYER_COPY.piece.lockScreenArtist,
+			artworkUrl: pieceCoverFile(pieceId, ink),
 			title: piece?.title ?? PLAYER_COPY.piece.label,
 		}),
 		{ gain: sleepGain(timer), stopAtEnd: timer.choice === "end" }
