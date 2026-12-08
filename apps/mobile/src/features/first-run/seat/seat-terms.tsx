@@ -17,17 +17,25 @@ import { ink } from "../first-run-palette";
 import type { SEng } from "../story/story-scene";
 import { seatAge, seatedOut } from "./seat-in";
 
+/** When the sign-in sheet's small print (gift link, terms) fades in, ms after the seat. */
+const FOOT_IN = { end: 1300, start: 900 };
+
+/** The fade the sheet's small print shares: in after the buttons, out once seated. */
+export function useSeatFootStyle(eng: SharedValue<SEng>) {
+	return useAnimatedStyle(() => {
+		const e = eng.get();
+		const inn = e.rm ? 1 : ease(seg(seatAge(e), FOOT_IN.start, FOOT_IN.end));
+		return { opacity: inn * (1 - seatedOut(e)) };
+	});
+}
+
 const LINK_SLOP = { bottom: 15, left: 8, right: 8, top: 15 };
 
 const LEAD = SEAT.termsBefore.trim().split(" ");
 
 export function SeatTerms({ eng }: { eng: SharedValue<SEng> }) {
 	const [doc, setDoc] = useState<LegalDocument | null>(null);
-	const style = useAnimatedStyle(() => {
-		const e = eng.get();
-		const inn = e.rm ? 1 : ease(seg(seatAge(e), 900, 1300));
-		return { opacity: inn * (1 - seatedOut(e)) };
-	});
+	const style = useSeatFootStyle(eng);
 	const color = ink(0.45);
 	const text = { color, fontSize: 11.5, lineHeight: 15 };
 	const link = (label: string, document: LegalDocument) => (

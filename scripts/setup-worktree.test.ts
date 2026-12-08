@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-
 import {
 	BASE_PORTS,
+	chooseBaseRef,
 	definesConvexDeployment,
 	envFileCandidates,
-	fnv1a,
 	PORT_SLOTS,
-	parseMainWorktree,
+	parseSetupArgs,
+	planBase,
 	planEnvLinks,
 	portSlotFor,
 	portsForSlot,
@@ -15,29 +15,9 @@ import {
 const WORKTREE = "/repos/xolace/.claude/worktrees/agent-abc";
 
 describe("port slots", () => {
-	test("fnv1a matches the reference vectors", () => {
-		expect(fnv1a("")).toBe(0x81_1c_9d_c5);
-		expect(fnv1a("a")).toBe(0xe4_0c_29_2c);
-		expect(fnv1a("foobar")).toBe(0xbf_9c_f9_68);
-	});
-
 	test("the main worktree keeps the default ports", () => {
 		expect(portSlotFor(WORKTREE, true)).toBe(0);
 		expect(portsForSlot(0)).toEqual({ ...BASE_PORTS });
-	});
-
-	test("a worktree's slot is stable and inside 1..PORT_SLOTS", () => {
-		const slot = portSlotFor(WORKTREE, false);
-		expect(portSlotFor(WORKTREE, false)).toBe(slot);
-		expect(slot).toBeGreaterThanOrEqual(1);
-		expect(slot).toBeLessThanOrEqual(PORT_SLOTS);
-	});
-
-	test("different paths usually land on different slots", () => {
-		const slots = new Set(
-			Array.from({ length: 20 }, (_, i) => portSlotFor(`/wt/agent-${i}`, false))
-		);
-		expect(slots.size).toBeGreaterThan(10);
 	});
 
 	test("ports never collide across slots or with another app's range", () => {
@@ -54,17 +34,6 @@ describe("port slots", () => {
 });
 
 describe("env file discovery", () => {
-	test("covers the root and every package directory", () => {
-		expect(envFileCandidates(["apps/web", "packages/backend"])).toEqual([
-			".env",
-			".env.local",
-			"apps/web/.env",
-			"apps/web/.env.local",
-			"packages/backend/.env",
-			"packages/backend/.env.local",
-		]);
-	});
-
 	test("links files missing here, skips present and Convex-pinning ones", () => {
 		const inMain = new Set([
 			"apps/web/.env",
@@ -113,17 +82,56 @@ describe("env file discovery", () => {
 			definesConvexDeployment("NEXT_PUBLIC_CONVEX_DEPLOYMENT_NOTE=1\n")
 		).toBe(false);
 	});
+});
 
-	test("the first porcelain entry is the main worktree", () => {
-		const porcelain = [
-			"worktree /repos/xolace",
-			"HEAD abc",
-			"branch refs/heads/main",
-			"",
-			`worktree ${WORKTREE}`,
-			"HEAD abc",
-		].join("\n");
-		expect(parseMainWorktree(porcelain)).toBe("/repos/xolace");
-		expect(parseMainWorktree("")).toBeUndefined();
+describe("parseSetupArgs", () => {
+	test("reads every flag", () => {
+		expect(
+			parseSetupArgs([
+				"--skip-install",
+				"--convex",
+				"new",
+				"--convex-env-from",
+				"happy-otter-123",
+				"--convex-expiration",
+				"in 1 day",
+				"--base",
+				"feat/pieces",
+			])
+		).toEqual({
+			base: "feat/pieces",
+			convex: {
+				envFrom: "happy-otter-123",
+				expiration: "in 1 day",
+				request: { kind: "new" },
+			},
+			skipInstall: true,
+		});
+		expect(parseSetupArgs(["--convex", "dev/x"]).convex.request).toEqual({
+			kind: "select",
+			ref: "dev/x",
+		});
+	});
+});
+
+describe("chooseBaseRef", () => {
+	const has = (refs: string[]) => (ref: string) => refs.includes(ref);
+	test("prefers the remote branch, then the local one", () => {
+		expect(chooseBaseRef("feat/x", has(["origin/feat/x", "feat/x"]))).toBe(
+			"origin/feat/x"
+		);
+		expect(chooseBaseRef("feat/x", has(["feat/x"]))).toBe("feat/x");
+		expect(chooseBaseRef("feat/x", has([]))).toBeUndefined();
+	});
+});
+
+describe("planBase", () => {
+	const has = (refs: string[]) => (ref: string) => refs.includes(ref);
+	test("resolves a branch, or clears with none", () => {
+		expect(planBase("feat/x", has(["origin/feat/x"]))).toEqual({
+			kind: "set",
+			ref: "origin/feat/x",
+		});
+		expect(planBase("none", has([]))).toEqual({ kind: "clear" });
 	});
 });

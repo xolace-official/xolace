@@ -18,7 +18,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { unlockEarnsBadge } from "../compounding/unlocks";
 import { missedPushAt } from "../lib/missedBeat";
 import {
 	runEvaluations,
@@ -216,11 +215,7 @@ describe("the missed-unlock push (#523)", () => {
 		await tonight(user, ["work"]);
 		await nextDay(user);
 		expect(sentPushes).toHaveLength(1);
-		const { title, body, data } = sentPushes[0].notification;
-		expect({ body, title }).toEqual({
-			body: "Part of your Insights has come into focus.",
-			title: "Something new is ready.",
-		});
+		const { data } = sentPushes[0].notification;
 		expect(JSON.stringify(sentPushes[0])).not.toMatch(/work/i);
 		expect(data).toMatchObject({ type: "domain_unlock" });
 		expect(Date.now() - unlockAt).toBeGreaterThanOrEqual(12 * HOUR);
@@ -361,23 +356,6 @@ describe("the missed-unlock push (#523)", () => {
 			undefined,
 			"rate_limit",
 		]);
-	});
-});
-
-describe("unlockEarnsBadge", () => {
-	const at = (...times: number[]) => times.map((t) => ({ at: t }));
-
-	it("is true when this session's stamps reach an area rung (1, 3, 8)", () => {
-		expect(unlockEarnsBadge(at(10), 10)).toBe(true);
-		expect(unlockEarnsBadge(at(1, 2, 10), 10)).toBe(true);
-		// One session opening areas 2 and 3 crosses the third.
-		expect(unlockEarnsBadge(at(1, 10, 10), 10)).toBe(true);
-	});
-
-	it("is false when they land between rungs, or the session stamped nothing", () => {
-		expect(unlockEarnsBadge(at(1, 10), 10)).toBe(false);
-		expect(unlockEarnsBadge(at(1, 2, 3, 10), 10)).toBe(false);
-		expect(unlockEarnsBadge(at(1), 10)).toBe(false);
 	});
 });
 

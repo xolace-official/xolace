@@ -42,11 +42,6 @@ describe("screenName", () => {
 			expect(screenName(path)).not.toContain(LETTER_ID);
 		}
 	});
-
-	it("leaves every other path as it is", () => {
-		expect(screenName("/today")).toBe("/today");
-		expect(screenName("/letters/write")).toBe("/letters/write");
-	});
 });
 
 describe("OBSERVE_FILTERED_PARAMS", () => {

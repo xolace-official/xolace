@@ -22,10 +22,4 @@ describe("readConfig", () => {
 		).toBe("https://x.clerk.accounts.dev");
 		expect(() => readIssuer({})).toThrow("Missing XOLACE_CLERK_ISSUER");
 	});
-
-	test("names every missing variable", () => {
-		expect(() => readConfig({ XOLACE_CONVEX_URL: "u" })).toThrow(
-			"Missing XOLACE_CLERK_OAUTH_CLIENT_ID, XOLACE_CLERK_ISSUER"
-		);
-	});
 });

@@ -70,7 +70,7 @@ function flashAndCrackle(at: number, flashMs: number): Tick[] {
 	return ticks;
 }
 
-export const burnPattern = (gatherMs: number, flashMs: number): Pattern => ({
+const burnPattern = (gatherMs: number, flashMs: number): Pattern => ({
 	continuousPattern: NO_CURVE,
 	discretePattern: [
 		...gatherTicks(gatherMs),
@@ -78,7 +78,7 @@ export const burnPattern = (gatherMs: number, flashMs: number): Pattern => ({
 	],
 });
 
-export const burnFromFlashPattern = (flashMs: number): Pattern => ({
+const burnFromFlashPattern = (flashMs: number): Pattern => ({
 	continuousPattern: NO_CURVE,
 	discretePattern: flashAndCrackle(0, flashMs),
 });

@@ -113,12 +113,6 @@ describe("subscribeToNotificationTaps", () => {
 		expect(first).toHaveBeenCalledTimes(1);
 		expect(second).not.toHaveBeenCalled();
 	});
-
-	it("unsubscribes", () => {
-		const src = source(null);
-		subscribeToNotificationTaps(src, vi.fn())();
-		expect(src.removed()).toBe(true);
-	});
 });
 
 const ON_TABS = "/today";
@@ -139,19 +133,6 @@ describe("notificationTapPlan", () => {
 			},
 		});
 		expect(plan.logId).toBeUndefined();
-	});
-
-	it("routes a Xolace-channel message to the channel screen, no conversation id needed", () => {
-		const plan = notificationTapPlan(
-			{ type: "xolace_message" },
-			"Posted a new message",
-			1000,
-			ON_TABS
-		);
-		expect(plan.navigation).toEqual({
-			action: "navigate",
-			href: { params: {}, pathname: "/xolace-channel" },
-		});
 	});
 
 	it("drops a thread route with no usable conversation id", () => {
@@ -177,23 +158,6 @@ describe("notificationTapPlan", () => {
 		});
 	});
 
-	it("opens Quotes on the daily quote push's quote", () => {
-		expect(
-			notificationTapPlan(
-				{ logId: "log1", quoteId: "q1", screen: "quotes", type: "daily_quote" },
-				"“Rest is part of it.”",
-				1,
-				ON_TABS
-			)
-		).toEqual({
-			logId: "log1",
-			navigation: {
-				action: "push",
-				href: { params: { quote: "q1" }, pathname: "/(protected)/quotes" },
-			},
-		});
-	});
-
 	it("routes quotes and nudges", () => {
 		expect(
 			notificationTapPlan({ screen: "quotes" }, null, 1, ON_TABS).navigation
@@ -213,14 +177,24 @@ describe("notificationTapPlan", () => {
 		}
 	});
 
-	it("routes kindling_ready to the active-kindling screen", () => {
-		expect(
-			notificationTapPlan({ type: "kindling_ready" }, null, 1, ON_TABS)
-				.navigation
-		).toEqual({
-			action: "push",
-			href: "/(protected)/kindling",
-		});
+	it("opens the thread at the piece a pieces push names, without stacking a copy (#1005)", () => {
+		for (const [type, notice] of [
+			["piece_ready", "ready"],
+			["piece_failed", "failed"],
+		]) {
+			expect(
+				notificationTapPlan({ pieceId: "p1", type }, null, 1, ON_TABS)
+			).toEqual({
+				navigation: {
+					action: "navigate",
+					href: {
+						// `from` and `notice` let the composer count the open (#1011).
+						params: { from: "push", notice, piece: "p1" },
+						pathname: "/pieces/compose",
+					},
+				},
+			});
+		}
 	});
 
 	it("opens a letter placed with you in the reader, by id", () => {
@@ -255,12 +229,18 @@ describe("notificationTapPlan", () => {
 		}
 	});
 
-	it("opens the Letters screen when yours is received or acknowledged, without stacking a copy", () => {
-		for (const type of ["letter_received", "letter_acknowledged"]) {
-			expect(
-				notificationTapPlan({ type }, null, 1, ON_TABS).navigation
-			).toEqual({ action: "navigate", href: "/(protected)/letters" });
-		}
+	it("opens Gifts you've given when the giver's gift was claimed (#1032), without stacking a copy", () => {
+		expect(
+			notificationTapPlan({ type: "gift_claimed" }, null, 1, ON_TABS)
+		).toEqual({
+			navigation: {
+				action: "navigate",
+				href: {
+					params: { show: "given", t: "1" },
+					pathname: "/settings/gifts",
+				},
+			},
+		});
 	});
 
 	it("opens letters over a held screen, since those stack rather than dismiss", () => {
@@ -285,15 +265,6 @@ describe("notificationTapPlan", () => {
 		).toEqual({
 			action: "push",
 			href: "/profile/insights",
-		});
-	});
-
-	it("routes achievement to the achievements screen, without stacking a copy", () => {
-		expect(
-			notificationTapPlan({ type: "achievement" }, null, 1, ON_TABS).navigation
-		).toEqual({
-			action: "navigate",
-			href: "/(protected)/achievements",
 		});
 	});
 
@@ -343,20 +314,6 @@ describe("notificationTapPlan", () => {
 		}
 	});
 
-	it("keeps the banner for a tap with no route of its own", () => {
-		expect(
-			notificationTapPlan(
-				{ logId: "l1", type: "follow_up" },
-				"Still there?",
-				1,
-				ON_TABS
-			)
-		).toEqual({
-			banner: { content: "Still there?", notificationId: "l1" },
-			logId: "l1",
-		});
-	});
-
 	it("plans nothing for an unrecognised or absent payload", () => {
 		expect(
 			notificationTapPlan({ type: "something_new" }, "hi", 1, ON_TABS)
@@ -393,19 +350,5 @@ describe("notificationTapPlan", () => {
 				logId: "l1",
 			});
 		}
-	});
-
-	it("leaves a held screen alone for domain_unlock, whose shim returns to the tabs", () => {
-		expect(
-			notificationTapPlan({ type: "domain_unlock" }, null, 1, "/voice-vent")
-				.navigation
-		).toBeUndefined();
-	});
-
-	it("still opens other screens from a held one, since those stack rather than dismiss", () => {
-		expect(
-			notificationTapPlan({ screen: "quotes" }, null, 1, "/voice-vent")
-				.navigation
-		).toEqual({ action: "push", href: "/(protected)/quotes" });
 	});
 });

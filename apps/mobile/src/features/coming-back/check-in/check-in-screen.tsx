@@ -1,4 +1,4 @@
-import { router, useNavigation } from "expo-router";
+import { useNavigation } from "expo-router";
 import {
 	type ComponentRef,
 	type ReactNode,
@@ -16,6 +16,7 @@ import {
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Loading } from "@/components/shared/loading";
 import { useScheme } from "@/design/scheme";
 import { cn } from "@/lib/cn";
 import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
@@ -24,6 +25,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { useCheckIn } from "../check-in-data";
 import type { WaitingCard } from "../coming-back-model";
 import type { CheckInPick } from "../copy";
+import { leaveCheckIn } from "../leave-check-in";
 import { CheckInCards } from "./check-in-cards";
 import { CheckInHead } from "./check-in-head";
 import { PANEL_MAX, usePanelRise } from "./panel-rise";
@@ -56,10 +58,10 @@ export function CheckInScreen({ offer }: Props) {
 	const [headH, setHeadH] = useState(0);
 	const [stepH, setStepH] = useState<number | null>(null);
 
-	const missing = state.card === null;
+	const missing = state.card === null && !state.loading;
 	useEffect(() => {
 		if (missing) {
-			router.back();
+			leaveCheckIn();
 		}
 	}, [missing]);
 
@@ -104,9 +106,18 @@ export function CheckInScreen({ offer }: Props) {
 	if (missing) {
 		return null;
 	}
+	const paper = cn("flex-1", dark ? "bg-background" : "bg-check-in-paper");
+	if (!card) {
+		// A linked card still loading: the paper, nothing on it yet.
+		return (
+			<View className={cn(paper, "justify-center")}>
+				<Loading>{null}</Loading>
+			</View>
+		);
+	}
 	return (
 		<View
-			className={cn("flex-1", dark ? "bg-background" : "bg-check-in-paper")}
+			className={paper}
 			onLayout={(e: LayoutChangeEvent) => setPageH(e.nativeEvent.layout.height)}
 		>
 			{/* Only the flowing panel is in here; the docked one makes its own room below. */}

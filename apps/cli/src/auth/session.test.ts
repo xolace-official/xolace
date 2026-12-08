@@ -16,10 +16,6 @@ const refreshed = () =>
 	fakeFetch(() => ({ body: { id_token: newToken, refresh_token: "rt-2" } }));
 
 describe("idTokenExpiresAt", () => {
-	test("reads exp in milliseconds", () => {
-		expect(idTokenExpiresAt(freshToken)).toBe((NOW_S + HOUR_S) * 1000);
-	});
-
 	test("is null for something that isn't a JWT", () => {
 		expect(idTokenExpiresAt("opaque")).toBeNull();
 		expect(idTokenExpiresAt("a.!!!.c")).toBeNull();

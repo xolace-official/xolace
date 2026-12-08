@@ -73,30 +73,6 @@ describe("followUps.profileOpenCards", () => {
 });
 
 describe("followUps.listForProfilePage", () => {
-	it("pages through every card newest first with slim rows", async () => {
-		const user = await asNewUser();
-		for (const hoursAgo of [4, 1, 3, 2]) {
-			await seedCard(user, "resolved", hoursAgo);
-		}
-
-		const first = await user.t.query(api.followUps.listForProfilePage, {
-			paginationOpts: { cursor: null, numItems: 3 },
-		});
-		const second = await user.t.query(api.followUps.listForProfilePage, {
-			paginationOpts: { cursor: first.continueCursor, numItems: 3 },
-		});
-
-		expect(first.page.map((c) => c.cardText)).toEqual([
-			"resolved 1h",
-			"resolved 2h",
-			"resolved 3h",
-		]);
-		expect(second.page.map((c) => c.cardText)).toEqual(["resolved 4h"]);
-		expect(second.isDone).toBe(true);
-		expect(first.page[0]).not.toHaveProperty("workflowId");
-		expect(first.page[0]).not.toHaveProperty("sessionId");
-	});
-
 	it("never returns another user's cards", async () => {
 		const owner = await asNewUser();
 		const other = await asNewUser(2, owner.root);

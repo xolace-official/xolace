@@ -23,8 +23,8 @@ export type Usual = { high: number; low: number; median: number };
 
 export type Relation = "above" | "within" | "below";
 
-export const BAR_MAX = 96;
-export const BAR_MIN = 5;
+const BAR_MAX = 96;
+const BAR_MIN = 5;
 export const PLOT_H = 100;
 
 export const SCALE = [
@@ -157,8 +157,8 @@ const DOMAINS: Readonly<Record<DetailDomain, string>> = COPY.week.domains;
 const isDomain = (key: string): key is DetailDomain =>
 	Object.hasOwn(DOMAINS, key);
 
-export const DROP_DOMAIN_ABOVE = 1.1;
-export const DROP_FEELING_ABOVE = 1.36;
+const DROP_DOMAIN_ABOVE = 1.1;
+const DROP_FEELING_ABOVE = 1.36;
 
 export function detailLine(
 	detail: DayDetail | undefined,

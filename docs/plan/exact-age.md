@@ -116,7 +116,7 @@ Three things about the current code shape this spec:
   - Sent once, by a daily cron that walks declarations by birthday month and day.
   - Respects `enabled`, the quiet window and the timezone, like the other pushes.
 - 29 February birthdays fall on 28 February in other years.
-- Tone (see the achievements glossary in `AGENTS.md`):
+- Tone (see the achievement terms in the root `GLOSSARY.md`):
   - It celebrates the person, never getting through. No "another year survived", no "you made it", no age-milestone copy.
   - No sparks, no achievement, no streak effect.
   - No Xolace+ pitch or paywall that day.

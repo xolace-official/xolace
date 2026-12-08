@@ -1,22 +1,22 @@
-# Release (stub: Phase 3)
+# Releases
 
-Release pipelines don't exist yet. Until they do, **nothing is released by an agent**:
-no `convex deploy`, no `eas build --profile production`, no `eas update` to a
-production channel, no `vercel deploy --prod`, no desktop tags.
+Pipelines release; agents never do. No `convex deploy`, no EAS build or update, no
+`vercel deploy`, no `desktop-v*` tag, and no run of the workflows below. Each
+workflow's header comment says what it does; one-time setup is in
+`docs/setup/release.md`, `docs/setup/staging.md` and `docs/setup/pr-previews.md`.
 
-Planned shape (see `docs/plan/workspace-migration-plan.md` Phase 3):
+| Trigger | Workflow | Ships |
+|---|---|---|
+| Push to `dev` (a merged PR) | `.github/workflows/staging.yml` | staging Convex deploy, then a preview OTA if `STAGING_MOBILE_OTA` is on. Vercel Previews of web/admin use staging |
+| Push to `main` (merging `dev` into `main` **is** the release) | `.github/workflows/release.yml` | prod Convex first, then the EAS release (`apps/mobile/.eas/workflows/release.yml`) and the web/admin deploy hooks |
+| PR labelled `preview-backend` | `.github/workflows/pr-preview.yml` | a Convex preview `pr-<n>`, plus web/admin previews against it |
+| PR changing mobile's native layer | `.github/workflows/mobile-fingerprint.yml` | the `native-change` label: that PR ships as store builds, not an OTA |
+| Tag `desktop-v<version>` | `.github/workflows/desktop-release.yml` | Tauri installers on a draft GitHub release |
 
-- **Order: backend first, then clients.** Each release job runs `convex deploy` before
-  any OTA or web deploy, and the backend must stay compatible with mobile binaries
-  already in users' hands (store-gap rule, `packages/backend/AGENTS.md`).
-- **Mobile:** PR fingerprint check labels native changes. On merge, an EAS Workflow
-  runs `fingerprint` → `get-build` on the production channel: compatible store build
-  → JS ships as `eas update`; otherwise build + submit to TestFlight / Play internal.
-  Production `runtimeVersion.policy: fingerprint`; dev/preview keep `appVersion`.
-- **Convex:** deployed from one place only: the web Vercel build
-  (`convex deploy --cmd 'turbo run build -F @xolace/web'`). Admin never deploys Convex.
-- **Desktop:** tag-triggered `tauri build` + updater, real CSP allowing
-  `*.convex.cloud` and the Clerk domain.
-- **Evals:** live intensity/talk eval gates carried over for `convex/ai/**`.
-
-Fill this file in when the pipelines land.
+- **Backend first, then clients.** Only `release.yml` deploys prod Convex; web and
+  admin never deploy Convex, and the backend never waits on a client build. Binaries
+  already in users' hands still call the old API: the store-gap rule
+  (`packages/backend/AGENTS.md`). Topology and keys: `packages/backend/AGENTS.md`,
+  "Deploy topology".
+- **Evals:** changes under `convex/ai/**` and the paths each gate lists run the live
+  eval gates (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`).

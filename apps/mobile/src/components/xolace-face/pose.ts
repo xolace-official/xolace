@@ -102,26 +102,6 @@ export function lerpPose(a: Pose, b: Pose, t: number): Pose {
 	return out;
 }
 
-const HEAVY = pose({
-	brow: 0.7,
-	cheeks: 0,
-	eyeOpen: 0.6,
-	gazeY: 0.6,
-	mouth: -0.3,
-	restless: 0,
-	squash: 0.4,
-	tilt: 0.25,
-});
-const LIGHT = pose({ cheeks: 0.8, eyeOpen: 0.85, mouth: 1, squash: -0.2 });
-
-export function poseForCheckIn(value: number): Pose {
-	"worklet";
-	const v = Math.min(1, Math.max(0, value));
-	return v < 0.5
-		? lerpPose(HEAVY, NEUTRAL, v * 2)
-		: lerpPose(NEUTRAL, LIGHT, (v - 0.5) * 2);
-}
-
 const STEADINESS_MAX = 100;
 
 export function poseForSteadiness(steadiness: number): Pose {

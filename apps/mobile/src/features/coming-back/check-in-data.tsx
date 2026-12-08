@@ -7,6 +7,8 @@ import { useCheckInData } from "./use-check-in";
 export type CheckIn = {
 	state: {
 		card: WaitingCard | null;
+		/** A linked card still loading: draw the page, don't close for want of it. */
+		loading: boolean;
 		question: string;
 		picks: readonly CheckInPick[];
 		picked: Answer | null;

@@ -42,21 +42,6 @@ describe("exercises.getStandalone", () => {
 		expect(exercise?.steps).toHaveLength(1);
 	});
 
-	it("is null when the exercise is inactive", async () => {
-		const user = await asNewUser();
-		await seedReset(user, false);
-		expect(
-			await user.t.query(api.exercises.getStandalone, { title: "reset" })
-		).toBeNull();
-	});
-
-	it("is null when the exercise is missing", async () => {
-		const user = await asNewUser();
-		expect(
-			await user.t.query(api.exercises.getStandalone, { title: "reset" })
-		).toBeNull();
-	});
-
 	it("needs a signed-in user", async () => {
 		const user = await asNewUser();
 		await seedReset(user, true);

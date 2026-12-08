@@ -64,6 +64,16 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// points at support rather than at tomorrow.
 	concernReport: { kind: "fixed window", period: DAY, rate: 2 },
 
+	// A credit pack claim (#968): each asks RevenueCat's REST API, whose rate
+	// limit is per project. A claim runs once after each purchase; this is
+	// room for a few retries, not a loop.
+	creditPackClaim: {
+		capacity: 5,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
 	// daily_quote (B19) — one a day, its own bucket so it never spends a
 	// gentle return's. 20 hours, not a day: a clock change brings the next
 	// slot round in 23, and a day-long bucket would drop it.
@@ -92,6 +102,47 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 
 	// General settings feedback — 5 per 24h per profile
 	generalFeedback: { kind: "fixed window", period: DAY, rate: 5 },
+
+	// Looking up or claiming a gift by its code (#1025), right or wrong, so
+	// codes can't be guessed: 31^8 codes at 10 tries an hour per person.
+	// Seeing a gift and claiming it is two tries, so a few gifts at once fit.
+	giftClaim: { capacity: 10, kind: "token bucket", period: HOUR, rate: 10 },
+
+	// ...then in one backstop every visitor shares, for guessing spread over
+	// many addresses or a leaked secret: at 1,000 an hour among 31^8 codes,
+	// even with 10,000 gifts unclaimed the first lucky guess takes about ten
+	// years. Past it, the page still shows the code and the store buttons.
+	giftLookup: { capacity: 300, kind: "token bucket", period: HOUR, rate: 1000 },
+
+	// The public gift page's lookup (#1037), called only by the website with
+	// the visitor's address: each visitor's looks count in their own bucket
+	// first, right or wrong, before the code is read. Room to open a gift,
+	// refresh it, and mistype a code a few times.
+	giftLookupVisitor: {
+		capacity: 10,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
+	// Recording a gift right after its purchase (#1024): asks RevenueCat's
+	// REST API like a pack claim, with the same room for a few retries.
+	giftPurchaseRecord: {
+		capacity: 5,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
+
+	// Checking a gift's name and note before payment (#1026): two model
+	// calls each, like a letter's check. Room to edit a refused note a few
+	// times, not to use the check as a free classifier.
+	giftSignatureCheck: {
+		capacity: 10,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 20,
+	},
 
 	// Intake v2's first answer (#708): two model calls and moderation per read.
 	// A first answer, one follow-up and a few "say it again"s fit; past it the
@@ -177,6 +228,13 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// milestone is often the one a gentle_return brought back the same day, and
 	// the shared bucket would swallow the milestone. Cadence caps it anyway.
 	streakMilestone: { kind: "fixed window", period: DAY, rate: 1 },
+
+	// A free user's talk openings (#967): a talk or a "Say more" mints an
+	// ElevenLabs token before anything connects, and one that never connects
+	// costs no credits, so this is the cost guard. Its own bucket so a talk
+	// doesn't spend the 2/hour typed-session taste (sessionInitiate); Plus
+	// talks keep spending SESSION_INITIATE_LIMITS_PLUS there, as before.
+	talkStart: { capacity: 3, kind: "token bucket", period: HOUR, rate: 6 },
 
 	// The "this link has expired" reply (#766), per chat: enough for a person
 	// retrying an old link, not a way around the stranger reply's 24 h limit.

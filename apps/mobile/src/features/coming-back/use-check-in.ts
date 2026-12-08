@@ -26,12 +26,18 @@ import {
 	type Place,
 } from "./copy";
 import { useEpisode } from "./episode-store";
+import { leaveCheckIn } from "./leave-check-in";
+import { useLinkedCard } from "./use-linked-card";
 
 export function useCheckInData(): CheckIn {
-	const own = cardFromParams(useLocalSearchParams<CheckInParams>());
+	const params = useLocalSearchParams<CheckInParams>();
+	const own = cardFromParams(params);
+	// A link naming only its card (the widget's Check in) loads it by id.
+	const linkedId = own ? undefined : params.cardId;
+	const linked = useLinkedCard(linkedId, params.from);
 	const episodeCard = useEpisode((s) => s.items.card);
-	const card = own ?? episodeCard;
-	const episode = own ? null : useEpisode.getState;
+	const card = own ?? (linkedId ? linked.card : episodeCard);
+	const episode = own || linkedId ? null : useEpisode.getState;
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();
 	const resolveCard = useMutation(api.followUps.resolveCard);
@@ -63,7 +69,7 @@ export function useCheckInData(): CheckIn {
 	};
 	const close = () => {
 		leave(false);
-		router.back();
+		leaveCheckIn();
 	};
 	const answer = (a: Answer) => {
 		if (answered.current || !card) {
@@ -161,6 +167,7 @@ export function useCheckInData(): CheckIn {
 		state: {
 			card,
 			careful,
+			loading: linked.loading,
 			nod: nodOf(streak),
 			note,
 			picked,

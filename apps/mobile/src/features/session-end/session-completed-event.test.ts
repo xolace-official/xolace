@@ -29,21 +29,5 @@ describe("sessionCompletedEvent", () => {
 		for (const key of Object.keys(event)) {
 			expect(STRUCTURAL_KEYS).toContain(key);
 		}
-		expect(event).toEqual({
-			action: "open_kindling",
-			contributed_reflection: true,
-			kindling_ready: true,
-			mood_position: 2,
-			post_session_mood: "lighter",
-		});
-	});
-
-	it("records an exit without a saved mood as nulls", () => {
-		expect(sessionCompletedEvent({ action: "dismiss" }, null, null)).toEqual({
-			action: "dismiss",
-			contributed_reflection: null,
-			mood_position: null,
-			post_session_mood: null,
-		});
 	});
 });

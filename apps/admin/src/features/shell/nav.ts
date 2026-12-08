@@ -1,12 +1,18 @@
 import {
 	AudioLinesIcon,
+	AudioWaveformIcon,
 	BookOpenTextIcon,
 	CalendarHeartIcon,
+	ChartColumnIcon,
+	CoinsIcon,
 	FileUpIcon,
+	FlagIcon,
+	GiftIcon,
 	LandmarkIcon,
 	LayoutDashboardIcon,
 	LibraryBigIcon,
 	type LucideIcon,
+	MusicIcon,
 	PaletteIcon,
 	RadioTowerIcon,
 	ScanSearchIcon,
@@ -54,6 +60,24 @@ export const NAV: NavGroup[] = [
 	{
 		items: [{ href: "/imports", icon: FileUpIcon, label: "Imports" }],
 		title: "Ingest",
+	},
+	{
+		items: [
+			{ href: "/credits", icon: CoinsIcon, label: "User credits" },
+			{ href: "/credits/flagged", icon: FlagIcon, label: "Flagged" },
+			{ href: "/gifts", icon: GiftIcon, label: "Gifts" },
+			{ href: "/credits/usage", icon: ChartColumnIcon, label: "Talk usage" },
+			{
+				href: "/credits/pieces",
+				icon: AudioWaveformIcon,
+				label: "Piece usage",
+			},
+		],
+		title: "Credits",
+	},
+	{
+		items: [{ href: "/make", icon: MusicIcon, label: "Make" }],
+		title: "Pieces",
 	},
 	{
 		items: [

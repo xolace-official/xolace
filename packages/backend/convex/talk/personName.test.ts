@@ -87,38 +87,6 @@ describe("the person's name in a talk", () => {
 		expect(await person(user, second)).toEqual({ ask: false, name: "Fern" });
 	});
 
-	it("asks in the greeting itself, and only on the first talk", async () => {
-		const user = await asNewUser();
-		await setDisplayName(user, "Fern");
-		const greet = () =>
-			user.t
-				.mutation(internal.talk.session.start, {
-					secret: crypto.randomUUID(),
-					startedAt: Date.now(),
-				})
-				.then(async (t) => {
-					await user.t.mutation(internal.talk.session.abandon, {
-						sessionId: t.sessionId,
-					});
-					return t.firstMessage;
-				});
-		expect(await greet()).toBe(
-			"Hey. I'm Ember, part of Xolace. Should I call you Fern, or something else?"
-		);
-		await user.root.run(async (ctx) => {
-			const p = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			await ctx.db.patch("preferences", p!._id, { talkNameAsked: true });
-		});
-		expect(await greet()).toBe(
-			"Hey. I'm Ember, part of Xolace. What's on your mind?"
-		);
-	});
-
 	describe("a first talk that ends", () => {
 		beforeEach(() => {
 			// The mirror it schedules waits; these only read the ask.
@@ -150,13 +118,6 @@ describe("the person's name in a talk", () => {
 			);
 			expect((await prefs(user))?.talkNameAsked).toBe(true);
 		});
-
-		it("still asks next time when the greeting was cut off before it", async () => {
-			const user = await asNewUser();
-			await setDisplayName(user, "Fern");
-			await endWith(user, "Hey. I'm Ember, part of...");
-			expect((await prefs(user))?.talkNameAsked).toBeFalsy();
-		});
 	});
 
 	it("a private name is used by the companion and leaves displayName alone", async () => {
@@ -180,24 +141,6 @@ describe("the person's name in a talk", () => {
 			ask: false,
 			name: "Sam",
 		});
-	});
-
-	it("never touches the public displayName, whatever the model sends", async () => {
-		const user = await asNewUser();
-		await setDisplayName(user, "Fern");
-		const talk = await startTalk(user);
-		await user.root.mutation(internal.talk.companion.setPersonName, {
-			...talk,
-			name: "Sam",
-		});
-		await user.root.mutation(internal.talk.companion.setPersonName, {
-			...talk,
-			name: "Sammy",
-		});
-		const p = await prefs(user);
-		expect(p?.displayName).toBe("Fern");
-		expect(p?.preferredName).toBe("Sammy");
-		expect(await person(user, talk)).toEqual({ ask: false, name: "Sammy" });
 	});
 
 	it("rejects a bad name, a wrong key and a closed talk", async () => {

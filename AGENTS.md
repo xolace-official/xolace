@@ -1,276 +1,80 @@
 # Xolace
 
-One repo for every Xolace client (mobile, web, desktop, CLI, internal admin) and the
-docs site, all on **one Convex backend with Clerk auth**. bun 1.3.14 workspaces
-(isolated linker) + Turborepo + Biome/Ultracite. Many people and agents work here at
-once: stay inside your task, your worktree and your Convex dev deployment.
-
-The mobile app, backend and internal admin are real (mobile and backend moved in
-Phase 2). Web, desktop, CLI and docs are still placeholders until Phase 4. Plan and
-decisions: `docs/plan/workspace-migration-plan.md`.
+Every Xolace client (mobile, web, desktop, CLI, internal admin) and the docs site, on
+**one Convex backend with Clerk auth**. Many people and agents work here at once: stay
+inside your task, your worktree and your Convex dev deployment.
 
 ## Repo map
 
-| Path | Package | What it is |
-|---|---|---|
-| `apps/mobile` | `@xolace/mobile` | Expo (SDK 58) app for iOS/Android; EAS builds and OTA |
-| `apps/web` | `@xolace/web` | User-facing Next.js app. Server build on Vercel; static export (`TAURI_BUILD=1`) for desktop |
-| `apps/admin` | `@xolace/admin` | Internal dashboard, Next.js, own Vercel project. Never bundled into web/desktop |
-| `apps/desktop` | `@xolace/desktop` | Tauri shell only (`src-tauri/`); loads `apps/web`'s static build |
-| `apps/cli` | `@xolace/cli` | OpenTUI terminal client on Bun |
-| `apps/docs` | `@xolace/docs` | fumadocs site |
-| `packages/backend` | `@xolace/backend` | Convex functions, schema, auth config; the contract every client uses |
-| `packages/ui` | `@xolace/ui` | Web-only shadcn components shared by web + admin |
-| `packages/config` | `@xolace/config` | Shared tsconfig bases |
-| `scripts/` | (root) | `check-changed.ts`, `setup-worktree.ts` |
-| `.agents/rules/` | | Topic rules; index in `.agents/README.md` |
+Packages are `@xolace/<folder>`; each has an `AGENTS.md` to read before editing there.
 
-Each app/package has its own `AGENTS.md` with commands, boundaries and gotchas. Read it
-before editing there.
+- `apps/mobile`: Expo app for iOS and Android; EAS builds and OTA.
+- `apps/web`: Next.js; server build on Vercel, static export (`TAURI_BUILD=1`) for desktop.
+- `apps/admin`: internal Next.js dashboard, own Vercel project; never in web or desktop.
+- `apps/desktop`: Tauri shell around web's static export.
+- `apps/cli` (OpenTUI on Bun), `apps/docs` (fumadocs), `packages/config` (tsconfig bases).
+- `packages/backend`: Convex functions, schema, auth config; the contract every client calls.
+- `packages/ui`: web-only shadcn components for web and admin; mobile keeps its own UI.
 
-**Layout rules.** Apps ship; packages are imported. An app never imports another app.
-Clients reach the backend only through `@xolace/backend/api` (+ `dataModel`, + the
-allowlisted client-safe modules). `packages/ui` is web-only; mobile keeps its own UI.
-Put a dependency in the package that uses it; shared versions come from the root
-`catalog:`. Don't create `packages/shared` until a second client needs the same code.
+An app imports no other app; clients reach the backend only through `@xolace/backend/api`
+and the allowlisted client-safe modules. Dependencies go in the package that uses them
+(shared versions: root `catalog:`); `packages/shared` waits for a second client to need it.
 
-## Glossary
+## Guardrails
 
-- **user**: a person using Xolace on any client. Identified by Clerk's
-  `tokenIdentifier` (`iss|sub`); a token from another issuer is a different user.
-- **admin**: Xolace staff with `role: "admin"` in Clerk `publicMetadata`, carried as a
-  JWT claim. Checked in Convex, not just the admin UI.
-- **agent**: an AI coding agent working in this repo (you). Not the product's AI
-  features, which live in `packages/backend/convex/ai/`.
-- **surface**: anything that ships: mobile, web, desktop, cli, admin, docs, plus the
-  Convex contract itself.
-- **deployment**: a Convex deployment unless said otherwise: `prod`, `staging`
-  (the shared backend for `dev`), `preview`, a per-worktree `dev`, and the dedicated
-  `e2e` one.
-- **achievement**: one specific thing a user has done that Xolace recognizes (joined,
-  a 10-day streak). Rewards showing up and trying things, never how much someone
-  struggles. Not a streak **milestone**, which only drives savers.
-- **badge**: the visual mark of exactly one achievement. No tiers; each rung of a
-  ladder (5-, 10-, 20-day streak) is its own achievement with its own badge.
-- **spark**: the points an achievement awards; sized by how much showing up it took,
-  never by struggle. A user has **sparks earned** (lifetime, only grows) and a
-  **spark balance** (what's left to spend, e.g. on a streak freeze). Distinct from
-  *ember*, *kindling*, and the vent's spark particles.
-- **showed up** (a day): a local day on which the user did at least one thing that
-  counts toward the streak. Several actions are still one day; a day a freeze or
-  revive covered is not one. **Days showed up** is the lifetime total, gaps
-  allowed, never resets. Same days as the **streak**, which counts them only in a
-  row.
-- **follow-up**: the check-in card Xolace keeps for a session that ended unresolved,
-  from creation until it's answered, dismissed or expires.
-- **answer**: a user's response to a follow-up (lighter, still with it, heavier),
-  given in the app or on a channel. Dismissing a follow-up or letting it expire is
-  not an answer.
-- **outreach**: a message Xolace itself initiates to a user outside the app. Its
-  reason is its **intent** (a nudge, a gentle return, a pattern nudge…). A message
-  relaying something another person did (a chat message) is a notification, not
-  outreach.
-- **channel**: a place outreach can land: push, Telegram, email, later SMS and others. A user
-  **links** a channel before Xolace may reach them there; signing up links email,
-  since the address comes verified from the sign-in provider. Each channel is open to
-  free users or only to Plus, and that can change at any time.
-- **delivery**: one outreach landing, or failing to land, on one channel. One outreach
-  can have several deliveries.
-- **nudge**: an outreach a follow-up sends to invite the user back to its card.
-  Gentle returns and pattern nudges are other intents, not nudges.
-- **welcome**: the one outreach every user gets once, after signing up. Never sent
-  twice, never to someone who signed up before it existed.
-- **gist**: a weekly piece of mental-health reading that every subscriber gets in the
-  same form. Drafted by AI, sent only once a person at Xolace approves it; a week
-  with no approved gist sends nothing. Nothing in it is about the user. Opt-in.
-- **recap**: an outreach summarizing one user's own week. It carries only
-  showing-up facts (days showed up, streak, achievements, sparks), never what the
-  user said, felt or struggled with. Opt-in. Not a gist, which is the same for
-  everyone.
-- **account notice**: a message about the user's account itself (data export ready,
-  deletion confirmed, trial ending). Sent because something happened to the account,
-  not to bring the user back, so it is not outreach and ignores outreach opt-outs.
-- **letter**: a short, anonymous message of encouragement that one user (the
-  **sender**) writes for a stranger, and Xolace chooses who receives it (the
-  **recipient**, always someone who opted in to receive letters). A letter is
-  **received** once Xolace places it with its recipient, whether or not they have
-  read it (not "delivered": that is outreach's word). The recipient can
-  **acknowledge** a letter once, without words, and never reply to it. Not a peer
-  reflection (Xolace distils that from a user's own session) and not outreach (a
-  person writes a letter, not Xolace). The push telling someone a letter reached them, or that
-  theirs was received or acknowledged, is a notification.
-- **peer reflection**: a short first-person line Xolace distils from one user's
-  session or follow-up answer and, with their consent, adds anonymously to a shared
-  pool that others feeling something similar are shown. The user it came from is
-  its **contributor**; a contributor is never shown their own. Not a letter (a
-  person writes that to a stranger, Xolace only distils a peer reflection).
-  Avoid "echo", an early name for these.
+- **Pipelines deploy, never agents**: no `convex deploy`, EAS build or update, release
+  tag, run of the release or staging workflows, or command against prod or staging Convex.
+- **Own dev deployment**: `convex dev` only against this worktree's, never a shared one.
+- **Store-gap**: shipped apps call the new backend for weeks, so Convex changes stay
+  additive and what they may call is deprecated, never deleted (`packages/backend/AGENTS.md`).
+- **Names, not values**: commit env var names, never a secret (`.env*` values, Firebase/Google
+  service files, deploy keys). Worktree env files link to main's: copy one before editing.
+- **Kill only the PID you started**, never by name pattern (`pkill node`): other agents'
+  servers and simulators share this machine.
+- **Iterate** with `bun run check:changed`; repo-wide checks (`check-types`) wait for the PR.
+- **Hooks run**: fix what they report; never `--no-verify` or skip them.
+- **Commits**: Conventional Commits, one logical change each, on a branch off `dev`; PR
+  body from `.github/pull_request_template.md`. Nothing reaches `main` unreviewed.
 
 ## Hit every surface
 
-When you change behavior, walk this list and say in the PR which ones you checked:
+For a behavior change, tick each one you checked under the PR's "Surfaces touched":
 
-- [ ] **Convex contract**: schema and function args/returns. Shipped mobile binaries
-      keep calling the old API for weeks (see "store-gap rule" below). Additive only.
-- [ ] **mobile**: Expo app; also its offline/loading states and both platforms.
-- [ ] **web**: server build on Vercel; Clerk middleware and server components available.
-- [ ] **desktop**: the *static* export of web. No server components with dynamic data,
-      no route handlers, no Clerk server features, no middleware. Guard with
-      `TAURI_BUILD`.
-- [ ] **admin**: needs its own view or permission? Admin-only functions go in
-      `convex/admin/*`.
-- [ ] **cli**: does the TUI expose this? Bun runtime, no DOM.
-- [ ] **docs**: user-visible behavior or setup changed? Update `apps/docs` or the
-      relevant `AGENTS.md`.
+- [ ] **Convex contract**: schema, args and returns changed additively (*store-gap*).
+- [ ] **mobile**: works on iOS and Android, offline and loading states included.
+- [ ] **web**: works in the Vercel server build.
+- [ ] **desktop**: works in web's static export (limits: `apps/web/AGENTS.md`).
+- [ ] **admin**: has the view or permission it needs; admin functions in `convex/admin/*`.
+- [ ] **cli**: the TUI exposes it where it should (Bun runtime, no DOM).
+- [ ] **docs**: `apps/docs` or the relevant `AGENTS.md` matches the new behavior or setup.
 
-## Releases
+## Read when
 
-- Push to `dev` → `staging.yml`: staging Convex deploy (+ preview OTA if
-  `STAGING_MOBILE_OTA` is on). Vercel Previews of web/admin use staging.
-- Push to `main` → `release.yml`: prod Convex first, then the EAS release and the
-  web/admin deploy hooks.
-- Agents never run deploys, EAS builds or updates, or these workflows. Setup:
-  `docs/setup/release.md`, `docs/setup/staging.md`.
-
-## Ways to hurt yourself
-
-- **Never** run `convex deploy`, or anything against the prod or staging Convex
-  deployments. Only the release, staging and PR-preview pipelines deploy.
-- **Never** run `convex dev` against a deployment you share. Each worktree gets its own
-  dev deployment (`bunx convex dev --configure` in `packages/backend`, pick "new").
-- **Never** commit secrets: `.env*` values, `google-services.json`,
-  `GoogleService-Info.plist`, service-account / firebase-adminsdk JSON, deploy keys.
-  Names go in `.env.example` / `.env.schema`; values go in EAS / Convex / Vercel env.
-  See `.agents/rules/env-and-secrets.md`.
-- **Never** kill processes by name pattern (`pkill node`, `killall bun`): other agents'
-  dev servers and simulators run on this machine. Kill the PID you started.
-- **Never** run repo-wide checks while iterating (`turbo run test` with no filter,
-  `bun run check-types`). Use `bun run check:changed`.
-- **Never** use `--no-verify` or skip hooks. Fix what the hook reports.
-- **Never** delete a Convex function, field or argument a shipped app may still call.
-  Deprecate it (see `packages/backend/AGENTS.md`).
-- **Never** add a third-party skill without recording it in `skills-lock.json`. Keep
-  agent context lean: no vendored docs dumps, no auto-generated rule blocks.
-- Don't edit a symlinked env file in a worktree: it is the main worktree's file.
-
-## Worktrees and ports
-
-Fresh worktree: `bun run setup:worktree` (idempotent). It installs with
-`--frozen-lockfile`, symlinks gitignored `.env`/`.env.local` files from the main
-worktree (except the backend's `.env.local`, which the Convex CLI owns), and writes
-`.xolace/ports.json` plus `.xolace/setup-{running,done,failed}` markers.
-
-Ports are stable per worktree path (main worktree = defaults):
-
-| Service | Default | Worktree |
-|---|---|---|
-| web | 3001 | `3001 + 10·slot` |
-| admin | 3002 | `3002 + 10·slot` |
-| docs | 4000 | `4000 + 10·slot` |
-| metro | 8081 | `8081 + 10·slot` |
-
-Pass them explicitly; the dev scripts still hard-code the defaults:
-
-```sh
-bun run dev:web -- --port "$(jq -r .web .xolace/ports.json)"
-bun run dev:mobile -- --port "$(jq -r .metro .xolace/ports.json)"
-```
-
-Desktop dev (`tauri dev`) still expects web on 3001; run it from one worktree at a time.
-
-## Verifying
-
-| When | Run |
-|---|---|
-| Iterating | `bun run check:changed` (Biome on changed files, `check-types` for affected packages and dependents, sibling tests) since the merge-base with `origin/dev`. `--base <ref>` to compare elsewhere, `--list` to dry-run |
-| One test file | `bunx vitest run <file>` inside the package, or `bunx turbo run test -F <pkg> -- <file>`; root scripts: `bun test scripts/` |
-| Before a PR | `bunx turbo run check-types lint test`, `bun run check` and `bun run knip` (unused files, exports and dependencies; mobile only for now) |
-
-`check:changed` prints a timed summary and what only CI covers (builds, E2E, codegen
-drift, evals). Tiers and commands: `.agents/rules/testing.md`.
-
-**Proof in PRs.** Before reproducing a bug, pick the evidence it needs:
-visual → before/after screenshots; timing or animation → a recording; logic → a test
-that fails before the fix and passes after. State what the simulator **can't** prove:
-microphone and voice, purchases, push, native auth sheets.
-
-**Mobile on a simulator:** use the argent MCP tools. `describe` (or
-`debugger-component-tree`) before every tap; never guess coordinates. Stop the
-simulator sessions you started when done (scope the stop to your devices; an unscoped
-stop kills other agents' sessions).
-
-## Convex in one screen
-
-Full rules: `.agents/rules/convex.md` and `packages/backend/AGENTS.md`.
-
-- Functions live in domain folders (`convex/<feature>/`), not one flat directory.
-- Validators on **every** `args` and `returns`. `internal*` for anything not called by a
-  client.
-- Query with `.withIndex(...)`, never `.filter(...)` on a table scan.
-- Auth through the shared helper (`requireAuth`), never ad-hoc identity checks.
-- Admin functions only in `convex/admin/*`, built with `adminQuery` / `adminMutation` /
-  `adminAction`. Clients other than `apps/admin` never import `api.admin.*`.
-- Clients import only `@xolace/backend/api` (+ `dataModel`, `shared` and allowlisted
-  client-safe modules). Never server-only code (`"use node"`, `ai/providers`, `jobs`).
-- **Store-gap rule:** backend deploys before store review clears, so old app builds run
-  against the new backend. Only additive changes: new functions, new optional args,
-  widened arg types. Scheduled functions run the *current* code with *old* args.
-
-## Coding standards
-
-Ultracite/Biome enforces the mechanics: run `bun run fix`. Full rules:
-`.agents/rules/code-style.md`. The ones that bite most:
-
-- `unknown` over `any`; narrow instead of asserting; named constants, no magic numbers.
-- `for...of`, `?.`/`??`, `const`; always `await`; throw `Error` objects.
-- React: function components, hooks at top level, full deps, stable `key`s, no
-  components defined inside components, `ref` as a prop.
-- **React Compiler is on**: no `useMemo`/`useCallback`/`memo()` for performance
-  (exceptions listed in code-style.md).
-- Colocate by feature; no new files in horizontal dirs (`hooks/`, `services/`,
-  `types/`); no barrel files.
-- No `console.log`/`debugger` in shipped code. Accessible, semantic markup.
-
-## Commits and PRs
-
-- Conventional Commits (`feat(web): ...`, `fix(backend): ...`). One logical change per
-  commit.
-- Work on a branch; nothing lands on `main` or touches prod Convex without review.
-- PR body: the template in `.github/pull_request_template.md` (Problem / Change /
-  Surfaces touched / Merge danger / Verification / Model & harness). How to fill it:
-  `.agents/rules/pull-requests.md`.
-- Issues live in GitHub Issues; use `gh`.
-
-### Merging a PR
-
-| Button | Use for | Lands as |
-|---|---|---|
-| **Squash and merge** (default) | Most PRs: one logical change, even with fix-up commits on the branch | One commit titled like the PR, e.g. `chore(mobile): bump uniwind to 1.12.2 (#615)` |
-| **Create a merge commit** | Big PRs whose commits each stand alone (a migration done in steps), and `dev` → `main` releases | Every branch commit plus a merge commit; keeps the steps and the branch link |
-| **Rebase and merge** | Rarely: a few clean, independent commits you want without a merge commit | The commits replayed onto the base, with new hashes |
-
-- The PR title becomes the squash commit title, so it must be a Conventional Commit
-  (the PR title check enforces it).
-- After a squash, the branch's commits aren't on `dev`. A branch cut from it must drop
-  them: `git rebase --onto origin/dev <last-squashed-commit>`.
-- Stacked or overlapping PRs (same `package.json` / `bun.lock`): merge in order, then
-  rebase the next one. On a `bun.lock` conflict take the base's lockfile and re-run
-  `bun install`; never hand-merge it. After force-pushing a rebase, check the PR
-  still has its approval: the `dev` ruleset can ask for a new one after a push.
+- **Glossary** (`GLOSSARY.md`): naming a domain concept anywhere; use its exact term.
+- **Code** (`CODING_STANDARDS.md`): writing or reviewing code.
+- **Convex** (`.agents/rules/convex.md`): backend code, or a client's Convex calls.
+- **Tests** (`.agents/rules/testing.md`): writing or running tests, pre-PR checks, PR evidence.
+- **Worktrees** (`.agents/rules/worktrees.md`): a fresh worktree (`bun run setup:worktree`),
+  or one that needs a backend, a base branch or dev server ports.
+- **Env** (`.agents/rules/env-and-secrets.md`): adding, reading or editing a variable.
+- **PRs** (`.agents/rules/pull-requests.md`): writing a PR body, or merging one.
+- **Expo** (`.agents/rules/expo-monorepo.md`): changing mobile dependencies, Metro or EAS.
+- **Analytics** (`.agents/rules/analytics.md`): adding or changing a PostHog event.
+- **Releases** (`.agents/rules/release.md`): what ships where on merge.
+- **Skills** (`.agents/README.md`): adding or changing an agent skill or rule file.
+- **Decisions** (`docs/adr/`, `docs/plan/`): changing an area an ADR or plan covers, or
+  building out a placeholder (web, desktop, CLI and docs until Phase 4).
 
 ## Agent skills
 
 ### Issue tracker
 
-GitHub Issues on `xolace-official/xolace`, via `gh`. See `docs/agents/issue-tracker.md`.
+GitHub Issues on `xolace-official/xolace`, via `gh`: `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-The five default roles (`needs-triage`, `needs-info`, `ready-for-agent`,
-`ready-for-human`, `wontfix`), label string = role name. See
-`docs/agents/triage-labels.md`.
+The five default roles, label string = role name: `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: one root `GLOSSARY.md` (for now, the Glossary section above) and
-`docs/adr/`. See `docs/agents/domain.md`.
+Single-context: `docs/agents/domain.md`.

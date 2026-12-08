@@ -19,8 +19,29 @@ vi.mock("@/features/letters/late-risk-host", () => ({
 vi.mock("@/features/quotes/reminders/reminder-handover-host", () => ({
 	ReminderHandoverHost: () => null,
 }));
+vi.mock("@/features/offline-banner/offline-banner-host", () => ({
+	OfflineBannerHost: () => null,
+}));
 vi.mock("@/features/ratings/open-ask-host", () => ({
 	OpenAskHost: () => null,
+}));
+vi.mock("@/features/pieces/notice/notice-host", () => ({
+	PieceNoticeHost: () => null,
+}));
+vi.mock("@/features/pieces/words-erase-host", () => ({
+	WordsEraseHost: () => null,
+}));
+vi.mock("@/features/widgets/widget-sync-host", () => ({
+	WidgetSyncHost: () => null,
+}));
+vi.mock("@/features/gifts/give/sign/gift-signature-host", () => ({
+	GiftSignatureHost: () => null,
+}));
+vi.mock("@/features/gifts/link/gift-link-host", () => ({
+	GiftLinkHost: () => null,
+}));
+vi.mock("@/features/gifts/offer/gift-offer-host", () => ({
+	GiftOfferHost: () => null,
 }));
 vi.mock("@/features/launch/launch-store", () => ({
 	useLaunch: { getState: () => ({ phase: "cover" }) },

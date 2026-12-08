@@ -1,17 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mayPresent, updateModeOf } from "./update-model";
-
-describe("updateModeOf", () => {
-	it("reads the store release", () => {
-		expect(updateModeOf("new-version")).toBe("new-version");
-	});
-
-	it("falls back to the OTA notice", () => {
-		expect(updateModeOf("ota-update")).toBe("ota-update");
-		expect(updateModeOf(undefined)).toBe("ota-update");
-		expect(updateModeOf(["new-version"])).toBe("ota-update");
-	});
-});
+import { mayPresent } from "./update-model";
 
 describe("mayPresent", () => {
 	const ready = {

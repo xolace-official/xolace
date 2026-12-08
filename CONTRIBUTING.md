@@ -31,11 +31,11 @@ Several people and agents usually work in parallel, each in their own worktree. 
 bun scripts/setup-worktree.ts
 ```
 
-It links your `.env` files, assigns per-worktree dev ports and points the worktree at its own Convex dev deployment, so two worktrees never fight over the same port or backend.
+It links your `.env` files and assigns per-worktree dev ports, so two worktrees never fight over the same port. Add `--convex new` to give the worktree its own Convex dev deployment, so two worktrees never share a backend (flags and ports: [`.agents/rules/worktrees.md`](./.agents/rules/worktrees.md)).
 
 ## Branches and commits
 
-- Branch from `main`. Name branches `type/short-description`, e.g. `fix/mirror-keyboard-overlap`.
+- Branch from `dev`. Name branches `type/short-description`, e.g. `fix/mirror-keyboard-overlap`.
 - Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org): `type(scope): subject`. The subject starts lowercase; the scope is optional. CI checks the PR title.
 - **Types:** `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`.
 - **Scopes:** `mobile`, `web`, `admin`, `desktop`, `cli`, `docs`, `backend`, `ui`, `config`, `ci`, `deps`, `repo`.
@@ -50,19 +50,7 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 ## Testing
 
-### Tiers
-
-| Tier | Command | What it covers | Runs in |
-|---|---|---|---|
-| Changed only | `bun run check:changed` | format, lint, typecheck and sibling tests for files changed since main | locally / agents, while iterating |
-| Unit + Convex | `bun run test` (`turbo run test --affected`) | convex-test (edge-runtime), pure TS logic, RN logic with mocks. Offline. Includes a **security suite**. | every PR (GitHub Actions) |
-| Local Convex integration | `bun run test:local` | against a local backend; refuses to run against cloud deployments | local, nightly |
-| Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the **E2E Convex deployment**, reset and seeded first | PRs touching web, admin or backend |
-| Mobile E2E (blocking) | the existing `.argent/flows` | **E2E build** on a simulator | PRs touching mobile or backend (EAS Workflow) |
-| Mobile E2E (exploratory) | an argent agent run with a goal built from the PR title, body and changed files | same build; **never blocks the PR**, only reports | same PRs |
-| Live evals | `test:evals:*` | model behaviour (intensity, talk) | PRs touching `convex/ai/**` |
-
-Some of these commands land with later migration phases; if a command doesn't exist yet, the tier isn't active yet.
+The test tiers (what each covers and where it runs) are in [`.agents/rules/testing.md`](./.agents/rules/testing.md).
 
 ### When to run what
 
@@ -89,14 +77,9 @@ Never point tests or scripts at the production Convex deployment.
 - **CI must pass.** The single required check is `ci-ok`, which aggregates lint, typecheck, test, build, Convex codegen drift and the desktop `cargo check`. Docs-only changes skip build and test.
 - **CODEOWNERS review.** Each area has owners in [`.github/CODEOWNERS`](./.github/CODEOWNERS); their approval is required.
 
-## Release pipelines (coming in Phase 3)
+## Releases
 
-Not built yet; this section will describe them once they land:
-
-- **Mobile:** EAS Workflows in `.eas/workflows/` with a fingerprint check on PRs (labels native changes), OTA updates for JS-only changes, and store builds when native code changes. Mobile E2E builds and argent flows run there too.
-- **Backend:** `convex deploy` from a single place, always before any client deploy, so backend changes stay compatible with shipped mobile builds.
-- **Desktop:** tag-triggered `tauri build` with the updater.
-- **Release notes:** the format and where they live will be documented here with the release pipeline.
+Merging a PR into `dev` deploys staging; merging `dev` into `main` is the release, with the backend always deployed before any client. Which workflow ships what: [`.agents/rules/release.md`](./.agents/rules/release.md). One-time setup: [`docs/setup/release.md`](./docs/setup/release.md) and [`docs/setup/staging.md`](./docs/setup/staging.md).
 
 ## Security
 

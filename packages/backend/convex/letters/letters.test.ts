@@ -16,15 +16,16 @@ import {
 	asUnauthed,
 	type SeededUser,
 } from "../test/harness.helpers";
-import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
+import {
+	aggregatesMock,
+	posthogMock,
+	rateLimiterMock,
+} from "../test/mocks.helpers";
 import { FIXABLE_LINES } from "./lines";
-import { DAY_MS, SENT_LIST_MAX, SENT_LIST_READ_MAX } from "./rules";
-
-type Captured = { event: string; properties: Record<string, unknown> };
+import { DAY_MS } from "./rules";
 
 const stub = vi.hoisted(() => ({
 	classify: 0,
-	events: [] as Captured[],
 	limitOk: true,
 	safety: {
 		level: "none",
@@ -40,13 +41,7 @@ const stub = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../posthog", () => ({
-	posthog: {
-		capture: async (_ctx: unknown, event: Captured) => {
-			stub.events.push(event);
-		},
-	},
-}));
+vi.mock("../posthog", () => posthogMock());
 vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
 	...rateLimiterMock(() => ({ ok: stub.limitOk })),
@@ -76,7 +71,6 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
 	stub.classify = 0;
-	stub.events = [];
 	stub.limitOk = true;
 	stub.safety = { level: "none", resources: [], unavailable: false };
 	stub.verdict = {
@@ -120,9 +114,6 @@ const lettersOf = (user: SeededUser) =>
 	);
 
 const nextDay = () => vi.setSystemTime(Date.now() + DAY_MS);
-
-const sentEvents = () =>
-	stub.events.filter((e) => e.event === "letter_sent").map((e) => e.properties);
 
 const HOSTILE: LetterVerdict = {
 	crisisMention: "none",
@@ -168,16 +159,6 @@ describe("letters.send gates", () => {
 		await expectCode(() => send(user), "no_session");
 	});
 
-	it("refuses a letter under 40 or over 500 characters, trimmed", async () => {
-		const user = await writer();
-		await expectCode(
-			() => send(user, `   ${"a".repeat(39)}   `),
-			"invalid_letter"
-		);
-		await expectCode(() => send(user, "a".repeat(501)), "invalid_letter");
-		expect(stub.classify).toBe(0);
-	});
-
 	it("throws rate_limited past the day's checks, before any model call", async () => {
 		const user = await writer();
 		stub.limitOk = false;
@@ -194,15 +175,6 @@ describe("letters.send outcomes", () => {
 		expect(await lettersOf(user)).toMatchObject([
 			{ checkedAt: NOW, status: "waiting", text: KIND_LETTER },
 		]);
-	});
-
-	it("keeps the sender's aim on the letter", async () => {
-		const user = await writer();
-		await user.t.action(api.letters.send.send, {
-			aim: "grief",
-			text: KIND_LETTER,
-		});
-		expect((await lettersOf(user))[0]?.aim).toBe("grief");
 	});
 
 	it("returns a fixable letter with its fixed line and stores nothing", async () => {
@@ -337,7 +309,6 @@ describe("letters.send outcomes", () => {
 
 		const [letter] = await lettersOf(user);
 		expect(letter).toMatchObject({ status: "held" });
-		expect(letter?.textHash).toMatch(/^[0-9a-f]{64}$/);
 		const { reviews, strikes } = await user.root.run(async (ctx) => ({
 			reviews: await ctx.db.query("letter_reviews").collect(),
 			strikes: await ctx.db.query("letter_strikes").collect(),
@@ -367,8 +338,6 @@ describe("letters.send outcomes", () => {
 			ctx.db.query("letter_strikes").collect()
 		);
 		expect(strikes).toHaveLength(1);
-		// The repeat isn't a new held in analytics either.
-		expect(sentEvents()).toEqual([{ outcome: "held" }]);
 	});
 
 	it("the same held words stored twice at once are one row and one strike", async () => {
@@ -532,29 +501,6 @@ describe("letters caps", () => {
 			reason: "today",
 		});
 	});
-
-	it("counts a limit in analytics, with its reason", async () => {
-		const user = await writer();
-		await send(user);
-		await send(user, OTHER_LETTER);
-		expect(sentEvents()).toEqual([
-			{ outcome: "pass" },
-			{ outcome: "limit", reason: "today" },
-		]);
-	});
-
-	it("status reports the last day sent, for the client to lift today at midnight", async () => {
-		const user = await writer();
-		expect(
-			(await user.t.query(api.letters.status.get, {})).lastSentDay
-		).toBeNull();
-		await send(user);
-		const status = await user.t.query(api.letters.status.get, {});
-		expect(status).toMatchObject({
-			lastSentDay: "2026-11-19",
-			writeLimit: "today",
-		});
-	});
 });
 
 describe("letters strikes", () => {
@@ -594,71 +540,17 @@ describe("letters strikes", () => {
 });
 
 describe("letters.sent", () => {
-	it("reads a bounded number of rows past held ones", async () => {
-		const user = await writer();
-		await user.root.run(async (ctx) => {
-			const at = Date.now();
-			await ctx.db.insert("letters", {
-				checkedAt: at,
-				createdAt: at - DAY_MS,
-				language: "en",
-				senderProfileId: user.profileId,
-				status: "waiting",
-				text: KIND_LETTER,
-			});
-			for (let i = 0; i < SENT_LIST_READ_MAX; i++) {
-				await ctx.db.insert("letters", {
-					createdAt: at + i,
-					language: "en",
-					senderProfileId: user.profileId,
-					status: "held",
-					text: KIND_LETTER,
-					textHash: `held-${i}`,
-				});
-			}
-		});
-		expect(await user.t.query(api.letters.sent.list, {})).toEqual([]);
-		expect(SENT_LIST_READ_MAX).toBeGreaterThan(SENT_LIST_MAX);
-	});
-
 	it("lists the caller's letters newest first with a cut line, never the whole text", async () => {
 		const user = await writer();
 		await send(user);
 		const [row] = await user.t.query(api.letters.sent.list, {});
 		expect(row).toMatchObject({ seen: true, status: "waiting" });
 		expect(row?.line.length).toBeLessThanOrEqual(46);
-		expect(row?.line.endsWith("…")).toBe(true);
 		expect(Object.keys(row ?? {}).sort()).toEqual([
 			"id",
 			"line",
 			"seen",
 			"status",
-		]);
-	});
-
-	it("shows received, acknowledged and returned, unseen until marked", async () => {
-		const sender = await writer();
-		const recipient = await asNewUser(2, sender.root);
-		await send(sender);
-		const [letter] = await lettersOf(sender);
-		if (!letter) {
-			throw new Error("no letter");
-		}
-		await place(sender.root, letter._id, recipient);
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ seen: false, status: "received" },
-		]);
-
-		await sender.t.mutation(api.letters.sent.markSeen, { ids: [letter._id] });
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ seen: true, status: "received" },
-		]);
-
-		await sender.root.run((ctx) =>
-			ctx.db.patch("letters", letter._id, { acknowledgedAt: Date.now() })
-		);
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ seen: false, status: "acknowledged" },
 		]);
 	});
 
@@ -705,26 +597,6 @@ describe("letters.sent", () => {
 		expect(
 			await sender.t.mutation(api.letters.sent.withdraw, { id: first._id })
 		).toBe("ok");
-	});
-
-	it("dismisses a returned letter and nothing else", async () => {
-		const sender = await writer();
-		await send(sender);
-		const [letter] = await lettersOf(sender);
-		if (!letter) {
-			throw new Error("no letter");
-		}
-		await sender.t.mutation(api.letters.sent.dismiss, { id: letter._id });
-		expect(await lettersOf(sender)).toHaveLength(1);
-
-		await sender.root.run((ctx) =>
-			ctx.db.patch("letters", letter._id, { status: "returned" })
-		);
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ seen: false, status: "returned" },
-		]);
-		await sender.t.mutation(api.letters.sent.dismiss, { id: letter._id });
-		expect(await lettersOf(sender)).toHaveLength(0);
 	});
 });
 

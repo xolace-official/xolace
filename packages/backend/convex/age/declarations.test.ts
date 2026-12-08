@@ -71,6 +71,17 @@ describe("age.declarations", () => {
 		expect(await status(teen)).toBe("13_17");
 	});
 
+	it("lets the first date stand: a repeat writes nothing, a different date is refused", async () => {
+		const user = await asNewUser();
+		await declare(user, "2010-05-01");
+
+		expect(await declare(user, "2010-05-01")).toEqual({ status: "13_17" });
+		await expectCode(() => declare(user, "1990-05-01"), "age_already_declared");
+
+		expect(await rows(user)).toHaveLength(1);
+		expect(await status(user)).toBe("13_17");
+	});
+
 	it("records what was asked, where and when, and returns the status", async () => {
 		const user = await asNewUser();
 
@@ -87,17 +98,6 @@ describe("age.declarations", () => {
 				surface: "xolacer_chat",
 			},
 		]);
-	});
-
-	it("lets the first date stand: a repeat writes nothing, a different date is refused", async () => {
-		const user = await asNewUser();
-		await declare(user, "2010-05-01");
-
-		expect(await declare(user, "2010-05-01")).toEqual({ status: "13_17" });
-		await expectCode(() => declare(user, "1990-05-01"), "age_already_declared");
-
-		expect(await rows(user)).toHaveLength(1);
-		expect(await status(user)).toBe("13_17");
 	});
 
 	it("refuses a date that isn't a real date of birth", async () => {

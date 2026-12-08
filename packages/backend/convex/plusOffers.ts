@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
+import { lastGiftOffer } from "./gifts/offer";
 import { requireAuth } from "./lib/auth";
+import { safeguardActiveOn } from "./lib/offerSafeguard";
 import {
 	gapObservation,
 	milestoneObservation,
@@ -50,13 +52,8 @@ export const offerContext = query({
 			.order("desc")
 			.take(RECENT_SESSIONS);
 
-		// The one absolute rule (#220 rule 4). Read off the session in play rather
-		// than a flag the client passes, so no call site can forget to send it.
 		const latest = recent[0];
-		const safeguardActive =
-			latest?.escalationTriggered === true ||
-			latest?.safeguardLevel === "elevated" ||
-			latest?.safeguardLevel === "crisis";
+		const safeguardActive = safeguardActiveOn(latest);
 
 		// The gap belongs to the session that just closed, so it is measured
 		// between the two most recent *completed* sessions — `lastSessionAt` on the
@@ -82,6 +79,13 @@ export const offerContext = query({
 			completedCount: profile.sessionCount,
 			firstSession: profile.sessionCount === 1,
 			gapObservation: gapMs === null ? null : gapObservation(gapMs),
+			/**
+			 * The session a gift offer last showed in (#1035): the two offers
+			 * share one budget, at most one per session and never two sessions
+			 * in a row.
+			 */
+			giftOfferSessionId:
+				(await lastGiftOffer(ctx, profile._id))?.sessionId ?? null,
 			milestoneObservation: milestoneObservation({
 				sessionCount: profile.sessionCount,
 				streak: (await streakState(ctx, profile, now)).streak,
@@ -108,6 +112,7 @@ export const offerContext = query({
 			completedCount: v.number(),
 			firstSession: v.boolean(),
 			gapObservation: v.union(v.string(), v.null()),
+			giftOfferSessionId: v.optional(v.union(v.id("sessions"), v.null())),
 			milestoneObservation: v.union(v.string(), v.null()),
 			now: v.number(),
 			patternObservation: v.union(v.string(), v.null()),

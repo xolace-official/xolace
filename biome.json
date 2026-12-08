@@ -73,7 +73,8 @@
         "noUnusedTemplateLiteral": "error",
         "useNumberNamespace": "error",
         "noInferrableTypes": "error",
-        "noUselessElse": "error"
+        "noUselessElse": "error",
+        "noNestedTernary": "warn"
       }
     }
   },
@@ -194,7 +195,7 @@
           "style": {
             "noExportedImports": "off",
             "noIncrementDecrement": "off",
-            "noNestedTernary": "off",
+            "noNestedTernary": "warn",
             "noNonNullAssertion": "off",
             "noParameterAssign": "off",
             "useAtIndex": "off",

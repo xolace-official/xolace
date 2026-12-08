@@ -1,5 +1,5 @@
 export const KEYBOARD_GAP = 12;
-export const MIN_REST = 16;
+const MIN_REST = 16;
 
 export const restFor = (insetBottom: number) => Math.max(insetBottom, MIN_REST);
 

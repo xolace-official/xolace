@@ -6,10 +6,11 @@ import {
 	DICTATION_BIT_RATE,
 	DICTATION_MAX_TAKE_MS,
 	ERROR_CODES,
-	hasSpokenContent,
+	GIFT_NAME_MAX_CHARS,
+	GIFT_NOTE_MAX_CHARS,
+	giftSignatureOf,
 	isStreakMilestone,
 	isVoiceSlug,
-	letterOpeningLine,
 	RETENTION_KEEPS_LONGER,
 	retentionShortens,
 	VOICE_SLUGS,
@@ -91,11 +92,23 @@ describe("lib/shared, the values every client bundles", () => {
 			  "BRIDGE_ADDRESS_TERM_MAX_CHARS": 40,
 			  "BRIDGE_NAME_MAX_CHARS": 60,
 			  "COMPANION_FALLBACK_NAME": "Ember",
+			  "CREDIT_PACKS": {
+			    "xolace_credits_1200": 1200,
+			    "xolace_credits_240": 240,
+			    "xolace_credits_3600": 3600,
+			  },
 			  "CRISIS_RESOURCES_KIND": "crisis_resources",
 			  "DICTATION_BIT_RATE": 32000,
 			  "DICTATION_MAX_TAKE_MS": 180000,
 			  "DISPLAY_NAME_MAX_CODE_POINTS": 30,
 			  "ERROR_CODES": {
+			    "giftAlreadyClaimed": "gift_already_claimed",
+			    "giftCancelled": "gift_cancelled",
+			    "giftCodeUnknown": "gift_code_unknown",
+			    "giftOwn": "gift_own",
+			    "giftPlusActive": "gift_plus_active",
+			    "giftSignatureTooLong": "gift_signature_too_long",
+			    "invalidPieceTitle": "invalid_piece_title",
 			    "rateLimited": "rate_limited",
 			    "reflectionRateLimited": "reflection_rate_limited",
 			    "safeguardRejected": "content_policy_violation",
@@ -105,10 +118,57 @@ describe("lib/shared, the values every client bundles", () => {
 			  "EVENT_PROMPT_CARRY_MS": 604800000,
 			  "EXERCISE_MAX_SWAPS": 2,
 			  "FEEDBACK_MAX_CHARS": 1000,
+			  "GIFT_CODE_ALPHABET": "23456789ABCDEFGHJKMNPQRSTUVWXYZ",
+			  "GIFT_CODE_GROUP": 4,
+			  "GIFT_CODE_LENGTH": 8,
+			  "GIFT_NAME_MAX_CHARS": 40,
+			  "GIFT_NOTE_MAX_CHARS": 200,
+			  "GIFT_PRODUCTS": {
+			    "xolace_gift_credits_1200": {
+			      "credits": 1200,
+			      "kind": "credits",
+			    },
+			    "xolace_gift_credits_240": {
+			      "credits": 240,
+			      "kind": "credits",
+			    },
+			    "xolace_gift_credits_3600": {
+			      "credits": 3600,
+			      "kind": "credits",
+			    },
+			    "xolace_gift_plus_month": {
+			      "kind": "plus_month",
+			    },
+			  },
+			  "GOODWILL_MAX_CREDITS": 3600,
+			  "GOODWILL_REASON_MAX_CHARS": 500,
 			  "INTAKE_MAX_SELECTIONS": 3,
 			  "LETTER_MAX_CHARS": 500,
 			  "LETTER_MIN_CHARS": 40,
 			  "LIBRARY_HELPED_FLOOR": 15,
+			  "PIECE_CEILING_MINUTES_MAX": 50000,
+			  "PIECE_CREDITS_PER_MINUTE": 100,
+			  "PIECE_DESCRIPTION_MAX_CHARS": 1000,
+			  "PIECE_LENGTHS_S": [
+			    30,
+			    60,
+			    120,
+			    180,
+			  ],
+			  "PIECE_LINE_MAX_CHARS": 200,
+			  "PIECE_LYRICS_MAX_CHARS": 3000,
+			  "PIECE_NOTICE_TYPES": [
+			    "piece_ready",
+			    "piece_failed",
+			  ],
+			  "PIECE_SECTIONS_MAX": 8,
+			  "PIECE_SECTION_LINES_MAX": 16,
+			  "PIECE_SECTION_NAME_MAX_CHARS": 40,
+			  "PIECE_SECTION_STYLES_MAX": 5,
+			  "PIECE_SECTION_WEIGHT_MAX": 4,
+			  "PIECE_STYLES_MAX": 8,
+			  "PIECE_STYLE_MAX_CHARS": 60,
+			  "PIECE_TITLE_MAX_CHARS": 60,
 			  "PRESENCE_HEARTBEAT_MS": 30000,
 			  "PRESENCE_ROOM": "app",
 			  "QUOTE_REPLY_MAX_CHARS": 500,
@@ -126,8 +186,10 @@ describe("lib/shared, the values every client bundles", () => {
 			    100,
 			  ],
 			  "STREAK_MILESTONE_EVERY": 100,
+			  "TALK_CREDITS_PER_MINUTE": 60,
 			  "TALK_DEMO_LINE_MAX_CHARS": 1000,
 			  "TALK_FALLBACK_VOICE": "vesper",
+			  "TALK_MIN_TO_START": 120,
 			  "TELEGRAM_LINK_TTL_MS": 900000,
 			  "VOICE_SLUGS": [
 			    "sage",
@@ -175,23 +237,30 @@ describe("lib/shared, the values every client bundles", () => {
 		const days = Array.from({ length: STREAK_DAYS_CHECKED }, (_, i) => i + 1);
 		expect(days.filter(isStreakMilestone)).toEqual([7, 30, 100, 200, 300, 400]);
 	});
+});
 
-	it("cuts a letter's opening line at a word", () => {
-		expect(letterOpeningLine("Short first line\nsecond")).toBe(
-			"Short first line"
-		);
-		expect(
-			letterOpeningLine(
-				"You don't have to have it figured out to deserve a rest tonight."
-			)
-		).toBe("You don't have to have it figured out to…");
+describe("giftSignatureOf (#1026)", () => {
+	it("trims each part and leaves an empty one out", () => {
+		expect(giftSignatureOf({ name: "  Kofi ", note: "\n Hi \n" })).toEqual({
+			name: "Kofi",
+			note: "Hi",
+		});
+		expect(giftSignatureOf({ name: " ", note: "" })).toEqual({});
+		expect(giftSignatureOf({})).toEqual({});
 	});
 
-	it("hears letters or digits in any script, not noise", () => {
-		expect(hasSpokenContent("...")).toBe(false);
-		expect(hasSpokenContent("  ")).toBe(false);
-		expect(hasSpokenContent("ok")).toBe(true);
-		expect(hasSpokenContent("はい")).toBe(true);
-		expect(hasSpokenContent("3")).toBe(true);
+	it("refuses a part over its limit, counted after trimming", () => {
+		const longest = {
+			name: "n".repeat(GIFT_NAME_MAX_CHARS),
+			note: ` ${"a".repeat(GIFT_NOTE_MAX_CHARS)} `,
+		};
+		expect(giftSignatureOf(longest)).toEqual({
+			name: longest.name,
+			note: "a".repeat(GIFT_NOTE_MAX_CHARS),
+		});
+		expect(giftSignatureOf({ name: `${longest.name}n` })).toBeUndefined();
+		expect(
+			giftSignatureOf({ note: "a".repeat(GIFT_NOTE_MAX_CHARS + 1) })
+		).toBeUndefined();
 	});
 });

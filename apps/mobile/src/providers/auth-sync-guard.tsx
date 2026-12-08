@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/expo";
 import * as Sentry from "@sentry/react-native";
 import { useConvexAuth } from "convex/react";
 import { useEffect, useRef, useState } from "react";
+import { clearingWidget } from "@/lib/widgets/widget-store";
 import { requestConvexReauth } from "./use-resilient-clerk-auth";
 
 const DESYNC_GRACE_MS = 4000;
@@ -78,7 +79,7 @@ export function AuthSyncGuard() {
 				return;
 			}
 			Sentry.captureMessage(reason, "error");
-			signOutRef.current().catch(() => {});
+			clearingWidget(signOutRef.current)().catch(() => {});
 		}, DESYNC_GRACE_MS);
 
 		return () => clearTimeout(timer);

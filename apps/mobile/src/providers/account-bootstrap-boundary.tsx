@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 
 import { LaunchHold } from "@/features/launch/launch-hold";
+import { clearingWidget } from "@/lib/widgets/widget-store";
 import { isBootstrapError } from "./bootstrap-error";
 import { attemptsFor, MAX_RETRIES, RETRY_DELAY_MS } from "./bootstrap-retry";
 
@@ -43,7 +44,7 @@ export function AccountBootstrapBoundary({
 				"Account bootstrap never settled — signing out",
 				"error"
 			);
-			void signOut().catch(() => {});
+			void clearingWidget(signOut)().catch(() => {});
 			return;
 		}
 		timer.current = setTimeout(

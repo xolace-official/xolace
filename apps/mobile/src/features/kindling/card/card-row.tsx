@@ -57,6 +57,44 @@ export function WaitingRow({
 	);
 }
 
+/**
+ * A loose match (#1010): Play and Make one for this side by side, the same
+ * width. Not for me is a link above the row.
+ */
+export function OfferRow({
+	action,
+	onAct,
+	onMake,
+}: {
+	action: string;
+	onAct: () => void;
+	onMake: () => void;
+}) {
+	return (
+		<>
+			<GlassButton className={MAIN} fill="accent" onPress={onAct}>
+				<AppText
+					className="text-[16px]"
+					color="accentForeground"
+					numberOfLines={1}
+					variant="callout"
+					weight="semibold"
+				>
+					{action}
+				</AppText>
+			</GlassButton>
+			<PressScale
+				className="h-12.5 flex-1 items-center justify-center rounded-full bg-surface-secondary px-4"
+				onPress={onMake}
+			>
+				<AppText numberOfLines={1} variant="callout" weight="semibold">
+					{COPY.make.offer}
+				</AppText>
+			</PressScale>
+		</>
+	);
+}
+
 export function TendedRow({
 	again,
 	onAgain,

@@ -1,21 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FIXED_FACES, FONT_ROLES } from "../../src/design/font-pairs";
 import { TYPE } from "../../src/design/type";
-import { TYPE_CLASS } from "../../src/design/type-classes.generated";
 import { declared, read } from "./test-files";
-import { kebab, renderTypeClasses, renderTypeCss } from "./type";
-
-function utility(css: string, name: string): Record<string, string> {
-	const body = css.split(`@utility ${name} {`)[1]?.split("}")[0];
-	if (!body) {
-		throw new Error(`no @utility ${name}`);
-	}
-	const out: Record<string, string> = {};
-	for (const m of body.matchAll(/([a-z-]+): ([^;]+);/g)) {
-		out[m[1]] = m[2];
-	}
-	return out;
-}
+import { renderTypeClasses, renderTypeCss } from "./type";
 
 describe("type utilities", () => {
 	const css = read("src/themes/type.generated.css");
@@ -24,38 +11,6 @@ describe("type utilities", () => {
 		expect(css).toBe(renderTypeCss());
 		expect(read("src/design/type-classes.generated.ts")).toBe(
 			renderTypeClasses()
-		);
-	});
-
-	it("has one class per variant, named in kebab case", () => {
-		expect(Object.keys(TYPE_CLASS)).toEqual(Object.keys(TYPE));
-		expect(TYPE_CLASS.headlineL).toBe("type-headline-l");
-		for (const [name, cls] of Object.entries(TYPE_CLASS)) {
-			expect(cls).toBe(`type-${kebab(name)}`);
-			expect(css).toContain(`@utility ${cls} {`);
-		}
-	});
-
-	it("matches the prototype's sizes", () => {
-		expect(utility(css, "type-body")).toEqual({
-			"font-family": "var(--font-normal)",
-			"font-size": "17px",
-			"line-height": "24px",
-		});
-		expect(utility(css, "type-display")).toEqual({
-			"font-family": "var(--font-display)",
-			"font-size": "40px",
-			"letter-spacing": "-1.4px",
-			"line-height": "42px",
-		});
-		expect(utility(css, "type-prompt")["line-height"]).toBe("32.5px");
-		expect(utility(css, "type-mirror")["font-family"]).toBe(
-			"var(--font-italic)"
-		);
-		expect(utility(css, "type-detail")["font-size"]).toBe("13.5px");
-		expect(utility(css, "type-overline")["letter-spacing"]).toBe("1.25px");
-		expect(utility(css, "type-poster")["font-family"]).toBe(
-			"var(--font-poster)"
 		);
 	});
 

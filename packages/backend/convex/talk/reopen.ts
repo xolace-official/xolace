@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { requireSessionOwnership } from "../lib/auth";
-import { requirePremium } from "../lib/premium";
+import { hasPremium } from "../lib/premium";
 import { talkGreeting, talkSetup } from "./companion";
 import { renderEarlier } from "./memory";
 import { reserveTalk } from "./openings";
@@ -11,7 +11,8 @@ import { limitTalkStart, MAX_TALK_LINES, TALK_IDLE_MS } from "./session";
 
 /**
  * "Say more" on a talk's mirror (#604): the same talk opens again for up to
- * 5 more minutes, limited by what's left of the week. It's a new ElevenLabs
+ * 5 more minutes, limited by the credits left. Credits gate it as they do
+ * a talk (#967), not Plus. It's a new ElevenLabs
  * conversation, so it gets its own key, clock and reservation; its lines
  * continue the session's `talk_turns` from `talkFromSeq`. The companion
  * hears the earlier thread in its cached prefix, fixed for the reopening.
@@ -25,12 +26,12 @@ export const start = internalMutation({
 	},
 	handler: async (ctx, { sessionId, startedAt, secret }) => {
 		const { profile, session } = await requireSessionOwnership(ctx, sessionId);
-		await requirePremium(ctx, profile, "talk");
 		// From its mirror only: before it the talk is still open, past it the mirror is kept.
 		if (session.entryType !== "talk" || session.state !== "mirror_delivered") {
 			throw new ConvexError({ code: "not_reopenable" });
 		}
-		await limitTalkStart(ctx, profile._id);
+		const plus = await hasPremium(ctx, profile);
+		await limitTalkStart(ctx, profile._id, plus);
 		// Throws `talk_time_used` under the minimum.
 		const { ceilingS, talkKey } = await reserveTalk(
 			ctx,
@@ -53,7 +54,7 @@ export const start = internalMutation({
 			now,
 			sessionId
 		);
-		const setup = await talkSetup(ctx, profile._id);
+		const setup = await talkSetup(ctx, profile._id, plus);
 		await ctx.db.patch("sessions", sessionId, {
 			state: "initiated",
 			talkFromSeq: (lines.at(-1)?.seq ?? -1) + 1,

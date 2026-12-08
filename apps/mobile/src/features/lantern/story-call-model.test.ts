@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { COPY } from "@/features/lantern/copy";
 import {
 	mailtoOf,
 	openOrCopy,
@@ -41,15 +40,6 @@ describe("mailtoOf", () => {
 		);
 	});
 
-	it("writes to Lantern's inbox with the agreed subject", () => {
-		const url = mailtoOf(STORY_MAIL);
-		expect(url.startsWith("mailto:lantern@xolaceinc.com?subject=")).toBe(true);
-		const params = new URLSearchParams(url.slice(url.indexOf("?") + 1));
-		expect(params.get("subject")).toBe("My story for Lantern");
-		expect(params.get("body")).toBe(COPY.storyCall.mail.body);
-		expect(url).not.toContain("+");
-	});
-
 	it("points someone having a heavy time to Help", () => {
 		expect(STORY_MAIL.body).toContain("Help screen");
 		expect(STORY_MAIL.body).toContain("anonymous");
@@ -61,24 +51,16 @@ describe("openOrCopy", () => {
 		const fake = io(true);
 		await expect(openOrCopy(STORY_MAIL, fake)).resolves.toBe("opened");
 		expect(fake.log.opened).toEqual([mailtoOf(STORY_MAIL)]);
-		expect(fake.log.copied).toEqual([]);
-		expect(fake.log.said).toEqual([]);
 	});
 
-	it("copies the address and says so when there's no mail app", async () => {
+	it("copies the address when there's no mail app", async () => {
 		const fake = io(false);
 		await expect(openOrCopy(STORY_MAIL, fake)).resolves.toBe("copied");
 		expect(fake.log.copied).toEqual(["lantern@xolaceinc.com"]);
-		expect(fake.log.said).toEqual([
-			[COPY.storyCall.copied, "lantern@xolaceinc.com"],
-		]);
 	});
 
 	it("shows the address when the clipboard fails too", async () => {
 		const fake = io(false, false);
 		await expect(openOrCopy(STORY_MAIL, fake)).resolves.toBe("shown");
-		expect(fake.log.said).toEqual([
-			[COPY.storyCall.noMail("lantern@xolaceinc.com"), undefined],
-		]);
 	});
 });

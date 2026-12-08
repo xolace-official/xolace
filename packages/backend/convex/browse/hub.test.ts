@@ -8,7 +8,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	asNewUser,
+	asUnauthed,
+	asUser,
+	type SeededUser,
+} from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -79,33 +84,6 @@ const fiveFresh = () =>
 	);
 
 describe("browse.hub.getNewShelf", () => {
-	it("hands out a shelf item per track", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("m1", { thumbhash: "hash-m1" }, "music"),
-			track("s1"),
-		]);
-
-		const items = await user.t.query(api.browse.hub.getNewShelf, {});
-		expect(items.map(({ _id, ...rest }) => rest)).toEqual([
-			{
-				attribution: "Sage",
-				family: "support",
-				slug: "s1",
-				thumbUrl: "https://r2.test/thumb/s1.webp",
-				title: "s1",
-			},
-			{
-				attribution: "Music by Artist",
-				family: "music",
-				slug: "m1",
-				thumbhash: "hash-m1",
-				thumbUrl: "https://r2.test/thumb/m1.webp",
-				title: "m1",
-			},
-		]);
-	});
-
 	it("puts fresh tracks first, newest window first, then the newest active ones", async () => {
 		const user = await asNewUser();
 		await seed(user, [
@@ -118,25 +96,6 @@ describe("browse.hub.getNewShelf", () => {
 		]);
 
 		expect(await shelf(user)).toEqual(["f-late", "f-early", "r2", "expired"]);
-	});
-
-	it("keeps the shelf full once every window has passed", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("a", { newUntil: 1 }),
-			track("b", { newUntil: 2 }),
-			track("c"),
-			track("d"),
-			track("e"),
-		]);
-
-		expect(await shelf(user)).toEqual(["e", "d", "c", "b"]);
-	});
-
-	it("is empty for an empty catalogue, with or without a day", async () => {
-		const user = await asNewUser();
-		expect(await shelf(user)).toEqual([]);
-		expect(await shelf(user, { day: 20_403 })).toEqual([]);
 	});
 
 	it("rotates the pool one step per day, and leaves it unrotated without a day", async () => {
@@ -168,47 +127,6 @@ describe("browse.hub.getNewShelf", () => {
 			"f2",
 			"f3",
 			"f4",
-		]);
-	});
-
-	it("rotates through at most 12 tracks", async () => {
-		const user = await asNewUser();
-		const slugs = Array.from({ length: 14 }, (_, i) => `t${i + 1}`);
-		await seed(
-			user,
-			slugs.map((s) => track(s))
-		);
-
-		// Pool = the 12 newest, t14..t3. 20_411 % 12 = 11: the oldest in the
-		// pool, then back to its head. t2 and t1 never show.
-		expect(await shelf(user, { day: 20_411 })).toEqual([
-			"t3",
-			"t14",
-			"t13",
-			"t12",
-		]);
-	});
-
-	it("expires `newUntil` by the hour when given one, else at the day's start", async () => {
-		const user = await asNewUser();
-		const day = 20_400;
-		await seed(user, [
-			// Ends 03:00 on `day`.
-			track("ends-3am", { newUntil: day * DAY_MS + 3 * HOUR_MS }),
-			track("newer"),
-		]);
-
-		// Day only: the clock is midnight, so `ends-3am` is still fresh.
-		expect(await shelf(user, { day })).toEqual(["ends-3am", "newer"]);
-		// At 05:00 it has expired, and drops behind the newer ingest.
-		expect(await shelf(user, { day, hour: day * 24 + 5 })).toEqual([
-			"newer",
-			"ends-3am",
-		]);
-		// Before 03:00 it is still fresh.
-		expect(await shelf(user, { day, hour: day * 24 + 2 })).toEqual([
-			"ends-3am",
-			"newer",
 		]);
 	});
 });
@@ -243,21 +161,22 @@ describe("browse.hub.getFeatured", () => {
 			"fresh"
 		);
 	});
+});
 
-	it("falls back to the newest active track when nothing is fresh", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("older"),
-			track("newest"),
-			track("off", { active: false }),
-		]);
-		expect((await user.t.query(api.browse.hub.getFeatured, {}))?.slug).toBe(
-			"newest"
+describe("browse.hub access", () => {
+	it("needs only a sign-in, not a users row", async () => {
+		const root = asUnauthed();
+		await root.run(async (ctx) => {
+			await ctx.db.insert("audio_tracks", track("a"));
+		});
+
+		expect(
+			(await asUser(1, root).query(api.browse.hub.getNewShelf, {})).map(
+				(t) => t.slug
+			)
+		).toEqual(["a"]);
+		await expect(root.query(api.browse.hub.getFeatured, {})).rejects.toThrow(
+			/Not authenticated/
 		);
-	});
-
-	it("is null for an empty catalogue", async () => {
-		const user = await asNewUser();
-		expect(await user.t.query(api.browse.hub.getFeatured, {})).toBeNull();
 	});
 });

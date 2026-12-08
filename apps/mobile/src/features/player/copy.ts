@@ -7,7 +7,23 @@ export const PLAYER_COPY = {
 	family: { music: "Music", support: "Support audio" },
 	fwd15: "Forward 15 seconds",
 	gone: "This one isn’t here anymore.",
+	mini: {
+		close: "Stop and close",
+		closeHint: "Stops this track and removes the mini-player",
+		openHint: "Opens the player",
+		sleeping: ", sleep timer on",
+	},
 	pause: "Pause",
+	/** The track ran out of what it had loaded offline (#1009); a tap resumes it once back. */
+	pausedOffline: "Paused · you're offline",
+	piece: {
+		label: "Your piece",
+		lineHint: "Plays from this line",
+		lockScreenArtist: "Xolace",
+		lyrics: "Lyrics",
+		lyricsHint: "Shows the words as they're sung",
+		made: "Made by you · Only you hear this",
+	},
 	play: "Play",
 	position: "Position",
 	repeat: "Repeat this track",

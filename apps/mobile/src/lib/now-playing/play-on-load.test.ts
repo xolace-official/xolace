@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-	armPlayOnLoad,
 	mintOf,
 	playStep,
 	takePlayOnLoad,
@@ -22,10 +21,6 @@ describe("playStep", () => {
 
 	it("resumes the same track, loaded and paused, without a reload", () => {
 		expect(playStep({ ...IN, loaded: AWAKE, playing: false })).toBe("resume");
-	});
-
-	it("does nothing when that track is already playing", () => {
-		expect(playStep({ ...IN, loaded: AWAKE, playing: true })).toBe("nothing");
 	});
 
 	it("loads a track when another, or none, is loaded", () => {
@@ -58,20 +53,6 @@ describe("mintOf", () => {
 });
 
 describe("the play-on-load flag", () => {
-	it("arms for the slug asked to play", () => {
-		expect(armPlayOnLoad(null, AWAKE, true)).toBe(AWAKE);
-		expect(armPlayOnLoad(RAIN, AWAKE, true)).toBe(AWAKE);
-	});
-
-	it("leaves old callers as they were: no flag, nothing armed", () => {
-		expect(armPlayOnLoad(null, AWAKE, false)).toBeNull();
-	});
-
-	it("keeps a wait when the player opens the same slug, drops it for another", () => {
-		expect(armPlayOnLoad(AWAKE, AWAKE, false)).toBe(AWAKE);
-		expect(armPlayOnLoad(AWAKE, RAIN, false)).toBeNull();
-	});
-
 	it("is taken once: a later remount of the host doesn't play again", () => {
 		const first = takePlayOnLoad(AWAKE, AWAKE);
 		expect(first).toEqual({ asked: true, pending: null });

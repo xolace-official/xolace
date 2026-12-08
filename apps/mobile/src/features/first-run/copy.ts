@@ -224,6 +224,8 @@ export const SEAT = {
 	apple: "Continue with Apple",
 	back: "Back to the story",
 	fluxLabel: "Flux at the campfire",
+	/** Opens the gift code sheet (#1027); the code waits for sign-in. */
+	giftCode: "Have a gift code?",
 	google: "Continue with Google",
 	privacy: "Privacy Policy",
 	seatedSub: "Flux has a question for you.",

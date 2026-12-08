@@ -4,6 +4,7 @@ import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { forgetDailyQuotePushHistory } from "../dailyQuotes/schedule";
 import { purgeReplyEntries } from "../episodicMemory";
+import { drainGiftOffers, drainGiftSignatureChecks } from "../gifts/erasure";
 import { wipeLetters } from "../letters/erasure";
 import { rankReplace } from "../lib/aggregates";
 import { purgeSessions } from "../lib/sessionCascade";
@@ -14,6 +15,7 @@ import {
 	drainUnusedLinkTokens,
 	eraseForWipe,
 } from "../outreach/erasure";
+import { drainPieces } from "../pieces/erasure";
 
 const BATCH_SIZE = 100;
 
@@ -27,13 +29,19 @@ const BATCH_SIZE = 100;
  *          monthly_event_states, activity_log,
  *          frozen_days, compounding_stretches, steadiness_insights, outreach,
  *          the letters they sent and received (letters/erasure.ts),
+ *          their pieces and the pieces' audio in R2, a piece still on its
+ *          way giving its credit hold back (pieces/erasure.ts, #1008),
  *          outreach_deliveries, the email_channel_states row (#916), the
  *          linked chats' inbound_events, an unused channel_link_tokens row,
- *          and the bot's last 48 h of Telegram messages (#773)
+ *          and the bot's last 48 h of Telegram messages (#773), the
+ *          gift_signature_checks they passed and the name and note on the
+ *          gifts they gave that aren't claimed (gifts/erasure.ts, #1033),
+ *          and the gift_offers they were shown (#1035)
  * Anonymizes: escalation_events (strip profileId for safety audit)
  * Resets: emotional_profile counters, the companion's preferred name, the
  *         Continue cards removed from Explore (`exploreHiddenContinue`)
- * Keeps: channel_identities (the link, its chat history and reflection
+ * Keeps: gifts given and claimed, their credits and Plus months (#1033);
+ *        channel_identities (the link, its chat history and reflection
  *        window cleared) and their consent rows (#773); user_achievements, spark_spends, both spark counters, daysShowedUp,
  *        lastShowedUpDay and achievementsBackfilledAt — they record showing up,
  *        not what was said (#685, #694); age_declarations, keyed on the user
@@ -167,6 +175,25 @@ export const wipe = internalMutation({
 			hasMore = true;
 		}
 
+		// ── Pieces (#1008) ───────────────────────────────────────────
+		// Every piece they made, with its audio. Credits aren't content: a
+		// piece still on its way gives its hold back.
+		if (await drainPieces(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		// ── Gifts given (#1033) ──────────────────────────────────────
+		// The words they checked before paying go; the name and note on
+		// their gifts no one has claimed go on the last pass (below). Gifts
+		// given or claimed stay: purchases, not content.
+		if (await drainGiftSignatureChecks(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+		// The gift offers they were shown, and passed (#1035).
+		if (await drainGiftOffers(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
 		// ── Delete activity log ──────────────────────────────────────
 		// When they showed up is their data too. Left behind, a surviving row for
 		// today would also hold the reset streak at "same day" instead of 1.
@@ -252,6 +279,10 @@ export const wipe = internalMutation({
 		if (!hasMore) {
 			await ctx.scheduler.runAfter(0, internal.followUps.purgeForProfile, {
 				emotionalProfileId,
+			});
+			// Pages through their gifts given on its own: the rows stay.
+			await ctx.scheduler.runAfter(0, internal.gifts.erasure.unsignGiftsGiven, {
+				profileId: emotionalProfileId,
 			});
 		}
 

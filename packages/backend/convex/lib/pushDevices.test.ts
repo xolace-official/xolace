@@ -16,16 +16,6 @@ const NOW = 1_800_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
 
 describe("reconcilePushDevice", () => {
-	// A token nobody holds yet: nothing to clean up, nothing to reuse. This is
-	// also rotation — a rotated token matches nothing and inserts, leaving the
-	// device's old row for the 180-day clock in `classifyPushDevice`.
-	it("inserts when no row holds the token", () => {
-		expect(reconcilePushDevice([], PROFILE)).toEqual({
-			deleteIds: [],
-			keepId: null,
-		});
-	});
-
 	// Relaunch on a device already registered — the common case, and the one
 	// that must never create a second recipient.
 	it("reuses this profile's existing row", () => {
@@ -42,18 +32,6 @@ describe("reconcilePushDevice", () => {
 		).toEqual({ deleteIds: ["d1"], keepId: null });
 	});
 
-	it("keeps one row and deletes duplicates under the same profile", () => {
-		expect(
-			reconcilePushDevice(
-				[
-					{ _id: "d1", emotionalProfileId: PROFILE },
-					{ _id: "d2", emotionalProfileId: PROFILE },
-				],
-				PROFILE
-			)
-		).toEqual({ deleteIds: ["d2"], keepId: "d1" });
-	});
-
 	it("keeps this profile's row while evicting a foreign holder", () => {
 		expect(
 			reconcilePushDevice(
@@ -64,6 +42,18 @@ describe("reconcilePushDevice", () => {
 				PROFILE
 			)
 		).toEqual({ deleteIds: ["d1"], keepId: "d2" });
+	});
+
+	it("keeps one row and deletes duplicates under the same profile", () => {
+		expect(
+			reconcilePushDevice(
+				[
+					{ _id: "d1", emotionalProfileId: PROFILE },
+					{ _id: "d2", emotionalProfileId: PROFILE },
+				],
+				PROFILE
+			)
+		).toEqual({ deleteIds: ["d2"], keepId: "d1" });
 	});
 });
 
@@ -119,27 +109,6 @@ describe("classifyPushDevice", () => {
 			})
 		).toBe("expired");
 	});
-
-	it("keeps a device on the day the clock threshold is reached", () => {
-		expect(
-			classifyPushDevice({
-				lastRegisteredAt: NOW - PUSH_DEVICE_MAX_AGE_MS,
-				latestStates: [],
-				now: NOW,
-			})
-		).toBe("keep");
-	});
-
-	// A device can be both; the delivery verdict is the more specific answer.
-	it("reports the delivery verdict ahead of the clock", () => {
-		expect(
-			classifyPushDevice({
-				lastRegisteredAt: NOW - PUSH_DEVICE_MAX_AGE_MS - 1,
-				latestStates: ["unable_to_deliver"],
-				now: NOW,
-			})
-		).toBe("dead");
-	});
 });
 
 describe("decidePushHistoryPrune", () => {
@@ -153,12 +122,6 @@ describe("decidePushHistoryPrune", () => {
 			watch: decidePushHistoryPrune({ now: since, rows, watch: undefined })
 				.watch,
 		});
-
-	it("does nothing when the device has no stored notifications", () => {
-		expect(
-			decidePushHistoryPrune({ now: NOW, rows: [], watch: undefined })
-		).toEqual({ prune: false, watch: undefined });
-	});
 
 	// First sight of a prunable history only starts the clock — nothing yet says
 	// the sender that wrote these rows has finished with them.
@@ -259,6 +222,26 @@ describe("decidePushHistoryPrune", () => {
 		).toBe(false);
 	});
 
+	// A notification queued and finished entirely inside the quiet span is a new
+	// row, so the fingerprint moves and the elapsed time does not carry over.
+	it("restarts the window when a new notification appears", () => {
+		const before: PushHistoryRow[] = [
+			{ _creationTime: queued, state: "delivered" },
+		];
+		const watch = decidePushHistoryPrune({
+			now: NOW - PUSH_SEND_SETTLE_MS,
+			rows: before,
+			watch: undefined,
+		}).watch;
+		expect(
+			decidePushHistoryPrune({
+				now: NOW,
+				rows: [{ _creationTime: NOW - 500, state: "delivered" }, ...before],
+				watch,
+			}).prune
+		).toBe(false);
+	});
+
 	// Same hazard from the other side: the watchdog's own write is a change, so a
 	// history that flips to `maybe_delivered` inside a quiet span restarts it
 	// rather than inheriting the elapsed time.
@@ -278,25 +261,5 @@ describe("decidePushHistoryPrune", () => {
 			prune: false,
 			watch: { fingerprint: `${queued}:maybe_delivered`, since: NOW },
 		});
-	});
-
-	// A notification queued and finished entirely inside the quiet span is a new
-	// row, so the fingerprint moves and the elapsed time does not carry over.
-	it("restarts the window when a new notification appears", () => {
-		const before: PushHistoryRow[] = [
-			{ _creationTime: queued, state: "delivered" },
-		];
-		const watch = decidePushHistoryPrune({
-			now: NOW - PUSH_SEND_SETTLE_MS,
-			rows: before,
-			watch: undefined,
-		}).watch;
-		expect(
-			decidePushHistoryPrune({
-				now: NOW,
-				rows: [{ _creationTime: NOW - 500, state: "delivered" }, ...before],
-				watch,
-			}).prune
-		).toBe(false);
 	});
 });

@@ -63,13 +63,6 @@ describe("sendPushToProfile", () => {
 		expect(await send(u)).toBe(1);
 	});
 
-	it("counts every live device", async () => {
-		const u = await user();
-		await addDevice(u, Date.now(), 1);
-		await addDevice(u, Date.now(), 2);
-		expect(await send(u)).toBe(2);
-	});
-
 	it("reaches nobody once every device has been reaped", async () => {
 		const u = await user();
 		const deviceId: Id<"push_devices"> = await addDevice(

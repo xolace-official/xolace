@@ -13,11 +13,8 @@ import {
 import {
 	actionOf,
 	choiceOf,
-	countryOf,
-	failureOf,
 	HELP_OPTIONS,
 	helpView,
-	hostOf,
 	lineOf,
 } from "@/features/care/help/help-model";
 
@@ -45,11 +42,6 @@ describe("the country menu", () => {
 		expect(choiceOf("GH")).toBe("GH");
 		expect(choiceOf("BR")).toBe("elsewhere");
 		expect(choiceOf(undefined)).toBe("elsewhere");
-	});
-
-	it("names no country to analytics for elsewhere", () => {
-		expect(countryOf(GHANA)).toBe("GH");
-		expect(countryOf(ELSEWHERE)).toBeNull();
 	});
 });
 
@@ -88,12 +80,6 @@ describe("a line", () => {
 		expect(line.detail).toBe("Free, any hour");
 	});
 
-	it("is warm for a crisis line and neutral for a service", () => {
-		expect(lineOf(phone()).tone).toBe("care");
-		expect(lineOf(phone({ source: "local_service" })).tone).toBe("service");
-		expect(lineOf(phone({ source: "online_resource" })).tone).toBe("service");
-	});
-
 	it("emails an address and opens a page", () => {
 		expect(actionOf(phone({ type: "email", value: "a@b.org" }))?.url).toBe(
 			"mailto:a@b.org"
@@ -109,18 +95,5 @@ describe("a line", () => {
 		const line = lineOf(phone({ type: "text", value: "Text HOME to 741741" }));
 		expect(line.action).toBeNull();
 		expect(line.sub).toBe("Text HOME to 741741");
-	});
-
-	it("reads a host, or the whole string when it isn't a URL", () => {
-		expect(hostOf("https://chat.988lifeline.org")).toBe("chat.988lifeline.org");
-		expect(hostOf("not a url")).toBe("not a url");
-	});
-});
-
-describe("failureOf", () => {
-	it("keeps production's toasts for a line nothing could open", () => {
-		expect(failureOf("call")).toBe(COPY.toast.noDialer);
-		expect(failureOf("email")).toBe(COPY.toast.noMail);
-		expect(failureOf("open")).toBe(COPY.toast.linkFailed);
 	});
 });

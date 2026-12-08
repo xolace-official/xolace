@@ -64,13 +64,13 @@ const WEEK = 7;
 const DAY_MS = 86_400_000;
 const LETTERS = 2;
 
-export function milestoneDayOf(achievementId: string): number | null {
+function milestoneDayOf(achievementId: string): number | null {
 	const match = STREAK_ID.exec(achievementId);
 	const day = match ? Number(match[1]) : Number.NaN;
 	return isStreakMilestone(day) ? day : null;
 }
 
-export function lastSevenDays(last: Date, locale?: string): string[] {
+function lastSevenDays(last: Date, locale?: string): string[] {
 	return Array.from({ length: WEEK }, (_, i) =>
 		new Date(last.getTime() - (WEEK - 1 - i) * DAY_MS)
 			.toLocaleDateString(locale, { weekday: "short" })
@@ -85,7 +85,7 @@ const noonOf = (dayKey: string) => new Date(`${dayKey}T12:00:00`);
  * The milestone's week as the server recorded it (B14), or null for a badge
  * from before it: then the strip stays out rather than light the wrong days.
  */
-export function milestoneWeek(
+function milestoneWeek(
 	detail: UnseenBadge["milestone"],
 	locale?: string
 ): WeekDay[] | null {

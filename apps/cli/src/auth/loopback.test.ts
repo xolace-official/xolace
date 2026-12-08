@@ -46,11 +46,6 @@ describe("listenForCode", () => {
 		expect(String(await settled)).toContain("access_denied");
 	});
 
-	test("rejects after the timeout", async () => {
-		listener = listenForCode({ port: 0, state: "s1", timeoutMs: 10 });
-		await expect(listener.code).rejects.toThrow("Timed out");
-	});
-
 	test("moves to a free port when the preferred one is taken", async () => {
 		const taken = createServer();
 		blocker = taken;

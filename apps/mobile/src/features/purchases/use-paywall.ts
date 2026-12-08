@@ -5,6 +5,7 @@ import { create } from "zustand";
 export type PaywallSurface =
 	| "insight_teaser"
 	| "week_intensity"
+	// The Settings Plus card, until it opened "Plus & credits" (#970); kept for its events.
 	| "settings_row"
 	| "profile_row"
 	| "premium_theme"
@@ -40,12 +41,22 @@ export type PaywallSurface =
 	| "compounding_upsell"
 	// A free user's first mic tap after Plus dictation shipped (#559). Once per device.
 	| "dictation"
-	// A free person's tap on Reflect home's talk door (#594).
+	// A free person's tap on Reflect home's talk door (#594). Talk is credits since #967;
+	// kept for its events.
 	| "talk_door"
+	// The "More talk time" sheet's Xolace+ offer, for a free user out of credits (#967).
+	| "more_talk_time"
+	// The same sheet's Xolace+ offer, opened from a piece short of credits (#1002).
+	| "piece_short"
 	// The Telegram card on "Reach me on…" when Telegram needs Xolace+ (#776).
 	| "reach_telegram"
 	// Get Xolace+ on Telegram's reply-cap line, through the bot's app link (#771).
-	| "telegram_cap";
+	| "telegram_cap"
+	// A free user's tap on the large widget's locked week (#957), through its
+	// `upgrade?surface=widget&from=widget` link.
+	| "widget"
+	// "Plus & credits"' Get Xolace+ row (#970).
+	| "plus_credits";
 
 type PaywallState = {
 	open: (

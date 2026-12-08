@@ -50,10 +50,11 @@ const FIXTURE_DEFAULTS: FixtureState = {
 	nqReason: null,
 	nqText: "",
 	nudge: false,
-	offline: false,
+	outOfTalkTime: false,
 	pickMode: false,
 	picks: [],
 	prompt: COPY.write.prompt.evening,
+	reach: "reachable",
 	ready: true,
 	revisedText: null,
 	rewriting: false,
@@ -152,6 +153,7 @@ export function useFixtureReflect(initial: Partial<FixtureState>): Reflect {
 				path === "exit" ? patch({ stage: "heard" }) : undefined,
 			leaveIt: () =>
 				patch({ nextPick: null, stage: "next", whatHappened: true }),
+			moreTalkTime: () => undefined,
 			notNow: () => patch({ nextPick: null, stage: "next" }),
 			notQuite: (line) => {
 				if (line === undefined) {
@@ -194,7 +196,7 @@ export function useFixtureReflect(initial: Partial<FixtureState>): Reflect {
 					liftN: f.liftN + 1,
 					mirrorText: heavy ? HEAVY_MIRROR_TEXT : MIRROR_TEXT,
 					mv: 1,
-					offline: f.answer === "offline",
+					reach: f.answer === "offline" ? "offline" : "reachable",
 					revisedText: null,
 					sent: f.text.trim(),
 					sentPicks: f.picks,

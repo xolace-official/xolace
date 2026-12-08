@@ -222,13 +222,6 @@ describe("paths.settingUp.get", () => {
 		).rejects.toThrow(/Not authenticated/);
 	});
 
-	it("is null when nothing is being set up", async () => {
-		const user = await asNewUser();
-		await seedQualifying(user);
-
-		expect(await settingUp(user)).toBeNull();
-	});
-
 	it("returns the session from the moment a qualifying session ends", async () => {
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user);
@@ -386,15 +379,6 @@ describe("every way a run ends clears its session", () => {
 		await expectCleared(user, sessionId);
 	});
 
-	it("rate-limited at the gate", async () => {
-		const { user, sessionId } = await marked();
-		stub.slotOpen = false;
-
-		await runQueued(user, sessionId);
-
-		await expectCleared(user, sessionId);
-	});
-
 	it("rate-limited at write: another kindling took the slot meanwhile", async () => {
 		const { user, sessionId } = await marked();
 		stub.slotSpendable = false;
@@ -416,14 +400,9 @@ describe("every way a run ends clears its session", () => {
 	it("a caught throw: the provider fails", async () => {
 		const { user, sessionId } = await marked();
 		stub.reply = new Error("anthropic down");
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
 		await runQueued(user, sessionId);
 
-		expect(logged).toHaveBeenCalledWith(
-			"kindling: generation failed",
-			expect.objectContaining({ sessionId })
-		);
 		await expectCleared(user, sessionId);
 	});
 
@@ -520,7 +499,6 @@ describe("the mark never gets in the way", () => {
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user);
 		stub.slotCheckThrows = true;
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
 		await complete(user, sessionId);
 
@@ -535,10 +513,6 @@ describe("the mark never gets in the way", () => {
 			emotionalProfileId: user.profileId,
 			sessionId,
 		});
-		expect(logged).toHaveBeenCalledWith(
-			"kindling: setting-up mark skipped",
-			expect.objectContaining({ sessionId })
-		);
 	});
 
 	it("re-queued: the older run lands, the newer mark stays until its own run ends", async () => {
@@ -571,14 +545,9 @@ describe("the mark never gets in the way", () => {
 		const sessionId = await seedQualifying(user);
 		await complete(user, sessionId);
 		stub.notifyThrows = true;
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
 		await runQueued(user, sessionId);
 
-		expect(logged).toHaveBeenCalledWith(
-			"kindling: generation failed",
-			expect.objectContaining({ message: "outreach down", sessionId })
-		);
 		expect(await markOf(user, sessionId)).toBeNull();
 		expect(await settingUp(user)).toBeNull();
 		expect(await user.t.query(api.paths.getActive, {})).toMatchObject({

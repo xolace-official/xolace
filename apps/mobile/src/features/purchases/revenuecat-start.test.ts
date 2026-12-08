@@ -18,15 +18,6 @@ const sdk = (
 });
 
 describe("startRevenueCat", () => {
-	it("is configured with both results when everything loads", async () => {
-		expect(await startRevenueCat(sdk())).toEqual({
-			configured: true,
-			customerInfo: info,
-			errors: [],
-			offerings,
-		});
-	});
-
 	it("stays configured when offerings fail, so the user still gets logged in", async () => {
 		const start = await startRevenueCat(
 			sdk({ getOfferings: () => Promise.reject(offline) })

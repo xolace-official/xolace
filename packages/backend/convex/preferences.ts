@@ -176,11 +176,19 @@ const updateArgs = {
 			dailyQuote: v.optional(dailyQuoteSettingValidator),
 			enabled: v.boolean(),
 			gentleReturn: v.boolean(),
+			// The giver's gift-claimed push (#1032, absent = on): accepted so an
+			// echo of `get` stays legal, merged like `letters`; its switch is
+			// `gifts.settings.setPush`.
+			gifts: v.optional(v.boolean()),
 			// The letters push (absent = on). Merged like the flags above; the
 			// letters screen's own switch is `letters.settings.setPush`.
 			letters: v.optional(v.boolean()),
 			milestone: v.boolean(),
 			patternNudge: v.boolean(),
+			// The pieces push (#1005, absent = on): accepted so an echo of `get`
+			// stays legal, and merged like `letters`; its switch is
+			// `pieces.settings.setPush`.
+			pieces: v.optional(v.boolean()),
 			quietWindow: v.optional(
 				v.object({ dontReachAfter: v.number(), dontReachBefore: v.number() })
 			),

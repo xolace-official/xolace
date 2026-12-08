@@ -268,6 +268,8 @@ export type CheckInParams = {
 	cardText?: string;
 	createdAt?: string;
 	escalation?: string;
+	/** Where a link came from (`widget`); a link with only `cardId` loads the card. */
+	from?: string;
 	tier?: CheckInTier;
 };
 

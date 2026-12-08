@@ -9,7 +9,9 @@ export const NOTIFY_ACTIONS: Notifications["actions"] = {
 	setChat: ignore,
 	setDailyQuote: ignore,
 	setDailyQuoteSlot: ignore,
+	setGifts: ignore,
 	setLetters: ignore,
+	setPieces: ignore,
 	setQuiet: ignore,
 	setQuietHour: ignore,
 	setReach: ignore,
@@ -23,8 +25,10 @@ export const NOTIFY_HELD: State = {
 	blocked: false,
 	chat: true,
 	dailyQuote: { on: true, paused: false, slot: "morning" },
+	gifts: true,
 	letters: true,
 	loading: false,
+	pieces: true,
 	quiet: { after: 21, before: 8 },
 	reach: "warm",
 	reachMeOn: null,
@@ -60,7 +64,9 @@ export const NOTIFY_BLOCKED: State = {
 	blocked: true,
 	chat: false,
 	dailyQuote: { on: false, paused: false, slot: "morning" },
+	gifts: false,
 	letters: false,
+	pieces: false,
 	reminders: false,
 };
 
@@ -82,8 +88,10 @@ export const NOTIFY_REACH_PUSH: State = {
 export const NOTIFY_LOADING: State = {
 	...NOTIFY_HELD,
 	chat: false,
+	gifts: null,
 	letters: null,
 	loading: true,
+	pieces: null,
 	quiet: null,
 	reminders: false,
 };

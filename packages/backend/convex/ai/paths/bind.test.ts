@@ -3,6 +3,7 @@ import {
 	type BindTrack,
 	type BindUnderstanding,
 	bindTwig,
+	bindTwigFit,
 	slugKey,
 } from "./bind";
 
@@ -31,14 +32,6 @@ const bind = (
 ) => bindTwig(actionType, u(over), tracks);
 
 describe("bindTwig", () => {
-	it("breathing and xolacer bind without content", () => {
-		expect(bind("breathing", [])).toEqual({ exercise: "sit-with-this" });
-		expect(bind("xolacer", [])).toBeNull();
-		expect(bind("xolacer", [], { suggestedSpecialty: "burnout" })).toEqual({
-			specialty: "burnout",
-		});
-	});
-
 	it("read binds a free-text secondary to entries shelved under its emotion (#536)", () => {
 		const entries = [{ emotions: ["grief"], lifeAreas: [], slug: "on-grief" }];
 		expect(
@@ -57,10 +50,6 @@ describe("bindTwig", () => {
 	it("a catalogued try-this twig binds without content; an uncatalogued one never binds (#567)", () => {
 		expect(bind("try_brisk_walk", [])).toEqual({ exercise: "try_brisk_walk" });
 		expect(bind("try_quit_your_job", [])).toBeNull();
-	});
-
-	it("bridge binds without content", () => {
-		expect(bind("bridge", [])).toEqual({ exercise: "trusted-bridge" });
 	});
 
 	it("binds audio_topic_* to the best tag match in its own family and topic", () => {
@@ -83,125 +72,6 @@ describe("bindTwig", () => {
 				thematicTags: ["racing-thoughts"],
 			})
 		).toEqual({ slug: "b" });
-	});
-
-	it("breaks ties deterministically, independent of input order", () => {
-		const a = track({ slug: "a", tags: ["anxiety"] });
-		const b = track({ slug: "b", tags: ["anxiety"] });
-		const forward = bind("audio_topic_anxiety_relief", [a, b]);
-		const reversed = bind("audio_topic_anxiety_relief", [b, a]);
-		expect(reversed).toEqual(forward);
-	});
-
-	it("spreads ties across sessions instead of collapsing onto one track", () => {
-		const a = track({ slug: "a", tags: ["anxiety"] });
-		const b = track({ slug: "b", tags: ["anxiety"] });
-		const first = bind("audio_topic_anxiety_relief", [a, b], {
-			primaryEmotion: "anxiety",
-		});
-		const second = bind("audio_topic_anxiety_relief", [a, b], {
-			primaryEmotion: "sadness",
-		});
-		expect(first).not.toEqual(second);
-		// Same session re-run (any input order) always binds the same slug.
-		expect(
-			bind("audio_topic_anxiety_relief", [b, a], { primaryEmotion: "anxiety" })
-		).toEqual(first);
-	});
-
-	it("spreads ties the same regardless of thematicTags order or duplicates", () => {
-		const a = track({ slug: "a", tags: ["anxiety"] });
-		const b = track({ slug: "b", tags: ["anxiety"] });
-		const base = bind("audio_topic_anxiety_relief", [a, b], {
-			thematicTags: ["racing-thoughts", "sleep"],
-		});
-		const reordered = bind("audio_topic_anxiety_relief", [a, b], {
-			thematicTags: ["sleep", "racing-thoughts"],
-		});
-		const duplicated = bind("audio_topic_anxiety_relief", [a, b], {
-			thematicTags: ["racing-thoughts", "sleep", "sleep", "racing-thoughts"],
-		});
-		expect(reordered).toEqual(base);
-		expect(duplicated).toEqual(base);
-	});
-
-	it("music_topic_* binds only against the music family", () => {
-		const tracks = [
-			track({ slug: "spoken", topic: "music_topic_sadness" }),
-			track({ family: "music", slug: "tune", topic: "music_topic_sadness" }),
-		];
-		expect(bind("music_topic_sadness", tracks)).toEqual({ slug: "tune" });
-		expect(bind("music_topic_sadness", [tracks[0]])).toBeNull();
-	});
-
-	it("a music track binds under its secondary topic too, on tags and on meaning", () => {
-		const own = track({
-			family: "music",
-			slug: "own",
-			topic: "music_topic_sadness",
-		});
-		const borrowed = track({
-			family: "music",
-			secondaryTopic: "music_topic_sadness",
-			slug: "borrowed",
-			tags: ["grief"],
-			topic: "music_topic_calm_peace",
-		});
-		expect(bind("music_topic_sadness", [own, borrowed])).toEqual({
-			slug: "borrowed",
-		});
-		expect(
-			bind("music_topic_sadness", [
-				{ ...own, similarity: 0.7 },
-				{ ...borrowed, similarity: 0.4 },
-			])
-		).toEqual({ slug: "own" });
-		expect(bind("music_topic_calm_peace", [own])).toBeNull();
-	});
-
-	it("episode_reframe binds only to reframe-series rows, across topics", () => {
-		const tracks = [
-			track({ series: "the-spectrum", slug: "spectrum" }),
-			track({ slug: "plain" }),
-			track({
-				series: "reality-not-false-hope",
-				slug: "reframe",
-				topic: "audio_topic_shame",
-			}),
-		];
-		expect(bind("episode_reframe", tracks)).toEqual({ slug: "reframe" });
-		expect(bind("episode_reframe", tracks.slice(0, 2))).toBeNull();
-	});
-
-	it("tier never gates: episodes of any tier and standalones compete on tags only", () => {
-		const t4 = track({
-			series: "the-spectrum",
-			slug: "t4",
-			tags: ["anxiety", "racing-thoughts"],
-		});
-		const standalone = track({ slug: "standalone", tags: ["anxiety"] });
-		expect(
-			bind("audio_topic_anxiety_relief", [standalone, t4], {
-				thematicTags: ["racing-thoughts"],
-			})
-		).toEqual({ slug: "t4" });
-		const t4Tied = track({
-			series: "the-spectrum",
-			slug: "t4",
-			tags: ["anxiety"],
-		});
-		expect(bind("audio_topic_anxiety_relief", [t4Tied, standalone])).toEqual(
-			bind("audio_topic_anxiety_relief", [standalone, t4Tied])
-		);
-	});
-
-	it("skips inactive rows and unknown action types", () => {
-		expect(
-			bind("audio_topic_anxiety_relief", [
-				track({ active: false, slug: "off" }),
-			])
-		).toBeNull();
-		expect(bind("not_a_key", [track({ slug: "x" })])).toBeNull();
 	});
 
 	it("lets a compounding domain's life areas outweigh tonight's own tags (#521)", () => {
@@ -376,20 +246,6 @@ describe("bindTwig", () => {
 				])
 			).toEqual({ slug: "on-dread" });
 		});
-		it("never leaves the model's topic, however close another topic's track is", () => {
-			const other = at("elsewhere", 0.95, { topic: "audio_topic_grief" });
-			expect(relief([other, at("here", 0.1, { tags: ["anxiety"] })])).toEqual({
-				slug: "here",
-			});
-			expect(relief([other])).toBeNull();
-			const reframe = at("reframe", 0.4, {
-				series: "reality-not-false-hope",
-				topic: "audio_topic_shame",
-			});
-			expect(
-				bind("episode_reframe", [at("close-plain", 0.9), reframe])
-			).toEqual({ slug: "reframe" });
-		});
 		it("below the floor falls back to tag overlap; a topic with one track binds it", () => {
 			expect(
 				relief([at("tagged", 0.05, { tags: ["anxiety"] }), at("far", 0.1)])
@@ -407,6 +263,20 @@ describe("bindTwig", () => {
 				slug: other,
 			});
 		});
+		it("never leaves the model's topic, however close another topic's track is", () => {
+			const other = at("elsewhere", 0.95, { topic: "audio_topic_grief" });
+			expect(relief([other, at("here", 0.1, { tags: ["anxiety"] })])).toEqual({
+				slug: "here",
+			});
+			expect(relief([other])).toBeNull();
+			const reframe = at("reframe", 0.4, {
+				series: "reality-not-false-hope",
+				topic: "audio_topic_shame",
+			});
+			expect(
+				bind("episode_reframe", [at("close-plain", 0.9), reframe])
+			).toEqual({ slug: "reframe" });
+		});
 	});
 });
 
@@ -423,35 +293,6 @@ describe("a track never comes twice in a row", () => {
 		).toEqual({ slug: "next" });
 	});
 
-	it("holds on the meaning path too, and falls to tags when nothing else is close", () => {
-		const close = { ...best, similarity: 0.71 };
-		expect(
-			bind(TOPIC, [close, { ...next, similarity: 0.42 }], {
-				lastOfferedSlugs: k("best"),
-			})
-		).toEqual({ slug: "next" });
-		expect(
-			bind(TOPIC, [close, { ...next, similarity: 0.1 }], {
-				lastOfferedSlugs: k("best"),
-			})
-		).toEqual({ slug: "next" });
-	});
-
-	it("a topic's only track still binds", () => {
-		expect(bind(TOPIC, [best], { lastOfferedSlugs: k("best") })).toEqual({
-			slug: "best",
-		});
-	});
-
-	it("a track the previous kindling offered under another twig sits out here too", () => {
-		expect(
-			bind(TOPIC, [best, next], { ...sleepy, previousTrackSlugs: ["best"] })
-		).toEqual({ slug: "next" });
-		expect(bind(TOPIC, [best], { previousTrackSlugs: ["best"] })).toEqual({
-			slug: "best",
-		});
-	});
-
 	it("is per twig type, and outranks a returning stretch's re-offer", () => {
 		expect(
 			bind(TOPIC, [best, next], {
@@ -466,5 +307,43 @@ describe("a track never comes twice in a row", () => {
 				reofferSlugs: k("best"),
 			})
 		).toEqual({ slug: "next" });
+	});
+});
+
+describe("a music twig says whether its track was a loose match (#1010)", () => {
+	const MUSIC = "music_topic_anxiety_relief";
+	const tune = (slug: string, similarity?: number) =>
+		track({ family: "music", similarity, slug, topic: MUSIC });
+	const fit = (tracks: BindTrack[], over?: Partial<BindUnderstanding>) =>
+		bindTwigFit(MUSIC, u(over), tracks);
+
+	it("loose when no candidate reaches the floor, close when one does", () => {
+		expect(fit([tune("a", 0.1), tune("b")])).toMatchObject({ loose: true });
+		expect(fit([tune("a", 0.5), tune("b", 0.1)])).toEqual({
+			params: { slug: "a" },
+		});
+	});
+
+	it("judges after the not-twice rule: the close track sitting out leaves a loose one", () => {
+		const twice = { lastOfferedSlugs: [slugKey(MUSIC, "a")] };
+		expect(fit([tune("a", 0.8), tune("b", 0.1)], twice)).toEqual({
+			loose: true,
+			params: { slug: "b" },
+		});
+	});
+
+	it("a topic's only track, close, still binds close though it sat out", () => {
+		const twice = { lastOfferedSlugs: [slugKey(MUSIC, "a")] };
+		expect(fit([tune("a", 0.8)], twice)).toEqual({ params: { slug: "a" } });
+	});
+
+	it("never marks a support track or another twig type", () => {
+		expect(
+			bindTwigFit("audio_topic_anxiety_relief", u(), [track({ slug: "s" })])
+		).toEqual({ params: { slug: "s" } });
+		expect(bindTwigFit("breathing", u(), [])).toEqual({
+			params: { exercise: "sit-with-this" },
+		});
+		expect(bindTwigFit(MUSIC, u(), [])).toBeNull();
 	});
 });

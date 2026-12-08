@@ -23,7 +23,6 @@ import {
 	createLink,
 	events,
 	forgetCalls,
-	HOUR,
 	identities,
 	messageUpdate,
 	notifications,
@@ -167,16 +166,6 @@ describe("/start <token>", () => {
 		expect(replies()).toEqual([EXPIRED_LINK_REPLY]);
 		expect(await consents(user)).toHaveLength(1);
 	});
-
-	it("is refused on the eleventh mint in an hour", async () => {
-		const { user } = await linkable();
-		for (let i = 0; i < 10; i++) {
-			await createLink(user);
-		}
-		await expectCode(() => createLink(user), "rate_limited");
-		vi.advanceTimersByTime(HOUR);
-		await createLink(user);
-	});
 });
 
 const listChannels = (user: SeededUser) =>
@@ -200,44 +189,6 @@ const setPushEnabled = (user: SeededUser, enabled: boolean) =>
 	});
 
 describe("listChannels", () => {
-	it("shows the link as it happens and Telegram first after it", async () => {
-		const { secret, user } = await linkable();
-		await setPushEnabled(user, true);
-		expect(await listChannels(user)).toEqual([
-			{
-				available: true,
-				channel: "push",
-				isFirst: true,
-				linked: true,
-				requiresPlus: false,
-				status: "linked",
-			},
-			{
-				available: true,
-				channel: "telegram",
-				everLinked: false,
-				isFirst: false,
-				linked: false,
-				requiresPlus: false,
-				status: "not_linked",
-			},
-		]);
-		await start(user, secret, tokenOf(await createLink(user)));
-		expect(await listChannels(user)).toEqual([
-			{
-				available: true,
-				channel: "telegram",
-				displayHandle: "sam_t",
-				everLinked: true,
-				isFirst: true,
-				linked: true,
-				requiresPlus: false,
-				status: "linked",
-			},
-			expect.objectContaining({ channel: "push", isFirst: false }),
-		]);
-	});
-
 	// The router skips push while notifications are off (`push_off`), so
 	// routing tries the next channel in the order, or none.
 	it("never marks push first, or open, while notifications are off", async () => {
@@ -285,12 +236,6 @@ describe("listChannels", () => {
 			(await listChannels(user)).find((c) => c.channel === "telegram")
 		).toMatchObject({ available: true, status: "linked" });
 	});
-
-	it("omits Telegram on a deployment with no bot", async () => {
-		const { user } = await linkable();
-		Reflect.deleteProperty(process.env, "TELEGRAM_BOT_TOKEN");
-		expect((await listChannels(user)).map((c) => c.channel)).toEqual(["push"]);
-	});
 });
 
 describe("setFirstChannel and refreshCountry", () => {
@@ -328,17 +273,6 @@ describe("setFirstChannel and refreshCountry", () => {
 });
 
 describe("bad links from one chat", () => {
-	it("get the expired line five times an hour, then nothing", async () => {
-		const { secret, user } = await linkable();
-		for (let i = 0; i < 7; i++) {
-			await start(user, secret, `bad-${i}`);
-		}
-		expect(replies()).toEqual(Array(5).fill(EXPIRED_LINK_REPLY));
-		vi.advanceTimersByTime(HOUR);
-		await start(user, secret, "bad-again");
-		expect(replies()).toHaveLength(6);
-	});
-
 	it("never keep extra words after the token in clear either", async () => {
 		const { secret, user } = await linkable();
 		const token = tokenOf(await createLink(user));

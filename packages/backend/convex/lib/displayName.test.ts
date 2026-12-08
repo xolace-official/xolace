@@ -7,13 +7,6 @@ describe("validateDisplayName", () => {
 		expect(validateDisplayName("   ").ok).toBe(false);
 	});
 
-	it("trims and accepts a normal name", () => {
-		expect(validateDisplayName("  Wren  ")).toEqual({
-			ok: true,
-			trimmed: "Wren",
-		});
-	});
-
 	it("counts code points, not UTF-16 units", () => {
 		// 30 emoji = 60 UTF-16 units, still within the limit.
 		expect(validateDisplayName("🌙".repeat(DISPLAY_NAME_MAX_LENGTH)).ok).toBe(

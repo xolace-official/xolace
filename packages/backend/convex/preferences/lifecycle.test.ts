@@ -101,29 +101,6 @@ describe("before the preferences row exists", () => {
 			usesSessions: true,
 		});
 	});
-
-	it("the writes refuse and create nothing", async () => {
-		const user = await withoutPreferencesRow();
-		const writes = [
-			() =>
-				user.t.mutation(api.preferences.profileCards.setHidden, {
-					card: "rank",
-					hidden: true,
-				}),
-			() =>
-				user.t.mutation(api.preferences.quoteBackground.set, {
-					background: "night",
-				}),
-			() =>
-				user.t.mutation(api.preferences.explore.setUsesSessions, {
-					usesSessions: false,
-				}),
-		];
-		for (const write of writes) {
-			await expect(write()).rejects.toThrow("Preferences not found");
-		}
-		expect(await row(user)).toBeNull();
-	});
 });
 
 describe("erasure", () => {

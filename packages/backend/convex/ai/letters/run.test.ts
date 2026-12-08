@@ -55,6 +55,7 @@ describe("classifyLetter", () => {
 		expect(await classifyLetter("You are not alone.")).toEqual({
 			crisisMention: "none",
 			fixable: null,
+			flagged: [],
 			hostile: false,
 			language: "en",
 		});

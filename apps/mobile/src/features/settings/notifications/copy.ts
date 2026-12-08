@@ -28,12 +28,20 @@ export const NOTIFY_COPY = {
 		morning: "Morning",
 	},
 	dayLabels: ["noon", "6 pm", "midnight", "6 am", "noon"],
+	gifts: "Gifts",
+	giftsNote:
+		"One line when someone claims a gift you gave: “Your gift was claimed 💛”. Never who. During quiet hours it waits until they end.",
+	giftsRow: "Gifts",
 	letters: "Letters",
 	lettersNote:
 		"One line when a letter is placed with you: “Someone wrote you a letter.” Never what it says. During quiet hours it waits until they end.",
 	lettersRow: "Letters",
 	notAfter: "Not after",
 	notBefore: "Not before",
+	pieces: "Pieces",
+	piecesNote:
+		"One line when a piece you made is ready, with its title, or when one didn’t come through. Never its lyrics. It comes as soon as the piece does, quiet hours or not.",
+	piecesRow: "Pieces",
 	quiet: "Quiet hours",
 	quietNote: (after: string, before: string) =>
 		`No reminders between ${after} and ${before}. One that’s due waits until morning.`,

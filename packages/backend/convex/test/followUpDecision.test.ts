@@ -110,17 +110,6 @@ describe("followUpDecidedBy at close", () => {
 		});
 	});
 
-	it("none, with the classifier's no kept on the read", async () => {
-		const user = await asNewUser();
-		const sessionId = await seeded(user, { metadata: CLASSIFIER_NO });
-		await user.t.mutation(api.sessions.completeSession, { sessionId });
-		expect(await sessionOf(user, sessionId)).toMatchObject({
-			followUpDecidedBy: "none",
-			requiresFollowUp: false,
-		});
-		expect(await metadataOf(user, sessionId)).toMatchObject(CLASSIFIER_NO);
-	});
-
 	it("an older row (reason only, no flag) still reads as the classifier's", async () => {
 		const session = await completed({
 			metadata: { followUpReason: "rupture, unresolved" },
@@ -170,18 +159,6 @@ const refineArgs = (sessionId: Id<"sessions">) => ({
 });
 
 describe("re-classification (clarify) keeps the read on the flag's side", () => {
-	it("a no never replaces an earlier yes", async () => {
-		const user = await asNewUser();
-		const sessionId = await seeded(user, { metadata: CLASSIFIER_YES });
-		await user.root.mutation(internal.emotionalMetadata.replaceForRefinement, {
-			...refineArgs(sessionId),
-			...CLASSIFIER_NO,
-		});
-		const row = await metadataOf(user, sessionId);
-		expect(row).toMatchObject(CLASSIFIER_YES);
-		expect(row?.noFollowUpReason).toBeUndefined();
-	});
-
 	it("a yes replaces an earlier no and drops its reason", async () => {
 		const user = await asNewUser();
 		const sessionId = await seeded(user, { metadata: CLASSIFIER_NO });
@@ -202,6 +179,18 @@ describe("re-classification (clarify) keeps the read on the flag's side", () => 
 			refineArgs(sessionId)
 		);
 		expect(await metadataOf(user, sessionId)).toMatchObject(CLASSIFIER_NO);
+	});
+
+	it("a no never replaces an earlier yes", async () => {
+		const user = await asNewUser();
+		const sessionId = await seeded(user, { metadata: CLASSIFIER_YES });
+		await user.root.mutation(internal.emotionalMetadata.replaceForRefinement, {
+			...refineArgs(sessionId),
+			...CLASSIFIER_NO,
+		});
+		const row = await metadataOf(user, sessionId);
+		expect(row).toMatchObject(CLASSIFIER_YES);
+		expect(row?.noFollowUpReason).toBeUndefined();
 	});
 });
 

@@ -13,7 +13,7 @@ import { createContext, type ReactNode, use } from "react";
 import { View } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import type { Directness } from "@/lib/talk/use-talk-style";
-import type { Phase, WeekLeft } from "./talk-model";
+import type { CreditsLeft, Phase } from "./talk-model";
 import type { Presence } from "./use-talk";
 import { useReopenedThread, useTalkScreenData } from "./use-talk-screen";
 import type { ThreadLine, Turn } from "./use-thread";
@@ -35,11 +35,9 @@ export type TalkScreen = {
 		pace: TalkPace;
 		directness: Directness;
 		view: TalkView;
-		week: WeekLeft;
+		credits: CreditsLeft;
 		micAsk: boolean;
 		starting: boolean;
-		/** A free person: the start screen shows, no talk can begin. */
-		locked: boolean;
 		sample: VoiceSlug | null;
 		endsAt: number | null;
 		clockFromS: number;
@@ -48,7 +46,6 @@ export type TalkScreen = {
 	};
 	actions: {
 		begin: () => void;
-		unlock: () => void;
 		send: (text: string) => void;
 		toggleMic: () => void;
 		end: () => void;

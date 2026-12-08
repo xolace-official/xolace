@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-export const SETTLE_MS = 450;
-export const ROLL_AFTER_MS = 150;
+const SETTLE_MS = 450;
+const ROLL_AFTER_MS = 150;
 
 type Ignite = {
 	igniteKey: number;

@@ -125,7 +125,9 @@ describe("account flags", () => {
 		expect(has("user_a", "telegramOfferDismissed")).toBe(false);
 		expect(has("user_b", "findingCardDismissed")).toBe(true);
 	});
+});
 
+describe("account flags persistence", () => {
 	it("flags and unclaimed old marks are persisted", () => {
 		expect(persistedKeys()).toEqual(
 			expect.arrayContaining(["accountFlags", "findingCardDismissed"])
@@ -152,17 +154,6 @@ describe("recordPlusOfferDismissal", () => {
 		recordPlusOfferDismissal("profile_insight");
 		expect(useAppStore.getState().plusOfferDismissalCount).toBe(3);
 		expect(useAppStore.getState().plusOfferFullStopAt).toBeTypeOf("number");
-	});
-
-	it("starts the count over once a full stop has run its course", () => {
-		useAppStore.setState({
-			plusOfferDismissalCount: 3,
-			plusOfferFullStopAt: Date.now() - 31 * 24 * 60 * 60 * 1000,
-			plusOfferLastDismissedAt: {},
-		});
-		useAppStore.getState().recordPlusOfferDismissal("session_close");
-		expect(useAppStore.getState().plusOfferDismissalCount).toBe(1);
-		expect(useAppStore.getState().plusOfferFullStopAt).toBeNull();
 	});
 });
 

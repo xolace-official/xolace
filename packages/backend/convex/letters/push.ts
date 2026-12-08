@@ -11,7 +11,8 @@
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
+import { featurePushGate } from "../lib/notificationPrefs";
 import { NUDGE_NOTIFICATION_SOUND } from "../lib/notificationSounds";
 import { sendPushToProfile } from "../lib/pushNotifications";
 import { quietWindowEndsAt } from "../outreach/quietWindow";
@@ -59,19 +60,6 @@ function stillApplies(
 	}
 }
 
-async function activeAccount(
-	ctx: MutationCtx,
-	emotionalProfileId: Id<"emotional_profiles">
-): Promise<boolean> {
-	const user = await ctx.db
-		.query("users")
-		.withIndex("by_emotional_profile", (q) =>
-			q.eq("emotionalProfileId", emotionalProfileId)
-		)
-		.unique();
-	return user?.accountStatus === "active";
-}
-
 /** Scheduled with `runAfter(0)`: a push that fails never rolls back its cause. */
 export const send = internalMutation({
 	args: {
@@ -81,24 +69,14 @@ export const send = internalMutation({
 	},
 	handler: async (ctx, args) => {
 		const letter = await ctx.db.get("letters", args.letterId);
-		if (
-			!(
-				stillApplies(letter, args.type, args.to) &&
-				(await activeAccount(ctx, args.to))
-			)
-		) {
+		if (!stillApplies(letter, args.type, args.to)) {
 			return null;
 		}
-		const preferences = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", args.to))
-			.unique();
-		const notifications = preferences?.notifications;
-		if (!notifications?.enabled || notifications.letters === false) {
+		const gate = await featurePushGate(ctx, args.to, "letters");
+		if (!gate.open) {
 			return null;
 		}
-		const now = Date.now();
-		const quietUntil = quietWindowEndsAt(notifications, now);
+		const quietUntil = quietWindowEndsAt(gate.notifications, Date.now());
 		if (quietUntil !== null) {
 			await ctx.scheduler.runAt(quietUntil, internal.letters.push.send, args);
 			return null;

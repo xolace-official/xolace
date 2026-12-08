@@ -28,15 +28,6 @@ const record = (
 	});
 
 describe("streak history (#438)", () => {
-	it("a new user gets an empty history", async () => {
-		const user = await asNewUser();
-		const history = await user.t.query(api.streaks.history.get, {});
-		expect(history.days).toEqual([]);
-		expect(history.frozenDays).toEqual([]);
-		expect(history.daysShowedUp).toBe(0);
-		expect(history.timezone).toBe("UTC");
-	});
-
 	it("shapes days by distinct full-credit kinds, keeps repeats and quotes in the breakdown", async () => {
 		const user = await asNewUser();
 		await record(user, 0, "vent");

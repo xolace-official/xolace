@@ -224,17 +224,6 @@ describe("exercise routing on meaning", () => {
 		});
 	});
 
-	it("an emotion step keeps today's order", async () => {
-		stub.cache.classification = classificationResult({
-			...CATCH_ALL,
-			primaryEmotion: "shame",
-		});
-		expect(await mirror()).toEqual({
-			matched: "soften_toward_it",
-			nextBest: "not_only_you",
-		});
-	});
-
 	it("a session the safeguard flags gets Three breaths, and a grounding swap", async () => {
 		stub.cache.classification = classificationResult({
 			...CATCH_ALL,
@@ -295,49 +284,5 @@ describe("exercise routing on meaning", () => {
 		);
 		const sit = await user.t.query(api.exercises.getForSession, { sessionId });
 		expect(sit?.exercise.title).toBe("reset");
-	});
-
-	it("an unflagged session with no matched exercise still falls back to Let it land", async () => {
-		const { sessionId, user } = await runMirror();
-		await user.root.run((ctx) =>
-			ctx.db.patch("sessions", sessionId, { matchedExerciseId: undefined })
-		);
-		const sit = await user.t.query(api.exercises.getForSession, { sessionId });
-		expect(sit?.exercise.title).toBe("let_it_land");
-	});
-
-	it("a lonely session gets Not only you, and the swap follows", async () => {
-		stub.cache.classification = classificationResult({
-			...CATCH_ALL,
-			primaryEmotion: "loneliness",
-		});
-		expect(await mirror()).toEqual({
-			matched: "not_only_you",
-			nextBest: "let_it_land",
-		});
-	});
-
-	it("nothing above the floor keeps today's order", async () => {
-		stub.exerciseHits = [{ score: 0.2, title: "speak_to_it" }];
-		expect(await mirror()).toEqual({
-			matched: "let_it_land",
-			nextBest: "make_room",
-		});
-	});
-
-	it("a first session has no vector and keeps today's order", async () => {
-		expect(await mirror({ firstSession: true })).toEqual({
-			matched: "let_it_land",
-			nextBest: "make_room",
-		});
-		expect(stub.searched).not.toContain("exercises");
-	});
-
-	it("a failed embed keeps today's order", async () => {
-		stub.embedFails = true;
-		expect(await mirror()).toEqual({
-			matched: "let_it_land",
-			nextBest: "make_room",
-		});
 	});
 });

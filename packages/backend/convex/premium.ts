@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, query } from "./_generated/server";
 import { hasInsights } from "./compounding/insightStore";
+import { applyPlusChange } from "./credits/credits";
+import { startWaitingAfterPlus } from "./gifts/plusMonth";
 import { requireAuth } from "./lib/auth";
 import { hasPremium, PLUS_ENTITLEMENT_ID } from "./lib/premium";
 import { queueKindling } from "./paths/settingUp";
@@ -87,8 +89,9 @@ export const checkPremiumForProfile = internalQuery({
 
 /**
  * Fired when the component marks an entitlement active (purchase, renewal,
- * trial start, uncancel). Server-side PostHog signal, plus fulfilment of a
- * kindling bought at session-end (`paths.requestKindling`).
+ * trial start, uncancel). Server-side PostHog signal, allotted credits
+ * topped up to the Plus allotment (#966), plus fulfilment of a kindling
+ * bought at session-end (`paths.requestKindling`).
  */
 export const onEntitlementActivated = internalMutation({
 	args: {
@@ -124,6 +127,9 @@ export const onEntitlementActivated = internalMutation({
 		const profile = profileId
 			? await ctx.db.get("emotional_profiles", profileId)
 			: null;
+		if (profile) {
+			await applyPlusChange(ctx, profile._id, "started", Date.now());
+		}
 		// Steadiness insights never ran while free (#525): one run now. This hook
 		// fires only on inactive → active (an upgrade or a return), never on a renewal.
 		if (profile?.firstSessionAt !== undefined) {
@@ -149,7 +155,11 @@ export const onEntitlementActivated = internalMutation({
 
 /**
  * Fired when the component marks an entitlement inactive (expiration,
- * refund, cancellation past expiry). Server-side PostHog signal only.
+ * refund, cancellation past expiry). Server-side PostHog signal, allotted
+ * credits clamped to the free allotment (#966), and the next gifted Plus
+ * month waiting for this Plus to end started (#1029). Plus that simply runs
+ * out doesn't fire this (RevenueCat's webhook lands after the end, when the
+ * component already counts it inactive): an hourly sweep starts those.
  */
 export const onEntitlementDeactivated = internalMutation({
 	args: {
@@ -178,5 +188,13 @@ export const onEntitlementDeactivated = internalMutation({
 				store: args.store,
 			},
 		});
+		const profileId = ctx.db.normalizeId("emotional_profiles", args.appUserId);
+		const profile = profileId
+			? await ctx.db.get("emotional_profiles", profileId)
+			: null;
+		if (profile) {
+			await applyPlusChange(ctx, profile._id, "ended", Date.now());
+			await startWaitingAfterPlus(ctx, profile, Date.now());
+		}
 	},
 });

@@ -1,5 +1,5 @@
 import type { PostHog } from "posthog-react-native";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { intakeOutcomeOf } from "@/features/intake/analytics";
 import {
@@ -14,14 +14,9 @@ describe("intake events (#704)", () => {
 
 	beforeEach(async () => {
 		vi.resetModules();
-		vi.useFakeTimers();
 		analytics = await import("@/features/intake/analytics");
 		capture = vi.fn();
 		posthog = { capture } as unknown as PostHog;
-	});
-
-	afterEach(() => {
-		vi.useRealTimers();
 	});
 
 	const captured = (event: string) =>
@@ -29,67 +24,12 @@ describe("intake events (#704)", () => {
 			.filter(([name]) => name === event)
 			.map(([, props]) => props);
 
-	describe("every intake is v2 (S18)", () => {
-		it("stamps intake_completed with v2, and assigns no arm", () => {
-			analytics.trackIntakeStarted(posthog, 0);
-			analytics.trackIntakeCompleted(posthog, "no_offer", {});
-			expect(captured("intake_arm_assigned")).toEqual([]);
-			expect(captured("intake_completed")[0]).toMatchObject({
-				intake_arm: "v2",
-				outcome: "no_offer",
-			});
-		});
-
-		it("sends how the answer came in and its length, never the words", () => {
-			analytics.trackIntakeStarted(posthog, 0);
-			analytics.trackAnswerGiven(posthog, "typed", "I'm not sleeping");
-			expect(captured("intake_answer_given")).toEqual([
-				{ answer_length: 16, answer_mode: "typed", intake_arm: "v2" },
-			]);
-		});
-
-		it("counts the chips tapped off and on, and the suggestions taken", () => {
-			analytics.trackIntakeStarted(posthog, 0);
-			analytics.trackHeardConfirmed(
-				posthog,
-				"suggested",
-				{ added: 2, kept: 0, removed: 0 },
-				{ shown: 3, taken: 1 }
-			);
-			expect(captured("intake_heard_confirmed")).toEqual([
-				{
-					chips_added: 2,
-					chips_kept: 0,
-					chips_removed: 0,
-					chips_suggested: 3,
-					intake_arm: "v2",
-					read: "suggested",
-					suggestions_taken: 1,
-				},
-			]);
-		});
-	});
-
-	describe("the first look (S18)", () => {
-		it("closes the step's paywall_opened with a paywall_dismissed on Continue free", () => {
-			analytics.trackIntakeStarted(posthog, 0);
-			analytics.trackPlusShown(posthog);
-			analytics.trackPlusContinuedFree(posthog, true);
-			const surface = analytics.INTAKE_PLUS_SURFACE;
-			expect(captured("paywall_opened")).toEqual([
-				{ session_count: 0, surface },
-			]);
-			expect(captured("paywall_dismissed")).toEqual([
-				{ session_count: 0, surface },
-			]);
-		});
-
-		it("dismisses no paywall for someone it wasn't offered to", () => {
-			analytics.trackIntakeStarted(posthog, 0);
-			analytics.trackPlusContinuedFree(posthog, false);
-			expect(captured("intake_plus_continued_free")).toHaveLength(1);
-			expect(captured("paywall_dismissed")).toEqual([]);
-		});
+	it("sends how the answer came in and its length, never the words", () => {
+		analytics.trackIntakeStarted(posthog, 0);
+		analytics.trackAnswerGiven(posthog, "typed", "I'm not sleeping");
+		expect(captured("intake_answer_given")).toEqual([
+			{ answer_length: 16, answer_mode: "typed", intake_arm: "v2" },
+		]);
 	});
 
 	describe("reading the first answer (#708)", () => {

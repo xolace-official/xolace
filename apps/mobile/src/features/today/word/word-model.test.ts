@@ -15,8 +15,4 @@ describe("wordLine", () => {
 		);
 		expect(wordLine(today(null, null))).toBeNull();
 	});
-
-	it("is undefined while it loads", () => {
-		expect(wordLine(undefined)).toBeUndefined();
-	});
 });

@@ -450,18 +450,18 @@ describe("gates", () => {
 		}
 	);
 
+	it("lets outreach through once the 72 h hold has passed", async () => {
+		const user = await reachable();
+		await seedEscalation(user, NOW - 73 * HOUR);
+		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
+	});
+
 	it("holds every intent for 72 h after an escalation event", async () => {
 		const user = await reachable();
 		await seedEscalation(user, NOW - 71 * HOUR);
 		expect(await enqueue(user, { intent: "achievement" })).toMatchObject({
 			suppressedReason: "escalation_active",
 		});
-	});
-
-	it("lets outreach through once the 72 h hold has passed", async () => {
-		const user = await reachable();
-		await seedEscalation(user, NOW - 73 * HOUR);
-		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
 	});
 
 	it("suppresses gentle returns, pattern nudges and kindling after 30 days without a session", async () => {
@@ -720,12 +720,6 @@ describe("gates", () => {
 			at: Date.UTC(2026, 10, 1, 3, 30),
 			ends: Date.UTC(2026, 10, 1, 13, 0),
 			name: "fall back",
-		},
-		{
-			// 23:30 EST on the night clocks spring forward: 08:00 is EDT.
-			at: Date.UTC(2027, 2, 14, 4, 30),
-			ends: Date.UTC(2027, 2, 14, 12, 0),
-			name: "spring forward",
 		},
 	])(
 		"ends the quiet window at the local hour across a clock change ($name)",

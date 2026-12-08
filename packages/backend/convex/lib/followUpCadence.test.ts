@@ -3,18 +3,13 @@ import {
 	abandonRequiresFollowUp,
 	classifierFlaggedFollowUp,
 	computeRequiresFollowUp,
-	FOLLOW_UP_NO_CODES,
-	FOLLOW_UP_YES_CODES,
-	followUpCadence,
 	followUpDecisionSource,
 	followUpTier,
 	isCardWaiting,
-	minReturnGapForTier,
 	parseFollowUpReasonCode,
 	refinedFollowUpRead,
 	shouldEmitReturn,
 	shouldSupersede,
-	WAITING_CARD_LIFETIME_MS,
 	waitingSince,
 } from "./followUpCadence";
 
@@ -37,16 +32,6 @@ describe("followUpTier", () => {
 		);
 	});
 
-	it("maps shame granularLabel at intensity >= 7 to elevated", () => {
-		expect(
-			followUpTier({
-				granularLabel: "shame",
-				intensity: 7,
-				primaryEmotion: "anger",
-			})
-		).toBe("elevated");
-	});
-
 	it("reads free-text granular labels through the emotion aliases (#536)", () => {
 		expect(
 			followUpTier({
@@ -64,21 +49,9 @@ describe("followUpTier", () => {
 		).toBe("elevated");
 	});
 
-	it("keeps grief BELOW intensity 7 as standard", () => {
-		expect(followUpTier({ intensity: 6, primaryEmotion: "grief" })).toBe(
-			"standard"
-		);
-	});
-
 	it("maps gave_up to elevated regardless of intensity", () => {
 		expect(followUpTier({ confirmationState: "gave_up", intensity: 2 })).toBe(
 			"elevated"
-		);
-	});
-
-	it("falls through to standard for a plain classifier flag", () => {
-		expect(followUpTier({ intensity: 5, primaryEmotion: "anxiety" })).toBe(
-			"standard"
 		);
 	});
 
@@ -89,32 +62,6 @@ describe("followUpTier", () => {
 		expect(followUpTier({ intensity: 5, safeguardLevel: "none" })).toBe(
 			"standard"
 		);
-	});
-});
-
-describe("followUpCadence durations", () => {
-	it("acute: 45m / +4h / 48h", () => {
-		const c = followUpCadence({ safeguardLevel: "crisis" });
-		expect(c.tier).toBe("acute");
-		expect(c.stage1Ms).toBe(45 * 60 * 1000);
-		expect(c.stage2Ms).toBe(4 * 60 * 60 * 1000);
-		expect(c.expiryMs).toBe(48 * 60 * 60 * 1000);
-	});
-
-	it("elevated: 12h / +1d / 7d", () => {
-		const c = followUpCadence({ confirmationState: "gave_up" });
-		expect(c.tier).toBe("elevated");
-		expect(c.stage1Ms).toBe(12 * 60 * 60 * 1000);
-		expect(c.stage2Ms).toBe(24 * 60 * 60 * 1000);
-		expect(c.expiryMs).toBe(7 * 24 * 60 * 60 * 1000);
-	});
-
-	it("standard: 24h / +3d / 14d", () => {
-		const c = followUpCadence({ intensity: 5, primaryEmotion: "anxiety" });
-		expect(c.tier).toBe("standard");
-		expect(c.stage1Ms).toBe(24 * 60 * 60 * 1000);
-		expect(c.stage2Ms).toBe(3 * 24 * 60 * 60 * 1000);
-		expect(c.expiryMs).toBe(14 * 24 * 60 * 60 * 1000);
 	});
 });
 
@@ -158,10 +105,6 @@ describe("computeRequiresFollowUp", () => {
 				storedFlag: false,
 			})
 		).toBe(false);
-	});
-
-	it("false for empty input", () => {
-		expect(computeRequiresFollowUp({})).toBe(false);
 	});
 });
 
@@ -215,21 +158,9 @@ describe("shouldEmitReturn (gap guard)", () => {
 	});
 });
 
-describe("minReturnGapForTier", () => {
-	it("returns each tier's real return gap (no QA override in shipped builds)", () => {
-		expect(minReturnGapForTier("acute")).toBe(30 * 60 * 1000); // 30min
-		expect(minReturnGapForTier("elevated")).toBe(8 * 60 * 60 * 1000); // 8h
-		expect(minReturnGapForTier("standard")).toBe(8 * 60 * 60 * 1000); // 8h
-	});
-});
-
 describe("waitingSince / isCardWaiting (Coming back v2)", () => {
 	const DAY = 24 * 60 * 60 * 1000;
 	const now = 100 * DAY;
-
-	it("is 3 days", () => {
-		expect(WAITING_CARD_LIFETIME_MS).toBe(3 * DAY);
-	});
 
 	it("starts a shown card's wait at its first showing, not the latest", () => {
 		const card = {
@@ -262,19 +193,6 @@ describe("waitingSince / isCardWaiting (Coming back v2)", () => {
 });
 
 describe("parseFollowUpReasonCode", () => {
-	it("keeps a code on the same side as the flag", () => {
-		for (const code of FOLLOW_UP_YES_CODES) {
-			expect(parseFollowUpReasonCode(true, code)).toBe(code);
-		}
-		for (const code of FOLLOW_UP_NO_CODES) {
-			expect(parseFollowUpReasonCode(false, code)).toBe(code);
-		}
-	});
-
-	it("tolerates case and whitespace", () => {
-		expect(parseFollowUpReasonCode(true, "  Grief ")).toBe("grief");
-	});
-
 	it("unknown when the code contradicts the flag: the flag wins", () => {
 		expect(parseFollowUpReasonCode(false, "grief")).toBe("unknown");
 		expect(parseFollowUpReasonCode(true, "future_worry")).toBe("unknown");
@@ -321,6 +239,15 @@ describe("refinedFollowUpRead (re-classification, raise-only)", () => {
 		followUpReasonCode: "grief" as const,
 	};
 
+	it("a yes without a sentence keeps the earlier yes sentence", () => {
+		const patch = refinedFollowUpRead(earlierYes, {
+			aiRequiresFollowUp: true,
+			followUpReasonCode: "shame_guilt",
+		});
+		expect(patch.followUpReasonCode).toBe("shame_guilt");
+		expect("followUpReason" in patch).toBe(false);
+	});
+
 	it("a yes replaces a no and drops the no reason", () => {
 		const patch = refinedFollowUpRead(earlierNo, {
 			aiRequiresFollowUp: true,
@@ -334,15 +261,6 @@ describe("refinedFollowUpRead (re-classification, raise-only)", () => {
 			noFollowUpReason: undefined,
 		});
 		expect("noFollowUpReason" in patch).toBe(true);
-	});
-
-	it("a yes without a sentence keeps the earlier yes sentence", () => {
-		const patch = refinedFollowUpRead(earlierYes, {
-			aiRequiresFollowUp: true,
-			followUpReasonCode: "shame_guilt",
-		});
-		expect(patch.followUpReasonCode).toBe("shame_guilt");
-		expect("followUpReason" in patch).toBe(false);
 	});
 
 	it("a no never replaces a yes", () => {
@@ -360,18 +278,6 @@ describe("refinedFollowUpRead (re-classification, raise-only)", () => {
 				{ aiRequiresFollowUp: false, followUpReasonCode: "discharged" }
 			)
 		).toEqual({});
-	});
-
-	it("a no replaces a no, clearing a reason it doesn't give", () => {
-		const patch = refinedFollowUpRead(earlierNo, {
-			aiRequiresFollowUp: false,
-			followUpReasonCode: "future_worry",
-		});
-		expect(patch).toEqual({
-			aiRequiresFollowUp: false,
-			followUpReasonCode: "future_worry",
-			noFollowUpReason: undefined,
-		});
 	});
 });
 

@@ -88,16 +88,3 @@ export function choosePlusOffer({
 
 	return { moment: candidates[0], show: true, variant };
 }
-
-const SURFACE_MOMENTS: Record<PlusOfferSurface, PlusOfferMoment[]> = {
-	mirror_landed: [2],
-	profile_insight: [3],
-	session_close: [1, 4, 5],
-};
-
-export function plusOfferCandidates(
-	surface: PlusOfferSurface,
-	conditionMet: Partial<Record<PlusOfferMoment, boolean>>
-): PlusOfferMoment[] {
-	return SURFACE_MOMENTS[surface].filter((m) => conditionMet[m] === true);
-}

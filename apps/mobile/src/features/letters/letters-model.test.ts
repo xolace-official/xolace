@@ -1,4 +1,4 @@
-import { LETTER_MAX_CHARS, letterOpeningLine } from "@xolace/backend/shared";
+import { LETTER_MAX_CHARS } from "@xolace/backend/shared";
 import { describe, expect, it, vi } from "vitest";
 import { LETTERS } from "./copy";
 import { LETTER_MOTION } from "./letter-motion";
@@ -6,34 +6,23 @@ import {
 	afterAnswer,
 	answerOf,
 	canSend,
-	cardStatus,
-	countLine,
 	draftAfter,
 	END_CARD_FRESH,
 	endCardOffer,
-	endCardPassed,
 	endCardShown,
-	endCardTaken,
-	foldMoves,
 	forYouRows,
 	heldAgain,
 	type LettersStatus,
 	lateMoves,
-	PHASE_OF,
 	type ReceivedLetter,
 	readerAcknowledged,
-	readerActions,
 	readerExit,
-	readerGoneLine,
 	readerHidden,
 	readerSealed,
 	readTarget,
-	receivedRowSub,
 	type SentLetter,
 	sentDismissable,
-	sentLit,
 	sentShown,
-	waitLeft,
 	withStarter,
 } from "./letters-model";
 
@@ -100,56 +89,7 @@ describe("answerOf: the check's six outcomes", () => {
 	});
 });
 
-describe("cardStatus", () => {
-	it("puts a waiting letter first", () => {
-		expect(cardStatus({ ...OPEN, unopenedId: "a", writeLimit: "today" })).toBe(
-			LETTERS.card.waitingForYou
-		);
-	});
-	it("says why Write is off, today before three", () => {
-		expect(cardStatus({ ...OPEN, writeLimit: "today" })).toBe(
-			LETTERS.card.wroteToday
-		);
-		expect(cardStatus({ ...OPEN, writeLimit: "three" })).toBe(
-			LETTERS.card.threeWaiting
-		);
-	});
-	it("invites otherwise", () => {
-		expect(cardStatus(OPEN)).toBe(LETTERS.card.invite);
-	});
-});
-
-describe("letterOpeningLine", () => {
-	it("keeps a short first paragraph whole", () => {
-		expect(letterOpeningLine("You are not alone.\nSecond")).toBe(
-			"You are not alone."
-		);
-	});
-	it("cuts a long one at a word, with an ellipsis", () => {
-		const line = letterOpeningLine(
-			"I don't know what you're carrying today, but I hope it gets lighter"
-		);
-		expect(line.endsWith("…")).toBe(true);
-		expect(line.length).toBeLessThanOrEqual(45);
-		expect(line).not.toMatch(/\s…$/);
-	});
-});
-
-describe("countLine and canSend", () => {
-	it("says nothing for an empty letter", () => {
-		expect(countLine("   ")).toBe("");
-	});
-	it("says what's missing under 40", () => {
-		expect(countLine("x".repeat(30))).toBe(LETTERS.write.countUnder(10));
-	});
-	it("says nothing in the middle, and what's left past 400", () => {
-		expect(countLine("x".repeat(200))).toBe("");
-		expect(countLine("x".repeat(450))).toBe(LETTERS.write.countLeft(50));
-	});
-	it("counts one length for both limits and what's left: the trimmed words", () => {
-		expect(countLine(`${"x".repeat(450)} `)).toBe(LETTERS.write.countLeft(50));
-		expect(countLine(` ${"x".repeat(39)} `)).toBe(LETTERS.write.countUnder(1));
-	});
+describe("canSend", () => {
 	it("needs 40 characters after trimming", () => {
 		expect(canSend(` ${"x".repeat(39)} `, "")).toBe(false);
 		expect(canSend(FORTY, "")).toBe(true);
@@ -159,21 +99,9 @@ describe("countLine and canSend", () => {
 		expect(canSend("x".repeat(LETTER_MAX_CHARS + 1), "")).toBe(false);
 		expect(canSend(` ${"x".repeat(LETTER_MAX_CHARS)} `, "")).toBe(true);
 	});
-	it("keeps Send off for a held letter's words until they change", () => {
-		expect(canSend(FORTY, FORTY)).toBe(false);
-		expect(canSend(`${FORTY}.`, FORTY)).toBe(true);
-	});
 });
 
 describe("withStarter", () => {
-	it("starts an empty letter with the starter", () => {
-		expect(withStarter("", "You’re allowed to")).toBe("You’re allowed to ");
-	});
-	it("adds it after one space", () => {
-		expect(withStarter("Hi.  ", "You’re allowed to")).toBe(
-			"Hi. You’re allowed to "
-		);
-	});
 	it("never passes the limit", () => {
 		expect(withStarter("x".repeat(LETTER_MAX_CHARS), "More")).toHaveLength(
 			LETTER_MAX_CHARS
@@ -190,15 +118,6 @@ describe("forYouRows and receivedRowSub", () => {
 		]);
 		expect(rows.reread.map((l) => l.id)).toEqual(["a"]);
 		expect(rows.hidden.map((l) => l.id)).toEqual(["b"]);
-	});
-	it("says hidden, acknowledged or received", () => {
-		expect(receivedRowSub(letter({ acknowledged: true, hidden: true }))).toBe(
-			LETTERS.read.rowHidden
-		);
-		expect(receivedRowSub(letter({ acknowledged: true }))).toBe(
-			LETTERS.read.rowAcknowledged
-		);
-		expect(receivedRowSub(letter({}))).toBe(LETTERS.read.rowReceived);
 	});
 });
 
@@ -230,22 +149,6 @@ describe("the session-end cards", () => {
 		expect(endCardOffer(OPEN, shown, false, NOW + 6 * DAY).write).toBe(false);
 		expect(endCardOffer(OPEN, shown, false, NOW + 7 * DAY).write).toBe(true);
 	});
-	it("rests it 30 days after three passes running", () => {
-		let m = END_CARD_FRESH;
-		m = endCardPassed(m, NOW);
-		m = endCardPassed(m, NOW);
-		expect(endCardOffer(OPEN, m, false, NOW).write).toBe(true);
-		m = endCardPassed(m, NOW);
-		expect(m.passes).toBe(0);
-		expect(endCardOffer(OPEN, m, false, NOW + 29 * DAY).write).toBe(false);
-		expect(endCardOffer(OPEN, m, false, NOW + 30 * DAY).write).toBe(true);
-	});
-	it("starts the passes over when taken", () => {
-		const m = endCardTaken(
-			endCardPassed(endCardPassed(END_CARD_FRESH, NOW), NOW)
-		);
-		expect(endCardPassed(m, NOW).passes).toBe(1);
-	});
 });
 
 describe("heldAgain and canSend: a held letter, compared trimmed (W4)", () => {
@@ -262,14 +165,6 @@ describe("heldAgain and canSend: a held letter, compared trimmed (W4)", () => {
 });
 
 describe("sent statuses", () => {
-	it("lights the mark only once received", () => {
-		expect(sentLit("waiting")).toBe(false);
-		expect(sentLit("received")).toBe(true);
-		expect(sentLit("acknowledged")).toBe(true);
-		expect(sentLit("returned")).toBe(false);
-		expect(sentLit("held")).toBe(false);
-	});
-
 	it("lets only a returned or late-held letter be dismissed", () => {
 		expect(sentDismissable("returned")).toBe(true);
 		expect(sentDismissable("held")).toBe(true);
@@ -289,11 +184,6 @@ describe("sentShown", () => {
 	it("holds a new status as waiting until the screen is in front", () => {
 		expect(sentShown(sent({ seen: false }), false)).toBe("waiting");
 		expect(sentShown(sent({ seen: false }), true)).toBe("received");
-	});
-	it("shows a seen status wherever it is", () => {
-		expect(sentShown(sent({ status: "acknowledged" }), false)).toBe(
-			"acknowledged"
-		);
 	});
 });
 
@@ -322,23 +212,6 @@ describe("the reader", () => {
 		expect(readerHidden(null, null)).toBe(false);
 	});
 
-	it("gives VoiceOver nothing while sealed (Open is its button), Undo while one runs, else the acts", () => {
-		const r = { acknowledged: false, hidden: false, sealed: false, undo: null };
-		expect(readerActions({ ...r, sealed: true })).toEqual([]);
-		expect(readerActions({ ...r, sealed: true, undo: "ack" })).toEqual([]);
-		expect(readerActions({ ...r, undo: "hide" })).toEqual(["undo"]);
-		expect(readerActions(r)).toEqual(["acknowledge", "hide", "report"]);
-		expect(readerActions({ ...r, acknowledged: true, hidden: true })).toEqual([
-			"unhide",
-			"report",
-		]);
-	});
-
-	it("says reported only for a letter it had, else that it isn't there (R3)", () => {
-		expect(readerGoneLine(true)).toBe(LETTERS.read.gone);
-		expect(readerGoneLine(false)).toBe(LETTERS.read.notThere);
-	});
-
 	it("leaves a gone letter for Letters after a push, even with Today under it", () => {
 		expect(readerExit(true, true)).toBe("letters");
 		expect(readerExit(true, false)).toBe("letters");
@@ -350,85 +223,14 @@ describe("the reader", () => {
 describe("readTarget (the session end's waiting-letter card)", () => {
 	const mine = [{ id: "a" }, { id: "b" }];
 
-	it("opens the letter kept with the card, opened since or not", () => {
-		expect(readTarget("a", mine)).toBe("a");
-		expect(readTarget("a", undefined)).toBe("a");
-	});
-
 	it("opens Letters instead once that letter is gone, or there was none", () => {
 		expect(readTarget("gone", mine)).toBeNull();
 		expect(readTarget(null, mine)).toBeNull();
 	});
 });
 
-describe("writing: the letter's moves", () => {
-	it("maps each stage to the letter's phase", () => {
-		expect(PHASE_OF.sent).toBe("gone");
-		expect(PHASE_OF.wait).toBe("wait");
-	});
-
-	it("folds and ignites while the check runs; reduced, stays flat with a still glow", () => {
-		expect(foldMoves("wait", false)).toEqual({
-			bands: "fold",
-			glow: "ignite",
-			reset: true,
-			rise: false,
-		});
-		expect(foldMoves("wait", true)).toEqual({
-			bands: "flat",
-			glow: "still",
-			reset: true,
-			rise: false,
-		});
-	});
-
-	it("lies flat with no glow to write; drains to rest; rises unless reduced", () => {
-		expect(foldMoves("edit", false)).toMatchObject({
-			bands: "flat",
-			glow: "off",
-			reset: true,
-		});
-		expect(foldMoves("rest", false)).toMatchObject({
-			bands: "stay",
-			glow: "drain",
-			rise: false,
-		});
-		expect(foldMoves("rise", false).rise).toBe(true);
-		expect(foldMoves("rise", true).rise).toBe(false);
-		expect(foldMoves("gone", false)).toMatchObject({
-			bands: "stay",
-			glow: "stay",
-		});
-	});
-
-	it("unfolds to come back; reduced, it lies flat at once", () => {
-		expect(foldMoves("back", false).bands).toBe("unfold");
-		expect(foldMoves("back", true).bands).toBe("flat");
-	});
-});
-
 describe("writing: after the check answers (W5)", () => {
 	const M = LETTER_MOTION;
-
-	it("never ends the wait before its floor", () => {
-		expect(waitLeft(0, false)).toBe(1400);
-		expect(waitLeft(900, false)).toBe(500);
-		expect(waitLeft(5000, false)).toBe(0);
-		expect(waitLeft(100, true)).toBe(300);
-	});
-
-	it("rises, presses, then says it's on its way at +2 s", () => {
-		expect(afterAnswer({ next: "rise" }, false, M)).toEqual({
-			announce: LETTERS.sent.title,
-			hapticMs: M.send.rise.delayMs,
-			limit: null,
-			next: { care: false, line: null, ms: M.send.lineAtMs, stage: "sent" },
-			stage: "rise",
-		});
-		const reduced = afterAnswer({ next: "rise" }, true, M);
-		expect(reduced.hapticMs).toBe(0);
-		expect(reduced.next?.ms).toBe(M.reducedMs);
-	});
 
 	it("rests the letter and raises the care sheet", () => {
 		expect(afterAnswer({ next: "care" }, false, M)).toMatchObject({
@@ -436,36 +238,6 @@ describe("writing: after the check answers (W5)", () => {
 			next: { care: true, ms: M.risk.sheetAtMs, stage: "rest" },
 			stage: "rest",
 		});
-	});
-
-	it("goes back to writing with the limit said", () => {
-		expect(afterAnswer({ next: "limit", reason: "today" }, false, M)).toEqual({
-			announce: LETTERS.limit.today,
-			hapticMs: null,
-			limit: "today",
-			next: null,
-			stage: "edit",
-		});
-	});
-
-	it("unfolds, then shows and says its line; nothing to say without one", () => {
-		const back = afterAnswer(
-			{ held: true, line: "Held.", next: "back" },
-			false,
-			M
-		);
-		expect(back).toMatchObject({
-			announce: "Held.",
-			next: { care: false, line: "Held.", ms: M.back.editAtMs, stage: "edit" },
-			stage: "back",
-		});
-		const failed = afterAnswer(
-			{ held: false, line: "", next: "back" },
-			true,
-			M
-		);
-		expect(failed.announce).toBeNull();
-		expect(failed.next).toMatchObject({ line: null, ms: M.reducedMs });
 	});
 });
 

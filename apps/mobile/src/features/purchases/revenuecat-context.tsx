@@ -18,8 +18,14 @@ import Purchases, {
 } from "react-native-purchases";
 import { toast } from "@/components/shared/toast";
 import { appConfig } from "@/config/app";
+import { trackGiftPurchase } from "@/lib/gift-analytics";
 import { playAffirmativePress } from "@/lib/haptics";
 import { useAppStore } from "@/store/store";
+import {
+	type PackPurchaseResult,
+	type PackSurface,
+	purchasePack,
+} from "./pack-purchase";
 import { logInIfNeeded } from "./revenuecat-identity";
 import { startRevenueCat } from "./revenuecat-start";
 
@@ -45,16 +51,39 @@ type RevenueCatContextType = {
 	isProUser: boolean;
 	isLoading: boolean;
 	purchase: (pkg: PurchasesPackage, surface?: string) => Promise<boolean>;
+	/**
+	 * Buys a credit pack (#968). Says nothing itself: the caller shows the
+	 * outcome. `surface`: where it was sold from, when that's a piece (#1011).
+	 */
+	buyPack: (
+		pkg: PurchasesPackage,
+		surface?: PackSurface
+	) => Promise<PackPurchaseResult>;
+	/**
+	 * Buys a gift for someone else (#1024): a one-time purchase like a pack,
+	 * which the server records as a gift, never as the buyer's credits. Says
+	 * nothing itself: the caller shows the outcome.
+	 */
+	buyGift: (pkg: PurchasesPackage) => Promise<PackPurchaseResult>;
 	restorePurchases: () => Promise<boolean>;
 	refreshOfferings: () => Promise<boolean>;
+	/**
+	 * Reads the customer from RevenueCat again, past the SDK's cache: for
+	 * Plus the server granted (a claimed month of Plus, #1028), which no
+	 * store purchase on this device announces.
+	 */
+	refreshCustomerInfo: () => Promise<void>;
 };
 
 const RevenueCatContext = createContext<RevenueCatContextType>({
+	buyGift: () => Promise.resolve("failed"),
+	buyPack: () => Promise.resolve("failed"),
 	customerInfo: null,
 	isLoading: true,
 	isProUser: false,
 	offerings: null,
 	purchase: () => Promise.resolve(false),
+	refreshCustomerInfo: () => Promise.resolve(),
 	refreshOfferings: () => Promise.resolve(false),
 	restorePurchases: () => Promise.resolve(false),
 });
@@ -221,6 +250,34 @@ export function RevenueCatProvider({
 		[posthog, appUserId]
 	);
 
+	const buyPack = useCallback(
+		async (
+			pkg: PurchasesPackage,
+			surface?: PackSurface
+		): Promise<PackPurchaseResult> => {
+			const props = {
+				product: pkg.product.identifier,
+				...(surface && { surface }),
+			};
+			posthog.capture("pack_purchase_started", props);
+			const result = await purchasePack(Purchases, appUserId, pkg);
+			posthog.capture(`pack_purchase_${result}`, props);
+			return result;
+		},
+		[posthog, appUserId]
+	);
+
+	const buyGift = useCallback(
+		async (pkg: PurchasesPackage): Promise<PackPurchaseResult> => {
+			const product = pkg.product.identifier;
+			trackGiftPurchase(posthog, "started", product);
+			const result = await purchasePack(Purchases, appUserId, pkg);
+			trackGiftPurchase(posthog, result, product);
+			return result;
+		},
+		[posthog, appUserId]
+	);
+
 	const refreshOfferings = useCallback(async (): Promise<boolean> => {
 		if (!(appConfig.features.payments && getApiKey())) {
 			return false;
@@ -232,6 +289,15 @@ export function RevenueCatProvider({
 		} catch (error) {
 			console.error("[RevenueCat] offerings refresh failed:", error);
 			return false;
+		}
+	}, []);
+
+	const refreshCustomerInfo = useCallback(async (): Promise<void> => {
+		try {
+			await Purchases.invalidateCustomerInfoCache();
+			setCustomerInfo(await Purchases.getCustomerInfo());
+		} catch (error) {
+			console.error("[RevenueCat] customer refresh failed:", error);
 		}
 	}, []);
 
@@ -259,20 +325,26 @@ export function RevenueCatProvider({
 
 	const value = useMemo(
 		() => ({
+			buyGift,
+			buyPack,
 			customerInfo,
 			isLoading,
 			isProUser,
 			offerings,
 			purchase,
+			refreshCustomerInfo,
 			refreshOfferings,
 			restorePurchases,
 		}),
 		[
+			buyGift,
+			buyPack,
 			customerInfo,
 			offerings,
 			isProUser,
 			isLoading,
 			purchase,
+			refreshCustomerInfo,
 			restorePurchases,
 			refreshOfferings,
 		]

@@ -80,10 +80,12 @@ src-tauri/target
 # Next.js static export (desktop)
 apps/web/out
 
-# Argent: flows are the repeatable E2E artifacts (xolace_app#465); recordings
-# and run output stay local.
+# Argent: e2e tests (and their snapshot baselines) are the repeatable E2E
+# artifacts; recordings and run output stay local. `flows/` is the pre-0.30 name.
 **/.argent/*
+!**/.argent/e2e/
 !**/.argent/flows/
+e2e-artifacts/
 
 # Kindling (xolace_app#328) and Library (#411) ingestion: local media and
 # research, never the manifests

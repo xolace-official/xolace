@@ -4,9 +4,12 @@ export type TabSpec = {
 	readonly name: string;
 	readonly label: string;
 	readonly icon: NativeTabsTriggerIconProps;
-	readonly badge?: "unread";
+	/** Connect's unread count; Make's dot while a piece settled unseen (#1005). */
+	readonly badge?: "unread" | "pieces";
 	readonly ownInsets?: boolean;
 	readonly avatar?: true;
+	/** iOS draws a search-role tab apart, a glass button beside the bar; Android as a fifth tab. */
+	readonly role?: "search";
 };
 
 export const TABS: readonly TabSpec[] = [
@@ -50,5 +53,12 @@ export const TABS: readonly TabSpec[] = [
 		},
 		label: "You",
 		name: "you",
+	},
+	{
+		badge: "pieces",
+		icon: { md: "add", sf: "plus" },
+		label: "Make",
+		name: "make",
+		role: "search",
 	},
 ];

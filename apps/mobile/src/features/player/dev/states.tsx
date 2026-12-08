@@ -1,7 +1,15 @@
 import type { DevState } from "@/dev/dev-state";
 import { pickSleep } from "@/lib/now-playing/sleep-timer";
 import { fixture } from "./fixture-player";
-import { AT, HEAVY, MUSIC, NO_PEAKS, SPOKEN } from "./fixtures";
+import {
+	AT,
+	HEAVY,
+	INSTRUMENTAL,
+	MUSIC,
+	NO_PEAKS,
+	SPOKEN,
+	SUNG,
+} from "./fixtures";
 
 const SPOKEN_AT = { at: AT.spoken, track: SPOKEN } as const;
 const SLOW_SEEK = { at: 60, seekLatencyMs: 1500, track: NO_PEAKS } as const;
@@ -66,6 +74,11 @@ export const devStates: readonly DevState[] = [
 		}),
 	},
 	{
+		id: "paused-offline",
+		title: "13 Paused · you're offline",
+		...fixture({ ...SPOKEN_AT, paused: true, pausedOffline: true }),
+	},
+	{
 		id: "crisis-line",
 		title: "14 A tier-4 track: the crisis line",
 		...fixture({ at: AT.heavy, still: true, track: HEAVY }),
@@ -94,5 +107,30 @@ export const devStates: readonly DevState[] = [
 		id: "gone",
 		title: "This one isn’t here anymore",
 		...fixture({ status: "gone" }),
+	},
+	{
+		id: "piece-lyrics",
+		title: "A piece, sung: the lyrics following (#1006)",
+		...fixture({ at: AT.sung, piece: SUNG }),
+	},
+	{
+		id: "piece-lyrics-paused",
+		title: "A piece, sung, paused mid-line",
+		...fixture({ at: AT.sung, paused: true, piece: SUNG }),
+	},
+	{
+		id: "piece-lyrics-sleep",
+		title: "A piece, sung, with the sleep timer beside the lyrics",
+		...fixture({ at: AT.sung, piece: SUNG, sleep: pickSleep(15) }),
+	},
+	{
+		id: "piece-instrumental",
+		title: "A piece with no words: no lyrics, its sleep timer at the edge",
+		...fixture({ at: AT.sung, piece: INSTRUMENTAL, still: true }),
+	},
+	{
+		id: "piece-gone",
+		title: "A piece that isn’t the maker’s, or isn’t ready",
+		...fixture({ piece: SUNG, status: "gone" }),
 	},
 ];

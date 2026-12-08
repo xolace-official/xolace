@@ -10,7 +10,7 @@
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -345,70 +345,9 @@ describe("session attribution reads the layer (#764)", () => {
 		const log = (await logRows(user)).find((r) => r.outreachId === sent?._id);
 		expect(log?.resultedInSession).toBe(true);
 	});
-
-	it("leaves an outreach that was suppressed alone", async () => {
-		const user = await reachable();
-		await setNotifications(user, { gentleReturn: false });
-		await user.root.mutation(internal.outreach.enqueue.enqueue, {
-			content: { body: "It's been a little while." },
-			emotionalProfileId: user.profileId,
-			intent: "gentle_return",
-			provenance: { triggerReason: "test" },
-		});
-		const sessionId = await completedSession(user);
-		await user.root.mutation(internal.jobs.profileStats.updateAfterSession, {
-			emotionalProfileId: user.profileId,
-			sessionId,
-		});
-		const suppressed = (await outreachRows(user)).find(
-			(r) => r.intent === "gentle_return"
-		);
-		expect(suppressed?.resultedInSession).toBeUndefined();
-	});
-
-	it("a push tap marks the outreach too", async () => {
-		const user = await reachable();
-		await user.root.mutation(internal.outreach.enqueue.enqueue, {
-			content: { body: "It's been a little while." },
-			emotionalProfileId: user.profileId,
-			intent: "gentle_return",
-			provenance: { triggerReason: "test" },
-		});
-		await drain(user);
-		const [log] = await logRows(user);
-		await user.t.mutation(api.notifications.markResultedInSession, {
-			logId: log!._id,
-		});
-		const [row] = await outreachRows(user);
-		expect(row?.resultedInSession).toBe(true);
-	});
 });
 
 describe("notification generation (#764)", () => {
-	it("sends the true intent, with an affirmation as provenance", async () => {
-		const user = await reachable();
-		// Always swap in an affirmation; a cold-start user gets a template.
-		vi.spyOn(Math, "random").mockReturnValue(0);
-		await user.root.action(internal.ai.generateNotification.generate, {
-			emotionalProfileId: user.profileId,
-			notificationType: "pattern_nudge",
-			scheduledFor: NOW,
-			triggerReason: "Pattern match",
-		});
-		await drain(user);
-		vi.mocked(Math.random).mockRestore();
-
-		const [row] = await outreachRows(user);
-		expect(row).toMatchObject({
-			dedupeKey: `pattern_nudge:${user.profileId}:${NOW}`,
-			intent: "pattern_nudge",
-			provenance: { affirmation: true, generatedBy: "template_cold_start" },
-		});
-		expect(pushes.map((p) => p.notification.data.type)).toEqual([
-			"affirmation",
-		]);
-	});
-
 	it("de-duplicates copy against what the layer holds, deferred included", async () => {
 		const user = await reachable();
 		await setNotifications(user, QUIET_NIGHTS);

@@ -1,6 +1,13 @@
 import type { DevState } from "@/dev/dev-state";
 import { kindling } from "./fixture-kindling";
-import { BOARD, viewOf, WITH_XOLACER } from "./fixtures";
+import {
+	BOARD,
+	MUSIC_MAKING,
+	MUSIC_OFFER,
+	MUSIC_READY,
+	viewOf,
+	WITH_XOLACER,
+} from "./fixtures";
 
 const LOADS_MS = 1500;
 
@@ -19,6 +26,7 @@ const ARRIVE_SECOND = [1] as const;
 const ARRIVE_TWO = [0, 2] as const;
 const ARRIVE_ALL = [0, 1, 2, 3] as const;
 const XOLACER = 1;
+const MUSIC_OPEN = ["done", "wait"] as const;
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -136,6 +144,26 @@ export const devStates: readonly DevState[] = [
 			matching: XOLACER,
 			view: viewOf(WITH_XOLACER, ["done", "wait", "wait"]),
 		}),
+	},
+	{
+		id: "make-offer",
+		title: "Make one for this (a loose music match)",
+		...kindling({ view: viewOf(MUSIC_OFFER, MUSIC_OPEN) }),
+	},
+	{
+		id: "make-offer-light",
+		title: "Make one for this, Daylight",
+		...kindling({ ...LIGHT, view: viewOf(MUSIC_OFFER, MUSIC_OPEN) }),
+	},
+	{
+		id: "make-making",
+		title: "Its piece being made, Play plays the track",
+		...kindling({ view: viewOf(MUSIC_MAKING, MUSIC_OPEN) }),
+	},
+	{
+		id: "make-ready",
+		title: "Its piece ready (Play yours, Or play the track)",
+		...kindling({ view: viewOf(MUSIC_READY, MUSIC_OPEN) }),
 	},
 	{ id: "loading", title: "Loading", ...kindling({ status: "loading" }) },
 	{

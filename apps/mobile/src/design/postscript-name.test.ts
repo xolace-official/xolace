@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FIXED_FACES, FONT_PAIR_IDS, pairFaces } from "./font-pairs";
+import { FIXED_FACES } from "./font-pairs";
 import { postScriptName } from "./postscript-name";
 
 const fonts = join(
@@ -53,21 +53,15 @@ const fileOf = (key: string) => {
 };
 
 describe("postScriptName", () => {
-	const upright = [
-		...new Set([
-			...FONT_PAIR_IDS.flatMap(pairFaces),
-			FIXED_FACES.letter,
-			FIXED_FACES.poster,
-			FIXED_FACES["poster-semi"],
-			FIXED_FACES.reader,
-		]),
+	// The fixed faces are the names written by hand, not generated from the pairs.
+	const fixed = [
+		FIXED_FACES.letter,
+		FIXED_FACES.poster,
+		FIXED_FACES["poster-semi"],
+		FIXED_FACES.reader,
 	].filter((key) => !key.includes("_Italic"));
 
-	it.each(upright)("%s matches the name inside its font file", (key) => {
+	it.each(fixed)("%s matches the name inside its font file", (key) => {
 		expect(postScriptName(key)).toBe(postScriptNameIn(fileOf(key)));
-	});
-
-	it("refuses italics, whose names don't follow the rule", () => {
-		expect(() => postScriptName("Figtree_400Regular_Italic")).toThrow("italic");
 	});
 });

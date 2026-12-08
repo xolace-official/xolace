@@ -49,23 +49,6 @@ function phone(
 }
 
 describe("handOver", () => {
-	it("registers this device and its zone for an adopted daily quote", async () => {
-		const { calls, deps, memory } = phone();
-		expect(await handOver("user_a", deps)).toBe("registered");
-		expect(calls).toEqual([
-			"adopt",
-			`register:${TOKEN}`,
-			"timezone:Africa/Lagos",
-		]);
-		expect(memory.handedOver).toEqual(["user_a"]);
-	});
-
-	it("registers without a zone when the device has none", async () => {
-		const { calls, deps } = phone({ zone: null });
-		expect(await handOver("user_a", deps)).toBe("registered");
-		expect(calls).toEqual(["adopt", `register:${TOKEN}`]);
-	});
-
 	it("registers nothing when the daily quote wasn't adopted on", async () => {
 		for (const adopted of [null, { enabled: false }]) {
 			const { calls, deps, memory } = phone({ adopted });

@@ -16,7 +16,11 @@ import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 export type Directness = TalkDirectness | "balanced";
 
-export function useTalkStyle() {
+/**
+ * `mirrorVoice` false (off Plus) drops the custom mirror voice as the
+ * fallback, as the server does (#967): only the voice picked in Talk counts.
+ */
+export function useTalkStyle(mirrorVoice = true) {
 	const prefs = useQuery(api.preferences.get);
 	const update = usePreferenceMutation();
 	return {
@@ -30,7 +34,10 @@ export function useTalkStyle() {
 		setView: (talkView: TalkView) => update({ talkView }),
 		setVoice: (talkVoice: VoiceSlug) => update({ talkVoice }),
 		view: prefs?.talkView ?? ("companion" as const),
-		voice: talkVoiceOf(prefs?.talkVoice, prefs?.voice),
+		voice: talkVoiceOf(
+			prefs?.talkVoice,
+			mirrorVoice ? prefs?.voice : undefined
+		),
 	};
 }
 

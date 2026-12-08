@@ -1,38 +1,28 @@
 # .agents
 
-Repo-owned context for AI coding agents. Start with the root `AGENTS.md`; read a rule
-file only when your task touches its topic.
-
-## Rules (`rules/`)
-
-| File | Read when |
-|---|---|
-| `rules/code-style.md` | writing any code (Ultracite/Biome, React Compiler, colocation) |
-| `rules/convex.md` | touching `packages/backend/convex` or any client's Convex usage |
-| `rules/expo-monorepo.md` | changing mobile dependencies, Metro or EAS config |
-| `rules/testing.md` | choosing what to run, writing tests, PR proof |
-| `rules/pull-requests.md` | writing or editing a PR body |
-| `rules/env-and-secrets.md` | adding/using env vars, worktree env files |
-| `rules/release.md` | anything deploy- or release-shaped (stub until Phase 3) |
-
-Per-package rules live in each package's `AGENTS.md`.
+Repo-owned context for AI coding agents: `rules/` (indexed in the root `AGENTS.md`,
+"Read when") and `skills/`. Per-package rules live in each package's `AGENTS.md`.
 
 ## Skills
 
 Third-party skills are kept to a minimum (decision D9). Add one only when a task needs
-it, record it in the root `skills-lock.json`, and prefer small repo-specific skills under
-`.agents/skills/` (e.g. `test-mobile`, `pr-watch`). A repo-owned skill has no lock entry
-(the lock pins upstream sources); Claude Code finds it through a symlink in
+it, and record it in the root `skills-lock.json`, which pins its upstream source.
+Prefer a small repo-owned skill; it has no lock entry. Every skill, either kind, lives
+in `.agents/skills/<name>/`, and Claude Code finds it through a symlink in
 `.claude/skills/`.
 
-| Skill | Owner | Use when |
+| Skill | Source | Use when |
 |---|---|---|
 | `port-screen` | repo | porting a redesign screen (S1–S22) into `apps/mobile` |
-| `animate-expo`, `react-native-best-practices` | third-party (`skills-lock.json`) | mobile motion and performance |
-| `vercel-react-best-practices` | third-party, in `.claude/skills/` | React advice; `rules/code-style.md` says which rules it must not override |
+| `animate-expo` | `emilkowalski/skills` | mobile motion, gestures and haptics |
+| `react-native-best-practices` | `callstackincubator/agent-skills` | mobile performance (FPS, TTI, bundle size, memory) |
+| `vercel-react-best-practices` | `vercel-labs/agent-skills` | React and Next.js performance; `CODING_STANDARDS.md` ("React") says which of its rules to skip |
+| `convex-cost` | `convex/agent-skills` | previewing Convex spend: the costliest functions from insights, and the cheapest fix |
+| `convex-optimize` | `convex/agent-skills` | auditing the Convex backend for security, scale, upgrades and observability |
+| `music` | `elevenlabs/skills` | generating music with the ElevenLabs Music API (needs `ELEVENLABS_API_KEY`) |
 
 ## Keeping this lean
 
-Each rule file is short and single-topic. Don't paste vendor docs or generated rule
-blocks here; link to them. If a rule stops being true, fix or delete it in the same PR
-that changes the behavior.
+Each rule file is short and single-topic, and listed in the root `AGENTS.md` "Read
+when" index. Link to vendor docs instead of pasting them or generated rule blocks here.
+If a rule stops being true, fix or delete it in the same PR that changes the behavior.

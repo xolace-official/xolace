@@ -20,6 +20,15 @@ const isProd = CONVEX_ENV === "production";
 
 const crons = cronJobs();
 
+// Gifted Plus months waiting for Plus that ran out (#1029): RevenueCat's
+// webhook for that lands too late to fire the deactivated hook.
+crons.interval(
+	"start waiting gifted Plus months",
+	isProd ? { hours: 1 } : { hours: 12 },
+	internal.gifts.plusMonth.sweepWaiting,
+	{}
+);
+
 // Check for abandoned sessions
 crons.interval(
 	"check abandoned sessions",
@@ -82,6 +91,17 @@ crons.interval(
 	"sweep open talk time",
 	isProd ? { hours: 1 } : { hours: 12 },
 	internal.talk.time.sweep,
+	{}
+);
+
+// Release the holds of pieces stuck past their deadline (#998): a
+// scheduled action runs at most once, so nothing else would. A stuck piece
+// keeps a making slot until the run after its 6 minutes, so 5 between runs
+// on prod. Elsewhere hourly: `convex run pieces/failure:sweep` frees one now.
+crons.interval(
+	"sweep stuck pieces",
+	isProd ? { minutes: 5 } : { hours: 1 },
+	internal.pieces.failure.sweep,
 	{}
 );
 

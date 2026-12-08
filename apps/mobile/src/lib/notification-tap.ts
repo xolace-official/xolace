@@ -5,6 +5,7 @@ import {
 	isChatNotificationType,
 } from "@xolace/backend/convex/lib/chatNotifications";
 import { isHeldRoute } from "@/lib/held-routes";
+import { isPieceNotice } from "@/lib/notification-suppression";
 
 export type TapResponse = {
 	notification: {
@@ -49,13 +50,31 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
 	return () => subscription.remove();
 }
 
+/**
+ * A piece's notice, opened (#1011): `from` and `notice` let the composer
+ * count it; `piece` opens the thread at it (#1005).
+ */
+type PieceNoticeParams = {
+	from: "push";
+	notice: "ready" | "failed";
+	piece?: string;
+};
+
 export type TapNavigation =
 	| {
 			action: "navigate";
 			href:
 				| ReturnType<typeof chatNotificationRoute>
 				| "/(protected)/achievements"
-				| "/(protected)/letters";
+				| "/(protected)/letters"
+				| {
+						pathname: "/settings/gifts";
+						params: { show: "given"; t: string };
+				  }
+				| {
+						pathname: "/pieces/compose";
+						params: PieceNoticeParams;
+				  };
 	  }
 	| { action: "home" }
 	| {
@@ -87,6 +106,9 @@ const LETTER_SENT_TYPES: ReadonlySet<unknown> = new Set([
 	"letter_received",
 	"letter_acknowledged",
 ]);
+
+/** The giver's gift was claimed (#1032): opens "Gifts you've given". */
+const GIFT_CLAIMED = "gift_claimed";
 
 const REFLECT = "/reflect";
 
@@ -137,6 +159,27 @@ export function notificationTapPlan(
 		}
 	} else if (LETTER_SENT_TYPES.has(data?.type)) {
 		plan.navigation = { action: "navigate", href: "/(protected)/letters" };
+	} else if (data?.type === GIFT_CLAIMED) {
+		// Give a gift, scrolled to "Gifts you've given", where it says Claimed.
+		// `t` is new on each tap, so a screen already open follows again.
+		plan.navigation = {
+			action: "navigate",
+			href: {
+				params: { show: "given", t: String(tappedAt) },
+				pathname: "/settings/gifts",
+			},
+		};
+	} else if (isPieceNotice(data)) {
+		// The thread, with the piece at the top (#1005); nothing plays by itself.
+		const piece = typeof data?.pieceId === "string" ? data.pieceId : "";
+		const notice = data?.type === "piece_failed" ? "failed" : "ready";
+		plan.navigation = {
+			action: "navigate",
+			href: {
+				params: { from: "push", notice, ...(piece && { piece }) },
+				pathname: "/pieces/compose",
+			},
+		};
 	} else if (data?.type === "kindling_ready") {
 		plan.navigation = { action: "push", href: "/(protected)/kindling" };
 	} else if (data?.type === "achievement") {

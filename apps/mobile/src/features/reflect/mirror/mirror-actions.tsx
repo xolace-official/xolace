@@ -23,18 +23,29 @@ import { useReflectDraw } from "../reflect-draw";
 const HIDE = { drop: 16, ms: 300 } as const;
 const STEP = { button: 2, hint: 1, row: 3 } as const;
 
-function hintFor(pickMode: boolean, atCap: boolean): string {
+function hintFor(pickMode: boolean, atCap: boolean, outOfTalkTime: boolean) {
 	if (pickMode) {
 		return COPY.mirror.pickHint;
 	}
-	return atCap ? COPY.mirror.capHint : COPY.mirror.hint;
+	if (atCap) {
+		return COPY.mirror.capHint;
+	}
+	return outOfTalkTime ? COPY.mirror.outOfTalkTime : COPY.mirror.hint;
 }
 
 export function MirrorActions({ startMs }: { startMs: number }) {
 	const { state, actions } = useReflect();
 	const { reduced } = useReflectDraw();
-	const { nq, sayMore, pickMode, atCap, canSayMore, sayMoreHelps, landN } =
-		state;
+	const {
+		nq,
+		sayMore,
+		pickMode,
+		atCap,
+		canSayMore,
+		sayMoreHelps,
+		landN,
+		outOfTalkTime,
+	} = state;
 	useEffect(() => {
 		if (atCap) {
 			playCompassionateHold();
@@ -75,7 +86,7 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 					color="subtle"
 					variant="caption"
 				>
-					{hintFor(pickMode, atCap)}
+					{hintFor(pickMode, atCap, outOfTalkTime)}
 				</AppText>
 			</Animated.View>
 			<Animated.View entering={enter(STEP.button)}>
@@ -118,6 +129,21 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 					</PressScale>
 				) : (
 					<>
+						{outOfTalkTime ? (
+							<PressScale
+								accessibilityRole="button"
+								className="h-12.5 flex-1 items-center justify-center rounded-full bg-surface-secondary"
+								onPress={actions.moreTalkTime}
+							>
+								<AppText
+									className="text-[15.5px]"
+									variant="callout"
+									weight="semibold"
+								>
+									{COPY.mirror.moreTalkTime}
+								</AppText>
+							</PressScale>
+						) : null}
 						{canSayMore ? (
 							<PressScale
 								accessibilityHint={

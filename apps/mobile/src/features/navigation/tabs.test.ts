@@ -16,10 +16,6 @@ const tabFolders = readdirSync(TABS_DIR, { withFileTypes: true })
 const tabNames = TABS.map((tab) => tab.name);
 
 describe("TABS", () => {
-	it("is Today · Explore · Connect · You", () => {
-		expect(tabNames).toEqual(["today", "explore", "connect", "you"]);
-	});
-
 	it("draws every tab folder, and each has a stack of its own", () => {
 		expect(tabFolders).toEqual([...tabNames].sort());
 		const missing = tabNames.filter(

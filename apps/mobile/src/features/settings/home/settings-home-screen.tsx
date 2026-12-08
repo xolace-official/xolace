@@ -17,7 +17,10 @@ export function SettingsHomeScreen() {
 			contentContainerClassName="pt-1 pb-7.5"
 			contentInsetAdjustmentBehavior="automatic"
 		>
-			<PlusCard card={state.plus} onPress={actions.openPlus} />
+			<PlusCard
+				card={state.plus}
+				onPress={() => actions.open("plus-credits")}
+			/>
 			<View className="mb-8">
 				<SectionTitle inset={ROW_INSET} pb={TITLE_GAP}>
 					{C.preferences}
@@ -37,9 +40,15 @@ export function SettingsHomeScreen() {
 				<OpenRow
 					icon={I.notifications}
 					label={C.rows.notifications}
-					last
 					onPress={() => actions.open("notifications")}
 					value={state.notifications}
+				/>
+				<OpenRow
+					icon={I.widget}
+					label={C.rows.widget}
+					last
+					onPress={() => actions.open("widget")}
+					value={state.widget}
 				/>
 			</View>
 			<View className="mb-8">
@@ -56,6 +65,16 @@ export function SettingsHomeScreen() {
 					label={C.rows.account}
 					onPress={() => actions.open("account")}
 					value={state.signIn}
+				/>
+				<OpenRow
+					icon={I.gifts}
+					label={C.rows.gifts}
+					onPress={() => actions.open("gifts")}
+				/>
+				<OpenRow
+					icon={I.claimGift}
+					label={C.rows.claimGift}
+					onPress={() => actions.open("claim-gift")}
 				/>
 				<OpenRow
 					icon={I.follow}

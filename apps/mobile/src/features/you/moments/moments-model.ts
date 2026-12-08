@@ -52,7 +52,7 @@ const DAY_MS = 86_400_000;
 const WEEK_DAYS = 7;
 const NOON = 12;
 
-export const toneOf = (tone: string | null | undefined): Tone | null =>
+const toneOf = (tone: string | null | undefined): Tone | null =>
 	tone && Object.hasOwn(MOMENTS_COPY.tones, tone) ? (tone as Tone) : null;
 
 const spaced = (label: string) => label.replace(/-/g, " ").trim();
@@ -62,7 +62,7 @@ export function feelingOf(granular: string | null, primary: string | null) {
 	return label ? label.charAt(0).toUpperCase() + label.slice(1) : null;
 }
 
-export function pathOf(path: string | null | undefined, entryType: string) {
+function pathOf(path: string | null | undefined, entryType: string) {
 	if (entryType === "talk") {
 		return MOMENTS_COPY.paths.talk;
 	}
@@ -94,7 +94,7 @@ const daysAgo = (then: Date, now: Date) => {
 const dayMonth = (d: Date, now: Date) =>
 	`${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? "" : ` ${d.getFullYear()}`}`;
 
-export function whenOf(at: number, now: Date) {
+function whenOf(at: number, now: Date) {
 	const d = new Date(at);
 	const ago = daysAgo(d, now);
 	if (ago <= 0) {
@@ -106,7 +106,7 @@ export function whenOf(at: number, now: Date) {
 	return ago < WEEK_DAYS ? WEEKDAYS[d.getDay()] : dayMonth(d, now);
 }
 
-export function dateOf(at: number, now: Date) {
+function dateOf(at: number, now: Date) {
 	const d = new Date(at);
 	const ago = daysAgo(d, now);
 	if (ago <= 0) {
@@ -118,14 +118,14 @@ export function dateOf(at: number, now: Date) {
 	return `${WEEKDAYS[d.getDay()]}, ${dayMonth(d, now)}`;
 }
 
-export function timeOf(at: number) {
+function timeOf(at: number) {
 	const d = new Date(at);
 	const h = d.getHours() % NOON || NOON;
 	const m = String(d.getMinutes()).padStart(2, "0");
 	return `${h}:${m} ${d.getHours() < NOON ? "am" : "pm"}`;
 }
 
-export const cardOf = (row: MomentRow): MomentCard => ({
+const cardOf = (row: MomentRow): MomentCard => ({
 	id: row._id,
 	line: lineOf(row),
 	quote: cleanText(row.mirrorText),
@@ -148,7 +148,7 @@ export function itemsOf(rows: readonly MomentRow[], now: Date): ListItem[] {
 	return items;
 }
 
-export function wordsOf(granular: string | null, primary: string | null) {
+function wordsOf(granular: string | null, primary: string | null) {
 	const words = [granular, primary]
 		.map((w) => (w ? spaced(w).toLowerCase() : ""))
 		.filter(Boolean);

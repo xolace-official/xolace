@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { Reach } from "@/lib/connection/connection-model";
 import type { NotQuiteReason, PathId } from "./copy";
 import type {
 	CareStep,
@@ -39,7 +40,7 @@ export type Reflect = {
 
 		waitStage: number;
 		slow: boolean;
-		offline: boolean;
+		reach: Reach;
 		error: WaitError | null;
 		liftN: number;
 
@@ -49,6 +50,8 @@ export type Reflect = {
 		turns: number;
 		atCap: boolean;
 		canSayMore: boolean;
+		/** A talk's mirror with too few credits to say more (#967). */
+		outOfTalkTime: boolean;
 		sayMoreHelps: boolean;
 		rewriting: boolean;
 		flash: { line: number; n: number };
@@ -94,6 +97,8 @@ export type Reflect = {
 		thatsIt: () => void;
 		notQuite: (line?: number) => void;
 		sayMore: () => void;
+		/** Opens the "More talk time" sheet. */
+		moreTalkTime: () => void;
 		pickReason: (reason: NotQuiteReason) => void;
 		setNqText: (text: string) => void;
 		submitNotQuite: () => void;

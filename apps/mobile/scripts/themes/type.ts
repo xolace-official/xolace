@@ -7,7 +7,7 @@ import { TYPE } from "../../src/design/type";
 
 const UPPER = /[A-Z]/g;
 
-export const kebab = (name: string) =>
+const kebab = (name: string) =>
 	name.replace(UPPER, (c) => `-${c.toLowerCase()}`);
 
 const px = (n: number) => `${n}px`;

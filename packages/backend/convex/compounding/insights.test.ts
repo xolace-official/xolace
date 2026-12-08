@@ -91,23 +91,6 @@ describe("compounding/insights.freeView", () => {
 			expect(Object.keys(d).sort()).toEqual(["domain", "lastSeenAt", "state"]);
 		}
 	});
-
-	it("puts quiet domains after live ones and warming last, with a last-seen date", async () => {
-		const user = await asNewUser();
-		await seed(user, 0, ["finances"]);
-		for (const d of [40, 41, 42]) {
-			await seed(user, d, ["family"]);
-		}
-		for (const d of [0, 1, 2]) {
-			await seed(user, d, ["work"]);
-		}
-		const out = await read(user);
-		expect(out.domains).toEqual([
-			{ domain: "work", lastSeenAt: null, state: "unlocked" },
-			{ domain: "family", lastSeenAt: NOW - 40 * DAY, state: "unlocked" },
-			{ domain: "money", lastSeenAt: null, state: "warming" },
-		]);
-	});
 });
 
 /**

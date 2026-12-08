@@ -28,9 +28,7 @@ function start() {
 
 start();
 
-export function subscribeOSReduceTransparency(
-	listener: () => void
-): () => void {
+function subscribeOSReduceTransparency(listener: () => void): () => void {
 	start();
 	listeners.add(listener);
 	return () => {
@@ -38,7 +36,7 @@ export function subscribeOSReduceTransparency(
 	};
 }
 
-export const liveOSReduceTransparency = (): boolean => live;
+const liveOSReduceTransparency = (): boolean => live;
 
 export function useOSReduceTransparency(): boolean {
 	return useSyncExternalStore(

@@ -45,7 +45,7 @@ const entry = (
 	title,
 });
 
-export const ENTRIES = {
+const ENTRIES = {
 	breakk: entry(
 		"breakk",
 		"Taking a real break",

@@ -1,9 +1,10 @@
 import { useHeaderHeight } from "expo-router/react-navigation";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { ScrollViewMarker } from "react-native-screens/experimental";
 import { AppText } from "@/components/shared/app-text";
 import { BandBlur } from "@/components/shared/band-blur";
+import { Loading } from "@/components/shared/loading";
 import { Segmented } from "@/components/shared/segmented";
 import { useTokenColor } from "@/lib/use-token-color";
 import { useConnectScreen } from "./connect-data";
@@ -13,6 +14,7 @@ import {
 	MyProfileButton,
 	SetupBanner,
 } from "./header/connect-chrome";
+import { ArchivedRow } from "./list/archived-row";
 import { ChatsFooter, type EmptyNote } from "./list/chats-footer";
 import { ChatsList } from "./list/chats-list";
 import type { Segment } from "./list/chats-model";
@@ -51,18 +53,7 @@ export function ConnectScreen({ letters = null }: { letters?: ReactNode }) {
 	}
 
 	const ready = state.phase === "ready" ? state : null;
-	const empty: EmptyNote | null = ready?.empty
-		? ready.empty === "archived"
-			? {
-					body: COPY.empty.archivedOnlyBody,
-					title: COPY.empty.archivedOnlyTitle,
-				}
-			: {
-					body: COPY.empty.body,
-					browse: () => actions.setSegment("xolacers"),
-					title: COPY.empty.title,
-				}
-		: null;
+	const empty = emptyNote(ready?.empty, () => actions.setSegment("xolacers"));
 	const chats = ready?.segment === "chats";
 
 	return (
@@ -88,37 +79,43 @@ export function ConnectScreen({ letters = null }: { letters?: ReactNode }) {
 				</View>
 			</View>
 			<View className="flex-1">
+				{/* One list per segment: a list emptied of its chats kept a row's height above the roster. */}
 				<ChatsList
 					actions={actions}
 					bottom={BOTTOM}
 					footer={
 						ready === null ? (
-							<ListSkeleton label={COPY.loading.chats} />
-						) : chats ? (
-							<ChatsFooter
-								archived={{
-									count: ready.archivedCount,
-									open: actions.openArchived,
-								}}
-								empty={empty}
-							/>
+							<Loading>
+								<ListSkeleton label={COPY.loading.chats} />
+							</Loading>
 						) : (
-							<View className="px-4">
-								<Roster
-									onFilter={actions.setFilter}
-									onOpen={actions.openXolacer}
-									roster={ready.roster}
-								/>
-							</View>
+							<ReadyFooter
+								chats={chats}
+								empty={empty}
+								onFilter={actions.setFilter}
+								onOpen={actions.openXolacer}
+								roster={ready.roster}
+							/>
 						)
 					}
 					header={
-						ready?.setupBanner ? (
-							<View className="px-4 pb-3.5">
-								<SetupBanner onPress={actions.openSetup} />
-							</View>
-						) : null
+						<>
+							{ready?.setupBanner ? (
+								<View className="px-4 pb-3.5">
+									<SetupBanner onPress={actions.openSetup} />
+								</View>
+							) : null}
+							{chats && ready.archivedCount > 0 ? (
+								<View className="px-4">
+									<ArchivedRow
+										count={ready.archivedCount}
+										onPress={actions.openArchived}
+									/>
+								</View>
+							) : null}
+						</>
 					}
+					key={state.segment}
 					rows={chats && ready ? ready.rows : []}
 					top={EDGE_FADE}
 				/>
@@ -131,6 +128,39 @@ export function ConnectScreen({ letters = null }: { letters?: ReactNode }) {
 				</View>
 			</View>
 			<DeleteDialog deleting={deleting} />
+		</View>
+	);
+}
+
+function emptyNote(
+	empty: "archived" | "none" | null | undefined,
+	browse: () => void
+): EmptyNote | null {
+	if (!empty) {
+		return null;
+	}
+	if (empty === "archived") {
+		return {
+			body: COPY.empty.archivedOnlyBody,
+			title: COPY.empty.archivedOnlyTitle,
+		};
+	}
+	return { body: COPY.empty.body, browse, title: COPY.empty.title };
+}
+
+function ReadyFooter({
+	chats,
+	empty,
+	...roster
+}: { chats: boolean; empty: EmptyNote | null } & ComponentProps<
+	typeof Roster
+>) {
+	if (chats) {
+		return <ChatsFooter empty={empty} />;
+	}
+	return (
+		<View className="px-4">
+			<Roster {...roster} />
 		</View>
 	);
 }

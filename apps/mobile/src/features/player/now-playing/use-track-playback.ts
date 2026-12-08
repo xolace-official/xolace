@@ -62,7 +62,8 @@ export function useTrackPlayback(
 			return;
 		}
 		completed.current = true;
-		completeStep({ stepId: options.stepId }).catch((e) => {
+		// The track tended it, not the twig's piece (#1010).
+		completeStep({ by: "track", stepId: options.stepId }).catch((e) => {
 			completed.current = false;
 			console.error("[useTrackPlayback] completeStep failed:", e);
 		});

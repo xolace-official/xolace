@@ -9,6 +9,7 @@ import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { playSoftPress } from "@/lib/haptics";
+import { clearingWidget } from "@/lib/widgets/widget-store";
 import { useAppStore } from "@/store/store";
 import { SIGN_IN_ERROR } from "./copy";
 import { describeError } from "./sign-in-errors";
@@ -73,7 +74,7 @@ export function useSignIn() {
 					auth_provider: p,
 					is_new_user: isNewUser,
 				}),
-			signOut,
+			signOut: clearingWidget(signOut),
 			start: (p) =>
 				p === "apple"
 					? startAppleAuthenticationFlow()

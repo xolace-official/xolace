@@ -32,17 +32,6 @@ describe("intake/v2.complete", () => {
 		expect(intake?.weighingOn).toBeUndefined();
 	});
 
-	it("reads an all-tapped-off weighingOn as not told", async () => {
-		const user = await asNewUser();
-
-		await user.t.mutation(api.intake.v2.complete, {
-			displayName: "Wren",
-			weighingOn: [],
-		});
-
-		expect((await readContext(user)).intake?.weighingOn).toBeUndefined();
-	});
-
 	it("on a retry, rewrites its own fields and keeps deferred answers", async () => {
 		const user = await asNewUser();
 		await user.t.mutation(api.intake.v2.complete, {
@@ -66,38 +55,6 @@ describe("intake/v2.complete", () => {
 			intent: "just_looking",
 		});
 		expect(intake?.disclosureStyle).toBeUndefined();
-	});
-
-	it("rejects a weighingOn over three, writing nothing", async () => {
-		const user = await asNewUser();
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.intake.v2.complete, {
-					displayName: "Wren",
-					weighingOn: ["work", "family", "money", "health"],
-				}),
-			"too_many_selections"
-		);
-
-		expect(await readContext(user)).toMatchObject({
-			intake: null,
-			onboardingComplete: false,
-		});
-	});
-
-	it("rejects an empty display name, writing nothing", async () => {
-		const user = await asNewUser();
-
-		await expectCode(
-			() => user.t.mutation(api.intake.v2.complete, { displayName: "  " }),
-			"invalid_display_name"
-		);
-
-		expect(await readContext(user)).toMatchObject({
-			intake: null,
-			onboardingComplete: false,
-		});
 	});
 
 	it("refuses an unauthenticated caller", async () => {

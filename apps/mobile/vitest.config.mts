@@ -21,6 +21,10 @@ export default defineConfig({
 			"release/**/*.test.ts",
 			"scripts/**/*.test.ts",
 		],
+		// Files share a worker's module graph: halves the run (most of it was
+		// re-importing RN stubs per file). A test that mutates module state must
+		// reset it itself; checked with --sequence.shuffle.
+		isolate: false,
 		setupFiles: ["./vitest.setup.ts"],
 	},
 });

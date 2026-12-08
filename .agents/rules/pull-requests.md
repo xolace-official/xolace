@@ -1,8 +1,8 @@
 # Pull requests
 
-Read when opening or editing a PR. The body follows
-`.github/pull_request_template.md`; this file says how to fill it. Short prose, no
-preamble, and the terms from the Glossary in the root `AGENTS.md`.
+Read when opening, editing or merging a PR. The body follows
+`.github/pull_request_template.md`; this file says how to fill it, then how to merge. Short prose, no
+preamble, and the terms from the root `GLOSSARY.md`.
 
 The `pr` skill (mattpocock-skills) is welcome for its style, but this template wins:
 keep every section below, in this order.
@@ -56,7 +56,7 @@ bad data, a failed deploy.
 
 ## Verification
 
-Before and after, best evidence first (see `rules/testing.md`):
+Before and after, best evidence first (see `.agents/rules/testing.md`):
 
 1. Screenshots, for visual changes (argent on mobile, browser pane on web/admin).
 2. A test that failed before and passes now: name it, and what it asserts.
@@ -69,3 +69,21 @@ simulator or local setup can't prove, or write "nothing".
 
 Model, harness, and how the work started (e.g. side session from a review). Delete
 the section if no agent wrote any of it.
+
+## Merging
+
+| Button | Use for | Lands as |
+|---|---|---|
+| **Squash and merge** (default) | Most PRs: one logical change, even with fix-up commits on the branch | One commit titled like the PR, e.g. `chore(mobile): bump uniwind to 1.12.2 (#615)` |
+| **Create a merge commit** | Big PRs whose commits each stand alone (a migration done in steps), and `dev` → `main` releases | Every branch commit plus a merge commit; keeps the steps and the branch link |
+| **Rebase and merge** | Rarely: a few clean, independent commits you want without a merge commit | The commits replayed onto the base, with new hashes |
+
+- The PR title becomes the squash commit title, so it must be a Conventional Commit
+  (the PR title check enforces it).
+- After a squash, the branch's commits aren't on `dev`. A branch cut from it must drop
+  them: `git rebase --onto origin/dev <last-squashed-commit>`.
+- Stacked or overlapping PRs (same `package.json` / `bun.lock`): merge in order, then
+  rebase the next one. On a `bun.lock` conflict take the base's lockfile and re-run
+  `bun install`; never hand-merge it.
+- After force-pushing a rebase, check the PR still has its approval: the `dev`
+  ruleset can ask for a new one after a push.

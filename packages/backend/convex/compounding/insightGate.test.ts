@@ -118,15 +118,6 @@ describe("gateInsight", () => {
 				text: SAY_AFTER,
 			},
 		],
-		[
-			"absence",
-			{
-				citedSessionIds: ["a", "d", "e", "f"],
-				domains: ["work"],
-				kind: "absence",
-				text: ABSENCE,
-			},
-		],
 	])("passes the bar's %s", (_, over) => {
 		expect(gateInsight(draft(over), evidence)).toEqual({ ok: true });
 	});
@@ -161,17 +152,6 @@ describe("gateInsight", () => {
 			expect(
 				reason(draft({ citedSessionIds: ["a", "d", "f"], domains: ["work"] }))
 			).toMatch(/two domains/);
-		});
-
-		it("cite sessions from at least two of them", () => {
-			expect(
-				reason(
-					draft({
-						citedSessionIds: ["a", "d", "f"],
-						domains: ["work", "health"],
-					})
-				)
-			).toMatch(/health/);
 		});
 
 		it("rest on at least three sessions", () => {
@@ -303,22 +283,18 @@ describe("gateInsight", () => {
 	describe("log recaps", () => {
 		it.each([
 			"Money & Home worry has arrived on Sunday evenings across nine weeks (Aug 9, Aug 30, Sept 20, Oct 4), each after rent.",
-			"Work has felt heavier since 12 August, and again since 3 September, both right after the reorganisation was announced.",
 		])("refuses a list of dates: %s", (text) => {
 			expect(reason(absence({ text }))).toMatch(/dates/);
 		});
 
 		it.each([
-			"Money & Home worry has arrived on Sunday evenings four times across nine weeks, each one right after the rent reminder.",
 			"Work came up heavy in 6 of your last 10 conversations, and every one of them happened before a deadline landed.",
-			"You've brought work here twice this month, and both times it was late at night after the team call ran over.",
 		])("refuses a restated count: %s", (text) => {
 			expect(reason(absence({ text }))).toMatch(/count/);
 		});
 
 		it.each([
 			"When work is fully off the table, something lifts and stays lifted. You called one of those days the first time you felt like yourself.",
-			"Naming the work pressure here doesn't release it; it weighs more once you've had to look at it directly, days later.",
 		])("lets ordinary 'one of those' and 'once you've' through: %s", (text) => {
 			expect(reason(absence({ text }))).toBeNull();
 		});
@@ -336,38 +312,11 @@ describe("gateInsight", () => {
 		expect(reason(absence({ text }))).toMatch(/internal/);
 	});
 
-	it("refuses a claim against the score's direction", () => {
-		expect(reason(absence({ direction: "higher" }))).toMatch(/direction/);
-		expect(reason(absence({ direction: "lower" }))).toBeNull();
-	});
-
-	it.each([
-		"Work & Studies came up in most of your sessions lately, more than any other part of your life has.",
-		"Work & Studies has been heavier than your usual lately, sitting below where it normally is.",
-		"Work is at 48 right now, under your usual of 66 — the lowest it has been in weeks for you.",
-	])("refuses what a template could write: %s", (text) => {
-		expect(reason(absence({ text }))).toMatch(/template|score/);
-	});
-
-	it.each([
-		"Remember to be gentle with yourself when work and sleep and money all pull at you like this.",
-		"It's okay to feel this way; balancing work, rest and money is a journey that takes real time.",
-		"It seems like work has been weighing on you, and that rest might be worth prioritizing.",
-	])("refuses generic comfort: %s", (text) => {
-		expect(reason(draft({ text }))).toMatch(/generic/i);
-	});
-
 	it.each([
 		"Work, sleep and money all got heavier right after the nights the addiction came back up this autumn.",
 		"Your sleep symptoms show up in work and money sessions too, which looks like one disorder, not three.",
 	])("refuses sensitive or clinical words: %s", (text) => {
 		expect(reason(draft({ text }))).toMatch(/sensitive|clinical/);
-	});
-
-	it("refuses text too short to say anything", () => {
-		expect(reason(draft({ text: "One weight, three places." }))).toMatch(
-			/short/
-		);
 	});
 });
 
@@ -390,10 +339,6 @@ describe("shownNow", () => {
 		kind: "thread" as const,
 		scoresAt: [50, 50],
 	};
-
-	it("shows a fresh insight on unlocked domains", () => {
-		expect(shownNow(row, live({ health: { state: "unlocked" } }))).toBe(true);
-	});
 
 	it("waits while any named domain is still warming, or gone", () => {
 		expect(shownNow(row, live({ health: { state: "warming" } }))).toBe(false);

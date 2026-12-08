@@ -1,3 +1,5 @@
+import type { SungWord } from "../lyrics/lyrics-model";
+import type { ListenedPiece } from "../piece/piece-model";
 import type { BoundTrackFields } from "../player-model";
 
 const BARS = 60;
@@ -73,4 +75,44 @@ export const HEAVY: BoundTrackFields = {
 
 export const NO_PEAKS: BoundTrackFields = { ...SPOKEN, peaks: undefined };
 
-export const AT = { heavy: 64, music: 82, spoken: 186 } as const;
+export const AT = { heavy: 64, music: 82, spoken: 186, sung: 12 } as const;
+
+/** A sung piece's lines, one every few seconds, each word a beat apart. */
+const LINES = [
+	"Morning comes in slow",
+	"Hold on to the quiet in the morning",
+	"I can set the weight down",
+	"Oh, slow rain on the glass, and I stay inside",
+	"Breathe and let it go",
+	"One more quiet hour",
+];
+const LINE_MS = 5000;
+const WORD_MS = 420;
+const SUNG_LEAD_MS = 2000;
+
+const sungWords = (): SungWord[] =>
+	LINES.flatMap((line, l) =>
+		line.split(" ").map((word, w) => {
+			const startMs = SUNG_LEAD_MS + l * LINE_MS + w * WORD_MS;
+			return { endMs: startMs + WORD_MS - 40, startMs, word };
+		})
+	);
+
+/** One of the maker's pieces, sung (#1006): the lyrics in the cover's place. */
+export const SUNG: ListenedPiece = {
+	_id: "dev-piece-sung",
+	durationSec: 34,
+	instrumental: false,
+	peaks: makePeaks(41),
+	title: "Setting the weight down",
+	words: sungWords(),
+};
+
+/** One of the maker's pieces with no words: no lyrics, no switch. */
+export const INSTRUMENTAL: ListenedPiece = {
+	_id: "dev-piece-instrumental",
+	durationSec: 120,
+	instrumental: true,
+	peaks: makePeaks(53),
+	title: "Low tide",
+};

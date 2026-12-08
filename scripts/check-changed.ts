@@ -5,15 +5,20 @@
  *      everything that depends on them (`--filter=...<pkg>`): a backend change
  *      typechecks its clients, which is what guards the Convex contract.
  *   2b. `turbo run lint` only where step 1 doesn't already cover it: a package
- *      whose lint does more than `biome check .` (backend's eslint), or whose
- *      own package.json / biome.json changed. A root config change lints all.
+ *      whose lint script is something else, or whose own package.json, Biome,
+ *      ESLint or tsconfig changed. A root config change lints all.
+ *   2c. ESLint on the changed files of a package whose lint is
+ *      `biome check . && eslint <dirs>` (backend), in place of 2b. CI still
+ *      runs ESLint over the whole package.
  *   3. Test files that sit next to changed source (`foo.ts` -> `foo.test.ts`)
  *      and changed test files, run through the owning package's runner.
- *   4. A warning (never a failure) for changed `.tsx` files over 200 lines.
+ *   4. A warning (never a failure) for changed source files over 200 lines:
+ *      `.tsx` anywhere, `.ts` in the client apps (`apps/`).
  *
  * Usage: bun run check:changed [--base <ref>] [--list]
  *   --base  compare against the merge-base with this ref instead. Default: the
- *           first of origin/dev, dev, origin/main, main that exists. Work
+ *           ref in `.xolace/base` (written by `setup:worktree --base`), else
+ *           the first of origin/dev, dev, origin/main, main that exists. Work
  *           branches off dev, and dev runs far ahead of main between releases.
  *   --list  print the plan and exit without running anything.
  */
@@ -25,6 +30,8 @@ import {
 	findRepoRoot,
 	git,
 	listWorkspacePackages,
+	refExists,
+	SAVED_BASE_FILE,
 	type WorkspacePackage,
 } from "./lib/workspace";
 
@@ -51,6 +58,11 @@ const PACKAGE_LINT_FILES = [
 	"package.json",
 	"biome.json",
 	"biome.jsonc",
+	"eslint.config.js",
+	"eslint.config.mjs",
+	"eslint.config.ts",
+	// Type-aware ESLint rules resolve types through it.
+	"tsconfig.json",
 ] as const;
 
 /** Root files that change how every package builds; they widen to "all". */
@@ -81,17 +93,18 @@ const TEST_INFIXES = [".test", ".spec"] as const;
 const TEST_FILE_PATTERN = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const DECLARATION_FILE_PATTERN = /\.d\.[cm]?ts$/;
 
-/** The code-style limit for a component file; past it, split by screen area. */
+/** The CODING_STANDARDS.md limit for a component file; past it, split by screen area. */
 const LONG_FILE_LINES = 200;
 
 /** Everything a passing local run still does not prove. Printed at the end. */
 const CI_ONLY = [
 	"typecheck/lint/test of packages not affected by your diff",
 	"`biome check .` over files you did not change (Biome ran on the changed ones)",
+	"ESLint over backend convex files you did not change",
 	"tests that are not siblings of a changed file (full `turbo run test`)",
 	"Convex codegen drift (`convex codegen` + `git diff --exit-code`)",
 	"production builds (next build, expo/EAS, tauri)",
-	"web/admin Playwright E2E and mobile argent flows",
+	"web/admin Playwright E2E and mobile Argent E2E (`bun run e2e` in apps/mobile)",
 	"live evals for convex/ai/**",
 	"bun audit and the semantic PR title check",
 ] as const;
@@ -177,13 +190,31 @@ export interface LongFile {
 	lines: number;
 }
 
-/** Changed, existing `.tsx` files (tests aside) over the line limit, longest first. */
+/**
+ * Whether the ~200-line file rule covers `file`: components anywhere, and the
+ * client apps' `.ts` modules (models, hooks). Backend modules and generated or
+ * declaration files are exempt.
+ */
+const isLengthChecked = (file: string): boolean => {
+	if (
+		isTestFile(file) ||
+		file.endsWith(".d.ts") ||
+		file.includes(".generated.")
+	) {
+		return false;
+	}
+	return (
+		file.endsWith(".tsx") || (file.startsWith("apps/") && file.endsWith(".ts"))
+	);
+};
+
+/** Changed, existing files the length rule covers that are over the limit, longest first. */
 export const findLongFiles = (
 	files: readonly string[],
 	countLines: (file: string) => number
 ): LongFile[] =>
 	files
-		.filter((file) => file.endsWith(".tsx") && !isTestFile(file))
+		.filter(isLengthChecked)
 		.map((file) => ({ file, lines: countLines(file) }))
 		.filter(({ lines }) => lines > LONG_FILE_LINES)
 		.sort((a, b) => b.lines - a.lines);
@@ -196,9 +227,19 @@ export interface TestGroup {
 	runner: "bun" | "vitest" | "none";
 }
 
+export interface EslintGroup {
+	/** Package dir; ESLint runs there so its own config applies. */
+	dir: string;
+	/** Changed files relative to `dir`. */
+	files: string[];
+	name: string;
+}
+
 export interface CheckPlan {
 	affectedPackages: string[];
 	biomeFiles: string[];
+	/** ESLint on changed files, for packages whose package-wide lint is skipped. */
+	eslintGroups: EslintGroup[];
 	inertOnly: boolean;
 	/** Run `lint` in every package (a root config or the root Biome config changed). */
 	lintAll: boolean;
@@ -210,14 +251,45 @@ export interface CheckPlan {
 
 /**
  * A package's `lint` adds nothing to Biome-on-changed-files when it is only
- * `biome check .` and nothing changed that affects how its other files lint.
+ * `biome check .` (or that plus ESLint, which step 2c runs on the changed
+ * files) and nothing changed that affects how its other files lint.
  */
 const needsPackageLint = (
 	pkg: WorkspacePackage,
 	changed: ReadonlySet<string>
 ): boolean =>
-	!pkg.biomeOnlyLint ||
+	(!pkg.biomeOnlyLint && pkg.eslintDirs.length === 0) ||
 	PACKAGE_LINT_FILES.some((file) => changed.has(`${pkg.dir}/${file}`));
+
+/**
+ * Changed, existing source files under a package's ESLint dirs. ESLint itself
+ * skips what its config ignores (`convex/_generated`).
+ */
+const eslintFilesOf = (
+	pkg: WorkspacePackage,
+	live: readonly string[]
+): string[] =>
+	live
+		.filter(
+			(file) =>
+				SOURCE_EXTENSIONS.includes(posix.extname(file)) &&
+				pkg.eslintDirs.some((dir) => file.startsWith(`${pkg.dir}/${dir}/`))
+		)
+		.map((file) => file.slice(pkg.dir.length + 1));
+
+const planEslintGroups = (
+	packages: readonly WorkspacePackage[],
+	live: readonly string[],
+	linted: ReadonlySet<string>
+): EslintGroup[] =>
+	packages
+		.filter((pkg) => pkg.eslintDirs.length > 0 && !linted.has(pkg.name))
+		.map((pkg) => ({
+			dir: pkg.dir,
+			files: eslintFilesOf(pkg, live),
+			name: pkg.name,
+		}))
+		.filter((group) => group.files.length > 0);
 
 const ROOT_GROUP = "";
 
@@ -269,12 +341,14 @@ export const planChecks = (
 			}
 		}
 	}
+	const lintAll =
+		runAllPackages || relevant.some((file) => ROOT_BIOME_FILES.has(file));
 	return {
 		affectedPackages: [...affected].sort(),
 		biomeFiles,
+		eslintGroups: lintAll ? [] : planEslintGroups(packages, live, lint),
 		inertOnly: changed.length > 0 && relevant.length === 0,
-		lintAll:
-			runAllPackages || relevant.some((file) => ROOT_BIOME_FILES.has(file)),
+		lintAll,
 		lintPackages: [...lint].sort(),
 		runAllPackages,
 		testGroups: groupTestsByPackage(
@@ -341,36 +415,73 @@ export const parseArgs = (
 	return { base, listOnly: argv.includes("--list") };
 };
 
-const refExists = (ref: string, root: string): boolean => {
-	try {
-		git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], root);
-		return true;
-	} catch {
-		return false;
-	}
+/** The ref in `.xolace/base`, if the file has one. */
+export const parseSavedBase = (content: string): string | undefined =>
+	content
+		.split("\n")
+		.map((line) => line.trim())
+		.find(Boolean);
+
+const readSavedBase = (root: string): string | undefined => {
+	const file = join(root, SAVED_BASE_FILE);
+	return existsSync(file)
+		? parseSavedBase(readFileSync(file, "utf8"))
+		: undefined;
 };
 
-/** The ref to diff against: `--base` if given, else the first default that exists. */
+export interface BaseChoice {
+	ref: string;
+	/** Where the ref came from, for the plan line. */
+	source: string;
+	/** Set when `.xolace/base` names a ref that is gone (merged and pruned). */
+	staleSaved?: string;
+}
+
+/**
+ * The ref to diff against: `--base`, else the saved base, else the first
+ * default that exists. A saved base that no longer exists falls back to the
+ * defaults (its branch was merged and pruned), with `staleSaved` set.
+ */
 export const pickBaseRef = (
 	exists: (ref: string) => boolean,
-	requested?: string
-): string => {
-	const candidates = requested ? [requested] : DEFAULT_BASE_CANDIDATES;
-	const ref = candidates.find(exists);
+	requested?: string,
+	saved?: string
+): BaseChoice => {
+	if (requested) {
+		if (!exists(requested)) {
+			throw new Error(`No base ref ${requested}. Pass another --base <ref>.`);
+		}
+		return { ref: requested, source: "--base" };
+	}
+	if (saved && exists(saved)) {
+		return { ref: saved, source: SAVED_BASE_FILE };
+	}
+	const ref = DEFAULT_BASE_CANDIDATES.find(exists);
 	if (!ref) {
 		throw new Error(
-			`No base ref found (tried ${candidates.join(", ")}). Pass --base <ref>.`
+			`No base ref found (tried ${DEFAULT_BASE_CANDIDATES.join(", ")}). Pass --base <ref>.`
 		);
 	}
-	return ref;
+	return saved
+		? { ref, source: "default", staleSaved: saved }
+		: { ref, source: "default" };
 };
 
 const resolveBase = (
 	root: string,
 	requested?: string
-): { ref: string; sha: string } => {
-	const ref = pickBaseRef((candidate) => refExists(candidate, root), requested);
-	return { ref, sha: git(["merge-base", "HEAD", ref], root) };
+): BaseChoice & { sha: string } => {
+	const choice = pickBaseRef(
+		(candidate) => refExists(candidate, root),
+		requested,
+		requested ? undefined : readSavedBase(root)
+	);
+	if (choice.staleSaved) {
+		process.stderr.write(
+			`warning: ${SAVED_BASE_FILE} names ${choice.staleSaved}, which no longer exists; using ${choice.ref}. Reset it with \`bun run setup:worktree --skip-install --base none\`.\n`
+		);
+	}
+	return { ...choice, sha: git(["merge-base", "HEAD", choice.ref], root) };
 };
 
 const splitLines = (text: string): string[] =>
@@ -454,6 +565,9 @@ const runBiome = (root: string, files: string[]): Promise<StepResult> =>
 			[
 				"biome",
 				"check",
+				// Warnings mark rules old code still breaks (nested ternaries):
+				// they fail only on files this branch touches.
+				"--error-on-warnings",
 				"--no-errors-on-unmatched",
 				"--files-ignore-unknown=true",
 				...files,
@@ -488,6 +602,22 @@ const testCommand = (group: TestGroup): [string, string[]] =>
 		? ["bunx", ["vitest", "run", ...group.files]]
 		: ["bun", ["test", ...group.files.map((file) => `./${file}`)]];
 
+const runEslintGroup = (
+	root: string,
+	group: EslintGroup
+): Promise<StepResult> =>
+	timed(`eslint: ${group.name} (changed files)`, async () => {
+		const { code } = await runCommand(
+			"bunx",
+			["eslint", "--no-warn-ignored", ...group.files],
+			join(root, group.dir)
+		);
+		return {
+			detail: `${group.files.length} file(s)`,
+			status: code === 0 ? "pass" : "fail",
+		};
+	});
+
 const runTestGroup = (root: string, group: TestGroup): Promise<StepResult> => {
 	const name = `tests: ${group.name}`;
 	if (group.runner === "none") {
@@ -506,12 +636,12 @@ const runTestGroup = (root: string, group: TestGroup): Promise<StepResult> => {
 };
 
 const printPlan = (
-	base: { ref: string; sha: string },
+	base: { ref: string; sha: string; source: string },
 	changed: string[],
 	plan: CheckPlan
 ) => {
 	process.stdout.write(
-		`base: ${base.sha.slice(0, 12)} (merge-base with ${base.ref})\n`
+		`base: ${base.sha.slice(0, 12)} (merge-base with ${base.ref}, from ${base.source})\n`
 	);
 	process.stdout.write(`changed files: ${changed.length}\n`);
 	process.stdout.write(`biome files: ${plan.biomeFiles.length}\n`);
@@ -521,6 +651,11 @@ const printPlan = (
 	}
 	process.stdout.write(`affected packages: ${packagesLine}\n`);
 	process.stdout.write(`package-wide lint: ${lintScope(plan)}\n`);
+	for (const group of plan.eslintGroups) {
+		process.stdout.write(
+			`eslint (changed files): ${group.name}: ${group.files.join(", ")}\n`
+		);
+	}
 	const tests = plan.testGroups.flatMap((group) =>
 		group.files.map((file) => `${group.dir ? `${group.dir}/` : ""}${file}`)
 	);
@@ -556,7 +691,7 @@ const lineCount = (path: string): number =>
 
 /** Never fails the run: an old long file you only touched still passes. */
 const checkFileLength = (root: string, files: string[]): StepResult => {
-	const name = `file length (.tsx over ${LONG_FILE_LINES} lines)`;
+	const name = `file length (over ${LONG_FILE_LINES} lines)`;
 	heading(name);
 	const long = findLongFiles(files, (file) => lineCount(join(root, file)));
 	for (const { file, lines } of long) {
@@ -637,6 +772,11 @@ const main = async (): Promise<number> => {
 			? await runTurbo(root, "turbo lint (package-wide)", lintScope(plan), lint)
 			: skip("turbo lint", lintScope(plan))
 	);
+
+	for (const group of plan.eslintGroups) {
+		// biome-ignore lint/performance/noAwaitInLoops: sequential on purpose so lint output does not interleave
+		steps.push(await runEslintGroup(root, group));
+	}
 
 	if (plan.testGroups.length === 0) {
 		steps.push(skip("tests", "no sibling or changed test files"));

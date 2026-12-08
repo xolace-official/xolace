@@ -40,6 +40,8 @@
 
 # Agent and contributor guidance
 /AGENTS.md              @xolace-official/core
+/GLOSSARY.md            @xolace-official/core
+/CODING_STANDARDS.md    @xolace-official/core
 /CLAUDE.md              @xolace-official/core
 /.agents/               @xolace-official/core
 /CONTRIBUTING.md        @xolace-official/core

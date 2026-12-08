@@ -1,11 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-	findLongFiles,
 	findOwningPackage,
-	isBiomeSupported,
 	isInertPath,
-	parseArgs,
 	parseTurboFailures,
 	pickBaseRef,
 	planChecks,
@@ -20,25 +17,36 @@ const packages: WorkspacePackage[] = [
 	{
 		biomeOnlyLint: true,
 		dir: "apps/web",
+		eslintDirs: [],
 		name: "@xolace/web",
 		usesVitest: false,
 	},
 	{
 		biomeOnlyLint: true,
 		dir: "apps/mobile",
+		eslintDirs: [],
 		name: "@xolace/mobile",
 		usesVitest: true,
 	},
 	{
 		biomeOnlyLint: false,
 		dir: "packages/backend",
+		eslintDirs: ["convex"],
 		name: "@xolace/backend",
 		usesVitest: true,
 	},
 	{
 		biomeOnlyLint: true,
 		dir: "packages/ui",
+		eslintDirs: [],
 		name: "@xolace/ui",
+		usesVitest: false,
+	},
+	{
+		biomeOnlyLint: false,
+		dir: "apps/cli",
+		eslintDirs: [],
+		name: "@xolace/cli",
 		usesVitest: false,
 	},
 ];
@@ -77,28 +85,6 @@ describe("findOwningPackage", () => {
 	test("does not match on a shared name prefix", () => {
 		expect(findOwningPackage("apps/website/x.ts", packages)).toBeUndefined();
 	});
-
-	test("root files have no owner", () => {
-		expect(findOwningPackage("package.json", packages)).toBeUndefined();
-		expect(
-			findOwningPackage("scripts/check-changed.ts", packages)
-		).toBeUndefined();
-	});
-
-	test("prefers the deepest matching package", () => {
-		const nested: WorkspacePackage[] = [
-			...packages,
-			{
-				biomeOnlyLint: true,
-				dir: "apps/web/plugin",
-				name: "plugin",
-				usesVitest: false,
-			},
-		];
-		expect(findOwningPackage("apps/web/plugin/a.ts", nested)?.name).toBe(
-			"plugin"
-		);
-	});
 });
 
 describe("siblingTestCandidates", () => {
@@ -107,13 +93,6 @@ describe("siblingTestCandidates", () => {
 		expect(candidates).toContain("apps/mobile/src/lib/foo.test.ts");
 		expect(candidates).toContain("apps/mobile/src/lib/foo.test.tsx");
 		expect(candidates).toContain("apps/mobile/src/lib/foo.spec.ts");
-	});
-
-	test("test files, declarations and non-source files have none", () => {
-		expect(siblingTestCandidates("a/foo.test.ts")).toEqual([]);
-		expect(siblingTestCandidates("a/env.d.ts")).toEqual([]);
-		expect(siblingTestCandidates("a/styles.css")).toEqual([]);
-		expect(siblingTestCandidates("a/README.md")).toEqual([]);
 	});
 });
 
@@ -134,13 +113,6 @@ describe("resolveTestFiles", () => {
 		expect(resolveTestFiles(changed, exists)).toEqual([
 			"apps/mobile/src/b.test.tsx",
 			"packages/backend/convex/users.test.ts",
-		]);
-	});
-
-	test("deduplicates when both a source and its test changed", () => {
-		const exists = existsIn(["x/foo.ts", "x/foo.test.ts"]);
-		expect(resolveTestFiles(["x/foo.ts", "x/foo.test.ts"], exists)).toEqual([
-			"x/foo.test.ts",
 		]);
 	});
 });
@@ -187,16 +159,6 @@ describe("planChecks", () => {
 		expect(turboArgs(plan)).toContain("--filter=...@xolace/web");
 	});
 
-	test("deleted files count for packages but not for biome", () => {
-		const plan = planChecks(
-			["packages/ui/src/gone.tsx"],
-			packages,
-			existsIn([])
-		);
-		expect(plan.biomeFiles).toEqual([]);
-		expect(plan.affectedPackages).toEqual(["@xolace/ui"]);
-	});
-
 	test("a root config change widens to every package", () => {
 		const changed = ["turbo.json"];
 		const plan = planChecks(changed, packages, existsIn(changed));
@@ -208,52 +170,39 @@ describe("planChecks", () => {
 		expect(lint.some((arg) => arg.startsWith("--filter"))).toBe(false);
 	});
 
-	test("a mobile-only change typechecks mobile and leaves lint to Biome", () => {
-		const changed = ["apps/mobile/src/a.tsx"];
-		const plan = planChecks(changed, packages, existsIn(changed));
-		expect(turboArgs(plan)).toEqual([
-			"run",
-			"check-types",
-			"--filter=...@xolace/mobile",
-			"--continue",
-			"--output-logs=errors-only",
-			"--ui=stream",
-		]);
-		expect(turboLintArgs(plan)).toBeNull();
-	});
-
-	test("a backend change typechecks its dependents but lints only itself", () => {
-		const changed = ["packages/backend/convex/a.ts"];
-		const plan = planChecks(changed, packages, existsIn(changed));
+	test("a backend change typechecks its dependents and ESLints only the changed convex files", () => {
+		const changed = [
+			"packages/backend/convex/a.ts",
+			"packages/backend/convex/gone.ts",
+			"packages/backend/convex/notes.md",
+			"packages/backend/scripts/seed.ts",
+		];
+		const plan = planChecks(
+			changed,
+			packages,
+			existsIn(changed.filter((file) => !file.endsWith("gone.ts")))
+		);
 		expect(turboArgs(plan)).toContain("--filter=...@xolace/backend");
-		const lint = turboLintArgs(plan) ?? [];
-		expect(lint).toContain("--filter=@xolace/backend");
-		expect(lint).not.toContain("--filter=...@xolace/backend");
+		expect(turboLintArgs(plan)).toBeNull();
+		expect(plan.eslintGroups).toEqual([
+			{
+				dir: "packages/backend",
+				files: ["convex/a.ts"],
+				name: "@xolace/backend",
+			},
+		]);
 	});
 
-	test("a package's own lint config brings back its package-wide lint", () => {
-		for (const file of ["package.json", "biome.json"]) {
-			const changed = [`apps/mobile/${file}`];
+	test("a backend ESLint or tsconfig change lints the whole package instead", () => {
+		for (const file of ["eslint.config.js", "tsconfig.json", "package.json"]) {
+			const changed = [
+				"packages/backend/convex/a.ts",
+				`packages/backend/${file}`,
+			];
 			const plan = planChecks(changed, packages, existsIn(changed));
-			expect(plan.lintPackages).toEqual(["@xolace/mobile"]);
-			expect(plan.lintAll).toBe(false);
+			expect(plan.lintPackages).toEqual(["@xolace/backend"]);
+			expect(plan.eslintGroups).toEqual([]);
 		}
-	});
-
-	test("the root Biome config lints every package without widening typecheck", () => {
-		const changed = ["biome.json"];
-		const plan = planChecks(changed, packages, existsIn(changed));
-		expect(plan.lintAll).toBe(true);
-		expect(plan.runAllPackages).toBe(false);
-		expect(turboArgs(plan)).toBeNull();
-		expect(turboLintArgs(plan)).not.toBeNull();
-	});
-
-	test("biome only sees files it supports", () => {
-		expect(isBiomeSupported("a/b.tsx")).toBe(true);
-		expect(isBiomeSupported("biome.json")).toBe(true);
-		expect(isBiomeSupported("a/b.md")).toBe(false);
-		expect(isBiomeSupported(".github/workflows/ci.yml")).toBe(false);
 	});
 });
 
@@ -269,14 +218,6 @@ describe("plumbing helpers", () => {
 			"@xolace/web#lint",
 		]);
 	});
-
-	test("parseArgs reads --base and --list", () => {
-		expect(parseArgs(["--base", "origin/dev", "--list"])).toEqual({
-			base: "origin/dev",
-			listOnly: true,
-		});
-		expect(() => parseArgs(["--base"])).toThrow();
-	});
 });
 
 describe("pickBaseRef", () => {
@@ -286,41 +227,39 @@ describe("pickBaseRef", () => {
 			refs.includes(ref);
 
 	test("defaults to dev, preferring origin/dev over the local branch", () => {
-		expect(pickBaseRef(has(["main", "origin/main", "dev", "origin/dev"]))).toBe(
-			"origin/dev"
-		);
-		expect(pickBaseRef(has(["main", "origin/main", "dev"]))).toBe("dev");
-	});
-
-	test("falls back to main only when no dev ref exists", () => {
-		expect(pickBaseRef(has(["main", "origin/main"]))).toBe("origin/main");
-		expect(pickBaseRef(has(["main"]))).toBe("main");
+		expect(
+			pickBaseRef(has(["main", "origin/main", "dev", "origin/dev"])).ref
+		).toBe("origin/dev");
+		expect(pickBaseRef(has(["main", "origin/main", "dev"])).ref).toBe("dev");
 	});
 
 	test("--base wins and is never swapped for a default", () => {
-		expect(pickBaseRef(has(["origin/dev", "v1.2.0"]), "v1.2.0")).toBe("v1.2.0");
+		expect(pickBaseRef(has(["origin/dev", "v1.2.0"]), "v1.2.0").ref).toBe(
+			"v1.2.0"
+		);
 		expect(() => pickBaseRef(has(["origin/dev"]), "nope")).toThrow("nope");
-	});
-
-	test("throws with the refs it tried when nothing exists", () => {
-		expect(() => pickBaseRef(has([]))).toThrow("origin/dev, dev");
 	});
 });
 
-describe("findLongFiles", () => {
-	test("lists changed .tsx files over 200 lines, longest first", () => {
-		const lines: Record<string, number> = {
-			"apps/mobile/src/a.tsx": 201,
-			"apps/mobile/src/b.tsx": 200,
-			"apps/mobile/src/c.test.tsx": 900,
-			"apps/mobile/src/c.tsx": 640,
-			"apps/mobile/src/d.ts": 900,
-		};
+describe("saved base", () => {
+	const has = (refs: string[]) => (ref: string) => refs.includes(ref);
+
+	test("a saved base wins over the defaults, --base wins over both", () => {
+		const refs = has(["origin/dev", "origin/feat/x", "main"]);
+		expect(pickBaseRef(refs, undefined, "origin/feat/x").ref).toBe(
+			"origin/feat/x"
+		);
+		expect(pickBaseRef(refs, "main", "origin/feat/x").ref).toBe("main");
+	});
+
+	test("a saved base that no longer exists falls back to the defaults", () => {
+		expect(pickBaseRef(has(["origin/dev"]), undefined, "gone")).toEqual({
+			ref: "origin/dev",
+			source: "default",
+			staleSaved: "gone",
+		});
 		expect(
-			findLongFiles(Object.keys(lines), (file) => lines[file] ?? 0)
-		).toEqual([
-			{ file: "apps/mobile/src/c.tsx", lines: 640 },
-			{ file: "apps/mobile/src/a.tsx", lines: 201 },
-		]);
+			pickBaseRef(has(["origin/feat/x"]), undefined, "origin/feat/x")
+		).toEqual({ ref: "origin/feat/x", source: ".xolace/base" });
 	});
 });

@@ -134,6 +134,26 @@ export function NotificationsScreen({
 						/>
 					</SettingsCard>
 				</Section>
+				<Section note={C.giftsNote} title={C.gifts}>
+					<SettingsCard>
+						<SettingsSwitchRow
+							disabled={state.blocked || state.gifts === null}
+							label={C.giftsRow}
+							onChange={actions.setGifts}
+							value={state.gifts ?? false}
+						/>
+					</SettingsCard>
+				</Section>
+				<Section note={C.piecesNote} title={C.pieces}>
+					<SettingsCard>
+						<SettingsSwitchRow
+							disabled={state.blocked || state.pieces === null}
+							label={C.piecesRow}
+							onChange={actions.setPieces}
+							value={state.pieces ?? false}
+						/>
+					</SettingsCard>
+				</Section>
 			</ScrollView>
 			<ConfirmationDialog
 				confirmLabel={C.alert.ok}

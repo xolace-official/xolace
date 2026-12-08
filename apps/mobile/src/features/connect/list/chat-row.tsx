@@ -10,6 +10,12 @@ import type { ChannelRowView, PairRowView } from "./chats-model";
 
 export const ROW =
 	"flex-row items-center gap-3 bg-background px-1 pt-3 pb-[13px]";
+/**
+ * How long a finger rests on a row before it presses in, as a table view waits before it
+ * highlights: a touch that turns into a scroll in that time never moves the row. A quick tap
+ * still presses in on release.
+ */
+export const ROW_PRESS_DELAY_MS = 130;
 const VERIFIED = { android: "verified", ios: "checkmark.seal.fill" } as const;
 /**
  * Where the name starts: the row's `px-1`, the 48 pt avatar, then `gap-3`. The row's extra

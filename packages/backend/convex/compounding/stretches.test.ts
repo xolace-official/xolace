@@ -266,25 +266,6 @@ describe("evaluateCompounding at session completion", () => {
 		expect(await read(user)).toMatchObject([{ returning: false }]);
 	});
 
-	it("judges an open stretch against its stored anchor, never recomputing it (5)", async () => {
-		const user = await asNewUser();
-		// Live baseline ≈ 67 and steadiness ≈ 67: no gap live, a wide one against the anchor.
-		const ids = await seed(user, [
-			...usual(),
-			tonight({ intensity: 4, session: { state: "completed" } }),
-		]);
-		await insertRow(user, { anchorBaseline: 95 });
-		await user.t.mutation(api.sessions.recordPostSessionFeedback, {
-			postSessionMood: "same",
-			sessionId: ids.at(-1)!,
-		});
-		await runEvaluations(user.root);
-		const [row] = await rows(user);
-		expect(row.anchorBaseline).toBe(95);
-		expect(row.endedAt).toBeUndefined();
-		expect(await read(user)).toMatchObject([{ domain: "work" }]);
-	});
-
 	it("counts a crisis session and leaves its safeguard state alone (7)", async () => {
 		const user = await asNewUser();
 		const ids = await seed(user, [

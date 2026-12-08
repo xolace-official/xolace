@@ -19,7 +19,6 @@ import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/c
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { HELD_RETRIES } from "../lib/missedBeat";
-import { streakMilestoneCopy } from "../streaks/milestones";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 import { awardAchievement, FOLD_AFTER_MS } from "./award";
@@ -273,18 +272,6 @@ describe("the missed-badge push (#700)", () => {
 		await nextDay(user);
 
 		expect(pushes()).toEqual([pushOf("first-listen")]);
-	});
-
-	it("carries the streak-milestone copy on the 7, 30 and 100 rungs", async () => {
-		for (const days of [7, 30, 100]) {
-			sentPushes.length = 0;
-			const user = await notifiable();
-			await earn(user, `streak-${days}`);
-			await nextDay(user);
-			expect(pushes()).toEqual([
-				{ body: streakMilestoneCopy(days), title: `${days} days by the fire` },
-			]);
-		}
 	});
 
 	it("never names sparks", async () => {

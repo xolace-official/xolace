@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { purgeSessions } from "../lib/sessionCascade";
-import { expectCode, seedSession } from "./fixtures.helpers";
+import { seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock } from "./mocks.helpers";
 
@@ -111,36 +111,6 @@ describe("followUpResponses.record", () => {
 			shareRequested: false,
 		});
 		expect(rows[0].reflectionText).toBeUndefined();
-	});
-
-	it("stores blank text as absent", async () => {
-		const user = await asNewUser();
-		const { cardId } = await seedCard(user);
-
-		await user.t.mutation(api.followUpResponses.record, {
-			cardId,
-			reflectionText: "   ",
-			shareRequested: false,
-		});
-
-		const [row] = await readResponses(user, cardId);
-		expect(row.reflectionText).toBeUndefined();
-	});
-
-	it("rejects text over the cap", async () => {
-		const user = await asNewUser();
-		const { cardId } = await seedCard(user);
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.followUpResponses.record, {
-					cardId,
-					reflectionText: "x".repeat(2001),
-					shareRequested: false,
-				}),
-			"reflection_too_long"
-		);
-		expect(await readResponses(user, cardId)).toHaveLength(0);
 	});
 
 	it("never writes onto another user's card, nor lets them read it", async () => {

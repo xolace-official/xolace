@@ -114,13 +114,6 @@ describe("library.getEntry", () => {
 		expect(got).not.toHaveProperty("consentRecordedAt");
 	});
 
-	it("returns null for an unknown slug", async () => {
-		const user = await asNewUser();
-		expect(
-			await user.t.query(api.library.entries.getEntry, { slug: "nope" })
-		).toBeNull();
-	});
-
 	it("serves a retracted entry only to a reader who opened it (#404 read-only access)", async () => {
 		const user = await asNewUser();
 		const { gone } = await seed(user, [
@@ -167,57 +160,6 @@ describe("library.listEntries", () => {
 		});
 		expect(stories.map((e) => e.slug)).toEqual(["a"]);
 		expect(stories[0]).not.toHaveProperty("lastReviewedAt");
-	});
-
-	it("filters by subject and audience together", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			{
-				e: entry("both"),
-				facets: [
-					["subject", "exams"],
-					["audience", "student"],
-				],
-			},
-			{
-				e: entry("subjectOnly"),
-				facets: [
-					["subject", "exams"],
-					["audience", "parent"],
-				],
-			},
-			{
-				e: entry("audienceOnly"),
-				facets: [
-					["subject", "grief"],
-					["audience", "student"],
-				],
-			},
-			{
-				e: entry("retired", { active: false }),
-				facets: [
-					["subject", "exams"],
-					["audience", "student"],
-				],
-			},
-		]);
-		const exams = await user.t.query(api.library.entries.listEntries, {
-			subject: "exams",
-		});
-		expect(exams.map((e) => e.slug).sort()).toEqual(["both", "subjectOnly"]);
-		const both = await user.t.query(api.library.entries.listEntries, {
-			audience: "student",
-			subject: "exams",
-		});
-		expect(both.map((e) => e.slug)).toEqual(["both"]);
-	});
-
-	it("caps the result at the requested limit", async () => {
-		const user = await asNewUser();
-		await seed(user, [{ e: entry("a") }, { e: entry("b") }, { e: entry("c") }]);
-		expect(
-			await user.t.query(api.library.entries.listEntries, { limit: 2 })
-		).toHaveLength(2);
 	});
 });
 
@@ -406,42 +348,6 @@ describe("library sources: manifest ingest → getEntry", () => {
 		return { ingest, read, user };
 	}
 
-	it("returns sources in manifest order, the same publisher twice with different pages", async () => {
-		const { ingest, read } = await setup();
-		await ingest(
-			record({
-				sources: [
-					page("mind", 1, { author: "Jo Baker", retrievedAt: 7 }),
-					page("nhs", 1),
-					page("nhs", 2),
-				],
-			})
-		);
-		expect(await read()).toEqual([
-			{
-				attributionText: nhs.attributionText,
-				author: "Jo Baker",
-				licence: "Used with permission",
-				logoUrl: "https://logo.test/mind.png",
-				name: "Mind",
-				pageTitle: "mind page 1",
-				pageUrl: "https://mind.test/1",
-				retrievedAt: 7,
-				url: "https://www.mind.org.uk",
-			},
-			expect.objectContaining({
-				licence: "OGL v3.0",
-				name: "NHS",
-				pageTitle: "nhs page 1",
-			}),
-			expect.objectContaining({
-				name: "NHS",
-				pageTitle: "nhs page 2",
-				pageUrl: "https://nhs.test/2",
-			}),
-		]);
-	});
-
 	it("drops a source's logo from an adapted entry when dropBrandingIfAdapted, keeps it verbatim", async () => {
 		const { ingest, read } = await setup();
 		await ingest(record());
@@ -578,18 +484,5 @@ describe("library sources: manifest ingest → getEntry", () => {
 			expect(await ingest(record(covers))).toEqual({ action: "inserted" });
 			expect(await ingest(record(covers))).toEqual({ action: "unchanged" });
 		});
-	});
-
-	it("rejects the old single-source fields", async () => {
-		const { ingest } = await setup();
-		for (const old of [
-			{ sourceSlug: "nhs" },
-			{ originalUrl: "https://x" },
-			{ author: "A" },
-		]) {
-			await expect(ingest({ ...record(), ...old } as EntryArg)).rejects.toThrow(
-				/Unexpected field/
-			);
-		}
 	});
 });

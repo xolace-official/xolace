@@ -114,7 +114,9 @@ export const DELETE_COPY = {
 			goes: [
 				"Your account and sign-in",
 				"Everything you’ve written",
+				"Pieces you’ve made, and their music",
 				"Badges, sparks and streak",
+				"Your credits, including any you bought",
 				"Your settings",
 			],
 			keep: "Keep my account",
@@ -130,6 +132,7 @@ export const DELETE_COPY = {
 			done: "Deleting your data. It takes a minute.",
 			goes: [
 				"Sessions, reflections and Talk",
+				"Pieces you’ve made, and their music",
 				"What Xolace remembers about you",
 				"Your answers from the start",
 				"The name Ember calls you",

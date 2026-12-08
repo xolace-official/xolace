@@ -1,0 +1,181 @@
+import { api } from "@xolace/backend/api";
+import type { Id } from "@xolace/backend/dataModel";
+import { useConvex, useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { usePostHog } from "posthog-react-native";
+import { useEffect, useRef } from "react";
+import { useListenMarks } from "@/lib/audio/use-listen-marks";
+import { usePlayback } from "@/lib/audio/use-playback";
+import {
+	clearNowPlayingPiece,
+	piecePlayback,
+	publishPiecePlayback,
+	takePieceResume,
+} from "@/lib/now-playing/piece-now-playing";
+import {
+	resetSleepTimer,
+	sleepGain,
+	useSleepTimerState,
+} from "@/lib/now-playing/sleep-timer";
+import {
+	type ListenSurface,
+	listenOf,
+	trackFinished,
+	trackPlayed,
+} from "@/lib/piece-analytics";
+import { pieceCoverFile } from "@/lib/piece-cover-file";
+import { useTokenColor } from "@/lib/use-token-color";
+import { PLAYER_COPY } from "../copy";
+import { useSleepCountdown } from "./use-sleep-countdown";
+
+type Listened = FunctionReturnType<typeof api.pieces.pieces.listen>;
+
+/**
+ * The sound of the piece that's playing (#1006), run by the now-playing host
+ * so it plays on after its player closes: the piece from `pieces.listen`
+ * and its sound from `pieces.playable`, both the maker's only. It plays once
+ * the link is in, and again on each retry (`attempt`). It runs the shared
+ * sleep timer, counts plays and finishes (#1011), and tends the twig it was
+ * opened from once it plays to the end (#1010). The lock screen gets the
+ * piece's cover, drawn to a file. A piece that's gone (deleted) stops.
+ */
+export function usePieceSound(
+	pieceId: Id<"pieces">,
+	attempt: number,
+	stepId?: Id<"path_steps">
+) {
+	const convex = useConvex();
+	const piece = useQuery(api.pieces.pieces.listen, { pieceId });
+	const markPlayed = useMutation(api.pieces.notice.markPlayed);
+	const timer = useSleepTimerState();
+	const ink = useTokenColor("piece-cover-ink");
+	const p = usePlayback(
+		`${pieceId}:${attempt}`,
+		// It plays once the link is in: that's a play, so not New any more (#1005).
+		() => {
+			markPlayed({ pieceId }).catch((e: unknown) => {
+				console.error("[piece player] markPlayed failed:", e);
+			});
+			return convex.query(api.pieces.pieces.playable, { pieceId });
+		},
+		() => ({
+			artist: PLAYER_COPY.piece.lockScreenArtist,
+			artworkUrl: pieceCoverFile(pieceId, ink),
+			title: piece?.title ?? PLAYER_COPY.piece.label,
+		}),
+		{ gain: sleepGain(timer), stopAtEnd: timer.choice === "end" }
+	);
+	useEffect(() => publishPiecePlayback(p));
+	useEffect(() => () => publishPiecePlayback(null), []);
+	useSleepCountdown(p, piecePlayback);
+	useTendOnFinish(p, stepId);
+	useListenEvents(p, piece, stepId);
+
+	// The timer was the piece's: it goes with it, as when it's dismissed.
+	useEffect(() => {
+		if (piece === null) {
+			clearNowPlayingPiece();
+			resetSleepTimer();
+		}
+	}, [piece]);
+
+	// A piece put back after Hold to hear picks up where it was, playing only
+	// if it was; any other opening plays from the top.
+	const startedFor = useRef<number | null>(null);
+	const resume = useRef<{ at: number; play: boolean } | null>(null);
+	useEffect(() => {
+		if (!p.track || startedFor.current === attempt) {
+			return;
+		}
+		startedFor.current = attempt;
+		resume.current = takePieceResume(pieceId);
+		if (!resume.current) {
+			p.toggle();
+		}
+	}, [p.track, p.toggle, attempt, pieceId]);
+	useEffect(() => {
+		const back = resume.current;
+		if (!(back && p.isLoaded)) {
+			return;
+		}
+		resume.current = null;
+		p.seekTo(back.at)
+			.then(() => {
+				if (back.play) {
+					piecePlayback().toggle();
+				}
+			})
+			.catch((e: unknown) => console.error("[piece player] resume failed:", e));
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the restored sound loads
+	}, [p.isLoaded]);
+}
+
+/**
+ * The piece's plays and finishes (#1011): from Kindling when opened from
+ * its twig. A finish is from where its play started: the sound outlives an
+ * opening, so the twig may come or go mid-listen. `first_play`: the piece
+ * was New when the player first had it, before this play marked it played.
+ */
+function useListenEvents(
+	playback: Parameters<typeof useListenMarks>[0],
+	piece: Listened | undefined,
+	stepId: Id<"path_steps"> | undefined
+) {
+	const posthog = usePostHog();
+	const wasNew = useRef<boolean | null>(null);
+	useEffect(() => {
+		if (piece && wasNew.current === null) {
+			wasNew.current = piece.isNew === true;
+		}
+	}, [piece]);
+	const playedOn = useRef<ListenSurface | null>(null);
+	const surface = (): ListenSurface => (stepId ? "kindling" : "player");
+	const listen = (first: boolean, on: ListenSurface) =>
+		piece ? listenOf(piece, on, first && wasNew.current === true) : null;
+	useListenMarks(playback, {
+		finished: (first) => {
+			const heard = listen(first, playedOn.current ?? surface());
+			if (heard) {
+				trackFinished(posthog, heard);
+			}
+		},
+		played: (first) => {
+			playedOn.current = surface();
+			const heard = listen(first, playedOn.current);
+			if (heard) {
+				trackPlayed(posthog, heard);
+			}
+		},
+	});
+}
+
+/**
+ * The twig a piece was made for is tended once the piece plays to the end
+ * (#1010), whichever of it and the track got there first; once per opening.
+ */
+function useTendOnFinish(
+	playback: { didJustFinish: boolean; laps: number },
+	stepId: Id<"path_steps"> | undefined
+) {
+	const completeStep = useMutation(api.paths.completeStep);
+	const tended = useRef(false);
+	const armedLaps = useRef(playback.laps);
+	// The sound outlives an opening: a finish heard before this twig isn't its.
+	useEffect(() => {
+		tended.current = playback.didJustFinish;
+		armedLaps.current = playback.laps;
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm on the twig only, never on the finish itself
+	}, [stepId]);
+	useEffect(() => {
+		const finished =
+			playback.didJustFinish || playback.laps > armedLaps.current;
+		if (!finished || tended.current || !stepId) {
+			return;
+		}
+		tended.current = true;
+		completeStep({ by: "piece", stepId }).catch((e: unknown) => {
+			tended.current = false;
+			console.error("[piece player] completeStep failed:", e);
+		});
+	}, [playback.didJustFinish, playback.laps, stepId, completeStep]);
+}

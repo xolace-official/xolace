@@ -10,15 +10,21 @@ import type { DeleteSheet } from "@/features/settings/privacy/delete/delete-shee
 import { deletionAlreadyRequested } from "@/features/settings/privacy/privacy-model";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { useSingleFlight } from "@/lib/use-single-flight";
+import { clearingWidget } from "@/lib/widgets/widget-store";
 import { useAppStore } from "@/store/store";
 
 export function useDeleteSheet(
 	kind: SheetKind,
-	onDataWiped: () => Promise<void>
+	{
+		onAccountDeleted,
+		onDataWiped,
+	}: { onAccountDeleted: () => void; onDataWiped: () => Promise<void> }
 ): DeleteSheet {
 	const requestDataWipe = useMutation(api.users.requestDataWipe);
 	const requestDeletion = useMutation(api.users.requestDeletion);
-	const { signOut, userId } = useAuth();
+	const auth = useAuth();
+	const { userId } = auth;
+	const signOut = clearingWidget(auth.signOut);
 	const { status } = usePlusEntitlement();
 	const navigation = useNavigation();
 	const flight = useSingleFlight();
@@ -46,6 +52,7 @@ export function useDeleteSheet(
 			}
 		}
 		setDeleted(true);
+		onAccountDeleted();
 		if (userId) {
 			useAppStore.getState().clearAccountFlags(userId);
 		}

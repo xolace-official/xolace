@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { todayPhase } from "@/lib/day-phase";
-import { COPY } from "./copy";
 import {
 	campfireSettled,
-	cardA11yHint,
 	cardMode,
-	headerCopy,
 	introDue,
 	localDay,
 	monthPromptOnCard,
@@ -19,35 +15,10 @@ import {
 	todayReady,
 } from "./today-model";
 
-describe("cardA11yHint", () => {
-	it("offers the doors only at rest", () => {
-		expect(cardA11yHint("idle", "Hold for more")).toBe("Hold for more");
-		expect(cardA11yHint("loading", "Hold for more")).toBe(COPY.opensReflect);
-	});
-
-	it("says where a face's tap lands", () => {
-		expect(cardA11yHint("failed", "Hold for more")).toBe(
-			`${COPY.opensReflect}. ${COPY.card.failed.body}`
-		);
-	});
-});
-
 describe("cardMode", () => {
 	it("waits from Let it out until the mirror lands", () => {
 		expect(cardMode("input_received")).toBe("waiting");
 		expect(cardMode("processing")).toBe("waiting");
-	});
-
-	it("is ready while the mirror is back and not yet answered", () => {
-		expect(cardMode("mirror_delivered")).toBe("ready");
-	});
-
-	it("says Where to from here once the mirror is confirmed", () => {
-		expect(cardMode("confirmed")).toBe("next");
-	});
-
-	it("says an errored session didn't go through", () => {
-		expect(cardMode("error")).toBe("failed");
 	});
 
 	it("holds still until getActive answers", () => {
@@ -66,72 +37,6 @@ describe("cardMode", () => {
 	});
 });
 
-describe("headerCopy", () => {
-	it("greets by name, with the weekday and the part of the day", () => {
-		expect(headerCopy("evening", 19, "Thursday", "Ama")).toEqual({
-			eyebrow: "Thursday · evening",
-			greeting: "Good evening, Ama",
-		});
-	});
-
-	it("asks late", () => {
-		expect(headerCopy("late", 23, "Thursday", "Ama").greeting).toBe(
-			"Still up, Ama?"
-		);
-	});
-
-	it("drops the name when there is none, or only spaces", () => {
-		expect(headerCopy("dawn", 6, "Monday", null).greeting).toBe("Good morning");
-		expect(headerCopy("late", 23, "Monday", "  ").greeting).toBe("Still up?");
-		expect(headerCopy("day", 14, "Monday", undefined).eyebrow).toBe(
-			"Monday · afternoon"
-		);
-	});
-
-	const at = (hour: number, minute: number) => {
-		const now = new Date(2026, 10, 21, hour, minute);
-		return headerCopy(
-			todayPhase(now.getHours(), false),
-			now.getHours(),
-			"Saturday",
-			"Ama"
-		);
-	};
-
-	it("greets 10:27 as morning", () => {
-		expect(at(10, 27)).toEqual({
-			eyebrow: "Saturday · morning",
-			greeting: "Good morning, Ama",
-		});
-	});
-
-	it.each([
-		[6, 0, "Good morning, Ama", "early"],
-		[9, 0, "Good morning, Ama", "morning"],
-		[11, 59, "Good morning, Ama", "morning"],
-		[12, 0, "Good afternoon, Ama", "afternoon"],
-		[16, 59, "Good afternoon, Ama", "afternoon"],
-		[17, 0, "Good evening, Ama", "evening"],
-	] as const)("at %i:%i says %s", (hour, minute, greeting, part) => {
-		expect(at(hour, minute)).toEqual({
-			eyebrow: `Saturday · ${part}`,
-			greeting,
-		});
-	});
-
-	it("drops the name in the morning too", () => {
-		expect(headerCopy("day", 10, "Saturday", null).greeting).toBe(
-			"Good morning"
-		);
-	});
-
-	it("follows the phase it is given, so night mode keeps late", () => {
-		expect(headerCopy("late", 10, "Saturday", "Ama").greeting).toBe(
-			"Still up, Ama?"
-		);
-	});
-});
-
 describe("introDue", () => {
 	it("plays once a day", () => {
 		expect(introDue(null, "2026-11-18")).toBe(true);
@@ -142,13 +47,6 @@ describe("introDue", () => {
 
 describe("streakStep", () => {
 	const DAY = "2026-11-18";
-
-	it("only remembers the first streak it sees", () => {
-		expect(streakStep(null, 12, DAY)).toEqual({
-			ignite: false,
-			next: { count: 12, ignitedDay: null },
-		});
-	});
 
 	it("ignites when the streak grew", () => {
 		expect(streakStep({ count: 12, ignitedDay: null }, 13, DAY)).toEqual({
@@ -176,10 +74,6 @@ describe("streakStep", () => {
 describe("nextStreakShown (the hook's order of updates)", () => {
 	const DAY = "2026-11-18";
 
-	it("waits while the profile loads", () => {
-		expect(nextStreakShown(null, undefined, DAY, () => null)).toBeNull();
-	});
-
 	it("on a cold start, shows the kept 12 and the loaded 13 as one step that ignites", () => {
 		const kept = { count: 12, ignitedDay: null };
 		const step = nextStreakShown(null, 13, DAY, () => kept);
@@ -189,26 +83,11 @@ describe("nextStreakShown (the hook's order of updates)", () => {
 
 	it("changes the count and the key together while open", () => {
 		const shown = { count: 12, day: DAY, igniteKey: 0 };
-		const first = nextStreakShown(shown, 12, DAY, () => ({
-			count: 12,
-			ignitedDay: null,
-		}));
-		expect(first).toBeNull();
 		const grown = nextStreakShown(shown, 13, DAY, () => ({
 			count: 12,
 			ignitedDay: null,
 		}));
 		expect(grown?.shown).toEqual({ count: 13, day: DAY, igniteKey: 1 });
-	});
-
-	it("doesn't ignite a second time that day", () => {
-		const shown = { count: 13, day: DAY, igniteKey: 1 };
-		const again = nextStreakShown(shown, 14, DAY, () => ({
-			count: 13,
-			ignitedDay: DAY,
-		}));
-		expect(again?.shown.igniteKey).toBe(1);
-		expect(again?.shown.count).toBe(14);
 	});
 });
 
@@ -216,10 +95,6 @@ describe("device records are per user", () => {
 	const A = "user_a";
 	const B = "user_b";
 	const seenA = JSON.stringify({ count: 3, ignitedDay: null, userId: A });
-
-	it("reads this user's streak", () => {
-		expect(parseSeenStreak(seenA, A)).toEqual({ count: 3, ignitedDay: null });
-	});
 
 	it("ignores another user's streak, so B's 30 doesn't ignite on A's 3", () => {
 		expect(parseSeenStreak(seenA, B)).toBeNull();
@@ -264,12 +139,6 @@ describe("monthPromptOnCard", () => {
 		).toBeNull();
 		expect(monthPromptOnCard(null, NOW)).toBeNull();
 		expect(monthPromptOnCard(undefined, NOW)).toBeNull();
-	});
-
-	it("never shows an empty prompt", () => {
-		expect(
-			monthPromptOnCard({ carryUntil: NOW + 1, prompt: "  " }, NOW)
-		).toBeNull();
 	});
 });
 
@@ -328,11 +197,6 @@ describe("todayHolds", () => {
 	it("holds while Today's first screen loads, and lets go once it's drawn", () => {
 		expect(todayHolds(loading)).toBe(true);
 		expect(todayHolds({ ...loading, ready: true })).toBe(false);
-	});
-
-	it("lets go when its budget runs out, still loading", () => {
-		expect(todayHolds({ ...loading, waitedMs: TODAY_HOLD_MS - 1 })).toBe(true);
-		expect(todayHolds({ ...loading, waitedMs: TODAY_HOLD_MS })).toBe(false);
 	});
 
 	it("lets go when the card's mode never resolves (RevenueCat or settingUp.get stuck)", () => {

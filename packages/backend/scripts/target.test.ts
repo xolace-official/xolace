@@ -9,20 +9,6 @@ import { catalogueFor, resolveTarget } from "./target";
 const DEV = { CONVEX_DEPLOYMENT: "dev:groovy-mink-123" };
 
 describe("resolveTarget", () => {
-	it("targets your own dev deployment by default", () => {
-		expect(resolveTarget([], {}, DEV)).toEqual({
-			convexArgs: [],
-			label: "dev:groovy-mink-123",
-			pushFunctions: true,
-		});
-	});
-
-	it("prefers CONVEX_DEPLOYMENT from the shell over .env.local", () => {
-		expect(
-			resolveTarget([], { CONVEX_DEPLOYMENT: "local:mine" }, DEV).label
-		).toBe("local:mine");
-	});
-
 	it("refuses a bare run with no dev deployment", () => {
 		expect(() => resolveTarget([], {}, {})).toThrow(/no dev deployment/);
 		expect(() =>

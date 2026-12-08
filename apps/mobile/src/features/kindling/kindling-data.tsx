@@ -14,6 +14,12 @@ export type Kindling = {
 		tend: (id: string) => Promise<boolean>;
 		skip: (id: string) => Promise<boolean>;
 		browse: (id: string) => void;
+		/** Make one for this (#1010): the composer, prefilled for the twig. */
+		make: (id: string) => void;
+		/** A twig's card shows Make one for this (#1011); counted once per twig. */
+		offerShown: (id: string) => void;
+		/** The twig's own piece in the player (#1010); playing it to the end tends the twig. */
+		playPiece: (id: string, again: boolean) => void;
 		putOut: () => void;
 		back: () => void;
 	};

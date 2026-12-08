@@ -11,7 +11,7 @@ import { useWindowDimensions } from "react-native";
 const WIDE_MIN_SIDE = 600;
 
 /** A reading column on wide screens: about 70 characters of 17–19 pt body. */
-export const READING_WIDTH = 640;
+const READING_WIDTH = 640;
 
 /** How many tiles a horizontal row shows across on wide screens: the half is the peek that says it scrolls. */
 const ROW_SLOTS = 4.5;

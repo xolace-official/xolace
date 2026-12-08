@@ -253,6 +253,14 @@ describe("talk.session.end with mirrorLater", () => {
 		expect(await user.t.query(api.sessions.getActive, {})).toBeNull();
 	});
 
+	it("leaves a talk that's already closed to `end`", async () => {
+		const user = await asNewUser();
+		const sessionId = await talk(user);
+		await user.t.mutation(api.talk.session.end, { sessionId });
+		await user.t.mutation(api.talk.session.markMirrorLater, { sessionId });
+		expect((await session(user, sessionId))?.talkMirrorLater).toBeUndefined();
+	});
+
 	it("keeps an old client's failed talk on home, for its retry", async () => {
 		const user = await asNewUser();
 		const sessionId = await talk(user);
@@ -305,14 +313,6 @@ describe("talk.session.end with mirrorLater", () => {
 			talkMirrorLater: true,
 		});
 		expect(await user.t.query(api.sessions.getActive, {})).toBeNull();
-	});
-
-	it("leaves a talk that's already closed to `end`", async () => {
-		const user = await asNewUser();
-		const sessionId = await talk(user);
-		await user.t.mutation(api.talk.session.end, { sessionId });
-		await user.t.mutation(api.talk.session.markMirrorLater, { sessionId });
-		expect((await session(user, sessionId))?.talkMirrorLater).toBeUndefined();
 	});
 
 	it("keeps an old client's talk on home for its mirror", async () => {

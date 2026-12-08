@@ -8,11 +8,11 @@ import {
 } from "./ease";
 import { leadInDone, loopProps, rest, runFor, startRun } from "./ease-loops";
 
-export function breathAt(u: number): number {
+function breathAt(u: number): number {
 	return 0.5 - 0.5 * Math.cos(Math.PI * u);
 }
 
-export function breathRest(u: number): CubicBezier {
+function breathRest(u: number): CubicBezier {
 	const left = 1 - u;
 	const done = breathAt(u);
 	if (left <= 0 || done >= 1) {
@@ -43,7 +43,7 @@ type PhasedBreath = {
 	mix: (k: number) => AnimateProps;
 };
 
-export function breathPhase(periodMs: number, phaseMs: number) {
+function breathPhase(periodMs: number, phaseMs: number) {
 	const half = periodMs / 2;
 	const phase = ((phaseMs % periodMs) + periodMs) % periodMs;
 	const rising = phase < half;

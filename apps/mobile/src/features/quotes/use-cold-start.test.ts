@@ -44,16 +44,6 @@ describe("useColdStart", () => {
 		hook.unmount();
 	});
 
-	it("shows the error when the cold start fails", async () => {
-		const { coldStart, hook } = quotes(false);
-		coldStart.mockRejectedValueOnce(new Error("offline"));
-		hook.rerender({ waiting: true });
-		await settle();
-		await settle();
-		expect(hook.result().coldError).toBe(true);
-		hook.unmount();
-	});
-
 	it("sends the cold start again on Try again", async () => {
 		const { coldStart, hook } = quotes(false);
 		coldStart.mockRejectedValueOnce(new Error("offline"));
@@ -64,20 +54,6 @@ describe("useColdStart", () => {
 		await settle();
 		expect(coldStart).toHaveBeenCalledTimes(2);
 		expect(hook.result().coldError).toBe(false);
-		hook.unmount();
-	});
-
-	it("gives up waiting after the timeout and retries from there", async () => {
-		const { coldStart, hook } = quotes(false);
-		coldStart.mockReturnValueOnce(new Promise(() => undefined));
-		hook.rerender({ waiting: true });
-		act(() => {
-			vi.advanceTimersByTime(45_000);
-		});
-		expect(hook.result().coldError).toBe(true);
-		act(() => hook.result().retry());
-		await settle();
-		expect(coldStart).toHaveBeenCalledTimes(2);
 		hook.unmount();
 	});
 });

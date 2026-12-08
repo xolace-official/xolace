@@ -8,7 +8,8 @@ import { getStreamUnreadCount } from "./integrations/stream";
  * shape as `chatNotifications.sendMessagePush`, minus the counterpart name
  * and conversation id, neither of which the broadcast channel has.
  * `broadcastXolaceChannelPush` schedules one of these per member. Split out
- * of `chatNotifications.ts` to keep that file under CLAUDE.md's 200-line cap.
+ * of `chatNotifications.ts` to keep that file small (`CODING_STANDARDS.md`,
+ * "Small files").
  *
  * ponytail: one Stream unread-count request per member per broadcast message
  * — O(membership), not O(message volume). Batch through Stream's bulk query

@@ -34,15 +34,32 @@ export type Exercise = {
 };
 
 export type Stage = "pre" | "play" | "close";
-export type SitFrom = "reflect" | "kindling" | "today" | "letter";
+/**
+ * Where a sit can be opened from outside a reflection, and whether it plays
+ * Three breaths on its own there (no session). "widget" is the widget's
+ * streak quick action (#954).
+ */
+const OPENED_FROM = {
+	// The care sheet over a gift's note that read as a crisis (#1026).
+	gift: { alone: true },
+	kindling: { alone: false },
+	letter: { alone: true },
+	piece: { alone: true },
+	today: { alone: true },
+	widget: { alone: true },
+} as const;
+
+export type SitFrom = "reflect" | keyof typeof OPENED_FROM;
+
+const isOpenedFrom = (param: string): param is keyof typeof OPENED_FROM =>
+	Object.hasOwn(OPENED_FROM, param);
 
 export function sitFrom(param: string | undefined): SitFrom {
-	return param === "kindling" || param === "today" || param === "letter"
-		? param
-		: "reflect";
+	return param !== undefined && isOpenedFrom(param) ? param : "reflect";
 }
 
-const playsAlone = (from: SitFrom) => from === "today" || from === "letter";
+const playsAlone = (from: SitFrom) =>
+	from !== "reflect" && OPENED_FROM[from].alone;
 
 export const isStandalone = (from: SitFrom) => from !== "reflect";
 
@@ -105,6 +122,9 @@ export function closeLabel(from: SitFrom, stage: Stage): string {
 	}
 	if (stage === "pre" && from === "letter") {
 		return COPY.backToLetter;
+	}
+	if (stage === "pre" && (from === "piece" || from === "gift")) {
+		return COPY.backToWords;
 	}
 	return COPY.leave;
 }

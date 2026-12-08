@@ -22,7 +22,11 @@ const userDocValidator = v.object({
 		v.literal("deleted"),
 		v.literal("purging")
 	),
-	authProvider: v.union(v.literal("apple"), v.literal("google")),
+	authProvider: v.union(
+		v.literal("apple"),
+		v.literal("google"),
+		v.literal("email")
+	),
 	authProviderAccountId: v.string(),
 	createdAt: v.number(),
 	deletionRequestedAt: v.optional(v.number()),
@@ -55,8 +59,13 @@ const intakeResponseDocValidator = v.object({
 export const getOrCreate = mutation({
 	args: {
 		// Self-reported by the client, non-authoritative — a display hint (settings
-		// screen), never a security-sensitive read. Stored as given.
-		authProvider: v.union(v.literal("apple"), v.literal("google")),
+		// screen), never a security-sensitive read. Stored as given. "email" is the
+		// dev/E2E test sign-in (Clerk +clerk_test address); widened, so additive.
+		authProvider: v.union(
+			v.literal("apple"),
+			v.literal("google"),
+			v.literal("email")
+		),
 		// DEPRECATED(remove-after: app >= next shipped build): the server now stores
 		// identity.subject (the verified Clerk user id) instead of this client arg,
 		// which was untrusted and — on sign-in, where the client had no createdUserId
@@ -374,6 +383,7 @@ export const requestDataWipe = mutation({
 
 		await ctx.db.patch("emotional_profiles", profile._id, {
 			dataWipeInProgress: true,
+			erasedAt: Date.now(),
 		});
 
 		await ctx.scheduler.runAfter(0, internal.jobs.dataWipe.wipe, {

@@ -14,7 +14,8 @@ bundled into the user web app or desktop.
 ## Boundaries
 
 - May import: `@xolace/ui/*`, `@xolace/backend/api` (including `api.admin.*`),
-  `@xolace/backend/dataModel`.
+  `@xolace/backend/dataModel`, `@xolace/backend/shared` (limits the server
+  checks too, e.g. the goodwill grant's).
 - Must not import: `apps/*`. Nothing in `apps/web`, `apps/mobile` or `apps/cli` may
   import from here.
 
@@ -49,6 +50,28 @@ bundled into the user web app or desktop.
   import uploads only what compare says changed (unchanged items and media are
   skipped), and apply writes server-side. Don't reintroduce "re-upload everything"
   flows.
+- Credits (`/credits*`, `api.admin.credits`): a user is looked up by Clerk user id
+  or profile id, never email. Talk usage comes from `talk_usage_months`, written as
+  each talk settles since #971 shipped; nothing earlier is backfilled.
+- Pieces (`/credits/pieces`, User credits' Pieces list, `api.admin.pieces`):
+  facts and titles only, never a piece's audio, link, description, lyrics,
+  sections or plan; the backend's returns validators enforce it, so don't widen
+  them for a view. Made and failed counts come from `piece_usage_days` and
+  `piece_failure_days` (#1004 on), refusals from `piece_refusal_days` (#999 on);
+  nothing earlier is backfilled. Goodwill for a broken piece is the ordinary
+  goodwill grant.
+- Gifts (`/gifts`, User credits' Gifts given and received, `api.admin.gifts`):
+  facts only, never the giver's typed name or note (`signed`/`noted` say whether
+  there was one); the returns validator enforces it. Cancel is not a refund: no
+  store call, no credits move. It refuses claimed and refunded gifts and a Plus
+  month held for its claimer (`unclaimed` with a `claimerProfileId`). A refund
+  is the store's; goodwill stays the goodwill grant.
+- Make (`/make`, `api.admin.makeSettings`): the switch and the monthly ceiling hold
+  coded defaults until an admin sets them (`CEILING_MINUTES_DEFAULT` 1,000 and the
+  plan's `PLAN_MINUTES` 1,100 in `convex/pieces/pause.ts`; the plan figure is
+  unconfirmed, #982). Month minutes come from `piece_months`, kept from #1003 on;
+  nothing earlier is backfilled. An open page reads the month it was loaded in:
+  reload it after the UTC month turns.
 - Next.js 16 differs from training data; read `node_modules/next/dist/docs/` first.
 - The managed block below is re-added by `next dev` if missing; keep it verbatim.
 

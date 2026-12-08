@@ -3,6 +3,7 @@ import { vWorkIdValidator } from "@convex-dev/workpool";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "./dailyQuotes/validators";
+import { giftOfferMomentValidator } from "./gifts/offerSeasons";
 import {
 	bandValidator,
 	lateRiskValidator,
@@ -74,6 +75,15 @@ import {
 	revokedReasonValidator,
 	suppressedReasonValidator,
 } from "./outreach/validators";
+import {
+	pieceFailureValidator,
+	pieceOriginValidator,
+	pieceRefusalKindValidator,
+	pieceRefusalValidator,
+	pieceSectionsValidator,
+	songMetadataValidator,
+	wordTimestampValidator,
+} from "./pieces/validators";
 import { milestoneDetailValidator } from "./streaks/milestones";
 
 // =============================================================
@@ -242,6 +252,13 @@ export default defineSchema({
 		.index("by_family_and_topic", ["family", "topic"])
 		.index("by_family_and_secondaryTopic", ["family", "secondaryTopic"])
 		.index("by_family_and_active", ["family", "active"]) // Browse per-family list (#339)
+		// Browse hub (browse/hub.ts): the New pool's top-up, newest first. Not
+		// redundant with the two below: they order by their second field.
+		.index("by_active", ["active"])
+		// Browse hub: the New pool's fresh tracks, latest window first.
+		.index("by_active_and_newUntil", ["active", "newUntil"])
+		// Browse hub hero: the hand-picked track.
+		.index("by_active_and_featured", ["active", "featured"])
 		// Explore's "Five minutes or less" (B6): short active tracks of a family.
 		.index("by_family_and_active_and_durationSec", [
 			"family",
@@ -574,6 +591,122 @@ export default defineSchema({
 		.index("by_rater", ["raterProfileId"])
 		// Account deletion sweeps the rows a xolacer received.
 		.index("by_xolacer", ["xolacerProfileId"]),
+
+	// Purchased credits Xolace staff granted as goodwill (#971), one row per
+	// grant, written before the ledger grant (`goodwill:<this row's id>`):
+	// the audit of who gave whom how many credits, and why. Staff's own text
+	// in `reason`, never the user's. Kept after account deletion like the
+	// ledger it explains (ids and amounts, plus the staff reason).
+	credit_goodwill_grants: defineTable({
+		// The granting admin's Clerk user id, from their token.
+		adminClerkUserId: v.string(),
+		createdAt: v.number(),
+		credits: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// Trimmed, never empty.
+		reason: v.string(),
+		// The admin form's id for one submit: a second submit of it grants nothing.
+		requestId: v.string(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_requestId", ["requestId"]),
+
+	// An open fixed-price hold of credits for a spend that isn't talk (#996):
+	// a piece. Held whole, then completed or released whole; gone after either.
+	// Talk's holds stay in `talk_charges`. The ledger itself lives in the
+	// credits component (convex/credits/credits.ts).
+	credit_holds: defineTable({
+		// The allotted credits' charge. Absent when the hold took only
+		// purchased credits.
+		chargeId: v.optional(v.string()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// What it was held for: names its ledger keys and reason.
+		kind: v.literal("piece"),
+		// The purchased credits' charge and how much of `reserved` it holds:
+		// allotted credits go first. Absent on holds within the allotted credits.
+		purchasedChargeId: v.optional(v.string()),
+		purchasedReserved: v.optional(v.number()),
+		reserved: v.number(), // credits, both buckets together
+		startedAt: v.number(),
+		// The one use of `kind` it's for (a piece's id): one hold each.
+		subject: v.string(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_kind_and_subject", ["kind", "subject"])
+		// The stuck-piece sweep (#998): a kind's holds still open past a deadline.
+		.index("by_kind_and_startedAt", ["kind", "startedAt"]),
+
+	// RevenueCat pack webhook events already handled (#968), by RevenueCat's
+	// event id, which its retries reuse: a redelivery is acknowledged without
+	// asking RevenueCat again. Only pack purchases are recorded.
+	credit_pack_events: defineTable({
+		eventId: v.string(),
+		outcome: v.union(
+			v.literal("granted"),
+			v.literal("already_granted"),
+			v.literal("not_grantable")
+		),
+		receivedAt: v.number(),
+	}).index("by_eventId", ["eventId"]),
+
+	// A credit pack's purchased credits, granted once per store transaction
+	// (#968), from RevenueCat's pack webhook or the app's claim right after a
+	// purchase, both verified against RevenueCat's REST API. Kept so a refund
+	// can find the grant by its transaction (#969), and so the transaction is
+	// never granted again, even after the account is deleted (then without
+	// its owner). Ids and amounts only.
+	credit_pack_grants: defineTable({
+		credits: v.number(),
+		// Who it was granted to; absent once their account was deleted.
+		emotionalProfileId: v.optional(v.id("emotional_profiles")),
+		// The webhook event that granted it; absent when the claim did.
+		eventId: v.optional(v.string()),
+		grantedAt: v.number(),
+		productId: v.string(),
+		source: v.union(v.literal("webhook"), v.literal("claim")),
+		// The store's transaction id, as RevenueCat's REST API names it
+		// (`store_purchase_identifier`) and its webhook (`transaction_id`).
+		transactionId: v.string(),
+	})
+		.index("by_transactionId", ["transactionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// A credit pack the store refunded (#969), one row per store transaction,
+	// from RevenueCat's pack webhook (a CANCELLATION for a refund). Its grant
+	// stays in credit_pack_grants, so `credits.packs.bought` never goes down.
+	// A refund seen before any grant is kept too, so the transaction is never
+	// granted later; so is one whose account was deleted, without its owner.
+	// Ids and amounts only; admin (#971) reads it.
+	credit_pack_refunds: defineTable({
+		// Whose purchased credits it takes back: who the pack was granted
+		// to, or who claimed a credit gift (#1030), not its giver. Absent
+		// when nothing was granted (or the gift wasn't claimed), or once
+		// their account was deleted.
+		emotionalProfileId: v.optional(v.id("emotional_profiles")),
+		eventId: v.string(),
+		// The credit gift refunded (#1030); absent for a pack, or a gift's
+		// transaction refunded before the gift was recorded. Its giver's
+		// flag counts it through `gifts.refundedAt`, not this row.
+		giftId: v.optional(v.id("gifts")),
+		// Still to take back: the shortfall that talks in progress at the
+		// refund held, taken from what they give back when they settle. Absent
+		// or 0 when nothing is owed.
+		owed: v.optional(v.number()),
+		productId: v.string(),
+		refundedAt: v.number(),
+		// The credits the grant or claimed gift brought: what the refund
+		// asked back. 0 without a grant, or for a gift not claimed.
+		requested: v.number(),
+		// What was actually taken back so far: the purchased credits available
+		// at the refund, plus what holds open then have given back since, up
+		// to `requested`.
+		takenBack: v.number(),
+		transactionId: v.string(),
+	})
+		.index("by_transactionId", ["transactionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_emotionalProfileId_and_giftId", ["emotionalProfileId", "giftId"])
+		.index("by_emotionalProfileId_owed", ["emotionalProfileId", "owed"]),
 
 	// The daily quote push's schedule and backoff (B19), one row per profile
 	// while `preferences.notifications.dailyQuote.enabled`. The setting is the
@@ -940,6 +1073,13 @@ export default defineSchema({
 
 		// --- Timestamps ---
 		createdAt: v.number(),
+		// When a second granted credit pack of this profile was refunded (#969):
+		// flagged for admin (#971), nothing blocked. Set once, never cleared here.
+		creditPackRefundsFlaggedAt: v.optional(v.number()),
+		// The local month ("YYYY-MM") whose allotted credits were last refilled
+		// (#966). Lazily, at the person's next credits read or write; never
+		// stepped back when the timezone moves west.
+		creditsMonthOf: v.optional(v.string()),
 
 		// --- Cognition Layer: semantic memory pointer ---
 		// Current semantic profile version (row in semantic_profiles).
@@ -974,6 +1114,11 @@ export default defineSchema({
 		// Updated incrementally after each session.
 		// Powers faster pattern matching and context building.
 		dominantEmotionTags: v.array(v.string()),
+		// When Xolace last began erasing this account's content (#1008): a
+		// data wipe asked for, or account deletion starting its drain. Never
+		// cleared, so a deletion cancelled mid-drain still counts. Devices
+		// drop words they kept from before it (`pieces.erasure.erasedAt`).
+		erasedAt: v.optional(v.number()),
 
 		firstSessionAt: v.optional(v.number()),
 		// Latest frozen_days dayKey the app has acknowledged in-app (#436), so the
@@ -1058,8 +1203,11 @@ export default defineSchema({
 		// (convex/streaks/milestones.ts), capped at SAVER_CAP. Spent by an
 		// explicit revive (convex/streaks/revive.ts). Optional — reads as `?? 0`.
 		streakSavers: v.optional(v.number()),
-		// The local Monday ("YYYY-MM-DD") of the week whose talk time was last
-		// topped up (#596). Lazily, at the person's next talk-time read or start.
+		/**
+		 * @deprecated Weekly talk time's marker (#596), unused since credits
+		 * refill monthly (#966); `creditsMonthOf` replaced it.
+		 */
+		// DEPRECATED(remove-after: data): nothing reads or writes it; drop once no row carries it (DEPRECATIONS.md).
 		talkWeekOf: v.optional(v.string()),
 
 		// When the user typically processes. Learned from
@@ -1088,7 +1236,9 @@ export default defineSchema({
 		ventDailyMinutesUsed: v.optional(v.number()),
 		// UTC midnight timestamp of the last reset. Used for lazy daily reset logic.
 		ventDailyResetAt: v.optional(v.number()),
-	}),
+	})
+		// Admin's flagged list (#971): only flagged rows sort at or after 0.
+		.index("by_creditPackRefundsFlaggedAt", ["creditPackRefundsFlaggedAt"]),
 
 	// ===========================================================
 	// 9. ESCALATION EVENTS
@@ -1316,15 +1466,16 @@ export default defineSchema({
 		// on outage — so the sheet always has text and never renders a spinner.
 		cardText: v.string(),
 
-		// The compounding domain the card names (#522). Set → the push stays
-		// generic, since the lock screen isn't private.
+		// The compounding domain the card names (#522). Set → the push and the
+		// widget stay generic, since the lock screen isn't private (ADR 0005).
 		compoundingDomain: v.optional(domainValidator),
 
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
 
 		// Whether the triggering session was escalation-derived. Gates the
-		// "resources are still here" link in the UI.
+		// "resources are still here" link in the UI, and keeps the card text off
+		// public surfaces (ADR 0005, `followUps/publicSurface`).
 		escalationDerived: v.boolean(),
 		// First viewing, never re-stamped: a shown card expires
 		// WAITING_CARD_LIFETIME_MS after it. Absent on cards shown before B1.
@@ -1442,6 +1593,174 @@ export default defineSchema({
 		"emotionalProfileId",
 		"dayKey",
 	]),
+
+	// A gift offer shown in the app (#1035): Xolace inviting the user to give
+	// a gift. One row per show, so the 30-day gap and the dismissal count
+	// survive a reinstall. Never outreach. Deleted with the account and on a
+	// data wipe.
+	gift_offers: defineTable({
+		// The show passed without a tap on it (it timed out or was closed).
+		dismissedAt: v.optional(v.number()),
+		moment: giftOfferMomentValidator,
+		// They tapped it and the give screen opened.
+		openedAt: v.optional(v.number()),
+		profileId: v.id("emotional_profiles"),
+		// `gifting_season` only: which season in which year ("december_holidays:2026").
+		seasonKey: v.optional(v.string()),
+		// The session in play when it showed, for the shared one-offer-per-session budget.
+		sessionId: v.optional(v.id("sessions")),
+		shownAt: v.number(),
+	}).index("by_profileId_and_shownAt", ["profileId", "shownAt"]),
+
+	// A gift's name and note that passed the letters check before payment
+	// (#1026), as a hash of the words, never the words: signing a gift
+	// takes only words a row here vouches for, and uses the row up. Deleted
+	// at `expiresAt`, and with the giver's account.
+	gift_signature_checks: defineTable({
+		// When they passed: they sign only a gift recorded since.
+		checkedAt: v.number(),
+		expiresAt: v.number(),
+		hash: v.string(),
+		profileId: v.id("emotional_profiles"),
+	}).index("by_profileId_and_hash", ["profileId", "hash"]),
+
+	// A gift (#1022, ADR 0009): credits or a month of Plus a giver bought for
+	// someone else, recorded once per store transaction (#1024) from
+	// RevenueCat's pack webhook or the app's action right after the purchase.
+	// The giver's own balance is never credited. `code` is what the claimer
+	// types or the link carries: single use, never expires. Ids and amounts
+	// only; nothing the giver typed lives here yet (#1026 adds the name and
+	// note).
+	gifts: defineTable({
+		// When staff cancelled it (#1034), and which admin (their Clerk user
+		// id). Set together, once, only on a gift cancelled from the admin app.
+		cancelledAt: v.optional(v.number()),
+		cancelledBy: v.optional(v.string()),
+		// When it was claimed (#1025). Admin and refunds only: the giver
+		// never sees it.
+		claimedAt: v.optional(v.number()),
+		// Who claimed it (#1025). Never shown to the giver. Stripped when the
+		// claimer's account is deleted; the gift stays claimed.
+		claimerProfileId: v.optional(v.id("emotional_profiles")),
+		// "K7QX-29PM": 8 of `lib/shared.ts`'s `GIFT_CODE_ALPHABET`, grouped by four.
+		code: v.string(),
+		createdAt: v.number(),
+		// The credits a credit gift gives; absent on a Plus month.
+		credits: v.optional(v.number()),
+		// The webhook event that recorded it; absent when the app's action did.
+		eventId: v.optional(v.string()),
+		// Who bought it. Optional so a deleted giver's unclaimed gifts can
+		// stay claimable without them (#1022, account deletion).
+		giverProfileId: v.optional(v.id("emotional_profiles")),
+		kind: v.union(v.literal("credits"), v.literal("plus_month")),
+		// The giver's typed name and note (#1026), both optional and set
+		// together once, only after they passed the check
+		// (`gift_signature_checks`); never changed after. Shown to whoever
+		// holds the code. Erased with the giver's account.
+		name: v.optional(v.string()),
+		note: v.optional(v.string()),
+		// A Plus month's promotional grant (#1028), from the claim that
+		// started it. The gift stays "unclaimed", held for `claimerProfileId`,
+		// until RevenueCat grants it ("granted"); "stopped" after the last
+		// retry failed, until that claimer tries again. `endsAt` is fixed per
+		// run of tries, so a retried grant matches the first (RevenueCat
+		// ignores a grant ending within 2 h of another) and can't stack.
+		// "waiting" (#1029): claimed by someone who had Plus, so the month
+		// waits, in `claimedAt` order, until their Plus ends; the
+		// entitlement-deactivated hook then starts it as a run of tries
+		// ("trying", the gift already "claimed"), its end fixed from then.
+		// Refunded (#1031): a month granted or being granted is "revoking"
+		// until RevenueCat revokes its grant (`nextTryAt`: when the latest
+		// revoke was due; it stays "revoking" if every try failed), then
+		// "refunded", keeping `endsAt` as it ran; a waiting one turns
+		// "refunded" with no `endsAt`, out of the queue.
+		plusGrant: v.optional(
+			v.union(
+				v.object({
+					attempts: v.number(),
+					endsAt: v.number(),
+					/**
+					 * When the current try is due, or began once it has: a claim
+					 * restarts a try long overdue.
+					 */
+					nextTryAt: v.number(),
+					state: v.union(
+						v.literal("trying"),
+						v.literal("granted"),
+						v.literal("stopped"),
+						v.literal("revoking")
+					),
+					// "revoking" only (#1031): whether RevenueCat had confirmed the
+					// grant when the refund came. False: the month never ran.
+					wasGranted: v.optional(v.boolean()),
+				}),
+				v.object({
+					// A month that ran and failed every try keeps its end, so a
+					// grant RevenueCat applied after all isn't granted again.
+					endsAt: v.optional(v.number()),
+					state: v.literal("waiting"),
+				}),
+				v.object({
+					endsAt: v.optional(v.number()),
+					state: v.literal("refunded"),
+					// As on "revoking": false for a month whose grant was never
+					// confirmed, so it never ran. Absent: it ran, if it has `endsAt`.
+					wasGranted: v.optional(v.boolean()),
+				}),
+				// Its claimer's account was deleted (#1033) while it waited or
+				// was being granted: it went with them, out of the queue, and
+				// is never granted. `endsAt` kept from a run it had.
+				v.object({
+					endsAt: v.optional(v.number()),
+					state: v.literal("forfeited"),
+				})
+			)
+		),
+		productId: v.string(),
+		// When the store refunded it to the giver (#1030). Set whatever its
+		// status: an unclaimed gift turns "refunded", a claimed one stays
+		// "claimed" (the giver learns only that) and its credits are taken
+		// back (`credits/refunds.ts`). Counts toward the giver's
+		// repeated-refund flag.
+		refundedAt: v.optional(v.number()),
+		// Who recorded it: RevenueCat's webhook, or the giver's app right
+		// after the purchase. Not "claim": that is the recipient's word.
+		source: v.union(v.literal("webhook"), v.literal("app")),
+		// "unclaimed" until claimed (#1025), cancelled by staff or refunded
+		// (#1030). Only "unclaimed" can be claimed.
+		status: v.union(
+			v.literal("unclaimed"),
+			v.literal("claimed"),
+			v.literal("cancelled"),
+			v.literal("refunded")
+		),
+		// The store's transaction id, as for `credit_pack_grants`.
+		transactionId: v.string(),
+	})
+		.index("by_code", ["code"])
+		.index("by_transactionId", ["transactionId"])
+		// The giver's list, newest first.
+		// eslint-disable-next-line @convex-dev/no-duplicate-indexes
+		.index("by_giverProfileId", ["giverProfileId"])
+		// A giver's refunded gifts, for the repeated-refund flag (#1030).
+		.index("by_giverProfileId_and_refundedAt", ["giverProfileId", "refundedAt"])
+		// Erasure reads every gift a profile claimed, credits too, in creation order.
+		// eslint-disable-next-line @convex-dev/no-duplicate-indexes
+		.index("by_claimerProfileId", ["claimerProfileId"])
+		// The hourly sweep's waiting months (#1029).
+		.index("by_plusGrantState", ["plusGrant.state"])
+		// One claimer's Plus months in one state, by end: what runs, what waits.
+		.index("by_claimer_and_plusGrant", [
+			"claimerProfileId",
+			"plusGrant.state",
+			"plusGrant.endsAt",
+		])
+		// One claimer's waiting months in claim order (#1029), read a few at a time.
+		.index("by_claimer_and_plusGrant_claimedAt", [
+			"claimerProfileId",
+			"plusGrant.state",
+			"claimedAt",
+		]),
 
 	// Which source image a processed WebP was made from, noted by import
 	// compare (convex/imports/imageSources.ts). The browser's encoder makes
@@ -2316,9 +2635,22 @@ export default defineSchema({
 
 	path_steps: defineTable({
 		actionType: v.string(), // catalog key
+		// Music twigs only (#1010): no track in the topic reached
+		// SIMILARITY_FLOOR.track after the not-twice rule, so Kindling may
+		// offer to make a piece for it. Absent on a close match and on rows
+		// from before it.
+		looseMatch: v.optional(v.boolean()),
+		// With `looseMatch` (#1011): how close the topic's best track came,
+		// when the search ran (below SIMILARITY_FLOOR.track). The offer's
+		// analytics read it to tune the floor; never shown.
+		looseScore: v.optional(v.number()),
 		order: v.number(), // model's suggested sequence, 1-based
 		params: v.any(), // binding output: { slug } | exerciseId | xolacerRef
 		pathId: v.id("paths"),
+		// The piece the maker had made for this twig (#1010), set on generate.
+		// One per twig. It may dangle: a deleted piece leaves the twig on its
+		// track and offering nothing again.
+		pieceId: v.optional(v.id("pieces")),
 		state: v.union(
 			v.literal("pending"),
 			v.literal("done"),
@@ -2365,6 +2697,180 @@ export default defineSchema({
 			"emotionalProfileId",
 			"generatedAt",
 		]),
+
+	// Failed pieces per UTC day by kind (#1004), for staff's failures by
+	// kind: counted when a piece fails, on the day it failed. Counts only:
+	// never the maker or the piece.
+	piece_failure_days: defineTable({
+		count: v.number(),
+		day: v.string(), // "YYYY-MM-DD", UTC
+		kind: pieceFailureValidator,
+	}).index("by_day_and_kind", ["day", "kind"]),
+
+	// Requested seconds of pieces held or charged per UTC month (#1003), for
+	// the monthly ceiling: added when a piece is held, given back when it
+	// fails or is refused, under the month it was asked for. One row a month,
+	// so every generate reads it and two taps at the ceiling can't both pass.
+	piece_months: defineTable({
+		month: v.string(), // "YYYY-MM", UTC
+		seconds: v.number(),
+	}).index("by_month", ["month"]),
+
+	// Refused words per UTC day by kind (#999), for staff's refusal counts
+	// (#1004). Counts only: never the words, the maker or the piece.
+	piece_refusal_days: defineTable({
+		count: v.number(),
+		day: v.string(),
+		kind: pieceRefusalKindValidator,
+	}).index("by_day_and_kind", ["day", "kind"]),
+
+	// Ready pieces a maker deleted on the local day they were made (#1007),
+	// still counted toward that day's ten: deleting a piece never frees a
+	// slot. One row per maker, for the last day they deleted one.
+	piece_removals: defineTable({
+		count: v.number(),
+		day: v.string(),
+		emotionalProfileId: v.id("emotional_profiles"),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Staff's settings for Make (#1003): the switch that pauses it for
+	// everyone, and the monthly ceiling in minutes. One row each, absent
+	// until an admin first sets it (the coded default holds till then), with
+	// who set it last (their Clerk user id) and when.
+	piece_settings: defineTable(
+		v.union(
+			v.object({
+				key: v.literal("make"),
+				on: v.boolean(),
+				updatedAt: v.number(),
+				updatedBy: v.string(),
+			}),
+			v.object({
+				key: v.literal("ceiling"),
+				minutes: v.number(),
+				updatedAt: v.number(),
+				updatedBy: v.string(),
+			})
+		)
+	).index("by_key", ["key"]),
+
+	// Pieces made per UTC day and tier (#1004), for staff's piece usage:
+	// added to as each piece is charged, on the day it became ready, under
+	// the maker's tier then. Totals only: never the maker or the piece.
+	piece_usage_days: defineTable({
+		// Credits charged: the price, or a short piece's share of it.
+		credits: v.number(),
+		day: v.string(), // "YYYY-MM-DD", UTC
+		// How long the pieces came back, in ms.
+		madeMs: v.number(),
+		pieces: v.number(),
+		// The lengths the makers chose, in s: what ElevenLabs bills.
+		requestedSeconds: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	}).index("by_day_and_tier", ["day", "tier"]),
+
+	// A piece: music Xolace made for its maker, who alone hears it (#997, ADR
+	// 0008). Never a row in `audio_tracks`, and no catalogue reader sees it.
+	// Kept until its maker deletes it or their account; what a piece keeps is
+	// what a library track would be built from (#985).
+	pieces: defineTable({
+		// The MP3 exactly as ElevenLabs sent it, in R2 under `piece/<id>/`.
+		audioKey: v.optional(v.string()),
+		c2pa: v.optional(v.boolean()),
+		// The composition plan used, as ElevenLabs returned it (JSON): its
+		// shape is theirs and changes by model.
+		compositionPlan: v.optional(v.string()),
+		// What the maker asked for: their words (trimmed), instrumental, and
+		// the length chosen (30, 60, 120 or 180 s).
+		description: v.string(),
+		durationMs: v.optional(v.number()),
+		// The maker.
+		emotionalProfileId: v.id("emotional_profiles"),
+		failedAt: v.optional(v.number()),
+		// Why it failed (#998); kept until the failed row goes (✕, "Use
+		// these words" or 7 days).
+		failure: v.optional(pieceFailureValidator),
+		generatedAt: v.optional(v.number()),
+		// The open credit hold, until it is completed or released (the hold
+		// row is deleted then; the ledger keeps `piece:<id>`).
+		holdId: v.optional(v.id("credit_holds")),
+		instrumental: v.boolean(),
+		lengthS: v.number(),
+		// The maker's lyrics (trimmed) as sent on generate (#1000), or none
+		// for an instrumental: theirs or a draft they kept.
+		lyrics: v.optional(v.string()),
+		// The earlier piece "Make again" started this one from (#1007),
+		// shown nowhere in v1. It may dangle once that piece is deleted.
+		madeFrom: v.optional(v.id("pieces")),
+		makingAt: v.optional(v.number()),
+		// Provenance.
+		modelId: v.string(),
+		// Where it was started: the Make tab, or a Kindling twig's offer
+		// (#1010), which also links `twigId`.
+		origin: pieceOriginValidator,
+		// The card's waveform: 60 numbers, 0–1, as `audio_tracks.peaks`.
+		peaks: v.optional(v.array(v.number())),
+		// When its maker first played it (#1005): until then a ready piece
+		// shows "New".
+		playedAt: v.optional(v.number()),
+		// The price shown and held, in credits; charged whole once ready, or
+		// the share delivered when the piece came back over a second short.
+		price: v.number(),
+		providerRequestId: v.optional(v.string()),
+		readyAt: v.optional(v.number()),
+		// ElevenLabs turned the words away after the hold (#999): the hold is
+		// back, and the card shows why (and its suggestion, if one came)
+		// until Use this, Edit mine, ✕ or 7 days.
+		refusal: v.optional(pieceRefusalValidator),
+		refusedAt: v.optional(v.number()),
+		// The maker's own title (#1007), shown in place of `title`, which
+		// stays as ElevenLabs returned it.
+		renamedTitle: v.optional(v.string()),
+		requestedAt: v.number(),
+		// The client's id for one generate tap: a second send of it makes
+		// nothing more.
+		requestId: v.string(),
+		// The maker's section plan as sent on generate (#1001), if they shaped
+		// one: its lines are the lyrics above. `compositionPlan` is what
+		// ElevenLabs composed from it.
+		sections: v.optional(pieceSectionsValidator),
+		// When its maker first opened Your pieces or the thread after it was
+		// ready, failed or refused (#1005): until then the Make tab has a dot.
+		seenAt: v.optional(v.number()),
+		sha256: v.optional(v.string()),
+		songMetadata: v.optional(songMetadataValidator),
+		// waiting → making → ready, or failed, or refused by ElevenLabs.
+		state: v.union(
+			v.literal("waiting"),
+			v.literal("making"),
+			v.literal("ready"),
+			v.literal("failed"),
+			v.literal("refused")
+		),
+		// What ElevenLabs returned. The title is theirs, or the description's
+		// first words when none came back.
+		title: v.optional(v.string()),
+		// The Kindling twig it was made for (#1010), with origin "kindling".
+		// It may dangle once the kindling's session is deleted: the piece
+		// outlives both.
+		twigId: v.optional(v.id("path_steps")),
+		// Each sung word's timing (#1000), for the player's lyrics; only a
+		// piece with lyrics has them.
+		wordTimestamps: v.optional(v.array(wordTimestampValidator)),
+	})
+		.index("by_emotionalProfileId_and_requestedAt", [
+			"emotionalProfileId",
+			"requestedAt",
+		])
+		.index("by_emotionalProfileId_and_state", ["emotionalProfileId", "state"])
+		.index("by_emotionalProfileId_and_requestId", [
+			"emotionalProfileId",
+			"requestId",
+		])
+		// The queue (#1002): the pieces making now, and those waiting, oldest
+		// first; the sweep reads both by when they started or were asked for.
+		.index("by_state_and_makingAt", ["state", "makingAt"])
+		.index("by_state_and_requestedAt", ["state", "requestedAt"]),
 
 	// ===========================================================
 	// 3. PREFERENCES
@@ -2466,11 +2972,17 @@ export default defineSchema({
 			dailyQuote: v.optional(dailyQuoteSettingValidator),
 			enabled: v.boolean(),
 			gentleReturn: v.boolean(), // "It's been a while..."
+			// The giver's push when their gift is claimed (#1032). Optional;
+			// absent means on, like `letters`.
+			gifts: v.optional(v.boolean()),
 			// Letter pushes: one reached you, yours was received or acknowledged.
 			// Optional; absent means on, like `chat`.
 			letters: v.optional(v.boolean()),
 			milestone: v.boolean(), // "30 days of showing up"
 			patternNudge: v.boolean(), // "Sunday evening..."
+			// A piece the user made is ready, or didn't come through (#1005).
+			// Optional; absent means on, like `letters`. Ignores quiet hours.
+			pieces: v.optional(v.boolean()),
 			// Quiet Window: suppress notifications outside these local hours (0–23).
 			quietWindow: v.optional(
 				v.object({
@@ -2703,6 +3215,17 @@ export default defineSchema({
 	})
 		.index("by_key", ["key"])
 		.index("by_active_and_order", ["active", "order"]),
+
+	// One row per theme a `quotes` row carries, so the nightly curated pick
+	// (quotes.pickCuratedQuote) reads the quotes of a few themes instead of the
+	// whole library for every person. Written with the quote by `quotes.seed`;
+	// `migrations:backfillQuoteThemes` fills it for older rows.
+	quote_themes: defineTable({
+		quoteId: v.id("quotes"),
+		theme: v.string(),
+	})
+		.index("by_theme", ["theme"])
+		.index("by_quoteId", ["quoteId"]),
 
 	// ===========================================================
 	// 13. QUOTES LIBRARY
@@ -3448,11 +3971,18 @@ export default defineSchema({
 	// once the post-call webhook settles it or the sweeper releases it. The
 	// ledger itself lives in the credits component (convex/talk/time.ts).
 	talk_charges: defineTable({
-		chargeId: v.string(),
+		// The allotted credits' charge. Absent when the hold took only
+		// purchased credits (#968); always set on rows from before it.
+		chargeId: v.optional(v.string()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		// Set when its talk closes: the charge is settling until the webhook lands.
 		endedAt: v.optional(v.number()),
-		reserved: v.number(), // seconds
+		// The purchased credits' charge and how much of `reserved` it holds
+		// (#968): a hold takes allotted credits first, then purchased. Absent
+		// on rows from before #968 and on holds within the allotted credits.
+		purchasedChargeId: v.optional(v.string()),
+		purchasedReserved: v.optional(v.number()),
+		reserved: v.number(), // seconds, both buckets together
 		sessionId: v.id("sessions"),
 		startedAt: v.number(),
 		// The opening it reserved for (#604): a reopening has its own key and
@@ -3504,6 +4034,26 @@ export default defineSchema({
 		sessionId: v.id("sessions"),
 		text: v.string(),
 	}).index("by_session_and_seq", ["sessionId", "seq"]),
+
+	// Talk usage rolled up per UTC month and tier (#971), for admin's usage
+	// view: added to when a talk settles (credits/usage.ts), never per
+	// person. A tier's month is split over a few shards (by profile) so
+	// concurrent settles rarely write the same row. Counts only from #971 on.
+	talk_usage_months: defineTable({
+		month: v.string(), // "YYYY-MM", UTC
+		// Seconds the settled talks ran, past the hold or under the free
+		// minimum too (each rounded up): what the provider bills.
+		seconds: v.number(),
+		shard: v.number(),
+		talks: v.number(),
+		// The person's tier when the talk settled.
+		tier: v.union(v.literal("free"), v.literal("plus")),
+		// Talks under the free minimum: counted in `talks`, not charged.
+		unchargedTalks: v.number(),
+		// Connected talks the sweep released: their end was never reported,
+		// so they are in neither `talks` nor `seconds`. Absent when none.
+		unreportedTalks: v.optional(v.number()),
+	}).index("by_month_and_tier_and_shard", ["month", "tier", "shard"]),
 
 	// This deployment's Telegram bot (#765): a single row, absent on a
 	// deployment with no bot. Written by outreach/telegram/bot.ts's
@@ -3599,7 +4149,13 @@ export default defineSchema({
 			v.literal("deleted"),
 			v.literal("purging")
 		),
-		authProvider: v.union(v.literal("apple"), v.literal("google")),
+		// "email" is the Clerk test-email sign-in that dev and E2E builds use
+		// (apps/mobile/src/features/first-run/e2e); store builds only send apple/google.
+		authProvider: v.union(
+			v.literal("apple"),
+			v.literal("google"),
+			v.literal("email")
+		),
 
 		// The verified Clerk user id (identity.subject, "user_..."), set server-side
 		// from the JWT — never the client. Not their email. Not their name.

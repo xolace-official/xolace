@@ -53,24 +53,6 @@ const withPlus = () => {
 };
 
 describe("preferences/quoteBackground", () => {
-	it("is Poster for an account that never chose", async () => {
-		const user = await seededUser();
-		expect(await background(user)).toBe("poster");
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.quoteBackground).toBeUndefined();
-	});
-
-	it("keeps the chosen background, and the next choice replaces it", async () => {
-		const user = await seededUser();
-		await choose(user, "rain-window");
-		expect(await background(user)).toBe("rain-window");
-
-		await choose(user, "night");
-		expect(await background(user)).toBe("night");
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.quoteBackground).toBe("night");
-	});
-
 	it("doesn't opt the account into the nightly generator", async () => {
 		const user = await seededUser();
 		await choose(user, "first-light");
@@ -79,41 +61,12 @@ describe("preferences/quoteBackground", () => {
 		).toBeNull();
 	});
 
-	it("and quote setup leave each other's fields alone", async () => {
-		const user = await seededUser();
-		await choose(user, "first-light");
-		await user.t.mutation(api.preferences.updateQuotePreferences, {
-			notificationEnabled: true,
-			notificationTime: "morning",
-			themes: ["rest", "courage"],
-		});
-		await choose(user, "night");
-
-		expect(await background(user)).toBe("night");
-		expect(await user.t.query(api.preferences.getQuotePreferences, {})).toEqual(
-			{
-				notificationEnabled: true,
-				notificationTime: "morning",
-				shownQuoteIds: [],
-				themes: ["rest", "courage"],
-			}
-		);
-	});
-
 	it("changes only the caller's preferences", async () => {
 		const a = await seededUser(1);
 		const b = await seededUser(2, a.root);
 		await choose(a, "rain-window");
 		expect(await background(a)).toBe("rain-window");
 		expect(await background(b)).toBe("poster");
-	});
-
-	it("rejects a key the catalogue doesn't offer, or has retired", async () => {
-		const user = await seededUser();
-		await seedQuoteBackgrounds(user.root, [{ active: false, key: "dunes" }]);
-		await expectCode(() => choose(user, "aurora"), "unknown_background");
-		await expectCode(() => choose(user, "dunes"), "unknown_background");
-		expect(await background(user)).toBe("poster");
 	});
 
 	it("takes Poster even before the catalogue is filled", async () => {

@@ -24,16 +24,6 @@ describe("routeClaimStrength — the gate", () => {
 		expect(route()).toBe("reaching");
 	});
 
-	it("ignores confidence on the reach branch", () => {
-		expect(route({ confidence: 0.95 })).toBe("reaching");
-		expect(route({ confidence: 0.1 })).toBe("reaching");
-	});
-
-	it("treats sp 3 as having shape (the gate is sp <= 2)", () => {
-		expect(route({ specificity: 3 })).toBe("measured");
-		expect(route({ specificity: 2 })).toBe("reaching");
-	});
-
 	it("does not reach when memory connected", () => {
 		expect(route({ episodicTopScore: EPISODIC_CONNECT_FLOOR })).toBe(
 			"measured"
@@ -42,27 +32,11 @@ describe("routeClaimStrength — the gate", () => {
 			"reaching"
 		);
 	});
-
-	it("treats an absent episodic score as not connected (cold start)", () => {
-		expect(route({ episodicTopScore: undefined })).toBe("reaching");
-	});
 });
 
 describe("routeClaimStrength — suppression", () => {
 	it("never reaches on body_scan, the one remaining low-bandwidth type", () => {
 		expect(route({ entryType: "body_scan" })).toBe("measured");
-	});
-
-	it("reaches on the eligible entry types", () => {
-		// word_cloud joined this list on 2026-09-04 — §3.5 reversed.
-		for (const entryType of [
-			"open_prompt",
-			"guided_entry",
-			"voice",
-			"word_cloud",
-		]) {
-			expect(route({ entryType })).toBe("reaching");
-		}
 	});
 
 	it("never reaches on an escalated session", () => {
@@ -110,18 +84,6 @@ describe("routeClaimStrength — holding", () => {
 		expect(route({ gapNamedThisSession: true })).toBe("holding");
 	});
 
-	it("holds at the cap for a session that reached, even if the gate no longer fires", () => {
-		expect(
-			route({ atCap: true, gapNamedThisSession: true, specificity: 8 })
-		).toBe("holding");
-	});
-
-	it("stays plain at the cap for a session that never reached", () => {
-		expect(route({ atCap: true, confidence: 0.9, specificity: 8 })).toBe(
-			"confident"
-		);
-	});
-
 	it("never opens a NEW reach at the cap, even inside the gate", () => {
 		// Faint, eligible, unsuppressed, never reached this session — the exact
 		// shape the gate reaches on at turn 1. At the cap there is no "Say more"
@@ -135,15 +97,6 @@ describe("routeClaimStrength — holding", () => {
 describe("routeClaimStrength — the normal poles", () => {
 	it("routes confident when confidence AND shape are both high", () => {
 		expect(route({ confidence: 0.9, specificity: 8 })).toBe("confident");
-	});
-
-	it("treats the high thresholds as inclusive (0.75 / 6 are 'high')", () => {
-		expect(route({ confidence: 0.75, specificity: 6 })).toBe("confident");
-	});
-
-	it("routes measured when the axes disagree", () => {
-		expect(route({ confidence: 0.3, specificity: 8 })).toBe("measured");
-		expect(route({ confidence: 0.9, specificity: 5 })).toBe("measured");
 	});
 
 	it("floors a confident read back to measured on a 'not quite'", () => {

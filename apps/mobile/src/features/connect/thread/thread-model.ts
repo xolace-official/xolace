@@ -26,7 +26,7 @@ const WEEK_DAYS = 7;
 const MONTH_DAYS = 30;
 const MONTH_WEEKS = 5;
 
-export function longAgo(timestamp: number, now: number): string {
+function longAgo(timestamp: number, now: number): string {
 	const days = Math.floor((now - timestamp) / DAY_MS);
 	if (days <= 0) {
 		return "today";
@@ -94,15 +94,13 @@ export function threadBody(
 	stream: StreamStatus
 ): ThreadBody {
 	if (!c.streamChannelId) {
-		return {
-			kind: "no-channel",
-			note:
-				c.status === "closed"
-					? THREAD.nothingSaid
-					: c.role === "xolacer"
-						? THREAD.opensOnAccept
-						: THREAD.appearsOnAccept,
-		};
+		let note: string = THREAD.appearsOnAccept;
+		if (c.status === "closed") {
+			note = THREAD.nothingSaid;
+		} else if (c.role === "xolacer") {
+			note = THREAD.opensOnAccept;
+		}
+		return { kind: "no-channel", note };
 	}
 	if (stream === "ready") {
 		return { kind: "messages" };
@@ -154,13 +152,12 @@ export function statusBar(c: ThreadConversation): StatusBar {
 		};
 	}
 	if (c.status === "resting" && c.resumable) {
-		const manual = c.restingReason === "manual";
+		let copy: readonly Run[] = b.goneQuiet(name);
+		if (c.restingReason === "manual") {
+			copy = c.role === "xolacer" ? b.youWrappedUp : b.theyWrappedUp(name);
+		}
 		return {
-			copy: manual
-				? c.role === "xolacer"
-					? b.youWrappedUp
-					: b.theyWrappedUp(name)
-				: b.goneQuiet(name),
+			copy,
 			kind: "resume",
 			rate: ratePrompt(c),
 		};

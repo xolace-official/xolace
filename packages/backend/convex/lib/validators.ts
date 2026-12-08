@@ -183,7 +183,13 @@ export const escalationSourceValidator = v.union(
 	v.literal("telegram"),
 	// The check at send found the letter's writer may be at risk (#750). No
 	// sessionId, and never the letter's words.
-	v.literal("letter")
+	v.literal("letter"),
+	// A piece's words read as a crisis at generate (#999): no piece was made.
+	// No sessionId, and never the words.
+	v.literal("piece"),
+	// A gift's name or note read as a crisis before payment (#1026): it
+	// wasn't signed. No sessionId, and never the words.
+	v.literal("gift")
 );
 
 export const actionTakenValidator = v.union(
@@ -558,9 +564,11 @@ export const preferencesDocValidator = v.object({
 		dailyQuote: v.optional(dailyQuoteSettingValidator),
 		enabled: v.boolean(),
 		gentleReturn: v.boolean(),
+		gifts: v.optional(v.boolean()),
 		letters: v.optional(v.boolean()),
 		milestone: v.boolean(),
 		patternNudge: v.boolean(),
+		pieces: v.optional(v.boolean()),
 		quietWindow: v.optional(
 			v.object({
 				dontReachAfter: v.number(),

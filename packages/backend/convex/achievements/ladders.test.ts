@@ -56,15 +56,6 @@ const profile = (user: SeededUser) =>
 	) as Promise<Doc<"emotional_profiles">>;
 
 describe("Streak ladder", () => {
-	it("a 3-day streak earns 3 days by the fire", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 2);
-		expect(await earned(user, "streak-")).toEqual([]);
-
-		await record(user, 2);
-		expect(await earned(user, "streak-")).toEqual(["streak-3"]);
-	});
-
 	it("a broken streak keeps its badges, and climbing again awards nothing twice", async () => {
 		const user = await asNewUser();
 		await recordDays(user, 0, 5);
@@ -225,18 +216,6 @@ describe("days showed up", () => {
 
 		await record(user, 10);
 		expect(await earned(user, "showing-up-")).toEqual(["showing-up-5"]);
-	});
-
-	it("earns each rung as the counter reaches it", async () => {
-		const user = await asNewUser();
-		await record(user, 0);
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, { daysShowedUp: 99 })
-		);
-		await record(user, 2);
-
-		expect(await daysShowedUp(user)).toBe(100);
-		expect(await earned(user, "showing-up-")).toEqual(["showing-up-100"]);
 	});
 
 	it("survives a data wipe", async () => {

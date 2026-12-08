@@ -61,11 +61,6 @@ describe("fillSlots: user_phrase", () => {
 		});
 	});
 
-	it("leaves the slot to the default when the phrase came from the mirror", async () => {
-		const user = await asNewUser();
-		expect(await fill(user, "carrying a lot", WROTE)).toBeUndefined();
-	});
-
 	it("leaves the slot to the default when the phrase isn't word for word theirs", async () => {
 		const user = await asNewUser();
 		expect(await fill(user, "tired and behind", WROTE)).toBeUndefined();

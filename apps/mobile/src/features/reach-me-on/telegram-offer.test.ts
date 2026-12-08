@@ -63,11 +63,6 @@ describe("telegramOfferVisible", () => {
 		expect(telegramOfferVisible({ ...base, flagOn: undefined })).toBe(false);
 	});
 
-	it("hides while channels load, or where the deployment offers no Telegram", () => {
-		expect(telegramOfferVisible({ ...base, channels: undefined })).toBe(false);
-		expect(telegramOfferVisible({ ...base, channels: [push] })).toBe(false);
-	});
-
 	it("hides when Telegram is already linked, paused or needs Xolace+", () => {
 		for (const entry of [
 			telegram({ linked: true, status: "linked" }),

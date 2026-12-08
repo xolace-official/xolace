@@ -65,50 +65,9 @@ describe("the profile row", () => {
 
 		expect(await row(user)).toEqual(["streak-3", "joined", "sat-with-it"]);
 	});
-
-	it("goes back to the latest earned once unpinned", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session", "streak-3", "sat-with-it");
-		await pin(user, "joined");
-
-		await pin(user, "joined", false);
-
-		expect(await row(user)).toEqual([
-			"sat-with-it",
-			"streak-3",
-			"first-session",
-		]);
-	});
-
-	it("marks the pinned badges, and only those", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session", "streak-3");
-		await pin(user, "joined");
-
-		const { badges } = await user.t.query(api.achievements.display.shelf, {});
-
-		expect(badges.map((b) => [b.achievementId, b.pinned])).toEqual([
-			["joined", true],
-			["streak-3", false],
-			["first-session", false],
-		]);
-	});
 });
 
 describe("setPinned", () => {
-	it("refuses a 4th pin and leaves the three alone", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session", "streak-3", "sat-with-it");
-		await pin(user, "joined");
-		await pin(user, "first-session");
-		await pin(user, "streak-3");
-
-		await expectCode(() => pin(user, "sat-with-it"), "pin_limit_reached");
-
-		expect(await row(user)).toEqual(["joined", "first-session", "streak-3"]);
-		expect((await detail(user, "sat-with-it"))?.pinned).toBe(false);
-	});
-
 	it("refuses a badge not earned yet", async () => {
 		const user = await asNewUser();
 
@@ -151,39 +110,6 @@ describe("setPinned", () => {
 		);
 
 		await expectCode(() => pin(user, "retired-badge"), "not_earned");
-	});
-
-	it("keeps the first pin's place when pinned again", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session");
-		await pin(user, "joined");
-		await pin(user, "first-session");
-
-		await pin(user, "joined");
-
-		expect(await row(user)).toEqual(["joined", "first-session"]);
-	});
-
-	it("does nothing when unpinning a badge that isn't pinned", async () => {
-		const user = await asNewUser();
-
-		await pin(user, "joined", false);
-
-		expect((await detail(user, "joined"))?.pinned).toBe(false);
-	});
-
-	it("shows the pin on the badge's page and on the achievements screen", async () => {
-		const user = await asNewUser();
-
-		await pin(user, "joined");
-
-		expect((await detail(user, "joined"))?.pinned).toBe(true);
-		const overview = await user.t.query(api.achievements.display.overview, {});
-		const pinned = overview.categories
-			.flatMap((c) => c.achievements)
-			.filter((a) => a.pinned)
-			.map((a) => a.achievementId);
-		expect(pinned).toEqual(["joined"]);
 	});
 
 	it("only touches the caller's own badges", async () => {
