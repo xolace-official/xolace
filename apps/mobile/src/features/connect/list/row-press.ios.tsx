@@ -4,7 +4,7 @@ import { useWindowDimensions, View } from "react-native";
 import { PressScale } from "@/components/shared/press-scale";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { COPY } from "../copy";
-import { ROW } from "./chat-row";
+import { ROW, ROW_PRESS_DELAY_MS } from "./chat-row";
 import type { PairRowView } from "./chats-model";
 import { type RowActions, rowA11yActions } from "./row-actions";
 
@@ -68,6 +68,7 @@ export function RowPress({
 								className={ROW}
 								onPress={() => actions.open(row)}
 								style={{ width }}
+								unstable_pressDelay={ROW_PRESS_DELAY_MS}
 								{...rowA11yActions(row, actions, A11Y_LABELS)}
 							>
 								{children}
