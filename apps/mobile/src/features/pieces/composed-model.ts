@@ -1,5 +1,6 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionArgs } from "convex/server";
+import type { Drafted } from "./draft-model";
 import { lyricsToSend, type PlanSections, type Words } from "./words-model";
 
 /** What generate's `composed` says (#1011): flags only, never words. */
@@ -40,6 +41,18 @@ export function afterDraft(
 	return what === "lyrics"
 		? { ...p, lyrics: text.trim(), lyricsDrafted: true }
 		: { ...p, description: text.trim() };
+}
+
+/** Draft for me filled its field, and the description with lyrics drafted from none. */
+export function afterDrafted(
+	p: Provenance,
+	what: "description" | "lyrics",
+	drafted: Drafted
+): Provenance {
+	const filled = afterDraft(p, what, drafted.text);
+	return drafted.description === undefined
+		? filled
+		: afterDraft(filled, "description", drafted.description);
 }
 
 /** The Sections sheet drafted a plan (#1001). */

@@ -113,16 +113,6 @@ export const planLines = (plan: PlanSections): string =>
 		.filter(Boolean)
 		.join("\n\n");
 
-/**
- * What Draft for me drafts (#1000): lyrics, once Lyrics is on and there's
- * a description to write them for, and no plan holding the lines (#1001);
- * the description otherwise.
- */
-export const draftTarget = (words: Words): "description" | "lyrics" =>
-	words.lyricsOn && !words.sections && words.description.trim()
-		? "lyrics"
-		: "description";
-
 const samePlan = (a: PlanSections | null, b: PlanSections | undefined) =>
 	JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

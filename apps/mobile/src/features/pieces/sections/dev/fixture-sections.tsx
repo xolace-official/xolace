@@ -1,26 +1,29 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { Reach } from "@/lib/connection/connection-model";
-import type { PlanSections } from "../../words-model";
+import { NO_WORDS, type PlanSections } from "../../words-model";
 import { type Sections, SectionsProvider } from "../sections-data";
 import {
 	addPart,
+	lyricsChoices,
 	type SheetPlan,
 	sheetProblem,
 	toSheet,
 } from "../sections-model";
 import { NO_HINT, type ToldStyles } from "../style-model";
-import { PLAN_INSTRUMENTAL, PLAN_SUNG } from "./fixtures";
+import { PLAN_INSTRUMENTAL, PLAN_NEW_LINES, PLAN_SUNG } from "./fixtures";
 
 const ignore = () => undefined;
 
 /**
  * The Sections sheet on fixtures: the edits act on the fixture, Draft
- * drafts the fixture plan, and nothing reaches the backend or the composer.
+ * drafts the fixture plan (new lines for "Write new lyrics"), and nothing
+ * reaches the backend or the composer. `lyrics` is the composer's.
  */
 export function FixtureSections({
 	plan = null,
 	sung = true,
 	description,
+	lyrics = "",
 	notice = null,
 	drafting = false,
 	reach = "reachable",
@@ -29,6 +32,7 @@ export function FixtureSections({
 	plan?: PlanSections | null;
 	sung?: boolean;
 	description: string;
+	lyrics?: string;
 	notice?: string | null;
 	drafting?: boolean;
 	reach?: Reach;
@@ -38,6 +42,7 @@ export function FixtureSections({
 		plan ? toSheet(plan) : null
 	);
 	const [added, setAdded] = useState(0);
+	const drafts = useRef(0);
 	const [hint, setHint] = useState(NO_HINT);
 	const [told, setTold] = useState<ToldStyles>(new Map());
 	const actions: Sections["actions"] = {
@@ -49,8 +54,11 @@ export function FixtureSections({
 		close: ignore,
 		closeCare: ignore,
 		closeHint: () => setHint((h) => ({ ...h, open: false })),
-		draft: () => {
-			setSheet(toSheet(sung ? PLAN_SUNG : PLAN_INSTRUMENTAL));
+		draft: (choice) => {
+			const plan = choice === "new" ? PLAN_NEW_LINES : PLAN_SUNG;
+			// New keys, as a real draft's: the cards take the new lines.
+			drafts.current += 1;
+			setSheet(toSheet(sung ? plan : PLAN_INSTRUMENTAL, drafts.current));
 			return Promise.resolve();
 		},
 		edit: (change) => setSheet((s) => s && change(s)),
@@ -69,6 +77,11 @@ export function FixtureSections({
 					drafting,
 					hint,
 					lengthS: sung ? 120 : 60,
+					lyricsChoices: lyricsChoices(sheet, {
+						...NO_WORDS,
+						lyrics,
+						lyricsOn: sung,
+					}),
 					notice: (sheet && sheetProblem(sheet, sung)) ?? notice,
 					reach,
 					sheet,

@@ -13,7 +13,9 @@ import type { Sections } from "./sections-data";
 import {
 	addPart,
 	fromSheet,
-	linesToKeep,
+	type LyricsChoice,
+	lyricsChoices,
+	lyricsForDraft,
 	type SheetPlan,
 	sheetProblem,
 	toSheet,
@@ -57,7 +59,7 @@ export function useSections(): Sections {
 	const sung = words.lyricsOn;
 	const description = words.description.trim();
 
-	const draft = async () => {
+	const draft = async (choice?: LyricsChoice) => {
 		if (reach !== "reachable") {
 			return;
 		}
@@ -68,8 +70,9 @@ export function useSections(): Sections {
 			const result = await draftSections({
 				description,
 				lengthS: words.lengthS,
-				// The maker's lines, laid in as written: Draft again keeps them.
-				lyrics: linesToKeep(sheet, words),
+				// The lines written, laid in as they are, unless the maker asked
+				// for new ones: Draft again keeps them by default.
+				lyrics: lyricsForDraft(sheet, words, choice),
 				sung,
 			});
 			if (result.outcome === "drafted") {
@@ -168,6 +171,7 @@ export function useSections(): Sections {
 			drafting,
 			hint,
 			lengthS: words.lengthS,
+			lyricsChoices: lyricsChoices(sheet, words),
 			notice: problem ?? line,
 			reach,
 			sheet,

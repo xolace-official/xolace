@@ -3,6 +3,7 @@ import { ComposerScreen } from "../../composer-screen";
 import { PIECES_COPY as C } from "../../copy";
 import { FixturePieces } from "../../dev/fixture-pieces";
 import { MADE } from "../../dev/fixtures";
+import { planLines } from "../../words-model";
 import { SectionsSheet } from "../sections-sheet";
 import { FixtureSections } from "./fixture-sections";
 import {
@@ -25,6 +26,19 @@ export const devStates: readonly DevState[] = [
 			</FixtureSections>
 		),
 		title: "Sections: nothing drafted yet",
+	},
+	{
+		id: "sections-keep-lyrics",
+		options: SHEET,
+		Screen: () => (
+			<FixtureSections
+				description={SUNG_DESCRIPTION}
+				lyrics={planLines(PLAN_SUNG)}
+			>
+				<SectionsSheet />
+			</FixtureSections>
+		),
+		title: "Sections: lyrics written, keep them or write new ones",
 	},
 	{
 		id: "sections-offline",
@@ -68,7 +82,8 @@ export const devStates: readonly DevState[] = [
 				<SectionsSheet />
 			</FixtureSections>
 		),
-		title: "Sections: a sung plan",
+		title:
+			"Sections: a sung plan; Draft again keeps its lines or writes new ones",
 	},
 	{
 		id: "sections-long",

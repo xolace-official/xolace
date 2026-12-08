@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, use } from "react";
 import type { Reach } from "@/lib/connection/connection-model";
-import type { SheetPlan } from "./sections-model";
+import type { LyricsChoice, SheetPlan } from "./sections-model";
 import type { StyleHintState, ToldStyles } from "./style-model";
 import { useSections } from "./use-sections";
 
@@ -14,6 +14,11 @@ export type Sections = {
 		/** Lyrics are on: the parts carry lines. */
 		sung: boolean;
 		drafting: boolean;
+		/**
+		 * With lines written, the draft buttons' menu: keep them or write new
+		 * ones; empty, and one tap drafts (`lyricsChoices`).
+		 */
+		lyricsChoices: readonly LyricsChoice[];
 		/** Drafting needs Xolace; editing the plan doesn't (#1009). */
 		reach: Reach;
 		/** Why a draft didn't come, or why ✓ can't keep the plan yet. */
@@ -26,8 +31,12 @@ export type Sections = {
 		told: ToldStyles;
 	};
 	actions: {
-		/** Drafts the parts from the description; free, nothing kept until generate. */
-		draft: () => Promise<void>;
+		/**
+		 * Drafts the parts from the description; free, nothing kept until
+		 * generate. Lines written go in as they are, unless `choice` is "new":
+		 * then the sung parts get fresh lines.
+		 */
+		draft: (choice?: LyricsChoice) => Promise<void>;
 		edit: (change: (sheet: SheetPlan) => SheetPlan) => void;
 		/** Adds a part at the end, up to eight. */
 		addPart: () => void;

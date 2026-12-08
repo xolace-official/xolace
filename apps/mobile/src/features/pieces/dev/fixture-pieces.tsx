@@ -18,7 +18,8 @@ const ignore = () => undefined;
  * plays. The composer's words still type, a failed or refused card's ✕
  * and words act on the fixture (#998, #999), a ready card's ⋯ menu renames,
  * deletes (no asking) and makes again on it (#1007), and "Not right now"
- * closes the care sheet.
+ * closes the care sheet. Draft for me, or a pick from its menu, drafts
+ * nothing.
  */
 export function FixturePieces({
 	pieces,
@@ -30,6 +31,7 @@ export function FixturePieces({
 	lyrics,
 	sections = null,
 	drafting = false,
+	draftingLyrics = false,
 	paused = false,
 	reach = "reachable",
 	children,
@@ -46,6 +48,8 @@ export function FixturePieces({
 	sections?: PlanSections | null;
 	/** Draft for me on its way (#1000). */
 	drafting?: boolean;
+	/** What's on its way is lyrics. */
+	draftingLyrics?: boolean;
 	paused?: boolean;
 	/** Offline or Xolace out of reach (#1009). */
 	reach?: Reach;
@@ -95,6 +99,7 @@ export function FixturePieces({
 					canLoadMore: false,
 					care,
 					drafting,
+					draftingLyrics,
 					loadingMore: false,
 					notice,
 					paused,
