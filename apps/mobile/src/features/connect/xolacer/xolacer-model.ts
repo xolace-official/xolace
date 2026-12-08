@@ -100,6 +100,14 @@ function noteOf(p: Profile, now: number): ProfileView["note"] {
 	return null;
 }
 
+function rateViewOf(p: Profile): ProfileView["rate"] {
+	const rate = rateCtaState(p);
+	if (rate === "rated" && p.myRating !== undefined) {
+		return { kind: "rated", stars: p.myRating };
+	}
+	return rate === "prompt" ? { kind: "prompt" } : { kind: "hidden" };
+}
+
 export function profileView(
 	p: Profile,
 	now: number,
@@ -114,19 +122,13 @@ export function profileView(
 		p.rating === undefined
 			? PROFILE.newXolacer
 			: PROFILE.ratingA11y(p.rating, p.ratingCount);
-	const rate = rateCtaState(p);
 	return {
 		cta: ctaOf(p, now),
 		name: p.displayName,
 		nameA11y: p.present ? PROFILE.nameHereNow(p.displayName) : p.displayName,
 		note: noteOf(p, now),
 		quote: p.bio,
-		rate:
-			rate === "rated" && p.myRating !== undefined
-				? { kind: "rated", stars: p.myRating }
-				: rate === "prompt"
-					? { kind: "prompt" }
-					: { kind: "hidden" },
+		rate: rateViewOf(p),
 		ratedA11y: `${ratingSpoken}, ${presence}`,
 		ratedLine: `${rating} · ${presence}`,
 		sinceLine: PROFILE.since(monthYear(p.xolacerSince, now, locale)),

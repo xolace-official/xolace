@@ -303,7 +303,10 @@ export function coinAt(e: Eng, g: Geo) {
 	let scale = rm
 		? 1
 		: GROW.from + (1 - GROW.from) * fs(a / 1000, GROW.w, GROW.z);
-	const op = rm ? clamp(a / REDUCED_FADE_MS) : a < 0 ? 0 : 1;
+	let op = a < 0 ? 0 : 1;
+	if (rm) {
+		op = clamp(a / REDUCED_FADE_MS);
+	}
 	const spin = (rm ? 0 : TAU * fs(a / 1000, TURN.w, TURN.z)) + e.spin;
 	let tiltX = 0;
 	let tiltY = 0;
