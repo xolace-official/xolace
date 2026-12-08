@@ -40,6 +40,7 @@ export const IDLE_PLAYBACK: PlaybackReturn<never> = {
 let current: NowPlayingPiece | null = null;
 let playback: PiecePlayback | null = null;
 let attempt = 0;
+let resume: { pieceId: Id<"pieces">; at: number; play: boolean } | null = null;
 const listeners = new Set<() => void>();
 const emit = () => {
 	for (const l of listeners) {
@@ -68,13 +69,37 @@ export function setPiece(next: NowPlayingPiece): boolean {
 	}
 	if (!same) {
 		playback = null;
+		resume = null;
 	}
 	current = { pieceId: next.pieceId, ...(stepId && { stepId }) };
 	emit();
 	return !same;
 }
 
+/**
+ * Puts a piece back after Hold to hear borrowed the sound: its host loads it
+ * again at `at`, playing only if it was (`takePieceResume`).
+ */
+export function restorePiece(
+	piece: NowPlayingPiece,
+	at: number,
+	play: boolean
+) {
+	setPiece(piece);
+	resume = { at: Math.max(0, at), pieceId: piece.pieceId, play };
+}
+
+/** Where a restored piece picks up, once; null for a piece opened to play. */
+export function takePieceResume(pieceId: Id<"pieces">) {
+	const back = resume?.pieceId === pieceId ? resume : null;
+	if (back) {
+		resume = null;
+	}
+	return back && { at: back.at, play: back.play };
+}
+
 export function clearNowPlayingPiece() {
+	resume = null;
 	if (!(current || playback)) {
 		return;
 	}

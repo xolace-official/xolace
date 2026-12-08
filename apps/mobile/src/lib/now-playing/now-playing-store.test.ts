@@ -1,3 +1,4 @@
+import type { Id } from "@xolace/backend/dataModel";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type BoundTrack,
@@ -5,10 +6,18 @@ import {
 	consumePlayOnLoad,
 	endPreview,
 	nowPlaying,
+	playPiece,
 	publishPlayback,
 	setNowPlaying,
 	startPreview,
 } from "@/lib/now-playing/now-playing-store";
+import {
+	clearNowPlayingPiece,
+	nowPlayingPiece,
+	type PiecePlayback,
+	publishPiecePlayback,
+	takePieceResume,
+} from "@/lib/now-playing/piece-now-playing";
 import {
 	pickSleep,
 	setSleepTimer,
@@ -118,5 +127,27 @@ describe("Hold to hear, through the now-playing track", () => {
 		setNowPlaying({ from: "topic", slug: RAIN }, { play: true });
 		endPreview();
 		expect(nowPlaying()).toEqual({ from: "topic", slug: RAIN });
+	});
+
+	it("puts a piece back where it was, its sleep timer still running", () => {
+		const piece = { pieceId: "k17morning" as Id<"pieces"> };
+		clearNowPlayingPiece();
+		playPiece(piece);
+		setSleepTimer(pickSleep(30));
+		const was = minted(PLACE, true);
+		publishPlayback(null);
+		publishPiecePlayback(was as unknown as PiecePlayback);
+
+		expect(startPreview(HELD)).toBe(true);
+		expect(was.toggle).toHaveBeenCalledOnce();
+		expect(nowPlayingPiece()).toBeNull();
+		endPreview();
+
+		expect(nowPlaying()).toBeNull();
+		expect(nowPlayingPiece()).toEqual(piece);
+		expect(takePieceResume(piece.pieceId)).toEqual({ at: PLACE, play: true });
+		expect(takePieceResume(piece.pieceId)).toBeNull();
+		expect(sleepTimer()).toEqual(pickSleep(30));
+		clearNowPlayingPiece();
 	});
 });

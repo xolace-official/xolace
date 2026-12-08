@@ -10,6 +10,7 @@ import {
 	clearNowPlayingPiece,
 	piecePlayback,
 	publishPiecePlayback,
+	takePieceResume,
 } from "@/lib/now-playing/piece-now-playing";
 import { sleepGain, useSleepTimerState } from "@/lib/now-playing/sleep-timer";
 import { listenOf, trackFinished, trackPlayed } from "@/lib/piece-analytics";
@@ -67,13 +68,35 @@ export function usePieceSound(
 		}
 	}, [piece]);
 
+	// A piece put back after Hold to hear picks up where it was, playing only
+	// if it was; any other opening plays from the top.
 	const startedFor = useRef<number | null>(null);
+	const resume = useRef<{ at: number; play: boolean } | null>(null);
 	useEffect(() => {
-		if (p.track && startedFor.current !== attempt) {
-			startedFor.current = attempt;
+		if (!p.track || startedFor.current === attempt) {
+			return;
+		}
+		startedFor.current = attempt;
+		resume.current = takePieceResume(pieceId);
+		if (!resume.current) {
 			p.toggle();
 		}
-	}, [p.track, p.toggle, attempt]);
+	}, [p.track, p.toggle, attempt, pieceId]);
+	useEffect(() => {
+		const back = resume.current;
+		if (!(back && p.isLoaded)) {
+			return;
+		}
+		resume.current = null;
+		p.seekTo(back.at)
+			.then(() => {
+				if (back.play) {
+					piecePlayback().toggle();
+				}
+			})
+			.catch((e: unknown) => console.error("[piece player] resume failed:", e));
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the restored sound loads
+	}, [p.isLoaded]);
 }
 
 /**

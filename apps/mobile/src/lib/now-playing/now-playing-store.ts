@@ -10,6 +10,8 @@ import {
 	IDLE_PLAYBACK,
 	type NowPlayingPiece,
 	nowPlayingPiece,
+	piecePlayback,
+	restorePiece,
 	setPiece,
 	usePieceLoaded,
 } from "@/lib/now-playing/piece-now-playing";
@@ -53,6 +55,8 @@ type Return = {
 	at: number;
 	playing: boolean;
 	played: boolean;
+	/** The piece that played instead of a track, if one did. */
+	piece: NowPlayingPiece | null;
 };
 let preview: Return | null = null;
 let attempt = 0;
@@ -177,14 +181,17 @@ export function startPreview(slug: string): boolean {
 		return false;
 	}
 	if (!(preview && current?.preview)) {
+		const piece = nowPlayingPiece();
+		const was = piece ? piecePlayback() : playback;
 		preview = {
-			at: playback?.currentTime ?? 0,
+			at: was && !was.didJustFinish ? was.currentTime : 0,
+			piece,
 			played,
-			playing: !!playback?.isPlaying,
+			playing: !!was?.isPlaying,
 			track: current,
 		};
-		if (playback?.isPlaying) {
-			playback.toggle();
+		if (was?.isPlaying) {
+			was.toggle();
 		}
 	}
 	setNowPlaying({ preview: true, slug }, { play: true });
@@ -195,6 +202,12 @@ export function endPreview() {
 	const back = preview;
 	preview = null;
 	if (!(back && current?.preview)) {
+		return;
+	}
+	if (back.piece) {
+		// Back to the piece, its sleep timer still running.
+		dropTrack();
+		restorePiece(back.piece, back.at, back.playing);
 		return;
 	}
 	if (!back.track) {
