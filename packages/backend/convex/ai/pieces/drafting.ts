@@ -25,6 +25,7 @@ import {
 	parseDraft,
 	parseLyricsWithDescription,
 } from "./draft";
+import { pickDraftStart } from "./starts";
 
 export type { KindlingAsk } from "./draft";
 
@@ -86,12 +87,15 @@ async function draft<T>(
 	);
 }
 
-/** A description of the music, from the maker's (or from nothing). */
+/**
+ * A description of the music, from the maker's (or from nothing, built on
+ * a starting point picked at random, so first drafts vary).
+ */
 export function draftDescription(ask: {
 	description: string;
 }): Promise<string | null> {
 	return draft(
-		buildDescriptionDraftPrompt(ask),
+		buildDescriptionDraftPrompt({ ...ask, start: pickDraftStart() }),
 		DESCRIPTION_MAX_TOKENS,
 		(raw) => parseDraft(raw, PIECE_DESCRIPTION_MAX_CHARS)
 	);
@@ -119,14 +123,15 @@ export function draftLyrics(ask: {
 
 /**
  * A description of the music and lyrics for it, in one call, for a maker
- * with Lyrics on who hasn't described the music yet; around their lines.
+ * with Lyrics on who hasn't described the music yet; around their lines,
+ * from a starting point picked at random.
  */
 export function draftLyricsWithDescription(ask: {
 	lengthS: number;
 	lyrics?: string;
 }): Promise<{ description: string; lyrics: string } | null> {
 	return draft(
-		buildLyricsWithDescriptionDraftPrompt(ask),
+		buildLyricsWithDescriptionDraftPrompt({ ...ask, start: pickDraftStart() }),
 		LYRICS_WITH_DESCRIPTION_MAX_TOKENS,
 		(raw) =>
 			parseLyricsWithDescription(raw, {

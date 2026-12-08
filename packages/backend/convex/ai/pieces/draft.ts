@@ -10,7 +10,7 @@
  */
 
 // Changing a prompt or the model? Bump this.
-export const PIECE_DRAFT_VERSION = "piece-draft-v3-haiku-5.5";
+export const PIECE_DRAFT_VERSION = "piece-draft-v4-haiku-5.5";
 
 /** Kept here, beside its version, so a pieces change doesn't touch `providers/anthropic.ts`. */
 export const PIECE_DRAFT_MODEL = "claude-haiku-5-5";
@@ -46,13 +46,23 @@ const MUSIC_BRIEF =
 const lyricsBrief = (lengthS: number) =>
 	`original lyrics that fit the music: about ${Math.round(lengthS / SECONDS_PER_LINE)} lines, short enough to sing, in stanzas separated by a blank line. No section labels, titles or notes, only the words to be sung. If they wrote lines, keep them exactly as written, in their place, and write the rest around them. Speak from their side, plainly and warmly; leave room for hope without forcing it.`;
 
-/** A description of the music, from the maker's description or from nothing. */
+/** How a draft from nothing takes its starting point (`starts.ts`): a direction, not a requirement. */
+const startFrom = (start: string) =>
+	`Start from this, and make it your own: ${start}.`;
+
+/**
+ * A description of the music, from the maker's description or from
+ * nothing. From nothing, it builds on `start` (`starts.ts`), so first
+ * drafts don't all sound alike; a description they wrote ignores it.
+ */
 export function buildDescriptionDraftPrompt(ask: {
 	description: string;
+	start: string;
 }): Prompt {
+	const startLine = ask.description.trim() ? "" : ` ${startFrom(ask.start)}`;
 	const system = `You help someone on Xolace, a mental health app, describe a short piece of music that Xolace will make just for them. You'll get their description so far, between <description> and </description>; it may be empty.
 
-Write ${MUSIC_BRIEF}. If they wrote something, keep what they asked for and their intent, and make it clearer and more vivid. If it's empty, write a calm, gently hopeful one. Describe only the music, never the person.
+Write ${MUSIC_BRIEF}. If they wrote something, keep what they asked for and their intent, and make it clearer and more vivid. If it's empty, write a calm, gently hopeful one.${startLine} Describe only the music, never the person.
 
 ${SHARED_RULES}`;
 	return { system, user: tagged("description", ask.description) };
@@ -154,16 +164,22 @@ ${SHARED_RULES}`;
 
 /**
  * A description and lyrics in one call, for Draft for me with Lyrics on and
- * no description yet: the music is drafted as from nothing, then lyrics
- * for it, sized to the length chosen and keeping any lines the maker wrote.
+ * no description yet: the music is drafted as from nothing, building on
+ * `start` (`starts.ts`), then lyrics for it, sized to the length chosen and
+ * keeping any lines the maker wrote. Their lines shape the music first;
+ * `start` only nudges it.
  */
 export function buildLyricsWithDescriptionDraftPrompt(ask: {
 	lengthS: number;
 	lyrics?: string;
+	start: string;
 }): Prompt {
+	const nudge = ask.lyrics?.trim()
+		? " Their lines come first: let this only nudge the sound."
+		: "";
 	const system = `You help someone on Xolace, a mental health app, with a short song that Xolace will make just for them. They haven't described the music yet. You'll get lines they've already written, between <lyrics> and </lyrics>; it may be empty.
 
-First write ${MUSIC_BRIEF}: a calm, gently hopeful song with a voice, suited to their lines if they wrote any. Describe only the music, never the person.
+First write ${MUSIC_BRIEF}: a calm, gently hopeful song with a voice, suited to their lines if they wrote any. ${startFrom(ask.start)}${nudge} Describe only the music, never the person.
 
 Then write ${lyricsBrief(ask.lengthS)}
 

@@ -81,6 +81,7 @@ import type * as ai_pieces_draft from "../ai/pieces/draft.js";
 import type * as ai_pieces_drafting from "../ai/pieces/drafting.js";
 import type * as ai_pieces_provider from "../ai/pieces/provider.js";
 import type * as ai_pieces_sections from "../ai/pieces/sections.js";
+import type * as ai_pieces_starts from "../ai/pieces/starts.js";
 import type * as ai_process from "../ai/process.js";
 import type * as ai_prompts_accumulatedInput from "../ai/prompts/accumulatedInput.js";
 import type * as ai_prompts_articulator from "../ai/prompts/articulator.js";
@@ -532,6 +533,7 @@ declare const fullApi: ApiFromModules<{
   "ai/pieces/drafting": typeof ai_pieces_drafting;
   "ai/pieces/provider": typeof ai_pieces_provider;
   "ai/pieces/sections": typeof ai_pieces_sections;
+  "ai/pieces/starts": typeof ai_pieces_starts;
   "ai/process": typeof ai_process;
   "ai/prompts/accumulatedInput": typeof ai_prompts_accumulatedInput;
   "ai/prompts/articulator": typeof ai_prompts_articulator;
