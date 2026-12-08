@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Alert } from "react-native";
 import { PressScale } from "@/components/shared/press-scale";
 import { COPY } from "../copy";
-import { ROW } from "./chat-row";
+import { ROW, ROW_PRESS_DELAY_MS } from "./chat-row";
 import type { PairRowView } from "./chats-model";
 import { type RowActions, rowA11yActions } from "./row-actions";
 
@@ -55,6 +55,7 @@ export function RowPress({
 			delayLongPress={HOLD_MS}
 			onLongPress={menu}
 			onPress={() => actions.open(row)}
+			unstable_pressDelay={ROW_PRESS_DELAY_MS}
 			{...rowA11yActions(row, actions, A11Y_LABELS)}
 		>
 			{children}
