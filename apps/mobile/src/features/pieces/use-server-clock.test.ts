@@ -43,10 +43,17 @@ const wait = (ms: number) =>
 const mount = (needed: boolean) =>
 	renderHook((n: boolean) => useServerClock("reachable", n), needed);
 
-// In this order: the offset, once told, is kept for the run.
+/** Clears the offset kept at module level, as coming to the front does. */
+const forgetOffset = () => {
+	const hook = mount(false);
+	toFront();
+	hook.unmount();
+};
+
 describe("useServerClock", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+		forgetOffset();
 		clock.mockReset();
 	});
 	afterEach(() => {
@@ -100,7 +107,9 @@ describe("useServerClock", () => {
 
 	it("forgets the offset when the app comes back to the front, and asks again", async () => {
 		const TWO_MIN = 120_000;
+		clock.mockImplementation(async () => Date.now() + TWO_MIN);
 		const hook = mount(true);
+		await wait(0);
 		expect(hook.result()).toBe(TWO_MIN);
 		clock.mockClear();
 
