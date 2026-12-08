@@ -7,7 +7,12 @@ type PackSdk = {
 	purchasePackage: (pkg: PurchasesPackage) => Promise<unknown>;
 };
 
-export type PackPurchaseResult = "bought" | "cancelled" | "failed";
+/**
+ * `pending`: the store took the purchase and hasn't charged yet (iOS Ask to
+ * Buy, a Play pending payment). It can still complete, so it is never a
+ * failure: buying again would charge twice.
+ */
+export type PackPurchaseResult = "bought" | "pending" | "cancelled" | "failed";
 
 /**
  * Where a pack was sold from, when the purchase events should say (#1011):
@@ -21,6 +26,15 @@ const cancelled = (error: unknown) =>
 	error !== null &&
 	"userCancelled" in error &&
 	error.userCancelled === true;
+
+/** `PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR`; the enum itself loads the native module. */
+const PAYMENT_PENDING = "20";
+
+const pending = (error: unknown) =>
+	typeof error === "object" &&
+	error !== null &&
+	"code" in error &&
+	String(error.code) === PAYMENT_PENDING;
 
 /**
  * Buys a credit pack as `appUserId`, the signed-in user's profile id (#968),
@@ -43,6 +57,9 @@ export async function purchasePack(
 	} catch (error) {
 		if (cancelled(error)) {
 			return "cancelled";
+		}
+		if (pending(error)) {
+			return "pending";
 		}
 		console.error("[RevenueCat] pack purchase failed:", error);
 		return "failed";

@@ -273,3 +273,66 @@ export async function revokePromotionalEntitlement(
 		throw new StoreUnavailable(`RevenueCat answered ${res.status} to a revoke`);
 	}
 }
+
+/** RevenueCat ignores a grant ending within this of one it already gave. */
+const SAME_GRANT_MS = 2 * 60 * 60 * 1000;
+
+/** Whether a listed subscription is a promotional grant of `entitlementId` ending about `endsAt`. */
+function isGrantEnding(item: unknown, entitlementId: string, endsAt: number) {
+	if (!(isObject(item) && text(item.store).toLowerCase() === "promotional")) {
+		return false;
+	}
+	const entitlements =
+		isObject(item.entitlements) && Array.isArray(item.entitlements.items)
+			? item.entitlements.items
+			: [];
+	return (
+		entitlements.some((e) => isObject(e) && text(e.id) === entitlementId) &&
+		[item.ends_at, item.current_period_ends_at].some(
+			(end) =>
+				typeof end === "number" && Math.abs(end - endsAt) <= SAME_GRANT_MS
+		)
+	);
+}
+
+/**
+ * Whether RevenueCat gave `appUserId` a promotional grant of an entitlement
+ * ending at `endsAt` (within the two hours it treats as the same grant),
+ * running or over: what a grant whose every answer was lost is checked
+ * against. Reads v2's `GET /customers/{id}/subscriptions`, where a grant is
+ * a subscription of store "promotional". False for a customer RevenueCat
+ * doesn't know. Throws `StoreUnavailable` when the keys are unset, the
+ * entitlement isn't found, RevenueCat fails, or the list runs past
+ * `MAX_PAGES` (no answer, rather than a wrong "no").
+ *
+ * Needs a v2 secret key with `customer_information:subscriptions:read` and
+ * `project_configuration:entitlements:read`.
+ */
+export async function wasPromotionalEntitlementGranted(
+	appUserId: string,
+	lookupKey: string,
+	endsAt: number
+): Promise<boolean> {
+	const { base, key } = v2Access();
+	const entitlementId = await entitlementIdOf(key, base, lookupKey);
+	let path: string | null =
+		`${base}/customers/${encodeURIComponent(appUserId)}` +
+		`/subscriptions?limit=${PAGE_SIZE}`;
+	for (let page = 0; path && page < MAX_PAGES; page++) {
+		const body = await get(key, path);
+		if (body === null) {
+			return false;
+		}
+		if (!(isObject(body) && Array.isArray(body.items))) {
+			throw new StoreUnavailable("RevenueCat sent an unexpected body");
+		}
+		if (body.items.some((item) => isGrantEnding(item, entitlementId, endsAt))) {
+			return true;
+		}
+		path = typeof body.next_page === "string" ? body.next_page : null;
+	}
+	if (path) {
+		throw new StoreUnavailable("RevenueCat lists too many subscriptions");
+	}
+	return false;
+}

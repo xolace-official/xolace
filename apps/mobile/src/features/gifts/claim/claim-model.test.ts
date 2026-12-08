@@ -97,6 +97,19 @@ describe("claiming a month of Xolace+ (#1028)", () => {
 		});
 	});
 
+	it("can be closed while the month starts, but not while the claim is sent", () => {
+		expect(view(starting).secondary).toEqual({
+			action: "close",
+			label: "Close",
+		});
+		expect(view({ gift: PLUS, step: "claiming" }).secondary).toEqual({
+			action: "close",
+			disabled: true,
+			label: "Not now",
+		});
+		expect(view({ gift: PLUS, step: "found" }).secondary?.disabled).toBe(false);
+	});
+
 	it("is theirs once it has started, and offers to try again if it didn't", () => {
 		expect(plusMonthStep(starting, "starting")).toEqual(starting);
 		expect(plusMonthStep(starting, undefined)).toEqual(starting);

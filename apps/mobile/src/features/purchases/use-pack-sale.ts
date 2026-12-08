@@ -93,7 +93,7 @@ export function usePackSale(surface?: PackSurface): PackSale {
 		const target = targetFor(granted, pack.credits, earlier);
 		dispatch({ packId, type: "buy" });
 		const result = await buyPack(pack.pkg, surface);
-		if (result !== "bought") {
+		if (result === "cancelled" || result === "failed") {
 			dispatch({ type: result });
 			if (result === "failed") {
 				const { status } = PACK_SALE_COPY;
@@ -108,7 +108,8 @@ export function usePackSale(surface?: PackSurface): PackSale {
 			pending.keep(userId, target);
 		}
 		setClaims(0);
-		dispatch({ target, type: "bought" });
+		// Pending (not charged yet) waits the same way, reading "on its way".
+		dispatch({ target, type: result });
 	}
 
 	return {

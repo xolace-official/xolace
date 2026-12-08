@@ -176,6 +176,29 @@ describe("a gift that can't be claimed any more (#1037)", () => {
 			});
 		}
 	});
+
+	it("says so while a month of Xolace+ is held for the claimer it is starting for", async () => {
+		const giver = await aGiver();
+		await aGift(giver, "FFFF-FFFF", {
+			// Whose it is doesn't matter here, only that it is someone's.
+			claimerProfileId: giver.profileId,
+			credits: undefined,
+			kind: "plus_month",
+			plusGrant: {
+				attempts: 1,
+				endsAt: Date.now() + 24 * HOUR_MS,
+				nextTryAt: Date.now(),
+				state: "trying",
+			},
+		});
+
+		const res = await lookup(giver, "FFFF-FFFF");
+
+		expect(await res.json()).toStrictEqual({
+			claimable: false,
+			kind: "plus_month",
+		});
+	});
 });
 
 describe("a giver's account deletion (#1037)", () => {

@@ -13,7 +13,9 @@
  * the last try the gift stays held, still unclaimed, and the claimer's next
  * claim starts a new run for the same month, so RevenueCat ignores it if an
  * earlier try was applied after all. A try that never answered (its action
- * died) is started again by the next claim once it's long overdue.
+ * died) is started again once it's long overdue: by the next claim, or by
+ * the hourly sweep, which stops the run instead when the month has ended or
+ * another gifted month runs.
  *
  * Someone who already has Plus, a gifted month running, or months already
  * waiting saves the month instead (#1029): it's theirs at once ("claimed",
@@ -29,8 +31,10 @@
  * next sweep, keeping its end: RevenueCat may have applied a try whose
  * answer was lost, and the same end makes it ignore the repeat. A queued
  * try that never answered (its action died) is started again by the sweep,
- * with the same end, or waits again keeping it while they have Plus. A month whose end passes while every try fails is
- * over, never granted afresh.
+ * with the same end, or waits again keeping it while they have Plus. A
+ * month whose kept end has passed (they had Plus meanwhile) may have run or
+ * not: RevenueCat is asked whether it gave a grant ending then. If it did,
+ * the month ran; if not, it starts with a fresh end, never discarded.
  *
  * A refunded month (#1031, `refunds.ts`) granted or being granted is
  * revoked; until RevenueCat has revoked it, it counts as running, so no
@@ -46,7 +50,10 @@ import {
 	type QueryCtx,
 	query,
 } from "../_generated/server";
-import { grantPromotionalEntitlement } from "../credits/storePurchases";
+import {
+	grantPromotionalEntitlement,
+	wasPromotionalEntitlementGranted,
+} from "../credits/storePurchases";
 import { requireAuth } from "../lib/auth";
 import { hasPremium, PLUS_ENTITLEMENT_ID } from "../lib/premium";
 import { captureGiftEvent } from "./analytics";
@@ -261,21 +268,48 @@ export async function mustWait(
 	);
 }
 
-/** A month started from the queue whose try never answered: its action died. */
-const isStuck = (gift: Doc<"gifts">, now: number) => {
+/** A month being granted whose try never answered: its action died. */
+const isOverdue = (gift: Doc<"gifts">, now: number) => {
 	const run = runOf(gift);
-	return (
-		gift.status === "claimed" &&
-		run?.state === "trying" &&
-		now > run.nextTryAt + OVERDUE_MS
-	);
+	return run?.state === "trying" && now > run.nextTryAt + OVERDUE_MS;
 };
+
+/** A month started from the queue whose try never answered. */
+const isStuck = (gift: Doc<"gifts">, now: number) =>
+	gift.status === "claimed" && isOverdue(gift, now);
+
+/**
+ * A month held for its claimer whose try never answered: tried again with
+ * the same end, as their next claim would. Stopped instead when that end
+ * has passed or another gifted month runs, so it no longer counts as
+ * running and their next claim decides. Says whether it's being granted.
+ */
+async function retryHeldMonth(
+	ctx: MutationCtx,
+	gift: Doc<"gifts">,
+	run: Run,
+	profileId: Id<"emotional_profiles">,
+	now: number
+): Promise<boolean> {
+	if (
+		run.endsAt > now &&
+		!(await giftedMonthRuns(ctx, profileId, now, gift._id))
+	) {
+		await startPlusMonth(ctx, gift, profileId, now);
+		return true;
+	}
+	await ctx.db.patch("gifts", gift._id, {
+		plusGrant: { ...run, state: "stopped" },
+	});
+	return false;
+}
 
 /**
  * Starts a claimed month's run of tries, ending at `endsAt`. One whose end
- * has passed while every try failed is over instead: RevenueCat may have
- * applied one, and a fresh grant would give a second month. Says whether
- * it started.
+ * has passed while every try failed isn't started here: RevenueCat may have
+ * applied a try, and a fresh grant would then give a second month, so it
+ * waits, first in line, while RevenueCat is asked (`checkEnded`). Says
+ * whether the queue is taken care of: started, or being asked about.
  */
 async function runClaimedMonth(
 	ctx: MutationCtx,
@@ -284,13 +318,18 @@ async function runClaimedMonth(
 	now: number
 ): Promise<boolean> {
 	if (endsAt <= now) {
-		console.error("[gifts] Plus month ended before a grant was confirmed", {
-			giftId: gift._id,
-		});
+		if (!gift.claimerProfileId) {
+			return false;
+		}
 		await ctx.db.patch("gifts", gift._id, {
-			plusGrant: { attempts: 0, endsAt, nextTryAt: now, state: "stopped" },
+			plusGrant: { endsAt, state: "waiting" },
 		});
-		return false;
+		await ctx.scheduler.runAfter(0, internal.gifts.plusMonth.checkEnded, {
+			endsAt,
+			giftId: gift._id,
+			profileId: gift.claimerProfileId,
+		});
+		return true;
 	}
 	await ctx.db.patch("gifts", gift._id, {
 		plusGrant: { attempts: 0, endsAt, nextTryAt: now, state: "trying" },
@@ -371,9 +410,16 @@ export async function startWaitingAfterPlus(
 	// which, so it waits again, first in line, keeping its end. Once Plus
 	// ends it starts again: RevenueCat ignores a repeat of an applied grant,
 	// and an end already passed means it ran. Never alongside a subscription.
+	let stopped = 0;
 	for (const gift of trying) {
 		const run = runOf(gift);
-		if (!(run && isStuck(gift, now))) {
+		if (!(run && isOverdue(gift, now))) {
+			continue;
+		}
+		if (gift.status !== "claimed") {
+			if (!(await retryHeldMonth(ctx, gift, run, profile._id, now))) {
+				stopped += 1;
+			}
 			continue;
 		}
 		if (plusNow) {
@@ -389,7 +435,7 @@ export async function startWaitingAfterPlus(
 		return;
 	}
 	const running =
-		trying.length > 0 ||
+		trying.length > stopped ||
 		(await monthsIn(ctx, profile._id, "granted", now + ENDING_MS).first()) !==
 			null ||
 		(await isRevoking(ctx, profile._id, now));
@@ -476,7 +522,7 @@ async function retryDeadRevokes(
 const SWEEP_PAGE = 100;
 
 /**
- * Every claimer with a month waiting, a queued try that never answered, or
+ * Every claimer with a month waiting, a try that never answered, or
  * a refunded month's revoke gone quiet gets one look
  * (`startWaitingAfterPlus`): the hourly cron's backstop for Plus that ran
  * out with no hook (#1029), and for a grant or revoke whose action died.
@@ -499,7 +545,7 @@ export const sweepWaiting = internalMutation({
 		const now = Date.now();
 		const needsLook = (gift: Doc<"gifts">) => {
 			if (state === "trying") {
-				return isStuck(gift, now);
+				return isOverdue(gift, now);
 			}
 			return state === "revoking" ? isDeadRevoke(gift, now) : isWaiting(gift);
 		};
@@ -682,6 +728,83 @@ export const failed = internalMutation({
 			await ctx.scheduler.runAfter(wait, internal.gifts.plusMonth.grant, {
 				giftId,
 			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * Asks RevenueCat whether a waiting month whose kept end has passed was
+ * granted after all (a try applied, its answer lost). No answer leaves it
+ * waiting: the next sweep asks again.
+ */
+export const checkEnded = internalAction({
+	args: {
+		endsAt: v.number(),
+		giftId: v.id("gifts"),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { endsAt, giftId, profileId }) => {
+		let ran: boolean;
+		try {
+			ran = await wasPromotionalEntitlementGranted(
+				profileId,
+				PLUS_ENTITLEMENT_ID,
+				endsAt
+			);
+		} catch (error) {
+			console.error("[gifts] Plus month check failed", error);
+			return null;
+		}
+		await ctx.runMutation(internal.gifts.plusMonth.endedChecked, {
+			endsAt,
+			giftId,
+			ran,
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * RevenueCat's answer for a waiting month whose kept end has passed. It
+ * ran: granted, as history. It never ran: it drops that end and starts
+ * afresh, first in line, once nothing else runs. Then the queue moves on.
+ * Once, however often it's called: a month no longer waiting with that end
+ * is left alone.
+ */
+export const endedChecked = internalMutation({
+	args: { endsAt: v.number(), giftId: v.id("gifts"), ran: v.boolean() },
+	handler: async (ctx, { endsAt, giftId, ran }) => {
+		const gift = await ctx.db.get("gifts", giftId);
+		if (
+			!(
+				gift?.claimerProfileId &&
+				isWaiting(gift) &&
+				gift.plusGrant?.endsAt === endsAt
+			)
+		) {
+			return null;
+		}
+		const now = Date.now();
+		if (ran) {
+			await ctx.db.patch("gifts", giftId, {
+				plusGrant: { attempts: 0, endsAt, nextTryAt: now, state: "granted" },
+			});
+		} else {
+			console.warn(
+				"[gifts] Plus month never granted by its kept end: starting afresh",
+				{ endsAt, giftId }
+			);
+			await ctx.db.patch("gifts", giftId, { plusGrant: { state: "waiting" } });
+		}
+		const profile = await ctx.db.get(
+			"emotional_profiles",
+			gift.claimerProfileId
+		);
+		if (profile) {
+			await startWaitingAfterPlus(ctx, profile, now);
 		}
 		return null;
 	},

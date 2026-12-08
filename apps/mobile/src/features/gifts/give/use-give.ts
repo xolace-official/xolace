@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import { useAction, useQuery } from "convex/react";
 import * as Clipboard from "expo-clipboard";
@@ -27,6 +28,13 @@ import {
 	offersView,
 	statusLine,
 } from "./give-model";
+import {
+	dropPendingSignature,
+	keepPendingSignature,
+	pendingSignatureOf,
+	setGiving,
+} from "./sign/pending-signature";
+import { resumed } from "./sign/pending-signature-model";
 import { useSignature } from "./sign/use-signature";
 
 const C = GIFTS_COPY.give;
@@ -40,14 +48,20 @@ const formatDay = (ms: number) => DAY.format(ms);
  * silent, since the next one or RevenueCat's webhook records it), and the
  * share sheet and clipboard for a gift's link and code. A name and note
  * are checked before the store sheet and signed onto the gift once it
- * shows (#1026, `useSignature`).
+ * shows (#1026, `useSignature`). A signed gift bought and not yet recorded
+ * is kept on the device: this screen picks its wait back up when it opens
+ * again, and `GiftSignatureHost` signs it while this screen is away.
  */
 export function useGive(): Give {
 	const posthog = usePostHog();
 	const { offerings, buyGift } = useRevenueCat();
 	const recordPurchases = useAction(api.gifts.give.recordPurchases);
 	const given = useQuery(api.gifts.give.given, {});
-	const [purchase, dispatch] = useReducer(giftPurchase, IDLE);
+	const { userId } = useAuth();
+	const [purchase, dispatch] = useReducer(giftPurchase, userId, (id) => {
+		const kept = pendingSignatureOf(id);
+		return kept ? resumed(kept) : IDLE;
+	});
 	const [tries, setTries] = useState(0);
 	const [picked, setPicked] = useState<string | null>(null);
 	const signing = toSign(purchase);
@@ -59,6 +73,12 @@ export function useGive(): Give {
 	const offers = giftOffersFrom(offerings);
 	const recording = purchase.step === "recording";
 	const waiting = isWaiting(purchase);
+
+	// While this screen is up it signs its own gift; the host takes over after.
+	useEffect(() => {
+		setGiving(true);
+		return () => setGiving(false);
+	}, []);
 
 	// Also on the step: the gift may have landed while the store sheet was up.
 	useEffect(() => {
@@ -84,9 +104,14 @@ export function useGive(): Give {
 		const gift = signing && given?.find((g) => g.id === signing.giftId);
 		if (signing && gift) {
 			dispatch({ type: "signed" });
-			signer.sign(gift.id, signing.signature);
+			signer.sign(gift.id, signing.signature).then(() => {
+				// Signed, or the giver was told it wasn't: nothing is left to keep.
+				if (userId) {
+					dropPendingSignature(userId);
+				}
+			});
 		}
-	}, [signing, given, signer]);
+	}, [signing, given, signer, userId]);
 
 	// Record until the gift shows: at once, then a few retries further apart.
 	useEffect(() => {
@@ -136,7 +161,7 @@ export function useGive(): Give {
 		setPicked(null);
 		dispatch({ known, productId, signature: checked.signature, type: "buy" });
 		const result = await buyGift(offer.pkg);
-		if (result !== "bought") {
+		if (result === "cancelled" || result === "failed") {
 			dispatch({ type: result });
 			if (result === "failed") {
 				toast(C.status.failed, {
@@ -146,8 +171,17 @@ export function useGive(): Give {
 			}
 			return;
 		}
+		// From here the gift exists, or will once a pending payment clears,
+		// whether or not this screen sees it recorded.
+		if (userId && checked.signature) {
+			keepPendingSignature(userId, {
+				known,
+				productId,
+				signature: checked.signature,
+			});
+		}
 		setTries(0);
-		dispatch({ type: "bought" });
+		dispatch({ type: result });
 	}
 
 	const giftById = (giftId: string) => given?.find((g) => g.id === giftId);

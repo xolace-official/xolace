@@ -7,6 +7,10 @@ import { getFunctionName } from "convex/server";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
+import {
+	pendingSignatureOf,
+	resetPendingSignaturesForTest,
+} from "./sign/pending-signature";
 import { useGive } from "./use-give";
 
 const backend = vi.hoisted(() => ({
@@ -25,6 +29,7 @@ vi.mock("convex/react", () => ({
 	useMutation: () => backend.signGift,
 	useQuery: () => backend.given,
 }));
+vi.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "user_1" }) }));
 vi.mock("react-native", () => ({ Share: { share: vi.fn() } }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("posthog-react-native", () => ({ usePostHog: () => ({}) }));
@@ -61,6 +66,7 @@ describe("useGive", () => {
 	afterEach(() => {
 		vi.clearAllMocks();
 		backend.given = [];
+		resetPendingSignaturesForTest();
 	});
 
 	it("buys nothing while the last gift is signing, then buys again once it settles", async () => {
@@ -104,6 +110,62 @@ describe("useGive", () => {
 		await settle();
 		expect(backend.check).toHaveBeenLastCalledWith({ name: "Ama" });
 		expect(backend.buyGift).toHaveBeenCalledTimes(2);
+		hook.unmount();
+	});
+
+	// Failure mode: the name and note lived only in this screen's state, so a
+	// gift recorded after the screen closed was never signed.
+	it("keeps a bought gift's name and note on the device, and signs it when the screen comes back", async () => {
+		backend.check.mockResolvedValue({ ok: true });
+		backend.buyGift.mockResolvedValue("bought");
+		backend.signGift.mockResolvedValue("signed");
+		const first = renderHook(() => useGive(), undefined);
+		act(() => first.result().actions.setName("Kofi"));
+		act(() => first.result().actions.buy(PRODUCT));
+		await settle();
+		first.unmount();
+		expect(pendingSignatureOf("user_1")).toMatchObject({
+			known: [],
+			productId: PRODUCT,
+			signature: { name: "Kofi" },
+		});
+		expect(backend.signGift).not.toHaveBeenCalled();
+
+		// The webhook recorded it meanwhile; the screen opens again.
+		backend.given = [aGift("g1")];
+		const again = renderHook(() => useGive(), undefined);
+		await settle();
+		expect(backend.signGift).toHaveBeenCalledWith({
+			giftId: "g1",
+			name: "Kofi",
+		});
+		expect(pendingSignatureOf("user_1")).toBeUndefined();
+		again.unmount();
+	});
+
+	it("a pending payment reads on its way, keeps its words and starts no second buy", async () => {
+		backend.check.mockResolvedValue({ ok: true });
+		backend.buyGift.mockResolvedValue("pending");
+		const hook = renderHook(() => useGive(), undefined);
+		act(() => hook.result().actions.setName("Kofi"));
+		act(() => hook.result().actions.buy(PRODUCT));
+		await settle();
+		expect(hook.result().state.status).toMatch(/on its way/);
+		expect(pendingSignatureOf("user_1")?.signature).toEqual({ name: "Kofi" });
+		act(() => hook.result().actions.buy(PRODUCT));
+		await settle();
+		expect(backend.buyGift).toHaveBeenCalledTimes(1);
+		hook.unmount();
+	});
+
+	it("keeps nothing for a purchase the store didn't finish", async () => {
+		backend.check.mockResolvedValue({ ok: true });
+		backend.buyGift.mockResolvedValue("cancelled");
+		const hook = renderHook(() => useGive(), undefined);
+		act(() => hook.result().actions.setName("Kofi"));
+		act(() => hook.result().actions.buy(PRODUCT));
+		await settle();
+		expect(pendingSignatureOf("user_1")).toBeUndefined();
 		hook.unmount();
 	});
 });

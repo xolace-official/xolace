@@ -15,7 +15,12 @@ import type { PostHog } from "posthog-react-native";
  * `.agents/rules/analytics.md`.
  */
 
-type GiftPurchaseStep = "started" | "bought" | "cancelled" | "failed";
+type GiftPurchaseStep =
+	| "started"
+	| "bought"
+	| "pending"
+	| "cancelled"
+	| "failed";
 type Purchase = { product: string };
 type GiftOfferMoment = FunctionReturnType<
 	typeof api.gifts.offer.context
@@ -29,6 +34,7 @@ type GiftClientEvents = {
 	gift_purchase_bought: Purchase;
 	gift_purchase_cancelled: Purchase;
 	gift_purchase_failed: Purchase;
+	gift_purchase_pending: Purchase;
 	gift_purchase_started: Purchase;
 };
 type GiftClientEvent = keyof GiftClientEvents;
@@ -43,6 +49,7 @@ const GIFT_CLIENT_EVENT_KEYS = {
 	gift_purchase_bought: PURCHASE_KEYS,
 	gift_purchase_cancelled: PURCHASE_KEYS,
 	gift_purchase_failed: PURCHASE_KEYS,
+	gift_purchase_pending: PURCHASE_KEYS,
 	gift_purchase_started: PURCHASE_KEYS,
 } as const satisfies {
 	[E in GiftClientEvent]: readonly (keyof GiftClientEvents[E])[];

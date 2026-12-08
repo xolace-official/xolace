@@ -65,8 +65,12 @@ export const byCode = internalMutation({
 		if (!gift) {
 			return NOT_FOUND_ANSWER;
 		}
+		// A Plus month held for the claimer it is starting for stays
+		// "unclaimed", but nobody else can claim it.
+		const claimable =
+			gift.status === "unclaimed" && gift.claimerProfileId === undefined;
 		return {
-			gift: { ...viewOf(gift), claimable: gift.status === "unclaimed" },
+			gift: { ...viewOf(gift), claimable },
 			ok: true as const,
 		};
 	},

@@ -731,6 +731,62 @@ describe("a queued try that died while the server sees Plus (#1029)", () => {
 const sweep = (user: SeededUser) =>
 	user.root.mutation(internal.gifts.plusMonth.sweepWaiting, {});
 
+describe("a queued month whose kept end passed under Plus (#1029)", () => {
+	/** Every try fails, the month waits keeping its end, and they resubscribe past it. */
+	async function failedThenSubscribedPastItsEnd() {
+		const { giver, recipient } = await giverAndRecipient();
+		const first = await buyGift(giver, "txn_1");
+		const second = await buyGift(giver, "txn_2");
+		plusStarts(recipient);
+		await claim(recipient, first);
+		await claim(recipient, second);
+		rc.failGrants(5);
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([]);
+		plusStarts(recipient);
+		const ENDED = MONTH_LATER + 30 * DAY_MS;
+		vi.setSystemTime(ENDED);
+		return { ENDED, first, recipient, second };
+	}
+
+	it("never ran: it starts with a fresh end, ahead of the months behind it", async () => {
+		const { ENDED, first, recipient, second } =
+			await failedThenSubscribedPastItsEnd();
+
+		await plusEnds(recipient);
+		await runGrants(recipient);
+
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: oneMonthAfter(ENDED) }),
+		]);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+
+	it("waits, starting nothing, until RevenueCat can say whether it ran", async () => {
+		const { first, recipient, second } = await failedThenSubscribedPastItsEnd();
+		rc.down(503);
+
+		await plusEnds(recipient);
+		await runGrants(recipient);
+		expect(rc.grantRequests).toHaveLength(5);
+		expect(await plusMonth(recipient, first)).toBe("waiting");
+		expect(await waiting(recipient)).toHaveLength(2);
+
+		rc.down(0);
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		const at = Date.now();
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: oneMonthAfter(at) }),
+		]);
+		expect(await plusMonth(recipient, first)).toBe("started");
+		expect(await plusMonth(recipient, second)).toBe("waiting");
+	});
+});
+
 describe("Plus running out with no webhook (#1029)", () => {
 	// RevenueCat's EXPIRATION arrives after the end, when the component
 	// already counts Plus inactive, so the deactivated hook doesn't fire.
@@ -793,5 +849,57 @@ describe("one month (#1028)", () => {
 			Date.UTC(2027, 1, 28, 9)
 		);
 		expect(oneMonthAfter(Date.UTC(2028, 0, 31))).toBe(Date.UTC(2028, 1, 29));
+	});
+});
+
+describe("a free user's try that died (#1028)", () => {
+	it("the sweep starts it again with the same end, without another claim", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		await claim(recipient, code);
+		await killScheduled(recipient);
+
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(rc.grants).toEqual([
+			expect.objectContaining({ expiresAt: MONTH_LATER }),
+		]);
+		expect(await plusMonth(recipient, code)).toBe("started");
+		expect(await claimedByGiver(giver)).toBe(true);
+	});
+
+	it("the sweep stops it once its end has passed, so the queue moves on", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const held = await buyGift(giver, "txn_1");
+		const queued = await buyGift(giver, "txn_2");
+		await claim(recipient, held);
+		await killScheduled(recipient);
+		// Claimed behind the held month: it waits.
+		expect(await claim(recipient, queued)).toMatchObject({ waiting: true });
+
+		vi.setSystemTime(MONTH_LATER + HOUR_MS);
+		await sweep(recipient);
+		await runGrants(recipient);
+		expect(await plusMonth(recipient, held)).toBe("not_started");
+		expect(rc.grants).toEqual([
+			expect.objectContaining({
+				expiresAt: oneMonthAfter(MONTH_LATER + HOUR_MS),
+			}),
+		]);
+		expect(await plusMonth(recipient, queued)).toBe("started");
+	});
+
+	it("the sheet offers the claim again once the try is overdue", async () => {
+		const { giver, recipient } = await giverAndRecipient();
+		const code = await buyGift(giver);
+		await claim(recipient, code);
+		await killScheduled(recipient);
+		expect(await preview(recipient, code)).toMatchObject({ starting: true });
+
+		vi.setSystemTime(Date.now() + HOUR_MS);
+		const again = await preview(recipient, code);
+		expect(again).toMatchObject({ claimed: false, ok: true });
+		expect(again).not.toHaveProperty("starting");
 	});
 });

@@ -41,7 +41,7 @@ App (`apps/mobile/src/lib/piece-analytics.ts`):
 | `piece_notice_shown` | the in-app banner | `outcome` |
 | `piece_notice_opened` | the banner or the push, tapped | `via` (banner, push), `outcome` |
 
-`pack_purchase_started` and `pack_purchase_{bought,cancelled,failed}` carry
+`pack_purchase_started` and `pack_purchase_{bought,pending,cancelled,failed}` carry
 `surface: "piece_composer"` when the sheet a piece short of credits opened sold
 the pack.
 
