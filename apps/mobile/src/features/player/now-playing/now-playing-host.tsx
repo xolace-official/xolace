@@ -45,7 +45,8 @@ export function NowPlayingHost() {
 	return piece ? (
 		<PieceRunner
 			attempt={pieceAttempt}
-			key={piece.pieceId}
+			// A retry is a new sound: the failed one never gets the play.
+			key={`${piece.pieceId}:${pieceAttempt}`}
 			pieceId={piece.pieceId}
 			stepId={piece.stepId}
 		/>
