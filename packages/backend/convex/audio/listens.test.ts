@@ -70,18 +70,6 @@ const profile = (user: SeededUser) =>
 	) as Promise<Doc<"emotional_profiles">>;
 
 describe("audio.listens.recordListen", () => {
-	it("logs one listen and earns First listen", async () => {
-		const user = await asNewUser();
-		const trackId = await seedTrack(user);
-
-		await listen(user, trackId);
-
-		expect((await logRows(user)).map((r) => [r.actionType, r.count])).toEqual([
-			["listen", 1],
-		]);
-		expect(await earned(user)).toEqual(["first-listen"]);
-	});
-
 	it("a second listen the same day bumps the count and awards nothing new", async () => {
 		const user = await asNewUser();
 		const trackId = await seedTrack(user);

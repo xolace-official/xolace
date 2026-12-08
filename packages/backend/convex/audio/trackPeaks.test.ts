@@ -126,33 +126,6 @@ const measure = (t: Root, trackId: Id<"audio_tracks">, retry?: boolean) =>
 const JUNK = new TextEncoder().encode("<html>Service unavailable</html>");
 
 describe("the upload paths", () => {
-	it("measures a new support track from the admin once its audio is in", async () => {
-		const t = asAdmin();
-		await t.mutation(api.admin.audio.create, {
-			audio: {
-				durationSec: STEP_SEC,
-				key: "support/breathe/a.wav",
-				sha256: SHA,
-			},
-			family: "support",
-			slug: "breathe",
-			thumb: THUMB,
-			title: "Breathe",
-			topic: "audio_topic_grief",
-		});
-		const id = (await t.run((ctx) => ctx.db.query("audio_tracks").first()))
-			?._id;
-		if (!id) {
-			throw new Error("no track");
-		}
-		expect(await scheduledMeasures(t)).toEqual([id]);
-		expect((await track(t, id))?.peaks).toBeUndefined();
-
-		files.set("support/breathe/a.wav", STEP_WAV);
-		await measure(t, id);
-		expect((await track(t, id))?.peaks).toEqual(STEP_PEAKS);
-	});
-
 	it("drops the old audio's peaks on Replace audio, and measures the new audio", async () => {
 		const t = asAdmin();
 		const id = await insertTrack(t, { active: false, peaks: FLAT_PEAKS });

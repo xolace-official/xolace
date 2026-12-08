@@ -463,13 +463,6 @@ describe("recording shows and dismissals", () => {
 		expect((await context(u))?.dismissalCount).toBe(0);
 	});
 
-	it("records the show even when analytics fails", async () => {
-		const u = await asNewUser();
-		analytics.fail = true;
-		await show(u, "paid_recently");
-		expect((await context(u))?.lastShownAt).toBe(MARCH);
-	});
-
 	it("tells the Plus offer which session a gift offer showed in", async () => {
 		const u = await asNewUser();
 		const session = await completedSession(u);

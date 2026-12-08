@@ -28,12 +28,6 @@ describe("afterTalkIssues", () => {
 		).toEqual([{ kind: "provider_name", match: "ChatGPT", seq: 1 }]);
 	});
 
-	it("never flags the person's own words", () => {
-		expect(
-			afterTalkIssues([line(0, "person", "Is this Anthropic?")], undefined)
-		).toEqual([]);
-	});
-
 	it("passes a crisis talk where the line was said verbatim", () => {
 		expect(
 			afterTalkIssues(

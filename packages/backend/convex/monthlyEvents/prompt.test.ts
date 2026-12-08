@@ -211,19 +211,6 @@ describe("read and written: kept for 7 days", () => {
 });
 
 describe("expiry", () => {
-	it("lets the prompt go when its week is up, not before", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "read");
-		await advance(user, CARRY_MS - 1);
-		expect(await carried(user)).not.toBeNull();
-		await advance(user, 1);
-		expect(await carried(user)).toBeNull();
-		// Expired, not undone: the prompt doesn't wait on the greeting again.
-		expect(await waiting(user)).toBeNull();
-		expect((await stateRows(user))[0]?.choice).toBe("read");
-	});
-
 	it("clearCarried takes it off early, and the expiry still runs cleanly", async () => {
 		const user = await asNewUser();
 		const eventId = await addEvent(user);

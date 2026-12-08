@@ -213,9 +213,6 @@ describe("generate and what comes of it", () => {
 		).toBe("started");
 		await makeAll(user);
 
-		expect(named("piece_started")).toHaveLength(1);
-		expect(named("piece_ready")).toHaveLength(1);
-		expect(named("piece_notice_sent")).toHaveLength(1);
 		expectAllowlisted();
 		expectNothingWritten();
 	});

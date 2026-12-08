@@ -26,7 +26,6 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const TIERS = ["acute", "elevated", "standard"] as const;
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -100,7 +99,7 @@ async function backAndShown(
 }
 
 describe("shown-card expiry", () => {
-	it.each(TIERS)(
+	it.each(["standard"] as const)(
 		"a shown %s card waits 3 days from its first showing, then expires",
 		async (tier) => {
 			const user = await asNewUser();

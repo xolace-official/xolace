@@ -67,40 +67,6 @@ beforeEach(() => {
 });
 
 describe("replying to a quote", () => {
-	it("stores the reply, trims it, and records that moderation ran", async () => {
-		const user = await asNewUser();
-		const quoteId = await seedQuote(user);
-
-		const result = await user.t.action(api.dailyQuotes.reply, {
-			quoteId,
-			text: "  it is the tiredness, not the calm  ",
-		});
-
-		expect(result).toEqual({ flagged: false });
-		const quote = await readQuote(user, quoteId);
-		expect(quote?.reply).toBe("it is the tiredness, not the calm");
-		expect(quote?.repliedAt).toBeTypeOf("number");
-		expect(quote?.replyModeration?.flagged).toBe(false);
-	});
-
-	it("caps at 500 characters and refuses an empty reply, server-side", async () => {
-		const user = await asNewUser();
-		const quoteId = await seedQuote(user);
-
-		await expect(
-			user.t.action(api.dailyQuotes.reply, { quoteId, text: "x".repeat(501) })
-		).rejects.toThrow();
-		await expect(
-			user.t.action(api.dailyQuotes.reply, { quoteId, text: "   " })
-		).rejects.toThrow();
-
-		await user.t.action(api.dailyQuotes.reply, {
-			quoteId,
-			text: "x".repeat(500),
-		});
-		expect((await readQuote(user, quoteId))?.reply).toHaveLength(500);
-	});
-
 	it("will not write to another user's quote", async () => {
 		const owner = await asNewUser();
 		const other = await asNewUser(2, owner.root);

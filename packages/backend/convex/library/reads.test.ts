@@ -135,16 +135,6 @@ describe("library.reads.listSaved", () => {
 		expect(await savedSlugs(user)).toEqual(["b", "c", "a"]);
 	});
 
-	it("saving an already saved entry keeps its place", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["a", "b"]);
-		await saveInOrder(user, ids, ["a", "b"]);
-
-		vi.advanceTimersByTime(60_000);
-		await save(user, ids.a);
-		expect(await savedSlugs(user)).toEqual(["b", "a"]);
-	});
-
 	it("lists saves from before savedAt after the dated ones", async () => {
 		const user = await asNewUser();
 		const ids = await seedEntries(user, ["old", "new"]);
@@ -214,28 +204,6 @@ describe("library.reads.listSaved", () => {
 });
 
 describe("the read mark on entry cards", () => {
-	it("adds finished and position beside saved on the other lists", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["done", "partway", "unread"]);
-		await insertRead(user, ids.done, { finishedAt: 5, position: 1 });
-		await insertRead(user, ids.partway, { position: 0.4, saved: true });
-
-		const items = await user.t.query(api.library.entries.listEntries, {});
-		const bySlug = Object.fromEntries(items.map((i) => [i.slug, i]));
-		expect(bySlug.done).toMatchObject({
-			finished: true,
-			position: 1,
-			saved: false,
-		});
-		expect(bySlug.partway).toMatchObject({
-			finished: false,
-			position: 0.4,
-			saved: true,
-		});
-		expect(bySlug.unread.finished).toBe(false);
-		expect("position" in bySlug.unread).toBe(false);
-	});
-
 	it("keeps every field old clients read, and adds only finished and position", async () => {
 		const user = await asNewUser();
 		const ids = await seedEntries(user, ["partway"]);

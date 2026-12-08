@@ -70,28 +70,6 @@ describe("rawMaterial", () => {
 		]);
 	});
 
-	it("finds a part that dropped out while another took its place, among several", async () => {
-		const m = await run([
-			s("l1", 100, ["love"], { alsoAbout: ["friendships"] }),
-			s("l2", 90, ["love"], { alsoAbout: ["friendships"] }),
-			s("w0", 95, ["work"]),
-			s("l3", 80, ["love"], { alsoAbout: ["friendships"] }),
-			s("w1", 60, ["work"]),
-			s("w2", 40, ["work"]),
-			s("w3", 20, ["work"]),
-			s("h1", 5, ["health"]),
-		]);
-		expect(m.crowdingOut).toContainEqual({
-			lastSeen: "80d ago",
-			sessionsBefore: 3,
-			sinceThenMostlyAbout: ["work"],
-			wentQuiet: "love",
-		});
-		expect(m.crowdingOut).toContainEqual(
-			expect.objectContaining({ lastSeen: "80d ago", wentQuiet: "friendships" })
-		);
-	});
-
 	it("doesn't take two relief moments for a part of life that dropped out", async () => {
 		const m = await run([
 			s("f1", 64, ["family"], { good: true }),

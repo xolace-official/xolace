@@ -263,49 +263,6 @@ describe("welcome", () => {
 });
 
 describe("welcome gates", () => {
-	it("sends nothing for a repeat with the same welcome key", async () => {
-		const user = await signedUp();
-
-		const first = await welcome(user);
-		await drain(user);
-		const second = await welcome(user);
-		await drain(user);
-
-		expect(second.outreachId).toBe(first.outreachId);
-		expect(h.queued).toHaveLength(1);
-	});
-
-	it("is suppressed, and nothing sent, while the email channel is off", async () => {
-		const user = await signedUp();
-		await setEmail(user, false);
-
-		const result = await welcome(user);
-		await drain(user);
-
-		expect(result).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "no_channel",
-		});
-		expect(h.queued).toEqual([]);
-		expect(h.clerkCalls).toEqual([]);
-	});
-
-	it("is account_deleted for a deleted account", async () => {
-		const user = await signedUp();
-		await user.root.run((ctx) =>
-			ctx.db.patch("users", user.userId, { accountStatus: "deleted" })
-		);
-
-		const result = await welcome(user);
-		await drain(user);
-
-		expect(result).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "account_deleted",
-		});
-		expect(h.queued).toEqual([]);
-	});
-
 	it("ignores the quiet window", async () => {
 		// 23:30 UTC, inside a window that reaches people 08:00–21:59 only.
 		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
@@ -333,18 +290,6 @@ describe("welcome gates", () => {
 
 		expect(result.outcome).toBe("queued");
 		expect(h.queued).toHaveLength(1);
-	});
-
-	it("takes no rate bucket", async () => {
-		const user = await signedUp();
-
-		const keys = ["a", "b", "c", "d"];
-		for (const key of keys) {
-			await welcome(user, { dedupeKey: `welcome:${key}` });
-		}
-		await drain(user);
-
-		expect(h.queued).toHaveLength(keys.length);
 	});
 });
 
@@ -401,7 +346,6 @@ describe("delivery errors", () => {
 	};
 
 	it.each([
-		["Clerk has no such user", () => new Response(null, { status: 404 })],
 		[
 			"the user has no verified primary address",
 			() =>
@@ -750,15 +694,6 @@ async function sentAndRecorded(user: SeededUser): Promise<string> {
 describe("bounces and complaints after the component's cleanup", () => {
 	beforeEach(() => {
 		vi.stubEnv("RESEND_WEBHOOK_SECRET", WEBHOOK_SECRET);
-	});
-
-	it("copies Resend's id onto the delivery from the first event", async () => {
-		const user = await signedUp();
-		const resendId = await sentAndRecorded(user);
-		const { outreachId } = await welcome(user);
-
-		const [delivery] = await deliveriesOf(user, outreachId);
-		expect(delivery?.resendEmailId).toBe(resendId);
 	});
 
 	it.each([

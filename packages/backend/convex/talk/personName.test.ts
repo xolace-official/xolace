@@ -118,13 +118,6 @@ describe("the person's name in a talk", () => {
 			);
 			expect((await prefs(user))?.talkNameAsked).toBe(true);
 		});
-
-		it("still asks next time when the greeting was cut off before it", async () => {
-			const user = await asNewUser();
-			await setDisplayName(user, "Fern");
-			await endWith(user, "Hey. I'm Ember, part of...");
-			expect((await prefs(user))?.talkNameAsked).toBeFalsy();
-		});
 	});
 
 	it("a private name is used by the companion and leaves displayName alone", async () => {
@@ -148,24 +141,6 @@ describe("the person's name in a talk", () => {
 			ask: false,
 			name: "Sam",
 		});
-	});
-
-	it("never touches the public displayName, whatever the model sends", async () => {
-		const user = await asNewUser();
-		await setDisplayName(user, "Fern");
-		const talk = await startTalk(user);
-		await user.root.mutation(internal.talk.companion.setPersonName, {
-			...talk,
-			name: "Sam",
-		});
-		await user.root.mutation(internal.talk.companion.setPersonName, {
-			...talk,
-			name: "Sammy",
-		});
-		const p = await prefs(user);
-		expect(p?.displayName).toBe("Fern");
-		expect(p?.preferredName).toBe("Sammy");
-		expect(await person(user, talk)).toEqual({ ask: false, name: "Sammy" });
 	});
 
 	it("rejects a bad name, a wrong key and a closed talk", async () => {

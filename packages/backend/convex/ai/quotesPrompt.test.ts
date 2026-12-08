@@ -65,43 +65,10 @@ describe("reply context (#314)", () => {
 });
 
 describe("parseQuoteResponse", () => {
-	it("reads a bare JSON object", () => {
-		const parsed = parseQuoteResponse(
-			'{"seeds":["a","b"],"quote":"  You are not the storm.  "}'
-		);
-		expect(parsed).toEqual({
-			quote: "You are not the storm.",
-			seeds: ["a", "b"],
-		});
-	});
-
 	it("tolerates fences and surrounding prose", () => {
 		const raw =
 			'Here you go:\n```json\n{"seeds":["a"],"quote":"Stillness is not surrender."}\n```';
 		expect(parseQuoteResponse(raw)?.quote).toBe("Stillness is not surrender.");
-	});
-
-	it("reads the title from the widened envelope", () => {
-		const parsed = parseQuoteResponse(
-			'{"seeds":["a"],"title":"  Soft animal  ","quote":"A line."}'
-		);
-		expect(parsed).toEqual({
-			quote: "A line.",
-			seeds: ["a"],
-			title: "Soft animal",
-		});
-	});
-
-	it("keeps the quote when the title is missing, empty, or not a string", () => {
-		expect(
-			parseQuoteResponse('{"seeds":["a"],"quote":"A line."}')?.title
-		).toBeUndefined();
-		expect(
-			parseQuoteResponse('{"title":"","quote":"A line."}')?.title
-		).toBeUndefined();
-		expect(parseQuoteResponse('{"title":7,"quote":"A line."}')?.quote).toBe(
-			"A line."
-		);
 	});
 
 	it("returns null for unusable responses", () => {

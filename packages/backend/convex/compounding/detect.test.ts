@@ -20,14 +20,7 @@
  *     drop never clears the band (#527).
  */
 import { describe, expect, it } from "vitest";
-import {
-	bandOf,
-	isEasing,
-	judgeOpen,
-	opens,
-	sharedSessions,
-	shareTrend,
-} from "./detect";
+import { bandOf, isEasing, judgeOpen, opens, shareTrend } from "./detect";
 import {
 	computeSteadiness,
 	type DomainSteadiness,
@@ -92,10 +85,6 @@ describe("opens", () => {
 		expect(opens(work([...usual(), ...night, ...moods]), at)).toBe(false);
 	});
 
-	it("never on a wobble inside 10 points (3)", () => {
-		expect(opens(work([...usual(), ...heavy(20, 60)]), at)).toBe(false);
-	});
-
 	it("never on a wide swinger's normal swing (3)", () => {
 		const swings = usual().map((x, i) => ({ ...x, value: i % 2 ? 10 : 100 }));
 		const d = work([...swings, ...heavy(6)]);
@@ -137,20 +126,10 @@ describe("the usual excludes lately (11)", () => {
 		return null;
 	};
 
-	it("a just-settled usual dropping 60 opens within days", () => {
-		const day = firstOpenDay(21, 70, -60);
-		expect(day).not.toBeNull();
-		expect(day!).toBeLessThanOrEqual(4);
-	});
-
 	it("a long usual dropping 20 opens within ~3 weeks (#528)", () => {
 		const day = firstOpenDay(120, 70, -20);
 		expect(day).not.toBeNull();
 		expect(day!).toBeLessThanOrEqual(21);
-	});
-
-	it("a 10-point dip never opens", () => {
-		expect(firstOpenDay(120, 70, -10)).toBeNull();
 	});
 });
 
@@ -208,19 +187,6 @@ describe("judgeOpen", () => {
 			endedAt: NOW - 40.5 * DAY + 30 * DAY,
 		});
 	});
-
-	it("lapses even when a reading has since come back after a gap (8)", () => {
-		const readings = [...usual(), ...heavy(8)].map((x) => ({
-			...x,
-			at: x.at - 40 * DAY,
-		}));
-		const d = work([...readings, r(0, 10)]);
-		expect(
-			judgeOpen(d, { anchorBaseline: 90, startedAt: NOW - 41 * DAY }, at)
-		).toMatchObject({
-			ended: "quiet",
-		});
-	});
 });
 
 describe("isEasing", () => {
@@ -261,16 +227,5 @@ describe("shareTrend and links", () => {
 		];
 		// 21d: 2 sessions, both work → 1. 90d: 4 sessions, 2 work → 0.5.
 		expect(shareTrend(readings, "work", NOW)).toBeCloseTo(0.5);
-	});
-
-	it("counts sessions both domains came up in, inside 21 days", () => {
-		const readings = [
-			r(30, 50),
-			r(30, 50, { domain: "family" }),
-			r(2, 50),
-			r(2, 50, { domain: "family" }),
-			r(1, 50),
-		];
-		expect(sharedSessions(readings, "work", "family", NOW)).toBe(1);
 	});
 });

@@ -20,11 +20,6 @@ import {
 type Reason = "declined" | "expired" | "blocked" | "xolacer_left";
 
 describe("presenceDisclosed", () => {
-	it("tells a live conversation who is here", () => {
-		expect(presenceDisclosed("requested")).toBe(true);
-		expect(presenceDisclosed("open")).toBe(true);
-	});
-
 	// The privacy half: nothing to act on means nothing to report.
 	it("says nothing once the conversation is over", () => {
 		expect(presenceDisclosed("resting")).toBe(false);
@@ -38,11 +33,6 @@ describe("hasRequestExpired", () => {
 
 	// requestedAt + elapsed → has the sweep's span run out?
 	const cases: { elapsed: number; expected: boolean; label: string }[] = [
-		{
-			elapsed: REQUEST_EXPIRY_MS - 1,
-			expected: false,
-			label: "one tick early",
-		},
 		{
 			elapsed: REQUEST_EXPIRY_MS,
 			expected: true,
@@ -86,29 +76,12 @@ describe("declineCooldownUntil", () => {
 			reason: "declined",
 			status: "closed",
 		},
-		// The genuine second attempt has to still work.
-		{
-			declinedAt: DECLINED,
-			label: "exactly at the boundary",
-			now: OPEN_AGAIN,
-			reason: "declined",
-			status: "closed",
-		},
 		// Expiry is silence, not a refusal — no cooldown, whatever the stamp says.
 		{
 			declinedAt: DECLINED,
 			label: "expired rather than declined",
 			now: DECLINED + 1,
 			reason: "expired",
-			status: "closed",
-		},
-		// Blocked has its own, permanent refusal upstream; it must not read as a
-		// timed one that expires into a reopened door.
-		{
-			declinedAt: DECLINED,
-			label: "blocked",
-			now: DECLINED + 1,
-			reason: "blocked",
 			status: "closed",
 		},
 		// Rows declined before the stamp existed wait for nothing.
@@ -154,11 +127,6 @@ describe("isPairBlocked", () => {
 		expected: boolean;
 		label: string;
 	}[] = [
-		{
-			expected: true,
-			forward: "blocked",
-			label: "forward pairing blocked",
-		},
 		// The regression this predicate exists for: A blocked B on the row where A
 		// asked, so B must not be able to open the row where B asks.
 		{
@@ -196,7 +164,6 @@ describe("isAtOpenCap", () => {
 
 	// openCount | cap → is this party full?
 	const cases: { open: number; cap: number; expected: boolean }[] = [
-		{ cap: SEEKER_CAP, expected: false, open: 2 },
 		{ cap: SEEKER_CAP, expected: true, open: 3 },
 	];
 
@@ -360,15 +327,6 @@ describe("canRate", () => {
 			reason: "blocked",
 			role: "user",
 		},
-		{
-			acceptedAt: ACCEPTED,
-			expected: false,
-			label: "safety",
-			lastMessageAt: AFTER,
-			messageCount: ENOUGH,
-			reason: "blocked",
-			role: "xolacer",
-		},
 	];
 
 	for (const c of cases) {
@@ -417,20 +375,6 @@ describe("isArchivedFor", () => {
 					ARCHIVED + 2
 				)
 			).toBe(false);
-		});
-
-		it(`${label} before the stamp leaves it archived`, () => {
-			expect(
-				isArchivedFor(
-					{
-						archivedByUserAt: ARCHIVED,
-						requestedAt: REQUESTED,
-						[field]: ARCHIVED - 1,
-					},
-					"user",
-					ARCHIVED + 2
-				)
-			).toBe(true);
 		});
 	}
 

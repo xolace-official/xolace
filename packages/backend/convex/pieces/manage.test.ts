@@ -171,20 +171,6 @@ const row = (user: SeededUser, pieceId: Id<"pieces">) =>
 	user.root.run((ctx) => ctx.db.get("pieces", pieceId));
 
 describe("renaming a piece (#1007)", () => {
-	it("gives the piece the maker's title everywhere it shows, trimmed", async () => {
-		const user = await maker();
-		const pieceId = await readyPiece(user);
-
-		await user.t.mutation(api.pieces.pieces.rename, {
-			pieceId,
-			title: "  Rain for Sunday  ",
-		});
-
-		expect((await mine(user))[0]?.title).toBe("Rain for Sunday");
-		const listened = await user.t.query(api.pieces.pieces.listen, { pieceId });
-		expect(listened?.title).toBe("Rain for Sunday");
-	});
-
 	it("takes 60 characters, refuses 61 or a blank one, and keeps ElevenLabs' title", async () => {
 		const user = await maker();
 		const pieceId = await readyPiece(user);

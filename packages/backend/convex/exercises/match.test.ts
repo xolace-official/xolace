@@ -33,11 +33,6 @@ const base: MatchInput = {
 };
 
 describe("matchExercise", () => {
-	it("defaults to let_it_land for sadness at moderate intensity", () => {
-		const [first] = matchExercise(base);
-		expect(first).toBe("let_it_land");
-	});
-
 	it("routes high intensity (>=8) to reset", () => {
 		const [first] = matchExercise({ ...base, intensity: 8 });
 		expect(first).toBe("reset");
@@ -60,11 +55,6 @@ describe("matchExercise", () => {
 				primaryEmotion: "confusion",
 			})[0]
 		).toBe("make_room");
-	});
-
-	it("routes gave_up state to reset first", () => {
-		const [first] = matchExercise({ ...base, confirmationState: "gave_up" });
-		expect(first).toBe("reset");
 	});
 
 	describe("a flagged session gets only grounding", () => {

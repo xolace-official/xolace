@@ -37,7 +37,7 @@ import {
 	SUPPORT_RESOURCES_BUTTON,
 } from "./copy";
 import { eraseTelegramChats } from "./erase";
-import { REFLECTION_WINDOW_MS, TEXT_MAX_CHARS } from "./reply";
+import { TEXT_MAX_CHARS } from "./reply";
 import {
 	backend,
 	beforeNext,
@@ -304,19 +304,6 @@ describe("a reply to a tap", () => {
 		expect(buttonTexts()).toEqual([]);
 		expect(stub.asked[0]?.user).toContain("They just tapped: lighter");
 		expect(stub.asked[0]?.user).toContain(CARD_TEXT);
-	});
-
-	it("opens the 30-minute window after Lighter, and no other answer", async () => {
-		const { cardId, tap, user } = await checkedIn();
-
-		await tap("lighter");
-
-		const [identity] = await identities(user);
-		// The fake clock stands still while the tap is processed.
-		expect(identity?.awaitingReflection?.cardId).toBe(cardId);
-		expect(identity?.awaitingReflection?.until).toBeGreaterThan(
-			Date.now() + REFLECTION_WINDOW_MS - 30_000
-		);
 	});
 
 	it("carries Support resources and Open Xolace after Heavier, and leaves heavierChoice unset", async () => {

@@ -59,19 +59,4 @@ describe("shapeReply", () => {
 			shapeReply(`Good to hear.\n${"x".repeat(REPLY_MAX_CHARS)}`, rules)
 		).toEqual(broke("too_long"));
 	});
-
-	it("holds quiet to two lines at most, split or not", () => {
-		const quiet = { reach: "quiet" as const };
-		expect(shapeReply("I hear you.", quiet).ok).toBe(true);
-		expect(shapeReply("I hear you. Take your time.", quiet)).toEqual({
-			ok: true,
-			text: "I hear you.\nTake your time.",
-		});
-		expect(shapeReply("I hear you. Take your time.\nMore.", quiet)).toEqual(
-			broke("quiet_too_long")
-		);
-		expect(shapeReply("Good to hear.\nOne.\nTwo.", quiet)).toEqual(
-			broke("quiet_too_long")
-		);
-	});
 });

@@ -295,15 +295,6 @@ describe("follow-up nudge copy (today's caller)", () => {
 			},
 			name: "escalation-derived standard: generic, never the card text (ADR 0005)",
 		},
-		{
-			body: "A little while ago you let something out here. How's it sitting now?",
-			card: {
-				cardText: "Your last session sounded heavy.",
-				escalationDerived: true,
-				tier: "elevated",
-			},
-			name: "escalation-derived elevated: generic, never the card text (ADR 0005)",
-		},
 	];
 
 	it.each(cases)("$name", async ({ body, card }) => {

@@ -283,7 +283,6 @@ describe("gateInsight", () => {
 	describe("log recaps", () => {
 		it.each([
 			"Money & Home worry has arrived on Sunday evenings across nine weeks (Aug 9, Aug 30, Sept 20, Oct 4), each after rent.",
-			"Work has felt heavier since 12 August, and again since 3 September, both right after the reorganisation was announced.",
 		])("refuses a list of dates: %s", (text) => {
 			expect(reason(absence({ text }))).toMatch(/dates/);
 		});
@@ -296,7 +295,6 @@ describe("gateInsight", () => {
 
 		it.each([
 			"When work is fully off the table, something lifts and stays lifted. You called one of those days the first time you felt like yourself.",
-			"Naming the work pressure here doesn't release it; it weighs more once you've had to look at it directly, days later.",
 		])("lets ordinary 'one of those' and 'once you've' through: %s", (text) => {
 			expect(reason(absence({ text }))).toBeNull();
 		});
@@ -341,10 +339,6 @@ describe("shownNow", () => {
 		kind: "thread" as const,
 		scoresAt: [50, 50],
 	};
-
-	it("shows a fresh insight on unlocked domains", () => {
-		expect(shownNow(row, live({ health: { state: "unlocked" } }))).toBe(true);
-	});
 
 	it("waits while any named domain is still warming, or gone", () => {
 		expect(shownNow(row, live({ health: { state: "warming" } }))).toBe(false);

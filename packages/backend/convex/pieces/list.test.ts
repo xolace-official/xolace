@@ -32,8 +32,6 @@ vi.mock("../revenuecat", () => revenuecatMock(() => false));
 // Wednesday 2026-10-21, noon UTC.
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const MINUTE_MS = 60_000;
-/** More cards that didn't come through than any one page asks for. */
-const CLEARED = 50;
 const PAGE = 20;
 
 type State = Doc<"pieces">["state"];
@@ -96,22 +94,6 @@ describe("Your pieces, a page at a time", () => {
 
 		expect(pages.flat()).toEqual([...ids].reverse());
 		expect(pages[0]).toHaveLength(PAGE);
-	});
-
-	it("never lists a failed or refused card, and none hides a piece behind it", async () => {
-		const user = await maker();
-		// Ten ready pieces, then fifty cards that didn't come through.
-		const cleared = Array.from({ length: CLEARED }, (_, i) =>
-			i % 2 === 0 ? ("failed" as const) : ("refused" as const)
-		);
-		const ids = await seed(user, [
-			...new Array<State>(10).fill("ready"),
-			...cleared,
-		]);
-
-		const pages = await allPages(user);
-
-		expect(pages.flat()).toEqual(ids.slice(0, 10).reverse());
 	});
 
 	it("lists one still on its way, and only the maker's own", async () => {

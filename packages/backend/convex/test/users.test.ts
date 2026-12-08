@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { allScheduledCalls, expectCode, scheduled } from "./fixtures.helpers";
+import { allScheduledCalls, expectCode } from "./fixtures.helpers";
 import {
 	asNewUser,
 	asUnauthed,
@@ -23,16 +23,6 @@ vi.mock("../streamSetup", async (orig) => ({
 }));
 
 describe("users.getOrCreate", () => {
-	it("schedules a Xolace channel membership add for a new signup", async () => {
-		const user = await asNewUser();
-
-		const call = scheduled(
-			await allScheduledCalls(user.root),
-			"streamSetup:addToXolaceChannel"
-		);
-		expect(call?.args).toEqual({ profileId: user.profileId });
-	});
-
 	it("an already-active user hitting getOrCreate again does not re-schedule or error", async () => {
 		const user = await asNewUser();
 

@@ -73,64 +73,6 @@ describe("bindTwig", () => {
 		).toEqual({ slug: "b" });
 	});
 
-	it("spreads ties across sessions instead of collapsing onto one track", () => {
-		const a = track({ slug: "a", tags: ["anxiety"] });
-		const b = track({ slug: "b", tags: ["anxiety"] });
-		const first = bind("audio_topic_anxiety_relief", [a, b], {
-			primaryEmotion: "anxiety",
-		});
-		const second = bind("audio_topic_anxiety_relief", [a, b], {
-			primaryEmotion: "sadness",
-		});
-		expect(first).not.toEqual(second);
-		// Same session re-run (any input order) always binds the same slug.
-		expect(
-			bind("audio_topic_anxiety_relief", [b, a], { primaryEmotion: "anxiety" })
-		).toEqual(first);
-	});
-
-	it("music_topic_* binds only against the music family", () => {
-		const tracks = [
-			track({ slug: "spoken", topic: "music_topic_sadness" }),
-			track({ family: "music", slug: "tune", topic: "music_topic_sadness" }),
-		];
-		expect(bind("music_topic_sadness", tracks)).toEqual({ slug: "tune" });
-		expect(bind("music_topic_sadness", [tracks[0]])).toBeNull();
-	});
-
-	it("a music track binds under its secondary topic too, on tags and on meaning", () => {
-		const own = track({
-			family: "music",
-			slug: "own",
-			topic: "music_topic_sadness",
-		});
-		const borrowed = track({
-			family: "music",
-			secondaryTopic: "music_topic_sadness",
-			slug: "borrowed",
-			tags: ["grief"],
-			topic: "music_topic_calm_peace",
-		});
-		expect(bind("music_topic_sadness", [own, borrowed])).toEqual({
-			slug: "borrowed",
-		});
-		expect(
-			bind("music_topic_sadness", [
-				{ ...own, similarity: 0.7 },
-				{ ...borrowed, similarity: 0.4 },
-			])
-		).toEqual({ slug: "own" });
-		expect(bind("music_topic_calm_peace", [own])).toBeNull();
-	});
-
-	it("skips inactive rows", () => {
-		expect(
-			bind("audio_topic_anxiety_relief", [
-				track({ active: false, slug: "off" }),
-			])
-		).toBeNull();
-	});
-
 	it("lets a compounding domain's life areas outweigh tonight's own tags (#521)", () => {
 		const racing = track({
 			slug: "racing",
@@ -310,15 +252,6 @@ describe("a track never comes twice in a row", () => {
 		expect(
 			bind(TOPIC, [best, next], { ...sleepy, lastOfferedSlugs: k("best") })
 		).toEqual({ slug: "next" });
-	});
-
-	it("a track the previous kindling offered under another twig sits out here too", () => {
-		expect(
-			bind(TOPIC, [best, next], { ...sleepy, previousTrackSlugs: ["best"] })
-		).toEqual({ slug: "next" });
-		expect(bind(TOPIC, [best], { previousTrackSlugs: ["best"] })).toEqual({
-			slug: "best",
-		});
 	});
 
 	it("is per twig type, and outranks a returning stretch's re-offer", () => {

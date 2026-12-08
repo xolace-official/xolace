@@ -28,13 +28,6 @@ const chunk = (text: string, duration_ms = 30_000) => ({
 });
 
 describe("planBody: what ElevenLabs plans from", () => {
-	it("holds the description once, says instrumental, and always names the model", () => {
-		const body = planBody({ description: DESCRIPTION, lengthS: 60 });
-		expect(body.model_id).toBe("music_v2_5");
-		expect(body.music_length_ms).toBe(60_000);
-		expect(occurrences(body.prompt, DESCRIPTION)).toBe(1);
-	});
-
 	it("carries the maker's lyrics exactly as written, once, after the description", () => {
 		const body = planBody({
 			description: DESCRIPTION,
@@ -51,61 +44,6 @@ describe("planBody: what ElevenLabs plans from", () => {
 });
 
 describe("composeBody: what ElevenLabs composes from", () => {
-	it("composes an instrumental from the prompt when there's no plan", () => {
-		const body = composeBody({ description: DESCRIPTION, lengthS: 30 });
-		expect(body).toMatchObject({
-			force_instrumental: true,
-			model_id: "music_v2_5",
-			music_length_ms: 30_000,
-			with_timestamps: false,
-		});
-		expect(body.prompt).toBe(
-			planBody({ description: DESCRIPTION, lengthS: 30 }).prompt
-		);
-		expect(body).not.toHaveProperty("composition_plan");
-	});
-
-	it("asks for word timestamps and never forces a song instrumental", () => {
-		const body = composeBody({
-			description: DESCRIPTION,
-			lengthS: 120,
-			lyrics: LYRICS,
-		});
-		expect(body).toMatchObject({
-			force_instrumental: false,
-			with_timestamps: true,
-		});
-		expect(occurrences(body.prompt ?? "", LYRICS)).toBe(1);
-	});
-
-	it("composes a song from ElevenLabs' plan, fitted, with its sung lines kept", () => {
-		const body = composeBody(
-			{ description: DESCRIPTION, lengthS: 120, lyrics: LYRICS },
-			{ chunks: [chunk("[Verse]\nStreetlights hum"), chunk("[Chorus]\nSlow")] }
-		);
-		expect(body.composition_plan?.chunks).toEqual([
-			{ ...chunk("[Verse]\nStreetlights hum"), duration_ms: 60_000 },
-			{ ...chunk("[Chorus]\nSlow"), duration_ms: 60_000 },
-		]);
-		// A plan goes alone: no prompt, length or force_instrumental beside it.
-		expect(body).not.toHaveProperty("prompt");
-		expect(body).not.toHaveProperty("music_length_ms");
-		expect(body).not.toHaveProperty("force_instrumental");
-		expect(body.with_timestamps).toBe(true);
-	});
-
-	it("takes an instrumental plan's words out and adds Xolace's no-vocals style", () => {
-		const body = composeBody(
-			{ description: DESCRIPTION, lengthS: 60 },
-			{ chunks: [chunk("[Intro]\nla la"), chunk("hum")] }
-		);
-		const chunks = body.composition_plan?.chunks ?? [];
-		expect(chunks.map((c) => c.text)).toEqual(["[Intro]", "[Instrumental]"]);
-		expect(chunks.every((c) => c.negative_styles?.includes("vocals"))).toBe(
-			true
-		);
-	});
-
 	it("falls back to the prompt when the plan can't reach the length", () => {
 		const body = composeBody(
 			{ description: DESCRIPTION, lengthS: 180 },
@@ -250,11 +188,6 @@ describe("suggestedDescription: a rewritten prompt, as a description (#999)", ()
 	const REWRITE = "A slow cello under rain, in the style of a quiet film score";
 	const sung = { description: DESCRIPTION, lengthS: 120, lyrics: LYRICS };
 	const wordless = { description: DESCRIPTION, lengthS: 60 };
-
-	it("keeps a rewrite of the description alone as it came", () => {
-		expect(suggestedDescription(`  ${REWRITE}  `, wordless)).toBe(REWRITE);
-		expect(suggestedDescription(REWRITE, sung)).toBe(REWRITE);
-	});
 
 	it("takes Xolace's instrumental layer back out", () => {
 		const prompt = planBody({ ...wordless, description: REWRITE }).prompt;

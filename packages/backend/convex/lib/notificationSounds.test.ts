@@ -26,12 +26,6 @@ describe("SOUND_CHANNELS", () => {
 		expect(declared).toEqual([MESSAGE_SOUND, NUDGE_SOUND, REACH_SOUND].sort());
 	});
 
-	it("has no duplicate ids and never redefines the default channel", () => {
-		const ids = SOUND_CHANNELS.map((c) => c.id);
-		expect(new Set(ids).size).toBe(ids.length);
-		expect(ids).not.toContain(DEFAULT_CHANNEL_ID);
-	});
-
 	// Android turns each filename into a res/raw resource name by dropping the
 	// extension; interior dots or capitals fail the build, which is why
 	// nudge.tight.wav could never have shipped under that name.

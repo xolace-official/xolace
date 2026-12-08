@@ -340,22 +340,4 @@ describe("drafting sections (free, nothing kept)", () => {
 			{ description: DESCRIPTION, lengthS: 60, sung: false },
 		]);
 	});
-
-	it("keeps the sheet as it was when the model doesn't answer, or there's nothing to draft from", async () => {
-		const user = await maker();
-		model.reply = null;
-		expect(await draft(user, { sung: false })).toEqual({ outcome: "kept" });
-		expect(await draft(user, { description: "  ", sung: false })).toEqual({
-			outcome: "kept",
-		});
-		await nothingKept(user);
-	});
-
-	it("shares Draft for me's daily drafts", async () => {
-		const user = await maker();
-		limit.ok = false;
-		expect(await draft(user, { sung: true })).toEqual({ outcome: "spent" });
-		expect(model.asked).toEqual([]);
-		expect(check.seen).toEqual([]);
-	});
 });

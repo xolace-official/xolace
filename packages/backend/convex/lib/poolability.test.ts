@@ -14,6 +14,7 @@ describe("isPoolable", () => {
 		// safety row: crisis never enters the pool
 		{ contributed: true, expected: false, kept: true, safeguard: "crisis" },
 		{ contributed: true, expected: false, kept: false, safeguard: "none" },
+		// consent row: only a contributed reflection enters the pool
 		{ contributed: false, expected: false, kept: true, safeguard: "none" },
 	];
 

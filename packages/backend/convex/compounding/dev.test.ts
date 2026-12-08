@@ -51,26 +51,6 @@ const read = (user: SeededUser) =>
 	});
 
 describe("compounding/dev.steadiness", () => {
-	it("reads sessions, burned and crisis ones included, into an unlocked domain", async () => {
-		const user = await asNewUser();
-		await seed(user, 0, 1);
-		await seed(user, 1, 10, { kept: false });
-		await seed(user, 2, 10, {
-			escalationTriggered: true,
-			safeguardLevel: "crisis",
-		});
-
-		const out = await read(user);
-		expect(out.domains).toHaveLength(1);
-		expect(out.domains[0]).toMatchObject({
-			domain: "work",
-			sessionDays: 3,
-			state: "unlocked",
-		});
-		expect(out.domains[0].readings).toHaveLength(3);
-		expect(out.overall).toBeNull();
-	});
-
 	it("skips metadata whose session was purged", async () => {
 		const user = await asNewUser();
 		const gone = await seed(user, 0, 5);

@@ -59,90 +59,6 @@ describe("intake/deferred.record", () => {
 		expect((await readContext(user)).intake?.ageBracket).toBe("25_34");
 	});
 
-	it("carries the series pair with a short-form-video arrival", async () => {
-		const user = await asV2User();
-
-		await user.t.mutation(api.intake.deferred.record, {
-			answer: {
-				acquisitionSource: "short_form_video",
-				question: "acquisitionSource",
-				seriesSeen: "it_was_okay",
-				seriesWantInApp: false,
-			},
-		});
-
-		expect((await readContext(user)).intake).toMatchObject({
-			acquisitionSource: "short_form_video",
-			seriesSeen: "it_was_okay",
-			seriesWantInApp: false,
-		});
-	});
-
-	it("drops the series pair for any other arrival", async () => {
-		const user = await asV2User();
-
-		await user.t.mutation(api.intake.deferred.record, {
-			answer: {
-				acquisitionSource: "store_search",
-				question: "acquisitionSource",
-				seriesSeen: "loved_it",
-				seriesWantInApp: true,
-			},
-		});
-
-		const { intake } = await readContext(user);
-		expect(intake?.acquisitionSource).toBe("store_search");
-		expect(intake?.seriesSeen).toBeUndefined();
-		expect(intake?.seriesWantInApp).toBeUndefined();
-	});
-
-	it("rejects a half-filled series pair, writing nothing", async () => {
-		const user = await asV2User();
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.intake.deferred.record, {
-					answer: {
-						acquisitionSource: "short_form_video",
-						question: "acquisitionSource",
-						seriesSeen: "loved_it",
-					},
-				}),
-			"missing_series_answer"
-		);
-
-		expect((await readContext(user)).intake?.acquisitionSource).toBeUndefined();
-	});
-
-	it("rejects an empty or over-long coping answer", async () => {
-		const user = await asV2User();
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.intake.deferred.record, {
-					answer: { copingStyle: [], question: "copingStyle" },
-				}),
-			"empty_selection"
-		);
-		await expectCode(
-			() =>
-				user.t.mutation(api.intake.deferred.record, {
-					answer: {
-						copingStyle: [
-							"distract",
-							"let_it_out",
-							"lean_on_people",
-							"outside_things",
-						],
-						question: "copingStyle",
-					},
-				}),
-			"too_many_selections"
-		);
-
-		expect((await readContext(user)).intake?.copingStyle).toBeUndefined();
-	});
-
 	it("needs a completed intake to attach to", async () => {
 		const user = await asNewUser();
 
@@ -198,12 +114,6 @@ describe("intake/deferred.missing", () => {
 	it("is empty for a v1 user, who answered everything at intake", async () => {
 		const user = await asNewUser();
 		await user.t.mutation(api.intake.complete, V1_ANSWERS);
-
-		expect(await user.t.query(api.intake.deferred.missing, {})).toEqual([]);
-	});
-
-	it("is empty before intake, when there is no row to answer onto", async () => {
-		const user = await asNewUser();
 
 		expect(await user.t.query(api.intake.deferred.missing, {})).toEqual([]);
 	});

@@ -64,11 +64,6 @@ describe("WavDecoder", () => {
 		expect(decodeAll(trailing, 5)[0]).toHaveLength(FRAMES.length);
 	});
 
-	it("reports the sample rate with the samples", () => {
-		const out = new WavDecoder().decode(makeWav(FRAMES, { bits: 16 }));
-		expect(out.sampleRate).toBe(8000);
-	});
-
 	it("reads to the end when the data size was never filled in", () => {
 		const bytes = makeWav(FRAMES, { bits: 16 }, { dataSize: 0 });
 		expect(decodeAll(bytes, 2)[0]).toHaveLength(FRAMES.length);

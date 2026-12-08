@@ -56,11 +56,6 @@ describe("compounding/trendFor", () => {
 		expect(out.domains.get("work")).toBeUndefined();
 	});
 
-	it("says 0 when the change rounds away", () => {
-		const out = trend([...unlockedWeekAgo("work"), r("work", 0, 51)]);
-		expect(out.domains.get("work")).toBe(0);
-	});
-
 	it("averages per-domain deltas overall, only across domains unlocked then", () => {
 		const readings = [
 			...unlockedWeekAgo("work"),

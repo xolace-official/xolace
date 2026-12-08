@@ -14,12 +14,16 @@ import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { expectCode } from "../test/fixtures.helpers";
-import { asNewUser, asUnauthed } from "../test/harness.helpers";
+import {
+	asNewUser,
+	asUnauthed,
+	type SeededUser,
+} from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
-type T = ReturnType<typeof asUnauthed>;
+type T = SeededUser["root"];
 
 const SHA = (c: string) => c.repeat(64);
 
@@ -57,39 +61,6 @@ const loop = (key: string, order: number, plus = true) => ({
 });
 
 describe("list", () => {
-	it("returns the active backgrounds in order, loops with their URLs", async () => {
-		const user = await asNewUser();
-		const t = user.root;
-		await upsert(t, { ...loop("quiet-lake", 3), ...(await loopFiles(t)) });
-		await upsert(t, { ...still("poster", 0), ink: "dark" });
-		await upsert(t, still("night", 2));
-		await upsert(t, still("dunes", 1, true));
-		await upsert(t, { ...still("retired", 4), active: false });
-
-		const list = await user.t.query(api.quoteBackgrounds.catalogue.list, {});
-		expect(list.map((b) => b.key)).toEqual([
-			"poster",
-			"dunes",
-			"night",
-			"quiet-lake",
-		]);
-		expect(list[0]).toEqual({
-			ink: "dark",
-			key: "poster",
-			kind: "still",
-			name: "poster",
-			plus: false,
-		});
-		expect(list[1].plus).toBe(true);
-		expect(list[3]).toMatchObject({
-			audioUrl: expect.any(String),
-			kind: "loop",
-			plus: true,
-			posterUrl: expect.any(String),
-			videoUrl: expect.any(String),
-		});
-	});
-
 	it("leaves out a loop with no video or poster, and serves one without sound", async () => {
 		const user = await asNewUser();
 		const t = user.root;

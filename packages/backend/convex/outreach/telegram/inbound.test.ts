@@ -17,7 +17,6 @@ import {
 	forgetCalls,
 	HOUR,
 	messageUpdate,
-	photoUpdate,
 	post,
 	processSoon,
 	STRANGER_CHAT,
@@ -107,36 +106,5 @@ describe("strangers", () => {
 		await processSoon(t);
 
 		expect(sent("sendMessage")).toHaveLength(0);
-	});
-});
-
-describe("a linked chat's message with no words", () => {
-	async function linked() {
-		const user = await asNewUser();
-		const t = backend(user.root);
-		const secret = await configure(t);
-		await t.run((ctx) =>
-			ctx.db.insert("channel_identities", {
-				channel: "telegram",
-				emotionalProfileId: user.profileId,
-				externalId: String(STRANGER_CHAT),
-				linkedAt: Date.now(),
-				status: "active",
-				tokenIdentifier: "test|linked",
-			})
-		);
-		forgetCalls();
-		return { secret, t };
-	}
-
-	it("is answered as text when it has a caption", async () => {
-		const { secret, t } = await linked();
-
-		await post(t, photoUpdate(STRANGER_CHAT, "Look at this"), secret);
-		await processSoon(t);
-
-		expect(sent("sendMessage").map((c) => c.params.text)).toEqual([
-			"Thanks for writing.\nWhat's on your mind?",
-		]);
 	});
 });

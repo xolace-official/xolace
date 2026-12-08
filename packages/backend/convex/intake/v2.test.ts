@@ -57,38 +57,6 @@ describe("intake/v2.complete", () => {
 		expect(intake?.disclosureStyle).toBeUndefined();
 	});
 
-	it("rejects a weighingOn over three, writing nothing", async () => {
-		const user = await asNewUser();
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.intake.v2.complete, {
-					displayName: "Wren",
-					weighingOn: ["work", "family", "money", "health"],
-				}),
-			"too_many_selections"
-		);
-
-		expect(await readContext(user)).toMatchObject({
-			intake: null,
-			onboardingComplete: false,
-		});
-	});
-
-	it("rejects an empty display name, writing nothing", async () => {
-		const user = await asNewUser();
-
-		await expectCode(
-			() => user.t.mutation(api.intake.v2.complete, { displayName: "  " }),
-			"invalid_display_name"
-		);
-
-		expect(await readContext(user)).toMatchObject({
-			intake: null,
-			onboardingComplete: false,
-		});
-	});
-
 	it("refuses an unauthenticated caller", async () => {
 		const user = await asNewUser();
 

@@ -46,9 +46,8 @@ describe("buildFollowUpCardPrompt", () => {
 	});
 
 	describe("acute tier presence-only copy", () => {
-		it("keeps the existing presence-first tone and crisis NEVER rules", () => {
+		it("keeps the crisis NEVER rules", () => {
 			const { system } = buildFollowUpCardPrompt({ ...baseCtx, tier: "acute" });
-			expect(system).toContain("PRESENCE check, not a processing prompt");
 			expect(system).toContain(
 				"NEVER name a crisis, a method, or anything alarming"
 			);

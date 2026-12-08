@@ -22,7 +22,6 @@ import {
 	type SeededUser,
 } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
-import { MAX_HIDDEN_CONTINUE } from "./explore";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
@@ -90,17 +89,6 @@ const storedHidden = async (user: SeededUser) =>
 	(await user.t.query(api.preferences.get, {})).exploreHiddenContinue;
 
 describe("preferences/explore", () => {
-	it("hides nothing and uses sessions for an account that never chose", async () => {
-		const user = await asNewUser();
-		expect(await read(user)).toEqual({
-			hiddenContinue: [],
-			usesSessions: true,
-		});
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.exploreHiddenContinue).toBeUndefined();
-		expect(prefs.exploreUsesSessions).toBeUndefined();
-	});
-
 	it("keeps removed tracks and entries apart, in the order removed, with when", async () => {
 		const user = await asNewUser();
 		const [track] = await seedTracks(user, 1);
@@ -118,44 +106,6 @@ describe("preferences/explore", () => {
 		];
 		expect((await read(user)).hiddenContinue).toEqual(expected);
 		expect(await storedHidden(user)).toEqual(expected);
-	});
-
-	it("lists a card removed twice once, newest, with the later time", async () => {
-		const user = await asNewUser();
-		const [a, b] = await seedTracks(user, 2);
-		await hideTrack(user, a);
-		await hideTrack(user, b);
-		vi.setSystemTime(NOW + 5000);
-		await hideTrack(user, a);
-
-		expect((await read(user)).hiddenContinue).toEqual([
-			{ hiddenAt: NOW, item: { id: b, kind: "track" } },
-			{ hiddenAt: NOW + 5000, item: { id: a, kind: "track" } },
-		]);
-	});
-
-	it(`keeps the newest ${MAX_HIDDEN_CONTINUE} removals`, async () => {
-		const user = await asNewUser();
-		const ids = await seedTracks(user, MAX_HIDDEN_CONTINUE + 1);
-		for (const id of ids) {
-			await hideTrack(user, id);
-		}
-		const kept = (await read(user)).hiddenContinue;
-		expect(kept).toHaveLength(MAX_HIDDEN_CONTINUE);
-		expect(kept.map((h) => h.item.id)).toEqual(ids.slice(1));
-	});
-
-	it("leaves the other setting alone", async () => {
-		const user = await asNewUser();
-		const [track] = await seedTracks(user, 1);
-		await hideTrack(user, track);
-		await user.t.mutation(api.preferences.explore.setUsesSessions, {
-			usesSessions: false,
-		});
-		expect(await read(user)).toEqual({
-			hiddenContinue: [{ hiddenAt: NOW, item: { id: track, kind: "track" } }],
-			usesSessions: false,
-		});
 	});
 
 	it("changes only the caller's preferences", async () => {

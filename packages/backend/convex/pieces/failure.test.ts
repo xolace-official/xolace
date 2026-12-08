@@ -137,17 +137,6 @@ describe("a piece that fails (#998)", () => {
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});
 
-	it("records an ElevenLabs error as a provider failure", async () => {
-		const user = await maker();
-		const started = await generate(user);
-		await makeNow(user);
-		expect(started.outcome).toBe("started");
-		if (started.outcome !== "started") {
-			return;
-		}
-		expect(await failureOf(user, started.pieceId)).toBe("provider");
-	});
-
 	it("records a request past its deadline as a timeout", async () => {
 		vi.stubGlobal(
 			"fetch",

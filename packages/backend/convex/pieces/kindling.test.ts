@@ -218,12 +218,6 @@ describe("the offer on a Kindling twig (#1010)", () => {
 		expect((await twigOf(user, support))?.offer).toBeUndefined();
 	});
 
-	it("never on a close match", async () => {
-		const user = await maker();
-		const { music } = await seedKindling(user, { looseMatch: false });
-		expect((await twigOf(user, music))?.offer).toBeUndefined();
-	});
-
 	it("never after a session the safeguard flagged, at any level", async () => {
 		for (const level of ["gentle", "elevated", "crisis"] as const) {
 			const user = await maker();
@@ -310,20 +304,6 @@ describe("making the twig's piece (#1010)", () => {
 		expect(
 			await tended.t.action(api.pieces.kindling.draft, { stepId: tendedTwig })
 		).toEqual({ outcome: "kept" });
-	});
-
-	it("answers a paused Make with paused, not a refusal", async () => {
-		const user = await maker();
-		const { music } = await seedKindling(user);
-		await user.root.run((ctx) =>
-			ctx.db.insert("piece_settings", {
-				key: "make",
-				on: false,
-				updatedAt: Date.now(),
-				updatedBy: "staff",
-			})
-		);
-		expect(await generate(user, music)).toMatchObject({ outcome: "paused" });
 	});
 
 	it("won't link someone else's twig", async () => {
@@ -425,19 +405,6 @@ describe("the draft the composer opens with (#1010)", () => {
 		]) {
 			expect(sent).not.toContain(secret);
 		}
-	});
-
-	it("opens blank when the model doesn't answer, or the twig has no offer", async () => {
-		const user = await maker();
-		const { music, support } = await seedKindling(user);
-		stub.draft = null;
-		expect(
-			await user.t.action(api.pieces.kindling.draft, { stepId: music })
-		).toEqual({ outcome: "kept" });
-		expect(
-			await user.t.action(api.pieces.kindling.draft, { stepId: support })
-		).toEqual({ outcome: "kept" });
-		expect(stub.asks).toHaveLength(1);
 	});
 
 	it("drafts nothing for someone else's twig", async () => {

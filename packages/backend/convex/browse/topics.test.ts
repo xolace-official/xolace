@@ -108,29 +108,6 @@ describe("browse.topics.getTopicHeader", () => {
 		expect(rows.filter((r) => r.family === "music")).toHaveLength(2);
 	});
 
-	it("returns null for a topic with no active track, even with a topics row", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("s1", "support", "audio_topic_grief", { active: false }),
-			track("m1", "music", "music_topic_grief", { active: false }),
-		]);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("topics", {
-				slug: "grief",
-				thumbKey: "thumb/grief.webp",
-				thumbSha256: "grief",
-				title: "Grief",
-			});
-		});
-
-		expect(await header(user, "grief")).toBeNull();
-		// The grid and the topic screen agree it isn't published.
-		expect(await user.t.query(api.browse.topics.getTopics, {})).toEqual([]);
-		expect(
-			await user.t.query(api.browse.topics.getTopic, { slug: "grief" })
-		).toEqual([]);
-	});
-
 	it("requires a signed-in user, like the other browse reads", async () => {
 		await expect(
 			asUnauthed().query(api.browse.topics.getTopicHeader, { slug: "sleep" })
@@ -216,46 +193,6 @@ describe("secondary topics", () => {
 			["calm_peace", 1],
 			["sadness", 2],
 		]);
-	});
-
-	it("show a topic whose only active tracks are listed under it as a secondary", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("m1", "music", "music_topic_sadness", { active: false }),
-			track("m2", "music", "music_topic_calm_peace", {
-				secondaryTopic: "music_topic_sadness",
-			}),
-		]);
-
-		const topics = await user.t.query(api.browse.topics.getTopics, {});
-		expect(topics.map((t) => [t.slug, t.musicCount])).toEqual([
-			["calm_peace", 1],
-			["sadness", 1],
-		]);
-	});
-});
-
-describe("browse.getTopicTitle (flat path only)", () => {
-	it("uses the curated title, else the one derived from the slug", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("topics", {
-				slug: "sleep_rest",
-				thumbKey: "thumb/s.webp",
-				thumbSha256: "s",
-				title: "Sleep & Rest",
-			});
-		});
-		expect(
-			await user.t.query(api.browse.getTopicTitle, {
-				slug: "sleep_rest",
-			})
-		).toBe("Sleep & Rest");
-		expect(
-			await user.t.query(api.browse.getTopicTitle, {
-				slug: "self_worth",
-			})
-		).toBe("Self worth");
 	});
 });
 

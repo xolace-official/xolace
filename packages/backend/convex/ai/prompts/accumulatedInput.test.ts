@@ -1,21 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	buildAccumulatedInput,
-	entryForAi,
-	ownWords,
-	writtenSoFar,
-} from "./accumulatedInput";
-
-describe("buildAccumulatedInput", () => {
-	it("returns the raw input unchanged when no turn added text", () => {
-		expect(
-			buildAccumulatedInput("i feel off", [
-				{ turnNumber: 1, userFeedback: "not_quite" },
-				{ turnNumber: 2, userFeedback: "not_quite", userInput: "   " },
-			])
-		).toBe("i feel off");
-	});
-});
+import { entryForAi, ownWords, writtenSoFar } from "./accumulatedInput";
 
 describe("entryForAi (B10)", () => {
 	it("is their text, untouched, when no words were picked", () => {

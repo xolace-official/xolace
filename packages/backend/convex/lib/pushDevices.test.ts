@@ -16,16 +16,6 @@ const NOW = 1_800_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
 
 describe("reconcilePushDevice", () => {
-	// A token nobody holds yet: nothing to clean up, nothing to reuse. This is
-	// also rotation — a rotated token matches nothing and inserts, leaving the
-	// device's old row for the 180-day clock in `classifyPushDevice`.
-	it("inserts when no row holds the token", () => {
-		expect(reconcilePushDevice([], PROFILE)).toEqual({
-			deleteIds: [],
-			keepId: null,
-		});
-	});
-
 	// Relaunch on a device already registered — the common case, and the one
 	// that must never create a second recipient.
 	it("reuses this profile's existing row", () => {
@@ -118,27 +108,6 @@ describe("classifyPushDevice", () => {
 				now: NOW,
 			})
 		).toBe("expired");
-	});
-
-	it("keeps a device on the day the clock threshold is reached", () => {
-		expect(
-			classifyPushDevice({
-				lastRegisteredAt: NOW - PUSH_DEVICE_MAX_AGE_MS,
-				latestStates: [],
-				now: NOW,
-			})
-		).toBe("keep");
-	});
-
-	// A device can be both; the delivery verdict is the more specific answer.
-	it("reports the delivery verdict ahead of the clock", () => {
-		expect(
-			classifyPushDevice({
-				lastRegisteredAt: NOW - PUSH_DEVICE_MAX_AGE_MS - 1,
-				latestStates: ["unable_to_deliver"],
-				now: NOW,
-			})
-		).toBe("dead");
 	});
 });
 

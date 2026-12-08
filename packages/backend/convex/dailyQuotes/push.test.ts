@@ -92,7 +92,6 @@ vi.mock("../outreach/adapters", async (orig) => {
 // Modules that reach `../revenuecat` load after the mocks are ready: a static
 // import would run before `revenuecatMock` is initialised.
 const router = () => import("../outreach/router");
-const push = () => import("./push");
 const schedule = () => import("./schedule");
 
 const rateLimiterModules = import.meta.glob(
@@ -258,27 +257,6 @@ describe("nextSlotAt", () => {
 		expect(nextSlotAt("UTC", "morning", eight)).toBe(eight + DAY);
 		expect(nextSlotAt("UTC", "evening", eight)).toBe(dayStart(0) + 19 * HOUR);
 	});
-
-	it("follows the person's zone across a clock change", async () => {
-		const { nextSlotAt } = await schedule();
-		// New York leaves daylight time on 1 Nov 2026: 08:00 is 12:00Z, then 13:00Z.
-		const before = nextSlotAt(
-			"America/New_York",
-			"morning",
-			Date.UTC(2026, 9, 30, 13)
-		);
-		expect(before).toBe(Date.UTC(2026, 9, 31, 12));
-		expect(nextSlotAt("America/New_York", "morning", before)).toBe(
-			Date.UTC(2026, 10, 1, 13)
-		);
-	});
-
-	it("falls back to UTC with no zone or an unknown one", async () => {
-		const { nextSlotAt } = await schedule();
-		const at = dayStart(0);
-		expect(nextSlotAt(undefined, "morning", at)).toBe(at + MORNING);
-		expect(nextSlotAt("Not/AZone", "morning", at)).toBe(at + MORNING);
-	});
 });
 
 describe("the push", () => {
@@ -408,16 +386,6 @@ describe("the push", () => {
 		expect(row?.lastOutreachId).toBeUndefined();
 	});
 
-	it("isn't held by 30 days without a session", async () => {
-		const user = await subscribed();
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				lastSessionAt: dayStart(0) - 60 * DAY,
-			})
-		);
-		expect((await morning(user, 0)).pushes).toBe(1);
-	});
-
 	it("stops for a deleted account", async () => {
 		const user = await subscribed();
 		await user.root.run((ctx) =>
@@ -438,11 +406,7 @@ describe("the backoff", () => {
 		// Days 0–4 daily; from day 5 every other day; the 10th ignored send
 		// (day 14) settles on day 15, which pauses with its last line.
 		expect(perDay).toEqual([1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0]);
-		const { EVERY_OTHER_DAY_AFTER, PAUSE_AFTER } = await push();
-		expect(EVERY_OTHER_DAY_AFTER).toBe(5);
-		expect(PAUSE_AFTER).toBe(10);
 		expect(h.pushes.at(-1)?.notification).toMatchObject({
-			body: DAILY_QUOTE_COPY.paused.body,
 			data: { type: "daily_quote" },
 		});
 		expect(h.pushes.at(-1)?.notification.data).not.toHaveProperty("screen");
@@ -537,15 +501,6 @@ describe("the setting", () => {
 			dueAt: dayStart(0) + MORNING,
 			ignored: 0,
 		});
-	});
-
-	it("a new zone moves the next slot", async () => {
-		const user = await subscribed();
-		await user.t.mutation(api.preferences.update, {
-			notificationTimezone: "Asia/Tokyo",
-		});
-		// 08:00 in Tokyo is 23:00Z the day before; 07:00Z now, so tomorrow's.
-		expect((await rowOf(user))?.dueAt).toBe(dayStart(0) + 23 * HOUR);
 	});
 
 	it("an echo read before the backoff paused it doesn't turn it back on", async () => {

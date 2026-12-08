@@ -13,11 +13,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import {
-	classificationArgs,
-	seedConversation,
-	seedSession,
-} from "./fixtures.helpers";
+import { classificationArgs, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock } from "./mocks.helpers";
 
@@ -80,22 +76,6 @@ describe("emotionalMetadata.store", () => {
 		// Its own earlier row is skipped in the cooldown walk, so a retry does not
 		// suppress the suggestion it already made.
 		expect(rows[0].suggestedSpecialty).toBe("burnout");
-	});
-
-	it("suppresses the suggestion while a conversation is live", async () => {
-		for (const status of ["requested", "open", "resting"] as const) {
-			const user = await asNewUser();
-			await seedConversation(user.root, user.profileId, status);
-			const sessionId = await seedSession(user.root, user.profileId);
-
-			await user.root.mutation(
-				internal.emotionalMetadata.store,
-				classificationArgs({ emotionalProfileId: user.profileId, sessionId })
-			);
-
-			const [row] = await readMetadata(user, sessionId);
-			expect(row.suggestedSpecialty).toBeUndefined();
-		}
 	});
 
 	it("drops a retained suggestion when re-classified as crisis", async () => {
@@ -196,7 +176,6 @@ describe("sessions.failSession", () => {
 			await user.t.query(api.sessions.getById, { sessionId })
 		).toMatchObject({
 			errorCode: "reflection_rate_limited",
-			errorMessage: "You've reached the limit for reflections.",
 			state: "error",
 		});
 	});

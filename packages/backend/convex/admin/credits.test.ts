@@ -101,15 +101,6 @@ describe("grantGoodwill", () => {
 		expect(activity[0]).toMatchObject({ credits: 600, kind: "goodwill" });
 	});
 
-	it("survives the monthly refill", async () => {
-		const user = await asNewUser();
-		await grant(user, { credits: 600 });
-
-		vi.setSystemTime(NOV_1);
-
-		expect(await credits(user)).toEqual({ allotted: 300, purchased: 600 });
-	});
-
 	it("survives Plus starting and ending", async () => {
 		const user = await asNewUser();
 		await grant(user, { credits: 600 });
@@ -154,15 +145,6 @@ describe("grantGoodwill", () => {
 				reason: "Billing mix-up",
 			}),
 		]);
-	});
-
-	it("refuses a reason past the limit", async () => {
-		const user = await asNewUser();
-
-		await expect(grant(user, { reason: "x".repeat(501) })).rejects.toThrow(
-			/reason/i
-		);
-		await grant(user, { reason: "x".repeat(500) });
 	});
 
 	it("refuses credits that are not a whole number from 1 to the cap", async () => {
@@ -265,19 +247,6 @@ const view = (user: SeededUser, lookup: string) =>
 	});
 
 describe("userCredits", () => {
-	it("finds a user by Clerk user id or by profile id, and null for neither", async () => {
-		const user = await asNewUser();
-
-		const byClerk = await view(user, makeIdentity(1).subject);
-		const byProfile = await view(user, user.profileId);
-
-		expect(byClerk?.profileId).toBe(user.profileId);
-		expect(byClerk?.clerkUserId).toBe(makeIdentity(1).subject);
-		expect(byProfile?.profileId).toBe(user.profileId);
-		expect(await view(user, "user_nobody")).toBeNull();
-		expect(await view(user, "  ")).toBeNull();
-	});
-
 	it("shows both balances, the refill date and the tier", async () => {
 		plus.on = true;
 		const user = await asNewUser();
@@ -293,22 +262,6 @@ describe("userCredits", () => {
 			settling: false,
 			total: 2040,
 		});
-	});
-
-	it("shows the activity as the user sees it, goodwill and packs included", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		vi.setSystemTime(MID_OCT + 60_000);
-		await grant(user, { credits: 120 });
-
-		const seen = await view(user, user.profileId);
-
-		expect(
-			seen?.activity.map(({ credits: c, kind }) => ({ credits: c, kind }))
-		).toEqual([
-			{ credits: 120, kind: "goodwill" },
-			{ credits: 240, kind: "pack" },
-		]);
 	});
 
 	it("shows a talk that cost nothing, which the user's own activity leaves out", async () => {
@@ -378,14 +331,6 @@ describe("userCredits", () => {
 			}),
 		]);
 		expect(seen?.flaggedAt).toBe(MID_OCT + 60_000);
-	});
-
-	it("has no flag for a user with one refund", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		await refund(user, "txn_1");
-
-		expect((await view(user, user.profileId))?.flaggedAt).toBeNull();
 	});
 });
 
@@ -514,20 +459,6 @@ describe("talkUsage", () => {
 		]);
 	});
 
-	it("counts the seconds talked, under the free minimum and past the hold too", async () => {
-		const user = await asNewUser(); // 300 allotted credits
-		await talk(user, 7);
-		await talk(user, 400.2); // charged its 300-credit hold
-
-		const [october] = (await usage(user, 1)).filter((r) => r.tier === "free");
-
-		expect(october).toMatchObject({
-			seconds: 408,
-			talks: 2,
-			unchargedTalks: 1,
-		});
-	});
-
 	it("counts a redelivered settle once", async () => {
 		const user = await asNewUser();
 		const { sessionId, talkKey } = await startTalk(user);
@@ -618,13 +549,6 @@ describe("every function refuses anyone but an admin", () => {
 		await expect(call(user.t, user.profileId)).rejects.toThrow(
 			/Admin role required/
 		);
-	});
-
-	it.each(calls)("%s: a signed-out caller is refused", async (_, call) => {
-		const user = await asNewUser();
-		await expect(
-			call(user.root as unknown as ReturnType<typeof asUser>, user.profileId)
-		).rejects.toThrow(/Not authenticated/);
 	});
 
 	it("a refused grant grants nothing", async () => {

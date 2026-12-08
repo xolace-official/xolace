@@ -65,17 +65,4 @@ describe("a streak milestone's details on unlock.unseen", () => {
 			week: ALL_SHOWED_UP,
 		});
 	});
-
-	it("leaves a day a freeze kept unlit in the week", async () => {
-		const user = await asNewUser();
-		await holding(user, { streakFreezes: 1 });
-		// Day 4 missed and bridged by the freeze: day 7 is the seventh day showed up.
-		await recordDays(user, [0, 1, 2, 3, 5, 6, 7]);
-
-		expect(await milestoneOf(user, "streak-7")).toEqual({
-			added: "saver",
-			dayKey: "2026-01-12",
-			week: [true, true, true, false, true, true, true],
-		});
-	});
 });

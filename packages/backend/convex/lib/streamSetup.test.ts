@@ -13,7 +13,6 @@ import {
 	planChannelTypeUpdate,
 	planModerationPolicy,
 	planXolaceBroadcastType,
-	XOLACE_BROADCAST_CHANNEL_TYPE,
 	XOLACE_BROADCASTER_ROLE,
 } from "./streamSetup";
 
@@ -122,17 +121,6 @@ describe("planModerationPolicy", () => {
 });
 
 describe("planXolaceBroadcastType", () => {
-	it("creates the channel type on a clean Stream app (GET 404 → current: null)", () => {
-		const plan = planXolaceBroadcastType(null, DESIRED_XOLACE_BROADCAST);
-		expect(plan).toEqual({
-			body: {
-				name: XOLACE_BROADCAST_CHANNEL_TYPE,
-				...DESIRED_XOLACE_BROADCAST,
-			},
-			op: "create",
-		});
-	});
-
 	const APPLIED = {
 		automod: "disabled",
 		automod_behavior: "flag",

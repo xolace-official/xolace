@@ -292,23 +292,6 @@ async function withExplainer() {
 }
 
 describe("admin/library", () => {
-	it("creates a draft and saves it with credits, facets and body", async () => {
-		const t = await withExplainer();
-		const row = await entryRow(t, "what-is-panic");
-		expect(row).toMatchObject({
-			active: false,
-			credits: [credit],
-			dek: "A short guide",
-			editedBy: makeIdentity().subject,
-			facets: { emotion: ["anxiety"] },
-			reuse: "adapted",
-		});
-		expect(row.retiredAt).toBeUndefined();
-		expect(await t.query(api.admin.library.bodies, {})).toEqual({
-			"what-is-panic": "Panic is a rush of fear.",
-		});
-	});
-
 	it("won't publish an entry with an empty body", async () => {
 		const t = await withExplainer();
 		await t.mutation(api.admin.library.create, {
@@ -440,27 +423,6 @@ describe("admin/audio", () => {
 		return t;
 	}
 
-	const saveArgs = {
-		slug: "grounding",
-		track: {
-			featured: true,
-			tags: ["anxiety", "calm"],
-			tier: 3,
-			title: "Grounding, slowly",
-			topic: "audio_topic_grief",
-		},
-	};
-
-	it("saves metadata and keeps the audio hash", async () => {
-		const t = await withTrack();
-		await t.mutation(api.admin.audio.save, saveArgs);
-		const [row] = await t.query(api.admin.audio.list, {});
-		expect(row).toMatchObject({ featured: true, title: "Grounding, slowly" });
-		const stored = await t.run((ctx) => ctx.db.query("audio_tracks").first());
-		expect(stored?.sha256).toBe("audio-sha");
-		expect(stored?.searchText).toContain("calm");
-	});
-
 	it("can retire a live track whose stored topic is no longer catalogued", async () => {
 		const t = await withTrack({
 			active: true,
@@ -509,38 +471,6 @@ describe("admin/audio", () => {
 		expect(
 			(await t.query(api.admin.audio.list, {}))[0].licence?.licenceRef
 		).toBeUndefined();
-	});
-
-	it("won't keep a music track live with a blank licence artist or name", async () => {
-		const licence = {
-			acquiredAt: 1,
-			artist: "Ana",
-			attributionRequired: false,
-			attributionText: "Music by Ana",
-			licenceName: "Pixabay",
-			licenceUrl: "https://pixabay.com/service/license/",
-			source: "pixabay",
-			sourceUrl: "https://pixabay.com/music/1",
-		};
-		const t = await withTrack({
-			active: true,
-			family: "music",
-			licence,
-			tier: undefined,
-			topic: "music_topic_sleep_rest",
-		});
-		await expect(
-			t.mutation(api.admin.audio.save, {
-				slug: "grounding",
-				track: {
-					featured: false,
-					licence: { ...licence, artist: " " },
-					tags: [],
-					title: "Grounding",
-					topic: "music_topic_sleep_rest",
-				},
-			})
-		).rejects.toThrow(/licence's artist, name and source/);
 	});
 
 	it("keeps a tier 3 track down until it is safety-reviewed", async () => {

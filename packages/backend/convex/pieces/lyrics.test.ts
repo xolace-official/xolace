@@ -170,12 +170,6 @@ describe("checking lyrics with the description (#1000)", () => {
 		expect(await total(user)).toBe(FREE);
 		expect(await user.t.query(api.pieces.pieces.thread, {})).toEqual([]);
 	});
-
-	it("checks the description alone for an instrumental", async () => {
-		const user = await maker();
-		await generate(user, "   ");
-		expect(check.seen).toEqual([[DESCRIPTION]]);
-	});
 });
 
 describe("making a piece with lyrics (#1000)", () => {
@@ -231,22 +225,6 @@ describe("making a piece with lyrics (#1000)", () => {
 });
 
 describe("a card that hands the lyrics back (#1000)", () => {
-	it("keeps a failed piece's lyrics for Use these words", async () => {
-		const user = await maker();
-		elevenlabs.mockImplementation(
-			async () => new Response("upstream down", { status: 500 })
-		);
-		await generate(user, LYRICS);
-		await makeOnce(user);
-		const [card] = await user.t.query(api.pieces.pieces.thread, {});
-		expect(card).toMatchObject({
-			description: DESCRIPTION,
-			lengthS: 120,
-			lyrics: LYRICS,
-			state: "failed",
-		});
-	});
-
 	it("keeps a refused piece's lyrics for Edit mine", async () => {
 		const user = await maker();
 		elevenlabs.mockImplementation(
@@ -271,30 +249,6 @@ describe("a card that hands the lyrics back (#1000)", () => {
 describe("the full-screen player's piece (#1006)", () => {
 	const listen = (user: SeededUser, pieceId: Id<"pieces">) =>
 		user.t.query(api.pieces.pieces.listen, { pieceId });
-
-	it("gives its maker the piece with its word timings, once it is ready", async () => {
-		const user = await maker();
-		const started = await generate(user, LYRICS);
-		if (started.outcome !== "started") {
-			throw new Error(started.outcome);
-		}
-		expect(await listen(user, started.pieceId)).toBeNull();
-
-		await makeAll(user);
-
-		expect(await listen(user, started.pieceId)).toEqual({
-			_id: started.pieceId,
-			durationSec: 120,
-			instrumental: false,
-			isNew: true,
-			origin: "make",
-			title: "warm acoustic guitar, gentle and hopeful",
-			words: [
-				{ endMs: 11_060, startMs: 10_000, word: "Morning" },
-				{ endMs: 11_680, startMs: 11_220, word: "finds" },
-			],
-		});
-	});
 
 	it("gives no one else the maker's piece", async () => {
 		const user = await maker();

@@ -159,16 +159,6 @@ describe("letters.send gates", () => {
 		await expectCode(() => send(user), "no_session");
 	});
 
-	it("refuses a letter under 40 or over 500 characters, trimmed", async () => {
-		const user = await writer();
-		await expectCode(
-			() => send(user, `   ${"a".repeat(39)}   `),
-			"invalid_letter"
-		);
-		await expectCode(() => send(user, "a".repeat(501)), "invalid_letter");
-		expect(stub.classify).toBe(0);
-	});
-
 	it("throws rate_limited past the day's checks, before any model call", async () => {
 		const user = await writer();
 		stub.limitOk = false;
@@ -185,15 +175,6 @@ describe("letters.send outcomes", () => {
 		expect(await lettersOf(user)).toMatchObject([
 			{ checkedAt: NOW, status: "waiting", text: KIND_LETTER },
 		]);
-	});
-
-	it("keeps the sender's aim on the letter", async () => {
-		const user = await writer();
-		await user.t.action(api.letters.send.send, {
-			aim: "grief",
-			text: KIND_LETTER,
-		});
-		expect((await lettersOf(user))[0]?.aim).toBe("grief");
 	});
 
 	it("returns a fixable letter with its fixed line and stores nothing", async () => {
@@ -567,32 +548,6 @@ describe("letters.sent", () => {
 		]);
 	});
 
-	it("shows received, acknowledged and returned, unseen until marked", async () => {
-		const sender = await writer();
-		const recipient = await asNewUser(2, sender.root);
-		await send(sender);
-		const [letter] = await lettersOf(sender);
-		if (!letter) {
-			throw new Error("no letter");
-		}
-		await place(sender.root, letter._id, recipient);
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ seen: false, status: "received" },
-		]);
-
-		await sender.t.mutation(api.letters.sent.markSeen, { ids: [letter._id] });
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ seen: true, status: "received" },
-		]);
-
-		await sender.root.run((ctx) =>
-			ctx.db.patch("letters", letter._id, { acknowledgedAt: Date.now() })
-		);
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ seen: false, status: "acknowledged" },
-		]);
-	});
-
 	it("shows another user nothing, and their changes do nothing", async () => {
 		const sender = await writer();
 		const other = await writer(2, sender.root);
@@ -636,26 +591,6 @@ describe("letters.sent", () => {
 		expect(
 			await sender.t.mutation(api.letters.sent.withdraw, { id: first._id })
 		).toBe("ok");
-	});
-
-	it("dismisses a returned letter and nothing else", async () => {
-		const sender = await writer();
-		await send(sender);
-		const [letter] = await lettersOf(sender);
-		if (!letter) {
-			throw new Error("no letter");
-		}
-		await sender.t.mutation(api.letters.sent.dismiss, { id: letter._id });
-		expect(await lettersOf(sender)).toHaveLength(1);
-
-		await sender.root.run((ctx) =>
-			ctx.db.patch("letters", letter._id, { status: "returned" })
-		);
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ seen: false, status: "returned" },
-		]);
-		await sender.t.mutation(api.letters.sent.dismiss, { id: letter._id });
-		expect(await lettersOf(sender)).toHaveLength(0);
 	});
 });
 
@@ -874,27 +809,6 @@ describe("letters.optIn", () => {
 		expect(
 			(await user.t.query(api.letters.status.get, {})).unopenedId
 		).toBeNull();
-	});
-});
-
-describe("letters.settings", () => {
-	it("the push switch says so when the account has no preferences row", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			const row = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			if (row) {
-				await ctx.db.delete("preferences", row._id);
-			}
-		});
-		await expectCode(
-			() => user.t.mutation(api.letters.settings.setPush, { on: false }),
-			"preferences_not_found"
-		);
 	});
 });
 

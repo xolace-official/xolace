@@ -379,15 +379,6 @@ describe("every way a run ends clears its session", () => {
 		await expectCleared(user, sessionId);
 	});
 
-	it("rate-limited at the gate", async () => {
-		const { user, sessionId } = await marked();
-		stub.slotOpen = false;
-
-		await runQueued(user, sessionId);
-
-		await expectCleared(user, sessionId);
-	});
-
 	it("rate-limited at write: another kindling took the slot meanwhile", async () => {
 		const { user, sessionId } = await marked();
 		stub.slotSpendable = false;

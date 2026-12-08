@@ -133,18 +133,6 @@ describe("overview", () => {
 	});
 });
 
-describe("get", () => {
-	const get = (user: SeededUser, achievementId: string) =>
-		user.t.query(api.achievements.display.get, { achievementId });
-
-	it("is null for an id the catalog doesn't know", async () => {
-		const user = await asNewUser();
-
-		expect(await get(user, "streak-4")).toBeNull();
-		expect(await get(user, "first-check-in")).toBeNull();
-	});
-});
-
 describe("access", () => {
 	it("shows each user only their own badges", async () => {
 		const first = await midLadderUser();

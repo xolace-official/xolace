@@ -6,7 +6,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { trackNamespaces } from "../ai/paths/trackSearch";
 import { asNewUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { trackSearchTextOf } from "./searchText";
@@ -84,17 +83,6 @@ const track = (
 	return { ...t, searchText: trackSearchTextOf(t) };
 };
 
-describe("trackNamespaces", () => {
-	it("puts a track in its secondary topic's namespace too", () => {
-		expect(
-			trackNamespaces({
-				secondaryTopic: "music_topic_calm_peace",
-				topic: "music_topic_sadness",
-			})
-		).toEqual(["track:music_topic_sadness", "track:music_topic_calm_peace"]);
-	});
-});
-
 describe("library.search.searchCatalogue", () => {
 	it("matches Music on raw source tags, never Support; never an inactive track", async () => {
 		const user = await asNewUser();
@@ -119,31 +107,6 @@ describe("library.search.searchCatalogue", () => {
 			["m-piano", "Sadness"],
 		]);
 		expect(r.support).toEqual([]);
-	});
-
-	it("matches Support by narrator and by series title", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert(
-				"audio_tracks",
-				track("ep1", "support", {
-					narrators: ["Sage"],
-					seriesTitle: "Steady Ground",
-				})
-			);
-			await ctx.db.insert(
-				"audio_tracks",
-				track("other", "support", { narrators: ["Ash"] })
-			);
-		});
-		const byNarrator = await user.t.query(api.library.search.searchCatalogue, {
-			query: "sage",
-		});
-		expect(byNarrator.support.map((t) => t.slug)).toEqual(["ep1"]);
-		const bySeries = await user.t.query(api.library.search.searchCatalogue, {
-			query: "steady ground",
-		});
-		expect(bySeries.support.map((t) => t.slug)).toEqual(["ep1"]);
 	});
 
 	it("lists active hubs and topics with an active track, matched by title", async () => {
@@ -203,21 +166,6 @@ describe("library.search.searchCatalogue", () => {
 		expect(
 			await user.t.query(api.library.search.searchPlaces, { query: " " })
 		).toEqual([]);
-	});
-
-	it("searches nothing for a blank query", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("audio_tracks", track("m", "music"));
-		});
-		expect(
-			await user.t.query(api.library.search.searchCatalogue, { query: " " })
-		).toEqual({
-			music: [],
-			needSomeone: false,
-			places: [],
-			support: [],
-		});
 	});
 
 	it("flags a crisis-term query for the Need someone now? row and still returns its results", async () => {

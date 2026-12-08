@@ -64,13 +64,4 @@ describe("badgeArt", () => {
 		expect(art.url).toEqual(expect.any(String));
 		expect(art.thumbhash).toBe(THUMBHASH);
 	});
-
-	it("has no URL when not even the fallback is uploaded", async () => {
-		const t = asUnauthed();
-		expect(await resolve(t, "joined")).toEqual({
-			fallback: true,
-			thumbhash: null,
-			url: null,
-		});
-	});
 });

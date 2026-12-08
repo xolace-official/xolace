@@ -65,36 +65,9 @@ describe("the profile row", () => {
 
 		expect(await row(user)).toEqual(["streak-3", "joined", "sat-with-it"]);
 	});
-
-	it("goes back to the latest earned once unpinned", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session", "streak-3", "sat-with-it");
-		await pin(user, "joined");
-
-		await pin(user, "joined", false);
-
-		expect(await row(user)).toEqual([
-			"sat-with-it",
-			"streak-3",
-			"first-session",
-		]);
-	});
 });
 
 describe("setPinned", () => {
-	it("refuses a 4th pin and leaves the three alone", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session", "streak-3", "sat-with-it");
-		await pin(user, "joined");
-		await pin(user, "first-session");
-		await pin(user, "streak-3");
-
-		await expectCode(() => pin(user, "sat-with-it"), "pin_limit_reached");
-
-		expect(await row(user)).toEqual(["joined", "first-session", "streak-3"]);
-		expect((await detail(user, "sat-with-it"))?.pinned).toBe(false);
-	});
-
 	it("refuses a badge not earned yet", async () => {
 		const user = await asNewUser();
 

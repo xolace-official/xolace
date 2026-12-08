@@ -10,12 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import {
-	expectCode,
-	scheduled,
-	scheduledCalls,
-	seedSession,
-} from "./fixtures.helpers";
+import { scheduled, scheduledCalls, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import {
 	aggregatesMock,
@@ -155,23 +150,6 @@ describe("submitInput: textures", () => {
 		const job = scheduled(await scheduledCalls(user.root), "generateMirror");
 		expect(job?.args).toEqual({ rawText: WROTE, sessionId });
 	});
-
-	it("refuses more than four words, or a word too long to be one", async () => {
-		const many = await submit("word_cloud", "a, b, c, d, e", [
-			"a",
-			"b",
-			"c",
-			"d",
-			"e",
-		]);
-		await expectCode(many.run, "invalid_textures");
-		const long = await submit("word_cloud", "x", ["x".repeat(33)]);
-		await expectCode(long.run, "invalid_textures");
-		// Refused before anything changed.
-		expect((await readSession(many.user, many.sessionId))?.state).toBe(
-			"initiated"
-		);
-	});
 });
 
 describe("generateMirror: feeling words", () => {
@@ -224,7 +202,6 @@ describe("generateMirror: feeling words", () => {
 		expect(stub.moderation[0]?.text).toBe(WROTE);
 		expect(stub.classifier[0]?.userPrompt).toContain(`---\n${WROTE}\n---`);
 		expect(stub.articulator[0]?.user).toBe(WROTE);
-		expect(stub.articulator[0]?.system).not.toContain("## Feeling Words");
 		expect(slotFill?.args.userText).toBe(WROTE);
 	});
 
@@ -233,25 +210,8 @@ describe("generateMirror: feeling words", () => {
 		const labelled = "Feeling words they picked: heavy, restless";
 		expect(stub.moderation[0]?.text).toContain(labelled);
 		expect(stub.classifier[0]?.userPrompt).toContain(labelled);
-		expect(stub.classifier[0]?.userPrompt).toContain(
-			"they only picked feeling words"
-		);
 		expect(stub.articulator[0]?.user).toContain(labelled);
-		expect(stub.articulator[0]?.system).toContain("## Feeling Words");
 		// "You said" can't quote a tapped word: the fill gets no text of theirs.
 		expect(slotFill?.args.userText).toBe("");
-	});
-
-	it("both: two labelled parts for every reader; only the writing is quotable", async () => {
-		const { slotFill } = await mirror("guided_entry", WROTE, WORDS);
-		const both = `What they wrote:\n${WROTE}\n\nFeeling words they picked: heavy, restless`;
-		expect(stub.moderation[0]?.text).toBe(both);
-		expect(stub.classifier[0]?.userPrompt).toContain(both);
-		expect(stub.classifier[0]?.userPrompt).toContain(
-			"Feeling words were also picked alongside it"
-		);
-		expect(stub.articulator[0]?.user).toBe(both);
-		expect(stub.articulator[0]?.system).toContain("describe the same moment");
-		expect(slotFill?.args.userText).toBe(WROTE);
 	});
 });

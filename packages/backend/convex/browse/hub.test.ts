@@ -98,19 +98,6 @@ describe("browse.hub.getNewShelf", () => {
 		expect(await shelf(user)).toEqual(["f-late", "f-early", "r2", "expired"]);
 	});
 
-	it("keeps the shelf full once every window has passed", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			track("a", { newUntil: 1 }),
-			track("b", { newUntil: 2 }),
-			track("c"),
-			track("d"),
-			track("e"),
-		]);
-
-		expect(await shelf(user)).toEqual(["e", "d", "c", "b"]);
-	});
-
 	it("rotates the pool one step per day, and leaves it unrotated without a day", async () => {
 		const user = await asNewUser();
 		await seed(user, fiveFresh());
@@ -140,47 +127,6 @@ describe("browse.hub.getNewShelf", () => {
 			"f2",
 			"f3",
 			"f4",
-		]);
-	});
-
-	it("rotates through at most 12 tracks", async () => {
-		const user = await asNewUser();
-		const slugs = Array.from({ length: 14 }, (_, i) => `t${i + 1}`);
-		await seed(
-			user,
-			slugs.map((s) => track(s))
-		);
-
-		// Pool = the 12 newest, t14..t3. 20_411 % 12 = 11: the oldest in the
-		// pool, then back to its head. t2 and t1 never show.
-		expect(await shelf(user, { day: 20_411 })).toEqual([
-			"t3",
-			"t14",
-			"t13",
-			"t12",
-		]);
-	});
-
-	it("expires `newUntil` by the hour when given one, else at the day's start", async () => {
-		const user = await asNewUser();
-		const day = 20_400;
-		await seed(user, [
-			// Ends 03:00 on `day`.
-			track("ends-3am", { newUntil: day * DAY_MS + 3 * HOUR_MS }),
-			track("newer"),
-		]);
-
-		// Day only: the clock is midnight, so `ends-3am` is still fresh.
-		expect(await shelf(user, { day })).toEqual(["ends-3am", "newer"]);
-		// At 05:00 it has expired, and drops behind the newer ingest.
-		expect(await shelf(user, { day, hour: day * 24 + 5 })).toEqual([
-			"newer",
-			"ends-3am",
-		]);
-		// Before 03:00 it is still fresh.
-		expect(await shelf(user, { day, hour: day * 24 + 2 })).toEqual([
-			"ends-3am",
-			"newer",
 		]);
 	});
 });

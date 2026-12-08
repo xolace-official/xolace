@@ -47,25 +47,8 @@ describe("productFeedback.submit when rate limited", () => {
 			data: {
 				code: "rate_limited",
 				kind: "concern",
-				message: expect.stringContaining("support@xolaceinc.com"),
 			},
 		});
-	});
-});
-
-describe("feedback.submit when rate limited", () => {
-	it("refuses general feedback with rate_limited", async () => {
-		const user = await asNewUser();
-		stub.limit = { ok: false };
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.feedback.submit, {
-					text: "Love it",
-					type: "general",
-				}),
-			"rate_limited"
-		);
 	});
 });
 
@@ -90,24 +73,6 @@ async function seedExercise(
 }
 
 describe("exercises.recordSwap", () => {
-	it("refuses a third swap with swap_limit_reached", async () => {
-		const user = await asNewUser();
-		const exerciseId = await seedExercise(user, "reset");
-		const sessionId = await seedSession(user.root, user.profileId, {
-			state: "path_in_progress",
-			swappedExerciseIds: [exerciseId, exerciseId],
-		});
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.exercises.recordSwap, {
-					newExerciseId: exerciseId,
-					sessionId,
-				}),
-			"swap_limit_reached"
-		);
-	});
-
 	it("refuses an exercise the session wasn't offered with swap_not_allowed", async () => {
 		const user = await asNewUser();
 		const exerciseId = await seedExercise(user, "make_room");

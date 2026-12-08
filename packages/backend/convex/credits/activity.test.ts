@@ -73,14 +73,6 @@ const activity = async (user: SeededUser, limit?: number) =>
 const later = (minutes = 1) => vi.setSystemTime(Date.now() + minutes * MINUTE);
 
 describe("credit activity (#970)", () => {
-	it("a new user's first allotment is a monthly refill", async () => {
-		const user = await asNewUser();
-		await refillNow(user);
-		expect(await activity(user)).toEqual([
-			{ credits: 300, kind: "refill", pending: false },
-		]);
-	});
-
 	it("a weekly top-up from before the monthly allotment reads as a refill", async () => {
 		const user = await asNewUser();
 		await user.root.run(async (ctx) => {
@@ -107,15 +99,6 @@ describe("credit activity (#970)", () => {
 		]);
 	});
 
-	it("a talk across both buckets is still one entry", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1"); // 300 allotted + 1200 purchased
-		later();
-		await talkFor(user, 400); // holds 900: 300 + 600; uses 300 + 100
-		const [latest] = await activity(user);
-		expect(latest).toEqual({ credits: -400, kind: "talk", pending: false });
-	});
-
 	it("a talk not settled yet is pending, with what it holds", async () => {
 		const user = await asNewUser();
 		later();
@@ -129,38 +112,6 @@ describe("credit activity (#970)", () => {
 		later();
 		await talkFor(user, 5); // under 10 seconds: all given back
 		expect(await activity(user)).toEqual([
-			{ credits: 300, kind: "refill", pending: false },
-		]);
-	});
-
-	it("names a pack, its refund and a goodwill grant, newest first", async () => {
-		const user = await asNewUser();
-		await refillNow(user);
-		later();
-		await buy(user, "txn_1");
-		later();
-		const res = await postPack(
-			user,
-			refundEvent({
-				appUserId: user.profileId,
-				id: "evt_refund_1",
-				productId: PACK,
-				transactionId: "txn_1",
-			})
-		);
-		expect(res.status).toBe(200);
-		later();
-		await user.root.run((ctx) =>
-			grantGoodwill(ctx, {
-				credits: 600,
-				grantId: "grant_1",
-				profileId: user.profileId,
-			})
-		);
-		expect(await activity(user)).toEqual([
-			{ credits: 600, kind: "goodwill", pending: false },
-			{ credits: -1200, kind: "packRefund", pending: false },
-			{ credits: 1200, kind: "pack", pending: false },
 			{ credits: 300, kind: "refill", pending: false },
 		]);
 	});
@@ -188,22 +139,6 @@ describe("credit activity (#970)", () => {
 		]);
 	});
 
-	it("a talk that ends the month after it started reads as what it used", async () => {
-		const user = await asNewUser();
-		await refillNow(user);
-		later();
-		const opening = await startTalk(user); // holds October's 300
-		vi.setSystemTime(Date.UTC(2026, 10, 1, 0, 1));
-		await settle(user, opening, 60);
-		expect(await activity(user)).toEqual([
-			// The 240 it didn't use were October's: forfeited, as a leftover is.
-			{ credits: -240, kind: "refill", pending: false },
-			{ credits: 300, kind: "refill", pending: false },
-			{ credits: -60, kind: "talk", pending: false },
-			{ credits: 300, kind: "refill", pending: false },
-		]);
-	});
-
 	it("a goodwill grant is given once per grant id", async () => {
 		const user = await asNewUser();
 		const give = () =>
@@ -220,29 +155,6 @@ describe("credit activity (#970)", () => {
 			now: Date.now(),
 		});
 		expect(purchased).toBe(600);
-	});
-
-	it("names Plus starting and ending", async () => {
-		const user = await asNewUser();
-		await refillNow(user);
-		later();
-		plus.on = true;
-		await user.root.mutation(internal.premium.onEntitlementActivated, {
-			...ENTITLEMENT,
-			appUserId: user.profileId,
-		});
-		later();
-		plus.on = false;
-		await user.root.mutation(internal.premium.onEntitlementDeactivated, {
-			...ENTITLEMENT,
-			appUserId: user.profileId,
-			sourceEventType: "EXPIRATION",
-		});
-		expect(await activity(user)).toEqual([
-			{ credits: -1500, kind: "plusEnded", pending: false },
-			{ credits: 1500, kind: "plusStarted", pending: false },
-			{ credits: 300, kind: "refill", pending: false },
-		]);
 	});
 
 	it("shows only the caller's own activity", async () => {

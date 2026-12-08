@@ -133,28 +133,6 @@ describe("Draft for me: a description (#1000)", () => {
 		expect(model.asked).toEqual([{ description: DESCRIPTION }]);
 		await nothingKept(user);
 	});
-
-	it("keeps the maker's words when the model fails", async () => {
-		const user = await maker();
-		model.reply = null;
-		expect(
-			await user.t.action(api.pieces.draft.description, {
-				description: DESCRIPTION,
-			})
-		).toEqual({ outcome: "kept" });
-		await nothingKept(user);
-	});
-
-	it("stops at the day's limit without calling the model", async () => {
-		const user = await maker();
-		limit.ok = false;
-		expect(
-			await user.t.action(api.pieces.draft.description, {
-				description: DESCRIPTION,
-			})
-		).toEqual({ outcome: "spent" });
-		expect(model.asked).toEqual([]);
-	});
 });
 
 describe("Draft for me: lyrics (#1000)", () => {

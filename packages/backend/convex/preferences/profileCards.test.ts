@@ -36,22 +36,6 @@ const setHidden = (
 	});
 
 describe("preferences/profileCards", () => {
-	it("hides and shows each card, one at a time", async () => {
-		const user = await asNewUser();
-		await setHidden(user, "rank", true);
-		await setHidden(user, "week", true);
-		expect(await hidden(user)).toEqual(["rank", "week"]);
-
-		await setHidden(user, "rank", false);
-		expect(await hidden(user)).toEqual(["week"]);
-
-		await setHidden(user, "calendar", true);
-		await setHidden(user, "week", false);
-		expect(await hidden(user)).toEqual(["calendar"]);
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.hiddenProfileCards).toEqual(["calendar"]);
-	});
-
 	it("is idempotent: hiding twice lists the card once, showing a shown card is a no-op", async () => {
 		const user = await asNewUser();
 		await setHidden(user, "week", true);

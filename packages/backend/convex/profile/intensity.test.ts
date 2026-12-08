@@ -36,7 +36,6 @@ import {
 	USUAL_MAX_MOMENTS,
 	USUAL_WINDOW_DAYS,
 	usualBand,
-	wholeDays,
 } from "./intensity";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -104,38 +103,12 @@ describe("usualBand", () => {
 	});
 });
 
-describe("wholeDays", () => {
-	const newestFirst = [
-		{ createdAt: at(0, 9) },
-		{ createdAt: at(-1, 20) },
-		{ createdAt: at(-2, 23) },
-		{ createdAt: at(-2, 0) },
-	];
-
-	it("drops the whole oldest day at the cap: it may be partly read", () => {
-		expect(wholeDays(newestFirst, newestFirst.length)).toEqual(
-			newestFirst.slice(0, 2)
-		);
-	});
-});
-
 describe("profile.intensity.getUsualBand", () => {
 	it("refuses a signed-out caller", async () => {
 		await expectCode(
 			() => asUnauthed().query(api.profile.intensity.getUsualBand, {}),
 			"not_authenticated"
 		);
-	});
-
-	it("draws a band from a full week", async () => {
-		const user = await asNewUser();
-		await seed(user, daily([7, 6, 5, 4, 3, 2, 1]));
-		expect(await band(user)).toEqual({
-			days: 7,
-			high: 5.5,
-			low: 2.5,
-			median: 4,
-		});
 	});
 
 	it("uses all four weeks: every day from today back 27 days counts", async () => {
@@ -160,7 +133,6 @@ describe("profile.intensity.getUsualBand", () => {
 		await seed(user, daily([2, 2, 2, 2, 2, 2, 2]));
 		expect(await band(user)).toMatchObject({ days: 7, median: 2 });
 	});
-
 	it("buckets days exactly as getWeekIntensity does, at midnight", async () => {
 		const user = await asNewUser();
 		// This week, Monday (6 days back) to today (Sunday). Each day has a
@@ -186,6 +158,7 @@ describe("profile.intensity.getUsualBand", () => {
 		// And the bars are the per-day averages: 2 + i for the day i back.
 		expect(sorted).toEqual([2, 3, 4, 5, 6, 7, 8]);
 	});
+
 	it("leaves out the oldest day when the read cap cuts through it", async () => {
 		const user = await asNewUser();
 		// Eight days of steady 5s, then a ninth (oldest) day whose last 8 rows

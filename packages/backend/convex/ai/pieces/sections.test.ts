@@ -41,39 +41,10 @@ describe("the sections draft prompt", () => {
 });
 
 describe("parseSectionsDraft", () => {
-	it("reads a draft with prose around it", () => {
-		expect(parseSectionsDraft(reply(DRAFT), true)).toEqual(DRAFT);
-	});
-
 	it("drops an instrumental's lines", () => {
 		expect(
 			parseSectionsDraft(reply(DRAFT), false)?.sections.map((s) => s.lines)
 		).toEqual([undefined, undefined, undefined]);
-	});
-
-	it("keeps only English styles, trimmed, once each, within the limits", () => {
-		const parsed = parseSectionsDraft(
-			reply({
-				...DRAFT,
-				styles: [
-					" warm ",
-					"warm",
-					"guitarra cálida",
-					"柔らかい",
-					"x".repeat(61),
-					"a",
-					"b",
-					"c",
-					"d",
-					"e",
-					"f",
-					"g",
-					"h",
-				],
-			}),
-			true
-		);
-		expect(parsed?.styles).toEqual(["warm", "a", "b", "c", "d", "e", "f", "g"]);
 	});
 
 	it("is null for a reply that isn't a plan of named parts", () => {

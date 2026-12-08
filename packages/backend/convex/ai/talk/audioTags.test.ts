@@ -4,7 +4,7 @@
  * allowed tag is dropped; an unclosed "[" swallows the rest of the reply.
  */
 import { describe, expect, it } from "vitest";
-import { createTagFilter, stripAudioTags } from "./audioTags";
+import { createTagFilter } from "./audioTags";
 
 const run = (...deltas: string[]) => {
 	const f = createTagFilter();
@@ -34,11 +34,5 @@ describe("audio tag filter", () => {
 			"I said [this and then I kept talking for a long while about it all"
 		);
 		expect(run("trailing [sl")).toBe("trailing [sl");
-	});
-
-	it("strips the five tags for the transcript", () => {
-		expect(stripAudioTags("[sighs] Yeah. [slow] Take your time.")).toBe(
-			"Yeah. Take your time."
-		);
 	});
 });

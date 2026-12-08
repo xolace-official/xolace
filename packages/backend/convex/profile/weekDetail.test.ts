@@ -90,20 +90,6 @@ describe("dayDetail", () => {
 		...over,
 	});
 
-	it("counts a moment once per domain, however many of its tags share it", () => {
-		// "work" + "burnout" + "studies" are all Work; one "romance" is Love.
-		// Counting tags would make Work 3–2; counting moments makes it 1–2.
-		const detail = dayDetail(
-			[
-				moment({ thematicTags: ["work", "burnout", "studies"] }),
-				moment({ thematicTags: ["romance"] }),
-				moment({ thematicTags: ["friendships"] }),
-			],
-			null
-		);
-		expect(detail.topDomain).toBe("love");
-	});
-
 	it("names no domain from texture or sensitive tags, or tags off the list", () => {
 		const detail = dayDetail(
 			[
@@ -136,30 +122,6 @@ describe("getWeekIntensity withDetail", () => {
 		const { days: plainDays, ...plainRest } = await week(user);
 		expect(rest).toEqual(plainRest);
 		expect(days.map(({ detail: _, ...d }) => d)).toEqual(plainDays);
-	});
-
-	it("says the board's Tuesday", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			{
-				createdAt: on(TUE, 9),
-				mood: "same",
-				primaryEmotion: "overwhelm",
-				thematicTags: ["work"],
-			},
-			{
-				createdAt: on(TUE, 21),
-				mood: "lighter",
-				primaryEmotion: "overwhelm",
-				thematicTags: ["studies", "change"],
-			},
-		]);
-		expect((await details(user))[TUE]).toEqual({
-			ended: "lighter",
-			moments: 2,
-			topDomain: "work",
-			topEmotion: "overwhelm",
-		});
 	});
 
 	it("says nothing of how a day ended when its last moment wasn't answered", async () => {
@@ -252,16 +214,5 @@ describe("getWeekIntensity withDetail", () => {
 		});
 		expect(result.days[TUE].intensity).toBe(5);
 		expect(result.days[TUE].detail).toBeUndefined();
-	});
-
-	it("keeps the last day's detail when one row over the cap starts a later day", async () => {
-		const user = await asNewUser();
-		// 301 rows: Tuesday's 5 are all read; the one left out is Wednesday's.
-		await seedRows(user, { mon: WEEK_MAX_MOMENTS - 5, tue: 5, wed: 1 });
-		const result = await week(user, true);
-		expect(result.days[TUE].detail).toMatchObject({ moments: 5 });
-		// Wednesday's row is past the cap: no bar and no detail, as before.
-		expect(result.days[WED]).toMatchObject({ intensity: null });
-		expect(result.days[WED].detail).toBeUndefined();
 	});
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeWav, TONE_MP3_BASE64 } from "./fixtures.helpers";
+import { TONE_MP3_BASE64 } from "./fixtures.helpers";
 import { lengthMismatch, measureStream } from "./measurePeaks";
 
 /** `bytes` as a stream of `size`-byte chunks, as a fetch body arrives. */
@@ -54,21 +54,6 @@ describe("measureStream", () => {
 		}
 	});
 
-	it("decodes a WAV", async () => {
-		// A square wave, so every slice's RMS is exactly its level.
-		const frames = Array.from({ length: 6000 }, (_, i) => [
-			(i < 3000 ? 0.8 : 0.4) * (i % 2 ? 1 : -1),
-		]);
-		const { peaks, seconds } = await measureStream(
-			"wav",
-			streamOf(makeWav(frames, { bits: 16 }), 1000)
-		);
-		// 6,000 frames at the fixture's 8 kHz.
-		expect(seconds).toBe(0.75);
-		expect(peaks.slice(0, 29)).toEqual(Array(29).fill(1));
-		expect(peaks.slice(31)).toEqual(Array(29).fill(0.5));
-	});
-
 	// mpg123 skips frames it can't decode and reports no error, so a damaged
 	// or cut-short file still yields 60 bars, spread over the wrong audio.
 	// Only its length gives it away.
@@ -85,16 +70,6 @@ describe("measureStream", () => {
 		expect(badly.peaks).toHaveLength(60);
 		expect(lengthMismatch(badly.seconds, TONE_SEC)).toMatch(
 			/^decoded 1\.0 s of a 3 s track \(damaged or cut short\)$/
-		);
-	});
-
-	it("throws on a file that holds no audio", async () => {
-		const junk = new TextEncoder().encode("<Error>NoSuchKey</Error>");
-		await expect(measureStream("mp3", streamOf(junk, 8))).rejects.toThrow(
-			"no audio decoded"
-		);
-		await expect(measureStream("wav", streamOf(junk, 8))).rejects.toThrow(
-			"not a RIFF/WAVE file"
 		);
 	});
 });

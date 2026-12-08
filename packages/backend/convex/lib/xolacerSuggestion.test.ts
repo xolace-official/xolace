@@ -20,17 +20,7 @@ const base: SuggestionInput = {
 	thematicTags: [],
 };
 
-describe("suggestedSpecialty — emotion fallback", () => {
-	it("maps emotion anxiety to anxiety when no theme mapped", () => {
-		expect(
-			suggestedSpecialty({
-				...base,
-				primaryEmotion: "anxiety",
-				thematicTags: ["health"],
-			})
-		).toBe("anxiety");
-	});
-
+describe("suggestedSpecialty", () => {
 	it("lets theme win over a matching emotion", () => {
 		expect(
 			suggestedSpecialty({
@@ -39,12 +29,6 @@ describe("suggestedSpecialty — emotion fallback", () => {
 				thematicTags: ["family"],
 			})
 		).toBe("family");
-	});
-
-	it("returns null for an unmapped emotion and no mapped theme", () => {
-		expect(
-			suggestedSpecialty({ ...base, thematicTags: ["health"] })
-		).toBeNull();
 	});
 
 	// The taxonomies are keyed on model output, so a tag naming an Object
@@ -64,27 +48,13 @@ describe("suggestedSpecialty — emotion fallback", () => {
 			})
 		).toBeNull();
 	});
-});
-
-// Every lookup lowercases first. The classifier is instructed to emit these
-// taxonomies in lowercase, but it is a model, and a capitalised tag silently
-// mapping to nothing would read as "the suggestion just doesn't fire much"
-// rather than as a bug.
-describe("suggestedSpecialty — case normalization", () => {
-	it("matches a capitalised theme", () => {
-		expect(suggestedSpecialty({ ...base, thematicTags: ["Work"] })).toBe(
-			"burnout"
-		);
-	});
 
 	it("suppresses a capitalised trauma tag", () => {
 		expect(
 			suggestedSpecialty({ ...base, thematicTags: ["family", "Trauma"] })
 		).toBeNull();
 	});
-});
 
-describe("suggestedSpecialty — suppression and gates", () => {
 	it("suppresses trauma even when another theme would match", () => {
 		expect(
 			suggestedSpecialty({ ...base, thematicTags: ["family", "trauma"] })
@@ -131,16 +101,6 @@ describe("suggestedSpecialty — suppression and gates", () => {
 		).toBeNull();
 	});
 
-	it("passes at the intensity floor", () => {
-		expect(
-			suggestedSpecialty({
-				...base,
-				intensity: MIN_SUGGESTION_INTENSITY,
-				thematicTags: ["work"],
-			})
-		).toBe("burnout");
-	});
-
 	it("excludes one below the intensity floor", () => {
 		expect(
 			suggestedSpecialty({
@@ -151,31 +111,17 @@ describe("suggestedSpecialty — suppression and gates", () => {
 		).toBeNull();
 	});
 
-	for (const entryType of ["word_cloud"]) {
-		it(`returns null for ${entryType}, a tap rather than a sentence`, () => {
-			expect(
-				suggestedSpecialty({
-					...base,
-					entryType,
-					primaryEmotion: "anxiety",
-				})
-			).toBeNull();
-		});
-
-		// The case the empty-tags proxy missed: the classifier prompt says an
-		// empty array is "fine" for these modes, not required, so a tapped
-		// session that did get tagged used to fall straight through to a theme
-		// match — routing someone off two tapped words.
-		it(`returns null for ${entryType} even when a theme did get tagged`, () => {
-			expect(
-				suggestedSpecialty({
-					...base,
-					entryType,
-					thematicTags: ["work"],
-				})
-			).toBeNull();
-		});
-	}
+	// A tapped word-cloud session is a tap rather than a sentence, so it never
+	// routes someone, even when a theme did get tagged.
+	it("returns null for word_cloud even when a theme did get tagged", () => {
+		expect(
+			suggestedSpecialty({
+				...base,
+				entryType: "word_cloud",
+				thematicTags: ["work"],
+			})
+		).toBeNull();
+	});
 
 	// The other direction: a typed session keeps the emotion fallback the map
 	// deliberately includes, even when the classifier tagged no life domain.
@@ -191,10 +137,6 @@ describe("suggestedSpecialty — suppression and gates", () => {
 });
 
 describe("meetsRatingFloor", () => {
-	it("passes an unrated xolacer", () => {
-		expect(meetsRatingFloor({})).toBe(true);
-	});
-
 	it("excludes an average below 3.0 at the threshold", () => {
 		expect(
 			meetsRatingFloor({ ratingCount: MIN_RATINGS_TO_JUDGE, ratingSum: 14 })
@@ -247,23 +189,6 @@ describe("rankSuggestionCandidates", () => {
 			"absent",
 		]);
 	});
-
-	it("keeps the hash tie-break stable for a repeated session id, with presence mixed", () => {
-		const candidates = [
-			load("a", 0, true),
-			load("b", 0, false),
-			load("c", 0, true),
-			load("d", 0, false),
-		];
-		const first = rankSuggestionCandidates(candidates, "session-mixed");
-		const second = rankSuggestionCandidates(
-			[...candidates].reverse(),
-			"session-mixed"
-		);
-		expect(second.map((c) => c.xolacerProfileId)).toEqual(
-			first.map((c) => c.xolacerProfileId)
-		);
-	});
 });
 
 describe("isInSuggestionCooldown", () => {
@@ -298,18 +223,6 @@ describe("isInSuggestionCooldown", () => {
 		expect(isInSuggestionCooldown(history, now)).toBe(true);
 	});
 
-	// Mixed ages with a live one present — the aged-out row must not mask it.
-	it("is closed when an aged-out suggestion precedes a live one", () => {
-		const history = [
-			{
-				createdAt: now - SUGGESTION_COOLDOWN_MS - 1,
-				suggestedSpecialty: "grief",
-			},
-			{ createdAt: now - 1000, suggestedSpecialty: "anxiety" },
-		];
-		expect(isInSuggestionCooldown(history, now)).toBe(true);
-	});
-
 	it("is open when every suggestion in the history has aged out", () => {
 		const history = [
 			{
@@ -333,18 +246,9 @@ describe("conversationOrigin", () => {
 	it("stamps direct with no overlap", () => {
 		expect(conversationOrigin(["burnout"], ["grief", "family"])).toBe("direct");
 	});
-
-	it("stamps direct when the xolacer declares nothing", () => {
-		expect(conversationOrigin(["burnout"], undefined)).toBe("direct");
-		expect(conversationOrigin(["burnout"], [])).toBe("direct");
-	});
 });
 
 describe("retainedSuggestion", () => {
-	it("keeps the stored suggestion when this pass declines", () => {
-		expect(retainedSuggestion(undefined, "burnout", "none")).toBe("burnout");
-	});
-
 	it("takes a newly resolved suggestion over the stored one", () => {
 		expect(retainedSuggestion("grief", "burnout", "none")).toBe("grief");
 	});

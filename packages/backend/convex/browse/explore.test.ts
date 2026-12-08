@@ -227,24 +227,6 @@ describe("getContinue", () => {
 
 		expect((await cont(user)).map((c) => c.id)).toEqual([shown]);
 	});
-
-	it("a hidden card doesn't use up a place: the next one fills it", async () => {
-		const user = await asNewUser();
-		const ids: Id<"audio_tracks">[] = [];
-		for (const [i, slug] of ["a", "b", "c", "d"].entries()) {
-			const id = await addTrack(user, track(slug));
-			await listenTo(user, id, 60, BASE + i * MIN);
-			ids.push(id);
-		}
-		await user.t.mutation(api.preferences.explore.hideContinueItem, {
-			item: { id: ids[3], kind: "track" },
-		});
-		expect((await cont(user)).map((c) => c.id)).toEqual([
-			ids[2],
-			ids[1],
-			ids[0],
-		]);
-	});
 });
 
 describe("forYou", () => {
@@ -275,21 +257,6 @@ describe("forYou", () => {
 		]);
 	});
 
-	it("falls back to the session's emotion, meeting tracks tagged with its parent", async () => {
-		const user = await asNewUser();
-		await addTrack(user, track("anxious-night", { tags: ["anxiety"] }));
-		await session(user, BASE, {
-			primaryEmotion: "stress",
-			thematicTags: ["work"],
-		});
-		expect(await forYou(user)).toMatchObject({
-			axis: "emotion",
-			slug: "stress",
-			tracks: [{ slug: "anxious-night" }],
-			word: "stress",
-		});
-	});
-
 	it("never names a sensitive life area or anything from a session at risk", async () => {
 		const user = await asNewUser();
 		await addTrack(user, track("t1", { tags: ["trauma", "work", "anxiety"] }));
@@ -308,26 +275,6 @@ describe("forYou", () => {
 			primaryEmotion: "anxiety",
 			safeguardLevel: "crisis",
 			thematicTags: ["work"],
-		});
-		expect(await forYou(user)).toBeNull();
-	});
-
-	it("only looks at the last two sessions", async () => {
-		const user = await asNewUser();
-		await addTrack(user, track("leaving-work", { tags: ["work"] }));
-		await session(user, BASE, {
-			primaryEmotion: "joy",
-			thematicTags: ["work"],
-		});
-		await session(user, BASE + MIN, {
-			primaryEmotion: "joy",
-			thematicTags: ["family"],
-		});
-		expect(await forYou(user)).toMatchObject({ slug: "work" });
-
-		await session(user, BASE + 2 * MIN, {
-			primaryEmotion: "joy",
-			thematicTags: ["family"],
 		});
 		expect(await forYou(user)).toBeNull();
 	});

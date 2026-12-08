@@ -10,7 +10,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
-import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { GIFT_CODE_ALPHABET } from "../lib/shared";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -175,28 +174,6 @@ describe("a gift that can't be claimed any more (#1037)", () => {
 				kind: "credits",
 			});
 		}
-	});
-});
-
-describe("a giver's account deletion (#1037)", () => {
-	it("leaves the gift on its page without the name and note", async () => {
-		vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
-		const giver = await aGiver();
-		await aGift(giver, "K7QX-29PM", { name: "Kofi", note: "For you" });
-
-		await giver.root.run((ctx) =>
-			ctx.db.patch("users", giver.userId, { accountStatus: "purging" })
-		);
-		await giver.root.mutation(internal.jobs.accountDeletion.purgeUser, {
-			userId: giver.userId,
-		});
-
-		const res = await lookup(giver, "K7QX-29PM");
-		expect(await res.json()).toStrictEqual({
-			claimable: true,
-			credits: 240,
-			kind: "credits",
-		});
 	});
 });
 

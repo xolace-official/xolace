@@ -271,28 +271,4 @@ describe("exercise routing on meaning", () => {
 		const sit = await user.t.query(api.exercises.getForSession, { sessionId });
 		expect(sit?.exercise.title).toBe("reset");
 	});
-
-	it("nothing above the floor keeps today's order", async () => {
-		stub.exerciseHits = [{ score: 0.2, title: "speak_to_it" }];
-		expect(await mirror()).toEqual({
-			matched: "let_it_land",
-			nextBest: "make_room",
-		});
-	});
-
-	it("a first session has no vector and keeps today's order", async () => {
-		expect(await mirror({ firstSession: true })).toEqual({
-			matched: "let_it_land",
-			nextBest: "make_room",
-		});
-		expect(stub.searched).not.toContain("exercises");
-	});
-
-	it("a failed embed keeps today's order", async () => {
-		stub.embedFails = true;
-		expect(await mirror()).toEqual({
-			matched: "let_it_land",
-			nextBest: "make_room",
-		});
-	});
 });

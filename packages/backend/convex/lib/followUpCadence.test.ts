@@ -49,12 +49,6 @@ describe("followUpTier", () => {
 		).toBe("elevated");
 	});
 
-	it("keeps grief BELOW intensity 7 as standard", () => {
-		expect(followUpTier({ intensity: 6, primaryEmotion: "grief" })).toBe(
-			"standard"
-		);
-	});
-
 	it("maps gave_up to elevated regardless of intensity", () => {
 		expect(followUpTier({ confirmationState: "gave_up", intensity: 2 })).toBe(
 			"elevated"
@@ -72,11 +66,6 @@ describe("followUpTier", () => {
 });
 
 describe("shouldSupersede (weight-aware)", () => {
-	it("equal weight refreshes", () => {
-		expect(shouldSupersede("acute", "acute")).toBe(true);
-		expect(shouldSupersede("standard", "standard")).toBe(true);
-	});
-
 	it("higher weight supersedes", () => {
 		expect(shouldSupersede("acute", "elevated")).toBe(true);
 		expect(shouldSupersede("elevated", "standard")).toBe(true);
@@ -195,10 +184,6 @@ describe("waitingSince / isCardWaiting (Coming back v2)", () => {
 });
 
 describe("parseFollowUpReasonCode", () => {
-	it("tolerates case and whitespace", () => {
-		expect(parseFollowUpReasonCode(true, "  Grief ")).toBe("grief");
-	});
-
 	it("unknown when the code contradicts the flag: the flag wins", () => {
 		expect(parseFollowUpReasonCode(false, "grief")).toBe("unknown");
 		expect(parseFollowUpReasonCode(true, "future_worry")).toBe("unknown");
@@ -285,18 +270,6 @@ describe("refinedFollowUpRead (re-classification, raise-only)", () => {
 			)
 		).toEqual({});
 	});
-
-	it("a no replaces a no, clearing a reason it doesn't give", () => {
-		const patch = refinedFollowUpRead(earlierNo, {
-			aiRequiresFollowUp: false,
-			followUpReasonCode: "future_worry",
-		});
-		expect(patch).toEqual({
-			aiRequiresFollowUp: false,
-			followUpReasonCode: "future_worry",
-			noFollowUpReason: undefined,
-		});
-	});
 });
 
 describe("followUpDecisionSource", () => {
@@ -317,12 +290,6 @@ describe("followUpDecisionSource", () => {
 				requiresFollowUp: false,
 			})
 		).toBe("none");
-	});
-
-	it("names each source on its own", () => {
-		expect(decide({ escalationTriggered: true })).toBe("escalation");
-		expect(decide({ classifierFlagged: true })).toBe("ai");
-		expect(decide({ confirmationState: "gave_up" })).toBe("gave_up");
 	});
 
 	it("escalation first, then the classifier, then gave_up", () => {

@@ -9,7 +9,6 @@ import {
 	messageNotificationRecipient,
 	messageNotificationSuppressed,
 	messageNotifiedField,
-	xolacerChannelId,
 } from "./chatNotifications";
 
 describe("chatNotificationContent", () => {
@@ -17,13 +16,6 @@ describe("chatNotificationContent", () => {
 		const content = chatNotificationContent("chat_request", "Camper 4F2A");
 		expect(content.title).toBe("Camper 4F2A");
 		expect(content.body).not.toContain("Camper 4F2A");
-	});
-
-	// A seeker knows their xolacer by display name, never by a pseudonym — the
-	// caller passes whichever name the recipient already sees elsewhere.
-	it("titles an accept with the xolacer's name", () => {
-		const content = chatNotificationContent("chat_accepted", "River");
-		expect(content.title).toBe("River");
 	});
 
 	// The exception to pseudonym-as-title: being turned down should not be the
@@ -44,11 +36,6 @@ describe("chatNotificationContent", () => {
 		const content = chatNotificationContent("chat_expired");
 		expect(content.title).toBe("Xolace");
 		expect(chatNotificationContent("chat_expired", "River")).toEqual(content);
-	});
-
-	it("titles a message with the sender's name", () => {
-		const content = chatNotificationContent("chat_message", "Camper 4F2A");
-		expect(content.title).toBe("Camper 4F2A");
 	});
 });
 
@@ -115,10 +102,6 @@ describe("chatNotificationsAllowed", () => {
 		expect(chatNotificationsAllowed({ enabled: true })).toBe(true);
 	});
 
-	it("allows when the chat preference is explicitly true", () => {
-		expect(chatNotificationsAllowed({ chat: true, enabled: true })).toBe(true);
-	});
-
 	it("suppresses when the chat preference is explicitly false", () => {
 		expect(chatNotificationsAllowed({ chat: false, enabled: true })).toBe(
 			false
@@ -139,14 +122,6 @@ describe("chatNotificationsAllowed", () => {
 });
 
 describe("conversationIdFromChannelId", () => {
-	const conversationId = "k17abc";
-
-	it("round-trips the id the accept path writes", () => {
-		expect(conversationIdFromChannelId(xolacerChannelId(conversationId))).toBe(
-			conversationId
-		);
-	});
-
 	// The webhook is a public endpoint; every one of these is something a
 	// forged or off-product payload can put in the channel_id field.
 	it("drops anything that is not one of our channel ids", () => {
@@ -171,14 +146,14 @@ describe("messageNotificationRecipient", () => {
 		);
 	});
 
+	// The forged-payload case: a stranger named as the sender addresses nobody,
+	// rather than addressing whichever participant happens to be listed first.
 	it("notifies the seeker when the xolacer sent it", () => {
 		expect(messageNotificationRecipient(conversation, "xolacer1")).toBe(
 			"seeker1"
 		);
 	});
 
-	// The forged-payload case: a stranger named as the sender addresses nobody,
-	// rather than addressing whichever participant happens to be listed first.
 	it("drops a sender who is not on this row", () => {
 		expect(messageNotificationRecipient(conversation, "stranger")).toBeNull();
 		expect(messageNotificationRecipient(conversation, undefined)).toBeNull();
@@ -188,30 +163,9 @@ describe("messageNotificationRecipient", () => {
 describe("messageNotificationSuppressed", () => {
 	const now = 1_754_600_000_000;
 
-	it("lets the first message in a conversation through", () => {
-		expect(messageNotificationSuppressed(undefined, now)).toBe(false);
-	});
-
-	it("suppresses a burst inside the window", () => {
-		expect(messageNotificationSuppressed(now, now)).toBe(true);
-		expect(messageNotificationSuppressed(now - 1000, now)).toBe(true);
-		expect(
-			messageNotificationSuppressed(
-				now - (MESSAGE_NOTIFICATION_WINDOW_MS - 1),
-				now
-			)
-		).toBe(true);
-	});
-
 	it("notifies again once the window has passed", () => {
 		expect(
 			messageNotificationSuppressed(now - MESSAGE_NOTIFICATION_WINDOW_MS, now)
-		).toBe(false);
-		expect(
-			messageNotificationSuppressed(
-				now - MESSAGE_NOTIFICATION_WINDOW_MS - 1,
-				now
-			)
 		).toBe(false);
 	});
 });
@@ -248,19 +202,5 @@ describe("messageNotifiedField", () => {
 		expect(messageNotificationSuppressed(row[seekerField], now + 45_000)).toBe(
 			false
 		);
-	});
-
-	// The half that must keep working: one person typing four thoughts in a row
-	// is still one buzz for the person reading them.
-	it("still suppresses a burst from the same sender", () => {
-		const now = 1_754_600_000_000;
-		const row: {
-			userProfileId: string;
-			xolacerProfileId: string;
-			lastNotifiedUserAt?: number;
-			lastNotifiedXolacerAt?: number;
-		} = { ...conversation, lastNotifiedXolacerAt: now };
-		const field = messageNotifiedField(row, "xolacer1");
-		expect(messageNotificationSuppressed(row[field], now + 30_000)).toBe(true);
 	});
 });

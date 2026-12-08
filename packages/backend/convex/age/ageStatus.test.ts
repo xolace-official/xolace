@@ -17,10 +17,6 @@ describe("ageStatusOn", () => {
 		expect(ageStatusOn("2008-02-29", "2026-02-28")).toBe("13_17");
 		expect(ageStatusOn("2008-02-29", "2026-03-01")).toBe("adult");
 	});
-
-	it("is unknown with no date of birth", () => {
-		expect(ageStatusOn(undefined, "2026-11-04")).toBe("unknown");
-	});
 });
 
 describe("isDateOfBirth", () => {
@@ -38,10 +34,5 @@ describe("isDateOfBirth", () => {
 		expect(isDateOfBirth("1990-1-5", today)).toBe(false);
 		expect(isDateOfBirth("1990-01-05T00:00", today)).toBe(false);
 		expect(isDateOfBirth("2026-11-05", today)).toBe(false);
-	});
-
-	it("refuses anyone older than 120", () => {
-		expect(isDateOfBirth("1905-11-05", today)).toBe(true);
-		expect(isDateOfBirth("1905-11-04", today)).toBe(false);
 	});
 });

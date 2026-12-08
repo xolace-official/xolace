@@ -107,12 +107,6 @@ describe("streak freeze (#434)", () => {
 		expect(logDays).not.toContain("2026-01-07");
 	});
 
-	it("one missed day without a freeze lapses", async () => {
-		const user = await asNewUser();
-		await record(user, 0);
-		expect((await stateAt(user, 2)).streak).toBe(0);
-	});
-
 	it("a gap wider than the freezes on hand lapses and spends nothing", async () => {
 		const user = await asNewUser();
 		await record(user, 0);

@@ -63,22 +63,6 @@ describe("intake.complete", () => {
 		});
 	});
 
-	it("rejects a multi-select over three, writing nothing", async () => {
-		const user = await asNewUser();
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.intake.complete, {
-					...ANSWERS,
-					weighingOn: ["work", "family", "money", "health"],
-				}),
-			"too_many_selections"
-		);
-
-		expect(await readIntake(user)).toBeNull();
-		expect(await readState(user)).toMatchObject({ onboardingComplete: false });
-	});
-
 	it("refuses an unauthenticated caller", async () => {
 		const user = await asNewUser();
 

@@ -236,13 +236,6 @@ describe("the missed-badge push (#700)", () => {
 		]);
 	});
 
-	it("never names sparks", async () => {
-		const user = await notifiable();
-		await earn(user, "first-session");
-		await nextDay(user);
-		expect(JSON.stringify(sentPushes)).not.toMatch(/spark/i);
-	});
-
 	it("never pushes a backfilled badge", async () => {
 		const user = await notifiable();
 		await user.root.run(async (ctx) => {

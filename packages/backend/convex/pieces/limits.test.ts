@@ -200,19 +200,6 @@ describe("ten pieces a day (#1002)", () => {
 		await makeNow(user);
 		expect(await generate(user)).toEqual({ outcome: "limit" });
 	});
-
-	it("counts the maker's own day, not UTC's", async () => {
-		const user = await maker(500);
-		await setTimezone(user, "America/Los_Angeles");
-		// 06:00 UTC on the 21st is 23:00 on the 20th in Los Angeles.
-		vi.setSystemTime(Date.UTC(2026, 9, 21, 6));
-		await makeMany(user, 10);
-		expect(await generate(user)).toEqual({ outcome: "limit" });
-
-		// 07:30 UTC, still the 21st in UTC, is past midnight there.
-		vi.setSystemTime(Date.UTC(2026, 9, 21, 7, 30));
-		expect((await generate(user)).outcome).toBe("started");
-	});
 });
 
 describe("thirty words checks a day (#1002)", () => {

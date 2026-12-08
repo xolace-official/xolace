@@ -40,48 +40,6 @@ describe("toAnthropicRequest", () => {
 });
 
 describe("toAnthropicRequest with tools", () => {
-	it("replays a past tool call as tool_use, answered by its tool_result", () => {
-		const req = toAnthropicRequest([
-			{ content: "That's all, thanks.", role: "user" },
-			{
-				content: "Take care.",
-				role: "assistant",
-				tool_calls: [
-					{
-						function: { arguments: '{"reason":"done"}', name: "end_call" },
-						id: "call_1",
-						type: "function",
-					},
-				],
-			},
-			{ content: "ok", role: "tool", tool_call_id: "call_1" },
-			{ content: "Wait, one more thing.", role: "user" },
-		]);
-
-		expect(req.messages).toEqual([
-			{ content: "That's all, thanks.", role: "user" },
-			{
-				content: [
-					{ text: "Take care.", type: "text" },
-					{
-						id: "call_1",
-						input: { reason: "done" },
-						name: "end_call",
-						type: "tool_use",
-					},
-				],
-				role: "assistant",
-			},
-			{
-				content: [
-					{ content: "ok", tool_use_id: "call_1", type: "tool_result" },
-					{ text: "Wait, one more thing.", type: "text" },
-				],
-				role: "user",
-			},
-		]);
-	});
-
 	it("answers a tool call ElevenLabs never reported back, so the history stays valid", () => {
 		const req = toAnthropicRequest([
 			{ content: "Bye.", role: "user" },

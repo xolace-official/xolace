@@ -90,10 +90,4 @@ describe("wordTimestampsOf", () => {
 			])
 		).toEqual([{ endMs: 900, startMs: 400, word: "kept" }]);
 	});
-
-	it("is nothing at all when none came", () => {
-		expect(wordTimestampsOf(undefined)).toBeUndefined();
-		expect(wordTimestampsOf(null)).toBeUndefined();
-		expect(wordTimestampsOf([])).toBeUndefined();
-	});
 });

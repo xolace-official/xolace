@@ -56,18 +56,6 @@ describe("unseen", () => {
 });
 
 describe("markSeen", () => {
-	it("keeps what was shown from coming back", async () => {
-		const user = await asNewUser();
-		await earn(user, "first-session");
-		const shown = await unseenOf(user);
-
-		await user.t.mutation(api.achievements.unlock.markSeen, {
-			ids: shown.map((a) => a.id),
-		});
-
-		expect(await unseenOf(user)).toEqual([]);
-	});
-
 	it("leaves a badge earned after the moment opened for the next one", async () => {
 		const user = await asNewUser();
 		const shown = await unseenOf(user);

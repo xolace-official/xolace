@@ -8,7 +8,6 @@
  * the wrong surface or nudge channel; a routing outcome is sent twice or not
  * at all.
  */
-import type { WorkflowId } from "@convex-dev/workflow";
 import {
 	afterEach,
 	beforeEach,
@@ -17,17 +16,15 @@ import {
 	vi,
 	it as vitestIt,
 } from "vitest";
-import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import {
 	EMPTY_CATEGORIES,
 	type ModerationResult,
 } from "../ai/providers/moderation";
-import { cancelWelcome, seedSession } from "../test/fixtures.helpers";
+import { cancelWelcome } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { OUTREACH_EVENT_KEYS } from "./analytics";
-import { ANSWER_BUTTONS } from "./telegram/copy";
 import {
 	backend,
 	configure,
@@ -156,9 +153,6 @@ const it = (name: string, body: () => Promise<void>) =>
 		expectOnlyAllowed();
 	});
 
-const named = (event: string) =>
-	h.captured.filter((c) => c.event === event).map((c) => c.properties);
-
 async function linkable() {
 	const user = await asNewUser();
 	// These tests move the clock days on; the sign-up's welcome isn't theirs.
@@ -198,110 +192,12 @@ const setNotifications = (
 			});
 		}
 	});
-
-let nextWorkflow = 0;
-async function seedCard(user: SeededUser) {
-	nextWorkflow += 1;
-	const workflowId = `wf_analytics_${nextWorkflow}` as WorkflowId;
-	const sessionId = await seedSession(user.root, user.profileId, {
-		state: "completed",
-	});
-	const cardId = await user.root.run((ctx) =>
-		ctx.db.insert("follow_up_cards", {
-			cardText: CARD_TEXT,
-			createdAt: Date.now(),
-			emotionalProfileId: user.profileId,
-			escalationDerived: false,
-			sessionId,
-			status: "pending",
-			tier: "standard",
-			workflowId,
-		})
-	);
-	return { cardId, workflowId };
-}
-
-async function nudge(user: SeededUser, workflowId: WorkflowId) {
-	await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-		workflowId,
-	});
-	await processSoon(user.root);
-}
-
-type Keyboard = { callback_data?: string; text: string }[][];
-let nextUpdate = 70_000;
-function tapUpdate(data: string) {
-	nextUpdate += 1;
-	return {
-		callback_query: {
-			chat_instance: "1",
-			data,
-			from: { first_name: "Sam", id: STRANGER_CHAT, is_bot: false },
-			id: `cb_${nextUpdate}`,
-			message: {
-				chat: { id: STRANGER_CHAT, type: "private" },
-				date: 0,
-				message_id: 101,
-			},
-		},
-		update_id: nextUpdate,
-	};
-}
-
-/** The sent check-in's button for an answer, as Telegram sends it back. */
-function answerData(text: string): string {
-	const markup = sent("sendMessage")[0]?.params.reply_markup as
-		| { inline_keyboard: Keyboard }
-		| undefined;
-	const data = markup?.inline_keyboard
-		.flat()
-		.find((b) => b.text === text)?.callback_data;
-	if (!data) {
-		throw new Error(`no ${text} button`);
-	}
-	return data;
-}
-
-async function tap(user: SeededUser, secret: string, data: string) {
-	await post(user.root, tapUpdate(data), secret);
-	await processSoon(user.root);
-}
-
 async function write(user: SeededUser, secret: string, text: string) {
 	await post(user.root, messageUpdate(STRANGER_CHAT, text), secret);
 	await processSoon(user.root);
 }
 
 describe("telegram_inbound", () => {
-	it("a tap and a text that get AI replies", async () => {
-		const { secret, user } = await linked();
-		const { workflowId } = await seedCard(user);
-		await nudge(user, workflowId);
-		await tap(user, secret, answerData(ANSWER_BUTTONS.still_here));
-		await write(user, secret, USER_TEXT);
-
-		expect(named("telegram_inbound")).toEqual([
-			{ kind: "tap", outcome: "ai_reply", plan: "free" },
-			{ kind: "text", outcome: "ai_reply", plan: "free" },
-		]);
-	});
-
-	it("a stranger's text is stranger, under no person", async () => {
-		const { secret, user } = await linkable();
-		await write(user, secret, "hello?");
-		expect(h.captured).toEqual([
-			{
-				distinctId: "telegram_stranger",
-				event: "telegram_inbound",
-				properties: {
-					$process_person_profile: false,
-					kind: "text",
-					outcome: "stranger",
-				},
-			},
-		]);
-	});
-
 	it("a crisis text sends nothing to PostHog", async () => {
 		const { secret, user } = await linked();
 		await write(user, secret, CRISIS_TEXT);

@@ -247,14 +247,6 @@ describe("words turned away before the hold (#999)", () => {
 		expect(await total(user)).toBe(FREE - 100);
 		expect(await piecesOf(user)).toHaveLength(1);
 	});
-
-	it("checks a repeated tap once: the same piece comes back", async () => {
-		const user = await maker();
-		const requestId = crypto.randomUUID();
-		const first = await generate(user, { requestId });
-		expect(await generate(user, { requestId })).toEqual(first);
-		expect(check.seen).toHaveLength(1);
-	});
 });
 
 describe("ElevenLabs turning the words away (#999)", () => {

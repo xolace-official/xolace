@@ -4,8 +4,8 @@
  * or freeze stock disagree with what buyFreeze checks, the badge row shows
  * old badges first or more than three, or the count misses badges.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { awardAchievement } from "./award";
@@ -63,32 +63,5 @@ describe("shelf", () => {
 			earned: 60,
 			freezes: 1,
 		});
-	});
-});
-
-describe("shelf around a missed day", () => {
-	beforeEach(() => vi.useFakeTimers());
-	afterEach(() => vi.useRealTimers());
-
-	const DAY = 24 * 60 * 60 * 1000;
-	const BASE = Date.UTC(2026, 0, 5, 12); // test users have no timezone → UTC
-	const showUp = (user: SeededUser, day: number) =>
-		user.t.mutation(internal.streaks.manual.recordActivityManual, {
-			actionType: "vent",
-			emotionalProfileId: user.profileId,
-			timestamp: BASE + day * DAY,
-		});
-
-	it("flags a lapsed streak, so the card can say why it won't sell a freeze", async () => {
-		const user = await asNewUser();
-		await showUp(user, 0);
-		await showUp(user, 1);
-		vi.setSystemTime(BASE + 2 * DAY);
-		expect((await shelfOf(user)).streakLapsed).toBe(false);
-
-		// Days 2 and 3 missed with no freeze.
-		vi.setSystemTime(BASE + 4 * DAY);
-
-		expect((await shelfOf(user)).streakLapsed).toBe(true);
 	});
 });

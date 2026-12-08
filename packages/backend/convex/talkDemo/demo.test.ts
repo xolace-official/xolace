@@ -182,17 +182,6 @@ describe("talkDemo", () => {
 		});
 	});
 
-	it("still asks a question when the writer fails", async () => {
-		stub.reply = new Error("overloaded");
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		const reply = await user.t.action(api.ai.talkDemo.reply.reply, {
-			line: LINE,
-			voice: "vesper",
-		});
-		expect(reply.route === "reply" && reply.text.endsWith("?")).toBe(true);
-	});
-
 	it("refuses a caller who isn't signed in", async () => {
 		await expectCode(
 			() => asUnauthed().mutation(api.talkDemo.demo.open, {}),

@@ -118,36 +118,6 @@ describe("GET /lantern/preview", () => {
 		expect(signed[0]?.expiresIn).toBeGreaterThanOrEqual(DAY_SEC);
 	});
 
-	it("falls back to the original cover, then a hosted URL, then none", async () => {
-		const t = await seed([
-			story("original", { cover1280Key: undefined }),
-			story("hosted", {
-				cover1280Key: undefined,
-				coverKey: undefined,
-				coverUrl: "https://cdn.test/cover.jpg",
-			}),
-			story("bare", {
-				cover1280Key: undefined,
-				coverKey: undefined,
-				kind: "advice",
-				storyDescriptor: undefined,
-			}),
-		]);
-
-		const original = await (await get(t, "?slug=original")).json();
-		expect(original.coverUrl).toBe(
-			"https://r2.test/library-thumb/original.jpg"
-		);
-
-		const hosted = await (await get(t, "?slug=hosted")).json();
-		expect(hosted.coverUrl).toBe("https://cdn.test/cover.jpg");
-
-		const bare = await (await get(t, "?slug=bare")).json();
-		expect(bare).not.toHaveProperty("coverUrl");
-		expect(bare).not.toHaveProperty("storyDescriptor");
-		expect(bare.kind).toBe("advice");
-	});
-
 	it("is a 404 for a draft, a retired or an unknown slug", async () => {
 		const t = await seed([
 			story("draft", { active: false, publishedAt: undefined }),

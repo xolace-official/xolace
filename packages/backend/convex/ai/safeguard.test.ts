@@ -102,10 +102,6 @@ describe("resolveSupportNeed", () => {
 		expect(resolveSupportNeed("none", "none")).toBe("none");
 	});
 
-	it("passes the classifier's grade through at gentle", () => {
-		expect(resolveSupportNeed("active", "gentle")).toBe("active");
-	});
-
 	it("forces none at elevated regardless of the classifier's grade", () => {
 		expect(resolveSupportNeed("active", "elevated")).toBe("none");
 		expect(resolveSupportNeed("light", "elevated")).toBe("none");

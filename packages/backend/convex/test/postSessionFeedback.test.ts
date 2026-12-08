@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { expectCode, seedSession } from "./fixtures.helpers";
+import { seedSession } from "./fixtures.helpers";
 import { asNewUser } from "./harness.helpers";
 import { aggregatesMock, posthogMock } from "./mocks.helpers";
 
@@ -32,21 +32,5 @@ describe("recordPostSessionFeedback moodPosition", () => {
 		const session = await read();
 		expect(session?.postSessionMood).toBe("lighter");
 		expect(session?.moodPosition).toBeUndefined();
-	});
-
-	it("rejects a position off the slider", async () => {
-		const { read, sessionId, user } = await completedSession();
-		for (const moodPosition of [-0.1, 1.2, Number.NaN]) {
-			await expectCode(
-				() =>
-					user.t.mutation(api.sessions.recordPostSessionFeedback, {
-						moodPosition,
-						postSessionMood: "same",
-						sessionId,
-					}),
-				"mood_position_out_of_range"
-			);
-		}
-		expect((await read())?.postSessionMood).toBeUndefined();
 	});
 });

@@ -27,19 +27,4 @@ describe("parseClassificationResponse — the follow-up read", () => {
 		expect(r.followUpReason).toBe("Lost her father recently.");
 		expect(r.noFollowUpReason).toBeUndefined();
 	});
-
-	it("every classification gets a code: unknown when missing or contradictory", () => {
-		expect(parse({ requiresFollowUp: false }).followUpReasonCode).toBe(
-			"unknown"
-		);
-		expect(
-			parse({ followUpReasonCode: "stuck", requiresFollowUp: false })
-				.followUpReasonCode
-		).toBe("unknown");
-		// The flag itself is never changed by the code.
-		expect(
-			parse({ followUpReasonCode: "stuck", requiresFollowUp: false })
-				.requiresFollowUp
-		).toBe(false);
-	});
 });

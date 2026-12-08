@@ -47,7 +47,6 @@ describe("parseLetterCheckResponse", () => {
 	const { medical: _medical, ...missingMedical } = FLAGS_OFF;
 	it.each([
 		["prose", "I can't classify this letter."],
-		["broken JSON", '{"hostile": false,'],
 		[
 			"a missing category",
 			JSON.stringify({

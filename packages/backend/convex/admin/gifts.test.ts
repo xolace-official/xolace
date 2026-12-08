@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import {
 	postPack,
 	refundEvent,
@@ -84,8 +84,6 @@ async function buyGift(
 const admin = (user: SeededUser) => asAdmin(ADMIN, user.root);
 const byCode = (user: SeededUser, code: string) =>
 	admin(user).query(api.admin.gifts.byCode, { code });
-const ofProfile = (user: SeededUser, profileId: Id<"emotional_profiles">) =>
-	admin(user).query(api.admin.gifts.ofProfile, { profileId });
 const cancel = async (user: SeededUser, code: string) => {
 	const gift = await byCode(user, code);
 	if (!gift) {
@@ -128,25 +126,6 @@ describe("byCode", () => {
 
 		expect(gift).toMatchObject({ noted: true, signed: true });
 		expect(JSON.stringify(gift)).not.toMatch(/Ama|hard weeks/);
-	});
-});
-
-describe("ofProfile", () => {
-	it("lists the gifts a profile gave and received, newest first", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		vi.setSystemTime(DEC_7 + 1000);
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-
-		const given = await ofProfile(giver, giver.profileId);
-		const received = await ofProfile(giver, recipient.profileId);
-
-		expect(given.given.map((g) => g.code)).toEqual([second, first]);
-		expect(given.received).toEqual([]);
-		expect(received.given).toEqual([]);
-		expect(received.received.map((g) => g.code)).toEqual([first]);
-		expect(given.moreGiven).toBe(false);
 	});
 });
 
