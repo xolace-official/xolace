@@ -6,17 +6,20 @@ import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { AppText } from "@/components/shared/app-text";
+import { PieceArt } from "@/components/shared/piece-art";
 import { PLAYER_COPY } from "@/features/player/copy";
 import {
 	MarqueeTitle,
 	useAttentionPulse,
 } from "@/features/player/now-playing/mini-player-motion";
 import {
+	type MiniArt,
 	type MiniPlayer,
 	useMiniPlayer,
 } from "@/features/player/now-playing/use-mini-player";
 import { useAccessibilityInfo } from "@/helpers/hooks/use-accessability-info";
 import { imageSource } from "@/lib/image-source";
+import { coverColors } from "@/lib/piece-cover";
 import { cn } from "@/lib/utils";
 
 // Object form: a bare SF name renders nothing on Android.
@@ -56,10 +59,9 @@ export function MiniPlayerContent({
 		return null;
 	}
 	const {
-		state: { track, isPlaying, sleeping },
+		state: { title, kicker, art, isPlaying, sleeping },
 		actions: { open, toggle, dismiss },
 	} = player;
-	const family = PLAYER_COPY.family[track.family];
 
 	const playGlyph = (
 		<Pressable
@@ -89,21 +91,21 @@ export function MiniPlayerContent({
 			<Pressable
 				accessibilityHint={PLAYER_COPY.mini.openHint}
 				accessibilityLabel={
-					(inline ? track.title : `${track.title}, ${family}`) +
+					(inline ? title : `${title}, ${kicker}`) +
 					(sleeping ? PLAYER_COPY.mini.sleeping : "")
 				}
 				accessibilityRole="button"
 				className="flex-1 flex-row items-center gap-2.5"
 				onPress={open}
 			>
-				<Image source={imageSource(track.thumbUrl)} style={ART} />
+				<MiniArtwork art={art} />
 				<View className="min-w-0 flex-1">
 					<MarqueeTitle
 						className={cn(
 							"font-semibold text-foreground",
 							inline ? "text-[13px]" : "text-[15px]"
 						)}
-						title={track.title}
+						title={title}
 					/>
 					{!inline && (
 						<View className="flex-row items-center gap-1">
@@ -114,7 +116,7 @@ export function MiniPlayerContent({
 								className="flex-1 text-[13px] text-muted"
 								numberOfLines={1}
 							>
-								{family}
+								{kicker}
 							</AppText>
 						</View>
 					)}
@@ -140,4 +142,17 @@ export function MiniPlayerContent({
 			)}
 		</Animated.View>
 	);
+}
+
+function MiniArtwork({ art }: { art: MiniArt }) {
+	if ("pieceId" in art) {
+		return (
+			<PieceArt
+				colors={coverColors(art.pieceId)}
+				radius={ART.borderRadius}
+				size={ART.width}
+			/>
+		);
+	}
+	return <Image source={imageSource(art.thumbUrl)} style={ART} />;
 }

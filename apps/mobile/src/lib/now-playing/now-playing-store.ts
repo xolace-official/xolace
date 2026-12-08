@@ -5,6 +5,14 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import type { PostHog } from "posthog-react-native";
 import { useSyncExternalStore } from "react";
 import type { PlaybackReturn } from "@/lib/audio/use-playback";
+import {
+	clearNowPlayingPiece,
+	IDLE_PLAYBACK,
+	type NowPlayingPiece,
+	nowPlayingPiece,
+	setPiece,
+	usePieceLoaded,
+} from "@/lib/now-playing/piece-now-playing";
 import { armPlayOnLoad, takePlayOnLoad } from "@/lib/now-playing/play-on-load";
 import { clearSlept, resetSleepTimer } from "@/lib/now-playing/sleep-timer";
 
@@ -63,25 +71,7 @@ const getPlayback = () => playback;
 const getLoaded = () => !!playback?.track;
 const getIsPlaying = () => !!playback?.isPlaying;
 
-const noop = () => {};
-const noopAsync = async () => {};
-const IDLE: Playback = {
-	currentTime: 0,
-	didJustFinish: false,
-	duration: 0,
-	error: null,
-	isLoaded: false,
-	isPlaying: false,
-	laps: 0,
-	loop: false,
-	pausedOffline: false,
-	seekTo: noopAsync,
-	setLoop: noop,
-	setVolume: noop,
-	toggle: noop,
-	track: undefined,
-	volume: 1,
-};
+const IDLE: Playback = IDLE_PLAYBACK;
 
 let playOnLoad: string | null = null;
 let startAt: { slug: string; at: number } | null = null;
@@ -104,6 +94,8 @@ export function setNowPlaying(
 		return;
 	}
 	if (current?.slug !== next.slug) {
+		// One thing plays: a track takes over from a piece.
+		clearNowPlayingPiece();
 		playback = null;
 		played = false;
 		attentionPending = options?.play !== true;
@@ -114,10 +106,14 @@ export function setNowPlaying(
 }
 
 export function clearNowPlaying() {
+	resetSleepTimer();
+	dropTrack();
+}
+
+function dropTrack() {
 	playOnLoad = null;
 	startAt = null;
 	preview = null;
-	resetSleepTimer();
 	if (!(current || playback)) {
 		return;
 	}
@@ -125,6 +121,19 @@ export function clearNowPlaying() {
 	playback = null;
 	attentionPending = false;
 	emit();
+}
+
+/**
+ * One of the maker's pieces takes over from whatever played (#1006), as
+ * another track would: the sleep timer carries over, and the mini player
+ * nudges once its player closes.
+ */
+export function playPiece(next: NowPlayingPiece) {
+	dropTrack();
+	if (setPiece(next)) {
+		clearSlept();
+		attentionPending = true;
+	}
 }
 
 export function retryNowPlaying() {
@@ -139,7 +148,7 @@ export const useNowPlayingAttempt = () =>
 	useSyncExternalStore(subscribe, getAttempt, getAttempt);
 
 export function releaseMiniPlayerAttention() {
-	if (!(attentionPending && current)) {
+	if (!(attentionPending && (current || nowPlayingPiece()))) {
 		return;
 	}
 	attentionPending = false;
@@ -232,11 +241,14 @@ export const useNowPlayingIsPlaying = () =>
 export const nowPlayingPlayback = (): Playback => playback ?? IDLE;
 
 const MINI_PLAYER_CLEARANCE = 64;
+/** A track or a piece is loaded, so the mini player shows. */
 export function useMiniPlayerShown() {
-	return useNowPlayingLoaded();
+	const track = useNowPlayingLoaded();
+	const piece = usePieceLoaded();
+	return track || piece;
 }
 export function useMiniPlayerInset() {
-	return useNowPlayingLoaded() && !isLiquidGlassAvailable()
+	return useMiniPlayerShown() && !isLiquidGlassAvailable()
 		? MINI_PLAYER_CLEARANCE
 		: 0;
 }

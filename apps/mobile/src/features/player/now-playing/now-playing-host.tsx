@@ -6,24 +6,48 @@ import {
 	useNowPlaying,
 	useNowPlayingAttempt,
 } from "@/lib/now-playing/now-playing-store";
+import {
+	clearNowPlayingPiece,
+	useNowPlayingPiece,
+	useNowPlayingPieceAttempt,
+} from "@/lib/now-playing/piece-now-playing";
 import { useNowPlayingAudio } from "./use-now-playing-audio";
+import { usePieceSound } from "./use-piece-sound";
 
+/**
+ * What's playing, kept above every screen so it plays on after its player
+ * closes: a library track (Plus only) or one of the maker's pieces (#1006),
+ * never both.
+ */
 export function NowPlayingHost() {
 	const np = useNowPlaying();
 	const attempt = useNowPlayingAttempt();
+	const piece = useNowPlayingPiece();
+	const pieceAttempt = useNowPlayingPieceAttempt();
 	const lapsed = usePlusEntitlement().status === "free";
 	useEffect(() => clearNowPlaying, []);
+	useEffect(() => clearNowPlayingPiece, []);
 	useEffect(() => {
 		if (lapsed) {
 			clearNowPlaying();
 		}
 	}, [lapsed, np]);
-	return np ? (
-		<Runner
-			key={`${np.slug}:${attempt}`}
-			preview={np.preview === true}
-			slug={np.slug}
-			stepId={np.stepId}
+	if (np) {
+		return (
+			<Runner
+				key={`${np.slug}:${attempt}`}
+				preview={np.preview === true}
+				slug={np.slug}
+				stepId={np.stepId}
+			/>
+		);
+	}
+	return piece ? (
+		<PieceRunner
+			attempt={pieceAttempt}
+			key={piece.pieceId}
+			pieceId={piece.pieceId}
+			stepId={piece.stepId}
 		/>
 	) : null;
 }
@@ -38,5 +62,18 @@ function Runner({
 	preview: boolean;
 }) {
 	useNowPlayingAudio(slug, stepId, preview);
+	return null;
+}
+
+function PieceRunner({
+	pieceId,
+	attempt,
+	stepId,
+}: {
+	pieceId: Id<"pieces">;
+	attempt: number;
+	stepId?: Id<"path_steps">;
+}) {
+	usePieceSound(pieceId, attempt, stepId);
 	return null;
 }
