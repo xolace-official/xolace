@@ -252,7 +252,7 @@ describe("purchases that aren't recorded as gifts (#1024)", () => {
 		expect(await given(user)).toEqual([]);
 	});
 
-	it("drops sandbox and Test Store purchases unless the deployment allows them", async () => {
+	it("records App Store sandbox gifts, and Test Store ones only where the deployment allows them", async () => {
 		const user = await asNewUser();
 		rc.buy(user.profileId, {
 			environment: "sandbox",
@@ -272,14 +272,15 @@ describe("purchases that aren't recorded as gifts (#1024)", () => {
 			transactionId: "txn_1",
 		});
 
-		// Prod: no flag.
+		// Prod: no flag. TestFlight and App Review buy in the sandbox.
 		expect((await postPack(user, sandbox)).status).toBe(200);
+		expect(await given(user)).toHaveLength(1);
 		expect(await record(user)).toEqual({ recorded: 0 });
-		expect(await given(user)).toEqual([]);
+		expect(await given(user)).toHaveLength(1);
 
 		// Staging and dev.
-		vi.stubEnv("REVENUECAT_PACKS_ALLOW_SANDBOX", "true");
-		expect(await record(user)).toEqual({ recorded: 2 });
+		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "true");
+		expect(await record(user)).toEqual({ recorded: 1 });
 		expect(await given(user)).toHaveLength(2);
 	});
 });

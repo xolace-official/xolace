@@ -368,6 +368,7 @@ export function refundEvent(e: {
 	transactionId: string;
 	cancelReason?: string;
 	environment?: "PRODUCTION" | "SANDBOX";
+	store?: string;
 }) {
 	const body = packEvent({ ...e, type: "CANCELLATION" });
 	return {

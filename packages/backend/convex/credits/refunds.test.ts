@@ -408,10 +408,26 @@ describe("what a refund leaves alone (#969)", () => {
 		]);
 	});
 
-	it("ignores a sandbox refund unless the flag allows sandbox here", async () => {
+	it("takes an App Store sandbox refund with no flag set", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");
-		const sandbox = (id: string) =>
+		await postPack(
+			user,
+			refundEvent({
+				appUserId: user.profileId,
+				environment: "SANDBOX",
+				id: "evt_r1",
+				productId: PACK,
+				transactionId: "txn_1",
+			})
+		);
+		expect(await credits(user)).toMatchObject({ purchased: 0 });
+	});
+
+	it("ignores a Test Store refund unless the flag allows Test Store here", async () => {
+		const user = await asNewUser();
+		await buy(user, "txn_1");
+		const testStore = (id: string) =>
 			postPack(
 				user,
 				refundEvent({
@@ -419,13 +435,14 @@ describe("what a refund leaves alone (#969)", () => {
 					environment: "SANDBOX",
 					id,
 					productId: PACK,
+					store: "TEST_STORE",
 					transactionId: "txn_1",
 				})
 			);
-		await sandbox("evt_r1");
+		await testStore("evt_r1");
 		expect(await credits(user)).toMatchObject({ purchased: 240 });
-		vi.stubEnv("REVENUECAT_PACKS_ALLOW_SANDBOX", "true");
-		await sandbox("evt_r2");
+		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "true");
+		await testStore("evt_r2");
 		expect(await credits(user)).toMatchObject({ purchased: 0 });
 	});
 
