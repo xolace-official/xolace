@@ -30,6 +30,9 @@ All notable changes to Xolace are documented here.
 
 ### Changed
 
+- **Flux in volume** — every Flux in the app (Talk, session end, Reflect, coming back, Sit with this, peer reflections, You, Steadiness, the Plus first look, empty states and intake) draws with the volume engine instead of the flat body: shaded and layered, breathing, blinking and looking around, drawn on the UI thread so a busy JS thread doesn't slow it. The mood check-in after a mirror shows the full face; everywhere else shows eyes only. The flat face kit is gone (#1047, #1049, #1058).
+- **Talk's looks are the five companions** — Flux (flame), Tide (teacup), Moss (sprout), Dusk (cloud) and Marigold (lantern), each in its own palette. Every saved look id still draws; a saved `theme` or `chalk` look draws as Flux (#1050, #1058).
+- **The live flame on check-in and the care draft** — the check-in header and the care draft's corner and loading screen show the live volume flame instead of the illustrated Flux. Scenes (the session-end kindling avatars, the campfire, first run, Lantern) and the widget art keep the illustration (#1051, #1058).
 - **The personal daily quote's push shows its words** — a Xolace+ member's personal quote push now opens on the quote's first words, like the curated one. Telegram still gets only the generic line (#949).
 - **Escalated follow-up nudges** — a nudge push for an escalation-derived standard or elevated card no longer carries its card text (#960).
 - **Talk is on credits, not Xolace+** — free users can talk on new builds; shipped builds keep gating on Plus. Weekly talk time is replaced by the monthly allotment, and Xolace+ talk time goes from 15 minutes a week to 1,800 credits (30 minutes) a month. A short hold gets its wrap-up cue about a minute before it ends. Running short opens the "More talk time" sheet with the packs (#974).
