@@ -10,7 +10,8 @@ import { contextValidator } from "./productFeedback";
  * concern: no text, no budget — pointing at evidence is never rationed. The
  * subject is always the counterpart, derived here rather than accepted from
  * the client. The client flags the same message in Stream with its own token,
- * so the dashboard queue names the flagger.
+ * so the dashboard queue names the flagger. No inbox alert: Stream's queue
+ * already has it (#1066).
  */
 export const flagMessage = mutation({
 	args: {
@@ -43,6 +44,7 @@ export const flagMessage = mutation({
 			emotionalProfileId: profile._id,
 			kind: "flag",
 			messageId: args.messageId,
+			status: "new",
 			subjectProfileId,
 			text: "",
 		});

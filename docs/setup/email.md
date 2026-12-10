@@ -3,7 +3,8 @@
 How a Convex deployment sends email (#912, #914, #915, #916, #917). Email is the outreach layer's third
 channel, beside push and Telegram. It goes out through the `@convex-dev/resend`
 component, from `Xolace <hello@notifications.xolaceinc.com>`. For now it carries only the
-**welcome**.
+**welcome**. Beside outreach, the same component sends the team's
+[product feedback alerts](#product-feedback-alerts).
 
 No email address is stored on a Xolace record. The adapter asks Clerk for the user's
 primary verified address each time it sends (ADR 0004,
@@ -74,6 +75,27 @@ app (same mechanism as Telegram's `/telegram/open/`). Each target carries
 | `support` | `xolace://crisis-resources?from=email` |
 
 Any other path is a 404. The footer also links IASP's helpline directory directly.
+
+## Product feedback alerts
+
+Each problem, idea or concern a user sends (#1066) emails the feedback inbox once, so
+the team knows to look in admin's **Feedback** page. It isn't outreach: it goes to
+the team, never to a user, and doesn't wait for the email kill switch.
+
+- **What it says:** the kind (the subject starts with it: "Problem", "Idea",
+  "Concern", "Other"), the screen, platform, app version, OTA update, build, channel
+  and time, and a link to the item in admin. Never the user's words, name or address.
+- **Flags** (one chat message) send nothing: Stream's moderation queue has them.
+- **When:** `productFeedback.submit` schedules `productFeedback/alert:send` after it
+  saves the item, so a failed send never loses the feedback. With
+  `FEEDBACK_ALERT_TO` unset it schedules nothing.
+- **Who gets it:** `FEEDBACK_ALERT_TO`. Unset, nothing is sent, which keeps dev,
+  preview and e2e deployments quiet. It also needs `RESEND_API_KEY`.
+- **Test mode and the allowlist** apply as they do to outreach: in test mode the alert
+  goes to `delivered@resend.dev`, and on staging an inbox off `EMAIL_ALLOWLIST` gets
+  nothing.
+- **The link** is `<ADMIN_APP_URL>/feedback/<id>`. With `ADMIN_APP_URL` unset the email
+  says to look under Feedback in admin instead.
 
 ## Bounces and spam complaints
 
@@ -160,6 +182,8 @@ Set per deployment in the Convex dashboard (staging, prod) or with `bunx convex 
 | `EMAIL_TEST_MODE` | `false` | `false` | unset | Anything but `false` (or unset) keeps test mode on. |
 | `EMAIL_ALLOWLIST` | unset | yes | unset | Comma-separated staff addresses, compared case-insensitively. Unset means anyone. |
 | `CLERK_SECRET_KEY` | yes | yes | yes | Already set for account deletion; the adapter reads addresses with it. |
+| `FEEDBACK_ALERT_TO` | yes | optional | unset | The team inbox told about each product feedback item ([alerts](#product-feedback-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
+| `ADMIN_APP_URL` | yes | optional | unset | Admin's base URL for that deployment, for the alert's link (e.g. the admin domain, no trailing path). Unset, the alert names the page instead. |
 
 ## One-time setup (product owner)
 
