@@ -2,20 +2,15 @@ import { useEffect, useRef } from "react";
 import type { ScrollViewInstance } from "react-native";
 import { ScopedTheme, type ThemeName } from "uniwind";
 import { FOLLOW_ACTIONS } from "@/features/settings/follow/dev/fixtures";
-import {
-	type Follow,
-	FollowProvider,
-} from "@/features/settings/follow/follow-data";
+import { FollowProvider } from "@/features/settings/follow/follow-data";
 import { FollowScreen } from "@/features/settings/follow/follow-screen";
 
 const SETTLE_MS = 300;
 
 export function FixtureFollow({
-	state,
 	atEnd = false,
 	theme,
 }: {
-	state: Follow["state"];
 	atEnd?: boolean;
 	theme?: ThemeName;
 }) {
@@ -31,7 +26,7 @@ export function FixtureFollow({
 		return () => clearTimeout(id);
 	}, [atEnd]);
 	const screen = (
-		<FollowProvider value={{ actions: FOLLOW_ACTIONS, state }}>
+		<FollowProvider value={{ actions: FOLLOW_ACTIONS }}>
 			<FollowScreen ref={scroll} />
 		</FollowProvider>
 	);
