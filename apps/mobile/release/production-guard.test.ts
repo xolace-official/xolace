@@ -65,6 +65,22 @@ describe("assertProductionEnvironment", () => {
 		expect(() => assertProductionEnvironment(release)).not.toThrow();
 	});
 
+	it("lets through the project path Expo's CLI sets during an export", () => {
+		// `eas update` without --platform also exports web, where Expo sets it.
+		const exported = {
+			...release,
+			EXPO_PUBLIC_PROJECT_ROOT:
+				"/Users/someone/Developer/XolaceInc/repos/xolace/apps/mobile",
+		};
+		expect(findProductionViolations(exported)).toEqual([]);
+		expect(
+			looksLikeSecret(
+				"EXPO_PUBLIC_OTHER_ROOT",
+				exported.EXPO_PUBLIC_PROJECT_ROOT
+			)
+		).toBe(true);
+	});
+
 	it("does nothing outside a production release", () => {
 		expect(() =>
 			assertProductionEnvironment({ APP_VARIANT: "preview", EAS_BUILD: "true" })
