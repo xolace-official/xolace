@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { router } from "expo-router";
@@ -14,7 +15,14 @@ import { LATEST_RELEASE } from "@/lib/release-notes";
 import { useAppStore } from "@/store/store";
 import { FEEDBACK_COPY } from "./copy";
 import type { FeedbackScreen } from "./feedback-data";
-import { draftFor, draftKey, dropDraft, holdDraft } from "./feedback-draft";
+import {
+	draftFor,
+	draftKey,
+	dropDraft,
+	dropSentDraft,
+	forgetOtherAccounts,
+	holdDraft,
+} from "./feedback-draft";
 import {
 	errorMessageOf,
 	type FeedbackKind,
@@ -34,10 +42,16 @@ export function useFeedback(
 		(s) => s.ratings.seen?.includes(LATEST_RELEASE.id) ?? false
 	);
 	const subject = start.step === "report" ? start.subject : undefined;
-	const key = draftKey(from, subject?.profileId);
+	// The signed-in account is part of the key: one account's words never
+	// open in another's sheet.
+	const { userId } = useAuth();
+	const key = draftKey(userId, from, subject?.profileId);
 	// Words an Android swipe closed the sheet on come back here (#1067).
 	const [draft] = useState(() => draftFor(key));
-	useEffect(() => dropDraft(key), [key]);
+	useEffect(() => {
+		dropDraft(key);
+		forgetOtherAccounts(key);
+	}, [key]);
 	const [step, setStep] = useState<FeedbackStep>(draft ? "report" : start.step);
 	const [kind, setKind] = useState<FeedbackKind>(
 		draft?.kind ?? (start.step === "report" ? start.kind : "bug")
@@ -70,6 +84,7 @@ export function useFeedback(
 		if (saving || !text.trim() || limited) {
 			return;
 		}
+		const sentText = text.trim();
 		setSaving(true);
 		setError(null);
 		try {
@@ -79,8 +94,10 @@ export function useFeedback(
 				kind,
 				mayContact,
 				subjectProfileId: subject?.profileId,
-				text: text.trim(),
+				text: sentText,
 			});
+			// A sheet swiped shut while sending held these words: they're sent.
+			dropSentDraft(key, sentText);
 			trackFeedbackSubmitted(posthog, kind, context.route);
 			toast(FEEDBACK_COPY.report.thanks, {
 				description: FEEDBACK_COPY.report[kind].sent,
@@ -109,7 +126,12 @@ export function useFeedback(
 			},
 			send,
 			setKind,
-			setMayContact,
+			// The choice that was sent stays put while it's sending.
+			setMayContact: (v) => {
+				if (!saving) {
+					setMayContact(v);
+				}
+			},
 			setText: (t) => {
 				setText(t);
 				setError(null);
