@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { DevSettings, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { trackTrayOpened } from "@/lib/feedback-analytics";
 import { useAppStore } from "@/store/store";
 import { FEEDBACK_COPY } from "../copy";
 import { shakeTipDue } from "./shake-tip";
@@ -15,7 +16,7 @@ function useOpenFeedback() {
 	const posthog = usePostHog();
 	const pathname = usePathname();
 	return (source: "shake" | "dev_menu") => {
-		posthog.capture("feedback_tray_opened", { route: pathname, source });
+		trackTrayOpened(posthog, pathname, source);
 		router.push({ params: { from: pathname }, pathname: "/feedback" });
 	};
 }

@@ -2,10 +2,14 @@ import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { goBack } from "@/components/shared/back-button";
 import { toast } from "@/components/shared/toast";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
+import {
+	trackFeedbackSubmitted,
+	trackWhatsNewOpened,
+} from "@/lib/feedback-analytics";
 import { LATEST_RELEASE } from "@/lib/release-notes";
 import { useAppStore } from "@/store/store";
 import { FEEDBACK_COPY } from "./copy";
@@ -16,6 +20,7 @@ import {
 	type FeedbackStart,
 	type FeedbackStep,
 } from "./feedback-model";
+import { useDiscardCheck } from "./use-discard-check";
 import { useFeedbackContext } from "./use-feedback-context";
 
 export function useFeedback(
@@ -32,9 +37,20 @@ export function useFeedback(
 		start.step === "report" ? start.kind : "bug"
 	);
 	const [text, setText] = useState("");
+	// "May we email you about this?" starts at no (#1067).
+	const [mayContact, setMayContact] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [sent, setSent] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const subject = start.step === "report" ? start.subject : undefined;
+
+	useDiscardCheck(text.trim().length > 0 && !sent);
+	// Closes once the discard check has let go of what was sent.
+	useEffect(() => {
+		if (sent) {
+			goBack();
+		}
+	}, [sent]);
 
 	const submit = useMutation(api.productFeedback.submit);
 	const canSubmit = useStableQuery(
@@ -54,14 +70,15 @@ export function useFeedback(
 				context,
 				conversationId: subject?.conversationId,
 				kind,
+				mayContact,
 				subjectProfileId: subject?.profileId,
 				text: text.trim(),
 			});
-			posthog.capture("product_feedback_submitted", { kind });
+			trackFeedbackSubmitted(posthog, kind, context.route);
 			toast(FEEDBACK_COPY.report.thanks, {
 				description: FEEDBACK_COPY.report[kind].sent,
 			});
-			goBack();
+			setSent(true);
 		} catch (e) {
 			setError(errorMessageOf(e, kind));
 		} finally {
@@ -80,11 +97,12 @@ export function useFeedback(
 				setStep("report");
 			},
 			openWhatsNew: () => {
-				posthog.capture("whats_new_opened");
+				trackWhatsNewOpened(posthog);
 				router.push("/ratings/whats-new");
 			},
 			send,
 			setKind,
+			setMayContact,
 			setText: (t) => {
 				setText(t);
 				setError(null);
@@ -95,6 +113,7 @@ export function useFeedback(
 			error,
 			kind,
 			limited,
+			mayContact,
 			saving,
 			step,
 			subjectName: subject?.name ?? null,

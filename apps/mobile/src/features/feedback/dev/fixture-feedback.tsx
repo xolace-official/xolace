@@ -16,11 +16,13 @@ function FixtureFeedback({ initial }: { initial: Fixture }) {
 	const [kind, setKind] = useState<FeedbackKind>(initial.kind ?? "bug");
 	const [text, setText] = useState(initial.text ?? "");
 	const [saving, setSaving] = useState(initial.saving ?? false);
+	const [mayContact, setMayContact] = useState(initial.mayContact ?? false);
 	const state: FeedbackState = {
 		canGoBack: initial.canGoBack ?? step !== "menu",
 		error: initial.error ?? null,
 		kind,
 		limited: initial.limited ?? false,
+		mayContact,
 		saving,
 		step,
 		subjectName: initial.subjectName ?? null,
@@ -39,6 +41,7 @@ function FixtureFeedback({ initial }: { initial: Fixture }) {
 					openWhatsNew: () => undefined,
 					send: () => setSaving(true),
 					setKind,
+					setMayContact,
 					setText,
 				},
 				state,
