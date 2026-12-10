@@ -178,6 +178,21 @@ describe("productFeedback/alert", () => {
 		expect(whole).not.toContain("sister");
 	});
 
+	it("an old build's Settings note reads as Other, from settings (#1068)", async () => {
+		const maker = await asNewUser();
+		await maker.t.mutation(api.feedback.submit, {
+			text: WORDS,
+			type: "general",
+		});
+		await runAlerts(maker.root);
+
+		const [email] = h.queued;
+		expect(h.queued).toHaveLength(1);
+		expect(email?.subject).toBe("Other: settings on unknown unknown");
+		expect(email?.text).toContain("Kind: Other");
+		expect(JSON.stringify(email)).not.toContain(WORDS);
+	});
+
 	it("a flag queues nothing", async () => {
 		const seeker = await asNewUser(1);
 		const xolacer = await asNewUser(2, seeker.root);

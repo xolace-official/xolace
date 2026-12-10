@@ -83,4 +83,22 @@ describe("productFeedback.submit rate limits", () => {
 		});
 		expect(await rows(maker)).toHaveLength(12);
 	});
+
+	it("keeps an old build's Settings notes on their own 5 a day (#1068)", async () => {
+		const maker = await aMaker();
+		const oldSettingsNote = () =>
+			maker.t.mutation(api.feedback.submit, {
+				text: "something",
+				type: "general",
+			});
+		for (let i = 0; i < 5; i++) {
+			await oldSettingsNote();
+		}
+
+		await expect(oldSettingsNote()).rejects.toMatchObject({
+			data: { code: ERROR_CODES.rateLimited },
+		});
+		await submit(maker, "idea");
+		expect(await rows(maker)).toHaveLength(6);
+	});
 });

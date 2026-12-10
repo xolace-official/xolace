@@ -29,6 +29,38 @@ export const contextValidator = v.object({
 	updateId: v.optional(v.string()),
 });
 
+/**
+ * What Settings' notes from builds before #1068 are saved with (ADR 0010):
+ * they came from Settings, and those builds sent no screen, theme or version.
+ */
+const OLD_SETTINGS_CONTEXT = {
+	appVersion: "unknown",
+	platform: "unknown",
+	route: "settings",
+	themeName: "unknown",
+} as const;
+
+/**
+ * Saves a Settings note from before #1068 as product feedback of kind
+ * "general" (admin's "Other"): an old build's call, or a row the migration
+ * moves out of the reflection table. No `mayContact`: nobody was asked. An
+ * anonymized row comes without an owner.
+ */
+export const insertOldSettingsFeedback = (
+	ctx: MutationCtx,
+	note: {
+		createdAt: number;
+		emotionalProfileId: Id<"emotional_profiles"> | undefined;
+		text: string;
+	}
+) =>
+	ctx.db.insert("product_feedback", {
+		...note,
+		context: OLD_SETTINGS_CONTEXT,
+		kind: "general",
+		status: "new",
+	});
+
 // A concern is metered on its own budget so an abuse report is never refused
 // because the reporter spent the day sending feature ideas.
 const bucketFor = (kind: Kind) =>

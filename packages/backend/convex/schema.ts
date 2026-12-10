@@ -1409,8 +1409,12 @@ export default defineSchema({
 	// ===========================================================
 	//
 	// User feedback tied to emotional profile.
-	// Five types: general (settings), mood_heavier (session end),
-	// mood_unsure (session end), mirror_miss (clarify state), gave_up (gave-up state).
+	// Four types: mood_heavier (session end), mood_unsure (session end),
+	// mirror_miss (clarify state), gave_up (gave-up state). `general` was
+	// Settings' "Send feedback": product feedback, saved into
+	// `product_feedback` since #1068 and moved there by
+	// `migrations:moveGeneralFeedback` (ADR 0010). It stays in the union for
+	// old builds' calls and for rows from before the migration runs.
 	//
 	feedback: defineTable({
 		createdAt: v.number(),
