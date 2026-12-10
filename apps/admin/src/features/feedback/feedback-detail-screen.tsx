@@ -40,13 +40,14 @@ export function FeedbackDetailScreen({ id }: { id: string }) {
 	const feedbackId = item?._id;
 	const mayContact = item?.mayContact === true;
 	// Account deletion clears the sender but keeps `mayContact`: the lookup
-	// stops, and an address already read is no longer shown.
+	// stops, and an address already read is dropped.
 	const hasSender = item?.profileId !== undefined;
 
 	// Asked of Clerk each time the item is opened, never stored, and only
 	// when the sender said yes.
 	useEffect(() => {
 		if (!(feedbackId && mayContact && hasSender)) {
+			setEmail(undefined);
 			return;
 		}
 		let live = true;
