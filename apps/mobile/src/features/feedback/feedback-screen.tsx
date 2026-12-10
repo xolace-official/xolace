@@ -15,8 +15,9 @@ const SHEET_TOP = 28;
 const SHEET_BOTTOM = 18;
 const STEP_RISE = 8;
 // Over the keyboard the home indicator is hidden, so its inset goes. iOS's
-// sheet already keeps ~27 pt above the keyboard; Android's sits right on it.
-const KEYBOARD_PAD = process.env.EXPO_OS === "ios" ? 0 : KEYBOARD_GAP;
+// sheet already keeps ~27 pt above the keyboard. Android's is lifted by the
+// keyboard less the navigation bar, so its bottom inset hides under the keys.
+const ANDROID = process.env.EXPO_OS === "android";
 
 const STEPS = {
 	menu: FeedbackMenu,
@@ -29,11 +30,12 @@ export function FeedbackSheet() {
 	const reduced = useEffectiveReducedMotion();
 	const keyboard = useKeyboardShown();
 	const Step = STEPS[state.step];
+	const overKeys = ANDROID ? insets.bottom + KEYBOARD_GAP : 0;
 	return (
 		<View
 			style={{
 				paddingBottom: keyboard
-					? KEYBOARD_PAD
+					? overKeys
 					: Math.max(insets.bottom, SHEET_BOTTOM),
 				paddingTop: state.canGoBack ? SHEET_TOP / 2 : SHEET_TOP,
 			}}
