@@ -60,6 +60,8 @@ export const PIECES_COPY = {
 		`${label} · ${count(price)} credits`,
 	/** Ten pieces a local day (#1002); failed and refused ones don't count. */
 	limit: "That's all for today. You can make more pieces tomorrow.",
+	/** Read for the skeleton cards while the list loads. */
+	loading: "Loading your pieces",
 	/** Who the lock screen says a piece is by. */
 	lockScreenArtist: "Xolace",
 	/** The Lyrics chip and field (#1000). */
