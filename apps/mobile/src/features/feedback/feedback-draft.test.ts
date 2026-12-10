@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	draftFor,
 	draftKey,
+	dropAllDrafts,
 	dropDraft,
 	dropSentDraft,
 	forgetOtherAccounts,
@@ -14,8 +15,7 @@ const words = {
 	text: "The menu froze",
 } as const;
 
-// A key no test uses: forgetting every other account empties the store.
-afterEach(() => forgetOtherAccounts(draftKey("nobody", undefined, undefined)));
+afterEach(dropAllDrafts);
 
 describe("feedback draft (#1067)", () => {
 	it("gives the words back only to the sheet that lost them", () => {

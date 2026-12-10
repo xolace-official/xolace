@@ -57,3 +57,8 @@ export const forgetOtherAccounts = (key: string): void => {
 		}
 	}
 };
+
+/** Signing out forgets every draft, so even the same account signing back in starts afresh. */
+export const dropAllDrafts = (): void => {
+	held.clear();
+};
