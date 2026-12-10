@@ -1,5 +1,5 @@
-import { router, usePreventRemove } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect, usePreventRemove } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, BackHandler } from "react-native";
 import { FEEDBACK_COPY } from "./copy";
 
@@ -21,39 +21,33 @@ export function useDiscardCheck(holdsWords: boolean, onLost: () => void) {
 	const guarded = holdsWords && !discarded;
 
 	const ask = (close: () => void) =>
-		Alert.alert(
-			D.title,
-			undefined,
-			[
-				{ style: "cancel", text: D.keep },
-				{
-					onPress: () => {
-						setDiscarded(true);
-						close();
-					},
-					style: "destructive",
-					text: D.discard,
-				},
-			],
-			// Android: tapping outside the alert keeps writing too.
-			{ cancelable: true }
-		);
+		askToDiscard(() => {
+			setDiscarded(true);
+			close();
+		});
 
 	// expo-router's hook: `repeat` lifts the guard and retries the close; a
 	// plain dispatch of the action is stopped by the guard again.
 	usePreventRemove(!ANDROID && guarded, ({ repeat }) => ask(repeat));
 
-	useEffect(() => {
-		if (!(ANDROID && guarded)) {
-			return;
-		}
-		const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-			// Discard goes back once the guard is down, on the next render.
-			ask(() => setTimeout(() => router.back(), 0));
-			return true;
-		});
-		return () => sub.remove();
-	});
+	// Only while the sheet is focused: a screen opened over it (What's new)
+	// keeps its own Back.
+	useFocusEffect(
+		useCallback(() => {
+			if (!(ANDROID && guarded)) {
+				return;
+			}
+			const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+				// Discard goes back once the guard is down, on the next render.
+				askToDiscard(() => {
+					setDiscarded(true);
+					setTimeout(() => router.back(), 0);
+				});
+				return true;
+			});
+			return () => sub.remove();
+		}, [guarded])
+	);
 
 	// Read at unmount: whatever the sheet held when Android closed it.
 	const lost = useRef({ guarded, onLost });
@@ -67,5 +61,18 @@ export function useDiscardCheck(holdsWords: boolean, onLost: () => void) {
 			}
 		},
 		[]
+	);
+}
+
+function askToDiscard(onDiscard: () => void) {
+	Alert.alert(
+		D.title,
+		undefined,
+		[
+			{ style: "cancel", text: D.keep },
+			{ onPress: onDiscard, style: "destructive", text: D.discard },
+		],
+		// Android: tapping outside the alert keeps writing too.
+		{ cancelable: true }
 	);
 }
