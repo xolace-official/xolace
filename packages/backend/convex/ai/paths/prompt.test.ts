@@ -155,6 +155,39 @@ describe("the why line never carries compounding (#521)", () => {
 	});
 });
 
+// Prod no-ship 2026-12: an anxiety session lost 3 of 4 twigs to
+// why_vocabulary. The vocabulary checks catch the clinic, a stretch and a
+// count, never the person's own words or an ordinary week.
+describe("the why line keeps the person's own words", () => {
+	it.each([
+		"You said you feel anxious before every meeting, so this is one slow minute to breathe first.",
+		"You named the anxiety in your chest, so this is a short spoken piece to sit with it.",
+		"You said your manager keeps moving the goalposts, so this is one slow minute before the day.",
+		"You said this week has felt like too much, so this is one slow minute before the day starts.",
+		"You said last week was the hardest one yet, so this is one slow minute before the day starts.",
+	])("keeps %j", (why) => {
+		expect(
+			parsePathsResponse(JSON.stringify([entry("breathing", 1, why)]), CATALOG)
+				.dropped
+		).toEqual([]);
+	});
+
+	it.each([
+		"You said work has been heavy, so this is a way to cope before the day starts tonight.",
+		"You said work has been heavy, so this is a way to manage it before the day starts.",
+		"You said work has been heavy, so this is a grounding minute before the day starts.",
+		"You said work has weighed on you for a month, so this is one slow minute before the day.",
+		"You said work has weighed on you for weeks, so this is one slow minute before the day.",
+		"You said work has weighed on you for a whole month, so this is one slow minute before the day.",
+		"You said work has weighed on you over the past week, so this is one slow minute before the day.",
+	])("still drops %j", (why) => {
+		expect(
+			parsePathsResponse(JSON.stringify([entry("breathing", 1, why)]), CATALOG)
+				.dropped[0]?.reason
+		).toBe("why_vocabulary");
+	});
+});
+
 describe("past outcomes stay out of the why line (#565)", () => {
 	it.each([
 		"You tended this breathing 3 of 3 times, so here is one slow minute before the day starts.",

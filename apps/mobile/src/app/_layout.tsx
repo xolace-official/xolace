@@ -14,6 +14,7 @@ import { useEffect, useRef } from "react";
 import { Settings } from "react-native-pulsar";
 import { useLaunchFonts } from "@/design/fonts";
 import { useUpdatePrompt } from "@/features/app-update/use-update-prompt";
+import { useDropDraftsWhileSignedOut } from "@/features/feedback/use-drop-drafts-while-signed-out";
 import { LaunchCover } from "@/features/launch/launch-cover";
 import { LaunchHold } from "@/features/launch/launch-hold";
 import { useLaunchRevealed } from "@/features/launch/launch-store";
@@ -118,6 +119,7 @@ const AppContent = () => {
 	});
 	const rootSheet = outsideSheet(useThemeColor("surface"));
 	useClearWidgetWhileSignedOut(isClerkLoaded && !isSignedIn);
+	useDropDraftsWhileSignedOut(isClerkLoaded && !isSignedIn);
 
 	useEffect(() => {
 		Sentry.setUser(userId ? { id: userId } : null);

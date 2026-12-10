@@ -1,17 +1,8 @@
-import {
-	Box,
-	DropdownMenu,
-	DropdownMenuItem,
-	HorizontalDivider,
-	Text,
-} from "@expo/ui/jetpack-compose";
-import { size } from "@expo/ui/jetpack-compose/modifiers";
-import { Fragment, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
+import { AppMenu } from "@/components/shared/app-menu";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
-import { ThemedHost } from "@/components/shared/themed-host";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PLAYER_COPY } from "../copy";
@@ -22,7 +13,6 @@ import { PlayerGlass } from "./player-glass";
 import { useSleepPick } from "./use-sleep-pick";
 
 const MOON = 17;
-const CHECK = "✓ ";
 const WIDEN = LinearTransition.duration(MOTION.widen)
 	.easing(OUT)
 	.reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
@@ -41,81 +31,63 @@ export function SleepTimerButton({
 	const { choice, pill, fading, voice } = state.sleep;
 	const ink = useTokenColor("player-ink");
 	const pick = useSleepPick();
-	const [open, setOpen] = useState(false);
 	const on = choice !== "off";
-	const items = [
+	const choices = [
 		...SLEEP_MENU,
 		{ key: "end" as const, label: PLAYER_COPY.sleepEnd },
 	];
+	const items = choices.map((c) => ({
+		divider: c.key === "end",
+		key: String(c.key),
+		label: c.label,
+		selected: choice === c.key,
+	}));
 	return (
 		<Animated.View
 			className="absolute"
 			layout={reduced ? undefined : WIDEN}
 			style={{ right, top }}
 		>
-			<Pressable
-				accessibilityLabel={voice}
-				accessibilityRole="button"
-				onPress={() => setOpen(true)}
+			<AppMenu
+				dark
+				items={items}
+				onPick={(key) => {
+					const c = choices.find((x) => String(x.key) === key);
+					if (c) {
+						pick(c.key);
+					}
+				}}
+				title={PLAYER_COPY.sleepTitle}
 			>
-				<PlayerGlass
-					className="flex-row items-center justify-center gap-1.75"
-					style={{
-						borderRadius: P.glass / 2,
-						height: P.glass,
-						minWidth: P.glass,
-						paddingLeft: on ? 13 : 0,
-						paddingRight: on ? 15 : 0,
-					}}
-				>
-					<Icon
-						color={ink}
-						name={{ android: "bedtime", ios: "moon.fill" }}
-						size={MOON}
-					/>
-					{on ? (
-						<AppText
-							className="text-[15px] text-player-ink tabular-nums"
-							style={{ opacity: fading ? INK.sleepFading : 1 }}
-							variant="callout"
-							weight="semibold"
-						>
-							{pill}
-						</AppText>
-					) : null}
-				</PlayerGlass>
-			</Pressable>
-			<View className="absolute right-0 bottom-0">
-				<ThemedHost colorScheme="dark" matchContents>
-					<DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
-						<DropdownMenu.Trigger>
-							<Box modifiers={[size(1, 1)]} />
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Items>
-							<DropdownMenuItem enabled={false}>
-								<DropdownMenuItem.Text>
-									<Text>{PLAYER_COPY.sleepTitle}</Text>
-								</DropdownMenuItem.Text>
-							</DropdownMenuItem>
-							{items.map((c) => (
-								<Fragment key={String(c.key)}>
-									{c.key === "end" ? <HorizontalDivider /> : null}
-									<DropdownMenuItem
-										onClick={() => {
-											setOpen(false);
-											pick(c.key);
-										}}
-									>
-										<DropdownMenuItem.Text>
-											<Text>{`${choice === c.key ? CHECK : ""}${c.label}`}</Text>
-										</DropdownMenuItem.Text>
-									</DropdownMenuItem>
-								</Fragment>
-							))}
-						</DropdownMenu.Items>
-					</DropdownMenu>
-				</ThemedHost>
-			</View>
+				<Pressable accessibilityLabel={voice} accessibilityRole="button">
+					<PlayerGlass
+						className="flex-row items-center justify-center gap-1.75"
+						style={{
+							borderRadius: P.glass / 2,
+							height: P.glass,
+							minWidth: P.glass,
+							paddingLeft: on ? 13 : 0,
+							paddingRight: on ? 15 : 0,
+						}}
+					>
+						<Icon
+							color={ink}
+							name={{ android: "bedtime", ios: "moon.fill" }}
+							size={MOON}
+						/>
+						{on ? (
+							<AppText
+								className="text-[15px] text-player-ink tabular-nums"
+								style={{ opacity: fading ? INK.sleepFading : 1 }}
+								variant="callout"
+								weight="semibold"
+							>
+								{pill}
+							</AppText>
+						) : null}
+					</PlayerGlass>
+				</Pressable>
+			</AppMenu>
 		</Animated.View>
 	);
 }

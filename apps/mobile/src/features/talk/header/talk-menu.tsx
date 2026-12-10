@@ -1,63 +1,47 @@
-import MoreVert from "@expo/material-symbols/more_vert.xml";
-import {
-	DropdownMenu,
-	DropdownMenuItem,
-	Icon,
-	IconButton,
-	Text,
-} from "@expo/ui/jetpack-compose";
-import { useState } from "react";
+import { Pressable } from "react-native";
+import { AppMenu } from "@/components/shared/app-menu";
 import { GlassGroup } from "@/components/shared/glass-group";
-import { ThemedHost } from "@/components/shared/themed-host";
+import { Icon } from "@/components/shared/icon";
 import { useTokenColor } from "@/lib/use-token-color";
+import { TALK_COPY } from "../copy";
 import { LAYOUT } from "../motion/talk-motion";
 import { type TalkMenuProps, talkMenu } from "./talk-menu-items";
 
+const GLYPH = 22;
+
+/** Talk's ⋯ in the corner: mute, help and the two ways to end, as a HeroUI menu. */
 export function TalkMenu(props: TalkMenuProps) {
-	const [open, setOpen] = useState(false);
 	const foreground = useTokenColor("foreground");
 	const { title, items } = talkMenu(props);
-	const choose = (onPress: () => void) => {
-		setOpen(false);
-		onPress();
-	};
 	return (
 		<GlassGroup
 			className="absolute p-0"
 			style={{ right: LAYOUT.gutter, top: props.top }}
 		>
-			<ThemedHost matchContents>
-				<DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
-					<DropdownMenu.Trigger>
-						<IconButton onClick={() => setOpen(true)}>
-							<Icon source={MoreVert} tint={foreground} />
-						</IconButton>
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Items>
-						<DropdownMenuItem enabled={false}>
-							<DropdownMenuItem.Text>
-								<Text>{title}</Text>
-							</DropdownMenuItem.Text>
-						</DropdownMenuItem>
-						{items.map((item) => (
-							<DropdownMenuItem
-								enabled={item.enabled}
-								key={item.key}
-								onClick={() => choose(item.onPress)}
-							>
-								<DropdownMenuItem.Text>
-									<Text>{item.label}</Text>
-								</DropdownMenuItem.Text>
-								{item.subtitle ? (
-									<DropdownMenuItem.SupportingText>
-										<Text>{item.subtitle}</Text>
-									</DropdownMenuItem.SupportingText>
-								) : null}
-							</DropdownMenuItem>
-						))}
-					</DropdownMenu.Items>
-				</DropdownMenu>
-			</ThemedHost>
+			<AppMenu
+				items={items.map((item) => ({
+					description: item.subtitle,
+					disabled: !item.enabled,
+					key: item.key,
+					label: item.label,
+				}))}
+				onPick={(key) => items.find((i) => i.key === key)?.onPress()}
+				title={title}
+			>
+				<Pressable
+					accessibilityLabel={TALK_COPY.start.options}
+					accessibilityRole="button"
+					className="items-center justify-center"
+					style={{ height: LAYOUT.button, width: LAYOUT.button }}
+					testID="talk-menu"
+				>
+					<Icon
+						color={foreground}
+						name={{ android: "more_vert", ios: "ellipsis" }}
+						size={GLYPH}
+					/>
+				</Pressable>
+			</AppMenu>
 		</GlassGroup>
 	);
 }

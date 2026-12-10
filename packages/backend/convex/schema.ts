@@ -1409,8 +1409,12 @@ export default defineSchema({
 	// ===========================================================
 	//
 	// User feedback tied to emotional profile.
-	// Five types: general (settings), mood_heavier (session end),
-	// mood_unsure (session end), mirror_miss (clarify state), gave_up (gave-up state).
+	// Four types: mood_heavier (session end), mood_unsure (session end),
+	// mirror_miss (clarify state), gave_up (gave-up state). `general` was
+	// Settings' "Send feedback": product feedback, saved into
+	// `product_feedback` since #1068 and moved there by
+	// `migrations:moveGeneralFeedback` (ADR 0010). It stays in the union for
+	// old builds' calls and for rows from before the migration runs.
 	//
 	feedback: defineTable({
 		createdAt: v.number(),
@@ -3107,9 +3111,14 @@ export default defineSchema({
 		// Submission context — helps triage without touching content.
 		context: v.object({
 			appVersion: v.string(), // from expo-constants
+			// Native build number, OTA update id and EAS channel (#1066). Absent
+			// on rows from builds before them.
+			buildNumber: v.optional(v.string()),
+			channel: v.optional(v.string()),
 			platform: v.string(), // process.env.EXPO_OS
 			route: v.string(), // pathname at submit time
 			themeName: v.string(), // active color theme id
+			updateId: v.optional(v.string()),
 		}),
 		// The thread the concern came from, when it came from one. Absent when the
 		// report was raised from a profile rather than inside a conversation.
@@ -3124,15 +3133,31 @@ export default defineSchema({
 		// filter. "flag" is the lighter sibling: one message, pointed at from the
 		// thread, unbudgeted, with `text` empty and `messageId` set. Both land in
 		// Stream's moderation queue too. Only these two carry the fields below.
+		// "general" is Settings' old "Send feedback" (#1068), shown as "Other";
+		// clients can't submit it.
 		kind: v.union(
 			v.literal("bug"),
 			v.literal("idea"),
 			v.literal("concern"),
-			v.literal("flag")
+			v.literal("flag"),
+			v.literal("general")
 		),
+		// Whether the sender said yes to "May we email you about this?" (#1066).
+		// Absent reads as no. The address is never stored: admin reads it from
+		// Clerk when the item is opened.
+		mayContact: v.optional(v.boolean()),
 		// The Stream message a "flag" points at. The content itself is never
 		// copied here — the dashboard has it, keyed by this id.
 		messageId: v.optional(v.string()),
+		// Staff's last reopen (#1066): when, and which admin (Clerk user id).
+		reopenedAt: v.optional(v.number()),
+		reopenedBy: v.optional(v.string()),
+		// Staff's last resolve (#1066): when, and which admin (Clerk user id).
+		// Kept after a reopen, as the last resolution.
+		resolvedAt: v.optional(v.number()),
+		resolvedBy: v.optional(v.string()),
+		// Absent on rows from before #1066 and reads as "new".
+		status: v.optional(v.union(v.literal("new"), v.literal("resolved"))),
 		// Who the concern is about. Profile id ONLY — a display name is never
 		// persisted, for the same reason the conversation roster matches on
 		// profile id: names repeat and change, so a stored name is a stale label
@@ -3143,7 +3168,12 @@ export default defineSchema({
 		// retention"). Treat as potentially identifying: a bug report can name
 		// a person or place. Never surface it in anything user-facing.
 		text: v.string(),
-	}).index("by_profile_and_created", ["emotionalProfileId", "createdAt"]),
+	})
+		.index("by_profile_and_created", ["emotionalProfileId", "createdAt"])
+		// Admin's list (#1066), newest first, merged across statuses (a missing
+		// status is its own key, and reads as "new").
+		.index("by_status_and_created", ["status", "createdAt"])
+		.index("by_kind_and_status_and_created", ["kind", "status", "createdAt"]),
 
 	// ===========================================================
 	// 10b. PUSH DEVICES

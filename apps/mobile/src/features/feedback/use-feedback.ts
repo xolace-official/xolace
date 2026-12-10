@@ -1,21 +1,35 @@
+import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { goBack } from "@/components/shared/back-button";
 import { toast } from "@/components/shared/toast";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
+import {
+	trackFeedbackSubmitted,
+	trackWhatsNewOpened,
+} from "@/lib/feedback-analytics";
 import { LATEST_RELEASE } from "@/lib/release-notes";
 import { useAppStore } from "@/store/store";
 import { FEEDBACK_COPY } from "./copy";
 import type { FeedbackScreen } from "./feedback-data";
+import {
+	draftFor,
+	draftKey,
+	dropDraft,
+	dropSentDraft,
+	forgetOtherAccounts,
+	holdDraft,
+} from "./feedback-draft";
 import {
 	errorMessageOf,
 	type FeedbackKind,
 	type FeedbackStart,
 	type FeedbackStep,
 } from "./feedback-model";
+import { useDiscardCheck } from "./use-discard-check";
 import { useFeedbackContext } from "./use-feedback-context";
 
 export function useFeedback(
@@ -27,14 +41,37 @@ export function useFeedback(
 	const whatsNewSeen = useAppStore(
 		(s) => s.ratings.seen?.includes(LATEST_RELEASE.id) ?? false
 	);
-	const [step, setStep] = useState<FeedbackStep>(start.step);
-	const [kind, setKind] = useState<FeedbackKind>(
-		start.step === "report" ? start.kind : "bug"
-	);
-	const [text, setText] = useState("");
-	const [saving, setSaving] = useState(false);
-	const [error, setError] = useState<string | null>(null);
 	const subject = start.step === "report" ? start.subject : undefined;
+	// The signed-in account is part of the key: one account's words never
+	// open in another's sheet.
+	const { userId } = useAuth();
+	const key = draftKey(userId, from, subject?.profileId);
+	// Words an Android swipe closed the sheet on come back here (#1067).
+	const [draft] = useState(() => draftFor(key));
+	useEffect(() => {
+		dropDraft(key);
+		forgetOtherAccounts(key);
+	}, [key]);
+	const [step, setStep] = useState<FeedbackStep>(draft ? "report" : start.step);
+	const [kind, setKind] = useState<FeedbackKind>(
+		draft?.kind ?? (start.step === "report" ? start.kind : "bug")
+	);
+	const [text, setText] = useState(draft?.text ?? "");
+	// "May we email you about this?" starts at no (#1067).
+	const [mayContact, setMayContact] = useState(draft?.mayContact ?? false);
+	const [saving, setSaving] = useState(false);
+	const [sent, setSent] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	useDiscardCheck(text.trim().length > 0 && !sent, () =>
+		holdDraft(key, { kind, mayContact, text })
+	);
+	// Closes once the discard check has let go of what was sent.
+	useEffect(() => {
+		if (sent) {
+			goBack();
+		}
+	}, [sent]);
 
 	const submit = useMutation(api.productFeedback.submit);
 	const canSubmit = useStableQuery(
@@ -47,6 +84,7 @@ export function useFeedback(
 		if (saving || !text.trim() || limited) {
 			return;
 		}
+		const sentText = text.trim();
 		setSaving(true);
 		setError(null);
 		try {
@@ -54,14 +92,17 @@ export function useFeedback(
 				context,
 				conversationId: subject?.conversationId,
 				kind,
+				mayContact,
 				subjectProfileId: subject?.profileId,
-				text: text.trim(),
+				text: sentText,
 			});
-			posthog.capture("product_feedback_submitted", { kind });
+			// A sheet swiped shut while sending held these words: they're sent.
+			dropSentDraft(key, sentText);
+			trackFeedbackSubmitted(posthog, kind, context.route);
 			toast(FEEDBACK_COPY.report.thanks, {
 				description: FEEDBACK_COPY.report[kind].sent,
 			});
-			goBack();
+			setSent(true);
 		} catch (e) {
 			setError(errorMessageOf(e, kind));
 		} finally {
@@ -80,11 +121,17 @@ export function useFeedback(
 				setStep("report");
 			},
 			openWhatsNew: () => {
-				posthog.capture("whats_new_opened");
+				trackWhatsNewOpened(posthog);
 				router.push("/ratings/whats-new");
 			},
 			send,
 			setKind,
+			// The choice that was sent stays put while it's sending.
+			setMayContact: (v) => {
+				if (!saving) {
+					setMayContact(v);
+				}
+			},
 			setText: (t) => {
 				setText(t);
 				setError(null);
@@ -95,6 +142,7 @@ export function useFeedback(
 			error,
 			kind,
 			limited,
+			mayContact,
 			saving,
 			step,
 			subjectName: subject?.name ?? null,

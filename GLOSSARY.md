@@ -28,6 +28,14 @@ itself.
 A Convex deployment unless said otherwise: `prod`, `staging` (the shared backend for
 `dev`), `preview`, a per-worktree `dev`, and the dedicated `e2e` one.
 
+**product feedback**:
+What a user tells the Xolace team about the app itself: a **problem** (something
+broke or felt off), an **idea**, or a **concern** about another user. Read only by
+admins, never shown to other users. Not the feedback a user gives on a reflection
+(a mirror miss, how a session left them), which stays with their emotional data.
+"Report a problem" is how the app offers it, not a kind of report.
+_Avoid_: bug report, support ticket
+
 ### Showing up and rewards
 
 **achievement**:

@@ -72,6 +72,11 @@ bundled into the user web app or desktop.
   unconfirmed, #982). Month minutes come from `piece_months`, kept from #1003 on;
   nothing earlier is backfilled. An open page reads the month it was loaded in:
   reload it after the UTC month turns.
+- Feedback (`/feedback`, `api.admin.productFeedback`, #1066): every product
+  feedback item (GLOSSARY), kinds shown as Problem (`bug`), Idea, Concern, Flag and
+  Other (`general`). A row with no status reads as new, no `mayContact` as no. The
+  sender's email is read from Clerk when an item is opened and only when they said
+  yes; it's never stored. Resolve and reopen record which admin and when.
 - Next.js 16 differs from training data; read `node_modules/next/dist/docs/` first.
 - The managed block below is re-added by `next dev` if missing; keep it verbatim.
 

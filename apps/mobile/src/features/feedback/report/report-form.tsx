@@ -1,6 +1,7 @@
 import { FEEDBACK_MAX_CHARS } from "@xolace/backend/shared";
 import { TextInput, View } from "react-native";
 import { SheetButton } from "@/components/settings-kit/sheet-button";
+import { SwitchRow } from "@/components/settings-kit/switch-row";
 import { AppText } from "@/components/shared/app-text";
 import type { Choice } from "@/components/shared/choice-props";
 import { Segmented } from "@/components/shared/segmented";
@@ -75,7 +76,16 @@ export function ReportForm() {
 					{state.error}
 				</AppText>
 			) : null}
-			<View className="mt-4">
+			{/* The row keeps its own inset, so it lines up with the field's text. */}
+			<View className="-mx-4 mt-2">
+				<SwitchRow
+					disabled={state.saving}
+					label={R.mayContact}
+					onChange={actions.setMayContact}
+					value={state.mayContact}
+				/>
+			</View>
+			<View className="mt-2">
 				<SheetButton
 					busy={state.saving}
 					disabled={view.sendDisabled}
