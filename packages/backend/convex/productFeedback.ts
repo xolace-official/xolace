@@ -6,6 +6,7 @@ import { requireAuth } from "./lib/auth";
 import { rateLimiter } from "./lib/rateLimits";
 import { ERROR_CODES, FEEDBACK_MAX_CHARS } from "./lib/shared";
 import { posthog } from "./posthog";
+import { scheduleFeedbackAlert } from "./productFeedback/alert";
 
 const MAX_LENGTH = FEEDBACK_MAX_CHARS;
 
@@ -19,10 +20,46 @@ type Kind = "bug" | "idea" | "concern";
 
 export const contextValidator = v.object({
 	appVersion: v.string(),
+	// Optional (#1066): builds before it don't send them.
+	buildNumber: v.optional(v.string()),
+	channel: v.optional(v.string()),
 	platform: v.string(),
 	route: v.string(),
 	themeName: v.string(),
+	updateId: v.optional(v.string()),
 });
+
+/**
+ * What Settings' notes from builds before #1068 are saved with (ADR 0010):
+ * they came from Settings, and those builds sent no screen, theme or version.
+ */
+const OLD_SETTINGS_CONTEXT = {
+	appVersion: "unknown",
+	platform: "unknown",
+	route: "settings",
+	themeName: "unknown",
+} as const;
+
+/**
+ * Saves a Settings note from before #1068 as product feedback of kind
+ * "general" (admin's "Other"): an old build's call, or a row the migration
+ * moves out of the reflection table. No `mayContact`: nobody was asked. An
+ * anonymized row comes without an owner.
+ */
+export const insertOldSettingsFeedback = (
+	ctx: MutationCtx,
+	note: {
+		createdAt: number;
+		emotionalProfileId: Id<"emotional_profiles"> | undefined;
+		text: string;
+	}
+) =>
+	ctx.db.insert("product_feedback", {
+		...note,
+		context: OLD_SETTINGS_CONTEXT,
+		kind: "general",
+		status: "new",
+	});
 
 // A concern is metered on its own budget so an abuse report is never refused
 // because the reporter spent the day sending feature ideas.
@@ -65,12 +102,17 @@ export const canSubmit = query({
  *
  * A concern carries the subject's profile id and, when raised inside a thread,
  * the conversation id. No display name is accepted or stored.
+ *
+ * `mayContact` is the sender's answer to "May we email you about this?"
+ * (#1066); builds before it don't send one, which reads as no. Once saved,
+ * the feedback inbox is told (`productFeedback/alert`), after the commit.
  */
 export const submit = mutation({
 	args: {
 		context: contextValidator,
 		conversationId: v.optional(v.id("xolacer_conversations")),
 		kind: kindValidator,
+		mayContact: v.optional(v.boolean()),
 		subjectProfileId: v.optional(v.id("emotional_profiles")),
 		text: v.string(),
 	},
@@ -93,15 +135,18 @@ export const submit = mutation({
 			throw new Error("Feedback text must be 1–1000 characters.");
 		}
 
-		await ctx.db.insert("product_feedback", {
+		const feedbackId = await ctx.db.insert("product_feedback", {
 			context: args.context,
 			conversationId: args.conversationId,
 			createdAt: Date.now(),
 			emotionalProfileId: profile._id,
 			kind: args.kind,
+			...(args.mayContact !== undefined && { mayContact: args.mayContact }),
+			status: "new",
 			subjectProfileId: args.subjectProfileId,
 			text,
 		});
+		await scheduleFeedbackAlert(ctx, feedbackId);
 
 		if (args.kind === "concern") {
 			await captureConcernSubmitted(

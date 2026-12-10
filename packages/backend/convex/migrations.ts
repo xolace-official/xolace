@@ -14,6 +14,7 @@ import { reflectionRank } from "./lib/aggregates";
 import { authorTagFor } from "./lib/reflectionAuthor";
 import { FREEZE_CAP } from "./lib/streakFreezes";
 import { searchTextOf, trackSearchTextOf } from "./library/searchText";
+import { insertOldSettingsFeedback } from "./productFeedback";
 import { addQuoteThemes } from "./quotes";
 import { localDayKey, shiftDayKey } from "./streaks/activityLog";
 
@@ -381,6 +382,32 @@ export const backfillQuoteThemes = migrations.define({
 		await addQuoteThemes(ctx, doc);
 	},
 	table: "quotes",
+});
+
+// Settings feedback is product feedback (#1068, ADR 0010): moves each
+// `general` row out of the reflection table into `product_feedback`, as kind
+// "general" (admin's "Other"), from Settings, with its words, time and owner
+// as they are (an anonymized row moves without them), then deletes it in the
+// same transaction. The inbox gets no alert for these. Other types are left
+// alone; a second run finds nothing to move. Deletes rows, so it stays out
+// of runAll and the release workflow doesn't run it: once the deploy with
+// this function is live, a maintainer (never an agent) runs it by hand on
+// each deployment:
+//   bunx convex run migrations:run '{"fn": "migrations:moveGeneralFeedback"}'
+// Until then old Settings rows stay in `feedback`, out of the admin inbox.
+export const moveGeneralFeedback = migrations.define({
+	migrateOne: async (ctx, doc) => {
+		if (doc.type !== "general") {
+			return;
+		}
+		await insertOldSettingsFeedback(ctx, {
+			createdAt: doc.createdAt,
+			emotionalProfileId: doc.emotionalProfileId,
+			text: doc.text ?? "",
+		});
+		await ctx.db.delete("feedback", doc._id);
+	},
+	table: "feedback",
 });
 
 export const runAll = migrations.runner([

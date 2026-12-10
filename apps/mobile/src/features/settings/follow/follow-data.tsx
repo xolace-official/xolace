@@ -1,17 +1,10 @@
 import { createContext, type ReactNode, use } from "react";
 import type { SocialId } from "@/features/settings/follow/copy";
-import type { Feedback } from "@/features/settings/follow/follow-model";
 import { useFollow } from "@/features/settings/follow/use-follow";
 
 export type Follow = {
-	state: {
-		feedback: Feedback;
-	};
 	actions: {
 		openFeedback: () => void;
-		closeFeedback: () => void;
-		setDraft: (text: string) => void;
-		sendFeedback: () => void;
 		emailUs: () => void;
 		getHelp: () => void;
 		review: () => void;

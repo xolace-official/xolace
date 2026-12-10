@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { internalAction, mutation } from "./_generated/server";
 import { flagStreamUser } from "./integrations/stream";
 import { requireAuth } from "./lib/auth";
@@ -9,7 +10,8 @@ import { contextValidator } from "./productFeedback";
  * concern: no text, no budget — pointing at evidence is never rationed. The
  * subject is always the counterpart, derived here rather than accepted from
  * the client. The client flags the same message in Stream with its own token,
- * so the dashboard queue names the flagger.
+ * so the dashboard queue names the flagger. No inbox alert: Stream's queue
+ * already has it (#1066).
  */
 export const flagMessage = mutation({
 	args: {
@@ -26,13 +28,12 @@ export const flagMessage = mutation({
 		if (!conversation) {
 			throw new Error("Conversation not found");
 		}
-		const subjectProfileId =
-			conversation.userProfileId === profile._id
-				? conversation.xolacerProfileId
-				: conversation.xolacerProfileId === profile._id
-					? conversation.userProfileId
-					: null;
-		if (!subjectProfileId) {
+		let subjectProfileId: Id<"emotional_profiles">;
+		if (conversation.userProfileId === profile._id) {
+			subjectProfileId = conversation.xolacerProfileId;
+		} else if (conversation.xolacerProfileId === profile._id) {
+			subjectProfileId = conversation.userProfileId;
+		} else {
 			throw new Error("Conversation does not belong to this user");
 		}
 
@@ -43,6 +44,7 @@ export const flagMessage = mutation({
 			emotionalProfileId: profile._id,
 			kind: "flag",
 			messageId: args.messageId,
+			status: "new",
 			subjectProfileId,
 			text: "",
 		});

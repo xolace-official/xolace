@@ -160,6 +160,15 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	"admin/outreachView:viewUserOutreach": { clerkUserId: "user_x" },
 	"admin/pieces:makerPieces": { profileId: "1emotional_profiles" },
 	"admin/pieces:usage": { now: 0 },
+	"admin/productFeedback:contactEmail": { feedbackId: "1product_feedback" },
+	"admin/productFeedback:get": { feedbackId: "1product_feedback" },
+	"admin/productFeedback:list": {
+		paginationOpts: { cursor: null, numItems: 1 },
+	},
+	"admin/productFeedback:setStatus": {
+		feedbackId: "1product_feedback",
+		status: "resolved",
+	},
 	"admin/searchIndex:removeStale": { index: "exercises" },
 	"admin/searchIndex:start": { index: "exercises" },
 	"admin/searchIndex:status": {},

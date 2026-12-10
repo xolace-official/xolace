@@ -8,7 +8,7 @@ export const devStates: readonly DevState[] = [
 	{ id: "menu", title: "Menu", ...feedbackSheet({ step: "menu" }) },
 	{
 		id: "report",
-		title: "Report a bug, written",
+		title: "Report a problem, written",
 		...feedbackSheet({ step: "report", text: NOTE }),
 	},
 	{

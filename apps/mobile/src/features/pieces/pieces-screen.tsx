@@ -1,9 +1,10 @@
 import { Stack } from "expo-router";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Loading } from "@/components/shared/loading";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
+import { PieceSkeleton } from "./card/piece-skeleton";
 import { ThreadCard } from "./card/thread-card";
 import { PIECES_COPY as C } from "./copy";
 import { MakePill } from "./home/make-pill";
@@ -38,7 +39,7 @@ export function PiecesScreen() {
 				</AppText>
 				{pieces === undefined ? (
 					<Loading>
-						<ActivityIndicator className="py-8" />
+						<PieceSkeleton />
 					</Loading>
 				) : null}
 				{pieces?.length === 0 ? (
@@ -50,7 +51,7 @@ export function PiecesScreen() {
 					<ThreadCard key={p._id} piece={p} />
 				))}
 				{state.loadingMore ? (
-					<ActivityIndicator className="py-6" testID="pieces-loading-more" />
+					<PieceSkeleton count={1} testID="pieces-loading-more" />
 				) : null}
 			</View>
 		</ScrollView>

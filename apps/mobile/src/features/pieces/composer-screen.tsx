@@ -6,10 +6,12 @@ import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { CareSheet } from "@/components/shared/care-sheet";
+import { Loading } from "@/components/shared/loading";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KeyboardSpacer } from "@/lib/keyboard/keyboard-spacer";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
+import { PieceSkeleton } from "./card/piece-skeleton";
 import { ThreadCard } from "./card/thread-card";
 import { ComposerBar } from "./composer/composer-bar";
 import { PIECES_COPY as C } from "./copy";
@@ -75,6 +77,11 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 					<AppText color="subtle" variant="footnote" weight="semibold">
 						{C.onlyYou}
 					</AppText>
+					{pieces === undefined ? (
+						<Loading>
+							<PieceSkeleton />
+						</Loading>
+					) : null}
 					{thread.map((p) => (
 						<View key={p._id} onLayout={p._id === focus ? toFocus : undefined}>
 							<ThreadCard piece={p} />

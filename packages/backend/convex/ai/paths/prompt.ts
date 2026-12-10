@@ -73,22 +73,29 @@ export interface Dropped {
 	reason: DropReason;
 }
 
-export const MIN_TWIGS = 3;
+// Two is the spec's floor (§5): a short kindling beats none, since every
+// no-ship is a person who qualified and got nothing.
+export const MIN_TWIGS = 2;
 export const MAX_TWIGS = 4;
 // Wider than the prompt's "roughly 12–22": Haiku overshoots "roughly" by a
 // few words routinely, and a drop here can sink the whole kindling.
 const WHY_MIN_WORDS = 8;
 const WHY_MAX_WORDS = 32;
 
-// The banned clinical register (§2.2), matched on stems so "anxious",
-// "coping", "regulation", "grounded", "managing" all fail too.
+// The banned clinical register (§2.2), matched on stems so "coping",
+// "regulation", "grounded", "managing" all fail too. Not "anxious": the
+// person's own word, quoted back, is what the why line is for. Not
+// "manager" or "management" either: a boss is not a clinic.
 const BANNED_WHY =
-	/\b(anxi|symptom|cop(e|es|ed|ing)\b|regulat|ground(ing|ed)\b|manag)/i;
+	/\b(symptom|cop(e|es|ed|ing)\b|regulat|ground(ing|ed)\b|manag(e|es|ed|ing|eable)\b)/i;
 
 // Compounding is context for the pick, never something the why line says
-// (#521): not the word, not "your usual", not how long it has weighed.
+// (#521): not the word, not "your usual", not how long it has weighed. A
+// stretch only: "for three weeks", "a month", "a whole month", "the past
+// week", "weeks"; "this week" and "last week" are just when something
+// happened.
 const COMPOUNDING_WHY =
-	/compound|\busual\b|\b(\d+|few|couple of) days\b|\bweeks?\b|\bmonths?\b/i;
+	/compound|\busual\b|\b(\d+|few|couple of) days\b|\b(\d+|a|one|two|three|four|five|six|several|few|couple of) (weeks?|months?)\b|\b(whole|full|entire|past) (weeks?|months?)\b|\b(weeks|months)\b/i;
 
 // Past outcomes are context too (#565): no count of what they did before.
 // Counts only, so "a 2-minute breath" still ships as it did before.

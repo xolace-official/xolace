@@ -1,45 +1,28 @@
-import {
-	DropdownMenu,
-	DropdownMenuItem,
-	FilledTonalButton,
-	Text,
-} from "@expo/ui/jetpack-compose";
-import { useState } from "react";
 import { Presets } from "react-native-pulsar";
+import { AppMenu } from "@/components/shared/app-menu";
 import { type ChoiceProps, labelOf } from "@/components/shared/choice-props";
-import { ThemedHost } from "@/components/shared/themed-host";
+import { MenuChip } from "@/components/shared/menu-chip";
 
+/** Which country's lines: a HeroUI menu from a capsule. */
 export function CountryMenu<T extends string>({
 	options,
 	value,
 	onChange,
 }: ChoiceProps<T>) {
-	const [open, setOpen] = useState(false);
 	return (
-		<ThemedHost matchContents>
-			<DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
-				<DropdownMenu.Trigger>
-					<FilledTonalButton onClick={() => setOpen(true)}>
-						<Text>{`${labelOf(options, value)} ▾`}</Text>
-					</FilledTonalButton>
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Items>
-					{options.map((o) => (
-						<DropdownMenuItem
-							key={o.id}
-							onClick={() => {
-								Presets.System.selection();
-								setOpen(false);
-								onChange(o.id);
-							}}
-						>
-							<DropdownMenuItem.Text>
-								<Text>{o.id === value ? `✓ ${o.label}` : o.label}</Text>
-							</DropdownMenuItem.Text>
-						</DropdownMenuItem>
-					))}
-				</DropdownMenu.Items>
-			</DropdownMenu>
-		</ThemedHost>
+		<AppMenu
+			align="start"
+			items={options.map((o) => ({
+				key: o.id,
+				label: o.label,
+				selected: o.id === value,
+			}))}
+			onPick={(id) => {
+				Presets.System.selection();
+				onChange(id);
+			}}
+		>
+			<MenuChip className="bg-surface" label={labelOf(options, value)} />
+		</AppMenu>
 	);
 }

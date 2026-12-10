@@ -3,6 +3,8 @@ import { mutation, query } from "./_generated/server";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { rateLimiter } from "./lib/rateLimits";
 import { ERROR_CODES, FEEDBACK_MAX_CHARS } from "./lib/shared";
+import { insertOldSettingsFeedback } from "./productFeedback";
+import { scheduleFeedbackAlert } from "./productFeedback/alert";
 
 const THROTTLE_MS = 24 * 60 * 60 * 1000;
 
@@ -46,6 +48,8 @@ export const canAskUnsureContextual = query({
 	returns: v.boolean(),
 });
 
+/** @deprecated Only Settings' old feedback dialog read it; Settings now opens the feedback sheet, which checks `productFeedback.canSubmit` (#1068). */
+// DEPRECATED(remove-after: app >= first version whose Settings opens the feedback sheet, #1068): only Settings' old dialog reads it; use productFeedback.canSubmit.
 export const canSubmitGeneral = query({
 	args: {},
 	handler: async (ctx) => {
@@ -77,7 +81,7 @@ export const submit = mutation({
 			? await requireSessionOwnership(ctx, args.sessionId)
 			: await requireAuth(ctx);
 
-		// Per-type required field validation
+		// DEPRECATED(remove-after: app >= first version whose Settings opens the feedback sheet, #1068): only older builds send `general`. It's product feedback (ADR 0010): same checks and budget as before, then saved there and the inbox told, like any other item.
 		if (args.type === "general") {
 			if (!args.text?.trim()) {
 				throw new Error("Text is required for general feedback");
@@ -85,7 +89,25 @@ export const submit = mutation({
 			if (args.text.length > FEEDBACK_MAX_CHARS) {
 				throw new Error(`Text exceeds ${FEEDBACK_MAX_CHARS} character limit`);
 			}
+			const { ok } = await rateLimiter.limit(ctx, "generalFeedback", {
+				key: profile._id,
+			});
+			if (!ok) {
+				throw new ConvexError({
+					code: ERROR_CODES.rateLimited,
+					message: "Feedback rate limit reached",
+				});
+			}
+			const feedbackId = await insertOldSettingsFeedback(ctx, {
+				createdAt: Date.now(),
+				emotionalProfileId: profile._id,
+				text: args.text.trim(),
+			});
+			await scheduleFeedbackAlert(ctx, feedbackId);
+			return "ok";
 		}
+
+		// Per-type required field validation
 		if (args.type === "mirror_miss") {
 			if (!args.sessionId) {
 				throw new Error("sessionId is required for mirror_miss feedback");
@@ -145,19 +167,6 @@ export const submit = mutation({
 				.first();
 			if (last && last.createdAt >= Date.now() - THROTTLE_MS) {
 				return null;
-			}
-		}
-
-		// Server-side rate limit guard for general
-		if (args.type === "general") {
-			const { ok } = await rateLimiter.limit(ctx, "generalFeedback", {
-				key: profile._id,
-			});
-			if (!ok) {
-				throw new ConvexError({
-					code: ERROR_CODES.rateLimited,
-					message: "Feedback rate limit reached",
-				});
 			}
 		}
 

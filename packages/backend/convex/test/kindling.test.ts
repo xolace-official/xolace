@@ -292,11 +292,11 @@ describe("ai/paths/generate.run", () => {
 		});
 	});
 
-	it("writes no paths row when fewer than 3 twigs survive", async () => {
+	it("writes no paths row when fewer than 2 twigs survive", async () => {
 		stub.reply = JSON.stringify([
 			twig("breathing", 1),
-			twig("xolacer", 2),
-			twig("not_a_key", 3),
+			twig("not_a_key", 2),
+			twig("not_a_key_either", 3),
 		]);
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user);
@@ -307,8 +307,27 @@ describe("ai/paths/generate.run", () => {
 		expect(await readPaths(user)).toEqual([]);
 		expect(error).toHaveBeenCalledWith(
 			"kindling: no-ship",
-			expect.objectContaining({ reason: "fewer_than_min_twigs", surviving: 2 })
+			expect.objectContaining({ reason: "fewer_than_min_twigs", surviving: 1 })
 		);
+	});
+
+	it("ships a kindling with 2 surviving twigs", async () => {
+		stub.reply = JSON.stringify([
+			twig("breathing", 1),
+			twig("xolacer", 2),
+			twig("not_a_key", 3),
+		]);
+		const user = await asNewUser();
+		const sessionId = await seedQualifying(user);
+		vi.spyOn(console, "error").mockImplementation(() => {});
+
+		await generate(user, sessionId);
+
+		const [path] = await readPaths(user);
+		expect(path).toMatchObject({ sessionId, status: "active" });
+		expect(
+			(await readSteps(user, path._id)).map((s) => s.actionType).sort()
+		).toEqual(["breathing", "xolacer"]);
 	});
 
 	it("writes nothing for a free user", async () => {

@@ -12,6 +12,8 @@ export type FeedbackState = {
 	kind: FeedbackKind;
 	subjectName: string | null;
 	text: string;
+	/** The answer to "May we email you about this?"; starts at no. */
+	mayContact: boolean;
 	saving: boolean;
 	error: string | null;
 	limited: boolean;
@@ -24,6 +26,7 @@ export type FeedbackActions = {
 	back: () => void;
 	setKind: (kind: "bug" | "idea") => void;
 	setText: (text: string) => void;
+	setMayContact: (mayContact: boolean) => void;
 	send: () => void;
 };
 

@@ -171,6 +171,13 @@ describe("lib/shared, the values every client bundles", () => {
 			  "PIECE_TITLE_MAX_CHARS": 60,
 			  "PRESENCE_HEARTBEAT_MS": 30000,
 			  "PRESENCE_ROOM": "app",
+			  "PRODUCT_FEEDBACK_KIND_LABELS": {
+			    "bug": "Problem",
+			    "concern": "Concern",
+			    "flag": "Flag",
+			    "general": "Other",
+			    "idea": "Idea",
+			  },
 			  "QUOTE_REPLY_MAX_CHARS": 500,
 			  "REFINEMENT_MAX_TURNS": 2,
 			  "REFLECTION_INPUT_MAX_CHARS": 5000,

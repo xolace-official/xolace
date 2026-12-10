@@ -350,3 +350,17 @@ export const DICTATION_MAX_TAKE_MS = 180_000;
 
 export const BRIDGE_NAME_MAX_CHARS = 60;
 export const BRIDGE_ADDRESS_TERM_MAX_CHARS = 40;
+
+/**
+ * What staff and the feedback inbox call each `product_feedback` kind
+ * (#1066), in the order admin lists them. The app says "Report a problem",
+ * so `bug` reads as Problem; `general` (older Settings feedback) as Other.
+ */
+export const PRODUCT_FEEDBACK_KIND_LABELS = {
+	bug: "Problem",
+	concern: "Concern",
+	flag: "Flag",
+	general: "Other",
+	idea: "Idea",
+} as const;
+export type ProductFeedbackKind = keyof typeof PRODUCT_FEEDBACK_KIND_LABELS;
