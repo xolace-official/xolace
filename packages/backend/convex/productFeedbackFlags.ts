@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { internalAction, mutation } from "./_generated/server";
 import { flagStreamUser } from "./integrations/stream";
 import { requireAuth } from "./lib/auth";
@@ -26,13 +27,12 @@ export const flagMessage = mutation({
 		if (!conversation) {
 			throw new Error("Conversation not found");
 		}
-		const subjectProfileId =
-			conversation.userProfileId === profile._id
-				? conversation.xolacerProfileId
-				: conversation.xolacerProfileId === profile._id
-					? conversation.userProfileId
-					: null;
-		if (!subjectProfileId) {
+		let subjectProfileId: Id<"emotional_profiles">;
+		if (conversation.userProfileId === profile._id) {
+			subjectProfileId = conversation.xolacerProfileId;
+		} else if (conversation.xolacerProfileId === profile._id) {
+			subjectProfileId = conversation.userProfileId;
+		} else {
 			throw new Error("Conversation does not belong to this user");
 		}
 
