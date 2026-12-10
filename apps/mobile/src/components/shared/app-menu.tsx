@@ -1,6 +1,6 @@
 import { Menu, Separator } from "heroui-native";
 import { Fragment, type ReactElement, type ReactNode } from "react";
-import { View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 import { ScopedTheme, useUniwind } from "uniwind";
 import { findVariant, themeVariant } from "@/design/themes";
 
@@ -38,6 +38,10 @@ type Props<K extends string> = {
 };
 
 const WIDTH = 248;
+// Room for the menu on whichever side of the trigger it opens. HeroUI's
+// popover neither limits its height nor scrolls, so a long list (countries)
+// in large text would run off the screen; past this it scrolls instead.
+const MAX_HEIGHT_SHARE = 0.5;
 
 /**
  * A HeroUI menu anchored to its trigger: the Android twin of the screens'
@@ -55,6 +59,7 @@ export function AppMenu<K extends string>({
 	isDisabled,
 }: Props<K>) {
 	const picker = items.some((i) => i.selected !== undefined);
+	const { height } = useWindowDimensions();
 	return (
 		<Menu isDisabled={isDisabled}>
 			{/* The trigger's own `aria-disabled` outranks the child's accessibilityState. */}
@@ -71,28 +76,35 @@ export function AppMenu<K extends string>({
 						width={width}
 					>
 						{title ? <Menu.Label>{title}</Menu.Label> : null}
-						{items.map((item) => (
-							<Fragment key={item.key}>
-								{item.divider ? <Separator className="my-1" /> : null}
-								<Menu.Item
-									isDisabled={item.disabled}
-									isSelected={item.selected}
-									onPress={() => onPick(item.key)}
-									testID={`menu-item-${item.key}`}
-									variant={item.danger && !item.disabled ? "danger" : "default"}
-								>
-									{picker ? <Menu.ItemIndicator /> : null}
-									<View className="flex-1">
-										<Menu.ItemTitle>{item.label}</Menu.ItemTitle>
-										{item.description ? (
-											<Menu.ItemDescription>
-												{item.description}
-											</Menu.ItemDescription>
-										) : null}
-									</View>
-								</Menu.Item>
-							</Fragment>
-						))}
+						<ScrollView
+							bounces={false}
+							style={{ maxHeight: height * MAX_HEIGHT_SHARE }}
+						>
+							{items.map((item) => (
+								<Fragment key={item.key}>
+									{item.divider ? <Separator className="my-1" /> : null}
+									<Menu.Item
+										isDisabled={item.disabled}
+										isSelected={item.selected}
+										onPress={() => onPick(item.key)}
+										testID={`menu-item-${item.key}`}
+										variant={
+											item.danger && !item.disabled ? "danger" : "default"
+										}
+									>
+										{picker ? <Menu.ItemIndicator /> : null}
+										<View className="flex-1">
+											<Menu.ItemTitle>{item.label}</Menu.ItemTitle>
+											{item.description ? (
+												<Menu.ItemDescription>
+													{item.description}
+												</Menu.ItemDescription>
+											) : null}
+										</View>
+									</Menu.Item>
+								</Fragment>
+							))}
+						</ScrollView>
 					</Menu.Content>
 				</DarkScope>
 			</Menu.Portal>
