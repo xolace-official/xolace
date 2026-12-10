@@ -15,5 +15,5 @@ Settings › Follow & Support's "Send feedback" used to save into the `feedback`
 ## Consequences
 
 - `feedback` keeps `general` in its type union so that old rows and old builds still validate, but nothing new is stored under it once the migration has run.
-- The migration deletes rows. It runs once, through the pipeline after deploy, and copies a row before it deletes it, so running it again moves nothing twice.
+- The migration deletes rows, so it stays out of `runAll` and the release workflow doesn't run it. Once the deploy is live, a maintainer runs it by hand on each deployment (`bunx convex run migrations:run '{"fn": "migrations:moveGeneralFeedback"}'`); until then old Settings rows stay out of the admin inbox. It copies a row before it deletes it, so running it again moves nothing twice.
 - Rows saved for old builds have no screen, theme or app version. They are recorded as coming from Settings, with the version unknown.

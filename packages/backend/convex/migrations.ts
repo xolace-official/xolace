@@ -389,9 +389,12 @@ export const backfillQuoteThemes = migrations.define({
 // "general" (admin's "Other"), from Settings, with its words, time and owner
 // as they are (an anonymized row moves without them), then deletes it in the
 // same transaction. The inbox gets no alert for these. Other types are left
-// alone; a second run finds nothing to move. Deletes rows, so the pipeline
-// runs it once after deploy, never an agent, and it stays out of runAll:
+// alone; a second run finds nothing to move. Deletes rows, so it stays out
+// of runAll and the release workflow doesn't run it: once the deploy with
+// this function is live, a maintainer (never an agent) runs it by hand on
+// each deployment:
 //   bunx convex run migrations:run '{"fn": "migrations:moveGeneralFeedback"}'
+// Until then old Settings rows stay in `feedback`, out of the admin inbox.
 export const moveGeneralFeedback = migrations.define({
 	migrateOne: async (ctx, doc) => {
 		if (doc.type !== "general") {
