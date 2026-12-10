@@ -1,20 +1,11 @@
-import {
-	Box,
-	DropdownMenu,
-	DropdownMenuItem,
-	Text,
-} from "@expo/ui/jetpack-compose";
-import { size as square } from "@expo/ui/jetpack-compose/modifiers";
-import { useState } from "react";
-import { View } from "react-native";
 import { Presets } from "react-native-pulsar";
+import { AppMenu } from "@/components/shared/app-menu";
 import { PressScale } from "@/components/shared/press-scale";
-import { ThemedHost } from "@/components/shared/themed-host";
 import { type ChoiceMenuProps, TriggerFace } from "./choice-face";
 
 /**
  * A trigger that opens a menu of choices: on Android the trigger as drawn,
- * opening a Material menu anchored under it.
+ * opening a HeroUI menu above it (the composer sits at the bottom).
  */
 export function ChoiceMenu<T extends string>({
 	choices,
@@ -27,46 +18,27 @@ export function ChoiceMenu<T extends string>({
 	haptic,
 	children,
 }: ChoiceMenuProps<T>) {
-	const [open, setOpen] = useState(false);
 	return (
-		<View>
+		<AppMenu
+			align="start"
+			isDisabled={disabled}
+			items={choices.map((c) => ({ key: c.id, label: c.label }))}
+			onPick={(id) => {
+				Presets.System.selection();
+				onPick(id);
+			}}
+			placement="top"
+		>
 			<PressScale
 				accessibilityHint={offHint ?? menuHint}
 				accessibilityLabel={label}
 				accessibilityState={{ disabled }}
 				disabled={disabled}
 				haptic={haptic}
-				onPress={() => setOpen(true)}
 				testID={testID}
 			>
 				<TriggerFace>{children}</TriggerFace>
 			</PressScale>
-			{/* The menu opens from the trigger's corner, under an anchor nobody sees. */}
-			<View className="absolute bottom-0 left-0">
-				<ThemedHost matchContents>
-					<DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
-						<DropdownMenu.Trigger>
-							<Box modifiers={[square(1, 1)]} />
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Items>
-							{choices.map((c) => (
-								<DropdownMenuItem
-									key={c.id}
-									onClick={() => {
-										Presets.System.selection();
-										setOpen(false);
-										onPick(c.id);
-									}}
-								>
-									<DropdownMenuItem.Text>
-										<Text>{c.label}</Text>
-									</DropdownMenuItem.Text>
-								</DropdownMenuItem>
-							))}
-						</DropdownMenu.Items>
-					</DropdownMenu>
-				</ThemedHost>
-			</View>
-		</View>
+		</AppMenu>
 	);
 }
