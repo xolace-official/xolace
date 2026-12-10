@@ -18,6 +18,8 @@ const ADDRESS = "maker@example.com";
 const MARK_RESOLVED = /mark resolved/i;
 const REOPEN = /reopen/i;
 const NO_CONSENT = /didn't agree/;
+const FLAGGED = /flagged chat message/;
+const NO_WORDS = /No words were kept/;
 
 const row = (kind: FeedbackKind, n: number): FeedbackRow => ({
 	_id: `feedback_${n}` as Id<"product_feedback">,
@@ -95,6 +97,27 @@ describe("FeedbackDetail", () => {
 			/>
 		);
 		expect(within(fact("Email")).getByRole("link").textContent).toBe(ADDRESS);
+	});
+
+	it("calls an item with no words a flag only when it is one", () => {
+		render(
+			<FeedbackDetail
+				email={undefined}
+				item={item({ kind: "general", text: "" })}
+				onSetStatus={vi.fn()}
+			/>
+		);
+		expect(screen.queryByText(FLAGGED)).toBeNull();
+		expect(screen.getByText(NO_WORDS)).toBeTruthy();
+		cleanup();
+		render(
+			<FeedbackDetail
+				email={undefined}
+				item={item({ kind: "flag", text: "" })}
+				onSetStatus={vi.fn()}
+			/>
+		);
+		expect(screen.getByText(FLAGGED)).toBeTruthy();
 	});
 
 	it("resolves a new item", async () => {

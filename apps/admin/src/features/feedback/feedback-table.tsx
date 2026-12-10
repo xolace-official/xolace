@@ -43,7 +43,9 @@ export function FeedbackTable({
 						key="text"
 					>
 						{row.firstLine || (
-							<span className="text-ink-muted">A flagged chat message</span>
+							<span className="text-ink-muted">
+								{row.kind === "flag" ? "A flagged chat message" : "No words"}
+							</span>
 						)}
 					</Link>,
 					<code key="screen">{row.route}</code>,

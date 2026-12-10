@@ -39,11 +39,14 @@ export function FeedbackDetailScreen({ id }: { id: string }) {
 	const [email, setEmail] = useState<ContactEmail>();
 	const feedbackId = item?._id;
 	const mayContact = item?.mayContact === true;
+	// Account deletion clears the sender but keeps `mayContact`: the lookup
+	// stops, and an address already read is no longer shown.
+	const hasSender = item?.profileId !== undefined;
 
 	// Asked of Clerk each time the item is opened, never stored, and only
 	// when the sender said yes.
 	useEffect(() => {
-		if (!(feedbackId && mayContact)) {
+		if (!(feedbackId && mayContact && hasSender)) {
 			return;
 		}
 		let live = true;
@@ -62,7 +65,7 @@ export function FeedbackDetailScreen({ id }: { id: string }) {
 		return () => {
 			live = false;
 		};
-	}, [feedbackId, mayContact, readEmail]);
+	}, [feedbackId, mayContact, hasSender, readEmail]);
 
 	return (
 		<>
@@ -109,7 +112,7 @@ export function FeedbackDetailScreen({ id }: { id: string }) {
 			) : null}
 			{item ? (
 				<FeedbackDetail
-					email={email}
+					email={hasSender ? email : { status: "no_sender" }}
 					item={item}
 					onSetStatus={(status) =>
 						runAction(

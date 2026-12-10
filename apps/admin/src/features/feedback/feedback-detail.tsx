@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 
 import { formatDateTime } from "@/features/credits/format";
 
+import { FeedbackText } from "./feedback-text";
+
 import {
 	type AdminFeedback,
 	type ContactEmail,
@@ -46,14 +48,7 @@ export function FeedbackDetail({
 				<StatusAction onSetStatus={onSetStatus} status={item.status} />
 			</div>
 
-			{item.text === "" ? (
-				<p className="text-ink-muted">
-					A flagged chat message: its words are in Stream's moderation queue,
-					under message <code>{item.messageId}</code>.
-				</p>
-			) : (
-				<p className="whitespace-pre-wrap text-ink">{item.text}</p>
-			)}
+			<FeedbackText item={item} />
 
 			<dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3">
 				<Fact label="Sent">{formatDateTime(item.createdAt)}</Fact>
