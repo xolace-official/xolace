@@ -14,6 +14,7 @@ import { LATEST_RELEASE } from "@/lib/release-notes";
 import { useAppStore } from "@/store/store";
 import { FEEDBACK_COPY } from "./copy";
 import type { FeedbackScreen } from "./feedback-data";
+import { draftFor, draftKey, dropDraft, holdDraft } from "./feedback-draft";
 import {
 	errorMessageOf,
 	type FeedbackKind,
@@ -32,19 +33,25 @@ export function useFeedback(
 	const whatsNewSeen = useAppStore(
 		(s) => s.ratings.seen?.includes(LATEST_RELEASE.id) ?? false
 	);
-	const [step, setStep] = useState<FeedbackStep>(start.step);
+	const subject = start.step === "report" ? start.subject : undefined;
+	const key = draftKey(from, subject?.profileId);
+	// Words an Android swipe closed the sheet on come back here (#1067).
+	const [draft] = useState(() => draftFor(key));
+	useEffect(() => dropDraft(key), [key]);
+	const [step, setStep] = useState<FeedbackStep>(draft ? "report" : start.step);
 	const [kind, setKind] = useState<FeedbackKind>(
-		start.step === "report" ? start.kind : "bug"
+		draft?.kind ?? (start.step === "report" ? start.kind : "bug")
 	);
-	const [text, setText] = useState("");
+	const [text, setText] = useState(draft?.text ?? "");
 	// "May we email you about this?" starts at no (#1067).
-	const [mayContact, setMayContact] = useState(false);
+	const [mayContact, setMayContact] = useState(draft?.mayContact ?? false);
 	const [saving, setSaving] = useState(false);
 	const [sent, setSent] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const subject = start.step === "report" ? start.subject : undefined;
 
-	useDiscardCheck(text.trim().length > 0 && !sent);
+	useDiscardCheck(text.trim().length > 0 && !sent, () =>
+		holdDraft(key, { kind, mayContact, text })
+	);
 	// Closes once the discard check has let go of what was sent.
 	useEffect(() => {
 		if (sent) {
