@@ -91,10 +91,11 @@ const BANNED_WHY =
 
 // Compounding is context for the pick, never something the why line says
 // (#521): not the word, not "your usual", not how long it has weighed. A
-// stretch only: "for three weeks", "a month", "weeks"; "this week" and
-// "last week" are just when something happened.
+// stretch only: "for three weeks", "a month", "a whole month", "the past
+// week", "weeks"; "this week" and "last week" are just when something
+// happened.
 const COMPOUNDING_WHY =
-	/compound|\busual\b|\b(\d+|few|couple of) days\b|\b(\d+|a|one|two|three|four|five|six|several|few|couple of) (weeks?|months?)\b|\b(weeks|months)\b/i;
+	/compound|\busual\b|\b(\d+|few|couple of) days\b|\b(\d+|a|one|two|three|four|five|six|several|few|couple of) (weeks?|months?)\b|\b(whole|full|entire|past) (weeks?|months?)\b|\b(weeks|months)\b/i;
 
 // Past outcomes are context too (#565): no count of what they did before.
 // Counts only, so "a 2-minute breath" still ships as it did before.

@@ -178,6 +178,8 @@ describe("the why line keeps the person's own words", () => {
 		"You said work has been heavy, so this is a grounding minute before the day starts.",
 		"You said work has weighed on you for a month, so this is one slow minute before the day.",
 		"You said work has weighed on you for weeks, so this is one slow minute before the day.",
+		"You said work has weighed on you for a whole month, so this is one slow minute before the day.",
+		"You said work has weighed on you over the past week, so this is one slow minute before the day.",
 	])("still drops %j", (why) => {
 		expect(
 			parsePathsResponse(JSON.stringify([entry("breathing", 1, why)]), CATALOG)
