@@ -318,6 +318,8 @@ import type * as library_search from "../library/search.js";
 import type * as library_searchText from "../library/searchText.js";
 import type * as library_sources from "../library/sources.js";
 import type * as library_write from "../library/write.js";
+import type * as memoryEval_run from "../memoryEval/run.js";
+import type * as memoryEval_seed from "../memoryEval/seed.js";
 import type * as migrations from "../migrations.js";
 import type * as monthlyEvents from "../monthlyEvents.js";
 import type * as monthlyEvents_events from "../monthlyEvents/events.js";
@@ -772,6 +774,8 @@ declare const fullApi: ApiFromModules<{
   "library/searchText": typeof library_searchText;
   "library/sources": typeof library_sources;
   "library/write": typeof library_write;
+  "memoryEval/run": typeof memoryEval_run;
+  "memoryEval/seed": typeof memoryEval_seed;
   migrations: typeof migrations;
   monthlyEvents: typeof monthlyEvents;
   "monthlyEvents/events": typeof monthlyEvents_events;
