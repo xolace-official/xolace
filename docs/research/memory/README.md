@@ -1,7 +1,8 @@
 # Memory: what three outside systems teach us
 
 Researched 2026-12-08 to 2026-12-11. This is research to inform a decision, not a plan.
-Nothing here is built or decided. Tags: **[V]** checked in the code this session,
+Nothing here is built. One decision is made: memory comes before support kits
+([support-kits.md](support-kits.md)). Tags: **[V]** checked in the code this session,
 **[D]** taken from a project's own docs (not verified in code), **[U]** our inference.
 
 We looked at how three outside projects handle AI memory, and compared them with what
@@ -13,6 +14,7 @@ Xolace does today:
 | [private-mind.md](private-mind.md) | Private Mind's hybrid search with diversity, and how far our RAG package already supports it |
 | [everos.md](everos.md) | EverOS 1.6 and 1.8: atomic facts, a quote-backed profile, reflection, deletion guarantees |
 | [supermemory.md](supermemory.md) | Supermemory: versioned memories, expiry, an inference review queue, a bounded profile |
+| [support-kits.md](support-kits.md) | Why memory comes before support kits, and what memory items must make room for so kits plug in later |
 
 Paths to sample code are relative to `sample apps/` next to this repo, except EverOS
 1.8.0, which was a separate, newer download of the same repo.
@@ -44,7 +46,7 @@ profile built from items that each carry evidence.
 |---|---|---|
 | **Sources** | Sessions and turns, as today | Xolace |
 | **Episodes** | The per-session memory and a summary, as today | Xolace, EverOS |
-| **Memory items** (new) | One sentence each: a fact, preference, upcoming event or person. Each has a type, its source session, a quote, stated or inferred, a version chain, `isLatest`, an expiry date, a status (suggested, confirmed, declined) and an importance weight | EverOS, Supermemory |
+| **Memory items** (new) | One sentence each: a fact, preference, upcoming event, person or tool (a support-kit item). Each has a type, its source (a session, a kit install or the person directly), a quote, stated or inferred, a version chain, `isLatest`, an expiry date, a status (suggested, confirmed, declined) and an importance weight | EverOS, Supermemory |
 | **Profile** | Static and recent facts, sorted into Xolace buckets, as items with evidence. Summarised when a bucket grows. Keeps a "do not record" list and a "waiting for a second sighting" list | EverOS 1.8, Supermemory |
 | **Patterns** | The compounding insights we already have, linked to their evidence | Xolace, Private Mind |
 
@@ -82,10 +84,16 @@ come from design:
 2. **Hybrid search with diversity** in `ai/helpers/episodicSearch.ts`, ranked the way
    EverOS 1.8 does it. Backend only; no client contract change.
 3. **Memory items** extracted once per session, searched by best-matching item. This also
-   unlocks memory cards the person can approve.
+   unlocks memory cards the person can approve. Build in the `tool` type, a source that
+   isn't always a session, and outcome events from day one, so support kits plug in
+   without reshaping memory ([support-kits.md](support-kits.md#build-into-memory-items-from-day-one)).
 4. **Profile as items**, with EverOS 1.8's rules: a quote for every item, a second
    sighting before a pattern, a "do not record" list.
 5. **Upcoming events with dates**, feeding follow-ups and outreach, expiring afterwards.
+
+**Then support kits.** The founders chose to finish the memory infrastructure first
+(2026-12-11). Kits then install as `tool` items, get offered at the right moment by the
+same search, and learn from follow-up answers what helps each person.
 
 ## Open questions
 
