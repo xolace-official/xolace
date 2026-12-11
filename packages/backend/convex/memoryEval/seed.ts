@@ -24,6 +24,10 @@ export function assertMemoryEvalEnabled(): void {
 /** Every eval person's token starts here; nothing else does. */
 export const EVAL_TOKEN_PREFIX = "memory-eval|";
 const DAY = 24 * 60 * 60 * 1000;
+/** A persona signed up a year before the run: older than any session it holds. */
+const ACCOUNT_AGE_MS = 365 * DAY;
+/** Earlier runs' people retired per run; a longer backlog clears over a few runs. */
+const RETIRE_BATCH = 200;
 
 const sessionFixture = v.object({
 	daysAgo: v.number(),
@@ -60,7 +64,7 @@ export const seedPersona = internalMutation({
 		assertMemoryEvalEnabled();
 		const { now } = args;
 		const profileId = await ctx.db.insert("emotional_profiles", {
-			createdAt: now - 365 * DAY,
+			createdAt: now - ACCOUNT_AGE_MS,
 			currentStreak: 0,
 			dominantEmotionTags: [],
 			onboardingComplete: true,
@@ -89,7 +93,7 @@ export const seedPersona = internalMutation({
 			accountStatus: "active",
 			authProvider: "email",
 			authProviderAccountId: `memory-eval-${args.run}-${args.personaId}`,
-			createdAt: now - 365 * DAY,
+			createdAt: now - ACCOUNT_AGE_MS,
 			emotionalProfileId: profileId,
 			tokenIdentifier: `${EVAL_TOKEN_PREFIX}${args.run}:${args.personaId}`,
 			updatedAt: now,
@@ -173,7 +177,7 @@ export const retireEarlierRuns = internalMutation({
 					.gte("tokenIdentifier", EVAL_TOKEN_PREFIX)
 					.lt("tokenIdentifier", `${EVAL_TOKEN_PREFIX}￿`)
 			)
-			.take(200);
+			.take(RETIRE_BATCH);
 		let retired = 0;
 		for (const user of users) {
 			if (
