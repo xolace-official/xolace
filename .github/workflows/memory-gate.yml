@@ -16,6 +16,8 @@ on:
       - packages/backend/convex/semanticProfiles.ts
       - packages/backend/convex/understanding.ts
       - packages/backend/convex/ai/helpers/episodicSearch.ts
+      - packages/backend/convex/ai/providers/anthropic.ts
+      - packages/backend/convex/ai/safeguard.ts
       - packages/backend/convex/ai/reflectionAgent/**
       - packages/backend/convex/ai/prompts/articulator.ts
       - packages/backend/convex/talk/memory.ts
@@ -90,6 +92,23 @@ jobs:
           cat "$RUNNER_TEMP/convex-dev.log"
           echo "::error::the local Convex backend never became ready."
           exit 1
+
+      # Compare against the base branch's baseline, not this PR's: a PR that
+      # re-records its own would otherwise always pass. A PR that changes
+      # memory on purpose goes red here and says why in its body.
+      - name: Fetch the base branch's baseline
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          file=packages/backend/convex/memoryEval/__evals__/baseline.json
+          if git cat-file -e "FETCH_HEAD:$file" 2>/dev/null; then
+            git show "FETCH_HEAD:$file" > "$RUNNER_TEMP/base-baseline.json"
+            echo "MEMORY_EVAL_BASELINE=$RUNNER_TEMP/base-baseline.json" >> "$GITHUB_ENV"
+          else
+            echo "::notice::$BASE_REF has no memory baseline yet; comparing against this PR's."
+          fi
 
       - name: Run memory eval
         working-directory: packages/backend
