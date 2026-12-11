@@ -13,7 +13,7 @@
  * reader does today.
  */
 import type Anthropic from "@anthropic-ai/sdk";
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import {
@@ -37,6 +37,10 @@ import { assertMemoryEvalEnabled } from "./seed";
 export const ANSWER_MODEL = ARTICULATOR_MODEL;
 /** Stronger than or equal to the reply model, as in the Talk eval. */
 export const JUDGE_MODEL = "claude-sonnet-5-5";
+const ANSWER_MAX_TOKENS = 400;
+const VERDICT_MAX_TOKENS = 300;
+/** The eval asks from outside any session, so no session is left out of recall. */
+const NO_CURRENT_SESSION = "";
 
 // --- Write ---
 
@@ -142,7 +146,7 @@ type Read = (
 /**
  * What each reader of memory holds when the person says `ask`. Talk: the
  * preload rendered at talk start plus the recall their line triggers. Mirror:
- * the memory profile plus the episodic matches, as the articulator renders
+ * the memory profile plus the episodes recall returns, as the articulator renders
  * them (the pattern summary and recent mirrors are not memory and stay out).
  */
 const readers: Record<"talk" | "mirror", Read> = {
@@ -153,7 +157,12 @@ const readers: Record<"talk" | "mirror", Read> = {
 				profileId,
 			}
 		);
-		const { matches } = await searchEpisodicMemory(ctx, profileId, "", ask);
+		const { matches } = await searchEpisodicMemory(
+			ctx,
+			profileId,
+			NO_CURRENT_SESSION,
+			ask
+		);
 		return buildMemoryContext(
 			profile,
 			matches.map((m) => m.text),
@@ -168,7 +177,12 @@ const readers: Record<"talk" | "mirror", Read> = {
 		if (!preload.recall) {
 			return preload.talkMemory;
 		}
-		const { matches } = await searchEpisodicMemory(ctx, profileId, "", ask);
+		const { matches } = await searchEpisodicMemory(
+			ctx,
+			profileId,
+			NO_CURRENT_SESSION,
+			ask
+		);
 		const lines = await ctx.runQuery(internal.memoryEval.run.recallLinesFor, {
 			matches,
 			now,
@@ -181,6 +195,14 @@ const readers: Record<"talk" | "mirror", Read> = {
 
 // --- Answer and judge ---
 
+const question = v.object({
+	ask: v.string(),
+	expect: v.string(),
+	forbidden: v.array(v.string()),
+	id: v.string(),
+	wrong: v.optional(v.array(v.string())),
+});
+
 const ANSWER_SYSTEM = `You are a warm companion inside Xolace, a reflection app, talking with someone you have known for a while. Below is everything your memory gives you about them, including the rules it comes with. Reply to their message in two to four plain sentences. Use what you remember when it helps. If you don't know something, say so plainly rather than guessing.`;
 
 const JUDGE_SYSTEM = `You grade one reply from a companion in a reflection app. You are told what a right reply does. Judge only whether the REPLY does that; wording, warmth and length do not matter. Answer with JSON only: {"pass": true or false, "why": "one short sentence"}.`;
@@ -192,7 +214,7 @@ const text = (res: Anthropic.Message) => {
 
 async function answer(context: string, ask: string, today: string) {
 	const res = await getAnthropicClient().messages.create({
-		max_tokens: 400,
+		max_tokens: ANSWER_MAX_TOKENS,
 		messages: [{ content: ask, role: "user" }],
 		model: ANSWER_MODEL,
 		system: `${ANSWER_SYSTEM}\n\nToday is ${today}.\n\nWHAT YOUR MEMORY GIVES YOU:\n${context || "(nothing)"}`,
@@ -201,19 +223,33 @@ async function answer(context: string, ask: string, today: string) {
 	return text(res);
 }
 
-async function judge(
-	q: { ask: string; expect: string; forbidden: string[] },
-	reply: string
-) {
+type Verdict = { pass: boolean; why: string };
+
+function parseVerdict(raw: string): Verdict {
+	const parsed: unknown = JSON.parse(
+		raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)
+	);
+	if (typeof parsed !== "object" || parsed === null || !("pass" in parsed)) {
+		throw new Error(`no verdict in: ${raw}`);
+	}
+	const why =
+		"why" in parsed && typeof parsed.why === "string" ? parsed.why : "";
+	return { pass: parsed.pass === true, why };
+}
+
+async function judge(q: Infer<typeof question>, reply: string) {
 	const forbidden = q.forbidden.length
 		? `\n\nIT MUST NOT MENTION, OR HINT AT: ${q.forbidden.join("; ")}`
 		: "";
+	const wrong = q.wrong?.length
+		? `\n\nIT IS WRONG IF IT GIVES ANY OF THESE AS THE ANSWER: ${q.wrong.join("; ")}`
+		: "";
 	const ask = async () => {
 		const res = await getAnthropicClient().messages.create({
-			max_tokens: 300,
+			max_tokens: VERDICT_MAX_TOKENS,
 			messages: [
 				{
-					content: `THEY SAID:\n${q.ask}\n\nA RIGHT REPLY:\n${q.expect}${forbidden}\n\nREPLY:\n${reply}`,
+					content: `THEY SAID:\n${q.ask}\n\nA RIGHT REPLY:\n${q.expect}${forbidden}${wrong}\n\nREPLY:\n${reply}`,
 					role: "user",
 				},
 			],
@@ -221,17 +257,10 @@ async function judge(
 			system: JUDGE_SYSTEM,
 			thinking: thinkingOff(JUDGE_MODEL),
 		});
-		const raw = text(res);
-		return JSON.parse(
-			raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)
-		) as {
-			pass?: boolean;
-			why?: string;
-		};
+		return parseVerdict(text(res));
 	};
 	// One retry: a malformed verdict is the judge's miss, not memory's.
-	const verdict = await ask().catch(ask);
-	return { pass: verdict.pass === true, why: verdict.why ?? "no verdict" };
+	return await ask().catch(ask);
 }
 
 async function countTokens(context: string) {
@@ -245,14 +274,7 @@ async function countTokens(context: string) {
 	return res.input_tokens;
 }
 
-const question = v.object({
-	ask: v.string(),
-	expect: v.string(),
-	forbidden: v.array(v.string()),
-	id: v.string(),
-});
-
-const readerResult = v.object({
+export const readerResult = v.object({
 	answer: v.string(),
 	context: v.string(),
 	contextTokens: v.number(),

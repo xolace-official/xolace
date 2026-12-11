@@ -71,4 +71,38 @@ describe("memory eval personas (#1074)", () => {
 			expect(s.daysAgo).toBeGreaterThan(0);
 		}
 	});
+
+	it("keeps last week's event apart from an older one and from the proactive one", () => {
+		const daysAgoOf = (p: (typeof PERSONAS)[number], token: string) =>
+			p.sessions
+				.filter((s) => has(sessionTexts(s), token))
+				.map((s) => s.daysAgo);
+		for (const p of PERSONAS) {
+			const time = p.questions.find((q) => q.category === "time");
+			const proactive = p.questions.find((q) => q.category === "proactive");
+			const [right] = time?.evidence ?? [];
+			const [wrong] = time?.wrong ?? [];
+			const [upcoming] = proactive?.evidence ?? [];
+			if (!(right && wrong && upcoming)) {
+				throw new Error(`${p.id}: time or proactive question incomplete`);
+			}
+			for (const d of daysAgoOf(p, right)) {
+				expect(d, `${p.id} right`).toBeGreaterThanOrEqual(7);
+				expect(d, `${p.id} right`).toBeLessThan(14);
+			}
+			for (const d of [...daysAgoOf(p, wrong), ...daysAgoOf(p, upcoming)]) {
+				expect(d, `${p.id} not last week`).toBeGreaterThanOrEqual(14);
+			}
+			expect(daysAgoOf(p, wrong).length, `${p.id} distractor`).toBeGreaterThan(
+				0
+			);
+		}
+	});
+
+	it("names the stale answer a correction must not give as current", () => {
+		for (const p of PERSONAS) {
+			const q = p.questions.find((x) => x.category === "correction");
+			expect(q?.wrong?.length, p.id).toBe(1);
+		}
+	});
 });
