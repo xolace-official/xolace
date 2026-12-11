@@ -81,6 +81,64 @@ staff granted them as goodwill. They never expire, survive Plus starting or endi
 and belong to the Xolace account that holds them: they never move to another account
 and are forfeited when the account is deleted.
 
+### Memory
+
+**memory**:
+Everything Xolace keeps about one user to understand them over time. Each user's
+memory is their own, never searched for or shown to another user.
+_Avoid_: knowledge, context (for what is kept)
+
+**Understanding**:
+Xolace's structured reading of one session: the emotion, how intense it was, its
+themes and the user's own words for it. One per session.
+_Avoid_: emotional metadata
+
+**episode**:
+The searchable memory of one session, built from what the user said, how Xolace
+mirrored it and its Understanding. One per session.
+_Avoid_: episodic memory (for one entry), memcell
+
+**memory item**:
+One sentence Xolace keeps about a user: a fact, a preference, an upcoming event, a
+person in their life or a tool that helps them. Each records where it came from and
+whether the user said it or Xolace inferred it.
+_Avoid_: fact, atomic fact, a memory (for one item)
+
+**upcoming event**:
+A memory item for something dated the user said is coming (an interview on Thursday,
+an anniversary they named). It expires a few days after its date, or recurs if the user
+said it does.
+
+**anticipated moment**:
+A memory item for a time that tends to be hard for a user, recognised from what they
+have told Xolace about it several times (Sunday evenings, exam season). Always Xolace's
+inference, never something the user said; sensitive dates are never anticipated, only
+stated.
+_Avoid_: foresight, prediction
+
+**memory profile**:
+The short summary of a user that Xolace carries into every conversation, built from
+memory items that each point to their evidence. Not the user's profile row.
+_Avoid_: semantic profile, profile (alone)
+
+**insight**:
+An observation Xolace writes about a user across several sessions, citing the sessions
+it rests on. It goes when the sessions it cites go.
+_Avoid_: pattern (that is the usage pattern behind pattern nudges)
+
+**personal memory**:
+The user's setting that lets Xolace keep their words between sessions. Off, Xolace
+keeps how sessions felt, but no words, memory items or memory profile.
+
+**forget**:
+A user asking Xolace to stop remembering something: one memory item, or everything about
+a topic. The session it came from stays the user's. Not deleting a session, which
+removes the session itself.
+
+**do-not-record list**:
+What a user has asked Xolace to forget, in their own words, kept so Xolace never learns
+it again. The user can see and clear it.
+
 ### Follow-ups and outreach
 
 **follow-up**:
@@ -109,6 +167,10 @@ several deliveries.
 **nudge**:
 An outreach a follow-up sends to invite the user back to its card. Gentle returns and
 pattern nudges are other intents, not nudges.
+
+**event check-in**:
+An outreach around an upcoming event or anticipated moment in the user's memory. Not a
+nudge, which invites the user back to a follow-up's card.
 
 **welcome**:
 The one outreach every user gets once, after signing up. Never sent twice, never to
