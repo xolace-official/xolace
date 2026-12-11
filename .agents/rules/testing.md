@@ -10,7 +10,14 @@
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the E2E deployment, reset and seeded first | PRs touching web, admin or backend |
 | Mobile E2E | `bun run e2e` in `apps/mobile` (`.argent/e2e`, Argent 0.35) | a dev client or the `e2e` build on a simulator, signed in through `xolace://e2e-sign-in` | locally now; PRs touching mobile or backend once CI lands |
 | Mobile E2E (exploratory) | argent agent run from the PR title/body/diff | same build; reports, never blocks | same PRs |
-| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`) |
+| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check, memory) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`, `memory-gate.yml`) |
+
+The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
+backend: it seeds synthetic people into your own dev deployment (never a shared
+one) and runs the model calls there, on the deployment's keys. It gates on
+`convex/memoryEval/__evals__/baseline.json`; `MEMORY_EVAL_PERSONAS=3` is a cheap
+ungated run, and a PR that changes memory on purpose re-records the baseline
+with `MEMORY_EVAL_RECORD=1` and says why in its body.
 
 Tiers beyond "Changed only" and "Unit" land with Phase 1E/2/3; until a command
 exists, say in the PR that the tier was not run.

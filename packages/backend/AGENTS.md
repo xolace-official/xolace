@@ -15,7 +15,9 @@ read data, check auth and what clients may import: `.agents/rules/convex.md`.
   a no-change rerun takes seconds; `rm -rf node_modules/.cache/tsc` forces a cold one).
 - Tests: `bun run test` here. Live evals spend Anthropic credits and run only on
   request: `bun run test:evals` (or `:intensity` / `:talk` / `:letters`), with
-  `ANTHROPIC_API_KEY` set.
+  `ANTHROPIC_API_KEY` set. The memory eval, `bun run test:evals:memory`, runs on
+  your own dev deployment instead, with its keys, and is off there unless it set
+  `MEMORY_EVAL_ENABLED=1` (`convex/memoryEval/`, `.agents/rules/testing.md`).
 
 ## Deploy topology
 
