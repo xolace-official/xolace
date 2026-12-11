@@ -1,0 +1,106 @@
+name: Memory gate
+
+# #1074: a change to how memory is written or read must hold the recorded
+# memory baseline before it ships. Seeds 30 synthetic people into a throwaway
+# local Convex backend on this runner (never a shared deployment), writes them
+# into memory, asks 240 questions through the Talk and mirror readers and
+# judges each reply with Sonnet. About $10 a run, so it runs only when one of
+# these moves.
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - packages/backend/convex/memoryEval/**
+      - packages/backend/convex/episodicMemory.ts
+      - packages/backend/convex/rag.ts
+      - packages/backend/convex/semanticProfiles.ts
+      - packages/backend/convex/understanding.ts
+      - packages/backend/convex/ai/helpers/episodicSearch.ts
+      - packages/backend/convex/ai/reflectionAgent/**
+      - packages/backend/convex/ai/prompts/articulator.ts
+      - packages/backend/convex/talk/memory.ts
+      - packages/backend/convex/talk/remember.ts
+      - .github/workflows/memory-gate.yml
+  workflow_dispatch:
+
+jobs:
+  memory:
+    name: Memory eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # An anonymous local backend: no Convex account, nothing leaves the runner
+      # but the model calls.
+      CONVEX_AGENT_MODE: anonymous
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # vitest runs under Node via its shebang (see ci.yml).
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+
+      # Without the keys nothing can be written or judged, and a skipped gate
+      # would read green.
+      - name: Require model keys
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          for name in ANTHROPIC_API_KEY OPENAI_API_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name secret is not set; the memory gate cannot run."
+              exit 1
+            fi
+          done
+
+      # The first push creates the local deployment and fails on the auth
+      # config's missing env; the env then goes in through stdin, never argv.
+      # Clerk and PostHog get placeholders: no eval path signs in or tracks.
+      - name: Start a local Convex backend
+        working-directory: packages/backend
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          npx convex dev --once --typecheck disable || true
+          {
+            echo "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY"
+            echo "OPENAI_API_KEY=$OPENAI_API_KEY"
+            echo "MEMORY_EVAL_ENABLED=1"
+            echo "CLERK_JWT_ISSUER_DOMAIN=https://clerk.memory-eval.invalid"
+            echo "CLERK_OAUTH_CLIENT_ID=memory-eval"
+            echo "POSTHOG_PROJECT_TOKEN=memory-eval"
+          } | npx convex env set --force
+          nohup npx convex dev --typecheck disable > "$RUNNER_TEMP/convex-dev.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            if grep -q "Convex functions ready" "$RUNNER_TEMP/convex-dev.log"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          cat "$RUNNER_TEMP/convex-dev.log"
+          echo "::error::the local Convex backend never became ready."
+          exit 1
+
+      - name: Run memory eval
+        working-directory: packages/backend
+        env:
+          MEMORY_EVAL_SKIP_PUSH: "1"
+        run: bun run test:evals:memory
+
+      - name: Upload the full report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-eval-report
+          path: packages/backend/node_modules/.cache/memory-eval/
+          if-no-files-found: ignore

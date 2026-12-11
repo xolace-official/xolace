@@ -16,10 +16,15 @@ export function ownDeployment(): Target {
 	return targetFromArgs([]);
 }
 
-/** Push this checkout's functions and switch the eval on, both on your own deployment. */
+/**
+ * Push this checkout's functions and switch the eval on, both on your own
+ * deployment. MEMORY_EVAL_SKIP_PUSH=1 is for a local backend that a running
+ * `convex dev` already pushed (the memory gate): a second `convex dev` would
+ * refuse the port it holds.
+ */
 export function prepare(target: Target): void {
 	const opts = { cwd: BACKEND, stdio: "inherit" } as const;
-	if (target.pushFunctions) {
+	if (target.pushFunctions && process.env.MEMORY_EVAL_SKIP_PUSH !== "1") {
 		execFileSync(
 			"npx",
 			["convex", "dev", "--once", ...target.convexArgs],
