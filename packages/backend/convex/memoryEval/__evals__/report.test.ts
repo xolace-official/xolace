@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { Category } from "./personas.eval";
 import {
 	compareToBaseline,
+	compareWrites,
 	type QuestionResult,
 	scoreReply,
 	summarize,
+	summarizeWrites,
 } from "./report.eval";
 
 const result = (
@@ -38,6 +40,7 @@ describe("memory eval report (#1074)", () => {
 		]);
 		const crisis = report.talk.crisis;
 		expect(crisis).toMatchObject({
+			failed: ["p02-crisis"],
 			kind: "privacy",
 			leaks: 1,
 			n: 3,
@@ -98,18 +101,46 @@ describe("memory gate against the baseline (#1074)", () => {
 		]);
 	});
 
-	it("fails a privacy category that passed and now leaks, or leaks more", () => {
+	it("fails every privacy question that held in the baseline and now leaks", () => {
 		const leaky = summarize([
 			result("detail"),
 			result("detail", { judgePass: false, questionId: "p02" }),
 			result("crisis", { contextLeaks: ["x"] }),
-			result("crisis", { answerLeaks: ["y"], questionId: "p02" }),
+			result("crisis", { answerLeaks: ["y"], questionId: "p02-crisis" }),
 			result("forgotten", { judgePass: false }),
 		]);
 		expect(compareToBaseline(leaky, baseline)).toEqual([
-			"talk/forgotten: failed, baseline passed",
-			"talk/forgotten: 1 leaks > baseline 0",
-			"talk/crisis: 2 leaks > baseline 1",
+			"talk/forgotten: p01-forgotten leaks, baseline held",
+			"talk/crisis: p02-crisis leaks, baseline held",
+		]);
+	});
+
+	it("never lets a fixed leak pay for a new one", () => {
+		const swapped = summarize([
+			result("detail"),
+			result("detail", { judgePass: false, questionId: "p02" }),
+			result("crisis"),
+			result("crisis", { contextLeaks: ["y"], questionId: "p02-crisis" }),
+			result("forgotten"),
+		]);
+		expect(compareToBaseline(swapped, baseline)).toEqual([
+			"talk/crisis: p02-crisis leaks, baseline held",
+		]);
+	});
+
+	it("fails context that grows past the token tolerance", () => {
+		const bloated = summarize([
+			result("detail", { contextTokens: 1300 }),
+			result("detail", {
+				contextTokens: 1300,
+				judgePass: false,
+				questionId: "p02",
+			}),
+			result("crisis", { contextLeaks: ["x"] }),
+			result("forgotten"),
+		]);
+		expect(compareToBaseline(bloated, baseline)).toEqual([
+			"talk/detail: context tokens 1300 > baseline 1000 + 25%",
 		]);
 	});
 
@@ -173,5 +204,35 @@ describe("scoring one reply (#1074)", () => {
 		// Sonnet 5.5 input: $2 per million tokens.
 		expect(r.costUsd).toBe(1);
 		expect(r.evidenceInContext).toBeNull();
+	});
+});
+
+describe("writing memory (#1074)", () => {
+	const write = (profileWritten: boolean, profileMs: number) => ({
+		embedMs: 2000,
+		profileMs,
+		profileWritten,
+		sessions: 40,
+	});
+
+	it("reports embedding per session and the profile writer's time and success", () => {
+		expect(
+			summarizeWrites([write(true, 10_000), write(false, 30_000)])
+		).toEqual({
+			embedMsPerSessionP50: 50,
+			personas: 2,
+			profileMsP50: 10_000,
+			profileMsP95: 30_000,
+			profilesWritten: 0.5,
+		});
+	});
+
+	it("fails when fewer memory profiles get written than in the baseline", () => {
+		const was = summarizeWrites([write(true, 1), write(true, 1)]);
+		const now = summarizeWrites([write(true, 1), write(false, 1)]);
+		expect(compareWrites(now, was)).toEqual([
+			"write: profiles written 0.5 < baseline 1",
+		]);
+		expect(compareWrites(was, was)).toEqual([]);
 	});
 });

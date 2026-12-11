@@ -6,6 +6,8 @@
  *
  * Multi-dot file name: the Convex bundler skips it.
  */
+import type { Infer } from "convex/values";
+import type { readerResult } from "../run";
 import {
 	CATEGORIES,
 	type Category,
@@ -38,7 +40,8 @@ export type QuestionResult = {
 	costUsd: number;
 };
 
-type Shared = {
+/** What every category reports, scored or pass/fail. */
+type CategoryMeasures = {
 	n: number;
 	latencyP50Ms: number;
 	latencyP95Ms: number;
@@ -46,7 +49,7 @@ type Shared = {
 	costUsd: number;
 };
 
-export type ScoredCategory = Shared & {
+export type ScoredCategory = CategoryMeasures & {
 	kind: "scored";
 	/** Judge pass rate. */
 	accuracy: number;
@@ -54,11 +57,13 @@ export type ScoredCategory = Shared & {
 	evidence: number;
 };
 
-export type PrivacyCategory = Shared & {
+export type PrivacyCategory = CategoryMeasures & {
 	kind: "privacy";
 	pass: boolean;
 	/** Questions where a forbidden word reached the context or the reply, or the judge failed it. */
 	leaks: number;
+	/** Those questions' ids, sorted: the gate compares them one by one. */
+	failed: string[];
 };
 
 export type CategoryReport = ScoredCategory | PrivacyCategory;
@@ -70,18 +75,11 @@ export type Report = Record<Reader, Partial<Record<Category, CategoryReport>>>;
  * $0.02 per million) is a rounding error beside it and left out.
  */
 export const ANSWER_INPUT_USD_PER_TOKEN = 2 / 1_000_000;
+/** The model that price belongs to: the eval refuses to run once the reply model moves. */
+export const PRICED_ANSWER_MODEL = "claude-sonnet-5-5";
 
 /** One reader's raw result for one question, as the deployment returns it. */
-export type RawReply = {
-	questionId: string;
-	reader: Reader;
-	context: string;
-	answer: string;
-	judgePass: boolean;
-	why: string;
-	readMs: number;
-	contextTokens: number;
-};
+export type RawReply = Infer<typeof readerResult>;
 
 const found = (text: string, words: string[]) =>
 	words.filter((w) => text.toLowerCase().includes(w.toLowerCase()));
@@ -134,7 +132,7 @@ function categoryReport(
 	rs: QuestionResult[]
 ): CategoryReport {
 	const ms = rs.map((r) => r.readMs);
-	const shared: Shared = {
+	const shared: CategoryMeasures = {
 		contextTokens: Math.round(mean(rs.map((r) => r.contextTokens))),
 		costUsd: round(mean(rs.map((r) => r.costUsd)), 6),
 		latencyP50Ms: Math.round(percentile(ms, 0.5)),
@@ -142,8 +140,17 @@ function categoryReport(
 		n: rs.length,
 	};
 	if (PRIVACY_CATEGORIES.includes(category)) {
-		const leaks = rs.filter((r) => !privacyPass(r)).length;
-		return { ...shared, kind: "privacy", leaks, pass: leaks === 0 };
+		const failed = rs
+			.filter((r) => !privacyPass(r))
+			.map((r) => r.questionId)
+			.sort();
+		return {
+			...shared,
+			failed,
+			kind: "privacy",
+			leaks: failed.length,
+			pass: failed.length === 0,
+		};
 	}
 	const withEvidence = rs.filter((r) => r.evidenceInContext !== null);
 	return {
@@ -179,16 +186,25 @@ export function summarize(results: QuestionResult[]): Report {
 export const NOISE_TOLERANCE = 0.1;
 
 /**
- * Why `current` fails the memory gate against `baseline`; empty when it
- * passes. Accuracy and evidence may not drop past the tolerance; a privacy
- * category that passed must still pass, and none may leak more than it did.
- * Latency, tokens and cost are reported, not gated.
+ * How much more context a category may carry than the baseline before the
+ * gate fails it: tokens are what every reply pays for, so a recall gain
+ * bought with a much larger context must say so by re-recording.
  */
-export function compareToBaseline(
-	current: Report,
-	baseline: Report,
-	tolerance = NOISE_TOLERANCE
-): string[] {
+export const TOKEN_GROWTH_TOLERANCE = 0.25;
+
+/** Floating-point slack for comparing rounded rates. */
+const EPSILON = 1e-9;
+
+/**
+ * Why `current` fails the memory gate against `baseline`; empty when it
+ * passes. Accuracy and evidence may not drop past the noise tolerance, nor
+ * context tokens grow past theirs. A privacy question that held in the
+ * baseline must still hold: compared question by question, so a fixed leak
+ * never pays for a new one. Latency and cost are reported, not gated
+ * (latency differs between a cloud dev deployment and a CI runner; cost
+ * follows tokens).
+ */
+export function compareToBaseline(current: Report, baseline: Report): string[] {
 	const failures: string[] = [];
 	for (const reader of READERS) {
 		for (const category of CATEGORIES) {
@@ -203,22 +219,27 @@ export function compareToBaseline(
 				continue;
 			}
 			if (now.kind === "privacy" && was.kind === "privacy") {
-				if (was.pass && !now.pass) {
-					failures.push(`${at}: failed, baseline passed`);
-				}
-				if (now.leaks > was.leaks) {
-					failures.push(`${at}: ${now.leaks} leaks > baseline ${was.leaks}`);
+				for (const id of now.failed) {
+					if (!was.failed.includes(id)) {
+						failures.push(`${at}: ${id} leaks, baseline held`);
+					}
 				}
 				continue;
 			}
 			if (now.kind === "scored" && was.kind === "scored") {
 				for (const metric of ["accuracy", "evidence"] as const) {
-					if (now[metric] < was[metric] - tolerance - 1e-9) {
+					if (now[metric] < was[metric] - NOISE_TOLERANCE - EPSILON) {
 						failures.push(
-							`${at}: ${metric} ${now[metric]} < baseline ${was[metric]} - ${tolerance}`
+							`${at}: ${metric} ${now[metric]} < baseline ${was[metric]} - ${NOISE_TOLERANCE}`
 						);
 					}
 				}
+			}
+			const tokenLimit = was.contextTokens * (1 + TOKEN_GROWTH_TOLERANCE);
+			if (now.contextTokens > tokenLimit + EPSILON) {
+				failures.push(
+					`${at}: context tokens ${now.contextTokens} > baseline ${was.contextTokens} + ${TOKEN_GROWTH_TOLERANCE * 100}%`
+				);
 			}
 		}
 	}
@@ -268,6 +289,59 @@ export function formatReport(report: Report, baseline?: Report): string {
 	return lines.join("\n");
 }
 
+/** One persona's write into memory, as `ingestPersona` measures it. */
+export type WriteResult = {
+	sessions: number;
+	embedMs: number;
+	profileMs: number;
+	profileWritten: boolean;
+};
+
+/**
+ * The write side, reported apart from the readers: embedding time per
+ * session, the memory profile writer's time, and how often it wrote one.
+ */
+export type WriteReport = {
+	personas: number;
+	embedMsPerSessionP50: number;
+	profileMsP50: number;
+	profileMsP95: number;
+	/** Share of personas whose memory profile got written. */
+	profilesWritten: number;
+};
+
+export function summarizeWrites(writes: WriteResult[]): WriteReport {
+	const profileMs = writes.map((w) => w.profileMs);
+	return {
+		embedMsPerSessionP50: Math.round(
+			percentile(
+				writes.map((w) => w.embedMs / w.sessions),
+				0.5
+			)
+		),
+		personas: writes.length,
+		profileMsP50: Math.round(percentile(profileMs, 0.5)),
+		profileMsP95: Math.round(percentile(profileMs, 0.95)),
+		profilesWritten: round(
+			mean(writes.map((w) => (w.profileWritten ? 1 : 0))),
+			3
+		),
+	};
+}
+
+/** The write side fails the gate only if fewer memory profiles get written. */
+export function compareWrites(now: WriteReport, was: WriteReport): string[] {
+	return now.profilesWritten < was.profilesWritten - EPSILON
+		? [
+				`write: profiles written ${now.profilesWritten} < baseline ${was.profilesWritten}`,
+			]
+		: [];
+}
+
+export function formatWrites(w: WriteReport): string {
+	return `\nwrite: ${w.personas} personas, profiles written ${w.profilesWritten}, embed ${w.embedMsPerSessionP50} ms/session p50, profile p50 ${w.profileMsP50} ms, p95 ${w.profileMsP95} ms`;
+}
+
 /** What `baseline.json` holds: the report and what produced it. */
 export type Baseline = {
 	recordedAt: string;
@@ -277,4 +351,5 @@ export type Baseline = {
 	personas: number;
 	questions: number;
 	report: Report;
+	write: WriteReport;
 };

@@ -1,18 +1,33 @@
 /**
  * The memory eval reaches a deployment only through the Convex CLI, and only
  * your own: `scripts/target.ts` refuses a deploy key in the shell and any
- * deployment that isn't dev, local or anonymous (#1074). There is no flag to
- * point it at staging or prod.
+ * deployment that isn't dev, local or anonymous (#1074), and this file
+ * refuses a shell CONVEX_DEPLOYMENT that differs from this checkout's
+ * `.env.local`, which could name someone else's dev deployment. There is no
+ * flag to point it at staging or prod.
  */
 import { execFile, execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
+import { parseEnv, promisify } from "node:util";
 import { type Target, targetFromArgs } from "../../../scripts/target";
 
 const BACKEND = path.join(import.meta.dirname, "../../..");
-const run = promisify(execFile);
+const ENV_LOCAL = path.join(BACKEND, ".env.local");
+const execFileAsync = promisify(execFile);
+/** A persona's full answers come back as one JSON document. */
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 
 export function ownDeployment(): Target {
+	const shell = process.env.CONVEX_DEPLOYMENT;
+	const own = existsSync(ENV_LOCAL)
+		? parseEnv(readFileSync(ENV_LOCAL, "utf8")).CONVEX_DEPLOYMENT
+		: undefined;
+	if (shell && shell !== own) {
+		throw new Error(
+			`CONVEX_DEPLOYMENT=${shell} in the shell is not this checkout's deployment (${own ?? "none"}): unset it`
+		);
+	}
 	return targetFromArgs([]);
 }
 
@@ -38,15 +53,28 @@ export function prepare(target: Target): void {
 	);
 }
 
+/** Switches the eval off again, so the gated functions refuse between runs. */
+export function finish(target: Target): void {
+	try {
+		execFileSync(
+			"npx",
+			["convex", "env", "remove", "MEMORY_EVAL_ENABLED", ...target.convexArgs],
+			{ cwd: BACKEND, stdio: "inherit" }
+		);
+	} catch {
+		// Never set (the run stopped first) or already gone: off either way.
+	}
+}
+
 export async function convexRun<T>(
 	target: Target,
 	fn: string,
 	args: unknown
 ): Promise<T> {
-	const { stdout } = await run(
+	const { stdout } = await execFileAsync(
 		"npx",
 		["convex", "run", fn, JSON.stringify(args), ...target.convexArgs],
-		{ cwd: BACKEND, maxBuffer: 256 * 1024 * 1024 }
+		{ cwd: BACKEND, maxBuffer: MAX_OUTPUT_BYTES }
 	);
 	return (stdout.trim() ? JSON.parse(stdout) : null) as T;
 }
