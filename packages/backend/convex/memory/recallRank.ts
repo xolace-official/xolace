@@ -28,6 +28,9 @@ const STOP_WORDS = new Set(
 	)
 );
 
+/** Whether a lower-cased word is too common to say what a text is about. */
+export const isStopWord = (word: string): boolean => STOP_WORDS.has(word);
+
 /** A full-text query of more terms than this is cut (Convex search's limit). */
 const MAX_KEYWORD_TERMS = 16;
 /** Shorter tokens are mostly noise ("ok", "uh"); "mum" and "dad" stay. */
