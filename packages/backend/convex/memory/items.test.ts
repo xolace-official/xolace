@@ -10,6 +10,7 @@ import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { purgeSessions } from "../lib/sessionCascade";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -485,6 +486,16 @@ describe("a long Talk", () => {
 	});
 });
 
+/** Delete a session through the cascade, as retention or the user does. */
+async function purge(sessionId: Id<"sessions">) {
+	await user.root.run(async (ctx) => {
+		const session = await ctx.db.get("sessions", sessionId);
+		if (session) {
+			await purgeSessions(ctx, user.profileId, [session]);
+		}
+	});
+}
+
 describe("what is already kept", () => {
 	it("counts a repeat as another sighting, not a second item", async () => {
 		replyWith([WALK]);
@@ -499,6 +510,33 @@ describe("what is already kept", () => {
 		const items = await remembered();
 		expect(items).toHaveLength(1);
 		expect(items[0]).toMatchObject({ id: kept?.id, sightings: 2 });
+	});
+
+	it("keeps a version with the session that first said it, whoever repeats it (#1082 review)", async () => {
+		replyWith([WALK]);
+		const first = await finished(VENT);
+		await extract(first);
+		const later = await finished(`${VENT} I always walk it off.`);
+		replyWith([{ ...WALK, quote: "I always walk it off", same_as: "i1" }]);
+		await extract(later);
+
+		const [kept] = await user.root.run((ctx) =>
+			ctx.db.query("memory_items").collect()
+		);
+		expect(kept).toMatchObject({
+			quote: WALK.quote,
+			sessionId: first,
+			sightings: 2,
+		});
+
+		await purge(later);
+		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
+
+		await purge(first);
+		expect(await texts()).toEqual([]);
+		expect(
+			await user.root.run((ctx) => ctx.db.query("memory_items").collect())
+		).toEqual([]);
 	});
 
 	it("keeps a change as a new version, and reads only the newest", async () => {

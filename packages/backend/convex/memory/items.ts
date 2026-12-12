@@ -806,9 +806,13 @@ async function keepItem(
 				...(usedAt !== undefined && repeated.type === "tool"
 					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
 					: {}),
-				// Fresher evidence: their own words again, or words at last.
-				...(said.origin === "stated" || repeated.origin === "inferred"
-					? { origin: said.origin, quote: said.quote, sessionId }
+				// Fresher evidence from the same session: their own words again,
+				// or words at last. Another session's repeat is only a sighting:
+				// a version stays with the session that said it, and goes with
+				// it, never with the one that repeated it (#1082 review).
+				...(repeated.sessionId === sessionId &&
+				(said.origin === "stated" || repeated.origin === "inferred")
+					? { origin: said.origin, quote: said.quote }
 					: {}),
 			});
 		}
