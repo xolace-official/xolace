@@ -214,6 +214,41 @@ describe("extraction", () => {
 	});
 });
 
+describe("an unreadable reply (#1082 review)", () => {
+	const marks = () =>
+		user.root.run((ctx) => ctx.db.query("memory_item_extractions").collect());
+
+	it.each([
+		["truncated", '{"items":['],
+		["not JSON", "Sorry, I can't help with that."],
+		["without its items", '{"memories":[]}'],
+	])(
+		"keeps nothing from a %s reply and reads the session again",
+		async (_, reply) => {
+			model.reply = reply;
+			const sessionId = await finished(VENT);
+			await extract(sessionId);
+			expect(await marks()).toEqual([]);
+
+			replyWith([WALK]);
+			await extract(sessionId);
+			expect(await texts()).toEqual([
+				"They go for a walk when work gets loud.",
+			]);
+		}
+	);
+
+	it("marks a session read on a valid empty reply, and never reads it again", async () => {
+		model.reply = '{"items":[]}';
+		const sessionId = await finished(VENT);
+		await extract(sessionId);
+		expect(await marks()).toHaveLength(1);
+
+		await extract(sessionId);
+		expect(model.calls).toHaveLength(1);
+	});
+});
+
 describe("what a session may teach", () => {
 	it("keeps nothing from a crisis session, and never asks the model", async () => {
 		replyWith([WALK]);

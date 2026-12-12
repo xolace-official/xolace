@@ -13,6 +13,7 @@ import { MEMORY_ITEMS_MODEL, requestMemoryItems } from "../ai/memoryItems";
 import {
 	buildExtractionPrompt,
 	type ExtractionSession,
+	isExtractionReply,
 	parseExtractionCorrections,
 	parseExtractionReply,
 } from "../ai/prompts/memoryItems";
@@ -556,6 +557,10 @@ async function propose(
 		startedAt,
 	});
 	const raw = extractTextFromResponse(response);
+	// Thrown before any mark is kept: the pool tries these words again.
+	if (!isExtractionReply(raw)) {
+		throw new Error("Memory extraction: the reply was not a whole answer");
+	}
 	const parsed = parseExtractionReply(raw, {
 		refs,
 		sessions: input.sessions.length,

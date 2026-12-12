@@ -237,6 +237,29 @@ const isExtractedType = (value: unknown): value is ExtractedType =>
 	EXTRACTED_TYPES.includes(value as ExtractedType);
 
 /** The `items` array of the first JSON object in a reply, or none. */
+/**
+ * Whether a reply is a whole extraction answer, an `items` list (#1082
+ * review): an empty one is an answer, a truncated or unreadable one is not,
+ * and must not mark its sessions read.
+ */
+export function isExtractionReply(raw: string): boolean {
+	const start = raw.indexOf("{");
+	const end = raw.lastIndexOf("}");
+	if (start === -1 || end <= start) {
+		return false;
+	}
+	try {
+		const parsed: unknown = JSON.parse(raw.slice(start, end + 1));
+		return (
+			typeof parsed === "object" &&
+			parsed !== null &&
+			Array.isArray((parsed as { items?: unknown }).items)
+		);
+	} catch {
+		return false;
+	}
+}
+
 function jsonItems(raw: string): unknown[] {
 	const start = raw.indexOf("{");
 	const end = raw.lastIndexOf("}");
