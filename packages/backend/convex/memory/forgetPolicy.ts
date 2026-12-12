@@ -13,6 +13,22 @@ import { mentionsAll, tokensOf, wordsOf } from "./itemPolicy";
 /** One do-not-record entry: their words, and the item's sentence if it had one. */
 export type ForgottenEntry = { text: string; itemText?: string };
 
+/**
+ * The fewest distinct words (`wordsOf`) a quote needs to stand as a
+ * do-not-record entry. Readers block whatever mentions all of an entry's
+ * words, and extraction keeps quotes as short as it can: a quote of one name
+ * ("Kofi") would refuse every later item about them and cut every sentence
+ * naming them.
+ */
+export const MIN_QUOTE_WORDS = 3;
+
+/**
+ * The words a forgotten item's do-not-record entry blocks by: their quote
+ * when it says enough to mean this item alone, else the item's sentence.
+ */
+export const entryText = (quote: string | undefined, itemText: string) =>
+	quote && wordsOf(quote).size >= MIN_QUOTE_WORDS ? quote : itemText;
+
 /** A text without the sentences that hold anything in `entries`. */
 export function withoutForgotten(
 	text: string,

@@ -11,7 +11,7 @@ import {
 import { rag } from "../rag";
 import { deleteCheckIns } from "./checkIns";
 import { doNotRecordOf } from "./doNotRecord";
-import { mentionsForgotten } from "./forgetPolicy";
+import { entryText, mentionsForgotten } from "./forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./gate";
 import { itemKey } from "./items";
 import { memoryPool } from "./pools";
@@ -24,8 +24,9 @@ import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 //   gate's `itemInReach` then keeps it from every reader at once (recall,
 //   the screen, corrections, the memory profile).
 // - It writes a do-not-record entry in their words (the item's quote when it
-//   has one, with its sentence beside it), so extraction never learns it
-//   again and every rebuild of an episode leaves those words out.
+//   says enough to mean this item alone, `entryText`, with its sentence
+//   beside it), so extraction never learns it again and every rebuild of an
+//   episode leaves those words out.
 // - A durable workflow rebuilds its source episodes at once, waits out the
 //   undo window, purges the chain (rows, lane entries, outcome events) and
 //   rebuilds the episodes again. Only the do-not-record entry stays.
@@ -157,7 +158,7 @@ export async function forgetItems(
 			emotionalProfileId: profileId,
 			forgetId,
 			itemText: item.text,
-			text: quote ?? item.text,
+			text: entryText(quote, item.text),
 		});
 	}
 	const workflowId = await workflow.start(

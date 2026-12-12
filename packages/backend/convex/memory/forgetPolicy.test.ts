@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withoutForgotten } from "./forgetPolicy";
+import { entryText, withoutForgotten } from "./forgetPolicy";
 
 const SAID =
 	"Work was loud again. My brother Kofi moved to Accra last spring. I miss him. The bus was late.";
@@ -46,5 +46,27 @@ describe("withoutForgotten", () => {
 				{ text: "Kofi moved to Accra" },
 			])
 		).toBe("I slept badly.");
+	});
+});
+
+describe("entryText", () => {
+	const ITEM = "Their brother Kofi lives in Accra.";
+
+	it("keeps a quote that says enough to mean the item alone", () => {
+		expect(entryText("My brother Kofi moved to Accra", ITEM)).toBe(
+			"My brother Kofi moved to Accra"
+		);
+	});
+
+	it("blocks by the item's sentence when the quote is a word or two", () => {
+		expect(entryText("Kofi", ITEM)).toBe(ITEM);
+		expect(entryText("my brother Kofi", ITEM)).toBe(ITEM);
+		expect(entryText(undefined, ITEM)).toBe(ITEM);
+	});
+
+	it("leaves other sentences about them alone", () => {
+		const entry = { itemText: ITEM, text: entryText("Kofi", ITEM) };
+		const said = "Kofi called me today. My brother Kofi lives in Accra now.";
+		expect(withoutForgotten(said, [entry])).toBe("Kofi called me today.");
 	});
 });
