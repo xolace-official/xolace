@@ -1,7 +1,15 @@
 import { hybridRank } from "@convex-dev/rag";
 import { v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
-import { EPISODIC_STATUS, ITEM_STATUS, REPLY_STATUS, rag } from "../rag";
+import {
+	EPISODIC_STATUS,
+	ITEM_STATUS,
+	REPLY_STATUS,
+	rag,
+	TOOL_LABEL,
+} from "../rag";
+import type { MemoryItemTool } from "./itemValidators";
 import { keywordTerms } from "./recallRank";
 
 // The episode lane of recall: the raw search over one user's personal
@@ -63,6 +71,26 @@ export type EpisodicSearch = {
 	score?: number;
 	topScore?: number;
 	failed?: boolean;
+	/**
+	 * The tool items that fit (#1079), best first, when the reader asked for
+	 * them: absent otherwise, so a reader that never asks sees no change.
+	 */
+	tools?: RecalledTool[];
+};
+
+/**
+ * A tool item recall found (#1079): something that helps them, with when to
+ * use it, its steps and how to tell it worked. `told`: they said it helped
+ * or chose it (a kit's), so a reader may say so. Ranked by fit and by how
+ * well it has helped them; `score` is its calibrated fit alone.
+ */
+export type RecalledTool = {
+	id: Id<"memory_items">;
+	text: string;
+	tool: MemoryItemTool;
+	told: boolean;
+	score: number;
+	weak: boolean;
 };
 
 /**
@@ -196,6 +224,33 @@ export async function searchItems(
 ): Promise<{ hits: ItemHit[]; embedTokens: number }> {
 	const found = await rag.search(ctx, {
 		filters: [{ name: "status", value: ITEM_STATUS }],
+		limit: args.limit,
+		namespace: args.namespace,
+		query: args.query,
+	});
+	const scores = new Map(found.results.map((r) => [r.entryId, r.score]));
+	const hits: ItemHit[] = [];
+	const seen = new Set<string>();
+	for (const e of found.entries) {
+		if (e.key?.startsWith(ITEM_KEY_PREFIX) && !seen.has(e.key)) {
+			seen.add(e.key);
+			hits.push({ cosine: scores.get(e.entryId) ?? 0, key: e.key });
+		}
+	}
+	return { embedTokens: found.usage.tokens, hits };
+}
+
+/**
+ * The tool items of a user's namespace nearest `query` by meaning (#1079),
+ * best first: a search of their own, so facts and people can't crowd them
+ * out of the item lane. Only the gate calls it.
+ */
+export async function searchTools(
+	ctx: ActionCtx,
+	args: { namespace: string; query: string | number[]; limit: number }
+): Promise<{ hits: ItemHit[]; embedTokens: number }> {
+	const found = await rag.search(ctx, {
+		filters: [{ name: "granularLabel", value: TOOL_LABEL }],
 		limit: args.limit,
 		namespace: args.namespace,
 		query: args.query,

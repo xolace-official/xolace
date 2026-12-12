@@ -111,6 +111,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
+- Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
+  kit or the user; only a session's go with it in the session cascade. Every follow-up
+  answer schedules `creditAnswer`, which records a `memory_outcome_events` row for the
+  tool last used (`usedAt`) since the session it asks about and moves that tool's
+  weight. Tool lane entries are unscaled; `recall(..., { tools: true })` ranks tools
+  by fit times their live weight.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

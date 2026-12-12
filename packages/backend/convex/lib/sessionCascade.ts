@@ -5,6 +5,7 @@ import { purgeEpisodicEntries } from "../episodicMemory";
 import { deleteResponsesForCard } from "../followUpResponses";
 import { ACTIVE_STATUSES, cancelFollowUpWorkflow } from "../followUps";
 import { purgeSessionItems } from "../memory/items";
+import { purgeSessionOutcomes } from "../memory/tools";
 import { collapseCard } from "../outreach/telegram/checkIn";
 
 /**
@@ -32,6 +33,7 @@ export const SESSION_CASCADE_TABLES = [
 	"memory_items",
 	"memory_item_queue",
 	"memory_item_extractions",
+	"memory_outcome_events",
 ] as const;
 
 /** Tables carrying a sessionId that intentionally outlive their session. */
@@ -77,6 +79,12 @@ export async function purgeSessions(
 	await purgeEpisodicEntries(
 		ctx,
 		emotionalProfileId,
+		sessions.map((s) => s._id)
+	);
+	// What tools earned resting on them (#1079), while their items still
+	// say which session they rest on.
+	await purgeSessionOutcomes(
+		ctx,
 		sessions.map((s) => s._id)
 	);
 	// The memory items resting on them (#1078), with their lane entries, in

@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isFollowUpPoolable } from "../lib/poolability";
+import { isCreditedAnswer } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
 
@@ -117,6 +118,13 @@ export async function resolveCardCore(
 		await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
 			profileId: args.profileId,
 		});
+		// An answer credits the tool used before it (#1079): its own
+		// transaction too, and it reads memory only through the gate.
+		if (isCreditedAnswer(args.response)) {
+			await ctx.scheduler.runAfter(0, internal.memory.tools.creditAnswer, {
+				cardId: card._id,
+			});
+		}
 	}
 	return "accepted";
 }

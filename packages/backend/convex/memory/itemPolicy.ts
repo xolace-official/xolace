@@ -1,5 +1,6 @@
 import type { Infer } from "convex/values";
 import type {
+	MemoryItemTool,
 	memoryItemOriginValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
@@ -18,6 +19,8 @@ import { isStopWord } from "./recallRank";
 // - Never ID, account, card or phone numbers, email or street addresses.
 // - Health specifics only when stated, never inferred.
 // - Nothing on the user's do-not-record list.
+// - A tool only when they said it helped (#1079), its steps and moment held
+//   to the same rules as its sentence.
 // =============================================================
 
 /** A memory item as the model proposed it, before it is kept. */
@@ -34,6 +37,8 @@ export type ProposedItem = {
 	sameAs?: string;
 	/** The ref of a kept item this replaces (a new version). */
 	updates?: string;
+	/** A tool's details (#1079): when to use it, the steps, how to tell. */
+	tool?: MemoryItemTool;
 };
 
 /** What the policy knows of the session an item came from. */
@@ -70,7 +75,11 @@ export function admitItems(
 		if (source.peopleOnly && item.type !== "person") {
 			return [];
 		}
-		const writing = [item.text, item.quote ?? ""];
+		// A tool rests on their saying it helped (#1079): never a guess.
+		if (item.type === "tool" && item.origin !== "stated") {
+			return [];
+		}
+		const writing = writingOf(item);
 		const refused =
 			writing.some((w) => holdsNumber(w) || holdsAddress(w)) ||
 			namesSomeoneInFull(item) ||
@@ -83,6 +92,15 @@ export function admitItems(
 		return [source.peopleOnly ? { ...item, quote: undefined } : item];
 	});
 }
+
+/** Everything an item would keep in words: its sentence, quote and tool. */
+const writingOf = (item: ProposedItem): string[] => [
+	item.text,
+	item.quote ?? "",
+	...(item.tool
+		? [item.tool.whenToUse, ...item.tool.steps, item.tool.howToTell ?? ""]
+		: []),
+];
 
 /** The item with a quote they said, or as a guess without one. */
 function withEvidence(item: ProposedItem, said: string): ProposedItem {
@@ -169,7 +187,7 @@ const TWO_NAMES = /(\p{Lu}[\p{Ll}'’-]+)\s+\p{Lu}[\p{Ll}'’-]+/gu;
  * ("New York") stays.
  */
 function namesSomeoneInFull(item: ProposedItem): boolean {
-	const writing = [item.text, item.quote ?? ""];
+	const writing = writingOf(item);
 	return writing.some((text) =>
 		[...text.matchAll(TWO_NAMES)].some((m) => {
 			const first = (m[1] ?? "").toLowerCase();

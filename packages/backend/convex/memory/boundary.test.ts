@@ -26,6 +26,7 @@ const ALLOWED: Record<string, string> = {
 	"memory/gate.ts": "the gate",
 	"memory/items.ts": "memory items' writer and purges (#1078)",
 	"memory/purge.ts": "purges what memory kept",
+	"memory/tools.ts": "purges outcome events with their session (#1079)",
 	"reflectionsRag.ts": "searches the shared reflection pool, not a person",
 	"semanticProfiles.ts": "the memory profile's writer",
 };
