@@ -1040,7 +1040,8 @@ export const saveItems = internalMutation({
 				profileId,
 				sessionId,
 				[correction],
-				now
+				now,
+				backfill ? await saidAt(ctx, sessionId, now) : now
 			);
 			toEmbed.push(...corrected.toEmbed);
 		}
@@ -1048,7 +1049,15 @@ export const saveItems = internalMutation({
 			(i) => !(stale.has(i.sessionId) || onDoNotRecord(i.item, blocked))
 		);
 		for (const { day, item, sessionId } of fresh) {
-			const kept = await keepItem(ctx, profileId, sessionId, item, now, day);
+			const kept = await keepItem(
+				ctx,
+				profileId,
+				sessionId,
+				item,
+				now,
+				day,
+				backfill
+			);
 			if (kept) {
 				toEmbed.push(kept);
 			}
@@ -1086,6 +1095,14 @@ async function latestItem(
 		: null;
 }
 
+/** When an old session's words were said: when it was, not when it was read. */
+const saidAt = async (
+	ctx: QueryCtx,
+	sessionId: Id<"sessions">,
+	now: number
+): Promise<number> =>
+	Math.min(now, (await ctx.db.get("sessions", sessionId))?.createdAt ?? now);
+
 async function keepItem(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -1093,7 +1110,9 @@ async function keepItem(
 	item: SavedItem,
 	now: number,
 	/** The day the words were said (#1084), where they are. */
-	toldOn?: string
+	toldOn?: string,
+	/** Read by the memory backfill (#1086): seen when its session was. */
+	backfilled?: boolean
 ): Promise<{
 	id: Id<"memory_items">;
 	importance: number;
@@ -1101,6 +1120,7 @@ async function keepItem(
 	text: string;
 } | null> {
 	const { sameAs, updates, ...said } = item;
+	const seenAt = backfilled ? await saidAt(ctx, sessionId, now) : now;
 	// A tool was used in the session they said it helped in (#1079).
 	const usedAt =
 		said.type === "tool"
@@ -1134,7 +1154,14 @@ async function keepItem(
 			return null;
 		}
 		if (repeated.status !== "declined" && repeated.moment && day) {
-			await seeMomentAgain(ctx, repeated, { ...said, sessionId }, day, now);
+			await seeMomentAgain(
+				ctx,
+				repeated,
+				{ ...said, sessionId },
+				day,
+				now,
+				seenAt
+			);
 		} else if (repeated.status !== "declined") {
 			await ctx.db.patch("memory_items", repeated._id, {
 				// A tool's weight is what answers earned it (#1079): saying
@@ -1143,7 +1170,7 @@ async function keepItem(
 					repeated.type === "tool"
 						? repeated.importance
 						: Math.max(repeated.importance, said.importance),
-				lastSeenAt: now,
+				lastSeenAt: Math.max(repeated.lastSeenAt, seenAt),
 				sightings: repeated.sightings + 1,
 				...(usedAt !== undefined && repeated.type === "tool"
 					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
@@ -1176,7 +1203,7 @@ async function keepItem(
 			previous?.type === "tool" && said.type === "tool"
 				? previous.importance
 				: said.importance,
-		lastSeenAt: now,
+		lastSeenAt: seenAt,
 		latest: true,
 		origin: said.origin,
 		quote: said.quote,
@@ -1242,13 +1269,14 @@ async function seeMomentAgain(
 	moment: Doc<"memory_items">,
 	said: SavedItem & { sessionId: Id<"sessions"> },
 	day: string,
-	now: number
+	now: number,
+	seenAt: number
 ): Promise<void> {
 	const merged = { ...said.moment, ...moment.moment } as MemoryItemMoment;
 	const { counts, seenOn } = seenAgain(merged, moment.seenOn, day);
 	const patch = {
 		importance: Math.max(moment.importance, said.importance),
-		lastSeenAt: now,
+		lastSeenAt: Math.max(moment.lastSeenAt, seenAt),
 		// Their part of the day, once they name one.
 		moment: merged,
 		seenOn,
@@ -1529,7 +1557,9 @@ async function correctItems(
 	profileId: Id<"emotional_profiles">,
 	sessionId: Id<"sessions"> | undefined,
 	corrections: ItemCorrection[],
-	now: number
+	now: number,
+	/** When the words were said, for the memory backfill's sessions (#1086). */
+	seenAt: number = now
 ): Promise<{
 	changed: { id: Id<"memory_items">; was: string; now: string }[];
 	toEmbed: { id: Id<"memory_items">; importance: number; text: string }[];
@@ -1554,7 +1584,7 @@ async function correctItems(
 			createdAt: now,
 			emotionalProfileId: profileId,
 			importance: previous.importance,
-			lastSeenAt: now,
+			lastSeenAt: seenAt,
 			latest: true,
 			origin: "stated",
 			quote: correction.quote,
