@@ -24,7 +24,24 @@ import { DO_NOT_RECORD_HINT } from "./doNotRecord";
 import { openMemory, rememberedItems } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
-vi.mock("../rag", () => ragFake(store));
+/** How many of the next item embeds fail. */
+const embeds = vi.hoisted(() => ({ failing: 0 }));
+vi.mock("../rag", () => {
+	const fake = ragFake(store);
+	return {
+		...fake,
+		rag: {
+			...fake.rag,
+			add: async (ctx: unknown, args: Parameters<typeof fake.rag.add>[1]) => {
+				if (embeds.failing > 0) {
+					embeds.failing -= 1;
+					throw new Error("embedding failed");
+				}
+				return await fake.rag.add(ctx, args);
+			},
+		},
+	};
+});
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
@@ -105,6 +122,7 @@ beforeEach(async () => {
 	// has run every timer out.
 	vi.setSystemTime(Date.UTC(2026, 9, 2, 12));
 	store.clear();
+	embeds.failing = 0;
 	model.calls = [];
 	model.during = undefined;
 	model.reply = '{"items":[]}';
@@ -229,6 +247,31 @@ describe("extraction", () => {
 		model.reply = JSON.stringify({ items: [WALK] });
 		await extract(sessionId);
 		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
+	});
+});
+
+describe("an item whose embed fails", () => {
+	const inLane = () => [...store.values()].map((e) => e.text);
+
+	it("is kept, and put in the item lane by a later try", async () => {
+		embeds.failing = 2;
+		replyWith([WALK]);
+		await extract(await finished(VENT));
+
+		expect(await texts()).toEqual([WALK.text]);
+		expect(inLane()).toEqual([WALK.text]);
+		expect(embeds.failing).toBe(0);
+	});
+
+	it("is tried only so many times", async () => {
+		embeds.failing = 100;
+		replyWith([WALK]);
+		await extract(await finished(VENT));
+
+		expect(await texts()).toEqual([WALK.text]);
+		expect(inLane()).toEqual([]);
+		// The first try and three more.
+		expect(embeds.failing).toBe(96);
 	});
 });
 

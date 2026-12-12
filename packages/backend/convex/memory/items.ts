@@ -40,7 +40,10 @@ import {
 	isCorrectable,
 } from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
-import type { MemoryCostFeature } from "./costPrices";
+import {
+	type MemoryCostFeature,
+	memoryCostFeatureValidator,
+} from "./costPrices";
 import { DO_NOT_RECORD_HINT, doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
 import { calendarDay, eventExpiresAt } from "./eventPolicy";
@@ -744,9 +747,19 @@ export async function extractSessions(
 		profileId,
 		readAt,
 	});
+	const failed: typeof saved = [];
 	for (const item of saved) {
-		await embedItem(ctx, profileId, input.generation, item, feature);
+		if (!(await embedItem(ctx, profileId, input.generation, item, feature))) {
+			failed.push(item);
+		}
 	}
+	await retryEmbedding(ctx, {
+		attempt: 0,
+		feature,
+		generation: input.generation,
+		items: failed,
+		profileId,
+	});
 	return input.sessions.filter((s) => s.more).map((s) => s.sessionId);
 }
 
@@ -1373,7 +1386,8 @@ async function sameSentence(
 /**
  * Put an item in the item lane, then check it still belongs: if memory was
  * turned off or the item purged while it was embedded, its entry goes again.
- * An embed that fails leaves the item out of the lane, never out of memory.
+ * An embed that fails leaves the item out of the lane, never out of memory:
+ * it returns false, and the caller tries it again later (`retryEmbedding`).
  */
 async function embedItem(
 	ctx: Parameters<typeof recordEmbedding>[0],
@@ -1386,7 +1400,7 @@ async function embedItem(
 		text: string;
 	},
 	feature: MemoryCostFeature = "memory_items"
-): Promise<void> {
+): Promise<boolean> {
 	try {
 		// Read before the embed: the ledger keeps a call after a wipe by it.
 		const startedAt = Date.now();
@@ -1420,12 +1434,62 @@ async function embedItem(
 				profileId,
 			});
 		}
+		return true;
 	} catch (error) {
 		console.error("[memoryItems] embedding an item failed", {
 			id: item.id,
 			message: error instanceof Error ? error.message : String(error),
 		});
+		return false;
 	}
+}
+
+/**
+ * How long after a failed embed each further try is made: past the last, the
+ * item stays out of the lane (recall misses it; every other reader has it).
+ */
+const EMBED_RETRY_MS = [60_000, 10 * 60_000, 60 * 60_000];
+
+/** Try these items' embeds again later, unless every try is spent. */
+async function retryEmbedding(
+	ctx: Pick<ActionCtx, "scheduler">,
+	failed: {
+		/** How many retries were already made. */
+		attempt: number;
+		feature?: MemoryCostFeature;
+		generation: number;
+		items: {
+			id: Id<"memory_items">;
+			importance: number;
+			label?: string;
+			text: string;
+		}[];
+		profileId: Id<"emotional_profiles">;
+	}
+): Promise<void> {
+	if (failed.items.length === 0) {
+		return;
+	}
+	const delay = EMBED_RETRY_MS[failed.attempt];
+	if (delay === undefined) {
+		console.error("[memoryItems] gave up embedding items", {
+			ids: failed.items.map((i) => i.id),
+		});
+		return;
+	}
+	await ctx.scheduler.runAfter(delay, internal.memory.items.embedItems, {
+		attempt: failed.attempt + 1,
+		...(failed.feature ? { feature: failed.feature } : {}),
+		generation: failed.generation,
+		// Only what the lane takes: a saved item carries more.
+		items: failed.items.map(({ id, importance, label, text }) => ({
+			id,
+			importance,
+			text,
+			...(label === undefined ? {} : { label }),
+		})),
+		profileId: failed.profileId,
+	});
 }
 
 /** Whether an item just embedded still belongs in the lane. */
@@ -1667,9 +1731,16 @@ export async function correctOnScreen(
 	return changed.length > 0;
 }
 
-/** Put items in the item lane: a correction's new version, a restored one. */
+/**
+ * Put items in the item lane: a correction's new version, a restored one, or
+ * one whose embed failed, tried again a bounded number of times.
+ */
 export const embedItems = internalAction({
 	args: {
+		/** Which retry this is (absent on a first try). */
+		attempt: v.optional(v.number()),
+		/** The cost feature a retried embed records as. */
+		feature: v.optional(memoryCostFeatureValidator),
 		generation: v.number(),
 		items: v.array(
 			v.object({
@@ -1682,10 +1753,23 @@ export const embedItems = internalAction({
 		),
 		profileId: v.id("emotional_profiles"),
 	},
-	handler: async (ctx, { generation, items, profileId }) => {
+	handler: async (
+		ctx,
+		{ attempt = 0, feature, generation, items, profileId }
+	) => {
+		const failed: typeof items = [];
 		for (const item of items) {
-			await embedItem(ctx, profileId, generation, item);
+			if (!(await embedItem(ctx, profileId, generation, item, feature))) {
+				failed.push(item);
+			}
 		}
+		await retryEmbedding(ctx, {
+			attempt,
+			feature,
+			generation,
+			items: failed,
+			profileId,
+		});
 		return null;
 	},
 	returns: v.null(),

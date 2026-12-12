@@ -114,7 +114,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   marked read with nothing kept and a `console.error`), and a
   run that fails past its retries is tried again by `extractionDone` (30 min, 2 h, 8 h
   later), then given up with a `console.error`. What may be kept is
-  `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
+  `memory/itemPolicy.ts`; recall's item lane reads them through the gate. An item whose
+  embed fails is kept and `embedItems` tries it again (1 min, 10 min, 1 h later), then
+  gives up with a `console.error`. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
