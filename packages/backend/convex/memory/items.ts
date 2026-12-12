@@ -532,6 +532,9 @@ async function propose(
 		refs,
 		sessions: input.sessions.length,
 	});
+	// One correction per item: the first a Talk holds and the policy admits,
+	// so a vent's (never kept here) can't crowd out a Talk's.
+	const correctedIds = new Set<Id<"memory_items">>();
 	const corrections = parseExtractionCorrections(raw, {
 		refs,
 		sessions: input.sessions.length,
@@ -539,7 +542,7 @@ async function propose(
 		const known = input.known[refs.indexOf(c.ref)];
 		const session = input.sessions[c.session - 1];
 		// A vent's corrections were read beside its classifier (ai/process.ts).
-		if (!(known && session?.talk)) {
+		if (!(known && session?.talk) || correctedIds.has(known.id)) {
 			return [];
 		}
 		const admitted = admitCorrection(
@@ -555,6 +558,9 @@ async function propose(
 			{ crisis: false, peopleOnly: session.peopleOnly, text: session.text },
 			input.doNotRecord
 		);
+		if (admitted) {
+			correctedIds.add(known.id);
+		}
 		return admitted
 			? [
 					{

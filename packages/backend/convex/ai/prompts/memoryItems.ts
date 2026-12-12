@@ -180,14 +180,14 @@ export type ParsedCorrection = {
 /**
  * The corrections a reply proposes (#1082): each names a known item by ref,
  * a session it was given, the true sentence and their words saying so.
- * Anything short of that is dropped; one correction per item.
+ * Anything short of that is dropped. Two may name one item: the caller keeps
+ * the first its own checks admit.
  */
 export function parseExtractionCorrections(
 	raw: string,
 	known: { sessions: number; refs: string[] }
 ): ParsedCorrection[] {
 	const refs = new Set(known.refs);
-	const seen = new Set<string>();
 	return jsonItems(raw).flatMap((entry): ParsedCorrection[] => {
 		if (typeof entry !== "object" || entry === null) {
 			return [];
@@ -200,12 +200,10 @@ export function parseExtractionCorrections(
 		if (
 			!(refs.has(ref) && text && quote && Number.isInteger(session)) ||
 			session < 1 ||
-			session > known.sessions ||
-			seen.has(ref)
+			session > known.sessions
 		) {
 			return [];
 		}
-		seen.add(ref);
 		return [{ quote, ref, session, text }];
 	});
 }
