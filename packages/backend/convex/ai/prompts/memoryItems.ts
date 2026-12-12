@@ -66,7 +66,8 @@ For each item give:
 - origin "stated" when they said it themselves, with "quote": their exact words, copied character for character from the session, as short as still shows it. Otherwise origin "inferred" and no quote.
 - importance: "low", "medium" or "high", how much it matters to who they are.
 - same_as: the ref of a known item it repeats, when it says the same thing again.
-- updates: the ref of a known item it changes, when the same thing is now different (they moved, changed job, a name was wrong).
+- updates: the ref of a known item it changes, when the same thing is now different (they moved, changed job).
+- corrects: the ref of a known fact, person or preference they said is wrong ("it was my brother, not my dad"); the text is then what is true instead, origin "stated", and the quote their words saying so. Never for how they felt or a mood.
 
 Never record:
 - anything from a crisis or about harming themselves;
@@ -79,8 +80,8 @@ Never record:
 - what Xolace or the companion said.
 
 Prefer few, specific items. Record nothing rather than guess. Reply with JSON only:
-{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."}}]}
-Leave out same_as, updates and quote when they don't apply, and tool on anything but a tool. {"items":[]} when there is nothing to keep.`;
+{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","corrects":"i3","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."}}]}
+Leave out same_as, updates, corrects and quote when they don't apply, and tool on anything but a tool. {"items":[]} when there is nothing to keep.`;
 
 /** Build the system and user prompt for one extraction call. */
 /** One extraction call's prompt. */
@@ -134,6 +135,10 @@ export function parseExtractionReply(
 		const e = entry as Record<string, unknown>;
 		const text = typeof e.text === "string" ? e.text.trim() : "";
 		const session = typeof e.session === "number" ? e.session : 0;
+		// A correction of a known item is kept as one (#1082), never as an item.
+		if (ref(e.corrects)) {
+			return [];
+		}
 		if (
 			!(text && isExtractedType(e.type) && Number.isInteger(session)) ||
 			session < 1 ||
@@ -161,6 +166,47 @@ export function parseExtractionReply(
 			return tool ? [{ item: { ...item, tool }, session }] : [];
 		}
 		return [{ item, session }];
+	});
+}
+
+/** A known item the person said is wrong (#1082), and what is true instead. */
+export type ParsedCorrection = {
+	session: number;
+	ref: string;
+	text: string;
+	quote: string;
+};
+
+/**
+ * The corrections a reply proposes (#1082): each names a known item by ref,
+ * a session it was given, the true sentence and their words saying so.
+ * Anything short of that is dropped; one correction per item.
+ */
+export function parseExtractionCorrections(
+	raw: string,
+	known: { sessions: number; refs: string[] }
+): ParsedCorrection[] {
+	const refs = new Set(known.refs);
+	const seen = new Set<string>();
+	return jsonItems(raw).flatMap((entry): ParsedCorrection[] => {
+		if (typeof entry !== "object" || entry === null) {
+			return [];
+		}
+		const e = entry as Record<string, unknown>;
+		const ref = typeof e.corrects === "string" ? e.corrects : "";
+		const text = trimmed(e.text);
+		const quote = trimmed(e.quote);
+		const session = typeof e.session === "number" ? e.session : 0;
+		if (
+			!(refs.has(ref) && text && quote && Number.isInteger(session)) ||
+			session < 1 ||
+			session > known.sessions ||
+			seen.has(ref)
+		) {
+			return [];
+		}
+		seen.add(ref);
+		return [{ quote, ref, session, text }];
 	});
 }
 

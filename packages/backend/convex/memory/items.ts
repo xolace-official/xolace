@@ -13,6 +13,7 @@ import { MEMORY_ITEMS_MODEL, requestMemoryItems } from "../ai/memoryItems";
 import {
 	buildExtractionPrompt,
 	type ExtractionSession,
+	parseExtractionCorrections,
 	parseExtractionReply,
 } from "../ai/prompts/memoryItems";
 import { extractTextFromResponse } from "../ai/providers/anthropic";
@@ -24,7 +25,11 @@ import {
 	NO_PRIMARY_EMOTION,
 	rag,
 } from "../rag";
-import { aboutFeeling, isCorrectable } from "./correctionPolicy";
+import {
+	aboutFeeling,
+	admitCorrection,
+	isCorrectable,
+} from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
 import { ITEM_KEY_PREFIX } from "./episodes";
 import {
@@ -283,12 +288,16 @@ const extractionSessionValidator = v.object({
 	more: v.boolean(),
 	peopleOnly: v.boolean(),
 	sessionId: v.id("sessions"),
+	/** A Talk: extraction keeps its corrections (#1082); a vent reads its own. */
+	talk: v.optional(v.boolean()),
 	text: v.string(),
 	throughSeq: v.optional(v.number()),
 });
 
 const knownItemValidator = v.object({
 	id: v.id("memory_items"),
+	/** How much it matters (#1082: what a correction of it is weighed by). */
+	importance: v.optional(v.number()),
 	origin: memoryItemOriginValidator,
 	status: memoryItemStatusValidator,
 	text: v.string(),
@@ -338,6 +347,7 @@ export const extractionInput = internalQuery({
 					session.safeguardLevel
 				),
 				sessionId,
+				talk: session.entryType === "talk",
 			});
 		}
 		const known = await ctx.db
@@ -358,6 +368,7 @@ export const extractionInput = internalQuery({
 			generation: setting.generation,
 			known: known.map((k) => ({
 				id: k._id,
+				importance: k.importance,
 				origin: k.origin,
 				status: k.status,
 				text: k.text,
@@ -402,7 +413,7 @@ export const extractForUser = internalAction({
 			throughSeq: s.throughSeq,
 		}));
 		const sessions = input.sessions.filter((s) => s.text.trim());
-		let proposed: { sessionId: Id<"sessions">; item: SavedItem }[] = [];
+		let proposed: Proposal = { corrections: [], items: [] };
 		if (sessions.length > 0) {
 			proposed = await propose(ctx, profileId, {
 				doNotRecord: input.doNotRecord,
@@ -411,8 +422,11 @@ export const extractForUser = internalAction({
 			});
 		}
 		const saved = await ctx.runMutation(internal.memory.items.saveItems, {
+			...(proposed.corrections.length > 0
+				? { corrections: proposed.corrections }
+				: {}),
 			generation: input.generation,
-			items: proposed,
+			items: proposed.items,
 			marks,
 			profileId,
 		});
@@ -447,16 +461,36 @@ const savedItemValidator = v.object({
 	updates: v.optional(v.id("memory_items")),
 });
 
+/**
+ * What extraction proposes, through its policies: items, and corrections of
+ * known items (#1082) through the correction policy.
+ */
+type Proposal = {
+	items: { sessionId: Id<"sessions">; item: SavedItem }[];
+	corrections: {
+		sessionId: Id<"sessions">;
+		id: Id<"memory_items">;
+		quote: string;
+		text: string;
+	}[];
+};
+
+/** A correction's weight when a known item from an older read carries none. */
+const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
+
 /** The model's proposal for these sessions, through the extraction policy. */
 async function propose(
 	ctx: Parameters<typeof recordAnthropicCall>[0],
 	profileId: Id<"emotional_profiles">,
 	input: {
-		sessions: (ExtractionSession & { sessionId: Id<"sessions"> })[];
+		sessions: (ExtractionSession & {
+			sessionId: Id<"sessions">;
+			talk?: boolean;
+		})[];
 		known: Infer<typeof knownItemValidator>[];
 		doNotRecord: string[];
 	}
-): Promise<{ sessionId: Id<"sessions">; item: SavedItem }[]> {
+): Promise<Proposal> {
 	const refs = input.known.map((_, i) => `i${i + 1}`);
 	const idOf = new Map(refs.map((ref, i) => [ref, input.known[i]?.id]));
 	const prompt = buildExtractionPrompt({
@@ -474,11 +508,46 @@ async function propose(
 		response,
 		startedAt,
 	});
-	const parsed = parseExtractionReply(extractTextFromResponse(response), {
+	const raw = extractTextFromResponse(response);
+	const parsed = parseExtractionReply(raw, {
 		refs,
 		sessions: input.sessions.length,
 	});
-	return input.sessions.flatMap((session, i) => {
+	const corrections = parseExtractionCorrections(raw, {
+		refs,
+		sessions: input.sessions.length,
+	}).flatMap((c) => {
+		const known = input.known[refs.indexOf(c.ref)];
+		const session = input.sessions[c.session - 1];
+		// A vent's corrections were read beside its classifier (ai/process.ts).
+		if (!(known && session?.talk)) {
+			return [];
+		}
+		const admitted = admitCorrection(
+			{
+				item: {
+					importance: known.importance ?? DEFAULT_CORRECTED_IMPORTANCE,
+					text: known.text,
+					type: known.type,
+				},
+				quote: c.quote,
+				text: c.text,
+			},
+			{ crisis: false, peopleOnly: session.peopleOnly, text: session.text },
+			input.doNotRecord
+		);
+		return admitted
+			? [
+					{
+						id: known.id,
+						quote: admitted.quote,
+						sessionId: session.sessionId,
+						text: c.text,
+					},
+				]
+			: [];
+	});
+	const items = input.sessions.flatMap((session, i) => {
 		const mine = parsed.filter((p) => p.session === i + 1).map((p) => p.item);
 		return admitItems(
 			mine,
@@ -493,6 +562,7 @@ async function propose(
 			sessionId: session.sessionId,
 		}));
 	});
+	return { corrections, items };
 }
 
 /** The same sentence, however it was cased or punctuated. */
@@ -507,6 +577,17 @@ const sameWords = (a: string, b: string) => plainWords(a) === plainWords(b);
  */
 export const saveItems = internalMutation({
 	args: {
+		/** Corrections of known items a session holds (#1082). */
+		corrections: v.optional(
+			v.array(
+				v.object({
+					id: v.id("memory_items"),
+					quote: v.string(),
+					sessionId: v.id("sessions"),
+					text: v.string(),
+				})
+			)
+		),
 		generation: v.number(),
 		items: v.array(
 			v.object({ item: savedItemValidator, sessionId: v.id("sessions") })
@@ -521,7 +602,10 @@ export const saveItems = internalMutation({
 		),
 		profileId: v.id("emotional_profiles"),
 	},
-	handler: async (ctx, { generation, items, marks, profileId }) => {
+	handler: async (
+		ctx,
+		{ corrections, generation, items, marks, profileId }
+	) => {
 		if (!(await memoryUnchanged(ctx, profileId, generation))) {
 			return [];
 		}
@@ -555,6 +639,19 @@ export const saveItems = internalMutation({
 			label?: string;
 			text: string;
 		}[] = [];
+		// A correction first: what they said is wrong goes before what is new.
+		for (const { sessionId, ...correction } of (corrections ?? []).filter(
+			(c) => !stale.has(c.sessionId)
+		)) {
+			const corrected = await correctItems(
+				ctx,
+				profileId,
+				sessionId,
+				[correction],
+				now
+			);
+			toEmbed.push(...corrected.toEmbed);
+		}
 		for (const { item, sessionId } of items.filter(
 			(i) => !stale.has(i.sessionId)
 		)) {
@@ -854,52 +951,13 @@ export const applyCorrections = internalMutation({
 		if (!(await memoryUnchanged(ctx, profileId, generation))) {
 			return [];
 		}
-		const now = Date.now();
-		const changed: { id: Id<"memory_items">; was: string; now: string }[] = [];
-		const toEmbed: {
-			id: Id<"memory_items">;
-			importance: number;
-			text: string;
-		}[] = [];
-		for (const correction of corrections) {
-			const previous = await latestItem(ctx, profileId, correction.id);
-			if (
-				!previous ||
-				previous.status === "declined" ||
-				sameWords(previous.text, correction.text)
-			) {
-				continue;
-			}
-			const id = await ctx.db.insert("memory_items", {
-				chainId: previous.chainId ?? previous._id,
-				createdAt: now,
-				emotionalProfileId: profileId,
-				importance: previous.importance,
-				lastSeenAt: now,
-				latest: true,
-				origin: "stated",
-				quote: correction.quote,
-				sessionId,
-				sightings: 1,
-				source: { kind: "session" },
-				status: "confirmed",
-				text: correction.text,
-				type: previous.type,
-				version: previous.version + 1,
-			});
-			await ctx.db.patch("memory_items", previous._id, { latest: false });
-			await deleteItemEntries(ctx, profileId, [previous._id]);
-			changed.push({
-				id: previous._id,
-				now: correction.text,
-				was: previous.text,
-			});
-			toEmbed.push({
-				id,
-				importance: previous.importance,
-				text: correction.text,
-			});
-		}
+		const { changed, toEmbed } = await correctItems(
+			ctx,
+			profileId,
+			sessionId,
+			corrections,
+			Date.now()
+		);
 		if (toEmbed.length > 0) {
 			await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
 				generation,
@@ -913,6 +971,73 @@ export const applyCorrections = internalMutation({
 		v.object({ id: v.id("memory_items"), now: v.string(), was: v.string() })
 	),
 });
+
+/** The corrections a session holds, each naming the item it changes. */
+type ItemCorrection = { id: Id<"memory_items">; quote: string; text: string };
+
+/**
+ * Keep corrections as new versions of the items they name (#1082): stated
+ * and confirmed, in their words, the old version out of every reader and the
+ * item lane. Skips an item no longer latest, declined, or already saying it.
+ * Returns what changed and what to embed. The caller checked the generation.
+ */
+async function correctItems(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">,
+	corrections: ItemCorrection[],
+	now: number
+): Promise<{
+	changed: { id: Id<"memory_items">; was: string; now: string }[];
+	toEmbed: { id: Id<"memory_items">; importance: number; text: string }[];
+}> {
+	const changed: { id: Id<"memory_items">; was: string; now: string }[] = [];
+	const toEmbed: {
+		id: Id<"memory_items">;
+		importance: number;
+		text: string;
+	}[] = [];
+	for (const correction of corrections) {
+		const previous = await latestItem(ctx, profileId, correction.id);
+		if (
+			!previous ||
+			previous.status === "declined" ||
+			sameWords(previous.text, correction.text)
+		) {
+			continue;
+		}
+		const id = await ctx.db.insert("memory_items", {
+			chainId: previous.chainId ?? previous._id,
+			createdAt: now,
+			emotionalProfileId: profileId,
+			importance: previous.importance,
+			lastSeenAt: now,
+			latest: true,
+			origin: "stated",
+			quote: correction.quote,
+			sessionId,
+			sightings: 1,
+			source: { kind: "session" },
+			status: "confirmed",
+			text: correction.text,
+			type: previous.type,
+			version: previous.version + 1,
+		});
+		await ctx.db.patch("memory_items", previous._id, { latest: false });
+		await deleteItemEntries(ctx, profileId, [previous._id]);
+		changed.push({
+			id: previous._id,
+			now: correction.text,
+			was: previous.text,
+		});
+		toEmbed.push({
+			id,
+			importance: previous.importance,
+			text: correction.text,
+		});
+	}
+	return { changed, toEmbed };
+}
 
 /** Put items in the item lane: a correction's new version, a restored one. */
 export const embedItems = internalAction({
