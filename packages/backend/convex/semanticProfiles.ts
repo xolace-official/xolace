@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { personalMemoryOn } from "./memory/gate";
+import { memoryUnchanged } from "./memory/gate";
 
 // =============================================================
 // SEMANTIC PROFILES — the AI-written narrative of who this person
@@ -10,7 +10,10 @@ import { personalMemoryOn } from "./memory/gate";
 // Readers never read this table themselves: they go through the
 // memory gate (memory/gate.ts). Every write below is refused while
 // personal memory is off, so no profile is built from a user who
-// turned it off, even by a pass that was already running.
+// turned it off, even by a pass that was already running. A pass that
+// passes the memory generation it read under is refused too once
+// memory was turned off or on since, so it can't rebuild after an on
+// what it read before the off.
 //
 // Append-only versions; emotional_profiles.currentSemanticProfileId
 // points at the live one. Written ONLY by the Reflection Agent
@@ -44,6 +47,8 @@ export const createVersion = internalMutation({
 		calibration: v.optional(v.string()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		emotionalSignatures: v.optional(v.string()),
+		/** The memory generation the pass read under (memory/gate.ts). */
+		memoryGeneration: v.optional(v.number()),
 		recurringThemes: v.optional(v.string()),
 		trajectory: v.optional(v.string()),
 		writerVersion: v.string(),
@@ -52,14 +57,18 @@ export const createVersion = internalMutation({
 		await createVersionInternal(ctx, args),
 });
 
-/** No profile write mid-wipe, or while personal memory is off. */
+/**
+ * No profile write mid-wipe, while personal memory is off, or from a pass
+ * that read memory under an older generation.
+ */
 async function writeRefused(
 	ctx: MutationCtx,
-	profile: Doc<"emotional_profiles">
+	profile: Doc<"emotional_profiles">,
+	memoryGeneration: number | undefined
 ): Promise<boolean> {
 	return (
 		profile.dataWipeInProgress === true ||
-		!(await personalMemoryOn(ctx, profile._id))
+		!(await memoryUnchanged(ctx, profile._id, memoryGeneration))
 	);
 }
 
@@ -77,6 +86,7 @@ async function createVersionInternal(
 		calibration?: string;
 		trajectory?: string;
 		writerVersion: string;
+		memoryGeneration?: number;
 	}
 ): Promise<Id<"semantic_profiles"> | null> {
 	const profile = await ctx.db.get(
@@ -89,7 +99,7 @@ async function createVersionInternal(
 
 	// Privacy guard: a mid-wipe consolidation must not re-materialize derived
 	// PII after the wipe swept the rows, nor a pass write once memory is off.
-	if (await writeRefused(ctx, profile)) {
+	if (await writeRefused(ctx, profile, args.memoryGeneration)) {
 		return null;
 	}
 
@@ -128,6 +138,8 @@ async function createVersionInternal(
 export const updateTrajectory = internalMutation({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
+		/** The memory generation the light pass read under (memory/gate.ts). */
+		memoryGeneration: v.optional(v.number()),
 		trajectory: v.string(),
 		writerVersion: v.string(),
 	},
@@ -139,7 +151,7 @@ export const updateTrajectory = internalMutation({
 		if (!profile) {
 			throw new Error("Profile not found");
 		}
-		if (await writeRefused(ctx, profile)) {
+		if (await writeRefused(ctx, profile, args.memoryGeneration)) {
 			return null;
 		}
 
@@ -147,6 +159,7 @@ export const updateTrajectory = internalMutation({
 		if (!profile.currentSemanticProfileId) {
 			return await createVersionInternal(ctx, {
 				emotionalProfileId: args.emotionalProfileId,
+				memoryGeneration: args.memoryGeneration,
 				trajectory: args.trajectory,
 				writerVersion: args.writerVersion,
 			});
@@ -190,7 +203,8 @@ export async function writeCalibrationInternal(
 	if (!profile) {
 		throw new Error("Profile not found");
 	}
-	if (await writeRefused(ctx, profile)) {
+	// Statistical, not their words: no generation to check.
+	if (await writeRefused(ctx, profile, undefined)) {
 		return null;
 	}
 

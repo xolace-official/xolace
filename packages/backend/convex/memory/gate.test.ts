@@ -122,6 +122,30 @@ describe("personal memory on", () => {
 	});
 });
 
+describe("a memory profile from before memory was turned back on", () => {
+	it("is never served, even if the pointer reaches it again", async () => {
+		await writeProfile(user);
+		await user.root.run(async (ctx) => {
+			const prefs = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			if (!prefs) {
+				throw new Error("no preferences row");
+			}
+			await ctx.db.patch("preferences", prefs._id, {
+				personalMemoryResumedAt: Date.now() + 1,
+			});
+		});
+
+		const memory = await read(user);
+		expect(memory.profile).toBeNull();
+		expect(memory.profileVersion).toBeNull();
+	});
+});
+
 describe("personal memory off", () => {
 	it("gives every reader no words: no memory profile, no recall, no their words", async () => {
 		await writeProfile(user);

@@ -307,11 +307,17 @@ export async function updatePreferences(
 	if (args.personalMemoryEnabled !== undefined) {
 		patch.personalMemoryEnabled = args.personalMemoryEnabled;
 	}
-	if (
+	const memoryTurnedOn =
 		args.personalMemoryEnabled === true &&
-		preferences.personalMemoryEnabled === false
-	) {
+		preferences.personalMemoryEnabled === false;
+	if (memoryTurnedOn) {
 		patch.personalMemoryResumedAt = Date.now();
+	}
+	// Each turn starts a new memory generation: a write that read memory under
+	// an older one is dropped (memory/gate.ts, `memoryUnchanged`).
+	if (memoryTurnedOff || memoryTurnedOn) {
+		patch.personalMemoryGeneration =
+			(preferences.personalMemoryGeneration ?? 0) + 1;
 	}
 	if (args.dataRetentionPreference !== undefined) {
 		patch.dataRetentionPreference = args.dataRetentionPreference;

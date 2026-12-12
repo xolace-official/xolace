@@ -3082,6 +3082,10 @@ export default defineSchema({
 		// true). Off = new sessions embed metadata-only into episodic memory —
 		// no raw text, no mirror text. Converts disclosure into agency.
 		personalMemoryEnabled: v.optional(v.boolean()),
+		// Bumped on every turn of personal memory off or on (#1075; absent = 0).
+		// A memory write captures it when it reads and is dropped if it moved,
+		// so a pass that read before an off can't write back after an on.
+		personalMemoryGeneration: v.optional(v.number()),
 		// When personal memory was last turned back on after being off (#1075).
 		// Sessions from before it are remembered as metadata only: turning
 		// memory back on starts fresh, it doesn't restore the words it purged.

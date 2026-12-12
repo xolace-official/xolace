@@ -13,10 +13,13 @@ import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
 import {
 	memoryAccessValidator,
+	memorySetting,
 	openMemory,
 	personalMemoryOn,
 	recall as recallMemory,
 	recentMoments,
+	recitable,
+	settingUnchanged,
 } from "../memory/gate";
 import { recallLine, renderMemory, renderRecall } from "./memory";
 
@@ -192,6 +195,7 @@ export const recall = internalAction({
 		}
 		await ctx.runMutation(internal.talk.remember.storeRecall, {
 			matches,
+			memoryGeneration: target.access.generation,
 			sessionId,
 		});
 		return null;
@@ -199,17 +203,26 @@ export const recall = internalAction({
 	returns: v.null(),
 });
 
+/**
+ * Keep a recall's hits for the next turn, rechecked in this transaction: the
+ * recall is dropped if memory was turned off or on since it read (the
+ * generation it passes), and each hit must still be a live `recitable`
+ * session of this person.
+ */
 export const storeRecall = internalMutation({
 	args: {
 		matches: v.array(v.object({ key: v.string(), text: v.string() })),
+		/** The memory generation the recall read under (memory/gate.ts). */
+		memoryGeneration: v.optional(v.number()),
 		sessionId: v.id("sessions"),
 	},
-	handler: async (ctx, { sessionId, matches }) => {
+	handler: async (ctx, { sessionId, matches, memoryGeneration }) => {
 		const session = await ctx.db.get("sessions", sessionId);
 		if (!session?.talkRecall || session.state !== "initiated") {
 			return null;
 		}
-		if (!(await personalMemoryOn(ctx, session.emotionalProfileId))) {
+		const setting = await memorySetting(ctx, session.emotionalProfileId);
+		if (!settingUnchanged(setting, memoryGeneration)) {
 			return null;
 		}
 		const surfaced = new Set(session.talkRecall.surfaced);
@@ -224,6 +237,9 @@ export const storeRecall = internalMutation({
 			const past = pastId ? await ctx.db.get("sessions", pastId) : null;
 			const line =
 				past &&
+				past.emotionalProfileId === session.emotionalProfileId &&
+				past.kept !== false &&
+				recitable(setting, past) &&
 				recallLine(
 					{
 						createdAt: past.createdAt,

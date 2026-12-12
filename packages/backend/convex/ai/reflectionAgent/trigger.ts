@@ -89,8 +89,10 @@ export const onSessionComplete = internalAction({
 					extractTextFromResponse(response)
 				);
 				if (parsed) {
+					// Dropped if memory was turned off or on since it was read.
 					await ctx.runMutation(internal.semanticProfiles.updateTrajectory, {
 						emotionalProfileId: args.emotionalProfileId,
+						memoryGeneration: access.generation,
 						trajectory: parsed.trajectory,
 						writerVersion: REFLECTION_LIGHT_VERSION,
 					});

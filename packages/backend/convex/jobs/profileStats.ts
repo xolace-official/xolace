@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { rankReplace } from "../lib/aggregates";
-import { personalMemoryOn } from "../memory/gate";
+import { gateUnderstandings, memoryAccess } from "../memory/gate";
 import { attributeSession } from "../outreach/attribution";
 
 /**
@@ -58,10 +58,16 @@ export const updateAfterSession = internalMutation({
 			.order("desc")
 			.take(50);
 
+		// Their words only as the memory gate lets them be recited: none with
+		// personal memory off, none of a crisis session, none from before memory
+		// was last turned back on (#1075). How each session felt counts as is.
+		const access = await memoryAccess(ctx, args.emotionalProfileId, "insights");
+		const gated = await gateUnderstandings(ctx, access, recentMetadata);
+
 		const emotionCounts: Record<string, number> = {};
 		// Normalized word frequency: lowercase+trim key so "Stuck"/"stuck" merge.
 		const wordCounts = new Map<string, number>();
-		for (const m of recentMetadata) {
+		for (const m of gated) {
 			emotionCounts[m.primaryEmotion] =
 				(emotionCounts[m.primaryEmotion] ?? 0) + 1;
 			for (const raw of m.userLanguageTags) {
@@ -136,13 +142,10 @@ export const updateAfterSession = internalMutation({
 			}
 		}
 
-		// Their words, so none with personal memory off (#1075). Otherwise a run
-		// with nothing recurring keeps the last list rather than blanking it.
-		let keptWords: typeof profile.frequentWords;
-		if (await personalMemoryOn(ctx, args.emotionalProfileId)) {
-			keptWords =
-				frequentWords.length > 0 ? frequentWords : profile.frequentWords;
-		}
+		// Recomputed whole each run, never the last list kept: an older one may
+		// hold words the gate now screens out (a crisis session's, or words from
+		// before memory was turned back on).
+		const keptWords = frequentWords.length > 0 ? frequentWords : undefined;
 		await ctx.db.patch("emotional_profiles", args.emotionalProfileId, {
 			averageSessionDuration: newAvgDuration,
 			dominantEmotionTags:

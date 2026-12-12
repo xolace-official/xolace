@@ -106,7 +106,16 @@ export async function dispatchTool(
 	emotionalProfileId: Id<"emotional_profiles">,
 	name: string,
 	input: Record<string, unknown>,
-	{ runAt, insights }: { runAt: number; insights: boolean }
+	{
+		runAt,
+		insights,
+		memoryGeneration,
+	}: {
+		runAt: number;
+		insights: boolean;
+		/** The memory generation the pass read under (memory/gate.ts). */
+		memoryGeneration?: number;
+	}
 ): Promise<string> {
 	switch (name) {
 		case "get_emotion_timeline":
@@ -195,12 +204,13 @@ export async function dispatchTool(
 				{
 					emotionalProfileId,
 					...sections,
+					memoryGeneration,
 					writerVersion: REFLECTION_CONSOLIDATION_VERSION,
 				}
 			);
 			return newId
 				? "New profile version written."
-				: "Write skipped (a data wipe is in progress).";
+				: "Write skipped (a data wipe is in progress, or personal memory was turned off or on during this pass).";
 		}
 
 		default:
@@ -212,7 +222,8 @@ export async function dispatchTool(
 						emotionalProfileId,
 						name,
 						input,
-						runAt
+						runAt,
+						memoryGeneration
 					))) ||
 				`Unknown tool: ${name}`
 			);

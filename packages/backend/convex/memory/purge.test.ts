@@ -3,7 +3,8 @@
  * Personal memory off means off (#1075): turning it off purges what was kept,
  * leaves how sessions felt, and turning it back on starts fresh. Driven
  * through `preferences.update`, what the app calls, with episodes written by
- * real ingestion into an in-memory RAG fake.
+ * real ingestion into an in-memory RAG fake that, like @convex-dev/rag, keeps
+ * a replaced version's text until its key is deleted.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -22,7 +23,39 @@ import {
 import { openMemory, readUnderstandings, recall } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
-vi.mock("../rag", () => ragFake(store));
+vi.mock("../rag", () => {
+	const fake = ragFake(store);
+	// Every version of a key: the live one and the ones it replaced.
+	const dropKey = async (
+		_ctx: unknown,
+		args: { key: string; namespaceId: string }
+	) => {
+		const live = `${args.namespaceId}|${args.key}`;
+		for (const id of [...store.keys()]) {
+			if (id === live || id.startsWith(`${live}|replaced|`)) {
+				store.delete(id);
+			}
+		}
+	};
+	return {
+		...fake,
+		rag: {
+			...fake.rag,
+			add: async (ctx: unknown, args: Parameters<typeof fake.rag.add>[1]) => {
+				const live = store.get(`${args.namespace}|${args.key}`);
+				if (live) {
+					store.set(`${args.namespace}|${args.key}|replaced|${store.size}`, {
+						...live,
+						filterValues: [{ name: "status", value: "replaced" }],
+					});
+				}
+				return await fake.rag.add(ctx, args);
+			},
+			deleteByKey: dropKey,
+			deleteByKeyAsync: dropKey,
+		},
+	};
+});
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 let user: SeededUser;
@@ -111,6 +144,19 @@ describe("turning personal memory off", () => {
 		expect(stored()).not.toMatch(/Tobi|let down|That sounds heavy/);
 	});
 
+	it("keeps no earlier version of an episode, which still held their words", async () => {
+		const sessionId = await remembered("Tobi cancelled on me again", []);
+		// Re-embedded once already, as importance feedback does.
+		await user.root.action(internal.episodicMemory.ingestSession, {
+			sessionId,
+		});
+
+		await setMemory(false);
+
+		expect(stored()).toContain("emotion:");
+		expect(stored()).not.toMatch(/Tobi|That sounds heavy/);
+	});
+
 	it("refuses a memory profile write from a pass already running", async () => {
 		await setMemory(false);
 
@@ -183,6 +229,88 @@ describe("while personal memory is off", () => {
 });
 
 describe("turning personal memory back on", () => {
+	it("still reads the settings back, with when it was turned back on", async () => {
+		await setMemory(false);
+		await setMemory(true);
+
+		const prefs = await user.t.query(api.preferences.get, {});
+		expect(prefs.personalMemoryEnabled).toBe(true);
+		expect(prefs.personalMemoryResumedAt).toEqual(expect.any(Number));
+		expect(prefs.personalMemoryGeneration).toBe(2);
+		const context = await user.t.query(api.users.getFullContext, {});
+		expect(context.preferences?.personalMemoryResumedAt).toBe(
+			prefs.personalMemoryResumedAt
+		);
+	});
+
+	it("serves no memory profile from before, even before the purge has run", async () => {
+		await writeProfile();
+
+		// Off and straight back on: the purge's background steps haven't run.
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: true,
+		});
+
+		const memory = await user.root.run((ctx) =>
+			openMemory(ctx, user.profileId, "talk")
+		);
+		expect(memory.access.personalMemory).toBe(true);
+		expect(memory.profile).toBeNull();
+	});
+
+	it("brings back nothing a live talk knew before memory went off", async () => {
+		const talk = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkKey: "key",
+			talkMemory: "They keep coming back to Tobi.",
+			talkRecall: { lines: ["Tobi cancelled on them"], surfaced: [] },
+		});
+
+		await setMemory(false);
+		await setMemory(true);
+
+		const turn = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId: talk,
+			talkKey: "key",
+		});
+		expect(turn?.memory).not.toContain("Tobi");
+		expect(turn?.recall).toBe("");
+	});
+
+	it("carries no daily-quote reply from before into tomorrow's quote", async () => {
+		const quote = (reply: string, repliedAt: number) =>
+			user.root.run((ctx) =>
+				ctx.db.insert("daily_quotes", {
+					createdAt: repliedAt,
+					date: new Date(repliedAt).toISOString().slice(0, 10),
+					emotionalProfileId: user.profileId,
+					isPremium: false,
+					repliedAt,
+					reply,
+					text: "Small steps still count.",
+					type: "session",
+				})
+			);
+		await setMemory(false);
+		// Back on without settling, so the clock stays where the reply was.
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: true,
+		});
+		await quote("Tobi let me down again", Date.now() - 1000);
+		vi.advanceTimersByTime(1000);
+		await quote("Felt lighter today", Date.now());
+
+		const replies = await user.root.query(
+			internal.ai.quotesDistiller.loadRecentReplies,
+			{ emotionalProfileId: user.profileId, referenceDate: Date.now() }
+		);
+		expect(replies.map((r) => r.text)).toEqual(["Felt lighter today"]);
+	});
+
 	it("recites nothing from before: their words and mirrors stay behind", async () => {
 		// Words written straight to the row, as a write already running when
 		// memory went off might have left them.

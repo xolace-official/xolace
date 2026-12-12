@@ -8,7 +8,7 @@ import {
 	internalAction,
 	internalQuery,
 } from "../_generated/server";
-import { personalMemoryOn } from "../memory/gate";
+import { memorySetting } from "../memory/gate";
 import {
 	buildQuotePrompt,
 	type QuoteReply,
@@ -125,8 +125,10 @@ export const loadRecentReplies = internalQuery({
 	},
 	handler: async (ctx, args) => {
 		// A reply carried to tomorrow's quote is a word kept between days: with
-		// personal memory off the memory gate keeps none (#1075).
-		if (!(await personalMemoryOn(ctx, args.emotionalProfileId))) {
+		// personal memory off the memory gate keeps none (#1075), and turning it
+		// back on starts fresh, so no reply from before that (`since`).
+		const setting = await memorySetting(ctx, args.emotionalProfileId);
+		if (!setting.personalMemory) {
 			return [];
 		}
 		const cutoffMs =
@@ -146,7 +148,12 @@ export const loadRecentReplies = internalQuery({
 			.take(20);
 
 		const candidates: QuoteReply[] = rows
-			.filter((r) => r.reply !== undefined && r.repliedAt !== undefined)
+			.filter(
+				(r) =>
+					r.reply !== undefined &&
+					r.repliedAt !== undefined &&
+					r.repliedAt >= setting.since
+			)
 			.map((r) => ({
 				// An unavailable check is not a clean one — treat it like a flag so
 				// unmoderated text never reaches the prompt.

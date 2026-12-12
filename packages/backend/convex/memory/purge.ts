@@ -27,12 +27,39 @@ import { ingestEpisode } from "../episodicMemory";
 
 const PAGE = 100;
 const REBUILD_PAGE = 25;
+// Live talks hold a copy of what memory knew; a person has one or two at most,
+// among their other sessions still in progress.
+const LIVE_SESSIONS = 50;
 
-/** Purge what personal memory kept, in background steps, once it is turned off. */
+/**
+ * Purge what personal memory kept once it is turned off. What a reader would
+ * otherwise still find if memory were turned back on before the background
+ * steps run goes in the same transaction as the off: the memory profile
+ * pointer, the words teaser, and live talks' copies of what memory knew.
+ */
 export async function purgeMemoryOff(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
 ): Promise<void> {
+	await ctx.db.patch("emotional_profiles", emotionalProfileId, {
+		currentSemanticProfileId: undefined,
+		frequentWords: undefined,
+	});
+	const liveTalks = await ctx.db
+		.query("sessions")
+		.withIndex("by_profile_state", (q) =>
+			q.eq("emotionalProfileId", emotionalProfileId).eq("state", "initiated")
+		)
+		.order("desc")
+		.take(LIVE_SESSIONS);
+	for (const talk of liveTalks) {
+		if (talk.talkMemory !== undefined || talk.talkRecall !== undefined) {
+			await ctx.db.patch("sessions", talk._id, {
+				talkMemory: undefined,
+				talkRecall: undefined,
+			});
+		}
+	}
 	const steps = [
 		internal.memory.purge.dropDerivedMemory,
 		internal.memory.purge.stripUnderstandingWords,
@@ -156,7 +183,9 @@ export const sessionPage = internalQuery({
 
 /**
  * Re-embed every episode of a user. Ingestion decides what each holds, so
- * after memory is turned off this leaves only how each session felt.
+ * after memory is turned off this leaves only how each session felt. Every
+ * earlier version of each episode goes first: the store keeps a replaced
+ * version's text, so replacing alone would keep their words.
  */
 export const rebuildEpisodes = internalAction({
 	args: {
@@ -169,7 +198,7 @@ export const rebuildEpisodes = internalAction({
 			emotionalProfileId,
 		});
 		for (const sessionId of page.ids) {
-			await ingestEpisode(ctx, sessionId);
+			await ingestEpisode(ctx, sessionId, { replacePrior: true });
 		}
 		if (!page.isDone) {
 			await ctx.scheduler.runAfter(0, internal.memory.purge.rebuildEpisodes, {

@@ -64,6 +64,12 @@ export type MemoryReader = Infer<typeof memoryReaderValidator>;
 
 /** What the gate decided for one reader of one user. Pass it to `recall`. */
 export const memoryAccessValidator = v.object({
+	/**
+	 * The memory generation this was read under (`personalMemoryGeneration`).
+	 * A write built from what was read passes it on and is dropped if memory
+	 * was turned off or on since (`memoryUnchanged`).
+	 */
+	generation: v.number(),
 	personalMemory: v.boolean(),
 	profileId: v.id("emotional_profiles"),
 	reader: memoryReaderValidator,
@@ -90,19 +96,58 @@ export const keepsPersonalMemory = (
 	preferences: Pick<Doc<"preferences">, "personalMemoryEnabled"> | null
 ) => preferences?.personalMemoryEnabled !== false;
 
-/** The personal memory setting, and when it was last turned back on. */
-async function memorySetting(
+/** The personal memory setting as the gate reads it. */
+export type MemorySetting = Pick<
+	MemoryAccess,
+	"generation" | "personalMemory" | "since"
+>;
+
+/** The personal memory setting, when it was last turned back on, and its generation. */
+export async function memorySetting(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
-) {
+): Promise<MemorySetting> {
 	const preferences = await ctx.db
 		.query("preferences")
 		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
 		.unique();
 	return {
+		generation: preferences?.personalMemoryGeneration ?? 0,
 		personalMemory: keepsPersonalMemory(preferences),
 		since: preferences?.personalMemoryResumedAt ?? 0,
 	};
+}
+
+/**
+ * Whether a memory write may land under this setting: personal memory is on
+ * and, when the writer passes the generation it read under, it hasn't been
+ * turned off or on since. A write that read before an off would otherwise
+ * put back, after an on, words the purge took out. Writers drop a refused
+ * write quietly.
+ */
+export const settingUnchanged = (
+	setting: MemorySetting,
+	generation: number | undefined
+) =>
+	setting.personalMemory &&
+	(generation === undefined || setting.generation === generation);
+
+/** `settingUnchanged`, read in the writer's own transaction. */
+export async function memoryUnchanged(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	generation: number | undefined
+): Promise<boolean> {
+	return settingUnchanged(await memorySetting(ctx, profileId), generation);
+}
+
+/** The gate's decision for one reader of one user, without the memory profile. */
+export async function memoryAccess(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	reader: MemoryReader
+): Promise<MemoryAccess> {
+	return { ...(await memorySetting(ctx, profileId)), profileId, reader };
 }
 
 /** The personal memory setting: on unless the user turned it off. */
@@ -132,15 +177,18 @@ export async function openMemory(
 	profileId: Id<"emotional_profiles">,
 	reader: MemoryReader
 ): Promise<TurnMemory> {
-	const { personalMemory, since } = await memorySetting(ctx, profileId);
-	const access = { personalMemory, profileId, reader, since };
-	if (!personalMemory) {
+	const access = await memoryAccess(ctx, profileId, reader);
+	if (!access.personalMemory) {
 		return { access, profile: null, profileVersion: null };
 	}
 	const row = await ctx.db.get("emotional_profiles", profileId);
-	const doc = row?.currentSemanticProfileId
+	const current = row?.currentSemanticProfileId
 		? await ctx.db.get("semantic_profiles", row.currentSemanticProfileId)
 		: null;
+	// A version minted before memory was last turned back on was built from
+	// what the purge took out: turning memory off drops the pointer, so only a
+	// revert could reach one, and the gate still refuses it.
+	const doc = current && current.createdAt >= access.since ? current : null;
 	return {
 		access,
 		profile: doc ? renderSemanticProfile(doc) : null,
@@ -157,6 +205,17 @@ export const readForTurn = internalQuery({
 	handler: async (ctx, args) =>
 		await openMemory(ctx, args.profileId, args.reader),
 	returns: turnMemoryValidator,
+});
+
+/** The personal memory setting, for actions: `memorySetting` behind one query. */
+export const readSetting = internalQuery({
+	args: { profileId: v.id("emotional_profiles") },
+	handler: async (ctx, args) => await memorySetting(ctx, args.profileId),
+	returns: v.object({
+		generation: v.number(),
+		personalMemory: v.boolean(),
+		since: v.number(),
+	}),
 });
 
 /** The entry type of an Understanding whose session is gone: the default reflection. */

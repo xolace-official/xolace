@@ -98,7 +98,9 @@ export async function dispatchInsightTool(
 	emotionalProfileId: Id<"emotional_profiles">,
 	name: string,
 	input: Record<string, unknown>,
-	runAt: number
+	runAt: number,
+	/** The memory generation the run read under (memory/gate.ts). */
+	memoryGeneration?: number
 ): Promise<string | null> {
 	switch (name) {
 		case "get_domain_steadiness": {
@@ -141,6 +143,7 @@ export async function dispatchInsightTool(
 				domains: draft.domains,
 				emotionalProfileId,
 				kind: draft.kind as InsightKind,
+				memoryGeneration,
 				runAt,
 				text: draft.text,
 			});

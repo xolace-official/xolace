@@ -191,7 +191,8 @@ export const runConsolidation = internalAction({
 						args.emotionalProfileId,
 						block.name,
 						block.input as Record<string, unknown>,
-						{ insights, runAt }
+						// The write is dropped if memory turned off or on since this read.
+						{ insights, memoryGeneration: access.generation, runAt }
 					);
 					toolResults.push({
 						content: result,

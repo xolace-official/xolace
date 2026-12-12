@@ -60,6 +60,8 @@ interface EpisodicSource {
 	// Learned salience weight (Loop #3), mirrored into the RAG vector's
 	// native importance so re-ingestion preserves it instead of resetting to 1.
 	importance: number;
+	// The memory generation this was decided under (memory/gate.ts).
+	memoryGeneration: number;
 	metadataLine: string;
 	metadataOnly: boolean;
 	mirrorText: string | null;
@@ -143,6 +145,7 @@ export const getSessionForEpisodic = internalQuery({
 			emotionalProfileId: session.emotionalProfileId,
 			granularLabel: metadata.granularLabel ?? null,
 			importance: metadata.episodicImportance ?? DEFAULT_IMPORTANCE,
+			memoryGeneration: preferences?.personalMemoryGeneration ?? 0,
 			metadataLine,
 			metadataOnly,
 			mirrorText: session.mirrorText ?? null,
@@ -165,31 +168,80 @@ export const ingestSession = internalAction({
 	},
 });
 
+// One embed, then at most one redo under a setting that changed meanwhile.
+const MAX_INGEST_TRIES = 3;
+
 /**
  * Embed one session as an episode, or nothing when it isn't one: what it
  * holds follows personal memory and the crisis rules (`getSessionForEpisodic`).
  * A helper, so a purge can rebuild many episodes in one action.
+ *
+ * `replacePrior` deletes every earlier version of the episode first: the
+ * store keeps a replaced version's text, so the memory-off rebuild needs it.
+ * An embed that holds their words and finds memory turned off or on while it
+ * ran (a new generation) is redone that way, since the purge's rebuild may
+ * already have passed this episode and the late add put the words back.
  */
 export async function ingestEpisode(
 	ctx: ActionCtx,
+	sessionId: Id<"sessions">,
+	opts: { replacePrior?: boolean } = {}
+): Promise<void> {
+	let replacePrior = opts.replacePrior === true;
+	for (let i = 0; i < MAX_INGEST_TRIES; i++) {
+		const source = await ctx.runQuery(
+			internal.episodicMemory.getSessionForEpisodic,
+			{ sessionId }
+		);
+		if (!source) {
+			// We don't know the owner namespace from a deleted session; the
+			// retention/wipe jobs handle that path with the profile id in hand.
+			// This purge covers the burned/unclassified cases.
+			return;
+		}
+		if (!(source.metadataOnly || source.rawInput || source.mirrorText)) {
+			return;
+		}
+		if (replacePrior) {
+			await deleteEpisodeVersions(ctx, source.emotionalProfileId, sessionId);
+		}
+		await addEpisode(ctx, sessionId, source);
+		if (source.metadataOnly) {
+			return;
+		}
+		const setting = await ctx.runQuery(internal.memory.gate.readSetting, {
+			profileId: source.emotionalProfileId,
+		});
+		if (setting.generation === source.memoryGeneration) {
+			return;
+		}
+		replacePrior = true;
+	}
+}
+
+/** Delete every version of one episode, replaced ones and their text included. */
+async function deleteEpisodeVersions(
+	ctx: ActionCtx,
+	emotionalProfileId: Id<"emotional_profiles">,
 	sessionId: Id<"sessions">
 ): Promise<void> {
-	const source = await ctx.runQuery(
-		internal.episodicMemory.getSessionForEpisodic,
-		{ sessionId }
-	);
-
-	if (!source) {
-		// We don't know the owner namespace from a deleted session; the
-		// retention/wipe jobs handle that path with the profile id in hand.
-		// This purge covers the burned/unclassified cases.
-		return;
+	const namespace = await rag.getNamespace(ctx, {
+		namespace: emotionalProfileId,
+	});
+	if (namespace) {
+		await rag.deleteByKey(ctx, {
+			key: sessionId,
+			namespaceId: namespace.namespaceId,
+		});
 	}
+}
 
-	if (!(source.metadataOnly || source.rawInput || source.mirrorText)) {
-		return;
-	}
-
+/** Embed one episode's composite under its session id. */
+async function addEpisode(
+	ctx: ActionCtx,
+	sessionId: Id<"sessions">,
+	source: EpisodicSource
+): Promise<void> {
 	const entry = await rag.add(ctx, {
 		// All three declared filters are required on every add (see rag.ts).
 		// status is inert here — personal memory search never filters on it.
