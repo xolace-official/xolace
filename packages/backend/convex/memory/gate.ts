@@ -348,10 +348,7 @@ async function builtProfile(
 	const cited = async (id: Id<"memory_items">) => {
 		if (!evidence.has(id)) {
 			const item = await ctx.db.get("memory_items", id);
-			evidence.set(
-				id,
-				item && (await citable(ctx, access, item, now)) ? item : null
-			);
+			evidence.set(id, item && (await citable(ctx, access, item, now)));
 		}
 		return evidence.get(id) ?? null;
 	};
@@ -413,13 +410,16 @@ export async function fallbackCut(
 	return forget !== null || entry !== null;
 }
 
-/** Whether a memory profile line may rest on this item for a reader. */
+/** The item a memory profile line may rest on for a reader, as held, or null. */
 const citable = async (
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	item: Doc<"memory_items">,
 	now: number
-) => mayCite(item) && (await itemInReach(ctx, access, item, now));
+) => {
+	const held = await heldItem(ctx, access, item, now);
+	return held && mayCite(held) ? held : null;
+};
 
 /** Signature insights read at most, newest run first. */
 const SIGNATURE_INSIGHTS = 6;
@@ -586,8 +586,9 @@ export async function upcomingEvents(
 	const near: UpcomingEvent[] = [];
 	for (const item of events) {
 		const occurrence = item.event && nearestOccurrence(item.event, today);
-		if (occurrence && (await itemInReach(ctx, access, item, now))) {
-			near.push({ item: asRemembered(item), near: occurrence });
+		const held = occurrence && (await heldItem(ctx, access, item, now));
+		if (occurrence && held) {
+			near.push({ item: asRemembered(held), near: occurrence });
 		}
 	}
 	return near
@@ -657,13 +658,13 @@ export async function momentsNow(
 		"anticipated_moment",
 		MOMENTS_READ
 	)) {
-		if (
+		const held =
 			item.moment &&
 			isMomentNow(item.moment, today) &&
 			momentFresh(item.moment, item.seenOn, today) &&
-			(await itemInReach(ctx, access, item, now))
-		) {
-			around.push(asRemembered(item));
+			(await heldItem(ctx, access, item, now));
+		if (held) {
+			around.push(asRemembered(held));
 		}
 	}
 	if (!around.length) {
@@ -671,8 +672,9 @@ export async function momentsNow(
 	}
 	const tools: RememberedItem[] = [];
 	for (const tool of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
-		if (await itemInReach(ctx, access, tool, now)) {
-			tools.push(asRemembered(tool));
+		const held = await heldItem(ctx, access, tool, now);
+		if (held) {
+			tools.push(asRemembered(held));
 		}
 	}
 	return around
@@ -942,10 +944,29 @@ export type RememberedItem = Pick<
 };
 
 /**
- * Whether a reader may see a memory item: memory still keeps it
- * (`itemKept`), it is the newest version, and it is not declined or expired.
+ * A memory item as a reader may hold it, or null: memory still keeps it
+ * (`keptItem`, which takes its words where they stay private), it is the
+ * newest version, and it is not declined or expired.
  * A recurrence seen on fewer than three days is no anticipated moment yet
  * (#1087): kept, so its sightings add up, but no reader holds it.
+ */
+async function heldItem(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
+	item: Doc<"memory_items">,
+	now: number
+): Promise<Doc<"memory_items"> | null> {
+	return item.latest &&
+		item.status !== "declined" &&
+		!(item.expiresAt !== undefined && item.expiresAt <= now) &&
+		!awaitsSightings(item)
+		? keptItem(ctx, access, item)
+		: null;
+}
+
+/**
+ * Whether a reader may see a memory item (`heldItem`). A reader that says
+ * the item, its quote or whether it was told reads `heldItem`'s copy.
  */
 export async function itemInReach(
 	ctx: QueryCtx,
@@ -953,47 +974,53 @@ export async function itemInReach(
 	item: Doc<"memory_items">,
 	now: number
 ): Promise<boolean> {
-	return (
-		item.latest &&
-		item.status !== "declined" &&
-		!(item.expiresAt !== undefined && item.expiresAt <= now) &&
-		!awaitsSightings(item) &&
-		(await itemKept(ctx, access, item))
-	);
+	return (await heldItem(ctx, access, item, now)) !== null;
 }
 
 /**
- * Whether memory keeps a memory item at all, whatever version or status:
+ * A memory item as memory keeps it, whatever version or status, or null:
  * memory on, theirs, not forgotten (#1080), kept since memory was last
  * turned back on, and the session it rests on (if any) still theirs, kept
- * and not a crisis. An elevated Talk's items are people and upcoming events
- * only, so they stay.
- * `itemInReach` adds what a reader holds; only the admin reader
+ * and not a crisis. A Talk at elevated keeps its words private, so of its
+ * items only people and upcoming events stay, and without their quote: a
+ * reopened Talk may have taught more, in their words, under an earlier,
+ * lower verdict.
+ * `heldItem` adds what a reader holds; only the admin reader
  * (`adminMemory`) sees past that, to older versions and declined items.
  */
-async function itemKept(
+async function keptItem(
 	ctx: QueryCtx,
 	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
 	item: Doc<"memory_items">
-): Promise<boolean> {
+): Promise<Doc<"memory_items"> | null> {
 	if (
 		!access.personalMemory ||
 		item.emotionalProfileId !== access.profileId ||
 		item.forgetId !== undefined ||
 		item.createdAt < access.since
 	) {
-		return false;
+		return null;
 	}
 	if (item.sessionId === undefined) {
-		return true;
+		return item;
 	}
 	const session = await ctx.db.get("sessions", item.sessionId);
-	return (
-		session !== null &&
-		session.emotionalProfileId === access.profileId &&
-		session.kept !== false &&
-		session.safeguardLevel !== "crisis"
-	);
+	if (
+		!(
+			session &&
+			session.emotionalProfileId === access.profileId &&
+			session.kept !== false
+		) ||
+		session.safeguardLevel === "crisis"
+	) {
+		return null;
+	}
+	if (!isCrisisSession(session)) {
+		return item;
+	}
+	return item.type === "person" || item.type === "upcoming_event"
+		? { ...item, quote: undefined }
+		: null;
 }
 
 const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
@@ -1024,9 +1051,7 @@ export async function reachableItem(
 	id: Id<"memory_items">
 ): Promise<Doc<"memory_items"> | null> {
 	const item = await ctx.db.get("memory_items", id);
-	return item && (await itemInReach(ctx, access, item, Date.now()))
-		? item
-		: null;
+	return item && heldItem(ctx, access, item, Date.now());
 }
 
 /**
@@ -1051,8 +1076,9 @@ export async function rememberedItems(
 		.take(read);
 	const seen: RememberedItem[] = [];
 	for (const item of latest) {
-		if (await itemInReach(ctx, access, item, now)) {
-			seen.push(asRemembered(item));
+		const held = await heldItem(ctx, access, item, now);
+		if (held) {
+			seen.push(asRemembered(held));
 		}
 	}
 	return seen;
@@ -1082,8 +1108,9 @@ export async function rememberedItemsPage(
 		.paginate(paginationOpts);
 	const page: RememberedItem[] = [];
 	for (const item of read.page) {
-		if (await itemInReach(ctx, access, item, now)) {
-			page.push(asRemembered(item));
+		const held = await heldItem(ctx, access, item, now);
+		if (held) {
+			page.push(asRemembered(held));
 		}
 	}
 	return { ...read, page };
@@ -1464,11 +1491,9 @@ export const screenItems = internalQuery({
 			const id = key.startsWith(ITEM_KEY_PREFIX)
 				? ctx.db.normalizeId("memory_items", key.slice(ITEM_KEY_PREFIX.length))
 				: null;
-			const item = id ? await ctx.db.get("memory_items", id) : null;
-			if (
-				item?.sessionId !== undefined &&
-				(await itemInReach(ctx, access, item, now))
-			) {
+			const row = id ? await ctx.db.get("memory_items", id) : null;
+			const item = row && (await heldItem(ctx, access, row, now));
+			if (item?.sessionId !== undefined) {
 				seen.push({
 					key,
 					sessionId: item.sessionId,
@@ -1641,16 +1666,16 @@ async function correctedSince(
 		const chainId = item.chainId ?? item._id;
 		// A chain only grows, and a purge takes its newest rows: the last
 		// row left is the latest version.
-		const newest = await ctx.db
+		const last = await ctx.db
 			.query("memory_items")
 			.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
 			.order("desc")
 			.first();
+		const newest = last && (await heldItem(ctx, access, last, now));
 		if (
-			newest?.latest &&
+			newest &&
 			newest.version > item.version &&
-			setsRight({ ...newest, told: isTold(newest) }) &&
-			(await itemInReach(ctx, access, newest, now))
+			setsRight({ ...newest, told: isTold(newest) })
 		) {
 			corrected.add(newest.text);
 		}
@@ -1706,7 +1731,7 @@ export const screenRecall = internalQuery({
 // THE ADMIN READER (#1085): the one named exception to what a reader
 // holds. Staff debugging a bad recall report see what memory keeps for one
 // user, older versions and declined items included, each marked whether a
-// reader holds it. Never past `itemKept`: nothing forgotten (inside its undo
+// reader holds it. Never past `keptItem`: nothing forgotten (inside its undo
 // window too), nothing resting on a crisis session, nothing with personal
 // memory off. Only `admin/memoryView.ts` calls it, audited.
 // =============================================================
@@ -1742,7 +1767,7 @@ export type AdminMemory = {
 
 /**
  * Everything memory keeps for one user, for the admin memory view: every
- * kept item (`itemKept`) with whether readers hold it (`itemInReach`); the
+ * kept item (`keptItem`) with whether readers hold it (`itemInReach`); the
  * memory profile's lines whose cited items are all kept, with whether
  * readers see each (`citable`); emotional signatures citing sessions in reach.
  * Refuses any reader but `admin`.
@@ -1770,8 +1795,12 @@ export async function adminMemory(
 		.take(ADMIN_ITEMS);
 	const items: AdminItem[] = [];
 	for (const item of rows) {
-		if (await itemKept(ctx, access, item)) {
-			items.push({ inReach: await itemInReach(ctx, access, item, now), item });
+		const kept = await keptItem(ctx, access, item);
+		if (kept) {
+			items.push({
+				inReach: await itemInReach(ctx, access, item, now),
+				item: kept,
+			});
 		}
 	}
 	const row = await memoryProfileRow(ctx, access.profileId);
@@ -1828,8 +1857,8 @@ async function keptLines(
 			const item = await ctx.db.get("memory_items", id);
 			judged.set(
 				id,
-				item && (await itemKept(ctx, access, item))
-					? { citable: await citable(ctx, access, item, now) }
+				item && (await keptItem(ctx, access, item))
+					? { citable: (await citable(ctx, access, item, now)) !== null }
 					: null
 			);
 		}

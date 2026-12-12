@@ -217,7 +217,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   show it as any guess under What weighs on you.
 - Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
   reader and `adminMemory`, the one named exception to what a reader holds. It shows
-  every version and declined items (`itemKept`), each marked whether readers hold it
+  every version and declined items (`keptItem`, a Talk at elevated's people and events
+  without their quote), each marked whether readers hold it
   (`itemInReach`), never what memory doesn't keep. `adminMemory` refuses any other
   reader; every look writes a `memory_viewed` audit row.
 - Memory backfill (`memory/backfill.ts`, #1086): gives sessions from before memory

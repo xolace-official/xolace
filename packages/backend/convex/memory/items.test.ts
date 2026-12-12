@@ -356,6 +356,23 @@ describe("what a session may teach", () => {
 		expect(items[0]?.told).toBe(false);
 	});
 
+	it("keeps only people, without their words, once a Talk is judged elevated", async () => {
+		replyWith([WALK, AMA]);
+		const talk = await finished(VENT, { entryType: "talk" });
+		await extract(talk);
+		expect((await remembered()).length).toBe(2);
+
+		// Reopened, and its remade mirror's verdict is higher.
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", talk, { safeguardLevel: "elevated" })
+		);
+
+		const items = await remembered();
+		expect(items.map((i) => i.text)).toEqual(["Their sister is Ama."]);
+		expect(items[0]?.quote).toBeUndefined();
+		expect(items[0]?.told).toBe(false);
+	});
+
 	it("keeps all of an elevated reflection, with their words", async () => {
 		replyWith([WALK, AMA]);
 		await extract(await finished(VENT, { safeguardLevel: "elevated" }));

@@ -269,6 +269,21 @@ describe("an upcoming event (#1084)", () => {
 		]);
 	});
 
+	it("stays, without their words, once its Talk is judged elevated", async () => {
+		replyWith([INTERVIEW]);
+		const talk = await told(VENT, { entryType: "talk" });
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", talk, { safeguardLevel: "elevated" })
+		);
+
+		const [event] = await remembered();
+		expect(event).toMatchObject({ type: "upcoming_event" });
+		expect(event?.quote).toBeUndefined();
+		// Its check-in still goes, not stood down as `memory_gone`.
+		await sweepAt(THURSDAY_9AM);
+		expect(pushes).toHaveLength(1);
+	});
+
 	it("dates a reopened Talk's new words from the day they were said", async () => {
 		vi.setSystemTime(MONDAY - 7 * DAY);
 		const sessionId = await seedSession(user.root, user.profileId, {
