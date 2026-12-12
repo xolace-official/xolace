@@ -368,6 +368,103 @@ const VARIETY_POOL = 10;
 // ponytail: a long talk's exclusions crowd out fresh hits past 50.
 const MAX_FETCH = 50;
 
+/** How many of a user's items a reader may hold at once. */
+const REMEMBERED_ITEMS = 100;
+
+/** A memory item as a reader may see it (#1078). */
+export type RememberedItem = Pick<
+	Doc<"memory_items">,
+	| "importance"
+	| "origin"
+	| "quote"
+	| "sessionId"
+	| "sightings"
+	| "status"
+	| "text"
+	| "type"
+	| "version"
+> & {
+	id: Id<"memory_items">;
+	/**
+	 * They said it themselves, or confirmed it: a reader may say "you told
+	 * me". An inferred item may steer, never be voiced as theirs.
+	 */
+	told: boolean;
+};
+
+/**
+ * Whether a reader may see a memory item: memory on, its newest version, not
+ * declined or expired, kept since memory was last turned back on, and the
+ * session it rests on (if any) still theirs, kept and not a crisis. An
+ * elevated Talk's items are people only, so they stay in reach.
+ */
+async function itemInReach(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
+	item: Doc<"memory_items">,
+	now: number
+): Promise<boolean> {
+	if (
+		!access.personalMemory ||
+		item.emotionalProfileId !== access.profileId ||
+		!item.latest ||
+		item.status === "declined" ||
+		(item.expiresAt !== undefined && item.expiresAt <= now) ||
+		item.createdAt < access.since
+	) {
+		return false;
+	}
+	if (item.sessionId === undefined) {
+		return true;
+	}
+	const session = await ctx.db.get("sessions", item.sessionId);
+	return (
+		session !== null &&
+		session.emotionalProfileId === access.profileId &&
+		session.kept !== false &&
+		session.safeguardLevel !== "crisis"
+	);
+}
+
+const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
+	id: item._id,
+	importance: item.importance,
+	origin: item.origin,
+	quote: item.quote,
+	sessionId: item.sessionId,
+	sightings: item.sightings,
+	status: item.status,
+	text: item.text,
+	told: item.origin === "stated" || item.status === "confirmed",
+	type: item.type,
+	version: item.version,
+});
+
+/** The memory items a reader may see, newest first. Empty with memory off. */
+export async function rememberedItems(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<RememberedItem[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const now = Date.now();
+	const latest = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
+		)
+		.order("desc")
+		.take(REMEMBERED_ITEMS);
+	const seen: RememberedItem[] = [];
+	for (const item of latest) {
+		if (await itemInReach(ctx, access, item, now)) {
+			seen.push(asRemembered(item));
+		}
+	}
+	return seen;
+}
+
 /**
  * Read for a turn, action side: the episodes that match `query`, best first.
  * Empty with personal memory off. Never a crisis session, a session that is

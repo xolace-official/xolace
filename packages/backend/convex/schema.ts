@@ -56,6 +56,12 @@ import {
 } from "./lib/voices";
 import { memoryCostFeatureValidator } from "./memory/costPrices";
 import {
+	memoryItemOriginValidator,
+	memoryItemSourceValidator,
+	memoryItemStatusValidator,
+	memoryItemTypeValidator,
+} from "./memory/itemValidators";
+import {
 	channelErrorKindValidator,
 	channelPlanValidator,
 	deliveryStatusValidator,
@@ -2440,6 +2446,73 @@ export default defineSchema({
 		"model",
 		"shard",
 	]),
+
+	// The do-not-record list (#1078, ADR 0012): what a user asked Xolace to
+	// forget, in their own words, so extraction never learns it again. Read
+	// by extraction here; written by forget (#1080, #1081). Personal data:
+	// purged by the data wipe and account deletion, kept when memory is
+	// turned off.
+	memory_do_not_record: defineTable({
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		text: v.string(),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Sessions memory items were extracted from (#1078): once per session,
+	// and for a Talk, how far (`throughSeq`, its last `talk_turns.seq`), so a
+	// reopened Talk is read from its new turns only.
+	memory_item_extractions: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		extractedAt: v.number(),
+		sessionId: v.id("sessions"),
+		throughSeq: v.optional(v.number()),
+	})
+		.index("by_sessionId", ["sessionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Sessions waiting for memory item extraction (#1078), one row each,
+	// claimed per user by the memory Batch Worker (memory/items.ts).
+	memory_item_queue: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		sessionId: v.id("sessions"),
+	})
+		.index("by_sessionId", ["sessionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Memory items (#1078, ADR 0013): one sentence each about the user, with
+	// the words it rests on, read only through the memory gate. A version
+	// chain: a change is a new row (`version` + 1, same `chainId`) and only
+	// the newest is `latest`; recall reads only the latest. Each latest item
+	// is embedded beside the episodes, under `item:<id>` (memory/items.ts).
+	// Purged with the session it rests on (lib/sessionCascade.ts), by turning
+	// personal memory off, the data wipe and account deletion.
+	memory_items: defineTable({
+		// The first version of the chain; absent on that first version.
+		chainId: v.optional(v.id("memory_items")),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// Out of every reader from then; upcoming events set it (#1084).
+		expiresAt: v.optional(v.number()),
+		// 0 to 1: how much it matters to who they are.
+		importance: v.number(),
+		lastSeenAt: v.number(),
+		latest: v.boolean(),
+		origin: memoryItemOriginValidator,
+		// Their own words it rests on, when they said it.
+		quote: v.optional(v.string()),
+		// The session whose words it rests on, when it came from one.
+		sessionId: v.optional(v.id("sessions")),
+		// How many sessions it was seen in.
+		sightings: v.number(),
+		source: memoryItemSourceValidator,
+		status: memoryItemStatusValidator,
+		text: v.string(),
+		type: memoryItemTypeValidator,
+		version: v.number(),
+	})
+		.index("by_emotionalProfileId_and_latest", ["emotionalProfileId", "latest"])
+		.index("by_sessionId", ["sessionId"])
+		.index("by_chainId", ["chainId"]),
 
 	// What a user chose on a monthly event's prompt (redesign "Coming back",
 	// B2). No row = still waiting. One row per (profile, event), written once:

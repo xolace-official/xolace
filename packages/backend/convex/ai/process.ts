@@ -490,6 +490,14 @@ export const generateMirror = internalAction({
 				{ sessionId: args.sessionId }
 			);
 
+			// Queue memory item extraction (#1078): batched per user and
+			// debounced by the memory Batch Worker, run on the low-priority
+			// memory pool, so the mirror and the episode never wait on it.
+			// It skips crisis sessions and memory off itself.
+			await ctx.scheduler.runAfter(0, internal.memory.items.enqueueExtraction, {
+				sessionId: args.sessionId,
+			});
+
 			// Create escalation event if needed
 			if (plan.isEscalation && safeguard.triggerType) {
 				await ctx.runMutation(internal.escalation.events.create, {

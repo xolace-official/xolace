@@ -1,0 +1,384 @@
+// @vitest-environment edge-runtime
+/**
+ * Memory items (#1078) through the memory module: a finished session is
+ * queued, gathered per user by the Batch Worker, extracted on the memory pool
+ * by a model whose reply each test sets, and read back through the gate. The
+ * model is the only stand-in; the policy, the store and the ledger are real.
+ */
+import batchWorkerTest from "@convex-dev/batch-worker/test";
+import workpoolTest from "@convex-dev/workpool/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import { seedMetadata, seedSession } from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	aggregatesMock,
+	type FakeRagEntry,
+	posthogMock,
+	ragFake,
+	revenuecatMock,
+} from "../test/mocks.helpers";
+import { memoryCostFor } from "./costLedger";
+import { openMemory, rememberedItems } from "./gate";
+
+const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
+vi.mock("../rag", () => ragFake(store));
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../posthog", () => posthogMock());
+vi.mock("../revenuecat", () => revenuecatMock(false));
+
+/** What the model "returns", and every prompt it was sent. */
+const model = vi.hoisted(() => ({
+	calls: [] as { system: string; user: string }[],
+	reply: '{"items":[]}' as string | Error,
+}));
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: async (args: {
+				system: string;
+				messages: { content: string }[];
+			}) => {
+				model.calls.push({
+					system: args.system,
+					user: args.messages[0]?.content ?? "",
+				});
+				if (model.reply instanceof Error) {
+					throw model.reply;
+				}
+				return {
+					content: [{ text: model.reply, type: "text" }],
+					id: `msg_${model.calls.length}`,
+					usage: { input_tokens: 1200, output_tokens: 300 },
+				};
+			},
+		},
+	}),
+}));
+
+const replyWith = (items: Record<string, unknown>[]) => {
+	model.reply = JSON.stringify({ items });
+};
+
+const VENT =
+	"My sister Ama is visiting next week. I always go for a walk when work gets loud.";
+
+const WALK = {
+	importance: "medium",
+	origin: "stated",
+	quote: "I always go for a walk when work gets loud",
+	session: 1,
+	text: "They go for a walk when work gets loud.",
+	type: "preference",
+};
+const AMA = {
+	importance: "high",
+	origin: "stated",
+	quote: "My sister Ama is visiting next week",
+	session: 1,
+	text: "Their sister is Ama.",
+	type: "person",
+};
+
+let user: SeededUser;
+
+beforeEach(async () => {
+	vi.useFakeTimers();
+	// Early in a month: the ledger's month is still this one once the clock
+	// has run every timer out.
+	vi.setSystemTime(Date.UTC(2026, 9, 2, 12));
+	store.clear();
+	model.calls = [];
+	model.reply = '{"items":[]}';
+	user = await asNewUser();
+	batchWorkerTest.register(user.root);
+	workpoolTest.register(user.root, "memoryWork");
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+/** A finished session, as the mirror pipeline leaves it. */
+async function finished(
+	rawInput: string,
+	session: Partial<Doc<"sessions">> = {}
+): Promise<Id<"sessions">> {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		mirrorText: "That sounds like a lot.",
+		rawInput,
+		state: "completed",
+		...session,
+	});
+	await seedMetadata(user.root, sessionId, user.profileId, {
+		riskFlag: session.safeguardLevel === "crisis",
+	});
+	return sessionId;
+}
+
+/** Queue a session for extraction, as ingesting it does, and let it all run. */
+async function extract(...sessionIds: Id<"sessions">[]) {
+	for (const sessionId of sessionIds) {
+		await user.root.mutation(internal.memory.items.enqueueExtraction, {
+			sessionId,
+		});
+	}
+	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+}
+
+const remembered = () =>
+	user.root.run(async (ctx) =>
+		rememberedItems(
+			ctx,
+			(await openMemory(ctx, user.profileId, "memoryProfileWriter")).access
+		)
+	);
+
+const texts = async () => (await remembered()).map((i) => i.text).sort();
+
+async function setMemory(on: boolean) {
+	await user.root.run(async (ctx) => {
+		const prefs = await ctx.db
+			.query("preferences")
+			.withIndex("by_profile", (q) =>
+				q.eq("emotionalProfileId", user.profileId)
+			)
+			.unique();
+		if (!prefs) {
+			throw new Error("no preferences row");
+		}
+		await ctx.db.patch("preferences", prefs._id, {
+			personalMemoryEnabled: on,
+		});
+	});
+}
+
+describe("extraction", () => {
+	it("keeps what a finished session said, with its evidence", async () => {
+		replyWith([WALK, AMA]);
+		await extract(await finished(VENT));
+
+		const items = await remembered();
+		expect(items.map((i) => i.text).sort()).toEqual([
+			"Their sister is Ama.",
+			"They go for a walk when work gets loud.",
+		]);
+		const walk = items.find((i) => i.type === "preference");
+		expect(walk).toMatchObject({
+			origin: "stated",
+			quote: "I always go for a walk when work gets loud",
+			sightings: 1,
+			status: "suggested",
+			told: true,
+		});
+	});
+
+	it("reads a user's sessions that finish together in one call", async () => {
+		replyWith([WALK]);
+		await extract(await finished(VENT), await finished("Work was fine today."));
+
+		expect(model.calls).toHaveLength(1);
+		expect(model.calls[0]?.user).toContain("Session 2");
+	});
+
+	it("reads a session once", async () => {
+		replyWith([WALK]);
+		const sessionId = await finished(VENT);
+		await extract(sessionId);
+		await extract(sessionId);
+
+		expect(model.calls).toHaveLength(1);
+	});
+
+	it("records what extraction cost in the memory cost ledger", async () => {
+		replyWith([WALK]);
+		await extract(await finished(VENT));
+
+		const [cost] = await user.root.run((ctx) =>
+			memoryCostFor(ctx, user.profileId, ["2026-10"])
+		);
+		expect(cost?.rows.map((r) => r.feature)).toContain("memory_items");
+	});
+
+	it("keeps nothing when the model fails, and tries the session again later", async () => {
+		model.reply = new Error("overloaded");
+		const sessionId = await finished(VENT);
+		await extract(sessionId);
+		expect(await remembered()).toEqual([]);
+
+		model.reply = JSON.stringify({ items: [WALK] });
+		await extract(sessionId);
+		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
+	});
+});
+
+describe("what a session may teach", () => {
+	it("keeps nothing from a crisis session, and never asks the model", async () => {
+		replyWith([WALK]);
+		await extract(await finished(VENT, { safeguardLevel: "crisis" }));
+
+		expect(model.calls).toEqual([]);
+		expect(await remembered()).toEqual([]);
+	});
+
+	it("keeps only people from an elevated Talk, without their words", async () => {
+		replyWith([WALK, AMA]);
+		await extract(
+			await finished(VENT, { entryType: "talk", safeguardLevel: "elevated" })
+		);
+
+		const items = await remembered();
+		expect(items.map((i) => i.text)).toEqual(["Their sister is Ama."]);
+		expect(items[0]?.quote).toBeUndefined();
+	});
+
+	it("keeps nothing on the do-not-record list", async () => {
+		await user.root.run((ctx) =>
+			ctx.db.insert("memory_do_not_record", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				text: "my sister Ama",
+			})
+		);
+		replyWith([WALK, AMA]);
+		await extract(await finished(VENT));
+
+		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
+		expect(model.calls[0]?.user).toContain("my sister Ama");
+	});
+
+	it("keeps nothing with personal memory off, and never asks the model", async () => {
+		await setMemory(false);
+		replyWith([WALK]);
+		await extract(await finished(VENT));
+
+		expect(model.calls).toEqual([]);
+		await setMemory(true);
+		expect(await remembered()).toEqual([]);
+	});
+});
+
+describe("a long Talk", () => {
+	async function talkWith(lines: [string, string][], fromSeq = 0) {
+		const sessionId = await finished(lines.map((l) => l[1]).join("\n"), {
+			entryType: "talk",
+		});
+		await addLines(sessionId, lines, fromSeq);
+		return sessionId;
+	}
+
+	async function addLines(
+		sessionId: Id<"sessions">,
+		lines: [string, string][],
+		fromSeq: number
+	) {
+		await user.root.run(async (ctx) => {
+			for (const [i, [role, text]] of lines.entries()) {
+				await ctx.db.insert("talk_turns", {
+					role: role as "person" | "companion",
+					seq: fromSeq + i,
+					sessionId,
+					text,
+				});
+			}
+		});
+	}
+
+	it("reads only what the person said", async () => {
+		await extract(
+			await talkWith([
+				["companion", "What's on your mind tonight?"],
+				["person", "My sister Ama is visiting next week."],
+			])
+		);
+
+		expect(model.calls[0]?.user).toContain("My sister Ama is visiting");
+		expect(model.calls[0]?.user).not.toContain("What's on your mind");
+	});
+
+	it("reads a reopened Talk from its new turns only", async () => {
+		const sessionId = await talkWith([
+			["person", "My sister Ama is visiting next week."],
+			["companion", "How do you feel about that?"],
+		]);
+		await extract(sessionId);
+		await addLines(
+			sessionId,
+			[["person", "I always go for a walk when work gets loud."]],
+			2
+		);
+		await extract(sessionId);
+
+		expect(model.calls).toHaveLength(2);
+		expect(model.calls[1]?.user).toContain("I always go for a walk");
+		expect(model.calls[1]?.user).not.toContain("Ama");
+	});
+});
+
+describe("what is already kept", () => {
+	it("counts a repeat as another sighting, not a second item", async () => {
+		replyWith([WALK]);
+		await extract(await finished(VENT));
+		const [kept] = await remembered();
+		expect(model.calls[0]?.user).toContain("(none yet)");
+
+		replyWith([{ ...WALK, same_as: "i1" }]);
+		await extract(await finished(VENT));
+
+		expect(model.calls[1]?.user).toContain("i1 [preference");
+		const items = await remembered();
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({ id: kept?.id, sightings: 2 });
+	});
+
+	it("keeps a change as a new version, and reads only the newest", async () => {
+		replyWith([
+			{
+				importance: "high",
+				origin: "stated",
+				quote: "I live in Leeds",
+				session: 1,
+				text: "They live in Leeds.",
+				type: "fact",
+			},
+		]);
+		await extract(await finished("I live in Leeds"));
+		const [first] = await remembered();
+
+		replyWith([
+			{
+				importance: "high",
+				origin: "stated",
+				quote: "I just moved to Manchester",
+				session: 1,
+				text: "They live in Manchester.",
+				type: "fact",
+				updates: "i1",
+			},
+		]);
+		await extract(await finished("I just moved to Manchester"));
+
+		const items = await remembered();
+		expect(items.map((i) => i.text)).toEqual(["They live in Manchester."]);
+		expect(items[0]?.version).toBe(2);
+		expect(items[0]?.id).not.toBe(first?.id);
+	});
+
+	it("never brings back an item the user declined", async () => {
+		replyWith([WALK]);
+		await extract(await finished(VENT));
+		await user.root.run(async (ctx) => {
+			const [item] = await ctx.db.query("memory_items").collect();
+			if (item) {
+				await ctx.db.patch("memory_items", item._id, { status: "declined" });
+			}
+		});
+
+		replyWith([WALK, { ...WALK, same_as: "i1", text: "They walk it off." }]);
+		await extract(await finished(VENT));
+
+		expect(await remembered()).toEqual([]);
+	});
+});

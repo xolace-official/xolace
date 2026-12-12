@@ -103,6 +103,7 @@ export const ragMock = (
 	searched?: { query: string | number[]; searchType?: string }[]
 ) => ({
 	EPISODIC_STATUS: "n/a",
+	ITEM_STATUS: "item",
 	NO_GRANULAR_LABEL: "",
 	NO_PRIMARY_EMOTION: "n/a",
 	NO_STATUS: "n/a",
@@ -270,11 +271,14 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 				const inReach = [...store.values()].filter(
 					(e) =>
 						e.namespace === args.namespace &&
-						(args.filters ?? []).every((f) =>
-							e.filterValues.some(
-								(v) => v.name === f.name && v.value === f.value
-							)
-						)
+						// Filters are OR'd, as the package ORs them: an entry
+						// matching any one of them is in reach.
+						(!args.filters?.length ||
+							args.filters.some((f) =>
+								e.filterValues.some(
+									(v) => v.name === f.name && v.value === f.value
+								)
+							))
 				);
 				const limit = args.limit ?? 10;
 				let scored: { e: FakeRagEntry; score: number }[];

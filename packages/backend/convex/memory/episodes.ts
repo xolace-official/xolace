@@ -1,6 +1,6 @@
 import { hybridRank } from "@convex-dev/rag";
 import type { ActionCtx } from "../_generated/server";
-import { EPISODIC_STATUS, rag } from "../rag";
+import { EPISODIC_STATUS, REPLY_STATUS, rag } from "../rag";
 import { keywordTerms } from "./recallRank";
 
 // The episode lane of recall: the raw search over one user's personal
@@ -9,6 +9,9 @@ import { keywordTerms } from "./recallRank";
 
 /** Key prefix of a daily-quote reply's episode: `reply:<quoteId>` (ADR 0007). */
 export const REPLY_KEY_PREFIX = "reply:";
+
+/** Key prefix of a memory item's entry: `item:<memory_items id>` (#1078). */
+export const ITEM_KEY_PREFIX = "item:";
 
 /**
  * One episode that informed a reader: composite text for the prompt, RAG key
@@ -78,6 +81,7 @@ export type FusedEpisode = EpisodicMatch & {
  * The `status` filter is LOAD-BEARING: session episodes carry EPISODIC_STATUS
  * and daily-quote replies REPLY_STATUS, and only the memory profile writer may
  * read replies (docs/adr/0007-replies-reach-the-profile-not-the-mirror.md).
+ * Memory items (ITEM_STATUS, #1078) are never an episode.
  *
  * Deliberately no `vectorScoreThreshold`: vector search returns its nearest
  * neighbours however far away they are, and weak memories still reach the
@@ -97,10 +101,13 @@ export async function searchEpisodes(
 	embedTokens: number;
 	terms: string[];
 }> {
+	// Filters are OR'd: episodes, and replies where they are in reach. Never
+	// memory items, which share the namespace and have a lane of their own.
 	const scope = {
-		...(args.replies
-			? {}
-			: { filters: [{ name: "status", value: EPISODIC_STATUS }] }),
+		filters: [
+			{ name: "status", value: EPISODIC_STATUS },
+			...(args.replies ? [{ name: "status", value: REPLY_STATUS }] : []),
+		],
 		limit: args.limit,
 		namespace: args.namespace,
 	};
