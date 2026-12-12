@@ -386,3 +386,56 @@ describe("what a correction may rest on", () => {
 		expect(changed).toEqual([]);
 	});
 });
+
+describe("a correction's session, deleted", () => {
+	it("gives the chain back its previous version, in the item lane too", async () => {
+		// Seen again lately: the item rests on a recent session.
+		await kept({
+			quote: "my dad shouted at me at Christmas",
+			text: "Their dad shouted at them at Christmas.",
+			type: "fact",
+		});
+		correctWith([
+			{
+				quote: "It was my brother who shouted at me at Christmas, not my dad",
+				ref: "i1",
+				text: "Their brother shouted at them at Christmas.",
+			},
+		]);
+		// The correction rests on a session past their retention.
+		await say(SAID, { createdAt: Date.now() - 400 * DAY });
+		await keepFor("6_months");
+
+		await user.root.mutation(internal.jobs.dataRetention.enforce, {
+			tier: "6_months",
+		});
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+		const items = await remembered();
+		expect(items.map((i) => [i.text, i.version])).toEqual([
+			["Their dad shouted at them at Christmas.", 1],
+		]);
+		const lane = [...store.keys()].filter((k) => k.includes("|item:"));
+		expect(lane).toEqual([
+			`${user.profileId}|${itemKey(items[0]?.id ?? ("" as Id<"memory_items">))}`,
+		]);
+	});
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+
+async function keepFor(tier: "6_months") {
+	await user.root.run(async (ctx) => {
+		const prefs = await ctx.db
+			.query("preferences")
+			.withIndex("by_profile", (q) =>
+				q.eq("emotionalProfileId", user.profileId)
+			)
+			.unique();
+		if (prefs) {
+			await ctx.db.patch("preferences", prefs._id, {
+				dataRetentionPreference: tier,
+			});
+		}
+	});
+}

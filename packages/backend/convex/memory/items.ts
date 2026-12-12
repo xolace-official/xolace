@@ -949,6 +949,8 @@ export async function purgeSessionItems(
 	profileId: Id<"emotional_profiles">,
 	sessionIds: Id<"sessions">[]
 ): Promise<void> {
+	// Chains that lost their newest version, given back the newest one left.
+	const bereft = new Set<Id<"memory_items">>();
 	for (const sessionId of sessionIds) {
 		const items = await ctx.db
 			.query("memory_items")
@@ -961,6 +963,9 @@ export async function purgeSessionItems(
 		);
 		for (const item of items) {
 			await ctx.db.delete("memory_items", item._id);
+			if (item.latest && item.chainId) {
+				bereft.add(item.chainId);
+			}
 		}
 		for (const table of [
 			"memory_item_queue",
@@ -975,6 +980,78 @@ export async function purgeSessionItems(
 			}
 		}
 	}
+	await restoreNewest(ctx, profileId, [...bereft]);
+}
+
+/**
+ * Give each of these chains its newest version left (#1082): a purged
+ * session that held a chain's newest version (a correction, a change) leaves
+ * the one before it as what readers see, back in the item lane.
+ */
+async function restoreNewest(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	chainIds: Id<"memory_items">[]
+): Promise<void> {
+	if (chainIds.length === 0 || (await beingErased(ctx, profileId))) {
+		return;
+	}
+	const toEmbed: {
+		id: Id<"memory_items">;
+		importance: number;
+		text: string;
+	}[] = [];
+	for (const chainId of chainIds) {
+		const first = await ctx.db.get("memory_items", chainId);
+		const later = await ctx.db
+			.query("memory_items")
+			.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
+			.collect();
+		const left = [...(first ? [first] : []), ...later].filter(
+			(i) => i.emotionalProfileId === profileId
+		);
+		if (left.length === 0 || left.some((i) => i.latest)) {
+			continue;
+		}
+		const newest = left.reduce((a, b) => (b.version > a.version ? b : a));
+		await ctx.db.patch("memory_items", newest._id, { latest: true });
+		if (newest.status !== "declined") {
+			toEmbed.push({
+				id: newest._id,
+				importance: newest.importance,
+				text: newest.text,
+			});
+		}
+	}
+	const setting = await memorySetting(ctx, profileId);
+	if (toEmbed.length > 0 && setting.personalMemory) {
+		await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+			generation: setting.generation,
+			items: toEmbed,
+			profileId,
+		});
+	}
+}
+
+/**
+ * Whether a data wipe or account deletion is taking this user's memory: a
+ * purge then gives nothing back, since all of it goes, page by page.
+ */
+async function beingErased(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const profile = await ctx.db.get("emotional_profiles", profileId);
+	if (!profile || profile.dataWipeInProgress === true) {
+		return true;
+	}
+	const user = await ctx.db
+		.query("users")
+		.withIndex("by_emotional_profile", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.first();
+	return user?.accountStatus === "purging";
 }
 
 /**
