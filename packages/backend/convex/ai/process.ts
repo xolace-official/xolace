@@ -245,14 +245,18 @@ export const generateMirror = internalAction({
 			}
 
 			// What they corrected (#1082), kept now the level is known: nothing
-			// from a crisis, the mirror takes the rest in with one quiet line.
-			const corrections = await keepCorrections(ctx, await correctionRead, {
-				entryType: session.entryType,
-				profileId: context.memory.profileId,
-				safeguardLevel: safeguard.level,
-				sessionId: args.sessionId,
-				words,
-			});
+			// from a crisis, the mirror takes the rest in with one quiet line. A
+			// crisis mirror never waits on the read: nothing of it could be kept.
+			const corrections =
+				safeguard.level === "crisis"
+					? []
+					: await keepCorrections(ctx, await correctionRead, {
+							entryType: session.entryType,
+							profileId: context.memory.profileId,
+							safeguardLevel: safeguard.level,
+							sessionId: args.sessionId,
+							words,
+						});
 
 			// Decide the outcome (pure — all routing rules in one place).
 			// Claim strength stays deterministic rule-code: the hot path

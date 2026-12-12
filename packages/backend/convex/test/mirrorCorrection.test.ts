@@ -39,6 +39,8 @@ const stub = vi.hoisted(() => ({
 	cache: {} as { moderation?: unknown; classification?: unknown },
 	/** The correction read's reply. */
 	corrections: '{"corrections":[]}',
+	/** The correction read never answers. */
+	hangs: false,
 	/** Every articulator system prompt, in order. */
 	mirrors: [] as string[],
 	/** Whether the user has Xolace Plus: the correction read is tiered. */
@@ -65,6 +67,9 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 				const reading = args.system.startsWith("Xolace keeps a short list");
 				if (reading) {
 					stub.reads += 1;
+					if (stub.hangs) {
+						return await new Promise<never>(() => undefined);
+					}
 				} else {
 					stub.mirrors.push(args.system);
 				}
@@ -98,6 +103,7 @@ beforeEach(async () => {
 		moderation: moderationResult(),
 	};
 	stub.corrections = '{"corrections":[]}';
+	stub.hangs = false;
 	stub.mirrors = [];
 	stub.plus = false;
 	stub.reads = 0;
@@ -239,6 +245,27 @@ describe("a correction in a vent", () => {
 
 		expect(stub.reads).toBe(0);
 		expect(stub.mirrors).toHaveLength(1);
+	});
+
+	it("never makes a crisis mirror wait on the correction read", async () => {
+		stub.plus = true;
+		stub.hangs = true;
+		await kept(DAD, "my dad shouted at me at Christmas");
+		stub.cache.moderation = moderationResult({
+			categories: { "self-harm": true, "self-harm/intent": true },
+			categoryScores: { "self-harm": 0.88, "self-harm/intent": 0.81 },
+			flagged: true,
+		});
+
+		const sessionId = await vent(SAID);
+
+		expect(stub.reads).toBe(1);
+		expect(stub.mirrors).toHaveLength(1);
+		const session = await user.root.run((ctx) =>
+			ctx.db.get("sessions", sessionId)
+		);
+		expect(session?.mirrorText).toBe(MIRROR);
+		expect(await texts()).toEqual([DAD]);
 	});
 
 	it("keeps no correction from a crisis vent, and asks for no acknowledgement", async () => {
