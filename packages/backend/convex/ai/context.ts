@@ -2,10 +2,10 @@ import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { hasPremium } from "../lib/premium";
 import {
-	gateUnderstandings,
-	isCrisisSession,
 	type MemoryAccess,
 	openMemory,
+	readUnderstandings,
+	recitable,
 } from "../memory/gate";
 import { streakState } from "../streaks/state";
 import { type IntakeSignals, shapeIntakeSignals } from "./intakeSignals";
@@ -127,17 +127,8 @@ export const buildSessionContext = internalQuery({
 		// longitudinal weight; recent rows below stay as a recency signal).
 		const memory = await openMemory(ctx, profile._id, args.reader ?? "mirror");
 
-		// Recent emotional metadata: by_profile_theme is [emotionalProfileId], so
-		// .order("desc") sorts by _creationTime, not by primaryEmotion.
-		const recentMetadata = await ctx.db
-			.query("emotional_metadata")
-			.withIndex("by_profile_theme", (q) =>
-				q.eq("emotionalProfileId", profile._id)
-			)
-			.order("desc")
-			.take(5)
-			// How past sessions felt, without their words unless the gate allows them.
-			.then((rows) => gateUnderstandings(ctx, memory.access, rows));
+		// How the last sessions felt, without their words unless the gate allows them.
+		const recentMetadata = await readUnderstandings(ctx, memory.access, 5);
 
 		// Same-day reach guard (docs/confidence-aware-mirroring.md §3.7): never
 		// reach twice in one calendar day per profile. Two rows because the
@@ -205,10 +196,7 @@ export const buildSessionContext = internalQuery({
 					createdAt: s.createdAt,
 					entryType: s.entryType,
 					// A past mirror holds the user's words back to them: gated like them.
-					mirrorText:
-						memory.access.personalMemory && !isCrisisSession(s)
-							? s.mirrorText
-							: undefined,
+					mirrorText: recitable(memory.access, s) ? s.mirrorText : undefined,
 					pathChosen: s.pathChosen,
 					state: s.state,
 					timeOfDay: s.timeOfDay,

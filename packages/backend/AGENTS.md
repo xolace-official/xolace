@@ -98,6 +98,11 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   minutes on. A test that moves the clock past that and counts outreach should call
   `cancelWelcome` (`test/fixtures.helpers.ts`) unless the welcome is what it tests.
 - Codegen drift fails CI: commit `convex/_generated` changes with the code.
+- Personal memory (`convex/memory/`, #1075): every reader goes through the memory gate
+  (`memory/gate.ts`), and `memory/boundary.test.ts` fails on a new way around it.
+  Turning memory off purges what it kept (`memory/purge.ts`). People who turned it off
+  before that purge existed need `bunx convex run memory/purge:backfillMemoryOff '{}'`,
+  run by hand once per deployment, never on deploy.
 - Quote backgrounds (`convex/quoteBackgrounds/`, B18) are a catalogue per deployment:
   until `bun run quote-backgrounds:upload` has run there, `catalogue.list` is empty and
   the app shows only what it draws in code. The art goes through

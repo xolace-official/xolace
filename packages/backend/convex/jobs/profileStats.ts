@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { rankReplace } from "../lib/aggregates";
+import { personalMemoryOn } from "../memory/gate";
 import { attributeSession } from "../outreach/attribution";
 
 /**
@@ -135,6 +136,13 @@ export const updateAfterSession = internalMutation({
 			}
 		}
 
+		// Their words, so none with personal memory off (#1075). Otherwise a run
+		// with nothing recurring keeps the last list rather than blanking it.
+		let keptWords: typeof profile.frequentWords;
+		if (await personalMemoryOn(ctx, args.emotionalProfileId)) {
+			keptWords =
+				frequentWords.length > 0 ? frequentWords : profile.frequentWords;
+		}
 		await ctx.db.patch("emotional_profiles", args.emotionalProfileId, {
 			averageSessionDuration: newAvgDuration,
 			dominantEmotionTags:
@@ -142,8 +150,7 @@ export const updateAfterSession = internalMutation({
 					? dominantEmotionTags
 					: profile.dominantEmotionTags,
 			firstSessionAt: profile.firstSessionAt ?? now,
-			frequentWords:
-				frequentWords.length > 0 ? frequentWords : profile.frequentWords,
+			frequentWords: keptWords,
 			sessionCount: newSessionCount,
 			typicalUsagePattern,
 			updatedAt: now,

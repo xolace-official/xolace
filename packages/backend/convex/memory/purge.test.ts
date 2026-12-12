@@ -8,14 +8,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { seedMetadata, seedSession } from "../test/fixtures.helpers";
+import {
+	classificationArgs,
+	seedMetadata,
+	seedSession,
+} from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
 	aggregatesMock,
 	type FakeRagEntry,
 	ragFake,
 } from "../test/mocks.helpers";
-import { openMemory, recall } from "./gate";
+import { openMemory, readUnderstandings, recall } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -122,7 +126,96 @@ describe("turning personal memory off", () => {
 	});
 });
 
+describe("while personal memory is off", () => {
+	it("keeps none of their words from a new session, nor in the words teaser", async () => {
+		await setMemory(false);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			state: "completed",
+		});
+
+		await user.root.mutation(
+			internal.emotionalMetadata.store,
+			classificationArgs({ emotionalProfileId: user.profileId, sessionId })
+		);
+
+		const row = await user.root.run((ctx) =>
+			ctx.db
+				.query("emotional_metadata")
+				.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+				.unique()
+		);
+		expect(row?.userLanguageTags).toEqual([]);
+		expect(row?.primaryEmotion).toBe("anxiety");
+	});
+
+	it("deletes their insights and their words teaser, keeping how sessions felt", async () => {
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("steadiness_insights", {
+				citedSessionIds: [],
+				domains: ["work"],
+				emotionalProfileId: user.profileId,
+				kind: "thread",
+				oldestCitedAt: Date.now(),
+				runAt: Date.now(),
+				text: "Work weighs most on Sundays.",
+				writtenAt: Date.now(),
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				frequentWords: [{ count: 3, word: "stretched thin" }],
+			});
+		});
+
+		await setMemory(false);
+
+		const left = await user.root.run(async (ctx) => ({
+			insights: await ctx.db
+				.query("steadiness_insights")
+				.withIndex("by_emotionalProfileId_and_oldestCitedAt", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect(),
+			words: (await ctx.db.get("emotional_profiles", user.profileId))
+				?.frequentWords,
+		}));
+		expect(left.insights).toEqual([]);
+		expect(left.words).toBeUndefined();
+	});
+});
+
 describe("turning personal memory back on", () => {
+	it("recites nothing from before: their words and mirrors stay behind", async () => {
+		// Words written straight to the row, as a write already running when
+		// memory went off might have left them.
+		const before = await seedSession(user.root, user.profileId, {
+			mirrorText: "That sounds heavy.",
+			state: "completed",
+		});
+		await setMemory(false);
+		await seedMetadata(user.root, before, user.profileId, {
+			userLanguageTags: ["let down"],
+		});
+		await setMemory(true);
+		vi.advanceTimersByTime(1000);
+		const after = await seedSession(user.root, user.profileId, {
+			state: "completed",
+		});
+		await seedMetadata(user.root, after, user.profileId, {
+			userLanguageTags: ["hopeful"],
+		});
+
+		const words = await user.root.run(async (ctx) => {
+			const { access } = await openMemory(ctx, user.profileId, "talk");
+			return (await readUnderstandings(ctx, access, 5)).map((u) => [
+				u.sessionId,
+				u.userLanguageTags,
+			]);
+		});
+		expect(Object.fromEntries(words)).toEqual({
+			[after]: ["hopeful"],
+			[before]: [],
+		});
+	});
+
 	it("starts fresh: earlier sessions stay without words, new ones are remembered", async () => {
 		const before = await remembered("Tobi cancelled on me again", []);
 		await setMemory(false);

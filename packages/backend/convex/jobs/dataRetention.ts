@@ -72,11 +72,7 @@ export async function purgeProfilePastCutoff(
 	let deletedVersions = 0;
 	for (const version of oldProfileVersions) {
 		const current = version._id === profileRow?.currentSemanticProfileId;
-		if (
-			current
-				? isBuiltBefore(version, profileRow, cutoff)
-				: version.createdAt < cutoff
-		) {
+		if (current ? isBuiltBefore(version, cutoff) : version.createdAt < cutoff) {
 			if (current) {
 				await ctx.db.patch("emotional_profiles", emotionalProfileId, {
 					currentSemanticProfileId: undefined,

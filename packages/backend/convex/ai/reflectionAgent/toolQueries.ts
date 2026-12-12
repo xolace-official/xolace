@@ -1,11 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "../../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../../_generated/server";
-import {
-	gateUnderstandings,
-	isCrisisSession,
-	openMemory,
-} from "../../memory/gate";
+import { openMemory, readUnderstandings, recitable } from "../../memory/gate";
 
 // =============================================================
 // Reflection Agent — READ TOOL backing queries (Cognition Layer Phase 3).
@@ -33,17 +29,7 @@ export const getEmotionTimeline = internalQuery({
 			args.emotionalProfileId,
 			"memoryProfileWriter"
 		);
-		const rows = await gateUnderstandings(
-			ctx,
-			access,
-			await ctx.db
-				.query("emotional_metadata")
-				.withIndex("by_profile_theme", (q) =>
-					q.eq("emotionalProfileId", args.emotionalProfileId)
-				)
-				.order("desc")
-				.take(TIMELINE_LIMIT)
-		);
+		const rows = await readUnderstandings(ctx, access, TIMELINE_LIMIT);
 		return rows.map((m) => ({
 			createdAt: m.createdAt,
 			granularLabel: m.granularLabel ?? null,
@@ -64,6 +50,11 @@ export const getEmotionTimeline = internalQuery({
 export const getRecentSessions = internalQuery({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
+		const { access } = await openMemory(
+			ctx,
+			args.emotionalProfileId,
+			"memoryProfileWriter"
+		);
 		const rows = await ctx.db
 			.query("sessions")
 			.withIndex("by_profile_time", (q) =>
@@ -71,14 +62,15 @@ export const getRecentSessions = internalQuery({
 			)
 			.order("desc")
 			.take(SESSIONS_LIMIT);
-		// A crisis session's mirror and check-in hold its words: the gate keeps them out.
+		// A mirror and check-in hold the session's words: only where the gate
+		// lets them be recited (never crisis, nothing from before a fresh start).
 		return Promise.all(
 			rows.map(async (s) => ({
 				confirmationState: s.confirmationState ?? null,
 				createdAt: s.createdAt,
 				entryType: s.entryType,
-				followUp: isCrisisSession(s) ? null : await readFollowUp(ctx, s._id),
-				mirrorText: isCrisisSession(s) ? null : (s.mirrorText ?? null),
+				followUp: recitable(access, s) ? await readFollowUp(ctx, s._id) : null,
+				mirrorText: recitable(access, s) ? (s.mirrorText ?? null) : null,
 				pathChosen: s.pathChosen ?? null,
 				postSessionMood: s.postSessionMood ?? null,
 				state: s.state,

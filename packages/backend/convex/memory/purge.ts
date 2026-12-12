@@ -7,15 +7,18 @@ import {
 	internalQuery,
 	type MutationCtx,
 } from "../_generated/server";
+import { ingestEpisode } from "../episodicMemory";
 
 // =============================================================
 // MEMORY PURGES (#1075): everything derived follows its sources.
 //
-// Turning personal memory off purges what was kept: the memory profile,
-// the user's own words in their Understandings, their daily-quote replies,
+// Turning personal memory off purges what was kept: the memory profile, the
+// insights written from their sessions, the user's own words in their
+// Understandings and in the profile's words teaser, their daily-quote replies,
 // and the words in existing episodes, which are rebuilt as metadata only.
 // How sessions felt stays, so compounding, stats and streaks keep working.
-// Turning memory back on starts fresh (`personalMemoryResumedAt`).
+// Turning memory back on starts fresh (`personalMemoryResumedAt`): the gate
+// recites nothing from before it, and writes while it is off keep no words.
 //
 // Data retention drops a memory profile whose sources it purged
 // (`isBuiltBefore`). Session deletion, the data wipe and account deletion
@@ -31,7 +34,7 @@ export async function purgeMemoryOff(
 	emotionalProfileId: Id<"emotional_profiles">
 ): Promise<void> {
 	const steps = [
-		internal.memory.purge.dropMemoryProfile,
+		internal.memory.purge.dropDerivedMemory,
 		internal.memory.purge.stripUnderstandingWords,
 		internal.episodicMemory.purgeAllRepliesForProfile,
 	] as const;
@@ -45,25 +48,25 @@ export async function purgeMemoryOff(
 
 /**
  * Whether a memory profile version was built only from sessions older than
- * `cutoff`: its last write came before it. A version written before
- * `updatedAt` existed falls back to the profile row's last change, which is
- * never earlier than the real write, so an old row is kept rather than lost.
+ * `cutoff`: its last write came before it. A version from before `updatedAt`
+ * existed counts from when it was minted; if a later in-place write is lost
+ * with it, the next consolidation writes a new one.
  */
 export const isBuiltBefore = (
 	version: Doc<"semantic_profiles">,
-	profile: Doc<"emotional_profiles"> | null,
 	cutoff: number
-) =>
-	(version.updatedAt ??
-		Math.max(version.createdAt, profile?.updatedAt ?? version.createdAt)) <
-	cutoff;
+) => (version.updatedAt ?? version.createdAt) < cutoff;
 
-/** Delete every memory profile version, a page at a time, and unset the pointer. */
-export const dropMemoryProfile = internalMutation({
+/**
+ * Delete what was written from their words, a page at a time: every memory
+ * profile version and insight, the profile's pointer and its words teaser.
+ */
+export const dropDerivedMemory = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, { emotionalProfileId }) => {
 		await ctx.db.patch("emotional_profiles", emotionalProfileId, {
 			currentSemanticProfileId: undefined,
+			frequentWords: undefined,
 		});
 		const versions = await ctx.db
 			.query("semantic_profiles")
@@ -74,8 +77,17 @@ export const dropMemoryProfile = internalMutation({
 		for (const version of versions) {
 			await ctx.db.delete("semantic_profiles", version._id);
 		}
-		if (versions.length === PAGE) {
-			await ctx.scheduler.runAfter(0, internal.memory.purge.dropMemoryProfile, {
+		const insights = await ctx.db
+			.query("steadiness_insights")
+			.withIndex("by_emotionalProfileId_and_oldestCitedAt", (q) =>
+				q.eq("emotionalProfileId", emotionalProfileId)
+			)
+			.take(PAGE);
+		for (const insight of insights) {
+			await ctx.db.delete("steadiness_insights", insight._id);
+		}
+		if (versions.length === PAGE || insights.length === PAGE) {
+			await ctx.scheduler.runAfter(0, internal.memory.purge.dropDerivedMemory, {
 				emotionalProfileId,
 			});
 		}
@@ -157,9 +169,7 @@ export const rebuildEpisodes = internalAction({
 			emotionalProfileId,
 		});
 		for (const sessionId of page.ids) {
-			await ctx.runAction(internal.episodicMemory.ingestSession, {
-				sessionId,
-			});
+			await ingestEpisode(ctx, sessionId);
 		}
 		if (!page.isDone) {
 			await ctx.scheduler.runAfter(0, internal.memory.purge.rebuildEpisodes, {
@@ -172,7 +182,11 @@ export const rebuildEpisodes = internalAction({
 	returns: v.null(),
 });
 
-/** One page of preferences rows with personal memory off. */
+/**
+ * One page of preferences rows with personal memory off. A scan, not an
+ * index: it serves only the one-shot backfill, run by hand once per
+ * deployment, and an index on the setting would cost every preferences write.
+ */
 export const memoryOffPage = internalQuery({
 	args: { cursor: v.union(v.string(), v.null()) },
 	handler: async (ctx, { cursor }) => {

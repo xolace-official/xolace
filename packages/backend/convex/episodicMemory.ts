@@ -15,7 +15,8 @@ import {
 	type MemoryFeedback,
 	REPLY_IMPORTANCE,
 } from "./episodicImportance";
-import { isCrisisSession } from "./memory/gate";
+import { REPLY_KEY_PREFIX } from "./memory/episodes";
+import { isCrisisSession, keepsPersonalMemory } from "./memory/gate";
 import {
 	EPISODIC_STATUS,
 	NO_GRANULAR_LABEL,
@@ -117,7 +118,7 @@ export const getSessionForEpisodic = internalQuery({
 		// at elevated, #599); or it predates memory last being turned back on,
 		// since turning it back on starts fresh.
 		const metadataOnly =
-			preferences?.personalMemoryEnabled === false ||
+			!keepsPersonalMemory(preferences) ||
 			isCrisisSession(session) ||
 			session.createdAt < (preferences?.personalMemoryResumedAt ?? 0);
 
@@ -159,42 +160,54 @@ export const getSessionForEpisodic = internalQuery({
 export const ingestSession = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
-		const source = await ctx.runQuery(
-			internal.episodicMemory.getSessionForEpisodic,
-			{ sessionId: args.sessionId }
-		);
-
-		if (!source) {
-			// We don't know the owner namespace from a deleted session; the
-			// retention/wipe jobs handle that path with the profile id in hand.
-			// This purge covers the burned/unclassified cases.
-			return;
-		}
-
-		if (!(source.metadataOnly || source.rawInput || source.mirrorText)) {
-			return;
-		}
-
-		await rag.add(ctx, {
-			// All three declared filters are required on every add (see rag.ts).
-			// status is inert here — personal memory search never filters on it.
-			filterValues: [
-				{ name: "primaryEmotion", value: source.primaryEmotion },
-				{
-					name: "granularLabel",
-					value: source.granularLabel ?? NO_GRANULAR_LABEL,
-				},
-				{ name: "status", value: EPISODIC_STATUS },
-			],
-			// Learned salience (Loop #3). Default 1 until feedback moves it; passed
-			// on every (re-)ingest so a re-embed never resets an adjusted weight.
-			importance: source.importance,
-			key: args.sessionId,
-			namespace: source.emotionalProfileId,
-			text: buildComposite(source),
-		});
+		await ingestEpisode(ctx, args.sessionId);
 	},
 });
+
+/**
+ * Embed one session as an episode, or nothing when it isn't one: what it
+ * holds follows personal memory and the crisis rules (`getSessionForEpisodic`).
+ * A helper, so a purge can rebuild many episodes in one action.
+ */
+export async function ingestEpisode(
+	ctx: ActionCtx,
+	sessionId: Id<"sessions">
+): Promise<void> {
+	const source = await ctx.runQuery(
+		internal.episodicMemory.getSessionForEpisodic,
+		{ sessionId }
+	);
+
+	if (!source) {
+		// We don't know the owner namespace from a deleted session; the
+		// retention/wipe jobs handle that path with the profile id in hand.
+		// This purge covers the burned/unclassified cases.
+		return;
+	}
+
+	if (!(source.metadataOnly || source.rawInput || source.mirrorText)) {
+		return;
+	}
+
+	await rag.add(ctx, {
+		// All three declared filters are required on every add (see rag.ts).
+		// status is inert here — personal memory search never filters on it.
+		filterValues: [
+			{ name: "primaryEmotion", value: source.primaryEmotion },
+			{
+				name: "granularLabel",
+				value: source.granularLabel ?? NO_GRANULAR_LABEL,
+			},
+			{ name: "status", value: EPISODIC_STATUS },
+		],
+		// Learned salience (Loop #3). Default 1 until feedback moves it; passed
+		// on every (re-)ingest so a re-embed never resets an adjusted weight.
+		importance: source.importance,
+		key: sessionId,
+		namespace: source.emotionalProfileId,
+		text: buildComposite(source),
+	});
+}
 
 /**
  * Phase 4, Loop #3 — apply confirmation feedback to the episodic memories
@@ -316,7 +329,7 @@ export const EPISODIC_PURGE_HELPERS = {
 
 /** RAG key for a reply entry — prefixed, never a bare id. */
 function replyKey(quoteId: Id<"daily_quotes">): string {
-	return `reply:${quoteId}`;
+	return `${REPLY_KEY_PREFIX}${quoteId}`;
 }
 
 /**
@@ -362,7 +375,7 @@ export const getReplyForEpisodic = internalQuery({
 		// Memory off means not embedded AT ALL — no degraded metadata-only line
 		// like a session gets, because a reply *is* its text. It still reaches
 		// tomorrow's quote (ADR 0006 is unchanged); the two paths diverge here.
-		if (preferences?.personalMemoryEnabled === false) {
+		if (!keepsPersonalMemory(preferences)) {
 			return { composite: null, emotionalProfileId };
 		}
 

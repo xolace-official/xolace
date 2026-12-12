@@ -1,6 +1,10 @@
 import { v } from "convex/values";
 import { internalQuery } from "../../_generated/server";
-import { gateUnderstandings, openMemory } from "../../memory/gate";
+import {
+	gateUnderstandings,
+	openMemory,
+	readUnderstandings,
+} from "../../memory/gate";
 import type {
 	LightPassContext,
 	LightPassMetadataRow,
@@ -62,17 +66,7 @@ export const getLightPassContext = internalQuery({
 			? await gateUnderstandings(ctx, memory.access, [justMeta])
 			: [];
 
-		const recent = await gateUnderstandings(
-			ctx,
-			memory.access,
-			await ctx.db
-				.query("emotional_metadata")
-				.withIndex("by_profile_theme", (q) =>
-					q.eq("emotionalProfileId", args.emotionalProfileId)
-				)
-				.order("desc")
-				.take(RECENCY_WINDOW)
-		);
+		const recent = await readUnderstandings(ctx, memory.access, RECENCY_WINDOW);
 
 		return {
 			currentProfile: memory.profile,

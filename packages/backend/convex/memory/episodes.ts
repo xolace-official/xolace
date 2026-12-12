@@ -5,6 +5,9 @@ import { EPISODIC_STATUS, rag } from "../rag";
 // namespace. Only the memory gate calls it (`memory/gate.ts`), which decides
 // whether to search at all and screens what comes back.
 
+/** Key prefix of a daily-quote reply's episode: `reply:<quoteId>` (ADR 0007). */
+export const REPLY_KEY_PREFIX = "reply:";
+
 /**
  * One episode that informed a reader: composite text for the prompt, RAG key
  * (a sessionId, or `reply:<quoteId>` for a daily-quote reply) for provenance.
