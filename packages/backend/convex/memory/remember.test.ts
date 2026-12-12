@@ -402,6 +402,46 @@ describe("forget", () => {
 		expect(matches.every((m) => m.item?.text !== KOFI)).toBe(true);
 	});
 
+	it("hides and purges the newest version of a chain over a hundred long", async () => {
+		const session = await moment(VENT);
+		const root = await taught(session, KOFI, { latest: false });
+		const newest = await user.root.run(async (ctx) => {
+			const first = await ctx.db.get("memory_items", root);
+			if (!first) {
+				throw new Error("no root");
+			}
+			const { _creationTime, _id, ...fields } = first;
+			let last = root;
+			for (let n = 1; n <= 120; n++) {
+				last = await ctx.db.insert("memory_items", {
+					...fields,
+					chainId: root,
+					latest: n === 120,
+					text: `${KOFI} (${n})`,
+					version: n + 1,
+				});
+			}
+			return last;
+		});
+
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: newest,
+		});
+
+		expect((await screen()).items).toEqual([]);
+		expect(await heldByReaders()).toEqual([]);
+		await user.root.mutation(internal.memory.forget.purgeForgotten, {
+			forgetId,
+		});
+		const left = await user.root.run((ctx) =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_chainId", (q) => q.eq("chainId", root))
+				.collect()
+		);
+		expect(left).toEqual([]);
+	});
+
 	it("takes its words out of the episode they came from", async () => {
 		const session = await moment(VENT);
 		const id = await taught(session, KOFI);
