@@ -19,4 +19,5 @@ workflow's header comment says what it does; one-time setup is in
   (`packages/backend/AGENTS.md`). Topology and keys: `packages/backend/AGENTS.md`,
   "Deploy topology".
 - **Evals:** changes under `convex/ai/**` and the paths each gate lists run the live
-  eval gates (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`).
+  eval gates (`intensity-gate.yml`, `letters-gate.yml`); the talk and memory gates
+  (`talk-gate.yml`, `memory-gate.yml`) run only on their PR label or by hand.
