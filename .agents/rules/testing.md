@@ -10,7 +10,7 @@
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the E2E deployment, reset and seeded first | PRs touching web, admin or backend |
 | Mobile E2E | `bun run e2e` in `apps/mobile` (`.argent/e2e`, Argent 0.35) | a dev client or the `e2e` build on a simulator, signed in through `xolace://e2e-sign-in` | locally now; PRs touching mobile or backend once CI lands |
 | Mobile E2E (exploratory) | argent agent run from the PR title/body/diff | same build; reports, never blocks | same PRs |
-| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check, memory) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`); memory only on request (`memory-gate.yml`) |
+| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check, memory) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `letters-gate.yml`); talk and memory only on request (`talk-gate.yml`, `memory-gate.yml`) |
 
 The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
 backend: it seeds synthetic people into your own dev deployment (never a shared
@@ -30,6 +30,11 @@ the `run-memory-eval` label (once per labelling) or by hand from the Actions
 tab; never run it, locally or in CI, without the owner asking. A memory PR is
 labelled once, when it is ready, and pastes the report's tables in its body: it should beat the baseline, and one that trades a measure away on purpose goes red,
 re-records with `MEMORY_EVAL_RECORD=1` and says why for the reviewer.
+
+The talk gate (`talk-gate.yml`) runs the same way: only when a PR is given the
+`run-talk-eval` label (once per labelling) or by hand from the Actions tab,
+never without the owner asking. A PR that changes a path it lists is labelled
+once, when it is ready.
 
 Tiers beyond "Changed only" and "Unit" land with Phase 1E/2/3; until a command
 exists, say in the PR that the tier was not run.
