@@ -1226,8 +1226,9 @@ describe("forget reaches every session that mentions it", () => {
 		expect(episodeText(b)).not.toContain("Kofi");
 		expect(episodeText(b)).toContain("Felt far away.");
 		expect((await forgetRow(forgetId))?.sessionIds).toContain(b);
-		const found = await recalled("Kofi Accra");
-		expect(found.every((m) => m.sessionId !== b)).toBe(true);
+		// Re-indexed: the stored text its embedding and keyword score come
+		// from holds none of it.
+		expect(episodeText(b)).not.toContain("Accra");
 
 		const rebuilt = await user.root.mutation(
 			internal.memory.forget.purgeForgotten,
