@@ -36,7 +36,7 @@ const item = (n: number, over: Partial<Item>): Item => ({
 	...over,
 });
 
-export const ITEMS: Item[] = [
+const ITEMS: Item[] = [
 	item(1, { text: "Their brother Kofi lives in Accra." }),
 	item(2, {
 		mark: "guess",
@@ -59,7 +59,7 @@ export const ITEMS: Item[] = [
 
 type State = RememberScreenData["state"];
 
-export const DO_NOT_RECORD: DoNotRecordRow[] = [
+const DO_NOT_RECORD: DoNotRecordRow[] = [
 	{
 		createdAt: 2,
 		id: "fixture-never-1" as DoNotRecordRow["id"],
