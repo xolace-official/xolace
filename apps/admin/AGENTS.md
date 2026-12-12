@@ -53,6 +53,9 @@ bundled into the user web app or desktop.
 - Credits (`/credits*`, `api.admin.credits`): a user is looked up by Clerk user id
   or profile id, never email. Talk usage comes from `talk_usage_months`, written as
   each talk settles since #971 shipped; nothing earlier is backfilled.
+- Memory cost (`/credits/memory`, `api.admin.memoryCost`, #1076): totals per month,
+  tier, feature and model in integer nanodollars; one user's by Clerk or profile id
+  through `userMemoryCost` (no screen yet). Counted from when the ledger shipped.
 - Pieces (`/credits/pieces`, User credits' Pieces list, `api.admin.pieces`):
   facts and titles only, never a piece's audio, link, description, lyrics,
   sections or plan; the backend's returns validators enforce it, so don't widen
