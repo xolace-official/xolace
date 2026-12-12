@@ -35,6 +35,12 @@ import {
 //
 // It only measures: it never blocks, trims or delays a call, and a failure
 // to record never fails the call it records.
+//
+// A call can outlive its user's erasure: started before a wipe, it reports
+// after the wipe's last batch, and the profile it names is still there. Its
+// user rows would then outlast the wipe (the months for good), so `record`
+// counts a call that may have started before `erasedAt` in everyone's totals
+// alone.
 // =============================================================
 
 /** How long the request log keeps a call. */
@@ -44,6 +50,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 200;
 /** Totals rows per month, tier, feature and model (see `memory_cost_totals`). */
 const TOTAL_SHARDS = 8;
+/**
+ * Convex's limit on an action's run: every call records from the action that
+ * made it, so it started no earlier than this before it records.
+ */
+const MAX_ACTION_MS = 10 * 60 * 1000;
 
 const memoryCostEventValidator = v.object({
 	/**
@@ -54,6 +65,11 @@ const memoryCostEventValidator = v.object({
 	feature: memoryCostFeatureValidator,
 	model: v.string(),
 	profileId: v.id("emotional_profiles"),
+	/**
+	 * When the call was sent (ms), read before it. Without it the call is
+	 * taken to have started an action's limit before it recorded.
+	 */
+	startedAt: v.optional(v.number()),
 	usage: tokenUsageValidator,
 });
 
@@ -95,7 +111,10 @@ const sumCounts = (row: Counts | null, counts: Counts): Counts => ({
  * Record one memory call: the request log row, the user's month and
  * everyone's month. A key already in the log is ignored (the log keeps 90
  * days, so that is how far back a duplicate is caught). A profile that is
- * gone (deleted while the call ran) records nothing.
+ * gone (deleted while the call ran) records nothing. A call that may have
+ * started before the user's content was erased, or while a wipe runs, adds
+ * to everyone's month only: the money was spent, but nothing about them
+ * outlives the erasure.
  */
 export const record = internalMutation({
 	args: memoryCostEventValidator,
@@ -120,6 +139,26 @@ export const record = internalMutation({
 		const cacheReadTokens = args.usage.cacheReadTokens ?? 0;
 		const cacheWriteTokens = args.usage.cacheWriteTokens ?? 0;
 		const outputTokens = args.usage.outputTokens ?? 0;
+		const key = {
+			feature: args.feature,
+			model: args.model,
+			month: utcMonth(now),
+			tier,
+		};
+		const counts = {
+			calls: 1,
+			costNanos: cost ?? 0,
+			inputTokens: args.usage.inputTokens + cacheReadTokens + cacheWriteTokens,
+			outputTokens,
+		};
+		const startedAt = args.startedAt ?? now - MAX_ACTION_MS;
+		const erased =
+			profile.dataWipeInProgress === true ||
+			(profile.erasedAt !== undefined && startedAt < profile.erasedAt);
+		if (erased) {
+			await addToTotals(ctx, args.profileId, key, counts);
+			return null;
+		}
 		await ctx.db.insert("memory_cost_events", {
 			cacheReadTokens,
 			cacheWriteTokens,
@@ -133,18 +172,7 @@ export const record = internalMutation({
 			outputTokens,
 			tier,
 		});
-		const key = {
-			feature: args.feature,
-			model: args.model,
-			month: utcMonth(now),
-			tier,
-		};
-		await addToRollups(ctx, args.profileId, key, {
-			calls: 1,
-			costNanos: cost ?? 0,
-			inputTokens: args.usage.inputTokens + cacheReadTokens + cacheWriteTokens,
-			outputTokens,
-		});
+		await addToRollups(ctx, args.profileId, key, counts);
 		return null;
 	},
 	returns: v.null(),
@@ -189,7 +217,16 @@ async function addToRollups(
 			emotionalProfileId: profileId,
 		});
 	}
+	await addToTotals(ctx, profileId, key, counts);
+}
 
+/** `counts` added to everyone's month, in the profile's shard. */
+async function addToTotals(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	key: RollupKey,
+	counts: Counts
+): Promise<void> {
 	const shard = shardOf(profileId);
 	const everyoneMonth = await ctx.db
 		.query("memory_cost_totals")
@@ -248,6 +285,8 @@ export async function recordEmbedding(
 		eventKey: string;
 		feature: MemoryCostFeature;
 		profileId: Id<"emotional_profiles">;
+		/** When the call was sent; see `MemoryCostEvent.startedAt`. */
+		startedAt?: number;
 		tokens: number;
 	}
 ): Promise<void> {
@@ -256,6 +295,7 @@ export async function recordEmbedding(
 		feature: event.feature,
 		model: EMBEDDING_MODEL,
 		profileId: event.profileId,
+		startedAt: event.startedAt,
 		usage: { inputTokens: event.tokens },
 	});
 }
@@ -271,6 +311,8 @@ export async function recordAnthropicCall(
 		model: string;
 		profileId: Id<"emotional_profiles">;
 		response: Pick<Anthropic.Message, "id" | "usage">;
+		/** When the call was sent; see `MemoryCostEvent.startedAt`. */
+		startedAt?: number;
 	}
 ): Promise<void> {
 	const { id, usage } = call.response;
@@ -284,6 +326,7 @@ export async function recordAnthropicCall(
 		feature: call.feature,
 		model: call.model,
 		profileId: call.profileId,
+		startedAt: call.startedAt,
 		usage: {
 			cacheReadTokens: usage.cache_read_input_tokens ?? 0,
 			cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,

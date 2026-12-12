@@ -4,7 +4,8 @@
  * the way admin reads it. Failure modes: a cost in the wrong unit, tier,
  * feature or month; a duplicate event counted twice; totals that miss a
  * user; the monthly rollups dying with the request log; a wipe or
- * account deletion leaving the user's rows.
+ * account deletion leaving the user's rows, or a call that started before
+ * one bringing them back when it reports late.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -32,6 +33,7 @@ const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const NOV_2 = Date.UTC(2026, 10, 2, 12);
 const ADMIN = 9;
 const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
 
 beforeEach(() => {
 	plus.on = false;
@@ -282,6 +284,73 @@ describe("erasure", () => {
 		await user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
 			userId: user.userId,
 		});
+
+		expect(await ledgerRows(user)).toEqual({ events: 0, months: 0 });
+		expect(await totals(user)).toMatchObject([{ calls: 1 }]);
+
+		// A call still running when the profile went reports to no one.
+		await record(user);
+		expect(await totals(user)).toMatchObject([{ calls: 1 }]);
+	});
+});
+
+/** A data wipe asked for now (as `requestDataWipe` marks it) and run to the end. */
+const wipeNow = async (user: SeededUser) => {
+	await user.root.run((ctx) =>
+		ctx.db.patch("emotional_profiles", user.profileId, {
+			dataWipeInProgress: true,
+			erasedAt: Date.now(),
+		})
+	);
+	await user.root.mutation(internal.jobs.dataWipe.wipe, {
+		emotionalProfileId: user.profileId,
+	});
+};
+
+describe("a call that reports after a wipe", () => {
+	it("started before it, counts in everyone's totals only; started after, counts for the user", async () => {
+		const user = await asNewUser();
+		const wipedAt = Date.now();
+		await wipeNow(user);
+		vi.setSystemTime(wipedAt + 30_000);
+
+		await record(user, { startedAt: wipedAt - 5000 });
+
+		expect(await ledgerRows(user)).toEqual({ events: 0, months: 0 });
+		expect(await totals(user)).toMatchObject([{ calls: 1 }]);
+
+		await record(user, { startedAt: wipedAt + 10_000 });
+
+		expect(await ledgerRows(user)).toEqual({ events: 1, months: 1 });
+		expect((await userCost(user))?.months).toMatchObject([{ calls: 1 }]);
+		expect(await totals(user)).toMatchObject([{ calls: 2 }]);
+	});
+
+	it("with no start time, counts for the user once no action from before the wipe can still be running", async () => {
+		const user = await asNewUser();
+		const wipedAt = Date.now();
+		await wipeNow(user);
+
+		vi.setSystemTime(wipedAt + 9 * MINUTE);
+		await record(user);
+		expect(await ledgerRows(user)).toEqual({ events: 0, months: 0 });
+
+		vi.setSystemTime(wipedAt + 11 * MINUTE);
+		await record(user);
+		expect(await ledgerRows(user)).toEqual({ events: 1, months: 1 });
+		expect(await totals(user)).toMatchObject([{ calls: 2 }]);
+	});
+
+	it("while the wipe still runs, counts in everyone's totals only", async () => {
+		const user = await asNewUser();
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, {
+				dataWipeInProgress: true,
+				erasedAt: Date.now() - DAY,
+			})
+		);
+
+		await record(user, { startedAt: Date.now() });
 
 		expect(await ledgerRows(user)).toEqual({ events: 0, months: 0 });
 		expect(await totals(user)).toMatchObject([{ calls: 1 }]);
