@@ -10,6 +10,8 @@ import type { MemoryItemType } from "./itemValidators";
 // - Only in their own words: a correction rests on a quote of what they said.
 // - What the new version says is held to the extraction policy, as any item
 //   is (crisis, people only, names, numbers, health, do-not-record).
+// - Read for at all: Xolace Plus's words always, a free user's only when they
+//   sound like a correction (`CORRECTION_CUES`).
 // =============================================================
 
 /** The item types a correction may change. */
@@ -96,6 +98,31 @@ export const aboutFeeling = (text: string) =>
 /** Whether a kept item is one a user's words may correct. */
 export const isCorrectable = (item: { type: MemoryItemType; text: string }) =>
 	CORRECTABLE_TYPES.includes(item.type) && !aboutFeeling(item.text);
+
+/**
+ * What a correction tends to sound like (#1082): a free user's words go to the
+ * correction read only when one of these is in them; Xolace Plus's always do.
+ * Matched on the lowercased words, curly apostrophes made straight. Missing a
+ * correction costs one stale fact; a false cue costs one quick call.
+ */
+export const CORRECTION_CUES: readonly RegExp[] = [
+	/\bnot\b/,
+	/\bactually\b/,
+	/\b(?:wasn't|isn't|aren't|weren't)\b/,
+	/\bi meant\b/,
+	/\bit was my\b/,
+	/(?:^|[.!?]\s*)no\b|\bno,/,
+	/\bwrong\b/,
+	/\bcorrection\b/,
+	/\bno longer\b/,
+	/\banymore\b/,
+];
+
+/** Whether these words read like a correction: one of `CORRECTION_CUES`. */
+export function soundsLikeCorrection(words: string): boolean {
+	const said = words.toLowerCase().replaceAll("\u2019", "'");
+	return CORRECTION_CUES.some((cue) => cue.test(said));
+}
 
 /** A correction the model proposed, against the item it names. */
 export type CorrectionCandidate = {

@@ -22,7 +22,7 @@ import {
 	type SafeguardLevel,
 } from "../ai/safeguard";
 import { safeguardLevelValidator } from "../lib/validators";
-import { admitCorrection } from "./correctionPolicy";
+import { admitCorrection, soundsLikeCorrection } from "./correctionPolicy";
 import { recordAnthropicCall } from "./costLedger";
 import type { MemoryReader } from "./gate";
 import type { MemoryItemType } from "./itemValidators";
@@ -85,7 +85,9 @@ export async function proposeCorrections(
 			profileId: input.profileId,
 			reader: input.reader,
 		});
-		if (!known) {
+		// A free user's words are read only when they sound like a correction:
+		// no cue, no call and nothing in the ledger. Plus's always are.
+		if (!(known && (known.plus || soundsLikeCorrection(input.words)))) {
 			return null;
 		}
 		const refs = known.items.map((_, i) => `i${i + 1}`);

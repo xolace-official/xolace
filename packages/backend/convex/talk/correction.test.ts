@@ -18,6 +18,8 @@ const BROTHER = "Their brother shouted at them at Christmas.";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 const model = vi.hoisted(() => ({
+	/** Whether the user has Xolace Plus: the correction read is tiered. */
+	plus: false,
 	reads: 0,
 	reply: '{"corrections":[]}',
 }));
@@ -25,7 +27,9 @@ const model = vi.hoisted(() => ({
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../posthog", async () => (await mocks()).posthogMock());
-vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
+vi.mock("../revenuecat", async () =>
+	(await mocks()).revenuecatMock(() => model.plus)
+);
 vi.mock("../rag", async () => (await mocks()).ragFake(store));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
@@ -48,6 +52,7 @@ let user: SeededUser;
 beforeEach(async () => {
 	vi.useFakeTimers();
 	store.clear();
+	model.plus = false;
 	model.reads = 0;
 	model.reply = '{"corrections":[]}';
 	user = await asNewUser();
@@ -223,5 +228,42 @@ describe("a correction in a talk", () => {
 
 		expect(model.reads).toBe(0);
 		expect(await texts()).toEqual([DAD]);
+	});
+
+	it("reads a Plus line with no cue in it", async () => {
+		model.plus = true;
+		await kept();
+		model.reply = JSON.stringify({
+			corrections: [
+				{
+					quote: "my brother shouted at me at Christmas",
+					ref: "i1",
+					text: BROTHER,
+				},
+			],
+		});
+
+		const recall = await nextTurnAfter(
+			await liveTalk(),
+			"So my brother shouted at me at Christmas."
+		);
+
+		expect(model.reads).toBe(1);
+		expect(await texts()).toEqual([BROTHER]);
+		expect(recall).toContain("one quiet line");
+	});
+
+	it("never reads a free line with no cue in it", async () => {
+		await kept();
+		correcting();
+
+		const recall = await nextTurnAfter(
+			await liveTalk(),
+			"So my brother shouted at me at Christmas."
+		);
+
+		expect(model.reads).toBe(0);
+		expect(await texts()).toEqual([DAD]);
+		expect(recall).not.toContain("one quiet line");
 	});
 });

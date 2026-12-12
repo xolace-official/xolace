@@ -26,7 +26,9 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-vi.mock("../revenuecat", () => revenuecatMock(false));
+/** Whether the user has Xolace Plus: the correction read is tiered. */
+const tier = vi.hoisted(() => ({ plus: false }));
+vi.mock("../revenuecat", () => revenuecatMock(() => tier.plus));
 
 /** What the model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
@@ -72,6 +74,7 @@ beforeEach(async () => {
 	store.clear();
 	model.calls = [];
 	model.reply = '{"corrections":[]}';
+	tier.plus = false;
 	user = await asNewUser();
 });
 
@@ -194,6 +197,70 @@ describe("a stated correction", () => {
 			version: 2,
 		});
 		expect(items[0]?.id).not.toBe(dad);
+	});
+});
+
+describe("the read, by tier", () => {
+	const DAD_ITEM = {
+		quote: "my dad shouted at me at Christmas",
+		text: "Their dad shouted at them at Christmas.",
+		type: "fact" as const,
+	};
+	// No cue in it: it reads like news, not a correction.
+	const PLAIN = "My brother shouted at me at Christmas.";
+	const ledger = async () =>
+		(
+			await user.root.run((ctx) =>
+				memoryCostFor(ctx, user.profileId, ["2026-10"])
+			)
+		)[0]?.rows.map((r) => r.feature) ?? [];
+
+	it("reads Xolace Plus's words for corrections even with no cue in them", async () => {
+		tier.plus = true;
+		await kept(DAD_ITEM);
+		correctWith([
+			{
+				quote: "My brother shouted at me at Christmas",
+				ref: "i1",
+				text: "Their brother shouted at them at Christmas.",
+			},
+		]);
+
+		await say(PLAIN);
+
+		expect(model.calls).toHaveLength(1);
+		expect(await texts()).toEqual([
+			"Their brother shouted at them at Christmas.",
+		]);
+		expect(await ledger()).toContain("memory_corrections");
+	});
+
+	it("never reads a free user's words with no cue in them, nor records a call", async () => {
+		await kept(DAD_ITEM);
+
+		await say(PLAIN);
+
+		expect(model.calls).toEqual([]);
+		expect(await ledger()).not.toContain("memory_corrections");
+		expect(await texts()).toEqual([DAD_ITEM.text]);
+	});
+
+	it("reads a free user's words that sound like a correction, and keeps it as before", async () => {
+		await kept(DAD_ITEM);
+		correctWith([
+			{
+				quote: "It was my brother who shouted at me at Christmas, not my dad",
+				ref: "i1",
+				text: "Their brother shouted at them at Christmas.",
+			},
+		]);
+
+		await say(SAID);
+
+		expect(model.calls).toHaveLength(1);
+		expect(await texts()).toEqual([
+			"Their brother shouted at them at Christmas.",
+		]);
 	});
 });
 

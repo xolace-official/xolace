@@ -26,8 +26,11 @@ import { type Infer, v } from "convex/values";
  * - `memory_items`: memory item extraction (#1078), its model call and the
  *   embedding of each item it keeps.
  * - `memory_corrections`: reading a user's words for corrections of their
- *   memory items (#1082), one quick call per vent or Talk turn that has
- *   items to correct. Embedding a corrected item is `memory_items`.
+ *   memory items (#1082), one quick call per vent or Talk line that has items
+ *   to correct. Tiered: every such vent and line for Xolace Plus; for a free
+ *   user only those that sound like a correction (`CORRECTION_CUES`), so most
+ *   free vents and lines make no call. Embedding a corrected item is
+ *   `memory_items`.
  * Later memory tickets add theirs (backfill) here.
  */
 export const memoryCostFeatureValidator = v.union(

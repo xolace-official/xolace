@@ -41,6 +41,8 @@ const stub = vi.hoisted(() => ({
 	corrections: '{"corrections":[]}',
 	/** Every articulator system prompt, in order. */
 	mirrors: [] as string[],
+	/** Whether the user has Xolace Plus: the correction read is tiered. */
+	plus: false,
 	/** How many correction reads were sent. */
 	reads: 0,
 }));
@@ -49,7 +51,7 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-vi.mock("../revenuecat", () => revenuecatMock(false));
+vi.mock("../revenuecat", () => revenuecatMock(() => stub.plus));
 vi.mock("../ai/cached", () => actionCacheMock(() => stub.cache));
 vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
@@ -97,6 +99,7 @@ beforeEach(async () => {
 	};
 	stub.corrections = '{"corrections":[]}';
 	stub.mirrors = [];
+	stub.plus = false;
 	stub.reads = 0;
 	user = await asNewUser();
 	// Extraction is queued beside the mirror; its own tests run it.
@@ -191,12 +194,43 @@ describe("a correction in a vent", () => {
 	});
 
 	it("asks for no acknowledgement when nothing was corrected", async () => {
+		stub.plus = true;
 		await kept(DAD, "my dad shouted at me at Christmas");
 
 		await vent("Christmas is coming and I'm dreading it.");
 
 		expect(stub.reads).toBe(1);
 		expect(stub.mirrors[0]).not.toContain("one quiet line");
+		expect(await texts()).toEqual([DAD]);
+	});
+
+	it("reads a Plus vent with no cue in it", async () => {
+		stub.plus = true;
+		await kept(DAD, "my dad shouted at me at Christmas");
+		stub.corrections = JSON.stringify({
+			corrections: [
+				{
+					quote: "My brother shouted at me at Christmas",
+					ref: "i1",
+					text: BROTHER,
+				},
+			],
+		});
+
+		await vent("My brother shouted at me at Christmas. It still stings.");
+
+		expect(stub.reads).toBe(1);
+		expect(await texts()).toEqual([BROTHER]);
+		expect(stub.mirrors[0]).toContain("one quiet line");
+	});
+
+	it("never reads a free vent with no cue in it", async () => {
+		await kept(DAD, "my dad shouted at me at Christmas");
+
+		await vent("My brother shouted at me at Christmas. It still stings.");
+
+		expect(stub.reads).toBe(0);
+		expect(stub.mirrors).toHaveLength(1);
 		expect(await texts()).toEqual([DAD]);
 	});
 

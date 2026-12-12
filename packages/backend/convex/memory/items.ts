@@ -17,6 +17,7 @@ import {
 } from "../ai/prompts/memoryItems";
 import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { keepsWordsPrivate } from "../ai/safeguard";
+import { hasPremium } from "../lib/premium";
 import {
 	ITEM_STATUS,
 	NO_GRANULAR_LABEL,
@@ -766,6 +767,8 @@ export const correctionInput = internalQuery({
 				q.eq("emotionalProfileId", profileId)
 			)
 			.take(DO_NOT_RECORD_LIMIT);
+		// The read is tiered: Plus's words always, a free user's on a cue.
+		const profile = await ctx.db.get("emotional_profiles", profileId);
 		return {
 			doNotRecord: doNotRecord.map((d) => d.text),
 			generation: access.generation,
@@ -775,6 +778,7 @@ export const correctionInput = internalQuery({
 				text: i.text,
 				type: i.type,
 			})),
+			plus: profile ? await hasPremium(ctx, profile) : false,
 		};
 	},
 	returns: v.union(
@@ -790,6 +794,8 @@ export const correctionInput = internalQuery({
 					type: memoryItemTypeValidator,
 				})
 			),
+			/** Whether they have Xolace Plus (`hasPremium`). */
+			plus: v.boolean(),
 		})
 	),
 });
