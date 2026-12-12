@@ -160,10 +160,14 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   sighting and is marked a guess). Code holds sections to size and the whole to
   `PROFILE_TOKEN_CAP` (about 800 tokens). Deleting items calls `dropLinesCiting` in the
   same transaction; memory off, the wipe and account deletion call `drainMemoryProfile`.
-  Until a user has a row, `openMemory` falls back to the semantic profile, capped and
-  without its uncited emotional signatures. Emotional signatures are Plus insights
-  (`memory/signatures.ts`) the consolidation pass writes with `write_signature`.
-  Calibration still comes from the tone loop and is copied onto the row.
+  The gate ages lines on every read as the build does (`lineCurrent`), and a build that
+  read before the row's writer (`readAt`) saves nothing. Until a user has a row,
+  `openMemory` falls back to the semantic profile, capped and without its uncited
+  emotional signatures, but never once they have a forget or a do-not-record entry
+  (`fallbackCut`); their next build then writes a row, even an empty one. Emotional
+  signatures are Plus insights (`memory/signatures.ts`) the consolidation pass writes
+  with `write_signature`. Calibration still comes from the tone loop and is copied onto
+  the row.
 - Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
   reader and `adminMemory`, the one named exception to what a reader holds. It shows
   every version and declined items (`itemKept`), each marked whether readers hold it

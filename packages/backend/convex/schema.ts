@@ -2607,9 +2607,12 @@ export default defineSchema({
 		calibration: v.optional(v.string()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		lines: v.array(profileLineValidator),
+		// When the build that wrote these lines read the items: an older
+		// build saving later is refused.
+		readAt: v.optional(v.number()),
 		// When the lines were last written.
 		updatedAt: v.number(),
-		// Monotonic per user, for attribution (`TurnMemory.profileVersion`).
+		// Bumped by every build.
 		version: v.number(),
 		// "{writer}-v{N}-{model}", as semantic_profiles.writerVersion.
 		writerVersion: v.string(),

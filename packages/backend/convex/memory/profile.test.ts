@@ -33,6 +33,16 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 const plus = vi.hoisted(() => ({ on: false }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
+/** The forget workflow's start (#1080): its purge runs here by hand. */
+vi.mock("@convex-dev/workflow", async (orig) => {
+	const real = await orig<typeof import("@convex-dev/workflow")>();
+	class WorkflowManager extends real.WorkflowManager {
+		start = async () => "wf_forget" as never;
+		cancel = async () => undefined;
+	}
+	return { ...real, WorkflowManager };
+});
+
 /**
  * What the model "returns": a reply written from the prompt it was sent, so
  * a test can cite the items it was shown by their text (`cite`).
@@ -805,5 +815,93 @@ describe("updates are batched off the critical path", () => {
 
 		await save("A deadline at work keeps them up.");
 		expect(await queued()).toBe(1);
+	});
+});
+
+describe("review fixes (PR #1093)", () => {
+	it("the semantic profile stops carrying a claim they forgot before their first build", async () => {
+		await semanticProfile({ recurringThemes: "Their sister Ama." });
+		const sister = await item("Their sister is Ama.", { type: "person" });
+
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: sister,
+		});
+		expect(await profileFor()).toBeNull();
+
+		// Past the undo window: the item, the forget and (if they clear it) the
+		// do-not-record entry are gone, and a build has run with nothing left.
+		await build();
+		await user.root.mutation(internal.memory.forget.purgeForgotten, {
+			forgetId,
+		});
+		await user.root.run(async (ctx) => {
+			for (const entry of await ctx.db
+				.query("memory_do_not_record")
+				.collect()) {
+				await ctx.db.delete("memory_do_not_record", entry._id);
+			}
+		});
+		expect(await profileFor()).toBeNull();
+	});
+
+	it("a lately line ages out of what readers get, with no build", async () => {
+		await item("A hard week at work.");
+		writes([
+			{
+				cites: ["A hard week at work."],
+				section: "lately",
+				text: "A hard week at work.",
+			},
+		]);
+		await build();
+		expect(await profileFor()).toContain("A hard week at work.");
+
+		vi.setSystemTime(Date.now() + 31 * DAY);
+		expect(await profileFor()).toBeNull();
+	});
+
+	it("a line whose items went unseen for six months ages out, with no build", async () => {
+		await item("Their sister is Ama.", { type: "person" });
+		writes([
+			{
+				cites: ["Their sister is Ama."],
+				section: "people",
+				text: "Ama, their sister.",
+			},
+		]);
+		await build();
+
+		vi.setSystemTime(Date.now() + 183 * DAY);
+		expect(await profileFor()).toBeNull();
+	});
+
+	it("an older build saving last never overwrites a newer one", async () => {
+		const sister = await item("Their sister is Ama.", { type: "person" });
+		const older = Date.now();
+		vi.setSystemTime(older + 60_000);
+		writes([
+			{
+				cites: ["Their sister is Ama."],
+				section: "people",
+				text: "Ama, their sister.",
+			},
+		]);
+		await build();
+
+		await user.root.mutation(internal.memory.profile.save, {
+			generation: 0,
+			lines: [
+				{
+					itemIds: [sister],
+					section: "people",
+					summary: false,
+					text: "Stale line.",
+				},
+			],
+			profileId: user.profileId,
+			readAt: older,
+		});
+
+		expect(await storedLines()).toEqual(["Ama, their sister."]);
 	});
 });

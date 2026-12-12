@@ -18,6 +18,7 @@ import {
 import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { recordAnthropicCall } from "./costLedger";
 import {
+	fallbackCut,
 	memoryAccess,
 	memoryUnchanged,
 	type RememberedItem,
@@ -36,12 +37,13 @@ import { memoryProfileRow, queueProfileBuild } from "./profileStore";
 import {
 	BUCKET_ENTRIES,
 	isBucket,
-	LATELY_DAYS,
 	LATELY_LINES,
+	LATELY_MS,
 	type ProfileLine,
 	type ProfileSection,
 	profileSectionValidator,
 	TALK_LINES,
+	UNSEEN_MS,
 } from "./profileValidators";
 
 // =============================================================
@@ -67,14 +69,6 @@ const CLAIM_BATCH = 50;
 
 /** Memory items shown to the model at most: the gate's newest in reach. */
 const PROFILE_ITEMS = 80;
-
-/**
- * Facts and people leave the memory profile when unseen this long (spec
- * #1073, lifespans); they stay searchable.
- */
-const DAY_MS = 24 * 60 * 60 * 1000;
-const UNSEEN_MS = 182 * DAY_MS;
-const LATELY_MS = LATELY_DAYS * DAY_MS;
 
 /** Stamped on the row, as semantic_profiles.writerVersion. */
 const MEMORY_PROFILE_VERSION = `memory-profile-v1-${MEMORY_PROFILE_MODEL}`;
@@ -151,6 +145,9 @@ export const buildInput = internalQuery({
 					summary: l.summary === true,
 					text: l.text,
 				})),
+			// Their semantic profile no longer reaches readers: a build writes
+			// their row even empty, so it never does again.
+			fallbackCut: await fallbackCut(ctx, profileId),
 			generation: access.generation,
 			hasProfile: row !== null,
 			items: items.map((i) => ({
@@ -174,6 +171,7 @@ export const buildInput = internalQuery({
 					text: v.string(),
 				})
 			),
+			fallbackCut: v.boolean(),
 			generation: v.number(),
 			hasProfile: v.boolean(),
 			items: v.array(evidenceValidator),
@@ -196,7 +194,10 @@ export const build = internalAction({
 		const input = await ctx.runQuery(internal.memory.profile.buildInput, {
 			profileId,
 		});
-		if (!input || (input.items.length === 0 && !input.hasProfile)) {
+		if (
+			!input ||
+			(input.items.length === 0 && !input.hasProfile && !input.fallbackCut)
+		) {
 			return null;
 		}
 		let lines: ParsedLine[] = [];
@@ -372,7 +373,12 @@ export const save = internalMutation({
 			];
 		});
 		const row = await memoryProfileRow(ctx, profileId);
-		if (!row && drafted.length === 0) {
+		// A build that read before the one that wrote the row saves nothing:
+		// two may run at once, and the newer read wins.
+		if (row?.readAt !== undefined && row.readAt > readAt) {
+			return null;
+		}
+		if (!(row || drafted.length > 0 || (await fallbackCut(ctx, profileId)))) {
 			return null;
 		}
 		// How to talk to them carries over from the semantic profile.
@@ -383,6 +389,7 @@ export const save = internalMutation({
 		if (row) {
 			await ctx.db.patch("memory_profiles", row._id, {
 				lines: kept,
+				readAt,
 				updatedAt: now,
 				version: row.version + 1,
 				writerVersion: MEMORY_PROFILE_VERSION,
@@ -392,6 +399,7 @@ export const save = internalMutation({
 				...(calibration ? { calibration } : {}),
 				emotionalProfileId: profileId,
 				lines: kept,
+				readAt,
 				updatedAt: now,
 				version: 1,
 				writerVersion: MEMORY_PROFILE_VERSION,

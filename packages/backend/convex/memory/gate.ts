@@ -39,6 +39,7 @@ import {
 	type ShownLine,
 } from "./profileRender";
 import { memoryProfileRow, signatureRows } from "./profileStore";
+import { lineCurrent } from "./profileValidators";
 import {
 	calibratedScore,
 	contentTerms,
@@ -247,8 +248,12 @@ export async function openMemory(
 			profileVersion: null,
 		};
 	}
-	// Until then the semantic profile, held to the same cap (store-gap).
-	const row = await ctx.db.get("emotional_profiles", profileId);
+	// Until then the semantic profile, held to the same cap (store-gap), but
+	// never once they have forgotten anything: it cites nothing, so nothing
+	// can be taken out of it.
+	const row = (await fallbackCut(ctx, profileId))
+		? null
+		: await ctx.db.get("emotional_profiles", profileId);
 	const current = row?.currentSemanticProfileId
 		? await ctx.db.get("semantic_profiles", row.currentSemanticProfileId)
 		: null;
@@ -317,12 +322,18 @@ async function builtProfile(
 		for (const id of line.itemIds) {
 			items.push(await cited(id));
 		}
-		if (items.length > 0 && items.every((i) => i !== null)) {
+		const kept = items.filter((i) => i !== null);
+		const lastSeen = kept.map((i) => i.lastSeenAt);
+		// Aged as the build ages it, so an unchanged profile still ages.
+		if (
+			kept.length === items.length &&
+			lineCurrent(line.section, lastSeen, now)
+		) {
 			lines.push({
-				at: line.at,
+				at: Math.max(...lastSeen),
 				section: line.section,
 				text: line.text,
-				told: items.every((i) => i !== null && isTold(i)),
+				told: kept.every((i) => isTold(i)),
 			});
 		}
 	}
@@ -336,6 +347,30 @@ async function builtProfile(
 			budget
 		),
 	};
+}
+
+/**
+ * Whether the semantic profile no longer reaches their readers (#1083): they
+ * have forgotten something, or asked Xolace not to record it. The semantic
+ * profile cites no items, so a forgotten claim could not be taken out of it.
+ */
+export async function fallbackCut(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const forget = await ctx.db
+		.query("memory_forgets")
+		.withIndex("by_emotionalProfileId_and_purgeAt", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.first();
+	const entry = await ctx.db
+		.query("memory_do_not_record")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.first();
+	return forget !== null || entry !== null;
 }
 
 /** Whether a memory profile line may rest on this item for a reader. */
