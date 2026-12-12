@@ -66,7 +66,9 @@ const adminSuppressedReasonValidator = v.union(
 	v.literal("no_channel"),
 	v.literal("account_deleted"),
 	v.literal("card_closed"),
-	v.literal("moment_seen")
+	v.literal("moment_seen"),
+	// An event check-in whose memory item left reach before it went (#1084).
+	v.literal("memory_gone")
 );
 
 const channelEntryValidator = v.object({

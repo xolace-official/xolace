@@ -4,6 +4,7 @@ import {
 	chosenOf,
 	confirmLabelOf,
 	daysToUndo,
+	declineLabelOf,
 	forgottenOf,
 	moreOf,
 	type RememberItem,
@@ -203,5 +204,20 @@ describe("moreOf", () => {
 
 	it("offers nothing once every item is in", () => {
 		expect(moreOf("Exhausted")).toBe("done");
+	});
+});
+
+describe("declineLabelOf", () => {
+	it("says declining an anticipated moment stops its check-ins (#1087)", () => {
+		expect(declineLabelOf(item({ checksIn: true, mark: "guess" }))).toBe(
+			"Don’t check in"
+		);
+	});
+
+	it("is 'Not right' for any other guess, and for a build's item without the flag", () => {
+		expect(declineLabelOf(item({ mark: "guess" }))).toBe("Not right");
+		expect(declineLabelOf(item({ checksIn: false, mark: "guess" }))).toBe(
+			"Not right"
+		);
 	});
 });

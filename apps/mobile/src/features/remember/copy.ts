@@ -15,6 +15,8 @@ export const REMEMBER_COPY = {
 		confirm: "That’s right",
 		correct: "Correct it",
 		decline: "Not right",
+		/** Declining an anticipated moment also stops its check-ins (#1087). */
+		declineCheckIns: "Don’t check in",
 		forget: "Forget",
 		save: "Save",
 		showMore: "Show more",

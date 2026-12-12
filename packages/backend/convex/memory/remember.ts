@@ -52,14 +52,23 @@ const groupOf = (item: Pick<RememberedItem, "type">): RememberGroup => {
 		case "tool":
 		case "preference":
 			return "helps";
+		// Its text names its day, so the screen shows it as it is (#1084).
+		case "upcoming_event":
+			return "coming_up";
+		// An anticipated moment (#1087) too: a time that weighs on them.
 		default:
 			return "weighs";
 	}
 };
 
-/** Whether Xolace may say it back as theirs on the screen: said or confirmed. */
-const isTheirs = (item: Pick<RememberedItem, "origin" | "status">) =>
-	item.origin === "stated" || item.status === "confirmed";
+/**
+ * Whether Xolace may say it back as theirs on the screen: said or confirmed.
+ * An anticipated moment never is (#1087): always Xolace's guess, even one
+ * they said is right, so its "Don't check in" stays on the screen.
+ */
+const isTheirs = (item: Pick<RememberedItem, "origin" | "status" | "type">) =>
+	item.type !== "anticipated_moment" &&
+	(item.origin === "stated" || item.status === "confirmed");
 
 /** A guess nobody asked them about yet: what the quiet badge counts. */
 const isWaiting = (item: Pick<RememberedItem, "origin" | "status">) =>
@@ -73,6 +82,8 @@ async function screenAccess(ctx: QueryCtx): Promise<MemoryAccess> {
 
 /** One item as the screen shows it. */
 const shownItem = (i: RememberedItem) => ({
+	// An anticipated moment (#1087): declining it turns its check-ins off.
+	...(i.type === "anticipated_moment" ? { checksIn: true } : {}),
 	correctable: isCorrectable(i),
 	group: groupOf(i),
 	id: i.id,
@@ -82,6 +93,11 @@ const shownItem = (i: RememberedItem) => ({
 });
 
 const shownItemValidator = v.object({
+	/**
+	 * An anticipated moment Xolace checks in around (#1087): declining it
+	 * turns that off. Older builds show it as any guess.
+	 */
+	checksIn: v.optional(v.boolean()),
 	/** A fact, person or preference, never a feeling. */
 	correctable: v.boolean(),
 	group: rememberGroupValidator,

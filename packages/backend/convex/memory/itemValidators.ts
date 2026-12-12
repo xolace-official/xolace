@@ -6,14 +6,18 @@ import { type Infer, v } from "convex/values";
 
 /**
  * What a memory item is about. A tool (#1079) is something that helps them,
- * with its `tool` details. Later tickets widen it with their own types
- * (upcoming events, anticipated moments).
+ * with its `tool` details; an upcoming event (#1084) something dated they
+ * said is coming, with its `event`; an anticipated moment (#1087) a time
+ * that keeps coming back as hard for them, with its `moment`. Always
+ * Xolace's guess, and a moment only from its third sighting.
  */
 export const memoryItemTypeValidator = v.union(
 	v.literal("fact"),
 	v.literal("preference"),
 	v.literal("person"),
-	v.literal("tool")
+	v.literal("tool"),
+	v.literal("upcoming_event"),
+	v.literal("anticipated_moment")
 );
 export type MemoryItemType = Infer<typeof memoryItemTypeValidator>;
 
@@ -65,3 +69,37 @@ export const memoryItemToolValidator = v.object({
 	whenToUse: v.string(),
 });
 export type MemoryItemTool = Infer<typeof memoryItemToolValidator>;
+
+/**
+ * When an upcoming event is (#1084): its day, "YYYY-MM-DD", on their
+ * calendar, worked out from the day they told it; and `yearly` when they said
+ * it comes round every year (an anniversary), so it recurs and never expires.
+ */
+export const memoryItemEventValidator = v.object({
+	date: v.string(),
+	recurs: v.optional(v.literal("yearly")),
+});
+export type MemoryItemEvent = Infer<typeof memoryItemEventValidator>;
+
+/** The part of the day an anticipated moment weighs in. */
+export const memoryItemDayPartValidator = v.union(
+	v.literal("morning"),
+	v.literal("afternoon"),
+	v.literal("evening"),
+	v.literal("night")
+);
+export type MemoryItemDayPart = Infer<typeof memoryItemDayPartValidator>;
+
+/**
+ * When an anticipated moment comes round (#1087): every week on a weekday
+ * (`on` 0 for Sunday to 6), every month on a day of it (`on` 1 to 31, the
+ * last day in a shorter month), or every year in a month (`on` 1 to 12, a
+ * season such as exams). Never a date: a date that hurts (a death, a
+ * breakup) is only ever an upcoming event they stated.
+ */
+export const memoryItemMomentValidator = v.object({
+	every: v.union(v.literal("week"), v.literal("month"), v.literal("year")),
+	on: v.number(),
+	part: v.optional(memoryItemDayPartValidator),
+});
+export type MemoryItemMoment = Infer<typeof memoryItemMomentValidator>;

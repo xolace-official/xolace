@@ -3,6 +3,7 @@ import { type Infer, v } from "convex/values";
 import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+	type ActionCtx,
 	internalAction,
 	internalMutation,
 	internalQuery,
@@ -27,19 +28,28 @@ import {
 	rag,
 } from "../rag";
 import {
+	deleteCheckIns,
+	planCheckIn,
+	planMomentEventCheckIn,
+	toldOnOf,
+} from "./checkIns";
+import {
 	aboutFeeling,
 	admitCorrection,
 	isCorrectable,
 } from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
+import type { MemoryCostFeature } from "./costPrices";
 import { DO_NOT_RECORD_HINT, doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
+import { calendarDay, eventExpiresAt } from "./eventPolicy";
 import {
 	memoryAccess,
 	memoryReaderValidator,
 	memorySetting,
 	memoryUnchanged,
 	rememberedItems,
+	timezoneOf,
 } from "./gate";
 import {
 	admitItems,
@@ -48,11 +58,16 @@ import {
 	plainWords,
 } from "./itemPolicy";
 import {
+	type MemoryItemEvent,
+	type MemoryItemMoment,
+	memoryItemEventValidator,
+	memoryItemMomentValidator,
 	memoryItemOriginValidator,
 	memoryItemStatusValidator,
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
+import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { itemLaneEntry } from "./tools";
@@ -278,15 +293,47 @@ const extractionOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
 		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
 		.unique();
 
+/**
+ * Whether the memory backfill (#1086) may read this session: one the live
+ * queue would read, never read and not waiting for it. Here beside the queue,
+ * so the two agree; with `since`, the time memory was last turned back on.
+ */
+export async function awaitsExtraction(
+	ctx: QueryCtx,
+	session: Doc<"sessions">,
+	since: number
+): Promise<boolean> {
+	if (
+		!teaches(session) ||
+		session.createdAt < since ||
+		UNSCREENED_STATES.has(session.state) ||
+		(await extractionOf(ctx, session._id))
+	) {
+		return false;
+	}
+	const waiting = await ctx.db
+		.query("memory_item_queue")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
+		.first();
+	return waiting === null;
+}
+
 /** What one session gives extraction: its new words and how far they go. */
 async function sessionWords(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
 	from: number | undefined
-): Promise<{ text: string; throughSeq?: number; more: boolean }> {
+): Promise<{
+	text: string;
+	throughSeq?: number;
+	more: boolean;
+	/** When the newest words read were said: their day dates "Thursday". */
+	saidAt: number;
+}> {
 	if (session.entryType !== "talk") {
 		return {
 			more: false,
+			saidAt: session.createdAt,
 			text: (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS),
 		};
 	}
@@ -302,6 +349,7 @@ async function sessionWords(
 	const lines: string[] = [];
 	let size = 0;
 	let throughSeq: number | undefined;
+	let saidAt = session.createdAt;
 	const screened = screenedThrough(session);
 	for await (const turn of turns) {
 		if (screened !== undefined && turn.seq > screened) {
@@ -309,11 +357,12 @@ async function sessionWords(
 		}
 		const line = turn.role === "person" ? turn.text : "";
 		if (line && lines.length > 0 && size + line.length > MAX_SESSION_CHARS) {
-			return { more: true, text: lines.join("\n"), throughSeq };
+			return { more: true, saidAt, text: lines.join("\n"), throughSeq };
 		}
 		if (line) {
 			lines.push(line.slice(0, MAX_SESSION_CHARS));
 			size += line.length + 1;
+			saidAt = turn._creationTime;
 		}
 		throughSeq = turn.seq;
 	}
@@ -321,16 +370,22 @@ async function sessionWords(
 		// A Talk from before its transcript was kept: its words, once.
 		return {
 			more: false,
+			saidAt,
 			text:
 				from === undefined
 					? (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS)
 					: "",
 		};
 	}
-	return { more: false, text: lines.join("\n"), throughSeq };
+	return { more: false, saidAt, text: lines.join("\n"), throughSeq };
 }
 
 const extractionSessionValidator = v.object({
+	/**
+	 * The day the words read were said, where they are (#1084): a reopened
+	 * Talk's new turns date "Thursday" from their own day.
+	 */
+	day: v.optional(v.string()),
 	/** When the session was last marked read, as this read saw it. */
 	markedAt: v.optional(v.number()),
 	/** A long Talk with words past this part, read next. */
@@ -344,9 +399,13 @@ const extractionSessionValidator = v.object({
 });
 
 const knownItemValidator = v.object({
+	/** An upcoming event's day (#1084): a new day is a new version. */
+	event: v.optional(memoryItemEventValidator),
 	id: v.id("memory_items"),
 	/** How much it matters (#1082: what a correction of it is weighed by). */
 	importance: v.optional(v.number()),
+	/** When an anticipated moment comes round (#1087): its repeat is a sighting. */
+	moment: v.optional(memoryItemMomentValidator),
 	origin: memoryItemOriginValidator,
 	status: memoryItemStatusValidator,
 	text: v.string(),
@@ -368,6 +427,8 @@ export const extractionInput = internalQuery({
 		if (!setting.personalMemory) {
 			return null;
 		}
+		// Each session's day where they are, so "Thursday" has a date (#1084).
+		const timezone = await timezoneOf(ctx, profileId);
 		const sessions = [];
 		for (const sessionId of sessionIds) {
 			const session = await ctx.db.get("sessions", sessionId);
@@ -385,12 +446,18 @@ export const extractionInput = internalQuery({
 			if (done && session.entryType !== "talk") {
 				continue;
 			}
-			const words = await sessionWords(ctx, session, done?.throughSeq);
+			const { saidAt, ...words } = await sessionWords(
+				ctx,
+				session,
+				done?.throughSeq
+			);
 			sessions.push({
 				...words,
+				day: calendarDay(saidAt, timezone),
 				...(done ? { markedAt: done.extractedAt } : {}),
 				// An elevated Talk keeps its words private: it teaches memory
-				// only who is in their life (crisis sessions never get here).
+				// only who is in their life and what is coming up for them
+				// (crisis sessions never get here).
 				peopleOnly: keepsWordsPrivate(
 					session.entryType,
 					session.safeguardLevel
@@ -417,12 +484,20 @@ export const extractionInput = internalQuery({
 				.reverse()
 				.flatMap(wordsToBlock),
 			generation: setting.generation,
-			// A forgotten item is never shown to the model again (#1080).
+			// A forgotten item is never shown to the model again (#1080), nor
+			// an expired one, so a new event is never read as a past one's
+			// repeat (#1084).
 			known: known
-				.filter((k) => k.forgetId === undefined)
+				.filter(
+					(k) =>
+						k.forgetId === undefined &&
+						!(k.expiresAt !== undefined && k.expiresAt <= Date.now())
+				)
 				.map((k) => ({
+					...(k.event ? { event: k.event } : {}),
 					id: k._id,
 					importance: k.importance,
+					...(k.moment ? { moment: k.moment } : {}),
 					origin: k.origin,
 					status: k.status,
 					text: k.text,
@@ -455,53 +530,76 @@ export const extractForUser = internalAction({
 		sessionIds: v.array(v.id("sessions")),
 	},
 	handler: async (ctx, { profileId, sessionIds }) => {
-		// Read before the words: a wipe after this leaves the reply nothing.
-		const readAt = Date.now();
-		const input = await ctx.runQuery(internal.memory.items.extractionInput, {
-			profileId,
-			sessionIds,
-		});
-		if (!input) {
-			return null;
-		}
-		const marks = input.sessions.map((s) => ({
-			...(s.markedAt === undefined ? {} : { markedAt: s.markedAt }),
-			sessionId: s.sessionId,
-			throughSeq: s.throughSeq,
-		}));
-		const sessions = input.sessions.filter((s) => s.text.trim());
-		let proposed: Proposal = { corrections: [], items: [] };
-		if (sessions.length > 0) {
-			proposed = await propose(ctx, profileId, {
-				doNotRecord: input.doNotRecord,
-				doNotRecordHint: input.doNotRecordHint,
-				known: input.known,
-				sessions,
-			});
-		}
-		const saved = await ctx.runMutation(internal.memory.items.saveItems, {
-			...(proposed.corrections.length > 0
-				? { corrections: proposed.corrections }
-				: {}),
-			generation: input.generation,
-			items: proposed.items,
-			marks,
-			profileId,
-			readAt,
-		});
-		for (const item of saved) {
-			await embedItem(ctx, profileId, input.generation, item);
-		}
+		const more = await extractSessions(ctx, profileId, sessionIds);
 		// A long Talk's next part: queued only now its last part is marked.
-		for (const s of input.sessions.filter((s) => s.more)) {
+		for (const sessionId of more) {
 			await ctx.runMutation(internal.memory.items.enqueueExtraction, {
-				sessionId: s.sessionId,
+				sessionId,
 			});
 		}
 		return null;
 	},
 	returns: v.null(),
 });
+
+/**
+ * One extraction of these sessions, as the live queue runs it and the memory
+ * backfill (#1086) reuses it: the read, one model call through the policy,
+ * the save and the item lane. Returns the long Talks with words still to
+ * read, for the caller to read next.
+ */
+export async function extractSessions(
+	ctx: ActionCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionIds: Id<"sessions">[],
+	opts: {
+		/** The backfill's run: its calls are its own cost, and so is the build. */
+		backfill?: boolean;
+	} = {}
+): Promise<Id<"sessions">[]> {
+	const feature: MemoryCostFeature = opts.backfill
+		? "backfill"
+		: "memory_items";
+	// Read before the words: a wipe after this leaves the reply nothing.
+	const readAt = Date.now();
+	const input = await ctx.runQuery(internal.memory.items.extractionInput, {
+		profileId,
+		sessionIds,
+	});
+	if (!input) {
+		return [];
+	}
+	const marks = input.sessions.map((s) => ({
+		...(s.markedAt === undefined ? {} : { markedAt: s.markedAt }),
+		sessionId: s.sessionId,
+		throughSeq: s.throughSeq,
+	}));
+	const sessions = input.sessions.filter((s) => s.text.trim());
+	let proposed: Proposal = { corrections: [], items: [] };
+	if (sessions.length > 0) {
+		proposed = await propose(ctx, profileId, feature, {
+			doNotRecord: input.doNotRecord,
+			doNotRecordHint: input.doNotRecordHint,
+			known: input.known,
+			sessions,
+		});
+	}
+	const saved = await ctx.runMutation(internal.memory.items.saveItems, {
+		...(opts.backfill ? { backfill: true } : {}),
+		...(proposed.corrections.length > 0
+			? { corrections: proposed.corrections }
+			: {}),
+		generation: input.generation,
+		items: proposed.items,
+		marks,
+		profileId,
+		readAt,
+	});
+	for (const item of saved) {
+		await embedItem(ctx, profileId, input.generation, item, feature);
+	}
+	return input.sessions.filter((s) => s.more).map((s) => s.sessionId);
+}
 
 /** One admitted item, its links resolved to the items they name. */
 type SavedItem = Omit<ProposedItem, "sameAs" | "updates"> & {
@@ -510,7 +608,9 @@ type SavedItem = Omit<ProposedItem, "sameAs" | "updates"> & {
 };
 
 const savedItemValidator = v.object({
+	event: v.optional(memoryItemEventValidator),
 	importance: v.number(),
+	moment: v.optional(memoryItemMomentValidator),
 	origin: memoryItemOriginValidator,
 	quote: v.optional(v.string()),
 	sameAs: v.optional(v.id("memory_items")),
@@ -525,7 +625,7 @@ const savedItemValidator = v.object({
  * known items (#1082) through the correction policy.
  */
 type Proposal = {
-	items: { sessionId: Id<"sessions">; item: SavedItem }[];
+	items: { sessionId: Id<"sessions">; item: SavedItem; day?: string }[];
 	corrections: {
 		sessionId: Id<"sessions">;
 		id: Id<"memory_items">;
@@ -541,6 +641,7 @@ const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
 async function propose(
 	ctx: Parameters<typeof recordAnthropicCall>[0],
 	profileId: Id<"emotional_profiles">,
+	feature: MemoryCostFeature,
 	input: {
 		sessions: (ExtractionSession & {
 			sessionId: Id<"sessions">;
@@ -564,7 +665,7 @@ async function propose(
 	const startedAt = Date.now();
 	const response = await requestMemoryItems(prompt);
 	await recordAnthropicCall(ctx, {
-		feature: "memory_items",
+		feature,
 		model: MEMORY_ITEMS_MODEL,
 		profileId,
 		response,
@@ -623,7 +724,12 @@ async function propose(
 		const mine = parsed.filter((p) => p.session === i + 1).map((p) => p.item);
 		return admitItems(
 			mine,
-			{ crisis: false, peopleOnly: session.peopleOnly, text: session.text },
+			{
+				crisis: false,
+				day: session.day,
+				peopleOnly: session.peopleOnly,
+				text: session.text,
+			},
 			input.doNotRecord
 		).map(({ sameAs, updates, ...item }) => ({
 			item: {
@@ -631,6 +737,7 @@ async function propose(
 				...(sameAs && idOf.get(sameAs) ? { sameAs: idOf.get(sameAs) } : {}),
 				...(updates && idOf.get(updates) ? { updates: idOf.get(updates) } : {}),
 			},
+			...(session.day ? { day: session.day } : {}),
 			sessionId: session.sessionId,
 		}));
 	});
@@ -664,6 +771,8 @@ async function blockedNow(
  */
 export const saveItems = internalMutation({
 	args: {
+		/** Saved by the memory backfill (#1086): the profile build is its cost. */
+		backfill: v.optional(v.boolean()),
 		/** Corrections of known items a session holds (#1082). */
 		corrections: v.optional(
 			v.array(
@@ -677,7 +786,12 @@ export const saveItems = internalMutation({
 		),
 		generation: v.number(),
 		items: v.array(
-			v.object({ item: savedItemValidator, sessionId: v.id("sessions") })
+			v.object({
+				/** The day the words were said (#1084): an event's told-on day. */
+				day: v.optional(v.string()),
+				item: savedItemValidator,
+				sessionId: v.id("sessions"),
+			})
 		),
 		marks: v.array(
 			v.object({
@@ -693,7 +807,7 @@ export const saveItems = internalMutation({
 	},
 	handler: async (
 		ctx,
-		{ corrections, generation, items, marks, profileId, readAt }
+		{ backfill, corrections, generation, items, marks, profileId, readAt }
 	) => {
 		if (
 			!(await memoryUnchanged(ctx, profileId, generation)) ||
@@ -776,8 +890,8 @@ export const saveItems = internalMutation({
 		const fresh = items.filter(
 			(i) => !(stale.has(i.sessionId) || onDoNotRecord(i.item, blocked))
 		);
-		for (const { item, sessionId } of fresh) {
-			const kept = await keepItem(ctx, profileId, sessionId, item, now);
+		for (const { day, item, sessionId } of fresh) {
+			const kept = await keepItem(ctx, profileId, sessionId, item, now, day);
 			if (kept) {
 				toEmbed.push(kept);
 			}
@@ -785,7 +899,7 @@ export const saveItems = internalMutation({
 		// A new item, a version or a second sighting: the memory profile may
 		// change (#1083).
 		if (fresh.length > 0 || toEmbed.length > 0) {
-			await queueProfileBuild(ctx, profileId);
+			await queueProfileBuild(ctx, profileId, { backfill });
 		}
 		return toEmbed;
 	},
@@ -820,7 +934,9 @@ async function keepItem(
 	profileId: Id<"emotional_profiles">,
 	sessionId: Id<"sessions">,
 	item: SavedItem,
-	now: number
+	now: number,
+	/** The day the words were said (#1084), where they are. */
+	toldOn?: string
 ): Promise<{
 	id: Id<"memory_items">;
 	importance: number;
@@ -833,11 +949,36 @@ async function keepItem(
 		said.type === "tool"
 			? ((await ctx.db.get("sessions", sessionId))?.createdAt ?? now)
 			: undefined;
-	const repeated =
+	const sighted =
 		(await latestItem(ctx, profileId, sameAs)) ??
-		(await sameSentence(ctx, profileId, said));
+		(await sameSentence(ctx, profileId, said)) ??
+		(await sameMoment(ctx, profileId, said.moment));
+	// The same event on another day is a change, not a sighting (#1084), and
+	// so is a moment that comes round on another day (#1087).
+	const repeated =
+		sighted &&
+		sameDay(sighted.event, said.event) &&
+		sameRound(sighted.moment, said.moment)
+			? sighted
+			: null;
+	// The day the words were said: a moment counts each round once (#1087).
+	const day =
+		said.moment &&
+		(toldOn ??
+			(await toldOnOf(
+				ctx,
+				profileId,
+				(await ctx.db.get("sessions", sessionId))?.createdAt ?? now
+			)));
 	if (repeated) {
-		if (repeated.status !== "declined") {
+		// A moment they forgot stays forgotten through its undo window, however
+		// it is worded again; its purge leaves the do-not-record entry (#1080).
+		if (repeated.moment && repeated.forgetId !== undefined) {
+			return null;
+		}
+		if (repeated.status !== "declined" && repeated.moment && day) {
+			await seeMomentAgain(ctx, repeated, { ...said, sessionId }, day, now);
+		} else if (repeated.status !== "declined") {
 			await ctx.db.patch("memory_items", repeated._id, {
 				// A tool's weight is what answers earned it (#1079): saying
 				// it again doesn't reset it.
@@ -862,7 +1003,10 @@ async function keepItem(
 		}
 		return null;
 	}
-	const previous = changeOf(await latestItem(ctx, profileId, updates), said);
+	const previous = changeOf(
+		(await latestItem(ctx, profileId, updates)) ?? sighted,
+		said
+	);
 	if (previous?.status === "declined") {
 		return null;
 	}
@@ -888,10 +1032,32 @@ async function keepItem(
 		type: said.type,
 		usedAt,
 		version: previous ? previous.version + 1 : 1,
+		// An upcoming event's day, and when it leaves every reader (#1084).
+		...(said.event
+			? { event: said.event, expiresAt: eventExpiresAt(said.event) }
+			: {}),
+		// When a moment comes round, and the day it was first seen (#1087).
+		...(said.moment && day ? { moment: said.moment, seenOn: [day] } : {}),
 	});
 	if (previous) {
+		// Its check-in stays: the sweep skips a version no longer newest, and
+		// it is back in reach if the newer one's session is purged.
 		await ctx.db.patch("memory_items", previous._id, { latest: false });
 		await deleteItemEntries(ctx, profileId, [previous._id]);
+	}
+	if (said.event) {
+		const session = await ctx.db.get("sessions", sessionId);
+		await planCheckIn(
+			ctx,
+			{
+				emotionalProfileId: profileId,
+				event: said.event,
+				id,
+				type: said.type,
+			},
+			toldOn ?? (await toldOnOf(ctx, profileId, session?.createdAt ?? now)),
+			now
+		);
 	}
 	return { id, ...itemLaneEntry(said) };
 }
@@ -908,6 +1074,76 @@ const changeOf = (
 	previous && !aboutFeeling(previous.text) && !aboutFeeling(said.text)
 		? previous
 		: null;
+
+/**
+ * Another sighting of an anticipated moment (#1087): a round (week, month,
+ * year) not seen before counts, the same round again only refreshes it. Its
+ * third round makes it a moment, and plans its event check-in.
+ */
+async function seeMomentAgain(
+	ctx: MutationCtx,
+	moment: Doc<"memory_items">,
+	said: SavedItem & { sessionId: Id<"sessions"> },
+	day: string,
+	now: number
+): Promise<void> {
+	const merged = { ...said.moment, ...moment.moment } as MemoryItemMoment;
+	const { counts, seenOn } = seenAgain(merged, moment.seenOn, day);
+	const patch = {
+		importance: Math.max(moment.importance, said.importance),
+		lastSeenAt: now,
+		// Their part of the day, once they name one.
+		moment: merged,
+		seenOn,
+		sightings: moment.sightings + (counts ? 1 : 0),
+		// Their words, when the moment had none yet (it stays a guess): only
+		// from the session it rests on, which they go with (#1082 review).
+		...(moment.quote === undefined &&
+		said.quote &&
+		moment.sessionId === said.sessionId
+			? { quote: said.quote }
+			: {}),
+	};
+	await ctx.db.patch("memory_items", moment._id, patch);
+	await planMomentEventCheckIn(ctx, { ...moment, ...patch }, now);
+}
+
+/** Whether two moments come round alike: always, for items with none. */
+const sameRound = (
+	a: MemoryItemMoment | undefined,
+	b: MemoryItemMoment | undefined
+) => a?.every === b?.every && a?.on === b?.on;
+
+/**
+ * A latest anticipated moment of this user that comes round alike (#1087),
+ * declined and forgotten ones included: however the model words it again,
+ * Sundays are Sundays, and one they turned off stays off.
+ */
+async function sameMoment(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	moment: MemoryItemMoment | undefined
+): Promise<Doc<"memory_items"> | null> {
+	if (!moment) {
+		return null;
+	}
+	const moments = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", profileId)
+				.eq("type", "anticipated_moment")
+				.eq("latest", true)
+		)
+		.take(REPEAT_SEARCH);
+	return moments.find((m) => sameRound(m.moment, moment)) ?? null;
+}
+
+/** Whether two items fall on the same day: always, for items with none. */
+const sameDay = (
+	a: MemoryItemEvent | undefined,
+	b: MemoryItemEvent | undefined
+) => a?.date === b?.date && a?.recurs === b?.recurs;
 
 /** A latest item of this user saying the same, declined ones included. */
 async function sameSentence(
@@ -941,7 +1177,8 @@ async function embedItem(
 		importance: number;
 		label?: string;
 		text: string;
-	}
+	},
+	feature: MemoryCostFeature = "memory_items"
 ): Promise<void> {
 	try {
 		// Read before the embed: the ledger keeps a call after a wipe by it.
@@ -960,7 +1197,7 @@ async function embedItem(
 		});
 		await recordEmbedding(ctx, {
 			eventKey: `item:${entry.entryId}`,
-			feature: "memory_items",
+			feature,
 			profileId,
 			startedAt,
 			tokens: entry.usage.tokens,
@@ -1331,10 +1568,15 @@ async function deleteSessionItems(
 		profileId,
 		items.map((i) => i._id)
 	);
-	// No memory profile line outlives its evidence (#1083).
+	// No memory profile line outlives its evidence (#1083), nor a check-in
+	// its event (#1084).
 	await dropLinesCiting(
 		ctx,
 		profileId,
+		items.map((i) => i._id)
+	);
+	await deleteCheckIns(
+		ctx,
 		items.map((i) => i._id)
 	);
 	const lostNewest: Id<"memory_items">[] = [];
@@ -1458,6 +1700,8 @@ export async function drainMemoryItemsPage(
 		"memory_item_extractions",
 		// What tools earned (#1079), whatever their source.
 		"memory_outcome_events",
+		// Event check-ins waiting for their day (#1084).
+		"event_check_ins",
 		...(options.doNotRecord ? (["memory_do_not_record"] as const) : []),
 	] as const) {
 		const rows = await ctx.db

@@ -24,6 +24,8 @@ const ALLOWED: Record<string, string> = {
 	"jobs/accountDeletionFinalize.ts": "deletes the memory profile",
 	"jobs/dataRetention.ts": "deletes memory profile versions past retention",
 	"jobs/dataWipe.ts": "deletes the memory profile",
+	"memory/checkIns.ts":
+		"plans the next event check-in from an item's day; sends only what the gate lets through (#1084)",
 	"memory/episodes.ts": "the gate's episode search",
 	"memory/forget.ts": "hides and purges forgotten items (#1080)",
 	"memory/gate.ts": "the gate",

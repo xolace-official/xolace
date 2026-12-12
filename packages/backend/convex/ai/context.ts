@@ -20,6 +20,8 @@ export interface SessionContext {
 	isPremium: boolean;
 	// The memory gate's decision for this reader (#1075): pass it to `recall`.
 	memory: MemoryAccess;
+	/** The memory profile version in context (#1086), once they have one. */
+	memoryProfileVersion: number | null;
 	preferences: {
 		mirrorTone: string;
 		reducedMotion: boolean;
@@ -159,6 +161,7 @@ export const buildSessionContext = internalQuery({
 			isFirstSession,
 			isPremium: await hasPremium(ctx, profile),
 			memory: memory.access,
+			memoryProfileVersion: memory.memoryProfileVersion ?? null,
 			preferences: preferences
 				? {
 						mirrorTone: preferences.mirrorTone,

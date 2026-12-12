@@ -1,0 +1,583 @@
+// @vitest-environment edge-runtime
+/**
+ * Upcoming events and event check-ins (#1084) through the memory module and
+ * the outreach layer: a session is extracted by a model whose reply each
+ * test sets, the event check-in candidates are swept at the time they fall
+ * due, and what goes out is read off the outreach rows and the pushes. The
+ * model and the push provider are the only stand-ins; the policy, the store,
+ * the gate, the router and the delivery are real.
+ */
+import batchWorkerTest from "@convex-dev/batch-worker/test";
+import workpoolTest from "@convex-dev/workpool/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	cancelWelcome,
+	seedMetadata,
+	seedSession,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	aggregatesMock,
+	type FakeRagEntry,
+	noopJob,
+	posthogMock,
+	ragFake,
+	revenuecatMock,
+} from "../test/mocks.helpers";
+import { openMemory, rememberedItems } from "./gate";
+
+const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
+vi.mock("../rag", () => ragFake(store));
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../posthog", () => posthogMock());
+vi.mock("../revenuecat", () => revenuecatMock(false));
+vi.mock("../streamSetup", async (orig) => ({
+	...(await orig<typeof import("../streamSetup")>()),
+	addToXolaceChannel: noopJob(),
+}));
+
+/** The forget workflow never runs here. */
+vi.mock("@convex-dev/workflow", async (orig) => {
+	const real = await orig<typeof import("@convex-dev/workflow")>();
+	class WorkflowManager extends real.WorkflowManager {
+		start = async () => "wf_test" as never;
+		cancel = async () => undefined;
+	}
+	return { ...real, WorkflowManager };
+});
+
+const pushes = vi.hoisted(() => [] as { notification: { body: string } }[]);
+vi.mock("../lib/pushNotifications", () => ({
+	sendPushToProfile: async (
+		_ctx: unknown,
+		args: { notification: { body: string } }
+	) => {
+		pushes.push(args);
+		return 1;
+	},
+}));
+
+/** What the extraction model "returns", and every prompt it was sent. */
+const model = vi.hoisted(() => ({
+	calls: [] as { system: string; user: string }[],
+	reply: '{"items":[]}',
+}));
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: async (args: {
+				system: string;
+				messages: { content: string }[];
+			}) => {
+				model.calls.push({
+					system: args.system,
+					user: args.messages[0]?.content ?? "",
+				});
+				return {
+					content: [{ text: model.reply, type: "text" }],
+					id: `msg_${model.calls.length}`,
+					usage: { input_tokens: 1200, output_tokens: 300 },
+				};
+			},
+		},
+	}),
+}));
+
+const rateLimiterModules = import.meta.glob(
+	"../../node_modules/@convex-dev/rate-limiter/src/component/**/*.ts"
+);
+
+const replyWith = (items: Record<string, unknown>[]) => {
+	model.reply = JSON.stringify({ items });
+};
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** Monday 14 December 2026, noon in London. */
+const MONDAY = Date.UTC(2026, 11, 14, 12);
+/** Thursday 17 December 2026, nine in the morning in London. */
+const THURSDAY_9AM = Date.UTC(2026, 11, 17, 9);
+
+const VENT = "My interview is Thursday and I'm a mess about it.";
+const INTERVIEW = {
+	event: { date: "2026-12-17" },
+	importance: "high",
+	origin: "stated",
+	quote: "My interview is Thursday",
+	session: 1,
+	text: "They have a job interview on Thursday 17 December.",
+	type: "upcoming_event",
+};
+
+let user: SeededUser;
+
+beforeEach(async () => {
+	vi.useFakeTimers();
+	vi.setSystemTime(MONDAY);
+	store.clear();
+	pushes.length = 0;
+	model.calls = [];
+	model.reply = '{"items":[]}';
+	user = await asNewUser();
+	await cancelWelcome(user.root);
+	batchWorkerTest.register(user.root);
+	workpoolTest.register(user.root, "memoryWork");
+	workpoolTest.register(user.root, "outreachPush");
+	user.root.registerComponent(
+		"rateLimiter",
+		rateLimiterSchema,
+		rateLimiterModules
+	);
+	await setNotifications({
+		enabled: true,
+		gentleReturn: true,
+		timezone: "Europe/London",
+	});
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+async function setNotifications(
+	notifications: Partial<Doc<"preferences">["notifications"]>
+) {
+	await user.root.run(async (ctx) => {
+		const p = await ctx.db
+			.query("preferences")
+			.withIndex("by_profile", (q) =>
+				q.eq("emotionalProfileId", user.profileId)
+			)
+			.unique();
+		if (!p) {
+			throw new Error("no preferences row");
+		}
+		await ctx.db.patch("preferences", p._id, {
+			notifications: { ...p.notifications, ...notifications },
+		});
+	});
+}
+
+const drain = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+/**
+ * Cancel what a seeded session scheduled for itself (achievements, days
+ * out), timers too: draining would run it, and move the clock past the
+ * event.
+ */
+async function cancelPending() {
+	// Clearing the timers resets the fake clock: keep the test's time.
+	const now = Date.now();
+	vi.clearAllTimers();
+	vi.setSystemTime(now);
+	await user.root.run(async (ctx) => {
+		for (const job of await ctx.db.system
+			.query("_scheduled_functions")
+			.collect()) {
+			if (job.state.kind === "pending") {
+				await ctx.scheduler.cancel(job._id);
+			}
+		}
+	});
+}
+
+/** A finished session, told now, its items extracted from the set reply. */
+async function told(
+	rawInput: string,
+	session: Partial<Doc<"sessions">> = {}
+): Promise<Id<"sessions">> {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		createdAt: Date.now(),
+		mirrorText: "That sounds like a lot.",
+		rawInput,
+		state: "completed",
+		...session,
+	});
+	await seedMetadata(user.root, sessionId, user.profileId, {
+		riskFlag: session.safeguardLevel === "crisis",
+	});
+	await cancelPending();
+	await user.root.mutation(internal.memory.items.enqueueExtraction, {
+		sessionId,
+	});
+	await drain();
+	return sessionId;
+}
+
+const remembered = () =>
+	user.root.run(async (ctx) =>
+		rememberedItems(
+			ctx,
+			(await openMemory(ctx, user.profileId, "memoryProfileWriter")).access
+		)
+	);
+
+async function eventItem(): Promise<Id<"memory_items">> {
+	const item = (await remembered()).find((i) => i.type === "upcoming_event");
+	if (!item) {
+		throw new Error("no upcoming event kept");
+	}
+	return item.id;
+}
+
+/** Sweep the check-ins due at `at`, and let what they send go. */
+async function sweepAt(at: number) {
+	vi.setSystemTime(at);
+	await user.root.mutation(internal.memory.checkIns.sweep, {});
+	await drain();
+}
+
+const checkIns = () =>
+	user.root.run(async (ctx) =>
+		(await ctx.db.query("outreach").collect()).filter(
+			(o) => o.intent === "event_check_in"
+		)
+	);
+
+const candidates = () =>
+	user.root.run((ctx) => ctx.db.query("event_check_ins").collect());
+
+const turnMemory = (reader: "mirror" | "talk" | "dailyQuote") =>
+	user.root.run(async (ctx) => openMemory(ctx, user.profileId, reader));
+
+describe("an upcoming event (#1084)", () => {
+	it("is kept from a stated, dated event, with its date", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		const items = await user.root.run((ctx) =>
+			ctx.db.query("memory_items").collect()
+		);
+		expect(items).toEqual([
+			expect.objectContaining({
+				event: { date: "2026-12-17" },
+				expiresAt: Date.UTC(2026, 11, 21),
+				type: "upcoming_event",
+			}),
+		]);
+		expect(model.calls[0]?.user).toContain("Monday 14 December 2026");
+	});
+
+	it("may still come from an elevated Talk", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT, { entryType: "talk", safeguardLevel: "elevated" });
+		expect(await remembered()).toEqual([
+			expect.objectContaining({ type: "upcoming_event" }),
+		]);
+	});
+
+	it("dates a reopened Talk's new words from the day they were said", async () => {
+		vi.setSystemTime(MONDAY - 7 * DAY);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			createdAt: Date.now(),
+			entryType: "talk",
+			mirrorText: "That sounds like a lot.",
+			rawInput: "Work has been a lot.",
+			state: "completed",
+		});
+		vi.setSystemTime(MONDAY);
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("talk_turns", {
+				role: "person",
+				seq: 0,
+				sessionId,
+				text: VENT,
+			});
+		});
+		await seedMetadata(user.root, sessionId, user.profileId, {
+			riskFlag: false,
+		});
+		await cancelPending();
+		replyWith([INTERVIEW]);
+		await user.root.mutation(internal.memory.items.enqueueExtraction, {
+			sessionId,
+		});
+		await drain();
+		expect(model.calls[0]?.user).toContain("Monday 14 December 2026");
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2026-12-17" }),
+		]);
+	});
+
+	it("is a new version, not a sighting, when the same event moves day", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		replyWith([
+			{
+				...INTERVIEW,
+				event: { date: "2026-12-18" },
+				quote: "the interview moved to Friday",
+				same_as: "i1",
+			},
+		]);
+		await told("Ugh, the interview moved to Friday.");
+		expect(await remembered()).toEqual([
+			expect.objectContaining({ event: { date: "2026-12-18" }, version: 2 }),
+		]);
+		expect(await candidates()).toEqual(
+			expect.arrayContaining([expect.objectContaining({ date: "2026-12-18" })])
+		);
+	});
+
+	it("keeps recurring after a forget they undid over its day", async () => {
+		replyWith([
+			{
+				...INTERVIEW,
+				event: { date: "2019-12-20", yearly: true },
+				quote: "a year since dad died",
+				text: "Their dad died on 20 December; the day comes round each year.",
+			},
+		]);
+		await told("It's a year since dad died, December 20th. It still hurts.");
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: await eventItem(),
+		});
+		await sweepAt(Date.UTC(2026, 11, 20, 9));
+		expect(await checkIns()).toEqual([]);
+		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2027-12-20" }),
+		]);
+	});
+
+	it("leaves every reader three days after its date", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		vi.setSystemTime(Date.UTC(2026, 11, 20, 23));
+		expect(await remembered()).toHaveLength(1);
+		vi.setSystemTime(Date.UTC(2026, 11, 21, 1));
+		expect(await remembered()).toEqual([]);
+	});
+
+	it("recurs every year when they said it does, and never expires", async () => {
+		replyWith([
+			{
+				...INTERVIEW,
+				event: { date: "2019-12-20", yearly: true },
+				quote: "a year since dad died",
+				text: "Their dad died on 20 December; the day comes round each year.",
+			},
+		]);
+		await told("It's a year since dad died, December 20th. It still hurts.");
+		await sweepAt(Date.UTC(2026, 11, 20, 9));
+		expect(await checkIns()).toHaveLength(1);
+		expect(await candidates()).toEqual([
+			expect.objectContaining({
+				date: "2027-12-20",
+				dueAt: Date.UTC(2027, 11, 20, 9),
+			}),
+		]);
+		vi.setSystemTime(Date.UTC(2027, 5, 1));
+		expect(await remembered()).toHaveLength(1);
+	});
+});
+
+describe("an event check-in (#1084)", () => {
+	it("goes on the morning of the day, through the router", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM - HOUR);
+		expect(await checkIns()).toEqual([]);
+
+		await sweepAt(THURSDAY_9AM);
+		expect(await checkIns()).toEqual([
+			expect.objectContaining({ outcome: "queued" }),
+		]);
+		expect(pushes).toHaveLength(1);
+		// Lock-screen safe: what the event was never leaves the app.
+		expect(pushes[0]?.notification.body).not.toMatch(/interview/i);
+		expect(await candidates()).toEqual([]);
+	});
+
+	it("goes to someone away for a month, as a gentle return would not", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, {
+				lastSessionAt: THURSDAY_9AM - 31 * DAY,
+			})
+		);
+		await sweepAt(THURSDAY_9AM);
+		expect(await checkIns()).toEqual([
+			expect.objectContaining({ outcome: "queued" }),
+		]);
+	});
+
+	it("is not made for an event told on its own day", async () => {
+		replyWith([{ ...INTERVIEW, event: { date: "2026-12-14" } }]);
+		await told("My interview is today and I'm a mess.");
+		expect(await candidates()).toEqual([]);
+	});
+
+	it("is never sent once they forget the event", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await user.t.mutation(api.memory.remember.forget, {
+			itemId: await eventItem(),
+		});
+		await sweepAt(THURSDAY_9AM);
+		expect(await checkIns()).toEqual([]);
+		expect(pushes).toEqual([]);
+	});
+
+	it("waiting out a quiet window, stands down when they forget the event", async () => {
+		await setNotifications({
+			quietWindow: { dontReachAfter: 21, dontReachBefore: 11 },
+		});
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		const itemId = await eventItem();
+		vi.setSystemTime(THURSDAY_9AM);
+		await user.root.mutation(internal.memory.checkIns.sweep, {});
+		const [queued] = await checkIns();
+		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 17, 11));
+
+		await user.t.mutation(api.memory.remember.forget, { itemId });
+		await drain();
+		expect(pushes).toEqual([]);
+		const deliveries = await user.root.run((ctx) =>
+			ctx.db.query("outreach_deliveries").collect()
+		);
+		expect(deliveries).toEqual([
+			expect.objectContaining({ status: "canceled" }),
+		]);
+		expect(
+			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
+		).toMatchObject({ suppressedReason: "memory_gone" });
+	});
+
+	it("is never sent for an event from a session later found to be a crisis", async () => {
+		replyWith([INTERVIEW]);
+		const sessionId = await told(VENT);
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, { safeguardLevel: "crisis" })
+		);
+		await sweepAt(THURSDAY_9AM);
+		expect(await checkIns()).toEqual([]);
+	});
+
+	it("goes nowhere, and leaves nothing waiting, once personal memory is off", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await user.root.run(async (ctx) => {
+			const p = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			if (p) {
+				await ctx.db.patch("preferences", p._id, {
+					personalMemoryEnabled: false,
+				});
+			}
+		});
+		await sweepAt(THURSDAY_9AM);
+		expect(await checkIns()).toEqual([]);
+
+		replyWith([INTERVIEW]);
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("event_check_ins", {
+				date: "2026-12-24",
+				dueAt: Date.UTC(2026, 11, 24, 9),
+				emotionalProfileId: user.profileId,
+				itemId: (await ctx.db.query("memory_items").first())?._id as never,
+			});
+		});
+		await user.root.mutation(internal.memory.items.dropItemsForMemoryOff, {
+			emotionalProfileId: user.profileId,
+		});
+		expect(await candidates()).toEqual([]);
+	});
+
+	it("goes with the session that told the event", async () => {
+		replyWith([INTERVIEW]);
+		const sessionId = await told(VENT);
+		const { purgeSessions } = await import("../lib/sessionCascade");
+		await user.root.run(async (ctx) => {
+			const session = await ctx.db.get("sessions", sessionId);
+			if (session) {
+				await purgeSessions(ctx, user.profileId, [session]);
+			}
+		});
+		expect(await candidates()).toEqual([]);
+	});
+
+	it("goes with the event when a forget is purged", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: await eventItem(),
+		});
+		await user.root.mutation(internal.memory.forget.purgeForgotten, {
+			forgetId,
+		});
+		expect(await candidates()).toEqual([]);
+	});
+
+	it("moves with the event to its new day", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		replyWith([
+			{
+				...INTERVIEW,
+				event: { date: "2026-12-18" },
+				quote: "the interview moved to Friday",
+				text: "They have a job interview on Friday 18 December.",
+				updates: "i1",
+			},
+		]);
+		await told("Ugh, the interview moved to Friday.");
+		await sweepAt(THURSDAY_9AM);
+		expect(await checkIns()).toEqual([]);
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(await checkIns()).toHaveLength(1);
+	});
+
+	it("is not sent late for a day already gone", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(await checkIns()).toEqual([]);
+		expect(await candidates()).toEqual([]);
+	});
+});
+
+describe("the mirror and Talk (#1084)", () => {
+	it("hear of an upcoming event, and may ask how it went", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		for (const reader of ["mirror", "talk"] as const) {
+			expect((await turnMemory(reader)).profile).toContain(
+				"They have a job interview on Thursday 17 December. (in 3 days, Thursday 17 December)"
+			);
+		}
+		vi.setSystemTime(Date.UTC(2026, 11, 18, 12));
+		expect((await turnMemory("mirror")).profile).toMatch(
+			/job interview.*\(yesterday\)/
+		);
+		expect((await turnMemory("mirror")).profile).toMatch(/how it went/);
+	});
+
+	it("are the only readers told of it", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		expect((await turnMemory("dailyQuote")).profile ?? "").not.toContain(
+			"job interview"
+		);
+	});
+
+	it("hear nothing of an event they forgot", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await user.t.mutation(api.memory.remember.forget, {
+			itemId: await eventItem(),
+		});
+		expect((await turnMemory("mirror")).profile ?? "").not.toContain(
+			"job interview"
+		);
+	});
+});

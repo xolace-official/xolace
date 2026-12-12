@@ -35,7 +35,9 @@ import { type Infer, v } from "convex/values";
  * - `memory_profile_lines`: building the memory profile from memory items
  *   (#1083), one quick call per user per batch of changes to their items,
  *   off the critical path.
- * Later memory tickets add theirs (backfill) here.
+ * - `backfill`: the memory backfill (#1086), every call it makes for the
+ *   sessions it reads: their extraction, the embedding of each item kept and
+ *   of each episode re-made, and the memory profile build it queues.
  */
 export const memoryCostFeatureValidator = v.union(
 	v.literal("episode"),
@@ -43,7 +45,8 @@ export const memoryCostFeatureValidator = v.union(
 	v.literal("memory_profile"),
 	v.literal("memory_items"),
 	v.literal("memory_corrections"),
-	v.literal("memory_profile_lines")
+	v.literal("memory_profile_lines"),
+	v.literal("backfill")
 );
 export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 

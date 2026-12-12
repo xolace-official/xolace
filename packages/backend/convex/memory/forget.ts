@@ -9,6 +9,7 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { rag } from "../rag";
+import { deleteCheckIns } from "./checkIns";
 import { doNotRecordOf } from "./doNotRecord";
 import { mentionsForgotten } from "./forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./gate";
@@ -453,8 +454,10 @@ export const purgeForgotten = internalMutation({
 			await ctx.db.delete("memory_items", id);
 			deleted.push(id);
 		}
-		// No stored profile line outlives the items it cites (#1083).
+		// No stored profile line outlives the items it cites (#1083), nor a
+		// check-in its event (#1084).
 		await dropLinesCiting(ctx, forget.emotionalProfileId, deleted);
+		await deleteCheckIns(ctx, deleted);
 		// The entries stay on the list for good, no longer undoable.
 		for (const entry of await entriesOf(ctx, forget)) {
 			await ctx.db.patch("memory_do_not_record", entry._id, {

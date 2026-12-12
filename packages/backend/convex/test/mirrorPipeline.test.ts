@@ -302,6 +302,59 @@ describe("generateMirror", () => {
 	});
 });
 
+describe("what the mirror was made with (#1086)", () => {
+	it("records the memory profile version, not a semantic one, once they have a memory profile", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await user.root.run(async (ctx) => {
+			const semantic = await ctx.db.insert("semantic_profiles", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				recurringThemes: "Work keeps getting loud.",
+				version: 2,
+				writerVersion: "test",
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				currentSemanticProfileId: semantic,
+			});
+			await ctx.db.insert("memory_profiles", {
+				emotionalProfileId: user.profileId,
+				lines: [],
+				updatedAt: Date.now(),
+				version: 7,
+				writerVersion: "memory-profile-v1-test",
+			});
+		});
+
+		await run(user, sessionId);
+
+		const metadata = await readMetadata(user, sessionId);
+		expect(metadata?.memoryProfileVersion).toBe(7);
+		expect(metadata?.profileVersion).toBeUndefined();
+	});
+
+	it("records the semantic profile version until they have a memory profile", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await user.root.run(async (ctx) => {
+			const semantic = await ctx.db.insert("semantic_profiles", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				recurringThemes: "Work keeps getting loud.",
+				version: 2,
+				writerVersion: "test",
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				currentSemanticProfileId: semantic,
+			});
+		});
+
+		await run(user, sessionId);
+
+		const metadata = await readMetadata(user, sessionId);
+		expect(metadata?.profileVersion).toBe(2);
+		expect(metadata?.memoryProfileVersion).toBeUndefined();
+	});
+});
+
 describe("handleClarification (#1077)", () => {
 	it("searches memory by the words the person added, beside the vector", async () => {
 		const { user, sessionId } = await seedPipeline();

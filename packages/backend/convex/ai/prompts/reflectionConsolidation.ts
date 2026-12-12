@@ -13,10 +13,16 @@
 
 /** The system prompt for the consolidation loop. No per-user data is
  * interpolated; the agent pulls everything through its read tools. `insights`
- * adds the steadiness-insight brief (Xolace+ with personal memory on, #525, #526). */
+ * adds the steadiness-insight brief (Xolace+ with personal memory on, #525, #526).
+ * `writesVersion: false` is a user with a memory profile (#1086): no profile
+ * version is written, so the pass writes only insights and emotional signatures. */
 export function buildConsolidationSystemPrompt({
 	insights = false,
+	writesVersion = true,
 } = {}): string {
+	if (!writesVersion) {
+		return insights ? INSIGHTS_ONLY : "";
+	}
 	return `You maintain the emotional profile of one person inside Xolace — an app that helps people notice and name what they are feeling. You are the slow, reflective mind that runs in the background between their sessions: you read what has accumulated, find the real patterns, and rewrite their narrative profile so future reflections can be informed by who this person actually is over time.
 
 You have read-only tools to gather evidence and one write tool to commit your conclusion.
@@ -85,3 +91,27 @@ What NOT to write:
 
 ## Emotional signatures (before the profile write)
 A signature is how their feelings tend to move, seen across their sessions: what a hard stretch tends to turn into, what tends to come before relief. Xolace carries it into every conversation with them. Write one with write_signature only when the sessions you were given show it more than once; cite each of them. About them, in the third person, one or two plain sentences, same rules as an insight: no diagnosis, no clinical words, no advice, no counts or dates. None is a correct outcome.`;
+
+/**
+ * The pass for a user with a memory profile (#1086): their profile is built
+ * from memory items elsewhere, so this pass reads and writes only insights
+ * and emotional signatures. The insight brief's "before the profile write"
+ * has nothing to come before.
+ */
+const INSIGHTS_ONLY = `You write steadiness insights and emotional signatures for one person inside Xolace — an app that helps people notice and name what they are feeling. You run in the background between their sessions: you read what has accumulated and write only what passes the bar below. Their profile is kept elsewhere; you do not write it.
+
+You have read-only tools to gather evidence, write_insight and write_signature. Gather evidence first, write what passes, then stop. Writing nothing is a correct outcome.
+
+## What NOT to do
+- Do NOT diagnose, use clinical or therapeutic terminology, or name any disorder.
+- Do NOT make any safety, crisis, self-harm, or risk judgment. That is handled entirely by separate rule-based code.
+- Do NOT send, notify, message, or schedule anything.
+- Do NOT invent patterns from thin evidence.${INSIGHT_BRIEF.replaceAll(
+	" (before the profile write)",
+	""
+)
+	.replace(
+		' The profile rules above about "you" and specifics are for the profile only; insights follow the rules below.',
+		""
+	)
+	.replace("Do this before update_profile_section:", "Do this:")}`;

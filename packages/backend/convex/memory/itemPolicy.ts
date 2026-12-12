@@ -1,9 +1,13 @@
 import type { Infer } from "convex/values";
+import { isEventDate } from "./eventPolicy";
 import type {
+	MemoryItemEvent,
+	MemoryItemMoment,
 	MemoryItemTool,
 	memoryItemOriginValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
+import { momentOf } from "./momentPolicy";
 import { isStopWord } from "./recallRank";
 
 // =============================================================
@@ -11,8 +15,8 @@ import { isStopWord } from "./recallRank";
 // memory, whatever the model proposed. Pure: the model is asked to follow
 // the same rules, and this is the last word on what is kept.
 //
-// - Nothing from a crisis session; an elevated Talk yields people only, and
-//   without their words.
+// - Nothing from a crisis session; an elevated Talk yields people and
+//   upcoming events only, and without their words.
 // - A stated item rests on a quote of what they said; a quote they never
 //   said makes it a guess (inferred), without the quote.
 // - Other people only by relation and first name.
@@ -21,6 +25,13 @@ import { isStopWord } from "./recallRank";
 // - Nothing on the user's do-not-record list.
 // - A tool only when they said it helped (#1079), its steps and moment held
 //   to the same rules as its sentence.
+// - An upcoming event only when they said it (#1084), on a day of the
+//   calendar, and not already past on the day they told it unless it comes
+//   round every year. Only an upcoming event has a date.
+// - An anticipated moment (#1087) only with when it comes round, always as
+//   Xolace's guess, and never about a loss, a breakup or an anniversary:
+//   a date that hurts comes only from their saying it (an upcoming event),
+//   nor about their health. Only a moment has a recurrence.
 // =============================================================
 
 /** A memory item as the model proposed it, before it is kept. */
@@ -39,6 +50,10 @@ export type ProposedItem = {
 	updates?: string;
 	/** A tool's details (#1079): when to use it, the steps, how to tell. */
 	tool?: MemoryItemTool;
+	/** An upcoming event's day, and whether it comes every year (#1084). */
+	event?: MemoryItemEvent;
+	/** When an anticipated moment comes round (#1087). */
+	moment?: MemoryItemMoment;
 };
 
 /** What the policy knows of the session an item came from. */
@@ -47,8 +62,13 @@ export type SessionSource = {
 	text: string;
 	/** A crisis session: it teaches memory nothing. */
 	crisis: boolean;
-	/** An elevated Talk: it teaches memory only who is in their life. */
+	/**
+	 * An elevated Talk: it teaches memory only who is in their life and what
+	 * is coming up for them (#1084), never their words.
+	 */
 	peopleOnly: boolean;
+	/** The session's calendar day, "YYYY-MM-DD", where they are. */
+	day?: string;
 };
 
 /** A quote longer than this is cut to its start: evidence, not a transcript. */
@@ -68,12 +88,35 @@ export function admitItems(
 	}
 	const said = normalized(source.text);
 	return proposed.flatMap((p) => {
-		const item = withEvidence(p, said);
-		if (source.peopleOnly && item.type !== "person") {
+		const item = asMoment(withEvidence(withWhen(p), said));
+		if (
+			source.peopleOnly &&
+			item.type !== "person" &&
+			item.type !== "upcoming_event"
+		) {
 			return [];
 		}
-		// A tool rests on their saying it helped (#1079): never a guess.
-		if (item.type === "tool" && item.origin !== "stated") {
+		// A tool rests on their saying it helped (#1079), an upcoming event on
+		// their saying it is coming (#1084): never a guess.
+		if (
+			(item.type === "tool" || item.type === "upcoming_event") &&
+			item.origin !== "stated"
+		) {
+			return [];
+		}
+		if (item.type === "upcoming_event" && !isDated(item, source.day)) {
+			return [];
+		}
+		// A moment comes round on days the check-in can find (#1087), and is
+		// never a date that hurts, nor a guess at their health.
+		if (
+			item.type === "anticipated_moment" &&
+			!(
+				item.moment &&
+				momentOf(item.moment) &&
+				!writingOf(item).some((w) => isSensitiveDate(w) || isHealthSpecific(w))
+			)
+		) {
 			return [];
 		}
 		const writing = writingOf(item);
@@ -116,6 +159,39 @@ export const writingOf = (
 		? [item.tool.whenToUse, ...item.tool.steps, item.tool.howToTell ?? ""]
 		: []),
 ];
+
+/**
+ * The item with a date only when it is an upcoming event, and a recurrence
+ * only when it is an anticipated moment (#1087).
+ */
+function withWhen(item: ProposedItem): ProposedItem {
+	const { event, moment, ...rest } = item;
+	return {
+		...rest,
+		...(event && item.type === "upcoming_event" ? { event } : {}),
+		...(moment && item.type === "anticipated_moment" ? { moment } : {}),
+	};
+}
+
+/**
+ * An anticipated moment is always Xolace's guess (#1087): their words stay
+ * as its evidence, never as a claim they made it.
+ */
+const asMoment = (item: ProposedItem): ProposedItem =>
+	item.type === "anticipated_moment" ? { ...item, origin: "inferred" } : item;
+
+/**
+ * Whether an upcoming event has a day on the calendar that is still to come
+ * on `day`, the day they told it: a yearly one always comes round again.
+ */
+function isDated(item: ProposedItem, day: string | undefined): boolean {
+	const event = item.event;
+	if (!(event && isEventDate(event.date))) {
+		return false;
+	}
+	// Calendar days in "YYYY-MM-DD" order as strings do.
+	return day === undefined || event.recurs === "yearly" || event.date >= day;
+}
 
 /** The item with a quote they said, or as a guess without one. */
 function withEvidence(item: ProposedItem, said: string): ProposedItem {
@@ -265,6 +341,18 @@ const HEALTH =
 
 /** Whether a sentence says something specific about their health. */
 const isHealthSpecific = (text: string) => HEALTH.test(text);
+
+// --- Dates that hurt (#1087) ---
+
+/**
+ * A loss, a death, a breakup, an anniversary: what a moment is never
+ * guessed from. Such a day comes only from their stating it.
+ */
+const SENSITIVE_DATE =
+	/\b(?:died|dies|death|dead|deceased|passed away|passing|funeral|burial|grave|grief|griev|bereave|mourn|memorial|loss|lost (?:my|their|his|her|our)|anniversar|break ?up|broke up|split|divorc|separated|separation|dumped|miscarr|stillb|abortion|widow|orphan|no longer with|walked out|left (?:me|us|home)|ex\b|(?:'s|’s|is|has) gone\b(?! (?:for|to|on|out|away|back|home|now|all)))/i;
+
+/** Whether a sentence ties a time to a loss, a breakup or an anniversary. */
+export const isSensitiveDate = (text: string) => SENSITIVE_DATE.test(text);
 
 // --- The do-not-record list ---
 

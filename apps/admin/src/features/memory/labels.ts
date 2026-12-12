@@ -30,10 +30,12 @@ export const STATUS_LABEL: Record<Item["status"], string> = {
 };
 
 export const TYPE_LABEL: Record<Item["type"], string> = {
+	anticipated_moment: "Anticipated moment",
 	fact: "Fact",
 	person: "Person",
 	preference: "Preference",
 	tool: "Tool",
+	upcoming_event: "Upcoming event",
 };
 
 export const SECTION_LABEL: Record<Line["section"], string> = {

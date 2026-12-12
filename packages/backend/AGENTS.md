@@ -174,11 +174,64 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   with `write_signature`; readers and the admin view skip one that says all of a
   do-not-record entry's words, until undo takes the entry back. Calibration still comes from the tone loop and is copied onto
   the row.
+- Upcoming events (`memory/eventPolicy.ts`, `memory/checkIns.ts`, #1084): an
+  `upcoming_event` item carries its day (`event.date`, their calendar) and expires three
+  days after it unless `recurs: "yearly"`. Extraction dates "Thursday" from the day the
+  words read were said (`day`, in their notification time zone). Keeping one plans an
+  `event_check_ins` row for 09:00 their time on the day; the `send event check-ins` cron
+  reads it through the gate's `eventCheckIn` reader and hands what is in reach to the
+  outreach router as an `event_check_in` (lock-screen-safe words, `moment:
+  memory_item`), then plans a yearly event's next. A queued one stands down as
+  `memory_gone` once its item leaves reach. The intent follows the gentle return toggle,
+  skips the dormancy hold, has its own `eventCheckIn` bucket and also spends the shared
+  `notification` one, and reaches shipped builds as a `gentle_return`. The mirror, Talk
+  and Telegram get a short coming-up block inside the profile's cap. The rows go with
+  their items (session cascade, a forget's purge, memory off, wipe, account deletion).
+- Anticipated moments (`memory/momentPolicy.ts`, #1087): an `anticipated_moment` item
+  is always an inference with a `moment` (`every` week, month or year, `on` which day,
+  an optional `part` of the day). Extraction never keeps one about a sensitive date
+  (`isSensitiveDate` in `itemPolicy.ts`) or health. However it is worded, a repeat that
+  comes round alike is the same moment (declined and forgotten ones included, so they
+  stay off). It counts once a round (`seenAgain`: a week, a month, a year; `seenOn`
+  keeps its newest day in each), and the gate's `itemInReach` holds it back until its
+  third (`ANTICIPATED_SIGHTINGS`): stored and shown to admins, held by no reader. From
+  then each sighting plans its event check-in (an `event_check_ins` row) at its part's
+  hour inside their quiet window, while it was seen in the last few rounds
+  (`momentFresh`), a fortnight from its last at the soonest and a week from the event
+  check-ins for their other moments, so a backfill of old recurrences sends nothing and
+  several new ones go a week apart. The push is a template that names the time, never
+  the topic (`momentEventCheckInContent`); the mirror, Talk and Telegram get an "around
+  now" block on its day, while it is fresh, with their words, the tool that fits it
+  best and the wording rule (tentative, never a prediction). It stays a guess on What
+  Xolace remembers even once confirmed; declining it (`checksIn` on the item, "Don't
+  check in" on mobile) turns its check-ins off for good. Old builds show it as any guess
+  under What weighs on you.
 - Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
   reader and `adminMemory`, the one named exception to what a reader holds. It shows
   every version and declined items (`itemKept`), each marked whether readers hold it
   (`itemInReach`), never what memory doesn't keep. `adminMemory` refuses any other
   reader; every look writes a `memory_viewed` audit row.
+- Memory backfill (`memory/backfill.ts`, #1086): gives sessions from before memory
+  items what new ones get (an episode with keyword text, memory items, a memory
+  profile build) through the live extraction and ingest code. An ops step, run by
+  hand on one deployment at a time, never on deploy, and never by an agent against
+  staging or prod. `bunx convex run memory/backfill:plan '{}'` plans everyone with
+  a session in the last 90 days (`'{"profileIds": [...], "fullHistory": true}'`
+  for users named, over their whole history) and spends nothing; wait for
+  `memory/backfill:status '{"backfillId": "..."}'` to show `ready` with its
+  `sessions`, `calls` and `estimate.dollars`, then `memory/backfill:start`.
+  It reads one user and up to 8 sessions a step on the `memoryWork` pool, 2 s
+  apart; `memory/backfill:pause` and `:resume` stop and go on (a step that
+  fails past its retries leaves it `stalled` with `lastError` until `resume`;
+  `'{"backfillId": "...", "skipUser": true}'` leaves that user out). A long
+  Talk's parts past the tenth go to the live extraction queue. One run at a
+  time. It reads only what the live path would and has not
+  (`awaitsExtraction`), and every call records as the `backfill` cost feature.
+  Admins do the same from `admin/memoryBackfill.ts`, audited. Once a user has a
+  memory profile, the Reflection Agent writes them no semantic profile version
+  (no light pass, no consolidation write; calibration and Plus insights and
+  emotional signatures go on), and a mirror records `memoryProfileVersion` in place of
+  `profileVersion`.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

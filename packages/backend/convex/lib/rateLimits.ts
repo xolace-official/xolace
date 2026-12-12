@@ -87,6 +87,11 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	// bucket so a same-day nudge can't swallow it.
 	domainUnlock: { capacity: 1, kind: "token bucket", period: 7 * DAY, rate: 1 },
 
+	// Event check-ins (#1084): one a day however many events fall on it. Its
+	// own bucket, so a gentle return or pattern nudge that spent the shared
+	// `notification` one never stops it; it spends that one too when free.
+	eventCheckIn: { kind: "fixed window", period: DAY, rate: 1 },
+
 	// Acute follow-up (safeguard crisis) — the presence-check workflow fires
 	// TWICE inside ~5h (nudge #1 at 45m, nudge #2 ~4h later). The 1/day
 	// followUpNudge cap would silently drop that second presence check, which

@@ -23,6 +23,11 @@ export function legacyNotificationType(
 	if (outreach.provenance.affirmation) {
 		return "affirmation";
 	}
+	// New since shipped builds (#1084): they land a gentle return on home,
+	// where the mirror and Talk can ask how it went.
+	if (outreach.intent === "event_check_in") {
+		return "gentle_return";
+	}
 	return outreach.intent;
 }
 

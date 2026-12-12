@@ -56,6 +56,8 @@ import {
 } from "./lib/voices";
 import { memoryCostFeatureValidator } from "./memory/costPrices";
 import {
+	memoryItemEventValidator,
+	memoryItemMomentValidator,
 	memoryItemOriginValidator,
 	memoryItemSourceValidator,
 	memoryItemStatusValidator,
@@ -148,10 +150,19 @@ export default defineSchema({
 			v.literal("outreach_viewed"),
 			v.literal("letter_viewed"),
 			// The admin memory view (#1085): one user's memory looked at.
-			v.literal("memory_viewed")
+			v.literal("memory_viewed"),
+			// The memory backfill (#1086): a run planned (a row per user named,
+			// or one with no target for everyone active), started, paused or
+			// resumed by an admin.
+			v.literal("memory_backfill_planned"),
+			v.literal("memory_backfill_started"),
+			v.literal("memory_backfill_paused"),
+			v.literal("memory_backfill_resumed")
 		),
 		adminClerkUserId: v.string(),
 		at: v.number(),
+		// memory_backfill_*: the run.
+		backfillId: v.optional(v.id("memory_backfills")),
 		// letter_viewed: the review whose letter was read (letters spec §9).
 		letterReviewId: v.optional(v.id("letter_reviews")),
 		// Whose outreach, memory or words were looked at. Absent for a letter whose
@@ -947,6 +958,9 @@ export default defineSchema({
 
 		// 1-10. How intense is this feeling?
 		intensity: v.number(),
+		// Which memory profile version (#1083) was in its context instead
+		// (#1086): the semantic profile stops moving once they have one.
+		memoryProfileVersion: v.optional(v.number()),
 		// One sentence on why the classifier said no. Kept apart from
 		// followUpReason so the check-in card writer never sees a "no" reason.
 		noFollowUpReason: v.optional(v.string()),
@@ -966,6 +980,7 @@ export default defineSchema({
 		// Which semantic profile version was in the articulator's context.
 		// Enables "confirmation rate dropped after profile v14" attribution
 		// and reconstructing exactly what the system believed at this moment.
+		// Unset once the user has a memory profile: see memoryProfileVersion.
 		profileVersion: v.optional(v.number()),
 
 		// If this record was re-processed by an updated classifier.
@@ -1347,6 +1362,25 @@ export default defineSchema({
 
 		// By trigger type for systemic analysis.
 		.index("by_trigger_type", ["triggerType", "createdAt"]),
+
+	// An event check-in candidate (#1084): an outreach to make on `dueAt`
+	// around a memory item's day (an upcoming event; later an anticipated
+	// moment). The sweep asks the memory gate whether the item is still in
+	// reach, hands what is to the outreach router, and deletes the row; a
+	// yearly event's next one is planned then. Written by memory/checkIns.ts.
+	// Personal data: purged with its item (lib/sessionCascade.ts, a forget's
+	// purge), by turning memory off, the data wipe and account deletion
+	// (memory/items.ts).
+	event_check_ins: defineTable({
+		// The day it is about, "YYYY-MM-DD": one check-in per occurrence.
+		date: v.string(),
+		dueAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		itemId: v.id("memory_items"),
+	})
+		.index("by_dueAt", ["dueAt"])
+		.index("by_itemId", ["itemId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
 
 	// ===========================================================
 	// 8. EXERCISES
@@ -2385,6 +2419,75 @@ export default defineSchema({
 			"updatedAt",
 		]),
 
+	// One user of a memory backfill run, and how far it has read them.
+	memory_backfill_users: defineTable({
+		// The createdAt of the last session counted or read.
+		after: v.optional(v.number()),
+		backfillId: v.id("memory_backfills"),
+		emotionalProfileId: v.id("emotional_profiles"),
+		sessions: v.number(),
+		sessionsDone: v.number(),
+		state: v.union(
+			v.literal("counting"),
+			v.literal("waiting"),
+			v.literal("done"),
+			// Left out on resume: its step kept failing.
+			v.literal("skipped")
+		),
+	})
+		.index("by_backfillId_and_state", ["backfillId", "state"])
+		.index("by_backfillId_and_emotionalProfileId", [
+			"backfillId",
+			"emotionalProfileId",
+		])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// A memory backfill run (#1086): an ops step (`memory/backfill.ts`), never
+	// on deploy. It finds its users, counts their sessions and what reading
+	// them would cost, and only then, once started, reads them one step at a
+	// time on the memory pool. `chain` names the step chain allowed to run:
+	// pause and resume move it, so an older chain's next step stops.
+	memory_backfills: defineTable({
+		calls: v.number(),
+		chain: v.number(),
+		createdAt: v.number(),
+		// The guess at what the run spends, in nanodollars, and its tokens.
+		estimate: v.object({
+			embeddingTokens: v.number(),
+			inputTokens: v.number(),
+			nanos: v.number(),
+			outputTokens: v.number(),
+		}),
+		// The active scope's walk through `sessions.by_date`.
+		findCursor: v.optional(v.string()),
+		finishedAt: v.optional(v.number()),
+		// The failed step's error, once its retries ran out.
+		lastError: v.optional(v.string()),
+		// Who asked: an admin's Clerk user id, absent from `bunx convex run`.
+		requestedBy: v.optional(v.string()),
+		scope: v.union(v.literal("active"), v.literal("users")),
+		sessions: v.number(),
+		sessionsDone: v.number(),
+		// Sessions from here on; 0 for a full history.
+		since: v.number(),
+		startedAt: v.optional(v.number()),
+		state: v.union(
+			v.literal("finding"),
+			v.literal("counting"),
+			v.literal("ready"),
+			v.literal("running"),
+			v.literal("paused"),
+			v.literal("stalled"),
+			v.literal("done")
+		),
+		// Sessions before this: newer ones are the live path's.
+		until: v.number(),
+		users: v.number(),
+		usersDone: v.number(),
+		// Users left out on resume, their steps failing past their retries.
+		usersSkipped: v.optional(v.number()),
+	}).index("by_state", ["state"]),
+
 	// The memory cost ledger (#1076, ADR 0011), modelled on the AI Budget
 	// component: every memory model and embedding call, in integer
 	// nanodollars, tagged by user, tier (theirs at the call), feature and
@@ -2526,6 +2629,8 @@ export default defineSchema({
 		chainId: v.optional(v.id("memory_items")),
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
+		// An upcoming event's day, and whether it comes every year (#1084).
+		event: v.optional(memoryItemEventValidator),
 		// Out of every reader from then; upcoming events set it (#1084).
 		expiresAt: v.optional(v.number()),
 		// Forgotten (#1080): out of every reader until undone or purged.
@@ -2534,9 +2639,14 @@ export default defineSchema({
 		importance: v.number(),
 		lastSeenAt: v.number(),
 		latest: v.boolean(),
+		// When an anticipated moment comes round (#1087).
+		moment: v.optional(memoryItemMomentValidator),
 		origin: memoryItemOriginValidator,
 		// Their own words it rests on, when they said it.
 		quote: v.optional(v.string()),
+		// The calendar days an anticipated moment was seen on (#1087), each
+		// once and the newest few: its sightings, and how lately it came up.
+		seenOn: v.optional(v.array(v.string())),
 		// The session whose words it rests on, when it came from one.
 		sessionId: v.optional(v.id("sessions")),
 		// How many sessions it was seen in.
@@ -2553,6 +2663,12 @@ export default defineSchema({
 		version: v.number(),
 	})
 		.index("by_emotionalProfileId_and_latest", ["emotionalProfileId", "latest"])
+		// A user's newest items of one type: their upcoming events (#1084).
+		.index("by_emotionalProfileId_and_type_and_latest", [
+			"emotionalProfileId",
+			"type",
+			"latest",
+		])
 		.index("by_sessionId", ["sessionId"])
 		.index("by_chainId", ["chainId"])
 		.index("by_emotionalProfileId_and_usedAt", [
@@ -2588,6 +2704,9 @@ export default defineSchema({
 	// when memory items change, and a cron claims the queue, so a user's
 	// changes close together make one build off the critical path.
 	memory_profile_queue: defineTable({
+		// Queued by the memory backfill alone (#1086), so the build's cost is
+		// the backfill's. A live change queued since clears it.
+		backfill: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		queuedAt: v.number(),
 	})

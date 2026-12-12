@@ -48,7 +48,11 @@ export const signatureRows = (
 /** Queue a rebuild of this user's memory profile, once while it waits. */
 export async function queueProfileBuild(
 	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	opts: {
+		/** Queued by the memory backfill (#1086): its build is the backfill's cost. */
+		backfill?: boolean;
+	} = {}
 ): Promise<void> {
 	const waiting = await ctx.db
 		.query("memory_profile_queue")
@@ -58,8 +62,14 @@ export async function queueProfileBuild(
 		.first();
 	if (!waiting) {
 		await ctx.db.insert("memory_profile_queue", {
+			...(opts.backfill ? { backfill: true } : {}),
 			emotionalProfileId: profileId,
 			queuedAt: Date.now(),
+		});
+	} else if (waiting.backfill && !opts.backfill) {
+		// A live change would have built it anyway: the build is theirs.
+		await ctx.db.patch("memory_profile_queue", waiting._id, {
+			backfill: undefined,
 		});
 	}
 }
@@ -115,7 +125,22 @@ export async function drainMemoryProfile(
 	for (const s of signatures) {
 		await ctx.db.delete("signature_insights", s._id);
 	}
-	return queued.length === PAGE || signatures.length === PAGE;
+	// Where a memory backfill (#1086) had got to with them: it reads nothing
+	// more of theirs, and the run goes on to the next user.
+	const backfills = await ctx.db
+		.query("memory_backfill_users")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.take(PAGE);
+	for (const b of backfills) {
+		await ctx.db.delete("memory_backfill_users", b._id);
+	}
+	return (
+		queued.length === PAGE ||
+		signatures.length === PAGE ||
+		backfills.length === PAGE
+	);
 }
 
 /**
