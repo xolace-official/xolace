@@ -4006,7 +4006,15 @@ export default defineSchema({
 		// Episodic recall during a talk (#598): the latest hits, read by the next
 		// turn, and every memory key surfaced so far. Absent with memory off.
 		talkRecall: v.optional(
-			v.object({ lines: v.array(v.string()), surfaced: v.array(v.string()) })
+			v.object({
+				// What the person's last line corrected in what memory keeps
+				// (#1082): heard by the next turn only, then cleared.
+				corrected: v.optional(
+					v.array(v.object({ now: v.string(), was: v.string() }))
+				),
+				lines: v.array(v.string()),
+				surfaced: v.array(v.string()),
+			})
 		),
 		// Safety during the talk (#599): the highest level it reached, never
 		// lowered. Read each turn (safety skill, help on screen) and by

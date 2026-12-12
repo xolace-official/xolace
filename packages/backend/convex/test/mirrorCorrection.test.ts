@@ -229,4 +229,22 @@ describe("a correction in a vent", () => {
 		expect(await texts()).toEqual([DAD]);
 		expect(stub.mirrors[0]).not.toContain("one quiet line");
 	});
+
+	it("never reads a talk's mirror for corrections: its lines were read as it went", async () => {
+		await kept(DAD, "my dad shouted at me at Christmas");
+		stub.corrections = JSON.stringify({
+			corrections: [
+				{
+					quote: "It was my brother who shouted at me at Christmas, not my dad",
+					ref: "i1",
+					text: BROTHER,
+				},
+			],
+		});
+
+		await vent(SAID, { entryType: "talk" });
+
+		expect(stub.reads).toBe(0);
+		expect(await texts()).toEqual([DAD]);
+	});
 });

@@ -97,7 +97,8 @@ function jsonCorrections(raw: string): unknown[] {
 /** A kept correction, as a reply is told about it. */
 export type CorrectionHeard = { was: string; now: string };
 
-const HOW_TO_TAKE_IT_IN =
+/** How a reply takes a correction in, the mirror and Talk alike. */
+export const HOW_TO_TAKE_IT_IN =
 	"Take it in with one quiet line, the way a friend would, then carry on from what is true now. No thanks, no apology, no fuss over it, and never mention memory, notes or a profile.";
 
 /**

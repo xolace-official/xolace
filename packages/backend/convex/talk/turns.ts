@@ -101,6 +101,8 @@ export const syncLines = internalMutation({
 			if (query) {
 				await ctx.scheduler.runAfter(0, internal.talk.remember.recall, {
 					query,
+					// Their newest line, read for corrections of what memory keeps (#1082).
+					said: lines.at(-1)?.text,
 					sessionId: session._id,
 				});
 			}

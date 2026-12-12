@@ -149,16 +149,20 @@ export const generateMirror = internalAction({
 
 			// Read what they wrote for corrections of what Xolace keeps (#1082),
 			// beside the classifier: kept once the safety level is known, below.
-			// Never rejects; nothing kept to correct is no call at all.
+			// Never rejects; nothing kept to correct is no call at all. A talk's
+			// lines were read one by one as it went (talk/remember.ts).
 			const words = ownWords({
 				entryType: session.entryType,
 				rawInput: args.rawText,
 			});
-			const correctionRead = proposeCorrections(ctx, {
-				profileId: context.memory.profileId,
-				reader: "mirror",
-				words,
-			});
+			const correctionRead =
+				session.entryType === "talk"
+					? Promise.resolve(null)
+					: proposeCorrections(ctx, {
+							profileId: context.memory.profileId,
+							reader: "mirror",
+							words,
+						});
 
 			const classifierPrompt = buildClassifierPrompt(
 				entry,

@@ -11,6 +11,7 @@ import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
+import { correctionValidator, correctSession } from "../memory/corrections";
 import { matchedItemValidator } from "../memory/episodes";
 import {
 	type MemorySetting,
@@ -22,7 +23,12 @@ import {
 	recitable,
 	settingUnchanged,
 } from "../memory/gate";
-import { recallLine, renderMemory, renderRecall } from "./memory";
+import {
+	recallLine,
+	renderCorrections,
+	renderMemory,
+	renderRecall,
+} from "./memory";
 
 // Read at talk start: the companion's preload (#598, #580).
 const RECENT_MOMENTS = 5;
@@ -153,7 +159,7 @@ export const forTurn = internalQuery({
 				ask: session.askPersonName === true,
 				name: session.personName ?? "",
 			},
-			recall: fresh ? renderRecall(session.talkRecall?.lines ?? []) : "",
+			recall: fresh ? turnRecall(session.talkRecall) : "",
 			safety: session.talkSafety,
 			style: {
 				directness: session.talkDirectness,
@@ -182,6 +188,16 @@ export const forTurn = internalQuery({
 	),
 });
 
+/** What the turn hears after the preload: the recall, then any correction. */
+function turnRecall(talkRecall: Doc<"sessions">["talkRecall"]): string {
+	return [
+		renderRecall(talkRecall?.lines ?? []),
+		renderCorrections(talkRecall?.corrected ?? []),
+	]
+		.filter(Boolean)
+		.join("\n\n");
+}
+
 export const recallTarget = internalQuery({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, { sessionId }) => {
@@ -209,27 +225,40 @@ export const recallTarget = internalQuery({
 	),
 });
 
-/** Scheduled by syncLines when the person speaks; its hits feed the next turn. */
+/**
+ * Scheduled by syncLines when the person speaks; its hits feed the next turn.
+ * Their newest line (`said`) is read for corrections beside it (#1082); a
+ * recall scheduled before that passes none and reads nothing for them.
+ */
 export const recall = internalAction({
-	args: { query: v.string(), sessionId: v.id("sessions") },
-	handler: async (ctx, { sessionId, query }) => {
+	args: {
+		query: v.string(),
+		said: v.optional(v.string()),
+		sessionId: v.id("sessions"),
+	},
+	handler: async (ctx, { sessionId, query, said }) => {
 		const target = await ctx.runQuery(internal.talk.remember.recallTarget, {
 			sessionId,
 		});
 		if (!target) {
 			return null;
 		}
-		const { matches, failed } = await recallMemory(ctx, target.access, {
-			currentSessionId: sessionId,
-			exclude: target.surfaced,
-			query,
-		});
-		// No hits clears the last ones too: a turn only hears what its own lines recalled.
-		if (failed) {
+		const [{ matches, failed }, corrections] = await Promise.all([
+			recallMemory(ctx, target.access, {
+				currentSessionId: sessionId,
+				exclude: target.surfaced,
+				query,
+			}),
+			said ? correctSession(ctx, sessionId, said) : Promise.resolve([]),
+		]);
+		// No hits clears the last ones too: a turn only hears what its own lines
+		// recalled. A failed search keeps them, unless a correction is to be heard.
+		if (failed && corrections.length === 0) {
 			return null;
 		}
 		await ctx.runMutation(internal.talk.remember.storeRecall, {
-			matches,
+			corrections: corrections.length > 0 ? corrections : undefined,
+			matches: failed ? [] : matches,
 			memoryGeneration: target.access.generation,
 			sessionId,
 		});
@@ -246,6 +275,8 @@ export const recall = internalAction({
  */
 export const storeRecall = internalMutation({
 	args: {
+		/** What their line corrected (#1082), for the next turn only. */
+		corrections: v.optional(v.array(correctionValidator)),
 		matches: v.array(
 			v.object({
 				/** The memory item it was found by (#1078); absent from an older deploy. */
@@ -262,7 +293,10 @@ export const storeRecall = internalMutation({
 		memoryGeneration: v.optional(v.number()),
 		sessionId: v.id("sessions"),
 	},
-	handler: async (ctx, { sessionId, matches, memoryGeneration }) => {
+	handler: async (
+		ctx,
+		{ sessionId, matches, memoryGeneration, corrections }
+	) => {
 		const session = await ctx.db.get("sessions", sessionId);
 		if (!session?.talkRecall || session.state !== "initiated") {
 			return null;
@@ -306,7 +340,11 @@ export const storeRecall = internalMutation({
 			}
 		}
 		await ctx.db.patch("sessions", sessionId, {
-			talkRecall: { lines, surfaced: [...surfaced].slice(-MAX_SURFACED) },
+			talkRecall: {
+				corrected: corrections,
+				lines,
+				surfaced: [...surfaced].slice(-MAX_SURFACED),
+			},
 		});
 		return null;
 	},
