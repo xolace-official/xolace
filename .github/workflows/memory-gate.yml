@@ -5,13 +5,19 @@ name: Memory gate
 # local Convex backend on this runner (never a shared deployment), writes them
 # into memory, asks 240 questions through the Talk and mirror readers and
 # judges each reply with Sonnet. It runs twice and averages, against judge
-# noise: about $10 and 11 minutes a run, so it runs only when one of these
-# moves. The list is what the eval exercises (memory/, the writer and the
-# readers it calls), not every caller of memory: talk/session.ts or
-# ai/process.ts reach the same readers, but the eval calls those directly.
+# noise: about $10 and 11 minutes a run, so about $20 a gate.
+#
+# Opt-in, for cost: it runs only when a PR is given the `run-memory-eval`
+# label (once per labelling: remove and add it again to re-run after more
+# pushes), or by hand from the Actions tab. A PR that changes one of the paths
+# below should be labelled once before it merges. The list is what the eval
+# exercises (memory/, the writer and the readers it calls), not every caller
+# of memory: talk/session.ts or ai/process.ts reach the same readers, but the
+# eval calls those directly.
 on:
   pull_request:
     branches: [dev, main]
+    types: [labeled]
     paths:
       - packages/backend/convex/memoryEval/**
       - packages/backend/convex/memory/**
@@ -33,6 +39,8 @@ on:
 jobs:
   memory:
     name: Memory eval
+    # Any other label added to a memory PR must not spend a run.
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-memory-eval'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
