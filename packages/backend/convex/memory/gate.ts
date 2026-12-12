@@ -35,7 +35,11 @@ import {
 	nearestOccurrence,
 	whenOf,
 } from "./eventPolicy";
-import { type ForgottenEntry, withoutForgotten } from "./forgetPolicy";
+import {
+	type ForgottenEntry,
+	forgottenEntry,
+	withoutForgotten,
+} from "./forgetPolicy";
 import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
 import {
@@ -1618,11 +1622,9 @@ async function screenEpisodes(
 	// out of every episode build (#1081): read once, when a session needs it.
 	let forgotten: ForgottenEntry[] | undefined;
 	const forgottenNow = async () => {
-		forgotten ??= (await doNotRecordOf(ctx, args.profileId)).map((d) => ({
-			itemText: d.itemText,
-			quote: d.quote,
-			text: d.text,
-		}));
+		forgotten ??= (await doNotRecordOf(ctx, args.profileId)).map(
+			forgottenEntry
+		);
 		return forgotten;
 	};
 	for (const key of args.keys) {
@@ -1658,7 +1660,7 @@ async function screenEpisodes(
 		const corrected = await correctedSince(ctx, access, session._id);
 		const entries = await forgottenNow();
 		const without = (text: string | undefined) =>
-			text ? withoutForgotten(text, entries) : text;
+			text ? withoutForgotten(text, entries, session._id) : text;
 		const rawInput = without(session.rawInput) ?? "";
 		// A tag said only in what they forgot goes too, as in the episode.
 		const said = (session.rawInput ?? "").toLowerCase();

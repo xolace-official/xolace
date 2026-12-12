@@ -16,6 +16,8 @@ export type ForgottenEntry = {
 	itemText?: string;
 	/** Their quote of the item, when too short to be `text` (`shortQuote`). */
 	quote?: string;
+	/** The session a short quote was said in: where its sentence is. */
+	sessionId?: string;
 };
 
 /**
@@ -42,10 +44,11 @@ export const shortQuote = (quote: string | undefined, itemText: string) =>
 	quote && entryText(quote, itemText) !== quote ? quote : undefined;
 
 /**
- * Whether a sentence holding an entry's short quote is the one its item was
- * read from: it says at least half of what the item says beyond the quote.
- * "My brother Kofi moved to Accra" is, for "Their brother Kofi lives in
- * Accra"; "Kofi called me today" is not.
+ * Whether a sentence holding an entry's short quote says what its item says:
+ * at least half of the item's words beyond the quote. "My brother Kofi moved
+ * to Accra" does, for "Their brother Kofi lives in Accra"; "Kofi called me
+ * today" does not. In the session the quote was said in, no such test is
+ * made (`withoutForgotten`): an item may share no word with its source.
  */
 function saysTheItem(sentence: string, quote: string, itemText: string) {
 	const quoted = wordsOf(quote);
@@ -57,10 +60,17 @@ function saysTheItem(sentence: string, quote: string, itemText: string) {
 	);
 }
 
-/** A text without the sentences that hold anything in `entries`. */
+/**
+ * A text without the sentences that hold anything in `entries`. With
+ * `sessionId`, the session the text is from: every sentence there that holds
+ * a short quote said in it goes, since one of them is what the item was read
+ * from, however the item words it. Anywhere else such a sentence goes only
+ * when it says what the item says (`saysTheItem`).
+ */
 export function withoutForgotten(
 	text: string,
-	entries: ForgottenEntry[]
+	entries: ForgottenEntry[],
+	sessionId?: string
 ): string {
 	if (entries.length === 0 || !text.trim()) {
 		return text;
@@ -82,7 +92,10 @@ export function withoutForgotten(
 		}
 		if (entry.quote && entry.itemText) {
 			for (const i of quoteSpan(sentences, entry.quote)) {
-				if (saysTheItem(sentences[i] ?? "", entry.quote, entry.itemText)) {
+				if (
+					(sessionId !== undefined && entry.sessionId === sessionId) ||
+					saysTheItem(sentences[i] ?? "", entry.quote, entry.itemText)
+				) {
 					dropped.add(i);
 				}
 			}
@@ -119,8 +132,22 @@ export function withoutForgotten(
  */
 export const mentionsForgotten = (
 	text: string,
-	entries: ForgottenEntry[]
-): boolean => withoutForgotten(text, entries) !== text;
+	entries: ForgottenEntry[],
+	sessionId?: string
+): boolean => withoutForgotten(text, entries, sessionId) !== text;
+
+/** A do-not-record row as the cut reads it. */
+export const forgottenEntry = (row: {
+	itemText?: string;
+	quote?: string;
+	sessionId?: string;
+	text: string;
+}): ForgottenEntry => ({
+	itemText: row.itemText,
+	quote: row.quote,
+	sessionId: row.sessionId,
+	text: row.text,
+});
 
 /** The sentences a quote runs across, word for word, wherever it appears. */
 function quoteSpan(sentences: string[], quote: string): number[] {

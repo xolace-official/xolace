@@ -146,7 +146,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   leaves every reader at once; `undoForget` clears the mark within `UNDO_WINDOW_MS`
   (7 days). Each item adds a do-not-record entry carrying its `itemText` and `forgetId`
   (and its `quote` when that is under three words: too short to block by, it still cuts
-  the sentence that holds it and says what the item says),
+  the sentence that holds it and says what the item says, and every sentence holding it
+  in the session it was said in, `sessionId`),
   which extraction treats as a never-again and `episodicMemory` uses to cut its sentences
   (`memory/forgetPolicy.ts`). Every reader that blocks by the list reads all of it through
   `doNotRecordOf` (`memory/doNotRecord.ts`), never a capped slice. A workflow rebuilds the

@@ -2580,6 +2580,9 @@ export default defineSchema({
 		// (`MIN_QUOTE_WORDS`): an episode rebuild cuts the sentence that holds
 		// it and says what the item says (`withoutForgotten`).
 		quote: v.optional(v.string()),
+		// The session `quote` was said in: every sentence of it holding the
+		// quote is cut, as the item may share no other word with its source.
+		sessionId: v.optional(v.id("sessions")),
 		text: v.string(),
 	})
 		.index("by_emotionalProfileId", ["emotionalProfileId"])

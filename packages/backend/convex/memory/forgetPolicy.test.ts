@@ -80,6 +80,18 @@ describe("entryText", () => {
 		const said =
 			"Kofi called me today. My brother Kofi moved to Accra last spring.";
 		expect(withoutForgotten(said, [entry])).toBe("Kofi called me today.");
+		// An item that shares no word with its source: cut in the session the
+		// quote was said in, where every sentence holding it goes; kept in
+		// any other, which may say something else about them.
+		const far = {
+			itemText: "Kofi moved abroad.",
+			quote: "Kofi",
+			sessionId: "s1",
+			text: "Kofi moved abroad.",
+		};
+		const source = "Kofi relocated overseas last spring. Work was long.";
+		expect(withoutForgotten(source, [far], "s1")).toBe("Work was long.");
+		expect(withoutForgotten(source, [far], "s2")).toBe(source);
 		// A quote long enough to block by is the entry's text, kept once.
 		expect(shortQuote("My brother Kofi moved to Accra", ITEM)).toBeUndefined();
 	});

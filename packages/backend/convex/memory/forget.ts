@@ -11,7 +11,12 @@ import {
 import { rag } from "../rag";
 import { deleteCheckIns } from "./checkIns";
 import { doNotRecordOf } from "./doNotRecord";
-import { entryText, mentionsForgotten, shortQuote } from "./forgetPolicy";
+import {
+	entryText,
+	forgottenEntry,
+	mentionsForgotten,
+	shortQuote,
+} from "./forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./gate";
 import { itemKey } from "./items";
 import { memoryPool } from "./pools";
@@ -152,20 +157,19 @@ export async function forgetItems(
 	for (const [n, item] of items.entries()) {
 		// Their own words where it rests on some: the newest version's quote,
 		// never one from a session whose words stay private.
-		const quote = [...(chains[n] ?? [])]
+		const quoted = [...(chains[n] ?? [])]
 			.sort((a, b) => b.version - a.version)
-			.find(
-				(i) => i.quote && !(i.sessionId && wordsPrivate.has(i.sessionId))
-			)?.quote;
+			.find((i) => i.quote && !(i.sessionId && wordsPrivate.has(i.sessionId)));
+		const quote = quoted?.quote;
+		const short = shortQuote(quote, item.text);
 		await ctx.db.insert("memory_do_not_record", {
 			createdAt: now,
 			emotionalProfileId: profileId,
 			forgetId,
 			itemText: item.text,
 			text: entryText(quote, item.text),
-			...(shortQuote(quote, item.text)
-				? { quote: shortQuote(quote, item.text) }
-				: {}),
+			...(short ? { quote: short } : {}),
+			...(short && quoted?.sessionId ? { sessionId: quoted.sessionId } : {}),
 		});
 	}
 	const workflowId = await workflow.start(
@@ -315,7 +319,7 @@ export const mentionPage = internalQuery({
 		}
 		const looking = entries
 			.filter((e) => e.emotionalProfileId === profileId)
-			.map((e) => ({ itemText: e.itemText, quote: e.quote, text: e.text }));
+			.map(forgottenEntry);
 		const preferences = await ctx.db
 			.query("preferences")
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
@@ -337,7 +341,8 @@ export const mentionPage = internalQuery({
 					!isCrisisSession(s) &&
 					s.createdAt >= since &&
 					[s.rawInput, s.mirrorText, s.distilledText].some(
-						(text) => text !== undefined && mentionsForgotten(text, looking)
+						(text) =>
+							text !== undefined && mentionsForgotten(text, looking, s._id)
 					)
 			)
 			.map((s) => s._id);
