@@ -6,14 +6,16 @@ import { type Infer, v } from "convex/values";
 
 /**
  * What a memory item is about. A tool (#1079) is something that helps them,
- * with its `tool` details. Later tickets widen it with their own types
- * (upcoming events, anticipated moments).
+ * with its `tool` details; an upcoming event (#1084) something dated they
+ * said is coming, with its `event`. Later tickets widen it with their own
+ * types (anticipated moments).
  */
 export const memoryItemTypeValidator = v.union(
 	v.literal("fact"),
 	v.literal("preference"),
 	v.literal("person"),
-	v.literal("tool")
+	v.literal("tool"),
+	v.literal("upcoming_event")
 );
 export type MemoryItemType = Infer<typeof memoryItemTypeValidator>;
 
@@ -65,3 +67,14 @@ export const memoryItemToolValidator = v.object({
 	whenToUse: v.string(),
 });
 export type MemoryItemTool = Infer<typeof memoryItemToolValidator>;
+
+/**
+ * When an upcoming event is (#1084): its day, "YYYY-MM-DD", on their
+ * calendar, worked out from the day they told it; and `yearly` when they said
+ * it comes round every year (an anniversary), so it recurs and never expires.
+ */
+export const memoryItemEventValidator = v.object({
+	date: v.string(),
+	recurs: v.optional(v.literal("yearly")),
+});
+export type MemoryItemEvent = Infer<typeof memoryItemEventValidator>;

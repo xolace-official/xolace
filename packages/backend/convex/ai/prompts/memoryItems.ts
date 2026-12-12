@@ -1,7 +1,8 @@
 /**
  * Memory item extraction prompt (#1078, ADR 0013): one Haiku call over a
  * user's new sessions, proposing small sentences about them (facts,
- * preferences, people), each with the words it rests on.
+ * preferences, people, tools, upcoming events), each with the words it rests
+ * on.
  *
  * The extraction policy (`memory/itemPolicy.ts`) has the last word: what the
  * prompt asks for, the policy enforces after the call. Negative examples
@@ -9,8 +10,10 @@
  * the model fixate on them.
  */
 
+import { dateInWords } from "../../memory/eventPolicy";
 import type { ProposedItem } from "../../memory/itemPolicy";
 import type {
+	MemoryItemEvent,
 	MemoryItemOrigin,
 	MemoryItemStatus,
 	MemoryItemTool,
@@ -20,8 +23,13 @@ import type {
 /** One session's words to extract from, numbered from 1 in the prompt. */
 export type ExtractionSession = {
 	text: string;
-	/** An elevated Talk: only who is in their life may be kept. */
+	/**
+	 * An elevated Talk: only who is in their life and what is coming up for
+	 * them (#1084) may be kept.
+	 */
 	peopleOnly: boolean;
+	/** The session's calendar day, "YYYY-MM-DD", where they are. */
+	day?: string;
 };
 
 /** An item already kept, shown so a repeat is a sighting and a change a version. */
@@ -31,6 +39,8 @@ export type KnownItem = {
 	text: string;
 	origin: MemoryItemOrigin;
 	status: MemoryItemStatus;
+	/** An upcoming event's day (#1084), so a change of day is a new version. */
+	event?: MemoryItemEvent;
 };
 
 export type ExtractionInput = {
@@ -40,7 +50,13 @@ export type ExtractionInput = {
 };
 
 /** The item types extraction may write; later tickets add theirs. */
-const EXTRACTED_TYPES = ["fact", "preference", "person", "tool"] as const;
+const EXTRACTED_TYPES = [
+	"fact",
+	"preference",
+	"person",
+	"tool",
+	"upcoming_event",
+] as const;
 
 /** Steps kept of a tool: what fits on a card, not a manual. */
 const MAX_TOOL_STEPS = 6;
@@ -61,17 +77,18 @@ Item types:
 - preference: how they like things and what they don't want (what helps them is a tool).
 - person: someone in their life, by relation and first name only.
 - tool: something they did that they said helped them. Only when they said it helped, never a guess at what might. Its text names it and what it helps with. Also give "tool": "when_to_use", the kind of moment it helps in, in their terms; "steps", the few short steps they took, in order; "how_to_tell", how they could tell it helped, as they said it.
+- upcoming_event: something on a day they named that is still to come (an interview, an exam, a hard anniversary). Only when they said it and named the day; never one you guess at. Its text says what it is and its day. Also give "event": "date", the day it falls on as YYYY-MM-DD, worked out from the session's day ("Thursday" is the next Thursday after it); "yearly": true only when they said it comes round every year (a birthday, the anniversary of a death).
 
 For each item give:
 - origin "stated" when they said it themselves, with "quote": their exact words, copied character for character from the session, as short as still shows it. Otherwise origin "inferred" and no quote.
 - importance: "low", "medium" or "high", how much it matters to who they are.
 - same_as: the ref of a known item it repeats, when it says the same thing again.
-- updates: the ref of a known item it changes, when the same thing is now different (they moved, changed job).
+- updates: the ref of a known item it changes, when the same thing is now different (they moved, changed job, the event moved to another day).
 - corrects: the ref of a known fact, person or preference they said is wrong ("it was my brother, not my dad"); the text is then what is true instead, origin "stated", and the quote their words saying so. Never for how they felt or a mood.
 
 Never record:
 - anything from a crisis or about harming themselves;
-- from a session marked (people only), anything but the people they mentioned;
+- from a session marked (people and upcoming events only), anything but the people they mentioned and the dated events they said are coming;
 - anyone's surname or full name, only relation and first name ("their sister Ama Mensah" is wrong);
 - ID, passport, account, card or phone numbers, email or street addresses;
 - a diagnosis, condition or medicine they did not state themselves, never a guess about their health;
@@ -80,8 +97,8 @@ Never record:
 - what Xolace or the companion said.
 
 Prefer few, specific items. Record nothing rather than guess. Reply with JSON only:
-{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","corrects":"i3","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."}}]}
-Leave out same_as, updates, corrects and quote when they don't apply, and tool on anything but a tool. {"items":[]} when there is nothing to keep.`;
+{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","corrects":"i3","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."},"event":{"date":"YYYY-MM-DD","yearly":true}}]}
+Leave out same_as, updates, corrects and quote when they don't apply, tool on anything but a tool, and event on anything but an upcoming_event. {"items":[]} when there is nothing to keep.`;
 
 /** Build the system and user prompt for one extraction call. */
 /** One extraction call's prompt. */
@@ -93,7 +110,8 @@ export function buildExtractionPrompt(
 	const known = input.known.length
 		? input.known
 				.map(
-					(k) => `- ${k.ref} [${k.type}, ${k.origin}, ${k.status}]: ${k.text}`
+					(k) =>
+						`- ${k.ref} [${k.type}, ${k.origin}, ${k.status}]: ${k.text}${eventNote(k.event)}`
 				)
 				.join("\n")
 		: "(none yet)";
@@ -103,7 +121,7 @@ export function buildExtractionPrompt(
 	const sessions = input.sessions
 		.map(
 			(s, i) =>
-				`Session ${i + 1}${s.peopleOnly ? " (people only)" : ""}:\n${s.text}`
+				`Session ${i + 1}${s.day ? `, ${dateInWords(s.day)}` : ""}${s.peopleOnly ? " (people and upcoming events only)" : ""}:\n${s.text}`
 		)
 		.join("\n\n");
 	return {
@@ -111,6 +129,12 @@ export function buildExtractionPrompt(
 		user: `Known items:\n${known}\n\nTheir do-not-record list:\n${forgotten}\n\n${sessions}`,
 	};
 }
+
+/** A known upcoming event's day, as the model is shown it. */
+const eventNote = (event: MemoryItemEvent | undefined) =>
+	event
+		? ` (on ${event.date}${event.recurs === "yearly" ? ", every year" : ""})`
+		: "";
 
 /** One proposed item and the session (1-based) it came from. */
 export type ParsedItem = { session: number; item: ProposedItem };
@@ -164,6 +188,11 @@ export function parseExtractionReply(
 			// A tool no one could find a moment for is no tool (#1079).
 			const tool = toolOf(e.tool);
 			return tool ? [{ item: { ...item, tool }, session }] : [];
+		}
+		if (e.type === "upcoming_event") {
+			// An event with no day is no upcoming event (#1084).
+			const event = eventOf(e.event);
+			return event ? [{ item: { ...item, event }, session }] : [];
 		}
 		return [{ item, session }];
 	});
@@ -227,6 +256,22 @@ function toolOf(value: unknown): MemoryItemTool | null {
 		.slice(0, MAX_TOOL_STEPS);
 	const howToTell = trimmed(t.how_to_tell);
 	return { steps, whenToUse, ...(howToTell ? { howToTell } : {}) };
+}
+
+/**
+ * An upcoming event's day from a reply, and whether it is yearly. Null
+ * without a day; whether it is one on the calendar is the policy's call.
+ */
+function eventOf(value: unknown): MemoryItemEvent | null {
+	if (typeof value !== "object" || value === null) {
+		return null;
+	}
+	const e = value as Record<string, unknown>;
+	const date = trimmed(e.date);
+	if (!date) {
+		return null;
+	}
+	return { date, ...(e.yearly === true ? { recurs: "yearly" as const } : {}) };
 }
 
 /** A string, trimmed, or undefined when it is anything else or empty. */

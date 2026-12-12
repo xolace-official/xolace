@@ -26,6 +26,7 @@ import {
 	NO_PRIMARY_EMOTION,
 	rag,
 } from "../rag";
+import { deleteCheckIns, planCheckIn, toldOnOf } from "./checkIns";
 import {
 	aboutFeeling,
 	admitCorrection,
@@ -34,12 +35,14 @@ import {
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
 import { DO_NOT_RECORD_HINT, doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
+import { calendarDay, eventExpiresAt } from "./eventPolicy";
 import {
 	memoryAccess,
 	memoryReaderValidator,
 	memorySetting,
 	memoryUnchanged,
 	rememberedItems,
+	timezoneOf,
 } from "./gate";
 import {
 	admitItems,
@@ -48,6 +51,7 @@ import {
 	plainWords,
 } from "./itemPolicy";
 import {
+	memoryItemEventValidator,
 	memoryItemOriginValidator,
 	memoryItemStatusValidator,
 	memoryItemToolValidator,
@@ -331,6 +335,8 @@ async function sessionWords(
 }
 
 const extractionSessionValidator = v.object({
+	/** The session's calendar day where they are (#1084). */
+	day: v.optional(v.string()),
 	/** When the session was last marked read, as this read saw it. */
 	markedAt: v.optional(v.number()),
 	/** A long Talk with words past this part, read next. */
@@ -344,6 +350,8 @@ const extractionSessionValidator = v.object({
 });
 
 const knownItemValidator = v.object({
+	/** An upcoming event's day (#1084): a new day is a new version. */
+	event: v.optional(memoryItemEventValidator),
 	id: v.id("memory_items"),
 	/** How much it matters (#1082: what a correction of it is weighed by). */
 	importance: v.optional(v.number()),
@@ -368,6 +376,8 @@ export const extractionInput = internalQuery({
 		if (!setting.personalMemory) {
 			return null;
 		}
+		// Each session's day where they are, so "Thursday" has a date (#1084).
+		const timezone = await timezoneOf(ctx, profileId);
 		const sessions = [];
 		for (const sessionId of sessionIds) {
 			const session = await ctx.db.get("sessions", sessionId);
@@ -388,9 +398,11 @@ export const extractionInput = internalQuery({
 			const words = await sessionWords(ctx, session, done?.throughSeq);
 			sessions.push({
 				...words,
+				day: calendarDay(session.createdAt, timezone),
 				...(done ? { markedAt: done.extractedAt } : {}),
 				// An elevated Talk keeps its words private: it teaches memory
-				// only who is in their life (crisis sessions never get here).
+				// only who is in their life and what is coming up for them
+				// (crisis sessions never get here).
 				peopleOnly: keepsWordsPrivate(
 					session.entryType,
 					session.safeguardLevel
@@ -421,6 +433,7 @@ export const extractionInput = internalQuery({
 			known: known
 				.filter((k) => k.forgetId === undefined)
 				.map((k) => ({
+					...(k.event ? { event: k.event } : {}),
 					id: k._id,
 					importance: k.importance,
 					origin: k.origin,
@@ -510,6 +523,7 @@ type SavedItem = Omit<ProposedItem, "sameAs" | "updates"> & {
 };
 
 const savedItemValidator = v.object({
+	event: v.optional(memoryItemEventValidator),
 	importance: v.number(),
 	origin: memoryItemOriginValidator,
 	quote: v.optional(v.string()),
@@ -623,7 +637,12 @@ async function propose(
 		const mine = parsed.filter((p) => p.session === i + 1).map((p) => p.item);
 		return admitItems(
 			mine,
-			{ crisis: false, peopleOnly: session.peopleOnly, text: session.text },
+			{
+				crisis: false,
+				day: session.day,
+				peopleOnly: session.peopleOnly,
+				text: session.text,
+			},
 			input.doNotRecord
 		).map(({ sameAs, updates, ...item }) => ({
 			item: {
@@ -888,10 +907,30 @@ async function keepItem(
 		type: said.type,
 		usedAt,
 		version: previous ? previous.version + 1 : 1,
+		// An upcoming event's day, and when it leaves every reader (#1084).
+		...(said.event
+			? { event: said.event, expiresAt: eventExpiresAt(said.event) }
+			: {}),
 	});
 	if (previous) {
+		// Its check-in stays: the sweep skips a version no longer newest, and
+		// it is back in reach if the newer one's session is purged.
 		await ctx.db.patch("memory_items", previous._id, { latest: false });
 		await deleteItemEntries(ctx, profileId, [previous._id]);
+	}
+	if (said.event) {
+		const session = await ctx.db.get("sessions", sessionId);
+		await planCheckIn(
+			ctx,
+			{
+				emotionalProfileId: profileId,
+				event: said.event,
+				id,
+				type: said.type,
+			},
+			await toldOnOf(ctx, profileId, session?.createdAt ?? now),
+			now
+		);
 	}
 	return { id, ...itemLaneEntry(said) };
 }
@@ -1331,10 +1370,15 @@ async function deleteSessionItems(
 		profileId,
 		items.map((i) => i._id)
 	);
-	// No memory profile line outlives its evidence (#1083).
+	// No memory profile line outlives its evidence (#1083), nor a check-in
+	// its event (#1084).
 	await dropLinesCiting(
 		ctx,
 		profileId,
+		items.map((i) => i._id)
+	);
+	await deleteCheckIns(
+		ctx,
 		items.map((i) => i._id)
 	);
 	const lostNewest: Id<"memory_items">[] = [];
@@ -1458,6 +1502,8 @@ export async function drainMemoryItemsPage(
 		"memory_item_extractions",
 		// What tools earned (#1079), whatever their source.
 		"memory_outcome_events",
+		// Event check-ins waiting for their day (#1084).
+		"event_check_ins",
 		...(options.doNotRecord ? (["memory_do_not_record"] as const) : []),
 	] as const) {
 		const rows = await ctx.db

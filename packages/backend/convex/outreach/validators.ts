@@ -93,7 +93,12 @@ export const suppressedReasonValidator = v.union(
 	 * A missed-beat push whose moment the app showed before it went, or a
 	 * daily quote push whose quote was opened first.
 	 */
-	v.literal("moment_seen")
+	v.literal("moment_seen"),
+	/**
+	 * An event check-in whose memory item left reach before it went (#1084):
+	 * forgotten, changed, expired, or personal memory turned off.
+	 */
+	v.literal("memory_gone")
 );
 export type SuppressedReason = Infer<typeof suppressedReasonValidator>;
 
@@ -194,7 +199,13 @@ export const outreachMomentValidator = v.union(
 	}),
 	v.object({ kind: v.literal("domain_unlock"), sessionId: v.id("sessions") }),
 	/** The daily quote a push carries (B19): opened first, the push stands down. */
-	v.object({ kind: v.literal("daily_quote"), quoteId: v.id("daily_quotes") })
+	v.object({ kind: v.literal("daily_quote"), quoteId: v.id("daily_quotes") }),
+	/**
+	 * The memory item an event check-in is about (#1084): once the memory
+	 * gate no longer lets it through (forgotten, changed, expired, memory
+	 * off), the check-in stands down.
+	 */
+	v.object({ itemId: v.id("memory_items"), kind: v.literal("memory_item") })
 );
 export type OutreachMoment = Infer<typeof outreachMomentValidator>;
 

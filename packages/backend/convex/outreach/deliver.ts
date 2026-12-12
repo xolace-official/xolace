@@ -8,6 +8,7 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { quoteOpened } from "../dailyQuotes/opened";
+import { memoryAccess, reachableItem } from "../memory/gate";
 import { ADAPTERS, type ChannelAdapter } from "./adapters";
 import { captureDelivery } from "./analytics";
 import { ChannelError } from "./channelError";
@@ -137,7 +138,7 @@ function failedAttempt(error: ChannelError): Attempt {
  */
 async function momentSeen(
 	ctx: MutationCtx,
-	moment: OutreachMoment
+	moment: Exclude<OutreachMoment, { kind: "memory_item" }>
 ): Promise<boolean> {
 	if (moment.kind === "daily_quote") {
 		const quote = await ctx.db.get("daily_quotes", moment.quoteId);
@@ -188,7 +189,18 @@ async function heldSince(
 			return { kind: "held", reason: "card_closed" };
 		}
 	}
-	if (outreach.moment && (await momentSeen(ctx, outreach.moment))) {
+	// An event check-in whose item left memory's reach meanwhile (#1084):
+	// forgotten, changed, expired, or memory turned off.
+	if (outreach.moment?.kind === "memory_item") {
+		const access = await memoryAccess(
+			ctx,
+			outreach.emotionalProfileId,
+			"eventCheckIn"
+		);
+		if (!(await reachableItem(ctx, access, outreach.moment.itemId))) {
+			return { kind: "held", reason: "memory_gone" };
+		}
+	} else if (outreach.moment && (await momentSeen(ctx, outreach.moment))) {
 		return { kind: "held", reason: "moment_seen" };
 	}
 	// Every try, retries and undeferred sends included: a deletion request

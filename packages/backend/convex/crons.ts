@@ -196,6 +196,15 @@ crons.interval(
 	{}
 );
 
+// Event check-ins (#1084): candidates whose morning has come, handed to the
+// outreach router. Mostly an empty index read.
+crons.interval(
+	"send event check-ins",
+	isProd ? { minutes: 15 } : { hours: 1 },
+	internal.memory.checkIns.sweep,
+	{}
+);
+
 // Telegram webhook drift (#765): logs an error when the bot points elsewhere,
 // errors or backs up. Never re-points it; does nothing on a deployment with no bot.
 crons.interval(
