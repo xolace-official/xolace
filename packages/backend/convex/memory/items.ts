@@ -109,6 +109,30 @@ const teaches = (session: Doc<"sessions">) =>
 	session.safeguardLevel !== "crisis" && session.kept !== false;
 
 /**
+ * States in which a reopened Talk's new turns (from `talkFromSeq`) have no
+ * safeguard verdict yet: live again after "Say more", being mirrored again,
+ * or failed before its new verdict.
+ */
+const UNSCREENED_STATES: ReadonlySet<Doc<"sessions">["state"]> = new Set([
+	"initiated",
+	"input_received",
+	"processing",
+	"error",
+]);
+
+/**
+ * The last turn a finished screening covered (#1082 review): a reopened
+ * Talk's new turns wait for its next verdict, whose finish queues them.
+ * Undefined: every turn.
+ */
+function screenedThrough(session: Doc<"sessions">): number | undefined {
+	return session.talkFromSeq !== undefined &&
+		UNSCREENED_STATES.has(session.state)
+		? session.talkFromSeq - 1
+		: undefined;
+}
+
+/**
  * Whether a session read before a model call may still teach this user's
  * memory when its reply lands: still there, still theirs, still kept. A wipe
  * or a deletion in between leaves its words nothing to be saved as.
@@ -273,7 +297,11 @@ async function sessionWords(
 	const lines: string[] = [];
 	let size = 0;
 	let throughSeq: number | undefined;
+	const screened = screenedThrough(session);
 	for await (const turn of turns) {
+		if (screened !== undefined && turn.seq > screened) {
+			break;
+		}
 		const line = turn.role === "person" ? turn.text : "";
 		if (line && lines.length > 0 && size + line.length > MAX_SESSION_CHARS) {
 			return { more: true, text: lines.join("\n"), throughSeq };
@@ -655,6 +683,17 @@ export const saveItems = internalMutation({
 		}
 		for (const mark of marks) {
 			if (stale.has(mark.sessionId)) {
+				continue;
+			}
+			// Reopened since the read: no turn past its last verdict is kept.
+			const session = await ctx.db.get("sessions", mark.sessionId);
+			const screened = session ? screenedThrough(session) : undefined;
+			if (
+				screened !== undefined &&
+				mark.throughSeq !== undefined &&
+				mark.throughSeq > screened
+			) {
+				stale.add(mark.sessionId);
 				continue;
 			}
 			const done = await extractionOf(ctx, mark.sessionId);
