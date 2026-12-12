@@ -137,6 +137,14 @@ export function reachNoteOf(reach: Reach): string | null {
 	return reach === "offline" ? C.topic.offline : C.topic.cantReach;
 }
 
+/**
+ * The decline button's words: an anticipated moment Xolace checks in around says
+ * declining it stops those check-ins (#1087); any other guess is just "Not right".
+ */
+export function declineLabelOf(item: Pick<Item, "checksIn">): string {
+	return item.checksIn ? C.actions.declineCheckIns : C.actions.decline;
+}
+
 /** The confirm button's words for how many items will go. */
 export function confirmLabelOf(count: number): string {
 	if (count === 0) {
