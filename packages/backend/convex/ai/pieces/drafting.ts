@@ -4,12 +4,13 @@
  * deadline): the maker's words then stay as they were. Neither stores or
  * logs the words.
  */
+
+import { within } from "../../lib/deadline";
 import {
 	PIECE_DESCRIPTION_MAX_CHARS,
 	PIECE_LYRICS_MAX_CHARS,
 } from "../../lib/shared";
 import type { PieceSections } from "../../pieces/validators";
-import { within } from "../intake/read";
 import {
 	extractTextFromResponse,
 	getAnthropicClient,

@@ -283,6 +283,7 @@ import type * as lib_contactPatterns from "../lib/contactPatterns.js";
 import type * as lib_conversationErasure from "../lib/conversationErasure.js";
 import type * as lib_conversationGating from "../lib/conversationGating.js";
 import type * as lib_crisisResources from "../lib/crisisResources.js";
+import type * as lib_deadline from "../lib/deadline.js";
 import type * as lib_displayName from "../lib/displayName.js";
 import type * as lib_elevenLabsVoices from "../lib/elevenLabsVoices.js";
 import type * as lib_followUpCadence from "../lib/followUpCadence.js";
@@ -777,6 +778,7 @@ declare const fullApi: ApiFromModules<{
   "lib/conversationErasure": typeof lib_conversationErasure;
   "lib/conversationGating": typeof lib_conversationGating;
   "lib/crisisResources": typeof lib_crisisResources;
+  "lib/deadline": typeof lib_deadline;
   "lib/displayName": typeof lib_displayName;
   "lib/elevenLabsVoices": typeof lib_elevenLabsVoices;
   "lib/followUpCadence": typeof lib_followUpCadence;
