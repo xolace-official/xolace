@@ -107,6 +107,7 @@ export const ragMock = (
 	REFLECTION_POOL_NAMESPACE: "reflection-pool",
 	REPLY_STATUS: "reply",
 	rag: {
+		// Shaped like the real return; an embed that cost nothing.
 		add: async (
 			_ctx: unknown,
 			args: { namespace: string; key: string; text: string }
@@ -116,6 +117,7 @@ export const ragMock = (
 				namespace: args.namespace,
 				text: args.text,
 			});
+			return { entryId: `entry_${args.key}`, usage: { tokens: 0 } };
 		},
 		deleteByKey: async (_ctx: unknown, args: { key: string }) => {
 			deletedKeys?.push(args.key);
@@ -136,9 +138,106 @@ export const ragMock = (
 		search: async () => ({
 			entries: result.entries ?? [],
 			results: result.results ?? [],
+			usage: { tokens: 0 },
 		}),
 	},
 });
+
+/** One entry the in-memory RAG fake holds. */
+export type FakeRagEntry = {
+	namespace: string;
+	key: string;
+	text: string;
+	filterValues: { name: string; value: string }[];
+};
+
+/** Lower-cased words of a text, for the fake's keyword score. */
+const wordsOf = (text: string) =>
+	new Set(text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []);
+
+/**
+ * `convex/rag` as an in-memory store: `add` keeps entries by namespace and
+ * key, deletes remove them, and `search` returns the namespace's entries that
+ * pass the filters. A text query scores by the share of its words an entry
+ * holds (keyword search); a vector query scores every entry alike. Pass a
+ * `store` from `vi.hoisted` to seed or inspect it. The namespace id is the
+ * namespace itself.
+ */
+export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
+	const remove = async (
+		_ctx: unknown,
+		args: { key: string; namespaceId: string }
+	) => {
+		store.delete(`${args.namespaceId}|${args.key}`);
+	};
+	return {
+		...ragMock(),
+		rag: {
+			...ragMock().rag,
+			add: async (
+				_ctx: unknown,
+				args: Omit<FakeRagEntry, "filterValues"> & {
+					filterValues?: FakeRagEntry["filterValues"];
+				}
+			) => {
+				store.set(`${args.namespace}|${args.key}`, {
+					filterValues: args.filterValues ?? [],
+					key: args.key,
+					namespace: args.namespace,
+					text: args.text,
+				});
+				return { entryId: args.key, usage: { tokens: 0 } };
+			},
+			deleteByKey: remove,
+			deleteByKeyAsync: remove,
+			getNamespace: async (_ctx: unknown, args: { namespace: string }) =>
+				[...store.values()].some((e) => e.namespace === args.namespace)
+					? { namespaceId: args.namespace }
+					: null,
+			search: async (
+				_ctx: unknown,
+				args: {
+					namespace: string;
+					query: string | number[];
+					filters?: { name: string; value: string }[];
+					limit?: number;
+				}
+			) => {
+				const asked =
+					typeof args.query === "string" ? wordsOf(args.query) : null;
+				const scored = [...store.values()]
+					.filter(
+						(e) =>
+							e.namespace === args.namespace &&
+							(args.filters ?? []).every((f) =>
+								e.filterValues.some(
+									(v) => v.name === f.name && v.value === f.value
+								)
+							)
+					)
+					.map((e) => {
+						if (!asked) {
+							return { e, score: 0.5 };
+						}
+						const held = wordsOf(e.text);
+						const hits = [...asked].filter((w) => held.has(w)).length;
+						return { e, score: asked.size ? hits / asked.size : 0 };
+					})
+					.sort((a, b) => b.score - a.score)
+					.slice(0, args.limit ?? 10);
+				return {
+					entries: scored.map(({ e }) => ({
+						entryId: e.key,
+						key: e.key,
+						text: e.text,
+					})),
+					results: scored.map(({ e, score }) => ({ entryId: e.key, score })),
+					usage: { tokens: 0 },
+				};
+			},
+		},
+	};
+};
 
 /**
  * `convex/ai/cached` — the three `@convex-dev/action-cache` wrappers. This is
@@ -187,6 +286,7 @@ export const anthropicMock = (reply: Lazy<string | Error>) => ({
 				}
 				return {
 					content: [{ text: value, type: "text" }],
+					id: "msg_test",
 					usage: { input_tokens: 0, output_tokens: 0 },
 				};
 			},

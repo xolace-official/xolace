@@ -144,6 +144,8 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	"admin/makeSettings:get": {},
 	"admin/makeSettings:setCeiling": { minutes: 10 },
 	"admin/makeSettings:setOn": { on: false },
+	"admin/memoryCost:memoryCostByTierAndFeature": { now: 0 },
+	"admin/memoryCost:userMemoryCost": { lookup: "user_x", now: 0 },
 	"admin/monthlyEvents:create": { ...EVENT, slug: "x" },
 	"admin/monthlyEvents:generateImageUploadUrl": {},
 	"admin/monthlyEvents:list": {},

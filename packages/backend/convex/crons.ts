@@ -113,6 +113,15 @@ crons.interval(
 	{}
 );
 
+// The memory cost ledger's request log keeps 90 days (#1076); the monthly
+// rollups stay.
+crons.interval(
+	"sweep memory cost request log",
+	isProd ? { hours: 24 } : { hours: 72 },
+	internal.memory.costLedger.sweepRequestLog,
+	{}
+);
+
 // Check for gentle return notifications
 crons.interval(
 	"check gentle return notifications",

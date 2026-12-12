@@ -1,5 +1,4 @@
 import { type ObjectType, v } from "convex/values";
-import { internal } from "./_generated/api";
 import {
 	internalQuery,
 	type MutationCtx,
@@ -27,6 +26,7 @@ import {
 	talkViewValidator,
 	voiceSlugValidator,
 } from "./lib/voices";
+import { purgeMemoryOff } from "./memory/purge";
 import { outreachChannelValidator } from "./outreach/validators";
 
 /**
@@ -298,14 +298,26 @@ export async function updatePreferences(
 	if (args.contributeByDefault !== undefined) {
 		patch.contributeByDefault = args.contributeByDefault;
 	}
-	// Turning personal memory OFF has to reach backwards: new replies stop
-	// being embedded on their own, but the ones already in the namespace
-	// would otherwise keep answering searches.
+	// Turning personal memory OFF has to reach backwards (#1075): what was
+	// kept is purged (memory/purge.ts). Turning it back ON starts fresh:
+	// sessions from before stay metadata only.
 	const memoryTurnedOff =
 		args.personalMemoryEnabled === false &&
 		preferences.personalMemoryEnabled !== false;
 	if (args.personalMemoryEnabled !== undefined) {
 		patch.personalMemoryEnabled = args.personalMemoryEnabled;
+	}
+	const memoryTurnedOn =
+		args.personalMemoryEnabled === true &&
+		preferences.personalMemoryEnabled === false;
+	if (memoryTurnedOn) {
+		patch.personalMemoryResumedAt = Date.now();
+	}
+	// Each turn starts a new memory generation: a write that read memory under
+	// an older one is dropped (memory/gate.ts, `memoryUnchanged`).
+	if (memoryTurnedOff || memoryTurnedOn) {
+		patch.personalMemoryGeneration =
+			(preferences.personalMemoryGeneration ?? 0) + 1;
 	}
 	if (args.dataRetentionPreference !== undefined) {
 		patch.dataRetentionPreference = args.dataRetentionPreference;
@@ -354,11 +366,7 @@ export async function updatePreferences(
 	}
 
 	if (memoryTurnedOff) {
-		await ctx.scheduler.runAfter(
-			0,
-			internal.episodicMemory.purgeAllRepliesForProfile,
-			{ emotionalProfileId: profile._id }
-		);
+		await purgeMemoryOff(ctx, profile._id);
 	}
 
 	// Notification writes are merges, never replacements. `args.notifications`

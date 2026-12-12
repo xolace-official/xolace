@@ -15,7 +15,9 @@ read data, check auth and what clients may import: `.agents/rules/convex.md`.
   a no-change rerun takes seconds; `rm -rf node_modules/.cache/tsc` forces a cold one).
 - Tests: `bun run test` here. Live evals spend Anthropic credits and run only on
   request: `bun run test:evals` (or `:intensity` / `:talk` / `:letters`), with
-  `ANTHROPIC_API_KEY` set.
+  `ANTHROPIC_API_KEY` set. The memory eval, `bun run test:evals:memory`, runs on
+  your own dev deployment instead, with its keys, and is off there unless it set
+  `MEMORY_EVAL_ENABLED=1` (`convex/memoryEval/`, `.agents/rules/testing.md`).
 
 ## Deploy topology
 
@@ -96,6 +98,16 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   minutes on. A test that moves the clock past that and counts outreach should call
   `cancelWelcome` (`test/fixtures.helpers.ts`) unless the welcome is what it tests.
 - Codegen drift fails CI: commit `convex/_generated` changes with the code.
+- Personal memory (`convex/memory/`, #1075): every reader goes through the memory gate
+  (`memory/gate.ts`), and `memory/boundary.test.ts` fails on a new way around it.
+  Turning memory off purges what it kept (`memory/purge.ts`). People who turned it off
+  before that purge existed need `bunx convex run memory/purge:backfillMemoryOff '{}'`,
+  run by hand once per deployment, never on deploy.
+- Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
+  call records through `recordMemoryCost` (or its `recordEmbedding` /
+  `recordAnthropicCall` wrappers) from the action that made it, with a feature from
+  `memory/costPrices.ts`; a new memory call adds its feature there. Prices live in
+  that file, keyed by model id. It only measures, never blocks.
 - Quote backgrounds (`convex/quoteBackgrounds/`, B18) are a catalogue per deployment:
   until `bun run quote-backgrounds:upload` has run there, `catalogue.list` is empty and
   the app shows only what it draws in code. The art goes through

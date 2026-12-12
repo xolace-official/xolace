@@ -83,13 +83,18 @@ export const start = internalMutation({
 			sessionId,
 			{ secret, startedAt }
 		);
-		const { talkMemory, recall } = await talkPreload(ctx, profile, now);
+		const { generation, talkMemory, recall } = await talkPreload(
+			ctx,
+			profile,
+			now
+		);
 		const opening = await historyOpening(ctx, profile._id, now);
 		const setup = await talkSetup(ctx, profile._id, plus);
 		await ctx.db.patch("sessions", sessionId, {
 			talkKey,
 			...setup.session,
 			talkMemory,
+			talkMemoryGeneration: generation,
 			...(recall ? { talkRecall: { lines: [], surfaced: [] } } : {}),
 			...(opening ? { talkSafety: opening } : {}),
 		});
@@ -272,7 +277,11 @@ export const markMirrorLater = mutation({
 });
 
 // The talk's copy of what it knew of the person ends with the talk.
-const FORGET = { talkMemory: undefined, talkRecall: undefined };
+const FORGET = {
+	talkMemory: undefined,
+	talkMemoryGeneration: undefined,
+	talkRecall: undefined,
+};
 
 /**
  * The one way a talk closes, however it ended (#588). The person's lines go

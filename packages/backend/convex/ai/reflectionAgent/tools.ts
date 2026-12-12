@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
-import { rag } from "../../rag";
+import { recall } from "../../memory/gate";
 import { REFLECTION_CONSOLIDATION_VERSION } from "../providers/anthropic";
 import { dispatchInsightTool } from "./insightTools";
 
@@ -96,6 +96,12 @@ export const REFLECTION_TOOLS: Anthropic.Tool[] = [
 /** Names the loop treats as the terminal write step. */
 export const WRITE_TOOL = "update_profile_section";
 
+/** The write tool's result when a new profile version landed. */
+export const PROFILE_WRITTEN = "New profile version written.";
+/** The write tool's result when the write was refused: retrying can't land it. */
+export const PROFILE_WRITE_SKIPPED =
+	"Write skipped (a data wipe is in progress, or personal memory was turned off or on during this pass).";
+
 /**
  * Execute one tool call and return the string that becomes the tool_result.
  * Read tools JSON-stringify their query output; the write tool commits a new
@@ -106,7 +112,16 @@ export async function dispatchTool(
 	emotionalProfileId: Id<"emotional_profiles">,
 	name: string,
 	input: Record<string, unknown>,
-	{ runAt, insights }: { runAt: number; insights: boolean }
+	{
+		runAt,
+		insights,
+		memoryGeneration,
+	}: {
+		runAt: number;
+		insights: boolean;
+		/** The memory generation the pass read under (memory/gate.ts). */
+		memoryGeneration?: number;
+	}
 ): Promise<string> {
 	switch (name) {
 		case "get_emotion_timeline":
@@ -154,22 +169,16 @@ export async function dispatchTool(
 			if (!query.trim()) {
 				return JSON.stringify({ matches: [] });
 			}
-			try {
-				const { entries } = await rag.search(ctx, {
-					limit: 5,
-					namespace: emotionalProfileId,
-					query,
-				});
-				return JSON.stringify({
-					matches: entries.map((e) => ({
-						sessionId: e.key ?? null,
-						text: e.text,
-					})),
-				});
-			} catch {
-				// No namespace yet or embedding outage — memory can never block.
-				return JSON.stringify({ matches: [] });
-			}
+			// Through the memory gate: replies in reach, never a crisis session.
+			// An outage finds nothing — memory can never block.
+			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+				profileId: emotionalProfileId,
+				reader: "memoryProfileWriter",
+			});
+			const { matches } = await recall(ctx, access, { query });
+			return JSON.stringify({
+				matches: matches.map((m) => ({ sessionId: m.key, text: m.text })),
+			});
 		}
 
 		case WRITE_TOOL: {
@@ -201,12 +210,11 @@ export async function dispatchTool(
 				{
 					emotionalProfileId,
 					...sections,
+					memoryGeneration,
 					writerVersion: REFLECTION_CONSOLIDATION_VERSION,
 				}
 			);
-			return newId
-				? "New profile version written."
-				: "Write skipped (a data wipe is in progress).";
+			return newId ? PROFILE_WRITTEN : PROFILE_WRITE_SKIPPED;
 		}
 
 		default:
@@ -218,7 +226,8 @@ export async function dispatchTool(
 						emotionalProfileId,
 						name,
 						input,
-						runAt
+						runAt,
+						memoryGeneration
 					))) ||
 				`Unknown tool: ${name}`
 			);

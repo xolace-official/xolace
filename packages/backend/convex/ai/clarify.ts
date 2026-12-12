@@ -3,15 +3,13 @@ import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { ExerciseSimilarity } from "../exercises/match";
 import { ERROR_CODES } from "../lib/shared";
+import type { EpisodicSearch } from "../memory/episodes";
+import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
 import { MAX_TURNS } from "../sessionTurns";
 import { classifierCache, moderationCache } from "./cached";
 import { searchExercises } from "./exercises/embed";
 import { embedSessionText } from "./helpers/embedSessionText";
-import {
-	type EpisodicSearch,
-	searchEpisodicMemory,
-} from "./helpers/episodicSearch";
 import {
 	buildArticulatorPatternSummary,
 	buildPatternSummary,
@@ -84,7 +82,7 @@ export const handleClarification = internalAction({
 			// 1. Load full context (includes turns + current mirror)
 			const context = await ctx.runQuery(
 				internal.ai.context.buildSessionContext,
-				{ sessionId: args.sessionId }
+				{ reader: "clarify", sessionId: args.sessionId }
 			);
 
 			session = context.session as {
@@ -187,7 +185,6 @@ export const handleClarification = internalAction({
 						)
 					: null;
 
-			const profileId = session.emotionalProfileId;
 			const [reclassified, [episodic, exerciseSimilarity], moderationResult] =
 				await Promise.all([
 					classifierPrompt
@@ -213,7 +210,10 @@ export const handleClarification = internalAction({
 										Promise<ExerciseSimilarity | undefined>,
 									]
 								>([
-									searchEpisodicMemory(ctx, profileId, args.sessionId, vector),
+									recall(ctx, context.memory, {
+										currentSessionId: args.sessionId,
+										query: vector,
+									}),
 									addedText.length > 0
 										? searchExercises(ctx, vector)
 										: Promise.resolve(undefined),

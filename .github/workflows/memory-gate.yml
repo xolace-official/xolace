@@ -1,0 +1,133 @@
+name: Memory gate
+
+# #1074: a change to how memory is written or read must hold the recorded
+# memory baseline before it ships. Seeds 30 synthetic people into a throwaway
+# local Convex backend on this runner (never a shared deployment), writes them
+# into memory, asks 240 questions through the Talk and mirror readers and
+# judges each reply with Sonnet. It runs twice and averages, against judge
+# noise: about $10 and 11 minutes a run, so it runs only when one of these
+# moves. The list is what the eval exercises (memory/, the writer and the
+# readers it calls), not every caller of memory: talk/session.ts or
+# ai/process.ts reach the same readers, but the eval calls those directly.
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - packages/backend/convex/memoryEval/**
+      - packages/backend/convex/memory/**
+      - packages/backend/convex/episodicMemory.ts
+      - packages/backend/convex/rag.ts
+      - packages/backend/convex/semanticProfiles.ts
+      - packages/backend/convex/understanding.ts
+      - packages/backend/convex/ai/helpers/episodicSearch.ts
+      - packages/backend/convex/ai/providers/anthropic.ts
+      - packages/backend/convex/ai/safeguard.ts
+      - packages/backend/convex/ai/reflectionAgent/**
+      - packages/backend/convex/ai/prompts/articulator.ts
+      - packages/backend/convex/ai/prompts/reflectionConsolidation.ts
+      - packages/backend/convex/talk/memory.ts
+      - packages/backend/convex/talk/remember.ts
+      - .github/workflows/memory-gate.yml
+  workflow_dispatch:
+
+jobs:
+  memory:
+    name: Memory eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # An anonymous local backend: no Convex account, nothing leaves the runner
+      # but the model calls.
+      CONVEX_AGENT_MODE: anonymous
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # vitest runs under Node via its shebang (see ci.yml).
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+
+      # Without the keys nothing can be written or judged, and a skipped gate
+      # would read green.
+      - name: Require model keys
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          for name in ANTHROPIC_API_KEY OPENAI_API_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name secret is not set; the memory gate cannot run."
+              exit 1
+            fi
+          done
+
+      # The first push creates the local deployment and fails on the auth
+      # config's missing env; the env then goes in through stdin, never argv.
+      # Clerk and PostHog get placeholders: no eval path signs in or tracks.
+      - name: Start a local Convex backend
+        working-directory: packages/backend
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          npx convex dev --once --typecheck disable || true
+          {
+            echo "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY"
+            echo "OPENAI_API_KEY=$OPENAI_API_KEY"
+            echo "MEMORY_EVAL_ENABLED=1"
+            echo "CLERK_JWT_ISSUER_DOMAIN=https://clerk.memory-eval.invalid"
+            echo "CLERK_OAUTH_CLIENT_ID=memory-eval"
+            echo "POSTHOG_PROJECT_TOKEN=memory-eval"
+          } | npx convex env set --force
+          nohup npx convex dev --typecheck disable > "$RUNNER_TEMP/convex-dev.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            if grep -q "Convex functions ready" "$RUNNER_TEMP/convex-dev.log"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          cat "$RUNNER_TEMP/convex-dev.log"
+          echo "::error::the local Convex backend never became ready."
+          exit 1
+
+      # Compare against the base branch's baseline, not this PR's: a PR that
+      # re-records its own would otherwise always pass. A PR that changes
+      # memory on purpose goes red here and says why in its body.
+      - name: Fetch the base branch's baseline
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          file=packages/backend/convex/memoryEval/__evals__/baseline.json
+          if git cat-file -e "FETCH_HEAD:$file" 2>/dev/null; then
+            git show "FETCH_HEAD:$file" > "$RUNNER_TEMP/base-baseline.json"
+            echo "MEMORY_EVAL_BASELINE=$RUNNER_TEMP/base-baseline.json" >> "$GITHUB_ENV"
+          else
+            echo "::notice::$BASE_REF has no memory baseline yet; comparing against this PR's."
+          fi
+
+      - name: Run memory eval
+        working-directory: packages/backend
+        env:
+          MEMORY_EVAL_SKIP_PUSH: "1"
+          # Two runs fit the 60-minute job (setup takes a few minutes); the
+          # gate compares their mean.
+          MEMORY_EVAL_RUNS: "2"
+        run: bun run test:evals:memory
+
+      - name: Upload the full report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-eval-report
+          path: packages/backend/node_modules/.cache/memory-eval/
+          if-no-files-found: ignore

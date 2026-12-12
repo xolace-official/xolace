@@ -1,0 +1,445 @@
+// @vitest-environment edge-runtime
+/**
+ * Personal memory off means off (#1075): turning it off purges what was kept,
+ * leaves how sessions felt, and turning it back on starts fresh. Driven
+ * through `preferences.update`, what the app calls, with episodes written by
+ * real ingestion into an in-memory RAG fake that, like @convex-dev/rag, keeps
+ * a replaced version's text until its key is deleted.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import {
+	classificationArgs,
+	seedMetadata,
+	seedSession,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	aggregatesMock,
+	type FakeRagEntry,
+	ragFake,
+} from "../test/mocks.helpers";
+import { openMemory, readUnderstandings, recall } from "./gate";
+
+const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
+// Episode keys whose next embed fails, and how many times each still will.
+const failing = vi.hoisted(() => new Map<string, number>());
+vi.mock("../rag", () => {
+	const fake = ragFake(store);
+	// Every version of a key: the live one and the ones it replaced.
+	const dropKey = async (
+		_ctx: unknown,
+		args: { key: string; namespaceId: string }
+	) => {
+		const live = `${args.namespaceId}|${args.key}`;
+		for (const id of [...store.keys()]) {
+			if (id === live || id.startsWith(`${live}|replaced|`)) {
+				store.delete(id);
+			}
+		}
+	};
+	return {
+		...fake,
+		rag: {
+			...fake.rag,
+			add: async (ctx: unknown, args: Parameters<typeof fake.rag.add>[1]) => {
+				const fails = failing.get(args.key) ?? 0;
+				if (fails > 0) {
+					failing.set(args.key, fails - 1);
+					throw new Error("embedding failed");
+				}
+				const live = store.get(`${args.namespace}|${args.key}`);
+				if (live) {
+					store.set(`${args.namespace}|${args.key}|replaced|${store.size}`, {
+						...live,
+						filterValues: [{ name: "status", value: "replaced" }],
+					});
+				}
+				return await fake.rag.add(ctx, args);
+			},
+			deleteByKey: dropKey,
+			deleteByKeyAsync: dropKey,
+		},
+	};
+});
+vi.mock("../lib/aggregates", () => aggregatesMock());
+
+let user: SeededUser;
+beforeEach(async () => {
+	vi.useFakeTimers();
+	store.clear();
+	failing.clear();
+	user = await asNewUser();
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+const settle = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+async function remembered(rawInput: string, words: string[]) {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		mirrorText: "That sounds heavy.",
+		rawInput,
+		state: "completed",
+	});
+	await seedMetadata(user.root, sessionId, user.profileId, {
+		userLanguageTags: words,
+	});
+	await user.root.action(internal.episodicMemory.ingestSession, { sessionId });
+	return sessionId;
+}
+
+async function writeProfile() {
+	await user.root.run(async (ctx) => {
+		for (const version of [1, 2]) {
+			const id = await ctx.db.insert("semantic_profiles", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				recurringThemes: "Tobi keeps letting them down.",
+				version,
+				writerVersion: "test",
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				currentSemanticProfileId: id,
+			});
+		}
+	});
+}
+
+const setMemory = async (on: boolean) => {
+	await user.t.mutation(api.preferences.update, { personalMemoryEnabled: on });
+	await settle();
+};
+
+const stored = () =>
+	[...store.values()]
+		.filter((e) => e.namespace === user.profileId)
+		.map((e) => e.text)
+		.join("\n");
+
+describe("turning personal memory off", () => {
+	it("purges the memory profile, their words in Understandings and in episodes", async () => {
+		await writeProfile();
+		await remembered("Tobi cancelled on me again", ["let down"]);
+
+		await setMemory(false);
+
+		const left = await user.root.run(async (ctx) => ({
+			pointer: (await ctx.db.get("emotional_profiles", user.profileId))
+				?.currentSemanticProfileId,
+			understandings: await ctx.db
+				.query("emotional_metadata")
+				.withIndex("by_profile_createdAt", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect(),
+			versions: await ctx.db
+				.query("semantic_profiles")
+				.withIndex("by_profile_version", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect(),
+		}));
+		expect(left.pointer).toBeUndefined();
+		expect(left.versions).toEqual([]);
+		expect(left.understandings).toHaveLength(1);
+		expect(left.understandings[0]?.userLanguageTags).toEqual([]);
+		// How the session felt stays; its words are gone from the episode.
+		expect(left.understandings[0]?.primaryEmotion).toBeDefined();
+		expect(stored()).toContain("emotion:");
+		expect(stored()).not.toMatch(/Tobi|let down|That sounds heavy/);
+	});
+
+	it("keeps no earlier version of an episode, which still held their words", async () => {
+		const sessionId = await remembered("Tobi cancelled on me again", []);
+		// Re-embedded once already, as importance feedback does.
+		await user.root.action(internal.episodicMemory.ingestSession, {
+			sessionId,
+		});
+
+		await setMemory(false);
+
+		expect(stored()).toContain("emotion:");
+		expect(stored()).not.toMatch(/Tobi|That sounds heavy/);
+	});
+
+	it("rebuilds every episode, past one whose embed fails, on later pages too", async () => {
+		const first = await remembered("Tobi cancelled on me again", ["let down"]);
+		// Past one rebuild page.
+		for (let i = 0; i < 25; i++) {
+			vi.advanceTimersByTime(1);
+			await remembered(`Tobi cancelled again, day ${i}`, ["let down"]);
+		}
+		failing.set(first, 1);
+
+		await setMemory(false);
+
+		expect(failing.get(first)).toBe(0);
+		expect(stored()).toContain("emotion:");
+		expect(stored()).not.toMatch(/Tobi|let down/);
+	});
+
+	it("never drops an episode that keeps failing: it retries slowly until it settles, and says so", async () => {
+		const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+		const first = await remembered("Tobi cancelled on me again", ["let down"]);
+		vi.advanceTimersByTime(1);
+		await remembered("Work was a lot", ["swamped"]);
+		// Past the quick tries, into the slow ones.
+		failing.set(first, 7);
+
+		await setMemory(false);
+
+		expect(failing.get(first)).toBe(0);
+		expect(stored()).toContain("emotion:");
+		expect(stored()).not.toMatch(/Tobi|let down|swamped/);
+		expect(
+			errors.mock.calls.some((c) => String(c[0]).includes("still failing"))
+		).toBe(true);
+		errors.mockRestore();
+	});
+
+	it("refuses a memory profile write from a pass already running", async () => {
+		await setMemory(false);
+
+		const written = await user.root.mutation(
+			internal.semanticProfiles.createVersion,
+			{
+				emotionalProfileId: user.profileId,
+				recurringThemes: "Tobi keeps letting them down.",
+				writerVersion: "test",
+			}
+		);
+		expect(written).toBeNull();
+	});
+});
+
+describe("while personal memory is off", () => {
+	it("keeps none of their words from a new session, nor in the words teaser", async () => {
+		await setMemory(false);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			state: "completed",
+		});
+
+		await user.root.mutation(
+			internal.emotionalMetadata.store,
+			classificationArgs({ emotionalProfileId: user.profileId, sessionId })
+		);
+
+		const row = await user.root.run((ctx) =>
+			ctx.db
+				.query("emotional_metadata")
+				.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+				.unique()
+		);
+		expect(row?.userLanguageTags).toEqual([]);
+		expect(row?.primaryEmotion).toBe("anxiety");
+	});
+
+	it("deletes their insights and their words teaser, keeping how sessions felt", async () => {
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("steadiness_insights", {
+				citedSessionIds: [],
+				domains: ["work"],
+				emotionalProfileId: user.profileId,
+				kind: "thread",
+				oldestCitedAt: Date.now(),
+				runAt: Date.now(),
+				text: "Work weighs most on Sundays.",
+				writtenAt: Date.now(),
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				frequentWords: [{ count: 3, word: "stretched thin" }],
+			});
+		});
+
+		await setMemory(false);
+
+		const left = await user.root.run(async (ctx) => ({
+			insights: await ctx.db
+				.query("steadiness_insights")
+				.withIndex("by_emotionalProfileId_and_oldestCitedAt", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect(),
+			words: (await ctx.db.get("emotional_profiles", user.profileId))
+				?.frequentWords,
+		}));
+		expect(left.insights).toEqual([]);
+		expect(left.words).toBeUndefined();
+	});
+});
+
+describe("turning personal memory back on", () => {
+	it("still reads the settings back, with when it was turned back on", async () => {
+		await setMemory(false);
+		await setMemory(true);
+
+		const prefs = await user.t.query(api.preferences.get, {});
+		expect(prefs.personalMemoryEnabled).toBe(true);
+		expect(prefs.personalMemoryResumedAt).toEqual(expect.any(Number));
+		expect(prefs.personalMemoryGeneration).toBe(2);
+		const context = await user.t.query(api.users.getFullContext, {});
+		expect(context.preferences?.personalMemoryResumedAt).toBe(
+			prefs.personalMemoryResumedAt
+		);
+	});
+
+	it("serves no memory profile from before, even before the purge has run", async () => {
+		await writeProfile();
+
+		// Off and straight back on: the purge's background steps haven't run.
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: true,
+		});
+
+		const memory = await user.root.run((ctx) =>
+			openMemory(ctx, user.profileId, "talk")
+		);
+		expect(memory.access.personalMemory).toBe(true);
+		expect(memory.profile).toBeNull();
+	});
+
+	it("brings back nothing a live talk knew before memory went off", async () => {
+		const talk = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkKey: "key",
+			talkMemory: "They keep coming back to Tobi.",
+			talkRecall: { lines: ["Tobi cancelled on them"], surfaced: [] },
+		});
+
+		await setMemory(false);
+		await setMemory(true);
+
+		const turn = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId: talk,
+			talkKey: "key",
+		});
+		expect(turn?.memory).not.toContain("Tobi");
+		expect(turn?.recall).toBe("");
+	});
+
+	it("brings back nothing a reopened talk knew, behind 50 newer live sessions", async () => {
+		// Memory was turned off and on once already: the copy is stamped with
+		// the generation it was made under, not left unstamped.
+		await setMemory(false);
+		await setMemory(true);
+		const talk = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkKey: "key",
+			talkMemory: "They keep coming back to Tobi.",
+			talkMemoryGeneration: 2,
+			talkRecall: { lines: ["Tobi cancelled on them"], surfaced: [] },
+		});
+		for (let i = 0; i < 51; i++) {
+			vi.advanceTimersByTime(1);
+			await seedSession(user.root, user.profileId, { state: "initiated" });
+		}
+
+		await setMemory(false);
+		await setMemory(true);
+
+		const turn = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId: talk,
+			talkKey: "key",
+		});
+		expect(turn?.memory).not.toContain("Tobi");
+		expect(turn?.recall).toBe("");
+	});
+
+	it("carries no daily-quote reply from before into tomorrow's quote", async () => {
+		const quote = (reply: string, repliedAt: number) =>
+			user.root.run((ctx) =>
+				ctx.db.insert("daily_quotes", {
+					createdAt: repliedAt,
+					date: new Date(repliedAt).toISOString().slice(0, 10),
+					emotionalProfileId: user.profileId,
+					isPremium: false,
+					repliedAt,
+					reply,
+					text: "Small steps still count.",
+					type: "session",
+				})
+			);
+		await setMemory(false);
+		// Back on without settling, so the clock stays where the reply was.
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: true,
+		});
+		await quote("Tobi let me down again", Date.now() - 1000);
+		vi.advanceTimersByTime(1000);
+		await quote("Felt lighter today", Date.now());
+
+		const replies = await user.root.query(
+			internal.ai.quotesDistiller.loadRecentReplies,
+			{ emotionalProfileId: user.profileId, referenceDate: Date.now() }
+		);
+		expect(replies.map((r) => r.text)).toEqual(["Felt lighter today"]);
+	});
+
+	it("recites nothing from before: their words and mirrors stay behind", async () => {
+		// Words written straight to the row, as a write already running when
+		// memory went off might have left them.
+		const before = await seedSession(user.root, user.profileId, {
+			mirrorText: "That sounds heavy.",
+			state: "completed",
+		});
+		await setMemory(false);
+		await seedMetadata(user.root, before, user.profileId, {
+			userLanguageTags: ["let down"],
+		});
+		await setMemory(true);
+		vi.advanceTimersByTime(1000);
+		const after = await seedSession(user.root, user.profileId, {
+			state: "completed",
+		});
+		await seedMetadata(user.root, after, user.profileId, {
+			userLanguageTags: ["hopeful"],
+		});
+
+		const words = await user.root.run(async (ctx) => {
+			const { access } = await openMemory(ctx, user.profileId, "talk");
+			return (await readUnderstandings(ctx, access, 5)).map((u) => [
+				u.sessionId,
+				u.userLanguageTags,
+			]);
+		});
+		expect(Object.fromEntries(words)).toEqual({
+			[after]: ["hopeful"],
+			[before]: [],
+		});
+	});
+
+	it("starts fresh: earlier sessions stay without words, new ones are remembered", async () => {
+		const before = await remembered("Tobi cancelled on me again", []);
+		await setMemory(false);
+		await setMemory(true);
+		// Something re-embeds the old session, as importance feedback does.
+		await user.root.action(internal.episodicMemory.ingestSession, {
+			sessionId: before,
+		});
+		vi.advanceTimersByTime(1000);
+		const after: Id<"sessions"> = await remembered(
+			"Tobi called to say sorry",
+			[]
+		);
+
+		const { access } = await user.root.run((ctx) =>
+			openMemory(ctx, user.profileId, "talk")
+		);
+		const found = await user.root.action((ctx) =>
+			recall(ctx, access, { query: "Tobi" })
+		);
+		expect(found.matches.map((m) => m.text).join("\n")).toContain(
+			"Tobi called to say sorry"
+		);
+		expect(stored()).not.toContain("Tobi cancelled");
+		expect(found.matches.map((m) => m.key)).toContain(after);
+	});
+});

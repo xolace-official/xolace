@@ -1,6 +1,11 @@
 import { v } from "convex/values";
 import { internalQuery } from "../../_generated/server";
-import { renderSemanticProfile } from "../../semanticProfiles";
+import {
+	forReader,
+	gateUnderstandings,
+	openMemory,
+	readUnderstandings,
+} from "../../memory/gate";
 import type {
 	LightPassContext,
 	LightPassMetadataRow,
@@ -48,30 +53,29 @@ export const getLightPassContext = internalQuery({
 		sessionId: v.id("sessions"),
 	},
 	handler: async (ctx, args): Promise<LightPassContext> => {
+		// Through the memory gate: a crisis session counts without its words.
+		const memory = await openMemory(
+			ctx,
+			args.emotionalProfileId,
+			"memoryProfileWriter"
+		);
 		const justMeta = await ctx.db
 			.query("emotional_metadata")
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
 			.unique();
+		// A crisis session never feeds the memory profile (`forReader`).
+		const [just] = justMeta
+			? forReader(
+					memory.access,
+					await gateUnderstandings(ctx, memory.access, [justMeta])
+				)
+			: [];
 
-		const profile = await ctx.db.get(
-			"emotional_profiles",
-			args.emotionalProfileId
-		);
-		const currentDoc = profile?.currentSemanticProfileId
-			? await ctx.db.get("semantic_profiles", profile.currentSemanticProfileId)
-			: null;
-
-		const recent = await ctx.db
-			.query("emotional_metadata")
-			.withIndex("by_profile_theme", (q) =>
-				q.eq("emotionalProfileId", args.emotionalProfileId)
-			)
-			.order("desc")
-			.take(RECENCY_WINDOW);
+		const recent = await readUnderstandings(ctx, memory.access, RECENCY_WINDOW);
 
 		return {
-			currentProfile: currentDoc ? renderSemanticProfile(currentDoc) : null,
-			justCompleted: justMeta ? toMetadataRow(justMeta) : null,
+			currentProfile: memory.profile,
+			justCompleted: just ? toMetadataRow(just) : null,
 			// Drop the just-completed row from the recency window (it's shown above).
 			recentMetadata: recent
 				.filter((m) => m.sessionId !== args.sessionId)

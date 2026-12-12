@@ -70,6 +70,10 @@ const ERASED: Record<string, string> = {
 	letters: "letters/erasure.ts",
 	library_reads: "jobs/accountDeletionSteps.ts",
 	listen_progress: "audio/progress.ts",
+	// What their memory calls cost (#1076), deleted; everyone's totals
+	// (memory_cost_totals) hold no profile id.
+	memory_cost_events: "memory/costLedger.ts",
+	memory_cost_months: "memory/costLedger.ts",
 	monthly_event_states: "monthlyEvents/prompt.ts",
 	notification_log: "jobs/accountDeletionSteps.ts",
 	outreach: "outreach/erasure.ts",

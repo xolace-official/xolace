@@ -10,7 +10,23 @@
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the E2E deployment, reset and seeded first | PRs touching web, admin or backend |
 | Mobile E2E | `bun run e2e` in `apps/mobile` (`.argent/e2e`, Argent 0.35) | a dev client or the `e2e` build on a simulator, signed in through `xolace://e2e-sign-in` | locally now; PRs touching mobile or backend once CI lands |
 | Mobile E2E (exploratory) | argent agent run from the PR title/body/diff | same build; reports, never blocks | same PRs |
-| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`) |
+| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check, memory) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`, `memory-gate.yml`) |
+
+The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
+backend: it seeds synthetic people into your own dev deployment (never a shared
+one) and runs the model calls there, on the deployment's keys. It gates on
+`convex/memoryEval/__evals__/baseline.json` (the gate reads the base branch's
+copy); `MEMORY_EVAL_PERSONAS=3` is a cheap ungated run. `MEMORY_EVAL_RUNS=<n>`
+runs it n times and gates on the mean (default 1; the gate runs 2; recording
+runs 3). A scored measure may drop by the larger of 0.1 and twice the
+baseline's spread; a forbidden word in a context or reply always fails, a
+judge-only privacy failure only when it fails every run and under half the
+baseline's. A question whose context already leaked in the baseline is held to
+its context alone, since its reply and verdict follow from that leak. Each finished run is saved to a `.partial.json` in
+`node_modules/.cache/memory-eval/`; `MEMORY_EVAL_RESUME=<that file>` carries a
+failed recording on at the same commit instead of paying for its runs again.
+A memory PR pastes the report's tables in its body: it should beat the baseline, and one that trades a measure away on purpose goes red,
+re-records with `MEMORY_EVAL_RECORD=1` and says why for the reviewer.
 
 Tiers beyond "Changed only" and "Unit" land with Phase 1E/2/3; until a command
 exists, say in the PR that the tier was not run.

@@ -2,13 +2,13 @@
 
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import {
 	type ActionCtx,
 	internalAction,
 	internalQuery,
 } from "../_generated/server";
-import { renderSemanticProfile } from "../semanticProfiles";
+import { memorySetting } from "../memory/gate";
 import {
 	buildQuotePrompt,
 	type QuoteReply,
@@ -124,6 +124,13 @@ export const loadRecentReplies = internalQuery({
 		referenceDate: v.number(),
 	},
 	handler: async (ctx, args) => {
+		// A reply carried to tomorrow's quote is a word kept between days: with
+		// personal memory off the memory gate keeps none (#1075), and turning it
+		// back on starts fresh, so no reply from before that (`since`).
+		const setting = await memorySetting(ctx, args.emotionalProfileId);
+		if (!setting.personalMemory) {
+			return [];
+		}
 		const cutoffMs =
 			args.referenceDate - REPLY_CONTEXT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 		const cutoffDate = new Date(cutoffMs).toISOString().slice(0, 10);
@@ -141,7 +148,12 @@ export const loadRecentReplies = internalQuery({
 			.take(20);
 
 		const candidates: QuoteReply[] = rows
-			.filter((r) => r.reply !== undefined && r.repliedAt !== undefined)
+			.filter(
+				(r) =>
+					r.reply !== undefined &&
+					r.repliedAt !== undefined &&
+					r.repliedAt >= setting.since
+			)
 			.map((r) => ({
 				// An unavailable check is not a clean one — treat it like a flag so
 				// unmoderated text never reaches the prompt.
@@ -187,24 +199,24 @@ export async function distillQuoteForUser(
 	try {
 		const refMs = new Date(args.date + "T00:00:00Z").getTime();
 
-		const [context, recentQuotes, semanticProfileDoc, replies] =
-			await Promise.all([
-				ctx.runQuery(internal.ai.quotesDistiller.loadEmotionalContext, {
-					emotionalProfileId: args.emotionalProfileId,
-					referenceDate: refMs,
-				}) as Promise<EmotionalContext>,
-				ctx.runQuery(internal.ai.quotesDistiller.loadRecentQuotes, {
-					beforeDate: args.date,
-					emotionalProfileId: args.emotionalProfileId,
-				}) as Promise<{ texts: string[]; titles: string[] }>,
-				ctx.runQuery(internal.semanticProfiles.getCurrent, {
-					emotionalProfileId: args.emotionalProfileId,
-				}) as Promise<Doc<"semantic_profiles"> | null>,
-				ctx.runQuery(internal.ai.quotesDistiller.loadRecentReplies, {
-					emotionalProfileId: args.emotionalProfileId,
-					referenceDate: refMs,
-				}) as Promise<{ text: string; repliedAt: number }[]>,
-			]);
+		const [context, recentQuotes, memory, replies] = await Promise.all([
+			ctx.runQuery(internal.ai.quotesDistiller.loadEmotionalContext, {
+				emotionalProfileId: args.emotionalProfileId,
+				referenceDate: refMs,
+			}) as Promise<EmotionalContext>,
+			ctx.runQuery(internal.ai.quotesDistiller.loadRecentQuotes, {
+				beforeDate: args.date,
+				emotionalProfileId: args.emotionalProfileId,
+			}) as Promise<{ texts: string[]; titles: string[] }>,
+			ctx.runQuery(internal.memory.gate.readForTurn, {
+				profileId: args.emotionalProfileId,
+				reader: "dailyQuote",
+			}),
+			ctx.runQuery(internal.ai.quotesDistiller.loadRecentReplies, {
+				emotionalProfileId: args.emotionalProfileId,
+				referenceDate: refMs,
+			}) as Promise<{ text: string; repliedAt: number }[]>,
+		]);
 
 		if (!context) {
 			console.log(
@@ -214,9 +226,7 @@ export async function distillQuoteForUser(
 		}
 
 		const angleSeed = dailyAngleSeed(args.date);
-		const renderedProfile = semanticProfileDoc
-			? renderSemanticProfile(semanticProfileDoc)
-			: null;
+		const renderedProfile = memory.profile;
 
 		const { systemPrompt, userPrompt } = buildQuotePrompt({
 			angleSeed,

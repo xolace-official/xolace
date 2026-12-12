@@ -21,6 +21,7 @@ import {
 	type SuggestionInput,
 	suggestedSpecialty,
 } from "./lib/xolacerSuggestion";
+import { personalMemoryOn } from "./memory/gate";
 
 /**
  * The two IO gates the pure suggestion module deliberately doesn't own: a
@@ -173,6 +174,10 @@ export const store = internalMutation({
 				existing?.suggestedSpecialty,
 				args.safeguardLevel
 			),
+			// Personal memory off keeps no words, even for a moment (#1075).
+			userLanguageTags: (await personalMemoryOn(ctx, args.emotionalProfileId))
+				? args.userLanguageTags
+				: [],
 		};
 
 		if (existing) {
@@ -322,7 +327,14 @@ export const replaceForRefinement = internalMutation({
 			specificity: args.specificity,
 			temporalContext: args.temporalContext,
 			thematicTags: args.thematicTags,
-			userLanguageTags: args.userLanguageTags,
+			// Read at write time: a refinement that lands after memory went off
+			// must not bring words back after the purge stripped them (#1075).
+			userLanguageTags: (await personalMemoryOn(
+				ctx,
+				existing.emotionalProfileId
+			))
+				? args.userLanguageTags
+				: [],
 			...(args.supportNeed === undefined
 				? {}
 				: { supportNeed: args.supportNeed }),

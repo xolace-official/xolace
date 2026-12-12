@@ -271,6 +271,58 @@ describe("talk.reopen.start (#604)", () => {
 		expect(await secondsLeft(user)).toBe(1500);
 	});
 
+	it("serves the memory it read after personal memory was turned off and on", async () => {
+		const user = await asNewUser();
+		const sessionId = await talkToMirror(user);
+		for (const on of [false, true]) {
+			await user.t.mutation(api.preferences.update, {
+				personalMemoryEnabled: on,
+			});
+		}
+
+		const { talkKey } = await user.t.mutation(internal.talk.reopen.start, {
+			sessionId,
+			...key(),
+		});
+
+		const turn = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId,
+			talkKey,
+		});
+		expect(turn?.memory).toContain("Them: Work is too much.");
+	});
+
+	it("stamps its copy of memory, and serves none of it once memory is turned off and on", async () => {
+		const user = await asNewUser();
+		const sessionId = await talkToMirror(user);
+		const { talkKey } = await user.t.mutation(internal.talk.reopen.start, {
+			sessionId,
+			...key(),
+		});
+		const stamped = await user.root.run((ctx) =>
+			ctx.db.get("sessions", sessionId)
+		);
+		expect(stamped?.talkMemoryGeneration).toBe(0);
+		const before = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId,
+			talkKey,
+		});
+		expect(before?.memory).toContain("Them: Work is too much.");
+
+		for (const on of [false, true]) {
+			await user.t.mutation(api.preferences.update, {
+				personalMemoryEnabled: on,
+			});
+		}
+
+		const turn = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId,
+			talkKey,
+		});
+		expect(turn?.memory).not.toContain("Work is too much");
+		expect(turn?.recall).toBe("");
+	});
+
 	it("only reopens from the mirror, and not under 2 min left", async () => {
 		const user = await asNewUser();
 		const { sessionId } = await user.t.mutation(

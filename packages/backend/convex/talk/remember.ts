@@ -7,13 +7,20 @@ import {
 	internalQuery,
 	type QueryCtx,
 } from "../_generated/server";
-import { searchEpisodicMemory } from "../ai/helpers/episodicSearch";
 import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
-import { renderSemanticProfile } from "../semanticProfiles";
-import { recentUnderstandings } from "../understanding";
+import {
+	type MemorySetting,
+	memoryAccessValidator,
+	memorySetting,
+	openMemory,
+	recall as recallMemory,
+	recentMoments,
+	recitable,
+	settingUnchanged,
+} from "../memory/gate";
 import { recallLine, renderMemory, renderRecall } from "./memory";
 
 // Read at talk start: the companion's preload (#598, #580).
@@ -23,48 +30,56 @@ const RECALL_LINES = 2;
 // Far past the hits a 15-min talk can surface.
 const MAX_SURFACED = 300;
 
-const memoryOn = async (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
-	(
-		await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
-			.unique()
-	)?.personalMemoryEnabled !== false;
-
 const MEMORY_OFF_TEXT = renderMemory(
 	{ intake: null, memoryOn: false, moments: [], profile: null },
 	0
 );
+// What a talk hears when its copy of memory is from before memory was last
+// turned off or on: memory is on, and nothing is known yet.
+const MEMORY_FRESH_TEXT = renderMemory(
+	{ intake: null, memoryOn: true, moments: [], profile: null },
+	0
+);
 
 /**
- * The talk's preload, plus whether recall runs. Memory off reads nothing of
- * the person; steadiness and insights are never read. A reopening passes its
- * own session as `exclude`: its first half is the thread, not a past moment.
+ * Whether a talk's copy of memory (`talkMemory`, `talkRecall`) may be served:
+ * personal memory is on and the copy was made under the current generation.
+ * A copy made before the generation was stamped counts only if memory was
+ * never turned off or on since generations began and the talk started after
+ * memory was last turned back on. Turning memory off clears live talks'
+ * copies too (memory/purge.ts), but only the newest; this holds for any.
+ */
+export const talkCopyFresh = (
+	session: Pick<Doc<"sessions">, "createdAt" | "talkMemoryGeneration">,
+	setting: MemorySetting
+) =>
+	setting.personalMemory &&
+	(session.talkMemoryGeneration === undefined
+		? setting.generation === 0 && session.createdAt >= setting.since
+		: session.talkMemoryGeneration === setting.generation);
+
+/**
+ * The talk's preload, plus whether recall runs, read through the memory gate:
+ * memory off reads nothing of the person, and a crisis session is never one
+ * of the moments. Steadiness and insights are never read. A reopening passes
+ * its own session as `exclude`: its first half is the thread, not a past
+ * moment. The Telegram reply reads the same preload as its own reader.
  */
 export async function talkPreload(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
 	now: number,
-	exclude?: Id<"sessions">
-): Promise<{ talkMemory: string; recall: boolean }> {
-	if (!(await memoryOn(ctx, profile._id))) {
-		return { recall: false, talkMemory: MEMORY_OFF_TEXT };
+	opts: { exclude?: Id<"sessions">; reader?: "talk" | "telegram" } = {}
+): Promise<{ generation: number; talkMemory: string; recall: boolean }> {
+	const memory = await openMemory(ctx, profile._id, opts.reader ?? "talk");
+	const { generation } = memory.access;
+	if (!memory.access.personalMemory) {
+		return { generation, recall: false, talkMemory: MEMORY_OFF_TEXT };
 	}
-	const semantic = profile.currentSemanticProfileId
-		? await ctx.db.get("semantic_profiles", profile.currentSemanticProfileId)
-		: null;
-	const moments = [];
-	const recent = await recentUnderstandings(
-		ctx,
-		profile._id,
-		RECENT_MOMENTS + 1
-	);
-	for (const u of recent
-		.filter((r) => r.sessionId !== exclude)
-		.slice(0, RECENT_MOMENTS)) {
-		const session = await ctx.db.get("sessions", u.sessionId);
-		moments.push({ ...u, entryType: session?.entryType ?? "open_prompt" });
-	}
+	const moments = await recentMoments(ctx, memory.access, {
+		exclude: opts.exclude,
+		limit: RECENT_MOMENTS,
+	});
 	// First-timers only, as in buildSessionContext (ADR-0014).
 	const intake =
 		profile.sessionCount === 0
@@ -78,13 +93,14 @@ export async function talkPreload(
 				)
 			: null;
 	return {
+		generation,
 		recall: true,
 		talkMemory: renderMemory(
 			{
 				intake,
 				memoryOn: true,
 				moments,
-				profile: semantic ? renderSemanticProfile(semantic) : null,
+				profile: memory.profile,
 			},
 			now
 		),
@@ -118,17 +134,25 @@ export const forTurn = internalQuery({
 		if (!session?.talkKey || session.talkKey !== args.talkKey) {
 			return null;
 		}
-		// Rechecked each turn: memory turned off mid-talk (any device) stops the past at once.
-		const on = await memoryOn(ctx, session.emotionalProfileId);
+		// Rechecked each turn: memory turned off mid-talk (any device) stops the
+		// past at once, and a copy from before it was turned back on stays unsaid.
+		const setting = await memorySetting(ctx, session.emotionalProfileId);
+		const fresh = talkCopyFresh(session, setting);
+		let memory = MEMORY_OFF_TEXT;
+		if (fresh) {
+			memory = session.talkMemory ?? "";
+		} else if (setting.personalMemory) {
+			memory = MEMORY_FRESH_TEXT;
+		}
 		return {
 			crisisLineSpoken: session.talkCrisisLineSpoken === true,
-			memory: on ? (session.talkMemory ?? "") : MEMORY_OFF_TEXT,
+			memory,
 			name: session.companionName ?? COMPANION_FALLBACK_NAME,
 			person: {
 				ask: session.askPersonName === true,
 				name: session.personName ?? "",
 			},
-			recall: on ? renderRecall(session.talkRecall?.lines ?? []) : "",
+			recall: fresh ? renderRecall(session.talkRecall?.lines ?? []) : "",
 			safety: session.talkSafety,
 			style: {
 				directness: session.talkDirectness,
@@ -164,18 +188,21 @@ export const recallTarget = internalQuery({
 		if (!session?.talkRecall || session.state !== "initiated") {
 			return null;
 		}
-		if (!(await memoryOn(ctx, session.emotionalProfileId))) {
+		const { access } = await openMemory(
+			ctx,
+			session.emotionalProfileId,
+			"talk"
+		);
+		// A stale copy is never served (forTurn), so its recall would go unheard.
+		if (!talkCopyFresh(session, access)) {
 			return null;
 		}
-		return {
-			profileId: session.emotionalProfileId,
-			surfaced: session.talkRecall.surfaced,
-		};
+		return { access, surfaced: session.talkRecall.surfaced };
 	},
 	returns: v.union(
 		v.null(),
 		v.object({
-			profileId: v.id("emotional_profiles"),
+			access: memoryAccessValidator,
 			surfaced: v.array(v.string()),
 		})
 	),
@@ -191,19 +218,18 @@ export const recall = internalAction({
 		if (!target) {
 			return null;
 		}
-		const { matches, failed } = await searchEpisodicMemory(
-			ctx,
-			target.profileId,
-			sessionId,
+		const { matches, failed } = await recallMemory(ctx, target.access, {
+			currentSessionId: sessionId,
+			exclude: target.surfaced,
 			query,
-			target.surfaced
-		);
+		});
 		// No hits clears the last ones too: a turn only hears what its own lines recalled.
 		if (failed) {
 			return null;
 		}
 		await ctx.runMutation(internal.talk.remember.storeRecall, {
 			matches,
+			memoryGeneration: target.access.generation,
 			sessionId,
 		});
 		return null;
@@ -211,17 +237,26 @@ export const recall = internalAction({
 	returns: v.null(),
 });
 
+/**
+ * Keep a recall's hits for the next turn, rechecked in this transaction: the
+ * recall is dropped if memory was turned off or on since it read (the
+ * generation it passes), and each hit must still be a live `recitable`
+ * session of this person.
+ */
 export const storeRecall = internalMutation({
 	args: {
 		matches: v.array(v.object({ key: v.string(), text: v.string() })),
+		/** The memory generation the recall read under (memory/gate.ts). */
+		memoryGeneration: v.optional(v.number()),
 		sessionId: v.id("sessions"),
 	},
-	handler: async (ctx, { sessionId, matches }) => {
+	handler: async (ctx, { sessionId, matches, memoryGeneration }) => {
 		const session = await ctx.db.get("sessions", sessionId);
 		if (!session?.talkRecall || session.state !== "initiated") {
 			return null;
 		}
-		if (!(await memoryOn(ctx, session.emotionalProfileId))) {
+		const setting = await memorySetting(ctx, session.emotionalProfileId);
+		if (!settingUnchanged(setting, memoryGeneration)) {
 			return null;
 		}
 		const surfaced = new Set(session.talkRecall.surfaced);
@@ -231,19 +266,23 @@ export const storeRecall = internalMutation({
 			if (surfaced.has(m.key)) {
 				continue;
 			}
-			surfaced.add(m.key);
 			const pastId = ctx.db.normalizeId("sessions", m.key);
 			const past = pastId ? await ctx.db.get("sessions", pastId) : null;
-			const line =
-				past &&
-				recallLine(
-					{
-						createdAt: past.createdAt,
-						entryType: past.entryType,
-						text: m.text,
-					},
-					Date.now()
-				);
+			const live =
+				past !== null &&
+				past.emotionalProfileId === session.emotionalProfileId &&
+				past.kept !== false &&
+				recitable(setting, past);
+			// Only a live, recitable session's key is kept as surfaced: no key of
+			// a session that is gone, or that the gate won't recite, stays on it.
+			if (!live) {
+				continue;
+			}
+			surfaced.add(m.key);
+			const line = recallLine(
+				{ createdAt: past.createdAt, entryType: past.entryType, text: m.text },
+				Date.now()
+			);
 			if (line) {
 				lines.push(line);
 			}

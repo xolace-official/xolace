@@ -2,6 +2,7 @@ import {
 	AudioLinesIcon,
 	AudioWaveformIcon,
 	BookOpenTextIcon,
+	BrainIcon,
 	CalendarHeartIcon,
 	ChartColumnIcon,
 	CoinsIcon,
@@ -75,6 +76,7 @@ export const NAV: NavGroup[] = [
 			{ href: "/credits/flagged", icon: FlagIcon, label: "Flagged" },
 			{ href: "/gifts", icon: GiftIcon, label: "Gifts" },
 			{ href: "/credits/usage", icon: ChartColumnIcon, label: "Talk usage" },
+			{ href: "/credits/memory", icon: BrainIcon, label: "Memory cost" },
 			{
 				href: "/credits/pieces",
 				icon: AudioWaveformIcon,

@@ -21,6 +21,7 @@ import { requireAuth } from "./lib/auth";
 import { hasPremium, requirePremium } from "./lib/premium";
 import { rateLimiter } from "./lib/rateLimits";
 import { QUOTE_REPLY_MAX_CHARS } from "./lib/shared";
+import { keepsPersonalMemory } from "./memory/gate";
 import { recordActivity } from "./streaks/activityLog";
 
 /** Shape of a `daily_quotes` row, as returned to the client. */
@@ -124,12 +125,16 @@ export const getToday = query({
 			// premium AND inside the same session window generation needs (#313).
 			// Not the inverse of `sessionLocked` — that predicate is false for a
 			// premium user and for a free user with no history alike.
-			replyReaches: isPremium && recentCompletedSession !== null,
+			// Personal memory off keeps no reply between days (#1075).
+			replyReaches:
+				isPremium &&
+				recentCompletedSession !== null &&
+				keepsPersonalMemory(preferences),
 			// Whether a reply also becomes episodic memory for the semantic profile
 			// (ADR 0007). Free and premium alike — this one is not a feature you
 			// receive, it is the memory toggle. The composer's confirmation copy
 			// reads it so "This stays yours" can stop understating.
-			replyRemembered: preferences?.personalMemoryEnabled !== false,
+			replyRemembered: keepsPersonalMemory(preferences),
 			// The archive's count strip reads this — the profile row is already
 			// loaded here, so it costs nothing over a second query.
 			savedCount: profile.savedQuoteCount ?? 0,

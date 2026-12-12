@@ -5,15 +5,13 @@ import type { ExerciseSimilarity } from "../exercises/match";
 import { slotKeysToFill } from "../exercises/slots";
 import { AI_MIRROR_LIMITS_PLUS, rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
+import type { EpisodicSearch } from "../memory/episodes";
+import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
 import { classifierCache, moderationCache } from "./cached";
 import type { SessionContext } from "./context";
 import { searchExercises } from "./exercises/embed";
 import { embedSessionText } from "./helpers/embedSessionText";
-import {
-	type EpisodicSearch,
-	searchEpisodicMemory,
-} from "./helpers/episodicSearch";
 import {
 	buildArticulatorPatternSummary,
 	buildPatternSummary,
@@ -74,7 +72,7 @@ export const generateMirror = internalAction({
 			// Load full context (single DB transaction)
 			const context: SessionContext = await ctx.runQuery(
 				internal.ai.context.buildSessionContext,
-				{ sessionId: args.sessionId }
+				{ reader: "mirror", sessionId: args.sessionId }
 			);
 
 			// Rate limit AI requests (main cost control)
@@ -159,11 +157,11 @@ export const generateMirror = internalAction({
 			console.log("classifier prompt ", classifierPrompt);
 
 			// Fetch moderation + classification + episodic recall in parallel.
-			// Episodic recall (Cognition Layer §1.3): top-K past composites
-			// from the user's personal namespace, matched raw-to-raw against
-			// tonight's input. Best-effort — memory failing must never block
-			// the mirror. The same vector ranks the exercises (#569).
-			const profileId = session.emotionalProfileId;
+			// Episodic recall through the memory gate (#1075): top-K past
+			// episodes matched raw-to-raw against tonight's input, nothing with
+			// personal memory off, never a crisis session. Best-effort — memory
+			// failing must never block the mirror. The same vector ranks the
+			// exercises (#569).
 			const [moderationResult, classification, [episodic, exerciseSimilarity]] =
 				await Promise.all([
 					moderationCache
@@ -184,7 +182,10 @@ export const generateMirror = internalAction({
 										Promise<ExerciseSimilarity | undefined>,
 									]
 								>([
-									searchEpisodicMemory(ctx, profileId, args.sessionId, vector),
+									recall(ctx, context.memory, {
+										currentSessionId: args.sessionId,
+										query: vector,
+									}),
 									searchExercises(ctx, vector),
 								])
 							),

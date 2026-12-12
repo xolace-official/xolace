@@ -7,9 +7,9 @@ import { hasPremium } from "../../lib/premium";
 import { rateLimiter } from "../../lib/rateLimits";
 import { domainOf, lifeAreasOf } from "../../lib/understandingVocab";
 import { readRow } from "../../library/reads";
+import { openMemory } from "../../memory/gate";
 import { clearSettingUp, kindlingSlot } from "../../paths/settingUp";
 import { posthog } from "../../posthog";
-import { renderSemanticProfile } from "../../semanticProfiles";
 import { MAX_TURNS } from "../../sessionTurns";
 import { buildAccumulatedInput, entryForAi } from "../prompts/accumulatedInput";
 import {
@@ -158,9 +158,8 @@ export const getContext = internalQuery({
 			return null;
 		}
 
-		const semantic = profile.currentSemanticProfileId
-			? await ctx.db.get("semantic_profiles", profile.currentSemanticProfileId)
-			: null;
+		// The memory profile and past matches, through the memory gate (#1075).
+		const memory = await openMemory(ctx, profile._id, "kindling");
 
 		const now = Date.now();
 		const compounding: PromptCompounding[] = [];
@@ -179,12 +178,9 @@ export const getContext = internalQuery({
 			});
 		}
 		// Personal memory off reads only the recent kindlings, never the matches (#565).
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profile._id))
-			.unique();
-		const matchKeys =
-			prefs?.personalMemoryEnabled === false ? [] : (u.episodicMatchKeys ?? []);
+		const matchKeys = memory.access.personalMemory
+			? (u.episodicMatchKeys ?? [])
+			: [];
 		const history = await loadHistory(
 			ctx,
 			profile._id,
@@ -219,9 +215,11 @@ export const getContext = internalQuery({
 			compounding,
 			entries: await loadReadCandidates(ctx, profile._id, u),
 			history,
-			profile: semantic ? renderSemanticProfile(semantic) : null,
+			profile: memory.profile,
 			readsAllowed: readsAllowed(u),
-			semanticProfileId: profile.currentSemanticProfileId,
+			semanticProfileId: memory.profile
+				? profile.currentSemanticProfileId
+				: undefined,
 			sessionText: await loadSessionText(ctx, args.sessionId),
 			tracks,
 			understanding: {

@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import { components, internal } from "../../_generated/api";
 import type { DataModel, Id } from "../../_generated/dataModel";
 import { internalAction, internalMutation } from "../../_generated/server";
+import { recordAnthropicCall } from "../../memory/costLedger";
 import { posthog } from "../../posthog";
 import { buildConsolidationSystemPrompt } from "../prompts/reflectionConsolidation";
 import {
@@ -18,7 +19,13 @@ import {
 	thinkingOff,
 } from "../providers/anthropic";
 import { INSIGHT_TOOLS } from "./insightTools";
-import { dispatchTool, REFLECTION_TOOLS, WRITE_TOOL } from "./tools";
+import {
+	dispatchTool,
+	PROFILE_WRITE_SKIPPED,
+	PROFILE_WRITTEN,
+	REFLECTION_TOOLS,
+	WRITE_TOOL,
+} from "./tools";
 
 // =============================================================
 // Reflection Agent — CONSOLIDATION PASS (Cognition Layer Phase 3).
@@ -117,6 +124,14 @@ async function captureConsolidationFailed(
 export const runConsolidation = internalAction({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args): Promise<boolean> => {
+		// Personal memory off: no memory profile pass at all (#1075).
+		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			profileId: args.emotionalProfileId,
+			reader: "memoryProfileWriter",
+		});
+		if (!access.personalMemory) {
+			return false;
+		}
 		const anthropic = getAnthropicClient();
 		// Free users and personal memory off: no insight compute at all (#525).
 		const insights: boolean = await ctx.runQuery(
@@ -138,11 +153,16 @@ export const runConsolidation = internalAction({
 		];
 
 		let wroteProfile = false;
+		// The write was refused (a wipe, or memory turned off or on): no
+		// later turn can land it.
+		let writeRefused = false;
 		let iterations = 0;
 
 		try {
 			for (let i = 0; i < MAX_ITERATIONS; i++) {
 				iterations = i + 1;
+				// Read before the call: the ledger keeps a call after a wipe by it.
+				const startedAt = Date.now();
 				const response = await anthropic.messages.create(
 					{
 						max_tokens: MAX_TOKENS,
@@ -154,6 +174,15 @@ export const runConsolidation = internalAction({
 					},
 					CONSOLIDATION_REQUEST_OPTIONS
 				);
+				// Each turn of the loop is its own call; the insights it
+				// writes are paid for here too.
+				await recordAnthropicCall(ctx, {
+					feature: "memory_profile",
+					model: REFLECTION_CONSOLIDATION_MODEL,
+					profileId: args.emotionalProfileId,
+					response,
+					startedAt,
+				});
 
 				messages.push({ content: response.content, role: "assistant" });
 
@@ -166,16 +195,20 @@ export const runConsolidation = internalAction({
 					if (block.type !== "tool_use") {
 						continue;
 					}
-					if (block.name === WRITE_TOOL) {
-						wroteProfile = true;
-					}
 					const result = await dispatchTool(
 						ctx,
 						args.emotionalProfileId,
 						block.name,
 						block.input as Record<string, unknown>,
-						{ insights, runAt }
+						// The write is dropped if memory turned off or on since this read.
+						{ insights, memoryGeneration: access.generation, runAt }
 					);
+					// Only a version that landed counts as written: a refused one
+					// must not stamp lastConsolidationAt and delay the next pass.
+					if (block.name === WRITE_TOOL) {
+						wroteProfile ||= result === PROFILE_WRITTEN;
+						writeRefused ||= result === PROFILE_WRITE_SKIPPED;
+					}
 					toolResults.push({
 						content: result,
 						tool_use_id: block.id,
@@ -185,8 +218,8 @@ export const runConsolidation = internalAction({
 
 				messages.push({ content: toolResults, role: "user" });
 
-				// Terminal write done — the profile is committed; stop the loop.
-				if (wroteProfile) {
+				// Terminal write done (or refused for good); stop the loop.
+				if (wroteProfile || writeRefused) {
 					break;
 				}
 			}
@@ -210,7 +243,7 @@ export const runConsolidation = internalAction({
 			});
 		}
 
-		if (!wroteProfile) {
+		if (!(wroteProfile || writeRefused)) {
 			console.warn("[reflectionConsolidation] loop ended without a write", {
 				emotionalProfileId: args.emotionalProfileId,
 			});

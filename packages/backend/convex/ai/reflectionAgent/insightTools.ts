@@ -11,7 +11,7 @@ import {
 	type InsightKind,
 } from "../../compounding/insightGate";
 import { DOMAINS } from "../../lib/understandingVocab";
-import { rag } from "../../rag";
+import { recall } from "../../memory/gate";
 
 // =============================================================
 // Reflection Agent — STEADINESS INSIGHT TOOLS (#525, #526, ADR 0019).
@@ -98,7 +98,9 @@ export async function dispatchInsightTool(
 	emotionalProfileId: Id<"emotional_profiles">,
 	name: string,
 	input: Record<string, unknown>,
-	runAt: number
+	runAt: number,
+	/** The memory generation the run read under (memory/gate.ts). */
+	memoryGeneration?: number
 ): Promise<string | null> {
 	switch (name) {
 		case "get_domain_steadiness": {
@@ -108,15 +110,14 @@ export async function dispatchInsightTool(
 					emotionalProfileId,
 				}
 			);
-			// Neighbours in their own namespace only; a failed search just finds nothing.
-			const search = async (query: string) => {
-				const { entries } = await rag.search(ctx, {
-					limit: 8,
-					namespace: emotionalProfileId,
-					query,
-				});
-				return entries.flatMap((e) => (e.key ? [e.key] : []));
-			};
+			// Neighbours in their own namespace only, through the memory gate; a
+			// failed search just finds nothing.
+			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+				profileId: emotionalProfileId,
+				reader: "insights",
+			});
+			const search = async (query: string) =>
+				(await recall(ctx, access, { query })).matches.map((m) => m.key);
 			return JSON.stringify(
 				await steadinessView(evidence, { now: Date.now(), search })
 			);
@@ -142,6 +143,7 @@ export async function dispatchInsightTool(
 				domains: draft.domains,
 				emotionalProfileId,
 				kind: draft.kind as InsightKind,
+				memoryGeneration,
 				runAt,
 				text: draft.text,
 			});

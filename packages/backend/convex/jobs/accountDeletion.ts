@@ -10,6 +10,7 @@ import {
 	drainGiftsGiven,
 } from "../gifts/erasure";
 import { drainLettersForDeletion } from "../letters/erasure";
+import { drainMemoryCost } from "../memory/costLedger";
 import { drainPromptStates } from "../monthlyEvents/prompt";
 import {
 	drainChannelIdentities,
@@ -175,6 +176,8 @@ export const purgeUser = internalMutation({
 			drainGiftSignatureChecks,
 			// The gift offers they were shown (#1035).
 			drainGiftOffers,
+			// What their memory calls cost (#1076); everyone's totals stay.
+			drainMemoryCost,
 		];
 
 		let hasMore = false;

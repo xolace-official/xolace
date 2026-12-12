@@ -50,7 +50,6 @@ import {
 import { collapseCard } from "./outreach/telegram/checkIn";
 import { nudgeFirstLine } from "./outreach/telegram/copy";
 import schema from "./schema";
-import { renderSemanticProfile } from "./semanticProfiles";
 
 const MAX_CARD_CHARS = 200;
 
@@ -274,15 +273,15 @@ export const startFollowUpWorkflow = internalAction({
 
 		// Memory enrichment: suppressed for acute tier — a crisis check-in stays
 		// presence-first and wound-light, never "you keep feeling this way".
-		const semanticProfileDoc =
+		const semanticProfile =
 			tier === "acute"
 				? null
-				: await ctx.runQuery(internal.semanticProfiles.getCurrent, {
-						emotionalProfileId: start.emotionalProfileId,
-					});
-		const semanticProfile = semanticProfileDoc
-			? renderSemanticProfile(semanticProfileDoc)
-			: null;
+				: (
+						await ctx.runQuery(internal.memory.gate.readForTurn, {
+							profileId: start.emotionalProfileId,
+							reader: "followUp",
+						})
+					).profile;
 
 		let cardText: string;
 		try {

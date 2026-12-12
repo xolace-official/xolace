@@ -9,13 +9,15 @@ import {
 	internalQuery,
 	type MutationCtx,
 } from "./_generated/server";
-import { keepsWordsPrivate } from "./ai/safeguard";
 import {
 	DEFAULT_IMPORTANCE,
 	isActionableFeedback,
 	type MemoryFeedback,
 	REPLY_IMPORTANCE,
 } from "./episodicImportance";
+import { recordEmbedding } from "./memory/costLedger";
+import { REPLY_KEY_PREFIX } from "./memory/episodes";
+import { isCrisisSession, keepsPersonalMemory } from "./memory/gate";
 import {
 	EPISODIC_STATUS,
 	NO_GRANULAR_LABEL,
@@ -41,10 +43,13 @@ import {
 //   [distilledText]     compressed emotional core, when it exists
 //   [metadata line]     emotion / intensity / tags / temporal context
 //
-// Metadata-only embedding (no raw/mirror/distilled text) when:
+// Metadata-only embedding (no raw/mirror/distilled text, no "their
+// words") when:
 //   - the session is crisis-level (§6 v1 default — trajectory value
-//     without storing crisis text), or
-//   - the user turned personal memory off (§1.1b toggle).
+//     without storing crisis text),
+//   - the user turned personal memory off (§1.1b toggle), or
+//   - the session predates memory being turned back on (a fresh start).
+// Readers reach these entries only through the memory gate.
 // Burned sessions (kept === false) are never embedded at all.
 // =============================================================
 
@@ -55,6 +60,8 @@ interface EpisodicSource {
 	// Learned salience weight (Loop #3), mirrored into the RAG vector's
 	// native importance so re-ingestion preserves it instead of resetting to 1.
 	importance: number;
+	// The memory generation this was decided under (memory/gate.ts).
+	memoryGeneration: number;
 	metadataLine: string;
 	metadataOnly: boolean;
 	mirrorText: string | null;
@@ -109,14 +116,14 @@ export const getSessionForEpisodic = internalQuery({
 			)
 			.unique();
 
-		// undefined = on by default (§1.1b).
-		const personalMemoryEnabled = preferences?.personalMemoryEnabled !== false;
-		// Crisis sessions (and a talk at elevated, #599) embed metadata-only
-		// until the §6 revisit lands.
-		const isCrisis = keepsWordsPrivate(
-			session.entryType,
-			session.safeguardLevel
-		);
+		// Metadata only, without the user's words (#1075), when: personal memory
+		// is off (undefined = on, §1.1b); the session is a crisis one (and a talk
+		// at elevated, #599); or it predates memory last being turned back on,
+		// since turning it back on starts fresh.
+		const metadataOnly =
+			!keepsPersonalMemory(preferences) ||
+			isCrisisSession(session) ||
+			session.createdAt < (preferences?.personalMemoryResumedAt ?? 0);
 
 		const metadataLine = [
 			`emotion: ${metadata.primaryEmotion}`,
@@ -125,7 +132,7 @@ export const getSessionForEpisodic = internalQuery({
 			metadata.thematicTags.length > 0
 				? `themes: ${metadata.thematicTags.join(", ")}`
 				: null,
-			metadata.userLanguageTags.length > 0
+			!metadataOnly && metadata.userLanguageTags.length > 0
 				? `their words: ${metadata.userLanguageTags.join(", ")}`
 				: null,
 			metadata.temporalContext ? `temporal: ${metadata.temporalContext}` : null,
@@ -138,8 +145,9 @@ export const getSessionForEpisodic = internalQuery({
 			emotionalProfileId: session.emotionalProfileId,
 			granularLabel: metadata.granularLabel ?? null,
 			importance: metadata.episodicImportance ?? DEFAULT_IMPORTANCE,
+			memoryGeneration: preferences?.personalMemoryGeneration ?? 0,
 			metadataLine,
-			metadataOnly: isCrisis || !personalMemoryEnabled,
+			metadataOnly,
 			mirrorText: session.mirrorText ?? null,
 			primaryEmotion: metadata.primaryEmotion,
 			rawInput: session.rawInput ?? null,
@@ -156,42 +164,169 @@ export const getSessionForEpisodic = internalQuery({
 export const ingestSession = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
+		try {
+			await ingestEpisode(ctx, args.sessionId);
+		} catch (error) {
+			if (!(error instanceof UnsettledEpisode)) {
+				throw error;
+			}
+			console.error("[episodicMemory]", error.message, error.cause);
+			// Rebuilt later, a few tries at most, to what it should hold then.
+			await ctx.scheduler.runAfter(0, internal.memory.purge.retryEpisodes, {
+				failedTries: 1,
+				sessionIds: [args.sessionId],
+			});
+		}
+	},
+});
+
+/**
+ * An episode got their words under a memory generation that couldn't be
+ * confirmed current: the check, or the redo after memory was turned off or
+ * on, failed or never settled. It may hold words the purge took out, so the
+ * caller rebuilds it again.
+ */
+export class UnsettledEpisode extends Error {
+	constructor(sessionId: Id<"sessions">, cause?: unknown) {
+		super(`episode ${sessionId} may still hold words from before`, { cause });
+		this.name = "UnsettledEpisode";
+	}
+}
+
+// One embed, then at most one redo under a setting that changed meanwhile.
+const MAX_INGEST_TRIES = 3;
+
+/**
+ * Embed one session as an episode, or nothing when it isn't one: what it
+ * holds follows personal memory and the crisis rules (`getSessionForEpisodic`).
+ * A helper, so a purge can rebuild many episodes in one action.
+ *
+ * `replacePrior` deletes every earlier version of the episode first: the
+ * store keeps a replaced version's text, so the memory-off rebuild needs it.
+ * An embed that holds their words and finds memory turned off or on while it
+ * ran (a new generation) is redone that way, since the purge's rebuild may
+ * already have passed this episode and the late add put the words back.
+ * When that check can't finish (a read or the redo fails, or the setting
+ * keeps changing), it throws `UnsettledEpisode`, so the caller rebuilds the
+ * episode later rather than leave it holding words.
+ */
+export async function ingestEpisode(
+	ctx: ActionCtx,
+	sessionId: Id<"sessions">,
+	opts: { replacePrior?: boolean } = {}
+): Promise<void> {
+	// Words were added under a generation not yet confirmed current.
+	let unconfirmed = false;
+	const markWords = () => {
+		unconfirmed = true;
+	};
+	let settled: boolean;
+	try {
+		settled = await embedEpisode(ctx, sessionId, opts, markWords);
+	} catch (error) {
+		throw unconfirmed ? new UnsettledEpisode(sessionId, error) : error;
+	}
+	if (!settled) {
+		throw new UnsettledEpisode(sessionId);
+	}
+}
+
+/**
+ * `ingestEpisode`'s embed and its redo under a changed setting. True once the
+ * episode stands under the current setting; false if it still may hold words
+ * from an older one. `onWords` runs after each add that holds their words.
+ */
+async function embedEpisode(
+	ctx: ActionCtx,
+	sessionId: Id<"sessions">,
+	opts: { replacePrior?: boolean },
+	onWords: () => void
+): Promise<boolean> {
+	let replacePrior = opts.replacePrior === true;
+	for (let i = 0; i < MAX_INGEST_TRIES; i++) {
 		const source = await ctx.runQuery(
 			internal.episodicMemory.getSessionForEpisodic,
-			{ sessionId: args.sessionId }
+			{ sessionId }
 		);
-
 		if (!source) {
 			// We don't know the owner namespace from a deleted session; the
 			// retention/wipe jobs handle that path with the profile id in hand.
 			// This purge covers the burned/unclassified cases.
-			return;
+			return true;
 		}
-
 		if (!(source.metadataOnly || source.rawInput || source.mirrorText)) {
-			return;
+			return true;
 		}
-
-		await rag.add(ctx, {
-			// All three declared filters are required on every add (see rag.ts).
-			// status is inert here — personal memory search never filters on it.
-			filterValues: [
-				{ name: "primaryEmotion", value: source.primaryEmotion },
-				{
-					name: "granularLabel",
-					value: source.granularLabel ?? NO_GRANULAR_LABEL,
-				},
-				{ name: "status", value: EPISODIC_STATUS },
-			],
-			// Learned salience (Loop #3). Default 1 until feedback moves it; passed
-			// on every (re-)ingest so a re-embed never resets an adjusted weight.
-			importance: source.importance,
-			key: args.sessionId,
-			namespace: source.emotionalProfileId,
-			text: buildComposite(source),
+		if (replacePrior) {
+			await deleteEpisodeVersions(ctx, source.emotionalProfileId, sessionId);
+		}
+		await addEpisode(ctx, sessionId, source);
+		if (source.metadataOnly) {
+			return true;
+		}
+		onWords();
+		const setting = await ctx.runQuery(internal.memory.gate.readSetting, {
+			profileId: source.emotionalProfileId,
 		});
-	},
-});
+		if (setting.generation === source.memoryGeneration) {
+			return true;
+		}
+		replacePrior = true;
+	}
+	return false;
+}
+
+/** Delete every version of one episode, replaced ones and their text included. */
+async function deleteEpisodeVersions(
+	ctx: ActionCtx,
+	emotionalProfileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">
+): Promise<void> {
+	const namespace = await rag.getNamespace(ctx, {
+		namespace: emotionalProfileId,
+	});
+	if (namespace) {
+		await rag.deleteByKey(ctx, {
+			key: sessionId,
+			namespaceId: namespace.namespaceId,
+		});
+	}
+}
+
+/** Embed one episode's composite under its session id. */
+async function addEpisode(
+	ctx: ActionCtx,
+	sessionId: Id<"sessions">,
+	source: EpisodicSource
+): Promise<void> {
+	// Read before the embed: the ledger keeps a call after a wipe by it.
+	const startedAt = Date.now();
+	const entry = await rag.add(ctx, {
+		// All three declared filters are required on every add (see rag.ts).
+		// status is inert here — personal memory search never filters on it.
+		filterValues: [
+			{ name: "primaryEmotion", value: source.primaryEmotion },
+			{
+				name: "granularLabel",
+				value: source.granularLabel ?? NO_GRANULAR_LABEL,
+			},
+			{ name: "status", value: EPISODIC_STATUS },
+		],
+		// Learned salience (Loop #3). Default 1 until feedback moves it; passed
+		// on every (re-)ingest so a re-embed never resets an adjusted weight.
+		importance: source.importance,
+		key: sessionId,
+		namespace: source.emotionalProfileId,
+		text: buildComposite(source),
+	});
+	await recordEmbedding(ctx, {
+		eventKey: `episode:${entry.entryId}`,
+		feature: "episode",
+		profileId: source.emotionalProfileId,
+		startedAt,
+		tokens: entry.usage.tokens,
+	});
+}
 
 /**
  * Phase 4, Loop #3 — apply confirmation feedback to the episodic memories
@@ -313,7 +448,7 @@ export const EPISODIC_PURGE_HELPERS = {
 
 /** RAG key for a reply entry — prefixed, never a bare id. */
 function replyKey(quoteId: Id<"daily_quotes">): string {
-	return `reply:${quoteId}`;
+	return `${REPLY_KEY_PREFIX}${quoteId}`;
 }
 
 /**
@@ -359,7 +494,7 @@ export const getReplyForEpisodic = internalQuery({
 		// Memory off means not embedded AT ALL — no degraded metadata-only line
 		// like a session gets, because a reply *is* its text. It still reaches
 		// tomorrow's quote (ADR 0006 is unchanged); the two paths diverge here.
-		if (preferences?.personalMemoryEnabled === false) {
+		if (!keepsPersonalMemory(preferences)) {
 			return { composite: null, emotionalProfileId };
 		}
 
@@ -400,7 +535,9 @@ export const ingestReply = internalAction({
 			return;
 		}
 
-		await rag.add(ctx, {
+		// Read before the embed: the ledger keeps a call after a wipe by it.
+		const startedAt = Date.now();
+		const entry = await rag.add(ctx, {
 			// All three declared filters are required on every add (see rag.ts).
 			filterValues: [
 				{ name: "primaryEmotion", value: NO_PRIMARY_EMOTION },
@@ -412,6 +549,13 @@ export const ingestReply = internalAction({
 			key: replyKey(args.quoteId),
 			namespace: source.emotionalProfileId,
 			text: source.composite,
+		});
+		await recordEmbedding(ctx, {
+			eventKey: `episode:${entry.entryId}`,
+			feature: "episode",
+			profileId: source.emotionalProfileId,
+			startedAt,
+			tokens: entry.usage.tokens,
 		});
 	},
 });

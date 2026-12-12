@@ -3,6 +3,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { type ActionCtx, internalAction } from "../../_generated/server";
 import { rateLimiter } from "../../lib/rateLimits";
+import { recordAnthropicCall } from "../../memory/costLedger";
 import { posthog } from "../../posthog";
 import {
 	buildLightPassPrompt,
@@ -47,6 +48,14 @@ export const onSessionComplete = internalAction({
 	},
 	handler: async (ctx, args) => {
 		const key = args.emotionalProfileId;
+		// Personal memory off: no memory profile is written at all (#1075).
+		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			profileId: args.emotionalProfileId,
+			reader: "memoryProfileWriter",
+		});
+		if (!access.personalMemory) {
+			return;
+		}
 
 		// ── Light pass: refresh the trajectory line ──────────────────
 		try {
@@ -63,6 +72,8 @@ export const onSessionComplete = internalAction({
 				);
 				const prompt = buildLightPassPrompt(lightCtx);
 				const anthropic = getAnthropicClient();
+				// Read before the call: the ledger keeps a call after a wipe by it.
+				const startedAt = Date.now();
 				const response = await anthropic.messages.create({
 					max_tokens: LIGHT_MAX_TOKENS,
 					messages: [{ content: prompt.user, role: "user" }],
@@ -70,12 +81,21 @@ export const onSessionComplete = internalAction({
 					system: prompt.system,
 					thinking: thinkingOff(REFLECTION_LIGHT_MODEL),
 				});
+				await recordAnthropicCall(ctx, {
+					feature: "memory_profile",
+					model: REFLECTION_LIGHT_MODEL,
+					profileId: args.emotionalProfileId,
+					response,
+					startedAt,
+				});
 				const parsed = parseLightPassResponse(
 					extractTextFromResponse(response)
 				);
 				if (parsed) {
+					// Dropped if memory was turned off or on since it was read.
 					await ctx.runMutation(internal.semanticProfiles.updateTrajectory, {
 						emotionalProfileId: args.emotionalProfileId,
+						memoryGeneration: access.generation,
 						trajectory: parsed.trajectory,
 						writerVersion: REFLECTION_LIGHT_VERSION,
 					});

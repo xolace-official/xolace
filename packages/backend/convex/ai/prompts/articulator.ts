@@ -211,7 +211,7 @@ export function hasMetaNarration(mirrorText: string): boolean {
  * may refer to: recognising they are here again is allowed, letting a past
  * moment explain tonight is not. The profile block is deliberately untouched.
  */
-function buildMemoryContext(
+export function buildMemoryContext(
 	semanticProfile?: string | null,
 	episodicRecall?: string[],
 	isFaint?: boolean

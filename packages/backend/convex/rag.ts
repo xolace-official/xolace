@@ -1,6 +1,7 @@
 import { openai } from "@ai-sdk/openai";
 import { RAG } from "@convex-dev/rag";
 import { components } from "./_generated/api";
+import { EMBEDDING_MODEL } from "./memory/costPrices";
 
 // =============================================================
 // XOLACE — SHARED RAG INSTANCE
@@ -57,5 +58,5 @@ export const NO_STATUS = "n/a";
 export const rag = new RAG(components.rag, {
 	embeddingDimension: 1536,
 	filterNames: ["primaryEmotion", "granularLabel", "status"],
-	textEmbeddingModel: openai.embedding("text-embedding-3-small"),
+	textEmbeddingModel: openai.embedding(EMBEDDING_MODEL),
 });
