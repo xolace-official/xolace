@@ -10,7 +10,6 @@ import { components, internal } from "../../_generated/api";
 import type { DataModel, Id } from "../../_generated/dataModel";
 import { internalAction, internalMutation } from "../../_generated/server";
 import { recordAnthropicCall } from "../../memory/costLedger";
-import { memoryProfileRow } from "../../memory/profileStore";
 import { posthog } from "../../posthog";
 import { buildConsolidationSystemPrompt } from "../prompts/reflectionConsolidation";
 import {
@@ -121,7 +120,7 @@ async function captureConsolidationFailed(
  * reports whether it wrote; the workflow stamps lastConsolidationAt in a
  * separate step so a post-write failure can't retry the loop. A user with a
  * memory profile gets no semantic profile version (#1086): their pass writes
- * only Plus insights and signatures (none for a free user, so no model call)
+ * only Plus insights and emotional signatures (none for a free user, so no model call)
  * and reports true once done, so the anchor still moves. Best-effort
  * throughout — this is off the critical path; a failure retries via the
  * workflow and never touches a live mirror.
@@ -139,7 +138,7 @@ export const runConsolidation = internalAction({
 		}
 		// Once they have a memory profile no reader sees the semantic profile,
 		// so no version of it is written (#1086).
-		const narrative = !(await ctx.runQuery(
+		const writesVersion = !(await ctx.runQuery(
 			internal.memory.profile.hasMemoryProfile,
 			{ profileId: args.emotionalProfileId }
 		));
@@ -150,13 +149,13 @@ export const runConsolidation = internalAction({
 		);
 		// Nothing for the model to write: the pass is done, and the anchor
 		// still moves so it is not due again after every session.
-		if (!(narrative || insights)) {
+		if (!(writesVersion || insights)) {
 			return true;
 		}
 		const anthropic = getAnthropicClient();
-		const system = buildConsolidationSystemPrompt({ insights, narrative });
+		const system = buildConsolidationSystemPrompt({ insights, writesVersion });
 		const tools = [
-			...(narrative ? REFLECTION_TOOLS : READ_TOOLS),
+			...(writesVersion ? REFLECTION_TOOLS : READ_TOOLS),
 			...(insights ? INSIGHT_TOOLS : []),
 		];
 		// A retried run gets a newer runAt, so its endRun clears a failed attempt's partial set.
@@ -164,7 +163,7 @@ export const runConsolidation = internalAction({
 
 		const messages: Anthropic.MessageParam[] = [
 			{
-				content: narrative
+				content: writesVersion
 					? `Consolidate this person's emotional profile. Read the current profile first, gather evidence with the read tools, ${insights ? "write any steadiness insights that pass the bar, " : ""}then write the new version once.`
 					: "Gather evidence about this person with the read tools, write any steadiness insights and emotional signatures that pass the bar, then stop.",
 				role: "user",
@@ -220,7 +219,12 @@ export const runConsolidation = internalAction({
 						block.name,
 						block.input as Record<string, unknown>,
 						// The write is dropped if memory turned off or on since this read.
-						{ insights, memoryGeneration: access.generation, narrative, runAt }
+						{
+							insights,
+							memoryGeneration: access.generation,
+							runAt,
+							writesVersion,
+						}
 					);
 					// Only a version that landed counts as written: a refused one
 					// must not stamp lastConsolidationAt and delay the next pass.
@@ -268,7 +272,7 @@ export const runConsolidation = internalAction({
 		}
 
 		// A pass with no profile to write ends when the model stops (#1086).
-		if (!narrative) {
+		if (!writesVersion) {
 			return true;
 		}
 		if (!(wroteProfile || writeRefused)) {
@@ -305,11 +309,7 @@ export const markConsolidated = internalMutation({
 		await posthog.capture(ctx, {
 			distinctId: args.emotionalProfileId,
 			event: "reflect_consolidation_written",
-			properties: {
-				// False once they have a memory profile: no version was written (#1086).
-				narrative: !(await memoryProfileRow(ctx, args.emotionalProfileId)),
-				writerVersion: REFLECTION_CONSOLIDATION_VERSION,
-			},
+			properties: { writerVersion: REFLECTION_CONSOLIDATION_VERSION },
 		});
 		return null;
 	},

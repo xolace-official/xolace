@@ -184,7 +184,9 @@ describe("the consolidation pass", () => {
 		expect(model.calls[0]?.tools).toContain("write_signature");
 		expect(model.calls[0]?.tools).not.toContain("update_profile_section");
 		expect(model.calls[0]?.system).not.toContain("update_profile_section");
-		expect(model.calls[0]?.system).not.toContain("profile rules above");
+		expect(model.calls[0]?.system).not.toMatch(
+			/profile rules above|profile write|update_profile_section/
+		);
 		expect(await semanticVersions()).toEqual([]);
 		expect(anchored).toBe(true);
 		const memory = await user.root.run((ctx) =>

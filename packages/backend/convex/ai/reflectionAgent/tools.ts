@@ -103,8 +103,8 @@ export const WRITE_TOOL = "update_profile_section";
 export const READ_TOOLS = REFLECTION_TOOLS.filter((t) => t.name !== WRITE_TOOL);
 
 /** The write tool's result in a pass that writes no profile version (#1086). */
-export const PROFILE_WRITE_RETIRED =
-	"No profile version is written for this person; write insights and signatures only.";
+const PROFILE_WRITE_RETIRED =
+	"No profile version is written for this person; write insights and emotional signatures only.";
 
 /** The write tool's result when a new profile version landed. */
 export const PROFILE_WRITTEN = "New profile version written.";
@@ -126,7 +126,7 @@ export async function dispatchTool(
 		runAt,
 		insights,
 		memoryGeneration,
-		narrative = true,
+		writesVersion = true,
 	}: {
 		runAt: number;
 		insights: boolean;
@@ -136,7 +136,7 @@ export async function dispatchTool(
 		 * Whether this pass may write a semantic profile version: not once they
 		 * have a memory profile (#1086), whatever the model asks for.
 		 */
-		narrative?: boolean;
+		writesVersion?: boolean;
 	}
 ): Promise<string> {
 	switch (name) {
@@ -198,7 +198,7 @@ export async function dispatchTool(
 		}
 
 		case WRITE_TOOL: {
-			if (!narrative) {
+			if (!writesVersion) {
 				return PROFILE_WRITE_RETIRED;
 			}
 			const sections: {

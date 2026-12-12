@@ -209,7 +209,7 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   Admins do the same from `admin/memoryBackfill.ts`, audited. Once a user has a
   memory profile, the Reflection Agent writes them no semantic profile version
   (no light pass, no consolidation write; calibration and Plus insights and
-  signatures go on), and a mirror records `memoryProfileVersion` in place of
+  emotional signatures go on), and a mirror records `memoryProfileVersion` in place of
   `profileVersion`.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /

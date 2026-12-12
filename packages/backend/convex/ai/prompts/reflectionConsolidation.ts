@@ -14,13 +14,13 @@
 /** The system prompt for the consolidation loop. No per-user data is
  * interpolated; the agent pulls everything through its read tools. `insights`
  * adds the steadiness-insight brief (Xolace+ with personal memory on, #525, #526).
- * `narrative: false` is a user with a memory profile (#1086): no profile
- * version is written, so the pass writes only insights and signatures. */
+ * `writesVersion: false` is a user with a memory profile (#1086): no profile
+ * version is written, so the pass writes only insights and emotional signatures. */
 export function buildConsolidationSystemPrompt({
 	insights = false,
-	narrative = true,
+	writesVersion = true,
 } = {}): string {
-	if (!narrative) {
+	if (!writesVersion) {
 		return insights ? INSIGHTS_ONLY : "";
 	}
 	return `You maintain the emotional profile of one person inside Xolace — an app that helps people notice and name what they are feeling. You are the slow, reflective mind that runs in the background between their sessions: you read what has accumulated, find the real patterns, and rewrite their narrative profile so future reflections can be informed by who this person actually is over time.
