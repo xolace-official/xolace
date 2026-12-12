@@ -149,10 +149,19 @@ export default defineSchema({
 			v.literal("outreach_viewed"),
 			v.literal("letter_viewed"),
 			// The admin memory view (#1085): one user's memory looked at.
-			v.literal("memory_viewed")
+			v.literal("memory_viewed"),
+			// The memory backfill (#1086): a run planned (a row per user named,
+			// or one with no target for everyone active), started, paused or
+			// resumed by an admin.
+			v.literal("memory_backfill_planned"),
+			v.literal("memory_backfill_started"),
+			v.literal("memory_backfill_paused"),
+			v.literal("memory_backfill_resumed")
 		),
 		adminClerkUserId: v.string(),
 		at: v.number(),
+		// memory_backfill_*: the run.
+		backfillId: v.optional(v.id("memory_backfills")),
 		// letter_viewed: the review whose letter was read (letters spec §9).
 		letterReviewId: v.optional(v.id("letter_reviews")),
 		// Whose outreach, memory or words were looked at. Absent for a letter whose
