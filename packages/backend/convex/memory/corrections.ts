@@ -222,39 +222,32 @@ const higherLevel = (
  * corrections and keep what the policy admits. The memory module's correct
  * by talking, whole; the mirror runs its two steps apart. Never rejects.
  */
-export async function correctSession(
-	ctx: ActionCtx,
-	sessionId: Id<"sessions">,
-	words: string
-): Promise<Correction[]> {
-	const session = await ctx.runQuery(
-		internal.memory.corrections.correctionSession,
-		{ sessionId }
-	);
-	// A crisis session teaches memory nothing, and one whose words stay
-	// private (an elevated Talk) has no quote to rest a correction on: neither
-	// is read.
-	if (
-		!session ||
-		keepsWordsPrivate(session.entryType, session.safeguardLevel)
-	) {
-		return [];
-	}
-	const proposal = await proposeCorrections(ctx, {
-		profileId: session.profileId,
-		reader: session.entryType === "talk" ? "talk" : "mirror",
-		words,
-	});
-	return await keepCorrections(ctx, proposal, {
-		...session,
-		sessionId,
-		words,
-	});
-}
-
 export const correct = internalAction({
 	args: { sessionId: v.id("sessions"), words: v.string() },
-	handler: (ctx, { sessionId, words }): Promise<Correction[]> =>
-		correctSession(ctx, sessionId, words),
+	handler: async (ctx, { sessionId, words }): Promise<Correction[]> => {
+		const session = await ctx.runQuery(
+			internal.memory.corrections.correctionSession,
+			{ sessionId }
+		);
+		// A crisis session teaches memory nothing, and one whose words stay
+		// private (an elevated Talk) has no quote to rest a correction on:
+		// neither is read.
+		if (
+			!session ||
+			keepsWordsPrivate(session.entryType, session.safeguardLevel)
+		) {
+			return [];
+		}
+		const proposal = await proposeCorrections(ctx, {
+			profileId: session.profileId,
+			reader: session.entryType === "talk" ? "talk" : "mirror",
+			words,
+		});
+		return await keepCorrections(ctx, proposal, {
+			...session,
+			sessionId,
+			words,
+		});
+	},
 	returns: v.array(correctionValidator),
 });

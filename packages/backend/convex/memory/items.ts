@@ -936,31 +936,6 @@ export const embedItems = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Take back what a talk corrected as it went (#1082), once it ended past
- * what memory may keep of its words (crisis, or elevated): each correction
- * resting on it goes, and its chain has the version before it back.
- */
-export const withdrawCorrections = internalMutation({
-	args: { sessionId: v.id("sessions") },
-	handler: async (ctx, { sessionId }) => {
-		const session = await ctx.db.get("sessions", sessionId);
-		if (!session) {
-			return null;
-		}
-		const profileId = session.emotionalProfileId;
-		const lostNewest = await deleteSessionItems(
-			ctx,
-			profileId,
-			sessionId,
-			(item) => item.version > 1
-		);
-		await restoreNewest(ctx, profileId, lostNewest);
-		return null;
-	},
-	returns: v.null(),
-});
-
 // ---------------------------------------------------------------
 // Purges
 // ---------------------------------------------------------------
@@ -1013,9 +988,7 @@ export async function purgeSessionItems(
 	// Chains that lost their newest version, given back the newest one left.
 	const lostNewest: Id<"memory_items">[] = [];
 	for (const sessionId of sessionIds) {
-		lostNewest.push(
-			...(await deleteSessionItems(ctx, profileId, sessionId, () => true))
-		);
+		lostNewest.push(...(await deleteSessionItems(ctx, profileId, sessionId)));
 		for (const table of [
 			"memory_item_queue",
 			"memory_item_extractions",
@@ -1033,21 +1006,18 @@ export async function purgeSessionItems(
 }
 
 /**
- * Delete the items resting on a session that `which` picks, with their lane
- * entries. Returns the chains whose newest version went with them.
+ * Delete the items resting on a session, with their lane entries. Returns
+ * the chains whose newest version went with them.
  */
 async function deleteSessionItems(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">,
-	which: (item: Doc<"memory_items">) => boolean
+	sessionId: Id<"sessions">
 ): Promise<Id<"memory_items">[]> {
-	const items = (
-		await ctx.db
-			.query("memory_items")
-			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
-			.collect()
-	).filter(which);
+	const items = await ctx.db
+		.query("memory_items")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+		.collect();
 	await deleteItemEntries(
 		ctx,
 		profileId,

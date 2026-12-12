@@ -150,7 +150,7 @@ export const generateMirror = internalAction({
 			// Read what they wrote for corrections of what Xolace keeps (#1082),
 			// beside the classifier: kept once the safety level is known, below.
 			// Never rejects; nothing kept to correct is no call at all. A talk's
-			// lines were read one by one as it went (talk/remember.ts).
+			// corrections are kept by extraction, from the whole talk (memory/items.ts).
 			const words = ownWords({
 				entryType: session.entryType,
 				rawInput: args.rawText,
@@ -242,17 +242,6 @@ export const generateMirror = internalAction({
 					},
 				});
 				return null;
-			}
-
-			// A talk corrected as it went, before its level was final (#1082):
-			// ended past what memory may keep of its words, it takes that back.
-			if (
-				session.entryType === "talk" &&
-				keepsWordsPrivate(session.entryType, safeguard.level)
-			) {
-				await ctx.runMutation(internal.memory.items.withdrawCorrections, {
-					sessionId: args.sessionId,
-				});
 			}
 
 			// What they corrected (#1082), kept now the level is known: nothing
