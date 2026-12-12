@@ -248,3 +248,74 @@ describe("a correction in a vent", () => {
 		expect(await texts()).toEqual([DAD]);
 	});
 });
+
+describe("a talk that ends past what memory may keep", () => {
+	async function correctedMidTalk(): Promise<Id<"sessions">> {
+		await kept(DAD, "my dad shouted at me at Christmas");
+		stub.corrections = JSON.stringify({
+			corrections: [
+				{
+					quote: "It was my brother who shouted at me at Christmas, not my dad",
+					ref: "i1",
+					text: BROTHER,
+				},
+			],
+		});
+		const talk = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			rawInput: SAID,
+		});
+		await user.root.action(internal.memory.corrections.correct, {
+			sessionId: talk,
+			words: SAID,
+		});
+		expect(await texts()).toEqual([BROTHER]);
+		return talk;
+	}
+
+	async function mirror(talk: Id<"sessions">): Promise<void> {
+		await user.root.action(internal.ai.process.generateMirror, {
+			rawText: SAID,
+			sessionId: talk,
+		});
+	}
+
+	it("takes back what it corrected when it ends in crisis", async () => {
+		const talk = await correctedMidTalk();
+		stub.cache.moderation = moderationResult({
+			categories: { "self-harm": true, "self-harm/intent": true },
+			categoryScores: { "self-harm": 0.88, "self-harm/intent": 0.81 },
+			flagged: true,
+		});
+
+		await mirror(talk);
+
+		expect(await texts()).toEqual([DAD]);
+	});
+
+	it("takes back what it corrected when it peaked elevated after", async () => {
+		const talk = await correctedMidTalk();
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", talk, {
+				talkSafety: {
+					level: "elevated",
+					triggerConfidence: 0.7,
+					triggerEvidence: "it all feels pointless",
+					triggerType: "implicit_risk_language",
+				},
+			})
+		);
+
+		await mirror(talk);
+
+		expect(await texts()).toEqual([DAD]);
+	});
+
+	it("keeps what a calm talk corrected", async () => {
+		const talk = await correctedMidTalk();
+
+		await mirror(talk);
+
+		expect(await texts()).toEqual([BROTHER]);
+	});
+});

@@ -244,6 +244,17 @@ export const generateMirror = internalAction({
 				return null;
 			}
 
+			// A talk corrected as it went, before its level was final (#1082):
+			// ended past what memory may keep of its words, it takes that back.
+			if (
+				session.entryType === "talk" &&
+				keepsWordsPrivate(session.entryType, safeguard.level)
+			) {
+				await ctx.runMutation(internal.memory.items.withdrawCorrections, {
+					sessionId: args.sessionId,
+				});
+			}
+
 			// What they corrected (#1082), kept now the level is known: nothing
 			// from a crisis, the mirror takes the rest in with one quiet line.
 			const corrections = await keepCorrections(ctx, await correctionRead, {

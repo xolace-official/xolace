@@ -900,6 +900,31 @@ export const embedItems = internalAction({
 	returns: v.null(),
 });
 
+/**
+ * Take back what a talk corrected as it went (#1082), once it ended past
+ * what memory may keep of its words (crisis, or elevated): each correction
+ * resting on it goes, and its chain has the version before it back.
+ */
+export const withdrawCorrections = internalMutation({
+	args: { sessionId: v.id("sessions") },
+	handler: async (ctx, { sessionId }) => {
+		const session = await ctx.db.get("sessions", sessionId);
+		if (!session) {
+			return null;
+		}
+		const profileId = session.emotionalProfileId;
+		const lostNewest = await deleteSessionItems(
+			ctx,
+			profileId,
+			sessionId,
+			(item) => item.version > 1
+		);
+		await restoreNewest(ctx, profileId, lostNewest);
+		return null;
+	},
+	returns: v.null(),
+});
+
 // ---------------------------------------------------------------
 // Purges
 // ---------------------------------------------------------------
@@ -950,23 +975,11 @@ export async function purgeSessionItems(
 	sessionIds: Id<"sessions">[]
 ): Promise<void> {
 	// Chains that lost their newest version, given back the newest one left.
-	const bereft = new Set<Id<"memory_items">>();
+	const lostNewest: Id<"memory_items">[] = [];
 	for (const sessionId of sessionIds) {
-		const items = await ctx.db
-			.query("memory_items")
-			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
-			.collect();
-		await deleteItemEntries(
-			ctx,
-			profileId,
-			items.map((i) => i._id)
+		lostNewest.push(
+			...(await deleteSessionItems(ctx, profileId, sessionId, () => true))
 		);
-		for (const item of items) {
-			await ctx.db.delete("memory_items", item._id);
-			if (item.latest && item.chainId) {
-				bereft.add(item.chainId);
-			}
-		}
 		for (const table of [
 			"memory_item_queue",
 			"memory_item_extractions",
@@ -980,7 +993,38 @@ export async function purgeSessionItems(
 			}
 		}
 	}
-	await restoreNewest(ctx, profileId, [...bereft]);
+	await restoreNewest(ctx, profileId, [...new Set(lostNewest)]);
+}
+
+/**
+ * Delete the items resting on a session that `which` picks, with their lane
+ * entries. Returns the chains whose newest version went with them.
+ */
+async function deleteSessionItems(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">,
+	which: (item: Doc<"memory_items">) => boolean
+): Promise<Id<"memory_items">[]> {
+	const items = (
+		await ctx.db
+			.query("memory_items")
+			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+			.collect()
+	).filter(which);
+	await deleteItemEntries(
+		ctx,
+		profileId,
+		items.map((i) => i._id)
+	);
+	const lostNewest: Id<"memory_items">[] = [];
+	for (const item of items) {
+		await ctx.db.delete("memory_items", item._id);
+		if (item.latest && item.chainId) {
+			lostNewest.push(item.chainId);
+		}
+	}
+	return lostNewest;
 }
 
 /**
@@ -1002,18 +1046,18 @@ async function restoreNewest(
 		text: string;
 	}[] = [];
 	for (const chainId of chainIds) {
-		const first = await ctx.db.get("memory_items", chainId);
-		const later = await ctx.db
+		const root = await ctx.db.get("memory_items", chainId);
+		const laterVersions = await ctx.db
 			.query("memory_items")
 			.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
 			.collect();
-		const left = [...(first ? [first] : []), ...later].filter(
+		const versions = [...(root ? [root] : []), ...laterVersions].filter(
 			(i) => i.emotionalProfileId === profileId
 		);
-		if (left.length === 0 || left.some((i) => i.latest)) {
+		if (versions.length === 0 || versions.some((i) => i.latest)) {
 			continue;
 		}
-		const newest = left.reduce((a, b) => (b.version > a.version ? b : a));
+		const newest = versions.reduce((a, b) => (b.version > a.version ? b : a));
 		await ctx.db.patch("memory_items", newest._id, { latest: true });
 		if (newest.status !== "declined") {
 			toEmbed.push({

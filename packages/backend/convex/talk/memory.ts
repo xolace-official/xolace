@@ -6,7 +6,6 @@
  */
 
 import type { IntakeSignals } from "../ai/intakeSignals";
-import { HOW_TO_TAKE_IT_IN } from "../ai/prompts/memoryCorrections";
 import type { AnthropicTurn } from "../ai/talk/openaiCompat";
 import { FAINT_LINK, toldLine } from "../memory/recallRank";
 import { type TalkCue, withCue } from "./clock";
@@ -172,22 +171,6 @@ export function recallLine(
 }
 
 /** The per-turn tail: moments recalled from what they just said. */
-/**
- * What the person's last line corrected in what memory keeps (#1082), for the
- * next turn: what was, what is, and how to take it in. Empty when nothing was.
- */
-export function renderCorrections(
-	corrected: { was: string; now: string }[]
-): string {
-	if (!corrected.length) {
-		return "";
-	}
-	const lines = corrected
-		.map((c) => `- It was: ${c.was} It is: ${c.now}`)
-		.join("\n");
-	return `They just corrected something you knew of them:\n${lines}\nIf you haven't already, ${HOW_TO_TAKE_IT_IN.charAt(0).toLowerCase()}${HOW_TO_TAKE_IT_IN.slice(1)}`;
-}
-
 export function renderRecall(lines: string[]): string {
 	if (!lines.length) {
 		return "";

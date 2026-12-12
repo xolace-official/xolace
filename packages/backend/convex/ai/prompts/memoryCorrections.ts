@@ -94,12 +94,19 @@ function jsonCorrections(raw: string): unknown[] {
 	}
 }
 
-/** A kept correction, as a reply is told about it. */
+/** A kept correction, as a reply is told about it: what it was, what it is now. */
 export type CorrectionHeard = { was: string; now: string };
 
 /** How a reply takes a correction in, the mirror and Talk alike. */
-export const HOW_TO_TAKE_IT_IN =
-	"Take it in with one quiet line, the way a friend would, then carry on from what is true now. No thanks, no apology, no fuss over it, and never mention memory, notes or a profile.";
+const HOW_TO_TAKE_IT_IN =
+	"take it in with one quiet line, the way a friend would, then carry on from what is true now. No thanks, no apology, no fuss over it, and never mention memory, notes or a profile.";
+
+/** The corrections themselves, one per line, for either reply. */
+function correctionLines(corrections: CorrectionHeard[]): string {
+	return corrections
+		.map((c) => `- It was: ${c.was}\n  It is: ${c.now}`)
+		.join("\n");
+}
 
 /**
  * The mirror's note on what the user just corrected (#1082): what Xolace
@@ -109,8 +116,16 @@ export function correctionNote(corrections: CorrectionHeard[]): string {
 	if (corrections.length === 0) {
 		return "";
 	}
-	const lines = corrections
-		.map((c) => `- It was: ${c.was}\n  It is: ${c.now}`)
-		.join("\n");
-	return `\n## They Just Corrected Something Xolace Had Wrong\n${lines}\n${HOW_TO_TAKE_IT_IN} The line is part of the mirror, inside its sentence limit; the rest of the mirror is about tonight.\n`;
+	return `\n## They Just Corrected Something Xolace Had Wrong\n${correctionLines(corrections)}\nIn the mirror, ${HOW_TO_TAKE_IT_IN} The line is part of the mirror, inside its sentence limit; the rest of the mirror is about tonight.\n`;
+}
+
+/**
+ * A Talk turn's note on what the person's last line corrected (#1082), for
+ * the next turn: what was, what is, and how to take it in. Empty when nothing was.
+ */
+export function talkCorrectionNote(corrections: CorrectionHeard[]): string {
+	if (corrections.length === 0) {
+		return "";
+	}
+	return `They just corrected something you knew of them:\n${correctionLines(corrections)}\nIf you haven't already, ${HOW_TO_TAKE_IT_IN}`;
 }

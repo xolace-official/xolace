@@ -220,6 +220,29 @@ describe("feelings and moods", () => {
 		expect(await texts()).toEqual(["Sunday evenings feel heavy to them."]);
 	});
 
+	it.each([
+		["Sundays are hard for them.", "Sundays are fine for them."],
+		[
+			"Mondays at work are rough for them.",
+			"Mondays at work are easy for them.",
+		],
+		[
+			"Their first year at uni was awful.",
+			"Their first year at uni was great.",
+		],
+		[
+			"They are struggling at their new job.",
+			"They are settled at their new job.",
+		],
+	])("never corrects a hard time either: %s", async (text, now) => {
+		await kept({ quote: "it is what it is", text, type: "fact" });
+		correctWith([{ quote: "actually it is fine", ref: "i1", text: now }]);
+
+		expect(await say("Actually it is fine now.")).toEqual([]);
+		expect(model.calls).toEqual([]);
+		expect(await texts()).toEqual([text]);
+	});
+
 	it("never turns a fact into a mood", async () => {
 		await kept({
 			quote: "my dad shouted at me at Christmas",

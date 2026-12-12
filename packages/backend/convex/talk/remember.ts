@@ -9,6 +9,7 @@ import {
 } from "../_generated/server";
 import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
+import { talkCorrectionNote } from "../ai/prompts/memoryCorrections";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
 import { correctionValidator, correctSession } from "../memory/corrections";
@@ -23,12 +24,7 @@ import {
 	recitable,
 	settingUnchanged,
 } from "../memory/gate";
-import {
-	recallLine,
-	renderCorrections,
-	renderMemory,
-	renderRecall,
-} from "./memory";
+import { recallLine, renderMemory, renderRecall } from "./memory";
 
 // Read at talk start: the companion's preload (#598, #580).
 const RECENT_MOMENTS = 5;
@@ -192,7 +188,7 @@ export const forTurn = internalQuery({
 function turnRecall(talkRecall: Doc<"sessions">["talkRecall"]): string {
 	return [
 		renderRecall(talkRecall?.lines ?? []),
-		renderCorrections(talkRecall?.corrected ?? []),
+		talkCorrectionNote(talkRecall?.corrected ?? []),
 	]
 		.filter(Boolean)
 		.join("\n\n");
@@ -252,12 +248,10 @@ export const recall = internalAction({
 			said ? correctSession(ctx, sessionId, said) : Promise.resolve([]),
 		]);
 		// No hits clears the last ones too: a turn only hears what its own lines
-		// recalled. A failed search keeps them, unless a correction is to be heard.
-		if (failed && corrections.length === 0) {
-			return null;
-		}
+		// recalled. A failed search keeps them; a correction is heard once either way.
 		await ctx.runMutation(internal.talk.remember.storeRecall, {
 			corrections: corrections.length > 0 ? corrections : undefined,
+			failed: failed || undefined,
 			matches: failed ? [] : matches,
 			memoryGeneration: target.access.generation,
 			sessionId,
@@ -277,6 +271,8 @@ export const storeRecall = internalMutation({
 	args: {
 		/** What their line corrected (#1082), for the next turn only. */
 		corrections: v.optional(v.array(correctionValidator)),
+		/** The search failed (#1082): the last hits stay, only `corrections` change. */
+		failed: v.optional(v.boolean()),
 		matches: v.array(
 			v.object({
 				/** The memory item it was found by (#1078); absent from an older deploy. */
@@ -295,7 +291,7 @@ export const storeRecall = internalMutation({
 	},
 	handler: async (
 		ctx,
-		{ sessionId, matches, memoryGeneration, corrections }
+		{ sessionId, matches, memoryGeneration, corrections, failed }
 	) => {
 		const session = await ctx.db.get("sessions", sessionId);
 		if (!session?.talkRecall || session.state !== "initiated") {
@@ -303,6 +299,12 @@ export const storeRecall = internalMutation({
 		}
 		const setting = await memorySetting(ctx, session.emotionalProfileId);
 		if (!settingUnchanged(setting, memoryGeneration)) {
+			return null;
+		}
+		if (failed) {
+			await ctx.db.patch("sessions", sessionId, {
+				talkRecall: { ...session.talkRecall, corrected: corrections },
+			});
 			return null;
 		}
 		const surfaced = new Set(session.talkRecall.surfaced);

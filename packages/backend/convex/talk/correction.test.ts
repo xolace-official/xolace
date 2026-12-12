@@ -168,6 +168,35 @@ describe("a correction in a talk", () => {
 		expect(await texts()).toEqual([BROTHER]);
 	});
 
+	it("is heard by one turn only, even when the next search fails", async () => {
+		await kept();
+		correcting();
+		const talk = await liveTalk();
+		await nextTurnAfter(talk);
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", talk, {
+				talkRecall: {
+					corrected: [{ now: BROTHER, was: DAD }],
+					lines: ["Last week: Christmas with the family."],
+					surfaced: [],
+				},
+			})
+		);
+
+		await user.root.mutation(internal.talk.remember.storeRecall, {
+			failed: true,
+			matches: [],
+			sessionId: talk,
+		});
+		const turn = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId: talk,
+			talkKey: "key",
+		});
+
+		expect(turn?.recall).not.toContain("one quiet line");
+		expect(turn?.recall).toContain("Christmas with the family");
+	});
+
 	it("is never kept from a talk that turned elevated", async () => {
 		await kept();
 		correcting();

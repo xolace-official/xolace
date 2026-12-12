@@ -12,10 +12,15 @@ import {
 } from "../ai/memoryCorrections";
 import {
 	buildCorrectionPrompt,
+	type CorrectionHeard,
 	parseCorrectionReply,
 } from "../ai/prompts/memoryCorrections";
 import { extractTextFromResponse } from "../ai/providers/anthropic";
-import { keepsWordsPrivate, type SafeguardLevel } from "../ai/safeguard";
+import {
+	keepsWordsPrivate,
+	levelAbove,
+	type SafeguardLevel,
+} from "../ai/safeguard";
 import { safeguardLevelValidator } from "../lib/validators";
 import { admitCorrection } from "./correctionPolicy";
 import { recordAnthropicCall } from "./costLedger";
@@ -53,7 +58,7 @@ export type CorrectionProposal = {
 };
 
 /** One kept correction: what Xolace had, and what it keeps now. */
-export type Correction = { was: string; now: string };
+export type Correction = CorrectionHeard;
 
 export const correctionValidator = v.object({
 	now: v.string(),
@@ -199,19 +204,16 @@ export const correctionSession = internalQuery({
 	),
 });
 
-const RANK: Record<SafeguardLevel, number> = {
-	crisis: 3,
-	elevated: 2,
-	gentle: 1,
-	none: 0,
-};
-
 /** The higher of two safety levels: a Talk's live peak can pass its verdict. */
 const higherLevel = (
 	a: SafeguardLevel | undefined,
 	b: SafeguardLevel | undefined
-): SafeguardLevel | undefined =>
-	(a ? RANK[a] : -1) >= (b ? RANK[b] : -1) ? a : b;
+): SafeguardLevel | undefined => {
+	if (!(a && b)) {
+		return a ?? b;
+	}
+	return levelAbove(b, a) ? b : a;
+};
 
 /**
  * Correct memory from what a user said in one session: read their words for
