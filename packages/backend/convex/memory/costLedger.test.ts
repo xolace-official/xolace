@@ -326,6 +326,18 @@ describe("a call that reports after a wipe", () => {
 		expect(await totals(user)).toMatchObject([{ calls: 2 }]);
 	});
 
+	it("started in the same millisecond as the wipe was asked for, counts in everyone's totals only", async () => {
+		const user = await asNewUser();
+		const wipedAt = Date.now();
+		await wipeNow(user);
+		vi.setSystemTime(wipedAt + 30_000);
+
+		await record(user, { startedAt: wipedAt });
+
+		expect(await ledgerRows(user)).toEqual({ events: 0, months: 0 });
+		expect(await totals(user)).toMatchObject([{ calls: 1 }]);
+	});
+
 	it("with no start time, counts for the user once no action from before the wipe can still be running", async () => {
 		const user = await asNewUser();
 		const wipedAt = Date.now();

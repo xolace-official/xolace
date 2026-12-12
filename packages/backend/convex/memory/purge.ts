@@ -30,9 +30,13 @@ const PAGE = 100;
 const REBUILD_PAGE = 25;
 // An episode whose rebuild keeps failing is tried this many times, waiting
 // REBUILD_RETRY_MS, then four times as long each time after (30s, 2m, 8m).
+// After that it is never dropped: it may still hold their words, so it is
+// retried every REBUILD_SLOW_RETRY_MS, on the scheduler, for as long as it
+// fails, and each failure is logged as an error.
 const MAX_REBUILD_TRIES = 4;
 const REBUILD_RETRY_MS = 30_000;
 const REBUILD_BACKOFF = 4;
+const REBUILD_SLOW_RETRY_MS = 6 * 60 * 60 * 1000;
 // Live talks hold a copy of what memory knew; a person has one or two at most,
 // among their other sessions still in progress. Clearing the newest is
 // tidiness: a copy from another memory generation is never served anyway
@@ -191,8 +195,8 @@ export const sessionPage = internalQuery({
 
 /**
  * Rebuild each episode (`failedTries` of them already failed), each on its
- * own: one that fails is tried again later, a few times, and never stops the
- * rest. A rebuild that keeps failing is logged.
+ * own: one that fails is tried again later and never stops the rest. A few
+ * quick tries, then every few hours until it settles, logged as an error.
  */
 async function rebuildEach(
 	ctx: ActionCtx,
@@ -215,15 +219,18 @@ async function rebuildEach(
 		return;
 	}
 	const tries = failedTries + 1;
-	if (tries >= MAX_REBUILD_TRIES) {
-		console.error("[memoryPurge] gave up rebuilding episodes", {
+	const slow = tries >= MAX_REBUILD_TRIES;
+	if (slow) {
+		console.error("[memoryPurge] episode rebuild still failing", {
+			retryInMs: REBUILD_SLOW_RETRY_MS,
 			sessionIds: failed,
 			tries,
 		});
-		return;
 	}
 	await ctx.scheduler.runAfter(
-		REBUILD_RETRY_MS * REBUILD_BACKOFF ** (tries - 1),
+		slow
+			? REBUILD_SLOW_RETRY_MS
+			: REBUILD_RETRY_MS * REBUILD_BACKOFF ** (tries - 1),
 		internal.memory.purge.retryEpisodes,
 		{ failedTries: tries, sessionIds: failed }
 	);

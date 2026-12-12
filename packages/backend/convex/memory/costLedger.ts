@@ -154,7 +154,7 @@ export const record = internalMutation({
 		const startedAt = args.startedAt ?? now - MAX_ACTION_MS;
 		const erased =
 			profile.dataWipeInProgress === true ||
-			(profile.erasedAt !== undefined && startedAt < profile.erasedAt);
+			(profile.erasedAt !== undefined && startedAt <= profile.erasedAt);
 		if (erased) {
 			await addToTotals(ctx, args.profileId, key, counts);
 			return null;

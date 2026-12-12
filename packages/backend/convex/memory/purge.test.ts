@@ -181,20 +181,21 @@ describe("turning personal memory off", () => {
 		expect(stored()).not.toMatch(/Tobi|let down/);
 	});
 
-	it("gives up on an episode that keeps failing, after a few tries, and says so", async () => {
+	it("never drops an episode that keeps failing: it retries slowly until it settles, and says so", async () => {
 		const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 		const first = await remembered("Tobi cancelled on me again", ["let down"]);
 		vi.advanceTimersByTime(1);
 		await remembered("Work was a lot", ["swamped"]);
-		failing.set(first, 100);
+		// Past the quick tries, into the slow ones.
+		failing.set(first, 7);
 
 		await setMemory(false);
 
-		expect(stored()).not.toMatch(/swamped/);
-		// Bounded: a handful of tries, then a logged failure, not a loop.
-		expect(100 - (failing.get(first) ?? 0)).toBeLessThan(10);
+		expect(failing.get(first)).toBe(0);
+		expect(stored()).toContain("emotion:");
+		expect(stored()).not.toMatch(/Tobi|let down|swamped/);
 		expect(
-			errors.mock.calls.some((c) => String(c[0]).includes("gave up"))
+			errors.mock.calls.some((c) => String(c[0]).includes("still failing"))
 		).toBe(true);
 		errors.mockRestore();
 	});
@@ -324,11 +325,16 @@ describe("turning personal memory back on", () => {
 	});
 
 	it("brings back nothing a reopened talk knew, behind 50 newer live sessions", async () => {
+		// Memory was turned off and on once already: the copy is stamped with
+		// the generation it was made under, not left unstamped.
+		await setMemory(false);
+		await setMemory(true);
 		const talk = await seedSession(user.root, user.profileId, {
 			entryType: "talk",
 			state: "initiated",
 			talkKey: "key",
 			talkMemory: "They keep coming back to Tobi.",
+			talkMemoryGeneration: 2,
 			talkRecall: { lines: ["Tobi cancelled on them"], surfaced: [] },
 		});
 		for (let i = 0; i < 51; i++) {
