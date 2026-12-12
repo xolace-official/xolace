@@ -43,6 +43,11 @@ export type EpisodicMatch = {
 	 * may voice it; an inferred item only steered the ranking.
 	 */
 	item?: MatchedItem;
+	/**
+	 * What they set right since about what this episode taught (#1082): the
+	 * episode still says the old claim, so a reader hears this with it.
+	 */
+	corrected?: string[];
 };
 
 /** The memory item an episode was found by (#1078). */

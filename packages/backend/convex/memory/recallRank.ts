@@ -151,7 +151,12 @@ export const FAINT_LINK = "(a faint link: it may not connect)";
  */
 export type RecalledEpisode =
 	| string
-	| { text: string; weak?: boolean; item?: { text: string; told: boolean } };
+	| {
+			text: string;
+			weak?: boolean;
+			item?: { text: string; told: boolean };
+			corrected?: string[];
+	  };
 
 /**
  * The line a reader hears for the item an episode was found by: only an item
@@ -163,6 +168,16 @@ export function toldLine(item?: {
 	told: boolean;
 }): string | null {
 	return item?.told ? `They told you: ${item.text}` : null;
+}
+
+/**
+ * The line a reader hears with a moment that taught something they set right
+ * since (#1082): what is true now, which wins over the moment's own words.
+ */
+export function correctedLine(corrected?: string[]): string | null {
+	return corrected?.length
+		? `They have since set this right, true now: ${corrected.join(" ")}`
+		: null;
 }
 
 /** A recalled episode's calibrated 0 to 1 score. */
