@@ -56,15 +56,25 @@ export const STATE_NOTE: Record<BackfillState, string> = {
 export const isCounting = (state: BackfillState) =>
 	state === "finding" || state === "counting";
 
-/** Which buttons apply to a run in `state`. */
-export function allowedActions(state: BackfillState) {
+/** Which buttons apply to a run: a ready run with nothing to read can't start. */
+export function allowedActions({
+	sessions,
+	state,
+}: Pick<BackfillRun, "sessions" | "state">) {
 	return {
 		pause: state === "running",
 		resume: state === "paused" || state === "stalled",
 		skipUser: state === "stalled",
-		start: state === "ready",
+		start: state === "ready" && sessions > 0,
 	};
 }
+
+/** Counted, and found nothing the backfill would read. */
+export const isEmpty = ({
+	sessions,
+	state,
+}: Pick<BackfillRun, "sessions" | "state">) =>
+	state === "ready" && sessions === 0;
 
 export const scopeLabel = (run: Pick<BackfillRun, "scope">) =>
 	run.scope === "active" ? "Everyone active" : "Named users";

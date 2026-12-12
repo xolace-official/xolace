@@ -25,6 +25,7 @@ import {
 	type BackfillRun,
 	countOf,
 	isCounting,
+	isEmpty,
 	periodLabel,
 	type Refusal,
 	refusalOf,
@@ -49,7 +50,7 @@ export function RunDetail({ run }: { run: BackfillRun }) {
 	const [busy, setBusy] = useState(false);
 	const [confirming, setConfirming] = useState(false);
 	const [refusal, setRefusal] = useState<Refusal | null>(null);
-	const can = allowedActions(run.state);
+	const can = allowedActions(run);
 	const { backfillId } = run;
 
 	async function act(action: () => Promise<null>) {
@@ -80,13 +81,20 @@ export function RunDetail({ run }: { run: BackfillRun }) {
 					className="type-body flex items-center gap-2 text-ink-muted"
 				>
 					<Spinner />
-					Still counting: {countOf(run.users, "user")} and{" "}
-					{countOf(run.sessions, "session")} so far. The estimate shows when
-					it's done.
+					{run.state === "finding"
+						? "Still finding users. Their sessions are counted next, then the estimate shows."
+						: `Still counting: ${countOf(run.users, "user")} and ${countOf(run.sessions, "session")} so far. The estimate shows when it's done.`}
 				</p>
 			) : (
 				<RunFacts run={run} />
 			)}
+
+			{isEmpty(run) ? (
+				<p className="type-body text-ink-muted">
+					Nothing to read: every session it found already has its memory, or
+					these users have personal memory off. There's nothing to start.
+				</p>
+			) : null}
 
 			{run.state === "stalled" ? <Stalled lastError={run.lastError} /> : null}
 

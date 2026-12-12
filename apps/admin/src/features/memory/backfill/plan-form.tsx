@@ -41,14 +41,19 @@ export function PlanForm({
 	const named = scope === "users";
 	const ready = !named || (ids.length > 0 && !overLimit);
 
+	/** What the last plan said, cleared once the form is edited. */
+	function clearOutcome() {
+		setUnknown([]);
+		setRefusal(null);
+	}
+
 	async function submit(event: FormEvent) {
 		event.preventDefault();
 		if (!ready || pending) {
 			return;
 		}
 		setPending(true);
-		setRefusal(null);
-		setUnknown([]);
+		clearOutcome();
 		try {
 			const args = named
 				? { clerkUserIds: ids, ...(fullHistory ? { fullHistory } : {}) }
@@ -82,7 +87,10 @@ export function PlanForm({
 								className="size-4 accent-lavender"
 								disabled={pending}
 								name="backfill-scope"
-								onChange={() => setScope(value)}
+								onChange={() => {
+									setScope(value);
+									clearOutcome();
+								}}
 								type="radio"
 								value={value}
 							/>
@@ -97,7 +105,10 @@ export function PlanForm({
 						fullHistory={fullHistory}
 						idsText={idsText}
 						onFullHistory={setFullHistory}
-						onIdsText={setIdsText}
+						onIdsText={(text) => {
+							setIdsText(text);
+							clearOutcome();
+						}}
 						overLimit={overLimit}
 					/>
 				) : null}

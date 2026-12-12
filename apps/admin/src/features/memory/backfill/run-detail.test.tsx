@@ -33,6 +33,8 @@ const PAUSE = "Pause";
 const RESUME = "Resume";
 const SKIP = "Skip the failing user and resume";
 const STILL_COUNTING = /Still counting/;
+const STILL_FINDING = /Still finding users/;
+const NOTHING_TO_READ = /Nothing to read/;
 const REAL_MONEY = /spends real money/;
 const BACKFILL_ID = { backfillId: "backfill_1" };
 
@@ -59,14 +61,20 @@ describe("RunDetail", () => {
 		}
 	});
 
-	it.each<BackfillState>(["finding", "counting"])(
-		"says a %s run is still counting, with no estimate yet",
-		(state) => {
-			render(<RunDetail run={testRun({ sessions: 40, state, users: 3 })} />);
-			expect(screen.getByText(STILL_COUNTING)).toBeTruthy();
-			expect(screen.queryByText("$12.40")).toBeNull();
-		}
-	);
+	it.each<[BackfillState, RegExp]>([
+		["finding", STILL_FINDING],
+		["counting", STILL_COUNTING],
+	])("says a %s run isn't counted yet, with no estimate", (state, says) => {
+		render(<RunDetail run={testRun({ sessions: 40, state, users: 3 })} />);
+		expect(screen.getByText(says)).toBeTruthy();
+		expect(screen.queryByText("$12.40")).toBeNull();
+	});
+
+	it("won't start a ready run that found nothing to read", () => {
+		render(<RunDetail run={testRun({ calls: 0, sessions: 0, users: 0 })} />);
+		expect(screen.getByText(NOTHING_TO_READ)).toBeTruthy();
+		expect(enabled(START)).toBe(false);
+	});
 
 	it("shows progress, skipped users and the estimate", () => {
 		render(

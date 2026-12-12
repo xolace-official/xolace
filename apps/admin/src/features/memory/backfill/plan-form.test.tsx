@@ -101,6 +101,10 @@ describe("PlanForm", () => {
 		expect(await screen.findByText("user_gone")).toBeTruthy();
 		expect(screen.getByText(NO_USER)).toBeTruthy();
 		expect(onPlanned).toHaveBeenCalledWith("backfill_9");
+
+		// Editing the form clears what the last plan said.
+		paste("user_a");
+		expect(screen.queryByText("user_gone")).toBeNull();
 	});
 
 	it("shows a refusal in plain words when no id found anyone", async () => {
