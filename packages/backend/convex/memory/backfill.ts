@@ -454,6 +454,7 @@ async function queueStep(
 	runAfter: number
 ): Promise<void> {
 	const context = { backfillId: run._id, chain: run.chain };
+	await ctx.db.patch("memory_backfills", run._id, { stepChain: run.chain });
 	await memoryPool.enqueueAction(ctx, internal.memory.backfill.step, context, {
 		context,
 		onComplete: internal.memory.backfill.stepDone,
@@ -502,8 +503,19 @@ export async function startOrResume(
 		...(run.startedAt === undefined ? { startedAt: Date.now() } : {}),
 		state: "running",
 	});
-	await queueStep(ctx, { _id: backfillId, chain }, 0);
+	// A step of an older chain still reading hands over when it is done
+	// (`stepDone`), so two never read the same user at once.
+	if (run.stepChain === undefined) {
+		await queueStep(ctx, { _id: backfillId, chain }, 0);
+	}
 }
+
+/**
+ * Whether a step of `chain` holds the run: the one queued or reading. A run
+ * from before the claim was kept goes by its chain alone.
+ */
+const holdsRun = (run: Doc<"memory_backfills">, chain: number) =>
+	(run.stepChain ?? run.chain) === chain;
 
 /** What `resume` takes. */
 export const resumeArgs = {
@@ -603,7 +615,9 @@ export const nextWork = internalQuery({
 	args: chainArgs,
 	handler: async (ctx, { backfillId, chain }) => {
 		const run = await ctx.db.get("memory_backfills", backfillId);
-		if (!(run?.state === "running" && run.chain === chain)) {
+		if (
+			!(run?.state === "running" && run.chain === chain && holdsRun(run, chain))
+		) {
 			return null;
 		}
 		const user = await ctx.db
@@ -637,6 +651,7 @@ export const nextWork = internalQuery({
 				done:
 					page.length < STEP_SCAN &&
 					(page.length === 0 || after === page.at(-1)?.createdAt),
+				from: user.after ?? null,
 				id: user._id,
 				profileId: user.emotionalProfileId,
 				sessionIds,
@@ -651,6 +666,8 @@ export const nextWork = internalQuery({
 				v.object({
 					after: v.optional(v.number()),
 					done: v.boolean(),
+					/** Where the user was left when this step read them. */
+					from: v.union(v.number(), v.null()),
 					id: v.id("memory_backfill_users"),
 					profileId: v.id("emotional_profiles"),
 					sessionIds: v.array(v.id("sessions")),
@@ -698,6 +715,7 @@ export const step = internalAction({
 			...args,
 			...(work.user.after === undefined ? {} : { after: work.user.after }),
 			done: work.user.done,
+			from: work.user.from,
 			read: sessionIds.length,
 			userId: work.user.id,
 		});
@@ -712,13 +730,19 @@ export const advance = internalMutation({
 		...chainArgs,
 		after: v.optional(v.number()),
 		done: v.boolean(),
+		/** Where the user was left when the step read them; null, the start. */
+		from: v.optional(v.union(v.number(), v.null())),
 		read: v.number(),
 		userId: v.id("memory_backfill_users"),
 	},
 	handler: async (ctx, args) => {
 		const run = await ctx.db.get("memory_backfills", args.backfillId);
 		const user = await ctx.db.get("memory_backfill_users", args.userId);
-		if (!(run && user && user.state === "waiting")) {
+		if (
+			!(run && user && user.state === "waiting" && holdsRun(run, args.chain)) ||
+			// Progress from a stale read: someone moved the user on since.
+			(args.from !== undefined && (user.after ?? null) !== args.from)
+		) {
 			return null;
 		}
 		await ctx.db.patch("memory_backfill_users", user._id, {
@@ -747,7 +771,16 @@ export const stepDone = internalMutation({
 	args: vOnCompleteArgs(v.object(chainArgs)),
 	handler: async (ctx, { context, result }) => {
 		const run = await ctx.db.get("memory_backfills", context.backfillId);
-		if (!(run?.state === "running" && run.chain === context.chain)) {
+		if (!(run && holdsRun(run, context.chain))) {
+			return null;
+		}
+		await ctx.db.patch("memory_backfills", run._id, { stepChain: undefined });
+		if (run.state !== "running") {
+			return null;
+		}
+		if (run.chain !== context.chain) {
+			// Resumed while this step read: the new chain goes on from here.
+			await queueStep(ctx, run, 0);
 			return null;
 		}
 		if (result.kind !== "success") {
