@@ -146,6 +146,7 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	"admin/makeSettings:setOn": { on: false },
 	"admin/memoryCost:memoryCostByTierAndFeature": { now: 0 },
 	"admin/memoryCost:userMemoryCost": { lookup: "user_x", now: 0 },
+	"admin/memoryView:viewUserMemory": { clerkUserId: "user_x" },
 	"admin/monthlyEvents:create": { ...EVENT, slug: "x" },
 	"admin/monthlyEvents:generateImageUploadUrl": {},
 	"admin/monthlyEvents:list": {},

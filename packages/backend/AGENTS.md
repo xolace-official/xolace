@@ -163,6 +163,11 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   without its uncited emotional signatures. Emotional signatures are Plus insights
   (`memory/signatures.ts`) the consolidation pass writes with `write_signature`.
   Calibration still comes from the tone loop and is copied onto the row.
+- Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
+  reader and `adminMemory`, the one named exception to what a reader holds. It shows
+  every version and declined items (`itemKept`), each marked whether readers hold it
+  (`itemInReach`), never what memory doesn't keep. `adminMemory` refuses any other
+  reader; every look writes a `memory_viewed` audit row.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from
