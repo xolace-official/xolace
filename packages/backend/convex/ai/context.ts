@@ -1,7 +1,12 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { hasPremium } from "../lib/premium";
-import { renderSemanticProfile } from "../semanticProfiles";
+import {
+	gateUnderstandings,
+	isCrisisSession,
+	type MemoryAccess,
+	openMemory,
+} from "../memory/gate";
 import { streakState } from "../streaks/state";
 import { type IntakeSignals, shapeIntakeSignals } from "./intakeSignals";
 
@@ -13,6 +18,8 @@ export interface SessionContext {
 	// Xolace+ entitlement — the real fence for tone-gated behavior (mirrorTone
 	// preference alone isn't trustworthy after a downgrade).
 	isPremium: boolean;
+	// The memory gate's decision for this reader (#1075): pass it to `recall`.
+	memory: MemoryAccess;
 	preferences: {
 		mirrorTone: string;
 		reducedMotion: boolean;
@@ -46,9 +53,9 @@ export interface SessionContext {
 		mirrorText?: string;
 		createdAt: number;
 	}[];
-	// Semantic memory (Cognition Layer §1.3): the current AI-written narrative
-	// profile, rendered whole, never vector-searched. Null until the
-	// Reflection Agent writes the first version.
+	// The memory profile, rendered whole, never vector-searched, read through
+	// the memory gate. Null until the writer's first version, and with
+	// personal memory off.
 	semanticProfile: string | null;
 	semanticProfileVersion: number | null;
 	session: Record<string, unknown>;
@@ -76,6 +83,8 @@ export function localDay(ms: number, timeZone?: string): string {
 /** Build the full context needed for AI processing of a session. */
 export const buildSessionContext = internalQuery({
 	args: {
+		// Optional for callers scheduled before the memory gate; the mirror by default.
+		reader: v.optional(v.union(v.literal("mirror"), v.literal("clarify"))),
 		sessionId: v.id("sessions"),
 	},
 	handler: async (ctx, args) => {
@@ -114,11 +123,9 @@ export const buildSessionContext = internalQuery({
 			.order("desc")
 			.take(10);
 
-		// Load the current semantic profile (read whole — it carries the
+		// The memory profile, through the gate (read whole — it carries the
 		// longitudinal weight; recent rows below stay as a recency signal).
-		const semanticProfileDoc = profile.currentSemanticProfileId
-			? await ctx.db.get("semantic_profiles", profile.currentSemanticProfileId)
-			: null;
+		const memory = await openMemory(ctx, profile._id, args.reader ?? "mirror");
 
 		// Recent emotional metadata: by_profile_theme is [emotionalProfileId], so
 		// .order("desc") sorts by _creationTime, not by primaryEmotion.
@@ -128,7 +135,9 @@ export const buildSessionContext = internalQuery({
 				q.eq("emotionalProfileId", profile._id)
 			)
 			.order("desc")
-			.take(10);
+			.take(5)
+			// How past sessions felt, without their words unless the gate allows them.
+			.then((rows) => gateUnderstandings(ctx, memory.access, rows));
 
 		// Same-day reach guard (docs/confidence-aware-mirroring.md §3.7): never
 		// reach twice in one calendar day per profile. Two rows because the
@@ -158,6 +167,7 @@ export const buildSessionContext = internalQuery({
 			intakeSignals: shapeIntakeSignals(intakeRow),
 			isFirstSession,
 			isPremium: await hasPremium(ctx, profile),
+			memory: memory.access,
 			preferences: preferences
 				? {
 						mirrorTone: preferences.mirrorTone,
@@ -178,7 +188,7 @@ export const buildSessionContext = internalQuery({
 					s._id !== args.sessionId &&
 					localDay(s.createdAt, preferences?.notifications.timezone) === today
 			),
-			recentMetadata: recentMetadata.slice(0, 5).map((m) => ({
+			recentMetadata: recentMetadata.map((m) => ({
 				createdAt: m.createdAt,
 				granularLabel: m.granularLabel,
 				intensity: m.intensity,
@@ -194,15 +204,17 @@ export const buildSessionContext = internalQuery({
 				.map((s) => ({
 					createdAt: s.createdAt,
 					entryType: s.entryType,
-					mirrorText: s.mirrorText,
+					// A past mirror holds the user's words back to them: gated like them.
+					mirrorText:
+						memory.access.personalMemory && !isCrisisSession(s)
+							? s.mirrorText
+							: undefined,
 					pathChosen: s.pathChosen,
 					state: s.state,
 					timeOfDay: s.timeOfDay,
 				})),
-			semanticProfile: semanticProfileDoc
-				? renderSemanticProfile(semanticProfileDoc)
-				: null,
-			semanticProfileVersion: semanticProfileDoc?.version ?? null,
+			semanticProfile: memory.profile,
+			semanticProfileVersion: memory.profileVersion,
 			session,
 			turns,
 		};

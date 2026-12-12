@@ -7,13 +7,17 @@ import {
 	internalQuery,
 	type QueryCtx,
 } from "../_generated/server";
-import { searchEpisodicMemory } from "../ai/helpers/episodicSearch";
 import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
-import { renderSemanticProfile } from "../semanticProfiles";
-import { recentUnderstandings } from "../understanding";
+import {
+	memoryAccessValidator,
+	openMemory,
+	personalMemoryOn,
+	recall as recallMemory,
+	recentMoments,
+} from "../memory/gate";
 import { recallLine, renderMemory, renderRecall } from "./memory";
 
 // Read at talk start: the companion's preload (#598, #580).
@@ -23,48 +27,32 @@ const RECALL_LINES = 2;
 // Far past the hits a 15-min talk can surface.
 const MAX_SURFACED = 300;
 
-const memoryOn = async (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
-	(
-		await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
-			.unique()
-	)?.personalMemoryEnabled !== false;
-
 const MEMORY_OFF_TEXT = renderMemory(
 	{ intake: null, memoryOn: false, moments: [], profile: null },
 	0
 );
 
 /**
- * The talk's preload, plus whether recall runs. Memory off reads nothing of
- * the person; steadiness and insights are never read. A reopening passes its
- * own session as `exclude`: its first half is the thread, not a past moment.
+ * The talk's preload, plus whether recall runs, read through the memory gate:
+ * memory off reads nothing of the person, and a crisis session is never one
+ * of the moments. Steadiness and insights are never read. A reopening passes
+ * its own session as `exclude`: its first half is the thread, not a past
+ * moment. The Telegram reply reads the same preload as its own reader.
  */
 export async function talkPreload(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
 	now: number,
-	exclude?: Id<"sessions">
+	opts: { exclude?: Id<"sessions">; reader?: "talk" | "telegram" } = {}
 ): Promise<{ talkMemory: string; recall: boolean }> {
-	if (!(await memoryOn(ctx, profile._id))) {
+	const memory = await openMemory(ctx, profile._id, opts.reader ?? "talk");
+	if (!memory.access.personalMemory) {
 		return { recall: false, talkMemory: MEMORY_OFF_TEXT };
 	}
-	const semantic = profile.currentSemanticProfileId
-		? await ctx.db.get("semantic_profiles", profile.currentSemanticProfileId)
-		: null;
-	const moments = [];
-	const recent = await recentUnderstandings(
-		ctx,
-		profile._id,
-		RECENT_MOMENTS + 1
-	);
-	for (const u of recent
-		.filter((r) => r.sessionId !== exclude)
-		.slice(0, RECENT_MOMENTS)) {
-		const session = await ctx.db.get("sessions", u.sessionId);
-		moments.push({ ...u, entryType: session?.entryType ?? "open_prompt" });
-	}
+	const moments = await recentMoments(ctx, memory.access, {
+		exclude: opts.exclude,
+		limit: RECENT_MOMENTS,
+	});
 	// First-timers only, as in buildSessionContext (ADR-0014).
 	const intake =
 		profile.sessionCount === 0
@@ -84,7 +72,7 @@ export async function talkPreload(
 				intake,
 				memoryOn: true,
 				moments,
-				profile: semantic ? renderSemanticProfile(semantic) : null,
+				profile: memory.profile,
 			},
 			now
 		),
@@ -119,7 +107,7 @@ export const forTurn = internalQuery({
 			return null;
 		}
 		// Rechecked each turn: memory turned off mid-talk (any device) stops the past at once.
-		const on = await memoryOn(ctx, session.emotionalProfileId);
+		const on = await personalMemoryOn(ctx, session.emotionalProfileId);
 		return {
 			crisisLineSpoken: session.talkCrisisLineSpoken === true,
 			memory: on ? (session.talkMemory ?? "") : MEMORY_OFF_TEXT,
@@ -164,18 +152,20 @@ export const recallTarget = internalQuery({
 		if (!session?.talkRecall || session.state !== "initiated") {
 			return null;
 		}
-		if (!(await memoryOn(ctx, session.emotionalProfileId))) {
+		const { access } = await openMemory(
+			ctx,
+			session.emotionalProfileId,
+			"talk"
+		);
+		if (!access.personalMemory) {
 			return null;
 		}
-		return {
-			profileId: session.emotionalProfileId,
-			surfaced: session.talkRecall.surfaced,
-		};
+		return { access, surfaced: session.talkRecall.surfaced };
 	},
 	returns: v.union(
 		v.null(),
 		v.object({
-			profileId: v.id("emotional_profiles"),
+			access: memoryAccessValidator,
 			surfaced: v.array(v.string()),
 		})
 	),
@@ -191,13 +181,11 @@ export const recall = internalAction({
 		if (!target) {
 			return null;
 		}
-		const { matches, failed } = await searchEpisodicMemory(
-			ctx,
-			target.profileId,
-			sessionId,
+		const { matches, failed } = await recallMemory(ctx, target.access, {
+			currentSessionId: sessionId,
+			exclude: target.surfaced,
 			query,
-			target.surfaced
-		);
+		});
 		// No hits clears the last ones too: a turn only hears what its own lines recalled.
 		if (failed) {
 			return null;
@@ -221,7 +209,7 @@ export const storeRecall = internalMutation({
 		if (!session?.talkRecall || session.state !== "initiated") {
 			return null;
 		}
-		if (!(await memoryOn(ctx, session.emotionalProfileId))) {
+		if (!(await personalMemoryOn(ctx, session.emotionalProfileId))) {
 			return null;
 		}
 		const surfaced = new Set(session.talkRecall.surfaced);

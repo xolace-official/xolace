@@ -48,12 +48,9 @@ export const start = internalMutation({
 			.withIndex("by_session_and_seq", (q) => q.eq("sessionId", sessionId))
 			.take(MAX_TALK_LINES);
 		const now = Date.now();
-		const { talkMemory, recall } = await talkPreload(
-			ctx,
-			profile,
-			now,
-			sessionId
-		);
+		const { talkMemory, recall } = await talkPreload(ctx, profile, now, {
+			exclude: sessionId,
+		});
 		const setup = await talkSetup(ctx, profile._id, plus);
 		await ctx.db.patch("sessions", sessionId, {
 			state: "initiated",

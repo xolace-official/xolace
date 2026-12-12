@@ -277,7 +277,8 @@ export const replyContext = internalQuery({
 		const { now } = args;
 		return {
 			card: card ? asReplyCard(card) : null,
-			memory: (await talkPreload(ctx, profile, now)).talkMemory,
+			memory: (await talkPreload(ctx, profile, now, { reader: "telegram" }))
+				.talkMemory,
 			reach: prefs?.notifications?.reach ?? "warm",
 			recentCrisis: await telegramCrisisSince(
 				ctx,

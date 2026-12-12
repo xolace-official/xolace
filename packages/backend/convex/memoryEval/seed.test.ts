@@ -47,7 +47,10 @@ describe("memory eval switch (#1074)", () => {
 		const { profileId } = await seed(t, "r1");
 		vi.stubEnv("MEMORY_EVAL_ENABLED", "");
 		await expect(
-			t.query(internal.memoryEval.run.memoryProfileFor, { profileId })
+			t.query(internal.memoryEval.run.talkPreloadFor, {
+				now: Date.now(),
+				profileId,
+			})
 		).rejects.toThrow(/memory eval is off/);
 	});
 

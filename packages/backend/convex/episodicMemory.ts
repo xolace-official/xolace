@@ -9,13 +9,13 @@ import {
 	internalQuery,
 	type MutationCtx,
 } from "./_generated/server";
-import { keepsWordsPrivate } from "./ai/safeguard";
 import {
 	DEFAULT_IMPORTANCE,
 	isActionableFeedback,
 	type MemoryFeedback,
 	REPLY_IMPORTANCE,
 } from "./episodicImportance";
+import { isCrisisSession } from "./memory/gate";
 import {
 	EPISODIC_STATUS,
 	NO_GRANULAR_LABEL,
@@ -41,10 +41,13 @@ import {
 //   [distilledText]     compressed emotional core, when it exists
 //   [metadata line]     emotion / intensity / tags / temporal context
 //
-// Metadata-only embedding (no raw/mirror/distilled text) when:
+// Metadata-only embedding (no raw/mirror/distilled text, no "their
+// words") when:
 //   - the session is crisis-level (§6 v1 default — trajectory value
-//     without storing crisis text), or
-//   - the user turned personal memory off (§1.1b toggle).
+//     without storing crisis text),
+//   - the user turned personal memory off (§1.1b toggle), or
+//   - the session predates memory being turned back on (a fresh start).
+// Readers reach these entries only through the memory gate.
 // Burned sessions (kept === false) are never embedded at all.
 // =============================================================
 
@@ -109,14 +112,14 @@ export const getSessionForEpisodic = internalQuery({
 			)
 			.unique();
 
-		// undefined = on by default (§1.1b).
-		const personalMemoryEnabled = preferences?.personalMemoryEnabled !== false;
-		// Crisis sessions (and a talk at elevated, #599) embed metadata-only
-		// until the §6 revisit lands.
-		const isCrisis = keepsWordsPrivate(
-			session.entryType,
-			session.safeguardLevel
-		);
+		// Metadata only, without the user's words (#1075), when: personal memory
+		// is off (undefined = on, §1.1b); the session is a crisis one (and a talk
+		// at elevated, #599); or it predates memory last being turned back on,
+		// since turning it back on starts fresh.
+		const metadataOnly =
+			preferences?.personalMemoryEnabled === false ||
+			isCrisisSession(session) ||
+			session.createdAt < (preferences?.personalMemoryResumedAt ?? 0);
 
 		const metadataLine = [
 			`emotion: ${metadata.primaryEmotion}`,
@@ -125,7 +128,7 @@ export const getSessionForEpisodic = internalQuery({
 			metadata.thematicTags.length > 0
 				? `themes: ${metadata.thematicTags.join(", ")}`
 				: null,
-			metadata.userLanguageTags.length > 0
+			!metadataOnly && metadata.userLanguageTags.length > 0
 				? `their words: ${metadata.userLanguageTags.join(", ")}`
 				: null,
 			metadata.temporalContext ? `temporal: ${metadata.temporalContext}` : null,
@@ -139,7 +142,7 @@ export const getSessionForEpisodic = internalQuery({
 			granularLabel: metadata.granularLabel ?? null,
 			importance: metadata.episodicImportance ?? DEFAULT_IMPORTANCE,
 			metadataLine,
-			metadataOnly: isCrisis || !personalMemoryEnabled,
+			metadataOnly,
 			mirrorText: session.mirrorText ?? null,
 			primaryEmotion: metadata.primaryEmotion,
 			rawInput: session.rawInput ?? null,

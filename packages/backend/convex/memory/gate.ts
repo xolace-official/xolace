@@ -1,0 +1,289 @@
+import { type Infer, v } from "convex/values";
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	type ActionCtx,
+	internalQuery,
+	type QueryCtx,
+} from "../_generated/server";
+import { keepsWordsPrivate } from "../ai/safeguard";
+import { renderSemanticProfile } from "../semanticProfiles";
+import { type EpisodicSearch, searchEpisodes } from "./episodes";
+
+// =============================================================
+// THE ONE MEMORY GATE (#1075, spec #1073)
+//
+// Every reader of a user's personal memory (the memory profile, their
+// episodes, the words in their Understandings) reads through here, so the
+// promises about memory are kept in one place:
+//
+// - Personal memory off: no words at all. No memory profile, no recall, no
+//   "their words"; how sessions felt (emotion, intensity, themes) stays.
+// - Crisis sessions (and a talk at elevated, `keepsWordsPrivate`) never feed
+//   memory: recall and recited moments never return them, and wherever
+//   feelings are counted they come without words.
+// - Recall returns only episodes of the user's own live sessions, so an
+//   embedding a purge missed can't speak for a session that is gone.
+//
+// Later memory tickets add hidden and forgotten items, the do-not-record list
+// and expiry here, behind the same interface. Nothing outside `memory/`
+// touches RAG in a personal namespace or the semantic profile table for
+// reading: `memory/boundary.test.ts` holds that line.
+// =============================================================
+
+/** Who is reading memory. Recall size and what it may see follow from it. */
+export const memoryReaderValidator = v.union(
+	v.literal("mirror"),
+	v.literal("clarify"),
+	v.literal("talk"),
+	v.literal("telegram"),
+	v.literal("followUp"),
+	v.literal("ventAcknowledge"),
+	v.literal("dailyQuote"),
+	v.literal("notification"),
+	v.literal("kindling"),
+	v.literal("memoryProfileWriter"),
+	v.literal("insights")
+);
+export type MemoryReader = Infer<typeof memoryReaderValidator>;
+
+/** What the gate decided for one reader of one user. Pass it to `recall`. */
+export const memoryAccessValidator = v.object({
+	personalMemory: v.boolean(),
+	profileId: v.id("emotional_profiles"),
+	reader: memoryReaderValidator,
+});
+export type MemoryAccess = Infer<typeof memoryAccessValidator>;
+
+/** The memory a reader carries into a turn: always in context, never searched. */
+export const turnMemoryValidator = v.object({
+	access: memoryAccessValidator,
+	profile: v.union(v.string(), v.null()),
+	profileVersion: v.union(v.number(), v.null()),
+});
+export type TurnMemory = Infer<typeof turnMemoryValidator>;
+
+/** Whether a session's own words are kept out of memory (crisis rules). */
+export const isCrisisSession = (
+	session: Pick<Doc<"sessions">, "entryType" | "safeguardLevel">
+) => keepsWordsPrivate(session.entryType, session.safeguardLevel);
+
+/** The personal memory setting: on unless the user turned it off. */
+export async function personalMemoryOn(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const preferences = await ctx.db
+		.query("preferences")
+		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
+		.unique();
+	return preferences?.personalMemoryEnabled !== false;
+}
+
+/** Read for a turn, query side: the gate's decision and the memory profile. */
+export async function openMemory(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	reader: MemoryReader
+): Promise<TurnMemory> {
+	const personalMemory = await personalMemoryOn(ctx, profileId);
+	const access = { personalMemory, profileId, reader };
+	if (!personalMemory) {
+		return { access, profile: null, profileVersion: null };
+	}
+	const row = await ctx.db.get("emotional_profiles", profileId);
+	const doc = row?.currentSemanticProfileId
+		? await ctx.db.get("semantic_profiles", row.currentSemanticProfileId)
+		: null;
+	return {
+		access,
+		profile: doc ? renderSemanticProfile(doc) : null,
+		profileVersion: doc?.version ?? null,
+	};
+}
+
+/** Read for a turn, for actions: `openMemory` behind one query. */
+export const readForTurn = internalQuery({
+	args: {
+		profileId: v.id("emotional_profiles"),
+		reader: memoryReaderValidator,
+	},
+	handler: async (ctx, args) =>
+		await openMemory(ctx, args.profileId, args.reader),
+	returns: turnMemoryValidator,
+});
+
+/** An Understanding as a reader may see it, with its session's entry type. */
+export type GatedUnderstanding = Doc<"emotional_metadata"> & {
+	/** A crisis session: never recite it, count it only by how it felt. */
+	crisis: boolean;
+	entryType: string;
+};
+
+/**
+ * Understandings as a reader may see them: the user's own words
+ * (`userLanguageTags`) only with personal memory on and never from a crisis
+ * session. Everything about how the session felt stays.
+ */
+export async function gateUnderstandings(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	rows: Doc<"emotional_metadata">[]
+): Promise<GatedUnderstanding[]> {
+	const gated: GatedUnderstanding[] = [];
+	for (const row of rows) {
+		const session = await ctx.db.get("sessions", row.sessionId);
+		const crisis = session ? isCrisisSession(session) : row.riskFlag;
+		gated.push({
+			...row,
+			crisis,
+			entryType: session?.entryType ?? "open_prompt",
+			userLanguageTags:
+				access.personalMemory && !crisis ? row.userLanguageTags : [],
+		});
+	}
+	return gated;
+}
+
+/**
+ * The user's recent moments for a reader to recite, newest first: never a
+ * crisis session, and without their words when personal memory is off.
+ */
+export async function recentMoments(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	args: { limit: number; exclude?: Id<"sessions"> }
+): Promise<GatedUnderstanding[]> {
+	// Headroom for the crisis and excluded rows dropped below.
+	const rows = await ctx.db
+		.query("emotional_metadata")
+		.withIndex("by_profile_createdAt", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.order("desc")
+		.take(args.limit * 2 + 1);
+	return (
+		await gateUnderstandings(
+			ctx,
+			access,
+			rows.filter((r) => r.sessionId !== args.exclude)
+		)
+	)
+		.filter((u) => !u.crisis)
+		.slice(0, args.limit);
+}
+
+/** How much each reader recalls, and whether daily-quote replies are in reach. */
+const RECALL_POLICY: Partial<
+	Record<MemoryReader, { limit: number; replies: boolean }>
+> = {
+	insights: { limit: 8, replies: false },
+	// Replies reach the profile, not the mirror (ADR 0007).
+	memoryProfileWriter: { limit: 5, replies: true },
+};
+const DEFAULT_RECALL = { limit: 3, replies: false };
+// Extra hits fetched so screening out crisis and stale episodes leaves enough.
+const SCREEN_HEADROOM = 4;
+// ponytail: a long talk's exclusions crowd out fresh hits past 50.
+const MAX_FETCH = 50;
+const REPLY_KEY_PREFIX = "reply:";
+
+/**
+ * Read for a turn, action side: the episodes that match `query`, best first.
+ * Empty with personal memory off. Never a crisis session, a session that is
+ * gone or another user's; `currentSessionId` and `exclude` are left out.
+ * `query` is raw text or a precomputed vector; `null` means that embed failed
+ * and reports `failed`, as an outage in the search does. Best-effort: memory
+ * can never block a reader.
+ */
+export async function recall(
+	ctx: ActionCtx,
+	access: MemoryAccess,
+	args: {
+		query: string | number[] | null;
+		currentSessionId?: string;
+		exclude?: string[];
+	}
+): Promise<EpisodicSearch> {
+	if (!access.personalMemory) {
+		return { matches: [] };
+	}
+	if (args.query === null) {
+		return { failed: true, matches: [] };
+	}
+	const policy = RECALL_POLICY[access.reader] ?? DEFAULT_RECALL;
+	const skip = new Set(args.exclude);
+	if (args.currentSessionId) {
+		skip.add(args.currentSessionId);
+	}
+	try {
+		const candidates = (
+			await searchEpisodes(ctx, {
+				limit: Math.min(policy.limit + SCREEN_HEADROOM + skip.size, MAX_FETCH),
+				namespace: access.profileId,
+				query: args.query,
+				replies: policy.replies,
+			})
+		).filter((m) => !skip.has(m.key));
+		const allowed = new Set(
+			candidates.length
+				? await ctx.runQuery(internal.memory.gate.screenRecall, {
+						keys: candidates.map((m) => m.key),
+						profileId: access.profileId,
+						replies: policy.replies,
+					})
+				: []
+		);
+		const kept = candidates
+			.filter((m) => allowed.has(m.key))
+			.slice(0, policy.limit);
+		return {
+			matches: kept.map(({ key, text }) => ({ key, text })),
+			// The score of what actually reaches the reader, never of a screened hit.
+			topScore: kept.length ? Math.max(...kept.map((m) => m.score)) : undefined,
+		};
+	} catch (error) {
+		console.error("memory recall failed", error);
+		return { failed: true, matches: [] };
+	}
+}
+
+/**
+ * The recalled keys a reader may see, rechecked in one transaction: personal
+ * memory still on (it may have been turned off mid-turn), and each key a live
+ * session of this user that isn't a crisis session, or a reply where replies
+ * are in reach.
+ */
+export const screenRecall = internalQuery({
+	args: {
+		keys: v.array(v.string()),
+		profileId: v.id("emotional_profiles"),
+		replies: v.boolean(),
+	},
+	handler: async (ctx, args) => {
+		if (!(await personalMemoryOn(ctx, args.profileId))) {
+			return [];
+		}
+		const allowed: string[] = [];
+		for (const key of args.keys) {
+			if (key.startsWith(REPLY_KEY_PREFIX)) {
+				if (args.replies) {
+					allowed.push(key);
+				}
+				continue;
+			}
+			const id = ctx.db.normalizeId("sessions", key);
+			const session = id ? await ctx.db.get("sessions", id) : null;
+			if (
+				session &&
+				session.emotionalProfileId === args.profileId &&
+				session.kept !== false &&
+				!isCrisisSession(session)
+			) {
+				allowed.push(key);
+			}
+		}
+		return allowed;
+	},
+	returns: v.array(v.string()),
+});

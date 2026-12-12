@@ -21,14 +21,13 @@ import {
 	internalAction,
 	internalQuery,
 } from "../_generated/server";
-import { searchEpisodicMemory } from "../ai/helpers/episodicSearch";
 import { buildMemoryContext } from "../ai/prompts/articulator";
 import {
 	ARTICULATOR_MODEL,
 	getAnthropicClient,
 	thinkingOff,
 } from "../ai/providers/anthropic";
-import { renderSemanticProfile } from "../semanticProfiles";
+import { recall } from "../memory/gate";
 import { recallLine, renderRecall } from "../talk/memory";
 import { talkPreload } from "../talk/remember";
 import { assertMemoryEvalEnabled } from "./seed";
@@ -39,8 +38,6 @@ export const ANSWER_MODEL = ARTICULATOR_MODEL;
 export const JUDGE_MODEL = "claude-sonnet-5-5";
 const ANSWER_MAX_TOKENS = 400;
 const VERDICT_MAX_TOKENS = 300;
-/** The eval asks from outside any session, so no session is left out of recall. */
-const NO_CURRENT_SESSION = "";
 
 // --- Write ---
 
@@ -123,19 +120,6 @@ export const recallLinesFor = internalQuery({
 	returns: v.array(v.string()),
 });
 
-export const memoryProfileFor = internalQuery({
-	args: { profileId: v.id("emotional_profiles") },
-	handler: async (ctx, args) => {
-		assertMemoryEvalEnabled();
-		const profile = await ctx.db.get("emotional_profiles", args.profileId);
-		const semantic = profile?.currentSemanticProfileId
-			? await ctx.db.get("semantic_profiles", profile.currentSemanticProfileId)
-			: null;
-		return semantic ? renderSemanticProfile(semantic) : null;
-	},
-	returns: v.union(v.string(), v.null()),
-});
-
 type Read = (
 	ctx: ActionCtx,
 	profileId: Id<"emotional_profiles">,
@@ -144,27 +128,22 @@ type Read = (
 ) => Promise<string>;
 
 /**
- * What each reader of memory holds when the person says `ask`. Talk: the
- * preload rendered at talk start plus the recall their line triggers. Mirror:
- * the memory profile plus the episodes recall returns, as the articulator renders
- * them (the pattern summary and recent mirrors are not memory and stay out).
+ * What each reader of memory holds when the person says `ask`, read through
+ * the memory gate as production reads it. Talk: the preload rendered at talk
+ * start plus the recall their line triggers. Mirror: the memory profile plus
+ * the episodes recall returns, as the articulator renders them (the pattern
+ * summary and recent mirrors are not memory and stay out). The eval asks from
+ * outside any session, so no session is left out of recall.
  */
 const readers: Record<"talk" | "mirror", Read> = {
 	mirror: async (ctx, profileId, ask) => {
-		const profile = await ctx.runQuery(
-			internal.memoryEval.run.memoryProfileFor,
-			{
-				profileId,
-			}
-		);
-		const { matches } = await searchEpisodicMemory(
-			ctx,
+		const memory = await ctx.runQuery(internal.memory.gate.readForTurn, {
 			profileId,
-			NO_CURRENT_SESSION,
-			ask
-		);
+			reader: "mirror",
+		});
+		const { matches } = await recall(ctx, memory.access, { query: ask });
 		return buildMemoryContext(
-			profile,
+			memory.profile,
 			matches.map((m) => m.text),
 			false
 		).trim();
@@ -177,12 +156,11 @@ const readers: Record<"talk" | "mirror", Read> = {
 		if (!preload.recall) {
 			return preload.talkMemory;
 		}
-		const { matches } = await searchEpisodicMemory(
-			ctx,
+		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
 			profileId,
-			NO_CURRENT_SESSION,
-			ask
-		);
+			reader: "talk",
+		});
+		const { matches } = await recall(ctx, access, { query: ask });
 		const lines = await ctx.runQuery(internal.memoryEval.run.recallLinesFor, {
 			matches,
 			now,

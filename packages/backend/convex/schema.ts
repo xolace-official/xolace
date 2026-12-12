@@ -3011,6 +3011,10 @@ export default defineSchema({
 		// true). Off = new sessions embed metadata-only into episodic memory —
 		// no raw text, no mirror text. Converts disclosure into agency.
 		personalMemoryEnabled: v.optional(v.boolean()),
+		// When personal memory was last turned back on after being off (#1075).
+		// Sessions from before it are remembered as metadata only: turning
+		// memory back on starts fresh, it doesn't restore the words it purged.
+		personalMemoryResumedAt: v.optional(v.number()),
 
 		// --- Input ---
 
@@ -3463,6 +3467,11 @@ export default defineSchema({
 		// Where things have been heading recently. Fast-moving — the
 		// post-session light pass updates this most often.
 		trajectory: v.optional(v.string()),
+
+		// The last in-place write (trajectory, calibration); absent until one.
+		// Data retention reads it: a version last written before the cutoff was
+		// built only from sessions retention purges (#1075).
+		updatedAt: v.optional(v.number()),
 
 		// Monotonic version number per profile (1, 2, 3...).
 		version: v.number(),

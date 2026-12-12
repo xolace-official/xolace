@@ -67,18 +67,13 @@ vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 // One episodic memory in the namespace. Only reached by the non-first-session
 // test below: `generateMirror` short-circuits recall entirely on a cold start.
-vi.mock("../rag", () =>
-	ragMock({
-		entries: [
-			{
-				entryId: "entry_1",
-				key: "past-session-1",
-				text: "Same week, last month.",
-			},
-		],
-		results: [{ entryId: "entry_1", score: 0.42 }],
-	})
-);
+// The memory gate keeps only keys of the person's own live sessions, so that
+// test points the episode at the past session it seeds.
+const past = vi.hoisted(() => ({
+	entries: [{ entryId: "entry_1", key: "", text: "Same week, last month." }],
+	results: [{ entryId: "entry_1", score: 0.42 }],
+}));
+vi.mock("../rag", () => ragMock(past));
 vi.mock("../ai/cached", () => actionCacheMock(() => stub.cache));
 vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
@@ -245,6 +240,7 @@ describe("generateMirror", () => {
 		await user.root.run((ctx) =>
 			ctx.db.patch("emotional_profiles", user.profileId, { sessionCount: 1 })
 		);
+		past.entries[0].key = priorSession;
 
 		await run(user, sessionId);
 
@@ -259,7 +255,7 @@ describe("generateMirror", () => {
 		expect(await readMetadata(user, sessionId)).toMatchObject({
 			// Episodic recall really ran: the key is provenance for Understanding,
 			// the score is what the claim-strength router reads.
-			episodicMatchKeys: ["past-session-1"],
+			episodicMatchKeys: [priorSession],
 			episodicTopScore: 0.42,
 			intensity: 5,
 			primaryEmotion: "anxiety",

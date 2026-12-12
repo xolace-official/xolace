@@ -128,7 +128,13 @@ _Avoid_: pattern (that is the usage pattern behind pattern nudges)
 
 **personal memory**:
 The user's setting that lets Xolace keep their words between sessions. Off, Xolace
-keeps how sessions felt, but no words, memory items or memory profile.
+keeps how sessions felt, but no words, memory items or memory profile. Turning it off
+purges what was kept; turning it back on starts fresh.
+
+**memory gate**:
+The one way any part of Xolace reads a user's memory. It applies personal memory and
+the crisis rules for every reader: a crisis session's words never come back.
+_Avoid_: memory service, memory layer
 
 **forget**:
 A user asking Xolace to stop remembering something: one memory item, or everything about
