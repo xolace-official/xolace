@@ -1241,8 +1241,9 @@ async function keepItem(
 		...(said.moment && day ? { moment: said.moment, seenOn: [day] } : {}),
 	});
 	if (previous) {
-		// Its check-in stays: the sweep skips a version no longer newest, and
-		// it is back in reach if the newer one's session is purged.
+		// Its check-in stays until it falls due: the sweep sends nothing for a
+		// version no longer newest and plans it no next; one given back when
+		// the newer one's session is purged is planned again (`restoreNewest`).
 		await ctx.db.patch("memory_items", previous._id, { latest: false });
 		await deleteItemEntries(ctx, profileId, [previous._id]);
 	}
@@ -1831,6 +1832,22 @@ async function restoreNewest(
 		}
 		const newest = versions.reduce((a, b) => (b.version > a.version ? b : a));
 		await ctx.db.patch("memory_items", newest._id, { latest: true });
+		// Its event has its day again: the sweep planned none while a newer
+		// version stood in front of it.
+		if (newest.event) {
+			const now = Date.now();
+			await planCheckIn(
+				ctx,
+				{
+					emotionalProfileId: profileId,
+					event: newest.event,
+					id: newest._id,
+					type: newest.type,
+				},
+				await toldOnOf(ctx, profileId, now),
+				now
+			);
+		}
 		// A forgotten chain stays out of the lane until it is undone (#1080).
 		if (newest.status !== "declined" && newest.forgetId === undefined) {
 			// As extraction put it there: a tool under its label, with when to use it.

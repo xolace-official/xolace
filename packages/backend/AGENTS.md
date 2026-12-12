@@ -186,7 +186,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `event_check_ins` row for 09:00 their time on the day; the `send event check-ins` cron
   reads it through the gate's `eventCheckIn` reader and hands what is in reach to the
   outreach router as an `event_check_in` (lock-screen-safe words, `moment:
-  memory_item`), then plans a yearly event's next. A queued one stands down as
+  memory_item`), then plans a yearly event's next while it is the newest version (one
+  given back by a purge is planned again in `restoreNewest`). A queued one stands down as
   `memory_gone` once its item leaves reach, and as `moment_passed` once its day is over
   (`moment.until`, checked before every try: a quiet-window deferral or a retry past it
   sends nothing; rows queued before #1094 have no `until`). The intent follows the
