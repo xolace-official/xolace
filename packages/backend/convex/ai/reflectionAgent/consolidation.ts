@@ -117,6 +117,14 @@ async function captureConsolidationFailed(
 export const runConsolidation = internalAction({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args): Promise<boolean> => {
+		// Personal memory off: no memory profile pass at all (#1075).
+		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			profileId: args.emotionalProfileId,
+			reader: "memoryProfileWriter",
+		});
+		if (!access.personalMemory) {
+			return false;
+		}
 		const anthropic = getAnthropicClient();
 		// Free users and personal memory off: no insight compute at all (#525).
 		const insights: boolean = await ctx.runQuery(

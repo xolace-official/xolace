@@ -13,6 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalMutation, type QueryCtx } from "../_generated/server";
 import type { Domain } from "../lib/understandingVocab";
 import { domainValidator } from "../lib/validators";
+import { personalMemoryOn } from "../memory/gate";
 import { domainsOf } from "./insightEvidence";
 import {
 	type CitableSession,
@@ -44,11 +45,7 @@ const rowsOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 
 /** Insights are model memory: hidden and unwritable while personal memory is off, even mid-run. */
 async function memoryOff(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
-	const prefs = await ctx.db
-		.query("preferences")
-		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
-		.unique();
-	return prefs?.personalMemoryEnabled === false;
+	return !(await personalMemoryOn(ctx, profileId));
 }
 
 async function citable(

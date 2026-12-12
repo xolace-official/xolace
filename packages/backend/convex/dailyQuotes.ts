@@ -124,7 +124,11 @@ export const getToday = query({
 			// premium AND inside the same session window generation needs (#313).
 			// Not the inverse of `sessionLocked` — that predicate is false for a
 			// premium user and for a free user with no history alike.
-			replyReaches: isPremium && recentCompletedSession !== null,
+			// Personal memory off keeps no reply between days (#1075).
+			replyReaches:
+				isPremium &&
+				recentCompletedSession !== null &&
+				preferences?.personalMemoryEnabled !== false,
 			// Whether a reply also becomes episodic memory for the semantic profile
 			// (ADR 0007). Free and premium alike — this one is not a feature you
 			// receive, it is the memory toggle. The composer's confirmation copy

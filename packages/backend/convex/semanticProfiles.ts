@@ -1,14 +1,16 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import {
-	internalMutation,
-	internalQuery,
-	type MutationCtx,
-} from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import { personalMemoryOn } from "./memory/gate";
 
 // =============================================================
 // SEMANTIC PROFILES — the AI-written narrative of who this person
-// is emotionally (Cognition Layer §1.2).
+// is emotionally (Cognition Layer §1.2), the memory profile.
+//
+// Readers never read this table themselves: they go through the
+// memory gate (memory/gate.ts). Every write below is refused while
+// personal memory is off, so no profile is built from a user who
+// turned it off, even by a pass that was already running.
 //
 // Append-only versions; emotional_profiles.currentSemanticProfileId
 // points at the live one. Written ONLY by the Reflection Agent
@@ -31,24 +33,6 @@ export function renderSemanticProfile(
 	return sections.length > 0 ? sections.join("\n") : null;
 }
 
-/** The current semantic profile version for a user, or null. */
-export const getCurrent = internalQuery({
-	args: { emotionalProfileId: v.id("emotional_profiles") },
-	handler: async (ctx, args) => {
-		const profile = await ctx.db.get(
-			"emotional_profiles",
-			args.emotionalProfileId
-		);
-		if (!profile?.currentSemanticProfileId) {
-			return null;
-		}
-		return await ctx.db.get(
-			"semantic_profiles",
-			profile.currentSemanticProfileId
-		);
-	},
-});
-
 /**
  * Append a new profile version and move the pointer. The sole
  * sanctioned write path — the Reflection Agent's passes call this.
@@ -67,6 +51,17 @@ export const createVersion = internalMutation({
 	handler: async (ctx, args): Promise<Id<"semantic_profiles"> | null> =>
 		await createVersionInternal(ctx, args),
 });
+
+/** No profile write mid-wipe, or while personal memory is off. */
+async function writeRefused(
+	ctx: MutationCtx,
+	profile: Doc<"emotional_profiles">
+): Promise<boolean> {
+	return (
+		profile.dataWipeInProgress === true ||
+		!(await personalMemoryOn(ctx, profile._id))
+	);
+}
 
 /**
  * Shared version-append logic — reused by createVersion (the sanctioned
@@ -93,8 +88,8 @@ async function createVersionInternal(
 	}
 
 	// Privacy guard: a mid-wipe consolidation must not re-materialize derived
-	// PII after the wipe swept the rows. No-op while a wipe is in progress.
-	if (profile.dataWipeInProgress === true) {
+	// PII after the wipe swept the rows, nor a pass write once memory is off.
+	if (await writeRefused(ctx, profile)) {
 		return null;
 	}
 
@@ -144,7 +139,7 @@ export const updateTrajectory = internalMutation({
 		if (!profile) {
 			throw new Error("Profile not found");
 		}
-		if (profile.dataWipeInProgress === true) {
+		if (await writeRefused(ctx, profile)) {
 			return null;
 		}
 
@@ -159,6 +154,7 @@ export const updateTrajectory = internalMutation({
 
 		await ctx.db.patch("semantic_profiles", profile.currentSemanticProfileId, {
 			trajectory: args.trajectory,
+			updatedAt: Date.now(),
 		});
 		await ctx.db.patch("emotional_profiles", args.emotionalProfileId, {
 			updatedAt: Date.now(),
@@ -194,7 +190,7 @@ export async function writeCalibrationInternal(
 	if (!profile) {
 		throw new Error("Profile not found");
 	}
-	if (profile.dataWipeInProgress === true) {
+	if (await writeRefused(ctx, profile)) {
 		return null;
 	}
 
@@ -209,6 +205,7 @@ export async function writeCalibrationInternal(
 
 	await ctx.db.patch("semantic_profiles", profile.currentSemanticProfileId, {
 		calibration: args.calibration,
+		updatedAt: Date.now(),
 	});
 	await ctx.db.patch("emotional_profiles", args.emotionalProfileId, {
 		updatedAt: Date.now(),

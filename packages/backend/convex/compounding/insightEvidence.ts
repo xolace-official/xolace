@@ -23,6 +23,7 @@ import {
 	type ThematicTag,
 } from "../lib/understandingVocab";
 import { domainValidator, postSessionMoodValidator } from "../lib/validators";
+import { personalMemoryOn } from "../memory/gate";
 import type { FactSession } from "./insightFacts";
 import { loadReadings } from "./readings";
 import { computeSteadiness, UNLOCK_DAYS } from "./steadiness";
@@ -90,13 +91,7 @@ export const insightsEnabled = internalQuery({
 		if (!profile || profile.dataWipeInProgress === true) {
 			return false;
 		}
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", emotionalProfileId)
-			)
-			.unique();
-		if (prefs?.personalMemoryEnabled === false) {
+		if (!(await personalMemoryOn(ctx, emotionalProfileId))) {
 			return false;
 		}
 		return await hasPremium(ctx, profile);

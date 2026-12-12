@@ -18,6 +18,7 @@ import {
 	prunePushDeviceHistory,
 	pushNotifications,
 } from "./lib/pushNotifications";
+import { gateUnderstandings, openMemory } from "./memory/gate";
 import { openEscalationCard } from "./outreach/router";
 import type { OutreachIntent } from "./outreach/validators";
 import { streakState } from "./streaks/state";
@@ -450,14 +451,24 @@ export const loadGenerationContext = internalQuery({
 			.take(1);
 		const lastSession = recentSessions[0] ?? null;
 
-		// Most recent emotional metadata for userLanguageTags
-		const recentMetadata = await ctx.db
-			.query("emotional_metadata")
-			.withIndex("by_profile_theme", (q) =>
-				q.eq("emotionalProfileId", args.emotionalProfileId)
-			)
-			.order("desc")
-			.take(3);
+		// Most recent emotional metadata for userLanguageTags, through the memory
+		// gate: none with personal memory off, never a crisis session's.
+		const { access } = await openMemory(
+			ctx,
+			args.emotionalProfileId,
+			"notification"
+		);
+		const recentMetadata = await gateUnderstandings(
+			ctx,
+			access,
+			await ctx.db
+				.query("emotional_metadata")
+				.withIndex("by_profile_theme", (q) =>
+					q.eq("emotionalProfileId", args.emotionalProfileId)
+				)
+				.order("desc")
+				.take(3)
+		);
 
 		// Recent outreach copy, to avoid template repetition. Read from the
 		// layer (#764): it holds every channel's, deferred ones included.

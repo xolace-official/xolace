@@ -17,7 +17,6 @@ import { requireAuth } from "./lib/auth";
 import { resolveVoiceId, VENT_DEFAULT_VOICE_ID } from "./lib/elevenLabsVoices";
 import { hasPremium } from "./lib/premium";
 import { startOfTodayUTC } from "./lib/timeOfDay";
-import { renderSemanticProfile } from "./semanticProfiles";
 import { recordActivity } from "./streaks/activityLog";
 
 const CRISIS_FALLBACK = "you don't have to carry this alone";
@@ -195,11 +194,12 @@ async function runVentPipeline(
 	// --- Step 1: Scribe v2 STT, run alongside the (read-only) semantic profile
 	// and resolved-voice fetches — both depend only on emotionalProfileId, not
 	// the transcript, so their cost is fully hidden behind the STT round-trip.
-	const [transcriptResult, semanticProfileDoc, voiceSlug] = await Promise.all([
+	const [transcriptResult, memory, voiceSlug] = await Promise.all([
 		transcribeAudio(apiKey, audioBytes),
 		emotionalProfileId
-			? ctx.runQuery(internal.semanticProfiles.getCurrent, {
-					emotionalProfileId,
+			? ctx.runQuery(internal.memory.gate.readForTurn, {
+					profileId: emotionalProfileId,
+					reader: "ventAcknowledge",
 				})
 			: Promise.resolve(null),
 		emotionalProfileId
@@ -221,9 +221,8 @@ async function runVentPipeline(
 
 	console.log("[vent] Transcript length:", transcript.length, "(not stored)");
 
-	const semanticProfile = semanticProfileDoc
-		? renderSemanticProfile(semanticProfileDoc)
-		: null;
+	// Through the memory gate: null with personal memory off.
+	const semanticProfile = memory?.profile ?? null;
 
 	// --- Step 2: Crisis check (keyword pre-filter → moderation confirm) ---
 	const lower = transcript.toLowerCase();

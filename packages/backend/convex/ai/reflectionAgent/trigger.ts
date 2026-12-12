@@ -47,6 +47,14 @@ export const onSessionComplete = internalAction({
 	},
 	handler: async (ctx, args) => {
 		const key = args.emotionalProfileId;
+		// Personal memory off: no memory profile is written at all (#1075).
+		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			profileId: args.emotionalProfileId,
+			reader: "memoryProfileWriter",
+		});
+		if (!access.personalMemory) {
+			return;
+		}
 
 		// ── Light pass: refresh the trajectory line ──────────────────
 		try {

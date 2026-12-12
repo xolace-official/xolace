@@ -1,7 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
-import { renderSemanticProfile } from "../semanticProfiles";
 import {
 	type NotificationTemplateType,
 	pickFallbackTemplate,
@@ -109,13 +108,13 @@ export const generate = internalAction({
 		// trajectory) when it exists; the statistical tags below fold in beneath
 		// it as a recency signal. Null pre-v1 (Reflection Agent writes v1 at 5
 		// sessions / 7 active days) — same split as quotesDistiller.ts / context.ts.
-		const semanticProfileDoc = await ctx.runQuery(
-			internal.semanticProfiles.getCurrent,
-			{ emotionalProfileId: args.emotionalProfileId }
-		);
-		const renderedProfile = semanticProfileDoc
-			? renderSemanticProfile(semanticProfileDoc)
-			: null;
+		// Through the memory gate: null with personal memory off.
+		const renderedProfile = (
+			await ctx.runQuery(internal.memory.gate.readForTurn, {
+				profileId: args.emotionalProfileId,
+				reader: "notification",
+			})
+		).profile;
 
 		const notificationCtx = {
 			currentStreak: profile.currentStreak,

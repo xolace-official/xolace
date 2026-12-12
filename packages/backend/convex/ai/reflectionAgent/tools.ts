@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
-import { rag } from "../../rag";
+import { recall } from "../../memory/gate";
 import { REFLECTION_CONSOLIDATION_VERSION } from "../providers/anthropic";
 import { dispatchInsightTool } from "./insightTools";
 
@@ -154,22 +154,16 @@ export async function dispatchTool(
 			if (!query.trim()) {
 				return JSON.stringify({ matches: [] });
 			}
-			try {
-				const { entries } = await rag.search(ctx, {
-					limit: 5,
-					namespace: emotionalProfileId,
-					query,
-				});
-				return JSON.stringify({
-					matches: entries.map((e) => ({
-						sessionId: e.key ?? null,
-						text: e.text,
-					})),
-				});
-			} catch {
-				// No namespace yet or embedding outage — memory can never block.
-				return JSON.stringify({ matches: [] });
-			}
+			// Through the memory gate: replies in reach, never a crisis session.
+			// An outage finds nothing — memory can never block.
+			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+				profileId: emotionalProfileId,
+				reader: "memoryProfileWriter",
+			});
+			const { matches } = await recall(ctx, access, { query });
+			return JSON.stringify({
+				matches: matches.map((m) => ({ sessionId: m.key, text: m.text })),
+			});
 		}
 
 		case WRITE_TOOL: {
