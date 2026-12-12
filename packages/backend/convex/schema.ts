@@ -62,6 +62,7 @@ import {
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./memory/itemValidators";
+import { profileLineValidator } from "./memory/profileValidators";
 import { creditedAnswerValidator } from "./memory/toolOutcomes";
 import {
 	channelErrorKindValidator,
@@ -2549,6 +2550,37 @@ export default defineSchema({
 		.index("by_sessionId", ["sessionId"])
 		.index("by_itemId", ["itemId"]),
 
+	// Users whose memory profile waits to be rebuilt (#1083): a row is queued
+	// when memory items change, and a cron claims the queue, so a user's
+	// changes close together make one build off the critical path.
+	memory_profile_queue: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		queuedAt: v.number(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_queuedAt", ["queuedAt"]),
+
+	// The memory profile built from memory items (#1083, spec #1073): one row
+	// per user, read only through the memory gate (`openMemory`). Each line
+	// cites the memory items it rests on and is shown only while all of them
+	// are in reach; a purge drops the lines citing what it deleted. Replaces
+	// `semantic_profiles` for readers once a user has one; that table stays
+	// readable meanwhile (store-gap). Written by memory/profile.ts; deleted by
+	// turning memory off, the data wipe and account deletion.
+	memory_profiles: defineTable({
+		// How to talk to them: the tone loop's calibration, carried over from
+		// the semantic profile. Statistical, never their words.
+		calibration: v.optional(v.string()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		lines: v.array(profileLineValidator),
+		// When the lines were last written.
+		updatedAt: v.number(),
+		// Monotonic per user, for attribution (`TurnMemory.profileVersion`).
+		version: v.number(),
+		// "{writer}-v{N}-{model}", as semantic_profiles.writerVersion.
+		writerVersion: v.string(),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+
 	// What a user chose on a monthly event's prompt (redesign "Coming back",
 	// B2). No row = still waiting. One row per (profile, event), written once:
 	// "read" can only become "written"; "passed" is final, so the prompt never
@@ -4131,6 +4163,21 @@ export default defineSchema({
 			"emotionalProfileId",
 			"kindlingSettingUpAt",
 		]),
+
+	// Emotional signatures as insights (#1083): how a user's feelings tend to
+	// behave, written by the consolidation pass for Xolace Plus only, each
+	// citing the sessions it rests on (two at least). A reader sees one only
+	// while every cited session is still in reach; it goes with any of them
+	// (lib/sessionCascade.ts), with memory off, the data wipe and account
+	// deletion. Read only through the memory gate.
+	signature_insights: defineTable({
+		citedSessionIds: v.array(v.id("sessions")),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The consolidation run that wrote it; a run's end clears older runs'.
+		runAt: v.number(),
+		text: v.string(),
+		writtenAt: v.number(),
+	}).index("by_emotionalProfileId_and_runAt", ["emotionalProfileId", "runAt"]),
 
 	// What a profile spent sparks on (#698), one row per purchase. Written only
 	// through convex/achievements/sparks.ts, in the transaction that lowers

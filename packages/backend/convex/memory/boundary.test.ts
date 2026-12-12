@@ -10,8 +10,10 @@ import { describe, expect, it } from "vitest";
  */
 const WAYS_IN: Record<string, RegExp> = {
 	"a memory item read": /\.(get|query)\(\s*["']memory_items["']/,
+	"a memory profile line read":
+		/\.(get|query)\(\s*["'](memory_profiles|signature_insights)["']/,
 	"a memory profile read": /\.(get|query)\(\s*["']semantic_profiles["']/,
-	"a memory profile render": /\brenderSemanticProfile\(/,
+	"a memory profile render": /\b(renderSemanticProfile|renderMemoryProfile)\(/,
 	"a RAG search": /\brag\.search\(/,
 	"an episode search": /\bsearchEpisodes\(/,
 };
@@ -25,6 +27,9 @@ const ALLOWED: Record<string, string> = {
 	"memory/episodes.ts": "the gate's episode search",
 	"memory/gate.ts": "the gate",
 	"memory/items.ts": "memory items' writer and purges (#1078)",
+	"memory/profile.ts": "the memory profile's builder (#1083)",
+	"memory/profileRender.ts": "renders what the gate let through (#1083)",
+	"memory/profileStore.ts": "the memory profile's store and purges (#1083)",
 	"memory/purge.ts": "purges what memory kept",
 	"memory/tools.ts": "purges outcome events with their session (#1079)",
 	"reflectionsRag.ts": "searches the shared reflection pool, not a person",

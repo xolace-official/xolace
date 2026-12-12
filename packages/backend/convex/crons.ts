@@ -122,6 +122,15 @@ crons.interval(
 	{}
 );
 
+// Memory profiles waiting on changed memory items are built in batches
+// (#1083): changes close together make one build, off the critical path.
+crons.interval(
+	"build memory profiles",
+	isProd ? { minutes: 10 } : { hours: 1 },
+	internal.memory.profile.claimBuilds,
+	{}
+);
+
 // Check for gentle return notifications
 crons.interval(
 	"check gentle return notifications",

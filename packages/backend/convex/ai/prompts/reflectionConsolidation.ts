@@ -81,4 +81,7 @@ What NOT to write:
 - Do NOT mention intensity or any other internal number; they never see those. Do NOT name trauma, abuse, neglect or addiction, and do NOT use clinical words.
 - Do NOT quote or cite anything that is not in the evidence.
 - Do NOT overstate. "Every", "always" and "never" only when the evidence has no exception.
-- Do NOT pad: no closing sentence that restates the first or explains why it matters, no summary of what you just said. Stop once it lands.`;
+- Do NOT pad: no closing sentence that restates the first or explains why it matters, no summary of what you just said. Stop once it lands.
+
+## Emotional signatures (before the profile write)
+A signature is how their feelings tend to move, seen across their sessions: what a hard stretch tends to turn into, what tends to come before relief. Xolace carries it into every conversation with them. Write one with write_signature only when the sessions you were given show it more than once; cite each of them. About them, in the third person, one or two plain sentences, same rules as an insight: no diagnosis, no clinical words, no advice, no counts or dates. None is a correct outcome.`;

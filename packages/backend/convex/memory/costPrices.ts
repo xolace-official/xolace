@@ -32,6 +32,9 @@ import { type Infer, v } from "convex/values";
  *   those that sound like a correction (`CORRECTION_CUES`), so most free vents
  *   make no call. A Talk makes none. Embedding a corrected item is
  *   `memory_items`.
+ * - `memory_profile_lines`: building the memory profile from memory items
+ *   (#1083), one quick call per user per batch of changes to their items,
+ *   off the critical path.
  * Later memory tickets add theirs (backfill) here.
  */
 export const memoryCostFeatureValidator = v.union(
@@ -39,7 +42,8 @@ export const memoryCostFeatureValidator = v.union(
 	v.literal("recall"),
 	v.literal("memory_profile"),
 	v.literal("memory_items"),
-	v.literal("memory_corrections")
+	v.literal("memory_corrections"),
+	v.literal("memory_profile_lines")
 );
 export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 
