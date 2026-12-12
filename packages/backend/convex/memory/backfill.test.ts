@@ -534,7 +534,7 @@ describe("the full history, for users named", () => {
 });
 
 describe("a long Talk", () => {
-	it("is read to its end, its last parts by the live queue", async () => {
+	it("is read to its end, its last parts by the live queue, all as the backfill's cost", async () => {
 		const parts = 12;
 		const lines = Array.from(
 			{ length: parts },
@@ -557,6 +557,8 @@ describe("a long Talk", () => {
 
 		expect(model.extractions).toHaveLength(parts);
 		expect(model.extractions.at(-1)).toContain(`Part ${parts}.`);
+		// Its parts read by the live queue are the backfill's cost too (review).
+		expect(await ledgerFeatures()).toEqual(["backfill"]);
 		const run = await status(backfillId);
 		expect(run).toMatchObject({ sessionsDone: 1, state: "done" });
 		// Its parts beyond the first are estimated as calls of their own, a

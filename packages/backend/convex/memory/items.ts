@@ -179,8 +179,12 @@ async function stillTeaches(
  * read its new turns).
  */
 export const enqueueExtraction = internalMutation({
-	args: { sessionId: v.id("sessions") },
-	handler: async (ctx, { sessionId }) => {
+	args: {
+		/** Queued by the memory backfill (#1086): its reading is that cost. */
+		backfill: v.optional(v.boolean()),
+		sessionId: v.id("sessions"),
+	},
+	handler: async (ctx, { backfill, sessionId }) => {
 		const session = await ctx.db.get("sessions", sessionId);
 		if (!(session && teaches(session))) {
 			return null;
@@ -194,12 +198,18 @@ export const enqueueExtraction = internalMutation({
 			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
 			.first();
 		if (waiting) {
+			if (waiting.backfill && !backfill) {
+				await ctx.db.patch("memory_item_queue", waiting._id, {
+					backfill: undefined,
+				});
+			}
 			return null;
 		}
 		if (session.entryType !== "talk" && (await extractionOf(ctx, sessionId))) {
 			return null;
 		}
 		await ctx.db.insert("memory_item_queue", {
+			...(backfill ? { backfill } : {}),
 			emotionalProfileId: profileId,
 			sessionId,
 		});
@@ -218,6 +228,7 @@ const queued = defineBatchWorkerValidators({
 	batch: {
 		rows: v.array(
 			v.object({
+				backfill: v.optional(v.boolean()),
 				emotionalProfileId: v.id("emotional_profiles"),
 				id: v.id("memory_item_queue"),
 				sessionId: v.id("sessions"),
@@ -238,6 +249,7 @@ export const extractionWork = internalQuery({
 		return {
 			batch: {
 				rows: rows.map((r) => ({
+					...(r.backfill ? { backfill: true } : {}),
 					emotionalProfileId: r.emotionalProfileId,
 					id: r._id,
 					sessionId: r.sessionId,
@@ -257,24 +269,44 @@ export const extractionWork = internalQuery({
 export const claimExtractions = internalMutation({
 	args: queued.vMutationArgs,
 	handler: async (ctx, { rows }) => {
-		const byUser = new Map<Id<"emotional_profiles">, Id<"sessions">[]>();
+		// Per user, and the backfill's sessions apart: theirs are its cost.
+		const byUser = new Map<
+			string,
+			{
+				backfill: boolean;
+				profileId: Id<"emotional_profiles">;
+				sessionIds: Id<"sessions">[];
+			}
+		>();
 		for (const row of rows) {
-			if (!(await ctx.db.get("memory_item_queue", row.id))) {
+			// The row as it is now: a live finish may have cleared `backfill`.
+			const queuedRow = await ctx.db.get("memory_item_queue", row.id);
+			if (!queuedRow) {
 				continue;
 			}
 			await ctx.db.delete("memory_item_queue", row.id);
-			const sessions = byUser.get(row.emotionalProfileId) ?? [];
-			if (!sessions.includes(row.sessionId)) {
-				sessions.push(row.sessionId);
+			const backfill = queuedRow.backfill === true;
+			const key = `${row.emotionalProfileId}|${backfill}`;
+			const group = byUser.get(key) ?? {
+				backfill,
+				profileId: row.emotionalProfileId,
+				sessionIds: [],
+			};
+			if (!group.sessionIds.includes(row.sessionId)) {
+				group.sessionIds.push(row.sessionId);
 			}
-			byUser.set(row.emotionalProfileId, sessions);
+			byUser.set(key, group);
 		}
-		for (const [profileId, sessionIds] of byUser) {
+		for (const { backfill, profileId, sessionIds } of byUser.values()) {
 			for (let i = 0; i < sessionIds.length; i += SESSIONS_PER_CALL) {
 				await memoryPool.enqueueAction(
 					ctx,
 					internal.memory.items.extractForUser,
-					{ profileId, sessionIds: sessionIds.slice(i, i + SESSIONS_PER_CALL) }
+					{
+						...(backfill ? { backfill } : {}),
+						profileId,
+						sessionIds: sessionIds.slice(i, i + SESSIONS_PER_CALL),
+					}
 				);
 			}
 		}
@@ -526,14 +558,19 @@ export const extractionInput = internalQuery({
  */
 export const extractForUser = internalAction({
 	args: {
+		/** Sessions the memory backfill queued (#1086): read as its cost. */
+		backfill: v.optional(v.boolean()),
 		profileId: v.id("emotional_profiles"),
 		sessionIds: v.array(v.id("sessions")),
 	},
-	handler: async (ctx, { profileId, sessionIds }) => {
-		const more = await extractSessions(ctx, profileId, sessionIds);
+	handler: async (ctx, { backfill, profileId, sessionIds }) => {
+		const more = await extractSessions(ctx, profileId, sessionIds, {
+			backfill,
+		});
 		// A long Talk's next part: queued only now its last part is marked.
 		for (const sessionId of more) {
 			await ctx.runMutation(internal.memory.items.enqueueExtraction, {
+				...(backfill ? { backfill } : {}),
 				sessionId,
 			});
 		}

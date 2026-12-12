@@ -707,6 +707,7 @@ export const step = internalAction({
 			}
 			for (const sessionId of more) {
 				await ctx.runMutation(internal.memory.items.enqueueExtraction, {
+					backfill: true,
 					sessionId,
 				});
 			}

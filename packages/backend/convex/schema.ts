@@ -2615,6 +2615,9 @@ export default defineSchema({
 	// Sessions waiting for memory item extraction (#1078), one row each,
 	// claimed per user by the memory Batch Worker (memory/items.ts).
 	memory_item_queue: defineTable({
+		// Queued by the memory backfill (#1086): read as its cost. A live
+		// finish of the same session clears it.
+		backfill: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		sessionId: v.id("sessions"),
 	})
