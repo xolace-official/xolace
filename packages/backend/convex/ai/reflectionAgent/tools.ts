@@ -64,7 +64,7 @@ export const REFLECTION_TOOLS: Anthropic.Tool[] = [
 	},
 	{
 		description:
-			"The current narrative profile you are refining, rendered whole, with its version number. Read this before writing so you build on it rather than discard it.",
+			"The current narrative profile you are refining, rendered whole, with its version number. Read this before writing so you build on it rather than discard it. `corrected` lists facts the person has since set right: where the profile says otherwise, write what is true now and drop the old claim.",
 		input_schema: { properties: {}, type: "object" },
 		name: "read_semantic_profile",
 	},

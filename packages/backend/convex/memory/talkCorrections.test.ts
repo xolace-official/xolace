@@ -295,4 +295,31 @@ describe("a correction said in a Talk", () => {
 
 		expect(await texts()).toEqual([DAD]);
 	});
+
+	it("keeps a Talk's correction when a vent in the same batch names the same item first", async () => {
+		await kept(DAD, "my dad shouted at me at Christmas");
+		const vent = await seedSession(user.root, user.profileId, {
+			mirrorText: "That sounds like a lot.",
+			rawInput: `Vent: ${SAID}`,
+			state: "completed",
+		});
+		await seedMetadata(user.root, vent, user.profileId);
+		const talk = await talked([SAID]);
+		replyWith([
+			{ ...CORRECTING, session: 1 },
+			{ ...CORRECTING, session: 2 },
+		]);
+
+		await user.root.mutation(internal.memory.items.enqueueExtraction, {
+			sessionId: vent,
+		});
+		await extract(talk);
+
+		const asked = model.calls[0]?.user ?? "";
+		// The vent is session 1: its correction comes first, and is not kept.
+		expect(asked.indexOf("Vent:")).toBeLessThan(asked.indexOf("Session 2"));
+		expect(await texts()).toEqual([BROTHER]);
+		const now = (await items()).find((i) => i.text === BROTHER);
+		expect(now?.sessionId).toBe(talk);
+	});
 });

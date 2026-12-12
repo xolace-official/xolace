@@ -3,6 +3,7 @@
  */
 
 import {
+	correctedLine,
 	FAINT_LINK,
 	type RecalledEpisode,
 	toldLine,
@@ -254,12 +255,12 @@ ${
 
 /** One recalled episode as the prompt's numbered moment, marked as a faint link when recall flagged it weak. */
 function episodeBlock(episode: RecalledEpisode, i: number): string {
-	const { text, weak, item } =
+	const { text, weak, item, corrected } =
 		typeof episode === "string"
-			? { item: undefined, text: episode, weak: false }
+			? { corrected: undefined, item: undefined, text: episode, weak: false }
 			: episode;
-	const told = toldLine(item);
-	return `-- moment ${i + 1}${weak ? ` ${FAINT_LINK}` : ""} -- \n${text}${told ? `\n${told}` : ""}`;
+	const notes = [toldLine(item), correctedLine(corrected)].filter(Boolean);
+	return `-- moment ${i + 1}${weak ? ` ${FAINT_LINK}` : ""} -- \n${text}${notes.map((n) => `\n${n}`).join("")}`;
 }
 
 /**

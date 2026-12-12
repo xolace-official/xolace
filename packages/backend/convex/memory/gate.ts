@@ -10,6 +10,7 @@ import {
 import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { renderSemanticProfile } from "../semanticProfiles";
+import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
 import type { MemoryCostFeature } from "./costPrices";
 import {
@@ -100,6 +101,12 @@ export type MemoryAccess = Infer<typeof memoryAccessValidator>;
 /** The memory a reader carries into a turn: always in context, never searched. */
 export const turnMemoryValidator = v.object({
 	access: memoryAccessValidator,
+	/**
+	 * Facts the person set right (#1082), newest first: already in `profile`,
+	 * here alone for the memory profile writer to fold in.
+	 */
+	corrected: v.optional(v.array(v.string())),
+	/** The memory profile, with what they set right after it (`withCorrected`). */
 	profile: v.union(v.string(), v.null()),
 	profileVersion: v.union(v.number(), v.null()),
 });
@@ -208,11 +215,55 @@ export async function openMemory(
 	// what the purge took out: turning memory off drops the pointer, so only a
 	// revert could reach one, and the gate still refuses it.
 	const doc = current && current.createdAt >= access.since ? current : null;
+	const corrected = await correctedFacts(ctx, access);
 	return {
 		access,
-		profile: doc ? renderSemanticProfile(doc) : null,
+		corrected,
+		profile: withCorrected(doc ? renderSemanticProfile(doc) : null, corrected),
 		profileVersion: doc?.version ?? null,
 	};
+}
+
+/** How many facts they set right every reader carries, newest first. */
+const CORRECTED_FACTS = 8;
+
+/**
+ * Whether a kept item says what is true now in place of an older version of
+ * it (#1082): a later version, they told it themselves, and a fact, a person
+ * or a preference, never a feeling. An inferred change steers; it is never
+ * voiced as what they said.
+ */
+const setsRight = (
+	item: Pick<Doc<"memory_items">, "text" | "type" | "version"> & {
+		told: boolean;
+	}
+) => item.version > 1 && item.told && isCorrectable(item);
+
+/**
+ * The facts a reader may see that replaced an older claim, newest first:
+ * every reader carries them, so a memory profile or a past moment written
+ * before the correction can't speak over it.
+ */
+async function correctedFacts(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<string[]> {
+	return (await rememberedItems(ctx, access))
+		.filter(setsRight)
+		.slice(0, CORRECTED_FACTS)
+		.map((i) => i.text);
+}
+
+/** The memory profile with what they set right after it, or that alone. */
+export function withCorrected(
+	profile: string | null,
+	corrected: string[]
+): string | null {
+	if (!corrected.length) {
+		return profile;
+	}
+	const block = `What they have set right since, true now (where anything else here or in a past moment says otherwise, this wins):\n${corrected.map((c) => `- ${c}`).join("\n")}`;
+	return profile ? `${profile}\n\n${block}` : block;
 }
 
 /** Read for a turn, for actions: `openMemory` behind one query. */
@@ -652,12 +703,13 @@ export async function recall(
 			? pickVaried(screened, policy.limit, (a, b) => a.bm25 > b.bm25)
 			: screened.slice(0, policy.limit);
 		return {
-			matches: kept.map(({ item, key, text, score }) => ({
+			matches: kept.map(({ corrected, item, key, text, score }) => ({
 				key,
 				score,
 				text,
 				weak: isWeak(score),
 				...(item ? { item } : {}),
+				...(corrected ? { corrected } : {}),
 			})),
 			score: kept.length ? Math.max(...kept.map((m) => m.score)) : undefined,
 			// The similarity of what actually reaches the reader, never of a
@@ -876,6 +928,8 @@ export const screenItems = internalQuery({
 
 /** A recalled episode a reader may see, with what variety tells it apart by. */
 const episodeTraitsValidator = v.object({
+	/** What they set right since about what this episode taught (#1082). */
+	corrected: v.optional(v.array(v.string())),
 	createdAt: v.optional(v.number()),
 	key: v.string(),
 	primaryEmotion: v.optional(v.string()),
@@ -900,12 +954,14 @@ async function screenEpisodes(
 		replies: boolean;
 		withWords?: string[];
 	}
-): Promise<(EpisodeTraits & { text?: string })[]> {
+): Promise<(EpisodeTraits & { corrected?: string[]; text?: string })[]> {
 	const setting = await memorySetting(ctx, args.profileId);
 	if (!setting.personalMemory) {
 		return [];
 	}
-	const allowed: (EpisodeTraits & { text?: string })[] = [];
+	const allowed: (EpisodeTraits & { corrected?: string[]; text?: string })[] =
+		[];
+	const access = { ...setting, profileId: args.profileId };
 	const withWords = new Set(args.withWords);
 	for (const key of args.keys) {
 		if (key.startsWith(REPLY_KEY_PREFIX)) {
@@ -930,7 +986,9 @@ async function screenEpisodes(
 			.query("emotional_metadata")
 			.withIndex("by_session", (q) => q.eq("sessionId", session._id))
 			.unique();
+		const corrected = await correctedSince(ctx, access, session._id);
 		allowed.push({
+			...(corrected.length ? { corrected } : {}),
 			createdAt: session.createdAt,
 			key,
 			primaryEmotion: understood?.primaryEmotion,
@@ -947,6 +1005,47 @@ async function screenEpisodes(
 		});
 	}
 	return allowed;
+}
+
+/** Items of one session looked through for what was set right since. */
+const SESSION_ITEMS = 20;
+
+/**
+ * What they set right since about what a session taught (#1082): for each
+ * of its items a later version replaced, that version, if a reader may see
+ * it and it `setsRight`. The episode still says the old claim; this goes
+ * with it.
+ */
+async function correctedSince(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
+	sessionId: Id<"sessions">
+): Promise<string[]> {
+	const taught = await ctx.db
+		.query("memory_items")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+		.take(SESSION_ITEMS);
+	const now = Date.now();
+	const corrected = new Set<string>();
+	for (const item of taught.filter((i) => !i.latest)) {
+		const chainId = item.chainId ?? item._id;
+		// A chain only grows, and a purge takes its newest rows: the last
+		// row left is the latest version.
+		const newest = await ctx.db
+			.query("memory_items")
+			.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
+			.order("desc")
+			.first();
+		if (
+			newest?.latest &&
+			newest.version > item.version &&
+			setsRight({ ...newest, told: isTold(newest) }) &&
+			(await itemInReach(ctx, access, newest, now))
+		) {
+			corrected.add(newest.text);
+		}
+	}
+	return [...corrected];
 }
 
 /** A recitable session's words, as its episode holds them. */

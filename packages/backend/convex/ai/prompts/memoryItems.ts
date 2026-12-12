@@ -180,14 +180,14 @@ export type ParsedCorrection = {
 /**
  * The corrections a reply proposes (#1082): each names a known item by ref,
  * a session it was given, the true sentence and their words saying so.
- * Anything short of that is dropped; one correction per item.
+ * Anything short of that is dropped. Two may name one item: the caller keeps
+ * the first its own checks admit.
  */
 export function parseExtractionCorrections(
 	raw: string,
 	known: { sessions: number; refs: string[] }
 ): ParsedCorrection[] {
 	const refs = new Set(known.refs);
-	const seen = new Set<string>();
 	return jsonItems(raw).flatMap((entry): ParsedCorrection[] => {
 		if (typeof entry !== "object" || entry === null) {
 			return [];
@@ -200,12 +200,10 @@ export function parseExtractionCorrections(
 		if (
 			!(refs.has(ref) && text && quote && Number.isInteger(session)) ||
 			session < 1 ||
-			session > known.sessions ||
-			seen.has(ref)
+			session > known.sessions
 		) {
 			return [];
 		}
-		seen.add(ref);
 		return [{ quote, ref, session, text }];
 	});
 }
@@ -239,6 +237,29 @@ const isExtractedType = (value: unknown): value is ExtractedType =>
 	EXTRACTED_TYPES.includes(value as ExtractedType);
 
 /** The `items` array of the first JSON object in a reply, or none. */
+/**
+ * Whether a reply is a whole extraction answer, an `items` list (#1082
+ * review): an empty one is an answer, a truncated or unreadable one is not,
+ * and must not mark its sessions read.
+ */
+export function isExtractionReply(raw: string): boolean {
+	const start = raw.indexOf("{");
+	const end = raw.lastIndexOf("}");
+	if (start === -1 || end <= start) {
+		return false;
+	}
+	try {
+		const parsed: unknown = JSON.parse(raw.slice(start, end + 1));
+		return (
+			typeof parsed === "object" &&
+			parsed !== null &&
+			Array.isArray((parsed as { items?: unknown }).items)
+		);
+	} catch {
+		return false;
+	}
+}
+
 function jsonItems(raw: string): unknown[] {
 	const start = raw.indexOf("{");
 	const end = raw.lastIndexOf("}");

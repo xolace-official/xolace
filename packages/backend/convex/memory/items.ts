@@ -13,6 +13,7 @@ import { MEMORY_ITEMS_MODEL, requestMemoryItems } from "../ai/memoryItems";
 import {
 	buildExtractionPrompt,
 	type ExtractionSession,
+	isExtractionReply,
 	parseExtractionCorrections,
 	parseExtractionReply,
 } from "../ai/prompts/memoryItems";
@@ -107,6 +108,46 @@ export const itemKey = (id: Id<"memory_items">) => `${ITEM_KEY_PREFIX}${id}`;
 /** Whether a session may teach memory anything at all. */
 const teaches = (session: Doc<"sessions">) =>
 	session.safeguardLevel !== "crisis" && session.kept !== false;
+
+/**
+ * States in which a reopened Talk's new turns (from `talkFromSeq`) have no
+ * safeguard verdict yet: live again after "Say more", being mirrored again,
+ * or failed before its new verdict.
+ */
+const UNSCREENED_STATES: ReadonlySet<Doc<"sessions">["state"]> = new Set([
+	"initiated",
+	"input_received",
+	"processing",
+	"error",
+]);
+
+/**
+ * The last turn a finished screening covered (#1082 review): a reopened
+ * Talk's new turns wait for its next verdict, whose finish queues them.
+ * Undefined: every turn.
+ */
+function screenedThrough(session: Doc<"sessions">): number | undefined {
+	return session.talkFromSeq !== undefined &&
+		UNSCREENED_STATES.has(session.state)
+		? session.talkFromSeq - 1
+		: undefined;
+}
+
+/**
+ * Whether a session read before a model call may still teach this user's
+ * memory when its reply lands: still there, still theirs, still kept. A wipe
+ * or a deletion in between leaves its words nothing to be saved as.
+ */
+async function stillTeaches(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">
+): Promise<boolean> {
+	const session = await ctx.db.get("sessions", sessionId);
+	return Boolean(
+		session && session.emotionalProfileId === profileId && teaches(session)
+	);
+}
 
 // ---------------------------------------------------------------
 // The queue and the Batch Worker
@@ -257,7 +298,11 @@ async function sessionWords(
 	const lines: string[] = [];
 	let size = 0;
 	let throughSeq: number | undefined;
+	const screened = screenedThrough(session);
 	for await (const turn of turns) {
+		if (screened !== undefined && turn.seq > screened) {
+			break;
+		}
 		const line = turn.role === "person" ? turn.text : "";
 		if (line && lines.length > 0 && size + line.length > MAX_SESSION_CHARS) {
 			return { more: true, text: lines.join("\n"), throughSeq };
@@ -400,6 +445,8 @@ export const extractForUser = internalAction({
 		sessionIds: v.array(v.id("sessions")),
 	},
 	handler: async (ctx, { profileId, sessionIds }) => {
+		// Read before the words: a wipe after this leaves the reply nothing.
+		const readAt = Date.now();
 		const input = await ctx.runQuery(internal.memory.items.extractionInput, {
 			profileId,
 			sessionIds,
@@ -429,6 +476,7 @@ export const extractForUser = internalAction({
 			items: proposed.items,
 			marks,
 			profileId,
+			readAt,
 		});
 		for (const item of saved) {
 			await embedItem(ctx, profileId, input.generation, item);
@@ -509,10 +557,17 @@ async function propose(
 		startedAt,
 	});
 	const raw = extractTextFromResponse(response);
+	// Thrown before any mark is kept: the pool tries these words again.
+	if (!isExtractionReply(raw)) {
+		throw new Error("Memory extraction: the reply was not a whole answer");
+	}
 	const parsed = parseExtractionReply(raw, {
 		refs,
 		sessions: input.sessions.length,
 	});
+	// One correction per item: the first a Talk holds and the policy admits,
+	// so a vent's (never kept here) can't crowd out a Talk's.
+	const correctedIds = new Set<Id<"memory_items">>();
 	const corrections = parseExtractionCorrections(raw, {
 		refs,
 		sessions: input.sessions.length,
@@ -520,7 +575,7 @@ async function propose(
 		const known = input.known[refs.indexOf(c.ref)];
 		const session = input.sessions[c.session - 1];
 		// A vent's corrections were read beside its classifier (ai/process.ts).
-		if (!(known && session?.talk)) {
+		if (!(known && session?.talk) || correctedIds.has(known.id)) {
 			return [];
 		}
 		const admitted = admitCorrection(
@@ -536,6 +591,9 @@ async function propose(
 			{ crisis: false, peopleOnly: session.peopleOnly, text: session.text },
 			input.doNotRecord
 		);
+		if (admitted) {
+			correctedIds.add(known.id);
+		}
 		return admitted
 			? [
 					{
@@ -601,19 +659,48 @@ export const saveItems = internalMutation({
 			})
 		),
 		profileId: v.id("emotional_profiles"),
+		/** When the words were read (absent from a run scheduled before it). */
+		readAt: v.optional(v.number()),
 	},
 	handler: async (
 		ctx,
-		{ corrections, generation, items, marks, profileId }
+		{ corrections, generation, items, marks, profileId, readAt }
 	) => {
-		if (!(await memoryUnchanged(ctx, profileId, generation))) {
+		if (
+			!(await memoryUnchanged(ctx, profileId, generation)) ||
+			(await beingErased(ctx, profileId, readAt))
+		) {
 			return [];
 		}
 		const now = Date.now();
 		// A session another run marked read since this one read it: that run
-		// kept these words already, so this one keeps nothing of it.
+		// kept these words already, so this one keeps nothing of it. One gone
+		// since (deleted, no longer kept) keeps nothing either, not even a mark.
 		const stale = new Set<Id<"sessions">>();
+		for (const sessionId of new Set([
+			...marks.map((m) => m.sessionId),
+			...items.map((i) => i.sessionId),
+			...(corrections ?? []).map((c) => c.sessionId),
+		])) {
+			if (!(await stillTeaches(ctx, profileId, sessionId))) {
+				stale.add(sessionId);
+			}
+		}
 		for (const mark of marks) {
+			if (stale.has(mark.sessionId)) {
+				continue;
+			}
+			// Reopened since the read: no turn past its last verdict is kept.
+			const session = await ctx.db.get("sessions", mark.sessionId);
+			const screened = session ? screenedThrough(session) : undefined;
+			if (
+				screened !== undefined &&
+				mark.throughSeq !== undefined &&
+				mark.throughSeq > screened
+			) {
+				stale.add(mark.sessionId);
+				continue;
+			}
 			const done = await extractionOf(ctx, mark.sessionId);
 			if (done?.extractedAt !== mark.markedAt) {
 				stale.add(mark.sessionId);
@@ -719,9 +806,13 @@ async function keepItem(
 				...(usedAt !== undefined && repeated.type === "tool"
 					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
 					: {}),
-				// Fresher evidence: their own words again, or words at last.
-				...(said.origin === "stated" || repeated.origin === "inferred"
-					? { origin: said.origin, quote: said.quote, sessionId }
+				// Fresher evidence from the same session: their own words again,
+				// or words at last. Another session's repeat is only a sighting:
+				// a version stays with the session that said it, and goes with
+				// it, never with the one that repeated it (#1082 review).
+				...(repeated.sessionId === sessionId &&
+				(said.origin === "stated" || repeated.origin === "inferred")
+					? { origin: said.origin, quote: said.quote }
 					: {}),
 			});
 		}
@@ -945,10 +1036,19 @@ export const applyCorrections = internalMutation({
 		),
 		generation: v.number(),
 		profileId: v.id("emotional_profiles"),
+		/** When the words were read (absent from a call made before it). */
+		readAt: v.optional(v.number()),
 		sessionId: v.id("sessions"),
 	},
-	handler: async (ctx, { corrections, generation, profileId, sessionId }) => {
-		if (!(await memoryUnchanged(ctx, profileId, generation))) {
+	handler: async (
+		ctx,
+		{ corrections, generation, profileId, readAt, sessionId }
+	) => {
+		if (
+			!(await memoryUnchanged(ctx, profileId, generation)) ||
+			(await beingErased(ctx, profileId, readAt)) ||
+			!(await stillTeaches(ctx, profileId, sessionId))
+		) {
 			return [];
 		}
 		const { changed, toEmbed } = await correctItems(
@@ -1047,6 +1147,8 @@ export const embedItems = internalAction({
 			v.object({
 				id: v.id("memory_items"),
 				importance: v.number(),
+				/** A tool's lane label (`itemLaneEntry`): what tool recall finds. */
+				label: v.optional(v.string()),
 				text: v.string(),
 			})
 		),
@@ -1174,6 +1276,7 @@ async function restoreNewest(
 	const toEmbed: {
 		id: Id<"memory_items">;
 		importance: number;
+		label?: string;
 		text: string;
 	}[] = [];
 	for (const chainId of chainIds) {
@@ -1191,11 +1294,8 @@ async function restoreNewest(
 		const newest = versions.reduce((a, b) => (b.version > a.version ? b : a));
 		await ctx.db.patch("memory_items", newest._id, { latest: true });
 		if (newest.status !== "declined") {
-			toEmbed.push({
-				id: newest._id,
-				importance: newest.importance,
-				text: newest.text,
-			});
+			// As extraction put it there: a tool under its label, with when to use it.
+			toEmbed.push({ id: newest._id, ...itemLaneEntry(newest) });
 		}
 	}
 	const setting = await memorySetting(ctx, profileId);
@@ -1210,14 +1310,23 @@ async function restoreNewest(
 
 /**
  * Whether a data wipe or account deletion is taking this user's memory: a
- * purge then gives nothing back, since all of it goes, page by page.
+ * purge then gives nothing back, since all of it goes, page by page. With
+ * `since`, also a wipe started after that time, even one already finished:
+ * what was read before it is gone (the cost ledger's signals).
  */
 async function beingErased(
 	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	since?: number
 ): Promise<boolean> {
 	const profile = await ctx.db.get("emotional_profiles", profileId);
-	if (!profile || profile.dataWipeInProgress === true) {
+	if (
+		!profile ||
+		profile.dataWipeInProgress === true ||
+		(since !== undefined &&
+			profile.erasedAt !== undefined &&
+			profile.erasedAt >= since)
+	) {
 		return true;
 	}
 	const user = await ctx.db

@@ -214,6 +214,41 @@ describe("extraction", () => {
 	});
 });
 
+describe("an unreadable reply (#1082 review)", () => {
+	const marks = () =>
+		user.root.run((ctx) => ctx.db.query("memory_item_extractions").collect());
+
+	it.each([
+		["truncated", '{"items":['],
+		["not JSON", "Sorry, I can't help with that."],
+		["without its items", '{"memories":[]}'],
+	])(
+		"keeps nothing from a %s reply and reads the session again",
+		async (_, reply) => {
+			model.reply = reply;
+			const sessionId = await finished(VENT);
+			await extract(sessionId);
+			expect(await marks()).toEqual([]);
+
+			replyWith([WALK]);
+			await extract(sessionId);
+			expect(await texts()).toEqual([
+				"They go for a walk when work gets loud.",
+			]);
+		}
+	);
+
+	it("marks a session read on a valid empty reply, and never reads it again", async () => {
+		model.reply = '{"items":[]}';
+		const sessionId = await finished(VENT);
+		await extract(sessionId);
+		expect(await marks()).toHaveLength(1);
+
+		await extract(sessionId);
+		expect(model.calls).toHaveLength(1);
+	});
+});
+
 describe("what a session may teach", () => {
 	it("keeps nothing from a crisis session, and never asks the model", async () => {
 		replyWith([WALK]);
@@ -274,6 +309,13 @@ describe("what a session may teach", () => {
 	});
 });
 
+const WALK_ITEM = {
+	importance: 0.6,
+	origin: "stated" as const,
+	text: "They go for a walk when work gets loud.",
+	type: "preference" as const,
+};
+
 describe("a long Talk", () => {
 	async function talkWith(lines: [string, string][], fromSeq = 0) {
 		const sessionId = await finished(lines.map((l) => l[1]).join("\n"), {
@@ -330,6 +372,69 @@ describe("a long Talk", () => {
 		expect(model.calls[1]?.user).not.toContain("Ama");
 	});
 
+	it("leaves a reopened Talk's new turns unread until its new verdict (#1082 review)", async () => {
+		const sessionId = await talkWith([
+			["person", "My sister Ama is visiting next week."],
+			["companion", "How do you feel about that?"],
+		]);
+		// "Say more": live again, its new turns not yet screened.
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, {
+				state: "initiated",
+				talkFromSeq: 2,
+			})
+		);
+		await addLines(
+			sessionId,
+			[["person", "I always go for a walk when work gets loud."]],
+			2
+		);
+		await extract(sessionId);
+
+		const read = model.calls.map((c) => c.user).join("\n");
+		expect(read).toContain("Ama");
+		expect(read).not.toContain("I always go for a walk");
+
+		// The remade mirror's verdict covers them: the finish queues them.
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, { state: "mirror_delivered" })
+		);
+		await extract(sessionId);
+
+		expect(model.calls.at(-1)?.user).toContain("I always go for a walk");
+		expect(model.calls.at(-1)?.user).not.toContain("Ama");
+	});
+
+	it("keeps no mark past what a finished screening covered (#1082 review)", async () => {
+		const sessionId = await talkWith([
+			["person", "My sister Ama is visiting next week."],
+		]);
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, {
+				state: "initiated",
+				talkFromSeq: 1,
+			})
+		);
+		await addLines(
+			sessionId,
+			[["person", "I always go for a walk when work gets loud."]],
+			1
+		);
+
+		const kept = await user.root.mutation(internal.memory.items.saveItems, {
+			generation: 0,
+			items: [{ item: { ...WALK_ITEM }, sessionId }],
+			marks: [{ sessionId, throughSeq: 1 }],
+			profileId: user.profileId,
+		});
+
+		expect(kept).toEqual([]);
+		const mark = await user.root.run((ctx) =>
+			ctx.db.query("memory_item_extractions").collect()
+		);
+		expect(mark).toEqual([]);
+	});
+
 	it("reads a Talk longer than one call in parts, skipping no turn", async () => {
 		const said = Array.from(
 			{ length: 30 },
@@ -380,6 +485,18 @@ describe("a long Talk", () => {
 	});
 });
 
+/** Delete a session through the cascade, as retention or the user does. */
+async function purge(sessionId: Id<"sessions">) {
+	// Imported here: at the top it would load before the mocks it reads.
+	const { purgeSessions } = await import("../lib/sessionCascade");
+	await user.root.run(async (ctx) => {
+		const session = await ctx.db.get("sessions", sessionId);
+		if (session) {
+			await purgeSessions(ctx, user.profileId, [session]);
+		}
+	});
+}
+
 describe("what is already kept", () => {
 	it("counts a repeat as another sighting, not a second item", async () => {
 		replyWith([WALK]);
@@ -394,6 +511,33 @@ describe("what is already kept", () => {
 		const items = await remembered();
 		expect(items).toHaveLength(1);
 		expect(items[0]).toMatchObject({ id: kept?.id, sightings: 2 });
+	});
+
+	it("keeps a version with the session that first said it, whoever repeats it (#1082 review)", async () => {
+		replyWith([WALK]);
+		const first = await finished(VENT);
+		await extract(first);
+		const later = await finished(`${VENT} I always walk it off.`);
+		replyWith([{ ...WALK, quote: "I always walk it off", same_as: "i1" }]);
+		await extract(later);
+
+		const [kept] = await user.root.run((ctx) =>
+			ctx.db.query("memory_items").collect()
+		);
+		expect(kept).toMatchObject({
+			quote: WALK.quote,
+			sessionId: first,
+			sightings: 2,
+		});
+
+		await purge(later);
+		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
+
+		await purge(first);
+		expect(await texts()).toEqual([]);
+		expect(
+			await user.root.run((ctx) => ctx.db.query("memory_items").collect())
+		).toEqual([]);
 	});
 
 	it("keeps a change as a new version, and reads only the newest", async () => {

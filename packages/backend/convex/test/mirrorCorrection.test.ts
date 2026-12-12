@@ -39,6 +39,8 @@ const stub = vi.hoisted(() => ({
 	cache: {} as { moderation?: unknown; classification?: unknown },
 	/** The correction read's reply. */
 	corrections: '{"corrections":[]}',
+	/** The correction read never answers. */
+	hangs: false,
 	/** Every articulator system prompt, in order. */
 	mirrors: [] as string[],
 	/** Whether the user has Xolace Plus: the correction read is tiered. */
@@ -65,6 +67,9 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 				const reading = args.system.startsWith("Xolace keeps a short list");
 				if (reading) {
 					stub.reads += 1;
+					if (stub.hangs) {
+						return await new Promise<never>(() => undefined);
+					}
 				} else {
 					stub.mirrors.push(args.system);
 				}
@@ -98,6 +103,7 @@ beforeEach(async () => {
 		moderation: moderationResult(),
 	};
 	stub.corrections = '{"corrections":[]}';
+	stub.hangs = false;
 	stub.mirrors = [];
 	stub.plus = false;
 	stub.reads = 0;
@@ -241,6 +247,27 @@ describe("a correction in a vent", () => {
 		expect(stub.mirrors).toHaveLength(1);
 	});
 
+	it("never makes a crisis mirror wait on the correction read", async () => {
+		stub.plus = true;
+		stub.hangs = true;
+		await kept(DAD, "my dad shouted at me at Christmas");
+		stub.cache.moderation = moderationResult({
+			categories: { "self-harm": true, "self-harm/intent": true },
+			categoryScores: { "self-harm": 0.88, "self-harm/intent": 0.81 },
+			flagged: true,
+		});
+
+		const sessionId = await vent(SAID);
+
+		expect(stub.reads).toBe(1);
+		expect(stub.mirrors).toHaveLength(1);
+		const session = await user.root.run((ctx) =>
+			ctx.db.get("sessions", sessionId)
+		);
+		expect(session?.mirrorText).toBe(MIRROR);
+		expect(await texts()).toEqual([DAD]);
+	});
+
 	it("keeps no correction from a crisis vent, and asks for no acknowledgement", async () => {
 		await kept(DAD, "my dad shouted at me at Christmas");
 		stub.corrections = JSON.stringify({
@@ -279,6 +306,100 @@ describe("a correction in a vent", () => {
 		await vent(SAID, { entryType: "talk" });
 
 		expect(stub.reads).toBe(0);
+		expect(await texts()).toEqual([DAD]);
+	});
+});
+
+describe("a correction in a Say more (#1082 review)", () => {
+	/**
+	 * A vent with no correction in it, then a Say more adding these words,
+	 * with `between` run after the vent's mirror.
+	 */
+	async function sayMore(added: string, between = () => {}): Promise<void> {
+		const sessionId = await vent("Christmas is coming and I'm dreading it.");
+		between();
+		stub.mirrors = [];
+		await user.root.run((ctx) =>
+			ctx.db.insert("session_turns", {
+				createdAt: Date.now(),
+				modelVersion: "pending",
+				revisedMirrorText: "",
+				sessionId,
+				turnNumber: 1,
+				userFeedback: "say_more",
+			})
+		);
+		await user.root.action(internal.ai.clarify.handleClarification, {
+			additionalRawText: added,
+			sessionId,
+			turnNumber: 1,
+		});
+	}
+
+	const BROTHER_SAID = {
+		corrections: [
+			{
+				quote: "My brother shouted at me at Christmas",
+				ref: "i1",
+				text: BROTHER,
+			},
+		],
+	};
+
+	it("reads a Plus user's added words with no cue, keeps it, and the mirror takes it in", async () => {
+		await kept(DAD, "my dad shouted at me at Christmas");
+		stub.corrections = JSON.stringify(BROTHER_SAID);
+
+		await sayMore(
+			"My brother shouted at me at Christmas. It still stings.",
+			() => {
+				stub.plus = true;
+			}
+		);
+
+		expect(stub.reads).toBe(1);
+		expect(await texts()).toEqual([BROTHER]);
+		expect(stub.mirrors.at(-1)).toContain("one quiet line");
+	});
+
+	it("reads a free user's added words only when they sound like a correction", async () => {
+		await kept(DAD, "my dad shouted at me at Christmas");
+		stub.corrections = JSON.stringify(BROTHER_SAID);
+
+		await sayMore("My brother shouted at me at Christmas. It still stings.");
+		expect(stub.reads).toBe(0);
+		expect(await texts()).toEqual([DAD]);
+
+		stub.corrections = JSON.stringify({
+			corrections: [
+				{
+					quote: "It was my brother who shouted at me at Christmas, not my dad",
+					ref: "i1",
+					text: BROTHER,
+				},
+			],
+		});
+		await sayMore(SAID);
+		expect(stub.reads).toBe(1);
+		expect(await texts()).toEqual([BROTHER]);
+		expect(stub.mirrors.at(-1)).toContain("one quiet line");
+	});
+
+	it("keeps nothing from a crisis Say more, and never makes its mirror wait", async () => {
+		await kept(DAD, "my dad shouted at me at Christmas");
+
+		await sayMore(SAID, () => {
+			stub.cache.moderation = moderationResult({
+				categories: { "self-harm": true, "self-harm/intent": true },
+				categoryScores: { "self-harm": 0.88, "self-harm/intent": 0.81 },
+				flagged: true,
+			});
+			stub.hangs = true;
+		});
+
+		expect(stub.reads).toBe(1);
+		expect(stub.mirrors).toHaveLength(1);
+		expect(stub.mirrors[0]).not.toContain("one quiet line");
 		expect(await texts()).toEqual([DAD]);
 	});
 });

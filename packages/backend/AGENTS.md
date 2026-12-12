@@ -107,7 +107,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   run by hand once per deployment, never on deploy.
 - Memory items (`memory/items.ts`, #1078): a finished session is queued beside its
   episode ingest; the Batch Worker (`memoryItems`, debounced) hands each user's sessions
-  to `extractForUser` on the low-priority `memoryWork` workpool. What may be kept is
+  to `extractForUser` on the low-priority `memoryWork` workpool. A reopened Talk's new
+  turns are read only once its remade mirror has a verdict (`screenedThrough`), and an
+  unreadable model reply throws so the pool retries it. What may be kept is
   `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
@@ -120,12 +122,17 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 - Corrections (`memory/corrections.ts`, #1082): a vent is read beside its classifier with
   one `memory_corrections` call, only when the user has correctable items, and for a free
   user only when the words sound like a correction (`CORRECTION_CUES`; tier read by
-  `hasPremium` in `correctionInput`). A Talk makes no correction call: its preload tells
+  `hasPremium` in `correctionInput`); a Say more's added words are read the same way
+  (`ai/clarify.ts`), and a crisis mirror never waits on the read. A Talk makes no correction call: its preload tells
   the companion to take one in with a quiet line, and extraction keeps it when the talk
   ends (`corrects` in `ai/prompts/memoryItems.ts`, applied by `saveItems`). What may be
   corrected is `memory/correctionPolicy.ts` (never a feeling). A correction is a new
-  version of the item; purging the session that holds a chain's newest version gives the
-  version before it back.
+  version of the item, and it overrides the old claim in every reader through the gate:
+  `openMemory` puts the facts they set right after the memory profile, a recalled episode
+  that taught the old claim carries `corrected`, and the profile writer reads them.
+  Purging the session that holds a chain's newest version gives the version before it
+  back. Every memory save rechecks erasure: a wipe since the read (`readAt`) or a session
+  gone since keeps nothing.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

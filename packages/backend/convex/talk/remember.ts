@@ -248,6 +248,8 @@ export const storeRecall = internalMutation({
 	args: {
 		matches: v.array(
 			v.object({
+				/** What they set right since about it (#1082); absent from an older deploy. */
+				corrected: v.optional(v.array(v.string())),
 				/** The memory item it was found by (#1078); absent from an older deploy. */
 				item: v.optional(matchedItemValidator),
 				key: v.string(),
@@ -295,6 +297,7 @@ export const storeRecall = internalMutation({
 				{
 					createdAt: past.createdAt,
 					entryType: past.entryType,
+					...(m.corrected ? { corrected: m.corrected } : {}),
 					item: m.item,
 					text: m.text,
 					weak: m.weak,

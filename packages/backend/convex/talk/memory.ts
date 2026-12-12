@@ -7,7 +7,7 @@
 
 import type { IntakeSignals } from "../ai/intakeSignals";
 import type { AnthropicTurn } from "../ai/talk/openaiCompat";
-import { FAINT_LINK, toldLine } from "../memory/recallRank";
+import { correctedLine, FAINT_LINK, toldLine } from "../memory/recallRank";
 import { type TalkCue, withCue } from "./clock";
 
 export type PastMoment = {
@@ -158,6 +158,7 @@ export function recallLine(
 		entryType: string;
 		weak?: boolean;
 		item?: { text: string; told: boolean };
+		corrected?: string[];
 	},
 	now: number
 ): string | null {
@@ -171,8 +172,8 @@ export function recallLine(
 	}
 	const cut =
 		words.length > RECALL_CHARS ? `${words.slice(0, RECALL_CHARS)}…` : words;
-	const told = toldLine(m.item);
-	return `${when(m, now)}${m.weak ? ` ${FAINT_LINK}` : ""}: ${cut}${told ? ` (${told})` : ""}`;
+	const notes = [toldLine(m.item), correctedLine(m.corrected)].filter(Boolean);
+	return `${when(m, now)}${m.weak ? ` ${FAINT_LINK}` : ""}: ${cut}${notes.map((n) => ` (${n})`).join("")}`;
 }
 
 /** The per-turn tail: moments recalled from what they just said. */

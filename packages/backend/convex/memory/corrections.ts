@@ -44,6 +44,8 @@ import type { MemoryItemType } from "./itemValidators";
 /** What a user's words were read to correct, before the policy. */
 export type CorrectionProposal = {
 	generation: number;
+	/** When the items were read: a wipe after it leaves nothing to keep. */
+	readAt: number;
 	doNotRecord: string[];
 	corrections: {
 		item: {
@@ -81,6 +83,7 @@ export async function proposeCorrections(
 		return null;
 	}
 	try {
+		const readAt = Date.now();
 		const known = await ctx.runQuery(internal.memory.items.correctionInput, {
 			profileId: input.profileId,
 			reader: input.reader,
@@ -120,6 +123,7 @@ export async function proposeCorrections(
 			corrections,
 			doNotRecord: known.doNotRecord,
 			generation: known.generation,
+			readAt,
 		};
 	} catch (error) {
 		console.error("[memoryCorrections] reading for corrections failed", {
@@ -167,6 +171,7 @@ export async function keepCorrections(
 				corrections: admitted,
 				generation: proposal.generation,
 				profileId: session.profileId,
+				readAt: proposal.readAt,
 				sessionId: session.sessionId,
 			}
 		);

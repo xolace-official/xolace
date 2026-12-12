@@ -169,6 +169,11 @@ export const readSemanticProfile = internalQuery({
 			args.emotionalProfileId,
 			"memoryProfileWriter"
 		);
-		return { rendered: memory.profile, version: memory.profileVersion };
+		// What they set right since (#1082): the new version drops any older claim.
+		return {
+			corrected: memory.corrected ?? [],
+			rendered: memory.profile,
+			version: memory.profileVersion,
+		};
 	},
 });

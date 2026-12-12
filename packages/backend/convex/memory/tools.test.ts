@@ -143,6 +143,7 @@ describe("tools from what helped", () => {
 // ---------------------------------------------------------------
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 
 /** A tool they said helped in a new session, extracted and kept. */
 async function toolFrom(
@@ -370,6 +371,51 @@ describe("recall", () => {
 			},
 		]);
 		expect(found.tools?.[0]?.score).toBeGreaterThan(0);
+	});
+
+	it("finds a tool again once the session holding its newest version is purged (#1082 review)", async () => {
+		const { toolId } = await toolFrom(VENT);
+		// Its newest version rests on a session past their retention.
+		const old = await seedSession(user.root, user.profileId, {
+			createdAt: Date.now() - 400 * DAY,
+		});
+		await user.root.run(async (ctx) => {
+			const v1 = await ctx.db.get("memory_items", toolId);
+			if (!v1) {
+				throw new Error("no tool");
+			}
+			const { _id, _creationTime, ...fields } = v1;
+			await ctx.db.insert("memory_items", {
+				...fields,
+				chainId: toolId,
+				sessionId: old,
+				text: "A slow walk round the block helps them.",
+				version: 2,
+			});
+			await ctx.db.patch("memory_items", toolId, { latest: false });
+			const prefs = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			if (prefs) {
+				await ctx.db.patch("preferences", prefs._id, {
+					dataRetentionPreference: "6_months",
+				});
+			}
+		});
+		store.delete(`${user.profileId}|${itemKey(toolId)}`);
+
+		await user.root.mutation(internal.jobs.dataRetention.enforce, {
+			tier: "6_months",
+		});
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+		const found = await recallTools(LOUD);
+		expect(found.tools?.map((t) => [t.id, t.text])).toEqual([
+			[toolId, "A walk round the block helps them."],
+		]);
 	});
 
 	it("returns a kit's tool, which rests on no session", async () => {
