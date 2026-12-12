@@ -20,8 +20,10 @@ import { recordAnthropicCall } from "./costLedger";
 import {
 	fallbackCut,
 	memoryAccess,
+	memorySetting,
 	memoryUnchanged,
 	type RememberedItem,
+	readsMemoryProfile,
 	rememberedItems,
 } from "./gate";
 import { beingErased } from "./items";
@@ -84,13 +86,18 @@ export const queueBuild = internalMutation({
 });
 
 /**
- * Whether a user has a memory profile (#1086): from then on no reader sees
- * their semantic profile, so the Reflection Agent writes no version of it.
+ * Whether a user's readers get their memory profile (#1086,
+ * `readsMemoryProfile`): from then on no reader sees their semantic profile,
+ * so the Reflection Agent writes no version of it.
  */
 export const hasMemoryProfile = internalQuery({
 	args: { profileId: v.id("emotional_profiles") },
 	handler: async (ctx, { profileId }) =>
-		(await memoryProfileRow(ctx, profileId)) !== null,
+		await readsMemoryProfile(
+			ctx,
+			profileId,
+			(await memorySetting(ctx, profileId)).since
+		),
 	returns: v.boolean(),
 });
 
@@ -394,7 +401,9 @@ export const save = internalMutation({
 		if (row?.readAt !== undefined && row.readAt > readAt) {
 			return null;
 		}
-		if (!(row || drafted.length > 0 || (await fallbackCut(ctx, profileId)))) {
+		// Forgotten from: the semantic profile stays cut for good.
+		const cut = await fallbackCut(ctx, profileId);
+		if (!(row || drafted.length > 0 || cut)) {
 			return null;
 		}
 		// How to talk to them carries over from the semantic profile.
@@ -406,6 +415,7 @@ export const save = internalMutation({
 			await ctx.db.patch("memory_profiles", row._id, {
 				lines: kept,
 				readAt,
+				...(cut ? { semanticCut: true } : {}),
 				updatedAt: now,
 				version: row.version + 1,
 				writerVersion: MEMORY_PROFILE_VERSION,
@@ -416,6 +426,7 @@ export const save = internalMutation({
 				emotionalProfileId: profileId,
 				lines: kept,
 				readAt,
+				...(cut ? { semanticCut: true } : {}),
 				updatedAt: now,
 				version: 1,
 				writerVersion: MEMORY_PROFILE_VERSION,

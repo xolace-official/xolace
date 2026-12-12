@@ -55,6 +55,7 @@ import {
 } from "./profileRender";
 import { memoryProfileRow, signatureRows } from "./profileStore";
 import { lineCurrent } from "./profileValidators";
+import { historyUnread } from "./readMarks";
 import {
 	calibratedScore,
 	contentTerms,
@@ -274,32 +275,24 @@ export async function openMemory(
 			null;
 		return whole && fitText(whole, PROFILE_TOKEN_CAP);
 	};
-	// The memory profile built from memory items (#1083), once they have one.
-	const built = await builtProfile(ctx, access, budget);
+	// The memory profile built from memory items (#1083), once they have one
+	// and it holds what their semantic profile does (`readsMemoryProfile`).
+	const built = (await readsMemoryProfile(ctx, profileId, access.since))
+		? await builtProfile(ctx, access, budget)
+		: null;
 	if (built) {
 		return {
 			access,
 			corrected,
 			// Attribution names the memory profile's version (#1086); the
-			// semantic profile stops moving once they have one.
+			// semantic profile stops moving once they read this one.
 			memoryProfileVersion: built.version,
 			profile: capped(built.text),
 			profileVersion: null,
 		};
 	}
-	// Until then the semantic profile, held to the same cap (store-gap), but
-	// never once they have forgotten anything: it cites nothing, so nothing
-	// can be taken out of it.
-	const row = (await fallbackCut(ctx, profileId))
-		? null
-		: await ctx.db.get("emotional_profiles", profileId);
-	const current = row?.currentSemanticProfileId
-		? await ctx.db.get("semantic_profiles", row.currentSemanticProfileId)
-		: null;
-	// A version minted before memory was last turned back on was built from
-	// what the purge took out: turning memory off drops the pointer, so only a
-	// revert could reach one, and the gate still refuses it.
-	const doc = current && current.createdAt >= access.since ? current : null;
+	// Until then the semantic profile, held to the same cap (store-gap).
+	const doc = await semanticInReach(ctx, profileId, access.since);
 	// Their signature insights (Xolace Plus) show beside it, the profile
 	// fitted to what they leave of the cap.
 	const signatures = renderMemoryProfile(
@@ -327,8 +320,70 @@ export async function openMemory(
 }
 
 /**
+ * Their semantic profile while a reader may still see it, or null: never
+ * once they have forgotten anything (`fallbackCut`), as it cites nothing and
+ * nothing can be taken out of it.
+ */
+async function semanticInReach(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since: number
+): Promise<Doc<"semantic_profiles"> | null> {
+	if (await fallbackCut(ctx, profileId)) {
+		return null;
+	}
+	const row = await ctx.db.get("emotional_profiles", profileId);
+	const current = row?.currentSemanticProfileId
+		? await ctx.db.get("semantic_profiles", row.currentSemanticProfileId)
+		: null;
+	// A version minted before memory was last turned back on was built from
+	// what the purge took out: turning memory off drops the pointer, so only a
+	// revert could reach one, and the gate still refuses it.
+	return current && current.createdAt >= since ? current : null;
+}
+
+/** Backfill rows of one user looked through: one per run that named them. */
+const BACKFILL_ROWS = 50;
+
+/**
+ * Whether readers get their memory profile, and the Reflection Agent writes
+ * their semantic profile no more (#1086): they have one, and it holds what
+ * the semantic profile does. A memory profile starts from one item, so
+ * someone with sessions from before memory items keeps the semantic profile
+ * (its readers and its writer both) until a memory backfill has finished
+ * with them, whenever that run started; one who comes back after it keeps it
+ * until a run names them. With nothing older left unread (`historyUnread`),
+ * or no semantic profile in reach, the memory profile is all they get, as it
+ * is for good once they have forgotten anything (`semanticCut`).
+ */
+export async function readsMemoryProfile(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since: number
+): Promise<boolean> {
+	const row = await memoryProfileRow(ctx, profileId);
+	if (!row) {
+		return false;
+	}
+	// Forgotten from once (`semanticCut`), or nothing to keep.
+	if (row.semanticCut || !(await semanticInReach(ctx, profileId, since))) {
+		return true;
+	}
+	const backfills = await ctx.db
+		.query("memory_backfill_users")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.take(BACKFILL_ROWS);
+	return (
+		backfills.some((b) => b.state === "done") ||
+		!(await historyUnread(ctx, profileId, since))
+	);
+}
+
+/**
  * The memory profile built from memory items, as this reader may see it
- * (#1083), or null while they have none (once they have one, it is all they
+ * (#1083), or null while they have none (once they read it, it is all they
  * get, even when nothing in it is in reach: a forgotten item never brings
  * the semantic profile back): each line only while every item it
  * cites is in reach and may be cited (`mayCite`), how to talk to them, and

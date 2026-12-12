@@ -15,8 +15,9 @@ import { ingestEpisode } from "../episodicMemory";
 import { MEMORY_BACKFILL_MAX_NAMED_USERS } from "../lib/shared";
 import { costNanos, EMBEDDING_MODEL } from "./costPrices";
 import { memorySetting } from "./gate";
-import { awaitsExtraction, extractSessions, SESSIONS_PER_CALL } from "./items";
+import { extractSessions, SESSIONS_PER_CALL } from "./items";
 import { memoryPool } from "./pools";
+import { backfillable } from "./readMarks";
 
 // =============================================================
 // THE MEMORY BACKFILL (#1086, spec #1073).
@@ -296,25 +297,6 @@ const sessionsOf = (
 				: mine.gt("createdAt", user.after)
 		).lt("createdAt", run.until);
 	});
-
-/**
- * Whether a step may read this session for its user: what the live path
- * would read and has not (`awaitsExtraction`), with a mirror to read.
- */
-async function backfillable(
-	ctx: QueryCtx,
-	session: Doc<"sessions">,
-	since: number
-): Promise<boolean> {
-	if (!(await awaitsExtraction(ctx, session, since))) {
-		return false;
-	}
-	const metadata = await ctx.db
-		.query("emotional_metadata")
-		.withIndex("by_session", (q) => q.eq("sessionId", session._id))
-		.first();
-	return metadata !== null;
-}
 
 /**
  * The estimate's guess at what reading a session takes: its words in tokens

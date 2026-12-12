@@ -74,6 +74,7 @@ import {
 import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
+import { extractionOf, teaches, UNSCREENED_STATES } from "./readMarks";
 import { itemLaneEntry } from "./tools";
 
 // =============================================================
@@ -133,22 +134,6 @@ const PURGE_PAGE = 100;
 
 /** The RAG key of an item's entry. */
 export const itemKey = (id: Id<"memory_items">) => `${ITEM_KEY_PREFIX}${id}`;
-
-/** Whether a session may teach memory anything at all. */
-const teaches = (session: Doc<"sessions">) =>
-	session.safeguardLevel !== "crisis" && session.kept !== false;
-
-/**
- * States in which a reopened Talk's new turns (from `talkFromSeq`) have no
- * safeguard verdict yet: live again after "Say more", being mirrored again,
- * or failed before its new verdict.
- */
-const UNSCREENED_STATES: ReadonlySet<Doc<"sessions">["state"]> = new Set([
-	"initiated",
-	"input_received",
-	"processing",
-	"error",
-]);
 
 /**
  * The last turn a finished screening covered (#1082 review): a reopened
@@ -378,37 +363,6 @@ export const extractionDone = internalMutation({
 // ---------------------------------------------------------------
 // Extraction
 // ---------------------------------------------------------------
-
-const extractionOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
-	ctx.db
-		.query("memory_item_extractions")
-		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
-		.unique();
-
-/**
- * Whether the memory backfill (#1086) may read this session: one the live
- * queue would read, never read and not waiting for it. Here beside the queue,
- * so the two agree; with `since`, the time memory was last turned back on.
- */
-export async function awaitsExtraction(
-	ctx: QueryCtx,
-	session: Doc<"sessions">,
-	since: number
-): Promise<boolean> {
-	if (
-		!teaches(session) ||
-		session.createdAt < since ||
-		UNSCREENED_STATES.has(session.state) ||
-		(await extractionOf(ctx, session._id))
-	) {
-		return false;
-	}
-	const waiting = await ctx.db
-		.query("memory_item_queue")
-		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
-		.first();
-	return waiting === null;
-}
 
 /**
  * What one session gives extraction: its new words, how far they go, and the

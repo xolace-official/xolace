@@ -136,8 +136,8 @@ export const runConsolidation = internalAction({
 		if (!access.personalMemory) {
 			return false;
 		}
-		// Once they have a memory profile no reader sees the semantic profile,
-		// so no version of it is written (#1086).
+		// Once their readers get the memory profile none sees the semantic
+		// profile, so no version of it is written (#1086).
 		const writesVersion = !(await ctx.runQuery(
 			internal.memory.profile.hasMemoryProfile,
 			{ profileId: args.emotionalProfileId }

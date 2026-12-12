@@ -351,6 +351,7 @@ import type * as memory_profileRender from "../memory/profileRender.js";
 import type * as memory_profileStore from "../memory/profileStore.js";
 import type * as memory_profileValidators from "../memory/profileValidators.js";
 import type * as memory_purge from "../memory/purge.js";
+import type * as memory_readMarks from "../memory/readMarks.js";
 import type * as memory_recallRank from "../memory/recallRank.js";
 import type * as memory_remember from "../memory/remember.js";
 import type * as memory_signatures from "../memory/signatures.js";
@@ -846,6 +847,7 @@ declare const fullApi: ApiFromModules<{
   "memory/profileStore": typeof memory_profileStore;
   "memory/profileValidators": typeof memory_profileValidators;
   "memory/purge": typeof memory_purge;
+  "memory/readMarks": typeof memory_readMarks;
   "memory/recallRank": typeof memory_recallRank;
   "memory/remember": typeof memory_remember;
   "memory/signatures": typeof memory_signatures;

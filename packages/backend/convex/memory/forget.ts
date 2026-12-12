@@ -15,7 +15,11 @@ import { entryText, mentionsForgotten } from "./forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./gate";
 import { itemKey } from "./items";
 import { memoryPool } from "./pools";
-import { dropLinesCiting, queueProfileBuild } from "./profileStore";
+import {
+	cutSemanticProfile,
+	dropLinesCiting,
+	queueProfileBuild,
+} from "./profileStore";
 
 // =============================================================
 // FORGET (#1080, ADR 0012): hide at once, undo for seven days, then purge.
@@ -471,6 +475,9 @@ export const purgeForgotten = internalMutation({
 		// check-in its event (#1084).
 		await dropLinesCiting(ctx, forget.emotionalProfileId, deleted);
 		await deleteCheckIns(ctx, deleted);
+		// Their semantic profile may hold what they forgot: no reader gets it
+		// back once this forget and its entries are gone.
+		await cutSemanticProfile(ctx, forget.emotionalProfileId);
 		// The entries stay on the list for good, no longer undoable.
 		for (const entry of await entriesOf(ctx, forget)) {
 			await ctx.db.patch("memory_do_not_record", entry._id, {

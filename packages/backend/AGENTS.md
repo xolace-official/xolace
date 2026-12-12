@@ -242,11 +242,17 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   time. It reads only what the live path would and has not
   (`awaitsExtraction`), and every call records as the `backfill` cost feature.
   Admins do the same from `admin/memoryBackfill.ts`, audited, on the admin app's
-  Memory backfill screen (`/memory/backfill`). Once a user has a
-  memory profile, the Reflection Agent writes them no semantic profile version
-  (no light pass, no consolidation write; calibration and Plus insights and
-  emotional signatures go on), and a mirror records `memoryProfileVersion` in place of
-  `profileVersion`.
+  Memory backfill screen (`/memory/backfill`). Once a user's readers get
+  their memory profile (`readsMemoryProfile` in `memory/gate.ts`), the Reflection
+  Agent writes them no semantic profile version (no light pass, no consolidation
+  write; calibration and Plus insights and emotional signatures go on), and a mirror
+  records `memoryProfileVersion` in place of `profileVersion`. A memory profile
+  starts from one item, so a user with sessions from before memory items
+  (`historyUnread` in `memory/readMarks.ts`: one of their oldest five still waits
+  for a backfill) keeps the semantic profile, read and written, until a backfill
+  has finished with them (a `done` `memory_backfill_users` row). One who was not in
+  the 90-day plan keeps it until a run names them. Forgetting anything ends it at
+  once and for good (`semanticCut` on the row).
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

@@ -159,8 +159,20 @@ async function item(
 ): Promise<Id<"memory_items">> {
 	const sessionId = overrides.sessionId ?? (await session());
 	const now = Date.now();
-	return await user.root.run((ctx) =>
-		ctx.db.insert("memory_items", {
+	return await user.root.run(async (ctx) => {
+		// Extraction marks the session it kept the item from as read.
+		const read = await ctx.db
+			.query("memory_item_extractions")
+			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+			.first();
+		if (!read) {
+			await ctx.db.insert("memory_item_extractions", {
+				emotionalProfileId: user.profileId,
+				extractedAt: now,
+				sessionId,
+			});
+		}
+		return await ctx.db.insert("memory_items", {
 			createdAt: now,
 			emotionalProfileId: user.profileId,
 			importance: 0.6,
@@ -176,8 +188,8 @@ async function item(
 			type: "fact",
 			version: 1,
 			...overrides,
-		})
-	);
+		});
+	});
 }
 
 /** Queue a build, as kept items do, and let the queue be claimed and run. */
@@ -502,6 +514,125 @@ describe("how to talk to them", () => {
 	});
 });
 
+/** Whether the Reflection Agent has stopped writing their semantic profile. */
+const retired = () =>
+	user.root.query(internal.memory.profile.hasMemoryProfile, {
+		profileId: user.profileId,
+	});
+
+/** A first memory profile, built from the one session read since memory items. */
+async function firstBuild() {
+	await item("Their sister is Ama.", { type: "person" });
+	writes([
+		{
+			cites: ["Their sister is Ama."],
+			section: "people",
+			text: "Ama, their sister.",
+		},
+	]);
+	await build();
+}
+
+/** A memory backfill that finished with them. */
+const backfilled = () =>
+	user.root.run(async (ctx) => {
+		const backfillId = await ctx.db.insert("memory_backfills", {
+			calls: 1,
+			chain: 1,
+			createdAt: Date.now(),
+			estimate: {
+				embeddingTokens: 0,
+				inputTokens: 0,
+				nanos: 0,
+				outputTokens: 0,
+			},
+			scope: "active",
+			sessions: 1,
+			sessionsDone: 1,
+			since: 0,
+			state: "done",
+			until: Date.now(),
+			users: 1,
+			usersDone: 1,
+		});
+		await ctx.db.insert("memory_backfill_users", {
+			backfillId,
+			emotionalProfileId: user.profileId,
+			sessions: 1,
+			sessionsDone: 1,
+			state: "done",
+		});
+	});
+
+describe("while sessions from before memory items wait for a backfill", () => {
+	it("readers keep the semantic profile, and the Reflection Agent goes on writing it", async () => {
+		// Months of history nothing has read, then one session since.
+		await session();
+		await semanticProfile({ recurringThemes: "Work pressure." });
+		await firstBuild();
+
+		const memory = await user.root.run((ctx) =>
+			openMemory(ctx, user.profileId, "mirror")
+		);
+		expect(memory.profile).toContain("Recurring themes: Work pressure.");
+		expect(memory.profile).not.toContain("Ama, their sister.");
+		expect(memory.profileVersion).toBe(1);
+		expect(memory.memoryProfileVersion).toBeUndefined();
+		expect(await retired()).toBe(false);
+	});
+
+	it("the memory profile takes over once a backfill has finished with them", async () => {
+		await session();
+		await semanticProfile({ recurringThemes: "Work pressure." });
+		await firstBuild();
+		await backfilled();
+
+		const profile = await profileFor();
+		expect(profile).toContain("Ama, their sister.");
+		expect(profile).not.toContain("Recurring themes");
+		expect(await retired()).toBe(true);
+	});
+
+	it("a session that teaches memory nothing holds nothing back", async () => {
+		await session({ safeguardLevel: "crisis" });
+		await semanticProfile({ recurringThemes: "Work pressure." });
+		await firstBuild();
+
+		expect(await profileFor()).toContain("Ama, their sister.");
+	});
+
+	it("the semantic profile never comes back once they have forgotten anything", async () => {
+		await session();
+		await semanticProfile({ recurringThemes: "Their sister Ama." });
+		await firstBuild();
+		const [sister] = await user.root.run((ctx) =>
+			ctx.db.query("memory_items").collect()
+		);
+		if (!sister) {
+			throw new Error("no item");
+		}
+
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: sister._id,
+		});
+		expect(await profileFor()).toBeNull();
+
+		// Past the undo window, and the do-not-record entry cleared.
+		await user.root.mutation(internal.memory.forget.purgeForgotten, {
+			forgetId,
+		});
+		await user.root.run(async (ctx) => {
+			for (const entry of await ctx.db
+				.query("memory_do_not_record")
+				.collect()) {
+				await ctx.db.delete("memory_do_not_record", entry._id);
+			}
+		});
+		expect(await profileFor()).toBeNull();
+		expect(await retired()).toBe(true);
+	});
+});
+
 describe("while a user has no memory profile yet (store-gap)", () => {
 	it("every reader still gets the semantic profile, held to the cap", async () => {
 		await semanticProfile({
@@ -558,6 +689,7 @@ describe("while a user has no memory profile yet (store-gap)", () => {
 		const profile = await profileFor();
 		expect(profile).toContain("Ama, their sister.");
 		expect(profile).not.toContain("Recurring themes");
+		expect(await retired()).toBe(true);
 	});
 });
 

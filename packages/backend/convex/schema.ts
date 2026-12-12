@@ -2724,8 +2724,9 @@ export default defineSchema({
 	// per user, read only through the memory gate (`openMemory`). Each line
 	// cites the memory items it rests on and is shown only while all of them
 	// are in reach; a purge drops the lines citing what it deleted. Replaces
-	// `semantic_profiles` for readers once a user has one; that table stays
-	// readable meanwhile (store-gap). Written by memory/profile.ts; deleted by
+	// `semantic_profiles` for readers once a user has one and nothing older
+	// of theirs waits for a memory backfill (`readsMemoryProfile`); that table
+	// stays readable meanwhile (store-gap). Written by memory/profile.ts; deleted by
 	// turning memory off, the data wipe and account deletion.
 	memory_profiles: defineTable({
 		// How to talk to them: the tone loop's calibration, carried over from
@@ -2736,6 +2737,10 @@ export default defineSchema({
 		// When the build that wrote these lines read the items: an older
 		// build saving later is refused.
 		readAt: v.optional(v.number()),
+		// They forgot something while they had this row: their semantic
+		// profile reaches no reader again, even once the forget and its
+		// do-not-record entry are gone (`readsMemoryProfile`).
+		semanticCut: v.optional(v.boolean()),
 		// When the lines were last written.
 		updatedAt: v.number(),
 		// Bumped by every build.
