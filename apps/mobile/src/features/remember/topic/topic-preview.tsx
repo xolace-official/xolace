@@ -95,7 +95,11 @@ export function TopicPreview() {
 				</SettingsCard>
 			)}
 			{preview.items.length > 0 ? <Footnote>{C.topic.untick}</Footnote> : null}
-			<Footnote>{C.topic.never(preview.topic)}</Footnote>
+			<Footnote>
+				{chosen > 0
+					? `${C.topic.never(preview.topic)} ${C.topic.undo}`
+					: C.topic.never(preview.topic)}
+			</Footnote>
 			<View className="mt-4 flex-row px-5">
 				<Action
 					disabled={state.busy}

@@ -36,6 +36,8 @@ export function ForgetTopicScreen() {
 					<SettingsCard>
 						<TextInput
 							accessibilityLabel={C.topic.ask}
+							autoCapitalize="none"
+							autoCorrect={false}
 							autoFocus
 							className="px-4 py-3.5 text-[16px]"
 							maxLength={MEMORY_TOPIC_MAX_CHARS}
@@ -44,6 +46,7 @@ export function ForgetTopicScreen() {
 							placeholder={C.topic.placeholder}
 							placeholderTextColor={muted}
 							returnKeyType="search"
+							spellCheck={false}
 							style={{ color: foreground }}
 							testID="topic-field"
 							value={state.draft}

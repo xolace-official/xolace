@@ -2,7 +2,7 @@
 export const REMEMBER_COPY = {
 	a11y: {
 		chosen: (text: string, chosen: boolean) =>
-			`${text}. ${chosen ? "Will be forgotten" : "Will stay"}`,
+			`${text.replace(/[.!?]$/u, "")}. ${chosen ? "Will be forgotten" : "Will stay"}`,
 		clearNever: (text: string) => `Let Xolace learn ${text} again`,
 		correctField: "Say it the right way",
 		forgotten: (text: string, days: string) => `Forgotten: ${text}. ${days}`,
@@ -72,13 +72,14 @@ export const REMEMBER_COPY = {
 		entryHint: "Say what it’s about, and see what goes first",
 		named: (topic: string) => `About “${topic}”`,
 		never: (topic: string) =>
-			`I’ll also never learn anything about “${topic}” again. You can undo it for 7 days.`,
+			`I’ll also never learn anything about “${topic}” again.`,
 		nothing:
 			"Nothing I remember is about that. I can still make sure I never learn it.",
 		nothingNamed: "Say what it’s about, like “my ex” or “my old job”.",
 		placeholder: "what I said about my ex",
 		preview: "Show what goes",
 		title: "Forget a topic",
+		undo: "You can undo it for 7 days.",
 		untick: "Untick anything that should stay.",
 	},
 } as const;
