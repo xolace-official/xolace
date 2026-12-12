@@ -603,7 +603,12 @@ async function keepItem(
 	if (repeated) {
 		if (repeated.status !== "declined") {
 			await ctx.db.patch("memory_items", repeated._id, {
-				importance: Math.max(repeated.importance, said.importance),
+				// A tool's weight is what answers earned it (#1079): saying
+				// it again doesn't reset it.
+				importance:
+					repeated.type === "tool"
+						? repeated.importance
+						: Math.max(repeated.importance, said.importance),
 				lastSeenAt: now,
 				sightings: repeated.sightings + 1,
 				...(usedAt !== undefined && repeated.type === "tool"
@@ -625,7 +630,11 @@ async function keepItem(
 		chainId: previous ? (previous.chainId ?? previous._id) : undefined,
 		createdAt: now,
 		emotionalProfileId: profileId,
-		importance: said.importance,
+		// A tool's new version keeps what answers earned the old (#1079).
+		importance:
+			previous?.type === "tool" && said.type === "tool"
+				? previous.importance
+				: said.importance,
 		lastSeenAt: now,
 		latest: true,
 		origin: said.origin,

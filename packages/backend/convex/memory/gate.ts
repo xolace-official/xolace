@@ -410,7 +410,7 @@ export type RememberedItem = Pick<
  * session it rests on (if any) still theirs, kept and not a crisis. An
  * elevated Talk's items are people only, so they stay in reach.
  */
-export async function itemInReach(
+async function itemInReach(
 	ctx: QueryCtx,
 	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
 	item: Doc<"memory_items">,
@@ -673,6 +673,38 @@ export async function recall(
 		console.error("memory recall failed", error);
 		return { failed: true, matches: [], ...noTools };
 	}
+}
+
+/** Tools looked through, newest use first, for the one a reader may see. */
+const TOOL_SEARCH = 20;
+
+/**
+ * The tool a reader may see that was used last in [from, to], or null: the
+ * one a follow-up answer in that time credits (memory/tools.ts, #1079).
+ */
+export async function toolUsedBetween(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	from: number,
+	to: number
+): Promise<Doc<"memory_items"> | null> {
+	const used = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_usedAt", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.gte("usedAt", from)
+				.lte("usedAt", to)
+		)
+		.order("desc")
+		.take(TOOL_SEARCH);
+	const now = Date.now();
+	for (const item of used) {
+		if (item.type === "tool" && (await itemInReach(ctx, access, item, now))) {
+			return item;
+		}
+	}
+	return null;
 }
 
 /** Tools each search fetches, for the few a reader gets. */

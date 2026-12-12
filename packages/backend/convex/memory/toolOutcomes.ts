@@ -1,3 +1,5 @@
+import { v } from "convex/values";
+
 // =============================================================
 // TOOL OUTCOMES (#1079, support kit hooks): how a follow-up answer moves the
 // weight of the tool used before it. Pure: the importance loop of episodes
@@ -13,6 +15,10 @@
 /** The answers that credit a tool; a dismiss or a "processed" says nothing. */
 export const CREDITED_ANSWERS = ["lighter", "still_here", "heavier"] as const;
 export type CreditedAnswer = (typeof CREDITED_ANSWERS)[number];
+/** An outcome event's answer (`memory_outcome_events.answer`). */
+export const creditedAnswerValidator = v.union(
+	...CREDITED_ANSWERS.map((answer) => v.literal(answer))
+);
 
 export const isCreditedAnswer = (
 	answer: string | undefined

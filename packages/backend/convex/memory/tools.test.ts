@@ -225,6 +225,57 @@ describe("outcomes", () => {
 		expect(await outcomes()).toHaveLength(13);
 	});
 
+	it("credits a card once, however often it runs", async () => {
+		const { sessionId, toolId } = await toolFrom(VENT);
+		const cardId = await cardFor(sessionId);
+		await answer(cardId, "lighter");
+		const weight = await weightOf(toolId);
+
+		await user.root.mutation(internal.memory.tools.creditAnswer, { cardId });
+
+		expect(await outcomes()).toHaveLength(1);
+		expect(await weightOf(toolId)).toBe(weight);
+	});
+
+	it("keeps what a tool earned when they mention it again", async () => {
+		const { sessionId, toolId } = await toolFrom(VENT);
+		for (let i = 0; i < 3; i++) {
+			await answer(await cardFor(sessionId), "heavier");
+		}
+		const faded = await weightOf(toolId);
+
+		await toolFrom(`${VENT} The walk helped again.`);
+
+		expect(await weightOf(toolId)).toBe(faded);
+	});
+
+	it("keeps what a tool earned in its new version", async () => {
+		const { sessionId, toolId } = await toolFrom(VENT);
+		for (let i = 0; i < 3; i++) {
+			await answer(await cardFor(sessionId), "heavier");
+		}
+		const faded = await weightOf(toolId);
+
+		const { toolId: newer } = await toolFrom(
+			"The walk helps if I take the long way.",
+			{
+				...WALK_TOOL,
+				quote: "The walk helps if I take the long way",
+				text: "A long walk round the block helps them.",
+				// The walk, the one item they have, as the model refers to it.
+				updates: "i1",
+			}
+		);
+
+		expect(
+			await user.root.run((ctx) => ctx.db.get("memory_items", newer))
+		).toMatchObject({
+			chainId: toolId,
+			version: 2,
+		});
+		expect(await weightOf(newer)).toBe(faded);
+	});
+
 	it("credits the tool used most recently before the answer", async () => {
 		const { sessionId } = await toolFrom(VENT);
 		vi.advanceTimersByTime(MINUTE);

@@ -62,6 +62,7 @@ import {
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./memory/itemValidators";
+import { creditedAnswerValidator } from "./memory/toolOutcomes";
 import {
 	channelErrorKindValidator,
 	channelPlanValidator,
@@ -2531,11 +2532,7 @@ export default defineSchema({
 	// (lib/sessionCascade.ts), by turning memory off, the data wipe and
 	// account deletion (memory/items.ts).
 	memory_outcome_events: defineTable({
-		answer: v.union(
-			v.literal("lighter"),
-			v.literal("still_here"),
-			v.literal("heavier")
-		),
+		answer: creditedAnswerValidator,
 		// The follow-up card answered.
 		cardId: v.id("follow_up_cards"),
 		createdAt: v.number(),

@@ -1,12 +1,8 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import {
-	internalMutation,
-	type MutationCtx,
-	type QueryCtx,
-} from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { internalMutation, type MutationCtx } from "../_generated/server";
 import { TOOL_LABEL } from "../rag";
-import { itemInReach, type MemoryAccess, memoryAccess } from "./gate";
+import { memoryAccess, toolUsedBetween } from "./gate";
 import type { MemoryItemTool, MemoryItemType } from "./itemValidators";
 import { isCreditedAnswer, toolWeightAfter } from "./toolOutcomes";
 
@@ -54,38 +50,6 @@ export function itemLaneEntry(item: {
 	};
 }
 
-/** Tools looked through, newest use first, for the one a reader may see. */
-const TOOL_SEARCH = 20;
-
-/**
- * The tool a reader may see that was used last in [from, to], or null: the
- * one a follow-up answer in that time credits.
- */
-async function toolUsedBetween(
-	ctx: QueryCtx,
-	access: MemoryAccess,
-	from: number,
-	to: number
-): Promise<Doc<"memory_items"> | null> {
-	const used = await ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_usedAt", (q) =>
-			q
-				.eq("emotionalProfileId", access.profileId)
-				.gte("usedAt", from)
-				.lte("usedAt", to)
-		)
-		.order("desc")
-		.take(TOOL_SEARCH);
-	const now = Date.now();
-	for (const item of used) {
-		if (item.type === "tool" && (await itemInReach(ctx, access, item, now))) {
-			return item;
-		}
-	}
-	return null;
-}
-
 /**
  * Credit a follow-up answer to the tool used before it: an outcome event
  * linking the two, and the tool's new weight. Scheduled by every answer
@@ -97,18 +61,19 @@ export const creditAnswer = internalMutation({
 	handler: async (ctx, { cardId }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
 		const answer = card?.userResponse;
-		if (
-			!(card && card.status === "resolved" && isCreditedAnswer(answer)) ||
-			card.tier === "acute"
-		) {
+		if (!(card?.status === "resolved" && isCreditedAnswer(answer))) {
 			return null;
 		}
-		const credited = await ctx.db
-			.query("memory_outcome_events")
-			.withIndex("by_cardId", (q) => q.eq("cardId", cardId))
-			.first();
+		const alreadyCredited =
+			(await ctx.db
+				.query("memory_outcome_events")
+				.withIndex("by_cardId", (q) => q.eq("cardId", cardId))
+				.first()) !== null;
 		const session = await ctx.db.get("sessions", card.sessionId);
-		if (credited || !session || session.safeguardLevel === "crisis") {
+		// A crisis follow-up or session is never a verdict on a tool.
+		const aboutCrisis =
+			card.tier === "acute" || session?.safeguardLevel === "crisis";
+		if (alreadyCredited || !session || aboutCrisis) {
 			return null;
 		}
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
