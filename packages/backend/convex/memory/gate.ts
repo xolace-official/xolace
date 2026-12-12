@@ -1029,13 +1029,15 @@ async function correctedSince(
 	const corrected = new Set<string>();
 	for (const item of taught.filter((i) => !i.latest)) {
 		const chainId = item.chainId ?? item._id;
+		// A chain only grows, and a purge takes its newest rows: the last
+		// row left is the latest version.
 		const newest = await ctx.db
 			.query("memory_items")
 			.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
-			.filter((q) => q.eq(q.field("latest"), true))
+			.order("desc")
 			.first();
 		if (
-			newest &&
+			newest?.latest &&
 			newest.version > item.version &&
 			setsRight({ ...newest, told: isTold(newest) }) &&
 			(await itemInReach(ctx, access, newest, now))

@@ -10,7 +10,6 @@ import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { purgeSessions } from "../lib/sessionCascade";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -488,6 +487,8 @@ describe("a long Talk", () => {
 
 /** Delete a session through the cascade, as retention or the user does. */
 async function purge(sessionId: Id<"sessions">) {
+	// Imported here: at the top it would load before the mocks it reads.
+	const { purgeSessions } = await import("../lib/sessionCascade");
 	await user.root.run(async (ctx) => {
 		const session = await ctx.db.get("sessions", sessionId);
 		if (session) {
