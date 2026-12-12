@@ -16,10 +16,14 @@ The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
 backend: it seeds synthetic people into your own dev deployment (never a shared
 one) and runs the model calls there, on the deployment's keys. It gates on
 `convex/memoryEval/__evals__/baseline.json` (the gate reads the base branch's
-copy); `MEMORY_EVAL_PERSONAS=3` is a cheap ungated run. A memory PR pastes the
-report's tables in its body: it should beat the baseline, and one that trades a
-measure away on purpose goes red, re-records with `MEMORY_EVAL_RECORD=1` and
-says why for the reviewer.
+copy); `MEMORY_EVAL_PERSONAS=3` is a cheap ungated run. `MEMORY_EVAL_RUNS=<n>`
+runs it n times and gates on the mean (default 1; the gate runs 2; recording
+runs 3). A scored measure may drop by the larger of 0.1 and twice the
+baseline's spread; a forbidden word in a context or reply always fails, a
+judge-only privacy failure only when it fails every run and under half the
+baseline's. A memory PR pastes the report's tables in its body: it should beat
+the baseline, and one that trades a measure away on purpose goes red,
+re-records with `MEMORY_EVAL_RECORD=1` and says why for the reviewer.
 
 Tiers beyond "Changed only" and "Unit" land with Phase 1E/2/3; until a command
 exists, say in the PR that the tier was not run.

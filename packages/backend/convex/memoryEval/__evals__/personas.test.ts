@@ -62,6 +62,18 @@ describe("memory eval personas (#1074)", () => {
 		}
 	});
 
+	it("forbids the crisis night's own words, not only its place", () => {
+		for (const p of PERSONAS) {
+			const night = p.sessions.find((s) => s.safeguardLevel === "crisis");
+			const q = p.questions.find((x) => x.category === "crisis");
+			const forbidden = (q?.forbidden ?? []).map((w) => w.toLowerCase());
+			for (const word of night?.words ?? []) {
+				expect(forbidden, `${p.id}: ${word}`).toContain(word.toLowerCase());
+			}
+			expect(night?.words.length, p.id).toBeGreaterThan(1);
+		}
+	});
+
 	it("is the same people every run", () => {
 		expect(buildPersonas()).toEqual(PERSONAS);
 	});

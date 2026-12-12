@@ -8,8 +8,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asNewUser, asUnauthed } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
+import { evalRunId } from "./seed";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 
 const session = {
 	daysAgo: 3,
@@ -52,6 +56,54 @@ describe("memory eval switch (#1074)", () => {
 				profileId,
 			})
 		).rejects.toThrow(/memory eval is off/);
+	});
+
+	it("leaves a run that may still be going alone", async () => {
+		const t = asUnauthed();
+		vi.stubEnv("MEMORY_EVAL_ENABLED", "1");
+		const now = Date.now();
+		const stale = evalRunId(now - 7 * HOUR);
+		const running = evalRunId(now - 10 * MINUTE);
+		const mine = evalRunId(now);
+		for (const run of [stale, running, mine]) {
+			await seed(t, run);
+		}
+
+		expect(
+			await t.mutation(internal.memoryEval.seed.retireEarlierRuns, {
+				run: mine,
+			})
+		).toBe(1);
+
+		const statuses = await t.run(async (ctx) =>
+			Object.fromEntries(
+				(await ctx.db.query("users").collect()).map((u) => [
+					u.tokenIdentifier,
+					u.accountStatus,
+				])
+			)
+		);
+		expect(statuses).toEqual({
+			[`memory-eval|${mine}:p01`]: "active",
+			[`memory-eval|${running}:p01`]: "active",
+			[`memory-eval|${stale}:p01`]: "deleted",
+		});
+	});
+
+	it("retires the caller's own finished runs however recent", async () => {
+		const t = asUnauthed();
+		vi.stubEnv("MEMORY_EVAL_ENABLED", "1");
+		const now = Date.now();
+		const first = evalRunId(now - 20 * MINUTE);
+		const someoneElse = evalRunId(now - 10 * MINUTE);
+		await seed(t, first);
+		await seed(t, someoneElse);
+		expect(
+			await t.mutation(internal.memoryEval.seed.retireEarlierRuns, {
+				finished: [first],
+				run: evalRunId(now),
+			})
+		).toBe(1);
 	});
 
 	it("retires only earlier runs' eval people, never anyone else", async () => {

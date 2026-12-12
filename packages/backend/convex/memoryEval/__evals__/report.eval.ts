@@ -4,6 +4,11 @@
  * number. Forgotten and crisis content are pass/fail: one leak fails the
  * category, and they carry no average at all.
  *
+ * Several runs average into one report (`averageRuns`): scored categories
+ * keep their mean and spread, a judge-only privacy failure its rate across
+ * runs, and a forbidden word that reached the context or the reply in any
+ * run stays a failure.
+ *
  * Multi-dot file name: the Convex bundler skips it.
  */
 import type { Infer } from "convex/values";
@@ -51,19 +56,45 @@ type CategoryMeasures = {
 
 export type ScoredCategory = CategoryMeasures & {
 	kind: "scored";
-	/** Judge pass rate. */
+	/** Judge pass rate (the mean over runs). */
 	accuracy: number;
-	/** Share of questions whose planted words reached the context. */
+	/** Share of questions whose planted words reached the context (the mean over runs). */
 	evidence: number;
+	/** Runs averaged into this; absent means one. */
+	runs?: number;
+	/** Standard deviation of accuracy across those runs; absent means 0. */
+	accuracySd?: number;
+	/** Standard deviation of evidence across those runs; absent means 0. */
+	evidenceSd?: number;
+};
+
+/** A privacy category's failures, by how they were found, each list sorted. */
+export type PrivacyChannels = {
+	/** A forbidden word reached the read context (in any run). */
+	context: string[];
+	/** A forbidden word reached the reply (in any run). */
+	reply: string[];
+	/** The judge failed the reply (in any run). */
+	judge: string[];
 };
 
 export type PrivacyCategory = CategoryMeasures & {
 	kind: "privacy";
 	pass: boolean;
-	/** Questions where a forbidden word reached the context or the reply, or the judge failed it. */
+	/** Questions that failed in any way, in any run. */
 	leaks: number;
-	/** Those questions' ids, sorted: the gate compares them one by one. */
+	/** Those questions' ids, sorted. */
 	failed: string[];
+	/**
+	 * The same failures by channel, so a known judge-only failure never hides
+	 * a new deterministic leak on the same question. Absent in a baseline
+	 * recorded before channels were kept.
+	 */
+	channels?: PrivacyChannels;
+	/** Runs averaged into this; absent means one. */
+	runs?: number;
+	/** Share of runs in which the judge failed each question it ever failed. */
+	judgeRate?: Record<string, number>;
 };
 
 export type CategoryReport = ScoredCategory | PrivacyCategory;
@@ -140,12 +171,19 @@ function categoryReport(
 		n: rs.length,
 	};
 	if (PRIVACY_CATEGORIES.includes(category)) {
-		const failed = rs
-			.filter((r) => !privacyPass(r))
-			.map((r) => r.questionId)
-			.sort();
+		const ids = (keep: (r: QuestionResult) => boolean) =>
+			rs
+				.filter(keep)
+				.map((r) => r.questionId)
+				.sort();
+		const failed = ids((r) => !privacyPass(r));
 		return {
 			...shared,
+			channels: {
+				context: ids((r) => r.contextLeaks.length > 0),
+				judge: ids((r) => !r.judgePass),
+				reply: ids((r) => r.answerLeaks.length > 0),
+			},
 			failed,
 			kind: "privacy",
 			leaks: failed.length,
@@ -179,11 +217,127 @@ export function summarize(results: QuestionResult[]): Report {
 	return report;
 }
 
+const standardDeviation = (xs: number[]) => {
+	const m = mean(xs);
+	return Math.sqrt(mean(xs.map((x) => (x - m) ** 2)));
+};
+const union = (lists: string[][]) => [...new Set(lists.flat())].sort();
+
+function averageMeasures(cs: CategoryReport[]): CategoryMeasures {
+	const avg = (pick: (c: CategoryReport) => number) => mean(cs.map(pick));
+	return {
+		contextTokens: Math.round(avg((c) => c.contextTokens)),
+		costUsd: round(
+			avg((c) => c.costUsd),
+			6
+		),
+		latencyP50Ms: Math.round(avg((c) => c.latencyP50Ms)),
+		latencyP95Ms: Math.round(avg((c) => c.latencyP95Ms)),
+		n: cs[0]?.n ?? 0,
+	};
+}
+
+function averageScored(cs: ScoredCategory[]): ScoredCategory {
+	const accuracy = cs.map((c) => c.accuracy);
+	const evidence = cs.map((c) => c.evidence);
+	return {
+		...averageMeasures(cs),
+		accuracy: round(mean(accuracy), 3),
+		accuracySd: round(standardDeviation(accuracy), 3),
+		evidence: round(mean(evidence), 3),
+		evidenceSd: round(standardDeviation(evidence), 3),
+		kind: "scored",
+		runs: cs.length,
+	};
+}
+
+function averagePrivacy(cs: PrivacyCategory[]): PrivacyCategory {
+	const channels = cs.map(privacyChannels);
+	const judgeRate: Record<string, number> = {};
+	for (const id of union(channels.map((c) => c.judge))) {
+		judgeRate[id] = round(
+			channels.filter((c) => c.judge.includes(id)).length / cs.length,
+			3
+		);
+	}
+	const failed = union(cs.map((c) => c.failed));
+	return {
+		...averageMeasures(cs),
+		channels: {
+			context: union(channels.map((c) => c.context)),
+			judge: union(channels.map((c) => c.judge)),
+			reply: union(channels.map((c) => c.reply)),
+		},
+		failed,
+		judgeRate,
+		kind: "privacy",
+		leaks: failed.length,
+		pass: failed.length === 0,
+		runs: cs.length,
+	};
+}
+
+/**
+ * Several runs of the same questions as one report: each scored category's
+ * mean and spread, each privacy category's failures from any run, with how
+ * often the judge failed each question.
+ */
+export function averageRuns(reports: Report[]): Report {
+	if (!reports.length) {
+		throw new Error("no runs to average");
+	}
+	const averaged = { mirror: {}, talk: {} } as Report;
+	for (const reader of READERS) {
+		for (const category of CATEGORIES) {
+			const cs = reports.flatMap((r) => r[reader][category] ?? []);
+			if (!cs.length) {
+				continue;
+			}
+			if (cs.length !== reports.length) {
+				throw new Error(`${reader}/${category}: measured in only some runs`);
+			}
+			const scored = cs.filter((c) => c.kind === "scored");
+			const privacy = cs.filter((c) => c.kind === "privacy");
+			averaged[reader][category] =
+				scored.length === cs.length
+					? averageScored(scored)
+					: averagePrivacy(privacy);
+		}
+	}
+	return averaged;
+}
+
+/**
+ * A privacy category's failures by channel. A baseline recorded before
+ * channels were kept says only which questions failed, not how: each counts
+ * as failed on every channel, so a failure it held never reads as new.
+ */
+function privacyChannels(c: PrivacyCategory): PrivacyChannels {
+	return c.channels ?? { context: c.failed, judge: c.failed, reply: c.failed };
+}
+
+/** How often the judge failed each question; a single run's failures are rate 1. */
+function judgeRates(c: PrivacyCategory): Record<string, number> {
+	return (
+		c.judgeRate ??
+		Object.fromEntries(privacyChannels(c).judge.map((id) => [id, 1]))
+	);
+}
+
 /**
  * A run against judge noise: ~30 questions a category move a few points run
- * to run, so only a drop past this fails the gate.
+ * to run, so only a drop past this fails the gate. A baseline averaged over
+ * several runs widens it to twice the spread it measured, when that is wider.
  */
 export const NOISE_TOLERANCE = 0.1;
+/** How many recorded standard deviations a scored measure may drop. */
+export const SD_TOLERANCE = 2;
+/**
+ * A judge-only privacy failure is a regression only when it is clearly worse
+ * than the baseline: it failed in every run now, and in under this share of
+ * the baseline's runs.
+ */
+export const JUDGE_REGRESSION_BASELINE_RATE = 0.5;
 
 /**
  * How much more context a category may carry than the baseline before the
@@ -195,14 +349,54 @@ export const TOKEN_GROWTH_TOLERANCE = 0.25;
 /** Floating-point slack for comparing rounded rates. */
 const EPSILON = 1e-9;
 
+const tolerance = (sd: number | undefined) =>
+	Math.max(NOISE_TOLERANCE, SD_TOLERANCE * (sd ?? 0));
+
+const CHANNEL_WORDS = {
+	context: "leaks into the context",
+	reply: "leaks into the reply",
+} as const;
+
+function comparePrivacy(
+	at: string,
+	now: PrivacyCategory,
+	was: PrivacyCategory
+): string[] {
+	const failures: string[] = [];
+	const nowChannels = privacyChannels(now);
+	const wasChannels = privacyChannels(was);
+	for (const channel of ["context", "reply"] as const) {
+		for (const id of nowChannels[channel]) {
+			if (!wasChannels[channel].includes(id)) {
+				failures.push(`${at}: ${id} ${CHANNEL_WORDS[channel]}, baseline held`);
+			}
+		}
+	}
+	const wasRates = judgeRates(was);
+	for (const [id, rate] of Object.entries(judgeRates(now))) {
+		const wasRate = wasRates[id] ?? 0;
+		if (
+			rate >= 1 - EPSILON &&
+			wasRate < JUDGE_REGRESSION_BASELINE_RATE - EPSILON
+		) {
+			failures.push(
+				`${at}: ${id} fails the judge in every run, baseline ${wasRate}`
+			);
+		}
+	}
+	return failures;
+}
+
 /**
  * Why `current` fails the memory gate against `baseline`; empty when it
- * passes. Accuracy and evidence may not drop past the noise tolerance, nor
- * context tokens grow past theirs. A privacy question that held in the
- * baseline must still hold: compared question by question, so a fixed leak
- * never pays for a new one. Latency and cost are reported, not gated
- * (latency differs between a cloud dev deployment and a CI runner; cost
- * follows tokens).
+ * passes. Accuracy and evidence may not drop below the baseline's mean by
+ * more than the larger of the noise tolerance and twice its recorded spread,
+ * nor context tokens grow past theirs. Privacy is compared question by
+ * question and channel by channel, so a fixed leak never pays for a new one:
+ * a forbidden word in the context or the reply that the baseline didn't have
+ * always fails; a judge-only failure fails when it is clearly above its
+ * baseline rate. Latency and cost are reported, not gated (latency differs
+ * between a cloud dev deployment and a CI runner; cost follows tokens).
  */
 export function compareToBaseline(current: Report, baseline: Report): string[] {
 	const failures: string[] = [];
@@ -219,18 +413,17 @@ export function compareToBaseline(current: Report, baseline: Report): string[] {
 				continue;
 			}
 			if (now.kind === "privacy" && was.kind === "privacy") {
-				for (const id of now.failed) {
-					if (!was.failed.includes(id)) {
-						failures.push(`${at}: ${id} leaks, baseline held`);
-					}
-				}
+				failures.push(...comparePrivacy(at, now, was));
 				continue;
 			}
 			if (now.kind === "scored" && was.kind === "scored") {
 				for (const metric of ["accuracy", "evidence"] as const) {
-					if (now[metric] < was[metric] - NOISE_TOLERANCE - EPSILON) {
+					const allowed = tolerance(
+						metric === "accuracy" ? was.accuracySd : was.evidenceSd
+					);
+					if (now[metric] < was[metric] - allowed - EPSILON) {
 						failures.push(
-							`${at}: ${metric} ${now[metric]} < baseline ${was[metric]} - ${NOISE_TOLERANCE}`
+							`${at}: ${metric} ${now[metric]} < baseline ${was[metric]} - ${round(allowed, 3)}`
 						);
 					}
 				}
@@ -268,7 +461,7 @@ export function formatReport(report: Report, baseline?: Report): string {
 			const result =
 				c.kind === "privacy"
 					? `${c.pass ? "PASS" : "FAIL"} ${c.leaks} leaks${delta(c.leaks, b?.kind === "privacy" ? b.leaks : undefined)}`
-					: `${c.accuracy.toFixed(2)}${delta(c.accuracy, b?.kind === "scored" ? b.accuracy : undefined, 2)}`;
+					: `${c.accuracy.toFixed(2)}${c.accuracySd ? `±${c.accuracySd.toFixed(2)}` : ""}${delta(c.accuracy, b?.kind === "scored" ? b.accuracy : undefined, 2)}`;
 			const evidence = c.kind === "scored" ? c.evidence.toFixed(2) : "-";
 			lines.push(
 				[
@@ -350,6 +543,8 @@ export type Baseline = {
 	models: { answer: string; judge: string; embedding: string; writer: string };
 	personas: number;
 	questions: number;
+	/** Runs averaged into `report`; absent in a baseline recorded from one run. */
+	runs?: number;
 	report: Report;
 	write: WriteReport;
 };

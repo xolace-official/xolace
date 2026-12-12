@@ -4,13 +4,17 @@ name: Memory gate
 # memory baseline before it ships. Seeds 30 synthetic people into a throwaway
 # local Convex backend on this runner (never a shared deployment), writes them
 # into memory, asks 240 questions through the Talk and mirror readers and
-# judges each reply with Sonnet. About $10 a run, so it runs only when one of
-# these moves.
+# judges each reply with Sonnet. It runs twice and averages, against judge
+# noise: about $10 and 11 minutes a run, so it runs only when one of these
+# moves. The list is what the eval exercises (memory/, the writer and the
+# readers it calls), not every caller of memory: talk/session.ts or
+# ai/process.ts reach the same readers, but the eval calls those directly.
 on:
   pull_request:
     branches: [dev, main]
     paths:
       - packages/backend/convex/memoryEval/**
+      - packages/backend/convex/memory/**
       - packages/backend/convex/episodicMemory.ts
       - packages/backend/convex/rag.ts
       - packages/backend/convex/semanticProfiles.ts
@@ -20,6 +24,7 @@ on:
       - packages/backend/convex/ai/safeguard.ts
       - packages/backend/convex/ai/reflectionAgent/**
       - packages/backend/convex/ai/prompts/articulator.ts
+      - packages/backend/convex/ai/prompts/reflectionConsolidation.ts
       - packages/backend/convex/talk/memory.ts
       - packages/backend/convex/talk/remember.ts
       - .github/workflows/memory-gate.yml
@@ -114,6 +119,9 @@ jobs:
         working-directory: packages/backend
         env:
           MEMORY_EVAL_SKIP_PUSH: "1"
+          # Two runs fit the 60-minute job (setup takes a few minutes); the
+          # gate compares their mean.
+          MEMORY_EVAL_RUNS: "2"
         run: bun run test:evals:memory
 
       - name: Upload the full report

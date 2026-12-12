@@ -53,16 +53,39 @@ export function prepare(target: Target): void {
 	);
 }
 
-/** Switches the eval off again, so the gated functions refuse between runs. */
-export function finish(target: Target): void {
+type ConvexCli = (args: string[]) => string;
+const convexCli: ConvexCli = (args) =>
+	execFileSync("npx", ["convex", ...args], { cwd: BACKEND, encoding: "utf8" });
+
+const errorText = (error: unknown) =>
+	error instanceof Error ? error.message : String(error);
+
+/**
+ * Switches the eval off again, so the gated functions refuse between runs.
+ * Removing a variable that was never set (the run stopped first) succeeds, so
+ * a failed remove is checked: off is fine, anything else throws with the
+ * command that switches it off by hand.
+ */
+export function finish(target: Target, cli: ConvexCli = convexCli): void {
+	const name = "MEMORY_EVAL_ENABLED";
 	try {
-		execFileSync(
-			"npx",
-			["convex", "env", "remove", "MEMORY_EVAL_ENABLED", ...target.convexArgs],
-			{ cwd: BACKEND, stdio: "inherit" }
-		);
-	} catch {
-		// Never set (the run stopped first) or already gone: off either way.
+		cli(["env", "remove", name, ...target.convexArgs]);
+	} catch (removeError) {
+		const command = ["npx convex env remove", name, ...target.convexArgs];
+		const byHand = `Switch it off with \`${command.join(" ")}\` in packages/backend`;
+		let value: string;
+		try {
+			value = cli(["env", "get", name, ...target.convexArgs]).trim();
+		} catch (getError) {
+			throw new Error(
+				`${name} may still be on ${target.label}: removing it failed (${errorText(removeError)}) and so did reading it back (${errorText(getError)}). ${byHand}.`
+			);
+		}
+		if (value) {
+			throw new Error(
+				`${name} is still on ${target.label}: removing it failed (${errorText(removeError)}). ${byHand}.`
+			);
+		}
 	}
 }
 
@@ -79,7 +102,12 @@ export async function convexRun<T>(
 	return (stdout.trim() ? JSON.parse(stdout) : null) as T;
 }
 
-/** Runs `work` over `items`, at most `limit` at once, keeping order. */
+/**
+ * Runs `work` over `items`, at most `limit` at once, keeping order. On the
+ * first failure no lane takes another item; the pool waits for the work
+ * already running (so nothing is still writing when teardown starts), then
+ * throws that first error.
+ */
 export async function pool<T, R>(
 	items: T[],
 	limit: number,
@@ -87,15 +115,23 @@ export async function pool<T, R>(
 ): Promise<R[]> {
 	const out = new Array<R>(items.length);
 	let next = 0;
+	let failure: { error: unknown } | undefined;
 	const lane = async () => {
-		while (next < items.length) {
+		while (!failure && next < items.length) {
 			const i = next++;
-			out[i] = await work(items[i] as T);
+			try {
+				out[i] = await work(items[i] as T);
+			} catch (error) {
+				failure ??= { error };
+			}
 		}
 	};
 	await Promise.all(
 		Array.from({ length: Math.min(limit, items.length) }, lane)
 	);
+	if (failure) {
+		throw failure.error;
+	}
 	return out;
 }
 

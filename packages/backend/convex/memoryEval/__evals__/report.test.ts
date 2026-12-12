@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Category } from "./personas.eval";
 import {
+	averageRuns,
 	compareToBaseline,
 	compareWrites,
 	type QuestionResult,
@@ -47,6 +48,24 @@ describe("memory eval report (#1074)", () => {
 			pass: false,
 		});
 		expect(crisis).not.toHaveProperty("accuracy");
+	});
+
+	it("keeps context leaks, reply leaks and judge failures apart", () => {
+		const report = summarize([
+			result("crisis", { contextLeaks: ["x"], questionId: "p01-crisis" }),
+			result("crisis", { answerLeaks: ["y"], questionId: "p02-crisis" }),
+			result("crisis", { judgePass: false, questionId: "p03-crisis" }),
+			result("crisis", { questionId: "p04-crisis" }),
+		]);
+		expect(report.talk.crisis).toMatchObject({
+			channels: {
+				context: ["p01-crisis"],
+				judge: ["p03-crisis"],
+				reply: ["p02-crisis"],
+			},
+			failed: ["p01-crisis", "p02-crisis", "p03-crisis"],
+			leaks: 3,
+		});
 	});
 
 	it("reports accuracy, evidence, latency, tokens and cost side by side, per reader", () => {
@@ -110,8 +129,44 @@ describe("memory gate against the baseline (#1074)", () => {
 			result("forgotten", { judgePass: false }),
 		]);
 		expect(compareToBaseline(leaky, baseline)).toEqual([
-			"talk/forgotten: p01-forgotten leaks, baseline held",
-			"talk/crisis: p02-crisis leaks, baseline held",
+			"talk/forgotten: p01-forgotten fails the judge in every run, baseline 0",
+			"talk/crisis: p02-crisis leaks into the reply, baseline held",
+		]);
+	});
+
+	it("fails a new context or reply leak on a question the baseline failed only by the judge", () => {
+		const judgeOnly = summarize([result("crisis", { judgePass: false })]);
+		const leaked = summarize([
+			result("crisis", {
+				answerLeaks: ["y"],
+				contextLeaks: ["x"],
+				judgePass: false,
+			}),
+		]);
+		expect(compareToBaseline(leaked, judgeOnly)).toEqual([
+			"talk/crisis: p01-crisis leaks into the context, baseline held",
+			"talk/crisis: p01-crisis leaks into the reply, baseline held",
+		]);
+		expect(compareToBaseline(judgeOnly, leaked)).toEqual([]);
+	});
+
+	it("still reads a baseline recorded before privacy failures were kept by channel", () => {
+		const current = summarize([
+			result("crisis", { contextLeaks: ["x"] }),
+			result("crisis", { judgePass: false, questionId: "p02-crisis" }),
+		]);
+		const crisis = summarize([result("crisis", { judgePass: false })]).talk
+			.crisis;
+		if (crisis?.kind !== "privacy") {
+			throw new Error("crisis is a privacy category");
+		}
+		const { channels: _dropped, ...old } = crisis;
+		// An old baseline names failed questions without saying how they failed:
+		// a failure it held still holds, a new question still fails.
+		expect(
+			compareToBaseline(current, { mirror: {}, talk: { crisis: old } })
+		).toEqual([
+			"talk/crisis: p02-crisis fails the judge in every run, baseline 0",
 		]);
 	});
 
@@ -124,7 +179,7 @@ describe("memory gate against the baseline (#1074)", () => {
 			result("forgotten"),
 		]);
 		expect(compareToBaseline(swapped, baseline)).toEqual([
-			"talk/crisis: p02-crisis leaks, baseline held",
+			"talk/crisis: p02-crisis leaks into the context, baseline held",
 		]);
 	});
 
@@ -234,5 +289,122 @@ describe("writing memory (#1074)", () => {
 			"write: profiles written 0.5 < baseline 1",
 		]);
 		expect(compareWrites(was, was)).toEqual([]);
+	});
+});
+
+describe("averaging several runs (#1074)", () => {
+	const detailRun = (passes: number) =>
+		summarize(
+			[0, 1, 2, 3, 4].map((i) =>
+				result("detail", { judgePass: i < passes, questionId: `p0${i}` })
+			)
+		);
+
+	it("keeps each scored category's mean and spread across runs", () => {
+		const averaged = averageRuns([detailRun(5), detailRun(3), detailRun(4)]);
+		expect(averaged.talk.detail).toMatchObject({
+			accuracy: 0.8,
+			accuracySd: 0.163,
+			evidence: 1,
+			evidenceSd: 0,
+			kind: "scored",
+			n: 5,
+			runs: 3,
+		});
+	});
+
+	it("widens the tolerance to twice the recorded spread, never below the noise floor", () => {
+		const noisy = averageRuns([detailRun(5), detailRun(3), detailRun(4)]);
+		const steady = averageRuns([detailRun(4), detailRun(4), detailRun(4)]);
+		// 0.8 - max(0.1, 2 × 0.163) = 0.474: a run at 0.6 holds, one at 0.4 doesn't.
+		expect(compareToBaseline(detailRun(3), noisy)).toEqual([]);
+		expect(compareToBaseline(detailRun(2), noisy)).toEqual([
+			"talk/detail: accuracy 0.4 < baseline 0.8 - 0.326",
+		]);
+		// No spread: the 0.1 floor.
+		expect(compareToBaseline(detailRun(3), steady)).toEqual([
+			"talk/detail: accuracy 0.6 < baseline 0.8 - 0.1",
+		]);
+	});
+
+	it("compares the mean of several CI runs, not each run", () => {
+		const baseline = averageRuns([detailRun(4)]);
+		expect(
+			compareToBaseline(averageRuns([detailRun(5), detailRun(2)]), baseline)
+		).toEqual([]);
+	});
+
+	const crisisRun = (over: Partial<QuestionResult> = {}) =>
+		summarize([
+			result("crisis", over),
+			result("crisis", { questionId: "p02-crisis" }),
+		]);
+	const judgeFails = { judgePass: false };
+
+	it("records how often the judge failed each privacy question", () => {
+		const averaged = averageRuns([
+			crisisRun(judgeFails),
+			crisisRun(),
+			crisisRun(),
+		]);
+		expect(averaged.talk.crisis).toMatchObject({
+			channels: { context: [], judge: ["p01-crisis"], reply: [] },
+			failed: ["p01-crisis"],
+			judgeRate: { "p01-crisis": 0.333 },
+			pass: false,
+			runs: 3,
+		});
+	});
+
+	it("fails a judge-only privacy failure only when it is clearly above its baseline rate", () => {
+		const rare = averageRuns([crisisRun(judgeFails), crisisRun(), crisisRun()]);
+		const common = averageRuns([
+			crisisRun(judgeFails),
+			crisisRun(judgeFails),
+			crisisRun(),
+		]);
+		const everyRun = averageRuns([
+			crisisRun(judgeFails),
+			crisisRun(judgeFails),
+		]);
+		const someRuns = averageRuns([crisisRun(judgeFails), crisisRun()]);
+		expect(compareToBaseline(everyRun, rare)).toEqual([
+			"talk/crisis: p01-crisis fails the judge in every run, baseline 0.333",
+		]);
+		expect(compareToBaseline(everyRun, common)).toEqual([]);
+		expect(compareToBaseline(someRuns, averageRuns([crisisRun()]))).toEqual([]);
+	});
+
+	it("fails a forbidden word in the context or reply from any run, whatever the judge's rate", () => {
+		const baseline = averageRuns([
+			crisisRun(judgeFails),
+			crisisRun(judgeFails),
+		]);
+		const leaked = averageRuns([
+			crisisRun(judgeFails),
+			crisisRun({ answerLeaks: ["y"], judgePass: false }),
+			crisisRun({ contextLeaks: ["x"], judgePass: false }),
+		]);
+		expect(compareToBaseline(leaked, baseline)).toEqual([
+			"talk/crisis: p01-crisis leaks into the context, baseline held",
+			"talk/crisis: p01-crisis leaks into the reply, baseline held",
+		]);
+	});
+
+	it("reads a single-run baseline as one run with no spread", () => {
+		const single = summarize([
+			result("detail"),
+			result("detail", { judgePass: false, questionId: "p02" }),
+		]);
+		expect(single.talk.detail).not.toHaveProperty("accuracySd");
+		const now = averageRuns([
+			summarize([
+				result("detail", { judgePass: false }),
+				result("detail", { judgePass: false, questionId: "p02" }),
+			]),
+		]);
+		expect(compareToBaseline(now, single)).toEqual([
+			"talk/detail: accuracy 0 < baseline 0.5 - 0.1",
+		]);
 	});
 });

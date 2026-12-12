@@ -6,7 +6,8 @@
  * (about $10 a full run) on the deployment's own keys.
  *
  *   MEMORY_EVAL_PERSONAS=3        a quick run over the first few personas: reported, not gated
- *   MEMORY_EVAL_RECORD=1          a full run that records baseline.json instead of comparing
+ *   MEMORY_EVAL_RECORD=1          full runs that record baseline.json instead of comparing
+ *   MEMORY_EVAL_RUNS=<n>          run it n times and average (default 3 when recording, else 1)
  *   MEMORY_EVAL_BASELINE=<file>   compare against another baseline (the gate: the base branch's)
  *
  * The full report (every context, reply and verdict) goes to
@@ -17,6 +18,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REFLECTION_CONSOLIDATION_MODEL } from "../../ai/providers/anthropic";
 import { ANSWER_MODEL, JUDGE_MODEL } from "../run";
+import { evalRunId } from "../seed";
 import {
 	commit,
 	convexRun,
@@ -27,6 +29,7 @@ import {
 } from "./deployment.eval";
 import { PERSONAS, type Persona } from "./personas.eval";
 import {
+	averageRuns,
 	type Baseline,
 	compareToBaseline,
 	compareWrites,
@@ -51,10 +54,13 @@ const OUT = path.join(
 );
 const CONCURRENCY = 5;
 const RUN_TIMEOUT_MS = 60 * 60 * 1000;
+/** A baseline averages a few runs, so the gate knows how far judge noise moves a score. */
+const RECORD_RUNS = 3;
 
 const subset = Number(process.env.MEMORY_EVAL_PERSONAS) || 0;
 const personas = subset ? PERSONAS.slice(0, subset) : PERSONAS;
 const record = process.env.MEMORY_EVAL_RECORD === "1";
+const runs = Number(process.env.MEMORY_EVAL_RUNS) || (record ? RECORD_RUNS : 1);
 // vitest.setup silences console; the report has to reach the terminal.
 const print = (s: string) => process.stdout.write(`${s}\n`);
 const readBaseline = (): Baseline | null =>
@@ -118,12 +124,17 @@ describe("memory eval (#1074)", () => {
 	const target = ownDeployment();
 	let report: Report;
 	let write: WriteReport;
-	let results: QuestionResult[] = [];
+	const results: QuestionResult[] = [];
 
 	beforeAll(async () => {
 		// Before any money is spent.
 		if (record && subset) {
 			throw new Error("record a baseline from the full set only");
+		}
+		if (!Number.isInteger(runs) || runs < 1) {
+			throw new Error(
+				`MEMORY_EVAL_RUNS must be a whole number of runs, not ${runs}`
+			);
 		}
 		if (ANSWER_MODEL !== PRICED_ANSWER_MODEL) {
 			throw new Error(
@@ -131,19 +142,42 @@ describe("memory eval (#1074)", () => {
 			);
 		}
 		prepare(target);
-		const run = `r${Date.now()}`;
-		await convexRun(target, "memoryEval/seed:retireEarlierRuns", { run });
 
-		const runs = await pool(personas, CONCURRENCY, (p) =>
-			evaluate(target, run, p)
-		);
-		results = runs.flatMap((r) => r.results);
-		report = summarize(results);
-		write = summarizeWrites(runs.map((r) => r.write));
+		// One after another: each run seeds its own people, and the runs share
+		// one deployment's model rate limits.
+		const finished: string[] = [];
+		const reports: Report[] = [];
+		const writes: WriteResult[] = [];
+		const done: {
+			run: string;
+			personas: Awaited<ReturnType<typeof evaluate>>[];
+		}[] = [];
+		for (let i = 0; i < runs; i++) {
+			const run = evalRunId(Date.now());
+			await convexRun(target, "memoryEval/seed:retireEarlierRuns", {
+				finished,
+				run,
+			});
+			print(`\nRun ${i + 1} of ${runs} (${run})`);
+			const evaluated = await pool(personas, CONCURRENCY, (p) =>
+				evaluate(target, run, p)
+			);
+			const runResults = evaluated.flatMap((r) => r.results);
+			results.push(...runResults);
+			reports.push(summarize(runResults));
+			writes.push(...evaluated.map((r) => r.write));
+			done.push({ personas: evaluated, run });
+			finished.push(run);
+		}
+		report = averageRuns(reports);
+		write = { ...summarizeWrites(writes), personas: personas.length };
 
 		mkdirSync(OUT, { recursive: true });
-		const file = path.join(OUT, `${run}.json`);
-		writeFileSync(file, JSON.stringify({ report, runs, write }, null, "\t"));
+		const file = path.join(OUT, `${finished[0]}.json`);
+		writeFileSync(
+			file,
+			JSON.stringify({ report, reports, runs: done, write }, null, "\t")
+		);
 		print(formatReport(report, record ? undefined : readBaseline()?.report));
 		print(formatWrites(write));
 		print(`\nFull report: ${file}`);
@@ -162,17 +196,19 @@ describe("memory eval (#1074)", () => {
 				questions: personas.reduce((n, p) => n + p.questions.length, 0),
 				recordedAt: new Date().toISOString(),
 				report,
+				runs,
 				write,
 			};
 			writeFileSync(BASELINE, `${JSON.stringify(next, null, "\t")}\n`);
 			print(`Recorded ${BASELINE}`);
 		}
-	}, RUN_TIMEOUT_MS);
+	}, RUN_TIMEOUT_MS * runs);
 
 	afterAll(() => finish(target));
 
 	it("answers every question through every reader", () => {
-		const expected = personas.reduce((n, p) => n + p.questions.length, 0) * 2;
+		const expected =
+			personas.reduce((n, p) => n + p.questions.length, 0) * 2 * runs;
 		expect(results.length).toBe(expected);
 	});
 

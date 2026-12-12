@@ -27,6 +27,7 @@ import {
 	getAnthropicClient,
 	thinkingOff,
 } from "../ai/providers/anthropic";
+import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { recallLine, renderRecall } from "../talk/memory";
 import { talkPreload } from "../talk/remember";
@@ -120,12 +121,31 @@ export const recallLinesFor = internalQuery({
 	returns: v.array(v.string()),
 });
 
+type Reader = "talk" | "mirror";
 type Read = (
 	ctx: ActionCtx,
 	profileId: Id<"emotional_profiles">,
-	ask: string,
+	q: { ask: string; id: string },
 	now: number
 ) => Promise<string>;
+
+/**
+ * A recall's matches, or a failed measurement: a search that never ran (the
+ * gate's `failed`) would otherwise be judged as an answer from less memory.
+ * A search that ran and found nothing is still a result.
+ */
+export function recalled(
+	search: EpisodicSearch,
+	reader: Reader,
+	questionId: string
+): EpisodicSearch["matches"] {
+	if (search.failed) {
+		throw new Error(
+			`memory eval: ${reader} recall failed for ${questionId}; the search never ran, so the reply can't be judged`
+		);
+	}
+	return search.matches;
+}
 
 /**
  * What each reader of memory holds when the person says `ask`, read through
@@ -135,20 +155,24 @@ type Read = (
  * summary and recent mirrors are not memory and stay out). The eval asks from
  * outside any session, so no session is left out of recall.
  */
-const readers: Record<"talk" | "mirror", Read> = {
-	mirror: async (ctx, profileId, ask) => {
+const readers: Record<Reader, Read> = {
+	mirror: async (ctx, profileId, q) => {
 		const memory = await ctx.runQuery(internal.memory.gate.readForTurn, {
 			profileId,
 			reader: "mirror",
 		});
-		const { matches } = await recall(ctx, memory.access, { query: ask });
+		const matches = recalled(
+			await recall(ctx, memory.access, { query: q.ask }),
+			"mirror",
+			q.id
+		);
 		return buildMemoryContext(
 			memory.profile,
 			matches.map((m) => m.text),
 			false
 		).trim();
 	},
-	talk: async (ctx, profileId, ask, now) => {
+	talk: async (ctx, profileId, q, now) => {
 		const preload = await ctx.runQuery(internal.memoryEval.run.talkPreloadFor, {
 			now,
 			profileId,
@@ -160,7 +184,11 @@ const readers: Record<"talk" | "mirror", Read> = {
 			profileId,
 			reader: "talk",
 		});
-		const { matches } = await recall(ctx, access, { query: ask });
+		const matches = recalled(
+			await recall(ctx, access, { query: q.ask }),
+			"talk",
+			q.id
+		);
 		const lines = await ctx.runQuery(internal.memoryEval.run.recallLinesFor, {
 			matches,
 			now,
@@ -277,7 +305,7 @@ export const askPersona = internalAction({
 		for (const q of args.questions) {
 			for (const reader of ["talk", "mirror"] as const) {
 				const started = Date.now();
-				const context = await readers[reader](ctx, args.profileId, q.ask, now);
+				const context = await readers[reader](ctx, args.profileId, q, now);
 				const readMs = Date.now() - started;
 				const reply = await answer(context, q.ask, today);
 				const [verdict, contextTokens] = await Promise.all([

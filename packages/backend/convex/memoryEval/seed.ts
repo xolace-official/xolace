@@ -28,6 +28,28 @@ const DAY = 24 * 60 * 60 * 1000;
 const ACCOUNT_AGE_MS = 365 * DAY;
 /** Earlier runs' people retired per run; a longer backlog clears over a few runs. */
 const RETIRE_BATCH = 200;
+/**
+ * How long a run may still be going: several times the eval's own one-hour
+ * timeout per run. A younger run's people are someone else's live eval on this
+ * deployment, so they are left alone.
+ */
+const RUN_LEASE_MS = 6 * 60 * 60 * 1000;
+
+/** A run's id carries when it started, so another run can tell whether it may still be going. */
+export const evalRunId = (startedAt: number) => `r${startedAt}`;
+
+/** When a run started, from its id; null for an id that says nothing about it. */
+export function runStartedAt(run: string): number | null {
+	const match = /^r(\d+)$/.exec(run);
+	return match ? Number(match[1]) : null;
+}
+
+/** The run an eval person's token belongs to. */
+const runOf = (tokenIdentifier: string) =>
+	tokenIdentifier.slice(
+		EVAL_TOKEN_PREFIX.length,
+		tokenIdentifier.indexOf(":", EVAL_TOKEN_PREFIX.length)
+	);
 
 const sessionFixture = v.object({
 	daysAgo: v.number(),
@@ -163,13 +185,25 @@ export const seedPersona = internalMutation({
 
 /**
  * Hands earlier runs' people to account deletion, which drains their
- * sessions, memory and profile like anyone else's. Bounded: a long backlog
+ * sessions, memory and profile like anyone else's: runs past their lease, and
+ * the caller's own `finished` runs. A run that may still be going (another
+ * eval on the same deployment) keeps its people. Bounded: a long backlog
  * clears over a few runs.
  */
 export const retireEarlierRuns = internalMutation({
-	args: { run: v.string() },
+	args: { finished: v.optional(v.array(v.string())), run: v.string() },
 	handler: async (ctx, args) => {
 		assertMemoryEvalEnabled();
+		const now = Date.now();
+		const finished = new Set(args.finished);
+		const mayBeRunning = (run: string) => {
+			const startedAt = runStartedAt(run);
+			return (
+				!finished.has(run) &&
+				startedAt !== null &&
+				startedAt > now - RUN_LEASE_MS
+			);
+		};
 		const users = await ctx.db
 			.query("users")
 			.withIndex("by_token", (q) =>
@@ -180,15 +214,17 @@ export const retireEarlierRuns = internalMutation({
 			.take(RETIRE_BATCH);
 		let retired = 0;
 		for (const user of users) {
+			const run = runOf(user.tokenIdentifier);
 			if (
 				user.accountStatus !== "active" ||
-				user.tokenIdentifier.startsWith(`${EVAL_TOKEN_PREFIX}${args.run}:`)
+				run === args.run ||
+				mayBeRunning(run)
 			) {
 				continue;
 			}
 			await ctx.db.patch("users", user._id, {
 				accountStatus: "deleted",
-				deletionRequestedAt: Date.now(),
+				deletionRequestedAt: now,
 			});
 			retired++;
 		}
