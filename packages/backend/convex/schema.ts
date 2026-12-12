@@ -2405,7 +2405,7 @@ export default defineSchema({
 		month: v.string(), // "YYYY-MM", UTC
 		outputTokens: v.number(),
 		tier: v.union(v.literal("free"), v.literal("plus")),
-	}).index("by_emotionalProfileId_and_month", [
+	}).index("by_emotionalProfileId_and_month_and_tier_and_feature_and_model", [
 		"emotionalProfileId",
 		"month",
 		"tier",

@@ -15,6 +15,7 @@ import {
 	EMBEDDING_MODEL,
 	type MemoryCostFeature,
 	memoryCostFeatureValidator,
+	tokenUsageValidator,
 } from "./costPrices";
 
 // =============================================================
@@ -43,13 +44,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 200;
 /** Totals rows per month, tier, feature and model (see `memory_cost_totals`). */
 const TOTAL_SHARDS = 8;
-
-const tokenUsageValidator = v.object({
-	cacheReadTokens: v.optional(v.number()),
-	cacheWriteTokens: v.optional(v.number()),
-	inputTokens: v.number(),
-	outputTokens: v.optional(v.number()),
-});
 
 const memoryCostEventValidator = v.object({
 	/**
@@ -82,7 +76,15 @@ type Counts = {
 	outputTokens: number;
 };
 
-const added = (row: Counts | null, counts: Counts): Counts => ({
+const NO_COUNTS: Counts = {
+	calls: 0,
+	costNanos: 0,
+	inputTokens: 0,
+	outputTokens: 0,
+};
+
+/** `counts` added to a row's (none yet: zero). */
+const sumCounts = (row: Counts | null, counts: Counts): Counts => ({
 	calls: (row?.calls ?? 0) + counts.calls,
 	costNanos: (row?.costNanos ?? 0) + counts.costNanos,
 	inputTokens: (row?.inputTokens ?? 0) + counts.inputTokens,
@@ -91,7 +93,8 @@ const added = (row: Counts | null, counts: Counts): Counts => ({
 
 /**
  * Record one memory call: the request log row, the user's month and
- * everyone's month. A key already in the log is ignored. A profile that is
+ * everyone's month. A key already in the log is ignored (the log keeps 90
+ * days, so that is how far back a duplicate is caught). A profile that is
  * gone (deleted while the call ran) records nothing.
  */
 export const record = internalMutation({
@@ -160,19 +163,25 @@ async function addToRollups(
 	key: RollupKey,
 	counts: Counts
 ): Promise<void> {
-	const mine = await ctx.db
+	const userMonth = await ctx.db
 		.query("memory_cost_months")
-		.withIndex("by_emotionalProfileId_and_month", (q) =>
-			q
-				.eq("emotionalProfileId", profileId)
-				.eq("month", key.month)
-				.eq("tier", key.tier)
-				.eq("feature", key.feature)
-				.eq("model", key.model)
+		.withIndex(
+			"by_emotionalProfileId_and_month_and_tier_and_feature_and_model",
+			(q) =>
+				q
+					.eq("emotionalProfileId", profileId)
+					.eq("month", key.month)
+					.eq("tier", key.tier)
+					.eq("feature", key.feature)
+					.eq("model", key.model)
 		)
 		.unique();
-	if (mine) {
-		await ctx.db.patch("memory_cost_months", mine._id, added(mine, counts));
+	if (userMonth) {
+		await ctx.db.patch(
+			"memory_cost_months",
+			userMonth._id,
+			sumCounts(userMonth, counts)
+		);
 	} else {
 		await ctx.db.insert("memory_cost_months", {
 			...key,
@@ -182,7 +191,7 @@ async function addToRollups(
 	}
 
 	const shard = shardOf(profileId);
-	const total = await ctx.db
+	const everyoneMonth = await ctx.db
 		.query("memory_cost_totals")
 		.withIndex("by_month_and_tier_and_feature_and_model_and_shard", (q) =>
 			q
@@ -193,8 +202,12 @@ async function addToRollups(
 				.eq("shard", shard)
 		)
 		.unique();
-	if (total) {
-		await ctx.db.patch("memory_cost_totals", total._id, added(total, counts));
+	if (everyoneMonth) {
+		await ctx.db.patch(
+			"memory_cost_totals",
+			everyoneMonth._id,
+			sumCounts(everyoneMonth, counts)
+		);
 	} else {
 		await ctx.db.insert("memory_cost_totals", { ...key, ...counts, shard });
 	}
@@ -327,8 +340,9 @@ export async function drainMemoryCost(
 	}
 	const months = await ctx.db
 		.query("memory_cost_months")
-		.withIndex("by_emotionalProfileId_and_month", (q) =>
-			q.eq("emotionalProfileId", profileId)
+		.withIndex(
+			"by_emotionalProfileId_and_month_and_tier_and_feature_and_model",
+			(q) => q.eq("emotionalProfileId", profileId)
 		)
 		.take(BATCH_SIZE);
 	for (const row of months) {
@@ -367,8 +381,9 @@ export async function memoryCostFor(
 	}
 	const rows = await ctx.db
 		.query("memory_cost_months")
-		.withIndex("by_emotionalProfileId_and_month", (q) =>
-			q.eq("emotionalProfileId", profileId).gte("month", oldest)
+		.withIndex(
+			"by_emotionalProfileId_and_month_and_tier_and_feature_and_model",
+			(q) => q.eq("emotionalProfileId", profileId).gte("month", oldest)
 		)
 		.take(months.length * ROWS_PER_MONTH);
 	return months.flatMap((month) => {
@@ -389,8 +404,11 @@ export async function memoryCostFor(
 		if (inMonth.length === 0) {
 			return [];
 		}
-		const sum = inMonth.reduce<Counts | null>((acc, r) => added(acc, r), null);
-		return [{ ...(sum as Counts), month, rows: inMonth }];
+		const sum = inMonth.reduce<Counts>(
+			(acc, r) => sumCounts(acc, r),
+			NO_COUNTS
+		);
+		return [{ ...sum, month, rows: inMonth }];
 	});
 }
 
@@ -414,15 +432,15 @@ export async function memoryCostTotals(
 		)
 		.take(months.length * ROWS_PER_MONTH * TOTAL_SHARDS);
 	const totals = new Map<string, MemoryCostRow & { month: string }>();
-	for (const s of shards) {
-		const id = `${s.month}|${s.tier}|${s.feature}|${s.model}`;
-		const sum = added(totals.get(id) ?? null, s);
-		totals.set(id, {
+	for (const shard of shards) {
+		const rowKey = `${shard.month}|${shard.tier}|${shard.feature}|${shard.model}`;
+		const sum = sumCounts(totals.get(rowKey) ?? null, shard);
+		totals.set(rowKey, {
 			...sum,
-			feature: s.feature,
-			model: s.model,
-			month: s.month,
-			tier: s.tier,
+			feature: shard.feature,
+			model: shard.model,
+			month: shard.month,
+			tier: shard.tier,
 		});
 	}
 	return months.flatMap((month) =>

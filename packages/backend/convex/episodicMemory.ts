@@ -190,7 +190,7 @@ export async function ingestEpisode(
 		return;
 	}
 
-	const added = await rag.add(ctx, {
+	const entry = await rag.add(ctx, {
 		// All three declared filters are required on every add (see rag.ts).
 		// status is inert here — personal memory search never filters on it.
 		filterValues: [
@@ -209,10 +209,10 @@ export async function ingestEpisode(
 		text: buildComposite(source),
 	});
 	await recordEmbedding(ctx, {
-		eventKey: `episode:${added.entryId}`,
+		eventKey: `episode:${entry.entryId}`,
 		feature: "episode",
 		profileId: source.emotionalProfileId,
-		tokens: added.usage.tokens,
+		tokens: entry.usage.tokens,
 	});
 }
 
@@ -423,7 +423,7 @@ export const ingestReply = internalAction({
 			return;
 		}
 
-		const added = await rag.add(ctx, {
+		const entry = await rag.add(ctx, {
 			// All three declared filters are required on every add (see rag.ts).
 			filterValues: [
 				{ name: "primaryEmotion", value: NO_PRIMARY_EMOTION },
@@ -437,10 +437,10 @@ export const ingestReply = internalAction({
 			text: source.composite,
 		});
 		await recordEmbedding(ctx, {
-			eventKey: `episode:${added.entryId}`,
+			eventKey: `episode:${entry.entryId}`,
 			feature: "episode",
 			profileId: source.emotionalProfileId,
-			tokens: added.usage.tokens,
+			tokens: entry.usage.tokens,
 		});
 	},
 });

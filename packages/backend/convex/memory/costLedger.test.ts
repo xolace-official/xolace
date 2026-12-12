@@ -227,8 +227,9 @@ const ledgerRows = (user: SeededUser) =>
 		months: (
 			await ctx.db
 				.query("memory_cost_months")
-				.withIndex("by_emotionalProfileId_and_month", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
+				.withIndex(
+					"by_emotionalProfileId_and_month_and_tier_and_feature_and_model",
+					(q) => q.eq("emotionalProfileId", user.profileId)
 				)
 				.collect()
 		).length,

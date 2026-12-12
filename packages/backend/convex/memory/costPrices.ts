@@ -15,9 +15,14 @@ import { type Infer, v } from "convex/values";
 /**
  * What a memory call was for, so the cost review can weigh each lever:
  * - `episode`: embedding a session or a daily-quote reply as an episode;
- * - `recall`: embedding a reader's query to search episodes;
+ * - `recall`: embedding a reader's text query to search episodes. The
+ *   mirror and clarify recall with the session's vector instead, which
+ *   exercise search shares and which is spent with memory off too, so it is
+ *   not counted here: today only the memory eval records `recall`;
  * - `memory_profile`: the memory profile writer (light pass and
- *   consolidation, the insights it writes and its own recall).
+ *   consolidation, its own recall). Consolidation writes insights in the
+ *   same calls, so their cost is here too; insights are Plus-only, so the
+ *   free tier's row is the memory profile alone.
  * Later memory tickets add theirs (memory items, backfill) here.
  */
 export const memoryCostFeatureValidator = v.union(
@@ -31,14 +36,15 @@ export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 export const EMBEDDING_MODEL = "text-embedding-3-small";
 
 /** Token counts for one call, as the provider reported them. */
-export type TokenUsage = {
-	inputTokens: number;
-	outputTokens?: number;
+export const tokenUsageValidator = v.object({
 	/** Input tokens read from the prompt cache. */
-	cacheReadTokens?: number;
+	cacheReadTokens: v.optional(v.number()),
 	/** Input tokens written to the prompt cache. */
-	cacheWriteTokens?: number;
-};
+	cacheWriteTokens: v.optional(v.number()),
+	inputTokens: v.number(),
+	outputTokens: v.optional(v.number()),
+});
+export type TokenUsage = Infer<typeof tokenUsageValidator>;
 
 type Rates = {
 	input: number;
@@ -57,14 +63,17 @@ const NANOS_PER_DOLLAR_PER_MILLION = 1000;
 const perMillion = (dollars: number) =>
 	Math.round(dollars * NANOS_PER_DOLLAR_PER_MILLION);
 
-/** Anthropic's rates: cache writes 1.25× input, `cacheRead` as published. */
+/** A 5-minute prompt cache write costs this many times an input token. */
+const CACHE_WRITE_PER_INPUT = 1.25;
+
+/** Anthropic's rates: cache writes at `CACHE_WRITE_PER_INPUT`, reads as published. */
 const anthropic = (
 	input: number,
 	output: number,
 	cacheRead: number
 ): Rates => ({
 	cacheRead: perMillion(cacheRead),
-	cacheWrite: perMillion(input * 1.25),
+	cacheWrite: perMillion(input * CACHE_WRITE_PER_INPUT),
 	input: perMillion(input),
 	output: perMillion(output),
 });
