@@ -70,6 +70,7 @@ export async function deriveClaimStrength(
 		atCap: turns.length >= MAX_TURNS,
 		confidence: metadata.primaryEmotionConfidence,
 		entryType: session.entryType ?? "open_prompt",
+		episodicScore: metadata.episodicScore,
 		episodicTopScore: metadata.episodicTopScore,
 		gapNamedThisSession,
 		isEscalation: session.escalationTriggered === true,

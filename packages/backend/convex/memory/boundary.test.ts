@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
  * scans the backend's source for the ways in.
  */
 const WAYS_IN: Record<string, RegExp> = {
+	"a memory item read": /\.(get|query)\(\s*["']memory_items["']/,
 	"a memory profile read": /\.(get|query)\(\s*["']semantic_profiles["']/,
 	"a memory profile render": /\brenderSemanticProfile\(/,
 	"a RAG search": /\brag\.search\(/,
@@ -23,7 +24,9 @@ const ALLOWED: Record<string, string> = {
 	"jobs/dataWipe.ts": "deletes the memory profile",
 	"memory/episodes.ts": "the gate's episode search",
 	"memory/gate.ts": "the gate",
+	"memory/items.ts": "memory items' writer and purges (#1078)",
 	"memory/purge.ts": "purges what memory kept",
+	"memory/tools.ts": "purges outcome events with their session (#1079)",
 	"reflectionsRag.ts": "searches the shared reflection pool, not a person",
 	"semanticProfiles.ts": "the memory profile's writer",
 };

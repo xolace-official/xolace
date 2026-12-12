@@ -2,9 +2,16 @@
  * Build the system + user prompt for Sonnet mirror articulation.
  */
 
+import {
+	correctedLine,
+	FAINT_LINK,
+	type RecalledEpisode,
+	toldLine,
+} from "../../memory/recallRank";
 import type { IntakeSignals } from "../intakeSignals";
 import type { ClassificationResult } from "../providers/anthropic";
 import type { ClaimStrength } from "../routing";
+import { type CorrectionHeard, correctionNote } from "./memoryCorrections";
 import { AUDIO_TAG_INSTRUCTIONS } from "./mirrorAudioTags";
 
 interface ArticulatorInput {
@@ -12,10 +19,14 @@ interface ArticulatorInput {
 	// derived from confidence × specificity. Omitted → "measured" (normal path).
 	claimStrength?: ClaimStrength;
 	classification: ClassificationResult;
+	// What they just corrected in what Xolace keeps (#1082): the mirror takes
+	// it in with one quiet line. Absent or empty = nothing corrected.
+	corrections?: CorrectionHeard[];
 	entryType?: string;
 	// Top-K episodic matches for the current input — past composites
-	// (their words + the mirror) semantically close to what they wrote now.
-	episodicRecall?: string[];
+	// (their words + the mirror) close to what they wrote now, a weak one
+	// flagged (#1077).
+	episodicRecall?: RecalledEpisode[];
 	// Refinement context (for clarification turns)
 	existingMirror?: string;
 	freezeOccurred?: boolean;
@@ -94,6 +105,7 @@ export function buildArticulatorPrompt(input: ArticulatorInput): {
 		semanticProfile,
 		episodicRecall,
 		claimStrength,
+		corrections,
 		useAudioTags,
 		intakeSignals,
 		turnCount,
@@ -157,7 +169,7 @@ ${safeguardInstructions}${behaviorNotes}${isFirstSession ? "\nFirst session. Be 
 ${sessionMode === "night" ? getLateNightAddendum() : ""}
 ## Pattern Context (this is the emotional terrain they tend to carry, ${isFaint ? "let it inform your ear only; it may not supply anything tonight's words did not" : "let it actively shape what you notice and how precisely you name it"}; never reference past sessions explicitly)
 ${patternSummary}
-${buildMemoryContext(semanticProfile, episodicRecall, isFaint)}
+${buildMemoryContext(semanticProfile, episodicRecall, isFaint)}${correctionNote(corrections ?? [])}
 ${lastMirror ? `\n## Last Mirror (this is where you left them, orient from it; if they've shifted, that shift is data too; never quote it back or name it directly)\n"${lastMirror}"` : ""}${olderMirrors.length > 0 ? `\n\n## Previous Mirrors (avoid same metaphors, sentence structures, opening words, and imagery family)\n${olderMirrors.map((m, i) => `${i + 1}. "${m}"`).join("\n")}` : ""}${existingMirror ? buildRefinementContext(existingMirror, userFeedback, claimStrength === "holding") : ""}${useAudioTags ? `\n${AUDIO_TAG_INSTRUCTIONS}` : ""}`;
 
 	const user = rawInput;
@@ -213,7 +225,7 @@ export function hasMetaNarration(mirrorText: string): boolean {
  */
 export function buildMemoryContext(
 	semanticProfile?: string | null,
-	episodicRecall?: string[],
+	episodicRecall?: RecalledEpisode[],
 	isFaint?: boolean
 ): string {
 	const parts: string[] = [];
@@ -225,7 +237,7 @@ ${semanticProfile}`);
 
 	if (episodicRecall && episodicRecall.length > 0) {
 		parts.push(`## Past Moments Like This One (their own earlier words and mirrors, retrieved because they resemble tonight's input)
-${episodicRecall.map((m, i) => `-- moment ${i + 1} -- \n${m}`).join("\n")}
+${episodicRecall.map((m, i) => episodeBlock(m, i)).join("\n")}
 ${
 	isFaint
 		? `You remember this person, and that may show. Recognition and understanding are separate claims and you have earned only the first. You may recognise that they are here again, or the manner in which they arrive, and nothing more. Nothing from a past moment may cross into tonight as explanation.
@@ -239,6 +251,16 @@ ${
 	}
 
 	return parts.length > 0 ? `\n${parts.join("\n\n")}\n` : "";
+}
+
+/** One recalled episode as the prompt's numbered moment, marked as a faint link when recall flagged it weak. */
+function episodeBlock(episode: RecalledEpisode, i: number): string {
+	const { text, weak, item, corrected } =
+		typeof episode === "string"
+			? { corrected: undefined, item: undefined, text: episode, weak: false }
+			: episode;
+	const notes = [toldLine(item), correctedLine(corrected)].filter(Boolean);
+	return `-- moment ${i + 1}${weak ? ` ${FAINT_LINK}` : ""} -- \n${text}${notes.map((n) => `\n${n}`).join("")}`;
 }
 
 /**

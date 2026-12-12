@@ -25,6 +25,7 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 // RAG as an in-memory store whose add and text search report the tokens
 // they embedded; a search given a vector embeds nothing.
 vi.mock("../rag", async () => {
+	const { MockEmbeddingModelV3 } = await import("ai/test");
 	const fake = (await mocks()).ragFake();
 	return {
 		...fake,
@@ -34,6 +35,16 @@ vi.mock("../rag", async () => {
 				await fake.rag.add(ctx, args);
 				provider.embeds++;
 				return { entryId: `entry_${provider.embeds}`, usage: { tokens: 42 } };
+			},
+			// Recall embeds a text query itself, once for every lane (#1078).
+			options: {
+				...fake.rag.options,
+				textEmbeddingModel: new MockEmbeddingModelV3({
+					doEmbed: async (options) => ({
+						...(await fake.rag.options.textEmbeddingModel.doEmbed(options)),
+						usage: { tokens: 7 },
+					}),
+				}),
 			},
 			search: async (
 				ctx: unknown,

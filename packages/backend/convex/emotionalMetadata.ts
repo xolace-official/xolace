@@ -103,6 +103,8 @@ export const store = internalMutation({
 		classifierVersion: v.string(),
 		emotionalProfileId: v.id("emotional_profiles"),
 		episodicMatchKeys: v.optional(v.array(v.string())),
+		// The best calibrated recall score (#1077). Omitted as below.
+		episodicScore: v.optional(v.number()),
 		// As returned by rag.search. Omitted (never 0) when no search ran or
 		// nothing was retrieved.
 		episodicTopScore: v.optional(v.number()),
@@ -250,6 +252,7 @@ export const replaceForRefinement = internalMutation({
 		// the search never ran (outage), which must leave the existing provenance
 		// alone rather than erase it.
 		episodicMatchKeys: v.optional(v.array(v.string())),
+		episodicScore: v.optional(v.number()),
 		episodicTopScore: v.optional(v.number()),
 		followUpReason: v.optional(v.string()),
 		followUpReasonCode: v.optional(followUpReasonCodeValidator),
@@ -342,6 +345,7 @@ export const replaceForRefinement = internalMutation({
 				? {}
 				: {
 						episodicMatchKeys: args.episodicMatchKeys,
+						episodicScore: args.episodicScore,
 						episodicTopScore: args.episodicTopScore,
 					}),
 			// Stamped only when absent: replace otherwise loses the fact that
@@ -410,6 +414,7 @@ const emotionalMetadataDocValidator = v.object({
 	emotionalProfileId: v.id("emotional_profiles"),
 	episodicImportance: v.optional(v.number()),
 	episodicMatchKeys: v.optional(v.array(v.string())),
+	episodicScore: v.optional(v.number()),
 	episodicTopScore: v.optional(v.number()),
 	followUpReason: v.optional(v.string()),
 	granularLabel: v.optional(v.string()),

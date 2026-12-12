@@ -50,6 +50,14 @@ export const EPISODIC_STATUS = "n/a";
 // to EPISODIC_STATUS, so a reply reaches the semantic-profile agent's
 // unfiltered search and nothing else.
 export const REPLY_STATUS = "reply";
+// A memory item (#1078), keyed `item:<memory_items id>` in the same personal
+// namespace: only the gate's item lane reads it, every episode lane filters
+// it out (memory/episodes.ts).
+export const ITEM_STATUS = "item";
+// A tool item (#1079) carries this granular label beside ITEM_STATUS, so
+// recall can search tools on their own (memory/episodes.ts `searchTools`)
+// while they still lift their episodes in the item lane.
+export const TOOL_LABEL = "tool";
 // A reply carries no classification — no mirror ran on it.
 export const NO_PRIMARY_EMOTION = "n/a";
 // Shared content (the Library, #568) has no moderation status to filter on.

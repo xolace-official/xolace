@@ -97,12 +97,42 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 - Every `users.getOrCreate` sign-up (so every `asNewUser`) schedules the welcome 30
   minutes on. A test that moves the clock past that and counts outreach should call
   `cancelWelcome` (`test/fixtures.helpers.ts`) unless the welcome is what it tests.
-- Codegen drift fails CI: commit `convex/_generated` changes with the code.
+- Codegen drift fails CI: commit `convex/_generated` changes with the code. Never
+  hand-edit `convex/_generated`: regenerate it with `bunx convex codegen` against your
+  own dev deployment (a worktree without one runs `bun run setup:worktree --convex new`).
 - Personal memory (`convex/memory/`, #1075): every reader goes through the memory gate
   (`memory/gate.ts`), and `memory/boundary.test.ts` fails on a new way around it.
   Turning memory off purges what it kept (`memory/purge.ts`). People who turned it off
   before that purge existed need `bunx convex run memory/purge:backfillMemoryOff '{}'`,
   run by hand once per deployment, never on deploy.
+- Memory items (`memory/items.ts`, #1078): a finished session is queued beside its
+  episode ingest; the Batch Worker (`memoryItems`, debounced) hands each user's sessions
+  to `extractForUser` on the low-priority `memoryWork` workpool. A reopened Talk's new
+  turns are read only once its remade mirror has a verdict (`screenedThrough`), and an
+  unreadable model reply throws so the pool retries it. What may be kept is
+  `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
+  register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
+  mock the model reply.
+- Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
+  kit or the user; only a session's go with it in the session cascade. Every follow-up
+  answer schedules `creditAnswer`, which records a `memory_outcome_events` row for the
+  tool last used (`usedAt`) since the session it asks about and moves that tool's
+  weight. Tool lane entries are unscaled; `recall(..., { tools: true })` ranks tools
+  by fit times their live weight.
+- Corrections (`memory/corrections.ts`, #1082): a vent is read beside its classifier with
+  one `memory_corrections` call, only when the user has correctable items, and for a free
+  user only when the words sound like a correction (`CORRECTION_CUES`; tier read by
+  `hasPremium` in `correctionInput`); a Say more's added words are read the same way
+  (`ai/clarify.ts`), and a crisis mirror never waits on the read. A Talk makes no correction call: its preload tells
+  the companion to take one in with a quiet line, and extraction keeps it when the talk
+  ends (`corrects` in `ai/prompts/memoryItems.ts`, applied by `saveItems`). What may be
+  corrected is `memory/correctionPolicy.ts` (never a feeling). A correction is a new
+  version of the item, and it overrides the old claim in every reader through the gate:
+  `openMemory` puts the facts they set right after the memory profile, a recalled episode
+  that taught the old claim carries `corrected`, and the profile writer reads them.
+  Purging the session that holds a chain's newest version gives the version before it
+  back. Every memory save rechecks erasure: a wipe since the read (`readAt`) or a session
+  gone since keeps nothing.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

@@ -11,6 +11,7 @@ import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
+import { matchedItemValidator } from "../memory/episodes";
 import {
 	type MemorySetting,
 	memoryAccessValidator,
@@ -245,7 +246,20 @@ export const recall = internalAction({
  */
 export const storeRecall = internalMutation({
 	args: {
-		matches: v.array(v.object({ key: v.string(), text: v.string() })),
+		matches: v.array(
+			v.object({
+				/** What they set right since about it (#1082); absent from an older deploy. */
+				corrected: v.optional(v.array(v.string())),
+				/** The memory item it was found by (#1078); absent from an older deploy. */
+				item: v.optional(matchedItemValidator),
+				key: v.string(),
+				/** The calibrated 0 to 1 score (#1077); absent from an older deploy. */
+				score: v.optional(v.number()),
+				text: v.string(),
+				/** A distant match, heard as one (#1077). */
+				weak: v.optional(v.boolean()),
+			})
+		),
 		/** The memory generation the recall read under (memory/gate.ts). */
 		memoryGeneration: v.optional(v.number()),
 		sessionId: v.id("sessions"),
@@ -280,7 +294,14 @@ export const storeRecall = internalMutation({
 			}
 			surfaced.add(m.key);
 			const line = recallLine(
-				{ createdAt: past.createdAt, entryType: past.entryType, text: m.text },
+				{
+					createdAt: past.createdAt,
+					entryType: past.entryType,
+					...(m.corrected ? { corrected: m.corrected } : {}),
+					item: m.item,
+					text: m.text,
+					weak: m.weak,
+				},
 				Date.now()
 			);
 			if (line) {

@@ -74,6 +74,13 @@ const ERASED: Record<string, string> = {
 	// (memory_cost_totals) hold no profile id.
 	memory_cost_events: "memory/costLedger.ts",
 	memory_cost_months: "memory/costLedger.ts",
+	// Memory items (#1078): drained with their queue, read marks and the
+	// do-not-record list; those resting on a session also go with it.
+	memory_do_not_record: "memory/items.ts",
+	memory_item_extractions: "memory/items.ts",
+	memory_item_queue: "memory/items.ts",
+	memory_items: "memory/items.ts",
+	memory_outcome_events: "memory/items.ts",
 	monthly_event_states: "monthlyEvents/prompt.ts",
 	notification_log: "jobs/accountDeletionSteps.ts",
 	outreach: "outreach/erasure.ts",

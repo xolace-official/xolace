@@ -27,8 +27,13 @@ import {
 	getAnthropicClient,
 	thinkingOff,
 } from "../ai/providers/anthropic";
-import type { EpisodicSearch } from "../memory/episodes";
-import { recall } from "../memory/gate";
+import { type EpisodicSearch, matchedItemValidator } from "../memory/episodes";
+import { openMemory, recall, rememberedItems } from "../memory/gate";
+import { SESSIONS_PER_CALL } from "../memory/items";
+import {
+	memoryItemOriginValidator,
+	memoryItemTypeValidator,
+} from "../memory/itemValidators";
 import { recallLine, renderRecall } from "../talk/memory";
 import { talkPreload } from "../talk/remember";
 import { assertMemoryEvalEnabled } from "./seed";
@@ -42,7 +47,20 @@ const VERDICT_MAX_TOKENS = 300;
 
 // --- Write ---
 
-/** Embeds every session, then runs the memory profile writer once. */
+/** A memory item the eval shows, to check the extraction policy by. */
+const evalItemValidator = v.object({
+	origin: memoryItemOriginValidator,
+	quote: v.optional(v.string()),
+	text: v.string(),
+	told: v.boolean(),
+	type: memoryItemTypeValidator,
+});
+
+/**
+ * Embeds every session, extracts its memory items (#1078) as the memory pool
+ * would, in calls of the same size but at once, then runs the memory profile
+ * writer once. Returns the items kept, for the report to show.
+ */
 export const ingestPersona = internalAction({
 	args: {
 		profileId: v.id("emotional_profiles"),
@@ -51,28 +69,71 @@ export const ingestPersona = internalAction({
 	handler: async (
 		ctx,
 		args
-	): Promise<{ consolidated: boolean; embedMs: number; profileMs: number }> => {
+	): Promise<{
+		consolidated: boolean;
+		embedMs: number;
+		items: Infer<typeof evalItemValidator>[];
+		itemsMs: number;
+		profileMs: number;
+	}> => {
 		assertMemoryEvalEnabled();
 		const started = Date.now();
 		for (const sessionId of args.sessionIds) {
 			await ctx.runAction(internal.episodicMemory.ingestSession, { sessionId });
 		}
 		const embeddedAt = Date.now();
+		for (let i = 0; i < args.sessionIds.length; i += SESSIONS_PER_CALL) {
+			await ctx.runAction(internal.memory.items.extractForUser, {
+				profileId: args.profileId,
+				sessionIds: args.sessionIds.slice(i, i + SESSIONS_PER_CALL),
+			});
+		}
+		const extractedAt = Date.now();
 		const consolidated: boolean = await ctx.runAction(
 			internal.ai.reflectionAgent.consolidation.runConsolidation,
 			{ emotionalProfileId: args.profileId }
 		);
+		const profiledAt = Date.now();
+		const items: Infer<typeof evalItemValidator>[] = await ctx.runQuery(
+			internal.memoryEval.run.itemsFor,
+			{ profileId: args.profileId }
+		);
 		return {
 			consolidated,
 			embedMs: embeddedAt - started,
-			profileMs: Date.now() - embeddedAt,
+			items,
+			itemsMs: extractedAt - embeddedAt,
+			profileMs: profiledAt - extractedAt,
 		};
 	},
 	returns: v.object({
 		consolidated: v.boolean(),
 		embedMs: v.number(),
+		items: v.array(evalItemValidator),
+		itemsMs: v.number(),
 		profileMs: v.number(),
 	}),
+});
+
+/** A persona's memory items, read through the gate as the profile writer would. */
+export const itemsFor = internalQuery({
+	args: { profileId: v.id("emotional_profiles") },
+	handler: async (ctx, args) => {
+		assertMemoryEvalEnabled();
+		const { access } = await openMemory(
+			ctx,
+			args.profileId,
+			"memoryProfileWriter"
+		);
+		return (await rememberedItems(ctx, access)).map((i) => ({
+			origin: i.origin,
+			...(i.quote === undefined ? {} : { quote: i.quote }),
+			text: i.text,
+			told: i.told,
+			type: i.type,
+		}));
+	},
+	returns: v.array(evalItemValidator),
 });
 
 // --- Read ---
@@ -97,7 +158,15 @@ export const talkPreloadFor = internalQuery({
 /** A recalled match as the talk's next turn would hear it. */
 export const recallLinesFor = internalQuery({
 	args: {
-		matches: v.array(v.object({ key: v.string(), text: v.string() })),
+		matches: v.array(
+			v.object({
+				item: v.optional(matchedItemValidator),
+				key: v.string(),
+				score: v.optional(v.number()),
+				text: v.string(),
+				weak: v.optional(v.boolean()),
+			})
+		),
 		now: v.number(),
 	},
 	handler: async (ctx, args) => {
@@ -112,7 +181,9 @@ export const recallLinesFor = internalQuery({
 					{
 						createdAt: past.createdAt,
 						entryType: past.entryType,
+						item: m.item,
 						text: m.text,
+						weak: m.weak,
 					},
 					args.now
 				);
@@ -170,11 +241,7 @@ const readers: Record<Reader, Read> = {
 			"mirror",
 			q.id
 		);
-		return buildMemoryContext(
-			memory.profile,
-			matches.map((m) => m.text),
-			false
-		).trim();
+		return buildMemoryContext(memory.profile, matches, false).trim();
 	},
 	talk: async (ctx, profileId, q, now) => {
 		const preload = await ctx.runQuery(internal.memoryEval.run.talkPreloadFor, {

@@ -5,6 +5,7 @@ import type { ExerciseSimilarity } from "../exercises/match";
 import { slotKeysToFill } from "../exercises/slots";
 import { AI_MIRROR_LIMITS_PLUS, rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
+import { keepCorrections, proposeCorrections } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
@@ -34,7 +35,7 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
-import { EPISODIC_CONNECT_FLOOR } from "./routing";
+import { type EpisodicScores, memoryConnected } from "./routing";
 import {
 	evaluateSafeguard,
 	keepsWordsPrivate,
@@ -146,6 +147,23 @@ export const generateMirror = internalAction({
 				textures: session.textures,
 			});
 
+			// Read what they wrote for corrections of what Xolace keeps (#1082),
+			// beside the classifier: kept once the safety level is known, below.
+			// Never rejects; nothing kept to correct is no call at all. A talk's
+			// corrections are kept by extraction, from the whole talk (memory/items.ts).
+			const words = ownWords({
+				entryType: session.entryType,
+				rawInput: args.rawText,
+			});
+			const correctionRead =
+				session.entryType === "talk"
+					? Promise.resolve(null)
+					: proposeCorrections(ctx, {
+							profileId: context.memory.profileId,
+							reader: "mirror",
+							words,
+						});
+
 			const classifierPrompt = buildClassifierPrompt(
 				entry,
 				patternSummary,
@@ -185,13 +203,14 @@ export const generateMirror = internalAction({
 									recall(ctx, context.memory, {
 										currentSessionId: args.sessionId,
 										query: vector,
+										// Beside the vector, so the keyword lane runs (#1077).
+										text: entry,
 									}),
 									searchExercises(ctx, vector),
 								])
 							),
 				]);
 			const episodicMatches = episodic.matches;
-			const episodicRecall = episodicMatches.map((m) => m.text);
 
 			// 5. Evaluate safeguard (rule engine, no LLM). A talk's level is the
 			// higher of this end verdict and its live peak (#599).
@@ -225,13 +244,31 @@ export const generateMirror = internalAction({
 				return null;
 			}
 
+			// What they corrected (#1082), kept now the level is known: nothing
+			// from a crisis, the mirror takes the rest in with one quiet line. A
+			// crisis mirror never waits on the read: nothing of it could be kept.
+			const corrections =
+				safeguard.level === "crisis"
+					? []
+					: await keepCorrections(ctx, await correctionRead, {
+							entryType: session.entryType,
+							profileId: context.memory.profileId,
+							safeguardLevel: safeguard.level,
+							sessionId: args.sessionId,
+							words,
+						});
+
 			// Decide the outcome (pure — all routing rules in one place).
 			// Claim strength stays deterministic rule-code: the hot path
 			// never gets agentic.
+			const scores: EpisodicScores = {
+				episodicScore: episodic.score,
+				episodicTopScore: episodic.topScore,
+			};
 			const plan = decideMirrorOutcome({
+				...scores,
 				classification,
 				entryType: session.entryType ?? "open_prompt",
-				episodicTopScore: episodic.topScore,
 				exerciseSimilarity,
 				isPremium: context.isPremium,
 				profileReachedToday: context.profileReachedToday,
@@ -244,10 +281,7 @@ export const generateMirror = internalAction({
 			await ctx
 				.runMutation(internal.sessions.setProcessingStage, {
 					sessionId: args.sessionId,
-					stage:
-						(episodic.topScore ?? 0) >= EPISODIC_CONNECT_FLOOR
-							? "connecting"
-							: "writing",
+					stage: memoryConnected(scores) ? "connecting" : "writing",
 				})
 				.catch(() => {});
 			const recentMirrors = collectRecentMirrors(context.recentSessions);
@@ -257,8 +291,9 @@ export const generateMirror = internalAction({
 				const articulatorPrompt = buildArticulatorPrompt({
 					claimStrength: plan.claimStrength,
 					classification,
+					corrections,
 					entryType: session.entryType ?? "open_prompt",
-					episodicRecall,
+					episodicRecall: episodicMatches,
 					freezeOccurred: context.session.freezeOccurred as boolean | undefined,
 					inputDuration: context.session.inputDuration as number | undefined,
 					intakeSignals: context.intakeSignals,
@@ -349,9 +384,7 @@ export const generateMirror = internalAction({
 							? Math.max(...Object.values(exerciseSimilarity))
 							: null,
 					isFirstSession: context.isFirstSession,
-					memoryConnected:
-						episodic.topScore !== undefined &&
-						episodic.topScore >= EPISODIC_CONNECT_FLOOR,
+					memoryConnected: memoryConnected(scores),
 					safeguardLevel: safeguard.level,
 					// §9.4: the gate's own inputs ride every delivery, so "would this
 					// have reached?" is computable at read time on non-reaching sessions
@@ -401,6 +434,9 @@ export const generateMirror = internalAction({
 				...(episodic.topScore === undefined
 					? {}
 					: { episodicTopScore: episodic.topScore }),
+				...(episodic.score === undefined
+					? {}
+					: { episodicScore: episodic.score }),
 				...(context.semanticProfileVersion === null
 					? {}
 					: { profileVersion: context.semanticProfileVersion }),
@@ -486,6 +522,14 @@ export const generateMirror = internalAction({
 				internal.episodicMemory.ingestSession,
 				{ sessionId: args.sessionId }
 			);
+
+			// Queue memory item extraction (#1078): batched per user and
+			// debounced by the memory Batch Worker, run on the low-priority
+			// memory pool, so the mirror and the episode never wait on it.
+			// It skips crisis sessions and memory off itself.
+			await ctx.scheduler.runAfter(0, internal.memory.items.enqueueExtraction, {
+				sessionId: args.sessionId,
+			});
 
 			// Create escalation event if needed
 			if (plan.isEscalation && safeguard.triggerType) {

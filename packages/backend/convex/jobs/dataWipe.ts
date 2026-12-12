@@ -9,6 +9,7 @@ import { wipeLetters } from "../letters/erasure";
 import { rankReplace } from "../lib/aggregates";
 import { purgeSessions } from "../lib/sessionCascade";
 import { drainMemoryCost } from "../memory/costLedger";
+import { drainMemoryItems } from "../memory/items";
 import { drainPromptStates } from "../monthlyEvents/prompt";
 import {
 	drainInbound,
@@ -200,6 +201,14 @@ export const wipe = internalMutation({
 		// What their memory calls cost, per call and per month. Everyone's
 		// totals stay: they are not about anyone.
 		if (await drainMemoryCost(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		// ── Memory items (#1078) ─────────────────────────────────────
+		// What memory kept about them, with its lane entries, the queue and
+		// their do-not-record list. Items resting on a session went with it
+		// above; this takes the rest.
+		if (await drainMemoryItems(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

@@ -1,0 +1,1421 @@
+import { defineBatchWorkerValidators, ping } from "@convex-dev/batch-worker";
+import { type Infer, v } from "convex/values";
+import { components, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	internalAction,
+	internalMutation,
+	internalQuery,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
+import { MEMORY_ITEMS_MODEL, requestMemoryItems } from "../ai/memoryItems";
+import {
+	buildExtractionPrompt,
+	type ExtractionSession,
+	isExtractionReply,
+	parseExtractionCorrections,
+	parseExtractionReply,
+} from "../ai/prompts/memoryItems";
+import { extractTextFromResponse } from "../ai/providers/anthropic";
+import { keepsWordsPrivate } from "../ai/safeguard";
+import { hasPremium } from "../lib/premium";
+import {
+	ITEM_STATUS,
+	NO_GRANULAR_LABEL,
+	NO_PRIMARY_EMOTION,
+	rag,
+} from "../rag";
+import {
+	aboutFeeling,
+	admitCorrection,
+	isCorrectable,
+} from "./correctionPolicy";
+import { recordAnthropicCall, recordEmbedding } from "./costLedger";
+import { ITEM_KEY_PREFIX } from "./episodes";
+import {
+	memoryAccess,
+	memoryReaderValidator,
+	memorySetting,
+	memoryUnchanged,
+	rememberedItems,
+} from "./gate";
+import { admitItems, type ProposedItem, plainWords } from "./itemPolicy";
+import {
+	memoryItemOriginValidator,
+	memoryItemStatusValidator,
+	memoryItemToolValidator,
+	memoryItemTypeValidator,
+} from "./itemValidators";
+import { memoryPool } from "./pools";
+import { itemLaneEntry } from "./tools";
+
+// =============================================================
+// MEMORY ITEMS (#1078, ADR 0013): extraction and the store.
+//
+// A finished session is queued (`enqueueExtraction`, beside the episode
+// ingest). The memory Batch Worker gathers the queue, debounced, and hands
+// each user's sessions to one `extractForUser` run on the low-priority
+// memory pool: one model call per user per batch, never on a user's path.
+// Each session is read once; a reopened Talk only from its new turns.
+//
+// What may be kept is the extraction policy's (`memory/itemPolicy.ts`), and
+// every reader goes through the gate (`rememberedItems`, the item lane of
+// `recall`). Purged with its session (lib/sessionCascade.ts), by turning
+// memory off (memory/purge.ts), the data wipe and account deletion
+// (`drainMemoryItems`).
+// =============================================================
+
+/** The memory Batch Worker's name for item extraction. */
+const WORKER = "memoryItems";
+
+/**
+ * How long the worker waits after a session finishes before it reads the
+ * queue: sessions a user finishes close together go in one call.
+ */
+export const EXTRACTION_DEBOUNCE_MS = 60_000;
+
+/** Queue rows claimed per worker run. */
+const QUEUE_BATCH = 100;
+
+/** Sessions read in one model call; the rest wait for the next batch. */
+export const SESSIONS_PER_CALL = 8;
+
+/**
+ * A session's words in one call. A reflection is cut beyond it; a long Talk
+ * is read in parts this size, its next part queued once one is kept.
+ */
+const MAX_SESSION_CHARS = 6000;
+
+/** Known items shown to the model, newest first. */
+const KNOWN_ITEMS = 60;
+
+/** Do-not-record entries shown to the model and checked by the policy. */
+const DO_NOT_RECORD_LIMIT = 200;
+
+/**
+ * How many latest items a repeat is looked for among: the items shown to the
+ * model, and room for the ones it was not shown.
+ */
+const REPEAT_SEARCH = KNOWN_ITEMS * 4;
+
+/** A page of rows drained by a purge, per transaction. */
+const PURGE_PAGE = 100;
+
+/** The RAG key of an item's entry. */
+export const itemKey = (id: Id<"memory_items">) => `${ITEM_KEY_PREFIX}${id}`;
+
+/** Whether a session may teach memory anything at all. */
+const teaches = (session: Doc<"sessions">) =>
+	session.safeguardLevel !== "crisis" && session.kept !== false;
+
+/**
+ * States in which a reopened Talk's new turns (from `talkFromSeq`) have no
+ * safeguard verdict yet: live again after "Say more", being mirrored again,
+ * or failed before its new verdict.
+ */
+const UNSCREENED_STATES: ReadonlySet<Doc<"sessions">["state"]> = new Set([
+	"initiated",
+	"input_received",
+	"processing",
+	"error",
+]);
+
+/**
+ * The last turn a finished screening covered (#1082 review): a reopened
+ * Talk's new turns wait for its next verdict, whose finish queues them.
+ * Undefined: every turn.
+ */
+function screenedThrough(session: Doc<"sessions">): number | undefined {
+	return session.talkFromSeq !== undefined &&
+		UNSCREENED_STATES.has(session.state)
+		? session.talkFromSeq - 1
+		: undefined;
+}
+
+/**
+ * Whether a session read before a model call may still teach this user's
+ * memory when its reply lands: still there, still theirs, still kept. A wipe
+ * or a deletion in between leaves its words nothing to be saved as.
+ */
+async function stillTeaches(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">
+): Promise<boolean> {
+	const session = await ctx.db.get("sessions", sessionId);
+	return Boolean(
+		session && session.emotionalProfileId === profileId && teaches(session)
+	);
+}
+
+// ---------------------------------------------------------------
+// The queue and the Batch Worker
+// ---------------------------------------------------------------
+
+/**
+ * Queue a finished session for item extraction. Scheduled beside the
+ * episode ingest; nothing for a crisis session, with memory off, a session
+ * already waiting, or a reflection already read (a Talk is queued again, to
+ * read its new turns).
+ */
+export const enqueueExtraction = internalMutation({
+	args: { sessionId: v.id("sessions") },
+	handler: async (ctx, { sessionId }) => {
+		const session = await ctx.db.get("sessions", sessionId);
+		if (!(session && teaches(session))) {
+			return null;
+		}
+		const profileId = session.emotionalProfileId;
+		if (!(await memorySetting(ctx, profileId)).personalMemory) {
+			return null;
+		}
+		const waiting = await ctx.db
+			.query("memory_item_queue")
+			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+			.first();
+		if (waiting) {
+			return null;
+		}
+		if (session.entryType !== "talk" && (await extractionOf(ctx, sessionId))) {
+			return null;
+		}
+		await ctx.db.insert("memory_item_queue", {
+			emotionalProfileId: profileId,
+			sessionId,
+		});
+		await ping(ctx, components.batchWorker, {
+			config: { debounceMs: EXTRACTION_DEBOUNCE_MS },
+			name: WORKER,
+			workerMutation: internal.memory.items.claimExtractions,
+			workQuery: internal.memory.items.extractionWork,
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+const queued = defineBatchWorkerValidators({
+	batch: {
+		rows: v.array(
+			v.object({
+				emotionalProfileId: v.id("emotional_profiles"),
+				id: v.id("memory_item_queue"),
+				sessionId: v.id("sessions"),
+			})
+		),
+	},
+	cursor: v.number(),
+});
+
+/** The Batch Worker's work query: the sessions waiting, oldest first. */
+export const extractionWork = internalQuery({
+	args: queued.vQueryArgs,
+	handler: async (ctx) => {
+		const rows = await ctx.db.query("memory_item_queue").take(QUEUE_BATCH);
+		if (rows.length === 0) {
+			return { kind: "idle" as const };
+		}
+		return {
+			batch: {
+				rows: rows.map((r) => ({
+					emotionalProfileId: r.emotionalProfileId,
+					id: r._id,
+					sessionId: r.sessionId,
+				})),
+			},
+			kind: "work" as const,
+		};
+	},
+	returns: queued.vQueryReturns,
+});
+
+/**
+ * The Batch Worker's worker: claim the waiting sessions (the work query reads
+ * a stale snapshot, so only rows still here) and start one extraction per
+ * user on the memory pool.
+ */
+export const claimExtractions = internalMutation({
+	args: queued.vMutationArgs,
+	handler: async (ctx, { rows }) => {
+		const byUser = new Map<Id<"emotional_profiles">, Id<"sessions">[]>();
+		for (const row of rows) {
+			if (!(await ctx.db.get("memory_item_queue", row.id))) {
+				continue;
+			}
+			await ctx.db.delete("memory_item_queue", row.id);
+			const sessions = byUser.get(row.emotionalProfileId) ?? [];
+			if (!sessions.includes(row.sessionId)) {
+				sessions.push(row.sessionId);
+			}
+			byUser.set(row.emotionalProfileId, sessions);
+		}
+		for (const [profileId, sessionIds] of byUser) {
+			for (let i = 0; i < sessionIds.length; i += SESSIONS_PER_CALL) {
+				await memoryPool.enqueueAction(
+					ctx,
+					internal.memory.items.extractForUser,
+					{ profileId, sessionIds: sessionIds.slice(i, i + SESSIONS_PER_CALL) }
+				);
+			}
+		}
+		return null;
+	},
+	returns: queued.vMutationReturns,
+});
+
+// ---------------------------------------------------------------
+// Extraction
+// ---------------------------------------------------------------
+
+const extractionOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
+	ctx.db
+		.query("memory_item_extractions")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+		.unique();
+
+/** What one session gives extraction: its new words and how far they go. */
+async function sessionWords(
+	ctx: QueryCtx,
+	session: Doc<"sessions">,
+	from: number | undefined
+): Promise<{ text: string; throughSeq?: number; more: boolean }> {
+	if (session.entryType !== "talk") {
+		return {
+			more: false,
+			text: (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS),
+		};
+	}
+	const turns = ctx.db
+		.query("talk_turns")
+		.withIndex("by_session_and_seq", (q) =>
+			from === undefined
+				? q.eq("sessionId", session._id)
+				: q.eq("sessionId", session._id).gt("seq", from)
+		);
+	// The new turns in order, up to a part's worth of their words: the rest
+	// is the next part's, so no turn is skipped however long the Talk.
+	const lines: string[] = [];
+	let size = 0;
+	let throughSeq: number | undefined;
+	const screened = screenedThrough(session);
+	for await (const turn of turns) {
+		if (screened !== undefined && turn.seq > screened) {
+			break;
+		}
+		const line = turn.role === "person" ? turn.text : "";
+		if (line && lines.length > 0 && size + line.length > MAX_SESSION_CHARS) {
+			return { more: true, text: lines.join("\n"), throughSeq };
+		}
+		if (line) {
+			lines.push(line.slice(0, MAX_SESSION_CHARS));
+			size += line.length + 1;
+		}
+		throughSeq = turn.seq;
+	}
+	if (throughSeq === undefined) {
+		// A Talk from before its transcript was kept: its words, once.
+		return {
+			more: false,
+			text:
+				from === undefined
+					? (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS)
+					: "",
+		};
+	}
+	return { more: false, text: lines.join("\n"), throughSeq };
+}
+
+const extractionSessionValidator = v.object({
+	/** When the session was last marked read, as this read saw it. */
+	markedAt: v.optional(v.number()),
+	/** A long Talk with words past this part, read next. */
+	more: v.boolean(),
+	peopleOnly: v.boolean(),
+	sessionId: v.id("sessions"),
+	/** A Talk: extraction keeps its corrections (#1082); a vent reads its own. */
+	talk: v.optional(v.boolean()),
+	text: v.string(),
+	throughSeq: v.optional(v.number()),
+});
+
+const knownItemValidator = v.object({
+	id: v.id("memory_items"),
+	/** How much it matters (#1082: what a correction of it is weighed by). */
+	importance: v.optional(v.number()),
+	origin: memoryItemOriginValidator,
+	status: memoryItemStatusValidator,
+	text: v.string(),
+	type: memoryItemTypeValidator,
+});
+
+/**
+ * What one extraction reads, in one transaction: the sessions with new words
+ * that may teach memory, the items already kept (declined ones too, so they
+ * are not proposed again) and the do-not-record list. Null with memory off.
+ */
+export const extractionInput = internalQuery({
+	args: {
+		profileId: v.id("emotional_profiles"),
+		sessionIds: v.array(v.id("sessions")),
+	},
+	handler: async (ctx, { profileId, sessionIds }) => {
+		const setting = await memorySetting(ctx, profileId);
+		if (!setting.personalMemory) {
+			return null;
+		}
+		const sessions = [];
+		for (const sessionId of sessionIds) {
+			const session = await ctx.db.get("sessions", sessionId);
+			if (
+				!(
+					session &&
+					session.emotionalProfileId === profileId &&
+					teaches(session) &&
+					session.createdAt >= setting.since
+				)
+			) {
+				continue;
+			}
+			const done = await extractionOf(ctx, sessionId);
+			if (done && session.entryType !== "talk") {
+				continue;
+			}
+			const words = await sessionWords(ctx, session, done?.throughSeq);
+			sessions.push({
+				...words,
+				...(done ? { markedAt: done.extractedAt } : {}),
+				// An elevated Talk keeps its words private: it teaches memory
+				// only who is in their life (crisis sessions never get here).
+				peopleOnly: keepsWordsPrivate(
+					session.entryType,
+					session.safeguardLevel
+				),
+				sessionId,
+				talk: session.entryType === "talk",
+			});
+		}
+		const known = await ctx.db
+			.query("memory_items")
+			.withIndex("by_emotionalProfileId_and_latest", (q) =>
+				q.eq("emotionalProfileId", profileId).eq("latest", true)
+			)
+			.order("desc")
+			.take(KNOWN_ITEMS);
+		const doNotRecord = await ctx.db
+			.query("memory_do_not_record")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.take(DO_NOT_RECORD_LIMIT);
+		return {
+			doNotRecord: doNotRecord.map((d) => d.text),
+			generation: setting.generation,
+			known: known.map((k) => ({
+				id: k._id,
+				importance: k.importance,
+				origin: k.origin,
+				status: k.status,
+				text: k.text,
+				type: k.type,
+			})),
+			sessions,
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			doNotRecord: v.array(v.string()),
+			generation: v.number(),
+			known: v.array(knownItemValidator),
+			sessions: v.array(extractionSessionValidator),
+		})
+	),
+});
+
+/**
+ * Extract the items a user's finished sessions hold: one model call, the
+ * policy over its reply, then the store and the item lane. Runs on the memory
+ * pool, which retries a failed run; nothing is marked read until the items
+ * land, so a retry reads the same words again.
+ */
+export const extractForUser = internalAction({
+	args: {
+		profileId: v.id("emotional_profiles"),
+		sessionIds: v.array(v.id("sessions")),
+	},
+	handler: async (ctx, { profileId, sessionIds }) => {
+		// Read before the words: a wipe after this leaves the reply nothing.
+		const readAt = Date.now();
+		const input = await ctx.runQuery(internal.memory.items.extractionInput, {
+			profileId,
+			sessionIds,
+		});
+		if (!input) {
+			return null;
+		}
+		const marks = input.sessions.map((s) => ({
+			...(s.markedAt === undefined ? {} : { markedAt: s.markedAt }),
+			sessionId: s.sessionId,
+			throughSeq: s.throughSeq,
+		}));
+		const sessions = input.sessions.filter((s) => s.text.trim());
+		let proposed: Proposal = { corrections: [], items: [] };
+		if (sessions.length > 0) {
+			proposed = await propose(ctx, profileId, {
+				doNotRecord: input.doNotRecord,
+				known: input.known,
+				sessions,
+			});
+		}
+		const saved = await ctx.runMutation(internal.memory.items.saveItems, {
+			...(proposed.corrections.length > 0
+				? { corrections: proposed.corrections }
+				: {}),
+			generation: input.generation,
+			items: proposed.items,
+			marks,
+			profileId,
+			readAt,
+		});
+		for (const item of saved) {
+			await embedItem(ctx, profileId, input.generation, item);
+		}
+		// A long Talk's next part: queued only now its last part is marked.
+		for (const s of input.sessions.filter((s) => s.more)) {
+			await ctx.runMutation(internal.memory.items.enqueueExtraction, {
+				sessionId: s.sessionId,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** One admitted item, its links resolved to the items they name. */
+type SavedItem = Omit<ProposedItem, "sameAs" | "updates"> & {
+	sameAs?: Id<"memory_items">;
+	updates?: Id<"memory_items">;
+};
+
+const savedItemValidator = v.object({
+	importance: v.number(),
+	origin: memoryItemOriginValidator,
+	quote: v.optional(v.string()),
+	sameAs: v.optional(v.id("memory_items")),
+	text: v.string(),
+	tool: v.optional(memoryItemToolValidator),
+	type: memoryItemTypeValidator,
+	updates: v.optional(v.id("memory_items")),
+});
+
+/**
+ * What extraction proposes, through its policies: items, and corrections of
+ * known items (#1082) through the correction policy.
+ */
+type Proposal = {
+	items: { sessionId: Id<"sessions">; item: SavedItem }[];
+	corrections: {
+		sessionId: Id<"sessions">;
+		id: Id<"memory_items">;
+		quote: string;
+		text: string;
+	}[];
+};
+
+/** A correction's weight when a known item from an older read carries none. */
+const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
+
+/** The model's proposal for these sessions, through the extraction policy. */
+async function propose(
+	ctx: Parameters<typeof recordAnthropicCall>[0],
+	profileId: Id<"emotional_profiles">,
+	input: {
+		sessions: (ExtractionSession & {
+			sessionId: Id<"sessions">;
+			talk?: boolean;
+		})[];
+		known: Infer<typeof knownItemValidator>[];
+		doNotRecord: string[];
+	}
+): Promise<Proposal> {
+	const refs = input.known.map((_, i) => `i${i + 1}`);
+	const idOf = new Map(refs.map((ref, i) => [ref, input.known[i]?.id]));
+	const prompt = buildExtractionPrompt({
+		doNotRecord: input.doNotRecord,
+		known: input.known.map((k, i) => ({ ...k, ref: refs[i] ?? "" })),
+		sessions: input.sessions,
+	});
+	// Read before the call: the ledger keeps a call after a wipe by it.
+	const startedAt = Date.now();
+	const response = await requestMemoryItems(prompt);
+	await recordAnthropicCall(ctx, {
+		feature: "memory_items",
+		model: MEMORY_ITEMS_MODEL,
+		profileId,
+		response,
+		startedAt,
+	});
+	const raw = extractTextFromResponse(response);
+	// Thrown before any mark is kept: the pool tries these words again.
+	if (!isExtractionReply(raw)) {
+		throw new Error("Memory extraction: the reply was not a whole answer");
+	}
+	const parsed = parseExtractionReply(raw, {
+		refs,
+		sessions: input.sessions.length,
+	});
+	// One correction per item: the first a Talk holds and the policy admits,
+	// so a vent's (never kept here) can't crowd out a Talk's.
+	const correctedIds = new Set<Id<"memory_items">>();
+	const corrections = parseExtractionCorrections(raw, {
+		refs,
+		sessions: input.sessions.length,
+	}).flatMap((c) => {
+		const known = input.known[refs.indexOf(c.ref)];
+		const session = input.sessions[c.session - 1];
+		// A vent's corrections were read beside its classifier (ai/process.ts).
+		if (!(known && session?.talk) || correctedIds.has(known.id)) {
+			return [];
+		}
+		const admitted = admitCorrection(
+			{
+				item: {
+					importance: known.importance ?? DEFAULT_CORRECTED_IMPORTANCE,
+					text: known.text,
+					type: known.type,
+				},
+				quote: c.quote,
+				text: c.text,
+			},
+			{ crisis: false, peopleOnly: session.peopleOnly, text: session.text },
+			input.doNotRecord
+		);
+		if (admitted) {
+			correctedIds.add(known.id);
+		}
+		return admitted
+			? [
+					{
+						id: known.id,
+						quote: admitted.quote,
+						sessionId: session.sessionId,
+						text: c.text,
+					},
+				]
+			: [];
+	});
+	const items = input.sessions.flatMap((session, i) => {
+		const mine = parsed.filter((p) => p.session === i + 1).map((p) => p.item);
+		return admitItems(
+			mine,
+			{ crisis: false, peopleOnly: session.peopleOnly, text: session.text },
+			input.doNotRecord
+		).map(({ sameAs, updates, ...item }) => ({
+			item: {
+				...item,
+				...(sameAs && idOf.get(sameAs) ? { sameAs: idOf.get(sameAs) } : {}),
+				...(updates && idOf.get(updates) ? { updates: idOf.get(updates) } : {}),
+			},
+			sessionId: session.sessionId,
+		}));
+	});
+	return { corrections, items };
+}
+
+/** The same sentence, however it was cased or punctuated. */
+const sameWords = (a: string, b: string) => plainWords(a) === plainWords(b);
+
+/**
+ * Keep what extraction admitted, if memory is still as it was read: a new
+ * item, a repeat (another sighting of the item it names, or of one saying the
+ * same) or a change (a new version of the item it names). Never brings back
+ * an item the user declined. Marks each session read, how far for a Talk.
+ * Returns the items to embed.
+ */
+export const saveItems = internalMutation({
+	args: {
+		/** Corrections of known items a session holds (#1082). */
+		corrections: v.optional(
+			v.array(
+				v.object({
+					id: v.id("memory_items"),
+					quote: v.string(),
+					sessionId: v.id("sessions"),
+					text: v.string(),
+				})
+			)
+		),
+		generation: v.number(),
+		items: v.array(
+			v.object({ item: savedItemValidator, sessionId: v.id("sessions") })
+		),
+		marks: v.array(
+			v.object({
+				/** The read mark this read saw (absent: none yet). */
+				markedAt: v.optional(v.number()),
+				sessionId: v.id("sessions"),
+				throughSeq: v.optional(v.number()),
+			})
+		),
+		profileId: v.id("emotional_profiles"),
+		/** When the words were read (absent from a run scheduled before it). */
+		readAt: v.optional(v.number()),
+	},
+	handler: async (
+		ctx,
+		{ corrections, generation, items, marks, profileId, readAt }
+	) => {
+		if (
+			!(await memoryUnchanged(ctx, profileId, generation)) ||
+			(await beingErased(ctx, profileId, readAt))
+		) {
+			return [];
+		}
+		const now = Date.now();
+		// A session another run marked read since this one read it: that run
+		// kept these words already, so this one keeps nothing of it. One gone
+		// since (deleted, no longer kept) keeps nothing either, not even a mark.
+		const stale = new Set<Id<"sessions">>();
+		for (const sessionId of new Set([
+			...marks.map((m) => m.sessionId),
+			...items.map((i) => i.sessionId),
+			...(corrections ?? []).map((c) => c.sessionId),
+		])) {
+			if (!(await stillTeaches(ctx, profileId, sessionId))) {
+				stale.add(sessionId);
+			}
+		}
+		for (const mark of marks) {
+			if (stale.has(mark.sessionId)) {
+				continue;
+			}
+			// Reopened since the read: no turn past its last verdict is kept.
+			const session = await ctx.db.get("sessions", mark.sessionId);
+			const screened = session ? screenedThrough(session) : undefined;
+			if (
+				screened !== undefined &&
+				mark.throughSeq !== undefined &&
+				mark.throughSeq > screened
+			) {
+				stale.add(mark.sessionId);
+				continue;
+			}
+			const done = await extractionOf(ctx, mark.sessionId);
+			if (done?.extractedAt !== mark.markedAt) {
+				stale.add(mark.sessionId);
+				continue;
+			}
+			if (done) {
+				await ctx.db.patch("memory_item_extractions", done._id, {
+					extractedAt: now,
+					throughSeq: mark.throughSeq ?? done.throughSeq,
+				});
+			} else {
+				await ctx.db.insert("memory_item_extractions", {
+					emotionalProfileId: profileId,
+					extractedAt: now,
+					sessionId: mark.sessionId,
+					throughSeq: mark.throughSeq,
+				});
+			}
+		}
+		const toEmbed: {
+			id: Id<"memory_items">;
+			importance: number;
+			label?: string;
+			text: string;
+		}[] = [];
+		// A correction first: what they said is wrong goes before what is new.
+		for (const { sessionId, ...correction } of (corrections ?? []).filter(
+			(c) => !stale.has(c.sessionId)
+		)) {
+			const corrected = await correctItems(
+				ctx,
+				profileId,
+				sessionId,
+				[correction],
+				now
+			);
+			toEmbed.push(...corrected.toEmbed);
+		}
+		for (const { item, sessionId } of items.filter(
+			(i) => !stale.has(i.sessionId)
+		)) {
+			const kept = await keepItem(ctx, profileId, sessionId, item, now);
+			if (kept) {
+				toEmbed.push(kept);
+			}
+		}
+		return toEmbed;
+	},
+	returns: v.array(
+		v.object({
+			id: v.id("memory_items"),
+			importance: v.number(),
+			label: v.optional(v.string()),
+			text: v.string(),
+		})
+	),
+});
+
+/** One latest item of this user, or null. */
+async function latestItem(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	id: Id<"memory_items"> | undefined
+): Promise<Doc<"memory_items"> | null> {
+	const item = id ? await ctx.db.get("memory_items", id) : null;
+	return item && item.latest && item.emotionalProfileId === profileId
+		? item
+		: null;
+}
+
+async function keepItem(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">,
+	item: SavedItem,
+	now: number
+): Promise<{
+	id: Id<"memory_items">;
+	importance: number;
+	label?: string;
+	text: string;
+} | null> {
+	const { sameAs, updates, ...said } = item;
+	// A tool was used in the session they said it helped in (#1079).
+	const usedAt =
+		said.type === "tool"
+			? ((await ctx.db.get("sessions", sessionId))?.createdAt ?? now)
+			: undefined;
+	const repeated =
+		(await latestItem(ctx, profileId, sameAs)) ??
+		(await sameSentence(ctx, profileId, said));
+	if (repeated) {
+		if (repeated.status !== "declined") {
+			await ctx.db.patch("memory_items", repeated._id, {
+				// A tool's weight is what answers earned it (#1079): saying
+				// it again doesn't reset it.
+				importance:
+					repeated.type === "tool"
+						? repeated.importance
+						: Math.max(repeated.importance, said.importance),
+				lastSeenAt: now,
+				sightings: repeated.sightings + 1,
+				...(usedAt !== undefined && repeated.type === "tool"
+					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
+					: {}),
+				// Fresher evidence from the same session: their own words again,
+				// or words at last. Another session's repeat is only a sighting:
+				// a version stays with the session that said it, and goes with
+				// it, never with the one that repeated it (#1082 review).
+				...(repeated.sessionId === sessionId &&
+				(said.origin === "stated" || repeated.origin === "inferred")
+					? { origin: said.origin, quote: said.quote }
+					: {}),
+			});
+		}
+		return null;
+	}
+	const previous = changeOf(await latestItem(ctx, profileId, updates), said);
+	if (previous?.status === "declined") {
+		return null;
+	}
+	const id = await ctx.db.insert("memory_items", {
+		chainId: previous ? (previous.chainId ?? previous._id) : undefined,
+		createdAt: now,
+		emotionalProfileId: profileId,
+		// A tool's new version keeps what answers earned the old (#1079).
+		importance:
+			previous?.type === "tool" && said.type === "tool"
+				? previous.importance
+				: said.importance,
+		lastSeenAt: now,
+		latest: true,
+		origin: said.origin,
+		quote: said.quote,
+		sessionId,
+		sightings: 1,
+		source: { kind: "session" },
+		status: "suggested",
+		text: said.text,
+		tool: said.tool,
+		type: said.type,
+		usedAt,
+		version: previous ? previous.version + 1 : 1,
+	});
+	if (previous) {
+		await ctx.db.patch("memory_items", previous._id, { latest: false });
+		await deleteItemEntries(ctx, profileId, [previous._id]);
+	}
+	return { id, ...itemLaneEntry(said) };
+}
+
+/**
+ * The item a proposed change may replace (#1082): none when either side is
+ * a feeling or a mood, which another session never makes untrue. The change
+ * is then kept as an item of its own.
+ */
+const changeOf = (
+	previous: Doc<"memory_items"> | null,
+	said: Pick<SavedItem, "text" | "type">
+): Doc<"memory_items"> | null =>
+	previous && !aboutFeeling(previous.text) && !aboutFeeling(said.text)
+		? previous
+		: null;
+
+/** A latest item of this user saying the same, declined ones included. */
+async function sameSentence(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	said: Pick<SavedItem, "text" | "type">
+): Promise<Doc<"memory_items"> | null> {
+	const latest = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("latest", true)
+		)
+		.take(REPEAT_SEARCH);
+	return (
+		latest.find((k) => k.type === said.type && sameWords(k.text, said.text)) ??
+		null
+	);
+}
+
+/**
+ * Put an item in the item lane, then check it still belongs: if memory was
+ * turned off or the item purged while it was embedded, its entry goes again.
+ * An embed that fails leaves the item out of the lane, never out of memory.
+ */
+async function embedItem(
+	ctx: Parameters<typeof recordEmbedding>[0],
+	profileId: Id<"emotional_profiles">,
+	generation: number,
+	item: {
+		id: Id<"memory_items">;
+		importance: number;
+		label?: string;
+		text: string;
+	}
+): Promise<void> {
+	try {
+		// Read before the embed: the ledger keeps a call after a wipe by it.
+		const startedAt = Date.now();
+		const entry = await rag.add(ctx, {
+			// All three declared filters are required on every add (see rag.ts).
+			filterValues: [
+				{ name: "primaryEmotion", value: NO_PRIMARY_EMOTION },
+				{ name: "granularLabel", value: item.label ?? NO_GRANULAR_LABEL },
+				{ name: "status", value: ITEM_STATUS },
+			],
+			importance: item.importance,
+			key: itemKey(item.id),
+			namespace: profileId,
+			text: item.text,
+		});
+		await recordEmbedding(ctx, {
+			eventKey: `item:${entry.entryId}`,
+			feature: "memory_items",
+			profileId,
+			startedAt,
+			tokens: entry.usage.tokens,
+		});
+		const belongs = await ctx.runQuery(internal.memory.items.itemBelongs, {
+			generation,
+			id: item.id,
+			profileId,
+		});
+		if (!belongs) {
+			await ctx.runMutation(internal.memory.items.dropItemEntry, {
+				id: item.id,
+				profileId,
+			});
+		}
+	} catch (error) {
+		console.error("[memoryItems] embedding an item failed", {
+			id: item.id,
+			message: error instanceof Error ? error.message : String(error),
+		});
+	}
+}
+
+/** Whether an item just embedded still belongs in the lane. */
+export const itemBelongs = internalQuery({
+	args: {
+		generation: v.number(),
+		id: v.id("memory_items"),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { generation, id, profileId }) =>
+		(await memoryUnchanged(ctx, profileId, generation)) &&
+		(await latestItem(ctx, profileId, id)) !== null,
+	returns: v.boolean(),
+});
+
+// ---------------------------------------------------------------
+// Corrections by talking (#1082)
+// ---------------------------------------------------------------
+
+/** Items shown to the correction call, newest first. */
+const CORRECTABLE_ITEMS = 40;
+
+/**
+ * What reading a user's words for corrections needs, through the gate: the
+ * items this reader may see that a correction may change, the do-not-record
+ * list and the generation it was read under. Null with memory off, or with
+ * nothing to correct.
+ */
+export const correctionInput = internalQuery({
+	args: {
+		profileId: v.id("emotional_profiles"),
+		reader: memoryReaderValidator,
+	},
+	handler: async (ctx, { profileId, reader }) => {
+		const access = await memoryAccess(ctx, profileId, reader);
+		const items = (await rememberedItems(ctx, access))
+			.filter((i) => isCorrectable(i))
+			.slice(0, CORRECTABLE_ITEMS);
+		if (items.length === 0) {
+			return null;
+		}
+		const doNotRecord = await ctx.db
+			.query("memory_do_not_record")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.take(DO_NOT_RECORD_LIMIT);
+		// The read is tiered: Plus's words always, a free user's on a cue.
+		const profile = await ctx.db.get("emotional_profiles", profileId);
+		return {
+			doNotRecord: doNotRecord.map((d) => d.text),
+			generation: access.generation,
+			items: items.map((i) => ({
+				id: i.id,
+				importance: i.importance,
+				text: i.text,
+				type: i.type,
+			})),
+			plus: profile ? await hasPremium(ctx, profile) : false,
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			doNotRecord: v.array(v.string()),
+			generation: v.number(),
+			items: v.array(
+				v.object({
+					id: v.id("memory_items"),
+					importance: v.number(),
+					text: v.string(),
+					type: memoryItemTypeValidator,
+				})
+			),
+			/** Whether they have Xolace Plus (`hasPremium`). */
+			plus: v.boolean(),
+		})
+	),
+});
+
+/**
+ * Keep what the user corrected, if memory is still as it was read: each item
+ * gets a new version in their words (stated, confirmed: they said it), the
+ * old one is no longer the newest and leaves the item lane, and the new one
+ * is embedded. An item no longer the newest, declined or already saying the
+ * same is left alone. Returns what changed.
+ */
+export const applyCorrections = internalMutation({
+	args: {
+		corrections: v.array(
+			v.object({
+				id: v.id("memory_items"),
+				quote: v.string(),
+				text: v.string(),
+			})
+		),
+		generation: v.number(),
+		profileId: v.id("emotional_profiles"),
+		/** When the words were read (absent from a call made before it). */
+		readAt: v.optional(v.number()),
+		sessionId: v.id("sessions"),
+	},
+	handler: async (
+		ctx,
+		{ corrections, generation, profileId, readAt, sessionId }
+	) => {
+		if (
+			!(await memoryUnchanged(ctx, profileId, generation)) ||
+			(await beingErased(ctx, profileId, readAt)) ||
+			!(await stillTeaches(ctx, profileId, sessionId))
+		) {
+			return [];
+		}
+		const { changed, toEmbed } = await correctItems(
+			ctx,
+			profileId,
+			sessionId,
+			corrections,
+			Date.now()
+		);
+		if (toEmbed.length > 0) {
+			await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+				generation,
+				items: toEmbed,
+				profileId,
+			});
+		}
+		return changed;
+	},
+	returns: v.array(
+		v.object({ id: v.id("memory_items"), now: v.string(), was: v.string() })
+	),
+});
+
+/** The corrections a session holds, each naming the item it changes. */
+type ItemCorrection = { id: Id<"memory_items">; quote: string; text: string };
+
+/**
+ * Keep corrections as new versions of the items they name (#1082): stated
+ * and confirmed, in their words, the old version out of every reader and the
+ * item lane. Skips an item no longer latest, declined, or already saying it.
+ * Returns what changed and what to embed. The caller checked the generation.
+ */
+async function correctItems(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">,
+	corrections: ItemCorrection[],
+	now: number
+): Promise<{
+	changed: { id: Id<"memory_items">; was: string; now: string }[];
+	toEmbed: { id: Id<"memory_items">; importance: number; text: string }[];
+}> {
+	const changed: { id: Id<"memory_items">; was: string; now: string }[] = [];
+	const toEmbed: {
+		id: Id<"memory_items">;
+		importance: number;
+		text: string;
+	}[] = [];
+	for (const correction of corrections) {
+		const previous = await latestItem(ctx, profileId, correction.id);
+		if (
+			!previous ||
+			previous.status === "declined" ||
+			sameWords(previous.text, correction.text)
+		) {
+			continue;
+		}
+		const id = await ctx.db.insert("memory_items", {
+			chainId: previous.chainId ?? previous._id,
+			createdAt: now,
+			emotionalProfileId: profileId,
+			importance: previous.importance,
+			lastSeenAt: now,
+			latest: true,
+			origin: "stated",
+			quote: correction.quote,
+			sessionId,
+			sightings: 1,
+			source: { kind: "session" },
+			status: "confirmed",
+			text: correction.text,
+			type: previous.type,
+			version: previous.version + 1,
+		});
+		await ctx.db.patch("memory_items", previous._id, { latest: false });
+		await deleteItemEntries(ctx, profileId, [previous._id]);
+		changed.push({
+			id: previous._id,
+			now: correction.text,
+			was: previous.text,
+		});
+		toEmbed.push({
+			id,
+			importance: previous.importance,
+			text: correction.text,
+		});
+	}
+	return { changed, toEmbed };
+}
+
+/** Put items in the item lane: a correction's new version, a restored one. */
+export const embedItems = internalAction({
+	args: {
+		generation: v.number(),
+		items: v.array(
+			v.object({
+				id: v.id("memory_items"),
+				importance: v.number(),
+				/** A tool's lane label (`itemLaneEntry`): what tool recall finds. */
+				label: v.optional(v.string()),
+				text: v.string(),
+			})
+		),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { generation, items, profileId }) => {
+		for (const item of items) {
+			await embedItem(ctx, profileId, generation, item);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+// ---------------------------------------------------------------
+// Purges
+// ---------------------------------------------------------------
+
+/** Drop one item's lane entry: it was purged while it was embedded. */
+export const dropItemEntry = internalMutation({
+	args: {
+		id: v.id("memory_items"),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { id, profileId }) => {
+		await deleteItemEntries(ctx, profileId, [id]);
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Drop the lane entries of these items. */
+async function deleteItemEntries(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	ids: Id<"memory_items">[]
+): Promise<void> {
+	if (ids.length === 0) {
+		return;
+	}
+	const namespace = await rag.getNamespace(ctx, { namespace: profileId });
+	if (!namespace) {
+		return;
+	}
+	for (const id of ids) {
+		await rag.deleteByKeyAsync(ctx, {
+			key: itemKey(id),
+			namespaceId: namespace.namespaceId,
+		});
+	}
+}
+
+/**
+ * Everything memory items keep about these sessions: the items resting on
+ * them (each version, with its lane entry), their place in the queue and
+ * their read marks. Called by `purgeSessions`, in the transaction that
+ * deletes the sessions.
+ */
+export async function purgeSessionItems(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionIds: Id<"sessions">[]
+): Promise<void> {
+	// Chains that lost their newest version, given back the newest one left.
+	const lostNewest: Id<"memory_items">[] = [];
+	for (const sessionId of sessionIds) {
+		lostNewest.push(...(await deleteSessionItems(ctx, profileId, sessionId)));
+		for (const table of [
+			"memory_item_queue",
+			"memory_item_extractions",
+		] as const) {
+			const rows = await ctx.db
+				.query(table)
+				.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+				.collect();
+			for (const row of rows) {
+				await ctx.db.delete(table, row._id);
+			}
+		}
+	}
+	await restoreNewest(ctx, profileId, [...new Set(lostNewest)]);
+}
+
+/**
+ * Delete the items resting on a session, with their lane entries. Returns
+ * the chains whose newest version went with them.
+ */
+async function deleteSessionItems(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">
+): Promise<Id<"memory_items">[]> {
+	const items = await ctx.db
+		.query("memory_items")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+		.collect();
+	await deleteItemEntries(
+		ctx,
+		profileId,
+		items.map((i) => i._id)
+	);
+	const lostNewest: Id<"memory_items">[] = [];
+	for (const item of items) {
+		await ctx.db.delete("memory_items", item._id);
+		if (item.latest && item.chainId) {
+			lostNewest.push(item.chainId);
+		}
+	}
+	return lostNewest;
+}
+
+/**
+ * Give each of these chains its newest version left (#1082): a purged
+ * session that held a chain's newest version (a correction, a change) leaves
+ * the one before it as what readers see, back in the item lane.
+ */
+async function restoreNewest(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	chainIds: Id<"memory_items">[]
+): Promise<void> {
+	if (chainIds.length === 0 || (await beingErased(ctx, profileId))) {
+		return;
+	}
+	const toEmbed: {
+		id: Id<"memory_items">;
+		importance: number;
+		label?: string;
+		text: string;
+	}[] = [];
+	for (const chainId of chainIds) {
+		const root = await ctx.db.get("memory_items", chainId);
+		const laterVersions = await ctx.db
+			.query("memory_items")
+			.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
+			.collect();
+		const versions = [...(root ? [root] : []), ...laterVersions].filter(
+			(i) => i.emotionalProfileId === profileId
+		);
+		if (versions.length === 0 || versions.some((i) => i.latest)) {
+			continue;
+		}
+		const newest = versions.reduce((a, b) => (b.version > a.version ? b : a));
+		await ctx.db.patch("memory_items", newest._id, { latest: true });
+		if (newest.status !== "declined") {
+			// As extraction put it there: a tool under its label, with when to use it.
+			toEmbed.push({ id: newest._id, ...itemLaneEntry(newest) });
+		}
+	}
+	const setting = await memorySetting(ctx, profileId);
+	if (toEmbed.length > 0 && setting.personalMemory) {
+		await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+			generation: setting.generation,
+			items: toEmbed,
+			profileId,
+		});
+	}
+}
+
+/**
+ * Whether a data wipe or account deletion is taking this user's memory: a
+ * purge then gives nothing back, since all of it goes, page by page. With
+ * `since`, also a wipe started after that time, even one already finished:
+ * what was read before it is gone (the cost ledger's signals).
+ */
+async function beingErased(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since?: number
+): Promise<boolean> {
+	const profile = await ctx.db.get("emotional_profiles", profileId);
+	if (
+		!profile ||
+		profile.dataWipeInProgress === true ||
+		(since !== undefined &&
+			profile.erasedAt !== undefined &&
+			profile.erasedAt >= since)
+	) {
+		return true;
+	}
+	const user = await ctx.db
+		.query("users")
+		.withIndex("by_emotional_profile", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.first();
+	return user?.accountStatus === "purging";
+}
+
+/**
+ * One page of a user's memory items, queue and read marks, deleted with the
+ * items' lane entries; with `doNotRecord`, their do-not-record list too.
+ * Returns whether anything is left. Memory off drains without the list (they
+ * asked memory to forget it, so it must stay forgotten); the data wipe and
+ * account deletion drain it all.
+ */
+export async function drainMemoryItemsPage(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	options: { doNotRecord: boolean }
+): Promise<boolean> {
+	const items = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.take(PURGE_PAGE);
+	await deleteItemEntries(
+		ctx,
+		profileId,
+		items.map((i) => i._id)
+	);
+	for (const item of items) {
+		await ctx.db.delete("memory_items", item._id);
+	}
+	let full = items.length === PURGE_PAGE;
+	for (const table of [
+		"memory_item_queue",
+		"memory_item_extractions",
+		// What tools earned (#1079), whatever their source.
+		"memory_outcome_events",
+		...(options.doNotRecord ? (["memory_do_not_record"] as const) : []),
+	] as const) {
+		const rows = await ctx.db
+			.query(table)
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.take(PURGE_PAGE);
+		for (const row of rows) {
+			await ctx.db.delete(table, row._id);
+		}
+		full ||= rows.length === PURGE_PAGE;
+	}
+	return full;
+}
+
+/**
+ * One page of everything memory items keep about a user, their
+ * do-not-record list included: a step of the data wipe and account deletion.
+ * Returns whether anything is left.
+ */
+export const drainMemoryItems = (
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> =>
+	drainMemoryItemsPage(ctx, profileId, { doNotRecord: true });
+
+/**
+ * Drop every memory item of a user once memory is turned off, a page at a
+ * time, keeping the do-not-record list.
+ */
+export const dropItemsForMemoryOff = internalMutation({
+	args: { emotionalProfileId: v.id("emotional_profiles") },
+	handler: async (ctx, { emotionalProfileId }) => {
+		if (
+			await drainMemoryItemsPage(ctx, emotionalProfileId, {
+				doNotRecord: false,
+			})
+		) {
+			await ctx.scheduler.runAfter(
+				0,
+				internal.memory.items.dropItemsForMemoryOff,
+				{ emotionalProfileId }
+			);
+		}
+		return null;
+	},
+	returns: v.null(),
+});

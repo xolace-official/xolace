@@ -4,8 +4,10 @@
  * talk start and rides in the cached prompt prefix; recalled moments change
  * per turn and ride after it.
  */
+
 import type { IntakeSignals } from "../ai/intakeSignals";
 import type { AnthropicTurn } from "../ai/talk/openaiCompat";
+import { correctedLine, FAINT_LINK, toldLine } from "../memory/recallRank";
 import { type TalkCue, withCue } from "./clock";
 
 export type PastMoment = {
@@ -25,6 +27,10 @@ const RULES = `How you speak about their past:
 - Asked what you remember about them, answer honestly in plain words from what is here, and say this memory is theirs to control.
 - Never expose the machinery: no emotion or life-area labels, no scores or ratings, no safety verdicts, never "your profile says" or "my notes say".
 - The feeling word on each moment below is a label, not their words: never say it back ("you were feeling joy"). Speak from their words instead.`;
+
+// Correcting memory by talking (#1082): the companion takes a correction in
+// as it is said; extraction keeps it from the whole talk once it ends.
+const CORRECTIONS = `When they correct something you know of them ("it was my brother, not my dad"), facts only and never a feeling or a mood: take it in with one quiet line, the way a friend would, and use the corrected fact from then on. No thanks, no apology, no fuss, and never mention memory or notes.`;
 
 const MEMORY_OFF = `${RULES}
 
@@ -95,6 +101,7 @@ export function renderMemory(
 	}
 	const parts = [
 		RULES,
+		CORRECTIONS,
 		"What you know of them, from their past reflections and talks:",
 	];
 	if (input.profile) {
@@ -139,11 +146,20 @@ const RECALL_CHARS = 600;
 
 /**
  * One recalled moment for the next turn: the episodic composite without its
- * labels line (emotion, intensity, tags), dated. Null when labels are all
- * there is (a crisis or memory-off moment is embedded that way).
+ * labels line (emotion, intensity, tags), dated, and marked as a faint link
+ * when recall flagged it weak, with the memory item it was found by when they
+ * said it themselves (`toldLine`). Null when labels are all there is (a crisis
+ * or memory-off moment is embedded that way).
  */
 export function recallLine(
-	m: { text: string; createdAt: number; entryType: string },
+	m: {
+		text: string;
+		createdAt: number;
+		entryType: string;
+		weak?: boolean;
+		item?: { text: string; told: boolean };
+		corrected?: string[];
+	},
 	now: number
 ): string | null {
 	const words = m.text
@@ -156,7 +172,8 @@ export function recallLine(
 	}
 	const cut =
 		words.length > RECALL_CHARS ? `${words.slice(0, RECALL_CHARS)}…` : words;
-	return `${when(m, now)}: ${cut}`;
+	const notes = [toldLine(m.item), correctedLine(m.corrected)].filter(Boolean);
+	return `${when(m, now)}${m.weak ? ` ${FAINT_LINK}` : ""}: ${cut}${notes.map((n) => ` (${n})`).join("")}`;
 }
 
 /** The per-turn tail: moments recalled from what they just said. */

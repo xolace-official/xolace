@@ -56,6 +56,14 @@ import {
 } from "./lib/voices";
 import { memoryCostFeatureValidator } from "./memory/costPrices";
 import {
+	memoryItemOriginValidator,
+	memoryItemSourceValidator,
+	memoryItemStatusValidator,
+	memoryItemToolValidator,
+	memoryItemTypeValidator,
+} from "./memory/itemValidators";
+import { creditedAnswerValidator } from "./memory/toolOutcomes";
+import {
 	channelErrorKindValidator,
 	channelPlanValidator,
 	deliveryStatusValidator,
@@ -891,6 +899,12 @@ export default defineSchema({
 		// mirror. Required by the Phase 4 relevance loop (confirmed mirrors
 		// bump these memories' importance; "not quite" decays them).
 		episodicMatchKeys: v.optional(v.array(v.string())),
+
+		// The best calibrated recall score (#1077, memory/recallRank.ts), 0 to
+		// 1, the same meaning whatever the query: what readers tell connected
+		// from distant by (ai/routing.ts memoryConnected). Absent as above, and
+		// on rows written before it, which fall back to episodicTopScore.
+		episodicScore: v.optional(v.number()),
 
 		// Highest episodic search score that informed this mirror, exactly as
 		// returned by @convex-dev/rag (never recomputed or normalised). Absent =
@@ -2434,6 +2448,106 @@ export default defineSchema({
 		"model",
 		"shard",
 	]),
+
+	// The do-not-record list (#1078, ADR 0012): what a user asked Xolace to
+	// forget, in their own words, so extraction never learns it again. Read
+	// by extraction here; written by forget (#1080, #1081). Personal data:
+	// purged by the data wipe and account deletion, kept when memory is
+	// turned off.
+	memory_do_not_record: defineTable({
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		text: v.string(),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Sessions memory items were extracted from (#1078): once per session,
+	// and for a Talk, how far (`throughSeq`, its last `talk_turns.seq`), so a
+	// reopened Talk is read from its new turns only.
+	memory_item_extractions: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		extractedAt: v.number(),
+		sessionId: v.id("sessions"),
+		throughSeq: v.optional(v.number()),
+	})
+		.index("by_sessionId", ["sessionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Sessions waiting for memory item extraction (#1078), one row each,
+	// claimed per user by the memory Batch Worker (memory/items.ts).
+	memory_item_queue: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		sessionId: v.id("sessions"),
+	})
+		.index("by_sessionId", ["sessionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Memory items (#1078, ADR 0013): one sentence each about the user, with
+	// the words it rests on, read only through the memory gate. A version
+	// chain: a change is a new row (`version` + 1, same `chainId`) and only
+	// the newest is `latest`; recall reads only the latest. Each latest item
+	// is embedded beside the episodes, under `item:<id>` (memory/items.ts).
+	// Purged with the session it rests on (lib/sessionCascade.ts), by turning
+	// personal memory off, the data wipe and account deletion.
+	memory_items: defineTable({
+		// The first version of the chain; absent on that first version.
+		chainId: v.optional(v.id("memory_items")),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// Out of every reader from then; upcoming events set it (#1084).
+		expiresAt: v.optional(v.number()),
+		// 0 to 1: how much it matters to who they are.
+		importance: v.number(),
+		lastSeenAt: v.number(),
+		latest: v.boolean(),
+		origin: memoryItemOriginValidator,
+		// Their own words it rests on, when they said it.
+		quote: v.optional(v.string()),
+		// The session whose words it rests on, when it came from one.
+		sessionId: v.optional(v.id("sessions")),
+		// How many sessions it was seen in.
+		sightings: v.number(),
+		source: memoryItemSourceValidator,
+		status: memoryItemStatusValidator,
+		text: v.string(),
+		// A tool's details (#1079): when to use it, the steps, how to tell.
+		tool: v.optional(memoryItemToolValidator),
+		type: memoryItemTypeValidator,
+		// When a tool was last used (#1079): the session they said it helped
+		// in. A follow-up answer credits the tool used last before it.
+		usedAt: v.optional(v.number()),
+		version: v.number(),
+	})
+		.index("by_emotionalProfileId_and_latest", ["emotionalProfileId", "latest"])
+		.index("by_sessionId", ["sessionId"])
+		.index("by_chainId", ["chainId"])
+		.index("by_emotionalProfileId_and_usedAt", [
+			"emotionalProfileId",
+			"usedAt",
+		]),
+
+	// Outcome events (#1079, support kit hooks): a follow-up answer linked to
+	// the tool item used before it, which it made weigh more (lighter) or
+	// less. Written by memory/tools.ts. Personal data: purged with the
+	// session the follow-up asked about or the tool rests on
+	// (lib/sessionCascade.ts), by turning memory off, the data wipe and
+	// account deletion (memory/items.ts).
+	memory_outcome_events: defineTable({
+		answer: creditedAnswerValidator,
+		// The follow-up card answered.
+		cardId: v.id("follow_up_cards"),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The tool's weight after this answer.
+		importance: v.number(),
+		// The tool credited: the version that was newest then.
+		itemId: v.id("memory_items"),
+		// The session the follow-up asked about.
+		sessionId: v.id("sessions"),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_cardId", ["cardId"])
+		.index("by_sessionId", ["sessionId"])
+		.index("by_itemId", ["itemId"]),
 
 	// What a user chose on a monthly event's prompt (redesign "Coming back",
 	// B2). No row = still waiting. One row per (profile, event), written once:
