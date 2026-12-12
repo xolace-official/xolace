@@ -32,6 +32,7 @@ import {
 	isCorrectable,
 } from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
+import { doNotRecordOf } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
 import {
 	memoryAccess,
@@ -90,9 +91,6 @@ const MAX_SESSION_CHARS = 6000;
 
 /** Known items shown to the model, newest first. */
 const KNOWN_ITEMS = 60;
-
-/** Do-not-record entries shown to the model and checked by the policy. */
-export const DO_NOT_RECORD_LIMIT = 200;
 
 /**
  * How many latest items a repeat is looked for among: the items shown to the
@@ -403,12 +401,7 @@ export const extractionInput = internalQuery({
 			)
 			.order("desc")
 			.take(KNOWN_ITEMS);
-		const doNotRecord = await ctx.db
-			.query("memory_do_not_record")
-			.withIndex("by_emotionalProfileId", (q) =>
-				q.eq("emotionalProfileId", profileId)
-			)
-			.take(DO_NOT_RECORD_LIMIT);
+		const doNotRecord = await doNotRecordOf(ctx, profileId);
 		return {
 			// A forgotten item's sentence is matched too (#1080).
 			doNotRecord: doNotRecord.flatMap((d) =>
@@ -994,12 +987,7 @@ export const correctionInput = internalQuery({
 		if (items.length === 0) {
 			return null;
 		}
-		const doNotRecord = await ctx.db
-			.query("memory_do_not_record")
-			.withIndex("by_emotionalProfileId", (q) =>
-				q.eq("emotionalProfileId", profileId)
-			)
-			.take(DO_NOT_RECORD_LIMIT);
+		const doNotRecord = await doNotRecordOf(ctx, profileId);
 		// The read is tiered: Plus's words always, a free user's on a cue.
 		const profile = await ctx.db.get("emotional_profiles", profileId);
 		return {

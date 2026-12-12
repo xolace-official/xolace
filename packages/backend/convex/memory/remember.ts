@@ -12,7 +12,7 @@ import {
 	reachableItem,
 	rememberedItems,
 } from "./gate";
-import { correctOnScreen, DO_NOT_RECORD_LIMIT } from "./items";
+import { correctOnScreen } from "./items";
 import { queueProfileBuild } from "./profileStore";
 import { coversTopic, topicOf } from "./topicPolicy";
 
@@ -262,6 +262,9 @@ export const forget = mutation({
 	}),
 });
 
+/** Entries the screen shows, newest first. Blocking reads every entry. */
+const DO_NOT_RECORD_SHOWN = 200;
+
 /**
  * The do-not-record list (#1081): what they asked Xolace never to learn, in
  * their words, newest first. It outlives personal memory off, so it reads
@@ -277,7 +280,7 @@ export const doNotRecord = query({
 				q.eq("emotionalProfileId", profile._id)
 			)
 			.order("desc")
-			.take(DO_NOT_RECORD_LIMIT);
+			.take(DO_NOT_RECORD_SHOWN);
 		return entries.map((e) => ({
 			createdAt: e.createdAt,
 			id: e._id,

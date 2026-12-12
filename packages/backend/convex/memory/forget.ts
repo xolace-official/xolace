@@ -4,7 +4,8 @@ import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { rag } from "../rag";
-import { DO_NOT_RECORD_LIMIT, itemKey } from "./items";
+import { doNotRecordOf } from "./doNotRecord";
+import { itemKey } from "./items";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 
 // =============================================================
@@ -199,13 +200,7 @@ export async function recordTopic(
 	forgetId?: Id<"memory_forgets">
 ): Promise<void> {
 	const lowered = topic.toLowerCase();
-	const entries = await ctx.db
-		.query("memory_do_not_record")
-		.withIndex("by_emotionalProfileId", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.order("desc")
-		.take(DO_NOT_RECORD_LIMIT);
+	const entries = await doNotRecordOf(ctx, profileId);
 	// Only an entry no undo can take back stands in for this one: another
 	// forget's entry leaves with that forget.
 	const kept = entries.some(

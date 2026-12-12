@@ -870,6 +870,55 @@ describe("the do-not-record list", () => {
 	});
 });
 
+describe("a do-not-record list longer than any one read", () => {
+	/** Entries between the oldest and the newest: more than the old cap of 200 read. */
+	async function manyForgotten(count: number) {
+		await user.root.run(async (ctx) => {
+			for (let n = 0; n < count; n++) {
+				await ctx.db.insert("memory_do_not_record", {
+					createdAt: Date.now(),
+					emotionalProfileId: user.profileId,
+					text: `the tea they had on day ${n}`,
+				});
+			}
+		});
+	}
+
+	it("still blocks by its oldest and its newest entry, in extraction, corrections and episodes", async () => {
+		const { dog, ex, session } = await aboutTheirEx();
+		await user.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [],
+			text: "forget what I said about the bus",
+		});
+		await manyForgotten(250);
+		await user.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [dog, ex],
+			text: "my ex",
+		});
+
+		await rebuild([session]);
+		const later = await moment("My ex sent a long message today.");
+		await relearnFrom(
+			later,
+			"Their ex sent them a long message.",
+			"My ex sent a long message today"
+		);
+		const corrections = await user.root.query(
+			internal.memory.items.correctionInput,
+			{ profileId: user.profileId, reader: "mirror" }
+		);
+
+		expect.soft(episodeText(session)).not.toContain("Jamie");
+		expect.soft(episodeText(session)).not.toContain("bus");
+		expect
+			.soft((await heldByReaders()).map((i) => i.text))
+			.not.toContain("Their ex sent them a long message.");
+		expect
+			.soft(corrections?.doNotRecord)
+			.toEqual(expect.arrayContaining(["my ex", "the bus"]));
+	});
+});
+
 describe("a topic forget goes with everything else", () => {
 	/** A topic forgotten and still undoable, with one entry of its own. */
 	async function forgottenTopic() {

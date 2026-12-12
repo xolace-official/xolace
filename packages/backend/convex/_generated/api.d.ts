@@ -331,6 +331,7 @@ import type * as memory_correctionPolicy from "../memory/correctionPolicy.js";
 import type * as memory_corrections from "../memory/corrections.js";
 import type * as memory_costLedger from "../memory/costLedger.js";
 import type * as memory_costPrices from "../memory/costPrices.js";
+import type * as memory_doNotRecord from "../memory/doNotRecord.js";
 import type * as memory_episodes from "../memory/episodes.js";
 import type * as memory_forget from "../memory/forget.js";
 import type * as memory_forgetPolicy from "../memory/forgetPolicy.js";
@@ -819,6 +820,7 @@ declare const fullApi: ApiFromModules<{
   "memory/corrections": typeof memory_corrections;
   "memory/costLedger": typeof memory_costLedger;
   "memory/costPrices": typeof memory_costPrices;
+  "memory/doNotRecord": typeof memory_doNotRecord;
   "memory/episodes": typeof memory_episodes;
   "memory/forget": typeof memory_forget;
   "memory/forgetPolicy": typeof memory_forgetPolicy;
