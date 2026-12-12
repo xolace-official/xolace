@@ -22,8 +22,8 @@ import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 // - Undo inside the window cancels the workflow, shows the item again, takes
 //   the entry back and rebuilds the episodes with their words.
 //
-// Entry points for forgetting more than one item (#1081, a topic):
-// `forgetItems` takes any items in reach and `undoForget` undoes them as one.
+// A topic (#1081) is one `forgetItems` call with the items its preview
+// showed, plus `recordTopic`: one undo takes all of it back.
 // =============================================================
 
 /** How long a forget can be undone. */
@@ -183,6 +183,37 @@ export async function undoForget(
 		});
 	}
 	return true;
+}
+
+/**
+ * Put a topic on the do-not-record list in their words (#1081): extraction
+ * never learns an item that mentions all of it, and every episode rebuild
+ * leaves out a sentence that does. With the forget of the items it covered,
+ * undoing that forget takes the entry back too. Once is enough: a topic
+ * already on the list is not written again.
+ */
+export async function recordTopic(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	topic: string,
+	forgetId?: Id<"memory_forgets">
+): Promise<void> {
+	const same = topic.toLowerCase();
+	for await (const entry of ctx.db
+		.query("memory_do_not_record")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)) {
+		if (entry.text.toLowerCase() === same) {
+			return;
+		}
+	}
+	await ctx.db.insert("memory_do_not_record", {
+		createdAt: Date.now(),
+		emotionalProfileId: profileId,
+		forgetId,
+		text: topic,
+	});
 }
 
 /** The do-not-record entries a forget wrote. */

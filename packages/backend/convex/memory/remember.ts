@@ -2,9 +2,13 @@ import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
-import { ERROR_CODES, MEMORY_CORRECTION_MAX_CHARS } from "../lib/shared";
+import {
+	ERROR_CODES,
+	MEMORY_CORRECTION_MAX_CHARS,
+	MEMORY_TOPIC_MAX_CHARS,
+} from "../lib/shared";
 import { admitCorrection, isCorrectable } from "./correctionPolicy";
-import { forgetItems, undoForget as undo } from "./forget";
+import { forgetItems, recordTopic, undoForget as undo } from "./forget";
 import {
 	type MemoryAccess,
 	memoryAccess,
@@ -14,6 +18,7 @@ import {
 } from "./gate";
 import { correctOnScreen } from "./items";
 import { queueProfileBuild } from "./profileStore";
+import { coversTopic, topicPhrase } from "./topicPolicy";
 
 // =============================================================
 // WHAT XOLACE REMEMBERS (#1080, spec #1073): the screen where a user sees
@@ -64,6 +69,28 @@ async function screenAccess(ctx: QueryCtx): Promise<MemoryAccess> {
 	return await memoryAccess(ctx, profile._id, "rememberScreen");
 }
 
+/** One item as the screen shows it. */
+const shownItem = (i: RememberedItem) => ({
+	correctable: isCorrectable(i),
+	group: groupOf(i),
+	id: i.id,
+	mark: isTheirs(i) ? ("told" as const) : ("guess" as const),
+	text: i.text,
+	waiting: isWaiting(i),
+});
+
+const shownItemValidator = v.object({
+	/** A fact, person or preference, never a feeling. */
+	correctable: v.boolean(),
+	group: rememberGroupValidator,
+	id: v.id("memory_items"),
+	/** "you told me" or "my guess". */
+	mark: v.union(v.literal("told"), v.literal("guess")),
+	text: v.string(),
+	/** A guess waiting for them to confirm or decline. */
+	waiting: v.boolean(),
+});
+
 /** Forgets still inside their undo window, newest first. */
 const FORGOTTEN_SHOWN = 20;
 
@@ -86,14 +113,7 @@ export const list = query({
 				purgeAt: f.purgeAt,
 				text: f.text,
 			})),
-			items: items.map((i) => ({
-				correctable: isCorrectable(i),
-				group: groupOf(i),
-				id: i.id,
-				mark: isTheirs(i) ? ("told" as const) : ("guess" as const),
-				text: i.text,
-				waiting: isWaiting(i),
-			})),
+			items: items.map(shownItem),
 			personalMemory: access.personalMemory,
 			waiting: items.filter(isWaiting).length,
 		};
@@ -107,22 +127,31 @@ export const list = query({
 				text: v.string(),
 			})
 		),
-		items: v.array(
-			v.object({
-				/** A fact, person or preference, never a feeling. */
-				correctable: v.boolean(),
-				group: rememberGroupValidator,
-				id: v.id("memory_items"),
-				/** "you told me" or "my guess". */
-				mark: v.union(v.literal("told"), v.literal("guess")),
-				text: v.string(),
-				/** A guess waiting for them to confirm or decline. */
-				waiting: v.boolean(),
-			})
-		),
+		items: v.array(shownItemValidator),
 		personalMemory: v.boolean(),
 		/** How many guesses wait for them. */
 		waiting: v.number(),
+	}),
+});
+
+/**
+ * Forget a topic, step one (#1081): the items a topic covers, through the
+ * gate, before anything happens. `topic` is what they named, without the
+ * asking; empty when they named nothing, and then it covers nothing.
+ */
+export const previewTopic = query({
+	args: { text: v.string() },
+	handler: async (ctx, { text }) => {
+		const access = await screenAccess(ctx);
+		const topic = topicPhrase(text.slice(0, MEMORY_TOPIC_MAX_CHARS));
+		const items = (await rememberedItems(ctx, access)).filter((i) =>
+			coversTopic(i, topic)
+		);
+		return { items: items.map(shownItem), topic };
+	},
+	returns: v.object({
+		items: v.array(shownItemValidator),
+		topic: v.string(),
 	}),
 });
 
@@ -225,6 +254,109 @@ export const forget = mutation({
 	returns: v.object({
 		forgetId: v.id("memory_forgets"),
 		purgeAt: v.number(),
+	}),
+});
+
+/** Entries the do-not-record list shows, newest first. */
+const DO_NOT_RECORD_SHOWN = 200;
+
+/**
+ * The do-not-record list (#1081): what they asked Xolace never to learn, in
+ * their words, newest first. It outlives personal memory off, so it shows
+ * whatever the gate says; only the data wipe and account deletion clear it.
+ */
+export const doNotRecord = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireAuth(ctx);
+		const entries = await ctx.db
+			.query("memory_do_not_record")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profile._id)
+			)
+			.order("desc")
+			.take(DO_NOT_RECORD_SHOWN);
+		return entries.map((e) => ({
+			createdAt: e.createdAt,
+			id: e._id,
+			text: e.text,
+		}));
+	},
+	returns: v.array(
+		v.object({
+			createdAt: v.number(),
+			id: v.id("memory_do_not_record"),
+			text: v.string(),
+		})
+	),
+});
+
+/**
+ * Clear an entry off their do-not-record list (#1081): Xolace may learn it
+ * again from what they say next, and the next rebuild of an episode keeps
+ * its words. Clearing an entry of a forget still inside its window leaves
+ * the forget as it is. An entry that is gone or not theirs changes nothing.
+ */
+export const clearDoNotRecord = mutation({
+	args: { entryId: v.id("memory_do_not_record") },
+	handler: async (ctx, { entryId }) => {
+		const { profile } = await requireAuth(ctx);
+		const entry = await ctx.db.get("memory_do_not_record", entryId);
+		if (entry?.emotionalProfileId === profile._id) {
+			await ctx.db.delete("memory_do_not_record", entryId);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** The most items one topic forgets: the most the screen ever shows. */
+const TOPIC_ITEMS = 100;
+
+/**
+ * Forget a topic, step two (#1081): exactly the items they confirmed from
+ * its preview, each checked through the gate again (the search is never run
+ * again), as one forget with one undo, and the topic on the do-not-record
+ * list in their words. An item no longer in reach is left out. With no item
+ * left, only the topic goes on the list, and there is nothing to undo.
+ * Refused with `memoryTopicRefused` when the topic names nothing.
+ */
+export const forgetTopic = mutation({
+	args: { itemIds: v.array(v.id("memory_items")), text: v.string() },
+	handler: async (ctx, { itemIds, text }) => {
+		const access = await screenAccess(ctx);
+		const topic = topicPhrase(text);
+		if (
+			!topic ||
+			text.length > MEMORY_TOPIC_MAX_CHARS ||
+			itemIds.length > TOPIC_ITEMS
+		) {
+			throw new ConvexError({
+				code: ERROR_CODES.memoryTopicRefused,
+				message: "Say what Xolace should forget.",
+			});
+		}
+		const items: Doc<"memory_items">[] = [];
+		for (const id of new Set(itemIds)) {
+			const item = await reachableItem(ctx, access, id);
+			if (item) {
+				items.push(item);
+			}
+		}
+		const forget =
+			items.length > 0
+				? await forgetItems(ctx, access.profileId, items, topic)
+				: null;
+		await recordTopic(ctx, access.profileId, topic, forget?.forgetId);
+		return {
+			forgetId: forget?.forgetId ?? null,
+			purgeAt: forget?.purgeAt ?? null,
+		};
+	},
+	returns: v.object({
+		/** Null when no item was left to forget: nothing to undo. */
+		forgetId: v.union(v.id("memory_forgets"), v.null()),
+		purgeAt: v.union(v.number(), v.null()),
 	}),
 });
 

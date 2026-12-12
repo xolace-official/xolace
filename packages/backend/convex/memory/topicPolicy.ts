@@ -1,0 +1,42 @@
+import {
+	mentionsAll,
+	type ProposedItem,
+	wordsOf,
+	writingOf,
+} from "./itemPolicy";
+
+// =============================================================
+// FORGET A TOPIC (#1081, ADR 0012). Pure.
+//
+// A user says what to forget in their words ("what I said about my ex").
+// The topic is what they named, without the asking, and it covers every
+// memory item that mentions all its words, in its sentence, quote or tool.
+// That is the same rule the do-not-record list keeps by (`admitItems`,
+// `withoutForgotten`), so the preview shows exactly what the topic's entry
+// keeps Xolace from learning again. Matching words costs no model or
+// embedding call; an item said in other words can still be forgotten on its
+// own from the screen.
+// =============================================================
+
+/** The asking around a topic: "forget", "everything", "what I told you about". */
+const ASKING =
+	/^(?:please|hey|xolace|can you|could you|forget|about|everything|anything|all|of|the stuff|stuff|what(?:ever)?|i(?:'ve| have)?|ever|said|say|told(?: you)?|tell you|talked|mentioned|shared|regarding)(?=[\s,]|$)[\s,]*/i;
+
+/** What they asked Xolace to forget, in their words, without the asking. */
+export function topicPhrase(text: string): string {
+	let phrase = text.trim().replace(/[.!?]+$/u, "");
+	for (let next = phrase.replace(ASKING, ""); next !== phrase; ) {
+		phrase = next;
+		next = phrase.replace(ASKING, "");
+	}
+	return phrase.trim();
+}
+
+/** Whether a memory item is about the topic: it mentions all its words. */
+export function coversTopic(
+	item: Pick<ProposedItem, "quote" | "text" | "tool">,
+	topic: string
+): boolean {
+	const words = wordsOf(topic);
+	return words.size > 0 && mentionsAll(writingOf(item), words);
+}

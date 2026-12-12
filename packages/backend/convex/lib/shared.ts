@@ -23,6 +23,8 @@ export const ERROR_CODES = {
 	memoryCorrectionRefused: "memory_correction_refused",
 	/** A memory item that is gone, forgotten or not theirs (#1080). */
 	memoryItemGone: "memory_item_gone",
+	/** A topic to forget that names nothing, or is too long (#1081). */
+	memoryTopicRefused: "memory_topic_refused",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
 	safeguardRejected: "content_policy_violation",
@@ -51,6 +53,10 @@ export const LIBRARY_HELPED_FLOOR = 15;
 export const QUOTE_REPLY_MAX_CHARS = 500;
 /** The longest correction to a memory item kept: one sentence, as an item is (#1080). */
 export const MEMORY_CORRECTION_MAX_CHARS = 280;
+
+/** The longest topic a user may ask Xolace to forget (#1081). */
+export const MEMORY_TOPIC_MAX_CHARS = 120;
+
 export const REFLECTION_INPUT_MAX_CHARS = 5000;
 /** Feeling words a reflection may carry alongside (or instead of) its text (B10). */
 export const REFLECTION_MAX_TEXTURES = 4;
