@@ -199,4 +199,50 @@ describe("a wipe while the model replies", () => {
 		expect((await left()).items).toEqual([DAD]);
 		expect((await left()).lane).toBe(0);
 	});
+
+	it("leaves the item a correction names latest when the correction's session is purged meanwhile", async () => {
+		const earlier = await finished("my dad shouted at me at Christmas");
+		await user.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				importance: 0.6,
+				lastSeenAt: Date.now(),
+				latest: true,
+				origin: "stated",
+				quote: "my dad shouted at me at Christmas",
+				sessionId: earlier,
+				sightings: 1,
+				source: { kind: "session" },
+				status: "suggested",
+				text: DAD,
+				type: "fact",
+				version: 1,
+			})
+		);
+		const sessionId = await finished(SAID);
+		model.reply = JSON.stringify({
+			corrections: [
+				{
+					quote: "It was my brother who shouted at me at Christmas, not my dad",
+					ref: "i1",
+					text: BROTHER,
+				},
+			],
+		});
+		model.during = async () => {
+			await user.root.run((ctx) => ctx.db.delete("sessions", sessionId));
+		};
+
+		const corrected = await user.root.action(
+			internal.memory.corrections.correct,
+			{ sessionId, words: SAID }
+		);
+
+		expect(corrected).toEqual([]);
+		const items = await user.root.run((ctx) =>
+			ctx.db.query("memory_items").collect()
+		);
+		expect(items.map((i) => [i.text, i.latest])).toEqual([[DAD, true]]);
+	});
 });
