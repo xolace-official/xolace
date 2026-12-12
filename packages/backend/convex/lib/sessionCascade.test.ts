@@ -114,6 +114,37 @@ describe("episodic key classes", () => {
 		}
 	);
 
+	// Built from sessions but keyed by profile, so the schema walk can't see
+	// them either (#1075): nothing derived outlives its sources. Each deletion
+	// job drops both; account deletion splits its steps across two files.
+	// Behaviour: jobs' own tests and privacy/retention.test.ts.
+	const job = (...files: string[]) =>
+		files
+			.map((f) =>
+				fs.readFileSync(path.resolve(process.cwd(), "convex/jobs", f), "utf8")
+			)
+			.join("\n");
+	it.each([
+		["data wipe", ["dataWipe.ts"]],
+		["data retention", ["dataRetention.ts"]],
+		[
+			"account deletion",
+			["accountDeletionSteps.ts", "accountDeletionFinalize.ts"],
+		],
+	])("%s deletes memory profiles and steadiness insights", (_job, files) => {
+		const src = job(...files);
+		expect(src).toContain(`ctx.db.delete("semantic_profiles"`);
+		expect(src).toContain(`ctx.db.delete("steadiness_insights"`);
+	});
+
+	it("turning personal memory off deletes the memory profile", () => {
+		const src = fs.readFileSync(
+			path.resolve(process.cwd(), "convex/memory/purge.ts"),
+			"utf8"
+		);
+		expect(src).toContain(`ctx.db.delete("semantic_profiles"`);
+	});
+
 	it.each(Object.entries(EPISODIC_PURGE_HELPERS))(
 		"purges the %s key class from a deletion job",
 		(_keyClass, helper) => {

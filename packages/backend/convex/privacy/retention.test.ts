@@ -351,14 +351,15 @@ describe("applyRetentionNow", () => {
 		expect(kept).toEqual({ feedback: [cutoff], stretches: [cutoff] });
 	});
 
-	it("purges steadiness insights and old semantic-profile versions, keeping the current one", async () => {
+	it("purges steadiness insights and old semantic-profile versions, keeping a current one written since", async () => {
 		const user = await asNewUser();
 		const cutoff = nextRunCutoff("6_months");
 		const seeded = await user.root.run(async (ctx) => {
-			const version = (n: number, createdAt: number) =>
+			const version = (n: number, createdAt: number, updatedAt?: number) =>
 				ctx.db.insert("semantic_profiles", {
 					createdAt,
 					emotionalProfileId: user.profileId,
+					updatedAt,
 					version: n,
 					writerVersion: "test-v1",
 				});
@@ -374,8 +375,8 @@ describe("applyRetentionNow", () => {
 					writtenAt: oldestCitedAt,
 				});
 			const versions = {
-				// Past the cutoff but current: a profile not rewritten since.
-				current: await version(2, cutoff - 1),
+				// Minted past the cutoff, but its trajectory was rewritten at it.
+				current: await version(2, cutoff - DAY, cutoff),
 				old: await version(1, cutoff - DAY),
 			};
 			await ctx.db.patch("emotional_profiles", user.profileId, {
@@ -407,6 +408,35 @@ describe("applyRetentionNow", () => {
 		expect(left.insights.atCutoff).not.toBeNull();
 		expect(left.versions.old).toBeNull();
 		expect(left.versions.current).not.toBeNull();
+	});
+
+	it("drops a current memory profile last written before the cutoff, and its pointer (#1075)", async () => {
+		const user = await asNewUser();
+		const cutoff = nextRunCutoff("6_months");
+		const current = await user.root.run(async (ctx) => {
+			const id = await ctx.db.insert("semantic_profiles", {
+				createdAt: cutoff - DAY,
+				emotionalProfileId: user.profileId,
+				recurringThemes: "Built only from sessions retention purges.",
+				updatedAt: cutoff - 1,
+				version: 1,
+				writerVersion: "test-v1",
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				currentSemanticProfileId: id,
+			});
+			return id;
+		});
+
+		await apply(user, "6_months");
+
+		const left = await user.root.run(async (ctx) => ({
+			pointer: (await ctx.db.get("emotional_profiles", user.profileId))
+				?.currentSemanticProfileId,
+			version: await ctx.db.get("semantic_profiles", current),
+		}));
+		expect(left.version).toBeNull();
+		expect(left.pointer).toBeUndefined();
 	});
 
 	it("1 year then 6 months mid-purge: the 6-month cutoff wins and nothing newer goes", async () => {

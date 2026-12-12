@@ -4,6 +4,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { purgeLettersPastCutoff } from "../letters/retention";
 import { purgeSessions } from "../lib/sessionCascade";
+import { isBuiltBefore } from "../memory/purge";
 import {
 	RETENTION_TIERS,
 	type RetentionTier,
@@ -57,9 +58,10 @@ export async function purgeProfilePastCutoff(
 		);
 	}
 
-	// Sweep old semantic profile VERSIONS past the cutoff. The current
-	// version is always kept — retention shortens history, it doesn't
-	// lobotomize the live profile. Full deletion happens in dataWipe.
+	// Sweep old memory profile VERSIONS past the cutoff. The current version
+	// stays while any of its sources do; once it was built only from sessions
+	// this purges, it goes too (#1075): nothing outlives its source. Full
+	// deletion happens in dataWipe.
 	const profileRow = await ctx.db.get("emotional_profiles", emotionalProfileId);
 	const oldProfileVersions = await ctx.db
 		.query("semantic_profiles")
@@ -69,10 +71,17 @@ export async function purgeProfilePastCutoff(
 		.take(BATCH_SIZE);
 	let deletedVersions = 0;
 	for (const version of oldProfileVersions) {
+		const current = version._id === profileRow?.currentSemanticProfileId;
 		if (
-			version.createdAt < cutoff &&
-			version._id !== profileRow?.currentSemanticProfileId
+			current
+				? isBuiltBefore(version, profileRow, cutoff)
+				: version.createdAt < cutoff
 		) {
+			if (current) {
+				await ctx.db.patch("emotional_profiles", emotionalProfileId, {
+					currentSemanticProfileId: undefined,
+				});
+			}
 			await ctx.db.delete("semantic_profiles", version._id);
 			deletedVersions += 1;
 		}
