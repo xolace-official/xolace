@@ -66,6 +66,28 @@ export const INSIGHT_TOOLS: Anthropic.Tool[] = [
 		},
 		name: "write_insight",
 	},
+	{
+		description:
+			"Save one emotional signature (#1083): how their feelings tend to move, seen across their sessions, shown to them with their memory. Checked by code; a rejection says why. At most 3 per run.",
+		input_schema: {
+			properties: {
+				citedSessionIds: {
+					description:
+						"Ids of the sessions it rests on, two or more, each one get_domain_steadiness gave you.",
+					items: { type: "string" },
+					type: "array",
+				},
+				text: {
+					description:
+						"About them, in the third person. One or two plain sentences, under 320 characters.",
+					type: "string",
+				},
+			},
+			required: ["text", "citedSessionIds"],
+			type: "object",
+		},
+		name: "write_signature",
+	},
 ];
 
 // Spelled out: FunctionReturnType of the query here makes `internal` circular.
@@ -146,6 +168,20 @@ export async function dispatchInsightTool(
 				memoryGeneration,
 				runAt,
 				text: draft.text,
+			});
+		}
+
+		case "write_signature": {
+			const { citedSessionIds, text } = input;
+			if (typeof text !== "string" || !Array.isArray(citedSessionIds)) {
+				return "Rejected, not saved: malformed input; follow the schema.";
+			}
+			return await ctx.runMutation(internal.memory.signatures.saveSignature, {
+				citedSessionIds: citedSessionIds.map(String),
+				emotionalProfileId,
+				memoryGeneration,
+				runAt,
+				text,
 			});
 		}
 

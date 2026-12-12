@@ -10,6 +10,7 @@ import { rankReplace } from "../lib/aggregates";
 import { purgeSessions } from "../lib/sessionCascade";
 import { drainMemoryCost } from "../memory/costLedger";
 import { drainMemoryItems } from "../memory/items";
+import { drainMemoryProfile } from "../memory/profileStore";
 import { drainPromptStates } from "../monthlyEvents/prompt";
 import {
 	drainInbound,
@@ -209,6 +210,13 @@ export const wipe = internalMutation({
 		// their do-not-record list. Items resting on a session went with it
 		// above; this takes the rest.
 		if (await drainMemoryItems(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		// ── Memory profile (#1083) ───────────────────────────────────
+		// The memory profile built from their items, its place in the build
+		// queue and their signature insights.
+		if (await drainMemoryProfile(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

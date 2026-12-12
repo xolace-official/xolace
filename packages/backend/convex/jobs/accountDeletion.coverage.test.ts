@@ -83,6 +83,10 @@ const ERASED: Record<string, string> = {
 	memory_item_queue: "memory/items.ts",
 	memory_items: "memory/items.ts",
 	memory_outcome_events: "memory/items.ts",
+	// The memory profile built from items, its build queue and its signature
+	// insights (#1083).
+	memory_profile_queue: "memory/profileStore.ts",
+	memory_profiles: "memory/profileStore.ts",
 	monthly_event_states: "monthlyEvents/prompt.ts",
 	notification_log: "jobs/accountDeletionSteps.ts",
 	outreach: "outreach/erasure.ts",
@@ -98,6 +102,7 @@ const ERASED: Record<string, string> = {
 	reflection_resonances: "jobs/accountDeletionSteps.ts",
 	semantic_profiles: "jobs/accountDeletionFinalize.ts",
 	sessions: "jobs/accountDeletionSteps.ts",
+	signature_insights: "memory/profileStore.ts",
 	spark_spends: "jobs/accountDeletionSteps.ts",
 	steadiness_insights: "jobs/accountDeletionSteps.ts",
 	talk_charges: "talk/erasure.ts",

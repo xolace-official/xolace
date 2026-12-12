@@ -141,7 +141,20 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   (`memory/forgetPolicy.ts`). A workflow rebuilds the item's sessions' episodes, sleeps
   the window, then `purgeForgotten` deletes the rows and rebuilds them again. What Xolace
   remembers reads and acts through `memory/remember.ts`; a correction from the screen
-  (`correctOnScreen`) is a new version with source `user`.
+  (`correctOnScreen`) is a new version with source `user`. Confirm, decline, forget and
+  undo queue a profile build; the purge drops the profile lines citing what it deletes.
+- Memory profile (`memory/profile.ts`, #1083): built from memory items. A change to a
+  user's items queues them (`queueProfileBuild` in `memory/profileStore.ts`); the
+  `build memory profiles` cron claims the queue and builds each on the `memoryWork` pool
+  with one `memory_profile_lines` call. Each line cites its items, and the gate shows it
+  only while every one passes `itemInReach` and `mayCite` (an inference needs a second
+  sighting and is marked a guess). Code holds sections to size and the whole to
+  `PROFILE_TOKEN_CAP` (about 800 tokens). Deleting items calls `dropLinesCiting` in the
+  same transaction; memory off, the wipe and account deletion call `drainMemoryProfile`.
+  Until a user has a row, `openMemory` falls back to the semantic profile, capped and
+  without its uncited emotional signatures. Emotional signatures are Plus insights
+  (`memory/signatures.ts`) the consolidation pass writes with `write_signature`.
+  Calibration still comes from the tone loop and is copied onto the row.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

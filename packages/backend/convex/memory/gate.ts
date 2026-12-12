@@ -9,6 +9,7 @@ import {
 } from "../_generated/server";
 import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
+import { hasPremium } from "../lib/premium";
 import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
@@ -28,6 +29,16 @@ import {
 } from "./episodes";
 import { isTold } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
+import {
+	BLOCK_GAP_TOKENS,
+	estimateTokens,
+	fitText,
+	mayCite,
+	PROFILE_TOKEN_CAP,
+	renderMemoryProfile,
+	type ShownLine,
+} from "./profileRender";
+import { memoryProfileRow, signatureRows } from "./profileStore";
 import {
 	calibratedScore,
 	contentTerms,
@@ -209,6 +220,29 @@ export async function openMemory(
 	if (!access.personalMemory) {
 		return { access, profile: null, profileVersion: null };
 	}
+	const corrected = await correctedFacts(ctx, access);
+	// What they set right comes first; the profile fills the rest of the cap,
+	// and the whole is held to it whatever they set right.
+	const block = withCorrected(null, corrected);
+	const budget =
+		PROFILE_TOKEN_CAP - (block ? estimateTokens(block) + BLOCK_GAP_TOKENS : 0);
+	const capped = (text: string | null) => {
+		const whole = withCorrected(text, corrected);
+		return whole && fitText(whole, PROFILE_TOKEN_CAP);
+	};
+	// The memory profile built from memory items (#1083), once they have one.
+	const built = await builtProfile(ctx, access, budget);
+	if (built) {
+		return {
+			access,
+			corrected,
+			profile: capped(built.text),
+			// Attribution names a semantic profile version (emotional_metadata);
+			// the memory profile has no version a mirror can be traced to.
+			profileVersion: null,
+		};
+	}
+	// Until then the semantic profile, held to the same cap (store-gap).
 	const row = await ctx.db.get("emotional_profiles", profileId);
 	const current = row?.currentSemanticProfileId
 		? await ctx.db.get("semantic_profiles", row.currentSemanticProfileId)
@@ -217,13 +251,140 @@ export async function openMemory(
 	// what the purge took out: turning memory off drops the pointer, so only a
 	// revert could reach one, and the gate still refuses it.
 	const doc = current && current.createdAt >= access.since ? current : null;
-	const corrected = await correctedFacts(ctx, access);
+	// Their signature insights (Xolace Plus) show beside it, the profile
+	// fitted to what they leave of the cap.
+	const signatures = renderMemoryProfile(
+		{ lines: [], signatures: await signaturesInReach(ctx, access) },
+		budget
+	);
+	// Its emotional signatures cite no session and reach free users too:
+	// they show only as signature insights now.
+	const legacy = doc
+		? renderSemanticProfile({ ...doc, emotionalSignatures: undefined })
+		: null;
+	const fitted =
+		legacy &&
+		fitText(
+			legacy,
+			budget - (signatures ? estimateTokens(signatures) + BLOCK_GAP_TOKENS : 0)
+		);
+	const text = [fitted, signatures].filter(Boolean).join("\n\n") || null;
 	return {
 		access,
 		corrected,
-		profile: withCorrected(doc ? renderSemanticProfile(doc) : null, corrected),
+		profile: capped(text),
 		profileVersion: doc?.version ?? null,
 	};
+}
+
+/**
+ * The memory profile built from memory items, as this reader may see it
+ * (#1083), or null while they have none (once they have one, it is all they
+ * get, even when nothing in it is in reach: a forgotten item never brings
+ * the semantic profile back): each line only while every item it
+ * cites is in reach and may be cited (`mayCite`), how to talk to them, and
+ * for Xolace Plus the insights on how their feelings move. Within `budget`.
+ */
+async function builtProfile(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	budget: number
+): Promise<{ text: string | null } | null> {
+	const row = await memoryProfileRow(ctx, access.profileId);
+	if (!row) {
+		return null;
+	}
+	const now = Date.now();
+	const evidence = new Map<Id<"memory_items">, Doc<"memory_items"> | null>();
+	const cited = async (id: Id<"memory_items">) => {
+		if (!evidence.has(id)) {
+			const item = await ctx.db.get("memory_items", id);
+			evidence.set(
+				id,
+				item && mayCite(item) && (await itemInReach(ctx, access, item, now))
+					? item
+					: null
+			);
+		}
+		return evidence.get(id) ?? null;
+	};
+	const lines: ShownLine[] = [];
+	for (const line of row.lines) {
+		const items = [];
+		for (const id of line.itemIds) {
+			items.push(await cited(id));
+		}
+		if (items.length > 0 && items.every((i) => i !== null)) {
+			lines.push({
+				at: line.at,
+				section: line.section,
+				text: line.text,
+				told: items.every((i) => i !== null && isTold(i)),
+			});
+		}
+	}
+	return {
+		text: renderMemoryProfile(
+			{
+				calibration: row.calibration,
+				lines,
+				signatures: await signaturesInReach(ctx, access),
+			},
+			budget
+		),
+	};
+}
+
+/** Signature insights read at most, newest run first. */
+const SIGNATURE_INSIGHTS = 6;
+
+/**
+ * Their emotional signatures as insights (#1083), for Xolace Plus only: each
+ * while every session it cites is still in reach (theirs, kept, not a
+ * crisis, and recitable).
+ */
+async function signaturesInReach(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<string[]> {
+	const rows = await signatureRows(ctx, access.profileId, SIGNATURE_INSIGHTS);
+	if (rows.length === 0) {
+		return [];
+	}
+	const profile = await ctx.db.get("emotional_profiles", access.profileId);
+	if (!(profile && (await hasPremium(ctx, profile)))) {
+		return [];
+	}
+	const shown: string[] = [];
+	for (const row of rows) {
+		if (await citesInReach(ctx, access, row.citedSessionIds)) {
+			shown.push(row.text);
+		}
+	}
+	return shown;
+}
+
+/**
+ * Whether every session an insight cites is in reach of a reader: still
+ * theirs, kept, not a crisis, and recitable.
+ */
+export async function citesInReach(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	sessionIds: Id<"sessions">[]
+): Promise<boolean> {
+	for (const sessionId of sessionIds) {
+		const session = await ctx.db.get("sessions", sessionId);
+		if (
+			!session ||
+			session.emotionalProfileId !== access.profileId ||
+			session.kept === false ||
+			!recitable(access, session)
+		) {
+			return false;
+		}
+	}
+	return sessionIds.length > 0;
 }
 
 /** How many facts they set right every reader carries, newest first. */
@@ -439,6 +600,7 @@ const REMEMBERED_ITEMS = 100;
 export type RememberedItem = Pick<
 	Doc<"memory_items">,
 	| "importance"
+	| "lastSeenAt"
 	| "origin"
 	| "quote"
 	| "sessionId"
@@ -463,7 +625,7 @@ export type RememberedItem = Pick<
  * back on, and the session it rests on (if any) still theirs, kept and not a
  * crisis. An elevated Talk's items are people only, so they stay in reach.
  */
-async function itemInReach(
+export async function itemInReach(
 	ctx: QueryCtx,
 	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
 	item: Doc<"memory_items">,
@@ -495,6 +657,7 @@ async function itemInReach(
 const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 	id: item._id,
 	importance: item.importance,
+	lastSeenAt: item.lastSeenAt,
 	origin: item.origin,
 	quote: item.quote,
 	sessionId: item.sessionId,
