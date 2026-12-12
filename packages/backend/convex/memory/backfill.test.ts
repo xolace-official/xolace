@@ -339,6 +339,72 @@ describe("when a backfilled item was last seen", () => {
 	});
 });
 
+describe("an old session read after a newer one", () => {
+	/** What the live path kept from a session a week ago. */
+	async function livesInKumasi(): Promise<void> {
+		const sessionId = await past(7, "I moved to Kumasi last week.");
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("memory_item_extractions", {
+				emotionalProfileId: user.profileId,
+				extractedAt: NOW - 7 * DAY,
+				sessionId,
+			});
+			await ctx.db.insert("memory_items", {
+				createdAt: NOW - 7 * DAY,
+				emotionalProfileId: user.profileId,
+				importance: 0.5,
+				lastSeenAt: NOW - 7 * DAY,
+				latest: true,
+				origin: "stated",
+				sessionId,
+				sightings: 1,
+				source: { kind: "session" },
+				status: "suggested",
+				text: "They live in Kumasi.",
+				type: "fact",
+				version: 1,
+			});
+		});
+	}
+
+	const accra = (how: "corrects" | "updates") => () =>
+		JSON.stringify({
+			items: [
+				{
+					[how]: "i1",
+					importance: "medium",
+					origin: "stated",
+					quote: "I live in Accra",
+					session: 1,
+					text: "They live in Accra.",
+					type: "fact",
+				},
+			],
+		});
+
+	it("never replaces what they said since", async () => {
+		await livesInKumasi();
+		await past(60, "I live in Accra.");
+		model.reply = accra("updates");
+
+		await backfill();
+
+		expect(model.extractions).toHaveLength(1);
+		expect(await itemsOf()).toEqual(["They live in Kumasi."]);
+	});
+
+	it("never corrects it either", async () => {
+		await livesInKumasi();
+		await past(60, "I live in Accra, not Kumasi.", { entryType: "talk" });
+		model.reply = accra("corrects");
+
+		await backfill();
+
+		expect(model.extractions).toHaveLength(1);
+		expect(await itemsOf()).toEqual(["They live in Kumasi."]);
+	});
+});
+
 describe("what a backfill never reads", () => {
 	it("a crisis session, a burned one, or anyone's with memory off", async () => {
 		model.reply = amaFrom;

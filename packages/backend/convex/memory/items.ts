@@ -1103,6 +1103,20 @@ const saidAt = async (
 ): Promise<number> =>
 	Math.min(now, (await ctx.db.get("sessions", sessionId))?.createdAt ?? now);
 
+/**
+ * Whether an item rests on words said after `at`: an old session the memory
+ * backfill reads (#1086) never changes or corrects what they said since.
+ * Never so for a live read, whose words are said now.
+ */
+const saidSince = async (
+	ctx: QueryCtx,
+	item: Doc<"memory_items">,
+	at: number
+): Promise<boolean> =>
+	((item.sessionId
+		? (await ctx.db.get("sessions", item.sessionId))?.createdAt
+		: undefined) ?? item.createdAt) > at;
+
 async function keepItem(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -1191,7 +1205,10 @@ async function keepItem(
 		(await latestItem(ctx, profileId, updates)) ?? sighted,
 		said
 	);
-	if (previous?.status === "declined") {
+	if (
+		previous?.status === "declined" ||
+		(previous && (await saidSince(ctx, previous, seenAt)))
+	) {
 		return null;
 	}
 	const id = await ctx.db.insert("memory_items", {
@@ -1575,7 +1592,8 @@ async function correctItems(
 		if (
 			!previous ||
 			previous.status === "declined" ||
-			sameWords(previous.text, correction.text)
+			sameWords(previous.text, correction.text) ||
+			(await saidSince(ctx, previous, seenAt))
 		) {
 			continue;
 		}
