@@ -1,4 +1,5 @@
 import { hybridRank } from "@convex-dev/rag";
+import type { PaginationOptions, PaginationResult } from "convex/server";
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -800,6 +801,37 @@ export async function rememberedItems(
 		}
 	}
 	return seen;
+}
+
+/**
+ * The memory items a reader may see, newest first, a page at a time: every
+ * one of them in the end, not only the newest `REMEMBERED_ITEMS`. A page can
+ * come back short, since items out of reach are left out of it. Empty and
+ * done with memory off.
+ */
+export async function rememberedItemsPage(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	paginationOpts: PaginationOptions
+): Promise<PaginationResult<RememberedItem>> {
+	if (!access.personalMemory) {
+		return { continueCursor: "", isDone: true, page: [] };
+	}
+	const now = Date.now();
+	const read = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
+		)
+		.order("desc")
+		.paginate(paginationOpts);
+	const page: RememberedItem[] = [];
+	for (const item of read.page) {
+		if (await itemInReach(ctx, access, item, now)) {
+			page.push(asRemembered(item));
+		}
+	}
+	return { ...read, page };
 }
 
 /**

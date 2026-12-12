@@ -5,7 +5,9 @@ import {
 	confirmLabelOf,
 	daysToUndo,
 	forgottenOf,
-	type RememberList,
+	moreOf,
+	type RememberItem,
+	type RememberOverview,
 	reachNoteOf,
 	refusalOf,
 	sectionsOf,
@@ -16,12 +18,10 @@ import {
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 12, 12);
 
-const item = (
-	over: Partial<RememberList["items"][number]> = {}
-): RememberList["items"][number] => ({
+const item = (over: Partial<RememberItem> = {}): RememberItem => ({
 	correctable: true,
 	group: "people",
-	id: "i1" as RememberList["items"][number]["id"],
+	id: "i1" as RememberItem["id"],
 	mark: "told",
 	text: "Their brother Kofi lives in Accra.",
 	waiting: false,
@@ -65,7 +65,7 @@ describe("sectionsOf", () => {
 
 describe("forgottenOf", () => {
 	it("says how many days each forget can still be undone", () => {
-		const id = "f1" as RememberList["forgotten"][number]["id"];
+		const id = "f1" as RememberOverview["forgotten"][number]["id"];
 		expect(
 			forgottenOf(
 				[
@@ -97,6 +97,9 @@ describe("refusalOf", () => {
 		expect(refusalOf(refused("memory_correction_refused"))).toBe("refused");
 		expect(refusalOf(refused("memory_item_gone"))).toBe("gone");
 		expect(refusalOf(refused("memory_topic_refused"))).toBe("topic");
+		expect(refusalOf(refused("memory_correction_never_learn"))).toBe(
+			"neverLearn"
+		);
 	});
 
 	it("treats anything else as a failure to save", () => {
@@ -106,13 +109,13 @@ describe("refusalOf", () => {
 });
 
 describe("chosenOf", () => {
-	const ids = ["a", "b", "c"] as RememberList["items"][number]["id"][];
+	const ids = ["a", "b", "c"] as RememberItem["id"][];
 
 	it("keeps the preview's items in order, without the ones they unticked", () => {
 		expect(
 			chosenOf(
 				ids.map((id) => item({ id })),
-				new Set([ids[1] as RememberList["items"][number]["id"]])
+				new Set([ids[1] as RememberItem["id"]])
 			)
 		).toEqual(["a", "c"]);
 	});
@@ -143,11 +146,11 @@ describe("topicPreviewOf", () => {
 		const shown = topicPreviewOf({
 			items: [
 				item({
-					id: "a" as RememberList["items"][number]["id"],
+					id: "a" as RememberItem["id"],
 					text: "Jamie is their ex-partner.",
 				}),
 				item({
-					id: "b" as RememberList["items"][number]["id"],
+					id: "b" as RememberItem["id"],
 					mark: "guess",
 					text: "They miss their ex's dog.",
 				}),
@@ -186,5 +189,19 @@ describe("reachNoteOf", () => {
 		expect(reachNoteOf("offline")).toMatch(/offline/);
 		expect(reachNoteOf("cant_reach")).not.toMatch(/offline/);
 		expect(reachNoteOf("cant_reach")).toBeTruthy();
+	});
+});
+
+describe("moreOf", () => {
+	it("offers more while the server has more pages", () => {
+		expect(moreOf("CanLoadMore")).toBe("more");
+	});
+
+	it("shows a load while the next page comes", () => {
+		expect(moreOf("LoadingMore")).toBe("loading");
+	});
+
+	it("offers nothing once every item is in", () => {
+		expect(moreOf("Exhausted")).toBe("done");
 	});
 });

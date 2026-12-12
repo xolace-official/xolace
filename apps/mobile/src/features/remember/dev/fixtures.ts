@@ -3,7 +3,7 @@ import {
 	type DoNotRecordRow,
 	type ForgetId,
 	type ItemId,
-	type RememberList,
+	type RememberItem,
 	sectionsOf,
 } from "@/features/remember/remember-model";
 
@@ -15,6 +15,7 @@ export const REMEMBER_ACTIONS: RememberScreenData["actions"] = {
 	confirm: ignore,
 	decline: ignore,
 	forget: ignore,
+	loadMore: ignore,
 	openPrivacy: ignore,
 	openTopic: ignore,
 	saveCorrect: ignore,
@@ -25,7 +26,7 @@ export const REMEMBER_ACTIONS: RememberScreenData["actions"] = {
 };
 
 const id = (n: number) => `fixture-item-${n}` as ItemId;
-type Item = RememberList["items"][number];
+type Item = RememberItem;
 const item = (n: number, over: Partial<Item>): Item => ({
 	correctable: true,
 	group: "people",
@@ -79,6 +80,7 @@ export const REMEMBER_LIST: State = {
 	list: {
 		doNotRecord: [],
 		forgotten: [],
+		more: "done",
 		personalMemory: true,
 		sections: sectionsOf(ITEMS),
 	},
@@ -104,6 +106,7 @@ export const REMEMBER_FORGOTTEN: State = {
 				text: "Their manager, Dana, is hard to read.",
 			},
 		],
+		more: "done",
 		personalMemory: true,
 		sections: sectionsOf(ITEMS.filter((i) => i.id !== id(2))),
 	},
@@ -111,7 +114,13 @@ export const REMEMBER_FORGOTTEN: State = {
 
 export const REMEMBER_EMPTY: State = {
 	...IDLE,
-	list: { doNotRecord: [], forgotten: [], personalMemory: true, sections: [] },
+	list: {
+		doNotRecord: [],
+		forgotten: [],
+		more: "done",
+		personalMemory: true,
+		sections: [],
+	},
 };
 
 export const REMEMBER_MEMORY_OFF: State = {
@@ -119,6 +128,7 @@ export const REMEMBER_MEMORY_OFF: State = {
 	list: {
 		doNotRecord: DO_NOT_RECORD,
 		forgotten: [],
+		more: "done",
 		personalMemory: false,
 		sections: [],
 	},
@@ -132,4 +142,16 @@ export const REMEMBER_DO_NOT_RECORD: State = {
 		...REMEMBER_LIST.list,
 		doNotRecord: DO_NOT_RECORD,
 	},
+};
+
+/** More of their items on the server: Show more asks for them. */
+export const REMEMBER_MORE: State = {
+	...REMEMBER_LIST,
+	list: REMEMBER_LIST.list && { ...REMEMBER_LIST.list, more: "more" },
+};
+
+/** The next page on its way. */
+export const REMEMBER_LOADING_MORE: State = {
+	...REMEMBER_LIST,
+	list: REMEMBER_LIST.list && { ...REMEMBER_LIST.list, more: "loading" },
 };

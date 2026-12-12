@@ -17,6 +17,11 @@ export const ERROR_CODES = {
 	giftSignatureTooLong: "gift_signature_too_long",
 	invalidPieceTitle: "invalid_piece_title",
 	/**
+	 * A correction naming something on their Never learn list (#1080, #1081):
+	 * Xolace keeps none of it until they clear the entry.
+	 */
+	memoryCorrectionNeverLearn: "memory_correction_never_learn",
+	/**
 	 * A correction memory can't keep (#1080): empty, a feeling, or holding a
 	 * number or address it never keeps.
 	 */

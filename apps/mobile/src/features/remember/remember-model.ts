@@ -5,11 +5,17 @@ import { REMEMBER_COPY as C } from "@/features/remember/copy";
 import type { Reach } from "@/lib/connection/connection-model";
 import { convexErrorCode } from "@/lib/convex-error-code";
 
-/** What `memory.remember.list` returns: the screen's whole read. */
-export type RememberList = FunctionReturnType<typeof api.memory.remember.list>;
-type Item = RememberList["items"][number];
+/** One item as the screen shows it, read a page at a time (`memory.remember.itemsPage`). */
+export type RememberItem = FunctionReturnType<
+	typeof api.memory.remember.itemsPage
+>["page"][number];
+type Item = RememberItem;
+/** The screen's frame: memory on, and the forgets to undo (`memory.remember.overview`). */
+export type RememberOverview = FunctionReturnType<
+	typeof api.memory.remember.overview
+>;
 export type ItemId = Item["id"];
-export type ForgetId = RememberList["forgotten"][number]["id"];
+export type ForgetId = RememberOverview["forgotten"][number]["id"];
 /** One entry of the do-not-record list, in their words (#1081). */
 export type DoNotRecordRow = FunctionReturnType<
 	typeof api.memory.remember.doNotRecord
@@ -54,6 +60,23 @@ export function sectionsOf(items: readonly Item[]): Section[] {
 	});
 }
 
+/** Whether more items wait on the server: "more" offers them, "loading" shows them coming. */
+export type More = "more" | "loading" | "done";
+
+/** The item pages' status as the screen offers it (`usePaginatedQuery`'s, first page loaded). */
+export function moreOf(
+	status: "CanLoadMore" | "LoadingMore" | "Exhausted"
+): More {
+	switch (status) {
+		case "CanLoadMore":
+			return "more";
+		case "LoadingMore":
+			return "loading";
+		default:
+			return "done";
+	}
+}
+
 const DAY_MS = 86_400_000;
 
 /** Whole days left to undo a forget, rounded up, never below one. */
@@ -65,7 +88,7 @@ export type ForgottenRow = { id: ForgetId; text: string; daysLeft: string };
 
 /** The forgets that can still be undone, each with the days it has left. */
 export const forgottenOf = (
-	forgotten: RememberList["forgotten"],
+	forgotten: RememberOverview["forgotten"],
 	now: number
 ): ForgottenRow[] =>
 	forgotten.map((f) => ({
@@ -126,12 +149,13 @@ export function confirmLabelOf(count: number): string {
  * Why a screen action was refused: the words can't be kept, the item is gone, the topic
  * names nothing, or it failed.
  */
-export type Refusal = "refused" | "gone" | "topic" | "failed";
+export type Refusal = "refused" | "neverLearn" | "gone" | "topic" | "failed";
 
 /** What a toast says for each refusal. */
 export const REFUSAL_COPY: Record<Refusal, string> = {
 	failed: C.toast.failed,
 	gone: C.toast.gone,
+	neverLearn: C.toast.onNeverLearn,
 	refused: C.toast.refused,
 	topic: C.toast.topic,
 };
@@ -140,6 +164,8 @@ export function refusalOf(error: unknown): Refusal {
 	switch (convexErrorCode(error)) {
 		case ERROR_CODES.memoryCorrectionRefused:
 			return "refused";
+		case ERROR_CODES.memoryCorrectionNeverLearn:
+			return "neverLearn";
 		case ERROR_CODES.memoryItemGone:
 			return "gone";
 		case ERROR_CODES.memoryTopicRefused:

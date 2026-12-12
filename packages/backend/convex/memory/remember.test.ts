@@ -8,6 +8,7 @@
  * forget workflow's start and cancel are faked: its steps run here as it
  * would run them.
  */
+import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -267,6 +268,73 @@ describe("the screen", () => {
 	});
 });
 
+describe("the screen past its first hundred items", () => {
+	/** Every item the screen can page to, as the app reads it. */
+	async function everyPage() {
+		const ids: Id<"memory_items">[] = [];
+		let cursor: string | null = null;
+		for (;;) {
+			const read: FunctionReturnType<typeof api.memory.remember.itemsPage> =
+				await user.t.query(api.memory.remember.itemsPage, {
+					paginationOpts: { cursor, numItems: 50 },
+				});
+			ids.push(...read.page.map((i) => i.id));
+			if (read.isDone) {
+				return ids;
+			}
+			cursor = read.continueCursor;
+		}
+	}
+
+	it("pages to every item through the gate, the oldest included", async () => {
+		const session = await moment(VENT);
+		const oldest = await taught(session, KOFI);
+		for (let n = 1; n < 130; n++) {
+			await taught(session, `They mentioned thing ${n}.`);
+		}
+		const forgotten = await taught(session, "Their manager is Dana.");
+		await user.t.mutation(api.memory.remember.forget, { itemId: forgotten });
+
+		const ids = await everyPage();
+
+		expect(ids).toHaveLength(130);
+		expect(ids).toContain(oldest);
+		expect(ids).not.toContain(forgotten);
+		// Old builds still read only the newest hundred, as before.
+		expect((await screen()).items.map((i) => i.id)).not.toContain(oldest);
+		const overview = await user.t.query(api.memory.remember.overview, {});
+		expect(overview.personalMemory).toBe(true);
+		expect(overview.forgotten).toEqual([
+			expect.objectContaining({ text: "Their manager is Dana." }),
+		]);
+
+		await user.t.mutation(api.memory.remember.decline, { itemId: oldest });
+		expect(await everyPage()).not.toContain(oldest);
+	});
+
+	it("pages to nothing with personal memory off", async () => {
+		const session = await moment(VENT);
+		await taught(session, KOFI);
+		await user.root.run(async (ctx) => {
+			const prefs = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			if (prefs) {
+				await ctx.db.patch("preferences", prefs._id, {
+					personalMemoryEnabled: false,
+				});
+			}
+		});
+
+		expect(await everyPage()).toEqual([]);
+		const overview = await user.t.query(api.memory.remember.overview, {});
+		expect(overview.personalMemory).toBe(false);
+	});
+});
+
 describe("confirm and decline", () => {
 	it("confirming a guess lets Xolace say it as theirs", async () => {
 		const id = await guess(await moment(VENT), "They want a quieter job.");
@@ -373,6 +441,34 @@ describe("correct", () => {
 		expect((await screen()).items.map((i) => i.text)).toEqual([KOFI]);
 	});
 
+	it("refuses a correction naming something on Never learn, and saves nothing", async () => {
+		const id = await taught(await moment(VENT), KOFI);
+		await user.root.run((ctx) =>
+			ctx.db.insert("memory_do_not_record", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				text: "my ex",
+			})
+		);
+
+		const error = await user.t
+			.mutation(api.memory.remember.correct, {
+				itemId: id,
+				text: "My ex Jamie lives in Accra.",
+			})
+			.catch((e: unknown) => e);
+
+		expect(codeOf(error)).toBe(ERROR_CODES.memoryCorrectionNeverLearn);
+		expect((await screen()).items.map((i) => i.text)).toEqual([KOFI]);
+		const versions = await user.root.run((ctx) =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_chainId", (q) => q.eq("chainId", id))
+				.collect()
+		);
+		expect(versions).toEqual([]);
+	});
+
 	it("refuses an empty correction", async () => {
 		const id = await taught(await moment(VENT), KOFI);
 		const error = await user.t
@@ -400,6 +496,46 @@ describe("forget", () => {
 		expect(await heldByReaders()).toEqual([]);
 		const matches = await recalled("Kofi lives in Accra");
 		expect(matches.every((m) => m.item?.text !== KOFI)).toBe(true);
+	});
+
+	it("hides and purges the newest version of a chain over a hundred long", async () => {
+		const session = await moment(VENT);
+		const root = await taught(session, KOFI, { latest: false });
+		const newest = await user.root.run(async (ctx) => {
+			const first = await ctx.db.get("memory_items", root);
+			if (!first) {
+				throw new Error("no root");
+			}
+			const { _creationTime, _id, ...fields } = first;
+			let last = root;
+			for (let n = 1; n <= 120; n++) {
+				last = await ctx.db.insert("memory_items", {
+					...fields,
+					chainId: root,
+					latest: n === 120,
+					text: `${KOFI} (${n})`,
+					version: n + 1,
+				});
+			}
+			return last;
+		});
+
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: newest,
+		});
+
+		expect((await screen()).items).toEqual([]);
+		expect(await heldByReaders()).toEqual([]);
+		await user.root.mutation(internal.memory.forget.purgeForgotten, {
+			forgetId,
+		});
+		const left = await user.root.run((ctx) =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_chainId", (q) => q.eq("chainId", root))
+				.collect()
+		);
+		expect(left).toEqual([]);
 	});
 
 	it("takes its words out of the episode they came from", async () => {

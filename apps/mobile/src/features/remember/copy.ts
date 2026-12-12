@@ -17,6 +17,7 @@ export const REMEMBER_COPY = {
 		decline: "Not right",
 		forget: "Forget",
 		save: "Save",
+		showMore: "Show more",
 		undo: "Undo",
 	},
 	doNotRecord: {
@@ -56,6 +57,9 @@ export const REMEMBER_COPY = {
 		forgotten: "Forgotten.",
 		gone: "That one’s already gone.",
 		neverLearn: "I won’t learn it.",
+		/** A correction naming something on Never learn (#1080). */
+		onNeverLearn:
+			"That’s on your Never learn list. Clear it there and I can keep it.",
 		refused: "I can’t keep that one. Leave out numbers and addresses.",
 		tooLate: "It’s too late to bring that back.",
 		topic: "Say what it’s about, like “my ex”.",

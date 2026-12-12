@@ -5,6 +5,7 @@ import type {
 	ForgetId,
 	ForgottenRow,
 	ItemId,
+	More,
 	Section,
 } from "@/features/remember/remember-model";
 import { useRemember } from "@/features/remember/use-remember";
@@ -16,6 +17,8 @@ export type RememberScreenData = {
 			| {
 					personalMemory: boolean;
 					sections: Section[];
+					/** Older items still on the server, read a page at a time. */
+					more: More;
 					forgotten: ForgottenRow[];
 					/** The do-not-record list, shown even with personal memory off. */
 					doNotRecord: DoNotRecordRow[];
@@ -41,6 +44,8 @@ export type RememberScreenData = {
 		openPrivacy: () => void;
 		/** Forget a topic (#1081): its own screen, preview first. */
 		openTopic: () => void;
+		/** Read the next page of their items. */
+		loadMore: () => void;
 		/** Clear a do-not-record entry: Xolace may learn it again. */
 		clearDoNotRecord: (id: DoNotRecordId) => void;
 	};

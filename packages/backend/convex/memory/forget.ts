@@ -32,9 +32,6 @@ export const UNDO_WINDOW_MS = 7 * 24 * 3_600_000;
 
 const workflow = new WorkflowManager(components.workflow);
 
-/** Versions of one chain looked through; a chain grows one per correction. */
-const CHAIN_VERSIONS = 100;
-
 /**
  * The forget's life after it is written: hide the words in its episodes now,
  * wait out the undo window, purge, then rebuild the episodes once more.
@@ -70,18 +67,24 @@ export const forgetWorkflow = workflow
 		}
 	});
 
-/** Every version of an item's chain, this user's only. */
+/**
+ * Every version of an item's chain, this user's only. Read whole, never a
+ * capped slice: a chain grows one per correction, and the newest is the one
+ * readers see.
+ */
 async function chainOf(
 	ctx: MutationCtx,
 	item: Doc<"memory_items">
 ): Promise<Doc<"memory_items">[]> {
 	const chainId = item.chainId ?? item._id;
 	const root = await ctx.db.get("memory_items", chainId);
-	const later = await ctx.db
+	const versions = root ? [root] : [];
+	for await (const later of ctx.db
 		.query("memory_items")
-		.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
-		.take(CHAIN_VERSIONS);
-	return [...(root ? [root] : []), ...later].filter(
+		.withIndex("by_chainId", (q) => q.eq("chainId", chainId))) {
+		versions.push(later);
+	}
+	return versions.filter(
 		(i) => i.emotionalProfileId === item.emotionalProfileId
 	);
 }
