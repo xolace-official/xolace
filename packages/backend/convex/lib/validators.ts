@@ -580,6 +580,8 @@ export const preferencesDocValidator = v.object({
 		timezone: v.optional(v.string()),
 	}),
 	personalMemoryEnabled: v.optional(v.boolean()),
+	personalMemoryGeneration: v.optional(v.number()),
+	personalMemoryResumedAt: v.optional(v.number()),
 	preferredInputType: v.union(v.literal("text"), v.literal("voice")),
 	preferredName: v.optional(v.string()),
 	quoteBackground: v.optional(quoteBackgroundValidator),
