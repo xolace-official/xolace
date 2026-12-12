@@ -105,6 +105,7 @@ export const claimBuilds = internalMutation({
 		for (const row of rows) {
 			await ctx.db.delete("memory_profile_queue", row._id);
 			await memoryPool.enqueueAction(ctx, internal.memory.profile.build, {
+				...(row.backfill ? { backfill: true } : {}),
 				profileId: row.emotionalProfileId,
 			});
 		}
@@ -198,8 +199,12 @@ const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10);
  * profile as it was; the next change to their items tries again.
  */
 export const build = internalAction({
-	args: { profileId: v.id("emotional_profiles") },
-	handler: async (ctx, { profileId }) => {
+	args: {
+		/** Queued by the memory backfill (#1086): the call is its cost. */
+		backfill: v.optional(v.boolean()),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { backfill, profileId }) => {
 		// Read before the items: a wipe after this leaves the reply nothing.
 		const readAt = Date.now();
 		const input = await ctx.runQuery(internal.memory.profile.buildInput, {
@@ -238,7 +243,7 @@ export const build = internalAction({
 				})
 			);
 			await recordAnthropicCall(ctx, {
-				feature: "memory_profile_lines",
+				feature: backfill ? "backfill" : "memory_profile_lines",
 				model: MEMORY_PROFILE_MODEL,
 				profileId,
 				response,

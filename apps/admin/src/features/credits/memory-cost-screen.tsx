@@ -42,6 +42,7 @@ const USD = new Intl.NumberFormat("en-US", {
 const usd = (nanos: number) => USD.format(nanos / NANOS_PER_DOLLAR);
 
 const FEATURE_LABEL: Record<MemoryCostRow["feature"], string> = {
+	backfill: "Backfill",
 	episode: "Episodes",
 	memory_corrections: "Corrections",
 	memory_items: "Memory items",

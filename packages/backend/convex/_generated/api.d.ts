@@ -327,6 +327,7 @@ import type * as library_search from "../library/search.js";
 import type * as library_searchText from "../library/searchText.js";
 import type * as library_sources from "../library/sources.js";
 import type * as library_write from "../library/write.js";
+import type * as memory_backfill from "../memory/backfill.js";
 import type * as memory_checkIns from "../memory/checkIns.js";
 import type * as memory_correctionPolicy from "../memory/correctionPolicy.js";
 import type * as memory_corrections from "../memory/corrections.js";
@@ -818,6 +819,7 @@ declare const fullApi: ApiFromModules<{
   "library/searchText": typeof library_searchText;
   "library/sources": typeof library_sources;
   "library/write": typeof library_write;
+  "memory/backfill": typeof memory_backfill;
   "memory/checkIns": typeof memory_checkIns;
   "memory/correctionPolicy": typeof memory_correctionPolicy;
   "memory/corrections": typeof memory_corrections;
