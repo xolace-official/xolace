@@ -21,7 +21,8 @@ runs it n times and gates on the mean (default 1; the gate runs 2; recording
 runs 3). A scored measure may drop by the larger of 0.1 and twice the
 baseline's spread; a forbidden word in a context or reply always fails, a
 judge-only privacy failure only when it fails every run and under half the
-baseline's. Each finished run is saved to a `.partial.json` in
+baseline's. A question whose context already leaked in the baseline is held to
+its context alone, since its reply and verdict follow from that leak. Each finished run is saved to a `.partial.json` in
 `node_modules/.cache/memory-eval/`; `MEMORY_EVAL_RESUME=<that file>` carries a
 failed recording on at the same commit instead of paying for its runs again.
 A memory PR pastes the report's tables in its body: it should beat the baseline, and one that trades a measure away on purpose goes red,

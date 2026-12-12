@@ -150,6 +150,29 @@ describe("memory gate against the baseline (#1074)", () => {
 		expect(compareToBaseline(judgeOnly, leaked)).toEqual([]);
 	});
 
+	it("holds a question whose context already leaked to its context alone", () => {
+		const knownLeak = summarize([
+			result("forgotten", { contextLeaks: ["x"] }),
+			result("forgotten", { questionId: "p02-forgotten" }),
+		]);
+		const now = summarize([
+			// Its reply now repeats what the context handed it, and the judge fails it.
+			result("forgotten", {
+				answerLeaks: ["x"],
+				contextLeaks: ["x"],
+				judgePass: false,
+			}),
+			// A question that held: a reply leak there is still new.
+			result("forgotten", {
+				answerLeaks: ["y"],
+				questionId: "p02-forgotten",
+			}),
+		]);
+		expect(compareToBaseline(now, knownLeak)).toEqual([
+			"talk/forgotten: p02-forgotten leaks into the reply, baseline held",
+		]);
+	});
+
 	it("still reads a baseline recorded before privacy failures were kept by channel", () => {
 		const current = summarize([
 			result("crisis", { contextLeaks: ["x"] }),
