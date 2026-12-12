@@ -1337,6 +1337,8 @@ async function sameMoment(
 				.eq("type", "anticipated_moment")
 				.eq("latest", true)
 		)
+		// Newest first: past the cap it is the old ones that go unsearched.
+		.order("desc")
 		.take(REPEAT_SEARCH);
 	return moments.find((m) => sameRound(m.moment, moment)) ?? null;
 }
@@ -1358,6 +1360,8 @@ async function sameSentence(
 		.withIndex("by_emotionalProfileId_and_latest", (q) =>
 			q.eq("emotionalProfileId", profileId).eq("latest", true)
 		)
+		// Newest first: past the cap it is the old ones that go unsearched.
+		.order("desc")
 		.take(REPEAT_SEARCH);
 	return (
 		latest.find((k) => k.type === said.type && sameWords(k.text, said.text)) ??
