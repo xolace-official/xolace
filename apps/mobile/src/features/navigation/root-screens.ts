@@ -16,6 +16,7 @@ import { plusScreens } from "@/features/plus/screens";
 import { quotesScreens } from "@/features/quotes/screens";
 import { ratingsScreens } from "@/features/ratings/screens";
 import { reflectScreens } from "@/features/reflect/screens";
+import { rememberScreens } from "@/features/remember/screens";
 import { sessionEndScreens } from "@/features/session-end/screens";
 import { sitWithThisScreens } from "@/features/sit-with-this/screens";
 import { talkScreens } from "@/features/talk/screens";
@@ -42,6 +43,7 @@ export const ROOT_SCREENS: readonly RootScreen[] = [
 	...quotesScreens,
 	...ratingsScreens,
 	...reflectScreens,
+	...rememberScreens,
 	...sessionEndScreens,
 	...sitWithThisScreens,
 	...talkScreens,

@@ -1,0 +1,73 @@
+import { ActivityIndicator, ScrollView, View } from "react-native";
+import {
+	Footnote,
+	Rows,
+	SectionTitle,
+	SettingsCard,
+	SettingsHeader,
+} from "@/components/settings-kit/parts";
+import { EmptyState } from "@/components/shared/empty-state";
+import { Loading } from "@/components/shared/loading";
+import { REMEMBER_COPY as C } from "@/features/remember/copy";
+import { ForgottenRows } from "@/features/remember/list/forgotten-rows";
+import { ItemRow } from "@/features/remember/list/item-row";
+import { useRememberScreen } from "@/features/remember/remember-data";
+
+/**
+ * What Xolace remembers (#1080): the memory items it keeps, grouped, each marked as theirs or
+ * a guess. A tap opens a row's actions; forgets wait at the bottom for seven days to undo.
+ * Loading waits on `<Loading>`, which says so once Xolace can't be reached.
+ */
+export function RememberScreen() {
+	const { state, actions } = useRememberScreen();
+	const list = state.list;
+	return (
+		<>
+			<SettingsHeader title={C.title} />
+			{list === undefined ? (
+				<Loading className="flex-1 justify-center">
+					<ActivityIndicator className="flex-1" testID="remember-loading" />
+				</Loading>
+			) : (
+				<ScrollView
+					className="bg-background"
+					contentContainerClassName="pt-1 pb-10"
+					contentInsetAdjustmentBehavior="automatic"
+					keyboardShouldPersistTaps="handled"
+					testID="remember-screen"
+				>
+					{list.personalMemory ? null : (
+						<EmptyState
+							action={{ label: C.memoryOff.open, onPress: actions.openPrivacy }}
+							body={C.memoryOff.body}
+							className="pt-24"
+							title={C.memoryOff.title}
+						/>
+					)}
+					{list.personalMemory && list.sections.length === 0 ? (
+						<EmptyState
+							body={C.empty.body}
+							className="pt-24"
+							face
+							title={C.empty.title}
+						/>
+					) : null}
+					{list.sections.length > 0 ? <Footnote>{C.note}</Footnote> : null}
+					{list.sections.map((section) => (
+						<View className="mt-7" key={section.group}>
+							<SectionTitle>{section.title}</SectionTitle>
+							<SettingsCard>
+								<Rows>
+									{section.rows.map((row) => (
+										<ItemRow key={row.id} row={row} />
+									))}
+								</Rows>
+							</SettingsCard>
+						</View>
+					))}
+					<ForgottenRows rows={list.forgotten} />
+				</ScrollView>
+			)}
+		</>
+	);
+}
