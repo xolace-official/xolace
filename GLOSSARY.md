@@ -149,6 +149,12 @@ The user's setting that lets Xolace keep their words between sessions. Off, Xola
 keeps how sessions felt, but no words, memory items or memory profile. Turning it off
 purges what was kept; turning it back on starts fresh.
 
+**emotional signature**:
+An insight on how a user's feelings tend to move, such as what tends to come before
+relief, citing the sessions it rests on. Xolace Plus only; it rides with the memory
+profile and goes when a session it cites goes.
+_Avoid_: signature (alone), emotional pattern
+
 **memory gate**:
 The one way any part of Xolace reads a user's memory. It applies personal memory and
 the crisis rules for every reader: a crisis session's words never come back.
