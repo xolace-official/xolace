@@ -33,6 +33,8 @@ vi.mock("../revenuecat", () => revenuecatMock(() => tier.plus));
 /** What the model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
+	/** Runs while the model "thinks": what happens meanwhile. */
+	during: undefined as undefined | (() => Promise<unknown>),
 	reply: '{"corrections":[]}' as string | Error,
 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
@@ -47,6 +49,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 					system: args.system,
 					user: args.messages[0]?.content ?? "",
 				});
+				await model.during?.();
 				if (model.reply instanceof Error) {
 					throw model.reply;
 				}
@@ -73,6 +76,7 @@ beforeEach(async () => {
 	vi.setSystemTime(Date.UTC(2026, 9, 2, 12));
 	store.clear();
 	model.calls = [];
+	model.during = undefined;
 	model.reply = '{"corrections":[]}';
 	tier.plus = false;
 	user = await asNewUser();
@@ -467,6 +471,22 @@ describe("what a correction may rest on", () => {
 			})
 		);
 		correctWith([BROTHER]);
+
+		expect(await say(SAID)).toEqual([]);
+		expect(await texts()).toEqual([DAD.text]);
+	});
+
+	it("never keeps a correction to what they forgot while the model was reading", async () => {
+		await kept(DAD);
+		correctWith([BROTHER]);
+		model.during = () =>
+			user.root.run((ctx) =>
+				ctx.db.insert("memory_do_not_record", {
+					createdAt: Date.now(),
+					emotionalProfileId: user.profileId,
+					text: "my brother",
+				})
+			);
 
 		expect(await say(SAID)).toEqual([]);
 		expect(await texts()).toEqual([DAD.text]);

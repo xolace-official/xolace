@@ -32,6 +32,8 @@ vi.mock("../revenuecat", () => revenuecatMock(false));
 /** What the model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
+	/** Runs while the model "thinks": what happens meanwhile. */
+	during: undefined as undefined | (() => Promise<unknown>),
 	reply: '{"items":[]}' as string | Error,
 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
@@ -46,6 +48,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 					system: args.system,
 					user: args.messages[0]?.content ?? "",
 				});
+				await model.during?.();
 				if (model.reply instanceof Error) {
 					throw model.reply;
 				}
@@ -92,6 +95,7 @@ beforeEach(async () => {
 	vi.setSystemTime(Date.UTC(2026, 9, 2, 12));
 	store.clear();
 	model.calls = [];
+	model.during = undefined;
 	model.reply = '{"items":[]}';
 	user = await asNewUser();
 	batchWorkerTest.register(user.root);
@@ -342,6 +346,21 @@ describe("what a session may teach", () => {
 			expect(model.calls[0]?.user).not.toContain("my sister Ama");
 			expect(await remembered()).toEqual([]);
 		});
+	});
+
+	it("keeps nothing they forgot while the model was reading", async () => {
+		model.during = () =>
+			user.root.run((ctx) =>
+				ctx.db.insert("memory_do_not_record", {
+					createdAt: Date.now(),
+					emotionalProfileId: user.profileId,
+					text: "my sister Ama",
+				})
+			);
+		replyWith([WALK, AMA]);
+		await extract(await finished(VENT));
+
+		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
 	});
 
 	it("keeps nothing with personal memory off, and never asks the model", async () => {

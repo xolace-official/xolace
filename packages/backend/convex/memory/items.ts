@@ -41,7 +41,12 @@ import {
 	memoryUnchanged,
 	rememberedItems,
 } from "./gate";
-import { admitItems, type ProposedItem, plainWords } from "./itemPolicy";
+import {
+	admitItems,
+	onDoNotRecord,
+	type ProposedItem,
+	plainWords,
+} from "./itemPolicy";
 import {
 	memoryItemOriginValidator,
 	memoryItemStatusValidator,
@@ -636,6 +641,21 @@ async function propose(
 const sameWords = (a: string, b: string) => plainWords(a) === plainWords(b);
 
 /**
+ * The do-not-record list as it is now, as words to refuse by: read in the
+ * save itself, since a forget can land while the model reads (#1081). Not
+ * read when there is nothing to save.
+ */
+async function blockedNow(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	toSave: unknown[]
+): Promise<string[]> {
+	return toSave.length > 0
+		? (await doNotRecordOf(ctx, profileId)).flatMap(wordsToBlock)
+		: [];
+}
+
+/**
  * Keep what extraction admitted, if memory is still as it was read: a new
  * item, a repeat (another sighting of the item it names, or of one saying the
  * same) or a change (a new version of the item it names). Never brings back
@@ -735,9 +755,14 @@ export const saveItems = internalMutation({
 			label?: string;
 			text: string;
 		}[] = [];
+		// What they forgot while the model read is refused here too (#1081).
+		const blocked = await blockedNow(ctx, profileId, [
+			...items,
+			...(corrections ?? []),
+		]);
 		// A correction first: what they said is wrong goes before what is new.
 		for (const { sessionId, ...correction } of (corrections ?? []).filter(
-			(c) => !stale.has(c.sessionId)
+			(c) => !(stale.has(c.sessionId) || onDoNotRecord(c, blocked))
 		)) {
 			const corrected = await correctItems(
 				ctx,
@@ -748,7 +773,9 @@ export const saveItems = internalMutation({
 			);
 			toEmbed.push(...corrected.toEmbed);
 		}
-		const fresh = items.filter((i) => !stale.has(i.sessionId));
+		const fresh = items.filter(
+			(i) => !(stale.has(i.sessionId) || onDoNotRecord(i.item, blocked))
+		);
 		for (const { item, sessionId } of fresh) {
 			const kept = await keepItem(ctx, profileId, sessionId, item, now);
 			if (kept) {
@@ -1064,11 +1091,13 @@ export const applyCorrections = internalMutation({
 		) {
 			return [];
 		}
+		// What they forgot while the model read is refused here too (#1081).
+		const blocked = await blockedNow(ctx, profileId, corrections);
 		const { changed, toEmbed } = await correctItems(
 			ctx,
 			profileId,
 			sessionId,
-			corrections,
+			corrections.filter((c) => !onDoNotRecord(c, blocked)),
 			Date.now()
 		);
 		if (toEmbed.length > 0) {
