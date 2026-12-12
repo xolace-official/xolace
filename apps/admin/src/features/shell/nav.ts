@@ -10,6 +10,7 @@ import {
 	FileUpIcon,
 	FlagIcon,
 	GiftIcon,
+	HistoryIcon,
 	LandmarkIcon,
 	LayoutDashboardIcon,
 	LibraryBigIcon,
@@ -72,7 +73,10 @@ export const NAV: NavGroup[] = [
 		title: "Ingest",
 	},
 	{
-		items: [{ href: "/memory", icon: BrainCircuitIcon, label: "User memory" }],
+		items: [
+			{ href: "/memory", icon: BrainCircuitIcon, label: "User memory" },
+			{ href: "/memory/backfill", icon: HistoryIcon, label: "Memory backfill" },
+		],
 		title: "Memory",
 	},
 	{
