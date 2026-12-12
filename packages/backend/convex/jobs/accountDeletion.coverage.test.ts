@@ -80,6 +80,7 @@ const ERASED: Record<string, string> = {
 	memory_item_extractions: "memory/items.ts",
 	memory_item_queue: "memory/items.ts",
 	memory_items: "memory/items.ts",
+	memory_outcome_events: "memory/items.ts",
 	monthly_event_states: "monthlyEvents/prompt.ts",
 	notification_log: "jobs/accountDeletionSteps.ts",
 	outreach: "outreach/erasure.ts",

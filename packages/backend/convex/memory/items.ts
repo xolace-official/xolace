@@ -833,6 +833,8 @@ export async function drainMemoryItemsPage(
 	for (const table of [
 		"memory_item_queue",
 		"memory_item_extractions",
+		// What tools earned (#1079), whatever their source.
+		"memory_outcome_events",
 		...(options.doNotRecord ? (["memory_do_not_record"] as const) : []),
 	] as const) {
 		const rows = await ctx.db

@@ -1,6 +1,10 @@
 import { v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
-import { internalMutation, type QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
 import { itemInReach, type MemoryAccess, memoryAccess } from "./gate";
 import { isCreditedAnswer, toolWeightAfter } from "./toolOutcomes";
 
@@ -106,3 +110,38 @@ export const creditAnswer = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/**
+ * The outcome events resting on these sessions: those of a follow-up about
+ * one of them, and those crediting a tool kept from one (each version).
+ * Called by `purgeSessions` before the items go, in the transaction that
+ * deletes the sessions. A tool from a kit or the user rests on no session,
+ * so neither it nor what it earned goes with one.
+ */
+export async function purgeSessionOutcomes(
+	ctx: MutationCtx,
+	sessionIds: Id<"sessions">[]
+): Promise<void> {
+	for (const sessionId of sessionIds) {
+		const asked = await ctx.db
+			.query("memory_outcome_events")
+			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+			.collect();
+		const taught = await ctx.db
+			.query("memory_items")
+			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
+			.collect();
+		const credited = [];
+		for (const item of taught) {
+			credited.push(
+				...(await ctx.db
+					.query("memory_outcome_events")
+					.withIndex("by_itemId", (q) => q.eq("itemId", item._id))
+					.collect())
+			);
+		}
+		for (const id of new Set([...asked, ...credited].map((e) => e._id))) {
+			await ctx.db.delete("memory_outcome_events", id);
+		}
+	}
+}
