@@ -18,6 +18,8 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 // Run once, mid-call, then cleared: what happens while the call is out.
 const during = vi.hoisted(() => ({
 	add: null as null | (() => Promise<void>),
+	// How many deletes of an episode's versions still fail.
+	deleteFails: 0,
 	model: null as null | (() => Promise<void>),
 	reply: null as null | (() => unknown),
 }));
@@ -40,6 +42,16 @@ vi.mock("../rag", async () => {
 				during.add = null;
 				await hook?.();
 				return await fake.rag.add(ctx, args);
+			},
+			deleteByKey: async (
+				ctx: unknown,
+				args: Parameters<typeof fake.rag.deleteByKey>[1]
+			) => {
+				if (during.deleteFails > 0) {
+					during.deleteFails--;
+					throw new Error("delete failed");
+				}
+				return await fake.rag.deleteByKey(ctx, args);
 			},
 		},
 	};
@@ -79,6 +91,7 @@ beforeEach(async () => {
 	vi.useFakeTimers();
 	store.clear();
 	during.add = null;
+	during.deleteFails = 0;
 	during.model = null;
 	during.reply = null;
 	user = await asNewUser();
@@ -161,6 +174,39 @@ describe("a memory profile pass that read before memory went off", () => {
 
 		expect(await profileVersions()).toEqual([]);
 	});
+
+	it("reports no write, so the workflow leaves lastConsolidationAt alone", async () => {
+		during.reply = () => ({
+			content: [
+				{
+					id: "tool_1",
+					input: { recurringThemes: "Tobi keeps letting them down." },
+					name: "update_profile_section",
+					type: "tool_use",
+				},
+			],
+			stop_reason: "tool_use",
+		});
+		during.model = offAndOn;
+
+		const wrote = await user.root.action(
+			internal.ai.reflectionAgent.consolidation.runConsolidation,
+			{ emotionalProfileId: user.profileId }
+		);
+		// The workflow's next step, which runs only on a write.
+		if (wrote) {
+			await user.root.mutation(
+				internal.ai.reflectionAgent.consolidation.markConsolidated,
+				{ emotionalProfileId: user.profileId }
+			);
+		}
+
+		expect(wrote).toBe(false);
+		const profile = await user.root.run((ctx) =>
+			ctx.db.get("emotional_profiles", user.profileId)
+		);
+		expect(profile?.lastConsolidationAt).toBeUndefined();
+	});
 });
 
 describe("an insight run that read before memory went off", () => {
@@ -218,6 +264,27 @@ describe("an episode embed that read their words before memory went off", () => 
 	});
 });
 
+describe("an episode embed whose redo fails after a late add", () => {
+	it("is reconciled later, leaving only how the session felt", async () => {
+		const sessionId = await remembered("Tobi cancelled on me again");
+		during.add = async () => {
+			await setMemory(false);
+			// The redo's delete of the late add fails once.
+			during.deleteFails = 1;
+		};
+
+		await user.root.action(internal.episodicMemory.ingestSession, {
+			sessionId,
+		});
+		await settle();
+
+		expect(during.deleteFails).toBe(0);
+		const texts = [...store.values()].map((e) => e.text).join("\n");
+		expect(texts).toContain("emotion:");
+		expect(texts).not.toMatch(/Tobi|That sounds heavy/);
+	});
+});
+
 describe("a talk's recall that read before memory went off", () => {
 	async function liveTalk() {
 		return await seedSession(user.root, user.profileId, {
@@ -251,6 +318,31 @@ describe("a talk's recall that read before memory went off", () => {
 		});
 
 		expect(await recallLines(talk)).toEqual([]);
+	});
+
+	it("keeps no key of a hit whose session is gone or not recitable", async () => {
+		const kept = await remembered("Work was a lot today");
+		const crisis = await seedSession(user.root, user.profileId, {
+			safeguardLevel: "crisis",
+			state: "completed",
+		});
+		const gone = await remembered("Tobi cancelled on me again");
+		await user.root.run((ctx) => ctx.db.delete("sessions", gone));
+		const talk = await liveTalk();
+
+		await user.root.mutation(internal.talk.remember.storeRecall, {
+			matches: [
+				{ key: gone, text: "Tobi cancelled on me again" },
+				{ key: crisis, text: "A very hard night" },
+				{ key: kept, text: "Work was a lot today" },
+			],
+			sessionId: talk,
+		});
+
+		const surfaced = await user.root.run(
+			async (ctx) => (await ctx.db.get("sessions", talk))?.talkRecall?.surfaced
+		);
+		expect(surfaced).toEqual([kept]);
 	});
 
 	it("keeps no hit from a session before memory was turned back on", async () => {

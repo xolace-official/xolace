@@ -72,6 +72,8 @@ export const onSessionComplete = internalAction({
 				);
 				const prompt = buildLightPassPrompt(lightCtx);
 				const anthropic = getAnthropicClient();
+				// Read before the call: the ledger keeps a call after a wipe by it.
+				const startedAt = Date.now();
 				const response = await anthropic.messages.create({
 					max_tokens: LIGHT_MAX_TOKENS,
 					messages: [{ content: prompt.user, role: "user" }],
@@ -84,6 +86,7 @@ export const onSessionComplete = internalAction({
 					model: REFLECTION_LIGHT_MODEL,
 					profileId: args.emotionalProfileId,
 					response,
+					startedAt,
 				});
 				const parsed = parseLightPassResponse(
 					extractTextFromResponse(response)

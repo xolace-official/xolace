@@ -12,10 +12,10 @@ import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
 import {
+	type MemorySetting,
 	memoryAccessValidator,
 	memorySetting,
 	openMemory,
-	personalMemoryOn,
 	recall as recallMemory,
 	recentMoments,
 	recitable,
@@ -34,6 +34,29 @@ const MEMORY_OFF_TEXT = renderMemory(
 	{ intake: null, memoryOn: false, moments: [], profile: null },
 	0
 );
+// What a talk hears when its copy of memory is from before memory was last
+// turned off or on: memory is on, and nothing is known yet.
+const MEMORY_FRESH_TEXT = renderMemory(
+	{ intake: null, memoryOn: true, moments: [], profile: null },
+	0
+);
+
+/**
+ * Whether a talk's copy of memory (`talkMemory`, `talkRecall`) may be served:
+ * personal memory is on and the copy was made under the current generation.
+ * A copy made before the generation was stamped counts only if memory was
+ * never turned off or on since generations began and the talk started after
+ * memory was last turned back on. Turning memory off clears live talks'
+ * copies too (memory/purge.ts), but only the newest; this holds for any.
+ */
+export const talkCopyFresh = (
+	session: Pick<Doc<"sessions">, "createdAt" | "talkMemoryGeneration">,
+	setting: MemorySetting
+) =>
+	setting.personalMemory &&
+	(session.talkMemoryGeneration === undefined
+		? setting.generation === 0 && session.createdAt >= setting.since
+		: session.talkMemoryGeneration === setting.generation);
 
 /**
  * The talk's preload, plus whether recall runs, read through the memory gate:
@@ -47,10 +70,11 @@ export async function talkPreload(
 	profile: Doc<"emotional_profiles">,
 	now: number,
 	opts: { exclude?: Id<"sessions">; reader?: "talk" | "telegram" } = {}
-): Promise<{ talkMemory: string; recall: boolean }> {
+): Promise<{ generation: number; talkMemory: string; recall: boolean }> {
 	const memory = await openMemory(ctx, profile._id, opts.reader ?? "talk");
+	const { generation } = memory.access;
 	if (!memory.access.personalMemory) {
-		return { recall: false, talkMemory: MEMORY_OFF_TEXT };
+		return { generation, recall: false, talkMemory: MEMORY_OFF_TEXT };
 	}
 	const moments = await recentMoments(ctx, memory.access, {
 		exclude: opts.exclude,
@@ -69,6 +93,7 @@ export async function talkPreload(
 				)
 			: null;
 	return {
+		generation,
 		recall: true,
 		talkMemory: renderMemory(
 			{
@@ -109,17 +134,25 @@ export const forTurn = internalQuery({
 		if (!session?.talkKey || session.talkKey !== args.talkKey) {
 			return null;
 		}
-		// Rechecked each turn: memory turned off mid-talk (any device) stops the past at once.
-		const on = await personalMemoryOn(ctx, session.emotionalProfileId);
+		// Rechecked each turn: memory turned off mid-talk (any device) stops the
+		// past at once, and a copy from before it was turned back on stays unsaid.
+		const setting = await memorySetting(ctx, session.emotionalProfileId);
+		const fresh = talkCopyFresh(session, setting);
+		let memory = MEMORY_OFF_TEXT;
+		if (fresh) {
+			memory = session.talkMemory ?? "";
+		} else if (setting.personalMemory) {
+			memory = MEMORY_FRESH_TEXT;
+		}
 		return {
 			crisisLineSpoken: session.talkCrisisLineSpoken === true,
-			memory: on ? (session.talkMemory ?? "") : MEMORY_OFF_TEXT,
+			memory,
 			name: session.companionName ?? COMPANION_FALLBACK_NAME,
 			person: {
 				ask: session.askPersonName === true,
 				name: session.personName ?? "",
 			},
-			recall: on ? renderRecall(session.talkRecall?.lines ?? []) : "",
+			recall: fresh ? renderRecall(session.talkRecall?.lines ?? []) : "",
 			safety: session.talkSafety,
 			style: {
 				directness: session.talkDirectness,
@@ -160,7 +193,8 @@ export const recallTarget = internalQuery({
 			session.emotionalProfileId,
 			"talk"
 		);
-		if (!access.personalMemory) {
+		// A stale copy is never served (forTurn), so its recall would go unheard.
+		if (!talkCopyFresh(session, access)) {
 			return null;
 		}
 		return { access, surfaced: session.talkRecall.surfaced };
@@ -232,22 +266,23 @@ export const storeRecall = internalMutation({
 			if (surfaced.has(m.key)) {
 				continue;
 			}
-			surfaced.add(m.key);
 			const pastId = ctx.db.normalizeId("sessions", m.key);
 			const past = pastId ? await ctx.db.get("sessions", pastId) : null;
-			const line =
-				past &&
+			const live =
+				past !== null &&
 				past.emotionalProfileId === session.emotionalProfileId &&
 				past.kept !== false &&
-				recitable(setting, past) &&
-				recallLine(
-					{
-						createdAt: past.createdAt,
-						entryType: past.entryType,
-						text: m.text,
-					},
-					Date.now()
-				);
+				recitable(setting, past);
+			// Only a live, recitable session's key is kept as surfaced: no key of
+			// a session that is gone, or that the gate won't recite, stays on it.
+			if (!live) {
+				continue;
+			}
+			surfaced.add(m.key);
+			const line = recallLine(
+				{ createdAt: past.createdAt, entryType: past.entryType, text: m.text },
+				Date.now()
+			);
 			if (line) {
 				lines.push(line);
 			}

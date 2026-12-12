@@ -3912,6 +3912,11 @@ export default defineSchema({
 		// What the companion knows of the person, rendered once at talk start
 		// (#598): the cached prompt prefix. Cleared when the talk closes.
 		talkMemory: v.optional(v.string()),
+		// The memory generation (`preferences.personalMemoryGeneration`) talkMemory
+		// and talkRecall were made under. A copy from another generation is from
+		// before memory was last turned off or on and is never served. Absent on
+		// copies made before it existed (memory/gate.ts, talk/remember.ts).
+		talkMemoryGeneration: v.optional(v.number()),
 		// Ended with "Just end" rather than "End and make my mirror": the mirror is
 		// still made, then the session closes into the timeline instead of
 		// opening on home. Cleared if the mirror escalates, so its help shows.

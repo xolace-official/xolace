@@ -212,3 +212,42 @@ describe("memory calls reach the ledger", () => {
 		]);
 	});
 });
+
+describe("a memory call that starts after a wipe", () => {
+	it("lands in the user's rows, even recorded within an action's limit of it", async () => {
+		const user = await asNewUser();
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, {
+				erasedAt: Date.now(),
+			})
+		);
+		vi.advanceTimersByTime(60_000);
+		const sessionId = await completedSession(user);
+
+		await user.root.action(internal.episodicMemory.ingestSession, {
+			sessionId,
+		});
+		await recalled(user, "Tobi cancelled", "talk");
+		await user.root.action(
+			internal.ai.reflectionAgent.trigger.onSessionComplete,
+			{ emotionalProfileId: user.profileId, sessionId }
+		);
+		await user.root.action(
+			internal.ai.reflectionAgent.consolidation.runConsolidation,
+			{ emotionalProfileId: user.profileId }
+		);
+
+		expect(
+			(await ledger(user)).map(({ calls, feature, model }) => ({
+				calls,
+				feature,
+				model,
+			}))
+		).toEqual([
+			{ calls: 1, feature: "episode", model: "text-embedding-3-small" },
+			{ calls: 1, feature: "memory_profile", model: "claude-haiku-5-5" },
+			{ calls: 1, feature: "memory_profile", model: "claude-sonnet-5-5" },
+			{ calls: 1, feature: "recall", model: "text-embedding-3-small" },
+		]);
+	});
+});

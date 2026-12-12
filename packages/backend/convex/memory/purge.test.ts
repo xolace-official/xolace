@@ -23,6 +23,8 @@ import {
 import { openMemory, readUnderstandings, recall } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
+// Episode keys whose next embed fails, and how many times each still will.
+const failing = vi.hoisted(() => new Map<string, number>());
 vi.mock("../rag", () => {
 	const fake = ragFake(store);
 	// Every version of a key: the live one and the ones it replaced.
@@ -42,6 +44,11 @@ vi.mock("../rag", () => {
 		rag: {
 			...fake.rag,
 			add: async (ctx: unknown, args: Parameters<typeof fake.rag.add>[1]) => {
+				const fails = failing.get(args.key) ?? 0;
+				if (fails > 0) {
+					failing.set(args.key, fails - 1);
+					throw new Error("embedding failed");
+				}
 				const live = store.get(`${args.namespace}|${args.key}`);
 				if (live) {
 					store.set(`${args.namespace}|${args.key}|replaced|${store.size}`, {
@@ -62,6 +69,7 @@ let user: SeededUser;
 beforeEach(async () => {
 	vi.useFakeTimers();
 	store.clear();
+	failing.clear();
 	user = await asNewUser();
 });
 afterEach(() => {
@@ -155,6 +163,40 @@ describe("turning personal memory off", () => {
 
 		expect(stored()).toContain("emotion:");
 		expect(stored()).not.toMatch(/Tobi|That sounds heavy/);
+	});
+
+	it("rebuilds every episode, past one whose embed fails, on later pages too", async () => {
+		const first = await remembered("Tobi cancelled on me again", ["let down"]);
+		// Past one rebuild page.
+		for (let i = 0; i < 25; i++) {
+			vi.advanceTimersByTime(1);
+			await remembered(`Tobi cancelled again, day ${i}`, ["let down"]);
+		}
+		failing.set(first, 1);
+
+		await setMemory(false);
+
+		expect(failing.get(first)).toBe(0);
+		expect(stored()).toContain("emotion:");
+		expect(stored()).not.toMatch(/Tobi|let down/);
+	});
+
+	it("gives up on an episode that keeps failing, after a few tries, and says so", async () => {
+		const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+		const first = await remembered("Tobi cancelled on me again", ["let down"]);
+		vi.advanceTimersByTime(1);
+		await remembered("Work was a lot", ["swamped"]);
+		failing.set(first, 100);
+
+		await setMemory(false);
+
+		expect(stored()).not.toMatch(/swamped/);
+		// Bounded: a handful of tries, then a logged failure, not a loop.
+		expect(100 - (failing.get(first) ?? 0)).toBeLessThan(10);
+		expect(
+			errors.mock.calls.some((c) => String(c[0]).includes("gave up"))
+		).toBe(true);
+		errors.mockRestore();
 	});
 
 	it("refuses a memory profile write from a pass already running", async () => {
@@ -269,6 +311,30 @@ describe("turning personal memory back on", () => {
 			talkMemory: "They keep coming back to Tobi.",
 			talkRecall: { lines: ["Tobi cancelled on them"], surfaced: [] },
 		});
+
+		await setMemory(false);
+		await setMemory(true);
+
+		const turn = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId: talk,
+			talkKey: "key",
+		});
+		expect(turn?.memory).not.toContain("Tobi");
+		expect(turn?.recall).toBe("");
+	});
+
+	it("brings back nothing a reopened talk knew, behind 50 newer live sessions", async () => {
+		const talk = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkKey: "key",
+			talkMemory: "They keep coming back to Tobi.",
+			talkRecall: { lines: ["Tobi cancelled on them"], surfaced: [] },
+		});
+		for (let i = 0; i < 51; i++) {
+			vi.advanceTimersByTime(1);
+			await seedSession(user.root, user.profileId, { state: "initiated" });
+		}
 
 		await setMemory(false);
 		await setMemory(true);

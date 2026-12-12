@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+	type ActionCtx,
 	internalAction,
 	internalMutation,
 	internalQuery,
@@ -27,8 +28,15 @@ import { ingestEpisode } from "../episodicMemory";
 
 const PAGE = 100;
 const REBUILD_PAGE = 25;
+// An episode whose rebuild keeps failing is tried this many times, waiting
+// REBUILD_RETRY_MS, then four times as long each time after (30s, 2m, 8m).
+const MAX_REBUILD_TRIES = 4;
+const REBUILD_RETRY_MS = 30_000;
+const REBUILD_BACKOFF = 4;
 // Live talks hold a copy of what memory knew; a person has one or two at most,
-// among their other sessions still in progress.
+// among their other sessions still in progress. Clearing the newest is
+// tidiness: a copy from another memory generation is never served anyway
+// (talk/remember.ts `talkCopyFresh`), however many sessions are in progress.
 const LIVE_SESSIONS = 50;
 
 /**
@@ -182,10 +190,52 @@ export const sessionPage = internalQuery({
 });
 
 /**
+ * Rebuild each episode (`failedTries` of them already failed), each on its
+ * own: one that fails is tried again later, a few times, and never stops the
+ * rest. A rebuild that keeps failing is logged.
+ */
+async function rebuildEach(
+	ctx: ActionCtx,
+	sessionIds: Id<"sessions">[],
+	failedTries: number
+): Promise<void> {
+	const failed: Id<"sessions">[] = [];
+	for (const sessionId of sessionIds) {
+		try {
+			await ingestEpisode(ctx, sessionId, { replacePrior: true });
+		} catch (error) {
+			console.warn("[memoryPurge] episode rebuild failed", {
+				message: error instanceof Error ? error.message : String(error),
+				sessionId,
+			});
+			failed.push(sessionId);
+		}
+	}
+	if (failed.length === 0) {
+		return;
+	}
+	const tries = failedTries + 1;
+	if (tries >= MAX_REBUILD_TRIES) {
+		console.error("[memoryPurge] gave up rebuilding episodes", {
+			sessionIds: failed,
+			tries,
+		});
+		return;
+	}
+	await ctx.scheduler.runAfter(
+		REBUILD_RETRY_MS * REBUILD_BACKOFF ** (tries - 1),
+		internal.memory.purge.retryEpisodes,
+		{ failedTries: tries, sessionIds: failed }
+	);
+}
+
+/**
  * Re-embed every episode of a user. Ingestion decides what each holds, so
  * after memory is turned off this leaves only how each session felt. Every
  * earlier version of each episode goes first: the store keeps a replaced
- * version's text, so replacing alone would keep their words.
+ * version's text, so replacing alone would keep their words. A page's
+ * failures are retried on their own (`retryEpisodes`); the next page is
+ * scheduled whatever this one's episodes did.
  */
 export const rebuildEpisodes = internalAction({
 	args: {
@@ -197,15 +247,34 @@ export const rebuildEpisodes = internalAction({
 			cursor: cursor ?? null,
 			emotionalProfileId,
 		});
-		for (const sessionId of page.ids) {
-			await ingestEpisode(ctx, sessionId, { replacePrior: true });
+		try {
+			await rebuildEach(ctx, page.ids, 0);
+		} finally {
+			if (!page.isDone) {
+				await ctx.scheduler.runAfter(0, internal.memory.purge.rebuildEpisodes, {
+					cursor: page.continueCursor,
+					emotionalProfileId,
+				});
+			}
 		}
-		if (!page.isDone) {
-			await ctx.scheduler.runAfter(0, internal.memory.purge.rebuildEpisodes, {
-				cursor: page.continueCursor,
-				emotionalProfileId,
-			});
-		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * Rebuild episodes again after `failedTries` failed tries: the purge's page
+ * whose embed failed, or an ingest whose check after adding their words
+ * couldn't finish (`UnsettledEpisode`). Idempotent: each is rebuilt to what
+ * it should hold now.
+ */
+export const retryEpisodes = internalAction({
+	args: {
+		failedTries: v.number(),
+		sessionIds: v.array(v.id("sessions")),
+	},
+	handler: async (ctx, { failedTries, sessionIds }) => {
+		await rebuildEach(ctx, sessionIds, failedTries);
 		return null;
 	},
 	returns: v.null(),

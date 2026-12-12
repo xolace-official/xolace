@@ -164,9 +164,34 @@ export const getSessionForEpisodic = internalQuery({
 export const ingestSession = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
-		await ingestEpisode(ctx, args.sessionId);
+		try {
+			await ingestEpisode(ctx, args.sessionId);
+		} catch (error) {
+			if (!(error instanceof UnsettledEpisode)) {
+				throw error;
+			}
+			console.error("[episodicMemory]", error.message, error.cause);
+			// Rebuilt later, a few tries at most, to what it should hold then.
+			await ctx.scheduler.runAfter(0, internal.memory.purge.retryEpisodes, {
+				failedTries: 1,
+				sessionIds: [args.sessionId],
+			});
+		}
 	},
 });
+
+/**
+ * An episode got their words under a memory generation that couldn't be
+ * confirmed current: the check, or the redo after memory was turned off or
+ * on, failed or never settled. It may hold words the purge took out, so the
+ * caller rebuilds it again.
+ */
+export class UnsettledEpisode extends Error {
+	constructor(sessionId: Id<"sessions">, cause?: unknown) {
+		super(`episode ${sessionId} may still hold words from before`, { cause });
+		this.name = "UnsettledEpisode";
+	}
+}
 
 // One embed, then at most one redo under a setting that changed meanwhile.
 const MAX_INGEST_TRIES = 3;
@@ -181,12 +206,42 @@ const MAX_INGEST_TRIES = 3;
  * An embed that holds their words and finds memory turned off or on while it
  * ran (a new generation) is redone that way, since the purge's rebuild may
  * already have passed this episode and the late add put the words back.
+ * When that check can't finish (a read or the redo fails, or the setting
+ * keeps changing), it throws `UnsettledEpisode`, so the caller rebuilds the
+ * episode later rather than leave it holding words.
  */
 export async function ingestEpisode(
 	ctx: ActionCtx,
 	sessionId: Id<"sessions">,
 	opts: { replacePrior?: boolean } = {}
 ): Promise<void> {
+	// Words were added under a generation not yet confirmed current.
+	let unconfirmed = false;
+	const markWords = () => {
+		unconfirmed = true;
+	};
+	let settled: boolean;
+	try {
+		settled = await embedEpisode(ctx, sessionId, opts, markWords);
+	} catch (error) {
+		throw unconfirmed ? new UnsettledEpisode(sessionId, error) : error;
+	}
+	if (!settled) {
+		throw new UnsettledEpisode(sessionId);
+	}
+}
+
+/**
+ * `ingestEpisode`'s embed and its redo under a changed setting. True once the
+ * episode stands under the current setting; false if it still may hold words
+ * from an older one. `onWords` runs after each add that holds their words.
+ */
+async function embedEpisode(
+	ctx: ActionCtx,
+	sessionId: Id<"sessions">,
+	opts: { replacePrior?: boolean },
+	onWords: () => void
+): Promise<boolean> {
 	let replacePrior = opts.replacePrior === true;
 	for (let i = 0; i < MAX_INGEST_TRIES; i++) {
 		const source = await ctx.runQuery(
@@ -197,26 +252,28 @@ export async function ingestEpisode(
 			// We don't know the owner namespace from a deleted session; the
 			// retention/wipe jobs handle that path with the profile id in hand.
 			// This purge covers the burned/unclassified cases.
-			return;
+			return true;
 		}
 		if (!(source.metadataOnly || source.rawInput || source.mirrorText)) {
-			return;
+			return true;
 		}
 		if (replacePrior) {
 			await deleteEpisodeVersions(ctx, source.emotionalProfileId, sessionId);
 		}
 		await addEpisode(ctx, sessionId, source);
 		if (source.metadataOnly) {
-			return;
+			return true;
 		}
+		onWords();
 		const setting = await ctx.runQuery(internal.memory.gate.readSetting, {
 			profileId: source.emotionalProfileId,
 		});
 		if (setting.generation === source.memoryGeneration) {
-			return;
+			return true;
 		}
 		replacePrior = true;
 	}
+	return false;
 }
 
 /** Delete every version of one episode, replaced ones and their text included. */
@@ -242,6 +299,8 @@ async function addEpisode(
 	sessionId: Id<"sessions">,
 	source: EpisodicSource
 ): Promise<void> {
+	// Read before the embed: the ledger keeps a call after a wipe by it.
+	const startedAt = Date.now();
 	const entry = await rag.add(ctx, {
 		// All three declared filters are required on every add (see rag.ts).
 		// status is inert here — personal memory search never filters on it.
@@ -264,6 +323,7 @@ async function addEpisode(
 		eventKey: `episode:${entry.entryId}`,
 		feature: "episode",
 		profileId: source.emotionalProfileId,
+		startedAt,
 		tokens: entry.usage.tokens,
 	});
 }
@@ -475,6 +535,8 @@ export const ingestReply = internalAction({
 			return;
 		}
 
+		// Read before the embed: the ledger keeps a call after a wipe by it.
+		const startedAt = Date.now();
 		const entry = await rag.add(ctx, {
 			// All three declared filters are required on every add (see rag.ts).
 			filterValues: [
@@ -492,6 +554,7 @@ export const ingestReply = internalAction({
 			eventKey: `episode:${entry.entryId}`,
 			feature: "episode",
 			profileId: source.emotionalProfileId,
+			startedAt,
 			tokens: entry.usage.tokens,
 		});
 	},

@@ -385,6 +385,8 @@ export async function recall(
 	try {
 		const candidates: ScoredEpisode[] = [];
 		const seen = new Set(skip);
+		// Read before the embed: the ledger keeps a call after a wipe by it.
+		const startedAt = Date.now();
 		// Best score first, so the first hit per key is the one kept. The store
 		// can hold two entries under one key (one replaced but not yet dropped),
 		// and the same episode twice would crowd another out of the limit.
@@ -399,6 +401,7 @@ export async function recall(
 			eventKey: `recall:${crypto.randomUUID()}`,
 			feature: RECALL_FEATURE[access.reader] ?? "recall",
 			profileId: access.profileId,
+			startedAt,
 			tokens: embedTokens,
 		});
 		for (const m of episodes) {

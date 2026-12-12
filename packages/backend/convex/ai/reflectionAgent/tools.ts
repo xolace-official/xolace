@@ -96,6 +96,12 @@ export const REFLECTION_TOOLS: Anthropic.Tool[] = [
 /** Names the loop treats as the terminal write step. */
 export const WRITE_TOOL = "update_profile_section";
 
+/** The write tool's result when a new profile version landed. */
+export const PROFILE_WRITTEN = "New profile version written.";
+/** The write tool's result when the write was refused: retrying can't land it. */
+export const PROFILE_WRITE_SKIPPED =
+	"Write skipped (a data wipe is in progress, or personal memory was turned off or on during this pass).";
+
 /**
  * Execute one tool call and return the string that becomes the tool_result.
  * Read tools JSON-stringify their query output; the write tool commits a new
@@ -208,9 +214,7 @@ export async function dispatchTool(
 					writerVersion: REFLECTION_CONSOLIDATION_VERSION,
 				}
 			);
-			return newId
-				? "New profile version written."
-				: "Write skipped (a data wipe is in progress, or personal memory was turned off or on during this pass).";
+			return newId ? PROFILE_WRITTEN : PROFILE_WRITE_SKIPPED;
 		}
 
 		default:

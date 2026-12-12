@@ -19,7 +19,13 @@ import {
 	thinkingOff,
 } from "../providers/anthropic";
 import { INSIGHT_TOOLS } from "./insightTools";
-import { dispatchTool, REFLECTION_TOOLS, WRITE_TOOL } from "./tools";
+import {
+	dispatchTool,
+	PROFILE_WRITE_SKIPPED,
+	PROFILE_WRITTEN,
+	REFLECTION_TOOLS,
+	WRITE_TOOL,
+} from "./tools";
 
 // =============================================================
 // Reflection Agent — CONSOLIDATION PASS (Cognition Layer Phase 3).
@@ -147,11 +153,16 @@ export const runConsolidation = internalAction({
 		];
 
 		let wroteProfile = false;
+		// The write was refused (a wipe, or memory turned off or on): no
+		// later turn can land it.
+		let writeRefused = false;
 		let iterations = 0;
 
 		try {
 			for (let i = 0; i < MAX_ITERATIONS; i++) {
 				iterations = i + 1;
+				// Read before the call: the ledger keeps a call after a wipe by it.
+				const startedAt = Date.now();
 				const response = await anthropic.messages.create(
 					{
 						max_tokens: MAX_TOKENS,
@@ -170,6 +181,7 @@ export const runConsolidation = internalAction({
 					model: REFLECTION_CONSOLIDATION_MODEL,
 					profileId: args.emotionalProfileId,
 					response,
+					startedAt,
 				});
 
 				messages.push({ content: response.content, role: "assistant" });
@@ -183,9 +195,6 @@ export const runConsolidation = internalAction({
 					if (block.type !== "tool_use") {
 						continue;
 					}
-					if (block.name === WRITE_TOOL) {
-						wroteProfile = true;
-					}
 					const result = await dispatchTool(
 						ctx,
 						args.emotionalProfileId,
@@ -194,6 +203,12 @@ export const runConsolidation = internalAction({
 						// The write is dropped if memory turned off or on since this read.
 						{ insights, memoryGeneration: access.generation, runAt }
 					);
+					// Only a version that landed counts as written: a refused one
+					// must not stamp lastConsolidationAt and delay the next pass.
+					if (block.name === WRITE_TOOL) {
+						wroteProfile ||= result === PROFILE_WRITTEN;
+						writeRefused ||= result === PROFILE_WRITE_SKIPPED;
+					}
 					toolResults.push({
 						content: result,
 						tool_use_id: block.id,
@@ -203,8 +218,8 @@ export const runConsolidation = internalAction({
 
 				messages.push({ content: toolResults, role: "user" });
 
-				// Terminal write done — the profile is committed; stop the loop.
-				if (wroteProfile) {
+				// Terminal write done (or refused for good); stop the loop.
+				if (wroteProfile || writeRefused) {
 					break;
 				}
 			}
@@ -228,7 +243,7 @@ export const runConsolidation = internalAction({
 			});
 		}
 
-		if (!wroteProfile) {
+		if (!(wroteProfile || writeRefused)) {
 			console.warn("[reflectionConsolidation] loop ended without a write", {
 				emotionalProfileId: args.emotionalProfileId,
 			});
