@@ -8,7 +8,6 @@
 version: 2
 requires:
   platform: ios
-executionPrerequisite: Xolace dev build (__DEV__) on a deployment with E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true.
 steps:
   - echo: Any start state. Relaunch, then sign in a brand-new onboarded test account
   - launch: com.xolaceincorg.xolace.dev
@@ -16,7 +15,8 @@ steps:
   - tool: open-url
     args:
       url: xolace://e2e-sign-in?reset=1&onboarded=1
-  - await: { visible: { id: e2e-sign-in-screen } }
+  # A cold dev-client relaunch can take a while to route the link.
+  - await: { visible: { id: e2e-sign-in-screen }, timeout: 30000 }
   - await: { hidden: { id: e2e-sign-in-screen }, timeout: 30000 }
   - await: { visible: { id: today-screen }, timeout: 15000 }
   - await: { visible: { id: arrival-close }, timeout: 15000 }
