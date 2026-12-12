@@ -105,6 +105,39 @@ describe("other people", () => {
 		expect(admitItems([person], source, [])).toEqual([]);
 	});
 
+	it("keeps a person whose quote gives a relation and first name", () => {
+		const quote = "Auntie Ama visits me on Sundays";
+		const person = item({
+			quote,
+			text: "Their auntie is Ama.",
+			type: "person",
+		});
+		expect(admitItems([person], { ...VENT, text: quote }, [])).toEqual([
+			person,
+		]);
+	});
+
+	it("drops a person whose quote puts a surname after a relation", () => {
+		const quote = "Auntie Ama Mensah visits me on Sundays";
+		const person = item({
+			quote,
+			text: "Their auntie is Ama.",
+			type: "person",
+		});
+		expect(admitItems([person], { ...VENT, text: quote }, [])).toEqual([]);
+	});
+
+	it("drops a fact whose surname follows a relation at its start", () => {
+		const text = "Auntie Ama Mensah visits on Sundays.";
+		const fact = item({
+			origin: "inferred",
+			quote: undefined,
+			text,
+			type: "fact",
+		});
+		expect(admitItems([fact], VENT, [])).toEqual([]);
+	});
+
 	it("keeps a fact about a place with a two-word name", () => {
 		const source = { ...VENT, text: "I moved to New York last spring" };
 		const fact = item({
@@ -123,6 +156,8 @@ describe("numbers and addresses", () => {
 		["a card number", "Their card is 4111-1111-1111-1111."],
 		["an account number", "Their account is 12345678."],
 		["an ID number", "Their passport number is 533380006."],
+		["an ID shaped like a date", "Their ID is 123-45-6789."],
+		["an impossible date holding a number", "Their code is 45/67/8901."],
 		["a street address", "They live at 14 Elm Street."],
 		["a postcode", "They live near SW1A 1AA."],
 		["an email address", "Their email is ade@example.com."],
@@ -155,6 +190,9 @@ describe("numbers and addresses", () => {
 
 	it.each([
 		"Their interview is on 12/03/2027.",
+		"Their interview is on 2027-03-12.",
+		"Their birthday is 31.12.1990.",
+		"They moved on 29/02/2024.",
 		"They wake at 06:30.",
 		"They are 34 and started a new job in 2026.",
 	])("keeps dates, times and small numbers: %s", (text) => {
