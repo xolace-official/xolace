@@ -29,6 +29,18 @@ import { useProfileSummary } from "@/lib/profile-summary";
 import { freezeReason, freezeRefusal } from "@/lib/streak-freeze";
 import { useSingleFlight } from "@/lib/use-single-flight";
 
+/** Undefined while still loading, null when hidden, else the value. */
+function gated<T>(
+	loaded: boolean,
+	show: boolean,
+	value: T
+): T | null | undefined {
+	if (!loaded) {
+		return undefined;
+	}
+	return show ? value : null;
+}
+
 export function useYou(): YouHome {
 	const summary = useProfileSummary();
 	const history = useQuery(api.streaks.history.get);
@@ -36,6 +48,7 @@ export function useYou(): YouHome {
 	const avatars = useQuery(api.avatars.listAvatars);
 	const mood = useQuery(api.profile.getMoodDelta);
 	const rank = useQuery(api.profile.getReflectionRank);
+	const guessesToCheck = useQuery(api.memory.remember.waiting);
 	const hidden = useHiddenCards();
 	const followUps = useYouFollowUps();
 	const { status: plus } = usePlusEntitlement();
@@ -77,6 +90,12 @@ export function useYou(): YouHome {
 
 	const daysHidden = hides("calendar");
 	const rankHidden = hides("rank");
+	const rankState = () => {
+		if (rankHidden === undefined || rank === undefined) {
+			return;
+		}
+		return rankHidden || rank === null ? null : rankView(rank);
+	};
 	return {
 		actions: {
 			buyFreeze: () => {
@@ -89,6 +108,7 @@ export function useYou(): YouHome {
 			openBadges: () => router.push("/achievements"),
 			openEarlierWeeks: week.actions.openEarlierWeeks,
 			openPlus: () => openPaywall("profile_row"),
+			openRemember: () => router.push("/remember"),
 			openSettings: () => router.push("/settings"),
 			openSteadiness: () => router.push("/you/steadiness"),
 			pageWeek: week.actions.pageWeek,
@@ -99,7 +119,7 @@ export function useYou(): YouHome {
 			badges: shelf ? badgesRowView(shelf) : undefined,
 			buying: purchase.busy,
 			chips: summary ? chipsView(summary) : [],
-			days: daysHidden === undefined ? undefined : daysHidden ? null : indexed,
+			days: gated(daysHidden !== undefined, !daysHidden, indexed),
 			followUps: followUps.state,
 			freeze: shelf
 				? {
@@ -108,23 +128,18 @@ export function useYou(): YouHome {
 						sparks: shelf.balance,
 					}
 				: undefined,
+			guessesToCheck,
 			hero: summary ? heroView(summary, new Date()) : undefined,
-			intensity:
-				summary === undefined || weekHidden === undefined
-					? undefined
-					: showWeek
-						? week.state
-						: null,
+			intensity: gated(
+				summary !== undefined && weekHidden !== undefined,
+				showWeek,
+				week.state
+			),
 			patterns: summary
 				? patternRows(summary.sessionCount, mood, summary.typicalUsagePattern)
 				: [],
 			plusRow: plus === "free",
-			rank:
-				rankHidden === undefined || rank === undefined
-					? undefined
-					: rankHidden || rank === null
-						? null
-						: rankView(rank),
+			rank: rankState(),
 			steadiness,
 			streak: summary ? streakView(summary) : undefined,
 			week: indexed ? weekDays(indexed) : undefined,

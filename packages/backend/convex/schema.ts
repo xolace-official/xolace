@@ -62,6 +62,7 @@ import {
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./memory/itemValidators";
+import { profileLineValidator } from "./memory/profileValidators";
 import { creditedAnswerValidator } from "./memory/toolOutcomes";
 import {
 	channelErrorKindValidator,
@@ -143,12 +144,17 @@ export default defineSchema({
 	// who it was about after the account is gone. Append-only.
 	//
 	admin_audit_log: defineTable({
-		action: v.union(v.literal("outreach_viewed"), v.literal("letter_viewed")),
+		action: v.union(
+			v.literal("outreach_viewed"),
+			v.literal("letter_viewed"),
+			// The admin memory view (#1085): one user's memory looked at.
+			v.literal("memory_viewed")
+		),
 		adminClerkUserId: v.string(),
 		at: v.number(),
 		// letter_viewed: the review whose letter was read (letters spec §9).
 		letterReviewId: v.optional(v.id("letter_reviews")),
-		// Whose outreach or words were looked at. Absent for a letter whose
+		// Whose outreach, memory or words were looked at. Absent for a letter whose
 		// sender has since deleted their account.
 		targetClerkUserId: v.optional(v.string()),
 	})
@@ -2457,8 +2463,35 @@ export default defineSchema({
 	memory_do_not_record: defineTable({
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
+		// The forget that wrote it (#1080), while it can still be undone:
+		// undoing the forget takes the entry back. Cleared at the purge.
+		forgetId: v.optional(v.id("memory_forgets")),
+		// The forgotten item's sentence, when `text` is their quote of it
+		// (#1080): extraction and episode rebuilds match either.
+		itemText: v.optional(v.string()),
 		text: v.string(),
-	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_forgetId", ["forgetId"]),
+
+	// A forget waiting out its undo window (#1080, ADR 0012): the items it
+	// hides (every version of each chain, marked `forgetId`) and the
+	// sessions whose episodes it rebuilds. Undo deletes it and shows them
+	// again; at `purgeAt` its workflow (memory/forget.ts) hard-purges them
+	// and deletes it. Personal data: drained with memory items.
+	memory_forgets: defineTable({
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		itemIds: v.array(v.id("memory_items")),
+		purgeAt: v.number(),
+		sessionIds: v.array(v.id("sessions")),
+		// What the user forgot, as the screen showed it.
+		text: v.string(),
+		workflowId: v.optional(vWorkflowId),
+	}).index("by_emotionalProfileId_and_purgeAt", [
+		"emotionalProfileId",
+		"purgeAt",
+	]),
 
 	// Sessions memory items were extracted from (#1078): once per session,
 	// and for a Talk, how far (`throughSeq`, its last `talk_turns.seq`), so a
@@ -2495,6 +2528,8 @@ export default defineSchema({
 		emotionalProfileId: v.id("emotional_profiles"),
 		// Out of every reader from then; upcoming events set it (#1084).
 		expiresAt: v.optional(v.number()),
+		// Forgotten (#1080): out of every reader until undone or purged.
+		forgetId: v.optional(v.id("memory_forgets")),
 		// 0 to 1: how much it matters to who they are.
 		importance: v.number(),
 		lastSeenAt: v.number(),
@@ -2548,6 +2583,40 @@ export default defineSchema({
 		.index("by_cardId", ["cardId"])
 		.index("by_sessionId", ["sessionId"])
 		.index("by_itemId", ["itemId"]),
+
+	// Users whose memory profile waits to be rebuilt (#1083): a row is queued
+	// when memory items change, and a cron claims the queue, so a user's
+	// changes close together make one build off the critical path.
+	memory_profile_queue: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		queuedAt: v.number(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_queuedAt", ["queuedAt"]),
+
+	// The memory profile built from memory items (#1083, spec #1073): one row
+	// per user, read only through the memory gate (`openMemory`). Each line
+	// cites the memory items it rests on and is shown only while all of them
+	// are in reach; a purge drops the lines citing what it deleted. Replaces
+	// `semantic_profiles` for readers once a user has one; that table stays
+	// readable meanwhile (store-gap). Written by memory/profile.ts; deleted by
+	// turning memory off, the data wipe and account deletion.
+	memory_profiles: defineTable({
+		// How to talk to them: the tone loop's calibration, carried over from
+		// the semantic profile. Statistical, never their words.
+		calibration: v.optional(v.string()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		lines: v.array(profileLineValidator),
+		// When the build that wrote these lines read the items: an older
+		// build saving later is refused.
+		readAt: v.optional(v.number()),
+		// When the lines were last written.
+		updatedAt: v.number(),
+		// Bumped by every build.
+		version: v.number(),
+		// "{writer}-v{N}-{model}", as semantic_profiles.writerVersion.
+		writerVersion: v.string(),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
 
 	// What a user chose on a monthly event's prompt (redesign "Coming back",
 	// B2). No row = still waiting. One row per (profile, event), written once:
@@ -4131,6 +4200,21 @@ export default defineSchema({
 			"emotionalProfileId",
 			"kindlingSettingUpAt",
 		]),
+
+	// Emotional signatures as insights (#1083): how a user's feelings tend to
+	// behave, written by the consolidation pass for Xolace Plus only, each
+	// citing the sessions it rests on (two at least). A reader sees one only
+	// while every cited session is still in reach; it goes with any of them
+	// (lib/sessionCascade.ts), with memory off, the data wipe and account
+	// deletion. Read only through the memory gate.
+	signature_insights: defineTable({
+		citedSessionIds: v.array(v.id("sessions")),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The consolidation run that wrote it; a run's end clears older runs'.
+		runAt: v.number(),
+		text: v.string(),
+		writtenAt: v.number(),
+	}).index("by_emotionalProfileId_and_runAt", ["emotionalProfileId", "runAt"]),
 
 	// What a profile spent sparks on (#698), one row per purchase. Written only
 	// through convex/achievements/sparks.ts, in the transaction that lowers

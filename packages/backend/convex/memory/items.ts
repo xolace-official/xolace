@@ -32,6 +32,7 @@ import {
 	isCorrectable,
 } from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
+import { DO_NOT_RECORD_HINT, doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
 import {
 	memoryAccess,
@@ -40,7 +41,12 @@ import {
 	memoryUnchanged,
 	rememberedItems,
 } from "./gate";
-import { admitItems, type ProposedItem, plainWords } from "./itemPolicy";
+import {
+	admitItems,
+	onDoNotRecord,
+	type ProposedItem,
+	plainWords,
+} from "./itemPolicy";
 import {
 	memoryItemOriginValidator,
 	memoryItemStatusValidator,
@@ -48,6 +54,7 @@ import {
 	memoryItemTypeValidator,
 } from "./itemValidators";
 import { memoryPool } from "./pools";
+import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { itemLaneEntry } from "./tools";
 
 // =============================================================
@@ -89,9 +96,6 @@ const MAX_SESSION_CHARS = 6000;
 
 /** Known items shown to the model, newest first. */
 const KNOWN_ITEMS = 60;
-
-/** Do-not-record entries shown to the model and checked by the policy. */
-const DO_NOT_RECORD_LIMIT = 200;
 
 /**
  * How many latest items a repeat is looked for among: the items shown to the
@@ -402,23 +406,28 @@ export const extractionInput = internalQuery({
 			)
 			.order("desc")
 			.take(KNOWN_ITEMS);
-		const doNotRecord = await ctx.db
-			.query("memory_do_not_record")
-			.withIndex("by_emotionalProfileId", (q) =>
-				q.eq("emotionalProfileId", profileId)
-			)
-			.take(DO_NOT_RECORD_LIMIT);
+		const doNotRecord = await doNotRecordOf(ctx, profileId);
 		return {
-			doNotRecord: doNotRecord.map((d) => d.text),
+			// Every entry, for the code check: a forgotten item's sentence is
+			// matched too (#1080).
+			doNotRecord: doNotRecord.flatMap(wordsToBlock),
+			// The newest few, for the model: a hint, never the check (#1081).
+			doNotRecordHint: doNotRecord
+				.slice(-DO_NOT_RECORD_HINT)
+				.reverse()
+				.flatMap(wordsToBlock),
 			generation: setting.generation,
-			known: known.map((k) => ({
-				id: k._id,
-				importance: k.importance,
-				origin: k.origin,
-				status: k.status,
-				text: k.text,
-				type: k.type,
-			})),
+			// A forgotten item is never shown to the model again (#1080).
+			known: known
+				.filter((k) => k.forgetId === undefined)
+				.map((k) => ({
+					id: k._id,
+					importance: k.importance,
+					origin: k.origin,
+					status: k.status,
+					text: k.text,
+					type: k.type,
+				})),
 			sessions,
 		};
 	},
@@ -426,6 +435,7 @@ export const extractionInput = internalQuery({
 		v.null(),
 		v.object({
 			doNotRecord: v.array(v.string()),
+			doNotRecordHint: v.array(v.string()),
 			generation: v.number(),
 			known: v.array(knownItemValidator),
 			sessions: v.array(extractionSessionValidator),
@@ -464,6 +474,7 @@ export const extractForUser = internalAction({
 		if (sessions.length > 0) {
 			proposed = await propose(ctx, profileId, {
 				doNotRecord: input.doNotRecord,
+				doNotRecordHint: input.doNotRecordHint,
 				known: input.known,
 				sessions,
 			});
@@ -536,13 +547,16 @@ async function propose(
 			talk?: boolean;
 		})[];
 		known: Infer<typeof knownItemValidator>[];
+		/** Every entry: what the code check refuses by. */
 		doNotRecord: string[];
+		/** The newest entries only: a hint for the model, never the check. */
+		doNotRecordHint: string[];
 	}
 ): Promise<Proposal> {
 	const refs = input.known.map((_, i) => `i${i + 1}`);
 	const idOf = new Map(refs.map((ref, i) => [ref, input.known[i]?.id]));
 	const prompt = buildExtractionPrompt({
-		doNotRecord: input.doNotRecord,
+		doNotRecord: input.doNotRecordHint,
 		known: input.known.map((k, i) => ({ ...k, ref: refs[i] ?? "" })),
 		sessions: input.sessions,
 	});
@@ -625,6 +639,21 @@ async function propose(
 
 /** The same sentence, however it was cased or punctuated. */
 const sameWords = (a: string, b: string) => plainWords(a) === plainWords(b);
+
+/**
+ * The do-not-record list as it is now, as words to refuse by: read in the
+ * save itself, since a forget can land while the model reads (#1081). Not
+ * read when there is nothing to save.
+ */
+async function blockedNow(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	toSave: unknown[]
+): Promise<string[]> {
+	return toSave.length > 0
+		? (await doNotRecordOf(ctx, profileId)).flatMap(wordsToBlock)
+		: [];
+}
 
 /**
  * Keep what extraction admitted, if memory is still as it was read: a new
@@ -726,9 +755,14 @@ export const saveItems = internalMutation({
 			label?: string;
 			text: string;
 		}[] = [];
+		// What they forgot while the model read is refused here too (#1081).
+		const blocked = await blockedNow(ctx, profileId, [
+			...items,
+			...(corrections ?? []),
+		]);
 		// A correction first: what they said is wrong goes before what is new.
 		for (const { sessionId, ...correction } of (corrections ?? []).filter(
-			(c) => !stale.has(c.sessionId)
+			(c) => !(stale.has(c.sessionId) || onDoNotRecord(c, blocked))
 		)) {
 			const corrected = await correctItems(
 				ctx,
@@ -739,13 +773,19 @@ export const saveItems = internalMutation({
 			);
 			toEmbed.push(...corrected.toEmbed);
 		}
-		for (const { item, sessionId } of items.filter(
-			(i) => !stale.has(i.sessionId)
-		)) {
+		const fresh = items.filter(
+			(i) => !(stale.has(i.sessionId) || onDoNotRecord(i.item, blocked))
+		);
+		for (const { item, sessionId } of fresh) {
 			const kept = await keepItem(ctx, profileId, sessionId, item, now);
 			if (kept) {
 				toEmbed.push(kept);
 			}
+		}
+		// A new item, a version or a second sighting: the memory profile may
+		// change (#1083).
+		if (fresh.length > 0 || toEmbed.length > 0) {
+			await queueProfileBuild(ctx, profileId);
 		}
 		return toEmbed;
 	},
@@ -766,7 +806,11 @@ async function latestItem(
 	id: Id<"memory_items"> | undefined
 ): Promise<Doc<"memory_items"> | null> {
 	const item = id ? await ctx.db.get("memory_items", id) : null;
-	return item && item.latest && item.emotionalProfileId === profileId
+	return item &&
+		item.latest &&
+		item.emotionalProfileId === profileId &&
+		// Forgotten (#1080): never sighted, changed or corrected again.
+		item.forgetId === undefined
 		? item
 		: null;
 }
@@ -979,16 +1023,12 @@ export const correctionInput = internalQuery({
 		if (items.length === 0) {
 			return null;
 		}
-		const doNotRecord = await ctx.db
-			.query("memory_do_not_record")
-			.withIndex("by_emotionalProfileId", (q) =>
-				q.eq("emotionalProfileId", profileId)
-			)
-			.take(DO_NOT_RECORD_LIMIT);
+		const doNotRecord = await doNotRecordOf(ctx, profileId);
 		// The read is tiered: Plus's words always, a free user's on a cue.
 		const profile = await ctx.db.get("emotional_profiles", profileId);
 		return {
-			doNotRecord: doNotRecord.map((d) => d.text),
+			// A forgotten item's sentence is matched too, as in extraction.
+			doNotRecord: doNotRecord.flatMap(wordsToBlock),
 			generation: access.generation,
 			items: items.map((i) => ({
 				id: i.id,
@@ -1051,11 +1091,13 @@ export const applyCorrections = internalMutation({
 		) {
 			return [];
 		}
+		// What they forgot while the model read is refused here too (#1081).
+		const blocked = await blockedNow(ctx, profileId, corrections);
 		const { changed, toEmbed } = await correctItems(
 			ctx,
 			profileId,
 			sessionId,
-			corrections,
+			corrections.filter((c) => !onDoNotRecord(c, blocked)),
 			Date.now()
 		);
 		if (toEmbed.length > 0) {
@@ -1065,6 +1107,9 @@ export const applyCorrections = internalMutation({
 				profileId,
 			});
 		}
+		if (changed.length > 0) {
+			await queueProfileBuild(ctx, profileId);
+		}
 		return changed;
 	},
 	returns: v.array(
@@ -1072,19 +1117,23 @@ export const applyCorrections = internalMutation({
 	),
 });
 
-/** The corrections a session holds, each naming the item it changes. */
-type ItemCorrection = { id: Id<"memory_items">; quote: string; text: string };
+/**
+ * A correction, naming the item it changes: from a session, with the quote
+ * it rests on, or from the What Xolace remembers screen, without (#1080).
+ */
+type ItemCorrection = { id: Id<"memory_items">; quote?: string; text: string };
 
 /**
  * Keep corrections as new versions of the items they name (#1082): stated
  * and confirmed, in their words, the old version out of every reader and the
- * item lane. Skips an item no longer latest, declined, or already saying it.
- * Returns what changed and what to embed. The caller checked the generation.
+ * item lane. Skips an item no longer latest, declined, forgotten, or already
+ * saying it. Returns what changed and what to embed. The caller checked the
+ * generation. Without a session the new version rests on the user (#1080).
  */
 async function correctItems(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">,
+	sessionId: Id<"sessions"> | undefined,
 	corrections: ItemCorrection[],
 	now: number
 ): Promise<{
@@ -1117,7 +1166,7 @@ async function correctItems(
 			quote: correction.quote,
 			sessionId,
 			sightings: 1,
-			source: { kind: "session" },
+			source: sessionId ? { kind: "session" } : { kind: "user" },
 			status: "confirmed",
 			text: correction.text,
 			type: previous.type,
@@ -1137,6 +1186,38 @@ async function correctItems(
 		});
 	}
 	return { changed, toEmbed };
+}
+
+/**
+ * Keep a correction the user made on the What Xolace remembers screen
+ * (#1080): the same new version a correction by talking makes, resting on
+ * them rather than a session. The caller checked the item is in reach and
+ * the words are ones memory may keep. Returns whether anything changed.
+ */
+export async function correctOnScreen(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	generation: number,
+	correction: { id: Id<"memory_items">; text: string }
+): Promise<boolean> {
+	const { changed, toEmbed } = await correctItems(
+		ctx,
+		profileId,
+		undefined,
+		[correction],
+		Date.now()
+	);
+	if (toEmbed.length > 0) {
+		await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+			generation,
+			items: toEmbed,
+			profileId,
+		});
+	}
+	if (changed.length > 0) {
+		await queueProfileBuild(ctx, profileId);
+	}
+	return changed.length > 0;
 }
 
 /** Put items in the item lane: a correction's new version, a restored one. */
@@ -1250,6 +1331,12 @@ async function deleteSessionItems(
 		profileId,
 		items.map((i) => i._id)
 	);
+	// No memory profile line outlives its evidence (#1083).
+	await dropLinesCiting(
+		ctx,
+		profileId,
+		items.map((i) => i._id)
+	);
 	const lostNewest: Id<"memory_items">[] = [];
 	for (const item of items) {
 		await ctx.db.delete("memory_items", item._id);
@@ -1293,7 +1380,8 @@ async function restoreNewest(
 		}
 		const newest = versions.reduce((a, b) => (b.version > a.version ? b : a));
 		await ctx.db.patch("memory_items", newest._id, { latest: true });
-		if (newest.status !== "declined") {
+		// A forgotten chain stays out of the lane until it is undone (#1080).
+		if (newest.status !== "declined" && newest.forgetId === undefined) {
 			// As extraction put it there: a tool under its label, with when to use it.
 			toEmbed.push({ id: newest._id, ...itemLaneEntry(newest) });
 		}
@@ -1314,7 +1402,7 @@ async function restoreNewest(
  * `since`, also a wipe started after that time, even one already finished:
  * what was read before it is gone (the cost ledger's signals).
  */
-async function beingErased(
+export async function beingErased(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	since?: number
@@ -1383,7 +1471,18 @@ export async function drainMemoryItemsPage(
 		}
 		full ||= rows.length === PURGE_PAGE;
 	}
-	return full;
+	// Forgets waiting out their undo window (#1080): their items went above,
+	// and a workflow left running finds nothing to purge.
+	const forgets = await ctx.db
+		.query("memory_forgets")
+		.withIndex("by_emotionalProfileId_and_purgeAt", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.take(PURGE_PAGE);
+	for (const forget of forgets) {
+		await ctx.db.delete("memory_forgets", forget._id);
+	}
+	return full || forgets.length === PURGE_PAGE;
 }
 
 /**

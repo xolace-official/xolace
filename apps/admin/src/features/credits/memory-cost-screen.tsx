@@ -46,6 +46,7 @@ const FEATURE_LABEL: Record<MemoryCostRow["feature"], string> = {
 	memory_corrections: "Corrections",
 	memory_items: "Memory items",
 	memory_profile: "Memory profile",
+	memory_profile_lines: "Memory profile lines",
 	recall: "Recall",
 };
 

@@ -8,6 +8,8 @@ export type Privacy = {
 	state: {
 		loading: boolean;
 		memory: boolean;
+		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
+		guessesToCheck: number | undefined;
 		share: boolean;
 		receiveLetters: boolean | null;
 		retention: Retention;
@@ -18,6 +20,7 @@ export type Privacy = {
 	};
 	actions: {
 		setMemory: (on: boolean) => void;
+		openRemember: () => void;
 		setShare: (on: boolean) => void;
 		setReceiveLetters: (on: boolean) => void;
 		pickRetention: (retention: Retention) => void;

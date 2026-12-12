@@ -101,7 +101,9 @@ _Avoid_: episodic memory (for one entry), memcell
 **memory item**:
 One sentence Xolace keeps about a user: a fact, a preference, an upcoming event, a
 person in their life or a tool that helps them. Each records where it came from and
-whether the user said it or Xolace inferred it.
+whether the user said it or Xolace inferred it. The user sees every item on What
+Xolace remembers, told or a guess; a guess they confirm becomes theirs, one they decline
+goes.
 _Avoid_: fact, atomic fact, a memory (for one item)
 
 **correction**:
@@ -149,6 +151,12 @@ The user's setting that lets Xolace keep their words between sessions. Off, Xola
 keeps how sessions felt, but no words, memory items or memory profile. Turning it off
 purges what was kept; turning it back on starts fresh.
 
+**emotional signature**:
+An insight on how a user's feelings tend to move, such as what tends to come before
+relief, citing the sessions it rests on. Xolace Plus only; it rides with the memory
+profile and goes when a session it cites goes.
+_Avoid_: signature (alone), emotional pattern
+
 **memory gate**:
 The one way any part of Xolace reads a user's memory. It applies personal memory and
 the crisis rules for every reader: a crisis session's words never come back.
@@ -157,11 +165,15 @@ _Avoid_: memory service, memory layer
 **forget**:
 A user asking Xolace to stop remembering something: one memory item, or everything about
 a topic. The session it came from stays the user's. Not deleting a session, which
-removes the session itself.
+removes the session itself. A forgotten item leaves every reader at once; the user can
+undo it for 7 days, then nothing of it remains and its sessions' episodes are rebuilt
+without it.
 
 **do-not-record list**:
 What a user has asked Xolace to forget, in their own words, kept so Xolace never learns
-it again. The user can see and clear it.
+it again. Forgetting an item adds it, with the item's own words; forgetting a topic adds
+the topic as they said it too. The user can see and clear it, and Xolace may learn a
+cleared entry again.
 
 ### Follow-ups and outreach
 

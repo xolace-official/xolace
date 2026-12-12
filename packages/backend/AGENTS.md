@@ -133,6 +133,52 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   Purging the session that holds a chain's newest version gives the version before it
   back. Every memory save rechecks erasure: a wipe since the read (`readAt`) or a session
   gone since keeps nothing.
+- Forget (`memory/forget.ts`, #1080): `forgetItems` marks every version of each item with
+  a `memory_forgets` row's id, and the gate (`itemInReach`) refuses a marked item, so it
+  leaves every reader at once; `undoForget` clears the mark within `UNDO_WINDOW_MS`
+  (7 days). Each item adds a do-not-record entry carrying its `itemText` and `forgetId`,
+  which extraction treats as a never-again and `episodicMemory` uses to cut its sentences
+  (`memory/forgetPolicy.ts`). Every reader that blocks by the list reads all of it through
+  `doNotRecordOf` (`memory/doNotRecord.ts`), never a capped slice. A workflow rebuilds the
+  item's sessions' episodes, sleeps the window, then `purgeForgotten` deletes the rows and rebuilds them again.
+  A repeat sighting keeps an item's first `sessionId`, so every forget (and a topic with no
+  items) also runs `scanMentions` on the memory pool: it reads the user's sessions 50 a
+  page and adds each one whose words hold a forgotten entry (`mentionsForgotten`, the rule
+  every rebuild applies; never a crisis session) to the forget's `sessionIds`, so the
+  at-once rebuild, undo and the purge's rebuild cover it too. What Xolace
+  remembers reads and acts through `memory/remember.ts`; a correction from the screen
+  (`correctOnScreen`) is a new version with source `user`. Confirm, decline, forget and
+  undo queue a profile build; the purge drops the profile lines citing what it deletes.
+- Forget a topic (`memory/topicPolicy.ts`, #1081): `previewTopic` lists the items a topic
+  covers through the gate, by words (an item mentioning all of the topic's words, the
+  rule `admitItems` and `withoutForgotten` block by), so it costs no model or embedding
+  call. `forgetTopic` takes the preview's exact ids, checks each through the gate again
+  and never searches again: one `forgetItems` call, plus `recordTopic`'s do-not-record
+  entry in their words (its `forgetId`, so undo takes it back). `doNotRecord` lists the
+  entries and `clearDoNotRecord` deletes one, so extraction and episode rebuilds may
+  learn it again.
+- Memory profile (`memory/profile.ts`, #1083): built from memory items. A change to a
+  user's items queues them (`queueProfileBuild` in `memory/profileStore.ts`); the
+  `build memory profiles` cron claims the queue and builds each on the `memoryWork` pool
+  with one `memory_profile_lines` call. Each line cites its items, and the gate shows it
+  only while every one passes `itemInReach` and `mayCite` (an inference needs a second
+  sighting and is marked a guess). Code holds sections to size and the whole to
+  `PROFILE_TOKEN_CAP` (about 800 tokens). Deleting items calls `dropLinesCiting` in the
+  same transaction; memory off, the wipe and account deletion call `drainMemoryProfile`.
+  The gate ages lines on every read as the build does (`lineCurrent`), and a build that
+  read before the row's writer (`readAt`) saves nothing. Until a user has a row,
+  `openMemory` falls back to the semantic profile, capped and without its uncited
+  emotional signatures, but never once they have a forget or a do-not-record entry
+  (`fallbackCut`); their next build then writes a row, even an empty one. Emotional
+  signatures are Plus insights (`memory/signatures.ts`) the consolidation pass writes
+  with `write_signature`; readers and the admin view skip one that says all of a
+  do-not-record entry's words, until undo takes the entry back. Calibration still comes from the tone loop and is copied onto
+  the row.
+- Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
+  reader and `adminMemory`, the one named exception to what a reader holds. It shows
+  every version and declined items (`itemKept`), each marked whether readers hold it
+  (`itemInReach`), never what memory doesn't keep. `adminMemory` refuses any other
+  reader; every look writes a `memory_viewed` audit row.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

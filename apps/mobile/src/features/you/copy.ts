@@ -16,6 +16,17 @@ const MONTHS = [
 const plural = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`;
 
+/** A day's average intensity (1-10) in words. */
+function intensityLevel(v: number): string {
+	if (v >= 7.5) {
+		return "high";
+	}
+	if (v >= 5) {
+		return "moderate";
+	}
+	return v >= 2.5 ? "mild" : "minimal";
+}
+
 export const COPY = {
 	avatar: {
 		button: (name: string | undefined) =>
@@ -120,6 +131,12 @@ export const COPY = {
 		plusLabel: "Xolace+. The days add up. See what that gets you.",
 		plusSub: "See what that gets you.",
 		plusTitle: "Xolace+. The days add up.",
+		remember: {
+			sub: "See, correct or forget what I keep",
+			title: "What Xolace remembers",
+			waiting: (n: number) =>
+				n === 1 ? "1 guess to check" : `${n} guesses to check`,
+		},
 		rhythm: (day: string, period: string) =>
 			`You arrive most on ${day} ${period}.`,
 	},
@@ -309,8 +326,7 @@ export const COPY = {
 		infoLabel: (label: string) => `About ${label.replace(/^This/, "this")}`,
 		infoPlus:
 			"Each bar is how heavy your moments felt that day; averaged from the intensity (1-10) of what you brought. Use the arrows above to browse earlier weeks.",
-		level: (v: number) =>
-			`${v >= 7.5 ? "high" : v >= 5 ? "moderate" : v >= 2.5 ? "mild" : "minimal"} intensity`,
+		level: (v: number) => `${intensityLevel(v)} intensity`,
 		moments: (n: number) => plural(n, "moment", "moments"),
 		next: "Next week",
 		none: "no moments",

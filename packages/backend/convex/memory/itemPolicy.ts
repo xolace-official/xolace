@@ -67,9 +67,6 @@ export function admitItems(
 		return [];
 	}
 	const said = normalized(source.text);
-	const forgotten = doNotRecord
-		.map((entry) => wordsOf(entry))
-		.filter((words) => words.size > 0);
 	return proposed.flatMap((p) => {
 		const item = withEvidence(p, said);
 		if (source.peopleOnly && item.type !== "person") {
@@ -84,7 +81,7 @@ export function admitItems(
 			writing.some((w) => holdsNumber(w) || holdsAddress(w)) ||
 			namesSomeoneInFull(item) ||
 			(item.origin === "inferred" && isHealthSpecific(item.text)) ||
-			forgotten.some((words) => mentionsAll(writing, words));
+			onDoNotRecord(item, doNotRecord);
 		if (refused) {
 			return [];
 		}
@@ -93,8 +90,26 @@ export function admitItems(
 	});
 }
 
+/**
+ * Whether an item's words are on the do-not-record list: it mentions all the
+ * words of some entry. The save checks this again against the list as it is
+ * then, since a forget can land while the model reads (#1081).
+ */
+export function onDoNotRecord(
+	item: Pick<ProposedItem, "quote" | "text" | "tool">,
+	doNotRecord: string[]
+): boolean {
+	const writing = writingOf(item);
+	return doNotRecord.some((entry) => {
+		const words = wordsOf(entry);
+		return words.size > 0 && mentionsAll(writing, words);
+	});
+}
+
 /** Everything an item would keep in words: its sentence, quote and tool. */
-const writingOf = (item: ProposedItem): string[] => [
+export const writingOf = (
+	item: Pick<ProposedItem, "quote" | "text" | "tool">
+): string[] => [
 	item.text,
 	item.quote ?? "",
 	...(item.tool
@@ -253,11 +268,14 @@ const isHealthSpecific = (text: string) => HEALTH.test(text);
 
 // --- The do-not-record list ---
 
+/** Lower-cased word tokens, in order. */
+export const tokensOf = (text: string): string[] =>
+	text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) ?? [];
+
 /** The words that say what a text is about, singular, lower-cased. */
-function wordsOf(text: string): Set<string> {
-	const words = text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu);
+export function wordsOf(text: string): Set<string> {
 	return new Set(
-		(words ?? [])
+		tokensOf(text)
 			.map((w) => w.replace(/['’]s$/u, ""))
 			.filter((w) => w.length >= 2 && !isStopWord(w))
 			.map(singular)
@@ -271,7 +289,7 @@ const singular = (word: string) =>
 		: word;
 
 /** Whether the item mentions every word of a do-not-record entry. */
-function mentionsAll(writing: string[], entry: Set<string>): boolean {
+export function mentionsAll(writing: string[], entry: Set<string>): boolean {
 	const held = wordsOf(writing.join(" "));
 	return [...entry].every((w) => held.has(w));
 }

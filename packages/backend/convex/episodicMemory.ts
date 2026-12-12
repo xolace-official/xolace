@@ -16,7 +16,9 @@ import {
 	REPLY_IMPORTANCE,
 } from "./episodicImportance";
 import { recordEmbedding } from "./memory/costLedger";
+import { doNotRecordOf } from "./memory/doNotRecord";
 import { REPLY_KEY_PREFIX } from "./memory/episodes";
+import { withoutForgotten } from "./memory/forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./memory/gate";
 import {
 	EPISODIC_STATUS,
@@ -57,6 +59,9 @@ interface EpisodicSource {
 	distilledText: string | null;
 	emotionalProfileId: Id<"emotional_profiles">;
 	granularLabel: string | null;
+	// It held their words or a mirror before anything forgotten was taken
+	// out (#1080): a session forgotten whole is still rebuilt, as metadata.
+	hadWords: boolean;
 	// Learned salience weight (Loop #3), mirrored into the RAG vector's
 	// native importance so re-ingestion preserves it instead of resetting to 1.
 	importance: number;
@@ -125,6 +130,22 @@ export const getSessionForEpisodic = internalQuery({
 			isCrisisSession(session) ||
 			session.createdAt < (preferences?.personalMemoryResumedAt ?? 0);
 
+		// What they asked Xolace to forget (#1080, ADR 0012) stays out of
+		// every build of the episode, whenever it runs.
+		const forgotten = (
+			await doNotRecordOf(ctx, session.emotionalProfileId)
+		).map((d) => ({ itemText: d.itemText, text: d.text }));
+		const without = (text: string | undefined) =>
+			text === undefined ? null : withoutForgotten(text, forgotten);
+		const rawInput = without(session.rawInput);
+		// A word of theirs that was only in what they asked to forget goes too.
+		const keptWords = (rawInput ?? "").toLowerCase();
+		const said = (session.rawInput ?? "").toLowerCase();
+		const languageTags = metadata.userLanguageTags.filter((tag) => {
+			const word = tag.toLowerCase();
+			return keptWords.includes(word) || !said.includes(word);
+		});
+
 		const metadataLine = [
 			`emotion: ${metadata.primaryEmotion}`,
 			metadata.granularLabel ? `granular: ${metadata.granularLabel}` : null,
@@ -132,8 +153,8 @@ export const getSessionForEpisodic = internalQuery({
 			metadata.thematicTags.length > 0
 				? `themes: ${metadata.thematicTags.join(", ")}`
 				: null,
-			!metadataOnly && metadata.userLanguageTags.length > 0
-				? `their words: ${metadata.userLanguageTags.join(", ")}`
+			!metadataOnly && languageTags.length > 0
+				? `their words: ${languageTags.join(", ")}`
 				: null,
 			metadata.temporalContext ? `temporal: ${metadata.temporalContext}` : null,
 		]
@@ -141,16 +162,17 @@ export const getSessionForEpisodic = internalQuery({
 			.join(" | ");
 
 		return {
-			distilledText: session.distilledText ?? null,
+			distilledText: without(session.distilledText),
 			emotionalProfileId: session.emotionalProfileId,
 			granularLabel: metadata.granularLabel ?? null,
+			hadWords: !!(session.rawInput || session.mirrorText),
 			importance: metadata.episodicImportance ?? DEFAULT_IMPORTANCE,
 			memoryGeneration: preferences?.personalMemoryGeneration ?? 0,
 			metadataLine,
 			metadataOnly,
-			mirrorText: session.mirrorText ?? null,
+			mirrorText: without(session.mirrorText),
 			primaryEmotion: metadata.primaryEmotion,
-			rawInput: session.rawInput ?? null,
+			rawInput,
 		};
 	},
 });
@@ -254,7 +276,7 @@ async function embedEpisode(
 			// This purge covers the burned/unclassified cases.
 			return true;
 		}
-		if (!(source.metadataOnly || source.rawInput || source.mirrorText)) {
+		if (!(source.metadataOnly || source.hadWords)) {
 			return true;
 		}
 		if (replacePrior) {

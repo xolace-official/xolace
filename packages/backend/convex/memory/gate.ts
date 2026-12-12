@@ -1,4 +1,5 @@
 import { hybridRank } from "@convex-dev/rag";
+import type { PaginationOptions, PaginationResult } from "convex/server";
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -9,10 +10,12 @@ import {
 } from "../_generated/server";
 import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
+import { hasPremium } from "../lib/premium";
 import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
 import type { MemoryCostFeature } from "./costPrices";
+import { doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import {
 	type EpisodicSearch,
 	type FusedEpisode,
@@ -26,8 +29,20 @@ import {
 	searchItems,
 	searchTools,
 } from "./episodes";
-import { isTold } from "./itemPolicy";
+import { type ForgottenEntry, withoutForgotten } from "./forgetPolicy";
+import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
+import {
+	BLOCK_GAP_TOKENS,
+	estimateTokens,
+	fitText,
+	mayCite,
+	PROFILE_TOKEN_CAP,
+	renderMemoryProfile,
+	type ShownLine,
+} from "./profileRender";
+import { memoryProfileRow, signatureRows } from "./profileStore";
+import { lineCurrent } from "./profileValidators";
 import {
 	calibratedScore,
 	contentTerms,
@@ -61,7 +76,9 @@ import {
 //   holds, with `isCrisisSession` and the same setting;
 // - purge the closure: `memory/purge.ts`;
 // - correct, confirm and forget: later tickets (memory items, the
-//   do-not-record list), behind `MemoryAccess`.
+//   do-not-record list), behind `MemoryAccess`;
+// - the admin memory view: `adminMemory`, the admin reader alone (#1085),
+//   the one named exception to what a reader holds.
 // Nothing outside `memory/` searches a personal namespace or reads the memory
 // profile: `memory/boundary.test.ts` holds that line.
 // =============================================================
@@ -78,7 +95,12 @@ export const memoryReaderValidator = v.union(
 	v.literal("notification"),
 	v.literal("kindling"),
 	v.literal("memoryProfileWriter"),
-	v.literal("insights")
+	v.literal("insights"),
+	// The What Xolace remembers screen (#1080): the user reading their own.
+	v.literal("rememberScreen"),
+	// The admin memory view (#1085): staff debugging one user's recall,
+	// audited, through `adminMemory` alone.
+	v.literal("admin")
 );
 export type MemoryReader = Infer<typeof memoryReaderValidator>;
 
@@ -207,7 +229,34 @@ export async function openMemory(
 	if (!access.personalMemory) {
 		return { access, profile: null, profileVersion: null };
 	}
-	const row = await ctx.db.get("emotional_profiles", profileId);
+	const corrected = await correctedFacts(ctx, access);
+	// What they set right comes first; the profile fills the rest of the cap,
+	// and the whole is held to it whatever they set right.
+	const block = withCorrected(null, corrected);
+	const budget =
+		PROFILE_TOKEN_CAP - (block ? estimateTokens(block) + BLOCK_GAP_TOKENS : 0);
+	const capped = (text: string | null) => {
+		const whole = withCorrected(text, corrected);
+		return whole && fitText(whole, PROFILE_TOKEN_CAP);
+	};
+	// The memory profile built from memory items (#1083), once they have one.
+	const built = await builtProfile(ctx, access, budget);
+	if (built) {
+		return {
+			access,
+			corrected,
+			profile: capped(built.text),
+			// Attribution names a semantic profile version (emotional_metadata);
+			// the memory profile has no version a mirror can be traced to.
+			profileVersion: null,
+		};
+	}
+	// Until then the semantic profile, held to the same cap (store-gap), but
+	// never once they have forgotten anything: it cites nothing, so nothing
+	// can be taken out of it.
+	const row = (await fallbackCut(ctx, profileId))
+		? null
+		: await ctx.db.get("emotional_profiles", profileId);
 	const current = row?.currentSemanticProfileId
 		? await ctx.db.get("semantic_profiles", row.currentSemanticProfileId)
 		: null;
@@ -215,13 +264,200 @@ export async function openMemory(
 	// what the purge took out: turning memory off drops the pointer, so only a
 	// revert could reach one, and the gate still refuses it.
 	const doc = current && current.createdAt >= access.since ? current : null;
-	const corrected = await correctedFacts(ctx, access);
+	// Their signature insights (Xolace Plus) show beside it, the profile
+	// fitted to what they leave of the cap.
+	const signatures = renderMemoryProfile(
+		{ lines: [], signatures: await signaturesInReach(ctx, access) },
+		budget
+	);
+	// Its emotional signatures cite no session and reach free users too:
+	// they show only as signature insights now.
+	const legacy = doc
+		? renderSemanticProfile({ ...doc, emotionalSignatures: undefined })
+		: null;
+	const fitted =
+		legacy &&
+		fitText(
+			legacy,
+			budget - (signatures ? estimateTokens(signatures) + BLOCK_GAP_TOKENS : 0)
+		);
+	const text = [fitted, signatures].filter(Boolean).join("\n\n") || null;
 	return {
 		access,
 		corrected,
-		profile: withCorrected(doc ? renderSemanticProfile(doc) : null, corrected),
+		profile: capped(text),
 		profileVersion: doc?.version ?? null,
 	};
+}
+
+/**
+ * The memory profile built from memory items, as this reader may see it
+ * (#1083), or null while they have none (once they have one, it is all they
+ * get, even when nothing in it is in reach: a forgotten item never brings
+ * the semantic profile back): each line only while every item it
+ * cites is in reach and may be cited (`mayCite`), how to talk to them, and
+ * for Xolace Plus the insights on how their feelings move. Within `budget`.
+ */
+async function builtProfile(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	budget: number
+): Promise<{ text: string | null } | null> {
+	const row = await memoryProfileRow(ctx, access.profileId);
+	if (!row) {
+		return null;
+	}
+	const now = Date.now();
+	const evidence = new Map<Id<"memory_items">, Doc<"memory_items"> | null>();
+	const cited = async (id: Id<"memory_items">) => {
+		if (!evidence.has(id)) {
+			const item = await ctx.db.get("memory_items", id);
+			evidence.set(
+				id,
+				item && (await citable(ctx, access, item, now)) ? item : null
+			);
+		}
+		return evidence.get(id) ?? null;
+	};
+	const lines: ShownLine[] = [];
+	for (const line of row.lines) {
+		const items = [];
+		for (const id of line.itemIds) {
+			items.push(await cited(id));
+		}
+		const kept = items.filter((i) => i !== null);
+		const lastSeen = kept.map((i) => i.lastSeenAt);
+		// Aged as the build ages it, so an unchanged profile still ages.
+		if (
+			kept.length === items.length &&
+			lineCurrent(line.section, lastSeen, now)
+		) {
+			lines.push({
+				at: Math.max(...lastSeen),
+				section: line.section,
+				text: line.text,
+				told: kept.every((i) => isTold(i)),
+			});
+		}
+	}
+	return {
+		text: renderMemoryProfile(
+			{
+				calibration: row.calibration,
+				lines,
+				signatures: await signaturesInReach(ctx, access),
+			},
+			budget
+		),
+	};
+}
+
+/**
+ * Whether the semantic profile no longer reaches their readers (#1083): they
+ * have forgotten something, or asked Xolace not to record it. The semantic
+ * profile cites no items, so a forgotten claim could not be taken out of it.
+ */
+export async function fallbackCut(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const forget = await ctx.db
+		.query("memory_forgets")
+		.withIndex("by_emotionalProfileId_and_purgeAt", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.first();
+	const entry = await ctx.db
+		.query("memory_do_not_record")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.first();
+	return forget !== null || entry !== null;
+}
+
+/** Whether a memory profile line may rest on this item for a reader. */
+const citable = async (
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	item: Doc<"memory_items">,
+	now: number
+) => mayCite(item) && (await itemInReach(ctx, access, item, now));
+
+/** Signature insights read at most, newest run first. */
+const SIGNATURE_INSIGHTS = 6;
+
+/**
+ * Their emotional signatures as insights (#1083), for Xolace Plus only: each
+ * while every session it cites is still in reach (theirs, kept, not a
+ * crisis, and recitable).
+ */
+async function signaturesInReach(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<string[]> {
+	const rows = await signatureRows(ctx, access.profileId, SIGNATURE_INSIGHTS);
+	if (rows.length === 0) {
+		return [];
+	}
+	const profile = await ctx.db.get("emotional_profiles", access.profileId);
+	if (!(profile && (await hasPremium(ctx, profile)))) {
+		return [];
+	}
+	const forgotten = await forgottenWords(ctx, access.profileId);
+	const shown: string[] = [];
+	for (const row of rows) {
+		if (
+			!saysForgotten(row.text, forgotten) &&
+			(await citesInReach(ctx, access, row.citedSessionIds))
+		) {
+			shown.push(row.text);
+		}
+	}
+	return shown;
+}
+
+/**
+ * The words of every do-not-record entry (#1080, #1081): a signature saying
+ * all of one entry's words is about what they forgot. Its sessions stay, so
+ * only its words can tell; undoing the forget takes the entry back, and the
+ * signature with it.
+ */
+async function forgottenWords(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<Set<string>[]> {
+	return (await doNotRecordOf(ctx, profileId))
+		.flatMap(wordsToBlock)
+		.map(wordsOf)
+		.filter((words) => words.size > 0);
+}
+
+/** Whether a text says all of what one do-not-record entry says (`admitItems`' rule). */
+const saysForgotten = (text: string, forgotten: Set<string>[]) =>
+	forgotten.some((words) => mentionsAll([text], words));
+
+/**
+ * Whether every session an insight cites is in reach of a reader: still
+ * theirs, kept, not a crisis, and recitable.
+ */
+export async function citesInReach(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	sessionIds: Id<"sessions">[]
+): Promise<boolean> {
+	for (const sessionId of sessionIds) {
+		const session = await ctx.db.get("sessions", sessionId);
+		if (
+			!session ||
+			session.emotionalProfileId !== access.profileId ||
+			session.kept === false ||
+			!recitable(access, session)
+		) {
+			return false;
+		}
+	}
+	return sessionIds.length > 0;
 }
 
 /** How many facts they set right every reader carries, newest first. */
@@ -437,6 +673,7 @@ const REMEMBERED_ITEMS = 100;
 export type RememberedItem = Pick<
 	Doc<"memory_items">,
 	| "importance"
+	| "lastSeenAt"
 	| "origin"
 	| "quote"
 	| "sessionId"
@@ -456,23 +693,40 @@ export type RememberedItem = Pick<
 };
 
 /**
- * Whether a reader may see a memory item: memory on, its newest version, not
- * declined or expired, kept since memory was last turned back on, and the
- * session it rests on (if any) still theirs, kept and not a crisis. An
- * elevated Talk's items are people only, so they stay in reach.
+ * Whether a reader may see a memory item: memory still keeps it
+ * (`itemKept`), it is the newest version, and it is not declined or expired.
  */
-async function itemInReach(
+export async function itemInReach(
 	ctx: QueryCtx,
 	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
 	item: Doc<"memory_items">,
 	now: number
 ): Promise<boolean> {
+	return (
+		item.latest &&
+		item.status !== "declined" &&
+		!(item.expiresAt !== undefined && item.expiresAt <= now) &&
+		(await itemKept(ctx, access, item))
+	);
+}
+
+/**
+ * Whether memory keeps a memory item at all, whatever version or status:
+ * memory on, theirs, not forgotten (#1080), kept since memory was last
+ * turned back on, and the session it rests on (if any) still theirs, kept
+ * and not a crisis. An elevated Talk's items are people only, so they stay.
+ * `itemInReach` adds what a reader holds; only the admin reader
+ * (`adminMemory`) sees past that, to older versions and declined items.
+ */
+async function itemKept(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
+	item: Doc<"memory_items">
+): Promise<boolean> {
 	if (
 		!access.personalMemory ||
 		item.emotionalProfileId !== access.profileId ||
-		!item.latest ||
-		item.status === "declined" ||
-		(item.expiresAt !== undefined && item.expiresAt <= now) ||
+		item.forgetId !== undefined ||
 		item.createdAt < access.since
 	) {
 		return false;
@@ -492,6 +746,7 @@ async function itemInReach(
 const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 	id: item._id,
 	importance: item.importance,
+	lastSeenAt: item.lastSeenAt,
 	origin: item.origin,
 	quote: item.quote,
 	sessionId: item.sessionId,
@@ -504,10 +759,29 @@ const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 	version: item.version,
 });
 
-/** The memory items a reader may see, newest first. Empty with memory off. */
+/**
+ * One memory item a reader may see (`itemInReach`), or null: what the What
+ * Xolace remembers screen confirms, corrects or forgets (#1080).
+ */
+export async function reachableItem(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	id: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const item = await ctx.db.get("memory_items", id);
+	return item && (await itemInReach(ctx, access, item, Date.now()))
+		? item
+		: null;
+}
+
+/**
+ * The memory items a reader may see, newest first. Empty with memory off.
+ * `read` is how many of their newest items it looks through.
+ */
 export async function rememberedItems(
 	ctx: QueryCtx,
-	access: MemoryAccess
+	access: MemoryAccess,
+	read = REMEMBERED_ITEMS
 ): Promise<RememberedItem[]> {
 	if (!access.personalMemory) {
 		return [];
@@ -519,7 +793,7 @@ export async function rememberedItems(
 			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
 		)
 		.order("desc")
-		.take(REMEMBERED_ITEMS);
+		.take(read);
 	const seen: RememberedItem[] = [];
 	for (const item of latest) {
 		if (await itemInReach(ctx, access, item, now)) {
@@ -527,6 +801,37 @@ export async function rememberedItems(
 		}
 	}
 	return seen;
+}
+
+/**
+ * The memory items a reader may see, newest first, a page at a time: every
+ * one of them in the end, not only the newest `REMEMBERED_ITEMS`. A page can
+ * come back short, since items out of reach are left out of it. Empty and
+ * done with memory off.
+ */
+export async function rememberedItemsPage(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	paginationOpts: PaginationOptions
+): Promise<PaginationResult<RememberedItem>> {
+	if (!access.personalMemory) {
+		return { continueCursor: "", isDone: true, page: [] };
+	}
+	const now = Date.now();
+	const read = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
+		)
+		.order("desc")
+		.paginate(paginationOpts);
+	const page: RememberedItem[] = [];
+	for (const item of read.page) {
+		if (await itemInReach(ctx, access, item, now)) {
+			page.push(asRemembered(item));
+		}
+	}
+	return { ...read, page };
 }
 
 /**
@@ -652,6 +957,9 @@ export async function recall(
 						keys: candidates.map((m) => m.key),
 						profileId: access.profileId,
 						replies: policy.replies,
+						texts: candidates
+							.filter((m) => m.text)
+							.map(({ key, text }) => ({ key, text })),
 						withWords: candidates.filter((m) => !m.text).map((m) => m.key),
 					})
 				: []
@@ -670,8 +978,8 @@ export async function recall(
 			if (!traitsOf) {
 				return [];
 			}
-			const { text: words, ...episode } = traitsOf;
-			const text = c.text || words;
+			// The screen's text only: it is the lanes' without what they forgot.
+			const { text, ...episode } = traitsOf;
 			if (!text) {
 				return [];
 			}
@@ -952,6 +1260,8 @@ async function screenEpisodes(
 		keys: string[];
 		profileId: Id<"emotional_profiles">;
 		replies: boolean;
+		/** Episode texts the lanes returned, to hand back as a reader may see them. */
+		texts?: { key: string; text: string }[];
 		withWords?: string[];
 	}
 ): Promise<(EpisodeTraits & { corrected?: string[]; text?: string })[]> {
@@ -963,10 +1273,28 @@ async function screenEpisodes(
 		[];
 	const access = { ...setting, profileId: args.profileId };
 	const withWords = new Set(args.withWords);
+	const found = new Map(args.texts?.map((t) => [t.key, t.text]));
+	// What they asked to forget stays out of what recall returns, as it stays
+	// out of every episode build (#1081): read once, when a session needs it.
+	let forgotten: ForgottenEntry[] | undefined;
+	const forgottenNow = async () => {
+		forgotten ??= (await doNotRecordOf(ctx, args.profileId)).map((d) => ({
+			itemText: d.itemText,
+			text: d.text,
+		}));
+		return forgotten;
+	};
 	for (const key of args.keys) {
 		if (key.startsWith(REPLY_KEY_PREFIX)) {
 			if (args.replies) {
-				allowed.push({ key, words: [] });
+				const lanes = found.get(key);
+				allowed.push({
+					key,
+					words: [],
+					...(lanes === undefined
+						? {}
+						: { text: withoutForgotten(lanes, await forgottenNow()) }),
+				});
 			}
 			continue;
 		}
@@ -987,20 +1315,47 @@ async function screenEpisodes(
 			.withIndex("by_session", (q) => q.eq("sessionId", session._id))
 			.unique();
 		const corrected = await correctedSince(ctx, access, session._id);
+		const entries = await forgottenNow();
+		const without = (text: string | undefined) =>
+			text ? withoutForgotten(text, entries) : text;
+		const rawInput = without(session.rawInput) ?? "";
+		// A tag said only in what they forgot goes too, as in the episode.
+		const said = (session.rawInput ?? "").toLowerCase();
+		const kept = (tag: string) =>
+			rawInput.toLowerCase().includes(tag) || !said.includes(tag);
+		// The lanes' text may predate a forget: a rebuild not run yet, or a
+		// fact told again here that its item names another session for. An
+		// episode only its item found (#1078) has its words from the session.
+		const textOf = (key: string): { text?: string } => {
+			const lanes = found.get(key);
+			if (lanes !== undefined) {
+				return { text: without(lanes) ?? "" };
+			}
+			if (!withWords.has(key)) {
+				return {};
+			}
+			return {
+				text: episodeWords([
+					rawInput,
+					without(session.mirrorText),
+					without(session.distilledText),
+				]),
+			};
+		};
 		allowed.push({
 			...(corrected.length ? { corrected } : {}),
 			createdAt: session.createdAt,
 			key,
 			primaryEmotion: understood?.primaryEmotion,
-			// An episode only its item found (#1078): what it holds, from the
-			// session, since the lanes never returned its entry.
-			...(withWords.has(key) ? { text: episodeWords(session) } : {}),
+			...textOf(key),
 			words: [
-				...contentTerms(session.rawInput ?? ""),
+				...contentTerms(rawInput),
 				...[
 					...(understood?.userLanguageTags ?? []),
 					...(understood?.thematicTags ?? []),
-				].map((w) => w.toLowerCase()),
+				]
+					.map((w) => w.toLowerCase())
+					.filter(kept),
 			],
 		});
 	}
@@ -1048,11 +1403,12 @@ async function correctedSince(
 	return [...corrected];
 }
 
-/** A recitable session's words, as its episode holds them. */
-const episodeWords = (session: Doc<"sessions">) =>
-	[session.rawInput, session.mirrorText, session.distilledText]
-		.filter((p): p is string => !!p?.trim())
-		.join("\n\n");
+/**
+ * A recitable session's words, as its episode holds them: its input, mirror
+ * and distilled text, each already without what they asked to forget.
+ */
+const episodeWords = (parts: (string | undefined)[]) =>
+	parts.filter((p): p is string => !!p?.trim()).join("\n\n");
 
 /** `screenEpisodes` for `recall`: the recalled episodes a reader may see. */
 export const screenCandidates = internalQuery({
@@ -1060,6 +1416,11 @@ export const screenCandidates = internalQuery({
 		keys: v.array(v.string()),
 		profileId: v.id("emotional_profiles"),
 		replies: v.boolean(),
+		/**
+		 * Texts the episode lanes returned, handed back without what they
+		 * asked to forget (#1081). Absent from a recall before it.
+		 */
+		texts: v.optional(v.array(v.object({ key: v.string(), text: v.string() }))),
 		/** Keys whose words to return too: episodes only an item found. */
 		withWords: v.optional(v.array(v.string())),
 	},
@@ -1085,3 +1446,149 @@ export const screenRecall = internalQuery({
 		(await screenEpisodes(ctx, args)).map((m) => m.key),
 	returns: v.array(v.string()),
 });
+
+// =============================================================
+// THE ADMIN READER (#1085): the one named exception to what a reader
+// holds. Staff debugging a bad recall report see what memory keeps for one
+// user, older versions and declined items included, each marked whether a
+// reader holds it. Never past `itemKept`: nothing forgotten (inside its undo
+// window too), nothing resting on a crisis session, nothing with personal
+// memory off. Only `admin/memoryView.ts` calls it, audited.
+// =============================================================
+
+/** Memory items the admin reader reads at most, newest versions first. */
+const ADMIN_ITEMS = 500;
+
+/** A memory item as the admin reader sees it. */
+export type AdminItem = { item: Doc<"memory_items">; inReach: boolean };
+
+/** A memory profile line whose evidence memory still keeps. */
+type AdminLine = {
+	line: Doc<"memory_profiles">["lines"][number];
+	/**
+	 * Every item it cites is in reach and citable: readers may see it,
+	 * though the profile's token cap can still trim it.
+	 */
+	shown: boolean;
+};
+
+/** What memory keeps for one user, as the admin reader sees it. */
+export type AdminMemory = {
+	items: AdminItem[];
+	/** More items were kept than the admin reader reads (`ADMIN_ITEMS`). */
+	itemsCapped: boolean;
+	profile: { row: Doc<"memory_profiles">; lines: AdminLine[] } | null;
+	/**
+	 * Emotional signatures whose sessions are all in reach; `shown` as
+	 * readers see them (Xolace Plus, among the newest they read).
+	 */
+	signatures: { signature: Doc<"signature_insights">; shown: boolean }[];
+};
+
+/**
+ * Everything memory keeps for one user, for the admin memory view: every
+ * kept item (`itemKept`) with whether readers hold it (`itemInReach`); the
+ * memory profile's lines whose cited items are all kept, with whether
+ * readers see each (`citable`); emotional signatures citing sessions in reach.
+ * Refuses any reader but `admin`.
+ */
+export async function adminMemory(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<AdminMemory> {
+	if (access.reader !== "admin") {
+		throw new Error(
+			`adminMemory is for the admin reader only, not ${access.reader}`
+		);
+	}
+	if (!access.personalMemory) {
+		return { items: [], itemsCapped: false, profile: null, signatures: [] };
+	}
+	const now = Date.now();
+	// The index is [profile, latest]: descending puts newest versions first.
+	const rows = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.order("desc")
+		.take(ADMIN_ITEMS);
+	const items: AdminItem[] = [];
+	for (const item of rows) {
+		if (await itemKept(ctx, access, item)) {
+			items.push({ inReach: await itemInReach(ctx, access, item, now), item });
+		}
+	}
+	const row = await memoryProfileRow(ctx, access.profileId);
+	return {
+		items,
+		itemsCapped: rows.length === ADMIN_ITEMS,
+		profile: row && {
+			lines: await keptLines(ctx, access, row, now),
+			row,
+		},
+		signatures: await keptSignatures(ctx, access),
+	};
+}
+
+/**
+ * Emotional signatures citing sessions in reach, each shown to readers as
+ * `signaturesInReach` shows it: Xolace Plus, among the newest it reads.
+ */
+async function keptSignatures(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<AdminMemory["signatures"]> {
+	const profile = await ctx.db.get("emotional_profiles", access.profileId);
+	const plus = profile !== null && (await hasPremium(ctx, profile));
+	const rows = await signatureRows(ctx, access.profileId);
+	const forgotten = await forgottenWords(ctx, access.profileId);
+	const kept: AdminMemory["signatures"] = [];
+	for (const [i, signature] of rows.entries()) {
+		if (
+			!saysForgotten(signature.text, forgotten) &&
+			(await citesInReach(ctx, access, signature.citedSessionIds))
+		) {
+			kept.push({ shown: plus && i < SIGNATURE_INSIGHTS, signature });
+		}
+	}
+	return kept;
+}
+
+/**
+ * A memory profile's lines whose cited items memory still keeps, each with
+ * whether readers see it: a line citing a forgotten, purged or crisis item
+ * is left out, as `builtProfile` leaves it out.
+ */
+async function keptLines(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	row: Doc<"memory_profiles">,
+	now: number
+): Promise<AdminLine[]> {
+	// Each cited item judged once: kept at all, and citable by a reader.
+	const judged = new Map<Id<"memory_items">, { citable: boolean } | null>();
+	const judge = async (id: Id<"memory_items">) => {
+		if (!judged.has(id)) {
+			const item = await ctx.db.get("memory_items", id);
+			judged.set(
+				id,
+				item && (await itemKept(ctx, access, item))
+					? { citable: await citable(ctx, access, item, now) }
+					: null
+			);
+		}
+		return judged.get(id) ?? null;
+	};
+	const lines: AdminLine[] = [];
+	for (const line of row.lines) {
+		const evidence = [];
+		for (const id of line.itemIds) {
+			evidence.push(await judge(id));
+		}
+		if (evidence.length > 0 && evidence.every((e) => e !== null)) {
+			lines.push({ line, shown: evidence.every((e) => e?.citable) });
+		}
+	}
+	return lines;
+}

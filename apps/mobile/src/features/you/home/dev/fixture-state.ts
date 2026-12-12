@@ -74,6 +74,7 @@ export function fixtureYou({
 			openBadges: noop,
 			openEarlierWeeks: noop,
 			openPlus: noop,
+			openRemember: noop,
 			openSettings: noop,
 			openSteadiness: noop,
 			pageWeek: noop,
@@ -99,6 +100,7 @@ export function fixtureYou({
 				reason: freezeReason(shelf),
 				sparks: shelf.balance,
 			},
+			guessesToCheck: kind === "new" ? 0 : 2,
 			hero: heroView(summary, FIXTURE_NOW),
 			intensity:
 				hidden.includes("week") || summary.sessionCount < 1

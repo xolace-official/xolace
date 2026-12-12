@@ -12,6 +12,7 @@ import {
 import { drainLettersForDeletion } from "../letters/erasure";
 import { drainMemoryCost } from "../memory/costLedger";
 import { drainMemoryItems } from "../memory/items";
+import { drainMemoryProfile } from "../memory/profileStore";
 import { drainPromptStates } from "../monthlyEvents/prompt";
 import {
 	drainChannelIdentities,
@@ -181,6 +182,8 @@ export const purgeUser = internalMutation({
 			drainMemoryCost,
 			// What memory kept about them (#1078) and their do-not-record list.
 			drainMemoryItems,
+			// The memory profile built from them and its insights (#1083).
+			drainMemoryProfile,
 		];
 
 		let hasMore = false;
