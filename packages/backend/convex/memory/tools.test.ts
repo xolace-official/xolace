@@ -22,7 +22,8 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { openMemory, rememberedItems } from "./gate";
+import { openMemory, recall, rememberedItems } from "./gate";
+import { itemKey } from "./items";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -278,5 +279,134 @@ describe("outcomes", () => {
 		await answer(await cardFor(sessionId), "lighter");
 
 		expect(await outcomes()).toEqual([]);
+	});
+});
+
+// ---------------------------------------------------------------
+// Recall returns tools beside episodes
+// ---------------------------------------------------------------
+
+const LOUD = "work got loud again and I feel wound up";
+
+/** Recall as the mirror would, asking for tools too. */
+const recallTools = async (query: string, tools = true) => {
+	const { access } = await user.root.run((ctx) =>
+		openMemory(ctx, user.profileId, "mirror")
+	);
+	return await user.root.action((ctx) => recall(ctx, access, { query, tools }));
+};
+
+describe("recall", () => {
+	it("returns tool items alongside episodes", async () => {
+		const { sessionId, toolId } = await toolFrom(VENT);
+		await user.root.action(internal.episodicMemory.ingestSession, {
+			sessionId,
+		});
+
+		const found = await recallTools(LOUD);
+
+		expect(found.matches.map((m) => m.key)).toEqual([sessionId]);
+		expect(found.tools).toMatchObject([
+			{
+				id: toolId,
+				text: "A walk round the block helps them.",
+				told: true,
+				tool: {
+					howToTell: "They come back calmer.",
+					steps: ["Step outside", "Walk once round the block"],
+					whenToUse: "When work gets loud and they feel wound up.",
+				},
+			},
+		]);
+		expect(found.tools?.[0]?.score).toBeGreaterThan(0);
+	});
+
+	it("returns a kit's tool, which rests on no session", async () => {
+		const id = await user.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				importance: 0.6,
+				lastSeenAt: Date.now(),
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: {
+					installId: "install1",
+					kind: "kit",
+					kitId: "loud-days",
+					version: 1,
+				},
+				status: "confirmed",
+				text: "Box breathing calms them.",
+				tool: {
+					steps: ["Breathe in for four"],
+					whenToUse: "When work gets loud.",
+				},
+				type: "tool",
+				version: 1,
+			})
+		);
+		store.set(`${user.profileId}|${itemKey(id)}`, {
+			filterValues: [
+				{ name: "granularLabel", value: "tool" },
+				{ name: "status", value: "item" },
+			],
+			key: itemKey(id),
+			namespace: user.profileId,
+			text: "Box breathing calms them. When work gets loud.",
+		});
+
+		const found = await recallTools(LOUD);
+
+		expect(found.tools?.map((t) => [t.text, t.told])).toEqual([
+			["Box breathing calms them.", true],
+		]);
+	});
+
+	it("offers the tool that helped them before the one that didn't", async () => {
+		const helped = await toolFrom(VENT);
+		const didnt = await toolFrom(
+			"Work got loud. I tried a cold shower and it helped a bit.",
+			{
+				...WALK_TOOL,
+				quote: "I tried a cold shower and it helped a bit",
+				// Closer to what they ask about than the walk: without the
+				// answers it would come first.
+				text: "A cold shower helps them when work gets loud and they feel wound up.",
+				tool: {
+					steps: ["Shower cold"],
+					when_to_use: "When work got loud again.",
+				},
+			}
+		);
+		expect((await recallTools(LOUD)).tools?.[0]?.id).toBe(didnt.toolId);
+
+		for (let i = 0; i < 3; i++) {
+			// Each answer credits the tool used last: the walk, then the shower.
+			await user.root.run((ctx) =>
+				ctx.db.patch("memory_items", helped.toolId, { usedAt: Date.now() })
+			);
+			await answer(await cardFor(helped.sessionId), "lighter");
+			await user.root.run((ctx) =>
+				ctx.db.patch("memory_items", didnt.toolId, { usedAt: Date.now() })
+			);
+			await answer(await cardFor(didnt.sessionId), "heavier");
+		}
+
+		expect((await recallTools(LOUD)).tools?.map((t) => t.id)).toEqual([
+			helped.toolId,
+			didnt.toolId,
+		]);
+	});
+
+	it("returns no tools with memory off, and none unless asked", async () => {
+		await toolFrom(VENT);
+		expect((await recallTools(LOUD, false)).tools).toBeUndefined();
+
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		expect((await recallTools(LOUD)).tools ?? []).toEqual([]);
 	});
 });

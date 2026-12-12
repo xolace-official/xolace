@@ -34,6 +34,7 @@ import {
 	memoryItemTypeValidator,
 } from "./itemValidators";
 import { memoryPool } from "./pools";
+import { itemLaneEntry } from "./tools";
 
 // =============================================================
 // MEMORY ITEMS (#1078, ADR 0013): extraction and the store.
@@ -543,6 +544,7 @@ export const saveItems = internalMutation({
 		const toEmbed: {
 			id: Id<"memory_items">;
 			importance: number;
+			label?: string;
 			text: string;
 		}[] = [];
 		for (const { item, sessionId } of items.filter(
@@ -559,6 +561,7 @@ export const saveItems = internalMutation({
 		v.object({
 			id: v.id("memory_items"),
 			importance: v.number(),
+			label: v.optional(v.string()),
 			text: v.string(),
 		})
 	),
@@ -585,6 +588,7 @@ async function keepItem(
 ): Promise<{
 	id: Id<"memory_items">;
 	importance: number;
+	label?: string;
 	text: string;
 } | null> {
 	const { sameAs, updates, ...said } = item;
@@ -640,7 +644,7 @@ async function keepItem(
 		await ctx.db.patch("memory_items", previous._id, { latest: false });
 		await deleteItemEntries(ctx, profileId, [previous._id]);
 	}
-	return { id, importance: said.importance, text: said.text };
+	return { id, ...itemLaneEntry(said) };
 }
 
 /** A latest item of this user saying the same, declined ones included. */
@@ -670,7 +674,12 @@ async function embedItem(
 	ctx: Parameters<typeof recordEmbedding>[0],
 	profileId: Id<"emotional_profiles">,
 	generation: number,
-	item: { id: Id<"memory_items">; importance: number; text: string }
+	item: {
+		id: Id<"memory_items">;
+		importance: number;
+		label?: string;
+		text: string;
+	}
 ): Promise<void> {
 	try {
 		// Read before the embed: the ledger keeps a call after a wipe by it.
@@ -679,7 +688,7 @@ async function embedItem(
 			// All three declared filters are required on every add (see rag.ts).
 			filterValues: [
 				{ name: "primaryEmotion", value: NO_PRIMARY_EMOTION },
-				{ name: "granularLabel", value: NO_GRANULAR_LABEL },
+				{ name: "granularLabel", value: item.label ?? NO_GRANULAR_LABEL },
 				{ name: "status", value: ITEM_STATUS },
 			],
 			importance: item.importance,

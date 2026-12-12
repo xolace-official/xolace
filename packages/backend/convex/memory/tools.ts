@@ -5,7 +5,9 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../_generated/server";
+import { TOOL_LABEL } from "../rag";
 import { itemInReach, type MemoryAccess, memoryAccess } from "./gate";
+import type { MemoryItemTool, MemoryItemType } from "./itemValidators";
 import { isCreditedAnswer, toolWeightAfter } from "./toolOutcomes";
 
 // =============================================================
@@ -23,6 +25,34 @@ import { isCreditedAnswer, toolWeightAfter } from "./toolOutcomes";
 // session they asked about or the tool rests on (`purgeSessionOutcomes`),
 // and with memory off, the data wipe and account deletion (memory/items.ts).
 // =============================================================
+
+/**
+ * A tool's entry in the item lane is unscaled: recall ranks tools by their
+ * weight as it is now, which every answer moves, and the store has no way to
+ * change an entry's importance without embedding it again.
+ */
+const TOOL_LANE_IMPORTANCE = 1;
+
+/**
+ * What an item puts in the item lane. A tool is found by its sentence and
+ * when to use it, under the tool label, unscaled; any other item by its
+ * sentence, scaled by its importance.
+ */
+export function itemLaneEntry(item: {
+	importance: number;
+	text: string;
+	tool?: MemoryItemTool;
+	type: MemoryItemType;
+}): { importance: number; label?: string; text: string } {
+	if (item.type !== "tool") {
+		return { importance: item.importance, text: item.text };
+	}
+	return {
+		importance: TOOL_LANE_IMPORTANCE,
+		label: TOOL_LABEL,
+		text: item.tool ? `${item.text} ${item.tool.whenToUse}` : item.text,
+	};
+}
 
 /** Tools looked through, newest use first, for the one a reader may see. */
 const TOOL_SEARCH = 20;
