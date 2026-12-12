@@ -2,7 +2,7 @@ import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
-import { ERROR_CODES } from "../lib/shared";
+import { ERROR_CODES, MEMORY_CORRECTION_MAX_CHARS } from "../lib/shared";
 import { admitCorrection, isCorrectable } from "./correctionPolicy";
 import { forgetItems, undoForget as undo } from "./forget";
 import {
@@ -175,9 +175,6 @@ export const decline = mutation({
 	returns: v.null(),
 });
 
-/** The longest correction kept: one sentence, as an item is. */
-const MAX_CORRECTION_CHARS = 280;
-
 /**
  * Correct an item in their words: a new version every reader sees in place
  * of the old one, as a correction by talking makes (#1082). Refused with
@@ -190,7 +187,7 @@ export const correct = mutation({
 		const words = text.trim();
 		const admitted =
 			words.length > 0 &&
-			words.length <= MAX_CORRECTION_CHARS &&
+			words.length <= MEMORY_CORRECTION_MAX_CHARS &&
 			admitCorrection(
 				{ item, quote: words, text: words },
 				{ crisis: false, peopleOnly: false, text: words },

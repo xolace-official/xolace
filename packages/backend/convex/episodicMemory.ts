@@ -140,6 +140,8 @@ export const getSessionForEpisodic = internalQuery({
 				.withIndex("by_emotionalProfileId", (q) =>
 					q.eq("emotionalProfileId", session.emotionalProfileId)
 				)
+				// Newest first: a recent forget is never the one left out.
+				.order("desc")
 				.take(FORGOTTEN_ENTRIES)
 		).map((d) => ({ itemText: d.itemText, text: d.text }));
 		const without = (text: string | undefined) =>

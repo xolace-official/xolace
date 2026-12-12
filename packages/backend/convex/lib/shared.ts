@@ -49,6 +49,8 @@ export const BADGE_PIN_LIMIT = 3;
 export const LIBRARY_HELPED_FLOOR = 15;
 
 export const QUOTE_REPLY_MAX_CHARS = 500;
+/** The longest correction to a memory item kept: one sentence, as an item is (#1080). */
+export const MEMORY_CORRECTION_MAX_CHARS = 280;
 export const REFLECTION_INPUT_MAX_CHARS = 5000;
 /** Feeling words a reflection may carry alongside (or instead of) its text (B10). */
 export const REFLECTION_MAX_TEXTURES = 4;

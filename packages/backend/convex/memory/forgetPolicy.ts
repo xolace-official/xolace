@@ -1,4 +1,4 @@
-import { mentionsAll, wordsOf } from "./itemPolicy";
+import { mentionsAll, tokensOf, wordsOf } from "./itemPolicy";
 
 // =============================================================
 // WHAT A FORGET TAKES OUT OF AN EPISODE (#1080, ADR 0012). Pure.
@@ -12,10 +12,6 @@ import { mentionsAll, wordsOf } from "./itemPolicy";
 
 /** One do-not-record entry: their words, and the item's sentence if it had one. */
 export type ForgottenEntry = { text: string; itemText?: string };
-
-/** Lower-cased word tokens, as a quote is matched against what was said. */
-const tokensOf = (text: string): string[] =>
-	text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) ?? [];
 
 /** A text without the sentences that hold anything in `entries`. */
 export function withoutForgotten(

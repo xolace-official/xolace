@@ -253,11 +253,14 @@ const isHealthSpecific = (text: string) => HEALTH.test(text);
 
 // --- The do-not-record list ---
 
+/** Lower-cased word tokens, in order. */
+export const tokensOf = (text: string): string[] =>
+	text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) ?? [];
+
 /** The words that say what a text is about, singular, lower-cased. */
 export function wordsOf(text: string): Set<string> {
-	const words = text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu);
 	return new Set(
-		(words ?? [])
+		tokensOf(text)
 			.map((w) => w.replace(/['’]s$/u, ""))
 			.filter((w) => w.length >= 2 && !isStopWord(w))
 			.map(singular)

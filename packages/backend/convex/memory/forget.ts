@@ -98,9 +98,8 @@ export async function forgetItems(
 ): Promise<{ forgetId: Id<"memory_forgets">; purgeAt: number }> {
 	const now = Date.now();
 	const purgeAt = now + UNDO_WINDOW_MS;
-	const versions = (
-		await Promise.all(items.map((i) => chainOf(ctx, i)))
-	).flat();
+	const chains = await Promise.all(items.map((i) => chainOf(ctx, i)));
+	const versions = chains.flat();
 	const sessionIds = [
 		...new Set(versions.flatMap((i) => (i.sessionId ? [i.sessionId] : []))),
 	];
@@ -115,9 +114,9 @@ export async function forgetItems(
 	for (const version of versions) {
 		await ctx.db.patch("memory_items", version._id, { forgetId });
 	}
-	for (const item of items) {
-		// Their own words where it rests on some: any version's quote.
-		const quote = (await chainOf(ctx, item))
+	for (const [n, item] of items.entries()) {
+		// Their own words where it rests on some: the newest version's quote.
+		const quote = [...(chains[n] ?? [])]
 			.sort((a, b) => b.version - a.version)
 			.find((i) => i.quote)?.quote;
 		await ctx.db.insert("memory_do_not_record", {
@@ -168,7 +167,9 @@ export async function undoForget(
 			await ctx.db.patch("memory_items", id, { forgetId: undefined });
 		}
 	}
-	await dropEntries(ctx, forget, "delete");
+	for (const entry of await entriesOf(ctx, forget)) {
+		await ctx.db.delete("memory_do_not_record", entry._id);
+	}
 	await ctx.db.delete("memory_forgets", forgetId);
 	if (forget.sessionIds.length > 0) {
 		await ctx.scheduler.runAfter(0, internal.memory.purge.retryEpisodes, {
@@ -179,32 +180,18 @@ export async function undoForget(
 	return true;
 }
 
-/** The do-not-record entries a forget wrote: deleted (undo) or kept for good. */
-async function dropEntries(
-	ctx: MutationCtx,
-	forget: Doc<"memory_forgets">,
-	how: "delete" | "keep"
-): Promise<void> {
-	const entries = await ctx.db
+/** The do-not-record entries a forget wrote. */
+const entriesOf = (ctx: MutationCtx, forget: Doc<"memory_forgets">) =>
+	ctx.db
 		.query("memory_do_not_record")
 		.withIndex("by_forgetId", (q) => q.eq("forgetId", forget._id))
 		.collect();
-	for (const entry of entries) {
-		if (how === "delete") {
-			await ctx.db.delete("memory_do_not_record", entry._id);
-		} else {
-			await ctx.db.patch("memory_do_not_record", entry._id, {
-				forgetId: undefined,
-			});
-		}
-	}
-}
 
 /**
  * The hard purge, once the undo window is over: every version of the
  * forgotten items, their lane entries and the outcome events that credited
  * them go; the do-not-record entries stay, no longer undoable. Anything
- * built from the items (memory profile lines that cite them) fails the gate
+ * built from the items (#1083's memory profile lines that cite them) fails the gate
  * once they are gone. Returns the sessions whose episodes to rebuild. A
  * forget undone or drained already purges nothing.
  */
@@ -238,7 +225,12 @@ export const purgeForgotten = internalMutation({
 			}
 			await ctx.db.delete("memory_items", id);
 		}
-		await dropEntries(ctx, forget, "keep");
+		// The entries stay on the list for good, no longer undoable.
+		for (const entry of await entriesOf(ctx, forget)) {
+			await ctx.db.patch("memory_do_not_record", entry._id, {
+				forgetId: undefined,
+			});
+		}
 		await ctx.db.delete("memory_forgets", forgetId);
 		const rebuild: Id<"sessions">[] = [];
 		for (const sessionId of forget.sessionIds) {

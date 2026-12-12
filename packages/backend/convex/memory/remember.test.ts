@@ -303,6 +303,23 @@ describe("confirm and decline", () => {
 				.catch((e: unknown) => e);
 			expect(codeOf(error)).toBe(ERROR_CODES.memoryItemGone);
 		}
+		const correcting = await user.t
+			.mutation(api.memory.remember.correct, {
+				itemId: theirs,
+				text: "Their dog is Rex.",
+			})
+			.catch((e: unknown) => e);
+		expect(codeOf(correcting)).toBe(ERROR_CODES.memoryItemGone);
+		const { forgetId } = await other.t.mutation(api.memory.remember.forget, {
+			itemId: theirs,
+		});
+		expect(
+			await user.t.mutation(api.memory.remember.undoForget, { forgetId })
+		).toBe(false);
+		expect((await other.t.query(api.memory.remember.list)).forgotten).toEqual([
+			expect.objectContaining({ id: forgetId }),
+		]);
+		await other.t.mutation(api.memory.remember.undoForget, { forgetId });
 		const held = await other.root.run(async (ctx) =>
 			rememberedItems(
 				ctx,
