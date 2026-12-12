@@ -70,12 +70,9 @@ export const checkAndIncrementCap = internalMutation({
 					: "ELEVENLABS_DAILY_CAP_MINUTES_FREE"
 			] ?? (premium ? "8" : "2")
 		);
+		const defaultCap = premium ? 8 : 2;
 		const cap =
-			Number.isFinite(capRaw) && capRaw >= 0
-				? Math.floor(capRaw)
-				: premium
-					? 8
-					: 2;
+			Number.isFinite(capRaw) && capRaw >= 0 ? Math.floor(capRaw) : defaultCap;
 
 		const needsReset =
 			!profile.ventDailyResetAt || profile.ventDailyResetAt < todayStart;

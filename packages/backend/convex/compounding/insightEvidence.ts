@@ -49,6 +49,14 @@ export const domainsOf = (tags: string[]) => [
 const isCrisis = (s: Doc<"sessions">, m: Doc<"emotional_metadata">) =>
 	s.safeguardLevel === "crisis" || m.safeguardLevel === "crisis";
 
+/** Where an hour falls in the day: the first part it comes before, else late night. */
+const DAY_PARTS: readonly (readonly [number, string])[] = [
+	[5, "late night"],
+	[12, "morning"],
+	[17, "afternoon"],
+	[22, "evening"],
+];
+
 /** "Sun 7 Sep 2026, evening" in their timezone: the raw material for recurring shapes. */
 export function when(at: number, timeZone: string) {
 	const fmt = (tz: string) => {
@@ -65,15 +73,7 @@ export function when(at: number, timeZone: string) {
 			parts.find((p) => p.type === type)?.value ?? "";
 		const hour = Number(get("hour"));
 		const part =
-			hour < 5
-				? "late night"
-				: hour < 12
-					? "morning"
-					: hour < 17
-						? "afternoon"
-						: hour < 22
-							? "evening"
-							: "late night";
+			DAY_PARTS.find(([before]) => hour < before)?.[1] ?? "late night";
 		return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}, ${part}`;
 	};
 	try {
