@@ -948,6 +948,9 @@ export default defineSchema({
 
 		// 1-10. How intense is this feeling?
 		intensity: v.number(),
+		// Which memory profile version (#1083) was in its context instead
+		// (#1086): the semantic profile stops moving once they have one.
+		memoryProfileVersion: v.optional(v.number()),
 		// One sentence on why the classifier said no. Kept apart from
 		// followUpReason so the check-in card writer never sees a "no" reason.
 		noFollowUpReason: v.optional(v.string()),
@@ -967,6 +970,7 @@ export default defineSchema({
 		// Which semantic profile version was in the articulator's context.
 		// Enables "confirmation rate dropped after profile v14" attribution
 		// and reconstructing exactly what the system believed at this moment.
+		// Unset once the user has a memory profile: see memoryProfileVersion.
 		profileVersion: v.optional(v.number()),
 
 		// If this record was re-processed by an updated classifier.

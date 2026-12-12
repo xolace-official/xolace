@@ -115,6 +115,9 @@ export const store = internalMutation({
 		followUpReasonCode: v.optional(followUpReasonCodeValidator),
 		granularLabel: v.optional(v.string()),
 		intensity: v.number(),
+		// The memory profile version in context (#1086), in place of
+		// profileVersion once the user has a memory profile.
+		memoryProfileVersion: v.optional(v.number()),
 		// Why the classifier said no. Present only when it did. Internal only.
 		noFollowUpReason: v.optional(v.string()),
 		primaryEmotion: v.string(),
@@ -420,6 +423,7 @@ const emotionalMetadataDocValidator = v.object({
 	granularLabel: v.optional(v.string()),
 	initialConfidence: v.optional(v.number()),
 	intensity: v.number(),
+	memoryProfileVersion: v.optional(v.number()),
 	primaryEmotion: v.string(),
 	primaryEmotionConfidence: v.number(),
 	profileVersion: v.optional(v.number()),
