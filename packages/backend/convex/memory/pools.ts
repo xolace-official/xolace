@@ -14,6 +14,9 @@ const MEMORY_PARALLELISM = 2;
  * retried with backoff; extraction is safe to run again.
  */
 export const memoryPool = new Workpool(components.memoryWork, {
+	// 5 s, 15 s, 45 s, then 135 s: no one waits on this work, and the pool's
+	// own default gives up within 4 s, sooner than a busy model recovers.
+	defaultRetryBehavior: { base: 3, initialBackoffMs: 5000, maxAttempts: 5 },
 	maxParallelism: MEMORY_PARALLELISM,
 	retryActionsByDefault: true,
 });

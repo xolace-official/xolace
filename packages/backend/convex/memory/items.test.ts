@@ -34,13 +34,18 @@ const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
 	/** Runs while the model "thinks": what happens meanwhile. */
 	during: undefined as undefined | (() => Promise<unknown>),
+	/** The output budget a reply needs; asked for less, it is cut short. */
+	needs: undefined as undefined | number,
 	reply: '{"items":[]}' as string | Error,
+	/** The most sessions a reply has room for; more and it is cut short. */
+	room: undefined as undefined | number,
 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
 			create: async (args: {
+				max_tokens: number;
 				system: string;
 				messages: { content: string }[];
 			}) => {
@@ -52,9 +57,15 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 				if (model.reply instanceof Error) {
 					throw model.reply;
 				}
+				const asked = args.messages[0]?.content ?? "";
+				const cut =
+					(model.room !== undefined &&
+						asked.includes(`Session ${model.room + 1}`)) ||
+					(model.needs !== undefined && args.max_tokens < model.needs);
 				return {
-					content: [{ text: model.reply, type: "text" }],
+					content: [{ text: cut ? '{"items":[' : model.reply, type: "text" }],
 					id: `msg_${model.calls.length}`,
+					stop_reason: cut ? "max_tokens" : "end_turn",
 					usage: { input_tokens: 1200, output_tokens: 300 },
 				};
 			},
@@ -97,6 +108,8 @@ beforeEach(async () => {
 	model.calls = [];
 	model.during = undefined;
 	model.reply = '{"items":[]}';
+	model.room = undefined;
+	model.needs = undefined;
 	user = await asNewUser();
 	batchWorkerTest.register(user.root);
 	workpoolTest.register(user.root, "memoryWork");
@@ -242,6 +255,73 @@ describe("an unreadable reply (#1082 review)", () => {
 			]);
 		}
 	);
+
+	it("reads the sessions in halves when their reply runs past its length limit", async () => {
+		model.room = 1;
+		replyWith([WALK]);
+		const first = await finished(VENT);
+		const second = await finished("Nothing much today.");
+		const third = await finished("Still nothing much.");
+		await extract(first, second, third);
+		// Three together, cut; two, cut; then each on its own.
+		expect(model.calls).toHaveLength(5);
+		expect((await marks()).map((m) => m.sessionId).sort()).toEqual(
+			[first, second, third].sort()
+		);
+		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
+	});
+
+	it("asks once more, with a longer limit, for one session whose reply is cut", async () => {
+		model.needs = 3000;
+		replyWith([WALK]);
+		await extract(await finished(VENT));
+		expect(model.calls).toHaveLength(2);
+		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
+	});
+
+	it("marks one session read, keeping nothing, when its reply is cut twice", async () => {
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		model.needs = 10_000;
+		replyWith([WALK]);
+		const sessionId = await finished(VENT);
+		await extract(sessionId);
+		expect(model.calls).toHaveLength(2);
+		expect(await marks()).toHaveLength(1);
+		expect(await remembered()).toEqual([]);
+		expect(logged).toHaveBeenCalledWith(
+			expect.stringContaining("length limit twice")
+		);
+		logged.mockRestore();
+
+		await extract(sessionId);
+		expect(model.calls).toHaveLength(2);
+	});
+
+	it("goes back, rounds later, to a session whose run failed past its retries", async () => {
+		model.reply = new Error("overloaded");
+		// The model comes back after the pool's five tries of the first round.
+		model.during = async () => {
+			if (model.calls.length === 6) {
+				replyWith([WALK]);
+			}
+		};
+		const sessionId = await finished(VENT);
+		await extract(sessionId);
+		expect(model.calls).toHaveLength(6);
+		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
+	});
+
+	it("gives a failing session up after its last round", async () => {
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		model.reply = new Error("overloaded");
+		await extract(await finished(VENT));
+		// Five tries a round, the first round and three more.
+		expect(model.calls).toHaveLength(20);
+		expect(logged).toHaveBeenCalledWith(
+			expect.stringContaining("Memory extraction given up")
+		);
+		logged.mockRestore();
+	});
 
 	it("marks a session read on a valid empty reply, and never reads it again", async () => {
 		model.reply = '{"items":[]}';

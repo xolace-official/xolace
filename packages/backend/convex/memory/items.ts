@@ -1,4 +1,5 @@
 import { defineBatchWorkerValidators, ping } from "@convex-dev/batch-worker";
+import { vOnCompleteArgs } from "@convex-dev/workpool";
 import { type Infer, v } from "convex/values";
 import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -108,6 +109,12 @@ export const SESSIONS_PER_CALL = 8;
  * is read in parts this size, its next part queued once one is kept.
  */
 const MAX_SESSION_CHARS = 6000;
+
+/**
+ * How long a run that failed past the pool's retries waits before each of
+ * its later rounds; past the last it is given up, and logged.
+ */
+const RETRY_ROUNDS_MS = [30 * 60_000, 2 * 3_600_000, 8 * 3_600_000];
 
 /** Known items shown to the model, newest first. */
 const KNOWN_ITEMS = 60;
@@ -299,20 +306,70 @@ export const claimExtractions = internalMutation({
 		}
 		for (const { backfill, profileId, sessionIds } of byUser.values()) {
 			for (let i = 0; i < sessionIds.length; i += SESSIONS_PER_CALL) {
-				await memoryPool.enqueueAction(
-					ctx,
-					internal.memory.items.extractForUser,
-					{
-						...(backfill ? { backfill } : {}),
-						profileId,
-						sessionIds: sessionIds.slice(i, i + SESSIONS_PER_CALL),
-					}
-				);
+				await startExtraction(ctx, {
+					...(backfill ? { backfill } : {}),
+					profileId,
+					round: 0,
+					sessionIds: sessionIds.slice(i, i + SESSIONS_PER_CALL),
+				});
 			}
 		}
 		return null;
 	},
 	returns: queued.vMutationReturns,
+});
+
+/** One claimed extraction, and which round of tries it is on. */
+const extractionRunValidator = v.object({
+	backfill: v.optional(v.boolean()),
+	profileId: v.id("emotional_profiles"),
+	round: v.number(),
+	sessionIds: v.array(v.id("sessions")),
+});
+
+/**
+ * Start a claimed extraction on the memory pool. Its queue rows are gone by
+ * now, so the pool's word on it (`extractionDone`) is what tries it again.
+ */
+async function startExtraction(
+	ctx: MutationCtx,
+	run: Infer<typeof extractionRunValidator>
+): Promise<void> {
+	const { round, ...args } = run;
+	const runAfter = RETRY_ROUNDS_MS[round - 1];
+	await memoryPool.enqueueAction(
+		ctx,
+		internal.memory.items.extractForUser,
+		args,
+		{
+			context: run,
+			onComplete: internal.memory.items.extractionDone,
+			...(runAfter === undefined ? {} : { runAfter }),
+		}
+	);
+}
+
+/**
+ * The pool's word on an extraction: one that failed past its retries is
+ * tried again later, a few rounds, so an outage leaves no session unread.
+ */
+export const extractionDone = internalMutation({
+	args: vOnCompleteArgs(extractionRunValidator),
+	handler: async (ctx, { context, result }) => {
+		if (result.kind !== "failed") {
+			return null;
+		}
+		if (context.round >= RETRY_ROUNDS_MS.length) {
+			console.error(
+				`Memory extraction given up after ${context.round + 1} rounds: ` +
+					`${context.sessionIds.length} session(s) unread. ${result.error}`
+			);
+			return null;
+		}
+		await startExtraction(ctx, { ...context, round: context.round + 1 });
+		return null;
+	},
+	returns: v.null(),
 });
 
 // ---------------------------------------------------------------
@@ -575,7 +632,8 @@ export const extractionInput = internalQuery({
 /**
  * Extract the items a user's finished sessions hold: one model call, the
  * policy over its reply, then the store and the item lane. Runs on the memory
- * pool, which retries a failed run; nothing is marked read until the items
+ * pool, which retries a failed run (and `extractionDone` tries one that
+ * failed past those again later); nothing is marked read until the items
  * land, so a retry reads the same words again.
  */
 export const extractForUser = internalAction({
@@ -604,8 +662,11 @@ export const extractForUser = internalAction({
 /**
  * One extraction of these sessions, as the live queue runs it and the memory
  * backfill (#1086) reuses it: the read, one model call through the policy,
- * the save and the item lane. Returns the long Talks with words still to
- * read, for the caller to read next.
+ * the save and the item lane. A reply cut short at its length limit would
+ * fail alike on every retry, so the sessions are read again in two halves; a
+ * lone session is asked for once more with a longer limit, then marked read.
+ * Returns the long Talks with words still to read, for the caller to read
+ * next.
  */
 export async function extractSessions(
 	ctx: ActionCtx,
@@ -636,12 +697,41 @@ export async function extractSessions(
 	const sessions = input.sessions.filter((s) => s.text.trim());
 	let proposed: Proposal = { corrections: [], items: [] };
 	if (sessions.length > 0) {
-		proposed = await propose(ctx, profileId, feature, {
+		const asked = {
 			doNotRecord: input.doNotRecord,
 			doNotRecordHint: input.doNotRecordHint,
 			known: input.known,
 			sessions,
-		});
+		};
+		let reply = await propose(ctx, profileId, feature, asked);
+		if (reply === null && sessions.length === 1) {
+			// Nothing left to halve: asked once more with room for a longer
+			// reply. Cut again, the session is marked read with nothing kept,
+			// since every later try would be cut the same way.
+			reply = await propose(ctx, profileId, feature, asked, { roomy: true });
+			if (reply === null) {
+				console.error(
+					"Memory extraction: one session's reply ran past its length " +
+						`limit twice; nothing kept from session ${sessions[0]?.sessionId}`
+				);
+				reply = { corrections: [], items: [] };
+			}
+		}
+		if (reply === null) {
+			// Nothing is kept from the cut reply: each half is read afresh, the
+			// sessions with no words to read going with the first.
+			const second = sessions
+				.slice(Math.ceil(sessions.length / 2))
+				.map((s) => s.sessionId);
+			const first = input.sessions
+				.map((s) => s.sessionId)
+				.filter((id) => !second.includes(id));
+			return [
+				...(await extractSessions(ctx, profileId, first, opts)),
+				...(await extractSessions(ctx, profileId, second, opts)),
+			];
+		}
+		proposed = reply;
 	}
 	const saved = await ctx.runMutation(internal.memory.items.saveItems, {
 		...(opts.backfill ? { backfill: true } : {}),
@@ -696,7 +786,11 @@ type Proposal = {
 /** A correction's weight when a known item from an older read carries none. */
 const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
 
-/** The model's proposal for these sessions, through the extraction policy. */
+/**
+ * The model's proposal for these sessions, through the extraction policy.
+ * Null when the reply was cut short at its length limit: asking again for the
+ * same sessions would be cut short again.
+ */
 async function propose(
 	ctx: Parameters<typeof recordAnthropicCall>[0],
 	profileId: Id<"emotional_profiles">,
@@ -711,8 +805,9 @@ async function propose(
 		doNotRecord: string[];
 		/** The newest entries only: a hint for the model, never the check. */
 		doNotRecordHint: string[];
-	}
-): Promise<Proposal> {
+	},
+	opts: { roomy?: boolean } = {}
+): Promise<Proposal | null> {
 	const refs = input.known.map((_, i) => `i${i + 1}`);
 	const idOf = new Map(refs.map((ref, i) => [ref, input.known[i]?.id]));
 	const prompt = buildExtractionPrompt({
@@ -722,7 +817,7 @@ async function propose(
 	});
 	// Read before the call: the ledger keeps a call after a wipe by it.
 	const startedAt = Date.now();
-	const response = await requestMemoryItems(prompt);
+	const response = await requestMemoryItems(prompt, opts);
 	await recordAnthropicCall(ctx, {
 		feature,
 		model: MEMORY_ITEMS_MODEL,
@@ -730,6 +825,9 @@ async function propose(
 		response,
 		startedAt,
 	});
+	if (response.stop_reason === "max_tokens") {
+		return null;
+	}
 	const raw = extractTextFromResponse(response);
 	// Thrown before any mark is kept: the pool tries these words again.
 	if (!isExtractionReply(raw)) {

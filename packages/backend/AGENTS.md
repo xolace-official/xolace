@@ -109,7 +109,11 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   episode ingest; the Batch Worker (`memoryItems`, debounced) hands each user's sessions
   to `extractForUser` on the low-priority `memoryWork` workpool. A reopened Talk's new
   turns are read only once its remade mirror has a verdict (`screenedThrough`), and an
-  unreadable model reply throws so the pool retries it. What may be kept is
+  unreadable model reply throws so the pool retries it (5 s to 135 s apart). A reply
+  cut at its length limit (`stop_reason: max_tokens`) is read again in two halves (a lone session once more with double the limit, then
+  marked read with nothing kept and a `console.error`), and a
+  run that fails past its retries is tried again by `extractionDone` (30 min, 2 h, 8 h
+  later), then given up with a `console.error`. What may be kept is
   `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
