@@ -107,6 +107,7 @@ export const ragMock = (
 	REFLECTION_POOL_NAMESPACE: "reflection-pool",
 	REPLY_STATUS: "reply",
 	rag: {
+		// Shaped like the real return; an embed that cost nothing.
 		add: async (
 			_ctx: unknown,
 			args: { namespace: string; key: string; text: string }
@@ -116,6 +117,7 @@ export const ragMock = (
 				namespace: args.namespace,
 				text: args.text,
 			});
+			return { entryId: `entry_${args.key}`, usage: { tokens: 0 } };
 		},
 		deleteByKey: async (_ctx: unknown, args: { key: string }) => {
 			deletedKeys?.push(args.key);
@@ -136,6 +138,7 @@ export const ragMock = (
 		search: async () => ({
 			entries: result.entries ?? [],
 			results: result.results ?? [],
+			usage: { tokens: 0 },
 		}),
 	},
 });
@@ -183,6 +186,7 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 					namespace: args.namespace,
 					text: args.text,
 				});
+				return { entryId: args.key, usage: { tokens: 0 } };
 			},
 			deleteByKey: remove,
 			deleteByKeyAsync: remove,
@@ -228,6 +232,7 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 						text: e.text,
 					})),
 					results: scored.map(({ e, score }) => ({ entryId: e.key, score })),
+					usage: { tokens: 0 },
 				};
 			},
 		},
@@ -281,6 +286,7 @@ export const anthropicMock = (reply: Lazy<string | Error>) => ({
 				}
 				return {
 					content: [{ text: value, type: "text" }],
+					id: "msg_test",
 					usage: { input_tokens: 0, output_tokens: 0 },
 				};
 			},

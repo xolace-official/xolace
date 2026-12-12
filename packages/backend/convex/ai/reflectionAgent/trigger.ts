@@ -3,6 +3,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { type ActionCtx, internalAction } from "../../_generated/server";
 import { rateLimiter } from "../../lib/rateLimits";
+import { recordAnthropicCall } from "../../memory/costLedger";
 import { posthog } from "../../posthog";
 import {
 	buildLightPassPrompt,
@@ -77,6 +78,12 @@ export const onSessionComplete = internalAction({
 					model: REFLECTION_LIGHT_MODEL,
 					system: prompt.system,
 					thinking: thinkingOff(REFLECTION_LIGHT_MODEL),
+				});
+				await recordAnthropicCall(ctx, {
+					feature: "memory_profile",
+					model: REFLECTION_LIGHT_MODEL,
+					profileId: args.emotionalProfileId,
+					response,
 				});
 				const parsed = parseLightPassResponse(
 					extractTextFromResponse(response)

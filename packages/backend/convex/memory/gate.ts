@@ -8,6 +8,8 @@ import {
 } from "../_generated/server";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { renderSemanticProfile } from "../semanticProfiles";
+import { recordEmbedding } from "./costLedger";
+import type { MemoryCostFeature } from "./costPrices";
 import {
 	type EpisodicSearch,
 	REPLY_KEY_PREFIX,
@@ -262,6 +264,11 @@ const RECALL_POLICY: Partial<
 	memoryProfileWriter: { limit: 5, replies: true },
 };
 const DEFAULT_RECALL = { limit: 3, replies: false };
+/** What a reader's recall counts as in the memory cost ledger (#1076). */
+const RECALL_FEATURE: Partial<Record<MemoryReader, MemoryCostFeature>> = {
+	insights: "memory_profile",
+	memoryProfileWriter: "memory_profile",
+};
 // Extra hits fetched so screening out crisis and stale episodes leaves enough.
 const SCREEN_HEADROOM = 4;
 // ponytail: a long talk's exclusions crowd out fresh hits past 50.
@@ -301,12 +308,20 @@ export async function recall(
 		// Best score first, so the first hit per key is the one kept. The store
 		// can hold two entries under one key (one replaced but not yet dropped),
 		// and the same episode twice would crowd another out of the limit.
-		for (const m of await searchEpisodes(ctx, {
+		const { episodes, embedTokens } = await searchEpisodes(ctx, {
 			limit: Math.min(policy.limit + SCREEN_HEADROOM + skip.size, MAX_FETCH),
 			namespace: access.profileId,
 			query: args.query,
 			replies: policy.replies,
-		})) {
+		});
+		await recordEmbedding(ctx, {
+			// A search has no id of its own: each one is its own call.
+			eventKey: `recall:${crypto.randomUUID()}`,
+			feature: RECALL_FEATURE[access.reader] ?? "recall",
+			profileId: access.profileId,
+			tokens: embedTokens,
+		});
+		for (const m of episodes) {
 			if (!seen.has(m.key)) {
 				seen.add(m.key);
 				candidates.push(m);

@@ -34,7 +34,8 @@ export type ScoredEpisode = EpisodicMatch & { score: number };
 
 /**
  * The nearest episodes in a user's namespace, best first, scores as rag.search
- * returned them (never recomputed or normalised). Throws on an outage or a
+ * returned them (never recomputed or normalised), and the tokens embedding a
+ * text query took, for the memory cost ledger. Throws on an outage or a
  * missing namespace: the gate turns that into `failed`.
  *
  * The `status` filter is LOAD-BEARING: session episodes carry EPISODIC_STATUS
@@ -54,8 +55,8 @@ export async function searchEpisodes(
 		limit: number;
 		replies: boolean;
 	}
-): Promise<ScoredEpisode[]> {
-	const { entries, results } = await rag.search(ctx, {
+): Promise<{ episodes: ScoredEpisode[]; embedTokens: number }> {
+	const { entries, results, usage } = await rag.search(ctx, {
 		...(args.replies
 			? {}
 			: { filters: [{ name: "status", value: EPISODIC_STATUS }] }),
@@ -65,9 +66,13 @@ export async function searchEpisodes(
 	});
 	// Scores live on the sibling `results` array, joined by entryId.
 	const scores = new Map(results.map((r) => [r.entryId, r.score]));
-	return entries.flatMap((e) =>
-		e.key === undefined
-			? []
-			: [{ key: e.key, score: scores.get(e.entryId) ?? 0, text: e.text }]
-	);
+	return {
+		// What embedding a text query cost (a vector query: nothing).
+		embedTokens: usage.tokens,
+		episodes: entries.flatMap((e) =>
+			e.key === undefined
+				? []
+				: [{ key: e.key, score: scores.get(e.entryId) ?? 0, text: e.text }]
+		),
+	};
 }

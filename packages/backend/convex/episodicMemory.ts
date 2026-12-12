@@ -15,6 +15,7 @@ import {
 	type MemoryFeedback,
 	REPLY_IMPORTANCE,
 } from "./episodicImportance";
+import { recordEmbedding } from "./memory/costLedger";
 import { REPLY_KEY_PREFIX } from "./memory/episodes";
 import { isCrisisSession, keepsPersonalMemory } from "./memory/gate";
 import {
@@ -189,7 +190,7 @@ export async function ingestEpisode(
 		return;
 	}
 
-	await rag.add(ctx, {
+	const added = await rag.add(ctx, {
 		// All three declared filters are required on every add (see rag.ts).
 		// status is inert here — personal memory search never filters on it.
 		filterValues: [
@@ -206,6 +207,12 @@ export async function ingestEpisode(
 		key: sessionId,
 		namespace: source.emotionalProfileId,
 		text: buildComposite(source),
+	});
+	await recordEmbedding(ctx, {
+		eventKey: `episode:${added.entryId}`,
+		feature: "episode",
+		profileId: source.emotionalProfileId,
+		tokens: added.usage.tokens,
 	});
 }
 
@@ -416,7 +423,7 @@ export const ingestReply = internalAction({
 			return;
 		}
 
-		await rag.add(ctx, {
+		const added = await rag.add(ctx, {
 			// All three declared filters are required on every add (see rag.ts).
 			filterValues: [
 				{ name: "primaryEmotion", value: NO_PRIMARY_EMOTION },
@@ -428,6 +435,12 @@ export const ingestReply = internalAction({
 			key: replyKey(args.quoteId),
 			namespace: source.emotionalProfileId,
 			text: source.composite,
+		});
+		await recordEmbedding(ctx, {
+			eventKey: `episode:${added.entryId}`,
+			feature: "episode",
+			profileId: source.emotionalProfileId,
+			tokens: added.usage.tokens,
 		});
 	},
 });

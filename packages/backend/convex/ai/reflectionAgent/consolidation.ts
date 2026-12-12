@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import { components, internal } from "../../_generated/api";
 import type { DataModel, Id } from "../../_generated/dataModel";
 import { internalAction, internalMutation } from "../../_generated/server";
+import { recordAnthropicCall } from "../../memory/costLedger";
 import { posthog } from "../../posthog";
 import { buildConsolidationSystemPrompt } from "../prompts/reflectionConsolidation";
 import {
@@ -162,6 +163,14 @@ export const runConsolidation = internalAction({
 					},
 					CONSOLIDATION_REQUEST_OPTIONS
 				);
+				// Each turn of the loop is its own call; the insights it
+				// writes are paid for here too.
+				await recordAnthropicCall(ctx, {
+					feature: "memory_profile",
+					model: REFLECTION_CONSOLIDATION_MODEL,
+					profileId: args.emotionalProfileId,
+					response,
+				});
 
 				messages.push({ content: response.content, role: "assistant" });
 
