@@ -11,6 +11,7 @@ import { renderSemanticProfile } from "../semanticProfiles";
 import {
 	type EpisodicSearch,
 	REPLY_KEY_PREFIX,
+	type ScoredEpisode,
 	searchEpisodes,
 } from "./episodes";
 
@@ -295,14 +296,22 @@ export async function recall(
 		skip.add(args.currentSessionId);
 	}
 	try {
-		const candidates = (
-			await searchEpisodes(ctx, {
-				limit: Math.min(policy.limit + SCREEN_HEADROOM + skip.size, MAX_FETCH),
-				namespace: access.profileId,
-				query: args.query,
-				replies: policy.replies,
-			})
-		).filter((m) => !skip.has(m.key));
+		const candidates: ScoredEpisode[] = [];
+		const seen = new Set(skip);
+		// Best score first, so the first hit per key is the one kept. The store
+		// can hold two entries under one key (one replaced but not yet dropped),
+		// and the same episode twice would crowd another out of the limit.
+		for (const m of await searchEpisodes(ctx, {
+			limit: Math.min(policy.limit + SCREEN_HEADROOM + skip.size, MAX_FETCH),
+			namespace: access.profileId,
+			query: args.query,
+			replies: policy.replies,
+		})) {
+			if (!seen.has(m.key)) {
+				seen.add(m.key);
+				candidates.push(m);
+			}
+		}
 		const allowed = new Set(
 			candidates.length
 				? await ctx.runQuery(internal.memory.gate.screenRecall, {

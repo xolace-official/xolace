@@ -251,6 +251,18 @@ describe("recall screens what the store returns", () => {
 		expect(found.matches.map((m) => m.key)).toEqual([c]);
 	});
 
+	it("recalls each episode once, even when the store holds two entries for it", async () => {
+		const id = await remembered(user, "Tobi cancelled on me again", []);
+		// A replaced entry the store has not dropped yet, under the same key.
+		store.set(`${user.profileId}|${id}|stale`, {
+			...(store.get(`${user.profileId}|${id}`) as FakeRagEntry),
+		});
+
+		expect(
+			(await recalled(user, "Tobi cancelled")).matches.map((m) => m.key)
+		).toEqual([id]);
+	});
+
 	it("lets only the memory profile writer read daily-quote replies", async () => {
 		store.set(`${user.profileId}|reply:q1`, {
 			filterValues: [{ name: "status", value: "reply" }],
