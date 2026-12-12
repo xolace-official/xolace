@@ -72,7 +72,9 @@ import {
 //   holds, with `isCrisisSession` and the same setting;
 // - purge the closure: `memory/purge.ts`;
 // - correct, confirm and forget: later tickets (memory items, the
-//   do-not-record list), behind `MemoryAccess`.
+//   do-not-record list), behind `MemoryAccess`;
+// - the admin memory view: `adminMemory`, the admin reader alone (#1085),
+//   the one named exception to what a reader holds.
 // Nothing outside `memory/` searches a personal namespace or reads the memory
 // profile: `memory/boundary.test.ts` holds that line.
 // =============================================================
@@ -91,7 +93,10 @@ export const memoryReaderValidator = v.union(
 	v.literal("memoryProfileWriter"),
 	v.literal("insights"),
 	// The What Xolace remembers screen (#1080): the user reading their own.
-	v.literal("rememberScreen")
+	v.literal("rememberScreen"),
+	// The admin memory view (#1085): staff debugging one user's recall,
+	// audited, through `adminMemory` alone.
+	v.literal("admin")
 );
 export type MemoryReader = Infer<typeof memoryReaderValidator>;
 
@@ -301,9 +306,7 @@ async function builtProfile(
 			const item = await ctx.db.get("memory_items", id);
 			evidence.set(
 				id,
-				item && mayCite(item) && (await itemInReach(ctx, access, item, now))
-					? item
-					: null
+				item && (await citable(ctx, access, item, now)) ? item : null
 			);
 		}
 		return evidence.get(id) ?? null;
@@ -334,6 +337,14 @@ async function builtProfile(
 		),
 	};
 }
+
+/** Whether a memory profile line may rest on this item for a reader. */
+const citable = async (
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	item: Doc<"memory_items">,
+	now: number
+) => mayCite(item) && (await itemInReach(ctx, access, item, now));
 
 /** Signature insights read at most, newest run first. */
 const SIGNATURE_INSIGHTS = 6;
@@ -620,10 +631,8 @@ export type RememberedItem = Pick<
 };
 
 /**
- * Whether a reader may see a memory item: memory on, its newest version, not
- * declined, forgotten (#1080) or expired, kept since memory was last turned
- * back on, and the session it rests on (if any) still theirs, kept and not a
- * crisis. An elevated Talk's items are people only, so they stay in reach.
+ * Whether a reader may see a memory item: memory still keeps it
+ * (`itemKept`), it is the newest version, and it is not declined or expired.
  */
 export async function itemInReach(
 	ctx: QueryCtx,
@@ -631,13 +640,31 @@ export async function itemInReach(
 	item: Doc<"memory_items">,
 	now: number
 ): Promise<boolean> {
+	return (
+		item.latest &&
+		item.status !== "declined" &&
+		!(item.expiresAt !== undefined && item.expiresAt <= now) &&
+		(await itemKept(ctx, access, item))
+	);
+}
+
+/**
+ * Whether memory keeps a memory item at all, whatever version or status:
+ * memory on, theirs, not forgotten (#1080), kept since memory was last
+ * turned back on, and the session it rests on (if any) still theirs, kept
+ * and not a crisis. An elevated Talk's items are people only, so they stay.
+ * `itemInReach` adds what a reader holds; only the admin reader
+ * (`adminMemory`) sees past that, to older versions and declined items.
+ */
+async function itemKept(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
+	item: Doc<"memory_items">
+): Promise<boolean> {
 	if (
 		!access.personalMemory ||
 		item.emotionalProfileId !== access.profileId ||
-		!item.latest ||
-		item.status === "declined" ||
 		item.forgetId !== undefined ||
-		(item.expiresAt !== undefined && item.expiresAt <= now) ||
 		item.createdAt < access.since
 	) {
 		return false;
@@ -1266,3 +1293,145 @@ export const screenRecall = internalQuery({
 		(await screenEpisodes(ctx, args)).map((m) => m.key),
 	returns: v.array(v.string()),
 });
+
+// =============================================================
+// THE ADMIN READER (#1085): the one named exception to what a reader
+// holds. Staff debugging a bad recall report see what memory keeps for one
+// user, older versions and declined items included, each marked whether a
+// reader holds it. Never past `itemKept`: nothing forgotten (inside its undo
+// window too), nothing resting on a crisis session, nothing with personal
+// memory off. Only `admin/memoryView.ts` calls it, audited.
+// =============================================================
+
+/** Memory items the admin reader reads at most, newest versions first. */
+const ADMIN_ITEMS = 500;
+
+/** A memory item as the admin reader sees it. */
+export type AdminItem = { item: Doc<"memory_items">; inReach: boolean };
+
+/** A memory profile line whose evidence memory still keeps. */
+type AdminLine = {
+	line: Doc<"memory_profiles">["lines"][number];
+	/**
+	 * Every item it cites is in reach and citable: readers may see it,
+	 * though the profile's token cap can still trim it.
+	 */
+	shown: boolean;
+};
+
+/** What memory keeps for one user, as the admin reader sees it. */
+export type AdminMemory = {
+	items: AdminItem[];
+	/** More items were kept than the admin reader reads (`ADMIN_ITEMS`). */
+	itemsCapped: boolean;
+	profile: { row: Doc<"memory_profiles">; lines: AdminLine[] } | null;
+	/**
+	 * Emotional signatures whose sessions are all in reach; `shown` as
+	 * readers see them (Xolace Plus, among the newest they read).
+	 */
+	signatures: { signature: Doc<"signature_insights">; shown: boolean }[];
+};
+
+/**
+ * Everything memory keeps for one user, for the admin memory view: every
+ * kept item (`itemKept`) with whether readers hold it (`itemInReach`); the
+ * memory profile's lines whose cited items are all kept, with whether
+ * readers see each (`citable`); emotional signatures citing sessions in reach.
+ * Refuses any reader but `admin`.
+ */
+export async function adminMemory(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<AdminMemory> {
+	if (access.reader !== "admin") {
+		throw new Error(
+			`adminMemory is for the admin reader only, not ${access.reader}`
+		);
+	}
+	if (!access.personalMemory) {
+		return { items: [], itemsCapped: false, profile: null, signatures: [] };
+	}
+	const now = Date.now();
+	// The index is [profile, latest]: descending puts newest versions first.
+	const rows = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.order("desc")
+		.take(ADMIN_ITEMS);
+	const items: AdminItem[] = [];
+	for (const item of rows) {
+		if (await itemKept(ctx, access, item)) {
+			items.push({ inReach: await itemInReach(ctx, access, item, now), item });
+		}
+	}
+	const row = await memoryProfileRow(ctx, access.profileId);
+	return {
+		items,
+		itemsCapped: rows.length === ADMIN_ITEMS,
+		profile: row && {
+			lines: await keptLines(ctx, access, row, now),
+			row,
+		},
+		signatures: await keptSignatures(ctx, access),
+	};
+}
+
+/**
+ * Emotional signatures citing sessions in reach, each shown to readers as
+ * `signaturesInReach` shows it: Xolace Plus, among the newest it reads.
+ */
+async function keptSignatures(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<AdminMemory["signatures"]> {
+	const profile = await ctx.db.get("emotional_profiles", access.profileId);
+	const plus = profile !== null && (await hasPremium(ctx, profile));
+	const rows = await signatureRows(ctx, access.profileId);
+	const kept: AdminMemory["signatures"] = [];
+	for (const [i, signature] of rows.entries()) {
+		if (await citesInReach(ctx, access, signature.citedSessionIds)) {
+			kept.push({ shown: plus && i < SIGNATURE_INSIGHTS, signature });
+		}
+	}
+	return kept;
+}
+
+/**
+ * A memory profile's lines whose cited items memory still keeps, each with
+ * whether readers see it: a line citing a forgotten, purged or crisis item
+ * is left out, as `builtProfile` leaves it out.
+ */
+async function keptLines(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	row: Doc<"memory_profiles">,
+	now: number
+): Promise<AdminLine[]> {
+	// Each cited item judged once: kept at all, and citable by a reader.
+	const judged = new Map<Id<"memory_items">, { citable: boolean } | null>();
+	const judge = async (id: Id<"memory_items">) => {
+		if (!judged.has(id)) {
+			const item = await ctx.db.get("memory_items", id);
+			judged.set(
+				id,
+				item && (await itemKept(ctx, access, item))
+					? { citable: await citable(ctx, access, item, now) }
+					: null
+			);
+		}
+		return judged.get(id) ?? null;
+	};
+	const lines: AdminLine[] = [];
+	for (const line of row.lines) {
+		const evidence = [];
+		for (const id of line.itemIds) {
+			evidence.push(await judge(id));
+		}
+		if (evidence.length > 0 && evidence.every((e) => e !== null)) {
+			lines.push({ line, shown: evidence.every((e) => e?.citable) });
+		}
+	}
+	return lines;
+}

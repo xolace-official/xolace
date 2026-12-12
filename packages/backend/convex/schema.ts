@@ -144,12 +144,17 @@ export default defineSchema({
 	// who it was about after the account is gone. Append-only.
 	//
 	admin_audit_log: defineTable({
-		action: v.union(v.literal("outreach_viewed"), v.literal("letter_viewed")),
+		action: v.union(
+			v.literal("outreach_viewed"),
+			v.literal("letter_viewed"),
+			// The admin memory view (#1085): one user's memory looked at.
+			v.literal("memory_viewed")
+		),
 		adminClerkUserId: v.string(),
 		at: v.number(),
 		// letter_viewed: the review whose letter was read (letters spec §9).
 		letterReviewId: v.optional(v.id("letter_reviews")),
-		// Whose outreach or words were looked at. Absent for a letter whose
+		// Whose outreach, memory or words were looked at. Absent for a letter whose
 		// sender has since deleted their account.
 		targetClerkUserId: v.optional(v.string()),
 	})
