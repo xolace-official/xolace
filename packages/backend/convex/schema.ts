@@ -2511,11 +2511,46 @@ export default defineSchema({
 		// A tool's details (#1079): when to use it, the steps, how to tell.
 		tool: v.optional(memoryItemToolValidator),
 		type: memoryItemTypeValidator,
+		// When a tool was last used (#1079): the session they said it helped
+		// in. A follow-up answer credits the tool used last before it.
+		usedAt: v.optional(v.number()),
 		version: v.number(),
 	})
 		.index("by_emotionalProfileId_and_latest", ["emotionalProfileId", "latest"])
 		.index("by_sessionId", ["sessionId"])
-		.index("by_chainId", ["chainId"]),
+		.index("by_chainId", ["chainId"])
+		.index("by_emotionalProfileId_and_usedAt", [
+			"emotionalProfileId",
+			"usedAt",
+		]),
+
+	// Outcome events (#1079, support kit hooks): a follow-up answer linked to
+	// the tool item used before it, which it made weigh more (lighter) or
+	// less. Written by memory/tools.ts. Personal data: purged with the
+	// session the follow-up asked about or the tool rests on
+	// (lib/sessionCascade.ts), by turning memory off, the data wipe and
+	// account deletion (memory/items.ts).
+	memory_outcome_events: defineTable({
+		answer: v.union(
+			v.literal("lighter"),
+			v.literal("still_here"),
+			v.literal("heavier")
+		),
+		// The follow-up card answered.
+		cardId: v.id("follow_up_cards"),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The tool's weight after this answer.
+		importance: v.number(),
+		// The tool credited: the version that was newest then.
+		itemId: v.id("memory_items"),
+		// The session the follow-up asked about.
+		sessionId: v.id("sessions"),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_cardId", ["cardId"])
+		.index("by_sessionId", ["sessionId"])
+		.index("by_itemId", ["itemId"]),
 
 	// What a user chose on a monthly event's prompt (redesign "Coming back",
 	// B2). No row = still waiting. One row per (profile, event), written once:

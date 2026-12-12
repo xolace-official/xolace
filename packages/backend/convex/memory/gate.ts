@@ -407,7 +407,7 @@ export type RememberedItem = Pick<
  * session it rests on (if any) still theirs, kept and not a crisis. An
  * elevated Talk's items are people only, so they stay in reach.
  */
-async function itemInReach(
+export async function itemInReach(
 	ctx: QueryCtx,
 	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
 	item: Doc<"memory_items">,

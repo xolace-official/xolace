@@ -588,6 +588,11 @@ async function keepItem(
 	text: string;
 } | null> {
 	const { sameAs, updates, ...said } = item;
+	// A tool was used in the session they said it helped in (#1079).
+	const usedAt =
+		said.type === "tool"
+			? ((await ctx.db.get("sessions", sessionId))?.createdAt ?? now)
+			: undefined;
 	const repeated =
 		(await latestItem(ctx, profileId, sameAs)) ??
 		(await sameSentence(ctx, profileId, said));
@@ -597,6 +602,9 @@ async function keepItem(
 				importance: Math.max(repeated.importance, said.importance),
 				lastSeenAt: now,
 				sightings: repeated.sightings + 1,
+				...(usedAt !== undefined && repeated.type === "tool"
+					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
+					: {}),
 				// Fresher evidence: their own words again, or words at last.
 				...(said.origin === "stated" || repeated.origin === "inferred"
 					? { origin: said.origin, quote: said.quote, sessionId }
@@ -625,6 +633,7 @@ async function keepItem(
 		text: said.text,
 		tool: said.tool,
 		type: said.type,
+		usedAt,
 		version: previous ? previous.version + 1 : 1,
 	});
 	if (previous) {

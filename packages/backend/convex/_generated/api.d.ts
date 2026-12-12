@@ -331,6 +331,8 @@ import type * as memory_items from "../memory/items.js";
 import type * as memory_pools from "../memory/pools.js";
 import type * as memory_purge from "../memory/purge.js";
 import type * as memory_recallRank from "../memory/recallRank.js";
+import type * as memory_toolOutcomes from "../memory/toolOutcomes.js";
+import type * as memory_tools from "../memory/tools.js";
 import type * as memoryEval_run from "../memoryEval/run.js";
 import type * as memoryEval_seed from "../memoryEval/seed.js";
 import type * as migrations from "../migrations.js";
@@ -800,6 +802,8 @@ declare const fullApi: ApiFromModules<{
   "memory/pools": typeof memory_pools;
   "memory/purge": typeof memory_purge;
   "memory/recallRank": typeof memory_recallRank;
+  "memory/toolOutcomes": typeof memory_toolOutcomes;
+  "memory/tools": typeof memory_tools;
   "memoryEval/run": typeof memoryEval_run;
   "memoryEval/seed": typeof memoryEval_seed;
   migrations: typeof migrations;

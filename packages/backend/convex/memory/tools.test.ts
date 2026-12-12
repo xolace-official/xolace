@@ -8,9 +8,10 @@
  * The model is the only stand-in; RAG is the in-memory fake.
  */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
+import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -133,5 +134,149 @@ describe("tools from what helped", () => {
 			},
 			type: "tool",
 		});
+	});
+});
+
+// ---------------------------------------------------------------
+// Outcomes: a follow-up answer credits the tool used before it
+// ---------------------------------------------------------------
+
+const MINUTE = 60_000;
+
+/** A tool they said helped in a new session, extracted and kept. */
+async function toolFrom(
+	rawInput: string,
+	proposed: Record<string, unknown> = WALK_TOOL
+): Promise<{ sessionId: Id<"sessions">; toolId: Id<"memory_items"> }> {
+	replyWith([proposed]);
+	const sessionId = await finished(rawInput);
+	await extract(sessionId);
+	const tool = (await remembered()).find((i) => i.text === proposed.text);
+	if (!tool) {
+		throw new Error("the tool was not kept");
+	}
+	return { sessionId, toolId: tool.id };
+}
+
+/** A follow-up card waiting on a session, as its workflow leaves it. */
+const cardFor = (
+	sessionId: Id<"sessions">,
+	fields: Partial<Doc<"follow_up_cards">> = {}
+) =>
+	user.root.run((ctx) =>
+		ctx.db.insert("follow_up_cards", {
+			cardText: "How's it sitting now?",
+			createdAt: Date.now(),
+			emotionalProfileId: user.profileId,
+			escalationDerived: false,
+			sessionId,
+			status: "shown",
+			tier: "standard",
+			workflowId: "wf1" as WorkflowId,
+			...fields,
+		})
+	);
+
+/** Answer a card in the app, then let what it scheduled run. */
+async function answer(
+	cardId: Id<"follow_up_cards">,
+	response: Doc<"follow_up_cards">["userResponse"] & string
+) {
+	vi.advanceTimersByTime(MINUTE);
+	await user.t.mutation(api.followUps.resolveCard, { cardId, response });
+	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+}
+
+const outcomes = () =>
+	user.root.run((ctx) => ctx.db.query("memory_outcome_events").collect());
+
+const weightOf = async (id: Id<"memory_items">) =>
+	(await remembered()).find((i) => i.id === id)?.importance;
+
+describe("outcomes", () => {
+	it("a lighter answer records an outcome linked to the tool used before it, and raises its weight", async () => {
+		const { sessionId, toolId } = await toolFrom(VENT);
+		const before = await weightOf(toolId);
+		const cardId = await cardFor(sessionId);
+
+		await answer(cardId, "lighter");
+
+		expect(await outcomes()).toMatchObject([
+			{ answer: "lighter", cardId, itemId: toolId, sessionId },
+		]);
+		expect(await weightOf(toolId)).toBeGreaterThan(before ?? 1);
+	});
+
+	it("fades a tool that leaves them heavier or still with it, but never drops it", async () => {
+		const { sessionId, toolId } = await toolFrom(VENT);
+		const weights = [await weightOf(toolId)];
+		for (const response of ["still_here", "heavier", "heavier"] as const) {
+			await answer(await cardFor(sessionId), response);
+			weights.push(await weightOf(toolId));
+		}
+		for (let i = 1; i < weights.length; i++) {
+			expect(weights[i]).toBeLessThan(weights[i - 1] ?? 0);
+		}
+		for (let i = 0; i < 10; i++) {
+			await answer(await cardFor(sessionId), "heavier");
+		}
+		expect(await weightOf(toolId)).toBeGreaterThan(0);
+		expect(await outcomes()).toHaveLength(13);
+	});
+
+	it("credits the tool used most recently before the answer", async () => {
+		const { sessionId } = await toolFrom(VENT);
+		vi.advanceTimersByTime(MINUTE);
+		const later = await toolFrom(
+			"Rough night. Calling my friend Kofi helped a lot.",
+			{
+				...WALK_TOOL,
+				quote: "Calling my friend Kofi helped a lot",
+				text: "Calling their friend Kofi helps them.",
+				tool: { steps: ["Call Kofi"], when_to_use: "On a rough night." },
+			}
+		);
+
+		await answer(await cardFor(sessionId), "lighter");
+
+		expect((await outcomes()).map((o) => o.itemId)).toEqual([later.toolId]);
+	});
+
+	it("credits nothing used before the session the follow-up asks about", async () => {
+		await toolFrom(VENT);
+		vi.advanceTimersByTime(MINUTE);
+		const quiet = await finished("Work was fine today.");
+
+		await answer(await cardFor(quiet), "lighter");
+
+		expect(await outcomes()).toEqual([]);
+	});
+
+	it("credits nothing for a dismiss, a crisis follow-up or with memory off", async () => {
+		const { sessionId, toolId } = await toolFrom(VENT);
+		const before = await weightOf(toolId);
+
+		await answer(await cardFor(sessionId), "dismissed");
+		await answer(await cardFor(sessionId, { tier: "acute" }), "lighter");
+		expect(await outcomes()).toEqual([]);
+		expect(await weightOf(toolId)).toBe(before);
+
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+		await answer(await cardFor(sessionId), "lighter");
+		expect(await outcomes()).toEqual([]);
+	});
+
+	it("credits nothing to a tool they declined", async () => {
+		const { sessionId, toolId } = await toolFrom(VENT);
+		await user.root.run((ctx) =>
+			ctx.db.patch("memory_items", toolId, { status: "declined" })
+		);
+
+		await answer(await cardFor(sessionId), "lighter");
+
+		expect(await outcomes()).toEqual([]);
 	});
 });
