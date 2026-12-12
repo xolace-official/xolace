@@ -9,6 +9,7 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { ingestEpisode } from "../episodicMemory";
+import { drainMemoryProfile } from "./profileStore";
 
 // =============================================================
 // MEMORY PURGES (#1075): everything derived follows its sources.
@@ -58,6 +59,9 @@ export async function purgeMemoryOff(
 		currentSemanticProfileId: undefined,
 		frequentWords: undefined,
 	});
+	// The memory profile built from items (#1083) goes with the pointer: its
+	// signature insights and queue place follow in `dropDerivedMemory`.
+	await drainMemoryProfile(ctx, emotionalProfileId);
 	const liveTalks = await ctx.db
 		.query("sessions")
 		.withIndex("by_profile_state", (q) =>
@@ -128,7 +132,9 @@ export const dropDerivedMemory = internalMutation({
 		for (const insight of insights) {
 			await ctx.db.delete("steadiness_insights", insight._id);
 		}
-		if (versions.length === PAGE || insights.length === PAGE) {
+		// The memory profile built from items and its insights (#1083).
+		const moreProfile = await drainMemoryProfile(ctx, emotionalProfileId);
+		if (versions.length === PAGE || insights.length === PAGE || moreProfile) {
 			await ctx.scheduler.runAfter(0, internal.memory.purge.dropDerivedMemory, {
 				emotionalProfileId,
 			});

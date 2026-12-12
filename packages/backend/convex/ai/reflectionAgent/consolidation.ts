@@ -241,6 +241,11 @@ export const runConsolidation = internalAction({
 				emotionalProfileId: args.emotionalProfileId,
 				runAt,
 			});
+			// And its emotional signatures every older run's (#1083).
+			await ctx.runMutation(internal.memory.signatures.endSignatureRun, {
+				emotionalProfileId: args.emotionalProfileId,
+				runAt,
+			});
 		}
 
 		if (!(wroteProfile || writeRefused)) {

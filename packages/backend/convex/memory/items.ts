@@ -48,6 +48,7 @@ import {
 	memoryItemTypeValidator,
 } from "./itemValidators";
 import { memoryPool } from "./pools";
+import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { itemLaneEntry } from "./tools";
 
 // =============================================================
@@ -739,13 +740,17 @@ export const saveItems = internalMutation({
 			);
 			toEmbed.push(...corrected.toEmbed);
 		}
-		for (const { item, sessionId } of items.filter(
-			(i) => !stale.has(i.sessionId)
-		)) {
+		const fresh = items.filter((i) => !stale.has(i.sessionId));
+		for (const { item, sessionId } of fresh) {
 			const kept = await keepItem(ctx, profileId, sessionId, item, now);
 			if (kept) {
 				toEmbed.push(kept);
 			}
+		}
+		// A new item, a version or a second sighting: the memory profile may
+		// change (#1083).
+		if (fresh.length > 0 || toEmbed.length > 0) {
+			await queueProfileBuild(ctx, profileId);
 		}
 		return toEmbed;
 	},
@@ -1065,6 +1070,9 @@ export const applyCorrections = internalMutation({
 				profileId,
 			});
 		}
+		if (changed.length > 0) {
+			await queueProfileBuild(ctx, profileId);
+		}
 		return changed;
 	},
 	returns: v.array(
@@ -1250,6 +1258,12 @@ async function deleteSessionItems(
 		profileId,
 		items.map((i) => i._id)
 	);
+	// No memory profile line outlives its evidence (#1083).
+	await dropLinesCiting(
+		ctx,
+		profileId,
+		items.map((i) => i._id)
+	);
 	const lostNewest: Id<"memory_items">[] = [];
 	for (const item of items) {
 		await ctx.db.delete("memory_items", item._id);
@@ -1314,7 +1328,7 @@ async function restoreNewest(
  * `since`, also a wipe started after that time, even one already finished:
  * what was read before it is gone (the cost ledger's signals).
  */
-async function beingErased(
+export async function beingErased(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	since?: number

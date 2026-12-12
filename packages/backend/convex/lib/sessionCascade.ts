@@ -5,6 +5,7 @@ import { purgeEpisodicEntries } from "../episodicMemory";
 import { deleteResponsesForCard } from "../followUpResponses";
 import { ACTIVE_STATUSES, cancelFollowUpWorkflow } from "../followUps";
 import { purgeSessionItems } from "../memory/items";
+import { purgeSessionSignatures } from "../memory/profileStore";
 import { purgeSessionOutcomes } from "../memory/tools";
 import { collapseCard } from "../outreach/telegram/checkIn";
 
@@ -90,6 +91,13 @@ export async function purgeSessions(
 	// The memory items resting on them (#1078), with their lane entries, in
 	// the same transaction for the same reason.
 	await purgeSessionItems(
+		ctx,
+		emotionalProfileId,
+		sessions.map((s) => s._id)
+	);
+	// The signature insights citing them (#1083); the memory profile lines
+	// citing their items went with the items, above.
+	await purgeSessionSignatures(
 		ctx,
 		emotionalProfileId,
 		sessions.map((s) => s._id)
