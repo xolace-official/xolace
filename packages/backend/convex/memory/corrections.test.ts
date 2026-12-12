@@ -456,6 +456,22 @@ describe("what a correction may rest on", () => {
 		expect(await texts()).toEqual([DAD.text]);
 	});
 
+	it("never brings back a forgotten item's sentence, though their quote had other words", async () => {
+		await kept(DAD);
+		await user.root.run((ctx) =>
+			ctx.db.insert("memory_do_not_record", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				itemText: BROTHER.text,
+				text: "my brother lost his temper last winter",
+			})
+		);
+		correctWith([BROTHER]);
+
+		expect(await say(SAID)).toEqual([]);
+		expect(await texts()).toEqual([DAD.text]);
+	});
+
 	it("leaves an item already corrected elsewhere alone", async () => {
 		const dad = await kept(DAD);
 		await user.root.run((ctx) =>

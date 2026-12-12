@@ -1000,7 +1000,8 @@ export const correctionInput = internalQuery({
 		// The read is tiered: Plus's words always, a free user's on a cue.
 		const profile = await ctx.db.get("emotional_profiles", profileId);
 		return {
-			doNotRecord: doNotRecord.map((d) => d.text),
+			// A forgotten item's sentence is matched too, as in extraction.
+			doNotRecord: doNotRecord.flatMap(wordsToBlock),
 			generation: access.generation,
 			items: items.map((i) => ({
 				id: i.id,
