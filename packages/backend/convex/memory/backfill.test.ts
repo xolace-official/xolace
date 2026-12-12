@@ -415,6 +415,43 @@ describe("pacing a backfill", () => {
 		expect(model.extractions[1]).not.toContain("Day 10:");
 	});
 
+	it("reads each session once when resumed while a step is still reading (review)", async () => {
+		model.reply = amaFrom;
+		for (let day = 1; day <= 10; day++) {
+			await past(day, `Day ${day}: my sister Ama is visiting.`);
+		}
+		const backfillId = await plan({});
+		await settle();
+		model.during = async () => {
+			model.during = undefined;
+			await user.root.mutation(internal.memory.backfill.pause, { backfillId });
+			await user.root.mutation(internal.memory.backfill.resume, {
+				backfillId,
+			});
+			// The resumed chain's step, as the pool would run it, while this
+			// one is still reading.
+			const run = await user.root.run((ctx) =>
+				ctx.db.get("memory_backfills", backfillId)
+			);
+			await user.root.action(internal.memory.backfill.step, {
+				backfillId,
+				chain: run?.chain ?? 0,
+			});
+		};
+		await start(backfillId);
+		await settle();
+
+		for (let day = 1; day <= 10; day++) {
+			expect(
+				model.extractions.filter((p) => p.includes(`Day ${day}:`))
+			).toHaveLength(1);
+		}
+		expect(await status(backfillId)).toMatchObject({
+			sessionsDone: 10,
+			state: "done",
+		});
+	});
+
 	it("stalls on a step that keeps failing, and resumes once it can", async () => {
 		await past(10, "My sister Ama is visiting.");
 		model.reply = () => "not an answer";
@@ -497,7 +534,7 @@ describe("the full history, for users named", () => {
 });
 
 describe("a long Talk", () => {
-	it("is read to its end, its last parts by the live queue", async () => {
+	it("is read to its end, its last parts by the live queue, all as the backfill's cost", async () => {
 		const parts = 12;
 		const lines = Array.from(
 			{ length: parts },
@@ -520,6 +557,8 @@ describe("a long Talk", () => {
 
 		expect(model.extractions).toHaveLength(parts);
 		expect(model.extractions.at(-1)).toContain(`Part ${parts}.`);
+		// Its parts read by the live queue are the backfill's cost too (review).
+		expect(await ledgerFeatures()).toEqual(["backfill"]);
 		const run = await status(backfillId);
 		expect(run).toMatchObject({ sessionsDone: 1, state: "done" });
 		// Its parts beyond the first are estimated as calls of their own, a

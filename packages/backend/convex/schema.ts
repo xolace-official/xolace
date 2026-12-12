@@ -2480,6 +2480,10 @@ export default defineSchema({
 			v.literal("stalled"),
 			v.literal("done")
 		),
+		// The chain whose step is queued or reading, until the pool's word on
+		// it: only that step may read or record progress, and a resume while
+		// it reads waits for it to hand over.
+		stepChain: v.optional(v.number()),
 		// Sessions before this: newer ones are the live path's.
 		until: v.number(),
 		users: v.number(),
@@ -2611,6 +2615,9 @@ export default defineSchema({
 	// Sessions waiting for memory item extraction (#1078), one row each,
 	// claimed per user by the memory Batch Worker (memory/items.ts).
 	memory_item_queue: defineTable({
+		// Queued by the memory backfill (#1086): read as its cost. A live
+		// finish of the same session clears it.
+		backfill: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		sessionId: v.id("sessions"),
 	})
