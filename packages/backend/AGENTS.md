@@ -192,6 +192,25 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   every version and declined items (`itemKept`), each marked whether readers hold it
   (`itemInReach`), never what memory doesn't keep. `adminMemory` refuses any other
   reader; every look writes a `memory_viewed` audit row.
+- Memory backfill (`memory/backfill.ts`, #1086): gives sessions from before memory
+  items what new ones get (an episode with keyword text, memory items, a memory
+  profile build) through the live extraction and ingest code. An ops step, run by
+  hand on one deployment at a time, never on deploy, and never by an agent against
+  staging or prod. `bunx convex run memory/backfill:plan '{}'` plans everyone with
+  a session in the last 90 days (`'{"profileIds": [...], "fullHistory": true}'`
+  for users named, over their whole history) and spends nothing; wait for
+  `memory/backfill:status '{"backfillId": "..."}'` to show `ready` with its
+  `sessions`, `calls` and `estimate.dollars`, then `memory/backfill:start`.
+  It reads one user and up to 8 sessions a step on the `memoryWork` pool, 2 s
+  apart; `memory/backfill:pause` and `:resume` stop and go on (a step that
+  fails past its retries leaves it `stalled` with `lastError` until `resume`).
+  One run at a time. It reads only what the live path would and has not
+  (`awaitsExtraction`), and every call records as the `backfill` cost feature.
+  Admins do the same from `admin/memoryBackfill.ts`, audited. Once a user has a
+  memory profile, the Reflection Agent writes them no semantic profile version
+  (no light pass, no consolidation write; calibration and Plus insights and
+  signatures go on), and a mirror records `memoryProfileVersion` in place of
+  `profileVersion`.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

@@ -66,6 +66,11 @@ bundled into the user web app or desktop.
   personal memory off never show; older versions, declined and expired items do,
   marked "Not held". "Shown" on a line or signature means readers may see it; the
   memory profile's token cap can still trim a line.
+- Memory backfill (`api.admin.memoryBackfill`, #1086; no screen yet): plan for
+  everyone active in the last 90 days or for Clerk user ids (full history if
+  asked), read `backfill` for its size and estimated cost once `ready`, then
+  start, pause or resume it. Each step writes a `memory_backfill_*` audit row.
+  Its cost shows as "Backfill" on the memory cost screen.
 - Pieces (`/credits/pieces`, User credits' Pieces list, `api.admin.pieces`):
   facts and titles only, never a piece's audio, link, description, lyrics,
   sections or plan; the backend's returns validators enforce it, so don't widen
