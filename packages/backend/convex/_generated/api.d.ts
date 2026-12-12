@@ -29,6 +29,7 @@ import type * as admin_letters from "../admin/letters.js";
 import type * as admin_library from "../admin/library.js";
 import type * as admin_makeSettings from "../admin/makeSettings.js";
 import type * as admin_memoryCost from "../admin/memoryCost.js";
+import type * as admin_memoryView from "../admin/memoryView.js";
 import type * as admin_monthlyEvents from "../admin/monthlyEvents.js";
 import type * as admin_outreachChannels from "../admin/outreachChannels.js";
 import type * as admin_outreachView from "../admin/outreachView.js";
@@ -514,6 +515,7 @@ declare const fullApi: ApiFromModules<{
   "admin/library": typeof admin_library;
   "admin/makeSettings": typeof admin_makeSettings;
   "admin/memoryCost": typeof admin_memoryCost;
+  "admin/memoryView": typeof admin_memoryView;
   "admin/monthlyEvents": typeof admin_monthlyEvents;
   "admin/outreachChannels": typeof admin_outreachChannels;
   "admin/outreachView": typeof admin_outreachView;

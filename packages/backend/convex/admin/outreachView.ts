@@ -148,7 +148,7 @@ function adminReason(
 }
 
 /** The user's row, from the admin's own issuer: one Clerk instance. */
-async function userByClerkId(
+export async function userByClerkId(
 	ctx: MutationCtx,
 	issuer: string,
 	clerkUserId: string
