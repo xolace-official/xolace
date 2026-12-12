@@ -11,6 +11,7 @@ import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
+import { matchedItemValidator } from "../memory/episodes";
 import {
 	type MemorySetting,
 	memoryAccessValidator,
@@ -247,6 +248,8 @@ export const storeRecall = internalMutation({
 	args: {
 		matches: v.array(
 			v.object({
+				/** The memory item it was found by (#1078); absent from an older deploy. */
+				item: v.optional(matchedItemValidator),
 				key: v.string(),
 				/** The calibrated 0 to 1 score (#1077); absent from an older deploy. */
 				score: v.optional(v.number()),
@@ -292,6 +295,7 @@ export const storeRecall = internalMutation({
 				{
 					createdAt: past.createdAt,
 					entryType: past.entryType,
+					item: m.item,
 					text: m.text,
 					weak: m.weak,
 				},

@@ -2,7 +2,11 @@
  * Build the system + user prompt for Sonnet mirror articulation.
  */
 
-import { FAINT_LINK, type RecalledEpisode } from "../../memory/recallRank";
+import {
+	FAINT_LINK,
+	type RecalledEpisode,
+	toldLine,
+} from "../../memory/recallRank";
 import type { IntakeSignals } from "../intakeSignals";
 import type { ClassificationResult } from "../providers/anthropic";
 import type { ClaimStrength } from "../routing";
@@ -245,9 +249,12 @@ ${
 
 /** One recalled episode as the prompt's numbered moment, marked as a faint link when recall flagged it weak. */
 function episodeBlock(episode: RecalledEpisode, i: number): string {
-	const { text, weak } =
-		typeof episode === "string" ? { text: episode, weak: false } : episode;
-	return `-- moment ${i + 1}${weak ? ` ${FAINT_LINK}` : ""} -- \n${text}`;
+	const { text, weak, item } =
+		typeof episode === "string"
+			? { item: undefined, text: episode, weak: false }
+			: episode;
+	const told = toldLine(item);
+	return `-- moment ${i + 1}${weak ? ` ${FAINT_LINK}` : ""} -- \n${text}${told ? `\n${told}` : ""}`;
 }
 
 /**

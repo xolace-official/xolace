@@ -27,7 +27,7 @@ import {
 	getAnthropicClient,
 	thinkingOff,
 } from "../ai/providers/anthropic";
-import type { EpisodicSearch } from "../memory/episodes";
+import { type EpisodicSearch, matchedItemValidator } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { recallLine, renderRecall } from "../talk/memory";
 import { talkPreload } from "../talk/remember";
@@ -99,6 +99,7 @@ export const recallLinesFor = internalQuery({
 	args: {
 		matches: v.array(
 			v.object({
+				item: v.optional(matchedItemValidator),
 				key: v.string(),
 				score: v.optional(v.number()),
 				text: v.string(),
@@ -119,6 +120,7 @@ export const recallLinesFor = internalQuery({
 					{
 						createdAt: past.createdAt,
 						entryType: past.entryType,
+						item: m.item,
 						text: m.text,
 						weak: m.weak,
 					},
