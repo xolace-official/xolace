@@ -19,7 +19,7 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { openMemory } from "./gate";
+import { adminMemory, memoryAccess, openMemory } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -903,5 +903,46 @@ describe("review fixes (PR #1093)", () => {
 		});
 
 		expect(await storedLines()).toEqual(["Ama, their sister."]);
+	});
+});
+
+describe("an emotional signature about something they forgot", () => {
+	it("leaves Plus readers and the admin view, and comes back on undo", async () => {
+		plus.on = true;
+		const a = await session();
+		const b = await session();
+		const stress = await item("Exam deadline stress.", { sessionId: a });
+		await user.root.run((ctx) =>
+			ctx.db.insert("signature_insights", {
+				citedSessionIds: [a, b],
+				emotionalProfileId: user.profileId,
+				runAt: Date.now(),
+				text: "Exam deadline stress tends to lift once they name it.",
+				writtenAt: Date.now(),
+			})
+		);
+		const shown = async () => ({
+			admin: (
+				await user.root.run(async (ctx) =>
+					adminMemory(ctx, await memoryAccess(ctx, user.profileId, "admin"))
+				)
+			).signatures.map((s) => s.signature.text),
+			reader: (await profileFor()) ?? "",
+		});
+		expect((await shown()).reader).toContain("Exam deadline stress tends");
+
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: stress,
+		});
+		const hidden = await shown();
+		expect(hidden.reader).not.toContain("Exam deadline");
+		expect(hidden.admin).toEqual([]);
+
+		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
+		const back = await shown();
+		expect(back.reader).toContain("Exam deadline stress tends");
+		expect(back.admin).toEqual([
+			"Exam deadline stress tends to lift once they name it.",
+		]);
 	});
 });

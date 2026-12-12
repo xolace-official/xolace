@@ -14,6 +14,7 @@ import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
 import type { MemoryCostFeature } from "./costPrices";
+import { doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import {
 	type EpisodicSearch,
 	type FusedEpisode,
@@ -27,7 +28,7 @@ import {
 	searchItems,
 	searchTools,
 } from "./episodes";
-import { isTold } from "./itemPolicy";
+import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
 import {
 	BLOCK_GAP_TOKENS,
@@ -401,14 +402,38 @@ async function signaturesInReach(
 	if (!(profile && (await hasPremium(ctx, profile)))) {
 		return [];
 	}
+	const forgotten = await forgottenWords(ctx, access.profileId);
 	const shown: string[] = [];
 	for (const row of rows) {
-		if (await citesInReach(ctx, access, row.citedSessionIds)) {
+		if (
+			!saysForgotten(row.text, forgotten) &&
+			(await citesInReach(ctx, access, row.citedSessionIds))
+		) {
 			shown.push(row.text);
 		}
 	}
 	return shown;
 }
+
+/**
+ * The words of every do-not-record entry (#1080, #1081): a signature saying
+ * all of one entry's words is about what they forgot. Its sessions stay, so
+ * only its words can tell; undoing the forget takes the entry back, and the
+ * signature with it.
+ */
+async function forgottenWords(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<Set<string>[]> {
+	return (await doNotRecordOf(ctx, profileId))
+		.flatMap(wordsToBlock)
+		.map(wordsOf)
+		.filter((words) => words.size > 0);
+}
+
+/** Whether a text says all of what one do-not-record entry says (`admitItems`' rule). */
+const saysForgotten = (text: string, forgotten: Set<string>[]) =>
+	forgotten.some((words) => mentionsAll([text], words));
 
 /**
  * Whether every session an insight cites is in reach of a reader: still
@@ -1428,9 +1453,13 @@ async function keptSignatures(
 	const profile = await ctx.db.get("emotional_profiles", access.profileId);
 	const plus = profile !== null && (await hasPremium(ctx, profile));
 	const rows = await signatureRows(ctx, access.profileId);
+	const forgotten = await forgottenWords(ctx, access.profileId);
 	const kept: AdminMemory["signatures"] = [];
 	for (const [i, signature] of rows.entries()) {
-		if (await citesInReach(ctx, access, signature.citedSessionIds)) {
+		if (
+			!saysForgotten(signature.text, forgotten) &&
+			(await citesInReach(ctx, access, signature.citedSessionIds))
+		) {
 			kept.push({ shown: plus && i < SIGNATURE_INSIGHTS, signature });
 		}
 	}
