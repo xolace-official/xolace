@@ -87,7 +87,11 @@ export const talkPreloadFor = internalQuery({
 		}
 		return await talkPreload(ctx, profile, args.now);
 	},
-	returns: v.object({ recall: v.boolean(), talkMemory: v.string() }),
+	returns: v.object({
+		generation: v.number(),
+		recall: v.boolean(),
+		talkMemory: v.string(),
+	}),
 });
 
 /** A recalled match as the talk's next turn would hear it. */
