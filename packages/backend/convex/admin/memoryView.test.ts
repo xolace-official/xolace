@@ -8,6 +8,7 @@
  * anything with personal memory off shows; the gate's admin exception
  * reaches another reader.
  */
+import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -56,6 +57,8 @@ beforeEach(async () => {
 	store.clear();
 	plus.on = false;
 	user = await asNewUser();
+	// A forget queues its scan for mentions on the memory pool (#1080).
+	workpoolTest.register(user.root, "memoryWork");
 });
 
 afterEach(() => {
