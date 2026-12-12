@@ -13,6 +13,7 @@ import type { ProposedItem } from "../../memory/itemPolicy";
 import type {
 	MemoryItemOrigin,
 	MemoryItemStatus,
+	MemoryItemTool,
 	MemoryItemType,
 } from "../../memory/itemValidators";
 
@@ -39,7 +40,10 @@ export type ExtractionInput = {
 };
 
 /** The item types extraction may write; later tickets add theirs. */
-const EXTRACTED_TYPES = ["fact", "preference", "person"] as const;
+const EXTRACTED_TYPES = ["fact", "preference", "person", "tool"] as const;
+
+/** Steps kept of a tool: what fits on a card, not a manual. */
+const MAX_TOOL_STEPS = 6;
 type ExtractedType = (typeof EXTRACTED_TYPES)[number];
 
 const IMPORTANCE = { high: 0.9, low: 0.3, medium: 0.6 } as const;
@@ -54,8 +58,9 @@ const SYSTEM = `You keep a short list of memory items about one person who uses 
 
 Item types:
 - fact: something about their life or situation.
-- preference: how they like things, what helps them, what they don't want.
+- preference: how they like things and what they don't want (what helps them is a tool).
 - person: someone in their life, by relation and first name only.
+- tool: something they did that they said helped them. Only when they said it helped, never a guess at what might. Its text names it and what it helps with. Also give "tool": "when_to_use", the kind of moment it helps in, in their terms; "steps", the few short steps they took, in order; "how_to_tell", how they could tell it helped, as they said it.
 
 For each item give:
 - origin "stated" when they said it themselves, with "quote": their exact words, copied character for character from the session, as short as still shows it. Otherwise origin "inferred" and no quote.
@@ -74,8 +79,8 @@ Never record:
 - what Xolace or the companion said.
 
 Prefer few, specific items. Record nothing rather than guess. Reply with JSON only:
-{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2"}]}
-Leave out same_as, updates and quote when they don't apply. {"items":[]} when there is nothing to keep.`;
+{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."}}]}
+Leave out same_as, updates and quote when they don't apply, and tool on anything but a tool. {"items":[]} when there is nothing to keep.`;
 
 /** Build the system and user prompt for one extraction call. */
 /** One extraction call's prompt. */
@@ -150,9 +155,39 @@ export function parseExtractionReply(
 			...(ref(e.same_as) ? { sameAs: ref(e.same_as) } : {}),
 			...(ref(e.updates) ? { updates: ref(e.updates) } : {}),
 		};
+		if (e.type === "tool") {
+			// A tool no one could find a moment for is no tool (#1079).
+			const tool = toolOf(e.tool);
+			return tool ? [{ item: { ...item, tool }, session }] : [];
+		}
 		return [{ item, session }];
 	});
 }
+
+/**
+ * A tool's details from a reply: when to use it (required: it is what recall
+ * finds it by), its steps and how to tell it worked. Null without a moment.
+ */
+function toolOf(value: unknown): MemoryItemTool | null {
+	if (typeof value !== "object" || value === null) {
+		return null;
+	}
+	const t = value as Record<string, unknown>;
+	const whenToUse = trimmed(t.when_to_use);
+	if (!whenToUse) {
+		return null;
+	}
+	const steps = (Array.isArray(t.steps) ? t.steps : [])
+		.map(trimmed)
+		.filter((step): step is string => step !== undefined)
+		.slice(0, MAX_TOOL_STEPS);
+	const howToTell = trimmed(t.how_to_tell);
+	return { steps, whenToUse, ...(howToTell ? { howToTell } : {}) };
+}
+
+/** A string, trimmed, or undefined when it is anything else or empty. */
+const trimmed = (value: unknown): string | undefined =>
+	typeof value === "string" && value.trim() ? value.trim() : undefined;
 
 const isExtractedType = (value: unknown): value is ExtractedType =>
 	EXTRACTED_TYPES.includes(value as ExtractedType);

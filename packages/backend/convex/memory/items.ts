@@ -38,9 +38,11 @@ import { admitItems, type ProposedItem, plainWords } from "./itemPolicy";
 import {
 	memoryItemOriginValidator,
 	memoryItemStatusValidator,
+	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
 import { memoryPool } from "./pools";
+import { itemLaneEntry } from "./tools";
 
 // =============================================================
 // MEMORY ITEMS (#1078, ADR 0013): extraction and the store.
@@ -440,6 +442,7 @@ const savedItemValidator = v.object({
 	quote: v.optional(v.string()),
 	sameAs: v.optional(v.id("memory_items")),
 	text: v.string(),
+	tool: v.optional(memoryItemToolValidator),
 	type: memoryItemTypeValidator,
 	updates: v.optional(v.id("memory_items")),
 });
@@ -549,6 +552,7 @@ export const saveItems = internalMutation({
 		const toEmbed: {
 			id: Id<"memory_items">;
 			importance: number;
+			label?: string;
 			text: string;
 		}[] = [];
 		for (const { item, sessionId } of items.filter(
@@ -565,6 +569,7 @@ export const saveItems = internalMutation({
 		v.object({
 			id: v.id("memory_items"),
 			importance: v.number(),
+			label: v.optional(v.string()),
 			text: v.string(),
 		})
 	),
@@ -591,18 +596,32 @@ async function keepItem(
 ): Promise<{
 	id: Id<"memory_items">;
 	importance: number;
+	label?: string;
 	text: string;
 } | null> {
 	const { sameAs, updates, ...said } = item;
+	// A tool was used in the session they said it helped in (#1079).
+	const usedAt =
+		said.type === "tool"
+			? ((await ctx.db.get("sessions", sessionId))?.createdAt ?? now)
+			: undefined;
 	const repeated =
 		(await latestItem(ctx, profileId, sameAs)) ??
 		(await sameSentence(ctx, profileId, said));
 	if (repeated) {
 		if (repeated.status !== "declined") {
 			await ctx.db.patch("memory_items", repeated._id, {
-				importance: Math.max(repeated.importance, said.importance),
+				// A tool's weight is what answers earned it (#1079): saying
+				// it again doesn't reset it.
+				importance:
+					repeated.type === "tool"
+						? repeated.importance
+						: Math.max(repeated.importance, said.importance),
 				lastSeenAt: now,
 				sightings: repeated.sightings + 1,
+				...(usedAt !== undefined && repeated.type === "tool"
+					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
+					: {}),
 				// Fresher evidence: their own words again, or words at last.
 				...(said.origin === "stated" || repeated.origin === "inferred"
 					? { origin: said.origin, quote: said.quote, sessionId }
@@ -619,7 +638,11 @@ async function keepItem(
 		chainId: previous ? (previous.chainId ?? previous._id) : undefined,
 		createdAt: now,
 		emotionalProfileId: profileId,
-		importance: said.importance,
+		// A tool's new version keeps what answers earned the old (#1079).
+		importance:
+			previous?.type === "tool" && said.type === "tool"
+				? previous.importance
+				: said.importance,
 		lastSeenAt: now,
 		latest: true,
 		origin: said.origin,
@@ -629,14 +652,16 @@ async function keepItem(
 		source: { kind: "session" },
 		status: "suggested",
 		text: said.text,
+		tool: said.tool,
 		type: said.type,
+		usedAt,
 		version: previous ? previous.version + 1 : 1,
 	});
 	if (previous) {
 		await ctx.db.patch("memory_items", previous._id, { latest: false });
 		await deleteItemEntries(ctx, profileId, [previous._id]);
 	}
-	return { id, importance: said.importance, text: said.text };
+	return { id, ...itemLaneEntry(said) };
 }
 
 /**
@@ -679,7 +704,12 @@ async function embedItem(
 	ctx: Parameters<typeof recordEmbedding>[0],
 	profileId: Id<"emotional_profiles">,
 	generation: number,
-	item: { id: Id<"memory_items">; importance: number; text: string }
+	item: {
+		id: Id<"memory_items">;
+		importance: number;
+		label?: string;
+		text: string;
+	}
 ): Promise<void> {
 	try {
 		// Read before the embed: the ledger keeps a call after a wipe by it.
@@ -688,7 +718,7 @@ async function embedItem(
 			// All three declared filters are required on every add (see rag.ts).
 			filterValues: [
 				{ name: "primaryEmotion", value: NO_PRIMARY_EMOTION },
-				{ name: "granularLabel", value: NO_GRANULAR_LABEL },
+				{ name: "granularLabel", value: item.label ?? NO_GRANULAR_LABEL },
 				{ name: "status", value: ITEM_STATUS },
 			],
 			importance: item.importance,
@@ -1134,6 +1164,8 @@ export async function drainMemoryItemsPage(
 	for (const table of [
 		"memory_item_queue",
 		"memory_item_extractions",
+		// What tools earned (#1079), whatever their source.
+		"memory_outcome_events",
 		...(options.doNotRecord ? (["memory_do_not_record"] as const) : []),
 	] as const) {
 		const rows = await ctx.db

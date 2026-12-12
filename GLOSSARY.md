@@ -112,6 +112,16 @@ people and preferences are corrected, never how the user felt: two hard Sundays 
 contradict each other.
 _Avoid_: edit, update (for what the user says), fix
 
+**tool**:
+A memory item for something that helps a user, with when to use it, the steps and
+how to tell it worked. Xolace suggests one when the user says something helped; a
+support kit will add ones the user chose.
+_Avoid_: coping strategy, skill (for one item)
+
+**outcome event**:
+A follow-up answer linked to the tool the user used before it. Lighter makes that
+tool weigh more for them; still with it and heavier make it fade.
+
 **upcoming event**:
 A memory item for something dated the user said is coming (an interview on Thursday,
 an anniversary they named). It expires a few days after its date, or recurs if the user

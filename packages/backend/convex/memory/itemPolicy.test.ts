@@ -240,3 +240,50 @@ describe("the do-not-record list", () => {
 		).toEqual([item()]);
 	});
 });
+
+describe("tools (#1079)", () => {
+	const walk = (overrides: Partial<ProposedItem> = {}): ProposedItem =>
+		item({
+			text: "A walk helps them when work gets loud.",
+			tool: {
+				howToTell: "They feel calmer after.",
+				steps: ["Step outside", "Walk for ten minutes"],
+				whenToUse: "When work gets loud.",
+			},
+			type: "tool",
+			...overrides,
+		});
+
+	it("keeps a tool they said helped", () => {
+		expect(admitItems([walk()], VENT, [])).toEqual([walk()]);
+	});
+
+	it("keeps no tool they never said helped: a guess is not a tool", () => {
+		expect(
+			admitItems([walk({ origin: "inferred", quote: undefined })], VENT, [])
+		).toEqual([]);
+		// Nor one whose quote they never said, which makes it a guess.
+		expect(admitItems([walk({ quote: "running saves me" })], VENT, [])).toEqual(
+			[]
+		);
+	});
+
+	it("refuses a tool whose steps hold a phone number or a full name", () => {
+		const call = (step: string) =>
+			walk({ tool: { steps: [step], whenToUse: "When work gets loud." } });
+		expect(
+			admitItems([call("Ring the helpline on 0800 123 456")], VENT, [])
+		).toEqual([]);
+		expect(
+			admitItems([call("Call their sister Ama Mensah")], VENT, [])
+		).toEqual([]);
+	});
+
+	it("keeps no tool whose moment is on the do-not-record list", () => {
+		const atWork = walk({
+			text: "A walk helps them.",
+			tool: { steps: [], whenToUse: "When their manager shouts." },
+		});
+		expect(admitItems([atWork], VENT, ["my manager"])).toEqual([]);
+	});
+});

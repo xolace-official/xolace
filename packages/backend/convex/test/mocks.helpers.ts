@@ -150,6 +150,7 @@ export const ragMock = (
 			};
 		},
 	},
+	TOOL_LABEL: "tool",
 });
 
 /** One entry the in-memory RAG fake holds. */

@@ -19,11 +19,14 @@ import {
 	type ItemHit,
 	type MatchedItem,
 	REPLY_KEY_PREFIX,
+	type RecalledTool,
 	RRF_K,
 	searchEpisodes,
 	searchItems,
+	searchTools,
 } from "./episodes";
 import { isTold } from "./itemPolicy";
+import { memoryItemToolValidator } from "./itemValidators";
 import {
 	calibratedScore,
 	contentTerms,
@@ -389,6 +392,7 @@ export type RememberedItem = Pick<
 	| "sightings"
 	| "status"
 	| "text"
+	| "tool"
 	| "type"
 	| "version"
 > & {
@@ -444,6 +448,7 @@ const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 	status: item.status,
 	text: item.text,
 	told: isTold(item),
+	...(item.tool ? { tool: item.tool } : {}),
 	type: item.type,
 	version: item.version,
 });
@@ -490,13 +495,17 @@ export async function recall(
 		text?: string;
 		currentSessionId?: string;
 		exclude?: string[];
+		/** Return the tool items that fit too (#1079), in `tools`. */
+		tools?: boolean;
 	}
 ): Promise<EpisodicSearch> {
+	// Asked for tools: always an answer, empty when there are none to give.
+	const noTools = args.tools ? { tools: [] } : {};
 	if (!access.personalMemory) {
-		return { matches: [] };
+		return { matches: [], ...noTools };
 	}
 	if (args.query === null) {
-		return { failed: true, matches: [] };
+		return { failed: true, matches: [], ...noTools };
 	}
 	const policy = RECALL_POLICY[access.reader] ?? DEFAULT_RECALL;
 	const skip = new Set(args.exclude);
@@ -515,33 +524,49 @@ export async function recall(
 		// A text query is embedded once, here, and every lane searches by
 		// that vector; its words still feed the keyword lane.
 		const asked = await embedQuery(args.query);
-		const [{ episodes, embedTokens, terms }, itemLane] = await Promise.all([
-			searchEpisodes(ctx, {
-				limit,
-				namespace: access.profileId,
-				query: asked.vector,
-				replies: policy.replies,
-				text:
-					args.text ??
-					(typeof args.query === "string" ? args.query : undefined),
-			}),
-			// The item lane (#1078): a failure leaves the episode lanes alone.
-			searchItems(ctx, {
-				limit,
-				namespace: access.profileId,
-				query: asked.vector,
-			}).catch((error: unknown) => {
-				console.error("memory item search failed", error);
-				return null;
-			}),
-		]);
+		const [{ episodes, embedTokens, terms }, itemLane, toolLane] =
+			await Promise.all([
+				searchEpisodes(ctx, {
+					limit,
+					namespace: access.profileId,
+					query: asked.vector,
+					replies: policy.replies,
+					text:
+						args.text ??
+						(typeof args.query === "string" ? args.query : undefined),
+				}),
+				// The item lane (#1078): a failure leaves the episode lanes alone.
+				searchItems(ctx, {
+					limit,
+					namespace: access.profileId,
+					query: asked.vector,
+				}).catch((error: unknown) => {
+					console.error("memory item search failed", error);
+					return null;
+				}),
+				// Tools (#1079), when asked: a failure leaves the rest alone.
+				args.tools
+					? searchTools(ctx, {
+							limit: TOOL_POOL,
+							namespace: access.profileId,
+							query: asked.vector,
+						}).catch((error: unknown) => {
+							console.error("memory tool search failed", error);
+							return null;
+						})
+					: Promise.resolve(null),
+			]);
 		await recordEmbedding(ctx, {
 			// A search has no id of its own: each one is its own call.
 			eventKey: `recall:${crypto.randomUUID()}`,
 			feature: RECALL_FEATURE[access.reader] ?? "recall",
 			profileId: access.profileId,
 			startedAt,
-			tokens: asked.tokens + embedTokens + (itemLane?.embedTokens ?? 0),
+			tokens:
+				asked.tokens +
+				embedTokens +
+				(itemLane?.embedTokens ?? 0) +
+				(toolLane?.embedTokens ?? 0),
 		});
 		const bestItems = await bestItemPerEpisode(
 			ctx,
@@ -638,12 +663,134 @@ export async function recall(
 			// The similarity of what actually reaches the reader, never of a
 			// screened hit, as the vector lane gave it.
 			topScore: topCosine(kept),
+			...(args.tools
+				? {
+						tools: await rankTools(ctx, access.profileId, toolLane?.hits ?? []),
+					}
+				: {}),
 		};
 	} catch (error) {
 		console.error("memory recall failed", error);
-		return { failed: true, matches: [] };
+		return { failed: true, matches: [], ...noTools };
 	}
 }
+
+/** Tools looked through, newest use first, for the one a reader may see. */
+const TOOL_SEARCH = 20;
+
+/**
+ * The tool a reader may see that was used last in [from, to], or null: the
+ * one a follow-up answer in that time credits (memory/tools.ts, #1079).
+ */
+export async function toolUsedBetween(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	from: number,
+	to: number
+): Promise<Doc<"memory_items"> | null> {
+	const used = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_usedAt", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.gte("usedAt", from)
+				.lte("usedAt", to)
+		)
+		.order("desc")
+		.take(TOOL_SEARCH);
+	const now = Date.now();
+	for (const item of used) {
+		if (item.type === "tool" && (await itemInReach(ctx, access, item, now))) {
+			return item;
+		}
+	}
+	return null;
+}
+
+/** Tools each search fetches, for the few a reader gets. */
+const TOOL_POOL = 10;
+/** Tools a reader gets: one to offer, and one more. */
+const TOOLS_RECALLED = 2;
+
+/**
+ * The tool lane's hits a reader may see, best first: by how well each fits
+ * (its similarity) and how well it has helped them (its weight, which
+ * follow-up answers move). Each scored for fit alone, as episodes are.
+ */
+async function rankTools(
+	ctx: ActionCtx,
+	profileId: Id<"emotional_profiles">,
+	hits: ItemHit[]
+): Promise<RecalledTool[]> {
+	if (!hits.length) {
+		return [];
+	}
+	const cosineOf = new Map(hits.map((h) => [h.key, h.cosine]));
+	const tools = await ctx.runQuery(internal.memory.gate.screenTools, {
+		keys: hits.map((h) => h.key),
+		profileId,
+	});
+	return tools
+		.map(({ key, weight, ...tool }) => {
+			const cosine = cosineOf.get(key) ?? 0;
+			const score = calibratedScore({ cosine, keyword: 0 });
+			return {
+				rank: cosine * weight,
+				recalled: { ...tool, score, weak: isWeak(score) },
+			};
+		})
+		.sort((a, b) => b.rank - a.rank)
+		.slice(0, TOOLS_RECALLED)
+		.map((t) => t.recalled);
+}
+
+/**
+ * The tool lane's keys (`item:<id>`) a reader may see (#1079), rechecked in
+ * one transaction (`itemInReach`): tools of any source, a kit's included,
+ * each with its weight.
+ */
+export const screenTools = internalQuery({
+	args: {
+		keys: v.array(v.string()),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { keys, profileId }) => {
+		const access = { ...(await memorySetting(ctx, profileId)), profileId };
+		const now = Date.now();
+		const seen = [];
+		for (const key of keys) {
+			const id = key.startsWith(ITEM_KEY_PREFIX)
+				? ctx.db.normalizeId("memory_items", key.slice(ITEM_KEY_PREFIX.length))
+				: null;
+			const item = id ? await ctx.db.get("memory_items", id) : null;
+			if (
+				item?.type === "tool" &&
+				item.tool &&
+				(await itemInReach(ctx, access, item, now))
+			) {
+				seen.push({
+					id: item._id,
+					key,
+					text: item.text,
+					told: isTold(item),
+					tool: item.tool,
+					weight: item.importance,
+				});
+			}
+		}
+		return seen;
+	},
+	returns: v.array(
+		v.object({
+			id: v.id("memory_items"),
+			key: v.string(),
+			text: v.string(),
+			told: v.boolean(),
+			tool: memoryItemToolValidator,
+			weight: v.number(),
+		})
+	),
+});
 
 /** The highest similarity the vector lane gave these, absent when it gave none. */
 function topCosine(hits: FusedEpisode[]): number | undefined {

@@ -111,6 +111,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
+- Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
+  kit or the user; only a session's go with it in the session cascade. Every follow-up
+  answer schedules `creditAnswer`, which records a `memory_outcome_events` row for the
+  tool last used (`usedAt`) since the session it asks about and moves that tool's
+  weight. Tool lane entries are unscaled; `recall(..., { tools: true })` ranks tools
+  by fit times their live weight.
 - Corrections (`memory/corrections.ts`, #1082): a reflection is read beside its classifier
   and a Talk line beside its recall, both with one `memory_corrections` call, only when
   the user has correctable items, and for a free user only when the words sound like a
