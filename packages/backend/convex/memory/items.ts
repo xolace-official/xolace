@@ -30,6 +30,7 @@ import { admitItems, type ProposedItem, plainWords } from "./itemPolicy";
 import {
 	memoryItemOriginValidator,
 	memoryItemStatusValidator,
+	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
 import { memoryPool } from "./pools";
@@ -432,6 +433,7 @@ const savedItemValidator = v.object({
 	quote: v.optional(v.string()),
 	sameAs: v.optional(v.id("memory_items")),
 	text: v.string(),
+	tool: v.optional(memoryItemToolValidator),
 	type: memoryItemTypeValidator,
 	updates: v.optional(v.id("memory_items")),
 });
@@ -621,6 +623,7 @@ async function keepItem(
 		source: { kind: "session" },
 		status: "suggested",
 		text: said.text,
+		tool: said.tool,
 		type: said.type,
 		version: previous ? previous.version + 1 : 1,
 	});

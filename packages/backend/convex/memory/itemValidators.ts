@@ -5,13 +5,15 @@ import { type Infer, v } from "convex/values";
 // validate (store-gap).
 
 /**
- * What a memory item is about. Later tickets widen it with their own types
- * (upcoming events, tools, anticipated moments).
+ * What a memory item is about. A tool (#1079) is something that helps them,
+ * with its `tool` details. Later tickets widen it with their own types
+ * (upcoming events, anticipated moments).
  */
 export const memoryItemTypeValidator = v.union(
 	v.literal("fact"),
 	v.literal("preference"),
-	v.literal("person")
+	v.literal("person"),
+	v.literal("tool")
 );
 export type MemoryItemType = Infer<typeof memoryItemTypeValidator>;
 
@@ -31,10 +33,35 @@ export const memoryItemStatusValidator = v.union(
 export type MemoryItemStatus = Infer<typeof memoryItemStatusValidator>;
 
 /**
- * Where an item came from. A session (a vent or a Talk) for now, its id in
- * the item's `sessionId`; #1079 widens this to a union with a kit and the
- * user directly.
+ * Where an item came from (#1079, ADR 0013):
+ * - a session (a vent or a Talk), its id in the item's `sessionId`;
+ * - a kit the user installed: the install, the kit and its version. Nothing
+ *   writes this yet; support kits will, as confirmed tools;
+ * - the user directly: a correction, "remember that…", a tool they add.
+ * Every deletion path handles each one: the session cascade takes what rests
+ * on a session, and memory off, the data wipe and account deletion take
+ * them all.
  */
-export const memoryItemSourceValidator = v.object({
-	kind: v.literal("session"),
+export const memoryItemSourceValidator = v.union(
+	v.object({ kind: v.literal("session") }),
+	v.object({
+		installId: v.string(),
+		kind: v.literal("kit"),
+		kitId: v.string(),
+		version: v.number(),
+	}),
+	v.object({ kind: v.literal("user") })
+);
+export type MemoryItemSource = Infer<typeof memoryItemSourceValidator>;
+
+/**
+ * What a tool item holds beside its sentence (#1079): when to use it (what
+ * recall searches by, with the sentence), the steps, and how to tell it
+ * worked.
+ */
+export const memoryItemToolValidator = v.object({
+	howToTell: v.optional(v.string()),
+	steps: v.array(v.string()),
+	whenToUse: v.string(),
 });
+export type MemoryItemTool = Infer<typeof memoryItemToolValidator>;

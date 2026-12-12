@@ -155,6 +155,63 @@ describe("parseExtractionReply", () => {
 	);
 });
 
+describe("parseExtractionReply, tools (#1079)", () => {
+	const tool = (details: unknown, type = "tool") => ({
+		importance: "medium",
+		origin: "stated",
+		quote: "the walk really helped",
+		session: 1,
+		text: "A walk helps them.",
+		tool: details,
+		type,
+	});
+
+	it("reads a tool with when to use it, its steps and how to tell", () => {
+		const [parsed] = parseExtractionReply(
+			reply([
+				tool({
+					how_to_tell: " They come back calmer. ",
+					steps: [" Step outside ", "", 4, "Walk round the block"],
+					when_to_use: " When work gets loud. ",
+				}),
+			]),
+			KNOWN
+		);
+		expect(parsed?.item.tool).toEqual({
+			howToTell: "They come back calmer.",
+			steps: ["Step outside", "Walk round the block"],
+			whenToUse: "When work gets loud.",
+		});
+	});
+
+	it("drops a tool with no moment to use it in", () => {
+		expect(
+			parseExtractionReply(
+				reply([tool({ steps: ["Walk"] }), tool(undefined)]),
+				KNOWN
+			)
+		).toEqual([]);
+	});
+
+	it("keeps a few steps, not a manual", () => {
+		const steps = Array.from({ length: 12 }, (_, i) => `Step ${i + 1}`);
+		const [parsed] = parseExtractionReply(
+			reply([tool({ steps, when_to_use: "When work gets loud." })]),
+			KNOWN
+		);
+		expect(parsed?.item.tool?.steps).toEqual(steps.slice(0, 6));
+	});
+
+	it("gives no tool details to an item that is not a tool", () => {
+		const [parsed] = parseExtractionReply(
+			reply([tool({ when_to_use: "When work gets loud." }, "preference")]),
+			KNOWN
+		);
+		expect(parsed?.item.type).toBe("preference");
+		expect(parsed?.item.tool).toBeUndefined();
+	});
+});
+
 describe("buildExtractionPrompt", () => {
 	const prompt = buildExtractionPrompt({
 		doNotRecord: ["my ex"],

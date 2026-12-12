@@ -59,6 +59,7 @@ import {
 	memoryItemOriginValidator,
 	memoryItemSourceValidator,
 	memoryItemStatusValidator,
+	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./memory/itemValidators";
 import {
@@ -2507,6 +2508,8 @@ export default defineSchema({
 		source: memoryItemSourceValidator,
 		status: memoryItemStatusValidator,
 		text: v.string(),
+		// A tool's details (#1079): when to use it, the steps, how to tell.
+		tool: v.optional(memoryItemToolValidator),
 		type: memoryItemTypeValidator,
 		version: v.number(),
 	})

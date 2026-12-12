@@ -389,6 +389,7 @@ export type RememberedItem = Pick<
 	| "sightings"
 	| "status"
 	| "text"
+	| "tool"
 	| "type"
 	| "version"
 > & {
@@ -444,6 +445,7 @@ const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 	status: item.status,
 	text: item.text,
 	told: isTold(item),
+	...(item.tool ? { tool: item.tool } : {}),
 	type: item.type,
 	version: item.version,
 });
