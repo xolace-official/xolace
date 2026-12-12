@@ -171,7 +171,9 @@ without it.
 
 **do-not-record list**:
 What a user has asked Xolace to forget, in their own words, kept so Xolace never learns
-it again. Forgetting an item adds it, with the item's own words. The user can see and clear it.
+it again. Forgetting an item adds it, with the item's own words; forgetting a topic adds
+the topic as they said it too. The user can see and clear it, and Xolace may learn a
+cleared entry again.
 
 ### Follow-ups and outreach
 

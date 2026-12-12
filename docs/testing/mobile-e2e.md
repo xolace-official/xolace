@@ -39,8 +39,9 @@ Each run needs:
    provider answers in seconds and costs nothing. Without it, Make calls ElevenLabs and
    spends real money. The words check before it still calls the AI provider, so the
    deployment needs `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` too (a person sets them).
-4. **`DEV_TOOLS_ENABLED=true` on that deployment**, for `remember-check-forget`: it seeds
-   its memory items from Account's Dev tools, with no model or embedding call.
+4. **`DEV_TOOLS_ENABLED=true` on that deployment**, for `remember-check-forget` and
+   `remember-forget-topic`: they seed their memory items from Account's Dev tools, with
+   no model or embedding call.
 5. **Your functions on that deployment**: `bun run dev:server`, or
    `bunx convex dev --once` in `packages/backend`.
 
@@ -127,8 +128,11 @@ Rules that keep tests honest:
   `remember-loading`), each item (`remember-item-<group>-<n>`, e.g. `remember-item-people-0`; `remember-waiting-dot` on a guess),
   its actions (`remember-confirm`, `remember-decline`, `remember-correct`,
   `remember-forget`), the correction (`remember-correct-field`, `remember-correct-save`,
-  `remember-correct-cancel`), Forgotten (`remember-forgotten`, `remember-undo`) and the
-  dev seed (`dev-seed-memory`).
+  `remember-correct-cancel`), Forgotten (`remember-forgotten`, `remember-undo`), the
+  dev seed (`dev-seed-memory`), the do-not-record list (`remember-never`,
+  `remember-never-<n>`, `remember-never-clear-<n>`) and Forget a topic (its entry
+  `remember-forget-topic`, the screen `topic-screen`, `topic-field`, `topic-preview`,
+  `topic-loading`, `topic-preview-list`, each item `topic-item-<n>`, `topic-confirm`).
 - **The runner sees more than the recorder.** The recorder reads the accessibility
   tree, where a plain `View` or `Text` testID (`today-screen`, `piece-status-*`) can be
   missing; the replay reads the native view tree, where it's there. Write those checks

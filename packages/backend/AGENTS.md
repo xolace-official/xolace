@@ -143,6 +143,14 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   remembers reads and acts through `memory/remember.ts`; a correction from the screen
   (`correctOnScreen`) is a new version with source `user`. Confirm, decline, forget and
   undo queue a profile build; the purge drops the profile lines citing what it deletes.
+- Forget a topic (`memory/topicPolicy.ts`, #1081): `previewTopic` lists the items a topic
+  covers through the gate, by words (an item mentioning all of the topic's words, the
+  rule `admitItems` and `withoutForgotten` block by), so it costs no model or embedding
+  call. `forgetTopic` takes the preview's exact ids, checks each through the gate again
+  and never searches again: one `forgetItems` call, plus `recordTopic`'s do-not-record
+  entry in their words (its `forgetId`, so undo takes it back). `doNotRecord` lists the
+  entries and `clearDoNotRecord` deletes one, so extraction and episode rebuilds may
+  learn it again.
 - Memory profile (`memory/profile.ts`, #1083): built from memory items. A change to a
   user's items queues them (`queueProfileBuild` in `memory/profileStore.ts`); the
   `build memory profiles` cron claims the queue and builds each on the `memoryWork` pool
