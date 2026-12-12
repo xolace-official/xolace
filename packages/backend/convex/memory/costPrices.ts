@@ -23,12 +23,15 @@ import { type Infer, v } from "convex/values";
  *   consolidation, its own recall). Consolidation writes insights in the
  *   same calls, so their cost is here too; insights are Plus-only, so the
  *   free tier's row is the memory profile alone.
- * Later memory tickets add theirs (memory items, backfill) here.
+ * - `memory_items`: memory item extraction (#1078), its model call and the
+ *   embedding of each item it keeps.
+ * Later memory tickets add theirs (backfill) here.
  */
 export const memoryCostFeatureValidator = v.union(
 	v.literal("episode"),
 	v.literal("recall"),
-	v.literal("memory_profile")
+	v.literal("memory_profile"),
+	v.literal("memory_items")
 );
 export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 

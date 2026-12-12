@@ -1,0 +1,223 @@
+import type { Infer } from "convex/values";
+import type {
+	memoryItemOriginValidator,
+	memoryItemTypeValidator,
+} from "./itemValidators";
+import { isStopWord } from "./recallRank";
+
+// =============================================================
+// THE EXTRACTION POLICY (#1078, spec #1073): what one session may teach
+// memory, whatever the model proposed. Pure: the model is asked to follow
+// the same rules, and this is the last word on what is kept.
+//
+// - Nothing from a crisis session; an elevated Talk yields people only, and
+//   without their words.
+// - A stated item rests on a quote of what they said; a quote they never
+//   said makes it a guess (inferred), without the quote.
+// - Other people only by relation and first name.
+// - Never ID, account, card or phone numbers, email or street addresses.
+// - Health specifics only when stated, never inferred.
+// - Nothing on the user's do-not-record list.
+// =============================================================
+
+/** A memory item as the model proposed it, before it is kept. */
+export type ProposedItem = {
+	type: Infer<typeof memoryItemTypeValidator>;
+	/** One sentence about the user, in Xolace's words. */
+	text: string;
+	/** The user's own words it rests on, when they said it. */
+	quote?: string;
+	origin: Infer<typeof memoryItemOriginValidator>;
+	/** 0 to 1: how much it matters to who they are. */
+	importance: number;
+	/** The ref of a kept item this is another sighting of. */
+	sameAs?: string;
+	/** The ref of a kept item this replaces (a new version). */
+	updates?: string;
+};
+
+/** What the policy knows of the session an item came from. */
+export type SessionSource = {
+	/** What the user said in it, the words a quote must be found in. */
+	text: string;
+	/** A crisis session: it teaches memory nothing. */
+	crisis: boolean;
+	/** An elevated Talk: it teaches memory only who is in their life. */
+	peopleOnly: boolean;
+};
+
+/** A quote longer than this is cut to its start: evidence, not a transcript. */
+export const MAX_QUOTE_CHARS = 240;
+
+/**
+ * The items of one session that memory may keep, each as it may be kept:
+ * in order, dropped or with its quote and origin settled.
+ */
+export function admitItems(
+	proposed: ProposedItem[],
+	source: SessionSource,
+	doNotRecord: string[]
+): ProposedItem[] {
+	if (source.crisis) {
+		return [];
+	}
+	const said = normalized(source.text);
+	const forgotten = doNotRecord
+		.map((entry) => wordsOf(entry))
+		.filter((words) => words.size > 0);
+	return proposed.flatMap((p) => {
+		const item = withEvidence(p, said);
+		if (source.peopleOnly && item.type !== "person") {
+			return [];
+		}
+		const writing = [item.text, item.quote ?? ""];
+		const refused =
+			writing.some((w) => holdsNumber(w) || holdsAddress(w)) ||
+			namesSomeoneInFull(item) ||
+			(item.origin === "inferred" && isHealthSpecific(item.text)) ||
+			forgotten.some((words) => mentionsAll(writing, words));
+		if (refused) {
+			return [];
+		}
+		// An elevated Talk keeps who they mentioned, never what they said there.
+		return [source.peopleOnly ? { ...item, quote: undefined } : item];
+	});
+}
+
+/** The item with a quote they said, or as a guess without one. */
+function withEvidence(item: ProposedItem, said: string): ProposedItem {
+	const quote = item.quote?.trim();
+	if (quote && said.includes(normalized(quote))) {
+		return { ...item, quote: quote.slice(0, MAX_QUOTE_CHARS) };
+	}
+	if (item.origin === "stated") {
+		return { ...item, origin: "inferred", quote: undefined };
+	}
+	return { ...item, quote: undefined };
+}
+
+/** Lower case, letters and digits only, single spaces: how items compare. */
+export const plainWords = (text: string) =>
+	text
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
+		.trim();
+
+/** `plainWords`, padded so a quote matches only whole words. */
+const normalized = (text: string) => ` ${plainWords(text)} `;
+
+/**
+ * Whether a reader may voice an item as theirs ("you told me"): they
+ * confirmed it, or said it in words that were kept (its quote). An inferred
+ * item may steer recall, never be voiced; nor may one from a Talk whose
+ * words stay private, which keeps no quote.
+ */
+export const isTold = (item: {
+	origin: "stated" | "inferred";
+	status: "suggested" | "confirmed" | "declined";
+	quote?: string;
+}) =>
+	item.status === "confirmed" ||
+	(item.origin === "stated" && item.quote !== undefined);
+
+// --- Numbers, email and street addresses ---
+
+/** Digits that make a number identifying: phone, card, account or ID. */
+const IDENTIFYING_DIGITS = 6;
+/** A date written with dashes or dots, which reads as one run of digits. */
+const DATE = /\b\d{1,4}[-./]\d{1,2}[-./]\d{1,4}\b/g;
+/** Digits with at most single spaces, dashes or dots between them. */
+const DIGIT_RUN = /\+?\d(?:[\s.-]?\d)*/g;
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/u;
+const STREET =
+	/\b\d{1,5}[a-z]?,?\s+(?:[\p{L}'-]+\s+){1,3}(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|close|crescent|court|ct|boulevard|blvd|way|place|pl|terrace|grove|gardens|square|sq|hill|row|mews|parade|walk)\b/iu;
+/** A UK postcode, or a US ZIP code beside a state. */
+const POSTCODE =
+	/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b|\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/;
+
+function holdsNumber(text: string): boolean {
+	const runs = text.replace(DATE, " ").match(DIGIT_RUN) ?? [];
+	return runs.some(
+		(run) => run.replace(/\D/g, "").length >= IDENTIFYING_DIGITS
+	);
+}
+
+const holdsAddress = (text: string) =>
+	EMAIL.test(text) || STREET.test(text) || POSTCODE.test(text);
+
+// --- Other people: relation and first name only ---
+
+/** Words for who someone is to the user, which a first name may follow. */
+const RELATIONS = new Set(
+	`aunt auntie baby bestie bf boss boyfriend bro brother child classmate coach
+	colleague counsellor counselor cousin coworker dad daddy daughter doctor ex
+	father fiance fiancé fiancée flatmate friend gf girlfriend gran grandad
+	grandma grandmother grandfather grandpa housemate husband kid landlady
+	landlord lecturer manager mate mom mommy mother mum mummy nan neighbor
+	neighbour nephew niece partner pastor roommate sibling sis sister son
+	stepdad stepmom stepmum teacher therapist tutor uncle wife`.split(/\s+/)
+);
+
+/** Two capitalised words in a row: someone named by more than a first name. */
+const TWO_NAMES = /(\p{Lu}[\p{Ll}'’-]+)\s+\p{Lu}[\p{Ll}'’-]+/gu;
+
+/**
+ * Whether the item names someone in full. A person item may hold no two
+ * capitalised words in a row, unless the first only says who they are ("My
+ * Mum", "Auntie Ama"). Any other item may name a relation by first name
+ * alone ("their boss John Smith" is refused), while a place or a company
+ * ("New York") stays.
+ */
+function namesSomeoneInFull(item: ProposedItem): boolean {
+	const writing = [item.text, item.quote ?? ""];
+	return writing.some((text) =>
+		[...text.matchAll(TWO_NAMES)].some((m) => {
+			const first = (m[1] ?? "").toLowerCase();
+			if (item.type === "person") {
+				return !(isStopWord(first) || RELATIONS.has(first));
+			}
+			const before = text
+				.slice(0, m.index)
+				.trim()
+				.split(/\s+/)
+				.at(-1)
+				?.toLowerCase()
+				.replace(/[^\p{L}]/gu, "");
+			return before !== undefined && RELATIONS.has(before);
+		})
+	);
+}
+
+// --- Health specifics ---
+
+/** Stems of diagnoses, conditions, treatments and medicines. */
+const HEALTH =
+	/\b(?:diagnos|disorder|adhd|autis|asperger|bipolar|schizo|psychos|psychot|ptsd|ocd|depression|anorexi|bulimi|insomnia|dementia|alzheimer|parkinson|epilep|cancer|tumou?r|diabet|hiv|pregnan|miscarr|infertil|endometriosis|pcos|syndrome|chronic|migraine|asthma|arthritis|lupus|autoimmune|addict|alcoholi|rehab|overdos|self[- ]harm|suicid|therap|psychiatr|counsell?|medicat|medicine|meds\b|pills?\b|prescri|dosage|dose\b|\d+\s?mg\b|antidepress|ssri|snri|sertraline|fluoxetine|prozac|zoloft|citalopram|escitalopram|lexapro|venlafaxine|mirtazapine|lithium|quetiapine|olanzapine|diazepam|valium|xanax|alprazolam|lorazepam|propranolol|methylphenidate|ritalin|adderall)/i;
+
+/** Whether a sentence says something specific about their health. */
+const isHealthSpecific = (text: string) => HEALTH.test(text);
+
+// --- The do-not-record list ---
+
+/** The words that say what a text is about, singular, lower-cased. */
+function wordsOf(text: string): Set<string> {
+	const words = text.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu);
+	return new Set(
+		(words ?? [])
+			.map((w) => w.replace(/['’]s$/u, ""))
+			.filter((w) => w.length >= 2 && !isStopWord(w))
+			.map(singular)
+	);
+}
+
+/** "walks" → "walk": plurals match their singular, as a person says either. */
+const singular = (word: string) =>
+	word.length > 3 && word.endsWith("s") && !word.endsWith("ss")
+		? word.slice(0, -1)
+		: word;
+
+/** Whether the item mentions every word of a do-not-record entry. */
+function mentionsAll(writing: string[], entry: Set<string>): boolean {
+	const held = wordsOf(writing.join(" "));
+	return [...entry].every((w) => held.has(w));
+}

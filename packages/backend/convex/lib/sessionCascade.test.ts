@@ -148,6 +148,33 @@ describe("episodic key classes", () => {
 		expect(job(file)).toMatch(/\bdrainMemoryCost[(,]/);
 	});
 
+	// Memory items (#1078): those resting on a session die with it in
+	// purgeSessions (the schema walk above); a wipe and account deletion drain
+	// the rest, with the do-not-record list; memory off drops the items.
+	// Behaviour: memory/itemPurges.test.ts.
+	it.each([
+		["data wipe", "dataWipe.ts"],
+		["account deletion", "accountDeletion.ts"],
+	])("%s drains memory items", (_job, file) => {
+		expect(job(file)).toMatch(/\bdrainMemoryItems[(,]/);
+	});
+
+	it("purgeSessions purges the memory items resting on them", () => {
+		const src = fs.readFileSync(
+			path.resolve(process.cwd(), "convex/lib/sessionCascade.ts"),
+			"utf8"
+		);
+		expect(src).toMatch(/\bpurgeSessionItems\(/);
+	});
+
+	it("turning personal memory off drops memory items", () => {
+		const src = fs.readFileSync(
+			path.resolve(process.cwd(), "convex/memory/purge.ts"),
+			"utf8"
+		);
+		expect(src).toContain("internal.memory.items.dropItemsForMemoryOff");
+	});
+
 	it("turning personal memory off deletes the memory profile", () => {
 		const src = fs.readFileSync(
 			path.resolve(process.cwd(), "convex/memory/purge.ts"),

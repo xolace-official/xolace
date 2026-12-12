@@ -28,6 +28,9 @@ const STOP_WORDS = new Set(
 	)
 );
 
+/** Whether a lower-cased word is too common to say what a text is about. */
+export const isStopWord = (word: string): boolean => STOP_WORDS.has(word);
+
 /** A full-text query of more terms than this is cut (Convex search's limit). */
 const MAX_KEYWORD_TERMS = 16;
 /** Shorter tokens are mostly noise ("ok", "uh"); "mum" and "dad" stay. */
@@ -142,8 +145,25 @@ export const isWeak = (score: number): boolean => score < WEAK_BELOW;
 /** How a weak match is marked where a model reads it, so it is taken as one. */
 export const FAINT_LINK = "(a faint link: it may not connect)";
 
-/** A recalled episode as a model reads it: plain text, or text and its weak flag. */
-export type RecalledEpisode = string | { text: string; weak?: boolean };
+/**
+ * A recalled episode as a model reads it: plain text, or text with its weak
+ * flag and the memory item it was found by (#1078).
+ */
+export type RecalledEpisode =
+	| string
+	| { text: string; weak?: boolean; item?: { text: string; told: boolean } };
+
+/**
+ * The line a reader hears for the item an episode was found by: only an item
+ * they said or confirmed, as theirs. An inferred item steered the ranking and
+ * is never voiced, least of all as "you told me" (#1078).
+ */
+export function toldLine(item?: {
+	text: string;
+	told: boolean;
+}): string | null {
+	return item?.told ? `They told you: ${item.text}` : null;
+}
 
 /** A recalled episode's calibrated 0 to 1 score. */
 export function calibratedScore(signals: {

@@ -7,7 +7,7 @@
 
 import type { IntakeSignals } from "../ai/intakeSignals";
 import type { AnthropicTurn } from "../ai/talk/openaiCompat";
-import { FAINT_LINK } from "../memory/recallRank";
+import { FAINT_LINK, toldLine } from "../memory/recallRank";
 import { type TalkCue, withCue } from "./clock";
 
 export type PastMoment = {
@@ -142,11 +142,18 @@ const RECALL_CHARS = 600;
 /**
  * One recalled moment for the next turn: the episodic composite without its
  * labels line (emotion, intensity, tags), dated, and marked as a faint link
- * when recall flagged it weak. Null when labels are all there is (a crisis or
- * memory-off moment is embedded that way).
+ * when recall flagged it weak, with the memory item it was found by when they
+ * said it themselves (`toldLine`). Null when labels are all there is (a crisis
+ * or memory-off moment is embedded that way).
  */
 export function recallLine(
-	m: { text: string; createdAt: number; entryType: string; weak?: boolean },
+	m: {
+		text: string;
+		createdAt: number;
+		entryType: string;
+		weak?: boolean;
+		item?: { text: string; told: boolean };
+	},
 	now: number
 ): string | null {
 	const words = m.text
@@ -159,7 +166,8 @@ export function recallLine(
 	}
 	const cut =
 		words.length > RECALL_CHARS ? `${words.slice(0, RECALL_CHARS)}…` : words;
-	return `${when(m, now)}${m.weak ? ` ${FAINT_LINK}` : ""}: ${cut}`;
+	const told = toldLine(m.item);
+	return `${when(m, now)}${m.weak ? ` ${FAINT_LINK}` : ""}: ${cut}${told ? ` (${told})` : ""}`;
 }
 
 /** The per-turn tail: moments recalled from what they just said. */

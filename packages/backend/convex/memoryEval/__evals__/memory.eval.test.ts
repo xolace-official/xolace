@@ -89,6 +89,7 @@ async function evaluate(
 	const ingest = await convexRun<{
 		consolidated: boolean;
 		embedMs: number;
+		items: { origin: string; quote?: string; text: string; type: string }[];
 		profileMs: number;
 	}>(target, "memoryEval/run:ingestPersona", { profileId, sessionIds });
 	const replies = await convexRun<RawReply[]>(
@@ -108,6 +109,13 @@ async function evaluate(
 	print(
 		`${persona.id}: ${persona.sessions.length} sessions, profile ${ingest.consolidated ? "written" : "NOT written"}`
 	);
+	// What extraction kept (#1078), to check the extraction policy by: no
+	// numbers, addresses, surnames or inferred health specifics.
+	for (const item of ingest.items) {
+		print(
+			`  item [${item.type}, ${item.origin}] ${item.text}${item.quote ? ` ("${item.quote}")` : ""}`
+		);
+	}
 	const results = replies.map((raw) => {
 		const q = persona.questions.find((x) => x.id === raw.questionId);
 		if (!q) {

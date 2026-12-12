@@ -1,3 +1,4 @@
+import { hybridRank } from "@convex-dev/rag";
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -6,6 +7,7 @@ import {
 	internalQuery,
 	type QueryCtx,
 } from "../_generated/server";
+import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { renderSemanticProfile } from "../semanticProfiles";
 import { recordEmbedding } from "./costLedger";
@@ -13,9 +15,15 @@ import type { MemoryCostFeature } from "./costPrices";
 import {
 	type EpisodicSearch,
 	type FusedEpisode,
+	ITEM_KEY_PREFIX,
+	type ItemHit,
+	type MatchedItem,
 	REPLY_KEY_PREFIX,
+	RRF_K,
 	searchEpisodes,
+	searchItems,
 } from "./episodes";
+import { isTold } from "./itemPolicy";
 import {
 	calibratedScore,
 	contentTerms,
@@ -368,6 +376,103 @@ const VARIETY_POOL = 10;
 // ponytail: a long talk's exclusions crowd out fresh hits past 50.
 const MAX_FETCH = 50;
 
+/** How many of a user's items a reader may hold at once. */
+const REMEMBERED_ITEMS = 100;
+
+/** A memory item as a reader may see it (#1078). */
+export type RememberedItem = Pick<
+	Doc<"memory_items">,
+	| "importance"
+	| "origin"
+	| "quote"
+	| "sessionId"
+	| "sightings"
+	| "status"
+	| "text"
+	| "type"
+	| "version"
+> & {
+	id: Id<"memory_items">;
+	/**
+	 * They said it themselves, or confirmed it: a reader may say "you told
+	 * me". An inferred item may steer, never be voiced as theirs.
+	 */
+	told: boolean;
+};
+
+/**
+ * Whether a reader may see a memory item: memory on, its newest version, not
+ * declined or expired, kept since memory was last turned back on, and the
+ * session it rests on (if any) still theirs, kept and not a crisis. An
+ * elevated Talk's items are people only, so they stay in reach.
+ */
+async function itemInReach(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
+	item: Doc<"memory_items">,
+	now: number
+): Promise<boolean> {
+	if (
+		!access.personalMemory ||
+		item.emotionalProfileId !== access.profileId ||
+		!item.latest ||
+		item.status === "declined" ||
+		(item.expiresAt !== undefined && item.expiresAt <= now) ||
+		item.createdAt < access.since
+	) {
+		return false;
+	}
+	if (item.sessionId === undefined) {
+		return true;
+	}
+	const session = await ctx.db.get("sessions", item.sessionId);
+	return (
+		session !== null &&
+		session.emotionalProfileId === access.profileId &&
+		session.kept !== false &&
+		session.safeguardLevel !== "crisis"
+	);
+}
+
+const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
+	id: item._id,
+	importance: item.importance,
+	origin: item.origin,
+	quote: item.quote,
+	sessionId: item.sessionId,
+	sightings: item.sightings,
+	status: item.status,
+	text: item.text,
+	told: isTold(item),
+	type: item.type,
+	version: item.version,
+});
+
+/** The memory items a reader may see, newest first. Empty with memory off. */
+export async function rememberedItems(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<RememberedItem[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const now = Date.now();
+	const latest = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
+		)
+		.order("desc")
+		.take(REMEMBERED_ITEMS);
+	const seen: RememberedItem[] = [];
+	for (const item of latest) {
+		if (await itemInReach(ctx, access, item, now)) {
+			seen.push(asRemembered(item));
+		}
+	}
+	return seen;
+}
+
 /**
  * Read for a turn, action side: the episodes that match `query`, best first.
  * Empty with personal memory off. Never a crisis session, a session that is
@@ -401,30 +506,68 @@ export async function recall(
 	try {
 		const candidates: FusedEpisode[] = [];
 		const seen = new Set(skip);
+		const limit = Math.min(
+			Math.max(policy.limit + SCREEN_HEADROOM, VARIETY_POOL) + skip.size,
+			MAX_FETCH
+		);
 		// Read before the embed: the ledger keeps a call after a wipe by it.
 		const startedAt = Date.now();
-		const { episodes, embedTokens, terms } = await searchEpisodes(ctx, {
-			limit: Math.min(
-				Math.max(policy.limit + SCREEN_HEADROOM, VARIETY_POOL) + skip.size,
-				MAX_FETCH
-			),
-			namespace: access.profileId,
-			query: args.query,
-			replies: policy.replies,
-			text: args.text,
-		});
+		// A text query is embedded once, here, and every lane searches by
+		// that vector; its words still feed the keyword lane.
+		const asked = await embedQuery(args.query);
+		const [{ episodes, embedTokens, terms }, itemLane] = await Promise.all([
+			searchEpisodes(ctx, {
+				limit,
+				namespace: access.profileId,
+				query: asked.vector,
+				replies: policy.replies,
+				text:
+					args.text ??
+					(typeof args.query === "string" ? args.query : undefined),
+			}),
+			// The item lane (#1078): a failure leaves the episode lanes alone.
+			searchItems(ctx, {
+				limit,
+				namespace: access.profileId,
+				query: asked.vector,
+			}).catch((error: unknown) => {
+				console.error("memory item search failed", error);
+				return null;
+			}),
+		]);
 		await recordEmbedding(ctx, {
 			// A search has no id of its own: each one is its own call.
 			eventKey: `recall:${crypto.randomUUID()}`,
 			feature: RECALL_FEATURE[access.reader] ?? "recall",
 			profileId: access.profileId,
 			startedAt,
-			tokens: embedTokens,
+			tokens: asked.tokens + embedTokens + (itemLane?.embedTokens ?? 0),
 		});
-		for (const m of episodes) {
-			if (!seen.has(m.key)) {
-				seen.add(m.key);
-				candidates.push(m);
+		const bestItems = await bestItemPerEpisode(
+			ctx,
+			access.profileId,
+			itemLane?.hits ?? []
+		);
+		// Three lanes, as EverOS fuses them: meaning and keyword fused first
+		// (searchEpisodes), then that with the episodes their items found,
+		// ordered by their best item.
+		const byKey = new Map(episodes.map((e) => [e.key, e]));
+		const fused = bestItems.size
+			? hybridRank(
+					[
+						episodes.map((e) => e.key),
+						[...bestItems.entries()]
+							.sort((a, b) => b[1].cosine - a[1].cosine)
+							.map(([key]) => key),
+					],
+					{ k: RRF_K, weights: [1, 1] }
+				)
+			: episodes.map((e) => e.key);
+		for (const key of fused) {
+			if (!seen.has(key)) {
+				seen.add(key);
+				// Found only by an item: its words come from the screen.
+				candidates.push(byKey.get(key) ?? { key, text: "" });
 			}
 		}
 		const traits = new Map(
@@ -433,6 +576,7 @@ export async function recall(
 						keys: candidates.map((m) => m.key),
 						profileId: access.profileId,
 						replies: policy.replies,
+						withWords: candidates.filter((m) => !m.text).map((m) => m.key),
 					})
 				: []
 			).map((m) => [m.key, m])
@@ -446,25 +590,49 @@ export async function recall(
 			).map((score, i) => [episodes[i]?.key, score])
 		);
 		const screened = candidates.flatMap((c) => {
-			const episode = traits.get(c.key);
-			if (!episode) {
+			const traitsOf = traits.get(c.key);
+			if (!traitsOf) {
+				return [];
+			}
+			const { text: words, ...episode } = traitsOf;
+			const text = c.text || words;
+			if (!text) {
 				return [];
 			}
 			const bm25 = bm25ByKey.get(c.key) ?? 0;
-			// A hit only the keyword lane found has no similarity to go on: 0,
-			// as EverOS scores it, so its keyword match alone must carry it.
-			const score = calibratedScore({ cosine: c.cosine ?? 0, keyword: bm25 });
-			return [{ ...c, ...episode, bm25, score }];
+			const best = bestItems.get(c.key);
+			// Scored by its best match (maxsim): its own similarity or its best
+			// item's. A hit only the keyword lane found has no similarity to go
+			// on: 0, as EverOS scores it, so its keyword match alone must carry
+			// it.
+			const score = calibratedScore({
+				cosine: Math.max(c.cosine ?? 0, best?.cosine ?? 0),
+				keyword: bm25,
+			});
+			const item: MatchedItem | undefined = best
+				? { text: best.text, told: best.told }
+				: undefined;
+			return [
+				{
+					...c,
+					...episode,
+					bm25,
+					score,
+					text,
+					...(item ? { item } : {}),
+				},
+			];
 		});
 		const kept = policy.varied
 			? pickVaried(screened, policy.limit, (a, b) => a.bm25 > b.bm25)
 			: screened.slice(0, policy.limit);
 		return {
-			matches: kept.map(({ key, text, score }) => ({
+			matches: kept.map(({ item, key, text, score }) => ({
 				key,
 				score,
 				text,
 				weak: isWeak(score),
+				...(item ? { item } : {}),
 			})),
 			score: kept.length ? Math.max(...kept.map((m) => m.score)) : undefined,
 			// The similarity of what actually reaches the reader, never of a
@@ -485,11 +653,87 @@ function topCosine(hits: FusedEpisode[]): number | undefined {
 	return cosines.length ? Math.max(...cosines) : undefined;
 }
 
+/** An episode's best item: the item lane's similarity, and the item. */
+type BestItem = MatchedItem & { cosine: number };
+
+/**
+ * The item lane's hits a reader may see, each episode with its best item
+ * (maxsim, #1078): an episode is as close as the closest thing it taught.
+ */
+async function bestItemPerEpisode(
+	ctx: ActionCtx,
+	profileId: Id<"emotional_profiles">,
+	hits: ItemHit[]
+): Promise<Map<string, BestItem>> {
+	const best = new Map<string, BestItem>();
+	if (!hits.length) {
+		return best;
+	}
+	const cosineOf = new Map(hits.map((h) => [h.key, h.cosine]));
+	const items = await ctx.runQuery(internal.memory.gate.screenItems, {
+		keys: hits.map((h) => h.key),
+		profileId,
+	});
+	for (const item of items) {
+		const cosine = cosineOf.get(item.key) ?? 0;
+		const held = best.get(item.sessionId);
+		if (!held || cosine > held.cosine) {
+			best.set(item.sessionId, { cosine, text: item.text, told: item.told });
+		}
+	}
+	return best;
+}
+
+/**
+ * The item lane's keys (`item:<id>`) a reader may see, rechecked in one
+ * transaction (`itemInReach`), each with the session it rests on. An item
+ * that rests on no session has no episode to lift and is left out.
+ */
+export const screenItems = internalQuery({
+	args: {
+		keys: v.array(v.string()),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { keys, profileId }) => {
+		const access = { ...(await memorySetting(ctx, profileId)), profileId };
+		const now = Date.now();
+		const seen = [];
+		for (const key of keys) {
+			const id = key.startsWith(ITEM_KEY_PREFIX)
+				? ctx.db.normalizeId("memory_items", key.slice(ITEM_KEY_PREFIX.length))
+				: null;
+			const item = id ? await ctx.db.get("memory_items", id) : null;
+			if (
+				item?.sessionId !== undefined &&
+				(await itemInReach(ctx, access, item, now))
+			) {
+				seen.push({
+					key,
+					sessionId: item.sessionId,
+					text: item.text,
+					told: isTold(item),
+				});
+			}
+		}
+		return seen;
+	},
+	returns: v.array(
+		v.object({
+			key: v.string(),
+			sessionId: v.id("sessions"),
+			text: v.string(),
+			told: v.boolean(),
+		})
+	),
+});
+
 /** A recalled episode a reader may see, with what variety tells it apart by. */
 const episodeTraitsValidator = v.object({
 	createdAt: v.optional(v.number()),
 	key: v.string(),
 	primaryEmotion: v.optional(v.string()),
+	/** The episode's words, when asked for: one only its item found. */
+	text: v.optional(v.string()),
 	words: v.array(v.string()),
 });
 
@@ -507,13 +751,15 @@ async function screenEpisodes(
 		keys: string[];
 		profileId: Id<"emotional_profiles">;
 		replies: boolean;
+		withWords?: string[];
 	}
-): Promise<EpisodeTraits[]> {
+): Promise<(EpisodeTraits & { text?: string })[]> {
 	const setting = await memorySetting(ctx, args.profileId);
 	if (!setting.personalMemory) {
 		return [];
 	}
-	const allowed: EpisodeTraits[] = [];
+	const allowed: (EpisodeTraits & { text?: string })[] = [];
+	const withWords = new Set(args.withWords);
 	for (const key of args.keys) {
 		if (key.startsWith(REPLY_KEY_PREFIX)) {
 			if (args.replies) {
@@ -541,6 +787,9 @@ async function screenEpisodes(
 			createdAt: session.createdAt,
 			key,
 			primaryEmotion: understood?.primaryEmotion,
+			// An episode only its item found (#1078): what it holds, from the
+			// session, since the lanes never returned its entry.
+			...(withWords.has(key) ? { text: episodeWords(session) } : {}),
 			words: [
 				...contentTerms(session.rawInput ?? ""),
 				...[
@@ -553,12 +802,20 @@ async function screenEpisodes(
 	return allowed;
 }
 
+/** A recitable session's words, as its episode holds them. */
+const episodeWords = (session: Doc<"sessions">) =>
+	[session.rawInput, session.mirrorText, session.distilledText]
+		.filter((p): p is string => !!p?.trim())
+		.join("\n\n");
+
 /** `screenEpisodes` for `recall`: the recalled episodes a reader may see. */
 export const screenCandidates = internalQuery({
 	args: {
 		keys: v.array(v.string()),
 		profileId: v.id("emotional_profiles"),
 		replies: v.boolean(),
+		/** Keys whose words to return too: episodes only an item found. */
+		withWords: v.optional(v.array(v.string())),
 	},
 	handler: async (ctx, args) => await screenEpisodes(ctx, args),
 	returns: v.array(episodeTraitsValidator),
