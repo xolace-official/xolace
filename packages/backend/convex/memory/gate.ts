@@ -29,6 +29,12 @@ import {
 	searchItems,
 	searchTools,
 } from "./episodes";
+import {
+	calendarDay,
+	type NearOccurrence,
+	nearestOccurrence,
+	whenOf,
+} from "./eventPolicy";
 import { type ForgottenEntry, withoutForgotten } from "./forgetPolicy";
 import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
@@ -98,6 +104,9 @@ export const memoryReaderValidator = v.union(
 	v.literal("insights"),
 	// The What Xolace remembers screen (#1080): the user reading their own.
 	v.literal("rememberScreen"),
+	// The event check-in sweep and delivery (#1084): whether the item a
+	// check-in is about may still be reached for.
+	v.literal("eventCheckIn"),
 	// The admin memory view (#1085): staff debugging one user's recall,
 	// audited, through `adminMemory` alone.
 	v.literal("admin")
@@ -230,13 +239,21 @@ export async function openMemory(
 		return { access, profile: null, profileVersion: null };
 	}
 	const corrected = await correctedFacts(ctx, access);
-	// What they set right comes first; the profile fills the rest of the cap,
-	// and the whole is held to it whatever they set right.
-	const block = withCorrected(null, corrected);
-	const budget =
-		PROFILE_TOKEN_CAP - (block ? estimateTokens(block) + BLOCK_GAP_TOKENS : 0);
+	// What is coming up for them, for the readers that may ask about it.
+	const coming = EVENT_READERS.has(reader)
+		? comingUp(await upcomingEvents(ctx, access, Date.now()))
+		: null;
+	// What they set right and what is coming come first; the profile fills
+	// the rest of the cap, and the whole is held to it whatever they hold.
+	const budget = [withCorrected(null, corrected), coming].reduce(
+		(left, block) =>
+			block ? left - estimateTokens(block) - BLOCK_GAP_TOKENS : left,
+		PROFILE_TOKEN_CAP
+	);
 	const capped = (text: string | null) => {
-		const whole = withCorrected(text, corrected);
+		const whole =
+			[withCorrected(text, corrected), coming].filter(Boolean).join("\n\n") ||
+			null;
 		return whole && fitText(whole, PROFILE_TOKEN_CAP);
 	};
 	// The memory profile built from memory items (#1083), once they have one.
@@ -502,6 +519,85 @@ export function withCorrected(
 	return profile ? `${profile}\n\n${block}` : block;
 }
 
+/**
+ * The readers told what is coming up for them (#1084), so they may ask how
+ * it went when the user next shows up: the mirror, Talk, and a Telegram
+ * reply (Talk's preload, where an event check-in may be answered).
+ */
+const EVENT_READERS: ReadonlySet<MemoryReader> = new Set([
+	"mirror",
+	"talk",
+	"telegram",
+]);
+
+/** How many of their upcoming events a reader carries, nearest first. */
+const COMING_UP = 3;
+
+/** How many of their newest upcoming events are looked through. */
+const EVENTS_READ = 50;
+
+/** An upcoming event a reader may see, and how near it is. */
+export type UpcomingEvent = { item: RememberedItem; near: NearOccurrence };
+
+/**
+ * Their upcoming events a reader may see (`itemInReach`) that fall near
+ * today where they are, nearest first: from the days one is kept after its
+ * date up to two weeks ahead. Empty with memory off.
+ */
+export async function upcomingEvents(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<UpcomingEvent[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const today = calendarDay(now, await timezoneOf(ctx, access.profileId));
+	const events = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("type", "upcoming_event")
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(EVENTS_READ);
+	const near: UpcomingEvent[] = [];
+	for (const item of events) {
+		const occurrence = item.event && nearestOccurrence(item.event, today);
+		if (occurrence && (await itemInReach(ctx, access, item, now))) {
+			near.push({ item: asRemembered(item), near: occurrence });
+		}
+	}
+	return near
+		.sort((a, b) => Math.abs(a.near.days) - Math.abs(b.near.days))
+		.slice(0, COMING_UP);
+}
+
+/** Their time zone, as their notification settings hold it. */
+export async function timezoneOf(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<string | undefined> {
+	const preferences = await ctx.db
+		.query("preferences")
+		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
+		.unique();
+	return preferences?.notifications.timezone;
+}
+
+/** What is coming up for them as a reader carries it, or null for nothing. */
+function comingUp(events: UpcomingEvent[]): string | null {
+	if (!events.length) {
+		return null;
+	}
+	const lines = events.map(
+		({ item, near }) => `- ${item.text} (${whenOf(near)})`
+	);
+	return `Coming up for them, as they told you (once it has passed, you may ask how it went, gently, once, when it fits; never press, and never bring it up in a hard moment):\n${lines.join("\n")}`;
+}
+
 /** Read for a turn, for actions: `openMemory` behind one query. */
 export const readForTurn = internalQuery({
 	args: {
@@ -672,6 +768,7 @@ const REMEMBERED_ITEMS = 100;
 /** A memory item as a reader may see it (#1078). */
 export type RememberedItem = Pick<
 	Doc<"memory_items">,
+	| "event"
 	| "importance"
 	| "lastSeenAt"
 	| "origin"
@@ -714,7 +811,8 @@ export async function itemInReach(
  * Whether memory keeps a memory item at all, whatever version or status:
  * memory on, theirs, not forgotten (#1080), kept since memory was last
  * turned back on, and the session it rests on (if any) still theirs, kept
- * and not a crisis. An elevated Talk's items are people only, so they stay.
+ * and not a crisis. An elevated Talk's items are people and upcoming events
+ * only, so they stay.
  * `itemInReach` adds what a reader holds; only the admin reader
  * (`adminMemory`) sees past that, to older versions and declined items.
  */
@@ -744,6 +842,7 @@ async function itemKept(
 }
 
 const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
+	...(item.event ? { event: item.event } : {}),
 	id: item._id,
 	importance: item.importance,
 	lastSeenAt: item.lastSeenAt,

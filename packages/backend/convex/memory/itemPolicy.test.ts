@@ -325,3 +325,84 @@ describe("tools (#1079)", () => {
 		expect(admitItems([atWork], VENT, ["my manager"])).toEqual([]);
 	});
 });
+
+describe("upcoming events (#1084)", () => {
+	const TOLD: SessionSource = {
+		crisis: false,
+		day: "2026-12-14",
+		peopleOnly: false,
+		text: "My interview is Thursday and I'm a mess. It's a year since dad died on March 3rd, it still hurts.",
+	};
+	const interview = (overrides: Partial<ProposedItem> = {}): ProposedItem =>
+		item({
+			event: { date: "2026-12-17" },
+			quote: "My interview is Thursday",
+			text: "They have a job interview on Thursday 17 December.",
+			type: "upcoming_event",
+			...overrides,
+		});
+	const anniversary = item({
+		event: { date: "2026-03-03", recurs: "yearly" },
+		quote: "It's a year since dad died on March 3rd",
+		text: "Their dad died on 3 March; the day comes round each year.",
+		type: "upcoming_event",
+	});
+
+	it("keeps a dated event they stated, with its date", () => {
+		expect(admitItems([interview(), anniversary], TOLD, [])).toEqual([
+			interview(),
+			anniversary,
+		]);
+	});
+
+	it("keeps no event without a day on the calendar", () => {
+		const kept = admitItems(
+			[
+				interview({ event: undefined }),
+				interview({ event: { date: "2026-02-30" } }),
+				interview({ event: { date: "Thursday" } }),
+			],
+			TOLD,
+			[]
+		);
+		expect(kept).toEqual([]);
+	});
+
+	it("keeps no event Xolace only guessed at", () => {
+		expect(
+			admitItems([interview({ quote: "my exam is on Thursday" })], TOLD, [])
+		).toEqual([]);
+		expect(
+			admitItems(
+				[interview({ origin: "inferred", quote: undefined })],
+				TOLD,
+				[]
+			)
+		).toEqual([]);
+	});
+
+	it("keeps no one-off event already past on the day they told it", () => {
+		expect(
+			admitItems([interview({ event: { date: "2026-12-10" } })], TOLD, [])
+		).toEqual([]);
+	});
+
+	it("keeps an event from an elevated Talk, without their words", () => {
+		expect(
+			admitItems([interview()], { ...TOLD, peopleOnly: true }, [])
+		).toEqual([{ ...interview(), quote: undefined }]);
+	});
+
+	it("keeps no event on the do-not-record list", () => {
+		expect(admitItems([interview()], TOLD, ["interview"])).toEqual([]);
+	});
+
+	it("gives a date only to an upcoming event", () => {
+		const [fact] = admitItems(
+			[item({ event: { date: "2026-12-17" } })],
+			TOLD,
+			[]
+		);
+		expect(fact?.event).toBeUndefined();
+	});
+});

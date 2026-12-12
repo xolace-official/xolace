@@ -233,12 +233,76 @@ describe("buildExtractionPrompt", () => {
 	it("numbers each session and marks one that yields people only", () => {
 		expect(prompt.user).toContain("Session 1");
 		expect(prompt.user).toContain("I hate mornings.");
-		expect(prompt.user).toMatch(/Session 2 \(people only\)/);
+		expect(prompt.user).toMatch(
+			/Session 2 \(people and upcoming events only\)/
+		);
 	});
 
 	it("shows what is already kept, by ref, and the do-not-record list", () => {
 		expect(prompt.user).toContain("i1");
 		expect(prompt.user).toContain("declined");
 		expect(prompt.user).toContain("my ex");
+	});
+});
+
+describe("upcoming events (#1084)", () => {
+	const event = (details: unknown) => ({
+		event: details,
+		importance: "high",
+		origin: "stated",
+		quote: "My interview is Thursday",
+		session: 1,
+		text: "They have a job interview on Thursday 17 December.",
+		type: "upcoming_event",
+	});
+
+	it("reads an event's day, and whether it comes every year", () => {
+		const parsed = parseExtractionReply(
+			reply([
+				event({ date: " 2026-12-17 " }),
+				event({ date: "2026-03-03", yearly: true }),
+			]),
+			KNOWN
+		);
+		expect(parsed.map((p) => p.item.event)).toEqual([
+			{ date: "2026-12-17" },
+			{ date: "2026-03-03", recurs: "yearly" },
+		]);
+	});
+
+	it("drops an event with no day", () => {
+		expect(
+			parseExtractionReply(
+				reply([event(undefined), event({ yearly: true }), event({ date: 17 })]),
+				KNOWN
+			)
+		).toEqual([]);
+	});
+
+	it("gives no day to an item that is not an upcoming event", () => {
+		const [parsed] = parseExtractionReply(
+			reply([{ ...event({ date: "2026-12-17" }), type: "fact" }]),
+			KNOWN
+		);
+		expect(parsed?.item.event).toBeUndefined();
+	});
+
+	it("tells the model each session's day, and each kept event's", () => {
+		const { user } = buildExtractionPrompt({
+			doNotRecord: [],
+			known: [
+				{
+					event: { date: "2026-12-17" },
+					origin: "stated",
+					ref: "i1",
+					status: "suggested",
+					text: "They have a job interview on Thursday.",
+					type: "upcoming_event",
+				},
+			],
+			sessions: [{ day: "2026-12-14", peopleOnly: false, text: "Thursday!" }],
+		});
+		expect(user).toContain("Session 1, Monday 14 December 2026:");
+		expect(user).toContain("on 2026-12-17");
 	});
 });

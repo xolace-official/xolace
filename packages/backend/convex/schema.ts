@@ -56,6 +56,7 @@ import {
 } from "./lib/voices";
 import { memoryCostFeatureValidator } from "./memory/costPrices";
 import {
+	memoryItemEventValidator,
 	memoryItemOriginValidator,
 	memoryItemSourceValidator,
 	memoryItemStatusValidator,
@@ -1348,6 +1349,25 @@ export default defineSchema({
 		// By trigger type for systemic analysis.
 		.index("by_trigger_type", ["triggerType", "createdAt"]),
 
+	// An event check-in candidate (#1084): an outreach to make on `dueAt`
+	// around a memory item's day (an upcoming event; later an anticipated
+	// moment). The sweep asks the memory gate whether the item is still in
+	// reach, hands what is to the outreach router, and deletes the row; a
+	// yearly event's next one is planned then. Written by memory/checkIns.ts.
+	// Personal data: purged with its item (lib/sessionCascade.ts, a forget's
+	// purge), by turning memory off, the data wipe and account deletion
+	// (memory/items.ts).
+	event_check_ins: defineTable({
+		// The day it is about, "YYYY-MM-DD": one check-in per occurrence.
+		date: v.string(),
+		dueAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		itemId: v.id("memory_items"),
+	})
+		.index("by_dueAt", ["dueAt"])
+		.index("by_itemId", ["itemId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
 	// ===========================================================
 	// 8. EXERCISES
 	// ===========================================================
@@ -2526,6 +2546,8 @@ export default defineSchema({
 		chainId: v.optional(v.id("memory_items")),
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
+		// An upcoming event's day, and whether it comes every year (#1084).
+		event: v.optional(memoryItemEventValidator),
 		// Out of every reader from then; upcoming events set it (#1084).
 		expiresAt: v.optional(v.number()),
 		// Forgotten (#1080): out of every reader until undone or purged.
@@ -2553,6 +2575,12 @@ export default defineSchema({
 		version: v.number(),
 	})
 		.index("by_emotionalProfileId_and_latest", ["emotionalProfileId", "latest"])
+		// A user's newest items of one type: their upcoming events (#1084).
+		.index("by_emotionalProfileId_and_type_and_latest", [
+			"emotionalProfileId",
+			"type",
+			"latest",
+		])
 		.index("by_sessionId", ["sessionId"])
 		.index("by_chainId", ["chainId"])
 		.index("by_emotionalProfileId_and_usedAt", [

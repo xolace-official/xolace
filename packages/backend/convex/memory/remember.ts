@@ -52,6 +52,9 @@ const groupOf = (item: Pick<RememberedItem, "type">): RememberGroup => {
 		case "tool":
 		case "preference":
 			return "helps";
+		// Its text names its day, so the screen shows it as it is (#1084).
+		case "upcoming_event":
+			return "coming_up";
 		default:
 			return "weighs";
 	}

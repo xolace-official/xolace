@@ -47,6 +47,9 @@ const ERASED: Record<string, string> = {
 	emotional_metadata: "lib/sessionCascade.ts",
 	// Anonymized: kept for the safety audit.
 	escalation_events: "jobs/accountDeletionSteps.ts",
+	// Event check-ins waiting for their day (#1084): drained with the memory
+	// items; those of a session's items go with it.
+	event_check_ins: "memory/items.ts",
 	// Anonymized, words stripped.
 	feedback: "jobs/accountDeletionSteps.ts",
 	follow_up_cards: "lib/sessionCascade.ts",

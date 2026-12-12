@@ -34,6 +34,7 @@ export const TYPE_LABEL: Record<Item["type"], string> = {
 	person: "Person",
 	preference: "Preference",
 	tool: "Tool",
+	upcoming_event: "Upcoming event",
 };
 
 export const SECTION_LABEL: Record<Line["section"], string> = {

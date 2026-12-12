@@ -174,6 +174,19 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   with `write_signature`; readers and the admin view skip one that says all of a
   do-not-record entry's words, until undo takes the entry back. Calibration still comes from the tone loop and is copied onto
   the row.
+- Upcoming events (`memory/eventPolicy.ts`, `memory/checkIns.ts`, #1084): an
+  `upcoming_event` item carries its day (`event.date`, their calendar) and expires three
+  days after it unless `recurs: "yearly"`. Extraction dates "Thursday" from the day the
+  words read were said (`day`, in their notification time zone). Keeping one plans an
+  `event_check_ins` row for 09:00 their time on the day; the `send event check-ins` cron
+  reads it through the gate's `eventCheckIn` reader and hands what is in reach to the
+  outreach router as an `event_check_in` (lock-screen-safe words, `moment:
+  memory_item`), then plans a yearly event's next. A queued one stands down as
+  `memory_gone` once its item leaves reach. The intent follows the gentle return toggle,
+  skips the dormancy hold, has its own `eventCheckIn` bucket and also spends the shared
+  `notification` one, and reaches shipped builds as a `gentle_return`. The mirror, Talk
+  and Telegram get a short coming-up block inside the profile's cap. The rows go with
+  their items (session cascade, a forget's purge, memory off, wipe, account deletion).
 - Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
   reader and `adminMemory`, the one named exception to what a reader holds. It shows
   every version and declined items (`itemKept`), each marked whether readers hold it
