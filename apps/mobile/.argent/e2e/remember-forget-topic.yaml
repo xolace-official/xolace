@@ -1,0 +1,74 @@
+# Forget a topic (#1081): a brand-new onboarded account seeds one told item
+# about Kofi and one guess (Dev tools, no model), asks to forget what it said
+# about Kofi, sees exactly the Kofi item in the preview, confirms, and finds
+# it in Forgotten with its words on the do-not-record list. Clearing an entry
+# takes it off the list.
+#
+# Needs a dev build (Dev tools render under __DEV__) on a deployment with
+# E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true. The seeded items rest on no
+# session and the topic is matched by its words, so nothing here calls a
+# model or an embedding.
+version: 2
+requires:
+  platform: ios
+steps:
+  - echo: Any start state. Relaunch, then sign in a brand-new onboarded test account
+  - launch: com.xolaceincorg.xolace.dev
+  - await: { idle: true }
+  - tool: open-url
+    args:
+      url: xolace://e2e-sign-in?reset=1&onboarded=1
+  # A cold dev-client relaunch can take a while to route the link.
+  - await: { visible: { id: e2e-sign-in-screen }, timeout: 30000 }
+  - await: { hidden: { id: e2e-sign-in-screen }, timeout: 30000 }
+  - await: { visible: { id: today-screen }, timeout: 15000 }
+  - await: { visible: { id: arrival-close }, timeout: 15000 }
+  - tap: { id: arrival-close }
+  - await: { hidden: { id: arrival-close }, timeout: 10000 }
+  - await: { idle: true }
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close }, timeout: 10000 }
+  - echo: Seed one told item about Kofi and one guess from Dev tools
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  - scroll-to: "Bump streak +1"
+  - await: { visible: "Bump streak +1" }
+  - wait: 500
+  - scroll-to: "Seed memory items"
+  - tap: { id: dev-seed-memory }
+  - await: { visible: "Memory items seeded", timeout: 10000 }
+  - echo: Open What Xolace remembers, then Forget a topic
+  - tool: open-url
+    args: { url: "xolace://remember" }
+  - await: { visible: { id: remember-screen }, timeout: 15000 }
+  - scroll-to: { target: { id: remember-forget-topic } }
+  - tap: { id: remember-forget-topic }
+  - await: { visible: { id: topic-field }, timeout: 10000 }
+  - type:
+      into: { id: topic-field }
+      text: "what I said about Kofi"
+      submit: false
+  - tap: { id: topic-preview }
+  - echo: The preview shows exactly the Kofi item, and nothing is forgotten yet
+  - await: { visible: { id: topic-item-0 }, timeout: 10000 }
+  - assert: { visible: "Their brother Kofi lives in Accra." }
+  - assert: { hidden: { id: topic-item-1 } }
+  - assert: { visible: "Forget this one" }
+  - echo: Confirm. Back on the list, it waits in Forgotten, and the topic is never learned
+  - tap: { id: topic-confirm }
+  - await: { visible: { id: remember-screen }, timeout: 10000 }
+  - await: { hidden: { id: topic-screen }, timeout: 10000 }
+  - scroll-to: { target: { id: remember-undo } }
+  - await: { visible: { id: remember-forgotten }, timeout: 10000 }
+  - assert: { visible: "7 days to undo" }
+  - assert: { hidden: { id: remember-item-people-0 } }
+  - scroll-to: { target: { id: remember-never-clear-0 } }
+  - assert: { visible: { id: remember-never-0 } }
+  - assert: { visible: { id: remember-never-1 } }
+  - echo: Clear the topic. It leaves the list, so Xolace may learn it again
+  - tap: { id: remember-never-clear-0 }
+  - await: { hidden: { id: remember-never-1 }, timeout: 10000 }
+  - assert: { visible: { id: remember-never-0 } }
