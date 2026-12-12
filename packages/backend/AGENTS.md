@@ -97,7 +97,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 - Every `users.getOrCreate` sign-up (so every `asNewUser`) schedules the welcome 30
   minutes on. A test that moves the clock past that and counts outreach should call
   `cancelWelcome` (`test/fixtures.helpers.ts`) unless the welcome is what it tests.
-- Codegen drift fails CI: commit `convex/_generated` changes with the code.
+- Codegen drift fails CI: commit `convex/_generated` changes with the code. Never
+  hand-edit `convex/_generated`: regenerate it with `bunx convex codegen` against your
+  own dev deployment (a worktree without one runs `bun run setup:worktree --convex new`).
 - Personal memory (`convex/memory/`, #1075): every reader goes through the memory gate
   (`memory/gate.ts`), and `memory/boundary.test.ts` fails on a new way around it.
   Turning memory off purges what it kept (`memory/purge.ts`). People who turned it off
