@@ -1,0 +1,31 @@
+# What Xolace remembers (#1080): correct an item in their own words. The new
+# version replaces the old one on the screen.
+#
+# A correction embeds the new version for recall (memory.items.embedItems), so
+# this run makes one paid embedding call on the deployment's OPENAI_API_KEY.
+# Fragment: run it on request, after remember-check-forget (or any run that
+# left the seeded "Their brother Kofi lives in Accra." on the screen).
+version: 2
+requires:
+  platform: ios
+executionPrerequisite: Xolace dev build signed in, the seeded told item on the account (run remember-check-forget first), on a deployment where one embedding call is acceptable.
+steps:
+  - echo: Open What Xolace remembers
+  - tool: open-url
+    args: { url: "xolace://remember" }
+  - await: { visible: { id: remember-screen }, timeout: 15000 }
+  - echo: Correct the told item in their words
+  - tap: { text: "Their brother Kofi lives in Accra." }
+  - await: { visible: { id: remember-correct } }
+  - tap: { id: remember-correct }
+  - await: { visible: { id: remember-correct-field } }
+  - type:
+      into: { id: remember-correct-field }
+      text: " He moved to Kumasi."
+      submit: false
+  - tap: { id: remember-correct-save }
+  - await: { hidden: { id: remember-correct-field }, timeout: 10000 }
+  - await:
+      visible: "Their brother Kofi lives in Accra. He moved to Kumasi."
+      timeout: 10000
+  - assert: { hidden: "Their brother Kofi lives in Accra." }
