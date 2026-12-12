@@ -61,6 +61,16 @@ export function withoutForgotten(
 	return kept.join("");
 }
 
+/**
+ * Whether a text holds anything in `entries`: what a rebuild of it would take
+ * out. The forget's scan (`memory/forget.ts`) picks the sessions to rebuild
+ * by it, so it finds exactly what every rebuild removes.
+ */
+export const mentionsForgotten = (
+	text: string,
+	entries: ForgottenEntry[]
+): boolean => withoutForgotten(text, entries) !== text;
+
 /** The sentences a quote runs across, word for word, wherever it appears. */
 function quoteSpan(sentences: string[], quote: string): number[] {
 	const wanted = tokensOf(quote);

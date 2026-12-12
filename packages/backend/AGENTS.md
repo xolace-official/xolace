@@ -140,7 +140,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   which extraction treats as a never-again and `episodicMemory` uses to cut its sentences
   (`memory/forgetPolicy.ts`). Every reader that blocks by the list reads all of it through
   `doNotRecordOf` (`memory/doNotRecord.ts`), never a capped slice. A workflow rebuilds the
-  item's sessions' episodes, sleeps the window, then `purgeForgotten` deletes the rows and rebuilds them again. What Xolace
+  item's sessions' episodes, sleeps the window, then `purgeForgotten` deletes the rows and rebuilds them again.
+  A repeat sighting keeps an item's first `sessionId`, so every forget (and a topic with no
+  items) also runs `scanMentions` on the memory pool: it reads the user's sessions 50 a
+  page and adds each one whose words hold a forgotten entry (`mentionsForgotten`, the rule
+  every rebuild applies; never a crisis session) to the forget's `sessionIds`, so the
+  at-once rebuild, undo and the purge's rebuild cover it too. What Xolace
   remembers reads and acts through `memory/remember.ts`; a correction from the screen
   (`correctOnScreen`) is a new version with source `user`. Confirm, decline, forget and
   undo queue a profile build; the purge drops the profile lines citing what it deletes.

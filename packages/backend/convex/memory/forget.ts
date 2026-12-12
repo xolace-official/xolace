@@ -2,10 +2,18 @@ import { WorkflowManager } from "@convex-dev/workflow";
 import { v } from "convex/values";
 import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import {
+	internalAction,
+	internalMutation,
+	internalQuery,
+	type MutationCtx,
+} from "../_generated/server";
 import { rag } from "../rag";
 import { doNotRecordOf } from "./doNotRecord";
+import { mentionsForgotten } from "./forgetPolicy";
+import { isCrisisSession, keepsPersonalMemory } from "./gate";
 import { itemKey } from "./items";
+import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 
 // =============================================================
@@ -25,6 +33,13 @@ import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 //
 // A topic (#1081) is one `forgetItems` call with the items its preview
 // showed, plus `recordTopic`: one undo takes all of it back.
+//
+// An item rests on the session it was first told in; a repeat sighting
+// keeps that `sessionId`. So the forget also scans the user's sessions, a
+// page at a time on the memory pool, for every other one whose words hold
+// what it forgets, by the rule each rebuild applies (`mentionsForgotten`),
+// and adds them to the forget: the at-once rebuild, undo and the purge's
+// rebuild then cover them as they cover the items' own sessions.
 // =============================================================
 
 /** How long a forget can be undone. */
@@ -138,6 +153,7 @@ export async function forgetItems(
 		{ forgetId, sessionIds, undoMs: UNDO_WINDOW_MS }
 	);
 	await ctx.db.patch("memory_forgets", forgetId, { workflowId });
+	await scanForMentions(ctx, { forgetId, profileId });
 	// The gate hides the profile's lines citing them now; the rebuild writes
 	// the profile again without them (#1083).
 	await queueProfileBuild(ctx, profileId);
@@ -210,14 +226,185 @@ export async function recordTopic(
 		(e) => e.forgetId === undefined && e.text.toLowerCase() === lowered
 	);
 	if (!kept) {
-		await ctx.db.insert("memory_do_not_record", {
+		const entryId = await ctx.db.insert("memory_do_not_record", {
 			createdAt: Date.now(),
 			emotionalProfileId: profileId,
 			forgetId,
 			text: topic,
 		});
+		// With a forget, its own scan reads this entry too (it runs once this
+		// commits); without one, the topic's sessions still go without it.
+		if (!forgetId) {
+			await scanForMentions(ctx, { entryId, profileId });
+		}
 	}
 }
+
+/** Sessions one scan step reads: each is one document and its words. */
+const MENTION_PAGE = 50;
+
+/** The most entries one forget writes: an entry per item, plus its topic. */
+const FORGET_ENTRIES = 200;
+
+/** What a scan looks for: a forget's entries, or one topic entry alone. */
+const scanArgs = {
+	cursor: v.union(v.string(), v.null()),
+	entryId: v.optional(v.id("memory_do_not_record")),
+	forgetId: v.optional(v.id("memory_forgets")),
+	profileId: v.id("emotional_profiles"),
+};
+
+/** Start the scan for sessions that mention what was just forgotten. */
+async function scanForMentions(
+	ctx: MutationCtx,
+	args: {
+		profileId: Id<"emotional_profiles">;
+		forgetId?: Id<"memory_forgets">;
+		entryId?: Id<"memory_do_not_record">;
+	}
+): Promise<void> {
+	await memoryPool.enqueueAction(ctx, internal.memory.forget.scanMentions, {
+		...args,
+		cursor: null,
+	});
+}
+
+/**
+ * One page of the user's sessions, oldest first, and those whose episode
+ * holds words of theirs that mention what this scan looks for. Never a
+ * crisis session, a burned one, or one from before memory was last turned
+ * back on: their episodes hold no words. Done at once when what it looks
+ * for is gone (undone, cleared or purged) or memory is off.
+ */
+export const mentionPage = internalQuery({
+	args: scanArgs,
+	handler: async (ctx, { cursor, entryId, forgetId, profileId }) => {
+		const done = { continueCursor: "", isDone: true, read: 0, sessionIds: [] };
+		let entries: Doc<"memory_do_not_record">[] = [];
+		if (forgetId) {
+			if (await ctx.db.get("memory_forgets", forgetId)) {
+				entries = await ctx.db
+					.query("memory_do_not_record")
+					.withIndex("by_forgetId", (q) => q.eq("forgetId", forgetId))
+					.take(FORGET_ENTRIES);
+			}
+		} else if (entryId) {
+			const entry = await ctx.db.get("memory_do_not_record", entryId);
+			entries = entry ? [entry] : [];
+		}
+		const looking = entries
+			.filter((e) => e.emotionalProfileId === profileId)
+			.map((e) => ({ itemText: e.itemText, text: e.text }));
+		const preferences = await ctx.db
+			.query("preferences")
+			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
+			.unique();
+		if (looking.length === 0 || !keepsPersonalMemory(preferences)) {
+			return done;
+		}
+		const since = preferences?.personalMemoryResumedAt ?? 0;
+		const page = await ctx.db
+			.query("sessions")
+			.withIndex("by_profile_time", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.paginate({ cursor, numItems: MENTION_PAGE });
+		const sessionIds = page.page
+			.filter(
+				(s) =>
+					s.kept !== false &&
+					!isCrisisSession(s) &&
+					s.createdAt >= since &&
+					[s.rawInput, s.mirrorText, s.distilledText].some(
+						(text) => text !== undefined && mentionsForgotten(text, looking)
+					)
+			)
+			.map((s) => s._id);
+		return {
+			continueCursor: page.continueCursor,
+			isDone: page.isDone,
+			read: page.page.length,
+			sessionIds,
+		};
+	},
+	returns: v.object({
+		continueCursor: v.string(),
+		isDone: v.boolean(),
+		/** How many sessions this page read. */
+		read: v.number(),
+		sessionIds: v.array(v.id("sessions")),
+	}),
+});
+
+/**
+ * Add the sessions a scan found to its forget, so undo and the purge rebuild
+ * them too; returns the ones new to it. Nothing once the forget is gone: an
+ * undo already rebuilt what it held, and these were never rebuilt without
+ * the words. Without a forget (a topic alone), all of them.
+ */
+export const addMentions = internalMutation({
+	args: {
+		forgetId: v.optional(v.id("memory_forgets")),
+		sessionIds: v.array(v.id("sessions")),
+	},
+	handler: async (ctx, { forgetId, sessionIds }) => {
+		if (!forgetId) {
+			return { live: true, rebuild: sessionIds };
+		}
+		const forget = await ctx.db.get("memory_forgets", forgetId);
+		if (!forget) {
+			return { live: false, rebuild: [] };
+		}
+		const held = new Set<string>(forget.sessionIds);
+		const rebuild = sessionIds.filter((id) => !held.has(id));
+		if (rebuild.length > 0) {
+			await ctx.db.patch("memory_forgets", forgetId, {
+				sessionIds: [...forget.sessionIds, ...rebuild],
+			});
+		}
+		return { live: true, rebuild };
+	},
+	returns: v.object({
+		live: v.boolean(),
+		rebuild: v.array(v.id("sessions")),
+	}),
+});
+
+/**
+ * One step of the scan, on the memory pool: read a page, add what it found
+ * to the forget, rebuild those episodes without the words (an embedding
+ * each, recorded in the cost ledger as every rebuild is; no model call),
+ * then queue the next page.
+ */
+export const scanMentions = internalAction({
+	args: scanArgs,
+	handler: async (ctx, args) => {
+		const page = await ctx.runQuery(internal.memory.forget.mentionPage, args);
+		let live = true;
+		if (page.sessionIds.length > 0) {
+			const added = await ctx.runMutation(internal.memory.forget.addMentions, {
+				forgetId: args.forgetId,
+				sessionIds: page.sessionIds,
+			});
+			live = added.live;
+			if (added.rebuild.length > 0) {
+				await memoryPool.enqueueAction(
+					ctx,
+					internal.memory.purge.retryEpisodes,
+					{ failedTries: 0, sessionIds: added.rebuild }
+				);
+			}
+		}
+		if (live && !page.isDone) {
+			await memoryPool.enqueueAction(ctx, internal.memory.forget.scanMentions, {
+				...args,
+				cursor: page.continueCursor,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
 
 /** The do-not-record entries a forget wrote. */
 const entriesOf = (ctx: MutationCtx, forget: Doc<"memory_forgets">) =>

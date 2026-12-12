@@ -8,6 +8,7 @@
  * forget workflow's start and cancel are faked: its steps run here as it
  * would run them.
  */
+import workpoolTest from "@convex-dev/workpool/test";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,6 +86,7 @@ beforeEach(async () => {
 	flows.cancelled = [];
 	model.reply = '{"items":[]}';
 	user = await asNewUser();
+	workpoolTest.register(user.root, "memoryWork");
 });
 
 afterEach(() => {
@@ -1192,3 +1194,123 @@ async function relearnFrom(
 		sessionIds: [session],
 	});
 }
+
+describe("forget reaches every session that mentions it", () => {
+	const B_SAID = `Rang home tonight. ${KOFI_SAID}. Felt far away.`;
+
+	/**
+	 * Run what the forget queued: the scan for mentions and its rebuilds. The
+	 * fake clock runs to every timer on the way; it goes back after, so the
+	 * undo window is where it was.
+	 */
+	const settle = async () => {
+		const now = Date.now();
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+		vi.setSystemTime(now);
+	};
+
+	const forgetRow = (forgetId: Id<"memory_forgets">) =>
+		user.root.run((ctx) => ctx.db.get("memory_forgets", forgetId));
+
+	it("rebuilds a session that told it again, now and after the purge", async () => {
+		const a = await moment(VENT);
+		const id = await taught(a, KOFI);
+		const b = await moment(B_SAID);
+		expect(episodeText(b)).toContain("Kofi");
+
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: id,
+		});
+		await settle();
+
+		expect(episodeText(b)).not.toContain("Kofi");
+		expect(episodeText(b)).toContain("Felt far away.");
+		expect((await forgetRow(forgetId))?.sessionIds).toContain(b);
+		const found = await recalled("Kofi Accra");
+		expect(found.every((m) => m.sessionId !== b)).toBe(true);
+
+		const rebuilt = await user.root.mutation(
+			internal.memory.forget.purgeForgotten,
+			{ forgetId }
+		);
+		expect(rebuilt).toContain(b);
+		await rebuild(rebuilt);
+		expect(episodeText(b)).not.toContain("Kofi");
+	});
+
+	it("puts the words back in that session on undo", async () => {
+		const id = await taught(await moment(VENT), KOFI);
+		const b = await moment(B_SAID);
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: id,
+		});
+		await settle();
+		expect(episodeText(b)).not.toContain("Kofi");
+
+		expect((await forgetRow(forgetId))?.sessionIds).toContain(b);
+		expect(
+			await user.t.mutation(api.memory.remember.undoForget, { forgetId })
+		).toBe(true);
+		await settle();
+
+		expect(episodeText(b)).toContain(KOFI_SAID);
+	});
+
+	it("rebuilds a session that names a forgotten topic but holds no item", async () => {
+		const c = await moment("Jamie texted me again. I made soup.");
+
+		await user.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [],
+			text: "Jamie",
+		});
+		await settle();
+
+		expect(episodeText(c)).not.toContain("Jamie");
+		expect(episodeText(c)).toContain("I made soup.");
+	});
+
+	it("never touches a crisis session", async () => {
+		const id = await taught(await moment(VENT), KOFI);
+		const crisis = await moment(`${KOFI_SAID}. I can't do this.`, {
+			safeguardLevel: "crisis",
+		});
+		const b = await moment(B_SAID);
+		const before = episodeText(crisis);
+
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: id,
+		});
+		await settle();
+
+		const sessionIds = (await forgetRow(forgetId))?.sessionIds;
+		expect(sessionIds).toContain(b);
+		expect(sessionIds).not.toContain(crisis);
+		expect(episodeText(crisis)).toBe(before);
+	});
+
+	it("reads a user's sessions a page at a time", async () => {
+		const id = await taught(await moment(VENT), KOFI);
+		for (let n = 0; n < 120; n++) {
+			await seedSession(user.root, user.profileId, {
+				rawInput: "A quiet day.",
+				state: "completed",
+			});
+		}
+		const b = await moment(B_SAID);
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: id,
+		});
+
+		const first = await user.root.query(internal.memory.forget.mentionPage, {
+			cursor: null,
+			forgetId,
+			profileId: user.profileId,
+		});
+		expect(first.isDone).toBe(false);
+		expect(first.read).toBeLessThanOrEqual(50);
+		expect(first.sessionIds).not.toContain(b);
+
+		await settle();
+		expect(episodeText(b)).not.toContain("Kofi");
+	});
+});
