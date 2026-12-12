@@ -1,5 +1,6 @@
 import type { RememberScreenData } from "@/features/remember/remember-data";
 import {
+	type DoNotRecordRow,
 	type ForgetId,
 	type ItemId,
 	type RememberList,
@@ -10,10 +11,12 @@ const ignore = () => undefined;
 
 export const REMEMBER_ACTIONS: RememberScreenData["actions"] = {
 	cancelCorrect: ignore,
+	clearDoNotRecord: ignore,
 	confirm: ignore,
 	decline: ignore,
 	forget: ignore,
 	openPrivacy: ignore,
+	openTopic: ignore,
 	saveCorrect: ignore,
 	setDraft: ignore,
 	startCorrect: ignore,
@@ -56,11 +59,29 @@ export const ITEMS: Item[] = [
 
 type State = RememberScreenData["state"];
 
+export const DO_NOT_RECORD: DoNotRecordRow[] = [
+	{
+		createdAt: 2,
+		id: "fixture-never-1" as DoNotRecordRow["id"],
+		text: "my ex",
+	},
+	{
+		createdAt: 1,
+		id: "fixture-never-2" as DoNotRecordRow["id"],
+		text: "My ex Jamie texted me again",
+	},
+];
+
 const IDLE = { busy: false, draft: "", editing: null, open: null } as const;
 
 export const REMEMBER_LIST: State = {
 	...IDLE,
-	list: { forgotten: [], personalMemory: true, sections: sectionsOf(ITEMS) },
+	list: {
+		doNotRecord: [],
+		forgotten: [],
+		personalMemory: true,
+		sections: sectionsOf(ITEMS),
+	},
 };
 
 export const REMEMBER_GUESS_OPEN: State = { ...REMEMBER_LIST, open: id(2) };
@@ -75,6 +96,7 @@ export const REMEMBER_CORRECTING: State = {
 export const REMEMBER_FORGOTTEN: State = {
 	...IDLE,
 	list: {
+		doNotRecord: [],
 		forgotten: [
 			{
 				daysLeft: "6 days to undo",
@@ -89,12 +111,25 @@ export const REMEMBER_FORGOTTEN: State = {
 
 export const REMEMBER_EMPTY: State = {
 	...IDLE,
-	list: { forgotten: [], personalMemory: true, sections: [] },
+	list: { doNotRecord: [], forgotten: [], personalMemory: true, sections: [] },
 };
 
 export const REMEMBER_MEMORY_OFF: State = {
 	...IDLE,
-	list: { forgotten: [], personalMemory: false, sections: [] },
+	list: {
+		doNotRecord: DO_NOT_RECORD,
+		forgotten: [],
+		personalMemory: false,
+		sections: [],
+	},
 };
 
 export const REMEMBER_LOADING: State = { ...IDLE, list: undefined };
+
+export const REMEMBER_DO_NOT_RECORD: State = {
+	...REMEMBER_LIST,
+	list: REMEMBER_LIST.list && {
+		...REMEMBER_LIST.list,
+		doNotRecord: DO_NOT_RECORD,
+	},
+};

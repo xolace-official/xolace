@@ -8,3 +8,4 @@ tests:
   - sign-in-onboarded
   - make-a-piece
   - remember-check-forget
+  - remember-forget-topic

@@ -138,11 +138,20 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   leaves every reader at once; `undoForget` clears the mark within `UNDO_WINDOW_MS`
   (7 days). Each item adds a do-not-record entry carrying its `itemText` and `forgetId`,
   which extraction treats as a never-again and `episodicMemory` uses to cut its sentences
-  (`memory/forgetPolicy.ts`). A workflow rebuilds the item's sessions' episodes, sleeps
-  the window, then `purgeForgotten` deletes the rows and rebuilds them again. What Xolace
+  (`memory/forgetPolicy.ts`). Every reader that blocks by the list reads all of it through
+  `doNotRecordOf` (`memory/doNotRecord.ts`), never a capped slice. A workflow rebuilds the
+  item's sessions' episodes, sleeps the window, then `purgeForgotten` deletes the rows and rebuilds them again. What Xolace
   remembers reads and acts through `memory/remember.ts`; a correction from the screen
   (`correctOnScreen`) is a new version with source `user`. Confirm, decline, forget and
   undo queue a profile build; the purge drops the profile lines citing what it deletes.
+- Forget a topic (`memory/topicPolicy.ts`, #1081): `previewTopic` lists the items a topic
+  covers through the gate, by words (an item mentioning all of the topic's words, the
+  rule `admitItems` and `withoutForgotten` block by), so it costs no model or embedding
+  call. `forgetTopic` takes the preview's exact ids, checks each through the gate again
+  and never searches again: one `forgetItems` call, plus `recordTopic`'s do-not-record
+  entry in their words (its `forgetId`, so undo takes it back). `doNotRecord` lists the
+  entries and `clearDoNotRecord` deletes one, so extraction and episode rebuilds may
+  learn it again.
 - Memory profile (`memory/profile.ts`, #1083): built from memory items. A change to a
   user's items queues them (`queueProfileBuild` in `memory/profileStore.ts`); the
   `build memory profiles` cron claims the queue and builds each on the `memoryWork` pool

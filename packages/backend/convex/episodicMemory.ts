@@ -16,6 +16,7 @@ import {
 	REPLY_IMPORTANCE,
 } from "./episodicImportance";
 import { recordEmbedding } from "./memory/costLedger";
+import { doNotRecordOf } from "./memory/doNotRecord";
 import { REPLY_KEY_PREFIX } from "./memory/episodes";
 import { withoutForgotten } from "./memory/forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./memory/gate";
@@ -53,9 +54,6 @@ import {
 // Readers reach these entries only through the memory gate.
 // Burned sessions (kept === false) are never embedded at all.
 // =============================================================
-
-/** Do-not-record entries an episode is built without (#1080). */
-const FORGOTTEN_ENTRIES = 200;
 
 interface EpisodicSource {
 	distilledText: string | null;
@@ -135,14 +133,7 @@ export const getSessionForEpisodic = internalQuery({
 		// What they asked Xolace to forget (#1080, ADR 0012) stays out of
 		// every build of the episode, whenever it runs.
 		const forgotten = (
-			await ctx.db
-				.query("memory_do_not_record")
-				.withIndex("by_emotionalProfileId", (q) =>
-					q.eq("emotionalProfileId", session.emotionalProfileId)
-				)
-				// Newest first: a recent forget is never the one left out.
-				.order("desc")
-				.take(FORGOTTEN_ENTRIES)
+			await doNotRecordOf(ctx, session.emotionalProfileId)
 		).map((d) => ({ itemText: d.itemText, text: d.text }));
 		const without = (text: string | undefined) =>
 			text === undefined ? null : withoutForgotten(text, forgotten);

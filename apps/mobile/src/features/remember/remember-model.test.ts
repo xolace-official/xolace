@@ -1,11 +1,16 @@
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import {
+	chosenOf,
+	confirmLabelOf,
 	daysToUndo,
 	forgottenOf,
 	type RememberList,
+	reachNoteOf,
 	refusalOf,
 	sectionsOf,
+	topicNoteOf,
+	topicPreviewOf,
 } from "@/features/remember/remember-model";
 
 const DAY = 86_400_000;
@@ -91,10 +96,95 @@ describe("refusalOf", () => {
 	it("reads the screen's refusals by code", () => {
 		expect(refusalOf(refused("memory_correction_refused"))).toBe("refused");
 		expect(refusalOf(refused("memory_item_gone"))).toBe("gone");
+		expect(refusalOf(refused("memory_topic_refused"))).toBe("topic");
 	});
 
 	it("treats anything else as a failure to save", () => {
 		expect(refusalOf(new Error("offline"))).toBe("failed");
 		expect(refusalOf(refused("rate_limited"))).toBe("failed");
+	});
+});
+
+describe("chosenOf", () => {
+	const ids = ["a", "b", "c"] as RememberList["items"][number]["id"][];
+
+	it("keeps the preview's items in order, without the ones they unticked", () => {
+		expect(
+			chosenOf(
+				ids.map((id) => item({ id })),
+				new Set([ids[1] as RememberList["items"][number]["id"]])
+			)
+		).toEqual(["a", "c"]);
+	});
+
+	it("is every item when they untick none", () => {
+		expect(
+			chosenOf(
+				ids.map((id) => item({ id })),
+				new Set()
+			)
+		).toEqual(ids);
+	});
+});
+
+describe("confirmLabelOf", () => {
+	it("says how many will go", () => {
+		expect(confirmLabelOf(3)).toBe("Forget these 3");
+		expect(confirmLabelOf(1)).toBe("Forget this one");
+	});
+
+	it("only keeps it from being learned when none will go", () => {
+		expect(confirmLabelOf(0)).toBe("Just never learn it");
+	});
+});
+
+describe("topicPreviewOf", () => {
+	it("shows each item with its mark in words, in the order the preview gave", () => {
+		const shown = topicPreviewOf({
+			items: [
+				item({
+					id: "a" as RememberList["items"][number]["id"],
+					text: "Jamie is their ex-partner.",
+				}),
+				item({
+					id: "b" as RememberList["items"][number]["id"],
+					mark: "guess",
+					text: "They miss their ex's dog.",
+				}),
+			],
+			topic: "my ex",
+		});
+
+		expect(shown).toEqual({
+			items: [
+				{
+					id: "a",
+					markLabel: "You told me",
+					text: "Jamie is their ex-partner.",
+				},
+				{ id: "b", markLabel: "My guess", text: "They miss their ex's dog." },
+			],
+			topic: "my ex",
+		});
+	});
+});
+
+describe("topicNoteOf", () => {
+	it("promises undo only when an item goes", () => {
+		expect(topicNoteOf("my ex", 2)).toBe(
+			"I’ll also never learn anything about “my ex” again. You can undo it for 7 days."
+		);
+		expect(topicNoteOf("my ex", 0)).toBe(
+			"I’ll also never learn anything about “my ex” again."
+		);
+	});
+});
+
+describe("reachNoteOf", () => {
+	it("says offline only when the device is, and nothing while Xolace can be reached", () => {
+		expect(reachNoteOf("reachable")).toBeNull();
+		expect(reachNoteOf("offline")).toMatch(/offline/);
+		expect(reachNoteOf("cant_reach")).not.toMatch(/offline/);
+		expect(reachNoteOf("cant_reach")).toBeTruthy();
 	});
 });

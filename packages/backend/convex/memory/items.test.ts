@@ -20,6 +20,7 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { memoryCostFor } from "./costLedger";
+import { DO_NOT_RECORD_HINT } from "./doNotRecord";
 import { openMemory, rememberedItems } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -296,6 +297,51 @@ describe("what a session may teach", () => {
 
 		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
 		expect(model.calls[0]?.user).toContain("my sister Ama");
+	});
+
+	describe("a do-not-record list longer than the prompt holds", () => {
+		/** The oldest entry blocks Ama; then `count` newer ones, newest last. */
+		async function longList(count: number) {
+			await user.root.run(async (ctx) => {
+				await ctx.db.insert("memory_do_not_record", {
+					createdAt: Date.now(),
+					emotionalProfileId: user.profileId,
+					text: "my sister Ama",
+				});
+				for (let n = 1; n <= count; n++) {
+					await ctx.db.insert("memory_do_not_record", {
+						createdAt: Date.now(),
+						emotionalProfileId: user.profileId,
+						text: `the tea on day ${n}`,
+					});
+				}
+			});
+		}
+		const shown = (prompt: string) =>
+			[...prompt.matchAll(/^- (the tea on day \d+|my sister Ama)$/gmu)].map(
+				(m) => m[1]
+			);
+
+		it("shows the model only the newest entries, as a hint", async () => {
+			await longList(80);
+			replyWith([WALK]);
+			await extract(await finished(VENT));
+
+			const listed = shown(model.calls[0]?.user ?? "");
+			expect(listed).toHaveLength(DO_NOT_RECORD_HINT);
+			expect(listed[0]).toBe("the tea on day 80");
+			expect(listed).toContain(`the tea on day ${80 - DO_NOT_RECORD_HINT + 1}`);
+			expect(listed).not.toContain("my sister Ama");
+		});
+
+		it("still refuses what the oldest entry blocks, though the model never saw it", async () => {
+			await longList(80);
+			replyWith([AMA]);
+			await extract(await finished(VENT));
+
+			expect(model.calls[0]?.user).not.toContain("my sister Ama");
+			expect(await remembered()).toEqual([]);
+		});
 	});
 
 	it("keeps nothing with personal memory off, and never asks the model", async () => {

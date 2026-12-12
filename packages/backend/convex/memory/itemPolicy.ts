@@ -94,7 +94,9 @@ export function admitItems(
 }
 
 /** Everything an item would keep in words: its sentence, quote and tool. */
-const writingOf = (item: ProposedItem): string[] => [
+export const writingOf = (
+	item: Pick<ProposedItem, "quote" | "text" | "tool">
+): string[] => [
 	item.text,
 	item.quote ?? "",
 	...(item.tool

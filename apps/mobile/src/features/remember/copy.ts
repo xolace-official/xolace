@@ -1,6 +1,9 @@
-/** Every word on the What Xolace remembers screen (#1080). */
+/** Every word on the What Xolace remembers screen (#1080) and its topic forget (#1081). */
 export const REMEMBER_COPY = {
 	a11y: {
+		chosen: (text: string, chosen: boolean) =>
+			`${text.replace(/[.!?]$/u, "")}. ${chosen ? "Will be forgotten" : "Will stay"}`,
+		clearDoNotRecord: (text: string) => `Let Xolace learn ${text} again`,
 		correctField: "Say it the right way",
 		forgotten: (text: string, days: string) => `Forgotten: ${text}. ${days}`,
 		item: (text: string, mark: string, waiting: boolean) =>
@@ -15,6 +18,11 @@ export const REMEMBER_COPY = {
 		forget: "Forget",
 		save: "Save",
 		undo: "Undo",
+	},
+	doNotRecord: {
+		clear: "Clear",
+		note: "I won’t learn these again. Clear one and I can.",
+		title: "Never learn",
 	},
 	empty: {
 		body: "As you write, the people and things that matter to you show up here. You can check, correct or forget any of them.",
@@ -42,12 +50,38 @@ export const REMEMBER_COPY = {
 	note: "Only you see this. A guess stays a guess until you say it’s right.",
 	title: "What Xolace remembers",
 	toast: {
+		cleared: "Cleared. I can learn it again.",
 		corrected: "Got it. I’ll remember it that way.",
 		failed: "That didn’t save. Try again in a moment.",
 		forgotten: "Forgotten.",
 		gone: "That one’s already gone.",
+		neverLearn: "I won’t learn it.",
 		refused: "I can’t keep that one. Leave out numbers and addresses.",
 		tooLate: "It’s too late to bring that back.",
+		topic: "Say what it’s about, like “my ex”.",
 		undone: "It’s back.",
+	},
+	topic: {
+		ask: "What should I forget?",
+		cantReach: "Xolace can’t be reached right now. Try again in a moment.",
+		confirm: {
+			many: (count: number) => `Forget these ${count}`,
+			none: "Just never learn it",
+			one: "Forget this one",
+		},
+		entry: "Forget a topic",
+		entryHint: "Say what it’s about, and see what goes first",
+		named: (topic: string) => `About “${topic}”`,
+		never: (topic: string) =>
+			`I’ll also never learn anything about “${topic}” again.`,
+		nothing:
+			"Nothing I remember is about that. I can still make sure I never learn it.",
+		nothingNamed: "Say what it’s about, like “my ex” or “my old job”.",
+		offline: "You’re offline. You can forget it once you’re back online.",
+		placeholder: "what I said about my ex",
+		preview: "Show what goes",
+		title: "Forget a topic",
+		undo: "You can undo it for 7 days.",
+		untick: "Untick anything that should stay.",
 	},
 } as const;

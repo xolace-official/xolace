@@ -9,6 +9,8 @@ import {
 import { EmptyState } from "@/components/shared/empty-state";
 import { Loading } from "@/components/shared/loading";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
+import { DoNotRecordRows } from "@/features/remember/list/do-not-record-rows";
+import { ForgetTopicRow } from "@/features/remember/list/forget-topic-row";
 import { ForgottenRows } from "@/features/remember/list/forgotten-rows";
 import { ItemRow } from "@/features/remember/list/item-row";
 import { useRememberScreen } from "@/features/remember/remember-data";
@@ -17,6 +19,7 @@ import { useHeaderOptions } from "@/lib/header-options";
 /**
  * What Xolace remembers (#1080): the memory items it keeps, grouped, each marked as theirs or
  * a guess. A tap opens a row's actions; forgets wait at the bottom for seven days to undo.
+ * Below them: Forget a topic, and the do-not-record list (#1081).
  * Loading waits on `<Loading>`, which says so once Xolace can't be reached.
  */
 export function RememberScreen() {
@@ -74,7 +77,9 @@ export function RememberScreen() {
 							</SettingsCard>
 						</View>
 					))}
+					{list.personalMemory ? <ForgetTopicRow /> : null}
 					<ForgottenRows rows={list.forgotten} />
+					<DoNotRecordRows rows={list.doNotRecord} />
 				</ScrollView>
 			)}
 		</>

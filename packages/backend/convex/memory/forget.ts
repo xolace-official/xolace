@@ -4,6 +4,7 @@ import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { rag } from "../rag";
+import { doNotRecordOf } from "./doNotRecord";
 import { itemKey } from "./items";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 
@@ -22,8 +23,8 @@ import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 // - Undo inside the window cancels the workflow, shows the item again, takes
 //   the entry back and rebuilds the episodes with their words.
 //
-// Entry points for forgetting more than one item (#1081, a topic):
-// `forgetItems` takes any items in reach and `undoForget` undoes them as one.
+// A topic (#1081) is one `forgetItems` call with the items its preview
+// showed, plus `recordTopic`: one undo takes all of it back.
 // =============================================================
 
 /** How long a forget can be undone. */
@@ -183,6 +184,36 @@ export async function undoForget(
 		});
 	}
 	return true;
+}
+
+/**
+ * Put a topic on the do-not-record list in their words (#1081): extraction
+ * never learns an item that mentions all of it, and every episode rebuild
+ * leaves out a sentence that does. With the forget of the items it covered,
+ * undoing that forget takes the entry back too. A topic already on the list
+ * for good is not written again.
+ */
+export async function recordTopic(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	topic: string,
+	forgetId?: Id<"memory_forgets">
+): Promise<void> {
+	const lowered = topic.toLowerCase();
+	const entries = await doNotRecordOf(ctx, profileId);
+	// Only an entry no undo can take back stands in for this one: another
+	// forget's entry leaves with that forget.
+	const kept = entries.some(
+		(e) => e.forgetId === undefined && e.text.toLowerCase() === lowered
+	);
+	if (!kept) {
+		await ctx.db.insert("memory_do_not_record", {
+			createdAt: Date.now(),
+			emotionalProfileId: profileId,
+			forgetId,
+			text: topic,
+		});
+	}
 }
 
 /** The do-not-record entries a forget wrote. */
