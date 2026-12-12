@@ -60,11 +60,15 @@ const SCAN_PAGE = 200;
 /** Sessions one step looks through for up to `SESSIONS_PER_CALL` to read. */
 const STEP_SCAN = 100;
 
-/** A long Talk's parts one step reads at most; the rest are left read so far. */
+/** A long Talk's parts one step reads; the live queue reads the rest. */
 const MAX_TALK_PARTS = 10;
 
 /** Users one plan may name. */
-const MAX_NAMED_USERS = 500;
+export const MAX_NAMED_USERS = 500;
+
+/** A refusal the admin app can show: a code and words. */
+const refusal = (code: string, message: string) =>
+	new ConvexError({ code, message });
 
 /** Characters of one session extraction reads at most (`MAX_SESSION_CHARS`). */
 const SESSION_CHARS = 6000;
@@ -114,6 +118,8 @@ export const backfillStatusValidator = v.object({
 	until: v.number(),
 	users: v.number(),
 	usersDone: v.number(),
+	/** Users left out by `resume` with `skipUser`, their steps failing. */
+	usersSkipped: v.number(),
 });
 
 const NANOS_PER_DOLLAR = 1e9;
@@ -143,6 +149,7 @@ export function backfillStatus(run: Doc<"memory_backfills">) {
 		until: run.until,
 		users: run.users,
 		usersDone: run.usersDone,
+		usersSkipped: run.usersSkipped ?? 0,
 	};
 }
 
@@ -156,7 +163,7 @@ export function backfillStatus(run: Doc<"memory_backfills">) {
  * sessions). Returns the run's id; `status` shows its size and cost once its
  * state is `ready`, and nothing is read until `start`.
  */
-export async function planBackfill(
+export async function planRun(
 	ctx: MutationCtx,
 	args: {
 		profileIds?: Id<"emotional_profiles">[];
@@ -166,10 +173,13 @@ export async function planBackfill(
 ): Promise<Id<"memory_backfills">> {
 	const named = args.profileIds;
 	if (args.fullHistory && !named) {
-		throw new ConvexError("A full history is read only for users named.");
+		throw refusal(
+			"invalid_args",
+			"A full history is read only for users named."
+		);
 	}
 	if (named && (named.length === 0 || named.length > MAX_NAMED_USERS)) {
-		throw new ConvexError(`Name 1 to ${MAX_NAMED_USERS} users.`);
+		throw refusal("invalid_args", `Name 1 to ${MAX_NAMED_USERS} users.`);
 	}
 	const now = Date.now();
 	const backfillId = await ctx.db.insert("memory_backfills", {
@@ -205,7 +215,7 @@ export const plan = internalMutation({
 		fullHistory: v.optional(v.boolean()),
 		profileIds: v.optional(v.array(v.id("emotional_profiles"))),
 	},
-	handler: async (ctx, args) => await planBackfill(ctx, args),
+	handler: async (ctx, args) => await planRun(ctx, args),
 	returns: v.id("memory_backfills"),
 });
 
@@ -305,14 +315,22 @@ async function backfillable(
 	return metadata !== null;
 }
 
-/** The estimate's guess at a session's words, in tokens. */
-const wordsOf = (session: Doc<"sessions">) =>
-	Math.ceil(
-		Math.min(
-			(session.rawInput?.length ?? 0) + (session.mirrorText?.length ?? 0),
-			SESSION_CHARS
-		) / CHARS_PER_TOKEN
-	);
+/**
+ * The estimate's guess at what reading a session takes: its words in tokens
+ * and its parts. A Talk's rawInput is the person's lines, read a part of
+ * `SESSION_CHARS` at a time; any other session is read once, cut to a part.
+ */
+function sizeOf(session: Doc<"sessions">): { words: number; parts: number } {
+	const chars =
+		(session.rawInput?.length ?? 0) + (session.mirrorText?.length ?? 0);
+	const talk = session.entryType === "talk";
+	return {
+		parts: talk ? Math.max(1, Math.ceil(chars / SESSION_CHARS)) : 1,
+		words: Math.ceil(
+			(talk ? chars : Math.min(chars, SESSION_CHARS)) / CHARS_PER_TOKEN
+		),
+	};
+}
 
 /**
  * Count one user's sessions to read and what reading them would cost, a page
@@ -341,10 +359,14 @@ export const count = internalMutation({
 			: [];
 		let found = 0;
 		let words = 0;
+		// A long Talk's parts past its first: a call each.
+		let laterParts = 0;
 		for (const session of page) {
 			if (await backfillable(ctx, session, setting.since)) {
+				const size = sizeOf(session);
 				found += 1;
-				words += wordsOf(session);
+				words += size.words;
+				laterParts += size.parts - 1;
 			}
 		}
 		const sessions = user.sessions + found;
@@ -361,7 +383,8 @@ export const count = internalMutation({
 			sessions,
 			state,
 		});
-		const calls = counted ? Math.ceil(sessions / SESSIONS_PER_CALL) : 0;
+		const calls =
+			laterParts + (counted ? Math.ceil(sessions / SESSIONS_PER_CALL) : 0);
 		await ctx.db.patch("memory_backfills", backfillId, {
 			calls: run.calls + calls,
 			estimate: addEstimate(run.estimate, {
@@ -454,20 +477,23 @@ async function anotherRunning(
  * Go on with a run: from `ready` (start) or from `paused` or `stalled`
  * (resume), under a new chain so no step of an older one goes on.
  */
-export async function goOn(
+export async function startOrResume(
 	ctx: MutationCtx,
 	backfillId: Id<"memory_backfills">,
 	from: Doc<"memory_backfills">["state"][]
 ): Promise<void> {
 	const run = await ctx.db.get("memory_backfills", backfillId);
 	if (!run) {
-		throw new ConvexError("No such backfill.");
+		throw refusal("backfill_not_found", "No such backfill.");
 	}
 	if (!from.includes(run.state)) {
-		throw new ConvexError(`The backfill is ${run.state}.`);
+		throw refusal("backfill_state", `The backfill is ${run.state}.`);
 	}
 	if (await anotherRunning(ctx, backfillId)) {
-		throw new ConvexError("Another backfill is running: pause it first.");
+		throw refusal(
+			"backfill_running",
+			"Another backfill is running: pause it first."
+		);
 	}
 	const chain = run.chain + 1;
 	await ctx.db.patch("memory_backfills", backfillId, {
@@ -479,14 +505,52 @@ export async function goOn(
 	await queueStep(ctx, { _id: backfillId, chain }, 0);
 }
 
+/** What `resume` takes. */
+export const resumeArgs = {
+	backfillId: v.id("memory_backfills"),
+	/**
+	 * Leave out the user a stalled run is stuck on (the first still waiting),
+	 * whose step failed past its retries, and go on with the rest.
+	 */
+	skipUser: v.optional(v.boolean()),
+};
+
+/** Go on with a paused or stalled run, past its stuck user if asked. */
+export async function resumeRun(
+	ctx: MutationCtx,
+	{
+		backfillId,
+		skipUser,
+	}: { backfillId: Id<"memory_backfills">; skipUser?: boolean }
+): Promise<void> {
+	const run = await ctx.db.get("memory_backfills", backfillId);
+	if (skipUser && run?.state === "stalled") {
+		const stuck = await ctx.db
+			.query("memory_backfill_users")
+			.withIndex("by_backfillId_and_state", (q) =>
+				q.eq("backfillId", backfillId).eq("state", "waiting")
+			)
+			.first();
+		if (stuck) {
+			await ctx.db.patch("memory_backfill_users", stuck._id, {
+				state: "skipped",
+			});
+			await ctx.db.patch("memory_backfills", backfillId, {
+				usersSkipped: (run.usersSkipped ?? 0) + 1,
+			});
+		}
+	}
+	await startOrResume(ctx, backfillId, ["paused", "stalled"]);
+}
+
 /** Stop a running run after the step in hand; `resume` goes on from there. */
-export async function pauseBackfill(
+export async function pauseRun(
 	ctx: MutationCtx,
 	backfillId: Id<"memory_backfills">
 ): Promise<void> {
 	const run = await ctx.db.get("memory_backfills", backfillId);
 	if (run?.state !== "running") {
-		throw new ConvexError("The backfill is not running.");
+		throw refusal("backfill_state", "The backfill is not running.");
 	}
 	await ctx.db.patch("memory_backfills", backfillId, {
 		chain: run.chain + 1,
@@ -498,7 +562,7 @@ export async function pauseBackfill(
 export const start = internalMutation({
 	args: { backfillId: v.id("memory_backfills") },
 	handler: async (ctx, { backfillId }) => {
-		await goOn(ctx, backfillId, ["ready"]);
+		await startOrResume(ctx, backfillId, ["ready"]);
 		return null;
 	},
 	returns: v.null(),
@@ -508,7 +572,7 @@ export const start = internalMutation({
 export const pause = internalMutation({
 	args: { backfillId: v.id("memory_backfills") },
 	handler: async (ctx, { backfillId }) => {
-		await pauseBackfill(ctx, backfillId);
+		await pauseRun(ctx, backfillId);
 		return null;
 	},
 	returns: v.null(),
@@ -516,9 +580,9 @@ export const pause = internalMutation({
 
 /** Go on with a paused or stalled run from where each user was left. */
 export const resume = internalMutation({
-	args: { backfillId: v.id("memory_backfills") },
-	handler: async (ctx, { backfillId }) => {
-		await goOn(ctx, backfillId, ["paused", "stalled"]);
+	args: resumeArgs,
+	handler: async (ctx, args) => {
+		await resumeRun(ctx, args);
 		return null;
 	},
 	returns: v.null(),
@@ -619,9 +683,15 @@ export const step = internalAction({
 			let more = await extractSessions(ctx, profileId, sessionIds, {
 				backfill: true,
 			});
-			// A long Talk's next parts, read here rather than queued live.
+			// A long Talk's next parts: read here up to a point, then queued
+			// for the live path as it queues its own, so none is left unread.
 			for (let part = 1; more.length > 0 && part < MAX_TALK_PARTS; part++) {
 				more = await extractSessions(ctx, profileId, more, { backfill: true });
+			}
+			for (const sessionId of more) {
+				await ctx.runMutation(internal.memory.items.enqueueExtraction, {
+					sessionId,
+				});
 			}
 		}
 		await ctx.runMutation(internal.memory.backfill.advance, {

@@ -2429,7 +2429,9 @@ export default defineSchema({
 		state: v.union(
 			v.literal("counting"),
 			v.literal("waiting"),
-			v.literal("done")
+			v.literal("done"),
+			// Left out on resume: its step kept failing.
+			v.literal("skipped")
 		),
 	})
 		.index("by_backfillId_and_state", ["backfillId", "state"])
@@ -2439,9 +2441,6 @@ export default defineSchema({
 		])
 		.index("by_emotionalProfileId", ["emotionalProfileId"]),
 
-	// Users whose memory profile waits to be rebuilt (#1083): a row is queued
-	// when memory items change, and a cron claims the queue, so a user's
-	// changes close together make one build off the critical path.
 	// A memory backfill run (#1086): an ops step (`memory/backfill.ts`), never
 	// on deploy. It finds its users, counts their sessions and what reading
 	// them would cost, and only then, once started, reads them one step at a
@@ -2484,6 +2483,8 @@ export default defineSchema({
 		until: v.number(),
 		users: v.number(),
 		usersDone: v.number(),
+		// Users left out on resume, their steps failing past their retries.
+		usersSkipped: v.optional(v.number()),
 	}).index("by_state", ["state"]),
 
 	// The memory cost ledger (#1076, ADR 0011), modelled on the AI Budget
@@ -2693,6 +2694,9 @@ export default defineSchema({
 		.index("by_sessionId", ["sessionId"])
 		.index("by_itemId", ["itemId"]),
 
+	// Users whose memory profile waits to be rebuilt (#1083): a row is queued
+	// when memory items change, and a cron claims the queue, so a user's
+	// changes close together make one build off the critical path.
 	memory_profile_queue: defineTable({
 		// Queued by the memory backfill alone (#1086), so the build's cost is
 		// the backfill's. A live change queued since clears it.

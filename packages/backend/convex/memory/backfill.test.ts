@@ -436,6 +436,31 @@ describe("pacing a backfill", () => {
 		expect(await itemsOf()).toEqual(["Their sister is Ama."]);
 	});
 
+	it("resumes past a user whose step keeps failing, when asked to", async () => {
+		await past(10, "Stuck: my sister Ama is visiting.");
+		const other = await another(2);
+		await past(10, "My sister Ama is visiting.", {}, other);
+		model.reply = (prompt) =>
+			prompt.includes("Stuck:") ? "not an answer" : amaFrom(prompt);
+		const backfillId = await backfill();
+		expect((await status(backfillId))?.state).toBe("stalled");
+
+		await user.root.mutation(internal.memory.backfill.resume, {
+			backfillId,
+			skipUser: true,
+		});
+		await settle();
+
+		expect(await status(backfillId)).toMatchObject({
+			sessionsDone: 1,
+			state: "done",
+			usersDone: 1,
+			usersSkipped: 1,
+		});
+		expect(await itemsOf()).toEqual([]);
+		expect(await itemsOf(other)).toEqual(["Their sister is Ama."]);
+	});
+
 	it("runs one at a time", async () => {
 		await past(10, "Work was loud again.");
 		const first = await plan({});
@@ -468,5 +493,37 @@ describe("the full history, for users named", () => {
 
 	it("only for users named", async () => {
 		await expect(plan({ fullHistory: true })).rejects.toThrow(/users named/);
+	});
+});
+
+describe("a long Talk", () => {
+	it("is read to its end, its last parts by the live queue", async () => {
+		const parts = 12;
+		const lines = Array.from(
+			{ length: parts },
+			(_, i) => `Part ${i + 1}. ${"x".repeat(5000)}`
+		);
+		// A Talk's rawInput is the person's lines, as the estimate reads it.
+		const sessionId = await past(10, lines.join("\n"), { entryType: "talk" });
+		await user.root.run(async (ctx) => {
+			for (const [seq, text] of lines.entries()) {
+				await ctx.db.insert("talk_turns", {
+					role: "person",
+					seq,
+					sessionId,
+					text,
+				});
+			}
+		});
+
+		const backfillId = await backfill();
+
+		expect(model.extractions).toHaveLength(parts);
+		expect(model.extractions.at(-1)).toContain(`Part ${parts}.`);
+		const run = await status(backfillId);
+		expect(run).toMatchObject({ sessionsDone: 1, state: "done" });
+		// Its parts beyond the first are estimated as calls of their own, a
+		// guess from its words (a part ends on a turn, so a few more are read).
+		expect(run?.calls).toBeGreaterThanOrEqual(parts - 1);
 	});
 });

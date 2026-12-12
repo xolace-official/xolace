@@ -1,13 +1,16 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import {
 	backfillStatus,
 	backfillStatusValidator,
-	goOn,
-	pauseBackfill as pauseRun,
-	planBackfill as planRun,
+	MAX_NAMED_USERS,
+	pauseRun,
+	planRun,
+	resumeArgs,
+	resumeRun,
+	startOrResume,
 } from "../memory/backfill";
 import { userByClerkId } from "./userLookup";
 
@@ -18,9 +21,6 @@ import { userByClerkId } from "./userLookup";
 // spends nothing: `backfill` shows its size and estimated cost once it is
 // `ready`, and only `startBackfill` reads. Every step writes an audit row.
 // =============================================================
-
-/** Users one plan may name, as `memory/backfill.ts` allows. */
-const MAX_NAMED = 500;
 
 /** Runs `recentBackfills` lists. */
 const RECENT = 10;
@@ -57,8 +57,11 @@ export const planBackfill = adminMutation({
 	},
 	handler: async (ctx, { clerkUserIds, fullHistory }) => {
 		const named = clerkUserIds ? [...new Set(clerkUserIds)] : undefined;
-		if (named && named.length > MAX_NAMED) {
-			throw new Error(`Name at most ${MAX_NAMED} users.`);
+		if (named && named.length > MAX_NAMED_USERS) {
+			throw new ConvexError({
+				code: "invalid_args",
+				message: `Name at most ${MAX_NAMED_USERS} users.`,
+			});
 		}
 		const profileIds: Id<"emotional_profiles">[] = [];
 		const found: string[] = [];
@@ -73,7 +76,10 @@ export const planBackfill = adminMutation({
 			}
 		}
 		if (named && profileIds.length === 0) {
-			throw new Error("None of the users named was found.");
+			throw new ConvexError({
+				code: "user_not_found",
+				message: "None of the users named was found.",
+			});
 		}
 		const backfillId = await planRun(ctx, {
 			...(named ? { profileIds } : {}),
@@ -99,7 +105,7 @@ export const planBackfill = adminMutation({
 export const startBackfill = adminMutation({
 	args: { backfillId: v.id("memory_backfills") },
 	handler: async (ctx, { backfillId }) => {
-		await goOn(ctx, backfillId, ["ready"]);
+		await startOrResume(ctx, backfillId, ["ready"]);
 		await audit(ctx, "memory_backfill_started", backfillId);
 		return null;
 	},
@@ -117,12 +123,15 @@ export const pauseBackfill = adminMutation({
 	returns: v.null(),
 });
 
-/** Go on with a paused or stalled run from where each user was left. */
+/**
+ * Go on with a paused or stalled run from where each user was left;
+ * `skipUser` leaves out the user a stalled run is stuck on.
+ */
 export const resumeBackfill = adminMutation({
-	args: { backfillId: v.id("memory_backfills") },
-	handler: async (ctx, { backfillId }) => {
-		await goOn(ctx, backfillId, ["paused", "stalled"]);
-		await audit(ctx, "memory_backfill_resumed", backfillId);
+	args: resumeArgs,
+	handler: async (ctx, args) => {
+		await resumeRun(ctx, args);
+		await audit(ctx, "memory_backfill_resumed", args.backfillId);
 		return null;
 	},
 	returns: v.null(),

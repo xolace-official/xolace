@@ -203,8 +203,10 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `sessions`, `calls` and `estimate.dollars`, then `memory/backfill:start`.
   It reads one user and up to 8 sessions a step on the `memoryWork` pool, 2 s
   apart; `memory/backfill:pause` and `:resume` stop and go on (a step that
-  fails past its retries leaves it `stalled` with `lastError` until `resume`).
-  One run at a time. It reads only what the live path would and has not
+  fails past its retries leaves it `stalled` with `lastError` until `resume`;
+  `'{"backfillId": "...", "skipUser": true}'` leaves that user out). A long
+  Talk's parts past the tenth go to the live extraction queue. One run at a
+  time. It reads only what the live path would and has not
   (`awaitsExtraction`), and every call records as the `backfill` cost feature.
   Admins do the same from `admin/memoryBackfill.ts`, audited. Once a user has a
   memory profile, the Reflection Agent writes them no semantic profile version
