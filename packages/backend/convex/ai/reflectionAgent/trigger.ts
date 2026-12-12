@@ -23,7 +23,8 @@ import { workflow } from "./consolidation";
 //
 // Scheduled off the critical path from sessions.completePath /
 // completeSession (a sibling of profileStats.updateAfterSession). Runs the
-// post-session LIGHT PASS (single Haiku call, refreshes trajectory), then
+// post-session LIGHT PASS (single Haiku call, refreshes trajectory; skipped
+// once the user has a memory profile, #1086), then
 // checks the activity gate and, if due, starts the durable CONSOLIDATION
 // workflow. Every step is best-effort — this is background work and must
 // never throw into a completion path or block a live mirror.
@@ -58,10 +59,16 @@ export const onSessionComplete = internalAction({
 		}
 
 		// ── Light pass: refresh the trajectory line ──────────────────
+		// Not once they have a memory profile (#1086): no reader sees the
+		// semantic profile's trajectory then, so the call would buy nothing.
 		try {
-			const { ok } = await rateLimiter.limit(ctx, "reflectionLightPass", {
-				key,
-			});
+			const retired: boolean = await ctx.runQuery(
+				internal.memory.profile.hasMemoryProfile,
+				{ profileId: args.emotionalProfileId }
+			);
+			const { ok } = retired
+				? { ok: false }
+				: await rateLimiter.limit(ctx, "reflectionLightPass", { key });
 			if (ok) {
 				const lightCtx = await ctx.runQuery(
 					internal.ai.reflectionAgent.triggerQueries.getLightPassContext,

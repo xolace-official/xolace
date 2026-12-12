@@ -83,6 +83,17 @@ export const queueBuild = internalMutation({
 	returns: v.null(),
 });
 
+/**
+ * Whether a user has a memory profile (#1086): from then on no reader sees
+ * their semantic profile, so the Reflection Agent writes no version of it.
+ */
+export const hasMemoryProfile = internalQuery({
+	args: { profileId: v.id("emotional_profiles") },
+	handler: async (ctx, { profileId }) =>
+		(await memoryProfileRow(ctx, profileId)) !== null,
+	returns: v.boolean(),
+});
+
 /** The cron: claim the users waiting and build each on the memory pool. */
 export const claimBuilds = internalMutation({
 	args: {},
