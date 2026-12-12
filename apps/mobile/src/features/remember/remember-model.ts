@@ -2,6 +2,7 @@ import type { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
+import type { Reach } from "@/lib/connection/connection-model";
 import { convexErrorCode } from "@/lib/convex-error-code";
 
 /** What `memory.remember.list` returns: the screen's whole read. */
@@ -10,10 +11,10 @@ type Item = RememberList["items"][number];
 export type ItemId = Item["id"];
 export type ForgetId = RememberList["forgotten"][number]["id"];
 /** One entry of the do-not-record list, in their words (#1081). */
-export type NeverRow = FunctionReturnType<
+export type DoNotRecordRow = FunctionReturnType<
 	typeof api.memory.remember.doNotRecord
 >[number];
-export type NeverId = NeverRow["id"];
+export type DoNotRecordId = DoNotRecordRow["id"];
 type Group = Item["group"];
 
 /** The screen's groups, in the order it shows them. */
@@ -78,6 +79,40 @@ export const chosenOf = (
 	items: readonly Pick<Item, "id">[],
 	unticked: ReadonlySet<ItemId>
 ): ItemId[] => items.map((i) => i.id).filter((id) => !unticked.has(id));
+
+/** What a topic covers, as the preview screen shows it: each item with its mark in words. */
+export type PreviewedTopic = {
+	topic: string;
+	items: { id: ItemId; text: string; markLabel: string }[];
+};
+
+export function topicPreviewOf(
+	read: FunctionReturnType<typeof api.memory.remember.previewTopic>
+): PreviewedTopic {
+	return {
+		items: read.items.map((i) => ({
+			id: i.id,
+			markLabel: C.marks[i.mark],
+			text: i.text,
+		})),
+		topic: read.topic,
+	};
+}
+
+/** The note under a topic's preview: undo is promised only when an item goes. */
+export function topicNoteOf(topic: string, chosen: number): string {
+	return chosen > 0
+		? `${C.topic.never(topic)} ${C.topic.undo}`
+		: C.topic.never(topic);
+}
+
+/** Why a topic can't be forgotten right now, or null while Xolace can be reached. */
+export function reachNoteOf(reach: Reach): string | null {
+	if (reach === "reachable") {
+		return null;
+	}
+	return reach === "offline" ? C.topic.offline : C.topic.cantReach;
+}
 
 /** The confirm button's words for how many items will go. */
 export function confirmLabelOf(count: number): string {

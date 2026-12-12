@@ -9,10 +9,10 @@ import {
 import { EmptyState } from "@/components/shared/empty-state";
 import { Loading } from "@/components/shared/loading";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
+import { DoNotRecordRows } from "@/features/remember/list/do-not-record-rows";
 import { ForgetTopicRow } from "@/features/remember/list/forget-topic-row";
 import { ForgottenRows } from "@/features/remember/list/forgotten-rows";
 import { ItemRow } from "@/features/remember/list/item-row";
-import { NeverRows } from "@/features/remember/list/never-rows";
 import { useRememberScreen } from "@/features/remember/remember-data";
 import { useHeaderOptions } from "@/lib/header-options";
 
@@ -79,7 +79,7 @@ export function RememberScreen() {
 					))}
 					{list.personalMemory ? <ForgetTopicRow /> : null}
 					<ForgottenRows rows={list.forgotten} />
-					<NeverRows rows={list.never} />
+					<DoNotRecordRows rows={list.doNotRecord} />
 				</ScrollView>
 			)}
 		</>

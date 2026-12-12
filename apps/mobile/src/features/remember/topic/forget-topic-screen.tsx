@@ -1,10 +1,14 @@
 import { MEMORY_TOPIC_MAX_CHARS } from "@xolace/backend/shared";
 import { Stack } from "expo-router";
 import { ScrollView, TextInput, View } from "react-native";
-import { SectionTitle, SettingsCard } from "@/components/settings-kit/parts";
+import {
+	Footnote,
+	SectionTitle,
+	SettingsCard,
+} from "@/components/settings-kit/parts";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
 import { Action } from "@/features/remember/list/action";
-import { useTopicScreen } from "@/features/remember/topic/topic-data";
+import { useForgetTopicScreen } from "@/features/remember/topic/forget-topic-data";
 import { TopicPreview } from "@/features/remember/topic/topic-preview";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -14,7 +18,7 @@ import { useTokenColor } from "@/lib/use-token-color";
  * go, untick any that should stay, and confirm. Nothing happens before the confirm.
  */
 export function ForgetTopicScreen() {
-	const { state, actions } = useTopicScreen();
+	const { state, actions } = useForgetTopicScreen();
 	const header = useHeaderOptions("small");
 	const muted = useTokenColor("muted");
 	const foreground = useTokenColor("foreground");
@@ -52,6 +56,7 @@ export function ForgetTopicScreen() {
 							value={state.draft}
 						/>
 					</SettingsCard>
+					{state.reachNote ? <Footnote>{state.reachNote}</Footnote> : null}
 				</View>
 				{asking ? (
 					<View className="mt-4 flex-row px-5">

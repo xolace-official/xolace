@@ -1,22 +1,21 @@
 import { createContext, type ReactNode, use } from "react";
-import type { ItemId } from "@/features/remember/remember-model";
+import type {
+	ItemId,
+	PreviewedTopic,
+} from "@/features/remember/remember-model";
 import { useForgetTopic } from "@/features/remember/topic/use-forget-topic";
 
-/** A topic's preview: what they named, and the items it covers, in order. */
-export type TopicPreview = {
-	topic: string;
-	items: { id: ItemId; text: string; markLabel: string }[];
-};
-
-export type TopicScreenData = {
+export type ForgetTopicScreenData = {
 	state: {
 		/** What they are typing. */
 		draft: string;
 		/** Null until they ask to see what goes; undefined while it loads. */
-		preview: TopicPreview | null | undefined;
+		preview: PreviewedTopic | null | undefined;
 		/** Items they unticked: they stay. */
 		unticked: ReadonlySet<ItemId>;
 		busy: boolean;
+		/** Why confirm waits: offline, or Xolace can't be reached. Null while it can be. */
+		reachNote: string | null;
 	};
 	actions: {
 		setDraft: (text: string) => void;
@@ -26,26 +25,30 @@ export type TopicScreenData = {
 	};
 };
 
-const Context = createContext<TopicScreenData | null>(null);
+const Context = createContext<ForgetTopicScreenData | null>(null);
 
-export function TopicProvider({
+export function ForgetTopicProvider({
 	value,
 	children,
 }: {
-	value: TopicScreenData;
+	value: ForgetTopicScreenData;
 	children: ReactNode;
 }) {
 	return <Context value={value}>{children}</Context>;
 }
 
-export function TopicData({ children }: { children: ReactNode }) {
-	return <TopicProvider value={useForgetTopic()}>{children}</TopicProvider>;
+export function ForgetTopicData({ children }: { children: ReactNode }) {
+	return (
+		<ForgetTopicProvider value={useForgetTopic()}>
+			{children}
+		</ForgetTopicProvider>
+	);
 }
 
-export function useTopicScreen(): TopicScreenData {
+export function useForgetTopicScreen(): ForgetTopicScreenData {
 	const value = use(Context);
 	if (!value) {
-		throw new Error("useTopicScreen outside TopicData");
+		throw new Error("useForgetTopicScreen outside ForgetTopicData");
 	}
 	return value;
 }

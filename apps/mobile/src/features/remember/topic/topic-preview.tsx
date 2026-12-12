@@ -11,8 +11,12 @@ import { Loading } from "@/components/shared/loading";
 import { PressScale } from "@/components/shared/press-scale";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
 import { Action } from "@/features/remember/list/action";
-import { chosenOf, confirmLabelOf } from "@/features/remember/remember-model";
-import { useTopicScreen } from "@/features/remember/topic/topic-data";
+import {
+	chosenOf,
+	confirmLabelOf,
+	topicNoteOf,
+} from "@/features/remember/remember-model";
+import { useForgetTopicScreen } from "@/features/remember/topic/forget-topic-data";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 
@@ -23,7 +27,7 @@ const CHECK: IconName = { android: "check", ios: "checkmark" };
  * stay, and the one button that forgets exactly the ticked ones.
  */
 export function TopicPreview() {
-	const { state, actions } = useTopicScreen();
+	const { state, actions } = useForgetTopicScreen();
 	const accent = useTokenColor("accent-foreground");
 	const preview = state.preview;
 	if (preview === null) {
@@ -95,14 +99,10 @@ export function TopicPreview() {
 				</SettingsCard>
 			)}
 			{preview.items.length > 0 ? <Footnote>{C.topic.untick}</Footnote> : null}
-			<Footnote>
-				{chosen > 0
-					? `${C.topic.never(preview.topic)} ${C.topic.undo}`
-					: C.topic.never(preview.topic)}
-			</Footnote>
+			<Footnote>{topicNoteOf(preview.topic, chosen)}</Footnote>
 			<View className="mt-4 flex-row px-5">
 				<Action
-					disabled={state.busy}
+					disabled={state.busy || state.reachNote !== null}
 					label={confirmLabelOf(chosen)}
 					onPress={actions.confirm}
 					testID="topic-confirm"

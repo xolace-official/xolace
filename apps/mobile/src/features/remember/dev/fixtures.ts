@@ -1,8 +1,8 @@
 import type { RememberScreenData } from "@/features/remember/remember-data";
 import {
+	type DoNotRecordRow,
 	type ForgetId,
 	type ItemId,
-	type NeverRow,
 	type RememberList,
 	sectionsOf,
 } from "@/features/remember/remember-model";
@@ -11,7 +11,7 @@ const ignore = () => undefined;
 
 export const REMEMBER_ACTIONS: RememberScreenData["actions"] = {
 	cancelCorrect: ignore,
-	clearNever: ignore,
+	clearDoNotRecord: ignore,
 	confirm: ignore,
 	decline: ignore,
 	forget: ignore,
@@ -59,11 +59,15 @@ export const ITEMS: Item[] = [
 
 type State = RememberScreenData["state"];
 
-export const NEVER: NeverRow[] = [
-	{ createdAt: 2, id: "fixture-never-1" as NeverRow["id"], text: "my ex" },
+export const DO_NOT_RECORD: DoNotRecordRow[] = [
+	{
+		createdAt: 2,
+		id: "fixture-never-1" as DoNotRecordRow["id"],
+		text: "my ex",
+	},
 	{
 		createdAt: 1,
-		id: "fixture-never-2" as NeverRow["id"],
+		id: "fixture-never-2" as DoNotRecordRow["id"],
 		text: "My ex Jamie texted me again",
 	},
 ];
@@ -73,8 +77,8 @@ const IDLE = { busy: false, draft: "", editing: null, open: null } as const;
 export const REMEMBER_LIST: State = {
 	...IDLE,
 	list: {
+		doNotRecord: [],
 		forgotten: [],
-		never: [],
 		personalMemory: true,
 		sections: sectionsOf(ITEMS),
 	},
@@ -92,6 +96,7 @@ export const REMEMBER_CORRECTING: State = {
 export const REMEMBER_FORGOTTEN: State = {
 	...IDLE,
 	list: {
+		doNotRecord: [],
 		forgotten: [
 			{
 				daysLeft: "6 days to undo",
@@ -99,7 +104,6 @@ export const REMEMBER_FORGOTTEN: State = {
 				text: "Their manager, Dana, is hard to read.",
 			},
 		],
-		never: [],
 		personalMemory: true,
 		sections: sectionsOf(ITEMS.filter((i) => i.id !== id(2))),
 	},
@@ -107,17 +111,25 @@ export const REMEMBER_FORGOTTEN: State = {
 
 export const REMEMBER_EMPTY: State = {
 	...IDLE,
-	list: { forgotten: [], never: [], personalMemory: true, sections: [] },
+	list: { doNotRecord: [], forgotten: [], personalMemory: true, sections: [] },
 };
 
 export const REMEMBER_MEMORY_OFF: State = {
 	...IDLE,
-	list: { forgotten: [], never: NEVER, personalMemory: false, sections: [] },
+	list: {
+		doNotRecord: DO_NOT_RECORD,
+		forgotten: [],
+		personalMemory: false,
+		sections: [],
+	},
 };
 
 export const REMEMBER_LOADING: State = { ...IDLE, list: undefined };
 
-export const REMEMBER_NEVER_LEARN: State = {
+export const REMEMBER_DO_NOT_RECORD: State = {
 	...REMEMBER_LIST,
-	list: REMEMBER_LIST.list && { ...REMEMBER_LIST.list, never: NEVER },
+	list: REMEMBER_LIST.list && {
+		...REMEMBER_LIST.list,
+		doNotRecord: DO_NOT_RECORD,
+	},
 };

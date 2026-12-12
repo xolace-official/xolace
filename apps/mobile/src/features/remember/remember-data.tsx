@@ -1,10 +1,10 @@
 import { createContext, type ReactNode, use } from "react";
 import type {
+	DoNotRecordId,
+	DoNotRecordRow,
 	ForgetId,
 	ForgottenRow,
 	ItemId,
-	NeverId,
-	NeverRow,
 	Section,
 } from "@/features/remember/remember-model";
 import { useRemember } from "@/features/remember/use-remember";
@@ -18,7 +18,7 @@ export type RememberScreenData = {
 					sections: Section[];
 					forgotten: ForgottenRow[];
 					/** The do-not-record list, shown even with personal memory off. */
-					never: NeverRow[];
+					doNotRecord: DoNotRecordRow[];
 			  }
 			| undefined;
 		/** The row whose actions show; one at a time. */
@@ -42,7 +42,7 @@ export type RememberScreenData = {
 		/** Forget a topic (#1081): its own screen, preview first. */
 		openTopic: () => void;
 		/** Clear a do-not-record entry: Xolace may learn it again. */
-		clearNever: (id: NeverId) => void;
+		clearDoNotRecord: (id: DoNotRecordId) => void;
 	};
 };
 

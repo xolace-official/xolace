@@ -13,6 +13,7 @@ import {
 	refusalOf,
 	sectionsOf,
 } from "@/features/remember/remember-model";
+import { useUndoForget } from "@/features/remember/use-undo-forget";
 
 /** The What Xolace remembers screen's data (#1080): its one read, its actions, its toasts. */
 export function useRemember(): RememberScreenData {
@@ -22,8 +23,8 @@ export function useRemember(): RememberScreenData {
 	const decline = useMutation(api.memory.remember.decline);
 	const correct = useMutation(api.memory.remember.correct);
 	const forget = useMutation(api.memory.remember.forget);
-	const undoForget = useMutation(api.memory.remember.undoForget);
-	const clearNever = useMutation(api.memory.remember.clearDoNotRecord);
+	const undoForget = useUndoForget();
+	const clearDoNotRecord = useMutation(api.memory.remember.clearDoNotRecord);
 	const [open, setOpen] = useState<ItemId | null>(null);
 	const [editing, setEditing] = useState<ItemId | null>(null);
 	const [draft, setDraft] = useState("");
@@ -56,19 +57,14 @@ export function useRemember(): RememberScreenData {
 	};
 
 	const undo = async (forgetId: ForgetId) => {
-		await run(async () => {
-			const back = await undoForget({ forgetId });
-			toast(back ? C.toast.undone : C.toast.tooLate, {
-				variant: back ? "success" : "warning",
-			});
-		});
+		await run(() => undoForget(forgetId));
 	};
 
 	return {
 		actions: {
 			cancelCorrect: stopEditing,
-			clearNever: async (entryId) => {
-				if (await run(() => clearNever({ entryId }))) {
+			clearDoNotRecord: async (entryId) => {
+				if (await run(() => clearDoNotRecord({ entryId }))) {
 					toast(C.toast.cleared, { variant: "success" });
 				}
 			},
@@ -121,8 +117,8 @@ export function useRemember(): RememberScreenData {
 			editing,
 			list: list &&
 				never && {
+					doNotRecord: never,
 					forgotten: forgottenOf(list.forgotten, Date.now()),
-					never,
 					personalMemory: list.personalMemory,
 					sections: sectionsOf(list.items),
 				},

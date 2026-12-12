@@ -6,8 +6,11 @@ import {
 	daysToUndo,
 	forgottenOf,
 	type RememberList,
+	reachNoteOf,
 	refusalOf,
 	sectionsOf,
+	topicNoteOf,
+	topicPreviewOf,
 } from "@/features/remember/remember-model";
 
 const DAY = 86_400_000;
@@ -132,5 +135,56 @@ describe("confirmLabelOf", () => {
 
 	it("only keeps it from being learned when none will go", () => {
 		expect(confirmLabelOf(0)).toBe("Just never learn it");
+	});
+});
+
+describe("topicPreviewOf", () => {
+	it("shows each item with its mark in words, in the order the preview gave", () => {
+		const shown = topicPreviewOf({
+			items: [
+				item({
+					id: "a" as RememberList["items"][number]["id"],
+					text: "Jamie is their ex-partner.",
+				}),
+				item({
+					id: "b" as RememberList["items"][number]["id"],
+					mark: "guess",
+					text: "They miss their ex's dog.",
+				}),
+			],
+			topic: "my ex",
+		});
+
+		expect(shown).toEqual({
+			items: [
+				{
+					id: "a",
+					markLabel: "You told me",
+					text: "Jamie is their ex-partner.",
+				},
+				{ id: "b", markLabel: "My guess", text: "They miss their ex's dog." },
+			],
+			topic: "my ex",
+		});
+	});
+});
+
+describe("topicNoteOf", () => {
+	it("promises undo only when an item goes", () => {
+		expect(topicNoteOf("my ex", 2)).toBe(
+			"I’ll also never learn anything about “my ex” again. You can undo it for 7 days."
+		);
+		expect(topicNoteOf("my ex", 0)).toBe(
+			"I’ll also never learn anything about “my ex” again."
+		);
+	});
+});
+
+describe("reachNoteOf", () => {
+	it("says offline only when the device is, and nothing while Xolace can be reached", () => {
+		expect(reachNoteOf("reachable")).toBeNull();
+		expect(reachNoteOf("offline")).toMatch(/offline/);
+		expect(reachNoteOf("cant_reach")).not.toMatch(/offline/);
+		expect(reachNoteOf("cant_reach")).toBeTruthy();
 	});
 });

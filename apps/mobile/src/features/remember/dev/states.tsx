@@ -2,13 +2,13 @@ import type { DevState } from "@/dev/dev-state";
 import { FixtureRemember } from "@/features/remember/dev/fixture-remember";
 import {
 	REMEMBER_CORRECTING,
+	REMEMBER_DO_NOT_RECORD,
 	REMEMBER_EMPTY,
 	REMEMBER_FORGOTTEN,
 	REMEMBER_GUESS_OPEN,
 	REMEMBER_LIST,
 	REMEMBER_LOADING,
 	REMEMBER_MEMORY_OFF,
-	REMEMBER_NEVER_LEARN,
 } from "@/features/remember/dev/fixtures";
 import {
 	FixtureTopic,
@@ -16,6 +16,7 @@ import {
 	TOPIC_LOADING,
 	TOPIC_NOTHING,
 	TOPIC_NOTHING_NAMED,
+	TOPIC_OFFLINE,
 	TOPIC_ONE_UNTICKED,
 	TOPIC_PREVIEW,
 } from "@/features/remember/dev/topic-fixtures";
@@ -68,9 +69,9 @@ export const devStates: readonly DevState[] = [
 		title: "Remembers: loading (Can't load offline)",
 	},
 	{
-		id: "never-learn",
+		id: "do-not-record",
 		options: OPTIONS,
-		Screen: () => <FixtureRemember state={REMEMBER_NEVER_LEARN} />,
+		Screen: () => <FixtureRemember state={REMEMBER_DO_NOT_RECORD} />,
 		title: "Remembers: the do-not-record list",
 	},
 	{
@@ -108,5 +109,11 @@ export const devStates: readonly DevState[] = [
 		options: TOPIC,
 		Screen: () => <FixtureTopic state={TOPIC_NOTHING_NAMED} />,
 		title: "Forget a topic: names nothing",
+	},
+	{
+		id: "topic-offline",
+		options: TOPIC,
+		Screen: () => <FixtureTopic state={TOPIC_OFFLINE} />,
+		title: "Forget a topic: offline, confirm waits",
 	},
 ];

@@ -3,7 +3,7 @@ export const REMEMBER_COPY = {
 	a11y: {
 		chosen: (text: string, chosen: boolean) =>
 			`${text.replace(/[.!?]$/u, "")}. ${chosen ? "Will be forgotten" : "Will stay"}`,
-		clearNever: (text: string) => `Let Xolace learn ${text} again`,
+		clearDoNotRecord: (text: string) => `Let Xolace learn ${text} again`,
 		correctField: "Say it the right way",
 		forgotten: (text: string, days: string) => `Forgotten: ${text}. ${days}`,
 		item: (text: string, mark: string, waiting: boolean) =>
@@ -18,6 +18,11 @@ export const REMEMBER_COPY = {
 		forget: "Forget",
 		save: "Save",
 		undo: "Undo",
+	},
+	doNotRecord: {
+		clear: "Clear",
+		note: "I won’t learn these again. Clear one and I can.",
+		title: "Never learn",
 	},
 	empty: {
 		body: "As you write, the people and things that matter to you show up here. You can check, correct or forget any of them.",
@@ -42,11 +47,6 @@ export const REMEMBER_COPY = {
 		open: "Privacy & Data",
 		title: "Memory is off",
 	},
-	never: {
-		clear: "Clear",
-		note: "I won’t learn these again. Clear one and I can.",
-		title: "Never learn",
-	},
 	note: "Only you see this. A guess stays a guess until you say it’s right.",
 	title: "What Xolace remembers",
 	toast: {
@@ -63,6 +63,7 @@ export const REMEMBER_COPY = {
 	},
 	topic: {
 		ask: "What should I forget?",
+		cantReach: "Xolace can’t be reached right now. Try again in a moment.",
 		confirm: {
 			many: (count: number) => `Forget these ${count}`,
 			none: "Just never learn it",
@@ -76,6 +77,7 @@ export const REMEMBER_COPY = {
 		nothing:
 			"Nothing I remember is about that. I can still make sure I never learn it.",
 		nothingNamed: "Say what it’s about, like “my ex” or “my old job”.",
+		offline: "You’re offline. You can forget it once you’re back online.",
 		placeholder: "what I said about my ex",
 		preview: "Show what goes",
 		title: "Forget a topic",

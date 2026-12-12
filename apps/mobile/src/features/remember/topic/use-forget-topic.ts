@@ -8,40 +8,39 @@ import {
 	chosenOf,
 	type ItemId,
 	REFUSAL_COPY,
+	reachNoteOf,
 	refusalOf,
+	topicPreviewOf,
 } from "@/features/remember/remember-model";
-import type { TopicScreenData } from "@/features/remember/topic/topic-data";
+import type { ForgetTopicScreenData } from "@/features/remember/topic/forget-topic-data";
+import { useUndoForget } from "@/features/remember/use-undo-forget";
+import { useReach } from "@/lib/connection/use-connection";
+import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 
 /**
  * Forget a topic's data (#1081): the preview is read only once they ask, and confirm forgets
  * exactly the items it showed, less the unticked ones. Then back to the list, with Undo.
  */
-export function useForgetTopic(): TopicScreenData {
+export function useForgetTopic(): ForgetTopicScreenData {
 	const [draft, setDraftText] = useState("");
 	const [asked, setAsked] = useState<string | null>(null);
 	const [unticked, setUnticked] = useState<ReadonlySet<ItemId>>(new Set());
 	const [busy, setBusy] = useState(false);
-	const read = useQuery(
+	const previewed = useQuery(
 		api.memory.remember.previewTopic,
 		asked === null ? "skip" : { text: asked }
 	);
 	const forgetTopic = useMutation(api.memory.remember.forgetTopic);
-	const undoForget = useMutation(api.memory.remember.undoForget);
+	const undoForget = useUndoForget();
+	// The screen says offline itself, so the root banner stands down while it shows.
+	useClaimOfflineMessage();
+	const reachNote = reachNoteOf(useReach());
 
 	const preview =
-		asked === null
-			? null
-			: read && {
-					items: read.items.map((i) => ({
-						id: i.id,
-						markLabel: C.marks[i.mark],
-						text: i.text,
-					})),
-					topic: read.topic,
-				};
+		asked === null ? null : previewed && topicPreviewOf(previewed);
 
 	const confirm = async () => {
-		if (busy || !preview || asked === null) {
+		if (busy || reachNote || !preview || asked === null) {
 			return;
 		}
 		setBusy(true);
@@ -55,12 +54,10 @@ export function useForgetTopic(): TopicScreenData {
 				toast(C.toast.forgotten, {
 					action: {
 						label: C.actions.undo,
-						onPress: async () => {
-							const back = await undoForget({ forgetId }).catch(() => false);
-							toast(back ? C.toast.undone : C.toast.tooLate, {
-								variant: back ? "success" : "warning",
-							});
-						},
+						onPress: () =>
+							undoForget(forgetId).catch((error: unknown) =>
+								toast(REFUSAL_COPY[refusalOf(error)], { variant: "warning" })
+							),
 					},
 				});
 			} else {
@@ -91,6 +88,6 @@ export function useForgetTopic(): TopicScreenData {
 					return next;
 				}),
 		},
-		state: { busy, draft, preview, unticked },
+		state: { busy, draft, preview, reachNote, unticked },
 	};
 }

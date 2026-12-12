@@ -65,10 +65,10 @@ steps:
   - await: { visible: { id: remember-forgotten }, timeout: 10000 }
   - assert: { visible: "7 days to undo" }
   - assert: { hidden: { id: remember-item-people-0 } }
-  - scroll-to: { target: { id: remember-never-clear-0 } }
-  - assert: { visible: { id: remember-never-0 } }
-  - assert: { visible: { id: remember-never-1 } }
+  - scroll-to: { target: { id: remember-do-not-record-clear-0 } }
+  - assert: { visible: { id: remember-do-not-record-0 } }
+  - assert: { visible: { id: remember-do-not-record-1 } }
   - echo: Clear the topic. It leaves the list, so Xolace may learn it again
-  - tap: { id: remember-never-clear-0 }
-  - await: { hidden: { id: remember-never-1 }, timeout: 10000 }
-  - assert: { visible: { id: remember-never-0 } }
+  - tap: { id: remember-do-not-record-clear-0 }
+  - await: { hidden: { id: remember-do-not-record-1 }, timeout: 10000 }
+  - assert: { visible: { id: remember-do-not-record-0 } }

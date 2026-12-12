@@ -1,24 +1,30 @@
+import { REMEMBER_COPY } from "@/features/remember/copy";
 import type { ItemId } from "@/features/remember/remember-model";
-import { ForgetTopicScreen } from "@/features/remember/topic/forget-topic-screen";
 import {
-	TopicProvider,
-	type TopicScreenData,
-} from "@/features/remember/topic/topic-data";
+	ForgetTopicProvider,
+	type ForgetTopicScreenData,
+} from "@/features/remember/topic/forget-topic-data";
+import { ForgetTopicScreen } from "@/features/remember/topic/forget-topic-screen";
 
 const ignore = () => undefined;
 
-const ACTIONS: TopicScreenData["actions"] = {
+const ACTIONS: ForgetTopicScreenData["actions"] = {
 	confirm: ignore,
 	setDraft: ignore,
 	showPreview: ignore,
 	toggle: ignore,
 };
 
-type State = TopicScreenData["state"];
+type State = ForgetTopicScreenData["state"];
 
 const id = (n: number) => `fixture-topic-${n}` as ItemId;
 const DRAFT = "what I said about my ex";
-const IDLE = { busy: false, draft: DRAFT, unticked: new Set<ItemId>() };
+const IDLE = {
+	busy: false,
+	draft: DRAFT,
+	reachNote: null,
+	unticked: new Set<ItemId>(),
+};
 
 export const TOPIC_ASKING: State = { ...IDLE, draft: "", preview: null };
 
@@ -55,10 +61,16 @@ export const TOPIC_NOTHING_NAMED: State = {
 	preview: { items: [], topic: "" },
 };
 
+/** Offline with the preview showing: it says so, and confirm waits. */
+export const TOPIC_OFFLINE: State = {
+	...TOPIC_PREVIEW,
+	reachNote: REMEMBER_COPY.topic.offline,
+};
+
 export function FixtureTopic({ state }: { state: State }) {
 	return (
-		<TopicProvider value={{ actions: ACTIONS, state }}>
+		<ForgetTopicProvider value={{ actions: ACTIONS, state }}>
 			<ForgetTopicScreen />
-		</TopicProvider>
+		</ForgetTopicProvider>
 	);
 }
