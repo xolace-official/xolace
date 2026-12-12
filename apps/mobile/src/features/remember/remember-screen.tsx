@@ -1,10 +1,10 @@
+import { Stack } from "expo-router";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import {
 	Footnote,
 	Rows,
 	SectionTitle,
 	SettingsCard,
-	SettingsHeader,
 } from "@/components/settings-kit/parts";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Loading } from "@/components/shared/loading";
@@ -12,6 +12,7 @@ import { REMEMBER_COPY as C } from "@/features/remember/copy";
 import { ForgottenRows } from "@/features/remember/list/forgotten-rows";
 import { ItemRow } from "@/features/remember/list/item-row";
 import { useRememberScreen } from "@/features/remember/remember-data";
+import { useHeaderOptions } from "@/lib/header-options";
 
 /**
  * What Xolace remembers (#1080): the memory items it keeps, grouped, each marked as theirs or
@@ -21,9 +22,13 @@ import { useRememberScreen } from "@/features/remember/remember-data";
 export function RememberScreen() {
 	const { state, actions } = useRememberScreen();
 	const list = state.list;
+	// The small title: the large one cuts the screen's name short on a phone.
+	const header = useHeaderOptions("small");
 	return (
 		<>
-			<SettingsHeader title={C.title} />
+			<Stack.Screen
+				options={{ ...header, headerShown: true, title: C.title }}
+			/>
 			{list === undefined ? (
 				<Loading className="flex-1 justify-center">
 					<ActivityIndicator className="flex-1" testID="remember-loading" />
