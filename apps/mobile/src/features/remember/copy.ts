@@ -17,6 +17,7 @@ export const REMEMBER_COPY = {
 		decline: "Not right",
 		forget: "Forget",
 		save: "Save",
+		showMore: "Show more",
 		undo: "Undo",
 	},
 	doNotRecord: {

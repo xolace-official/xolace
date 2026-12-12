@@ -8,7 +8,9 @@ import {
 	REMEMBER_GUESS_OPEN,
 	REMEMBER_LIST,
 	REMEMBER_LOADING,
+	REMEMBER_LOADING_MORE,
 	REMEMBER_MEMORY_OFF,
+	REMEMBER_MORE,
 } from "@/features/remember/dev/fixtures";
 import {
 	FixtureTopic,
@@ -67,6 +69,18 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureRemember state={REMEMBER_LOADING} />,
 		title: "Remembers: loading (Can't load offline)",
+	},
+	{
+		id: "more",
+		options: OPTIONS,
+		Screen: () => <FixtureRemember state={REMEMBER_MORE} />,
+		title: "Remembers: more on the server, Show more",
+	},
+	{
+		id: "loading-more",
+		options: OPTIONS,
+		Screen: () => <FixtureRemember state={REMEMBER_LOADING_MORE} />,
+		title: "Remembers: the next page loading",
 	},
 	{
 		id: "do-not-record",
