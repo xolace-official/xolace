@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryText, withoutForgotten } from "./forgetPolicy";
+import { entryText, shortQuote, withoutForgotten } from "./forgetPolicy";
 
 const SAID =
 	"Work was loud again. My brother Kofi moved to Accra last spring. I miss him. The bus was late.";
@@ -68,5 +68,19 @@ describe("entryText", () => {
 		const entry = { itemText: ITEM, text: entryText("Kofi", ITEM) };
 		const said = "Kofi called me today. My brother Kofi lives in Accra now.";
 		expect(withoutForgotten(said, [entry])).toBe("Kofi called me today.");
+	});
+
+	it("still cuts the sentence a short quote's item was read from, however the item words it", () => {
+		const entry = {
+			itemText: ITEM,
+			quote: shortQuote("Kofi", ITEM),
+			text: entryText("Kofi", ITEM),
+		};
+		expect(entry.quote).toBe("Kofi");
+		const said =
+			"Kofi called me today. My brother Kofi moved to Accra last spring.";
+		expect(withoutForgotten(said, [entry])).toBe("Kofi called me today.");
+		// A quote long enough to block by is the entry's text, kept once.
+		expect(shortQuote("My brother Kofi moved to Accra", ITEM)).toBeUndefined();
 	});
 });

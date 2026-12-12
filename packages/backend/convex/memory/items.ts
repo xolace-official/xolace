@@ -605,16 +605,29 @@ export const extractForUser = internalAction({
 			backfill,
 		});
 		// A long Talk's next part: queued only now its last part is marked.
-		for (const sessionId of more) {
-			await ctx.runMutation(internal.memory.items.enqueueExtraction, {
-				...(backfill ? { backfill } : {}),
-				sessionId,
-			});
-		}
+		await queueNextParts(ctx, more, backfill);
 		return null;
 	},
 	returns: v.null(),
 });
+
+/**
+ * Queue long Talks' next parts for the live path. A Talk marked read through
+ * one part is no longer the backfill's to find (`awaitsExtraction`), so a run
+ * that fails after marking it queues the rest before it throws.
+ */
+export async function queueNextParts(
+	ctx: Pick<ActionCtx, "runMutation">,
+	sessionIds: Id<"sessions">[],
+	backfill?: boolean
+): Promise<void> {
+	for (const sessionId of sessionIds) {
+		await ctx.runMutation(internal.memory.items.enqueueExtraction, {
+			...(backfill ? { backfill } : {}),
+			sessionId,
+		});
+	}
+}
 
 /**
  * One extraction of these sessions, as the live queue runs it and the memory
@@ -683,10 +696,18 @@ export async function extractSessions(
 			const first = input.sessions
 				.map((s) => s.sessionId)
 				.filter((id) => !second.includes(id));
-			return [
-				...(await extractSessions(ctx, profileId, first, opts)),
-				...(await extractSessions(ctx, profileId, second, opts)),
-			];
+			const more = await extractSessions(ctx, profileId, first, opts);
+			try {
+				return [
+					...more,
+					...(await extractSessions(ctx, profileId, second, opts)),
+				];
+			} catch (error) {
+				// The first half is marked read by now, so no retry hands its
+				// long Talks back: their next parts go to the queue first.
+				await queueNextParts(ctx, more, opts.backfill);
+				throw error;
+			}
 		}
 		proposed = reply;
 	}
@@ -1713,6 +1734,16 @@ export const embedItems = internalAction({
 	) => {
 		const failed: typeof items = [];
 		for (const item of items) {
+			// Gone since it was scheduled (memory off, a purge): its words are
+			// never sent to be embedded again.
+			const belongs = await ctx.runQuery(internal.memory.items.itemBelongs, {
+				generation,
+				id: item.id,
+				profileId,
+			});
+			if (!belongs) {
+				continue;
+			}
 			if (!(await embedItem(ctx, profileId, generation, item, feature))) {
 				failed.push(item);
 			}
@@ -1874,6 +1905,11 @@ async function restoreNewest(
 		// version stood in front of it.
 		if (newest.event) {
 			const now = Date.now();
+			// Told on the day its own words were said, never today: a check-in
+			// due today still goes, and a yearly one keeps this year's.
+			const session = newest.sessionId
+				? await ctx.db.get("sessions", newest.sessionId)
+				: null;
 			await planCheckIn(
 				ctx,
 				{
@@ -1882,7 +1918,7 @@ async function restoreNewest(
 					id: newest._id,
 					type: newest.type,
 				},
-				await toldOnOf(ctx, profileId, now),
+				await toldOnOf(ctx, profileId, session?.createdAt ?? newest.createdAt),
 				now
 			);
 		}

@@ -11,7 +11,7 @@ import {
 import { rag } from "../rag";
 import { deleteCheckIns } from "./checkIns";
 import { doNotRecordOf } from "./doNotRecord";
-import { entryText, mentionsForgotten } from "./forgetPolicy";
+import { entryText, mentionsForgotten, shortQuote } from "./forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./gate";
 import { itemKey } from "./items";
 import { memoryPool } from "./pools";
@@ -163,6 +163,9 @@ export async function forgetItems(
 			forgetId,
 			itemText: item.text,
 			text: entryText(quote, item.text),
+			...(shortQuote(quote, item.text)
+				? { quote: shortQuote(quote, item.text) }
+				: {}),
 		});
 	}
 	const workflowId = await workflow.start(
@@ -312,7 +315,7 @@ export const mentionPage = internalQuery({
 		}
 		const looking = entries
 			.filter((e) => e.emotionalProfileId === profileId)
-			.map((e) => ({ itemText: e.itemText, text: e.text }));
+			.map((e) => ({ itemText: e.itemText, quote: e.quote, text: e.text }));
 		const preferences = await ctx.db
 			.query("preferences")
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))

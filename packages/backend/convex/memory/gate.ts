@@ -375,9 +375,14 @@ export async function readsMemoryProfile(
 			q.eq("emotionalProfileId", profileId)
 		)
 		.take(BACKFILL_ROWS);
+	if (backfills.some((b) => b.state === "done")) {
+		return true;
+	}
+	// Named by a run that has not finished with them (still reading, paused,
+	// or skipped): part of their history is read, so no session of theirs
+	// can say the rest is.
 	return (
-		backfills.some((b) => b.state === "done") ||
-		!(await historyUnread(ctx, profileId, since))
+		backfills.length === 0 && !(await historyUnread(ctx, profileId, since))
 	);
 }
 
@@ -1615,6 +1620,7 @@ async function screenEpisodes(
 	const forgottenNow = async () => {
 		forgotten ??= (await doNotRecordOf(ctx, args.profileId)).map((d) => ({
 			itemText: d.itemText,
+			quote: d.quote,
 			text: d.text,
 		}));
 		return forgotten;

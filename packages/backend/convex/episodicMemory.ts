@@ -135,7 +135,7 @@ export const getSessionForEpisodic = internalQuery({
 		// every build of the episode, whenever it runs.
 		const forgotten = (
 			await doNotRecordOf(ctx, session.emotionalProfileId)
-		).map((d) => ({ itemText: d.itemText, text: d.text }));
+		).map((d) => ({ itemText: d.itemText, quote: d.quote, text: d.text }));
 		const without = (text: string | undefined) =>
 			text === undefined ? null : withoutForgotten(text, forgotten);
 		const rawInput = without(session.rawInput);

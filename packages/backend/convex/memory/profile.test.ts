@@ -534,7 +534,7 @@ async function firstBuild() {
 }
 
 /** A memory backfill that finished with them. */
-const backfilled = () =>
+const backfilled = (state: "done" | "waiting" = "done") =>
 	user.root.run(async (ctx) => {
 		const backfillId = await ctx.db.insert("memory_backfills", {
 			calls: 1,
@@ -560,7 +560,7 @@ const backfilled = () =>
 			emotionalProfileId: user.profileId,
 			sessions: 1,
 			sessionsDone: 1,
-			state: "done",
+			state,
 		});
 	});
 
@@ -599,6 +599,29 @@ describe("while sessions from before memory items wait for a backfill", () => {
 		await firstBuild();
 
 		expect(await profileFor()).toContain("Ama, their sister.");
+	});
+
+	it("sessions memory never reads do not hide the unread ones after them", async () => {
+		for (let i = 0; i < 6; i++) {
+			await session({ safeguardLevel: "crisis" });
+		}
+		await session();
+		await semanticProfile({ recurringThemes: "Work pressure." });
+		await firstBuild();
+
+		expect(await profileFor()).toContain("Recurring themes: Work pressure.");
+		expect(await retired()).toBe(false);
+	});
+
+	it("a backfill that has not finished with them keeps the semantic profile, whatever it has read", async () => {
+		// Their only old session is one memory never reads: nothing looks unread.
+		await session({ safeguardLevel: "crisis" });
+		await semanticProfile({ recurringThemes: "Work pressure." });
+		await firstBuild();
+		await backfilled("waiting");
+
+		expect(await profileFor()).toContain("Recurring themes: Work pressure.");
+		expect(await retired()).toBe(false);
 	});
 
 	it("the semantic profile never comes back once they have forgotten anything", async () => {

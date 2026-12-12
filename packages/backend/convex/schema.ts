@@ -2576,6 +2576,10 @@ export default defineSchema({
 		// The forgotten item's sentence, when `text` is their quote of it
 		// (#1080): extraction and episode rebuilds match either.
 		itemText: v.optional(v.string()),
+		// Their quote of the item when it is too short to be `text`
+		// (`MIN_QUOTE_WORDS`): an episode rebuild cuts the sentence that holds
+		// it and says what the item says (`withoutForgotten`).
+		quote: v.optional(v.string()),
 		text: v.string(),
 	})
 		.index("by_emotionalProfileId", ["emotionalProfileId"])

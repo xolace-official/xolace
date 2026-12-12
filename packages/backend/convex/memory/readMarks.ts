@@ -72,14 +72,17 @@ export async function backfillable(
 	return metadata !== null;
 }
 
-/** Sessions `historyUnread` looks at: their oldest in reach. */
-const OLDEST_SESSIONS = 5;
+/** Sessions `historyUnread` looks through for one that settles it. */
+const HISTORY_SCAN = 50;
 
 /**
  * Whether they have sessions from before memory items that nothing has read
- * yet: one of their oldest in reach still waits for a backfill. Someone who
- * joined after memory items has none, the live queue reading every session
- * as it finishes.
+ * yet, for someone no memory backfill has named (the gate asks those rows
+ * first). Their oldest session memory could read settles it: still waiting
+ * for a backfill, they have; read or queued, the live queue has had every
+ * session of theirs since, and they joined after memory items. One memory
+ * never reads (a crisis session, one with no mirror) says nothing either
+ * way, and a scan that ends on those alone counts as unread.
  */
 export async function historyUnread(
 	ctx: QueryCtx,
@@ -91,11 +94,17 @@ export async function historyUnread(
 		.withIndex("by_profile_time", (q) =>
 			q.eq("emotionalProfileId", profileId).gte("createdAt", since)
 		)
-		.take(OLDEST_SESSIONS);
+		.take(HISTORY_SCAN);
 	for (const session of oldest) {
+		if (!teaches(session) || UNSCREENED_STATES.has(session.state)) {
+			continue;
+		}
 		if (await backfillable(ctx, session, since)) {
 			return true;
 		}
+		if (!(await awaitsExtraction(ctx, session, since))) {
+			return false;
+		}
 	}
-	return false;
+	return oldest.length === HISTORY_SCAN;
 }

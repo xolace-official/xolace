@@ -476,6 +476,13 @@ describe("an upcoming event (#1084)", () => {
 			}
 		});
 		expect(await eventItem()).toBe(first);
+		// Planned from the day its own words were said, so today's is still
+		// its day; the chain's check-in already went, and none goes twice.
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2026-12-20", itemId: first }),
+		]);
+		await sweepAt(Date.UTC(2026, 11, 20, 10));
+		expect(await checkIns()).toHaveLength(1);
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ date: "2027-12-20", itemId: first }),
 		]);

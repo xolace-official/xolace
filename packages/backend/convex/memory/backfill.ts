@@ -15,7 +15,7 @@ import { ingestEpisode } from "../episodicMemory";
 import { MEMORY_BACKFILL_MAX_NAMED_USERS } from "../lib/shared";
 import { costNanos, EMBEDDING_MODEL } from "./costPrices";
 import { memorySetting } from "./gate";
-import { extractSessions, SESSIONS_PER_CALL } from "./items";
+import { extractSessions, queueNextParts, SESSIONS_PER_CALL } from "./items";
 import { memoryPool } from "./pools";
 import { backfillable } from "./readMarks";
 
@@ -686,14 +686,18 @@ export const step = internalAction({
 			// A long Talk's next parts: read here up to a point, then queued
 			// for the live path as it queues its own, so none is left unread.
 			for (let part = 1; more.length > 0 && part < MAX_TALK_PARTS; part++) {
-				more = await extractSessions(ctx, profileId, more, { backfill: true });
+				try {
+					more = await extractSessions(ctx, profileId, more, {
+						backfill: true,
+					});
+				} catch (error) {
+					// Marked read through their last part, these Talks are not
+					// found again by a retry of this step: the queue reads on.
+					await queueNextParts(ctx, more, true);
+					throw error;
+				}
 			}
-			for (const sessionId of more) {
-				await ctx.runMutation(internal.memory.items.enqueueExtraction, {
-					backfill: true,
-					sessionId,
-				});
-			}
+			await queueNextParts(ctx, more, true);
 		}
 		await ctx.runMutation(internal.memory.backfill.advance, {
 			...args,

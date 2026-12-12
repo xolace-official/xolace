@@ -11,7 +11,12 @@ import { mentionsAll, tokensOf, wordsOf } from "./itemPolicy";
 // =============================================================
 
 /** One do-not-record entry: their words, and the item's sentence if it had one. */
-export type ForgottenEntry = { text: string; itemText?: string };
+export type ForgottenEntry = {
+	text: string;
+	itemText?: string;
+	/** Their quote of the item, when too short to be `text` (`shortQuote`). */
+	quote?: string;
+};
 
 /**
  * The fewest distinct words (`wordsOf`) a quote needs to stand as a
@@ -28,6 +33,29 @@ export const MIN_QUOTE_WORDS = 3;
  */
 export const entryText = (quote: string | undefined, itemText: string) =>
 	quote && wordsOf(quote).size >= MIN_QUOTE_WORDS ? quote : itemText;
+
+/**
+ * The quote an entry keeps beside the item's sentence when it is too short to
+ * block by: where their words were, for the sentence the item was read from.
+ */
+export const shortQuote = (quote: string | undefined, itemText: string) =>
+	quote && entryText(quote, itemText) !== quote ? quote : undefined;
+
+/**
+ * Whether a sentence holding an entry's short quote is the one its item was
+ * read from: it says at least half of what the item says beyond the quote.
+ * "My brother Kofi moved to Accra" is, for "Their brother Kofi lives in
+ * Accra"; "Kofi called me today" is not.
+ */
+function saysTheItem(sentence: string, quote: string, itemText: string) {
+	const quoted = wordsOf(quote);
+	const rest = [...wordsOf(itemText)].filter((w) => !quoted.has(w));
+	const held = wordsOf(sentence);
+	return (
+		rest.length > 0 &&
+		rest.filter((w) => held.has(w)).length >= Math.ceil(rest.length / 2)
+	);
+}
 
 /** A text without the sentences that hold anything in `entries`. */
 export function withoutForgotten(
@@ -51,6 +79,13 @@ export function withoutForgotten(
 	for (const entry of entries) {
 		for (const i of quoteSpan(sentences, entry.text)) {
 			dropped.add(i);
+		}
+		if (entry.quote && entry.itemText) {
+			for (const i of quoteSpan(sentences, entry.quote)) {
+				if (saysTheItem(sentences[i] ?? "", entry.quote, entry.itemText)) {
+					dropped.add(i);
+				}
+			}
 		}
 		const said = [entry.text, entry.itemText ?? ""]
 			.map(wordsOf)

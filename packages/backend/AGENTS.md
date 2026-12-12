@@ -115,8 +115,10 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   run that fails past its retries is tried again by `extractionDone` (30 min, 2 h, 8 h
   later), then given up with a `console.error`. What may be kept is
   `memory/itemPolicy.ts`; recall's item lane reads them through the gate. An item whose
-  embed fails is kept and `embedItems` tries it again (1 min, 10 min, 1 h later), then
-  gives up with a `console.error`. Tests
+  embed fails is kept and `embedItems` tries it again (1 min, 10 min, 1 h later, only
+  while it still belongs: `itemBelongs`), then gives up with a `console.error`. A run
+  that fails after marking a long Talk read through a part queues the Talk's next part
+  first (`queueNextParts`), in the backfill too. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
@@ -142,7 +144,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 - Forget (`memory/forget.ts`, #1080): `forgetItems` marks every version of each item with
   a `memory_forgets` row's id, and the gate (`itemInReach`) refuses a marked item, so it
   leaves every reader at once; `undoForget` clears the mark within `UNDO_WINDOW_MS`
-  (7 days). Each item adds a do-not-record entry carrying its `itemText` and `forgetId`,
+  (7 days). Each item adds a do-not-record entry carrying its `itemText` and `forgetId`
+  (and its `quote` when that is under three words: too short to block by, it still cuts
+  the sentence that holds it and says what the item says),
   which extraction treats as a never-again and `episodicMemory` uses to cut its sentences
   (`memory/forgetPolicy.ts`). Every reader that blocks by the list reads all of it through
   `doNotRecordOf` (`memory/doNotRecord.ts`), never a capped slice. A workflow rebuilds the
@@ -248,10 +252,11 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   write; calibration and Plus insights and emotional signatures go on), and a mirror
   records `memoryProfileVersion` in place of `profileVersion`. A memory profile
   starts from one item, so a user with sessions from before memory items
-  (`historyUnread` in `memory/readMarks.ts`: one of their oldest five still waits
-  for a backfill) keeps the semantic profile, read and written, until a backfill
-  has finished with them (a `done` `memory_backfill_users` row). One who was not in
-  the 90-day plan keeps it until a run names them. Forgetting anything ends it at
+  (`historyUnread` in `memory/readMarks.ts`: the oldest session memory could read
+  still waits for a backfill) keeps the semantic profile, read and written, until a
+  backfill has finished with them (a `done` `memory_backfill_users` row); a run that
+  named them and has not finished (waiting, paused, skipped) keeps it too. One who
+  was not in the 90-day plan keeps it until a run names them. Forgetting anything ends it at
   once and for good (`semanticCut` on the row).
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
