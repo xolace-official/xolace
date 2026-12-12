@@ -350,22 +350,28 @@ export async function awaitsExtraction(
 	return waiting === null;
 }
 
-/** What one session gives extraction: its new words and how far they go. */
+/**
+ * What one session gives extraction: its new words, how far they go, and the
+ * day they were said where they are (#1084). A Talk's part holds one day's
+ * words: a turn said on another day (past midnight, or a reopened Talk) starts
+ * the next part, so "tomorrow" is always dated from the day it was said.
+ */
 async function sessionWords(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
-	from: number | undefined
+	from: number | undefined,
+	timezone: string | undefined
 ): Promise<{
 	text: string;
 	throughSeq?: number;
 	more: boolean;
-	/** When the newest words read were said: their day dates "Thursday". */
-	saidAt: number;
+	/** The day every word in this part was said: it dates "Thursday". */
+	day: string;
 }> {
 	if (session.entryType !== "talk") {
 		return {
+			day: calendarDay(session.createdAt, timezone),
 			more: false,
-			saidAt: session.createdAt,
 			text: (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS),
 		};
 	}
@@ -381,35 +387,51 @@ async function sessionWords(
 	const lines: string[] = [];
 	let size = 0;
 	let throughSeq: number | undefined;
-	let saidAt = session.createdAt;
+	// The part's day: its first words', or the session's before any.
+	let day: string | undefined;
 	const screened = screenedThrough(session);
 	for await (const turn of turns) {
 		if (screened !== undefined && turn.seq > screened) {
 			break;
 		}
 		const line = turn.role === "person" ? turn.text : "";
-		if (line && lines.length > 0 && size + line.length > MAX_SESSION_CHARS) {
-			return { more: true, saidAt, text: lines.join("\n"), throughSeq };
+		const said = line ? calendarDay(turn._creationTime, timezone) : undefined;
+		if (
+			line &&
+			lines.length > 0 &&
+			(size + line.length > MAX_SESSION_CHARS || said !== day)
+		) {
+			return {
+				day: day ?? calendarDay(session.createdAt, timezone),
+				more: true,
+				text: lines.join("\n"),
+				throughSeq,
+			};
 		}
 		if (line) {
 			lines.push(line.slice(0, MAX_SESSION_CHARS));
 			size += line.length + 1;
-			saidAt = turn._creationTime;
+			day ??= said;
 		}
 		throughSeq = turn.seq;
 	}
 	if (throughSeq === undefined) {
 		// A Talk from before its transcript was kept: its words, once.
 		return {
+			day: calendarDay(session.createdAt, timezone),
 			more: false,
-			saidAt,
 			text:
 				from === undefined
 					? (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS)
 					: "",
 		};
 	}
-	return { more: false, saidAt, text: lines.join("\n"), throughSeq };
+	return {
+		day: day ?? calendarDay(session.createdAt, timezone),
+		more: false,
+		text: lines.join("\n"),
+		throughSeq,
+	};
 }
 
 const extractionSessionValidator = v.object({
@@ -478,14 +500,14 @@ export const extractionInput = internalQuery({
 			if (done && session.entryType !== "talk") {
 				continue;
 			}
-			const { saidAt, ...words } = await sessionWords(
+			const words = await sessionWords(
 				ctx,
 				session,
-				done?.throughSeq
+				done?.throughSeq,
+				timezone
 			);
 			sessions.push({
 				...words,
-				day: calendarDay(saidAt, timezone),
 				...(done ? { markedAt: done.extractedAt } : {}),
 				// An elevated Talk keeps its words private: it teaches memory
 				// only who is in their life and what is coming up for them
