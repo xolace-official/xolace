@@ -109,6 +109,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "giftPlusActive": "gift_plus_active",
 			    "giftSignatureTooLong": "gift_signature_too_long",
 			    "invalidPieceTitle": "invalid_piece_title",
+			    "memoryCorrectionNeverLearn": "memory_correction_never_learn",
 			    "memoryCorrectionRefused": "memory_correction_refused",
 			    "memoryItemGone": "memory_item_gone",
 			    "memoryTopicRefused": "memory_topic_refused",

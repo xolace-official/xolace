@@ -441,6 +441,34 @@ describe("correct", () => {
 		expect((await screen()).items.map((i) => i.text)).toEqual([KOFI]);
 	});
 
+	it("refuses a correction naming something on Never learn, and saves nothing", async () => {
+		const id = await taught(await moment(VENT), KOFI);
+		await user.root.run((ctx) =>
+			ctx.db.insert("memory_do_not_record", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				text: "my ex",
+			})
+		);
+
+		const error = await user.t
+			.mutation(api.memory.remember.correct, {
+				itemId: id,
+				text: "My ex Jamie lives in Accra.",
+			})
+			.catch((e: unknown) => e);
+
+		expect(codeOf(error)).toBe(ERROR_CODES.memoryCorrectionNeverLearn);
+		expect((await screen()).items.map((i) => i.text)).toEqual([KOFI]);
+		const versions = await user.root.run((ctx) =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_chainId", (q) => q.eq("chainId", id))
+				.collect()
+		);
+		expect(versions).toEqual([]);
+	});
+
 	it("refuses an empty correction", async () => {
 		const id = await taught(await moment(VENT), KOFI);
 		const error = await user.t

@@ -8,6 +8,7 @@ import { mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { ERROR_CODES, MEMORY_CORRECTION_MAX_CHARS } from "../lib/shared";
 import { admitCorrection, isCorrectable } from "./correctionPolicy";
+import { doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { forgetItems, recordTopic, undoForget as undo } from "./forget";
 import {
 	type MemoryAccess,
@@ -273,18 +274,24 @@ export const correct = mutation({
 	handler: async (ctx, { itemId, text }) => {
 		const { access, item } = await theirItem(ctx, itemId);
 		const words = text.trim();
+		const candidate = { item, quote: words, text: words };
+		const source = { crisis: false, peopleOnly: false, text: words };
 		const admitted =
 			words.length > 0 &&
 			words.length <= MEMORY_CORRECTION_MAX_CHARS &&
-			admitCorrection(
-				{ item, quote: words, text: words },
-				{ crisis: false, peopleOnly: false, text: words },
-				[]
-			);
+			admitCorrection(candidate, source, []);
 		if (!admitted) {
 			throw new ConvexError({
 				code: ERROR_CODES.memoryCorrectionRefused,
 				message: "Xolace can't keep that.",
+			});
+		}
+		// Their Never learn list, read whole, as extraction blocks by it.
+		const never = await doNotRecordOf(ctx, access.profileId);
+		if (!admitCorrection(candidate, source, never.flatMap(wordsToBlock))) {
+			throw new ConvexError({
+				code: ERROR_CODES.memoryCorrectionNeverLearn,
+				message: "That's on their Never learn list.",
 			});
 		}
 		await correctOnScreen(ctx, access.profileId, access.generation, {
