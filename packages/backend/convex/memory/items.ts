@@ -1093,6 +1093,8 @@ export const embedItems = internalAction({
 			v.object({
 				id: v.id("memory_items"),
 				importance: v.number(),
+				/** A tool's lane label (`itemLaneEntry`): what tool recall finds. */
+				label: v.optional(v.string()),
 				text: v.string(),
 			})
 		),
@@ -1220,6 +1222,7 @@ async function restoreNewest(
 	const toEmbed: {
 		id: Id<"memory_items">;
 		importance: number;
+		label?: string;
 		text: string;
 	}[] = [];
 	for (const chainId of chainIds) {
@@ -1237,11 +1240,8 @@ async function restoreNewest(
 		const newest = versions.reduce((a, b) => (b.version > a.version ? b : a));
 		await ctx.db.patch("memory_items", newest._id, { latest: true });
 		if (newest.status !== "declined") {
-			toEmbed.push({
-				id: newest._id,
-				importance: newest.importance,
-				text: newest.text,
-			});
+			// As extraction put it there: a tool under its label, with when to use it.
+			toEmbed.push({ id: newest._id, ...itemLaneEntry(newest) });
 		}
 	}
 	const setting = await memorySetting(ctx, profileId);
