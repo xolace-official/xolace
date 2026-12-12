@@ -177,7 +177,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 - Upcoming events (`memory/eventPolicy.ts`, `memory/checkIns.ts`, #1084): an
   `upcoming_event` item carries its day (`event.date`, their calendar) and expires three
   days after it unless `recurs: "yearly"`. Extraction dates "Thursday" from the day the
-  words read were said (`day`, in their notification time zone). Keeping one plans an
+  words read were said (`day`, in their notification time zone): a Talk's part holds one
+  day's words, so a turn past midnight or in a reopened Talk starts the next part. Keeping one plans an
   `event_check_ins` row for 09:00 their time on the day; the `send event check-ins` cron
   reads it through the gate's `eventCheckIn` reader and hands what is in reach to the
   outreach router as an `event_check_in` (lock-screen-safe words, `moment:

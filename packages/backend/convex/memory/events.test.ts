@@ -302,6 +302,58 @@ describe("an upcoming event (#1084)", () => {
 		]);
 	});
 
+	it("dates each day of a Talk across midnight from its own words", async () => {
+		const at = (ms: number) => vi.setSystemTime(ms);
+		at(Date.UTC(2026, 11, 14, 23));
+		const sessionId = await seedSession(user.root, user.profileId, {
+			createdAt: Date.now(),
+			entryType: "talk",
+			mirrorText: "That sounds like a lot.",
+			rawInput: "My interview is tomorrow and I'm a mess.",
+			state: "completed",
+		});
+		const turn = (seq: number, role: "person" | "companion", text: string) =>
+			user.root.run(async (ctx) => {
+				await ctx.db.insert("talk_turns", { role, seq, sessionId, text });
+			});
+		// Monday, half eleven at night in London.
+		at(Date.UTC(2026, 11, 14, 23, 30));
+		await turn(0, "person", "My interview is tomorrow and I'm a mess.");
+		await turn(1, "companion", "That's a lot to carry tonight.");
+		// Tuesday, twenty past midnight.
+		at(Date.UTC(2026, 11, 15, 0, 20));
+		await turn(2, "person", "Still awake, still nervous.");
+		at(Date.UTC(2026, 11, 15, 1));
+		await seedMetadata(user.root, sessionId, user.profileId, {
+			riskFlag: false,
+		});
+		await cancelPending();
+		// The interview is the day after Monday's words: Tuesday the 15th.
+		replyWith([
+			{
+				...INTERVIEW,
+				event: { date: "2026-12-15" },
+				quote: "My interview is tomorrow",
+				text: "They have a job interview on Tuesday 15 December.",
+			},
+		]);
+		await user.root.mutation(internal.memory.items.enqueueExtraction, {
+			sessionId,
+		});
+		await drain();
+
+		const tomorrow = model.calls.find((c) => c.user.includes("tomorrow"));
+		expect(tomorrow?.user).toContain("Monday 14 December 2026");
+		expect(tomorrow?.user).not.toContain("Still awake");
+		expect(
+			model.calls.find((c) => c.user.includes("Still awake"))?.user
+		).toContain("Tuesday 15 December 2026");
+		// Told on Monday, so its morning still gets a check-in.
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2026-12-15" }),
+		]);
+	});
+
 	it("is a new version, not a sighting, when the same event moves day", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
