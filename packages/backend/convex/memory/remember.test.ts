@@ -726,6 +726,29 @@ describe("forget a topic", () => {
 		expect(episodeText(session)).toContain("The bus was late.");
 	});
 
+	it("keeps their words out of recall when only another item finds the session", async () => {
+		const { dog, ex, session } = await aboutTheirEx();
+		await user.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [dog, ex],
+			text: "my ex",
+		});
+
+		const [found] = await user.root.query(
+			internal.memory.gate.screenCandidates,
+			{
+				keys: [session],
+				profileId: user.profileId,
+				replies: false,
+				withWords: [session],
+			}
+		);
+
+		expect(found?.text).toContain("The bus was late.");
+		expect(found?.text).not.toContain("Jamie");
+		expect(found?.text).not.toContain("dog");
+		expect(found?.words).not.toContain("jamie");
+	});
+
 	it("can be undone as one within seven days, topic and all", async () => {
 		const { dog, ex, session } = await aboutTheirEx();
 		const { forgetId } = await user.t.mutation(

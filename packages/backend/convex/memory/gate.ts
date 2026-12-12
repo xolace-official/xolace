@@ -14,6 +14,7 @@ import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
 import type { MemoryCostFeature } from "./costPrices";
+import { doNotRecordOf } from "./doNotRecord";
 import {
 	type EpisodicSearch,
 	type FusedEpisode,
@@ -27,6 +28,7 @@ import {
 	searchItems,
 	searchTools,
 } from "./episodes";
+import { type ForgottenEntry, withoutForgotten } from "./forgetPolicy";
 import { isTold } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
 import {
@@ -1175,6 +1177,16 @@ async function screenEpisodes(
 		[];
 	const access = { ...setting, profileId: args.profileId };
 	const withWords = new Set(args.withWords);
+	// What they asked to forget stays out of what recall returns, as it stays
+	// out of every episode build (#1081): read once, when a session needs it.
+	let forgotten: ForgottenEntry[] | undefined;
+	const forgottenNow = async () => {
+		forgotten ??= (await doNotRecordOf(ctx, args.profileId)).map((d) => ({
+			itemText: d.itemText,
+			text: d.text,
+		}));
+		return forgotten;
+	};
 	for (const key of args.keys) {
 		if (key.startsWith(REPLY_KEY_PREFIX)) {
 			if (args.replies) {
@@ -1199,6 +1211,14 @@ async function screenEpisodes(
 			.withIndex("by_session", (q) => q.eq("sessionId", session._id))
 			.unique();
 		const corrected = await correctedSince(ctx, access, session._id);
+		const entries = await forgottenNow();
+		const without = (text: string | undefined) =>
+			text ? withoutForgotten(text, entries) : text;
+		const rawInput = without(session.rawInput) ?? "";
+		// A tag said only in what they forgot goes too, as in the episode.
+		const said = (session.rawInput ?? "").toLowerCase();
+		const kept = (tag: string) =>
+			rawInput.toLowerCase().includes(tag) || !said.includes(tag);
 		allowed.push({
 			...(corrected.length ? { corrected } : {}),
 			createdAt: session.createdAt,
@@ -1206,13 +1226,23 @@ async function screenEpisodes(
 			primaryEmotion: understood?.primaryEmotion,
 			// An episode only its item found (#1078): what it holds, from the
 			// session, since the lanes never returned its entry.
-			...(withWords.has(key) ? { text: episodeWords(session) } : {}),
+			...(withWords.has(key)
+				? {
+						text: episodeWords([
+							rawInput,
+							without(session.mirrorText),
+							without(session.distilledText),
+						]),
+					}
+				: {}),
 			words: [
-				...contentTerms(session.rawInput ?? ""),
+				...contentTerms(rawInput),
 				...[
 					...(understood?.userLanguageTags ?? []),
 					...(understood?.thematicTags ?? []),
-				].map((w) => w.toLowerCase()),
+				]
+					.map((w) => w.toLowerCase())
+					.filter(kept),
 			],
 		});
 	}
@@ -1260,11 +1290,12 @@ async function correctedSince(
 	return [...corrected];
 }
 
-/** A recitable session's words, as its episode holds them. */
-const episodeWords = (session: Doc<"sessions">) =>
-	[session.rawInput, session.mirrorText, session.distilledText]
-		.filter((p): p is string => !!p?.trim())
-		.join("\n\n");
+/**
+ * A recitable session's words, as its episode holds them: its input, mirror
+ * and distilled text, each already without what they asked to forget.
+ */
+const episodeWords = (parts: (string | undefined)[]) =>
+	parts.filter((p): p is string => !!p?.trim()).join("\n\n");
 
 /** `screenEpisodes` for `recall`: the recalled episodes a reader may see. */
 export const screenCandidates = internalQuery({
