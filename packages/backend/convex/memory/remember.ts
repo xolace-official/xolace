@@ -25,15 +25,15 @@ import { correctOnScreen } from "./items";
 /**
  * The screen's groups: people, what weighs, what helps, goals and coming up.
  * Items carry no group of their own yet: it follows from their type, and a
- * fact is what weighs. ponytail: a model-set group can replace `groupOf`
- * without a client change.
+ * fact is what weighs. The values are the first five of the memory profile's
+ * sections (#1083), so the screen and the profile share one vocabulary.
  */
 export const rememberGroupValidator = v.union(
 	v.literal("people"),
 	v.literal("weighs"),
 	v.literal("helps"),
 	v.literal("goals"),
-	v.literal("comingUp")
+	v.literal("coming_up")
 );
 type RememberGroup = Infer<typeof rememberGroupValidator>;
 

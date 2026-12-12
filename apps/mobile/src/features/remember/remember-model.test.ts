@@ -27,7 +27,7 @@ describe("sectionsOf", () => {
 		const sections = sectionsOf([
 			item({ group: "helps", text: "Walks help." }),
 			item({ group: "people", text: "Kofi." }),
-			item({ group: "comingUp", text: "Exam Friday." }),
+			item({ group: "coming_up", text: "Exam Friday." }),
 		]);
 		expect(sections.map((s) => s.title)).toEqual([
 			"People",

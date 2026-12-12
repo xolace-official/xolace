@@ -26,7 +26,7 @@ export const REMEMBER_COPY = {
 		title: "Forgotten",
 	},
 	groups: {
-		comingUp: "Coming up",
+		coming_up: "Coming up",
 		goals: "Goals",
 		helps: "What helps",
 		people: "People",

@@ -17,7 +17,7 @@ const GROUPS: readonly Group[] = [
 	"weighs",
 	"helps",
 	"goals",
-	"comingUp",
+	"coming_up",
 ];
 
 export type Row = Item & { markLabel: string };
