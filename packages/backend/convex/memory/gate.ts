@@ -29,9 +29,21 @@ import {
 	searchItems,
 	searchTools,
 } from "./episodes";
+import {
+	calendarDay,
+	type NearOccurrence,
+	nearestOccurrence,
+	whenOf,
+} from "./eventPolicy";
 import { type ForgottenEntry, withoutForgotten } from "./forgetPolicy";
 import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
+import {
+	awaitsSightings,
+	isMomentNow,
+	momentFresh,
+	momentInWords,
+} from "./momentPolicy";
 import {
 	BLOCK_GAP_TOKENS,
 	estimateTokens,
@@ -98,6 +110,9 @@ export const memoryReaderValidator = v.union(
 	v.literal("insights"),
 	// The What Xolace remembers screen (#1080): the user reading their own.
 	v.literal("rememberScreen"),
+	// The event check-in sweep and delivery (#1084): whether the item a
+	// check-in is about may still be reached for.
+	v.literal("eventCheckIn"),
 	// The admin memory view (#1085): staff debugging one user's recall,
 	// audited, through `adminMemory` alone.
 	v.literal("admin")
@@ -128,8 +143,14 @@ export const turnMemoryValidator = v.object({
 	 * here alone for the memory profile writer to fold in.
 	 */
 	corrected: v.optional(v.array(v.string())),
+	/**
+	 * The memory profile version in `profile` (#1086): what a generated path
+	 * records it was made with, once they have one. Absent until then.
+	 */
+	memoryProfileVersion: v.optional(v.number()),
 	/** The memory profile, with what they set right after it (`withCorrected`). */
 	profile: v.union(v.string(), v.null()),
+	/** The semantic profile version in `profile`; null once they have a memory profile. */
 	profileVersion: v.union(v.number(), v.null()),
 });
 export type TurnMemory = Infer<typeof turnMemoryValidator>;
@@ -230,13 +251,27 @@ export async function openMemory(
 		return { access, profile: null, profileVersion: null };
 	}
 	const corrected = await correctedFacts(ctx, access);
-	// What they set right comes first; the profile fills the rest of the cap,
-	// and the whole is held to it whatever they set right.
-	const block = withCorrected(null, corrected);
-	const budget =
-		PROFILE_TOKEN_CAP - (block ? estimateTokens(block) + BLOCK_GAP_TOKENS : 0);
+	// What is coming up for them, for the readers that may ask about it.
+	// And a time that tends to weigh on them, when it is now (#1087).
+	const coming = EVENT_READERS.has(reader)
+		? [
+				comingUp(await upcomingEvents(ctx, access, Date.now())),
+				aroundNow(await momentsNow(ctx, access, Date.now())),
+			]
+				.filter(Boolean)
+				.join("\n\n") || null
+		: null;
+	// What they set right and what is coming come first; the profile fills
+	// the rest of the cap, and the whole is held to it whatever they hold.
+	const budget = [withCorrected(null, corrected), coming].reduce(
+		(left, block) =>
+			block ? left - estimateTokens(block) - BLOCK_GAP_TOKENS : left,
+		PROFILE_TOKEN_CAP
+	);
 	const capped = (text: string | null) => {
-		const whole = withCorrected(text, corrected);
+		const whole =
+			[withCorrected(text, corrected), coming].filter(Boolean).join("\n\n") ||
+			null;
 		return whole && fitText(whole, PROFILE_TOKEN_CAP);
 	};
 	// The memory profile built from memory items (#1083), once they have one.
@@ -245,9 +280,10 @@ export async function openMemory(
 		return {
 			access,
 			corrected,
+			// Attribution names the memory profile's version (#1086); the
+			// semantic profile stops moving once they have one.
+			memoryProfileVersion: built.version,
 			profile: capped(built.text),
-			// Attribution names a semantic profile version (emotional_metadata);
-			// the memory profile has no version a mirror can be traced to.
 			profileVersion: null,
 		};
 	}
@@ -302,7 +338,7 @@ async function builtProfile(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	budget: number
-): Promise<{ text: string | null } | null> {
+): Promise<{ text: string | null; version: number } | null> {
 	const row = await memoryProfileRow(ctx, access.profileId);
 	if (!row) {
 		return null;
@@ -349,6 +385,7 @@ async function builtProfile(
 			},
 			budget
 		),
+		version: row.version,
 	};
 }
 
@@ -500,6 +537,216 @@ export function withCorrected(
 	}
 	const block = `What they have set right since, true now (where anything else here or in a past moment says otherwise, this wins):\n${corrected.map((c) => `- ${c}`).join("\n")}`;
 	return profile ? `${profile}\n\n${block}` : block;
+}
+
+/**
+ * The readers told what is coming up for them (#1084), so they may ask how
+ * it went when the user next shows up: the mirror, Talk, and a Telegram
+ * reply (Talk's preload, where an event check-in may be answered).
+ */
+const EVENT_READERS: ReadonlySet<MemoryReader> = new Set([
+	"mirror",
+	"talk",
+	"telegram",
+]);
+
+/** How many of their upcoming events a reader carries, nearest first. */
+const COMING_UP = 3;
+
+/** How many of their newest upcoming events are looked through. */
+const EVENTS_READ = 50;
+
+/** An upcoming event a reader may see, and how near it is. */
+export type UpcomingEvent = { item: RememberedItem; near: NearOccurrence };
+
+/**
+ * Their upcoming events a reader may see (`itemInReach`) that fall near
+ * today where they are, nearest first: from the days one is kept after its
+ * date up to two weeks ahead. Empty with memory off.
+ */
+export async function upcomingEvents(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<UpcomingEvent[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const today = calendarDay(now, await timezoneOf(ctx, access.profileId));
+	const events = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("type", "upcoming_event")
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(EVENTS_READ);
+	const near: UpcomingEvent[] = [];
+	for (const item of events) {
+		const occurrence = item.event && nearestOccurrence(item.event, today);
+		if (occurrence && (await itemInReach(ctx, access, item, now))) {
+			near.push({ item: asRemembered(item), near: occurrence });
+		}
+	}
+	return near
+		.sort((a, b) => Math.abs(a.near.days) - Math.abs(b.near.days))
+		.slice(0, COMING_UP);
+}
+
+/** Their time zone, as their notification settings hold it. */
+export async function timezoneOf(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<string | undefined> {
+	const preferences = await ctx.db
+		.query("preferences")
+		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
+		.unique();
+	return preferences?.notifications.timezone;
+}
+
+/** What is coming up for them as a reader carries it, or null for nothing. */
+function comingUp(events: UpcomingEvent[]): string | null {
+	if (!events.length) {
+		return null;
+	}
+	const lines = events.map(
+		({ item, near }) => `- ${item.text} (${whenOf(near)})`
+	);
+	return `Coming up for them, as they told you (once it has passed, you may ask how it went, gently, once, when it fits; never press, and never bring it up in a hard moment):\n${lines.join("\n")}`;
+}
+
+/** How many anticipated moments a reader carries at once. */
+const MOMENTS_NOW = 2;
+
+/** How many of their newest moments, and of their tools, are looked through. */
+const MOMENTS_READ = 20;
+const TOOLS_READ = 50;
+
+/**
+ * An anticipated moment around now, and what helped them before: the tool
+ * that fits it (`fits`), else the one their answers weigh highest.
+ */
+export type MomentNow = {
+	item: RememberedItem;
+	helped: { tool: RememberedItem; fits: boolean } | null;
+};
+
+/**
+ * Their anticipated moments a reader may see (`itemInReach`: three
+ * sightings, not declined) that are around now where they are and still
+ * coming up (`momentFresh`: an old recurrence a backfill found never is)
+ * (#1087), each with the tool that helped them that fits it best. Empty with
+ * memory off.
+ */
+export async function momentsNow(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<MomentNow[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const today = calendarDay(now, await timezoneOf(ctx, access.profileId));
+	const around: RememberedItem[] = [];
+	for (const item of await latestOfType(
+		ctx,
+		access,
+		"anticipated_moment",
+		MOMENTS_READ
+	)) {
+		if (
+			item.moment &&
+			isMomentNow(item.moment, today) &&
+			momentFresh(item.moment, item.seenOn, today) &&
+			(await itemInReach(ctx, access, item, now))
+		) {
+			around.push(asRemembered(item));
+		}
+	}
+	if (!around.length) {
+		return [];
+	}
+	const tools: RememberedItem[] = [];
+	for (const tool of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
+		if (await itemInReach(ctx, access, tool, now)) {
+			tools.push(asRemembered(tool));
+		}
+	}
+	return around
+		.slice(0, MOMENTS_NOW)
+		.map((item) => ({ helped: helpedWith(item, tools), item }));
+}
+
+/** A user's newest items of one type, newest first. */
+const latestOfType = (
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	type: Doc<"memory_items">["type"],
+	take: number
+) =>
+	ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("type", type)
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(take);
+
+/**
+ * The tool that helped them that fits a moment best: the one sharing most
+ * words with it (when to use it against what weighs then), then the one
+ * their answers weigh highest, said not to be tied to the moment. None when
+ * they kept no tool.
+ */
+function helpedWith(
+	moment: RememberedItem,
+	tools: RememberedItem[]
+): MomentNow["helped"] {
+	const about = wordsOf([moment.text, moment.quote ?? ""].join(" "));
+	const fit = (tool: RememberedItem) =>
+		[...wordsOf([tool.text, tool.tool?.whenToUse ?? ""].join(" "))].filter(
+			(w) => about.has(w)
+		).length;
+	const [tool] = [...tools].sort(
+		(a, b) => fit(b) - fit(a) || b.importance - a.importance
+	);
+	return tool ? { fits: fit(tool) > 0, tool } : null;
+}
+
+/** What helped them before, as the around-now block says it. */
+const helpedLine = (helped: MomentNow["helped"]) => {
+	if (!helped) {
+		return "";
+	}
+	return helped.fits
+		? ` What helped them before: ${helped.tool.text}`
+		: ` Something that has helped them before, not tied to this time: ${helped.tool.text}`;
+};
+
+/**
+ * Their anticipated moments around now as a reader carries them (#1087), or
+ * null for none: when, what Xolace guessed weighs then, their words about it
+ * and what helped, and the wording rule for checking in on it.
+ */
+function aroundNow(moments: MomentNow[]): string | null {
+	if (!moments.length) {
+		return null;
+	}
+	const lines = moments.map(({ helped, item }) =>
+		[
+			`- ${item.moment ? momentInWords(item.moment) : "Now"}: ${item.text}`,
+			item.quote ? ` In their words: "${item.quote}".` : "",
+			item.status === "confirmed" ? " They said this guess is right." : "",
+			helpedLine(helped),
+		].join("")
+	);
+	return `Around now for them, as your guess from what they have said a few times (never a fact they told you, unless they said the guess is right):\n${lines.join("\n")}\nIf they bring it up, or it fits, you may check in on it once, gently and tentatively: point to what they said about it and what helped last time, and ask how it is sitting now. Never predict or diagnose how they feel, never say you expected it or knew it would be hard, and never raise it in a hard moment about something else.`;
 }
 
 /** Read for a turn, for actions: `openMemory` behind one query. */
@@ -672,7 +919,9 @@ const REMEMBERED_ITEMS = 100;
 /** A memory item as a reader may see it (#1078). */
 export type RememberedItem = Pick<
 	Doc<"memory_items">,
+	| "event"
 	| "importance"
+	| "moment"
 	| "lastSeenAt"
 	| "origin"
 	| "quote"
@@ -695,6 +944,8 @@ export type RememberedItem = Pick<
 /**
  * Whether a reader may see a memory item: memory still keeps it
  * (`itemKept`), it is the newest version, and it is not declined or expired.
+ * A recurrence seen on fewer than three days is no anticipated moment yet
+ * (#1087): kept, so its sightings add up, but no reader holds it.
  */
 export async function itemInReach(
 	ctx: QueryCtx,
@@ -706,6 +957,7 @@ export async function itemInReach(
 		item.latest &&
 		item.status !== "declined" &&
 		!(item.expiresAt !== undefined && item.expiresAt <= now) &&
+		!awaitsSightings(item) &&
 		(await itemKept(ctx, access, item))
 	);
 }
@@ -714,7 +966,8 @@ export async function itemInReach(
  * Whether memory keeps a memory item at all, whatever version or status:
  * memory on, theirs, not forgotten (#1080), kept since memory was last
  * turned back on, and the session it rests on (if any) still theirs, kept
- * and not a crisis. An elevated Talk's items are people only, so they stay.
+ * and not a crisis. An elevated Talk's items are people and upcoming events
+ * only, so they stay.
  * `itemInReach` adds what a reader holds; only the admin reader
  * (`adminMemory`) sees past that, to older versions and declined items.
  */
@@ -744,9 +997,11 @@ async function itemKept(
 }
 
 const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
+	...(item.event ? { event: item.event } : {}),
 	id: item._id,
 	importance: item.importance,
 	lastSeenAt: item.lastSeenAt,
+	...(item.moment ? { moment: item.moment } : {}),
 	origin: item.origin,
 	quote: item.quote,
 	sessionId: item.sessionId,

@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	admitItems,
+	isSensitiveDate,
 	type ProposedItem,
 	type SessionSource,
 } from "./itemPolicy";
@@ -323,5 +324,213 @@ describe("tools (#1079)", () => {
 			tool: { steps: [], whenToUse: "When their manager shouts." },
 		});
 		expect(admitItems([atWork], VENT, ["my manager"])).toEqual([]);
+	});
+});
+
+describe("upcoming events (#1084)", () => {
+	const TOLD: SessionSource = {
+		crisis: false,
+		day: "2026-12-14",
+		peopleOnly: false,
+		text: "My interview is Thursday and I'm a mess. It's a year since dad died on March 3rd, it still hurts.",
+	};
+	const interview = (overrides: Partial<ProposedItem> = {}): ProposedItem =>
+		item({
+			event: { date: "2026-12-17" },
+			quote: "My interview is Thursday",
+			text: "They have a job interview on Thursday 17 December.",
+			type: "upcoming_event",
+			...overrides,
+		});
+	const anniversary = item({
+		event: { date: "2026-03-03", recurs: "yearly" },
+		quote: "It's a year since dad died on March 3rd",
+		text: "Their dad died on 3 March; the day comes round each year.",
+		type: "upcoming_event",
+	});
+
+	it("keeps a dated event they stated, with its date", () => {
+		expect(admitItems([interview(), anniversary], TOLD, [])).toEqual([
+			interview(),
+			anniversary,
+		]);
+	});
+
+	it("keeps no event without a day on the calendar", () => {
+		const kept = admitItems(
+			[
+				interview({ event: undefined }),
+				interview({ event: { date: "2026-02-30" } }),
+				interview({ event: { date: "Thursday" } }),
+			],
+			TOLD,
+			[]
+		);
+		expect(kept).toEqual([]);
+	});
+
+	it("keeps no event Xolace only guessed at", () => {
+		expect(
+			admitItems([interview({ quote: "my exam is on Thursday" })], TOLD, [])
+		).toEqual([]);
+		expect(
+			admitItems(
+				[interview({ origin: "inferred", quote: undefined })],
+				TOLD,
+				[]
+			)
+		).toEqual([]);
+	});
+
+	it("keeps no one-off event already past on the day they told it", () => {
+		expect(
+			admitItems([interview({ event: { date: "2026-12-10" } })], TOLD, [])
+		).toEqual([]);
+	});
+
+	it("keeps an event from an elevated Talk, without their words", () => {
+		expect(
+			admitItems([interview()], { ...TOLD, peopleOnly: true }, [])
+		).toEqual([{ ...interview(), quote: undefined }]);
+	});
+
+	it("keeps no event on the do-not-record list", () => {
+		expect(admitItems([interview()], TOLD, ["interview"])).toEqual([]);
+	});
+
+	it("gives a date only to an upcoming event", () => {
+		const [fact] = admitItems(
+			[item({ event: { date: "2026-12-17" } })],
+			TOLD,
+			[]
+		);
+		expect(fact?.event).toBeUndefined();
+	});
+});
+
+describe("anticipated moments (#1087)", () => {
+	const SUNDAYS: SessionSource = {
+		crisis: false,
+		day: "2026-12-13",
+		peopleOnly: false,
+		text: "Sunday night again and the Monday dread with my manager is back. My ex left on a Sunday, I still can't face them. Sunday evenings since my diagnosis are the worst.",
+	};
+	const sundays = (overrides: Partial<ProposedItem> = {}): ProposedItem =>
+		item({
+			moment: { every: "week", on: 0, part: "evening" },
+			origin: "inferred",
+			quote: "the Monday dread with my manager",
+			text: "Sunday evenings tend to weigh on them, with the Monday dread at work.",
+			type: "anticipated_moment",
+			...overrides,
+		});
+
+	it("keeps a recurring hard time with when it comes round and their words", () => {
+		expect(admitItems([sundays()], SUNDAYS, [])).toEqual([sundays()]);
+	});
+
+	it("is always Xolace's guess, even when the model calls it stated", () => {
+		const [kept] = admitItems([sundays({ origin: "stated" })], SUNDAYS, []);
+		expect(kept).toEqual(sundays());
+	});
+
+	it("keeps no moment without a recurrence it can check in on", () => {
+		const kept = admitItems(
+			[
+				sundays({ moment: undefined }),
+				sundays({ moment: { every: "week", on: 9 } }),
+			],
+			SUNDAYS,
+			[]
+		);
+		expect(kept).toEqual([]);
+	});
+
+	it("never infers a sensitive date: a loss, a breakup, an anniversary", () => {
+		const kept = admitItems(
+			[
+				sundays({
+					quote: "My ex left on a Sunday",
+					text: "Sundays bring back the breakup with their ex.",
+				}),
+				sundays({
+					moment: { every: "year", on: 3 },
+					quote: undefined,
+					text: "March is hard for them since their dad died.",
+				}),
+				sundays({
+					moment: { every: "month", on: 14 },
+					quote: undefined,
+					text: "The anniversary of the split comes round on the 14th.",
+				}),
+			],
+			SUNDAYS,
+			[]
+		);
+		expect(kept).toEqual([]);
+	});
+
+	it.each([
+		"Sundays since mum's gone are so quiet",
+		"Sunday nights since my ex left",
+		"Fridays were our date night, before she walked out",
+		"Since my wife left me, weekends are long",
+		"Sundays are hard now that he is no longer with us",
+		"Every month since the miscarriage",
+		"Sundays since I was widowed",
+	])("never infers a sensitive date said as %j", (quote) => {
+		expect(isSensitiveDate(quote)).toBe(true);
+		expect(
+			admitItems(
+				[sundays({ quote, text: "Sunday evenings weigh on them." })],
+				{ ...SUNDAYS, text: `${SUNDAYS.text} ${quote}` },
+				[]
+			)
+		).toEqual([]);
+	});
+
+	it.each([
+		"Sunday evenings, the Monday dread with my manager",
+		"Rent week, when the landlord texts",
+		"Exam season comes round every May",
+		"Mum is gone for the weekend, so Sundays are quiet",
+	])("keeps an ordinary recurrence: %j", (quote) => {
+		expect(isSensitiveDate(quote)).toBe(false);
+	});
+
+	it("never guesses at their health", () => {
+		const kept = admitItems(
+			[
+				sundays({
+					quote: "Sunday evenings since my diagnosis are the worst",
+					text: "Sunday evenings have been hard since their diagnosis.",
+				}),
+			],
+			SUNDAYS,
+			[]
+		);
+		expect(kept).toEqual([]);
+	});
+
+	it("keeps no date and nothing from an elevated Talk", () => {
+		const [kept] = admitItems(
+			[sundays({ event: { date: "2026-12-20" } })],
+			SUNDAYS,
+			[]
+		);
+		expect(kept?.event).toBeUndefined();
+		expect(
+			admitItems([sundays()], { ...SUNDAYS, peopleOnly: true }, [])
+		).toEqual([]);
+	});
+
+	it("keeps a moment only on a moment, and nothing on their do-not-record list", () => {
+		const [fact] = admitItems(
+			[item({ moment: { every: "week", on: 0 } })],
+			VENT,
+			[]
+		);
+		expect(fact?.moment).toBeUndefined();
+		expect(admitItems([sundays()], SUNDAYS, ["my manager"])).toEqual([]);
 	});
 });

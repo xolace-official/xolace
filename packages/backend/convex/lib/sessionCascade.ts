@@ -35,6 +35,8 @@ export const SESSION_CASCADE_TABLES = [
 	"memory_item_queue",
 	"memory_item_extractions",
 	"memory_outcome_events",
+	// Through its memory item: deleted with the session's items (#1084).
+	"event_check_ins",
 ] as const;
 
 /** Tables carrying a sessionId that intentionally outlive their session. */

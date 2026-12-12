@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { memoryUnchanged } from "./memory/gate";
-import { setProfileCalibration } from "./memory/profileStore";
+import { memoryProfileRow, setProfileCalibration } from "./memory/profileStore";
 
 // =============================================================
 // SEMANTIC PROFILES — the AI-written narrative of who this person
@@ -212,8 +212,12 @@ export async function writeCalibrationInternal(
 	// How to talk to them carries over to the memory profile (#1083).
 	await setProfileCalibration(ctx, args.emotionalProfileId, args.calibration);
 
-	// Bootstrap: no current version yet → mint v1 with just the calibration.
+	// Bootstrap: no current version yet → mint v1 with just the calibration,
+	// unless they have a memory profile: no reader sees a version then (#1086).
 	if (!profile.currentSemanticProfileId) {
+		if (await memoryProfileRow(ctx, args.emotionalProfileId)) {
+			return null;
+		}
 		return await createVersionInternal(ctx, {
 			calibration: args.calibration,
 			emotionalProfileId: args.emotionalProfileId,

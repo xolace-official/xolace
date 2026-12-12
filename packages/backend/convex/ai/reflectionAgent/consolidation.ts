@@ -23,6 +23,7 @@ import {
 	dispatchTool,
 	PROFILE_WRITE_SKIPPED,
 	PROFILE_WRITTEN,
+	READ_TOOLS,
 	REFLECTION_TOOLS,
 	WRITE_TOOL,
 } from "./tools";
@@ -117,7 +118,10 @@ async function captureConsolidationFailed(
 /**
  * The custom tool-use loop. Runs the consolidation to terminal write and
  * reports whether it wrote; the workflow stamps lastConsolidationAt in a
- * separate step so a post-write failure can't retry the loop. Best-effort
+ * separate step so a post-write failure can't retry the loop. A user with a
+ * memory profile gets no semantic profile version (#1086): their pass writes
+ * only Plus insights and emotional signatures (none for a free user, so no model call)
+ * and reports true once done, so the anchor still moves. Best-effort
  * throughout — this is off the critical path; a failure retries via the
  * workflow and never touches a live mirror.
  */
@@ -132,22 +136,36 @@ export const runConsolidation = internalAction({
 		if (!access.personalMemory) {
 			return false;
 		}
-		const anthropic = getAnthropicClient();
+		// Once they have a memory profile no reader sees the semantic profile,
+		// so no version of it is written (#1086).
+		const writesVersion = !(await ctx.runQuery(
+			internal.memory.profile.hasMemoryProfile,
+			{ profileId: args.emotionalProfileId }
+		));
 		// Free users and personal memory off: no insight compute at all (#525).
 		const insights: boolean = await ctx.runQuery(
 			internal.compounding.insightEvidence.insightsEnabled,
 			{ emotionalProfileId: args.emotionalProfileId }
 		);
-		const system = buildConsolidationSystemPrompt({ insights });
-		const tools = insights
-			? [...REFLECTION_TOOLS, ...INSIGHT_TOOLS]
-			: REFLECTION_TOOLS;
+		// Nothing for the model to write: the pass is done, and the anchor
+		// still moves so it is not due again after every session.
+		if (!(writesVersion || insights)) {
+			return true;
+		}
+		const anthropic = getAnthropicClient();
+		const system = buildConsolidationSystemPrompt({ insights, writesVersion });
+		const tools = [
+			...(writesVersion ? REFLECTION_TOOLS : READ_TOOLS),
+			...(insights ? INSIGHT_TOOLS : []),
+		];
 		// A retried run gets a newer runAt, so its endRun clears a failed attempt's partial set.
 		const runAt = Date.now();
 
 		const messages: Anthropic.MessageParam[] = [
 			{
-				content: `Consolidate this person's emotional profile. Read the current profile first, gather evidence with the read tools, ${insights ? "write any steadiness insights that pass the bar, " : ""}then write the new version once.`,
+				content: writesVersion
+					? `Consolidate this person's emotional profile. Read the current profile first, gather evidence with the read tools, ${insights ? "write any steadiness insights that pass the bar, " : ""}then write the new version once.`
+					: "Gather evidence about this person with the read tools, write any steadiness insights and emotional signatures that pass the bar, then stop.",
 				role: "user",
 			},
 		];
@@ -201,7 +219,12 @@ export const runConsolidation = internalAction({
 						block.name,
 						block.input as Record<string, unknown>,
 						// The write is dropped if memory turned off or on since this read.
-						{ insights, memoryGeneration: access.generation, runAt }
+						{
+							insights,
+							memoryGeneration: access.generation,
+							runAt,
+							writesVersion,
+						}
 					);
 					// Only a version that landed counts as written: a refused one
 					// must not stamp lastConsolidationAt and delay the next pass.
@@ -248,6 +271,10 @@ export const runConsolidation = internalAction({
 			});
 		}
 
+		// A pass with no profile to write ends when the model stops (#1086).
+		if (!writesVersion) {
+			return true;
+		}
 		if (!(wroteProfile || writeRefused)) {
 			console.warn("[reflectionConsolidation] loop ended without a write", {
 				emotionalProfileId: args.emotionalProfileId,

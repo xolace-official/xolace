@@ -4,7 +4,7 @@ import { AppText } from "@/components/shared/app-text";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
 import { Action } from "@/features/remember/list/action";
 import { useRememberScreen } from "@/features/remember/remember-data";
-import type { Row } from "@/features/remember/remember-model";
+import { declineLabelOf, type Row } from "@/features/remember/remember-model";
 import { useTokenColor } from "@/lib/use-token-color";
 
 /** A tapped row's actions: check a guess, correct it in their words, or forget it. */
@@ -57,7 +57,7 @@ export function ItemActions({ row }: { row: Row }) {
 					/>
 					<Action
 						disabled={state.busy}
-						label={C.actions.decline}
+						label={declineLabelOf(row)}
 						onPress={() => actions.decline(row.id)}
 						testID="remember-decline"
 					/>

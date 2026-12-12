@@ -274,8 +274,10 @@ export function intentAllowed(
 		return intent === "kindling_ready" || intent === "welcome";
 	}
 	switch (intent) {
+		// An event check-in asks how they are, as a gentle return does (#1084).
 		case "nudge":
 		case "gentle_return":
+		case "event_check_in":
 			return notifications.gentleReturn;
 		case "pattern_nudge":
 			return notifications.patternNudge;
@@ -327,6 +329,8 @@ export function typeBucket(
 			return "kindlingReady";
 		case "daily_quote":
 			return "dailyQuote";
+		case "event_check_in":
+			return "eventCheckIn";
 		default:
 			return "notification";
 	}
@@ -343,6 +347,14 @@ export async function consumeTypeBucket(
 	const { ok } = await rateLimiter.limit(ctx, bucket, {
 		key: input.emotionalProfileId,
 	});
+	if (ok && input.intent === "event_check_in") {
+		// It outranks gentle returns and pattern nudges (#1084): it has a
+		// bucket of its own, and takes the day's shared one from them when it
+		// is still free.
+		await rateLimiter.limit(ctx, "notification", {
+			key: input.emotionalProfileId,
+		});
+	}
 	return ok;
 }
 

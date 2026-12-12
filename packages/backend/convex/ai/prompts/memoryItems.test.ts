@@ -233,12 +233,142 @@ describe("buildExtractionPrompt", () => {
 	it("numbers each session and marks one that yields people only", () => {
 		expect(prompt.user).toContain("Session 1");
 		expect(prompt.user).toContain("I hate mornings.");
-		expect(prompt.user).toMatch(/Session 2 \(people only\)/);
+		expect(prompt.user).toMatch(
+			/Session 2 \(people and upcoming events only\)/
+		);
 	});
 
 	it("shows what is already kept, by ref, and the do-not-record list", () => {
 		expect(prompt.user).toContain("i1");
 		expect(prompt.user).toContain("declined");
 		expect(prompt.user).toContain("my ex");
+	});
+});
+
+describe("upcoming events (#1084)", () => {
+	const event = (details: unknown) => ({
+		event: details,
+		importance: "high",
+		origin: "stated",
+		quote: "My interview is Thursday",
+		session: 1,
+		text: "They have a job interview on Thursday 17 December.",
+		type: "upcoming_event",
+	});
+
+	it("reads an event's day, and whether it comes every year", () => {
+		const parsed = parseExtractionReply(
+			reply([
+				event({ date: " 2026-12-17 " }),
+				event({ date: "2026-03-03", yearly: true }),
+			]),
+			KNOWN
+		);
+		expect(parsed.map((p) => p.item.event)).toEqual([
+			{ date: "2026-12-17" },
+			{ date: "2026-03-03", recurs: "yearly" },
+		]);
+	});
+
+	it("drops an event with no day", () => {
+		expect(
+			parseExtractionReply(
+				reply([event(undefined), event({ yearly: true }), event({ date: 17 })]),
+				KNOWN
+			)
+		).toEqual([]);
+	});
+
+	it("gives no day to an item that is not an upcoming event", () => {
+		const [parsed] = parseExtractionReply(
+			reply([{ ...event({ date: "2026-12-17" }), type: "fact" }]),
+			KNOWN
+		);
+		expect(parsed?.item.event).toBeUndefined();
+	});
+
+	it("tells the model each session's day, and each kept event's", () => {
+		const { user } = buildExtractionPrompt({
+			doNotRecord: [],
+			known: [
+				{
+					event: { date: "2026-12-17" },
+					origin: "stated",
+					ref: "i1",
+					status: "suggested",
+					text: "They have a job interview on Thursday.",
+					type: "upcoming_event",
+				},
+			],
+			sessions: [{ day: "2026-12-14", peopleOnly: false, text: "Thursday!" }],
+		});
+		expect(user).toContain("Session 1, Monday 14 December 2026:");
+		expect(user).toContain("on 2026-12-17");
+	});
+});
+
+describe("anticipated moments (#1087)", () => {
+	const moment = (details: unknown) => ({
+		importance: "medium",
+		moment: details,
+		origin: "inferred",
+		quote: "the Monday dread with my manager",
+		session: 1,
+		text: "Sunday evenings tend to weigh on them, with the Monday dread at work.",
+		type: "anticipated_moment",
+	});
+
+	it("reads when a moment comes round", () => {
+		const parsed = parseExtractionReply(
+			reply([
+				moment({ every: "week", on: 0, part: "evening" }),
+				moment({ every: "year", on: 5 }),
+			]),
+			KNOWN
+		);
+		expect(parsed.map((p) => p.item.moment)).toEqual([
+			{ every: "week", on: 0, part: "evening" },
+			{ every: "year", on: 5 },
+		]);
+	});
+
+	it("drops a moment that never comes round", () => {
+		expect(
+			parseExtractionReply(
+				reply([
+					moment(undefined),
+					moment({ every: "week" }),
+					moment({ every: "fortnight", on: 1 }),
+				]),
+				KNOWN
+			)
+		).toEqual([]);
+	});
+
+	it("gives no recurrence to an item that is not a moment", () => {
+		const [parsed] = parseExtractionReply(
+			reply([{ ...moment({ every: "week", on: 0 }), type: "fact" }]),
+			KNOWN
+		);
+		expect(parsed?.item.moment).toBeUndefined();
+	});
+
+	it("shows the model when each kept moment comes round", () => {
+		const { system, user } = buildExtractionPrompt({
+			doNotRecord: [],
+			known: [
+				{
+					moment: { every: "week", on: 0, part: "evening" },
+					origin: "inferred",
+					ref: "i1",
+					status: "suggested",
+					text: "Sunday evenings tend to weigh on them.",
+					type: "anticipated_moment",
+				},
+			],
+			sessions: [{ day: "2026-12-13", peopleOnly: false, text: "Sunday." }],
+		});
+		expect(system).toContain("anticipated_moment");
+		expect(user).toContain("comes round: every week, on 0, evening");
 	});
 });

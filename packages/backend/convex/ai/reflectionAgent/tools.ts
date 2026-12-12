@@ -96,6 +96,16 @@ export const REFLECTION_TOOLS: Anthropic.Tool[] = [
 /** Names the loop treats as the terminal write step. */
 export const WRITE_TOOL = "update_profile_section";
 
+/**
+ * The read tools alone: a user with a memory profile gets no semantic profile
+ * version (#1086), so their pass is offered no write tool but the insights'.
+ */
+export const READ_TOOLS = REFLECTION_TOOLS.filter((t) => t.name !== WRITE_TOOL);
+
+/** The write tool's result in a pass that writes no profile version (#1086). */
+const PROFILE_WRITE_RETIRED =
+	"No profile version is written for this person; write insights and emotional signatures only.";
+
 /** The write tool's result when a new profile version landed. */
 export const PROFILE_WRITTEN = "New profile version written.";
 /** The write tool's result when the write was refused: retrying can't land it. */
@@ -116,11 +126,17 @@ export async function dispatchTool(
 		runAt,
 		insights,
 		memoryGeneration,
+		writesVersion = true,
 	}: {
 		runAt: number;
 		insights: boolean;
 		/** The memory generation the pass read under (memory/gate.ts). */
 		memoryGeneration?: number;
+		/**
+		 * Whether this pass may write a semantic profile version: not once they
+		 * have a memory profile (#1086), whatever the model asks for.
+		 */
+		writesVersion?: boolean;
 	}
 ): Promise<string> {
 	switch (name) {
@@ -182,6 +198,9 @@ export async function dispatchTool(
 		}
 
 		case WRITE_TOOL: {
+			if (!writesVersion) {
+				return PROFILE_WRITE_RETIRED;
+			}
 			const sections: {
 				recurringThemes?: string;
 				emotionalSignatures?: string;

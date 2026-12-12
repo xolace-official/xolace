@@ -215,6 +215,26 @@ describe("the screen", () => {
 		);
 	});
 
+	it("lists an upcoming event under what is coming up (#1084)", async () => {
+		const session = await moment(VENT);
+		await taught(
+			session,
+			"They have a job interview on Thursday 17 December.",
+			{
+				event: { date: "2026-12-17" },
+				type: "upcoming_event",
+			}
+		);
+
+		expect((await screen()).items).toEqual([
+			expect.objectContaining({
+				correctable: false,
+				group: "coming_up",
+				mark: "told",
+			}),
+		]);
+	});
+
 	it("counts the guesses waiting for them, for a quiet badge", async () => {
 		const session = await moment(VENT);
 		await taught(session, KOFI);
