@@ -11,6 +11,7 @@ export const PRIVACY_ACTIONS: Privacy["actions"] = {
 	openCopy: ignore,
 	openDelete: ignore,
 	openPolicy: ignore,
+	openRemember: ignore,
 	pickRetention: ignore,
 	setMemory: ignore,
 	setReceiveLetters: ignore,
@@ -31,6 +32,7 @@ export const PRIVACY_TOP: State = {
 	pending: null,
 	policyOpen: false,
 	receiveLetters: false,
+	remembers: 2,
 	retention: "indefinite",
 	share: false,
 };

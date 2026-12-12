@@ -74,6 +74,7 @@ export function fixtureYou({
 			openBadges: noop,
 			openEarlierWeeks: noop,
 			openPlus: noop,
+			openRemember: noop,
 			openSettings: noop,
 			openSteadiness: noop,
 			pageWeek: noop,
@@ -111,6 +112,7 @@ export function fixtureYou({
 			),
 			plusRow: !plus,
 			rank: hidden.includes("rank") ? null : rankView(fixtureRank(kind)),
+			remembers: kind === "new" ? 0 : 2,
 			steadiness: steadinessCard(
 				fixtureInsights(kind === "new" ? "new" : "regular", plus),
 				plus,

@@ -44,6 +44,8 @@ export const PRIVACY_COPY = {
 	never: "Never kept: your voice, or who you write to with Trusted Bridge",
 	outside: (label: string) => `${label}, opens outside Xolace`,
 	policy: "Privacy policy",
+	remember: "What Xolace remembers",
+	rememberWaiting: (n: number) => (n === 1 ? "1 to check" : `${n} to check`),
 	shareNote:
 		"After some sessions, Xolace offers to leave one short line for others who feel the same, with names and details taken out. On: “Yes” is picked for you, and you can still say not this time. A session in crisis is never shared.",
 	shareOff: "Shared with no one unless you say yes",

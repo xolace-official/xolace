@@ -21,6 +21,7 @@ import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 export function usePrivacy(letters: ComposedSwitch): Privacy {
 	const preferences = useQuery(api.preferences.get);
+	const remembers = useQuery(api.memory.remember.waiting);
 	const updatePreferences = usePreferenceMutation();
 	const applyRetentionNow = useMutation(
 		api.privacy.retention.applyRetentionNow
@@ -95,6 +96,7 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 				router.push({ params: { kind }, pathname: "/settings/delete" });
 			},
 			openPolicy: () => setPolicyOpen(true),
+			openRemember: () => router.push("/remember"),
 			pickRetention: (to) => {
 				if (preferences === undefined || applying) {
 					return;
@@ -125,6 +127,7 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 			pending,
 			policyOpen,
 			receiveLetters: letters ? letters.on : null,
+			remembers,
 			retention,
 			share: preferences?.contributeByDefault ?? false,
 		},
