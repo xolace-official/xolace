@@ -77,6 +77,8 @@ async function taught(
 			lastSeenAt: Date.now(),
 			latest: true,
 			origin: "stated",
+			// A stated item rests on their words, as extraction keeps it.
+			quote: text,
 			sessionId,
 			sightings: 1,
 			source: { kind: "session" },

@@ -87,6 +87,25 @@ describe("parseExtractionReply", () => {
 		expect(parsed?.item.updates).toBe("i2");
 	});
 
+	it.each(["urgent", "toString", "constructor", undefined])(
+		"weighs an importance of %s as medium",
+		(importance) => {
+			const [parsed] = parseExtractionReply(
+				reply([
+					{
+						importance,
+						origin: "inferred",
+						session: 1,
+						text: "Work drains them.",
+						type: "fact",
+					},
+				]),
+				KNOWN
+			);
+			expect(parsed?.item.importance).toBe(0.6);
+		}
+	);
+
 	it.each([
 		["a type extraction may not write", { type: "tool" }],
 		["an unknown type", { type: "opinion" }],

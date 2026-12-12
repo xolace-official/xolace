@@ -4,16 +4,14 @@ import { type Infer, v } from "convex/values";
 // memory module. Widen these additively: rows already stored must still
 // validate (store-gap).
 
-/** What a memory item is about. Extraction writes fact, preference and person. */
+/**
+ * What a memory item is about. Later tickets widen it with their own types
+ * (upcoming events, tools, anticipated moments).
+ */
 export const memoryItemTypeValidator = v.union(
 	v.literal("fact"),
 	v.literal("preference"),
-	v.literal("person"),
-	// Later tickets: upcoming events (#1084), tools (#1079), anticipated
-	// moments (#1087).
-	v.literal("upcoming_event"),
-	v.literal("tool"),
-	v.literal("anticipated_moment")
+	v.literal("person")
 );
 export type MemoryItemType = Infer<typeof memoryItemTypeValidator>;
 
@@ -22,6 +20,7 @@ export const memoryItemOriginValidator = v.union(
 	v.literal("stated"),
 	v.literal("inferred")
 );
+export type MemoryItemOrigin = Infer<typeof memoryItemOriginValidator>;
 
 /** Where the user stands on it: not yet asked, confirmed, or declined. */
 export const memoryItemStatusValidator = v.union(
@@ -29,6 +28,7 @@ export const memoryItemStatusValidator = v.union(
 	v.literal("confirmed"),
 	v.literal("declined")
 );
+export type MemoryItemStatus = Infer<typeof memoryItemStatusValidator>;
 
 /**
  * Where an item came from. A session (a vent or a Talk) for now, its id in

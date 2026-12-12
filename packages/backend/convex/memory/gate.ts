@@ -1,5 +1,4 @@
 import { hybridRank } from "@convex-dev/rag";
-import { embed } from "ai";
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -8,8 +7,8 @@ import {
 	internalQuery,
 	type QueryCtx,
 } from "../_generated/server";
+import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
-import { rag } from "../rag";
 import { renderSemanticProfile } from "../semanticProfiles";
 import { recordEmbedding } from "./costLedger";
 import type { MemoryCostFeature } from "./costPrices";
@@ -24,6 +23,7 @@ import {
 	searchEpisodes,
 	searchItems,
 } from "./episodes";
+import { isTold } from "./itemPolicy";
 import {
 	calibratedScore,
 	contentTerms,
@@ -443,7 +443,7 @@ const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 	sightings: item.sightings,
 	status: item.status,
 	text: item.text,
-	told: item.origin === "stated" || item.status === "confirmed",
+	told: isTold(item),
 	type: item.type,
 	version: item.version,
 });
@@ -653,24 +653,6 @@ function topCosine(hits: FusedEpisode[]): number | undefined {
 	return cosines.length ? Math.max(...cosines) : undefined;
 }
 
-/**
- * The vector every lane of a recall searches by: a text query embedded with
- * the namespace's own model (the one `rag` indexes with), and what that took;
- * a vector as given, for nothing.
- */
-async function embedQuery(
-	query: string | number[]
-): Promise<{ vector: number[]; tokens: number }> {
-	if (typeof query !== "string") {
-		return { tokens: 0, vector: query };
-	}
-	const { embedding, usage } = await embed({
-		model: rag.options.textEmbeddingModel,
-		value: query,
-	});
-	return { tokens: usage?.tokens ?? 0, vector: embedding };
-}
-
 /** An episode's best item: the item lane's similarity, and the item. */
 type BestItem = MatchedItem & { cosine: number };
 
@@ -729,7 +711,7 @@ export const screenItems = internalQuery({
 					key,
 					sessionId: item.sessionId,
 					text: item.text,
-					told: asRemembered(item).told,
+					told: isTold(item),
 				});
 			}
 		}

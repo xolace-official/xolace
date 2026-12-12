@@ -96,12 +96,29 @@ function withEvidence(item: ProposedItem, said: string): ProposedItem {
 	return { ...item, quote: undefined };
 }
 
-/** Lower case, letters and digits only, single spaces: how quotes are matched. */
-const normalized = (text: string) =>
-	` ${text
+/** Lower case, letters and digits only, single spaces: how items compare. */
+export const plainWords = (text: string) =>
+	text
 		.toLowerCase()
 		.replace(/[^\p{L}\p{N}]+/gu, " ")
-		.trim()} `;
+		.trim();
+
+/** `plainWords`, padded so a quote matches only whole words. */
+const normalized = (text: string) => ` ${plainWords(text)} `;
+
+/**
+ * Whether a reader may voice an item as theirs ("you told me"): they
+ * confirmed it, or said it in words that were kept (its quote). An inferred
+ * item may steer recall, never be voiced; nor may one from a Talk whose
+ * words stay private, which keeps no quote.
+ */
+export const isTold = (item: {
+	origin: "stated" | "inferred";
+	status: "suggested" | "confirmed" | "declined";
+	quote?: string;
+}) =>
+	item.status === "confirmed" ||
+	(item.origin === "stated" && item.quote !== undefined);
 
 // --- Numbers, email and street addresses ---
 

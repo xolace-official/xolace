@@ -232,6 +232,20 @@ describe("what a session may teach", () => {
 		const items = await remembered();
 		expect(items.map((i) => i.text)).toEqual(["Their sister is Ama."]);
 		expect(items[0]?.quote).toBeUndefined();
+		// Their words stay private, so nothing is voiced as theirs.
+		expect(items[0]?.told).toBe(false);
+	});
+
+	it("keeps all of an elevated reflection, with their words", async () => {
+		replyWith([WALK, AMA]);
+		await extract(await finished(VENT, { safeguardLevel: "elevated" }));
+
+		const items = await remembered();
+		expect(items.map((i) => i.text).sort()).toEqual([
+			"Their sister is Ama.",
+			"They go for a walk when work gets loud.",
+		]);
+		expect(items.every((i) => i.quote && i.told)).toBe(true);
 	});
 
 	it("keeps nothing on the do-not-record list", async () => {
@@ -314,6 +328,55 @@ describe("a long Talk", () => {
 		expect(model.calls).toHaveLength(2);
 		expect(model.calls[1]?.user).toContain("I always go for a walk");
 		expect(model.calls[1]?.user).not.toContain("Ama");
+	});
+
+	it("reads a Talk longer than one call in parts, skipping no turn", async () => {
+		const said = Array.from(
+			{ length: 30 },
+			(_, i) => `Line ${i}: ${"something on my mind ".repeat(15)}`
+		);
+		await extract(
+			await talkWith(said.map((text): [string, string] => ["person", text]))
+		);
+
+		expect(model.calls.length).toBeGreaterThan(1);
+		const read = model.calls.map((c) => c.user).join("\n");
+		for (const [i] of said.entries()) {
+			expect(read).toContain(`Line ${i}:`);
+		}
+		expect(model.calls[0]?.user).not.toContain("Line 29:");
+	});
+
+	it("keeps nothing from a run that read turns another run kept first", async () => {
+		const sessionId = await talkWith([
+			["person", "My sister Ama is visiting next week."],
+		]);
+		const stale = await user.root.query(internal.memory.items.extractionInput, {
+			profileId: user.profileId,
+			sessionIds: [sessionId],
+		});
+		replyWith([AMA]);
+		await extract(sessionId);
+
+		const kept = await user.root.mutation(internal.memory.items.saveItems, {
+			generation: stale?.generation ?? 0,
+			items: [
+				{
+					item: {
+						importance: 0.6,
+						origin: "inferred",
+						text: "Ama visits.",
+						type: "person",
+					},
+					sessionId,
+				},
+			],
+			marks: [{ sessionId, throughSeq: 0 }],
+			profileId: user.profileId,
+		});
+
+		expect(kept).toEqual([]);
+		expect(await texts()).toEqual(["Their sister is Ama."]);
 	});
 });
 

@@ -1,5 +1,5 @@
 import { defineBatchWorkerValidators, ping } from "@convex-dev/batch-worker";
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -9,17 +9,14 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../_generated/server";
+import { MEMORY_ITEMS_MODEL, requestMemoryItems } from "../ai/memoryItems";
 import {
 	buildExtractionPrompt,
 	type ExtractionSession,
 	parseExtractionReply,
 } from "../ai/prompts/memoryItems";
-import {
-	CLASSIFIER_MODEL,
-	extractTextFromResponse,
-	getAnthropicClient,
-	thinkingOff,
-} from "../ai/providers/anthropic";
+import { extractTextFromResponse } from "../ai/providers/anthropic";
+import { keepsWordsPrivate } from "../ai/safeguard";
 import {
 	ITEM_STATUS,
 	NO_GRANULAR_LABEL,
@@ -29,9 +26,10 @@ import {
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
 import { ITEM_KEY_PREFIX } from "./episodes";
 import { memorySetting, memoryUnchanged } from "./gate";
-import { admitItems, type ProposedItem } from "./itemPolicy";
+import { admitItems, type ProposedItem, plainWords } from "./itemPolicy";
 import {
 	memoryItemOriginValidator,
+	memoryItemStatusValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
 import { memoryPool } from "./pools";
@@ -65,9 +63,12 @@ export const EXTRACTION_DEBOUNCE_MS = 60_000;
 const QUEUE_BATCH = 100;
 
 /** Sessions read in one model call; the rest wait for the next batch. */
-const SESSIONS_PER_CALL = 8;
+export const SESSIONS_PER_CALL = 8;
 
-/** A session's words in a call, cut from the end beyond this. */
+/**
+ * A session's words in one call. A reflection is cut beyond it; a long Talk
+ * is read in parts this size, its next part queued once one is kept.
+ */
 const MAX_SESSION_CHARS = 6000;
 
 /** Known items shown to the model, newest first. */
@@ -76,25 +77,17 @@ const KNOWN_ITEMS = 60;
 /** Do-not-record entries shown to the model and checked by the policy. */
 const DO_NOT_RECORD_LIMIT = 200;
 
-/** Output budget of one extraction call. */
-const EXTRACTION_MAX_TOKENS = 2000;
-
-/** The model that extracts items: a quick, cheap pass. */
-const EXTRACTION_MODEL = CLASSIFIER_MODEL;
+/**
+ * How many latest items a repeat is looked for among: the items shown to the
+ * model, and room for the ones it was not shown.
+ */
+const REPEAT_SEARCH = KNOWN_ITEMS * 4;
 
 /** A page of rows drained by a purge, per transaction. */
 const PURGE_PAGE = 100;
 
 /** The RAG key of an item's entry. */
 export const itemKey = (id: Id<"memory_items">) => `${ITEM_KEY_PREFIX}${id}`;
-
-/**
- * Whether a reader may say "you told me" of an item: they said it themselves,
- * or confirmed it. An inferred item may steer recall, never be voiced as
- * theirs.
- */
-export const isTold = (item: Pick<Doc<"memory_items">, "origin" | "status">) =>
-	item.origin === "stated" || item.status === "confirmed";
 
 /** Whether a session may teach memory anything at all. */
 const teaches = (session: Doc<"sessions">) =>
@@ -230,33 +223,54 @@ async function sessionWords(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
 	from: number | undefined
-): Promise<{ text: string; throughSeq?: number }> {
+): Promise<{ text: string; throughSeq?: number; more: boolean }> {
 	if (session.entryType !== "talk") {
-		return { text: session.rawInput ?? "" };
+		return {
+			more: false,
+			text: (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS),
+		};
 	}
-	const turns = await ctx.db
+	const turns = ctx.db
 		.query("talk_turns")
 		.withIndex("by_session_and_seq", (q) =>
 			from === undefined
 				? q.eq("sessionId", session._id)
 				: q.eq("sessionId", session._id).gt("seq", from)
-		)
-		.collect();
-	const last = turns.at(-1);
-	if (!last) {
-		// A Talk from before its transcript was kept: its words, once.
-		return from === undefined ? { text: session.rawInput ?? "" } : { text: "" };
+		);
+	// The new turns in order, up to a part's worth of their words: the rest
+	// is the next part's, so no turn is skipped however long the Talk.
+	const lines: string[] = [];
+	let size = 0;
+	let throughSeq: number | undefined;
+	for await (const turn of turns) {
+		const line = turn.role === "person" ? turn.text : "";
+		if (line && lines.length > 0 && size + line.length > MAX_SESSION_CHARS) {
+			return { more: true, text: lines.join("\n"), throughSeq };
+		}
+		if (line) {
+			lines.push(line.slice(0, MAX_SESSION_CHARS));
+			size += line.length + 1;
+		}
+		throughSeq = turn.seq;
 	}
-	return {
-		text: turns
-			.filter((t) => t.role === "person")
-			.map((t) => t.text)
-			.join("\n"),
-		throughSeq: last.seq,
-	};
+	if (throughSeq === undefined) {
+		// A Talk from before its transcript was kept: its words, once.
+		return {
+			more: false,
+			text:
+				from === undefined
+					? (session.rawInput ?? "").slice(0, MAX_SESSION_CHARS)
+					: "",
+		};
+	}
+	return { more: false, text: lines.join("\n"), throughSeq };
 }
 
 const extractionSessionValidator = v.object({
+	/** When the session was last marked read, as this read saw it. */
+	markedAt: v.optional(v.number()),
+	/** A long Talk with words past this part, read next. */
+	more: v.boolean(),
 	peopleOnly: v.boolean(),
 	sessionId: v.id("sessions"),
 	text: v.string(),
@@ -266,11 +280,7 @@ const extractionSessionValidator = v.object({
 const knownItemValidator = v.object({
 	id: v.id("memory_items"),
 	origin: memoryItemOriginValidator,
-	status: v.union(
-		v.literal("suggested"),
-		v.literal("confirmed"),
-		v.literal("declined")
-	),
+	status: memoryItemStatusValidator,
 	text: v.string(),
 	type: memoryItemTypeValidator,
 });
@@ -309,11 +319,15 @@ export const extractionInput = internalQuery({
 			}
 			const words = await sessionWords(ctx, session, done?.throughSeq);
 			sessions.push({
-				// An elevated Talk teaches memory only who is in their life.
-				peopleOnly: session.safeguardLevel === "elevated",
+				...words,
+				...(done ? { markedAt: done.extractedAt } : {}),
+				// An elevated Talk keeps its words private: it teaches memory
+				// only who is in their life (crisis sessions never get here).
+				peopleOnly: keepsWordsPrivate(
+					session.entryType,
+					session.safeguardLevel
+				),
 				sessionId,
-				text: words.text.slice(-MAX_SESSION_CHARS),
-				throughSeq: words.throughSeq,
 			});
 		}
 		const known = await ctx.db
@@ -373,6 +387,7 @@ export const extractForUser = internalAction({
 			return null;
 		}
 		const marks = input.sessions.map((s) => ({
+			...(s.markedAt === undefined ? {} : { markedAt: s.markedAt }),
 			sessionId: s.sessionId,
 			throughSeq: s.throughSeq,
 		}));
@@ -393,6 +408,12 @@ export const extractForUser = internalAction({
 		});
 		for (const item of saved) {
 			await embedItem(ctx, profileId, input.generation, item);
+		}
+		// A long Talk's next part: queued only now its last part is marked.
+		for (const s of input.sessions.filter((s) => s.more)) {
+			await ctx.runMutation(internal.memory.items.enqueueExtraction, {
+				sessionId: s.sessionId,
+			});
 		}
 		return null;
 	},
@@ -421,13 +442,7 @@ async function propose(
 	profileId: Id<"emotional_profiles">,
 	input: {
 		sessions: (ExtractionSession & { sessionId: Id<"sessions"> })[];
-		known: {
-			id: Id<"memory_items">;
-			type: string;
-			text: string;
-			origin: "stated" | "inferred";
-			status: "suggested" | "confirmed" | "declined";
-		}[];
+		known: Infer<typeof knownItemValidator>[];
 		doNotRecord: string[];
 	}
 ): Promise<{ sessionId: Id<"sessions">; item: SavedItem }[]> {
@@ -440,16 +455,10 @@ async function propose(
 	});
 	// Read before the call: the ledger keeps a call after a wipe by it.
 	const startedAt = Date.now();
-	const response = await getAnthropicClient().messages.create({
-		max_tokens: EXTRACTION_MAX_TOKENS,
-		messages: [{ content: prompt.user, role: "user" }],
-		model: EXTRACTION_MODEL,
-		system: prompt.system,
-		thinking: thinkingOff(EXTRACTION_MODEL),
-	});
+	const response = await requestMemoryItems(prompt);
 	await recordAnthropicCall(ctx, {
 		feature: "memory_items",
-		model: EXTRACTION_MODEL,
+		model: MEMORY_ITEMS_MODEL,
 		profileId,
 		response,
 		startedAt,
@@ -476,12 +485,7 @@ async function propose(
 }
 
 /** The same sentence, however it was cased or punctuated. */
-const sameWords = (a: string, b: string) => normalize(a) === normalize(b);
-const normalize = (text: string) =>
-	text
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}]+/gu, " ")
-		.trim();
+const sameWords = (a: string, b: string) => plainWords(a) === plainWords(b);
 
 /**
  * Keep what extraction admitted, if memory is still as it was read: a new
@@ -498,6 +502,8 @@ export const saveItems = internalMutation({
 		),
 		marks: v.array(
 			v.object({
+				/** The read mark this read saw (absent: none yet). */
+				markedAt: v.optional(v.number()),
 				sessionId: v.id("sessions"),
 				throughSeq: v.optional(v.number()),
 			})
@@ -509,8 +515,15 @@ export const saveItems = internalMutation({
 			return [];
 		}
 		const now = Date.now();
+		// A session another run marked read since this one read it: that run
+		// kept these words already, so this one keeps nothing of it.
+		const stale = new Set<Id<"sessions">>();
 		for (const mark of marks) {
 			const done = await extractionOf(ctx, mark.sessionId);
+			if (done?.extractedAt !== mark.markedAt) {
+				stale.add(mark.sessionId);
+				continue;
+			}
 			if (done) {
 				await ctx.db.patch("memory_item_extractions", done._id, {
 					extractedAt: now,
@@ -530,7 +543,9 @@ export const saveItems = internalMutation({
 			importance: number;
 			text: string;
 		}[] = [];
-		for (const { item, sessionId } of items) {
+		for (const { item, sessionId } of items.filter(
+			(i) => !stale.has(i.sessionId)
+		)) {
 			const kept = await keepItem(ctx, profileId, sessionId, item, now);
 			if (kept) {
 				toEmbed.push(kept);
@@ -627,7 +642,7 @@ async function sameSentence(
 		.withIndex("by_emotionalProfileId_and_latest", (q) =>
 			q.eq("emotionalProfileId", profileId).eq("latest", true)
 		)
-		.take(KNOWN_ITEMS * 4);
+		.take(REPEAT_SEARCH);
 	return (
 		latest.find((k) => k.type === said.type && sameWords(k.text, said.text)) ??
 		null

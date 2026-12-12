@@ -105,6 +105,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   Turning memory off purges what it kept (`memory/purge.ts`). People who turned it off
   before that purge existed need `bunx convex run memory/purge:backfillMemoryOff '{}'`,
   run by hand once per deployment, never on deploy.
+- Memory items (`memory/items.ts`, #1078): a finished session is queued beside its
+  episode ingest; the Batch Worker (`memoryItems`, debounced) hands each user's sessions
+  to `extractForUser` on the low-priority `memoryWork` workpool. What may be kept is
+  `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
+  register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
+  mock the model reply.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from

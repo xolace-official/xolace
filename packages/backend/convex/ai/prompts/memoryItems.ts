@@ -8,7 +8,13 @@
  * only, per feedback_prompt_examples_cause_fixation: positive examples make
  * the model fixate on them.
  */
+
 import type { ProposedItem } from "../../memory/itemPolicy";
+import type {
+	MemoryItemOrigin,
+	MemoryItemStatus,
+	MemoryItemType,
+} from "../../memory/itemValidators";
 
 /** One session's words to extract from, numbered from 1 in the prompt. */
 export type ExtractionSession = {
@@ -20,10 +26,10 @@ export type ExtractionSession = {
 /** An item already kept, shown so a repeat is a sighting and a change a version. */
 export type KnownItem = {
 	ref: string;
-	type: string;
+	type: MemoryItemType;
 	text: string;
-	origin: "stated" | "inferred";
-	status: "suggested" | "confirmed" | "declined";
+	origin: MemoryItemOrigin;
+	status: MemoryItemStatus;
 };
 
 export type ExtractionInput = {
@@ -38,6 +44,11 @@ type ExtractedType = (typeof EXTRACTED_TYPES)[number];
 
 const IMPORTANCE = { high: 0.9, low: 0.3, medium: 0.6 } as const;
 const DEFAULT_IMPORTANCE = IMPORTANCE.medium;
+/** A reply's importance as a weight; anything but the three words is medium. */
+const importanceOf = (value: unknown): number =>
+	typeof value === "string" && Object.hasOwn(IMPORTANCE, value)
+		? IMPORTANCE[value as keyof typeof IMPORTANCE]
+		: DEFAULT_IMPORTANCE;
 
 const SYSTEM = `You keep a short list of memory items about one person who uses Xolace, a private app where they say how they feel. Each item is one plain sentence about them, in the third person ("They…", "Their sister is…"), that would still be true and useful weeks from now.
 
@@ -67,10 +78,12 @@ Prefer few, specific items. Record nothing rather than guess. Reply with JSON on
 Leave out same_as, updates and quote when they don't apply. {"items":[]} when there is nothing to keep.`;
 
 /** Build the system and user prompt for one extraction call. */
-export function buildExtractionPrompt(input: ExtractionInput): {
-	system: string;
-	user: string;
-} {
+/** One extraction call's prompt. */
+export type ExtractionPrompt = { system: string; user: string };
+
+export function buildExtractionPrompt(
+	input: ExtractionInput
+): ExtractionPrompt {
 	const known = input.known.length
 		? input.known
 				.map(
@@ -129,9 +142,7 @@ export function parseExtractionReply(
 				? e.quote.trim()
 				: undefined;
 		const item: ProposedItem = {
-			importance:
-				IMPORTANCE[e.importance as keyof typeof IMPORTANCE] ??
-				DEFAULT_IMPORTANCE,
+			importance: importanceOf(e.importance),
 			origin: e.origin,
 			text,
 			type: e.type,
