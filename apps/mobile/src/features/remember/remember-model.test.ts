@@ -97,6 +97,9 @@ describe("refusalOf", () => {
 		expect(refusalOf(refused("memory_correction_refused"))).toBe("refused");
 		expect(refusalOf(refused("memory_item_gone"))).toBe("gone");
 		expect(refusalOf(refused("memory_topic_refused"))).toBe("topic");
+		expect(refusalOf(refused("memory_correction_never_learn"))).toBe(
+			"neverLearn"
+		);
 	});
 
 	it("treats anything else as a failure to save", () => {

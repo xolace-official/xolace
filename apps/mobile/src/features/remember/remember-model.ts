@@ -149,12 +149,13 @@ export function confirmLabelOf(count: number): string {
  * Why a screen action was refused: the words can't be kept, the item is gone, the topic
  * names nothing, or it failed.
  */
-export type Refusal = "refused" | "gone" | "topic" | "failed";
+export type Refusal = "refused" | "neverLearn" | "gone" | "topic" | "failed";
 
 /** What a toast says for each refusal. */
 export const REFUSAL_COPY: Record<Refusal, string> = {
 	failed: C.toast.failed,
 	gone: C.toast.gone,
+	neverLearn: C.toast.onNeverLearn,
 	refused: C.toast.refused,
 	topic: C.toast.topic,
 };
@@ -163,6 +164,8 @@ export function refusalOf(error: unknown): Refusal {
 	switch (convexErrorCode(error)) {
 		case ERROR_CODES.memoryCorrectionRefused:
 			return "refused";
+		case ERROR_CODES.memoryCorrectionNeverLearn:
+			return "neverLearn";
 		case ERROR_CODES.memoryItemGone:
 			return "gone";
 		case ERROR_CODES.memoryTopicRefused:
