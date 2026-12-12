@@ -171,7 +171,7 @@ const FAKE_DIMENSION = 256;
  * texts that share words lie close and cosine similarity behaves like the
  * real model's (1 for the same text, near 0 for unrelated ones).
  */
-export function fakeEmbedding(text: string): number[] {
+function fakeEmbedding(text: string): number[] {
 	const vector = new Array<number>(FAKE_DIMENSION).fill(0);
 	for (const word of wordsOf(text)) {
 		let h = 0;

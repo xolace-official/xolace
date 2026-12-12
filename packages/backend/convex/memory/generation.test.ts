@@ -388,7 +388,7 @@ describe("a talk's recall (#1077)", () => {
 		});
 
 		const close = await heard("Tobi cancelled on me");
-		const distant = await heard("the deadline at work");
+		const distant = await heard("my car broke down on the motorway");
 
 		expect(close).toContain("Tobi cancelled on me again");
 		expect(close).not.toContain("faint");

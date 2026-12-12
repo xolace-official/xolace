@@ -34,7 +34,7 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
-import { memoryConnected } from "./routing";
+import { type EpisodicScores, memoryConnected } from "./routing";
 import {
 	evaluateSafeguard,
 	keepsWordsPrivate,
@@ -193,10 +193,6 @@ export const generateMirror = internalAction({
 							),
 				]);
 			const episodicMatches = episodic.matches;
-			const episodicRecall = episodicMatches.map(({ text, weak }) => ({
-				text,
-				weak,
-			}));
 
 			// 5. Evaluate safeguard (rule engine, no LLM). A talk's level is the
 			// higher of this end verdict and its live peak (#599).
@@ -233,15 +229,14 @@ export const generateMirror = internalAction({
 			// Decide the outcome (pure — all routing rules in one place).
 			// Claim strength stays deterministic rule-code: the hot path
 			// never gets agentic.
-			const scores = {
+			const scores: EpisodicScores = {
 				episodicScore: episodic.score,
 				episodicTopScore: episodic.topScore,
 			};
 			const plan = decideMirrorOutcome({
+				...scores,
 				classification,
 				entryType: session.entryType ?? "open_prompt",
-				episodicScore: episodic.score,
-				episodicTopScore: episodic.topScore,
 				exerciseSimilarity,
 				isPremium: context.isPremium,
 				profileReachedToday: context.profileReachedToday,
@@ -265,7 +260,7 @@ export const generateMirror = internalAction({
 					claimStrength: plan.claimStrength,
 					classification,
 					entryType: session.entryType ?? "open_prompt",
-					episodicRecall,
+					episodicRecall: episodicMatches,
 					freezeOccurred: context.session.freezeOccurred as boolean | undefined,
 					inputDuration: context.session.inputDuration as number | undefined,
 					intakeSignals: context.intakeSignals,
@@ -347,7 +342,6 @@ export const generateMirror = internalAction({
 				properties: {
 					claimStrength: plan.claimStrength,
 					entryType: session.entryType ?? "open_prompt",
-					episodicScore: episodic.score ?? null,
 					episodicTopScore: episodic.topScore ?? null,
 					escalationTriggered: plan.isEscalation,
 					// Tunes SIMILARITY_FLOOR.exercise; null = no vector, a failed

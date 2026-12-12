@@ -28,7 +28,7 @@
 // Understanding plus session state, so it is re-derived wherever needed.
 // =============================================================
 
-import { WEAK_BELOW } from "../memory/recallRank";
+import { isWeak } from "../memory/recallRank";
 
 export type ClaimStrength = "reaching" | "holding" | "measured" | "confident";
 
@@ -39,18 +39,28 @@ export type ClaimStrength = "reaching" | "holding" | "measured" | "confident";
  */
 export const EPISODIC_CONNECT_FLOOR = 0.35;
 
+/** How well episodic recall connected, as the Understanding stores it. */
+export interface EpisodicScores {
+	/**
+	 * The best calibrated score recall gave (#1077), 0 to 1. When present it,
+	 * not the raw score, says whether memory connected. Absent as below.
+	 */
+	episodicScore?: number;
+	/**
+	 * Highest episodic search score as returned by rag.search. Absent = no
+	 * search ran (cold start) or nothing retrieved — NOT zero (§3.4).
+	 */
+	episodicTopScore?: number;
+}
+
 /**
  * Whether memory connected: by the calibrated score (#1077) when the
- * Understanding has one, at or above the score below which recall flags a
- * match weak; by the raw score and EPISODIC_CONNECT_FLOOR for one written
- * before it.
+ * Understanding has one, when recall would not flag it weak; by the raw
+ * score and EPISODIC_CONNECT_FLOOR for one written before it.
  */
-export function memoryConnected(scores: {
-	episodicScore?: number;
-	episodicTopScore?: number;
-}): boolean {
+export function memoryConnected(scores: EpisodicScores): boolean {
 	if (scores.episodicScore !== undefined) {
-		return scores.episodicScore >= WEAK_BELOW;
+		return !isWeak(scores.episodicScore);
 	}
 	return (
 		scores.episodicTopScore !== undefined &&
@@ -88,22 +98,12 @@ const REACH_ELIGIBLE_ENTRY_TYPES = new Set([
 	"word_cloud",
 ]);
 
-export interface ClaimStrengthSignal {
+export interface ClaimStrengthSignal extends EpisodicScores {
 	/** turnsCount >= MAX_TURNS. */
 	atCap: boolean;
 	/** primaryEmotionConfidence, 0-1. */
 	confidence: number;
 	entryType: string;
-	/**
-	 * The best calibrated score recall gave (#1077), 0 to 1. When present it,
-	 * not the raw score, says whether memory connected. Absent as above.
-	 */
-	episodicScore?: number;
-	/**
-	 * Highest episodic search score as returned by rag.search. Absent = no
-	 * search ran (cold start) or nothing retrieved — NOT zero (§3.4).
-	 */
-	episodicTopScore?: number;
 	/** A reach already went out on THIS session. */
 	gapNamedThisSession: boolean;
 	/** SafeguardResult.isEscalation — the same flag that replaces the mirror screen. */

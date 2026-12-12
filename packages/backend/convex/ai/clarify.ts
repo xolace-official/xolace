@@ -348,10 +348,7 @@ export const handleClarification = internalAction({
 					requiresFollowUp: false,
 				},
 				entryType: session.entryType ?? "open_prompt",
-				episodicRecall: episodic.matches.map(({ text, weak }) => ({
-					text,
-					weak,
-				})),
+				episodicRecall: episodic.matches,
 				existingMirror: session.mirrorText,
 				freezeOccurred: session.freezeOccurred,
 				inputDuration: session.inputDuration,

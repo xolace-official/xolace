@@ -25,7 +25,26 @@ import {
 } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
-vi.mock("../rag", () => ragFake(store));
+// Set to make the keyword lane's search throw, as a full-text outage would.
+const keywordLane = vi.hoisted(() => ({ fails: false }));
+vi.mock("../rag", () => {
+	const fake = ragFake(store);
+	return {
+		...fake,
+		rag: {
+			...fake.rag,
+			search: async (
+				ctx: unknown,
+				args: Parameters<typeof fake.rag.search>[1]
+			) => {
+				if (keywordLane.fails && args.searchType === "text") {
+					throw new Error("full-text search unavailable");
+				}
+				return await fake.rag.search(ctx, args);
+			},
+		},
+	};
+});
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 const PROFILE = "Keeps coming back to the deadline at work.";
@@ -105,6 +124,7 @@ const moments = async (user: SeededUser) => {
 let user: SeededUser;
 beforeEach(async () => {
 	store.clear();
+	keywordLane.fails = false;
 	user = await asNewUser();
 });
 
@@ -327,6 +347,47 @@ describe("hybrid recall (#1077)", () => {
 		).toHaveLength(1);
 		expect(keys).toEqual(expect.arrayContaining([helped, trigger]));
 	});
+
+	it("keeps two days of one feeling and theme that say different things", async () => {
+		const praised = await remembered(
+			user,
+			"My manager praised the launch in front of everyone",
+			[]
+		);
+		const late = await remembered(
+			user,
+			"Missed the train and walked into the standup late",
+			[]
+		);
+
+		const keys = (await recalled(user, "how the week went")).matches.map(
+			(m) => m.key
+		);
+		expect(keys).toEqual(expect.arrayContaining([praised, late]));
+	});
+
+	it("recalls and connects a rare word said once, not only a name", async () => {
+		for (let i = 0; i < 12; i++) {
+			await remembered(user, `I was there again with them, day ${i}`, []);
+		}
+		const dentist = await remembered(
+			user,
+			"Long day of meetings and emails, the quarterly report due Friday, lunch skipped, then the dentist at six.",
+			[]
+		);
+
+		const found = await recalled(user, "the dentist was there again");
+		expect(found.matches.find((m) => m.key === dentist)?.weak).toBe(false);
+	});
+
+	it("still recalls by meaning when the keyword lane fails", async () => {
+		const id = await remembered(user, "A good walk by the river today", []);
+		keywordLane.fails = true;
+
+		const found = await recalled(user, "a good walk by the river");
+		expect(found.failed).toBeUndefined();
+		expect(found.matches.map((m) => m.key)).toEqual([id]);
+	});
 });
 
 describe("the calibrated score (#1077)", () => {
@@ -336,7 +397,7 @@ describe("the calibrated score (#1077)", () => {
 		]);
 
 		const close = await recalled(user, "a good walk by the river");
-		const distant = await recalled(user, "the deadline at work");
+		const distant = await recalled(user, "my car broke down on the motorway");
 
 		expect(close.matches).toEqual([
 			expect.objectContaining({ key: id, weak: false }),

@@ -18,10 +18,11 @@ import {
 } from "./episodes";
 import {
 	calibratedScore,
+	contentTerms,
+	type EpisodeTraits,
+	isWeak,
 	keywordScores,
-	type Moment,
 	pickVaried,
-	WEAK_BELOW,
 } from "./recallRank";
 
 // =============================================================
@@ -426,7 +427,7 @@ export async function recall(
 				candidates.push(m);
 			}
 		}
-		const moments = new Map(
+		const traits = new Map(
 			(candidates.length
 				? await ctx.runQuery(internal.memory.gate.screenCandidates, {
 						keys: candidates.map((m) => m.key),
@@ -437,39 +438,33 @@ export async function recall(
 			).map((m) => [m.key, m])
 		);
 		// Keyword match is judged over everything the lanes found, screened or
-		// not. A hit only the keyword lane found was further in meaning than the
-		// vector lane's last: its similarity is at most that one's.
-		const keyword = new Map(
+		// not, so a word's rarity is its rarity among them.
+		const bm25ByKey = new Map(
 			keywordScores(
 				terms,
 				episodes.map((e) => e.text)
 			).map((score, i) => [episodes[i]?.key, score])
 		);
-		const furthest = Math.min(
-			...episodes.flatMap((e) => (e.cosine === undefined ? [] : [e.cosine])),
-			1
-		);
 		const screened = candidates.flatMap((c) => {
-			const moment = moments.get(c.key);
-			if (!moment) {
+			const episode = traits.get(c.key);
+			if (!episode) {
 				return [];
 			}
-			const signals = {
-				cosine: c.cosine ?? Math.max(furthest, 0),
-				keyword: keyword.get(c.key) ?? 0,
-			};
-			const score = calibratedScore(signals);
-			return [{ ...c, ...moment, keyword: signals.keyword, score }];
+			const bm25 = bm25ByKey.get(c.key) ?? 0;
+			// A hit only the keyword lane found has no similarity to go on: 0,
+			// as EverOS scores it, so its keyword match alone must carry it.
+			const score = calibratedScore({ cosine: c.cosine ?? 0, keyword: bm25 });
+			return [{ ...c, ...episode, bm25, score }];
 		});
 		const kept = policy.varied
-			? pickVaried(screened, policy.limit, (a, b) => a.keyword > b.keyword)
+			? pickVaried(screened, policy.limit, (a, b) => a.bm25 > b.bm25)
 			: screened.slice(0, policy.limit);
 		return {
 			matches: kept.map(({ key, text, score }) => ({
 				key,
 				score,
 				text,
-				weak: score < WEAK_BELOW,
+				weak: isWeak(score),
 			})),
 			score: kept.length ? Math.max(...kept.map((m) => m.score)) : undefined,
 			// The similarity of what actually reaches the reader, never of a
@@ -491,7 +486,7 @@ function topCosine(hits: FusedEpisode[]): number | undefined {
 }
 
 /** A recalled episode a reader may see, with what variety tells it apart by. */
-const momentValidator = v.object({
+const episodeTraitsValidator = v.object({
 	createdAt: v.optional(v.number()),
 	key: v.string(),
 	primaryEmotion: v.optional(v.string()),
@@ -504,21 +499,21 @@ const momentValidator = v.object({
  * `recitable` session of this user, or a reply where replies are in reach.
  * Checking `since` here also covers an ingest that was already running when
  * memory went off and embedded words after the rebuild. Each comes with how
- * its session felt, when, and its words and themes (`Moment`).
+ * its session felt, when, and its words and themes (`EpisodeTraits`).
  */
-async function screenMoments(
+async function screenEpisodes(
 	ctx: QueryCtx,
 	args: {
 		keys: string[];
 		profileId: Id<"emotional_profiles">;
 		replies: boolean;
 	}
-): Promise<Moment[]> {
+): Promise<EpisodeTraits[]> {
 	const setting = await memorySetting(ctx, args.profileId);
 	if (!setting.personalMemory) {
 		return [];
 	}
-	const allowed: Moment[] = [];
+	const allowed: EpisodeTraits[] = [];
 	for (const key of args.keys) {
 		if (key.startsWith(REPLY_KEY_PREFIX)) {
 			if (args.replies) {
@@ -547,27 +542,30 @@ async function screenMoments(
 			key,
 			primaryEmotion: understood?.primaryEmotion,
 			words: [
-				...(understood?.userLanguageTags ?? []),
-				...(understood?.thematicTags ?? []),
-			].map((w) => w.toLowerCase()),
+				...contentTerms(session.rawInput ?? ""),
+				...[
+					...(understood?.userLanguageTags ?? []),
+					...(understood?.thematicTags ?? []),
+				].map((w) => w.toLowerCase()),
+			],
 		});
 	}
 	return allowed;
 }
 
-/** `screenMoments` for `recall`: the recalled episodes a reader may see. */
+/** `screenEpisodes` for `recall`: the recalled episodes a reader may see. */
 export const screenCandidates = internalQuery({
 	args: {
 		keys: v.array(v.string()),
 		profileId: v.id("emotional_profiles"),
 		replies: v.boolean(),
 	},
-	handler: async (ctx, args) => await screenMoments(ctx, args),
-	returns: v.array(momentValidator),
+	handler: async (ctx, args) => await screenEpisodes(ctx, args),
+	returns: v.array(episodeTraitsValidator),
 });
 
 /**
- * The keys of `screenMoments` alone.
+ * The keys of `screenEpisodes` alone.
  *
  * @deprecated Recall screens through `screenCandidates` since #1077, which
  * also returns what variety groups by. Kept for a recall action still running
@@ -581,6 +579,6 @@ export const screenRecall = internalQuery({
 		replies: v.boolean(),
 	},
 	handler: async (ctx, args) =>
-		(await screenMoments(ctx, args)).map((m) => m.key),
+		(await screenEpisodes(ctx, args)).map((m) => m.key),
 	returns: v.array(v.string()),
 });

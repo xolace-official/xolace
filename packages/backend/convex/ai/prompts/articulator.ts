@@ -2,7 +2,7 @@
  * Build the system + user prompt for Sonnet mirror articulation.
  */
 
-import { FAINT_LINK, type RecalledMoment } from "../../memory/recallRank";
+import { FAINT_LINK, type RecalledEpisode } from "../../memory/recallRank";
 import type { IntakeSignals } from "../intakeSignals";
 import type { ClassificationResult } from "../providers/anthropic";
 import type { ClaimStrength } from "../routing";
@@ -17,7 +17,7 @@ interface ArticulatorInput {
 	// Top-K episodic matches for the current input — past composites
 	// (their words + the mirror) close to what they wrote now, a weak one
 	// flagged (#1077).
-	episodicRecall?: RecalledMoment[];
+	episodicRecall?: RecalledEpisode[];
 	// Refinement context (for clarification turns)
 	existingMirror?: string;
 	freezeOccurred?: boolean;
@@ -215,7 +215,7 @@ export function hasMetaNarration(mirrorText: string): boolean {
  */
 export function buildMemoryContext(
 	semanticProfile?: string | null,
-	episodicRecall?: RecalledMoment[],
+	episodicRecall?: RecalledEpisode[],
 	isFaint?: boolean
 ): string {
 	const parts: string[] = [];
@@ -227,7 +227,7 @@ ${semanticProfile}`);
 
 	if (episodicRecall && episodicRecall.length > 0) {
 		parts.push(`## Past Moments Like This One (their own earlier words and mirrors, retrieved because they resemble tonight's input)
-${episodicRecall.map((m, i) => momentBlock(m, i)).join("\n")}
+${episodicRecall.map((m, i) => episodeBlock(m, i)).join("\n")}
 ${
 	isFaint
 		? `You remember this person, and that may show. Recognition and understanding are separate claims and you have earned only the first. You may recognise that they are here again, or the manner in which they arrive, and nothing more. Nothing from a past moment may cross into tonight as explanation.
@@ -243,10 +243,10 @@ ${
 	return parts.length > 0 ? `\n${parts.join("\n\n")}\n` : "";
 }
 
-/** One recalled moment, numbered, and marked as a faint link when recall flagged it weak. */
-function momentBlock(moment: RecalledMoment, i: number): string {
+/** One recalled episode as the prompt's numbered moment, marked as a faint link when recall flagged it weak. */
+function episodeBlock(episode: RecalledEpisode, i: number): string {
 	const { text, weak } =
-		typeof moment === "string" ? { text: moment, weak: false } : moment;
+		typeof episode === "string" ? { text: episode, weak: false } : episode;
 	return `-- moment ${i + 1}${weak ? ` ${FAINT_LINK}` : ""} -- \n${text}`;
 }
 

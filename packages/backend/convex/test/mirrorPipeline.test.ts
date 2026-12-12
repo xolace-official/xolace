@@ -301,3 +301,45 @@ describe("generateMirror", () => {
 		});
 	});
 });
+
+describe("handleClarification (#1077)", () => {
+	it("searches memory by the words the person added, beside the vector", async () => {
+		const { user, sessionId } = await seedPipeline();
+		const priorSession = await seedSession(user.root, user.profileId, {
+			mirrorText: "Last week's version of this.",
+			state: "completed",
+		});
+		await seedMetadata(user.root, priorSession, user.profileId);
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, { sessionCount: 1 })
+		);
+		past.entries[0].key = priorSession;
+		await run(user, sessionId);
+		searched.length = 0;
+		// The turn row the client writes when the person says more.
+		await user.root.run((ctx) =>
+			ctx.db.insert("session_turns", {
+				createdAt: Date.now(),
+				modelVersion: "pending",
+				revisedMirrorText: "",
+				sessionId,
+				turnNumber: 1,
+				userFeedback: "say_more",
+			})
+		);
+
+		await user.root.action(internal.ai.clarify.handleClarification, {
+			additionalRawText: "and Tobi never called back",
+			sessionId,
+			turnNumber: 1,
+		});
+
+		const keyword = searched.find((s) => s.searchType === "text");
+		expect(keyword?.query).toContain("tobi");
+		expect(keyword?.query).toContain("shipping");
+		expect(await readMetadata(user, sessionId)).toMatchObject({
+			episodicMatchKeys: [priorSession],
+			episodicScore: expect.any(Number),
+		});
+	});
+});

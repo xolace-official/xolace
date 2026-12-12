@@ -178,11 +178,7 @@ const readers: Record<Reader, Read> = {
 			"mirror",
 			q.id
 		);
-		return buildMemoryContext(
-			memory.profile,
-			matches.map(({ text, weak }) => ({ text, weak })),
-			false
-		).trim();
+		return buildMemoryContext(memory.profile, matches, false).trim();
 	},
 	talk: async (ctx, profileId, q, now) => {
 		const preload = await ctx.runQuery(internal.memoryEval.run.talkPreloadFor, {

@@ -23,7 +23,7 @@ export type EpisodicMatch = {
 	 * on matches it read before #1077.
 	 */
 	score?: number;
-	/** Below `WEAK_BELOW`: a distant match, flagged for the reader, not dropped. */
+	/** Weak (`isWeak`): a distant match, flagged for the reader, not dropped. */
 	weak?: boolean;
 };
 
@@ -104,9 +104,9 @@ export async function searchEpisodes(
 		limit: args.limit,
 		namespace: args.namespace,
 	};
-	const raw =
+	const keywordSource =
 		args.text ?? (typeof args.query === "string" ? args.query : undefined);
-	const terms = raw ? keywordTerms(raw) : [];
+	const terms = keywordSource ? keywordTerms(keywordSource) : [];
 	const [byMeaning, byKeyword] = await Promise.all([
 		rag.search(ctx, { ...scope, query: args.query }),
 		terms.length
@@ -124,22 +124,22 @@ export async function searchEpisodes(
 	]);
 	// Scores live on the sibling `results` array, joined by entryId.
 	const scores = new Map(byMeaning.results.map((r) => [r.entryId, r.score]));
-	const found = new Map<string, FusedEpisode>();
-	const meaningKeys = keyed(byMeaning.entries);
+	const hits = new Map<string, FusedEpisode>();
+	const meaningKeys = uniqueKeys(byMeaning.entries);
 	for (const e of byMeaning.entries) {
-		if (e.key !== undefined && !found.has(e.key)) {
-			found.set(e.key, {
+		if (e.key !== undefined && !hits.has(e.key)) {
+			hits.set(e.key, {
 				cosine: scores.get(e.entryId) ?? 0,
 				key: e.key,
 				text: e.text,
 			});
 		}
 	}
-	const keywordKeys = keyed(byKeyword?.entries ?? []);
+	const keywordKeys = uniqueKeys(byKeyword?.entries ?? []);
 	for (const [rank, key] of keywordKeys.entries()) {
 		const entry = byKeyword?.entries.find((e) => e.key === key);
-		const hit = found.get(key) ?? { key, text: entry?.text ?? "" };
-		found.set(key, { ...hit, keywordRank: rank });
+		const hit = hits.get(key) ?? { key, text: entry?.text ?? "" };
+		hits.set(key, { ...hit, keywordRank: rank });
 	}
 	return {
 		// What embedding a text query cost (a vector query: nothing).
@@ -148,7 +148,7 @@ export async function searchEpisodes(
 			k: RRF_K,
 			weights: [1, 1],
 		}).flatMap((key) => {
-			const hit = found.get(key);
+			const hit = hits.get(key);
 			return hit ? [hit] : [];
 		}),
 		terms,
@@ -159,6 +159,6 @@ export async function searchEpisodes(
 const RRF_K = 60;
 
 /** The keys of search entries in order, each once. */
-const keyed = (entries: { key?: string }[]) => [
+const uniqueKeys = (entries: { key?: string }[]) => [
 	...new Set(entries.flatMap((e) => (e.key === undefined ? [] : [e.key]))),
 ];

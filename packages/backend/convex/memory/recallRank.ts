@@ -29,12 +29,12 @@ const STOP_WORDS = new Set(
 );
 
 /** A full-text query of more terms than this is cut (Convex search's limit). */
-export const MAX_KEYWORD_TERMS = 16;
+const MAX_KEYWORD_TERMS = 16;
 /** Shorter tokens are mostly noise ("ok", "uh"); "mum" and "dad" stay. */
 const MIN_TERM_LENGTH = 3;
 
 /** Lower-cased word tokens of a text, apostrophes kept ("didn't"). */
-export const tokensOf = (text: string): string[] =>
+const tokensOf = (text: string): string[] =>
 	text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 
 /**
@@ -48,21 +48,31 @@ export function keywordTerms(text: string): string[] {
 	for (const m of text.matchAll(/(?<![.!?]\s|^)\b\p{Lu}[\p{L}']+/gu)) {
 		named.add(m[0].toLowerCase());
 	}
-	const terms = [
+	const terms = contentTerms(text);
+	if (terms.length <= MAX_KEYWORD_TERMS) {
+		return terms;
+	}
+	// Names first, then the longer words.
+	const kept = new Set(
+		[...terms]
+			.sort(
+				(a, b) =>
+					Number(named.has(b)) - Number(named.has(a)) || b.length - a.length
+			)
+			.slice(0, MAX_KEYWORD_TERMS)
+	);
+	return terms.filter((t) => kept.has(t));
+}
+
+/** The words of a text that say what it is about, each once: no filler. */
+export function contentTerms(text: string): string[] {
+	return [
 		...new Set(
 			tokensOf(text).filter(
 				(t) => t.length >= MIN_TERM_LENGTH && !STOP_WORDS.has(t)
 			)
 		),
 	];
-	if (terms.length <= MAX_KEYWORD_TERMS) {
-		return terms;
-	}
-	const rank = (t: string) => (named.has(t) ? 1000 : 0) + t.length;
-	const kept = new Set(
-		[...terms].sort((a, b) => rank(b) - rank(a)).slice(0, MAX_KEYWORD_TERMS)
-	);
-	return terms.filter((t) => kept.has(t));
 }
 
 // --- The calibrated score ---
@@ -103,8 +113,9 @@ export function keywordScores(terms: string[], texts: string[]): number[] {
 /**
  * PROVISIONAL, to be refitted at the final memory eval run (#1073): the
  * logistic model that turns a recalled episode's similarity (`cosine`, as the
- * vector lane gave it) and keyword match (`keywordScores`) into a 0 to 1
- * score, as EverOS calibrates its fused list (docs/research/memory/everos.md).
+ * vector lane gave it; 0 for one only the keyword lane found, as EverOS
+ * scores it) and keyword match (`keywordScores`) into a 0 to 1 score, as
+ * EverOS calibrates its fused list (docs/research/memory/everos.md).
  *
  * Not fitted. The saved eval recording holds answers and verdicts but no
  * per-episode similarity or keyword score to fit on, and no eval may run to
@@ -112,34 +123,34 @@ export function keywordScores(terms: string[], texts: string[]): number[] {
  * - with no keyword match, 0.5 falls at a cosine of 0.35, where the old raw
  *   floor (EPISODIC_CONNECT_FLOOR) counted memory as connected, so meaning
  *   alone connects where it did before;
- * - a name or rare word the person just said, held by that episode alone
- *   (BM25 of about 2 in a pool of ten), connects it from a cosine of about
- *   0.15.
+ * - a name or rare word the person just said, held by one long episode of a
+ *   dozen (BM25 of about 1.3), connects it on its own, with no similarity.
+ *   A common word (BM25 of about 0.1) barely moves the score.
  */
-export const PROVISIONAL_RECALL_CALIBRATION = {
+const PROVISIONAL_RECALL_CALIBRATION = {
 	cosine: 12,
 	intercept: -4.2,
-	keyword: 1.2,
+	keyword: 3.5,
 } as const;
 
 /** Below this calibrated score a match is weak: it still reaches the reader, flagged. */
-export const WEAK_BELOW = 0.5;
+const WEAK_BELOW = 0.5;
+
+/** Whether a calibrated score is weak: a distant match, flagged, not dropped. */
+export const isWeak = (score: number): boolean => score < WEAK_BELOW;
 
 /** How a weak match is marked where a model reads it, so it is taken as one. */
 export const FAINT_LINK = "(a faint link: it may not connect)";
 
-/** A recalled moment as a model reads it: plain text, or text and its weak flag. */
-export type RecalledMoment = string | { text: string; weak?: boolean };
+/** A recalled episode as a model reads it: plain text, or text and its weak flag. */
+export type RecalledEpisode = string | { text: string; weak?: boolean };
 
 /** A recalled episode's calibrated 0 to 1 score. */
-export function calibratedScore(
-	signals: { cosine: number; keyword: number },
-	model: {
-		cosine: number;
-		intercept: number;
-		keyword: number;
-	} = PROVISIONAL_RECALL_CALIBRATION
-): number {
+export function calibratedScore(signals: {
+	cosine: number;
+	keyword: number;
+}): number {
+	const model = PROVISIONAL_RECALL_CALIBRATION;
 	const z =
 		model.intercept +
 		model.cosine * signals.cosine +
@@ -149,20 +160,24 @@ export function calibratedScore(
 
 // --- Variety ---
 
-/** What recall knows of an episode's moment, to tell near-duplicates apart. */
-export type Moment = {
+/** What recall knows of an episode, to tell near-duplicates apart. */
+export type EpisodeTraits = {
 	key: string;
 	/** Absent for a daily-quote reply: no mirror ran on it. */
 	primaryEmotion?: string;
 	createdAt?: number;
-	/** The person's own words and the session's themes, lower-cased. */
+	/**
+	 * What the person wrote (`contentTerms` of it) and the Understanding's
+	 * tags and themes, lower-cased. Their own words lead: two days of one
+	 * feeling and theme are versions of one only when they read alike.
+	 */
 	words: string[];
 };
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** Shared words and themes that make two same-feeling moments of one week one. */
+/** Shared words and themes that make two same-feeling episodes of one week one. */
 const SAME_WEEK_OVERLAP = 0.3;
-/** Shared words and themes that make two same-feeling moments one at any time. */
+/** Shared words and themes that make two same-feeling episodes one at any time. */
 const ANY_TIME_OVERLAP = 0.6;
 
 /** Jaccard overlap of two word lists; none in either is no overlap. */
@@ -175,12 +190,12 @@ function overlap(a: string[], b: string[]): number {
 }
 
 /**
- * Whether two episodes are versions of one moment, approximated by how they
+ * Whether two episodes are versions of one day, approximated by how they
  * felt, when, and what they were about: the same primary emotion, and either
  * the same week with some of the same words and themes, or most of them at
  * any time. A reply, which has no feeling of its own, is never one.
  */
-export function nearDuplicates(a: Moment, b: Moment): boolean {
+function nearDuplicates(a: EpisodeTraits, b: EpisodeTraits): boolean {
 	if (
 		a.primaryEmotion === undefined ||
 		a.primaryEmotion !== b.primaryEmotion ||
@@ -198,35 +213,37 @@ export function nearDuplicates(a: Moment, b: Moment): boolean {
 }
 
 /**
- * At most `limit` moments from `ranked` (best first), at most one per group of
+ * At most `limit` episodes from `ranked` (best first), at most one per group of
  * near-duplicates. A group keeps the place of its best-ranked member; the
  * member it shows is the one `preferred` over the others, so the version of a
  * day that holds what the person just said stands for that day.
  */
-export function pickVaried<T extends Moment>(
+export function pickVaried<T extends EpisodeTraits>(
 	ranked: T[],
 	limit: number,
-	preferred: (a: T, b: T) => boolean = () => false
+	preferred: (a: T, b: T) => boolean
 ): T[] {
 	const kept: T[] = [];
-	for (const moment of ranked) {
-		const same = kept.flatMap((k, i) => (nearDuplicates(k, moment) ? [i] : []));
+	for (const episode of ranked) {
+		const same = kept.flatMap((k, i) =>
+			nearDuplicates(k, episode) ? [i] : []
+		);
 		if (same.length === 0) {
 			if (kept.length < limit) {
-				kept.push(moment);
+				kept.push(episode);
 			}
 			continue;
 		}
 		const [i] = same;
 		const current = i === undefined ? undefined : kept[i];
-		// One group only: a moment bridging two kept ones would merge them.
+		// One group only: an episode bridging two kept ones would merge them.
 		if (
 			same.length === 1 &&
 			i !== undefined &&
 			current &&
-			preferred(moment, current)
+			preferred(episode, current)
 		) {
-			kept[i] = moment;
+			kept[i] = episode;
 		}
 	}
 	return kept;
