@@ -129,8 +129,8 @@ Rules that keep tests honest:
   its actions (`remember-confirm`, `remember-decline`, `remember-correct`,
   `remember-forget`), the correction (`remember-correct-field`, `remember-correct-save`,
   `remember-correct-cancel`), Forgotten (`remember-forgotten`, `remember-undo`), the
-  dev seed (`dev-seed-memory`), the do-not-record list (`remember-never`,
-  `remember-never-<n>`, `remember-never-clear-<n>`) and Forget a topic (its entry
+  dev seed (`dev-seed-memory`), the do-not-record list (`remember-do-not-record`,
+  `remember-do-not-record-<n>`, `remember-do-not-record-clear-<n>`) and Forget a topic (its entry
   `remember-forget-topic`, the screen `topic-screen`, `topic-field`, `topic-preview`,
   `topic-loading`, `topic-preview-list`, each item `topic-item-<n>`, `topic-confirm`).
 - **The runner sees more than the recorder.** The recorder reads the accessibility
