@@ -105,6 +105,39 @@ describe("other people", () => {
 		expect(admitItems([person], source, [])).toEqual([]);
 	});
 
+	it("keeps a person whose quote gives a relation and first name", () => {
+		const quote = "Auntie Ama visits me on Sundays";
+		const person = item({
+			quote,
+			text: "Their auntie is Ama.",
+			type: "person",
+		});
+		expect(admitItems([person], { ...VENT, text: quote }, [])).toEqual([
+			person,
+		]);
+	});
+
+	it("drops a person whose quote puts a surname after a relation", () => {
+		const quote = "Auntie Ama Mensah visits me on Sundays";
+		const person = item({
+			quote,
+			text: "Their auntie is Ama.",
+			type: "person",
+		});
+		expect(admitItems([person], { ...VENT, text: quote }, [])).toEqual([]);
+	});
+
+	it("drops a fact whose surname follows a relation at its start", () => {
+		const text = "Auntie Ama Mensah visits on Sundays.";
+		const fact = item({
+			origin: "inferred",
+			quote: undefined,
+			text,
+			type: "fact",
+		});
+		expect(admitItems([fact], VENT, [])).toEqual([]);
+	});
+
 	it("keeps a fact about a place with a two-word name", () => {
 		const source = { ...VENT, text: "I moved to New York last spring" };
 		const fact = item({

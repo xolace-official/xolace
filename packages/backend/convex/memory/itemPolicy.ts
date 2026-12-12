@@ -207,8 +207,13 @@ const RELATIONS = new Set(
 	stepdad stepmom stepmum teacher therapist tutor uncle wife`.split(/\s+/)
 );
 
-/** Two capitalised words in a row: someone named by more than a first name. */
-const TWO_NAMES = /(\p{Lu}[\p{Ll}'’-]+)\s+\p{Lu}[\p{Ll}'’-]+/gu;
+/**
+ * Two capitalised words in a row: someone named by more than a first name.
+ * It matches only the first word and looks ahead for the second, so the
+ * pairs overlap: "Auntie Ama Mensah" is checked as "Auntie Ama" and as
+ * "Ama Mensah", and a relation never hides the surname after it.
+ */
+const TWO_NAMES = /(\p{Lu}[\p{Ll}'’-]+)(?=\s+\p{Lu}[\p{Ll}'’-]+)/gu;
 
 /**
  * Whether the item names someone in full. A person item may hold no two
