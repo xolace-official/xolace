@@ -24,12 +24,13 @@ import { type Infer, v } from "convex/values";
  *   same calls, so their cost is here too; insights are Plus-only, so the
  *   free tier's row is the memory profile alone.
  * - `memory_items`: memory item extraction (#1078), its model call and the
- *   embedding of each item it keeps.
- * - `memory_corrections`: reading a user's words for corrections of their
- *   memory items (#1082), one quick call per vent or Talk line that has items
- *   to correct. Tiered: every such vent and line for Xolace Plus; for a free
- *   user only those that sound like a correction (`CORRECTION_CUES`), so most
- *   free vents and lines make no call. Embedding a corrected item is
+ *   embedding of each item it keeps. A Talk's corrections (#1082) ride on that
+ *   same call once the talk ends, so they cost nothing more.
+ * - `memory_corrections`: reading a vent for corrections of the user's memory
+ *   items (#1082), one quick call beside its classifier when there are items
+ *   to correct. Tiered: every such vent for Xolace Plus; for a free user only
+ *   those that sound like a correction (`CORRECTION_CUES`), so most free vents
+ *   make no call. A Talk makes none. Embedding a corrected item is
  *   `memory_items`.
  * Later memory tickets add theirs (backfill) here.
  */
