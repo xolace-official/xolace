@@ -5,6 +5,7 @@ import type { ExerciseSimilarity } from "../exercises/match";
 import { slotKeysToFill } from "../exercises/slots";
 import { AI_MIRROR_LIMITS_PLUS, rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
+import { keepCorrections, proposeCorrections } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
@@ -146,6 +147,23 @@ export const generateMirror = internalAction({
 				textures: session.textures,
 			});
 
+			// Read what they wrote for corrections of what Xolace keeps (#1082),
+			// beside the classifier: kept once the safety level is known, below.
+			// Never rejects; nothing kept to correct is no call at all. A talk's
+			// corrections are kept by extraction, from the whole talk (memory/items.ts).
+			const words = ownWords({
+				entryType: session.entryType,
+				rawInput: args.rawText,
+			});
+			const correctionRead =
+				session.entryType === "talk"
+					? Promise.resolve(null)
+					: proposeCorrections(ctx, {
+							profileId: context.memory.profileId,
+							reader: "mirror",
+							words,
+						});
+
 			const classifierPrompt = buildClassifierPrompt(
 				entry,
 				patternSummary,
@@ -226,6 +244,16 @@ export const generateMirror = internalAction({
 				return null;
 			}
 
+			// What they corrected (#1082), kept now the level is known: nothing
+			// from a crisis, the mirror takes the rest in with one quiet line.
+			const corrections = await keepCorrections(ctx, await correctionRead, {
+				entryType: session.entryType,
+				profileId: context.memory.profileId,
+				safeguardLevel: safeguard.level,
+				sessionId: args.sessionId,
+				words,
+			});
+
 			// Decide the outcome (pure — all routing rules in one place).
 			// Claim strength stays deterministic rule-code: the hot path
 			// never gets agentic.
@@ -259,6 +287,7 @@ export const generateMirror = internalAction({
 				const articulatorPrompt = buildArticulatorPrompt({
 					claimStrength: plan.claimStrength,
 					classification,
+					corrections,
 					entryType: session.entryType ?? "open_prompt",
 					episodicRecall: episodicMatches,
 					freezeOccurred: context.session.freezeOccurred as boolean | undefined,

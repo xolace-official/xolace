@@ -28,6 +28,10 @@ const RULES = `How you speak about their past:
 - Never expose the machinery: no emotion or life-area labels, no scores or ratings, no safety verdicts, never "your profile says" or "my notes say".
 - The feeling word on each moment below is a label, not their words: never say it back ("you were feeling joy"). Speak from their words instead.`;
 
+// Correcting memory by talking (#1082): the companion takes a correction in
+// as it is said; extraction keeps it from the whole talk once it ends.
+const CORRECTIONS = `When they correct something you know of them ("it was my brother, not my dad"), facts only and never a feeling or a mood: take it in with one quiet line, the way a friend would, and use the corrected fact from then on. No thanks, no apology, no fuss, and never mention memory or notes.`;
+
 const MEMORY_OFF = `${RULES}
 
 Their memory is off: you know nothing of them beyond this talk. Asked what you remember, say so plainly, and that turning memory on is their choice.`;
@@ -97,6 +101,7 @@ export function renderMemory(
 	}
 	const parts = [
 		RULES,
+		CORRECTIONS,
 		"What you know of them, from their past reflections and talks:",
 	];
 	if (input.profile) {

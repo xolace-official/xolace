@@ -117,6 +117,15 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   tool last used (`usedAt`) since the session it asks about and moves that tool's
   weight. Tool lane entries are unscaled; `recall(..., { tools: true })` ranks tools
   by fit times their live weight.
+- Corrections (`memory/corrections.ts`, #1082): a vent is read beside its classifier with
+  one `memory_corrections` call, only when the user has correctable items, and for a free
+  user only when the words sound like a correction (`CORRECTION_CUES`; tier read by
+  `hasPremium` in `correctionInput`). A Talk makes no correction call: its preload tells
+  the companion to take one in with a quiet line, and extraction keeps it when the talk
+  ends (`corrects` in `ai/prompts/memoryItems.ts`, applied by `saveItems`). What may be
+  corrected is `memory/correctionPolicy.ts` (never a feeling). A correction is a new
+  version of the item; purging the session that holds a chain's newest version gives the
+  version before it back.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from
