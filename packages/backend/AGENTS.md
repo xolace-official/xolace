@@ -233,7 +233,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   (`backfill` on the queue row). One run at a
   time. It reads only what the live path would and has not
   (`awaitsExtraction`), and every call records as the `backfill` cost feature.
-  Admins do the same from `admin/memoryBackfill.ts`, audited. Once a user has a
+  Admins do the same from `admin/memoryBackfill.ts`, audited, on the admin app's
+  Memory backfill screen (`/memory/backfill`). Once a user has a
   memory profile, the Reflection Agent writes them no semantic profile version
   (no light pass, no consolidation write; calibration and Plus insights and
   emotional signatures go on), and a mirror records `memoryProfileVersion` in place of
