@@ -108,6 +108,22 @@ export const itemKey = (id: Id<"memory_items">) => `${ITEM_KEY_PREFIX}${id}`;
 const teaches = (session: Doc<"sessions">) =>
 	session.safeguardLevel !== "crisis" && session.kept !== false;
 
+/**
+ * Whether a session read before a model call may still teach this user's
+ * memory when its reply lands: still there, still theirs, still kept. A wipe
+ * or a deletion in between leaves its words nothing to be saved as.
+ */
+async function stillTeaches(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">
+): Promise<boolean> {
+	const session = await ctx.db.get("sessions", sessionId);
+	return Boolean(
+		session && session.emotionalProfileId === profileId && teaches(session)
+	);
+}
+
 // ---------------------------------------------------------------
 // The queue and the Batch Worker
 // ---------------------------------------------------------------
@@ -400,6 +416,8 @@ export const extractForUser = internalAction({
 		sessionIds: v.array(v.id("sessions")),
 	},
 	handler: async (ctx, { profileId, sessionIds }) => {
+		// Read before the words: a wipe after this leaves the reply nothing.
+		const readAt = Date.now();
 		const input = await ctx.runQuery(internal.memory.items.extractionInput, {
 			profileId,
 			sessionIds,
@@ -429,6 +447,7 @@ export const extractForUser = internalAction({
 			items: proposed.items,
 			marks,
 			profileId,
+			readAt,
 		});
 		for (const item of saved) {
 			await embedItem(ctx, profileId, input.generation, item);
@@ -601,19 +620,37 @@ export const saveItems = internalMutation({
 			})
 		),
 		profileId: v.id("emotional_profiles"),
+		/** When the words were read (absent from a run scheduled before it). */
+		readAt: v.optional(v.number()),
 	},
 	handler: async (
 		ctx,
-		{ corrections, generation, items, marks, profileId }
+		{ corrections, generation, items, marks, profileId, readAt }
 	) => {
-		if (!(await memoryUnchanged(ctx, profileId, generation))) {
+		if (
+			!(await memoryUnchanged(ctx, profileId, generation)) ||
+			(await beingErased(ctx, profileId, readAt))
+		) {
 			return [];
 		}
 		const now = Date.now();
 		// A session another run marked read since this one read it: that run
-		// kept these words already, so this one keeps nothing of it.
+		// kept these words already, so this one keeps nothing of it. One gone
+		// since (deleted, no longer kept) keeps nothing either, not even a mark.
 		const stale = new Set<Id<"sessions">>();
+		for (const sessionId of new Set([
+			...marks.map((m) => m.sessionId),
+			...items.map((i) => i.sessionId),
+			...(corrections ?? []).map((c) => c.sessionId),
+		])) {
+			if (!(await stillTeaches(ctx, profileId, sessionId))) {
+				stale.add(sessionId);
+			}
+		}
 		for (const mark of marks) {
+			if (stale.has(mark.sessionId)) {
+				continue;
+			}
 			const done = await extractionOf(ctx, mark.sessionId);
 			if (done?.extractedAt !== mark.markedAt) {
 				stale.add(mark.sessionId);
@@ -945,10 +982,19 @@ export const applyCorrections = internalMutation({
 		),
 		generation: v.number(),
 		profileId: v.id("emotional_profiles"),
+		/** When the words were read (absent from a call made before it). */
+		readAt: v.optional(v.number()),
 		sessionId: v.id("sessions"),
 	},
-	handler: async (ctx, { corrections, generation, profileId, sessionId }) => {
-		if (!(await memoryUnchanged(ctx, profileId, generation))) {
+	handler: async (
+		ctx,
+		{ corrections, generation, profileId, readAt, sessionId }
+	) => {
+		if (
+			!(await memoryUnchanged(ctx, profileId, generation)) ||
+			(await beingErased(ctx, profileId, readAt)) ||
+			!(await stillTeaches(ctx, profileId, sessionId))
+		) {
 			return [];
 		}
 		const { changed, toEmbed } = await correctItems(
@@ -1210,14 +1256,23 @@ async function restoreNewest(
 
 /**
  * Whether a data wipe or account deletion is taking this user's memory: a
- * purge then gives nothing back, since all of it goes, page by page.
+ * purge then gives nothing back, since all of it goes, page by page. With
+ * `since`, also a wipe started after that time, even one already finished:
+ * what was read before it is gone (the cost ledger's signals).
  */
 async function beingErased(
 	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	since?: number
 ): Promise<boolean> {
 	const profile = await ctx.db.get("emotional_profiles", profileId);
-	if (!profile || profile.dataWipeInProgress === true) {
+	if (
+		!profile ||
+		profile.dataWipeInProgress === true ||
+		(since !== undefined &&
+			profile.erasedAt !== undefined &&
+			profile.erasedAt >= since)
+	) {
 		return true;
 	}
 	const user = await ctx.db
