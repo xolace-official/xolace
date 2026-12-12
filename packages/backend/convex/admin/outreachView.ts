@@ -36,6 +36,7 @@ import {
 } from "../outreach/validators";
 import { localDayKey } from "../streaks/activityLog";
 import { profileTimezone } from "../streaks/state";
+import { userByClerkId } from "./userLookup";
 
 /**
  * The admin's read-only look at one user's channels and outreach (#775).
@@ -145,20 +146,6 @@ function adminReason(
 		default:
 			return reason;
 	}
-}
-
-/** The user's row, from the admin's own issuer: one Clerk instance. */
-export async function userByClerkId(
-	ctx: MutationCtx,
-	issuer: string,
-	clerkUserId: string
-): Promise<Doc<"users"> | null> {
-	return await ctx.db
-		.query("users")
-		.withIndex("by_token", (q) =>
-			q.eq("tokenIdentifier", `${issuer}|${clerkUserId}`)
-		)
-		.unique();
 }
 
 /**

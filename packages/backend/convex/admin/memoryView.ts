@@ -12,12 +12,12 @@ import {
 	memoryItemTypeValidator,
 } from "../memory/itemValidators";
 import { profileSectionValidator } from "../memory/profileValidators";
-import { userByClerkId } from "./outreachView";
+import { userByClerkId } from "./userLookup";
 
 /**
  * The admin's read-only look at one user's memory (#1085), to debug a bad
  * recall report without querying tables. A mutation only so every look
- * writes its audit row; it never changes their memory. Read through the
+ * writes its audit row; it never changes their memory. Reads through the
  * memory gate's admin reader (`adminMemory`): older versions and declined
  * items show, marked as no reader holding them, but nothing forgotten (its
  * undo window included), nothing from a crisis session and nothing with
@@ -49,9 +49,18 @@ const itemValidator = v.object({
 });
 type ItemEntry = Infer<typeof itemValidator>;
 
+const sessionValidator = v.object({
+	createdAt: v.number(),
+	entryType: entryTypeValidator,
+	id: v.id("sessions"),
+});
+type SessionEntry = Infer<typeof sessionValidator>;
+
 const memoryViewValidator = v.object({
 	/** Each item's version chain, newest version first; newest chains first. */
 	chains: v.array(v.object({ versions: v.array(itemValidator) })),
+	/** More items were kept than the view reads: the oldest versions are left out. */
+	itemsCapped: v.boolean(),
 	personalMemory: v.boolean(),
 	profile: v.union(
 		v.null(),
@@ -63,7 +72,10 @@ const memoryViewValidator = v.object({
 					/** The memory items the line cites. */
 					evidence: v.array(v.id("memory_items")),
 					section: profileSectionValidator,
-					/** Whether readers see it: every cited item in reach and citable. */
+					/**
+					 * Every cited item is in reach and citable, so readers may see
+					 * it; the memory profile's token cap can still trim it.
+					 */
 					shown: v.boolean(),
 					summary: v.optional(v.boolean()),
 					text: v.string(),
@@ -74,18 +86,14 @@ const memoryViewValidator = v.object({
 			writerVersion: v.string(),
 		})
 	),
-	/** The sessions items and insights rest on: ids, dates and kinds only. */
-	sessions: v.array(
-		v.object({
-			createdAt: v.number(),
-			entryType: entryTypeValidator,
-			id: v.id("sessions"),
-		})
-	),
-	/** Signature insights (Xolace Plus readers only) with the sessions they cite. */
+	/** The sessions items and emotional signatures rest on: ids, dates and kinds only. */
+	sessions: v.array(sessionValidator),
+	/** Emotional signatures with the sessions they cite. */
 	signatures: v.array(
 		v.object({
 			sessionIds: v.array(v.id("sessions")),
+			/** Readers see it: Xolace Plus, and among the newest they read. */
+			shown: v.boolean(),
 			text: v.string(),
 			writtenAt: v.number(),
 		})
@@ -131,8 +139,8 @@ function chainsOf(items: AdminItem[]): { versions: ItemEntry[] }[] {
 async function sessionsBehind(
 	ctx: MutationCtx,
 	ids: Id<"sessions">[]
-): Promise<Infer<typeof memoryViewValidator>["sessions"]> {
-	const sessions: Infer<typeof memoryViewValidator>["sessions"] = [];
+): Promise<SessionEntry[]> {
+	const sessions: SessionEntry[] = [];
 	for (const id of new Set(ids)) {
 		const session: Doc<"sessions"> | null = await ctx.db.get("sessions", id);
 		if (session) {
@@ -173,6 +181,7 @@ export const viewUserMemory = adminMutation({
 		const row = memory.profile?.row;
 		return {
 			chains: chainsOf(memory.items),
+			itemsCapped: memory.itemsCapped,
 			personalMemory: access.personalMemory,
 			profile: row
 				? {
@@ -196,12 +205,13 @@ export const viewUserMemory = adminMutation({
 				...memory.items.flatMap(({ item }) =>
 					item.sessionId ? [item.sessionId] : []
 				),
-				...memory.signatures.flatMap((s) => s.citedSessionIds),
+				...memory.signatures.flatMap((s) => s.signature.citedSessionIds),
 			]),
-			signatures: memory.signatures.map((s) => ({
-				sessionIds: s.citedSessionIds,
-				text: s.text,
-				writtenAt: s.writtenAt,
+			signatures: memory.signatures.map(({ shown, signature }) => ({
+				sessionIds: signature.citedSessionIds,
+				shown,
+				text: signature.text,
+				writtenAt: signature.writtenAt,
 			})),
 		};
 	},

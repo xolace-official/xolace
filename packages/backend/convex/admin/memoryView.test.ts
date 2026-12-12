@@ -31,7 +31,9 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-vi.mock("../revenuecat", () => revenuecatMock(false));
+/** Whether they have Xolace Plus. */
+const plus = vi.hoisted(() => ({ on: false }));
+vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
 /** The forget workflow never runs here: forgotten items wait in their window. */
 vi.mock("@convex-dev/workflow", async (orig) => {
@@ -52,6 +54,7 @@ beforeEach(async () => {
 	vi.useFakeTimers();
 	vi.setSystemTime(Date.UTC(2026, 11, 12, 12));
 	store.clear();
+	plus.on = false;
 	user = await asNewUser();
 });
 
@@ -314,30 +317,80 @@ describe("viewUserMemory: what it shows", () => {
 		]);
 	});
 
-	it("shows signature insights with the sessions they cite", async () => {
+	it("shows emotional signatures with the sessions they cite, and whether readers see them", async () => {
 		const [a, b] = [await session(), await session()];
-		await user.root.run((ctx) =>
-			ctx.db.insert("signature_insights", {
-				citedSessionIds: [a, b],
-				emotionalProfileId: user.profileId,
-				runAt: Date.now(),
-				text: "Relief tends to follow a walk.",
-				writtenAt: Date.now(),
-			})
-		);
+		const signature = (text: string, runAt: number) =>
+			user.root.run((ctx) =>
+				ctx.db.insert("signature_insights", {
+					citedSessionIds: [a, b],
+					emotionalProfileId: user.profileId,
+					runAt,
+					text,
+					writtenAt: Date.now(),
+				})
+			);
+		await signature("Relief tends to follow a walk.", Date.now());
+		// Past the newest six readers read: kept, but never shown.
+		for (let i = 1; i <= 6; i++) {
+			await signature(`Older ${i}.`, Date.now() - i);
+		}
 
-		const result = await view();
-
-		expect(result?.signatures).toEqual([
-			{
-				sessionIds: [a, b],
-				text: "Relief tends to follow a walk.",
-				writtenAt: Date.now(),
-			},
-		]);
-		expect(result?.sessions.map((s) => s.id)).toEqual(
+		const free = await view();
+		expect(free?.signatures[0]).toEqual({
+			sessionIds: [a, b],
+			shown: false,
+			text: "Relief tends to follow a walk.",
+			writtenAt: Date.now(),
+		});
+		expect(free?.sessions.map((s) => s.id)).toEqual(
 			expect.arrayContaining([a, b])
 		);
+
+		plus.on = true;
+		const shown = (await view())?.signatures.map((s) => [s.text, s.shown]);
+		expect(shown?.[0]).toEqual(["Relief tends to follow a walk.", true]);
+		expect(shown?.at(-1)).toEqual(["Older 6.", false]);
+	});
+
+	it("shows an expired item, held by no reader", async () => {
+		const expired = await item("An interview on Thursday.", {
+			expiresAt: Date.now() - 1,
+		});
+
+		const shown = (await view())?.chains[0]?.versions[0];
+
+		expect(shown).toMatchObject({
+			expiresAt: Date.now() - 1,
+			id: expired,
+			inReach: false,
+		});
+	});
+
+	it("says when it read fewer items than memory keeps", async () => {
+		const sessionId = await session();
+		await user.root.run(async (ctx) => {
+			for (let i = 0; i < 500; i++) {
+				await ctx.db.insert("memory_items", {
+					createdAt: Date.now(),
+					emotionalProfileId: user.profileId,
+					importance: 0.5,
+					lastSeenAt: Date.now(),
+					latest: true,
+					origin: "stated",
+					sessionId,
+					sightings: 1,
+					source: { kind: "session" },
+					status: "suggested",
+					text: `Item ${i}.`,
+					type: "fact",
+					version: 1,
+				});
+			}
+		});
+
+		const capped = await view();
+		expect(capped?.itemsCapped).toBe(true);
+		expect(shownIds(capped)).toHaveLength(500);
 	});
 });
 
@@ -408,6 +461,7 @@ describe("viewUserMemory: what it never shows", () => {
 
 		expect(result).toEqual({
 			chains: [],
+			itemsCapped: false,
 			personalMemory: false,
 			profile: null,
 			sessions: [],

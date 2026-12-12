@@ -72,7 +72,9 @@ import {
 //   holds, with `isCrisisSession` and the same setting;
 // - purge the closure: `memory/purge.ts`;
 // - correct, confirm and forget: later tickets (memory items, the
-//   do-not-record list), behind `MemoryAccess`.
+//   do-not-record list), behind `MemoryAccess`;
+// - the admin memory view: `adminMemory`, the admin reader alone (#1085),
+//   the one named exception to what a reader holds.
 // Nothing outside `memory/` searches a personal namespace or reads the memory
 // profile: `memory/boundary.test.ts` holds that line.
 // =============================================================
@@ -1307,23 +1309,34 @@ const ADMIN_ITEMS = 500;
 /** A memory item as the admin reader sees it. */
 export type AdminItem = { item: Doc<"memory_items">; inReach: boolean };
 
+/** A memory profile line whose evidence memory still keeps. */
+type AdminLine = {
+	line: Doc<"memory_profiles">["lines"][number];
+	/**
+	 * Every item it cites is in reach and citable: readers may see it,
+	 * though the profile's token cap can still trim it.
+	 */
+	shown: boolean;
+};
+
 /** What memory keeps for one user, as the admin reader sees it. */
 export type AdminMemory = {
 	items: AdminItem[];
-	profile: {
-		row: Doc<"memory_profiles">;
-		/** Lines whose evidence memory still keeps; `shown` as readers see them. */
-		lines: { line: Doc<"memory_profiles">["lines"][number]; shown: boolean }[];
-	} | null;
-	/** Signature insights whose sessions are all in reach. */
-	signatures: Doc<"signature_insights">[];
+	/** More items were kept than the admin reader reads (`ADMIN_ITEMS`). */
+	itemsCapped: boolean;
+	profile: { row: Doc<"memory_profiles">; lines: AdminLine[] } | null;
+	/**
+	 * Emotional signatures whose sessions are all in reach; `shown` as
+	 * readers see them (Xolace Plus, among the newest they read).
+	 */
+	signatures: { signature: Doc<"signature_insights">; shown: boolean }[];
 };
 
 /**
  * Everything memory keeps for one user, for the admin memory view: every
  * kept item (`itemKept`) with whether readers hold it (`itemInReach`); the
  * memory profile's lines whose cited items are all kept, with whether
- * readers see each (`citable`); signature insights citing sessions in reach.
+ * readers see each (`citable`); emotional signatures citing sessions in reach.
  * Refuses any reader but `admin`.
  */
 export async function adminMemory(
@@ -1336,7 +1349,7 @@ export async function adminMemory(
 		);
 	}
 	if (!access.personalMemory) {
-		return { items: [], profile: null, signatures: [] };
+		return { items: [], itemsCapped: false, profile: null, signatures: [] };
 	}
 	const now = Date.now();
 	// The index is [profile, latest]: descending puts newest versions first.
@@ -1354,20 +1367,35 @@ export async function adminMemory(
 		}
 	}
 	const row = await memoryProfileRow(ctx, access.profileId);
-	const signatures: Doc<"signature_insights">[] = [];
-	for (const signature of await signatureRows(ctx, access.profileId)) {
-		if (await citesInReach(ctx, access, signature.citedSessionIds)) {
-			signatures.push(signature);
-		}
-	}
 	return {
 		items,
+		itemsCapped: rows.length === ADMIN_ITEMS,
 		profile: row && {
 			lines: await keptLines(ctx, access, row, now),
 			row,
 		},
-		signatures,
+		signatures: await keptSignatures(ctx, access),
 	};
+}
+
+/**
+ * Emotional signatures citing sessions in reach, each shown to readers as
+ * `signaturesInReach` shows it: Xolace Plus, among the newest it reads.
+ */
+async function keptSignatures(
+	ctx: QueryCtx,
+	access: MemoryAccess
+): Promise<AdminMemory["signatures"]> {
+	const profile = await ctx.db.get("emotional_profiles", access.profileId);
+	const plus = profile !== null && (await hasPremium(ctx, profile));
+	const rows = await signatureRows(ctx, access.profileId);
+	const kept: AdminMemory["signatures"] = [];
+	for (const [i, signature] of rows.entries()) {
+		if (await citesInReach(ctx, access, signature.citedSessionIds)) {
+			kept.push({ shown: plus && i < SIGNATURE_INSIGHTS, signature });
+		}
+	}
+	return kept;
 }
 
 /**
@@ -1380,21 +1408,29 @@ async function keptLines(
 	access: MemoryAccess,
 	row: Doc<"memory_profiles">,
 	now: number
-): Promise<NonNullable<AdminMemory["profile"]>["lines"]> {
-	const lines: NonNullable<AdminMemory["profile"]>["lines"] = [];
-	for (const line of row.lines) {
-		let kept = line.itemIds.length > 0;
-		let shown = kept;
-		for (const id of line.itemIds) {
+): Promise<AdminLine[]> {
+	// Each cited item judged once: kept at all, and citable by a reader.
+	const judged = new Map<Id<"memory_items">, { citable: boolean } | null>();
+	const judge = async (id: Id<"memory_items">) => {
+		if (!judged.has(id)) {
 			const item = await ctx.db.get("memory_items", id);
-			if (!(item && (await itemKept(ctx, access, item)))) {
-				kept = false;
-				break;
-			}
-			shown = shown && (await citable(ctx, access, item, now));
+			judged.set(
+				id,
+				item && (await itemKept(ctx, access, item))
+					? { citable: await citable(ctx, access, item, now) }
+					: null
+			);
 		}
-		if (kept) {
-			lines.push({ line, shown });
+		return judged.get(id) ?? null;
+	};
+	const lines: AdminLine[] = [];
+	for (const line of row.lines) {
+		const evidence = [];
+		for (const id of line.itemIds) {
+			evidence.push(await judge(id));
+		}
+		if (evidence.length > 0 && evidence.every((e) => e !== null)) {
+			lines.push({ line, shown: evidence.every((e) => e?.citable) });
 		}
 	}
 	return lines;

@@ -38,6 +38,7 @@ import type * as admin_productFeedback from "../admin/productFeedback.js";
 import type * as admin_searchIndex from "../admin/searchIndex.js";
 import type * as admin_sources from "../admin/sources.js";
 import type * as admin_uploads from "../admin/uploads.js";
+import type * as admin_userLookup from "../admin/userLookup.js";
 import type * as admin_xolacers from "../admin/xolacers.js";
 import type * as age_ageStatus from "../age/ageStatus.js";
 import type * as age_declarations from "../age/declarations.js";
@@ -524,6 +525,7 @@ declare const fullApi: ApiFromModules<{
   "admin/searchIndex": typeof admin_searchIndex;
   "admin/sources": typeof admin_sources;
   "admin/uploads": typeof admin_uploads;
+  "admin/userLookup": typeof admin_userLookup;
   "admin/xolacers": typeof admin_xolacers;
   "age/ageStatus": typeof age_ageStatus;
   "age/declarations": typeof age_declarations;
