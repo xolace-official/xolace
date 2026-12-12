@@ -18,7 +18,12 @@ export const outreachIntentValidator = v.union(
 	/** Today's quote at the person's chosen time, or the backoff's last line (B19). */
 	v.literal("daily_quote"),
 	/** The one email every new user gets after signing up (#912). Email only. */
-	v.literal("welcome")
+	v.literal("welcome"),
+	/**
+	 * Around an upcoming event (or, later, an anticipated moment) in the
+	 * user's memory (#1084). Made from a memory item's check-in candidate.
+	 */
+	v.literal("event_check_in")
 );
 export type OutreachIntent = Infer<typeof outreachIntentValidator>;
 

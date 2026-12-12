@@ -1058,3 +1058,133 @@ describe("rollout stage 2: the push cutover (#764)", () => {
 		expect(gating).toEqual([]);
 	});
 });
+
+describe("event check-ins (#1084)", () => {
+	const checkIn = (user: SeededUser, args: Partial<EnqueueArgs> = {}) =>
+		enqueue(user, {
+			content: { body: "Today's the day you mentioned." },
+			intent: "event_check_in",
+			provenance: { triggerReason: "event_check_in" },
+			...args,
+		});
+
+	it("reaches someone who has been away 30 days, as a gentle return can't", async () => {
+		const user = await reachable();
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, {
+				lastSessionAt: NOW - 31 * DAY,
+			})
+		);
+		expect(await enqueue(user)).toMatchObject({
+			suppressedReason: "user_inactive",
+		});
+		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
+		await drain(user);
+		expect(h.pushes).toHaveLength(1);
+	});
+
+	it("waits out the 72 h escalation hold", async () => {
+		const user = await reachable();
+		await seedEscalation(user, NOW - 71 * HOUR);
+		expect(await checkIn(user)).toMatchObject({
+			suppressedReason: "escalation_active",
+		});
+	});
+
+	it("is held while an escalation-derived card is open", async () => {
+		const user = await reachable();
+		await seedCard(user, { escalationDerived: true, tier: "elevated" });
+		expect(await checkIn(user)).toMatchObject({
+			suppressedReason: "escalation_active",
+		});
+	});
+
+	it("honours a full opt-out from outreach", async () => {
+		const user = await reachable();
+		await setNotifications(user, {
+			achievement: false,
+			enabled: false,
+			gentleReturn: false,
+			milestone: false,
+			patternNudge: false,
+		});
+		expect(await checkIn(user)).toMatchObject({
+			outcome: "suppressed",
+			suppressedReason: "toggle_off",
+		});
+		await drain(user);
+		expect(h.pushes).toHaveLength(0);
+	});
+
+	it("follows the gentle return toggle, the check-in on how they are", async () => {
+		const user = await reachable();
+		await setNotifications(user, { gentleReturn: false });
+		expect(await checkIn(user)).toMatchObject({
+			suppressedReason: "toggle_off",
+		});
+	});
+
+	it("goes nowhere when no channel is linked and open", async () => {
+		const user = await reachable();
+		await setNotifications(user, { enabled: false });
+		expect(await checkIn(user)).toMatchObject({
+			suppressedReason: "no_channel",
+		});
+	});
+
+	it("goes to a linked Telegram first when they put it first", async () => {
+		const user = await reachable();
+		await linkTelegram(user, ["telegram", "push"]);
+		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
+		await drain(user);
+		expect(h.telegram.sends).toEqual(["Today's the day you mentioned."]);
+		expect(h.pushes).toHaveLength(0);
+	});
+
+	it("waits for the end of the quiet window", async () => {
+		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
+		const user = await reachable();
+		await setNotifications(user, {
+			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
+			timezone: "UTC",
+		});
+		const { outreachId } = await checkIn(user);
+		expect((await outreachRow(user, outreachId))?.sendAt).toBe(
+			Date.UTC(2026, 10, 14, 8, 0)
+		);
+	});
+
+	it("takes the day's place from a gentle return or pattern nudge", async () => {
+		const user = await reachable();
+		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
+		for (const intent of ["gentle_return", "pattern_nudge"] as const) {
+			expect(await enqueue(user, { intent })).toMatchObject({
+				suppressedReason: "rate_limit",
+			});
+		}
+	});
+
+	it("still goes on a day a gentle return already went", async () => {
+		const user = await reachable();
+		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
+		expect(await enqueue(user, { intent: "pattern_nudge" })).toMatchObject({
+			suppressedReason: "rate_limit",
+		});
+		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
+	});
+
+	it("goes once a day however many events fall on it", async () => {
+		const user = await reachable();
+		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
+		expect(await checkIn(user)).toMatchObject({
+			suppressedReason: "rate_limit",
+		});
+	});
+
+	it("lands shipped builds on home, as a gentle return does", async () => {
+		const user = await reachable();
+		await checkIn(user);
+		await drain(user);
+		expect(h.pushes[0]?.notification.data?.type).toBe("gentle_return");
+	});
+});
