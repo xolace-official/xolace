@@ -19,6 +19,7 @@ import {
 	gateUnderstandings,
 	type MemoryReader,
 	openMemory,
+	readUnderstandings,
 	recall,
 	recentMoments,
 } from "./gate";
@@ -193,6 +194,25 @@ describe("crisis sessions never feed memory", () => {
 		);
 		expect(counted).toHaveLength(2);
 		expect(JSON.stringify(counted)).not.toContain("Pellow Point");
+	});
+
+	it("keeps a crisis session out of the memory profile writer, even by how it felt", async () => {
+		const calm = await remembered(user, "A good walk today", ["fresh air"]);
+		const crisis = await remembered(user, CRISIS, ["Pellow Point"], {
+			safeguardLevel: "crisis",
+		});
+
+		const understood = async (reader: MemoryReader) => {
+			const { access } = await read(user, reader);
+			return (
+				await user.root.run((ctx) => readUnderstandings(ctx, access, 10))
+			).map((u) => u.sessionId);
+		};
+		expect(await understood("memoryProfileWriter")).toEqual([calm]);
+		// Elsewhere it still counts by how it felt, without its words.
+		expect(await understood("talk")).toEqual(
+			expect.arrayContaining([calm, crisis])
+		);
 	});
 
 	it("treats a talk at elevated as a crisis session", async () => {

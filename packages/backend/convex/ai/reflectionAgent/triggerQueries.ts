@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalQuery } from "../../_generated/server";
 import {
+	forReader,
 	gateUnderstandings,
 	openMemory,
 	readUnderstandings,
@@ -62,8 +63,12 @@ export const getLightPassContext = internalQuery({
 			.query("emotional_metadata")
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
 			.unique();
+		// A crisis session never feeds the memory profile (`forReader`).
 		const [just] = justMeta
-			? await gateUnderstandings(ctx, memory.access, [justMeta])
+			? forReader(
+					memory.access,
+					await gateUnderstandings(ctx, memory.access, [justMeta])
+				)
 			: [];
 
 		const recent = await readUnderstandings(ctx, memory.access, RECENCY_WINDOW);

@@ -205,8 +205,26 @@ export async function gateUnderstandings(
 }
 
 /**
+ * Whether a reader writes the memory profile. A crisis session never feeds it,
+ * not even by how it felt: every reader carries the profile, and a line like
+ * "a very heavy night of despair" hints at the crisis as surely as its words.
+ */
+const writesMemoryProfile = (access: Pick<MemoryAccess, "reader">) =>
+	access.reader === "memoryProfileWriter";
+
+/**
+ * Keep only what a reader may see of these Understandings: for the memory
+ * profile writer, nothing of a crisis session.
+ */
+export const forReader = (
+	access: Pick<MemoryAccess, "reader">,
+	rows: GatedUnderstanding[]
+) => (writesMemoryProfile(access) ? rows.filter((r) => !r.crisis) : rows);
+
+/**
  * The user's most recent Understandings as a reader may see them, newest
  * first: how each session felt, with their words only where the gate allows.
+ * The memory profile writer gets no crisis session at all (`forReader`).
  */
 export async function readUnderstandings(
 	ctx: QueryCtx,
@@ -214,16 +232,19 @@ export async function readUnderstandings(
 	limit: number
 ): Promise<GatedUnderstanding[]> {
 	// by_profile_theme is [emotionalProfileId], so desc is newest first.
-	return await gateUnderstandings(
-		ctx,
+	return forReader(
 		access,
-		await ctx.db
-			.query("emotional_metadata")
-			.withIndex("by_profile_theme", (q) =>
-				q.eq("emotionalProfileId", access.profileId)
-			)
-			.order("desc")
-			.take(limit)
+		await gateUnderstandings(
+			ctx,
+			access,
+			await ctx.db
+				.query("emotional_metadata")
+				.withIndex("by_profile_theme", (q) =>
+					q.eq("emotionalProfileId", access.profileId)
+				)
+				.order("desc")
+				.take(limit)
+		)
 	);
 }
 

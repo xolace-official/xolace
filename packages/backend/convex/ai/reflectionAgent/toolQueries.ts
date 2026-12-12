@@ -1,7 +1,12 @@
 import { v } from "convex/values";
 import type { Id } from "../../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../../_generated/server";
-import { openMemory, readUnderstandings, recitable } from "../../memory/gate";
+import {
+	isCrisisSession,
+	openMemory,
+	readUnderstandings,
+	recitable,
+} from "../../memory/gate";
 
 // =============================================================
 // Reflection Agent — READ TOOL backing queries (Cognition Layer Phase 3).
@@ -62,19 +67,24 @@ export const getRecentSessions = internalQuery({
 			)
 			.order("desc")
 			.take(SESSIONS_LIMIT);
-		// A mirror and check-in hold the session's words: only where the gate
-		// lets them be recited (never crisis, nothing from before a fresh start).
+		// A crisis session never feeds the memory profile, not even by its
+		// shape. A mirror and check-in hold the session's words: only where the
+		// gate lets them be recited (nothing from before a fresh start).
 		return Promise.all(
-			rows.map(async (s) => ({
-				confirmationState: s.confirmationState ?? null,
-				createdAt: s.createdAt,
-				entryType: s.entryType,
-				followUp: recitable(access, s) ? await readFollowUp(ctx, s._id) : null,
-				mirrorText: recitable(access, s) ? (s.mirrorText ?? null) : null,
-				pathChosen: s.pathChosen ?? null,
-				postSessionMood: s.postSessionMood ?? null,
-				state: s.state,
-			}))
+			rows
+				.filter((s) => !isCrisisSession(s))
+				.map(async (s) => ({
+					confirmationState: s.confirmationState ?? null,
+					createdAt: s.createdAt,
+					entryType: s.entryType,
+					followUp: recitable(access, s)
+						? await readFollowUp(ctx, s._id)
+						: null,
+					mirrorText: recitable(access, s) ? (s.mirrorText ?? null) : null,
+					pathChosen: s.pathChosen ?? null,
+					postSessionMood: s.postSessionMood ?? null,
+					state: s.state,
+				}))
 		);
 	},
 });
