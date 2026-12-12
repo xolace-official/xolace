@@ -145,3 +145,37 @@ export function commit(): string {
 		return "unknown";
 	}
 }
+
+/** A recording's finished runs, saved after each one so a later failure loses none. */
+export type SavedRuns<T> = {
+	commit: string;
+	personas: number;
+	runs: { personas: T[]; run: string }[];
+};
+
+/**
+ * The finished runs a recording resumes from (`MEMORY_EVAL_RESUME`). Only runs
+ * measured at this commit, over the same personas, may be averaged with new
+ * ones, and only up to the runs asked for.
+ */
+export function resumable<T>(
+	saved: SavedRuns<T>,
+	at: { commit: string; personas: number; runs: number }
+): SavedRuns<T>["runs"] {
+	if (saved.commit !== at.commit) {
+		throw new Error(
+			`MEMORY_EVAL_RESUME was saved at ${saved.commit}, not ${at.commit}: start over`
+		);
+	}
+	if (saved.personas !== at.personas) {
+		throw new Error(
+			`MEMORY_EVAL_RESUME covers ${saved.personas} personas, not ${at.personas}: start over`
+		);
+	}
+	if (saved.runs.length >= at.runs) {
+		throw new Error(
+			`MEMORY_EVAL_RESUME already has ${saved.runs.length} runs of ${at.runs}: nothing to resume`
+		);
+	}
+	return saved.runs;
+}

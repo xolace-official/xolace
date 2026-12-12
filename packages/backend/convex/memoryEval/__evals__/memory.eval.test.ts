@@ -9,6 +9,7 @@
  *   MEMORY_EVAL_RECORD=1          full runs that record baseline.json instead of comparing
  *   MEMORY_EVAL_RUNS=<n>          run it n times and average (default 3 when recording, else 1)
  *   MEMORY_EVAL_BASELINE=<file>   compare against another baseline (the gate: the base branch's)
+ *   MEMORY_EVAL_RESUME=<file>     carry on from the runs a failed run saved (its .partial.json), same commit only
  *
  * The full report (every context, reply and verdict) goes to
  * node_modules/.cache/memory-eval/; the tables print to stdout.
@@ -26,6 +27,8 @@ import {
 	ownDeployment,
 	pool,
 	prepare,
+	resumable,
+	type SavedRuns,
 } from "./deployment.eval";
 import { PERSONAS, type Persona } from "./personas.eval";
 import {
@@ -61,6 +64,7 @@ const subset = Number(process.env.MEMORY_EVAL_PERSONAS) || 0;
 const personas = subset ? PERSONAS.slice(0, subset) : PERSONAS;
 const record = process.env.MEMORY_EVAL_RECORD === "1";
 const runs = Number(process.env.MEMORY_EVAL_RUNS) || (record ? RECORD_RUNS : 1);
+const resumeFrom = process.env.MEMORY_EVAL_RESUME;
 // vitest.setup silences console; the report has to reach the terminal.
 const print = (s: string) => process.stdout.write(`${s}\n`);
 const readBaseline = (): Baseline | null =>
@@ -152,7 +156,26 @@ describe("memory eval (#1074)", () => {
 			run: string;
 			personas: Awaited<ReturnType<typeof evaluate>>[];
 		}[] = [];
-		for (let i = 0; i < runs; i++) {
+		type Evaluated = Awaited<ReturnType<typeof evaluate>>;
+		const at = { commit: commit(), personas: personas.length, runs };
+		if (resumeFrom) {
+			const saved = JSON.parse(
+				readFileSync(resumeFrom, "utf8")
+			) as SavedRuns<Evaluated>;
+			for (const prior of resumable(saved, at)) {
+				const priorResults = prior.personas.flatMap((r) => r.results);
+				results.push(...priorResults);
+				reports.push(summarize(priorResults));
+				writes.push(...prior.personas.map((r) => r.write));
+				done.push(prior);
+				finished.push(prior.run);
+			}
+			print(
+				`Resuming after ${done.length} saved run(s): ${finished.join(", ")}`
+			);
+		}
+		mkdirSync(OUT, { recursive: true });
+		for (let i = done.length; i < runs; i++) {
 			const run = evalRunId(Date.now());
 			await convexRun(target, "memoryEval/seed:retireEarlierRuns", {
 				finished,
@@ -168,11 +191,17 @@ describe("memory eval (#1074)", () => {
 			writes.push(...evaluated.map((r) => r.write));
 			done.push({ personas: evaluated, run });
 			finished.push(run);
+			// Saved after each run: a later run's failure loses none that finished.
+			const partial = path.join(OUT, `${finished[0]}.partial.json`);
+			const saved: SavedRuns<Evaluated> = { ...at, runs: done };
+			writeFileSync(partial, JSON.stringify(saved));
+			if (i < runs - 1) {
+				print(`Saved ${done.length} run(s) to ${partial}`);
+			}
 		}
 		report = averageRuns(reports);
 		write = { ...summarizeWrites(writes), personas: personas.length };
 
-		mkdirSync(OUT, { recursive: true });
 		const file = path.join(OUT, `${finished[0]}.json`);
 		writeFileSync(
 			file,

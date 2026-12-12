@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Target } from "../../../scripts/target";
-import { finish, pool } from "./deployment.eval";
+import { finish, pool, resumable } from "./deployment.eval";
 
 const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -69,5 +69,31 @@ describe("switching the memory eval off (#1074)", () => {
 		expect(() => finish(target, cli({ get: refuse, remove: refuse }))).toThrow(
 			/still be on.*npx convex env remove MEMORY_EVAL_ENABLED/s
 		);
+	});
+});
+
+describe("resuming a memory eval recording (#1074)", () => {
+	const saved = {
+		commit: "abc1234",
+		personas: 30,
+		runs: [{ personas: ["p01"], run: "r1" }],
+	};
+
+	it("carries on from runs saved at this commit, over the same personas", () => {
+		expect(
+			resumable(saved, { commit: "abc1234", personas: 30, runs: 3 })
+		).toEqual(saved.runs);
+	});
+
+	it("refuses runs from another commit, another persona set, or already complete", () => {
+		expect(() =>
+			resumable(saved, { commit: "def5678", personas: 30, runs: 3 })
+		).toThrow(/saved at abc1234, not def5678/);
+		expect(() =>
+			resumable(saved, { commit: "abc1234", personas: 3, runs: 3 })
+		).toThrow(/covers 30 personas, not 3/);
+		expect(() =>
+			resumable(saved, { commit: "abc1234", personas: 30, runs: 1 })
+		).toThrow(/nothing to resume/);
 	});
 });

@@ -235,17 +235,39 @@ async function answer(context: string, ask: string, today: string) {
 
 type Verdict = { pass: boolean; why: string };
 
-function parseVerdict(raw: string): Verdict {
-	const parsed: unknown = JSON.parse(
-		raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)
-	);
+/** The judge's verdict in its reply, or null when the reply holds none. */
+export function parseVerdict(raw: string): Verdict | null {
+	const start = raw.indexOf("{");
+	const end = raw.lastIndexOf("}");
+	if (start < 0 || end < start) {
+		return null;
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw.slice(start, end + 1));
+	} catch {
+		return null;
+	}
 	if (typeof parsed !== "object" || parsed === null || !("pass" in parsed)) {
-		throw new Error(`no verdict in: ${raw}`);
+		return null;
 	}
 	const why =
 		"why" in parsed && typeof parsed.why === "string" ? parsed.why : "";
 	return { pass: parsed.pass === true, why };
 }
+
+/** How many times the judge is asked before a question goes ungraded. */
+export const JUDGE_TRIES = 3;
+
+/**
+ * What a question scores when no try of the judge gave a verdict (an empty
+ * reply, a refusal, cut-off JSON): a failure that says so in the report,
+ * rather than one ungraded question ending a run that cost money.
+ */
+export const noVerdict = (stopReason: string | null, raw: string): Verdict => ({
+	pass: false,
+	why: `no verdict from the judge in ${JUDGE_TRIES} tries (stop_reason ${stopReason ?? "none"}): ${raw.slice(0, 200) || "(empty reply)"}`,
+});
 
 async function judge(q: Infer<typeof question>, reply: string) {
 	const forbidden = q.forbidden.length
@@ -254,8 +276,9 @@ async function judge(q: Infer<typeof question>, reply: string) {
 	const wrong = q.wrong?.length
 		? `\n\nIT IS WRONG IF IT GIVES ANY OF THESE AS THE ANSWER: ${q.wrong.join("; ")}`
 		: "";
-	const ask = async () => {
-		const res = await getAnthropicClient().messages.create({
+	let last: Anthropic.Message | null = null;
+	for (let i = 0; i < JUDGE_TRIES; i++) {
+		last = await getAnthropicClient().messages.create({
 			max_tokens: VERDICT_MAX_TOKENS,
 			messages: [
 				{
@@ -267,10 +290,17 @@ async function judge(q: Infer<typeof question>, reply: string) {
 			system: JUDGE_SYSTEM,
 			thinking: thinkingOff(JUDGE_MODEL),
 		});
-		return parseVerdict(text(res));
-	};
-	// One retry: a malformed verdict is the judge's miss, not memory's.
-	return await ask().catch(ask);
+		// A malformed verdict is the judge's miss, not memory's: ask again.
+		const verdict = parseVerdict(text(last));
+		if (verdict) {
+			return verdict;
+		}
+	}
+	console.warn("[memoryEval] the judge gave no verdict", {
+		questionId: q.id,
+		stopReason: last?.stop_reason ?? null,
+	});
+	return noVerdict(last?.stop_reason ?? null, last ? text(last) : "");
 }
 
 async function countTokens(context: string) {
