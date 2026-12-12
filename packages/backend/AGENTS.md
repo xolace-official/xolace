@@ -111,6 +111,11 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
+- Corrections (`memory/corrections.ts`, #1082): a vent is read beside its classifier
+  and a Talk line beside its recall, both with one `memory_corrections` call, only when
+  the user has correctable items; what may be corrected is `memory/correctionPolicy.ts`
+  (never a feeling). A correction is a new version of the item; purging the session
+  that holds a chain's newest version gives the version before it back.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from
