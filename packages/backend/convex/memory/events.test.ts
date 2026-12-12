@@ -269,6 +269,80 @@ describe("an upcoming event (#1084)", () => {
 		]);
 	});
 
+	it("dates a reopened Talk's new words from the day they were said", async () => {
+		vi.setSystemTime(MONDAY - 7 * DAY);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			createdAt: Date.now(),
+			entryType: "talk",
+			mirrorText: "That sounds like a lot.",
+			rawInput: "Work has been a lot.",
+			state: "completed",
+		});
+		vi.setSystemTime(MONDAY);
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("talk_turns", {
+				role: "person",
+				seq: 0,
+				sessionId,
+				text: VENT,
+			});
+		});
+		await seedMetadata(user.root, sessionId, user.profileId, {
+			riskFlag: false,
+		});
+		await cancelPending();
+		replyWith([INTERVIEW]);
+		await user.root.mutation(internal.memory.items.enqueueExtraction, {
+			sessionId,
+		});
+		await drain();
+		expect(model.calls[0]?.user).toContain("Monday 14 December 2026");
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2026-12-17" }),
+		]);
+	});
+
+	it("is a new version, not a sighting, when the same event moves day", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		replyWith([
+			{
+				...INTERVIEW,
+				event: { date: "2026-12-18" },
+				quote: "the interview moved to Friday",
+				same_as: "i1",
+			},
+		]);
+		await told("Ugh, the interview moved to Friday.");
+		expect(await remembered()).toEqual([
+			expect.objectContaining({ event: { date: "2026-12-18" }, version: 2 }),
+		]);
+		expect(await candidates()).toEqual(
+			expect.arrayContaining([expect.objectContaining({ date: "2026-12-18" })])
+		);
+	});
+
+	it("keeps recurring after a forget they undid over its day", async () => {
+		replyWith([
+			{
+				...INTERVIEW,
+				event: { date: "2019-12-20", yearly: true },
+				quote: "a year since dad died",
+				text: "Their dad died on 20 December; the day comes round each year.",
+			},
+		]);
+		await told("It's a year since dad died, December 20th. It still hurts.");
+		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
+			itemId: await eventItem(),
+		});
+		await sweepAt(Date.UTC(2026, 11, 20, 9));
+		expect(await checkIns()).toEqual([]);
+		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2027-12-20" }),
+		]);
+	});
+
 	it("leaves every reader three days after its date", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);

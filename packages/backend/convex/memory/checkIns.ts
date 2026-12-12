@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
-import { calendarDay, checkInDate, checkInDueAt } from "./eventPolicy";
+import { calendarDay, checkInDate, checkInDueAt, HOUR_MS } from "./eventPolicy";
 import { memoryAccess, reachableItem, timezoneOf } from "./gate";
 import type { MemoryItemEvent } from "./itemValidators";
 
@@ -22,7 +22,7 @@ export const CHECK_IN_TYPES: ReadonlySet<Doc<"memory_items">["type"]> = new Set(
 );
 
 /** How late a check-in may still go: a missed morning isn't sent at night. */
-export const CHECK_IN_STALE_MS = 12 * 3_600_000;
+export const CHECK_IN_STALE_MS = 12 * HOUR_MS;
 
 /** Check-ins handed to the router per sweep run. */
 const SWEEP_BATCH = 100;
@@ -102,16 +102,22 @@ export const sweep = internalMutation({
 			.take(SWEEP_BATCH);
 		for (const row of due) {
 			await ctx.db.delete("event_check_ins", row._id);
+			// Its day, to plan the next: whether it is said is the gate's call.
+			const planned = await ctx.db.get("memory_items", row.itemId);
+			if (!planned?.event) {
+				continue;
+			}
 			const access = await memoryAccess(
 				ctx,
 				row.emotionalProfileId,
 				"eventCheckIn"
 			);
 			const item = await reachableItem(ctx, access, row.itemId);
-			if (!(item?.event && CHECK_IN_TYPES.has(item.type))) {
-				continue;
-			}
-			if (now - row.dueAt <= CHECK_IN_STALE_MS) {
+			if (
+				item &&
+				CHECK_IN_TYPES.has(item.type) &&
+				now - row.dueAt <= CHECK_IN_STALE_MS
+			) {
 				await ctx.runMutation(internal.outreach.enqueue.enqueue, {
 					content: CHECK_IN_CONTENT,
 					dedupeKey: `event_check_in:${item.chainId ?? item._id}:${row.date}`,
@@ -121,13 +127,16 @@ export const sweep = internalMutation({
 					provenance: { triggerReason: "event_check_in" },
 				});
 			}
+			// A yearly event's next, even one out of reach today: an undone
+			// forget or a version given back still has its day next year.
+			// The purge that deletes the item deletes its check-ins.
 			await planCheckIn(
 				ctx,
 				{
-					emotionalProfileId: row.emotionalProfileId,
-					event: item.event,
-					id: item._id,
-					type: item.type,
+					emotionalProfileId: planned.emotionalProfileId,
+					event: planned.event,
+					id: planned._id,
+					type: planned.type,
 				},
 				row.date,
 				now

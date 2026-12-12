@@ -8,7 +8,8 @@ import type { MemoryItemEvent } from "./itemValidators";
 // the session that told them.
 // =============================================================
 
-const DAY_MS = 86_400_000;
+export const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** Days an upcoming event is kept after its date. */
 export const EVENT_KEPT_DAYS = 3;
@@ -162,7 +163,7 @@ export function checkInDueAt(
 	date: string,
 	timezone: string | undefined
 ): number {
-	const wanted = utcOf(date) + CHECK_IN_HOUR * 3_600_000;
+	const wanted = utcOf(date) + CHECK_IN_HOUR * HOUR_MS;
 	if (!timezone) {
 		return wanted;
 	}
