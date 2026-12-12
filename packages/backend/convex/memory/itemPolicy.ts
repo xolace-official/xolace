@@ -67,9 +67,6 @@ export function admitItems(
 		return [];
 	}
 	const said = normalized(source.text);
-	const forgotten = doNotRecord
-		.map((entry) => wordsOf(entry))
-		.filter((words) => words.size > 0);
 	return proposed.flatMap((p) => {
 		const item = withEvidence(p, said);
 		if (source.peopleOnly && item.type !== "person") {
@@ -84,12 +81,28 @@ export function admitItems(
 			writing.some((w) => holdsNumber(w) || holdsAddress(w)) ||
 			namesSomeoneInFull(item) ||
 			(item.origin === "inferred" && isHealthSpecific(item.text)) ||
-			forgotten.some((words) => mentionsAll(writing, words));
+			onDoNotRecord(item, doNotRecord);
 		if (refused) {
 			return [];
 		}
 		// An elevated Talk keeps who they mentioned, never what they said there.
 		return [source.peopleOnly ? { ...item, quote: undefined } : item];
+	});
+}
+
+/**
+ * Whether an item's words are on the do-not-record list: it mentions all the
+ * words of some entry. The save checks this again against the list as it is
+ * then, since a forget can land while the model reads (#1081).
+ */
+export function onDoNotRecord(
+	item: Pick<ProposedItem, "quote" | "text" | "tool">,
+	doNotRecord: string[]
+): boolean {
+	const writing = writingOf(item);
+	return doNotRecord.some((entry) => {
+		const words = wordsOf(entry);
+		return words.size > 0 && mentionsAll(writing, words);
 	});
 }
 

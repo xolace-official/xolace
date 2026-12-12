@@ -31,6 +31,8 @@ vi.mock("../revenuecat", () => revenuecatMock(false));
 /** What the model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
+	/** Runs while the model "thinks": what happens meanwhile. */
+	during: undefined as undefined | (() => Promise<unknown>),
 	reply: '{"items":[]}',
 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
@@ -45,6 +47,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 					system: args.system,
 					user: args.messages[0]?.content ?? "",
 				});
+				await model.during?.();
 				return {
 					content: [{ text: model.reply, type: "text" }],
 					id: `msg_${model.calls.length}`,
@@ -76,6 +79,7 @@ beforeEach(async () => {
 	vi.setSystemTime(Date.UTC(2026, 9, 2, 12));
 	store.clear();
 	model.calls = [];
+	model.during = undefined;
 	model.reply = '{"items":[]}';
 	user = await asNewUser();
 	batchWorkerTest.register(user.root);
@@ -217,6 +221,24 @@ describe("a correction said in a Talk", () => {
 		// Shown to the model among what is kept, to correct by ref.
 		expect(model.calls[0]?.user).toContain("i1 [fact");
 		expect(model.calls[0]?.system).toContain("corrects");
+	});
+
+	it("is not kept when they forgot it while the model was reading", async () => {
+		await kept(DAD, "my dad shouted at me at Christmas");
+		replyWith([CORRECTING]);
+		model.during = () =>
+			user.root.run((ctx) =>
+				ctx.db.insert("memory_do_not_record", {
+					createdAt: Date.now(),
+					emotionalProfileId: user.profileId,
+					text: "my brother",
+				})
+			);
+		const talk = await talked(["Christmas was a lot.", SAID]);
+
+		await extract(talk);
+
+		expect(await texts()).toEqual([DAD]);
 	});
 
 	it("costs only the extraction call it rides on", async () => {

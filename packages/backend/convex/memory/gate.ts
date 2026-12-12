@@ -14,6 +14,7 @@ import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
 import type { MemoryCostFeature } from "./costPrices";
+import { doNotRecordOf } from "./doNotRecord";
 import {
 	type EpisodicSearch,
 	type FusedEpisode,
@@ -27,6 +28,7 @@ import {
 	searchItems,
 	searchTools,
 } from "./episodes";
+import { type ForgottenEntry, withoutForgotten } from "./forgetPolicy";
 import { isTold } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
 import {
@@ -864,6 +866,9 @@ export async function recall(
 						keys: candidates.map((m) => m.key),
 						profileId: access.profileId,
 						replies: policy.replies,
+						texts: candidates
+							.filter((m) => m.text)
+							.map(({ key, text }) => ({ key, text })),
 						withWords: candidates.filter((m) => !m.text).map((m) => m.key),
 					})
 				: []
@@ -882,8 +887,8 @@ export async function recall(
 			if (!traitsOf) {
 				return [];
 			}
-			const { text: words, ...episode } = traitsOf;
-			const text = c.text || words;
+			// The screen's text only: it is the lanes' without what they forgot.
+			const { text, ...episode } = traitsOf;
 			if (!text) {
 				return [];
 			}
@@ -1164,6 +1169,8 @@ async function screenEpisodes(
 		keys: string[];
 		profileId: Id<"emotional_profiles">;
 		replies: boolean;
+		/** Episode texts the lanes returned, to hand back as a reader may see them. */
+		texts?: { key: string; text: string }[];
 		withWords?: string[];
 	}
 ): Promise<(EpisodeTraits & { corrected?: string[]; text?: string })[]> {
@@ -1175,10 +1182,28 @@ async function screenEpisodes(
 		[];
 	const access = { ...setting, profileId: args.profileId };
 	const withWords = new Set(args.withWords);
+	const found = new Map(args.texts?.map((t) => [t.key, t.text]));
+	// What they asked to forget stays out of what recall returns, as it stays
+	// out of every episode build (#1081): read once, when a session needs it.
+	let forgotten: ForgottenEntry[] | undefined;
+	const forgottenNow = async () => {
+		forgotten ??= (await doNotRecordOf(ctx, args.profileId)).map((d) => ({
+			itemText: d.itemText,
+			text: d.text,
+		}));
+		return forgotten;
+	};
 	for (const key of args.keys) {
 		if (key.startsWith(REPLY_KEY_PREFIX)) {
 			if (args.replies) {
-				allowed.push({ key, words: [] });
+				const lanes = found.get(key);
+				allowed.push({
+					key,
+					words: [],
+					...(lanes === undefined
+						? {}
+						: { text: withoutForgotten(lanes, await forgottenNow()) }),
+				});
 			}
 			continue;
 		}
@@ -1199,20 +1224,47 @@ async function screenEpisodes(
 			.withIndex("by_session", (q) => q.eq("sessionId", session._id))
 			.unique();
 		const corrected = await correctedSince(ctx, access, session._id);
+		const entries = await forgottenNow();
+		const without = (text: string | undefined) =>
+			text ? withoutForgotten(text, entries) : text;
+		const rawInput = without(session.rawInput) ?? "";
+		// A tag said only in what they forgot goes too, as in the episode.
+		const said = (session.rawInput ?? "").toLowerCase();
+		const kept = (tag: string) =>
+			rawInput.toLowerCase().includes(tag) || !said.includes(tag);
+		// The lanes' text may predate a forget: a rebuild not run yet, or a
+		// fact told again here that its item names another session for. An
+		// episode only its item found (#1078) has its words from the session.
+		const textOf = (key: string): { text?: string } => {
+			const lanes = found.get(key);
+			if (lanes !== undefined) {
+				return { text: without(lanes) ?? "" };
+			}
+			if (!withWords.has(key)) {
+				return {};
+			}
+			return {
+				text: episodeWords([
+					rawInput,
+					without(session.mirrorText),
+					without(session.distilledText),
+				]),
+			};
+		};
 		allowed.push({
 			...(corrected.length ? { corrected } : {}),
 			createdAt: session.createdAt,
 			key,
 			primaryEmotion: understood?.primaryEmotion,
-			// An episode only its item found (#1078): what it holds, from the
-			// session, since the lanes never returned its entry.
-			...(withWords.has(key) ? { text: episodeWords(session) } : {}),
+			...textOf(key),
 			words: [
-				...contentTerms(session.rawInput ?? ""),
+				...contentTerms(rawInput),
 				...[
 					...(understood?.userLanguageTags ?? []),
 					...(understood?.thematicTags ?? []),
-				].map((w) => w.toLowerCase()),
+				]
+					.map((w) => w.toLowerCase())
+					.filter(kept),
 			],
 		});
 	}
@@ -1260,11 +1312,12 @@ async function correctedSince(
 	return [...corrected];
 }
 
-/** A recitable session's words, as its episode holds them. */
-const episodeWords = (session: Doc<"sessions">) =>
-	[session.rawInput, session.mirrorText, session.distilledText]
-		.filter((p): p is string => !!p?.trim())
-		.join("\n\n");
+/**
+ * A recitable session's words, as its episode holds them: its input, mirror
+ * and distilled text, each already without what they asked to forget.
+ */
+const episodeWords = (parts: (string | undefined)[]) =>
+	parts.filter((p): p is string => !!p?.trim()).join("\n\n");
 
 /** `screenEpisodes` for `recall`: the recalled episodes a reader may see. */
 export const screenCandidates = internalQuery({
@@ -1272,6 +1325,11 @@ export const screenCandidates = internalQuery({
 		keys: v.array(v.string()),
 		profileId: v.id("emotional_profiles"),
 		replies: v.boolean(),
+		/**
+		 * Texts the episode lanes returned, handed back without what they
+		 * asked to forget (#1081). Absent from a recall before it.
+		 */
+		texts: v.optional(v.array(v.object({ key: v.string(), text: v.string() }))),
 		/** Keys whose words to return too: episodes only an item found. */
 		withWords: v.optional(v.array(v.string())),
 	},

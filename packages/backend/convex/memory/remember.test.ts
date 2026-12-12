@@ -726,6 +726,61 @@ describe("forget a topic", () => {
 		expect(episodeText(session)).toContain("The bus was late.");
 	});
 
+	it("keeps a fact told twice out of recall, though its item names only the first session", async () => {
+		const first = await moment(`${EX_SAID}. The bus was late.`);
+		const again = await moment(`${EX_SAID}. Work was slow today.`);
+		const ex = await taught(first, EX, { quote: EX_SAID, sightings: 2 });
+
+		await user.t.mutation(api.memory.remember.forget, { itemId: ex });
+		await rebuild([first]);
+
+		const matches = await recalled("Jamie texted me again");
+		const said = matches.map((m) => m.text).join("\n");
+		expect(matches.map((m) => m.key)).toContain(again);
+		expect(said).not.toContain("Jamie");
+		expect(said).toContain("Work was slow today.");
+	});
+
+	it("keeps forgotten words out of a recall made before the rebuild runs", async () => {
+		const { dog, ex, session } = await aboutTheirEx();
+		await user.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [dog, ex],
+			text: "my ex",
+		});
+
+		// The stored episode still holds them: nothing has rebuilt it yet.
+		expect(episodeText(session)).toContain("Jamie");
+		const matches = await recalled("Jamie texted me again, the bus was late");
+		const said = matches.map((m) => m.text).join("\n");
+		expect(matches.map((m) => m.key)).toContain(session);
+		expect(said).not.toContain("Jamie");
+		expect(said).not.toContain("dog");
+		expect(said).toContain("The bus was late.");
+	});
+
+	it("keeps their words out of recall when only another item finds the session", async () => {
+		const { dog, ex, session } = await aboutTheirEx();
+		await user.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [dog, ex],
+			text: "my ex",
+		});
+
+		const [found] = await user.root.query(
+			internal.memory.gate.screenCandidates,
+			{
+				keys: [session],
+				profileId: user.profileId,
+				replies: false,
+				withWords: [session],
+			}
+		);
+
+		expect(found?.text).toContain("The bus was late.");
+		expect(found?.text).not.toContain("Jamie");
+		expect(found?.text).not.toContain("dog");
+		expect(found?.words).not.toContain("jamie");
+	});
+
 	it("can be undone as one within seven days, topic and all", async () => {
 		const { dog, ex, session } = await aboutTheirEx();
 		const { forgetId } = await user.t.mutation(
