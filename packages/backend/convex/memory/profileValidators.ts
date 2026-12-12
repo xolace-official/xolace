@@ -29,6 +29,33 @@ export const BUCKET_ENTRIES = 5;
 /** Lines `lately` keeps, from the last `LATELY_DAYS`. */
 export const LATELY_LINES = 3;
 export const LATELY_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How far back `lately` reaches. */
+export const LATELY_MS = LATELY_DAYS * DAY_MS;
+/**
+ * Items leave the memory profile when unseen this long (spec #1073,
+ * lifespans); they stay searchable.
+ */
+export const UNSEEN_MS = 182 * DAY_MS;
+
+/**
+ * Whether a line may still show at `now`, from when its items were last
+ * seen: every one within `UNSEEN_MS`, and for `lately` the newest within
+ * `LATELY_MS`. The build and the gate both apply it, so an unchanged profile
+ * still ages.
+ */
+export function lineCurrent(
+	section: ProfileSection,
+	lastSeen: number[],
+	now: number
+): boolean {
+	return (
+		lastSeen.length > 0 &&
+		lastSeen.every((at) => at >= now - UNSEEN_MS) &&
+		(section !== "lately" || Math.max(...lastSeen) >= now - LATELY_MS)
+	);
+}
+
 /** How-to-talk lines kept beside the calibration. */
 export const TALK_LINES = 4;
 

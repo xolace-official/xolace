@@ -14,7 +14,7 @@ import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
 import type { MemoryCostFeature } from "./costPrices";
-import { doNotRecordOf } from "./doNotRecord";
+import { doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import {
 	type EpisodicSearch,
 	type FusedEpisode,
@@ -29,7 +29,7 @@ import {
 	searchTools,
 } from "./episodes";
 import { type ForgottenEntry, withoutForgotten } from "./forgetPolicy";
-import { isTold } from "./itemPolicy";
+import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
 import {
 	BLOCK_GAP_TOKENS,
@@ -41,6 +41,7 @@ import {
 	type ShownLine,
 } from "./profileRender";
 import { memoryProfileRow, signatureRows } from "./profileStore";
+import { lineCurrent } from "./profileValidators";
 import {
 	calibratedScore,
 	contentTerms,
@@ -249,8 +250,12 @@ export async function openMemory(
 			profileVersion: null,
 		};
 	}
-	// Until then the semantic profile, held to the same cap (store-gap).
-	const row = await ctx.db.get("emotional_profiles", profileId);
+	// Until then the semantic profile, held to the same cap (store-gap), but
+	// never once they have forgotten anything: it cites nothing, so nothing
+	// can be taken out of it.
+	const row = (await fallbackCut(ctx, profileId))
+		? null
+		: await ctx.db.get("emotional_profiles", profileId);
 	const current = row?.currentSemanticProfileId
 		? await ctx.db.get("semantic_profiles", row.currentSemanticProfileId)
 		: null;
@@ -319,12 +324,18 @@ async function builtProfile(
 		for (const id of line.itemIds) {
 			items.push(await cited(id));
 		}
-		if (items.length > 0 && items.every((i) => i !== null)) {
+		const kept = items.filter((i) => i !== null);
+		const lastSeen = kept.map((i) => i.lastSeenAt);
+		// Aged as the build ages it, so an unchanged profile still ages.
+		if (
+			kept.length === items.length &&
+			lineCurrent(line.section, lastSeen, now)
+		) {
 			lines.push({
-				at: line.at,
+				at: Math.max(...lastSeen),
 				section: line.section,
 				text: line.text,
-				told: items.every((i) => i !== null && isTold(i)),
+				told: kept.every((i) => isTold(i)),
 			});
 		}
 	}
@@ -338,6 +349,30 @@ async function builtProfile(
 			budget
 		),
 	};
+}
+
+/**
+ * Whether the semantic profile no longer reaches their readers (#1083): they
+ * have forgotten something, or asked Xolace not to record it. The semantic
+ * profile cites no items, so a forgotten claim could not be taken out of it.
+ */
+export async function fallbackCut(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const forget = await ctx.db
+		.query("memory_forgets")
+		.withIndex("by_emotionalProfileId_and_purgeAt", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.first();
+	const entry = await ctx.db
+		.query("memory_do_not_record")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.first();
+	return forget !== null || entry !== null;
 }
 
 /** Whether a memory profile line may rest on this item for a reader. */
@@ -368,14 +403,38 @@ async function signaturesInReach(
 	if (!(profile && (await hasPremium(ctx, profile)))) {
 		return [];
 	}
+	const forgotten = await forgottenWords(ctx, access.profileId);
 	const shown: string[] = [];
 	for (const row of rows) {
-		if (await citesInReach(ctx, access, row.citedSessionIds)) {
+		if (
+			!saysForgotten(row.text, forgotten) &&
+			(await citesInReach(ctx, access, row.citedSessionIds))
+		) {
 			shown.push(row.text);
 		}
 	}
 	return shown;
 }
+
+/**
+ * The words of every do-not-record entry (#1080, #1081): a signature saying
+ * all of one entry's words is about what they forgot. Its sessions stay, so
+ * only its words can tell; undoing the forget takes the entry back, and the
+ * signature with it.
+ */
+async function forgottenWords(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<Set<string>[]> {
+	return (await doNotRecordOf(ctx, profileId))
+		.flatMap(wordsToBlock)
+		.map(wordsOf)
+		.filter((words) => words.size > 0);
+}
+
+/** Whether a text says all of what one do-not-record entry says (`admitItems`' rule). */
+const saysForgotten = (text: string, forgotten: Set<string>[]) =>
+	forgotten.some((words) => mentionsAll([text], words));
 
 /**
  * Whether every session an insight cites is in reach of a reader: still
@@ -1451,9 +1510,13 @@ async function keptSignatures(
 	const profile = await ctx.db.get("emotional_profiles", access.profileId);
 	const plus = profile !== null && (await hasPremium(ctx, profile));
 	const rows = await signatureRows(ctx, access.profileId);
+	const forgotten = await forgottenWords(ctx, access.profileId);
 	const kept: AdminMemory["signatures"] = [];
 	for (const [i, signature] of rows.entries()) {
-		if (await citesInReach(ctx, access, signature.citedSessionIds)) {
+		if (
+			!saysForgotten(signature.text, forgotten) &&
+			(await citesInReach(ctx, access, signature.citedSessionIds))
+		) {
 			kept.push({ shown: plus && i < SIGNATURE_INSIGHTS, signature });
 		}
 	}
