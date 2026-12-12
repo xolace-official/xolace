@@ -1,8 +1,8 @@
 /**
  * Memory item extraction prompt (#1078, ADR 0013): one Haiku call over a
  * user's new sessions, proposing small sentences about them (facts,
- * preferences, people, tools, upcoming events), each with the words it rests
- * on.
+ * preferences, people, tools, upcoming events, anticipated moments), each
+ * with the words it rests on.
  *
  * The extraction policy (`memory/itemPolicy.ts`) has the last word: what the
  * prompt asks for, the policy enforces after the call. Negative examples
@@ -14,11 +14,13 @@ import { dateInWords } from "../../memory/eventPolicy";
 import type { ProposedItem } from "../../memory/itemPolicy";
 import type {
 	MemoryItemEvent,
+	MemoryItemMoment,
 	MemoryItemOrigin,
 	MemoryItemStatus,
 	MemoryItemTool,
 	MemoryItemType,
 } from "../../memory/itemValidators";
+import { momentOf } from "../../memory/momentPolicy";
 
 /** One session's words to extract from, numbered from 1 in the prompt. */
 export type ExtractionSession = {
@@ -41,6 +43,8 @@ export type KnownItem = {
 	status: MemoryItemStatus;
 	/** An upcoming event's day (#1084), so a change of day is a new version. */
 	event?: MemoryItemEvent;
+	/** When an anticipated moment comes round (#1087), so a repeat is a sighting. */
+	moment?: MemoryItemMoment;
 };
 
 export type ExtractionInput = {
@@ -56,6 +60,7 @@ const EXTRACTED_TYPES = [
 	"person",
 	"tool",
 	"upcoming_event",
+	"anticipated_moment",
 ] as const;
 
 /** Steps kept of a tool: what fits on a card, not a manual. */
@@ -78,6 +83,7 @@ Item types:
 - person: someone in their life, by relation and first name only.
 - tool: something they did that they said helped them. Only when they said it helped, never a guess at what might. Its text names it and what it helps with. Also give "tool": "when_to_use", the kind of moment it helps in, in their terms; "steps", the few short steps they took, in order; "how_to_tell", how they could tell it helped, as they said it.
 - upcoming_event: something on a day they named that is still to come (an interview, an exam, a hard anniversary). Only when they said it and named the day; never one you guess at. Its text says what it is and its day. Also give "event": "date", the day it falls on as YYYY-MM-DD, worked out from the session's day ("Thursday" is the next Thursday after it); "yearly": true only when they said it comes round every year (a birthday, the anniversary of a death).
+- anticipated_moment: a time that keeps coming back as hard for them, in their words about it in this session: a day of the week, a day of the month, a season of the year. Always origin "inferred": it is your guess that the time itself weighs, so give the quote of what they said about it, but never call it stated. Its text says when it comes round and what weighs then. Also give "moment": "every": "week", "month" or "year"; "on": for a week the weekday, 0 for Sunday to 6 for Saturday, for a month the day of it (1 to 31), for a year the month (1 to 12); "part": "morning", "afternoon", "evening" or "night", only when they said when in the day. When a known anticipated_moment comes up again, give it again with same_as. Never one about a death, a loss, a breakup, an anniversary or their health: a day like that is only ever an upcoming_event they stated.
 
 For each item give:
 - origin "stated" when they said it themselves, with "quote": their exact words, copied character for character from the session, as short as still shows it. Otherwise origin "inferred" and no quote.
@@ -97,8 +103,8 @@ Never record:
 - what Xolace or the companion said.
 
 Prefer few, specific items. Record nothing rather than guess. Reply with JSON only:
-{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","corrects":"i3","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."},"event":{"date":"YYYY-MM-DD","yearly":true}}]}
-Leave out same_as, updates, corrects and quote when they don't apply, tool on anything but a tool, and event on anything but an upcoming_event. {"items":[]} when there is nothing to keep.`;
+{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","corrects":"i3","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."},"event":{"date":"YYYY-MM-DD","yearly":true},"moment":{"every":"week","on":0,"part":"evening"}}]}
+Leave out same_as, updates, corrects and quote when they don't apply, tool on anything but a tool, event on anything but an upcoming_event, and moment on anything but an anticipated_moment. {"items":[]} when there is nothing to keep.`;
 
 /** Build the system and user prompt for one extraction call. */
 /** One extraction call's prompt. */
@@ -111,7 +117,7 @@ export function buildExtractionPrompt(
 		? input.known
 				.map(
 					(k) =>
-						`- ${k.ref} [${k.type}, ${k.origin}, ${k.status}]: ${k.text}${eventNote(k.event)}`
+						`- ${k.ref} [${k.type}, ${k.origin}, ${k.status}]: ${k.text}${eventNote(k.event)}${momentNote(k.moment)}`
 				)
 				.join("\n")
 		: "(none yet)";
@@ -134,6 +140,12 @@ export function buildExtractionPrompt(
 const eventNote = (event: MemoryItemEvent | undefined) =>
 	event
 		? ` (on ${event.date}${event.recurs === "yearly" ? ", every year" : ""})`
+		: "";
+
+/** When a known anticipated moment comes round, as the model is shown it. */
+const momentNote = (moment: MemoryItemMoment | undefined) =>
+	moment
+		? ` (comes round: every ${moment.every}, on ${moment.on}${moment.part ? `, ${moment.part}` : ""})`
 		: "";
 
 /** One proposed item and the session (1-based) it came from. */
@@ -193,6 +205,11 @@ export function parseExtractionReply(
 			// An event with no day is no upcoming event (#1084).
 			const event = eventOf(e.event);
 			return event ? [{ item: { ...item, event }, session }] : [];
+		}
+		if (e.type === "anticipated_moment") {
+			// A moment that never comes round can't be checked in on (#1087).
+			const moment = momentOf(e.moment);
+			return moment ? [{ item: { ...item, moment }, session }] : [];
 		}
 		return [{ item, session }];
 	});

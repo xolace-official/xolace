@@ -27,7 +27,12 @@ import {
 	NO_PRIMARY_EMOTION,
 	rag,
 } from "../rag";
-import { deleteCheckIns, planCheckIn, toldOnOf } from "./checkIns";
+import {
+	deleteCheckIns,
+	planCheckIn,
+	planMomentEventCheckIn,
+	toldOnOf,
+} from "./checkIns";
 import {
 	aboutFeeling,
 	admitCorrection,
@@ -54,12 +59,15 @@ import {
 } from "./itemPolicy";
 import {
 	type MemoryItemEvent,
+	type MemoryItemMoment,
 	memoryItemEventValidator,
+	memoryItemMomentValidator,
 	memoryItemOriginValidator,
 	memoryItemStatusValidator,
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
+import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { itemLaneEntry } from "./tools";
@@ -396,6 +404,8 @@ const knownItemValidator = v.object({
 	id: v.id("memory_items"),
 	/** How much it matters (#1082: what a correction of it is weighed by). */
 	importance: v.optional(v.number()),
+	/** When an anticipated moment comes round (#1087): its repeat is a sighting. */
+	moment: v.optional(memoryItemMomentValidator),
 	origin: memoryItemOriginValidator,
 	status: memoryItemStatusValidator,
 	text: v.string(),
@@ -487,6 +497,7 @@ export const extractionInput = internalQuery({
 					...(k.event ? { event: k.event } : {}),
 					id: k._id,
 					importance: k.importance,
+					...(k.moment ? { moment: k.moment } : {}),
 					origin: k.origin,
 					status: k.status,
 					text: k.text,
@@ -599,6 +610,7 @@ type SavedItem = Omit<ProposedItem, "sameAs" | "updates"> & {
 const savedItemValidator = v.object({
 	event: v.optional(memoryItemEventValidator),
 	importance: v.number(),
+	moment: v.optional(memoryItemMomentValidator),
 	origin: memoryItemOriginValidator,
 	quote: v.optional(v.string()),
 	sameAs: v.optional(v.id("memory_items")),
@@ -939,12 +951,34 @@ async function keepItem(
 			: undefined;
 	const sighted =
 		(await latestItem(ctx, profileId, sameAs)) ??
-		(await sameSentence(ctx, profileId, said));
-	// The same event on another day is a change, not a sighting (#1084).
+		(await sameSentence(ctx, profileId, said)) ??
+		(await sameMoment(ctx, profileId, said.moment));
+	// The same event on another day is a change, not a sighting (#1084), and
+	// so is a moment that comes round on another day (#1087).
 	const repeated =
-		sighted && sameDay(sighted.event, said.event) ? sighted : null;
+		sighted &&
+		sameDay(sighted.event, said.event) &&
+		sameRound(sighted.moment, said.moment)
+			? sighted
+			: null;
+	// The day the words were said: a moment counts each round once (#1087).
+	const day =
+		said.moment &&
+		(toldOn ??
+			(await toldOnOf(
+				ctx,
+				profileId,
+				(await ctx.db.get("sessions", sessionId))?.createdAt ?? now
+			)));
 	if (repeated) {
-		if (repeated.status !== "declined") {
+		// A moment they forgot stays forgotten through its undo window, however
+		// it is worded again; its purge leaves the do-not-record entry (#1080).
+		if (repeated.moment && repeated.forgetId !== undefined) {
+			return null;
+		}
+		if (repeated.status !== "declined" && repeated.moment && day) {
+			await seeMomentAgain(ctx, repeated, { ...said, sessionId }, day, now);
+		} else if (repeated.status !== "declined") {
 			await ctx.db.patch("memory_items", repeated._id, {
 				// A tool's weight is what answers earned it (#1079): saying
 				// it again doesn't reset it.
@@ -1002,6 +1036,8 @@ async function keepItem(
 		...(said.event
 			? { event: said.event, expiresAt: eventExpiresAt(said.event) }
 			: {}),
+		// When a moment comes round, and the day it was first seen (#1087).
+		...(said.moment && day ? { moment: said.moment, seenOn: [day] } : {}),
 	});
 	if (previous) {
 		// Its check-in stays: the sweep skips a version no longer newest, and
@@ -1038,6 +1074,70 @@ const changeOf = (
 	previous && !aboutFeeling(previous.text) && !aboutFeeling(said.text)
 		? previous
 		: null;
+
+/**
+ * Another sighting of an anticipated moment (#1087): a round (week, month,
+ * year) not seen before counts, the same round again only refreshes it. Its
+ * third round makes it a moment, and plans its event check-in.
+ */
+async function seeMomentAgain(
+	ctx: MutationCtx,
+	moment: Doc<"memory_items">,
+	said: SavedItem & { sessionId: Id<"sessions"> },
+	day: string,
+	now: number
+): Promise<void> {
+	const merged = { ...said.moment, ...moment.moment } as MemoryItemMoment;
+	const { counts, seenOn } = seenAgain(merged, moment.seenOn, day);
+	const patch = {
+		importance: Math.max(moment.importance, said.importance),
+		lastSeenAt: now,
+		// Their part of the day, once they name one.
+		moment: merged,
+		seenOn,
+		sightings: moment.sightings + (counts ? 1 : 0),
+		// Their words, when the moment had none yet (it stays a guess): only
+		// from the session it rests on, which they go with (#1082 review).
+		...(moment.quote === undefined &&
+		said.quote &&
+		moment.sessionId === said.sessionId
+			? { quote: said.quote }
+			: {}),
+	};
+	await ctx.db.patch("memory_items", moment._id, patch);
+	await planMomentEventCheckIn(ctx, { ...moment, ...patch }, now);
+}
+
+/** Whether two moments come round alike: always, for items with none. */
+const sameRound = (
+	a: MemoryItemMoment | undefined,
+	b: MemoryItemMoment | undefined
+) => a?.every === b?.every && a?.on === b?.on;
+
+/**
+ * A latest anticipated moment of this user that comes round alike (#1087),
+ * declined and forgotten ones included: however the model words it again,
+ * Sundays are Sundays, and one they turned off stays off.
+ */
+async function sameMoment(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	moment: MemoryItemMoment | undefined
+): Promise<Doc<"memory_items"> | null> {
+	if (!moment) {
+		return null;
+	}
+	const moments = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", profileId)
+				.eq("type", "anticipated_moment")
+				.eq("latest", true)
+		)
+		.take(REPEAT_SEARCH);
+	return moments.find((m) => sameRound(m.moment, moment)) ?? null;
+}
 
 /** Whether two items fall on the same day: always, for items with none. */
 const sameDay = (

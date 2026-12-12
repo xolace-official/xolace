@@ -187,6 +187,25 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `notification` one, and reaches shipped builds as a `gentle_return`. The mirror, Talk
   and Telegram get a short coming-up block inside the profile's cap. The rows go with
   their items (session cascade, a forget's purge, memory off, wipe, account deletion).
+- Anticipated moments (`memory/momentPolicy.ts`, #1087): an `anticipated_moment` item
+  is always an inference with a `moment` (`every` week, month or year, `on` which day,
+  an optional `part` of the day). Extraction never keeps one about a sensitive date
+  (`isSensitiveDate` in `itemPolicy.ts`) or health. However it is worded, a repeat that
+  comes round alike is the same moment (declined and forgotten ones included, so they
+  stay off). It counts once a round (`seenAgain`: a week, a month, a year; `seenOn`
+  keeps its newest day in each), and the gate's `itemInReach` holds it back until its
+  third (`ANTICIPATED_SIGHTINGS`): stored and shown to admins, held by no reader. From
+  then each sighting plans its event check-in (an `event_check_ins` row) at its part's
+  hour inside their quiet window, while it was seen in the last few rounds
+  (`momentFresh`), a fortnight from its last at the soonest and a week from the event
+  check-ins for their other moments, so a backfill of old recurrences sends nothing and
+  several new ones go a week apart. The push is a template that names the time, never
+  the topic (`momentEventCheckInContent`); the mirror, Talk and Telegram get an "around
+  now" block on its day, while it is fresh, with their words, the tool that fits it
+  best and the wording rule (tentative, never a prediction). It stays a guess on What
+  Xolace remembers even once confirmed; declining it (`checksIn` on the item, "Don't
+  check in" on mobile) turns its check-ins off for good. Old builds show it as any guess
+  under What weighs on you.
 - Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
   reader and `adminMemory`, the one named exception to what a reader holds. It shows
   every version and declined items (`itemKept`), each marked whether readers hold it
