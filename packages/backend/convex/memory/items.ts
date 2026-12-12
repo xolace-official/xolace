@@ -32,7 +32,7 @@ import {
 	isCorrectable,
 } from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
-import { doNotRecordOf } from "./doNotRecord";
+import { DO_NOT_RECORD_HINT, doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
 import {
 	memoryAccess,
@@ -403,10 +403,14 @@ export const extractionInput = internalQuery({
 			.take(KNOWN_ITEMS);
 		const doNotRecord = await doNotRecordOf(ctx, profileId);
 		return {
-			// A forgotten item's sentence is matched too (#1080).
-			doNotRecord: doNotRecord.flatMap((d) =>
-				d.itemText ? [d.text, d.itemText] : [d.text]
-			),
+			// Every entry, for the code check: a forgotten item's sentence is
+			// matched too (#1080).
+			doNotRecord: doNotRecord.flatMap(wordsToBlock),
+			// The newest few, for the model: a hint, never the check (#1081).
+			doNotRecordHint: doNotRecord
+				.slice(-DO_NOT_RECORD_HINT)
+				.reverse()
+				.flatMap(wordsToBlock),
 			generation: setting.generation,
 			// A forgotten item is never shown to the model again (#1080).
 			known: known
@@ -426,6 +430,7 @@ export const extractionInput = internalQuery({
 		v.null(),
 		v.object({
 			doNotRecord: v.array(v.string()),
+			doNotRecordHint: v.array(v.string()),
 			generation: v.number(),
 			known: v.array(knownItemValidator),
 			sessions: v.array(extractionSessionValidator),
@@ -464,6 +469,7 @@ export const extractForUser = internalAction({
 		if (sessions.length > 0) {
 			proposed = await propose(ctx, profileId, {
 				doNotRecord: input.doNotRecord,
+				doNotRecordHint: input.doNotRecordHint,
 				known: input.known,
 				sessions,
 			});
@@ -536,13 +542,16 @@ async function propose(
 			talk?: boolean;
 		})[];
 		known: Infer<typeof knownItemValidator>[];
+		/** Every entry: what the code check refuses by. */
 		doNotRecord: string[];
+		/** The newest entries only: a hint for the model, never the check. */
+		doNotRecordHint: string[];
 	}
 ): Promise<Proposal> {
 	const refs = input.known.map((_, i) => `i${i + 1}`);
 	const idOf = new Map(refs.map((ref, i) => [ref, input.known[i]?.id]));
 	const prompt = buildExtractionPrompt({
-		doNotRecord: input.doNotRecord,
+		doNotRecord: input.doNotRecordHint,
 		known: input.known.map((k, i) => ({ ...k, ref: refs[i] ?? "" })),
 		sessions: input.sessions,
 	});
