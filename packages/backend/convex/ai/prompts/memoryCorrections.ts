@@ -93,3 +93,23 @@ function jsonCorrections(raw: string): unknown[] {
 		return [];
 	}
 }
+
+/** A kept correction, as a reply is told about it. */
+export type CorrectionHeard = { was: string; now: string };
+
+const HOW_TO_TAKE_IT_IN =
+	"Take it in with one quiet line, the way a friend would, then carry on from what is true now. No thanks, no apology, no fuss over it, and never mention memory, notes or a profile.";
+
+/**
+ * The mirror's note on what the user just corrected (#1082): what Xolace
+ * had, what is true, and how to take it in. Empty when nothing was.
+ */
+export function correctionNote(corrections: CorrectionHeard[]): string {
+	if (corrections.length === 0) {
+		return "";
+	}
+	const lines = corrections
+		.map((c) => `- It was: ${c.was}\n  It is: ${c.now}`)
+		.join("\n");
+	return `\n## They Just Corrected Something Xolace Had Wrong\n${lines}\n${HOW_TO_TAKE_IT_IN} The line is part of the mirror, inside its sentence limit; the rest of the mirror is about tonight.\n`;
+}
