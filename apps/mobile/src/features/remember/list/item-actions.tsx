@@ -1,3 +1,4 @@
+import { MEMORY_CORRECTION_MAX_CHARS } from "@xolace/backend/shared";
 import { TextInput, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
@@ -7,8 +8,6 @@ import type { Row } from "@/features/remember/remember-model";
 import { cn } from "@/lib/cn";
 import { playSoftPress } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
-
-const MAX_CORRECTION = 280;
 
 function Action({
 	label,
@@ -64,7 +63,7 @@ export function ItemActions({ row }: { row: Row }) {
 					accessibilityLabel={C.a11y.correctField}
 					autoFocus
 					className="rounded-row bg-foreground/6 px-3 py-2.5 text-[16px]"
-					maxLength={MAX_CORRECTION}
+					maxLength={MEMORY_CORRECTION_MAX_CHARS}
 					multiline
 					onChangeText={actions.setDraft}
 					placeholderTextColor={muted}

@@ -36,7 +36,7 @@ export function useYou(): YouHome {
 	const avatars = useQuery(api.avatars.listAvatars);
 	const mood = useQuery(api.profile.getMoodDelta);
 	const rank = useQuery(api.profile.getReflectionRank);
-	const remembers = useQuery(api.memory.remember.waiting);
+	const guessesToCheck = useQuery(api.memory.remember.waiting);
 	const hidden = useHiddenCards();
 	const followUps = useYouFollowUps();
 	const { status: plus } = usePlusEntitlement();
@@ -110,6 +110,7 @@ export function useYou(): YouHome {
 						sparks: shelf.balance,
 					}
 				: undefined,
+			guessesToCheck,
 			hero: summary ? heroView(summary, new Date()) : undefined,
 			intensity:
 				summary === undefined || weekHidden === undefined
@@ -127,7 +128,6 @@ export function useYou(): YouHome {
 					: rankHidden || rank === null
 						? null
 						: rankView(rank),
-			remembers,
 			steadiness,
 			streak: summary ? streakView(summary) : undefined,
 			week: indexed ? weekDays(indexed) : undefined,

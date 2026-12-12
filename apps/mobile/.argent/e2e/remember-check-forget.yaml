@@ -47,13 +47,13 @@ steps:
   - assert: { visible: "You told me" }
   - assert: { visible: "My guess" }
   - echo: Confirm the guess. It becomes theirs, and no guess is left
-  - tap: { text: "A walk before bed seems to help them settle." }
+  - tap: { id: remember-item-helps-0 }
   - await: { visible: { id: remember-confirm } }
   - tap: { id: remember-confirm }
   - await: { hidden: { id: remember-confirm }, timeout: 10000 }
   - await: { hidden: "My guess", timeout: 10000 }
   - echo: Forget the told item. It leaves the list for Forgotten, 7 days to undo
-  - tap: { text: "Their brother Kofi lives in Accra." }
+  - tap: { id: remember-item-people-0 }
   - await: { visible: { id: remember-forget } }
   - tap: { id: remember-forget }
   - await: { visible: { id: remember-undo }, timeout: 10000 }

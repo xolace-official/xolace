@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import {
 	daysToUndo,
+	forgottenOf,
 	type RememberList,
 	refusalOf,
 	sectionsOf,
@@ -54,6 +55,21 @@ describe("sectionsOf", () => {
 			"My guess",
 			"You told me",
 		]);
+	});
+});
+
+describe("forgottenOf", () => {
+	it("says how many days each forget can still be undone", () => {
+		const id = "f1" as RememberList["forgotten"][number]["id"];
+		expect(
+			forgottenOf(
+				[
+					{ id, purgeAt: NOW + 7 * DAY, text: "Kofi." },
+					{ id, purgeAt: NOW + 3_600_000, text: "Accra." },
+				],
+				NOW
+			).map((r) => r.daysLeft)
+		).toEqual(["7 days to undo", "Gone for good tomorrow"]);
 	});
 });
 

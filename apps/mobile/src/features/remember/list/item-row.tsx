@@ -8,20 +8,20 @@ import type { Row } from "@/features/remember/remember-model";
 import { cn } from "@/lib/cn";
 
 /** One thing Xolace keeps: its words, whose they are, and its actions once tapped. */
-export function ItemRow({ row }: { row: Row }) {
+export function ItemRow({ row, testID }: { row: Row; testID: string }) {
 	const { state, actions } = useRememberScreen();
 	const open = state.open === row.id;
 	return (
 		<View>
 			<PressScale
-				accessibilityHint={open ? undefined : "Shows what you can do with it"}
+				accessibilityHint={open ? undefined : C.a11y.itemHint}
 				accessibilityLabel={C.a11y.item(row.text, row.markLabel, row.waiting)}
 				accessibilityRole="button"
 				accessibilityState={{ expanded: open }}
 				className="flex-row items-start gap-3 px-4 py-3"
 				onPress={() => actions.toggle(row.id)}
 				scaleTo={1}
-				testID="remember-item"
+				testID={testID}
 			>
 				<View className="flex-1">
 					<AppText className="text-[16px] leading-[22px]" variant="body">

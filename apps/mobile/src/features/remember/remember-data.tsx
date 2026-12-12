@@ -1,13 +1,11 @@
 import { createContext, type ReactNode, use } from "react";
 import type {
 	ForgetId,
+	ForgottenRow,
 	ItemId,
 	Section,
 } from "@/features/remember/remember-model";
 import { useRemember } from "@/features/remember/use-remember";
-
-/** A forget still inside its undo window, as the screen lists it. */
-export type ForgottenRow = { id: ForgetId; text: string; daysLeft: string };
 
 export type RememberScreenData = {
 	state: {

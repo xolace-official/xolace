@@ -71,7 +71,10 @@ export function InsightsTab({ minHeader }: { minHeader: number }) {
 					<WeekCard week={state.intensity} />
 				</View>
 			) : null}
-			<RememberRow onPress={actions.openRemember} waiting={state.remembers} />
+			<RememberRow
+				onPress={actions.openRemember}
+				waiting={state.guessesToCheck}
+			/>
 			{state.plusRow ? <PlusRow onPress={actions.openPlus} /> : null}
 		</Tabs.ScrollView>
 	);

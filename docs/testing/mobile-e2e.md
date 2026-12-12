@@ -124,7 +124,7 @@ Rules that keep tests honest:
   (`piece-status-wait` until it's ready, then `piece-status-ready`) and its button
   (`piece-play` / `piece-pause`). What Xolace remembers: its entries
   (`privacy-remember-row`, `you-remember-row`), the screen (`remember-screen`,
-  `remember-loading`), each item (`remember-item`, `remember-waiting-dot` on a guess),
+  `remember-loading`), each item (`remember-item-<group>-<n>`, e.g. `remember-item-people-0`; `remember-waiting-dot` on a guess),
   its actions (`remember-confirm`, `remember-decline`, `remember-correct`,
   `remember-forget`), the correction (`remember-correct-field`, `remember-correct-save`,
   `remember-correct-cancel`), Forgotten (`remember-forgotten`, `remember-undo`) and the

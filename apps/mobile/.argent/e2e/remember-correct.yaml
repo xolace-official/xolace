@@ -15,7 +15,7 @@ steps:
     args: { url: "xolace://remember" }
   - await: { visible: { id: remember-screen }, timeout: 15000 }
   - echo: Correct the told item in their words
-  - tap: { text: "Their brother Kofi lives in Accra." }
+  - tap: { id: remember-item-people-0 }
   - await: { visible: { id: remember-correct } }
   - tap: { id: remember-correct }
   - await: { visible: { id: remember-correct-field } }

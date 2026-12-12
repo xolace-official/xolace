@@ -100,6 +100,7 @@ export function fixtureYou({
 				reason: freezeReason(shelf),
 				sparks: shelf.balance,
 			},
+			guessesToCheck: kind === "new" ? 0 : 2,
 			hero: heroView(summary, FIXTURE_NOW),
 			intensity:
 				hidden.includes("week") || summary.sessionCount < 1
@@ -112,7 +113,6 @@ export function fixtureYou({
 			),
 			plusRow: !plus,
 			rank: hidden.includes("rank") ? null : rankView(fixtureRank(kind)),
-			remembers: kind === "new" ? 0 : 2,
 			steadiness: steadinessCard(
 				fixtureInsights(kind === "new" ? "new" : "regular", plus),
 				plus,

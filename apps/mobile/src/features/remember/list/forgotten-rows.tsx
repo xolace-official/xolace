@@ -8,8 +8,8 @@ import {
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
-import type { ForgottenRow } from "@/features/remember/remember-data";
 import { useRememberScreen } from "@/features/remember/remember-data";
+import type { ForgottenRow } from "@/features/remember/remember-model";
 import { playSoftPress } from "@/lib/haptics";
 
 /** Forgets still inside their seven days, each with its own Undo. */

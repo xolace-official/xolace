@@ -54,6 +54,20 @@ const DAY_MS = 86_400_000;
 export const daysToUndo = (purgeAt: number, now: number): number =>
 	Math.max(1, Math.ceil((purgeAt - now) / DAY_MS));
 
+/** A forget still inside its undo window, as the screen lists it. */
+export type ForgottenRow = { id: ForgetId; text: string; daysLeft: string };
+
+/** The forgets that can still be undone, each with the days it has left. */
+export const forgottenOf = (
+	forgotten: RememberList["forgotten"],
+	now: number
+): ForgottenRow[] =>
+	forgotten.map((f) => ({
+		daysLeft: C.forgotten.daysLeft(daysToUndo(f.purgeAt, now)),
+		id: f.id,
+		text: f.text,
+	}));
+
 /** Why a screen action was refused: the words can't be kept, the item is gone, or it failed. */
 export type Refusal = "refused" | "gone" | "failed";
 

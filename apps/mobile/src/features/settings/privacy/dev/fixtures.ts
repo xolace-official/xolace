@@ -26,13 +26,13 @@ export const PAST_CAPPED: PastRetention = { capped: true, count: 100 };
 
 export const PRIVACY_TOP: State = {
 	applying: false,
+	guessesToCheck: 2,
 	loading: false,
 	memory: true,
 	past: null,
 	pending: null,
 	policyOpen: false,
 	receiveLetters: false,
-	remembers: 2,
 	retention: "indefinite",
 	share: false,
 };

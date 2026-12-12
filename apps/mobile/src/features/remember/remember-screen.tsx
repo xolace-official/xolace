@@ -63,8 +63,12 @@ export function RememberScreen() {
 							<SectionTitle>{section.title}</SectionTitle>
 							<SettingsCard>
 								<Rows>
-									{section.rows.map((row) => (
-										<ItemRow key={row.id} row={row} />
+									{section.rows.map((row, n) => (
+										<ItemRow
+											key={row.id}
+											row={row}
+											testID={`remember-item-${section.group}-${n}`}
+										/>
 									))}
 								</Rows>
 							</SettingsCard>

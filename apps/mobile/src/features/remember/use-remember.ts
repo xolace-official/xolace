@@ -6,8 +6,8 @@ import { toast } from "@/components/shared/toast";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
 import type { RememberScreenData } from "@/features/remember/remember-data";
 import {
-	daysToUndo,
 	type ForgetId,
+	forgottenOf,
 	type ItemId,
 	type Refusal,
 	refusalOf,
@@ -34,7 +34,7 @@ export function useRemember(): RememberScreenData {
 	const [busy, setBusy] = useState(false);
 
 	/** Runs one action; a refusal says why, and the row stays as it was. */
-	const run = async (work: () => Promise<void>): Promise<boolean> => {
+	const run = async (work: () => Promise<unknown>): Promise<boolean> => {
 		if (busy) {
 			return false;
 		}
@@ -50,54 +50,56 @@ export function useRemember(): RememberScreenData {
 		}
 	};
 
-	const close = () => {
-		setOpen(null);
+	const stopEditing = () => {
 		setEditing(null);
 		setDraft("");
 	};
+	const close = () => {
+		setOpen(null);
+		stopEditing();
+	};
 
-	const undo = (forgetId: ForgetId) => {
-		run(async () => {
+	const undo = async (forgetId: ForgetId) => {
+		await run(async () => {
 			const back = await undoForget({ forgetId });
 			toast(back ? C.toast.undone : C.toast.tooLate, {
 				variant: back ? "success" : "warning",
 			});
-		}).catch(() => undefined);
+		});
 	};
 
-	const now = Date.now();
 	return {
 		actions: {
-			cancelCorrect: () => {
-				setEditing(null);
-				setDraft("");
+			cancelCorrect: stopEditing,
+			confirm: async (itemId) => {
+				if (await run(() => confirm({ itemId }))) {
+					close();
+				}
 			},
-			confirm: (itemId) => {
-				run(() => confirm({ itemId }).then(close)).catch(() => undefined);
+			decline: async (itemId) => {
+				if (await run(() => decline({ itemId }))) {
+					close();
+				}
 			},
-			decline: (itemId) => {
-				run(() => decline({ itemId }).then(close)).catch(() => undefined);
-			},
-			forget: (itemId) => {
-				run(async () => {
+			forget: async (itemId) => {
+				await run(async () => {
 					const { forgetId } = await forget({ itemId });
 					close();
 					toast(C.toast.forgotten, {
 						action: { label: C.actions.undo, onPress: () => undo(forgetId) },
 					});
-				}).catch(() => undefined);
+				});
 			},
 			openPrivacy: () => router.push("/settings/data"),
-			saveCorrect: () => {
+			saveCorrect: async () => {
 				const itemId = editing;
 				if (!itemId) {
 					return;
 				}
-				run(async () => {
-					await correct({ itemId, text: draft });
+				if (await run(() => correct({ itemId, text: draft }))) {
 					close();
 					toast(C.toast.corrected, { variant: "success" });
-				}).catch(() => undefined);
+				}
 			},
 			setDraft,
 			startCorrect: (itemId, text) => {
@@ -116,11 +118,7 @@ export function useRemember(): RememberScreenData {
 			draft,
 			editing,
 			list: list && {
-				forgotten: list.forgotten.map((f) => ({
-					daysLeft: C.forgotten.daysLeft(daysToUndo(f.purgeAt, now)),
-					id: f.id,
-					text: f.text,
-				})),
+				forgotten: forgottenOf(list.forgotten, Date.now()),
 				personalMemory: list.personalMemory,
 				sections: sectionsOf(list.items),
 			},

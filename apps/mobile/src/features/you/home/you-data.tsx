@@ -39,7 +39,7 @@ export type YouHome = {
 		intensity: IntensityWeek | null | undefined;
 		plusRow: boolean;
 		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
-		remembers: number | undefined;
+		guessesToCheck: number | undefined;
 		followUps: {
 			items: FollowUpItem[] | undefined;
 			loadingMore: boolean;

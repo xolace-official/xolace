@@ -80,8 +80,8 @@ export function PrivacyScreen({
 								onPress={actions.openRemember}
 								testID="privacy-remember-row"
 								value={
-									state.remembers
-										? C.rememberWaiting(state.remembers)
+									state.guessesToCheck
+										? C.rememberWaiting(state.guessesToCheck)
 										: undefined
 								}
 							/>

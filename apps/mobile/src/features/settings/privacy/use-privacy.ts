@@ -21,7 +21,7 @@ import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 export function usePrivacy(letters: ComposedSwitch): Privacy {
 	const preferences = useQuery(api.preferences.get);
-	const remembers = useQuery(api.memory.remember.waiting);
+	const guessesToCheck = useQuery(api.memory.remember.waiting);
 	const updatePreferences = usePreferenceMutation();
 	const applyRetentionNow = useMutation(
 		api.privacy.retention.applyRetentionNow
@@ -121,13 +121,13 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 		},
 		state: {
 			applying,
+			guessesToCheck,
 			loading: preferences === undefined,
 			memory: memoryOn(preferences?.personalMemoryEnabled),
 			past,
 			pending,
 			policyOpen,
 			receiveLetters: letters ? letters.on : null,
-			remembers,
 			retention,
 			share: preferences?.contributeByDefault ?? false,
 		},

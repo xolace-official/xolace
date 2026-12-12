@@ -5,6 +5,7 @@ export const REMEMBER_COPY = {
 		forgotten: (text: string, days: string) => `Forgotten: ${text}. ${days}`,
 		item: (text: string, mark: string, waiting: boolean) =>
 			`${text}. ${mark}${waiting ? ". Waiting for you to check" : ""}`,
+		itemHint: "Shows what you can do with it",
 	},
 	actions: {
 		cancel: "Cancel",

@@ -9,7 +9,7 @@ export type Privacy = {
 		loading: boolean;
 		memory: boolean;
 		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
-		remembers: number | undefined;
+		guessesToCheck: number | undefined;
 		share: boolean;
 		receiveLetters: boolean | null;
 		retention: Retention;
