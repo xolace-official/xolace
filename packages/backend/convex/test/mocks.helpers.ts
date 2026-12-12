@@ -151,17 +151,47 @@ export type FakeRagEntry = {
 	filterValues: { name: string; value: string }[];
 };
 
-/** Lower-cased words of a text, for the fake's keyword score. */
+/** Lower-cased words of a text, for the fake's searches. */
 const wordsOf = (text: string) =>
 	new Set(text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []);
+
+/** Dimension of the fake's embeddings. */
+const FAKE_DIMENSION = 256;
+
+/**
+ * The fake's stand-in for meaning: a hashed bag of words, unit length, so
+ * texts that share words lie close and cosine similarity behaves like the
+ * real model's (1 for the same text, near 0 for unrelated ones).
+ */
+export function fakeEmbedding(text: string): number[] {
+	const vector = new Array<number>(FAKE_DIMENSION).fill(0);
+	for (const word of wordsOf(text)) {
+		let h = 0;
+		for (const c of word) {
+			h = (h * 31 + c.charCodeAt(0)) >>> 0;
+		}
+		vector[h % FAKE_DIMENSION] = (vector[h % FAKE_DIMENSION] ?? 0) + 1;
+	}
+	const norm = Math.hypot(...vector) || 1;
+	return vector.map((x) => x / norm);
+}
+
+const cosine = (a: number[], b: number[]) =>
+	a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0);
 
 /**
  * `convex/rag` as an in-memory store: `add` keeps entries by namespace and
  * key, deletes remove them, and `search` returns the namespace's entries that
- * pass the filters. A text query scores by the share of its words an entry
- * holds (keyword search); a vector query scores every entry alike. Pass a
- * `store` from `vi.hoisted` to seed or inspect it. The namespace id is the
- * namespace itself.
+ * pass the filters, searched as `@convex-dev/rag` searches:
+ * - by meaning (the default `searchType: "vector"`): a text query is embedded
+ *   with `fakeEmbedding`, as `rag.options.textEmbeddingModel` embeds it for a
+ *   precomputed vector, and entries come nearest first, scored by cosine
+ *   similarity. A vector of another dimension scores every entry alike;
+ * - by keyword (`searchType: "text"`): only entries holding a word of the
+ *   query, those with rarer words first (BM25-like), scored by position as the
+ *   package scores them (1 for the first, falling linearly).
+ * Pass a `store` from `vi.hoisted` to seed or inspect it. The namespace id is
+ * the namespace itself.
  */
 export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 	const remove = async (
@@ -169,6 +199,22 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 		args: { key: string; namespaceId: string }
 	) => {
 		store.delete(`${args.namespaceId}|${args.key}`);
+	};
+	const byKeyword = (entries: FakeRagEntry[], query: string) => {
+		const asked = wordsOf(query);
+		const held = entries.map((e) => ({ e, words: wordsOf(e.text) }));
+		const idf = (w: string) =>
+			Math.log(1 + held.length / held.filter((h) => h.words.has(w)).length);
+		return held
+			.map(({ e, words }) => ({
+				e,
+				weight: [...asked]
+					.filter((w) => words.has(w))
+					.reduce((sum, w) => sum + idf(w), 0),
+			}))
+			.filter((h) => h.weight > 0)
+			.sort((a, b) => b.weight - a.weight)
+			.map(({ e }) => e);
 	};
 	return {
 		...ragMock(),
@@ -194,6 +240,15 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 				[...store.values()].some((e) => e.namespace === args.namespace)
 					? { namespaceId: args.namespace }
 					: null,
+			options: {
+				embeddingDimension: FAKE_DIMENSION,
+				textEmbeddingModel: new MockEmbeddingModelV3({
+					doEmbed: async ({ values }) => ({
+						embeddings: values.map((value) => fakeEmbedding(String(value))),
+						warnings: [],
+					}),
+				}),
+			},
 			search: async (
 				_ctx: unknown,
 				args: {
@@ -201,30 +256,45 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 					query: string | number[];
 					filters?: { name: string; value: string }[];
 					limit?: number;
+					searchType?: "vector" | "text" | "hybrid";
 				}
 			) => {
-				const asked =
-					typeof args.query === "string" ? wordsOf(args.query) : null;
-				const scored = [...store.values()]
-					.filter(
-						(e) =>
-							e.namespace === args.namespace &&
-							(args.filters ?? []).every((f) =>
-								e.filterValues.some(
-									(v) => v.name === f.name && v.value === f.value
-								)
+				const inReach = [...store.values()].filter(
+					(e) =>
+						e.namespace === args.namespace &&
+						(args.filters ?? []).every((f) =>
+							e.filterValues.some(
+								(v) => v.name === f.name && v.value === f.value
 							)
-					)
-					.map((e) => {
-						if (!asked) {
-							return { e, score: 0.5 };
-						}
-						const held = wordsOf(e.text);
-						const hits = [...asked].filter((w) => held.has(w)).length;
-						return { e, score: asked.size ? hits / asked.size : 0 };
-					})
-					.sort((a, b) => b.score - a.score)
-					.slice(0, args.limit ?? 10);
+						)
+				);
+				const limit = args.limit ?? 10;
+				let scored: { e: FakeRagEntry; score: number }[];
+				if (args.searchType === "text") {
+					if (typeof args.query !== "string") {
+						throw new Error('searchType "text" requires a string query.');
+					}
+					const found = byKeyword(inReach, args.query).slice(0, limit);
+					scored = found.map((e, i) => ({
+						e,
+						score: (found.length - i) / found.length,
+					}));
+				} else {
+					const asked =
+						typeof args.query === "string"
+							? fakeEmbedding(args.query)
+							: args.query;
+					scored = inReach
+						.map((e) => ({
+							e,
+							score:
+								asked.length === FAKE_DIMENSION
+									? cosine(asked, fakeEmbedding(e.text))
+									: 0.5,
+						}))
+						.sort((a, b) => b.score - a.score)
+						.slice(0, limit);
+				}
 				return {
 					entries: scored.map(({ e }) => ({
 						entryId: e.key,
