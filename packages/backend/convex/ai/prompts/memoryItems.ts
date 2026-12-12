@@ -1,0 +1,163 @@
+/**
+ * Memory item extraction prompt (#1078, ADR 0013): one Haiku call over a
+ * user's new sessions, proposing small sentences about them (facts,
+ * preferences, people), each with the words it rests on.
+ *
+ * The extraction policy (`memory/itemPolicy.ts`) has the last word: what the
+ * prompt asks for, the policy enforces after the call. Negative examples
+ * only, per feedback_prompt_examples_cause_fixation: positive examples make
+ * the model fixate on them.
+ */
+import type { ProposedItem } from "../../memory/itemPolicy";
+
+/** One session's words to extract from, numbered from 1 in the prompt. */
+export type ExtractionSession = {
+	text: string;
+	/** An elevated Talk: only who is in their life may be kept. */
+	peopleOnly: boolean;
+};
+
+/** An item already kept, shown so a repeat is a sighting and a change a version. */
+export type KnownItem = {
+	ref: string;
+	type: string;
+	text: string;
+	origin: "stated" | "inferred";
+	status: "suggested" | "confirmed" | "declined";
+};
+
+export type ExtractionInput = {
+	sessions: ExtractionSession[];
+	known: KnownItem[];
+	doNotRecord: string[];
+};
+
+/** The item types extraction may write; later tickets add theirs. */
+const EXTRACTED_TYPES = ["fact", "preference", "person"] as const;
+type ExtractedType = (typeof EXTRACTED_TYPES)[number];
+
+const IMPORTANCE = { high: 0.9, low: 0.3, medium: 0.6 } as const;
+const DEFAULT_IMPORTANCE = IMPORTANCE.medium;
+
+const SYSTEM = `You keep a short list of memory items about one person who uses Xolace, a private app where they say how they feel. Each item is one plain sentence about them, in the third person ("They…", "Their sister is…"), that would still be true and useful weeks from now.
+
+Item types:
+- fact: something about their life or situation.
+- preference: how they like things, what helps them, what they don't want.
+- person: someone in their life, by relation and first name only.
+
+For each item give:
+- origin "stated" when they said it themselves, with "quote": their exact words, copied character for character from the session, as short as still shows it. Otherwise origin "inferred" and no quote.
+- importance: "low", "medium" or "high", how much it matters to who they are.
+- same_as: the ref of a known item it repeats, when it says the same thing again.
+- updates: the ref of a known item it changes, when the same thing is now different (they moved, changed job, a name was wrong).
+
+Never record:
+- anything from a crisis or about harming themselves;
+- from a session marked (people only), anything but the people they mentioned;
+- anyone's surname or full name, only relation and first name ("their sister Ama Mensah" is wrong);
+- ID, passport, account, card or phone numbers, email or street addresses;
+- a diagnosis, condition or medicine they did not state themselves, never a guess about their health;
+- anything on their do-not-record list, or a known item they declined;
+- passing feelings or a one-off mood ("they were sad on Tuesday" is not an item);
+- what Xolace or the companion said.
+
+Prefer few, specific items. Record nothing rather than guess. Reply with JSON only:
+{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2"}]}
+Leave out same_as, updates and quote when they don't apply. {"items":[]} when there is nothing to keep.`;
+
+/** Build the system and user prompt for one extraction call. */
+export function buildExtractionPrompt(input: ExtractionInput): {
+	system: string;
+	user: string;
+} {
+	const known = input.known.length
+		? input.known
+				.map(
+					(k) => `- ${k.ref} [${k.type}, ${k.origin}, ${k.status}]: ${k.text}`
+				)
+				.join("\n")
+		: "(none yet)";
+	const forgotten = input.doNotRecord.length
+		? input.doNotRecord.map((d) => `- ${d}`).join("\n")
+		: "(empty)";
+	const sessions = input.sessions
+		.map(
+			(s, i) =>
+				`Session ${i + 1}${s.peopleOnly ? " (people only)" : ""}:\n${s.text}`
+		)
+		.join("\n\n");
+	return {
+		system: SYSTEM,
+		user: `Known items:\n${known}\n\nTheir do-not-record list:\n${forgotten}\n\n${sessions}`,
+	};
+}
+
+/** One proposed item and the session (1-based) it came from. */
+export type ParsedItem = { session: number; item: ProposedItem };
+
+/**
+ * The items a reply proposes, each checked against the shape: a type
+ * extraction may write, a session it was given, a known ref for a link.
+ * Anything else is dropped, never guessed at.
+ */
+export function parseExtractionReply(
+	raw: string,
+	known: { sessions: number; refs: string[] }
+): ParsedItem[] {
+	const items = jsonItems(raw);
+	const refs = new Set(known.refs);
+	const ref = (value: unknown) =>
+		typeof value === "string" && refs.has(value) ? value : undefined;
+	return items.flatMap((entry): ParsedItem[] => {
+		if (typeof entry !== "object" || entry === null) {
+			return [];
+		}
+		const e = entry as Record<string, unknown>;
+		const text = typeof e.text === "string" ? e.text.trim() : "";
+		const session = typeof e.session === "number" ? e.session : 0;
+		if (
+			!(text && isExtractedType(e.type) && Number.isInteger(session)) ||
+			session < 1 ||
+			session > known.sessions ||
+			(e.origin !== "stated" && e.origin !== "inferred")
+		) {
+			return [];
+		}
+		const quote =
+			typeof e.quote === "string" && e.quote.trim()
+				? e.quote.trim()
+				: undefined;
+		const item: ProposedItem = {
+			importance:
+				IMPORTANCE[e.importance as keyof typeof IMPORTANCE] ??
+				DEFAULT_IMPORTANCE,
+			origin: e.origin,
+			text,
+			type: e.type,
+			...(quote ? { quote } : {}),
+			...(ref(e.same_as) ? { sameAs: ref(e.same_as) } : {}),
+			...(ref(e.updates) ? { updates: ref(e.updates) } : {}),
+		};
+		return [{ item, session }];
+	});
+}
+
+const isExtractedType = (value: unknown): value is ExtractedType =>
+	EXTRACTED_TYPES.includes(value as ExtractedType);
+
+/** The `items` array of the first JSON object in a reply, or none. */
+function jsonItems(raw: string): unknown[] {
+	const start = raw.indexOf("{");
+	const end = raw.lastIndexOf("}");
+	if (start === -1 || end <= start) {
+		return [];
+	}
+	try {
+		const parsed: unknown = JSON.parse(raw.slice(start, end + 1));
+		const items = (parsed as { items?: unknown }).items;
+		return Array.isArray(items) ? items : [];
+	} catch {
+		return [];
+	}
+}
