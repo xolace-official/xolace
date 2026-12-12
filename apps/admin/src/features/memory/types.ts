@@ -5,6 +5,3 @@ import type { FunctionReturnType } from "convex/server";
 export type UserMemory = NonNullable<
 	FunctionReturnType<typeof api.admin.memoryView.viewUserMemory>
 >;
-
-export type MemoryItemVersion =
-	UserMemory["chains"][number]["versions"][number];

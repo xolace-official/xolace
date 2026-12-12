@@ -2,17 +2,20 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import type { Id } from "@xolace/backend/dataModel";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { MemoryItemVersion, UserMemory } from "./types";
+import type { UserMemory } from "./types";
 import { UserMemoryView } from "./user-memory-view";
 
 afterEach(cleanup);
 
 const MEMORY_OFF = /Personal memory is off/;
+const OLDEST_LEFT_OUT = /oldest versions are left out/;
 const AT = Date.UTC(2026, 11, 12, 12);
 const SESSION = "session_1" as Id<"sessions">;
 const id = (n: number) => `item_${n}` as Id<"memory_items">;
 
-const version = (overrides: Partial<MemoryItemVersion>): MemoryItemVersion => ({
+type Item = UserMemory["chains"][number]["versions"][number];
+
+const version = (overrides: Partial<Item>): Item => ({
 	createdAt: AT,
 	id: id(1),
 	importance: 0.6,
@@ -55,7 +58,19 @@ const DATA: UserMemory = {
 				}),
 			],
 		},
+		{
+			versions: [
+				version({
+					expiresAt: AT - 1,
+					id: id(4),
+					inReach: false,
+					text: "An interview on Thursday.",
+					type: "fact",
+				}),
+			],
+		},
 	],
+	itemsCapped: false,
 	personalMemory: true,
 	profile: {
 		lines: [
@@ -79,7 +94,14 @@ const DATA: UserMemory = {
 		writerVersion: "profile-v1-haiku",
 	},
 	sessions: [{ createdAt: AT, entryType: "talk", id: SESSION }],
-	signatures: [],
+	signatures: [
+		{
+			sessionIds: [SESSION],
+			shown: false,
+			text: "Relief tends to follow a walk.",
+			writtenAt: AT,
+		},
+	],
 };
 
 /** The row holding `text` inside the section titled `section`. */
@@ -92,30 +114,34 @@ const rowIn = (section: string, text: string) =>
 
 describe("UserMemoryView", () => {
 	it("shows each item's type, source, stated or guess, status, version and whether readers hold it", () => {
-		render(<UserMemoryView data={DATA} />);
+		render(<UserMemoryView data={DATA} readAt={AT} />);
 
 		const row = rowIn("Memory items", "Their brother is Kwame.");
 		expect(row.getByText("Person")).toBeTruthy();
 		expect(row.getByText("Session")).toBeTruthy();
-		expect(row.getByText("Stated")).toBeTruthy();
+		expect(row.getByText("Told")).toBeTruthy();
 		expect(row.getByText("Not asked")).toBeTruthy();
 		expect(row.getByText("v2")).toBeTruthy();
 		expect(row.getByText("Held")).toBeTruthy();
 
 		const older = rowIn("Memory items", "Their brother is Kofi.");
 		expect(older.getByText("v1 (older)")).toBeTruthy();
-		expect(older.getByText("Not held")).toBeTruthy();
+		expect(older.getByText("Older version")).toBeTruthy();
 
 		const guess = rowIn("Memory items", "Mornings are hard.");
 		expect(guess.getByText("Guess")).toBeTruthy();
 		expect(guess.getByText("User")).toBeTruthy();
-		expect(guess.getByText("Declined")).toBeTruthy();
+		expect(guess.getAllByText("Declined")).toHaveLength(2);
+
+		const expired = rowIn("Memory items", "An interview on Thursday.");
+		expect(expired.getByText("Expired")).toBeTruthy();
 	});
 
 	it("shows each memory profile line with the items it cites, and whether readers see it", () => {
-		render(<UserMemoryView data={DATA} />);
+		render(<UserMemoryView data={DATA} readAt={AT} />);
 
 		const shown = rowIn("Memory profile", "Kwame, their brother.");
+		expect(shown.getByText("People")).toBeTruthy();
 		expect(shown.getByText("Their brother is Kwame.")).toBeTruthy();
 		expect(shown.getByText("Shown")).toBeTruthy();
 
@@ -124,8 +150,26 @@ describe("UserMemoryView", () => {
 		expect(hidden.getByText("Hidden")).toBeTruthy();
 	});
 
+	it("marks an emotional signature readers don't see", () => {
+		render(<UserMemoryView data={DATA} readAt={AT} />);
+
+		const signature = rowIn(
+			"Emotional signatures",
+			"Relief tends to follow a walk."
+		);
+		expect(signature.getByText("Hidden")).toBeTruthy();
+	});
+
+	it("says when memory keeps more items than the view read", () => {
+		render(
+			<UserMemoryView data={{ ...DATA, itemsCapped: true }} readAt={AT} />
+		);
+
+		expect(screen.getByText(OLDEST_LEFT_OUT)).toBeTruthy();
+	});
+
 	it("lists the sessions behind their memory by id and kind", () => {
-		render(<UserMemoryView data={DATA} />);
+		render(<UserMemoryView data={DATA} readAt={AT} />);
 
 		const session = rowIn("Sessions", SESSION);
 		expect(session.getByText("Talk")).toBeTruthy();
@@ -136,11 +180,13 @@ describe("UserMemoryView", () => {
 			<UserMemoryView
 				data={{
 					chains: [],
+					itemsCapped: false,
 					personalMemory: false,
 					profile: null,
 					sessions: [],
 					signatures: [],
 				}}
+				readAt={AT}
 			/>
 		);
 

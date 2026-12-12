@@ -57,14 +57,15 @@ bundled into the user web app or desktop.
   tier, feature and model in integer nanodollars; one user's by Clerk or profile id
   through `userMemoryCost` (no screen yet). Counted from when the ledger shipped.
 - Memory (`/memory`, `api.admin.memoryView`, #1085): one user's memory items with
-  their version chains, the memory profile with each line's evidence, signature
-  insights and the sessions behind them (ids, dates and kinds, never a session's
+  their version chains, the memory profile with each line's evidence, emotional
+  signatures and the sessions behind them (ids, dates and kinds, never a session's
   words; an item's own quote shows). Looked up by Clerk user id. Each look is the
   mutation `viewUserMemory`, which writes a `memory_viewed` audit row, so the screen
   runs it only on Look up. It reads through the memory gate's admin reader, so
   forgotten items (inside their undo window too), crisis sessions and anything with
-  personal memory off never show; older versions and declined items do, marked
-  "Not held".
+  personal memory off never show; older versions, declined and expired items do,
+  marked "Not held". "Shown" on a line or signature means readers may see it; the
+  memory profile's token cap can still trim a line.
 - Pieces (`/credits/pieces`, User credits' Pieces list, `api.admin.pieces`):
   facts and titles only, never a piece's audio, link, description, lyrics,
   sections or plan; the backend's returns validators enforce it, so don't widen

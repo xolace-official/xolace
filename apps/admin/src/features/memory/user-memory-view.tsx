@@ -1,19 +1,26 @@
-import { Badge } from "@xolace/ui/components/badge";
-
 import { formatDateTime } from "@/features/credits/format";
 import { ListTable } from "@/features/credits/list-table";
 import { Section } from "@/features/credits/section";
 
+import { SECTION_LABEL, sessionKind } from "./labels";
 import { MemoryItems } from "./memory-items";
+import { ReachBadge } from "./reach-badge";
 import type { UserMemory } from "./types";
 
 /**
  * One user's memory for debugging a recall report (#1085): their memory
  * items and version chains, the memory profile with each line's evidence,
- * signature insights, and the sessions behind them (ids and dates, never
+ * emotional signatures, and the sessions behind them (ids and dates, never
  * their words). Forgotten items and crisis sessions never reach this view.
  */
-export function UserMemoryView({ data }: { data: UserMemory }) {
+export function UserMemoryView({
+	data,
+	readAt,
+}: {
+	data: UserMemory;
+	/** When the look was taken. */
+	readAt: number;
+}) {
 	if (!data.personalMemory) {
 		return (
 			<p className="text-ink-muted">
@@ -21,34 +28,45 @@ export function UserMemoryView({ data }: { data: UserMemory }) {
 			</p>
 		);
 	}
-	const itemText = new Map(
+	const itemText = new Map<string, string>(
 		data.chains.flatMap((c) => c.versions.map((v) => [v.id, v.text]))
 	);
 	return (
 		<div className="flex flex-col gap-8">
 			<Section title="Memory items">
-				<MemoryItems chains={data.chains} />
+				{data.itemsCapped ? (
+					<p className="text-ink-muted text-sm">
+						Memory keeps more than this view reads: the oldest versions are left
+						out.
+					</p>
+				) : null}
+				<MemoryItems chains={data.chains} readAt={readAt} />
 			</Section>
 
 			<Section title="Memory profile">
 				<MemoryProfile itemText={itemText} profile={data.profile} />
 			</Section>
 
-			<Section title="Signature insights">
+			<Section title="Emotional signatures">
 				<ListTable
-					empty="No signature insights."
-					head={["Insight", "Cites", "Written"]}
+					empty="No emotional signatures."
+					head={["Signature", "Cites", "Written", "Readers"]}
 					rows={data.signatures.map((s) => ({
 						cells: [
 							s.text,
 							<SessionIds ids={s.sessionIds} key="ids" />,
 							formatDateTime(s.writtenAt),
+							<ReachBadge
+								held="Shown"
+								key="shown"
+								notHeld={s.shown ? null : "Hidden"}
+							/>,
 						],
 						key: `${s.writtenAt}-${s.text}`,
 					}))}
 				/>
 				<p className="text-ink-muted text-sm">
-					Readers see these only while the user has Xolace Plus.
+					Readers see the newest few, and only while the user has Xolace Plus.
 				</p>
 			</Section>
 
@@ -61,7 +79,7 @@ export function UserMemoryView({ data }: { data: UserMemory }) {
 							<span className="font-mono text-xs" key="id">
 								{s.id}
 							</span>,
-							s.entryType === "talk" ? "Talk" : "Reflection",
+							sessionKind(s.entryType),
 							formatDateTime(s.createdAt),
 						],
 						key: s.id,
@@ -90,7 +108,8 @@ function MemoryProfile({
 		<>
 			<p className="text-ink-muted text-sm">
 				Version {profile.version} ({profile.writerVersion}), written{" "}
-				{formatDateTime(profile.updatedAt)}.
+				{formatDateTime(profile.updatedAt)}. A shown line can still be trimmed
+				by the memory profile's size cap.
 				{profile.calibration ? ` Calibration: ${profile.calibration}` : ""}
 			</p>
 			<ListTable
@@ -98,16 +117,18 @@ function MemoryProfile({
 				head={["Section", "Line", "Evidence", "Readers"]}
 				rows={profile.lines.map((line, i) => ({
 					cells: [
-						line.section,
+						SECTION_LABEL[line.section],
 						line.text,
 						<ul className="list-disc pl-4" key="evidence">
 							{line.evidence.map((id) => (
 								<li key={id}>{itemText.get(id) ?? id}</li>
 							))}
 						</ul>,
-						<Badge key="shown" variant={line.shown ? "mint" : "neutral"}>
-							{line.shown ? "Shown" : "Hidden"}
-						</Badge>,
+						<ReachBadge
+							held="Shown"
+							key="shown"
+							notHeld={line.shown ? null : "Hidden"}
+						/>,
 					],
 					key: `${i}-${line.text}`,
 				}))}

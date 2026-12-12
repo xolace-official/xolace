@@ -23,7 +23,7 @@ import { UserMemoryView } from "./user-memory-view";
 type Look =
 	| { state: "idle" }
 	| { state: "loading" }
-	| { state: "done"; data: UserMemory | null };
+	| { state: "done"; data: UserMemory | null; readAt: number };
 
 /**
  * `/memory`: look at one user's memory by Clerk user id (#1085). Each look
@@ -43,7 +43,8 @@ export function UserMemoryScreen() {
 		}
 		setLook({ state: "loading" });
 		try {
-			setLook({ data: await viewUserMemory({ clerkUserId }), state: "done" });
+			const data = await viewUserMemory({ clerkUserId });
+			setLook({ data, readAt: Date.now(), state: "done" });
 		} catch (error) {
 			toast.error(errorMessage(error));
 			setLook({ state: "idle" });
@@ -115,5 +116,5 @@ function Result({ look }: { look: Look }) {
 			/>
 		);
 	}
-	return <UserMemoryView data={look.data} />;
+	return <UserMemoryView data={look.data} readAt={look.readAt} />;
 }

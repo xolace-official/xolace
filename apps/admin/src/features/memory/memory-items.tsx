@@ -1,22 +1,42 @@
-import { Badge } from "@xolace/ui/components/badge";
 import { formatDateTime } from "@/features/credits/format";
 import { ListTable } from "@/features/credits/list-table";
 
-import { originLabel, STATUS_LABEL, sourceLabel, TYPE_LABEL } from "./labels";
-import type { MemoryItemVersion, UserMemory } from "./types";
+import {
+	notHeldReason,
+	ORIGIN_LABEL,
+	STATUS_LABEL,
+	sourceLabel,
+	TYPE_LABEL,
+} from "./labels";
+import { ReachBadge } from "./reach-badge";
+import type { UserMemory } from "./types";
 
-const HEAD = ["Item", "Type", "Source", "Said", "Status", "Version", "Readers"];
+type Item = UserMemory["chains"][number]["versions"][number];
+
+const HEAD = [
+	"Item",
+	"Type",
+	"Source",
+	"Told or guess",
+	"Status",
+	"Version",
+	"Readers",
+];
 
 /**
  * Their memory items, each chain's versions together, newest first. An older
- * version or a declined item is kept but held by no reader.
+ * version, a declined or an expired item is kept but held by no reader.
  */
-export function MemoryItems({ chains }: { chains: UserMemory["chains"] }) {
+export function MemoryItems({
+	chains,
+	readAt,
+}: {
+	chains: UserMemory["chains"];
+	/** When the look was taken: what "expired" is judged against. */
+	readAt: number;
+}) {
 	const rows = chains.flatMap(({ versions }) =>
-		versions.map((item, i) => ({
-			cells: cellsOf(item, i > 0),
-			key: item.id,
-		}))
+		versions.map((item) => ({ cells: cellsOf(item, readAt), key: item.id }))
 	);
 	return (
 		<ListTable
@@ -27,9 +47,9 @@ export function MemoryItems({ chains }: { chains: UserMemory["chains"] }) {
 	);
 }
 
-function cellsOf(item: MemoryItemVersion, older: boolean) {
+function cellsOf(item: Item, readAt: number) {
 	return [
-		<div className={older ? "pl-4 text-ink-muted" : undefined} key="text">
+		<div className={item.latest ? undefined : "pl-4 text-ink-muted"} key="text">
 			<p>{item.text}</p>
 			{item.quote ? (
 				<p className="text-ink-muted text-sm">“{item.quote}”</p>
@@ -43,17 +63,20 @@ function cellsOf(item: MemoryItemVersion, older: boolean) {
 			) : null}
 			<p className="text-ink-muted text-xs">{formatDateTime(item.createdAt)}</p>
 		</div>,
-		originLabel(item.origin),
+		ORIGIN_LABEL[item.origin],
 		STATUS_LABEL[item.status],
-		`v${item.version}${item.latest ? "" : " (older)"}`,
-		item.inReach ? (
-			<Badge key="reach" variant="mint">
-				Held
-			</Badge>
-		) : (
-			<Badge key="reach" variant="neutral">
-				Not held
-			</Badge>
-		),
+		<div key="version">
+			<p>{`v${item.version}${item.latest ? "" : " (older)"}`}</p>
+			{item.expiresAt === undefined ? null : (
+				<p className="text-ink-muted text-xs">
+					Expires {formatDateTime(item.expiresAt)}
+				</p>
+			)}
+		</div>,
+		<ReachBadge
+			held="Held"
+			key="reach"
+			notHeld={notHeldReason(item, readAt)}
+		/>,
 	];
 }
