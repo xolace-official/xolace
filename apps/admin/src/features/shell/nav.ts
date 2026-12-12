@@ -2,6 +2,7 @@ import {
 	AudioLinesIcon,
 	AudioWaveformIcon,
 	BookOpenTextIcon,
+	BrainCircuitIcon,
 	BrainIcon,
 	CalendarHeartIcon,
 	ChartColumnIcon,
@@ -69,6 +70,10 @@ export const NAV: NavGroup[] = [
 	{
 		items: [{ href: "/imports", icon: FileUpIcon, label: "Imports" }],
 		title: "Ingest",
+	},
+	{
+		items: [{ href: "/memory", icon: BrainCircuitIcon, label: "User memory" }],
+		title: "Memory",
 	},
 	{
 		items: [

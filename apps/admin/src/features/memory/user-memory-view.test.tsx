@@ -1,0 +1,150 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import type { Id } from "@xolace/backend/dataModel";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { MemoryItemVersion, UserMemory } from "./types";
+import { UserMemoryView } from "./user-memory-view";
+
+afterEach(cleanup);
+
+const MEMORY_OFF = /Personal memory is off/;
+const AT = Date.UTC(2026, 11, 12, 12);
+const SESSION = "session_1" as Id<"sessions">;
+const id = (n: number) => `item_${n}` as Id<"memory_items">;
+
+const version = (overrides: Partial<MemoryItemVersion>): MemoryItemVersion => ({
+	createdAt: AT,
+	id: id(1),
+	importance: 0.6,
+	inReach: true,
+	lastSeenAt: AT,
+	latest: true,
+	origin: "stated",
+	sightings: 1,
+	source: { kind: "session" },
+	status: "suggested",
+	text: "Their brother is Kwame.",
+	type: "person",
+	version: 1,
+	...overrides,
+});
+
+const DATA: UserMemory = {
+	chains: [
+		{
+			versions: [
+				version({ id: id(2), sessionId: SESSION, version: 2 }),
+				version({
+					id: id(1),
+					inReach: false,
+					latest: false,
+					text: "Their brother is Kofi.",
+				}),
+			],
+		},
+		{
+			versions: [
+				version({
+					id: id(3),
+					inReach: false,
+					origin: "inferred",
+					source: { kind: "user" },
+					status: "declined",
+					text: "Mornings are hard.",
+					type: "fact",
+				}),
+			],
+		},
+	],
+	personalMemory: true,
+	profile: {
+		lines: [
+			{
+				at: AT,
+				evidence: [id(2)],
+				section: "people",
+				shown: true,
+				text: "Kwame, their brother.",
+			},
+			{
+				at: AT,
+				evidence: [id(3)],
+				section: "weighs",
+				shown: false,
+				text: "Hard mornings.",
+			},
+		],
+		updatedAt: AT,
+		version: 3,
+		writerVersion: "profile-v1-haiku",
+	},
+	sessions: [{ createdAt: AT, entryType: "talk", id: SESSION }],
+	signatures: [],
+};
+
+/** The row holding `text` inside the section titled `section`. */
+const rowIn = (section: string, text: string) =>
+	within(
+		within(screen.getByRole("region", { name: section }))
+			.getByText(text)
+			.closest("tr") as HTMLElement
+	);
+
+describe("UserMemoryView", () => {
+	it("shows each item's type, source, stated or guess, status, version and whether readers hold it", () => {
+		render(<UserMemoryView data={DATA} />);
+
+		const row = rowIn("Memory items", "Their brother is Kwame.");
+		expect(row.getByText("Person")).toBeTruthy();
+		expect(row.getByText("Session")).toBeTruthy();
+		expect(row.getByText("Stated")).toBeTruthy();
+		expect(row.getByText("Not asked")).toBeTruthy();
+		expect(row.getByText("v2")).toBeTruthy();
+		expect(row.getByText("Held")).toBeTruthy();
+
+		const older = rowIn("Memory items", "Their brother is Kofi.");
+		expect(older.getByText("v1 (older)")).toBeTruthy();
+		expect(older.getByText("Not held")).toBeTruthy();
+
+		const guess = rowIn("Memory items", "Mornings are hard.");
+		expect(guess.getByText("Guess")).toBeTruthy();
+		expect(guess.getByText("User")).toBeTruthy();
+		expect(guess.getByText("Declined")).toBeTruthy();
+	});
+
+	it("shows each memory profile line with the items it cites, and whether readers see it", () => {
+		render(<UserMemoryView data={DATA} />);
+
+		const shown = rowIn("Memory profile", "Kwame, their brother.");
+		expect(shown.getByText("Their brother is Kwame.")).toBeTruthy();
+		expect(shown.getByText("Shown")).toBeTruthy();
+
+		const hidden = rowIn("Memory profile", "Hard mornings.");
+		expect(hidden.getByText("Mornings are hard.")).toBeTruthy();
+		expect(hidden.getByText("Hidden")).toBeTruthy();
+	});
+
+	it("lists the sessions behind their memory by id and kind", () => {
+		render(<UserMemoryView data={DATA} />);
+
+		const session = rowIn("Sessions", SESSION);
+		expect(session.getByText("Talk")).toBeTruthy();
+	});
+
+	it("says memory keeps nothing while personal memory is off", () => {
+		render(
+			<UserMemoryView
+				data={{
+					chains: [],
+					personalMemory: false,
+					profile: null,
+					sessions: [],
+					signatures: [],
+				}}
+			/>
+		);
+
+		expect(screen.getByText(MEMORY_OFF)).toBeTruthy();
+		expect(screen.queryByText("Memory items")).toBeNull();
+	});
+});
