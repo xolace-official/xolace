@@ -98,7 +98,12 @@ export const suppressedReasonValidator = v.union(
 	 * An event check-in whose memory item left reach before it went (#1084):
 	 * forgotten, changed, expired, or personal memory turned off.
 	 */
-	v.literal("memory_gone")
+	v.literal("memory_gone"),
+	/**
+	 * An event check-in still waiting once its time had passed (#1094): the
+	 * end of its event's day, or a few hours after an anticipated moment's.
+	 */
+	v.literal("moment_passed")
 );
 export type SuppressedReason = Infer<typeof suppressedReasonValidator>;
 
@@ -203,9 +208,15 @@ export const outreachMomentValidator = v.union(
 	/**
 	 * The memory item an event check-in is about (#1084): once the memory
 	 * gate no longer lets it through (forgotten, changed, expired, memory
-	 * off), the check-in stands down.
+	 * off), the check-in stands down. `until` is when its moment has passed
+	 * (#1094): a deferral or a retry past it stands down too. Rows queued
+	 * before it have none, and wait on reach alone.
 	 */
-	v.object({ itemId: v.id("memory_items"), kind: v.literal("memory_item") })
+	v.object({
+		itemId: v.id("memory_items"),
+		kind: v.literal("memory_item"),
+		until: v.optional(v.number()),
+	})
 );
 export type OutreachMoment = Infer<typeof outreachMomentValidator>;
 

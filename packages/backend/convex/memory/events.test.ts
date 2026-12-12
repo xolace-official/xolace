@@ -501,6 +501,52 @@ describe("an event check-in (#1084)", () => {
 		).toMatchObject({ suppressedReason: "memory_gone" });
 	});
 
+	it("never goes the day after its event, when their hours kept it from its day", async () => {
+		// Quiet from 08:00 until 07:00 the next morning.
+		await setNotifications({
+			quietWindow: { dontReachAfter: 8, dontReachBefore: 7 },
+		});
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		vi.setSystemTime(THURSDAY_9AM);
+		await user.root.mutation(internal.memory.checkIns.sweep, {});
+		const [queued] = await checkIns();
+		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 18, 7));
+		// The last moment of Thursday, where they are.
+		expect(queued?.moment).toMatchObject({
+			until: Date.UTC(2026, 11, 18) - 1,
+		});
+
+		await drain();
+		expect(pushes).toEqual([]);
+		expect(
+			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
+		).toMatchObject({
+			outcome: "suppressed",
+			suppressedReason: "moment_passed",
+		});
+	});
+
+	it("queued before it carried its day's end, still goes as it would have", async () => {
+		await setNotifications({
+			quietWindow: { dontReachAfter: 8, dontReachBefore: 7 },
+		});
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		const itemId = await eventItem();
+		vi.setSystemTime(THURSDAY_9AM);
+		await user.root.mutation(internal.memory.checkIns.sweep, {});
+		const [queued] = await checkIns();
+		await user.root.run((ctx) =>
+			ctx.db.patch("outreach", queued?._id as never, {
+				moment: { itemId, kind: "memory_item" },
+			})
+		);
+
+		await drain();
+		expect(pushes).toHaveLength(1);
+	});
+
 	it("is never sent for an event from a session later found to be a crisis", async () => {
 		replyWith([INTERVIEW]);
 		const sessionId = await told(VENT);

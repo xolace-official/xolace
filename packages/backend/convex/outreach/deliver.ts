@@ -189,9 +189,16 @@ async function heldSince(
 			return { kind: "held", reason: "card_closed" };
 		}
 	}
-	// An event check-in whose item left memory's reach meanwhile (#1084):
-	// forgotten, changed, expired, or memory turned off.
+	// An event check-in whose time passed while it waited (#1094), or whose
+	// item left memory's reach meanwhile (#1084): forgotten, changed,
+	// expired, or memory turned off.
 	if (outreach.moment?.kind === "memory_item") {
+		if (
+			outreach.moment.until !== undefined &&
+			Date.now() > outreach.moment.until
+		) {
+			return { kind: "held", reason: "moment_passed" };
+		}
 		const access = await memoryAccess(
 			ctx,
 			outreach.emotionalProfileId,

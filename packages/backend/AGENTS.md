@@ -183,9 +183,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   reads it through the gate's `eventCheckIn` reader and hands what is in reach to the
   outreach router as an `event_check_in` (lock-screen-safe words, `moment:
   memory_item`), then plans a yearly event's next. A queued one stands down as
-  `memory_gone` once its item leaves reach. The intent follows the gentle return toggle,
-  skips the dormancy hold, has its own `eventCheckIn` bucket and also spends the shared
-  `notification` one, and reaches shipped builds as a `gentle_return`. The mirror, Talk
+  `memory_gone` once its item leaves reach, and as `moment_passed` once its day is over
+  (`moment.until`, checked before every try: a quiet-window deferral or a retry past it
+  sends nothing; rows queued before #1094 have no `until`). The intent follows the
+  gentle return toggle, skips the dormancy hold, has its own `eventCheckIn` bucket and
+  also spends the shared `notification` one, and reaches shipped builds as a
+  `gentle_return`. The mirror, Talk
   and Telegram get a short coming-up block inside the profile's cap. The rows go with
   their items (session cascade, a forget's purge, memory off, wipe, account deletion).
 - Anticipated moments (`memory/momentPolicy.ts`, #1087): an `anticipated_moment` item
@@ -201,12 +204,13 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   (`momentFresh`), a fortnight from its last at the soonest and a week from the event
   check-ins for their other moments, so a backfill of old recurrences sends nothing and
   several new ones go a week apart. The push is a template that names the time, never
-  the topic (`momentEventCheckInContent`); the mirror, Talk and Telegram get an "around
-  now" block on its day, while it is fresh, with their words, the tool that fits it
-  best and the wording rule (tentative, never a prediction). It stays a guess on What
-  Xolace remembers even once confirmed; declining it (`checksIn` on the item, "Don't
-  check in" on mobile) turns its check-ins off for good. Old builds show it as any guess
-  under What weighs on you.
+  the topic (`momentEventCheckInContent`), and stands down as `moment_passed` once
+  three hours past its hour (`MOMENT_STALE_MS`, as the sweep); the mirror, Talk and
+  Telegram get an "around now" block on its day, while it is fresh, with their words,
+  the tool that fits it best and the wording rule (tentative, never a prediction). It
+  stays a guess on What Xolace remembers even once confirmed; declining it (`checksIn`
+  on the item, "Don't check in" on mobile) turns its check-ins off for good. Old builds
+  show it as any guess under What weighs on you.
 - Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
   reader and `adminMemory`, the one named exception to what a reader holds. It shows
   every version and declined items (`itemKept`), each marked whether readers hold it
