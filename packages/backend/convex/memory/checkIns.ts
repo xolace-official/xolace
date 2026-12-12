@@ -304,12 +304,19 @@ export const sweep = internalMutation({
 				CHECK_IN_TYPES.has(item.type) &&
 				now - row.dueAt <= CHECK_IN_STALE_MS
 			) {
+				// "Today's the day" is said on its day or not at all.
+				const until =
+					checkInDueAt(
+						plusDays(row.date, 1),
+						await timezoneOf(ctx, row.emotionalProfileId),
+						0
+					) - 1;
 				await ctx.runMutation(internal.outreach.enqueue.enqueue, {
 					content: CHECK_IN_CONTENT,
 					dedupeKey: `event_check_in:${item.chainId ?? item._id}:${row.date}`,
 					emotionalProfileId: row.emotionalProfileId,
 					intent: "event_check_in",
-					moment: { itemId: item._id, kind: "memory_item" },
+					moment: { itemId: item._id, kind: "memory_item", until },
 					provenance: { triggerReason: "event_check_in" },
 				});
 			}
@@ -367,7 +374,12 @@ async function sweepMoment(
 			dedupeKey: momentKeyOf(item, row.date),
 			emotionalProfileId: row.emotionalProfileId,
 			intent: "event_check_in",
-			moment: { itemId: item._id, kind: "memory_item" },
+			// "How's tonight" is said near its hour or not at all.
+			moment: {
+				itemId: item._id,
+				kind: "memory_item",
+				until: row.dueAt + MOMENT_STALE_MS,
+			},
 			provenance: { triggerReason: "event_check_in" },
 		});
 	}

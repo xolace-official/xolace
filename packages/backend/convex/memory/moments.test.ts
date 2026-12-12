@@ -367,11 +367,37 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		expect(checkIn).toEqual(
 			expect.objectContaining({
 				content,
-				moment: { itemId: (await storedMoment())._id, kind: "memory_item" },
+				moment: {
+					itemId: (await storedMoment())._id,
+					kind: "memory_item",
+					// Said near its hour or not at all: three hours on.
+					until: CHECK_IN_AT + 3 * HOUR,
+				},
 			})
 		);
 		expect(pushes.map((p) => p.notification.body)).toEqual([content.body]);
 		expect(content.body).not.toMatch(/manager|dread|work/i);
+	});
+
+	it("never goes the morning after, when their hours kept it from its evening", async () => {
+		await seenOnSundays([0, 1, 2]);
+		// Their hours changed since it was planned: 18:00 is now quiet.
+		await setNotifications({
+			quietWindow: { dontReachAfter: 17, dontReachBefore: 9 },
+		});
+		vi.setSystemTime(CHECK_IN_AT);
+		await user.root.mutation(internal.memory.checkIns.sweep, {});
+		const [queued] = await checkIns();
+		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 21, 9));
+
+		await drain();
+		expect(pushes).toEqual([]);
+		expect(
+			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
+		).toMatchObject({
+			outcome: "suppressed",
+			suppressedReason: "moment_passed",
+		});
 	});
 
 	it("comes again a fortnight on, while it keeps coming up", async () => {
