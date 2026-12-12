@@ -13,6 +13,7 @@ import {
 	rememberedItems,
 } from "./gate";
 import { correctOnScreen } from "./items";
+import { queueProfileBuild } from "./profileStore";
 
 // =============================================================
 // WHAT XOLACE REMEMBERS (#1080, spec #1073): the screen where a user sees
@@ -155,9 +156,11 @@ async function theirItem(
 export const confirm = mutation({
 	args: { itemId: v.id("memory_items") },
 	handler: async (ctx, { itemId }) => {
-		const { item } = await theirItem(ctx, itemId);
+		const { access, item } = await theirItem(ctx, itemId);
 		if (item.status !== "confirmed") {
 			await ctx.db.patch("memory_items", item._id, { status: "confirmed" });
+			// A guess the profile held as one now speaks as theirs (#1083).
+			await queueProfileBuild(ctx, access.profileId);
 		}
 		return null;
 	},
@@ -168,8 +171,9 @@ export const confirm = mutation({
 export const decline = mutation({
 	args: { itemId: v.id("memory_items") },
 	handler: async (ctx, { itemId }) => {
-		const { item } = await theirItem(ctx, itemId);
+		const { access, item } = await theirItem(ctx, itemId);
 		await ctx.db.patch("memory_items", item._id, { status: "declined" });
+		await queueProfileBuild(ctx, access.profileId);
 		return null;
 	},
 	returns: v.null(),

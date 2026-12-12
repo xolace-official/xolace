@@ -1187,6 +1187,9 @@ export async function correctOnScreen(
 			profileId,
 		});
 	}
+	if (changed.length > 0) {
+		await queueProfileBuild(ctx, profileId);
+	}
 	return changed.length > 0;
 }
 

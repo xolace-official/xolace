@@ -5,6 +5,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { rag } from "../rag";
 import { itemKey } from "./items";
+import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 
 // =============================================================
 // FORGET (#1080, ADR 0012): hide at once, undo for seven days, then purge.
@@ -133,6 +134,9 @@ export async function forgetItems(
 		{ forgetId, sessionIds, undoMs: UNDO_WINDOW_MS }
 	);
 	await ctx.db.patch("memory_forgets", forgetId, { workflowId });
+	// The gate hides the profile's lines citing them now; the rebuild writes
+	// the profile again without them (#1083).
+	await queueProfileBuild(ctx, profileId);
 	return { forgetId, purgeAt };
 }
 
@@ -171,6 +175,7 @@ export async function undoForget(
 		await ctx.db.delete("memory_do_not_record", entry._id);
 	}
 	await ctx.db.delete("memory_forgets", forgetId);
+	await queueProfileBuild(ctx, profileId);
 	if (forget.sessionIds.length > 0) {
 		await ctx.scheduler.runAfter(0, internal.memory.purge.retryEpisodes, {
 			failedTries: 0,
@@ -205,6 +210,7 @@ export const purgeForgotten = internalMutation({
 		const namespace = await rag.getNamespace(ctx, {
 			namespace: forget.emotionalProfileId,
 		});
+		const deleted: Id<"memory_items">[] = [];
 		for (const id of forget.itemIds) {
 			const item = await ctx.db.get("memory_items", id);
 			if (item?.forgetId !== forgetId) {
@@ -224,7 +230,10 @@ export const purgeForgotten = internalMutation({
 				await ctx.db.delete("memory_outcome_events", event._id);
 			}
 			await ctx.db.delete("memory_items", id);
+			deleted.push(id);
 		}
+		// No stored profile line outlives the items it cites (#1083).
+		await dropLinesCiting(ctx, forget.emotionalProfileId, deleted);
 		// The entries stay on the list for good, no longer undoable.
 		for (const entry of await entriesOf(ctx, forget)) {
 			await ctx.db.patch("memory_do_not_record", entry._id, {
