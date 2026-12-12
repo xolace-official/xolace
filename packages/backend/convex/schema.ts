@@ -2457,8 +2457,35 @@ export default defineSchema({
 	memory_do_not_record: defineTable({
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
+		// The forget that wrote it (#1080), while it can still be undone:
+		// undoing the forget takes the entry back. Cleared at the purge.
+		forgetId: v.optional(v.id("memory_forgets")),
+		// The forgotten item's sentence, when `text` is their quote of it
+		// (#1080): extraction and episode rebuilds match either.
+		itemText: v.optional(v.string()),
 		text: v.string(),
-	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_forgetId", ["forgetId"]),
+
+	// A forget waiting out its undo window (#1080, ADR 0012): the items it
+	// hides (every version of each chain, marked `forgetId`) and the
+	// sessions whose episodes it rebuilds. Undo deletes it and shows them
+	// again; at `purgeAt` its workflow (memory/forget.ts) hard-purges them
+	// and deletes it. Personal data: drained with memory items.
+	memory_forgets: defineTable({
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		itemIds: v.array(v.id("memory_items")),
+		purgeAt: v.number(),
+		sessionIds: v.array(v.id("sessions")),
+		// What the user forgot, as the screen showed it.
+		text: v.string(),
+		workflowId: v.optional(vWorkflowId),
+	}).index("by_emotionalProfileId_and_purgeAt", [
+		"emotionalProfileId",
+		"purgeAt",
+	]),
 
 	// Sessions memory items were extracted from (#1078): once per session,
 	// and for a Talk, how far (`throughSeq`, its last `talk_turns.seq`), so a
@@ -2495,6 +2522,8 @@ export default defineSchema({
 		emotionalProfileId: v.id("emotional_profiles"),
 		// Out of every reader from then; upcoming events set it (#1084).
 		expiresAt: v.optional(v.number()),
+		// Forgotten (#1080): out of every reader until undone or purged.
+		forgetId: v.optional(v.id("memory_forgets")),
 		// 0 to 1: how much it matters to who they are.
 		importance: v.number(),
 		lastSeenAt: v.number(),

@@ -78,7 +78,9 @@ export const memoryReaderValidator = v.union(
 	v.literal("notification"),
 	v.literal("kindling"),
 	v.literal("memoryProfileWriter"),
-	v.literal("insights")
+	v.literal("insights"),
+	// The What Xolace remembers screen (#1080): the user reading their own.
+	v.literal("rememberScreen")
 );
 export type MemoryReader = Infer<typeof memoryReaderValidator>;
 
@@ -457,9 +459,9 @@ export type RememberedItem = Pick<
 
 /**
  * Whether a reader may see a memory item: memory on, its newest version, not
- * declined or expired, kept since memory was last turned back on, and the
- * session it rests on (if any) still theirs, kept and not a crisis. An
- * elevated Talk's items are people only, so they stay in reach.
+ * declined, forgotten (#1080) or expired, kept since memory was last turned
+ * back on, and the session it rests on (if any) still theirs, kept and not a
+ * crisis. An elevated Talk's items are people only, so they stay in reach.
  */
 async function itemInReach(
 	ctx: QueryCtx,
@@ -472,6 +474,7 @@ async function itemInReach(
 		item.emotionalProfileId !== access.profileId ||
 		!item.latest ||
 		item.status === "declined" ||
+		item.forgetId !== undefined ||
 		(item.expiresAt !== undefined && item.expiresAt <= now) ||
 		item.createdAt < access.since
 	) {
@@ -503,6 +506,21 @@ const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 	type: item.type,
 	version: item.version,
 });
+
+/**
+ * One memory item a reader may see (`itemInReach`), or null: what the What
+ * Xolace remembers screen confirms, corrects or forgets (#1080).
+ */
+export async function reachableItem(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	id: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const item = await ctx.db.get("memory_items", id);
+	return item && (await itemInReach(ctx, access, item, Date.now()))
+		? item
+		: null;
+}
 
 /** The memory items a reader may see, newest first. Empty with memory off. */
 export async function rememberedItems(

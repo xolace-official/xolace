@@ -109,6 +109,8 @@ describe("lib/shared, the values every client bundles", () => {
 			    "giftPlusActive": "gift_plus_active",
 			    "giftSignatureTooLong": "gift_signature_too_long",
 			    "invalidPieceTitle": "invalid_piece_title",
+			    "memoryCorrectionRefused": "memory_correction_refused",
+			    "memoryItemGone": "memory_item_gone",
 			    "rateLimited": "rate_limited",
 			    "reflectionRateLimited": "reflection_rate_limited",
 			    "safeguardRejected": "content_policy_violation",

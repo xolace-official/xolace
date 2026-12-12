@@ -77,6 +77,8 @@ const ERASED: Record<string, string> = {
 	// Memory items (#1078): drained with their queue, read marks and the
 	// do-not-record list; those resting on a session also go with it.
 	memory_do_not_record: "memory/items.ts",
+	// Forgets in their undo window (#1080), drained with the items.
+	memory_forgets: "memory/items.ts",
 	memory_item_extractions: "memory/items.ts",
 	memory_item_queue: "memory/items.ts",
 	memory_items: "memory/items.ts",

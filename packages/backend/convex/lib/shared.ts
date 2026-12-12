@@ -16,6 +16,13 @@ export const ERROR_CODES = {
 	/** A gift's name or note over its limit (#1026). */
 	giftSignatureTooLong: "gift_signature_too_long",
 	invalidPieceTitle: "invalid_piece_title",
+	/**
+	 * A correction memory can't keep (#1080): empty, a feeling, or holding a
+	 * number or address it never keeps.
+	 */
+	memoryCorrectionRefused: "memory_correction_refused",
+	/** A memory item that is gone, forgotten or not theirs (#1080). */
+	memoryItemGone: "memory_item_gone",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
 	safeguardRejected: "content_policy_violation",
