@@ -21,6 +21,7 @@ export function TintPress({
 	accessibilityLabel,
 	accessibilityRole = "button",
 	accessibilityState,
+	testID,
 }: {
 	children: ReactNode;
 	onPress?: () => void;
@@ -30,6 +31,8 @@ export function TintPress({
 	accessibilityLabel?: string;
 	accessibilityRole?: "button" | "radio";
 	accessibilityState?: { selected?: boolean; checked?: boolean };
+	/** For E2E flows (Argent selects by it). */
+	testID?: string;
 }) {
 	const down = useSharedValue(0);
 	const under = useAnimatedStyle(() => ({ opacity: down.get() }));
@@ -46,6 +49,7 @@ export function TintPress({
 			onPressIn={() => down.set(1)}
 			onPressOut={() => down.set(withTiming(0, FADE_BACK))}
 			style={style}
+			testID={testID}
 		>
 			<Animated.View
 				className={cn("absolute inset-0", tint)}

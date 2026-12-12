@@ -37,6 +37,8 @@ type Props = {
 	shrinkValue?: boolean;
 	onPress?: () => void;
 	a11y?: string;
+	/** For E2E flows (Argent selects by it). */
+	testID?: string;
 };
 
 export function TileRow({
@@ -52,6 +54,7 @@ export function TileRow({
 	shrinkValue = false,
 	onPress,
 	a11y,
+	testID,
 }: Props) {
 	const accent = useTokenColor("accent");
 	const dangerColor = useTokenColor("danger");
@@ -121,13 +124,23 @@ export function TileRow({
 	const spoken = a11y ?? rowLabel(label, sub, value);
 	if (!onPress) {
 		return (
-			<View accessibilityLabel={spoken} accessible className={ROW}>
+			<View
+				accessibilityLabel={spoken}
+				accessible
+				className={ROW}
+				testID={testID}
+			>
 				{body}
 			</View>
 		);
 	}
 	return (
-		<TintPress accessibilityLabel={spoken} className={ROW} onPress={onPress}>
+		<TintPress
+			accessibilityLabel={spoken}
+			className={ROW}
+			onPress={onPress}
+			testID={testID}
+		>
 			{body}
 		</TintPress>
 	);

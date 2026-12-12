@@ -25,6 +25,7 @@ const ALLOWED: Record<string, string> = {
 	"jobs/dataRetention.ts": "deletes memory profile versions past retention",
 	"jobs/dataWipe.ts": "deletes the memory profile",
 	"memory/episodes.ts": "the gate's episode search",
+	"memory/forget.ts": "hides and purges forgotten items (#1080)",
 	"memory/gate.ts": "the gate",
 	"memory/items.ts": "memory items' writer and purges (#1078)",
 	"memory/profile.ts": "the memory profile's builder (#1083)",

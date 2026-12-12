@@ -120,6 +120,12 @@ export const COPY = {
 		plusLabel: "Xolace+. The days add up. See what that gets you.",
 		plusSub: "See what that gets you.",
 		plusTitle: "Xolace+. The days add up.",
+		remember: {
+			sub: "See, correct or forget what I keep",
+			title: "What Xolace remembers",
+			waiting: (n: number) =>
+				n === 1 ? "1 guess to check" : `${n} guesses to check`,
+		},
 		rhythm: (day: string, period: string) =>
 			`You arrive most on ${day} ${period}.`,
 	},

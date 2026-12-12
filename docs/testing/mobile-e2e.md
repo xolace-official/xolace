@@ -39,7 +39,9 @@ Each run needs:
    provider answers in seconds and costs nothing. Without it, Make calls ElevenLabs and
    spends real money. The words check before it still calls the AI provider, so the
    deployment needs `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` too (a person sets them).
-4. **Your functions on that deployment**: `bun run dev:server`, or
+4. **`DEV_TOOLS_ENABLED=true` on that deployment**, for `remember-check-forget`: it seeds
+   its memory items from Account's Dev tools, with no model or embedding call.
+5. **Your functions on that deployment**: `bun run dev:server`, or
    `bunx convex dev --once` in `packages/backend`.
 
 Then, from `apps/mobile`:
@@ -120,7 +122,13 @@ Rules that keep tests honest:
   (`tab-<name>`, e.g. `tab-make`), `make-pill`, `piece-description`, `make-it`, a
   piece's card (`piece-<state>`), its title (`piece-title`), its status line
   (`piece-status-wait` until it's ready, then `piece-status-ready`) and its button
-  (`piece-play` / `piece-pause`).
+  (`piece-play` / `piece-pause`). What Xolace remembers: its entries
+  (`privacy-remember-row`, `you-remember-row`), the screen (`remember-screen`,
+  `remember-loading`), each item (`remember-item-<group>-<n>`, e.g. `remember-item-people-0`; `remember-waiting-dot` on a guess),
+  its actions (`remember-confirm`, `remember-decline`, `remember-correct`,
+  `remember-forget`), the correction (`remember-correct-field`, `remember-correct-save`,
+  `remember-correct-cancel`), Forgotten (`remember-forgotten`, `remember-undo`) and the
+  dev seed (`dev-seed-memory`).
 - **The runner sees more than the recorder.** The recorder reads the accessibility
   tree, where a plain `View` or `Text` testID (`today-screen`, `piece-status-*`) can be
   missing; the replay reads the native view tree, where it's there. Write those checks
@@ -134,7 +142,7 @@ Rules that keep tests honest:
 - `await: { idle: true }` after `launch:` before opening a link: the root guard has to
   mount the router first.
 
-**Fragments** (the `follow-up*` and `lantern-sources*` files) have no `launch:`, and their
+**Fragments** (the `follow-up*`, `lantern-sources*` and `remember-correct` files) have no `launch:`, and their
 `executionPrerequisite` says the state they assume, such as dev tools on or the library
 ingested. They run on an agent's request (`e2e-execute` with
 `prerequisiteAcknowledged`), not in `bun run e2e`. "Signed in and onboarded" is now

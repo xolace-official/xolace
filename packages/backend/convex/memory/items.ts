@@ -410,16 +410,22 @@ export const extractionInput = internalQuery({
 			)
 			.take(DO_NOT_RECORD_LIMIT);
 		return {
-			doNotRecord: doNotRecord.map((d) => d.text),
+			// A forgotten item's sentence is matched too (#1080).
+			doNotRecord: doNotRecord.flatMap((d) =>
+				d.itemText ? [d.text, d.itemText] : [d.text]
+			),
 			generation: setting.generation,
-			known: known.map((k) => ({
-				id: k._id,
-				importance: k.importance,
-				origin: k.origin,
-				status: k.status,
-				text: k.text,
-				type: k.type,
-			})),
+			// A forgotten item is never shown to the model again (#1080).
+			known: known
+				.filter((k) => k.forgetId === undefined)
+				.map((k) => ({
+					id: k._id,
+					importance: k.importance,
+					origin: k.origin,
+					status: k.status,
+					text: k.text,
+					type: k.type,
+				})),
 			sessions,
 		};
 	},
@@ -771,7 +777,11 @@ async function latestItem(
 	id: Id<"memory_items"> | undefined
 ): Promise<Doc<"memory_items"> | null> {
 	const item = id ? await ctx.db.get("memory_items", id) : null;
-	return item && item.latest && item.emotionalProfileId === profileId
+	return item &&
+		item.latest &&
+		item.emotionalProfileId === profileId &&
+		// Forgotten (#1080): never sighted, changed or corrected again.
+		item.forgetId === undefined
 		? item
 		: null;
 }
@@ -1080,19 +1090,23 @@ export const applyCorrections = internalMutation({
 	),
 });
 
-/** The corrections a session holds, each naming the item it changes. */
-type ItemCorrection = { id: Id<"memory_items">; quote: string; text: string };
+/**
+ * A correction, naming the item it changes: from a session, with the quote
+ * it rests on, or from the What Xolace remembers screen, without (#1080).
+ */
+type ItemCorrection = { id: Id<"memory_items">; quote?: string; text: string };
 
 /**
  * Keep corrections as new versions of the items they name (#1082): stated
  * and confirmed, in their words, the old version out of every reader and the
- * item lane. Skips an item no longer latest, declined, or already saying it.
- * Returns what changed and what to embed. The caller checked the generation.
+ * item lane. Skips an item no longer latest, declined, forgotten, or already
+ * saying it. Returns what changed and what to embed. The caller checked the
+ * generation. Without a session the new version rests on the user (#1080).
  */
 async function correctItems(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">,
+	sessionId: Id<"sessions"> | undefined,
 	corrections: ItemCorrection[],
 	now: number
 ): Promise<{
@@ -1125,7 +1139,7 @@ async function correctItems(
 			quote: correction.quote,
 			sessionId,
 			sightings: 1,
-			source: { kind: "session" },
+			source: sessionId ? { kind: "session" } : { kind: "user" },
 			status: "confirmed",
 			text: correction.text,
 			type: previous.type,
@@ -1145,6 +1159,38 @@ async function correctItems(
 		});
 	}
 	return { changed, toEmbed };
+}
+
+/**
+ * Keep a correction the user made on the What Xolace remembers screen
+ * (#1080): the same new version a correction by talking makes, resting on
+ * them rather than a session. The caller checked the item is in reach and
+ * the words are ones memory may keep. Returns whether anything changed.
+ */
+export async function correctOnScreen(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	generation: number,
+	correction: { id: Id<"memory_items">; text: string }
+): Promise<boolean> {
+	const { changed, toEmbed } = await correctItems(
+		ctx,
+		profileId,
+		undefined,
+		[correction],
+		Date.now()
+	);
+	if (toEmbed.length > 0) {
+		await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+			generation,
+			items: toEmbed,
+			profileId,
+		});
+	}
+	if (changed.length > 0) {
+		await queueProfileBuild(ctx, profileId);
+	}
+	return changed.length > 0;
 }
 
 /** Put items in the item lane: a correction's new version, a restored one. */
@@ -1307,7 +1353,8 @@ async function restoreNewest(
 		}
 		const newest = versions.reduce((a, b) => (b.version > a.version ? b : a));
 		await ctx.db.patch("memory_items", newest._id, { latest: true });
-		if (newest.status !== "declined") {
+		// A forgotten chain stays out of the lane until it is undone (#1080).
+		if (newest.status !== "declined" && newest.forgetId === undefined) {
 			// As extraction put it there: a tool under its label, with when to use it.
 			toEmbed.push({ id: newest._id, ...itemLaneEntry(newest) });
 		}
@@ -1397,7 +1444,18 @@ export async function drainMemoryItemsPage(
 		}
 		full ||= rows.length === PURGE_PAGE;
 	}
-	return full;
+	// Forgets waiting out their undo window (#1080): their items went above,
+	// and a workflow left running finds nothing to purge.
+	const forgets = await ctx.db
+		.query("memory_forgets")
+		.withIndex("by_emotionalProfileId_and_purgeAt", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.take(PURGE_PAGE);
+	for (const forget of forgets) {
+		await ctx.db.delete("memory_forgets", forget._id);
+	}
+	return full || forgets.length === PURGE_PAGE;
 }
 
 /**

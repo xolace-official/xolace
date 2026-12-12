@@ -550,3 +550,44 @@ export const seedRevive = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/**
+ * Memory items for the What Xolace remembers screen (#1080), without a session
+ * or a model: one thing they told Xolace and one guess waiting for a check.
+ * Nothing is embedded, so recall's item lane never sees them; the screen does.
+ */
+export const seedMemoryItems = mutation({
+	args: {},
+	handler: async (ctx) => {
+		assertDevToolsEnabled();
+		const { profile } = await requireAuth(ctx);
+		const now = Date.now();
+		const base = {
+			createdAt: now,
+			emotionalProfileId: profile._id,
+			importance: 0.6,
+			lastSeenAt: now,
+			latest: true,
+			sightings: 1,
+			source: { kind: "user" as const },
+			version: 1,
+		};
+		await ctx.db.insert("memory_items", {
+			...base,
+			origin: "stated",
+			quote: "My brother Kofi lives in Accra",
+			status: "confirmed",
+			text: "Their brother Kofi lives in Accra.",
+			type: "person",
+		});
+		await ctx.db.insert("memory_items", {
+			...base,
+			origin: "inferred",
+			status: "suggested",
+			text: "A walk before bed seems to help them settle.",
+			type: "preference",
+		});
+		return null;
+	},
+	returns: v.null(),
+});

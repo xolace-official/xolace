@@ -12,6 +12,7 @@ const I = {
 	deferred: { android: "quiz", ios: "questionmark.bubble" },
 	followUp: { android: "notifications_active", ios: "bell.badge" },
 	intake: { android: "restart_alt", ios: "figure.walk.arrival" },
+	memory: { android: "psychology", ios: "brain" },
 	plus: { android: "workspace_premium", ios: "sparkles" },
 	reset: { android: "restart_alt", ios: "arrow.counterclockwise" },
 	sentry: { android: "bug_report", ios: "ant.circle" },
@@ -59,6 +60,12 @@ export function DevToolsSection() {
 						onPress={() => dev.seedFollowUp(tier)}
 					/>
 				))}
+				<TileRow
+					icon={I.memory}
+					label="Seed memory items"
+					onPress={dev.seedMemory}
+					testID="dev-seed-memory"
+				/>
 				<TileRow
 					icon={I.intake}
 					label="Replay intake"

@@ -1,0 +1,65 @@
+# What Xolace remembers (#1080): a brand-new onboarded account seeds one told
+# item and one waiting guess (Dev tools, no model), opens the screen from
+# Privacy & Data, confirms the guess, forgets the told item and undoes it.
+#
+# Needs a dev build (Dev tools render under __DEV__) on a deployment with
+# E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true. The seeded items rest on no
+# session, so nothing here calls a model or an embedding.
+version: 2
+requires:
+  platform: ios
+steps:
+  - echo: Any start state. Relaunch, then sign in a brand-new onboarded test account
+  - launch: com.xolaceincorg.xolace.dev
+  - await: { idle: true }
+  - tool: open-url
+    args:
+      url: xolace://e2e-sign-in?reset=1&onboarded=1
+  # A cold dev-client relaunch can take a while to route the link.
+  - await: { visible: { id: e2e-sign-in-screen }, timeout: 30000 }
+  - await: { hidden: { id: e2e-sign-in-screen }, timeout: 30000 }
+  - await: { visible: { id: today-screen }, timeout: 15000 }
+  - await: { visible: { id: arrival-close }, timeout: 15000 }
+  - tap: { id: arrival-close }
+  - await: { hidden: { id: arrival-close }, timeout: 10000 }
+  - await: { idle: true }
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close }, timeout: 10000 }
+  - echo: Seed one told item and one waiting guess from Dev tools
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  - scroll-to: "Bump streak +1"
+  - await: { visible: "Bump streak +1" }
+  - wait: 500
+  - scroll-to: "Seed memory items"
+  - tap: { id: dev-seed-memory }
+  - await: { visible: "Memory items seeded", timeout: 10000 }
+  - echo: Privacy & Data shows the waiting guess and opens the screen
+  - tool: open-url
+    args: { url: "xolace://settings/data" }
+  - await: { visible: { id: privacy-remember-row }, timeout: 15000 }
+  - assert: { visible: "1 to check" }
+  - tap: { id: privacy-remember-row }
+  - await: { visible: { id: remember-screen }, timeout: 15000 }
+  - assert: { visible: "You told me" }
+  - assert: { visible: "My guess" }
+  - echo: Confirm the guess. It becomes theirs, and no guess is left
+  - tap: { id: remember-item-helps-0 }
+  - await: { visible: { id: remember-confirm } }
+  - tap: { id: remember-confirm }
+  - await: { hidden: { id: remember-confirm }, timeout: 10000 }
+  - await: { hidden: "My guess", timeout: 10000 }
+  - echo: Forget the told item. It leaves the list for Forgotten, 7 days to undo
+  - tap: { id: remember-item-people-0 }
+  - await: { visible: { id: remember-forget } }
+  - tap: { id: remember-forget }
+  - await: { visible: { id: remember-undo }, timeout: 10000 }
+  - assert: { visible: "7 days to undo" }
+  - await: { hidden: { id: remember-forget } }
+  - echo: Undo. It is back in the list and Forgotten is gone
+  - tap: { id: remember-undo }
+  - await: { hidden: { id: remember-undo }, timeout: 10000 }
+  - await: { visible: "Their brother Kofi lives in Accra.", timeout: 10000 }

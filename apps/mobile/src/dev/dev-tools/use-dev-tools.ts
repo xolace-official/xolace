@@ -22,6 +22,7 @@ export function useDevTools() {
 	const clearDeferredAnswers = useMutation(api.devTools.clearDeferredAnswers);
 	const clearAgeDeclarations = useMutation(api.devTools.clearAgeDeclarations);
 	const seedBadgeUnlock = useMutation(api.devTools.seedBadgeUnlock);
+	const seedMemoryItems = useMutation(api.devTools.seedMemoryItems);
 	const [busy, setBusy] = useState(false);
 
 	const once = (run: () => Promise<unknown>) => {
@@ -85,6 +86,16 @@ export function useDevTools() {
 					.then(() =>
 						toast(`Follow-up card seeded · ${tier}`, {
 							description: "Reopen Today for the greeting, or find it in You.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedMemory: () =>
+			once(() =>
+				seedMemoryItems()
+					.then(() =>
+						toast("Memory items seeded", {
+							description: "One told, one guess. Open What Xolace remembers.",
 						})
 					)
 					.catch(failed("Seed failed"))
