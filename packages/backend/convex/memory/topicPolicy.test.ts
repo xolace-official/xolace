@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { admitItems } from "./itemPolicy";
-import { coversTopic, topicPhrase } from "./topicPolicy";
+import { coversTopic, topicOf, topicPhrase } from "./topicPolicy";
 
 describe("a topic in their words", () => {
 	it("keeps what they asked about, without the asking", () => {
@@ -15,6 +15,21 @@ describe("a topic in their words", () => {
 	it("is nothing when they named nothing", () => {
 		expect(topicPhrase("forget everything I said")).toBe("");
 		expect(topicPhrase("   ")).toBe("");
+	});
+});
+
+describe("the topic a forget keeps", () => {
+	it("is what they named, when it has words a do-not-record entry can block by", () => {
+		expect(topicOf("Forget what I said about my ex")).toBe("my ex");
+	});
+
+	it("is nothing when what they named is only small words, which would block nothing", () => {
+		expect(topicOf("forget him")).toBe("");
+		expect(topicOf("everything about it")).toBe("");
+	});
+
+	it("is nothing when they wrote more than a topic", () => {
+		expect(topicOf(`my ex ${"and more ".repeat(20)}`)).toBe("");
 	});
 });
 

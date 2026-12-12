@@ -593,6 +593,17 @@ describe("forget a topic", () => {
 		expect((await screen()).forgotten).toEqual([]);
 	});
 
+	it("previews an item older than the newest hundred", async () => {
+		const { ex, session } = await aboutTheirEx();
+		for (let n = 0; n < 120; n++) {
+			await taught(session, `They had tea number ${n}.`, { quote: undefined });
+		}
+
+		const shown = await preview("my ex");
+
+		expect(shown.items.map((i) => i.id)).toContain(ex);
+	});
+
 	it("forgets exactly the items they confirmed from the preview, as one forget", async () => {
 		const { dog, ex, session } = await aboutTheirEx();
 		await preview("my ex");
@@ -663,6 +674,41 @@ describe("forget a topic", () => {
 		expect(codeOf(refused)).toBe(ERROR_CODES.memoryTopicRefused);
 		expect((await screen()).items).toHaveLength(3);
 		expect((await preview("forget everything I said")).items).toEqual([]);
+	});
+
+	it("refuses a topic of only small words, which would block nothing", async () => {
+		const { ex } = await aboutTheirEx();
+
+		const refused = await user.t
+			.mutation(api.memory.remember.forgetTopic, {
+				itemIds: [ex],
+				text: "forget him",
+			})
+			.catch((e: unknown) => e);
+
+		expect(codeOf(refused)).toBe(ERROR_CODES.memoryTopicRefused);
+		expect(await doNotRecord()).toEqual([]);
+	});
+
+	it("keeps the topic blocked when an earlier forget of the same topic is undone", async () => {
+		const { dog, ex } = await aboutTheirEx();
+		const first = await user.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [ex],
+			text: "my ex",
+		});
+		await user.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [dog],
+			text: "my ex",
+		});
+		if (!first.forgetId) {
+			throw new Error("nothing forgotten");
+		}
+
+		await user.t.mutation(api.memory.remember.undoForget, {
+			forgetId: first.forgetId,
+		});
+
+		expect((await doNotRecord()).map((e) => e.text)).toContain("my ex");
 	});
 
 	it("hides each item at once, and takes their words out of the episode", async () => {

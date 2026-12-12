@@ -4,7 +4,7 @@ import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { rag } from "../rag";
-import { itemKey } from "./items";
+import { DO_NOT_RECORD_LIMIT, itemKey } from "./items";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 
 // =============================================================
@@ -189,8 +189,8 @@ export async function undoForget(
  * Put a topic on the do-not-record list in their words (#1081): extraction
  * never learns an item that mentions all of it, and every episode rebuild
  * leaves out a sentence that does. With the forget of the items it covered,
- * undoing that forget takes the entry back too. Once is enough: a topic
- * already on the list is not written again.
+ * undoing that forget takes the entry back too. A topic already on the list
+ * for good is not written again.
  */
 export async function recordTopic(
 	ctx: MutationCtx,
@@ -198,22 +198,27 @@ export async function recordTopic(
 	topic: string,
 	forgetId?: Id<"memory_forgets">
 ): Promise<void> {
-	const same = topic.toLowerCase();
-	for await (const entry of ctx.db
+	const lowered = topic.toLowerCase();
+	const entries = await ctx.db
 		.query("memory_do_not_record")
 		.withIndex("by_emotionalProfileId", (q) =>
 			q.eq("emotionalProfileId", profileId)
-		)) {
-		if (entry.text.toLowerCase() === same) {
-			return;
-		}
+		)
+		.order("desc")
+		.take(DO_NOT_RECORD_LIMIT);
+	// Only an entry no undo can take back stands in for this one: another
+	// forget's entry leaves with that forget.
+	const kept = entries.some(
+		(e) => e.forgetId === undefined && e.text.toLowerCase() === lowered
+	);
+	if (!kept) {
+		await ctx.db.insert("memory_do_not_record", {
+			createdAt: Date.now(),
+			emotionalProfileId: profileId,
+			forgetId,
+			text: topic,
+		});
 	}
-	await ctx.db.insert("memory_do_not_record", {
-		createdAt: Date.now(),
-		emotionalProfileId: profileId,
-		forgetId,
-		text: topic,
-	});
 }
 
 /** The do-not-record entries a forget wrote. */

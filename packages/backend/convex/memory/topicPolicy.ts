@@ -1,3 +1,4 @@
+import { MEMORY_TOPIC_MAX_CHARS } from "../lib/shared";
 import {
 	mentionsAll,
 	type ProposedItem,
@@ -30,6 +31,19 @@ export function topicPhrase(text: string): string {
 		next = phrase.replace(ASKING, "");
 	}
 	return phrase.trim();
+}
+
+/**
+ * The topic a forget keeps, or "" when there is none to keep: they wrote more
+ * than a topic, or named only small words ("him", "it"), which a do-not-record
+ * entry could never block by. The preview and the forget both read this.
+ */
+export function topicOf(text: string): string {
+	if (text.length > MEMORY_TOPIC_MAX_CHARS) {
+		return "";
+	}
+	const topic = topicPhrase(text);
+	return wordsOf(topic).size > 0 ? topic : "";
 }
 
 /** Whether a memory item is about the topic: it mentions all its words. */

@@ -685,10 +685,14 @@ export async function reachableItem(
 		: null;
 }
 
-/** The memory items a reader may see, newest first. Empty with memory off. */
+/**
+ * The memory items a reader may see, newest first. Empty with memory off.
+ * `read` is how many of their newest items it looks through.
+ */
 export async function rememberedItems(
 	ctx: QueryCtx,
-	access: MemoryAccess
+	access: MemoryAccess,
+	read = REMEMBERED_ITEMS
 ): Promise<RememberedItem[]> {
 	if (!access.personalMemory) {
 		return [];
@@ -700,7 +704,7 @@ export async function rememberedItems(
 			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
 		)
 		.order("desc")
-		.take(REMEMBERED_ITEMS);
+		.take(read);
 	const seen: RememberedItem[] = [];
 	for (const item of latest) {
 		if (await itemInReach(ctx, access, item, now)) {

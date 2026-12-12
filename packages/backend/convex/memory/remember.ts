@@ -2,11 +2,7 @@ import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
-import {
-	ERROR_CODES,
-	MEMORY_CORRECTION_MAX_CHARS,
-	MEMORY_TOPIC_MAX_CHARS,
-} from "../lib/shared";
+import { ERROR_CODES, MEMORY_CORRECTION_MAX_CHARS } from "../lib/shared";
 import { admitCorrection, isCorrectable } from "./correctionPolicy";
 import { forgetItems, recordTopic, undoForget as undo } from "./forget";
 import {
@@ -16,9 +12,9 @@ import {
 	reachableItem,
 	rememberedItems,
 } from "./gate";
-import { correctOnScreen } from "./items";
+import { correctOnScreen, DO_NOT_RECORD_LIMIT } from "./items";
 import { queueProfileBuild } from "./profileStore";
-import { coversTopic, topicPhrase } from "./topicPolicy";
+import { coversTopic, topicOf } from "./topicPolicy";
 
 // =============================================================
 // WHAT XOLACE REMEMBERS (#1080, spec #1073): the screen where a user sees
@@ -134,19 +130,28 @@ export const list = query({
 	}),
 });
 
+/** How many of their newest items a topic preview looks through. */
+const TOPIC_READ = 500;
+
+/** The most items one topic forget takes, as the preview shows them. */
+const TOPIC_MAX_ITEMS = 100;
+
 /**
  * Forget a topic, step one (#1081): the items a topic covers, through the
  * gate, before anything happens. `topic` is what they named, without the
- * asking; empty when they named nothing, and then it covers nothing.
+ * asking; empty when they named nothing a do-not-record entry could block
+ * by, or wrote more than a topic, and then it covers nothing.
  */
 export const previewTopic = query({
 	args: { text: v.string() },
 	handler: async (ctx, { text }) => {
 		const access = await screenAccess(ctx);
-		const topic = topicPhrase(text.slice(0, MEMORY_TOPIC_MAX_CHARS));
-		const items = (await rememberedItems(ctx, access)).filter((i) =>
-			coversTopic(i, topic)
-		);
+		const topic = topicOf(text);
+		const items = topic
+			? (await rememberedItems(ctx, access, TOPIC_READ))
+					.filter((i) => coversTopic(i, topic))
+					.slice(0, TOPIC_MAX_ITEMS)
+			: [];
 		return { items: items.map(shownItem), topic };
 	},
 	returns: v.object({
@@ -257,13 +262,10 @@ export const forget = mutation({
 	}),
 });
 
-/** Entries the do-not-record list shows, newest first. */
-const DO_NOT_RECORD_SHOWN = 200;
-
 /**
  * The do-not-record list (#1081): what they asked Xolace never to learn, in
- * their words, newest first. It outlives personal memory off, so it shows
- * whatever the gate says; only the data wipe and account deletion clear it.
+ * their words, newest first. It outlives personal memory off, so it reads
+ * past the gate, theirs alone; only the data wipe and account deletion clear it.
  */
 export const doNotRecord = query({
 	args: {},
@@ -275,7 +277,7 @@ export const doNotRecord = query({
 				q.eq("emotionalProfileId", profile._id)
 			)
 			.order("desc")
-			.take(DO_NOT_RECORD_SHOWN);
+			.take(DO_NOT_RECORD_LIMIT);
 		return entries.map((e) => ({
 			createdAt: e.createdAt,
 			id: e._id,
@@ -310,27 +312,20 @@ export const clearDoNotRecord = mutation({
 	returns: v.null(),
 });
 
-/** The most items one topic forgets: the most the screen ever shows. */
-const TOPIC_ITEMS = 100;
-
 /**
  * Forget a topic, step two (#1081): exactly the items they confirmed from
  * its preview, each checked through the gate again (the search is never run
  * again), as one forget with one undo, and the topic on the do-not-record
  * list in their words. An item no longer in reach is left out. With no item
  * left, only the topic goes on the list, and there is nothing to undo.
- * Refused with `memoryTopicRefused` when the topic names nothing.
+ * Refused with `memoryTopicRefused` when `topicOf` finds no topic in it.
  */
 export const forgetTopic = mutation({
 	args: { itemIds: v.array(v.id("memory_items")), text: v.string() },
 	handler: async (ctx, { itemIds, text }) => {
 		const access = await screenAccess(ctx);
-		const topic = topicPhrase(text);
-		if (
-			!topic ||
-			text.length > MEMORY_TOPIC_MAX_CHARS ||
-			itemIds.length > TOPIC_ITEMS
-		) {
+		const topic = topicOf(text);
+		if (!topic || itemIds.length > TOPIC_MAX_ITEMS) {
 			throw new ConvexError({
 				code: ERROR_CODES.memoryTopicRefused,
 				message: "Say what Xolace should forget.",

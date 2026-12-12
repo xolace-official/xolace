@@ -92,7 +92,7 @@ const MAX_SESSION_CHARS = 6000;
 const KNOWN_ITEMS = 60;
 
 /** Do-not-record entries shown to the model and checked by the policy. */
-const DO_NOT_RECORD_LIMIT = 200;
+export const DO_NOT_RECORD_LIMIT = 200;
 
 /**
  * How many latest items a repeat is looked for among: the items shown to the
