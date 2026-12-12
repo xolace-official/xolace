@@ -98,7 +98,9 @@ export const ragMock = (
 	/** Sink for keys passed to `deleteByKeyAsync` / `deleteByKey` — pass one to assert a purge. */
 	deletedKeys?: string[],
 	/** Sink for `add` calls — pass one to assert what got indexed. */
-	added?: { namespace: string; key: string; text: string }[]
+	added?: { namespace: string; key: string; text: string }[],
+	/** Sink for `search` calls — pass one to assert what was searched for. */
+	searched?: { query: string | number[]; searchType?: string }[]
 ) => ({
 	EPISODIC_STATUS: "n/a",
 	NO_GRANULAR_LABEL: "",
@@ -135,11 +137,17 @@ export const ragMock = (
 				}),
 			}),
 		},
-		search: async () => ({
-			entries: result.entries ?? [],
-			results: result.results ?? [],
-			usage: { tokens: 0 },
-		}),
+		search: async (
+			_ctx: unknown,
+			args: { query: string | number[]; searchType?: string }
+		) => {
+			searched?.push({ query: args.query, searchType: args.searchType });
+			return {
+				entries: result.entries ?? [],
+				results: result.results ?? [],
+				usage: { tokens: 0 },
+			};
+		},
 	},
 });
 

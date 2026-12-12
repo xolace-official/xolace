@@ -73,7 +73,11 @@ const past = vi.hoisted(() => ({
 	entries: [{ entryId: "entry_1", key: "", text: "Same week, last month." }],
 	results: [{ entryId: "entry_1", score: 0.42 }],
 }));
-vi.mock("../rag", () => ragMock(past));
+// What recall searched for: by meaning (the vector) and by keyword (#1077).
+const searched = vi.hoisted(
+	() => [] as { query: string | number[]; searchType?: string }[]
+);
+vi.mock("../rag", () => ragMock(past, undefined, undefined, searched));
 vi.mock("../ai/cached", () => actionCacheMock(() => stub.cache));
 vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
@@ -256,6 +260,7 @@ describe("generateMirror", () => {
 			// Episodic recall really ran: the key is provenance for Understanding,
 			// the score is what the claim-strength router reads.
 			episodicMatchKeys: [priorSession],
+			episodicScore: expect.any(Number),
 			episodicTopScore: 0.42,
 			intensity: 5,
 			primaryEmotion: "anxiety",
@@ -263,6 +268,15 @@ describe("generateMirror", () => {
 			safeguardLevel: "none",
 			specificity: 7,
 			thematicTags: ["work"],
+		});
+
+		const { episodicScore } = (await readMetadata(user, sessionId)) ?? {};
+		expect(episodicScore).toBeGreaterThanOrEqual(0);
+		expect(episodicScore).toBeLessThanOrEqual(1);
+		// The raw text rides beside the vector, so the keyword lane runs too.
+		expect(searched).toContainEqual({
+			query: "another week shipping nobody anything",
+			searchType: "text",
 		});
 
 		const calls = await scheduledCalls(user.root);

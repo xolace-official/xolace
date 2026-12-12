@@ -34,7 +34,7 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
-import { EPISODIC_CONNECT_FLOOR } from "./routing";
+import { memoryConnected } from "./routing";
 import {
 	evaluateSafeguard,
 	keepsWordsPrivate,
@@ -185,13 +185,18 @@ export const generateMirror = internalAction({
 									recall(ctx, context.memory, {
 										currentSessionId: args.sessionId,
 										query: vector,
+										// Beside the vector, so the keyword lane runs (#1077).
+										text: entry,
 									}),
 									searchExercises(ctx, vector),
 								])
 							),
 				]);
 			const episodicMatches = episodic.matches;
-			const episodicRecall = episodicMatches.map((m) => m.text);
+			const episodicRecall = episodicMatches.map(({ text, weak }) => ({
+				text,
+				weak,
+			}));
 
 			// 5. Evaluate safeguard (rule engine, no LLM). A talk's level is the
 			// higher of this end verdict and its live peak (#599).
@@ -228,9 +233,14 @@ export const generateMirror = internalAction({
 			// Decide the outcome (pure — all routing rules in one place).
 			// Claim strength stays deterministic rule-code: the hot path
 			// never gets agentic.
+			const scores = {
+				episodicScore: episodic.score,
+				episodicTopScore: episodic.topScore,
+			};
 			const plan = decideMirrorOutcome({
 				classification,
 				entryType: session.entryType ?? "open_prompt",
+				episodicScore: episodic.score,
 				episodicTopScore: episodic.topScore,
 				exerciseSimilarity,
 				isPremium: context.isPremium,
@@ -244,10 +254,7 @@ export const generateMirror = internalAction({
 			await ctx
 				.runMutation(internal.sessions.setProcessingStage, {
 					sessionId: args.sessionId,
-					stage:
-						(episodic.topScore ?? 0) >= EPISODIC_CONNECT_FLOOR
-							? "connecting"
-							: "writing",
+					stage: memoryConnected(scores) ? "connecting" : "writing",
 				})
 				.catch(() => {});
 			const recentMirrors = collectRecentMirrors(context.recentSessions);
@@ -340,6 +347,7 @@ export const generateMirror = internalAction({
 				properties: {
 					claimStrength: plan.claimStrength,
 					entryType: session.entryType ?? "open_prompt",
+					episodicScore: episodic.score ?? null,
 					episodicTopScore: episodic.topScore ?? null,
 					escalationTriggered: plan.isEscalation,
 					// Tunes SIMILARITY_FLOOR.exercise; null = no vector, a failed
@@ -349,9 +357,7 @@ export const generateMirror = internalAction({
 							? Math.max(...Object.values(exerciseSimilarity))
 							: null,
 					isFirstSession: context.isFirstSession,
-					memoryConnected:
-						episodic.topScore !== undefined &&
-						episodic.topScore >= EPISODIC_CONNECT_FLOOR,
+					memoryConnected: memoryConnected(scores),
 					safeguardLevel: safeguard.level,
 					// §9.4: the gate's own inputs ride every delivery, so "would this
 					// have reached?" is computable at read time on non-reaching sessions
@@ -401,6 +407,9 @@ export const generateMirror = internalAction({
 				...(episodic.topScore === undefined
 					? {}
 					: { episodicTopScore: episodic.topScore }),
+				...(episodic.score === undefined
+					? {}
+					: { episodicScore: episodic.score }),
 				...(context.semanticProfileVersion === null
 					? {}
 					: { profileVersion: context.semanticProfileVersion }),
