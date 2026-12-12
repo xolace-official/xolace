@@ -150,6 +150,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "LETTER_MAX_CHARS": 500,
 			  "LETTER_MIN_CHARS": 40,
 			  "LIBRARY_HELPED_FLOOR": 15,
+			  "MEMORY_BACKFILL_MAX_NAMED_USERS": 500,
 			  "MEMORY_CORRECTION_MAX_CHARS": 280,
 			  "MEMORY_TOPIC_MAX_CHARS": 120,
 			  "PIECE_CEILING_MINUTES_MAX": 50000,

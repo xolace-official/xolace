@@ -12,6 +12,7 @@ import {
 import { MEMORY_ITEMS_MODEL } from "../ai/memoryItems";
 import { MEMORY_PROFILE_MODEL } from "../ai/memoryProfile";
 import { ingestEpisode } from "../episodicMemory";
+import { MEMORY_BACKFILL_MAX_NAMED_USERS } from "../lib/shared";
 import { costNanos, EMBEDDING_MODEL } from "./costPrices";
 import { memorySetting } from "./gate";
 import { awaitsExtraction, extractSessions, SESSIONS_PER_CALL } from "./items";
@@ -63,8 +64,8 @@ const STEP_SCAN = 100;
 /** A long Talk's parts one step reads; the live queue reads the rest. */
 const MAX_TALK_PARTS = 10;
 
-/** Users one plan may name. */
-export const MAX_NAMED_USERS = 500;
+/** Users one plan may name; the admin app checks the same limit. */
+export const MAX_NAMED_USERS = MEMORY_BACKFILL_MAX_NAMED_USERS;
 
 /** A refusal the admin app can show: a code and words. */
 const refusal = (code: string, message: string) =>
