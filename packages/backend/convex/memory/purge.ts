@@ -14,7 +14,8 @@ import { ingestEpisode } from "../episodicMemory";
 // MEMORY PURGES (#1075): everything derived follows its sources.
 //
 // Turning personal memory off purges what was kept: the memory profile, the
-// insights written from their sessions, the user's own words in their
+// insights written from their sessions, the memory items (but not the
+// do-not-record list, which stays forgotten), the user's own words in their
 // Understandings and in the profile's words teaser, their daily-quote replies,
 // and the words in existing episodes, which are rebuilt as metadata only.
 // How sessions felt stays, so compounding, stats and streaks keep working.
@@ -76,6 +77,8 @@ export async function purgeMemoryOff(
 		internal.memory.purge.dropDerivedMemory,
 		internal.memory.purge.stripUnderstandingWords,
 		internal.episodicMemory.purgeAllRepliesForProfile,
+		// Memory items and their lane (#1078); the do-not-record list stays.
+		internal.memory.items.dropItemsForMemoryOff,
 	] as const;
 	for (const step of steps) {
 		await ctx.scheduler.runAfter(0, step, { emotionalProfileId });
