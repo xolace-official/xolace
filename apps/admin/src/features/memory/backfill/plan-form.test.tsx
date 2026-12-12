@@ -102,8 +102,8 @@ describe("PlanForm", () => {
 		expect(screen.getByText(NO_USER)).toBeTruthy();
 		expect(onPlanned).toHaveBeenCalledWith("backfill_9");
 
-		// Editing the form clears what the last plan said.
-		paste("user_a");
+		// Editing the form, full history included, clears what the last plan said.
+		await user.click(screen.getByRole("checkbox", { name: FULL_HISTORY }));
 		expect(screen.queryByText("user_gone")).toBeNull();
 	});
 

@@ -72,17 +72,27 @@ export function RecentRuns({
 								? "—"
 								: formatDateTime(run.startedAt)}
 						</TableCell>
-						<TableCell>
-							{formatCount(run.usersDone)} of {formatCount(run.users)}
-							{run.usersSkipped > 0 ? (
-								<span className="block text-coral-text text-sm">
-									{formatCount(run.usersSkipped)} skipped
-								</span>
-							) : null}
-						</TableCell>
-						<TableCell>
-							{formatCount(run.sessionsDone)} of {formatCount(run.sessions)}
-						</TableCell>
+						{run.state === "finding" ? (
+							// Nothing is counted until finding ends: 0 of 0 would mislead.
+							<>
+								<TableCell className="text-ink-muted">Finding…</TableCell>
+								<TableCell className="text-ink-muted">Finding…</TableCell>
+							</>
+						) : (
+							<>
+								<TableCell>
+									{formatCount(run.usersDone)} of {formatCount(run.users)}
+									{run.usersSkipped > 0 ? (
+										<span className="block text-coral-text text-sm">
+											{formatCount(run.usersSkipped)} skipped
+										</span>
+									) : null}
+								</TableCell>
+								<TableCell>
+									{formatCount(run.sessionsDone)} of {formatCount(run.sessions)}
+								</TableCell>
+							</>
+						)}
 						<TableCell className="text-right">
 							{isCounting(run.state) ? (
 								"Counting…"

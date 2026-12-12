@@ -20,7 +20,14 @@ const NAMED = testRun({
 	since: 0,
 	state: "counting",
 });
-const RUNS: BackfillRun[] = [NEWEST, NAMED];
+const FINDING = testRun({
+	backfillId: "backfill_0" as Id<"memory_backfills">,
+	createdAt: Date.UTC(2026, 11, 9, 9),
+	sessions: 0,
+	state: "finding",
+	users: 0,
+});
+const RUNS: BackfillRun[] = [NEWEST, NAMED, FINDING];
 
 vi.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
@@ -51,14 +58,17 @@ describe("MemoryBackfillScreen", () => {
 	it("lists recent runs with scope, period, progress and estimate", () => {
 		render(<MemoryBackfillScreen />);
 		const table = within(screen.getByRole("region", { name: "Recent runs" }));
-		expect(table.getByText("Everyone active")).toBeTruthy();
-		expect(table.getByText("Last 90 days")).toBeTruthy();
+		expect(table.getAllByText("Everyone active")).toHaveLength(2);
+		expect(table.getAllByText("Last 90 days")).toHaveLength(2);
 		expect(table.getByText("Named users")).toBeTruthy();
 		expect(table.getByText("Full history")).toBeTruthy();
 		expect(table.getByText("150 of 310")).toBeTruthy();
 		expect(table.getByText("$12.40")).toBeTruthy();
 		// A run still counting has no estimate yet.
-		expect(table.getByText("Counting…")).toBeTruthy();
+		expect(table.getAllByText("Counting…")).toHaveLength(2);
+		// A run still finding users shows no counts, rather than "0 of 0".
+		expect(table.getAllByText("Finding…")).toHaveLength(2);
+		expect(table.queryByText("0 of 0")).toBeNull();
 	});
 
 	it("shows the newest run until staff view another", async () => {

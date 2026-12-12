@@ -104,7 +104,10 @@ export function PlanForm({
 						disabled={pending}
 						fullHistory={fullHistory}
 						idsText={idsText}
-						onFullHistory={setFullHistory}
+						onFullHistory={(on) => {
+							setFullHistory(on);
+							clearOutcome();
+						}}
 						onIdsText={(text) => {
 							setIdsText(text);
 							clearOutcome();
