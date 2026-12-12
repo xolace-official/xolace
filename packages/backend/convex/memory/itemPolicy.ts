@@ -143,7 +143,7 @@ export const isTold = (item: {
 /** Digits that make a number identifying: phone, card, account or ID. */
 const IDENTIFYING_DIGITS = 6;
 /** A date written with dashes or dots, which reads as one run of digits. */
-const DATE = /\b\d{1,4}[-./]\d{1,2}[-./]\d{1,4}\b/g;
+const DATE = /\b(\d{1,4})[-./](\d{1,2})[-./](\d{1,4})\b/g;
 /** Digits with at most single spaces, dashes or dots between them. */
 const DIGIT_RUN = /\+?\d(?:[\s.-]?\d)*/g;
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/u;
@@ -153,8 +153,39 @@ const STREET =
 const POSTCODE =
 	/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b|\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/;
 
+/** Whether day, month and year make a day on the calendar. */
+function isCalendarDay(year: string, month: number, day: number): boolean {
+	const y = Number(year) + (year.length === 2 ? 2000 : 0);
+	if (year.length === 3 || month < 1 || month > 12 || day < 1) {
+		return false;
+	}
+	return day <= new Date(Date.UTC(y, month, 0)).getUTCDate();
+}
+
+/**
+ * Whether a date-shaped number is a real date: year first (2027-03-12), or
+ * day and month either way round before a year (12/03/2027). An ID shaped
+ * like one (123-45-6789) is not, so its digits still count as one number.
+ */
+function isRealDate(a: string, b: string, c: string): boolean {
+	if (a.length === 4) {
+		return isCalendarDay(a, Number(b), Number(c));
+	}
+	if (a.length > 2 || c.length === 1) {
+		return false;
+	}
+	return (
+		isCalendarDay(c, Number(b), Number(a)) ||
+		isCalendarDay(c, Number(a), Number(b))
+	);
+}
+
 function holdsNumber(text: string): boolean {
-	const runs = text.replace(DATE, " ").match(DIGIT_RUN) ?? [];
+	// A real date goes; any other date-shaped number counts as one run.
+	const undated = text.replace(DATE, (date, a: string, b: string, c: string) =>
+		isRealDate(a, b, c) ? " " : date.replace(/\D/g, "")
+	);
+	const runs = undated.match(DIGIT_RUN) ?? [];
 	return runs.some(
 		(run) => run.replace(/\D/g, "").length >= IDENTIFYING_DIGITS
 	);
