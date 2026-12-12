@@ -157,6 +157,34 @@ describe("a wipe while the model replies", () => {
 		expect(await left()).toEqual({ extractions: 0, items: [], lane: 0 });
 	});
 
+	it("leaves extraction nothing to save once the account is being deleted, memory settings untouched", async () => {
+		const sessionId = await finished("My sister Ama is visiting next week.");
+		model.reply = JSON.stringify({
+			items: [
+				{
+					origin: "stated",
+					quote: "My sister Ama is visiting next week",
+					session: 1,
+					text: "Their sister is Ama.",
+					type: "person",
+				},
+			],
+		});
+		// No preference row: memory on at generation 0, before and after.
+		model.during = async () => {
+			await user.root.run((ctx) =>
+				ctx.db.patch("users", user.userId, { accountStatus: "purging" })
+			);
+		};
+
+		await user.root.mutation(internal.memory.items.enqueueExtraction, {
+			sessionId,
+		});
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+		expect(await left()).toEqual({ extractions: 0, items: [], lane: 0 });
+	});
+
 	it("leaves a correction nothing to save or embed", async () => {
 		const earlier = await finished("my dad shouted at me at Christmas");
 		await user.root.run((ctx) =>
