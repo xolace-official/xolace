@@ -135,11 +135,23 @@ export async function forgetItems(
 	for (const version of versions) {
 		await ctx.db.patch("memory_items", version._id, { forgetId });
 	}
+	// A Talk judged elevated since it taught an item keeps the quote the row
+	// still holds (the gate's `keptItem` hides it from readers).
+	const wordsPrivate = new Set<Id<"sessions">>();
+	for (const sessionId of sessionIds) {
+		const session = await ctx.db.get("sessions", sessionId);
+		if (session && isCrisisSession(session)) {
+			wordsPrivate.add(sessionId);
+		}
+	}
 	for (const [n, item] of items.entries()) {
-		// Their own words where it rests on some: the newest version's quote.
+		// Their own words where it rests on some: the newest version's quote,
+		// never one from a session whose words stay private.
 		const quote = [...(chains[n] ?? [])]
 			.sort((a, b) => b.version - a.version)
-			.find((i) => i.quote)?.quote;
+			.find(
+				(i) => i.quote && !(i.sessionId && wordsPrivate.has(i.sessionId))
+			)?.quote;
 		await ctx.db.insert("memory_do_not_record", {
 			createdAt: now,
 			emotionalProfileId: profileId,
