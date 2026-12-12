@@ -103,6 +103,11 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   Turning memory off purges what it kept (`memory/purge.ts`). People who turned it off
   before that purge existed need `bunx convex run memory/purge:backfillMemoryOff '{}'`,
   run by hand once per deployment, never on deploy.
+- Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
+  call records through `recordMemoryCost` (or its `recordEmbedding` /
+  `recordAnthropicCall` wrappers) from the action that made it, with a feature from
+  `memory/costPrices.ts`; a new memory call adds its feature there. Prices live in
+  that file, keyed by model id. It only measures, never blocks.
 - Quote backgrounds (`convex/quoteBackgrounds/`, B18) are a catalogue per deployment:
   until `bun run quote-backgrounds:upload` has run there, `catalogue.list` is empty and
   the app shows only what it draws in code. The art goes through

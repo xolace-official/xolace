@@ -54,6 +54,7 @@ import {
 	talkViewValidator,
 	voiceSlugValidator,
 } from "./lib/voices";
+import { memoryCostFeatureValidator } from "./memory/costPrices";
 import {
 	channelErrorKindValidator,
 	channelPlanValidator,
@@ -2363,6 +2364,76 @@ export default defineSchema({
 			"finishedAt",
 			"updatedAt",
 		]),
+
+	// The memory cost ledger (#1076, ADR 0011), modelled on the AI Budget
+	// component: every memory model and embedding call, in integer
+	// nanodollars, tagged by user, tier (theirs at the call), feature and
+	// model. Measures only; it never blocks a call. Recorded through
+	// memory/costLedger.ts alone.
+	//
+	// The request log: one row per call, kept 90 days. `eventKey` is the
+	// provider's id for the call (or one made for it), so a call recorded
+	// twice counts once. Purged by wipe and account deletion.
+	memory_cost_events: defineTable({
+		cacheReadTokens: v.number(),
+		cacheWriteTokens: v.number(),
+		// Null when the model has no price in memory/costPrices.ts.
+		costNanos: v.union(v.number(), v.null()),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		eventKey: v.string(),
+		feature: memoryCostFeatureValidator,
+		inputTokens: v.number(),
+		model: v.string(),
+		outputTokens: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	})
+		.index("by_eventKey", ["eventKey"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_createdAt", ["createdAt"]),
+
+	// One user's memory cost per UTC month, tier, feature and model: the
+	// rollup that outlives the request log. Purged by wipe and account
+	// deletion. `inputTokens` counts cache reads and writes too.
+	memory_cost_months: defineTable({
+		calls: v.number(),
+		costNanos: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		feature: memoryCostFeatureValidator,
+		inputTokens: v.number(),
+		model: v.string(),
+		month: v.string(), // "YYYY-MM", UTC
+		outputTokens: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	}).index("by_emotionalProfileId_and_month", [
+		"emotionalProfileId",
+		"month",
+		"tier",
+		"feature",
+		"model",
+	]),
+
+	// Everyone's memory cost per UTC month, tier, feature and model, sharded
+	// so concurrent calls don't write one row (a profile always lands in the
+	// same shard). Never per person, so a wipe or deletion leaves it: the
+	// money was spent.
+	memory_cost_totals: defineTable({
+		calls: v.number(),
+		costNanos: v.number(),
+		feature: memoryCostFeatureValidator,
+		inputTokens: v.number(),
+		model: v.string(),
+		month: v.string(), // "YYYY-MM", UTC
+		outputTokens: v.number(),
+		shard: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	}).index("by_month_and_tier_and_feature_and_model_and_shard", [
+		"month",
+		"tier",
+		"feature",
+		"model",
+		"shard",
+	]),
 
 	// What a user chose on a monthly event's prompt (redesign "Coming back",
 	// B2). No row = still waiting. One row per (profile, event), written once:

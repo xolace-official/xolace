@@ -119,7 +119,7 @@ const VIEW_LIST_LIMIT = 50;
  * finds one. Never an email: Xolace keeps none (ADR 0004); staff find the
  * Clerk id by email in the Clerk dashboard. Both through an index.
  */
-async function profileFor(
+export async function profileFor(
 	ctx: QueryCtx,
 	issuer: string,
 	lookup: string

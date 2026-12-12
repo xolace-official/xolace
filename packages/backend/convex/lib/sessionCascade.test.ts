@@ -137,6 +137,17 @@ describe("episodic key classes", () => {
 		expect(src).toContain(`ctx.db.delete("steadiness_insights"`);
 	});
 
+	// The memory cost ledger (#1076) is keyed by profile and holds no words,
+	// so data retention leaves it (it has its own 90-day log sweep); a wipe
+	// and account deletion drop it. Behaviour: memory/costLedger.test.ts.
+	it.each([
+		["data wipe", "dataWipe.ts"],
+		["account deletion", "accountDeletion.ts"],
+	])("%s drains the memory cost ledger", (_job, file) => {
+		// Called (or listed as a step), not just imported.
+		expect(job(file)).toMatch(/\bdrainMemoryCost[(,]/);
+	});
+
 	it("turning personal memory off deletes the memory profile", () => {
 		const src = fs.readFileSync(
 			path.resolve(process.cwd(), "convex/memory/purge.ts"),

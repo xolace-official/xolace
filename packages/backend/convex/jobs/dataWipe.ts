@@ -8,6 +8,7 @@ import { drainGiftOffers, drainGiftSignatureChecks } from "../gifts/erasure";
 import { wipeLetters } from "../letters/erasure";
 import { rankReplace } from "../lib/aggregates";
 import { purgeSessions } from "../lib/sessionCascade";
+import { drainMemoryCost } from "../memory/costLedger";
 import { drainPromptStates } from "../monthlyEvents/prompt";
 import {
 	drainInbound,
@@ -36,7 +37,8 @@ const BATCH_SIZE = 100;
  *          and the bot's last 48 h of Telegram messages (#773), the
  *          gift_signature_checks they passed and the name and note on the
  *          gifts they gave that aren't claimed (gifts/erasure.ts, #1033),
- *          and the gift_offers they were shown (#1035)
+ *          and the gift_offers they were shown (#1035), and their memory
+ *          cost ledger rows (memory_cost_events, memory_cost_months; #1076)
  * Anonymizes: escalation_events (strip profileId for safety audit)
  * Resets: emotional_profile counters, the companion's preferred name, the
  *         Continue cards removed from Explore (`exploreHiddenContinue`)
@@ -191,6 +193,13 @@ export const wipe = internalMutation({
 		}
 		// The gift offers they were shown, and passed (#1035).
 		if (await drainGiftOffers(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		// ── Memory cost ledger (#1076) ───────────────────────────────
+		// What their memory calls cost, per call and per month. Everyone's
+		// totals stay: they are not about anyone.
+		if (await drainMemoryCost(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 
