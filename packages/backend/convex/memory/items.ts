@@ -3,6 +3,7 @@ import { type Infer, v } from "convex/values";
 import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+	type ActionCtx,
 	internalAction,
 	internalMutation,
 	internalQuery,
@@ -33,6 +34,7 @@ import {
 	isCorrectable,
 } from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
+import type { MemoryCostFeature } from "./costPrices";
 import { DO_NOT_RECORD_HINT, doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
 import { calendarDay, eventExpiresAt } from "./eventPolicy";
@@ -283,6 +285,31 @@ const extractionOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
 		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
 		.unique();
 
+/**
+ * Whether the memory backfill (#1086) may read this session: one the live
+ * queue would read, never read and not waiting for it. Here beside the queue,
+ * so the two agree; with `since`, the time memory was last turned back on.
+ */
+export async function awaitsExtraction(
+	ctx: QueryCtx,
+	session: Doc<"sessions">,
+	since: number
+): Promise<boolean> {
+	if (
+		!teaches(session) ||
+		session.createdAt < since ||
+		UNSCREENED_STATES.has(session.state) ||
+		(await extractionOf(ctx, session._id))
+	) {
+		return false;
+	}
+	const waiting = await ctx.db
+		.query("memory_item_queue")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
+		.first();
+	return waiting === null;
+}
+
 /** What one session gives extraction: its new words and how far they go. */
 async function sessionWords(
 	ctx: QueryCtx,
@@ -492,53 +519,76 @@ export const extractForUser = internalAction({
 		sessionIds: v.array(v.id("sessions")),
 	},
 	handler: async (ctx, { profileId, sessionIds }) => {
-		// Read before the words: a wipe after this leaves the reply nothing.
-		const readAt = Date.now();
-		const input = await ctx.runQuery(internal.memory.items.extractionInput, {
-			profileId,
-			sessionIds,
-		});
-		if (!input) {
-			return null;
-		}
-		const marks = input.sessions.map((s) => ({
-			...(s.markedAt === undefined ? {} : { markedAt: s.markedAt }),
-			sessionId: s.sessionId,
-			throughSeq: s.throughSeq,
-		}));
-		const sessions = input.sessions.filter((s) => s.text.trim());
-		let proposed: Proposal = { corrections: [], items: [] };
-		if (sessions.length > 0) {
-			proposed = await propose(ctx, profileId, {
-				doNotRecord: input.doNotRecord,
-				doNotRecordHint: input.doNotRecordHint,
-				known: input.known,
-				sessions,
-			});
-		}
-		const saved = await ctx.runMutation(internal.memory.items.saveItems, {
-			...(proposed.corrections.length > 0
-				? { corrections: proposed.corrections }
-				: {}),
-			generation: input.generation,
-			items: proposed.items,
-			marks,
-			profileId,
-			readAt,
-		});
-		for (const item of saved) {
-			await embedItem(ctx, profileId, input.generation, item);
-		}
+		const more = await extractSessions(ctx, profileId, sessionIds);
 		// A long Talk's next part: queued only now its last part is marked.
-		for (const s of input.sessions.filter((s) => s.more)) {
+		for (const sessionId of more) {
 			await ctx.runMutation(internal.memory.items.enqueueExtraction, {
-				sessionId: s.sessionId,
+				sessionId,
 			});
 		}
 		return null;
 	},
 	returns: v.null(),
 });
+
+/**
+ * One extraction of these sessions, as the live queue runs it and the memory
+ * backfill (#1086) reuses it: the read, one model call through the policy,
+ * the save and the item lane. Returns the long Talks with words still to
+ * read, for the caller to read next.
+ */
+export async function extractSessions(
+	ctx: ActionCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionIds: Id<"sessions">[],
+	opts: {
+		/** The backfill's run: its calls are its own cost, and so is the build. */
+		backfill?: boolean;
+	} = {}
+): Promise<Id<"sessions">[]> {
+	const feature: MemoryCostFeature = opts.backfill
+		? "backfill"
+		: "memory_items";
+	// Read before the words: a wipe after this leaves the reply nothing.
+	const readAt = Date.now();
+	const input = await ctx.runQuery(internal.memory.items.extractionInput, {
+		profileId,
+		sessionIds,
+	});
+	if (!input) {
+		return [];
+	}
+	const marks = input.sessions.map((s) => ({
+		...(s.markedAt === undefined ? {} : { markedAt: s.markedAt }),
+		sessionId: s.sessionId,
+		throughSeq: s.throughSeq,
+	}));
+	const sessions = input.sessions.filter((s) => s.text.trim());
+	let proposed: Proposal = { corrections: [], items: [] };
+	if (sessions.length > 0) {
+		proposed = await propose(ctx, profileId, feature, {
+			doNotRecord: input.doNotRecord,
+			doNotRecordHint: input.doNotRecordHint,
+			known: input.known,
+			sessions,
+		});
+	}
+	const saved = await ctx.runMutation(internal.memory.items.saveItems, {
+		...(opts.backfill ? { backfill: true } : {}),
+		...(proposed.corrections.length > 0
+			? { corrections: proposed.corrections }
+			: {}),
+		generation: input.generation,
+		items: proposed.items,
+		marks,
+		profileId,
+		readAt,
+	});
+	for (const item of saved) {
+		await embedItem(ctx, profileId, input.generation, item, feature);
+	}
+	return input.sessions.filter((s) => s.more).map((s) => s.sessionId);
+}
 
 /** One admitted item, its links resolved to the items they name. */
 type SavedItem = Omit<ProposedItem, "sameAs" | "updates"> & {
@@ -579,6 +629,7 @@ const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
 async function propose(
 	ctx: Parameters<typeof recordAnthropicCall>[0],
 	profileId: Id<"emotional_profiles">,
+	feature: MemoryCostFeature,
 	input: {
 		sessions: (ExtractionSession & {
 			sessionId: Id<"sessions">;
@@ -602,7 +653,7 @@ async function propose(
 	const startedAt = Date.now();
 	const response = await requestMemoryItems(prompt);
 	await recordAnthropicCall(ctx, {
-		feature: "memory_items",
+		feature,
 		model: MEMORY_ITEMS_MODEL,
 		profileId,
 		response,
@@ -708,6 +759,8 @@ async function blockedNow(
  */
 export const saveItems = internalMutation({
 	args: {
+		/** Saved by the memory backfill (#1086): the profile build is its cost. */
+		backfill: v.optional(v.boolean()),
 		/** Corrections of known items a session holds (#1082). */
 		corrections: v.optional(
 			v.array(
@@ -742,7 +795,7 @@ export const saveItems = internalMutation({
 	},
 	handler: async (
 		ctx,
-		{ corrections, generation, items, marks, profileId, readAt }
+		{ backfill, corrections, generation, items, marks, profileId, readAt }
 	) => {
 		if (
 			!(await memoryUnchanged(ctx, profileId, generation)) ||
@@ -834,7 +887,7 @@ export const saveItems = internalMutation({
 		// A new item, a version or a second sighting: the memory profile may
 		// change (#1083).
 		if (fresh.length > 0 || toEmbed.length > 0) {
-			await queueProfileBuild(ctx, profileId);
+			await queueProfileBuild(ctx, profileId, { backfill });
 		}
 		return toEmbed;
 	},
@@ -1024,7 +1077,8 @@ async function embedItem(
 		importance: number;
 		label?: string;
 		text: string;
-	}
+	},
+	feature: MemoryCostFeature = "memory_items"
 ): Promise<void> {
 	try {
 		// Read before the embed: the ledger keeps a call after a wipe by it.
@@ -1043,7 +1097,7 @@ async function embedItem(
 		});
 		await recordEmbedding(ctx, {
 			eventKey: `item:${entry.entryId}`,
-			feature: "memory_items",
+			feature,
 			profileId,
 			startedAt,
 			tokens: entry.usage.tokens,

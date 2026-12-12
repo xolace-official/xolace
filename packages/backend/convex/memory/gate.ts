@@ -137,8 +137,14 @@ export const turnMemoryValidator = v.object({
 	 * here alone for the memory profile writer to fold in.
 	 */
 	corrected: v.optional(v.array(v.string())),
+	/**
+	 * The memory profile version in `profile` (#1086): what a generated path
+	 * records it was made with, once they have one. Absent until then.
+	 */
+	memoryProfileVersion: v.optional(v.number()),
 	/** The memory profile, with what they set right after it (`withCorrected`). */
 	profile: v.union(v.string(), v.null()),
+	/** The semantic profile version in `profile`; null once they have a memory profile. */
 	profileVersion: v.union(v.number(), v.null()),
 });
 export type TurnMemory = Infer<typeof turnMemoryValidator>;
@@ -262,9 +268,10 @@ export async function openMemory(
 		return {
 			access,
 			corrected,
+			// Attribution names the memory profile's version (#1086); the
+			// semantic profile stops moving once they have one.
+			memoryProfileVersion: built.version,
 			profile: capped(built.text),
-			// Attribution names a semantic profile version (emotional_metadata);
-			// the memory profile has no version a mirror can be traced to.
 			profileVersion: null,
 		};
 	}
@@ -319,7 +326,7 @@ async function builtProfile(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	budget: number
-): Promise<{ text: string | null } | null> {
+): Promise<{ text: string | null; version: number } | null> {
 	const row = await memoryProfileRow(ctx, access.profileId);
 	if (!row) {
 		return null;
@@ -366,6 +373,7 @@ async function builtProfile(
 			},
 			budget
 		),
+		version: row.version,
 	};
 }
 

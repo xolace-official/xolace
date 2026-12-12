@@ -16,6 +16,7 @@ import {
 	REPLY_IMPORTANCE,
 } from "./episodicImportance";
 import { recordEmbedding } from "./memory/costLedger";
+import type { MemoryCostFeature } from "./memory/costPrices";
 import { doNotRecordOf } from "./memory/doNotRecord";
 import { REPLY_KEY_PREFIX } from "./memory/episodes";
 import { withoutForgotten } from "./memory/forgetPolicy";
@@ -235,7 +236,11 @@ const MAX_INGEST_TRIES = 3;
 export async function ingestEpisode(
 	ctx: ActionCtx,
 	sessionId: Id<"sessions">,
-	opts: { replacePrior?: boolean } = {}
+	opts: {
+		replacePrior?: boolean;
+		/** What the embedding is for in the cost ledger: the backfill's own (#1086). */
+		feature?: MemoryCostFeature;
+	} = {}
 ): Promise<void> {
 	// Words were added under a generation not yet confirmed current.
 	let unconfirmed = false;
@@ -261,7 +266,7 @@ export async function ingestEpisode(
 async function embedEpisode(
 	ctx: ActionCtx,
 	sessionId: Id<"sessions">,
-	opts: { replacePrior?: boolean },
+	opts: { replacePrior?: boolean; feature?: MemoryCostFeature },
 	onWords: () => void
 ): Promise<boolean> {
 	let replacePrior = opts.replacePrior === true;
@@ -282,7 +287,7 @@ async function embedEpisode(
 		if (replacePrior) {
 			await deleteEpisodeVersions(ctx, source.emotionalProfileId, sessionId);
 		}
-		await addEpisode(ctx, sessionId, source);
+		await addEpisode(ctx, sessionId, source, opts.feature);
 		if (source.metadataOnly) {
 			return true;
 		}
@@ -319,7 +324,8 @@ async function deleteEpisodeVersions(
 async function addEpisode(
 	ctx: ActionCtx,
 	sessionId: Id<"sessions">,
-	source: EpisodicSource
+	source: EpisodicSource,
+	feature: MemoryCostFeature = "episode"
 ): Promise<void> {
 	// Read before the embed: the ledger keeps a call after a wipe by it.
 	const startedAt = Date.now();
@@ -343,7 +349,7 @@ async function addEpisode(
 	});
 	await recordEmbedding(ctx, {
 		eventKey: `episode:${entry.entryId}`,
-		feature: "episode",
+		feature,
 		profileId: source.emotionalProfileId,
 		startedAt,
 		tokens: entry.usage.tokens,

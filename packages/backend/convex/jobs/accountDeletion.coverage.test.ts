@@ -73,6 +73,8 @@ const ERASED: Record<string, string> = {
 	letters: "letters/erasure.ts",
 	library_reads: "jobs/accountDeletionSteps.ts",
 	listen_progress: "audio/progress.ts",
+	// Where a memory backfill had got to with them (#1086), with the profile.
+	memory_backfill_users: "memory/profileStore.ts",
 	// What their memory calls cost (#1076), deleted; everyone's totals
 	// (memory_cost_totals) hold no profile id.
 	memory_cost_events: "memory/costLedger.ts",
