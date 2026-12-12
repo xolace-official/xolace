@@ -124,8 +124,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   the companion to take one in with a quiet line, and extraction keeps it when the talk
   ends (`corrects` in `ai/prompts/memoryItems.ts`, applied by `saveItems`). What may be
   corrected is `memory/correctionPolicy.ts` (never a feeling). A correction is a new
-  version of the item; purging the session that holds a chain's newest version gives the
-  version before it back.
+  version of the item, and it overrides the old claim in every reader through the gate:
+  `openMemory` puts the facts they set right after the memory profile, a recalled episode
+  that taught the old claim carries `corrected`, and the profile writer reads them.
+  Purging the session that holds a chain's newest version gives the version before it
+  back. Every memory save rechecks erasure: a wipe since the read (`readAt`) or a session
+  gone since keeps nothing.
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from
