@@ -1,6 +1,8 @@
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import {
+	chosenOf,
+	confirmLabelOf,
 	daysToUndo,
 	forgottenOf,
 	type RememberList,
@@ -91,10 +93,44 @@ describe("refusalOf", () => {
 	it("reads the screen's refusals by code", () => {
 		expect(refusalOf(refused("memory_correction_refused"))).toBe("refused");
 		expect(refusalOf(refused("memory_item_gone"))).toBe("gone");
+		expect(refusalOf(refused("memory_topic_refused"))).toBe("topic");
 	});
 
 	it("treats anything else as a failure to save", () => {
 		expect(refusalOf(new Error("offline"))).toBe("failed");
 		expect(refusalOf(refused("rate_limited"))).toBe("failed");
+	});
+});
+
+describe("chosenOf", () => {
+	const ids = ["a", "b", "c"] as RememberList["items"][number]["id"][];
+
+	it("keeps the preview's items in order, without the ones they unticked", () => {
+		expect(
+			chosenOf(
+				ids.map((id) => item({ id })),
+				new Set([ids[1] as RememberList["items"][number]["id"]])
+			)
+		).toEqual(["a", "c"]);
+	});
+
+	it("is every item when they untick none", () => {
+		expect(
+			chosenOf(
+				ids.map((id) => item({ id })),
+				new Set()
+			)
+		).toEqual(ids);
+	});
+});
+
+describe("confirmLabelOf", () => {
+	it("says how many will go", () => {
+		expect(confirmLabelOf(3)).toBe("Forget these 3");
+		expect(confirmLabelOf(1)).toBe("Forget this one");
+	});
+
+	it("only keeps it from being learned when none will go", () => {
+		expect(confirmLabelOf(0)).toBe("Just never learn it");
 	});
 });

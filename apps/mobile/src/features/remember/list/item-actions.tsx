@@ -1,55 +1,11 @@
 import { MEMORY_CORRECTION_MAX_CHARS } from "@xolace/backend/shared";
 import { TextInput, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
-import { PressScale } from "@/components/shared/press-scale";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
+import { Action } from "@/features/remember/list/action";
 import { useRememberScreen } from "@/features/remember/remember-data";
 import type { Row } from "@/features/remember/remember-model";
-import { cn } from "@/lib/cn";
-import { playSoftPress } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
-
-function Action({
-	label,
-	onPress,
-	testID,
-	tone = "plain",
-	disabled = false,
-}: {
-	label: string;
-	onPress: () => void;
-	testID: string;
-	tone?: "plain" | "accent" | "danger";
-	disabled?: boolean;
-}) {
-	return (
-		<PressScale
-			accessibilityRole="button"
-			accessibilityState={{ disabled }}
-			className={cn(
-				"h-9 justify-center rounded-[18px] px-3.5",
-				tone === "accent" ? "bg-accent-wash" : "bg-foreground/6",
-				disabled && "opacity-50"
-			)}
-			disabled={disabled}
-			haptic={playSoftPress}
-			onPress={onPress}
-			testID={testID}
-		>
-			<AppText
-				className={cn(
-					"text-[14px]",
-					tone === "danger" && "text-danger",
-					tone === "accent" && "text-accent"
-				)}
-				variant="callout"
-				weight="semibold"
-			>
-				{label}
-			</AppText>
-		</PressScale>
-	);
-}
 
 /** A tapped row's actions: check a guess, correct it in their words, or forget it. */
 export function ItemActions({ row }: { row: Row }) {

@@ -8,9 +8,20 @@ import {
 	REMEMBER_LIST,
 	REMEMBER_LOADING,
 	REMEMBER_MEMORY_OFF,
+	REMEMBER_NEVER_LEARN,
 } from "@/features/remember/dev/fixtures";
+import {
+	FixtureTopic,
+	TOPIC_ASKING,
+	TOPIC_LOADING,
+	TOPIC_NOTHING,
+	TOPIC_NOTHING_NAMED,
+	TOPIC_ONE_UNTICKED,
+	TOPIC_PREVIEW,
+} from "@/features/remember/dev/topic-fixtures";
 
 const OPTIONS = { title: "What Xolace remembers" };
+const TOPIC = { title: "Forget a topic" };
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -55,5 +66,47 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureRemember state={REMEMBER_LOADING} />,
 		title: "Remembers: loading (Can't load offline)",
+	},
+	{
+		id: "never-learn",
+		options: OPTIONS,
+		Screen: () => <FixtureRemember state={REMEMBER_NEVER_LEARN} />,
+		title: "Remembers: the do-not-record list",
+	},
+	{
+		id: "topic-asking",
+		options: TOPIC,
+		Screen: () => <FixtureTopic state={TOPIC_ASKING} />,
+		title: "Forget a topic: asking",
+	},
+	{
+		id: "topic-loading",
+		options: TOPIC,
+		Screen: () => <FixtureTopic state={TOPIC_LOADING} />,
+		title: "Forget a topic: loading the preview (Can't load offline)",
+	},
+	{
+		id: "topic-preview",
+		options: TOPIC,
+		Screen: () => <FixtureTopic state={TOPIC_PREVIEW} />,
+		title: "Forget a topic: two items will go",
+	},
+	{
+		id: "topic-unticked",
+		options: TOPIC,
+		Screen: () => <FixtureTopic state={TOPIC_ONE_UNTICKED} />,
+		title: "Forget a topic: one unticked, it stays",
+	},
+	{
+		id: "topic-nothing",
+		options: TOPIC,
+		Screen: () => <FixtureTopic state={TOPIC_NOTHING} />,
+		title: "Forget a topic: nothing about it, never learn it",
+	},
+	{
+		id: "topic-nothing-named",
+		options: TOPIC,
+		Screen: () => <FixtureTopic state={TOPIC_NOTHING_NAMED} />,
+		title: "Forget a topic: names nothing",
 	},
 ];

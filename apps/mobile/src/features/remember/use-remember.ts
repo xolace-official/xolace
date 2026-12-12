@@ -9,25 +9,21 @@ import {
 	type ForgetId,
 	forgottenOf,
 	type ItemId,
-	type Refusal,
+	REFUSAL_COPY,
 	refusalOf,
 	sectionsOf,
 } from "@/features/remember/remember-model";
 
-const REFUSED: Record<Refusal, string> = {
-	failed: C.toast.failed,
-	gone: C.toast.gone,
-	refused: C.toast.refused,
-};
-
 /** The What Xolace remembers screen's data (#1080): its one read, its actions, its toasts. */
 export function useRemember(): RememberScreenData {
 	const list = useQuery(api.memory.remember.list);
+	const never = useQuery(api.memory.remember.doNotRecord);
 	const confirm = useMutation(api.memory.remember.confirm);
 	const decline = useMutation(api.memory.remember.decline);
 	const correct = useMutation(api.memory.remember.correct);
 	const forget = useMutation(api.memory.remember.forget);
 	const undoForget = useMutation(api.memory.remember.undoForget);
+	const clearNever = useMutation(api.memory.remember.clearDoNotRecord);
 	const [open, setOpen] = useState<ItemId | null>(null);
 	const [editing, setEditing] = useState<ItemId | null>(null);
 	const [draft, setDraft] = useState("");
@@ -43,7 +39,7 @@ export function useRemember(): RememberScreenData {
 			await work();
 			return true;
 		} catch (error) {
-			toast(REFUSED[refusalOf(error)], { variant: "warning" });
+			toast(REFUSAL_COPY[refusalOf(error)], { variant: "warning" });
 			return false;
 		} finally {
 			setBusy(false);
@@ -71,6 +67,11 @@ export function useRemember(): RememberScreenData {
 	return {
 		actions: {
 			cancelCorrect: stopEditing,
+			clearNever: async (entryId) => {
+				if (await run(() => clearNever({ entryId }))) {
+					toast(C.toast.cleared, { variant: "success" });
+				}
+			},
 			confirm: async (itemId) => {
 				if (await run(() => confirm({ itemId }))) {
 					close();
@@ -91,6 +92,7 @@ export function useRemember(): RememberScreenData {
 				});
 			},
 			openPrivacy: () => router.push("/settings/data"),
+			openTopic: () => router.push("/remember-topic"),
 			saveCorrect: async () => {
 				const itemId = editing;
 				if (!itemId) {
@@ -117,11 +119,13 @@ export function useRemember(): RememberScreenData {
 			busy,
 			draft,
 			editing,
-			list: list && {
-				forgotten: forgottenOf(list.forgotten, Date.now()),
-				personalMemory: list.personalMemory,
-				sections: sectionsOf(list.items),
-			},
+			list: list &&
+				never && {
+					forgotten: forgottenOf(list.forgotten, Date.now()),
+					never,
+					personalMemory: list.personalMemory,
+					sections: sectionsOf(list.items),
+				},
 			open,
 		},
 	};
