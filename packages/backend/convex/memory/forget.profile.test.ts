@@ -39,7 +39,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 
 /** The profile model's reply, written from the prompt it was sent. */
 const model = vi.hoisted(() => ({
-	reply: (_prompt: string) => '{"lines":[]}',
+	reply: (_prompt: string): string => '{"lines":[]}',
 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
