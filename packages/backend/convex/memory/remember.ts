@@ -1,3 +1,7 @@
+import {
+	paginationOptsValidator,
+	paginationResultValidator,
+} from "convex/server";
 import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
@@ -11,6 +15,7 @@ import {
 	type RememberedItem,
 	reachableItem,
 	rememberedItems,
+	rememberedItemsPage,
 } from "./gate";
 import { correctOnScreen } from "./items";
 import { queueProfileBuild } from "./profileStore";
@@ -90,25 +95,44 @@ const shownItemValidator = v.object({
 /** Forgets still inside their undo window, newest first. */
 const FORGOTTEN_SHOWN = 20;
 
-/** Everything the screen shows. */
+/** Forgets they can still undo, newest first. */
+async function undoable(ctx: QueryCtx, access: MemoryAccess) {
+	const forgotten = await ctx.db
+		.query("memory_forgets")
+		.withIndex("by_emotionalProfileId_and_purgeAt", (q) =>
+			q.eq("emotionalProfileId", access.profileId).gt("purgeAt", Date.now())
+		)
+		.order("desc")
+		.take(FORGOTTEN_SHOWN);
+	return forgotten.map((f) => ({
+		id: f._id,
+		purgeAt: f.purgeAt,
+		text: f.text,
+	}));
+}
+
+const forgottenValidator = v.array(
+	v.object({
+		id: v.id("memory_forgets"),
+		purgeAt: v.number(),
+		text: v.string(),
+	})
+);
+
+/**
+ * Everything the screen showed before it paged: the newest hundred items
+ * only. Kept for builds out there; the screen now reads `overview` and pages
+ * the items with `itemsPage`.
+ * @deprecated Use `overview` and `itemsPage`.
+ */
+// DEPRECATED(remove-after: app >= first version whose What Xolace remembers screen pages): reads only the newest 100 items; replaced by overview + itemsPage.
 export const list = query({
 	args: {},
 	handler: async (ctx) => {
 		const access = await screenAccess(ctx);
 		const items = await rememberedItems(ctx, access);
-		const forgotten = await ctx.db
-			.query("memory_forgets")
-			.withIndex("by_emotionalProfileId_and_purgeAt", (q) =>
-				q.eq("emotionalProfileId", access.profileId).gt("purgeAt", Date.now())
-			)
-			.order("desc")
-			.take(FORGOTTEN_SHOWN);
 		return {
-			forgotten: forgotten.map((f) => ({
-				id: f._id,
-				purgeAt: f.purgeAt,
-				text: f.text,
-			})),
+			forgotten: await undoable(ctx, access),
 			items: items.map(shownItem),
 			personalMemory: access.personalMemory,
 			waiting: items.filter(isWaiting).length,
@@ -116,18 +140,44 @@ export const list = query({
 	},
 	returns: v.object({
 		/** Forgets they can still undo. */
-		forgotten: v.array(
-			v.object({
-				id: v.id("memory_forgets"),
-				purgeAt: v.number(),
-				text: v.string(),
-			})
-		),
+		forgotten: forgottenValidator,
 		items: v.array(shownItemValidator),
 		personalMemory: v.boolean(),
 		/** How many guesses wait for them. */
 		waiting: v.number(),
 	}),
+});
+
+/** The screen's frame: whether memory is on, and the forgets they can undo. */
+export const overview = query({
+	args: {},
+	handler: async (ctx) => {
+		const access = await screenAccess(ctx);
+		return {
+			forgotten: await undoable(ctx, access),
+			personalMemory: access.personalMemory,
+		};
+	},
+	returns: v.object({
+		/** Forgets they can still undo. */
+		forgotten: forgottenValidator,
+		personalMemory: v.boolean(),
+	}),
+});
+
+/**
+ * Their items as the screen shows them, newest first, a page at a time, so
+ * every item they have can be seen and acted on. A page can be short: items
+ * out of reach are left out.
+ */
+export const itemsPage = query({
+	args: { paginationOpts: paginationOptsValidator },
+	handler: async (ctx, { paginationOpts }) => {
+		const access = await screenAccess(ctx);
+		const read = await rememberedItemsPage(ctx, access, paginationOpts);
+		return { ...read, page: read.page.map(shownItem) };
+	},
+	returns: paginationResultValidator(shownItemValidator),
 });
 
 /** How many of their newest items a topic preview looks through. */

@@ -8,6 +8,7 @@
  * forget workflow's start and cancel are faked: its steps run here as it
  * would run them.
  */
+import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -264,6 +265,73 @@ describe("the screen", () => {
 		await expect(
 			asUnauthed().query(api.memory.remember.list, {})
 		).rejects.toThrow();
+	});
+});
+
+describe("the screen past its first hundred items", () => {
+	/** Every item the screen can page to, as the app reads it. */
+	async function everyPage() {
+		const ids: Id<"memory_items">[] = [];
+		let cursor: string | null = null;
+		for (;;) {
+			const read: FunctionReturnType<typeof api.memory.remember.itemsPage> =
+				await user.t.query(api.memory.remember.itemsPage, {
+					paginationOpts: { cursor, numItems: 50 },
+				});
+			ids.push(...read.page.map((i) => i.id));
+			if (read.isDone) {
+				return ids;
+			}
+			cursor = read.continueCursor;
+		}
+	}
+
+	it("pages to every item through the gate, the oldest included", async () => {
+		const session = await moment(VENT);
+		const oldest = await taught(session, KOFI);
+		for (let n = 1; n < 130; n++) {
+			await taught(session, `They mentioned thing ${n}.`);
+		}
+		const forgotten = await taught(session, "Their manager is Dana.");
+		await user.t.mutation(api.memory.remember.forget, { itemId: forgotten });
+
+		const ids = await everyPage();
+
+		expect(ids).toHaveLength(130);
+		expect(ids).toContain(oldest);
+		expect(ids).not.toContain(forgotten);
+		// Old builds still read only the newest hundred, as before.
+		expect((await screen()).items.map((i) => i.id)).not.toContain(oldest);
+		const overview = await user.t.query(api.memory.remember.overview, {});
+		expect(overview.personalMemory).toBe(true);
+		expect(overview.forgotten).toEqual([
+			expect.objectContaining({ text: "Their manager is Dana." }),
+		]);
+
+		await user.t.mutation(api.memory.remember.decline, { itemId: oldest });
+		expect(await everyPage()).not.toContain(oldest);
+	});
+
+	it("pages to nothing with personal memory off", async () => {
+		const session = await moment(VENT);
+		await taught(session, KOFI);
+		await user.root.run(async (ctx) => {
+			const prefs = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			if (prefs) {
+				await ctx.db.patch("preferences", prefs._id, {
+					personalMemoryEnabled: false,
+				});
+			}
+		});
+
+		expect(await everyPage()).toEqual([]);
+		const overview = await user.t.query(api.memory.remember.overview, {});
+		expect(overview.personalMemory).toBe(false);
 	});
 });
 
