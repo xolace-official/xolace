@@ -62,6 +62,9 @@ export const MEMORY_CORRECTION_MAX_CHARS = 280;
 /** The longest topic a user may ask Xolace to forget (#1081). */
 export const MEMORY_TOPIC_MAX_CHARS = 120;
 
+/** The most users one memory backfill plan may name (#1086). Admin only. */
+export const MEMORY_BACKFILL_MAX_NAMED_USERS = 500;
+
 export const REFLECTION_INPUT_MAX_CHARS = 5000;
 /** Feeling words a reflection may carry alongside (or instead of) its text (B10). */
 export const REFLECTION_MAX_TEXTURES = 4;
