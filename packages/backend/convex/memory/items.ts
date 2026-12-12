@@ -23,9 +23,16 @@ import {
 	NO_PRIMARY_EMOTION,
 	rag,
 } from "../rag";
+import { aboutFeeling, isCorrectable } from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
 import { ITEM_KEY_PREFIX } from "./episodes";
-import { memorySetting, memoryUnchanged } from "./gate";
+import {
+	memoryAccess,
+	memoryReaderValidator,
+	memorySetting,
+	memoryUnchanged,
+	rememberedItems,
+} from "./gate";
 import { admitItems, type ProposedItem, plainWords } from "./itemPolicy";
 import {
 	memoryItemOriginValidator,
@@ -603,7 +610,7 @@ async function keepItem(
 		}
 		return null;
 	}
-	const previous = await latestItem(ctx, profileId, updates);
+	const previous = changeOf(await latestItem(ctx, profileId, updates), said);
 	if (previous?.status === "declined") {
 		return null;
 	}
@@ -630,6 +637,19 @@ async function keepItem(
 	}
 	return { id, importance: said.importance, text: said.text };
 }
+
+/**
+ * The item a proposed change may replace (#1082): none when either side is
+ * a feeling or a mood, which another session never makes untrue. The change
+ * is then kept as an item of its own.
+ */
+const changeOf = (
+	previous: Doc<"memory_items"> | null,
+	said: Pick<SavedItem, "text" | "type">
+): Doc<"memory_items"> | null =>
+	previous && !aboutFeeling(previous.text) && !aboutFeeling(said.text)
+		? previous
+		: null;
 
 /** A latest item of this user saying the same, declined ones included. */
 async function sameSentence(
@@ -712,6 +732,172 @@ export const itemBelongs = internalQuery({
 		(await memoryUnchanged(ctx, profileId, generation)) &&
 		(await latestItem(ctx, profileId, id)) !== null,
 	returns: v.boolean(),
+});
+
+// ---------------------------------------------------------------
+// Corrections by talking (#1082)
+// ---------------------------------------------------------------
+
+/** Items shown to the correction call, newest first. */
+const CORRECTABLE_ITEMS = 40;
+
+/**
+ * What reading a user's words for corrections needs, through the gate: the
+ * items this reader may see that a correction may change, the do-not-record
+ * list and the generation it was read under. Null with memory off, or with
+ * nothing to correct.
+ */
+export const correctionInput = internalQuery({
+	args: {
+		profileId: v.id("emotional_profiles"),
+		reader: memoryReaderValidator,
+	},
+	handler: async (ctx, { profileId, reader }) => {
+		const access = await memoryAccess(ctx, profileId, reader);
+		const items = (await rememberedItems(ctx, access))
+			.filter((i) => isCorrectable(i))
+			.slice(0, CORRECTABLE_ITEMS);
+		if (items.length === 0) {
+			return null;
+		}
+		const doNotRecord = await ctx.db
+			.query("memory_do_not_record")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.take(DO_NOT_RECORD_LIMIT);
+		return {
+			doNotRecord: doNotRecord.map((d) => d.text),
+			generation: access.generation,
+			items: items.map((i) => ({
+				id: i.id,
+				importance: i.importance,
+				text: i.text,
+				type: i.type,
+			})),
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			doNotRecord: v.array(v.string()),
+			generation: v.number(),
+			items: v.array(
+				v.object({
+					id: v.id("memory_items"),
+					importance: v.number(),
+					text: v.string(),
+					type: memoryItemTypeValidator,
+				})
+			),
+		})
+	),
+});
+
+/**
+ * Keep what the user corrected, if memory is still as it was read: each item
+ * gets a new version in their words (stated, confirmed: they said it), the
+ * old one is no longer the newest and leaves the item lane, and the new one
+ * is embedded. An item no longer the newest, declined or already saying the
+ * same is left alone. Returns what changed.
+ */
+export const applyCorrections = internalMutation({
+	args: {
+		corrections: v.array(
+			v.object({
+				id: v.id("memory_items"),
+				quote: v.string(),
+				text: v.string(),
+			})
+		),
+		generation: v.number(),
+		profileId: v.id("emotional_profiles"),
+		sessionId: v.id("sessions"),
+	},
+	handler: async (ctx, { corrections, generation, profileId, sessionId }) => {
+		if (!(await memoryUnchanged(ctx, profileId, generation))) {
+			return [];
+		}
+		const now = Date.now();
+		const changed: { id: Id<"memory_items">; was: string; now: string }[] = [];
+		const toEmbed: {
+			id: Id<"memory_items">;
+			importance: number;
+			text: string;
+		}[] = [];
+		for (const correction of corrections) {
+			const previous = await latestItem(ctx, profileId, correction.id);
+			if (
+				!previous ||
+				previous.status === "declined" ||
+				sameWords(previous.text, correction.text)
+			) {
+				continue;
+			}
+			const id = await ctx.db.insert("memory_items", {
+				chainId: previous.chainId ?? previous._id,
+				createdAt: now,
+				emotionalProfileId: profileId,
+				importance: previous.importance,
+				lastSeenAt: now,
+				latest: true,
+				origin: "stated",
+				quote: correction.quote,
+				sessionId,
+				sightings: 1,
+				source: { kind: "session" },
+				status: "confirmed",
+				text: correction.text,
+				type: previous.type,
+				version: previous.version + 1,
+			});
+			await ctx.db.patch("memory_items", previous._id, { latest: false });
+			await deleteItemEntries(ctx, profileId, [previous._id]);
+			changed.push({
+				id: previous._id,
+				now: correction.text,
+				was: previous.text,
+			});
+			toEmbed.push({
+				id,
+				importance: previous.importance,
+				text: correction.text,
+			});
+		}
+		if (toEmbed.length > 0) {
+			await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+				generation,
+				items: toEmbed,
+				profileId,
+			});
+		}
+		return changed;
+	},
+	returns: v.array(
+		v.object({ id: v.id("memory_items"), now: v.string(), was: v.string() })
+	),
+});
+
+/** Put items in the item lane: a correction's new version, a restored one. */
+export const embedItems = internalAction({
+	args: {
+		generation: v.number(),
+		items: v.array(
+			v.object({
+				id: v.id("memory_items"),
+				importance: v.number(),
+				text: v.string(),
+			})
+		),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { generation, items, profileId }) => {
+		for (const item of items) {
+			await embedItem(ctx, profileId, generation, item);
+		}
+		return null;
+	},
+	returns: v.null(),
 });
 
 // ---------------------------------------------------------------

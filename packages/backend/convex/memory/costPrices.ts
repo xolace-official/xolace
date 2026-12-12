@@ -25,13 +25,17 @@ import { type Infer, v } from "convex/values";
  *   free tier's row is the memory profile alone.
  * - `memory_items`: memory item extraction (#1078), its model call and the
  *   embedding of each item it keeps.
+ * - `memory_corrections`: reading a user's words for corrections of their
+ *   memory items (#1082), one quick call per vent or Talk turn that has
+ *   items to correct. Embedding a corrected item is `memory_items`.
  * Later memory tickets add theirs (backfill) here.
  */
 export const memoryCostFeatureValidator = v.union(
 	v.literal("episode"),
 	v.literal("recall"),
 	v.literal("memory_profile"),
-	v.literal("memory_items")
+	v.literal("memory_items"),
+	v.literal("memory_corrections")
 );
 export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 

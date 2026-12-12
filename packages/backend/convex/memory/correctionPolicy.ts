@@ -1,0 +1,124 @@
+import { admitItems, type SessionSource } from "./itemPolicy";
+import type { MemoryItemType } from "./itemValidators";
+
+// =============================================================
+// THE CORRECTION POLICY (#1082, spec #1073): what a user's words may change
+// in what Xolace keeps, whatever the model proposed. Pure.
+//
+// - Facts only: a fact, a person or a preference. Never a feeling or a mood,
+//   on either side: two sad Sundays never contradict each other.
+// - Only in their own words: a correction rests on a quote of what they said.
+// - What the new version says is held to the extraction policy, as any item
+//   is (crisis, people only, names, numbers, health, do-not-record).
+// =============================================================
+
+/** The item types a correction may change. */
+const CORRECTABLE_TYPES: readonly MemoryItemType[] = [
+	"fact",
+	"person",
+	"preference",
+];
+
+/**
+ * Words that make a sentence about how someone feels rather than what is so.
+ * Deliberately broad: refusing a correction costs one stale fact, treating a
+ * mood as one rewrites how they felt.
+ */
+const FEELING_WORDS = new Set([
+	"afraid",
+	"angry",
+	"anxious",
+	"ashamed",
+	"calm",
+	"cheerful",
+	"depressed",
+	"drained",
+	"emotion",
+	"emotional",
+	"emotions",
+	"empty",
+	"exhausted",
+	"feel",
+	"feeling",
+	"feelings",
+	"feels",
+	"felt",
+	"frustrated",
+	"furious",
+	"glad",
+	"grief",
+	"guilty",
+	"happy",
+	"heavy",
+	"hopeful",
+	"hopeless",
+	"jealous",
+	"lonely",
+	"mad",
+	"miserable",
+	"mood",
+	"moods",
+	"moody",
+	"nervous",
+	"numb",
+	"overwhelmed",
+	"panicky",
+	"relieved",
+	"sad",
+	"sadness",
+	"scared",
+	"stressed",
+	"tense",
+	"tired",
+	"unhappy",
+	"upset",
+	"worried",
+]);
+
+/** Whether a sentence is about a feeling or a mood, never a fact. */
+export const aboutFeeling = (text: string) =>
+	text
+		.toLowerCase()
+		.split(/[^\p{L}']+/u)
+		.some((word) => FEELING_WORDS.has(word.replace(/'s$/, "")));
+
+/** Whether a kept item is one a user's words may correct. */
+export const isCorrectable = (item: { type: MemoryItemType; text: string }) =>
+	CORRECTABLE_TYPES.includes(item.type) && !aboutFeeling(item.text);
+
+/** A correction the model proposed, against the item it names. */
+export type CorrectionCandidate = {
+	item: { type: MemoryItemType; text: string; importance: number };
+	text: string;
+	quote: string;
+};
+
+/**
+ * Whether memory may keep a correction, and the quote it rests on: null
+ * when the policy refuses it.
+ */
+export function admitCorrection(
+	candidate: CorrectionCandidate,
+	source: SessionSource,
+	doNotRecord: string[]
+): { quote: string } | null {
+	if (!isCorrectable(candidate.item) || aboutFeeling(candidate.text)) {
+		return null;
+	}
+	const [admitted] = admitItems(
+		[
+			{
+				importance: candidate.item.importance,
+				origin: "stated",
+				quote: candidate.quote,
+				text: candidate.text,
+				type: candidate.item.type,
+			},
+		],
+		source,
+		doNotRecord
+	);
+	return admitted?.origin === "stated" && admitted.quote
+		? { quote: admitted.quote }
+		: null;
+}
