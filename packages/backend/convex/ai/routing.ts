@@ -28,6 +28,8 @@
 // Understanding plus session state, so it is re-derived wherever needed.
 // =============================================================
 
+import { isWeak } from "../memory/recallRank";
+
 export type ClaimStrength = "reaching" | "holding" | "measured" | "confident";
 
 /**
@@ -36,6 +38,35 @@ export type ClaimStrength = "reaching" | "holding" | "measured" | "confident";
  * at read time, so retuning this is a one-constant edit with no backfill.
  */
 export const EPISODIC_CONNECT_FLOOR = 0.35;
+
+/** How well episodic recall connected, as the Understanding stores it. */
+export interface EpisodicScores {
+	/**
+	 * The best calibrated score recall gave (#1077), 0 to 1. When present it,
+	 * not the raw score, says whether memory connected. Absent as below.
+	 */
+	episodicScore?: number;
+	/**
+	 * Highest episodic search score as returned by rag.search. Absent = no
+	 * search ran (cold start) or nothing retrieved — NOT zero (§3.4).
+	 */
+	episodicTopScore?: number;
+}
+
+/**
+ * Whether memory connected: by the calibrated score (#1077) when the
+ * Understanding has one, when recall would not flag it weak; by the raw
+ * score and EPISODIC_CONNECT_FLOOR for one written before it.
+ */
+export function memoryConnected(scores: EpisodicScores): boolean {
+	if (scores.episodicScore !== undefined) {
+		return !isWeak(scores.episodicScore);
+	}
+	return (
+		scores.episodicTopScore !== undefined &&
+		scores.episodicTopScore >= EPISODIC_CONNECT_FLOOR
+	);
+}
 
 // primaryEmotionConfidence is 0-1; specificity is the classifier's 0-10 scale.
 // HIGH_SPECIFICITY mirrors the articulator's own highSpecificity cutoff (6).
@@ -67,17 +98,12 @@ const REACH_ELIGIBLE_ENTRY_TYPES = new Set([
 	"word_cloud",
 ]);
 
-export interface ClaimStrengthSignal {
+export interface ClaimStrengthSignal extends EpisodicScores {
 	/** turnsCount >= MAX_TURNS. */
 	atCap: boolean;
 	/** primaryEmotionConfidence, 0-1. */
 	confidence: number;
 	entryType: string;
-	/**
-	 * Highest episodic search score as returned by rag.search. Absent = no
-	 * search ran (cold start) or nothing retrieved — NOT zero (§3.4).
-	 */
-	episodicTopScore?: number;
 	/** A reach already went out on THIS session. */
 	gapNamedThisSession: boolean;
 	/** SafeguardResult.isEscalation — the same flag that replaces the mirror screen. */
@@ -119,10 +145,7 @@ export function routeClaimStrength(input: ClaimStrengthSignal): ClaimStrength {
 		// dead end, not a reach. A session that already reached still holds;
 		// one that never reached falls through to the normal poles and answers
 		// with its best read instead of a question nobody can respond to.
-		const memoryConnected =
-			input.episodicTopScore !== undefined &&
-			input.episodicTopScore >= EPISODIC_CONNECT_FLOOR;
-		if (input.specificity < LOW_SPECIFICITY && !memoryConnected) {
+		if (input.specificity < LOW_SPECIFICITY && !memoryConnected(input)) {
 			if (input.gapNamedThisSession) {
 				return "holding";
 			}

@@ -10,7 +10,7 @@ import {
 	query,
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
-import { EPISODIC_CONNECT_FLOOR } from "./ai/routing";
+import { memoryConnected } from "./ai/routing";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { deriveClaimStrength } from "./lib/claimStrength";
 import {
@@ -475,11 +475,8 @@ export const confirmMirror = mutation({
 			// `episodicMatchKeys` is replaced every refinement turn, so a session
 			// that reached on turn 1 and then connected on turn 2 would otherwise
 			// decay the very memories that informed the mirror the user confirmed.
-			const memoryConnected =
-				metadata?.episodicTopScore !== undefined &&
-				metadata.episodicTopScore >= EPISODIC_CONNECT_FLOOR;
 			const feedback =
-				session.gapNamed === true && !memoryConnected
+				session.gapNamed === true && !memoryConnected(metadata ?? {})
 					? "gave_up"
 					: args.confirmationState;
 			await ctx.scheduler.runAfter(

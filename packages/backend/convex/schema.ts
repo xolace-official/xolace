@@ -892,6 +892,12 @@ export default defineSchema({
 		// bump these memories' importance; "not quite" decays them).
 		episodicMatchKeys: v.optional(v.array(v.string())),
 
+		// The best calibrated recall score (#1077, memory/recallRank.ts), 0 to
+		// 1, the same meaning whatever the query: what readers tell connected
+		// from distant by (ai/routing.ts memoryConnected). Absent as above, and
+		// on rows written before it, which fall back to episodicTopScore.
+		episodicScore: v.optional(v.number()),
+
 		// Highest episodic search score that informed this mirror, exactly as
 		// returned by @convex-dev/rag (never recomputed or normalised). Absent =
 		// no search ran (cold start) or nothing retrieved — never coalesce it to

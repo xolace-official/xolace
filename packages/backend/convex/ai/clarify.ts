@@ -38,7 +38,7 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 import { MODERATION_UNAVAILABLE } from "./providers/moderation";
-import { EPISODIC_CONNECT_FLOOR, routeClaimStrength } from "./routing";
+import { memoryConnected, routeClaimStrength } from "./routing";
 import { evaluateSafeguard, resolveSupportNeed } from "./safeguard";
 import { scheduleMirrorAudio } from "./tts";
 
@@ -109,6 +109,7 @@ export const handleClarification = internalAction({
 				temporalContext?: "past_focused" | "present_focused" | "future_focused";
 				episodicMatchKeys?: string[];
 				episodicTopScore?: number;
+				episodicScore?: number;
 				supportNeed?: "none" | "light" | "active";
 				safeguardLevel?: "none" | "gentle" | "elevated" | "crisis";
 			} | null;
@@ -213,6 +214,8 @@ export const handleClarification = internalAction({
 									recall(ctx, context.memory, {
 										currentSessionId: args.sessionId,
 										query: vector,
+										// Beside the vector, so the keyword lane runs (#1077).
+										text: accumulatedInput,
 									}),
 									addedText.length > 0
 										? searchExercises(ctx, vector)
@@ -296,9 +299,15 @@ export const handleClarification = internalAction({
 			// A search that never ran says nothing about whether memory connected,
 			// so the score the mirror was already built on stands — otherwise an
 			// embedding outage would silently turn a connected session into a reach.
-			const episodicTopScore = episodic.failed
-				? metadata.episodicTopScore
-				: episodic.topScore;
+			const scores = episodic.failed
+				? {
+						episodicScore: metadata.episodicScore,
+						episodicTopScore: metadata.episodicTopScore,
+					}
+				: {
+						episodicScore: episodic.score,
+						episodicTopScore: episodic.topScore,
+					};
 
 			// The claim strength of the mirror the user pressed on (§9.4). Same
 			// inputs `deriveClaimStrength` served to the action row before this
@@ -308,6 +317,7 @@ export const handleClarification = internalAction({
 				atCap: args.turnNumber - 1 >= MAX_TURNS,
 				confidence: metadata.primaryEmotionConfidence,
 				entryType: session.entryType ?? "open_prompt",
+				episodicScore: metadata.episodicScore,
 				episodicTopScore: metadata.episodicTopScore,
 				gapNamedThisSession: session.gapNamed === true,
 				isEscalation: session.escalationTriggered === true,
@@ -321,7 +331,7 @@ export const handleClarification = internalAction({
 				atCap: args.turnNumber >= MAX_TURNS,
 				confidence: classification.primaryEmotionConfidence,
 				entryType: session.entryType ?? "open_prompt",
-				episodicTopScore,
+				...scores,
 				gapNamedThisSession: session.gapNamed === true,
 				isEscalation,
 				profileReachedToday: context.profileReachedToday,
@@ -338,7 +348,7 @@ export const handleClarification = internalAction({
 					requiresFollowUp: false,
 				},
 				entryType: session.entryType ?? "open_prompt",
-				episodicRecall: episodic.matches.map((m) => m.text),
+				episodicRecall: episodic.matches,
 				existingMirror: session.mirrorText,
 				freezeOccurred: session.freezeOccurred,
 				inputDuration: session.inputDuration,
@@ -377,10 +387,12 @@ export const handleClarification = internalAction({
 			await ctx
 				.runMutation(internal.sessions.setProcessingStage, {
 					sessionId: args.sessionId,
-					stage:
-						(episodic.topScore ?? 0) >= EPISODIC_CONNECT_FLOOR
-							? "connecting"
-							: "writing",
+					stage: memoryConnected({
+						episodicScore: episodic.score,
+						episodicTopScore: episodic.topScore,
+					})
+						? "connecting"
+						: "writing",
 				})
 				.catch(() => {});
 			const anthropic = getAnthropicClient();
@@ -472,6 +484,9 @@ export const handleClarification = internalAction({
 							...(episodic.topScore === undefined
 								? {}
 								: { episodicTopScore: episodic.topScore }),
+							...(episodic.score === undefined
+								? {}
+								: { episodicScore: episodic.score }),
 						}),
 				// Only a turn that re-classified moves the follow-up read, and only
 				// up (refinedFollowUpRead): it stays on the same side as the

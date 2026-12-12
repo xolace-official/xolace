@@ -245,7 +245,16 @@ export const recall = internalAction({
  */
 export const storeRecall = internalMutation({
 	args: {
-		matches: v.array(v.object({ key: v.string(), text: v.string() })),
+		matches: v.array(
+			v.object({
+				key: v.string(),
+				/** The calibrated 0 to 1 score (#1077); absent from an older deploy. */
+				score: v.optional(v.number()),
+				text: v.string(),
+				/** A distant match, heard as one (#1077). */
+				weak: v.optional(v.boolean()),
+			})
+		),
 		/** The memory generation the recall read under (memory/gate.ts). */
 		memoryGeneration: v.optional(v.number()),
 		sessionId: v.id("sessions"),
@@ -280,7 +289,12 @@ export const storeRecall = internalMutation({
 			}
 			surfaced.add(m.key);
 			const line = recallLine(
-				{ createdAt: past.createdAt, entryType: past.entryType, text: m.text },
+				{
+					createdAt: past.createdAt,
+					entryType: past.entryType,
+					text: m.text,
+					weak: m.weak,
+				},
 				Date.now()
 			);
 			if (line) {

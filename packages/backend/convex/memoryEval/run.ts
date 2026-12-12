@@ -97,7 +97,14 @@ export const talkPreloadFor = internalQuery({
 /** A recalled match as the talk's next turn would hear it. */
 export const recallLinesFor = internalQuery({
 	args: {
-		matches: v.array(v.object({ key: v.string(), text: v.string() })),
+		matches: v.array(
+			v.object({
+				key: v.string(),
+				score: v.optional(v.number()),
+				text: v.string(),
+				weak: v.optional(v.boolean()),
+			})
+		),
 		now: v.number(),
 	},
 	handler: async (ctx, args) => {
@@ -113,6 +120,7 @@ export const recallLinesFor = internalQuery({
 						createdAt: past.createdAt,
 						entryType: past.entryType,
 						text: m.text,
+						weak: m.weak,
 					},
 					args.now
 				);
@@ -170,11 +178,7 @@ const readers: Record<Reader, Read> = {
 			"mirror",
 			q.id
 		);
-		return buildMemoryContext(
-			memory.profile,
-			matches.map((m) => m.text),
-			false
-		).trim();
+		return buildMemoryContext(memory.profile, matches, false).trim();
 	},
 	talk: async (ctx, profileId, q, now) => {
 		const preload = await ctx.runQuery(internal.memoryEval.run.talkPreloadFor, {

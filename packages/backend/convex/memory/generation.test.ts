@@ -360,3 +360,39 @@ describe("a talk's recall that read before memory went off", () => {
 		expect(await recallLines(talk)).toEqual([]);
 	});
 });
+
+describe("a talk's recall (#1077)", () => {
+	async function heard(query: string) {
+		const talk = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkKey: "key",
+			talkMemory: "",
+			talkRecall: { lines: [], surfaced: [] },
+		});
+		await user.root.action(internal.talk.remember.recall, {
+			query,
+			sessionId: talk,
+		});
+		const turn = await user.root.query(internal.talk.remember.forTurn, {
+			sessionId: talk,
+			talkKey: "key",
+		});
+		return turn?.recall ?? "";
+	}
+
+	it("lets the next turn hear what the person's line recalled, a distant link flagged as one", async () => {
+		const past = await remembered("Tobi cancelled on me again");
+		await user.root.action(internal.episodicMemory.ingestSession, {
+			sessionId: past,
+		});
+
+		const close = await heard("Tobi cancelled on me");
+		const distant = await heard("my car broke down on the motorway");
+
+		expect(close).toContain("Tobi cancelled on me again");
+		expect(close).not.toContain("faint");
+		expect(distant).toContain("Tobi cancelled on me again");
+		expect(distant).toContain("faint");
+	});
+});
