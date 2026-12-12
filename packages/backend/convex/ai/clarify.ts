@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { ExerciseSimilarity } from "../exercises/match";
 import { ERROR_CODES } from "../lib/shared";
+import { keepCorrections, proposeCorrections } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
@@ -141,6 +142,19 @@ export const handleClarification = internalAction({
 			const userFeedback = currentTurn?.userFeedback;
 			const addedText = (currentTurn?.userInput ?? "").trim();
 
+			// The words they added may set right what Xolace keeps (#1082
+			// review): read them as a vent's are, beside the classifier (Plus
+			// always, free only with a cue), and keep them once the level is
+			// known. No added words, or a Talk's, is no call at all.
+			const correctionRead =
+				addedText.length > 0 && session.entryType !== "talk"
+					? proposeCorrections(ctx, {
+							profileId: context.memory.profileId,
+							reader: "clarify",
+							words: addedText,
+						})
+					: Promise.resolve(null);
+
 			// Base: what they wrote and the feeling words they picked (B10).
 			const accumulatedInput = buildAccumulatedInput(
 				entryForAi({
@@ -276,6 +290,19 @@ export const handleClarification = internalAction({
 				return;
 			}
 
+			// What they corrected, kept now the level is known: nothing from a
+			// crisis, whose mirror never waits on the read.
+			const corrections =
+				safeguardLevel === "crisis"
+					? []
+					: await keepCorrections(ctx, await correctionRead, {
+							entryType: session.entryType,
+							profileId: context.memory.profileId,
+							safeguardLevel,
+							sessionId: args.sessionId,
+							words: addedText,
+						});
+
 			// Escalation is sticky: a session that escalated on the initial pass
 			// stays escalated, and this turn can only add to that.
 			const isEscalation =
@@ -347,6 +374,7 @@ export const handleClarification = internalAction({
 					// input.
 					requiresFollowUp: false,
 				},
+				corrections,
 				entryType: session.entryType ?? "open_prompt",
 				episodicRecall: episodic.matches,
 				existingMirror: session.mirrorText,
