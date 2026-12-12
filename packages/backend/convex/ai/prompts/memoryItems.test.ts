@@ -306,3 +306,69 @@ describe("upcoming events (#1084)", () => {
 		expect(user).toContain("on 2026-12-17");
 	});
 });
+
+describe("anticipated moments (#1087)", () => {
+	const moment = (details: unknown) => ({
+		importance: "medium",
+		moment: details,
+		origin: "inferred",
+		quote: "the Monday dread with my manager",
+		session: 1,
+		text: "Sunday evenings tend to weigh on them, with the Monday dread at work.",
+		type: "anticipated_moment",
+	});
+
+	it("reads when a moment comes round", () => {
+		const parsed = parseExtractionReply(
+			reply([
+				moment({ every: "week", on: 0, part: "evening" }),
+				moment({ every: "year", on: 5 }),
+			]),
+			KNOWN
+		);
+		expect(parsed.map((p) => p.item.moment)).toEqual([
+			{ every: "week", on: 0, part: "evening" },
+			{ every: "year", on: 5 },
+		]);
+	});
+
+	it("drops a moment that never comes round", () => {
+		expect(
+			parseExtractionReply(
+				reply([
+					moment(undefined),
+					moment({ every: "week" }),
+					moment({ every: "fortnight", on: 1 }),
+				]),
+				KNOWN
+			)
+		).toEqual([]);
+	});
+
+	it("gives no recurrence to an item that is not a moment", () => {
+		const [parsed] = parseExtractionReply(
+			reply([{ ...moment({ every: "week", on: 0 }), type: "fact" }]),
+			KNOWN
+		);
+		expect(parsed?.item.moment).toBeUndefined();
+	});
+
+	it("shows the model when each kept moment comes round", () => {
+		const { system, user } = buildExtractionPrompt({
+			doNotRecord: [],
+			known: [
+				{
+					moment: { every: "week", on: 0, part: "evening" },
+					origin: "inferred",
+					ref: "i1",
+					status: "suggested",
+					text: "Sunday evenings tend to weigh on them.",
+					type: "anticipated_moment",
+				},
+			],
+			sessions: [{ day: "2026-12-13", peopleOnly: false, text: "Sunday." }],
+		});
+		expect(system).toContain("anticipated_moment");
+		expect(user).toContain("comes round: every week, on 0, evening");
+	});
+});

@@ -9,7 +9,7 @@ import type { MemoryItemEvent } from "./itemValidators";
 // =============================================================
 
 export const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
+export const DAY_MS = 24 * HOUR_MS;
 
 /** Days an upcoming event is kept after its date. */
 export const EVENT_KEPT_DAYS = 3;
@@ -61,7 +61,7 @@ export function calendarDay(at: number, timezone: string | undefined): string {
 export const isEventDate = (date: string) => partsOf(date) !== null;
 
 /** Midnight UTC of a calendar day. */
-function utcOf(date: string): number {
+export function utcOf(date: string): number {
 	const parts = partsOf(date);
 	if (!parts) {
 		throw new Error(`Not a calendar day: ${date}`);
@@ -69,11 +69,16 @@ function utcOf(date: string): number {
 	return Date.UTC(parts.year, parts.month - 1, parts.day);
 }
 
-const dateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** The UTC calendar day of a time. */
+export const dateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** Whole days from `from` to `to` (negative when `to` is earlier). */
-const daysFrom = (from: string, to: string) =>
+export const daysFrom = (from: string, to: string) =>
 	Math.round((utcOf(to) - utcOf(from)) / DAY_MS);
+
+/** The calendar day `days` after `date` (before it, when negative). */
+export const plusDays = (date: string, days: number) =>
+	dateOf(utcOf(date) + days * DAY_MS);
 
 /**
  * When an upcoming event leaves every reader: the end of the third day after
@@ -157,13 +162,15 @@ const MAX_CORRECTIONS = 3;
 
 /**
  * When an event check-in for `date` goes: {@link CHECK_IN_HOUR} in the
- * morning of that day where they are, UTC without a time zone they set.
+ * morning of that day where they are (or `hour`: an anticipated moment's,
+ * #1087), UTC without a time zone they set.
  */
 export function checkInDueAt(
 	date: string,
-	timezone: string | undefined
+	timezone: string | undefined,
+	hour = CHECK_IN_HOUR
 ): number {
-	const wanted = utcOf(date) + CHECK_IN_HOUR * HOUR_MS;
+	const wanted = utcOf(date) + hour * HOUR_MS;
 	if (!timezone) {
 		return wanted;
 	}

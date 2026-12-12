@@ -39,6 +39,12 @@ import { type ForgottenEntry, withoutForgotten } from "./forgetPolicy";
 import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
 import {
+	awaitsSightings,
+	isMomentNow,
+	momentFresh,
+	momentInWords,
+} from "./momentPolicy";
+import {
 	BLOCK_GAP_TOKENS,
 	estimateTokens,
 	fitText,
@@ -246,8 +252,14 @@ export async function openMemory(
 	}
 	const corrected = await correctedFacts(ctx, access);
 	// What is coming up for them, for the readers that may ask about it.
+	// And a time that tends to weigh on them, when it is now (#1087).
 	const coming = EVENT_READERS.has(reader)
-		? comingUp(await upcomingEvents(ctx, access, Date.now()))
+		? [
+				comingUp(await upcomingEvents(ctx, access, Date.now())),
+				aroundNow(await momentsNow(ctx, access, Date.now())),
+			]
+				.filter(Boolean)
+				.join("\n\n") || null
 		: null;
 	// What they set right and what is coming come first; the profile fills
 	// the rest of the cap, and the whole is held to it whatever they hold.
@@ -606,6 +618,137 @@ function comingUp(events: UpcomingEvent[]): string | null {
 	return `Coming up for them, as they told you (once it has passed, you may ask how it went, gently, once, when it fits; never press, and never bring it up in a hard moment):\n${lines.join("\n")}`;
 }
 
+/** How many anticipated moments a reader carries at once. */
+const MOMENTS_NOW = 2;
+
+/** How many of their newest moments, and of their tools, are looked through. */
+const MOMENTS_READ = 20;
+const TOOLS_READ = 50;
+
+/**
+ * An anticipated moment around now, and what helped them before: the tool
+ * that fits it (`fits`), else the one their answers weigh highest.
+ */
+export type MomentNow = {
+	item: RememberedItem;
+	helped: { tool: RememberedItem; fits: boolean } | null;
+};
+
+/**
+ * Their anticipated moments a reader may see (`itemInReach`: three
+ * sightings, not declined) that are around now where they are and still
+ * coming up (`momentFresh`: an old recurrence a backfill found never is)
+ * (#1087), each with the tool that helped them that fits it best. Empty with
+ * memory off.
+ */
+export async function momentsNow(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<MomentNow[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const today = calendarDay(now, await timezoneOf(ctx, access.profileId));
+	const around: RememberedItem[] = [];
+	for (const item of await latestOfType(
+		ctx,
+		access,
+		"anticipated_moment",
+		MOMENTS_READ
+	)) {
+		if (
+			item.moment &&
+			isMomentNow(item.moment, today) &&
+			momentFresh(item.moment, item.seenOn, today) &&
+			(await itemInReach(ctx, access, item, now))
+		) {
+			around.push(asRemembered(item));
+		}
+	}
+	if (!around.length) {
+		return [];
+	}
+	const tools: RememberedItem[] = [];
+	for (const tool of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
+		if (await itemInReach(ctx, access, tool, now)) {
+			tools.push(asRemembered(tool));
+		}
+	}
+	return around
+		.slice(0, MOMENTS_NOW)
+		.map((item) => ({ helped: helpedWith(item, tools), item }));
+}
+
+/** A user's newest items of one type, newest first. */
+const latestOfType = (
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	type: Doc<"memory_items">["type"],
+	take: number
+) =>
+	ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("type", type)
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(take);
+
+/**
+ * The tool that helped them that fits a moment best: the one sharing most
+ * words with it (when to use it against what weighs then), then the one
+ * their answers weigh highest, said not to be tied to the moment. None when
+ * they kept no tool.
+ */
+function helpedWith(
+	moment: RememberedItem,
+	tools: RememberedItem[]
+): MomentNow["helped"] {
+	const about = wordsOf([moment.text, moment.quote ?? ""].join(" "));
+	const fit = (tool: RememberedItem) =>
+		[...wordsOf([tool.text, tool.tool?.whenToUse ?? ""].join(" "))].filter(
+			(w) => about.has(w)
+		).length;
+	const [tool] = [...tools].sort(
+		(a, b) => fit(b) - fit(a) || b.importance - a.importance
+	);
+	return tool ? { fits: fit(tool) > 0, tool } : null;
+}
+
+/** What helped them before, as the around-now block says it. */
+const helpedLine = (helped: MomentNow["helped"]) => {
+	if (!helped) {
+		return "";
+	}
+	return helped.fits
+		? ` What helped them before: ${helped.tool.text}`
+		: ` Something that has helped them before, not tied to this time: ${helped.tool.text}`;
+};
+
+/**
+ * Their anticipated moments around now as a reader carries them (#1087), or
+ * null for none: when, what Xolace guessed weighs then, their words about it
+ * and what helped, and the wording rule for checking in on it.
+ */
+function aroundNow(moments: MomentNow[]): string | null {
+	if (!moments.length) {
+		return null;
+	}
+	const lines = moments.map(({ helped, item }) =>
+		[
+			`- ${item.moment ? momentInWords(item.moment) : "Now"}: ${item.text}`,
+			item.quote ? ` In their words: "${item.quote}".` : "",
+			item.status === "confirmed" ? " They said this guess is right." : "",
+			helpedLine(helped),
+		].join("")
+	);
+	return `Around now for them, as your guess from what they have said a few times (never a fact they told you, unless they said the guess is right):\n${lines.join("\n")}\nIf they bring it up, or it fits, you may check in on it once, gently and tentatively: point to what they said about it and what helped last time, and ask how it is sitting now. Never predict or diagnose how they feel, never say you expected it or knew it would be hard, and never raise it in a hard moment about something else.`;
+}
+
 /** Read for a turn, for actions: `openMemory` behind one query. */
 export const readForTurn = internalQuery({
 	args: {
@@ -778,6 +921,7 @@ export type RememberedItem = Pick<
 	Doc<"memory_items">,
 	| "event"
 	| "importance"
+	| "moment"
 	| "lastSeenAt"
 	| "origin"
 	| "quote"
@@ -800,6 +944,8 @@ export type RememberedItem = Pick<
 /**
  * Whether a reader may see a memory item: memory still keeps it
  * (`itemKept`), it is the newest version, and it is not declined or expired.
+ * A recurrence seen on fewer than three days is no anticipated moment yet
+ * (#1087): kept, so its sightings add up, but no reader holds it.
  */
 export async function itemInReach(
 	ctx: QueryCtx,
@@ -811,6 +957,7 @@ export async function itemInReach(
 		item.latest &&
 		item.status !== "declined" &&
 		!(item.expiresAt !== undefined && item.expiresAt <= now) &&
+		!awaitsSightings(item) &&
 		(await itemKept(ctx, access, item))
 	);
 }
@@ -854,6 +1001,7 @@ const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 	id: item._id,
 	importance: item.importance,
 	lastSeenAt: item.lastSeenAt,
+	...(item.moment ? { moment: item.moment } : {}),
 	origin: item.origin,
 	quote: item.quote,
 	sessionId: item.sessionId,

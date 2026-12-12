@@ -57,6 +57,7 @@ import {
 import { memoryCostFeatureValidator } from "./memory/costPrices";
 import {
 	memoryItemEventValidator,
+	memoryItemMomentValidator,
 	memoryItemOriginValidator,
 	memoryItemSourceValidator,
 	memoryItemStatusValidator,
@@ -2638,9 +2639,14 @@ export default defineSchema({
 		importance: v.number(),
 		lastSeenAt: v.number(),
 		latest: v.boolean(),
+		// When an anticipated moment comes round (#1087).
+		moment: v.optional(memoryItemMomentValidator),
 		origin: memoryItemOriginValidator,
 		// Their own words it rests on, when they said it.
 		quote: v.optional(v.string()),
+		// The calendar days an anticipated moment was seen on (#1087), each
+		// once and the newest few: its sightings, and how lately it came up.
+		seenOn: v.optional(v.array(v.string())),
 		// The session whose words it rests on, when it came from one.
 		sessionId: v.optional(v.id("sessions")),
 		// How many sessions it was seen in.

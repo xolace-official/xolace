@@ -30,6 +30,7 @@ export const STATUS_LABEL: Record<Item["status"], string> = {
 };
 
 export const TYPE_LABEL: Record<Item["type"], string> = {
+	anticipated_moment: "Anticipated moment",
 	fact: "Fact",
 	person: "Person",
 	preference: "Preference",
