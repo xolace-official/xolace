@@ -67,7 +67,8 @@ async function remembered(
 	user: SeededUser,
 	rawInput: string,
 	words: string[],
-	session: Partial<Doc<"sessions">> = {}
+	session: Partial<Doc<"sessions">> = {},
+	understood: Partial<Doc<"emotional_metadata">> = {}
 ): Promise<Id<"sessions">> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		mirrorText: "That sounds heavy.",
@@ -78,6 +79,7 @@ async function remembered(
 	await seedMetadata(user.root, sessionId, user.profileId, {
 		riskFlag: session.safeguardLevel === "crisis",
 		userLanguageTags: words,
+		...understood,
 	});
 	await user.root.action(internal.episodicMemory.ingestSession, { sessionId });
 	return sessionId;
@@ -257,6 +259,112 @@ describe("crisis sessions never feed memory", () => {
 		const stored = [...store.values()].map((e) => e.text).join("\n");
 		expect(stored).toContain("emotion:");
 		expect(stored).not.toContain("Pellow Point");
+	});
+});
+
+describe("hybrid recall (#1077)", () => {
+	it("recalls a name said once, in a session mostly about something else", async () => {
+		// Closer in meaning to what they say now than the session with Tobi in it.
+		for (let i = 0; i < 12; i++) {
+			await remembered(user, `I was there again with them, day ${i}`, []);
+		}
+		const tobi = await remembered(
+			user,
+			"Long day of meetings and emails, the quarterly report due Friday, the printer jammed twice, lunch skipped. Tobi rang after dinner.",
+			[]
+		);
+
+		const found = await recalled(user, "Tobi was there again with me");
+		expect(found.matches.map((m) => m.key)).toContain(tobi);
+	});
+
+	it("brings back varied moments, not three versions of one heavy day", async () => {
+		const day = { primaryEmotion: "fear", thematicTags: ["school"] };
+		const heavyDay = [
+			await remembered(
+				user,
+				"Exam stress again, could not sleep",
+				["exam stress"],
+				{},
+				day
+			),
+			await remembered(
+				user,
+				"Exam stress again, could not eat",
+				["exam stress"],
+				{},
+				day
+			),
+			await remembered(
+				user,
+				"Exam stress again, could not focus",
+				["exam stress"],
+				{},
+				day
+			),
+		];
+		const helped = await remembered(
+			user,
+			"Studying for the exam with Ade helped the stress",
+			["helped"],
+			{},
+			{ primaryEmotion: "joy", thematicTags: ["school", "friends"] }
+		);
+		const trigger = await remembered(
+			user,
+			"My sister asked about the exam and I snapped",
+			["snapped"],
+			{},
+			{ primaryEmotion: "anger", thematicTags: ["family"] }
+		);
+
+		const keys = (await recalled(user, "exam stress again")).matches.map(
+			(m) => m.key
+		);
+		expect(keys).toHaveLength(3);
+		expect(
+			keys.filter((k) => heavyDay.includes(k as Id<"sessions">))
+		).toHaveLength(1);
+		expect(keys).toEqual(expect.arrayContaining([helped, trigger]));
+	});
+});
+
+describe("the calibrated score (#1077)", () => {
+	it("scores each match from 0 to 1, and flags a weak one rather than dropping it", async () => {
+		const id = await remembered(user, "A good walk by the river today", [
+			"fresh air",
+		]);
+
+		const close = await recalled(user, "a good walk by the river");
+		const distant = await recalled(user, "the deadline at work");
+
+		expect(close.matches).toEqual([
+			expect.objectContaining({ key: id, weak: false }),
+		]);
+		expect(distant.matches).toEqual([
+			expect.objectContaining({ key: id, weak: true }),
+		]);
+		for (const found of [close, distant]) {
+			const [match] = found.matches;
+			expect(match?.score).toBeGreaterThanOrEqual(0);
+			expect(match?.score).toBeLessThanOrEqual(1);
+			expect(found.score).toBe(match?.score);
+		}
+		expect(close.score).toBeGreaterThan(distant.score ?? 1);
+	});
+
+	it("rates a past session holding a name the person just said as connected", async () => {
+		for (let i = 0; i < 12; i++) {
+			await remembered(user, `I was there again with them, day ${i}`, []);
+		}
+		const tobi = await remembered(
+			user,
+			"Long day of meetings and emails, the quarterly report due Friday, the printer jammed twice, lunch skipped. Tobi rang after dinner.",
+			[]
+		);
+
+		const found = await recalled(user, "Tobi was there again with me");
+		expect(found.matches.find((m) => m.key === tobi)?.weak).toBe(false);
 	});
 });
 

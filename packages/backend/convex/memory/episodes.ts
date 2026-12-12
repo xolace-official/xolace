@@ -1,5 +1,7 @@
+import { hybridRank } from "@convex-dev/rag";
 import type { ActionCtx } from "../_generated/server";
 import { EPISODIC_STATUS, rag } from "../rag";
+import { keywordTerms } from "./recallRank";
 
 // The episode lane of recall: the raw search over one user's personal
 // namespace. Only the memory gate calls it (`memory/gate.ts`), which decides
@@ -12,12 +14,26 @@ export const REPLY_KEY_PREFIX = "reply:";
  * One episode that informed a reader: composite text for the prompt, RAG key
  * (a sessionId, or `reply:<quoteId>` for a daily-quote reply) for provenance.
  */
-export type EpisodicMatch = { text: string; key: string };
+export type EpisodicMatch = {
+	text: string;
+	key: string;
+	/**
+	 * How well it connects, calibrated from 0 to 1 (`memory/recallRank.ts`):
+	 * the same meaning whatever the query. Absent only where a reader passes
+	 * on matches it read before #1077.
+	 */
+	score?: number;
+	/** Below `WEAK_BELOW`: a distant match, flagged for the reader, not dropped. */
+	weak?: boolean;
+};
 
 /**
- * The matches plus how well the best of them actually matched. `topScore` is
- * absent — never zero — when no memory was retained, because "didn't connect"
- * and "scored 0.0" are different facts and only the first is true here.
+ * The matches plus how well the best of them actually matched: `score`, the
+ * best calibrated score, is what readers tell "connected" from "distant" by;
+ * `topScore` is the best raw similarity, kept for refitting the calibration.
+ * Both are absent — never zero — when no memory was retained, because "didn't
+ * connect" and "scored 0.0" are different facts and only the first is true
+ * here.
  *
  * `failed` marks the third fact: the search never ran. A refinement replaces
  * the episodic provenance of the row, so an outage must not be allowed to read
@@ -25,54 +41,124 @@ export type EpisodicMatch = { text: string; key: string };
  */
 export type EpisodicSearch = {
 	matches: EpisodicMatch[];
+	score?: number;
 	topScore?: number;
 	failed?: boolean;
 };
 
-/** A raw search hit with the score rag.search gave it. */
-export type ScoredEpisode = EpisodicMatch & { score: number };
+/**
+ * One episode out of the two lanes of recall. `cosine` is the similarity the
+ * vector lane gave it, exactly as rag.search returned it (never recomputed or
+ * normalised); absent when only the keyword lane found it. `keywordRank` is
+ * its place in the keyword lane (0 is first); absent when that lane missed it
+ * or didn't run.
+ */
+export type FusedEpisode = EpisodicMatch & {
+	cosine?: number;
+	keywordRank?: number;
+};
 
 /**
- * The nearest episodes in a user's namespace, best first, scores as rag.search
- * returned them (never recomputed or normalised), and the tokens embedding a
- * text query took, for the memory cost ledger. Throws on an outage or a
- * missing namespace: the gate turns that into `failed`.
+ * The episodes of a user's namespace that match, from two searches run apart
+ * and fused by rank (reciprocal rank fusion, the package's `hybridRank`):
+ * - by meaning, over `query` (raw text, or the vector already embedded from
+ *   it);
+ * - by keyword, over the `keywordTerms` of `text` (the raw text beside a
+ *   precomputed vector; a text `query` serves when it is absent). This is the
+ *   lane that finds a name, an event or a rare word that meaning blurs.
+ * Not the package's own `searchType: "hybrid"`: it returns scores by position,
+ * which would erase the similarity readers are told the connection by.
+ *
+ * Best first, one hit per key (the store can hold two entries under one key,
+ * one replaced but not yet dropped), with the tokens embedding a text query
+ * took, for the memory cost ledger. Throws on an outage of the meaning lane or
+ * a missing namespace: the gate turns that into `failed`. A keyword lane that
+ * fails leaves meaning alone.
  *
  * The `status` filter is LOAD-BEARING: session episodes carry EPISODIC_STATUS
  * and daily-quote replies REPLY_STATUS, and only the memory profile writer may
  * read replies (docs/adr/0007-replies-reach-the-profile-not-the-mirror.md).
  *
  * Deliberately no `vectorScoreThreshold`: vector search returns its nearest
- * neighbours however far away they are, so the score is the only thing that
- * says whether memory connected — weak memories still reach the articulator,
- * which flags them rather than filtering them out.
+ * neighbours however far away they are, and weak memories still reach the
+ * reader, flagged rather than filtered out (`memory/recallRank.ts`).
  */
 export async function searchEpisodes(
 	ctx: ActionCtx,
 	args: {
 		namespace: string;
 		query: string | number[];
+		text?: string;
 		limit: number;
 		replies: boolean;
 	}
-): Promise<{ episodes: ScoredEpisode[]; embedTokens: number }> {
-	const { entries, results, usage } = await rag.search(ctx, {
+): Promise<{
+	episodes: FusedEpisode[];
+	embedTokens: number;
+	terms: string[];
+}> {
+	const scope = {
 		...(args.replies
 			? {}
 			: { filters: [{ name: "status", value: EPISODIC_STATUS }] }),
 		limit: args.limit,
 		namespace: args.namespace,
-		query: args.query,
-	});
+	};
+	const raw =
+		args.text ?? (typeof args.query === "string" ? args.query : undefined);
+	const terms = raw ? keywordTerms(raw) : [];
+	const [byMeaning, byKeyword] = await Promise.all([
+		rag.search(ctx, { ...scope, query: args.query }),
+		terms.length
+			? rag
+					.search(ctx, {
+						...scope,
+						query: terms.join(" "),
+						searchType: "text",
+					})
+					.catch((error: unknown) => {
+						console.error("memory keyword search failed", error);
+						return null;
+					})
+			: Promise.resolve(null),
+	]);
 	// Scores live on the sibling `results` array, joined by entryId.
-	const scores = new Map(results.map((r) => [r.entryId, r.score]));
+	const scores = new Map(byMeaning.results.map((r) => [r.entryId, r.score]));
+	const found = new Map<string, FusedEpisode>();
+	const meaningKeys = keyed(byMeaning.entries);
+	for (const e of byMeaning.entries) {
+		if (e.key !== undefined && !found.has(e.key)) {
+			found.set(e.key, {
+				cosine: scores.get(e.entryId) ?? 0,
+				key: e.key,
+				text: e.text,
+			});
+		}
+	}
+	const keywordKeys = keyed(byKeyword?.entries ?? []);
+	for (const [rank, key] of keywordKeys.entries()) {
+		const entry = byKeyword?.entries.find((e) => e.key === key);
+		const hit = found.get(key) ?? { key, text: entry?.text ?? "" };
+		found.set(key, { ...hit, keywordRank: rank });
+	}
 	return {
 		// What embedding a text query cost (a vector query: nothing).
-		embedTokens: usage.tokens,
-		episodes: entries.flatMap((e) =>
-			e.key === undefined
-				? []
-				: [{ key: e.key, score: scores.get(e.entryId) ?? 0, text: e.text }]
-		),
+		embedTokens: byMeaning.usage.tokens,
+		episodes: hybridRank([meaningKeys, keywordKeys], {
+			k: RRF_K,
+			weights: [1, 1],
+		}).flatMap((key) => {
+			const hit = found.get(key);
+			return hit ? [hit] : [];
+		}),
+		terms,
 	};
 }
+
+/** Reciprocal rank fusion's damping, `weight / (k + rank)`: 60, the paper's default. */
+const RRF_K = 60;
+
+/** The keys of search entries in order, each once. */
+const keyed = (entries: { key?: string }[]) => [
+	...new Set(entries.flatMap((e) => (e.key === undefined ? [] : [e.key]))),
+];

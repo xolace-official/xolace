@@ -323,6 +323,7 @@ import type * as memory_costPrices from "../memory/costPrices.js";
 import type * as memory_episodes from "../memory/episodes.js";
 import type * as memory_gate from "../memory/gate.js";
 import type * as memory_purge from "../memory/purge.js";
+import type * as memory_recallRank from "../memory/recallRank.js";
 import type * as memoryEval_run from "../memoryEval/run.js";
 import type * as memoryEval_seed from "../memoryEval/seed.js";
 import type * as migrations from "../migrations.js";
@@ -784,6 +785,7 @@ declare const fullApi: ApiFromModules<{
   "memory/episodes": typeof memory_episodes;
   "memory/gate": typeof memory_gate;
   "memory/purge": typeof memory_purge;
+  "memory/recallRank": typeof memory_recallRank;
   "memoryEval/run": typeof memoryEval_run;
   "memoryEval/seed": typeof memoryEval_seed;
   migrations: typeof migrations;

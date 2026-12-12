@@ -12,10 +12,17 @@ import { recordEmbedding } from "./costLedger";
 import type { MemoryCostFeature } from "./costPrices";
 import {
 	type EpisodicSearch,
+	type FusedEpisode,
 	REPLY_KEY_PREFIX,
-	type ScoredEpisode,
 	searchEpisodes,
 } from "./episodes";
+import {
+	calibratedScore,
+	keywordScores,
+	type Moment,
+	pickVaried,
+	WEAK_BELOW,
+} from "./recallRank";
 
 // =============================================================
 // THE ONE MEMORY GATE (#1075, spec #1073)
@@ -335,15 +342,19 @@ export async function recentMoments(
 		.slice(0, args.limit);
 }
 
-/** How much each reader recalls, and whether daily-quote replies are in reach. */
+/**
+ * How much each reader recalls, whether daily-quote replies are in reach, and
+ * whether it gets varied moments (at most one per near-duplicate group).
+ * Insights count how often a feeling returns, so they keep the repeats.
+ */
 const RECALL_POLICY: Partial<
-	Record<MemoryReader, { limit: number; replies: boolean }>
+	Record<MemoryReader, { limit: number; replies: boolean; varied: boolean }>
 > = {
-	insights: { limit: 8, replies: false },
+	insights: { limit: 8, replies: false, varied: false },
 	// Replies reach the profile, not the mirror (ADR 0007).
-	memoryProfileWriter: { limit: 5, replies: true },
+	memoryProfileWriter: { limit: 5, replies: true, varied: true },
 };
-const DEFAULT_RECALL = { limit: 3, replies: false };
+const DEFAULT_RECALL = { limit: 3, replies: false, varied: true };
 /** What a reader's recall counts as in the memory cost ledger (#1076). */
 const RECALL_FEATURE: Partial<Record<MemoryReader, MemoryCostFeature>> = {
 	insights: "memory_profile",
@@ -351,6 +362,8 @@ const RECALL_FEATURE: Partial<Record<MemoryReader, MemoryCostFeature>> = {
 };
 // Extra hits fetched so screening out crisis and stale episodes leaves enough.
 const SCREEN_HEADROOM = 4;
+// Hits each lane fetches at least, so variety has about 10 to keep 3 from.
+const VARIETY_POOL = 10;
 // ponytail: a long talk's exclusions crowd out fresh hits past 50.
 const MAX_FETCH = 50;
 
@@ -367,6 +380,8 @@ export async function recall(
 	access: MemoryAccess,
 	args: {
 		query: string | number[] | null;
+		/** The raw text `query` was embedded from, for the keyword lane. */
+		text?: string;
 		currentSessionId?: string;
 		exclude?: string[];
 	}
@@ -383,18 +398,19 @@ export async function recall(
 		skip.add(args.currentSessionId);
 	}
 	try {
-		const candidates: ScoredEpisode[] = [];
+		const candidates: FusedEpisode[] = [];
 		const seen = new Set(skip);
 		// Read before the embed: the ledger keeps a call after a wipe by it.
 		const startedAt = Date.now();
-		// Best score first, so the first hit per key is the one kept. The store
-		// can hold two entries under one key (one replaced but not yet dropped),
-		// and the same episode twice would crowd another out of the limit.
-		const { episodes, embedTokens } = await searchEpisodes(ctx, {
-			limit: Math.min(policy.limit + SCREEN_HEADROOM + skip.size, MAX_FETCH),
+		const { episodes, embedTokens, terms } = await searchEpisodes(ctx, {
+			limit: Math.min(
+				Math.max(policy.limit + SCREEN_HEADROOM, VARIETY_POOL) + skip.size,
+				MAX_FETCH
+			),
 			namespace: access.profileId,
 			query: args.query,
 			replies: policy.replies,
+			text: args.text,
 		});
 		await recordEmbedding(ctx, {
 			// A search has no id of its own: each one is its own call.
@@ -410,22 +426,55 @@ export async function recall(
 				candidates.push(m);
 			}
 		}
-		const allowed = new Set(
-			candidates.length
-				? await ctx.runQuery(internal.memory.gate.screenRecall, {
+		const moments = new Map(
+			(candidates.length
+				? await ctx.runQuery(internal.memory.gate.screenCandidates, {
 						keys: candidates.map((m) => m.key),
 						profileId: access.profileId,
 						replies: policy.replies,
 					})
 				: []
+			).map((m) => [m.key, m])
 		);
-		const kept = candidates
-			.filter((m) => allowed.has(m.key))
-			.slice(0, policy.limit);
+		// Keyword match is judged over everything the lanes found, screened or
+		// not. A hit only the keyword lane found was further in meaning than the
+		// vector lane's last: its similarity is at most that one's.
+		const keyword = new Map(
+			keywordScores(
+				terms,
+				episodes.map((e) => e.text)
+			).map((score, i) => [episodes[i]?.key, score])
+		);
+		const furthest = Math.min(
+			...episodes.flatMap((e) => (e.cosine === undefined ? [] : [e.cosine])),
+			1
+		);
+		const screened = candidates.flatMap((c) => {
+			const moment = moments.get(c.key);
+			if (!moment) {
+				return [];
+			}
+			const signals = {
+				cosine: c.cosine ?? Math.max(furthest, 0),
+				keyword: keyword.get(c.key) ?? 0,
+			};
+			const score = calibratedScore(signals);
+			return [{ ...c, ...moment, keyword: signals.keyword, score }];
+		});
+		const kept = policy.varied
+			? pickVaried(screened, policy.limit, (a, b) => a.keyword > b.keyword)
+			: screened.slice(0, policy.limit);
 		return {
-			matches: kept.map(({ key, text }) => ({ key, text })),
-			// The score of what actually reaches the reader, never of a screened hit.
-			topScore: kept.length ? Math.max(...kept.map((m) => m.score)) : undefined,
+			matches: kept.map(({ key, text, score }) => ({
+				key,
+				score,
+				text,
+				weak: score < WEAK_BELOW,
+			})),
+			score: kept.length ? Math.max(...kept.map((m) => m.score)) : undefined,
+			// The similarity of what actually reaches the reader, never of a
+			// screened hit, as the vector lane gave it.
+			topScore: topCosine(kept),
 		};
 	} catch (error) {
 		console.error("memory recall failed", error);
@@ -433,44 +482,105 @@ export async function recall(
 	}
 }
 
+/** The highest similarity the vector lane gave these, absent when it gave none. */
+function topCosine(hits: FusedEpisode[]): number | undefined {
+	const cosines = hits.flatMap((h) =>
+		h.cosine === undefined ? [] : [h.cosine]
+	);
+	return cosines.length ? Math.max(...cosines) : undefined;
+}
+
+/** A recalled episode a reader may see, with what variety tells it apart by. */
+const momentValidator = v.object({
+	createdAt: v.optional(v.number()),
+	key: v.string(),
+	primaryEmotion: v.optional(v.string()),
+	words: v.array(v.string()),
+});
+
 /**
  * The recalled keys a reader may see, rechecked in one transaction: personal
  * memory still on (it may have been turned off mid-turn), and each key a live
  * `recitable` session of this user, or a reply where replies are in reach.
  * Checking `since` here also covers an ingest that was already running when
- * memory went off and embedded words after the rebuild.
+ * memory went off and embedded words after the rebuild. Each comes with how
+ * its session felt, when, and its words and themes (`Moment`).
  */
+async function screenMoments(
+	ctx: QueryCtx,
+	args: {
+		keys: string[];
+		profileId: Id<"emotional_profiles">;
+		replies: boolean;
+	}
+): Promise<Moment[]> {
+	const setting = await memorySetting(ctx, args.profileId);
+	if (!setting.personalMemory) {
+		return [];
+	}
+	const allowed: Moment[] = [];
+	for (const key of args.keys) {
+		if (key.startsWith(REPLY_KEY_PREFIX)) {
+			if (args.replies) {
+				allowed.push({ key, words: [] });
+			}
+			continue;
+		}
+		const id = ctx.db.normalizeId("sessions", key);
+		const session = id ? await ctx.db.get("sessions", id) : null;
+		if (
+			!(
+				session &&
+				session.emotionalProfileId === args.profileId &&
+				session.kept !== false &&
+				recitable(setting, session)
+			)
+		) {
+			continue;
+		}
+		const understood = await ctx.db
+			.query("emotional_metadata")
+			.withIndex("by_session", (q) => q.eq("sessionId", session._id))
+			.unique();
+		allowed.push({
+			createdAt: session.createdAt,
+			key,
+			primaryEmotion: understood?.primaryEmotion,
+			words: [
+				...(understood?.userLanguageTags ?? []),
+				...(understood?.thematicTags ?? []),
+			].map((w) => w.toLowerCase()),
+		});
+	}
+	return allowed;
+}
+
+/** `screenMoments` for `recall`: the recalled episodes a reader may see. */
+export const screenCandidates = internalQuery({
+	args: {
+		keys: v.array(v.string()),
+		profileId: v.id("emotional_profiles"),
+		replies: v.boolean(),
+	},
+	handler: async (ctx, args) => await screenMoments(ctx, args),
+	returns: v.array(momentValidator),
+});
+
+/**
+ * The keys of `screenMoments` alone.
+ *
+ * @deprecated Recall screens through `screenCandidates` since #1077, which
+ * also returns what variety groups by. Kept for a recall action still running
+ * across the deploy that replaced it.
+ */
+// DEPRECATED(remove-after: every deployment runs a post-#1077 backend): no caller left; use screenCandidates.
 export const screenRecall = internalQuery({
 	args: {
 		keys: v.array(v.string()),
 		profileId: v.id("emotional_profiles"),
 		replies: v.boolean(),
 	},
-	handler: async (ctx, args) => {
-		const setting = await memorySetting(ctx, args.profileId);
-		if (!setting.personalMemory) {
-			return [];
-		}
-		const allowed: string[] = [];
-		for (const key of args.keys) {
-			if (key.startsWith(REPLY_KEY_PREFIX)) {
-				if (args.replies) {
-					allowed.push(key);
-				}
-				continue;
-			}
-			const id = ctx.db.normalizeId("sessions", key);
-			const session = id ? await ctx.db.get("sessions", id) : null;
-			if (
-				session &&
-				session.emotionalProfileId === args.profileId &&
-				session.kept !== false &&
-				recitable(setting, session)
-			) {
-				allowed.push(key);
-			}
-		}
-		return allowed;
-	},
+	handler: async (ctx, args) =>
+		(await screenMoments(ctx, args)).map((m) => m.key),
 	returns: v.array(v.string()),
 });
