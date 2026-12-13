@@ -34,6 +34,8 @@ import {
 import {
 	calendarDay,
 	checkInDueAt,
+	daysFrom,
+	EVENT_KEPT_DAYS,
 	type NearOccurrence,
 	nearestOccurrence,
 	nextOccurrence,
@@ -695,6 +697,67 @@ export async function upcomingEvents(
 	return near
 		.sort((a, b) => Math.abs(a.near.days) - Math.abs(b.near.days))
 		.slice(0, COMING_UP);
+}
+
+/**
+ * A told event whose day has passed, as a reader may hold it (#1113): its
+ * day and how many days ago that was where they are.
+ */
+export type PassedEvent = {
+	date: string;
+	daysAgo: number;
+	item: Doc<"memory_items">;
+};
+
+/**
+ * Their told one-off events whose day passed in the last
+ * {@link EVENT_KEPT_DAYS} days in their calendar, newest first, that they
+ * have not said how they went (no asked mark for that day) and a reader may
+ * hold (`heldItem`: newest version, in reach). The gentle return may ask
+ * how one went. Never a yearly event (a birthday, the day someone died: no
+ * "how did it go", as the day-after event check-in), an inferred one, nor
+ * an anticipated moment (a guess, never told). A moved event's newest
+ * version carries its new day, so one moved ahead has not passed. The
+ * event's own day is not passed: it is still going on. Empty with memory
+ * off.
+ */
+export async function passedEvents(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<PassedEvent[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const today = calendarDay(now, await timezoneOf(ctx, access.profileId));
+	const events = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("type", "upcoming_event")
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(EVENTS_READ);
+	const passed: PassedEvent[] = [];
+	for (const item of events) {
+		const event = item.event;
+		if (!event || event.recurs === "yearly" || !isTold(item)) {
+			continue;
+		}
+		const daysAgo = daysFrom(event.date, today);
+		if (daysAgo < 1 || daysAgo > EVENT_KEPT_DAYS) {
+			continue;
+		}
+		const held = await heldItem(ctx, access, item, now);
+		if (held && held.askedAfter?.date !== event.date) {
+			passed.push({ date: event.date, daysAgo, item: held });
+		}
+	}
+	return passed.sort(
+		(a, b) => a.daysAgo - b.daysAgo || b.item.lastSeenAt - a.item.lastSeenAt
+	);
 }
 
 /** Their time zone, as their notification settings hold it. */

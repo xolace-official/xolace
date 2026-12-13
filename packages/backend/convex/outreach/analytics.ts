@@ -20,6 +20,7 @@ import type {
 	linkSourceValidator,
 	OutreachChannel,
 	OutreachIntent,
+	OutreachProvenance,
 	revokedReasonValidator,
 	SuppressedReason,
 } from "./validators";
@@ -87,6 +88,11 @@ type OutreachEvents = {
 		channel?: OutreachChannel;
 		intent: OutreachIntent;
 		outcome: "routed" | "deferred" | "suppressed" | "no_channel";
+		/**
+		 * A gentle return asking how a told event went (#1113), the push
+		 * naming it or not: never the event, its words or its day.
+		 */
+		passed_event?: "named" | "unnamed";
 		suppressed_by?: "escalation" | "dormancy" | "rate_limit";
 		tier?: FollowUpTier;
 	};
@@ -141,7 +147,14 @@ export const OUTREACH_EVENT_KEYS = {
 		"is_fallback",
 		"status",
 	],
-	outreach_routed: ["channel", "intent", "outcome", "suppressed_by", "tier"],
+	outreach_routed: [
+		"channel",
+		"intent",
+		"outcome",
+		"passed_event",
+		"suppressed_by",
+		"tier",
+	],
 	telegram_inbound: [PERSONLESS, "kind", "outcome", "plan"],
 	telegram_webhook_drift: [PERSONLESS, "pending_update_count", "problems"],
 } as const satisfies {
@@ -217,14 +230,17 @@ export async function captureRouted(
 	input: {
 		emotionalProfileId: Id<"emotional_profiles">;
 		intent: OutreachIntent;
+		provenance?: Pick<OutreachProvenance, "passedEvent">;
 		tier?: FollowUpTier;
 	},
 	outcome:
 		| { kind: "suppressed"; reason: SuppressedReason }
 		| { channel: OutreachChannel; kind: "queued"; deferred: boolean }
 ): Promise<void> {
+	const passedEvent = input.provenance?.passedEvent;
 	const base = {
 		intent: input.intent,
+		...(passedEvent && { passed_event: passedEvent }),
 		...(input.tier && { tier: input.tier }),
 	};
 	if (outcome.kind === "queued") {

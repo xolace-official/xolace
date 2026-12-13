@@ -7,6 +7,7 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { followUpNudgesAbout } from "../followUps/nudge";
+import { plannedNudgeGoes } from "../followUps/nudgePlan";
 import { hasPremium } from "../lib/premium";
 import {
 	calendarDay,
@@ -99,7 +100,11 @@ export const DAY_AFTER_CONTENT = {
  * An event an event check-in may name: its sentence and name, and whether
  * they have Xolace Plus, the only tier whose pushes name events.
  */
-type NamedEvent = { event: MemoryItemEvent; plus: boolean; text: string };
+export type NamedEvent = {
+	event: MemoryItemEvent;
+	plus: boolean;
+	text: string;
+};
 
 /**
  * Care a lock screen never names, past the health rule extraction keeps
@@ -113,7 +118,11 @@ const MEDICAL =
  * their health or their care, in its name or its sentence. None for an item
  * kept before names.
  */
-function sayableName({ event, plus, text }: NamedEvent): string | undefined {
+export function sayableName({
+	event,
+	plus,
+	text,
+}: NamedEvent): string | undefined {
 	const name = event.name;
 	if (!(plus && name)) {
 		return;
@@ -529,6 +538,16 @@ async function dayOfDue(
 }
 
 /**
+ * A day-after event check-in's dedupe key: the event's chain and day, so a
+ * moved event's new version keeps it. The gentle return reads it to tell
+ * whether the event was asked about already (#1113).
+ */
+export const dayAfterKeyOf = (
+	item: Pick<Doc<"memory_items">, "_id" | "chainId">,
+	date: string
+) => `event_check_in:day_after:${item.chainId ?? item._id}:${date}`;
+
+/**
  * Hand the day-after event check-in to the router, when the gate still lets
  * its item through, its morning is not long gone, they have not talked
  * to Xolace since the event's day began, and no follow-up anchored on it
@@ -567,7 +586,7 @@ async function sweepDayAfter(
 			plus: await plusOf(ctx, row.emotionalProfileId),
 			text: item.text,
 		}),
-		dedupeKey: `event_check_in:day_after:${item.chainId ?? item._id}:${row.date}`,
+		dedupeKey: dayAfterKeyOf(item, row.date),
 		emotionalProfileId: row.emotionalProfileId,
 		intent: "event_check_in",
 		// "Yesterday was the day" is said the day after or not at all.
@@ -628,6 +647,72 @@ async function sweepMoment(
 		planned,
 		now,
 		isEventDate(row.date) ? row.date : undefined
+	);
+}
+
+/** A profile holds one pending follow-up at a time; this only bounds strays. */
+const PENDING_CARDS_READ = 5;
+
+/**
+ * Whether Xolace speaks to them about an event or a moment on `day`, their
+ * calendar day (#1113): an event check-in due that day and not yet swept,
+ * one already queued to go that day, or a follow-up's morning-after nudge
+ * going that day, which stands in for the day-after event check-in it
+ * holds back (#1110), even after the sweep took that row. The gentle
+ * return stays away from such a day, so they hear once.
+ */
+export async function eventCheckInOn(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	day: string,
+	timezone: string | undefined
+): Promise<boolean> {
+	const start = checkInDueAt(day, timezone, 0);
+	const end = checkInDueAt(plusDays(day, 1), timezone, 0);
+	const within = (at: number) => at >= start && at < end;
+	for (const kind of [undefined, "day_after"] as const) {
+		const planned = await ctx.db
+			.query("event_check_ins")
+			.withIndex("by_emotionalProfileId_and_kind_and_dueAt", (q) =>
+				q
+					.eq("emotionalProfileId", profileId)
+					.eq("kind", kind)
+					.gte("dueAt", start)
+					.lt("dueAt", end)
+			)
+			.first();
+		if (planned) {
+			return true;
+		}
+	}
+	// Queued from a day before at the latest: a quiet window defers by hours.
+	const queued = await ctx.db
+		.query("outreach")
+		.withIndex("by_profile_created", (q) =>
+			q.eq("emotionalProfileId", profileId).gte("createdAt", start - DAY_MS)
+		)
+		.take(NEAR_READ);
+	if (
+		queued.some(
+			(o) =>
+				o.intent === "event_check_in" &&
+				o.outcome === "queued" &&
+				within(o.sendAt ?? o.createdAt)
+		)
+	) {
+		return true;
+	}
+	const pending = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_status", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("status", "pending")
+		)
+		.take(PENDING_CARDS_READ);
+	return pending.some(
+		(card) =>
+			card.nudgeAt !== undefined &&
+			plannedNudgeGoes(card) &&
+			within(card.nudgeAt)
 	);
 }
 
