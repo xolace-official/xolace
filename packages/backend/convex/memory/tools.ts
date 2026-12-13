@@ -22,7 +22,9 @@ import { answerCredit, toolWeightAfter } from "./toolOutcomes";
 // tool used last between the session it asks about and the answer, is
 // credited. A tool they said they'd do from an earlier check-in's next step
 // (#1108) is marked used then, and the window reaches back to it, for one
-// answer within a week. An outcome event links the two, and
+// answer within a week. A tool they pick under What helped? (#1109) takes
+// that answer's credit off the guess (`creditAgain`). An outcome event links
+// the two, and
 // the answer moves the tool's weight (memory/toolOutcomes.ts), which recall
 // ranks tools by.
 //
@@ -63,82 +65,159 @@ export function itemLaneEntry(item: {
 /**
  * Credit a follow-up answer to a tool: an outcome event linking the two, and
  * the tool's new weight. A follow-up anchored on a tool (#1104) credits
- * exactly that tool, as its anchor's answer says (`answerCredit`); any other
- * credits the tool used last before the answer. Scheduled by every answer
- * that credits one (followUps/resolve.ts), in its own transaction so it can
- * never fail one. Once per card.
+ * exactly that tool, as its anchor's answer says (`answerCredit`); one with
+ * a What helped? pick (#1109) the tool picked; any other the tool used last
+ * before the answer. Scheduled by every answer that credits one
+ * (followUps/resolve.ts), in its own transaction so it can never fail one.
+ * Once per card.
  */
 export const creditAnswer = internalMutation({
 	args: { cardId: v.id("follow_up_cards") },
 	handler: async (ctx, { cardId }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
-		const credit = card?.status === "resolved" ? answerCredit(card) : null;
-		if (!(card && credit)) {
-			return null;
+		if (card) {
+			await creditCard(ctx, card);
 		}
-		const alreadyCredited =
-			(await ctx.db
-				.query("memory_outcome_events")
-				.withIndex("by_cardId", (q) => q.eq("cardId", cardId))
-				.first()) !== null;
-		const session = await ctx.db.get("sessions", card.sessionId);
-		// A crisis follow-up or session is never a verdict on a tool.
-		const aboutCrisis =
-			card.tier === "acute" || session?.safeguardLevel === "crisis";
-		if (alreadyCredited || !session || aboutCrisis) {
-			return null;
-		}
-		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
-		if (!access.personalMemory) {
-			return null;
-		}
-		const now = Date.now();
-		const answeredAt = card.resolvedAt ?? now;
-		let tool: Doc<"memory_items"> | null = null;
-		let started: Doc<"follow_up_cards"> | null = null;
-		if (creditsAnchoredTool(card.anchorKind)) {
-			tool = card.anchorItemId
-				? await anchoredTool(ctx, access, card.anchorItemId)
-				: null;
-		} else {
-			// A tool they said they'd do from an earlier check-in (#1108) was
-			// used then: the window reaches back to it.
-			started = await startedBefore(ctx, card, answeredAt);
-			const from = Math.min(
-				session.createdAt,
-				started?.toolStarted?.at ?? session.createdAt
-			);
-			tool = await toolUsedBetween(ctx, access, from, answeredAt);
-		}
-		if (!tool) {
-			return null;
-		}
-		// The start is spent only on the tool it named: another tool used since
-		// is the one this answer credits, and leaves the start as it was.
-		if (
-			started?.toolStarted &&
-			(await anchoredTool(ctx, access, started.toolStarted.itemId))?._id ===
-				tool._id
-		) {
-			await ctx.db.patch("follow_up_cards", started._id, {
-				toolStarted: { ...started.toolStarted, creditedAt: now },
-			});
-		}
-		const importance = toolWeightAfter(tool.importance, credit);
-		await ctx.db.patch("memory_items", tool._id, { importance });
-		await ctx.db.insert("memory_outcome_events", {
-			answer: credit.answer,
-			cardId,
-			createdAt: now,
-			emotionalProfileId: card.emotionalProfileId,
-			importance,
-			itemId: tool._id,
-			sessionId: card.sessionId,
-		});
 		return null;
 	},
 	returns: v.null(),
 });
+
+/** The one credit a follow-up's answer gives, unless it has given it. */
+async function creditCard(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<void> {
+	const credit = card.status === "resolved" ? answerCredit(card) : null;
+	if (!credit) {
+		return;
+	}
+	const alreadyCredited =
+		(await ctx.db
+			.query("memory_outcome_events")
+			.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
+			.first()) !== null;
+	const session = await ctx.db.get("sessions", card.sessionId);
+	// A crisis follow-up or session is never a verdict on a tool.
+	const aboutCrisis =
+		card.tier === "acute" || session?.safeguardLevel === "crisis";
+	if (alreadyCredited || !session || aboutCrisis) {
+		return;
+	}
+	const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
+	if (!access.personalMemory) {
+		return;
+	}
+	const now = Date.now();
+	const answeredAt = card.resolvedAt ?? now;
+	let tool: Doc<"memory_items"> | null = null;
+	let started: Doc<"follow_up_cards"> | null = null;
+	if (creditsAnchoredTool(card.anchorKind)) {
+		tool = card.anchorItemId
+			? await anchoredTool(ctx, access, card.anchorItemId)
+			: null;
+	} else if (card.helpedPick) {
+		// What they said helped (#1109), never a guess: a told tool only.
+		const picked = await anchoredTool(ctx, access, card.helpedPick.itemId);
+		tool = picked && isTold(picked) ? picked : null;
+	} else {
+		// A tool they said they'd do from an earlier check-in (#1108) was
+		// used then: the window reaches back to it.
+		started = await startedBefore(ctx, card, answeredAt);
+		const from = Math.min(
+			session.createdAt,
+			started?.toolStarted?.at ?? session.createdAt
+		);
+		tool = await toolUsedBetween(ctx, access, from, answeredAt);
+	}
+	if (!tool) {
+		return;
+	}
+	// The start is spent only on the tool it named: another tool used since
+	// is the one this answer credits, and leaves the start as it was.
+	const spends =
+		started?.toolStarted &&
+		(await anchoredTool(ctx, access, started.toolStarted.itemId))?._id ===
+			tool._id
+			? started
+			: null;
+	if (spends?.toolStarted) {
+		await ctx.db.patch("follow_up_cards", spends._id, {
+			toolStarted: { ...spends.toolStarted, creditedAt: now },
+		});
+	}
+	const importance = toolWeightAfter(tool.importance, credit);
+	await ctx.db.patch("memory_items", tool._id, { importance });
+	await ctx.db.insert("memory_outcome_events", {
+		answer: credit.answer,
+		cardId: card._id,
+		createdAt: now,
+		emotionalProfileId: card.emotionalProfileId,
+		importance,
+		itemId: tool._id,
+		sessionId: card.sessionId,
+		...(spends ? { startedCardId: spends._id } : {}),
+		weightBefore: tool.importance,
+	});
+}
+
+/**
+ * Decide a follow-up's credit again, now that its What helped? pick
+ * (#1109) was made or undone: the credit it gave is taken back (the tool's
+ * weight as it moved it, and an earlier I'll do it it spent), then given
+ * again by the usual rule, so a pick replaces a guess and its Undo brings
+ * the guess back. Still one credit per card. A credit from before #1109,
+ * with no weight to go back to, stands.
+ */
+export async function creditAgain(
+	ctx: MutationCtx,
+	cardId: Id<"follow_up_cards">
+): Promise<void> {
+	const given = await ctx.db
+		.query("memory_outcome_events")
+		.withIndex("by_cardId", (q) => q.eq("cardId", cardId))
+		.first();
+	if (given) {
+		if (given.weightBefore === undefined) {
+			return;
+		}
+		await takeBack(ctx, given, given.weightBefore);
+	}
+	const card = await ctx.db.get("follow_up_cards", cardId);
+	if (card) {
+		await creditCard(ctx, card);
+	}
+}
+
+/** Undo one outcome event: its move of the tool's weight, and its start. */
+async function takeBack(
+	ctx: MutationCtx,
+	event: Doc<"memory_outcome_events">,
+	weightBefore: number
+): Promise<void> {
+	const access = await memoryAccess(ctx, event.emotionalProfileId, "followUp");
+	// The weight lives on the tool's newest version (a new one keeps it).
+	const tool = await anchoredTool(ctx, access, event.itemId);
+	if (tool) {
+		const moved = event.importance - weightBefore;
+		await ctx.db.patch("memory_items", tool._id, {
+			importance: toolWeightAfter(tool.importance, {
+				answer: event.answer,
+				step: -moved,
+			}),
+		});
+	}
+	const started = event.startedCardId
+		? await ctx.db.get("follow_up_cards", event.startedCardId)
+		: null;
+	if (started?.toolStarted?.creditedAt !== undefined) {
+		const { at, itemId } = started.toolStarted;
+		await ctx.db.patch("follow_up_cards", started._id, {
+			toolStarted: { at, itemId },
+		});
+	}
+	await ctx.db.delete("memory_outcome_events", event._id);
+}
 
 /** Earlier check-ins looked through for a tool they said they'd do. */
 const STARTED_CARDS = 10;

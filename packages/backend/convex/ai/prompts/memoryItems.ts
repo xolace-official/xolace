@@ -32,6 +32,11 @@ export type ExtractionSession = {
 	peopleOnly: boolean;
 	/** The session's calendar day, "YYYY-MM-DD", where they are. */
 	day?: string;
+	/**
+	 * Their answer to a check-in's question (#1109: "What helped?"): the
+	 * words are theirs alone, read as an answer to it.
+	 */
+	asked?: string;
 };
 
 /** An item already kept, shown so a repeat is a sighting and a change a version. */
@@ -127,7 +132,7 @@ export function buildExtractionPrompt(
 	const sessions = input.sessions
 		.map(
 			(s, i) =>
-				`Session ${i + 1}${s.day ? `, ${dateInWords(s.day)}` : ""}${s.peopleOnly ? " (people and upcoming events only)" : ""}:\n${s.text}`
+				`Session ${i + 1}${s.day ? `, ${dateInWords(s.day)}` : ""}${s.peopleOnly ? " (people and upcoming events only)" : ""}${s.asked ? `, their answer when Xolace checked in and asked "${s.asked}"` : ""}:\n${s.text}`
 		)
 		.join("\n\n");
 	return {

@@ -1581,6 +1581,23 @@ export default defineSchema({
 		// is first shown (`followUps/nextStep.ts`). Absent until then, and
 		// with memory off; the check-in's next step falls back to weight.
 		fittingTools: v.optional(v.array(v.id("memory_items"))),
+		// Their own words after a good answer (#1109: What helped?, What got
+		// you there?), sent to memory extraction: when, and the new items
+		// kept from them, which the check-in's "I'll remember that…" line
+		// shows and its Undo forgets (`followUps/whatHelped.ts`). Absent
+		// until sent, and with memory off.
+		helpedNote: v.optional(
+			v.object({
+				at: v.number(),
+				kept: v.optional(v.array(v.id("memory_items"))),
+			})
+		),
+		// The tool they picked under What helped? (#1109), its newest
+		// version then: the answer credits it (`memory/tools.creditAnswer`).
+		// Absent: no pick, or its Undo; and with memory off.
+		helpedPick: v.optional(
+			v.object({ at: v.number(), itemId: v.id("memory_items") })
+		),
 		// When its one nudge goes, in place of the workflow's fixed cadence
 		// (#1110): an anchored event's, 10:00 the morning after it where they
 		// are, past their quiet window (`followUps/nudge.ts`). Kept even when
@@ -2776,6 +2793,13 @@ export default defineSchema({
 		itemId: v.id("memory_items"),
 		// The session the follow-up asked about.
 		sessionId: v.id("sessions"),
+		// The earlier check-in whose I'll do it this credit spent (#1108),
+		// given back when the credit moves to a What helped? pick (#1109).
+		startedCardId: v.optional(v.id("follow_up_cards")),
+		// The tool's weight before this answer (#1109), so a What helped?
+		// pick can move the credit off a guessed tool. Absent on older rows,
+		// whose credit stands.
+		weightBefore: v.optional(v.number()),
 	})
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
 		.index("by_cardId", ["cardId"])

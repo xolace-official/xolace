@@ -102,7 +102,7 @@ async function notGoodAnswer(
  * acute check-in or a crisis session (as `creditAnswer` never credits one),
  * and only with memory on.
  */
-async function toolAccess(
+export async function toolAccess(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">
 ): Promise<MemoryAccess | null> {
@@ -118,7 +118,7 @@ async function toolAccess(
 }
 
 /** The caller's own follow-up, or null. */
-async function ownCard(
+export async function ownCard(
 	ctx: QueryCtx,
 	cardId: Id<"follow_up_cards">
 ): Promise<Doc<"follow_up_cards"> | null> {

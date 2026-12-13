@@ -481,6 +481,13 @@ const knownItemValidator = v.object({
 	type: memoryItemTypeValidator,
 });
 
+/** What every extraction reads beside the words: see `extractionContext`. */
+export const extractionContextFields = {
+	doNotRecord: v.array(v.string()),
+	doNotRecordHint: v.array(v.string()),
+	known: v.array(knownItemValidator),
+};
+
 /**
  * What one extraction reads, in one transaction: the sessions with new words
  * that may teach memory, the items already kept (declined ones too, so they
@@ -535,57 +542,73 @@ export const extractionInput = internalQuery({
 				talk: session.entryType === "talk",
 			});
 		}
-		const known = await ctx.db
-			.query("memory_items")
-			.withIndex("by_emotionalProfileId_and_latest", (q) =>
-				q.eq("emotionalProfileId", profileId).eq("latest", true)
-			)
-			.order("desc")
-			.take(KNOWN_ITEMS);
-		const doNotRecord = await doNotRecordOf(ctx, profileId);
 		return {
-			// Every entry, for the code check: a forgotten item's sentence is
-			// matched too (#1080).
-			doNotRecord: doNotRecord.flatMap(wordsToBlock),
-			// The newest few, for the model: a hint, never the check (#1081).
-			doNotRecordHint: doNotRecord
-				.slice(-DO_NOT_RECORD_HINT)
-				.reverse()
-				.flatMap(wordsToBlock),
+			...(await extractionContext(ctx, profileId)),
 			generation: setting.generation,
-			// A forgotten item is never shown to the model again (#1080), nor
-			// an expired one, so a new event is never read as a past one's
-			// repeat (#1084).
-			known: known
-				.filter(
-					(k) =>
-						k.forgetId === undefined &&
-						!(k.expiresAt !== undefined && k.expiresAt <= Date.now())
-				)
-				.map((k) => ({
-					...(k.event ? { event: k.event } : {}),
-					id: k._id,
-					importance: k.importance,
-					...(k.moment ? { moment: k.moment } : {}),
-					origin: k.origin,
-					status: k.status,
-					text: k.text,
-					type: k.type,
-				})),
 			sessions,
 		};
 	},
 	returns: v.union(
 		v.null(),
 		v.object({
-			doNotRecord: v.array(v.string()),
-			doNotRecordHint: v.array(v.string()),
+			...extractionContextFields,
 			generation: v.number(),
-			known: v.array(knownItemValidator),
 			sessions: v.array(extractionSessionValidator),
 		})
 	),
 });
+
+/**
+ * What the model reads beside the words, and the code checks it by: the
+ * items already kept (declined ones too, so they are not proposed again)
+ * and the do-not-record list.
+ */
+export async function extractionContext(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<{
+	doNotRecord: string[];
+	doNotRecordHint: string[];
+	known: Infer<typeof knownItemValidator>[];
+}> {
+	const known = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_latest", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("latest", true)
+		)
+		.order("desc")
+		.take(KNOWN_ITEMS);
+	const doNotRecord = await doNotRecordOf(ctx, profileId);
+	return {
+		// Every entry, for the code check: a forgotten item's sentence is
+		// matched too (#1080).
+		doNotRecord: doNotRecord.flatMap(wordsToBlock),
+		// The newest few, for the model: a hint, never the check (#1081).
+		doNotRecordHint: doNotRecord
+			.slice(-DO_NOT_RECORD_HINT)
+			.reverse()
+			.flatMap(wordsToBlock),
+		// A forgotten item is never shown to the model again (#1080), nor an
+		// expired one, so a new event is never read as a past one's repeat
+		// (#1084).
+		known: known
+			.filter(
+				(k) =>
+					k.forgetId === undefined &&
+					!(k.expiresAt !== undefined && k.expiresAt <= Date.now())
+			)
+			.map((k) => ({
+				...(k.event ? { event: k.event } : {}),
+				id: k._id,
+				importance: k.importance,
+				...(k.moment ? { moment: k.moment } : {}),
+				origin: k.origin,
+				status: k.status,
+				text: k.text,
+				type: k.type,
+			})),
+	};
+}
 
 /**
  * Extract the items a user's finished sessions hold: one model call, the
@@ -723,29 +746,58 @@ export async function extractSessions(
 		profileId,
 		readAt,
 	});
-	const failed: typeof saved = [];
+	await embedKept(ctx, profileId, input.generation, saved, feature);
+	return input.sessions.filter((s) => s.more).map((s) => s.sessionId);
+}
+
+/** Put items just kept in the item lane, trying a failed embed again later. */
+export async function embedKept(
+	ctx: ActionCtx,
+	profileId: Id<"emotional_profiles">,
+	generation: number,
+	saved: LaneItem[],
+	feature: MemoryCostFeature
+): Promise<void> {
+	const failed: LaneItem[] = [];
 	for (const item of saved) {
-		if (!(await embedItem(ctx, profileId, input.generation, item, feature))) {
+		if (!(await embedItem(ctx, profileId, generation, item, feature))) {
 			failed.push(item);
 		}
 	}
 	await retryEmbedding(ctx, {
 		attempt: 0,
 		feature,
-		generation: input.generation,
+		generation,
 		items: failed,
 		profileId,
 	});
-	return input.sessions.filter((s) => s.more).map((s) => s.sessionId);
 }
 
+/** An item as the item lane takes it. */
+type LaneItem = {
+	id: Id<"memory_items">;
+	importance: number;
+	label?: string;
+	text: string;
+};
+
+/** The item lane's entries, as a save returns them to embed. */
+export const laneItemsValidator = v.array(
+	v.object({
+		id: v.id("memory_items"),
+		importance: v.number(),
+		label: v.optional(v.string()),
+		text: v.string(),
+	})
+);
+
 /** One admitted item, its links resolved to the items they name. */
-type SavedItem = Omit<ProposedItem, "sameAs" | "updates"> & {
+export type SavedItem = Omit<ProposedItem, "sameAs" | "updates"> & {
 	sameAs?: Id<"memory_items">;
 	updates?: Id<"memory_items">;
 };
 
-const savedItemValidator = v.object({
+export const savedItemValidator = v.object({
 	event: v.optional(memoryItemEventValidator),
 	importance: v.number(),
 	moment: v.optional(memoryItemMomentValidator),
@@ -762,7 +814,7 @@ const savedItemValidator = v.object({
  * What extraction proposes, through its policies: items, and corrections of
  * known items (#1082) through the correction policy.
  */
-type Proposal = {
+export type Proposal = {
 	items: { sessionId: Id<"sessions">; item: SavedItem; day?: string }[];
 	corrections: {
 		sessionId: Id<"sessions">;
@@ -780,7 +832,7 @@ const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
  * Null when the reply was cut short at its length limit: asking again for the
  * same sessions would be cut short again.
  */
-async function propose(
+export async function propose(
 	ctx: Parameters<typeof recordAnthropicCall>[0],
 	profileId: Id<"emotional_profiles">,
 	feature: MemoryCostFeature,
@@ -1048,7 +1100,7 @@ export const saveItems = internalMutation({
 				backfill
 			);
 			if (kept) {
-				toEmbed.push(kept);
+				toEmbed.push(kept.entry);
 			}
 		}
 		// A new item, a version or a second sighting: the memory profile may
@@ -1074,6 +1126,44 @@ export const saveItems = internalMutation({
 		})
 	),
 });
+
+/**
+ * Keep what extraction admitted from their own words on a check-in (#1109,
+ * `memory/checkInNote.ts`), as a session's items: they rest on the session
+ * the check-in asked about, and go with it. No read mark: that session's
+ * own words were read already. Null when it no longer teaches memory.
+ * Returns what to embed, and the new items (no new versions: those are an
+ * older item's too).
+ */
+export async function keepToldWords(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	sessionId: Id<"sessions">,
+	items: { day?: string; item: SavedItem }[],
+	now: number
+): Promise<{ fresh: Id<"memory_items">[]; toEmbed: LaneItem[] } | null> {
+	if (!(await stillTeaches(ctx, profileId, sessionId))) {
+		return null;
+	}
+	const blocked = await blockedNow(ctx, profileId, items);
+	const toEmbed: LaneItem[] = [];
+	const fresh: Id<"memory_items">[] = [];
+	for (const { day, item } of items.filter(
+		(i) => !onDoNotRecord(i.item, blocked)
+	)) {
+		const kept = await keepItem(ctx, profileId, sessionId, item, now, day);
+		if (kept) {
+			toEmbed.push(kept.entry);
+			if (kept.fresh) {
+				fresh.push(kept.entry.id);
+			}
+		}
+	}
+	if (items.length > 0) {
+		await queueProfileBuild(ctx, profileId);
+	}
+	return { fresh, toEmbed };
+}
 
 /** One latest item of this user, or null. */
 async function latestItem(
@@ -1124,10 +1214,9 @@ async function keepItem(
 	/** Read by the memory backfill (#1086): seen when its session was. */
 	backfilled?: boolean
 ): Promise<{
-	id: Id<"memory_items">;
-	importance: number;
-	label?: string;
-	text: string;
+	entry: LaneItem;
+	/** A new item, not a new version of one already kept. */
+	fresh: boolean;
 } | null> {
 	const { sameAs, updates, ...said } = item;
 	const seenAt = backfilled ? await saidAt(ctx, sessionId, now) : now;
@@ -1262,7 +1351,7 @@ async function keepItem(
 			now
 		);
 	}
-	return { id, ...itemLaneEntry(said) };
+	return { entry: { id, ...itemLaneEntry(said) }, fresh: previous === null };
 }
 
 /**
