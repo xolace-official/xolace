@@ -672,7 +672,18 @@ export async function timezoneOf(
 	return preferences?.notifications.timezone;
 }
 
-/** What is coming up for them as a reader carries it, or null for nothing. */
+/** What a reader does with an event that has passed: ask how it went. */
+const ASK_PASSED =
+	"one has passed: unless this is a hard moment, ask how it went near the start of your reply, warmly and in a line, then follow where they take it. Ask once: if they have already said how it went, or it was asked earlier in this conversation, leave it. Never press";
+
+/** What a reader does with events still ahead. */
+const MENTION_AHEAD =
+	"you may mention one when it fits; never press, and never bring it up in a hard moment";
+
+/**
+ * What is coming up for them as a reader carries it, or null for nothing.
+ * One that has passed is asked about, not left to the reader's judgement.
+ */
 function comingUp(events: UpcomingEvent[]): string | null {
 	if (!events.length) {
 		return null;
@@ -680,7 +691,8 @@ function comingUp(events: UpcomingEvent[]): string | null {
 	const lines = events.map(
 		({ item, near }) => `- ${item.text} (${whenOf(near)})`
 	);
-	return `Coming up for them, as they told you (once it has passed, you may ask how it went, gently, once, when it fits; never press, and never bring it up in a hard moment):\n${lines.join("\n")}`;
+	const passed = events.some(({ near }) => near.days < 0);
+	return `Coming up for them, as they told you (${passed ? ASK_PASSED : MENTION_AHEAD}):\n${lines.join("\n")}`;
 }
 
 /** How many anticipated moments a reader carries at once. */

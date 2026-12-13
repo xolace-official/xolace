@@ -722,6 +722,20 @@ describe("the mirror and Talk (#1084)", () => {
 		expect((await turnMemory("mirror")).profile).toMatch(/how it went/);
 	});
 
+	it("are told to ask how it went once it has passed, not before", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		const before = (await turnMemory("talk")).profile ?? "";
+		expect(before).toContain("job interview");
+		expect(before).not.toMatch(/ask how it went/);
+		vi.setSystemTime(Date.UTC(2026, 11, 18, 12));
+		for (const reader of ["mirror", "talk"] as const) {
+			expect((await turnMemory(reader)).profile).toMatch(
+				/has passed: .*ask how it went near the start of your reply/
+			);
+		}
+	});
+
 	it("are the only readers told of it", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
