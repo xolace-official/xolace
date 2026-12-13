@@ -47,7 +47,7 @@ import {
 } from "./costPrices";
 import { DO_NOT_RECORD_HINT, doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
-import { calendarDay, eventExpiresAt } from "./eventPolicy";
+import { calendarDay, eventExpiresAt, movedEventText } from "./eventPolicy";
 import {
 	memoryAccess,
 	memoryReaderValidator,
@@ -1717,6 +1717,86 @@ export async function correctOnScreen(
 		await queueProfileBuild(ctx, profileId);
 	}
 	return changed.length > 0;
+}
+
+/**
+ * Move an upcoming event to another day (#1111, "It got moved" on its
+ * follow-up): a new version, as a correction from the screen makes, resting
+ * on them (source `user`, confirmed) and on no session, without the quote
+ * an earlier version rests on. Its words say the day it moved to
+ * (`movedEventText`) and are held to the extraction policy against their
+ * whole Never learn list. The old version's event check-ins go; the new
+ * one's are planned for its day. The caller checked the item is the newest
+ * version in reach, and a one-off event. Returns the new version's id, or
+ * null when memory may not keep it.
+ */
+export async function moveEventOnScreen(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	generation: number,
+	previous: Doc<"memory_items">,
+	date: string
+): Promise<Id<"memory_items"> | null> {
+	if (!(previous.type === "upcoming_event" && previous.event)) {
+		return null;
+	}
+	const event = { ...previous.event, date };
+	const text = movedEventText(previous.text, date);
+	const never = await doNotRecordOf(ctx, profileId);
+	// The policy reads their saying it; the day they picked is that saying.
+	const [admitted] = admitItems(
+		[
+			{
+				event,
+				importance: previous.importance,
+				origin: "stated",
+				quote: text,
+				text,
+				type: "upcoming_event",
+			},
+		],
+		{ crisis: false, peopleOnly: false, text },
+		never.flatMap(wordsToBlock)
+	);
+	if (!admitted) {
+		return null;
+	}
+	const now = Date.now();
+	const id = await ctx.db.insert("memory_items", {
+		chainId: previous.chainId ?? previous._id,
+		createdAt: now,
+		emotionalProfileId: profileId,
+		event,
+		expiresAt: eventExpiresAt(event),
+		importance: previous.importance,
+		lastSeenAt: now,
+		latest: true,
+		origin: "stated",
+		sightings: 1,
+		source: { kind: "user" },
+		status: "confirmed",
+		text,
+		type: "upcoming_event",
+		version: previous.version + 1,
+	});
+	await ctx.db.patch("memory_items", previous._id, { latest: false });
+	await deleteItemEntries(ctx, profileId, [previous._id]);
+	// The old day's event check-ins would send nothing (no longer newest);
+	// they go now, and the new day's are planned as if told today.
+	await deleteCheckIns(ctx, [previous._id]);
+	await planCheckIn(
+		ctx,
+		{ emotionalProfileId: profileId, event, id, type: "upcoming_event" },
+		await toldOnOf(ctx, profileId, now),
+		now
+	);
+	await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+		generation,
+		items: [{ id, importance: previous.importance, text }],
+		profileId,
+	});
+	await queueProfileBuild(ctx, profileId);
+	return id;
 }
 
 /**

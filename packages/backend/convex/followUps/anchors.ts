@@ -8,10 +8,12 @@
  * builds keep reading `cardText`, always a feeling question, with their own
  * answers.
  *
- * The mirror, a tool the user said helped in that session (#1104) and a
- * person or other thing they told Xolace in it (#1106), the last two set by
- * the rewrite after extraction (`followUps/rewrite.ts`). Told events come
- * with #1107. Schema-safe: no runtime imports beyond validators.
+ * The mirror, a tool the user said helped in that session (#1104), a person
+ * or other thing they told Xolace in it (#1106) and an upcoming event they
+ * told it (#1107), the last three set by the rewrite after extraction
+ * (`followUps/rewrite.ts`). An event is asked about in two versions, before
+ * it and after it (`followUps/eventVersion.ts` picks one). Schema-safe: no
+ * runtime imports beyond validators.
  */
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
@@ -23,7 +25,9 @@ import type { Doc } from "../_generated/dataModel";
 export const memoryAnchorKindValidator = v.union(
 	v.literal("tool"),
 	// A person or other thing they told Xolace in that session (#1106).
-	v.literal("told_item")
+	v.literal("told_item"),
+	// An upcoming event they told it, dated before the second nudge (#1107).
+	v.literal("event")
 );
 export type MemoryAnchorKind = Infer<typeof memoryAnchorKindValidator>;
 
@@ -48,9 +52,34 @@ export const anchorAnswerValidator = v.union(
 	// A told item's (#1106): how things are with it since.
 	v.literal("better"),
 	v.literal("about_the_same"),
-	v.literal("harder")
+	v.literal("harder"),
+	// An event's, ahead of it (#1107): how they are bracing.
+	v.literal("steady_enough"),
+	v.literal("nervous"),
+	v.literal("dreading_it"),
+	// An event's, after it (#1107): how it went.
+	v.literal("went_well"),
+	v.literal("mixed"),
+	v.literal("was_hard"),
+	// An event's, before or after it (#1111): not an answer. It moves the
+	// event to a day they pick (`followUps/eventMove.ts`); the follow-up
+	// stays open.
+	v.literal("moved")
 );
 export type AnchorAnswer = Infer<typeof anchorAnswerValidator>;
+
+/**
+ * An upcoming event asked about after its day (#1107), on its memory item:
+ * the day of it asked about ("YYYY-MM-DD", a yearly one's this time round),
+ * the answer they gave, when, and the follow-up that asked.
+ */
+export const eventAskedValidator = v.object({
+	answer: anchorAnswerValidator,
+	at: v.number(),
+	cardId: v.id("follow_up_cards"),
+	date: v.string(),
+});
+export type EventAsked = Infer<typeof eventAskedValidator>;
 
 /**
  * The card responses an answer can read as. `processed` is the mirror's "I
@@ -79,6 +108,11 @@ export const anchorValidator = v.object({
 			response: v.optional(answerResponseValidator),
 		})
 	),
+	/**
+	 * An event's day (#1111), "YYYY-MM-DD" in their calendar: where a day
+	 * picker for It got moved starts. Absent on every other kind.
+	 */
+	date: v.optional(v.string()),
 	kind: anchorKindValidator,
 	question: v.string(),
 });
@@ -131,6 +165,68 @@ export const TOLD_ITEM_ANSWERS: readonly OfferedAnswer[] = [
 	{ answer: "harder", label: "Harder", response: "heavier" },
 ];
 
+// An event's choice in either version (#1111): it moves the event, so it has
+// no response and resolves nothing. Builds from before it draw only answers
+// with a response, so they never show it.
+const EVENT_MOVED: OfferedAnswer = { answer: "moved", label: "It got moved" };
+
+// An event's, ahead of it (#1107): how they are bracing for it.
+export const EVENT_BEFORE_ANSWERS: readonly OfferedAnswer[] = [
+	{ answer: "steady_enough", label: "Steady enough", response: "lighter" },
+	{ answer: "nervous", label: "Nervous", response: "still_here" },
+	{ answer: "dreading_it", label: "Dreading it", response: "heavier" },
+	EVENT_MOVED,
+];
+
+// An event's, once its day is over (#1107): how it went. Answering one marks
+// the event as asked about (`memory/eventAsked.ts`).
+export const EVENT_AFTER_ANSWERS: readonly OfferedAnswer[] = [
+	{ answer: "went_well", label: "It went well", response: "lighter" },
+	{ answer: "mixed", label: "Mixed", response: "still_here" },
+	{ answer: "was_hard", label: "It was hard", response: "heavier" },
+	EVENT_MOVED,
+];
+
+/**
+ * An anchor without It got moved (#1111): an event that comes round every
+ * year (a birthday, the day someone died) keeps its day.
+ */
+export const withoutMove = (anchor: Anchor): Anchor => ({
+	...anchor,
+	answers: anchor.answers.filter((a) => a.answer !== EVENT_MOVED.answer),
+});
+
+/**
+ * A moved event's two questions (#1111), in place of the writer's, which
+ * may name the day it was on. They name no day, so they hold on the new
+ * one and after it: the event by its `name`, said to them, else by none.
+ */
+export function movedEventQuestions(name: string | undefined): {
+	after: string;
+	before: string;
+} {
+	return name
+		? {
+				after: `How did ${name} go?`,
+				before: `How are you feeling about ${name}, now it's moved?`,
+			}
+		: {
+				after: "How did it go, in the end?",
+				before: "How are you feeling about it, now the day has moved?",
+			};
+}
+
+/**
+ * Which version of its question a follow-up asks (#1107): an event's
+ * `before` it, through the event's day, and `after` it once that day is over
+ * where they are. Every other anchor asks the one question, as `before`.
+ */
+export const anchorVersionValidator = v.union(
+	v.literal("before"),
+	v.literal("after")
+);
+export type AnchorVersion = Infer<typeof anchorVersionValidator>;
+
 /**
  * Which tool an answer to each kind of anchor credits (#1079, #1104): the
  * tool it anchored on, by its own answer (`memory/toolOutcomes.ts`), or the
@@ -138,18 +234,35 @@ export const TOLD_ITEM_ANSWERS: readonly OfferedAnswer[] = [
  */
 type AnchorCredit = "anchored_tool" | "tool_used_before";
 
+/** One kind of anchor's answers in each version of its question. */
+type VersionedAnswers = Record<AnchorVersion, readonly OfferedAnswer[]>;
+
+/** The same answers whichever version: an anchor with one question. */
+const oneVersion = (answers: readonly OfferedAnswer[]): VersionedAnswers => ({
+	after: answers,
+	before: answers,
+});
+
 /**
- * Each anchor kind's rules: its answers and what they credit. A new kind adds
- * a row here, a rung to the rewrite's picker (`followUps/rewrite.ts`) and its
- * question's prompt.
+ * Each anchor kind's rules: its answers in each version and what they
+ * credit. A new kind adds a row here, a rung to the rewrite's picker
+ * (`followUps/rewrite.ts`) and its question's prompt.
  */
 const ANCHOR_RULES: Record<
 	AnchorKind,
-	{ answers: readonly OfferedAnswer[]; credits: AnchorCredit }
+	{ answers: VersionedAnswers; credits: AnchorCredit }
 > = {
-	mirror: { answers: MIRROR_ANSWERS, credits: "tool_used_before" },
-	told_item: { answers: TOLD_ITEM_ANSWERS, credits: "tool_used_before" },
-	tool: { answers: TOOL_ANSWERS, credits: "anchored_tool" },
+	// Its answers credit the tool used before them, as a mirror's do.
+	event: {
+		answers: { after: EVENT_AFTER_ANSWERS, before: EVENT_BEFORE_ANSWERS },
+		credits: "tool_used_before",
+	},
+	mirror: { answers: oneVersion(MIRROR_ANSWERS), credits: "tool_used_before" },
+	told_item: {
+		answers: oneVersion(TOLD_ITEM_ANSWERS),
+		credits: "tool_used_before",
+	},
+	tool: { answers: oneVersion(TOOL_ANSWERS), credits: "anchored_tool" },
 };
 
 /**
@@ -159,27 +272,57 @@ const ANCHOR_RULES: Record<
 export const creditsAnchoredTool = (kind: AnchorKind | undefined): boolean =>
 	ANCHOR_RULES[kind ?? "mirror"].credits === "anchored_tool";
 
+/** The card fields a follow-up's anchor is read from. */
+type AnchoredCard = Pick<
+	Doc<"follow_up_cards">,
+	| "anchorDate"
+	| "anchorKind"
+	| "anchorQuestion"
+	| "anchorQuestionAfter"
+	| "cardText"
+	| "tier"
+>;
+
+/** An event's follow-up, asked once its day is over: never an acute card. */
+const asksAfterEvent = (card: AnchoredCard, version: AnchorVersion) =>
+	card.anchorKind === "event" && card.tier !== "acute" && version === "after";
+
+/** The stored anchor's question in this version, or undefined: ask the mirror. */
+function anchorQuestionOf(
+	card: AnchoredCard,
+	version: AnchorVersion
+): string | undefined {
+	if (
+		!card.anchorKind ||
+		card.anchorKind === "mirror" ||
+		card.tier === "acute"
+	) {
+		return;
+	}
+	return asksAfterEvent(card, version)
+		? card.anchorQuestionAfter
+		: card.anchorQuestion;
+}
+
 /**
  * What a follow-up asks and which answers it offers, from its card: its
- * stored anchor when the rewrite gave it one (never on an acute card), else
- * its mirror, asked in `cardText`.
+ * stored anchor when the rewrite gave it one (never on an acute card), in
+ * the version asked now (an event's, `followUps/eventVersion.ts`), else its
+ * mirror, asked in `cardText`.
  */
 export function anchorOf(
-	card: Pick<
-		Doc<"follow_up_cards">,
-		"anchorKind" | "anchorQuestion" | "cardText" | "tier"
-	>
+	card: AnchoredCard,
+	version: AnchorVersion = "before"
 ): Anchor {
-	if (
-		card.anchorKind &&
-		card.anchorKind !== "mirror" &&
-		card.anchorQuestion &&
-		card.tier !== "acute"
-	) {
+	const question = anchorQuestionOf(card, version);
+	if (card.anchorKind && question) {
 		return {
-			answers: [...ANCHOR_RULES[card.anchorKind].answers],
+			answers: [...ANCHOR_RULES[card.anchorKind].answers[version]],
+			...(card.anchorKind === "event" && card.anchorDate
+				? { date: card.anchorDate }
+				: {}),
 			kind: card.anchorKind,
-			question: card.anchorQuestion,
+			question,
 		};
 	}
 	return {
@@ -188,3 +331,53 @@ export function anchorOf(
 		question: card.cardText,
 	};
 }
+
+/**
+ * Every answer a follow-up takes, whichever version it was shown in: one
+ * opened before an event's day ended may be answered after it.
+ */
+export function answersTaken(card: AnchoredCard): OfferedAnswer[] {
+	const before = anchorOf(card, "before");
+	const after = anchorOf(card, "after");
+	return [
+		...before.answers,
+		...after.answers.filter(
+			(a) => !before.answers.some((b) => b.answer === a.answer)
+		),
+	];
+}
+
+/**
+ * Whether an answer says how an anchored event went (#1107): one only its
+ * after version offers. It marks the event as asked about; a before-answer
+ * marks nothing.
+ */
+export const saysHowItWent = (
+	kind: AnchorKind | undefined,
+	answer: AnchorAnswer | undefined
+): boolean => {
+	if (!(kind && answer)) {
+		return false;
+	}
+	const { after, before } = ANCHOR_RULES[kind].answers;
+	return (
+		after.some((a) => a.answer === answer) &&
+		!before.some((a) => a.answer === answer)
+	);
+};
+
+/**
+ * The feeling question old builds, the nudge and the widget show (ADR 0005,
+ * its public-surface rule unchanged): `cardText`, or once an anchored
+ * event's day is over, a feeling question for after it that never names it.
+ */
+export function cardTextOf(
+	card: AnchoredCard,
+	version: AnchorVersion = "before"
+): string {
+	return asksAfterEvent(card, version) ? EVENT_AFTER_CARD_TEXT : card.cardText;
+}
+
+/** An event-anchored follow-up's feeling question once the event has passed. */
+export const EVENT_AFTER_CARD_TEXT =
+	"Now that it's behind you, how is it sitting with you?";

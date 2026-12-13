@@ -22,7 +22,8 @@ import {
 } from "../lib/followUpCadence";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import schema from "../schema";
-import { anchorValidator } from "./anchors";
+import { anchorValidator, cardTextOf } from "./anchors";
+import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
 // One live card per profile (createAndStart supersedes); this only bounds a
@@ -36,7 +37,8 @@ export const waitingCardValidator = v.object({
 	// What the check-in asks and its answers (#1103). Always sent; optional so
 	// a client can fall back to `cardText` and its own answers without it.
 	anchor: v.optional(anchorValidator),
-	// The feeling question builds from before #1103 draw.
+	// The feeling question builds from before #1103 draw: an anchored
+	// event's after version once its day is over (#1107).
 	cardText: cardFields.cardText,
 	// When the session ended unresolved; the client names the day in local time.
 	createdAt: cardFields.createdAt,
@@ -53,11 +55,17 @@ export const waitingCardValidator = v.object({
  * and Today's pill show a waiting card whenever it's there.
  */
 export const getWaitingCard = query({
-	args: {},
+	args: {
+		// The client's local day ("YYYY-MM-DD"). Value unused: it only changes
+		// the subscription's args at midnight, so an event's version, read from
+		// Date.now(), turns over without a write. Optional: older clients omit it.
+		day: v.optional(v.string()),
+	},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
-		const card = await findWaitingCard(ctx, profile._id, Date.now());
-		return card ? await toWaitingCard(ctx, card) : null;
+		const now = Date.now();
+		const card = await findWaitingCard(ctx, profile._id, now);
+		return card ? await toWaitingCard(ctx, card, now) : null;
 	},
 	returns: v.union(waitingCardValidator, v.null()),
 });
@@ -66,16 +74,27 @@ export const getWaitingCard = query({
  * One of the caller's follow-ups' anchor, by id, or null when it isn't theirs.
  * For a check-in opened with its card in hand (You's Follow-ups), which has
  * every field but this; any status, since a superseded card stays answerable.
+ * An event's in the version asked now (#1107).
  */
 export const getAnchor = query({
-	args: { cardId: v.id("follow_up_cards") },
+	args: {
+		cardId: v.id("follow_up_cards"),
+		// The client's local day ("YYYY-MM-DD"). Value unused: it only changes
+		// the subscription's args at midnight, so an event's version, read from
+		// Date.now(), turns over without a write. Optional: older clients omit it.
+		day: v.optional(v.string()),
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const card = await ctx.db.get("follow_up_cards", args.cardId);
 		if (!card || card.emotionalProfileId !== profile._id) {
 			return null;
 		}
-		return await heldAnchor(ctx, card);
+		return await heldAnchor(
+			ctx,
+			card,
+			await anchorVersion(ctx, card, Date.now())
+		);
 	},
 	returns: v.union(anchorValidator, v.null()),
 });
@@ -105,14 +124,22 @@ export async function findWaitingCard(
 	);
 }
 
+/**
+ * A waiting card as the app reads it, in the version asked at `now` (#1107).
+ * An anchor no longer held asks its mirror, in `cardText` as written.
+ */
 async function toWaitingCard(
 	ctx: QueryCtx,
-	card: Doc<"follow_up_cards">
+	card: Doc<"follow_up_cards">,
+	now: number
 ): Promise<Infer<typeof waitingCardValidator>> {
+	const version = await anchorVersion(ctx, card, now);
+	const anchor = await heldAnchor(ctx, card, version);
 	return {
 		_id: card._id,
-		anchor: await heldAnchor(ctx, card),
-		cardText: card.cardText,
+		anchor,
+		cardText:
+			anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version),
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,
 		shown: card.status === "shown",

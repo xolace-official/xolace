@@ -6,7 +6,8 @@ import { isFollowUpPoolable } from "../lib/poolability";
 import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
-import type { AnchorAnswer } from "./anchors";
+import { type AnchorAnswer, answersTaken, saysHowItWent } from "./anchors";
+import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
 // Same order of magnitude as a product-feedback note — a sentence or a few,
@@ -70,7 +71,8 @@ export type ResolveOutcome =
  * With the response may come the anchor's answer (`anchorAnswer`, #1103).
  * When the follow-up offers it, it is stored beside the response it reads as,
  * and that reading wins over the response sent with it. One it doesn't offer
- * is dropped, and the response alone counts.
+ * is dropped, and the response alone counts. An answer saying how an
+ * anchored event went marks the event as asked (#1107).
  *
  * The first response wins: a later one reports `already_resolved` and changes
  * nothing. `onlyOpen` refuses expired and superseded cards (`closed`). It
@@ -115,14 +117,18 @@ export async function resolveCardCore(
 	if (args.response) {
 		// An answer this follow-up doesn't offer (a stale or wrong client, or
 		// one shown the anchor before its item was forgotten) is dropped: then
-		// the response alone counts.
+		// the response alone counts. An event's are taken in either version:
+		// one opened on its day may be answered after it.
 		const anchor = await heldAnchor(ctx, card);
-		const offered = anchor.answers.find((a) => a.answer === args.anchorAnswer);
+		const taken =
+			anchor.kind === "mirror" ? anchor.answers : answersTaken(card);
+		const offered = taken.find((a) => a.answer === args.anchorAnswer);
 		const anchorAnswer = offered?.response ? offered.answer : undefined;
 		const response = offered?.response ?? args.response;
+		const resolvedAt = Date.now();
 		await ctx.db.patch("follow_up_cards", card._id, {
 			anchorAnswer,
-			resolvedAt: Date.now(),
+			resolvedAt,
 			status: "resolved",
 			userResponse: response,
 		});
@@ -138,6 +144,16 @@ export async function resolveCardCore(
 		await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
 			profileId: args.profileId,
 		});
+		// How an anchored event went (#1107) marks it as asked about, so the
+		// mirror, Talk and Telegram don't ask again: its own transaction too.
+		// The version is decided here, as answered: a time zone changed
+		// before the mark runs can't change what this answer said.
+		if (saysHowItWent(anchor.kind, anchorAnswer)) {
+			await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {
+				cardId: card._id,
+				version: await anchorVersion(ctx, card, resolvedAt),
+			});
+		}
 		// An answer credits the tool it anchored on (#1104), else the one used
 		// before it (#1079): its own transaction too, and it reads memory only
 		// through the gate.

@@ -122,11 +122,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
 - Follow-up anchors (`followUps/anchors.ts`, #1103): the server says what a check-in
-  asks and which answers it offers. `anchorOf(card)` gives the anchor's kind
-  (`mirror`, `tool` or `told_item`), its question and its answers, each with the
+  asks and which answers it offers. `anchorOf(card, version)` gives the anchor's kind
+  (`mirror`, `tool`, `told_item` or `event`), its question and its answers, each with the
   `response` it reads as; a mirror's acute cards get today's two, every other card
   today's four, under the labels the app has always shown. A told item's are Better,
-  About the same and Harder (lighter, still with it, heavier). Each kind's answers
+  About the same and Harder (lighter, still with it, heavier). An event's come in two
+  versions (below). Each kind's answers
   and which tool its answer credits sit in one table, `ANCHOR_RULES`; a new kind adds
   a row there, a rung to the rewrite's `ANCHOR_RUNGS` (its picker and recheck in the
   gate, its question's prompt) and its literal to `memoryAnchorKindValidator`.
@@ -142,7 +143,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   once, only while it is `pending`, has no `outreach` row (any nudge, even a
   deferred one) and no `anchorKind`, and is not acute; `anchorOnItem` checks it all again
   after the model call. The anchor is the first rung of `ANCHOR_RUNGS` that finds
-  one: a tool the user said helped in that session (`toolToldIn` in the gate: kept
+  one: a told upcoming event kept from that session (`eventToldIn`, below), else a
+  tool the user said helped in that session (`toolToldIn` in the gate: kept
   from it or last used in it, told, in reach), else the person or fact kept from it
   that weighs most (`toldItemIn`, #1106: told, in reach, never a preference). An
   item said again in a later session keeps the `sessionId` it rests on and gets
@@ -154,6 +156,70 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `anchorQuestion` beside
   `cardText`, which never changes; no anchor, memory off or a writer failure keeps
   the mirror. The call records as `follow_up_anchor` in the cost ledger.
+- Event anchors (#1107): a told `upcoming_event` anchors the card when its next
+  occurrence's day starts before the card's second nudge (`createdAt` plus the tier's
+  `secondNudgeAfterMs`), in the user's time zone (`eventDayOf` in the gate). The
+  writer gives two questions; `anchorOnItem` stores them as `anchorQuestion` and
+  `anchorQuestionAfter`, with the day as `anchorDate`, and refuses the anchor without
+  both. The version is read, never stored: `followUps/eventVersion.anchorVersion`
+  says `after` once `anchorDate` is over where the user is (the day itself is still
+  `before`), and `getWaitingCard`, `getAnchor`, the nudge, the widget and Telegram's
+  reveal and reply all ask it. Readers pass it to `heldAnchor`: once the event is
+  forgotten or out of reach the card asks its mirror, `cardText` as written, and
+  memory off clears `anchorDate` and `anchorQuestionAfter` with the rest.
+  Before answers: Steady enough, Nervous, Dreading it; after answers: It went well,
+  Mixed, It was hard (lighter, still with it, heavier, in each). `resolveCard` takes
+  either set whichever version showed (`answersTaken`). In the after version
+  `cardTextOf` gives `EVENT_AFTER_CARD_TEXT`, a feeling question that never names the
+  event, for the nudge, the widget and Telegram. An after answer (`saysHowItWent`)
+  schedules `memory/eventAsked.markAsked` with the version answered (decided in
+  `resolveCard`; a call without it reads it from `resolvedAt`), which, in the after
+  version, sets `askedAfter` (answer, card, occurrence date) on the item's newest version; the coming-up block then tells mirror, Talk and
+  Telegram how it went and never to ask again. A before answer marks nothing. A new
+  answer goes in `EVENT_AFTER_ANSWERS` or `EVENT_BEFORE_ANSWERS`, a new switch time
+  in `eventVersion.ts`.
+- It got moved (#1111): both event answer sets end with `moved`, a choice with no
+  `response`, so it is no answer: old builds drop it (`answersOf`), `resolveCard`
+  ignores it, the question writer is never told of it, and a client that shows
+  answers as buttons (Telegram) must filter it the same way. `heldAnchor` takes it
+  off a yearly event's. The anchor carries the event's `date` for the picker.
+  `followUps/eventMove.moveEvent` (yesterday to a year ahead where they are) keeps a
+  new version of the event on that day through `memory/items.moveEventOnScreen`:
+  source `user`, the old words with "(moved to <day>)" (`movedEventText`), no quote,
+  refused by the do-not-record and identifier rules as extraction would be. It
+  deletes the old version's event check-ins and plans the new day's. The card stays
+  open, re-pointed (`anchorItemId`, `anchorDate`), with questions that name no day
+  (`movedEventQuestions`: rewriting a shown card would break the writer's
+  never-after-shown rule), and a pending card's nudge is planned again. A move past
+  the card's expiry keeps a plan that sends none; the day-after event check-in asks.
+- Event nudge (#1110): an event-anchored card nudges once, in place of the
+  workflow's cadence: at 10:00 the morning after its `anchorDate` where they are,
+  put past their quiet window (`followUps/nudgePlan.ts`). `anchorOnItem` plans it
+  and stores the time as `nudgeAt`; `followUps/nudge.sendPlanned` sends it at that
+  time while it is still the card's plan, so the after version. A plan past the
+  card's expiry (`createdAt` plus the tier's lifetime) is kept and sends none.
+  `sendFollowUpNudge` keeps its args for sleeping workflows and stands down for
+  any card with a `nudgeAt`. Both send through `nudgeCard`, which reads the anchor
+  through `heldAnchor`: a forgotten event's nudge asks `cardText` as written.
+  Memory off clears `nudgeAt`, giving the card back to its cadence. A moved event
+  (#1111) sets `anchorDate` and plans again (`planEventNudge`); the plan it
+  replaces stands down when it comes due (`nudgeAt` no longer its time).
+- Gentle return about an event (`jobs/gentleReturnEvent.ts`, #1113): the gentle
+  return asks how a passed event went when one qualifies (`passedEvents` in the gate,
+  then `eventToAskAbout`): told, one-off (never yearly, never an anticipated moment),
+  its day one to three days gone in their calendar, not `askedAfter`, in reach, the
+  anchor of no open follow-up (read through `heldAnchor`, so a moved one's card
+  counts), and not asked by a push already (its day-after event check-in,
+  `dayAfterKeyOf`, or an earlier gentle return keyed by chain and day). The push
+  names it by `sayableName`, as the event check-ins do; otherwise, and on Telegram
+  always, it asks about "the day you mentioned" with no model call. Named, Haiku
+  writes it past the cold start with the one question its prompt allows, else a
+  template. It never swaps for an affirmation, keeps the `gentle_return` payload,
+  carries a `memory_item` moment (`until` the event's last kept day) and marks
+  nothing: the mirror still asks. No gentle return goes on a day an event check-in
+  speaks (`eventCheckInOn`: a row due, one queued, or a follow-up's planned nudge
+  standing in for a day-after one), counted past the quiet window. Provenance and
+  `outreach_routed` carry `passed_event` (named or unnamed), never the event.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. A follow-up
   answer that credits a tool (`answerCredit` in `memory/toolOutcomes.ts`) schedules
@@ -250,7 +316,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `moment.cameBackFrom`; outreach `came_back`): the mirror and Talk ask there. An empty
   session counts for nothing. A day's event check-ins go before day-after ones, in a
   sweep and across its batches (`dayOfDue`), so with one bucket a day an event on its
-  day wins. A queued one
+  day wins. A day-after one also stands down while a pending follow-up anchored on
+  the event nudges them that morning (`followUpNudgesAbout`, #1110): they hear once,
+  from the follow-up, at 10:00. A queued one
   stands down as `memory_gone` once its item leaves reach, and as `moment_passed` once
   its day is over (the day after, for a day-after one; `moment.until`, checked before
   every try: a quiet-window deferral or a retry past it sends nothing; rows queued

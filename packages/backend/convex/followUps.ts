@@ -19,7 +19,6 @@ import {
 } from "./_generated/server";
 import { writeFollowUpCard } from "./ai/followUpCard";
 import {
-	ACUTE_NUDGE_BODY,
 	buildFollowUpCardPrompt,
 	fallbackFollowUpCard,
 } from "./ai/prompts/followUpCardWriter";
@@ -30,7 +29,7 @@ import {
 } from "./compounding/stretches";
 import { deleteResponsesForCard } from "./followUpResponses";
 import { anchorAnswerValidator } from "./followUps/anchors";
-import { cardTextIsPublic } from "./followUps/publicSurface";
+import { nudgeCard } from "./followUps/nudge";
 import { resolveCardCore, userResponseValidator } from "./followUps/resolve";
 import { queueRewrite } from "./followUps/rewrite";
 import { requireAuth } from "./lib/auth";
@@ -51,7 +50,6 @@ import {
 } from "./lib/validators";
 import { extractionOf } from "./memory/readMarks";
 import { collapseCard } from "./outreach/telegram/checkIn";
-import { nudgeFirstLine } from "./outreach/telegram/copy";
 import schema from "./schema";
 
 const MAX_CARD_CHARS = 200;
@@ -459,15 +457,10 @@ export const markCardExpired = internalMutation({
 	},
 });
 
-/** A card's workflow nudges twice; this bounds the count read. */
-const MAX_NUDGES_PER_CARD = 10;
-
 /**
- * Nudge a still-pending card through the outreach layer, which decides whether
- * and where (#764): the toggle, quiet window, escalation hold and channel are
- * all its gates. Acute tier sends a recency-anchored, wound-free body; other
- * cards send their text only when `cardTextIsPublic` allows (ADR 0005), else
- * the tier's generic line.
+ * Nudge a still-pending card on the workflow's cadence (`followUps/nudge.ts`
+ * says what it sends). A card with a planned nudge (`nudgeAt`, an anchored
+ * event's, #1110) has it in place of the cadence: these stand down.
  *
  * Args unchanged, so sleeping workflows keep calling it. The nudge number in
  * the dedupe key comes from the card's earlier nudges, not an arg.
@@ -476,34 +469,10 @@ export const sendFollowUpNudge = internalMutation({
 	args: { workflowId: vWorkflowId },
 	handler: async (ctx, args) => {
 		const card = await getCardByWorkflow(ctx, args.workflowId);
-		if (!card || card.status !== "pending") {
+		if (!card || card.status !== "pending" || card.nudgeAt !== undefined) {
 			return null;
 		}
-
-		// The lock screen isn't private (ADR 0005): an acute, escalation-derived
-		// or domain-naming card's text stays in-app.
-		let body = card.cardText;
-		if (card.tier === "acute") {
-			body = ACUTE_NUDGE_BODY;
-		} else if (!cardTextIsPublic(card)) {
-			body = fallbackFollowUpCard(card.tier);
-		}
-
-		const earlier = await ctx.db
-			.query("outreach")
-			.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
-			.take(MAX_NUDGES_PER_CARD);
-		await ctx.runMutation(internal.outreach.enqueue.enqueue, {
-			content: { body },
-			dedupeKey: `nudge:${card._id}:${earlier.length + 1}`,
-			emotionalProfileId: card.emotionalProfileId,
-			followUpId: card._id,
-			intent: "nudge",
-			provenance: { triggerReason: `follow_up_${card.tier}` },
-			tier: card.tier,
-			// Telegram's history outlives the lock screen: never the card text.
-			variants: { telegram: { body: nudgeFirstLine(card.tier) } },
-		});
+		await nudgeCard(ctx, card);
 		return null;
 	},
 });

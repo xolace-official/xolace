@@ -18,6 +18,7 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Loading } from "@/components/shared/loading";
 import { useScheme } from "@/design/scheme";
+import { MoveDaySheet } from "@/features/coming-back/check-in/move-day-sheet";
 import { cn } from "@/lib/cn";
 import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
 import { KeyboardSpacer } from "@/lib/keyboard/keyboard-spacer";
@@ -170,6 +171,7 @@ export function CheckInScreen({ offer }: Props) {
 					<KeyboardSpacer />
 				</Animated.View>
 			) : null}
+			<MoveDaySheet />
 		</View>
 	);
 }

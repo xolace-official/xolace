@@ -10,6 +10,7 @@
  * falls back instead of retrying; the daily cap blocks an acute nudge.
  */
 import type { WorkflowId } from "@convex-dev/workflow";
+import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -17,6 +18,7 @@ import {
 	ACUTE_NUDGE_BODY,
 	fallbackFollowUpCard,
 } from "../../ai/prompts/followUpCardWriter";
+import { EVENT_AFTER_CARD_TEXT } from "../../followUps/anchors";
 import { seedSession } from "../../test/fixtures.helpers";
 import type { SeededUser } from "../../test/harness.helpers";
 import { asNewUser } from "../../test/harness.helpers";
@@ -328,6 +330,77 @@ describe("What was this about?", () => {
 		await processSoon(user.root);
 		expect(sent("editMessageText")).toHaveLength(0);
 		expect(sent("sendMessage")).toHaveLength(0);
+	});
+
+	/** A told event of theirs, yesterday in UTC, and a card anchored on it. */
+	async function eventCard(user: SeededUser) {
+		const date = new Date(Date.now() - 24 * 3_600_000)
+			.toISOString()
+			.slice(0, 10);
+		const { cardId, sessionId, workflowId } = await seedCard(user, {
+			anchorDate: date,
+			anchorKind: "event",
+			anchorQuestion: "Monday's interview is close. How are you feeling?",
+			anchorQuestionAfter: "How did the interview go?",
+		});
+		const itemId = await user.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				event: { date, name: "your interview" },
+				importance: 0.8,
+				lastSeenAt: Date.now(),
+				latest: true,
+				origin: "stated",
+				quote: "my interview is Monday",
+				sessionId,
+				sightings: 1,
+				source: { kind: "session" },
+				status: "suggested",
+				text: "They have a job interview.",
+				type: "upcoming_event",
+				version: 1,
+			})
+		);
+		await user.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", cardId, { anchorItemId: itemId })
+		);
+		return { itemId, workflowId };
+	}
+
+	it("quotes an event's feeling question once its day is over, never the event (#1107)", async () => {
+		const { secret, user } = await linked();
+		const { workflowId } = await eventCard(user);
+		await nudge(user, workflowId);
+		const { messageId, reveal } = theCheckIn();
+		forgetCalls();
+
+		await post(user.root, tapUpdate(reveal, messageId), secret);
+		await processSoon(user.root);
+
+		const [edit] = sent("editMessageText");
+		expect(edit?.params.text).toBe(
+			`${fallbackFollowUpCard("standard")}\n\n${EVENT_AFTER_CARD_TEXT}`
+		);
+		expect(edit?.params.text).not.toMatch(/interview/i);
+	});
+
+	it("quotes the card as written once its event is forgotten, never that it is behind them", async () => {
+		const { secret, user } = await linked();
+		const { itemId, workflowId } = await eventCard(user);
+		await nudge(user, workflowId);
+		const { messageId, reveal } = theCheckIn();
+		workpoolTest.register(user.root, "memoryWork");
+		await user.t.mutation(api.memory.remember.forget, { itemId });
+		forgetCalls();
+
+		await post(user.root, tapUpdate(reveal, messageId), secret);
+		await processSoon(user.root);
+
+		const [edit] = sent("editMessageText");
+		expect(edit?.params.text).toBe(
+			`${fallbackFollowUpCard("standard")}\n\n${CARD_TEXT}`
+		);
 	});
 
 	it("on a closed check-in, says it has closed and collapses it again", async () => {

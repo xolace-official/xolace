@@ -8,6 +8,7 @@ import {
 	query,
 } from "./_generated/server";
 import { noteQuoteOpened } from "./dailyQuotes/opened";
+import { eventToAskAbout } from "./jobs/gentleReturnEvent";
 import { requireAuth } from "./lib/auth";
 import { updateNotificationPrefs } from "./lib/notificationPrefs";
 import { reconcilePushDevice } from "./lib/pushDevices";
@@ -421,6 +422,8 @@ export const recordLandedPublic = mutation({
  */
 export const loadGenerationContext = internalQuery({
 	args: {
+		/** A gentle return's: look for a passed event to ask about (#1113). */
+		askAboutEvent: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
 	},
 	handler: async (ctx, args) => {
@@ -484,6 +487,11 @@ export const loadGenerationContext = internalQuery({
 
 		return {
 			lastSession,
+			// A told event that passed, for a gentle return to ask about (#1113):
+			// through the gate, never its words.
+			passedEvent: args.askAboutEvent
+				? await eventToAskAbout(ctx, access, Date.now())
+				: null,
 			preferences,
 			// The stored currentStreak is a stale mirror; the writer gets the live one.
 			profile: {

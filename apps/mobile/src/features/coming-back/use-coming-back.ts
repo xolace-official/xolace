@@ -8,7 +8,7 @@ import { openBrowserAsync } from "expo-web-browser";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { useFullContext } from "@/lib/convex/use-full-context";
+import { useFullContext, useLocalDay } from "@/lib/convex/use-full-context";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useAppStore } from "@/store/store";
 import {
@@ -103,9 +103,11 @@ export function useComingBackHost(): {
 	}, [active, pending, markReturn]);
 
 	const frozen = useFrozenDays(active);
+	// An event's version turns over at their midnight: a new day re-reads it.
+	const localDay = useLocalDay();
 	const card = useQuery(
 		api.followUps.waiting.getWaitingCard,
-		profile ? {} : "skip"
+		profile ? { day: localDay } : "skip"
 	);
 	const event = useMonthEvent(!!profile);
 

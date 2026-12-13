@@ -5,6 +5,7 @@ import { badgeArt, badgeArtValidator } from "../achievements/art";
 import { findAchievement } from "../achievements/catalog";
 import { quoteDay } from "../dailyQuotes/day";
 import { cardTextIsPublic } from "../followUps/publicSurface";
+import { heldCardText } from "../followUps/rewrite";
 import { findWaitingCard } from "../followUps/waiting";
 import { letterProfileOf } from "../letters/profiles";
 import { requireAuth } from "../lib/auth";
@@ -199,9 +200,15 @@ async function followUpSnapshot(
 	const waitingUntil = stillPending
 		? card.createdAt + followUpLifetimeMs(card.tier)
 		: waitingSince(card) + WAITING_CARD_LIFETIME_MS;
-	// Two literals, not a spread, so the type reads `cardText?: string`.
+	// Two literals, not a spread, so the type reads `cardText?: string`. An
+	// anchored event's after version once its day is over (#1107).
 	return cardTextIsPublic(card)
-		? { cardId: card._id, cardText: card.cardText, waitingFrom, waitingUntil }
+		? {
+				cardId: card._id,
+				cardText: await heldCardText(ctx, card, now),
+				waitingFrom,
+				waitingUntil,
+			}
 		: { cardId: card._id, waitingFrom, waitingUntil };
 }
 

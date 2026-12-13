@@ -12,6 +12,7 @@ import {
 } from "@/features/coming-back/coming-back-model";
 import type { Answer, CheckInTier } from "@/features/coming-back/copy";
 import { fixtureCard } from "@/features/coming-back/dev/fixtures";
+import { moveOf } from "@/features/coming-back/event-move-model";
 
 const noop = () => undefined;
 const NOD = "12 days of showing up. It counts.";
@@ -23,12 +24,15 @@ export function FixtureCheckIn({
 	escalation = false,
 	picked: initial = null,
 	anchor,
+	moving = false,
 }: {
 	tier?: CheckInTier;
 	escalation?: boolean;
 	picked?: Answer | null;
 	/** What it asks about, as the server sends it (#1104, #1106); else the mirror. */
 	anchor?: WaitingCard["anchor"];
+	/** It got moved's day picker open (#1111). */
+	moving?: boolean;
 }) {
 	const card = {
 		...fixtureCard(tier, anchor),
@@ -41,6 +45,8 @@ export function FixtureCheckIn({
 	);
 	const [note, setNote] = useState("");
 	const [share, setShare] = useState(false);
+	const [open, setOpen] = useState(moving);
+	const offer = moveOf(card, new Date(card.createdAt));
 	const careful = isCareful(card);
 	const insets = useSafeAreaInsets();
 	return (
@@ -53,9 +59,12 @@ export function FixtureCheckIn({
 					value={{
 						actions: {
 							close: noop,
+							closeMove: () => setOpen(false),
 							done: noop,
 							go: noop,
 							leaving: noop,
+							move: () => setOpen(false),
+							openMove: () => setOpen(true),
 							pick: (a) => {
 								setPicked((p) => p ?? a.response);
 								setChosen((c) => c ?? a);
@@ -71,6 +80,7 @@ export function FixtureCheckIn({
 							careful,
 							chosen,
 							loading: false,
+							move: offer ? { ...offer, open, saving: false } : null,
 							nod: NOD,
 							note,
 							picked,

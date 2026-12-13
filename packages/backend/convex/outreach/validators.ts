@@ -264,10 +264,17 @@ export const outreachProvenanceValidator = v.object({
 	/** An affirmation-shaped send (was the `affirmation` type). */
 	affirmation: v.optional(v.boolean()),
 	generatedBy: v.optional(generatedByValidator),
+	/**
+	 * A gentle return asking how a told event went (#1113): `named` when the
+	 * push says the event, `unnamed` when it asks about "the day you mentioned".
+	 */
+	passedEvent: v.optional(v.union(v.literal("named"), v.literal("unnamed"))),
 	patternContextUsed: v.optional(v.boolean()),
 	reachUsed: v.optional(reachValidator),
 	triggerReason: v.string(),
 });
+
+export type OutreachProvenance = Infer<typeof outreachProvenanceValidator>;
 
 /** A Telegram text's safeguard level once it's past crisis (#771). */
 export const burstLevelValidator = v.union(

@@ -1,7 +1,11 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import type { AnchorAnswer, AnchorKind } from "../followUps/anchors";
+import type {
+	AnchorAnswer,
+	AnchorKind,
+	AnchorVersion,
+} from "../followUps/anchors";
 import type {
 	ResolveSource,
 	userResponseValidator,
@@ -16,6 +20,7 @@ import type {
 	linkSourceValidator,
 	OutreachChannel,
 	OutreachIntent,
+	OutreachProvenance,
 	revokedReasonValidator,
 	SuppressedReason,
 } from "./validators";
@@ -49,6 +54,18 @@ type OutreachEvents = {
 		days_linked: number;
 		reason: RevokedReason;
 	};
+	/** It got moved on an event's follow-up (#1111): never the event or its day. */
+	check_in_event_moved: {
+		/** Whole days from the event's old day to its new one (negative: earlier). */
+		days_moved: number;
+		escalation_derived: boolean;
+		/** Whether the follow-up's one nudge now goes (before its expiry). */
+		nudge_planned: boolean;
+		plan: Plan;
+		tier: FollowUpTier;
+		/** Which version of the question was shown when they moved it. */
+		version: AnchorVersion;
+	};
 	follow_up_resolved: {
 		/** The anchor's answer, when the client sent one it offers (#1103). */
 		anchor_answer?: AnchorAnswer;
@@ -71,6 +88,11 @@ type OutreachEvents = {
 		channel?: OutreachChannel;
 		intent: OutreachIntent;
 		outcome: "routed" | "deferred" | "suppressed" | "no_channel";
+		/**
+		 * A gentle return asking how a told event went (#1113), the push
+		 * naming it or not: never the event, its words or its day.
+		 */
+		passed_event?: "named" | "unnamed";
 		suppressed_by?: "escalation" | "dormancy" | "rate_limit";
 		tier?: FollowUpTier;
 	};
@@ -100,6 +122,14 @@ const PERSONLESS = "$process_person_profile";
 export const OUTREACH_EVENT_KEYS = {
 	channel_linked: ["$set", "channel", "plan", "relink", "source"],
 	channel_unlinked: ["$set", "channel", "days_linked", "reason"],
+	check_in_event_moved: [
+		"days_moved",
+		"escalation_derived",
+		"nudge_planned",
+		"plan",
+		"tier",
+		"version",
+	],
 	follow_up_resolved: [
 		"anchor_answer",
 		"anchor_kind",
@@ -117,7 +147,14 @@ export const OUTREACH_EVENT_KEYS = {
 		"is_fallback",
 		"status",
 	],
-	outreach_routed: ["channel", "intent", "outcome", "suppressed_by", "tier"],
+	outreach_routed: [
+		"channel",
+		"intent",
+		"outcome",
+		"passed_event",
+		"suppressed_by",
+		"tier",
+	],
 	telegram_inbound: [PERSONLESS, "kind", "outcome", "plan"],
 	telegram_webhook_drift: [PERSONLESS, "pending_update_count", "problems"],
 } as const satisfies {
@@ -193,14 +230,17 @@ export async function captureRouted(
 	input: {
 		emotionalProfileId: Id<"emotional_profiles">;
 		intent: OutreachIntent;
+		provenance?: Pick<OutreachProvenance, "passedEvent">;
 		tier?: FollowUpTier;
 	},
 	outcome:
 		| { kind: "suppressed"; reason: SuppressedReason }
 		| { channel: OutreachChannel; kind: "queued"; deferred: boolean }
 ): Promise<void> {
+	const passedEvent = input.provenance?.passedEvent;
 	const base = {
 		intent: input.intent,
+		...(passedEvent && { passed_event: passedEvent }),
 		...(input.tier && { tier: input.tier }),
 	};
 	if (outcome.kind === "queued") {

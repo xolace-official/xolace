@@ -16,6 +16,7 @@ import { useTokenColors } from "@/lib/use-token-color";
 import { useCheckIn } from "../check-in-data";
 import { CHECK_IN } from "../copy";
 import { AnswerChip, CHIP_GAP } from "./answer-chip";
+import { MovePill } from "./move-pill";
 
 const H = {
 	chipY: 230,
@@ -167,6 +168,7 @@ export function CheckInHead() {
 					>
 						{state.question}
 					</AppText>
+					<MovePill />
 				</Animated.View>
 			</View>
 			<AnswerChip chosen={state.chosen} reduced={reduced} />

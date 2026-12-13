@@ -129,6 +129,18 @@ export function checkInDate(
 	);
 }
 
+/**
+ * The event's first day on or after `from`, or null once it has passed: a
+ * one-off event's date, a yearly one's next. What a follow-up asks about
+ * (#1107).
+ */
+export const nextOccurrence = (
+	event: MemoryItemEvent,
+	from: string
+): string | null =>
+	occurrencesAround(event, from).find((date) => daysFrom(from, date) >= 0) ??
+	null;
+
 /** Wall-clock parts of an instant in a time zone, or null for an unknown zone. */
 function wallClock(at: number, timezone: string): number | null {
 	try {
@@ -236,3 +248,14 @@ export function whenOf({ date, days }: NearOccurrence): string {
 		? `in ${days} days, ${dayInWords(date)}`
 		: `${-days} days ago, ${dayInWords(date)}`;
 }
+
+/** The note a moved event's words end with (#1111), and their full stop. */
+const MOVED_NOTE = /\s*\(moved to [^)]*\)\.?$/;
+
+/**
+ * A moved event's words (#1111): the words they told it in, which may name
+ * the day it was on, then the day they moved it to, so a reader never takes
+ * the old day for the new. Moved again, the last note gives way.
+ */
+export const movedEventText = (text: string, date: string) =>
+	`${text.replace(MOVED_NOTE, "").replace(/[.!\s]+$/, "")} (moved to ${dayInWords(date)}).`;

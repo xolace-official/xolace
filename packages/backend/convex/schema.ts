@@ -6,6 +6,7 @@ import { dailyQuoteSettingValidator } from "./dailyQuotes/validators";
 import {
 	anchorAnswerValidator,
 	anchorKindValidator,
+	eventAskedValidator,
 } from "./followUps/anchors";
 import { giftOfferMomentValidator } from "./gifts/offerSeasons";
 import {
@@ -1538,6 +1539,10 @@ export default defineSchema({
 		// it reads as. Absent on a response alone (old builds, Telegram, a
 		// dismiss) and on cards answered before #1103.
 		anchorAnswer: v.optional(anchorAnswerValidator),
+		// The day of the anchored upcoming event (#1107), "YYYY-MM-DD" on
+		// their calendar: the question asks `anchorQuestionAfter` once that
+		// day is over where they are (`followUps/eventVersion.ts`).
+		anchorDate: v.optional(v.string()),
 		// The anchored memory item (#1104): the tool the user said helped in
 		// this session, picked by the rewrite after extraction
 		// (`followUps/rewrite.ts`). An answer credits exactly this tool.
@@ -1548,6 +1553,9 @@ export default defineSchema({
 		// The anchor's question, beside `cardText`, which stays the feeling
 		// question old builds, the nudge and the widget read (ADR 0005).
 		anchorQuestion: v.optional(v.string()),
+		// An event anchor's question once its day is over (#1107): how it
+		// went. `anchorQuestion` asks ahead of it, through its day.
+		anchorQuestionAfter: v.optional(v.string()),
 
 		// What the card should say in-app. Generated (Haiku) at workflow start
 		// from the session's mirror + classifier data, or FALLBACK_FOLLOWUP_CARD
@@ -1568,6 +1576,12 @@ export default defineSchema({
 		// First viewing, never re-stamped: a shown card expires
 		// WAITING_CARD_LIFETIME_MS after it. Absent on cards shown before B1.
 		firstShownAt: v.optional(v.number()),
+		// When its one nudge goes, in place of the workflow's fixed cadence
+		// (#1110): an anchored event's, 10:00 the morning after it where they
+		// are, past their quiet window (`followUps/nudge.ts`). Kept even when
+		// that falls after the card's expiry, which sends none. Absent: the
+		// cadence nudges.
+		nudgeAt: v.optional(v.number()),
 		// When `markReturn` flipped it to ready (the person came back).
 		// Absent on cards made ready before B1.
 		readyAt: v.optional(v.number()),
@@ -2668,6 +2682,11 @@ export default defineSchema({
 	// Purged with the session it rests on (lib/sessionCascade.ts), by turning
 	// personal memory off, the data wipe and account deletion.
 	memory_items: defineTable({
+		// An upcoming event's follow-up asked how it went, after its day, and
+		// they answered (#1107): which day of it, the answer and when. The
+		// mirror, Talk and Telegram then carry the answer and don't ask again.
+		// On this version only: a new version is a new telling.
+		askedAfter: v.optional(eventAskedValidator),
 		// The first version of the chain; absent on that first version.
 		chainId: v.optional(v.id("memory_items")),
 		createdAt: v.number(),

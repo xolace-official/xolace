@@ -15,7 +15,12 @@
  * sample outputs (positive examples cause mode-collapse / fixation).
  */
 
-import { TOLD_ITEM_ANSWERS, TOOL_ANSWERS } from "../../followUps/anchors";
+import {
+	EVENT_AFTER_ANSWERS,
+	EVENT_BEFORE_ANSWERS,
+	TOLD_ITEM_ANSWERS,
+	TOOL_ANSWERS,
+} from "../../followUps/anchors";
 import type { Domain } from "../../lib/understandingVocab";
 
 export type FollowUpCardTier = "acute" | "elevated" | "standard";
@@ -142,11 +147,16 @@ export type AnchorQuestionContext = {
 	mirrorText?: string | null;
 	/** Their memory profile, told lines only (the gate's `followUp` reader). */
 	memoryProfile?: string | null;
+	/** An event's day in words (#1107): "Thursday 17 December". */
+	day?: string | null;
 };
 
 /** An anchor question's user prompt: the item, their words, the mirror, the background. */
 function anchorFacts(lead: string, ctx: AnchorQuestionContext): string {
 	const facts = [`${lead}: ${ctx.item}`];
+	if (ctx.day) {
+		facts.push(`Its day: ${ctx.day}`);
+	}
 	if (ctx.quote) {
 		facts.push(`Their words: "${ctx.quote}"`);
 	}
@@ -221,6 +231,49 @@ Name the person or thing in their own plain terms, from what they told you below
 - NEVER invent details the person did not express.`;
 
 	return { system, user: anchorFacts("What they told you", ctx) };
+}
+
+/**
+ * The prompt for a check-in's two questions about an upcoming event they
+ * told Xolace (#1107): one asked ahead of it, through its day, fitting the
+ * before answers (Steady enough, Nervous, Dreading it), and one asked once
+ * its day is over, fitting the after answers (It went well, Mixed, It was
+ * hard). The app asks whichever it is then; `cardText` stays the feeling
+ * question beside them.
+ */
+export function buildEventQuestionPrompt(ctx: AnchorQuestionContext): {
+	system: string;
+	user: string;
+} {
+	// Only what answers the question: It got moved (#1111) opens a day picker.
+	const labels = (answers: readonly { label: string; response?: unknown }[]) =>
+		answers
+			.filter((a) => a.response)
+			.map((a) => `"${a.label}"`)
+			.join(", ");
+	const system = `You are the voice of Xolace writing a quiet follow-up check-in.
+
+Xolace is an emotional processing space, not therapy and not a chatbot. A while ago the person told you about something coming up for them. Write two questions about it: one asked ahead of it (up to and on its day), asking gently how they are feeling about it, and one asked once its day is over, asking how it went. They will answer the first with one of ${labels(EVENT_BEFORE_ANSWERS)}, and the second with one of ${labels(EVENT_AFTER_ANSWERS)}, so each must read naturally with its answers. Those answers show as buttons beneath it: never list or name them in the question.
+
+## Output
+Exactly two lines, nothing else:
+Before: <the question asked ahead of it>
+After: <the question asked once it has passed>
+Each one sentence, at most two short ones. No greeting, no name of theirs, no quotation marks, no markdown, no emoji. Each under 160 characters.
+
+## Source material
+Name the event in their own plain terms, from what they told you below; the first question may name its day. Do NOT quote them verbatim.
+
+## NEVER
+- NEVER ask how it went in the first question: it has not happened yet.
+- NEVER suggest, recommend, or urge them to prepare, do or try anything.
+- NEVER predict how it will go, or promise outcomes.
+- NEVER diagnose, or use clinical terms.
+- NEVER be cheerful, peppy, or use exclamation marks.
+- NEVER reference that this is an automated message, a "notification", or a "follow-up".
+- NEVER invent details the person did not express.`;
+
+	return { system, user: anchorFacts("What they told you is coming", ctx) };
 }
 
 /**

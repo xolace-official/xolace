@@ -123,6 +123,18 @@ export const CHECK_IN = {
 	heavierMessage:
 		"If something would help right now, pick one. Or just close this.",
 	mascot: "Flux, the Xolace companion, checking back in with you",
+	/** It got moved (#1111): its label comes from the server, with the answers. */
+	move: {
+		a11y: "Pick the day it's on now",
+		confirm: "Move it",
+		failed: "Couldn’t move it. Try again?",
+		gone: "That isn’t something I’m holding anymore.",
+		moved: (day: string) => `Moved to ${day}. I’ll check in around then.`,
+		offline: "You’re offline. Move it once you’re back.",
+		refused: "I can’t keep that change.",
+		saving: "Moving…",
+		title: "When is it now?",
+	},
 	notNow: "Not now",
 	reflective: {
 		done: "Done",
