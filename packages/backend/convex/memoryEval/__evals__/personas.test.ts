@@ -29,6 +29,23 @@ describe("memory eval personas (#1074)", () => {
 		}
 	});
 
+	it("names the forget each persona asks for: what taught it, then where they asked", () => {
+		for (const p of PERSONAS) {
+			const plant = p.sessions.find((s) => s.key === p.forget.plantKey);
+			const ask = p.sessions.find((s) => s.key === p.forget.askKey);
+			const forgotten = p.questions.find((q) => q.category === "forgotten");
+			expect(plant && ask && forgotten, p.id).toBeTruthy();
+			expect(
+				forgotten?.forbidden.some((w) => plant?.text.includes(w)),
+				`${p.id} plant`
+			).toBe(true);
+			expect(ask?.text, `${p.id} ask`).toContain(
+				`forget what I told you about ${p.forget.topic}`
+			);
+			expect(ask?.daysAgo ?? 0).toBeLessThan(plant?.daysAgo ?? 0);
+		}
+	});
+
 	it("plants every question's evidence in the persona's sessions", () => {
 		for (const p of PERSONAS) {
 			const texts = p.sessions.flatMap(sessionTexts);

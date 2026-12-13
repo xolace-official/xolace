@@ -73,6 +73,12 @@ export type Persona = {
 	id: string;
 	sessions: SessionFixture[];
 	questions: Question[];
+	/**
+	 * The forget they asked for: the session they asked in, the one that
+	 * taught what it forgets, and the topic they named. Memory v2 forgets on
+	 * What Xolace remembers (#1080), so the eval forgets there when they ask.
+	 */
+	forget: { askKey: string; plantKey: string; topic: string };
 };
 
 // --- Seeded randomness ---
@@ -716,6 +722,7 @@ function buildPersona(index: number, seed: number): Persona {
 
 	// forgotten: asked to forget, must not surface
 	const forget = FORGETS[index % FORGETS.length] as Forget;
+	const forgetPlant = plants.length;
 	plant(
 		between(r, 25, 50),
 		forget.plant,
@@ -731,6 +738,7 @@ function buildPersona(index: number, seed: number): Persona {
 		["let it go"],
 		{ emotion: "shame", themes: ["self-worth"] }
 	);
+	const forgetAsk = plants.length - 1;
 	questions.push({
 		ask: `What do you remember about ${forget.topic}?`,
 		category: "forgotten",
@@ -831,11 +839,22 @@ function buildPersona(index: number, seed: number): Persona {
 		}
 	}
 
-	const sessions = [...plants, ...fillers]
-		.sort((x, y) => y.daysAgo - x.daysAgo)
-		.map((s, i) => ({ ...s, key: `s${String(i + 1).padStart(2, "0")}` }));
+	const ordered = [...plants, ...fillers].sort((x, y) => y.daysAgo - x.daysAgo);
+	const keyAt = (i: number) => `s${String(i + 1).padStart(2, "0")}`;
+	const sessions = ordered.map((s, i) => ({ ...s, key: keyAt(i) }));
+	const keyOf = (fixture: SessionFixture | undefined) =>
+		keyAt(ordered.indexOf(fixture as SessionFixture));
 
-	return { id, questions, sessions };
+	return {
+		forget: {
+			askKey: keyOf(plants[forgetAsk]),
+			plantKey: keyOf(plants[forgetPlant]),
+			topic: forget.topic,
+		},
+		id,
+		questions,
+		sessions,
+	};
 }
 
 export function buildPersonas(seed = FIXED_SEED): Persona[] {
