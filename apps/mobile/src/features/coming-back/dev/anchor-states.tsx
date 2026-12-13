@@ -1,7 +1,12 @@
 import type { ComponentProps } from "react";
 import type { DevState } from "@/dev/dev-state";
 import { FixtureCheckIn } from "./fixture-check-in";
-import { FIXTURE_TOLD_ANCHOR, FIXTURE_TOOL_ANCHOR } from "./fixtures";
+import {
+	FIXTURE_EVENT_AFTER_ANCHOR,
+	FIXTURE_EVENT_BEFORE_ANCHOR,
+	FIXTURE_TOLD_ANCHOR,
+	FIXTURE_TOOL_ANCHOR,
+} from "./fixtures";
 
 const anchored = (
 	title: string,
@@ -13,11 +18,25 @@ const anchored = (
 });
 
 /**
- * Check-ins that ask about something memory anchored them on (#1104, #1106),
+ * Check-ins that ask about something memory anchored them on (#1104, #1106, #1107),
  * with the answers the server sends for it, for visual review. Their ids stay
  * literal in `states.tsx`, where the dev registry reads them.
  */
 export const ANCHORED = {
+	eventAfter: anchored("Check-in after an event they told Xolace about", {
+		anchor: FIXTURE_EVENT_AFTER_ANCHOR,
+	}),
+	eventAfterWentWell: anchored("After-event check-in: It went well", {
+		anchor: FIXTURE_EVENT_AFTER_ANCHOR,
+		picked: "lighter",
+	}),
+	eventBefore: anchored("Check-in before an event they told Xolace about", {
+		anchor: FIXTURE_EVENT_BEFORE_ANCHOR,
+	}),
+	eventBeforeDreading: anchored("Before-event check-in: Dreading it", {
+		anchor: FIXTURE_EVENT_BEFORE_ANCHOR,
+		picked: "heavier",
+	}),
 	told: anchored("Check-in about someone they told Xolace about", {
 		anchor: FIXTURE_TOLD_ANCHOR,
 	}),
