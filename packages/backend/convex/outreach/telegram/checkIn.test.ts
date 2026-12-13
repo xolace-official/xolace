@@ -17,6 +17,7 @@ import {
 	ACUTE_NUDGE_BODY,
 	fallbackFollowUpCard,
 } from "../../ai/prompts/followUpCardWriter";
+import { EVENT_AFTER_CARD_TEXT } from "../../followUps/anchors";
 import { seedSession } from "../../test/fixtures.helpers";
 import type { SeededUser } from "../../test/harness.helpers";
 import { asNewUser } from "../../test/harness.helpers";
@@ -328,6 +329,28 @@ describe("What was this about?", () => {
 		await processSoon(user.root);
 		expect(sent("editMessageText")).toHaveLength(0);
 		expect(sent("sendMessage")).toHaveLength(0);
+	});
+
+	it("quotes an event's feeling question once its day is over, never the event (#1107)", async () => {
+		const { secret, user } = await linked();
+		const { workflowId } = await seedCard(user, {
+			anchorDate: "2026-01-05",
+			anchorKind: "event",
+			anchorQuestion: "Monday's interview is close. How are you feeling?",
+			anchorQuestionAfter: "How did the interview go?",
+		});
+		await nudge(user, workflowId);
+		const { messageId, reveal } = theCheckIn();
+		forgetCalls();
+
+		await post(user.root, tapUpdate(reveal, messageId), secret);
+		await processSoon(user.root);
+
+		const [edit] = sent("editMessageText");
+		expect(edit?.params.text).toBe(
+			`${fallbackFollowUpCard("standard")}\n\n${EVENT_AFTER_CARD_TEXT}`
+		);
+		expect(edit?.params.text).not.toMatch(/interview/i);
 	});
 
 	it("on a closed check-in, says it has closed and collapses it again", async () => {

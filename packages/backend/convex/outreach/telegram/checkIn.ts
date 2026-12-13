@@ -8,6 +8,8 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../../_generated/server";
+import { cardTextOf } from "../../followUps/anchors";
+import { anchorVersion } from "../../followUps/eventVersion";
 import type { FollowUpTier } from "../validators";
 import { appLink } from "./appLinks";
 import {
@@ -528,11 +530,13 @@ export async function reveal(
 	if (delivery.revealedAt !== undefined) {
 		return NO_REPLY;
 	}
+	const now = Date.now();
 	await ctx.db.patch("outreach_deliveries", delivery._id, {
-		revealedAt: Date.now(),
+		revealedAt: now,
 	});
 	const message = checkInMessage({
-		cardText: card.cardText,
+		// An event's after version once its day is over (#1107).
+		cardText: cardTextOf(card, await anchorVersion(ctx, card, now)),
 		deliveryId: delivery._id,
 		escalationDerived: card.escalationDerived,
 		firstLine: firstLineOf(outreach),

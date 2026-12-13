@@ -18,6 +18,8 @@ import type {
 	TapAnswer,
 } from "../../ai/telegram/replyPrompt";
 import { raiseEscalation } from "../../escalation/events";
+import { cardTextOf } from "../../followUps/anchors";
+import { anchorVersion } from "../../followUps/eventVersion";
 import {
 	REFLECTION_MAX_LENGTH,
 	resolveCardCore,
@@ -196,8 +198,13 @@ async function cardInView(
 const isTapAnswer = (value: string | undefined): value is TapAnswer =>
 	value === "lighter" || value === "still_here" || value === "heavier";
 
-const asReplyCard = (card: Doc<"follow_up_cards">): ReplyCard => ({
-	text: card.cardText,
+/** The card as a reply reads it: its text in the version asked now (#1107). */
+const asReplyCard = async (
+	ctx: QueryCtx,
+	card: Doc<"follow_up_cards">,
+	now: number
+): Promise<ReplyCard> => ({
+	text: cardTextOf(card, await anchorVersion(ctx, card, now)),
 	...(card.compoundingDomain && { domain: card.compoundingDomain }),
 	...(card.status === "resolved" &&
 		isTapAnswer(card.userResponse) && { answer: card.userResponse }),
@@ -276,7 +283,7 @@ export const replyContext = internalQuery({
 			.unique();
 		const { now } = args;
 		return {
-			card: card ? asReplyCard(card) : null,
+			card: card ? await asReplyCard(ctx, card, now) : null,
 			memory: (await talkPreload(ctx, profile, now, { reader: "telegram" }))
 				.talkMemory,
 			reach: prefs?.notifications?.reach ?? "warm",
