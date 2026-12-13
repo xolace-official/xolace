@@ -7,6 +7,7 @@ import {
 	query,
 } from "../_generated/server";
 import { syncDailyQuoteSchedule } from "../dailyQuotes/schedule";
+import { replanEventNudges } from "../followUps/nudgePlan";
 import { requireAuth } from "./auth";
 
 type NotificationPrefs = Doc<"preferences">["notifications"];
@@ -50,6 +51,15 @@ export async function updateNotificationPrefs(
 		partial.timezone !== preferences.notifications.timezone;
 	if ("dailyQuote" in partial || movedZone) {
 		await syncDailyQuoteSchedule(ctx, emotionalProfileId, notifications);
+	}
+	// An event-anchored follow-up nudges at 10:00 their time, past their
+	// quiet window (#1110): either moving moves it.
+	const movedQuiet =
+		"quietWindow" in partial &&
+		JSON.stringify(partial.quietWindow) !==
+			JSON.stringify(preferences.notifications.quietWindow);
+	if (movedZone || movedQuiet) {
+		await replanEventNudges(ctx, emotionalProfileId);
 	}
 }
 

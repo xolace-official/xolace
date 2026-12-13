@@ -81,3 +81,34 @@ export async function planEventNudge(
 		});
 	}
 }
+
+/** A profile holds one pending follow-up at a time; this only bounds strays. */
+const PENDING_CARDS_READ = 5;
+
+/**
+ * Plan the nudge of each pending event-anchored card again, from its
+ * `anchorDate`: their time zone or quiet window changed, so the morning
+ * after it falls elsewhere. A card without a plan (memory off gave it back
+ * to its cadence) keeps none; the old plan stands down when it comes due
+ * (`nudgeAt` no longer its time).
+ */
+export async function replanEventNudges(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	const pending = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_status", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("status", "pending")
+		)
+		.take(PENDING_CARDS_READ);
+	for (const card of pending) {
+		if (
+			card.anchorKind === "event" &&
+			card.anchorDate &&
+			card.nudgeAt !== undefined
+		) {
+			await planEventNudge(ctx, card, card.anchorDate);
+		}
+	}
+}

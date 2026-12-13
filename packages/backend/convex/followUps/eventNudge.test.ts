@@ -385,6 +385,45 @@ describe("the morning-after nudge (#1110)", () => {
 		expect(await nudgesOf(card)).toEqual([]);
 	});
 
+	it("moves with them when their time zone or quiet window changes", async () => {
+		await notify({ timezone: "Pacific/Auckland" });
+		const card = await toldAndRewritten(INTERVIEW);
+		// 10:00 Friday in Auckland (UTC+13) is Thursday, 21:00 UTC.
+		const auckland = Date.UTC(2026, 11, 17, 21);
+		expect(card.nudgeAt).toBe(auckland);
+
+		// They move to Los Angeles: 10:00 Friday there is 18:00 UTC.
+		await user.t.mutation(api.preferences.update, {
+			notificationTimezone: "America/Los_Angeles",
+		});
+		const losAngeles = Date.UTC(2026, 11, 18, 18);
+		expect((await cardOf(card.sessionId)).nudgeAt).toBe(losAngeles);
+
+		// A reach change moves nothing.
+		await user.t.mutation(api.preferences.update, {
+			notificationReach: "quiet",
+		});
+		expect((await cardOf(card.sessionId)).nudgeAt).toBe(losAngeles);
+
+		// Quiet until 11:00 there: the nudge waits for it.
+		await user.t.mutation(api.preferences.update, {
+			notificationQuietWindow: { dontReachAfter: 22, dontReachBefore: 11 },
+		});
+		const eleven = Date.UTC(2026, 11, 18, 19);
+		expect((await cardOf(card.sessionId)).nudgeAt).toBe(eleven);
+		expect((await plannedFor(card)).map((j) => j.at)).toEqual([
+			auckland,
+			losAngeles,
+			eleven,
+		]);
+
+		// Only the plan standing sends.
+		await runPlanned(card);
+		expect(await nudgesOf(card)).toEqual([
+			{ at: eleven, body: EVENT_AFTER_CARD_TEXT },
+		]);
+	});
+
 	it("asks the mirror as written once they forget the event", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
 		const event = await user.root.run(async (ctx) =>
