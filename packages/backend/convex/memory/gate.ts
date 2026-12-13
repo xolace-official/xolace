@@ -1445,7 +1445,7 @@ export async function toolUsedBetween(
 	return null;
 }
 
-/** A session's tools looked through, for the one a follow-up anchors on. */
+/** A session's items looked through, for the one a follow-up anchors on. */
 const SESSION_TOOLS = 20;
 
 /**
@@ -1497,6 +1497,61 @@ export async function toolToldIn(
 	);
 }
 
+/**
+ * What a follow-up may ask about as a told item (#1106): someone in their
+ * life, or a fact about it. Not a tool, an upcoming event or an anticipated
+ * moment (anchors of their own, or never one), nor a preference: how they
+ * like Xolace to be is no "how are things with it since".
+ */
+const TOLD_ANCHOR_TYPES: ReadonlySet<Doc<"memory_items">["type"]> = new Set([
+	"person",
+	"fact",
+]);
+
+const mayAnchorOnTold = (item: Doc<"memory_items">) =>
+	TOLD_ANCHOR_TYPES.has(item.type) && isTold(item);
+
+/**
+ * The told item a follow-up may anchor on (#1106) when its session told
+ * memory of no tool, or null: a person or fact kept from that session, told
+ * (stated in their words or confirmed) and in reach (`heldItem`). Never an
+ * inferred item, another session's or a crisis session's. The one weighing
+ * most, else the newest. An item first kept from an earlier session and only
+ * sighted again in this one keeps that session, so it is not this one's.
+ */
+export async function toldItemIn(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	session: Doc<"sessions">
+): Promise<Doc<"memory_items"> | null> {
+	if (
+		!access.personalMemory ||
+		session.emotionalProfileId !== access.profileId ||
+		isCrisisSession(session)
+	) {
+		return null;
+	}
+	const keptFrom = await ctx.db
+		.query("memory_items")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
+		.take(SESSION_TOOLS);
+	const now = Date.now();
+	const told: Doc<"memory_items">[] = [];
+	for (const item of keptFrom) {
+		const held = TOLD_ANCHOR_TYPES.has(item.type)
+			? await heldItem(ctx, access, item, now)
+			: null;
+		if (held && mayAnchorOnTold(held)) {
+			told.push(held);
+		}
+	}
+	return (
+		told.sort(
+			(a, b) => b.importance - a.importance || b.lastSeenAt - a.lastSeenAt
+		)[0] ?? null
+	);
+}
+
 /** Versions of one item looked through, for its newest. */
 const CHAIN_VERSIONS = 50;
 
@@ -1537,6 +1592,19 @@ export async function anchoredTool(
 ): Promise<Doc<"memory_items"> | null> {
 	const tool = await anchoredItem(ctx, access, itemId);
 	return tool?.type === "tool" ? tool : null;
+}
+
+/**
+ * The told item a follow-up anchors on (#1106), as `anchoredItem` gives it,
+ * while it is still one it may ask about.
+ */
+export async function anchoredToldItem(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const item = await anchoredItem(ctx, access, itemId);
+	return item && mayAnchorOnTold(item) ? item : null;
 }
 
 /** Tools each search fetches, for the few a reader gets. */

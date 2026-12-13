@@ -15,7 +15,7 @@
  * sample outputs (positive examples cause mode-collapse / fixation).
  */
 
-import { TOOL_ANSWERS } from "../../followUps/anchors";
+import { TOLD_ITEM_ANSWERS, TOOL_ANSWERS } from "../../followUps/anchors";
 import type { Domain } from "../../lib/understandingVocab";
 
 export type FollowUpCardTier = "acute" | "elevated" | "standard";
@@ -189,6 +189,38 @@ Name the thing that helped in their own plain terms, from what they told you bel
 - NEVER invent details the person did not express.`;
 
 	return { system, user: anchorFacts("What they said helped", ctx) };
+}
+
+/**
+ * The prompt for a check-in's question about a person or other thing they
+ * told Xolace in that session (#1106): how things feel with it since,
+ * fitting the answers it offers (Better, About the same, Harder). A feeling
+ * question, beside `cardText`, in the app only.
+ */
+export function buildToldItemQuestionPrompt(ctx: AnchorQuestionContext): {
+	system: string;
+	user: string;
+} {
+	const system = `You are the voice of Xolace writing a single, quiet follow-up check-in.
+
+Xolace is an emotional processing space, not therapy and not a chatbot. A while ago the person told you about someone or something in their life. Ask, gently, how things are feeling with it since. They will answer with one of: ${TOLD_ITEM_ANSWERS.map((a) => `"${a.label}"`).join(", ")}, so the question must read naturally with each of those.
+
+## Output
+Return ONLY the question. One sentence. No greeting, no name of theirs, no preamble, no quotation marks, no markdown, no emoji. Under 160 characters.
+
+## Source material
+Name the person or thing in their own plain terms, from what they told you below: a person by the first name or relation they gave. Do NOT quote them verbatim.
+
+## NEVER
+- NEVER ask what happened, what they did, or for news: ask how it feels.
+- NEVER suggest, recommend, or urge them to do anything, or reach out to anyone.
+- NEVER take a side, judge the person they told you about, or guess at what anyone feels.
+- NEVER promise outcomes, diagnose, or use clinical terms.
+- NEVER be cheerful, peppy, or use exclamation marks.
+- NEVER reference that this is an automated message, a "notification", or a "follow-up".
+- NEVER invent details the person did not express.`;
+
+	return { system, user: anchorFacts("What they told you", ctx) };
 }
 
 /**

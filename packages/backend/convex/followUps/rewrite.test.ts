@@ -599,3 +599,178 @@ describe("the anchored tool's credit", () => {
 		expect(await outcomes()).toEqual([]);
 	});
 });
+
+// =============================================================
+// A person or other told item (#1106): the third rung, when the session
+// told memory of no tool that helped.
+// =============================================================
+
+const TOLD_QUESTION = "How are things feeling with Jade since?";
+const JADE_TEXT = "Their sister Jade has gone quiet on them.";
+const JADE = {
+	importance: "high",
+	origin: "stated",
+	quote: "my sister Jade hasn't called in weeks",
+	session: 1,
+	text: JADE_TEXT,
+	type: "person",
+};
+const JOB = {
+	importance: "medium",
+	origin: "stated",
+	quote: "I started a new job in September",
+	session: 1,
+	text: "They started a new job in September.",
+	type: "fact",
+};
+const JADE_VENT =
+	"I started a new job in September and my sister Jade hasn't called in weeks. It's eating at me.";
+
+/** A session whose follow-up memory anchored on Jade. */
+async function anchoredOnJade() {
+	model.question = TOLD_QUESTION;
+	reply(JOB, JADE);
+	const sessionId = await sessionWithFollowUp(JADE_VENT);
+	await extract(sessionId);
+	const card = await cardOf(sessionId);
+	const jade = await user.root.run(async (ctx) =>
+		(await ctx.db.query("memory_items").collect()).find(
+			(i) => i.text === JADE_TEXT
+		)
+	);
+	if (!jade) {
+		throw new Error("Jade was not kept");
+	}
+	return { card, jadeId: jade._id, sessionId };
+}
+
+describe("a follow-up about a person or other told item", () => {
+	it("anchors on the session's most important told item, and asks about it", async () => {
+		const { card, jadeId } = await anchoredOnJade();
+
+		expect(card).toMatchObject({
+			anchorItemId: jadeId,
+			anchorKind: "told_item",
+			anchorQuestion: TOLD_QUESTION,
+			// Old builds, the nudge and the widget still read a feeling question.
+			cardText: CARD_TEXT,
+		});
+		expect(
+			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
+		).toEqual({
+			answers: [
+				{ answer: "better", label: "Better", response: "lighter" },
+				{
+					answer: "about_the_same",
+					label: "About the same",
+					response: "still_here",
+				},
+				{ answer: "harder", label: "Harder", response: "heavier" },
+			],
+			kind: "told_item",
+			question: TOLD_QUESTION,
+		});
+		const [asked] = questionsAsked();
+		expect(asked?.user).toContain(JADE_TEXT);
+	});
+
+	it("still anchors on a tool they said helped", async () => {
+		reply(JADE, WALK_TOOL);
+		const sessionId = await sessionWithFollowUp(`${JADE_VENT} ${VENT}`);
+		await extract(sessionId);
+
+		expect(await cardOf(sessionId)).toMatchObject({
+			anchorKind: "tool",
+			anchorQuestion: QUESTION,
+		});
+	});
+
+	it("never anchors on a guess, a preference or an upcoming event", async () => {
+		reply(
+			{ ...JADE, origin: "inferred", quote: undefined },
+			{
+				importance: "high",
+				origin: "stated",
+				quote: "I'd rather not be asked about work",
+				session: 1,
+				text: "They would rather not be asked about work.",
+				type: "preference",
+			},
+			{
+				event: { date: "2026-10-08" },
+				importance: "high",
+				origin: "stated",
+				quote: "my interview is next Thursday",
+				session: 1,
+				text: "They have a job interview on Thursday 8 October.",
+				type: "upcoming_event",
+			}
+		);
+		const sessionId = await sessionWithFollowUp(
+			"My sister has gone quiet. I'd rather not be asked about work, my interview is next Thursday."
+		);
+		await extract(sessionId);
+
+		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
+		expect(questionsAsked()).toEqual([]);
+	});
+
+	it("reads only what they told Xolace: never a line resting on a guess", async () => {
+		await memoryProfile();
+		await anchoredOnJade();
+
+		const [asked] = questionsAsked();
+		expect(asked?.user).toContain(TOLD_LINE);
+		for (const line of [GUESS_LINE, EARLIER_TOOL_LINE, MOMENT_LINE]) {
+			expect(asked?.user).not.toContain(line);
+		}
+	});
+
+	it.each([
+		["better", "lighter"],
+		["about_the_same", "still_here"],
+		["harder", "heavier"],
+	] as const)("%s reads as %s", async (given, response) => {
+		const { card } = await anchoredOnJade();
+
+		// An app sends the response it shows the answer as; the server's wins.
+		await answer(card._id, "lighter", given);
+
+		expect(await cardOf(card.sessionId)).toMatchObject({
+			anchorAnswer: given,
+			status: "resolved",
+			userResponse: response,
+		});
+	});
+
+	it("credits only the tool used before the answer, by how it reads", async () => {
+		const { card, jadeId } = await anchoredOnJade();
+		const jadeBefore = await weightOf(jadeId);
+		vi.advanceTimersByTime(DAY);
+		reply(WALK_TOOL);
+		await extract(
+			await seedSession(user.root, user.profileId, {
+				rawInput: VENT,
+				state: "completed",
+			})
+		);
+		const [walk] = await toolsKept();
+		const walkBefore = (walk && (await weightOf(walk._id))) ?? 0;
+
+		await answer(card._id, "heavier", "harder");
+
+		expect(await outcomes()).toEqual([
+			expect.objectContaining({ answer: "heavier", itemId: walk?._id }),
+		]);
+		expect(walk && (await weightOf(walk._id))).toBeCloseTo(walkBefore - 0.15);
+		expect(await weightOf(jadeId)).toBe(jadeBefore);
+	});
+
+	it("credits nothing when no tool was used before the answer", async () => {
+		const { card } = await anchoredOnJade();
+
+		await answer(card._id, "lighter", "better");
+
+		expect(await outcomes()).toEqual([]);
+	});
+});

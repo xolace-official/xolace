@@ -7,7 +7,8 @@
  * once, and only while it can still change unseen: `pending` (not shown),
  * no nudge queued for it, not rewritten before, and never acute. Code picks
  * the anchor, the first rung of `ANCHOR_RUNGS` that finds one: a tool the
- * user said helped in that session (`toolToldIn`), told and in reach. The
+ * user said helped in that session (`toolToldIn`), else the person or fact
+ * from it weighing most (`toldItemIn`, #1106), each told and in reach. The
  * writer reads only that, the session's mirror and the told-only memory
  * profile (the gate's `followUp` reader). The question goes in
  * `anchorQuestion`; `cardText` stays the feeling question old builds, the
@@ -27,6 +28,7 @@ import {
 import { writeAnchorQuestion } from "../ai/followUpCard";
 import {
 	type AnchorQuestionContext,
+	buildToldItemQuestionPrompt,
 	buildToolQuestionPrompt,
 } from "../ai/prompts/followUpCardWriter";
 import {
@@ -35,10 +37,12 @@ import {
 } from "../ai/providers/anthropic";
 import { recordAnthropicCall } from "../memory/costLedger";
 import {
+	anchoredToldItem,
 	anchoredTool,
 	type MemoryAccess,
 	memoryAccess,
 	openMemory,
+	toldItemIn,
 	toolToldIn,
 } from "../memory/gate";
 import { type AnchorKind, anchorKindValidator } from "./anchors";
@@ -79,6 +83,12 @@ const ANCHOR_RUNGS: readonly AnchorRung[] = [
 		kind: "tool",
 		pick: toolToldIn,
 		prompt: buildToolQuestionPrompt,
+	},
+	{
+		held: anchoredToldItem,
+		kind: "told_item",
+		pick: toldItemIn,
+		prompt: buildToldItemQuestionPrompt,
 	},
 ];
 

@@ -8,10 +8,10 @@
  * builds keep reading `cardText`, always a feeling question, with their own
  * answers.
  *
- * The mirror, and a tool the user said helped in that session (#1104, set by
- * the rewrite after extraction: `followUps/rewrite.ts`). Told events and
- * other told items come with #1106 and #1107. Schema-safe: no runtime imports
- * beyond validators.
+ * The mirror, a tool the user said helped in that session (#1104) and a
+ * person or other thing they told Xolace in it (#1106), the last two set by
+ * the rewrite after extraction (`followUps/rewrite.ts`). Told events come
+ * with #1107. Schema-safe: no runtime imports beyond validators.
  */
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
@@ -19,7 +19,9 @@ import type { Doc } from "../_generated/dataModel";
 /** What a follow-up asks about. Widened, never narrowed, as anchors arrive. */
 export const anchorKindValidator = v.union(
 	v.literal("mirror"),
-	v.literal("tool")
+	v.literal("tool"),
+	// A person or other thing they told Xolace in that session (#1106).
+	v.literal("told_item")
 );
 export type AnchorKind = Infer<typeof anchorKindValidator>;
 
@@ -33,7 +35,11 @@ export const anchorAnswerValidator = v.union(
 	v.literal("helped"),
 	v.literal("a_little"),
 	v.literal("not_this_time"),
-	v.literal("didnt_get_to_it")
+	v.literal("didnt_get_to_it"),
+	// A told item's (#1106): how things are with it since.
+	v.literal("better"),
+	v.literal("about_the_same"),
+	v.literal("harder")
 );
 export type AnchorAnswer = Infer<typeof anchorAnswerValidator>;
 
@@ -108,6 +114,14 @@ export const TOOL_ANSWERS: readonly OfferedAnswer[] = [
 	},
 ];
 
+// A told item's: how things are with it since. It credits no tool of its
+// own: the tool used before the answer gets the credit, as on a mirror.
+export const TOLD_ITEM_ANSWERS: readonly OfferedAnswer[] = [
+	{ answer: "better", label: "Better", response: "lighter" },
+	{ answer: "about_the_same", label: "About the same", response: "still_here" },
+	{ answer: "harder", label: "Harder", response: "heavier" },
+];
+
 /**
  * Which tool an answer to each kind of anchor credits (#1079, #1104): the
  * tool it anchored on, by its own answer (`memory/toolOutcomes.ts`), or the
@@ -125,6 +139,7 @@ const ANCHOR_RULES: Record<
 	{ answers: readonly OfferedAnswer[]; credits: AnchorCredit }
 > = {
 	mirror: { answers: MIRROR_ANSWERS, credits: "tool_used_before" },
+	told_item: { answers: TOLD_ITEM_ANSWERS, credits: "tool_used_before" },
 	tool: { answers: TOOL_ANSWERS, credits: "anchored_tool" },
 };
 
