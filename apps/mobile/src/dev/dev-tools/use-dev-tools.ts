@@ -18,6 +18,7 @@ export function useDevTools() {
 	const { userId } = useAuth();
 	const setStreak = useMutation(api.devTools.setStreak);
 	const seedFollowUpCard = useMutation(api.devTools.seedFollowUpCard);
+	const seedToolCheckIn = useMutation(api.devTools.seedToolCheckIn);
 	const resetIntake = useMutation(api.devTools.resetIntake);
 	const clearDeferredAnswers = useMutation(api.devTools.clearDeferredAnswers);
 	const clearAgeDeclarations = useMutation(api.devTools.clearAgeDeclarations);
@@ -96,6 +97,17 @@ export function useDevTools() {
 					.then(() =>
 						toast("Memory items seeded", {
 							description: "One told, one guess. Open What Xolace remembers.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedToolCheckIn: () =>
+			once(() =>
+				seedToolCheckIn()
+					.then(() =>
+						toast("Tool check-in seeded", {
+							description:
+								"Asks about a walk; Not this time offers box breathing.",
 						})
 					)
 					.catch(failed("Seed failed"))
