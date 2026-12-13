@@ -163,14 +163,15 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `anchorQuestionAfter`, with the day as `anchorDate`, and refuses the anchor without
   both. The version is read, never stored: `followUps/eventVersion.anchorVersion`
   says `after` once `anchorDate` is over where the user is (the day itself is still
-  `before`), and `getWaitingCard`, `getAnchor`, the nudge and the widget all ask it.
+  `before`), and `getWaitingCard`, `getAnchor`, the nudge, the widget and Telegram's
+  reveal and reply all ask it.
   Before answers: Steady enough, Nervous, Dreading it; after answers: It went well,
   Mixed, It was hard (lighter, still with it, heavier, in each). `resolveCard` takes
   either set whichever version showed (`answersTaken`). In the after version
   `cardTextOf` gives `EVENT_AFTER_CARD_TEXT`, a feeling question that never names the
-  event, for the nudge and the widget. An after answer (`saysHowItWent`) schedules
-  `memory/eventAsked.markAsked`, which sets `askedAfter` (answer, card, occurrence
-  date) on the item's newest version; the coming-up block then tells mirror, Talk and
+  event, for the nudge, the widget and Telegram. An after answer (`saysHowItWent`)
+  schedules `memory/eventAsked.markAsked`, which, once the day is over where they
+  are, sets `askedAfter` (answer, card, occurrence date) on the item's newest version; the coming-up block then tells mirror, Talk and
   Telegram how it went and never to ask again. A before answer marks nothing. A new
   answer ("It got moved") goes in `EVENT_AFTER_ANSWERS` or `EVENT_BEFORE_ANSWERS`,
   a new switch time in `eventVersion.ts`.
