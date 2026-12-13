@@ -70,7 +70,9 @@ const adminSuppressedReasonValidator = v.union(
 	// An event check-in whose memory item left reach before it went (#1084).
 	v.literal("memory_gone"),
 	// An event check-in still waiting once its time had passed (#1094).
-	v.literal("moment_passed")
+	v.literal("moment_passed"),
+	// A day-after event check-in whose person came back to vent or talk first.
+	v.literal("came_back")
 );
 
 const channelEntryValidator = v.object({

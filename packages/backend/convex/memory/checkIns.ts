@@ -1,7 +1,11 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import {
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
 import {
 	calendarDay,
 	checkInDate,
@@ -31,6 +35,10 @@ import {
 // a session later found a crisis: never), and hands what may to the outreach
 // router, which decides whether and where it goes. The delivery asks the
 // gate again before it sends (outreach/deliver.ts).
+//
+// A one-off upcoming event also gets a day-after event check-in, the
+// morning after, asking how it went, unless they came back to vent or talk
+// since its day began: the mirror and Talk ask there.
 //
 // An anticipated moment's event check-in (#1087) is planned from its third
 // sighting, at its part of the day, while it is still coming up
@@ -76,9 +84,28 @@ export const CHECK_IN_CONTENT = {
 } as const;
 
 /**
+ * What the day-after event check-in says: as lock-screen safe, never what
+ * the event was. Whoever opens a vent or Talk hears the question there.
+ */
+export const DAY_AFTER_CONTENT = {
+	body: "Yesterday was the day you mentioned. How did it go? I'm here if you want to talk.",
+} as const;
+
+/**
+ * Whether an event gets the day-after event check-in too: a one-off upcoming
+ * event. Not a yearly one (a birthday, the day someone died) for now, nor an
+ * anticipated moment.
+ */
+const asksHowItWent = (item: {
+	event: MemoryItemEvent;
+	type: Doc<"memory_items">["type"];
+}) => item.type === "upcoming_event" && item.event.recurs !== "yearly";
+
+/**
  * Plan the item's next check-in: for the event's first day after `toldOn`
  * (the day they told it, or the day of the last check-in) that is still to
- * come where they are. Nothing when none is, or one is already planned.
+ * come where they are, and for a one-off event the morning after it too.
+ * Nothing for one whose morning is long gone, or that is already planned.
  */
 export async function planCheckIn(
 	ctx: MutationCtx,
@@ -99,23 +126,29 @@ export async function planCheckIn(
 	if (!date) {
 		return;
 	}
-	const dueAt = checkInDueAt(date, timezone);
-	if (now - dueAt > CHECK_IN_STALE_MS) {
-		return;
-	}
 	const planned = await ctx.db
 		.query("event_check_ins")
 		.withIndex("by_itemId", (q) => q.eq("itemId", item.id))
 		.collect();
-	if (planned.some((p) => p.date === date)) {
-		return;
+	const plan = async (dueAt: number, kind: Doc<"event_check_ins">["kind"]) => {
+		if (
+			now - dueAt > CHECK_IN_STALE_MS ||
+			planned.some((p) => p.date === date && p.kind === kind)
+		) {
+			return;
+		}
+		await ctx.db.insert("event_check_ins", {
+			date,
+			dueAt,
+			emotionalProfileId: item.emotionalProfileId,
+			itemId: item.id,
+			...(kind && { kind }),
+		});
+	};
+	await plan(checkInDueAt(date, timezone), undefined);
+	if (asksHowItWent(item)) {
+		await plan(checkInDueAt(plusDays(date, 1), timezone), "day_after");
 	}
-	await ctx.db.insert("event_check_ins", {
-		date,
-		dueAt,
-		emotionalProfileId: item.emotionalProfileId,
-		itemId: item.id,
-	});
 }
 
 /**
@@ -283,8 +316,16 @@ export const sweep = internalMutation({
 			.query("event_check_ins")
 			.withIndex("by_dueAt", (q) => q.lte("dueAt", now))
 			.take(SWEEP_BATCH);
-		for (const row of due) {
+		// The day's one: an event on its day before another's day after.
+		const ordered = [...due].sort(
+			(a, b) => Number(a.kind === "day_after") - Number(b.kind === "day_after")
+		);
+		for (const row of ordered) {
 			await ctx.db.delete("event_check_ins", row._id);
+			if (row.kind === "day_after") {
+				await sweepDayAfter(ctx, row, now);
+				continue;
+			}
 			// Its day, to plan the next: whether it is said is the gate's call.
 			const planned = await ctx.db.get("memory_items", row.itemId);
 			if (planned?.moment) {
@@ -349,6 +390,72 @@ export const sweep = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/** Sessions read to tell whether they came back: far more than a day holds. */
+const CAME_BACK_READ = 50;
+
+/**
+ * Whether they opened a vent or Talk since `since` and said something: its
+ * mirror or companion asks how the event went (memory/gate.ts), so the push
+ * need not. An input screen opened and left (`initiated`) heard nothing.
+ */
+export async function cameBackSince(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since: number
+): Promise<boolean> {
+	const sessions = await ctx.db
+		.query("sessions")
+		.withIndex("by_profile_time", (q) =>
+			q.eq("emotionalProfileId", profileId).gte("createdAt", since)
+		)
+		.take(CAME_BACK_READ);
+	return sessions.some((s) => s.state !== "initiated");
+}
+
+/**
+ * Hand the day-after event check-in to the router, when the gate still lets
+ * its item through, its morning is not long gone and they have not talked
+ * to Xolace since the event's day began. It plans nothing: a one-off event
+ * has no next.
+ */
+async function sweepDayAfter(
+	ctx: MutationCtx,
+	row: Doc<"event_check_ins">,
+	now: number
+): Promise<void> {
+	const access = await memoryAccess(
+		ctx,
+		row.emotionalProfileId,
+		"eventCheckIn"
+	);
+	const item = await reachableItem(ctx, access, row.itemId);
+	if (
+		!(item?.event && asksHowItWent({ event: item.event, type: item.type })) ||
+		now - row.dueAt > CHECK_IN_STALE_MS
+	) {
+		return;
+	}
+	const timezone = await timezoneOf(ctx, row.emotionalProfileId);
+	const dayBegan = checkInDueAt(row.date, timezone, 0);
+	if (await cameBackSince(ctx, row.emotionalProfileId, dayBegan)) {
+		return;
+	}
+	await ctx.runMutation(internal.outreach.enqueue.enqueue, {
+		content: DAY_AFTER_CONTENT,
+		dedupeKey: `event_check_in:day_after:${item.chainId ?? item._id}:${row.date}`,
+		emotionalProfileId: row.emotionalProfileId,
+		intent: "event_check_in",
+		// "Yesterday was the day" is said the day after or not at all.
+		moment: {
+			cameBackFrom: dayBegan,
+			itemId: item._id,
+			kind: "memory_item",
+			until: checkInDueAt(plusDays(row.date, 2), timezone, 0) - 1,
+		},
+		provenance: { triggerReason: "event_check_in" },
+	});
+}
 
 /**
  * Hand an anticipated moment's event check-in to the router (#1087), when

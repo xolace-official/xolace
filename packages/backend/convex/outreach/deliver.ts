@@ -8,6 +8,7 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { quoteOpened } from "../dailyQuotes/opened";
+import { cameBackSince } from "../memory/checkIns";
 import { memoryAccess, reachableItem } from "../memory/gate";
 import { ADAPTERS, type ChannelAdapter } from "./adapters";
 import { captureDelivery } from "./analytics";
@@ -206,6 +207,16 @@ async function heldSince(
 		);
 		if (!(await reachableItem(ctx, access, outreach.moment.itemId))) {
 			return { kind: "held", reason: "memory_gone" };
+		}
+		if (
+			outreach.moment.cameBackFrom !== undefined &&
+			(await cameBackSince(
+				ctx,
+				outreach.emotionalProfileId,
+				outreach.moment.cameBackFrom
+			))
+		) {
+			return { kind: "held", reason: "came_back" };
 		}
 	} else if (outreach.moment && (await momentSeen(ctx, outreach.moment))) {
 		return { kind: "held", reason: "moment_seen" };

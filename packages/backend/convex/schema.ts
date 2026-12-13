@@ -1377,6 +1377,9 @@ export default defineSchema({
 		dueAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
 		itemId: v.id("memory_items"),
+		// "day_after": the one the morning after a one-off upcoming event,
+		// asking how it went. Absent: the one on its day (every row before it).
+		kind: v.optional(v.literal("day_after")),
 	})
 		.index("by_dueAt", ["dueAt"])
 		.index("by_itemId", ["itemId"])

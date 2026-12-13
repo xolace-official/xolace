@@ -103,6 +103,8 @@ const MONDAY = Date.UTC(2026, 11, 14, 12);
 const THURSDAY_9AM = Date.UTC(2026, 11, 17, 9);
 
 const VENT = "My interview is Thursday and I'm a mess about it.";
+const HOW_DID_IT_GO =
+	"Yesterday was the day you mentioned. How did it go? I'm here if you want to talk.";
 const INTERVIEW = {
 	event: { date: "2026-12-17" },
 	importance: "high",
@@ -313,7 +315,8 @@ describe("an upcoming event (#1084)", () => {
 		await drain();
 		expect(model.calls[0]?.user).toContain("Monday 14 December 2026");
 		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2026-12-17" }),
+			expect.objectContaining({ date: "2026-12-17", dueAt: THURSDAY_9AM }),
+			expect.objectContaining({ date: "2026-12-17", kind: "day_after" }),
 		]);
 	});
 
@@ -365,7 +368,11 @@ describe("an upcoming event (#1084)", () => {
 		).toContain("Tuesday 15 December 2026");
 		// Told on Monday, so its morning still gets a check-in.
 		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2026-12-15" }),
+			expect.objectContaining({
+				date: "2026-12-15",
+				dueAt: Date.UTC(2026, 11, 15, 9),
+			}),
+			expect.objectContaining({ date: "2026-12-15", kind: "day_after" }),
 		]);
 	});
 
@@ -503,7 +510,10 @@ describe("an event check-in (#1084)", () => {
 		expect(pushes).toHaveLength(1);
 		// Lock-screen safe: what the event was never leaves the app.
 		expect(pushes[0]?.notification.body).not.toMatch(/interview/i);
-		expect(await candidates()).toEqual([]);
+		// The morning after's is still to come.
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ kind: "day_after" }),
+		]);
 	});
 
 	it("goes to someone away for a month, as a gentle return would not", async () => {
@@ -701,8 +711,172 @@ describe("an event check-in (#1084)", () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
 		await sweepAt(THURSDAY_9AM + DAY);
-		expect(await checkIns()).toEqual([]);
+		// Only the morning after's goes: "today's the day" is never late.
+		expect((await checkIns()).map((o) => o.content.body)).toEqual([
+			HOW_DID_IT_GO,
+		]);
 		expect(await candidates()).toEqual([]);
+	});
+});
+
+describe("a day-after event check-in", () => {
+	it("goes the morning after the event, asking how it went", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		await sweepAt(THURSDAY_9AM + DAY - HOUR);
+		expect(pushes).toHaveLength(1);
+
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes).toHaveLength(2);
+		// Lock-screen safe: it never names the event.
+		expect(pushes[1]?.notification.body).toBe(HOW_DID_IT_GO);
+		expect(await candidates()).toEqual([]);
+	});
+
+	it("is not sent once they talked to Xolace since the event's day began", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		// Thursday evening, after the interview: the Talk asks how it went.
+		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
+		replyWith([]);
+		await told("Just got home.", { entryType: "talk" });
+
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes).toHaveLength(1);
+		expect(await candidates()).toEqual([]);
+	});
+
+	it("still goes when they only opened a vent and left before saying anything", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		await seedSession(user.root, user.profileId, {
+			createdAt: THURSDAY_9AM + 10 * HOUR,
+			state: "initiated",
+		});
+
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes).toHaveLength(2);
+	});
+
+	it("waiting out a quiet window, stands down when they come back first", async () => {
+		await setNotifications({
+			quietWindow: { dontReachAfter: 21, dontReachBefore: 11 },
+		});
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		expect(pushes).toHaveLength(1);
+
+		vi.setSystemTime(THURSDAY_9AM + DAY);
+		await user.root.mutation(internal.memory.checkIns.sweep, {});
+		const queued = (await checkIns()).find(
+			(o) => o.content.body === HOW_DID_IT_GO
+		);
+		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 18, 11));
+
+		vi.setSystemTime(THURSDAY_9AM + DAY + HOUR);
+		await seedSession(user.root, user.profileId, {
+			createdAt: Date.now(),
+			rawInput: "It went better than I thought.",
+			state: "completed",
+		});
+		await drain();
+		expect(pushes).toHaveLength(1);
+		expect(
+			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
+		).toMatchObject({ outcome: "suppressed", suppressedReason: "came_back" });
+	});
+
+	it("is never sent once they forget the event", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		await user.t.mutation(api.memory.remember.forget, {
+			itemId: await eventItem(),
+		});
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes).toHaveLength(1);
+	});
+
+	it("goes nowhere once personal memory is off", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		await user.root.run(async (ctx) => {
+			const p = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			if (p) {
+				await ctx.db.patch("preferences", p._id, {
+					personalMemoryEnabled: false,
+				});
+			}
+		});
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes).toHaveLength(1);
+	});
+
+	it("never goes two days after, when their hours kept it from its day", async () => {
+		// Quiet from 08:00 until 07:00 the next morning.
+		await setNotifications({
+			quietWindow: { dontReachAfter: 8, dontReachBefore: 7 },
+		});
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		vi.setSystemTime(THURSDAY_9AM + DAY);
+		await user.root.mutation(internal.memory.checkIns.sweep, {});
+		const [queued] = await checkIns();
+		expect(queued?.content.body).toBe(HOW_DID_IT_GO);
+		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 19, 7));
+
+		await drain();
+		expect(pushes).toEqual([]);
+		expect(
+			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
+		).toMatchObject({ suppressedReason: "moment_passed" });
+	});
+
+	it("is not made for a yearly event", async () => {
+		replyWith([
+			{
+				...INTERVIEW,
+				event: { date: "2019-12-17", yearly: true },
+				quote: "dad's birthday",
+				text: "Their dad's birthday is 17 December; it comes round each year.",
+			},
+		]);
+		await told("Thursday is dad's birthday.");
+		expect(await candidates()).toEqual([
+			expect.not.objectContaining({ kind: "day_after" }),
+		]);
+	});
+
+	it("shares the day's bucket, and gives way to another event on its day", async () => {
+		replyWith([
+			INTERVIEW,
+			{
+				...INTERVIEW,
+				event: { date: "2026-12-18" },
+				quote: "my exam is Friday",
+				text: "They have an exam on Friday 18 December.",
+			},
+		]);
+		await told(`${VENT} And my exam is Friday.`);
+		await sweepAt(THURSDAY_9AM);
+		expect(pushes).toHaveLength(1);
+
+		await sweepAt(THURSDAY_9AM + DAY);
+		// One a day: Friday's "today's the day", not Thursday's "how did it go".
+		expect(pushes.map((p) => p.notification.body)).toEqual([
+			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+		]);
 	});
 });
 
