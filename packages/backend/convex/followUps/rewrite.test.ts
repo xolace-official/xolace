@@ -177,10 +177,11 @@ async function cardOf(
 	return card;
 }
 
+/** The tools extraction kept from a session. */
 const toolsKept = () =>
 	user.root.run(async (ctx) =>
 		(await ctx.db.query("memory_items").collect()).filter(
-			(i) => i.type === "tool"
+			(i) => i.type === "tool" && i.source.kind === "session"
 		)
 	);
 
@@ -404,15 +405,51 @@ describe("what the writer may read", () => {
 		expect(written).toHaveLength(2);
 		for (const prompt of written) {
 			expect(prompt.user).toContain(TOLD_LINE);
-			expect(prompt.user).not.toContain(GUESS_LINE);
+			for (const line of [GUESS_LINE, EARLIER_TOOL_LINE, MOMENT_LINE]) {
+				expect(prompt.user).not.toContain(line);
+			}
+		}
+	});
+
+	it("never reads the semantic profile, which cites no item", async () => {
+		await user.root.run(async (ctx) => {
+			const id = await ctx.db.insert("semantic_profiles", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				recurringThemes: SEMANTIC_LINE,
+				version: 1,
+				writerVersion: "test",
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				currentSemanticProfileId: id,
+			});
+		});
+		const { card } = await anchoredOnWalk();
+		expect(card.anchorKind).toBe("tool");
+
+		const written = model.prompts.filter(
+			(p) =>
+				p.user.startsWith("Write the check-in") ||
+				p.user.startsWith("Write the question")
+		);
+		expect(written).toHaveLength(2);
+		for (const prompt of written) {
+			expect(prompt.user).not.toContain(SEMANTIC_LINE);
 		}
 	});
 });
 
 const TOLD_LINE = "Their sister Jade lives in Leeds.";
 const GUESS_LINE = "Sundays tend to weigh on them.";
+const EARLIER_TOOL_LINE = "Breathing out slowly helped them before.";
+const MOMENT_LINE = "Monday mornings tend to be hard.";
+const SEMANTIC_LINE = "Keeps coming back to the deadline at work.";
 
-/** A memory profile with one told line and one resting on a guess. */
+/**
+ * A memory profile with one told line and lines a follow-up never reads: one
+ * resting on a guess, a told tool from another session and a confirmed
+ * anticipated moment.
+ */
 async function memoryProfile() {
 	const now = Date.now();
 	await user.root.run(async (ctx) => {
@@ -434,11 +471,31 @@ async function memoryProfile() {
 			});
 		const told = await item({ quote: "my sister Jade", text: TOLD_LINE });
 		const guess = await item({ origin: "inferred", text: GUESS_LINE });
+		const earlierTool = await item({
+			quote: "breathing out slowly helped",
+			text: EARLIER_TOOL_LINE,
+			type: "tool",
+		});
+		const moment = await item({
+			moment: { every: "week", on: 1, part: "morning" },
+			origin: "inferred",
+			sightings: 3,
+			status: "confirmed",
+			text: MOMENT_LINE,
+			type: "anticipated_moment",
+		});
 		await ctx.db.insert("memory_profiles", {
 			emotionalProfileId: user.profileId,
 			lines: [
 				{ at: now, itemIds: [told], section: "people", text: TOLD_LINE },
 				{ at: now, itemIds: [guess], section: "weighs", text: GUESS_LINE },
+				{
+					at: now,
+					itemIds: [earlierTool],
+					section: "helps",
+					text: EARLIER_TOOL_LINE,
+				},
+				{ at: now, itemIds: [moment], section: "weighs", text: MOMENT_LINE },
 			],
 			updatedAt: now,
 			version: 1,
@@ -514,6 +571,18 @@ describe("the anchored tool's credit", () => {
 		expect(await weightOf(toolId)).toBeCloseTo(before + 0.1);
 		expect(await outcomes()).toEqual([
 			expect.objectContaining({ answer: "lighter", itemId: toolId }),
+		]);
+	});
+
+	it("credits the anchored tool by an older build's feeling answer", async () => {
+		const { card, toolId } = await anchoredOnWalk();
+		const before = (await weightOf(toolId)) ?? 0;
+
+		await answer(card._id, "heavier");
+
+		expect(await weightOf(toolId)).toBeCloseTo(before - 0.15);
+		expect(await outcomes()).toEqual([
+			expect.objectContaining({ answer: "heavier", itemId: toolId }),
 		]);
 	});
 

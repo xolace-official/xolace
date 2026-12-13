@@ -295,6 +295,10 @@ export async function openMemory(
 			profileVersion: null,
 		};
 	}
+	// A told-only reader gets only what they set right (#1104).
+	if (TOLD_ONLY.has(reader)) {
+		return { access, corrected, profile: capped(null), profileVersion: null };
+	}
 	// Until then the semantic profile, held to the same cap (store-gap).
 	const doc = await semanticInReach(ctx, profileId, access.since);
 	// Their signature insights (Xolace Plus) show beside it, the profile
@@ -392,9 +396,16 @@ export async function readsMemoryProfile(
 
 /**
  * Readers that hold only what the user told Xolace (#1104): the follow-up
- * card writer never reads a memory profile line resting on a guess.
+ * card writer reads no memory profile line resting on a guess, on a tool
+ * (its anchor is the one tool it reads, from that session) or on an
+ * anticipated moment, and no semantic profile or signature insight, which
+ * cite no item and may hold a guess. What they set right still shows.
  */
 const TOLD_ONLY: ReadonlySet<MemoryReader> = new Set(["followUp"]);
+
+/** Whether a told-only reader may hold an item behind a profile line. */
+const toldBackground = (item: Doc<"memory_items">) =>
+	isTold(item) && item.type !== "tool" && item.type !== "anticipated_moment";
 
 /**
  * The memory profile built from memory items, as this reader may see it
@@ -422,6 +433,7 @@ async function builtProfile(
 		}
 		return evidence.get(id) ?? null;
 	};
+	const toldOnly = TOLD_ONLY.has(access.reader);
 	const lines: ShownLine[] = [];
 	for (const line of row.lines) {
 		const items = [];
@@ -435,7 +447,7 @@ async function builtProfile(
 		if (
 			kept.length === items.length &&
 			lineCurrent(line.section, lastSeen, now) &&
-			(told || !TOLD_ONLY.has(access.reader))
+			(!toldOnly || kept.every(toldBackground))
 		) {
 			lines.push({
 				at: Math.max(...lastSeen),
@@ -450,7 +462,7 @@ async function builtProfile(
 			{
 				calibration: row.calibration,
 				lines,
-				signatures: await signaturesInReach(ctx, access),
+				signatures: toldOnly ? [] : await signaturesInReach(ctx, access),
 			},
 			budget
 		),
