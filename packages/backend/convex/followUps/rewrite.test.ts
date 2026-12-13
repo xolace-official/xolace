@@ -2,7 +2,7 @@
 /**
  * A follow-up anchored on a tool (#1104): once memory has read the session,
  * its follow-up is rewritten to ask about the tool the user said helped in
- * it. Driven through the real
+ * it, and the answer credits exactly that tool. Driven through the real
  * path: the follow-up's start, extraction with a model whose replies each
  * test sets, the check-in's read and its answer. The model is the only
  * stand-in (the workflow's start and cancel are faked, as its sleeps aren't
@@ -23,6 +23,7 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import type { AnchorAnswer } from "./anchors";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -183,6 +184,12 @@ const toolsKept = () =>
 		)
 	);
 
+const weightOf = async (id: Id<"memory_items">) =>
+	(await user.root.run((ctx) => ctx.db.get("memory_items", id)))?.importance;
+
+const outcomes = () =>
+	user.root.run((ctx) => ctx.db.query("memory_outcome_events").collect());
+
 const questionsAsked = () =>
 	model.prompts.filter((p) => p.user.startsWith("Write the question"));
 
@@ -197,6 +204,21 @@ async function anchoredOnWalk() {
 		throw new Error("the follow-up was not anchored on the walk");
 	}
 	return { card, sessionId, toolId: walk._id };
+}
+
+/** Answer in the app, as a build sends it, then let what it scheduled run. */
+async function answer(
+	cardId: Id<"follow_up_cards">,
+	response: "lighter" | "still_here" | "heavier" | "processed",
+	anchorAnswer?: AnchorAnswer
+) {
+	vi.advanceTimersByTime(MINUTE);
+	await user.t.mutation(api.followUps.resolveCard, {
+		cardId,
+		response,
+		...(anchorAnswer ? { anchorAnswer } : {}),
+	});
+	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
 describe("the rewrite after extraction", () => {
@@ -424,3 +446,87 @@ async function memoryProfile() {
 		});
 	});
 }
+
+describe("the anchored tool's credit", () => {
+	it.each([
+		["helped", "lighter", 0.1],
+		["a_little", "lighter", 0.05],
+		["not_this_time", "still_here", -0.05],
+	] as const)(
+		"%s moves the walk's weight by %s",
+		async (given, response, step) => {
+			const { card, toolId } = await anchoredOnWalk();
+			const before = (await weightOf(toolId)) ?? 0;
+
+			await answer(card._id, response, given);
+
+			expect(await weightOf(toolId)).toBeCloseTo(before + step);
+			expect(await outcomes()).toEqual([
+				expect.objectContaining({ cardId: card._id, itemId: toolId }),
+			]);
+		}
+	);
+
+	it("moves nothing when they didn't get to it", async () => {
+		const { card, toolId } = await anchoredOnWalk();
+		const before = await weightOf(toolId);
+
+		await answer(card._id, "still_here", "didnt_get_to_it");
+
+		expect(await weightOf(toolId)).toBe(before);
+		expect(await outcomes()).toEqual([]);
+	});
+
+	it("credits the anchored tool, not one used after it, once", async () => {
+		const { card, toolId } = await anchoredOnWalk();
+		vi.advanceTimersByTime(DAY);
+		reply({
+			...WALK_TOOL,
+			quote: "a hot shower helped",
+			text: "A hot shower helps them.",
+		});
+		await extract(
+			await seedSession(user.root, user.profileId, {
+				rawInput: "A hot shower helped tonight.",
+				state: "completed",
+			})
+		);
+		const shower = (await toolsKept()).find((t) => t._id !== toolId);
+		const showerBefore = shower && (await weightOf(shower._id));
+
+		await answer(card._id, "lighter", "helped");
+		await user.root.mutation(internal.memory.tools.creditAnswer, {
+			cardId: card._id,
+		});
+
+		expect(await outcomes()).toEqual([
+			expect.objectContaining({ answer: "lighter", itemId: toolId }),
+		]);
+		expect(shower && (await weightOf(shower._id))).toBe(showerBefore);
+	});
+
+	it("counts an older build's I worked through it as lighter", async () => {
+		const { card, toolId } = await anchoredOnWalk();
+		const before = (await weightOf(toolId)) ?? 0;
+
+		await answer(card._id, "processed");
+
+		expect(await weightOf(toolId)).toBeCloseTo(before + 0.1);
+		expect(await outcomes()).toEqual([
+			expect.objectContaining({ answer: "lighter", itemId: toolId }),
+		]);
+	});
+
+	it("credits nothing once the session turned out a crisis", async () => {
+		const { card, sessionId, toolId } = await anchoredOnWalk();
+		const before = await weightOf(toolId);
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, { safeguardLevel: "crisis" })
+		);
+
+		await answer(card._id, "lighter", "helped");
+
+		expect(await weightOf(toolId)).toBe(before);
+		expect(await outcomes()).toEqual([]);
+	});
+});

@@ -1,18 +1,19 @@
 import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { TOOL_LABEL } from "../rag";
-import { memoryAccess, toolUsedBetween } from "./gate";
+import { anchoredTool, memoryAccess, toolUsedBetween } from "./gate";
 import type { MemoryItemTool, MemoryItemType } from "./itemValidators";
-import { isCreditedAnswer, toolWeightAfter } from "./toolOutcomes";
+import { answerCredit, toolWeightAfter } from "./toolOutcomes";
 
 // =============================================================
 // TOOLS AND OUTCOMES (#1079, support kit hooks, ADR 0013).
 //
 // A tool item is something that helps a user: extraction keeps one when they
 // say something helped (memory/items.ts), stamped `usedAt` with that session.
-// When they answer a follow-up, the tool used last between the session it
-// asks about and the answer is credited: an outcome event links the two, and
+// When they answer a follow-up, the tool it anchored on (#1104), else the
+// tool used last between the session it asks about and the answer, is
+// credited: an outcome event links the two, and
 // the answer moves the tool's weight (memory/toolOutcomes.ts), which recall
 // ranks tools by.
 //
@@ -51,17 +52,19 @@ export function itemLaneEntry(item: {
 }
 
 /**
- * Credit a follow-up answer to the tool used before it: an outcome event
- * linking the two, and the tool's new weight. Scheduled by every answer
- * (followUps/resolve.ts), in its own transaction so it can never fail one.
- * Once per card.
+ * Credit a follow-up answer to a tool: an outcome event linking the two, and
+ * the tool's new weight. A follow-up anchored on a tool (#1104) credits
+ * exactly that tool, as its anchor's answer says (`answerCredit`); any other
+ * credits the tool used last before the answer. Scheduled by every answer
+ * that credits one (followUps/resolve.ts), in its own transaction so it can
+ * never fail one. Once per card.
  */
 export const creditAnswer = internalMutation({
 	args: { cardId: v.id("follow_up_cards") },
 	handler: async (ctx, { cardId }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
-		const answer = card?.userResponse;
-		if (!(card?.status === "resolved" && isCreditedAnswer(answer))) {
+		const credit = card?.status === "resolved" ? answerCredit(card) : null;
+		if (!(card && credit)) {
 			return null;
 		}
 		const alreadyCredited =
@@ -81,19 +84,26 @@ export const creditAnswer = internalMutation({
 			return null;
 		}
 		const now = Date.now();
-		const tool = await toolUsedBetween(
-			ctx,
-			access,
-			session.createdAt,
-			card.resolvedAt ?? now
-		);
+		let tool: Doc<"memory_items"> | null = null;
+		if (card.anchorKind === "tool") {
+			tool = card.anchorItemId
+				? await anchoredTool(ctx, access, card.anchorItemId)
+				: null;
+		} else {
+			tool = await toolUsedBetween(
+				ctx,
+				access,
+				session.createdAt,
+				card.resolvedAt ?? now
+			);
+		}
 		if (!tool) {
 			return null;
 		}
-		const importance = toolWeightAfter(tool.importance, answer);
+		const importance = toolWeightAfter(tool.importance, credit);
 		await ctx.db.patch("memory_items", tool._id, { importance });
 		await ctx.db.insert("memory_outcome_events", {
-			answer,
+			answer: credit.answer,
 			cardId,
 			createdAt: now,
 			emotionalProfileId: card.emotionalProfileId,
