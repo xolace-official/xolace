@@ -12,6 +12,7 @@ import { Icon, type IconName } from "@/components/shared/icon";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useTokenColors } from "@/lib/use-token-color";
+import type { CheckInAnswer } from "../coming-back-model";
 import type { CheckInPick } from "../copy";
 
 export const CHIP_GAP = 12;
@@ -50,16 +51,15 @@ const CHIP: Record<
 	},
 };
 
+/** The answer tapped, under the question; nothing for Let it out. */
 export function AnswerChip({
-	picked,
-	label,
+	chosen,
 	reduced,
 }: {
-	/** How the answer reads, for its look. */
-	picked: CheckInPick | null;
-	label: string;
+	chosen: CheckInAnswer | null;
 	reduced: boolean;
 }) {
+	const picked = chosen?.response ?? null;
 	const c = picked ? CHIP[picked] : null;
 	const [tint] = useTokenColors([c?.tint ?? "foreground"]);
 	const chip = useSharedValue(picked ? 1 : 0);
@@ -114,7 +114,7 @@ export function AnswerChip({
 						variant="callout"
 						weight="bold"
 					>
-						{label}
+						{chosen?.label}
 					</AppText>
 				</Animated.View>
 			) : null}
