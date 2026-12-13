@@ -16,12 +16,21 @@
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 
-/** What a follow-up asks about. Widened, never narrowed, as anchors arrive. */
-export const anchorKindValidator = v.union(
-	v.literal("mirror"),
+/**
+ * What the rewrite may anchor a follow-up on, from what memory read in its
+ * session. Widened, never narrowed, as anchors arrive.
+ */
+export const memoryAnchorKindValidator = v.union(
 	v.literal("tool"),
 	// A person or other thing they told Xolace in that session (#1106).
 	v.literal("told_item")
+);
+export type MemoryAnchorKind = Infer<typeof memoryAnchorKindValidator>;
+
+/** What a follow-up asks about: its mirror, or what memory anchored it on. */
+export const anchorKindValidator = v.union(
+	v.literal("mirror"),
+	...memoryAnchorKindValidator.members
 );
 export type AnchorKind = Infer<typeof anchorKindValidator>;
 

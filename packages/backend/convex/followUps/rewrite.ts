@@ -45,7 +45,7 @@ import {
 	toldItemIn,
 	toolToldIn,
 } from "../memory/gate";
-import { type AnchorKind, anchorKindValidator } from "./anchors";
+import { type MemoryAnchorKind, memoryAnchorKindValidator } from "./anchors";
 
 /** A question longer than this is a bad reply: the first text stands. */
 const MAX_QUESTION_CHARS = 200;
@@ -55,7 +55,7 @@ const CARDS_PER_SESSION = 5;
 
 /** One rung of the anchor picker: a kind of anchor, and how to find one. */
 type AnchorRung = {
-	kind: Exclude<AnchorKind, "mirror">;
+	kind: MemoryAnchorKind;
 	/** What a session's follow-up may anchor on, or null: the next rung. */
 	pick: (
 		ctx: QueryCtx,
@@ -92,7 +92,8 @@ const ANCHOR_RUNGS: readonly AnchorRung[] = [
 	},
 ];
 
-const rungOf = (kind: AnchorKind) => ANCHOR_RUNGS.find((r) => r.kind === kind);
+const rungOf = (kind: MemoryAnchorKind) =>
+	ANCHOR_RUNGS.find((r) => r.kind === kind);
 
 /** Whether a follow-up's words may still change before the user sees any. */
 async function rewritable(
@@ -153,7 +154,7 @@ const rewriteInputValidator = v.object({
 	/** The anchored item as memory keeps it. */
 	item: v.string(),
 	itemId: v.id("memory_items"),
-	kind: anchorKindValidator,
+	kind: memoryAnchorKindValidator,
 	memoryProfile: v.union(v.string(), v.null()),
 	mirrorText: v.union(v.string(), v.null()),
 	profileId: v.id("emotional_profiles"),
@@ -170,7 +171,8 @@ export const rewriteInput = internalQuery({
 			return null;
 		}
 		const memory = await openMemory(ctx, card.emotionalProfileId, "followUp");
-		let picked: { item: Doc<"memory_items">; kind: AnchorKind } | null = null;
+		let picked: { item: Doc<"memory_items">; kind: MemoryAnchorKind } | null =
+			null;
 		for (const rung of ANCHOR_RUNGS) {
 			const item = await rung.pick(ctx, memory.access, session);
 			if (item) {
@@ -257,7 +259,7 @@ export const anchorOnItem = internalMutation({
 	args: {
 		cardId: v.id("follow_up_cards"),
 		itemId: v.id("memory_items"),
-		kind: anchorKindValidator,
+		kind: memoryAnchorKindValidator,
 		question: v.string(),
 	},
 	handler: async (ctx, { cardId, itemId, kind, question }) => {
