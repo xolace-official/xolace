@@ -101,6 +101,10 @@ const HOUR = 60 * MINUTE;
 const MONDAY = Date.UTC(2026, 11, 14, 12);
 /** Thursday 17 December, the interview's day: eight in the evening, UTC. */
 const THURSDAY_EVENING = Date.UTC(2026, 11, 17, 20);
+/** 03:00 UTC on Friday: still Thursday evening in Los Angeles. */
+const LA_THURSDAY_EVENING = Date.UTC(2026, 11, 18, 3);
+/** Just past midnight on Friday in Los Angeles. */
+const LA_JUST_PAST_MIDNIGHT = Date.UTC(2026, 11, 18, 8, 30);
 /** Just past midnight on Friday 18 December in London. */
 const FRIDAY_LONDON = Date.UTC(2026, 11, 18, 0, 30);
 
@@ -330,6 +334,33 @@ describe("the event rung (#1107)", () => {
 		expect(card.anchorDate).toBeUndefined();
 	});
 
+	it("anchors on an event dated the second nudge's own day: its day starts before the nudge", async () => {
+		const card = await toldAndRewritten(
+			{ ...INTERVIEW, event: { date: "2026-12-18" } },
+			WALK_TOOL
+		);
+
+		expect(card).toMatchObject({
+			anchorDate: "2026-12-18",
+			anchorKind: "event",
+		});
+	});
+
+	it("reads the window in their own time zone", async () => {
+		// Saturday 19 December starts at 11:00 UTC on Friday in Auckland, an
+		// hour before the second nudge; in London it starts after it.
+		await setTimezone("Pacific/Auckland");
+		const card = await toldAndRewritten(
+			{ ...INTERVIEW, event: { date: "2026-12-19" } },
+			WALK_TOOL
+		);
+
+		expect(card).toMatchObject({
+			anchorDate: "2026-12-19",
+			anchorKind: "event",
+		});
+	});
+
 	it("never anchors on an event Xolace only guessed", async () => {
 		const card = await toldAndRewritten({ ...INTERVIEW, origin: "inferred" });
 
@@ -367,12 +398,36 @@ describe("before and after (#1107)", () => {
 		await setTimezone("America/Los_Angeles");
 		await toldAndRewritten(INTERVIEW);
 		// 03:00 UTC Friday is still Thursday evening in Los Angeles.
-		await backAt(Date.UTC(2026, 11, 18, 3));
+		await backAt(LA_THURSDAY_EVENING);
 		expect((await waiting())?.anchor?.question).toBe(BEFORE);
 
-		// Just past midnight there.
-		vi.setSystemTime(Date.UTC(2026, 11, 18, 8, 30));
+		vi.setSystemTime(LA_JUST_PAST_MIDNIGHT);
 		expect((await waiting())?.anchor?.question).toBe(AFTER);
+	});
+
+	it("nudges by the same switch in their own time zone", async () => {
+		await setTimezone("America/Los_Angeles");
+		const card = await toldAndRewritten(INTERVIEW);
+
+		vi.setSystemTime(LA_THURSDAY_EVENING);
+		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
+			workflowId: card.workflowId,
+		});
+		vi.setSystemTime(LA_JUST_PAST_MIDNIGHT);
+		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
+			workflowId: card.workflowId,
+		});
+
+		const sent = await user.root.run((ctx) =>
+			ctx.db
+				.query("outreach")
+				.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
+				.collect()
+		);
+		expect(sent.map((n) => n.content.body)).toEqual([
+			CARD_TEXT,
+			EVENT_AFTER_CARD_TEXT,
+		]);
 	});
 
 	it("nudges with the version asked when it goes", async () => {
