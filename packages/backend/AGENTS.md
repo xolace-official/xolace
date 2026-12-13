@@ -177,6 +177,18 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   Telegram how it went and never to ask again. A before answer marks nothing. A new
   answer ("It got moved") goes in `EVENT_AFTER_ANSWERS` or `EVENT_BEFORE_ANSWERS`,
   a new switch time in `eventVersion.ts`.
+- Event nudge (#1110): an event-anchored card nudges once, in place of the
+  workflow's cadence: at 10:00 the morning after its `anchorDate` where they are,
+  put past their quiet window (`followUps/nudgePlan.ts`). `anchorOnItem` plans it
+  and stores the time as `nudgeAt`; `followUps/nudge.sendPlanned` sends it at that
+  time while it is still the card's plan, so the after version. A plan past the
+  card's expiry (`createdAt` plus the tier's lifetime) is kept and sends none.
+  `sendFollowUpNudge` keeps its args for sleeping workflows and stands down for
+  any card with a `nudgeAt`. Both send through `nudgeCard`, which reads the anchor
+  through `heldAnchor`: a forgotten event's nudge asks `cardText` as written.
+  Memory off clears `nudgeAt`, giving the card back to its cadence. A moved event
+  (#1111) sets `anchorDate` and runs `followUps/nudge.replan`; the plan it
+  replaces stands down when it comes due.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. A follow-up
   answer that credits a tool (`answerCredit` in `memory/toolOutcomes.ts`) schedules
@@ -273,7 +285,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `moment.cameBackFrom`; outreach `came_back`): the mirror and Talk ask there. An empty
   session counts for nothing. A day's event check-ins go before day-after ones, in a
   sweep and across its batches (`dayOfDue`), so with one bucket a day an event on its
-  day wins. A queued one
+  day wins. A day-after one also stands down while a pending follow-up anchored on
+  the event nudges them that morning (`followUpNudgesAbout`, #1110): they hear once,
+  from the follow-up, at 10:00. A queued one
   stands down as `memory_gone` once its item leaves reach, and as `moment_passed` once
   its day is over (the day after, for a day-after one; `moment.until`, checked before
   every try: a quiet-window deferral or a retry past it sends nothing; rows queued
