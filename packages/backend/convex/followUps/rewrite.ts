@@ -293,7 +293,7 @@ export const anchorOnItem = internalMutation({
 /**
  * What a follow-up asks and offers, as its user may see it now: its stored
  * anchor while the item it rests on is still theirs to ask about (in reach,
- * not forgotten, memory on), else its mirror, as `cardText` asks it. Every
+ * not forgotten, not corrected since, memory on), else its mirror, as `cardText` asks it. Every
  * reader that shows or resolves an anchor goes through this, so a forgotten
  * person or tool is never named again.
  */
@@ -313,7 +313,10 @@ export async function heldAnchor(
 	if (kind && kind !== "mirror" && card.anchorItemId) {
 		const rung = rungOf(kind);
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
-		if (rung && (await rung.held(ctx, access, card.anchorItemId))) {
+		// The very version its question was written from, as `anchorOnItem`
+		// checks: a correction since makes the question about words they changed.
+		const held = rung && (await rung.held(ctx, access, card.anchorItemId));
+		if (held?._id === card.anchorItemId) {
 			return anchorOf(card);
 		}
 	}

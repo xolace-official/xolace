@@ -663,6 +663,19 @@ describe("once its item may not be asked about", () => {
 		expect(resolved?.anchorAnswer).toBeUndefined();
 	});
 
+	it("asks the mirror again once they correct the person", async () => {
+		const { card, jadeId } = await anchoredOnJade();
+		await user.t.mutation(api.memory.remember.correct, {
+			itemId: jadeId,
+			text: "Their sister Jade has moved to Accra.",
+		});
+
+		const anchor = await user.t.query(api.followUps.waiting.getAnchor, {
+			cardId: card._id,
+		});
+		expect(anchor).toMatchObject({ kind: "mirror", question: card.cardText });
+	});
+
 	it("clears the anchor when memory goes off, and keeps the feeling question", async () => {
 		const { card } = await anchoredOnWalk();
 		await user.t.mutation(api.preferences.update, {
