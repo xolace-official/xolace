@@ -121,8 +121,10 @@ support kit will add ones the user chose.
 _Avoid_: coping strategy, skill (for one item)
 
 **outcome event**:
-A follow-up answer linked to the tool the user used before it. Lighter makes that
-tool weigh more for them; still with it and heavier make it fade.
+A follow-up answer linked to a tool: the follow-up's anchor when it is one, else the
+tool the user used before it, or the tool they picked as what helped. Answers that say
+it helped make that tool weigh more for them; answers that say it didn't, or that things
+got heavier, make it fade. Not having used it moves nothing.
 
 **upcoming event**:
 A memory item for something dated the user said is coming (an interview on Thursday,
@@ -179,11 +181,23 @@ cleared entry again.
 
 **follow-up**:
 The check-in card Xolace keeps for a session that ended unresolved, from creation
-until it's answered, dismissed or expires.
+until it's answered, dismissed or expires. The app calls it a "check-in" (A check-in
+from yesterday); that is not an event check-in.
 
 **answer**:
-A user's response to a follow-up (lighter, still with it, heavier), given in the app
-or on a channel. Dismissing a follow-up or letting it expire is not an answer.
+A user's response to a follow-up, given in the app or on a channel, in the words its
+anchor offers (how an event went, whether a tool helped, how things are with someone)
+or, for a mirror, how it sits (lighter, still with it, heavier, worked through it).
+Every answer also reads as lighter, still with it or heavier. Dismissing a follow-up or
+letting it expire is not an answer.
+
+**anchor**:
+The one thing a follow-up asks about: an upcoming event they told Xolace about (asked
+about ahead of it or after it, whichever it is when they see the question), a tool they
+said helped in that session, something else they told Xolace in it, or else their
+mirror. Only what the user said, never Xolace's guess. A follow-up never anchors on a
+tool they didn't use that session: asking about one would be advice.
+_Avoid_: topic, subject (for what a card asks about)
 
 **outreach**:
 A message Xolace itself initiates to a user outside the app. Its reason is its
