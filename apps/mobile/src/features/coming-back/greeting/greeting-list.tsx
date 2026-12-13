@@ -126,6 +126,7 @@ export function GreetingList() {
 				reduced={reduced}
 				ref={id === "ck" ? ckRef : pmRef}
 				sub={r.sub}
+				testID={id === "ck" ? "welcome-back-check-in" : "welcome-back-prompt"}
 				tick={tick}
 				title={r.title}
 			/>
@@ -159,6 +160,7 @@ export function GreetingList() {
 				className="h-14 items-center justify-center rounded-full"
 				haptic={Presets.System.selection}
 				onPress={close}
+				testID="welcome-back-close"
 			>
 				<AppText
 					color="background"

@@ -49,6 +49,7 @@ export function PlacesStep({
 							haptic={Presets.System.selection}
 							key={k}
 							onPress={() => actions.go(k)}
+							testID={`check-in-place-${k}`}
 						>
 							<View className="size-9 items-center justify-center rounded-full bg-surface">
 								<Icon
@@ -85,6 +86,7 @@ export function PlacesStep({
 				className="mt-0.5 h-13.5 items-center justify-center rounded-full bg-surface-secondary"
 				haptic={Presets.System.selection}
 				onPress={actions.close}
+				testID="check-in-not-now"
 			>
 				<AppText style={BUTTON} variant="body" weight="medium">
 					{CHECK_IN.notNow}

@@ -58,6 +58,7 @@ export function DevToolsSection() {
 						key={tier}
 						label={`Seed follow-up · ${tier}`}
 						onPress={() => dev.seedFollowUp(tier)}
+						testID={`dev-seed-follow-up-${tier}`}
 					/>
 				))}
 				<TileRow
