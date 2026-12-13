@@ -38,6 +38,9 @@ import { type Infer, v } from "convex/values";
  * - `backfill`: the memory backfill (#1086), every call it makes for the
  *   sessions it reads: their extraction, the embedding of each item kept and
  *   of each episode re-made, and the memory profile build it queues.
+ * - `follow_up_anchor`: a follow-up's anchor question (#1104), one quick
+ *   call per follow-up whose session told memory a tool that helped, once
+ *   extraction has read it, off the critical path.
  */
 export const memoryCostFeatureValidator = v.union(
 	v.literal("episode"),
@@ -46,7 +49,8 @@ export const memoryCostFeatureValidator = v.union(
 	v.literal("memory_items"),
 	v.literal("memory_corrections"),
 	v.literal("memory_profile_lines"),
-	v.literal("backfill")
+	v.literal("backfill"),
+	v.literal("follow_up_anchor")
 );
 export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 

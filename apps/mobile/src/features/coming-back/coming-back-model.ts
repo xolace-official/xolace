@@ -5,6 +5,7 @@ import { isStreakMilestone } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { getStreakCopy } from "@/lib/streak-copy";
 import {
+	ANSWER_LABEL,
 	type Answer,
 	AWAY,
 	type Away,
@@ -217,14 +218,46 @@ export function picksFor(tier: CheckInTier): readonly CheckInPick[] {
 		: ["lighter", "still_here", "heavier", "processed"];
 }
 
+type Anchor = NonNullable<WaitingCard["anchor"]>;
+type AnchorAnswer = Anchor["answers"][number]["answer"];
+
+/** One answer the check-in offers: what it's called, and the response it reads as. */
+export type CheckInAnswer = {
+	answer: AnchorAnswer;
+	label: string;
+	response: CheckInPick;
+};
+
+/**
+ * The anchor's answers, as the server sent them. Without them (a card from a
+ * link's params, until its anchor loads), today's chips for its tier.
+ */
+export function answersOf(
+	card: Pick<WaitingCard, "anchor" | "tier"> | null
+): readonly CheckInAnswer[] {
+	const sent = card?.anchor?.answers.flatMap(({ answer, label, response }) =>
+		response ? [{ answer, label, response }] : []
+	);
+	if (sent && sent.length > 0) {
+		return sent;
+	}
+	return picksFor(card?.tier ?? "acute").map((p) => ({
+		answer: p,
+		label: ANSWER_LABEL[p],
+		response: p,
+	}));
+}
+
 export function isCareful(
 	card: Pick<WaitingCard, "tier" | "escalationDerived">
 ) {
 	return card.tier === "acute" || card.escalationDerived;
 }
 
-export function questionOf(card: Pick<WaitingCard, "cardText"> | null): string {
-	const text = card?.cardText.trim();
+export function questionOf(
+	card: Pick<WaitingCard, "anchor" | "cardText"> | null
+): string {
+	const text = card?.anchor?.question.trim() || card?.cardText.trim();
 	return text ? text : CHECK_IN.fallbackQuestion;
 }
 

@@ -21,6 +21,7 @@ import {
 } from "../ai/prompts/memoryItems";
 import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { keepsWordsPrivate } from "../ai/safeguard";
+import { queueRewrite } from "../followUps/rewrite";
 import { hasPremium } from "../lib/premium";
 import {
 	ITEM_STATUS,
@@ -1055,6 +1056,13 @@ export const saveItems = internalMutation({
 		if (fresh.length > 0 || toEmbed.length > 0) {
 			await queueProfileBuild(ctx, profileId, { backfill });
 		}
+		// Each session read now: its follow-up may ask about what it told
+		// memory, while it can still change unseen (#1104).
+		for (const mark of marks) {
+			if (!stale.has(mark.sessionId)) {
+				await queueRewrite(ctx, mark.sessionId);
+			}
+		}
 		return toEmbed;
 	},
 	returns: v.array(
@@ -1177,6 +1185,11 @@ async function keepItem(
 				...(usedAt !== undefined && repeated.type === "tool"
 					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
 					: {}),
+				// Said again in this session (#1106): a follow-up about it may
+				// ask about it as this session's.
+				...(repeated.sessionId === sessionId
+					? {}
+					: { lastSightedIn: sessionId }),
 				// Fresher evidence from the same session: their own words again,
 				// or words at last. Another session's repeat is only a sighting:
 				// a version stays with the session that said it, and goes with

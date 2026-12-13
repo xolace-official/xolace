@@ -11,33 +11,41 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { useAppStore } from "@/store/store";
 import type { CheckIn } from "./check-in-data";
 import {
+	answersOf,
+	type CheckInAnswer,
 	type CheckInParams,
 	cardFromParams,
 	isCareful,
 	nodOf,
-	picksFor,
 	questionOf,
 } from "./coming-back-model";
-import {
-	type Answer,
-	CHECK_IN,
-	type CheckInPick,
-	PLACES,
-	type Place,
-} from "./copy";
+import { type Answer, CHECK_IN, PLACES, type Place } from "./copy";
 import { useEpisode } from "./episode-store";
 import { leaveCheckIn } from "./leave-check-in";
 import { useLinkedCard } from "./use-linked-card";
 
 export function useCheckInData(): CheckIn {
 	const params = useLocalSearchParams<CheckInParams>();
-	const own = cardFromParams(params);
+	const fromParams = cardFromParams(params);
+	// A card from You's Follow-ups comes in its params, all but its anchor.
+	const anchor = useQuery(
+		api.followUps.waiting.getAnchor,
+		fromParams ? { cardId: fromParams._id } : "skip"
+	);
+	// Held back until its anchor settles, so the answers offered can't change
+	// under a first tap (null: the card's mirror answers).
+	const anchorLoading = Boolean(fromParams) && anchor === undefined;
+	const own =
+		fromParams && !anchorLoading
+			? { ...fromParams, anchor: anchor ?? undefined }
+			: null;
 	// A link naming only its card (the widget's Check in) loads it by id.
-	const linkedId = own ? undefined : params.cardId;
+	const linkedId = fromParams ? undefined : params.cardId;
 	const linked = useLinkedCard(linkedId, params.from);
 	const episodeCard = useEpisode((s) => s.items.card);
-	const card = own ?? (linkedId ? linked.card : episodeCard);
-	const episode = own || linkedId ? null : useEpisode.getState;
+	const notOwn = linkedId ? linked.card : episodeCard;
+	const card = fromParams ? own : notOwn;
+	const episode = fromParams || linkedId ? null : useEpisode.getState;
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();
 	const resolveCard = useMutation(api.followUps.resolveCard);
@@ -48,6 +56,7 @@ export function useCheckInData(): CheckIn {
 	const noteRatingsSignal = useAppStore((s) => s.noteRatingsSignal);
 
 	const [picked, setPicked] = useState<Answer | null>(null);
+	const [chosen, setChosen] = useState<CheckInAnswer | null>(null);
 	const [note, setNote] = useState("");
 	const [shareChoice, setShareChoice] = useState<boolean | null>(null);
 	const [saving, setSaving] = useState(false);
@@ -71,14 +80,19 @@ export function useCheckInData(): CheckIn {
 		leave(false);
 		leaveCheckIn();
 	};
-	const answer = (a: Answer) => {
+	const answer = (a: Answer, given?: CheckInAnswer) => {
 		if (answered.current || !card) {
 			return false;
 		}
 		answered.current = true;
 		setPicked(a);
+		setChosen(given ?? null);
 		episode?.().answer(a);
-		resolveCard({ cardId: card._id, response: a }).catch(() => undefined);
+		resolveCard({
+			anchorAnswer: given?.answer,
+			cardId: card._id,
+			response: a,
+		}).catch(() => undefined);
 		noteRatingsSignal(a === "heavier" ? "check-in-heavier" : "check-in");
 		posthog.capture("follow_up_responded", { ...props, response: a });
 		return true;
@@ -145,8 +159,8 @@ export function useCheckInData(): CheckIn {
 			},
 			go,
 			leaving: () => leave(false),
-			pick: (a: CheckInPick) => {
-				answer(a);
+			pick: (a: CheckInAnswer) => {
+				answer(a.response, a);
 			},
 			resources: () => {
 				posthog.capture("follow_up_resources_tapped", {
@@ -165,13 +179,14 @@ export function useCheckInData(): CheckIn {
 			},
 		},
 		state: {
+			answers: answersOf(card),
 			card,
 			careful,
-			loading: linked.loading,
+			chosen,
+			loading: linked.loading || anchorLoading,
 			nod: nodOf(streak),
 			note,
 			picked,
-			picks: picksFor(card?.tier ?? "acute"),
 			question: questionOf(card),
 			reduced,
 			saving,

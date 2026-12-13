@@ -1,4 +1,6 @@
 import { v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
+import { creditsAnchoredTool } from "../followUps/anchors";
 
 // =============================================================
 // TOOL OUTCOMES (#1079, support kit hooks): how a follow-up answer moves the
@@ -10,6 +12,10 @@ import { v } from "convex/values";
 // episodes: an answer is noisy evidence, and several tools may have been
 // tried before it. A faded tool keeps a floor: it stays theirs and
 // searchable, just offered last. Removing it is forget's job.
+//
+// A follow-up anchored on a tool (#1104) credits that tool from the answer
+// to it: It helped as lighter, A little half as much, Not this time as still
+// with it, and Didn't get to it not at all.
 // =============================================================
 
 /** The answers that credit a tool; a dismiss or a "processed" says nothing. */
@@ -20,7 +26,7 @@ export const creditedAnswerValidator = v.union(
 	...CREDITED_ANSWERS.map((answer) => v.literal(answer))
 );
 
-export const isCreditedAnswer = (
+const isCreditedAnswer = (
 	answer: string | undefined
 ): answer is CreditedAnswer =>
 	CREDITED_ANSWERS.includes(answer as CreditedAnswer);
@@ -32,15 +38,45 @@ const STEP: Record<CreditedAnswer, number> = {
 	still_here: -0.05,
 };
 
+/** A little (#1104): up, by half what It helped moves it. */
+const A_LITTLE_STEP = STEP.lighter / 2;
+
+/** What an answer credits a tool: the reading kept, and how far it moves it. */
+export type ToolCredit = { answer: CreditedAnswer; step: number };
+
+/**
+ * What a follow-up's answer credits a tool, or null for nothing. Anchored on
+ * a tool (#1104), the anchor's answer decides: A little moves it half as
+ * far, Didn't get to it not at all, and an older build's I worked through
+ * it counts as lighter. Otherwise the response, as today: lighter, still
+ * with it or heavier, and nothing for the rest.
+ */
+export function answerCredit(
+	card: Pick<
+		Doc<"follow_up_cards">,
+		"anchorAnswer" | "anchorKind" | "userResponse"
+	>
+): ToolCredit | null {
+	const anchored = creditsAnchoredTool(card.anchorKind);
+	if (anchored && card.anchorAnswer === "didnt_get_to_it") {
+		return null;
+	}
+	if (anchored && card.anchorAnswer === "a_little") {
+		return { answer: "lighter", step: A_LITTLE_STEP };
+	}
+	const answer =
+		anchored && card.userResponse === "processed"
+			? "lighter"
+			: card.userResponse;
+	return isCreditedAnswer(answer) ? { answer, step: STEP[answer] } : null;
+}
+
 /** A tool that never helps sinks to here, never to nothing. */
 export const MIN_TOOL_WEIGHT = 0.1;
 const MAX_TOOL_WEIGHT = 1;
 
 /** A tool's weight after an answer, kept within [MIN_TOOL_WEIGHT, 1]. */
-export function toolWeightAfter(
-	weight: number,
-	answer: CreditedAnswer
-): number {
-	const next = weight + STEP[answer];
+export function toolWeightAfter(weight: number, credit: ToolCredit): number {
+	const next = weight + credit.step;
 	return Math.min(MAX_TOOL_WEIGHT, Math.max(MIN_TOOL_WEIGHT, next));
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { createContext, use } from "react";
-import type { WaitingCard } from "./coming-back-model";
-import type { Answer, CheckInPick, Place } from "./copy";
+import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
+import type { Answer, Place } from "./copy";
 import { useCheckInData } from "./use-check-in";
 
 export type CheckIn = {
@@ -10,7 +10,11 @@ export type CheckIn = {
 		/** A linked card still loading: draw the page, don't close for want of it. */
 		loading: boolean;
 		question: string;
-		picks: readonly CheckInPick[];
+		/** The anchor's answers, in order; Let it out is always added after them. */
+		answers: readonly CheckInAnswer[];
+		/** The answer tapped, for its label and its card. */
+		chosen: CheckInAnswer | null;
+		/** How the tapped answer reads (or vent): it picks the next step. */
 		picked: Answer | null;
 		careful: boolean;
 		note: string;
@@ -20,7 +24,7 @@ export type CheckIn = {
 		reduced: boolean;
 	};
 	actions: {
-		pick: (answer: CheckInPick) => void;
+		pick: (answer: CheckInAnswer) => void;
 		vent: () => void;
 		resources: () => void;
 		go: (place: Place) => void;

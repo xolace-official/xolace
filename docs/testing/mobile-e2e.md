@@ -133,6 +133,9 @@ Rules that keep tests honest:
   `remember-do-not-record-<n>`, `remember-do-not-record-clear-<n>`) and Forget a topic (its entry
   `remember-forget-topic`, the screen `topic-screen`, `topic-field`, `topic-preview`,
   `topic-loading`, `topic-preview-list`, each item `topic-item-<n>`, `topic-confirm`).
+  The check-in: each answer (`check-in-answer-<answer>`, the key the server
+  sends, e.g. `check-in-answer-lighter`), Let it out (`check-in-vent`) and the careful
+  link (`check-in-resources`).
 - **The runner sees more than the recorder.** The recorder reads the accessibility
   tree, where a plain `View` or `Text` testID (`today-screen`, `piece-status-*`) can be
   missing; the replay reads the native view tree, where it's there. Write those checks
