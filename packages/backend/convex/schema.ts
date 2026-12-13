@@ -1576,14 +1576,14 @@ export default defineSchema({
 		// First viewing, never re-stamped: a shown card expires
 		// WAITING_CARD_LIFETIME_MS after it. Absent on cards shown before B1.
 		firstShownAt: v.optional(v.number()),
-		// When `markReturn` flipped it to ready (the person came back).
-		// Absent on cards made ready before B1.
 		// When its one nudge goes, in place of the workflow's fixed cadence
 		// (#1110): an anchored event's, 10:00 the morning after it where they
 		// are, past their quiet window (`followUps/nudge.ts`). Kept even when
 		// that falls after the card's expiry, which sends none. Absent: the
 		// cadence nudges.
 		nudgeAt: v.optional(v.number()),
+		// When `markReturn` flipped it to ready (the person came back).
+		// Absent on cards made ready before B1.
 		readyAt: v.optional(v.number()),
 		resolvedAt: v.optional(v.number()),
 
