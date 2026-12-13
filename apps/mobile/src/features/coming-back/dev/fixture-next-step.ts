@@ -24,6 +24,9 @@ export const FIXTURE_NEXT_STEP_UNNAMED: NonNullable<NextStep> = {
 	tool: { ...FIXTURE_NEXT_STEP.tool, name: undefined, quote: undefined },
 };
 
+/** Their only tool is the one that just didn't help: Talk it through leads. */
+export const FIXTURE_NEXT_STEP_TALK: NonNullable<NextStep> = {};
+
 /** Didn't get to it: the tool it asked about, offered again. */
 export const FIXTURE_NEXT_STEP_AGAIN: NonNullable<NextStep> = {
 	tool: {

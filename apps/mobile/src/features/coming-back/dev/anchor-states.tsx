@@ -4,6 +4,7 @@ import { FixtureCheckIn } from "./fixture-check-in";
 import {
 	FIXTURE_NEXT_STEP,
 	FIXTURE_NEXT_STEP_AGAIN,
+	FIXTURE_NEXT_STEP_TALK,
 	FIXTURE_NEXT_STEP_UNNAMED,
 } from "./fixture-next-step";
 import { FixtureToolSheet } from "./fixture-tool-sheet";
@@ -88,6 +89,14 @@ export const ANCHORED = {
 		nextStep: FIXTURE_NEXT_STEP,
 		picked: "still_here",
 	}),
+	toolOnlyOne: anchored(
+		"Tool check-in: Not this time, their only tool (Talk leads)",
+		{
+			anchor: FIXTURE_TOOL_ANCHOR,
+			nextStep: FIXTURE_NEXT_STEP_TALK,
+			picked: "still_here",
+		}
+	),
 	toolSheet: {
 		options: { headerShown: false },
 		Screen: () => <FixtureToolSheet next={FIXTURE_NEXT_STEP} />,

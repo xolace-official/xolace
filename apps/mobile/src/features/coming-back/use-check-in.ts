@@ -70,8 +70,12 @@ export function useCheckInData(): CheckIn {
 	const [saving, setSaving] = useState(false);
 	const left = useRef(false);
 	const answered = useRef(false);
+	const resolving = useRef<Promise<unknown>>(Promise.resolve());
 
-	const next = useNextStep(card, chosen, () => leave(false));
+	const next = useNextStep(card, chosen, {
+		leave: () => leave(false),
+		resolved: () => resolving.current,
+	});
 	const careful = card ? isCareful(card) : true;
 	const share = !careful && (shareChoice ?? contributeByDefault);
 	const props: Record<string, string | boolean> = card
@@ -97,7 +101,7 @@ export function useCheckInData(): CheckIn {
 		setPicked(a);
 		setChosen(given ?? null);
 		episode?.().answer(a);
-		resolveCard({
+		resolving.current = resolveCard({
 			anchorAnswer: given?.answer,
 			cardId: card._id,
 			response: a,

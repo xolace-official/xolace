@@ -11,16 +11,21 @@ import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
 /** What memory adds to the next step (#1108); null keeps today's steps. */
 export type NextStep = FunctionReturnType<typeof api.followUps.nextStep.get>;
 
+/** How long Talk waits for the answer to land before opening anyway. */
+const RESOLVE_WAIT_MS = 3000;
+
 /**
  * The check-in's next step built from their own memory (#1108), asked as
  * soon as a not-good answer is tapped: their tool, Talk it through and Let
  * it out. `loading` while the server decides, so today's steps never flash
- * first; once Xolace can't be reached, today's steps.
+ * first; once Xolace can't be reached, today's steps. `resolved` settles
+ * once the answer is saved: Talk's start is an action, which Convex doesn't
+ * order after the answer's mutation, and its preload reads that answer.
  */
 export function useNextStep(
 	card: WaitingCard | null,
 	chosen: CheckInAnswer | null,
-	leave: () => void
+	{ leave, resolved }: { leave: () => void; resolved: () => Promise<unknown> }
 ) {
 	const posthog = usePostHog();
 	const cantReach = useCantReachXolace();
@@ -50,7 +55,7 @@ export function useNextStep(
 		loading: response !== null && asked === undefined && !cantReach,
 		nextStep,
 		openTool: () => {
-			if (!(card && chosen && props && nextStep)) {
+			if (!(card && chosen && props && nextStep?.tool)) {
 				return;
 			}
 			trackToolOpened(posthog, {
@@ -62,11 +67,15 @@ export function useNextStep(
 				pathname: "/check-in-tool",
 			});
 		},
-		talk: () => {
+		talk: async () => {
 			if (!(card && props)) {
 				return;
 			}
 			trackTalkOpened(posthog, props);
+			await Promise.race([
+				resolved(),
+				new Promise((done) => setTimeout(done, RESOLVE_WAIT_MS)),
+			]);
 			leave();
 			router.dismissTo(LANDING);
 			router.navigate({ params: { checkIn: card._id }, pathname: "/talk" });

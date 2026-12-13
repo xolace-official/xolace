@@ -176,11 +176,20 @@ export const CHECK_IN = {
  * that has helped them, Talk it through, Let it out, then today's places.
  */
 export const NEXT_STEP = {
-	heavierMessage:
-		"Whenever you’re ready, here’s what’s helped you before. Someone to talk to is here too.",
+	messages: {
+		/** No tool to offer: Talk it through leads. */
+		talk: {
+			heavier: "Whenever you’re ready, someone to talk to is here.",
+			still: "Nothing to do here. If you want company, it’s here.",
+		},
+		tool: {
+			heavier:
+				"Whenever you’re ready, here’s what’s helped you before. Someone to talk to is here too.",
+			still:
+				"Nothing to do here. If you want something beside you, here’s what’s helped you before.",
+		},
+	},
 	others: "Or somewhere to be for a while",
-	stillMessage:
-		"Nothing to do here. If you want something beside you, here’s what’s helped you before.",
 	talk: {
 		icon: { android: "graphic_eq", ios: "waveform" },
 		sub: "Pick up from here, out loud",
@@ -197,9 +206,8 @@ export const NEXT_STEP = {
 		title: "Let it out",
 	},
 } as const satisfies {
-	heavierMessage: string;
+	messages: Record<"talk" | "tool", { heavier: string; still: string }>;
 	others: string;
-	stillMessage: string;
 	talk: { icon: IconName; sub: string; title: string };
 	tool: { again: string; icon: IconName; unnamed: string };
 	vent: { icon: IconName; sub: string; title: string };

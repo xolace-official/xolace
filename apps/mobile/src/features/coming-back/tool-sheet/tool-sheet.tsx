@@ -5,14 +5,13 @@ import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
 import { Loading } from "@/components/shared/loading";
 import { PressScale } from "@/components/shared/press-scale";
-import { NEXT_STEP, TOOL_SHEET } from "../copy";
+import { TOOL_SHEET } from "../copy";
+import { sentence, toolTitle } from "../next-step-model";
 import { useToolSheet } from "./tool-sheet-data";
 
 const SHEET_BOTTOM = 18;
 const LABEL = { fontSize: 12.5 } as const;
 const BODY = { fontSize: 16, lineHeight: 22 } as const;
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * Their own tool, as they told it (#1108): when it helps, what they did,
@@ -37,9 +36,9 @@ export function ToolSheetView() {
 	return (
 		<View className="gap-4 px-6 pt-7" style={pad} testID="check-in-tool-sheet">
 			<AppText accessibilityRole="header" variant="title" weight="semibold">
-				{tool.name ? cap(tool.name) : NEXT_STEP.tool.unnamed}
+				{toolTitle(tool)}
 			</AppText>
-			<Part label={TOOL_SHEET.whenToUse}>{cap(tool.whenToUse)}</Part>
+			<Part label={TOOL_SHEET.whenToUse}>{sentence(tool.whenToUse)}</Part>
 			{tool.steps.length > 0 ? (
 				<View className="gap-1.5">
 					<Label>{TOOL_SHEET.steps}</Label>
@@ -61,7 +60,7 @@ export function ToolSheetView() {
 				</View>
 			) : null}
 			{tool.howToTell ? (
-				<Part label={TOOL_SHEET.howToTell}>{cap(tool.howToTell)}</Part>
+				<Part label={TOOL_SHEET.howToTell}>{sentence(tool.howToTell)}</Part>
 			) : null}
 			{tool.quote ? (
 				<View className="gap-1 rounded-tile bg-surface-secondary px-4 py-3">
