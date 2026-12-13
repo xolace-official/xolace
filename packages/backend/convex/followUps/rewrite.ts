@@ -60,6 +60,7 @@ import {
 	type MemoryAnchorKind,
 	memoryAnchorKindValidator,
 } from "./anchors";
+import { planEventNudge } from "./nudgePlan";
 
 /** A question longer than this is a bad reply: the first text stands. */
 const MAX_QUESTION_CHARS = 200;
@@ -331,7 +332,7 @@ export const rewrite = internalAction({
 /**
  * Anchor a follow-up on its item, if it still may change (rechecked here: a
  * nudge, a return or a showing may have come while the writer wrote) and the
- * item is still theirs to ask about.
+ * item is still theirs to ask about. An event's also plans its nudge.
  */
 export const anchorOnItem = internalMutation({
 	args: {
@@ -370,6 +371,11 @@ export const anchorOnItem = internalMutation({
 			anchorQuestion: question,
 			...(date ? { anchorDate: date, anchorQuestionAfter: questionAfter } : {}),
 		});
+		// Its one nudge, the morning after the event, replaces the cadence
+		// (#1110). No nudge has gone yet: `rewritable` checked.
+		if (date) {
+			await planEventNudge(ctx, card, date);
+		}
 		return null;
 	},
 	returns: v.null(),

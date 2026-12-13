@@ -6,7 +6,7 @@
  * are. An answer after it marks the event as asked, and the mirror, Talk and
  * Telegram carry how it went instead of asking. Driven through the real
  * path: the follow-up's start, extraction, the rewrite, the check-in's read,
- * the nudge, the answer and a reader's turn. The model is the only stand-in
+ * the answer and a reader's turn (the nudge: `eventNudge.test.ts`). The model is the only stand-in
  * (the workflow's start and cancel are faked, as its sleeps aren't under
  * test); RAG is the in-memory fake.
  */
@@ -404,55 +404,6 @@ describe("before and after (#1107)", () => {
 		vi.setSystemTime(LA_JUST_PAST_MIDNIGHT);
 		expect((await waiting())?.anchor?.question).toBe(AFTER);
 	});
-
-	it("nudges by the same switch in their own time zone", async () => {
-		await setTimezone("America/Los_Angeles");
-		const card = await toldAndRewritten(INTERVIEW);
-
-		vi.setSystemTime(LA_THURSDAY_EVENING);
-		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: card.workflowId,
-		});
-		vi.setSystemTime(LA_JUST_PAST_MIDNIGHT);
-		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: card.workflowId,
-		});
-
-		const sent = await user.root.run((ctx) =>
-			ctx.db
-				.query("outreach")
-				.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
-				.collect()
-		);
-		expect(sent.map((n) => n.content.body)).toEqual([
-			CARD_TEXT,
-			EVENT_AFTER_CARD_TEXT,
-		]);
-	});
-
-	it("nudges with the version asked when it goes", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		const nudges = () =>
-			user.root.run((ctx) =>
-				ctx.db
-					.query("outreach")
-					.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
-					.collect()
-			);
-
-		vi.setSystemTime(THURSDAY_EVENING);
-		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: card.workflowId,
-		});
-		vi.setSystemTime(FRIDAY_LONDON + 11 * HOUR);
-		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: card.workflowId,
-		});
-
-		const [first, second] = (await nudges()).map((n) => n.content.body);
-		expect(first).toBe(CARD_TEXT);
-		expect(second).toBe(EVENT_AFTER_CARD_TEXT);
-	});
 });
 
 describe("once the event may not be asked about (#1107)", () => {
@@ -499,6 +450,7 @@ describe("once the event may not be asked about (#1107)", () => {
 			"anchorKind",
 			"anchorQuestion",
 			"anchorQuestionAfter",
+			"nudgeAt",
 		] as const) {
 			expect(cleared[field]).toBeUndefined();
 		}

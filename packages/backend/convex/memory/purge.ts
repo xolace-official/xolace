@@ -179,8 +179,9 @@ export const stripUnderstandingWords = internalMutation({
 
 /**
  * Clear what follow-ups were anchored on (#1104), a page at a time: the item,
- * its kind and the question written from it. `cardText` stays, a feeling
- * question old builds, the nudge and the widget read.
+ * its kind and the question written from it, and an event's day and planned
+ * nudge, which gives the card back to its cadence (#1110). `cardText` stays,
+ * a feeling question old builds, the nudge and the widget read.
  */
 export const clearFollowUpAnchors = internalMutation({
 	args: {
@@ -195,13 +196,18 @@ export const clearFollowUpAnchors = internalMutation({
 			)
 			.paginate({ cursor: cursor ?? null, numItems: PAGE });
 		for (const card of page.page) {
-			if (card.anchorKind !== undefined || card.anchorItemId !== undefined) {
+			if (
+				card.anchorKind !== undefined ||
+				card.anchorItemId !== undefined ||
+				card.nudgeAt !== undefined
+			) {
 				await ctx.db.patch("follow_up_cards", card._id, {
 					anchorDate: undefined,
 					anchorItemId: undefined,
 					anchorKind: undefined,
 					anchorQuestion: undefined,
 					anchorQuestionAfter: undefined,
+					nudgeAt: undefined,
 				});
 			}
 		}
