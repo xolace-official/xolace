@@ -247,6 +247,23 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   preload, only while the card is theirs, answered, not acute, and its anchor still
   held. Extraction gives each tool a short `tool.name` said to them; tools kept
   before #1108 have none.
+- What helped? (`followUps/whatHelped.ts`, #1109): after a good answer (lighter, or
+  processed: What got you there?) `get` offers their told, named tools as choices,
+  ranked as the next step ranks them (`toolsToOffer`), never on a tool card (its
+  answer already credited its tool), an acute card, a crisis session or memory off.
+  `pick` credits exactly that tool: `creditAgain` (`memory/tools.ts`) takes the
+  card's one outcome event back (the weight by `weightBefore`, a spent I'll do it
+  by `startedCardId`) and credits again, a `helpedPick` winning over the
+  used-last guess, and a processed pick credits as lighter. `undoPick` gives the
+  guess back. An event from before #1109 has no `weightBefore`, so it stands.
+  `tell` (Something else…) saves the words as the card's `reflectionText` and,
+  once per card (`helpedNote.at`), reads them on the memory pool as told
+  (`memory/checkInNote.ts`, the extraction header naming what was asked), only
+  while `noteMayTeach` (not acute, the session `teaches` and keeps no words
+  private) and memory is on, trimmed and capped at 500. `helpedNote.kept` holds
+  only the brand-new items kept, so `forgetTold` (Undo on "I'll remember that…")
+  forgets those through `forgetItems` and nothing older. Words never move a credit.
+  Memory off clears `helpedPick` and `helpedNote` (`clearFollowUpAnchors`).
 - Corrections (`memory/corrections.ts`, #1082): a vent is read beside its classifier with
   one `memory_corrections` call, only when the user has correctable items, and for a free
   user only when the words sound like a correction (`CORRECTION_CUES`; tier read by
