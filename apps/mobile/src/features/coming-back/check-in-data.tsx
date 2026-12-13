@@ -3,6 +3,7 @@ import { createContext, use } from "react";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
 import type { Answer, Place } from "./copy";
 import { useCheckInData } from "./use-check-in";
+import type { MoveState } from "./use-event-move";
 
 export type CheckIn = {
 	state: {
@@ -22,6 +23,11 @@ export type CheckIn = {
 		saving: boolean;
 		nod: string | null;
 		reduced: boolean;
+		/**
+		 * It got moved, while the event's check-in offers it (#1111). Still set
+		 * once an answer is picked: the pill fades with the question then.
+		 */
+		move: MoveState | null;
 	};
 	actions: {
 		pick: (answer: CheckInAnswer) => void;
@@ -33,6 +39,10 @@ export type CheckIn = {
 		done: () => void;
 		close: () => void;
 		leaving: () => void;
+		openMove: () => void;
+		closeMove: () => void;
+		/** Moves the event to a `YYYY-MM-DD` day. */
+		move: (day: string) => void;
 	};
 };
 

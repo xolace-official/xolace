@@ -50,7 +50,9 @@ export const FIXTURE_EVENT_BEFORE_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 		{ answer: "steady_enough", label: "Steady enough", response: "lighter" },
 		{ answer: "nervous", label: "Nervous", response: "still_here" },
 		{ answer: "dreading_it", label: "Dreading it", response: "heavier" },
+		{ answer: "moved", label: "It got moved" },
 	],
+	date: "2026-11-19",
 	kind: "event",
 	question:
 		"Thursday's interview is getting close. How are you feeling about it?",
@@ -62,9 +64,18 @@ export const FIXTURE_EVENT_AFTER_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 		{ answer: "went_well", label: "It went well", response: "lighter" },
 		{ answer: "mixed", label: "Mixed", response: "still_here" },
 		{ answer: "was_hard", label: "It was hard", response: "heavier" },
+		{ answer: "moved", label: "It got moved" },
 	],
+	date: "2026-11-19",
 	kind: "event",
 	question: "How did the interview go?",
+};
+
+/** The before follow-up once It got moved put the event on another day (#1111). */
+export const FIXTURE_EVENT_MOVED_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
+	...FIXTURE_EVENT_BEFORE_ANCHOR,
+	date: "2026-11-24",
+	question: "How are you feeling about your job interview, now it's moved?",
 };
 
 export const fixtureCard = (

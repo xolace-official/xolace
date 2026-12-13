@@ -4,6 +4,7 @@ import { FixtureCheckIn } from "./fixture-check-in";
 import {
 	FIXTURE_EVENT_AFTER_ANCHOR,
 	FIXTURE_EVENT_BEFORE_ANCHOR,
+	FIXTURE_EVENT_MOVED_ANCHOR,
 	FIXTURE_TOLD_ANCHOR,
 	FIXTURE_TOOL_ANCHOR,
 } from "./fixtures";
@@ -18,7 +19,7 @@ const anchored = (
 });
 
 /**
- * Check-ins that ask about something memory anchored them on (#1104, #1106, #1107),
+ * Check-ins that ask about something memory anchored them on (#1104, #1106, #1107, #1111),
  * with the answers the server sends for it, for visual review. Their ids stay
  * literal in `states.tsx`, where the dev registry reads them.
  */
@@ -36,6 +37,13 @@ export const ANCHORED = {
 	eventBeforeDreading: anchored("Event follow-up, before it: Dreading it", {
 		anchor: FIXTURE_EVENT_BEFORE_ANCHOR,
 		picked: "heavier",
+	}),
+	eventMoved: anchored("Event follow-up once It got moved", {
+		anchor: FIXTURE_EVENT_MOVED_ANCHOR,
+	}),
+	eventMoving: anchored("Event follow-up: It got moved's day picker", {
+		anchor: FIXTURE_EVENT_BEFORE_ANCHOR,
+		moving: true,
 	}),
 	told: anchored("Check-in about someone they told Xolace about", {
 		anchor: FIXTURE_TOLD_ANCHOR,

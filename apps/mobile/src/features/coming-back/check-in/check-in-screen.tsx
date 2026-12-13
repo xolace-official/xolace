@@ -28,6 +28,7 @@ import type { CheckInPick } from "../copy";
 import { leaveCheckIn } from "../leave-check-in";
 import { CheckInCards } from "./check-in-cards";
 import { CheckInHead } from "./check-in-head";
+import { MoveDaySheet } from "./move-day-sheet";
 import { PANEL_MAX, usePanelRise } from "./panel-rise";
 import { PlacesStep } from "./places-step";
 import { ReflectiveStep } from "./reflective-step";
@@ -170,6 +171,7 @@ export function CheckInScreen({ offer }: Props) {
 					<KeyboardSpacer />
 				</Animated.View>
 			) : null}
+			<MoveDaySheet />
 		</View>
 	);
 }

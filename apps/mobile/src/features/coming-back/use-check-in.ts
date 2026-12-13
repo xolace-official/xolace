@@ -22,6 +22,7 @@ import {
 import { type Answer, CHECK_IN, PLACES, type Place } from "./copy";
 import { useEpisode } from "./episode-store";
 import { leaveCheckIn } from "./leave-check-in";
+import { useEventMove } from "./use-event-move";
 import { useLinkedCard } from "./use-linked-card";
 
 export function useCheckInData(): CheckIn {
@@ -44,8 +45,12 @@ export function useCheckInData(): CheckIn {
 	const linked = useLinkedCard(linkedId, params.from);
 	const episodeCard = useEpisode((s) => s.items.card);
 	const notOwn = linkedId ? linked.card : episodeCard;
-	const card = fromParams ? own : notOwn;
 	const episode = fromParams || linkedId ? null : useEpisode.getState;
+	// It got moved lays the anchor it returns over the card (#1111).
+	const moving = useEventMove(fromParams ? own : notOwn, (anchor) =>
+		episode?.().moveCard(anchor)
+	);
+	const card = moving.card;
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();
 	const resolveCard = useMutation(api.followUps.resolveCard);
@@ -159,6 +164,7 @@ export function useCheckInData(): CheckIn {
 			},
 			go,
 			leaving: () => leave(false),
+			...moving.actions,
 			pick: (a: CheckInAnswer) => {
 				answer(a.response, a);
 			},
@@ -184,6 +190,7 @@ export function useCheckInData(): CheckIn {
 			careful,
 			chosen,
 			loading: linked.loading || anchorLoading,
+			move: moving.move,
 			nod: nodOf(streak),
 			note,
 			picked,

@@ -46,6 +46,8 @@ type Actions = {
 	landDeferred: () => void;
 	setLive: (live: State["live"]) => void;
 	markGreeted: (key: string) => void;
+	/** It got moved (#1111): the card asks what the server returned from now on. */
+	moveCard: (anchor: NonNullable<Items["card"]>["anchor"]) => void;
 };
 
 const TICK_AFTER = { ck: 440, pm: 320 } as const;
@@ -130,6 +132,12 @@ export const useEpisode = create<State & Actions>()(
 					later(TICK_AFTER.pm, () => tick("pm", how));
 				},
 				markGreeted: (key) => set({ greeted: key }),
+				moveCard: (anchor) =>
+					set((st) =>
+						st.items.card
+							? { items: { ...st.items, card: { ...st.items.card, anchor } } }
+							: {}
+					),
 				openGreeting: (mode, snap) => {
 					clearTimers();
 					set({

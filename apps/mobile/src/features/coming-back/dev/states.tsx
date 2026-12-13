@@ -172,6 +172,8 @@ export const devStates: readonly DevState[] = [
 	{ id: "event-follow-up-dreading", ...ANCHORED.eventBeforeDreading },
 	{ id: "event-follow-up-after", ...ANCHORED.eventAfter },
 	{ id: "event-follow-up-went-well", ...ANCHORED.eventAfterWentWell },
+	{ id: "event-follow-up-moving", ...ANCHORED.eventMoving },
+	{ id: "event-follow-up-moved", ...ANCHORED.eventMoved },
 	{
 		id: "check-in-escalation",
 		...checkIn("Check-in from an escalation (resources link)", {
