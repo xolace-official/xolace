@@ -573,7 +573,7 @@ PostHog or the admin view.
   |---|---|
   | `channel_linked` | `channel`, `relink`, `plan`, `source` (`settings \| offer_card`) |
   | `channel_unlinked` | `channel`, `reason`, `days_linked` |
-  | `outreach_routed` | `intent`, `tier?`, `outcome` (`routed \| deferred \| suppressed \| no_channel`), `channel?`, `suppressed_by?` (`escalation \| dormancy \| rate_limit`) |
+  | `outreach_routed` | `intent`, `tier?`, `outcome` (`routed \| deferred \| suppressed \| no_channel`), `channel?`, `suppressed_by?` (`escalation \| dormancy \| rate_limit`), `passed_event?` (`named \| unnamed`: a gentle return asking how a told event went, never the event; [#1113](https://github.com/xolace-official/xolace/issues/1113)) |
   | `outreach_delivery` | `channel`, `intent`, `status` (`delivered \| failed`), `error_kind?`, `is_fallback` |
   | `follow_up_resolved` | `surface` (`app \| telegram`), `nudge_channel` (`push \| telegram \| none`), `response`, `tier`, `escalation_derived`, `plan`, `anchor_kind` (`mirror \| tool`), `anchor_answer?` (the anchor's answer, when one was given; #1103, tool answers #1104) |
   | `check_in_event_moved` | `days_moved` (from the old day to the new), `version` (`before \| after`, as it showed), `nudge_planned` (a nudge will go for the new day), `tier`, `escalation_derived`, `plan`; never the event or its day ([#1111](https://github.com/xolace-official/xolace/issues/1111)) |

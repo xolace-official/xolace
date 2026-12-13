@@ -203,6 +203,22 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   Memory off clears `nudgeAt`, giving the card back to its cadence. A moved event
   (#1111) sets `anchorDate` and plans again (`planEventNudge`); the plan it
   replaces stands down when it comes due (`nudgeAt` no longer its time).
+- Gentle return about an event (`jobs/gentleReturnEvent.ts`, #1113): the gentle
+  return asks how a passed event went when one qualifies (`passedEvents` in the gate,
+  then `eventToAskAbout`): told, one-off (never yearly, never an anticipated moment),
+  its day one to three days gone in their calendar, not `askedAfter`, in reach, the
+  anchor of no open follow-up (read through `heldAnchor`, so a moved one's card
+  counts), and not asked by a push already (its day-after event check-in,
+  `dayAfterKeyOf`, or an earlier gentle return keyed by chain and day). The push
+  names it by `sayableName`, as the event check-ins do; otherwise, and on Telegram
+  always, it asks about "the day you mentioned" with no model call. Named, Haiku
+  writes it past the cold start with the one question its prompt allows, else a
+  template. It never swaps for an affirmation, keeps the `gentle_return` payload,
+  carries a `memory_item` moment (`until` the event's last kept day) and marks
+  nothing: the mirror still asks. No gentle return goes on a day an event check-in
+  speaks (`eventCheckInOn`: a row due, one queued, or a follow-up's planned nudge
+  standing in for a day-after one), counted past the quiet window. Provenance and
+  `outreach_routed` carry `passed_event` (named or unnamed), never the event.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. A follow-up
   answer that credits a tool (`answerCredit` in `memory/toolOutcomes.ts`) schedules
