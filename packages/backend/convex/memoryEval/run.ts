@@ -160,6 +160,8 @@ export const recallLinesFor = internalQuery({
 	args: {
 		matches: v.array(
 			v.object({
+				/** What they set right since about it (#1082), as Talk hears it. */
+				corrected: v.optional(v.array(v.string())),
 				item: v.optional(matchedItemValidator),
 				key: v.string(),
 				score: v.optional(v.number()),
@@ -181,6 +183,7 @@ export const recallLinesFor = internalQuery({
 					{
 						createdAt: past.createdAt,
 						entryType: past.entryType,
+						...(m.corrected ? { corrected: m.corrected } : {}),
 						item: m.item,
 						text: m.text,
 						weak: m.weak,
