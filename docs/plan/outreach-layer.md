@@ -576,6 +576,7 @@ PostHog or the admin view.
   | `outreach_routed` | `intent`, `tier?`, `outcome` (`routed \| deferred \| suppressed \| no_channel`), `channel?`, `suppressed_by?` (`escalation \| dormancy \| rate_limit`) |
   | `outreach_delivery` | `channel`, `intent`, `status` (`delivered \| failed`), `error_kind?`, `is_fallback` |
   | `follow_up_resolved` | `surface` (`app \| telegram`), `nudge_channel` (`push \| telegram \| none`), `response`, `tier`, `escalation_derived`, `plan`, `anchor_kind` (`mirror \| tool`), `anchor_answer?` (the anchor's answer, when one was given; #1103, tool answers #1104) |
+  | `check_in_event_moved` | `days_moved` (from the old day to the new), `version` (`before \| after`, as it showed), `nudge_planned` (a nudge will go for the new day), `tier`, `escalation_derived`, `plan`; never the event or its day ([#1111](https://github.com/xolace-official/xolace/issues/1111)) |
   | `telegram_inbound` | `kind` (`tap \| text`), `outcome` (`ai_reply \| cap_reached \| stale_card \| stranger`), `plan`; not sent for a crisis text |
 
   | `telegram_webhook_drift` | `problems`, `pending_update_count` |

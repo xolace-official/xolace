@@ -61,7 +61,7 @@ async function morningAfter(
 /**
  * Plan an event-anchored card's one nudge for the morning after `date`, in
  * place of its cadence: as it is anchored, and again when the event's day
- * moves (`nudge.replan`). A plan past the card's expiry is kept, and sends
+ * moves (`eventMove.moveEvent`). A plan past the card's expiry is kept, and sends
  * none. A plan it replaces stands down when it comes due.
  */
 export async function planEventNudge(

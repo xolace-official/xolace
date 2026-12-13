@@ -175,8 +175,22 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   schedules `memory/eventAsked.markAsked`, which, once the day is over where they
   are, sets `askedAfter` (answer, card, occurrence date) on the item's newest version; the coming-up block then tells mirror, Talk and
   Telegram how it went and never to ask again. A before answer marks nothing. A new
-  answer ("It got moved") goes in `EVENT_AFTER_ANSWERS` or `EVENT_BEFORE_ANSWERS`,
-  a new switch time in `eventVersion.ts`.
+  answer goes in `EVENT_AFTER_ANSWERS` or `EVENT_BEFORE_ANSWERS`, a new switch time
+  in `eventVersion.ts`.
+- It got moved (#1111): both event answer sets end with `moved`, a choice with no
+  `response`, so it is no answer: old builds drop it (`answersOf`), `resolveCard`
+  ignores it, the question writer is never told of it, and a client that shows
+  answers as buttons (Telegram) must filter it the same way. `heldAnchor` takes it
+  off a yearly event's. The anchor carries the event's `date` for the picker.
+  `followUps/eventMove.moveEvent` (yesterday to a year ahead where they are) keeps a
+  new version of the event on that day through `memory/items.moveEventOnScreen`:
+  source `user`, the old words with "(moved to <day>)" (`movedEventText`), no quote,
+  refused by the do-not-record and identifier rules as extraction would be. It
+  deletes the old version's event check-ins and plans the new day's. The card stays
+  open, re-pointed (`anchorItemId`, `anchorDate`), with questions that name no day
+  (`movedEventQuestions`: rewriting a shown card would break the writer's
+  never-after-shown rule), and a pending card's nudge is planned again. A move past
+  the card's expiry keeps a plan that sends none; the day-after event check-in asks.
 - Event nudge (#1110): an event-anchored card nudges once, in place of the
   workflow's cadence: at 10:00 the morning after its `anchorDate` where they are,
   put past their quiet window (`followUps/nudgePlan.ts`). `anchorOnItem` plans it
@@ -187,8 +201,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   any card with a `nudgeAt`. Both send through `nudgeCard`, which reads the anchor
   through `heldAnchor`: a forgotten event's nudge asks `cardText` as written.
   Memory off clears `nudgeAt`, giving the card back to its cadence. A moved event
-  (#1111) sets `anchorDate` and runs `followUps/nudge.replan`; the plan it
-  replaces stands down when it comes due.
+  (#1111) sets `anchorDate` and plans again (`planEventNudge`); the plan it
+  replaces stands down when it comes due (`nudgeAt` no longer its time).
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. A follow-up
   answer that credits a tool (`answerCredit` in `memory/toolOutcomes.ts`) schedules
