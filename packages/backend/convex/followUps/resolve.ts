@@ -6,6 +6,7 @@ import { isFollowUpPoolable } from "../lib/poolability";
 import { isCreditedAnswer } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
+import { type AnchorAnswer, anchorOf, offeredAnswer } from "./anchors";
 
 // Same order of magnitude as a product-feedback note — a sentence or a few,
 // never a session transcript.
@@ -65,6 +66,11 @@ export type ResolveOutcome =
  * `response` (the chip, or a dismiss), `details` (what helped, the share flag,
  * the heavier choice), or both.
  *
+ * With the response may come the anchor's answer (`anchorAnswer`, #1103).
+ * When the follow-up offers it, it is stored beside the response it reads as,
+ * and that reading wins over the response sent with it. One it doesn't offer
+ * is dropped, and the response alone counts.
+ *
  * The first response wins: a later one reports `already_resolved` and changes
  * nothing. `onlyOpen` refuses expired and superseded cards (`closed`). It
  * defaults to on for every source but the app, where a superseded card stays
@@ -77,6 +83,7 @@ export type ResolveOutcome =
 export async function resolveCardCore(
 	ctx: MutationCtx,
 	args: {
+		anchorAnswer?: AnchorAnswer;
 		cardId: Id<"follow_up_cards">;
 		details?: ResponseDetails;
 		onlyOpen?: boolean;
@@ -105,14 +112,24 @@ export async function resolveCardCore(
 	}
 
 	if (args.response) {
+		const offered = args.anchorAnswer
+			? offeredAnswer(card, args.anchorAnswer)
+			: null;
+		const anchorAnswer = offered?.response ? offered.answer : undefined;
+		const response = offered?.response ?? args.response;
 		await ctx.db.patch("follow_up_cards", card._id, {
+			anchorAnswer,
 			resolvedAt: Date.now(),
 			status: "resolved",
-			userResponse: args.response,
+			userResponse: response,
 		});
 		// Answered anywhere: its Telegram check-ins say so and lose their buttons.
 		await collapseCard(ctx, card._id);
-		await captureResolved(ctx, card, args.response, args.source);
+		await captureResolved(ctx, card, args.source, {
+			anchorAnswer,
+			anchorKind: anchorOf(card).kind,
+			response,
+		});
 		// An answer is a reading: it can close a stretch, never open one (#519).
 		// Its own transaction, so it can't fail the answer (#529).
 		await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
@@ -120,7 +137,7 @@ export async function resolveCardCore(
 		});
 		// An answer credits the tool used before it (#1079): its own
 		// transaction too, and it reads memory only through the gate.
-		if (isCreditedAnswer(args.response)) {
+		if (isCreditedAnswer(response)) {
 			await ctx.scheduler.runAfter(0, internal.memory.tools.creditAnswer, {
 				cardId: card._id,
 			});

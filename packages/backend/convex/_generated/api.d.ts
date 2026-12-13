@@ -206,6 +206,7 @@ import type * as exercises_slots from "../exercises/slots.js";
 import type * as feedback from "../feedback.js";
 import type * as followUpResponses from "../followUpResponses.js";
 import type * as followUps from "../followUps.js";
+import type * as followUps_anchors from "../followUps/anchors.js";
 import type * as followUps_publicSurface from "../followUps/publicSurface.js";
 import type * as followUps_resolve from "../followUps/resolve.js";
 import type * as followUps_waiting from "../followUps/waiting.js";
@@ -702,6 +703,7 @@ declare const fullApi: ApiFromModules<{
   feedback: typeof feedback;
   followUpResponses: typeof followUpResponses;
   followUps: typeof followUps;
+  "followUps/anchors": typeof followUps_anchors;
   "followUps/publicSurface": typeof followUps_publicSurface;
   "followUps/resolve": typeof followUps_resolve;
   "followUps/waiting": typeof followUps_waiting;

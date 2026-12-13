@@ -3,6 +3,7 @@ import { vWorkIdValidator } from "@convex-dev/workpool";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "./dailyQuotes/validators";
+import { anchorAnswerValidator } from "./followUps/anchors";
 import { giftOfferMomentValidator } from "./gifts/offerSeasons";
 import {
 	bandValidator,
@@ -1530,6 +1531,11 @@ export default defineSchema({
 	// dataWipe / accountDeletion.
 	//
 	follow_up_cards: defineTable({
+		// The anchor's answer the user gave (#1103), beside the `userResponse`
+		// it reads as. Absent on a response alone (old builds, Telegram, a
+		// dismiss) and on cards answered before #1103.
+		anchorAnswer: v.optional(anchorAnswerValidator),
+
 		// What the card should say in-app. Generated (Haiku) at workflow start
 		// from the session's mirror + classifier data, or FALLBACK_FOLLOWUP_CARD
 		// on outage — so the sheet always has text and never renders a spinner.

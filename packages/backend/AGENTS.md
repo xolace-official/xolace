@@ -121,6 +121,16 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   first (`queueNextParts`), in the backfill too. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
+- Follow-up anchors (`followUps/anchors.ts`, #1103): the server says what a check-in
+  asks and which answers it offers. `anchorOf(card)` gives the anchor's kind (only
+  `mirror` so far), its question and its answers, each with the `response` it reads
+  as; acute cards get today's two, every other card today's four, under the labels
+  the app has always shown. `getWaitingCard` carries it as `anchor`, and
+  `followUps/waiting.getAnchor` reads it by id for a check-in opened with its card in
+  hand (You's Follow-ups). `resolveCard` takes an optional `anchorAnswer`: when the
+  card offers it, it is stored on the card beside the `userResponse` it reads as (that
+  reading wins over the response sent), else dropped. `cardText` stays a feeling
+  question for old builds, the nudge and the widget.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. Every follow-up
   answer schedules `creditAnswer`, which records a `memory_outcome_events` row for the

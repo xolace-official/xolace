@@ -575,7 +575,7 @@ PostHog or the admin view.
   | `channel_unlinked` | `channel`, `reason`, `days_linked` |
   | `outreach_routed` | `intent`, `tier?`, `outcome` (`routed \| deferred \| suppressed \| no_channel`), `channel?`, `suppressed_by?` (`escalation \| dormancy \| rate_limit`) |
   | `outreach_delivery` | `channel`, `intent`, `status` (`delivered \| failed`), `error_kind?`, `is_fallback` |
-  | `follow_up_resolved` | `surface` (`app \| telegram`), `nudge_channel` (`push \| telegram \| none`), `response`, `tier`, `escalation_derived`, `plan` |
+  | `follow_up_resolved` | `surface` (`app \| telegram`), `nudge_channel` (`push \| telegram \| none`), `response`, `tier`, `escalation_derived`, `plan`, `anchor_kind` (`mirror`), `anchor_answer?` (the anchor's answer, when one was given; #1103) |
   | `telegram_inbound` | `kind` (`tap \| text`), `outcome` (`ai_reply \| cap_reached \| stale_card \| stranger`), `plan`; not sent for a crisis text |
 
   | `telegram_webhook_drift` | `problems`, `pending_update_count` |

@@ -11,7 +11,7 @@
  * check-in without answering writes nothing on new builds, so the card keeps
  * waiting; old builds still send "dismissed" (decided: accept the mix).
  */
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
@@ -22,6 +22,7 @@ import {
 } from "../lib/followUpCadence";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import schema from "../schema";
+import { anchorOf, anchorValidator } from "./anchors";
 
 // One live card per profile (createAndStart supersedes); this only bounds a
 // profile left with strays by older code.
@@ -31,6 +32,10 @@ const cardFields = schema.tables.follow_up_cards.validator.fields;
 
 export const waitingCardValidator = v.object({
 	_id: v.id("follow_up_cards"),
+	// What the check-in asks and its answers (#1103). Always sent; optional so
+	// a client can fall back to `cardText` and its own answers without it.
+	anchor: v.optional(anchorValidator),
+	// The feeling question builds from before #1103 draw.
 	cardText: cardFields.cardText,
 	// When the session ended unresolved; the client names the day in local time.
 	createdAt: cardFields.createdAt,
@@ -54,6 +59,24 @@ export const getWaitingCard = query({
 		return card ? toWaitingCard(card) : null;
 	},
 	returns: v.union(waitingCardValidator, v.null()),
+});
+
+/**
+ * One of the caller's follow-ups' anchor, by id, or null when it isn't theirs.
+ * For a check-in opened with its card in hand (You's Follow-ups), which has
+ * every field but this; any status, since a superseded card stays answerable.
+ */
+export const getAnchor = query({
+	args: { cardId: v.id("follow_up_cards") },
+	handler: async (ctx, args) => {
+		const { profile } = await requireAuth(ctx);
+		const card = await ctx.db.get("follow_up_cards", args.cardId);
+		if (!card || card.emotionalProfileId !== profile._id) {
+			return null;
+		}
+		return anchorOf(card);
+	},
+	returns: v.union(anchorValidator, v.null()),
 });
 
 /** The card `getWaitingCard` returns, as its row. Also read by the widget snapshot. */
@@ -81,9 +104,12 @@ export async function findWaitingCard(
 	);
 }
 
-function toWaitingCard(card: Doc<"follow_up_cards">) {
+function toWaitingCard(
+	card: Doc<"follow_up_cards">
+): Infer<typeof waitingCardValidator> {
 	return {
 		_id: card._id,
+		anchor: anchorOf(card),
 		cardText: card.cardText,
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,

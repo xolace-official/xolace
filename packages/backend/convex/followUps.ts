@@ -29,6 +29,7 @@ import {
 	spendStretch,
 } from "./compounding/stretches";
 import { deleteResponsesForCard } from "./followUpResponses";
+import { anchorAnswerValidator } from "./followUps/anchors";
 import { cardTextIsPublic } from "./followUps/publicSurface";
 import { resolveCardCore, userResponseValidator } from "./followUps/resolve";
 import { requireAuth } from "./lib/auth";
@@ -645,14 +646,23 @@ export const markShown = mutation({
 	returns: v.null(),
 });
 
-/** Resolve a card with the user's response (chip tap or backdrop dismiss). */
+/**
+ * Resolve a card with the user's response (an answer or a dismiss). Builds
+ * since #1103 also send the anchor's answer they tapped (`anchorAnswer`);
+ * old builds send the response alone, which still works.
+ */
 export const resolveCard = mutation({
-	args: { cardId: v.id("follow_up_cards"), response: userResponseValidator },
+	args: {
+		anchorAnswer: v.optional(anchorAnswerValidator),
+		cardId: v.id("follow_up_cards"),
+		response: userResponseValidator,
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		// Any unanswered card the user owns, superseded ones included; a second
 		// answer is a no-op. The outcome stays server-side: this returns null.
 		await resolveCardCore(ctx, {
+			anchorAnswer: args.anchorAnswer,
 			cardId: args.cardId,
 			profileId: profile._id,
 			response: args.response,
@@ -660,6 +670,7 @@ export const resolveCard = mutation({
 		});
 		return null;
 	},
+	returns: v.null(),
 });
 
 /** Profile Follow-Ups section — full history, newest first. */
