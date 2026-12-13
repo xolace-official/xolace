@@ -135,11 +135,14 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   session completes, before memory reads it. Once `saveItems` marks the session read
   (or the card starts after that, in `createAndStart`), `queueRewrite` rewrites it
   once, only while it is `pending`, has no `outreach` row (any nudge, even a
-  deferred one) and no `anchorKind`, and is not acute; `anchor` checks it all again
+  deferred one) and no `anchorKind`, and is not acute; `anchorOnTool` checks it all again
   after the model call. The anchor is a tool the user said helped in that session
   (`toolToldIn` in the gate: kept from it or last used in it, told, in reach). The
-  writer reads that, the mirror and the `followUp` reader's memory profile, which
-  drops lines resting on a guess (`TOLD_ONLY`). It writes `anchorQuestion` beside
+  writer reads that, the mirror and the `followUp` reader's memory profile
+  (`TOLD_ONLY`, the first card writer's too): only lines whose items are all told
+  and none a tool or an anticipated moment, no signature insight, never the
+  semantic profile (it cites no item); what they set right still shows. It writes
+  `anchorQuestion` beside
   `cardText`, which never changes; no tool, memory off or a writer failure keeps
   the mirror. The call records as `follow_up_anchor` in the cost ledger.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
@@ -148,7 +151,7 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `creditAnswer`, which records one `memory_outcome_events` row per card and moves
   the tool's weight. A tool-anchored card credits its `anchorItemId` (its newest
   version, `anchoredTool`): It helped as lighter, A little half that, Not this time
-  as still sitting with it, Didn't get to it nothing, and an old build's
+  as still with it, Didn't get to it nothing, and an old build's
   `processed` as lighter. Any other card credits the tool last used (`usedAt`)
   since the session it asks about. Never an acute card or a crisis session. Tool lane entries are unscaled; `recall(..., { tools: true })` ranks tools
   by fit times their live weight.
