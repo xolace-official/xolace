@@ -892,6 +892,14 @@ describe("a day-after event check-in", () => {
 			rawInput: "I'm nervous about Thursday.",
 			state: "mirror_delivered",
 		});
+		// Fifty newer sessions, all before its day: the Talk is not among them.
+		for (let i = 1; i <= 50; i++) {
+			await seedSession(user.root, user.profileId, {
+				createdAt: Date.now() + i,
+				state: "initiated",
+				updatedAt: Date.now() + i,
+			});
+		}
 		await sweepAt(THURSDAY_9AM);
 		// Thursday evening: "Say more" on the Talk from before the event.
 		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
@@ -1005,8 +1013,22 @@ describe("a day-after event check-in", () => {
 	});
 
 	it("shares the day's bucket, and gives way to another event on its day", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		// A hundred of their rows due long after, planned before Friday's.
+		const interview = await eventItem();
+		await user.root.run(async (ctx) => {
+			for (let i = 0; i < 100; i++) {
+				await ctx.db.insert("event_check_ins", {
+					date: "2027-06-01",
+					dueAt: THURSDAY_9AM + 200 * DAY + i,
+					emotionalProfileId: user.profileId,
+					itemId: interview,
+					kind: "day_after",
+				});
+			}
+		});
 		replyWith([
-			INTERVIEW,
 			{
 				...INTERVIEW,
 				event: { date: "2026-12-18" },
@@ -1014,7 +1036,7 @@ describe("a day-after event check-in", () => {
 				text: "They have an exam on Friday 18 December.",
 			},
 		]);
-		await told(`${VENT} And my exam is Friday.`);
+		await told("And my exam is Friday.");
 		await sweepAt(THURSDAY_9AM);
 		expect(pushes).toHaveLength(1);
 

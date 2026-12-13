@@ -459,8 +459,8 @@ async function plusOf(
 }
 
 /**
- * Their newest sessions read to tell whether they came back, a reopened
- * earlier Talk included: far more than a day holds.
+ * Their sessions active since read to tell whether they came back, a
+ * reopened earlier Talk included: far more than a day holds.
  */
 const CAME_BACK_READ = 50;
 
@@ -479,17 +479,20 @@ export async function cameBackSince(
 	profileId: Id<"emotional_profiles">,
 	since: number
 ): Promise<boolean> {
+	// Active since: begun since, or a Talk reopened or still going since
+	// (`updatedAt` moves with its lines), however long ago it began.
 	const sessions = await ctx.db
 		.query("sessions")
-		.withIndex("by_profile_time", (q) => q.eq("emotionalProfileId", profileId))
-		.order("desc")
+		.withIndex("by_emotionalProfileId_and_updatedAt", (q) =>
+			q.eq("emotionalProfileId", profileId).gte("updatedAt", since)
+		)
 		.take(CAME_BACK_READ);
 	for (const s of sessions) {
 		const said = (s.rawInputLength ?? 0) > 0 || Boolean(s.rawInput?.trim());
 		if (s.createdAt >= since && said) {
 			return true;
 		}
-		if (s.entryType === "talk" && s.updatedAt >= since) {
+		if (s.entryType === "talk") {
 			const lines = await ctx.db
 				.query("talk_turns")
 				.withIndex("by_session_and_seq", (q) => q.eq("sessionId", s._id))
@@ -512,13 +515,13 @@ async function dayOfDue(
 	profileId: Id<"emotional_profiles">,
 	now: number
 ): Promise<boolean> {
-	const rows = await ctx.db
+	const due = await ctx.db
 		.query("event_check_ins")
-		.withIndex("by_emotionalProfileId", (q) =>
-			q.eq("emotionalProfileId", profileId)
+		.withIndex("by_emotionalProfileId_and_dueAt", (q) =>
+			q.eq("emotionalProfileId", profileId).lte("dueAt", now)
 		)
 		.take(SWEEP_BATCH);
-	return rows.some((r) => r.kind === undefined && r.dueAt <= now);
+	return due.some((r) => r.kind === undefined);
 }
 
 /**

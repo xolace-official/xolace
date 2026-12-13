@@ -1383,7 +1383,9 @@ export default defineSchema({
 	})
 		.index("by_dueAt", ["dueAt"])
 		.index("by_itemId", ["itemId"])
-		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		// Their rows already due: a day-of one a day-after one gives way to.
+		.index("by_emotionalProfileId_and_dueAt", ["emotionalProfileId", "dueAt"]),
 
 	// ===========================================================
 	// 8. EXERCISES
@@ -4294,6 +4296,12 @@ export default defineSchema({
 	})
 		// Timeline screen: user's sessions, newest first.
 		.index("by_profile_time", ["emotionalProfileId", "createdAt"])
+		// Their sessions active since a time, a reopened Talk included: whether
+		// they came back after an event (memory/checkIns.ts cameBackSince).
+		.index("by_emotionalProfileId_and_updatedAt", [
+			"emotionalProfileId",
+			"updatedAt",
+		])
 
 		// Dropout analysis: where do sessions end?
 		.index("by_profile_state", ["emotionalProfileId", "state"])
