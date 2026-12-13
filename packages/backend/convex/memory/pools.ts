@@ -13,10 +13,19 @@ const MEMORY_PARALLELISM = 2;
  * finished sessions never slows a mirror or an outreach send. A failed run is
  * retried with backoff; extraction is safe to run again.
  */
+/**
+ * How a failed run is tried again: 5 s, 15 s, 45 s, then 135 s. No one waits
+ * on this work, and the pool's own default gives up within 4 s, sooner than a
+ * busy model recovers.
+ */
+export const MEMORY_RETRY = {
+	base: 3,
+	initialBackoffMs: 5000,
+	maxAttempts: 5,
+} as const;
+
 export const memoryPool = new Workpool(components.memoryWork, {
-	// 5 s, 15 s, 45 s, then 135 s: no one waits on this work, and the pool's
-	// own default gives up within 4 s, sooner than a busy model recovers.
-	defaultRetryBehavior: { base: 3, initialBackoffMs: 5000, maxAttempts: 5 },
+	defaultRetryBehavior: MEMORY_RETRY,
 	maxParallelism: MEMORY_PARALLELISM,
 	retryActionsByDefault: true,
 });

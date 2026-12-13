@@ -45,6 +45,7 @@ import {
 	memoryItemOriginValidator,
 	memoryItemTypeValidator,
 } from "../memory/itemValidators";
+import { MEMORY_RETRY } from "../memory/pools";
 import { topicOf } from "../memory/topicPolicy";
 import { recallLine, renderRecall } from "../talk/memory";
 import { talkPreload } from "../talk/remember";
@@ -67,6 +68,26 @@ const evalItemValidator = v.object({
 	told: v.boolean(),
 	type: memoryItemTypeValidator,
 });
+
+/**
+ * Run memory work as the memory pool runs it: a run that throws (an
+ * unreadable model reply, a busy model) is tried again after the pool's
+ * waits, and fails only once the pool would have given up.
+ */
+async function asThePoolRuns<T>(run: () => Promise<T>): Promise<T> {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await run();
+		} catch (error) {
+			if (attempt >= MEMORY_RETRY.maxAttempts) {
+				throw error;
+			}
+			const waitMs =
+				MEMORY_RETRY.initialBackoffMs * MEMORY_RETRY.base ** (attempt - 1);
+			await new Promise((resolve) => setTimeout(resolve, waitMs));
+		}
+	}
+}
 
 /** A forget they asked for, and the session that taught what it forgets. */
 const forgetAskValidator = v.object({
@@ -134,10 +155,13 @@ export const ingestPersona = internalAction({
 					});
 				}
 			}
-			await ctx.runAction(internal.memory.items.extractForUser, {
-				profileId: args.profileId,
-				sessionIds: waiting,
-			});
+			const sessionIds = waiting;
+			await asThePoolRuns(() =>
+				ctx.runAction(internal.memory.items.extractForUser, {
+					profileId: args.profileId,
+					sessionIds,
+				})
+			);
 			waiting = [];
 		};
 		for (const sessionId of args.sessionIds) {
@@ -160,9 +184,11 @@ export const ingestPersona = internalAction({
 		await ctx.runMutation(internal.memoryEval.run.claimBuild, {
 			profileId: args.profileId,
 		});
-		await ctx.runAction(internal.memory.profile.build, {
-			profileId: args.profileId,
-		});
+		await asThePoolRuns(() =>
+			ctx.runAction(internal.memory.profile.build, {
+				profileId: args.profileId,
+			})
+		);
 		const profiledAt = Date.now();
 		const profileWritten: boolean = await ctx.runQuery(
 			internal.memory.profile.hasMemoryProfile,

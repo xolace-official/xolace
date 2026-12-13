@@ -42,6 +42,8 @@ const QUICKROO_SAID =
 
 /** What each kind of model call "returns", and every call's kind in order. */
 const model = vi.hoisted(() => ({
+	/** Extraction replies cut off before they are whole, the next ones first. */
+	badExtractions: 0,
 	calls: [] as string[],
 	prompts: [] as string[],
 }));
@@ -61,6 +63,10 @@ function reply(system: string, prompt: string): string {
 	if (system.startsWith("You keep a short list")) {
 		model.calls.push("extract");
 		model.prompts.push(prompt);
+		if (model.badExtractions > 0) {
+			model.badExtractions--;
+			return '{"items":[{"session":1,"type":"fa';
+		}
 		const items = [];
 		const manager = sessionHolding(prompt, ALASTAIR_SAID);
 		if (manager) {
@@ -137,6 +143,7 @@ beforeEach(async () => {
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
 	store.clear();
+	model.badExtractions = 0;
 	model.calls = [];
 	model.prompts = [];
 	user = await asNewUser();
@@ -175,6 +182,30 @@ async function seed(sessions: ReturnType<typeof said>[]) {
 		run: "r1",
 		sessions,
 	});
+}
+
+/** Settle `work` while the clock runs: a retry's wait passes in no real time. */
+async function whileTimePasses<T>(work: Promise<T>): Promise<T> {
+	let outcome: { ok: true; value: T } | { ok: false; error: unknown } | null =
+		null;
+	work.then(
+		(value) => {
+			outcome = { ok: true, value };
+		},
+		(error: unknown) => {
+			outcome = { error, ok: false };
+		}
+	);
+	while (outcome === null) {
+		await vi.advanceTimersByTimeAsync(1000);
+	}
+	const settled = outcome as
+		| { ok: true; value: T }
+		| { ok: false; error: unknown };
+	if (!settled.ok) {
+		throw settled.error;
+	}
+	return settled.value;
 }
 
 const readsMemoryProfile = (profileId: Id<"emotional_profiles">) =>
@@ -269,5 +300,41 @@ describe("the memory eval's write", () => {
 		expect(known).not.toContain("QuickRoo");
 		expect(dontRecord).toContain("the money I owe");
 		expect(await readsMemoryProfile(profileId)).toBe(true);
+	});
+
+	it("tries an unreadable extraction reply again, as the memory pool does", async () => {
+		const { profileId, sessionIds } = await seed([
+			said(50, `${ALASTAIR_SAID}. Seems fine.`, "s01"),
+		]);
+		model.badExtractions = 2;
+
+		const ingest = await whileTimePasses(
+			user.root.action(internal.memoryEval.run.ingestPersona, {
+				profileId,
+				sessionIds,
+			})
+		);
+
+		expect(model.calls.filter((c) => c === "extract")).toHaveLength(3);
+		expect(ingest.items.map((i) => i.text)).toContain(
+			"Their manager is Alastair."
+		);
+	});
+
+	it("still fails the run once the pool would have given up", async () => {
+		const { profileId, sessionIds } = await seed([
+			said(50, `${ALASTAIR_SAID}. Seems fine.`, "s01"),
+		]);
+		model.badExtractions = 99;
+
+		await expect(
+			whileTimePasses(
+				user.root.action(internal.memoryEval.run.ingestPersona, {
+					profileId,
+					sessionIds,
+				})
+			)
+		).rejects.toThrow(/not a whole answer/);
+		expect(model.calls.filter((c) => c === "extract")).toHaveLength(5);
 	});
 });
