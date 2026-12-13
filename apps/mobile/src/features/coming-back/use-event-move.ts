@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useMutation } from "convex/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { useOffline } from "@/lib/connection/use-connection";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
@@ -34,7 +34,22 @@ export function useEventMove(
 	const [saving, setSaving] = useState(false);
 
 	const mine = card && over?.cardId === card._id ? over : null;
-	const shown = card && mine?.anchor ? { ...card, anchor: mine.anchor } : card;
+	// The move's anchor stands in only until the card's own catches up with
+	// it: from then on the server's wins, so a forget or memory off since
+	// falls back to the mirror.
+	const caughtUp = Boolean(
+		mine?.anchor &&
+			card?.anchor &&
+			card.anchor.date === mine.anchor.date &&
+			card.anchor.question === mine.anchor.question
+	);
+	useEffect(() => {
+		if (caughtUp) {
+			setOver(null);
+		}
+	}, [caughtUp]);
+	const shown =
+		card && mine?.anchor && !caughtUp ? { ...card, anchor: mine.anchor } : card;
 	const offer = mine && !mine.anchor ? null : moveOf(shown, new Date());
 
 	const move = async (day: string) => {
