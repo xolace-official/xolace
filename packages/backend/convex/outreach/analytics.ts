@@ -1,7 +1,11 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import type { AnchorAnswer, AnchorKind } from "../followUps/anchors";
+import type {
+	AnchorAnswer,
+	AnchorKind,
+	AnchorVersion,
+} from "../followUps/anchors";
 import type {
 	ResolveSource,
 	userResponseValidator,
@@ -48,6 +52,18 @@ type OutreachEvents = {
 		channel: OutreachChannel;
 		days_linked: number;
 		reason: RevokedReason;
+	};
+	/** It got moved on an event's follow-up (#1111): never the event or its day. */
+	check_in_event_moved: {
+		/** Whole days from the event's old day to its new one (negative: earlier). */
+		days_moved: number;
+		escalation_derived: boolean;
+		/** Whether the follow-up's one nudge now goes (before its expiry). */
+		nudge_planned: boolean;
+		plan: Plan;
+		tier: FollowUpTier;
+		/** Which version of the question was shown when they moved it. */
+		version: AnchorVersion;
 	};
 	follow_up_resolved: {
 		/** The anchor's answer, when the client sent one it offers (#1103). */
@@ -100,6 +116,14 @@ const PERSONLESS = "$process_person_profile";
 export const OUTREACH_EVENT_KEYS = {
 	channel_linked: ["$set", "channel", "plan", "relink", "source"],
 	channel_unlinked: ["$set", "channel", "days_linked", "reason"],
+	check_in_event_moved: [
+		"days_moved",
+		"escalation_derived",
+		"nudge_planned",
+		"plan",
+		"tier",
+		"version",
+	],
 	follow_up_resolved: [
 		"anchor_answer",
 		"anchor_kind",

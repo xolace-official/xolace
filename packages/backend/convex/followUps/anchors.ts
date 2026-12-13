@@ -60,7 +60,11 @@ export const anchorAnswerValidator = v.union(
 	// An event's, after it (#1107): how it went.
 	v.literal("went_well"),
 	v.literal("mixed"),
-	v.literal("was_hard")
+	v.literal("was_hard"),
+	// An event's, before or after it (#1111): not an answer. It moves the
+	// event to a day they pick (`followUps/eventMove.ts`); the follow-up
+	// stays open.
+	v.literal("moved")
 );
 export type AnchorAnswer = Infer<typeof anchorAnswerValidator>;
 
@@ -104,6 +108,11 @@ export const anchorValidator = v.object({
 			response: v.optional(answerResponseValidator),
 		})
 	),
+	/**
+	 * An event's day (#1111), "YYYY-MM-DD" in their calendar: where a day
+	 * picker for It got moved starts. Absent on every other kind.
+	 */
+	date: v.optional(v.string()),
 	kind: anchorKindValidator,
 	question: v.string(),
 });
@@ -156,11 +165,17 @@ export const TOLD_ITEM_ANSWERS: readonly OfferedAnswer[] = [
 	{ answer: "harder", label: "Harder", response: "heavier" },
 ];
 
+// An event's choice in either version (#1111): it moves the event, so it has
+// no response and resolves nothing. Builds from before it draw only answers
+// with a response, so they never show it.
+const EVENT_MOVED: OfferedAnswer = { answer: "moved", label: "It got moved" };
+
 // An event's, ahead of it (#1107): how they are bracing for it.
 export const EVENT_BEFORE_ANSWERS: readonly OfferedAnswer[] = [
 	{ answer: "steady_enough", label: "Steady enough", response: "lighter" },
 	{ answer: "nervous", label: "Nervous", response: "still_here" },
 	{ answer: "dreading_it", label: "Dreading it", response: "heavier" },
+	EVENT_MOVED,
 ];
 
 // An event's, once its day is over (#1107): how it went. Answering one marks
@@ -169,7 +184,37 @@ export const EVENT_AFTER_ANSWERS: readonly OfferedAnswer[] = [
 	{ answer: "went_well", label: "It went well", response: "lighter" },
 	{ answer: "mixed", label: "Mixed", response: "still_here" },
 	{ answer: "was_hard", label: "It was hard", response: "heavier" },
+	EVENT_MOVED,
 ];
+
+/**
+ * An anchor without It got moved (#1111): an event that comes round every
+ * year (a birthday, the day someone died) keeps its day.
+ */
+export const withoutMove = (anchor: Anchor): Anchor => ({
+	...anchor,
+	answers: anchor.answers.filter((a) => a.answer !== EVENT_MOVED.answer),
+});
+
+/**
+ * A moved event's two questions (#1111), in place of the writer's, which
+ * may name the day it was on. They name no day, so they hold on the new
+ * one and after it: the event by its `name`, said to them, else by none.
+ */
+export function movedEventQuestions(name: string | undefined): {
+	after: string;
+	before: string;
+} {
+	return name
+		? {
+				after: `How did ${name} go?`,
+				before: `How are you feeling about ${name}, now it's moved?`,
+			}
+		: {
+				after: "How did it go, in the end?",
+				before: "How are you feeling about it, now the day has moved?",
+			};
+}
 
 /**
  * Which version of its question a follow-up asks (#1107): an event's
@@ -230,7 +275,12 @@ export const creditsAnchoredTool = (kind: AnchorKind | undefined): boolean =>
 /** The card fields a follow-up's anchor is read from. */
 type AnchoredCard = Pick<
 	Doc<"follow_up_cards">,
-	"anchorKind" | "anchorQuestion" | "anchorQuestionAfter" | "cardText" | "tier"
+	| "anchorDate"
+	| "anchorKind"
+	| "anchorQuestion"
+	| "anchorQuestionAfter"
+	| "cardText"
+	| "tier"
 >;
 
 /** An event's follow-up, asked once its day is over: never an acute card. */
@@ -268,6 +318,9 @@ export function anchorOf(
 	if (card.anchorKind && question) {
 		return {
 			answers: [...ANCHOR_RULES[card.anchorKind].answers[version]],
+			...(card.anchorKind === "event" && card.anchorDate
+				? { date: card.anchorDate }
+				: {}),
 			kind: card.anchorKind,
 			question,
 		};

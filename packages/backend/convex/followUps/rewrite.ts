@@ -59,6 +59,7 @@ import {
 	anchorOf,
 	type MemoryAnchorKind,
 	memoryAnchorKindValidator,
+	withoutMove,
 } from "./anchors";
 import { planEventNudge } from "./nudgePlan";
 
@@ -392,6 +393,7 @@ export async function heldAnchor(
 	ctx: QueryCtx,
 	card: Pick<
 		Doc<"follow_up_cards">,
+		| "anchorDate"
 		| "anchorItemId"
 		| "anchorKind"
 		| "anchorQuestion"
@@ -410,7 +412,9 @@ export async function heldAnchor(
 		// checks: a correction since makes the question about words they changed.
 		const held = rung && (await rung.held(ctx, access, card.anchorItemId));
 		if (held?._id === card.anchorItemId) {
-			return anchorOf(card, version);
+			const anchor = anchorOf(card, version);
+			// A yearly event keeps its day: It got moved is for a one-off (#1111).
+			return held.event?.recurs === "yearly" ? withoutMove(anchor) : anchor;
 		}
 	}
 	return anchorOf({ ...card, anchorKind: undefined });

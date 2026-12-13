@@ -245,8 +245,12 @@ export function buildEventQuestionPrompt(ctx: AnchorQuestionContext): {
 	system: string;
 	user: string;
 } {
-	const labels = (answers: readonly { label: string }[]) =>
-		answers.map((a) => `"${a.label}"`).join(", ");
+	// Only what answers the question: It got moved (#1111) opens a day picker.
+	const labels = (answers: readonly { label: string; response?: unknown }[]) =>
+		answers
+			.filter((a) => a.response)
+			.map((a) => `"${a.label}"`)
+			.join(", ");
 	const system = `You are the voice of Xolace writing a quiet follow-up check-in.
 
 Xolace is an emotional processing space, not therapy and not a chatbot. A while ago the person told you about something coming up for them. Write two questions about it: one asked ahead of it (up to and on its day), asking gently how they are feeling about it, and one asked once its day is over, asking how it went. They will answer the first with one of ${labels(EVENT_BEFORE_ANSWERS)}, and the second with one of ${labels(EVENT_AFTER_ANSWERS)}, so each must read naturally with its answers. Those answers show as buttons beneath it: never list or name them in the question.

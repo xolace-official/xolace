@@ -137,11 +137,14 @@ const BEFORE_ANSWERS = [
 	{ answer: "steady_enough", label: "Steady enough", response: "lighter" },
 	{ answer: "nervous", label: "Nervous", response: "still_here" },
 	{ answer: "dreading_it", label: "Dreading it", response: "heavier" },
+	// Not an answer: it opens the day picker (#1111).
+	{ answer: "moved", label: "It got moved" },
 ];
 const AFTER_ANSWERS = [
 	{ answer: "went_well", label: "It went well", response: "lighter" },
 	{ answer: "mixed", label: "Mixed", response: "still_here" },
 	{ answer: "was_hard", label: "It was hard", response: "heavier" },
+	{ answer: "moved", label: "It got moved" },
 ];
 
 const reply = (...items: Record<string, unknown>[]) => {
