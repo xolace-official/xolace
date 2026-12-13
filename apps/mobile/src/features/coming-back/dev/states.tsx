@@ -1,16 +1,11 @@
 import type { ComponentProps } from "react";
 import type { DevState } from "@/dev/dev-state";
 import { NO_OUTCOMES } from "../coming-back-model";
+import { anchorStates } from "./anchor-states";
 import { FixtureCheckIn } from "./fixture-check-in";
 import { FixtureGreeting } from "./fixture-greeting";
 import { FixtureBanner, FixturePill } from "./fixture-pill";
-import {
-	FIXTURE_EVENT,
-	FIXTURE_TOLD_ANCHOR,
-	FIXTURE_TOOL_ANCHOR,
-	fixtureItems,
-	LIGHTER_DONE,
-} from "./fixtures";
+import { FIXTURE_EVENT, fixtureItems, LIGHTER_DONE } from "./fixtures";
 
 const OPTIONS = { headerShown: false };
 
@@ -169,32 +164,7 @@ export const devStates: readonly DevState[] = [
 		id: "processed",
 		...checkIn("20 · I worked through it", { picked: "processed" }),
 	},
-	{
-		id: "tool-check-in",
-		...checkIn("Check-in about a tool they said helped", {
-			anchor: FIXTURE_TOOL_ANCHOR,
-		}),
-	},
-	{
-		id: "tool-helped",
-		...checkIn("Tool check-in: It helped", {
-			anchor: FIXTURE_TOOL_ANCHOR,
-			picked: "lighter",
-		}),
-	},
-	{
-		id: "told-check-in",
-		...checkIn("Check-in about someone they told Xolace about", {
-			anchor: FIXTURE_TOLD_ANCHOR,
-		}),
-	},
-	{
-		id: "told-harder",
-		...checkIn("Told-item check-in: Harder", {
-			anchor: FIXTURE_TOLD_ANCHOR,
-			picked: "heavier",
-		}),
-	},
+	...anchorStates,
 	{
 		id: "check-in-escalation",
 		...checkIn("Check-in from an escalation (resources link)", {
