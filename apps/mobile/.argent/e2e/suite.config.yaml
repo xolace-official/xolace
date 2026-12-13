@@ -13,3 +13,4 @@ tests:
   - follow-up-saved
   - follow-up-quiet-exits
   - follow-up-save-failure
+  - follow-up-tool

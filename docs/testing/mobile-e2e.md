@@ -144,8 +144,11 @@ Rules that keep tests honest:
   e.g. `check-in-answer-lighter`; Let it out `check-in-vent`; the careful link
   `check-in-resources`; the reflective step's `check-in-note`, `check-in-share`,
   `check-in-skip`, `check-in-done`; the places step's `check-in-place-<place>`, e.g.
-  `check-in-place-music`, and `check-in-not-now`). The saved follow-up flows still tap
-  the answers by their label ("Feeling lighter").
+  `check-in-place-music`, and `check-in-not-now`). A not-good answer's step built from
+  their own tools (#1108) adds `check-in-tool`, `check-in-talk` and `check-in-step-vent`;
+  the tool's sheet is `check-in-tool-sheet`, with `check-in-tool-start` (I'll do it) and
+  `check-in-tool-not-now`. Its dev seed is `dev-seed-follow-up-tool` (`follow-up-tool`).
+  The saved follow-up flows still tap the answers by their label ("Feeling lighter").
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then
   `0` or `1`: check a field with `contains`, a switch's state with the whole string.
@@ -178,7 +181,11 @@ putting that in front and seeding what it needs, as the `follow-up-*` tests do:
   greeting. Answering resolves the card, so a test seeds one per answer it tries.
 - `follow-up-back-on-today` follows a closed check-in: the greeting is back, and its
   button leaves it for Today.
-- `follow-up` runs the four tests in a row (about 5 minutes).
+- `follow-up` runs the five tests in a row (about 6 minutes).
+- A simulator with a Xolace widget placed awards "Within reach" to every new account a
+  few seconds after sign-in, and its moment covers whatever screen is up.
+  `follow-up-tool` closes it with a `when: { visible: { id: arrival-close } }` guard;
+  a new test that stays on screens past the first seconds needs the same.
 
 **Scripts.** A `script:` step runs a Node file on the machine running Argent, with
 `apps/mobile` as its working directory; keep them in `apps/mobile/.argent/e2e/scripts/` (the rest of `.argent/` is gitignored).

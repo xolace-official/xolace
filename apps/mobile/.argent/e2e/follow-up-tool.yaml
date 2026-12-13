@@ -1,0 +1,58 @@
+# Check-in about a tool (#1108): a not-good answer's next step comes from their
+# own tools. Not this time on a walk offers their next tool (box breathing), its
+# sheet shows what they told, and I'll do it keeps it as used now.
+# Needs E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true on the deployment, and a dev
+# build (Dev tools render under __DEV__). The seeded tools have no embeddings,
+# so the pick is by weight: deterministic.
+steps:
+  - echo: A brand-new onboarded account on Today
+  - run: sign-in-onboarded
+  - echo: Seed two told tools (a walk, box breathing) and a ready check-in about the walk
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  - wait: 3000
+  # A simulator with a Xolace widget placed awards "Within reach" to the new
+  # account a few seconds in; its moment covers the screen until closed.
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - scroll-to: "Bump streak +1"
+  - await: { visible: "Bump streak +1" }
+  - wait: 500
+  - scroll-to: { target: { id: dev-seed-follow-up-tool } }
+  - tap: { id: dev-seed-follow-up-tool }
+  - await: { visible: "Tool check-in seeded", timeout: 10000 }
+  - echo: Today's greeting opens the check-in, which asks about the walk with the tool's answers
+  - tool: open-url
+    args: { url: "xolace://" }
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - await: { visible: { id: welcome-back-check-in }, timeout: 15000 }
+  - tap: { id: welcome-back-check-in }
+  - await: { visible: { id: check-in-close }, timeout: 10000 }
+  - await: { visible: "Did your walk round the block help?" }
+  - await: { visible: { id: check-in-answer-not_this_time } }
+  - await: { idle: true }
+  - echo: 'Not this time → their next tool first, then Talk it through and Let it out, then the places'
+  - tap: { id: check-in-answer-not_this_time }
+  - await: { visible: { id: check-in-tool }, timeout: 10000 }
+  - await: { visible: "The box breathing" }
+  - await: { visible: { id: check-in-talk } }
+  - await: { visible: { id: check-in-step-vent } }
+  - assert: { hidden: "Your walk round the block" }
+  - echo: The tool's sheet shows when it helps, its steps and their words
+  - tap: { id: check-in-tool }
+  - await: { visible: { id: check-in-tool-sheet }, timeout: 10000 }
+  - await: { visible: "Breathe in for four" }
+  - await: { visible: { id: check-in-tool-not-now } }
+  - await: { visible: { id: check-in-tool-start } }
+  - echo: "I'll do it keeps the tool as used now and leaves the check-in for Today"
+  - tap: { id: check-in-tool-start }
+  - await: { visible: "Go gently", timeout: 10000 }
+  - await: { hidden: { id: check-in-tool-sheet }, timeout: 10000 }
+  - await: { hidden: { id: check-in-close }, timeout: 10000 }
+  - await: { visible: { id: today-screen }, timeout: 10000 }
