@@ -7,6 +7,7 @@ import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import { type AnchorAnswer, answersTaken, saysHowItWent } from "./anchors";
+import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
 // Same order of magnitude as a product-feedback note — a sentence or a few,
@@ -124,9 +125,10 @@ export async function resolveCardCore(
 		const offered = taken.find((a) => a.answer === args.anchorAnswer);
 		const anchorAnswer = offered?.response ? offered.answer : undefined;
 		const response = offered?.response ?? args.response;
+		const resolvedAt = Date.now();
 		await ctx.db.patch("follow_up_cards", card._id, {
 			anchorAnswer,
-			resolvedAt: Date.now(),
+			resolvedAt,
 			status: "resolved",
 			userResponse: response,
 		});
@@ -144,9 +146,12 @@ export async function resolveCardCore(
 		});
 		// How an anchored event went (#1107) marks it as asked about, so the
 		// mirror, Talk and Telegram don't ask again: its own transaction too.
+		// The version is decided here, as answered: a time zone changed
+		// before the mark runs can't change what this answer said.
 		if (saysHowItWent(anchor.kind, anchorAnswer)) {
 			await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {
 				cardId: card._id,
+				version: await anchorVersion(ctx, card, resolvedAt),
 			});
 		}
 		// An answer credits the tool it anchored on (#1104), else the one used

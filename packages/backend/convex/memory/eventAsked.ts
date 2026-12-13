@@ -10,7 +10,7 @@
  */
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
-import { saysHowItWent } from "../followUps/anchors";
+import { anchorVersionValidator, saysHowItWent } from "../followUps/anchors";
 import { anchorVersion } from "../followUps/eventVersion";
 import { anchoredEvent, memoryAccess } from "./gate";
 
@@ -20,8 +20,13 @@ import { anchoredEvent, memoryAccess } from "./gate";
  * Reads the event through the gate: gone, forgotten or memory off, nothing.
  */
 export const markAsked = internalMutation({
-	args: { cardId: v.id("follow_up_cards") },
-	handler: async (ctx, { cardId }) => {
+	args: {
+		cardId: v.id("follow_up_cards"),
+		// The version answered, as `resolveCardCore` decided it. Calls
+		// scheduled before it was passed read it from `resolvedAt` here.
+		version: v.optional(anchorVersionValidator),
+	},
+	handler: async (ctx, { cardId, version }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
 		if (
 			!(
@@ -35,7 +40,7 @@ export const markAsked = internalMutation({
 			return null;
 		}
 		const at = card.resolvedAt ?? Date.now();
-		if ((await anchorVersion(ctx, card, at)) !== "after") {
+		if ((version ?? (await anchorVersion(ctx, card, at))) !== "after") {
 			return null;
 		}
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");

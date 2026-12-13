@@ -172,8 +172,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   either set whichever version showed (`answersTaken`). In the after version
   `cardTextOf` gives `EVENT_AFTER_CARD_TEXT`, a feeling question that never names the
   event, for the nudge, the widget and Telegram. An after answer (`saysHowItWent`)
-  schedules `memory/eventAsked.markAsked`, which, once the day is over where they
-  are, sets `askedAfter` (answer, card, occurrence date) on the item's newest version; the coming-up block then tells mirror, Talk and
+  schedules `memory/eventAsked.markAsked` with the version answered (decided in
+  `resolveCard`; a call without it reads it from `resolvedAt`), which, in the after
+  version, sets `askedAfter` (answer, card, occurrence date) on the item's newest version; the coming-up block then tells mirror, Talk and
   Telegram how it went and never to ask again. A before answer marks nothing. A new
   answer goes in `EVENT_AFTER_ANSWERS` or `EVENT_BEFORE_ANSWERS`, a new switch time
   in `eventVersion.ts`.

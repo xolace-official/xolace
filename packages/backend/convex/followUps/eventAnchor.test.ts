@@ -541,6 +541,53 @@ describe("the asked mark (#1107)", () => {
 		expect((await eventItem()).askedAfter).toBeUndefined();
 	});
 
+	it("marks it by the version answered, even if their time zone moves before the mark runs", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		// Answered just past midnight in London, then a move to Los Angeles,
+		// where Thursday is not over yet, before the scheduled mark runs.
+		vi.setSystemTime(FRIDAY_LONDON);
+		await user.t.mutation(api.followUps.resolveCard, {
+			anchorAnswer: "went_well",
+			cardId: card._id,
+			response: "lighter",
+		});
+		await setTimezone("America/Los_Angeles");
+		await drain();
+
+		expect((await eventItem()).askedAfter).toMatchObject({
+			answer: "went_well",
+			cardId: card._id,
+			date: "2026-12-17",
+		});
+	});
+
+	it("a mark scheduled with its card alone reads the version at its answer", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		await user.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", card._id, {
+				anchorAnswer: "went_well",
+				resolvedAt: THURSDAY_EVENING,
+				status: "resolved",
+				userResponse: "lighter",
+			})
+		);
+		vi.setSystemTime(FRIDAY_LONDON);
+		await user.root.mutation(internal.memory.eventAsked.markAsked, {
+			cardId: card._id,
+		});
+		expect((await eventItem()).askedAfter).toBeUndefined();
+
+		await user.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", card._id, { resolvedAt: FRIDAY_LONDON })
+		);
+		await user.root.mutation(internal.memory.eventAsked.markAsked, {
+			cardId: card._id,
+		});
+		expect((await eventItem()).askedAfter).toMatchObject({
+			answer: "went_well",
+		});
+	});
+
 	it("takes a before-answer sent once the day is over, from a check-in opened on it", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
 		await answerAt(FRIDAY_LONDON, card._id, "heavier", "dreading_it");
