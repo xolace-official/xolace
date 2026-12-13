@@ -139,7 +139,7 @@ export function admitItems(
  * then, since a forget can land while the model reads (#1081).
  */
 export function onDoNotRecord(
-	item: Pick<ProposedItem, "quote" | "text" | "tool">,
+	item: Pick<ProposedItem, "event" | "quote" | "text" | "tool">,
 	doNotRecord: string[]
 ): boolean {
 	const writing = writingOf(item);
@@ -149,12 +149,18 @@ export function onDoNotRecord(
 	});
 }
 
-/** Everything an item would keep in words: its sentence, quote and tool. */
+/**
+ * Everything an item would keep in words: its sentence, quote and tool, and
+ * an upcoming event's name, which an event check-in may say.
+ */
 export const writingOf = (
-	item: Pick<ProposedItem, "quote" | "text" | "tool">
+	item: Pick<ProposedItem, "quote" | "text" | "tool"> & {
+		event?: { name?: string };
+	}
 ): string[] => [
 	item.text,
 	item.quote ?? "",
+	item.event?.name ?? "",
 	...(item.tool
 		? [item.tool.whenToUse, ...item.tool.steps, item.tool.howToTell ?? ""]
 		: []),
@@ -340,7 +346,7 @@ const HEALTH =
 	/\b(?:diagnos|disorder|adhd|autis|asperger|bipolar|schizo|psychos|psychot|ptsd|ocd|depression|anorexi|bulimi|insomnia|dementia|alzheimer|parkinson|epilep|cancer|tumou?r|diabet|hiv|pregnan|miscarr|infertil|endometriosis|pcos|syndrome|chronic|migraine|asthma|arthritis|lupus|autoimmune|addict|alcoholi|rehab|overdos|self[- ]harm|suicid|therap|psychiatr|counsell?|medicat|medicine|meds\b|pills?\b|prescri|dosage|dose\b|\d+\s?mg\b|antidepress|ssri|snri|sertraline|fluoxetine|prozac|zoloft|citalopram|escitalopram|lexapro|venlafaxine|mirtazapine|lithium|quetiapine|olanzapine|diazepam|valium|xanax|alprazolam|lorazepam|propranolol|methylphenidate|ritalin|adderall)/i;
 
 /** Whether a sentence says something specific about their health. */
-const isHealthSpecific = (text: string) => HEALTH.test(text);
+export const isHealthSpecific = (text: string) => HEALTH.test(text);
 
 // --- Dates that hurt (#1087) ---
 

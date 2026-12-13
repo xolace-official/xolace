@@ -82,7 +82,7 @@ Item types:
 - preference: how they like things and what they don't want (what helps them is a tool).
 - person: someone in their life, by relation and first name only.
 - tool: something they did that they said helped them. Only when they said it helped, never a guess at what might. Its text names it and what it helps with. Also give "tool": "when_to_use", the kind of moment it helps in, in their terms; "steps", the few short steps they took, in order; "how_to_tell", how they could tell it helped, as they said it.
-- upcoming_event: something on a day they named that is still to come (an interview, an exam, a hard anniversary). Only when they said it and named the day; never one you guess at. Its text says what it is and its day. Also give "event": "date", the day it falls on as YYYY-MM-DD, worked out from the session's day ("Thursday" is the next Thursday after it); "yearly": true only when they said it comes round every year (a birthday, the anniversary of a death).
+- upcoming_event: something on a day they named that is still to come (an interview, an exam, a hard anniversary). Only when they said it and named the day; never one you guess at. Its text says what it is and its day. Also give "event": "date", the day it falls on as YYYY-MM-DD, worked out from the session's day ("Thursday" is the next Thursday after it); "yearly": true only when they said it comes round every year (a birthday, the anniversary of a death); "name": what it is in at most five words, as you would say it to them, starting lower case ("your job interview", "Mum's surgery", "the move").
 - anticipated_moment: a time that keeps coming back as hard for them, in their words about it in this session: a day of the week, a day of the month, a season of the year. Always origin "inferred": it is your guess that the time itself weighs, so give the quote of what they said about it, but never call it stated. Its text says when it comes round and what weighs then. Also give "moment": "every": "week", "month" or "year"; "on": for a week the weekday, 0 for Sunday to 6 for Saturday, for a month the day of it (1 to 31), for a year the month (1 to 12); "part": "morning", "afternoon", "evening" or "night", only when they said when in the day. When a known anticipated_moment comes up again, give it again with same_as. Never one about a death, a loss, a breakup, an anniversary or their health: a day like that is only ever an upcoming_event they stated.
 
 For each item give:
@@ -103,7 +103,7 @@ Never record:
 - what Xolace or the companion said.
 
 Prefer few, specific items. Record nothing rather than guess. Reply with JSON only:
-{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","corrects":"i3","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."},"event":{"date":"YYYY-MM-DD","yearly":true},"moment":{"every":"week","on":0,"part":"evening"}}]}
+{"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","corrects":"i3","tool":{"when_to_use":"...","steps":["..."],"how_to_tell":"..."},"event":{"date":"YYYY-MM-DD","yearly":true,"name":"..."},"moment":{"every":"week","on":0,"part":"evening"}}]}
 Leave out same_as, updates, corrects and quote when they don't apply, tool on anything but a tool, event on anything but an upcoming_event, and moment on anything but an anticipated_moment. {"items":[]} when there is nothing to keep.`;
 
 /** Build the system and user prompt for one extraction call. */
@@ -275,9 +275,13 @@ function toolOf(value: unknown): MemoryItemTool | null {
 	return { steps, whenToUse, ...(howToTell ? { howToTell } : {}) };
 }
 
+/** The longest event name kept: a few words for a push, never a sentence. */
+const EVENT_NAME_MAX = 40;
+
 /**
- * An upcoming event's day from a reply, and whether it is yearly. Null
- * without a day; whether it is one on the calendar is the policy's call.
+ * An upcoming event's day from a reply, whether it is yearly and its name
+ * (left out when missing or too long). Null without a day; whether it is one
+ * on the calendar is the policy's call.
  */
 function eventOf(value: unknown): MemoryItemEvent | null {
 	if (typeof value !== "object" || value === null) {
@@ -288,7 +292,12 @@ function eventOf(value: unknown): MemoryItemEvent | null {
 	if (!date) {
 		return null;
 	}
-	return { date, ...(e.yearly === true ? { recurs: "yearly" as const } : {}) };
+	const name = trimmed(e.name)?.replace(/\s+/g, " ");
+	return {
+		date,
+		...(name && name.length <= EVENT_NAME_MAX ? { name } : {}),
+		...(e.yearly === true ? { recurs: "yearly" as const } : {}),
+	};
 }
 
 /** A string, trimmed, or undefined when it is anything else or empty. */

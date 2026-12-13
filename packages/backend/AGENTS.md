@@ -192,15 +192,33 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   day's words, so a turn past midnight or in a reopened Talk starts the next part. Keeping one plans an
   `event_check_ins` row for 09:00 their time on the day; the `send event check-ins` cron
   reads it through the gate's `eventCheckIn` reader and hands what is in reach to the
-  outreach router as an `event_check_in` (lock-screen-safe words, `moment:
-  memory_item`), then plans a yearly event's next while it is the newest version (one
-  given back by a purge is planned again in `restoreNewest`). A queued one stands down as
-  `memory_gone` once its item leaves reach, and as `moment_passed` once its day is over
-  (`moment.until`, checked before every try: a quiet-window deferral or a retry past it
-  sends nothing; rows queued before #1094 have no `until`). The intent follows the
-  gentle return toggle, skips the dormancy hold, has its own `eventCheckIn` bucket and
-  also spends the shared `notification` one, and reaches shipped builds as a
-  `gentle_return`. The mirror, Talk
+  outreach router as an `event_check_in` (`moment: memory_item`), then plans a yearly event's next while it is the newest version (one
+  given back by a purge is planned again in `restoreNewest`). A one-off event (not a
+  yearly one, for now) also plans a day-after event check-in (`kind: "day_after"` on
+  the row; a row without `kind` is the day's), at the same hour the morning after,
+  asking how it went. Extraction gives each event a short `event.name` said to them
+  ("your job interview"); both pushes name it ("Today's your job interview…", "How did
+  your job interview go yesterday?…", `dayOfContent` / `dayAfterContent`) only for
+  Xolace Plus, and never when the name or sentence touches a loss, a breakup, their
+  health or their care (`isSensitiveDate`, `isHealthSpecific`, a procedure, scan or
+  clinic). The name is part of the item's writing, so extraction's identifier, address,
+  full-name and do-not-record rules refuse an item over it. Everyone else, and items kept before
+  names, get words that say only the day (`CHECK_IN_CONTENT`, `DAY_AFTER_CONTENT`), as
+  does Telegram always (`variants.telegram`: its history outlives the lock screen,
+  ADR 0005). It stands down, at the
+  sweep and before every try, once they said something to Xolace from the start of the
+  event's day: a vent or Talk begun since with their words in it, or a line of theirs in
+  a Talk still going or reopened (`cameBackSince`, `moment.cameBackFrom`; outreach
+  `came_back`): the mirror and Talk ask there. An empty vent counts for nothing. A day's
+  event check-ins go before day-after ones, in a sweep and across its batches
+  (`dayOfDue`), so with one bucket a day an event on its day wins. A queued one
+  stands down as `memory_gone` once its item leaves reach, and as `moment_passed` once
+  its day is over (the day after, for a day-after one; `moment.until`, checked before
+  every try: a quiet-window deferral or a retry past it sends nothing; rows queued
+  before #1094 have no `until`). The intent follows the gentle return toggle, skips
+  the dormancy hold, has its own `eventCheckIn` bucket (one a day, day-after ones
+  included) and also spends the shared `notification` one, and reaches shipped builds
+  as a `gentle_return`, which a tap opens on Today with its words as the banner. The mirror, Talk
   and Telegram get a short coming-up block inside the profile's cap. The rows go with
   their items (session cascade, a forget's purge, memory off, wipe, account deletion).
 - Anticipated moments (`memory/momentPolicy.ts`, #1087): an `anticipated_moment` item

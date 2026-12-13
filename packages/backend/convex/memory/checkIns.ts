@@ -1,7 +1,12 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import {
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
+import { hasPremium } from "../lib/premium";
 import {
 	calendarDay,
 	checkInDate,
@@ -12,6 +17,7 @@ import {
 	plusDays,
 } from "./eventPolicy";
 import { memoryAccess, reachableItem, timezoneOf } from "./gate";
+import { isHealthSpecific, isSensitiveDate } from "./itemPolicy";
 import type { MemoryItemEvent, MemoryItemMoment } from "./itemValidators";
 import {
 	awaitsSightings,
@@ -31,6 +37,10 @@ import {
 // a session later found a crisis: never), and hands what may to the outreach
 // router, which decides whether and where it goes. The delivery asks the
 // gate again before it sends (outreach/deliver.ts).
+//
+// A one-off upcoming event also gets a day-after event check-in, the
+// morning after, asking how it went, unless they came back to vent or talk
+// since its day began: the mirror and Talk ask there.
 //
 // An anticipated moment's event check-in (#1087) is planned from its third
 // sighting, at its part of the day, while it is still coming up
@@ -68,17 +78,84 @@ const NEAR_READ = 100;
 const SWEEP_BATCH = 100;
 
 /**
- * What an event check-in says: lock-screen safe, so never what the event
- * was. The mirror and Talk know, and may ask how it went (memory/gate.ts).
+ * What an event check-in says when the event has no name (kept before
+ * names): its day, never what it was. The mirror and Talk know, and may ask
+ * how it went (memory/gate.ts).
  */
 export const CHECK_IN_CONTENT = {
 	body: "Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
 } as const;
 
 /**
+ * What the day-after event check-in says when the event has no name (kept
+ * before names): it asks without saying what the event was.
+ */
+export const DAY_AFTER_CONTENT = {
+	body: "Yesterday was the day you mentioned. How did it go? I'm here if you want to talk.",
+} as const;
+
+/**
+ * An event an event check-in may name: its sentence and name, and whether
+ * they have Xolace Plus, the only tier whose pushes name events.
+ */
+type NamedEvent = { event: MemoryItemEvent; plus: boolean; text: string };
+
+/**
+ * Care a lock screen never names, past the health rule extraction keeps
+ * items by: a procedure, a scan, a test, a clinic.
+ */
+const MEDICAL =
+	/\b(?:surg\w*|operations?|op|hospital\w*|clinic\w*|doctors?|gp|dentist\w*|dental|scans?|mri|x-?rays?|biops\w*|chemo\w*|radiother\w*|ivf|smear|blood tests?|test results|consultant|specialist|physio\w*|check-?ups?)\b/i;
+
+/**
+ * The name an event check-in may say: never one about a loss, a breakup,
+ * their health or their care, in its name or its sentence. None for an item
+ * kept before names.
+ */
+function sayableName({ event, plus, text }: NamedEvent): string | undefined {
+	const name = event.name;
+	if (!(plus && name)) {
+		return;
+	}
+	const touches = [name, text].some(
+		(w) => isSensitiveDate(w) || isHealthSpecific(w) || MEDICAL.test(w)
+	);
+	return touches ? undefined : name;
+}
+
+/** An event check-in's words on its day: the event by name, when it may. */
+export function dayOfContent(item: NamedEvent): { body: string } {
+	const name = sayableName(item);
+	return name
+		? {
+				body: `Today's ${name}. I'm thinking of you, and I'm here if you want to talk.`,
+			}
+		: CHECK_IN_CONTENT;
+}
+
+/** The day-after event check-in's words: the event by name, when it may. */
+export function dayAfterContent(item: NamedEvent): { body: string } {
+	const name = sayableName(item);
+	return name
+		? { body: `How did ${name} go yesterday? I'm here if you want to talk.` }
+		: DAY_AFTER_CONTENT;
+}
+
+/**
+ * Whether an event gets the day-after event check-in too: a one-off upcoming
+ * event. Not a yearly one (a birthday, the day someone died) for now, nor an
+ * anticipated moment.
+ */
+const asksHowItWent = (item: {
+	event: MemoryItemEvent;
+	type: Doc<"memory_items">["type"];
+}) => item.type === "upcoming_event" && item.event.recurs !== "yearly";
+
+/**
  * Plan the item's next check-in: for the event's first day after `toldOn`
  * (the day they told it, or the day of the last check-in) that is still to
- * come where they are. Nothing when none is, or one is already planned.
+ * come where they are, and for a one-off event the morning after it too.
+ * Nothing for one whose morning is long gone, or that is already planned.
  */
 export async function planCheckIn(
 	ctx: MutationCtx,
@@ -99,23 +176,29 @@ export async function planCheckIn(
 	if (!date) {
 		return;
 	}
-	const dueAt = checkInDueAt(date, timezone);
-	if (now - dueAt > CHECK_IN_STALE_MS) {
-		return;
-	}
 	const planned = await ctx.db
 		.query("event_check_ins")
 		.withIndex("by_itemId", (q) => q.eq("itemId", item.id))
 		.collect();
-	if (planned.some((p) => p.date === date)) {
-		return;
+	const plan = async (dueAt: number, kind: Doc<"event_check_ins">["kind"]) => {
+		if (
+			now - dueAt > CHECK_IN_STALE_MS ||
+			planned.some((p) => p.date === date && p.kind === kind)
+		) {
+			return;
+		}
+		await ctx.db.insert("event_check_ins", {
+			date,
+			dueAt,
+			emotionalProfileId: item.emotionalProfileId,
+			itemId: item.id,
+			...(kind && { kind }),
+		});
+	};
+	await plan(checkInDueAt(date, timezone), undefined);
+	if (asksHowItWent(item)) {
+		await plan(checkInDueAt(plusDays(date, 1), timezone), "day_after");
 	}
-	await ctx.db.insert("event_check_ins", {
-		date,
-		dueAt,
-		emotionalProfileId: item.emotionalProfileId,
-		itemId: item.id,
-	});
 }
 
 /**
@@ -283,8 +366,16 @@ export const sweep = internalMutation({
 			.query("event_check_ins")
 			.withIndex("by_dueAt", (q) => q.lte("dueAt", now))
 			.take(SWEEP_BATCH);
-		for (const row of due) {
+		// The day's one: an event on its day before another's day after.
+		const ordered = [...due].sort(
+			(a, b) => Number(a.kind === "day_after") - Number(b.kind === "day_after")
+		);
+		for (const row of ordered) {
 			await ctx.db.delete("event_check_ins", row._id);
+			if (row.kind === "day_after") {
+				await sweepDayAfter(ctx, row, now);
+				continue;
+			}
 			// Its day, to plan the next: whether it is said is the gate's call.
 			const planned = await ctx.db.get("memory_items", row.itemId);
 			if (planned?.moment) {
@@ -313,12 +404,20 @@ export const sweep = internalMutation({
 						0
 					) - 1;
 				await ctx.runMutation(internal.outreach.enqueue.enqueue, {
-					content: CHECK_IN_CONTENT,
+					content: item.event
+						? dayOfContent({
+								event: item.event,
+								plus: await plusOf(ctx, row.emotionalProfileId),
+								text: item.text,
+							})
+						: CHECK_IN_CONTENT,
 					dedupeKey: `event_check_in:${item.chainId ?? item._id}:${row.date}`,
 					emotionalProfileId: row.emotionalProfileId,
 					intent: "event_check_in",
 					moment: { itemId: item._id, kind: "memory_item", until },
 					provenance: { triggerReason: "event_check_in" },
+					// Telegram's history outlives the lock screen: never the name.
+					variants: { telegram: CHECK_IN_CONTENT },
 				});
 			}
 			// A version no longer newest plans no next: it would come due every
@@ -349,6 +448,137 @@ export const sweep = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/** Whether they have Xolace Plus, whose event check-ins name the event. */
+async function plusOf(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const profile = await ctx.db.get("emotional_profiles", profileId);
+	return profile !== null && (await hasPremium(ctx, profile));
+}
+
+/**
+ * Their sessions active since read to tell whether they came back, a
+ * reopened earlier Talk included: far more than a day holds.
+ */
+const CAME_BACK_READ = 50;
+
+/** A Talk's newest lines read for one of theirs since: a long evening's worth. */
+const TALK_LINES_READ = 100;
+
+/**
+ * Whether they said something to Xolace since `since`: a vent or Talk begun
+ * since with their words in it, or a line of theirs since in a Talk going on
+ * or reopened ("Say more"). Its mirror or companion asks how the event went
+ * (memory/gate.ts), so the push need not. A vent opened and left empty, or a
+ * Talk they never spoke in, heard nothing.
+ */
+export async function cameBackSince(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since: number
+): Promise<boolean> {
+	// Active since: begun since, or a Talk reopened or still going since
+	// (`updatedAt` moves with its lines), however long ago it began.
+	const sessions = await ctx.db
+		.query("sessions")
+		.withIndex("by_emotionalProfileId_and_updatedAt", (q) =>
+			q.eq("emotionalProfileId", profileId).gte("updatedAt", since)
+		)
+		.take(CAME_BACK_READ);
+	for (const s of sessions) {
+		const said = (s.rawInputLength ?? 0) > 0 || Boolean(s.rawInput?.trim());
+		if (s.createdAt >= since && said) {
+			return true;
+		}
+		if (s.entryType === "talk") {
+			const lines = await ctx.db
+				.query("talk_turns")
+				.withIndex("by_session_and_seq", (q) => q.eq("sessionId", s._id))
+				.order("desc")
+				.take(TALK_LINES_READ);
+			if (lines.some((l) => l.role === "person" && l._creationTime >= since)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether another event's check-in on its day is due for them and not yet
+ * swept: past a batch's end, it still goes before a day-after one.
+ */
+async function dayOfDue(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+): Promise<boolean> {
+	const dayOf = await ctx.db
+		.query("event_check_ins")
+		.withIndex("by_emotionalProfileId_and_kind_and_dueAt", (q) =>
+			q
+				.eq("emotionalProfileId", profileId)
+				.eq("kind", undefined)
+				.lte("dueAt", now)
+		)
+		.first();
+	return dayOf !== null;
+}
+
+/**
+ * Hand the day-after event check-in to the router, when the gate still lets
+ * its item through, its morning is not long gone and they have not talked
+ * to Xolace since the event's day began. It plans nothing: a one-off event
+ * has no next.
+ */
+async function sweepDayAfter(
+	ctx: MutationCtx,
+	row: Doc<"event_check_ins">,
+	now: number
+): Promise<void> {
+	const access = await memoryAccess(
+		ctx,
+		row.emotionalProfileId,
+		"eventCheckIn"
+	);
+	const item = await reachableItem(ctx, access, row.itemId);
+	if (
+		!(item?.event && asksHowItWent({ event: item.event, type: item.type })) ||
+		now - row.dueAt > CHECK_IN_STALE_MS
+	) {
+		return;
+	}
+	const timezone = await timezoneOf(ctx, row.emotionalProfileId);
+	const dayBegan = checkInDueAt(row.date, timezone, 0);
+	if (
+		(await cameBackSince(ctx, row.emotionalProfileId, dayBegan)) ||
+		(await dayOfDue(ctx, row.emotionalProfileId, now))
+	) {
+		return;
+	}
+	await ctx.runMutation(internal.outreach.enqueue.enqueue, {
+		content: dayAfterContent({
+			event: item.event,
+			plus: await plusOf(ctx, row.emotionalProfileId),
+			text: item.text,
+		}),
+		dedupeKey: `event_check_in:day_after:${item.chainId ?? item._id}:${row.date}`,
+		emotionalProfileId: row.emotionalProfileId,
+		intent: "event_check_in",
+		// "Yesterday was the day" is said the day after or not at all.
+		moment: {
+			cameBackFrom: dayBegan,
+			itemId: item._id,
+			kind: "memory_item",
+			until: checkInDueAt(plusDays(row.date, 2), timezone, 0) - 1,
+		},
+		provenance: { triggerReason: "event_check_in" },
+		// Telegram's history outlives the lock screen: never the name.
+		variants: { telegram: DAY_AFTER_CONTENT },
+	});
+}
 
 /**
  * Hand an anticipated moment's event check-in to the router (#1087), when

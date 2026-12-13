@@ -103,7 +103,12 @@ export const suppressedReasonValidator = v.union(
 	 * An event check-in still waiting once its time had passed (#1094): the
 	 * end of its event's day, or a few hours after an anticipated moment's.
 	 */
-	v.literal("moment_passed")
+	v.literal("moment_passed"),
+	/**
+	 * A day-after event check-in whose person opened a vent or Talk before it
+	 * went: the mirror or companion asks how the event went there.
+	 */
+	v.literal("came_back")
 );
 export type SuppressedReason = Infer<typeof suppressedReasonValidator>;
 
@@ -210,9 +215,12 @@ export const outreachMomentValidator = v.union(
 	 * gate no longer lets it through (forgotten, changed, expired, memory
 	 * off), the check-in stands down. `until` is when its moment has passed
 	 * (#1094): a deferral or a retry past it stands down too. Rows queued
-	 * before it have none, and wait on reach alone.
+	 * before it have none, and wait on reach alone. `cameBackFrom` (a
+	 * day-after event check-in's): a vent or Talk they open from then on
+	 * stands it down too.
 	 */
 	v.object({
+		cameBackFrom: v.optional(v.number()),
 		itemId: v.id("memory_items"),
 		kind: v.literal("memory_item"),
 		until: v.optional(v.number()),
