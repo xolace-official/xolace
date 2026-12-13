@@ -14,7 +14,7 @@ import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useTokenColors } from "@/lib/use-token-color";
 import { useCheckIn } from "../check-in-data";
-import { CHECK_IN } from "../copy";
+import { ANSWER_LABEL, CHECK_IN } from "../copy";
 import { AnswerChip, CHIP_GAP } from "./answer-chip";
 
 const H = {
@@ -168,7 +168,11 @@ export function CheckInHead() {
 					</AppText>
 				</Animated.View>
 			</View>
-			<AnswerChip picked={picked} reduced={reduced} />
+			<AnswerChip
+				label={state.chosen?.label ?? (picked ? ANSWER_LABEL[picked] : "")}
+				picked={picked}
+				reduced={reduced}
+			/>
 		</View>
 	);
 }

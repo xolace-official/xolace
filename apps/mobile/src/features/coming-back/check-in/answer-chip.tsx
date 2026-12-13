@@ -12,7 +12,7 @@ import { Icon, type IconName } from "@/components/shared/icon";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useTokenColors } from "@/lib/use-token-color";
-import { ANSWER_LABEL, type CheckInPick } from "../copy";
+import type { CheckInPick } from "../copy";
 
 export const CHIP_GAP = 12;
 const T = { at: 120, fade: 250, from: 30, ms: 450, scale: 0.9 } as const;
@@ -52,9 +52,12 @@ const CHIP: Record<
 
 export function AnswerChip({
 	picked,
+	label,
 	reduced,
 }: {
+	/** How the answer reads, for its look. */
 	picked: CheckInPick | null;
+	label: string;
 	reduced: boolean;
 }) {
 	const c = picked ? CHIP[picked] : null;
@@ -111,7 +114,7 @@ export function AnswerChip({
 						variant="callout"
 						weight="bold"
 					>
-						{ANSWER_LABEL[picked]}
+						{label}
 					</AppText>
 				</Animated.View>
 			) : null}

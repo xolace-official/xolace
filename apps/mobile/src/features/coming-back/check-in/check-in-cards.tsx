@@ -8,7 +8,8 @@ import { useScheme } from "@/design/scheme";
 import { cn } from "@/lib/cn";
 import { useTokenColors } from "@/lib/use-token-color";
 import { useCheckIn } from "../check-in-data";
-import { ANSWER_LABEL, CHECK_IN, type CheckInPick } from "../copy";
+import type { CheckInAnswer } from "../coming-back-model";
+import { CHECK_IN } from "../copy";
 import { ANSWER_LOOK } from "./answer-look";
 import { Layer, OVERLAP, TOP_ROUND, VENT_H } from "./card-layer";
 
@@ -27,14 +28,14 @@ const CARD_SHADOW = {
 } as const;
 
 function AnswerCard({
-	pick,
+	answer,
 	onPick,
 }: {
-	pick: CheckInPick;
+	answer: CheckInAnswer;
 	onPick: () => void;
 }) {
 	const dark = useScheme() === "dark";
-	const look = ANSWER_LOOK[pick];
+	const look = ANSWER_LOOK[answer.response];
 	const [bg, ink, shadow] = useTokenColors([
 		dark ? look.dusk : look.bg,
 		look.ink,
@@ -42,7 +43,7 @@ function AnswerCard({
 	]);
 	return (
 		<PressScale
-			accessibilityLabel={ANSWER_LABEL[pick]}
+			accessibilityLabel={answer.label}
 			card
 			className={cn("flex-row items-center gap-3.5 px-5 pt-5", TOP_ROUND)}
 			haptic={Presets.System.selection}
@@ -53,6 +54,7 @@ function AnswerCard({
 				shadowColor: shadow,
 				...CARD_SHADOW,
 			}}
+			testID={`check-in-answer-${answer.answer}`}
 		>
 			<View
 				className={cn(
@@ -63,7 +65,7 @@ function AnswerCard({
 				<Icon color={ink ?? ""} name={look.icon} size={GLYPH.icon} />
 			</View>
 			<AppText className="flex-1" style={LABEL} variant="headlineL">
-				{ANSWER_LABEL[pick]}
+				{answer.label}
 			</AppText>
 			<View className="size-10 items-center justify-center rounded-full bg-foreground/8">
 				<Icon
@@ -80,7 +82,7 @@ function AnswerCard({
 /** `onPicked` runs when a tap picks the first answer (later taps change nothing). */
 export function CheckInCards({ onPicked }: { onPicked: () => void }) {
 	const { state, actions } = useCheckIn();
-	const { picks, picked, careful, reduced } = state;
+	const { answers, chosen, picked, careful, reduced } = state;
 	const [muted] = useTokenColors(["muted"]);
 	const insets = useSafeAreaInsets();
 	const any = picked !== null;
@@ -88,28 +90,28 @@ export function CheckInCards({ onPicked }: { onPicked: () => void }) {
 
 	return (
 		<View style={{ paddingTop: OVERLAP }}>
-			{picks.map((k, j) => (
+			{answers.map((a, j) => (
 				<Layer
-					chosen={picked === k}
+					chosen={chosen?.answer === a.answer}
 					j={j}
-					key={k}
+					key={a.answer}
 					picked={any}
 					reduced={reduced}
 				>
 					<AnswerCard
+						answer={a}
 						onPick={() => {
-							actions.pick(k);
+							actions.pick(a);
 							if (!any) {
 								onPicked();
 							}
 						}}
-						pick={k}
 					/>
 				</Layer>
 			))}
 			<Layer
 				chosen={picked === "vent"}
-				j={picks.length}
+				j={answers.length}
 				picked={any}
 				reduced={reduced}
 			>
@@ -128,6 +130,7 @@ export function CheckInCards({ onPicked }: { onPicked: () => void }) {
 						minHeight: VENT_H + (careful ? 0 : bottom),
 						paddingBottom: careful ? 0 : bottom,
 					}}
+					testID="check-in-vent"
 				>
 					<Icon
 						color={muted ?? ""}
@@ -152,7 +155,7 @@ export function CheckInCards({ onPicked }: { onPicked: () => void }) {
 			{careful ? (
 				<Layer
 					chosen={false}
-					j={picks.length + 1}
+					j={answers.length + 1}
 					picked={any}
 					reduced={reduced}
 				>
@@ -165,6 +168,7 @@ export function CheckInCards({ onPicked }: { onPicked: () => void }) {
 							minHeight: RES_H + bottom,
 							paddingBottom: RES_PAD + bottom,
 						}}
+						testID="check-in-resources"
 					>
 						<AppText
 							className="underline"

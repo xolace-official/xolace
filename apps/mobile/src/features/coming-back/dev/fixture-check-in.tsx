@@ -3,7 +3,12 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckInScreen } from "@/features/coming-back/check-in/check-in-screen";
 import { CheckInProvider } from "@/features/coming-back/check-in-data";
-import { isCareful, picksFor } from "@/features/coming-back/coming-back-model";
+import {
+	answersOf,
+	type CheckInAnswer,
+	isCareful,
+	questionOf,
+} from "@/features/coming-back/coming-back-model";
 import type { Answer, CheckInTier } from "@/features/coming-back/copy";
 import { fixtureCard } from "@/features/coming-back/dev/fixtures";
 
@@ -21,10 +26,14 @@ export function FixtureCheckIn({
 	escalation?: boolean;
 	picked?: Answer | null;
 }) {
+	const card = { ...fixtureCard(tier), escalationDerived: escalation };
+	const answers = answersOf(card);
 	const [picked, setPicked] = useState<Answer | null>(initial);
+	const [chosen, setChosen] = useState<CheckInAnswer | null>(
+		answers.find((a) => a.response === initial) ?? null
+	);
 	const [note, setNote] = useState("");
 	const [share, setShare] = useState(false);
-	const card = { ...fixtureCard(tier), escalationDerived: escalation };
 	const careful = isCareful(card);
 	const insets = useSafeAreaInsets();
 	return (
@@ -40,21 +49,25 @@ export function FixtureCheckIn({
 							done: noop,
 							go: noop,
 							leaving: noop,
-							pick: (a) => setPicked((p) => p ?? a),
+							pick: (a) => {
+								setPicked((p) => p ?? a.response);
+								setChosen((c) => c ?? a);
+							},
 							resources: noop,
 							setNote,
 							setShare,
 							vent: noop,
 						},
 						state: {
+							answers,
 							card,
 							careful,
+							chosen,
 							loading: false,
 							nod: NOD,
 							note,
 							picked,
-							picks: picksFor(tier),
-							question: card.cardText,
+							question: questionOf(card),
 							reduced: false,
 							saving: false,
 							share: careful ? false : share,
