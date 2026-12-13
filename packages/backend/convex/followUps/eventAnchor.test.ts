@@ -52,6 +52,8 @@ const TOOL_QUESTION = "The walk helped last time. Did it help now?";
  * anchor's writer the event's two questions, or the tool's one.
  */
 const model = vi.hoisted(() => ({
+	/** The event writer's reply in place of its two questions, when set. */
+	eventReply: null as string | null,
 	items: '{"items":[]}',
 	prompts: [] as { system: string; user: string }[],
 }));
@@ -68,7 +70,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 				let text = model.items;
 				if (prompt.user.startsWith("Write the question")) {
 					text = prompt.system.includes("Before:")
-						? `Before: ${BEFORE}\nAfter: ${AFTER}`
+						? (model.eventReply ?? `Before: ${BEFORE}\nAfter: ${AFTER}`)
 						: TOOL_QUESTION;
 				} else if (prompt.user.startsWith("Write the check-in")) {
 					text = CARD_TEXT;
@@ -157,6 +159,7 @@ beforeEach(async () => {
 	vi.useFakeTimers();
 	vi.setSystemTime(MONDAY);
 	store.clear();
+	model.eventReply = null;
 	model.items = '{"items":[]}';
 	model.prompts = [];
 	user = await asNewUser();
@@ -362,6 +365,20 @@ describe("the event rung (#1107)", () => {
 			anchorDate: "2026-12-19",
 			anchorKind: "event",
 		});
+	});
+
+	it("keeps the card as it was when the writer leaves a question empty", async () => {
+		// An empty "Before:" must not take the After line as its question.
+		model.eventReply = `Before:\nAfter: ${AFTER}`;
+		const card = await toldAndRewritten(INTERVIEW);
+
+		expect(
+			model.prompts.some((p) => p.user.startsWith("Write the question"))
+		).toBe(true);
+		expect(card).toMatchObject({ cardText: CARD_TEXT, status: "pending" });
+		expect(card.anchorKind).toBeUndefined();
+		expect(card.anchorQuestion).toBeUndefined();
+		expect(card.anchorDate).toBeUndefined();
 	});
 
 	it("never anchors on an event Xolace only guessed", async () => {

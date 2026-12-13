@@ -122,10 +122,14 @@ const oneQuestion = (reply: string): Questions | null => {
 	return question ? { question } : null;
 };
 
-/** An event's two questions (#1107), "Before: …" and "After: …", or null. */
+/**
+ * An event's two questions (#1107), "Before: …" and "After: …", or null.
+ * Each is read on its own line: spaces and tabs only around the label, so
+ * an empty "Before:" never takes the line after it.
+ */
 function beforeAndAfter(reply: string): Questions | null {
 	const line = (label: string) =>
-		usable(new RegExp(`^\\s*${label}:\\s*(.+)$`, "im").exec(reply)?.[1]);
+		usable(new RegExp(`^[ \\t]*${label}:[ \\t]*(.*)$`, "im").exec(reply)?.[1]);
 	const question = line("Before");
 	const after = line("After");
 	return question && after ? { after, question } : null;
