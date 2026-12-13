@@ -1,0 +1,319 @@
+import { type Infer, v } from "convex/values";
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	internalAction,
+	internalMutation,
+	internalQuery,
+	type MutationCtx,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
+import { requireAuth } from "../lib/auth";
+import {
+	anchoredTool,
+	fittingTools,
+	type MemoryAccess,
+	memoryAccess,
+	memoryAccessValidator,
+	memoryUnchanged,
+	recitable,
+	toolsToOffer,
+} from "../memory/gate";
+import { markToolUsed } from "../memory/tools";
+import {
+	type Anchor,
+	type AnchorAnswer,
+	anchorAnswerValidator,
+	answersTaken,
+	saysHowItWent,
+} from "./anchors";
+import { heldAnchor } from "./rewrite";
+
+// =============================================================
+// THE CHECK-IN'S NEXT STEP (#1108): after a not-good answer, what to do next
+// comes from the user's own memory, read through the gate.
+//
+// Not good: an answer that reads as still sitting with it or heavier
+// (`ANCHOR_RULES`' responses), never one that reads as nothing (It got
+// moved). The tool offered is a told one (they said it helped, or confirmed
+// it), ranked as recall ranks tools: fit with what the check-in is about
+// (`fittingTools`, when it is first shown), times the weight their answers
+// moved. On a tool check-in, Didn't get to it offers that tool again (there's
+// still time to try it), and Not this time the next best one: offering again
+// what just didn't help would not be listening.
+//
+// None for an acute check-in or a crisis session, with memory off, or when
+// they have no told tool: the app keeps today's steps. Shipped builds never
+// call this and keep them too.
+//
+// I'll do it (`startTool`) marks the tool used now, so a later answer
+// credits it (`memory/tools.creditAnswer`). Talk opened from the check-in
+// starts knowing what it asked and what they answered (`checkInForTalk`).
+// =============================================================
+
+/** The tool a check-in's next step offers, as its sheet shows it. */
+export const offeredToolValidator = v.object({
+	/** The tool this check-in asked about: there's still time to try it. */
+	askedAbout: v.boolean(),
+	/** How they could tell it helped, said to them. */
+	howToTell: v.optional(v.string()),
+	id: v.id("memory_items"),
+	/** What it is in a few words, said to them; tools kept before #1108 have none. */
+	name: v.optional(v.string()),
+	/** Their own words about it, from the session it was kept from. */
+	quote: v.optional(v.string()),
+	steps: v.array(v.string()),
+	whenToUse: v.string(),
+});
+
+/** What memory adds to a check-in's next step; null keeps today's steps. */
+export const nextStepValidator = v.object({ tool: offeredToolValidator });
+export type NextStep = Infer<typeof nextStepValidator>;
+
+/** Responses that make an answer not good: the next step offers help. */
+const NOT_GOOD = new Set(["still_here", "heavier"]);
+
+/**
+ * The anchor a check-in's answer was given to, when the answer is one it
+ * takes and reads as not good, or null. Read as `resolveCardCore` reads it:
+ * the held anchor, an event's answers in either version.
+ */
+async function notGoodAnswer(
+	ctx: QueryCtx,
+	card: Doc<"follow_up_cards">,
+	answer: AnchorAnswer
+): Promise<Anchor | null> {
+	const anchor = await heldAnchor(ctx, card);
+	const taken = anchor.kind === "mirror" ? anchor.answers : answersTaken(card);
+	const offered = taken.find((a) => a.answer === answer);
+	return offered?.response && NOT_GOOD.has(offered.response) ? anchor : null;
+}
+
+/**
+ * The gate's decision for offering a check-in tools, or null: never an
+ * acute check-in or a crisis session (as `creditAnswer` never credits one),
+ * and only with memory on.
+ */
+async function toolAccess(
+	ctx: QueryCtx,
+	card: Doc<"follow_up_cards">
+): Promise<MemoryAccess | null> {
+	if (card.tier === "acute") {
+		return null;
+	}
+	const session = await ctx.db.get("sessions", card.sessionId);
+	if (!session || session.safeguardLevel === "crisis") {
+		return null;
+	}
+	const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
+	return access.personalMemory ? access : null;
+}
+
+/** The caller's own follow-up, or null. */
+async function ownCard(
+	ctx: QueryCtx,
+	cardId: Id<"follow_up_cards">
+): Promise<Doc<"follow_up_cards"> | null> {
+	const { profile } = await requireAuth(ctx);
+	const card = await ctx.db.get("follow_up_cards", cardId);
+	return card?.emotionalProfileId === profile._id ? card : null;
+}
+
+/**
+ * What memory adds to the next step after this answer to one of the
+ * caller's check-ins, or null: today's steps. Asked as soon as they answer,
+ * before or after the answer is saved.
+ */
+export const get = query({
+	args: { answer: anchorAnswerValidator, cardId: v.id("follow_up_cards") },
+	handler: async (ctx, { answer, cardId }) => {
+		const card = await ownCard(ctx, cardId);
+		const anchor = card && (await notGoodAnswer(ctx, card, answer));
+		const access = card && anchor && (await toolAccess(ctx, card));
+		if (!(card && anchor && access)) {
+			return null;
+		}
+		const asked =
+			anchor.kind === "tool" && card.anchorItemId ? card.anchorItemId : null;
+		// The tool asked about, as its newest version.
+		const askedTool = asked ? await anchoredTool(ctx, access, asked) : null;
+		const again = asked !== null && answer === "didnt_get_to_it";
+		const fitting = card.fittingTools ?? [];
+		const tools = await toolsToOffer(
+			ctx,
+			access,
+			again && asked ? [asked, ...fitting] : fitting
+		);
+		const tool = again ? tools[0] : tools.find((t) => t._id !== askedTool?._id);
+		if (!tool?.tool) {
+			return null;
+		}
+		return {
+			tool: {
+				askedAbout: tool._id === askedTool?._id,
+				id: tool._id,
+				steps: tool.tool.steps,
+				whenToUse: tool.tool.whenToUse,
+				...(tool.tool.howToTell ? { howToTell: tool.tool.howToTell } : {}),
+				...(tool.tool.name ? { name: tool.tool.name } : {}),
+				...(tool.quote ? { quote: tool.quote } : {}),
+			},
+		};
+	},
+	returns: v.union(nextStepValidator, v.null()),
+});
+
+/**
+ * I'll do it, on the tool sheet of one of the caller's answered check-ins:
+ * the tool is marked used now, so a later follow-up's answer credits it,
+ * and the check-in keeps which one. `refused` for an acute check-in, a
+ * crisis session, memory off, or a tool no longer theirs to offer.
+ */
+export const startTool = mutation({
+	args: { cardId: v.id("follow_up_cards"), toolId: v.id("memory_items") },
+	handler: async (ctx, { cardId, toolId }) => {
+		const card = await ownCard(ctx, cardId);
+		const access =
+			card?.status === "resolved" ? await toolAccess(ctx, card) : null;
+		if (!(card && access)) {
+			return "refused" as const;
+		}
+		const now = Date.now();
+		const itemId = await markToolUsed(ctx, access, toolId, now);
+		if (!itemId) {
+			return "refused" as const;
+		}
+		await ctx.db.patch("follow_up_cards", card._id, {
+			toolStarted: { at: now, itemId },
+		});
+		return "started" as const;
+	},
+	returns: v.union(v.literal("started"), v.literal("refused")),
+});
+
+/**
+ * Rank their tools against a check-in when it is first shown (`markShown`),
+ * so its next step offers the best fit. Never for an acute check-in.
+ */
+export async function queueFit(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<void> {
+	if (card.tier !== "acute" && card.fittingTools === undefined) {
+		await ctx.scheduler.runAfter(0, internal.followUps.nextStep.fit, {
+			cardId: card._id,
+		});
+	}
+}
+
+/**
+ * What a check-in's tools are fitted against, or null when it has none to
+ * rank: what it asks, and the session's mirror while a reader may recite it.
+ */
+export const fitInput = internalQuery({
+	args: { cardId: v.id("follow_up_cards") },
+	handler: async (ctx, { cardId }) => {
+		const card = await ctx.db.get("follow_up_cards", cardId);
+		const access = card && (await toolAccess(ctx, card));
+		const session = card && (await ctx.db.get("sessions", card.sessionId));
+		// No told tool to rank: no search to pay for.
+		const tools = access && (await toolsToOffer(ctx, access, []));
+		if (!(card && access && session && tools?.length)) {
+			return null;
+		}
+		const mirror =
+			recitable(access, session) && session.confirmationState !== "gave_up"
+				? session.mirrorText
+				: undefined;
+		const text = [card.anchorQuestion, mirror ?? card.cardText]
+			.filter((line): line is string => Boolean(line))
+			.join("\n");
+		return { access, text };
+	},
+	returns: v.union(
+		v.object({ access: memoryAccessValidator, text: v.string() }),
+		v.null()
+	),
+});
+
+/** Rank a check-in's tools (`fittingTools`) and keep the order on it. */
+export const fit = internalAction({
+	args: { cardId: v.id("follow_up_cards") },
+	handler: async (ctx, { cardId }) => {
+		const input = await ctx.runQuery(internal.followUps.nextStep.fitInput, {
+			cardId,
+		});
+		if (!input) {
+			return null;
+		}
+		const ids = await fittingTools(ctx, input.access, input.text);
+		await ctx.runMutation(internal.followUps.nextStep.saveFit, {
+			cardId,
+			generation: input.access.generation,
+			ids,
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Keep a check-in's ranked tools, unless memory was turned off or on since. */
+export const saveFit = internalMutation({
+	args: {
+		cardId: v.id("follow_up_cards"),
+		generation: v.number(),
+		ids: v.array(v.id("memory_items")),
+	},
+	handler: async (ctx, { cardId, generation, ids }) => {
+		const card = await ctx.db.get("follow_up_cards", cardId);
+		if (
+			card &&
+			(await memoryUnchanged(ctx, card.emotionalProfileId, generation))
+		) {
+			await ctx.db.patch("follow_up_cards", cardId, { fittingTools: ids });
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * What a Talk opened from one of their answered check-ins starts knowing
+ * (#1108): what it asked, as they saw it, and the answer they gave, or null.
+ * Nothing of an anchor no longer theirs to ask about (forgotten, corrected,
+ * memory off), of an acute check-in, or of a session a reader may not
+ * recite.
+ */
+export async function checkInForTalk(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	cardId: Id<"follow_up_cards">
+): Promise<{ answer: string; question: string } | null> {
+	const card = await ctx.db.get("follow_up_cards", cardId);
+	if (
+		!card ||
+		card.emotionalProfileId !== profileId ||
+		card.status !== "resolved" ||
+		card.tier === "acute"
+	) {
+		return null;
+	}
+	const access = await memoryAccess(ctx, profileId, "talk");
+	const session = await ctx.db.get("sessions", card.sessionId);
+	if (!(session && recitable(access, session))) {
+		return null;
+	}
+	const version = saysHowItWent(card.anchorKind, card.anchorAnswer)
+		? "after"
+		: "before";
+	const anchor = await heldAnchor(ctx, card, version);
+	const stored = card.anchorKind !== undefined && card.anchorKind !== "mirror";
+	if (stored && anchor.kind === "mirror") {
+		return null;
+	}
+	const given = card.anchorAnswer ?? card.userResponse;
+	const offered = anchor.answers.find((a) => a.answer === given);
+	return offered ? { answer: offered.label, question: anchor.question } : null;
+}

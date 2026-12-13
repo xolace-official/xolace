@@ -228,3 +228,14 @@ export function renderEarlier(
 		.join("\n");
 	return `This talk so far. They saw their mirror and came back to say more; pick up where it left off, without greeting them as if new or going over it again:\n${thread}`;
 }
+
+/**
+ * A talk opened from a check-in's next step (#1108): what it asked and what
+ * they answered, so they needn't explain it again. Fixed for the talk.
+ */
+export function renderCheckIn(checkIn: {
+	answer: string;
+	question: string;
+}): string {
+	return `They opened this talk from a check-in, right after answering it. It asked them: "${checkIn.question}" They answered: "${checkIn.answer}". Start from there: they don't need to explain it again, and don't read the check-in back to them word for word.`;
+}

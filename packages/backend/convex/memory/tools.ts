@@ -3,7 +3,13 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
 import { TOOL_LABEL } from "../rag";
-import { anchoredTool, memoryAccess, toolUsedBetween } from "./gate";
+import {
+	anchoredTool,
+	type MemoryAccess,
+	memoryAccess,
+	toolUsedBetween,
+} from "./gate";
+import { isTold } from "./itemPolicy";
 import type { MemoryItemTool, MemoryItemType } from "./itemValidators";
 import { answerCredit, toolWeightAfter } from "./toolOutcomes";
 
@@ -14,7 +20,9 @@ import { answerCredit, toolWeightAfter } from "./toolOutcomes";
 // say something helped (memory/items.ts), stamped `usedAt` with that session.
 // When they answer a follow-up, the tool it anchored on (#1104), else the
 // tool used last between the session it asks about and the answer, is
-// credited: an outcome event links the two, and
+// credited. A tool they said they'd do from an earlier check-in's next step
+// (#1108) is marked used then, and the window reaches back to it, for one
+// answer within a week. An outcome event links the two, and
 // the answer moves the tool's weight (memory/toolOutcomes.ts), which recall
 // ranks tools by.
 //
@@ -85,21 +93,30 @@ export const creditAnswer = internalMutation({
 			return null;
 		}
 		const now = Date.now();
+		const answeredAt = card.resolvedAt ?? now;
 		let tool: Doc<"memory_items"> | null = null;
+		let started: Doc<"follow_up_cards"> | null = null;
 		if (creditsAnchoredTool(card.anchorKind)) {
 			tool = card.anchorItemId
 				? await anchoredTool(ctx, access, card.anchorItemId)
 				: null;
 		} else {
-			tool = await toolUsedBetween(
-				ctx,
-				access,
+			// A tool they said they'd do from an earlier check-in (#1108) was
+			// used then: the window reaches back to it.
+			started = await startedBefore(ctx, card, answeredAt);
+			const from = Math.min(
 				session.createdAt,
-				card.resolvedAt ?? now
+				started?.toolStarted?.at ?? session.createdAt
 			);
+			tool = await toolUsedBetween(ctx, access, from, answeredAt);
 		}
 		if (!tool) {
 			return null;
+		}
+		if (started?.toolStarted) {
+			await ctx.db.patch("follow_up_cards", started._id, {
+				toolStarted: { ...started.toolStarted, creditedAt: now },
+			});
 		}
 		const importance = toolWeightAfter(tool.importance, credit);
 		await ctx.db.patch("memory_items", tool._id, { importance });
@@ -116,6 +133,62 @@ export const creditAnswer = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/** Earlier check-ins looked through for a tool they said they'd do. */
+const STARTED_CARDS = 10;
+/** How long a tool they said they'd do waits for an answer to credit it. */
+export const STARTED_TOOL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * The newest earlier check-in whose next step they took a tool from (#1108)
+ * no answer has credited yet, started within the week before this answer,
+ * or null.
+ */
+async function startedBefore(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">,
+	answeredAt: number
+): Promise<Doc<"follow_up_cards"> | null> {
+	const earlier = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_status", (q) =>
+			q
+				.eq("emotionalProfileId", card.emotionalProfileId)
+				.eq("status", "resolved")
+		)
+		.order("desc")
+		.take(STARTED_CARDS);
+	return (
+		earlier.find(
+			(c) =>
+				c._id !== card._id &&
+				c.toolStarted !== undefined &&
+				c.toolStarted.creditedAt === undefined &&
+				c.toolStarted.at < answeredAt &&
+				c.toolStarted.at >= answeredAt - STARTED_TOOL_WINDOW_MS
+		) ?? null
+	);
+}
+
+/**
+ * Mark a tool as used now (#1108): they said they'd do it from a check-in's
+ * next step, so a later follow-up's answer credits it by the usual rule
+ * (`creditAnswer`). Its newest version a reader may hold, and only a told
+ * one; null when there is none to mark (forgotten, declined, memory off).
+ */
+export async function markToolUsed(
+	ctx: MutationCtx,
+	access: MemoryAccess,
+	toolId: Id<"memory_items">,
+	now: number
+): Promise<Id<"memory_items"> | null> {
+	const tool = await anchoredTool(ctx, access, toolId);
+	if (!(tool && isTold(tool))) {
+		return null;
+	}
+	await ctx.db.patch("memory_items", tool._id, { usedAt: now });
+	return tool._id;
+}
 
 /**
  * The outcome events resting on these sessions: those of a follow-up about

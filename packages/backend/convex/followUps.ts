@@ -29,6 +29,7 @@ import {
 } from "./compounding/stretches";
 import { deleteResponsesForCard } from "./followUpResponses";
 import { anchorAnswerValidator } from "./followUps/anchors";
+import { queueFit } from "./followUps/nextStep";
 import { nudgeCard } from "./followUps/nudge";
 import { resolveCardCore, userResponseValidator } from "./followUps/resolve";
 import { queueRewrite } from "./followUps/rewrite";
@@ -589,8 +590,9 @@ export const getReadyCard = query({
  * is measured from the latest viewing. Any terminal status is left untouched.
  *
  * The first showing also stamps `firstShownAt` (never re-stamped) and
- * schedules the silent 3-day expiry (`followUps/waiting`). A card shown before
- * that stamp existed starts its 3 days on its next showing.
+ * schedules the silent 3-day expiry (`followUps/waiting`). A card shown
+ * before that stamp existed starts its 3 days on its next showing. A showing
+ * ranks their tools against it for the next step until that is done (#1108).
  */
 export const markShown = mutation({
 	args: { cardId: v.id("follow_up_cards") },
@@ -617,6 +619,8 @@ export const markShown = mutation({
 				{ cardId: args.cardId }
 			);
 		}
+		// Rank their tools against it for the next step (#1108), once.
+		await queueFit(ctx, card);
 		return null;
 	},
 	returns: v.null(),

@@ -1576,6 +1576,11 @@ export default defineSchema({
 		// First viewing, never re-stamped: a shown card expires
 		// WAITING_CARD_LIFETIME_MS after it. Absent on cards shown before B1.
 		firstShownAt: v.optional(v.number()),
+		// The user's told tools that fit what the check-in is about best
+		// first (#1108), ranked as recall ranks tools (fit × weight) when it
+		// is first shown (`followUps/nextStep.ts`). Absent until then, and
+		// with memory off; the check-in's next step falls back to weight.
+		fittingTools: v.optional(v.array(v.id("memory_items"))),
 		// When its one nudge goes, in place of the workflow's fixed cadence
 		// (#1110): an anchored event's, 10:00 the morning after it where they
 		// are, past their quiet window (`followUps/nudge.ts`). Kept even when
@@ -1615,6 +1620,16 @@ export default defineSchema({
 			v.literal("acute"), // safeguard crisis — presence-first, wound-free push
 			v.literal("elevated"), // elevated / grief|shame intensity≥7 / gave_up
 			v.literal("standard") // classifier flag, intensity < 7
+		),
+		// The tool its next step offered that they said they'd do now
+		// (#1108): when, which tool, and when a later answer credited it
+		// (`memory/tools.creditAnswer`), so it is credited once.
+		toolStarted: v.optional(
+			v.object({
+				at: v.number(),
+				creditedAt: v.optional(v.number()),
+				itemId: v.id("memory_items"),
+			})
 		),
 
 		// User's response to the check-in card. null until resolved/dismissed.

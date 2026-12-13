@@ -209,6 +209,7 @@ import type * as followUps from "../followUps.js";
 import type * as followUps_anchors from "../followUps/anchors.js";
 import type * as followUps_eventMove from "../followUps/eventMove.js";
 import type * as followUps_eventVersion from "../followUps/eventVersion.js";
+import type * as followUps_nextStep from "../followUps/nextStep.js";
 import type * as followUps_nudge from "../followUps/nudge.js";
 import type * as followUps_nudgePlan from "../followUps/nudgePlan.js";
 import type * as followUps_publicSurface from "../followUps/publicSurface.js";
@@ -713,6 +714,7 @@ declare const fullApi: ApiFromModules<{
   "followUps/anchors": typeof followUps_anchors;
   "followUps/eventMove": typeof followUps_eventMove;
   "followUps/eventVersion": typeof followUps_eventVersion;
+  "followUps/nextStep": typeof followUps_nextStep;
   "followUps/nudge": typeof followUps_nudge;
   "followUps/nudgePlan": typeof followUps_nudgePlan;
   "followUps/publicSurface": typeof followUps_publicSurface;

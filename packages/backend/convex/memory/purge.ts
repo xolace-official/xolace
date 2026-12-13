@@ -180,7 +180,8 @@ export const stripUnderstandingWords = internalMutation({
 /**
  * Clear what follow-ups were anchored on (#1104), a page at a time: the item,
  * its kind and the question written from it, and an event's day and planned
- * nudge, which gives the card back to its cadence (#1110). `cardText` stays,
+ * nudge, which gives the card back to its cadence (#1110), and the tools its
+ * next step ranked and the one they started (#1108). `cardText` stays,
  * a feeling question old builds, the nudge and the widget read.
  */
 export const clearFollowUpAnchors = internalMutation({
@@ -199,7 +200,9 @@ export const clearFollowUpAnchors = internalMutation({
 			if (
 				card.anchorKind !== undefined ||
 				card.anchorItemId !== undefined ||
-				card.nudgeAt !== undefined
+				card.nudgeAt !== undefined ||
+				card.fittingTools !== undefined ||
+				card.toolStarted !== undefined
 			) {
 				await ctx.db.patch("follow_up_cards", card._id, {
 					anchorDate: undefined,
@@ -207,7 +210,9 @@ export const clearFollowUpAnchors = internalMutation({
 					anchorKind: undefined,
 					anchorQuestion: undefined,
 					anchorQuestionAfter: undefined,
+					fittingTools: undefined,
 					nudgeAt: undefined,
+					toolStarted: undefined,
 				});
 			}
 		}

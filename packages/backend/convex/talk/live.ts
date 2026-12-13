@@ -27,10 +27,16 @@ import { action } from "../_generated/server";
  * `reopen`: "Say more" on that talk's mirror (#604), for up to 5 more minutes.
  */
 export const start = action({
-	args: { reopen: v.optional(v.id("sessions")) },
+	args: {
+		// A new talk opened from a check-in's next step (#1108): it starts
+		// knowing what the check-in asked and what they answered. Ignored on
+		// a reopening.
+		checkIn: v.optional(v.id("follow_up_cards")),
+		reopen: v.optional(v.id("sessions")),
+	},
 	handler: async (
 		ctx,
-		{ reopen }
+		{ checkIn, reopen }
 	): Promise<{
 		token: string;
 		sessionId: Id<"sessions">;
@@ -57,7 +63,10 @@ export const start = action({
 						sessionId: reopen,
 						...key,
 					})
-				: await ctx.runMutation(internal.talk.session.start, key);
+				: await ctx.runMutation(internal.talk.session.start, {
+						...key,
+						...(checkIn ? { checkIn } : {}),
+					});
 
 		let token: string;
 		try {
