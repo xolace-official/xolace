@@ -29,6 +29,21 @@ export const FIXTURE_TOOL_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 		"On Tuesday a walk round the block helped. Did it help this time, and how is it sitting now?",
 };
 
+/** A check-in asking about someone they told Xolace about (#1106), as the server sends it. */
+export const FIXTURE_TOLD_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
+	answers: [
+		{ answer: "better", label: "Better", response: "lighter" },
+		{
+			answer: "about_the_same",
+			label: "About the same",
+			response: "still_here",
+		},
+		{ answer: "harder", label: "Harder", response: "heavier" },
+	],
+	kind: "told_item",
+	question: "How are things feeling with Jade since?",
+};
+
 export const fixtureCard = (
 	tier: CheckInTier = "standard",
 	anchor?: WaitingCard["anchor"]
