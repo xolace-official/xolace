@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import type { DevState } from "@/dev/dev-state";
 import { NO_OUTCOMES } from "../coming-back-model";
-import { anchorStates } from "./anchor-states";
+import { ANCHORED } from "./anchor-states";
 import { FixtureCheckIn } from "./fixture-check-in";
 import { FixtureGreeting } from "./fixture-greeting";
 import { FixtureBanner, FixturePill } from "./fixture-pill";
@@ -164,7 +164,10 @@ export const devStates: readonly DevState[] = [
 		id: "processed",
 		...checkIn("20 · I worked through it", { picked: "processed" }),
 	},
-	...anchorStates,
+	{ id: "tool-check-in", ...ANCHORED.tool },
+	{ id: "tool-helped", ...ANCHORED.toolHelped },
+	{ id: "told-check-in", ...ANCHORED.told },
+	{ id: "told-harder", ...ANCHORED.toldHarder },
 	{
 		id: "check-in-escalation",
 		...checkIn("Check-in from an escalation (resources link)", {
