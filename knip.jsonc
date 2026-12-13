@@ -9,6 +9,9 @@
         // Permanent: each feature's dev states, found by `require.context` in
         // src/dev/discovered.ts, which knip can't follow.
         "src/features/**/dev/states.tsx",
+        // Permanent: scripts the Argent e2e flows run (`run: script`), which
+        // knip can't follow from the YAML.
+        ".argent/e2e/scripts/*.mjs",
         // The redesign's shared kit (F5) lands before the screens that use it.
         // Each file is an entry until its first screen PR imports it: delete its
         // line then. These lines only shrink. Their exports carry `@public`.

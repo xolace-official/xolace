@@ -9,3 +9,7 @@ tests:
   - make-a-piece
   - remember-check-forget
   - remember-forget-topic
+  - follow-up-chips
+  - follow-up-saved
+  - follow-up-quiet-exits
+  - follow-up-save-failure

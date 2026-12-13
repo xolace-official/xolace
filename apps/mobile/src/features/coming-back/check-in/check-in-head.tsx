@@ -119,6 +119,7 @@ export function CheckInHead() {
 					accessibilityLabel={CHECK_IN.close}
 					className="size-11 items-center justify-center rounded-full bg-surface"
 					onPress={actions.close}
+					testID="check-in-close"
 				>
 					<Icon
 						color={fg ?? ""}

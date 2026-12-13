@@ -55,6 +55,7 @@ export function ReflectiveStep({
 				onChangeText={actions.setNote}
 				placeholder={copy.placeholder}
 				placeholderTextColorClassName="accent-subtle"
+				testID="check-in-note"
 				textAlignVertical="top"
 				value={state.note}
 			/>
@@ -68,6 +69,7 @@ export function ReflectiveStep({
 						Presets.System.selection();
 						actions.setShare(!state.share);
 					}}
+					testID="check-in-share"
 				>
 					<AppText className="flex-1" style={SHARE} variant="callout">
 						{R.share}
@@ -110,6 +112,7 @@ export function ReflectiveStep({
 					disabled={state.saving}
 					haptic={Presets.System.selection}
 					onPress={actions.close}
+					testID="check-in-skip"
 				>
 					<AppText
 						adjustsFontSizeToFit
@@ -128,6 +131,7 @@ export function ReflectiveStep({
 					disabled={state.saving}
 					haptic={Presets.System.selection}
 					onPress={actions.done}
+					testID="check-in-done"
 				>
 					<AppText
 						color="background"
