@@ -68,6 +68,12 @@ export function DevToolsSection() {
 					testID="dev-seed-follow-up-tool"
 				/>
 				<TileRow
+					icon={I.followUp}
+					label="Seed follow-up · about a passed event"
+					onPress={dev.seedEventCheckIn}
+					testID="dev-seed-follow-up-event"
+				/>
+				<TileRow
 					icon={I.memory}
 					label="Seed memory items"
 					onPress={dev.seedMemory}

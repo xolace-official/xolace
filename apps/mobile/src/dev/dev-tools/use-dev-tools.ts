@@ -19,6 +19,7 @@ export function useDevTools() {
 	const setStreak = useMutation(api.devTools.setStreak);
 	const seedFollowUpCard = useMutation(api.devTools.seedFollowUpCard);
 	const seedToolCheckIn = useMutation(api.devTools.seedToolCheckIn);
+	const seedEventCheckIn = useMutation(api.devTools.seedEventCheckIn);
 	const resetIntake = useMutation(api.devTools.resetIntake);
 	const clearDeferredAnswers = useMutation(api.devTools.clearDeferredAnswers);
 	const clearAgeDeclarations = useMutation(api.devTools.clearAgeDeclarations);
@@ -80,6 +81,17 @@ export function useDevTools() {
 							variant: "danger",
 						})
 					)
+			),
+		seedEventCheckIn: () =>
+			once(() =>
+				seedEventCheckIn()
+					.then(() =>
+						toast("Event check-in seeded", {
+							description:
+								"Asks how the interview went; It went well offers two tools.",
+						})
+					)
+					.catch(failed("Seed failed"))
 			),
 		seedFollowUp: (tier: FollowUpTier) =>
 			once(() =>
