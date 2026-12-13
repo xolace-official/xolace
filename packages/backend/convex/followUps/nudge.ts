@@ -45,8 +45,10 @@ export const sendPlanned = internalMutation({
 	args: { at: v.number(), cardId: v.id("follow_up_cards") },
 	handler: async (ctx, { at, cardId }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
+		// One key per planned instant: preferences that went A → B → A left two
+		// jobs for A's time, both still the plan, and only one may nudge.
 		if (card?.status === "pending" && card.nudgeAt === at) {
-			await nudgeCard(ctx, card);
+			await nudgeCard(ctx, card, `nudge:${cardId}:planned:${at}`);
 		}
 		return null;
 	},
@@ -60,11 +62,13 @@ export const sendPlanned = internalMutation({
  * the version at hand (#1107), else `cardText` as written. The lock screen
  * isn't private (ADR 0005): an acute card sends a recency-anchored,
  * wound-free body, an escalation-derived or domain-naming card the tier's
- * generic line. The dedupe key counts the card's earlier nudges.
+ * generic line. The dedupe key counts the card's earlier nudges, unless
+ * the caller gives its own (a planned nudge's, `sendPlanned`).
  */
 export async function nudgeCard(
 	ctx: MutationCtx,
-	card: Doc<"follow_up_cards">
+	card: Doc<"follow_up_cards">,
+	dedupeKey?: string
 ): Promise<void> {
 	const version = await anchorVersion(ctx, card, Date.now());
 	const anchor = await heldAnchor(ctx, card, version);
@@ -82,7 +86,7 @@ export async function nudgeCard(
 		.take(MAX_NUDGES_PER_CARD);
 	await ctx.runMutation(internal.outreach.enqueue.enqueue, {
 		content: { body },
-		dedupeKey: `nudge:${card._id}:${earlier.length + 1}`,
+		dedupeKey: dedupeKey ?? `nudge:${card._id}:${earlier.length + 1}`,
 		emotionalProfileId: card.emotionalProfileId,
 		followUpId: card._id,
 		intent: "nudge",

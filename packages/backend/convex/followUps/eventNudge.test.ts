@@ -424,6 +424,31 @@ describe("the morning-after nudge (#1110)", () => {
 		]);
 	});
 
+	it("nudges once when their time zone goes there and back before it is due", async () => {
+		await notify({ timezone: "Pacific/Auckland" });
+		const card = await toldAndRewritten(INTERVIEW);
+		const auckland = Date.UTC(2026, 11, 17, 21);
+		expect(card.nudgeAt).toBe(auckland);
+
+		for (const timezone of ["America/Los_Angeles", "Pacific/Auckland"]) {
+			await user.t.mutation(api.preferences.update, {
+				notificationTimezone: timezone,
+			});
+		}
+		expect((await cardOf(card.sessionId)).nudgeAt).toBe(auckland);
+		// Auckland's time is planned twice, and both are still the plan.
+		expect((await plannedFor(card)).map((j) => j.at)).toEqual([
+			auckland,
+			Date.UTC(2026, 11, 18, 18),
+			auckland,
+		]);
+
+		await runPlanned(card);
+		expect(await nudgesOf(card)).toEqual([
+			{ at: auckland, body: EVENT_AFTER_CARD_TEXT },
+		]);
+	});
+
 	it("asks the mirror as written once they forget the event", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
 		const event = await user.root.run(async (ctx) =>
