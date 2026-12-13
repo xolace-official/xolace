@@ -1,6 +1,9 @@
-executionPrerequisite: Xolace dev build (__DEV__, so Dev tools render) signed in and onboarded (open xolace://e2e-sign-in?onboarded=1), DEV_TOOLS_ENABLED on the dev deployment, on any screen with no composer or sheet open.
+# Seeds a ready standard follow-up card from Account's Dev tools, then opens
+# its check-in from Today's greeting. Answering resolves the card, so the
+# follow-up-* tests run this once per answer they try.
+executionPrerequisite: Xolace dev build (__DEV__, so Dev tools render) signed in and onboarded (run sign-in-onboarded first), DEV_TOOLS_ENABLED=true on its Convex deployment, on any screen with no check-in or sheet open.
 steps:
-  - echo: Seed a ready standard follow-up card (replaces any active card)
+  - echo: Seed a ready standard follow-up card (it replaces any active card; a user with no session gets one to attach it to)
   - tool: open-url
     args: { url: "xolace://settings/account" }
   - await: { exists: "Your name", timeout: 15000 }
@@ -8,16 +11,19 @@ steps:
   - scroll-to: "Bump streak +1"
   - await: { visible: "Bump streak +1" }
   - wait: 500
-  - scroll-to: "Seed follow-up · standard"
-  - tap: { text: "Seed follow-up · standard" }
+  - scroll-to: { target: { id: dev-seed-follow-up-standard } }
+  - tap: { id: dev-seed-follow-up-standard }
   - await: { visible: "Follow-up card seeded", timeout: 10000 }
-  - echo: Home → the check-in takes the screen, picker showing all four chips and the vent doorway
+  - echo: 'Today greets ("Hi again") with the card as "A check-in from today"; its row opens the check-in with all four answers and Let it out'
   - tool: open-url
     args: { url: "xolace://" }
-  # Raw tools: the pushed check-in screen is missing from the full native hierarchy.
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "Checking back in" }, timeoutMs: 15000 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "I worked through it" } }
-  - tool: await-ui-element
-    args: { condition: hidden, selector: { text: "Follow-up card seeded" }, timeoutMs: 10000 }
+  - await: { visible: { id: welcome-back-check-in }, timeout: 15000 }
+  - tap: { id: welcome-back-check-in }
+  - await: { visible: { id: check-in-close }, timeout: 10000 }
+  - await: { visible: "Checking back in" }
+  - await: { visible: "Feeling lighter" }
+  - await: { visible: "Still sitting with it" }
+  - await: { visible: "Got heavier" }
+  - await: { visible: "I worked through it" }
+  - await: { visible: "Let it out" }
+  - await: { idle: true }
