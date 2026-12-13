@@ -178,6 +178,11 @@ export const devStates: readonly DevState[] = [
 	{ id: "event-follow-up-dreading", ...ANCHORED.eventBeforeDreading },
 	{ id: "event-follow-up-after", ...ANCHORED.eventAfter },
 	{ id: "event-follow-up-went-well", ...ANCHORED.eventAfterWentWell },
+	{ id: "what-helped", ...ANCHORED.helped },
+	{ id: "what-helped-picked", ...ANCHORED.helpedPicked },
+	{ id: "what-helped-kept", ...ANCHORED.helpedKept },
+	{ id: "what-helped-processed", ...ANCHORED.helpedProcessed },
+	{ id: "what-helped-words", ...ANCHORED.helpedWords },
 	{ id: "event-follow-up-moving", ...ANCHORED.eventMoving },
 	{ id: "event-follow-up-moved", ...ANCHORED.eventMoved },
 	{

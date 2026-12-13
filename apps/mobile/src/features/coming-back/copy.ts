@@ -122,6 +122,24 @@ export const CHECK_IN = {
 	fallbackQuestion: "How is it sitting with you now?",
 	heavierMessage:
 		"If something would help right now, pick one. Or just close this.",
+	/**
+	 * What helped? from their own memory (#1109): their tools as choices,
+	 * Something else… for their own words, and what Xolace keeps from either.
+	 * A name is said to them as extraction wrote it ("your walk round the block").
+	 */
+	helped: {
+		a11yTool: (name: string) => `${name} helped`,
+		else: "Something else…",
+		failed: "Couldn’t save that. Try again?",
+		forgotten: "Okay, I won’t keep that.",
+		kept: (name?: string) =>
+			name ? `I’ll remember that ${name} helps.` : "I’ll remember that.",
+		offline: "You’re offline. Try again once you’re back.",
+		picked: (name: string) => `I’ll remember that ${name} helped.`,
+		save: "Save",
+		undo: "Undo",
+		undoA11y: "Undo, don’t remember that",
+	},
 	mascot: "Flux, the Xolace companion, checking back in with you",
 	/** It got moved (#1111): its label comes from the server, with the answers. */
 	move: {

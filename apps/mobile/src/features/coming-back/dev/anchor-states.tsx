@@ -6,6 +6,10 @@ import {
 	FIXTURE_NEXT_STEP_AGAIN,
 	FIXTURE_NEXT_STEP_TALK,
 	FIXTURE_NEXT_STEP_UNNAMED,
+	FIXTURE_WHAT_HELPED,
+	FIXTURE_WHAT_HELPED_KEPT,
+	FIXTURE_WHAT_HELPED_PICKED,
+	FIXTURE_WHAT_HELPED_WORDS,
 } from "./fixture-next-step";
 import { FixtureToolSheet } from "./fixture-tool-sheet";
 import {
@@ -51,6 +55,29 @@ export const ANCHORED = {
 	eventMoving: anchored("Event follow-up: It got moved's day picker", {
 		anchor: FIXTURE_EVENT_BEFORE_ANCHOR,
 		moving: true,
+	}),
+	helped: anchored("What helped? after It went well: their tools", {
+		anchor: FIXTURE_EVENT_AFTER_ANCHOR,
+		picked: "lighter",
+		whatHelped: FIXTURE_WHAT_HELPED,
+	}),
+	helpedKept: anchored("What helped?: their words kept, with Undo", {
+		anchor: FIXTURE_EVENT_AFTER_ANCHOR,
+		picked: "lighter",
+		whatHelped: FIXTURE_WHAT_HELPED_KEPT,
+	}),
+	helpedPicked: anchored("What helped?: a tool picked, with Undo", {
+		anchor: FIXTURE_EVENT_AFTER_ANCHOR,
+		picked: "lighter",
+		whatHelped: FIXTURE_WHAT_HELPED_PICKED,
+	}),
+	helpedProcessed: anchored("What got you there?: their tools", {
+		picked: "processed",
+		whatHelped: FIXTURE_WHAT_HELPED,
+	}),
+	helpedWords: anchored("What helped? with no tools yet: their words", {
+		picked: "lighter",
+		whatHelped: FIXTURE_WHAT_HELPED_WORDS,
 	}),
 	told: anchored("Check-in about someone they told Xolace about", {
 		anchor: FIXTURE_TOLD_ANCHOR,

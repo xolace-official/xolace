@@ -1,3 +1,4 @@
+import type { Id } from "@xolace/backend/dataModel";
 import type { ReactNode } from "react";
 import { createContext, use } from "react";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
@@ -5,6 +6,7 @@ import type { Answer, Place } from "./copy";
 import { useCheckInData } from "./use-check-in";
 import type { MoveState } from "./use-event-move";
 import type { NextStep } from "./use-next-step";
+import type { WhatHelped } from "./use-what-helped";
 
 export type CheckIn = {
 	state: {
@@ -36,6 +38,18 @@ export type CheckIn = {
 		nextStep: NextStep;
 		/** The server still deciding the next step: hold the step back. */
 		stepLoading: boolean;
+		/**
+		 * What memory adds to What helped? after a good answer (#1109): their
+		 * tools as choices, Something else…, and what Xolace keeps from either.
+		 * Null: today's step.
+		 */
+		helped: {
+			view: WhatHelped;
+			/** A pick, an undo or their words on the way: hold the taps. */
+			busy: boolean;
+			/** Something else… tapped: the note field shows. */
+			elseOpen: boolean;
+		};
 	};
 	actions: {
 		pick: (answer: CheckInAnswer) => void;
@@ -57,6 +71,14 @@ export type CheckIn = {
 		talk: () => void;
 		/** Let it out, once answered: voice vent. */
 		letItOut: () => void;
+		/** What helped?: one of their tools (#1109). */
+		pickHelped: (toolId: Id<"memory_items">) => void;
+		/** Undo on "I'll remember that … helped.": the pick goes. */
+		undoHelped: () => void;
+		/** Something else…: their own words. */
+		openElse: () => void;
+		/** Undo on "I'll remember that…": forgets what their words kept. */
+		forgetHelped: () => void;
 	};
 };
 

@@ -25,6 +25,7 @@ import { leaveCheckIn } from "./leave-check-in";
 import { useEventMove } from "./use-event-move";
 import { useLinkedCard } from "./use-linked-card";
 import { useNextStep } from "./use-next-step";
+import { useWhatHelped } from "./use-what-helped";
 
 export function useCheckInData(): CheckIn {
 	const params = useLocalSearchParams<CheckInParams>();
@@ -74,6 +75,9 @@ export function useCheckInData(): CheckIn {
 
 	const next = useNextStep(card, chosen, {
 		leave: () => leave(false),
+		resolved: () => resolving.current,
+	});
+	const helped = useWhatHelped(card, chosen, {
 		resolved: () => resolving.current,
 	});
 	const careful = card ? isCareful(card) : true;
@@ -139,6 +143,25 @@ export function useCheckInData(): CheckIn {
 		}
 		const text = note.trim();
 		const shared = share && text.length > 0;
+		const view = helped.view;
+		if (view?.told) {
+			// Their words already went (#1109): nothing left to save.
+			close();
+			return;
+		}
+		if (view && text) {
+			setSaving(true);
+			const sent = await helped.tell(text, shared);
+			setSaving(false);
+			if (sent !== "failed") {
+				posthog.capture(`follow_up_${picked}_done`, { has_text: true, shared });
+			}
+			if (sent === "left") {
+				close();
+			}
+			// "stay": I'll remember that… lands here once kept, then Done closes.
+			return;
+		}
 		setSaving(true);
 		const saved = await record({
 			cardId: card._id,
@@ -170,13 +193,20 @@ export function useCheckInData(): CheckIn {
 			done: () => {
 				done().catch(() => undefined);
 			},
+			forgetHelped: () => {
+				helped.forget().catch(() => undefined);
+			},
 			go,
 			leaving: () => leave(false),
 			letItOut: next.letItOut,
 			...moving.actions,
+			openElse: helped.openElse,
 			openTool: next.openTool,
 			pick: (a: CheckInAnswer) => {
 				answer(a.response, a);
+			},
+			pickHelped: (toolId) => {
+				helped.pick(toolId).catch(() => undefined);
 			},
 			resources: () => {
 				posthog.capture("follow_up_resources_tapped", {
@@ -187,6 +217,9 @@ export function useCheckInData(): CheckIn {
 			setNote,
 			setShare: setShareChoice,
 			talk: next.talk,
+			undoHelped: () => {
+				helped.undo().catch(() => undefined);
+			},
 			vent: () => {
 				if (!answer("vent")) {
 					return;
@@ -200,6 +233,11 @@ export function useCheckInData(): CheckIn {
 			card,
 			careful,
 			chosen,
+			helped: {
+				busy: helped.busy,
+				elseOpen: helped.elseOpen,
+				view: helped.view,
+			},
 			loading: linked.loading || anchorLoading,
 			move: moving.move,
 			nextStep: next.nextStep,
@@ -210,7 +248,7 @@ export function useCheckInData(): CheckIn {
 			reduced,
 			saving,
 			share,
-			stepLoading: next.loading,
+			stepLoading: next.loading || helped.loading,
 		},
 	};
 }

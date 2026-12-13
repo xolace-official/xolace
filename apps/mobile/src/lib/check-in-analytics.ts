@@ -3,10 +3,12 @@ import type { PostHog } from "posthog-react-native";
 /**
  * What the app tells PostHog about the check-in's next step (#1108): the
  * user's own tool opened from it, I'll do it on the tool's sheet, and Talk
- * it through. Taps, so the app sends them; the server sends none.
+ * it through; and What helped? after a good answer (#1109): one of their
+ * tools picked, or their own words sent. Taps, so the app sends them; the
+ * server sends none.
  *
- * Never sent: the tool's name, steps or words, the check-in's question, or
- * any id. Only decided enums and booleans: the tier, whether it came from
+ * Never sent: the tool's name, steps or words, what they typed, the
+ * check-in's question, or any id. Only decided enums and booleans: the tier, whether it came from
  * an escalation, what it asked about, how the answer reads, and whether the
  * tool is the one it asked about. Each event's keys are allowlisted below
  * and anything else is dropped; a failed capture never fails a tap. Rules
@@ -15,6 +17,7 @@ import type { PostHog } from "posthog-react-native";
 
 type AnchorKind = "mirror" | "tool" | "told_item" | "event";
 type Response = "still_here" | "heavier";
+type GoodResponse = "lighter" | "processed";
 type Tier = "acute" | "elevated" | "standard";
 
 type CheckInEvents = {
@@ -32,6 +35,14 @@ type CheckInEvents = {
 		tier: Tier;
 	};
 	check_in_tool_started: { asked_about: boolean };
+	check_in_what_helped: {
+		anchor_kind: AnchorKind;
+		/** One of their tools tapped, or their own words sent (never the words). */
+		choice: "picked" | "typed";
+		escalation_derived: boolean;
+		response: GoodResponse;
+		tier: Tier;
+	};
 };
 type CheckInEvent = keyof CheckInEvents;
 
@@ -54,6 +65,13 @@ const CHECK_IN_EVENT_KEYS = {
 		"tier",
 	],
 	check_in_tool_started: ["asked_about"],
+	check_in_what_helped: [
+		"anchor_kind",
+		"choice",
+		"escalation_derived",
+		"response",
+		"tier",
+	],
 } as const satisfies {
 	[E in CheckInEvent]: readonly (keyof CheckInEvents[E])[];
 };
@@ -103,3 +121,8 @@ export const trackTalkOpened = (
 	posthog: Capture,
 	properties: CheckInEvents["check_in_talk_opened"]
 ) => capture(posthog, "check_in_talk_opened", properties);
+
+export const trackWhatHelped = (
+	posthog: Capture,
+	properties: CheckInEvents["check_in_what_helped"]
+) => capture(posthog, "check_in_what_helped", properties);

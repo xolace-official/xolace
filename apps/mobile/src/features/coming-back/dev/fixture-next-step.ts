@@ -1,5 +1,6 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { NextStep } from "@/features/coming-back/use-next-step";
+import type { WhatHelped } from "@/features/coming-back/use-what-helped";
 
 /** Their own tool, as the next step offers it after a not-good answer (#1108). */
 export const FIXTURE_NEXT_STEP: NonNullable<NextStep> = {
@@ -38,4 +39,37 @@ export const FIXTURE_NEXT_STEP_AGAIN: NonNullable<NextStep> = {
 		steps: ["Put your shoes on", "Walk to the corner and back"],
 		whenToUse: "when work piles up",
 	},
+};
+
+/** What helped? after a good answer (#1109): their two tools to pick. */
+export const FIXTURE_WHAT_HELPED: NonNullable<WhatHelped> = {
+	learns: true,
+	told: false,
+	tools: [
+		{
+			id: "fixture-walk" as Id<"memory_items">,
+			name: "your walk round the block",
+		},
+		{ id: "fixture-tool" as Id<"memory_items">, name: "the box breathing" },
+	],
+};
+
+/** One picked: "I'll remember that your walk round the block helped." */
+export const FIXTURE_WHAT_HELPED_PICKED: NonNullable<WhatHelped> = {
+	...FIXTURE_WHAT_HELPED,
+	picked: FIXTURE_WHAT_HELPED.tools[0],
+};
+
+/** Their own words sent and a new tool kept from them, with its Undo. */
+export const FIXTURE_WHAT_HELPED_KEPT: NonNullable<WhatHelped> = {
+	...FIXTURE_WHAT_HELPED,
+	kept: { name: "calling your sister" },
+	told: true,
+};
+
+/** No tools of theirs yet: only their words, which memory reads. */
+export const FIXTURE_WHAT_HELPED_WORDS: NonNullable<WhatHelped> = {
+	learns: true,
+	told: false,
+	tools: [],
 };
