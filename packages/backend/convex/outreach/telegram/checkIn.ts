@@ -8,8 +8,7 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../../_generated/server";
-import { cardTextOf } from "../../followUps/anchors";
-import { anchorVersion } from "../../followUps/eventVersion";
+import { heldCardText } from "../../followUps/rewrite";
 import type { FollowUpTier } from "../validators";
 import { appLink } from "./appLinks";
 import {
@@ -536,7 +535,7 @@ export async function reveal(
 	});
 	const message = checkInMessage({
 		// An event's after version once its day is over (#1107).
-		cardText: cardTextOf(card, await anchorVersion(ctx, card, now)),
+		cardText: await heldCardText(ctx, card, now),
 		deliveryId: delivery._id,
 		escalationDerived: card.escalationDerived,
 		firstLine: firstLineOf(outreach),

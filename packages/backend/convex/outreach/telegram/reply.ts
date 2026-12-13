@@ -18,12 +18,11 @@ import type {
 	TapAnswer,
 } from "../../ai/telegram/replyPrompt";
 import { raiseEscalation } from "../../escalation/events";
-import { cardTextOf } from "../../followUps/anchors";
-import { anchorVersion } from "../../followUps/eventVersion";
 import {
 	REFLECTION_MAX_LENGTH,
 	resolveCardCore,
 } from "../../followUps/resolve";
+import { heldCardText } from "../../followUps/rewrite";
 import {
 	type CrisisContacts,
 	crisisContactsFor,
@@ -204,7 +203,7 @@ const asReplyCard = async (
 	card: Doc<"follow_up_cards">,
 	now: number
 ): Promise<ReplyCard> => ({
-	text: cardTextOf(card, await anchorVersion(ctx, card, now)),
+	text: await heldCardText(ctx, card, now),
 	...(card.compoundingDomain && { domain: card.compoundingDomain }),
 	...(card.status === "resolved" &&
 		isTapAnswer(card.userResponse) && { answer: card.userResponse }),

@@ -4,9 +4,8 @@ import { type QueryCtx, query } from "../_generated/server";
 import { badgeArt, badgeArtValidator } from "../achievements/art";
 import { findAchievement } from "../achievements/catalog";
 import { quoteDay } from "../dailyQuotes/day";
-import { cardTextOf } from "../followUps/anchors";
-import { anchorVersion } from "../followUps/eventVersion";
 import { cardTextIsPublic } from "../followUps/publicSurface";
+import { heldCardText } from "../followUps/rewrite";
 import { findWaitingCard } from "../followUps/waiting";
 import { letterProfileOf } from "../letters/profiles";
 import { requireAuth } from "../lib/auth";
@@ -206,7 +205,7 @@ async function followUpSnapshot(
 	return cardTextIsPublic(card)
 		? {
 				cardId: card._id,
-				cardText: cardTextOf(card, await anchorVersion(ctx, card, now)),
+				cardText: await heldCardText(ctx, card, now),
 				waitingFrom,
 				waitingUntil,
 			}

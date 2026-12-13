@@ -57,10 +57,12 @@ import {
 	type Anchor,
 	type AnchorVersion,
 	anchorOf,
+	cardTextOf,
 	type MemoryAnchorKind,
 	memoryAnchorKindValidator,
 	withoutMove,
 } from "./anchors";
+import { anchorVersion } from "./eventVersion";
 import { planEventNudge } from "./nudgePlan";
 
 /** A question longer than this is a bad reply: the first text stands. */
@@ -418,4 +420,21 @@ export async function heldAnchor(
 		}
 	}
 	return anchorOf({ ...card, anchorKind: undefined });
+}
+
+/**
+ * A follow-up's feeling question as it reads at `now`: an event's after
+ * version once its day is over (#1107), only while `heldAnchor` still holds
+ * the event; else `cardText` as written, so a forgotten event's card never
+ * says it is behind them. For the readers that show text alone (the widget,
+ * Telegram's reveal and reply).
+ */
+export async function heldCardText(
+	ctx: QueryCtx,
+	card: Parameters<typeof heldAnchor>[1],
+	now: number
+): Promise<string> {
+	const version = await anchorVersion(ctx, card, now);
+	const anchor = await heldAnchor(ctx, card, version);
+	return anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version);
 }

@@ -30,6 +30,7 @@ import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { awardAchievement } from "../achievements/award";
 import type { AchievementId } from "../achievements/catalog";
+import { EVENT_AFTER_CARD_TEXT } from "../followUps/anchors";
 import type { ActivityActionType } from "../streaks/activityLog";
 import { expectCode, seedSession } from "../test/fixtures.helpers";
 import {
@@ -235,6 +236,49 @@ async function seedCard(
 }
 
 describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
+	it("an event's card says it is behind them only while memory holds the event", async () => {
+		const user = await asNewUser();
+		const date = "2026-01-04";
+		const cardId = await seedCard(user, {
+			anchorDate: date,
+			anchorKind: "event",
+			anchorQuestion: "Sunday's interview is close. How are you feeling?",
+			anchorQuestionAfter: "How did the interview go?",
+		});
+		const card = await user.root.run((ctx) =>
+			ctx.db.get("follow_up_cards", cardId)
+		);
+		const itemId = await user.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: BASE - 2 * DAY,
+				emotionalProfileId: user.profileId,
+				event: { date, name: "your interview" },
+				importance: 0.8,
+				lastSeenAt: BASE - 2 * DAY,
+				latest: true,
+				origin: "stated",
+				quote: "my interview is Sunday",
+				sessionId: card?.sessionId,
+				sightings: 1,
+				source: { kind: "session" },
+				status: "suggested",
+				text: "They have a job interview on Sunday.",
+				type: "upcoming_event",
+				version: 1,
+			})
+		);
+		await user.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", cardId, { anchorItemId: itemId })
+		);
+		expect((await snapshotOf(user)).followUp?.cardText).toBe(
+			EVENT_AFTER_CARD_TEXT
+		);
+
+		// The event leaves memory: the card asks as written.
+		await user.root.run((ctx) => ctx.db.delete("memory_items", itemId));
+		expect((await snapshotOf(user)).followUp?.cardText).toBe(CARD_TEXT);
+	});
+
 	it.each(["standard", "elevated"] as const)(
 		"a %s card shows its own words",
 		async (tier) => {
