@@ -122,11 +122,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
 - Follow-up anchors (`followUps/anchors.ts`, #1103): the server says what a check-in
-  asks and which answers it offers. `anchorOf(card)` gives the anchor's kind
-  (`mirror`, `tool` or `told_item`), its question and its answers, each with the
+  asks and which answers it offers. `anchorOf(card, version)` gives the anchor's kind
+  (`mirror`, `tool`, `told_item` or `event`), its question and its answers, each with the
   `response` it reads as; a mirror's acute cards get today's two, every other card
   today's four, under the labels the app has always shown. A told item's are Better,
-  About the same and Harder (lighter, still with it, heavier). Each kind's answers
+  About the same and Harder (lighter, still with it, heavier). An event's come in two
+  versions (below). Each kind's answers
   and which tool its answer credits sit in one table, `ANCHOR_RULES`; a new kind adds
   a row there, a rung to the rewrite's `ANCHOR_RUNGS` (its picker and recheck in the
   gate, its question's prompt) and its literal to `memoryAnchorKindValidator`.
@@ -142,7 +143,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   once, only while it is `pending`, has no `outreach` row (any nudge, even a
   deferred one) and no `anchorKind`, and is not acute; `anchorOnItem` checks it all again
   after the model call. The anchor is the first rung of `ANCHOR_RUNGS` that finds
-  one: a tool the user said helped in that session (`toolToldIn` in the gate: kept
+  one: a told upcoming event kept from that session (`eventToldIn`, below), else a
+  tool the user said helped in that session (`toolToldIn` in the gate: kept
   from it or last used in it, told, in reach), else the person or fact kept from it
   that weighs most (`toldItemIn`, #1106: told, in reach, never a preference). An
   item said again in a later session keeps the `sessionId` it rests on and gets
@@ -154,6 +156,24 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `anchorQuestion` beside
   `cardText`, which never changes; no anchor, memory off or a writer failure keeps
   the mirror. The call records as `follow_up_anchor` in the cost ledger.
+- Event anchors (#1107): a told `upcoming_event` anchors the card when its next
+  occurrence's day starts before the card's second nudge (`createdAt` plus the tier's
+  `secondNudgeAfterMs`), in the user's time zone (`eventDayOf` in the gate). The
+  writer gives two questions; `anchorOnItem` stores them as `anchorQuestion` and
+  `anchorQuestionAfter`, with the day as `anchorDate`, and refuses the anchor without
+  both. The version is read, never stored: `followUps/eventVersion.anchorVersion`
+  says `after` once `anchorDate` is over where the user is (the day itself is still
+  `before`), and `getWaitingCard`, `getAnchor`, the nudge and the widget all ask it.
+  Before answers: Steady enough, Nervous, Dreading it; after answers: It went well,
+  Mixed, It was hard (lighter, still with it, heavier, in each). `resolveCard` takes
+  either set whichever version showed (`answersTaken`). In the after version
+  `cardTextOf` gives `EVENT_AFTER_CARD_TEXT`, a feeling question that never names the
+  event, for the nudge and the widget. An after answer (`saysHowItWent`) schedules
+  `memory/eventAsked.markAsked`, which sets `askedAfter` (answer, card, occurrence
+  date) on the item's newest version; the coming-up block then tells mirror, Talk and
+  Telegram how it went and never to ask again. A before answer marks nothing. A new
+  answer ("It got moved") goes in `EVENT_AFTER_ANSWERS` or `EVENT_BEFORE_ANSWERS`,
+  a new switch time in `eventVersion.ts`.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. A follow-up
   answer that credits a tool (`answerCredit` in `memory/toolOutcomes.ts`) schedules
