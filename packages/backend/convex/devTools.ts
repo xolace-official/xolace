@@ -117,6 +117,39 @@ function insertSeedSession(
  * (the read path — sheet render, markShown, resolve — never touches it). A
  * caller with no session gets a seeded one to attach the card to.
  */
+/**
+ * The caller's newest session (a seeded one when they have none) for a seeded
+ * card, with their active cards cleared so QA always shows exactly that one.
+ */
+async function clearForSeedCard(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<Id<"sessions">> {
+	const sessionId =
+		(
+			await ctx.db
+				.query("sessions")
+				.withIndex("by_profile_time", (q) =>
+					q.eq("emotionalProfileId", profileId)
+				)
+				.order("desc")
+				.first()
+		)?._id ?? (await insertSeedSession(ctx, profileId));
+	for (const status of ["pending", "ready", "shown"] as const) {
+		const existing = await ctx.db
+			.query("follow_up_cards")
+			.withIndex("by_profile_status", (q) =>
+				q.eq("emotionalProfileId", profileId).eq("status", status)
+			)
+			.collect();
+		for (const c of existing) {
+			await deleteResponsesForCard(ctx, c._id);
+			await ctx.db.delete("follow_up_cards", c._id);
+		}
+	}
+	return sessionId;
+}
+
 export const seedFollowUpCard = mutation({
 	args: {
 		cardText: v.optional(v.string()),
@@ -131,30 +164,7 @@ export const seedFollowUpCard = mutation({
 		assertDevToolsEnabled();
 		const { profile } = await requireAuth(ctx);
 
-		const sessionId =
-			(
-				await ctx.db
-					.query("sessions")
-					.withIndex("by_profile_time", (q) =>
-						q.eq("emotionalProfileId", profile._id)
-					)
-					.order("desc")
-					.first()
-			)?._id ?? (await insertSeedSession(ctx, profile._id));
-
-		// Clear existing active cards so QA always shows exactly this one.
-		for (const status of ["pending", "ready", "shown"] as const) {
-			const existing = await ctx.db
-				.query("follow_up_cards")
-				.withIndex("by_profile_status", (q) =>
-					q.eq("emotionalProfileId", profile._id).eq("status", status)
-				)
-				.collect();
-			for (const c of existing) {
-				await deleteResponsesForCard(ctx, c._id);
-				await ctx.db.delete("follow_up_cards", c._id);
-			}
-		}
+		const sessionId = await clearForSeedCard(ctx, profile._id);
 
 		const defaultText =
 			args.tier === "acute"
@@ -617,4 +627,78 @@ export const seedMemoryItems = mutation({
 		return null;
 	},
 	returns: v.null(),
+});
+
+/**
+ * Seed a ready tool check-in (#1108), for QA and the E2E flow: two tools they
+ * told, the one it asks about ("your walk round the block") and one more its
+ * next step offers when that didn't help ("the box breathing"). Not embedded:
+ * the next step ranks them by weight.
+ */
+export const seedToolCheckIn = mutation({
+	args: {},
+	handler: async (ctx) => {
+		assertDevToolsEnabled();
+		const { profile } = await requireAuth(ctx);
+		const sessionId = await clearForSeedCard(ctx, profile._id);
+		const now = Date.now();
+		const base = {
+			createdAt: now,
+			emotionalProfileId: profile._id,
+			lastSeenAt: now,
+			latest: true,
+			origin: "stated" as const,
+			sightings: 1,
+			source: { kind: "user" as const },
+			status: "confirmed" as const,
+			type: "tool" as const,
+			usedAt: now,
+			version: 1,
+		};
+		const walk = await ctx.db.insert("memory_items", {
+			...base,
+			importance: 0.6,
+			quote: "Going round the block clears my head",
+			text: "A walk round the block helps them when work piles up.",
+			tool: {
+				howToTell: "your head feels clearer",
+				name: "your walk round the block",
+				steps: ["Put your shoes on", "Walk to the corner and back"],
+				whenToUse: "when work piles up",
+			},
+		});
+		await ctx.db.insert("memory_items", {
+			...base,
+			importance: 0.5,
+			quote: "Breathing in fours slows me down",
+			text: "Box breathing helps them slow down when they panic.",
+			tool: {
+				howToTell: "your breathing slows and your shoulders come down",
+				name: "the box breathing",
+				steps: [
+					"Breathe in for four",
+					"Hold for four",
+					"Breathe out for four",
+					"Hold for four, then go again",
+				],
+				whenToUse: "when your chest gets tight",
+			},
+		});
+		return await ctx.db.insert("follow_up_cards", {
+			anchorItemId: walk,
+			anchorKind: "tool",
+			anchorQuestion: "Did your walk round the block help?",
+			cardText:
+				"A couple of days ago you let something heavy out here. How's it sitting now?",
+			createdAt: now,
+			emotionalProfileId: profile._id,
+			escalationDerived: false,
+			readyAt: now,
+			sessionId,
+			status: "ready",
+			tier: "standard",
+			workflowId: `qa-seed-${now}` as WorkflowId,
+		});
+	},
+	returns: v.id("follow_up_cards"),
 });
