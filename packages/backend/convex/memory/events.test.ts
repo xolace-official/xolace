@@ -1015,17 +1015,23 @@ describe("a day-after event check-in", () => {
 	it("shares the day's bucket, and gives way to another event on its day", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
-		// A hundred of their rows due long after, planned before Friday's.
+		// Planned before Friday's: a hundred of their rows due long after, and
+		// a hundred more day-after ones due with it.
 		const interview = await eventItem();
 		await user.root.run(async (ctx) => {
 			for (let i = 0; i < 100; i++) {
-				await ctx.db.insert("event_check_ins", {
-					date: "2027-06-01",
-					dueAt: THURSDAY_9AM + 200 * DAY + i,
-					emotionalProfileId: user.profileId,
-					itemId: interview,
-					kind: "day_after",
-				});
+				for (const dueAt of [
+					THURSDAY_9AM + 200 * DAY + i,
+					THURSDAY_9AM + DAY,
+				]) {
+					await ctx.db.insert("event_check_ins", {
+						date: "2026-12-17",
+						dueAt,
+						emotionalProfileId: user.profileId,
+						itemId: interview,
+						kind: "day_after",
+					});
+				}
 			}
 		});
 		replyWith([

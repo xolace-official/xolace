@@ -1384,8 +1384,13 @@ export default defineSchema({
 		.index("by_dueAt", ["dueAt"])
 		.index("by_itemId", ["itemId"])
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
-		// Their rows already due: a day-of one a day-after one gives way to.
-		.index("by_emotionalProfileId_and_dueAt", ["emotionalProfileId", "dueAt"]),
+		// Their day-of rows (no `kind`) already due: what a day-after one gives
+		// way to.
+		.index("by_emotionalProfileId_and_kind_and_dueAt", [
+			"emotionalProfileId",
+			"kind",
+			"dueAt",
+		]),
 
 	// ===========================================================
 	// 8. EXERCISES

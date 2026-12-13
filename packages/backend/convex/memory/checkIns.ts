@@ -515,13 +515,16 @@ async function dayOfDue(
 	profileId: Id<"emotional_profiles">,
 	now: number
 ): Promise<boolean> {
-	const due = await ctx.db
+	const dayOf = await ctx.db
 		.query("event_check_ins")
-		.withIndex("by_emotionalProfileId_and_dueAt", (q) =>
-			q.eq("emotionalProfileId", profileId).lte("dueAt", now)
+		.withIndex("by_emotionalProfileId_and_kind_and_dueAt", (q) =>
+			q
+				.eq("emotionalProfileId", profileId)
+				.eq("kind", undefined)
+				.lte("dueAt", now)
 		)
-		.take(SWEEP_BATCH);
-	return due.some((r) => r.kind === undefined);
+		.first();
+	return dayOf !== null;
 }
 
 /**
