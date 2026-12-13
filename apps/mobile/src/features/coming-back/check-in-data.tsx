@@ -4,6 +4,7 @@ import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
 import type { Answer, Place } from "./copy";
 import { useCheckInData } from "./use-check-in";
 import type { MoveState } from "./use-event-move";
+import type { NextStep } from "./use-next-step";
 
 export type CheckIn = {
 	state: {
@@ -28,6 +29,13 @@ export type CheckIn = {
 		 * once an answer is picked: the pill fades with the question then.
 		 */
 		move: MoveState | null;
+		/**
+		 * What memory adds to a not-good answer's next step (#1108): their
+		 * tool first, then Talk it through and Let it out. Null: today's steps.
+		 */
+		nextStep: NextStep;
+		/** The server still deciding the next step: hold the step back. */
+		stepLoading: boolean;
 	};
 	actions: {
 		pick: (answer: CheckInAnswer) => void;
@@ -43,6 +51,12 @@ export type CheckIn = {
 		closeMove: () => void;
 		/** Moves the event to a `YYYY-MM-DD` day. */
 		move: (day: string) => void;
+		/** The next step's tool: its sheet (#1108). */
+		openTool: () => void;
+		/** Talk it through: a talk that starts knowing the check-in. */
+		talk: () => void;
+		/** Let it out, once answered: voice vent. */
+		letItOut: () => void;
 	};
 };
 

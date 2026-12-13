@@ -24,6 +24,7 @@ import { useEpisode } from "./episode-store";
 import { leaveCheckIn } from "./leave-check-in";
 import { useEventMove } from "./use-event-move";
 import { useLinkedCard } from "./use-linked-card";
+import { useNextStep } from "./use-next-step";
 
 export function useCheckInData(): CheckIn {
 	const params = useLocalSearchParams<CheckInParams>();
@@ -70,6 +71,7 @@ export function useCheckInData(): CheckIn {
 	const left = useRef(false);
 	const answered = useRef(false);
 
+	const next = useNextStep(card, chosen, () => leave(false));
 	const careful = card ? isCareful(card) : true;
 	const share = !careful && (shareChoice ?? contributeByDefault);
 	const props: Record<string, string | boolean> = card
@@ -166,7 +168,9 @@ export function useCheckInData(): CheckIn {
 			},
 			go,
 			leaving: () => leave(false),
+			letItOut: next.letItOut,
 			...moving.actions,
+			openTool: next.openTool,
 			pick: (a: CheckInAnswer) => {
 				answer(a.response, a);
 			},
@@ -178,6 +182,7 @@ export function useCheckInData(): CheckIn {
 			},
 			setNote,
 			setShare: setShareChoice,
+			talk: next.talk,
 			vent: () => {
 				if (!answer("vent")) {
 					return;
@@ -193,6 +198,7 @@ export function useCheckInData(): CheckIn {
 			chosen,
 			loading: linked.loading || anchorLoading,
 			move: moving.move,
+			nextStep: next.nextStep,
 			nod: nodOf(streak),
 			note,
 			picked,
@@ -200,6 +206,7 @@ export function useCheckInData(): CheckIn {
 			reduced,
 			saving,
 			share,
+			stepLoading: next.loading,
 		},
 	};
 }

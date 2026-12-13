@@ -171,6 +171,52 @@ export const CHECK_IN = {
 	},
 } as const;
 
+/**
+ * The check-in's next step built from their own memory (#1108): the tool
+ * that has helped them, Talk it through, Let it out, then today's places.
+ */
+export const NEXT_STEP = {
+	heavierMessage:
+		"Whenever you’re ready, here’s what’s helped you before. Someone to talk to is here too.",
+	others: "Or somewhere to be for a while",
+	stillMessage:
+		"Nothing to do here. If you want something beside you, here’s what’s helped you before.",
+	talk: {
+		icon: { android: "graphic_eq", ios: "waveform" },
+		sub: "Pick up from here, out loud",
+		title: "Talk it through",
+	},
+	tool: {
+		again: "There’s still time to try it",
+		icon: { android: "spa", ios: "leaf" },
+		unnamed: "Something that’s helped you",
+	},
+	vent: {
+		icon: { android: "mic", ios: "mic" },
+		sub: "Say it out loud. Nothing is kept.",
+		title: "Let it out",
+	},
+} as const satisfies {
+	heavierMessage: string;
+	others: string;
+	stillMessage: string;
+	talk: { icon: IconName; sub: string; title: string };
+	tool: { again: string; icon: IconName; unnamed: string };
+	vent: { icon: IconName; sub: string; title: string };
+};
+
+/** The tool's sheet, opened from the check-in's next step (#1108). */
+export const TOOL_SHEET = {
+	failed: "Couldn’t save that. You can still do it.",
+	howToTell: "How you’ll know it’s working",
+	notNow: "Not now",
+	quote: "In your words",
+	start: "I’ll do it",
+	started: "Go gently. I’ll ask how it went.",
+	steps: "What you did",
+	whenToUse: "When it helps",
+} as const;
+
 export type Place = "crisis_resources" | "music" | "support_audio" | "library";
 
 export const PLACES: Record<

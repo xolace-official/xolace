@@ -13,6 +13,7 @@ import {
 import type { Answer, CheckInTier } from "@/features/coming-back/copy";
 import { fixtureCard } from "@/features/coming-back/dev/fixtures";
 import { moveOf } from "@/features/coming-back/event-move-model";
+import type { NextStep } from "@/features/coming-back/use-next-step";
 
 const noop = () => undefined;
 const NOD = "12 days of showing up. It counts.";
@@ -25,6 +26,7 @@ export function FixtureCheckIn({
 	picked: initial = null,
 	anchor,
 	moving = false,
+	nextStep = null,
 }: {
 	tier?: CheckInTier;
 	escalation?: boolean;
@@ -33,6 +35,8 @@ export function FixtureCheckIn({
 	anchor?: WaitingCard["anchor"];
 	/** It got moved's day picker open (#1111). */
 	moving?: boolean;
+	/** What memory adds to a not-good answer's next step (#1108). */
+	nextStep?: NextStep;
 }) {
 	const card = {
 		...fixtureCard(tier, anchor),
@@ -63,8 +67,10 @@ export function FixtureCheckIn({
 							done: noop,
 							go: noop,
 							leaving: noop,
+							letItOut: noop,
 							move: () => setOpen(false),
 							openMove: () => setOpen(true),
+							openTool: noop,
 							pick: (a) => {
 								setPicked((p) => p ?? a.response);
 								setChosen((c) => c ?? a);
@@ -72,6 +78,7 @@ export function FixtureCheckIn({
 							resources: noop,
 							setNote,
 							setShare,
+							talk: noop,
 							vent: noop,
 						},
 						state: {
@@ -81,6 +88,7 @@ export function FixtureCheckIn({
 							chosen,
 							loading: false,
 							move: offer ? { ...offer, open, saving: false } : null,
+							nextStep,
 							nod: NOD,
 							note,
 							picked,
@@ -88,6 +96,7 @@ export function FixtureCheckIn({
 							reduced: false,
 							saving: false,
 							share: careful ? false : share,
+							stepLoading: false,
 						},
 					}}
 				>
