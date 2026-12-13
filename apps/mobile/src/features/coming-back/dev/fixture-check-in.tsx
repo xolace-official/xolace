@@ -10,7 +10,10 @@ import {
 	questionOf,
 } from "@/features/coming-back/coming-back-model";
 import type { Answer, CheckInTier } from "@/features/coming-back/copy";
-import { fixtureCard } from "@/features/coming-back/dev/fixtures";
+import {
+	FIXTURE_TOOL_ANCHOR,
+	fixtureCard,
+} from "@/features/coming-back/dev/fixtures";
 
 const noop = () => undefined;
 const NOD = "12 days of showing up. It counts.";
@@ -21,12 +24,18 @@ export function FixtureCheckIn({
 	tier = "standard",
 	escalation = false,
 	picked: initial = null,
+	tool = false,
 }: {
 	tier?: CheckInTier;
 	escalation?: boolean;
 	picked?: Answer | null;
+	/** Asks about a tool they said helped (#1104), not the mirror. */
+	tool?: boolean;
 }) {
-	const card = { ...fixtureCard(tier), escalationDerived: escalation };
+	const card = {
+		...fixtureCard(tier, tool ? FIXTURE_TOOL_ANCHOR : undefined),
+		escalationDerived: escalation,
+	};
 	const answers = answersOf(card);
 	const [picked, setPicked] = useState<Answer | null>(initial);
 	const [chosen, setChosen] = useState<CheckInAnswer | null>(

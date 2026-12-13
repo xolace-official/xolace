@@ -12,8 +12,29 @@ export const FIXTURE_NAME = "Ama";
 const TUESDAY = new Date(2026, 10, 17, 21).getTime();
 const FIXTURE_STREAK = 12;
 
-export const fixtureCard = (tier: CheckInTier = "standard"): WaitingCard => ({
+/** A check-in asking about a tool they said helped (#1104), as the server sends it. */
+export const FIXTURE_TOOL_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
+	answers: [
+		{ answer: "helped", label: "It helped", response: "lighter" },
+		{ answer: "a_little", label: "A little", response: "lighter" },
+		{ answer: "not_this_time", label: "Not this time", response: "still_here" },
+		{
+			answer: "didnt_get_to_it",
+			label: "Didn’t get to it",
+			response: "still_here",
+		},
+	],
+	kind: "tool",
+	question:
+		"On Tuesday a walk round the block helped. Did it help this time, and how is it sitting now?",
+};
+
+export const fixtureCard = (
+	tier: CheckInTier = "standard",
+	anchor?: WaitingCard["anchor"]
+): WaitingCard => ({
 	_id: "fixture_card" as Id<"follow_up_cards">,
+	...(anchor ? { anchor } : {}),
 	cardText:
 		tier === "acute"
 			? "Tuesday night was a lot. How are you doing today?"

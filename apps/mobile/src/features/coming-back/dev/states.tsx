@@ -164,6 +164,14 @@ export const devStates: readonly DevState[] = [
 		...checkIn("20 · I worked through it", { picked: "processed" }),
 	},
 	{
+		id: "tool-check-in",
+		...checkIn("Check-in about a tool they said helped", { tool: true }),
+	},
+	{
+		id: "tool-helped",
+		...checkIn("Tool check-in: It helped", { picked: "lighter", tool: true }),
+	},
+	{
 		id: "check-in-escalation",
 		...checkIn("Check-in from an escalation (resources link)", {
 			escalation: true,
