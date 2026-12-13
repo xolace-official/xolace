@@ -32,13 +32,20 @@ export function useCheckInData(): CheckIn {
 		api.followUps.waiting.getAnchor,
 		fromParams ? { cardId: fromParams._id } : "skip"
 	);
-	const own = fromParams && { ...fromParams, anchor: anchor ?? undefined };
+	// Held back until its anchor settles, so the answers offered can't change
+	// under a first tap (null: the card's mirror answers).
+	const anchorLoading = Boolean(fromParams) && anchor === undefined;
+	const own =
+		fromParams && !anchorLoading
+			? { ...fromParams, anchor: anchor ?? undefined }
+			: null;
 	// A link naming only its card (the widget's Check in) loads it by id.
-	const linkedId = own ? undefined : params.cardId;
+	const linkedId = fromParams ? undefined : params.cardId;
 	const linked = useLinkedCard(linkedId, params.from);
 	const episodeCard = useEpisode((s) => s.items.card);
-	const card = own ?? (linkedId ? linked.card : episodeCard);
-	const episode = own || linkedId ? null : useEpisode.getState;
+	const notOwn = linkedId ? linked.card : episodeCard;
+	const card = fromParams ? own : notOwn;
+	const episode = fromParams || linkedId ? null : useEpisode.getState;
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();
 	const resolveCard = useMutation(api.followUps.resolveCard);
@@ -176,7 +183,7 @@ export function useCheckInData(): CheckIn {
 			card,
 			careful,
 			chosen,
-			loading: linked.loading,
+			loading: linked.loading || anchorLoading,
 			nod: nodOf(streak),
 			note,
 			picked,
