@@ -4,11 +4,14 @@
  * marks the event as asked about with that answer. The gate's coming-up
  * block then tells the mirror, Talk and Telegram how it went, so they build
  * on it and don't ask again (`memory/gate.ts`, `comingUp`). An answer to the
- * before version marks nothing: they still ask once it has passed.
+ * before version marks nothing: they still ask once it has passed. Nor does
+ * an after-answer given while the event's day is not yet over where they
+ * are (a stale or wrong client): it can't say how it went.
  */
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { saysHowItWent } from "../followUps/anchors";
+import { anchorVersion } from "../followUps/eventVersion";
 import { anchoredEvent, memoryAccess } from "./gate";
 
 /**
@@ -31,6 +34,10 @@ export const markAsked = internalMutation({
 		) {
 			return null;
 		}
+		const at = card.resolvedAt ?? Date.now();
+		if ((await anchorVersion(ctx, card, at)) !== "after") {
+			return null;
+		}
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
 		const event = await anchoredEvent(ctx, access, card.anchorItemId);
 		if (!event) {
@@ -39,7 +46,7 @@ export const markAsked = internalMutation({
 		await ctx.db.patch("memory_items", event._id, {
 			askedAfter: {
 				answer: card.anchorAnswer,
-				at: card.resolvedAt ?? Date.now(),
+				at,
 				cardId,
 				date: card.anchorDate,
 			},

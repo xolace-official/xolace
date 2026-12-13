@@ -497,6 +497,17 @@ describe("the asked mark (#1107)", () => {
 		}
 	});
 
+	it("an after-answer sent while the day is not over marks nothing: it can't say how it went", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		await answerAt(THURSDAY_EVENING, card._id, "lighter", "went_well");
+
+		expect(await fresh(card)).toMatchObject({
+			anchorAnswer: "went_well",
+			status: "resolved",
+		});
+		expect((await eventItem()).askedAfter).toBeUndefined();
+	});
+
 	it("takes a before-answer sent once the day is over, from a check-in opened on it", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
 		await answerAt(FRIDAY_LONDON, card._id, "heavier", "dreading_it");
