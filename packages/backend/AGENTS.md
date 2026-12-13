@@ -123,9 +123,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   mock the model reply.
 - Follow-up anchors (`followUps/anchors.ts`, #1103): the server says what a check-in
   asks and which answers it offers. `anchorOf(card)` gives the anchor's kind
-  (`mirror`, or `tool`), its question and its answers, each with the `response` it
-  reads as; a mirror's acute cards get today's two, every other card today's four,
-  under the labels the app has always shown. `getWaitingCard` carries it as `anchor`, and
+  (`mirror`, `tool` or `told_item`), its question and its answers, each with the
+  `response` it reads as; a mirror's acute cards get today's two, every other card
+  today's four, under the labels the app has always shown. A told item's are Better,
+  About the same and Harder (lighter, still with it, heavier). Each kind's answers
+  and which tool its answer credits sit in one table, `ANCHOR_RULES`; a new kind adds
+  a row there and a rung to the rewrite's `ANCHOR_RUNGS`. `getWaitingCard` carries it as `anchor`, and
   `followUps/waiting.getAnchor` reads it by id for a check-in opened with its card in
   hand (You's Follow-ups). `resolveCard` takes an optional `anchorAnswer`: when the
   card offers it, it is stored on the card beside the `userResponse` it reads as (that
@@ -136,14 +139,17 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   (or the card starts after that, in `createAndStart`), `queueRewrite` rewrites it
   once, only while it is `pending`, has no `outreach` row (any nudge, even a
   deferred one) and no `anchorKind`, and is not acute; `anchorOnItem` checks it all again
-  after the model call. The anchor is a tool the user said helped in that session
-  (`toolToldIn` in the gate: kept from it or last used in it, told, in reach). The
-  writer reads that, the mirror and the `followUp` reader's memory profile
+  after the model call. The anchor is the first rung of `ANCHOR_RUNGS` that finds
+  one: a tool the user said helped in that session (`toolToldIn` in the gate: kept
+  from it or last used in it, told, in reach), else the person or fact kept from it
+  that weighs most (`toldItemIn`, #1106: told, in reach; never a preference, and an
+  item only sighted again in this session keeps the session that first kept it, so
+  it is not this one's). The writer reads that, the mirror and the `followUp` reader's memory profile
   (`TOLD_ONLY`, the first card writer's too): only lines whose items are all told
   and none a tool or an anticipated moment, no signature insight, never the
   semantic profile (it cites no item); what they set right still shows. It writes
   `anchorQuestion` beside
-  `cardText`, which never changes; no tool, memory off or a writer failure keeps
+  `cardText`, which never changes; no anchor, memory off or a writer failure keeps
   the mirror. The call records as `follow_up_anchor` in the cost ledger.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. A follow-up
@@ -152,8 +158,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   the tool's weight. A tool-anchored card credits its `anchorItemId` (its newest
   version, `anchoredTool`): It helped as lighter, A little half that, Not this time
   as still with it, Didn't get to it nothing, and an old build's
-  `processed` as lighter. Any other card credits the tool last used (`usedAt`)
-  since the session it asks about. Never an acute card or a crisis session. Tool lane entries are unscaled; `recall(..., { tools: true })` ranks tools
+  `processed` as lighter. Any other card, a told item's included (#1106), credits
+  the tool last used (`usedAt`) since the session it asks about, by the response
+  its answer reads as; a told item itself is never credited. Never an acute card or a crisis session. Tool lane entries are unscaled; `recall(..., { tools: true })` ranks tools
   by fit times their live weight.
 - Corrections (`memory/corrections.ts`, #1082): a vent is read beside its classifier with
   one `memory_corrections` call, only when the user has correctable items, and for a free
