@@ -231,6 +231,19 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   the tool last used (`usedAt`) since the session it asks about, by the response
   its answer reads as; a told item itself is never credited. Never an acute card or a crisis session. Tool lane entries are unscaled; `recall(..., { tools: true })` ranks tools
   by fit times their live weight.
+- Check-in next step (`followUps/nextStep.ts`, #1108): after a not-good answer
+  (still with it or heavier) `get` offers one of their own told tools, never an
+  inferred or declined one, and never for an acute card, a crisis session or memory
+  off. A tool card's Not this time offers the next tool, Didn't get to it the same
+  one again (`askedAbout`). The pick is the card's `fittingTools` (ranked by fit times
+  weight; `fit` embeds the anchor question and mirror once, queued by `markShown`),
+  else weight order. `startTool` (I'll do it) sets the tool's `usedAt` and the card's
+  `toolStarted`; the next answer on another card within `STARTED_TOOL_WINDOW_MS`
+  (7 days) credits it once (`creditedAt`). Talk's `start` takes an optional
+  `checkIn` card: `checkInForTalk` adds its question and the answer label to the
+  preload, only while the card is theirs, answered, not acute, and its anchor still
+  held. Extraction gives each tool a short `tool.name` said to them; tools kept
+  before #1108 have none.
 - Corrections (`memory/corrections.ts`, #1082): a vent is read beside its classifier with
   one `memory_corrections` call, only when the user has correctable items, and for a free
   user only when the words sound like a correction (`CORRECTION_CUES`; tier read by
