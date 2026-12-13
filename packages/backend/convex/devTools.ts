@@ -88,6 +88,7 @@ export const rebuildReflectionRank = mutation({
 });
 
 const SEED_SESSION_AGE_MS = 2 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * A completed session two days old, for a caller who has none (a fresh
@@ -688,6 +689,89 @@ export const seedToolCheckIn = mutation({
 			anchorItemId: walk,
 			anchorKind: "tool",
 			anchorQuestion: "Did your walk round the block help?",
+			cardText:
+				"A couple of days ago you let something heavy out here. How's it sitting now?",
+			createdAt: now,
+			emotionalProfileId: profile._id,
+			escalationDerived: false,
+			readyAt: now,
+			sessionId,
+			status: "ready",
+			tier: "standard",
+			workflowId: `qa-seed-${now}` as WorkflowId,
+		});
+	},
+	returns: v.id("follow_up_cards"),
+});
+
+/**
+ * Seed a `ready` check-in about a told job interview whose day is over,
+ * so it asks the after version ("How did your job interview go?"), plus two
+ * told, named tools for What helped? to offer after It went well (#1109).
+ * The tools are not embedded: What helped? ranks them by weight, the walk
+ * first.
+ */
+export const seedEventCheckIn = mutation({
+	args: {},
+	handler: async (ctx) => {
+		assertDevToolsEnabled();
+		const { profile } = await requireAuth(ctx);
+		const sessionId = await clearForSeedCard(ctx, profile._id);
+		const now = Date.now();
+		// Two days back in UTC: over in every time zone, so it asks the after.
+		const day = new Date(now - 2 * DAY_MS).toISOString().slice(0, 10);
+		const base = {
+			createdAt: now,
+			emotionalProfileId: profile._id,
+			lastSeenAt: now,
+			latest: true,
+			origin: "stated" as const,
+			sightings: 1,
+			source: { kind: "user" as const },
+			status: "confirmed" as const,
+			version: 1,
+		};
+		const interview = await ctx.db.insert("memory_items", {
+			...base,
+			event: { date: day, name: "your job interview" },
+			expiresAt: now + 2 * DAY_MS,
+			importance: 0.8,
+			quote: "My job interview is tomorrow",
+			text: "They had a job interview.",
+			type: "upcoming_event",
+		});
+		await ctx.db.insert("memory_items", {
+			...base,
+			importance: 0.6,
+			quote: "Going round the block clears my head",
+			text: "A walk round the block helps them when work piles up.",
+			tool: {
+				howToTell: "your head feels clearer",
+				name: "your walk round the block",
+				steps: ["Put your shoes on", "Walk to the corner and back"],
+				whenToUse: "when work piles up",
+			},
+			type: "tool",
+		});
+		await ctx.db.insert("memory_items", {
+			...base,
+			importance: 0.5,
+			quote: "Breathing in fours slows me down",
+			text: "Box breathing helps them slow down when they panic.",
+			tool: {
+				howToTell: "your breathing slows and your shoulders come down",
+				name: "the box breathing",
+				steps: ["Breathe in for four", "Hold for four", "Breathe out for four"],
+				whenToUse: "when your chest gets tight",
+			},
+			type: "tool",
+		});
+		return await ctx.db.insert("follow_up_cards", {
+			anchorDate: day,
+			anchorItemId: interview,
+			anchorKind: "event",
+			anchorQuestion: "How are you feeling about your job interview?",
+			anchorQuestionAfter: "How did your job interview go?",
 			cardText:
 				"A couple of days ago you let something heavy out here. How's it sitting now?",
 			createdAt: now,
