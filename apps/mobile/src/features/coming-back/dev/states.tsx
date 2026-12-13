@@ -168,10 +168,10 @@ export const devStates: readonly DevState[] = [
 	{ id: "tool-helped", ...ANCHORED.toolHelped },
 	{ id: "told-check-in", ...ANCHORED.told },
 	{ id: "told-harder", ...ANCHORED.toldHarder },
-	{ id: "event-before-check-in", ...ANCHORED.eventBefore },
-	{ id: "event-before-dreading", ...ANCHORED.eventBeforeDreading },
-	{ id: "event-after-check-in", ...ANCHORED.eventAfter },
-	{ id: "event-after-went-well", ...ANCHORED.eventAfterWentWell },
+	{ id: "event-follow-up-before", ...ANCHORED.eventBefore },
+	{ id: "event-follow-up-dreading", ...ANCHORED.eventBeforeDreading },
+	{ id: "event-follow-up-after", ...ANCHORED.eventAfter },
+	{ id: "event-follow-up-went-well", ...ANCHORED.eventAfterWentWell },
 	{
 		id: "check-in-escalation",
 		...checkIn("Check-in from an escalation (resources link)", {

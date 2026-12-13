@@ -44,7 +44,7 @@ export const FIXTURE_TOLD_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 	question: "How are things feeling with Jade since?",
 };
 
-/** A check-in ahead of an upcoming event they told Xolace about (#1107). */
+/** A follow-up anchored on an upcoming event they told Xolace about, asked ahead of it (#1107). */
 export const FIXTURE_EVENT_BEFORE_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 	answers: [
 		{ answer: "steady_enough", label: "Steady enough", response: "lighter" },
@@ -56,7 +56,7 @@ export const FIXTURE_EVENT_BEFORE_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 		"Thursday's interview is getting close. How are you feeling about it?",
 };
 
-/** The same check-in once the event's day is over where they are (#1107). */
+/** The same follow-up once the event's day is over where they are (#1107). */
 export const FIXTURE_EVENT_AFTER_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 	answers: [
 		{ answer: "went_well", label: "It went well", response: "lighter" },

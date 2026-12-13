@@ -23,17 +23,17 @@ const anchored = (
  * literal in `states.tsx`, where the dev registry reads them.
  */
 export const ANCHORED = {
-	eventAfter: anchored("Check-in after an event they told Xolace about", {
+	eventAfter: anchored("Follow-up about a told event, after it", {
 		anchor: FIXTURE_EVENT_AFTER_ANCHOR,
 	}),
-	eventAfterWentWell: anchored("After-event check-in: It went well", {
+	eventAfterWentWell: anchored("Event follow-up, after it: It went well", {
 		anchor: FIXTURE_EVENT_AFTER_ANCHOR,
 		picked: "lighter",
 	}),
-	eventBefore: anchored("Check-in before an event they told Xolace about", {
+	eventBefore: anchored("Follow-up about a told event, before it", {
 		anchor: FIXTURE_EVENT_BEFORE_ANCHOR,
 	}),
-	eventBeforeDreading: anchored("Before-event check-in: Dreading it", {
+	eventBeforeDreading: anchored("Event follow-up, before it: Dreading it", {
 		anchor: FIXTURE_EVENT_BEFORE_ANCHOR,
 		picked: "heavier",
 	}),
