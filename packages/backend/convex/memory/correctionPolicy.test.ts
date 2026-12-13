@@ -18,6 +18,15 @@ describe("soundsLikeCorrection", () => {
 		"Small correction, I have two kids.",
 		"I don’t work at the bakery anymore.",
 		"I no longer play football.",
+		// Said as news, not as a denial: no "not" or "actually" in them.
+		"Turns out the interview is on Friday.",
+		"It turned out Sam was just filling in.",
+		"I've changed my mind about nursing.",
+		"We're going with the flat on Elm Street instead.",
+		"My real boss is Dana, she started this week.",
+		"My actual birthday is in June.",
+		"The Leeds job fell through.",
+		"My mistake, my cousin is called Tara.",
 	])("hears a correction in: %s", (words) => {
 		expect(soundsLikeCorrection(words)).toBe(true);
 	});
@@ -30,6 +39,9 @@ describe("soundsLikeCorrection", () => {
 		"Nothing much happened.",
 		"I know it's late but I needed to write.",
 		"Another Sunday, another weight.",
+		"I changed my shoes and went back out.",
+		"The real problem is that I'm exhausted.",
+		"It turned cold and the bus fell behind.",
 	])("hears none in: %s", (words) => {
 		expect(soundsLikeCorrection(words)).toBe(false);
 	});

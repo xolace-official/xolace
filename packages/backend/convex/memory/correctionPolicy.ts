@@ -116,6 +116,14 @@ export const CORRECTION_CUES: readonly RegExp[] = [
 	/\bcorrection\b/,
 	/\bno longer\b/,
 	/\banymore\b/,
+	// Set right as news rather than a denial (#1082 follow-up): "turns out
+	// it's Friday", "changed my mind", "the other one instead".
+	/\bturn(?:s|ed)? out\b/,
+	/\bchanged? my mind\b/,
+	/\binstead\b/,
+	/\bmy (?:actual|real)\b/,
+	/\bfell through\b/,
+	/\bmy mistake\b/,
 ];
 
 /** Whether these words read like a correction: one of `CORRECTION_CUES`. */
