@@ -49,6 +49,8 @@ export const SESSION_ID_EXEMPT = {
 		"Profile-scoped structural signal — anonymized in place on account deletion (owner link + text stripped), not cascaded with its session.",
 	gift_offers:
 		"A gift offer shown in the app (#1035), no text: `sessionId` only counts it against the one-offer-per-session budget it shares with the Plus offer. Drained per profile by account deletion and data wipe (gifts/erasure.ts); an id left dangling by retention matches no session and changes nothing.",
+	memory_do_not_record:
+		"What they asked Xolace never to keep again (#1080): it must outlive the session the words were said in, or they would be learned back. `sessionId` only says where a short quote's sentence is cut and may dangle, matching no session. Drained per profile by the data wipe and account deletion (memory/items.ts).",
 	notification_log:
 		"Push's compatibility record (ADR 0001); reaches a session only through its optional `outreachId`. Kept per profile like it was before the outreach layer.",
 	outreach:
