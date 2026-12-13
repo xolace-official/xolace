@@ -340,7 +340,7 @@ const HEALTH =
 	/\b(?:diagnos|disorder|adhd|autis|asperger|bipolar|schizo|psychos|psychot|ptsd|ocd|depression|anorexi|bulimi|insomnia|dementia|alzheimer|parkinson|epilep|cancer|tumou?r|diabet|hiv|pregnan|miscarr|infertil|endometriosis|pcos|syndrome|chronic|migraine|asthma|arthritis|lupus|autoimmune|addict|alcoholi|rehab|overdos|self[- ]harm|suicid|therap|psychiatr|counsell?|medicat|medicine|meds\b|pills?\b|prescri|dosage|dose\b|\d+\s?mg\b|antidepress|ssri|snri|sertraline|fluoxetine|prozac|zoloft|citalopram|escitalopram|lexapro|venlafaxine|mirtazapine|lithium|quetiapine|olanzapine|diazepam|valium|xanax|alprazolam|lorazepam|propranolol|methylphenidate|ritalin|adderall)/i;
 
 /** Whether a sentence says something specific about their health. */
-const isHealthSpecific = (text: string) => HEALTH.test(text);
+export const isHealthSpecific = (text: string) => HEALTH.test(text);
 
 // --- Dates that hurt (#1087) ---
 

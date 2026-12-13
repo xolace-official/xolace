@@ -74,9 +74,12 @@ export type MemoryItemTool = Infer<typeof memoryItemToolValidator>;
  * When an upcoming event is (#1084): its day, "YYYY-MM-DD", on their
  * calendar, worked out from the day they told it; and `yearly` when they said
  * it comes round every year (an anniversary), so it recurs and never expires.
+ * `name`: what it is in a few words, said to them ("your job interview"),
+ * for its event check-ins; items kept before it have none.
  */
 export const memoryItemEventValidator = v.object({
 	date: v.string(),
+	name: v.optional(v.string()),
 	recurs: v.optional(v.literal("yearly")),
 });
 export type MemoryItemEvent = Infer<typeof memoryItemEventValidator>;

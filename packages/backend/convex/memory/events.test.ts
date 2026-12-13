@@ -33,7 +33,9 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-vi.mock("../revenuecat", () => revenuecatMock(false));
+/** Whether they have Xolace Plus: the event check-ins name events only then. */
+const plus = vi.hoisted(() => ({ on: false }));
+vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 vi.mock("../streamSetup", async (orig) => ({
 	...(await orig<typeof import("../streamSetup")>()),
 	addToXolaceChannel: noopJob(),
@@ -115,6 +117,12 @@ const INTERVIEW = {
 	type: "upcoming_event",
 };
 
+/** The interview, with the name extraction gives it for the pushes. */
+const NAMED_INTERVIEW = {
+	...INTERVIEW,
+	event: { date: "2026-12-17", name: "your job interview" },
+};
+
 let user: SeededUser;
 
 beforeEach(async () => {
@@ -122,6 +130,7 @@ beforeEach(async () => {
 	vi.setSystemTime(MONDAY);
 	store.clear();
 	pushes.length = 0;
+	plus.on = false;
 	model.calls = [];
 	model.reply = '{"items":[]}';
 	user = await asNewUser();
@@ -516,6 +525,16 @@ describe("an event check-in (#1084)", () => {
 		]);
 	});
 
+	it("names the event, for someone with Plus", async () => {
+		plus.on = true;
+		replyWith([NAMED_INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		expect(pushes[0]?.notification.body).toBe(
+			"Today's your job interview. I'm thinking of you, and I'm here if you want to talk."
+		);
+	});
+
 	it("goes to someone away for a month, as a gentle return would not", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
@@ -720,8 +739,9 @@ describe("an event check-in (#1084)", () => {
 });
 
 describe("a day-after event check-in", () => {
-	it("goes the morning after the event, asking how it went", async () => {
-		replyWith([INTERVIEW]);
+	it("goes the morning after the event, asking how it went by name with Plus", async () => {
+		plus.on = true;
+		replyWith([NAMED_INTERVIEW]);
 		await told(VENT);
 		await sweepAt(THURSDAY_9AM);
 		await sweepAt(THURSDAY_9AM + DAY - HOUR);
@@ -729,9 +749,65 @@ describe("a day-after event check-in", () => {
 
 		await sweepAt(THURSDAY_9AM + DAY);
 		expect(pushes).toHaveLength(2);
-		// Lock-screen safe: it never names the event.
-		expect(pushes[1]?.notification.body).toBe(HOW_DID_IT_GO);
+		expect(pushes[1]?.notification.body).toBe(
+			"How did your job interview go yesterday? I'm here if you want to talk."
+		);
 		expect(await candidates()).toEqual([]);
+	});
+
+	it("never names a loss, a breakup or their health, on either morning", async () => {
+		plus.on = true;
+		for (const [name, text] of [
+			["your divorce hearing", "They have their divorce hearing on Thursday."],
+			["your appointment", "They see a psychiatrist on Thursday."],
+		]) {
+			replyWith([
+				{ ...NAMED_INTERVIEW, event: { ...NAMED_INTERVIEW.event, name }, text },
+			]);
+			await told(VENT);
+		}
+		await sweepAt(THURSDAY_9AM);
+		await sweepAt(THURSDAY_9AM + DAY);
+		const bodies = (await checkIns()).map((o) => o.content.body);
+		expect(bodies).toHaveLength(4);
+		expect(new Set(bodies)).toEqual(
+			new Set([
+				"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+				HOW_DID_IT_GO,
+			])
+		);
+	});
+
+	it("keeps the name off Telegram, whose history outlives the lock screen", async () => {
+		plus.on = true;
+		replyWith([NAMED_INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect((await checkIns()).map((o) => o.variants?.telegram?.body)).toEqual([
+			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+			HOW_DID_IT_GO,
+		]);
+	});
+
+	it("names nothing for someone without Plus, on either morning", async () => {
+		replyWith([NAMED_INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes.map((p) => p.notification.body)).toEqual([
+			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+			HOW_DID_IT_GO,
+		]);
+	});
+
+	it("asks without a name for an event kept before names", async () => {
+		plus.on = true;
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes[1]?.notification.body).toBe(HOW_DID_IT_GO);
 	});
 
 	it("is not sent once they talked to Xolace since the event's day began", async () => {

@@ -6,6 +6,7 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../_generated/server";
+import { hasPremium } from "../lib/premium";
 import {
 	calendarDay,
 	checkInDate,
@@ -16,6 +17,7 @@ import {
 	plusDays,
 } from "./eventPolicy";
 import { memoryAccess, reachableItem, timezoneOf } from "./gate";
+import { isHealthSpecific, isSensitiveDate } from "./itemPolicy";
 import type { MemoryItemEvent, MemoryItemMoment } from "./itemValidators";
 import {
 	awaitsSightings,
@@ -76,20 +78,61 @@ const NEAR_READ = 100;
 const SWEEP_BATCH = 100;
 
 /**
- * What an event check-in says: lock-screen safe, so never what the event
- * was. The mirror and Talk know, and may ask how it went (memory/gate.ts).
+ * What an event check-in says when the event has no name (kept before
+ * names): its day, never what it was. The mirror and Talk know, and may ask
+ * how it went (memory/gate.ts).
  */
 export const CHECK_IN_CONTENT = {
 	body: "Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
 } as const;
 
 /**
- * What the day-after event check-in says: as lock-screen safe, never what
- * the event was. Whoever opens a vent or Talk hears the question there.
+ * What the day-after event check-in says when the event has no name (kept
+ * before names): it asks without saying what the event was.
  */
 export const DAY_AFTER_CONTENT = {
 	body: "Yesterday was the day you mentioned. How did it go? I'm here if you want to talk.",
 } as const;
+
+/**
+ * An event an event check-in may name: its sentence and name, and whether
+ * they have Xolace Plus, the only tier whose pushes name events.
+ */
+type NamedEvent = { event: MemoryItemEvent; plus: boolean; text: string };
+
+/**
+ * The name an event check-in may say: never one about a loss, a breakup or
+ * their health (the rules extraction keeps them by), in its name or its
+ * sentence. None for an item kept before names.
+ */
+function sayableName({ event, plus, text }: NamedEvent): string | undefined {
+	const name = event.name;
+	if (!(plus && name)) {
+		return;
+	}
+	const touches = [name, text].some(
+		(w) => isSensitiveDate(w) || isHealthSpecific(w)
+	);
+	return touches ? undefined : name;
+}
+
+/** An event check-in's words on its day: the event by name, when it may. */
+export function dayOfContent(item: NamedEvent): { body: string } {
+	const name = sayableName(item);
+	return name
+		? {
+				body: `Today's ${name}. I'm thinking of you, and I'm here if you want to talk.`,
+			}
+		: CHECK_IN_CONTENT;
+}
+
+/** The day-after event check-in's words: the event by name, when it may. */
+export function dayAfterContent(item: NamedEvent): { body: string } {
+	const name = sayableName(item);
+	return name
+		? { body: `How did ${name} go yesterday? I'm here if you want to talk.` }
+		: DAY_AFTER_CONTENT;
+}
 
 /**
  * Whether an event gets the day-after event check-in too: a one-off upcoming
@@ -354,12 +397,20 @@ export const sweep = internalMutation({
 						0
 					) - 1;
 				await ctx.runMutation(internal.outreach.enqueue.enqueue, {
-					content: CHECK_IN_CONTENT,
+					content: item.event
+						? dayOfContent({
+								event: item.event,
+								plus: await plusOf(ctx, row.emotionalProfileId),
+								text: item.text,
+							})
+						: CHECK_IN_CONTENT,
 					dedupeKey: `event_check_in:${item.chainId ?? item._id}:${row.date}`,
 					emotionalProfileId: row.emotionalProfileId,
 					intent: "event_check_in",
 					moment: { itemId: item._id, kind: "memory_item", until },
 					provenance: { triggerReason: "event_check_in" },
+					// Telegram's history outlives the lock screen: never the name.
+					variants: { telegram: CHECK_IN_CONTENT },
 				});
 			}
 			// A version no longer newest plans no next: it would come due every
@@ -390,6 +441,15 @@ export const sweep = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/** Whether they have Xolace Plus, whose event check-ins name the event. */
+async function plusOf(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const profile = await ctx.db.get("emotional_profiles", profileId);
+	return profile !== null && (await hasPremium(ctx, profile));
+}
 
 /** Sessions read to tell whether they came back: far more than a day holds. */
 const CAME_BACK_READ = 50;
@@ -442,7 +502,11 @@ async function sweepDayAfter(
 		return;
 	}
 	await ctx.runMutation(internal.outreach.enqueue.enqueue, {
-		content: DAY_AFTER_CONTENT,
+		content: dayAfterContent({
+			event: item.event,
+			plus: await plusOf(ctx, row.emotionalProfileId),
+			text: item.text,
+		}),
 		dedupeKey: `event_check_in:day_after:${item.chainId ?? item._id}:${row.date}`,
 		emotionalProfileId: row.emotionalProfileId,
 		intent: "event_check_in",
@@ -454,6 +518,8 @@ async function sweepDayAfter(
 			until: checkInDueAt(plusDays(row.date, 2), timezone, 0) - 1,
 		},
 		provenance: { triggerReason: "event_check_in" },
+		// Telegram's history outlives the lock screen: never the name.
+		variants: { telegram: DAY_AFTER_CONTENT },
 	});
 }
 

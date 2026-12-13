@@ -192,12 +192,18 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   day's words, so a turn past midnight or in a reopened Talk starts the next part. Keeping one plans an
   `event_check_ins` row for 09:00 their time on the day; the `send event check-ins` cron
   reads it through the gate's `eventCheckIn` reader and hands what is in reach to the
-  outreach router as an `event_check_in` (lock-screen-safe words, `moment:
-  memory_item`), then plans a yearly event's next while it is the newest version (one
+  outreach router as an `event_check_in` (`moment: memory_item`), then plans a yearly event's next while it is the newest version (one
   given back by a purge is planned again in `restoreNewest`). A one-off event (not a
   yearly one, for now) also plans a day-after event check-in (`kind: "day_after"` on
   the row; a row without `kind` is the day's), at the same hour the morning after,
-  asking how it went without naming it (`DAY_AFTER_CONTENT`). It stands down, at the
+  asking how it went. Extraction gives each event a short `event.name` said to them
+  ("your job interview"); both pushes name it ("Today's your job interview…", "How did
+  your job interview go yesterday?…", `dayOfContent` / `dayAfterContent`) only for
+  Xolace Plus, and never when the name or sentence touches a loss, a breakup or their
+  health (`isSensitiveDate`, `isHealthSpecific`). Everyone else, and items kept before
+  names, get words that say only the day (`CHECK_IN_CONTENT`, `DAY_AFTER_CONTENT`), as
+  does Telegram always (`variants.telegram`: its history outlives the lock screen,
+  ADR 0005). It stands down, at the
   sweep and before every try, once they open a vent or Talk that gets past `initiated`
   from the start of the event's day (`cameBackSince`, `moment.cameBackFrom`; outreach
   `came_back`): the mirror and Talk ask there. A sweep sends a day's event check-ins
