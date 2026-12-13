@@ -1,0 +1,426 @@
+// @vitest-environment edge-runtime
+/**
+ * A follow-up anchored on a tool (#1104): once memory has read the session,
+ * its follow-up is rewritten to ask about the tool the user said helped in
+ * it. Driven through the real
+ * path: the follow-up's start, extraction with a model whose replies each
+ * test sets, the check-in's read and its answer. The model is the only
+ * stand-in (the workflow's start and cancel are faked, as its sleeps aren't
+ * under test); RAG is the in-memory fake.
+ */
+import batchWorkerTest from "@convex-dev/batch-worker/test";
+import workpoolTest from "@convex-dev/workpool/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import { seedMetadata, seedSession } from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	aggregatesMock,
+	type FakeRagEntry,
+	noopJob,
+	posthogMock,
+	ragFake,
+	revenuecatMock,
+} from "../test/mocks.helpers";
+
+const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
+vi.mock("../rag", () => ragFake(store));
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../posthog", () => posthogMock());
+vi.mock("../revenuecat", () => revenuecatMock(false));
+vi.mock("../jobs/profileStats", () => ({ updateAfterSession: noopJob() }));
+vi.mock("../ai/reflectionAgent/trigger", () => ({
+	onSessionComplete: noopJob(),
+}));
+
+const CARD_TEXT = "Work was loud on Tuesday. How is it sitting now?";
+const QUESTION = "The walk round the block helped last time. Did it help now?";
+
+/**
+ * The model: extraction gets `items`, the card writer `CARD_TEXT`, the
+ * anchor's writer `question` (or a failure). Every prompt is kept.
+ */
+const model = vi.hoisted(() => ({
+	failQuestion: false,
+	items: '{"items":[]}',
+	prompts: [] as { system: string; user: string }[],
+	question: "",
+}));
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: async (req: {
+				messages: { content: string }[];
+				system: string;
+			}) => {
+				const prompt = { system: req.system, user: req.messages[0].content };
+				model.prompts.push(prompt);
+				const asked = prompt.user.startsWith("Write the question");
+				if (asked && model.failQuestion) {
+					throw new Error("overloaded");
+				}
+				let text = model.items;
+				if (asked) {
+					text = model.question;
+				} else if (prompt.user.startsWith("Write the check-in")) {
+					text = CARD_TEXT;
+				}
+				return {
+					content: [{ text, type: "text" }],
+					id: `msg_${model.prompts.length}`,
+					usage: { input_tokens: 900, output_tokens: 40 },
+				};
+			},
+		},
+	}),
+}));
+// The workflow's sleeps aren't under test: only its start and cancel.
+vi.mock("@convex-dev/workflow", async (orig) => {
+	const real = await orig<typeof import("@convex-dev/workflow")>();
+	let n = 0;
+	class WorkflowManager extends real.WorkflowManager {
+		start = async () => `wf_${++n}` as never;
+		cancel = async () => {};
+	}
+	return { ...real, WorkflowManager };
+});
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+const WALK_TEXT = "A walk round the block helps them.";
+const WALK_TOOL = {
+	importance: "medium",
+	origin: "stated",
+	quote: "I went for a walk round the block and it really helped",
+	session: 1,
+	text: WALK_TEXT,
+	tool: {
+		how_to_tell: "They come back calmer.",
+		steps: ["Step outside", "Walk once round the block"],
+		when_to_use: "When work gets loud and they feel wound up.",
+	},
+	type: "tool",
+};
+const VENT =
+	"Work was loud again. I went for a walk round the block and it really helped, I came back calmer.";
+
+const reply = (...items: Record<string, unknown>[]) => {
+	model.items = JSON.stringify({ items });
+};
+
+let user: SeededUser;
+
+beforeEach(async () => {
+	vi.useFakeTimers();
+	vi.setSystemTime(Date.UTC(2026, 9, 2, 12));
+	store.clear();
+	model.failQuestion = false;
+	model.items = '{"items":[]}';
+	model.prompts = [];
+	model.question = QUESTION;
+	user = await asNewUser();
+	batchWorkerTest.register(user.root);
+	workpoolTest.register(user.root, "memoryWork");
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+/** A finished session that earned a follow-up, and the follow-up's start. */
+async function sessionWithFollowUp(
+	rawInput = VENT,
+	safeguardLevel?: Doc<"sessions">["safeguardLevel"]
+): Promise<Id<"sessions">> {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		confirmationState: "confirmed",
+		mirrorText: "That sounds like a lot to carry.",
+		rawInput,
+		requiresFollowUp: true,
+		state: "completed",
+		...(safeguardLevel ? { safeguardLevel } : {}),
+	});
+	await seedMetadata(user.root, sessionId, user.profileId, {
+		intensity: 6,
+		...(safeguardLevel ? { safeguardLevel } : {}),
+	});
+	await user.root.action(internal.followUps.startFollowUpWorkflow, {
+		sessionId,
+	});
+	return sessionId;
+}
+
+/** Memory reads the session, as ingesting it queues, and all of it runs. */
+async function extract(sessionId: Id<"sessions">) {
+	await user.root.mutation(internal.memory.items.enqueueExtraction, {
+		sessionId,
+	});
+	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+}
+
+async function cardOf(
+	sessionId: Id<"sessions">
+): Promise<Doc<"follow_up_cards">> {
+	const card = await user.root.run((ctx) =>
+		ctx.db
+			.query("follow_up_cards")
+			.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+			.first()
+	);
+	if (!card) {
+		throw new Error("no follow-up started");
+	}
+	return card;
+}
+
+const toolsKept = () =>
+	user.root.run(async (ctx) =>
+		(await ctx.db.query("memory_items").collect()).filter(
+			(i) => i.type === "tool"
+		)
+	);
+
+const questionsAsked = () =>
+	model.prompts.filter((p) => p.user.startsWith("Write the question"));
+
+/** A session whose follow-up memory anchored on the walk. */
+async function anchoredOnWalk() {
+	reply(WALK_TOOL);
+	const sessionId = await sessionWithFollowUp();
+	await extract(sessionId);
+	const card = await cardOf(sessionId);
+	const [walk] = await toolsKept();
+	if (!(walk && card.anchorKind === "tool")) {
+		throw new Error("the follow-up was not anchored on the walk");
+	}
+	return { card, sessionId, toolId: walk._id };
+}
+
+describe("the rewrite after extraction", () => {
+	it("anchors a follow-up on the tool they said helped in that session, and asks about it", async () => {
+		const { card, toolId } = await anchoredOnWalk();
+
+		expect(card).toMatchObject({
+			anchorItemId: toolId,
+			anchorKind: "tool",
+			anchorQuestion: QUESTION,
+			// Old builds, the nudge and the widget still read a feeling question.
+			cardText: CARD_TEXT,
+			status: "pending",
+		});
+		const anchor = await user.t.query(api.followUps.waiting.getAnchor, {
+			cardId: card._id,
+		});
+		expect(anchor).toEqual({
+			answers: [
+				{ answer: "helped", label: "It helped", response: "lighter" },
+				{ answer: "a_little", label: "A little", response: "lighter" },
+				{
+					answer: "not_this_time",
+					label: "Not this time",
+					response: "still_here",
+				},
+				{
+					answer: "didnt_get_to_it",
+					label: "Didn't get to it",
+					response: "still_here",
+				},
+			],
+			kind: "tool",
+			question: QUESTION,
+		});
+		const [asked] = questionsAsked();
+		expect(asked?.user).toContain(WALK_TEXT);
+	});
+
+	it("leaves the first text once a nudge has gone", async () => {
+		reply(WALK_TOOL);
+		const sessionId = await sessionWithFollowUp();
+		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
+			workflowId: (await cardOf(sessionId)).workflowId,
+		});
+		await extract(sessionId);
+
+		const card = await cardOf(sessionId);
+		expect(card.anchorKind).toBeUndefined();
+		expect(card.cardText).toBe(CARD_TEXT);
+		expect(questionsAsked()).toEqual([]);
+	});
+
+	it("leaves the first text once they have come back to it", async () => {
+		reply(WALK_TOOL);
+		const sessionId = await sessionWithFollowUp();
+		vi.advanceTimersByTime(DAY);
+		await user.t.mutation(api.followUps.markReturn, {});
+		const { _id } = await cardOf(sessionId);
+		await user.t.mutation(api.followUps.markShown, { cardId: _id });
+		await extract(sessionId);
+
+		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
+		expect(questionsAsked()).toEqual([]);
+	});
+
+	it("rewrites once: a late rewrite keeps the first anchor's text", async () => {
+		const { sessionId } = await anchoredOnWalk();
+		model.question = "Something else entirely?";
+		await user.root.action(internal.followUps.rewrite.rewrite, { sessionId });
+
+		expect((await cardOf(sessionId)).anchorQuestion).toBe(QUESTION);
+	});
+
+	it("keeps the mirror when the writer fails", async () => {
+		model.failQuestion = true;
+		reply(WALK_TOOL);
+		const sessionId = await sessionWithFollowUp();
+		await extract(sessionId);
+
+		const card = await cardOf(sessionId);
+		expect(card.anchorKind).toBeUndefined();
+		expect(
+			(
+				await user.t.query(api.followUps.waiting.getAnchor, {
+					cardId: card._id,
+				})
+			)?.kind
+		).toBe("mirror");
+	});
+
+	it("anchors a follow-up that starts after memory already read its session", async () => {
+		reply(WALK_TOOL);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			confirmationState: "confirmed",
+			mirrorText: "That sounds like a lot to carry.",
+			rawInput: VENT,
+			requiresFollowUp: true,
+			state: "completed",
+		});
+		await seedMetadata(user.root, sessionId, user.profileId, { intensity: 6 });
+		await extract(sessionId);
+		await user.root.action(internal.followUps.startFollowUpWorkflow, {
+			sessionId,
+		});
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+		expect(await cardOf(sessionId)).toMatchObject({
+			anchorKind: "tool",
+			anchorQuestion: QUESTION,
+		});
+	});
+});
+
+describe("what the writer may read", () => {
+	it("never anchors on an inferred tool", async () => {
+		reply({ ...WALK_TOOL, origin: "inferred", quote: undefined });
+		const sessionId = await sessionWithFollowUp();
+		await extract(sessionId);
+
+		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
+		expect(questionsAsked()).toEqual([]);
+	});
+
+	it("never anchors on a tool from another session", async () => {
+		reply(WALK_TOOL);
+		await extract(
+			await seedSession(user.root, user.profileId, {
+				rawInput: VENT,
+				state: "completed",
+			})
+		);
+		expect(await toolsKept()).toHaveLength(1);
+
+		reply();
+		vi.advanceTimersByTime(DAY);
+		const sessionId = await sessionWithFollowUp("Work was loud again.");
+		await extract(sessionId);
+
+		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
+		expect(questionsAsked()).toEqual([]);
+	});
+
+	it("never rewrites with memory off", async () => {
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		reply(WALK_TOOL);
+		const sessionId = await sessionWithFollowUp();
+		await extract(sessionId);
+
+		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
+		expect(questionsAsked()).toEqual([]);
+	});
+
+	it("gives an acute follow-up no memory and no anchor", async () => {
+		await memoryProfile();
+		reply(WALK_TOOL);
+		const sessionId = await sessionWithFollowUp(VENT, "crisis");
+		await extract(sessionId);
+
+		const card = await cardOf(sessionId);
+		expect(card.tier).toBe("acute");
+		expect(card.anchorKind).toBeUndefined();
+		expect(questionsAsked()).toEqual([]);
+		const written = model.prompts.find((p) =>
+			p.user.startsWith("Write the check-in")
+		);
+		expect(written?.user).not.toContain(TOLD_LINE);
+		expect(written?.user).not.toContain(GUESS_LINE);
+	});
+
+	it("reads only what they told Xolace: never a line resting on a guess", async () => {
+		await memoryProfile();
+		const { card } = await anchoredOnWalk();
+		expect(card.anchorKind).toBe("tool");
+
+		const written = model.prompts.filter(
+			(p) =>
+				p.user.startsWith("Write the check-in") ||
+				p.user.startsWith("Write the question")
+		);
+		expect(written).toHaveLength(2);
+		for (const prompt of written) {
+			expect(prompt.user).toContain(TOLD_LINE);
+			expect(prompt.user).not.toContain(GUESS_LINE);
+		}
+	});
+});
+
+const TOLD_LINE = "Their sister Jade lives in Leeds.";
+const GUESS_LINE = "Sundays tend to weigh on them.";
+
+/** A memory profile with one told line and one resting on a guess. */
+async function memoryProfile() {
+	const now = Date.now();
+	await user.root.run(async (ctx) => {
+		const item = (fields: Partial<Doc<"memory_items">>) =>
+			ctx.db.insert("memory_items", {
+				createdAt: now,
+				emotionalProfileId: user.profileId,
+				importance: 0.6,
+				lastSeenAt: now,
+				latest: true,
+				origin: "stated",
+				sightings: 2,
+				source: { kind: "user" },
+				status: "suggested",
+				text: "",
+				type: "fact",
+				version: 1,
+				...fields,
+			});
+		const told = await item({ quote: "my sister Jade", text: TOLD_LINE });
+		const guess = await item({ origin: "inferred", text: GUESS_LINE });
+		await ctx.db.insert("memory_profiles", {
+			emotionalProfileId: user.profileId,
+			lines: [
+				{ at: now, itemIds: [told], section: "people", text: TOLD_LINE },
+				{ at: now, itemIds: [guess], section: "weighs", text: GUESS_LINE },
+			],
+			updatedAt: now,
+			version: 1,
+			writerVersion: "test",
+		});
+	});
+}

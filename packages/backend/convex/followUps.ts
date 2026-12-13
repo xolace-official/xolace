@@ -32,6 +32,7 @@ import { deleteResponsesForCard } from "./followUpResponses";
 import { anchorAnswerValidator } from "./followUps/anchors";
 import { cardTextIsPublic } from "./followUps/publicSurface";
 import { resolveCardCore, userResponseValidator } from "./followUps/resolve";
+import { queueRewrite } from "./followUps/rewrite";
 import { requireAuth } from "./lib/auth";
 import {
 	followUpCadence,
@@ -48,6 +49,7 @@ import {
 	domainValidator,
 	type safeguardLevelValidator,
 } from "./lib/validators";
+import { extractionOf } from "./memory/readMarks";
 import { collapseCard } from "./outreach/telegram/checkIn";
 import { nudgeFirstLine } from "./outreach/telegram/copy";
 import schema from "./schema";
@@ -430,6 +432,11 @@ export const createAndStart = internalMutation({
 			// The close recorded "none"; compounding is what started this one.
 			...(compoundingOnly ? { followUpDecidedBy: "compounding" as const } : {}),
 		});
+		// Memory read the session before the writer finished: its rewrite
+		// (#1104) comes now, since extraction's came before there was a card.
+		if (await extractionOf(ctx, args.sessionId)) {
+			await queueRewrite(ctx, args.sessionId);
+		}
 		return null;
 	},
 });

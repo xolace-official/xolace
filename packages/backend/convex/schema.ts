@@ -3,7 +3,10 @@ import { vWorkIdValidator } from "@convex-dev/workpool";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "./dailyQuotes/validators";
-import { anchorAnswerValidator } from "./followUps/anchors";
+import {
+	anchorAnswerValidator,
+	anchorKindValidator,
+} from "./followUps/anchors";
 import { giftOfferMomentValidator } from "./gifts/offerSeasons";
 import {
 	bandValidator,
@@ -1535,6 +1538,16 @@ export default defineSchema({
 		// it reads as. Absent on a response alone (old builds, Telegram, a
 		// dismiss) and on cards answered before #1103.
 		anchorAnswer: v.optional(anchorAnswerValidator),
+		// The anchored memory item (#1104): the tool the user said helped in
+		// this session, picked by the rewrite after extraction
+		// (`followUps/rewrite.ts`). An answer credits exactly this tool.
+		anchorItemId: v.optional(v.id("memory_items")),
+		// What the check-in asks about (#1104). Absent: the mirror, asked in
+		// `cardText`. Set once, by the rewrite, never on an acute card.
+		anchorKind: v.optional(anchorKindValidator),
+		// The anchor's question, beside `cardText`, which stays the feeling
+		// question old builds, the nudge and the widget read (ADR 0005).
+		anchorQuestion: v.optional(v.string()),
 
 		// What the card should say in-app. Generated (Haiku) at workflow start
 		// from the session's mirror + classifier data, or FALLBACK_FOLLOWUP_CARD

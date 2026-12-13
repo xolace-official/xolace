@@ -391,6 +391,12 @@ export async function readsMemoryProfile(
 }
 
 /**
+ * Readers that hold only what the user told Xolace (#1104): the follow-up
+ * card writer never reads a memory profile line resting on a guess.
+ */
+const TOLD_ONLY: ReadonlySet<MemoryReader> = new Set(["followUp"]);
+
+/**
  * The memory profile built from memory items, as this reader may see it
  * (#1083), or null while they have none (once they read it, it is all they
  * get, even when nothing in it is in reach: a forgotten item never brings
@@ -424,16 +430,18 @@ async function builtProfile(
 		}
 		const kept = items.filter((i) => i !== null);
 		const lastSeen = kept.map((i) => i.lastSeenAt);
+		const told = kept.every((i) => isTold(i));
 		// Aged as the build ages it, so an unchanged profile still ages.
 		if (
 			kept.length === items.length &&
-			lineCurrent(line.section, lastSeen, now)
+			lineCurrent(line.section, lastSeen, now) &&
+			(told || !TOLD_ONLY.has(access.reader))
 		) {
 			lines.push({
 				at: Math.max(...lastSeen),
 				section: line.section,
 				text: line.text,
-				told: kept.every((i) => isTold(i)),
+				told,
 			});
 		}
 	}
@@ -1423,6 +1431,90 @@ export async function toolUsedBetween(
 		}
 	}
 	return null;
+}
+
+/** A session's tools looked through, for the one a follow-up anchors on. */
+const SESSION_TOOLS = 20;
+
+/**
+ * The tool a follow-up may anchor on (#1104), or null: one the user said
+ * helped in the session it asks about (kept from it, or sighted again in it,
+ * so last used then), told (stated in their words or confirmed) and in reach
+ * (`heldItem`). Never an inferred tool, a tool from another session, or a
+ * crisis session's. The one weighing most, else the newest.
+ */
+export async function toolToldIn(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	session: Doc<"sessions">
+): Promise<Doc<"memory_items"> | null> {
+	if (
+		!access.personalMemory ||
+		session.emotionalProfileId !== access.profileId ||
+		isCrisisSession(session)
+	) {
+		return null;
+	}
+	const keptFrom = await ctx.db
+		.query("memory_items")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
+		.take(SESSION_TOOLS);
+	const usedIn = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_usedAt", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("usedAt", session.createdAt)
+		)
+		.take(SESSION_TOOLS);
+	const now = Date.now();
+	const told: Doc<"memory_items">[] = [];
+	for (const item of new Map(
+		[...keptFrom, ...usedIn].map((i) => [i._id, i])
+	).values()) {
+		const held =
+			item.type === "tool" ? await heldItem(ctx, access, item, now) : null;
+		if (held && isTold(held)) {
+			told.push(held);
+		}
+	}
+	return (
+		told.sort(
+			(a, b) => b.importance - a.importance || (b.usedAt ?? 0) - (a.usedAt ?? 0)
+		)[0] ?? null
+	);
+}
+
+/** Versions of one item looked through, for its newest. */
+const CHAIN_VERSIONS = 50;
+
+/**
+ * The tool a follow-up anchored on (#1104), as a reader may see it now: its
+ * newest version, since a later session may have changed how it is said, or
+ * null once it is out of reach (forgotten, declined, gone with its session).
+ */
+export async function anchoredTool(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const item = await ctx.db.get("memory_items", itemId);
+	if (item?.type !== "tool") {
+		return null;
+	}
+	const newest = item.latest
+		? item
+		: (
+				await ctx.db
+					.query("memory_items")
+					.withIndex("by_chainId", (q) =>
+						q.eq("chainId", item.chainId ?? item._id)
+					)
+					.take(CHAIN_VERSIONS)
+			).find((i) => i.latest);
+	return newest?.type === "tool"
+		? await heldItem(ctx, access, newest, Date.now())
+		: null;
 }
 
 /** Tools each search fetches, for the few a reader gets. */

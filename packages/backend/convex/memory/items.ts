@@ -21,6 +21,7 @@ import {
 } from "../ai/prompts/memoryItems";
 import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { keepsWordsPrivate } from "../ai/safeguard";
+import { queueRewrite } from "../followUps/rewrite";
 import { hasPremium } from "../lib/premium";
 import {
 	ITEM_STATUS,
@@ -1054,6 +1055,13 @@ export const saveItems = internalMutation({
 		// change (#1083).
 		if (fresh.length > 0 || toEmbed.length > 0) {
 			await queueProfileBuild(ctx, profileId, { backfill });
+		}
+		// Each session read now: its follow-up may ask about what it told
+		// memory, while it can still change unseen (#1104).
+		for (const mark of marks) {
+			if (!stale.has(mark.sessionId)) {
+				await queueRewrite(ctx, mark.sessionId);
+			}
 		}
 		return toEmbed;
 	},
