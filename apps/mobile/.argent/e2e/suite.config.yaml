@@ -14,3 +14,4 @@ tests:
   - follow-up-quiet-exits
   - follow-up-save-failure
   - follow-up-tool
+  - follow-up-what-helped

@@ -148,6 +148,12 @@ Rules that keep tests honest:
   their own tools (#1108) adds `check-in-tool`, `check-in-talk` and `check-in-step-vent`;
   the tool's sheet is `check-in-tool-sheet`, with `check-in-tool-start` (I'll do it) and
   `check-in-tool-not-now`. Its dev seed is `dev-seed-follow-up-tool` (`follow-up-tool`).
+  What helped? from their own tools (#1109) adds each tool `check-in-helped-tool-<i>`,
+  Something else… `check-in-helped-else`, the pick's line `check-in-helped-line` with
+  `check-in-helped-undo`, the primary button `check-in-helped-submit` while their words
+  are unsent, and the kept line `check-in-helped-kept` with `check-in-helped-kept-undo`.
+  Its dev seed, a passed event's check-in, is `dev-seed-follow-up-event`
+  (`follow-up-what-helped`).
   The saved follow-up flows still tap the answers by their label ("Feeling lighter").
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then
