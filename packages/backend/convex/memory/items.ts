@@ -1185,6 +1185,11 @@ async function keepItem(
 				...(usedAt !== undefined && repeated.type === "tool"
 					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
 					: {}),
+				// Said again in this session (#1106): a follow-up about it may
+				// ask about it as this session's.
+				...(repeated.sessionId === sessionId
+					? {}
+					: { lastSightedIn: sessionId }),
 				// Fresher evidence from the same session: their own words again,
 				// or words at last. Another session's repeat is only a sighting:
 				// a version stays with the session that said it, and goes with

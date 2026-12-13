@@ -674,6 +674,63 @@ describe("a follow-up about a person or other told item", () => {
 		expect(asked?.user).toContain(JADE_TEXT);
 	});
 
+	it("anchors on a fact when they told of no one", async () => {
+		model.question = "How are things feeling with the new job since?";
+		reply(JOB);
+		const sessionId = await sessionWithFollowUp(JADE_VENT);
+		await extract(sessionId);
+
+		expect(await cardOf(sessionId)).toMatchObject({
+			anchorKind: "told_item",
+			anchorQuestion: "How are things feeling with the new job since?",
+		});
+		expect(questionsAsked()[0]?.user).toContain(JOB.text);
+	});
+
+	it("anchors on someone they told Xolace about before and talked about again", async () => {
+		reply(JADE);
+		await extract(
+			await seedSession(user.root, user.profileId, {
+				rawInput: JADE_VENT,
+				state: "completed",
+			})
+		);
+		vi.advanceTimersByTime(DAY);
+		model.question = TOLD_QUESTION;
+		const sessionId = await sessionWithFollowUp(
+			"Still nothing from my sister Jade hasn't called in weeks, I keep checking my phone."
+		);
+		await extract(sessionId);
+
+		const card = await cardOf(sessionId);
+		expect(card).toMatchObject({
+			anchorKind: "told_item",
+			anchorQuestion: TOLD_QUESTION,
+		});
+		const kept = await user.root.run((ctx) =>
+			ctx.db.get("memory_items", card.anchorItemId as Id<"memory_items">)
+		);
+		expect(kept).toMatchObject({ sightings: 2, text: JADE_TEXT });
+	});
+
+	it("never anchors on someone from another session they didn't talk about again", async () => {
+		reply(JADE);
+		await extract(
+			await seedSession(user.root, user.profileId, {
+				rawInput: JADE_VENT,
+				state: "completed",
+			})
+		);
+
+		reply();
+		vi.advanceTimersByTime(DAY);
+		const sessionId = await sessionWithFollowUp("Work was loud again.");
+		await extract(sessionId);
+
+		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
+		expect(questionsAsked()).toEqual([]);
+	});
+
 	it("still anchors on a tool they said helped", async () => {
 		reply(JADE, WALK_TOOL);
 		const sessionId = await sessionWithFollowUp(`${JADE_VENT} ${VENT}`);

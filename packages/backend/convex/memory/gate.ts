@@ -1446,19 +1446,24 @@ export async function toolUsedBetween(
 }
 
 /** A session's items looked through, for the one a follow-up anchors on. */
-const SESSION_TOOLS = 20;
+const ANCHOR_CANDIDATES = 20;
 
 /**
- * The tool a follow-up may anchor on (#1104), or null: one the user said
- * helped in the session it asks about (kept from it, or sighted again in it,
- * so last used then), told (stated in their words or confirmed) and in reach
- * (`heldItem`). Never an inferred tool, a tool from another session, or a
- * crisis session's. The one weighing most, else the newest.
+ * The item a follow-up may anchor on from the session it asks about (#1104,
+ * #1106), or null: of the items kept from it and those `alsoIn` it, the ones
+ * `may` takes as a reader holds them (`heldItem`), the one weighing most,
+ * else the newest by `seen`. Never with memory off, nor from another
+ * person's session or a crisis session.
  */
-export async function toolToldIn(
+async function anchorFrom(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	session: Doc<"sessions">
+	session: Doc<"sessions">,
+	rule: {
+		alsoIn: () => Promise<Doc<"memory_items">[]>;
+		may: (item: Doc<"memory_items">) => boolean;
+		seen: (item: Doc<"memory_items">) => number;
+	}
 ): Promise<Doc<"memory_items"> | null> {
 	if (
 		!access.personalMemory ||
@@ -1470,31 +1475,49 @@ export async function toolToldIn(
 	const keptFrom = await ctx.db
 		.query("memory_items")
 		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
-		.take(SESSION_TOOLS);
-	const usedIn = await ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_usedAt", (q) =>
-			q
-				.eq("emotionalProfileId", access.profileId)
-				.eq("usedAt", session.createdAt)
-		)
-		.take(SESSION_TOOLS);
+		.take(ANCHOR_CANDIDATES);
 	const now = Date.now();
-	const told: Doc<"memory_items">[] = [];
+	const found: Doc<"memory_items">[] = [];
 	for (const item of new Map(
-		[...keptFrom, ...usedIn].map((i) => [i._id, i])
+		[...keptFrom, ...(await rule.alsoIn())].map((i) => [i._id, i])
 	).values()) {
-		const held =
-			item.type === "tool" ? await heldItem(ctx, access, item, now) : null;
-		if (held && isTold(held)) {
-			told.push(held);
+		const held = await heldItem(ctx, access, item, now);
+		if (held && rule.may(held)) {
+			found.push(held);
 		}
 	}
 	return (
-		told.sort(
-			(a, b) => b.importance - a.importance || (b.usedAt ?? 0) - (a.usedAt ?? 0)
+		found.sort(
+			(a, b) => b.importance - a.importance || rule.seen(b) - rule.seen(a)
 		)[0] ?? null
 	);
+}
+
+/**
+ * The tool a follow-up may anchor on (#1104), or null: one the user said
+ * helped in the session it asks about (kept from it, or sighted again in it,
+ * so last used then), told (stated in their words or confirmed) and in reach.
+ * Never an inferred tool, a tool from another session, or a crisis
+ * session's. The one weighing most, else the newest.
+ */
+export function toolToldIn(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	session: Doc<"sessions">
+): Promise<Doc<"memory_items"> | null> {
+	return anchorFrom(ctx, access, session, {
+		alsoIn: () =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_usedAt", (q) =>
+					q
+						.eq("emotionalProfileId", access.profileId)
+						.eq("usedAt", session.createdAt)
+				)
+				.take(ANCHOR_CANDIDATES),
+		may: (item) => item.type === "tool" && isTold(item),
+		seen: (item) => item.usedAt ?? 0,
+	});
 }
 
 /**
@@ -1513,43 +1536,27 @@ const mayAnchorOnTold = (item: Doc<"memory_items">) =>
 
 /**
  * The told item a follow-up may anchor on (#1106) when its session told
- * memory of no tool, or null: a person or fact kept from that session, told
- * (stated in their words or confirmed) and in reach (`heldItem`). Never an
- * inferred item, another session's or a crisis session's. The one weighing
- * most, else the newest. An item first kept from an earlier session and only
- * sighted again in this one keeps that session, so it is not this one's.
+ * memory of no tool, or null: a person or fact kept from that session or
+ * said again in it (`lastSightedIn`), told (stated in their words or
+ * confirmed) and in reach. Never an inferred item, another session's or a
+ * crisis session's. The one weighing most, else the one seen last.
  */
-export async function toldItemIn(
+export function toldItemIn(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	session: Doc<"sessions">
 ): Promise<Doc<"memory_items"> | null> {
-	if (
-		!access.personalMemory ||
-		session.emotionalProfileId !== access.profileId ||
-		isCrisisSession(session)
-	) {
-		return null;
-	}
-	const keptFrom = await ctx.db
-		.query("memory_items")
-		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
-		.take(SESSION_TOOLS);
-	const now = Date.now();
-	const told: Doc<"memory_items">[] = [];
-	for (const item of keptFrom) {
-		const held = TOLD_ANCHOR_TYPES.has(item.type)
-			? await heldItem(ctx, access, item, now)
-			: null;
-		if (held && mayAnchorOnTold(held)) {
-			told.push(held);
-		}
-	}
-	return (
-		told.sort(
-			(a, b) => b.importance - a.importance || b.lastSeenAt - a.lastSeenAt
-		)[0] ?? null
-	);
+	return anchorFrom(ctx, access, session, {
+		alsoIn: () =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_lastSightedIn", (q) =>
+					q.eq("lastSightedIn", session._id)
+				)
+				.take(ANCHOR_CANDIDATES),
+		may: mayAnchorOnTold,
+		seen: (item) => item.lastSeenAt,
+	});
 }
 
 /** Versions of one item looked through, for its newest. */

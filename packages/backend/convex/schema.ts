@@ -2681,6 +2681,10 @@ export default defineSchema({
 		// 0 to 1: how much it matters to who they are.
 		importance: v.number(),
 		lastSeenAt: v.number(),
+		// The session that last said it again (#1106), when another session
+		// than the one it rests on did. Only a sighting: it never goes with
+		// that session. A follow-up may ask about it as that session's.
+		lastSightedIn: v.optional(v.id("sessions")),
 		latest: v.boolean(),
 		// When an anticipated moment comes round (#1087).
 		moment: v.optional(memoryItemMomentValidator),
@@ -2713,6 +2717,7 @@ export default defineSchema({
 			"latest",
 		])
 		.index("by_sessionId", ["sessionId"])
+		.index("by_lastSightedIn", ["lastSightedIn"])
 		.index("by_chainId", ["chainId"])
 		.index("by_emotionalProfileId_and_usedAt", [
 			"emotionalProfileId",
