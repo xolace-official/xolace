@@ -7,7 +7,12 @@
 import type { WorkflowId } from "@convex-dev/workflow";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, mutation } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import {
+	internalMutation,
+	type MutationCtx,
+	mutation,
+} from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { backfillProfile } from "./achievements/backfill";
 import type { AchievementId } from "./achievements/catalog";
@@ -82,11 +87,35 @@ export const rebuildReflectionRank = mutation({
 	returns: v.null(),
 });
 
+const SEED_SESSION_AGE_MS = 2 * 24 * 60 * 60 * 1000;
+
+/**
+ * A completed session two days old, for a caller who has none (a fresh
+ * `e2e-sign-in?reset=1` user), so a seeded card has something to ask about.
+ */
+function insertSeedSession(
+	ctx: MutationCtx,
+	emotionalProfileId: Id<"emotional_profiles">
+) {
+	const at = Date.now() - SEED_SESSION_AGE_MS;
+	return ctx.db.insert("sessions", {
+		completedAt: at,
+		confirmationState: "confirmed",
+		createdAt: at,
+		emotionalProfileId,
+		entryType: "open_prompt",
+		kept: true,
+		state: "completed",
+		updatedAt: at,
+	});
+}
+
 /**
  * Seed a `ready` follow-up card for the caller so the check-in sheet can be
  * QA'd in the simulator without waiting for a real workflow ladder. Clears any
  * existing active cards first for a clean run. The workflowId is a placeholder
- * (the read path — sheet render, markShown, resolve — never touches it).
+ * (the read path — sheet render, markShown, resolve — never touches it). A
+ * caller with no session gets a seeded one to attach the card to.
  */
 export const seedFollowUpCard = mutation({
 	args: {
@@ -102,18 +131,16 @@ export const seedFollowUpCard = mutation({
 		assertDevToolsEnabled();
 		const { profile } = await requireAuth(ctx);
 
-		const session = await ctx.db
-			.query("sessions")
-			.withIndex("by_profile_time", (q) =>
-				q.eq("emotionalProfileId", profile._id)
-			)
-			.order("desc")
-			.first();
-		if (!session) {
-			throw new Error(
-				"No session to attach a follow-up card to — process one moment first."
-			);
-		}
+		const sessionId =
+			(
+				await ctx.db
+					.query("sessions")
+					.withIndex("by_profile_time", (q) =>
+						q.eq("emotionalProfileId", profile._id)
+					)
+					.order("desc")
+					.first()
+			)?._id ?? (await insertSeedSession(ctx, profile._id));
 
 		// Clear existing active cards so QA always shows exactly this one.
 		for (const status of ["pending", "ready", "shown"] as const) {
@@ -140,7 +167,7 @@ export const seedFollowUpCard = mutation({
 			emotionalProfileId: profile._id,
 			escalationDerived: args.escalationDerived ?? args.tier === "acute",
 			readyAt: Date.now(),
-			sessionId: session._id,
+			sessionId,
 			status: "ready",
 			tier: args.tier,
 			workflowId: `qa-seed-${Date.now()}` as WorkflowId,
