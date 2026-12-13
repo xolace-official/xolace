@@ -53,7 +53,13 @@ import {
 	toldItemIn,
 	toolToldIn,
 } from "../memory/gate";
-import { type MemoryAnchorKind, memoryAnchorKindValidator } from "./anchors";
+import {
+	type Anchor,
+	type AnchorVersion,
+	anchorOf,
+	type MemoryAnchorKind,
+	memoryAnchorKindValidator,
+} from "./anchors";
 
 /** A question longer than this is a bad reply: the first text stands. */
 const MAX_QUESTION_CHARS = 200;
@@ -343,12 +349,14 @@ export const anchorOnItem = internalMutation({
 			return null;
 		}
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
+		// The very version the writer read: a correction while it wrote makes
+		// its question about words the user has since changed.
 		const item = await rung.held(ctx, access, itemId);
-		if (!item) {
+		if (!item || item._id !== itemId) {
 			return null;
 		}
-		// An event's day, from its newest version: still in the window, and
-		// both its questions written.
+		// An event's day, from that version: still in the window, and both its
+		// questions written.
 		let date: string | null = null;
 		if (rung.day) {
 			date = await rung.day(ctx, item, card);
@@ -366,3 +374,38 @@ export const anchorOnItem = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/**
+ * What a follow-up asks and offers, as its user may see it now: its stored
+ * anchor while the item it rests on is still theirs to ask about (in reach,
+ * not forgotten, not corrected since, memory on), else its mirror, as `cardText` asks it. Every
+ * reader that shows or resolves an anchor goes through this, so a forgotten
+ * person or tool is never named again.
+ */
+export async function heldAnchor(
+	ctx: QueryCtx,
+	card: Pick<
+		Doc<"follow_up_cards">,
+		| "anchorItemId"
+		| "anchorKind"
+		| "anchorQuestion"
+		| "anchorQuestionAfter"
+		| "cardText"
+		| "emotionalProfileId"
+		| "tier"
+	>,
+	version: AnchorVersion = "before"
+): Promise<Anchor> {
+	const kind = card.anchorKind;
+	if (kind && kind !== "mirror" && card.anchorItemId) {
+		const rung = rungOf(kind);
+		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
+		// The very version its question was written from, as `anchorOnItem`
+		// checks: a correction since makes the question about words they changed.
+		const held = rung && (await rung.held(ctx, access, card.anchorItemId));
+		if (held?._id === card.anchorItemId) {
+			return anchorOf(card, version);
+		}
+	}
+	return anchorOf({ ...card, anchorKind: undefined });
+}

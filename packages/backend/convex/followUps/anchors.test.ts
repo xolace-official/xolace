@@ -144,7 +144,7 @@ describe("a follow-up's anchor by id", () => {
 
 	it("tells no one else", async () => {
 		const owner = await asNewUser();
-		const other = await asNewUser();
+		const other = await asNewUser(2, owner.root);
 		const cardId = await seedCard(owner);
 
 		const anchor = await other.t.query(api.followUps.waiting.getAnchor, {

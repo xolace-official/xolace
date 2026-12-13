@@ -644,6 +644,56 @@ async function anchoredOnJade() {
 	return { card, jadeId: jade._id, sessionId };
 }
 
+describe("once its item may not be asked about", () => {
+	it("asks the mirror again once they forget the tool, and drops the tool's answer", async () => {
+		const { card, toolId } = await anchoredOnWalk();
+		await user.t.mutation(api.memory.remember.forget, { itemId: toolId });
+
+		const anchor = await user.t.query(api.followUps.waiting.getAnchor, {
+			cardId: card._id,
+		});
+		expect(anchor).toMatchObject({ kind: "mirror", question: CARD_TEXT });
+
+		await answer(card._id, "still_here", "helped");
+		const resolved = await readCard(card._id);
+		expect(resolved).toMatchObject({
+			status: "resolved",
+			userResponse: "still_here",
+		});
+		expect(resolved?.anchorAnswer).toBeUndefined();
+	});
+
+	it("asks the mirror again once they correct the person", async () => {
+		const { card, jadeId } = await anchoredOnJade();
+		await user.t.mutation(api.memory.remember.correct, {
+			itemId: jadeId,
+			text: "Their sister Jade has moved to Accra.",
+		});
+
+		const anchor = await user.t.query(api.followUps.waiting.getAnchor, {
+			cardId: card._id,
+		});
+		expect(anchor).toMatchObject({ kind: "mirror", question: card.cardText });
+	});
+
+	it("clears the anchor when memory goes off, and keeps the feeling question", async () => {
+		const { card } = await anchoredOnWalk();
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+		const cleared = await readCard(card._id);
+		expect(cleared?.cardText).toBe(CARD_TEXT);
+		expect(cleared?.anchorItemId).toBeUndefined();
+		expect(cleared?.anchorKind).toBeUndefined();
+		expect(cleared?.anchorQuestion).toBeUndefined();
+	});
+});
+
+const readCard = (cardId: Id<"follow_up_cards">) =>
+	user.root.run((ctx) => ctx.db.get("follow_up_cards", cardId));
+
 describe("a follow-up about a person or other told item", () => {
 	it("anchors on the session's most important told item, and asks about it", async () => {
 		const { card, jadeId } = await anchoredOnJade();

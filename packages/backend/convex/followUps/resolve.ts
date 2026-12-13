@@ -6,12 +6,8 @@ import { isFollowUpPoolable } from "../lib/poolability";
 import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
-import {
-	type AnchorAnswer,
-	anchorOf,
-	answersTaken,
-	saysHowItWent,
-} from "./anchors";
+import { type AnchorAnswer, answersTaken, saysHowItWent } from "./anchors";
+import { heldAnchor } from "./rewrite";
 
 // Same order of magnitude as a product-feedback note — a sentence or a few,
 // never a session transcript.
@@ -118,13 +114,14 @@ export async function resolveCardCore(
 	}
 
 	if (args.response) {
-		// An answer this follow-up doesn't offer (a stale or wrong client) is
-		// dropped: then the response alone counts. An event's are taken in
-		// either version: one opened on its day may be answered after it.
-		const anchor = anchorOf(card);
-		const offered = answersTaken(card).find(
-			(a) => a.answer === args.anchorAnswer
-		);
+		// An answer this follow-up doesn't offer (a stale or wrong client, or
+		// one shown the anchor before its item was forgotten) is dropped: then
+		// the response alone counts. An event's are taken in either version:
+		// one opened on its day may be answered after it.
+		const anchor = await heldAnchor(ctx, card);
+		const taken =
+			anchor.kind === "mirror" ? anchor.answers : answersTaken(card);
+		const offered = taken.find((a) => a.answer === args.anchorAnswer);
 		const anchorAnswer = offered?.response ? offered.answer : undefined;
 		const response = offered?.response ?? args.response;
 		await ctx.db.patch("follow_up_cards", card._id, {

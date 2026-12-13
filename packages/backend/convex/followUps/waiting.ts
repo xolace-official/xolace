@@ -22,8 +22,9 @@ import {
 } from "../lib/followUpCadence";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import schema from "../schema";
-import { anchorOf, anchorValidator, cardTextOf } from "./anchors";
+import { anchorValidator, cardTextOf } from "./anchors";
 import { anchorVersion } from "./eventVersion";
+import { heldAnchor } from "./rewrite";
 
 // One live card per profile (createAndStart supersedes); this only bounds a
 // profile left with strays by older code.
@@ -78,7 +79,11 @@ export const getAnchor = query({
 		if (!card || card.emotionalProfileId !== profile._id) {
 			return null;
 		}
-		return anchorOf(card, await anchorVersion(ctx, card, Date.now()));
+		return await heldAnchor(
+			ctx,
+			card,
+			await anchorVersion(ctx, card, Date.now())
+		);
 	},
 	returns: v.union(anchorValidator, v.null()),
 });
@@ -108,17 +113,22 @@ export async function findWaitingCard(
 	);
 }
 
-/** A waiting card as the app reads it, in the version asked at `now` (#1107). */
+/**
+ * A waiting card as the app reads it, in the version asked at `now` (#1107).
+ * An anchor no longer held asks its mirror, in `cardText` as written.
+ */
 async function toWaitingCard(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
 	now: number
 ): Promise<Infer<typeof waitingCardValidator>> {
 	const version = await anchorVersion(ctx, card, now);
+	const anchor = await heldAnchor(ctx, card, version);
 	return {
 		_id: card._id,
-		anchor: anchorOf(card, version),
-		cardText: cardTextOf(card, version),
+		anchor,
+		cardText:
+			anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version),
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,
 		shown: card.status === "shown",
