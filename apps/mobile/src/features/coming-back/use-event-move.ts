@@ -16,13 +16,13 @@ export type MoveState = EventMove & { open: boolean; saving: boolean };
 /**
  * It got moved: the day picker's state, and the move. A card is a snapshot
  * (the episode's, a link's params), so the anchor the server returns is laid
- * over it here, and the question asks it at once; `onMoved` hands it on. A
- * move the server won't make (the event forgotten or refused) takes the
- * offer away.
+ * over it here, and the question asks it at once; `onMoved` hands it on,
+ * with the card it was made on. A move the server won't make (the event
+ * forgotten or refused) takes the offer away.
  */
 export function useEventMove(
 	card: WaitingCard | null,
-	onMoved: (anchor: Anchor) => void
+	onMoved: (cardId: WaitingCard["_id"], anchor: Anchor) => void
 ) {
 	const moveEvent = useMutation(api.followUps.eventMove.moveEvent);
 	const offline = useOffline();
@@ -63,7 +63,7 @@ export function useEventMove(
 		setOpen(false);
 		if (result.outcome === "moved") {
 			setOver({ anchor: result.anchor, cardId: card._id });
-			onMoved(result.anchor);
+			onMoved(card._id, result.anchor);
 			playAffirmativePress();
 			toast(CHECK_IN.move.moved(dayInWords(day)));
 		} else if (result.outcome !== "unchanged") {

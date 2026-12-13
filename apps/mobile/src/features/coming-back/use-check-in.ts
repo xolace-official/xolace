@@ -47,8 +47,8 @@ export function useCheckInData(): CheckIn {
 	const notOwn = linkedId ? linked.card : episodeCard;
 	const episode = fromParams || linkedId ? null : useEpisode.getState;
 	// It got moved lays the anchor it returns over the card (#1111).
-	const moving = useEventMove(fromParams ? own : notOwn, (anchor) =>
-		episode?.().moveCard(anchor)
+	const moving = useEventMove(fromParams ? own : notOwn, (cardId, anchor) =>
+		episode?.().moveCard(cardId, anchor)
 	);
 	const card = moving.card;
 	const reduced = useEffectiveReducedMotion();
