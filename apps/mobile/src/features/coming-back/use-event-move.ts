@@ -76,11 +76,10 @@ export function useEventMove(
 
 	return {
 		actions: {
-			closeMove: () => {
-				if (!saving) {
-					setOpen(false);
-				}
-			},
+			// Always: a native sheet dismissed by a swipe while saving is gone,
+			// and only `open` going false lets Change the day present it again.
+			// A save still going lands as it would (its toast, the anchor).
+			closeMove: () => setOpen(false),
 			move: (day: string) => {
 				move(day).catch(() => undefined);
 			},
