@@ -135,7 +135,7 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   session completes, before memory reads it. Once `saveItems` marks the session read
   (or the card starts after that, in `createAndStart`), `queueRewrite` rewrites it
   once, only while it is `pending`, has no `outreach` row (any nudge, even a
-  deferred one) and no `anchorKind`, and is not acute; `anchorOnTool` checks it all again
+  deferred one) and no `anchorKind`, and is not acute; `anchorOnItem` checks it all again
   after the model call. The anchor is a tool the user said helped in that session
   (`toolToldIn` in the gate: kept from it or last used in it, told, in reach). The
   writer reads that, the mirror and the `followUp` reader's memory profile

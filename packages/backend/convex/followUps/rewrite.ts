@@ -6,12 +6,13 @@
  * extraction has saved what the session told it, the follow-up is rewritten
  * once, and only while it can still change unseen: `pending` (not shown),
  * no nudge queued for it, not rewritten before, and never acute. Code picks
- * the anchor: a tool the user said helped in that session (`toolToldIn`),
- * told and in reach. The writer reads only that, the session's mirror and
- * the told-only memory profile (the gate's `followUp` reader). The question
- * goes in `anchorQuestion`; `cardText` stays the feeling question old
- * builds, the nudge and the widget read (ADR 0005). No tool, memory off, a
- * writer failure or a late extraction: the first text stands.
+ * the anchor, the first rung of `ANCHOR_RUNGS` that finds one: a tool the
+ * user said helped in that session (`toolToldIn`), told and in reach. The
+ * writer reads only that, the session's mirror and the told-only memory
+ * profile (the gate's `followUp` reader). The question goes in
+ * `anchorQuestion`; `cardText` stays the feeling question old builds, the
+ * nudge and the widget read (ADR 0005). No anchor, memory off, a writer
+ * failure or a late extraction: the first text stands.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -24,7 +25,10 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { writeAnchorQuestion } from "../ai/followUpCard";
-import { buildToolQuestionPrompt } from "../ai/prompts/followUpCardWriter";
+import {
+	type AnchorQuestionContext,
+	buildToolQuestionPrompt,
+} from "../ai/prompts/followUpCardWriter";
 import {
 	extractTextFromResponse,
 	FOLLOW_UP_CARD_MODEL,
@@ -32,16 +36,53 @@ import {
 import { recordAnthropicCall } from "../memory/costLedger";
 import {
 	anchoredTool,
+	type MemoryAccess,
 	memoryAccess,
 	openMemory,
 	toolToldIn,
 } from "../memory/gate";
+import { type AnchorKind, anchorKindValidator } from "./anchors";
 
 /** A question longer than this is a bad reply: the first text stands. */
 const MAX_QUESTION_CHARS = 200;
 
 /** One live card per session (`createAndStart`); this only bounds strays. */
 const CARDS_PER_SESSION = 5;
+
+/** One rung of the anchor picker: a kind of anchor, and how to find one. */
+type AnchorRung = {
+	kind: Exclude<AnchorKind, "mirror">;
+	/** What a session's follow-up may anchor on, or null: the next rung. */
+	pick: (
+		ctx: QueryCtx,
+		access: MemoryAccess,
+		session: Doc<"sessions">
+	) => Promise<Doc<"memory_items"> | null>;
+	/** The picked item while it may still be asked about, or null. */
+	held: (
+		ctx: QueryCtx,
+		access: MemoryAccess,
+		itemId: Id<"memory_items">
+	) => Promise<Doc<"memory_items"> | null>;
+	/** The writer's prompt for its question. */
+	prompt: (ctx: AnchorQuestionContext) => { system: string; user: string };
+};
+
+/**
+ * The anchor picker (spec #1102), in order: the first rung that finds an
+ * item wins, else the mirror. Each kind's answers and credit sit in
+ * `followUps/anchors.ts`.
+ */
+const ANCHOR_RUNGS: readonly AnchorRung[] = [
+	{
+		held: anchoredTool,
+		kind: "tool",
+		pick: toolToldIn,
+		prompt: buildToolQuestionPrompt,
+	},
+];
+
+const rungOf = (kind: AnchorKind) => ANCHOR_RUNGS.find((r) => r.kind === kind);
 
 /** Whether a follow-up's words may still change before the user sees any. */
 async function rewritable(
@@ -99,12 +140,14 @@ export async function queueRewrite(
 
 const rewriteInputValidator = v.object({
 	cardId: v.id("follow_up_cards"),
+	/** The anchored item as memory keeps it. */
+	item: v.string(),
 	itemId: v.id("memory_items"),
+	kind: anchorKindValidator,
 	memoryProfile: v.union(v.string(), v.null()),
 	mirrorText: v.union(v.string(), v.null()),
 	profileId: v.id("emotional_profiles"),
 	quote: v.union(v.string(), v.null()),
-	tool: v.string(),
 });
 
 /** What the writer may read for a session's follow-up, or null: no rewrite. */
@@ -117,13 +160,22 @@ export const rewriteInput = internalQuery({
 			return null;
 		}
 		const memory = await openMemory(ctx, card.emotionalProfileId, "followUp");
-		const tool = await toolToldIn(ctx, memory.access, session);
-		if (!tool) {
+		let picked: { item: Doc<"memory_items">; kind: AnchorKind } | null = null;
+		for (const rung of ANCHOR_RUNGS) {
+			const item = await rung.pick(ctx, memory.access, session);
+			if (item) {
+				picked = { item, kind: rung.kind };
+				break;
+			}
+		}
+		if (!picked) {
 			return null;
 		}
 		return {
 			cardId: card._id,
-			itemId: tool._id,
+			item: picked.item.text,
+			itemId: picked.item._id,
+			kind: picked.kind,
 			memoryProfile: memory.profile,
 			// gave_up sessions have no landed mirror.
 			mirrorText:
@@ -131,17 +183,15 @@ export const rewriteInput = internalQuery({
 					? null
 					: (session.mirrorText ?? null),
 			profileId: card.emotionalProfileId,
-			quote: tool.quote ?? null,
-			tool: tool.text,
+			quote: picked.item.quote ?? null,
 		};
 	},
 	returns: v.union(rewriteInputValidator, v.null()),
 });
 
 /**
- * Rewrite a session's follow-up around the tool it told memory helped. One
- * writer call, recorded in the memory cost ledger; anything unusable keeps
- * the first text.
+ * Rewrite a session's follow-up around its anchor. One writer call, recorded
+ * in the memory cost ledger; anything unusable keeps the first text.
  */
 export const rewrite = internalAction({
 	args: { sessionId: v.id("sessions") },
@@ -149,15 +199,14 @@ export const rewrite = internalAction({
 		const input = await ctx.runQuery(internal.followUps.rewrite.rewriteInput, {
 			sessionId,
 		});
-		if (!input) {
+		const rung = input && rungOf(input.kind);
+		if (!(input && rung)) {
 			return null;
 		}
 		let question: string;
 		try {
 			const startedAt = Date.now();
-			const response = await writeAnchorQuestion(
-				buildToolQuestionPrompt(input)
-			);
+			const response = await writeAnchorQuestion(rung.prompt(input));
 			await recordAnthropicCall(ctx, {
 				feature: "follow_up_anchor",
 				model: FOLLOW_UP_CARD_MODEL,
@@ -178,9 +227,10 @@ export const rewrite = internalAction({
 		if (!question || question.length > MAX_QUESTION_CHARS) {
 			return null;
 		}
-		await ctx.runMutation(internal.followUps.rewrite.anchorOnTool, {
+		await ctx.runMutation(internal.followUps.rewrite.anchorOnItem, {
 			cardId: input.cardId,
 			itemId: input.itemId,
+			kind: input.kind,
 			question,
 		});
 		return null;
@@ -189,28 +239,30 @@ export const rewrite = internalAction({
 });
 
 /**
- * Anchor a follow-up on its tool, if it still may change (rechecked here: a
+ * Anchor a follow-up on its item, if it still may change (rechecked here: a
  * nudge, a return or a showing may have come while the writer wrote) and the
- * tool is still theirs to ask about.
+ * item is still theirs to ask about.
  */
-export const anchorOnTool = internalMutation({
+export const anchorOnItem = internalMutation({
 	args: {
 		cardId: v.id("follow_up_cards"),
 		itemId: v.id("memory_items"),
+		kind: anchorKindValidator,
 		question: v.string(),
 	},
-	handler: async (ctx, { cardId, itemId, question }) => {
+	handler: async (ctx, { cardId, itemId, kind, question }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
-		if (!(card && (await rewritable(ctx, card)))) {
+		const rung = rungOf(kind);
+		if (!(card && rung && (await rewritable(ctx, card)))) {
 			return null;
 		}
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
-		if (!(await anchoredTool(ctx, access, itemId))) {
+		if (!(await rung.held(ctx, access, itemId))) {
 			return null;
 		}
 		await ctx.db.patch("follow_up_cards", cardId, {
 			anchorItemId: itemId,
-			anchorKind: "tool",
+			anchorKind: kind,
 			anchorQuestion: question,
 		});
 		return null;

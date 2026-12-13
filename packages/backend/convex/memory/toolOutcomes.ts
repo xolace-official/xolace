@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
+import { creditsAnchoredTool } from "../followUps/anchors";
 
 // =============================================================
 // TOOL OUTCOMES (#1079, support kit hooks): how a follow-up answer moves the
@@ -56,7 +57,7 @@ export function answerCredit(
 		"anchorAnswer" | "anchorKind" | "userResponse"
 	>
 ): ToolCredit | null {
-	const anchored = card.anchorKind === "tool";
+	const anchored = creditsAnchoredTool(card.anchorKind);
 	if (anchored && card.anchorAnswer === "didnt_get_to_it") {
 		return null;
 	}

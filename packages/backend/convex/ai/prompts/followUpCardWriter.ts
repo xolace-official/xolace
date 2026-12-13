@@ -131,18 +131,33 @@ ${sourceRule}
 }
 
 /**
- * What a tool-anchored check-in's question is written from (#1104): only
- * what the user told Xolace, never a guess. Never for an acute follow-up.
+ * What an anchored check-in's question is written from (#1104): only what
+ * the user told Xolace, never a guess. Never for an acute follow-up.
  */
-export type ToolQuestionContext = {
-	/** The tool as memory keeps it, e.g. that a walk round the block helps. */
-	tool: string;
+export type AnchorQuestionContext = {
+	/** The anchored item as memory keeps it, e.g. that a walk round the block helps. */
+	item: string;
 	/** Their own words it rests on, when they said it. */
 	quote?: string | null;
 	mirrorText?: string | null;
 	/** Their memory profile, told lines only (the gate's `followUp` reader). */
 	memoryProfile?: string | null;
 };
+
+/** An anchor question's user prompt: the item, their words, the mirror, the background. */
+function anchorFacts(lead: string, ctx: AnchorQuestionContext): string {
+	const facts = [`${lead}: ${ctx.item}`];
+	if (ctx.quote) {
+		facts.push(`Their words: "${ctx.quote}"`);
+	}
+	if (ctx.mirrorText) {
+		facts.push(`Mirror they confirmed: "${ctx.mirrorText}"`);
+	}
+	if (ctx.memoryProfile) {
+		facts.push(`Background, what they have told Xolace: ${ctx.memoryProfile}`);
+	}
+	return `Write the question.\n\n${facts.join("\n")}`;
+}
 
 /**
  * The prompt for a tool-anchored check-in's question (#1104): whether the
@@ -151,7 +166,7 @@ export type ToolQuestionContext = {
  * Didn't get to it). `cardText` stays the feeling question; this is asked
  * beside it, in the app only.
  */
-export function buildToolQuestionPrompt(ctx: ToolQuestionContext): {
+export function buildToolQuestionPrompt(ctx: AnchorQuestionContext): {
 	system: string;
 	user: string;
 } {
@@ -173,17 +188,7 @@ Name the thing that helped in their own plain terms, from what they told you bel
 - NEVER reference that this is an automated message, a "notification", or a "follow-up".
 - NEVER invent details the person did not express.`;
 
-	const facts = [`What they said helped: ${ctx.tool}`];
-	if (ctx.quote) {
-		facts.push(`Their words: "${ctx.quote}"`);
-	}
-	if (ctx.mirrorText) {
-		facts.push(`Mirror they confirmed: "${ctx.mirrorText}"`);
-	}
-	if (ctx.memoryProfile) {
-		facts.push(`Background, what they have told Xolace: ${ctx.memoryProfile}`);
-	}
-	return { system, user: `Write the question.\n\n${facts.join("\n")}` };
+	return { system, user: anchorFacts("What they said helped", ctx) };
 }
 
 /**

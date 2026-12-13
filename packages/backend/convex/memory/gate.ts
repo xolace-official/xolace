@@ -1501,17 +1501,17 @@ export async function toolToldIn(
 const CHAIN_VERSIONS = 50;
 
 /**
- * The tool a follow-up anchored on (#1104), as a reader may see it now: its
+ * An item a follow-up anchored on (#1104), as a reader may see it now: its
  * newest version, since a later session may have changed how it is said, or
  * null once it is out of reach (forgotten, declined, gone with its session).
  */
-export async function anchoredTool(
+async function anchoredItem(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	itemId: Id<"memory_items">
 ): Promise<Doc<"memory_items"> | null> {
 	const item = await ctx.db.get("memory_items", itemId);
-	if (item?.type !== "tool") {
+	if (!item) {
 		return null;
 	}
 	const newest = item.latest
@@ -1524,9 +1524,19 @@ export async function anchoredTool(
 					)
 					.take(CHAIN_VERSIONS)
 			).find((i) => i.latest);
-	return newest?.type === "tool"
+	return newest?.type === item.type
 		? await heldItem(ctx, access, newest, Date.now())
 		: null;
+}
+
+/** The tool a follow-up anchored on (#1104), as `anchoredItem` gives it. */
+export async function anchoredTool(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const tool = await anchoredItem(ctx, access, itemId);
+	return tool?.type === "tool" ? tool : null;
 }
 
 /** Tools each search fetches, for the few a reader gets. */

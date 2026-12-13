@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
+import { creditsAnchoredTool } from "../followUps/anchors";
 import { TOOL_LABEL } from "../rag";
 import { anchoredTool, memoryAccess, toolUsedBetween } from "./gate";
 import type { MemoryItemTool, MemoryItemType } from "./itemValidators";
@@ -85,7 +86,7 @@ export const creditAnswer = internalMutation({
 		}
 		const now = Date.now();
 		let tool: Doc<"memory_items"> | null = null;
-		if (card.anchorKind === "tool") {
+		if (creditsAnchoredTool(card.anchorKind)) {
 			tool = card.anchorItemId
 				? await anchoredTool(ctx, access, card.anchorItemId)
 				: null;

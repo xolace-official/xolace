@@ -97,7 +97,7 @@ const MIRROR_ANSWERS = [
 
 // A tool's: did the tool they said helped help again? Didn't get to it is an
 // answer too (still with it), but credits the tool nothing.
-export const TOOL_ANSWERS: OfferedAnswer[] = [
+export const TOOL_ANSWERS: readonly OfferedAnswer[] = [
 	{ answer: "helped", label: "It helped", response: "lighter" },
 	{ answer: "a_little", label: "A little", response: "lighter" },
 	{ answer: "not_this_time", label: "Not this time", response: "still_here" },
@@ -107,6 +107,33 @@ export const TOOL_ANSWERS: OfferedAnswer[] = [
 		response: "still_here",
 	},
 ];
+
+/**
+ * Which tool an answer to each kind of anchor credits (#1079, #1104): the
+ * tool it anchored on, by its own answer (`memory/toolOutcomes.ts`), or the
+ * tool used before the answer, by the response the answer reads as.
+ */
+type AnchorCredit = "anchored_tool" | "tool_used_before";
+
+/**
+ * Each anchor kind's rules: its answers and what they credit. A new kind adds
+ * a row here, a rung to the rewrite's picker (`followUps/rewrite.ts`) and its
+ * question's prompt.
+ */
+const ANCHOR_RULES: Record<
+	AnchorKind,
+	{ answers: readonly OfferedAnswer[]; credits: AnchorCredit }
+> = {
+	mirror: { answers: MIRROR_ANSWERS, credits: "tool_used_before" },
+	tool: { answers: TOOL_ANSWERS, credits: "anchored_tool" },
+};
+
+/**
+ * Whether an answer to this kind of anchor credits the tool it anchored on,
+ * not the tool used before it. A card with no stored anchor asks the mirror.
+ */
+export const creditsAnchoredTool = (kind: AnchorKind | undefined): boolean =>
+	ANCHOR_RULES[kind ?? "mirror"].credits === "anchored_tool";
 
 /**
  * What a follow-up asks and which answers it offers, from its card: its
@@ -120,13 +147,14 @@ export function anchorOf(
 	>
 ): Anchor {
 	if (
-		card.anchorKind === "tool" &&
+		card.anchorKind &&
+		card.anchorKind !== "mirror" &&
 		card.anchorQuestion &&
 		card.tier !== "acute"
 	) {
 		return {
-			answers: TOOL_ANSWERS,
-			kind: "tool",
+			answers: [...ANCHOR_RULES[card.anchorKind].answers],
+			kind: card.anchorKind,
 			question: card.anchorQuestion,
 		};
 	}
