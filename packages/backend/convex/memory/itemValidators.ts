@@ -65,6 +65,12 @@ export type MemoryItemSource = Infer<typeof memoryItemSourceValidator>;
  */
 export const memoryItemToolValidator = v.object({
 	howToTell: v.optional(v.string()),
+	/**
+	 * What it is in a few words, said to them ("your walk round the block"),
+	 * for the check-in's tool sheet (#1108); items kept before it have none.
+	 * Since #1108 `whenToUse` and `howToTell` are said to them too.
+	 */
+	name: v.optional(v.string()),
 	steps: v.array(v.string()),
 	whenToUse: v.string(),
 });

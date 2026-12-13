@@ -62,6 +62,7 @@ const WALK_TOOL = {
 	text: "A walk round the block helps them.",
 	tool: {
 		how_to_tell: "They come back calmer.",
+		name: "your walk round the block",
 		steps: ["Step outside", "Walk once round the block"],
 		when_to_use: "When work gets loud and they feel wound up.",
 	},
@@ -118,7 +119,7 @@ const remembered = () =>
 	);
 
 describe("tools from what helped", () => {
-	it("keeps what they said helped as a suggested tool: when, steps and how to tell", async () => {
+	it("keeps what they said helped as a suggested tool: its name, when, steps and how to tell", async () => {
 		replyWith([WALK_TOOL]);
 		await extract(await finished(VENT));
 
@@ -130,6 +131,7 @@ describe("tools from what helped", () => {
 			told: true,
 			tool: {
 				howToTell: "They come back calmer.",
+				name: "your walk round the block",
 				steps: ["Step outside", "Walk once round the block"],
 				whenToUse: "When work gets loud and they feel wound up.",
 			},
