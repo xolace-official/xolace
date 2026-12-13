@@ -45,7 +45,12 @@ import {
 	toldItemIn,
 	toolToldIn,
 } from "../memory/gate";
-import { type MemoryAnchorKind, memoryAnchorKindValidator } from "./anchors";
+import {
+	type Anchor,
+	anchorOf,
+	type MemoryAnchorKind,
+	memoryAnchorKindValidator,
+} from "./anchors";
 
 /** A question longer than this is a bad reply: the first text stands. */
 const MAX_QUESTION_CHARS = 200;
@@ -269,7 +274,10 @@ export const anchorOnItem = internalMutation({
 			return null;
 		}
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
-		if (!(await rung.held(ctx, access, itemId))) {
+		// The very version the writer read: a correction while it wrote makes
+		// its question about words the user has since changed.
+		const held = await rung.held(ctx, access, itemId);
+		if (held?._id !== itemId) {
 			return null;
 		}
 		await ctx.db.patch("follow_up_cards", cardId, {
@@ -281,3 +289,33 @@ export const anchorOnItem = internalMutation({
 	},
 	returns: v.null(),
 });
+
+/**
+ * What a follow-up asks and offers, as its user may see it now: its stored
+ * anchor while the item it rests on is still theirs to ask about (in reach,
+ * not forgotten, memory on), else its mirror, as `cardText` asks it. Every
+ * reader that shows or resolves an anchor goes through this, so a forgotten
+ * person or tool is never named again.
+ */
+export async function heldAnchor(
+	ctx: QueryCtx,
+	card: Pick<
+		Doc<"follow_up_cards">,
+		| "anchorItemId"
+		| "anchorKind"
+		| "anchorQuestion"
+		| "cardText"
+		| "emotionalProfileId"
+		| "tier"
+	>
+): Promise<Anchor> {
+	const kind = card.anchorKind;
+	if (kind && kind !== "mirror" && card.anchorItemId) {
+		const rung = rungOf(kind);
+		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
+		if (rung && (await rung.held(ctx, access, card.anchorItemId))) {
+			return anchorOf(card);
+		}
+	}
+	return anchorOf({ ...card, anchorKind: undefined });
+}

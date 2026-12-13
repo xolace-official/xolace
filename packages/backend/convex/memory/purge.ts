@@ -83,6 +83,7 @@ export async function purgeMemoryOff(
 		internal.episodicMemory.purgeAllRepliesForProfile,
 		// Memory items and their lane (#1078); the do-not-record list stays.
 		internal.memory.items.dropItemsForMemoryOff,
+		internal.memory.purge.clearFollowUpAnchors,
 	] as const;
 	for (const step of steps) {
 		await ctx.scheduler.runAfter(0, step, { emotionalProfileId });
@@ -168,6 +169,44 @@ export const stripUnderstandingWords = internalMutation({
 			await ctx.scheduler.runAfter(
 				0,
 				internal.memory.purge.stripUnderstandingWords,
+				{ cursor: page.continueCursor, emotionalProfileId }
+			);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * Clear what follow-ups were anchored on (#1104), a page at a time: the item,
+ * its kind and the question written from it. `cardText` stays, a feeling
+ * question old builds, the nudge and the widget read.
+ */
+export const clearFollowUpAnchors = internalMutation({
+	args: {
+		cursor: v.optional(v.union(v.string(), v.null())),
+		emotionalProfileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { cursor, emotionalProfileId }) => {
+		const page = await ctx.db
+			.query("follow_up_cards")
+			.withIndex("by_profile_created", (q) =>
+				q.eq("emotionalProfileId", emotionalProfileId)
+			)
+			.paginate({ cursor: cursor ?? null, numItems: PAGE });
+		for (const card of page.page) {
+			if (card.anchorKind !== undefined || card.anchorItemId !== undefined) {
+				await ctx.db.patch("follow_up_cards", card._id, {
+					anchorItemId: undefined,
+					anchorKind: undefined,
+					anchorQuestion: undefined,
+				});
+			}
+		}
+		if (!page.isDone) {
+			await ctx.scheduler.runAfter(
+				0,
+				internal.memory.purge.clearFollowUpAnchors,
 				{ cursor: page.continueCursor, emotionalProfileId }
 			);
 		}

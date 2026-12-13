@@ -6,7 +6,8 @@ import { isFollowUpPoolable } from "../lib/poolability";
 import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
-import { type AnchorAnswer, anchorOf } from "./anchors";
+import type { AnchorAnswer } from "./anchors";
+import { heldAnchor } from "./rewrite";
 
 // Same order of magnitude as a product-feedback note — a sentence or a few,
 // never a session transcript.
@@ -112,9 +113,10 @@ export async function resolveCardCore(
 	}
 
 	if (args.response) {
-		// An answer this follow-up doesn't offer (a stale or wrong client) is
-		// dropped: then the response alone counts.
-		const anchor = anchorOf(card);
+		// An answer this follow-up doesn't offer (a stale or wrong client, or
+		// one shown the anchor before its item was forgotten) is dropped: then
+		// the response alone counts.
+		const anchor = await heldAnchor(ctx, card);
 		const offered = anchor.answers.find((a) => a.answer === args.anchorAnswer);
 		const anchorAnswer = offered?.response ? offered.answer : undefined;
 		const response = offered?.response ?? args.response;

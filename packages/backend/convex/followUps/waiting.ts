@@ -22,7 +22,8 @@ import {
 } from "../lib/followUpCadence";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import schema from "../schema";
-import { anchorOf, anchorValidator } from "./anchors";
+import { anchorValidator } from "./anchors";
+import { heldAnchor } from "./rewrite";
 
 // One live card per profile (createAndStart supersedes); this only bounds a
 // profile left with strays by older code.
@@ -56,7 +57,7 @@ export const getWaitingCard = query({
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
 		const card = await findWaitingCard(ctx, profile._id, Date.now());
-		return card ? toWaitingCard(card) : null;
+		return card ? await toWaitingCard(ctx, card) : null;
 	},
 	returns: v.union(waitingCardValidator, v.null()),
 });
@@ -74,7 +75,7 @@ export const getAnchor = query({
 		if (!card || card.emotionalProfileId !== profile._id) {
 			return null;
 		}
-		return anchorOf(card);
+		return await heldAnchor(ctx, card);
 	},
 	returns: v.union(anchorValidator, v.null()),
 });
@@ -104,12 +105,13 @@ export async function findWaitingCard(
 	);
 }
 
-function toWaitingCard(
+async function toWaitingCard(
+	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">
-): Infer<typeof waitingCardValidator> {
+): Promise<Infer<typeof waitingCardValidator>> {
 	return {
 		_id: card._id,
-		anchor: anchorOf(card),
+		anchor: await heldAnchor(ctx, card),
 		cardText: card.cardText,
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,
