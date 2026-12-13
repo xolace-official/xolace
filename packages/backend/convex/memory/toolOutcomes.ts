@@ -14,7 +14,7 @@ import type { Doc } from "../_generated/dataModel";
 //
 // A follow-up anchored on a tool (#1104) credits that tool from the answer
 // to it: It helped as lighter, A little half as much, Not this time as still
-// sitting with it, and Didn't get to it not at all.
+// with it, and Didn't get to it not at all.
 // =============================================================
 
 /** The answers that credit a tool; a dismiss or a "processed" says nothing. */
@@ -48,7 +48,7 @@ export type ToolCredit = { answer: CreditedAnswer; step: number };
  * a tool (#1104), the anchor's answer decides: A little moves it half as
  * far, Didn't get to it not at all, and an older build's I worked through
  * it counts as lighter. Otherwise the response, as today: lighter, still
- * sitting with it or heavier, and nothing for the rest.
+ * with it or heavier, and nothing for the rest.
  */
 export function answerCredit(
 	card: Pick<

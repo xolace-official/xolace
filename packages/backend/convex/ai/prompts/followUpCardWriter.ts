@@ -15,6 +15,7 @@
  * sample outputs (positive examples cause mode-collapse / fixation).
  */
 
+import { TOOL_ANSWERS } from "../../followUps/anchors";
 import type { Domain } from "../../lib/understandingVocab";
 
 export type FollowUpCardTier = "acute" | "elevated" | "standard";
@@ -156,7 +157,7 @@ export function buildToolQuestionPrompt(ctx: ToolQuestionContext): {
 } {
 	const system = `You are the voice of Xolace writing a single, quiet follow-up check-in.
 
-Xolace is an emotional processing space, not therapy and not a chatbot. A while ago the person said something helped them. Ask, gently, whether it helped this time and how things are sitting now. They will answer with one of: "It helped", "A little", "Not this time", "Didn't get to it", so the question must read naturally with each of those.
+Xolace is an emotional processing space, not therapy and not a chatbot. A while ago the person said something helped them. Ask, gently, whether it helped this time and how things are sitting now. They will answer with one of: ${TOOL_ANSWERS.map((a) => `"${a.label}"`).join(", ")}, so the question must read naturally with each of those.
 
 ## Output
 Return ONLY the question. One sentence, at most two short ones. No greeting, no name, no preamble, no quotation marks, no markdown, no emoji. Under 160 characters.

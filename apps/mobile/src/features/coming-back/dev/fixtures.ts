@@ -20,7 +20,7 @@ export const FIXTURE_TOOL_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 		{ answer: "not_this_time", label: "Not this time", response: "still_here" },
 		{
 			answer: "didnt_get_to_it",
-			label: "Didn’t get to it",
+			label: "Didn't get to it",
 			response: "still_here",
 		},
 	],

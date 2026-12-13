@@ -178,7 +178,7 @@ export const rewrite = internalAction({
 		if (!question || question.length > MAX_QUESTION_CHARS) {
 			return null;
 		}
-		await ctx.runMutation(internal.followUps.rewrite.anchor, {
+		await ctx.runMutation(internal.followUps.rewrite.anchorOnTool, {
 			cardId: input.cardId,
 			itemId: input.itemId,
 			question,
@@ -193,7 +193,7 @@ export const rewrite = internalAction({
  * nudge, a return or a showing may have come while the writer wrote) and the
  * tool is still theirs to ask about.
  */
-export const anchor = internalMutation({
+export const anchorOnTool = internalMutation({
 	args: {
 		cardId: v.id("follow_up_cards"),
 		itemId: v.id("memory_items"),

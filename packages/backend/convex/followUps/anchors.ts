@@ -97,7 +97,7 @@ const MIRROR_ANSWERS = [
 
 // A tool's: did the tool they said helped help again? Didn't get to it is an
 // answer too (still with it), but credits the tool nothing.
-const TOOL_ANSWERS: OfferedAnswer[] = [
+export const TOOL_ANSWERS: OfferedAnswer[] = [
 	{ answer: "helped", label: "It helped", response: "lighter" },
 	{ answer: "a_little", label: "A little", response: "lighter" },
 	{ answer: "not_this_time", label: "Not this time", response: "still_here" },
