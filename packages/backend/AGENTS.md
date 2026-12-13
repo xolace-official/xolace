@@ -128,7 +128,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   today's four, under the labels the app has always shown. A told item's are Better,
   About the same and Harder (lighter, still with it, heavier). Each kind's answers
   and which tool its answer credits sit in one table, `ANCHOR_RULES`; a new kind adds
-  a row there and a rung to the rewrite's `ANCHOR_RUNGS`. `getWaitingCard` carries it as `anchor`, and
+  a row there, a rung to the rewrite's `ANCHOR_RUNGS` (its picker and recheck in the
+  gate, its question's prompt) and its literal to `memoryAnchorKindValidator`.
+  `getWaitingCard` carries it as `anchor`, and
   `followUps/waiting.getAnchor` reads it by id for a check-in opened with its card in
   hand (You's Follow-ups). `resolveCard` takes an optional `anchorAnswer`: when the
   card offers it, it is stored on the card beside the `userResponse` it reads as (that
@@ -142,9 +144,10 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   after the model call. The anchor is the first rung of `ANCHOR_RUNGS` that finds
   one: a tool the user said helped in that session (`toolToldIn` in the gate: kept
   from it or last used in it, told, in reach), else the person or fact kept from it
-  that weighs most (`toldItemIn`, #1106: told, in reach; never a preference, and an
-  item only sighted again in this session keeps the session that first kept it, so
-  it is not this one's). The writer reads that, the mirror and the `followUp` reader's memory profile
+  that weighs most (`toldItemIn`, #1106: told, in reach, never a preference). An
+  item said again in a later session keeps the `sessionId` it rests on and gets
+  `lastSightedIn`, so that session's follow-up may ask about it too. The writer
+  reads that, the mirror and the `followUp` reader's memory profile
   (`TOLD_ONLY`, the first card writer's too): only lines whose items are all told
   and none a tool or an anticipated moment, no signature insight, never the
   semantic profile (it cites no item); what they set right still shows. It writes
