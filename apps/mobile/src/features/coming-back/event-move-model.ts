@@ -29,7 +29,7 @@ export function localDate(day: string): Date {
 }
 
 /** A `YYYY-MM-DD` day at UTC midnight, to say it in any time zone. */
-export const utcDate = (day: string): Date => new Date(`${day}T00:00:00Z`);
+const utcDate = (day: string): Date => new Date(`${day}T00:00:00Z`);
 
 /** The day Material's picker reports, which it gives as UTC midnight. */
 export const utcDay = (at: Date): string => at.toISOString().slice(0, DAY);
