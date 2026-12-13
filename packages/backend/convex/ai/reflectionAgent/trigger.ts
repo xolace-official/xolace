@@ -59,8 +59,8 @@ export const onSessionComplete = internalAction({
 		}
 
 		// ── Light pass: refresh the trajectory line ──────────────────
-		// Not once they have a memory profile (#1086): no reader sees the
-		// semantic profile's trajectory then, so the call would buy nothing.
+		// Not once their readers get the memory profile (#1086): none sees
+		// the semantic profile's trajectory then, so the call would buy nothing.
 		try {
 			const retired: boolean = await ctx.runQuery(
 				internal.memory.profile.hasMemoryProfile,

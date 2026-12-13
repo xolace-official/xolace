@@ -6,7 +6,8 @@
  * or logs the letter's words.
  */
 import type { LetterCheckDeps } from "../../letters/decide";
-import { checkWordsSafety, SAFETY_DEADLINE_MS, within } from "../intake/read";
+import { within } from "../../lib/deadline";
+import { checkWordsSafety, SAFETY_DEADLINE_MS } from "../intake/read";
 import {
 	extractTextFromResponse,
 	getAnthropicClient,

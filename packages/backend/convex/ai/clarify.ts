@@ -3,7 +3,7 @@ import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { ExerciseSimilarity } from "../exercises/match";
 import { ERROR_CODES } from "../lib/shared";
-import { keepCorrections, proposeCorrections } from "../memory/corrections";
+import { keepCorrections, startCorrectionRead } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
@@ -148,12 +148,12 @@ export const handleClarification = internalAction({
 			// known. No added words, or a Talk's, is no call at all.
 			const correctionRead =
 				addedText.length > 0 && session.entryType !== "talk"
-					? proposeCorrections(ctx, {
+					? startCorrectionRead(ctx, {
 							profileId: context.memory.profileId,
 							reader: "clarify",
 							words: addedText,
 						})
-					: Promise.resolve(null);
+					: () => Promise.resolve(null);
 
 			// Base: what they wrote and the feeling words they picked (B10).
 			const accumulatedInput = buildAccumulatedInput(
@@ -295,7 +295,7 @@ export const handleClarification = internalAction({
 			const corrections =
 				safeguardLevel === "crisis"
 					? []
-					: await keepCorrections(ctx, await correctionRead, {
+					: await keepCorrections(ctx, await correctionRead(), {
 							entryType: session.entryType,
 							profileId: context.memory.profileId,
 							safeguardLevel,

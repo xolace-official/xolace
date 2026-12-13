@@ -5,7 +5,7 @@ import type { ExerciseSimilarity } from "../exercises/match";
 import { slotKeysToFill } from "../exercises/slots";
 import { AI_MIRROR_LIMITS_PLUS, rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
-import { keepCorrections, proposeCorrections } from "../memory/corrections";
+import { keepCorrections, startCorrectionRead } from "../memory/corrections";
 import type { EpisodicSearch } from "../memory/episodes";
 import { recall } from "../memory/gate";
 import { posthog } from "../posthog";
@@ -157,8 +157,8 @@ export const generateMirror = internalAction({
 			});
 			const correctionRead =
 				session.entryType === "talk"
-					? Promise.resolve(null)
-					: proposeCorrections(ctx, {
+					? () => Promise.resolve(null)
+					: startCorrectionRead(ctx, {
 							profileId: context.memory.profileId,
 							reader: "mirror",
 							words,
@@ -250,7 +250,7 @@ export const generateMirror = internalAction({
 			const corrections =
 				safeguard.level === "crisis"
 					? []
-					: await keepCorrections(ctx, await correctionRead, {
+					: await keepCorrections(ctx, await correctionRead(), {
 							entryType: session.entryType,
 							profileId: context.memory.profileId,
 							safeguardLevel: safeguard.level,

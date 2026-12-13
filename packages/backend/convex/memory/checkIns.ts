@@ -272,7 +272,8 @@ export async function toldOnOf(
 /**
  * Hand every check-in now due to the outreach router, each once: the row
  * goes whatever happens. One whose item the gate no longer lets through, or
- * whose morning is long gone, makes nothing. A yearly event plans its next.
+ * whose morning is long gone, makes nothing. A yearly event plans its next,
+ * while it is the newest version.
  */
 export const sweep = internalMutation({
 	args: {},
@@ -320,9 +321,15 @@ export const sweep = internalMutation({
 					provenance: { triggerReason: "event_check_in" },
 				});
 			}
+			// A version no longer newest plans no next: it would come due every
+			// year and send nothing. One given back is planned again then
+			// (`restoreNewest`).
+			if (!planned.latest) {
+				continue;
+			}
 			// A yearly event's next, even one out of reach today: an undone
-			// forget or a version given back still has its day next year.
-			// The purge that deletes the item deletes its check-ins.
+			// forget still has its day next year. The purge that deletes the
+			// item deletes its check-ins.
 			await planCheckIn(
 				ctx,
 				{

@@ -520,6 +520,24 @@ describe("forget", () => {
 		expect(matches.every((m) => m.item?.text !== KOFI)).toBe(true);
 	});
 
+	it("keeps the words of a Talk since judged elevated off the do-not-record list", async () => {
+		const talk = await moment(VENT);
+		const id = await taught(talk, KOFI);
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", talk, {
+				entryType: "talk",
+				safeguardLevel: "elevated",
+			})
+		);
+
+		await user.t.mutation(api.memory.remember.forget, { itemId: id });
+
+		const entries = await user.root.run((ctx) =>
+			ctx.db.query("memory_do_not_record").collect()
+		);
+		expect(entries.map((e) => e.text)).toEqual([KOFI]);
+	});
+
 	it("hides and purges the newest version of a chain over a hundred long", async () => {
 		const session = await moment(VENT);
 		const root = await taught(session, KOFI, { latest: false });

@@ -269,6 +269,21 @@ describe("an upcoming event (#1084)", () => {
 		]);
 	});
 
+	it("stays, without their words, once its Talk is judged elevated", async () => {
+		replyWith([INTERVIEW]);
+		const talk = await told(VENT, { entryType: "talk" });
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", talk, { safeguardLevel: "elevated" })
+		);
+
+		const [event] = await remembered();
+		expect(event).toMatchObject({ type: "upcoming_event" });
+		expect(event?.quote).toBeUndefined();
+		// Its check-in still goes, not stood down as `memory_gone`.
+		await sweepAt(THURSDAY_9AM);
+		expect(pushes).toHaveLength(1);
+	});
+
 	it("dates a reopened Talk's new words from the day they were said", async () => {
 		vi.setSystemTime(MONDAY - 7 * DAY);
 		const sessionId = await seedSession(user.root, user.profileId, {
@@ -424,6 +439,53 @@ describe("an upcoming event (#1084)", () => {
 		]);
 		vi.setSystemTime(Date.UTC(2027, 5, 1));
 		expect(await remembered()).toHaveLength(1);
+	});
+	it("plans no next for a version a newer one replaced, until it is given back", async () => {
+		const DAD = {
+			...INTERVIEW,
+			event: { date: "2019-12-20", yearly: true },
+			quote: "a year since dad died",
+			text: "Their dad died on 20 December; the day comes round each year.",
+		};
+		replyWith([DAD]);
+		await told("It's a year since dad died, December 20th. It still hurts.");
+		const first = await eventItem();
+		replyWith([
+			{
+				...DAD,
+				quote: "seven years since dad died",
+				text: "Their dad died on 20 December 2019; the day comes round each year.",
+				updates: "i1",
+			},
+		]);
+		const later = await told("Seven years since dad died this December 20th.");
+		const second = await eventItem();
+		expect(second).not.toBe(first);
+
+		await sweepAt(Date.UTC(2026, 11, 20, 9));
+		expect(await checkIns()).toHaveLength(1);
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2027-12-20", itemId: second }),
+		]);
+
+		const { purgeSessions } = await import("../lib/sessionCascade");
+		await user.root.run(async (ctx) => {
+			const session = await ctx.db.get("sessions", later);
+			if (session) {
+				await purgeSessions(ctx, user.profileId, [session]);
+			}
+		});
+		expect(await eventItem()).toBe(first);
+		// Planned from the day its own words were said, so today's is still
+		// its day; the chain's check-in already went, and none goes twice.
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2026-12-20", itemId: first }),
+		]);
+		await sweepAt(Date.UTC(2026, 11, 20, 10));
+		expect(await checkIns()).toHaveLength(1);
+		expect(await candidates()).toEqual([
+			expect.objectContaining({ date: "2027-12-20", itemId: first }),
+		]);
 	});
 });
 

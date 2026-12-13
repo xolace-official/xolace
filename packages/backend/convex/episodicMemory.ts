@@ -19,7 +19,7 @@ import { recordEmbedding } from "./memory/costLedger";
 import type { MemoryCostFeature } from "./memory/costPrices";
 import { doNotRecordOf } from "./memory/doNotRecord";
 import { REPLY_KEY_PREFIX } from "./memory/episodes";
-import { withoutForgotten } from "./memory/forgetPolicy";
+import { forgottenEntry, withoutForgotten } from "./memory/forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./memory/gate";
 import {
 	EPISODIC_STATUS,
@@ -135,9 +135,11 @@ export const getSessionForEpisodic = internalQuery({
 		// every build of the episode, whenever it runs.
 		const forgotten = (
 			await doNotRecordOf(ctx, session.emotionalProfileId)
-		).map((d) => ({ itemText: d.itemText, text: d.text }));
+		).map(forgottenEntry);
 		const without = (text: string | undefined) =>
-			text === undefined ? null : withoutForgotten(text, forgotten);
+			text === undefined
+				? null
+				: withoutForgotten(text, forgotten, session._id);
 		const rawInput = without(session.rawInput);
 		// A word of theirs that was only in what they asked to forget goes too.
 		const keptWords = (rawInput ?? "").toLowerCase();

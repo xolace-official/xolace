@@ -75,6 +75,22 @@ export async function queueProfileBuild(
 }
 
 /**
+ * Keep their semantic profile from every reader for good (`semanticCut`):
+ * they forgot something, and it cites nothing a forget could take out. A
+ * user with no memory profile yet gets the mark with their first build,
+ * while the forget or its do-not-record entry stands.
+ */
+export async function cutSemanticProfile(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	const row = await memoryProfileRow(ctx, profileId);
+	if (row && !row.semanticCut) {
+		await ctx.db.patch("memory_profiles", row._id, { semanticCut: true });
+	}
+}
+
+/**
  * Drop every stored line citing one of these items: call it wherever memory
  * items are deleted (a session purge, a forget), in the same transaction.
  */

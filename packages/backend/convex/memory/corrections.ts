@@ -21,6 +21,7 @@ import {
 	levelAbove,
 	type SafeguardLevel,
 } from "../ai/safeguard";
+import { within } from "../lib/deadline";
 import { safeguardLevelValidator } from "../lib/validators";
 import { admitCorrection, soundsLikeCorrection } from "./correctionPolicy";
 import { recordAnthropicCall } from "./costLedger";
@@ -76,6 +77,8 @@ export async function proposeCorrections(
 	input: {
 		profileId: Id<"emotional_profiles">;
 		reader: MemoryReader;
+		/** Stops the model call: an aborted read is no correction. */
+		signal?: AbortSignal;
 		words: string;
 	}
 ): Promise<CorrectionProposal | null> {
@@ -104,7 +107,7 @@ export async function proposeCorrections(
 		});
 		// Read before the call: the ledger keeps a call after a wipe by it.
 		const startedAt = Date.now();
-		const response = await requestCorrections(prompt);
+		const response = await requestCorrections(prompt, input.signal);
 		await recordAnthropicCall(ctx, {
 			feature: "memory_corrections",
 			model: MEMORY_CORRECTIONS_MODEL,
@@ -131,6 +134,33 @@ export async function proposeCorrections(
 		});
 		return null;
 	}
+}
+
+/**
+ * How long a mirror waits on the correction read once it is ready to keep
+ * it. The read runs beside the classifier, so it has usually answered by
+ * then; a slow or rate-limited one must not hold the mirror for the client's
+ * own timeout and retries.
+ */
+export const CORRECTION_WAIT_MS = 3000;
+
+/**
+ * Start reading a mirror's words for corrections, beside its other work.
+ * Call what it returns when the mirror is ready to keep them: the proposal,
+ * or null if the read is still out {@link CORRECTION_WAIT_MS} later, when it
+ * is stopped. A late read is no correction.
+ */
+export function startCorrectionRead(
+	ctx: ActionCtx,
+	input: {
+		profileId: Id<"emotional_profiles">;
+		reader: MemoryReader;
+		words: string;
+	}
+): () => Promise<CorrectionProposal | null> {
+	const abort = new AbortController();
+	const read = proposeCorrections(ctx, { ...input, signal: abort.signal });
+	return () => within(read, CORRECTION_WAIT_MS, () => null, abort);
 }
 
 /**

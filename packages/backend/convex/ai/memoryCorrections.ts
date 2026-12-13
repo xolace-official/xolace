@@ -18,13 +18,17 @@ const MEMORY_CORRECTIONS_MAX_TOKENS = 600;
  * correction policy and records the call in the memory cost ledger.
  */
 export async function requestCorrections(
-	prompt: CorrectionPrompt
+	prompt: CorrectionPrompt,
+	signal?: AbortSignal
 ): Promise<Anthropic.Message> {
-	return await getAnthropicClient().messages.create({
-		max_tokens: MEMORY_CORRECTIONS_MAX_TOKENS,
-		messages: [{ content: prompt.user, role: "user" }],
-		model: MEMORY_CORRECTIONS_MODEL,
-		system: prompt.system,
-		thinking: thinkingOff(MEMORY_CORRECTIONS_MODEL),
-	});
+	return await getAnthropicClient().messages.create(
+		{
+			max_tokens: MEMORY_CORRECTIONS_MAX_TOKENS,
+			messages: [{ content: prompt.user, role: "user" }],
+			model: MEMORY_CORRECTIONS_MODEL,
+			system: prompt.system,
+			thinking: thinkingOff(MEMORY_CORRECTIONS_MODEL),
+		},
+		{ signal }
+	);
 }

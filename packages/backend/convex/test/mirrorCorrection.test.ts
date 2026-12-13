@@ -47,6 +47,8 @@ const stub = vi.hoisted(() => ({
 	plus: false,
 	/** How many correction reads were sent. */
 	reads: 0,
+	/** The signal a hanging correction read was sent with. */
+	signal: undefined as AbortSignal | undefined,
 }));
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -63,11 +65,15 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (args: { system: string }) => {
+			create: async (
+				args: { system: string },
+				options?: { signal?: AbortSignal }
+			) => {
 				const reading = args.system.startsWith("Xolace keeps a short list");
 				if (reading) {
 					stub.reads += 1;
 					if (stub.hangs) {
+						stub.signal = options?.signal;
 						return await new Promise<never>(() => undefined);
 					}
 				} else {
@@ -107,6 +113,7 @@ beforeEach(async () => {
 	stub.mirrors = [];
 	stub.plus = false;
 	stub.reads = 0;
+	stub.signal = undefined;
 	user = await asNewUser();
 	// Extraction is queued beside the mirror; its own tests run it.
 	batchWorkerTest.register(user.root);
@@ -266,6 +273,30 @@ describe("a correction in a vent", () => {
 		);
 		expect(session?.mirrorText).toBe(MIRROR);
 		expect(await texts()).toEqual([DAD]);
+	});
+
+	it("waits only briefly on a correction read that never answers, then stops it", async () => {
+		stub.plus = true;
+		stub.hangs = true;
+		await kept(DAD, "my dad shouted at me at Christmas");
+
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			const venting = vent(SAID);
+			while (!stub.signal?.aborted) {
+				await vi.advanceTimersByTimeAsync(1000);
+			}
+			const sessionId = await venting;
+
+			const session = await user.root.run((ctx) =>
+				ctx.db.get("sessions", sessionId)
+			);
+			expect(session?.mirrorText).toBe(MIRROR);
+			expect(stub.mirrors[0]).not.toContain("one quiet line");
+			expect(await texts()).toEqual([DAD]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("keeps no correction from a crisis vent, and asks for no acknowledgement", async () => {

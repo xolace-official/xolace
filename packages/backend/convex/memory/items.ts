@@ -1,4 +1,5 @@
 import { defineBatchWorkerValidators, ping } from "@convex-dev/batch-worker";
+import { vOnCompleteArgs } from "@convex-dev/workpool";
 import { type Infer, v } from "convex/values";
 import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -39,7 +40,10 @@ import {
 	isCorrectable,
 } from "./correctionPolicy";
 import { recordAnthropicCall, recordEmbedding } from "./costLedger";
-import type { MemoryCostFeature } from "./costPrices";
+import {
+	type MemoryCostFeature,
+	memoryCostFeatureValidator,
+} from "./costPrices";
 import { DO_NOT_RECORD_HINT, doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { ITEM_KEY_PREFIX } from "./episodes";
 import { calendarDay, eventExpiresAt } from "./eventPolicy";
@@ -70,6 +74,7 @@ import {
 import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
+import { extractionOf, teaches, UNSCREENED_STATES } from "./readMarks";
 import { itemLaneEntry } from "./tools";
 
 // =============================================================
@@ -109,6 +114,12 @@ export const SESSIONS_PER_CALL = 8;
  */
 const MAX_SESSION_CHARS = 6000;
 
+/**
+ * How long a run that failed past the pool's retries waits before each of
+ * its later rounds; past the last it is given up, and logged.
+ */
+const RETRY_ROUNDS_MS = [30 * 60_000, 2 * 3_600_000, 8 * 3_600_000];
+
 /** Known items shown to the model, newest first. */
 const KNOWN_ITEMS = 60;
 
@@ -123,22 +134,6 @@ const PURGE_PAGE = 100;
 
 /** The RAG key of an item's entry. */
 export const itemKey = (id: Id<"memory_items">) => `${ITEM_KEY_PREFIX}${id}`;
-
-/** Whether a session may teach memory anything at all. */
-const teaches = (session: Doc<"sessions">) =>
-	session.safeguardLevel !== "crisis" && session.kept !== false;
-
-/**
- * States in which a reopened Talk's new turns (from `talkFromSeq`) have no
- * safeguard verdict yet: live again after "Say more", being mirrored again,
- * or failed before its new verdict.
- */
-const UNSCREENED_STATES: ReadonlySet<Doc<"sessions">["state"]> = new Set([
-	"initiated",
-	"input_received",
-	"processing",
-	"error",
-]);
 
 /**
  * The last turn a finished screening covered (#1082 review): a reopened
@@ -299,15 +294,12 @@ export const claimExtractions = internalMutation({
 		}
 		for (const { backfill, profileId, sessionIds } of byUser.values()) {
 			for (let i = 0; i < sessionIds.length; i += SESSIONS_PER_CALL) {
-				await memoryPool.enqueueAction(
-					ctx,
-					internal.memory.items.extractForUser,
-					{
-						...(backfill ? { backfill } : {}),
-						profileId,
-						sessionIds: sessionIds.slice(i, i + SESSIONS_PER_CALL),
-					}
-				);
+				await startExtraction(ctx, {
+					...(backfill ? { backfill } : {}),
+					profileId,
+					round: 0,
+					sessionIds: sessionIds.slice(i, i + SESSIONS_PER_CALL),
+				});
 			}
 		}
 		return null;
@@ -315,40 +307,62 @@ export const claimExtractions = internalMutation({
 	returns: queued.vMutationReturns,
 });
 
+/** One claimed extraction, and which round of tries it is on. */
+const extractionRunValidator = v.object({
+	backfill: v.optional(v.boolean()),
+	profileId: v.id("emotional_profiles"),
+	round: v.number(),
+	sessionIds: v.array(v.id("sessions")),
+});
+
+/**
+ * Start a claimed extraction on the memory pool. Its queue rows are gone by
+ * now, so the pool's word on it (`extractionDone`) is what tries it again.
+ */
+async function startExtraction(
+	ctx: MutationCtx,
+	run: Infer<typeof extractionRunValidator>
+): Promise<void> {
+	const { round, ...args } = run;
+	const runAfter = RETRY_ROUNDS_MS[round - 1];
+	await memoryPool.enqueueAction(
+		ctx,
+		internal.memory.items.extractForUser,
+		args,
+		{
+			context: run,
+			onComplete: internal.memory.items.extractionDone,
+			...(runAfter === undefined ? {} : { runAfter }),
+		}
+	);
+}
+
+/**
+ * The pool's word on an extraction: one that failed past its retries is
+ * tried again later, a few rounds, so an outage leaves no session unread.
+ */
+export const extractionDone = internalMutation({
+	args: vOnCompleteArgs(extractionRunValidator),
+	handler: async (ctx, { context, result }) => {
+		if (result.kind !== "failed") {
+			return null;
+		}
+		if (context.round >= RETRY_ROUNDS_MS.length) {
+			console.error(
+				`Memory extraction given up after ${context.round + 1} rounds: ` +
+					`${context.sessionIds.length} session(s) unread. ${result.error}`
+			);
+			return null;
+		}
+		await startExtraction(ctx, { ...context, round: context.round + 1 });
+		return null;
+	},
+	returns: v.null(),
+});
+
 // ---------------------------------------------------------------
 // Extraction
 // ---------------------------------------------------------------
-
-const extractionOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
-	ctx.db
-		.query("memory_item_extractions")
-		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
-		.unique();
-
-/**
- * Whether the memory backfill (#1086) may read this session: one the live
- * queue would read, never read and not waiting for it. Here beside the queue,
- * so the two agree; with `since`, the time memory was last turned back on.
- */
-export async function awaitsExtraction(
-	ctx: QueryCtx,
-	session: Doc<"sessions">,
-	since: number
-): Promise<boolean> {
-	if (
-		!teaches(session) ||
-		session.createdAt < since ||
-		UNSCREENED_STATES.has(session.state) ||
-		(await extractionOf(ctx, session._id))
-	) {
-		return false;
-	}
-	const waiting = await ctx.db
-		.query("memory_item_queue")
-		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
-		.first();
-	return waiting === null;
-}
 
 /**
  * What one session gives extraction: its new words, how far they go, and the
@@ -575,7 +589,8 @@ export const extractionInput = internalQuery({
 /**
  * Extract the items a user's finished sessions hold: one model call, the
  * policy over its reply, then the store and the item lane. Runs on the memory
- * pool, which retries a failed run; nothing is marked read until the items
+ * pool, which retries a failed run (and `extractionDone` tries one that
+ * failed past those again later); nothing is marked read until the items
  * land, so a retry reads the same words again.
  */
 export const extractForUser = internalAction({
@@ -590,22 +605,38 @@ export const extractForUser = internalAction({
 			backfill,
 		});
 		// A long Talk's next part: queued only now its last part is marked.
-		for (const sessionId of more) {
-			await ctx.runMutation(internal.memory.items.enqueueExtraction, {
-				...(backfill ? { backfill } : {}),
-				sessionId,
-			});
-		}
+		await queueNextParts(ctx, more, backfill);
 		return null;
 	},
 	returns: v.null(),
 });
 
 /**
+ * Queue long Talks' next parts for the live path. A Talk marked read through
+ * one part is no longer the backfill's to find (`awaitsExtraction`), so a run
+ * that fails after marking it queues the rest before it throws.
+ */
+export async function queueNextParts(
+	ctx: Pick<ActionCtx, "runMutation">,
+	sessionIds: Id<"sessions">[],
+	backfill?: boolean
+): Promise<void> {
+	for (const sessionId of sessionIds) {
+		await ctx.runMutation(internal.memory.items.enqueueExtraction, {
+			...(backfill ? { backfill } : {}),
+			sessionId,
+		});
+	}
+}
+
+/**
  * One extraction of these sessions, as the live queue runs it and the memory
  * backfill (#1086) reuses it: the read, one model call through the policy,
- * the save and the item lane. Returns the long Talks with words still to
- * read, for the caller to read next.
+ * the save and the item lane. A reply cut short at its length limit would
+ * fail alike on every retry, so the sessions are read again in two halves; a
+ * lone session is asked for once more with a longer limit, then marked read.
+ * Returns the long Talks with words still to read, for the caller to read
+ * next.
  */
 export async function extractSessions(
 	ctx: ActionCtx,
@@ -636,12 +667,49 @@ export async function extractSessions(
 	const sessions = input.sessions.filter((s) => s.text.trim());
 	let proposed: Proposal = { corrections: [], items: [] };
 	if (sessions.length > 0) {
-		proposed = await propose(ctx, profileId, feature, {
+		const asked = {
 			doNotRecord: input.doNotRecord,
 			doNotRecordHint: input.doNotRecordHint,
 			known: input.known,
 			sessions,
-		});
+		};
+		let reply = await propose(ctx, profileId, feature, asked);
+		if (reply === null && sessions.length === 1) {
+			// Nothing left to halve: asked once more with room for a longer
+			// reply. Cut again, the session is marked read with nothing kept,
+			// since every later try would be cut the same way.
+			reply = await propose(ctx, profileId, feature, asked, { roomy: true });
+			if (reply === null) {
+				console.error(
+					"Memory extraction: one session's reply ran past its length " +
+						`limit twice; nothing kept from session ${sessions[0]?.sessionId}`
+				);
+				reply = { corrections: [], items: [] };
+			}
+		}
+		if (reply === null) {
+			// Nothing is kept from the cut reply: each half is read afresh, the
+			// sessions with no words to read going with the first.
+			const second = sessions
+				.slice(Math.ceil(sessions.length / 2))
+				.map((s) => s.sessionId);
+			const first = input.sessions
+				.map((s) => s.sessionId)
+				.filter((id) => !second.includes(id));
+			const more = await extractSessions(ctx, profileId, first, opts);
+			try {
+				return [
+					...more,
+					...(await extractSessions(ctx, profileId, second, opts)),
+				];
+			} catch (error) {
+				// The first half is marked read by now, so no retry hands its
+				// long Talks back: their next parts go to the queue first.
+				await queueNextParts(ctx, more, opts.backfill);
+				throw error;
+			}
+		}
+		proposed = reply;
 	}
 	const saved = await ctx.runMutation(internal.memory.items.saveItems, {
 		...(opts.backfill ? { backfill: true } : {}),
@@ -654,9 +722,19 @@ export async function extractSessions(
 		profileId,
 		readAt,
 	});
+	const failed: typeof saved = [];
 	for (const item of saved) {
-		await embedItem(ctx, profileId, input.generation, item, feature);
+		if (!(await embedItem(ctx, profileId, input.generation, item, feature))) {
+			failed.push(item);
+		}
 	}
+	await retryEmbedding(ctx, {
+		attempt: 0,
+		feature,
+		generation: input.generation,
+		items: failed,
+		profileId,
+	});
 	return input.sessions.filter((s) => s.more).map((s) => s.sessionId);
 }
 
@@ -696,7 +774,11 @@ type Proposal = {
 /** A correction's weight when a known item from an older read carries none. */
 const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
 
-/** The model's proposal for these sessions, through the extraction policy. */
+/**
+ * The model's proposal for these sessions, through the extraction policy.
+ * Null when the reply was cut short at its length limit: asking again for the
+ * same sessions would be cut short again.
+ */
 async function propose(
 	ctx: Parameters<typeof recordAnthropicCall>[0],
 	profileId: Id<"emotional_profiles">,
@@ -711,8 +793,9 @@ async function propose(
 		doNotRecord: string[];
 		/** The newest entries only: a hint for the model, never the check. */
 		doNotRecordHint: string[];
-	}
-): Promise<Proposal> {
+	},
+	opts: { roomy?: boolean } = {}
+): Promise<Proposal | null> {
 	const refs = input.known.map((_, i) => `i${i + 1}`);
 	const idOf = new Map(refs.map((ref, i) => [ref, input.known[i]?.id]));
 	const prompt = buildExtractionPrompt({
@@ -722,7 +805,7 @@ async function propose(
 	});
 	// Read before the call: the ledger keeps a call after a wipe by it.
 	const startedAt = Date.now();
-	const response = await requestMemoryItems(prompt);
+	const response = await requestMemoryItems(prompt, opts);
 	await recordAnthropicCall(ctx, {
 		feature,
 		model: MEMORY_ITEMS_MODEL,
@@ -730,6 +813,9 @@ async function propose(
 		response,
 		startedAt,
 	});
+	if (response.stop_reason === "max_tokens") {
+		return null;
+	}
 	const raw = extractTextFromResponse(response);
 	// Thrown before any mark is kept: the pool tries these words again.
 	if (!isExtractionReply(raw)) {
@@ -942,7 +1028,8 @@ export const saveItems = internalMutation({
 				profileId,
 				sessionId,
 				[correction],
-				now
+				now,
+				backfill ? await saidAt(ctx, sessionId, now) : now
 			);
 			toEmbed.push(...corrected.toEmbed);
 		}
@@ -950,7 +1037,15 @@ export const saveItems = internalMutation({
 			(i) => !(stale.has(i.sessionId) || onDoNotRecord(i.item, blocked))
 		);
 		for (const { day, item, sessionId } of fresh) {
-			const kept = await keepItem(ctx, profileId, sessionId, item, now, day);
+			const kept = await keepItem(
+				ctx,
+				profileId,
+				sessionId,
+				item,
+				now,
+				day,
+				backfill
+			);
 			if (kept) {
 				toEmbed.push(kept);
 			}
@@ -988,6 +1083,28 @@ async function latestItem(
 		: null;
 }
 
+/** When an old session's words were said: when it was, not when it was read. */
+const saidAt = async (
+	ctx: QueryCtx,
+	sessionId: Id<"sessions">,
+	now: number
+): Promise<number> =>
+	Math.min(now, (await ctx.db.get("sessions", sessionId))?.createdAt ?? now);
+
+/**
+ * Whether an item rests on words said after `at`: an old session the memory
+ * backfill reads (#1086) never changes or corrects what they said since.
+ * Never so for a live read, whose words are said now.
+ */
+const saidSince = async (
+	ctx: QueryCtx,
+	item: Doc<"memory_items">,
+	at: number
+): Promise<boolean> =>
+	((item.sessionId
+		? (await ctx.db.get("sessions", item.sessionId))?.createdAt
+		: undefined) ?? item.createdAt) > at;
+
 async function keepItem(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -995,7 +1112,9 @@ async function keepItem(
 	item: SavedItem,
 	now: number,
 	/** The day the words were said (#1084), where they are. */
-	toldOn?: string
+	toldOn?: string,
+	/** Read by the memory backfill (#1086): seen when its session was. */
+	backfilled?: boolean
 ): Promise<{
 	id: Id<"memory_items">;
 	importance: number;
@@ -1003,6 +1122,7 @@ async function keepItem(
 	text: string;
 } | null> {
 	const { sameAs, updates, ...said } = item;
+	const seenAt = backfilled ? await saidAt(ctx, sessionId, now) : now;
 	// A tool was used in the session they said it helped in (#1079).
 	const usedAt =
 		said.type === "tool"
@@ -1036,7 +1156,14 @@ async function keepItem(
 			return null;
 		}
 		if (repeated.status !== "declined" && repeated.moment && day) {
-			await seeMomentAgain(ctx, repeated, { ...said, sessionId }, day, now);
+			await seeMomentAgain(
+				ctx,
+				repeated,
+				{ ...said, sessionId },
+				day,
+				now,
+				seenAt
+			);
 		} else if (repeated.status !== "declined") {
 			await ctx.db.patch("memory_items", repeated._id, {
 				// A tool's weight is what answers earned it (#1079): saying
@@ -1045,7 +1172,7 @@ async function keepItem(
 					repeated.type === "tool"
 						? repeated.importance
 						: Math.max(repeated.importance, said.importance),
-				lastSeenAt: now,
+				lastSeenAt: Math.max(repeated.lastSeenAt, seenAt),
 				sightings: repeated.sightings + 1,
 				...(usedAt !== undefined && repeated.type === "tool"
 					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
@@ -1066,7 +1193,10 @@ async function keepItem(
 		(await latestItem(ctx, profileId, updates)) ?? sighted,
 		said
 	);
-	if (previous?.status === "declined") {
+	if (
+		previous?.status === "declined" ||
+		(previous && (await saidSince(ctx, previous, seenAt)))
+	) {
 		return null;
 	}
 	const id = await ctx.db.insert("memory_items", {
@@ -1078,7 +1208,7 @@ async function keepItem(
 			previous?.type === "tool" && said.type === "tool"
 				? previous.importance
 				: said.importance,
-		lastSeenAt: now,
+		lastSeenAt: seenAt,
 		latest: true,
 		origin: said.origin,
 		quote: said.quote,
@@ -1099,8 +1229,9 @@ async function keepItem(
 		...(said.moment && day ? { moment: said.moment, seenOn: [day] } : {}),
 	});
 	if (previous) {
-		// Its check-in stays: the sweep skips a version no longer newest, and
-		// it is back in reach if the newer one's session is purged.
+		// Its check-in stays until it falls due: the sweep sends nothing for a
+		// version no longer newest and plans it no next; one given back when
+		// the newer one's session is purged is planned again (`restoreNewest`).
 		await ctx.db.patch("memory_items", previous._id, { latest: false });
 		await deleteItemEntries(ctx, profileId, [previous._id]);
 	}
@@ -1144,13 +1275,14 @@ async function seeMomentAgain(
 	moment: Doc<"memory_items">,
 	said: SavedItem & { sessionId: Id<"sessions"> },
 	day: string,
-	now: number
+	now: number,
+	seenAt: number
 ): Promise<void> {
 	const merged = { ...said.moment, ...moment.moment } as MemoryItemMoment;
 	const { counts, seenOn } = seenAgain(merged, moment.seenOn, day);
 	const patch = {
 		importance: Math.max(moment.importance, said.importance),
-		lastSeenAt: now,
+		lastSeenAt: Math.max(moment.lastSeenAt, seenAt),
 		// Their part of the day, once they name one.
 		moment: merged,
 		seenOn,
@@ -1194,6 +1326,8 @@ async function sameMoment(
 				.eq("type", "anticipated_moment")
 				.eq("latest", true)
 		)
+		// Newest first: past the cap it is the old ones that go unsearched.
+		.order("desc")
 		.take(REPEAT_SEARCH);
 	return moments.find((m) => sameRound(m.moment, moment)) ?? null;
 }
@@ -1215,6 +1349,8 @@ async function sameSentence(
 		.withIndex("by_emotionalProfileId_and_latest", (q) =>
 			q.eq("emotionalProfileId", profileId).eq("latest", true)
 		)
+		// Newest first: past the cap it is the old ones that go unsearched.
+		.order("desc")
 		.take(REPEAT_SEARCH);
 	return (
 		latest.find((k) => k.type === said.type && sameWords(k.text, said.text)) ??
@@ -1225,7 +1361,8 @@ async function sameSentence(
 /**
  * Put an item in the item lane, then check it still belongs: if memory was
  * turned off or the item purged while it was embedded, its entry goes again.
- * An embed that fails leaves the item out of the lane, never out of memory.
+ * An embed that fails leaves the item out of the lane, never out of memory:
+ * it returns false, and the caller tries it again later (`retryEmbedding`).
  */
 async function embedItem(
 	ctx: Parameters<typeof recordEmbedding>[0],
@@ -1238,7 +1375,7 @@ async function embedItem(
 		text: string;
 	},
 	feature: MemoryCostFeature = "memory_items"
-): Promise<void> {
+): Promise<boolean> {
 	try {
 		// Read before the embed: the ledger keeps a call after a wipe by it.
 		const startedAt = Date.now();
@@ -1272,12 +1409,62 @@ async function embedItem(
 				profileId,
 			});
 		}
+		return true;
 	} catch (error) {
 		console.error("[memoryItems] embedding an item failed", {
 			id: item.id,
 			message: error instanceof Error ? error.message : String(error),
 		});
+		return false;
 	}
+}
+
+/**
+ * How long after a failed embed each further try is made: past the last, the
+ * item stays out of the lane (recall misses it; every other reader has it).
+ */
+const EMBED_RETRY_MS = [60_000, 10 * 60_000, 60 * 60_000];
+
+/** Try these items' embeds again later, unless every try is spent. */
+async function retryEmbedding(
+	ctx: Pick<ActionCtx, "scheduler">,
+	failed: {
+		/** How many retries were already made. */
+		attempt: number;
+		feature?: MemoryCostFeature;
+		generation: number;
+		items: {
+			id: Id<"memory_items">;
+			importance: number;
+			label?: string;
+			text: string;
+		}[];
+		profileId: Id<"emotional_profiles">;
+	}
+): Promise<void> {
+	if (failed.items.length === 0) {
+		return;
+	}
+	const delay = EMBED_RETRY_MS[failed.attempt];
+	if (delay === undefined) {
+		console.error("[memoryItems] gave up embedding items", {
+			ids: failed.items.map((i) => i.id),
+		});
+		return;
+	}
+	await ctx.scheduler.runAfter(delay, internal.memory.items.embedItems, {
+		attempt: failed.attempt + 1,
+		...(failed.feature ? { feature: failed.feature } : {}),
+		generation: failed.generation,
+		// Only what the lane takes: a saved item carries more.
+		items: failed.items.map(({ id, importance, label, text }) => ({
+			id,
+			importance,
+			text,
+			...(label === undefined ? {} : { label }),
+		})),
+		profileId: failed.profileId,
+	});
 }
 
 /** Whether an item just embedded still belongs in the lane. */
@@ -1431,7 +1618,9 @@ async function correctItems(
 	profileId: Id<"emotional_profiles">,
 	sessionId: Id<"sessions"> | undefined,
 	corrections: ItemCorrection[],
-	now: number
+	now: number,
+	/** When the words were said, for the memory backfill's sessions (#1086). */
+	seenAt: number = now
 ): Promise<{
 	changed: { id: Id<"memory_items">; was: string; now: string }[];
 	toEmbed: { id: Id<"memory_items">; importance: number; text: string }[];
@@ -1447,7 +1636,8 @@ async function correctItems(
 		if (
 			!previous ||
 			previous.status === "declined" ||
-			sameWords(previous.text, correction.text)
+			sameWords(previous.text, correction.text) ||
+			(await saidSince(ctx, previous, seenAt))
 		) {
 			continue;
 		}
@@ -1456,7 +1646,7 @@ async function correctItems(
 			createdAt: now,
 			emotionalProfileId: profileId,
 			importance: previous.importance,
-			lastSeenAt: now,
+			lastSeenAt: seenAt,
 			latest: true,
 			origin: "stated",
 			quote: correction.quote,
@@ -1516,9 +1706,16 @@ export async function correctOnScreen(
 	return changed.length > 0;
 }
 
-/** Put items in the item lane: a correction's new version, a restored one. */
+/**
+ * Put items in the item lane: a correction's new version, a restored one, or
+ * one whose embed failed, tried again a bounded number of times.
+ */
 export const embedItems = internalAction({
 	args: {
+		/** Which retry this is (absent on a first try). */
+		attempt: v.optional(v.number()),
+		/** The cost feature a retried embed records as. */
+		feature: v.optional(memoryCostFeatureValidator),
 		generation: v.number(),
 		items: v.array(
 			v.object({
@@ -1531,10 +1728,33 @@ export const embedItems = internalAction({
 		),
 		profileId: v.id("emotional_profiles"),
 	},
-	handler: async (ctx, { generation, items, profileId }) => {
+	handler: async (
+		ctx,
+		{ attempt = 0, feature, generation, items, profileId }
+	) => {
+		const failed: typeof items = [];
 		for (const item of items) {
-			await embedItem(ctx, profileId, generation, item);
+			// Gone since it was scheduled (memory off, a purge): its words are
+			// never sent to be embedded again.
+			const belongs = await ctx.runQuery(internal.memory.items.itemBelongs, {
+				generation,
+				id: item.id,
+				profileId,
+			});
+			if (!belongs) {
+				continue;
+			}
+			if (!(await embedItem(ctx, profileId, generation, item, feature))) {
+				failed.push(item);
+			}
 		}
+		await retryEmbedding(ctx, {
+			attempt,
+			feature,
+			generation,
+			items: failed,
+			profileId,
+		});
 		return null;
 	},
 	returns: v.null(),
@@ -1681,6 +1901,27 @@ async function restoreNewest(
 		}
 		const newest = versions.reduce((a, b) => (b.version > a.version ? b : a));
 		await ctx.db.patch("memory_items", newest._id, { latest: true });
+		// Its event has its day again: the sweep planned none while a newer
+		// version stood in front of it.
+		if (newest.event) {
+			const now = Date.now();
+			// Told on the day its own words were said, never today: a check-in
+			// due today still goes, and a yearly one keeps this year's.
+			const session = newest.sessionId
+				? await ctx.db.get("sessions", newest.sessionId)
+				: null;
+			await planCheckIn(
+				ctx,
+				{
+					emotionalProfileId: profileId,
+					event: newest.event,
+					id: newest._id,
+					type: newest.type,
+				},
+				await toldOnOf(ctx, profileId, session?.createdAt ?? newest.createdAt),
+				now
+			);
+		}
 		// A forgotten chain stays out of the lane until it is undone (#1080).
 		if (newest.status !== "declined" && newest.forgetId === undefined) {
 			// As extraction put it there: a tool under its label, with when to use it.

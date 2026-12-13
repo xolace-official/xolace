@@ -138,6 +138,23 @@ describe("the light pass", () => {
 		expect(await semanticVersions()).toEqual([]);
 	});
 
+	it("still updates the trajectory while sessions from before memory items wait for a backfill", async () => {
+		await session();
+		await user.root.mutation(internal.semanticProfiles.createVersion, {
+			emotionalProfileId: user.profileId,
+			recurringThemes: "Work keeps getting loud.",
+			writerVersion: "test",
+		});
+		await withMemoryProfile();
+
+		await lightPass();
+
+		expect(model.calls).toHaveLength(1);
+		expect((await semanticVersions()).at(-1)?.trajectory).toBe(
+			"Heading somewhere lighter."
+		);
+	});
+
 	it("still updates the trajectory of a user with no memory profile", async () => {
 		await lightPass();
 

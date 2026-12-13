@@ -260,6 +260,151 @@ async function backfill(
 	return backfillId;
 }
 
+describe("when a backfilled item was last seen", () => {
+	it("is its session's day, not the day it was read", async () => {
+		model.reply = amaFrom;
+		await past(85, "My sister Ama is visiting next week.");
+
+		await backfill();
+
+		const [item] = await user.root.run((ctx) =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_latest", (q) =>
+					q.eq("emotionalProfileId", user.profileId).eq("latest", true)
+				)
+				.collect()
+		);
+		expect(item?.lastSeenAt).toBe(NOW - 85 * DAY);
+	});
+
+	it("is its session's day for a correction too", async () => {
+		const sessionId = await past(120, "My dad shouted at me at Christmas.");
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("memory_item_extractions", {
+				emotionalProfileId: user.profileId,
+				extractedAt: NOW - 120 * DAY,
+				sessionId,
+			});
+			await ctx.db.insert("memory_items", {
+				createdAt: NOW - 120 * DAY,
+				emotionalProfileId: user.profileId,
+				importance: 0.5,
+				lastSeenAt: NOW - 120 * DAY,
+				latest: true,
+				origin: "stated",
+				sessionId,
+				sightings: 1,
+				source: { kind: "session" },
+				status: "suggested",
+				text: "Their dad shouted at them at Christmas.",
+				type: "fact",
+				version: 1,
+			});
+		});
+		await past(85, "It was my brother who shouted, not my dad.", {
+			entryType: "talk",
+		});
+		model.reply = () =>
+			JSON.stringify({
+				items: [
+					{
+						corrects: "i1",
+						importance: "medium",
+						origin: "stated",
+						quote: "It was my brother who shouted, not my dad",
+						session: 1,
+						text: "Their brother shouted at them at Christmas.",
+						type: "fact",
+					},
+				],
+			});
+
+		await backfill({ fullHistory: true, profileIds: [user.profileId] });
+
+		const items = await user.root.run((ctx) =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_latest", (q) =>
+					q.eq("emotionalProfileId", user.profileId).eq("latest", true)
+				)
+				.collect()
+		);
+		expect(items).toMatchObject([
+			{
+				lastSeenAt: NOW - 85 * DAY,
+				text: "Their brother shouted at them at Christmas.",
+			},
+		]);
+	});
+});
+
+describe("an old session read after a newer one", () => {
+	/** What the live path kept from a session a week ago. */
+	async function livesInKumasi(): Promise<void> {
+		const sessionId = await past(7, "I moved to Kumasi last week.");
+		await user.root.run(async (ctx) => {
+			await ctx.db.insert("memory_item_extractions", {
+				emotionalProfileId: user.profileId,
+				extractedAt: NOW - 7 * DAY,
+				sessionId,
+			});
+			await ctx.db.insert("memory_items", {
+				createdAt: NOW - 7 * DAY,
+				emotionalProfileId: user.profileId,
+				importance: 0.5,
+				lastSeenAt: NOW - 7 * DAY,
+				latest: true,
+				origin: "stated",
+				sessionId,
+				sightings: 1,
+				source: { kind: "session" },
+				status: "suggested",
+				text: "They live in Kumasi.",
+				type: "fact",
+				version: 1,
+			});
+		});
+	}
+
+	const accra = (how: "corrects" | "updates") => () =>
+		JSON.stringify({
+			items: [
+				{
+					[how]: "i1",
+					importance: "medium",
+					origin: "stated",
+					quote: "I live in Accra",
+					session: 1,
+					text: "They live in Accra.",
+					type: "fact",
+				},
+			],
+		});
+
+	it("never replaces what they said since", async () => {
+		await livesInKumasi();
+		await past(60, "I live in Accra.");
+		model.reply = accra("updates");
+
+		await backfill();
+
+		expect(model.extractions).toHaveLength(1);
+		expect(await itemsOf()).toEqual(["They live in Kumasi."]);
+	});
+
+	it("never corrects it either", async () => {
+		await livesInKumasi();
+		await past(60, "I live in Accra, not Kumasi.", { entryType: "talk" });
+		model.reply = accra("corrects");
+
+		await backfill();
+
+		expect(model.extractions).toHaveLength(1);
+		expect(await itemsOf()).toEqual(["They live in Kumasi."]);
+	});
+});
+
 describe("what a backfill never reads", () => {
 	it("a crisis session, a burned one, or anyone's with memory off", async () => {
 		model.reply = amaFrom;

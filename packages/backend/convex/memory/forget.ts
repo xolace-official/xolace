@@ -11,11 +11,20 @@ import {
 import { rag } from "../rag";
 import { deleteCheckIns } from "./checkIns";
 import { doNotRecordOf } from "./doNotRecord";
-import { mentionsForgotten } from "./forgetPolicy";
+import {
+	entryText,
+	forgottenEntry,
+	mentionsForgotten,
+	shortQuote,
+} from "./forgetPolicy";
 import { isCrisisSession, keepsPersonalMemory } from "./gate";
 import { itemKey } from "./items";
 import { memoryPool } from "./pools";
-import { dropLinesCiting, queueProfileBuild } from "./profileStore";
+import {
+	cutSemanticProfile,
+	dropLinesCiting,
+	queueProfileBuild,
+} from "./profileStore";
 
 // =============================================================
 // FORGET (#1080, ADR 0012): hide at once, undo for seven days, then purge.
@@ -24,8 +33,9 @@ import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 //   gate's `itemInReach` then keeps it from every reader at once (recall,
 //   the screen, corrections, the memory profile).
 // - It writes a do-not-record entry in their words (the item's quote when it
-//   has one, with its sentence beside it), so extraction never learns it
-//   again and every rebuild of an episode leaves those words out.
+//   says enough to mean this item alone, `entryText`, with its sentence
+//   beside it), so extraction never learns it again and every rebuild of an
+//   episode leaves those words out.
 // - A durable workflow rebuilds its source episodes at once, waits out the
 //   undo window, purges the chain (rows, lane entries, outcome events) and
 //   rebuilds the episodes again. Only the do-not-record entry stays.
@@ -135,17 +145,31 @@ export async function forgetItems(
 	for (const version of versions) {
 		await ctx.db.patch("memory_items", version._id, { forgetId });
 	}
+	// A Talk judged elevated since it taught an item keeps the quote the row
+	// still holds (the gate's `keptItem` hides it from readers).
+	const wordsPrivate = new Set<Id<"sessions">>();
+	for (const sessionId of sessionIds) {
+		const session = await ctx.db.get("sessions", sessionId);
+		if (session && isCrisisSession(session)) {
+			wordsPrivate.add(sessionId);
+		}
+	}
 	for (const [n, item] of items.entries()) {
-		// Their own words where it rests on some: the newest version's quote.
-		const quote = [...(chains[n] ?? [])]
+		// Their own words where it rests on some: the newest version's quote,
+		// never one from a session whose words stay private.
+		const quoted = [...(chains[n] ?? [])]
 			.sort((a, b) => b.version - a.version)
-			.find((i) => i.quote)?.quote;
+			.find((i) => i.quote && !(i.sessionId && wordsPrivate.has(i.sessionId)));
+		const quote = quoted?.quote;
+		const short = shortQuote(quote, item.text);
 		await ctx.db.insert("memory_do_not_record", {
 			createdAt: now,
 			emotionalProfileId: profileId,
 			forgetId,
 			itemText: item.text,
-			text: quote ?? item.text,
+			text: entryText(quote, item.text),
+			...(short ? { quote: short } : {}),
+			...(short && quoted?.sessionId ? { sessionId: quoted.sessionId } : {}),
 		});
 	}
 	const workflowId = await workflow.start(
@@ -295,7 +319,7 @@ export const mentionPage = internalQuery({
 		}
 		const looking = entries
 			.filter((e) => e.emotionalProfileId === profileId)
-			.map((e) => ({ itemText: e.itemText, text: e.text }));
+			.map(forgottenEntry);
 		const preferences = await ctx.db
 			.query("preferences")
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
@@ -317,7 +341,8 @@ export const mentionPage = internalQuery({
 					!isCrisisSession(s) &&
 					s.createdAt >= since &&
 					[s.rawInput, s.mirrorText, s.distilledText].some(
-						(text) => text !== undefined && mentionsForgotten(text, looking)
+						(text) =>
+							text !== undefined && mentionsForgotten(text, looking, s._id)
 					)
 			)
 			.map((s) => s._id);
@@ -458,6 +483,9 @@ export const purgeForgotten = internalMutation({
 		// check-in its event (#1084).
 		await dropLinesCiting(ctx, forget.emotionalProfileId, deleted);
 		await deleteCheckIns(ctx, deleted);
+		// Their semantic profile may hold what they forgot: no reader gets it
+		// back once this forget and its entries are gone.
+		await cutSemanticProfile(ctx, forget.emotionalProfileId);
 		// The entries stay on the list for good, no longer undoable.
 		for (const entry of await entriesOf(ctx, forget)) {
 			await ctx.db.patch("memory_do_not_record", entry._id, {

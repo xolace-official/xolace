@@ -109,8 +109,16 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   episode ingest; the Batch Worker (`memoryItems`, debounced) hands each user's sessions
   to `extractForUser` on the low-priority `memoryWork` workpool. A reopened Talk's new
   turns are read only once its remade mirror has a verdict (`screenedThrough`), and an
-  unreadable model reply throws so the pool retries it. What may be kept is
-  `memory/itemPolicy.ts`; recall's item lane reads them through the gate. Tests
+  unreadable model reply throws so the pool retries it (5 s to 135 s apart). A reply
+  cut at its length limit (`stop_reason: max_tokens`) is read again in two halves (a lone session once more with double the limit, then
+  marked read with nothing kept and a `console.error`), and a
+  run that fails past its retries is tried again by `extractionDone` (30 min, 2 h, 8 h
+  later), then given up with a `console.error`. What may be kept is
+  `memory/itemPolicy.ts`; recall's item lane reads them through the gate. An item whose
+  embed fails is kept and `embedItems` tries it again (1 min, 10 min, 1 h later, only
+  while it still belongs: `itemBelongs`), then gives up with a `console.error`. A run
+  that fails after marking a long Talk read through a part queues the Talk's next part
+  first (`queueNextParts`), in the backfill too. Tests
   register both components (`batchWorkerTest`, `workpoolTest` as `"memoryWork"`) and
   mock the model reply.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
@@ -136,7 +144,10 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 - Forget (`memory/forget.ts`, #1080): `forgetItems` marks every version of each item with
   a `memory_forgets` row's id, and the gate (`itemInReach`) refuses a marked item, so it
   leaves every reader at once; `undoForget` clears the mark within `UNDO_WINDOW_MS`
-  (7 days). Each item adds a do-not-record entry carrying its `itemText` and `forgetId`,
+  (7 days). Each item adds a do-not-record entry carrying its `itemText` and `forgetId`
+  (and its `quote` when that is under three words: too short to block by, it still cuts
+  the sentence that holds it and says what the item says, and every sentence holding it
+  in the session it was said in, `sessionId`),
   which extraction treats as a never-again and `episodicMemory` uses to cut its sentences
   (`memory/forgetPolicy.ts`). Every reader that blocks by the list reads all of it through
   `doNotRecordOf` (`memory/doNotRecord.ts`), never a capped slice. A workflow rebuilds the
@@ -182,7 +193,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   `event_check_ins` row for 09:00 their time on the day; the `send event check-ins` cron
   reads it through the gate's `eventCheckIn` reader and hands what is in reach to the
   outreach router as an `event_check_in` (lock-screen-safe words, `moment:
-  memory_item`), then plans a yearly event's next. A queued one stands down as
+  memory_item`), then plans a yearly event's next while it is the newest version (one
+  given back by a purge is planned again in `restoreNewest`). A queued one stands down as
   `memory_gone` once its item leaves reach, and as `moment_passed` once its day is over
   (`moment.until`, checked before every try: a quiet-window deferral or a retry past it
   sends nothing; rows queued before #1094 have no `until`). The intent follows the
@@ -213,7 +225,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   show it as any guess under What weighs on you.
 - Admin memory view (`admin/memoryView.ts`, #1085): reads through the gate's `admin`
   reader and `adminMemory`, the one named exception to what a reader holds. It shows
-  every version and declined items (`itemKept`), each marked whether readers hold it
+  every version and declined items (`keptItem`, a Talk at elevated's people and events
+  without their quote), each marked whether readers hold it
   (`itemInReach`), never what memory doesn't keep. `adminMemory` refuses any other
   reader; every look writes a `memory_viewed` audit row.
 - Memory backfill (`memory/backfill.ts`, #1086): gives sessions from before memory
@@ -234,11 +247,18 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   time. It reads only what the live path would and has not
   (`awaitsExtraction`), and every call records as the `backfill` cost feature.
   Admins do the same from `admin/memoryBackfill.ts`, audited, on the admin app's
-  Memory backfill screen (`/memory/backfill`). Once a user has a
-  memory profile, the Reflection Agent writes them no semantic profile version
-  (no light pass, no consolidation write; calibration and Plus insights and
-  emotional signatures go on), and a mirror records `memoryProfileVersion` in place of
-  `profileVersion`.
+  Memory backfill screen (`/memory/backfill`). Once a user's readers get
+  their memory profile (`readsMemoryProfile` in `memory/gate.ts`), the Reflection
+  Agent writes them no semantic profile version (no light pass, no consolidation
+  write; calibration and Plus insights and emotional signatures go on), and a mirror
+  records `memoryProfileVersion` in place of `profileVersion`. A memory profile
+  starts from one item, so a user with sessions from before memory items
+  (`historyUnread` in `memory/readMarks.ts`: the oldest session memory could read
+  still waits for a backfill) keeps the semantic profile, read and written, until a
+  backfill has finished with them (a `done` `memory_backfill_users` row); a run that
+  named them and has not finished (waiting, paused, skipped) keeps it too. One who
+  was not in the 90-day plan keeps it until a run names them. Forgetting anything ends it at
+  once and for good (`semanticCut` on the row).
 - Memory cost ledger (`memory/costLedger.ts`, #1076): every memory model or embedding
   call records through `recordMemoryCost` (or its `recordEmbedding` /
   `recordAnthropicCall` wrappers) from the action that made it, with a feature from
