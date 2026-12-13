@@ -69,7 +69,14 @@ export const offeredToolValidator = v.object({
 });
 
 /** What memory adds to a check-in's next step; null keeps today's steps. */
-export const nextStepValidator = v.object({ tool: offeredToolValidator });
+/**
+ * What memory adds to the next step. No `tool`: they have told tools, but the
+ * one that just didn't help is all there is; Talk it through and Let it out
+ * still lead.
+ */
+export const nextStepValidator = v.object({
+	tool: v.optional(offeredToolValidator),
+});
 export type NextStep = Infer<typeof nextStepValidator>;
 
 /** Responses that make an answer not good: the next step offers help. */
@@ -146,9 +153,13 @@ export const get = query({
 			access,
 			again && asked ? [asked, ...fitting] : fitting
 		);
+		// No told tool at all: today's steps.
+		if (tools.length === 0) {
+			return null;
+		}
 		const tool = again ? tools[0] : tools.find((t) => t._id !== askedTool?._id);
 		if (!tool?.tool) {
-			return null;
+			return {};
 		}
 		return {
 			tool: {

@@ -41,6 +41,9 @@ import { type Infer, v } from "convex/values";
  * - `follow_up_anchor`: a follow-up's anchor question (#1104), one quick
  *   call per follow-up whose session told memory a tool that helped, once
  *   extraction has read it, off the critical path.
+ * - `follow_up_fit`: ranking a follow-up's next step tools (#1108), one
+ *   embedding of the anchor question and mirror per follow-up shown, once,
+ *   only for a user with a told tool.
  */
 export const memoryCostFeatureValidator = v.union(
 	v.literal("episode"),
@@ -50,7 +53,8 @@ export const memoryCostFeatureValidator = v.union(
 	v.literal("memory_corrections"),
 	v.literal("memory_profile_lines"),
 	v.literal("backfill"),
-	v.literal("follow_up_anchor")
+	v.literal("follow_up_anchor"),
+	v.literal("follow_up_fit")
 );
 export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 

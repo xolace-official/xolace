@@ -111,13 +111,6 @@ function insertSeedSession(
 }
 
 /**
- * Seed a `ready` follow-up card for the caller so the check-in sheet can be
- * QA'd in the simulator without waiting for a real workflow ladder. Clears any
- * existing active cards first for a clean run. The workflowId is a placeholder
- * (the read path — sheet render, markShown, resolve — never touches it). A
- * caller with no session gets a seeded one to attach the card to.
- */
-/**
  * The caller's newest session (a seeded one when they have none) for a seeded
  * card, with their active cards cleared so QA always shows exactly that one.
  */
@@ -150,6 +143,13 @@ async function clearForSeedCard(
 	return sessionId;
 }
 
+/**
+ * Seed a `ready` follow-up card for the caller so the check-in sheet can be
+ * QA'd in the simulator without waiting for a real workflow ladder. Clears any
+ * existing active cards first for a clean run. The workflowId is a placeholder
+ * (the read path — sheet render, markShown, resolve — never touches it). A
+ * caller with no session gets a seeded one to attach the card to.
+ */
 export const seedFollowUpCard = mutation({
 	args: {
 		cardText: v.optional(v.string()),

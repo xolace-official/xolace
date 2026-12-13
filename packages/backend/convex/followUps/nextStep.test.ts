@@ -197,7 +197,7 @@ const nextStep = (cardId: Id<"follow_up_cards">, answer: AnchorAnswer) =>
 	user.t.query(api.followUps.nextStep.get, { answer, cardId });
 
 const offered = async (cardId: Id<"follow_up_cards">, answer: AnchorAnswer) =>
-	(await nextStep(cardId, answer))?.tool.name;
+	(await nextStep(cardId, answer))?.tool?.name;
 
 const card = (cardId: Id<"follow_up_cards">) =>
 	user.root.run((ctx) => ctx.db.get("follow_up_cards", cardId));
@@ -247,13 +247,12 @@ describe("the tool a not-good answer offers", () => {
 		});
 	});
 
-	it("is none after a good answer or one the check-in doesn't take", async () => {
+	it("leads with Talk when the tool that didn't help is their only one, and is none after a good answer", async () => {
 		const walk = await told(WALK);
 		await told(BREATHING);
 		const cardId = await walkCheckIn(await finished("Work got loud."), walk);
 
-		// Nothing but the tool asked about: nothing to offer instead.
-		expect(await nextStep(cardId, "not_this_time")).not.toBeNull();
+		expect(await offered(cardId, "not_this_time")).toBe("the box breathing");
 		await user.root.run(async (ctx) => {
 			const others = (await ctx.db.query("memory_items").collect()).filter(
 				(i) => i._id !== walk
@@ -262,7 +261,12 @@ describe("the tool a not-good answer offers", () => {
 				await ctx.db.patch("memory_items", item._id, { status: "declined" });
 			}
 		});
-		expect(await nextStep(cardId, "not_this_time")).toBeNull();
+		// Nothing but the tool asked about: no tool, Talk it through still leads.
+		expect(await nextStep(cardId, "not_this_time")).toEqual({});
+		// Didn't get to it still offers the walk again.
+		expect(await offered(cardId, "didnt_get_to_it")).toBe(
+			"your walk round the block"
+		);
 		expect(await nextStep(cardId, "helped")).toBeNull();
 		expect(await nextStep(cardId, "a_little")).toBeNull();
 		// A mirror's answer, on a check-in about the walk.
@@ -380,6 +384,30 @@ describe("I'll do it", () => {
 		expect(await outcomes()).toHaveLength(1);
 	});
 
+	it("leaves the start unspent when another tool used since takes the credit", async () => {
+		const breathing = await told(BREATHING);
+		const walk = await told(WALK);
+		const first = await cardFor(await finished("Exam panic again."));
+		await answer(first, "still_here");
+		await user.t.mutation(api.followUps.nextStep.startTool, {
+			cardId: first,
+			toolId: breathing,
+		});
+
+		// A day on they walk instead: the walk is the tool last used.
+		vi.advanceTimersByTime(DAY);
+		await user.root.run((ctx) =>
+			ctx.db.patch("memory_items", walk, { usedAt: Date.now() })
+		);
+		vi.advanceTimersByTime(DAY);
+		await answer(await cardFor(await finished("Still the exams.")), "lighter");
+
+		expect(await outcomes()).toEqual([
+			expect.objectContaining({ answer: "lighter", itemId: walk }),
+		]);
+		expect((await card(first))?.toolStarted?.creditedAt).toBeUndefined();
+	});
+
 	it("is credited by no answer more than a week on", async () => {
 		const breathing = await told(BREATHING);
 		const first = await cardFor(await finished("Exam panic again."));
@@ -419,6 +447,23 @@ describe("I'll do it", () => {
 		await memoryOff();
 		expect(await start(ordinary)).toBe("refused");
 		expect((await card(ordinary))?.toolStarted).toBeUndefined();
+	});
+
+	it("is refused on someone else's check-in, and for someone else's tool", async () => {
+		const breathing = await told(BREATHING);
+		const mine = await cardFor(await finished("Exam panic."));
+		await answer(mine, "still_here");
+		const usedAt = (await toolDoc(breathing))?.usedAt;
+		const other = await asNewUser(2, user.root);
+
+		expect(
+			await other.t.mutation(api.followUps.nextStep.startTool, {
+				cardId: mine,
+				toolId: breathing,
+			})
+		).toBe("refused");
+		expect((await card(mine))?.toolStarted).toBeUndefined();
+		expect((await toolDoc(breathing))?.usedAt).toBe(usedAt);
 	});
 
 	it("goes with the check-in's anchor when memory is turned off", async () => {
@@ -470,6 +515,23 @@ describe("Talk it through", () => {
 		const memory = await talkFrom(cardId);
 		expect(memory).toContain('It asked them: "How\'s it sitting now?"');
 		expect(memory).toContain('They answered: "Got heavier"');
+	});
+
+	it("carries nothing of someone else's check-in", async () => {
+		const cardId = await cardFor(await finished("It was a lot."));
+		await answer(cardId, "heavier", "heavier");
+		const other = await asNewUser(2, user.root);
+
+		const { sessionId } = await other.t.mutation(internal.talk.session.start, {
+			checkIn: cardId,
+			secret: crypto.randomUUID(),
+			startedAt: Date.now(),
+		});
+		const talk = await user.root.run((ctx) =>
+			ctx.db.get("sessions", sessionId)
+		);
+		expect(talk?.talkMemory ?? "").not.toContain("check-in");
+		expect(talk?.talkMemory ?? "").not.toContain("Got heavier");
 	});
 
 	it("carries nothing of an anchor no longer theirs, of an unanswered check-in, or with memory off", async () => {

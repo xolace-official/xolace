@@ -113,7 +113,13 @@ export const creditAnswer = internalMutation({
 		if (!tool) {
 			return null;
 		}
-		if (started?.toolStarted) {
+		// The start is spent only on the tool it named: another tool used since
+		// is the one this answer credits, and leaves the start as it was.
+		if (
+			started?.toolStarted &&
+			(await anchoredTool(ctx, access, started.toolStarted.itemId))?._id ===
+				tool._id
+		) {
 			await ctx.db.patch("follow_up_cards", started._id, {
 				toolStarted: { ...started.toolStarted, creditedAt: now },
 			});

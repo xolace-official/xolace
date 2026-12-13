@@ -1856,8 +1856,8 @@ export async function fittingTools(
 			query: asked.vector,
 		});
 		await recordEmbedding(ctx, {
-			eventKey: `recall:${crypto.randomUUID()}`,
-			feature: RECALL_FEATURE[access.reader] ?? "recall",
+			eventKey: `follow_up_fit:${crypto.randomUUID()}`,
+			feature: "follow_up_fit",
 			profileId: access.profileId,
 			startedAt,
 			tokens: asked.tokens + lane.embedTokens,

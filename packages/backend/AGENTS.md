@@ -235,11 +235,14 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   (still with it or heavier) `get` offers one of their own told tools, never an
   inferred or declined one, and never for an acute card, a crisis session or memory
   off. A tool card's Not this time offers the next tool, Didn't get to it the same
-  one again (`askedAbout`). The pick is the card's `fittingTools` (ranked by fit times
-  weight; `fit` embeds the anchor question and mirror once, queued by `markShown`),
-  else weight order. `startTool` (I'll do it) sets the tool's `usedAt` and the card's
+  one again (`askedAbout`); when the tool that didn't help is their only one, `get`
+  returns `{}` (no `tool`) and Talk it through leads. The pick is the card's
+  `fittingTools` (ranked by fit times weight; `fit` embeds the anchor question and
+  mirror once, queued by `markShown`, recorded as `follow_up_fit`), else weight
+  order. `startTool` (I'll do it) sets the tool's `usedAt` and the card's
   `toolStarted`; the next answer on another card within `STARTED_TOOL_WINDOW_MS`
-  (7 days) credits it once (`creditedAt`). Talk's `start` takes an optional
+  (7 days) reaches back to it and spends it (`creditedAt`) only when that tool is
+  the one credited. Talk's `start` takes an optional
   `checkIn` card: `checkInForTalk` adds its question and the answer label to the
   preload, only while the card is theirs, answered, not acute, and its anchor still
   held. Extraction gives each tool a short `tool.name` said to them; tools kept
