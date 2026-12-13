@@ -235,6 +235,17 @@ async function eventItem(): Promise<Id<"memory_items">> {
 	return item.id;
 }
 
+/** They say something in a Talk now, at line `seq`. */
+const speak = (sessionId: Id<"sessions">, seq: number) =>
+	user.root.run((ctx) =>
+		ctx.db.insert("talk_turns", {
+			role: "person",
+			seq,
+			sessionId,
+			text: "It went well.",
+		})
+	);
+
 /** Sweep the check-ins due at `at`, and let what they send go. */
 async function sweepAt(at: number) {
 	vi.setSystemTime(at);
@@ -760,6 +771,7 @@ describe("a day-after event check-in", () => {
 		for (const [name, text] of [
 			["your divorce hearing", "They have their divorce hearing on Thursday."],
 			["your appointment", "They see a psychiatrist on Thursday."],
+			["your surgery", "They have surgery on Thursday."],
 		]) {
 			replyWith([
 				{ ...NAMED_INTERVIEW, event: { ...NAMED_INTERVIEW.event, name }, text },
@@ -769,7 +781,7 @@ describe("a day-after event check-in", () => {
 		await sweepAt(THURSDAY_9AM);
 		await sweepAt(THURSDAY_9AM + DAY);
 		const bodies = (await checkIns()).map((o) => o.content.body);
-		expect(bodies).toHaveLength(4);
+		expect(bodies).toHaveLength(6);
 		expect(new Set(bodies)).toEqual(
 			new Set([
 				"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
@@ -801,6 +813,20 @@ describe("a day-after event check-in", () => {
 		]);
 	});
 
+	it("keeps no event whose name holds an identifier", async () => {
+		replyWith([
+			{
+				...NAMED_INTERVIEW,
+				event: {
+					...NAMED_INTERVIEW.event,
+					name: "your interview, ref 12345678",
+				},
+			},
+		]);
+		await told(VENT);
+		expect(await remembered()).toEqual([]);
+	});
+
 	it("asks without a name for an event kept before names", async () => {
 		plus.on = true;
 		replyWith([INTERVIEW]);
@@ -824,17 +850,62 @@ describe("a day-after event check-in", () => {
 		expect(await candidates()).toEqual([]);
 	});
 
-	it("still goes when they only opened a vent and left before saying anything", async () => {
+	it("still goes when they only opened a vent, or left one empty, before saying anything", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
 		await sweepAt(THURSDAY_9AM);
-		await seedSession(user.root, user.profileId, {
-			createdAt: THURSDAY_9AM + 10 * HOUR,
-			state: "initiated",
-		});
+		for (const state of ["initiated", "abandoned"] as const) {
+			await seedSession(user.root, user.profileId, {
+				createdAt: THURSDAY_9AM + 10 * HOUR,
+				state,
+			});
+		}
 
 		await sweepAt(THURSDAY_9AM + DAY);
 		expect(pushes).toHaveLength(2);
+	});
+
+	it("is not sent once they speak in a Talk still going", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		await sweepAt(THURSDAY_9AM);
+		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
+		await speak(
+			await seedSession(user.root, user.profileId, {
+				createdAt: Date.now(),
+				entryType: "talk",
+				state: "initiated",
+			}),
+			0
+		);
+
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes).toHaveLength(1);
+	});
+
+	it("is not sent once they reopen an earlier Talk and speak", async () => {
+		replyWith([INTERVIEW]);
+		await told(VENT);
+		const earlier = await seedSession(user.root, user.profileId, {
+			createdAt: Date.now(),
+			entryType: "talk",
+			rawInput: "I'm nervous about Thursday.",
+			state: "mirror_delivered",
+		});
+		await sweepAt(THURSDAY_9AM);
+		// Thursday evening: "Say more" on the Talk from before the event.
+		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", earlier, {
+				state: "initiated",
+				talkFromSeq: 2,
+				updatedAt: Date.now(),
+			})
+		);
+		await speak(earlier, 2);
+
+		await sweepAt(THURSDAY_9AM + DAY);
+		expect(pushes).toHaveLength(1);
 	});
 
 	it("waiting out a quiet window, stands down when they come back first", async () => {
@@ -947,6 +1018,25 @@ describe("a day-after event check-in", () => {
 		await sweepAt(THURSDAY_9AM);
 		expect(pushes).toHaveLength(1);
 
+		// Enough stale rows due first that Thursday's day-after ends one batch
+		// and Friday's day-of starts the next.
+		await user.root.run(async (ctx) => {
+			const itemId = await ctx.db
+				.query("event_check_ins")
+				.withIndex("by_emotionalProfileId", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.first();
+			for (let i = 0; i < 99; i++) {
+				await ctx.db.insert("event_check_ins", {
+					date: "2026-11-01",
+					dueAt: THURSDAY_9AM - 20 * DAY + i,
+					emotionalProfileId: user.profileId,
+					itemId: itemId?.itemId as Id<"memory_items">,
+					kind: "day_after",
+				});
+			}
+		});
 		await sweepAt(THURSDAY_9AM + DAY);
 		// One a day: Friday's "today's the day", not Thursday's "how did it go".
 		expect(pushes.map((p) => p.notification.body)).toEqual([

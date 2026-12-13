@@ -101,9 +101,16 @@ export const DAY_AFTER_CONTENT = {
 type NamedEvent = { event: MemoryItemEvent; plus: boolean; text: string };
 
 /**
- * The name an event check-in may say: never one about a loss, a breakup or
- * their health (the rules extraction keeps them by), in its name or its
- * sentence. None for an item kept before names.
+ * Care a lock screen never names, past the health rule extraction keeps
+ * items by: a procedure, a scan, a test, a clinic.
+ */
+const MEDICAL =
+	/\b(?:surg\w*|operations?|op|hospital\w*|clinic\w*|doctors?|gp|dentist\w*|dental|scans?|mri|x-?rays?|biops\w*|chemo\w*|radiother\w*|ivf|smear|blood tests?|test results|consultant|specialist|physio\w*|check-?ups?)\b/i;
+
+/**
+ * The name an event check-in may say: never one about a loss, a breakup,
+ * their health or their care, in its name or its sentence. None for an item
+ * kept before names.
  */
 function sayableName({ event, plus, text }: NamedEvent): string | undefined {
 	const name = event.name;
@@ -111,7 +118,7 @@ function sayableName({ event, plus, text }: NamedEvent): string | undefined {
 		return;
 	}
 	const touches = [name, text].some(
-		(w) => isSensitiveDate(w) || isHealthSpecific(w)
+		(w) => isSensitiveDate(w) || isHealthSpecific(w) || MEDICAL.test(w)
 	);
 	return touches ? undefined : name;
 }
@@ -451,13 +458,21 @@ async function plusOf(
 	return profile !== null && (await hasPremium(ctx, profile));
 }
 
-/** Sessions read to tell whether they came back: far more than a day holds. */
+/**
+ * Their newest sessions read to tell whether they came back, a reopened
+ * earlier Talk included: far more than a day holds.
+ */
 const CAME_BACK_READ = 50;
 
+/** A Talk's newest lines read for one of theirs since: a long evening's worth. */
+const TALK_LINES_READ = 100;
+
 /**
- * Whether they opened a vent or Talk since `since` and said something: its
- * mirror or companion asks how the event went (memory/gate.ts), so the push
- * need not. An input screen opened and left (`initiated`) heard nothing.
+ * Whether they said something to Xolace since `since`: a vent or Talk begun
+ * since with their words in it, or a line of theirs since in a Talk going on
+ * or reopened ("Say more"). Its mirror or companion asks how the event went
+ * (memory/gate.ts), so the push need not. A vent opened and left empty, or a
+ * Talk they never spoke in, heard nothing.
  */
 export async function cameBackSince(
 	ctx: QueryCtx,
@@ -466,11 +481,44 @@ export async function cameBackSince(
 ): Promise<boolean> {
 	const sessions = await ctx.db
 		.query("sessions")
-		.withIndex("by_profile_time", (q) =>
-			q.eq("emotionalProfileId", profileId).gte("createdAt", since)
-		)
+		.withIndex("by_profile_time", (q) => q.eq("emotionalProfileId", profileId))
+		.order("desc")
 		.take(CAME_BACK_READ);
-	return sessions.some((s) => s.state !== "initiated");
+	for (const s of sessions) {
+		const said = (s.rawInputLength ?? 0) > 0 || Boolean(s.rawInput?.trim());
+		if (s.createdAt >= since && said) {
+			return true;
+		}
+		if (s.entryType === "talk" && s.updatedAt >= since) {
+			const lines = await ctx.db
+				.query("talk_turns")
+				.withIndex("by_session_and_seq", (q) => q.eq("sessionId", s._id))
+				.order("desc")
+				.take(TALK_LINES_READ);
+			if (lines.some((l) => l.role === "person" && l._creationTime >= since)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether another event's check-in on its day is due for them and not yet
+ * swept: past a batch's end, it still goes before a day-after one.
+ */
+async function dayOfDue(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+): Promise<boolean> {
+	const rows = await ctx.db
+		.query("event_check_ins")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.take(SWEEP_BATCH);
+	return rows.some((r) => r.kind === undefined && r.dueAt <= now);
 }
 
 /**
@@ -498,7 +546,10 @@ async function sweepDayAfter(
 	}
 	const timezone = await timezoneOf(ctx, row.emotionalProfileId);
 	const dayBegan = checkInDueAt(row.date, timezone, 0);
-	if (await cameBackSince(ctx, row.emotionalProfileId, dayBegan)) {
+	if (
+		(await cameBackSince(ctx, row.emotionalProfileId, dayBegan)) ||
+		(await dayOfDue(ctx, row.emotionalProfileId, now))
+	) {
 		return;
 	}
 	await ctx.runMutation(internal.outreach.enqueue.enqueue, {

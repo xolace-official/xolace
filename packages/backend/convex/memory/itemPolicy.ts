@@ -139,7 +139,7 @@ export function admitItems(
  * then, since a forget can land while the model reads (#1081).
  */
 export function onDoNotRecord(
-	item: Pick<ProposedItem, "quote" | "text" | "tool">,
+	item: Pick<ProposedItem, "event" | "quote" | "text" | "tool">,
 	doNotRecord: string[]
 ): boolean {
 	const writing = writingOf(item);
@@ -149,12 +149,18 @@ export function onDoNotRecord(
 	});
 }
 
-/** Everything an item would keep in words: its sentence, quote and tool. */
+/**
+ * Everything an item would keep in words: its sentence, quote and tool, and
+ * an upcoming event's name, which an event check-in may say.
+ */
 export const writingOf = (
-	item: Pick<ProposedItem, "quote" | "text" | "tool">
+	item: Pick<ProposedItem, "quote" | "text" | "tool"> & {
+		event?: { name?: string };
+	}
 ): string[] => [
 	item.text,
 	item.quote ?? "",
+	item.event?.name ?? "",
 	...(item.tool
 		? [item.tool.whenToUse, ...item.tool.steps, item.tool.howToTell ?? ""]
 		: []),

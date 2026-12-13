@@ -199,15 +199,19 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   asking how it went. Extraction gives each event a short `event.name` said to them
   ("your job interview"); both pushes name it ("Today's your job interview…", "How did
   your job interview go yesterday?…", `dayOfContent` / `dayAfterContent`) only for
-  Xolace Plus, and never when the name or sentence touches a loss, a breakup or their
-  health (`isSensitiveDate`, `isHealthSpecific`). Everyone else, and items kept before
+  Xolace Plus, and never when the name or sentence touches a loss, a breakup, their
+  health or their care (`isSensitiveDate`, `isHealthSpecific`, a procedure, scan or
+  clinic). The name is part of the item's writing, so extraction's identifier, address,
+  full-name and do-not-record rules refuse an item over it. Everyone else, and items kept before
   names, get words that say only the day (`CHECK_IN_CONTENT`, `DAY_AFTER_CONTENT`), as
   does Telegram always (`variants.telegram`: its history outlives the lock screen,
   ADR 0005). It stands down, at the
-  sweep and before every try, once they open a vent or Talk that gets past `initiated`
-  from the start of the event's day (`cameBackSince`, `moment.cameBackFrom`; outreach
-  `came_back`): the mirror and Talk ask there. A sweep sends a day's event check-ins
-  before day-after ones, so with one bucket a day an event on its day wins. A queued one
+  sweep and before every try, once they said something to Xolace from the start of the
+  event's day: a vent or Talk begun since with their words in it, or a line of theirs in
+  a Talk still going or reopened (`cameBackSince`, `moment.cameBackFrom`; outreach
+  `came_back`): the mirror and Talk ask there. An empty vent counts for nothing. A day's
+  event check-ins go before day-after ones, in a sweep and across its batches
+  (`dayOfDue`), so with one bucket a day an event on its day wins. A queued one
   stands down as `memory_gone` once its item leaves reach, and as `moment_passed` once
   its day is over (the day after, for a day-after one; `moment.until`, checked before
   every try: a quiet-window deferral or a retry past it sends nothing; rows queued
