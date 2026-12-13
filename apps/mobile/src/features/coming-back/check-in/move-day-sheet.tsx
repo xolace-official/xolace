@@ -1,8 +1,8 @@
 import { DatePickerDialog } from "@expo/ui/jetpack-compose";
 import { ThemedHost } from "@/components/shared/themed-host";
-import { useCheckIn } from "../check-in-data";
-import { CHECK_IN } from "../copy";
-import { utcDate, utcDay } from "../event-move-model";
+import { useCheckIn } from "@/features/coming-back/check-in-data";
+import { CHECK_IN } from "@/features/coming-back/copy";
+import { utcDate, utcDay } from "@/features/coming-back/event-move-model";
 
 /**
  * It got moved's day picker (#1111) on Android: Material's date dialog,

@@ -20,9 +20,9 @@ import {
 import { useIsFocused } from "expo-router";
 import { useEffect, useState } from "react";
 import { ThemedHost } from "@/components/shared/themed-host";
-import { useCheckIn } from "../check-in-data";
-import { CHECK_IN } from "../copy";
-import { dayOf, localDate } from "../event-move-model";
+import { useCheckIn } from "@/features/coming-back/check-in-data";
+import { CHECK_IN } from "@/features/coming-back/copy";
+import { dayOf, localDate } from "@/features/coming-back/event-move-model";
 
 const FILL = 10_000;
 const PAD = { bottom: 12, horizontal: 20, top: 30 } as const;
