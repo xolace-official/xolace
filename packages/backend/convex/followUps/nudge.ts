@@ -27,7 +27,7 @@ import { anchoredEvent, memoryAccess } from "../memory/gate";
 import { nudgeFirstLine } from "../outreach/telegram/copy";
 import { cardTextOf } from "./anchors";
 import { anchorVersion } from "./eventVersion";
-import { planEventNudge, plannedNudgeGoes } from "./nudgePlan";
+import { plannedNudgeGoes } from "./nudgePlan";
 import { cardTextIsPublic } from "./publicSurface";
 import { heldAnchor } from "./rewrite";
 
@@ -36,26 +36,6 @@ const MAX_NUDGES_PER_CARD = 10;
 
 /** A profile holds one pending card at a time; this only bounds strays. */
 const PENDING_CARDS_READ = 5;
-
-/**
- * Plan a pending event-anchored card's nudge again from its `anchorDate`,
- * for when the event's day changes ("It got moved", #1111).
- */
-export const replan = internalMutation({
-	args: { cardId: v.id("follow_up_cards") },
-	handler: async (ctx, { cardId }) => {
-		const card = await ctx.db.get("follow_up_cards", cardId);
-		if (
-			card?.status === "pending" &&
-			card.anchorKind === "event" &&
-			card.anchorDate !== undefined
-		) {
-			await planEventNudge(ctx, card, card.anchorDate);
-		}
-		return null;
-	},
-	returns: v.null(),
-});
 
 /**
  * A card's planned nudge, at `at`: only while the card is pending and that

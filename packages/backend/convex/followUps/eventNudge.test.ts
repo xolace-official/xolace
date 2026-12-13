@@ -357,12 +357,12 @@ describe("the morning-after nudge (#1110)", () => {
 	it("follows the event's day when it moves, and sends nothing once that falls after the card's expiry", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
 		const moveTo = async (date: string) => {
-			await user.root.run((ctx) =>
-				ctx.db.patch("follow_up_cards", card._id, { anchorDate: date })
-			);
-			await user.root.mutation(internal.followUps.nudge.replan, {
-				cardId: card._id,
-			});
+			expect(
+				await user.t.mutation(api.followUps.eventMove.moveEvent, {
+					cardId: card._id,
+					date,
+				})
+			).toMatchObject({ outcome: "moved" });
 		};
 
 		// Moved to Tuesday 22nd: the 23rd's morning, and Friday's plan stands down.
