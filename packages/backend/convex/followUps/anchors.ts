@@ -233,7 +233,11 @@ type AnchoredCard = Pick<
 	"anchorKind" | "anchorQuestion" | "anchorQuestionAfter" | "cardText" | "tier"
 >;
 
-/** The stored anchor's question in this version, or null: ask the mirror. */
+/** An event's follow-up, asked once its day is over: never an acute card. */
+const asksAfterEvent = (card: AnchoredCard, version: AnchorVersion) =>
+	card.anchorKind === "event" && card.tier !== "acute" && version === "after";
+
+/** The stored anchor's question in this version, or undefined: ask the mirror. */
 function anchorQuestionOf(
 	card: AnchoredCard,
 	version: AnchorVersion
@@ -245,7 +249,7 @@ function anchorQuestionOf(
 	) {
 		return;
 	}
-	return card.anchorKind === "event" && version === "after"
+	return asksAfterEvent(card, version)
 		? card.anchorQuestionAfter
 		: card.anchorQuestion;
 }
@@ -318,11 +322,7 @@ export function cardTextOf(
 	card: AnchoredCard,
 	version: AnchorVersion = "before"
 ): string {
-	return card.anchorKind === "event" &&
-		card.tier !== "acute" &&
-		version === "after"
-		? EVENT_AFTER_CARD_TEXT
-		: card.cardText;
+	return asksAfterEvent(card, version) ? EVENT_AFTER_CARD_TEXT : card.cardText;
 }
 
 /** An event-anchored follow-up's feeling question once the event has passed. */

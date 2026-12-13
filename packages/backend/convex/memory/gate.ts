@@ -1599,8 +1599,11 @@ const sightedIn = (ctx: QueryCtx, session: Doc<"sessions">) =>
 		.withIndex("by_lastSightedIn", (q) => q.eq("lastSightedIn", session._id))
 		.take(ANCHOR_CANDIDATES);
 
+/** The hour an event's day starts, for `checkInDueAt`. */
+const START_OF_DAY = 0;
+
 /** The follow-up an upcoming event would anchor: when it began, its tier. */
-type AnchoringCard = Pick<Doc<"follow_up_cards">, "createdAt" | "tier">;
+export type AnchoringCard = Pick<Doc<"follow_up_cards">, "createdAt" | "tier">;
 
 /**
  * The day an upcoming event's follow-up asks about (#1107), or null when it
@@ -1617,7 +1620,7 @@ function eventDayOf(
 		item.event &&
 		nextOccurrence(item.event, calendarDay(card.createdAt, timezone));
 	return day &&
-		checkInDueAt(day, timezone, 0) <
+		checkInDueAt(day, timezone, START_OF_DAY) <
 			card.createdAt + secondNudgeAfterMs(card.tier)
 		? day
 		: null;

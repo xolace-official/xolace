@@ -41,6 +41,7 @@ import {
 import { recordAnthropicCall } from "../memory/costLedger";
 import { dayInWords } from "../memory/eventPolicy";
 import {
+	type AnchoringCard,
 	anchoredEvent,
 	anchoredEventDay,
 	anchoredToldItem,
@@ -57,11 +58,11 @@ import { type MemoryAnchorKind, memoryAnchorKindValidator } from "./anchors";
 /** A question longer than this is a bad reply: the first text stands. */
 const MAX_QUESTION_CHARS = 200;
 
+/** Room for an event's two questions (#1107); one question's is the writer's default. */
+const EVENT_QUESTIONS_MAX_TOKENS = 200;
+
 /** One live card per session (`createAndStart`); this only bounds strays. */
 const CARDS_PER_SESSION = 5;
-
-/** The follow-up a rung picks for: when it began, its tier. */
-type RewrittenCard = Pick<Doc<"follow_up_cards">, "createdAt" | "tier">;
 
 /** The writer's reply as the card's question, or both an event's (#1107). */
 type Questions = { after?: string; question: string };
@@ -74,7 +75,7 @@ type AnchorRung = {
 		ctx: QueryCtx,
 		access: MemoryAccess,
 		session: Doc<"sessions">,
-		card: RewrittenCard
+		card: AnchoringCard
 	) => Promise<Doc<"memory_items"> | null>;
 	/** The picked item while it may still be asked about, or null. */
 	held: (
@@ -89,7 +90,7 @@ type AnchorRung = {
 	day?: (
 		ctx: QueryCtx,
 		item: Doc<"memory_items">,
-		card: RewrittenCard
+		card: AnchoringCard
 	) => Promise<string | null>;
 	/** The writer's prompt for its question. */
 	prompt: (ctx: AnchorQuestionContext) => { system: string; user: string };
@@ -130,7 +131,7 @@ const ANCHOR_RUNGS: readonly AnchorRung[] = [
 		day: anchoredEventDay,
 		held: anchoredEvent,
 		kind: "event",
-		maxTokens: 200,
+		maxTokens: EVENT_QUESTIONS_MAX_TOKENS,
 		pick: eventToldIn,
 		prompt: buildEventQuestionPrompt,
 		read: beforeAndAfter,
