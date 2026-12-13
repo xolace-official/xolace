@@ -12,10 +12,13 @@ import {
 	rowsOf,
 	shouldGreet,
 	waitingOf,
+	withLiveAnchor,
 } from "./coming-back-model";
 import { CHECK_IN } from "./copy";
 import {
 	FIXTURE_EVENT,
+	FIXTURE_EVENT_AFTER_ANCHOR,
+	FIXTURE_EVENT_BEFORE_ANCHOR,
 	fixtureCard,
 	fixtureItems,
 	LIGHTER_DONE,
@@ -149,5 +152,32 @@ describe("cardFromParams", () => {
 		expect(
 			cardFromParams({ cardId: "c1", tier: "loud" as unknown as "acute" })
 		).toBeNull();
+	});
+});
+
+describe("withLiveAnchor", () => {
+	const before = fixtureCard("standard", FIXTURE_EVENT_BEFORE_ANCHOR);
+	const after = fixtureCard("standard", FIXTURE_EVENT_AFTER_ANCHOR);
+
+	it("asks the after question once the same card turns over at midnight", () => {
+		expect(withLiveAnchor(before, after)).toEqual({
+			...before,
+			anchor: FIXTURE_EVENT_AFTER_ANCHOR,
+		});
+	});
+
+	it("keeps the held card itself when nothing changed, or the card is gone", () => {
+		expect(withLiveAnchor(before, { ...before })).toBe(before);
+		expect(withLiveAnchor(before, null)).toBe(before);
+		expect(withLiveAnchor(before, undefined)).toBe(before);
+		expect(withLiveAnchor(null, after)).toBeNull();
+	});
+
+	it("never swaps in another card's anchor", () => {
+		const other = {
+			...after,
+			_id: "another_card" as typeof after._id,
+		};
+		expect(withLiveAnchor(before, other)).toBe(before);
 	});
 });

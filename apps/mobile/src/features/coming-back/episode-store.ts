@@ -10,6 +10,7 @@ import {
 	type Outcomes,
 	type PromptState,
 	type Row,
+	withLiveAnchor,
 } from "./coming-back-model";
 import type { Answer, Away } from "./copy";
 
@@ -159,7 +160,14 @@ export const useEpisode = create<State & Actions>()(
 					});
 				},
 				setCheckInOpen: (ciOpen) => set({ ciOpen }),
-				setLive: (live) => set({ live }),
+				// The card on screen takes its live anchor while it is the same card.
+				setLive: (live) =>
+					set((st) => {
+						const card = withLiveAnchor(st.items.card, live.items.card);
+						return card === st.items.card
+							? { live }
+							: { items: { ...st.items, card }, live };
+					}),
 				setPage: (page) => set({ page }),
 				writePrompt: () =>
 					set((st) => ({ outcomes: { ...st.outcomes, prompt: "written" } })),

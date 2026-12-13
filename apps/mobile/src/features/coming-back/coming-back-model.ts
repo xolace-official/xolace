@@ -18,6 +18,26 @@ import {
 export type WaitingCard = NonNullable<
 	FunctionReturnType<typeof api.followUps.waiting.getWaitingCard>
 >;
+/**
+ * The card held on screen, with the live card's anchor while it is the same
+ * card: an event's version turns over at their midnight (#1107), and a
+ * check-in still open must ask the after question. Never another card; the
+ * held one itself when nothing changed.
+ */
+export function withLiveAnchor(
+	held: WaitingCard | null,
+	live: WaitingCard | null | undefined
+): WaitingCard | null {
+	if (
+		!(held && live) ||
+		live._id !== held._id ||
+		JSON.stringify(live.anchor) === JSON.stringify(held.anchor)
+	) {
+		return held;
+	}
+	return { ...held, anchor: live.anchor };
+}
+
 export type MonthEvent = NonNullable<
 	FunctionReturnType<typeof api.monthlyEvents.prompt.getWaiting>
 >;

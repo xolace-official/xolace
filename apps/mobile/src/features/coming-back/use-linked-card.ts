@@ -2,7 +2,8 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
-import type { WaitingCard } from "./coming-back-model";
+import { useLocalDay } from "@/lib/convex/use-full-context";
+import { type WaitingCard, withLiveAnchor } from "./coming-back-model";
 
 /**
  * The check-in opened from a link that names only its card: the widget's
@@ -40,16 +41,22 @@ export function useLinkedCard(
 		};
 	}, [cardId, markReturn]);
 
+	// An event's version turns over at their midnight: a new day re-reads it.
+	const day = useLocalDay();
 	const waiting = useQuery(
 		api.followUps.waiting.getWaitingCard,
-		cardId && returned ? {} : "skip"
+		cardId && returned ? { day } : "skip"
 	);
 	const found = cardId ? (waiting ?? null) : null;
 	// Kept once found: answering resolves the card, which stops it waiting (or
 	// lets another card wait), and the check-in still has its next step to show.
+	// While it waits, it takes the anchor the server asks now, and only its.
 	const [kept, setKept] = useState<WaitingCard | null>(null);
+	const refreshed = withLiveAnchor(kept, found);
 	if (found && !kept) {
 		setKept(found);
+	} else if (refreshed !== kept) {
+		setKept(refreshed);
 	}
 	const card = kept ?? found;
 
