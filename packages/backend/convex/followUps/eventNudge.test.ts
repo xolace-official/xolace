@@ -3,9 +3,10 @@
  * An event-anchored follow-up's nudge (#1110): once the rewrite anchors it
  * on an event, it nudges once, at 10:00 the morning after the event where
  * they are, past their quiet window, in place of the workflow's cadence, and
- * not at all past the card's expiry. It asks the after version. Driven
- * through the real path: the follow-up's start, extraction, the rewrite, the
- * scheduled nudge and the cadence's nudge. The model is the only
+ * not at all past the card's expiry. It asks the after version, and the
+ * day-after event check-in stands down for it. Driven through the real path:
+ * the follow-up's start, extraction, the rewrite, the scheduled nudge, the
+ * cadence's nudge and the event check-in sweep. The model is the only
  * stand-in (the workflow's start and cancel are faked: its sleeps aren't
  * under test, its nudge is called as it would be); RAG is the in-memory fake.
  */
@@ -280,6 +281,25 @@ async function cadenceNudgeAt(card: Doc<"follow_up_cards">, at: number) {
 	});
 }
 
+/** The day-after event check-ins queued for them. */
+const dayAfterCheckIns = async () =>
+	(
+		await user.root.run((ctx) =>
+			ctx.db
+				.query("outreach")
+				.withIndex("by_profile_created", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.collect()
+		)
+	).filter((o) => o.dedupeKey?.startsWith("event_check_in:day_after:"));
+
+/** The event check-in sweep, as its cron runs it at `at`. */
+async function sweepAt(at: number) {
+	vi.setSystemTime(at);
+	await user.root.mutation(internal.memory.checkIns.sweep, {});
+}
+
 describe("the morning-after nudge (#1110)", () => {
 	it("goes once at 10:00 the morning after the event, in place of the cadence, asking how it went", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
@@ -415,5 +435,27 @@ describe("the morning-after nudge (#1110)", () => {
 		expect(await nudgesOf(card)).toEqual([
 			{ at: MONDAY + DAY, body: CARD_TEXT },
 		]);
+	});
+});
+
+describe("one push about the event the morning after (#1110)", () => {
+	it("holds the day-after event check-in for an event the follow-up's nudge asks about", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+
+		await sweepAt(Date.UTC(2026, 11, 18, 9));
+		expect(await dayAfterCheckIns()).toEqual([]);
+
+		await runPlanned(card);
+		expect(await nudgesOf(card)).toHaveLength(1);
+	});
+
+	it("sends the day-after event check-in once the follow-up nudges no more", async () => {
+		await toldAndRewritten(INTERVIEW);
+		// Back on Thursday morning: the card waits in the app, unnudged.
+		vi.setSystemTime(Date.UTC(2026, 11, 17, 8));
+		await user.t.mutation(api.followUps.markReturn, {});
+
+		await sweepAt(Date.UTC(2026, 11, 18, 9));
+		expect(await dayAfterCheckIns()).toHaveLength(1);
 	});
 });

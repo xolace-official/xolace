@@ -6,6 +6,7 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../_generated/server";
+import { followUpNudgesAbout } from "../followUps/nudge";
 import { hasPremium } from "../lib/premium";
 import {
 	calendarDay,
@@ -529,9 +530,10 @@ async function dayOfDue(
 
 /**
  * Hand the day-after event check-in to the router, when the gate still lets
- * its item through, its morning is not long gone and they have not talked
- * to Xolace since the event's day began. It plans nothing: a one-off event
- * has no next.
+ * its item through, its morning is not long gone, they have not talked
+ * to Xolace since the event's day began, and no follow-up anchored on it
+ * nudges them that morning to ask how it went (#1110): they hear once. It
+ * plans nothing: a one-off event has no next.
  */
 async function sweepDayAfter(
 	ctx: MutationCtx,
@@ -554,7 +556,8 @@ async function sweepDayAfter(
 	const dayBegan = checkInDueAt(row.date, timezone, 0);
 	if (
 		(await cameBackSince(ctx, row.emotionalProfileId, dayBegan)) ||
-		(await dayOfDue(ctx, row.emotionalProfileId, now))
+		(await dayOfDue(ctx, row.emotionalProfileId, now)) ||
+		(await followUpNudgesAbout(ctx, item, row.date))
 	) {
 		return;
 	}

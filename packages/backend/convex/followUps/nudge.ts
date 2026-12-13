@@ -7,25 +7,35 @@
  * the after version. Sleeping workflows keep their args: only what their
  * nudge does changes (`followUps.sendFollowUpNudge` stands down for a card
  * with a plan). Memory off clears `nudgeAt`, giving the card back to its
- * cadence.
+ * cadence. The day-after event check-in, at 09:00 that morning, stands down
+ * for an event such a nudge asks about (`followUpNudgesAbout`), so they hear
+ * about it once.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import {
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
 import {
 	ACUTE_NUDGE_BODY,
 	fallbackFollowUpCard,
 } from "../ai/prompts/followUpCardWriter";
+import { anchoredEvent, memoryAccess } from "../memory/gate";
 import { nudgeFirstLine } from "../outreach/telegram/copy";
 import { cardTextOf } from "./anchors";
 import { anchorVersion } from "./eventVersion";
-import { planEventNudge } from "./nudgePlan";
+import { planEventNudge, plannedNudgeGoes } from "./nudgePlan";
 import { cardTextIsPublic } from "./publicSurface";
 import { heldAnchor } from "./rewrite";
 
 /** A card's workflow nudges twice; this bounds the count read. */
 const MAX_NUDGES_PER_CARD = 10;
+
+/** A profile holds one pending card at a time; this only bounds strays. */
+const PENDING_CARDS_READ = 5;
 
 /**
  * Plan a pending event-anchored card's nudge again from its `anchorDate`,
@@ -101,4 +111,50 @@ export async function nudgeCard(
 		// Telegram's history outlives the lock screen: never the card text.
 		variants: { telegram: { body: nudgeFirstLine(card.tier) } },
 	});
+}
+
+/**
+ * Whether a pending follow-up asks them how this event went with its own
+ * nudge the morning after `date`: anchored on it (any version of the item)
+ * for that day, its anchor still held as `heldAnchor` holds it (the very
+ * version its question was written from, in reach), and its planned nudge
+ * going. The day-after event check-in stands down for it.
+ */
+export async function followUpNudgesAbout(
+	ctx: QueryCtx,
+	item: Pick<Doc<"memory_items">, "_id" | "chainId" | "emotionalProfileId">,
+	date: string
+): Promise<boolean> {
+	const pending = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_status", (q) =>
+			q
+				.eq("emotionalProfileId", item.emotionalProfileId)
+				.eq("status", "pending")
+		)
+		.take(PENDING_CARDS_READ);
+	const asks = pending.filter(
+		(card) =>
+			card.anchorKind === "event" &&
+			card.anchorDate === date &&
+			plannedNudgeGoes(card)
+	);
+	if (!asks.length) {
+		return false;
+	}
+	const access = await memoryAccess(ctx, item.emotionalProfileId, "followUp");
+	const chain = item.chainId ?? item._id;
+	for (const card of asks) {
+		const held =
+			card.anchorItemId &&
+			(await anchoredEvent(ctx, access, card.anchorItemId));
+		if (
+			held &&
+			held._id === card.anchorItemId &&
+			(held.chainId ?? held._id) === chain
+		) {
+			return true;
+		}
+	}
+	return false;
 }
