@@ -27,7 +27,11 @@ export const anchorAnswerValidator = v.union(
 );
 export type AnchorAnswer = Infer<typeof anchorAnswerValidator>;
 
-/** The card responses an answer can read as. */
+/**
+ * The card responses an answer can read as. `processed` is the mirror's "I
+ * worked through it", kept as its own response for tiers, insights and old
+ * builds. It credits no tool today; on a tool anchor #1102 counts it as lighter.
+ */
 const answerResponseValidator = v.union(
 	v.literal("lighter"),
 	v.literal("still_here"),
@@ -53,10 +57,10 @@ export const anchorValidator = v.object({
 	question: v.string(),
 });
 export type Anchor = Infer<typeof anchorValidator>;
-type AnchorOption = Anchor["answers"][number];
+type OfferedAnswer = Anchor["answers"][number];
 
 // The labels the app has shown since S4, so nothing a user sees changes.
-const MIRROR_ANSWER: Record<AnswerResponse, AnchorOption> = {
+const MIRROR_ANSWER: Record<AnswerResponse, OfferedAnswer> = {
 	heavier: { answer: "heavier", label: "Got heavier", response: "heavier" },
 	lighter: { answer: "lighter", label: "Feeling lighter", response: "lighter" },
 	processed: {
@@ -89,15 +93,4 @@ export function anchorOf(
 		kind: "mirror",
 		question: card.cardText,
 	};
-}
-
-/**
- * The offered answer an anchor answer names, or null when this follow-up
- * doesn't offer it (a stale or wrong client): then only the response counts.
- */
-export function offeredAnswer(
-	card: Pick<Doc<"follow_up_cards">, "cardText" | "tier">,
-	answer: AnchorAnswer
-): AnchorOption | null {
-	return anchorOf(card).answers.find((a) => a.answer === answer) ?? null;
 }

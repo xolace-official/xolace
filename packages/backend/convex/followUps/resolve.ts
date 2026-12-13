@@ -6,7 +6,7 @@ import { isFollowUpPoolable } from "../lib/poolability";
 import { isCreditedAnswer } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
-import { type AnchorAnswer, anchorOf, offeredAnswer } from "./anchors";
+import { type AnchorAnswer, anchorOf } from "./anchors";
 
 // Same order of magnitude as a product-feedback note — a sentence or a few,
 // never a session transcript.
@@ -112,9 +112,10 @@ export async function resolveCardCore(
 	}
 
 	if (args.response) {
-		const offered = args.anchorAnswer
-			? offeredAnswer(card, args.anchorAnswer)
-			: null;
+		// An answer this follow-up doesn't offer (a stale or wrong client) is
+		// dropped: then the response alone counts.
+		const anchor = anchorOf(card);
+		const offered = anchor.answers.find((a) => a.answer === args.anchorAnswer);
 		const anchorAnswer = offered?.response ? offered.answer : undefined;
 		const response = offered?.response ?? args.response;
 		await ctx.db.patch("follow_up_cards", card._id, {
@@ -127,7 +128,7 @@ export async function resolveCardCore(
 		await collapseCard(ctx, card._id);
 		await captureResolved(ctx, card, args.source, {
 			anchorAnswer,
-			anchorKind: anchorOf(card).kind,
+			anchorKind: anchor.kind,
 			response,
 		});
 		// An answer is a reading: it can close a stretch, never open one (#519).
