@@ -850,7 +850,7 @@ describe("a day-after event check-in", () => {
 		expect(await candidates()).toEqual([]);
 	});
 
-	it("still goes when they only opened a vent, or left one empty, before saying anything", async () => {
+	it("still goes when they only opened a session, or left one empty, before saying anything", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
 		await sweepAt(THURSDAY_9AM);

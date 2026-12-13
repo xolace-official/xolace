@@ -207,11 +207,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   does Telegram always (`variants.telegram`: its history outlives the lock screen,
   ADR 0005). It stands down, at the
   sweep and before every try, once they said something to Xolace from the start of the
-  event's day: a vent or Talk begun since with their words in it, or a line of theirs in
-  a Talk still going or reopened (`cameBackSince`, `moment.cameBackFrom`; outreach
-  `came_back`): the mirror and Talk ask there. An empty vent counts for nothing. A day's
-  event check-ins go before day-after ones, in a sweep and across its batches
-  (`dayOfDue`), so with one bucket a day an event on its day wins. A queued one
+  event's day: a session (the mirror flow) or Talk begun since with their words in it,
+  or a line of theirs in a Talk still going or reopened (`cameBackSince`,
+  `moment.cameBackFrom`; outreach `came_back`): the mirror and Talk ask there. An empty
+  session counts for nothing. A day's event check-ins go before day-after ones, in a
+  sweep and across its batches (`dayOfDue`), so with one bucket a day an event on its
+  day wins. A queued one
   stands down as `memory_gone` once its item leaves reach, and as `moment_passed` once
   its day is over (the day after, for a day-after one; `moment.until`, checked before
   every try: a quiet-window deferral or a retry past it sends nothing; rows queued

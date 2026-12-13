@@ -39,8 +39,8 @@ import {
 // gate again before it sends (outreach/deliver.ts).
 //
 // A one-off upcoming event also gets a day-after event check-in, the
-// morning after, asking how it went, unless they came back to vent or talk
-// since its day began: the mirror and Talk ask there.
+// morning after, asking how it went, unless they came back to a session
+// (the mirror flow) or Talk since its day began: the mirror and Talk ask there.
 //
 // An anticipated moment's event check-in (#1087) is planned from its third
 // sighting, at its part of the day, while it is still coming up
@@ -468,11 +468,11 @@ const CAME_BACK_READ = 50;
 const TALK_LINES_READ = 100;
 
 /**
- * Whether they said something to Xolace since `since`: a vent or Talk begun
- * since with their words in it, or a line of theirs since in a Talk going on
- * or reopened ("Say more"). Its mirror or companion asks how the event went
- * (memory/gate.ts), so the push need not. A vent opened and left empty, or a
- * Talk they never spoke in, heard nothing.
+ * Whether they said something to Xolace since `since`: a session (the mirror
+ * flow) or Talk begun since with their words in it, or a line of theirs since
+ * in a Talk going on or reopened ("Say more"). Its mirror or companion asks how
+ * the event went (memory/gate.ts), so the push need not. A session opened and
+ * left empty, or a Talk they never spoke in, heard nothing.
  */
 export async function cameBackSince(
 	ctx: QueryCtx,
