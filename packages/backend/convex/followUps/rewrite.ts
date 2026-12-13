@@ -6,8 +6,10 @@
  * extraction has saved what the session told it, the follow-up is rewritten
  * once, and only while it can still change unseen: `pending` (not shown),
  * no nudge queued for it, not rewritten before, and never acute. Code picks
- * the anchor, the first rung of `ANCHOR_RUNGS` that finds one: a tool the
- * user said helped in that session (`toolToldIn`), else the person or fact
+ * the anchor, the first rung of `ANCHOR_RUNGS` that finds one: an upcoming
+ * event told in that session whose day starts before the second nudge
+ * (`eventToldIn`, #1107; asked in two versions, before and after it), else
+ * a tool the user said helped in it (`toolToldIn`), else the person or fact
  * from it weighing most (`toldItemIn`, #1106), each told and in reach. The
  * writer reads only that, the session's mirror and the told-only memory
  * profile (the gate's `followUp` reader). The question goes in
@@ -28,6 +30,7 @@ import {
 import { writeAnchorQuestion } from "../ai/followUpCard";
 import {
 	type AnchorQuestionContext,
+	buildEventQuestionPrompt,
 	buildToldItemQuestionPrompt,
 	buildToolQuestionPrompt,
 } from "../ai/prompts/followUpCardWriter";
@@ -36,9 +39,13 @@ import {
 	FOLLOW_UP_CARD_MODEL,
 } from "../ai/providers/anthropic";
 import { recordAnthropicCall } from "../memory/costLedger";
+import { dayInWords } from "../memory/eventPolicy";
 import {
+	anchoredEvent,
+	anchoredEventDay,
 	anchoredToldItem,
 	anchoredTool,
+	eventToldIn,
 	type MemoryAccess,
 	memoryAccess,
 	openMemory,
@@ -53,6 +60,12 @@ const MAX_QUESTION_CHARS = 200;
 /** One live card per session (`createAndStart`); this only bounds strays. */
 const CARDS_PER_SESSION = 5;
 
+/** The follow-up a rung picks for: when it began, its tier. */
+type RewrittenCard = Pick<Doc<"follow_up_cards">, "createdAt" | "tier">;
+
+/** The writer's reply as the card's question, or both an event's (#1107). */
+type Questions = { after?: string; question: string };
+
 /** One rung of the anchor picker: a kind of anchor, and how to find one. */
 type AnchorRung = {
 	kind: MemoryAnchorKind;
@@ -60,7 +73,8 @@ type AnchorRung = {
 	pick: (
 		ctx: QueryCtx,
 		access: MemoryAccess,
-		session: Doc<"sessions">
+		session: Doc<"sessions">,
+		card: RewrittenCard
 	) => Promise<Doc<"memory_items"> | null>;
 	/** The picked item while it may still be asked about, or null. */
 	held: (
@@ -68,9 +82,43 @@ type AnchorRung = {
 		access: MemoryAccess,
 		itemId: Id<"memory_items">
 	) => Promise<Doc<"memory_items"> | null>;
+	/**
+	 * The day an event's follow-up asks about (#1107), or null while it may
+	 * not anchor on it. Absent: no day.
+	 */
+	day?: (
+		ctx: QueryCtx,
+		item: Doc<"memory_items">,
+		card: RewrittenCard
+	) => Promise<string | null>;
 	/** The writer's prompt for its question. */
 	prompt: (ctx: AnchorQuestionContext) => { system: string; user: string };
+	/** The writer's reply read as its questions, or null: unusable. */
+	read: (reply: string) => Questions | null;
+	/** Room for the writer's reply. */
+	maxTokens?: number;
 };
+
+/** A question as the writer gave it, or null when it is unusable. */
+function usable(text: string | undefined): string | null {
+	const question = text?.trim().replace(/^["']|["']$/g, "");
+	return question && question.length <= MAX_QUESTION_CHARS ? question : null;
+}
+
+/** One question, the reply whole. */
+const oneQuestion = (reply: string): Questions | null => {
+	const question = usable(reply);
+	return question ? { question } : null;
+};
+
+/** An event's two questions (#1107), "Before: …" and "After: …", or null. */
+function beforeAndAfter(reply: string): Questions | null {
+	const line = (label: string) =>
+		usable(new RegExp(`^\\s*${label}:\\s*(.+)$`, "im").exec(reply)?.[1]);
+	const question = line("Before");
+	const after = line("After");
+	return question && after ? { after, question } : null;
+}
 
 /**
  * The anchor picker (spec #1102), in order: the first rung that finds an
@@ -79,16 +127,27 @@ type AnchorRung = {
  */
 const ANCHOR_RUNGS: readonly AnchorRung[] = [
 	{
+		day: anchoredEventDay,
+		held: anchoredEvent,
+		kind: "event",
+		maxTokens: 200,
+		pick: eventToldIn,
+		prompt: buildEventQuestionPrompt,
+		read: beforeAndAfter,
+	},
+	{
 		held: anchoredTool,
 		kind: "tool",
 		pick: toolToldIn,
 		prompt: buildToolQuestionPrompt,
+		read: oneQuestion,
 	},
 	{
 		held: anchoredToldItem,
 		kind: "told_item",
 		pick: toldItemIn,
 		prompt: buildToldItemQuestionPrompt,
+		read: oneQuestion,
 	},
 ];
 
@@ -151,6 +210,8 @@ export async function queueRewrite(
 
 const rewriteInputValidator = v.object({
 	cardId: v.id("follow_up_cards"),
+	/** An anchored event's day (#1107), "YYYY-MM-DD". */
+	date: v.optional(v.string()),
 	/** The anchored item as memory keeps it. */
 	item: v.string(),
 	itemId: v.id("memory_items"),
@@ -171,12 +232,16 @@ export const rewriteInput = internalQuery({
 			return null;
 		}
 		const memory = await openMemory(ctx, card.emotionalProfileId, "followUp");
-		let picked: { item: Doc<"memory_items">; kind: MemoryAnchorKind } | null =
-			null;
+		let picked: {
+			date: string | null;
+			item: Doc<"memory_items">;
+			kind: MemoryAnchorKind;
+		} | null = null;
 		for (const rung of ANCHOR_RUNGS) {
-			const item = await rung.pick(ctx, memory.access, session);
+			const item = await rung.pick(ctx, memory.access, session, card);
 			if (item) {
-				picked = { item, kind: rung.kind };
+				const date = rung.day ? await rung.day(ctx, item, card) : null;
+				picked = { date, item, kind: rung.kind };
 				break;
 			}
 		}
@@ -185,6 +250,7 @@ export const rewriteInput = internalQuery({
 		}
 		return {
 			cardId: card._id,
+			...(picked.date ? { date: picked.date } : {}),
 			item: picked.item.text,
 			itemId: picked.item._id,
 			kind: picked.kind,
@@ -215,10 +281,16 @@ export const rewrite = internalAction({
 		if (!(input && rung)) {
 			return null;
 		}
-		let question: string;
+		let questions: Questions | null;
 		try {
 			const startedAt = Date.now();
-			const response = await writeAnchorQuestion(rung.prompt(input));
+			const response = await writeAnchorQuestion(
+				rung.prompt({
+					...input,
+					day: input.date ? dayInWords(input.date) : null,
+				}),
+				rung.maxTokens
+			);
 			await recordAnthropicCall(ctx, {
 				feature: "follow_up_anchor",
 				model: FOLLOW_UP_CARD_MODEL,
@@ -226,9 +298,7 @@ export const rewrite = internalAction({
 				response,
 				startedAt,
 			});
-			question = extractTextFromResponse(response)
-				.trim()
-				.replace(/^["']|["']$/g, "");
+			questions = rung.read(extractTextFromResponse(response));
 		} catch (err) {
 			console.error("[followUpRewrite] writer failed; first text stands", {
 				message: err instanceof Error ? err.message : String(err),
@@ -236,14 +306,15 @@ export const rewrite = internalAction({
 			});
 			return null;
 		}
-		if (!question || question.length > MAX_QUESTION_CHARS) {
+		if (!questions) {
 			return null;
 		}
 		await ctx.runMutation(internal.followUps.rewrite.anchorOnItem, {
 			cardId: input.cardId,
 			itemId: input.itemId,
 			kind: input.kind,
-			question,
+			question: questions.question,
+			...(questions.after ? { questionAfter: questions.after } : {}),
 		});
 		return null;
 	},
@@ -261,21 +332,34 @@ export const anchorOnItem = internalMutation({
 		itemId: v.id("memory_items"),
 		kind: memoryAnchorKindValidator,
 		question: v.string(),
+		/** An event's question once its day is over (#1107). */
+		questionAfter: v.optional(v.string()),
 	},
-	handler: async (ctx, { cardId, itemId, kind, question }) => {
+	handler: async (ctx, { cardId, itemId, kind, question, questionAfter }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
 		const rung = rungOf(kind);
 		if (!(card && rung && (await rewritable(ctx, card)))) {
 			return null;
 		}
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
-		if (!(await rung.held(ctx, access, itemId))) {
+		const item = await rung.held(ctx, access, itemId);
+		if (!item) {
 			return null;
+		}
+		// An event's day, from its newest version: still in the window, and
+		// both its questions written.
+		let date: string | null = null;
+		if (rung.day) {
+			date = await rung.day(ctx, item, card);
+			if (!(date && questionAfter)) {
+				return null;
+			}
 		}
 		await ctx.db.patch("follow_up_cards", cardId, {
 			anchorItemId: itemId,
 			anchorKind: kind,
 			anchorQuestion: question,
+			...(date ? { anchorDate: date, anchorQuestionAfter: questionAfter } : {}),
 		});
 		return null;
 	},

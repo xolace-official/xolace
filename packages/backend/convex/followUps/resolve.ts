@@ -6,7 +6,12 @@ import { isFollowUpPoolable } from "../lib/poolability";
 import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
-import { type AnchorAnswer, anchorOf } from "./anchors";
+import {
+	type AnchorAnswer,
+	anchorOf,
+	answersTaken,
+	saysHowItWent,
+} from "./anchors";
 
 // Same order of magnitude as a product-feedback note — a sentence or a few,
 // never a session transcript.
@@ -69,7 +74,8 @@ export type ResolveOutcome =
  * With the response may come the anchor's answer (`anchorAnswer`, #1103).
  * When the follow-up offers it, it is stored beside the response it reads as,
  * and that reading wins over the response sent with it. One it doesn't offer
- * is dropped, and the response alone counts.
+ * is dropped, and the response alone counts. An answer saying how an
+ * anchored event went marks the event as asked (#1107).
  *
  * The first response wins: a later one reports `already_resolved` and changes
  * nothing. `onlyOpen` refuses expired and superseded cards (`closed`). It
@@ -113,9 +119,12 @@ export async function resolveCardCore(
 
 	if (args.response) {
 		// An answer this follow-up doesn't offer (a stale or wrong client) is
-		// dropped: then the response alone counts.
+		// dropped: then the response alone counts. An event's are taken in
+		// either version: one opened on its day may be answered after it.
 		const anchor = anchorOf(card);
-		const offered = anchor.answers.find((a) => a.answer === args.anchorAnswer);
+		const offered = answersTaken(card).find(
+			(a) => a.answer === args.anchorAnswer
+		);
 		const anchorAnswer = offered?.response ? offered.answer : undefined;
 		const response = offered?.response ?? args.response;
 		await ctx.db.patch("follow_up_cards", card._id, {
@@ -136,6 +145,13 @@ export async function resolveCardCore(
 		await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
 			profileId: args.profileId,
 		});
+		// How an anchored event went (#1107) marks it as asked about, so the
+		// mirror, Talk and Telegram don't ask again: its own transaction too.
+		if (saysHowItWent(anchor.kind, anchorAnswer)) {
+			await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {
+				cardId: card._id,
+			});
+		}
 		// An answer credits the tool it anchored on (#1104), else the one used
 		// before it (#1079): its own transaction too, and it reads memory only
 		// through the gate.

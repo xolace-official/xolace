@@ -22,7 +22,8 @@ import {
 } from "../lib/followUpCadence";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import schema from "../schema";
-import { anchorOf, anchorValidator } from "./anchors";
+import { anchorOf, anchorValidator, cardTextOf } from "./anchors";
+import { anchorVersion } from "./eventVersion";
 
 // One live card per profile (createAndStart supersedes); this only bounds a
 // profile left with strays by older code.
@@ -35,7 +36,8 @@ export const waitingCardValidator = v.object({
 	// What the check-in asks and its answers (#1103). Always sent; optional so
 	// a client can fall back to `cardText` and its own answers without it.
 	anchor: v.optional(anchorValidator),
-	// The feeling question builds from before #1103 draw.
+	// The feeling question builds from before #1103 draw: an anchored
+	// event's after version once its day is over (#1107).
 	cardText: cardFields.cardText,
 	// When the session ended unresolved; the client names the day in local time.
 	createdAt: cardFields.createdAt,
@@ -55,8 +57,9 @@ export const getWaitingCard = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
-		const card = await findWaitingCard(ctx, profile._id, Date.now());
-		return card ? toWaitingCard(card) : null;
+		const now = Date.now();
+		const card = await findWaitingCard(ctx, profile._id, now);
+		return card ? await toWaitingCard(ctx, card, now) : null;
 	},
 	returns: v.union(waitingCardValidator, v.null()),
 });
@@ -65,6 +68,7 @@ export const getWaitingCard = query({
  * One of the caller's follow-ups' anchor, by id, or null when it isn't theirs.
  * For a check-in opened with its card in hand (You's Follow-ups), which has
  * every field but this; any status, since a superseded card stays answerable.
+ * An event's in the version asked now (#1107).
  */
 export const getAnchor = query({
 	args: { cardId: v.id("follow_up_cards") },
@@ -74,7 +78,7 @@ export const getAnchor = query({
 		if (!card || card.emotionalProfileId !== profile._id) {
 			return null;
 		}
-		return anchorOf(card);
+		return anchorOf(card, await anchorVersion(ctx, card, Date.now()));
 	},
 	returns: v.union(anchorValidator, v.null()),
 });
@@ -104,13 +108,17 @@ export async function findWaitingCard(
 	);
 }
 
-function toWaitingCard(
-	card: Doc<"follow_up_cards">
-): Infer<typeof waitingCardValidator> {
+/** A waiting card as the app reads it, in the version asked at `now` (#1107). */
+async function toWaitingCard(
+	ctx: QueryCtx,
+	card: Doc<"follow_up_cards">,
+	now: number
+): Promise<Infer<typeof waitingCardValidator>> {
+	const version = await anchorVersion(ctx, card, now);
 	return {
 		_id: card._id,
-		anchor: anchorOf(card),
-		cardText: card.cardText,
+		anchor: anchorOf(card, version),
+		cardText: cardTextOf(card, version),
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,
 		shown: card.status === "shown",

@@ -27,12 +27,13 @@ export async function writeFollowUpCard(prompt: {
  * and records its cost in the memory cost ledger. Throws on API failure; the
  * caller keeps the first text.
  */
-export async function writeAnchorQuestion(prompt: {
-	system: string;
-	user: string;
-}) {
+export async function writeAnchorQuestion(
+	prompt: { system: string; user: string },
+	/** An event's two questions (#1107) need room for both. */
+	maxTokens = 120
+) {
 	return await getAnthropicClient().messages.create({
-		max_tokens: 120,
+		max_tokens: maxTokens,
 		messages: [{ content: prompt.user, role: "user" }],
 		model: FOLLOW_UP_CARD_MODEL,
 		system: prompt.system,

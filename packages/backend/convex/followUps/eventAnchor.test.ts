@@ -1,0 +1,455 @@
+// @vitest-environment edge-runtime
+/**
+ * A follow-up anchored on an upcoming event (#1107): told in its session and
+ * dated before its second nudge, the event is asked about ahead of a tool,
+ * before it through its day and after it once that day is over where they
+ * are. An answer after it marks the event as asked, and the mirror, Talk and
+ * Telegram carry how it went instead of asking. Driven through the real
+ * path: the follow-up's start, extraction, the rewrite, the check-in's read,
+ * the nudge, the answer and a reader's turn. The model is the only stand-in
+ * (the workflow's start and cancel are faked, as its sleeps aren't under
+ * test); RAG is the in-memory fake.
+ */
+import batchWorkerTest from "@convex-dev/batch-worker/test";
+import workpoolTest from "@convex-dev/workpool/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	cancelWelcome,
+	seedMetadata,
+	seedSession,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	aggregatesMock,
+	type FakeRagEntry,
+	noopJob,
+	posthogMock,
+	ragFake,
+	revenuecatMock,
+} from "../test/mocks.helpers";
+import { type AnchorAnswer, EVENT_AFTER_CARD_TEXT } from "./anchors";
+
+const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
+vi.mock("../rag", () => ragFake(store));
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../posthog", () => posthogMock());
+vi.mock("../revenuecat", () => revenuecatMock(false));
+vi.mock("../jobs/profileStats", () => ({ updateAfterSession: noopJob() }));
+vi.mock("../ai/reflectionAgent/trigger", () => ({
+	onSessionComplete: noopJob(),
+}));
+
+const CARD_TEXT = "Work was loud on Monday. How is it sitting now?";
+const BEFORE =
+	"Thursday's interview is getting close. How are you feeling about it?";
+const AFTER = "How did the interview go?";
+const TOOL_QUESTION = "The walk helped last time. Did it help now?";
+
+/**
+ * The model: extraction gets `items`, the card writer `CARD_TEXT`, the
+ * anchor's writer the event's two questions, or the tool's one.
+ */
+const model = vi.hoisted(() => ({
+	items: '{"items":[]}',
+	prompts: [] as { system: string; user: string }[],
+}));
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: async (req: {
+				messages: { content: string }[];
+				system: string;
+			}) => {
+				const prompt = { system: req.system, user: req.messages[0].content };
+				model.prompts.push(prompt);
+				let text = model.items;
+				if (prompt.user.startsWith("Write the question")) {
+					text = prompt.system.includes("Before:")
+						? `Before: ${BEFORE}\nAfter: ${AFTER}`
+						: TOOL_QUESTION;
+				} else if (prompt.user.startsWith("Write the check-in")) {
+					text = CARD_TEXT;
+				}
+				return {
+					content: [{ text, type: "text" }],
+					id: `msg_${model.prompts.length}`,
+					usage: { input_tokens: 900, output_tokens: 40 },
+				};
+			},
+		},
+	}),
+}));
+// The workflow's sleeps aren't under test: only its start and cancel.
+vi.mock("@convex-dev/workflow", async (orig) => {
+	const real = await orig<typeof import("@convex-dev/workflow")>();
+	let n = 0;
+	class WorkflowManager extends real.WorkflowManager {
+		start = async () => `wf_${++n}` as never;
+		cancel = async () => {};
+	}
+	return { ...real, WorkflowManager };
+});
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** Monday 14 December 2026, noon in London. A standard card's second nudge
+ * goes four days on: Friday 18 December, noon. */
+const MONDAY = Date.UTC(2026, 11, 14, 12);
+/** Thursday 17 December, the interview's day: eight in the evening, UTC. */
+const THURSDAY_EVENING = Date.UTC(2026, 11, 17, 20);
+/** Just past midnight on Friday 18 December in London. */
+const FRIDAY_LONDON = Date.UTC(2026, 11, 18, 0, 30);
+
+const VENT =
+	"My interview is Thursday and I'm a mess. A walk round the block helped calm me down.";
+const INTERVIEW = {
+	event: { date: "2026-12-17" },
+	importance: "high",
+	origin: "stated",
+	quote: "My interview is Thursday",
+	session: 1,
+	text: "They have a job interview on Thursday 17 December.",
+	type: "upcoming_event",
+};
+const WALK_TOOL = {
+	importance: "medium",
+	origin: "stated",
+	quote: "A walk round the block helped calm me down",
+	session: 1,
+	text: "A walk round the block helps them.",
+	tool: {
+		how_to_tell: "They come back calmer.",
+		steps: ["Step outside", "Walk once round the block"],
+		when_to_use: "When they feel wound up.",
+	},
+	type: "tool",
+};
+
+const BEFORE_ANSWERS = [
+	{ answer: "steady_enough", label: "Steady enough", response: "lighter" },
+	{ answer: "nervous", label: "Nervous", response: "still_here" },
+	{ answer: "dreading_it", label: "Dreading it", response: "heavier" },
+];
+const AFTER_ANSWERS = [
+	{ answer: "went_well", label: "It went well", response: "lighter" },
+	{ answer: "mixed", label: "Mixed", response: "still_here" },
+	{ answer: "was_hard", label: "It was hard", response: "heavier" },
+];
+
+const reply = (...items: Record<string, unknown>[]) => {
+	model.items = JSON.stringify({ items });
+};
+
+let user: SeededUser;
+
+beforeEach(async () => {
+	vi.useFakeTimers();
+	vi.setSystemTime(MONDAY);
+	store.clear();
+	model.items = '{"items":[]}';
+	model.prompts = [];
+	user = await asNewUser();
+	await cancelWelcome(user.root);
+	batchWorkerTest.register(user.root);
+	workpoolTest.register(user.root, "memoryWork");
+	await setTimezone("Europe/London");
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+async function setTimezone(timezone: string) {
+	await user.root.run(async (ctx) => {
+		const p = await ctx.db
+			.query("preferences")
+			.withIndex("by_profile", (q) =>
+				q.eq("emotionalProfileId", user.profileId)
+			)
+			.unique();
+		if (!p) {
+			throw new Error("no preferences row");
+		}
+		await ctx.db.patch("preferences", p._id, {
+			notifications: { ...p.notifications, timezone },
+		});
+	});
+}
+
+/**
+ * A finished session that earned a follow-up, told what the model replies,
+ * and memory's read of it, which queues the rewrite. Returns its card.
+ */
+async function toldAndRewritten(
+	...items: Record<string, unknown>[]
+): Promise<Doc<"follow_up_cards">> {
+	reply(...items);
+	const sessionId = await seedSession(user.root, user.profileId, {
+		confirmationState: "confirmed",
+		createdAt: Date.now(),
+		mirrorText: "That sounds like a lot to carry.",
+		rawInput: VENT,
+		requiresFollowUp: true,
+		state: "completed",
+	});
+	await seedMetadata(user.root, sessionId, user.profileId, { intensity: 6 });
+	await user.root.action(internal.followUps.startFollowUpWorkflow, {
+		sessionId,
+	});
+	await cancelPending();
+	await user.root.mutation(internal.memory.items.enqueueExtraction, {
+		sessionId,
+	});
+	await drain();
+	return cardOf(sessionId);
+}
+
+/** Run what is scheduled, keeping the test's time. */
+async function drain() {
+	const now = Date.now();
+	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+	vi.setSystemTime(now);
+}
+
+/**
+ * Cancel what the seeded session scheduled for itself (achievements, days
+ * out): draining would run it and move the clock past the event.
+ */
+async function cancelPending() {
+	// Clearing the timers resets the fake clock: keep the test's time.
+	const now = Date.now();
+	vi.clearAllTimers();
+	vi.setSystemTime(now);
+	await user.root.run(async (ctx) => {
+		for (const job of await ctx.db.system
+			.query("_scheduled_functions")
+			.collect()) {
+			if (job.state.kind === "pending") {
+				await ctx.scheduler.cancel(job._id);
+			}
+		}
+	});
+}
+
+async function cardOf(
+	sessionId: Id<"sessions">
+): Promise<Doc<"follow_up_cards">> {
+	const card = await user.root.run((ctx) =>
+		ctx.db
+			.query("follow_up_cards")
+			.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+			.first()
+	);
+	if (!card) {
+		throw new Error("no follow-up started");
+	}
+	return card;
+}
+
+const fresh = async (card: Doc<"follow_up_cards">) => cardOf(card.sessionId);
+
+const eventItem = async () => {
+	const items = await user.root.run((ctx) =>
+		ctx.db.query("memory_items").collect()
+	);
+	const event = items.find((i) => i.type === "upcoming_event" && i.latest);
+	if (!event) {
+		throw new Error("no upcoming event kept");
+	}
+	return event;
+};
+
+/** The person comes back at `at`, and the check-in waits for them. */
+async function backAt(at: number) {
+	vi.setSystemTime(at);
+	await user.t.mutation(api.followUps.markReturn, {});
+}
+
+const waiting = () => user.t.query(api.followUps.waiting.getWaitingCard, {});
+
+/** Answer in the app at `at`, as a build sends it, and let what it scheduled run. */
+async function answerAt(
+	at: number,
+	cardId: Id<"follow_up_cards">,
+	response: "lighter" | "still_here" | "heavier",
+	anchorAnswer: AnchorAnswer
+) {
+	vi.setSystemTime(at);
+	await user.t.mutation(api.followUps.resolveCard, {
+		anchorAnswer,
+		cardId,
+		response,
+	});
+	await drain();
+}
+
+/** What a reader carries for a turn now. */
+const turn = async (reader: "mirror" | "talk" | "telegram") =>
+	(
+		await user.root.query(internal.memory.gate.readForTurn, {
+			profileId: user.profileId,
+			reader,
+		})
+	).profile ?? "";
+
+describe("the event rung (#1107)", () => {
+	it("anchors a follow-up on an event dated before its second nudge, ahead of a tool", async () => {
+		const card = await toldAndRewritten(INTERVIEW, WALK_TOOL);
+
+		expect(card).toMatchObject({
+			anchorDate: "2026-12-17",
+			anchorItemId: (await eventItem())._id,
+			anchorKind: "event",
+			anchorQuestion: BEFORE,
+			anchorQuestionAfter: AFTER,
+			// Old builds, the nudge and the widget still read a feeling question.
+			cardText: CARD_TEXT,
+			status: "pending",
+		});
+		const [asked] = model.prompts.filter((p) =>
+			p.user.startsWith("Write the question")
+		);
+		expect(asked?.user).toContain("job interview");
+		expect(asked?.user).toContain("Thursday 17 December");
+	});
+
+	it("leaves an event dated after the second nudge to a later check-in: the tool is asked about", async () => {
+		const card = await toldAndRewritten(
+			{ ...INTERVIEW, event: { date: "2026-12-19" } },
+			WALK_TOOL
+		);
+
+		expect(card).toMatchObject({
+			anchorKind: "tool",
+			anchorQuestion: TOOL_QUESTION,
+		});
+		expect(card.anchorDate).toBeUndefined();
+	});
+
+	it("never anchors on an event Xolace only guessed", async () => {
+		const card = await toldAndRewritten({ ...INTERVIEW, origin: "inferred" });
+
+		expect(card.anchorKind).toBeUndefined();
+	});
+});
+
+describe("before and after (#1107)", () => {
+	it("asks ahead of it through its day, and how it went once the day is over", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		await backAt(THURSDAY_EVENING);
+
+		expect(await waiting()).toMatchObject({
+			anchor: { answers: BEFORE_ANSWERS, kind: "event", question: BEFORE },
+			cardText: CARD_TEXT,
+		});
+		expect(
+			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
+		).toMatchObject({ answers: BEFORE_ANSWERS, question: BEFORE });
+
+		vi.setSystemTime(FRIDAY_LONDON);
+		const after = await waiting();
+		expect(after).toMatchObject({
+			anchor: { answers: AFTER_ANSWERS, kind: "event", question: AFTER },
+		});
+		// Still a feeling question for old builds, never naming the event.
+		expect(after?.cardText).toBe(EVENT_AFTER_CARD_TEXT);
+		expect(after?.cardText).not.toMatch(/interview/i);
+		expect(
+			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
+		).toMatchObject({ answers: AFTER_ANSWERS, question: AFTER });
+	});
+
+	it("switches at the end of the day in their own time zone", async () => {
+		await setTimezone("America/Los_Angeles");
+		await toldAndRewritten(INTERVIEW);
+		// 03:00 UTC Friday is still Thursday evening in Los Angeles.
+		await backAt(Date.UTC(2026, 11, 18, 3));
+		expect((await waiting())?.anchor?.question).toBe(BEFORE);
+
+		// Just past midnight there.
+		vi.setSystemTime(Date.UTC(2026, 11, 18, 8, 30));
+		expect((await waiting())?.anchor?.question).toBe(AFTER);
+	});
+
+	it("nudges with the version asked when it goes", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		const nudges = () =>
+			user.root.run((ctx) =>
+				ctx.db
+					.query("outreach")
+					.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
+					.collect()
+			);
+
+		vi.setSystemTime(THURSDAY_EVENING);
+		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
+			workflowId: card.workflowId,
+		});
+		vi.setSystemTime(FRIDAY_LONDON + 11 * HOUR);
+		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
+			workflowId: card.workflowId,
+		});
+
+		const [first, second] = (await nudges()).map((n) => n.content.body);
+		expect(first).toBe(CARD_TEXT);
+		expect(second).toBe(EVENT_AFTER_CARD_TEXT);
+	});
+});
+
+describe("the asked mark (#1107)", () => {
+	it("an answer after the event marks it asked, and the mirror, Talk and Telegram carry it instead of asking", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		await answerAt(FRIDAY_LONDON + 11 * HOUR, card._id, "lighter", "went_well");
+
+		expect(await fresh(card)).toMatchObject({
+			anchorAnswer: "went_well",
+			status: "resolved",
+			userResponse: "lighter",
+		});
+		expect((await eventItem()).askedAfter).toMatchObject({
+			answer: "went_well",
+			cardId: card._id,
+			date: "2026-12-17",
+		});
+		for (const reader of ["mirror", "talk", "telegram"] as const) {
+			const carried = await turn(reader);
+			expect(carried).toContain(
+				"job interview on Thursday 17 December. (yesterday; after it, they checked in: it went well)"
+			);
+			expect(carried).toMatch(/never ask how it went again/);
+			expect(carried).not.toMatch(/ask how it went near the start/);
+		}
+	});
+
+	it("a before-answer marks nothing: once it has passed they are still asked how it went", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		await answerAt(THURSDAY_EVENING, card._id, "still_here", "nervous");
+
+		expect(await fresh(card)).toMatchObject({
+			anchorAnswer: "nervous",
+			userResponse: "still_here",
+		});
+		expect((await eventItem()).askedAfter).toBeUndefined();
+		vi.setSystemTime(FRIDAY_LONDON + 11 * HOUR);
+		for (const reader of ["mirror", "talk", "telegram"] as const) {
+			const carried = await turn(reader);
+			expect(carried).toMatch(/ask how it went near the start of your reply/);
+			expect(carried).not.toMatch(/checked in/);
+		}
+	});
+
+	it("takes a before-answer sent once the day is over, from a check-in opened on it", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		await answerAt(FRIDAY_LONDON, card._id, "heavier", "dreading_it");
+
+		expect(await fresh(card)).toMatchObject({
+			anchorAnswer: "dreading_it",
+			userResponse: "heavier",
+		});
+		expect((await eventItem()).askedAfter).toBeUndefined();
+	});
+});

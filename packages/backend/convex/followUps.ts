@@ -29,7 +29,8 @@ import {
 	spendStretch,
 } from "./compounding/stretches";
 import { deleteResponsesForCard } from "./followUpResponses";
-import { anchorAnswerValidator } from "./followUps/anchors";
+import { anchorAnswerValidator, cardTextOf } from "./followUps/anchors";
+import { anchorVersion } from "./followUps/eventVersion";
 import { cardTextIsPublic } from "./followUps/publicSurface";
 import { resolveCardCore, userResponseValidator } from "./followUps/resolve";
 import { queueRewrite } from "./followUps/rewrite";
@@ -481,8 +482,9 @@ export const sendFollowUpNudge = internalMutation({
 		}
 
 		// The lock screen isn't private (ADR 0005): an acute, escalation-derived
-		// or domain-naming card's text stays in-app.
-		let body = card.cardText;
+		// or domain-naming card's text stays in-app. An anchored event's after
+		// version once its day is over, as the app asks then (#1107).
+		let body = cardTextOf(card, await anchorVersion(ctx, card, Date.now()));
 		if (card.tier === "acute") {
 			body = ACUTE_NUDGE_BODY;
 		} else if (!cardTextIsPublic(card)) {

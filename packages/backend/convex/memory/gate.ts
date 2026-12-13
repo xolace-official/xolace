@@ -10,6 +10,8 @@ import {
 } from "../_generated/server";
 import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
+import type { EventAsked } from "../followUps/anchors";
+import { secondNudgeAfterMs } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
 import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
@@ -31,8 +33,10 @@ import {
 } from "./episodes";
 import {
 	calendarDay,
+	checkInDueAt,
 	type NearOccurrence,
 	nearestOccurrence,
+	nextOccurrence,
 	whenOf,
 } from "./eventPolicy";
 import {
@@ -640,8 +644,15 @@ const COMING_UP = 3;
 /** How many of their newest upcoming events are looked through. */
 const EVENTS_READ = 50;
 
-/** An upcoming event a reader may see, and how near it is. */
-export type UpcomingEvent = { item: RememberedItem; near: NearOccurrence };
+/**
+ * An upcoming event a reader may see, how near it is, and how they said it
+ * went when a follow-up asked after it, this time round (#1107).
+ */
+export type UpcomingEvent = {
+	asked?: EventAsked;
+	item: RememberedItem;
+	near: NearOccurrence;
+};
 
 /**
  * Their upcoming events a reader may see (`itemInReach`) that fall near
@@ -672,7 +683,13 @@ export async function upcomingEvents(
 		const occurrence = item.event && nearestOccurrence(item.event, today);
 		const held = occurrence && (await heldItem(ctx, access, item, now));
 		if (occurrence && held) {
-			near.push({ item: asRemembered(held), near: occurrence });
+			const asked =
+				held.askedAfter?.date === occurrence.date ? held.askedAfter : undefined;
+			near.push({
+				item: asRemembered(held),
+				near: occurrence,
+				...(asked ? { asked } : {}),
+			});
 		}
 	}
 	return near
@@ -701,18 +718,40 @@ const MENTION_AHEAD =
 	"you may mention one when it fits; never press, and never bring it up in a hard moment";
 
 /**
+ * What a reader does with an event they already said how it went (#1107):
+ * a follow-up asked after it, and they answered there.
+ */
+const ASKED_ALREADY =
+	"Where a line says they checked in after it, they already told you how it went: never ask how it went again. Build on what they said when it fits, gently";
+
+/** How they said it went, in a reader's words. */
+const WENT: Partial<Record<EventAsked["answer"], string>> = {
+	mixed: "it was mixed",
+	was_hard: "it was hard",
+	went_well: "it went well",
+};
+
+/** One upcoming event's line: what it is, when, and how it went if asked. */
+function eventLine({ asked, item, near }: UpcomingEvent): string {
+	const went = asked && WENT[asked.answer];
+	return `- ${item.text} (${whenOf(near)}${went ? `; after it, they checked in: ${went}` : ""})`;
+}
+
+/**
  * What is coming up for them as a reader carries it, or null for nothing.
- * One that has passed is asked about, not left to the reader's judgement.
+ * One that has passed is asked about, not left to the reader's judgement,
+ * unless they already said how it went (#1107).
  */
 function comingUp(events: UpcomingEvent[]): string | null {
 	if (!events.length) {
 		return null;
 	}
-	const lines = events.map(
-		({ item, near }) => `- ${item.text} (${whenOf(near)})`
-	);
-	const passed = events.some(({ near }) => near.days < 0);
-	return `Coming up for them, as they told you (${passed ? ASK_PASSED : MENTION_AHEAD}):\n${lines.join("\n")}`;
+	const passed = events.some(({ asked, near }) => near.days < 0 && !asked);
+	const rules = [
+		passed ? ASK_PASSED : MENTION_AHEAD,
+		...(events.some(({ asked }) => asked) ? [ASKED_ALREADY] : []),
+	];
+	return `Coming up for them, as they told you (${rules.join(". ")}):\n${events.map(eventLine).join("\n")}`;
 }
 
 /** How many anticipated moments a reader carries at once. */
@@ -1547,16 +1586,80 @@ export function toldItemIn(
 	session: Doc<"sessions">
 ): Promise<Doc<"memory_items"> | null> {
 	return anchorFrom(ctx, access, session, {
-		alsoIn: () =>
-			ctx.db
-				.query("memory_items")
-				.withIndex("by_lastSightedIn", (q) =>
-					q.eq("lastSightedIn", session._id)
-				)
-				.take(ANCHOR_CANDIDATES),
+		alsoIn: () => sightedIn(ctx, session),
 		may: mayAnchorOnTold,
 		seen: (item) => item.lastSeenAt,
 	});
+}
+
+/** Items said again in a session they don't rest on (`lastSightedIn`). */
+const sightedIn = (ctx: QueryCtx, session: Doc<"sessions">) =>
+	ctx.db
+		.query("memory_items")
+		.withIndex("by_lastSightedIn", (q) => q.eq("lastSightedIn", session._id))
+		.take(ANCHOR_CANDIDATES);
+
+/** The follow-up an upcoming event would anchor: when it began, its tier. */
+type AnchoringCard = Pick<Doc<"follow_up_cards">, "createdAt" | "tier">;
+
+/**
+ * The day an upcoming event's follow-up asks about (#1107), or null when it
+ * may not: its first day on or after the day the follow-up began, where
+ * they are, starting before the follow-up's second nudge. One further off
+ * would take over a check-in about tonight.
+ */
+function eventDayOf(
+	item: Doc<"memory_items">,
+	card: AnchoringCard,
+	timezone: string | undefined
+): string | null {
+	const day =
+		item.event &&
+		nextOccurrence(item.event, calendarDay(card.createdAt, timezone));
+	return day &&
+		checkInDueAt(day, timezone, 0) <
+			card.createdAt + secondNudgeAfterMs(card.tier)
+		? day
+		: null;
+}
+
+const mayAnchorOnEvent = (
+	item: Doc<"memory_items">,
+	card: AnchoringCard,
+	timezone: string | undefined
+) =>
+	item.type === "upcoming_event" &&
+	isTold(item) &&
+	eventDayOf(item, card, timezone) !== null;
+
+/**
+ * The upcoming event a follow-up may anchor on (#1107), ahead of a tool, or
+ * null: one kept from its session or said again in it, told and in reach,
+ * whose day starts before the follow-up's second nudge (`eventDayOf`).
+ * Never an inferred event, another session's or a crisis session's. The one
+ * weighing most, else the one seen last.
+ */
+export async function eventToldIn(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	session: Doc<"sessions">,
+	card: AnchoringCard
+): Promise<Doc<"memory_items"> | null> {
+	const timezone = await timezoneOf(ctx, access.profileId);
+	return anchorFrom(ctx, access, session, {
+		alsoIn: () => sightedIn(ctx, session),
+		may: (item) => mayAnchorOnEvent(item, card, timezone),
+		seen: (item) => item.lastSeenAt,
+	});
+}
+
+/** The day a follow-up asks about its anchored event, as `eventDayOf`. */
+export async function anchoredEventDay(
+	ctx: QueryCtx,
+	item: Doc<"memory_items">,
+	card: AnchoringCard
+): Promise<string | null> {
+	return eventDayOf(item, card, await timezoneOf(ctx, item.emotionalProfileId));
 }
 
 /** Versions of one item looked through, for its newest. */
@@ -1612,6 +1715,19 @@ export async function anchoredToldItem(
 ): Promise<Doc<"memory_items"> | null> {
 	const item = await anchoredItem(ctx, access, itemId);
 	return item && mayAnchorOnTold(item) ? item : null;
+}
+
+/**
+ * The upcoming event a follow-up anchors on (#1107), as `anchoredItem` gives
+ * it, while it is still a told one.
+ */
+export async function anchoredEvent(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const item = await anchoredItem(ctx, access, itemId);
+	return item?.type === "upcoming_event" && isTold(item) ? item : null;
 }
 
 /** Tools each search fetches, for the few a reader gets. */

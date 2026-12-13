@@ -107,6 +107,15 @@ export function followUpLifetimeMs(tier: FollowUpTier): number {
 	return lifetimeOf(CADENCE_BY_TIER[tier]);
 }
 
+/**
+ * How long after its start a card of this tier sends its second nudge. An
+ * upcoming event dated before then may be its anchor (#1107).
+ */
+export function secondNudgeAfterMs(tier: FollowUpTier): number {
+	const { stage1Ms, stage2Ms } = CADENCE_BY_TIER[tier];
+	return stage1Ms + stage2Ms;
+}
+
 /** Full cadence (tier + the three durations) for a session. */
 export function followUpCadence(signals: CadenceSignals): Cadence {
 	const tier = followUpTier(signals);

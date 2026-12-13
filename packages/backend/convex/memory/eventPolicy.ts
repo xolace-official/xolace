@@ -129,6 +129,18 @@ export function checkInDate(
 	);
 }
 
+/**
+ * The event's first day on or after `from`, or null once it has passed: a
+ * one-off event's date, a yearly one's next. What a follow-up asks about
+ * (#1107).
+ */
+export const nextOccurrence = (
+	event: MemoryItemEvent,
+	from: string
+): string | null =>
+	occurrencesAround(event, from).find((date) => daysFrom(from, date) >= 0) ??
+	null;
+
 /** Wall-clock parts of an instant in a time zone, or null for an unknown zone. */
 function wallClock(at: number, timezone: string): number | null {
 	try {
