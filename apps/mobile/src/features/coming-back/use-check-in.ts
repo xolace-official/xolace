@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
-import { useFullContext } from "@/lib/convex/use-full-context";
+import { useFullContext, useLocalDay } from "@/lib/convex/use-full-context";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
 import { LANDING } from "@/lib/landing";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
@@ -28,10 +28,12 @@ import { useLinkedCard } from "./use-linked-card";
 export function useCheckInData(): CheckIn {
 	const params = useLocalSearchParams<CheckInParams>();
 	const fromParams = cardFromParams(params);
+	// An event's version turns over at their midnight: a new day re-reads it.
+	const day = useLocalDay();
 	// A card from You's Follow-ups comes in its params, all but its anchor.
 	const anchor = useQuery(
 		api.followUps.waiting.getAnchor,
-		fromParams ? { cardId: fromParams._id } : "skip"
+		fromParams ? { cardId: fromParams._id, day } : "skip"
 	);
 	// Held back until its anchor settles, so the answers offered can't change
 	// under a first tap (null: the card's mirror answers).

@@ -55,7 +55,12 @@ export const waitingCardValidator = v.object({
  * and Today's pill show a waiting card whenever it's there.
  */
 export const getWaitingCard = query({
-	args: {},
+	args: {
+		// The client's local day ("YYYY-MM-DD"). Value unused: it only changes
+		// the subscription's args at midnight, so an event's version, read from
+		// Date.now(), turns over without a write. Optional: older clients omit it.
+		day: v.optional(v.string()),
+	},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
@@ -72,7 +77,13 @@ export const getWaitingCard = query({
  * An event's in the version asked now (#1107).
  */
 export const getAnchor = query({
-	args: { cardId: v.id("follow_up_cards") },
+	args: {
+		cardId: v.id("follow_up_cards"),
+		// The client's local day ("YYYY-MM-DD"). Value unused: it only changes
+		// the subscription's args at midnight, so an event's version, read from
+		// Date.now(), turns over without a write. Optional: older clients omit it.
+		day: v.optional(v.string()),
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const card = await ctx.db.get("follow_up_cards", args.cardId);

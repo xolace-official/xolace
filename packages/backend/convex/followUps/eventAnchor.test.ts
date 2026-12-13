@@ -412,6 +412,17 @@ describe("before and after (#1107)", () => {
 		expect(
 			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
 		).toMatchObject({ answers: AFTER_ANSWERS, question: AFTER });
+		// A client passes its local day, so its subscription re-reads at midnight.
+		const day = "2026-12-18";
+		expect(
+			await user.t.query(api.followUps.waiting.getWaitingCard, { day })
+		).toMatchObject({ anchor: { question: AFTER } });
+		expect(
+			await user.t.query(api.followUps.waiting.getAnchor, {
+				cardId: card._id,
+				day,
+			})
+		).toMatchObject({ question: AFTER });
 	});
 
 	it("switches at the end of the day in their own time zone", async () => {
