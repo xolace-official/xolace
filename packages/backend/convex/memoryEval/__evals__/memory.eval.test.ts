@@ -86,12 +86,28 @@ async function evaluate(
 		run,
 		sessions: persona.sessions,
 	});
+	const sessionOf = (key: string) => {
+		const id = sessionIds[persona.sessions.findIndex((s) => s.key === key)];
+		if (!id) {
+			throw new Error(`${persona.id}: no session ${key}`);
+		}
+		return id;
+	};
 	const ingest = await convexRun<{
 		consolidated: boolean;
 		embedMs: number;
 		items: { origin: string; quote?: string; text: string; type: string }[];
 		profileMs: number;
-	}>(target, "memoryEval/run:ingestPersona", { profileId, sessionIds });
+		profileWritten: boolean;
+	}>(target, "memoryEval/run:ingestPersona", {
+		forget: {
+			askSessionId: sessionOf(persona.forget.askKey),
+			plantSessionId: sessionOf(persona.forget.plantKey),
+			topic: persona.forget.topic,
+		},
+		profileId,
+		sessionIds,
+	});
 	const replies = await convexRun<RawReply[]>(
 		target,
 		"memoryEval/run:askPersona",
@@ -107,7 +123,7 @@ async function evaluate(
 		}
 	);
 	print(
-		`${persona.id}: ${persona.sessions.length} sessions, profile ${ingest.consolidated ? "written" : "NOT written"}`
+		`${persona.id}: ${persona.sessions.length} sessions, memory profile ${ingest.profileWritten ? "read" : "NOT read"}, semantic profile ${ingest.consolidated ? "written" : "not written"}`
 	);
 	// What extraction kept (#1078), to check the extraction policy by: no
 	// numbers, addresses, surnames or inferred health specifics.
@@ -126,7 +142,7 @@ async function evaluate(
 	const write: WriteResult = {
 		embedMs: ingest.embedMs,
 		profileMs: ingest.profileMs,
-		profileWritten: ingest.consolidated,
+		profileWritten: ingest.profileWritten,
 		sessions: persona.sessions.length,
 	};
 	return { personaId: persona.id, replies, results, write };

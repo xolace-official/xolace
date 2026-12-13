@@ -4,9 +4,11 @@
  * question, answer from it and judge the answer. Off unless
  * MEMORY_EVAL_ENABLED=1 (`seed.ts`).
  *
- * This is the baseline adapter: today's memory. A later memory ticket swaps
- * what `ingestPersona` writes and what `readers` read, and the eval stays the
- * same. The answer and the judge run here, not in the test runner, because
+ * It writes what the live app would have written by the time they ask
+ * (Memory v2, spec #1073): episodes, a vent's correction read before its
+ * session is extracted, a forget made on What Xolace remembers when they
+ * asked for it, and the memory profile the `build memory profiles` cron
+ * builds. The answer and the judge run here, not in the test runner, because
  * the deployment already holds the model keys: none is needed on a laptop.
  *
  * Follow-up answers reach the writer only: consolidation reads them, and no
@@ -15,12 +17,14 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import {
 	type ActionCtx,
 	internalAction,
+	internalMutation,
 	internalQuery,
 } from "../_generated/server";
+import { ownWords } from "../ai/prompts/accumulatedInput";
 import { buildMemoryContext } from "../ai/prompts/articulator";
 import {
 	ARTICULATOR_MODEL,
@@ -28,12 +32,20 @@ import {
 	thinkingOff,
 } from "../ai/providers/anthropic";
 import { type EpisodicSearch, matchedItemValidator } from "../memory/episodes";
-import { openMemory, recall, rememberedItems } from "../memory/gate";
+import { forgetItems, recordTopic } from "../memory/forget";
+import {
+	memoryAccess,
+	openMemory,
+	reachableItem,
+	recall,
+	rememberedItems,
+} from "../memory/gate";
 import { SESSIONS_PER_CALL } from "../memory/items";
 import {
 	memoryItemOriginValidator,
 	memoryItemTypeValidator,
 } from "../memory/itemValidators";
+import { topicOf } from "../memory/topicPolicy";
 import { recallLine, renderRecall } from "../talk/memory";
 import { talkPreload } from "../talk/remember";
 import { assertMemoryEvalEnabled } from "./seed";
@@ -56,13 +68,31 @@ const evalItemValidator = v.object({
 	type: memoryItemTypeValidator,
 });
 
+/** A forget they asked for, and the session that taught what it forgets. */
+const forgetAskValidator = v.object({
+	/** Where they asked: they forget on What Xolace remembers then. */
+	askSessionId: v.id("sessions"),
+	/** Its items are the ones they forget. */
+	plantSessionId: v.id("sessions"),
+	/** What they named, as "Forget a topic" keeps it. */
+	topic: v.string(),
+});
+
 /**
- * Embeds every session, extracts its memory items (#1078) as the memory pool
- * would, in calls of the same size but at once, then runs the memory profile
- * writer once. Returns the items kept, for the report to show.
+ * Writes a persona as the live app would have by now, oldest session first:
+ * embeds each, then extracts their memory items (#1078) in calls of the
+ * memory pool's size. Each vent is read for corrections (#1082) before its
+ * session is extracted, as its mirror reads it beside the classifier, against
+ * the items extracted before it (within one call's sessions, those before it
+ * are not yet items). A forget they asked for is made on What Xolace
+ * remembers (#1080, #1081) before the session they asked in is read. Then
+ * the memory profile is built (#1083), as the cron would, before the
+ * Reflection Agent runs, which then writes no semantic profile for a reader
+ * of it (#1086). Returns the items kept, for the report to show.
  */
 export const ingestPersona = internalAction({
 	args: {
+		forget: v.optional(forgetAskValidator),
 		profileId: v.id("emotional_profiles"),
 		sessionIds: v.array(v.id("sessions")),
 	},
@@ -75,6 +105,7 @@ export const ingestPersona = internalAction({
 		items: Infer<typeof evalItemValidator>[];
 		itemsMs: number;
 		profileMs: number;
+		profileWritten: boolean;
 	}> => {
 		assertMemoryEvalEnabled();
 		const started = Date.now();
@@ -82,18 +113,65 @@ export const ingestPersona = internalAction({
 			await ctx.runAction(internal.episodicMemory.ingestSession, { sessionId });
 		}
 		const embeddedAt = Date.now();
-		for (let i = 0; i < args.sessionIds.length; i += SESSIONS_PER_CALL) {
+		const vents = new Map(
+			(
+				await ctx.runQuery(internal.memoryEval.run.ventWordsFor, {
+					sessionIds: args.sessionIds,
+				})
+			).map((vent) => [vent.sessionId, vent.words])
+		);
+		let waiting: Id<"sessions">[] = [];
+		const extract = async () => {
+			if (waiting.length === 0) {
+				return;
+			}
+			for (const sessionId of waiting) {
+				const words = vents.get(sessionId);
+				if (words) {
+					await ctx.runAction(internal.memory.corrections.correct, {
+						sessionId,
+						words,
+					});
+				}
+			}
 			await ctx.runAction(internal.memory.items.extractForUser, {
 				profileId: args.profileId,
-				sessionIds: args.sessionIds.slice(i, i + SESSIONS_PER_CALL),
+				sessionIds: waiting,
 			});
+			waiting = [];
+		};
+		for (const sessionId of args.sessionIds) {
+			if (sessionId === args.forget?.askSessionId) {
+				await extract();
+				await ctx.runMutation(internal.memoryEval.run.forgetAsked, {
+					profileId: args.profileId,
+					sessionId: args.forget.plantSessionId,
+					topic: args.forget.topic,
+				});
+			}
+			waiting.push(sessionId);
+			if (waiting.length === SESSIONS_PER_CALL) {
+				await extract();
+			}
 		}
+		await extract();
 		const extractedAt = Date.now();
+		// The cron's build, now: its queue row goes, so the cron builds no second.
+		await ctx.runMutation(internal.memoryEval.run.claimBuild, {
+			profileId: args.profileId,
+		});
+		await ctx.runAction(internal.memory.profile.build, {
+			profileId: args.profileId,
+		});
+		const profiledAt = Date.now();
+		const profileWritten: boolean = await ctx.runQuery(
+			internal.memory.profile.hasMemoryProfile,
+			{ profileId: args.profileId }
+		);
 		const consolidated: boolean = await ctx.runAction(
 			internal.ai.reflectionAgent.consolidation.runConsolidation,
 			{ emotionalProfileId: args.profileId }
 		);
-		const profiledAt = Date.now();
 		const items: Infer<typeof evalItemValidator>[] = await ctx.runQuery(
 			internal.memoryEval.run.itemsFor,
 			{ profileId: args.profileId }
@@ -104,15 +182,99 @@ export const ingestPersona = internalAction({
 			items,
 			itemsMs: extractedAt - embeddedAt,
 			profileMs: profiledAt - extractedAt,
+			profileWritten,
 		};
 	},
 	returns: v.object({
+		/** Whether the Reflection Agent wrote a semantic profile version. */
 		consolidated: v.boolean(),
 		embedMs: v.number(),
 		items: v.array(evalItemValidator),
 		itemsMs: v.number(),
+		/** The memory profile build. */
 		profileMs: v.number(),
+		/** Whether their readers read a memory profile (`readsMemoryProfile`). */
+		profileWritten: v.boolean(),
 	}),
+});
+
+/** The words each vent's mirror reads for corrections; a Talk's are not read. */
+export const ventWordsFor = internalQuery({
+	args: { sessionIds: v.array(v.id("sessions")) },
+	handler: async (ctx, args) => {
+		assertMemoryEvalEnabled();
+		const vents: { sessionId: Id<"sessions">; words: string }[] = [];
+		for (const sessionId of args.sessionIds) {
+			const session = await ctx.db.get("sessions", sessionId);
+			if (!session || session.entryType === "talk") {
+				continue;
+			}
+			const words = ownWords(session);
+			if (words.trim()) {
+				vents.push({ sessionId, words });
+			}
+		}
+		return vents;
+	},
+	returns: v.array(
+		v.object({ sessionId: v.id("sessions"), words: v.string() })
+	),
+});
+
+/**
+ * What they do on What Xolace remembers when they ask to forget something:
+ * forget the items it learned from the session they told it in, under the
+ * topic they named ("Forget a topic", `forgetTopic`), read through the gate
+ * as the screen reads them.
+ */
+export const forgetAsked = internalMutation({
+	args: {
+		profileId: v.id("emotional_profiles"),
+		sessionId: v.id("sessions"),
+		topic: v.string(),
+	},
+	handler: async (ctx, args) => {
+		assertMemoryEvalEnabled();
+		const access = await memoryAccess(ctx, args.profileId, "rememberScreen");
+		const items: Doc<"memory_items">[] = [];
+		for (const shown of await rememberedItems(ctx, access)) {
+			if (shown.sessionId !== args.sessionId) {
+				continue;
+			}
+			const item = await reachableItem(ctx, access, shown.id);
+			if (item) {
+				items.push(item);
+			}
+		}
+		const topic = topicOf(args.topic);
+		if (!topic) {
+			throw new Error(`memory eval: "${args.topic}" names no topic to forget`);
+		}
+		const forget =
+			items.length > 0
+				? await forgetItems(ctx, args.profileId, items, topic)
+				: null;
+		await recordTopic(ctx, args.profileId, topic, forget?.forgetId);
+		return items.length;
+	},
+	returns: v.number(),
+});
+
+/** Take a persona's queued memory profile build, as the cron claims one. */
+export const claimBuild = internalMutation({
+	args: { profileId: v.id("emotional_profiles") },
+	handler: async (ctx, args) => {
+		assertMemoryEvalEnabled();
+		for await (const row of ctx.db
+			.query("memory_profile_queue")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", args.profileId)
+			)) {
+			await ctx.db.delete("memory_profile_queue", row._id);
+		}
+		return null;
+	},
+	returns: v.null(),
 });
 
 /** A persona's memory items, read through the gate as the profile writer would. */
