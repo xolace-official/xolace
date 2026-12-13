@@ -68,11 +68,10 @@ export const offeredToolValidator = v.object({
 	whenToUse: v.string(),
 });
 
-/** What memory adds to a check-in's next step; null keeps today's steps. */
 /**
- * What memory adds to the next step. No `tool`: they have told tools, but the
- * one that just didn't help is all there is; Talk it through and Let it out
- * still lead.
+ * What memory adds to a check-in's next step; null keeps today's steps.
+ * No `tool`: they have told tools, but the one that just didn't help is all
+ * there is; Talk it through and Let it out still lead.
  */
 export const nextStepValidator = v.object({
 	tool: v.optional(offeredToolValidator),
