@@ -164,7 +164,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   both. The version is read, never stored: `followUps/eventVersion.anchorVersion`
   says `after` once `anchorDate` is over where the user is (the day itself is still
   `before`), and `getWaitingCard`, `getAnchor`, the nudge, the widget and Telegram's
-  reveal and reply all ask it.
+  reveal and reply all ask it. Readers pass it to `heldAnchor`: once the event is
+  forgotten or out of reach the card asks its mirror, `cardText` as written, and
+  memory off clears `anchorDate` and `anchorQuestionAfter` with the rest.
   Before answers: Steady enough, Nervous, Dreading it; after answers: It went well,
   Mixed, It was hard (lighter, still with it, heavier, in each). `resolveCard` takes
   either set whichever version showed (`answersTaken`). In the after version

@@ -197,9 +197,11 @@ export const clearFollowUpAnchors = internalMutation({
 		for (const card of page.page) {
 			if (card.anchorKind !== undefined || card.anchorItemId !== undefined) {
 				await ctx.db.patch("follow_up_cards", card._id, {
+					anchorDate: undefined,
 					anchorItemId: undefined,
 					anchorKind: undefined,
 					anchorQuestion: undefined,
+					anchorQuestionAfter: undefined,
 				});
 			}
 		}

@@ -455,6 +455,56 @@ describe("before and after (#1107)", () => {
 	});
 });
 
+describe("once the event may not be asked about (#1107)", () => {
+	it("asks the mirror as written once they forget it, even after its day, and marks nothing", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		await user.t.mutation(api.memory.remember.forget, {
+			itemId: (await eventItem())._id,
+		});
+		await backAt(FRIDAY_LONDON);
+
+		expect(await waiting()).toMatchObject({
+			anchor: { kind: "mirror", question: CARD_TEXT },
+			cardText: CARD_TEXT,
+		});
+		expect(
+			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
+		).toMatchObject({ kind: "mirror", question: CARD_TEXT });
+
+		await answerAt(FRIDAY_LONDON + HOUR, card._id, "lighter", "went_well");
+		const resolved = await fresh(card);
+		expect(resolved).toMatchObject({
+			status: "resolved",
+			userResponse: "lighter",
+		});
+		expect(resolved.anchorAnswer).toBeUndefined();
+		const items = await user.root.run((ctx) =>
+			ctx.db.query("memory_items").collect()
+		);
+		expect(items.every((i) => i.askedAfter === undefined)).toBe(true);
+	});
+
+	it("clears its day and both questions when memory goes off", async () => {
+		const card = await toldAndRewritten(INTERVIEW);
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		await drain();
+
+		const cleared = await fresh(card);
+		expect(cleared.cardText).toBe(CARD_TEXT);
+		for (const field of [
+			"anchorDate",
+			"anchorItemId",
+			"anchorKind",
+			"anchorQuestion",
+			"anchorQuestionAfter",
+		] as const) {
+			expect(cleared[field]).toBeUndefined();
+		}
+	});
+});
+
 describe("the asked mark (#1107)", () => {
 	it("an answer after the event marks it asked, and the mirror, Talk and Telegram carry it instead of asking", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
