@@ -1,36 +1,42 @@
+# Follow-up check-in (#498): each answer leads to its own next step. Answering
+# resolves the card, so each answer gets a freshly seeded one.
+# Needs E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true on the deployment, and a dev
+# build (Dev tools render under __DEV__).
 steps:
-  - echo: 'Each chip leads to its matching next step. Answering resolves the card, so every chip gets a freshly seeded one.'
-  - launch: com.xolaceincorg.xolace.dev
-  - await: { visible: "Tap to begin writing", timeout: 30000 }
+  - echo: A brand-new onboarded account on Today
+  - run: sign-in-onboarded
   - run: follow-up-open
-  - echo: 'Picker → "Feeling lighter" → reflective step: "Good to hear. What helped?" with the note box and Done'
-  - tap: { x: 0.5, y: 0.469 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "Good to hear. What helped?" } }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "Done", role: button } }
-  - tap: { x: 0.901, y: 0.103 }
-  - await: { visible: "Tap to begin writing" }
+  - echo: '"Feeling lighter" → "Good to hear. What helped?" with the note box, the share switch and Done'
+  - tap: "Feeling lighter"
+  - await: { visible: "Good to hear. What helped?" }
+  - await: { visible: { id: check-in-note } }
+  - await: { visible: { id: check-in-share } }
+  - await: { visible: { id: check-in-done } }
+  - tap: { id: check-in-close }
+  - run: follow-up-back-on-today
   - run: follow-up-open
-  - echo: 'Picker → "Still sitting with it" → the still_here step'
-  - tap: { x: 0.5, y: 0.574 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "Some things take longer to set down" } }
-  - tap: { x: 0.901, y: 0.103 }
-  - await: { visible: "Tap to begin writing" }
+  - echo: '"Still sitting with it" → the still_here step: Music, Support audio and Lantern, then Not now'
+  - tap: "Still sitting with it"
+  - await: { visible: "Some things take longer to set down" }
+  - await: { visible: { id: check-in-place-music } }
+  - await: { visible: { id: check-in-place-support_audio } }
+  - await: { visible: { id: check-in-place-library } }
+  - assert: { hidden: { id: check-in-place-crisis_resources } }
+  - tap: { id: check-in-not-now }
+  - run: follow-up-back-on-today
   - run: follow-up-open
-  - echo: 'Picker → "Got heavier" → the support-first heavier step'
-  - tap: { x: 0.5, y: 0.680 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "You don't have to carry it alone" } }
-  - tap: { x: 0.901, y: 0.103 }
-  - await: { visible: "Tap to begin writing" }
+  - echo: '"Got heavier" → the support-first step, Talk to someone first'
+  - tap: "Got heavier"
+  - await: { visible: "have to carry it alone" }
+  - await: { visible: { id: check-in-place-crisis_resources } }
+  - await: { visible: { id: check-in-not-now } }
+  - tap: { id: check-in-close }
+  - run: follow-up-back-on-today
   - run: follow-up-open
-  - echo: 'Picker → "I worked through it" → reflective step with the milestone line'
-  - tap: { x: 0.5, y: 0.785 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "You worked through it. What got you there?" } }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "You set this one down" } }
-  - tap: { x: 0.901, y: 0.103 }
-  - await: { visible: "Tap to begin writing" }
+  - echo: '"I worked through it" → the reflective step with the milestone line'
+  - tap: "I worked through it"
+  - await: { visible: "You worked through it. What got you there?" }
+  - await: { visible: "You set this one down" }
+  - await: { visible: { id: check-in-note } }
+  - tap: { id: check-in-close }
+  - run: follow-up-back-on-today

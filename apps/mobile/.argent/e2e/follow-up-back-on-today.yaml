@@ -1,0 +1,9 @@
+# After a check-in closes: the greeting is back with its row answered, and
+# its button leaves it for Today.
+executionPrerequisite: A check-in opened by follow-up-open, which the step before this closed.
+steps:
+  - await: { hidden: { id: check-in-close }, timeout: 10000 }
+  - await: { visible: { id: welcome-back-close }, timeout: 10000 }
+  - tap: { id: welcome-back-close }
+  - await: { hidden: { id: welcome-back }, timeout: 10000 }
+  - await: { visible: { id: today-screen } }
