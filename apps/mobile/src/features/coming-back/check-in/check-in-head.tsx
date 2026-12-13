@@ -169,7 +169,7 @@ export function CheckInHead() {
 					</AppText>
 				</Animated.View>
 			</View>
-			<AnswerChip picked={picked} reduced={reduced} />
+			<AnswerChip chosen={state.chosen} reduced={reduced} />
 		</View>
 	);
 }

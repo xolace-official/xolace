@@ -3,6 +3,10 @@ import { vWorkIdValidator } from "@convex-dev/workpool";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "./dailyQuotes/validators";
+import {
+	anchorAnswerValidator,
+	anchorKindValidator,
+} from "./followUps/anchors";
 import { giftOfferMomentValidator } from "./gifts/offerSeasons";
 import {
 	bandValidator,
@@ -1530,6 +1534,21 @@ export default defineSchema({
 	// dataWipe / accountDeletion.
 	//
 	follow_up_cards: defineTable({
+		// The anchor's answer the user gave (#1103), beside the `userResponse`
+		// it reads as. Absent on a response alone (old builds, Telegram, a
+		// dismiss) and on cards answered before #1103.
+		anchorAnswer: v.optional(anchorAnswerValidator),
+		// The anchored memory item (#1104): the tool the user said helped in
+		// this session, picked by the rewrite after extraction
+		// (`followUps/rewrite.ts`). An answer credits exactly this tool.
+		anchorItemId: v.optional(v.id("memory_items")),
+		// What the check-in asks about (#1104). Absent: the mirror, asked in
+		// `cardText`. Set once, by the rewrite, never on an acute card.
+		anchorKind: v.optional(anchorKindValidator),
+		// The anchor's question, beside `cardText`, which stays the feeling
+		// question old builds, the nudge and the widget read (ADR 0005).
+		anchorQuestion: v.optional(v.string()),
+
 		// What the card should say in-app. Generated (Haiku) at workflow start
 		// from the session's mirror + classifier data, or FALLBACK_FOLLOWUP_CARD
 		// on outage — so the sheet always has text and never renders a spinner.
@@ -2662,6 +2681,10 @@ export default defineSchema({
 		// 0 to 1: how much it matters to who they are.
 		importance: v.number(),
 		lastSeenAt: v.number(),
+		// The session that last said it again (#1106), when another session
+		// than the one it rests on did. Only a sighting: it never goes with
+		// that session. A follow-up may ask about it as that session's.
+		lastSightedIn: v.optional(v.id("sessions")),
 		latest: v.boolean(),
 		// When an anticipated moment comes round (#1087).
 		moment: v.optional(memoryItemMomentValidator),
@@ -2694,6 +2717,7 @@ export default defineSchema({
 			"latest",
 		])
 		.index("by_sessionId", ["sessionId"])
+		.index("by_lastSightedIn", ["lastSightedIn"])
 		.index("by_chainId", ["chainId"])
 		.index("by_emotionalProfileId_and_usedAt", [
 			"emotionalProfileId",

@@ -1,6 +1,7 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { AnchorAnswer, AnchorKind } from "../followUps/anchors";
 import type {
 	ResolveSource,
 	userResponseValidator,
@@ -49,6 +50,9 @@ type OutreachEvents = {
 		reason: RevokedReason;
 	};
 	follow_up_resolved: {
+		/** The anchor's answer, when the client sent one it offers (#1103). */
+		anchor_answer?: AnchorAnswer;
+		anchor_kind: AnchorKind;
 		escalation_derived: boolean;
 		nudge_channel: OutreachChannel | "none";
 		plan: Plan;
@@ -97,6 +101,8 @@ export const OUTREACH_EVENT_KEYS = {
 	channel_linked: ["$set", "channel", "plan", "relink", "source"],
 	channel_unlinked: ["$set", "channel", "days_linked", "reason"],
 	follow_up_resolved: [
+		"anchor_answer",
+		"anchor_kind",
 		"escalation_derived",
 		"nudge_channel",
 		"plan",
@@ -274,14 +280,21 @@ async function nudgeChannelOf(
 export async function captureResolved(
 	ctx: MutationCtx,
 	card: Doc<"follow_up_cards">,
-	response: Infer<typeof userResponseValidator>,
-	surface: ResolveSource
+	surface: ResolveSource,
+	answer: {
+		anchorAnswer?: AnchorAnswer;
+		anchorKind: AnchorKind;
+		response: Infer<typeof userResponseValidator>;
+	}
 ): Promise<void> {
+	const { anchorAnswer, anchorKind, response } = answer;
 	await captureOutreach(
 		ctx,
 		"follow_up_resolved",
 		card.emotionalProfileId,
 		async () => ({
+			anchor_answer: anchorAnswer,
+			anchor_kind: anchorKind,
 			escalation_derived: card.escalationDerived,
 			nudge_channel: await nudgeChannelOf(ctx, card._id),
 			plan: await planOf(ctx, card.emotionalProfileId),

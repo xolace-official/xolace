@@ -3,7 +3,13 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckInScreen } from "@/features/coming-back/check-in/check-in-screen";
 import { CheckInProvider } from "@/features/coming-back/check-in-data";
-import { isCareful, picksFor } from "@/features/coming-back/coming-back-model";
+import {
+	answersOf,
+	type CheckInAnswer,
+	isCareful,
+	questionOf,
+	type WaitingCard,
+} from "@/features/coming-back/coming-back-model";
 import type { Answer, CheckInTier } from "@/features/coming-back/copy";
 import { fixtureCard } from "@/features/coming-back/dev/fixtures";
 
@@ -16,15 +22,25 @@ export function FixtureCheckIn({
 	tier = "standard",
 	escalation = false,
 	picked: initial = null,
+	anchor,
 }: {
 	tier?: CheckInTier;
 	escalation?: boolean;
 	picked?: Answer | null;
+	/** What it asks about, as the server sends it (#1104, #1106); else the mirror. */
+	anchor?: WaitingCard["anchor"];
 }) {
+	const card = {
+		...fixtureCard(tier, anchor),
+		escalationDerived: escalation,
+	};
+	const answers = answersOf(card);
 	const [picked, setPicked] = useState<Answer | null>(initial);
+	const [chosen, setChosen] = useState<CheckInAnswer | null>(
+		answers.find((a) => a.response === initial) ?? null
+	);
 	const [note, setNote] = useState("");
 	const [share, setShare] = useState(false);
-	const card = { ...fixtureCard(tier), escalationDerived: escalation };
 	const careful = isCareful(card);
 	const insets = useSafeAreaInsets();
 	return (
@@ -40,21 +56,25 @@ export function FixtureCheckIn({
 							done: noop,
 							go: noop,
 							leaving: noop,
-							pick: (a) => setPicked((p) => p ?? a),
+							pick: (a) => {
+								setPicked((p) => p ?? a.response);
+								setChosen((c) => c ?? a);
+							},
 							resources: noop,
 							setNote,
 							setShare,
 							vent: noop,
 						},
 						state: {
+							answers,
 							card,
 							careful,
+							chosen,
 							loading: false,
 							nod: NOD,
 							note,
 							picked,
-							picks: picksFor(tier),
-							question: card.cardText,
+							question: questionOf(card),
 							reduced: false,
 							saving: false,
 							share: careful ? false : share,

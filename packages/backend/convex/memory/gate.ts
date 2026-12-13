@@ -295,6 +295,10 @@ export async function openMemory(
 			profileVersion: null,
 		};
 	}
+	// A told-only reader gets only what they set right (#1104).
+	if (TOLD_ONLY.has(reader)) {
+		return { access, corrected, profile: capped(null), profileVersion: null };
+	}
 	// Until then the semantic profile, held to the same cap (store-gap).
 	const doc = await semanticInReach(ctx, profileId, access.since);
 	// Their signature insights (Xolace Plus) show beside it, the profile
@@ -391,6 +395,19 @@ export async function readsMemoryProfile(
 }
 
 /**
+ * Readers that hold only what the user told Xolace (#1104): the follow-up
+ * card writer reads no memory profile line resting on a guess, on a tool
+ * (its anchor is the one tool it reads, from that session) or on an
+ * anticipated moment, and no semantic profile or signature insight, which
+ * cite no item and may hold a guess. What they set right still shows.
+ */
+const TOLD_ONLY: ReadonlySet<MemoryReader> = new Set(["followUp"]);
+
+/** Whether a told-only reader may hold an item behind a profile line. */
+const toldBackground = (item: Doc<"memory_items">) =>
+	isTold(item) && item.type !== "tool" && item.type !== "anticipated_moment";
+
+/**
  * The memory profile built from memory items, as this reader may see it
  * (#1083), or null while they have none (once they read it, it is all they
  * get, even when nothing in it is in reach: a forgotten item never brings
@@ -416,6 +433,7 @@ async function builtProfile(
 		}
 		return evidence.get(id) ?? null;
 	};
+	const toldOnly = TOLD_ONLY.has(access.reader);
 	const lines: ShownLine[] = [];
 	for (const line of row.lines) {
 		const items = [];
@@ -424,16 +442,18 @@ async function builtProfile(
 		}
 		const kept = items.filter((i) => i !== null);
 		const lastSeen = kept.map((i) => i.lastSeenAt);
+		const told = kept.every((i) => isTold(i));
 		// Aged as the build ages it, so an unchanged profile still ages.
 		if (
 			kept.length === items.length &&
-			lineCurrent(line.section, lastSeen, now)
+			lineCurrent(line.section, lastSeen, now) &&
+			(!toldOnly || kept.every(toldBackground))
 		) {
 			lines.push({
 				at: Math.max(...lastSeen),
 				section: line.section,
 				text: line.text,
-				told: kept.every((i) => isTold(i)),
+				told,
 			});
 		}
 	}
@@ -442,7 +462,7 @@ async function builtProfile(
 			{
 				calibration: row.calibration,
 				lines,
-				signatures: await signaturesInReach(ctx, access),
+				signatures: toldOnly ? [] : await signaturesInReach(ctx, access),
 			},
 			budget
 		),
@@ -1423,6 +1443,175 @@ export async function toolUsedBetween(
 		}
 	}
 	return null;
+}
+
+/** A session's items looked through, for the one a follow-up anchors on. */
+const ANCHOR_CANDIDATES = 20;
+
+/**
+ * The item a follow-up may anchor on from the session it asks about (#1104,
+ * #1106), or null: of the items kept from it and those `alsoIn` it, the ones
+ * `may` takes as a reader holds them (`heldItem`), the one weighing most,
+ * else the newest by `seen`. Never with memory off, nor from another
+ * person's session or a crisis session.
+ */
+async function anchorFrom(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	session: Doc<"sessions">,
+	rule: {
+		alsoIn: () => Promise<Doc<"memory_items">[]>;
+		may: (item: Doc<"memory_items">) => boolean;
+		seen: (item: Doc<"memory_items">) => number;
+	}
+): Promise<Doc<"memory_items"> | null> {
+	if (
+		!access.personalMemory ||
+		session.emotionalProfileId !== access.profileId ||
+		isCrisisSession(session)
+	) {
+		return null;
+	}
+	const keptFrom = await ctx.db
+		.query("memory_items")
+		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
+		.take(ANCHOR_CANDIDATES);
+	const now = Date.now();
+	const found: Doc<"memory_items">[] = [];
+	for (const item of new Map(
+		[...keptFrom, ...(await rule.alsoIn())].map((i) => [i._id, i])
+	).values()) {
+		const held = await heldItem(ctx, access, item, now);
+		if (held && rule.may(held)) {
+			found.push(held);
+		}
+	}
+	return (
+		found.sort(
+			(a, b) => b.importance - a.importance || rule.seen(b) - rule.seen(a)
+		)[0] ?? null
+	);
+}
+
+/**
+ * The tool a follow-up may anchor on (#1104), or null: one the user said
+ * helped in the session it asks about (kept from it, or sighted again in it,
+ * so last used then), told (stated in their words or confirmed) and in reach.
+ * Never an inferred tool, a tool from another session, or a crisis
+ * session's. The one weighing most, else the newest.
+ */
+export function toolToldIn(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	session: Doc<"sessions">
+): Promise<Doc<"memory_items"> | null> {
+	return anchorFrom(ctx, access, session, {
+		alsoIn: () =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_usedAt", (q) =>
+					q
+						.eq("emotionalProfileId", access.profileId)
+						.eq("usedAt", session.createdAt)
+				)
+				.take(ANCHOR_CANDIDATES),
+		may: (item) => item.type === "tool" && isTold(item),
+		seen: (item) => item.usedAt ?? 0,
+	});
+}
+
+/**
+ * What a follow-up may ask about as a told item (#1106): someone in their
+ * life, or a fact about it. Not a tool, an upcoming event or an anticipated
+ * moment (anchors of their own, or never one), nor a preference: how they
+ * like Xolace to be is no "how are things with it since".
+ */
+const TOLD_ANCHOR_TYPES: ReadonlySet<Doc<"memory_items">["type"]> = new Set([
+	"person",
+	"fact",
+]);
+
+const mayAnchorOnTold = (item: Doc<"memory_items">) =>
+	TOLD_ANCHOR_TYPES.has(item.type) && isTold(item);
+
+/**
+ * The told item a follow-up may anchor on (#1106) when its session told
+ * memory of no tool, or null: a person or fact kept from that session or
+ * said again in it (`lastSightedIn`), told (stated in their words or
+ * confirmed) and in reach. Never an inferred item, another session's or a
+ * crisis session's. The one weighing most, else the one seen last.
+ */
+export function toldItemIn(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	session: Doc<"sessions">
+): Promise<Doc<"memory_items"> | null> {
+	return anchorFrom(ctx, access, session, {
+		alsoIn: () =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_lastSightedIn", (q) =>
+					q.eq("lastSightedIn", session._id)
+				)
+				.take(ANCHOR_CANDIDATES),
+		may: mayAnchorOnTold,
+		seen: (item) => item.lastSeenAt,
+	});
+}
+
+/** Versions of one item looked through, for its newest. */
+const CHAIN_VERSIONS = 50;
+
+/**
+ * An item a follow-up anchored on (#1104), as a reader may see it now: its
+ * newest version, since a later session may have changed how it is said, or
+ * null once it is out of reach (forgotten, declined, gone with its session).
+ */
+async function anchoredItem(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const item = await ctx.db.get("memory_items", itemId);
+	if (!item) {
+		return null;
+	}
+	const newest = item.latest
+		? item
+		: (
+				await ctx.db
+					.query("memory_items")
+					.withIndex("by_chainId", (q) =>
+						q.eq("chainId", item.chainId ?? item._id)
+					)
+					.take(CHAIN_VERSIONS)
+			).find((i) => i.latest);
+	return newest?.type === item.type
+		? await heldItem(ctx, access, newest, Date.now())
+		: null;
+}
+
+/** The tool a follow-up anchored on (#1104), as `anchoredItem` gives it. */
+export async function anchoredTool(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const tool = await anchoredItem(ctx, access, itemId);
+	return tool?.type === "tool" ? tool : null;
+}
+
+/**
+ * The told item a follow-up anchors on (#1106), as `anchoredItem` gives it,
+ * while it is still one it may ask about.
+ */
+export async function anchoredToldItem(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const item = await anchoredItem(ctx, access, itemId);
+	return item && mayAnchorOnTold(item) ? item : null;
 }
 
 /** Tools each search fetches, for the few a reader gets. */

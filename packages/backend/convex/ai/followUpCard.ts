@@ -21,3 +21,21 @@ export async function writeFollowUpCard(prompt: {
 	});
 	return extractTextFromResponse(response);
 }
+
+/**
+ * A follow-up's anchor question (#1104), whole: the caller reads its text
+ * and records its cost in the memory cost ledger. Throws on API failure; the
+ * caller keeps the first text.
+ */
+export async function writeAnchorQuestion(prompt: {
+	system: string;
+	user: string;
+}) {
+	return await getAnthropicClient().messages.create({
+		max_tokens: 120,
+		messages: [{ content: prompt.user, role: "user" }],
+		model: FOLLOW_UP_CARD_MODEL,
+		system: prompt.system,
+		thinking: thinkingOff(FOLLOW_UP_CARD_MODEL),
+	});
+}

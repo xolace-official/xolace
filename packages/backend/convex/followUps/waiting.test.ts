@@ -221,6 +221,7 @@ describe("followUps.waiting.getWaitingCard", () => {
 		const { createdAt } = (await readCard(user, cardId)) ?? {};
 		expect(await waitingCard(user)).toEqual({
 			_id: cardId,
+			anchor: expect.objectContaining({ kind: "mirror" }),
 			cardText: "How's it sitting now?",
 			createdAt,
 			escalationDerived: true,

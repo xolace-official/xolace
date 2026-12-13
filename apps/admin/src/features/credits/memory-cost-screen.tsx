@@ -44,6 +44,7 @@ const usd = (nanos: number) => USD.format(nanos / NANOS_PER_DOLLAR);
 const FEATURE_LABEL: Record<MemoryCostRow["feature"], string> = {
 	backfill: "Backfill",
 	episode: "Episodes",
+	follow_up_anchor: "Follow-up anchors",
 	memory_corrections: "Corrections",
 	memory_items: "Memory items",
 	memory_profile: "Memory profile",

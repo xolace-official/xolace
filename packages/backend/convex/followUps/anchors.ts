@@ -1,0 +1,190 @@
+/**
+ * A follow-up's anchor (#1102, #1103): the one thing it asks about, with the
+ * question and the answers designed for it. The server decides both, so a
+ * client draws whatever it is sent, plus Let it out.
+ *
+ * Every answer reads as a card response (`userResponse`), so tiers,
+ * analytics, tool credit and older builds keep working on that alone. Older
+ * builds keep reading `cardText`, always a feeling question, with their own
+ * answers.
+ *
+ * The mirror, a tool the user said helped in that session (#1104) and a
+ * person or other thing they told Xolace in it (#1106), the last two set by
+ * the rewrite after extraction (`followUps/rewrite.ts`). Told events come
+ * with #1107. Schema-safe: no runtime imports beyond validators.
+ */
+import { type Infer, v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
+
+/**
+ * What the rewrite may anchor a follow-up on, from what memory read in its
+ * session. Widened, never narrowed, as anchors arrive.
+ */
+export const memoryAnchorKindValidator = v.union(
+	v.literal("tool"),
+	// A person or other thing they told Xolace in that session (#1106).
+	v.literal("told_item")
+);
+export type MemoryAnchorKind = Infer<typeof memoryAnchorKindValidator>;
+
+/** What a follow-up asks about: its mirror, or what memory anchored it on. */
+export const anchorKindValidator = v.union(
+	v.literal("mirror"),
+	...memoryAnchorKindValidator.members
+);
+export type AnchorKind = Infer<typeof anchorKindValidator>;
+
+/** Every answer an anchor may offer, by its key. */
+export const anchorAnswerValidator = v.union(
+	v.literal("lighter"),
+	v.literal("still_here"),
+	v.literal("heavier"),
+	v.literal("processed"),
+	// A tool's (#1104): whether the tool they said helped did so again.
+	v.literal("helped"),
+	v.literal("a_little"),
+	v.literal("not_this_time"),
+	v.literal("didnt_get_to_it"),
+	// A told item's (#1106): how things are with it since.
+	v.literal("better"),
+	v.literal("about_the_same"),
+	v.literal("harder")
+);
+export type AnchorAnswer = Infer<typeof anchorAnswerValidator>;
+
+/**
+ * The card responses an answer can read as. `processed` is the mirror's "I
+ * worked through it", kept as its own response for tiers, insights and old
+ * builds. It credits no tool on a mirror; on a tool anchor it counts as
+ * lighter (`memory/toolOutcomes.ts`).
+ */
+const answerResponseValidator = v.union(
+	v.literal("lighter"),
+	v.literal("still_here"),
+	v.literal("heavier"),
+	v.literal("processed")
+);
+type AnswerResponse = Infer<typeof answerResponseValidator>;
+
+export const anchorValidator = v.object({
+	/** In the order to show them. */
+	answers: v.array(
+		v.object({
+			answer: anchorAnswerValidator,
+			label: v.string(),
+			/**
+			 * How it reads: the response the card resolves with. Absent for a
+			 * choice that isn't an answer and resolves nothing.
+			 */
+			response: v.optional(answerResponseValidator),
+		})
+	),
+	kind: anchorKindValidator,
+	question: v.string(),
+});
+export type Anchor = Infer<typeof anchorValidator>;
+type OfferedAnswer = Anchor["answers"][number];
+
+// The labels the app has shown since S4, so nothing a user sees changes.
+const MIRROR_ANSWER: Record<AnswerResponse, OfferedAnswer> = {
+	heavier: { answer: "heavier", label: "Got heavier", response: "heavier" },
+	lighter: { answer: "lighter", label: "Feeling lighter", response: "lighter" },
+	processed: {
+		answer: "processed",
+		label: "I worked through it",
+		response: "processed",
+	},
+	still_here: {
+		answer: "still_here",
+		label: "Still sitting with it",
+		response: "still_here",
+	},
+};
+
+// Acute: presence first, so two quiet answers and nothing that asks for more.
+const ACUTE_ANSWERS = [MIRROR_ANSWER.still_here, MIRROR_ANSWER.lighter];
+const MIRROR_ANSWERS = [
+	MIRROR_ANSWER.lighter,
+	MIRROR_ANSWER.still_here,
+	MIRROR_ANSWER.heavier,
+	MIRROR_ANSWER.processed,
+];
+
+// A tool's: did the tool they said helped help again? Didn't get to it is an
+// answer too (still with it), but credits the tool nothing.
+export const TOOL_ANSWERS: readonly OfferedAnswer[] = [
+	{ answer: "helped", label: "It helped", response: "lighter" },
+	{ answer: "a_little", label: "A little", response: "lighter" },
+	{ answer: "not_this_time", label: "Not this time", response: "still_here" },
+	{
+		answer: "didnt_get_to_it",
+		label: "Didn't get to it",
+		response: "still_here",
+	},
+];
+
+// A told item's: how things are with it since. It credits no tool of its
+// own: the tool used before the answer gets the credit, as on a mirror.
+export const TOLD_ITEM_ANSWERS: readonly OfferedAnswer[] = [
+	{ answer: "better", label: "Better", response: "lighter" },
+	{ answer: "about_the_same", label: "About the same", response: "still_here" },
+	{ answer: "harder", label: "Harder", response: "heavier" },
+];
+
+/**
+ * Which tool an answer to each kind of anchor credits (#1079, #1104): the
+ * tool it anchored on, by its own answer (`memory/toolOutcomes.ts`), or the
+ * tool used before the answer, by the response the answer reads as.
+ */
+type AnchorCredit = "anchored_tool" | "tool_used_before";
+
+/**
+ * Each anchor kind's rules: its answers and what they credit. A new kind adds
+ * a row here, a rung to the rewrite's picker (`followUps/rewrite.ts`) and its
+ * question's prompt.
+ */
+const ANCHOR_RULES: Record<
+	AnchorKind,
+	{ answers: readonly OfferedAnswer[]; credits: AnchorCredit }
+> = {
+	mirror: { answers: MIRROR_ANSWERS, credits: "tool_used_before" },
+	told_item: { answers: TOLD_ITEM_ANSWERS, credits: "tool_used_before" },
+	tool: { answers: TOOL_ANSWERS, credits: "anchored_tool" },
+};
+
+/**
+ * Whether an answer to this kind of anchor credits the tool it anchored on,
+ * not the tool used before it. A card with no stored anchor asks the mirror.
+ */
+export const creditsAnchoredTool = (kind: AnchorKind | undefined): boolean =>
+	ANCHOR_RULES[kind ?? "mirror"].credits === "anchored_tool";
+
+/**
+ * What a follow-up asks and which answers it offers, from its card: its
+ * stored anchor when the rewrite gave it one (never on an acute card), else
+ * its mirror, asked in `cardText`.
+ */
+export function anchorOf(
+	card: Pick<
+		Doc<"follow_up_cards">,
+		"anchorKind" | "anchorQuestion" | "cardText" | "tier"
+	>
+): Anchor {
+	if (
+		card.anchorKind &&
+		card.anchorKind !== "mirror" &&
+		card.anchorQuestion &&
+		card.tier !== "acute"
+	) {
+		return {
+			answers: [...ANCHOR_RULES[card.anchorKind].answers],
+			kind: card.anchorKind,
+			question: card.anchorQuestion,
+		};
+	}
+	return {
+		answers: card.tier === "acute" ? ACUTE_ANSWERS : MIRROR_ANSWERS,
+		kind: "mirror",
+		question: card.cardText,
+	};
+}

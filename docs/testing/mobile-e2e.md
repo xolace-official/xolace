@@ -140,11 +140,12 @@ Rules that keep tests honest:
   (`dev-seed-follow-up-<tier>`, e.g. `dev-seed-follow-up-standard`), Today's greeting
   sheet (`welcome-back`, its check-in row `welcome-back-check-in`, its other prompt row
   `welcome-back-prompt`, its Later/Done button `welcome-back-close`) and the check-in
-  (`check-in-close`; the reflective step's `check-in-note`, `check-in-share`,
+  (`check-in-close`; each answer `check-in-answer-<answer>`, the key the server sends,
+  e.g. `check-in-answer-lighter`; Let it out `check-in-vent`; the careful link
+  `check-in-resources`; the reflective step's `check-in-note`, `check-in-share`,
   `check-in-skip`, `check-in-done`; the places step's `check-in-place-<place>`, e.g.
-  `check-in-place-music`, and `check-in-not-now`). The four answers are tapped by their
-  label ("Feeling lighter") until #1103's `check-in-answer-<answer>` ids land; then
-  swap them in.
+  `check-in-place-music`, and `check-in-not-now`). The saved follow-up flows still tap
+  the answers by their label ("Feeling lighter").
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then
   `0` or `1`: check a field with `contains`, a switch's state with the whole string.
