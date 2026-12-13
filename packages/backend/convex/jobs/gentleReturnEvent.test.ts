@@ -676,6 +676,34 @@ describe("a gentle return and the other pushes about an event", () => {
 		await lapsed();
 		expect(await gentleReturn()).toBeNull();
 	});
+
+	it("sends none that day once the follow-up's nudge has gone and its card waits", async () => {
+		const card = await anchoredCard();
+		// Friday 09:00: the day-after event check-in stands down for the nudge.
+		vi.setSystemTime(Date.UTC(2026, 11, 18, 9));
+		await user.root.mutation(internal.memory.checkIns.sweep, {});
+		await cancelPending();
+		// 10:00: the nudge goes, and they open the app from it.
+		const at = Date.UTC(2026, 11, 18, 10);
+		vi.setSystemTime(at);
+		await user.root.mutation(internal.followUps.nudge.sendPlanned, {
+			at,
+			cardId: card._id,
+		});
+		await cancelPending();
+		expect(
+			(await outreachRows()).filter(
+				(o) => o.intent === "nudge" && o.outcome === "queued"
+			)
+		).toHaveLength(1);
+		await user.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", card._id, { status: "ready" })
+		);
+
+		vi.setSystemTime(Date.UTC(2026, 11, 18, 13));
+		await lapsed();
+		expect(await gentleReturn()).toBeNull();
+	});
 });
 
 describe("the other notifications", () => {

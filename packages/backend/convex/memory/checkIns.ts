@@ -692,15 +692,21 @@ export async function eventCheckInOn(
 			q.eq("emotionalProfileId", profileId).gte("createdAt", start - DAY_MS)
 		)
 		.take(NEAR_READ);
-	if (
-		queued.some(
-			(o) =>
-				o.intent === "event_check_in" &&
-				o.outcome === "queued" &&
-				within(o.sendAt ?? o.createdAt)
-		)
-	) {
+	const onDay = queued.filter(
+		(o) => o.outcome === "queued" && within(o.sendAt ?? o.createdAt)
+	);
+	if (onDay.some((o) => o.intent === "event_check_in")) {
 		return true;
+	}
+	// A follow-up's event nudge, queued: its card is no longer pending.
+	for (const o of onDay) {
+		const card =
+			o.intent === "nudge" && o.followUpId
+				? await ctx.db.get("follow_up_cards", o.followUpId)
+				: null;
+		if (card?.anchorKind === "event") {
+			return true;
+		}
 	}
 	const pending = await ctx.db
 		.query("follow_up_cards")
