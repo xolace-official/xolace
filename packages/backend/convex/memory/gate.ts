@@ -10,6 +10,7 @@ import {
 } from "../_generated/server";
 import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
+import { quoteCalendarDay } from "../dailyQuotes/day";
 import type { EventAsked } from "../followUps/anchors";
 import { secondNudgeAfterMs } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
@@ -39,6 +40,7 @@ import {
 	type NearOccurrence,
 	nearestOccurrence,
 	nextOccurrence,
+	plusDays,
 	whenOf,
 } from "./eventPolicy";
 import {
@@ -46,7 +48,7 @@ import {
 	forgottenEntry,
 	withoutForgotten,
 } from "./forgetPolicy";
-import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
+import { isTold, mentionsAll, touchesCare, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
 import {
 	awaitsSightings,
@@ -899,6 +901,224 @@ const latestOfType = (
 		.take(take);
 
 /**
+ * What a daily quote's day holds for them (#1105), as a shape that names
+ * nothing: the quote prompt says it in fixed words of its own
+ * (`ai/quotesPrompt.ts`), never an item's. "Tender" shapes stand in for any
+ * other when what shaped the day touches a loss, a breakup, their health or
+ * their care (`touchesCare`): such a day gets gentleness, never courage or
+ * "went well".
+ */
+export const dayShapeValidator = v.union(
+	// A told event that day.
+	v.literal("building_today"),
+	v.literal("tender_today"),
+	// An anticipated moment readers hold, around that day.
+	v.literal("heavy_time"),
+	// A told event the next day.
+	v.literal("building_tomorrow"),
+	v.literal("tender_tomorrow"),
+	// A told event the day before, and how they said it went, if they did.
+	v.literal("after_big"),
+	v.literal("after_good"),
+	v.literal("after_hard"),
+	v.literal("after_tender"),
+	// A follow-up answered the day before, lighter (heavier reads as
+	// `after_hard`).
+	v.literal("after_lighter")
+);
+export type DayShape = Infer<typeof dayShapeValidator>;
+
+/** How many of their newest resolved follow-ups are looked through. */
+const ANSWERS_READ = 20;
+
+/** A told event near the quote's day, as a day-shape reads it. */
+type EventNearDay = {
+	answer?: EventAsked["answer"];
+	care: boolean;
+	days: number;
+};
+
+/**
+ * The shape of a daily quote's day for them, or null for none (#1105): the
+ * day is theirs (`quoteCalendarDay`), and the first of these that holds
+ * shapes it:
+ * 1. a told upcoming event that day;
+ * 2. an anticipated moment around that day, as `momentsNow` holds one
+ *    (three sightings, fresh, not declined);
+ * 3. a told event the next day;
+ * 4. a told event the day before;
+ * 5. a follow-up they answered the day before, lighter or heavier.
+ * Events and moments only while a reader may hold them (`heldItem`). Within
+ * a rung, an event that touches their care wins. Null with memory off.
+ */
+export async function quoteDayShape(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	date: string,
+	now: number
+): Promise<DayShape | null> {
+	if (!access.personalMemory) {
+		return null;
+	}
+	const preferences = await ctx.db
+		.query("preferences")
+		.withIndex("by_profile", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.unique();
+	const timezone = preferences?.notifications.timezone;
+	const day = quoteCalendarDay(
+		date,
+		timezone,
+		preferences?.notifications.dailyQuote
+	);
+	const events = await eventsNearDay(ctx, access, day, now);
+	const on = (days: number) => events.filter((e) => e.days === days);
+	const today = on(0);
+	if (today.length) {
+		return today.some((e) => e.care) ? "tender_today" : "building_today";
+	}
+	if (await momentOnDay(ctx, access, day, now)) {
+		return "heavy_time";
+	}
+	const tomorrow = on(1);
+	if (tomorrow.length) {
+		return tomorrow.some((e) => e.care)
+			? "tender_tomorrow"
+			: "building_tomorrow";
+	}
+	const yesterday = on(-1);
+	if (yesterday.length) {
+		if (yesterday.some((e) => e.care)) {
+			return "after_tender";
+		}
+		const answers = yesterday.map((e) => e.answer);
+		if (answers.includes("was_hard")) {
+			return "after_hard";
+		}
+		return answers.includes("went_well") ? "after_good" : "after_big";
+	}
+	return await answerTheDayBefore(ctx, access, day, timezone);
+}
+
+/** Their told events a reader may hold, a day either side of `day`. */
+async function eventsNearDay(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	day: string,
+	now: number
+): Promise<EventNearDay[]> {
+	const near: EventNearDay[] = [];
+	for (const item of await latestOfType(
+		ctx,
+		access,
+		"upcoming_event",
+		EVENTS_READ
+	)) {
+		const occurrence = item.event && nearestOccurrence(item.event, day);
+		if (!(occurrence && Math.abs(occurrence.days) <= 1 && isTold(item))) {
+			continue;
+		}
+		const held = await heldItem(ctx, access, item, now);
+		if (held) {
+			near.push({
+				care: touchesCare([held.text, held.quote, held.event?.name]),
+				days: occurrence.days,
+				...(held.askedAfter?.date === occurrence.date
+					? { answer: held.askedAfter.answer }
+					: {}),
+			});
+		}
+	}
+	return near;
+}
+
+/** Whether an anticipated moment readers hold comes round on `day`. */
+async function momentOnDay(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	day: string,
+	now: number
+): Promise<boolean> {
+	for (const item of await latestOfType(
+		ctx,
+		access,
+		"anticipated_moment",
+		MOMENTS_READ
+	)) {
+		if (
+			item.moment &&
+			isMomentNow(item.moment, day) &&
+			momentFresh(item.moment, item.seenOn, day) &&
+			(await heldItem(ctx, access, item, now))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * The shape the newest follow-up they answered the day before `day`, on
+ * their calendar, gives it: lighter or heavier, else none. Never a careful
+ * card (acute or escalation-derived), never one about a crisis session or
+ * from before memory was last turned back on (`recitable`), nor one anchored
+ * on something they forgot.
+ */
+async function answerTheDayBefore(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	day: string,
+	timezone: string | undefined
+): Promise<DayShape | null> {
+	const before = plusDays(day, -1);
+	const cards = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_status", (q) =>
+			q.eq("emotionalProfileId", access.profileId).eq("status", "resolved")
+		)
+		.order("desc")
+		.take(ANSWERS_READ);
+	const answered = cards
+		.filter(
+			(card) =>
+				card.resolvedAt !== undefined &&
+				card.resolvedAt >= access.since &&
+				calendarDay(card.resolvedAt, timezone) === before &&
+				card.tier !== "acute" &&
+				!card.escalationDerived
+		)
+		.sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0));
+	for (const card of answered) {
+		const shape = ANSWER_SHAPES[card.userResponse ?? "dismissed"];
+		if (!shape) {
+			continue;
+		}
+		const session = await ctx.db.get("sessions", card.sessionId);
+		const anchor = card.anchorItemId
+			? await ctx.db.get("memory_items", card.anchorItemId)
+			: null;
+		if (
+			session &&
+			recitable(access, session) &&
+			(!anchor || (await keptItem(ctx, access, anchor)))
+		) {
+			return shape;
+		}
+	}
+	return null;
+}
+
+/** The day-shape a follow-up answer gives the next day: lighter or heavier. */
+const ANSWER_SHAPES: Partial<
+	Record<NonNullable<Doc<"follow_up_cards">["userResponse"]>, DayShape>
+> = {
+	heavier: "after_hard",
+	lighter: "after_lighter",
+	processed: "after_lighter",
+};
+
+/**
  * The tool that helped them that fits a moment best: the one sharing most
  * words with it (when to use it against what weighs then), then the one
  * their answers weigh highest, said not to be tied to the moment. None when
@@ -969,6 +1189,23 @@ export const readSetting = internalQuery({
 		personalMemory: v.boolean(),
 		since: v.number(),
 	}),
+});
+
+/**
+ * The shape of a daily quote's day, for the quote's action, read as the
+ * `dailyQuote` reader: `quoteDayShape` behind one query. `date` is the
+ * quote's own (UTC) date.
+ */
+export const readQuoteDay = internalQuery({
+	args: { date: v.string(), profileId: v.id("emotional_profiles") },
+	handler: async (ctx, args) =>
+		await quoteDayShape(
+			ctx,
+			await memoryAccess(ctx, args.profileId, "dailyQuote"),
+			args.date,
+			Date.now()
+		),
+	returns: v.union(dayShapeValidator, v.null()),
 });
 
 /** The entry type of an Understanding whose session is gone: the default reflection. */

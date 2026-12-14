@@ -199,24 +199,31 @@ export async function distillQuoteForUser(
 	try {
 		const refMs = new Date(args.date + "T00:00:00Z").getTime();
 
-		const [context, recentQuotes, memory, replies] = await Promise.all([
-			ctx.runQuery(internal.ai.quotesDistiller.loadEmotionalContext, {
-				emotionalProfileId: args.emotionalProfileId,
-				referenceDate: refMs,
-			}) as Promise<EmotionalContext>,
-			ctx.runQuery(internal.ai.quotesDistiller.loadRecentQuotes, {
-				beforeDate: args.date,
-				emotionalProfileId: args.emotionalProfileId,
-			}) as Promise<{ texts: string[]; titles: string[] }>,
-			ctx.runQuery(internal.memory.gate.readForTurn, {
-				profileId: args.emotionalProfileId,
-				reader: "dailyQuote",
-			}),
-			ctx.runQuery(internal.ai.quotesDistiller.loadRecentReplies, {
-				emotionalProfileId: args.emotionalProfileId,
-				referenceDate: refMs,
-			}) as Promise<{ text: string; repliedAt: number }[]>,
-		]);
+		const [context, recentQuotes, memory, replies, dayShape] =
+			await Promise.all([
+				ctx.runQuery(internal.ai.quotesDistiller.loadEmotionalContext, {
+					emotionalProfileId: args.emotionalProfileId,
+					referenceDate: refMs,
+				}) as Promise<EmotionalContext>,
+				ctx.runQuery(internal.ai.quotesDistiller.loadRecentQuotes, {
+					beforeDate: args.date,
+					emotionalProfileId: args.emotionalProfileId,
+				}) as Promise<{ texts: string[]; titles: string[] }>,
+				ctx.runQuery(internal.memory.gate.readForTurn, {
+					profileId: args.emotionalProfileId,
+					reader: "dailyQuote",
+				}),
+				ctx.runQuery(internal.ai.quotesDistiller.loadRecentReplies, {
+					emotionalProfileId: args.emotionalProfileId,
+					referenceDate: refMs,
+				}) as Promise<{ text: string; repliedAt: number }[]>,
+				// Where their day is (#1105), read through the gate as the
+				// `dailyQuote` reader: a shape that names nothing, or null.
+				ctx.runQuery(internal.memory.gate.readQuoteDay, {
+					date: args.date,
+					profileId: args.emotionalProfileId,
+				}),
+			]);
 
 		if (!context) {
 			console.log(
@@ -230,6 +237,7 @@ export async function distillQuoteForUser(
 
 		const { systemPrompt, userPrompt } = buildQuotePrompt({
 			angleSeed,
+			...(dayShape ? { dayShape } : {}),
 			now: refMs,
 			preferredThemes: args.preferredThemes,
 			recentQuoteTexts: recentQuotes.texts,
