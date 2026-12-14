@@ -22,6 +22,7 @@ import {
 import { type Answer, CHECK_IN, PLACES, type Place } from "./copy";
 import { useEpisode } from "./episode-store";
 import { leaveCheckIn } from "./leave-check-in";
+import { useAnsweredCard } from "./use-answered-card";
 import { useEventMove } from "./use-event-move";
 import { useLinkedCard } from "./use-linked-card";
 import { useNextStep } from "./use-next-step";
@@ -44,12 +45,22 @@ export function useCheckInData(): CheckIn {
 		fromParams && !anchorLoading
 			? { ...fromParams, anchor: anchor ?? undefined }
 			: null;
+	// A card answered elsewhere, opened on its next step (Telegram, #1112).
+	const answeredId =
+		!fromParams && params.answered === "1" ? params.cardId : undefined;
+	const elsewhere = useAnsweredCard(answeredId);
 	// A link naming only its card (the widget's Check in) loads it by id.
-	const linkedId = fromParams ? undefined : params.cardId;
+	const linkedId = fromParams || answeredId ? undefined : params.cardId;
 	const linked = useLinkedCard(linkedId, params.from);
 	const episodeCard = useEpisode((s) => s.items.card);
-	const notOwn = linkedId ? linked.card : episodeCard;
-	const episode = fromParams || linkedId ? null : useEpisode.getState;
+	let notOwn = episodeCard;
+	if (answeredId) {
+		notOwn = elsewhere.card;
+	} else if (linkedId) {
+		notOwn = linked.card;
+	}
+	const episode =
+		fromParams || linkedId || answeredId ? null : useEpisode.getState;
 	// It got moved lays the anchor it returns over the card (#1111).
 	const moving = useEventMove(fromParams ? own : notOwn, (cardId, anchor) =>
 		episode?.().moveCard(cardId, anchor)
@@ -71,6 +82,12 @@ export function useCheckInData(): CheckIn {
 	const [saving, setSaving] = useState(false);
 	const left = useRef(false);
 	const answered = useRef(false);
+	// Answered elsewhere: open on that answer's step, once it has loaded.
+	if (elsewhere.answer && !answered.current) {
+		answered.current = true;
+		setPicked(elsewhere.answer.response);
+		setChosen(elsewhere.answer);
+	}
 	const resolving = useRef<Promise<unknown>>(Promise.resolve());
 
 	const next = useNextStep(card, chosen, {
@@ -238,7 +255,7 @@ export function useCheckInData(): CheckIn {
 				elseOpen: helped.elseOpen,
 				view: helped.view,
 			},
-			loading: linked.loading || anchorLoading,
+			loading: linked.loading || anchorLoading || elsewhere.loading,
 			move: moving.move,
 			nextStep: next.nextStep,
 			nod: nodOf(streak),
