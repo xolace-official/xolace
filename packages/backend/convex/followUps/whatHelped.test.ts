@@ -416,6 +416,76 @@ describe("a pick", () => {
 		expect(await outcomes()).toHaveLength(1);
 	});
 
+	it("is undone to the guess it replaced, though that tool was used again since", async () => {
+		const walk = await told(WALK);
+		const breathing = await told(BREATHING);
+		const walkWeight = (await weightOf(walk)) ?? 0;
+		const breathingWeight = await weightOf(breathing);
+		const cardId = await cardFor(await finished("Exam panic again."));
+		await usedNow(walk);
+		await answer(cardId, "lighter", "lighter");
+		await pick(cardId, breathing);
+		// A later session tells the walk again: it is no longer used last
+		// before the answer, so a new guess would credit nothing.
+		vi.advanceTimersByTime(DAY);
+		await usedNow(walk);
+
+		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
+
+		expect(await outcomes()).toEqual([
+			expect.objectContaining({ answer: "lighter", cardId, itemId: walk }),
+		]);
+		expect(await weightOf(walk)).toBeCloseTo(walkWeight + 0.1);
+		expect(await weightOf(breathing)).toBe(breathingWeight);
+	});
+
+	it("is undone to no credit once the guess it replaced is forgotten", async () => {
+		const walk = await told(WALK);
+		const breathing = await told(BREATHING);
+		const breathingWeight = await weightOf(breathing);
+		const cardId = await cardFor(await finished("Exam panic again."));
+		await usedNow(walk);
+		await answer(cardId, "lighter", "lighter");
+		await pick(cardId, breathing);
+		await user.t.mutation(api.memory.remember.forget, { itemId: walk });
+
+		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
+
+		expect(await outcomes()).toEqual([]);
+		expect(await weightOf(breathing)).toBe(breathingWeight);
+	});
+
+	it("is not offered, and refused, where the answer's credit came before #1109: it stands", async () => {
+		const walk = await told(WALK);
+		const breathing = await told(BREATHING);
+		const cardId = await cardFor(await finished("Exam panic again."));
+		await usedNow(walk);
+		await answer(cardId, "lighter", "lighter");
+		// An event from before #1109 has no weight to go back to.
+		const [given] = await outcomes();
+		await user.root.run((ctx) =>
+			ctx.db.patch("memory_outcome_events", given._id, {
+				weightBefore: undefined,
+			})
+		);
+		const walkWeight = await weightOf(walk);
+		const breathingWeight = await weightOf(breathing);
+
+		expect(await helped(cardId, "lighter")).toEqual({
+			learns: true,
+			told: false,
+			tools: [],
+		});
+		expect(await pick(cardId, breathing)).toBe("refused");
+
+		expect((await card(cardId))?.helpedPick).toBeUndefined();
+		expect(await outcomes()).toEqual([
+			expect.objectContaining({ _id: given._id, itemId: walk }),
+		]);
+		expect(await weightOf(walk)).toBe(walkWeight);
+		expect(await weightOf(breathing)).toBe(breathingWeight);
+	});
+
 	it("after I worked through it credits as lighter, where the answer alone credits nothing", async () => {
 		const breathing = await told(BREATHING);
 		const before = (await weightOf(breathing)) ?? 0;
@@ -463,6 +533,20 @@ describe("a pick", () => {
 			expect.objectContaining({ cardId: second, itemId: walk }),
 		]);
 		expect((await card(first))?.toolStarted?.creditedAt).toBeUndefined();
+
+		// Undo gives the guess back, and it spends the I'll do it again.
+		await user.t.mutation(api.followUps.whatHelped.undoPick, {
+			cardId: second,
+		});
+
+		expect(await outcomes()).toEqual([
+			expect.objectContaining({
+				cardId: second,
+				itemId: breathing,
+				startedCardId: first,
+			}),
+		]);
+		expect((await card(first))?.toolStarted?.creditedAt).toBeDefined();
 	});
 
 	it("is refused before a good answer, on an acute or crisis check-in, and with memory off", async () => {
@@ -729,7 +813,9 @@ describe("turning memory off", () => {
 
 		await memoryOff();
 
+		// The check-in stays, answered: only what memory added is cleared.
 		const after = await card(cardId);
+		expect(after).toMatchObject({ _id: cardId, status: "resolved" });
 		expect(after?.helpedPick).toBeUndefined();
 		expect(after?.helpedNote).toBeUndefined();
 	});

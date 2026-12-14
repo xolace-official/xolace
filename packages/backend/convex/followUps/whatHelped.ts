@@ -16,7 +16,7 @@ import {
 	reachableItem,
 	toolsToOffer,
 } from "../memory/gate";
-import { creditAgain } from "../memory/tools";
+import { creditAgain, creditMayMove } from "../memory/tools";
 import {
 	type AnchorAnswer,
 	anchorAnswerValidator,
@@ -76,13 +76,20 @@ export const whatHelpedValidator = v.object({
 	tools: v.array(choiceValidator),
 });
 
-/** The tools What helped? offers on this check-in, best first. */
+/**
+ * The tools What helped? offers on this check-in, best first. None on a
+ * tool check-in, nor where a pick couldn't move the answer's credit (one
+ * given before #1109 stands).
+ */
 async function choicesFor(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	card: Doc<"follow_up_cards">
 ): Promise<{ id: Id<"memory_items">; name: string }[]> {
-	if (creditsAnchoredTool(card.anchorKind)) {
+	if (
+		creditsAnchoredTool(card.anchorKind) ||
+		!(await creditMayMove(ctx, card._id))
+	) {
 		return [];
 	}
 	const tools = await toolsToOffer(ctx, access, card.fittingTools ?? []);
@@ -183,7 +190,10 @@ export const pick = mutation({
 	returns: v.union(v.literal("picked"), v.literal("refused")),
 });
 
-/** Undo a What helped? pick: the credit goes back to how it was before it. */
+/**
+ * Undo a What helped? pick: the credit goes back to the guess it replaced,
+ * while a reader may still hold that tool.
+ */
 export const undoPick = mutation({
 	args: { cardId: v.id("follow_up_cards") },
 	handler: async (ctx, { cardId }) => {

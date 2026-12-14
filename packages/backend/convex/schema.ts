@@ -2791,6 +2791,15 @@ export default defineSchema({
 		importance: v.number(),
 		// The tool credited: the version that was newest then.
 		itemId: v.id("memory_items"),
+		// The guess a What helped? pick's credit replaced (#1109): the tool
+		// it credited and the I'll do it it spent, so the pick's Undo gives
+		// back that credit, not a new guess. Absent on any other credit.
+		replaced: v.optional(
+			v.object({
+				itemId: v.id("memory_items"),
+				startedCardId: v.optional(v.id("follow_up_cards")),
+			})
+		),
 		// The session the follow-up asked about.
 		sessionId: v.id("sessions"),
 		// The earlier check-in whose I'll do it this credit spent (#1108),
