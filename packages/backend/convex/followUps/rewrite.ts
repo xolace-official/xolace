@@ -410,6 +410,19 @@ export async function heldAnchor(
 	>,
 	version: AnchorVersion = "before"
 ): Promise<Anchor> {
+	return (await heldAnchorWithItem(ctx, card, version)).anchor;
+}
+
+/**
+ * `heldAnchor`, with the item it holds, read through the gate: null when the
+ * card asks its mirror. For a reader that must look at what the anchor is
+ * about before it shows the question (Telegram's reveal, #1112).
+ */
+export async function heldAnchorWithItem(
+	ctx: QueryCtx,
+	card: Parameters<typeof heldAnchor>[1],
+	version: AnchorVersion = "before"
+): Promise<{ anchor: Anchor; item: Doc<"memory_items"> | null }> {
 	const kind = card.anchorKind;
 	if (kind && kind !== "mirror" && card.anchorItemId) {
 		const rung = rungOf(kind);
@@ -420,10 +433,13 @@ export async function heldAnchor(
 		if (held?._id === card.anchorItemId) {
 			const anchor = anchorOf(card, version);
 			// A yearly event keeps its day: It got moved is for a one-off (#1111).
-			return held.event?.recurs === "yearly" ? withoutMove(anchor) : anchor;
+			return {
+				anchor: held.event?.recurs === "yearly" ? withoutMove(anchor) : anchor,
+				item: held,
+			};
 		}
 	}
-	return anchorOf({ ...card, anchorKind: undefined });
+	return { anchor: anchorOf({ ...card, anchorKind: undefined }), item: null };
 }
 
 /**

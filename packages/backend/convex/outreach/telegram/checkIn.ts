@@ -13,7 +13,8 @@ import {
 	anchorAnswerValidator,
 } from "../../followUps/anchors";
 import { anchorVersion } from "../../followUps/eventVersion";
-import { heldAnchor, heldCardText } from "../../followUps/rewrite";
+import { heldAnchorWithItem, heldCardText } from "../../followUps/rewrite";
+import { touchesCare } from "../../memory/checkIns";
 import type { FollowUpTier } from "../validators";
 import { appLink } from "./appLinks";
 import {
@@ -202,7 +203,10 @@ export type RevealedAnchor = {
  * answers, only those that are answers (It got moved resolves nothing and
  * stays in the app, #1111). Read through `heldAnchor`, so a forgotten
  * anchor, or memory off, gives null: the card text and the feeling answers,
- * as a careful check-in always gets.
+ * as a careful check-in always gets. So does an anchor about a loss, a
+ * breakup, their health or their care, in its item's words or its question:
+ * the chat keeps what the reveal quotes, so it holds back what no push
+ * would name (ADR 0005).
  */
 export async function revealedAnchor(
 	ctx: QueryCtx,
@@ -213,12 +217,21 @@ export async function revealedAnchor(
 	if (isCarefulCheckIn(tier, card)) {
 		return null;
 	}
-	const anchor = await heldAnchor(
+	const { anchor, item } = await heldAnchorWithItem(
 		ctx,
 		card,
 		await anchorVersion(ctx, card, now)
 	);
-	if (anchor.kind === "mirror") {
+	if (
+		anchor.kind === "mirror" ||
+		touchesCare([
+			anchor.question,
+			item?.text,
+			item?.quote,
+			item?.event?.name,
+			item?.tool?.name,
+		])
+	) {
 		return null;
 	}
 	const answers = anchor.answers.flatMap(({ answer, label, response }) =>

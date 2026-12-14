@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { fallbackFollowUpCard } from "../../ai/prompts/followUpCardWriter";
+import { EVENT_AFTER_CARD_TEXT } from "../../followUps/anchors";
 import { seedSession } from "../../test/fixtures.helpers";
 import type { SeededUser } from "../../test/harness.helpers";
 import { asNewUser } from "../../test/harness.helpers";
@@ -483,6 +484,90 @@ describe("an anchored check-in on Telegram", () => {
 			expect(card?.anchorAnswer).toBeUndefined();
 		}
 	);
+});
+
+describe("an anchor about a loss, a breakup, their health or their care", () => {
+	/** The reveal as today's: the card text quoted, the feeling answers. */
+	function expectCardTextReveal(
+		edit: { params: Record<string, unknown> } | undefined,
+		cardText = CARD_TEXT
+	) {
+		expect(edit?.params.text).toBe(
+			`${fallbackFollowUpCard("standard")}\n\n${cardText}`
+		);
+		expect(labels(edit)).toEqual([
+			ANSWER_BUTTONS.lighter,
+			ANSWER_BUTTONS.still_here,
+			ANSWER_BUTTONS.heavier,
+		]);
+	}
+
+	it("an event about a health procedure reveals its card text, never the event or its question", async () => {
+		const { secret, user } = await linked();
+		const date = dayFromNow(-1);
+		const { cardId, sessionId, workflowId } = await seedCard(user, {
+			anchorDate: date,
+			anchorKind: "event",
+			anchorQuestion: "Friday is close. How are you feeling about it?",
+			anchorQuestionAfter: "How did Friday go?",
+		});
+		const item = await tellItem(user, sessionId, {
+			event: { date, name: "your knee surgery" },
+			quote: "my knee surgery is on Friday",
+			text: "They have knee surgery on Friday.",
+			type: "upcoming_event",
+		});
+		await user.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", cardId, { anchorItemId: item })
+		);
+
+		const { edit, sentCall } = await revealed(user, secret, workflowId);
+
+		// Its day is over: the feeling question that names no event (#1107).
+		expectCardTextReveal(edit, EVENT_AFTER_CARD_TEXT);
+		expect(JSON.stringify(edit?.params)).not.toMatch(/surgery|knee|Friday/i);
+		// An anchor answer that arrives anyway still answers, as it always has.
+		const deliveryId = dataOf(sentCall)(REVEAL_BUTTON).slice(2);
+		await tap(user, secret, `a:went_well:${deliveryId}`);
+		expect(await cardOf(user, cardId)).toMatchObject({
+			anchorAnswer: "went_well",
+			status: "resolved",
+			userResponse: "lighter",
+		});
+	});
+
+	it("a told item about a breakup reveals its card text, never the item or its question", async () => {
+		const { secret, user } = await linked();
+		const { cardId, sessionId, workflowId } = await seedCard(user, {
+			anchorKind: "told_item",
+			anchorQuestion: "How has it been with Jade lately?",
+		});
+		const item = await tellItem(user, sessionId, {
+			quote: "Jade and I broke up last month",
+			text: "Jade broke up with them last month.",
+			type: "person",
+		});
+		await user.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", cardId, { anchorItemId: item })
+		);
+
+		const { edit } = await revealed(user, secret, workflowId);
+
+		expectCardTextReveal(edit);
+		expect(JSON.stringify(edit?.params)).not.toMatch(/Jade|broke/i);
+	});
+
+	it("an event about nothing sensitive still reveals its question and its answers", async () => {
+		const { secret, user } = await linked();
+		const { workflowId } = await eventCard(user, dayFromNow(-1));
+
+		const { edit } = await revealed(user, secret, workflowId);
+
+		expect(edit?.params.text).toBe(
+			`${fallbackFollowUpCard("standard")}\n\nHow did the interview go?`
+		);
+		expect(labels(edit)).toEqual(["It went well", "Mixed", "It was hard"]);
+	});
 });
 
 describe("careful check-ins keep their buttons", () => {
