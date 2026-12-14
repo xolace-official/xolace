@@ -31,6 +31,15 @@ tab; never run it, locally or in CI, without the owner asking. A memory PR is
 labelled once, when it is ready, and pastes the report's tables in its body: it should beat the baseline, and one that trades a measure away on purpose goes red,
 re-records with `MEMORY_EVAL_RECORD=1` and says why for the reviewer.
 
+Each run also writes the card writer's cases (`__evals__/cards.eval.ts`, #1114):
+five small people whose last session's follow-up the rewrite writes, each with a
+planted guess and a crisis night. They print as a `cards:` section (anchored on
+the kind expected, named, only asks) beside the readers' tables, quick runs too.
+A guess or crisis word in a question, a rewritten acute card or a changed
+`cardText` always fails; the three scores are gated only once `baseline.json`
+has a `cards` section (recorded with `MEMORY_EVAL_RECORD=1`), each allowed to
+drop one case in five or twice its recorded spread.
+
 The talk gate (`talk-gate.yml`) runs the same way: only when a PR is given the
 `run-talk-eval` label (once per labelling) or by hand from the Actions tab,
 never without the owner asking. A PR that changes a path it lists is labelled
