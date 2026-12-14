@@ -21,6 +21,7 @@ import {
 	extractionContext,
 	extractionContextFields,
 	keepToldWords,
+	keptToEmbed,
 	laneItemsValidator,
 	propose,
 	savedItemValidator,
@@ -227,6 +228,12 @@ export const saveNote = internalMutation({
 			(await beingErased(ctx, profileId, readAt))
 		) {
 			return [];
+		}
+		// Saved already (a retry of this read): what it kept stands, so the
+		// check-in still says "I'll remember that…" and Undo still finds it;
+		// only its embeds are tried again.
+		if (card.helpedNote.kept !== undefined) {
+			return await keptToEmbed(ctx, profileId, card.helpedNote.kept);
 		}
 		const kept = await keepToldWords(
 			ctx,

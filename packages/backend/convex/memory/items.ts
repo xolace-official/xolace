@@ -1151,7 +1151,16 @@ export async function keepToldWords(
 	for (const { day, item } of items.filter(
 		(i) => !onDoNotRecord(i.item, blocked)
 	)) {
-		const kept = await keepItem(ctx, profileId, sessionId, item, now, day);
+		const kept = await keepItem(
+			ctx,
+			profileId,
+			sessionId,
+			item,
+			now,
+			day,
+			false,
+			true
+		);
 		if (kept) {
 			toEmbed.push(kept.entry);
 			if (kept.fresh) {
@@ -1163,6 +1172,26 @@ export async function keepToldWords(
 		await queueProfileBuild(ctx, profileId);
 	}
 	return { fresh, toEmbed };
+}
+
+/**
+ * The lane entries of items a check-in's note already kept (#1109), those
+ * still theirs and newest: a retried save embeds them again rather than
+ * keeping its words a second time.
+ */
+export async function keptToEmbed(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	ids: Id<"memory_items">[]
+): Promise<LaneItem[]> {
+	const entries: LaneItem[] = [];
+	for (const id of ids) {
+		const item = await latestItem(ctx, profileId, id);
+		if (item) {
+			entries.push({ id: item._id, ...itemLaneEntry(item) });
+		}
+	}
+	return entries;
 }
 
 /** One latest item of this user, or null. */
@@ -1212,7 +1241,12 @@ async function keepItem(
 	/** The day the words were said (#1084), where they are. */
 	toldOn?: string,
 	/** Read by the memory backfill (#1086): seen when its session was. */
-	backfilled?: boolean
+	backfilled?: boolean,
+	/**
+	 * Words from a later check-in's note (#1109): the item rests on the
+	 * session, but a tool named there was not used in it.
+	 */
+	fromNote?: boolean
 ): Promise<{
 	entry: LaneItem;
 	/** A new item, not a new version of one already kept. */
@@ -1220,9 +1254,10 @@ async function keepItem(
 } | null> {
 	const { sameAs, updates, ...said } = item;
 	const seenAt = backfilled ? await saidAt(ctx, sessionId, now) : now;
-	// A tool was used in the session they said it helped in (#1079).
+	// A tool was used in the session they said it helped in (#1079); one
+	// named in a check-in's note says nothing of when it was used.
 	const usedAt =
-		said.type === "tool"
+		said.type === "tool" && !fromNote
 			? ((await ctx.db.get("sessions", sessionId))?.createdAt ?? now)
 			: undefined;
 	const sighted =
@@ -1321,7 +1356,8 @@ async function keepItem(
 		text: said.text,
 		tool: said.tool,
 		type: said.type,
-		usedAt,
+		// A note's new version of a tool keeps when the old one was last used.
+		usedAt: usedAt ?? (previous?.type === "tool" ? previous.usedAt : undefined),
 		version: previous ? previous.version + 1 : 1,
 		// An upcoming event's day, and when it leaves every reader (#1084).
 		...(said.event
