@@ -13,6 +13,7 @@ import {
 	anchoredTool,
 	type MemoryAccess,
 	memoryAccess,
+	memorySetting,
 	reachableItem,
 	toolsToOffer,
 } from "../memory/gate";
@@ -193,16 +194,23 @@ export const pick = mutation({
 /**
  * Undo a What helped? pick: the credit goes back to the guess it replaced,
  * while a reader may still hold that tool. The card keeps which pick was
- * undone (`helpedPickUndone`) for the admin memory view.
+ * undone (`helpedPickUndone`) for the admin memory view, only while
+ * memory is on: with it off, Undo still clears the pick and keeps nothing.
  */
 export const undoPick = mutation({
 	args: { cardId: v.id("follow_up_cards") },
 	handler: async (ctx, { cardId }) => {
 		const card = await ownCard(ctx, cardId);
 		if (card?.helpedPick) {
+			const { personalMemory } = await memorySetting(
+				ctx,
+				card.emotionalProfileId
+			);
 			await ctx.db.patch("follow_up_cards", card._id, {
 				helpedPick: undefined,
-				helpedPickUndone: { at: Date.now(), itemId: card.helpedPick.itemId },
+				...(personalMemory && {
+					helpedPickUndone: { at: Date.now(), itemId: card.helpedPick.itemId },
+				}),
 			});
 			await creditAgain(ctx, card._id);
 		}

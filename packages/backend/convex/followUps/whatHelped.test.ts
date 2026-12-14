@@ -828,4 +828,22 @@ describe("turning memory off", () => {
 		expect(after?.helpedPickUndone).toBeUndefined();
 		expect(after?.helpedNote).toBeUndefined();
 	});
+	it("keeps no undone pick when Undo comes after memory is off, before its purge runs", async () => {
+		const walk = await told(WALK);
+		const cardId = await cardFor(await finished("Work got loud."));
+		await answer(cardId, "lighter", "lighter");
+		await pick(cardId, walk);
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		// Undo lands after the off time, which the purge keeps stamps from.
+		vi.setSystemTime(Date.now() + 60_000);
+
+		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
+		await settle();
+
+		const after = await card(cardId);
+		expect(after?.helpedPick).toBeUndefined();
+		expect(after?.helpedPickUndone).toBeUndefined();
+	});
 });
