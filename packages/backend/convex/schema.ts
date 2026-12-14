@@ -4308,6 +4308,13 @@ export default defineSchema({
 
 		// Exercises swapped into during the session (append-only, bounded ≤2).
 		swappedExerciseIds: v.optional(v.array(v.id("exercises"))),
+		// The check-in a talk was opened from (#1108), and the lines about it
+		// that end talkMemory. Each turn checks it is still theirs to hear
+		// (`checkInForTalk`) and leaves those lines out once it isn't: its
+		// anchor forgotten or corrected, its session no longer recited.
+		talkCheckIn: v.optional(
+			v.object({ cardId: v.id("follow_up_cards"), text: v.string() })
+		),
 		// Which companion served the talk (#606), "companion-v{N}-{model}"; the
 		// last turn's, should the agent's model change mid-talk. Evals group its
 		// mirror by it beside mirrorModelVersion (byCompanion).

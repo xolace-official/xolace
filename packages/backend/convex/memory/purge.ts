@@ -72,6 +72,7 @@ export async function purgeMemoryOff(
 	for (const talk of liveTalks) {
 		if (talk.talkMemory !== undefined || talk.talkRecall !== undefined) {
 			await ctx.db.patch("sessions", talk._id, {
+				talkCheckIn: undefined,
 				talkMemory: undefined,
 				talkRecall: undefined,
 			});

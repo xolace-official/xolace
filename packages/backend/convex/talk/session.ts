@@ -99,14 +99,21 @@ export const start = internalMutation({
 		const fromCheckIn = checkIn
 			? await checkInForTalk(ctx, profile._id, checkIn)
 			: null;
+		// Kept with its card, so each turn can leave it out once it is no
+		// longer theirs to hear (`forTurn`).
+		const talkCheckIn =
+			checkIn && fromCheckIn
+				? { cardId: checkIn, text: renderCheckIn(fromCheckIn) }
+				: null;
 		const opening = await historyOpening(ctx, profile._id, now);
 		const setup = await talkSetup(ctx, profile._id, plus);
 		await ctx.db.patch("sessions", sessionId, {
 			talkKey,
 			...setup.session,
-			talkMemory: fromCheckIn
-				? [talkMemory, renderCheckIn(fromCheckIn)].join("\n\n")
+			talkMemory: talkCheckIn
+				? [talkMemory, talkCheckIn.text].join("\n\n")
 				: talkMemory,
+			...(talkCheckIn ? { talkCheckIn } : {}),
 			talkMemoryGeneration: generation,
 			...(recall ? { talkRecall: { lines: [], surfaced: [] } } : {}),
 			...(opening ? { talkSafety: opening } : {}),
@@ -291,6 +298,7 @@ export const markMirrorLater = mutation({
 
 // The talk's copy of what it knew of the person ends with the talk.
 const FORGET = {
+	talkCheckIn: undefined,
 	talkMemory: undefined,
 	talkMemoryGeneration: undefined,
 	talkRecall: undefined,
