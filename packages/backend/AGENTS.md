@@ -171,7 +171,8 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   Mixed, It was hard (lighter, still with it, heavier, in each). `resolveCard` takes
   either set whichever version showed (`answersTaken`). In the after version
   `cardTextOf` gives `EVENT_AFTER_CARD_TEXT`, a feeling question that never names the
-  event, for the nudge, the widget and Telegram. An after answer (`saysHowItWent`)
+  event, for the nudge, the widget and a careful card's Telegram reveal (any other
+  reveals the anchor's question, #1112). An after answer (`saysHowItWent`)
   schedules `memory/eventAsked.markAsked` with the version answered (decided in
   `resolveCard`; a call without it reads it from `resolvedAt`), which, in the after
   version, sets `askedAfter` (answer, card, occurrence date) on the item's newest version; the coming-up block then tells mirror, Talk and
@@ -181,7 +182,7 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 - It got moved (#1111): both event answer sets end with `moved`, a choice with no
   `response`, so it is no answer: old builds drop it (`answersOf`), `resolveCard`
   ignores it, the question writer is never told of it, and a client that shows
-  answers as buttons (Telegram) must filter it the same way. `heldAnchor` takes it
+  answers as buttons (Telegram's reveal, #1112) filters it the same way. `heldAnchor` takes it
   off a yearly event's. The anchor carries the event's `date` for the picker.
   `followUps/eventMove.moveEvent` (yesterday to a year ahead where they are) keeps a
   new version of the event on that day through `memory/items.moveEventOnScreen`:
@@ -264,6 +265,32 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   only the brand-new items kept, so `forgetTold` (Undo on "I'll remember that…")
   forgets those through `forgetItems` and nothing older. Words never move a credit.
   Memory off clears `helpedPick` and `helpedNote` (`clearFollowUpAnchors`).
+  It stays app-only: Telegram never asks it.
+- Telegram check-ins offer the anchor's answers (#1112): until "What was this
+  about?", a check-in asks the tier's general line with today's feeling buttons.
+  The reveal (`outreach/telegram/checkIn.ts`, `revealedAnchor`) of an anchored,
+  not careful (acute or escalation-derived) card quotes the anchor's question, in
+  the version at that moment and read through `heldAnchor`, with its answers as
+  buttons, minus any with no `response` (`moved`). A mirror or careful card reveals
+  `cardText` and keeps its buttons. A tap's callback data is `a:<answer>:<delivery
+  id>` (at most 64 bytes, no words); `parseCallbackData` still takes the old
+  `<letter>:<delivery id>`. `answer.ts` takes an anchor answer only for a card that
+  isn't careful and only when its reading (`answerReading`) is offered for the tier,
+  then resolves through `resolveCardCore`, which drops it when the card no longer
+  takes it (a forgotten anchor, memory off) and keeps the response. An event's
+  before answer tapped after its day still counts (`answersTaken`). An anchor
+  answer collapses the message to `✓ Checked in`, never the answer's words.
+- Telegram's next step (#1112): after a not-good answer on a card that isn't
+  careful, when `memoryNextStep` (the same as `nextStep.get`) has a step, the reply's
+  Open Xolace becomes Something that might help, linking
+  `<CONVEX_SITE_URL>/telegram/open/check-in/<card id>`
+  (`outreach/telegram/appLinks.nextStepLink`), which redirects to
+  `xolace://check-in?cardId=…&answered=1&from=telegram`. The link carries only the
+  card's id. The app reads the card through `followUps/waiting.getAnswered` (the
+  caller's own, resolved, with the answer they gave; a feeling answer on an
+  anchored card, or a forgotten anchor, reads as the mirror's) and opens on that
+  answer's step. A build from before #1112 takes the link for the widget's, finds
+  no waiting card and closes to Today. A good answer's reply is unchanged.
 - Corrections (`memory/corrections.ts`, #1082): a vent is read beside its classifier with
   one `memory_corrections` call, only when the user has correctable items, and for a free
   user only when the words sound like a correction (`CORRECTION_CUES`; tier read by

@@ -136,9 +136,18 @@ dismissed, expires or is superseded, or the link ends, the message is edited to
 `✓ Checked in: …` or "This check-in is closed" with no buttons. A 403 on a send revokes
 the link and falls back to push once; a 429 waits Telegram's `retry_after`.
 
-The URL buttons (Open Xolace, Support resources) open
+Once revealed, a check-in about something they told (a tool, an event, something on
+their mind) quotes that question and swaps its buttons for the question's own answers
+("A little", "Not this time"…); an answer like that collapses to `✓ Checked in`. Acute
+and escalation-derived check-ins keep the feeling buttons and the card's text. After a
+not-good answer, when the app has a next step built from their own tools, the reply's
+Open Xolace becomes Something that might help, which opens that check-in in the app on
+its next step.
+
+The URL buttons (Open Xolace, Support resources, Something that might help) open
 `<CONVEX_SITE_URL>/telegram/open/<target>`, which redirects to the app's `xolace://`
-scheme: Telegram's buttons can't open a custom scheme directly.
+scheme: Telegram's buttons can't open a custom scheme directly. Something that might
+help opens `/telegram/open/check-in/<card id>`, carrying only the card's id.
 
 ## Drift check
 
