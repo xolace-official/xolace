@@ -4,6 +4,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { router } from "expo-router";
 import { useState } from "react";
+import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useAppStore } from "@/store/store";
 
@@ -20,6 +21,9 @@ export function useDevTools() {
 	const seedFollowUpCard = useMutation(api.devTools.seedFollowUpCard);
 	const seedToolCheckIn = useMutation(api.devTools.seedToolCheckIn);
 	const seedEventCheckIn = useMutation(api.devTools.seedEventCheckIn);
+	const seedAnsweredToolCheckIn = useMutation(
+		api.devTools.seedAnsweredToolCheckIn
+	);
 	const resetIntake = useMutation(api.devTools.resetIntake);
 	const clearDeferredAnswers = useMutation(api.devTools.clearDeferredAnswers);
 	const clearAgeDeclarations = useMutation(api.devTools.clearAgeDeclarations);
@@ -81,6 +85,18 @@ export function useDevTools() {
 							variant: "danger",
 						})
 					)
+			),
+		// Opens the link Telegram's reply carries after a not-good answer
+		// (#1112), as a tap on it would: through the app's own scheme.
+		seedAnsweredCheckIn: () =>
+			once(() =>
+				seedAnsweredToolCheckIn()
+					.then((cardId) =>
+						Linking.openURL(
+							`xolace://check-in?cardId=${cardId}&answered=1&from=telegram`
+						)
+					)
+					.catch(failed("Seed failed"))
 			),
 		seedEventCheckIn: () =>
 			once(() =>
