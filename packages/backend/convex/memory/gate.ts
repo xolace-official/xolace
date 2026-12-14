@@ -1809,7 +1809,8 @@ const TOOLS_RECALLED = 2;
 async function rankTools(
 	ctx: ActionCtx,
 	profileId: Id<"emotional_profiles">,
-	hits: ItemHit[]
+	hits: ItemHit[],
+	take = TOOLS_RECALLED
 ): Promise<RecalledTool[]> {
 	if (!hits.length) {
 		return [];
@@ -1829,8 +1830,94 @@ async function rankTools(
 			};
 		})
 		.sort((a, b) => b.rank - a.rank)
-		.slice(0, TOOLS_RECALLED)
+		.slice(0, take)
 		.map((t) => t.recalled);
+}
+
+/**
+ * The tools a reader may see that fit `text`, best first, ranked as recall
+ * ranks them (fit × weight), up to the tool pool: what a check-in's next
+ * step offers from (#1108). Empty with memory off or when the search fails.
+ */
+export async function fittingTools(
+	ctx: ActionCtx,
+	access: MemoryAccess,
+	text: string
+): Promise<Id<"memory_items">[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	try {
+		const startedAt = Date.now();
+		const asked = await embedQuery(text);
+		// Recorded before the search: a search that fails still spent the embed.
+		const eventKey = `follow_up_fit:${crypto.randomUUID()}`;
+		await recordEmbedding(ctx, {
+			eventKey,
+			feature: "follow_up_fit",
+			profileId: access.profileId,
+			startedAt,
+			tokens: asked.tokens,
+		});
+		const lane = await searchTools(ctx, {
+			limit: TOOL_POOL,
+			namespace: access.profileId,
+			query: asked.vector,
+		});
+		// A vector query embeds nothing more; should the search ever embed, it
+		// is its own call.
+		if (lane.embedTokens > 0) {
+			await recordEmbedding(ctx, {
+				eventKey: `${eventKey}:search`,
+				feature: "follow_up_fit",
+				profileId: access.profileId,
+				startedAt,
+				tokens: lane.embedTokens,
+			});
+		}
+		const ranked = await rankTools(ctx, access.profileId, lane.hits, TOOL_POOL);
+		return ranked.map((t) => t.id);
+	} catch (error) {
+		console.error("memory tool fit failed", error);
+		return [];
+	}
+}
+
+/**
+ * The tools a check-in's next step may offer (#1108), best first: told ones
+ * only (they said it helped, or confirmed it), never Xolace's guess, each
+ * as its newest version a reader may hold. Those `ranked` fits first, in
+ * that order, then the rest by weight, which follow-up answers move.
+ */
+export async function toolsToOffer(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	ranked: Id<"memory_items">[]
+): Promise<Doc<"memory_items">[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const offered = new Map<Id<"memory_items">, Doc<"memory_items">>();
+	const add = (tool: Doc<"memory_items"> | null) => {
+		if (tool?.tool && isTold(tool) && !offered.has(tool._id)) {
+			offered.set(tool._id, tool);
+		}
+	};
+	for (const id of ranked) {
+		add(await anchoredTool(ctx, access, id));
+	}
+	const now = Date.now();
+	const rest: Doc<"memory_items">[] = [];
+	for (const tool of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
+		const held = await heldItem(ctx, access, tool, now);
+		if (held) {
+			rest.push(held);
+		}
+	}
+	for (const tool of rest.sort((a, b) => b.importance - a.importance)) {
+		add(tool);
+	}
+	return [...offered.values()];
 }
 
 /**

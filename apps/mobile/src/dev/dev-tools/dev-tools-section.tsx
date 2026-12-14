@@ -62,6 +62,24 @@ export function DevToolsSection() {
 					/>
 				))}
 				<TileRow
+					icon={I.followUp}
+					label="Seed follow-up · about a tool"
+					onPress={dev.seedToolCheckIn}
+					testID="dev-seed-follow-up-tool"
+				/>
+				<TileRow
+					icon={I.followUp}
+					label="Seed follow-up · about a passed event"
+					onPress={dev.seedEventCheckIn}
+					testID="dev-seed-follow-up-event"
+				/>
+				<TileRow
+					icon={I.followUp}
+					label="Open a check-in answered on Telegram"
+					onPress={dev.seedAnsweredCheckIn}
+					testID="dev-seed-follow-up-answered"
+				/>
+				<TileRow
 					icon={I.memory}
 					label="Seed memory items"
 					onPress={dev.seedMemory}

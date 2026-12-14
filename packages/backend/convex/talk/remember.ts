@@ -9,6 +9,7 @@ import {
 } from "../_generated/server";
 import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
+import { checkInForTalk } from "../followUps/nextStep";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
 import { matchedItemValidator } from "../memory/episodes";
@@ -108,6 +109,26 @@ export async function talkPreload(
 	};
 }
 
+/**
+ * A fresh talk copy, less the check-in it was opened from (#1108) once that
+ * is no longer theirs to hear: its anchor forgotten or corrected, its card
+ * gone, its session no longer recited. Rechecked each turn as at start.
+ */
+async function heldCopy(
+	ctx: QueryCtx,
+	session: Doc<"sessions">
+): Promise<string> {
+	const copy = session.talkMemory ?? "";
+	const checkIn = session.talkCheckIn;
+	if (
+		!checkIn ||
+		(await checkInForTalk(ctx, session.emotionalProfileId, checkIn.cardId))
+	) {
+		return copy;
+	}
+	return copy.replace(`\n\n${checkIn.text}`, "");
+}
+
 /** The recall query: the person's last lines, when the talk ends on one. */
 export function recallQuery(
 	lines: { role: string; text: string }[]
@@ -141,7 +162,7 @@ export const forTurn = internalQuery({
 		const fresh = talkCopyFresh(session, setting);
 		let memory = MEMORY_OFF_TEXT;
 		if (fresh) {
-			memory = session.talkMemory ?? "";
+			memory = await heldCopy(ctx, session);
 		} else if (setting.personalMemory) {
 			memory = MEMORY_FRESH_TEXT;
 		}

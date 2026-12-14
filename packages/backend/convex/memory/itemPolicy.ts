@@ -150,8 +150,9 @@ export function onDoNotRecord(
 }
 
 /**
- * Everything an item would keep in words: its sentence, quote and tool, and
- * an upcoming event's name, which an event check-in may say.
+ * Everything an item would keep in words: its sentence, quote and tool (its
+ * name included, which the check-in's tool sheet says), and an upcoming
+ * event's name, which an event check-in may say.
  */
 export const writingOf = (
 	item: Pick<ProposedItem, "quote" | "text" | "tool"> & {
@@ -162,7 +163,12 @@ export const writingOf = (
 	item.quote ?? "",
 	item.event?.name ?? "",
 	...(item.tool
-		? [item.tool.whenToUse, ...item.tool.steps, item.tool.howToTell ?? ""]
+		? [
+				item.tool.name ?? "",
+				item.tool.whenToUse,
+				...item.tool.steps,
+				item.tool.howToTell ?? "",
+			]
 		: []),
 ];
 

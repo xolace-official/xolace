@@ -29,6 +29,7 @@ import type { CheckInPick } from "../copy";
 import { leaveCheckIn } from "../leave-check-in";
 import { CheckInCards } from "./check-in-cards";
 import { CheckInHead } from "./check-in-head";
+import { OwnStep } from "./own-step";
 import { PANEL_MAX, usePanelRise } from "./panel-rise";
 import { PlacesStep } from "./places-step";
 import { ReflectiveStep } from "./reflective-step";
@@ -83,7 +84,9 @@ export function CheckInScreen({ offer }: Props) {
 		};
 	}, [navigation]);
 
-	const step = picked && picked !== "vent" ? picked : null;
+	// Held back while the server decides what memory adds to it (#1108).
+	const step =
+		picked && picked !== "vent" && !state.stepLoading ? picked : null;
 	const toTop = () => scroll.current?.scrollTo({ animated: !reduced, y: 0 });
 
 	const panelStyle = usePanelRise(step !== null, reduced, height);
@@ -94,12 +97,15 @@ export function CheckInScreen({ offer }: Props) {
 	let content: ReactNode = null;
 	if (card && step) {
 		const slot = offer?.(step, card);
-		content =
-			step === "lighter" || step === "processed" ? (
-				<ReflectiveStep answer={step} offer={slot} />
-			) : (
-				<PlacesStep answer={step} offer={slot} />
+		if (step === "lighter" || step === "processed") {
+			content = <ReflectiveStep answer={step} offer={slot} />;
+		} else if (state.nextStep) {
+			content = (
+				<OwnStep answer={step} nextStep={state.nextStep} offer={slot} />
 			);
+		} else {
+			content = <PlacesStep answer={step} offer={slot} />;
+		}
 	}
 	const pad = { paddingBottom: Math.max(PANEL_BOTTOM, insets.bottom) } as const;
 	const sheet = { shadowColor: shadow, ...SHEET_SHADOW } as const;

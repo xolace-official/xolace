@@ -10,6 +10,7 @@
  */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -109,6 +110,20 @@ describe("resolveCardCore", () => {
 			resolvedAt: 1,
 			status: "resolved",
 			userResponse: "lighter",
+		});
+	});
+
+	it("tells the app whether its answer was the one saved (#1108)", async () => {
+		const user = await asNewUser();
+		const cardId = await seedCard(user);
+		const answer = (response: "heavier" | "lighter") =>
+			user.t.mutation(api.followUps.resolveCard, { cardId, response });
+
+		expect(await answer("heavier")).toBe("accepted");
+		// Answered elsewhere first: Talk mustn't carry the card as this answer.
+		expect(await answer("lighter")).toBe("already_resolved");
+		expect(await readCard(user, cardId)).toMatchObject({
+			userResponse: "heavier",
 		});
 	});
 

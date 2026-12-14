@@ -46,10 +46,25 @@ function presenceOf(s: {
 	return s.isMuted ? "Mic off" : "Listening";
 }
 
-export function useTalk(reopen?: {
-	sessionId: Id<"sessions">;
-	thread: ThreadLine[];
-}) {
+/** A reopening carries on its own talk; else a check-in's, else a new one. */
+const startArgs = (
+	reopen: Id<"sessions"> | undefined,
+	checkIn: Id<"follow_up_cards"> | undefined
+) => {
+	if (reopen) {
+		return { reopen };
+	}
+	return checkIn ? { checkIn } : {};
+};
+
+export function useTalk(
+	reopen?: {
+		sessionId: Id<"sessions">;
+		thread: ThreadLine[];
+	},
+	/** The check-in this talk was opened from (#1108): it starts knowing it. */
+	checkIn?: Id<"follow_up_cards">
+) {
 	const startTalk = useAction(api.talk.live.start);
 	const attachConversation = useMutation(api.talk.session.attachConversation);
 	const endTalk = useMutation(api.talk.session.end);
@@ -250,7 +265,7 @@ export function useTalk(reopen?: {
 					voiceId,
 					speed,
 					firstMessage,
-				} = await startTalk(reopen ? { reopen: reopen.sessionId } : {});
+				} = await startTalk(startArgs(reopen?.sessionId, checkIn));
 				if (!mounted.current) {
 					endTalk({ sessionId }).catch(console.warn);
 					return;

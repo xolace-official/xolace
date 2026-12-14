@@ -333,11 +333,15 @@ describe("What was this about?", () => {
 	});
 
 	/** A told event of theirs, yesterday in UTC, and a card anchored on it. */
-	async function eventCard(user: SeededUser) {
+	async function eventCard(
+		user: SeededUser,
+		card: Partial<Doc<"follow_up_cards">> = {}
+	) {
 		const date = new Date(Date.now() - 24 * 3_600_000)
 			.toISOString()
 			.slice(0, 10);
 		const { cardId, sessionId, workflowId } = await seedCard(user, {
+			...card,
 			anchorDate: date,
 			anchorKind: "event",
 			anchorQuestion: "Monday's interview is close. How are you feeling?",
@@ -368,9 +372,11 @@ describe("What was this about?", () => {
 		return { itemId, workflowId };
 	}
 
-	it("quotes an event's feeling question once its day is over, never the event (#1107)", async () => {
+	// An anchored one quotes its anchor's question (#1112,
+	// anchoredCheckIn.test.ts); a careful one keeps the feeling question.
+	it("quotes a careful event check-in's feeling question once its day is over, never the event (#1107)", async () => {
 		const { secret, user } = await linked();
-		const { workflowId } = await eventCard(user);
+		const { workflowId } = await eventCard(user, { escalationDerived: true });
 		await nudge(user, workflowId);
 		const { messageId, reveal } = theCheckIn();
 		forgetCalls();

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { goHome, LANDING } from "@/lib/landing";
+import { LANDING } from "@/lib/landing";
 import { notificationTapPlan } from "@/lib/notification-tap";
 
 const calls = vi.hoisted(() => [] as string[]);
@@ -25,7 +25,11 @@ describe("the landing", () => {
 		expect(index).toContain("<ReturnTo href={LANDING} />");
 	});
 
-	it("goes home by popping to Today, then switching to it", () => {
+	it("goes home by popping to Today, then switching to it", async () => {
+		// Test files share a module graph: one that loaded the landing under
+		// its own router mock would keep it, so load it again under this one.
+		vi.resetModules();
+		const { goHome } = await import("@/lib/landing");
 		goHome();
 		expect(calls).toEqual(["dismissTo /today", "navigate /today"]);
 	});

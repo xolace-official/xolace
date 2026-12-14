@@ -48,13 +48,15 @@ export type ToolCredit = { answer: CreditedAnswer; step: number };
  * What a follow-up's answer credits a tool, or null for nothing. Anchored on
  * a tool (#1104), the anchor's answer decides: A little moves it half as
  * far, Didn't get to it not at all, and an older build's I worked through
- * it counts as lighter. Otherwise the response, as today: lighter, still
- * with it or heavier, and nothing for the rest.
+ * it counts as lighter. A tool they picked under What got you there?
+ * (#1109) is credited as lighter too: they said it got them there.
+ * Otherwise the response, as today: lighter, still with it or heavier, and
+ * nothing for the rest.
  */
 export function answerCredit(
 	card: Pick<
 		Doc<"follow_up_cards">,
-		"anchorAnswer" | "anchorKind" | "userResponse"
+		"anchorAnswer" | "anchorKind" | "helpedPick" | "userResponse"
 	>
 ): ToolCredit | null {
 	const anchored = creditsAnchoredTool(card.anchorKind);
@@ -65,7 +67,7 @@ export function answerCredit(
 		return { answer: "lighter", step: A_LITTLE_STEP };
 	}
 	const answer =
-		anchored && card.userResponse === "processed"
+		(anchored || card.helpedPick) && card.userResponse === "processed"
 			? "lighter"
 			: card.userResponse;
 	return isCreditedAnswer(answer) ? { answer, step: STEP[answer] } : null;

@@ -47,7 +47,9 @@ export function useReopenedThread(): Reopen | "loading" | undefined {
 }
 
 export function useTalkScreenData(reopen?: Reopen): TalkScreen {
-	const talk = useTalk(reopen);
+	// Talk it through on a check-in (#1108) names the card it came from.
+	const { checkIn } = useLocalSearchParams<{ checkIn?: string }>();
+	const talk = useTalk(reopen, checkIn as Id<"follow_up_cards"> | undefined);
 	const style = useTalkStyle(usePlusEntitlement().status !== "free");
 	const credits = talkCredits(useCredits());
 	const name = useCompanionName();

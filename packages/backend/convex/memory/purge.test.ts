@@ -6,9 +6,10 @@
  * real ingestion into an in-memory RAG fake that, like @convex-dev/rag, keeps
  * a replaced version's text until its key is deleted.
  */
+import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import {
 	classificationArgs,
 	seedMetadata,
@@ -302,6 +303,71 @@ describe("turning personal memory back on", () => {
 		);
 		expect(memory.access.personalMemory).toBe(true);
 		expect(memory.profile).toBeNull();
+	});
+
+	it("a late page of the off's purge leaves what was written once memory was back on", async () => {
+		const sessionId = await seedSession(user.root, user.profileId, {
+			state: "completed",
+		});
+		const card = (fields: Partial<Doc<"follow_up_cards">>) =>
+			user.root.run((ctx) =>
+				ctx.db.insert("follow_up_cards", {
+					cardText: "How's it sitting now?",
+					createdAt: Date.now(),
+					emotionalProfileId: user.profileId,
+					escalationDerived: false,
+					sessionId,
+					status: "resolved",
+					tier: "standard",
+					workflowId: "wf_purge" as WorkflowId,
+					...fields,
+				})
+			);
+		const read = (id: Id<"follow_up_cards">) =>
+			user.root.run((ctx) => ctx.db.get("follow_up_cards", id));
+		const older = await card({
+			anchorKind: "tool",
+			anchorQuestion: "Did your walk help?",
+			helpedNote: { at: Date.now(), kept: [] },
+		});
+		vi.advanceTimersByTime(1000);
+
+		// Off and back on before the purge's pages run; then, on the older
+		// card and a new one, What helped? words kept under the new memory.
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: true,
+		});
+		vi.advanceTimersByTime(1000);
+		const note = { at: Date.now(), kept: [] };
+		await user.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", older, { helpedNote: note })
+		);
+		const newer = await card({
+			anchorKind: "tool",
+			anchorQuestion: "Did the breathing help?",
+			helpedNote: note,
+		});
+		await settle();
+
+		const olderNow = await read(older);
+		expect(olderNow?.anchorKind).toBeUndefined();
+		expect(olderNow?.anchorQuestion).toBeUndefined();
+		expect(olderNow?.helpedNote).toEqual(note);
+		expect(await read(newer)).toMatchObject({
+			anchorKind: "tool",
+			anchorQuestion: "Did the breathing help?",
+			helpedNote: note,
+		});
+
+		// A page scheduled before the cutoff existed clears every card.
+		await user.root.mutation(internal.memory.purge.clearFollowUpAnchors, {
+			emotionalProfileId: user.profileId,
+		});
+		expect((await read(newer))?.anchorKind).toBeUndefined();
+		expect((await read(newer))?.helpedNote).toBeUndefined();
 	});
 
 	it("brings back nothing a live talk knew before memory went off", async () => {

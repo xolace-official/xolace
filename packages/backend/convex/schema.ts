@@ -1576,6 +1576,31 @@ export default defineSchema({
 		// First viewing, never re-stamped: a shown card expires
 		// WAITING_CARD_LIFETIME_MS after it. Absent on cards shown before B1.
 		firstShownAt: v.optional(v.number()),
+		// The user's told tools that fit what the check-in is about best
+		// first (#1108), ranked as recall ranks tools (fit × weight) when it
+		// is first shown (`followUps/nextStep.ts`). Absent until then, and
+		// with memory off; the check-in's next step falls back to weight.
+		fittingTools: v.optional(v.array(v.id("memory_items"))),
+		// Their own words after a good answer (#1109: What helped?, What got
+		// you there?), sent to memory extraction: when, and the new items
+		// kept from them, which the check-in's "I'll remember that…" line
+		// shows and its Undo forgets (`followUps/whatHelped.ts`). Absent
+		// until sent, and with memory off.
+		helpedNote: v.optional(
+			v.object({
+				at: v.number(),
+				kept: v.optional(v.array(v.id("memory_items"))),
+				// New versions of older items the note kept: a retried save
+				// embeds them again, and Undo never forgets them.
+				revised: v.optional(v.array(v.id("memory_items"))),
+			})
+		),
+		// The tool they picked under What helped? (#1109), its newest
+		// version then: the answer credits it (`memory/tools.creditAnswer`).
+		// Absent: no pick, or its Undo; and with memory off.
+		helpedPick: v.optional(
+			v.object({ at: v.number(), itemId: v.id("memory_items") })
+		),
 		// When its one nudge goes, in place of the workflow's fixed cadence
 		// (#1110): an anchored event's, 10:00 the morning after it where they
 		// are, past their quiet window (`followUps/nudge.ts`). Kept even when
@@ -1615,6 +1640,16 @@ export default defineSchema({
 			v.literal("acute"), // safeguard crisis — presence-first, wound-free push
 			v.literal("elevated"), // elevated / grief|shame intensity≥7 / gave_up
 			v.literal("standard") // classifier flag, intensity < 7
+		),
+		// The tool its next step offered that they said they'd do now
+		// (#1108): when, which tool, and when a later answer credited it
+		// (`memory/tools.creditAnswer`), so it is credited once.
+		toolStarted: v.optional(
+			v.object({
+				at: v.number(),
+				creditedAt: v.optional(v.number()),
+				itemId: v.id("memory_items"),
+			})
 		),
 
 		// User's response to the check-in card. null until resolved/dismissed.
@@ -2759,8 +2794,24 @@ export default defineSchema({
 		importance: v.number(),
 		// The tool credited: the version that was newest then.
 		itemId: v.id("memory_items"),
+		// The guess a What helped? pick's credit replaced (#1109): the tool
+		// it credited and the I'll do it it spent, so the pick's Undo gives
+		// back that credit, not a new guess. Absent on any other credit.
+		replaced: v.optional(
+			v.object({
+				itemId: v.id("memory_items"),
+				startedCardId: v.optional(v.id("follow_up_cards")),
+			})
+		),
 		// The session the follow-up asked about.
 		sessionId: v.id("sessions"),
+		// The earlier check-in whose I'll do it this credit spent (#1108),
+		// given back when the credit moves to a What helped? pick (#1109).
+		startedCardId: v.optional(v.id("follow_up_cards")),
+		// The tool's weight before this answer (#1109), so a What helped?
+		// pick can move the credit off a guessed tool. Absent on older rows,
+		// whose credit stands.
+		weightBefore: v.optional(v.number()),
 	})
 		.index("by_emotionalProfileId", ["emotionalProfileId"])
 		.index("by_cardId", ["cardId"])
@@ -4260,6 +4311,13 @@ export default defineSchema({
 
 		// Exercises swapped into during the session (append-only, bounded ≤2).
 		swappedExerciseIds: v.optional(v.array(v.id("exercises"))),
+		// The check-in a talk was opened from (#1108), and the lines about it
+		// that end talkMemory. Each turn checks it is still theirs to hear
+		// (`checkInForTalk`) and leaves those lines out once it isn't: its
+		// anchor forgotten or corrected, its session no longer recited.
+		talkCheckIn: v.optional(
+			v.object({ cardId: v.id("follow_up_cards"), text: v.string() })
+		),
 		// Which companion served the talk (#606), "companion-v{N}-{model}"; the
 		// last turn's, should the agent's model change mid-talk. Evals group its
 		// mirror by it beside mirrorModelVersion (byCompanion).

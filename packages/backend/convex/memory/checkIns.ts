@@ -114,6 +114,17 @@ const MEDICAL =
 	/\b(?:surg\w*|operations?|op|hospital\w*|clinic\w*|doctors?|gp|dentist\w*|dental|scans?|mri|x-?rays?|biops\w*|chemo\w*|radiother\w*|ivf|smear|blood tests?|test results|consultant|specialist|physio\w*|check-?ups?)\b/i;
 
 /**
+ * Whether any of these words touch a loss, a breakup, their health or their
+ * care: what no push names, and Telegram's reveal never quotes (#1112).
+ */
+export const touchesCare = (words: (string | undefined)[]): boolean =>
+	words.some(
+		(w) =>
+			w !== undefined &&
+			(isSensitiveDate(w) || isHealthSpecific(w) || MEDICAL.test(w))
+	);
+
+/**
  * The name an event check-in may say: never one about a loss, a breakup,
  * their health or their care, in its name or its sentence. None for an item
  * kept before names.
@@ -127,10 +138,7 @@ export function sayableName({
 	if (!(plus && name)) {
 		return;
 	}
-	const touches = [name, text].some(
-		(w) => isSensitiveDate(w) || isHealthSpecific(w) || MEDICAL.test(w)
-	);
-	return touches ? undefined : name;
+	return touchesCare([name, text]) ? undefined : name;
 }
 
 /** An event check-in's words on its day: the event by name, when it may. */

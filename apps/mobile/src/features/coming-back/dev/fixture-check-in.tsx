@@ -13,6 +13,8 @@ import {
 import type { Answer, CheckInTier } from "@/features/coming-back/copy";
 import { fixtureCard } from "@/features/coming-back/dev/fixtures";
 import { moveOf } from "@/features/coming-back/event-move-model";
+import type { NextStep } from "@/features/coming-back/use-next-step";
+import type { WhatHelped } from "@/features/coming-back/use-what-helped";
 
 const noop = () => undefined;
 const NOD = "12 days of showing up. It counts.";
@@ -25,6 +27,8 @@ export function FixtureCheckIn({
 	picked: initial = null,
 	anchor,
 	moving = false,
+	nextStep = null,
+	whatHelped = null,
 }: {
 	tier?: CheckInTier;
 	escalation?: boolean;
@@ -33,6 +37,10 @@ export function FixtureCheckIn({
 	anchor?: WaitingCard["anchor"];
 	/** It got moved's day picker open (#1111). */
 	moving?: boolean;
+	/** What memory adds to a not-good answer's next step (#1108). */
+	nextStep?: NextStep;
+	/** What memory adds to What helped? (#1109); its taps play out here. */
+	whatHelped?: WhatHelped;
 }) {
 	const card = {
 		...fixtureCard(tier, anchor),
@@ -46,6 +54,8 @@ export function FixtureCheckIn({
 	const [note, setNote] = useState("");
 	const [share, setShare] = useState(false);
 	const [open, setOpen] = useState(moving);
+	const [helped, setHelped] = useState(whatHelped);
+	const [elseOpen, setElseOpen] = useState(false);
 	const offer = moveOf(card, new Date(card.createdAt));
 	const careful = isCareful(card);
 	const insets = useSafeAreaInsets();
@@ -61,17 +71,30 @@ export function FixtureCheckIn({
 							close: noop,
 							closeMove: () => setOpen(false),
 							done: noop,
+							forgetHelped: () =>
+								setHelped((h) => h && { ...h, kept: undefined }),
 							go: noop,
 							leaving: noop,
+							letItOut: noop,
 							move: () => setOpen(false),
+							openElse: () => setElseOpen(true),
 							openMove: () => setOpen(true),
+							openTool: noop,
 							pick: (a) => {
 								setPicked((p) => p ?? a.response);
 								setChosen((c) => c ?? a);
 							},
+							pickHelped: (id) =>
+								setHelped((h) => {
+									const tool = h?.tools.find((t) => t.id === id);
+									return h && tool ? { ...h, picked: tool } : h;
+								}),
 							resources: noop,
 							setNote,
 							setShare,
+							talk: noop,
+							undoHelped: () =>
+								setHelped((h) => h && { ...h, picked: undefined }),
 							vent: noop,
 						},
 						state: {
@@ -79,8 +102,15 @@ export function FixtureCheckIn({
 							card,
 							careful,
 							chosen,
+							helped: {
+								busy: false,
+								elseOpen,
+								told: helped?.told ?? false,
+								view: helped,
+							},
 							loading: false,
 							move: offer ? { ...offer, open, saving: false } : null,
+							nextStep,
 							nod: NOD,
 							note,
 							picked,
@@ -88,6 +118,8 @@ export function FixtureCheckIn({
 							reduced: false,
 							saving: false,
 							share: careful ? false : share,
+							stepLoading: false,
+							talking: false,
 						},
 					}}
 				>

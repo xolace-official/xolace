@@ -4,3 +4,4 @@ steps:
   - run: follow-up-saved
   - run: follow-up-quiet-exits
   - run: follow-up-save-failure
+  - run: follow-up-tool

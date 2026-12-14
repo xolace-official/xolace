@@ -87,7 +87,7 @@ export type EventAsked = Infer<typeof eventAskedValidator>;
  * builds. It credits no tool on a mirror; on a tool anchor it counts as
  * lighter (`memory/toolOutcomes.ts`).
  */
-const answerResponseValidator = v.union(
+export const answerResponseValidator = v.union(
 	v.literal("lighter"),
 	v.literal("still_here"),
 	v.literal("heavier"),
@@ -264,6 +264,25 @@ const ANCHOR_RULES: Record<
 	},
 	tool: { answers: oneVersion(TOOL_ANSWERS), credits: "anchored_tool" },
 };
+
+/**
+ * The response an answer reads as, wherever it is offered (each key reads
+ * the same in every set), or undefined for a choice that is no answer (It
+ * got moved). For a client that carries only the answer's key, such as a
+ * Telegram button (#1112): `resolveCardCore` still drops a key the card no
+ * longer takes, and this reading then stands as the response.
+ */
+export function answerReading(
+	answer: AnchorAnswer
+): AnswerResponse | undefined {
+	for (const { answers } of Object.values(ANCHOR_RULES)) {
+		for (const offered of [...answers.before, ...answers.after]) {
+			if (offered.answer === answer) {
+				return offered.response;
+			}
+		}
+	}
+}
 
 /**
  * Whether an answer to this kind of anchor credits the tool it anchored on,

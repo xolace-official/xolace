@@ -317,6 +317,8 @@ export function promptRow(state: PromptState) {
 }
 
 export type CheckInParams = {
+	/** "1": the card was answered elsewhere; open on its next step (#1112). */
+	answered?: string;
 	cardId?: string;
 	cardText?: string;
 	createdAt?: string;

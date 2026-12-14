@@ -22,19 +22,33 @@ export function siteLink(prefix: string, target: string): string {
 	return `${siteUrl}${prefix}${target}`;
 }
 
+/**
+ * The answer to a link under `prefix`: a redirect to the app's path for its
+ * target, as `pathOf` maps it, else a 404.
+ */
+export function redirectFor(
+	request: Request,
+	prefix: string,
+	pathOf: (target: string) => string | null
+): Response {
+	const path = pathOf(new URL(request.url).pathname.slice(prefix.length));
+	if (path === null) {
+		return new Response("Not found", { status: 404 });
+	}
+	return new Response(null, {
+		headers: { Location: `${APP_SCHEME}${path}` },
+		status: 302,
+	});
+}
+
 /** The redirect for `${prefix}<target>`, to each target's path in the app. */
 export function appLinkRedirect(
 	prefix: string,
 	targets: Readonly<Record<string, string>>
 ): PublicHttpAction {
-	return httpAction(async (_ctx, request) => {
-		const target = new URL(request.url).pathname.slice(prefix.length);
-		if (!Object.hasOwn(targets, target)) {
-			return new Response("Not found", { status: 404 });
-		}
-		return new Response(null, {
-			headers: { Location: `${APP_SCHEME}${targets[target]}` },
-			status: 302,
-		});
-	});
+	return httpAction(async (_ctx, request) =>
+		redirectFor(request, prefix, (target) =>
+			Object.hasOwn(targets, target) ? (targets[target] ?? null) : null
+		)
+	);
 }
