@@ -1601,6 +1601,12 @@ export default defineSchema({
 		helpedPick: v.optional(
 			v.object({ at: v.number(), itemId: v.id("memory_items") })
 		),
+		// The last What helped? pick they undid (#1114): when, and the tool
+		// it named, so the admin memory view can say why a credit moved
+		// back. Read by nothing the user sees; cleared with memory off.
+		helpedPickUndone: v.optional(
+			v.object({ at: v.number(), itemId: v.id("memory_items") })
+		),
 		// When its one nudge goes, in place of the workflow's fixed cadence
 		// (#1110): an anchored event's, 10:00 the morning after it where they
 		// are, past their quiet window (`followUps/nudge.ts`). Kept even when

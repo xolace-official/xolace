@@ -192,7 +192,8 @@ export const pick = mutation({
 
 /**
  * Undo a What helped? pick: the credit goes back to the guess it replaced,
- * while a reader may still hold that tool.
+ * while a reader may still hold that tool. The card keeps which pick was
+ * undone (`helpedPickUndone`) for the admin memory view.
  */
 export const undoPick = mutation({
 	args: { cardId: v.id("follow_up_cards") },
@@ -201,6 +202,7 @@ export const undoPick = mutation({
 		if (card?.helpedPick) {
 			await ctx.db.patch("follow_up_cards", card._id, {
 				helpedPick: undefined,
+				helpedPickUndone: { at: Date.now(), itemId: card.helpedPick.itemId },
 			});
 			await creditAgain(ctx, card._id);
 		}
