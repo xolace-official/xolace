@@ -146,11 +146,14 @@ export function commit(): string {
 	}
 }
 
-/** A recording's finished runs, saved after each one so a later failure loses none. */
-export type SavedRuns<T> = {
+/**
+ * A recording's finished runs, saved after each one so a later failure loses
+ * none: each run's personas and its card writer cases (#1114).
+ */
+export type SavedRuns<T, C = unknown> = {
 	commit: string;
 	personas: number;
-	runs: { personas: T[]; run: string }[];
+	runs: { cards?: C[]; personas: T[]; run: string }[];
 };
 
 /**
@@ -158,10 +161,10 @@ export type SavedRuns<T> = {
  * measured at this commit, over the same personas, may be averaged with new
  * ones, and only up to the runs asked for.
  */
-export function resumable<T>(
-	saved: SavedRuns<T>,
+export function resumable<T, C>(
+	saved: SavedRuns<T, C>,
 	at: { commit: string; personas: number; runs: number }
-): SavedRuns<T>["runs"] {
+): SavedRuns<T, C>["runs"] {
 	if (saved.commit !== at.commit) {
 		throw new Error(
 			`MEMORY_EVAL_RESUME was saved at ${saved.commit}, not ${at.commit}: start over`

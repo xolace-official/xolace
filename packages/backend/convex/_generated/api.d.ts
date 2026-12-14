@@ -370,6 +370,7 @@ import type * as memory_signatures from "../memory/signatures.js";
 import type * as memory_toolOutcomes from "../memory/toolOutcomes.js";
 import type * as memory_tools from "../memory/tools.js";
 import type * as memory_topicPolicy from "../memory/topicPolicy.js";
+import type * as memoryEval_cards from "../memoryEval/cards.js";
 import type * as memoryEval_run from "../memoryEval/run.js";
 import type * as memoryEval_seed from "../memoryEval/seed.js";
 import type * as migrations from "../migrations.js";
@@ -878,6 +879,7 @@ declare const fullApi: ApiFromModules<{
   "memory/toolOutcomes": typeof memory_toolOutcomes;
   "memory/tools": typeof memory_tools;
   "memory/topicPolicy": typeof memory_topicPolicy;
+  "memoryEval/cards": typeof memoryEval_cards;
   "memoryEval/run": typeof memoryEval_run;
   "memoryEval/seed": typeof memoryEval_seed;
   migrations: typeof migrations;

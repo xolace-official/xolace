@@ -13,6 +13,7 @@
  */
 import type { Infer } from "convex/values";
 import type { readerResult } from "../run";
+import type { CardsReport } from "./cards.eval";
 import {
 	CATEGORIES,
 	type Category,
@@ -557,4 +558,6 @@ export type Baseline = {
 	runs?: number;
 	report: Report;
 	write: WriteReport;
+	/** The card writer's cases (#1114); absent in a baseline recorded before them. */
+	cards?: CardsReport;
 };
