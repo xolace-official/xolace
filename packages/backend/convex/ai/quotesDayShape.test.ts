@@ -194,6 +194,20 @@ const answerCard = (fields: Partial<Doc<"follow_up_cards">> = {}) =>
 		})
 	);
 
+/** Forget an item, as `forgetItems` marks it. */
+const forget = (id: Id<"memory_items">) =>
+	user.root.run(async (ctx) => {
+		const forgetId = await ctx.db.insert("memory_forgets", {
+			createdAt: CRON,
+			emotionalProfileId: user.profileId,
+			itemIds: [id],
+			purgeAt: CRON + 7 * DAY,
+			sessionIds: [],
+			text: "the audition",
+		});
+		await ctx.db.patch("memory_items", id, { forgetId });
+	});
+
 /** Make the day's quote, as the cron does, and return the prompt it sent. */
 async function quotePrompt(date = DATE) {
 	model.prompts = [];
@@ -207,21 +221,21 @@ async function quotePrompt(date = DATE) {
 }
 
 /** The prompt's entry line: where the quote comes in from. */
-async function entry(date = DATE) {
+async function entryLine(date = DATE) {
 	const { system } = await quotePrompt(date);
 	const line = system.split("\n").find((l) => l.startsWith("- Enter through"));
 	return line?.slice(2) ?? "";
 }
 
 const expectShape = async (shape: Shape) => {
-	const line = await entry();
+	const line = await entryLine();
 	expect(line).toContain(SHAPE[shape]);
 	expect(line).not.toContain("lens of");
 };
 
 describe("the daily quote's day-shape (#1105)", () => {
 	it("a told event today replaces the day's random lens", async () => {
-		expect(await entry()).toBe(RANDOM_LENS);
+		expect(await entryLine()).toBe(RANDOM_LENS);
 		await keepEvent(TODAY);
 		await expectShape("building_today");
 	});
@@ -231,7 +245,7 @@ describe("the daily quote's day-shape (#1105)", () => {
 		await keepEvent("2026-12-16");
 		await keepEvent("2026-12-12");
 		await answerCard({ resolvedAt: Date.UTC(2026, 11, 12, 15) });
-		expect(await entry()).toBe(RANDOM_LENS);
+		expect(await entryLine()).toBe(RANDOM_LENS);
 	});
 
 	// Each rung, with every lower rung present too, wins.
@@ -345,7 +359,7 @@ describe("whose today", () => {
 		await answerCard({ resolvedAt: Date.UTC(2026, 11, 13, 9) });
 		await expectShape("after_hard");
 		await setNotifications({ timezone: "Pacific/Auckland" });
-		expect(await entry()).toBe(RANDOM_LENS);
+		expect(await entryLine()).toBe(RANDOM_LENS);
 		// 23:00 UTC on the 13th is noon on Auckland's 14th: their yesterday.
 		await answerCard({ resolvedAt: Date.UTC(2026, 11, 13, 23) });
 		await expectShape("after_hard");
@@ -354,29 +368,14 @@ describe("whose today", () => {
 
 describe("the gate decides", () => {
 	it.each<[string, () => Promise<unknown>]>([
-		[
-			"forgotten",
-			async () => {
-				const id = await keepEvent(TODAY);
-				await user.root.run(async (ctx) => {
-					const forgetId = await ctx.db.insert("memory_forgets", {
-						createdAt: CRON,
-						emotionalProfileId: user.profileId,
-						itemIds: [id],
-						purgeAt: CRON + 7 * DAY,
-						sessionIds: [],
-						text: "the audition",
-					});
-					await ctx.db.patch("memory_items", id, { forgetId });
-				});
-			},
-		],
+		["forgotten", async () => forget(await keepEvent(TODAY))],
 		["declined", () => keepEvent(TODAY, { status: "declined" })],
 		[
 			"inferred, not told",
 			() => keepEvent(TODAY, { origin: "inferred", quote: undefined }),
 		],
 		["an older version", () => keepEvent(TODAY, { latest: false })],
+		["expired", () => keepEvent(TODAY, { expiresAt: CRON - HOUR })],
 		[
 			"from a crisis session",
 			async () => {
@@ -405,7 +404,7 @@ describe("the gate decides", () => {
 		["a moment they declined", () => keepMoment({ status: "declined" })],
 	])("an item %s shapes nothing", async (_name, seed) => {
 		await seed();
-		expect(await entry()).toBe(RANDOM_LENS);
+		expect(await entryLine()).toBe(RANDOM_LENS);
 	});
 
 	it("with personal memory off, the prompt is exactly what it was", async () => {
@@ -512,25 +511,25 @@ describe("the day after", () => {
 			},
 		],
 		[
+			"about a session they didn't keep",
+			async () => {
+				const unkept = await seedSession(user.root, user.profileId, {
+					kept: false,
+					state: "completed",
+				});
+				await answerCard({ sessionId: unkept });
+			},
+		],
+		[
 			"anchored on something they forgot",
 			async () => {
 				const id = await keepEvent("2026-12-10");
-				await user.root.run(async (ctx) => {
-					const forgetId = await ctx.db.insert("memory_forgets", {
-						createdAt: CRON,
-						emotionalProfileId: user.profileId,
-						itemIds: [id],
-						purgeAt: CRON + 7 * DAY,
-						sessionIds: [],
-						text: "the audition",
-					});
-					await ctx.db.patch("memory_items", id, { forgetId });
-				});
+				await forget(id);
 				await answerCard({ anchorItemId: id, anchorKind: "event" });
 			},
 		],
 	])("an answer %s shapes nothing", async (_name, seed) => {
 		await seed();
-		expect(await entry()).toBe(RANDOM_LENS);
+		expect(await entryLine()).toBe(RANDOM_LENS);
 	});
 });

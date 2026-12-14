@@ -9,6 +9,9 @@ import {
 import { SLOT_HOURS } from "./schedule";
 import type { DailyQuoteSetting } from "./validators";
 
+/** Noon of a UTC date: the middle of the quote's showing. */
+const NOON_MS = 12 * HOUR_MS;
+
 /**
  * The day a daily quote belongs to: its UTC date, `YYYY-MM-DD`. Every reader
  * of today's quotes (the app's `getToday`, the widget snapshot) keys on this,
@@ -36,6 +39,7 @@ export function quoteCalendarDay(
 	const starts = utcOf(date);
 	// A pause turns it off (`enabled: false`), so on means it goes.
 	if (push?.enabled) {
+		// Their day either side of the UTC date, or that date itself.
 		const handed = [-1, 0, 1]
 			.map((days) => plusDays(date, days))
 			.find((day) => {
@@ -46,5 +50,5 @@ export function quoteCalendarDay(
 			return handed;
 		}
 	}
-	return calendarDay(starts + 12 * HOUR_MS, timezone);
+	return calendarDay(starts + NOON_MS, timezone);
 }

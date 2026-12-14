@@ -908,7 +908,7 @@ const latestOfType = (
  * their care (`touchesCare`): such a day gets gentleness, never courage or
  * "went well".
  */
-export const dayShapeValidator = v.union(
+const dayShapeValidator = v.union(
 	// A told event that day.
 	v.literal("building_today"),
 	v.literal("tender_today"),
@@ -931,6 +931,9 @@ export type DayShape = Infer<typeof dayShapeValidator>;
 /** How many of their newest resolved follow-ups are looked through. */
 const ANSWERS_READ = 20;
 
+/** How many days either side of the quote's day an event shapes it. */
+const DAYS_AROUND = 1;
+
 /** A told event near the quote's day, as a day-shape reads it. */
 type EventNearDay = {
 	answer?: EventAsked["answer"];
@@ -951,7 +954,7 @@ type EventNearDay = {
  * Events and moments only while a reader may hold them (`heldItem`). Within
  * a rung, an event that touches their care wins. Null with memory off.
  */
-export async function quoteDayShape(
+async function quoteDayShape(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	date: string,
@@ -1016,7 +1019,9 @@ async function eventsNearDay(
 		EVENTS_READ
 	)) {
 		const occurrence = item.event && nearestOccurrence(item.event, day);
-		if (!(occurrence && Math.abs(occurrence.days) <= 1 && isTold(item))) {
+		if (
+			!(occurrence && Math.abs(occurrence.days) <= DAYS_AROUND && isTold(item))
+		) {
 			continue;
 		}
 		const held = await heldItem(ctx, access, item, now);
@@ -1059,11 +1064,13 @@ async function momentOnDay(
 }
 
 /**
- * The shape the newest follow-up they answered the day before `day`, on
- * their calendar, gives it: lighter or heavier, else none. Never a careful
- * card (acute or escalation-derived), never one about a crisis session or
- * from before memory was last turned back on (`recitable`), nor one anchored
- * on something they forgot.
+ * The day-shape of their newest follow-up answered the day before `day` on
+ * their calendar that reads lighter or heavier, else none. Never an acute or
+ * escalation-derived follow-up, never one about a crisis session, a session
+ * they didn't keep or one from before memory was last turned back on
+ * (`recitable`), nor one anchored on something they forgot (`keptItem`: an
+ * anchor that has since expired or been declined still asked what it asked,
+ * and the answer is their own).
  */
 async function answerTheDayBefore(
 	ctx: QueryCtx,
@@ -1090,7 +1097,7 @@ async function answerTheDayBefore(
 		)
 		.sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0));
 	for (const card of answered) {
-		const shape = ANSWER_SHAPES[card.userResponse ?? "dismissed"];
+		const shape = card.userResponse && ANSWER_SHAPES[card.userResponse];
 		if (!shape) {
 			continue;
 		}
@@ -1100,6 +1107,7 @@ async function answerTheDayBefore(
 			: null;
 		if (
 			session &&
+			session.kept !== false &&
 			recitable(access, session) &&
 			(!anchor || (await keptItem(ctx, access, anchor)))
 		) {
