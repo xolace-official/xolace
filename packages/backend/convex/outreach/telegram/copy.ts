@@ -108,6 +108,12 @@ export const CHECKED_IN = {
 	still_here: "✓ Checked in: still sitting with it",
 } as const;
 
+/**
+ * A check-in answered with one of its anchor's answers (#1112). The chat
+ * keeps this line, so it never says what the answer was about.
+ */
+export const CHECKED_IN_ANCHORED = "✓ Checked in";
+
 /** Any other check-in that is no longer live. */
 export const CHECK_IN_CLOSED = "This check-in is closed. Nothing to do here.";
 
