@@ -272,7 +272,10 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   not careful (acute or escalation-derived) card quotes the anchor's question, in
   the version at that moment and read through `heldAnchor`, with its answers as
   buttons, minus any with no `response` (`moved`). A mirror or careful card reveals
-  `cardText` and keeps its buttons. A tap's callback data is `a:<answer>:<delivery
+  `cardText` and keeps its buttons, and so does an anchor that `touchesCare` (a
+  loss, a breakup, their health or their care, in the gated item's text, quote or
+  name, or the question; ADR 0005's amendment): the chat keeps what the reveal
+  quotes. An anchor answer that reaches such a card still resolves. A tap's callback data is `a:<answer>:<delivery
   id>` (at most 64 bytes, no words); `parseCallbackData` still takes the old
   `<letter>:<delivery id>`. `answer.ts` takes an anchor answer only for a card that
   isn't careful and only when its reading (`answerReading`) is offered for the tier,

@@ -25,3 +25,7 @@ Decided in [Widget v1: Xolace speaks first on the home and lock screen](https://
 - Other "the lock screen isn't private" comments (follow-up nudges, compounding beats) still hold: they guard the two exceptions.
 - Any new public surface (Live Activity, SMS preview, watch complication) inherits this rule rather than deciding afresh.
 - A shared or borrowed phone can show a user's own words. We accept that for everything outside the two exceptions.
+
+## Amendment: an anchored check-in's question (#1112)
+
+The Telegram reveal exception now also covers an anchored check-in's question: once the user taps to reveal, a check-in anchored on a tool, an event or something they told quotes the anchor's question, with its answers as buttons. Not when the anchor touches a loss, a breakup, their health or their care, in its item's words, the event's name or the question itself (the bar named event pushes already use, `touchesCare` in `memory/checkIns.ts`, without their Plus gate: the reveal is the user's own tap). Those keep the card text and the feeling answers, as acute and escalation-derived check-ins always do.

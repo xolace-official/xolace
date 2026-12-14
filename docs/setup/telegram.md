@@ -139,7 +139,9 @@ the link and falls back to push once; a 429 waits Telegram's `retry_after`.
 Once revealed, a check-in about something they told (a tool, an event, something on
 their mind) quotes that question and swaps its buttons for the question's own answers
 ("A little", "Not this time"…); an answer like that collapses to `✓ Checked in`. Acute
-and escalation-derived check-ins keep the feeling buttons and the card's text. After a
+and escalation-derived check-ins keep the feeling buttons and the card's text, and so
+does a check-in whose subject touches a loss, a breakup, their health or their care
+(ADR 0005's amendment). After a
 not-good answer, when the app has a next step built from their own tools, the reply's
 Open Xolace becomes Something that might help, which opens that check-in in the app on
 its next step.
