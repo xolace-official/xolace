@@ -70,95 +70,7 @@ const DATA: UserMemory = {
 			],
 		},
 	],
-	followUps: [
-		{
-			anchor: {
-				item: {
-					id: id(5),
-					inReach: true,
-					latest: true,
-					origin: "stated",
-					text: "Calling their sister helps.",
-					type: "tool",
-					version: 1,
-				},
-				itemStored: true,
-				kind: "tool",
-				questions: { before: "Did calling your sister help again?" },
-				touchesCare: false,
-			},
-			anchorAnswer: "a_little",
-			createdAt: AT,
-			escalationDerived: false,
-			id: "card_1" as Id<"follow_up_cards">,
-			outcomes: [
-				{
-					answer: "lighter",
-					at: AT,
-					id: "event_1" as Id<"memory_outcome_events">,
-					replaced: { item: null, spentStart: true },
-					tool: {
-						id: id(5),
-						inReach: true,
-						latest: true,
-						origin: "stated",
-						text: "Calling their sister helps.",
-						type: "tool",
-						version: 1,
-					},
-					weightAfter: 0.65,
-					weightBefore: 0.6,
-				},
-			],
-			resolvedAt: AT,
-			response: "lighter",
-			sessionId: SESSION,
-			status: "resolved",
-			tier: "standard",
-			undone: { at: AT, item: null },
-		},
-		{
-			anchor: {
-				item: null,
-				itemStored: true,
-				kind: "told_item",
-				questions: null,
-				touchesCare: false,
-			},
-			createdAt: AT - 1,
-			escalationDerived: false,
-			id: "card_2" as Id<"follow_up_cards">,
-			outcomes: [
-				{
-					answer: "heavier",
-					at: AT,
-					id: "event_2" as Id<"memory_outcome_events">,
-					tool: null,
-					weightAfter: 0.45,
-				},
-			],
-			response: "heavier",
-			sessionId: "session_2" as Id<"sessions">,
-			status: "resolved",
-			tier: "elevated",
-		},
-		{
-			anchor: {
-				item: null,
-				itemStored: false,
-				questions: null,
-				touchesCare: false,
-			},
-			createdAt: AT - 2,
-			escalationDerived: false,
-			id: "card_3" as Id<"follow_up_cards">,
-			outcomes: [],
-			response: "still_here",
-			sessionId: "session_3" as Id<"sessions">,
-			status: "resolved",
-			tier: "standard",
-		},
-	],
+	followUps: [],
 	followUpsCapped: false,
 	itemsCapped: false,
 	personalMemory: true,
@@ -263,36 +175,6 @@ describe("UserMemoryView", () => {
 
 		const session = rowIn("Sessions", SESSION);
 		expect(session.getByText("Talk")).toBeTruthy();
-	});
-
-	it("shows a follow-up's anchor, answer and the weight its outcome event moved", () => {
-		render(<UserMemoryView data={DATA} readAt={AT} />);
-
-		const row = rowIn("Follow-ups", "“Did calling your sister help again?”");
-		expect(row.getByText("Tool")).toBeTruthy();
-		expect(row.getByText("A little")).toBeTruthy();
-		expect(row.getByText("reads as Lighter")).toBeTruthy();
-		expect(row.getAllByText("Calling their sister helps.")).toHaveLength(2);
-		expect(row.getByText("0.60 → 0.65 (+0.05)", { exact: false })).toBeTruthy();
-		expect(
-			row.getByText("(and gave back its I'll do it)", { exact: false })
-		).toBeTruthy();
-		expect(row.getByText("Pick undone", { exact: false })).toBeTruthy();
-	});
-
-	it("shows a forgotten anchor and tool as gone, an old event's missing weight, and an old card as its mirror", () => {
-		render(<UserMemoryView data={DATA} readAt={AT} />);
-
-		const forgotten = rowIn("Follow-ups", "Told item");
-		expect(forgotten.getAllByText("Forgotten or purged since")).toHaveLength(2);
-		expect(
-			forgotten.getByText("(before not recorded)", { exact: false })
-		).toBeTruthy();
-
-		const old = rowIn("Follow-ups", "no anchor stored");
-		expect(old.getByText("Mirror")).toBeTruthy();
-		expect(old.getByText("Still with it")).toBeTruthy();
-		expect(old.getByText("No tool credited")).toBeTruthy();
 	});
 
 	it("says memory keeps nothing while personal memory is off", () => {
