@@ -361,17 +361,42 @@ export const editValidator = v.object({
 });
 export type Edit = Infer<typeof editValidator>;
 
-/** The edits still due: none whose check-in has collapsed since. */
+/**
+ * The edits still due: none whose check-in has collapsed since. A reveal is
+ * written again from what memory holds now, never sent as it was planned: a
+ * retry after a 429 must not quote an anchor forgotten, or memory turned
+ * off, in the meantime. Its card no longer open, it is dropped.
+ */
 export const dueEdits = internalQuery({
 	args: { edits: v.array(editValidator) },
 	handler: async (ctx, { edits }) => {
 		const due: Edit[] = [];
 		for (const edit of edits) {
-			const delivery = edit.whileOpen
-				? await ctx.db.get("outreach_deliveries", edit.whileOpen)
-				: null;
-			if (!edit.whileOpen || delivery?.checkInOpen) {
+			if (!edit.whileOpen) {
 				due.push(edit);
+				continue;
+			}
+			const delivery = await ctx.db.get("outreach_deliveries", edit.whileOpen);
+			if (!delivery?.checkInOpen) {
+				continue;
+			}
+			if (delivery.revealedAt === undefined) {
+				due.push(edit);
+				continue;
+			}
+			const outreach = await ctx.db.get("outreach", delivery.outreachId);
+			const card = await cardOfOutreach(ctx, outreach);
+			if (outreach && card && isCardOpen(card)) {
+				due.push(
+					await revealEdit(ctx, {
+						card,
+						chatId: edit.chatId,
+						deliveryId: delivery._id,
+						messageId: edit.messageId,
+						now: delivery.revealedAt,
+						outreach,
+					})
+				);
 			}
 		}
 		return due;
@@ -680,28 +705,55 @@ export async function reveal(
 	await ctx.db.patch("outreach_deliveries", delivery._id, {
 		revealedAt: now,
 	});
+	return {
+		edits: [
+			await revealEdit(ctx, {
+				card,
+				chatId: args.chatId,
+				deliveryId: delivery._id,
+				messageId: delivery.providerMessageId,
+				now,
+				outreach,
+			}),
+		],
+	};
+}
+
+/**
+ * The edit that reveals a check-in at `now`, from what memory holds when it
+ * is written: an anchored one's question and answers (#1112), else the card
+ * text. `reveal` writes it, and `dueEdits` again before every send.
+ */
+async function revealEdit(
+	ctx: QueryCtx,
+	args: {
+		card: Doc<"follow_up_cards">;
+		chatId: string;
+		deliveryId: Id<"outreach_deliveries">;
+		messageId: string;
+		now: number;
+		outreach: Doc<"outreach">;
+	}
+): Promise<Edit> {
+	const { card, now, outreach } = args;
 	const tier = tierOf(outreach, card);
 	// Anchored (#1112): its question and answers, in the version asked now.
 	const anchor = await revealedAnchor(ctx, card, tier, now);
 	const message = checkInMessage({
 		// An event's after version once its day is over (#1107).
 		cardText: await heldCardText(ctx, card, now),
-		deliveryId: delivery._id,
+		deliveryId: args.deliveryId,
 		escalationDerived: card.escalationDerived,
 		firstLine: firstLineOf(outreach),
 		tier,
 		...(anchor && { anchor }),
 	});
 	return {
-		edits: [
-			{
-				chatId: args.chatId,
-				keyboard: message.keyboard,
-				messageId: delivery.providerMessageId,
-				text: message.text,
-				whileOpen: delivery._id,
-				...(message.entities && { entities: message.entities }),
-			},
-		],
+		chatId: args.chatId,
+		keyboard: message.keyboard,
+		messageId: args.messageId,
+		text: message.text,
+		whileOpen: args.deliveryId,
+		...(message.entities && { entities: message.entities }),
 	};
 }

@@ -42,9 +42,11 @@ import {
 	backend,
 	configure,
 	events,
+	failNext,
 	forgetCalls,
 	linkChat,
 	post,
+	processFor,
 	processSoon,
 	SITE_URL,
 	STRANGER_CHAT,
@@ -482,6 +484,59 @@ describe("an anchored check-in on Telegram", () => {
 				userResponse: "still_here",
 			});
 			expect(card?.anchorAnswer).toBeUndefined();
+		}
+	);
+
+	it.each([
+		[
+			"the anchor is forgotten",
+			async (user: SeededUser, walk: Id<"memory_items">) => {
+				await user.t.mutation(api.memory.remember.forget, { itemId: walk });
+			},
+		],
+		[
+			"memory is turned off",
+			async (user: SeededUser) => {
+				await user.t.mutation(api.preferences.update, {
+					personalMemoryEnabled: false,
+				});
+			},
+		],
+	])(
+		"a reveal held back by a 429 never quotes the anchor once %s",
+		async (_case, go) => {
+			const { secret, user } = await linked();
+			const { walk, workflowId } = await toolCard(user);
+			await nudge(user, workflowId);
+			const [sentCall] = sent("sendMessage");
+			failNext("editMessageText", {
+				description: "Too Many Requests: retry after 60",
+				error_code: 429,
+				parameters: { retry_after: 60 },
+			});
+			await tap(user, secret, dataOf(sentCall)(REVEAL_BUTTON));
+			// The first try quoted the question, and Telegram refused it.
+			expect(sent("editMessageText").map((c) => c.params.text)).toEqual([
+				`${fallbackFollowUpCard("standard")}\n\n${TOOL_QUESTION}`,
+			]);
+			forgetCalls();
+
+			await go(user, walk);
+			await processFor(user.root, 60 * 1000);
+
+			const [retried, ...rest] = sent("editMessageText");
+			expect(rest).toEqual([]);
+			expect(retried?.params.text).toBe(
+				`${fallbackFollowUpCard("standard")}\n\n${CARD_TEXT}`
+			);
+			expect(labels(retried)).toEqual([
+				ANSWER_BUTTONS.lighter,
+				ANSWER_BUTTONS.still_here,
+				ANSWER_BUTTONS.heavier,
+			]);
+			expect(JSON.stringify(retried?.params)).not.toMatch(
+				/walk|round the block/i
+			);
 		}
 	);
 });
