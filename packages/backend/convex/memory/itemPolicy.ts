@@ -366,6 +366,26 @@ const SENSITIVE_DATE =
 /** Whether a sentence ties a time to a loss, a breakup or an anniversary. */
 export const isSensitiveDate = (text: string) => SENSITIVE_DATE.test(text);
 
+// --- Care no surface names ---
+
+/**
+ * Care a lock screen never names, past the health rule extraction keeps
+ * items by: a procedure, a scan, a test, a clinic.
+ */
+const MEDICAL =
+	/\b(?:surg\w*|operations?|op|hospital\w*|clinic\w*|doctors?|gp|dentist\w*|dental|scans?|mri|x-?rays?|biops\w*|chemo\w*|radiother\w*|ivf|smear|blood tests?|test results|consultant|specialist|physio\w*|check-?ups?)\b/i;
+
+/**
+ * Whether any of these words touch a loss, a breakup, their health or their
+ * care: what no push names, and Telegram's reveal never quotes (#1112).
+ */
+export const touchesCare = (words: (string | undefined)[]): boolean =>
+	words.some(
+		(w) =>
+			w !== undefined &&
+			(isSensitiveDate(w) || isHealthSpecific(w) || MEDICAL.test(w))
+	);
+
 // --- The do-not-record list ---
 
 /** Lower-cased word tokens, in order. */
