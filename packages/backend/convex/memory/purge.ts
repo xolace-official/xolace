@@ -84,11 +84,16 @@ export async function purgeMemoryOff(
 		internal.episodicMemory.purgeAllRepliesForProfile,
 		// Memory items and their lane (#1078); the do-not-record list stays.
 		internal.memory.items.dropItemsForMemoryOff,
-		internal.memory.purge.clearFollowUpAnchors,
 	] as const;
 	for (const step of steps) {
 		await ctx.scheduler.runAfter(0, step, { emotionalProfileId });
 	}
+	// Only what was written before the off: a late page must not clear what
+	// they wrote once memory was back on.
+	await ctx.scheduler.runAfter(0, internal.memory.purge.clearFollowUpAnchors, {
+		before: Date.now(),
+		emotionalProfileId,
+	});
 	await ctx.scheduler.runAfter(0, internal.memory.purge.rebuildEpisodes, {
 		emotionalProfileId,
 	});
@@ -185,28 +190,41 @@ export const stripUnderstandingWords = internalMutation({
  * next step ranked and the one they started (#1108), and their What helped?
  * pick and what their words kept (#1109). `cardText` stays,
  * a feeling question old builds, the nudge and the widget read.
+ *
+ * `before` is when memory was turned off: a page that runs after memory is
+ * back on leaves a card made after it alone, and on an older card the I'll
+ * do it, pick and words stamped after it (the same millisecond counts as
+ * before). A page scheduled before it existed has none and clears every
+ * card, as it always did.
  */
 export const clearFollowUpAnchors = internalMutation({
 	args: {
+		before: v.optional(v.number()),
 		cursor: v.optional(v.union(v.string(), v.null())),
 		emotionalProfileId: v.id("emotional_profiles"),
 	},
-	handler: async (ctx, { cursor, emotionalProfileId }) => {
+	handler: async (ctx, { before, cursor, emotionalProfileId }) => {
 		const page = await ctx.db
 			.query("follow_up_cards")
-			.withIndex("by_profile_created", (q) =>
-				q.eq("emotionalProfileId", emotionalProfileId)
-			)
+			.withIndex("by_profile_created", (q) => {
+				const mine = q.eq("emotionalProfileId", emotionalProfileId);
+				return before === undefined ? mine : mine.lte("createdAt", before);
+			})
 			.paginate({ cursor: cursor ?? null, numItems: PAGE });
+		const kept = (stamp: { at: number } | undefined) =>
+			before !== undefined && stamp !== undefined && stamp.at > before;
 		for (const card of page.page) {
+			const helpedNote = kept(card.helpedNote) ? card.helpedNote : undefined;
+			const helpedPick = kept(card.helpedPick) ? card.helpedPick : undefined;
+			const toolStarted = kept(card.toolStarted) ? card.toolStarted : undefined;
 			if (
 				card.anchorKind !== undefined ||
 				card.anchorItemId !== undefined ||
 				card.nudgeAt !== undefined ||
 				card.fittingTools !== undefined ||
-				card.toolStarted !== undefined ||
-				card.helpedPick !== undefined ||
-				card.helpedNote !== undefined
+				card.toolStarted !== toolStarted ||
+				card.helpedPick !== helpedPick ||
+				card.helpedNote !== helpedNote
 			) {
 				await ctx.db.patch("follow_up_cards", card._id, {
 					anchorDate: undefined,
@@ -215,10 +233,10 @@ export const clearFollowUpAnchors = internalMutation({
 					anchorQuestion: undefined,
 					anchorQuestionAfter: undefined,
 					fittingTools: undefined,
-					helpedNote: undefined,
-					helpedPick: undefined,
+					helpedNote,
+					helpedPick,
 					nudgeAt: undefined,
-					toolStarted: undefined,
+					toolStarted,
 				});
 			}
 		}
@@ -226,7 +244,11 @@ export const clearFollowUpAnchors = internalMutation({
 			await ctx.scheduler.runAfter(
 				0,
 				internal.memory.purge.clearFollowUpAnchors,
-				{ cursor: page.continueCursor, emotionalProfileId }
+				{
+					cursor: page.continueCursor,
+					emotionalProfileId,
+					...(before === undefined ? {} : { before }),
+				}
 			);
 		}
 		return null;
