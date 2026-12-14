@@ -59,9 +59,10 @@ export function UserMemoryScreen() {
 				</PageHeaderHeading>
 				<PageHeaderDescription>
 					What Xolace remembers about one user, to debug a recall report: their
-					memory items, the memory profile and the sessions behind them.
-					Read-only; every look is recorded with your name. Forgotten items and
-					crisis sessions never show.
+					memory items, the memory profile, their follow-ups and the outcome
+					events they recorded, and the sessions behind them. Read-only; every
+					look is recorded with your name. Forgotten items and crisis sessions
+					never show.
 				</PageHeaderDescription>
 			</PageHeader>
 

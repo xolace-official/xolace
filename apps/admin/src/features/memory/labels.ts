@@ -69,3 +69,56 @@ export function notHeldReason(item: Item, now: number): string | null {
 	}
 	return "Not held";
 }
+
+// Follow-ups (#1114): what each asked and how they answered.
+
+type FollowUp = UserMemory["followUps"][number];
+
+/** What a follow-up asks about; no kind stored is the mirror. */
+export const ANCHOR_KIND_LABEL: Record<
+	NonNullable<FollowUp["anchor"]["kind"]>,
+	string
+> = {
+	event: "Upcoming event",
+	mirror: "Mirror",
+	told_item: "Told item",
+	tool: "Tool",
+};
+
+/** The anchor's answer, as the app words it. */
+export const ANCHOR_ANSWER_LABEL: Record<
+	NonNullable<FollowUp["anchorAnswer"]>,
+	string
+> = {
+	a_little: "A little",
+	about_the_same: "About the same",
+	better: "Better",
+	didnt_get_to_it: "Didn't get to it",
+	dreading_it: "Dreading it",
+	harder: "Harder",
+	heavier: "Heavier",
+	helped: "It helped",
+	lighter: "Lighter",
+	mixed: "Mixed",
+	moved: "It got moved",
+	nervous: "Nervous",
+	not_this_time: "Not this time",
+	processed: "Worked through it",
+	steady_enough: "Steady enough",
+	still_here: "Still with it",
+	was_hard: "It was hard",
+	went_well: "It went well",
+};
+
+/** The response an answer reads as. */
+export const RESPONSE_LABEL: Record<
+	NonNullable<FollowUp["response"]>,
+	string
+> = {
+	dismissed: "Dismissed",
+	heavier: "Heavier",
+	lighter: "Lighter",
+	processed: "Worked through it",
+	still_here: "Still with it",
+	vent: "Let it out",
+};
