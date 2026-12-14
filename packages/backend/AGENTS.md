@@ -221,6 +221,18 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   speaks (`eventCheckInOn`: a row due, one queued, or a follow-up's planned nudge
   standing in for a day-after one), counted past the quiet window. Provenance and
   `outreach_routed` carry `passed_event` (named or unnamed), never the event.
+- Daily quote day-shape (#1105): `distillQuoteForUser` reads `memory/gate.readQuoteDay`
+  (the `dailyQuote` reader), which returns a literal from `dayShapeValidator` or null.
+  The prompt says it in fixed words (`DAY_SHAPE_WORDS` in `ai/quotesPrompt.ts`) in place
+  of `dailyAngleSeed`, so no item's words, name or day reach it. The first match wins:
+  a told event that day, an anticipated moment as `momentsNow` holds one, a told event
+  the next day, one the day before (with its `askedAfter` answer), then a follow-up
+  answered the day before (lighter or heavier; never acute, escalation-derived, a crisis
+  session or anchored on a forgotten item). An event that `touchesCare` gets a tender
+  shape, never courage or "went well". The day is theirs (`quoteCalendarDay` in
+  `dailyQuotes/day.ts`): with the push on, the day its slot lands inside the quote's UTC
+  date; else their day at noon UTC of it (the next day from UTC+12). Memory off, or no
+  recent sessions, leaves the prompt as it was. A new shape adds a literal and its words.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. A follow-up
   answer that credits a tool (`answerCredit` in `memory/toolOutcomes.ts`) schedules
