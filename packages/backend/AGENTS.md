@@ -442,15 +442,16 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   (`itemInReach`), never what memory doesn't keep. `adminMemory` refuses any other
   reader; every look writes a `memory_viewed` audit row, one per look, follow-ups
   or none. Follow-ups (#1114, shaped in `admin/memoryFollowUps.ts`): the newest
-  50 cards (`followUpsCapped` past that), never an acute card or one on a crisis
-  or unkept session, never `cardText` (written from the mirror). Each shows its
+  50 cards (`followUpsCapped` past that), never an acute card or one on an unkept
+  session or one memory may not recite (`recitable`: a crisis, a Talk at elevated,
+  from before memory was last turned on), never `cardText` (from the mirror). Each shows its
   anchor's kind, item and questions, its `anchorAnswer` (absent on an old card,
   or a feeling answer, which shows only its `userResponse`), the What helped?
   pick, the pick undone (`helpedPickUndone`, kept since #1114 because `takeBack`
   deletes the event) and the I'll do it, then up to 5 outcome events with their
   tool, weight before and after (no `weightBefore` before #1109) and the guess
   a pick `replaced`. A forgotten or purged anchor shows as null with its
-  questions withheld, since they name it. An anchor that `touchesCare` still
+  questions and an event's day withheld, since they name it. An anchor that `touchesCare` still
   shows its question here, marked, because staff see the item's text anyway;
   push and Telegram withhold it.
 - Memory backfill (`memory/backfill.ts`, #1086): gives sessions from before memory

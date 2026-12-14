@@ -2707,9 +2707,10 @@ const OUTCOMES_PER_CARD = 5;
 /**
  * Their follow-ups for the admin memory view (#1114), newest first, each
  * with the items it names as memory keeps them and the outcome events its
- * answer recorded. Never an acute follow-up, nor one about a crisis session
- * or a session no longer theirs and kept: nothing resting on one shows. Not
- * `cardText`, which is written from the session's mirror.
+ * answer recorded. Never an acute follow-up, nor one about a session memory
+ * may not recite or no longer theirs and kept: nothing resting on one shows.
+ * Not `cardText`, which is written from the session's mirror, and an
+ * anchor's questions and day only while its item is kept.
  */
 async function keptFollowUps(
 	ctx: QueryCtx,
@@ -2746,8 +2747,19 @@ async function keptFollowUps(
 		if (await restsOnUnkept(ctx, access, card)) {
 			continue;
 		}
-		const { anchorQuestion, anchorQuestionAfter, cardText, ...shown } = card;
+		const {
+			anchorDate,
+			anchorQuestion,
+			anchorQuestionAfter,
+			cardText,
+			...rest
+		} = card;
 		const anchorItem = await judge(card.anchorItemId);
+		// A forgotten event's day is its detail too: shown only while kept.
+		const shown = {
+			...rest,
+			...(anchorItem && anchorDate !== undefined ? { anchorDate } : {}),
+		};
 		const events = await ctx.db
 			.query("memory_outcome_events")
 			.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
@@ -2786,12 +2798,13 @@ async function keptFollowUps(
 
 /**
  * Whether a follow-up rests on what memory never keeps: an acute card, or
- * a session gone, no longer theirs, not kept, or a crisis (`keptItem`'s
- * session rule).
+ * a session gone, no longer theirs or not kept, or one memory may not
+ * recite (`recitable`: a crisis, a Talk whose words stay private, or from
+ * before memory was last turned on).
  */
 async function restsOnUnkept(
 	ctx: QueryCtx,
-	access: Pick<MemoryAccess, "profileId">,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
 	card: Doc<"follow_up_cards">
 ): Promise<boolean> {
 	if (card.tier === "acute") {
@@ -2802,6 +2815,6 @@ async function restsOnUnkept(
 		session &&
 		session.emotionalProfileId === access.profileId &&
 		session.kept !== false &&
-		session.safeguardLevel !== "crisis"
+		recitable(access, session)
 	);
 }

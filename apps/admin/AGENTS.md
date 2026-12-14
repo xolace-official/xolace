@@ -73,7 +73,9 @@ bundled into the user web app or desktop.
   it, and each credit's tool and weight before and after ("before not recorded"
   on events from before #1109). An old card reads as Mirror with "no anchor
   stored"; a forgotten or purged anchor as "Forgotten or purged since", its
-  questions withheld. Acute cards and cards on crisis sessions never show.
+  questions and day withheld. Acute cards, and cards on a crisis session, a
+  Talk at elevated or a session from before memory was last turned on, never
+  show.
 - Memory backfill (`/memory/backfill`, `api.admin.memoryBackfill`, #1086): plan
   for everyone active in the last 90 days or for Clerk user ids (full history if
   asked; at most `MEMORY_BACKFILL_MAX_NAMED_USERS` from `@xolace/backend/shared`),

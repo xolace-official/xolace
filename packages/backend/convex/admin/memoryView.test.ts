@@ -742,6 +742,16 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 			anchorQuestion: "How are things with Ama since?",
 		});
 		await outcome(forgotten, ama);
+		const opening = await item("Their Kilnhouse opening is on 17 December.", {
+			type: "upcoming_event",
+		});
+		const forgottenEvent = await followUp({
+			anchorDate: "2026-12-17",
+			anchorItemId: opening,
+			anchorKind: "event",
+			anchorQuestion: "How are you feeling about the Kilnhouse opening?",
+			anchorQuestionAfter: "How did the Kilnhouse opening go?",
+		});
 		const run = await item("A run by the canal clears their head.", {
 			type: "tool",
 		});
@@ -751,6 +761,7 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 			anchorQuestion: "Did the canal run help again?",
 		});
 		await user.t.mutation(api.memory.remember.forget, { itemId: ama });
+		await user.t.mutation(api.memory.remember.forget, { itemId: opening });
 		await user.root.run((ctx) => ctx.db.delete("memory_items", run));
 
 		const result = await view();
@@ -769,7 +780,15 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 		expect(byId.get(purged)).toMatchObject({
 			anchor: { item: null, itemStored: true, kind: "tool", questions: null },
 		});
-		expect(JSON.stringify(result)).not.toMatch(/Ama|canal/);
+		// A forgotten event's day is its detail too.
+		expect(byId.get(forgottenEvent)?.anchor).toEqual({
+			item: null,
+			itemStored: true,
+			kind: "event",
+			questions: null,
+			touchesCare: false,
+		});
+		expect(JSON.stringify(result)).not.toMatch(/Ama|canal|Kilnhouse|12-17/);
 	});
 
 	it("shows an anchor that touches their care, marked so: staff see items here", async () => {
@@ -791,15 +810,21 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 		});
 	});
 
-	it("never shows an acute follow-up or one about a crisis or unkept session, nor what they recorded", async () => {
+	it("never shows an acute follow-up or one about a crisis, private Talk or unkept session, nor what they recorded", async () => {
 		const crisis = await session({ safeguardLevel: "crisis" });
 		const unkept = await session({ kept: false });
+		// A Talk at elevated keeps its words private (`recitable`).
+		const elevatedTalk = await session({
+			entryType: "talk",
+			safeguardLevel: "elevated",
+		});
 		const tool = await item("Cold water on their face helps.", {
 			type: "tool",
 		});
 		const acute = await followUp({ tier: "acute" });
 		const aboutCrisis = await followUp({ sessionId: crisis });
 		const aboutUnkept = await followUp({ sessionId: unkept });
+		const aboutTalk = await followUp({ sessionId: elevatedTalk });
 		await outcome(aboutCrisis, tool);
 		const calm = await followUp();
 
@@ -807,9 +832,36 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 
 		expect(result?.followUps.map((f) => f.id)).toEqual([calm]);
 		expect(result?.followUps.map((f) => f.id)).not.toEqual(
-			expect.arrayContaining([acute, aboutCrisis, aboutUnkept])
+			expect.arrayContaining([acute, aboutCrisis, aboutUnkept, aboutTalk])
 		);
 		expect(result?.sessions.map((s) => s.id)).not.toContain(crisis);
+	});
+
+	it("starts fresh once memory is turned back on: no follow-up about a session from before", async () => {
+		const before = await followUp();
+		await setMemory(false);
+		vi.advanceTimersByTime(60_000);
+		await user.root.run(async (ctx) => {
+			const prefs = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique();
+			if (prefs) {
+				await ctx.db.patch("preferences", prefs._id, {
+					personalMemoryEnabled: true,
+					personalMemoryResumedAt: Date.now(),
+				});
+			}
+		});
+		vi.advanceTimersByTime(60_000);
+		const after = await followUp();
+
+		const shown = (await view())?.followUps.map((f) => f.id);
+
+		expect(shown).toEqual([after]);
+		expect(shown).not.toContain(before);
 	});
 
 	it("reads the newest 50 and says when there are more", async () => {
