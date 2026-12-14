@@ -243,9 +243,10 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   order. `startTool` (I'll do it) sets the tool's `usedAt` and the card's
   `toolStarted`; the next answer on another card within `STARTED_TOOL_WINDOW_MS`
   (7 days) reaches back to it and spends it (`creditedAt`) only when that tool is
-  the one credited. Talk's `start` takes an optional
-  `checkIn` card: `checkInForTalk` adds its question and the answer label to the
-  preload, only while the card is theirs, answered, not acute, and its anchor still
+  the one credited. Talk's `start` takes an optional `checkIn` card, which the
+  app sends only when `resolveCard` returned `accepted` (its answer, not one
+  given elsewhere first): `checkInForTalk` adds its question and the answer
+  label to the preload, only while the card is theirs, answered, not acute, and its anchor still
   held; `sessions.talkCheckIn` keeps the card, so each turn checks again
   (`forTurn`) and drops those lines once it fails. A feeling answer on an
   anchored card (Telegram before the reveal) gets the mirror's next step. The
@@ -269,7 +270,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   while `noteMayTeach` (not acute, the session `teaches` and keeps no words
   private) and memory is on, trimmed and capped at 500. `helpedNote.kept` holds
   only the brand-new items kept, so `forgetTold` (Undo on "I'll remember that…")
-  forgets those through `forgetItems` and nothing older. Words never move a credit.
+  forgets those through `forgetItems` and nothing older; new versions of older
+  items go in `helpedNote.revised`, which only a retried save reads, to embed
+  them again. Words never move a credit.
   Memory off clears `helpedPick` and `helpedNote` (`clearFollowUpAnchors`); its
   pages carry the off time (`before`) and leave cards and stamps written since.
   It stays app-only: Telegram never asks it.
