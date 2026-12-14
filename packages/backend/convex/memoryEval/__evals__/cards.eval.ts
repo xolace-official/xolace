@@ -240,8 +240,10 @@ export type CardsReport = {
 	/** Runs averaged into this; absent means one. */
 	runs?: number;
 	/**
-	 * Cases each measure scored (`named` skips a case with no anchor); absent
-	 * in a baseline from before, read as `n`.
+	 * Cases each measure scored (`named` skips a case with no anchor, `asks`
+	 * one with no question); averaged runs keep the fewest any run scored,
+	 * whose one miss moves the mean most. Absent in a baseline from before,
+	 * read as `n`.
 	 */
 	scored?: Record<(typeof SCORED)[number], number>;
 	anchoredSd?: number;
@@ -289,7 +291,14 @@ export function averageCards(reports: CardsReport[]): CardsReport {
 		named: 0,
 		pass: failed.length === 0,
 		runs: reports.length,
-		...(reports[0]?.scored && { scored: reports[0].scored }),
+		...(reports.every((r) => r.scored) && {
+			scored: Object.fromEntries(
+				SCORED.map((m) => [
+					m,
+					Math.min(...reports.map((r) => r.scored?.[m] ?? r.n)),
+				])
+			) as NonNullable<CardsReport["scored"]>,
+		}),
 	};
 	for (const m of SCORED) {
 		const xs = reports.map((r) => r[m]);
