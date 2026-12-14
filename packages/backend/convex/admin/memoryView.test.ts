@@ -905,6 +905,22 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 		expect(result?.followUpsCapped).toBe(false);
 	});
 
+	it("says none were left out when exactly the 200 cards it looks through are all it has", async () => {
+		for (let i = 0; i < 150; i++) {
+			vi.setSystemTime(Date.UTC(2026, 11, 12, 11) + i);
+			await followUp({ tier: "acute" });
+		}
+		for (let i = 0; i < 50; i++) {
+			vi.setSystemTime(Date.UTC(2026, 11, 12, 12) + i);
+			await followUp();
+		}
+
+		const result = await view();
+
+		expect(result?.followUps).toHaveLength(50);
+		expect(result?.followUpsCapped).toBe(false);
+	});
+
 	it("shows the newest 50 it may show, reading past hidden ones", async () => {
 		vi.setSystemTime(Date.UTC(2026, 11, 12, 11));
 		const oldest = await followUp();

@@ -2740,7 +2740,8 @@ async function keptFollowUps(
 			q.eq("emotionalProfileId", access.profileId)
 		)
 		.order("desc")
-		.take(ADMIN_FOLLOW_UPS_READ);
+		// One past what it looks through says whether any went unread.
+		.take(ADMIN_FOLLOW_UPS_READ + 1);
 	// Each item named judged once: kept at all, and held by a reader.
 	const judged = new Map<Id<"memory_items">, AdminItem | null>();
 	const judge = async (id: Id<"memory_items"> | undefined) => {
@@ -2761,8 +2762,8 @@ async function keptFollowUps(
 	};
 	const followUps: AdminFollowUp[] = [];
 	// Capped once a card that would show is left out, or cards went unread.
-	let capped = cards.length === ADMIN_FOLLOW_UPS_READ;
-	for (const card of cards) {
+	let capped = cards.length > ADMIN_FOLLOW_UPS_READ;
+	for (const card of cards.slice(0, ADMIN_FOLLOW_UPS_READ)) {
 		if (await restsOnUnkept(ctx, access, card)) {
 			continue;
 		}
