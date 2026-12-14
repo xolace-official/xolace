@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Presets } from "react-native-pulsar";
 import { AppText } from "@/components/shared/app-text";
 import { Icon, type IconName } from "@/components/shared/icon";
@@ -16,6 +16,7 @@ export function StepRow({
 	sub,
 	icon,
 	care = false,
+	busy = false,
 	onPress,
 	testID,
 }: {
@@ -24,6 +25,8 @@ export function StepRow({
 	icon: IconName;
 	/** Crisis resources: the danger wash and ink. */
 	care?: boolean;
+	/** Waiting on its way (Talk, for the answer to save): a spinner, no taps. */
+	busy?: boolean;
 	onPress: () => void;
 	testID: string;
 }) {
@@ -36,10 +39,12 @@ export function StepRow({
 		<PressScale
 			accessibilityLabel={`${title}. ${sub}`}
 			accessibilityRole="button"
+			accessibilityState={{ busy }}
 			className={cn(
 				"min-h-15.5 flex-row items-center gap-3 px-3.5 py-1.5",
 				care ? "bg-danger-wash" : "bg-surface-secondary"
 			)}
+			disabled={busy}
 			haptic={Presets.System.selection}
 			onPress={onPress}
 			testID={testID}
@@ -64,12 +69,16 @@ export function StepRow({
 					{sub}
 				</AppText>
 			</View>
-			<Icon
-				color={subtle ?? ""}
-				name={{ android: "chevron_right", ios: "chevron.right" }}
-				size={GLYPH.chevron}
-				weight="semibold"
-			/>
+			{busy ? (
+				<ActivityIndicator colorClassName="accent-subtle" size="small" />
+			) : (
+				<Icon
+					color={subtle ?? ""}
+					name={{ android: "chevron_right", ios: "chevron.right" }}
+					size={GLYPH.chevron}
+					weight="semibold"
+				/>
+			)}
 		</PressScale>
 	);
 }

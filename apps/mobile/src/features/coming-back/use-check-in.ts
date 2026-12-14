@@ -82,13 +82,20 @@ export function useCheckInData(): CheckIn {
 	const [saving, setSaving] = useState(false);
 	const left = useRef(false);
 	const answered = useRef(false);
-	// Answered elsewhere: open on that answer's step, once it has loaded.
-	if (elsewhere.answer && !answered.current) {
+	// Answered elsewhere: open on that answer's step, once it has loaded, once
+	// per card. A second link while open swaps the card under the same screen.
+	const [shownFor, setShownFor] = useState<string | null>(null);
+	const elsewhereId = elsewhere.answer ? elsewhere.card?._id : undefined;
+	if (elsewhere.answer && elsewhereId && elsewhereId !== shownFor) {
 		answered.current = true;
+		setShownFor(elsewhereId);
 		setPicked(elsewhere.answer.response);
 		setChosen(elsewhere.answer);
+		setNote("");
+		setShareChoice(null);
 	}
-	const resolving = useRef<Promise<unknown>>(Promise.resolve());
+	// Settles true once the answer is saved, false if saving it failed.
+	const resolving = useRef<Promise<boolean>>(Promise.resolve(true));
 
 	const next = useNextStep(card, chosen, {
 		leave: () => leave(false),
@@ -104,6 +111,8 @@ export function useCheckInData(): CheckIn {
 		: {};
 
 	const leave = (later: boolean) => {
+		// A Talk still waiting for the answer doesn't open once they've gone.
+		next.cancel();
 		if (left.current) {
 			return;
 		}
@@ -126,7 +135,10 @@ export function useCheckInData(): CheckIn {
 			anchorAnswer: given?.answer,
 			cardId: card._id,
 			response: a,
-		}).catch(() => undefined);
+		}).then(
+			() => true,
+			() => false
+		);
 		noteRatingsSignal(a === "heavier" ? "check-in-heavier" : "check-in");
 		posthog.capture("follow_up_responded", { ...props, response: a });
 		return true;
@@ -155,13 +167,14 @@ export function useCheckInData(): CheckIn {
 	};
 
 	const done = async () => {
-		if (saving || !card || !picked) {
+		// A pick still saving holds Save: their words would be turned away.
+		if (saving || helped.busy || !card || !picked) {
 			return;
 		}
 		const text = note.trim();
 		const shared = share && text.length > 0;
 		const view = helped.view;
-		if (view?.told) {
+		if (helped.told) {
 			// Their words already went (#1109): nothing left to save.
 			close();
 			return;
@@ -253,6 +266,7 @@ export function useCheckInData(): CheckIn {
 			helped: {
 				busy: helped.busy,
 				elseOpen: helped.elseOpen,
+				told: helped.told,
 				view: helped.view,
 			},
 			loading: linked.loading || anchorLoading || elsewhere.loading,
@@ -266,6 +280,7 @@ export function useCheckInData(): CheckIn {
 			saving,
 			share,
 			stepLoading: next.loading || helped.loading,
+			talking: next.talking,
 		},
 	};
 }

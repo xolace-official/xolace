@@ -3,32 +3,44 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "@/components/shared/toast";
 import { trackTalkOpened, trackToolOpened } from "@/lib/check-in-analytics";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
+import { playErrorNotice } from "@/lib/haptics";
 import { LANDING } from "@/lib/landing";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
+import { NEXT_STEP } from "./copy";
 
 /** What memory adds to the next step (#1108); null keeps today's steps. */
 export type NextStep = FunctionReturnType<typeof api.followUps.nextStep.get>;
-
-/** How long Talk waits for the answer to land before opening anyway. */
-const RESOLVE_WAIT_MS = 3000;
 
 /**
  * The check-in's next step built from their own memory (#1108), asked as
  * soon as a not-good answer is tapped: their tool, Talk it through and Let
  * it out. `loading` while the server decides, so today's steps never flash
  * first; once Xolace can't be reached, today's steps. `resolved` settles
- * once the answer is saved: Talk's start is an action, which Convex doesn't
- * order after the answer's mutation, and its preload reads that answer.
+ * once the answer is saved (false: it failed): Talk's start is an action,
+ * which Convex doesn't order after the answer's mutation, and its preload
+ * reads that answer. So Talk waits for it (`talking`), and opens without the
+ * check-in, saying so, only when it failed. `cancel` drops a Talk still
+ * waiting, as leaving the check-in does.
  */
 export function useNextStep(
 	card: WaitingCard | null,
 	chosen: CheckInAnswer | null,
-	{ leave, resolved }: { leave: () => void; resolved: () => Promise<unknown> }
+	{ leave, resolved }: { leave: () => void; resolved: () => Promise<boolean> }
 ) {
 	const posthog = usePostHog();
 	const cantReach = useCantReachXolace();
+	const [talking, setTalking] = useState(false);
+	const waiting = useRef<symbol | null>(null);
+	useEffect(
+		() => () => {
+			waiting.current = null;
+		},
+		[]
+	);
 	const response =
 		chosen?.response === "still_here" || chosen?.response === "heavier"
 			? chosen.response
@@ -48,6 +60,10 @@ export function useNextStep(
 			tier: card.tier,
 		};
 	return {
+		cancel: () => {
+			waiting.current = null;
+			setTalking(false);
+		},
 		letItOut: () => {
 			leave();
 			router.replace("/voice-vent");
@@ -68,17 +84,28 @@ export function useNextStep(
 			});
 		},
 		talk: async () => {
-			if (!(card && props)) {
+			if (!(card && props) || waiting.current) {
 				return;
 			}
 			trackTalkOpened(posthog, props);
-			await Promise.race([
-				resolved(),
-				new Promise((done) => setTimeout(done, RESOLVE_WAIT_MS)),
-			]);
+			const mine = Symbol("talk");
+			waiting.current = mine;
+			setTalking(true);
+			const saved = await resolved();
+			if (waiting.current !== mine) {
+				return;
+			}
+			waiting.current = null;
+			setTalking(false);
+			if (!saved) {
+				playErrorNotice();
+				toast(NEXT_STEP.talk.unsaved);
+			}
 			leave();
 			router.dismissTo(LANDING);
 			router.navigate({ params: { checkIn: card._id }, pathname: "/talk" });
 		},
+		/** Talk tapped, waiting for the answer to be saved. */
+		talking,
 	};
 }

@@ -50,6 +50,9 @@ export function useWhatHelped(
 	const forgetTold = useMutation(api.followUps.whatHelped.forgetTold);
 	const [busy, setBusy] = useState(false);
 	const [elseOpen, setElseOpen] = useState(false);
+	// The card whose words went, kept here too: a dropped connection (view
+	// null) mustn't reopen the note for edits Done would then never send.
+	const [toldFor, setToldFor] = useState<string | null>(null);
 	const response =
 		chosen?.response === "lighter" || chosen?.response === "processed"
 			? chosen.response
@@ -61,6 +64,9 @@ export function useWhatHelped(
 			: "skip"
 	);
 	const view = cantReach ? null : (asked ?? null);
+	if (card && view?.told && toldFor !== card._id) {
+		setToldFor(card._id);
+	}
 	const props = card &&
 		response && {
 			anchor_kind: card.anchor?.kind ?? "mirror",
@@ -142,6 +148,7 @@ export function useWhatHelped(
 				if (sent === "refused") {
 					return false;
 				}
+				setToldFor(card._id);
 				trackWhatHelped(posthog, { ...props, choice: "typed" });
 				playAffirmativePress();
 				toast(
@@ -152,6 +159,8 @@ export function useWhatHelped(
 			});
 			return result;
 		},
+		/** Their words went, from this screen or before it (`view.told`). */
+		told: (card !== null && toldFor === card._id) || (view?.told ?? false),
 		undo: () =>
 			send(async () => {
 				if (!card) {

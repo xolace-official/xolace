@@ -53,6 +53,7 @@ export function OwnStep({
 					/>
 				) : null}
 				<StepRow
+					busy={state.talking}
 					icon={NEXT_STEP.talk.icon}
 					onPress={actions.talk}
 					sub={NEXT_STEP.talk.sub}

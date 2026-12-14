@@ -102,7 +102,12 @@ export function FixtureCheckIn({
 							card,
 							careful,
 							chosen,
-							helped: { busy: false, elseOpen, view: helped },
+							helped: {
+								busy: false,
+								elseOpen,
+								told: helped?.told ?? false,
+								view: helped,
+							},
 							loading: false,
 							move: offer ? { ...offer, open, saving: false } : null,
 							nextStep,
@@ -114,6 +119,7 @@ export function FixtureCheckIn({
 							saving: false,
 							share: careful ? false : share,
 							stepLoading: false,
+							talking: false,
 						},
 					}}
 				>

@@ -32,8 +32,7 @@ export function ReflectiveStep({
 	const copy = R[answer];
 	// What helped? from their memory (#1109): with tools to pick, their own
 	// words wait for Something else…; once sent, they stay as they were.
-	const { view, elseOpen } = state.helped;
-	const told = view?.told ?? false;
+	const { view, elseOpen, told } = state.helped;
 	const noteShown = !view || view.tools.length === 0 || elseOpen || told;
 	const unsent = view !== null && !told && state.note.trim().length > 0;
 	let label: string = R.done;
@@ -153,9 +152,9 @@ export function ReflectiveStep({
 					</AppText>
 				</PressScale>
 				<GlassButton
-					accessibilityState={{ busy: state.saving }}
+					accessibilityState={{ busy: state.saving || state.helped.busy }}
 					className="h-13.5 flex-[1.4] items-center justify-center rounded-full"
-					disabled={state.saving}
+					disabled={state.saving || state.helped.busy}
 					haptic={Presets.System.selection}
 					onPress={actions.done}
 					testID={unsent ? "check-in-helped-submit" : "check-in-done"}

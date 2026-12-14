@@ -38,6 +38,8 @@ export type CheckIn = {
 		nextStep: NextStep;
 		/** The server still deciding the next step: hold the step back. */
 		stepLoading: boolean;
+		/** Talk it through tapped, waiting for the answer to be saved. */
+		talking: boolean;
 		/**
 		 * What memory adds to What helped? after a good answer (#1109): their
 		 * tools as choices, Something else…, and what Xolace keeps from either.
@@ -49,6 +51,8 @@ export type CheckIn = {
 			busy: boolean;
 			/** Something else… tapped: the note field shows. */
 			elseOpen: boolean;
+			/** Their words went: the note stays as sent, even offline. */
+			told: boolean;
 		};
 	};
 	actions: {
