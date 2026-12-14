@@ -188,7 +188,7 @@ export const stripUnderstandingWords = internalMutation({
  * its kind and the question written from it, and an event's day and planned
  * nudge, which gives the card back to its cadence (#1110), the tools its
  * next step ranked and the one they started (#1108), and their What helped?
- * pick and what their words kept (#1109). `cardText` stays,
+ * pick, the pick they undid (#1114) and what their words kept (#1109). `cardText` stays,
  * a feeling question old builds, the nudge and the widget read.
  *
  * `before` is when memory was turned off: a page that runs after memory is
@@ -216,6 +216,9 @@ export const clearFollowUpAnchors = internalMutation({
 		for (const card of page.page) {
 			const helpedNote = kept(card.helpedNote) ? card.helpedNote : undefined;
 			const helpedPick = kept(card.helpedPick) ? card.helpedPick : undefined;
+			const helpedPickUndone = kept(card.helpedPickUndone)
+				? card.helpedPickUndone
+				: undefined;
 			const toolStarted = kept(card.toolStarted) ? card.toolStarted : undefined;
 			if (
 				card.anchorKind !== undefined ||
@@ -224,6 +227,7 @@ export const clearFollowUpAnchors = internalMutation({
 				card.fittingTools !== undefined ||
 				card.toolStarted !== toolStarted ||
 				card.helpedPick !== helpedPick ||
+				card.helpedPickUndone !== helpedPickUndone ||
 				card.helpedNote !== helpedNote
 			) {
 				await ctx.db.patch("follow_up_cards", card._id, {
@@ -235,6 +239,7 @@ export const clearFollowUpAnchors = internalMutation({
 					fittingTools: undefined,
 					helpedNote,
 					helpedPick,
+					helpedPickUndone,
 					nudgeAt: undefined,
 					toolStarted,
 				});

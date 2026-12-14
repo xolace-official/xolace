@@ -17,7 +17,8 @@ read data, check auth and what clients may import: `.agents/rules/convex.md`.
   request: `bun run test:evals` (or `:intensity` / `:talk` / `:letters`), with
   `ANTHROPIC_API_KEY` set. The memory eval, `bun run test:evals:memory`, runs on
   your own dev deployment instead, with its keys, and is off there unless it set
-  `MEMORY_EVAL_ENABLED=1` (`convex/memoryEval/`, `.agents/rules/testing.md`).
+  `MEMORY_EVAL_ENABLED=1` (`convex/memoryEval/`, its card writer cases in
+  `memoryEval/cards.ts`; `.agents/rules/testing.md`).
 
 ## Deploy topology
 
@@ -221,6 +222,20 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   speaks (`eventCheckInOn`: a row due, one queued, or a follow-up's planned nudge
   standing in for a day-after one), counted past the quiet window. Provenance and
   `outreach_routed` carry `passed_event` (named or unnamed), never the event.
+- Daily quote day-shape (#1105): `distillQuoteForUser` reads `memory/gate.readQuoteDay`
+  (the `dailyQuote` reader), which returns a literal from `dayShapeValidator` or null.
+  The prompt says it in fixed words (`DAY_SHAPE_WORDS` in `ai/quotesPrompt.ts`) in place
+  of `dailyAngleSeed`, so no item's words, name or day reach it. The first match wins:
+  a told event that day, an anticipated moment as `momentsNow` holds one, a told event
+  the next day, one the day before (with its `askedAfter` answer), then a follow-up
+  answered the day before, read by `resolvedAt` over their calendar day (lighter or
+  heavier; never acute, escalation-derived, a crisis session or anchored on an item
+  forgotten or purged). An event, or an answer's anchor, that `touchesCare` gets a
+  tender shape, never courage or "went well". An event counts as told only as a reader
+  holds it (a Talk at elevated's quote held back doesn't make it told). The day is theirs (`quoteCalendarDay` in
+  `dailyQuotes/day.ts`): with the push on, the day its slot lands inside the quote's UTC
+  date; else their day at noon UTC of it (the next day from UTC+12). Memory off, or no
+  recent sessions, leaves the prompt as it was. A new shape adds a literal and its words.
 - Tools and outcomes (`memory/tools.ts`, #1079): an item's `source` is a session, a
   kit or the user; only a session's go with it in the session cascade. A follow-up
   answer that credits a tool (`answerCredit` in `memory/toolOutcomes.ts`) schedules
@@ -427,7 +442,20 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   every version and declined items (`keptItem`, a Talk at elevated's people and events
   without their quote), each marked whether readers hold it
   (`itemInReach`), never what memory doesn't keep. `adminMemory` refuses any other
-  reader; every look writes a `memory_viewed` audit row.
+  reader; every look writes a `memory_viewed` audit row, one per look, follow-ups
+  or none. Follow-ups (#1114, shaped in `admin/memoryFollowUps.ts`): the newest
+  50 cards (`followUpsCapped` past that), never an acute card or one on an unkept
+  session or one memory may not recite (`recitable`: a crisis, a Talk at elevated,
+  from before memory was last turned on), never `cardText` (from the mirror). Each shows its
+  anchor's kind, item and questions, its `anchorAnswer` (absent on an old card,
+  or a feeling answer, which shows only its `userResponse`), the What helped?
+  pick, the pick undone (`helpedPickUndone`, kept since #1114 because `takeBack`
+  deletes the event) and the I'll do it, then up to 5 outcome events with their
+  tool, weight before and after (no `weightBefore` before #1109) and the guess
+  a pick `replaced`. A forgotten or purged anchor shows as null with its
+  questions and an event's day withheld, since they name it. An anchor that `touchesCare` still
+  shows its question here, marked, because staff see the item's text anyway;
+  push and Telegram withhold it.
 - Memory backfill (`memory/backfill.ts`, #1086): gives sessions from before memory
   items what new ones get (an episode with keyword text, memory items, a memory
   profile build) through the live extraction and ingest code. An ops step, run by

@@ -2,6 +2,7 @@ import { formatDateTime } from "@/features/credits/format";
 import { ListTable } from "@/features/credits/list-table";
 import { Section } from "@/features/credits/section";
 
+import { FollowUps } from "./follow-ups";
 import { SECTION_LABEL, sessionKind } from "./labels";
 import { MemoryItems } from "./memory-items";
 import { ReachBadge } from "./reach-badge";
@@ -10,8 +11,9 @@ import type { UserMemory } from "./types";
 /**
  * One user's memory for debugging a recall report (#1085): their memory
  * items and version chains, the memory profile with each line's evidence,
- * emotional signatures, and the sessions behind them (ids and dates, never
- * their words). Forgotten items and crisis sessions never reach this view.
+ * their follow-ups with the outcome events they recorded (#1114), emotional
+ * signatures, and the sessions behind them (ids and dates, never their
+ * words). Forgotten items and crisis sessions never reach this view.
  */
 export function UserMemoryView({
 	data,
@@ -41,6 +43,10 @@ export function UserMemoryView({
 					</p>
 				) : null}
 				<MemoryItems chains={data.chains} readAt={readAt} />
+			</Section>
+
+			<Section title="Follow-ups">
+				<FollowUps capped={data.followUpsCapped} followUps={data.followUps} />
 			</Section>
 
 			<Section title="Memory profile">

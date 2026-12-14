@@ -10,6 +10,7 @@ import {
 } from "../_generated/server";
 import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
+import { quoteCalendarDay } from "../dailyQuotes/day";
 import type { EventAsked } from "../followUps/anchors";
 import { secondNudgeAfterMs } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
@@ -39,6 +40,7 @@ import {
 	type NearOccurrence,
 	nearestOccurrence,
 	nextOccurrence,
+	plusDays,
 	whenOf,
 } from "./eventPolicy";
 import {
@@ -46,7 +48,7 @@ import {
 	forgottenEntry,
 	withoutForgotten,
 } from "./forgetPolicy";
-import { isTold, mentionsAll, wordsOf } from "./itemPolicy";
+import { isTold, mentionsAll, touchesCare, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
 import {
 	awaitsSightings,
@@ -899,6 +901,244 @@ const latestOfType = (
 		.take(take);
 
 /**
+ * What a daily quote's day holds for them (#1105), as a shape that names
+ * nothing: the quote prompt says it in fixed words of its own
+ * (`ai/quotesPrompt.ts`), never an item's. "Tender" shapes stand in for any
+ * other when what shaped the day touches a loss, a breakup, their health or
+ * their care (`touchesCare`): such a day gets gentleness, never courage or
+ * "went well".
+ */
+const dayShapeValidator = v.union(
+	// A told event that day.
+	v.literal("building_today"),
+	v.literal("tender_today"),
+	// An anticipated moment readers hold, around that day.
+	v.literal("heavy_time"),
+	// A told event the next day.
+	v.literal("building_tomorrow"),
+	v.literal("tender_tomorrow"),
+	// A told event the day before, and how they said it went, if they did.
+	v.literal("after_big"),
+	v.literal("after_good"),
+	v.literal("after_hard"),
+	v.literal("after_tender"),
+	// A follow-up answered the day before, lighter (heavier reads as
+	// `after_hard`).
+	v.literal("after_lighter")
+);
+export type DayShape = Infer<typeof dayShapeValidator>;
+
+/** How many follow-ups answered the day before are looked through. */
+const ANSWERS_READ = 20;
+
+/** How many days either side of the quote's day an event shapes it. */
+const DAYS_AROUND = 1;
+
+/** A told event near the quote's day, as a day-shape reads it. */
+type EventNearDay = {
+	answer?: EventAsked["answer"];
+	care: boolean;
+	days: number;
+};
+
+/**
+ * The shape of a daily quote's day for them, or null for none (#1105): the
+ * day is theirs (`quoteCalendarDay`), and the first of these that holds
+ * shapes it:
+ * 1. a told upcoming event that day;
+ * 2. an anticipated moment around that day, as `momentsNow` holds one
+ *    (three sightings, fresh, not declined);
+ * 3. a told event the next day;
+ * 4. a told event the day before;
+ * 5. a follow-up they answered the day before, lighter or heavier.
+ * Events and moments only while a reader may hold them (`heldItem`). Within
+ * a rung, an event that touches their care wins. Null with memory off.
+ */
+async function quoteDayShape(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	date: string,
+	now: number
+): Promise<DayShape | null> {
+	if (!access.personalMemory) {
+		return null;
+	}
+	const preferences = await ctx.db
+		.query("preferences")
+		.withIndex("by_profile", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.unique();
+	const timezone = preferences?.notifications.timezone;
+	const day = quoteCalendarDay(
+		date,
+		timezone,
+		preferences?.notifications.dailyQuote
+	);
+	const events = await eventsNearDay(ctx, access, day, now);
+	const on = (days: number) => events.filter((e) => e.days === days);
+	const today = on(0);
+	if (today.length) {
+		return today.some((e) => e.care) ? "tender_today" : "building_today";
+	}
+	if (await momentOnDay(ctx, access, day, now)) {
+		return "heavy_time";
+	}
+	const tomorrow = on(1);
+	if (tomorrow.length) {
+		return tomorrow.some((e) => e.care)
+			? "tender_tomorrow"
+			: "building_tomorrow";
+	}
+	const yesterday = on(-1);
+	if (yesterday.length) {
+		if (yesterday.some((e) => e.care)) {
+			return "after_tender";
+		}
+		const answers = yesterday.map((e) => e.answer);
+		if (answers.includes("was_hard")) {
+			return "after_hard";
+		}
+		return answers.includes("went_well") ? "after_good" : "after_big";
+	}
+	return await answerTheDayBefore(ctx, access, day, timezone);
+}
+
+/** Their told events a reader may hold, a day either side of `day`. */
+async function eventsNearDay(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	day: string,
+	now: number
+): Promise<EventNearDay[]> {
+	const near: EventNearDay[] = [];
+	for (const item of await latestOfType(
+		ctx,
+		access,
+		"upcoming_event",
+		EVENTS_READ
+	)) {
+		const occurrence = item.event && nearestOccurrence(item.event, day);
+		if (!(occurrence && Math.abs(occurrence.days) <= DAYS_AROUND)) {
+			continue;
+		}
+		// Told as a reader holds it: a quote held back (a Talk at elevated)
+		// can't make it told.
+		const held = await heldItem(ctx, access, item, now);
+		if (held && isTold(held)) {
+			near.push({
+				care: touchesCare([held.text, held.quote, held.event?.name]),
+				days: occurrence.days,
+				...(held.askedAfter?.date === occurrence.date
+					? { answer: held.askedAfter.answer }
+					: {}),
+			});
+		}
+	}
+	return near;
+}
+
+/** Whether an anticipated moment readers hold comes round on `day`. */
+async function momentOnDay(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	day: string,
+	now: number
+): Promise<boolean> {
+	for (const item of await latestOfType(
+		ctx,
+		access,
+		"anticipated_moment",
+		MOMENTS_READ
+	)) {
+		if (
+			item.moment &&
+			isMomentNow(item.moment, day) &&
+			momentFresh(item.moment, item.seenOn, day) &&
+			(await heldItem(ctx, access, item, now))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * The day-shape of their newest follow-up answered the day before `day` on
+ * their calendar that reads lighter or heavier, else none. Never an acute or
+ * escalation-derived follow-up, never one about a crisis session, a session
+ * they didn't keep or one from before memory was last turned back on
+ * (`recitable`), nor one anchored on something they forgot or since
+ * purged (`keptItem`: an anchor that has since expired or been declined
+ * still asked what it asked, and the answer is their own). An answer about
+ * an anchor that touches their care gives `after_tender`.
+ */
+async function answerTheDayBefore(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	day: string,
+	timezone: string | undefined
+): Promise<DayShape | null> {
+	const before = plusDays(day, -1);
+	// Their day before, midnight to midnight where they are (23 or 25 hours
+	// across a clock change), newest answer first.
+	const from = Math.max(checkInDueAt(before, timezone, 0), access.since);
+	const until = checkInDueAt(day, timezone, 0);
+	const answered = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_resolvedAt", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.gte("resolvedAt", from)
+				.lt("resolvedAt", until)
+		)
+		.order("desc")
+		.take(ANSWERS_READ);
+	for (const card of answered) {
+		const shape = card.userResponse && ANSWER_SHAPES[card.userResponse];
+		if (
+			!shape ||
+			card.status !== "resolved" ||
+			card.tier === "acute" ||
+			card.escalationDerived
+		) {
+			continue;
+		}
+		const session = await ctx.db.get("sessions", card.sessionId);
+		if (!(session && session.kept !== false && recitable(access, session))) {
+			continue;
+		}
+		if (card.anchorItemId === undefined) {
+			return shape;
+		}
+		// An anchor purged since is as forgotten as one marked.
+		const stored = await ctx.db.get("memory_items", card.anchorItemId);
+		const anchor = stored && (await keptItem(ctx, access, stored));
+		if (anchor) {
+			return touchesCare([
+				anchor.text,
+				anchor.quote,
+				anchor.event?.name,
+				card.anchorQuestion,
+				card.anchorQuestionAfter,
+			])
+				? "after_tender"
+				: shape;
+		}
+	}
+	return null;
+}
+
+/** The day-shape a follow-up answer gives the next day: lighter or heavier. */
+const ANSWER_SHAPES: Partial<
+	Record<NonNullable<Doc<"follow_up_cards">["userResponse"]>, DayShape>
+> = {
+	heavier: "after_hard",
+	lighter: "after_lighter",
+	processed: "after_lighter",
+};
+
+/**
  * The tool that helped them that fits a moment best: the one sharing most
  * words with it (when to use it against what weighs then), then the one
  * their answers weigh highest, said not to be tied to the moment. None when
@@ -969,6 +1209,23 @@ export const readSetting = internalQuery({
 		personalMemory: v.boolean(),
 		since: v.number(),
 	}),
+});
+
+/**
+ * The shape of a daily quote's day, for the quote's action, read as the
+ * `dailyQuote` reader: `quoteDayShape` behind one query. `date` is the
+ * quote's own (UTC) date.
+ */
+export const readQuoteDay = internalQuery({
+	args: { date: v.string(), profileId: v.id("emotional_profiles") },
+	handler: async (ctx, args) =>
+		await quoteDayShape(
+			ctx,
+			await memoryAccess(ctx, args.profileId, "dailyQuote"),
+			args.date,
+			Date.now()
+		),
+	returns: v.union(dayShapeValidator, v.null()),
 });
 
 /** The entry type of an Understanding whose session is gone: the default reflection. */
@@ -2264,9 +2521,11 @@ export const screenRecall = internalQuery({
 // THE ADMIN READER (#1085): the one named exception to what a reader
 // holds. Staff debugging a bad recall report see what memory keeps for one
 // user, older versions and declined items included, each marked whether a
-// reader holds it. Never past `keptItem`: nothing forgotten (inside its undo
-// window too), nothing resting on a crisis session, nothing with personal
-// memory off. Only `admin/memoryView.ts` calls it, audited.
+// reader holds it, and their follow-ups with the items each names and the
+// outcome events it recorded (#1114). Never past `keptItem`: nothing
+// forgotten (inside its undo window too), nothing resting on a crisis
+// session, nothing with personal memory off. Only `admin/memoryView.ts`
+// calls it, audited.
 // =============================================================
 
 /** Memory items the admin reader reads at most, newest versions first. */
@@ -2285,8 +2544,41 @@ type AdminLine = {
 	shown: boolean;
 };
 
+/**
+ * One follow-up as the admin reader sees it (#1114): what it asked and how
+ * they answered, beside the outcome event its answer recorded. Every item
+ * it names is read as `keptItem` keeps it: null for one forgotten or purged
+ * since, and then the anchor's questions, which name it, are left out.
+ */
+export type AdminFollowUp = {
+	card: Omit<
+		Doc<"follow_up_cards">,
+		"anchorQuestion" | "anchorQuestionAfter" | "cardText"
+	>;
+	/** The anchored item, or null: none stored, or no longer kept. */
+	anchorItem: AdminItem | null;
+	/** The anchor's questions, only while memory keeps its item. */
+	questions: { after?: string; before: string } | null;
+	/** The tool picked under What helped?, the one undone, the one started. */
+	picked: AdminItem | null;
+	undone: AdminItem | null;
+	started: AdminItem | null;
+	/** Its answer's credit: at most one a card (`memory/tools.ts`). */
+	outcomes: {
+		event: Doc<"memory_outcome_events">;
+		/** The tool credited, or null: forgotten or purged since. */
+		tool: AdminItem | null;
+		/** The guess a pick's credit replaced, or null. */
+		replaced: AdminItem | null;
+	}[];
+};
+
 /** What memory keeps for one user, as the admin reader sees it. */
 export type AdminMemory = {
+	/** Their follow-ups, newest first (`ADMIN_FOLLOW_UPS`). */
+	followUps: AdminFollowUp[];
+	/** They have more follow-ups than the admin reader reads. */
+	followUpsCapped: boolean;
 	items: AdminItem[];
 	/** More items were kept than the admin reader reads (`ADMIN_ITEMS`). */
 	itemsCapped: boolean;
@@ -2302,8 +2594,8 @@ export type AdminMemory = {
  * Everything memory keeps for one user, for the admin memory view: every
  * kept item (`keptItem`) with whether readers hold it (`itemInReach`); the
  * memory profile's lines whose cited items are all kept, with whether
- * readers see each (`citable`); emotional signatures citing sessions in reach.
- * Refuses any reader but `admin`.
+ * readers see each (`citable`); emotional signatures citing sessions in reach;
+ * their follow-ups (`keptFollowUps`). Refuses any reader but `admin`.
  */
 export async function adminMemory(
 	ctx: QueryCtx,
@@ -2315,7 +2607,14 @@ export async function adminMemory(
 		);
 	}
 	if (!access.personalMemory) {
-		return { items: [], itemsCapped: false, profile: null, signatures: [] };
+		return {
+			followUps: [],
+			followUpsCapped: false,
+			items: [],
+			itemsCapped: false,
+			profile: null,
+			signatures: [],
+		};
 	}
 	const now = Date.now();
 	// The index is [profile, latest]: descending puts newest versions first.
@@ -2337,7 +2636,9 @@ export async function adminMemory(
 		}
 	}
 	const row = await memoryProfileRow(ctx, access.profileId);
+	const followUps = await keptFollowUps(ctx, access, now);
 	return {
+		...followUps,
 		items,
 		itemsCapped: rows.length === ADMIN_ITEMS,
 		profile: row && {
@@ -2408,4 +2709,136 @@ async function keptLines(
 		}
 	}
 	return lines;
+}
+
+/** Follow-ups the admin reader shows at most, newest first. */
+const ADMIN_FOLLOW_UPS = 50;
+/**
+ * Cards it looks through at most for them: hidden ones (acute, a crisis)
+ * are skipped, so it reads past the 50 it shows, but not without end.
+ */
+const ADMIN_FOLLOW_UPS_READ = 4 * ADMIN_FOLLOW_UPS;
+/** A card records one outcome event; more is a stray, still shown. */
+const OUTCOMES_PER_CARD = 5;
+
+/**
+ * Their follow-ups for the admin memory view (#1114), newest first, each
+ * with the items it names as memory keeps them and the outcome events its
+ * answer recorded. Never an acute follow-up, nor one about a session memory
+ * may not recite or no longer theirs and kept: nothing resting on one shows.
+ * Not `cardText`, which is written from the session's mirror, and an
+ * anchor's questions and day only while its item is kept.
+ */
+async function keptFollowUps(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<Pick<AdminMemory, "followUps" | "followUpsCapped">> {
+	const cards = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_created", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.order("desc")
+		// One past what it looks through says whether any went unread.
+		.take(ADMIN_FOLLOW_UPS_READ + 1);
+	// Each item named judged once: kept at all, and held by a reader.
+	const judged = new Map<Id<"memory_items">, AdminItem | null>();
+	const judge = async (id: Id<"memory_items"> | undefined) => {
+		if (id === undefined) {
+			return null;
+		}
+		if (!judged.has(id)) {
+			const item = await ctx.db.get("memory_items", id);
+			const kept = item && (await keptItem(ctx, access, item));
+			judged.set(
+				id,
+				kept && item
+					? { inReach: await itemInReach(ctx, access, item, now), item: kept }
+					: null
+			);
+		}
+		return judged.get(id) ?? null;
+	};
+	const followUps: AdminFollowUp[] = [];
+	// Capped once a card that would show is left out, or cards went unread.
+	let capped = cards.length > ADMIN_FOLLOW_UPS_READ;
+	for (const card of cards.slice(0, ADMIN_FOLLOW_UPS_READ)) {
+		if (await restsOnUnkept(ctx, access, card)) {
+			continue;
+		}
+		if (followUps.length === ADMIN_FOLLOW_UPS) {
+			capped = true;
+			break;
+		}
+		const {
+			anchorDate,
+			anchorQuestion,
+			anchorQuestionAfter,
+			cardText,
+			...rest
+		} = card;
+		const anchorItem = await judge(card.anchorItemId);
+		// A forgotten event's day is its detail too: shown only while kept.
+		const shown = {
+			...rest,
+			...(anchorItem && anchorDate !== undefined ? { anchorDate } : {}),
+		};
+		const events = await ctx.db
+			.query("memory_outcome_events")
+			.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
+			.take(OUTCOMES_PER_CARD);
+		const outcomes: AdminFollowUp["outcomes"] = [];
+		for (const event of events) {
+			outcomes.push({
+				event,
+				replaced: await judge(event.replaced?.itemId),
+				tool: await judge(event.itemId),
+			});
+		}
+		followUps.push({
+			anchorItem,
+			card: shown,
+			outcomes,
+			picked: await judge(card.helpedPick?.itemId),
+			questions:
+				anchorItem && anchorQuestion !== undefined
+					? {
+							before: anchorQuestion,
+							...(anchorQuestionAfter !== undefined && {
+								after: anchorQuestionAfter,
+							}),
+						}
+					: null,
+			started: await judge(card.toolStarted?.itemId),
+			undone: await judge(card.helpedPickUndone?.itemId),
+		});
+	}
+	return {
+		followUps,
+		followUpsCapped: capped,
+	};
+}
+
+/**
+ * Whether a follow-up rests on what memory never keeps: an acute card, or
+ * a session gone, no longer theirs or not kept, or one memory may not
+ * recite (`recitable`: a crisis, a Talk whose words stay private, or from
+ * before memory was last turned on).
+ */
+async function restsOnUnkept(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
+	card: Doc<"follow_up_cards">
+): Promise<boolean> {
+	if (card.tier === "acute") {
+		return true;
+	}
+	const session = await ctx.db.get("sessions", card.sessionId);
+	return !(
+		session &&
+		session.emotionalProfileId === access.profileId &&
+		session.kept !== false &&
+		recitable(access, session)
+	);
 }

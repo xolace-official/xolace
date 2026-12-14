@@ -412,6 +412,11 @@ describe("a pick", () => {
 		expect(await weightOf(walk)).toBeCloseTo(walkWeight + 0.1);
 		expect(await weightOf(breathing)).toBe(breathingWeight);
 		expect((await helped(cardId, "lighter"))?.picked).toBeUndefined();
+		// The card keeps which pick was undone, for the admin memory view.
+		expect((await card(cardId))?.helpedPickUndone).toEqual({
+			at: Date.now(),
+			itemId: breathing,
+		});
 		expect(await pick(cardId, walk)).toBe("picked");
 		expect(await outcomes()).toHaveLength(1);
 	});
@@ -808,7 +813,10 @@ describe("turning memory off", () => {
 		await pick(cardId, walk);
 		model.reply = JSON.stringify({ items: [CALL] });
 		await tell(cardId, CALL_WORDS);
+		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
+		await pick(cardId, walk);
 		expect((await card(cardId))?.helpedPick).toBeDefined();
+		expect((await card(cardId))?.helpedPickUndone).toBeDefined();
 		expect((await card(cardId))?.helpedNote).toBeDefined();
 
 		await memoryOff();
@@ -817,6 +825,25 @@ describe("turning memory off", () => {
 		const after = await card(cardId);
 		expect(after).toMatchObject({ _id: cardId, status: "resolved" });
 		expect(after?.helpedPick).toBeUndefined();
+		expect(after?.helpedPickUndone).toBeUndefined();
 		expect(after?.helpedNote).toBeUndefined();
+	});
+	it("keeps no undone pick when Undo comes after memory is off, before its purge runs", async () => {
+		const walk = await told(WALK);
+		const cardId = await cardFor(await finished("Work got loud."));
+		await answer(cardId, "lighter", "lighter");
+		await pick(cardId, walk);
+		await user.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		// Undo lands after the off time, which the purge keeps stamps from.
+		vi.setSystemTime(Date.now() + 60_000);
+
+		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
+		await settle();
+
+		const after = await card(cardId);
+		expect(after?.helpedPick).toBeUndefined();
+		expect(after?.helpedPickUndone).toBeUndefined();
 	});
 });

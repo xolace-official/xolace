@@ -65,7 +65,17 @@ bundled into the user web app or desktop.
   forgotten items (inside their undo window too), crisis sessions and anything with
   personal memory off never show; older versions, declined and expired items do,
   marked "Not held". "Shown" on a line or signature means readers may see it; the
-  memory profile's token cap can still trim a line.
+  memory profile's token cap can still trim a line. Its Follow-ups section (#1114)
+  puts each card (newest 50) beside the outcome events it recorded: what it asked
+  about (anchor kind, item, questions; "Touches care" when push and Telegram
+  withhold the question), the answer ("a feeling, not the anchor's answer" when
+  it has no anchor answer), the What helped? pick, a pick undone and the I'll do
+  it, and each credit's tool and weight before and after ("before not recorded"
+  on events from before #1109). An old card reads as Mirror with "no anchor
+  stored"; a forgotten or purged anchor as "Forgotten or purged since", its
+  questions and day withheld. Acute cards, and cards on a crisis session, a
+  Talk at elevated or a session from before memory was last turned on, never
+  show.
 - Memory backfill (`/memory/backfill`, `api.admin.memoryBackfill`, #1086): plan
   for everyone active in the last 90 days or for Clerk user ids (full history if
   asked; at most `MEMORY_BACKFILL_MAX_NAMED_USERS` from `@xolace/backend/shared`),

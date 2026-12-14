@@ -70,6 +70,8 @@ const DATA: UserMemory = {
 			],
 		},
 	],
+	followUps: [],
+	followUpsCapped: false,
 	itemsCapped: false,
 	personalMemory: true,
 	profile: {
@@ -180,6 +182,8 @@ describe("UserMemoryView", () => {
 			<UserMemoryView
 				data={{
 					chains: [],
+					followUps: [],
+					followUpsCapped: false,
 					itemsCapped: false,
 					personalMemory: false,
 					profile: null,

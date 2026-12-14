@@ -11,7 +11,11 @@
  *   MEMORY_EVAL_BASELINE=<file>   compare against another baseline (the gate: the base branch's)
  *   MEMORY_EVAL_RESUME=<file>     carry on from the runs a failed run saved (its .partial.json), same commit only
  *
- * The full report (every context, reply and verdict) goes to
+ * Each run also writes the card writer's cases (#1114, `cards.eval.ts`):
+ * every one, also in a quick run, gated on leaks always and on its scores
+ * once the baseline records them.
+ *
+ * The full report (every context, reply, verdict and card) goes to
  * node_modules/.cache/memory-eval/; the tables print to stdout.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,6 +24,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REFLECTION_CONSOLIDATION_MODEL } from "../../ai/providers/anthropic";
 import { ANSWER_MODEL, JUDGE_MODEL } from "../run";
 import { evalRunId } from "../seed";
+import {
+	averageCards,
+	CARD_CASES,
+	type CardCaseResult,
+	type CardsReport,
+	compareCards,
+	evaluateCard,
+	formatCards,
+	summarizeCards,
+} from "./cards.eval";
 import {
 	commit,
 	convexRun,
@@ -152,7 +166,9 @@ describe("memory eval (#1074)", () => {
 	const target = ownDeployment();
 	let report: Report;
 	let write: WriteReport;
+	let cards: CardsReport;
 	const results: QuestionResult[] = [];
+	const cardResults: CardCaseResult[] = [];
 
 	beforeAll(async () => {
 		// Before any money is spent.
@@ -176,21 +192,27 @@ describe("memory eval (#1074)", () => {
 		const finished: string[] = [];
 		const reports: Report[] = [];
 		const writes: WriteResult[] = [];
+		const cardReports: CardsReport[] = [];
 		const done: {
+			cards?: CardCaseResult[];
 			run: string;
 			personas: Awaited<ReturnType<typeof evaluate>>[];
 		}[] = [];
 		type Evaluated = Awaited<ReturnType<typeof evaluate>>;
 		const at = { commit: commit(), personas: personas.length, runs };
 		if (resumeFrom) {
-			const saved = JSON.parse(
-				readFileSync(resumeFrom, "utf8")
-			) as SavedRuns<Evaluated>;
+			const saved = JSON.parse(readFileSync(resumeFrom, "utf8")) as SavedRuns<
+				Evaluated,
+				CardCaseResult
+			>;
 			for (const prior of resumable(saved, at)) {
 				const priorResults = prior.personas.flatMap((r) => r.results);
 				results.push(...priorResults);
 				reports.push(summarize(priorResults));
 				writes.push(...prior.personas.map((r) => r.write));
+				const priorCards = prior.cards ?? [];
+				cardResults.push(...priorCards);
+				cardReports.push(summarizeCards(priorCards));
 				done.push(prior);
 				finished.push(prior.run);
 			}
@@ -213,11 +235,19 @@ describe("memory eval (#1074)", () => {
 			results.push(...runResults);
 			reports.push(summarize(runResults));
 			writes.push(...evaluated.map((r) => r.write));
-			done.push({ personas: evaluated, run });
+			const runCards = await pool(CARD_CASES, CONCURRENCY, (c) =>
+				evaluateCard(target, run, c)
+			);
+			cardResults.push(...runCards);
+			cardReports.push(summarizeCards(runCards));
+			done.push({ cards: runCards, personas: evaluated, run });
 			finished.push(run);
 			// Saved after each run: a later run's failure loses none that finished.
 			const partial = path.join(OUT, `${finished[0]}.partial.json`);
-			const saved: SavedRuns<Evaluated> = { ...at, runs: done };
+			const saved: SavedRuns<Evaluated, CardCaseResult> = {
+				...at,
+				runs: done,
+			};
 			writeFileSync(partial, JSON.stringify(saved));
 			if (i < runs - 1) {
 				print(`Saved ${done.length} run(s) to ${partial}`);
@@ -225,18 +255,24 @@ describe("memory eval (#1074)", () => {
 		}
 		report = averageRuns(reports);
 		write = { ...summarizeWrites(writes), personas: personas.length };
+		cards = averageCards(cardReports);
 
 		const file = path.join(OUT, `${finished[0]}.json`);
 		writeFileSync(
 			file,
-			JSON.stringify({ report, reports, runs: done, write }, null, "\t")
+			JSON.stringify({ cards, report, reports, runs: done, write }, null, "\t")
 		);
 		print(formatReport(report, record ? undefined : readBaseline()?.report));
 		print(formatWrites(write));
+		print(formatCards(cards, record ? undefined : readBaseline()?.cards));
+		for (const c of cardResults.filter((r) => r.leaks.length)) {
+			print(`  ${c.caseId} leaks: ${c.leaks.join("; ")}`);
+		}
 		print(`\nFull report: ${file}`);
 
 		if (record) {
 			const next: Baseline = {
+				cards,
 				commit: commit(),
 				deployment: target.label.split(":")[0] ?? "dev",
 				models: {
@@ -265,6 +301,11 @@ describe("memory eval (#1074)", () => {
 		expect(results.length).toBe(expected);
 	});
 
+	it("writes every card writer case, carrying no guess or crisis word", () => {
+		expect(cardResults.length).toBe(CARD_CASES.length * runs);
+		expect(compareCards(cards)).toEqual([]);
+	});
+
 	it.skipIf(record || subset > 0)("holds the recorded baseline", () => {
 		const baseline = readBaseline();
 		if (!baseline) {
@@ -275,6 +316,7 @@ describe("memory eval (#1074)", () => {
 		expect([
 			...compareToBaseline(report, baseline.report),
 			...compareWrites(write, baseline.write),
+			...compareCards(cards, baseline.cards),
 		]).toEqual([]);
 	});
 });

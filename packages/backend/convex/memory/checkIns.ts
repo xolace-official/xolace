@@ -19,7 +19,7 @@ import {
 	plusDays,
 } from "./eventPolicy";
 import { memoryAccess, reachableItem, timezoneOf } from "./gate";
-import { isHealthSpecific, isSensitiveDate } from "./itemPolicy";
+import { touchesCare } from "./itemPolicy";
 import type { MemoryItemEvent, MemoryItemMoment } from "./itemValidators";
 import {
 	awaitsSightings,
@@ -105,24 +105,6 @@ export type NamedEvent = {
 	plus: boolean;
 	text: string;
 };
-
-/**
- * Care a lock screen never names, past the health rule extraction keeps
- * items by: a procedure, a scan, a test, a clinic.
- */
-const MEDICAL =
-	/\b(?:surg\w*|operations?|op|hospital\w*|clinic\w*|doctors?|gp|dentist\w*|dental|scans?|mri|x-?rays?|biops\w*|chemo\w*|radiother\w*|ivf|smear|blood tests?|test results|consultant|specialist|physio\w*|check-?ups?)\b/i;
-
-/**
- * Whether any of these words touch a loss, a breakup, their health or their
- * care: what no push names, and Telegram's reveal never quotes (#1112).
- */
-export const touchesCare = (words: (string | undefined)[]): boolean =>
-	words.some(
-		(w) =>
-			w !== undefined &&
-			(isSensitiveDate(w) || isHealthSpecific(w) || MEDICAL.test(w))
-	);
 
 /**
  * The name an event check-in may say: never one about a loss, a breakup,

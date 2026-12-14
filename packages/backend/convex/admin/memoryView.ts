@@ -12,6 +12,7 @@ import {
 	memoryItemTypeValidator,
 } from "../memory/itemValidators";
 import { profileSectionValidator } from "../memory/profileValidators";
+import { asFollowUp, followUpValidator } from "./memoryFollowUps";
 import { userByClerkId } from "./userLookup";
 
 /**
@@ -22,7 +23,9 @@ import { userByClerkId } from "./userLookup";
  * items show, marked as no reader holding them, but nothing forgotten (its
  * undo window included), nothing from a crisis session and nothing with
  * personal memory off. Sources are session ids, dates and kinds, never a
- * session's words; an item's own quote is part of the item and shows.
+ * session's words; an item's own quote is part of the item and shows. Its
+ * follow-ups (#1114) say why a tool rose or faded: each one's anchor and
+ * answer beside the outcome event it recorded (`memoryFollowUps.ts`).
  */
 
 const itemValidator = v.object({
@@ -59,6 +62,13 @@ type SessionEntry = Infer<typeof sessionValidator>;
 const memoryViewValidator = v.object({
 	/** Each item's version chain, newest version first; newest chains first. */
 	chains: v.array(v.object({ versions: v.array(itemValidator) })),
+	/**
+	 * Their follow-ups, newest first, never an acute one or one about a
+	 * crisis session (#1114).
+	 */
+	followUps: v.array(followUpValidator),
+	/** They have more follow-ups than the view reads: the oldest are left out. */
+	followUpsCapped: v.boolean(),
 	/** More items were kept than the view reads: the oldest versions are left out. */
 	itemsCapped: v.boolean(),
 	personalMemory: v.boolean(),
@@ -86,7 +96,10 @@ const memoryViewValidator = v.object({
 			writerVersion: v.string(),
 		})
 	),
-	/** The sessions items and emotional signatures rest on: ids, dates and kinds only. */
+	/**
+	 * The sessions items, emotional signatures and follow-ups rest on: ids,
+	 * dates and kinds only.
+	 */
 	sessions: v.array(sessionValidator),
 	/** Emotional signatures with the sessions they cite. */
 	signatures: v.array(
@@ -181,6 +194,8 @@ export const viewUserMemory = adminMutation({
 		const row = memory.profile?.row;
 		return {
 			chains: chainsOf(memory.items),
+			followUps: memory.followUps.map(asFollowUp),
+			followUpsCapped: memory.followUpsCapped,
 			itemsCapped: memory.itemsCapped,
 			personalMemory: access.personalMemory,
 			profile: row
@@ -206,6 +221,7 @@ export const viewUserMemory = adminMutation({
 					item.sessionId ? [item.sessionId] : []
 				),
 				...memory.signatures.flatMap((s) => s.signature.citedSessionIds),
+				...memory.followUps.map((f) => f.card.sessionId),
 			]),
 			signatures: memory.signatures.map(({ shown, signature }) => ({
 				sessionIds: signature.citedSessionIds,

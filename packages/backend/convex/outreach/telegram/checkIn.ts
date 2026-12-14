@@ -14,7 +14,7 @@ import {
 } from "../../followUps/anchors";
 import { anchorVersion } from "../../followUps/eventVersion";
 import { heldAnchorWithItem, heldCardText } from "../../followUps/rewrite";
-import { touchesCare } from "../../memory/checkIns";
+import { touchesCare } from "../../memory/itemPolicy";
 import type { FollowUpTier } from "../validators";
 import { appLink } from "./appLinks";
 import {
