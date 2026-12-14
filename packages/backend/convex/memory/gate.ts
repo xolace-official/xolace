@@ -2509,9 +2509,11 @@ export const screenRecall = internalQuery({
 // THE ADMIN READER (#1085): the one named exception to what a reader
 // holds. Staff debugging a bad recall report see what memory keeps for one
 // user, older versions and declined items included, each marked whether a
-// reader holds it. Never past `keptItem`: nothing forgotten (inside its undo
-// window too), nothing resting on a crisis session, nothing with personal
-// memory off. Only `admin/memoryView.ts` calls it, audited.
+// reader holds it, and their follow-ups with the items each names and the
+// outcome events it recorded (#1114). Never past `keptItem`: nothing
+// forgotten (inside its undo window too), nothing resting on a crisis
+// session, nothing with personal memory off. Only `admin/memoryView.ts`
+// calls it, audited.
 // =============================================================
 
 /** Memory items the admin reader reads at most, newest versions first. */
@@ -2530,8 +2532,41 @@ type AdminLine = {
 	shown: boolean;
 };
 
+/**
+ * One follow-up as the admin reader sees it (#1114): what it asked and how
+ * they answered, beside the outcome event its answer recorded. Every item
+ * it names is read as `keptItem` keeps it: null for one forgotten or purged
+ * since, and then the anchor's questions, which name it, are left out.
+ */
+export type AdminFollowUp = {
+	card: Omit<
+		Doc<"follow_up_cards">,
+		"anchorQuestion" | "anchorQuestionAfter" | "cardText"
+	>;
+	/** The anchored item, or null: none stored, or no longer kept. */
+	anchorItem: AdminItem | null;
+	/** The anchor's questions, only while memory keeps its item. */
+	questions: { after?: string; before: string } | null;
+	/** The tool picked under What helped?, the one undone, the one started. */
+	picked: AdminItem | null;
+	undone: AdminItem | null;
+	started: AdminItem | null;
+	/** Its answer's credit: at most one a card (`memory/tools.ts`). */
+	outcomes: {
+		event: Doc<"memory_outcome_events">;
+		/** The tool credited, or null: forgotten or purged since. */
+		tool: AdminItem | null;
+		/** The guess a pick's credit replaced, or null. */
+		replaced: AdminItem | null;
+	}[];
+};
+
 /** What memory keeps for one user, as the admin reader sees it. */
 export type AdminMemory = {
+	/** Their follow-ups, newest first (`ADMIN_FOLLOW_UPS`). */
+	followUps: AdminFollowUp[];
+	/** They have more follow-ups than the admin reader reads. */
+	followUpsCapped: boolean;
 	items: AdminItem[];
 	/** More items were kept than the admin reader reads (`ADMIN_ITEMS`). */
 	itemsCapped: boolean;
@@ -2547,8 +2582,8 @@ export type AdminMemory = {
  * Everything memory keeps for one user, for the admin memory view: every
  * kept item (`keptItem`) with whether readers hold it (`itemInReach`); the
  * memory profile's lines whose cited items are all kept, with whether
- * readers see each (`citable`); emotional signatures citing sessions in reach.
- * Refuses any reader but `admin`.
+ * readers see each (`citable`); emotional signatures citing sessions in reach;
+ * their follow-ups (`keptFollowUps`). Refuses any reader but `admin`.
  */
 export async function adminMemory(
 	ctx: QueryCtx,
@@ -2560,7 +2595,14 @@ export async function adminMemory(
 		);
 	}
 	if (!access.personalMemory) {
-		return { items: [], itemsCapped: false, profile: null, signatures: [] };
+		return {
+			followUps: [],
+			followUpsCapped: false,
+			items: [],
+			itemsCapped: false,
+			profile: null,
+			signatures: [],
+		};
 	}
 	const now = Date.now();
 	// The index is [profile, latest]: descending puts newest versions first.
@@ -2582,7 +2624,9 @@ export async function adminMemory(
 		}
 	}
 	const row = await memoryProfileRow(ctx, access.profileId);
+	const followUps = await keptFollowUps(ctx, access, now);
 	return {
+		...followUps,
 		items,
 		itemsCapped: rows.length === ADMIN_ITEMS,
 		profile: row && {
@@ -2653,4 +2697,111 @@ async function keptLines(
 		}
 	}
 	return lines;
+}
+
+/** Follow-ups the admin reader reads at most, newest first. */
+const ADMIN_FOLLOW_UPS = 50;
+/** A card records one outcome event; more is a stray, still shown. */
+const OUTCOMES_PER_CARD = 5;
+
+/**
+ * Their follow-ups for the admin memory view (#1114), newest first, each
+ * with the items it names as memory keeps them and the outcome events its
+ * answer recorded. Never an acute follow-up, nor one about a crisis session
+ * or a session no longer theirs and kept: nothing resting on one shows. Not
+ * `cardText`, which is written from the session's mirror.
+ */
+async function keptFollowUps(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<Pick<AdminMemory, "followUps" | "followUpsCapped">> {
+	const cards = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_created", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.order("desc")
+		.take(ADMIN_FOLLOW_UPS);
+	// Each item named judged once: kept at all, and held by a reader.
+	const judged = new Map<Id<"memory_items">, AdminItem | null>();
+	const judge = async (id: Id<"memory_items"> | undefined) => {
+		if (id === undefined) {
+			return null;
+		}
+		if (!judged.has(id)) {
+			const item = await ctx.db.get("memory_items", id);
+			const kept = item && (await keptItem(ctx, access, item));
+			judged.set(
+				id,
+				kept && item
+					? { inReach: await itemInReach(ctx, access, item, now), item: kept }
+					: null
+			);
+		}
+		return judged.get(id) ?? null;
+	};
+	const followUps: AdminFollowUp[] = [];
+	for (const card of cards) {
+		if (await restsOnUnkept(ctx, access, card)) {
+			continue;
+		}
+		const { anchorQuestion, anchorQuestionAfter, cardText, ...shown } = card;
+		const anchorItem = await judge(card.anchorItemId);
+		const events = await ctx.db
+			.query("memory_outcome_events")
+			.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
+			.take(OUTCOMES_PER_CARD);
+		const outcomes: AdminFollowUp["outcomes"] = [];
+		for (const event of events) {
+			outcomes.push({
+				event,
+				replaced: await judge(event.replaced?.itemId),
+				tool: await judge(event.itemId),
+			});
+		}
+		followUps.push({
+			anchorItem,
+			card: shown,
+			outcomes,
+			picked: await judge(card.helpedPick?.itemId),
+			questions:
+				anchorItem && anchorQuestion !== undefined
+					? {
+							before: anchorQuestion,
+							...(anchorQuestionAfter !== undefined && {
+								after: anchorQuestionAfter,
+							}),
+						}
+					: null,
+			started: await judge(card.toolStarted?.itemId),
+			undone: await judge(card.helpedPickUndone?.itemId),
+		});
+	}
+	return {
+		followUps,
+		followUpsCapped: cards.length === ADMIN_FOLLOW_UPS,
+	};
+}
+
+/**
+ * Whether a follow-up rests on what memory never keeps: an acute card, or
+ * a session gone, no longer theirs, not kept, or a crisis (`keptItem`'s
+ * session rule).
+ */
+async function restsOnUnkept(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "profileId">,
+	card: Doc<"follow_up_cards">
+): Promise<boolean> {
+	if (card.tier === "acute") {
+		return true;
+	}
+	const session = await ctx.db.get("sessions", card.sessionId);
+	return !(
+		session &&
+		session.emotionalProfileId === access.profileId &&
+		session.kept !== false &&
+		session.safeguardLevel !== "crisis"
+	);
 }
