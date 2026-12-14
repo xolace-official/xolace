@@ -2711,8 +2711,13 @@ async function keptLines(
 	return lines;
 }
 
-/** Follow-ups the admin reader reads at most, newest first. */
+/** Follow-ups the admin reader shows at most, newest first. */
 const ADMIN_FOLLOW_UPS = 50;
+/**
+ * Cards it looks through at most for them: hidden ones (acute, a crisis)
+ * are skipped, so it reads past the 50 it shows, but not without end.
+ */
+const ADMIN_FOLLOW_UPS_READ = 4 * ADMIN_FOLLOW_UPS;
 /** A card records one outcome event; more is a stray, still shown. */
 const OUTCOMES_PER_CARD = 5;
 
@@ -2735,8 +2740,7 @@ async function keptFollowUps(
 			q.eq("emotionalProfileId", access.profileId)
 		)
 		.order("desc")
-		// One past the cap says whether any were left out.
-		.take(ADMIN_FOLLOW_UPS + 1);
+		.take(ADMIN_FOLLOW_UPS_READ);
 	// Each item named judged once: kept at all, and held by a reader.
 	const judged = new Map<Id<"memory_items">, AdminItem | null>();
 	const judge = async (id: Id<"memory_items"> | undefined) => {
@@ -2756,9 +2760,15 @@ async function keptFollowUps(
 		return judged.get(id) ?? null;
 	};
 	const followUps: AdminFollowUp[] = [];
-	for (const card of cards.slice(0, ADMIN_FOLLOW_UPS)) {
+	// Capped once a card that would show is left out, or cards went unread.
+	let capped = cards.length === ADMIN_FOLLOW_UPS_READ;
+	for (const card of cards) {
 		if (await restsOnUnkept(ctx, access, card)) {
 			continue;
+		}
+		if (followUps.length === ADMIN_FOLLOW_UPS) {
+			capped = true;
+			break;
 		}
 		const {
 			anchorDate,
@@ -2805,7 +2815,7 @@ async function keptFollowUps(
 	}
 	return {
 		followUps,
-		followUpsCapped: cards.length > ADMIN_FOLLOW_UPS,
+		followUpsCapped: capped,
 	};
 }
 

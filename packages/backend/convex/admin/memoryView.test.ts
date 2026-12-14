@@ -891,6 +891,37 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 		expect(result?.followUpsCapped).toBe(false);
 	});
 
+	it("says none were left out when the one past 50 is a card it never shows", async () => {
+		vi.setSystemTime(Date.UTC(2026, 11, 12, 11));
+		await followUp({ tier: "acute" });
+		for (let i = 0; i < 50; i++) {
+			vi.setSystemTime(Date.UTC(2026, 11, 12, 12) + i);
+			await followUp();
+		}
+
+		const result = await view();
+
+		expect(result?.followUps).toHaveLength(50);
+		expect(result?.followUpsCapped).toBe(false);
+	});
+
+	it("shows the newest 50 it may show, reading past hidden ones", async () => {
+		vi.setSystemTime(Date.UTC(2026, 11, 12, 11));
+		const oldest = await followUp();
+		for (let i = 0; i < 49; i++) {
+			vi.setSystemTime(Date.UTC(2026, 11, 12, 12) + i);
+			await followUp();
+		}
+		vi.setSystemTime(Date.UTC(2026, 11, 12, 13));
+		await followUp({ tier: "acute" });
+
+		const result = await view();
+
+		expect(result?.followUps).toHaveLength(50);
+		expect(result?.followUps.map((f) => f.id)).toContain(oldest);
+		expect(result?.followUpsCapped).toBe(false);
+	});
+
 	it("writes one audit row per look, with follow-ups to show or none", async () => {
 		expect((await view())?.followUps).toEqual([]);
 		await followUp();
