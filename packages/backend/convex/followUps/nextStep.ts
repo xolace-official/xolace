@@ -26,6 +26,7 @@ import {
 	type Anchor,
 	type AnchorAnswer,
 	anchorAnswerValidator,
+	anchorOf,
 	answersTaken,
 	saysHowItWent,
 } from "./anchors";
@@ -84,16 +85,24 @@ const NOT_GOOD = new Set(["still_here", "heavier"]);
 /**
  * The anchor a check-in's answer was given to, when the answer is one it
  * takes and reads as not good, or null. Read as `resolveCardCore` reads it:
- * the held anchor, an event's answers in either version.
+ * the held anchor, an event's answers in either version. A feeling answer
+ * on an anchored card (Telegram's buttons before the reveal, an older
+ * build) was given to the mirror, as `waiting.getAnswered` reads it: never
+ * the anchored tool not helping.
  */
 async function notGoodAnswer(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
 	answer: AnchorAnswer
 ): Promise<Anchor | null> {
-	const anchor = await heldAnchor(ctx, card);
-	const taken = anchor.kind === "mirror" ? anchor.answers : answersTaken(card);
-	const offered = taken.find((a) => a.answer === answer);
+	const held = await heldAnchor(ctx, card);
+	const taken = held.kind === "mirror" ? held.answers : answersTaken(card);
+	const anchor = taken.some((a) => a.answer === answer)
+		? held
+		: anchorOf({ ...card, anchorKind: undefined });
+	const offered = (anchor === held ? taken : anchor.answers).find(
+		(a) => a.answer === answer
+	);
 	return offered?.response && NOT_GOOD.has(offered.response) ? anchor : null;
 }
 
@@ -251,7 +260,11 @@ export const fitInput = internalQuery({
 			recitable(access, session) && session.confirmationState !== "gave_up"
 				? session.mirrorText
 				: undefined;
-		const text = [card.anchorQuestion, mirror ?? card.cardText]
+		// The question only while its anchor is still held: a forgotten item's
+		// words never go to the embedder (`anchorQuestion` outlives a forget).
+		const anchor = await heldAnchor(ctx, card);
+		const question = anchor.kind === "mirror" ? undefined : anchor.question;
+		const text = [question, mirror ?? card.cardText]
 			.filter((line): line is string => Boolean(line))
 			.join("\n");
 		return { access, text };

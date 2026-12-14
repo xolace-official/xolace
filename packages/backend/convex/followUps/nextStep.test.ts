@@ -269,8 +269,61 @@ describe("the tool a not-good answer offers", () => {
 		);
 		expect(await nextStep(cardId, "helped")).toBeNull();
 		expect(await nextStep(cardId, "a_little")).toBeNull();
-		// A mirror's answer, on a check-in about the walk.
-		expect(await nextStep(cardId, "heavier")).toBeNull();
+		// A mirror's answer, on a check-in about the walk: the mirror's next
+		// step, never the walk not helping.
+		expect(await nextStep(cardId, "heavier")).toMatchObject({
+			tool: { askedAbout: false, id: walk },
+		});
+	});
+
+	it("after a feeling answer on a tool check-in (Telegram before the reveal) is the mirror's", async () => {
+		const walk = await told(WALK);
+		const breathing = await told(BREATHING);
+		const cardId = await walkCheckIn(await finished("Work got loud."), walk);
+		await show(cardId);
+		// Tapped Got heavier before What was this about?: no anchor answer.
+		await answer(cardId, "heavier");
+		expect((await card(cardId))?.anchorAnswer).toBeUndefined();
+
+		const step = await nextStep(cardId, "heavier");
+		expect(step?.tool?.askedAbout).toBe(false);
+		expect([walk, breathing]).toContain(step?.tool?.id);
+		// Read as the app opens it from Telegram's link.
+		const answered = await user.t.query(api.followUps.waiting.getAnswered, {
+			cardId,
+		});
+		expect(answered?.answer.answer).toBe("heavier");
+		expect(answered?.card.anchor.kind).toBe("mirror");
+	});
+
+	it("is fitted without the question of an anchor they forgot since", async () => {
+		const walk = await told(WALK);
+		await told(BREATHING);
+		const cardId = await walkCheckIn(await finished("Work got loud."), walk);
+		const fitText = async () =>
+			(
+				await user.root.query(internal.followUps.nextStep.fitInput, {
+					cardId,
+				})
+			)?.text;
+		expect(await fitText()).toContain("Did your walk round the block help?");
+
+		// Forgotten, as `forgetItems` marks it; the card keeps its question.
+		await user.root.run(async (ctx) => {
+			const forgetId = await ctx.db.insert("memory_forgets", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				itemIds: [walk],
+				purgeAt: Date.now() + 7 * DAY,
+				sessionIds: [],
+				text: WALK.text,
+			});
+			await ctx.db.patch("memory_items", walk, { forgetId });
+		});
+
+		const text = await fitText();
+		expect(text).toBeDefined();
+		expect(text).not.toContain("walk");
 	});
 
 	it("is none on an acute check-in, after a crisis session, or with memory off", async () => {
@@ -464,6 +517,40 @@ describe("I'll do it", () => {
 		).toBe("refused");
 		expect((await card(mine))?.toolStarted).toBeUndefined();
 		expect((await toolDoc(breathing))?.usedAt).toBe(usedAt);
+
+		// Their own answered check-in, with the first user's tool.
+		const theirSession = await seedSession(user.root, other.profileId, {
+			mirrorText: "Exam panic.",
+			rawInput: "Exam panic.",
+			state: "completed",
+		});
+		await seedMetadata(user.root, theirSession, other.profileId, {});
+		const theirs = await user.root.run((ctx) =>
+			ctx.db.insert("follow_up_cards", {
+				cardText: "How's it sitting now?",
+				createdAt: Date.now(),
+				emotionalProfileId: other.profileId,
+				escalationDerived: false,
+				sessionId: theirSession,
+				status: "shown",
+				tier: "standard",
+				workflowId: "wf2" as WorkflowId,
+			})
+		);
+		await other.t.mutation(api.followUps.resolveCard, {
+			cardId: theirs,
+			response: "still_here",
+		});
+		expect((await card(theirs))?.status).toBe("resolved");
+
+		expect(
+			await other.t.mutation(api.followUps.nextStep.startTool, {
+				cardId: theirs,
+				toolId: breathing,
+			})
+		).toBe("refused");
+		expect((await card(theirs))?.toolStarted).toBeUndefined();
+		expect((await toolDoc(breathing))?.usedAt).toBe(usedAt);
 	});
 
 	it("goes with the check-in's anchor when memory is turned off", async () => {
@@ -475,9 +562,16 @@ describe("I'll do it", () => {
 			cardId,
 			toolId: breathing,
 		});
+		// Written, so what follows is clearing, not never writing.
+		const before = await card(cardId);
+		expect(before?.toolStarted).toBeDefined();
+		expect(before?.fittingTools).toBeDefined();
 
+		vi.advanceTimersByTime(MINUTE);
 		await memoryOff();
 		const after = await card(cardId);
+		// The check-in stays; only what memory added goes.
+		expect(after?._id).toBe(cardId);
 		expect(after?.toolStarted).toBeUndefined();
 		expect(after?.fittingTools).toBeUndefined();
 	});
