@@ -154,6 +154,10 @@ Rules that keep tests honest:
   are unsent, and the kept line `check-in-helped-kept` with `check-in-helped-kept-undo`.
   Its dev seed, a passed event's check-in, is `dev-seed-follow-up-event`
   (`follow-up-what-helped`).
+  A check-in answered on Telegram (#1112) opens on its next step from
+  `xolace://check-in?cardId=…&answered=1&from=telegram`; its dev tile,
+  `dev-seed-follow-up-answered`, seeds the tool check-in answered Not this time and
+  opens that link (`follow-up-answered-elsewhere`).
   The saved follow-up flows still tap the answers by their label ("Feeling lighter").
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then

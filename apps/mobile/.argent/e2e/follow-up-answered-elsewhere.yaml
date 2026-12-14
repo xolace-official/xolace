@@ -1,0 +1,37 @@
+# A check-in answered on Telegram opens on its next step (#1112): Telegram's
+# reply to a not-good answer links to xolace://check-in?cardId=…&answered=1
+# &from=telegram, and the app shows what comes after that answer, never the
+# question again. The dev tile seeds the tool check-in answered Not this time
+# and opens that link through the app's scheme, as a tap on it would.
+# Needs E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true on the deployment, and a dev
+# build (Dev tools render under __DEV__). The seeded tools have no embeddings,
+# so the pick is by weight: deterministic.
+steps:
+  - echo: A brand-new onboarded account on Today
+  - run: sign-in-onboarded
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  - wait: 3000
+  # A simulator with a Xolace widget placed awards "Within reach" to the new
+  # account a few seconds in; its moment covers the screen until closed.
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - scroll-to: "Bump streak +1"
+  - await: { visible: "Bump streak +1" }
+  - wait: 500
+  - echo: Seed a walk check-in answered Not this time on Telegram, then open its link
+  - scroll-to: { target: { id: dev-seed-follow-up-answered } }
+  - tap: { id: dev-seed-follow-up-answered }
+  - echo: The check-in opens on the next step for that answer, not on the question
+  - await: { visible: { id: check-in-close }, timeout: 15000 }
+  - await: { visible: { id: check-in-tool }, timeout: 10000 }
+  - await: { visible: "The box breathing" }
+  - await: { visible: { id: check-in-talk } }
+  - assert: { hidden: { id: check-in-answer-not_this_time } }
+  - assert: { hidden: { id: check-in-answer-a_little } }
+  - echo: Closing leaves for where they were
+  - tap: { id: check-in-close }
+  - await: { hidden: { id: check-in-close }, timeout: 10000 }

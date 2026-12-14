@@ -15,3 +15,4 @@ tests:
   - follow-up-save-failure
   - follow-up-tool
   - follow-up-what-helped
+  - follow-up-answered-elsewhere
