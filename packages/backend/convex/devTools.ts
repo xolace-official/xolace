@@ -18,6 +18,7 @@ import { backfillProfile } from "./achievements/backfill";
 import type { AchievementId } from "./achievements/catalog";
 import { deleteResponsesForCard } from "./followUpResponses";
 import { workflow } from "./followUps";
+import { resolveCardCore } from "./followUps/resolve";
 import { findIntake } from "./intake/save";
 import { rankReplace, reflectionRank } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
@@ -641,68 +642,99 @@ export const seedToolCheckIn = mutation({
 	handler: async (ctx) => {
 		assertDevToolsEnabled();
 		const { profile } = await requireAuth(ctx);
-		const sessionId = await clearForSeedCard(ctx, profile._id);
-		const now = Date.now();
-		const base = {
-			createdAt: now,
-			emotionalProfileId: profile._id,
-			lastSeenAt: now,
-			latest: true,
-			origin: "stated" as const,
-			sightings: 1,
-			source: { kind: "user" as const },
-			status: "confirmed" as const,
-			type: "tool" as const,
-			usedAt: now,
-			version: 1,
-		};
-		const walk = await ctx.db.insert("memory_items", {
-			...base,
-			importance: 0.6,
-			quote: "Going round the block clears my head",
-			text: "A walk round the block helps them when work piles up.",
-			tool: {
-				howToTell: "your head feels clearer",
-				name: "your walk round the block",
-				steps: ["Put your shoes on", "Walk to the corner and back"],
-				whenToUse: "when work piles up",
-			},
-		});
-		await ctx.db.insert("memory_items", {
-			...base,
-			importance: 0.5,
-			quote: "Breathing in fours slows me down",
-			text: "Box breathing helps them slow down when they panic.",
-			tool: {
-				howToTell: "your breathing slows and your shoulders come down",
-				name: "the box breathing",
-				steps: [
-					"Breathe in for four",
-					"Hold for four",
-					"Breathe out for four",
-					"Hold for four, then go again",
-				],
-				whenToUse: "when your chest gets tight",
-			},
-		});
-		return await ctx.db.insert("follow_up_cards", {
-			anchorItemId: walk,
-			anchorKind: "tool",
-			anchorQuestion: "Did your walk round the block help?",
-			cardText:
-				"A couple of days ago you let something heavy out here. How's it sitting now?",
-			createdAt: now,
-			emotionalProfileId: profile._id,
-			escalationDerived: false,
-			readyAt: now,
-			sessionId,
-			status: "ready",
-			tier: "standard",
-			workflowId: `qa-seed-${now}` as WorkflowId,
-		});
+		return await insertToolCheckIn(ctx, profile._id);
 	},
 	returns: v.id("follow_up_cards"),
 });
+
+/**
+ * Seed the tool check-in above as already answered on Telegram, Not this
+ * time (#1112), for QA and the E2E flow of the link Telegram's reply carries:
+ * `xolace://check-in?cardId=…&answered=1&from=telegram` opens it on its next
+ * step (the box breathing), never asking again.
+ */
+export const seedAnsweredToolCheckIn = mutation({
+	args: {},
+	handler: async (ctx) => {
+		assertDevToolsEnabled();
+		const { profile } = await requireAuth(ctx);
+		const cardId = await insertToolCheckIn(ctx, profile._id);
+		await resolveCardCore(ctx, {
+			anchorAnswer: "not_this_time",
+			cardId,
+			profileId: profile._id,
+			response: "still_here",
+			source: "telegram",
+		});
+		return cardId;
+	},
+	returns: v.id("follow_up_cards"),
+});
+
+async function insertToolCheckIn(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<Id<"follow_up_cards">> {
+	const sessionId = await clearForSeedCard(ctx, profileId);
+	const now = Date.now();
+	const base = {
+		createdAt: now,
+		emotionalProfileId: profileId,
+		lastSeenAt: now,
+		latest: true,
+		origin: "stated" as const,
+		sightings: 1,
+		source: { kind: "user" as const },
+		status: "confirmed" as const,
+		type: "tool" as const,
+		usedAt: now,
+		version: 1,
+	};
+	const walk = await ctx.db.insert("memory_items", {
+		...base,
+		importance: 0.6,
+		quote: "Going round the block clears my head",
+		text: "A walk round the block helps them when work piles up.",
+		tool: {
+			howToTell: "your head feels clearer",
+			name: "your walk round the block",
+			steps: ["Put your shoes on", "Walk to the corner and back"],
+			whenToUse: "when work piles up",
+		},
+	});
+	await ctx.db.insert("memory_items", {
+		...base,
+		importance: 0.5,
+		quote: "Breathing in fours slows me down",
+		text: "Box breathing helps them slow down when they panic.",
+		tool: {
+			howToTell: "your breathing slows and your shoulders come down",
+			name: "the box breathing",
+			steps: [
+				"Breathe in for four",
+				"Hold for four",
+				"Breathe out for four",
+				"Hold for four, then go again",
+			],
+			whenToUse: "when your chest gets tight",
+		},
+	});
+	return await ctx.db.insert("follow_up_cards", {
+		anchorItemId: walk,
+		anchorKind: "tool",
+		anchorQuestion: "Did your walk round the block help?",
+		cardText:
+			"A couple of days ago you let something heavy out here. How's it sitting now?",
+		createdAt: now,
+		emotionalProfileId: profileId,
+		escalationDerived: false,
+		readyAt: now,
+		sessionId,
+		status: "ready",
+		tier: "standard",
+		workflowId: `qa-seed-${now}` as WorkflowId,
+	});
+}
 
 /**
  * Seed a `ready` check-in about a told job interview whose day is over,
