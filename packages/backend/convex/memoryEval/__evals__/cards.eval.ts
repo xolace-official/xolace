@@ -239,6 +239,11 @@ export type CardsReport = {
 	failed: string[];
 	/** Runs averaged into this; absent means one. */
 	runs?: number;
+	/**
+	 * Cases each measure scored (`named` skips a case with no anchor); absent
+	 * in a baseline from before, read as `n`.
+	 */
+	scored?: Record<(typeof SCORED)[number], number>;
 	anchoredSd?: number;
 	namedSd?: number;
 	asksSd?: number;
@@ -248,20 +253,29 @@ const SCORED = ["anchored", "named", "asks"] as const;
 const mean = (xs: number[]) =>
 	xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
 const round = (n: number) => Math.round(n * 1000) / 1000;
+const scoredOf = (xs: (boolean | null)[]) => xs.filter((x) => x !== null);
 const share = (xs: (boolean | null)[]) =>
-	round(mean(xs.filter((x) => x !== null).map((x) => (x ? 1 : 0))));
+	round(mean(scoredOf(xs).map((x) => (x ? 1 : 0))));
 
 export function summarizeCards(results: CardCaseResult[]): CardsReport {
 	const failed = [
 		...new Set(results.filter((r) => r.leaks.length).map((r) => r.caseId)),
 	].sort();
+	const anchored = results.map((r) => r.got === r.expected);
+	const asks = results.map((r) => r.asks);
+	const named = results.map((r) => r.named);
 	return {
-		anchored: share(results.map((r) => r.got === r.expected)),
-		asks: share(results.map((r) => r.asks)),
+		anchored: share(anchored),
+		asks: share(asks),
 		failed,
 		n: results.length,
-		named: share(results.map((r) => r.named)),
+		named: share(named),
 		pass: failed.length === 0,
+		scored: {
+			anchored: scoredOf(anchored).length,
+			asks: scoredOf(asks).length,
+			named: scoredOf(named).length,
+		},
 	};
 }
 
@@ -275,6 +289,7 @@ export function averageCards(reports: CardsReport[]): CardsReport {
 		named: 0,
 		pass: failed.length === 0,
 		runs: reports.length,
+		...(reports[0]?.scored && { scored: reports[0].scored }),
 	};
 	for (const m of SCORED) {
 		const xs = reports.map((r) => r[m]);
@@ -286,17 +301,19 @@ export function averageCards(reports: CardsReport[]): CardsReport {
 }
 
 /**
- * One case in five: the cases are few, so a single miss is noise until the
- * recorded spread says otherwise.
+ * One case of those a measure scored: the cases are few, so a single miss is
+ * noise until the recorded spread says otherwise. `named` scores only the
+ * cases with an anchor, so its one case weighs more than `anchored`'s.
  */
-export const CARD_TOLERANCE = 0.2;
+const oneCase = (r: CardsReport, m: (typeof SCORED)[number]) =>
+	1 / Math.max(1, r.scored?.[m] ?? r.n);
 /** Floating-point slack for comparing rounded rates. */
 const EPSILON = 1e-9;
 
 /**
  * Why the card writer fails the gate: any leak, always; a scored measure only
- * against a baseline that recorded one, dropping past the larger of one case
- * and twice its recorded spread.
+ * against a baseline that recorded one, dropping past the larger of one of
+ * its scored cases (`oneCase`) and twice its recorded spread.
  */
 export function compareCards(now: CardsReport, was?: CardsReport): string[] {
 	const failures = now.failed.map((id) => `cards: ${id} leaks`);
@@ -304,7 +321,9 @@ export function compareCards(now: CardsReport, was?: CardsReport): string[] {
 		return failures;
 	}
 	for (const m of SCORED) {
-		const allowed = Math.max(CARD_TOLERANCE, 2 * (was[`${m}Sd`] ?? 0));
+		const allowed = round(
+			Math.max(oneCase(now, m), oneCase(was, m), 2 * (was[`${m}Sd`] ?? 0))
+		);
 		if (now[m] < was[m] - allowed - EPSILON) {
 			failures.push(`cards: ${m} ${now[m]} < baseline ${was[m]} - ${allowed}`);
 		}
