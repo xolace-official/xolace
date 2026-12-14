@@ -228,9 +228,11 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   of `dailyAngleSeed`, so no item's words, name or day reach it. The first match wins:
   a told event that day, an anticipated moment as `momentsNow` holds one, a told event
   the next day, one the day before (with its `askedAfter` answer), then a follow-up
-  answered the day before (lighter or heavier; never acute, escalation-derived, a crisis
-  session or anchored on a forgotten item). An event that `touchesCare` gets a tender
-  shape, never courage or "went well". The day is theirs (`quoteCalendarDay` in
+  answered the day before, read by `resolvedAt` over their calendar day (lighter or
+  heavier; never acute, escalation-derived, a crisis session or anchored on an item
+  forgotten or purged). An event, or an answer's anchor, that `touchesCare` gets a
+  tender shape, never courage or "went well". An event counts as told only as a reader
+  holds it (a Talk at elevated's quote held back doesn't make it told). The day is theirs (`quoteCalendarDay` in
   `dailyQuotes/day.ts`): with the push on, the day its slot lands inside the quote's UTC
   date; else their day at noon UTC of it (the next day from UTC+12). Memory off, or no
   recent sessions, leaves the prompt as it was. A new shape adds a literal and its words.

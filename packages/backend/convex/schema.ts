@@ -1676,6 +1676,9 @@ export default defineSchema({
 		// App open query: "is there a ready/pending card for this user?"
 		.index("by_profile_status", ["emotionalProfileId", "status", "createdAt"])
 
+		// Daily quote day-shape: answers given on one of their days (#1105).
+		.index("by_profile_resolvedAt", ["emotionalProfileId", "resolvedAt"])
+
 		// Profile screen: follow-up history, newest first.
 		.index("by_profile_created", ["emotionalProfileId", "createdAt"])
 

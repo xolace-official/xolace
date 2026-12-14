@@ -464,6 +464,42 @@ describe("a day that touches their care", () => {
 });
 
 describe("the day after", () => {
+	it("an answer about an operation stays tender after its day has passed", async () => {
+		const id = await keepEvent("2026-12-10", {
+			event: { date: "2026-12-10", name: "your knee surgery" },
+			quote: "My knee surgery is on Thursday",
+			text: "They have knee surgery on 2026-12-10.",
+		});
+		await answerCard({
+			anchorItemId: id,
+			anchorKind: "event",
+			userResponse: "lighter",
+		});
+		await expectShape("after_tender");
+	});
+
+	it("finds yesterday's answer on an old card behind twenty newer ones", async () => {
+		for (let i = 0; i < 20; i++) {
+			await answerCard({
+				createdAt: CRON - DAY + i,
+				resolvedAt: Date.UTC(2026, 11, 11, 12),
+				userResponse: "still_here",
+			});
+		}
+		await answerCard({ createdAt: CRON - 6 * DAY, userResponse: "lighter" });
+		await expectShape("after_lighter");
+	});
+
+	it("an event told only in a Talk at elevated, whose words stay private, shapes nothing", async () => {
+		const talk = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			safeguardLevel: "elevated",
+			state: "completed",
+		});
+		await keepEvent(TODAY, { sessionId: talk });
+		expect(await entryLine()).toBe(RANDOM_LENS);
+	});
+
 	it.each<[EventAsked["answer"], Shape]>([
 		["went_well", "after_good"],
 		["mixed", "after_big"],
@@ -526,6 +562,14 @@ describe("the day after", () => {
 				const id = await keepEvent("2026-12-10");
 				await forget(id);
 				await answerCard({ anchorItemId: id, anchorKind: "event" });
+			},
+		],
+		[
+			"anchored on something forgotten and since purged",
+			async () => {
+				const id = await keepEvent("2026-12-10");
+				await answerCard({ anchorItemId: id, anchorKind: "event" });
+				await user.root.run((ctx) => ctx.db.delete("memory_items", id));
 			},
 		],
 	])("an answer %s shapes nothing", async (_name, seed) => {

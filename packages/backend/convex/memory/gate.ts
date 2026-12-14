@@ -928,7 +928,7 @@ const dayShapeValidator = v.union(
 );
 export type DayShape = Infer<typeof dayShapeValidator>;
 
-/** How many of their newest resolved follow-ups are looked through. */
+/** How many follow-ups answered the day before are looked through. */
 const ANSWERS_READ = 20;
 
 /** How many days either side of the quote's day an event shapes it. */
@@ -1019,13 +1019,13 @@ async function eventsNearDay(
 		EVENTS_READ
 	)) {
 		const occurrence = item.event && nearestOccurrence(item.event, day);
-		if (
-			!(occurrence && Math.abs(occurrence.days) <= DAYS_AROUND && isTold(item))
-		) {
+		if (!(occurrence && Math.abs(occurrence.days) <= DAYS_AROUND)) {
 			continue;
 		}
+		// Told as a reader holds it: a quote held back (a Talk at elevated)
+		// can't make it told.
 		const held = await heldItem(ctx, access, item, now);
-		if (held) {
+		if (held && isTold(held)) {
 			near.push({
 				care: touchesCare([held.text, held.quote, held.event?.name]),
 				days: occurrence.days,
@@ -1068,9 +1068,10 @@ async function momentOnDay(
  * their calendar that reads lighter or heavier, else none. Never an acute or
  * escalation-derived follow-up, never one about a crisis session, a session
  * they didn't keep or one from before memory was last turned back on
- * (`recitable`), nor one anchored on something they forgot (`keptItem`: an
- * anchor that has since expired or been declined still asked what it asked,
- * and the answer is their own).
+ * (`recitable`), nor one anchored on something they forgot or since
+ * purged (`keptItem`: an anchor that has since expired or been declined
+ * still asked what it asked, and the answer is their own). An answer about
+ * an anchor that touches their care gives `after_tender`.
  */
 async function answerTheDayBefore(
 	ctx: QueryCtx,
@@ -1079,39 +1080,50 @@ async function answerTheDayBefore(
 	timezone: string | undefined
 ): Promise<DayShape | null> {
 	const before = plusDays(day, -1);
-	const cards = await ctx.db
+	// Their day before, midnight to midnight where they are (23 or 25 hours
+	// across a clock change), newest answer first.
+	const from = Math.max(checkInDueAt(before, timezone, 0), access.since);
+	const until = checkInDueAt(day, timezone, 0);
+	const answered = await ctx.db
 		.query("follow_up_cards")
-		.withIndex("by_profile_status", (q) =>
-			q.eq("emotionalProfileId", access.profileId).eq("status", "resolved")
+		.withIndex("by_profile_resolvedAt", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.gte("resolvedAt", from)
+				.lt("resolvedAt", until)
 		)
 		.order("desc")
 		.take(ANSWERS_READ);
-	const answered = cards
-		.filter(
-			(card) =>
-				card.resolvedAt !== undefined &&
-				card.resolvedAt >= access.since &&
-				calendarDay(card.resolvedAt, timezone) === before &&
-				card.tier !== "acute" &&
-				!card.escalationDerived
-		)
-		.sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0));
 	for (const card of answered) {
 		const shape = card.userResponse && ANSWER_SHAPES[card.userResponse];
-		if (!shape) {
+		if (
+			!shape ||
+			card.status !== "resolved" ||
+			card.tier === "acute" ||
+			card.escalationDerived
+		) {
 			continue;
 		}
 		const session = await ctx.db.get("sessions", card.sessionId);
-		const anchor = card.anchorItemId
-			? await ctx.db.get("memory_items", card.anchorItemId)
-			: null;
-		if (
-			session &&
-			session.kept !== false &&
-			recitable(access, session) &&
-			(!anchor || (await keptItem(ctx, access, anchor)))
-		) {
+		if (!(session && session.kept !== false && recitable(access, session))) {
+			continue;
+		}
+		if (card.anchorItemId === undefined) {
 			return shape;
+		}
+		// An anchor purged since is as forgotten as one marked.
+		const stored = await ctx.db.get("memory_items", card.anchorItemId);
+		const anchor = stored && (await keptItem(ctx, access, stored));
+		if (anchor) {
+			return touchesCare([
+				anchor.text,
+				anchor.quote,
+				anchor.event?.name,
+				card.anchorQuestion,
+				card.anchorQuestionAfter,
+			])
+				? "after_tender"
+				: shape;
 		}
 	}
 	return null;
@@ -2723,7 +2735,8 @@ async function keptFollowUps(
 			q.eq("emotionalProfileId", access.profileId)
 		)
 		.order("desc")
-		.take(ADMIN_FOLLOW_UPS);
+		// One past the cap says whether any were left out.
+		.take(ADMIN_FOLLOW_UPS + 1);
 	// Each item named judged once: kept at all, and held by a reader.
 	const judged = new Map<Id<"memory_items">, AdminItem | null>();
 	const judge = async (id: Id<"memory_items"> | undefined) => {
@@ -2743,7 +2756,7 @@ async function keptFollowUps(
 		return judged.get(id) ?? null;
 	};
 	const followUps: AdminFollowUp[] = [];
-	for (const card of cards) {
+	for (const card of cards.slice(0, ADMIN_FOLLOW_UPS)) {
 		if (await restsOnUnkept(ctx, access, card)) {
 			continue;
 		}
@@ -2792,7 +2805,7 @@ async function keptFollowUps(
 	}
 	return {
 		followUps,
-		followUpsCapped: cards.length === ADMIN_FOLLOW_UPS,
+		followUpsCapped: cards.length > ADMIN_FOLLOW_UPS,
 	};
 }
 
