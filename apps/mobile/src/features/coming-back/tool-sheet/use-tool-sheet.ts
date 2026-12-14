@@ -3,7 +3,7 @@ import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import { router, useLocalSearchParams } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { trackToolStarted } from "@/lib/check-in-analytics";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
@@ -28,6 +28,15 @@ export function useToolSheetData(): ToolSheet {
 	const posthog = usePostHog();
 	const [starting, setStarting] = useState(false);
 	const tool = next?.tool ?? null;
+	// Not now, or a swipe down, while I'll do it saves: the write still lands,
+	// but nothing it brings back moves or speaks over the screen now showing.
+	const open = useRef(true);
+	useEffect(() => {
+		open.current = true;
+		return () => {
+			open.current = false;
+		};
+	}, []);
 
 	const start = async () => {
 		if (!(cardId && tool) || starting) {
@@ -38,12 +47,17 @@ export function useToolSheetData(): ToolSheet {
 			() => null
 		);
 		setStarting(false);
+		if (result === "started") {
+			trackToolStarted(posthog, tool.askedAbout);
+		}
+		if (!open.current) {
+			return;
+		}
 		if (result !== "started") {
 			playErrorNotice();
 			toast(TOOL_SHEET.failed);
 			return;
 		}
-		trackToolStarted(posthog, tool.askedAbout);
 		playAffirmativePress();
 		toast(TOOL_SHEET.started);
 		// Off to do it: the check-in under the sheet is done too.
@@ -52,7 +66,10 @@ export function useToolSheetData(): ToolSheet {
 
 	return {
 		actions: {
-			notNow: () => router.back(),
+			notNow: () => {
+				open.current = false;
+				router.back();
+			},
 			start: () => {
 				start().catch(() => undefined);
 			},

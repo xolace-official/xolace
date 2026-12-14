@@ -212,6 +212,8 @@ export const NEXT_STEP = {
 		icon: { android: "graphic_eq", ios: "waveform" },
 		sub: "Pick up from here, out loud",
 		title: "Talk it through",
+		/** The answer didn't save: Talk opens without the check-in. */
+		unsaved: "Couldn’t bring this check-in along. Talk starts fresh.",
 	},
 	tool: {
 		again: "There’s still time to try it",
@@ -226,7 +228,7 @@ export const NEXT_STEP = {
 } as const satisfies {
 	messages: Record<"talk" | "tool", { heavier: string; still: string }>;
 	others: string;
-	talk: { icon: IconName; sub: string; title: string };
+	talk: { icon: IconName; sub: string; title: string; unsaved: string };
 	tool: { again: string; icon: IconName; unnamed: string };
 	vent: { icon: IconName; sub: string; title: string };
 };
@@ -238,8 +240,11 @@ export const TOOL_SHEET = {
 	notNow: "Not now",
 	quote: "In your words",
 	start: "I’ll do it",
-	started: "Go gently. I’ll ask how it went.",
+	started: "Go gently. I’ve noted that you’re trying it.",
 	steps: "What you did",
+	/** The tool can't be read any more (memory turned off elsewhere). */
+	unavailable: "This isn’t here anymore.",
+	unavailableClose: "Close",
 	whenToUse: "When it helps",
 } as const;
 
