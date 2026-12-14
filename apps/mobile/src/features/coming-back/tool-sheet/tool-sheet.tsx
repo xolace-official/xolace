@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { Presets } from "react-native-pulsar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,8 +13,36 @@ import { useToolSheet } from "./tool-sheet-data";
 const SHEET_BOTTOM = 18;
 const LABEL = { fontSize: 12.5 } as const;
 const BODY = { fontSize: 16, lineHeight: 22 } as const;
-/** The most of the screen the tool takes before it scrolls, so the buttons stay on the sheet. */
+/** The most of the screen the tool takes before it scrolls, on a tall screen. */
 const TOOL_MAX_SHARE = 0.55;
+/**
+ * What the sheet can't use above its content: the gap the form sheet leaves
+ * under the status bar, its grabber, and the content's top padding and gap.
+ */
+const SHEET_CHROME = 96;
+/** The buttons' height before they're measured: the CTA, the link, their gaps. */
+const ACTIONS_GUESS = 120;
+/** The least of the tool that shows, scrolling, on the shortest window. */
+const TOOL_MIN = 96;
+
+/**
+ * How tall the tool may grow before it scrolls: its share of a tall screen,
+ * and never more than leaves room for the buttons, measured at the text size
+ * in use, so I'll do it and Not now stay on the sheet.
+ */
+function toolMaxHeight(
+	window: number,
+	insets: { bottom: number; top: number },
+	actions: number
+): number {
+	const room =
+		window -
+		insets.top -
+		SHEET_CHROME -
+		actions -
+		Math.max(insets.bottom, SHEET_BOTTOM);
+	return Math.max(TOOL_MIN, Math.min(window * TOOL_MAX_SHARE, room));
+}
 
 /**
  * Their own tool, as they told it (#1108): when it helps, what they did,
@@ -23,6 +52,7 @@ export function ToolSheetView() {
 	const insets = useSafeAreaInsets();
 	const { height } = useWindowDimensions();
 	const { state, actions } = useToolSheet();
+	const [actionsHeight, setActionsHeight] = useState(ACTIONS_GUESS);
 	const { tool } = state;
 	const pad = { paddingBottom: Math.max(insets.bottom, SHEET_BOTTOM) } as const;
 	if (!tool && state.loading) {
@@ -66,7 +96,7 @@ export function ToolSheetView() {
 			<ScrollView
 				className="grow-0"
 				contentContainerClassName="gap-4 px-6"
-				style={{ maxHeight: height * TOOL_MAX_SHARE }}
+				style={{ maxHeight: toolMaxHeight(height, insets, actionsHeight) }}
 			>
 				<AppText accessibilityRole="header" variant="title" weight="semibold">
 					{toolTitle(tool)}
@@ -104,7 +134,10 @@ export function ToolSheetView() {
 					</View>
 				) : null}
 			</ScrollView>
-			<View className="mt-2 gap-2 px-6">
+			<View
+				className="mt-2 gap-2 px-6"
+				onLayout={(e) => setActionsHeight(e.nativeEvent.layout.height)}
+			>
 				<View testID="check-in-tool-start">
 					<CtaButton
 						busy={state.starting}
