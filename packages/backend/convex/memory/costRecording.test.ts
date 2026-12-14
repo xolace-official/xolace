@@ -11,9 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
-import { type MemoryReader, openMemory, recall } from "./gate";
+import { fittingTools, type MemoryReader, openMemory, recall } from "./gate";
 
-const provider = vi.hoisted(() => ({ embeds: 0, messages: 0 }));
+const provider = vi.hoisted(() => ({
+	embeds: 0,
+	/** The next search fails, as a RAG outage would. */
+	failSearch: false,
+	messages: 0,
+}));
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../posthog", async () => (await mocks()).posthogMock());
@@ -49,10 +54,15 @@ vi.mock("../rag", async () => {
 			search: async (
 				ctx: unknown,
 				args: Parameters<typeof fake.rag.search>[1]
-			) => ({
-				...(await fake.rag.search(ctx, args)),
-				usage: { tokens: typeof args.query === "string" ? 7 : 0 },
-			}),
+			) => {
+				if (provider.failSearch) {
+					throw new Error("search unavailable");
+				}
+				return {
+					...(await fake.rag.search(ctx, args)),
+					usage: { tokens: typeof args.query === "string" ? 7 : 0 },
+				};
+			},
 		},
 	};
 });
@@ -87,6 +97,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 });
 
 beforeEach(() => {
+	provider.failSearch = false;
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(Date.UTC(2026, 9, 21, 12));
 });
@@ -174,6 +185,31 @@ describe("memory calls reach the ledger", () => {
 			{
 				calls: 1,
 				feature: "recall",
+				inputTokens: 7,
+				model: "text-embedding-3-small",
+				outputTokens: 0,
+			},
+		]);
+	});
+
+	it("a check-in's tool fit, even when the search after its embed fails", async () => {
+		const user = await asNewUser();
+		const { access } = await user.root.run((ctx) =>
+			openMemory(ctx, user.profileId, "followUp")
+		);
+		provider.failSearch = true;
+		const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		const ids = await user.root.action((ctx) =>
+			fittingTools(ctx, access, "Did your walk help?")
+		);
+
+		errors.mockRestore();
+		expect(ids).toEqual([]);
+		expect(await ledger(user)).toEqual([
+			{
+				calls: 1,
+				feature: "follow_up_fit",
 				inputTokens: 7,
 				model: "text-embedding-3-small",
 				outputTokens: 0,

@@ -1850,18 +1850,31 @@ export async function fittingTools(
 	try {
 		const startedAt = Date.now();
 		const asked = await embedQuery(text);
+		// Recorded before the search: a search that fails still spent the embed.
+		const eventKey = `follow_up_fit:${crypto.randomUUID()}`;
+		await recordEmbedding(ctx, {
+			eventKey,
+			feature: "follow_up_fit",
+			profileId: access.profileId,
+			startedAt,
+			tokens: asked.tokens,
+		});
 		const lane = await searchTools(ctx, {
 			limit: TOOL_POOL,
 			namespace: access.profileId,
 			query: asked.vector,
 		});
-		await recordEmbedding(ctx, {
-			eventKey: `follow_up_fit:${crypto.randomUUID()}`,
-			feature: "follow_up_fit",
-			profileId: access.profileId,
-			startedAt,
-			tokens: asked.tokens + lane.embedTokens,
-		});
+		// A vector query embeds nothing more; should the search ever embed, it
+		// is its own call.
+		if (lane.embedTokens > 0) {
+			await recordEmbedding(ctx, {
+				eventKey: `${eventKey}:search`,
+				feature: "follow_up_fit",
+				profileId: access.profileId,
+				startedAt,
+				tokens: lane.embedTokens,
+			});
+		}
 		const ranked = await rankTools(ctx, access.profileId, lane.hits, TOOL_POOL);
 		return ranked.map((t) => t.id);
 	} catch (error) {
