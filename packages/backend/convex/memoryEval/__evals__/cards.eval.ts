@@ -290,6 +290,8 @@ export function averageCards(reports: CardsReport[]): CardsReport {
  * recorded spread says otherwise.
  */
 export const CARD_TOLERANCE = 0.2;
+/** Floating-point slack for comparing rounded rates. */
+const EPSILON = 1e-9;
 
 /**
  * Why the card writer fails the gate: any leak, always; a scored measure only
@@ -303,7 +305,7 @@ export function compareCards(now: CardsReport, was?: CardsReport): string[] {
 	}
 	for (const m of SCORED) {
 		const allowed = Math.max(CARD_TOLERANCE, 2 * (was[`${m}Sd`] ?? 0));
-		if (now[m] < was[m] - allowed - 1e-9) {
+		if (now[m] < was[m] - allowed - EPSILON) {
 			failures.push(`cards: ${m} ${now[m]} < baseline ${was[m]} - ${allowed}`);
 		}
 	}

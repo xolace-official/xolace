@@ -11,7 +11,7 @@ type Outcome = FollowUp["outcomes"][number];
 
 const weight = (n: number) => n.toFixed(2);
 
-/** The tools its check-in named: What helped?'s pick, one undone, I'll do it. */
+/** The tools its follow-up named: What helped?'s pick, one undone, I'll do it. */
 export function ToolsCell({ followUp }: { followUp: FollowUp }) {
 	const { picked, started, undone } = followUp;
 	if (!(picked || started || undone)) {

@@ -45,12 +45,12 @@ const outcomeValidator = v.object({
 	id: v.id("memory_outcome_events"),
 	/**
 	 * The guess a What helped? pick's credit replaced (#1109): the tool, and
-	 * whether it had spent an earlier check-in's I'll do it.
+	 * whether it had spent an earlier follow-up's I'll do it.
 	 */
 	replaced: v.optional(
 		v.object({ item: namedItemValidator, spentStart: v.boolean() })
 	),
-	/** The earlier check-in whose I'll do it this credit spent (#1108). */
+	/** The earlier follow-up whose I'll do it this credit spent (#1108). */
 	spentStartOf: v.optional(v.id("follow_up_cards")),
 	/** The tool credited: the version newest then. */
 	tool: namedItemValidator,
@@ -60,7 +60,7 @@ const outcomeValidator = v.object({
 	weightBefore: v.optional(v.number()),
 });
 
-/** A tool a follow-up's check-in named, and when. */
+/** A tool a follow-up named, and when. */
 const stampedValidator = v.object({ at: v.number(), item: namedItemValidator });
 
 export const followUpValidator = v.object({
