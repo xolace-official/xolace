@@ -1590,6 +1590,9 @@ export default defineSchema({
 			v.object({
 				at: v.number(),
 				kept: v.optional(v.array(v.id("memory_items"))),
+				// New versions of older items the note kept: a retried save
+				// embeds them again, and Undo never forgets them.
+				revised: v.optional(v.array(v.id("memory_items"))),
 			})
 		),
 		// The tool they picked under What helped? (#1109), its newest

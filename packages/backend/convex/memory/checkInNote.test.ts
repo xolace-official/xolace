@@ -204,6 +204,41 @@ describe("a check-in's note", () => {
 		).toMatchObject({ kept: { name: "calling your sister Ama" }, told: true });
 	});
 
+	it("read again embeds a new version it kept, never one Undo would forget", async () => {
+		const walk = await told(WALK);
+		vi.advanceTimersByTime(DAY);
+		const cardId = await answeredCheckIn();
+		const LONG_WALK = {
+			...WALK,
+			quote: "I took the long way round the park and it helped",
+			text: "A long walk round the park helps them when work gets loud.",
+			// The walk, the one item they have, as the model refers to it.
+			updates: "i1",
+		};
+		model.reply = JSON.stringify({ items: [LONG_WALK] });
+		await tell(cardId, LONG_WALK.quote);
+		const longer = await itemOf(LONG_WALK.text);
+		expect(longer?.chainId).toBe(walk._id);
+		const note = (await card(cardId))?.helpedNote;
+		expect(note).toMatchObject({ kept: [], revised: [longer?._id] });
+
+		// The save went through, its embed never did; the pool tries again.
+		const embedded = () =>
+			[...store.entries()].filter(([, e]) => e.text.includes("park"));
+		expect(embedded()).toHaveLength(1);
+		for (const [key] of embedded()) {
+			store.delete(key);
+		}
+		await user.root.action(internal.memory.checkInNote.extractNote, {
+			at: note?.at ?? 0,
+			cardId,
+		});
+		await settle();
+
+		expect(embedded()).toHaveLength(1);
+		expect((await card(cardId))?.helpedNote).toEqual(note);
+	});
+
 	it("never marks a tool it names as used in the session the check-in asked about", async () => {
 		const walk = await told(WALK);
 		vi.advanceTimersByTime(DAY);

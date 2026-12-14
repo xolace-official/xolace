@@ -233,7 +233,10 @@ export const saveNote = internalMutation({
 		// check-in still says "I'll remember that…" and Undo still finds it;
 		// only its embeds are tried again.
 		if (card.helpedNote.kept !== undefined) {
-			return await keptToEmbed(ctx, profileId, card.helpedNote.kept);
+			return await keptToEmbed(ctx, profileId, [
+				...card.helpedNote.kept,
+				...(card.helpedNote.revised ?? []),
+			]);
 		}
 		const kept = await keepToldWords(
 			ctx,
@@ -245,8 +248,15 @@ export const saveNote = internalMutation({
 		if (!kept) {
 			return [];
 		}
+		const revised = kept.toEmbed
+			.map((entry) => entry.id)
+			.filter((id) => !kept.fresh.includes(id));
 		await ctx.db.patch("follow_up_cards", card._id, {
-			helpedNote: { at, kept: kept.fresh },
+			helpedNote: {
+				at,
+				kept: kept.fresh,
+				...(revised.length > 0 ? { revised } : {}),
+			},
 		});
 		return kept.toEmbed;
 	},
