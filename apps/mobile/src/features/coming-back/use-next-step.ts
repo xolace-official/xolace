@@ -23,7 +23,7 @@ export type NextStep = FunctionReturnType<typeof api.followUps.nextStep.get>;
  * once the answer is saved (false: it failed): Talk's start is an action,
  * which Convex doesn't order after the answer's mutation, and its preload
  * reads that answer. So Talk waits for it (`talking`), and opens without the
- * check-in, saying so, only when it failed. `cancel` drops a Talk still
+ * check-in, saying so, only when this answer wasn't saved. `cancel` drops a Talk still
  * waiting, as leaving the check-in does.
  */
 export function useNextStep(
@@ -97,13 +97,16 @@ export function useNextStep(
 			}
 			waiting.current = null;
 			setTalking(false);
-			if (!saved) {
-				playErrorNotice();
-				toast(NEXT_STEP.talk.unsaved);
-			}
 			leave();
 			router.dismissTo(LANDING);
-			router.navigate({ params: { checkIn: card._id }, pathname: "/talk" });
+			if (saved) {
+				router.navigate({ params: { checkIn: card._id }, pathname: "/talk" });
+				return;
+			}
+			// Not this answer on the card: Talk starts without the check-in.
+			playErrorNotice();
+			toast(NEXT_STEP.talk.unsaved);
+			router.navigate("/talk");
 		},
 		/** Talk tapped, waiting for the answer to be saved. */
 		talking,

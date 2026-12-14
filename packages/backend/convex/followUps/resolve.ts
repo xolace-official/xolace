@@ -57,11 +57,14 @@ const OPEN_STATUSES = new Set<Doc<"follow_up_cards">["status"]>([
  * response (an answer or a dismiss). `closed`: it expired or was superseded.
  * `not_found`: no such card, or not the caller's.
  */
-export type ResolveOutcome =
-	| "accepted"
-	| "already_resolved"
-	| "closed"
-	| "not_found";
+/** What `resolveCardCore` did with an answer: only `accepted` saved it. */
+export const resolveOutcomeValidator = v.union(
+	v.literal("accepted"),
+	v.literal("already_resolved"),
+	v.literal("closed"),
+	v.literal("not_found")
+);
+export type ResolveOutcome = Infer<typeof resolveOutcomeValidator>;
 
 /**
  * The one way a follow-up card gets resolved, from any surface. Takes a

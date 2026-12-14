@@ -94,7 +94,7 @@ export function useCheckInData(): CheckIn {
 		setNote("");
 		setShareChoice(null);
 	}
-	// Settles true once the answer is saved, false if saving it failed.
+	// Settles true once this answer is saved, false if it wasn't.
 	const resolving = useRef<Promise<boolean>>(Promise.resolve(true));
 
 	const next = useNextStep(card, chosen, {
@@ -136,7 +136,9 @@ export function useCheckInData(): CheckIn {
 			cardId: card._id,
 			response: a,
 		}).then(
-			() => true,
+			// Saved only if this answer was the card's first (#1108): one given
+			// elsewhere first stands, and Talk mustn't carry it as this one.
+			(outcome) => outcome === "accepted",
 			() => false
 		);
 		noteRatingsSignal(a === "heavier" ? "check-in-heavier" : "check-in");

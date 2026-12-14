@@ -2,28 +2,38 @@
  * A second Telegram link while the check-in is open (#1112). Failure mode:
  * the router reuses the open screen and only swaps its params, and a latch
  * kept the first card's answer, so the second card opened on the wrong step.
+ * And Talk after an answer the server turned away (#1108): the card was
+ * answered elsewhere first, so Talk mustn't carry the check-in as this one.
  */
 import type { Id } from "@xolace/backend/dataModel";
 import { getFunctionName } from "convex/server";
+import { router } from "expo-router";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "@/components/shared/toast";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
+import { NEXT_STEP } from "./copy";
 import { useCheckInData } from "./use-check-in";
 
 const backend = vi.hoisted(() => ({
 	answered: {} as Record<string, unknown>,
+	outcome: "accepted" as string,
 	params: {} as Record<string, string>,
 }));
 
 vi.mock("convex/react", () => ({
-	useMutation: () => vi.fn(() => Promise.resolve(null)),
+	useMutation: () => vi.fn(() => Promise.resolve(backend.outcome)),
 	useQuery: (ref: never, args: { cardId?: string } | "skip") => {
 		if (args === "skip") {
 			return;
 		}
-		return getFunctionName(ref) === "followUps/waiting:getAnswered"
-			? backend.answered[args.cardId ?? ""]
-			: undefined;
+		const name = getFunctionName(ref);
+		if (name === "followUps/waiting:getAnswered") {
+			return backend.answered[args.cardId ?? ""];
+		}
+		// A card from You's Follow-ups with no anchor: its mirror's answers.
+		return name === "followUps/waiting:getAnchor" ? null : undefined;
 	},
 }));
 vi.mock("expo-router", () => ({
@@ -84,7 +94,38 @@ const openLink = (cardId: string) => {
 describe("useCheckInData", () => {
 	afterEach(() => {
 		backend.answered = {};
+		backend.outcome = "accepted";
 		backend.params = {};
+		vi.clearAllMocks();
+	});
+
+	/** A card opened from You's Follow-ups, answered Harder, then Talk. */
+	const talkAfterHarder = async () => {
+		backend.params = { cardId: "card_c", tier: "standard" };
+		const hook = renderHook(() => useCheckInData(), undefined);
+		act(() => {
+			hook.result().actions.pick(HARDER);
+		});
+		await act(() => hook.result().actions.talk());
+		hook.unmount();
+	};
+
+	it("carries the check-in into Talk once its answer is the card's", async () => {
+		await talkAfterHarder();
+
+		expect(router.navigate).toHaveBeenCalledWith({
+			params: { checkIn: "card_c" },
+			pathname: "/talk",
+		});
+		expect(toast).not.toHaveBeenCalled();
+	});
+
+	it("starts Talk fresh, saying so, when the card was answered elsewhere first", async () => {
+		backend.outcome = "already_resolved";
+		await talkAfterHarder();
+
+		expect(router.navigate).toHaveBeenCalledWith("/talk");
+		expect(toast).toHaveBeenCalledWith(NEXT_STEP.talk.unsaved);
 	});
 
 	it("opens a second answered card on its own answer's step", () => {

@@ -31,7 +31,11 @@ import { deleteResponsesForCard } from "./followUpResponses";
 import { anchorAnswerValidator } from "./followUps/anchors";
 import { queueFit } from "./followUps/nextStep";
 import { nudgeCard } from "./followUps/nudge";
-import { resolveCardCore, userResponseValidator } from "./followUps/resolve";
+import {
+	resolveCardCore,
+	resolveOutcomeValidator,
+	userResponseValidator,
+} from "./followUps/resolve";
 import { queueRewrite } from "./followUps/rewrite";
 import { requireAuth } from "./lib/auth";
 import {
@@ -640,17 +644,18 @@ export const resolveCard = mutation({
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		// Any unanswered card the user owns, superseded ones included; a second
-		// answer is a no-op. The outcome stays server-side: this returns null.
-		await resolveCardCore(ctx, {
+		// answer is a no-op. The outcome says whether this answer was saved
+		// (#1108: Talk carries the check-in only then); builds from before it
+		// ignore what comes back.
+		return await resolveCardCore(ctx, {
 			anchorAnswer: args.anchorAnswer,
 			cardId: args.cardId,
 			profileId: profile._id,
 			response: args.response,
 			source: "app",
 		});
-		return null;
 	},
-	returns: v.null(),
+	returns: resolveOutcomeValidator,
 });
 
 /** Profile Follow-Ups section — full history, newest first. */
