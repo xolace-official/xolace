@@ -138,6 +138,13 @@ inference, never something the user said; sensitive dates are never anticipated,
 stated.
 _Avoid_: foresight, prediction
 
+**day-shape**:
+What a daily quote's day holds for a user, said without naming why ("a day they've been
+building up to", "the day after something was hard"). Code derives it from their upcoming
+events, anticipated moments and yesterday's follow-up answer; it replaces the day's
+random angle in the quote prompt.
+_Avoid_: day context, mood of the day
+
 **memory profile**:
 The short summary of a user that Xolace carries into every conversation, built from
 memory items that each point to their evidence. Not the user's profile row.
