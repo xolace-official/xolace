@@ -246,8 +246,12 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   the one credited. Talk's `start` takes an optional
   `checkIn` card: `checkInForTalk` adds its question and the answer label to the
   preload, only while the card is theirs, answered, not acute, and its anchor still
-  held. Extraction gives each tool a short `tool.name` said to them; tools kept
-  before #1108 have none.
+  held; `sessions.talkCheckIn` keeps the card, so each turn checks again
+  (`forTurn`) and drops those lines once it fails. A feeling answer on an
+  anchored card (Telegram before the reveal) gets the mirror's next step. The
+  fit embeds the question only while `heldAnchor` holds it. Extraction gives
+  each tool a short `tool.name` said to them; tools kept before #1108 have
+  none, and one named in a check-in's note gets no `usedAt` from its session.
 - What helped? (`followUps/whatHelped.ts`, #1109): after a good answer (lighter, or
   processed: What got you there?) `get` offers their told, named tools as choices,
   ranked as the next step ranks them (`toolsToOffer`), never on a tool card (its
@@ -256,7 +260,9 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   card's one outcome event back (the weight by `weightBefore`, a spent I'll do it
   by `startedCardId`) and credits again, a `helpedPick` winning over the
   used-last guess, and a processed pick credits as lighter. `undoPick` gives the
-  guess back. An event from before #1109 has no `weightBefore`, so it stands.
+  guess back: the pick's event keeps the guess it `replaced`, credited again
+  while the gate holds it. An event from before #1109 has no `weightBefore`, so
+  it stands and its check-in offers no pick (`creditMayMove`).
   `tell` (Something else…) saves the words as the card's `reflectionText` and,
   once per card (`helpedNote.at`), reads them on the memory pool as told
   (`memory/checkInNote.ts`, the extraction header naming what was asked), only
@@ -264,14 +270,16 @@ The backend deploys before app-store review clears, so the *old* app runs agains
   private) and memory is on, trimmed and capped at 500. `helpedNote.kept` holds
   only the brand-new items kept, so `forgetTold` (Undo on "I'll remember that…")
   forgets those through `forgetItems` and nothing older. Words never move a credit.
-  Memory off clears `helpedPick` and `helpedNote` (`clearFollowUpAnchors`).
+  Memory off clears `helpedPick` and `helpedNote` (`clearFollowUpAnchors`); its
+  pages carry the off time (`before`) and leave cards and stamps written since.
   It stays app-only: Telegram never asks it.
 - Telegram check-ins offer the anchor's answers (#1112): until "What was this
   about?", a check-in asks the tier's general line with today's feeling buttons.
   The reveal (`outreach/telegram/checkIn.ts`, `revealedAnchor`) of an anchored,
   not careful (acute or escalation-derived) card quotes the anchor's question, in
   the version at that moment and read through `heldAnchor`, with its answers as
-  buttons, minus any with no `response` (`moved`). A mirror or careful card reveals
+  buttons, minus any with no `response` (`moved`), rebuilt before every send,
+  a 429 retry too (`revealEdit` in `dueEdits`). A mirror or careful card reveals
   `cardText` and keeps its buttons, and so does an anchor that `touchesCare` (a
   loss, a breakup, their health or their care, in the gated item's text, quote or
   name, or the question; ADR 0005's amendment): the chat keeps what the reveal
