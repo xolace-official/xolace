@@ -128,6 +128,54 @@ export async function ownCard(
 }
 
 /**
+ * What memory adds to the next step after this answer to a check-in, or
+ * null: today's steps. The card's owner is the caller's to check. Also asked
+ * by Telegram's reply to a not-good answer (#1112), which links to this step
+ * in the app only when there is one.
+ */
+export async function memoryNextStep(
+	ctx: QueryCtx,
+	card: Doc<"follow_up_cards">,
+	answer: AnchorAnswer
+): Promise<NextStep | null> {
+	const anchor = await notGoodAnswer(ctx, card, answer);
+	const access = anchor && (await toolAccess(ctx, card));
+	if (!(anchor && access)) {
+		return null;
+	}
+	const asked =
+		anchor.kind === "tool" && card.anchorItemId ? card.anchorItemId : null;
+	// The tool asked about, as its newest version.
+	const askedTool = asked ? await anchoredTool(ctx, access, asked) : null;
+	const again = asked !== null && answer === "didnt_get_to_it";
+	const fitting = card.fittingTools ?? [];
+	const tools = await toolsToOffer(
+		ctx,
+		access,
+		again && asked ? [asked, ...fitting] : fitting
+	);
+	// No told tool at all: today's steps.
+	if (tools.length === 0) {
+		return null;
+	}
+	const tool = again ? tools[0] : tools.find((t) => t._id !== askedTool?._id);
+	if (!tool?.tool) {
+		return {};
+	}
+	return {
+		tool: {
+			askedAbout: tool._id === askedTool?._id,
+			id: tool._id,
+			steps: tool.tool.steps,
+			whenToUse: tool.tool.whenToUse,
+			...(tool.tool.howToTell ? { howToTell: tool.tool.howToTell } : {}),
+			...(tool.tool.name ? { name: tool.tool.name } : {}),
+			...(tool.quote ? { quote: tool.quote } : {}),
+		},
+	};
+}
+
+/**
  * What memory adds to the next step after this answer to one of the
  * caller's check-ins, or null: today's steps. Asked as soon as they answer,
  * before or after the answer is saved.
@@ -136,41 +184,7 @@ export const get = query({
 	args: { answer: anchorAnswerValidator, cardId: v.id("follow_up_cards") },
 	handler: async (ctx, { answer, cardId }) => {
 		const card = await ownCard(ctx, cardId);
-		const anchor = card && (await notGoodAnswer(ctx, card, answer));
-		const access = card && anchor && (await toolAccess(ctx, card));
-		if (!(card && anchor && access)) {
-			return null;
-		}
-		const asked =
-			anchor.kind === "tool" && card.anchorItemId ? card.anchorItemId : null;
-		// The tool asked about, as its newest version.
-		const askedTool = asked ? await anchoredTool(ctx, access, asked) : null;
-		const again = asked !== null && answer === "didnt_get_to_it";
-		const fitting = card.fittingTools ?? [];
-		const tools = await toolsToOffer(
-			ctx,
-			access,
-			again && asked ? [asked, ...fitting] : fitting
-		);
-		// No told tool at all: today's steps.
-		if (tools.length === 0) {
-			return null;
-		}
-		const tool = again ? tools[0] : tools.find((t) => t._id !== askedTool?._id);
-		if (!tool?.tool) {
-			return {};
-		}
-		return {
-			tool: {
-				askedAbout: tool._id === askedTool?._id,
-				id: tool._id,
-				steps: tool.tool.steps,
-				whenToUse: tool.tool.whenToUse,
-				...(tool.tool.howToTell ? { howToTell: tool.tool.howToTell } : {}),
-				...(tool.tool.name ? { name: tool.tool.name } : {}),
-				...(tool.quote ? { quote: tool.quote } : {}),
-			},
-		};
+		return card ? await memoryNextStep(ctx, card, answer) : null;
 	},
 	returns: v.union(nextStepValidator, v.null()),
 });

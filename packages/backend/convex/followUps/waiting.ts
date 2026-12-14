@@ -22,7 +22,14 @@ import {
 } from "../lib/followUpCadence";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import schema from "../schema";
-import { anchorValidator, cardTextOf } from "./anchors";
+import {
+	anchorAnswerValidator,
+	anchorOf,
+	anchorValidator,
+	answerResponseValidator,
+	cardTextOf,
+	saysHowItWent,
+} from "./anchors";
 import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
@@ -97,6 +104,77 @@ export const getAnchor = query({
 		);
 	},
 	returns: v.union(anchorValidator, v.null()),
+});
+
+/** An answered check-in, as the app opens it on its next step (#1112). */
+const answeredCardValidator = v.object({
+	/** The answer they gave, as the check-in drew it. */
+	answer: v.object({
+		answer: anchorAnswerValidator,
+		label: v.string(),
+		response: answerResponseValidator,
+	}),
+	card: waitingCardValidator,
+});
+
+/**
+ * One of the caller's answered follow-ups, by id, as it was answered, or
+ * null: not theirs, not answered, or answered with no answer (a vent, a
+ * dismiss). For a check-in opened on its next step (`answered=1`, Telegram's
+ * link after a not-good answer, #1112): the app shows that step for the
+ * answer given, never the question again. The anchor is read in the version
+ * that was answered (an event's after one when the answer says how it went)
+ * through `heldAnchor`; once it is forgotten, or memory is off, the mirror
+ * asks, with the mirror answer the response reads as.
+ */
+export const getAnswered = query({
+	// A string: the id comes from a link, so a malformed one is no card.
+	args: { cardId: v.string() },
+	handler: async (ctx, args) => {
+		const { profile } = await requireAuth(ctx);
+		const cardId = ctx.db.normalizeId("follow_up_cards", args.cardId);
+		const card = cardId ? await ctx.db.get("follow_up_cards", cardId) : null;
+		if (
+			card?.emotionalProfileId !== profile._id ||
+			card.status !== "resolved"
+		) {
+			return null;
+		}
+		const version = saysHowItWent(card.anchorKind, card.anchorAnswer)
+			? "after"
+			: "before";
+		const held = await heldAnchor(ctx, card, version);
+		const given = card.anchorAnswer ?? card.userResponse;
+		// Answered with a feeling (an older Telegram message, an older build),
+		// or the anchor no longer held: the mirror, as that answer was given.
+		const anchor = held.answers.some((a) => a.answer === given)
+			? held
+			: anchorOf({ ...card, anchorKind: undefined });
+		const answer = anchor.answers.find(
+			(a) => a.answer === (anchor === held ? given : card.userResponse)
+		);
+		if (!answer?.response) {
+			return null;
+		}
+		return {
+			answer: {
+				answer: answer.answer,
+				label: answer.label,
+				response: answer.response,
+			},
+			card: {
+				_id: card._id,
+				anchor,
+				cardText:
+					anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version),
+				createdAt: card.createdAt,
+				escalationDerived: card.escalationDerived,
+				shown: true,
+				tier: card.tier,
+			},
+		};
+	},
+	returns: v.union(answeredCardValidator, v.null()),
 });
 
 /** The card `getWaitingCard` returns, as its row. Also read by the widget snapshot. */

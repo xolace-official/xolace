@@ -167,6 +167,16 @@ export const MORE_SUPPORT_BUTTON = "More support options";
 export const FIND_A_HELPLINE_BUTTON = "Find a helpline";
 
 // ---------------------------------------------------------------------------
+// Next step (#1112)
+// ---------------------------------------------------------------------------
+
+/**
+ * Under the reply to a not-good answer: opens the check-in's next step in
+ * the app (their own tool, Talk it through). Never names the tool.
+ */
+export const NEXT_STEP_BUTTON = "Something that might help";
+
+// ---------------------------------------------------------------------------
 // Reply caps (#771)
 // ---------------------------------------------------------------------------
 

@@ -18,6 +18,7 @@ import type {
 	TapAnswer,
 } from "../../ai/telegram/replyPrompt";
 import { raiseEscalation } from "../../escalation/events";
+import { memoryNextStep } from "../../followUps/nextStep";
 import {
 	REFLECTION_MAX_LENGTH,
 	resolveCardCore,
@@ -51,7 +52,7 @@ import {
 	inboundKindValidator,
 	pendingBurstValidator,
 } from "../validators";
-import { appLink } from "./appLinks";
+import { appLink, nextStepLink } from "./appLinks";
 import {
 	botApi,
 	FORBIDDEN,
@@ -65,7 +66,13 @@ import {
 	DAILY_REPLY_CAP,
 	SCREEN_HOLD_MS,
 } from "./caps";
-import { cardOf, isCardOpen, type Keyboard, openCheckInsOf } from "./checkIn";
+import {
+	cardOf,
+	isCardOpen,
+	isCarefulCheckIn,
+	type Keyboard,
+	openCheckInsOf,
+} from "./checkIn";
 import {
 	ANSWER_BUTTONS,
 	CAP_REPLY,
@@ -74,6 +81,7 @@ import {
 	FIND_A_HELPLINE_BUTTON,
 	GET_PLUS_BUTTON,
 	MORE_SUPPORT_BUTTON,
+	NEXT_STEP_BUTTON,
 	OPEN_XOLACE_BUTTON,
 	REPLY_FAILED,
 	SUPPORT_RESOURCES_BUTTON,
@@ -165,6 +173,11 @@ const contextValidator = v.object({
 		})
 	),
 	memory: v.string(),
+	/**
+	 * The tapped card, when its answer was not good and memory has a next
+	 * step for it in the app (#1112): the reply links there.
+	 */
+	nextStep: v.optional(v.id("follow_up_cards")),
 	reach: reachValidator,
 	/** A crisis came in on Telegram in the last 72 h (#772). */
 	recentCrisis: v.boolean(),
@@ -208,6 +221,30 @@ const asReplyCard = async (
 	...(card.status === "resolved" &&
 		isTapAnswer(card.userResponse) && { answer: card.userResponse }),
 });
+
+/**
+ * Whether a tapped card's answer has a next step in the app built from
+ * their memory (#1112): their own tool, or Talk it through when the tool
+ * that just didn't help is their only one. As the app asks it
+ * (`followUps/nextStep.get`), and never for a careful check-in, whose
+ * buttons stay as they always were.
+ */
+async function hasNextStep(
+	ctx: QueryCtx,
+	card: Doc<"follow_up_cards">
+): Promise<boolean> {
+	const given =
+		card.anchorAnswer ??
+		(isTapAnswer(card.userResponse) ? card.userResponse : undefined);
+	if (
+		!given ||
+		card.status !== "resolved" ||
+		isCarefulCheckIn(card.tier, card)
+	) {
+		return false;
+	}
+	return (await memoryNextStep(ctx, card, given)) !== null;
+}
 
 /** The link a reply was claimed for, still live and not relinked since. */
 const isLinkOf = (
@@ -281,10 +318,13 @@ export const replyContext = internalQuery({
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profile._id))
 			.unique();
 		const { now } = args;
+		const step =
+			card !== null && card === tapped && (await hasNextStep(ctx, card));
 		return {
 			card: card ? await asReplyCard(ctx, card, now) : null,
 			memory: (await talkPreload(ctx, profile, now, { reader: "telegram" }))
 				.talkMemory,
+			...(step && { nextStep: card._id }),
 			reach: prefs?.notifications?.reach ?? "warm",
 			recentCrisis: await telegramCrisisSince(
 				ctx,
@@ -1124,6 +1164,8 @@ export const retryCrisisReply = internalAction({
 function keyboardOf(buttons: {
 	open: boolean;
 	plus?: boolean;
+	/** A card whose next step the reply links to (#1112), in place of Open Xolace. */
+	step?: Id<"follow_up_cards">;
 	support: boolean;
 }): Keyboard {
 	const rows: Keyboard = [];
@@ -1133,7 +1175,9 @@ function keyboardOf(buttons: {
 	if (buttons.support) {
 		rows.push([{ text: SUPPORT_RESOURCES_BUTTON, url: appLink("support") }]);
 	}
-	if (buttons.open) {
+	if (buttons.step) {
+		rows.push([{ text: NEXT_STEP_BUTTON, url: nextStepLink(buttons.step) }]);
+	} else if (buttons.open) {
 		rows.push([{ text: OPEN_XOLACE_BUTTON, url: appLink("app") }]);
 	}
 	return rows;
@@ -1503,12 +1547,18 @@ async function writeAndSend(
 			trigger: turn.trigger,
 			turns: context.turns satisfies ReplyTurn[],
 		});
+		// A not-good answer with a next step in the app links to it (#1112).
+		const step = context.nextStep;
 		if (written === null) {
 			await giveBack();
-			await send(REPLY_FAILED, keyboardOf({ open: true, support }), since);
+			await send(
+				REPLY_FAILED,
+				keyboardOf({ open: true, step, support }),
+				since
+			);
 			return;
 		}
-		delivered = await send(written, keyboardOf({ open, support }), since);
+		delivered = await send(written, keyboardOf({ open, step, support }), since);
 	} catch (error) {
 		await giveBack();
 		throw error;
