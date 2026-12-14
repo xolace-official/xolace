@@ -2,27 +2,27 @@ import type { Id } from "@xolace/backend/dataModel";
 import type { NextStep } from "@/features/coming-back/use-next-step";
 import type { WhatHelped } from "@/features/coming-back/use-what-helped";
 
-/** Their own tool, as the next step offers it after a not-good answer (#1108). */
-export const FIXTURE_NEXT_STEP: NonNullable<NextStep> = {
-	tool: {
-		askedAbout: false,
-		howToTell: "your shoulders drop and your breath slows",
-		id: "fixture-tool" as Id<"memory_items">,
-		name: "the box breathing",
-		quote: "Counting to four in and out got me through the train",
-		steps: [
-			"Breathe in for four",
-			"Hold for four",
-			"Breathe out for four",
-			"Hold for four, then go again",
-		],
-		whenToUse: "when your chest goes tight before a meeting",
-	},
+const BOX_BREATHING = {
+	askedAbout: false,
+	howToTell: "your shoulders drop and your breath slows",
+	id: "fixture-tool" as Id<"memory_items">,
+	name: "the box breathing",
+	quote: "Counting to four in and out got me through the train",
+	steps: [
+		"Breathe in for four",
+		"Hold for four",
+		"Breathe out for four",
+		"Hold for four, then go again",
+	],
+	whenToUse: "when your chest goes tight before a meeting",
 };
+
+/** Their own tool, as the next step offers it after a not-good answer (#1108). */
+export const FIXTURE_NEXT_STEP: NonNullable<NextStep> = { tool: BOX_BREATHING };
 
 /** The same tool with no name kept (extracted before #1108): a generic title. */
 export const FIXTURE_NEXT_STEP_UNNAMED: NonNullable<NextStep> = {
-	tool: { ...FIXTURE_NEXT_STEP.tool, name: undefined, quote: undefined },
+	tool: { ...BOX_BREATHING, name: undefined, quote: undefined },
 };
 
 /** Their only tool is the one that just didn't help: Talk it through leads. */
