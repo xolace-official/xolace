@@ -10,21 +10,32 @@
  *   2c. ESLint on the changed files of a package whose lint is
  *      `biome check . && eslint <dirs>` (backend), in place of 2b. CI still
  *      runs ESLint over the whole package.
- *   3. Test files that sit next to changed source (`foo.ts` -> `foo.test.ts`)
- *      and changed test files, run through the owning package's runner.
+ *   2d. Convex codegen drift, when backend `convex/` changed and this
+ *      worktree has a dev deployment: codegen runs, and the step fails if it
+ *      rewrote `convex/_generated` (a hand edit, or codegen never run).
+ *   3. The whole vitest suite of every affected package, as CI runs it: guard
+ *      tests that read many files (dev states, the session cascade graph)
+ *      sit beside none of them. Root `scripts/` tests and packages without
+ *      vitest run the tests next to changed source (`foo.ts` -> `foo.test.ts`)
+ *      and changed test files. `--quick` uses that sibling rule everywhere.
+ *   3b. Knip, when `apps/mobile` or `knip.jsonc` changed.
  *   4. A warning (never a failure) for changed source files over 200 lines:
  *      `.tsx` anywhere, `.ts` in the client apps (`apps/`).
  *
- * Usage: bun run check:changed [--base <ref>] [--list]
- *   --base  compare against the merge-base with this ref instead. Default: the
- *           ref in `.xolace/base` (written by `setup:worktree --base`), else
- *           the first of origin/dev, dev, origin/main, main that exists. Work
- *           branches off dev, and dev runs far ahead of main between releases.
- *   --list  print the plan and exit without running anything.
+ * Usage: bun run check:changed [--base <ref>] [--list] [--quick]
+ *   --base   compare against the merge-base with this ref instead. Default: the
+ *            ref in `.xolace/base` (written by `setup:worktree --base`), else
+ *            the first of origin/dev, dev, origin/main, main that exists. Work
+ *            branches off dev, and dev runs far ahead of main between releases.
+ *   --list   print the plan and exit without running anything.
+ *   --quick  sibling tests only, for a fast loop. Run without it before
+ *            reporting work done.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { parseEnv } from "node:util";
 
 import {
 	findRepoRoot,
@@ -101,8 +112,8 @@ const CI_ONLY = [
 	"typecheck/lint/test of packages not affected by your diff",
 	"`biome check .` over files you did not change (Biome ran on the changed ones)",
 	"ESLint over backend convex files you did not change",
-	"tests that are not siblings of a changed file (full `turbo run test`)",
-	"Convex codegen drift (`convex codegen` + `git diff --exit-code`)",
+	"tests of packages your diff does not touch (full `turbo run test`)",
+	"Convex codegen drift when this worktree has no Convex dev deployment",
 	"production builds (next build, expo/EAS, tauri)",
 	"web/admin Playwright E2E and mobile Argent E2E (`bun run e2e` in apps/mobile)",
 	"live evals for convex/ai/**",
@@ -222,6 +233,7 @@ export const findLongFiles = (
 export interface TestGroup {
 	/** Package dir, or "" for files outside any package (run with `bun test`). */
 	dir: string;
+	/** Test files relative to `dir`; empty runs the package's whole suite. */
 	files: string[];
 	name: string;
 	runner: "bun" | "vitest" | "none";
@@ -238,9 +250,13 @@ export interface EslintGroup {
 export interface CheckPlan {
 	affectedPackages: string[];
 	biomeFiles: string[];
+	/** Run Convex codegen and fail if it rewrites `convex/_generated`. */
+	codegen: boolean;
 	/** ESLint on changed files, for packages whose package-wide lint is skipped. */
 	eslintGroups: EslintGroup[];
 	inertOnly: boolean;
+	/** Run Knip (mobile only, as CI does). */
+	knip: boolean;
 	/** Run `lint` in every package (a root config or the root Biome config changed). */
 	lintAll: boolean;
 	/** Packages whose package-wide `lint` still has to run (no dependents). */
@@ -320,10 +336,53 @@ export const groupTestsByPackage = (
 	return [...groups.values()].sort((a, b) => a.dir.localeCompare(b.dir));
 };
 
+/** Backend source codegen reads: a change here can change `convex/_generated`. */
+const CONVEX_DIR = "packages/backend/convex/";
+
+/** Knip checks only the mobile workspace (knip.jsonc), as CI does. */
+const KNIP_PREFIXES = ["apps/mobile/", "knip.jsonc"] as const;
+
+/**
+ * Tests to run. Every vitest package a change touches runs its whole suite,
+ * as CI does: guard tests that read many files sit beside none of them. Root
+ * `scripts/` tests and packages without vitest keep the sibling rule, and
+ * `quick` keeps it everywhere.
+ */
+export const planTestGroups = (
+	changed: readonly string[],
+	packages: readonly WorkspacePackage[],
+	exists: (file: string) => boolean,
+	scope: { affected: ReadonlySet<string>; all: boolean; quick: boolean }
+): TestGroup[] => {
+	const siblings = groupTestsByPackage(
+		resolveTestFiles(changed, exists),
+		packages
+	);
+	if (scope.quick) {
+		return siblings;
+	}
+	const suites: TestGroup[] = packages
+		.filter(
+			(pkg) => pkg.usesVitest && (scope.all || scope.affected.has(pkg.name))
+		)
+		.map((pkg) => ({
+			dir: pkg.dir,
+			files: [],
+			name: pkg.name,
+			runner: "vitest",
+		}));
+	const suiteDirs = new Set(suites.map((group) => group.dir));
+	return [
+		...siblings.filter((group) => !suiteDirs.has(group.dir)),
+		...suites,
+	].sort((a, b) => a.dir.localeCompare(b.dir));
+};
+
 export const planChecks = (
 	changed: readonly string[],
 	packages: readonly WorkspacePackage[],
-	exists: (file: string) => boolean
+	exists: (file: string) => boolean,
+	options: { quick?: boolean } = {}
 ): CheckPlan => {
 	const live = changed.filter(exists);
 	const biomeFiles = live.filter(isBiomeSupported);
@@ -346,15 +405,23 @@ export const planChecks = (
 	return {
 		affectedPackages: [...affected].sort(),
 		biomeFiles,
+		codegen:
+			runAllPackages || relevant.some((file) => file.startsWith(CONVEX_DIR)),
 		eslintGroups: lintAll ? [] : planEslintGroups(packages, live, lint),
 		inertOnly: changed.length > 0 && relevant.length === 0,
+		knip:
+			runAllPackages ||
+			relevant.some((file) =>
+				KNIP_PREFIXES.some((prefix) => file.startsWith(prefix))
+			),
 		lintAll,
 		lintPackages: [...lint].sort(),
 		runAllPackages,
-		testGroups: groupTestsByPackage(
-			resolveTestFiles(changed, exists),
-			packages
-		),
+		testGroups: planTestGroups(changed, packages, exists, {
+			affected,
+			all: runAllPackages,
+			quick: options.quick ?? false,
+		}),
 	};
 };
 
@@ -406,13 +473,17 @@ export const parseTurboFailures = (output: string): string[] => {
 
 export const parseArgs = (
 	argv: readonly string[]
-): { base?: string; listOnly: boolean } => {
+): { base?: string; listOnly: boolean; quick: boolean } => {
 	const baseIndex = argv.indexOf("--base");
 	const base = baseIndex === -1 ? undefined : argv[baseIndex + 1];
 	if (baseIndex !== -1 && !base) {
 		throw new Error("--base needs a git ref, e.g. --base origin/dev");
 	}
-	return { base, listOnly: argv.includes("--list") };
+	return {
+		base,
+		listOnly: argv.includes("--list"),
+		quick: argv.includes("--quick"),
+	};
 };
 
 /** The ref in `.xolace/base`, if the file has one. */
@@ -507,11 +578,13 @@ interface RunResult {
 const runCommand = (
 	command: string,
 	args: readonly string[],
-	cwd: string
+	cwd: string,
+	env?: Record<string, string>
 ): Promise<RunResult> =>
 	new Promise((resolve) => {
 		const child = spawn(command, args, {
 			cwd,
+			env: env ? { ...process.env, ...env } : process.env,
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 		let output = "";
@@ -629,9 +702,83 @@ const runTestGroup = (root: string, group: TestGroup): Promise<StepResult> => {
 		const [command, args] = testCommand(group);
 		const { code } = await runCommand(command, args, join(root, group.dir));
 		return {
-			detail: group.files.join(", "),
+			detail: group.files.join(", ") || "whole suite",
 			status: code === 0 ? "pass" : "fail",
 		};
+	});
+};
+
+const runKnip = (root: string): Promise<StepResult> =>
+	timed("knip (mobile)", async () => {
+		// As CI: app.config.ts throws on missing EAS env only when CI=true.
+		const { code } = await runCommand("bun", ["run", "knip"], root, {
+			CI: "false",
+		});
+		return {
+			detail: "unused files, exports and dependencies",
+			status: code === 0 ? "pass" : "fail",
+		};
+	});
+
+const BACKEND_DIR = "packages/backend";
+const GENERATED_DIR = `${BACKEND_DIR}/convex/_generated`;
+
+/** Whether `convex codegen` can run here: it evaluates the app against a deployment. */
+const hasConvexDeployment = (root: string): boolean => {
+	if (process.env.CONVEX_DEPLOYMENT || process.env.CONVEX_DEPLOY_KEY) {
+		return true;
+	}
+	const envFile = join(root, BACKEND_DIR, ".env.local");
+	return (
+		existsSync(envFile) &&
+		Boolean(parseEnv(readFileSync(envFile, "utf8")).CONVEX_DEPLOYMENT)
+	);
+};
+
+/** One hash of every file under `convex/_generated`, to see whether codegen rewrote it. */
+const generatedDigest = (root: string): string => {
+	const dir = join(root, GENERATED_DIR);
+	const hash = createHash("sha256");
+	if (existsSync(dir)) {
+		const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+			.filter((entry) => entry.isFile())
+			.map((entry) => join(entry.parentPath, entry.name))
+			.sort();
+		for (const file of files) {
+			hash.update(file).update(readFileSync(file));
+		}
+	}
+	return hash.digest("hex");
+};
+
+const CODEGEN_STEP = "convex codegen drift";
+
+const runCodegen = (root: string): Promise<StepResult> => {
+	if (!hasConvexDeployment(root)) {
+		return Promise.resolve(
+			skip(
+				CODEGEN_STEP,
+				"no Convex dev deployment here (`bun run setup:worktree --convex new`); CI checks it"
+			)
+		);
+	}
+	return timed(CODEGEN_STEP, async () => {
+		const before = generatedDigest(root);
+		const { code } = await runCommand(
+			"bunx",
+			["--no-install", "convex", "codegen", "--typecheck", "disable"],
+			join(root, BACKEND_DIR)
+		);
+		if (code !== 0) {
+			return { detail: "codegen failed; see its output above", status: "fail" };
+		}
+		if (generatedDigest(root) !== before) {
+			return {
+				detail: `codegen rewrote ${GENERATED_DIR}: review and commit it, never hand-edit it`,
+				status: "fail",
+			};
+		}
+		return { detail: `${GENERATED_DIR} up to date`, status: "pass" };
 	});
 };
 
@@ -656,10 +803,18 @@ const printPlan = (
 			`eslint (changed files): ${group.name}: ${group.files.join(", ")}\n`
 		);
 	}
+	const suites = plan.testGroups
+		.filter((group) => group.files.length === 0)
+		.map((group) => group.name);
 	const tests = plan.testGroups.flatMap((group) =>
 		group.files.map((file) => `${group.dir ? `${group.dir}/` : ""}${file}`)
 	);
+	process.stdout.write(`whole test suites: ${suites.join(", ") || "(none)"}\n`);
 	process.stdout.write(`sibling tests: ${tests.join(", ") || "(none)"}\n`);
+	process.stdout.write(`knip: ${plan.knip ? "yes" : "no"}\n`);
+	process.stdout.write(
+		`convex codegen drift: ${plan.codegen ? "yes" : "no"}\n`
+	);
 	if (plan.inertOnly) {
 		process.stdout.write("only inert paths changed (docs, .agents, *.md)\n");
 	}
@@ -736,9 +891,16 @@ const main = async (): Promise<number> => {
 	const changed = listChangedFiles(root, base.sha);
 	const packages = listWorkspacePackages(root);
 	const exists = (file: string) => existsSync(join(root, file));
-	const plan = planChecks(changed, packages, exists);
+	const plan = planChecks(changed, packages, exists, {
+		quick: options.quick,
+	});
 
 	printPlan(base, changed, plan);
+	if (options.quick) {
+		process.stdout.write(
+			"--quick: sibling tests only. Run without it before reporting work done.\n"
+		);
+	}
 	if (options.listOnly) {
 		return 0;
 	}
@@ -753,6 +915,11 @@ const main = async (): Promise<number> => {
 			? await runBiome(root, plan.biomeFiles)
 			: skip("biome check (changed files)", "no supported files")
 	);
+
+	// Before check-types, so it typechecks against fresh generated types.
+	if (plan.codegen) {
+		steps.push(await runCodegen(root));
+	}
 
 	const turbo = turboArgs(plan);
 	steps.push(
@@ -779,11 +946,15 @@ const main = async (): Promise<number> => {
 	}
 
 	if (plan.testGroups.length === 0) {
-		steps.push(skip("tests", "no sibling or changed test files"));
+		steps.push(skip("tests", "no affected test suite or sibling test"));
 	}
 	for (const group of plan.testGroups) {
 		// biome-ignore lint/performance/noAwaitInLoops: sequential on purpose so test output does not interleave
 		steps.push(await runTestGroup(root, group));
+	}
+
+	if (plan.knip) {
+		steps.push(await runKnip(root));
 	}
 
 	steps.push(checkFileLength(root, plan.biomeFiles));

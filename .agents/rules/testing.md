@@ -4,7 +4,7 @@
 
 | Tier | Command | Covers | Runs |
 |---|---|---|---|
-| Changed only | `bun run check:changed` | Biome on changed files; `check-types` for affected packages and their dependents (incremental); package-wide `lint` only where Biome on changed files can't cover it; tests sitting next to changed files | locally, while iterating |
+| Changed only | `bun run check:changed` | Biome on changed files; `check-types` for affected packages and their dependents (incremental); package-wide `lint` only where Biome on changed files can't cover it; the whole test suite of each affected package; Knip and Convex codegen drift when their files changed | locally, while iterating |
 | Unit + Convex | `bun run test` (`turbo run test --affected` in CI) | convex-test (edge-runtime), pure TS logic, RN logic with mocks, the security suite. Offline | every PR |
 | Local Convex integration | `bun run test:local` | a local backend; refuses to run against cloud deployments | local, nightly |
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the E2E deployment, reset and seeded first | PRs touching web, admin or backend |
@@ -52,7 +52,7 @@ exists, say in the PR that the tier was not run.
 
 | When | Run |
 |---|---|
-| Iterating | `bun run check:changed` (below). `--base <ref>` to compare elsewhere, `--list` to dry-run |
+| Iterating | `bun run check:changed` (below). `--quick` for sibling tests only, `--base <ref>` to compare elsewhere, `--list` to dry-run |
 | One test file | `bunx vitest run <file>` inside the package, or `bunx turbo run test -F <pkg> -- <file>`; root scripts: `bun test scripts/` |
 | Before a PR | `bunx turbo run check-types lint test`, `bun run check` and `bun run knip` (unused files, exports and dependencies; mobile only for now) |
 
@@ -71,9 +71,15 @@ exists, say in the PR that the tier was not run.
   changed files is the lint; CI runs `biome check .` everywhere.
 - A root config change (`package.json`, `bun.lock`, `turbo.json`, `tsconfig.json`,
   `bunfig.toml`) widens to every package, as CI does.
-- Tests: `foo.ts` → `foo.test.ts` / `foo.spec.tsx` / ... beside it, plus changed test
-  files. Packages with `vitest` run `vitest run <files>`; root `scripts/` use
-  `bun test`.
+- Tests: each affected package with `vitest` runs its whole suite, as CI does, so
+  guard tests that read many files (dev states, the session cascade graph) run
+  too. Root `scripts/` (`bun test`) run `foo.ts` → `foo.test.ts` / `foo.spec.tsx` /
+  ... beside changed files, plus changed test files. `--quick` uses that sibling
+  rule everywhere: a fast loop, never the last run before reporting done.
+- Knip runs when `apps/mobile/**` or `knip.jsonc` changed.
+- Codegen drift: a backend `convex/` change runs `convex codegen` against this
+  worktree's dev deployment and fails if it rewrote `convex/_generated` (a hand
+  edit, or codegen not run). Without a deployment it skips and CI checks it.
 - `--list` prints the plan without running it.
 
 ## Writing tests
