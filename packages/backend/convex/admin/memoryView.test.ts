@@ -879,6 +879,18 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 		);
 	});
 
+	it("with exactly 50, shows them all and says none were left out", async () => {
+		for (let i = 0; i < 50; i++) {
+			vi.setSystemTime(Date.UTC(2026, 11, 12, 12) + i);
+			await followUp();
+		}
+
+		const result = await view();
+
+		expect(result?.followUps).toHaveLength(50);
+		expect(result?.followUpsCapped).toBe(false);
+	});
+
 	it("writes one audit row per look, with follow-ups to show or none", async () => {
 		expect((await view())?.followUps).toEqual([]);
 		await followUp();
