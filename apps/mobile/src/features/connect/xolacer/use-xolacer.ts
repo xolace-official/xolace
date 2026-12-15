@@ -6,6 +6,7 @@ import { useAction, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { toast } from "@/components/shared/toast";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playSoftPress } from "@/lib/haptics";
 import { deviceClock } from "../device-clock";
 import { THREAD } from "../thread/copy";
@@ -21,6 +22,7 @@ export function useXolacer(
 	const router = useRouter();
 	const profileId = route.profileId as Id<"emotional_profiles">;
 	const profile = useQuery(api.xolacerChat.xolacerProfile, {
+		now: useQueryNow(HOUR_MS),
 		xolacerProfileId: profileId,
 	});
 	const block = useAction(api.xolacerChat.blockConversation);

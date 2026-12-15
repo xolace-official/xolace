@@ -17,6 +17,7 @@ import {
 } from "@/features/settings/privacy/privacy-model";
 import { saveFailed } from "@/features/settings/use-save-failed";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
+import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 export function usePrivacy(letters: ComposedSwitch): Privacy {
@@ -54,7 +55,7 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 		try {
 			const result = await convex.query(
 				api.privacy.retention.countSessionsPastRetention,
-				{ retention: to }
+				{ now: queryNow(MINUTE_MS), retention: to }
 			);
 			if (asked.current !== ask) {
 				return;

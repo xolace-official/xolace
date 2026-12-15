@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import { internalMutation, mutation, query } from "../_generated/server";
 import { purgeProfilePastCutoff } from "../jobs/dataRetention";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { retentionShortens } from "../lib/shared";
 import { dataRetentionPreferenceValidator } from "../lib/validators";
 import { updatePreferences } from "../preferences";
@@ -54,14 +55,18 @@ export const MAX_COUNTED = 100;
  * Returns `{ count, capped }`; `capped` means more than `count` (= `MAX_COUNTED`).
  */
 export const countSessionsPastRetention = query({
-	args: { retention: dataRetentionPreferenceValidator },
+	args: {
+		// When the client asks, by the minute: the cutoff counts back from it.
+		// Builds before it omit it.
+		now: queryNowArg,
+		retention: dataRetentionPreferenceValidator,
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		if (args.retention === "indefinite") {
 			return { capped: false, count: 0 };
 		}
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const cutoff = nextRunCutoff(args.retention, Date.now());
+		const cutoff = nextRunCutoff(args.retention, clientNow(args.now));
 		const rows = await sessionsBefore(ctx.db, profile._id, cutoff).take(
 			MAX_COUNTED + 1
 		);

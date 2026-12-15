@@ -26,7 +26,7 @@ export const queryNowArg = v.optional(v.number());
  * builds from before the query took `now` reach the clock read; make `now`
  * required, and drop this, once no store-published client omits it
  * (`DEPRECATIONS.md`). Deliberately outside any query, so the
- * `no-date-now-in-query` plugin (lexical) doesn't flag what is kept on purpose.
+ * clock-in-query Biome plugin (lexical) doesn't flag what is kept on purpose.
  */
 export function clientNow(now: number | undefined): number {
 	return now ?? Date.now();

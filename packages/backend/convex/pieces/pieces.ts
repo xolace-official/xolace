@@ -3,6 +3,7 @@
  * `thread`, and a ready piece plays from `playable`'s link. Only the maker
  * ever gets any of them.
  */
+
 import {
 	paginationOptsValidator,
 	paginationResultValidator,
@@ -12,6 +13,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { ERROR_CODES, PIECE_TITLE_MAX_CHARS } from "../lib/shared";
 import { ageBucketOf, capturePiece } from "./analytics";
 import { forgetOnTwig } from "./kindling";
@@ -309,16 +311,20 @@ const lengthSec = (p: PieceRow) =>
  * `paths.getBoundAudioTrack`, so nothing records a listen.
  */
 export const playable = query({
-	args: { pieceId: v.id("pieces") },
-	handler: async (ctx, { pieceId }) => {
+	args: {
+		// When the client asks, rounded to the minute so a fresh ask gets a
+		// freshly signed link; `expiresAt` counts from it.
+		now: queryNowArg,
+		pieceId: v.id("pieces"),
+	},
+	handler: async (ctx, { pieceId, ...args }) => {
 		const piece = await readyOwn(ctx, pieceId);
 		if (!piece?.audioKey) {
 			return null;
 		}
 		return {
 			durationSec: lengthSec(piece),
-			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-			expiresAt: Date.now() + PIECE_URL_TTL_S * MS_PER_S,
+			expiresAt: clientNow(args.now) + PIECE_URL_TTL_S * MS_PER_S,
 			url: await r2.getUrl(piece.audioKey, { expiresIn: PIECE_URL_TTL_S }),
 		};
 	},

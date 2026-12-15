@@ -9,6 +9,7 @@ import { CATALOG_BY_KEY } from "./ai/paths/catalog";
 import { isTryThis } from "./ai/paths/tryThis";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { hasPremium, requirePremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { trackPeaksValidator } from "./lib/validators";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
 import {
@@ -103,6 +104,9 @@ const NO_OFFER = { flagged: true, paused: true } as const;
  */
 export const getActive = query({
 	args: {
+		// The client's clock, by the hour: Make's pause turns over with the
+		// UTC month. Builds before it omit it.
+		now: queryNowArg,
 		/** @deprecated Pre-#412 clients omit it and get no read twigs — they have no card for one. */
 		// DEPRECATED(remove-after: app >= 1.11.0): return read twigs unconditionally once no client omits this.
 		withRead: v.optional(v.boolean()),
@@ -135,8 +139,7 @@ export const getActive = query({
 		const gates = steps.some(
 			(s) => s.pieceId || (s.looseMatch && isMusicTwig(s.actionType))
 		)
-			? // biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-				await kindlingGates(ctx, path, Date.now())
+			? await kindlingGates(ctx, path, clientNow(args.now))
 			: NO_OFFER;
 		const twigs = [];
 		for (const step of steps.sort((a, b) => a.order - b.order)) {
@@ -280,7 +283,12 @@ const AUDIO_URL_TTL_SEC = 3600;
  * derived here so no player re-derives the safety rule from `tier` (§8).
  */
 export const getBoundAudioTrack = query({
-	args: { slug: v.string() },
+	args: {
+		// When the client asks, rounded to the minute so a fresh ask gets a
+		// freshly signed link; `expiresAt` counts from it.
+		now: queryNowArg,
+		slug: v.string(),
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		await requirePremium(ctx, profile, "audio playback");
@@ -302,8 +310,7 @@ export const getBoundAudioTrack = query({
 				? track.licence.attributionText
 				: undefined,
 			durationSec: track.durationSec,
-			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-			expiresAt: Date.now() + AUDIO_URL_TTL_SEC * 1000,
+			expiresAt: clientNow(args.now) + AUDIO_URL_TTL_SEC * 1000,
 			family: track.family,
 			narrators: track.narrators,
 			// The player's waveform (60 numbers 0–1); absent until measured,

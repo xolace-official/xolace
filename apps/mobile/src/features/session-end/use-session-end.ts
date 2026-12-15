@@ -6,6 +6,7 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useSessionMode } from "@/context/session-mode-context";
 import { usePaywall } from "@/features/purchases/use-paywall";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { goHome } from "@/lib/landing";
 import { useAppStore } from "@/store/store";
 import { useFollowUpAsk } from "./follow-up/follow-up-ask";
@@ -58,7 +59,9 @@ export function useSessionEndData({
 		sessionId ? { sessionId } : "skip"
 	);
 	const summary = useQuery(api.profile.getSummary);
-	const canAsk = useQuery(api.feedback.canAskContextual);
+	const canAsk = useQuery(api.feedback.canAskContextual, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const record = useMutation(api.sessions.recordPostSessionFeedback);
 	const markUnlockSeen = useMutation(api.compounding.unlocks.markSeen);
 	const markUpsellShown = useMutation(api.compounding.upsell.markShown);

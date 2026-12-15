@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { logDropped } from "@/features/lantern/reader/use-read-signals";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlayback } from "@/lib/audio/use-playback";
+import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import { tap } from "@/lib/haptics";
 import { trackLibrary } from "@/lib/library-analytics";
 import { usePushOnce } from "@/lib/use-push-once";
@@ -48,7 +49,10 @@ export function useEntryAudio(
 			hasAudio
 				? entitlement === undefined
 					? new Promise<never>(() => undefined)
-					: convex.query(api.library.audio.getEntryAudio, { entryId })
+					: convex.query(api.library.audio.getEntryAudio, {
+							entryId,
+							now: queryNow(MINUTE_MS),
+						})
 				: Promise.resolve(null),
 		(t) => ({ artist: "Lantern", artworkUrl: t.coverUrl, title: t.title })
 	);

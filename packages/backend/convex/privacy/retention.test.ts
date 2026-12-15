@@ -241,6 +241,22 @@ describe("countSessionsPastRetention", () => {
 		});
 	});
 
+	it("counts back from the client's now, not the clock", async () => {
+		const user = await asNewUser();
+		await seedAt(user, daysAgo(150, 200));
+		const at = async (now: number) =>
+			(
+				await user.t.query(api.privacy.retention.countSessionsPastRetention, {
+					now,
+					retention: "6_months",
+				})
+			).count;
+
+		expect(await at(NOW)).toBe(1);
+		// The clock stays put; a client 40 days on counts the 150-day one too.
+		expect(await at(NOW + 40 * DAY)).toBe(2);
+	});
+
 	it("refuses when signed out", async () => {
 		await expectCode(
 			() =>

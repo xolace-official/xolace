@@ -11,6 +11,7 @@ import { effectiveAgeStatus, userLocalDay } from "../age/status";
 import { requireAuth } from "../lib/auth";
 import { safeguardActiveOn } from "../lib/offerSafeguard";
 import { PLUS_ENTITLEMENT_ID } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { revenuecat } from "../revenuecat";
 import { captureGiftEvent } from "./analytics";
 import {
@@ -203,12 +204,15 @@ async function openMoments(
 }
 
 export const context = query({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		// The client's clock, by the hour and its local midnight: the moments,
+		// the season and the 30-day maths count from it. Builds before it omit it.
+		now: queryNowArg,
+	},
+	handler: async (ctx, args) => {
 		const signed = await requireAuth(ctx);
 		const { profile, user } = signed;
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+		const now = clientNow(args.now);
 
 		const sessions = await recentSessions(ctx, profile._id, 2);
 		const offers = await recentOffers(ctx, profile._id);
@@ -230,7 +234,7 @@ export const context = query({
 			holidayWindow: season?.holiday === true,
 			lastShownAt: last?.shownAt ?? null,
 			lastShownSessionId: last?.sessionId ?? null,
-			/** Query time, so the app runs the 30-day maths without its own clock. */
+			/** The time it was read at (the client's `now`), for the 30-day maths. */
 			now,
 			previousSessionId: sessions.at(1)?._id ?? null,
 			safeguardActive: safeguardActiveOn(sessions.at(0)),

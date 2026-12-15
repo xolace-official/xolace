@@ -4,6 +4,7 @@ import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useConvex, useMutation } from "convex/react";
 import { useEffect, useRef } from "react";
 import { type PlaybackReturn, usePlayback } from "@/lib/audio/use-playback";
+import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import type { BoundTrack } from "@/lib/now-playing/now-playing-store";
 import { sendListen, startListen, tickListen } from "./listen-tracker";
 import { getLockScreenMetadata } from "./lock-screen-metadata";
@@ -43,7 +44,11 @@ export function useTrackPlayback(
 	const recordProgress = useMutation(api.audio.progress.record);
 	const p = usePlayback(
 		slug,
-		() => convex.query(api.paths.getBoundAudioTrack, { slug }),
+		() =>
+			convex.query(api.paths.getBoundAudioTrack, {
+				now: queryNow(MINUTE_MS),
+				slug,
+			}),
 		getLockScreenMetadata,
 		{ gain: options.gain, stopAtEnd: options.stopAtEnd }
 	);
