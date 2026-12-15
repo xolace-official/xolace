@@ -1,0 +1,19 @@
+// Each theme weight and italic is its own font family (apps/mobile/AGENTS.md, "Fonts"),
+// so a fontWeight or fontStyle: "italic" makes the platform fake a bold or slant
+// over the wrong face. Lexical: a weight held in a variable is not caught.
+language js
+
+JsPropertyObjectMember(name=$name, value=$value) as $member where {
+	or {
+		and {
+			$name <: r"^[\"']?fontWeight[\"']?$",
+			$value <: or {
+				r"^[1-9]00$",
+				r"^[\"'][1-9]00[\"']$",
+				r"^[\"']bold[\"']$"
+			}
+		},
+		and { $name <: r"^[\"']?fontStyle[\"']?$", $value <: r"^[\"']italic[\"']$" }
+	},
+	register_diagnostic(span=$member, message="A fontWeight or an italic fontStyle fakes the face: each weight and italic is its own family. Use AppText's weight/italic, a font-* role class, or useThemeFaces(); see apps/mobile/AGENTS.md, Fonts.")
+}

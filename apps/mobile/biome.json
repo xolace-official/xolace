@@ -198,6 +198,20 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!src/lib/widgets/**",
+        "!src/providers/nav-theme-provider.tsx"
+      ],
+      "plugins": ["../../tools/biome/no-faked-font-style.grit"]
+    },
+    {
+      "includes": ["src/**"],
+      "plugins": ["../../tools/biome/no-shared-value-dot-value.grit"]
     }
   ],
   "javascript": {

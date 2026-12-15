@@ -32,8 +32,8 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
 - **Fonts:** each theme picks a font pair (`fonts` in `src/design/themes.ts`). Outside
   AppText use the role classes (`font-normal`, `font-semibold`, `font-display-bold`,
   `font-italic` …), the fixed faces (`font-mirror`, `font-letter`, `font-reader`,
-  `font-poster` …) or `useThemeFaces()` for style-only props. Never a numeric
-  `fontWeight` or `fontStyle: "italic"` with them: each weight is its own family.
+  `font-poster` …) or `useThemeFaces()` for style-only props. Each weight is its own
+  family: no bold or numeric `fontWeight`, no italic `fontStyle` (`tools/biome/no-faked-font-style.grit`).
   `src/design/fonts.ts` loads them: the pairs at launch (`useLaunchFonts`), a fixed face
   on the screen that draws it (`useFixedFaces`). Switch themes only through
   `setThemeWithFonts`. A new face goes in `font-sources.ts`. `cn` (`src/lib/cn.ts`)
@@ -68,7 +68,8 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
   can be reached, "Can't load this right now." once it can't, never a timeout of its own.
 - **Convex reads with user-driven args** (paging, filters, tabs): `useStableQuery` /
   `useStablePaginatedQuery`, so the UI doesn't blank while new args load.
-- **Reanimated:** `.get()` / `.set()` on shared values, never `.value`.
+- **Reanimated:** `.get()` / `.set()` on shared values, never `.value`
+  (`tools/biome/no-shared-value-dot-value.grit`: catches a value the same file creates).
 - **Xolace+ status:** `usePlusEntitlement().status` is `"loading" | "plus" | "free"`
   (`PlusStatus`, `features/purchases/plus-status.ts`). While `"loading"`, never lock,
   upsell, track as free or revoke; draw a neutral state. `isPlus` is only for

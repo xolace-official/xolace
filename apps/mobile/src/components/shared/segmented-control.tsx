@@ -145,7 +145,7 @@ function SegmentedControlIndicator({
 			return { height: 0, left: 0, opacity: 0, width: 0 };
 		}
 
-		if (!hasMeasured.value) {
+		if (!hasMeasured.get()) {
 			hasMeasured.set(true);
 			return {
 				height: activeMeasurements.height,
