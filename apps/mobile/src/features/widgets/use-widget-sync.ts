@@ -32,10 +32,15 @@ export function useWidgetSync() {
 		if (!snapshot) {
 			return;
 		}
-		const now = Date.now();
+		// The snapshot is the server's answer at `now`, which can be up to an
+		// hour back: the timeline starts there, so a midnight where they live
+		// (their stored zone, which can differ from the phone's) that fell
+		// since still turns the widget over.
 		received.current = { at: now, snapshot };
-		writeWidgetTimeline(widgetTimeline(snapshot, now)).catch(() => undefined);
-	}, [snapshot]);
+		writeWidgetTimeline(widgetTimeline(snapshot, Date.now(), now)).catch(
+			() => undefined
+		);
+	}, [snapshot, now]);
 
 	useEffect(() => {
 		const subscription = AppState.addEventListener("change", (state) => {

@@ -65,6 +65,29 @@ const snapshot = (
 const nowEntry = (s: WidgetSnapshot, now = NOON_UTC) =>
 	widgetTimeline(s, now)[0].payload;
 
+describe("a snapshot read at an earlier hour", () => {
+	it("turns over at their midnight that fell between the query's hour and now", () => {
+		// The phone asked at 03:00 UTC (the hour it rounded down to); in St
+		// John's, midnight is 03:30 UTC. The answer arrives at 03:40.
+		const askedAt = Date.UTC(2026, 0, 6, 3);
+		const midnight = Date.UTC(2026, 0, 6, 3, 30);
+		const arrived = Date.UTC(2026, 0, 6, 3, 40);
+		const s = snapshot({
+			current: 2,
+			showedUpToday: true,
+			timezone: "America/St_Johns",
+		});
+		const fromAsked = widgetTimeline(s, askedAt);
+		const atMidnight = fromAsked.find((e) => e.date.getTime() === midnight);
+		const before = fromAsked[0].payload;
+
+		const entries = widgetTimeline(s, arrived, askedAt);
+		expect(atMidnight?.payload).not.toEqual(before);
+		expect(entries[0].date.getTime()).toBe(arrived);
+		expect(entries[0].payload).toEqual(atMidnight?.payload);
+	});
+});
+
 describe("the streak headline", () => {
 	it("says when today already counts, and nothing before 18:00 when it doesn't", () => {
 		expect(nowEntry(snapshot({ current: 2, showedUpToday: true })).detail).toBe(
