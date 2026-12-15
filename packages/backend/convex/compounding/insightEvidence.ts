@@ -173,6 +173,7 @@ const domainSteadinessValidator = v.object({
 export const domainSteadiness = internalQuery({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, { emotionalProfileId: profileId }) => {
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const loaded = await loadReadings(ctx, profileId);
 		const { readings, timezone, unlocked } = loaded;

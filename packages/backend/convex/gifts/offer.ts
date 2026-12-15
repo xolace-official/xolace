@@ -207,6 +207,7 @@ export const context = query({
 	handler: async (ctx) => {
 		const signed = await requireAuth(ctx);
 		const { profile, user } = signed;
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 
 		const sessions = await recentSessions(ctx, profile._id, 2);

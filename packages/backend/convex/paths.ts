@@ -135,7 +135,8 @@ export const getActive = query({
 		const gates = steps.some(
 			(s) => s.pieceId || (s.looseMatch && isMusicTwig(s.actionType))
 		)
-			? await kindlingGates(ctx, path, Date.now())
+			? // biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
+				await kindlingGates(ctx, path, Date.now())
 			: NO_OFFER;
 		const twigs = [];
 		for (const step of steps.sort((a, b) => a.order - b.order)) {
@@ -311,6 +312,7 @@ export const getBoundAudioTrack = query({
 				? track.licence.attributionText
 				: undefined,
 			durationSec: track.durationSec,
+			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 			expiresAt: Date.now() + AUDIO_URL_TTL_SEC * 1000,
 			family: track.family,
 			narrators: track.narrators,

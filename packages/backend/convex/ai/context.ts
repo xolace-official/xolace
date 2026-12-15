@@ -143,6 +143,7 @@ export const buildSessionContext = internalQuery({
 			)
 			.order("desc")
 			.take(2);
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const today = localDay(Date.now(), preferences?.notifications.timezone);
 
 		// Gated on isFirstSession (ADR-0014): zero added query cost later.

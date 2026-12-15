@@ -157,6 +157,10 @@
     },
     {
       "includes": ["packages/backend/convex/**"],
+      "plugins": ["./tools/biome/no-date-now-in-query.grit"]
+    },
+    {
+      "includes": ["packages/backend/convex/**"],
       "linter": {
         "rules": {
           "style": {

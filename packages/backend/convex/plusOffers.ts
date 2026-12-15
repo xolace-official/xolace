@@ -65,6 +65,7 @@ export const offerContext = query({
 					(completed[1].completedAt ?? completed[1].createdAt)
 				: null;
 
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const weekMetadata = await ctx.db
 			.query("emotional_metadata")

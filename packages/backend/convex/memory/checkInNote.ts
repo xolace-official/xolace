@@ -130,6 +130,7 @@ export const noteInput = internalQuery({
 			session: {
 				asked,
 				// Said now: "Thursday" dates from today.
+				// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 				day: calendarDay(Date.now(), await timezoneOf(ctx, profileId)),
 				peopleOnly: false,
 				sessionId: session._id,

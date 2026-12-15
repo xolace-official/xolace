@@ -692,6 +692,7 @@ export const xolacerProfile = query({
 				? {
 						closedReason: conversation.closedReason,
 						id: conversation._id,
+						// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 						retryAvailableAt: declineCooldownUntil(conversation, Date.now()),
 						status: conversation.status,
 					}

@@ -57,6 +57,7 @@ export const getEntryAudio = query({
 			durationSec: preview
 				? Math.min(PREVIEW_SEC, audio.durationSec)
 				: audio.durationSec, // of what `url` plays
+			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 			expiresAt: Date.now() + AUDIO_URL_TTL_SEC * 1000,
 			preview,
 			title: audio.title ?? entry.title,
