@@ -1,7 +1,7 @@
 import { api } from "@xolace/backend/api";
-import { useQuery } from "convex/react";
 import Constants from "expo-constants";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import {
 	type AgeGateStep,
 	type AgeGateSurface,
@@ -13,7 +13,7 @@ import { openAgeGate } from "./age-gate-store";
 export const CLIENT_VERSION = Constants.expoConfig?.version ?? "0.0.0";
 
 export function useAgeGate(surface: AgeGateSurface = "xolacer_chat") {
-	const status = useQuery(api.age.declarations.status, {
+	const status = useStableQuery(api.age.declarations.status, {
 		now: useQueryNow(HOUR_MS),
 	})?.status;
 

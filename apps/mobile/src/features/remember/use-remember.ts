@@ -1,5 +1,5 @@
 import { api } from "@xolace/backend/api";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
 import { useState } from "react";
 import { toast } from "@/components/shared/toast";
@@ -16,6 +16,10 @@ import {
 } from "@/features/remember/remember-model";
 import { useUndoForget } from "@/features/remember/use-undo-forget";
 import { DAY_MS, HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import {
+	useStablePaginatedQuery,
+	useStableQuery,
+} from "@/lib/convex/use-stable-query";
 
 /** The items the screen asks for at a time. */
 const PAGE = 50;
@@ -25,11 +29,11 @@ const PAGE = 50;
  * (every one reachable, not only the newest hundred), its actions, its toasts.
  */
 export function useRemember(): RememberScreenData {
-	const overview = useQuery(api.memory.remember.overview, {
+	const overview = useStableQuery(api.memory.remember.overview, {
 		now: useQueryNow(HOUR_MS),
 	});
 	// A day's step: a new `now` starts the list's paging over.
-	const items = usePaginatedQuery(
+	const items = useStablePaginatedQuery(
 		api.memory.remember.itemsPage,
 		{ now: useQueryNow(DAY_MS) },
 		{ initialNumItems: PAGE }

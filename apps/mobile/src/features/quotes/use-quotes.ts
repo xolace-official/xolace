@@ -10,7 +10,10 @@ import { useEffect, useRef, useState } from "react";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
-import { useStablePaginatedQuery } from "@/lib/convex/use-stable-query";
+import {
+	useStablePaginatedQuery,
+	useStableQuery,
+} from "@/lib/convex/use-stable-query";
 import { quoteVideoAvailable } from "@/modules/quote-video";
 import { useAppStore } from "@/store/store";
 import { useBackgroundMemory } from "./background/background-memory";
@@ -101,7 +104,7 @@ function patchedToday(
 
 export function useQuotes(tappedQuoteId?: string): QuotesScreenValue {
 	const posthog = usePostHog();
-	const today = useQuery(api.dailyQuotes.getToday, {
+	const today = useStableQuery(api.dailyQuotes.getToday, {
 		now: useQueryNow(HOUR_MS),
 	});
 	const prefs = useQuery(api.preferences.getQuotePreferences);

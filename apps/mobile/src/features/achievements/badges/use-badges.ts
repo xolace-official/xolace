@@ -1,5 +1,5 @@
 import { api } from "@xolace/backend/api";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { router } from "expo-router";
 import { toast } from "@/components/shared/toast";
 import type { Badges } from "@/features/achievements/badges/badges-data";
@@ -13,6 +13,7 @@ import {
 import { COPY } from "@/features/achievements/copy";
 import { canShareBadge } from "@/features/achievements/share/badge-card-model";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import {
 	playAffirmativePress,
@@ -26,8 +27,8 @@ const WARN_AFTER_MS = 120;
 
 export function useBadges(): Badges {
 	const now = useQueryNow(HOUR_MS);
-	const overview = useQuery(api.achievements.display.overview, { now });
-	const shelf = useQuery(api.achievements.display.shelf, { now });
+	const overview = useStableQuery(api.achievements.display.overview, { now });
+	const shelf = useStableQuery(api.achievements.display.shelf, { now });
 	const setPinned = useMutation(
 		api.achievements.pins.setPinned
 	).withOptimisticUpdate((store, { achievementId, pinned }) => {

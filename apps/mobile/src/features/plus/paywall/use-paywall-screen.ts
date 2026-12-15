@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -17,6 +17,7 @@ import {
 } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { PAYWALL } from "./copy";
 import type { PaywallValue } from "./paywall-data";
 import { planDetail } from "./paywall-plan-detail";
@@ -58,7 +59,7 @@ export function usePaywallScreen({
 	const requestKindling = useMutation(api.paths.requestKindling);
 	const { isAuthenticated } = useConvexAuth();
 	const now = useQueryNow(HOUR_MS);
-	const summary = useQuery(
+	const summary = useStableQuery(
 		api.profile.getSummary,
 		isAuthenticated ? { now } : "skip"
 	);

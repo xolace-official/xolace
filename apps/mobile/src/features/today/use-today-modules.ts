@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { INTAKE_V2_VERSION } from "@xolace/backend/convex/lib/validators";
-import { useConvex, usePaginatedQuery, useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
@@ -11,7 +11,10 @@ import {
 	useQueryNow,
 	useQueryUtcDay,
 } from "@/lib/convex/use-query-now";
-import { useStableQuery } from "@/lib/convex/use-stable-query";
+import {
+	useStablePaginatedQuery,
+	useStableQuery,
+} from "@/lib/convex/use-stable-query";
 import {
 	useNowPlaying,
 	useNowPlayingIsPlaying,
@@ -120,12 +123,12 @@ export function useLowerModules() {
 	const shelf = useStableQuery(api.browse.hub.getNewShelf, useUtcClock());
 	const nowPlaying = useNowPlaying();
 	const isPlaying = useNowPlayingIsPlaying();
-	const timeline = usePaginatedQuery(
+	const timeline = useStablePaginatedQuery(
 		api.sessions.listForTimeline,
 		{ now: useQueryUtcDay() },
 		{ initialNumItems: MOMENT_COUNT }
 	);
-	const quote = useQuery(api.dailyQuotes.getToday, {
+	const quote = useStableQuery(api.dailyQuotes.getToday, {
 		now: useQueryNow(HOUR_MS),
 	});
 	const { status } = usePlusEntitlement();
