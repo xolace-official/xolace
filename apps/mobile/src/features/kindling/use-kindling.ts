@@ -1,3 +1,4 @@
+// biome-ignore lint/style/noRestrictedImports: predates the connection model; move to useOffline() (src/lib/connection) when this hook is next reworked.
 import { useNetInfo } from "@react-native-community/netinfo";
 import * as Sentry from "@sentry/react-native";
 import { api } from "@xolace/backend/api";

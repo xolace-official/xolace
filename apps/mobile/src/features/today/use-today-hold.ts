@@ -1,3 +1,4 @@
+// biome-ignore lint/style/noRestrictedImports: predates the connection model; move to useOffline() (src/lib/connection) when this hook is next reworked.
 import { useNetInfo } from "@react-native-community/netinfo";
 import { useEffect, useState } from "react";
 import { TODAY_HOLD_MS, todayHolds } from "./today-model";

@@ -25,8 +25,8 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
 
 ## Conventions
 
-- **Text:** never `Text` from `react-native`; use `AppText` (`src/components/shared/app-text`).
-  New code always passes a `variant` (`type-<variant>`, in `src/design/type.ts`);
+- **Text:** `AppText` (`src/components/shared/app-text`), never `Text` from `react-native`
+  (Biome `noRestrictedImports`, `biome.json`). New code always passes a `variant` (`type-<variant>`, in `src/design/type.ts`);
   `weight` and `italic` pick the theme's role. Without a `variant` AppText is the old
   one, kept for the screens the redesign hasn't replaced.
 - **Fonts:** each theme picks a font pair (`fonts` in `src/design/themes.ts`). Outside
@@ -38,7 +38,7 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
   on the screen that draws it (`useFixedFaces`). Switch themes only through
   `setThemeWithFonts`. A new face goes in `font-sources.ts`. `cn` (`src/lib/cn.ts`)
   treats every `font-*` face as one group, so a later face class replaces an earlier one.
-- **Images:** `expo-image` only.
+- **Images:** `expo-image` only (same Biome rule).
 - **Styling:** Uniwind `className`; `cn()` to merge, `tv()` for variants.
   `StyleSheet.create()` only when unavoidable. Inline dynamic styles are fine. Use the
   shape and space tokens in `global.css` (`rounded-row`, `rounded-tile`, `rounded-card`,
@@ -59,8 +59,8 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
   sheets via `@gorhom/bottom-sheet`, sheets that are routes via `fitSheet`.
 - **Connection:** `useOffline()`, `useCantReachXolace()` and `useReach()` from
   `src/lib/connection/use-connection.ts` (one model, 3 s grace, root glossary's words).
-  Copy says "offline" only when the device is (`useReach()`). New code never reads NetInfo
-  or Convex's connection state itself. The root "You're offline." banner is a host
+  Copy says "offline" only when the device is (`useReach()`). Nothing outside
+  `src/lib/connection` reads NetInfo (Biome `noRestrictedImports`) or Convex's connection state. The root "You're offline." banner is a host
   (`features/offline-banner/`); a screen with its own connection message calls
   `useClaimOfflineMessage()` (`src/lib/connection/use-offline-claim.ts`) and the banner
   hides while that screen is focused. A screen whose data hasn't arrived wraps its spinner or
@@ -306,8 +306,8 @@ the foreground.
 - `src/features/import-cycles.test.ts` enforces the import and reduced-motion rules for
   `src/design`, `src/components/shared` and every non-legacy feature.
 - **Haptics:** `@/lib/haptics` only (iOS CoreHaptics patterns, Pulsar presets on Android),
-  or a Pulsar `Presets.*` call where production uses one; never `expo-haptics` or a second
-  vocabulary. A preset played straight from a tap belongs in the `preloadPresets` list in
+  or a Pulsar `Presets.*` call where production uses one; never a second vocabulary
+  (`expo-haptics` fails Biome `noRestrictedImports`). A preset played straight from a tap belongs in the `preloadPresets` list in
   `src/app/_layout.tsx`.
 
 ## Home-screen widget

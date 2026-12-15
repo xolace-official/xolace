@@ -1,5 +1,6 @@
 import MaskedView from "@react-native-masked-view/masked-view";
 import { LinearGradient, type LinearGradientProps } from "expo-linear-gradient";
+// biome-ignore lint/style/noRestrictedImports: legacy paywall; the gradient mask predates AppText. Move it over when the paywall is redone.
 import { StyleSheet, Text, type TextProps } from "react-native";
 import { cn } from "@/lib/utils";
 
