@@ -34,7 +34,7 @@ Then: what a reviewer should look at first.
 - [ ] Desktop (`apps/desktop`)
 - [ ] CLI (`apps/cli`)
 - [ ] Backend contract (`packages/backend`: schema, function args or return shapes; must stay compatible with shipped mobile builds)
-- [ ] Docs (`apps/docs`, READMEs, AGENTS.md)
+- [ ] Docs (a code comment for how a feature works; `apps/docs`, `docs/` or `.agents/rules` for setup and decisions; AGENTS.md only for a gotcha no file shows)
 
 ## Merge danger
 
