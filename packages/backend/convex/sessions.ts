@@ -20,7 +20,7 @@ import {
 	followUpDecisionSource,
 } from "./lib/followUpCadence";
 import { hasPremium } from "./lib/premium";
-import { clientNow, queryNowArg } from "./lib/queryClock";
+import { clientNow, gateNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter, SESSION_INITIATE_LIMITS_PLUS } from "./lib/rateLimits";
 import { purgeSessions } from "./lib/sessionCascade";
 import {
@@ -928,7 +928,8 @@ const FREE_TIMELINE_WINDOW_MS = FREE_TIMELINE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 // be a deterministic function of their args (excluding paginationOpts); a raw
 // clock here would drift between the first page and later loadMore calls
 // and invalidate the cursor ("InvalidCursor: ... from a different query").
-// `now` is the client's (lib/queryClock.ts): a query can't read the clock.
+// `now` is the client's (lib/queryClock.ts), through `gateNow`: a query can't
+// read the clock, and a client mustn't widen its window by sending an old one.
 function getFreeTimelineWindowStart(now: number): number {
 	const cutoff = new Date(now - FREE_TIMELINE_WINDOW_MS);
 	return Date.UTC(
@@ -954,7 +955,7 @@ export const listForTimeline = query({
 		const isPremium = await hasPremium(ctx, profile);
 		const windowStart = isPremium
 			? null
-			: getFreeTimelineWindowStart(clientNow(args.now));
+			: getFreeTimelineWindowStart(gateNow(args.now));
 
 		const result = await ctx.db
 			.query("sessions")
@@ -1050,7 +1051,7 @@ export const getTimelineWindowInfo = query({
 			};
 		}
 
-		const windowStart = getFreeTimelineWindowStart(clientNow(args.now));
+		const windowStart = getFreeTimelineWindowStart(gateNow(args.now));
 		const older = await ctx.db
 			.query("sessions")
 			.withIndex("by_profile_time", (q) =>

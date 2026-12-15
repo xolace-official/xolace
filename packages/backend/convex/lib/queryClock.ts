@@ -31,3 +31,21 @@ export const queryNowArg = v.optional(v.number());
 export function clientNow(now: number | undefined): number {
 	return now ?? Date.now();
 }
+
+/** How far before the server's clock a gating `now` may sit (`gateNow`). */
+const GATE_SLACK_MS = 2 * 86_400_000;
+
+/**
+ * The caller's `now` where it decides what a query lets them see (the free
+ * timeline's window): never more than two days before the server's clock, so
+ * a client can't send `now: 0` to widen what it may read. An honest client is
+ * never raised: it sends at most a day behind (its UTC day's start), so every
+ * page of one listing still reads one window. The clock read is frozen like
+ * any in a query, until a row the query reads changes; that only lags the
+ * floor, as far as the clock alone did before queries took `now`. Kept here,
+ * outside any query, for the same reason as `clientNow`.
+ */
+export function gateNow(now: number | undefined): number {
+	const server = Date.now();
+	return Math.max(now ?? server, server - GATE_SLACK_MS);
+}
