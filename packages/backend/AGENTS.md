@@ -76,8 +76,8 @@ changing it. This list holds only what no single file shows.
     `"memoryWork"`) and mock the model reply.
   - Backfills and one-off runs (`memory/backfill.ts`, `memory/purge.ts`) are run by
     hand, never on deploy, and never by an agent against staging or prod.
-- Change `notifications.dailyQuote` or the time zone only through
-  `updateNotificationPrefs`, which keeps the `daily_quote_pushes` row in step.
+- `preferences.notifications` changes only through `updateNotificationPrefs`, which keeps
+  `daily_quote_pushes` in step (`lib/notificationPrefs.writers.test.ts`).
 - A fresh dev deployment lacks: a Telegram bot (`docs/setup/telegram.md`), quote
   backgrounds (`bun run quote-backgrounds:upload`, so `catalogue.list` is empty) and
   `audio_tracks.bestAt` (Explore's "For the hour" fills from the New pool until three
