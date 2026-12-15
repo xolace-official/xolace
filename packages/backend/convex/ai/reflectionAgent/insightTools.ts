@@ -136,6 +136,7 @@ export async function dispatchInsightTool(
 			// Neighbours in their own namespace only, through the memory gate; a
 			// failed search just finds nothing.
 			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+				now: Date.now(),
 				profileId: emotionalProfileId,
 				reader: "insights",
 			});

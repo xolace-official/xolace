@@ -130,6 +130,7 @@ export const runConsolidation = internalAction({
 	handler: async (ctx, args): Promise<boolean> => {
 		// Personal memory off: no memory profile pass at all (#1075).
 		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			now: Date.now(),
 			profileId: args.emotionalProfileId,
 			reader: "memoryProfileWriter",
 		});

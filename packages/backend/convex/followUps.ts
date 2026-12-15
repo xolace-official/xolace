@@ -296,6 +296,7 @@ export const startFollowUpWorkflow = internalAction({
 				? null
 				: (
 						await ctx.runQuery(internal.memory.gate.readForTurn, {
+							now: Date.now(),
 							profileId: start.emotionalProfileId,
 							reader: "followUp",
 						})

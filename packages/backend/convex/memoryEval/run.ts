@@ -428,6 +428,7 @@ export function recalled(
 const readers: Record<Reader, Read> = {
 	mirror: async (ctx, profileId, q) => {
 		const memory = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			now: Date.now(),
 			profileId,
 			reader: "mirror",
 		});
@@ -447,6 +448,7 @@ const readers: Record<Reader, Read> = {
 			return preload.talkMemory;
 		}
 		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			now: Date.now(),
 			profileId,
 			reader: "talk",
 		});
