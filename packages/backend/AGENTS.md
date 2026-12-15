@@ -68,10 +68,9 @@ changing it. This list holds only what no single file shows.
   - Every memory save rechecks erasure: a wipe since the read (`readAt`) or a session
     gone since keeps nothing.
   - Every reader that blocks by the do-not-record list reads all of it through
-    `doNotRecordOf` (`memory/doNotRecord.ts`), never a capped slice.
-  - Every memory model or embedding call records through `recordMemoryCost` (or
-    `recordEmbedding` / `recordAnthropicCall`) with a feature added to
-    `memory/costPrices.ts`.
+    `doNotRecordOf`, and every model or embedding call records through
+    `recordMemoryCost` with a feature in `memory/costPrices.ts`:
+    `memory/costBoundary.test.ts` checks both in `convex/memory/`.
   - Tests register both components (`batchWorkerTest`, `workpoolTest` as
     `"memoryWork"`) and mock the model reply.
   - Backfills and one-off runs (`memory/backfill.ts`, `memory/purge.ts`) are run by
