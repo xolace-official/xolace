@@ -30,7 +30,18 @@ import { answerCredit, toolWeightAfter } from "./toolOutcomes";
 // that answer's credit off the guess (`creditAgain`). An outcome event links
 // the two, and
 // the answer moves the tool's weight (memory/toolOutcomes.ts), which recall
-// ranks tools by.
+// ranks tools by: `recall(..., { tools: true })` ranks them by fit times
+// their live weight, since their lane entries are unscaled.
+//
+// A tool-anchored card credits its `anchorItemId` at its newest version
+// (`anchoredTool`). Any other card, a told item's included (#1106), credits
+// the tool used last (`usedAt`) since the session it asks about, by the
+// response its answer reads as; a told item itself is never credited. One
+// `memory_outcome_events` row per card.
+//
+// An item's `source` is a session, a kit or the user
+// (memory/itemValidators.ts); only a session's items go with it in the
+// session cascade.
 //
 // Never for a crisis follow-up, with memory off, or for a tool a reader may
 // not see (declined, expired, an old version). Outcome events go with the

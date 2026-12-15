@@ -6,6 +6,20 @@ import type { MemoryItemEvent } from "./itemValidators";
 // goes, and how near it is for the mirror and Talk. Pure. Dates are their
 // calendar days, "YYYY-MM-DD", as extraction worked them out from the day of
 // the session that told them.
+//
+// An `upcoming_event` item carries its day (`event.date`) and expires
+// `EVENT_KEPT_DAYS` (3) days after it unless `recurs: "yearly"`. Extraction
+// dates "Thursday" from the day the words read were said (`day`, in their
+// notification time zone): a Talk's part holds one day's words, so a turn
+// past midnight or in a reopened Talk starts the next part.
+//
+// Extraction gives each event a short `event.name` said to them ("your job
+// interview"). The name is part of the item's writing, so extraction's
+// identifier, address, full-name and do-not-record rules refuse an item over
+// it. A push says the name only for Xolace Plus, and never when the name or
+// sentence touches a loss, a breakup, their health or their care
+// (`touchesCare`: `isSensitiveDate`, `isHealthSpecific`, a procedure, scan or
+// clinic); see `sayableName` in memory/checkIns.ts.
 // =============================================================
 
 export const HOUR_MS = 3_600_000;

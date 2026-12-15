@@ -51,6 +51,22 @@ import {
 // what it forgets, by the rule each rebuild applies (`mentionsForgotten`),
 // and adds them to the forget: the at-once rebuild, undo and the purge's
 // rebuild then cover them as they cover the items' own sessions.
+//
+// The mark is the `memory_forgets` row's id; `undoForget` clears it within
+// `UNDO_WINDOW_MS` (7 days), and `purgeForgotten` deletes the rows after it.
+// Each entry carries its `itemText` and `forgetId`, and its `quote` when that
+// is under three words: too short to block by, it still cuts the sentence
+// that holds it and says what the item says, and every sentence holding it in
+// the session it was said in (`sessionId`). Extraction treats an entry as a
+// never-again and `episodicMemory` cuts its sentences (memory/forgetPolicy.ts).
+// Every forget, and a topic with no items, runs `scanMentions` on the memory
+// pool, `MENTION_PAGE` (50) sessions a page, never a crisis session, adding
+// to the forget's `sessionIds`.
+//
+// What Xolace remembers reads and acts through memory/remember.ts; a
+// correction from the screen (`correctOnScreen`) is a new version with
+// source `user`. Confirm, decline, forget and undo queue a profile build; the
+// purge drops the profile lines citing what it deletes (`dropLinesCiting`).
 // =============================================================
 
 /** How long a forget can be undone. */

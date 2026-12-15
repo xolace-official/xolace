@@ -26,6 +26,12 @@ import { userByClerkId } from "./userLookup";
  * session's words; an item's own quote is part of the item and shows. Its
  * follow-ups (#1114) say why a tool rose or faded: each one's anchor and
  * answer beside the outcome event it recorded (`memoryFollowUps.ts`).
+ *
+ * `adminMemory` is the one named exception to what a reader holds, and
+ * refuses any reader but `admin`. Items come as `keptItem` gives them (a
+ * Talk at elevated's people and events without their quote), each marked
+ * whether readers hold it (`itemInReach`). Every look writes one
+ * `memory_viewed` audit row, follow-ups or none.
  */
 
 const itemValidator = v.object({

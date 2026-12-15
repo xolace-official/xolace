@@ -1,22 +1,30 @@
 /**
  * The gentle return and their events (#1113, spec #1102).
  *
- * A gentle return may ask how a told event went: a one-off event whose day
- * passed in the last three days where they are, that they have not said how
- * it went, still in reach, and that nothing else asked about: no open
- * follow-up asks about it, and no day-after event check-in or earlier gentle
- * return asked (each keyed by the event's chain and day). It marks
- * nothing: the mirror, Talk and Telegram still ask
- * how it went once they are back (`memory/gate.ts`, `comingUp`).
+ * A gentle return may ask how a told event went: a one-off event (never a
+ * yearly one, never an anticipated moment) whose day is one to three days
+ * gone in their calendar (`passedEvents` in the gate), that they have not
+ * said how it went (`askedAfter`), still in reach, and that nothing else
+ * asked about: no open follow-up asks about it (read through `heldAnchor`,
+ * so a moved event's card counts), and no day-after event check-in
+ * (`dayAfterKeyOf`) or earlier gentle return asked (each keyed by the
+ * event's chain and day). It marks nothing: the mirror, Talk and Telegram
+ * still ask how it went once they are back (`memory/gate.ts`, `comingUp`).
  *
  * The push names the event as the event check-ins do: only for Xolace Plus,
  * and never one touching a loss, a breakup, their health or their care
  * (`sayableName`); otherwise it asks about "the day you mentioned", as
  * Telegram always does (ADR 0005: neither the lock screen nor Telegram's
- * history is private).
+ * history is private), with no model call. Named, Haiku writes it past the
+ * cold start with the one question its prompt allows, else a template. It
+ * never swaps for an affirmation, keeps the `gentle_return` payload and
+ * carries a `memory_item` moment (`until` the event's last kept day).
+ * Provenance and `outreach_routed` carry `passed_event` (named or unnamed),
+ * never the event.
  *
  * No gentle return goes on a day Xolace speaks to them about an event
- * (`eventCheckInOn`), so they hear once.
+ * (`eventCheckInOn`: a row due, one queued, or a follow-up's planned nudge
+ * standing in for a day-after one), so they hear once.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";

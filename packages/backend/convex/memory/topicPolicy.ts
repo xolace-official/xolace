@@ -17,6 +17,14 @@ import {
 // keeps Xolace from learning again. Matching words costs no model or
 // embedding call; an item said in other words can still be forgotten on its
 // own from the screen.
+//
+// The flow lives in memory/remember.ts: `previewTopic` lists the items a
+// topic covers through the gate; `forgetTopic` takes the preview's exact ids,
+// checks each through the gate again and never searches again, then makes
+// one `forgetItems` call plus `recordTopic`'s do-not-record entry in their
+// words (with the forget's `forgetId`, so undo takes it back). `doNotRecord`
+// lists the entries and `clearDoNotRecord` deletes one, so extraction and
+// episode rebuilds may learn it again.
 // =============================================================
 
 /** The asking around a topic: "forget", "everything", "what I told you about". */

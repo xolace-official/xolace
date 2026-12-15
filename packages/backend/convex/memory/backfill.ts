@@ -24,8 +24,9 @@ import { backfillable } from "./readMarks";
 //
 // Gives the sessions people had before memory items what new sessions get:
 // an episode with its keyword text, memory items through the extraction
-// policy, and a memory profile built from them. Run by hand, never on deploy
-// (runbook: packages/backend/AGENTS.md), against a dev deployment to try it:
+// policy, and a memory profile built from them. An ops step, run by hand on
+// one deployment at a time, never on deploy, and never by an agent against
+// staging or prod; try it against a dev deployment:
 //
 // 1. `plan` finds the users (everyone with a session in the last 90 days, or
 //    the users named, over their whole history if asked) and counts what
@@ -42,7 +43,22 @@ import { backfillable } from "./readMarks";
 // nothing newer than the run's `until`. It goes through the live path's own
 // extraction and episode ingest, so the do-not-record list, the read marks
 // and every check against a forget or memory off since the read hold as they
-// do for new sessions. Every call it makes is recorded as `backfill`.
+// do for new sessions. Every call it makes is recorded as `backfill`. A long
+// Talk's parts past the tenth (`MAX_TALK_PARTS`) go to the live extraction
+// queue, still as its cost (`backfill` on the queue row). One run at a time.
+//
+// Runbook:
+// - `bunx convex run memory/backfill:plan '{}'` plans everyone with a
+//   session in the last 90 days; `'{"profileIds": [...], "fullHistory":
+//   true}'` plans the users named, over their whole history.
+// - Wait for `memory/backfill:status '{"backfillId": "..."}'` to show
+//   `ready` with its `sessions`, `calls` and `estimate.dollars`, then
+//   `memory/backfill:start`.
+// - `memory/backfill:pause` and `:resume`; a `stalled` run shows its
+//   `lastError` until `resume`, and `resume` with `'{"backfillId": "...",
+//   "skipUser": true}'` leaves that user out.
+// Admins do the same from admin/memoryBackfill.ts, audited, on the admin
+// app's Memory backfill screen (`/memory/backfill`).
 // =============================================================
 
 const DAY = 24 * 60 * 60 * 1000;

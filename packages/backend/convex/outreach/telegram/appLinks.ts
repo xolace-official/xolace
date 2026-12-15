@@ -40,6 +40,16 @@ const CARD_ID = /^[A-Za-z0-9_-]{16,64}$/;
  * app (#1112): their tool, Talk it through. It carries the card's opaque id
  * only, never a word; the app reads the card as its signed-in owner, so the
  * id alone opens nothing for anyone else.
+ *
+ * After a not-good answer on a card that isn't careful, when
+ * `memoryNextStep` (the same as `nextStep.get`) has a step, the reply's Open
+ * Xolace becomes Something that might help, linking
+ * `<CONVEX_SITE_URL>/telegram/open/check-in/<card id>`, which redirects to
+ * `xolace://check-in?cardId=…&answered=1&from=telegram`. A good answer's
+ * reply is unchanged. The app reads the card through
+ * `followUps/waiting.getAnswered` (the caller's own, resolved, with the
+ * answer they gave; a feeling answer on an anchored card, or a forgotten
+ * anchor, reads as the mirror's) and opens on that answer's step.
  */
 export function nextStepLink(cardId: Id<"follow_up_cards">): string {
 	return siteLink(APP_LINK_PATH_PREFIX, `${NEXT_STEP_PATH}${cardId}`);

@@ -10,7 +10,14 @@
  * written from), its `anchorDate` is the new day, so its version switch and
  * its one nudge (`followUps/nudgePlan.ts`) follow, and its questions become
  * ones that name no day (`movedEventQuestions`), since the writer's may name
- * the old one.
+ * the old one (rewriting a shown card would break the writer's
+ * never-after-shown rule).
+ *
+ * The new version has source `user`, the old words with "(moved to <day>)"
+ * (`movedEventText`) and no quote, and is refused by the do-not-record and
+ * identifier rules as extraction would be. The old version's event
+ * check-ins are deleted. A move past the card's expiry keeps a nudge plan
+ * that sends none; the day-after event check-in asks instead.
  */
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";

@@ -27,6 +27,27 @@ import type {
 // - Once a fortnight at most per moment; `checkIns.ts` adds once a week at
 //   most across all of a user's moments.
 // - The lock screen says when, never what, and asks; it never predicts.
+//
+// An `anticipated_moment` item is always an inference with a `moment`
+// (`every` week, month or year, `on` which day, an optional `part` of the
+// day). Extraction never keeps one about a sensitive date (`isSensitiveDate`
+// in memory/itemPolicy.ts) or health. However it is worded, a repeat that
+// comes round alike is the same moment (declined and forgotten ones
+// included, so they stay off). It counts once a round (`seenAgain`; `seenOn`
+// keeps its newest day in each), and the gate's `itemInReach` holds it back
+// until its third (`ANTICIPATED_SIGHTINGS`): stored and shown to admins, held
+// by no reader. From then each sighting plans its event check-in at its
+// part's hour inside their quiet window, while `momentFresh`.
+//
+// The push is a template that names the time, never the topic
+// (`momentEventCheckInContent`), and stands down as `moment_passed` once
+// three hours past its hour (`MOMENT_STALE_MS` in memory/checkIns.ts, as the
+// sweep). The mirror, Talk and Telegram get an "around now" block on its day,
+// while it is fresh, with their words, the tool that fits it best and the
+// wording rule (tentative, never a prediction). It stays a guess on What
+// Xolace remembers even once confirmed; declining it (`checksIn` on the item,
+// "Don't check in" on mobile) turns its check-ins off for good. Old builds
+// show it as any guess under What weighs on you.
 // =============================================================
 
 /** Sightings, each in a round of its own, before a recurrence is a moment. */

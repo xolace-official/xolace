@@ -85,7 +85,21 @@ import { itemLaneEntry } from "./tools";
 // ingest). The memory Batch Worker gathers the queue, debounced, and hands
 // each user's sessions to one `extractForUser` run on the low-priority
 // memory pool: one model call per user per batch, never on a user's path.
-// Each session is read once; a reopened Talk only from its new turns.
+// Each session is read once; a reopened Talk only from its new turns, and
+// only once its remade mirror has a verdict (`screenedThrough`).
+//
+// No failure leaves a session unread or half kept. An unreadable reply
+// throws, so the pool retries it (`MEMORY_RETRY` in memory/pools.ts, 5 s to
+// 135 s apart). A reply cut at its length limit (`stop_reason: max_tokens`)
+// is read again in two halves; a lone session is asked once more with double
+// the limit, then marked read with nothing kept and a `console.error`. A run
+// that fails past the pool's retries is tried again by `extractionDone`
+// (30 min, 2 h, 8 h later), then given up with a `console.error`. An item
+// whose embed fails is kept, and `embedItems` tries it again (1 min, 10 min,
+// 1 h later, only while it still belongs: `itemBelongs`), then gives up with
+// a `console.error`. A run that fails after marking a long Talk read through
+// a part queues the Talk's next part first (`queueNextParts`), in the
+// backfill too.
 //
 // What may be kept is the extraction policy's (`memory/itemPolicy.ts`), and
 // every reader goes through the gate (`rememberedItems`, the item lane of

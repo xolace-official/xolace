@@ -7,7 +7,11 @@ import {
 	quickActionPayloadFrom,
 } from "./quick-action-payload";
 
-/** One dated widget state. iOS draws each from its date on; Android only the first. */
+/**
+ * One dated widget state. iOS draws each from its date on; Android only the first, so
+ * there the 18:00 and midnight flips wait for the next write, and the widget's dark mode
+ * follows the system theme only when it redraws.
+ */
 export type WidgetTimelineEntry = { date: Date; payload: WidgetPayload };
 
 type Dated<P> = { date: Date; payload: P };

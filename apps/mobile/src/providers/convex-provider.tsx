@@ -17,6 +17,7 @@ const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!);
 
 export function ConvexClientProvider({ children }: { children: ReactNode }) {
 	// Each retry of a failed Clerk load is a fresh ClerkProvider (see ClerkLoadRetry).
+	// ConnectionProvider sits above it, so the connection model survives the remount.
 	const [clerkRetries, setClerkRetries] = useState(0);
 	const retryClerk = () => setClerkRetries((n) => n + 1);
 	return (

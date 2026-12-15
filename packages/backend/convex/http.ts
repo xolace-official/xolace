@@ -84,6 +84,17 @@ http.route({
 	path: RESEND_WEBHOOK_PATH,
 });
 
+// The marketing site's public reads. The website reads server-side with no
+// one signed in, so the next public read follows the two below
+// (`library/preview.ts`, `gifts/lookup.ts`): the route calls an internal
+// function whose `returns` validator is the allow-list. A lookup by a secret
+// (a gift code) takes it in a POST body, never the URL, and only from the
+// website: it checks a shared bearer secret, fails closed when that is
+// unset, and keys a per-visitor bucket on an HMAC of the address the site
+// passes on (never the address), with a shared backstop behind it. Every
+// try counts, right or wrong, before the lookup reads, and every miss
+// answers alike.
+
 // Lantern share previews for xolaceinc.com/lantern/<slug> (read server-side by
 // the website): public fields of a live entry only, never its body.
 http.route({

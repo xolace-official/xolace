@@ -16,6 +16,14 @@
  * `anchorQuestion`; `cardText` stays the feeling question old builds, the
  * nudge and the widget read (ADR 0005). No anchor, memory off, a writer
  * failure or a late extraction: the first text stands.
+ *
+ * "No nudge queued" means no `outreach` row at all, a deferred one included,
+ * and "not rewritten before" means no `anchorKind`; `anchorOnItem` checks it
+ * all again after the model call. An item said again in a later session
+ * keeps the `sessionId` it rests on and gets `lastSightedIn`, so that
+ * session's follow-up may ask about it too. The memory profile is the gate's
+ * `TOLD_ONLY` one, which the first card writer reads as well. The call
+ * records as `follow_up_anchor` in the cost ledger.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";

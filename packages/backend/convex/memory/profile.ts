@@ -61,9 +61,24 @@ import {
 // profile's cap. Readers get it through the gate (`openMemory`), which shows
 // a line only while every item it cites is still in reach.
 //
-// Purges: lines citing a deleted item go with it (`dropLinesCiting`, from
-// the session purge); the row goes with memory off, the data wipe and
-// account deletion (`drainMemoryProfile`).
+// The cron is `build memory profiles`; the call is the
+// `memory_profile_lines` cost feature. An inference a line cites is marked a
+// guess. The whole is held to `PROFILE_TOKEN_CAP` (about 800 tokens). The
+// gate ages lines on every read as the build does (`lineCurrent`), and a
+// build that read before the row's writer (`readAt`) saves nothing.
+// Calibration still comes from the tone loop and is copied onto the row.
+//
+// Until a user has a row, `openMemory` falls back to the semantic profile,
+// capped and without its uncited emotional signatures, but never once they
+// have a forget or a do-not-record entry (`fallbackCut`); their next build
+// then writes a row, even an empty one. Emotional signatures are Plus
+// insights (memory/signatures.ts) the consolidation pass writes with
+// `write_signature`; readers and the admin view skip one that says all of a
+// do-not-record entry's words, until undo takes the entry back.
+//
+// Purges: lines citing a deleted item go with it, in the same transaction
+// (`dropLinesCiting`, from the session purge); the row goes with memory off,
+// the data wipe and account deletion (`drainMemoryProfile`).
 // =============================================================
 
 /** Users claimed per cron run. */
