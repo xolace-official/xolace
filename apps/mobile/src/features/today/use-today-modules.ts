@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import {
 	useNowPlaying,
@@ -56,7 +57,9 @@ function useCampfireStatsOnce(wanted: boolean): {
 }
 
 export function useModules() {
-	const active = useQuery(api.paths.getActive, {
+	const now = useQueryNow(HOUR_MS);
+	const active = useStableQuery(api.paths.getActive, {
+		now,
 		withRead: true,
 		withTry: true,
 	});
@@ -67,7 +70,7 @@ export function useModules() {
 	if (empty !== undefined && empty !== lastEmpty) {
 		setLastEmpty(empty);
 	}
-	const cohort = useQuery(api.cohort.getWeeklyCohortCard);
+	const cohort = useStableQuery(api.cohort.getWeeklyCohortCard, { now });
 	const context = useFullContext();
 	const v2Intake = context?.intake?.intakeVersion === INTAKE_V2_VERSION;
 	const { stats, settled } = useCampfireStatsOnce(
@@ -88,7 +91,6 @@ export function useModules() {
 	};
 }
 
-const HOUR_MS = 3_600_000;
 const HOURS_IN_DAY = 24;
 const utcClock = () => {
 	const hour = Math.floor(Date.now() / HOUR_MS);

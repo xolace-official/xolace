@@ -20,6 +20,7 @@ import {
 	WAITING_CARD_LIFETIME_MS,
 	waitingSince,
 } from "../lib/followUpCadence";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import schema from "../schema";
 import {
@@ -63,15 +64,16 @@ export const waitingCardValidator = v.object({
  */
 export const getWaitingCard = query({
 	args: {
-		// The client's local day ("YYYY-MM-DD"). Value unused: it only changes
-		// the subscription's args at midnight, so an event's version, read from
-		// Date.now(), turns over without a write. Optional: older clients omit it.
+		// The client's local day ("YYYY-MM-DD"), from builds before `now`.
+		// Unused: it only changed the subscription's args at midnight.
 		day: v.optional(v.string()),
+		// When the card's wait and an event's version are read: an event's
+		// version turns over at their midnight, so the client's `now` must too.
+		now: queryNowArg,
 	},
-	handler: async (ctx) => {
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+		const now = clientNow(args.now);
 		const card = await findWaitingCard(ctx, profile._id, now);
 		return card ? await toWaitingCard(ctx, card, now) : null;
 	},
@@ -87,10 +89,12 @@ export const getWaitingCard = query({
 export const getAnchor = query({
 	args: {
 		cardId: v.id("follow_up_cards"),
-		// The client's local day ("YYYY-MM-DD"). Value unused: it only changes
-		// the subscription's args at midnight, so an event's version, read from
-		// Date.now(), turns over without a write. Optional: older clients omit it.
+		// The client's local day ("YYYY-MM-DD"), from builds before `now`.
+		// Unused: it only changed the subscription's args at midnight.
 		day: v.optional(v.string()),
+		// When the card's wait and an event's version are read: an event's
+		// version turns over at their midnight, so the client's `now` must too.
+		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
@@ -101,8 +105,7 @@ export const getAnchor = query({
 		return await heldAnchor(
 			ctx,
 			card,
-			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-			await anchorVersion(ctx, card, Date.now())
+			await anchorVersion(ctx, card, clientNow(args.now))
 		);
 	},
 	returns: v.union(anchorValidator, v.null()),

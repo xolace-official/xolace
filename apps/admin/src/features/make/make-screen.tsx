@@ -2,9 +2,8 @@
 
 import { api } from "@xolace/backend/api";
 import { Spinner } from "@xolace/ui/components/spinner";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useState } from "react";
-
 import { runAction } from "@/features/content/run-action";
 import {
 	PageHeader,
@@ -12,9 +11,9 @@ import {
 	PageHeaderHeading,
 	PageHeaderTitle,
 } from "@/features/shell/page-header";
-
 import { CeilingCard } from "./ceiling-card";
 import { SwitchCard } from "./switch-card";
+import { useMakeSettings } from "./use-make-settings";
 
 /**
  * `/make` (#1003): the switch that pauses Make for everyone, and the
@@ -22,12 +21,7 @@ import { SwitchCard } from "./switch-card";
  * applies to the next one.
  */
 export function MakeScreen() {
-	// Skipped until Convex has the Clerk token (see LibraryProvider).
-	const { isAuthenticated } = useConvexAuth();
-	const settings = useQuery(
-		api.admin.makeSettings.get,
-		isAuthenticated ? {} : "skip"
-	);
+	const settings = useMakeSettings();
 	const setOn = useMutation(api.admin.makeSettings.setOn);
 	const setCeiling = useMutation(api.admin.makeSettings.setCeiling);
 	const [switching, setSwitching] = useState(false);

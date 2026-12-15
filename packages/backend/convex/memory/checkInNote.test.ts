@@ -179,6 +179,29 @@ const card = (cardId: Id<"follow_up_cards">) =>
 	user.root.run((ctx) => ctx.db.get("follow_up_cards", cardId));
 
 describe("a check-in's note", () => {
+	it("dates the note from the day it was said, when read after midnight", async () => {
+		const cardId = await answeredCheckIn();
+		// Said at 23:55 (UTC: no time zone set) on a day after the answer.
+		const said = (Math.floor(Date.now() / DAY) + 1) * DAY + DAY - 5 * MINUTE;
+		vi.setSystemTime(said);
+		await user.t.mutation(api.followUps.whatHelped.tell, {
+			cardId,
+			shareRequested: false,
+			text: CALL_WORDS,
+		});
+		const at = (await card(cardId))?.helpedNote?.at;
+		expect(at).toBe(said);
+
+		// The pool reads it past midnight: "Thursday" still dates from the day
+		// they said it, not the day the read runs.
+		vi.setSystemTime(said + 30 * MINUTE);
+		const input = await user.root.query(internal.memory.checkInNote.noteInput, {
+			at: said,
+			cardId,
+		});
+		expect(input?.session.day).toBe(new Date(said).toISOString().slice(0, 10));
+	});
+
 	it("read again for the same note keeps what the first read kept", async () => {
 		const cardId = await answeredCheckIn();
 		model.reply = JSON.stringify({ items: [CALL] });

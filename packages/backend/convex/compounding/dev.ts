@@ -4,11 +4,14 @@
  *
  *   bunx convex run compounding/dev:steadiness '{"profileId":"…"}'
  *
- * Pass `now` (ms) to replay an earlier day, e.g. a week ago for trend.
+ * Pass `now` (ms) to replay an earlier day, e.g. a week ago for trend; a run
+ * without it reads the clock (`clientNow`), as a hand run wants.
  */
+
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { assertDevToolsEnabled } from "../devTools";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { DOMAINS } from "../lib/understandingVocab";
 import { loadReadings } from "./readings";
 import { computeSteadiness } from "./steadiness";
@@ -27,7 +30,7 @@ const readingV = v.object({
 });
 
 export const steadiness = internalQuery({
-	args: { now: v.optional(v.number()), profileId: v.id("emotional_profiles") },
+	args: { now: queryNowArg, profileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
 		assertDevToolsEnabled();
 		const { readings, timezone, unlocked } = await loadReadings(
@@ -37,8 +40,7 @@ export const steadiness = internalQuery({
 		return {
 			timezone,
 			...computeSteadiness(readings, {
-				// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-				now: args.now ?? Date.now(),
+				now: clientNow(args.now),
 				timezone,
 				unlocked,
 			}),

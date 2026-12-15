@@ -124,7 +124,7 @@ export const onSessionComplete = internalAction({
 		try {
 			const { due } = await ctx.runQuery(
 				internal.ai.reflectionAgent.triggerQueries.getConsolidationGate,
-				{ emotionalProfileId: args.emotionalProfileId }
+				{ emotionalProfileId: args.emotionalProfileId, now: Date.now() }
 			);
 			if (!due) {
 				return;

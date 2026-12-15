@@ -16,6 +16,7 @@ import {
 	parseProfileReply,
 } from "../ai/prompts/memoryProfile";
 import { extractTextFromResponse } from "../ai/providers/anthropic";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { recordAnthropicCall } from "./costLedger";
 import {
 	fallbackCut,
@@ -158,14 +159,17 @@ const evidenceValidator = v.object({
  * whose items all still may. Null with memory off.
  */
 export const buildInput = internalQuery({
-	args: { profileId: v.id("emotional_profiles") },
-	handler: async (ctx, { profileId }) => {
+	args: {
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { profileId, ...args }) => {
 		const access = await memoryAccess(ctx, profileId, "memoryProfileWriter");
 		if (!access.personalMemory) {
 			return null;
 		}
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+		const now = clientNow(args.now);
 		const items = (await rememberedItems(ctx, access))
 			.filter((i) => stillHolds(i, now))
 			.slice(0, PROFILE_ITEMS);
@@ -231,6 +235,7 @@ export const build = internalAction({
 		// Read before the items: a wipe after this leaves the reply nothing.
 		const readAt = Date.now();
 		const input = await ctx.runQuery(internal.memory.profile.buildInput, {
+			now: readAt,
 			profileId,
 		});
 		if (

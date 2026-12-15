@@ -14,6 +14,7 @@ import { quoteCalendarDay } from "../dailyQuotes/day";
 import type { EventAsked } from "../followUps/anchors";
 import { secondNudgeAfterMs } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { renderSemanticProfile } from "../semanticProfiles";
 import { isCorrectable } from "./correctionPolicy";
 import { recordEmbedding } from "./costLedger";
@@ -1234,14 +1235,17 @@ export const readSetting = internalQuery({
  * `quoteDayShape` and its words in `DAY_SHAPE_WORDS`.
  */
 export const readQuoteDay = internalQuery({
-	args: { date: v.string(), profileId: v.id("emotional_profiles") },
+	args: {
+		date: v.string(),
+		now: queryNowArg,
+		profileId: v.id("emotional_profiles"),
+	},
 	handler: async (ctx, args) =>
 		await quoteDayShape(
 			ctx,
 			await memoryAccess(ctx, args.profileId, "dailyQuote"),
 			args.date,
-			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-			Date.now()
+			clientNow(args.now)
 		),
 	returns: v.union(dayShapeValidator, v.null()),
 });
@@ -2093,6 +2097,7 @@ async function rankTools(
 	const cosineOf = new Map(hits.map((h) => [h.key, h.cosine]));
 	const tools = await ctx.runQuery(internal.memory.gate.screenTools, {
 		keys: hits.map((h) => h.key),
+		now: Date.now(),
 		profileId,
 	});
 	return tools
@@ -2203,12 +2208,12 @@ export async function toolsToOffer(
 export const screenTools = internalQuery({
 	args: {
 		keys: v.array(v.string()),
+		now: queryNowArg,
 		profileId: v.id("emotional_profiles"),
 	},
-	handler: async (ctx, { keys, profileId }) => {
+	handler: async (ctx, { keys, profileId, ...args }) => {
 		const access = { ...(await memorySetting(ctx, profileId)), profileId };
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+		const now = clientNow(args.now);
 		const seen = [];
 		for (const key of keys) {
 			const id = key.startsWith(ITEM_KEY_PREFIX)
@@ -2271,6 +2276,7 @@ async function bestItemPerEpisode(
 	const cosineOf = new Map(hits.map((h) => [h.key, h.cosine]));
 	const items = await ctx.runQuery(internal.memory.gate.screenItems, {
 		keys: hits.map((h) => h.key),
+		now: Date.now(),
 		profileId,
 	});
 	for (const item of items) {
@@ -2291,12 +2297,12 @@ async function bestItemPerEpisode(
 export const screenItems = internalQuery({
 	args: {
 		keys: v.array(v.string()),
+		now: queryNowArg,
 		profileId: v.id("emotional_profiles"),
 	},
-	handler: async (ctx, { keys, profileId }) => {
+	handler: async (ctx, { keys, profileId, ...args }) => {
 		const access = { ...(await memorySetting(ctx, profileId)), profileId };
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+		const now = clientNow(args.now);
 		const seen = [];
 		for (const key of keys) {
 			const id = key.startsWith(ITEM_KEY_PREFIX)

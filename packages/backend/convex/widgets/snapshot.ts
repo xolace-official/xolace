@@ -16,6 +16,7 @@ import {
 	waitingSince,
 } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { localDayKey, showedUpWeek } from "../streaks/activityLog";
 import { streakState } from "../streaks/state";
 
@@ -38,11 +39,15 @@ const quoteTextValidator = v.object({ text: v.string() });
  * doesn't reuse `profile.getSummary`, which also returns the user's words.
  */
 export const get = query({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		// The client's clock, rounded to the hour and to its local midnight:
+		// today's streak and week turn over at their midnight, the quote's day
+		// at UTC midnight. Builds before it omit it.
+		now: queryNowArg,
+	},
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+		const now = clientNow(args.now);
 		const plus = await hasPremium(ctx, profile);
 		const { streak, week } = await showingUpSnapshot(ctx, profile, now);
 		return {

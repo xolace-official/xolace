@@ -53,6 +53,7 @@ import {
 	planBlock,
 	presenceDisclosed,
 } from "./lib/conversationGating";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { XOLACER_BIO_MAX_CHARS, XOLACER_NAME_MAX_CHARS } from "./lib/shared";
 import { MAX_SPECIALTIES, specialtyValidator } from "./lib/specialties";
 import {
@@ -627,7 +628,13 @@ export const directory = query({
 
 /** Public profile + my relationship to this xolacer (drives the CTA). */
 export const xolacerProfile = query({
-	args: { xolacerProfileId: v.id("emotional_profiles") },
+	args: {
+		// The client's clock, by the hour: a decline's cooldown is reported
+		// while it runs past it (the app checks it against its own clock too).
+		// Builds before it omit it.
+		now: queryNowArg,
+		xolacerProfileId: v.id("emotional_profiles"),
+	},
 	handler: async (ctx, args) => {
 		if (!chatEnabled()) {
 			return null;
@@ -701,8 +708,10 @@ export const xolacerProfile = query({
 				? {
 						closedReason: conversation.closedReason,
 						id: conversation._id,
-						// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-						retryAvailableAt: declineCooldownUntil(conversation, Date.now()),
+						retryAvailableAt: declineCooldownUntil(
+							conversation,
+							clientNow(args.now)
+						),
 						status: conversation.status,
 					}
 				: null,

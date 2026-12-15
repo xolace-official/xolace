@@ -6,6 +6,7 @@ import {
 	internalQuery,
 } from "../_generated/server";
 import { distillQuoteForUser } from "../ai/quotesDistiller";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 
 const BATCH_SIZE = 20;
 
@@ -38,6 +39,8 @@ export const getProfileStatus = internalQuery({
 	args: {
 		date: v.string(),
 		emotionalProfileId: v.id("emotional_profiles"),
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
 		// Idempotency check — only consider fully done when a curated quote exists
@@ -73,8 +76,7 @@ export const getProfileStatus = internalQuery({
 		}
 
 		// Fall back to recent-session check
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+		const thirtyDaysAgo = clientNow(args.now) - 30 * 24 * 60 * 60 * 1000;
 		const recentSession = await ctx.db
 			.query("sessions")
 			.withIndex("by_profile_time", (q) =>
@@ -174,6 +176,7 @@ export const processUser = internalAction({
 		} = await ctx.runQuery(internal.jobs.quotesGenerator.getProfileStatus, {
 			date,
 			emotionalProfileId: args.emotionalProfileId,
+			now: Date.now(),
 		});
 
 		if (alreadyDone) {

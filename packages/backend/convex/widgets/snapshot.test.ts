@@ -119,6 +119,20 @@ describe("widgets.snapshot.get (#952)", () => {
 		expect(streak.showedUpToday).toBe(false);
 	});
 
+	it("today turns over at the client's now crossing midnight, not at the clock", async () => {
+		const user = await asNewUser();
+		await record(user, BASE - HOUR);
+		const at = async (now: number) =>
+			(await user.t.query(api.widgets.snapshot.get, { now })).streak;
+
+		expect(await at(BASE)).toMatchObject({ current: 1, showedUpToday: true });
+		// The clock stays on Monday; the client's now is past its midnight.
+		expect(await at(BASE + DAY)).toMatchObject({
+			current: 1,
+			showedUpToday: false,
+		});
+	});
+
 	it("a day a data wipe emptied still counts, as the streak does", async () => {
 		const user = await asNewUser();
 		await record(user, BASE - HOUR);

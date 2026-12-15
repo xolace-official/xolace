@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	type MemoryAccess,
 	openMemory,
@@ -85,6 +86,8 @@ export function localDay(ms: number, timeZone?: string): string {
 /** Build the full context needed for AI processing of a session. */
 export const buildSessionContext = internalQuery({
 	args: {
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
 		// Optional for callers scheduled before the memory gate; the mirror by default.
 		reader: v.optional(v.union(v.literal("mirror"), v.literal("clarify"))),
 		sessionId: v.id("sessions"),
@@ -143,8 +146,10 @@ export const buildSessionContext = internalQuery({
 			)
 			.order("desc")
 			.take(2);
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const today = localDay(Date.now(), preferences?.notifications.timezone);
+		const today = localDay(
+			clientNow(args.now),
+			preferences?.notifications.timezone
+		);
 
 		// Gated on isFirstSession (ADR-0014): zero added query cost later.
 		const isFirstSession = profile.sessionCount === 0;

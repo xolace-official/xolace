@@ -63,6 +63,7 @@ export const generate = internalAction({
 			{
 				askAboutEvent: args.notificationType === "gentle_return",
 				emotionalProfileId: args.emotionalProfileId,
+				now: Date.now(),
 			}
 		);
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { api } from "@xolace/backend/api";
 import { Badge } from "@xolace/ui/components/badge";
 import { buttonVariants } from "@xolace/ui/components/button";
 import {
@@ -21,7 +20,6 @@ import {
 	ItemTitle,
 } from "@xolace/ui/components/item";
 import { cn } from "@xolace/ui/lib/utils";
-import { useConvexAuth, useQuery } from "convex/react";
 import {
 	AudioLinesIcon,
 	BellRingIcon,
@@ -42,7 +40,6 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-
 import { useAudio } from "@/features/audio/audio-provider";
 import { StatCard } from "@/features/dashboard/stat-card";
 import { EmptyState } from "@/features/flux/empty-state";
@@ -52,6 +49,7 @@ import { runLabel, TARGET_LABEL } from "@/features/imports/types";
 import { useLibrary } from "@/features/library/library-provider";
 import { formatDate } from "@/features/library/types";
 import { makeAttention } from "@/features/make/make-model";
+import { useMakeSettings } from "@/features/make/use-make-settings";
 import {
 	PageHeader,
 	PageHeaderActions,
@@ -90,12 +88,7 @@ export function OverviewScreen() {
 		state: { runs },
 	} = useImports();
 	const { entries, hubs, sources } = library.state;
-	// Skipped until Convex has the Clerk token (see LibraryProvider).
-	const { isAuthenticated } = useConvexAuth();
-	const make = useQuery(
-		api.admin.makeSettings.get,
-		isAuthenticated ? {} : "skip"
-	);
+	const make = useMakeSettings();
 	const attention = [
 		...(make ? makeAttention(make) : []),
 		...needsAttention({

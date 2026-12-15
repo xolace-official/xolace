@@ -3,6 +3,8 @@ import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useAppStore } from "@/store/store";
 import type { Domain, EndLetters } from "./session-end-data";
 import {
@@ -53,11 +55,13 @@ export function useNextStep(
 		api.paths.isKindlingQualifyingSession,
 		sessionId ? { sessionId } : "skip"
 	);
-	const active = useQuery(
+	// Make's pause turns over with the UTC month; the offer's cooldowns by the hour.
+	const now = useQueryNow(HOUR_MS);
+	const active = useStableQuery(
 		api.paths.getActive,
-		sessionId && isPlus ? { withRead: true, withTry: true } : "skip"
+		sessionId && isPlus ? { now, withRead: true, withTry: true } : "skip"
 	);
-	const context = useQuery(api.plusOffers.offerContext);
+	const context = useStableQuery(api.plusOffers.offerContext, { now });
 	const lastDismissedAt = useAppStore(
 		(s) => s.plusOfferLastDismissedAt.session_close
 	);

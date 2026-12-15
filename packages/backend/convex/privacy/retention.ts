@@ -1,8 +1,16 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
-import { internalMutation, mutation, query } from "../_generated/server";
+import {
+	action,
+	internalMutation,
+	internalQuery,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
 import { purgeProfilePastCutoff } from "../jobs/dataRetention";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { retentionShortens } from "../lib/shared";
 import { dataRetentionPreferenceValidator } from "../lib/validators";
 import { updatePreferences } from "../preferences";
@@ -46,31 +54,69 @@ export const MAX_COUNTED = 100;
  *   `retentionRunIntervalHours` on its own clock, so a session that crosses
  *   the cutoff before then goes at that run. The count's cutoff is that far
  *   ahead: it may include a session up to one interval early, never miss one.
- * - **Fetch it once**, imperatively, when the person picks a shorter period
- *   (`convex.query(...)`), not as a `useQuery` subscription: the result
- *   depends on the clock, and nothing re-runs it as time passes.
+ * - **Counted on the server's clock**, the one the deletion uses, so a phone
+ *   whose clock runs slow can't under-warn: an action (`previewRetention`)
+ *   reads the time and hands it to this count. Fetch it once, when the person
+ *   picks a shorter period, never as a subscription.
  *   `indefinite` deletes nothing and reads no sessions.
  *
  * Returns `{ count, capped }`; `capped` means more than `count` (= `MAX_COUNTED`).
  */
-export const countSessionsPastRetention = query({
+const retentionCount = v.object({ capped: v.boolean(), count: v.number() });
+
+async function countPastRetention(
+	ctx: QueryCtx,
+	retention: Infer<typeof dataRetentionPreferenceValidator>,
+	now: number
+) {
+	const { profile } = await requireAuth(ctx);
+	if (retention === "indefinite") {
+		return { capped: false, count: 0 };
+	}
+	const cutoff = nextRunCutoff(retention, now);
+	const rows = await sessionsBefore(ctx.db, profile._id, cutoff).take(
+		MAX_COUNTED + 1
+	);
+	return {
+		capped: rows.length > MAX_COUNTED,
+		count: Math.min(rows.length, MAX_COUNTED),
+	};
+}
+
+/** The count at the server's `now`, which `previewRetention` passes. */
+export const countAt = internalQuery({
+	args: { now: v.number(), retention: dataRetentionPreferenceValidator },
+	handler: (ctx, args) => countPastRetention(ctx, args.retention, args.now),
+	returns: retentionCount,
+});
+
+/** The count the alert shows, on the server's clock (see `countPastRetention`). */
+export const previewRetention = action({
 	args: { retention: dataRetentionPreferenceValidator },
-	handler: async (ctx, args) => {
-		const { profile } = await requireAuth(ctx);
-		if (args.retention === "indefinite") {
-			return { capped: false, count: 0 };
-		}
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const cutoff = nextRunCutoff(args.retention, Date.now());
-		const rows = await sessionsBefore(ctx.db, profile._id, cutoff).take(
-			MAX_COUNTED + 1
-		);
-		return {
-			capped: rows.length > MAX_COUNTED,
-			count: Math.min(rows.length, MAX_COUNTED),
-		};
+	handler: (ctx, args): Promise<Infer<typeof retentionCount>> =>
+		ctx.runQuery(internal.privacy.retention.countAt, {
+			now: Date.now(),
+			retention: args.retention,
+		}),
+	returns: retentionCount,
+});
+
+/**
+ * The count on the clock: shipped builds call it with no `now` (`clientNow`
+ * reads the server's). It takes `now` only so it never reads the clock itself.
+ *
+ * @deprecated Builds that send `now` call `previewRetention`: a phone's clock
+ * can run slow, and the count must not miss what the server deletes.
+ */
+// DEPRECATED(remove-after: app >= first version that calls previewRetention): the count on the client's clock; replaced by previewRetention.
+export const countSessionsPastRetention = query({
+	args: {
+		now: queryNowArg,
+		retention: dataRetentionPreferenceValidator,
 	},
-	returns: v.object({ capped: v.boolean(), count: v.number() }),
+	handler: (ctx, args) =>
+		countPastRetention(ctx, args.retention, clientNow(args.now)),
+	returns: retentionCount,
 });
 
 /**

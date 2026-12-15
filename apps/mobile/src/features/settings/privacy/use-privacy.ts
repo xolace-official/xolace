@@ -52,8 +52,8 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 		setPending(to);
 		setPast(null);
 		try {
-			const result = await convex.query(
-				api.privacy.retention.countSessionsPastRetention,
+			const result = await convex.action(
+				api.privacy.retention.previewRetention,
 				{ retention: to }
 			);
 			if (asked.current !== ask) {

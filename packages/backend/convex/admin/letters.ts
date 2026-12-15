@@ -17,6 +17,7 @@ import { DAY_MS, PAUSE_DAYS, STRIKE_WINDOW_DAYS } from "../letters/rules";
 import { addStrike } from "../letters/strikes";
 import { reportReasonValidator } from "../letters/validators";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 
 /** Strikes counted per sender for a queue row or a pause; more reads as this. */
 const STRIKES_SHOWN_MAX = 10;
@@ -314,10 +315,11 @@ export const liftPause = adminMutation({
  * id); `strikes` counts the 90 days to now.
  */
 export const listPauses = adminQuery({
-	args: {},
-	handler: async (ctx) => {
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+	// The caller's clock: a pause is active until it. No admin screen reads
+	// this yet; one should pass a rounded `now` (as `makeSettings.get` does).
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
+		const now = clientNow(args.now);
 		const rows = await ctx.db
 			.query("letter_profiles")
 			.withIndex("by_paused_until", (q) => q.gt("pausedUntil", now))

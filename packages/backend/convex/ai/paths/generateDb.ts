@@ -4,6 +4,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { internalMutation, internalQuery } from "../../_generated/server";
 import { type Compounding, compoundingFor } from "../../compounding/stretches";
 import { hasPremium } from "../../lib/premium";
+import { clientNow, queryNowArg } from "../../lib/queryClock";
 import { rateLimiter } from "../../lib/rateLimits";
 import { domainOf, lifeAreasOf } from "../../lib/understandingVocab";
 import { readRow } from "../../library/reads";
@@ -138,6 +139,8 @@ async function touchedCompounding(
 export const getContext = internalQuery({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
 	handler: async (ctx, args): Promise<GenerateContext | null> => {
@@ -161,8 +164,7 @@ export const getContext = internalQuery({
 		// The memory profile and past matches, through the memory gate (#1075).
 		const memory = await openMemory(ctx, profile._id, "kindling");
 
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+		const now = clientNow(args.now);
 		const compounding: PromptCompounding[] = [];
 		const reofferSlugs: string[] = [];
 		for (const c of await touchedCompounding(ctx, profile._id, u, now)) {

@@ -130,6 +130,7 @@ export async function dispatchInsightTool(
 				internal.compounding.insightEvidence.domainSteadiness,
 				{
 					emotionalProfileId,
+					now: Date.now(),
 				}
 			);
 			// Neighbours in their own namespace only, through the memory gate; a

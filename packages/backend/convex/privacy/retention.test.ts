@@ -241,6 +241,47 @@ describe("countSessionsPastRetention", () => {
 		});
 	});
 
+	it("counts back from the client's now, not the clock", async () => {
+		const user = await asNewUser();
+		await seedAt(user, daysAgo(150, 200));
+		const at = async (now: number) =>
+			(
+				await user.t.query(api.privacy.retention.countSessionsPastRetention, {
+					now,
+					retention: "6_months",
+				})
+			).count;
+
+		expect(await at(NOW)).toBe(1);
+		// The clock stays put; a client 40 days on counts the 150-day one too.
+		expect(await at(NOW + 40 * DAY)).toBe(2);
+	});
+
+	it("previewRetention counts on the server's clock, whatever the phone's says", async () => {
+		const user = await asNewUser();
+		await seedAt(user, daysAgo(150, 200));
+		const preview = () =>
+			user.t.action(api.privacy.retention.previewRetention, {
+				retention: "6_months",
+			});
+
+		expect(await preview()).toEqual({ capped: false, count: 1 });
+		// The server's clock 40 days on: the 150-day session goes too, as the
+		// deletion (on the same clock) would take it.
+		vi.setSystemTime(NOW + 40 * DAY);
+		expect(await preview()).toEqual({ capped: false, count: 2 });
+	});
+
+	it("previewRetention refuses when signed out", async () => {
+		await expectCode(
+			() =>
+				asUnauthed().action(api.privacy.retention.previewRetention, {
+					retention: "6_months",
+				}),
+			"not_authenticated"
+		);
+	});
+
 	it("refuses when signed out", async () => {
 		await expectCode(
 			() =>

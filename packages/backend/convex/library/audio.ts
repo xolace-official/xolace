@@ -4,6 +4,7 @@ import { internalMutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import { requireAuth } from "../lib/auth";
 import { hasPremium, requirePremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { coversOf } from "./entries";
 
 /**
@@ -44,7 +45,12 @@ export const listenMin = async (
  * end instead of just stopping. Null when the entry has no active audio.
  */
 export const getEntryAudio = query({
-	args: { entryId: v.id("library_entries") },
+	args: {
+		entryId: v.id("library_entries"),
+		// When the client asks, rounded to the minute so a fresh ask gets a
+		// freshly signed link; `expiresAt` counts from it.
+		now: queryNowArg,
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const entry = await ctx.db.get("library_entries", args.entryId);
@@ -57,8 +63,7 @@ export const getEntryAudio = query({
 			durationSec: preview
 				? Math.min(PREVIEW_SEC, audio.durationSec)
 				: audio.durationSec, // of what `url` plays
-			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-			expiresAt: Date.now() + AUDIO_URL_TTL_SEC * 1000,
+			expiresAt: clientNow(args.now) + AUDIO_URL_TTL_SEC * 1000,
 			preview,
 			title: audio.title ?? entry.title,
 			url: await r2.getUrl(preview ? audio.previewKey : audio.key, {

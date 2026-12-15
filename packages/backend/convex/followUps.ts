@@ -48,6 +48,7 @@ import {
 	WAITING_CARD_LIFETIME_MS,
 } from "./lib/followUpCadence";
 import { hasPremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { domainOf } from "./lib/understandingVocab";
 import {
 	domainValidator,
@@ -554,8 +555,9 @@ export const markReturn = mutation({
  * `followUps/waiting.getWaitingCard` since S4 (`DEPRECATIONS.md`).
  */
 export const getReadyCard = query({
-	args: {},
-	handler: async (ctx) => {
+	// No current client calls it; `now` is there for the clock it gates on.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const ready = await ctx.db
 			.query("follow_up_cards")
@@ -579,8 +581,10 @@ export const getReadyCard = query({
 
 		if (
 			shown &&
-			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-			shouldReshowShownCard({ now: Date.now(), shownAt: shown.shownAt })
+			shouldReshowShownCard({
+				now: clientNow(args.now),
+				shownAt: shown.shownAt,
+			})
 		) {
 			return shown;
 		}

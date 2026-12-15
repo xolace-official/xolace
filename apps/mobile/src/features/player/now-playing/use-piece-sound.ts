@@ -6,6 +6,7 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
 import { useListenMarks } from "@/lib/audio/use-listen-marks";
 import { usePlayback } from "@/lib/audio/use-playback";
+import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import {
 	clearNowPlayingPiece,
 	piecePlayback,
@@ -56,7 +57,10 @@ export function usePieceSound(
 			markPlayed({ pieceId }).catch((e: unknown) => {
 				console.error("[piece player] markPlayed failed:", e);
 			});
-			return convex.query(api.pieces.pieces.playable, { pieceId });
+			return convex.query(api.pieces.pieces.playable, {
+				now: queryNow(MINUTE_MS),
+				pieceId,
+			});
 		},
 		() => ({
 			artist: PLAYER_COPY.piece.lockScreenArtist,

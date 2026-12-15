@@ -96,6 +96,7 @@ async function logNoShip(
 async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 	const context = await ctx.runQuery(internal.ai.paths.generateDb.getContext, {
 		emotionalProfileId: args.emotionalProfileId,
+		now: Date.now(),
 		sessionId: args.sessionId,
 	});
 	if (!context) {

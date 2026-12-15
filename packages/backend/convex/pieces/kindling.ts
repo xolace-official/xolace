@@ -8,6 +8,7 @@
  * per twig: a failed or refused one offers again with the maker's words,
  * a deleted one leaves the twig on its track without offering again.
  */
+
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -23,6 +24,7 @@ import {
 	type KindlingAsk,
 } from "../ai/pieces/drafting";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { makePause } from "./pause";
 import { pieceSectionsValidator } from "./validators";
 
@@ -209,8 +211,12 @@ const askValidator = v.object({
  * semantic profile or compounding domains.
  */
 export const opening = internalQuery({
-	args: { stepId: v.id("path_steps") },
-	handler: async (ctx, { stepId }): Promise<Opening> => {
+	args: {
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
+		stepId: v.id("path_steps"),
+	},
+	handler: async (ctx, { stepId, ...args }): Promise<Opening> => {
 		const { profile } = await requireAuth(ctx);
 		const own = await ownTwig(ctx, profile._id, stepId);
 		if (!own) {
@@ -220,8 +226,7 @@ export const opening = internalQuery({
 		const { make, last } = await twigMake(
 			ctx,
 			step,
-			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-			await kindlingGates(ctx, path, Date.now())
+			await kindlingGates(ctx, path, clientNow(args.now))
 		);
 		if (!make.offer) {
 			return { kind: "none" };
@@ -296,6 +301,7 @@ export const draft = action({
 	args: { stepId: v.id("path_steps") },
 	handler: async (ctx, { stepId }): Promise<DraftResult> => {
 		const open: Opening = await ctx.runQuery(internal.pieces.kindling.opening, {
+			now: Date.now(),
 			stepId,
 		});
 		if (open.kind === "none") {

@@ -125,6 +125,23 @@ describe("profile.intensity.getUsualBand", () => {
 		expect(await band(user)).toEqual(expected);
 	});
 
+	it("moves its window's edge at the client's now, not at the clock", async () => {
+		const user = await asNewUser();
+		await seed(
+			user,
+			Array.from({ length: USUAL_WINDOW_DAYS }, (_, i) => ({
+				createdAt: at(-i),
+				intensity: 1 + (i % 10),
+			}))
+		);
+		const days = async (now: number) =>
+			(await user.t.query(api.profile.intensity.getUsualBand, { now }))?.days;
+
+		expect(await days(at(0))).toBe(USUAL_WINDOW_DAYS);
+		// The clock stays put; a client a day on leaves the oldest day out.
+		expect(await days(at(1))).toBe(USUAL_WINDOW_DAYS - 1);
+	});
+
 	it("reads only the caller's moments", async () => {
 		const user = await asNewUser(1);
 		const other = await asNewUser(2, user.root);

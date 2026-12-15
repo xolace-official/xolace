@@ -19,6 +19,7 @@ import {
 	prunePushDeviceHistory,
 	pushNotifications,
 } from "./lib/pushNotifications";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { openMemory, readUnderstandings } from "./memory/gate";
 import { openEscalationCard } from "./outreach/router";
 import type { OutreachIntent } from "./outreach/validators";
@@ -425,6 +426,8 @@ export const loadGenerationContext = internalQuery({
 		/** A gentle return's: look for a passed event to ask about (#1113). */
 		askAboutEvent: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
 		const profile = await ctx.db.get(
@@ -490,8 +493,7 @@ export const loadGenerationContext = internalQuery({
 			// A told event that passed, for a gentle return to ask about (#1113):
 			// through the gate, never its words.
 			passedEvent: args.askAboutEvent
-				? // biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-					await eventToAskAbout(ctx, access, Date.now())
+				? await eventToAskAbout(ctx, access, clientNow(args.now))
 				: null,
 			preferences,
 			// The stored currentStreak is a stale mirror; the writer gets the live one.

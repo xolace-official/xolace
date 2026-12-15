@@ -83,7 +83,7 @@ export const handleClarification = internalAction({
 			// 1. Load full context (includes turns + current mirror)
 			const context = await ctx.runQuery(
 				internal.ai.context.buildSessionContext,
-				{ reader: "clarify", sessionId: args.sessionId }
+				{ now: Date.now(), reader: "clarify", sessionId: args.sessionId }
 			);
 
 			session = context.session as {
