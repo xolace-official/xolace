@@ -326,7 +326,7 @@ what it may show: ADR 0005. How each part works is in its file's header
 - **What leaves the app** is `WidgetPayload` (`src/lib/widgets/payload.ts`): display-ready
   strings and colours only. `widget-model.test.ts` pins the keys; a new key goes in both.
 - **Sign-out:** every Clerk sign-out goes through `clearingWidget(signOut)`, which draws
-  the neutral "Open Xolace" first; a new sign-out site must too.
+  the neutral "Open Xolace" first (`widget-sign-out.test.ts`).
 - **Testing widget settings:** the iOS 26.5 simulator ignores every widget setting
   (each AppEnum resolves to nil, so the layout gets the default), for both kinds. Our
   code is not the cause. Test settings on an iOS 27.1 simulator or a device.

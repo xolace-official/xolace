@@ -35,7 +35,9 @@ export function desyncRecovery(probe: {
 }
 
 export function AuthSyncGuard() {
-	const { isSignedIn, getToken, signOut } = useAuth();
+	const auth = useAuth();
+	const { isSignedIn, getToken } = auth;
+	const signOut = clearingWidget(auth.signOut);
 	const { isAuthenticated, isLoading } = useConvexAuth();
 
 	const getTokenRef = useRef(getToken);
@@ -79,7 +81,7 @@ export function AuthSyncGuard() {
 				return;
 			}
 			Sentry.captureMessage(reason, "error");
-			clearingWidget(signOutRef.current)().catch(() => {});
+			signOutRef.current().catch(() => {});
 		}, DESYNC_GRACE_MS);
 
 		return () => clearTimeout(timer);
