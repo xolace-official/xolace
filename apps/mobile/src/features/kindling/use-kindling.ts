@@ -7,6 +7,7 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { goHome } from "@/lib/landing";
 import { trackLibrary } from "@/lib/library-analytics";
 import { trackOfferShown, trackOfferTapped } from "@/lib/piece-analytics";
@@ -32,7 +33,7 @@ export function useKindlingData(): Kindling {
 	const posthog = usePostHog();
 	const offline = useNetInfo().isConnected === false;
 	const now = useQueryNow(HOUR_MS);
-	const active = useQuery(api.paths.getActive, {
+	const active = useStableQuery(api.paths.getActive, {
 		now,
 		withRead: true,
 		withTry: true,

@@ -58,7 +58,7 @@ function useCampfireStatsOnce(wanted: boolean): {
 
 export function useModules() {
 	const now = useQueryNow(HOUR_MS);
-	const active = useQuery(api.paths.getActive, {
+	const active = useStableQuery(api.paths.getActive, {
 		now,
 		withRead: true,
 		withTry: true,
@@ -70,7 +70,7 @@ export function useModules() {
 	if (empty !== undefined && empty !== lastEmpty) {
 		setLastEmpty(empty);
 	}
-	const cohort = useQuery(api.cohort.getWeeklyCohortCard, { now });
+	const cohort = useStableQuery(api.cohort.getWeeklyCohortCard, { now });
 	const context = useFullContext();
 	const v2Intake = context?.intake?.intakeVersion === INTAKE_V2_VERSION;
 	const { stats, settled } = useCampfireStatsOnce(

@@ -2,11 +2,12 @@ import * as Sentry from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { isSpecialty } from "@xolace/backend/convex/lib/specialties";
 import type { Id } from "@xolace/backend/dataModel";
-import { useAction, useQuery } from "convex/react";
+import { useAction } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { playSoftPress } from "@/lib/haptics";
 import { deviceClock } from "../device-clock";
 import { THREAD } from "../thread/copy";
@@ -21,7 +22,7 @@ export function useXolacer(
 ): XolacerScreenData {
 	const router = useRouter();
 	const profileId = route.profileId as Id<"emotional_profiles">;
-	const profile = useQuery(api.xolacerChat.xolacerProfile, {
+	const profile = useStableQuery(api.xolacerChat.xolacerProfile, {
 		now: useQueryNow(HOUR_MS),
 		xolacerProfileId: profileId,
 	});

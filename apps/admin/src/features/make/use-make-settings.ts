@@ -2,7 +2,7 @@
 
 import { api } from "@xolace/backend/api";
 import { useConvexAuth, useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const HOUR_MS = 3_600_000;
 
@@ -17,13 +17,24 @@ const thisHour = () => Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
 function useHourNow(): number {
 	const [now, setNow] = useState(thisHour);
 	useEffect(() => {
-		const timer = setTimeout(
-			() => setNow(thisHour()),
-			now + HOUR_MS - Date.now() + 1000
-		);
+		let timer: ReturnType<typeof setTimeout>;
+		// Re-armed on every fire, even when the hour hasn't moved (a timer that
+		// fires early, or a clock set back), so it never stops ticking.
+		const arm = () => {
+			timer = setTimeout(
+				() => {
+					setNow(thisHour());
+					arm();
+				},
+				thisHour() + HOUR_MS - Date.now() + 1000
+			);
+		};
+		arm();
 		const onVisible = () => {
 			if (document.visibilityState === "visible") {
 				setNow(thisHour());
+				clearTimeout(timer);
+				arm();
 			}
 		};
 		document.addEventListener("visibilitychange", onVisible);
@@ -31,16 +42,26 @@ function useHourNow(): number {
 			clearTimeout(timer);
 			document.removeEventListener("visibilitychange", onVisible);
 		};
-	}, [now]);
+	}, []);
 	return now;
 }
 
-/** `admin.makeSettings.get`, skipped until Convex has the Clerk token (see LibraryProvider). */
+/**
+ * `admin.makeSettings.get`, skipped until Convex has the Clerk token (see
+ * LibraryProvider). Each hour the query's `now` moves, and Convex answers a
+ * new arg with `undefined` until it loads: the last answer is kept meanwhile,
+ * so the Make alerts don't blink to "All clear".
+ */
 export function useMakeSettings() {
 	const { isAuthenticated } = useConvexAuth();
 	const now = useHourNow();
-	return useQuery(
+	const result = useQuery(
 		api.admin.makeSettings.get,
 		isAuthenticated ? { now } : "skip"
 	);
+	const last = useRef(result);
+	if (result !== undefined || !isAuthenticated) {
+		last.current = result;
+	}
+	return last.current;
 }

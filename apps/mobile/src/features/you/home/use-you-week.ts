@@ -1,5 +1,4 @@
 import { api } from "@xolace/backend/api";
-import { useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
 import { useState } from "react";
 import { usePaywall } from "@/features/purchases/use-paywall";
@@ -37,7 +36,7 @@ export function useYouWeek(enabled: boolean, sessionCount: number) {
 		api.profile.getWeekIntensity,
 		enabled ? { now, weekOffset: asked, withDetail: true } : "skip"
 	);
-	const usual = useQuery(
+	const usual = useStableQuery(
 		api.profile.intensity.getUsualBand,
 		enabled ? { now } : "skip"
 	);
