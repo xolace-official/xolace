@@ -221,6 +221,7 @@ export async function distillQuoteForUser(
 				// `dailyQuote` reader: a shape that names nothing, or null.
 				ctx.runQuery(internal.memory.gate.readQuoteDay, {
 					date: args.date,
+					now: Date.now(),
 					profileId: args.emotionalProfileId,
 				}),
 			]);

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "../../_generated/server";
+import { clientNow, queryNowArg } from "../../lib/queryClock";
 import {
 	forReader,
 	gateUnderstandings,
@@ -91,7 +92,11 @@ export const getLightPassContext = internalQuery({
  * then createdAt, when no consolidation has run yet.
  */
 export const getConsolidationGate = internalQuery({
-	args: { emotionalProfileId: v.id("emotional_profiles") },
+	args: {
+		emotionalProfileId: v.id("emotional_profiles"),
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
+	},
 	handler: async (ctx, args): Promise<{ due: boolean }> => {
 		const profile = await ctx.db.get(
 			"emotional_profiles",
@@ -119,8 +124,8 @@ export const getConsolidationGate = internalQuery({
 
 		const count = completed.filter((s) => s.createdAt > anchor).length;
 		const due =
-			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-			count >= 5 || (Date.now() - anchor >= SEVEN_DAYS_MS && count >= 1);
+			count >= 5 ||
+			(clientNow(args.now) - anchor >= SEVEN_DAYS_MS && count >= 1);
 		return { due };
 	},
 });

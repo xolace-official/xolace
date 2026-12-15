@@ -9,11 +9,13 @@
  * crisis session gives its metadata only, and still counts toward every
  * pattern.
  */
+
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { readFollowUp } from "../ai/reflectionAgent/toolQueries";
 import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	DOMAIN_LABELS,
 	type Domain,
@@ -171,10 +173,13 @@ const domainSteadinessValidator = v.object({
 
 /** The get_domain_steadiness tool. */
 export const domainSteadiness = internalQuery({
-	args: { emotionalProfileId: v.id("emotional_profiles") },
-	handler: async (ctx, { emotionalProfileId: profileId }) => {
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+	args: {
+		emotionalProfileId: v.id("emotional_profiles"),
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
+	},
+	handler: async (ctx, { emotionalProfileId: profileId, ...args }) => {
+		const now = clientNow(args.now);
 		const loaded = await loadReadings(ctx, profileId);
 		const { readings, timezone, unlocked } = loaded;
 		const trend = trendFor(readings, { now, timezone, unlocked });

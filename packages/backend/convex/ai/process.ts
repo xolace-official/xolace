@@ -73,7 +73,7 @@ export const generateMirror = internalAction({
 			// Load full context (single DB transaction)
 			const context: SessionContext = await ctx.runQuery(
 				internal.ai.context.buildSessionContext,
-				{ reader: "mirror", sessionId: args.sessionId }
+				{ now: Date.now(), reader: "mirror", sessionId: args.sessionId }
 			);
 
 			// Rate limit AI requests (main cost control)
