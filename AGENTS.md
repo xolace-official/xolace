@@ -46,7 +46,10 @@ For a behavior change, tick each one you checked under the PR's "Surfaces touche
 - [ ] **desktop**: works in web's static export (limits: `apps/web/AGENTS.md`).
 - [ ] **admin**: has the view or permission it needs; admin functions in `convex/admin/*`.
 - [ ] **cli**: the TUI exposes it where it should (Bun runtime, no DOM).
-- [ ] **docs**: `apps/docs` or the relevant `AGENTS.md` matches the new behavior or setup.
+- [ ] **docs**: the new behavior has one home: a comment on the code for how a feature
+  works; a doc a pointer reaches (`apps/docs`, `docs/setup`, `docs/adr`, `.agents/rules`)
+  for setup and decisions; an `AGENTS.md` line only for a gotcha no file shows. Lines it
+  made stale are gone.
 
 ## Read when
 

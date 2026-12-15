@@ -1,3 +1,41 @@
+/**
+ * The check-in's next step (#1108): after a not-good answer, what to do next
+ * comes from the user's own memory, read through the gate.
+ *
+ * Not good: an answer that reads as still sitting with it or heavier
+ * (`ANCHOR_RULES`' responses), never one that reads as nothing (It got
+ * moved). A feeling answer on an anchored card (Telegram before the reveal,
+ * an older build) gets the mirror's next step. The tool offered is a told
+ * one (they said it helped, or confirmed it), never an inferred or declined
+ * one, ranked by the card's `fittingTools` (fit with what the check-in is
+ * about, times the weight their answers moved), else by weight. `fit` embeds
+ * the anchor question (only while `heldAnchor` holds it) and the mirror
+ * once, queued by `markShown`, and records as `follow_up_fit`. On a tool
+ * check-in, Didn't get to it offers that tool again (`askedAbout`: there's
+ * still time to try it), and Not this time the next best one: offering
+ * again what just didn't help would not be listening. When that tool is
+ * their only one, `get` returns `{}` (no `tool`) and Talk it through leads.
+ *
+ * None for an acute check-in or a crisis session, with memory off, or when
+ * they have no told tool: the app keeps today's steps. Shipped builds never
+ * call this and keep them too.
+ *
+ * I'll do it (`startTool`) sets the tool's `usedAt` and the card's
+ * `toolStarted`. The next answer on another card within
+ * `STARTED_TOOL_WINDOW_MS` (7 days) reaches back to it and spends it
+ * (`creditedAt`) only when that tool is the one credited
+ * (`memory/tools.creditAnswer`).
+ *
+ * Talk's `start` takes an optional `checkIn` card, which the app sends only
+ * when `resolveCard` returned `accepted` (its answer, not one given
+ * elsewhere first). `checkInForTalk` adds its question and the answer label
+ * to the preload; `sessions.talkCheckIn` keeps the card, so each turn checks
+ * again (`talk/remember.forTurn`) and drops those lines once it fails.
+ *
+ * Extraction gives each tool a short `tool.name` said to them; tools kept
+ * before #1108 have none, and one named in a check-in's note gets no
+ * `usedAt` from its session.
+ */
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,28 +69,6 @@ import {
 	saysHowItWent,
 } from "./anchors";
 import { heldAnchor } from "./rewrite";
-
-// =============================================================
-// THE CHECK-IN'S NEXT STEP (#1108): after a not-good answer, what to do next
-// comes from the user's own memory, read through the gate.
-//
-// Not good: an answer that reads as still sitting with it or heavier
-// (`ANCHOR_RULES`' responses), never one that reads as nothing (It got
-// moved). The tool offered is a told one (they said it helped, or confirmed
-// it), ranked as recall ranks tools: fit with what the check-in is about
-// (`fittingTools`, when it is first shown), times the weight their answers
-// moved. On a tool check-in, Didn't get to it offers that tool again (there's
-// still time to try it), and Not this time the next best one: offering again
-// what just didn't help would not be listening.
-//
-// None for an acute check-in or a crisis session, with memory off, or when
-// they have no told tool: the app keeps today's steps. Shipped builds never
-// call this and keep them too.
-//
-// I'll do it (`startTool`) marks the tool used now, so a later answer
-// credits it (`memory/tools.creditAnswer`). Talk opened from the check-in
-// starts knowing what it asked and what they answered (`checkInForTalk`).
-// =============================================================
 
 /** The tool a check-in's next step offers, as its sheet shows it. */
 export const offeredToolValidator = v.object({

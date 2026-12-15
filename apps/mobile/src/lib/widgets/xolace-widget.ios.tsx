@@ -79,6 +79,10 @@ type SymbolName = NonNullable<Parameters<typeof Image>[0]["systemName"]>;
  * use no palette colours: only the primary and secondary styles it maps
  * itself, and Flux in that tint. Their container background is clear because
  * iOS removes it there anyway; the frost is `AccessoryWidgetBackground`.
+ * The circle, the card's title and the inline line carry the showing-up fact
+ * whichever headline leads (`lockFactsFor` in `widget-headline.ts`); the
+ * card's line is `lockHeadline`, never a follow-up's words or a badge's title,
+ * since both can run past two lines.
  *
  * Pinned (#956, iOS 17+): a placed widget whose settings pin it to one thing
  * draws that thing's view from `props.pinned` over the headline fields, and
@@ -723,6 +727,8 @@ function XolaceWidget(
 		maxHeight: 10_000,
 		maxWidth: 10_000,
 	});
+	// Past `accessibility1` a small widget can't fit its headline, so text stops
+	// growing there: at AX5 it looks the same as at AX1.
 	const textSize = dynamicTypeSize({ max: "accessibility1" });
 
 	if (family === "systemLarge") {

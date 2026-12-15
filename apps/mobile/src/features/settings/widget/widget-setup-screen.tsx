@@ -1,3 +1,10 @@
+/**
+ * Settings › Widget (`/settings/widget`), also opened by the locked "Within
+ * reach" badge: a preview of the widget and how to add it. On Android it
+ * offers the launcher's own "Add to home screen" sheet (`canRequestPin` /
+ * `requestPinWidget` in `modules/widget-info`). iOS has no such API, so it
+ * lists the steps, and so does a build without those methods.
+ */
 import { ScrollView, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { AddSection } from "@/features/settings/widget/add/add-section";

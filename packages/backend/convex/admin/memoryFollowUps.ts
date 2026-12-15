@@ -20,6 +20,17 @@ import { creditedAnswerValidator } from "../memory/toolOutcomes";
  * tool's weight before and after. Read through the gate's admin reader
  * (`adminMemory`), so an item forgotten or purged since shows as gone,
  * without its words or the questions that named it.
+ *
+ * The newest 50 cards (`ADMIN_FOLLOW_UPS` in memory/gate.ts,
+ * `followUpsCapped` past that), never an acute card, one on an unkept
+ * session or one memory may not recite (`recitable`: a crisis, a Talk at
+ * elevated, from before memory was last turned on), and never `cardText`
+ * (from the mirror). The pick undone comes from `helpedPickUndone`, kept on
+ * the card since #1114 because `takeBack` (memory/tools.ts) deletes the
+ * outcome event. Up to 5 outcome events a card (`OUTCOMES_PER_CARD`), with
+ * no `weightBefore` before #1109. An anchor that `touchesCare` still shows
+ * its questions here, marked, because staff see the item's text anyway;
+ * push and Telegram withhold it.
  */
 
 /** An item a follow-up names, as memory keeps it; null when it no longer does. */

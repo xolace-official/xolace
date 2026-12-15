@@ -14,7 +14,8 @@
 
 The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
 backend: it seeds synthetic people into your own dev deployment (never a shared
-one) and runs the model calls there, on the deployment's keys. It gates on
+one) and runs the model calls there, on the deployment's keys; its functions refuse to
+run there unless the deployment has `MEMORY_EVAL_ENABLED=1` (`convex/memoryEval/`). It gates on
 `convex/memoryEval/__evals__/baseline.json` (the gate reads the base branch's
 copy); `MEMORY_EVAL_PERSONAS=3` is a cheap ungated run. `MEMORY_EVAL_RUNS=<n>`
 runs it n times and gates on the mean (default 1; the gate runs 2; recording

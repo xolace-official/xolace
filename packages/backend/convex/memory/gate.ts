@@ -371,6 +371,16 @@ const BACKFILL_ROWS = 50;
  * until a run names them. With nothing older left unread (`historyUnread`),
  * or no semantic profile in reach, the memory profile is all they get, as it
  * is for good once they have forgotten anything (`semanticCut`).
+ *
+ * Finished means a `done` `memory_backfill_users` row; a run that named them
+ * and has not finished (waiting, paused, skipped) keeps the semantic profile
+ * too, and so does not being in the 90-day plan, until a run names them.
+ * `historyUnread` (memory/readMarks.ts) is true while the oldest session
+ * memory could read still waits for a backfill. Once this is true the
+ * Reflection Agent writes them no semantic profile version (no light pass,
+ * no consolidation write; calibration, Plus insights and emotional
+ * signatures go on), and a mirror records `memoryProfileVersion` in place of
+ * `profileVersion`.
  */
 export async function readsMemoryProfile(
 	ctx: QueryCtx,
@@ -1215,6 +1225,13 @@ export const readSetting = internalQuery({
  * The shape of a daily quote's day, for the quote's action, read as the
  * `dailyQuote` reader: `quoteDayShape` behind one query. `date` is the
  * quote's own (UTC) date.
+ *
+ * `distillQuoteForUser` (`ai/quotesDistiller.ts`) puts the shape in fixed
+ * words (`DAY_SHAPE_WORDS` in `ai/quotesPrompt.ts`) in place of the
+ * `dailyAngleSeed` lens, so no item's words, name or day reach the prompt.
+ * Memory off, or no recent sessions, leaves the prompt as it was before
+ * #1105. A new shape adds a literal to `dayShapeValidator`, its rung in
+ * `quoteDayShape` and its words in `DAY_SHAPE_WORDS`.
  */
 export const readQuoteDay = internalQuery({
 	args: { date: v.string(), profileId: v.id("emotional_profiles") },

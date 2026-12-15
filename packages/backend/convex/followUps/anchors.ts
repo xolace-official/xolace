@@ -14,6 +14,21 @@
  * (`followUps/rewrite.ts`). An event is asked about in two versions, before
  * it and after it (`followUps/eventVersion.ts` picks one). Schema-safe: no
  * runtime imports beyond validators.
+ *
+ * `getWaitingCard` carries the anchor as `anchor`, and
+ * `followUps/waiting.getAnchor` reads it by id for a check-in opened with its
+ * card in hand (You's Follow-ups). The answer tapped comes back to
+ * `resolveCard` as `anchorAnswer`, which `resolveCardCore`
+ * (`followUps/resolve.ts`) keeps only when the card offers it.
+ *
+ * It got moved (`moved`, #1111) is a choice with no `response`, so it is no
+ * answer: old builds drop it (the app's `answersOf`), `resolveCard` ignores
+ * it, the question writer is never told of it, and a client that shows
+ * answers as buttons (Telegram's reveal, #1112) filters it the same way.
+ *
+ * A new kind adds a row to `ANCHOR_RULES`, a rung to the rewrite's
+ * `ANCHOR_RUNGS` (its picker and recheck in the gate, its question's prompt)
+ * and its literal to `memoryAnchorKindValidator`.
  */
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
@@ -245,8 +260,8 @@ const oneVersion = (answers: readonly OfferedAnswer[]): VersionedAnswers => ({
 
 /**
  * Each anchor kind's rules: its answers in each version and what they
- * credit. A new kind adds a row here, a rung to the rewrite's picker
- * (`followUps/rewrite.ts`) and its question's prompt.
+ * credit. A new kind starts here; the rest of its checklist is in this
+ * file's header.
  */
 const ANCHOR_RULES: Record<
 	AnchorKind,

@@ -1,3 +1,30 @@
+/**
+ * A follow-up nudge as a Telegram check-in (#768): the message, its buttons,
+ * "What was this about?" and the collapse. A check-in is live from the send
+ * until its follow-up stops being open or its link ends; then it's edited to
+ * a neutral line with no buttons, so the chat never keeps what was written.
+ *
+ * Anchored check-ins (#1112): until "What was this about?", a check-in asks
+ * the tier's general line with today's feeling buttons. The reveal
+ * (`revealedAnchor`) of an anchored card that isn't careful (acute or
+ * escalation-derived) quotes the anchor's question, in the version at that
+ * moment and read through `heldAnchor`, with its answers as buttons, minus
+ * any with no `response` (`moved`), rebuilt before every send, a 429 retry
+ * too (`revealEdit` in `dueEdits`). A mirror or careful card reveals
+ * `cardText` and keeps its buttons, and so does an anchor that `touchesCare`
+ * (ADR 0005's amendment): the chat keeps what the reveal quotes. An anchor
+ * answer that reaches such a card still resolves.
+ *
+ * A tap's callback data is `a:<answer>:<delivery id>` (at most 64 bytes, no
+ * words); `parseCallbackData` still takes the old `<letter>:<delivery id>`.
+ * `answer.ts` takes an anchor answer only for a card that isn't careful and
+ * only when its reading (`answerReading`) is offered for the tier, then
+ * resolves through `resolveCardCore`, which drops it when the card no longer
+ * takes it (a forgotten anchor, memory off) and keeps the response. An
+ * event's before answer tapped after its day still counts (`answersTaken`).
+ * An anchor answer collapses the message to `✓ Checked in`
+ * (`CHECKED_IN_ANCHORED`), never the answer's words.
+ */
 import { type Infer, v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -34,13 +61,6 @@ import {
 	REVEAL_BUTTON,
 	SUPPORT_RESOURCES_BUTTON,
 } from "./copy";
-
-/**
- * A follow-up nudge as a Telegram check-in (#768): the message, its buttons,
- * "What was this about?" and the collapse. A check-in is live from the send
- * until its follow-up stops being open or its link ends; then it's edited to
- * a neutral line with no buttons, so the chat never keeps what was written.
- */
 
 /** A card's nudges, and one nudge's deliveries (one plus a fallback): bounds. */
 const MAX_NUDGES_PER_CARD = 10;

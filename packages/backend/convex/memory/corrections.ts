@@ -40,6 +40,21 @@ import type { MemoryItemType } from "./itemValidators";
 // 2. `keepCorrections`: the correction policy, then a new version of each
 //    item (`memory/items.ts` `applyCorrections`). Readers see only it.
 // Neither ever fails the reply: a failed read is no correction.
+//
+// A vent is read only when the user has correctable items, and a free
+// user's only when the words sound like a correction (`CORRECTION_CUES`,
+// tier read by `hasPremium` in `correctionInput`); a Say more's added words
+// are read the same way (ai/clarify.ts), and a crisis mirror never waits on
+// the read. A Talk makes no correction call: its preload tells the companion
+// to take one in with a quiet line, and extraction keeps it when the Talk
+// ends (`corrects` in ai/prompts/memoryItems.ts, applied by `saveItems`).
+// What may be corrected is memory/correctionPolicy.ts (never a feeling).
+//
+// A correction overrides the old claim in every reader through the gate:
+// `openMemory` puts the facts they set right after the memory profile, a
+// recalled episode that taught the old claim carries `corrected`, and the
+// profile writer reads them. Purging the session that holds a chain's newest
+// version gives the version before it back.
 // =============================================================
 
 /** What a user's words were read to correct, before the policy. */

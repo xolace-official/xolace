@@ -1,3 +1,39 @@
+/**
+ * What helped? (#1109): after a good answer (one that reads as lighter, or
+ * I worked through it: What got you there?), the check-in offers the
+ * user's own told, named tools as one-tap choices, and Something else… for
+ * their own words. All of it read through the memory gate. It stays
+ * app-only: Telegram never asks it.
+ *
+ * The choices are the tools the next step offers (#1108), ranked the same
+ * way (`toolsToOffer`). Nothing on a tool check-in (its answer already said
+ * what helped, and credited it), an acute check-in, a crisis session or
+ * memory off: the app keeps today's What helped?. Shipped builds never call
+ * this and keep it too.
+ *
+ * `pick` credits exactly that tool: `creditAgain` (`memory/tools.ts`) takes
+ * the card's one outcome event back (the weight by `weightBefore`, a spent
+ * I'll do it by `startedCardId`) and credits again, a `helpedPick` winning
+ * over the used-last guess; a processed pick credits as lighter. `undoPick`
+ * gives the guess back: the pick's event keeps the guess it `replaced`,
+ * credited again while the gate holds it. An event from before #1109 has no
+ * `weightBefore`, so it stands and its check-in offers no pick
+ * (`creditMayMove`).
+ *
+ * `tell` (Something else…) saves the words as the card's `reflectionText`
+ * and, once per card (`helpedNote.at`), has memory read them as told
+ * (`memory/checkInNote.ts`, the extraction header naming what was asked),
+ * only while `noteMayTeach` (not acute, the session `teaches` and keeps no
+ * words private) and memory is on. `helpedNote.kept` holds only the
+ * brand-new items kept, so `forgetTold` (Undo on "I'll remember that…")
+ * forgets those through `forgetItems` and nothing older; new versions of
+ * older items go in `helpedNote.revised`, which only a retried save reads,
+ * to embed them again. Words never move a credit.
+ *
+ * Memory off clears `helpedPick` and `helpedNote` (`clearFollowUpAnchors` in
+ * `memory/purge.ts`); its pages carry the off time (`before`) and leave
+ * cards and stamps written since.
+ */
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
@@ -27,27 +63,6 @@ import {
 import { ownCard, toolAccess } from "./nextStep";
 import { resolveCardCore } from "./resolve";
 import { heldAnchor } from "./rewrite";
-
-// =============================================================
-// WHAT HELPED? (#1109): after a good answer (one that reads as lighter, or
-// I worked through it: What got you there?), the check-in offers the
-// user's own told tools as one-tap choices, and Something else… for their
-// own words. All of it read through the memory gate.
-//
-// - A pick credits exactly that tool (`memory/tools.creditAgain`): it takes
-//   the answer's one credit off the tool used last, Xolace's guess, and its
-//   Undo gives it back. A tool check-in offers no choices: its answer
-//   already said what helped, and credited it.
-// - Their words go to memory extraction as told (`memory/checkInNote.ts`),
-//   once per check-in. Once a new item is kept from them the check-in says
-//   "I'll remember that…", and its Undo forgets exactly what was kept,
-//   through the forget What Xolace remembers uses. Words never move a credit.
-//
-// The choices are the tools the next step offers (#1108), ranked the same
-// way, the named ones only. Nothing for an acute check-in, a crisis session
-// or memory off: the app keeps today's What helped?. Shipped builds never
-// call this and keep it too.
-// =============================================================
 
 /** Tools offered as choices, at most. */
 const HELPED_CHOICES = 4;
