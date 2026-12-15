@@ -1308,7 +1308,8 @@ export const requestConversation = mutation({
 			await requireAdult(
 				ctx,
 				{ profile, user },
-				seekerWhenUnknown(args.clientVersion)
+				seekerWhenUnknown(args.clientVersion),
+				Date.now()
 			);
 		}
 
@@ -1425,7 +1426,11 @@ export const requestConversation = mutation({
 
 /** Xolacer-side validation for accept — runs in query ctx so the action stays thin. */
 export const getForAccept = internalQuery({
-	args: { conversationId: v.id("xolacer_conversations") },
+	args: {
+		conversationId: v.id("xolacer_conversations"),
+		// When the accept began: the action's clock (lib/queryClock.ts).
+		now: queryNowArg,
+	},
 	handler: async (ctx, args) => {
 		const { conversation, profile, role, user } =
 			await requireConversationParticipant(ctx, args.conversationId);
@@ -1434,7 +1439,7 @@ export const getForAccept = internalQuery({
 		}
 		// A declared minor can't take a request; an undeclared Xolacer can until
 		// Xolacer setup asks for a date of birth.
-		await requireAdult(ctx, { profile, user }, "allow");
+		await requireAdult(ctx, { profile, user }, "allow", clientNow(args.now));
 		if (conversation.status !== "requested") {
 			throw new Error("Request is no longer pending");
 		}
@@ -1565,6 +1570,7 @@ export const acceptRequest = action({
 			userImage?: string;
 		} = await ctx.runQuery(internal.xolacerChat.getForAccept, {
 			conversationId: args.conversationId,
+			now: Date.now(),
 		});
 
 		const channelId = xolacerChannelId(args.conversationId);
@@ -1864,7 +1870,8 @@ export const resumeConversation = mutation({
 			await requireAdult(
 				ctx,
 				{ profile, user },
-				seekerWhenUnknown(args.clientVersion)
+				seekerWhenUnknown(args.clientVersion),
+				Date.now()
 			);
 		}
 
@@ -2535,7 +2542,7 @@ export const publishProfile = mutation({
 		if (!user.isXolacer) {
 			throw new Error("Not a xolacer");
 		}
-		await requireAdult(ctx, { profile, user }, "allow");
+		await requireAdult(ctx, { profile, user }, "allow", Date.now());
 
 		const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
 		if (

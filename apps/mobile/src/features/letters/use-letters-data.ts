@@ -4,6 +4,8 @@ import type { Id } from "@xolace/backend/dataModel";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { getLocales } from "expo-localization";
 import { askAge } from "@/lib/age-ask";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { LETTERS_OFFER_VERSION, type ReportReason } from "./copy";
 import {
 	aimOf,
@@ -25,12 +27,16 @@ import type {
 const letterId = (id: string) => id as Id<"letters">;
 
 export function useLettersStatus(): LettersStatus | undefined {
-	const status = useQuery(api.letters.status.get);
+	const status = useStableQuery(api.letters.status.get, {
+		now: useQueryNow(HOUR_MS),
+	});
 	return status && statusFrom(status, localDay(new Date()));
 }
 
 export function useLettersLateRisk(): LateRisk | null | undefined {
-	return useQuery(api.letters.status.get)?.lateRisk;
+	return useStableQuery(api.letters.status.get, {
+		now: useQueryNow(HOUR_MS),
+	})?.lateRisk;
 }
 
 export function useSentLetters(): readonly SentLetter[] | undefined {

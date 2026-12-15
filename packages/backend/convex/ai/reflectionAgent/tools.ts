@@ -144,7 +144,7 @@ export async function dispatchTool(
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.getEmotionTimeline,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 
@@ -152,7 +152,7 @@ export async function dispatchTool(
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.getRecentSessions,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 
@@ -176,7 +176,7 @@ export async function dispatchTool(
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.readSemanticProfile,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 
@@ -188,6 +188,7 @@ export async function dispatchTool(
 			// Through the memory gate: replies in reach, never a crisis session.
 			// An outage finds nothing — memory can never block.
 			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+				now: Date.now(),
 				profileId: emotionalProfileId,
 				reader: "memoryProfileWriter",
 			});

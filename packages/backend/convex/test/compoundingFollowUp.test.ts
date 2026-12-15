@@ -305,7 +305,7 @@ describe("the compounding follow-up trigger (#522)", () => {
 		await seedReading(user, 1.2, ["work"], 5);
 		await seedReading(user, 0.1, ["work"], 5);
 		const live = await user.root.run((ctx) =>
-			compoundingFor(ctx, user.profileId)
+			compoundingFor(ctx, user.profileId, { now: Date.now() })
 		);
 		expect(live.find((c) => c.domain === "work")?.state).toBe("easing");
 		expect(await tonight(user, ["work"], { intensity: 5 })).toBeNull();

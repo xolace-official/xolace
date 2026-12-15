@@ -44,7 +44,12 @@ export const markAsked = internalMutation({
 			return null;
 		}
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
-		const event = await anchoredEvent(ctx, access, card.anchorItemId);
+		const event = await anchoredEvent(
+			ctx,
+			access,
+			card.anchorItemId,
+			Date.now()
+		);
 		if (!event) {
 			return null;
 		}

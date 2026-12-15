@@ -2,6 +2,7 @@ import { type ObjectType, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
 import { requireSignedIn } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { attributionFor, familyValidator, thumbUrlFor } from "./catalogue";
 
 /**
@@ -93,12 +94,13 @@ export async function getNewShelfCore(
 	{ day, hour }: ObjectType<typeof getNewShelfArgs>
 ) {
 	await requireSignedIn(ctx);
-	const now =
-		hour === undefined
-			? day === undefined
-				? Date.now()
-				: day * DAY_MS
-			: hour * HOUR_MS;
+	let sent: number | undefined;
+	if (hour !== undefined) {
+		sent = hour * HOUR_MS;
+	} else if (day !== undefined) {
+		sent = day * DAY_MS;
+	}
+	const now = clientNow(sent);
 
 	const pool = await readNewPool(ctx, now);
 	const offset = pool.length > 0 && day !== undefined ? day % pool.length : 0;
@@ -127,12 +129,21 @@ export const getNewShelf = query({
 });
 
 /**
+ * `now`: the client's clock, by the hour (`useQueryNow`), for which New
+ * tracks are still new. Builds before it omit it.
+ */
+export const getFeaturedArgs = { now: queryNowArg };
+
+/**
  * Browse hub hero: the hand-picked `featured` active track, if any — set from
  * the Convex dashboard; when several are flagged the newest wins. Falls back
  * to the head of the New pool, so an unflagged catalogue still shows
  * something.
  */
-export async function getFeaturedCore(ctx: QueryCtx) {
+export async function getFeaturedCore(
+	ctx: QueryCtx,
+	args: ObjectType<typeof getFeaturedArgs>
+) {
 	await requireSignedIn(ctx);
 	const featured = await ctx.db
 		.query("audio_tracks")
@@ -141,7 +152,7 @@ export async function getFeaturedCore(ctx: QueryCtx) {
 		)
 		.order("desc")
 		.first();
-	const picked = featured ?? (await readNewPool(ctx, Date.now()))[0];
+	const picked = featured ?? (await readNewPool(ctx, clientNow(args.now)))[0];
 	if (!picked) {
 		return null;
 	}
@@ -158,7 +169,7 @@ export async function getFeaturedCore(ctx: QueryCtx) {
 }
 
 export const getFeatured = query({
-	args: {},
+	args: getFeaturedArgs,
 	handler: getFeaturedCore,
 	returns: v.union(shelfItemValidator, v.null()),
 });

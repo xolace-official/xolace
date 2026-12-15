@@ -20,8 +20,9 @@ import { streakState } from "./streaks/state";
  * Reads denormalized profile fields + preferences in two bounded point reads.
  */
 export const getSummary = query({
-	args: {},
-	handler: async (ctx) => {
+	// When the streak is read: it lapses at their midnight.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 
 		const prefs = await ctx.db
@@ -40,7 +41,7 @@ export const getSummary = query({
 
 		// Derive live: the stored streak and freezes go stale once a gap opens
 		// (they're only rewritten on a qualifying action).
-		const streak = await streakState(ctx, profile);
+		const streak = await streakState(ctx, profile, clientNow(args.now));
 
 		return {
 			avatarId: prefs?.avatarId ?? "default",

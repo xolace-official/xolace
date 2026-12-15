@@ -31,6 +31,7 @@ import {
 	getAnthropicClient,
 	thinkingOff,
 } from "../ai/providers/anthropic";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { type EpisodicSearch, matchedItemValidator } from "../memory/episodes";
 import { forgetItems, recordTopic } from "../memory/forget";
 import {
@@ -200,7 +201,7 @@ export const ingestPersona = internalAction({
 		);
 		const items: Infer<typeof evalItemValidator>[] = await ctx.runQuery(
 			internal.memoryEval.run.itemsFor,
-			{ profileId: args.profileId }
+			{ now: Date.now(), profileId: args.profileId }
 		);
 		return {
 			consolidated,
@@ -262,12 +263,13 @@ export const forgetAsked = internalMutation({
 	handler: async (ctx, args) => {
 		assertMemoryEvalEnabled();
 		const access = await memoryAccess(ctx, args.profileId, "rememberScreen");
+		const now = Date.now();
 		const items: Doc<"memory_items">[] = [];
-		for (const shown of await rememberedItems(ctx, access)) {
+		for (const shown of await rememberedItems(ctx, access, now)) {
 			if (shown.sessionId !== args.sessionId) {
 				continue;
 			}
-			const item = await reachableItem(ctx, access, shown.id);
+			const item = await reachableItem(ctx, access, shown.id, now);
 			if (item) {
 				items.push(item);
 			}
@@ -305,15 +307,17 @@ export const claimBuild = internalMutation({
 
 /** A persona's memory items, read through the gate as the profile writer would. */
 export const itemsFor = internalQuery({
-	args: { profileId: v.id("emotional_profiles") },
+	args: { now: queryNowArg, profileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
 		assertMemoryEvalEnabled();
+		const now = clientNow(args.now);
 		const { access } = await openMemory(
 			ctx,
 			args.profileId,
-			"memoryProfileWriter"
+			"memoryProfileWriter",
+			now
 		);
-		return (await rememberedItems(ctx, access)).map((i) => ({
+		return (await rememberedItems(ctx, access, now)).map((i) => ({
 			origin: i.origin,
 			...(i.quote === undefined ? {} : { quote: i.quote }),
 			text: i.text,
@@ -424,6 +428,7 @@ export function recalled(
 const readers: Record<Reader, Read> = {
 	mirror: async (ctx, profileId, q) => {
 		const memory = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			now: Date.now(),
 			profileId,
 			reader: "mirror",
 		});
@@ -443,6 +448,7 @@ const readers: Record<Reader, Read> = {
 			return preload.talkMemory;
 		}
 		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			now: Date.now(),
 			profileId,
 			reader: "talk",
 		});

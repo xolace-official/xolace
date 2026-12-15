@@ -16,6 +16,7 @@ import type { ForgetTopicScreenData } from "@/features/remember/topic/forget-top
 import { useUndoForget } from "@/features/remember/use-undo-forget";
 import { useReach } from "@/lib/connection/use-connection";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 
 /**
  * Forget a topic's data (#1081): the preview is read only once they ask, and confirm forgets
@@ -26,9 +27,10 @@ export function useForgetTopic(): ForgetTopicScreenData {
 	const [asked, setAsked] = useState<string | null>(null);
 	const [unticked, setUnticked] = useState<ReadonlySet<ItemId>>(new Set());
 	const [busy, setBusy] = useState(false);
+	const now = useQueryNow(HOUR_MS);
 	const previewed = useQuery(
 		api.memory.remember.previewTopic,
-		asked === null ? "skip" : { text: asked }
+		asked === null ? "skip" : { now, text: asked }
 	);
 	const forgetTopic = useMutation(api.memory.remember.forgetTopic);
 	const undoForget = useUndoForget();

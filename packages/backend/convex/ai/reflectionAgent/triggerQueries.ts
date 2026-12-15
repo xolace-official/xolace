@@ -51,6 +51,7 @@ function toMetadataRow(m: {
 export const getLightPassContext = internalQuery({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
+		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
 	handler: async (ctx, args): Promise<LightPassContext> => {
@@ -58,7 +59,8 @@ export const getLightPassContext = internalQuery({
 		const memory = await openMemory(
 			ctx,
 			args.emotionalProfileId,
-			"memoryProfileWriter"
+			"memoryProfileWriter",
+			clientNow(args.now)
 		);
 		const justMeta = await ctx.db
 			.query("emotional_metadata")

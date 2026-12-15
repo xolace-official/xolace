@@ -20,7 +20,8 @@ import { MAX_TURNS } from "../sessionTurns";
  */
 export async function deriveClaimStrength(
 	ctx: QueryCtx,
-	session: Doc<"sessions">
+	session: Doc<"sessions">,
+	now: number
 ): Promise<ClaimStrength | null> {
 	const metadata = await ctx.db
 		.query("emotional_metadata")
@@ -60,7 +61,7 @@ export async function deriveClaimStrength(
 				.take(2),
 		]);
 		const timezone = preferences?.notifications.timezone;
-		const today = localDay(Date.now(), timezone);
+		const today = localDay(now, timezone);
 		profileReachedToday = reachedSessions.some(
 			(s) => s._id !== session._id && localDay(s.createdAt, timezone) === today
 		);

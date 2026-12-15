@@ -207,7 +207,7 @@ describe("the consolidation pass", () => {
 		expect(await semanticVersions()).toEqual([]);
 		expect(anchored).toBe(true);
 		const memory = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "mirror")
+			openMemory(ctx, user.profileId, "mirror", Date.now())
 		);
 		expect(memory.profile).toContain(
 			"Worry tends to lift once it is said out loud."

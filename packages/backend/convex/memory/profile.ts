@@ -155,7 +155,7 @@ export const buildInput = internalQuery({
 			return null;
 		}
 		const now = clientNow(args.now);
-		const items = (await rememberedItems(ctx, access))
+		const items = (await rememberedItems(ctx, access, now))
 			.filter((i) => stillHolds(i, now))
 			.slice(0, PROFILE_ITEMS);
 		const shown = new Set<string>(items.map((i) => i.id));
@@ -382,7 +382,7 @@ export const save = internalMutation({
 		const now = Date.now();
 		const access = await memoryAccess(ctx, profileId, "memoryProfileWriter");
 		const evidence = new Map(
-			(await rememberedItems(ctx, access))
+			(await rememberedItems(ctx, access, now))
 				.filter((i) => stillHolds(i, now))
 				.map((i) => [i.id as Id<"memory_items">, i])
 		);

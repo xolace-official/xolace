@@ -161,9 +161,9 @@ export async function compoundingFor(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	{
-		now = Date.now(),
+		now,
 		loaded,
-	}: { now?: number; loaded?: Awaited<ReturnType<typeof loadReadings>> } = {}
+	}: { now: number; loaded?: Awaited<ReturnType<typeof loadReadings>> }
 ): Promise<Compounding[]> {
 	const { readings, timezone, unlocked } =
 		loaded ?? (await loadReadings(ctx, profileId));

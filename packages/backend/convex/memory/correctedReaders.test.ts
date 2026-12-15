@@ -162,7 +162,7 @@ describe("what every reader carries", () => {
 		);
 
 		const { profile } = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "talk")
+			openMemory(ctx, user.profileId, "talk", Date.now())
 		);
 
 		expect(profile).toContain(BROTHER);
@@ -186,7 +186,7 @@ describe("what every reader carries", () => {
 		});
 
 		const memory = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "mirror")
+			openMemory(ctx, user.profileId, "mirror", Date.now())
 		);
 
 		expect(memory.profile).toBeNull();
@@ -196,7 +196,7 @@ describe("what every reader carries", () => {
 describe("a recalled moment that taught the old claim", () => {
 	const recalled = async () => {
 		const { access } = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "mirror")
+			openMemory(ctx, user.profileId, "mirror", Date.now())
 		);
 		return await user.root.action((ctx) =>
 			recall(ctx, access, {

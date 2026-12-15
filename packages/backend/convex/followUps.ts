@@ -163,7 +163,8 @@ const stretchRefValidator = v.object({
 async function compoundingFollowUp(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
-	metadata: Doc<"emotional_metadata"> | null
+	metadata: Doc<"emotional_metadata"> | null,
+	now: number
 ): Promise<StretchRef | null> {
 	if (session.state !== "completed" || session.kept === false || !metadata) {
 		return null;
@@ -182,7 +183,7 @@ async function compoundingFollowUp(
 		return null;
 	}
 	const touched = new Set(metadata.thematicTags.map(domainOf));
-	const top = (await compoundingFor(ctx, profile._id)).find(
+	const top = (await compoundingFor(ctx, profile._id, { now })).find(
 		(c) => c.state === "compounding" && !c.followUpUsed && touched.has(c.domain)
 	);
 	return top ? { domain: top.domain, stretchStartedAt: top.startedAt } : null;
@@ -205,7 +206,11 @@ type StartContext = {
 };
 
 export const getStartContext = internalQuery({
-	args: { sessionId: v.id("sessions") },
+	args: {
+		// When the action began (lib/queryClock.ts).
+		now: queryNowArg,
+		sessionId: v.id("sessions"),
+	},
 	handler: async (ctx, args): Promise<StartContext | null> => {
 		const session = await ctx.db.get("sessions", args.sessionId);
 		if (!session) {
@@ -221,7 +226,12 @@ export const getStartContext = internalQuery({
 		);
 		// A trigger, not a tier bump: compounding can earn a session its follow-up
 		// on its own, and rides along on one the session earned anyway.
-		const compounding = await compoundingFollowUp(ctx, session, metadata);
+		const compounding = await compoundingFollowUp(
+			ctx,
+			session,
+			metadata,
+			clientNow(args.now)
+		);
 		if (session.requiresFollowUp !== true && !compounding) {
 			return null;
 		}
@@ -268,6 +278,7 @@ export const startFollowUpWorkflow = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
 		const start = await ctx.runQuery(internal.followUps.getStartContext, {
+			now: Date.now(),
 			sessionId: args.sessionId,
 		});
 		if (!start) {
@@ -285,6 +296,7 @@ export const startFollowUpWorkflow = internalAction({
 				? null
 				: (
 						await ctx.runQuery(internal.memory.gate.readForTurn, {
+							now: Date.now(),
 							profileId: start.emotionalProfileId,
 							reader: "followUp",
 						})

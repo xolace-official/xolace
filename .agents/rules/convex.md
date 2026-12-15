@@ -48,7 +48,14 @@ against prod or staging.
   action that calls it. A day the thing happened on comes from its own time, not
   `now`. A count that warns before the server deletes something can't trust the
   phone's clock: an action reads the time and passes it in
-  (`privacy/retention.previewRetention`).
+  (`privacy/retention.previewRetention`). The plugin sees only a query's own
+  body, so a helper a query reaches takes `now` as a required parameter, never a
+  `Date.now()` default; a mutation or action caller passes its own clock. A
+  paginated query's `now` holds still across pages: a day's step
+  (`useQueryNow(DAY_MS)`), or `useQueryUtcDay()` when the server buckets by the
+  UTC day; page it with `useStablePaginatedQuery`. A `now` that decides what a
+  query lets the caller see (the free timeline's window) goes through `gateNow`,
+  so a client can't widen it by sending an old one.
 
 ## Data access
 

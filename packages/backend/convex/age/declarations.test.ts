@@ -127,6 +127,17 @@ describe("age.declarations", () => {
 		expect(await status(here)).toBe("13_17");
 	});
 
+	it("turns 18 when the client's now reaches the birthday, not the clock", async () => {
+		const user = await asNewUser();
+		await declare(user, "2008-11-05");
+		const statusAt = async (now: number) =>
+			(await user.t.query(api.age.declarations.status, { now })).status;
+
+		expect(await statusAt(NOW)).toBe("13_17");
+		// The clock stays on the 4th; the client's now is past midnight UTC.
+		expect(await statusAt(Date.UTC(2026, 10, 5, 0, 30))).toBe("adult");
+	});
+
 	it("survives a data wipe and goes with account deletion", async () => {
 		const user = await asNewUser();
 		await declare(user, "1990-05-01");

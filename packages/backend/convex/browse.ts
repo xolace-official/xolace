@@ -7,6 +7,7 @@ import {
 	trackPageValidator,
 } from "./browse/family";
 import {
+	getFeaturedArgs,
 	getFeaturedCore,
 	getNewShelfArgs,
 	getNewShelfCore,
@@ -43,7 +44,7 @@ export const getNewShelf = query({
  */
 // DEPRECATED(remove-after: app >= 1.17.0): moved to browse/hub.getFeatured.
 export const getFeatured = query({
-	args: {},
+	args: getFeaturedArgs,
 	handler: getFeaturedCore,
 	returns: v.union(shelfItemValidator, v.null()),
 });

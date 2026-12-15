@@ -1,5 +1,4 @@
 import { api } from "@xolace/backend/api";
-import { usePaginatedQuery, useQuery } from "convex/react";
 import { useObserve } from "expo-observe";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
@@ -7,17 +6,25 @@ import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import type { MomentsScreenData } from "@/features/you/moments/moments-data";
 import { itemsOf } from "@/features/you/moments/moments-model";
+import { useQueryUtcDay } from "@/lib/convex/use-query-now";
+import {
+	useStablePaginatedQuery,
+	useStableQuery,
+} from "@/lib/convex/use-stable-query";
 
 const PAGE = 15;
 const FEATURE = "timeline_extended";
 
 export function useMoments(): MomentsScreenData {
-	const { results, status, loadMore } = usePaginatedQuery(
+	const now = useQueryUtcDay();
+	const { results, status, loadMore } = useStablePaginatedQuery(
 		api.sessions.listForTimeline,
-		{},
+		{ now },
 		{ initialNumItems: PAGE }
 	);
-	const windowInfo = useQuery(api.sessions.getTimelineWindowInfo);
+	const windowInfo = useStableQuery(api.sessions.getTimelineWindowInfo, {
+		now,
+	});
 	const { status: plus } = usePlusEntitlement();
 	const posthog = usePostHog();
 	const openPaywall = usePaywall((s) => s.open);

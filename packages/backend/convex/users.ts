@@ -6,6 +6,7 @@ import { clerkDeletionInFlight } from "./jobs/clerkUserDeletion";
 import { rankInsert } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
 import { generateDisplayName } from "./lib/displayName";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter } from "./lib/rateLimits";
 import { preferencesDocValidator } from "./lib/validators";
 import { scheduleWelcome } from "./outreach/welcome";
@@ -273,12 +274,13 @@ export const getSessionCount = query({
 export const getFullContext = query({
 	args: {
 		// The client's local day ("YYYY-MM-DD"). Value unused: it only changes the
-		// subscription's args at midnight, so the cached result — and the
-		// Date.now()-derived streak/reviveStreak below — re-runs without a write.
-		// Optional: pre-fix clients omit it.
+		// subscription's args at midnight, so the cached result re-runs without a
+		// write. Kept for builds that send it and no `now`.
 		day: v.optional(v.string()),
+		// When the streak and its revive are read: they lapse at their midnight.
+		now: queryNowArg,
 	},
-	handler: async (ctx) => {
+	handler: async (ctx, args) => {
 		const { user, profile } = await requireAuth(ctx);
 
 		const preferences = await ctx.db
@@ -313,7 +315,11 @@ export const getFullContext = query({
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profile._id))
 			.unique();
 
-		const { streak, revive } = await streakState(ctx, profile);
+		const { streak, revive } = await streakState(
+			ctx,
+			profile,
+			clientNow(args.now)
+		);
 
 		return {
 			hasPendingFollowUp,

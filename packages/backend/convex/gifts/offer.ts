@@ -183,7 +183,9 @@ async function openMoments(
 	const last = offers.at(0) ?? null;
 	const shownSince = (at: number) => last !== null && last.shownAt >= at;
 
-	const season = giftingSeasonOn(await userLocalDay(ctx, { profile, user }));
+	const season = giftingSeasonOn(
+		await userLocalDay(ctx, { profile, user }, now)
+	);
 	const letterAt = await lastLetterSentAt(ctx, profile._id);
 	const paidAt = await lastPaidAt(ctx, profile);
 
@@ -220,7 +222,7 @@ export const context = query({
 		const { open, season } = await openMoments(ctx, signed, offers, now);
 
 		return {
-			ageStatus: await effectiveAgeStatus(ctx, { profile, user }),
+			ageStatus: await effectiveAgeStatus(ctx, { profile, user }, now),
 			/** The moments open now, best first. */
 			candidates: MOMENT_RANK.filter((m) => open[m]),
 			completedSessions: profile.sessionCount,
@@ -278,7 +280,7 @@ export const shown = mutation({
 		if (
 			!open[moment] ||
 			safeguardActiveOn(latest) ||
-			(await effectiveAgeStatus(ctx, { profile, user })) !== "adult"
+			(await effectiveAgeStatus(ctx, { profile, user }, now)) !== "adult"
 		) {
 			return null;
 		}

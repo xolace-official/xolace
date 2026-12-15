@@ -51,6 +51,7 @@ export const onSessionComplete = internalAction({
 		const key = args.emotionalProfileId;
 		// Personal memory off: no memory profile is written at all (#1075).
 		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			now: Date.now(),
 			profileId: args.emotionalProfileId,
 			reader: "memoryProfileWriter",
 		});
@@ -74,6 +75,7 @@ export const onSessionComplete = internalAction({
 					internal.ai.reflectionAgent.triggerQueries.getLightPassContext,
 					{
 						emotionalProfileId: args.emotionalProfileId,
+						now: Date.now(),
 						sessionId: args.sessionId,
 					}
 				);

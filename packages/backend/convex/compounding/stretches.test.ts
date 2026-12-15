@@ -150,7 +150,9 @@ async function exit(user: SeededUser, sessionId: Id<"sessions">) {
 }
 
 const read = (user: SeededUser) =>
-	user.root.run((ctx) => compoundingFor(ctx, user.profileId));
+	user.root.run((ctx) =>
+		compoundingFor(ctx, user.profileId, { now: Date.now() })
+	);
 
 describe("evaluateCompounding at session completion", () => {
 	it("opens one stretch, anchored at the live baseline; a re-run adds none (1)", async () => {

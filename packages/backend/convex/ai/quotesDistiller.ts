@@ -210,6 +210,7 @@ export async function distillQuoteForUser(
 					emotionalProfileId: args.emotionalProfileId,
 				}) as Promise<{ texts: string[]; titles: string[] }>,
 				ctx.runQuery(internal.memory.gate.readForTurn, {
+					now: Date.now(),
 					profileId: args.emotionalProfileId,
 					reader: "dailyQuote",
 				}),

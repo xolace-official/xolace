@@ -195,6 +195,7 @@ async function runVentPipeline(
 		transcribeAudio(apiKey, audioBytes),
 		emotionalProfileId
 			? ctx.runQuery(internal.memory.gate.readForTurn, {
+					now: Date.now(),
 					profileId: emotionalProfileId,
 					reader: "ventAcknowledge",
 				})

@@ -1,5 +1,5 @@
 import { api } from "@xolace/backend/api";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { router } from "expo-router";
 import { toast } from "@/components/shared/toast";
 import type { Badges } from "@/features/achievements/badges/badges-data";
@@ -12,6 +12,8 @@ import {
 } from "@/features/achievements/badges/badges-model";
 import { COPY } from "@/features/achievements/copy";
 import { canShareBadge } from "@/features/achievements/share/badge-card-model";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import {
 	playAffirmativePress,
@@ -24,28 +26,29 @@ import { useSingleFlight } from "@/lib/use-single-flight";
 const WARN_AFTER_MS = 120;
 
 export function useBadges(): Badges {
-	const overview = useQuery(api.achievements.display.overview);
-	const shelf = useQuery(api.achievements.display.shelf);
+	const now = useQueryNow(HOUR_MS);
+	const overview = useStableQuery(api.achievements.display.overview, { now });
+	const shelf = useStableQuery(api.achievements.display.shelf, { now });
 	const setPinned = useMutation(
 		api.achievements.pins.setPinned
 	).withOptimisticUpdate((store, { achievementId, pinned }) => {
-		const current = store.getQuery(api.achievements.display.overview, {});
-		if (current === undefined) {
-			return;
-		}
-		store.setQuery(
-			api.achievements.display.overview,
-			{},
-			{
-				...current,
-				categories: current.categories.map((c) => ({
+		// Every `now` it is open under: the hour may have moved since.
+		for (const { args, value } of store.getAllQueries(
+			api.achievements.display.overview
+		)) {
+			if (value === undefined) {
+				continue;
+			}
+			store.setQuery(api.achievements.display.overview, args, {
+				...value,
+				categories: value.categories.map((c) => ({
 					...c,
 					achievements: c.achievements.map((a) =>
 						a.achievementId === achievementId ? { ...a, pinned } : a
 					),
 				})),
-			}
-		);
+			});
+		}
 	});
 	const buyFreeze = useMutation(api.achievements.sparks.buyFreeze);
 	const purchase = useSingleFlight();

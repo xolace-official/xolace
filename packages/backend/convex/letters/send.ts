@@ -22,6 +22,7 @@ import { letterCheckDeps } from "../ai/letters/run";
 import { CRISIS_RESOURCES, SUPPORT_RESOURCES } from "../ai/safeguard";
 import { raiseEscalation } from "../escalation/events";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { rateLimiter } from "../lib/rateLimits";
 import { talkPeakValidator } from "../lib/validators";
 import { posthog } from "../posthog";
@@ -64,10 +65,15 @@ const gateResultValidator = v.union(
  * Words this sender already had held answer `held` again.
  */
 export const gate = internalQuery({
-	args: { textHash: v.string() },
+	args: {
+		// When the send began: the action's clock (lib/queryClock.ts).
+		now: queryNowArg,
+		textHash: v.string(),
+	},
 	handler: async (ctx, args): Promise<Infer<typeof gateResultValidator>> => {
+		const now = clientNow(args.now);
 		const { profile, user } = await requireAuth(ctx);
-		await requireAdult(ctx, { profile, user }, "ask");
+		await requireAdult(ctx, { profile, user }, "ask", now);
 		if (profile.sessionCount < 1) {
 			throw new ConvexError({
 				code: "no_session",
@@ -86,7 +92,8 @@ export const gate = internalQuery({
 		const reason = await writeLimitOf(
 			ctx,
 			profile,
-			await letterProfileOf(ctx, profile._id)
+			await letterProfileOf(ctx, profile._id),
+			now
 		);
 		return reason
 			? { kind: "limit", profileId: profile._id, reason }
@@ -128,7 +135,7 @@ export const store = internalMutation({
 		const sender = await ensureLetterProfile(ctx, args.profileId);
 		const spendTheDay = async () =>
 			await ctx.db.patch("letter_profiles", sender._id, {
-				lastSentDay: await senderToday(ctx, profile),
+				lastSentDay: await senderToday(ctx, profile, now),
 			});
 
 		if (args.status === "held") {
@@ -141,7 +148,7 @@ export const store = internalMutation({
 			if (heldBefore?.status === "held") {
 				return null;
 			}
-			if (sender.lastSentDay === (await senderToday(ctx, profile))) {
+			if (sender.lastSentDay === (await senderToday(ctx, profile, now))) {
 				return "today" as const;
 			}
 			const letterId = await ctx.db.insert("letters", {
@@ -158,7 +165,7 @@ export const store = internalMutation({
 			return null;
 		}
 
-		const reason = await writeLimitOf(ctx, profile, sender);
+		const reason = await writeLimitOf(ctx, profile, sender, now);
 		if (reason) {
 			return reason;
 		}
@@ -292,7 +299,7 @@ export const send = action({
 		const textHash = await textHashOf(text);
 		const gated: Infer<typeof gateResultValidator> = await ctx.runQuery(
 			internal.letters.send.gate,
-			{ textHash }
+			{ now: Date.now(), textHash }
 		);
 		const { profileId } = gated;
 		if (gated.kind === "limit") {

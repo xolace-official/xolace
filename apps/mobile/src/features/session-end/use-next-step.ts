@@ -70,7 +70,7 @@ export function useNextStep(
 	const shownSessionId = useAppStore((s) => s.plusOfferShownSessionId);
 	const upsellLive = useQuery(
 		api.compounding.upsell.get,
-		sessionId && status === "free" ? { sessionId } : "skip"
+		sessionId && status === "free" ? { now, sessionId } : "skip"
 	);
 	const upsell = useHeld(sessionId === null || isPlus ? null : upsellLive);
 	const unseenUnlock =

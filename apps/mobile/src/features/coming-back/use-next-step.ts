@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { trackTalkOpened, trackToolOpened } from "@/lib/check-in-analytics";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playErrorNotice } from "@/lib/haptics";
 import { LANDING } from "@/lib/landing";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
@@ -45,10 +46,11 @@ export function useNextStep(
 		chosen?.response === "still_here" || chosen?.response === "heavier"
 			? chosen.response
 			: null;
+	const now = useQueryNow(HOUR_MS);
 	const asked = useQuery(
 		api.followUps.nextStep.get,
 		card && chosen && response
-			? { answer: chosen.answer, cardId: card._id }
+			? { answer: chosen.answer, cardId: card._id, now }
 			: "skip"
 	);
 	const nextStep = cantReach ? null : (asked ?? null);

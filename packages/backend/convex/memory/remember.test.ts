@@ -162,13 +162,14 @@ const heldByReaders = () =>
 	user.root.run(async (ctx) =>
 		rememberedItems(
 			ctx,
-			(await openMemory(ctx, user.profileId, "mirror")).access
+			(await openMemory(ctx, user.profileId, "mirror", Date.now())).access,
+			Date.now()
 		)
 	);
 
 const recalled = async (query: string) => {
 	const { access } = await user.root.run((ctx) =>
-		openMemory(ctx, user.profileId, "mirror")
+		openMemory(ctx, user.profileId, "mirror", Date.now())
 	);
 	return (await user.root.action((ctx) => recall(ctx, access, { query })))
 		.matches;
@@ -411,14 +412,15 @@ describe("confirm and decline", () => {
 		expect(
 			await user.t.mutation(api.memory.remember.undoForget, { forgetId })
 		).toBe(false);
-		expect((await other.t.query(api.memory.remember.list)).forgotten).toEqual([
-			expect.objectContaining({ id: forgetId }),
-		]);
+		expect(
+			(await other.t.query(api.memory.remember.list, {})).forgotten
+		).toEqual([expect.objectContaining({ id: forgetId })]);
 		await other.t.mutation(api.memory.remember.undoForget, { forgetId });
 		const held = await other.root.run(async (ctx) =>
 			rememberedItems(
 				ctx,
-				(await openMemory(ctx, other.profileId, "mirror")).access
+				(await openMemory(ctx, other.profileId, "mirror", Date.now())).access,
+				Date.now()
 			)
 		);
 		expect(held).toEqual([expect.objectContaining({ told: false })]);
@@ -611,6 +613,20 @@ describe("forget", () => {
 			expect.objectContaining({ text: KOFI }),
 		]);
 		expect(episodeText(session)).toContain("Kofi");
+	});
+
+	it("ends the undo window at the client's now, not at the clock", async () => {
+		const session = await moment(VENT);
+		const id = await taught(session, KOFI);
+		await user.t.mutation(api.memory.remember.forget, { itemId: id });
+		const forgotten = async (now: number) =>
+			(await user.t.query(api.memory.remember.overview, { now })).forgotten;
+
+		expect(await forgotten(NOW + 6 * DAY)).toEqual([
+			expect.objectContaining({ text: KOFI }),
+		]);
+		// The clock stays put; a client a week on can no longer undo it.
+		expect(await forgotten(NOW + 7 * DAY)).toEqual([]);
 	});
 
 	it("leaves nothing of it after seven days but the do-not-record entry", async () => {

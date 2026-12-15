@@ -83,7 +83,9 @@ export async function mayReceive(
 	if (user?.accountStatus !== "active") {
 		return false;
 	}
-	return (await effectiveAgeStatus(ctx, { profile, user })) === "adult";
+	return (
+		(await effectiveAgeStatus(ctx, { profile, user }, Date.now())) === "adult"
+	);
 }
 
 /**

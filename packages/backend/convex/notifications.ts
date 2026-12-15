@@ -462,7 +462,8 @@ export const loadGenerationContext = internalQuery({
 		const { access } = await openMemory(
 			ctx,
 			args.emotionalProfileId,
-			"notification"
+			"notification",
+			clientNow(args.now)
 		);
 		const recentMetadata = await readUnderstandings(ctx, access, 3);
 
@@ -499,7 +500,8 @@ export const loadGenerationContext = internalQuery({
 			// The stored currentStreak is a stale mirror; the writer gets the live one.
 			profile: {
 				...profile,
-				currentStreak: (await streakState(ctx, profile)).streak,
+				currentStreak: (await streakState(ctx, profile, clientNow(args.now)))
+					.streak,
 			},
 			recentNotificationContent: recentOutreach.map((o) => o.content.body),
 			userLanguageTags,

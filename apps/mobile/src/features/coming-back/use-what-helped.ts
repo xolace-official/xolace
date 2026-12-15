@@ -10,6 +10,7 @@ import {
 	useCantReachXolace,
 	useOffline,
 } from "@/lib/connection/use-connection";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
 import { CHECK_IN } from "./copy";
@@ -57,10 +58,11 @@ export function useWhatHelped(
 		chosen?.response === "lighter" || chosen?.response === "processed"
 			? chosen.response
 			: null;
+	const now = useQueryNow(HOUR_MS);
 	const asked = useQuery(
 		api.followUps.whatHelped.get,
 		card && chosen && response
-			? { answer: chosen.answer, cardId: card._id }
+			? { answer: chosen.answer, cardId: card._id, now }
 			: "skip"
 	);
 	const view = cantReach ? null : (asked ?? null);

@@ -114,7 +114,9 @@ const remembered = () =>
 	user.root.run(async (ctx) =>
 		rememberedItems(
 			ctx,
-			(await openMemory(ctx, user.profileId, "memoryProfileWriter")).access
+			(await openMemory(ctx, user.profileId, "memoryProfileWriter", Date.now()))
+				.access,
+			Date.now()
 		)
 	);
 
@@ -345,7 +347,7 @@ const LOUD = "work got loud again and I feel wound up";
 /** Recall as the mirror would, asking for tools too. */
 const recallTools = async (query: string, tools = true) => {
 	const { access } = await user.root.run((ctx) =>
-		openMemory(ctx, user.profileId, "mirror")
+		openMemory(ctx, user.profileId, "mirror", Date.now())
 	);
 	return await user.root.action((ctx) => recall(ctx, access, { query, tools }));
 };

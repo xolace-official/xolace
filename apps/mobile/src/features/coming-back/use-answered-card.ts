@@ -1,5 +1,6 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
 
 /**
@@ -15,9 +16,10 @@ export function useAnsweredCard(cardId: string | undefined): {
 	card: WaitingCard | null;
 	loading: boolean;
 } {
+	const now = useQueryNow(HOUR_MS);
 	const answered = useQuery(
 		api.followUps.waiting.getAnswered,
-		cardId ? { cardId } : "skip"
+		cardId ? { cardId, now } : "skip"
 	);
 	return {
 		answer: answered?.answer ?? null,
