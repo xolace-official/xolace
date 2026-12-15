@@ -6,7 +6,6 @@ import { useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
-import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
 import { LANDING } from "@/lib/landing";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
@@ -37,7 +36,9 @@ export function useCheckInData(): CheckIn {
 	// event's version turns over at their midnight (useQueryNow does both).
 	const now = useQueryNow(HOUR_MS);
 	// A card from You's Follow-ups comes in its params, all but its anchor.
-	const anchor = useStableQuery(
+	// Not useStableQuery: keyed by the card, it would lay the last card's
+	// anchor over a new one opened here.
+	const anchor = useQuery(
 		api.followUps.waiting.getAnchor,
 		fromParams ? { cardId: fromParams._id, now } : "skip"
 	);

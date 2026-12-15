@@ -43,12 +43,11 @@ against prod or staging.
   mobile passes `useQueryNow(step)` (or `queryNow(step)` for a one-shot
   `convex.query`), rounded so its args change only when the answer should and
   never before local midnight. Subscribe with `useStableQuery`, so the last answer
-  stays up while the next hour's loads, unless another arg can change under a
-  mounted screen (an answer picked, a topic typed, a link opening another card):
-  there it would show the last one's answer, so keep `useQuery`. An internal query takes `now` from the action that
-  calls it. A day the thing happened on comes from its own time, not `now`. A
-  count that warns before the server deletes something can't trust the phone's
-  clock: an action reads the time and passes it in
+  stays up while the next hour's loads, except for a read keyed by an id that can
+  change under an open screen (it would show the last id's answer). An internal query takes `now` from the
+  action that calls it. A day the thing happened on comes from its own time, not
+  `now`. A count that warns before the server deletes something can't trust the
+  phone's clock: an action reads the time and passes it in
   (`privacy/retention.previewRetention`). The plugin sees only a query's own
   body, so a helper a query reaches takes `now` as a required parameter, never a
   `Date.now()` default; a mutation or action caller passes its own clock. A
