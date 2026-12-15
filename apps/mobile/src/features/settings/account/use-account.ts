@@ -117,12 +117,11 @@ export function useAccount(): Account {
 			cancelEdit: close,
 			closeLogOut: () => setLogOutOpen(false),
 			edit: (kind) => {
-				const current =
-					kind === "name"
-						? name
-						: space === undefined
-							? undefined
-							: spaceShown(space, COMPANION_FALLBACK_NAME);
+				const shownSpace =
+					space === undefined
+						? undefined
+						: spaceShown(space, COMPANION_FALLBACK_NAME);
+				const current = kind === "name" ? name : shownSpace;
 				if (current !== undefined) {
 					setServerError(null);
 					setEditing({ draft: current, kind });
