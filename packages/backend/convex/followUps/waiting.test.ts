@@ -260,6 +260,21 @@ describe("followUps.waiting.getWaitingCard", () => {
 		expect(await waitingCard(user)).toBeNull();
 	});
 
+	it("ages its wait by the client's now, not the clock", async () => {
+		const user = await asNewUser();
+		const cardId = await seedCard(user, {
+			firstShownAt: Date.now(),
+			shownAt: Date.now(),
+			status: "shown",
+		});
+		const at = (now: number) =>
+			user.t.query(api.followUps.waiting.getWaitingCard, { now });
+
+		expect(await at(Date.now())).toMatchObject({ _id: cardId });
+		// The clock hasn't moved; the client's now is 3 days on.
+		expect(await at(Date.now() + WAITING_CARD_LIFETIME_MS)).toBeNull();
+	});
+
 	it("ages cards from before B1 by their last showing or creation", async () => {
 		const user = await asNewUser();
 		await seedCard(user, {

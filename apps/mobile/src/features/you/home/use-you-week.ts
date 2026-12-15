@@ -10,6 +10,7 @@ import {
 	type Usual,
 	weekStart,
 } from "@/features/you/home/week/week-model";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 
 export type IntensityWeek = {
@@ -30,13 +31,15 @@ export function useYouWeek(enabled: boolean, sessionCount: number) {
 	const openPaywall = usePaywall((s) => s.open);
 	const [offset, setOffset] = useState(0);
 	const asked = isPlus ? offset : 0;
+	// The week's days and the usual band's window turn over at UTC midnight.
+	const now = useQueryNow(HOUR_MS);
 	const week = useStableQuery(
 		api.profile.getWeekIntensity,
-		enabled ? { weekOffset: asked, withDetail: true } : "skip"
+		enabled ? { now, weekOffset: asked, withDetail: true } : "skip"
 	);
 	const usual = useQuery(
 		api.profile.intensity.getUsualBand,
-		enabled ? {} : "skip"
+		enabled ? { now } : "skip"
 	);
 
 	const state: IntensityWeek | undefined =

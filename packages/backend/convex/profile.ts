@@ -4,6 +4,7 @@ import { reflectionRank } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
 import { seededDisplayName, validateDisplayName } from "./lib/displayName";
 import { hasPremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { WEEKS_BACK_MAX } from "./lib/shared";
 import { insightFeatureValidator } from "./lib/validators";
 import {
@@ -274,6 +275,9 @@ function formatWeekLabel(weekStart: Date, weekEnd: Date): string {
  */
 export const getWeekIntensity = query({
 	args: {
+		// The client's clock, moved at least at (UTC) midnight, when the week's
+		// days turn over. Builds before it omit it.
+		now: queryNowArg,
 		weekOffset: v.optional(v.number()),
 		withDetail: v.optional(v.boolean()),
 	},
@@ -291,8 +295,7 @@ export const getWeekIntensity = query({
 			? Math.max(-MAX_WEEKS_BACK, Math.min(0, requestedOffset))
 			: 0;
 
-		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
-		const now = Date.now();
+		const now = clientNow(args.now);
 		// Shift so Mon=0, Sun=6
 		const dayOfWeek = (new Date(now).getDay() + 6) % 7;
 		const currentWeekStart = new Date(now - dayOfWeek * 86_400_000);

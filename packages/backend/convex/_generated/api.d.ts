@@ -306,6 +306,7 @@ import type * as lib_poolability from "../lib/poolability.js";
 import type * as lib_premium from "../lib/premium.js";
 import type * as lib_pushDevices from "../lib/pushDevices.js";
 import type * as lib_pushNotifications from "../lib/pushNotifications.js";
+import type * as lib_queryClock from "../lib/queryClock.js";
 import type * as lib_rateLimits from "../lib/rateLimits.js";
 import type * as lib_reflectionAuthor from "../lib/reflectionAuthor.js";
 import type * as lib_reflectionMatching from "../lib/reflectionMatching.js";
@@ -815,6 +816,7 @@ declare const fullApi: ApiFromModules<{
   "lib/premium": typeof lib_premium;
   "lib/pushDevices": typeof lib_pushDevices;
   "lib/pushNotifications": typeof lib_pushNotifications;
+  "lib/queryClock": typeof lib_queryClock;
   "lib/rateLimits": typeof lib_rateLimits;
   "lib/reflectionAuthor": typeof lib_reflectionAuthor;
   "lib/reflectionMatching": typeof lib_reflectionMatching;

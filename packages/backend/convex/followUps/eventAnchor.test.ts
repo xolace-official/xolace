@@ -412,7 +412,7 @@ describe("before and after (#1107)", () => {
 		expect(
 			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
 		).toMatchObject({ answers: AFTER_ANSWERS, question: AFTER });
-		// A client passes its local day, so its subscription re-reads at midnight.
+		// A build from before `now` passed its local day, unused.
 		const day = "2026-12-18";
 		expect(
 			await user.t.query(api.followUps.waiting.getWaitingCard, { day })
@@ -423,6 +423,41 @@ describe("before and after (#1107)", () => {
 				day,
 			})
 		).toMatchObject({ question: AFTER });
+	});
+
+	it("turns over at the client's now crossing their midnight, not at the clock", async () => {
+		// A query can't read the clock: Convex reruns it only when its rows
+		// change, so the version must come from the `now` the client moves.
+		const card = await toldAndRewritten(INTERVIEW);
+		await backAt(THURSDAY_EVENING);
+		const asked = async (now: number) => ({
+			anchor: (
+				await user.t.query(api.followUps.waiting.getAnchor, {
+					cardId: card._id,
+					now,
+				})
+			)?.question,
+			waiting: (
+				await user.t.query(api.followUps.waiting.getWaitingCard, { now })
+			)?.anchor?.question,
+		});
+
+		// The clock stays on Thursday evening; only the client's now moves.
+		expect(await asked(THURSDAY_EVENING)).toEqual({
+			anchor: BEFORE,
+			waiting: BEFORE,
+		});
+		expect(await asked(FRIDAY_LONDON)).toEqual({
+			anchor: AFTER,
+			waiting: AFTER,
+		});
+
+		// And past midnight on the clock, a client still on Thursday reads Thursday's.
+		vi.setSystemTime(FRIDAY_LONDON);
+		expect(await asked(THURSDAY_EVENING)).toEqual({
+			anchor: BEFORE,
+			waiting: BEFORE,
+		});
 	});
 
 	it("switches at the end of the day in their own time zone", async () => {

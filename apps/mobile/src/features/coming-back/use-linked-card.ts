@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
-import { useLocalDay } from "@/lib/convex/use-full-context";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { type WaitingCard, withLiveAnchor } from "./coming-back-model";
 
 /**
@@ -41,11 +41,12 @@ export function useLinkedCard(
 		};
 	}, [cardId, markReturn]);
 
-	// An event's version turns over at their midnight: a new day re-reads it.
-	const day = useLocalDay();
+	// A query can't read the clock: the card's wait moves by the hour, and an
+	// event's version turns over at their midnight (useQueryNow does both).
+	const now = useQueryNow(HOUR_MS);
 	const waiting = useQuery(
 		api.followUps.waiting.getWaitingCard,
-		cardId && returned ? { day } : "skip"
+		cardId && returned ? { now } : "skip"
 	);
 	const found = cardId ? (waiting ?? null) : null;
 	// Kept once found: answering resolves the card, which stops it waiting (or
