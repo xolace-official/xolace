@@ -38,8 +38,12 @@ against prod or staging.
   only in files that need Node APIs, and never import those from client code.
 - Keep each mutation's transaction small; batch large work with the scheduler.
 - Queries don't read the clock (`Date.now()`, `new Date()`): the
-  `no-date-now-in-query` Biome plugin fails them. Take the day or instant as an
-  argument. The existing reads carry a `biome-ignore` naming the fix.
+  `no-date-now-in-query` Biome plugin fails them. A public query takes
+  `now: queryNowArg` (`convex/lib/queryClock.ts`) and reads `clientNow(args.now)`;
+  mobile passes `useQueryNow(step)` (or `queryNow(step)` for a one-shot
+  `convex.query`), rounded so its args change only when the answer should and
+  never before local midnight. An internal query takes `now` from the action that
+  calls it. A day the thing happened on comes from its own time, not `now`.
 
 ## Data access
 
