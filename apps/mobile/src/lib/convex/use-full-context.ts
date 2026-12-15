@@ -10,7 +10,7 @@ function localDay(): string {
 }
 
 /** The device's local day ("YYYY-MM-DD"), turning over at its midnight. */
-export function useLocalDay(): string {
+function useLocalDay(): string {
 	const [day, setDay] = useState(localDay);
 	useEffect(() => {
 		const next = new Date();

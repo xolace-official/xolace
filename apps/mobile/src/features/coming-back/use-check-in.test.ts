@@ -57,7 +57,10 @@ vi.mock("@/lib/haptics", () => ({
 }));
 vi.mock("@/lib/convex/use-full-context", () => ({
 	useFullContext: () => null,
-	useLocalDay: () => "2026-12-14",
+}));
+vi.mock("@/lib/convex/use-query-now", () => ({
+	HOUR_MS: 3_600_000,
+	useQueryNow: () => Date.UTC(2026, 11, 14, 12),
 }));
 vi.mock("@/lib/motion/use-effective-reduced-motion", () => ({
 	useEffectiveReducedMotion: () => false,

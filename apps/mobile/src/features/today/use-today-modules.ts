@@ -91,7 +91,6 @@ export function useModules() {
 	};
 }
 
-const HOUR_MS = 3_600_000;
 const HOURS_IN_DAY = 24;
 const utcClock = () => {
 	const hour = Math.floor(Date.now() / HOUR_MS);

@@ -45,15 +45,18 @@ export function useEntryAudio(
 	const isPlus = entitlement?.isPlus ?? false;
 	const p = usePlayback(
 		`${entryId}:${hasAudio}:${entitlement === undefined ? "pending" : isPlus}`,
-		() =>
-			hasAudio
-				? entitlement === undefined
-					? new Promise<never>(() => undefined)
-					: convex.query(api.library.audio.getEntryAudio, {
-							entryId,
-							now: queryNow(MINUTE_MS),
-						})
-				: Promise.resolve(null),
+		() => {
+			if (!hasAudio) {
+				return Promise.resolve(null);
+			}
+			if (entitlement === undefined) {
+				return new Promise<never>(() => undefined);
+			}
+			return convex.query(api.library.audio.getEntryAudio, {
+				entryId,
+				now: queryNow(MINUTE_MS),
+			});
+		},
 		(t) => ({ artist: "Lantern", artworkUrl: t.coverUrl, title: t.title })
 	);
 	const [started, setStarted] = useState(false);
