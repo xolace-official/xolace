@@ -299,7 +299,7 @@ describe("turning personal memory back on", () => {
 		});
 
 		const memory = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "talk")
+			openMemory(ctx, user.profileId, "talk", Date.now())
 		);
 		expect(memory.access.personalMemory).toBe(true);
 		expect(memory.profile).toBeNull();
@@ -470,7 +470,12 @@ describe("turning personal memory back on", () => {
 		});
 
 		const words = await user.root.run(async (ctx) => {
-			const { access } = await openMemory(ctx, user.profileId, "talk");
+			const { access } = await openMemory(
+				ctx,
+				user.profileId,
+				"talk",
+				Date.now()
+			);
 			return (await readUnderstandings(ctx, access, 5)).map((u) => [
 				u.sessionId,
 				u.userLanguageTags,
@@ -497,7 +502,7 @@ describe("turning personal memory back on", () => {
 		);
 
 		const { access } = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "talk")
+			openMemory(ctx, user.profileId, "talk", Date.now())
 		);
 		const found = await user.root.action((ctx) =>
 			recall(ctx, access, { query: "Tobi" })

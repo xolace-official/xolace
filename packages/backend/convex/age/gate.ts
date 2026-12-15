@@ -17,9 +17,10 @@ type WhenUnknown = "ask" | "allow";
 export async function requireAdult(
 	ctx: QueryCtx,
 	subject: AgeSubject,
-	whenUnknown: WhenUnknown
+	whenUnknown: WhenUnknown,
+	now: number
 ): Promise<void> {
-	const status = await effectiveAgeStatus(ctx, subject);
+	const status = await effectiveAgeStatus(ctx, subject, now);
 	if (status === "13_17" || status === "under_13") {
 		throw new ConvexError({ code: "age_restricted", status });
 	}

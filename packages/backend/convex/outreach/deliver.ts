@@ -194,10 +194,8 @@ async function heldSince(
 	// item left memory's reach meanwhile (#1084): forgotten, changed,
 	// expired, or memory turned off.
 	if (outreach.moment?.kind === "memory_item") {
-		if (
-			outreach.moment.until !== undefined &&
-			Date.now() > outreach.moment.until
-		) {
+		const now = Date.now();
+		if (outreach.moment.until !== undefined && now > outreach.moment.until) {
 			return { kind: "held", reason: "moment_passed" };
 		}
 		const access = await memoryAccess(
@@ -205,7 +203,7 @@ async function heldSince(
 			outreach.emotionalProfileId,
 			"eventCheckIn"
 		);
-		if (!(await reachableItem(ctx, access, outreach.moment.itemId))) {
+		if (!(await reachableItem(ctx, access, outreach.moment.itemId, now))) {
 			return { kind: "held", reason: "memory_gone" };
 		}
 		if (

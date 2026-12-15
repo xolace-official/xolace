@@ -168,7 +168,9 @@ const remembered = () =>
 	user.root.run(async (ctx) =>
 		rememberedItems(
 			ctx,
-			(await openMemory(ctx, user.profileId, "memoryProfileWriter")).access
+			(await openMemory(ctx, user.profileId, "memoryProfileWriter", Date.now()))
+				.access,
+			Date.now()
 		)
 	);
 

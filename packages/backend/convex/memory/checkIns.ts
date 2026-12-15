@@ -390,7 +390,7 @@ export const sweep = internalMutation({
 				row.emotionalProfileId,
 				"eventCheckIn"
 			);
-			const item = await reachableItem(ctx, access, row.itemId);
+			const item = await reachableItem(ctx, access, row.itemId, now);
 			if (
 				item &&
 				CHECK_IN_TYPES.has(item.type) &&
@@ -554,7 +554,7 @@ async function sweepDayAfter(
 		row.emotionalProfileId,
 		"eventCheckIn"
 	);
-	const item = await reachableItem(ctx, access, row.itemId);
+	const item = await reachableItem(ctx, access, row.itemId, now);
 	if (
 		!(item?.event && asksHowItWent({ event: item.event, type: item.type })) ||
 		now - row.dueAt > CHECK_IN_STALE_MS
@@ -566,7 +566,7 @@ async function sweepDayAfter(
 	if (
 		(await cameBackSince(ctx, row.emotionalProfileId, dayBegan)) ||
 		(await dayOfDue(ctx, row.emotionalProfileId, now)) ||
-		(await followUpNudgesAbout(ctx, item, row.date))
+		(await followUpNudgesAbout(ctx, item, row.date, now))
 	) {
 		return;
 	}
@@ -611,7 +611,7 @@ async function sweepMoment(
 		row.emotionalProfileId,
 		"eventCheckIn"
 	);
-	const item = await reachableItem(ctx, access, row.itemId);
+	const item = await reachableItem(ctx, access, row.itemId, now);
 	const today = calendarDay(now, await timezoneOf(ctx, row.emotionalProfileId));
 	if (
 		item?.moment &&

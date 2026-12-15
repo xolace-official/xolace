@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "../../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../../_generated/server";
+import { clientNow, queryNowArg } from "../../lib/queryClock";
 import {
 	isCrisisSession,
 	openMemory,
@@ -27,12 +28,16 @@ const STATS_LIMIT = 40;
  * Through the memory gate: a crisis session counts, without its words.
  */
 export const getEmotionTimeline = internalQuery({
-	args: { emotionalProfileId: v.id("emotional_profiles") },
+	args: {
+		emotionalProfileId: v.id("emotional_profiles"),
+		now: queryNowArg,
+	},
 	handler: async (ctx, args) => {
 		const { access } = await openMemory(
 			ctx,
 			args.emotionalProfileId,
-			"memoryProfileWriter"
+			"memoryProfileWriter",
+			clientNow(args.now)
 		);
 		const rows = await readUnderstandings(ctx, access, TIMELINE_LIMIT);
 		return rows.map((m) => ({
@@ -53,12 +58,16 @@ export const getEmotionTimeline = internalQuery({
  * Read-only; the check-in never writes understanding directly.
  */
 export const getRecentSessions = internalQuery({
-	args: { emotionalProfileId: v.id("emotional_profiles") },
+	args: {
+		emotionalProfileId: v.id("emotional_profiles"),
+		now: queryNowArg,
+	},
 	handler: async (ctx, args) => {
 		const { access } = await openMemory(
 			ctx,
 			args.emotionalProfileId,
-			"memoryProfileWriter"
+			"memoryProfileWriter",
+			clientNow(args.now)
 		);
 		const rows = await ctx.db
 			.query("sessions")
@@ -162,12 +171,16 @@ export const getConfirmationStats = internalQuery({
 
 /** The current memory profile, rendered whole (never vector-searched), through the gate. */
 export const readSemanticProfile = internalQuery({
-	args: { emotionalProfileId: v.id("emotional_profiles") },
+	args: {
+		emotionalProfileId: v.id("emotional_profiles"),
+		now: queryNowArg,
+	},
 	handler: async (ctx, args) => {
 		const memory = await openMemory(
 			ctx,
 			args.emotionalProfileId,
-			"memoryProfileWriter"
+			"memoryProfileWriter",
+			clientNow(args.now)
 		);
 		// What they set right since (#1082): the new version drops any older claim.
 		return {

@@ -22,6 +22,7 @@ import {
 	type NameKind,
 } from "@/features/settings/account/copy";
 import { saveFailed } from "@/features/settings/use-save-failed";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { getGrantedPushToken } from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 import { useSingleFlight } from "@/lib/use-single-flight";
@@ -57,7 +58,9 @@ function useSignOut() {
 export function useAccount(): Account {
 	const { user } = useUser();
 	const preferences = useQuery(api.preferences.get);
-	const summary = useQuery(api.profile.getSummary);
+	const summary = useQuery(api.profile.getSummary, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const updatePreferences = usePreferenceMutation();
 	const updateDisplayName = useMutation(api.profile.updateDisplayName);
 	const { status: plusStatus } = usePlusEntitlement();

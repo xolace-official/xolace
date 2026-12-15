@@ -23,6 +23,7 @@ import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { queueRewrite } from "../followUps/rewrite";
 import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	ITEM_STATUS,
 	NO_GRANULAR_LABEL,
@@ -495,10 +496,12 @@ export const extractionContextFields = {
  */
 export const extractionInput = internalQuery({
 	args: {
+		// The action's clock, for which events are over (lib/queryClock.ts).
+		now: queryNowArg,
 		profileId: v.id("emotional_profiles"),
 		sessionIds: v.array(v.id("sessions")),
 	},
-	handler: async (ctx, { profileId, sessionIds }) => {
+	handler: async (ctx, { now, profileId, sessionIds }) => {
 		const setting = await memorySetting(ctx, profileId);
 		if (!setting.personalMemory) {
 			return null;
@@ -543,7 +546,7 @@ export const extractionInput = internalQuery({
 			});
 		}
 		return {
-			...(await extractionContext(ctx, profileId)),
+			...(await extractionContext(ctx, profileId, clientNow(now))),
 			generation: setting.generation,
 			sessions,
 		};
@@ -565,7 +568,8 @@ export const extractionInput = internalQuery({
  */
 export async function extractionContext(
 	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	now: number
 ): Promise<{
 	doNotRecord: string[];
 	doNotRecordHint: string[];
@@ -595,7 +599,7 @@ export async function extractionContext(
 			.filter(
 				(k) =>
 					k.forgetId === undefined &&
-					!(k.expiresAt !== undefined && k.expiresAt <= Date.now())
+					!(k.expiresAt !== undefined && k.expiresAt <= now)
 			)
 			.map((k) => ({
 				...(k.event ? { event: k.event } : {}),
@@ -677,6 +681,7 @@ export async function extractSessions(
 	// Read before the words: a wipe after this leaves the reply nothing.
 	const readAt = Date.now();
 	const input = await ctx.runQuery(internal.memory.items.extractionInput, {
+		now: readAt,
 		profileId,
 		sessionIds,
 	});
@@ -1633,12 +1638,14 @@ const CORRECTABLE_ITEMS = 40;
  */
 export const correctionInput = internalQuery({
 	args: {
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
 		profileId: v.id("emotional_profiles"),
 		reader: memoryReaderValidator,
 	},
-	handler: async (ctx, { profileId, reader }) => {
+	handler: async (ctx, { now, profileId, reader }) => {
 		const access = await memoryAccess(ctx, profileId, reader);
-		const items = (await rememberedItems(ctx, access))
+		const items = (await rememberedItems(ctx, access, clientNow(now)))
 			.filter((i) => isCorrectable(i))
 			.slice(0, CORRECTABLE_ITEMS);
 		if (items.length === 0) {

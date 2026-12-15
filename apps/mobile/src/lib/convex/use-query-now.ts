@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 
 export const MINUTE_MS = 60_000;
 export const HOUR_MS = 3_600_000;
+export const DAY_MS = 86_400_000;
 
 function localMidnight(at: number): number {
 	const day = new Date(at);
@@ -19,6 +20,16 @@ function localMidnight(at: number): number {
  */
 export function queryNow(stepMs: number, at = Date.now()): number {
 	return Math.max(Math.floor(at / stepMs) * stepMs, localMidnight(at));
+}
+
+/**
+ * `useQueryNow(DAY_MS)` held to the start of its UTC day: for a paginated
+ * query that buckets by the UTC day, whose `now` must not change between
+ * pages, so it moves only when the server's day does.
+ */
+export function useQueryUtcDay(): number {
+	const now = useQueryNow(DAY_MS);
+	return Math.floor(now / DAY_MS) * DAY_MS;
 }
 
 /** When `queryNow(stepMs)` next changes after `at`. */

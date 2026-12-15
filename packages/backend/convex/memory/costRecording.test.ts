@@ -139,7 +139,7 @@ const recalled = async (
 	reader: MemoryReader
 ) => {
 	const { access } = await user.root.run((ctx) =>
-		openMemory(ctx, user.profileId, reader)
+		openMemory(ctx, user.profileId, reader, Date.now())
 	);
 	await user.root.action((ctx) => recall(ctx, access, { query }));
 };
@@ -195,7 +195,7 @@ describe("memory calls reach the ledger", () => {
 	it("a check-in's tool fit, even when the search after its embed fails", async () => {
 		const user = await asNewUser();
 		const { access } = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "followUp")
+			openMemory(ctx, user.profileId, "followUp", Date.now())
 		);
 		provider.failSearch = true;
 		const errors = vi.spyOn(console, "error").mockImplementation(() => {});

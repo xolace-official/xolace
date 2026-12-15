@@ -167,8 +167,9 @@ const texts = () =>
 			await rememberedItems(
 				ctx,
 				(
-					await openMemory(ctx, user.profileId, "talk")
-				).access
+					await openMemory(ctx, user.profileId, "talk", Date.now())
+				).access,
+				Date.now()
 			)
 		)
 			.map((i) => i.text)

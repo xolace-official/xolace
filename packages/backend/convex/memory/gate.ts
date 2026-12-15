@@ -258,19 +258,20 @@ export const recitable = (
 export async function openMemory(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	reader: MemoryReader
+	reader: MemoryReader,
+	now: number
 ): Promise<TurnMemory> {
 	const access = await memoryAccess(ctx, profileId, reader);
 	if (!access.personalMemory) {
 		return { access, profile: null, profileVersion: null };
 	}
-	const corrected = await correctedFacts(ctx, access);
+	const corrected = await correctedFacts(ctx, access, now);
 	// What is coming up for them, for the readers that may ask about it.
 	// And a time that tends to weigh on them, when it is now (#1087).
 	const coming = EVENT_READERS.has(reader)
 		? [
-				comingUp(await upcomingEvents(ctx, access, Date.now())),
-				aroundNow(await momentsNow(ctx, access, Date.now())),
+				comingUp(await upcomingEvents(ctx, access, now)),
+				aroundNow(await momentsNow(ctx, access, now)),
 			]
 				.filter(Boolean)
 				.join("\n\n") || null
@@ -291,7 +292,7 @@ export async function openMemory(
 	// The memory profile built from memory items (#1083), once they have one
 	// and it holds what their semantic profile does (`readsMemoryProfile`).
 	const built = (await readsMemoryProfile(ctx, profileId, access.since))
-		? await builtProfile(ctx, access, budget)
+		? await builtProfile(ctx, access, budget, now)
 		: null;
 	if (built) {
 		return {
@@ -427,13 +428,13 @@ const toldBackground = (item: Doc<"memory_items">) =>
 async function builtProfile(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	budget: number
+	budget: number,
+	now: number
 ): Promise<{ text: string | null; version: number } | null> {
 	const row = await memoryProfileRow(ctx, access.profileId);
 	if (!row) {
 		return null;
 	}
-	const now = Date.now();
 	const evidence = new Map<Id<"memory_items">, Doc<"memory_items"> | null>();
 	const cited = async (id: Id<"memory_items">) => {
 		if (!evidence.has(id)) {
@@ -612,9 +613,10 @@ const setsRight = (
  */
 async function correctedFacts(
 	ctx: QueryCtx,
-	access: MemoryAccess
+	access: MemoryAccess,
+	now: number
 ): Promise<string[]> {
-	return (await rememberedItems(ctx, access))
+	return (await rememberedItems(ctx, access, now))
 		.filter(setsRight)
 		.slice(0, CORRECTED_FACTS)
 		.map((i) => i.text);
@@ -1193,11 +1195,12 @@ function aroundNow(moments: MomentNow[]): string | null {
 /** Read for a turn, for actions: `openMemory` behind one query. */
 export const readForTurn = internalQuery({
 	args: {
+		now: queryNowArg,
 		profileId: v.id("emotional_profiles"),
 		reader: memoryReaderValidator,
 	},
 	handler: async (ctx, args) =>
-		await openMemory(ctx, args.profileId, args.reader),
+		await openMemory(ctx, args.profileId, args.reader, clientNow(args.now)),
 	returns: turnMemoryValidator,
 });
 
@@ -1508,10 +1511,11 @@ const asRemembered = (item: Doc<"memory_items">): RememberedItem => ({
 export async function reachableItem(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	id: Id<"memory_items">
+	id: Id<"memory_items">,
+	now: number
 ): Promise<Doc<"memory_items"> | null> {
 	const item = await ctx.db.get("memory_items", id);
-	return item && heldItem(ctx, access, item, Date.now());
+	return item && heldItem(ctx, access, item, now);
 }
 
 /**
@@ -1521,12 +1525,12 @@ export async function reachableItem(
 export async function rememberedItems(
 	ctx: QueryCtx,
 	access: MemoryAccess,
+	now: number,
 	read = REMEMBERED_ITEMS
 ): Promise<RememberedItem[]> {
 	if (!access.personalMemory) {
 		return [];
 	}
-	const now = Date.now();
 	const latest = await ctx.db
 		.query("memory_items")
 		.withIndex("by_emotionalProfileId_and_latest", (q) =>
@@ -1553,12 +1557,12 @@ export async function rememberedItems(
 export async function rememberedItemsPage(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	paginationOpts: PaginationOptions
+	paginationOpts: PaginationOptions,
+	now: number
 ): Promise<PaginationResult<RememberedItem>> {
 	if (!access.personalMemory) {
 		return { continueCursor: "", isDone: true, page: [] };
 	}
-	const now = Date.now();
 	const read = await ctx.db
 		.query("memory_items")
 		.withIndex("by_emotionalProfileId_and_latest", (q) =>
@@ -1697,6 +1701,7 @@ export async function recall(
 			(candidates.length
 				? await ctx.runQuery(internal.memory.gate.screenCandidates, {
 						keys: candidates.map((m) => m.key),
+						now: Date.now(),
 						profileId: access.profileId,
 						replies: policy.replies,
 						texts: candidates
@@ -1823,6 +1828,7 @@ async function anchorFrom(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	session: Doc<"sessions">,
+	now: number,
 	rule: {
 		alsoIn: () => Promise<Doc<"memory_items">[]>;
 		may: (item: Doc<"memory_items">) => boolean;
@@ -1840,7 +1846,6 @@ async function anchorFrom(
 		.query("memory_items")
 		.withIndex("by_sessionId", (q) => q.eq("sessionId", session._id))
 		.take(ANCHOR_CANDIDATES);
-	const now = Date.now();
 	const found: Doc<"memory_items">[] = [];
 	for (const item of new Map(
 		[...keptFrom, ...(await rule.alsoIn())].map((i) => [i._id, i])
@@ -1867,9 +1872,10 @@ async function anchorFrom(
 export function toolToldIn(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	session: Doc<"sessions">
+	session: Doc<"sessions">,
+	now: number
 ): Promise<Doc<"memory_items"> | null> {
-	return anchorFrom(ctx, access, session, {
+	return anchorFrom(ctx, access, session, now, {
 		alsoIn: () =>
 			ctx.db
 				.query("memory_items")
@@ -1908,9 +1914,10 @@ const mayAnchorOnTold = (item: Doc<"memory_items">) =>
 export function toldItemIn(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	session: Doc<"sessions">
+	session: Doc<"sessions">,
+	now: number
 ): Promise<Doc<"memory_items"> | null> {
-	return anchorFrom(ctx, access, session, {
+	return anchorFrom(ctx, access, session, now, {
 		alsoIn: () => sightedIn(ctx, session),
 		may: mayAnchorOnTold,
 		seen: (item) => item.lastSeenAt,
@@ -1971,10 +1978,11 @@ export async function eventToldIn(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	session: Doc<"sessions">,
+	now: number,
 	card: AnchoringCard
 ): Promise<Doc<"memory_items"> | null> {
 	const timezone = await timezoneOf(ctx, access.profileId);
-	return anchorFrom(ctx, access, session, {
+	return anchorFrom(ctx, access, session, now, {
 		alsoIn: () => sightedIn(ctx, session),
 		may: (item) => mayAnchorOnEvent(item, card, timezone),
 		seen: (item) => item.lastSeenAt,
@@ -2001,7 +2009,8 @@ const CHAIN_VERSIONS = 50;
 async function anchoredItem(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	itemId: Id<"memory_items">
+	itemId: Id<"memory_items">,
+	now: number
 ): Promise<Doc<"memory_items"> | null> {
 	const item = await ctx.db.get("memory_items", itemId);
 	if (!item) {
@@ -2018,7 +2027,7 @@ async function anchoredItem(
 					.take(CHAIN_VERSIONS)
 			).find((i) => i.latest);
 	return newest?.type === item.type
-		? await heldItem(ctx, access, newest, Date.now())
+		? await heldItem(ctx, access, newest, now)
 		: null;
 }
 
@@ -2026,9 +2035,10 @@ async function anchoredItem(
 export async function anchoredTool(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	itemId: Id<"memory_items">
+	itemId: Id<"memory_items">,
+	now: number
 ): Promise<Doc<"memory_items"> | null> {
-	const tool = await anchoredItem(ctx, access, itemId);
+	const tool = await anchoredItem(ctx, access, itemId, now);
 	return tool?.type === "tool" ? tool : null;
 }
 
@@ -2039,9 +2049,10 @@ export async function anchoredTool(
 export async function anchoredToldItem(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	itemId: Id<"memory_items">
+	itemId: Id<"memory_items">,
+	now: number
 ): Promise<Doc<"memory_items"> | null> {
-	const item = await anchoredItem(ctx, access, itemId);
+	const item = await anchoredItem(ctx, access, itemId, now);
 	return item && mayAnchorOnTold(item) ? item : null;
 }
 
@@ -2052,9 +2063,10 @@ export async function anchoredToldItem(
 export async function anchoredEvent(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	itemId: Id<"memory_items">
+	itemId: Id<"memory_items">,
+	now: number
 ): Promise<Doc<"memory_items"> | null> {
-	const item = await anchoredItem(ctx, access, itemId);
+	const item = await anchoredItem(ctx, access, itemId, now);
 	return item?.type === "upcoming_event" && isTold(item) ? item : null;
 }
 
@@ -2155,7 +2167,8 @@ export async function fittingTools(
 export async function toolsToOffer(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	ranked: Id<"memory_items">[]
+	ranked: Id<"memory_items">[],
+	now: number
 ): Promise<Doc<"memory_items">[]> {
 	if (!access.personalMemory) {
 		return [];
@@ -2167,9 +2180,8 @@ export async function toolsToOffer(
 		}
 	};
 	for (const id of ranked) {
-		add(await anchoredTool(ctx, access, id));
+		add(await anchoredTool(ctx, access, id, now));
 	}
-	const now = Date.now();
 	const rest: Doc<"memory_items">[] = [];
 	for (const tool of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
 		const held = await heldItem(ctx, access, tool, now);
@@ -2343,7 +2355,8 @@ async function screenEpisodes(
 		/** Episode texts the lanes returned, to hand back as a reader may see them. */
 		texts?: { key: string; text: string }[];
 		withWords?: string[];
-	}
+	},
+	now: number
 ): Promise<(EpisodeTraits & { corrected?: string[]; text?: string })[]> {
 	const setting = await memorySetting(ctx, args.profileId);
 	if (!setting.personalMemory) {
@@ -2393,7 +2406,7 @@ async function screenEpisodes(
 			.query("emotional_metadata")
 			.withIndex("by_session", (q) => q.eq("sessionId", session._id))
 			.unique();
-		const corrected = await correctedSince(ctx, access, session._id);
+		const corrected = await correctedSince(ctx, access, session._id, now);
 		const entries = await forgottenNow();
 		const without = (text: string | undefined) =>
 			text ? withoutForgotten(text, entries, session._id) : text;
@@ -2453,13 +2466,13 @@ const SESSION_ITEMS = 20;
 async function correctedSince(
 	ctx: QueryCtx,
 	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
-	sessionId: Id<"sessions">
+	sessionId: Id<"sessions">,
+	now: number
 ): Promise<string[]> {
 	const taught = await ctx.db
 		.query("memory_items")
 		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
 		.take(SESSION_ITEMS);
-	const now = Date.now();
 	const corrected = new Set<string>();
 	for (const item of taught.filter((i) => !i.latest)) {
 		const chainId = item.chainId ?? item._id;
@@ -2493,6 +2506,7 @@ const episodeWords = (parts: (string | undefined)[]) =>
 export const screenCandidates = internalQuery({
 	args: {
 		keys: v.array(v.string()),
+		now: queryNowArg,
 		profileId: v.id("emotional_profiles"),
 		replies: v.boolean(),
 		/**
@@ -2503,7 +2517,8 @@ export const screenCandidates = internalQuery({
 		/** Keys whose words to return too: episodes only an item found. */
 		withWords: v.optional(v.array(v.string())),
 	},
-	handler: async (ctx, args) => await screenEpisodes(ctx, args),
+	handler: async (ctx, { now, ...args }) =>
+		await screenEpisodes(ctx, args, clientNow(now)),
 	returns: v.array(episodeTraitsValidator),
 });
 
@@ -2522,7 +2537,7 @@ export const screenRecall = internalQuery({
 		replies: v.boolean(),
 	},
 	handler: async (ctx, args) =>
-		(await screenEpisodes(ctx, args)).map((m) => m.key),
+		(await screenEpisodes(ctx, args, clientNow(undefined))).map((m) => m.key),
 	returns: v.array(v.string()),
 });
 

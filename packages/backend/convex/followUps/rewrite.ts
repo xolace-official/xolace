@@ -38,6 +38,7 @@ import {
 	extractTextFromResponse,
 	FOLLOW_UP_CARD_MODEL,
 } from "../ai/providers/anthropic";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { recordAnthropicCall } from "../memory/costLedger";
 import { dayInWords } from "../memory/eventPolicy";
 import {
@@ -85,13 +86,15 @@ type AnchorRung = {
 		ctx: QueryCtx,
 		access: MemoryAccess,
 		session: Doc<"sessions">,
+		now: number,
 		card: AnchoringCard
 	) => Promise<Doc<"memory_items"> | null>;
-	/** The picked item while it may still be asked about, or null. */
+	/** The picked item while it may still be asked about at `now`, or null. */
 	held: (
 		ctx: QueryCtx,
 		access: MemoryAccess,
-		itemId: Id<"memory_items">
+		itemId: Id<"memory_items">,
+		now: number
 	) => Promise<Doc<"memory_items"> | null>;
 	/**
 	 * The day an event's follow-up asks about (#1107), or null while it may
@@ -239,21 +242,27 @@ const rewriteInputValidator = v.object({
 
 /** What the writer may read for a session's follow-up, or null: no rewrite. */
 export const rewriteInput = internalQuery({
-	args: { sessionId: v.id("sessions") },
-	handler: async (ctx, { sessionId }) => {
+	args: { now: queryNowArg, sessionId: v.id("sessions") },
+	handler: async (ctx, { sessionId, ...args }) => {
 		const card = await rewritableCard(ctx, sessionId);
 		const session = await ctx.db.get("sessions", sessionId);
 		if (!(card && session)) {
 			return null;
 		}
-		const memory = await openMemory(ctx, card.emotionalProfileId, "followUp");
+		const now = clientNow(args.now);
+		const memory = await openMemory(
+			ctx,
+			card.emotionalProfileId,
+			"followUp",
+			now
+		);
 		let picked: {
 			date: string | null;
 			item: Doc<"memory_items">;
 			kind: MemoryAnchorKind;
 		} | null = null;
 		for (const rung of ANCHOR_RUNGS) {
-			const item = await rung.pick(ctx, memory.access, session, card);
+			const item = await rung.pick(ctx, memory.access, session, now, card);
 			if (item) {
 				const date = rung.day ? await rung.day(ctx, item, card) : null;
 				picked = { date, item, kind: rung.kind };
@@ -290,6 +299,7 @@ export const rewrite = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, { sessionId }) => {
 		const input = await ctx.runQuery(internal.followUps.rewrite.rewriteInput, {
+			now: Date.now(),
 			sessionId,
 		});
 		const rung = input && rungOf(input.kind);
@@ -359,7 +369,7 @@ export const anchorOnItem = internalMutation({
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
 		// The very version the writer read: a correction while it wrote makes
 		// its question about words the user has since changed.
-		const item = await rung.held(ctx, access, itemId);
+		const item = await rung.held(ctx, access, itemId, Date.now());
 		if (!item || item._id !== itemId) {
 			return null;
 		}
@@ -389,7 +399,8 @@ export const anchorOnItem = internalMutation({
 });
 
 /**
- * What a follow-up asks and offers, as its user may see it now: its stored
+ * What a follow-up asks and offers, as its user may see it at `now` (the
+ * caller's: a query takes it from its client or action): its stored
  * anchor while the item it rests on is still theirs to ask about (in reach,
  * not forgotten, not corrected since, memory on), else its mirror, as `cardText` asks it. Every
  * reader that shows or resolves an anchor goes through this, so a forgotten
@@ -408,9 +419,10 @@ export async function heldAnchor(
 		| "emotionalProfileId"
 		| "tier"
 	>,
+	now: number,
 	version: AnchorVersion = "before"
 ): Promise<Anchor> {
-	return (await heldAnchorWithItem(ctx, card, version)).anchor;
+	return (await heldAnchorWithItem(ctx, card, now, version)).anchor;
 }
 
 /**
@@ -421,6 +433,7 @@ export async function heldAnchor(
 export async function heldAnchorWithItem(
 	ctx: QueryCtx,
 	card: Parameters<typeof heldAnchor>[1],
+	now: number,
 	version: AnchorVersion = "before"
 ): Promise<{ anchor: Anchor; item: Doc<"memory_items"> | null }> {
 	const kind = card.anchorKind;
@@ -429,7 +442,7 @@ export async function heldAnchorWithItem(
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
 		// The very version its question was written from, as `anchorOnItem`
 		// checks: a correction since makes the question about words they changed.
-		const held = rung && (await rung.held(ctx, access, card.anchorItemId));
+		const held = rung && (await rung.held(ctx, access, card.anchorItemId, now));
 		if (held?._id === card.anchorItemId) {
 			const anchor = anchorOf(card, version);
 			// A yearly event keeps its day: It got moved is for a one-off (#1111).
@@ -455,6 +468,6 @@ export async function heldCardText(
 	now: number
 ): Promise<string> {
 	const version = await anchorVersion(ctx, card, now);
-	const anchor = await heldAnchor(ctx, card, version);
+	const anchor = await heldAnchor(ctx, card, now, version);
 	return anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version);
 }

@@ -105,7 +105,7 @@ async function remembered(
 }
 
 const read = (user: SeededUser, reader: MemoryReader = "talk") =>
-	user.root.run((ctx) => openMemory(ctx, user.profileId, reader));
+	user.root.run((ctx) => openMemory(ctx, user.profileId, reader, Date.now()));
 
 const recalled = async (
 	user: SeededUser,

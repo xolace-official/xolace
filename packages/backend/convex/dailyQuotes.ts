@@ -19,6 +19,7 @@ import { quoteDay } from "./dailyQuotes/day";
 import { noteQuoteOpened } from "./dailyQuotes/opened";
 import { requireAuth } from "./lib/auth";
 import { hasPremium, requirePremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter } from "./lib/rateLimits";
 import { QUOTE_REPLY_MAX_CHARS } from "./lib/shared";
 import { keepsPersonalMemory } from "./memory/gate";
@@ -57,10 +58,11 @@ const quoteValidator = v.object({
  * Returns session-derived and/or curated quote for today.
  */
 export const getToday = query({
-	args: {},
-	handler: async (ctx) => {
+	// When today's quote is read: it turns over at midnight UTC.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		const today = quoteDay();
+		const today = quoteDay(clientNow(args.now));
 
 		const fiveDaysAgo =
 			new Date(today + "T00:00:00Z").getTime() - 5 * 24 * 60 * 60 * 1000;

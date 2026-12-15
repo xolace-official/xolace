@@ -100,7 +100,7 @@ async function taught(
 
 const recalled = async (query: string, reader: MemoryReader = "mirror") => {
 	const { access } = await user.root.run((ctx) =>
-		openMemory(ctx, user.profileId, reader)
+		openMemory(ctx, user.profileId, reader, Date.now())
 	);
 	return await user.root.action((ctx) => recall(ctx, access, { query }));
 };

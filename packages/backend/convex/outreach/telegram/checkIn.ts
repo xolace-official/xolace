@@ -220,6 +220,7 @@ export async function revealedAnchor(
 	const { anchor, item } = await heldAnchorWithItem(
 		ctx,
 		card,
+		now,
 		await anchorVersion(ctx, card, now)
 	);
 	if (

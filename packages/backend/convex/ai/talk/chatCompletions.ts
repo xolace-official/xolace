@@ -128,6 +128,7 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 	// fixed at talk start, the recall and the safety peak land between turns.
 	const memory = await ctx
 		.runQuery(internal.talk.remember.forTurn, {
+			now: Date.now(),
 			sessionId: talk.sessionId,
 			talkKey: talk.talkKey,
 		})

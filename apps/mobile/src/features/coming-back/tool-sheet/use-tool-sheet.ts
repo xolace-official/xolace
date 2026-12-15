@@ -6,6 +6,7 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { trackToolStarted } from "@/lib/check-in-analytics";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
 import { LANDING } from "@/lib/landing";
 import type { CheckInAnswer } from "../coming-back-model";
@@ -20,9 +21,10 @@ export function useToolSheetData(): ToolSheet {
 	const params = useLocalSearchParams<{ answer?: string; cardId?: string }>();
 	const cardId = params.cardId as Id<"follow_up_cards"> | undefined;
 	const answer = params.answer as CheckInAnswer["answer"] | undefined;
+	const now = useQueryNow(HOUR_MS);
 	const next = useQuery(
 		api.followUps.nextStep.get,
-		cardId && answer ? { answer, cardId } : "skip"
+		cardId && answer ? { answer, cardId, now } : "skip"
 	);
 	const startTool = useMutation(api.followUps.nextStep.startTool);
 	const posthog = usePostHog();

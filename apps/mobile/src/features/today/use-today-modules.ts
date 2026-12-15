@@ -6,7 +6,11 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useFullContext } from "@/lib/convex/use-full-context";
-import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import {
+	HOUR_MS,
+	useQueryNow,
+	useQueryUtcDay,
+} from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import {
 	useNowPlaying,
@@ -118,10 +122,12 @@ export function useLowerModules() {
 	const isPlaying = useNowPlayingIsPlaying();
 	const timeline = usePaginatedQuery(
 		api.sessions.listForTimeline,
-		{},
+		{ now: useQueryUtcDay() },
 		{ initialNumItems: MOMENT_COUNT }
 	);
-	const quote = useQuery(api.dailyQuotes.getToday);
+	const quote = useQuery(api.dailyQuotes.getToday, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const { status } = usePlusEntitlement();
 	return {
 		listenLocked: status === "free",

@@ -203,8 +203,11 @@ async function build() {
 
 /** The memory profile a reader carries into a turn. */
 const profileFor = async (reader: "mirror" | "talk" = "mirror") =>
-	(await user.root.run((ctx) => openMemory(ctx, user.profileId, reader)))
-		.profile;
+	(
+		await user.root.run((ctx) =>
+			openMemory(ctx, user.profileId, reader, Date.now())
+		)
+	).profile;
 
 describe("the memory profile", () => {
 	it("is built from memory items, and every reader gets it through the gate", async () => {
@@ -572,7 +575,7 @@ describe("while sessions from before memory items wait for a backfill", () => {
 		await firstBuild();
 
 		const memory = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "mirror")
+			openMemory(ctx, user.profileId, "mirror", Date.now())
 		);
 		expect(memory.profile).toContain("Recurring themes: Work pressure.");
 		expect(memory.profile).not.toContain("Ama, their sister.");

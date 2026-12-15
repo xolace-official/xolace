@@ -144,7 +144,7 @@ export async function dispatchTool(
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.getEmotionTimeline,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 
@@ -152,7 +152,7 @@ export async function dispatchTool(
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.getRecentSessions,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 
@@ -176,7 +176,7 @@ export async function dispatchTool(
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.readSemanticProfile,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 

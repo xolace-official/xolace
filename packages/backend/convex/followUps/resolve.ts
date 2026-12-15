@@ -122,7 +122,7 @@ export async function resolveCardCore(
 		// one shown the anchor before its item was forgotten) is dropped: then
 		// the response alone counts. An event's are taken in either version:
 		// one opened on its day may be answered after it.
-		const anchor = await heldAnchor(ctx, card);
+		const anchor = await heldAnchor(ctx, card, Date.now());
 		const taken =
 			anchor.kind === "mirror" ? anchor.answers : answersTaken(card);
 		const offered = taken.find((a) => a.answer === args.anchorAnswer);

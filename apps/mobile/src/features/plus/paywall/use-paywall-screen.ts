@@ -16,6 +16,7 @@ import {
 	usePaywall,
 } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { PAYWALL } from "./copy";
 import type { PaywallValue } from "./paywall-data";
 import { planDetail } from "./paywall-plan-detail";
@@ -56,9 +57,10 @@ export function usePaywallScreen({
 	const { isPlus } = usePlusEntitlement();
 	const requestKindling = useMutation(api.paths.requestKindling);
 	const { isAuthenticated } = useConvexAuth();
+	const now = useQueryNow(HOUR_MS);
 	const summary = useQuery(
 		api.profile.getSummary,
-		isAuthenticated ? {} : "skip"
+		isAuthenticated ? { now } : "skip"
 	);
 	const [selected, setSelected] = useState<PlanId>("annual");
 	const [busy, setBusy] = useState(false);

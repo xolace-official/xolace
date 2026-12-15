@@ -162,9 +162,9 @@ export const getContext = internalQuery({
 		}
 
 		// The memory profile and past matches, through the memory gate (#1075).
-		const memory = await openMemory(ctx, profile._id, "kindling");
-
 		const now = clientNow(args.now);
+		const memory = await openMemory(ctx, profile._id, "kindling", now);
+
 		const compounding: PromptCompounding[] = [];
 		const reofferSlugs: string[] = [];
 		for (const c of await touchedCompounding(ctx, profile._id, u, now)) {

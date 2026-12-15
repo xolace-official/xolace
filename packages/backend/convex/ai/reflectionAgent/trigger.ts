@@ -74,6 +74,7 @@ export const onSessionComplete = internalAction({
 					internal.ai.reflectionAgent.triggerQueries.getLightPassContext,
 					{
 						emotionalProfileId: args.emotionalProfileId,
+						now: Date.now(),
 						sessionId: args.sessionId,
 					}
 				);

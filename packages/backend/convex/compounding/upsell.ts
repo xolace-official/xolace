@@ -12,6 +12,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth, requireSessionOwnership } from "../lib/auth";
 import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { domainValidator } from "../lib/validators";
 import { understandingOf } from "../understanding";
 import type { loadReadings } from "./readings";
@@ -36,9 +37,10 @@ const WINDOW_CAP = 200;
 async function hardMomentSince(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	stretchStartedAt: number
+	stretchStartedAt: number,
+	now: number
 ) {
-	const since = Math.min(stretchStartedAt, Date.now() - WEEK_MS);
+	const since = Math.min(stretchStartedAt, now - WEEK_MS);
 	const sessions = await ctx.db
 		.query("sessions")
 		.withIndex("by_profile_time", (q) =>
@@ -65,14 +67,14 @@ async function hardMomentSince(
 }
 
 /**
- * The rules both entry points share, so they can't drift. Insights' freeView
- * passes the readings it already loaded and its client clock; upsell.get
- * passes neither (loads its own, Date.now()).
+ * The rules both entry points share, so they can't drift. Each passes its
+ * client's clock; Insights' freeView also passes the readings it already
+ * loaded, and upsell.get loads its own.
  */
 export async function upsellFor(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
-	opts: { now?: number; loaded?: Awaited<ReturnType<typeof loadReadings>> } = {}
+	opts: { now: number; loaded?: Awaited<ReturnType<typeof loadReadings>> }
 ) {
 	// An entitlement outage reads as Xolace+: never upsell someone who may have paid.
 	if (await hasPremium(ctx, profile).catch(() => true)) {
@@ -81,7 +83,10 @@ export async function upsellFor(
 	const top = (await compoundingFor(ctx, profile._id, opts)).find(
 		(c) => c.state === "compounding" && !c.upsellShown
 	);
-	if (!top || (await hardMomentSince(ctx, profile._id, top.startedAt))) {
+	if (
+		!top ||
+		(await hardMomentSince(ctx, profile._id, top.startedAt, opts.now))
+	) {
 		return null;
 	}
 	return { domain: top.domain, stretchStartedAt: top.startedAt };
@@ -89,12 +94,16 @@ export async function upsellFor(
 
 /** The stretch to name, or null. Session end passes its session; Insights passes none. */
 export const get = query({
-	args: { sessionId: v.optional(v.id("sessions")) },
-	handler: async (ctx, { sessionId }) => {
+	args: {
+		// When the stretch and its hard moments are read (lib/queryClock.ts).
+		now: queryNowArg,
+		sessionId: v.optional(v.id("sessions")),
+	},
+	handler: async (ctx, { now, sessionId }) => {
 		const { profile } = sessionId
 			? await requireSessionOwnership(ctx, sessionId)
 			: await requireAuth(ctx);
-		return await upsellFor(ctx, profile);
+		return await upsellFor(ctx, profile, { now: clientNow(now) });
 	},
 	returns: v.union(upsellValidator, v.null()),
 });

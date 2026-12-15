@@ -97,7 +97,7 @@ export const start = internalMutation({
 			now
 		);
 		const fromCheckIn = checkIn
-			? await checkInForTalk(ctx, profile._id, checkIn)
+			? await checkInForTalk(ctx, profile._id, checkIn, now)
 			: null;
 		// Kept with its card, so each turn can leave it out once it is no
 		// longer theirs to hear (`forTurn`).

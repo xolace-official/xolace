@@ -10,6 +10,7 @@ import {
 import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
 import { checkInForTalk } from "../followUps/nextStep";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
 import { matchedItemValidator } from "../memory/episodes";
@@ -73,7 +74,7 @@ export async function talkPreload(
 	now: number,
 	opts: { exclude?: Id<"sessions">; reader?: "talk" | "telegram" } = {}
 ): Promise<{ generation: number; talkMemory: string; recall: boolean }> {
-	const memory = await openMemory(ctx, profile._id, opts.reader ?? "talk");
+	const memory = await openMemory(ctx, profile._id, opts.reader ?? "talk", now);
 	const { generation } = memory.access;
 	if (!memory.access.personalMemory) {
 		return { generation, recall: false, talkMemory: MEMORY_OFF_TEXT };
@@ -116,13 +117,14 @@ export async function talkPreload(
  */
 async function heldCopy(
 	ctx: QueryCtx,
-	session: Doc<"sessions">
+	session: Doc<"sessions">,
+	now: number
 ): Promise<string> {
 	const copy = session.talkMemory ?? "";
 	const checkIn = session.talkCheckIn;
 	if (
 		!checkIn ||
-		(await checkInForTalk(ctx, session.emotionalProfileId, checkIn.cardId))
+		(await checkInForTalk(ctx, session.emotionalProfileId, checkIn.cardId, now))
 	) {
 		return copy;
 	}
@@ -149,7 +151,12 @@ export function recallQuery(
  * comes back without the talk's key.
  */
 export const forTurn = internalQuery({
-	args: { sessionId: v.string(), talkKey: v.string() },
+	args: {
+		// When the turn began: the endpoint's clock (lib/queryClock.ts).
+		now: queryNowArg,
+		sessionId: v.string(),
+		talkKey: v.string(),
+	},
 	handler: async (ctx, args) => {
 		const id = ctx.db.normalizeId("sessions", args.sessionId);
 		const session = id ? await ctx.db.get("sessions", id) : null;
@@ -162,7 +169,7 @@ export const forTurn = internalQuery({
 		const fresh = talkCopyFresh(session, setting);
 		let memory = MEMORY_OFF_TEXT;
 		if (fresh) {
-			memory = await heldCopy(ctx, session);
+			memory = await heldCopy(ctx, session, clientNow(args.now));
 		} else if (setting.personalMemory) {
 			memory = MEMORY_FRESH_TEXT;
 		}
@@ -204,8 +211,8 @@ export const forTurn = internalQuery({
 });
 
 export const recallTarget = internalQuery({
-	args: { sessionId: v.id("sessions") },
-	handler: async (ctx, { sessionId }) => {
+	args: { now: queryNowArg, sessionId: v.id("sessions") },
+	handler: async (ctx, { now, sessionId }) => {
 		const session = await ctx.db.get("sessions", sessionId);
 		if (!session?.talkRecall || session.state !== "initiated") {
 			return null;
@@ -213,7 +220,8 @@ export const recallTarget = internalQuery({
 		const { access } = await openMemory(
 			ctx,
 			session.emotionalProfileId,
-			"talk"
+			"talk",
+			clientNow(now)
 		);
 		// A stale copy is never served (forTurn), so its recall would go unheard.
 		if (!talkCopyFresh(session, access)) {
@@ -235,6 +243,7 @@ export const recall = internalAction({
 	args: { query: v.string(), sessionId: v.id("sessions") },
 	handler: async (ctx, { sessionId, query }) => {
 		const target = await ctx.runQuery(internal.talk.remember.recallTarget, {
+			now: Date.now(),
 			sessionId,
 		});
 		if (!target) {

@@ -103,7 +103,7 @@ export const SAVER_CAP = 1;
 export async function streakState(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
-	now: number = Date.now()
+	now: number
 ): Promise<StreakState> {
 	const timezone = await profileTimezone(ctx, profile);
 	const today = localDayKey(now, timezone);
@@ -197,7 +197,7 @@ export async function streakState(
 export async function settleStreak(
 	ctx: MutationCtx,
 	profile: Doc<"emotional_profiles">,
-	now: number = Date.now()
+	now: number
 ): Promise<StreakState> {
 	const state = await streakState(ctx, profile, now);
 	if (state.bridge.length === 0) {

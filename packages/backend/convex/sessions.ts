@@ -20,6 +20,7 @@ import {
 	followUpDecisionSource,
 } from "./lib/followUpCadence";
 import { hasPremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter, SESSION_INITIATE_LIMITS_PLUS } from "./lib/rateLimits";
 import { purgeSessions } from "./lib/sessionCascade";
 import {
@@ -856,13 +857,19 @@ export const getActive = query({
  */
 export const getById = query({
 	args: {
+		// When "today" is read for the same-day reach guard (lib/queryClock.ts).
+		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
 	handler: async (ctx, args) => {
 		const { session } = await requireSessionOwnership(ctx, args.sessionId);
 		return {
 			...session,
-			claimStrength: await deriveClaimStrength(ctx, session),
+			claimStrength: await deriveClaimStrength(
+				ctx,
+				session,
+				clientNow(args.now)
+			),
 		};
 	},
 	returns: v.object({
@@ -919,10 +926,11 @@ const FREE_TIMELINE_WINDOW_MS = FREE_TIMELINE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 // Bucketed to the start of the UTC day so the cutoff stays constant across a
 // single pagination session — usePaginatedQuery requires paginated queries to
 // be a deterministic function of their args (excluding paginationOpts); a raw
-// Date.now() here would drift between the first page and later loadMore calls
+// clock here would drift between the first page and later loadMore calls
 // and invalidate the cursor ("InvalidCursor: ... from a different query").
-function getFreeTimelineWindowStart(): number {
-	const cutoff = new Date(Date.now() - FREE_TIMELINE_WINDOW_MS);
+// `now` is the client's (lib/queryClock.ts): a query can't read the clock.
+function getFreeTimelineWindowStart(now: number): number {
+	const cutoff = new Date(now - FREE_TIMELINE_WINDOW_MS);
 	return Date.UTC(
 		cutoff.getUTCFullYear(),
 		cutoff.getUTCMonth(),
@@ -936,12 +944,17 @@ function getFreeTimelineWindowStart(): number {
  */
 export const listForTimeline = query({
 	args: {
+		// The client's clock, held to the start of its UTC day so every page of
+		// one listing reads the same window: a new `now` restarts the paging.
+		now: queryNowArg,
 		paginationOpts: paginationOptsValidator,
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const isPremium = await hasPremium(ctx, profile);
-		const windowStart = isPremium ? null : getFreeTimelineWindowStart();
+		const windowStart = isPremium
+			? null
+			: getFreeTimelineWindowStart(clientNow(args.now));
 
 		const result = await ctx.db
 			.query("sessions")
@@ -1024,8 +1037,9 @@ export const listForTimeline = query({
  * is retuned.
  */
 export const getTimelineWindowInfo = query({
-	args: {},
-	handler: async (ctx) => {
+	// The same `now` as `listForTimeline`'s, so both read one window.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const isPremium = await hasPremium(ctx, profile);
 		if (isPremium) {
@@ -1036,7 +1050,7 @@ export const getTimelineWindowInfo = query({
 			};
 		}
 
-		const windowStart = getFreeTimelineWindowStart();
+		const windowStart = getFreeTimelineWindowStart(clientNow(args.now));
 		const older = await ctx.db
 			.query("sessions")
 			.withIndex("by_profile_time", (q) =>

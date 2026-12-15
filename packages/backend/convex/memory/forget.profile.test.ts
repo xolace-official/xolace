@@ -141,8 +141,11 @@ async function twoLines() {
 }
 
 const profile = async () =>
-	(await user.root.run((ctx) => openMemory(ctx, user.profileId, "mirror")))
-		.profile;
+	(
+		await user.root.run((ctx) =>
+			openMemory(ctx, user.profileId, "mirror", Date.now())
+		)
+	).profile;
 
 const storedRow = () =>
 	user.root.run((ctx) =>
@@ -177,7 +180,9 @@ describe("forgetting an item the memory profile cites", () => {
 
 		for (const reader of ["mirror", "talk"] as const) {
 			const read = (
-				await user.root.run((ctx) => openMemory(ctx, user.profileId, reader))
+				await user.root.run((ctx) =>
+					openMemory(ctx, user.profileId, reader, Date.now())
+				)
 			).profile;
 			expect(read).not.toContain("Ama.");
 			expect(read).toContain("A work deadline.");
