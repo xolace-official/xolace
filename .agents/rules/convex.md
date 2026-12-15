@@ -37,12 +37,18 @@ against prod or staging.
 - Actions don't touch `ctx.db`; they call internal queries/mutations. Put `"use node"`
   only in files that need Node APIs, and never import those from client code.
 - Keep each mutation's transaction small; batch large work with the scheduler.
+- Queries don't read the clock (`Date.now()`, `new Date()`): the
+  `no-date-now-in-query` Biome plugin fails them. Take the day or instant as an
+  argument. The existing reads carry a `biome-ignore` naming the fix.
 
 ## Data access
 
 - Read with `.withIndex("by_x", (q) => q.eq(...))`. Don't `.filter()` a table scan;
   add an index to `schema.ts` instead. `.collect()` only on bounded results;
   paginate or `.take(n)` otherwise.
+- `.take(n)` before a JS filter cuts rows the filter would keep: filter in the index
+  range, or page until n rows survive (`CODING_STANDARDS.md`, "Bugs review keeps
+  catching").
 - Schema changes are additive. Existing documents must always validate. New fields
   start optional; backfill with a migration before tightening.
 
