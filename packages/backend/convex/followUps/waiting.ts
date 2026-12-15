@@ -70,6 +70,7 @@ export const getWaitingCard = query({
 	},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const card = await findWaitingCard(ctx, profile._id, now);
 		return card ? await toWaitingCard(ctx, card, now) : null;
@@ -100,6 +101,7 @@ export const getAnchor = query({
 		return await heldAnchor(
 			ctx,
 			card,
+			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 			await anchorVersion(ctx, card, Date.now())
 		);
 	},

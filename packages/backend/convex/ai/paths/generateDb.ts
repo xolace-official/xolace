@@ -161,6 +161,7 @@ export const getContext = internalQuery({
 		// The memory profile and past matches, through the memory gate (#1075).
 		const memory = await openMemory(ctx, profile._id, "kindling");
 
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const compounding: PromptCompounding[] = [];
 		const reofferSlugs: string[] = [];

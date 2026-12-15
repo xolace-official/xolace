@@ -579,6 +579,7 @@ export const getReadyCard = query({
 
 		if (
 			shown &&
+			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 			shouldReshowShownCard({ now: Date.now(), shownAt: shown.shownAt })
 		) {
 			return shown;

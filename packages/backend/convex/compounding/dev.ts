@@ -37,6 +37,7 @@ export const steadiness = internalQuery({
 		return {
 			timezone,
 			...computeSteadiness(readings, {
+				// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 				now: args.now ?? Date.now(),
 				timezone,
 				unlocked,

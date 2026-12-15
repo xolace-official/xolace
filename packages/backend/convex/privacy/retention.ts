@@ -60,6 +60,7 @@ export const countSessionsPastRetention = query({
 		if (args.retention === "indefinite") {
 			return { capped: false, count: 0 };
 		}
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const cutoff = nextRunCutoff(args.retention, Date.now());
 		const rows = await sessionsBefore(ctx.db, profile._id, cutoff).take(
 			MAX_COUNTED + 1

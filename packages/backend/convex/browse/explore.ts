@@ -356,6 +356,7 @@ export const getForHour = query({
 		).slice(0, FOR_HOUR_SIZE);
 		const picked = new Set(tagged.map((t) => t._id));
 		const now =
+			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 			day === undefined || !Number.isFinite(day) ? Date.now() : day * DAY_MS;
 		const fill = newPool(tracks, now)
 			.filter((t) => !picked.has(t._id))

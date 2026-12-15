@@ -22,6 +22,7 @@ export const canAskContextual = query({
 		if (!last) {
 			return true;
 		}
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		return last.createdAt < Date.now() - THROTTLE_MS;
 	},
 	returns: v.boolean(),
@@ -43,6 +44,7 @@ export const canAskUnsureContextual = query({
 		if (!last) {
 			return true;
 		}
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		return last.createdAt < Date.now() - THROTTLE_MS;
 	},
 	returns: v.boolean(),

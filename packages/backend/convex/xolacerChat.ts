@@ -458,6 +458,20 @@ function xolacerAvailable(
 	);
 }
 
+/** Which side of the conversation a profile is on, or null when it is neither. */
+function roleIn(
+	conversation: Doc<"xolacer_conversations">,
+	profileId: string
+): "user" | "xolacer" | null {
+	if (conversation.userProfileId === profileId) {
+		return "user";
+	}
+	if (conversation.xolacerProfileId === profileId) {
+		return "xolacer";
+	}
+	return null;
+}
+
 async function getXolacerProfileByProfileId(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -492,12 +506,7 @@ async function requireConversationParticipant(
 	if (!conversation) {
 		throw new Error("Conversation not found");
 	}
-	const role =
-		conversation.userProfileId === profile._id
-			? ("user" as const)
-			: conversation.xolacerProfileId === profile._id
-				? ("xolacer" as const)
-				: null;
+	const role = roleIn(conversation, profile._id);
 	if (!role) {
 		throw new Error("Conversation does not belong to this user");
 	}
@@ -692,6 +701,7 @@ export const xolacerProfile = query({
 				? {
 						closedReason: conversation.closedReason,
 						id: conversation._id,
+						// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 						retryAvailableAt: declineCooldownUntil(conversation, Date.now()),
 						status: conversation.status,
 					}
@@ -2075,12 +2085,7 @@ export const notifyNewMessage = internalMutation({
 			});
 		}
 
-		const senderRole =
-			args.senderId === conversation.userProfileId
-				? ("user" as const)
-				: args.senderId === conversation.xolacerProfileId
-					? ("xolacer" as const)
-					: null;
+		const senderRole = roleIn(conversation, args.senderId);
 		const delivery =
 			!alreadyCounted && senderRole ? { conversationId, senderRole } : null;
 
