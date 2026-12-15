@@ -42,8 +42,12 @@ against prod or staging.
   `now: queryNowArg` (`convex/lib/queryClock.ts`) and reads `clientNow(args.now)`;
   mobile passes `useQueryNow(step)` (or `queryNow(step)` for a one-shot
   `convex.query`), rounded so its args change only when the answer should and
-  never before local midnight. An internal query takes `now` from the action that
-  calls it. A day the thing happened on comes from its own time, not `now`.
+  never before local midnight. Subscribe with `useStableQuery`, so the last answer
+  stays up while the next hour's loads. An internal query takes `now` from the
+  action that calls it. A day the thing happened on comes from its own time, not
+  `now`. A count that warns before the server deletes something can't trust the
+  phone's clock: an action reads the time and passes it in
+  (`privacy/retention.previewRetention`).
 
 ## Data access
 
