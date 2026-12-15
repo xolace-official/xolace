@@ -150,17 +150,7 @@ export const getActive = query({
 			const curated =
 				kind === "try" ? CATALOG_BY_KEY.get(step.actionType) : undefined;
 			const slug = (step.params as { slug?: string } | null)?.slug;
-			const bound = slug
-				? kind === "read"
-					? await ctx.db
-							.query("library_entries")
-							.withIndex("by_slug", (q) => q.eq("slug", slug))
-							.unique()
-					: await ctx.db
-							.query("audio_tracks")
-							.withIndex("by_slug", (q) => q.eq("slug", slug))
-							.unique()
-				: null;
+			const bound = slug ? await boundBySlug(ctx, kind, slug) : null;
 			const { make } = await twigMake(ctx, step, gates);
 			twigs.push({
 				_id: step._id,
@@ -348,6 +338,20 @@ export const getBoundAudioTrack = query({
 });
 
 /** Load a twig the caller owns, on the still-active kindling. */
+/** The library entry (read twigs) or audio track (the rest) a step's slug binds. */
+function boundBySlug(ctx: QueryCtx, kind: TwigKind, slug: string) {
+	if (kind === "read") {
+		return ctx.db
+			.query("library_entries")
+			.withIndex("by_slug", (q) => q.eq("slug", slug))
+			.unique();
+	}
+	return ctx.db
+		.query("audio_tracks")
+		.withIndex("by_slug", (q) => q.eq("slug", slug))
+		.unique();
+}
+
 async function ownedStep(
 	ctx: QueryCtx | MutationCtx,
 	stepId: Id<"path_steps">
