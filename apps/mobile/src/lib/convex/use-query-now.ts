@@ -37,20 +37,31 @@ export function nextQueryNow(stepMs: number, at = Date.now()): number {
 export function useQueryNow(stepMs: number): number {
 	const [now, setNow] = useState(() => queryNow(stepMs));
 	useEffect(() => {
-		const timer = setTimeout(
-			() => setNow(queryNow(stepMs)),
-			// A beat past the boundary, so the new value is already the next one.
-			nextQueryNow(stepMs) - Date.now() + 1000
-		);
+		let timer: ReturnType<typeof setTimeout>;
+		// Re-armed on every fire, even when the value hasn't moved (a timer that
+		// fires early, or a clock set back), so it never stops ticking.
+		const arm = () => {
+			timer = setTimeout(
+				() => {
+					setNow(queryNow(stepMs));
+					arm();
+				},
+				// A beat past the boundary, so the new value is already the next one.
+				nextQueryNow(stepMs) - Date.now() + 1000
+			);
+		};
+		arm();
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state === "active") {
 				setNow(queryNow(stepMs));
+				clearTimeout(timer);
+				arm();
 			}
 		});
 		return () => {
 			clearTimeout(timer);
 			sub.remove();
 		};
-	}, [now, stepMs]);
+	}, [stepMs]);
 	return now;
 }

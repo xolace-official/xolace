@@ -1,5 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { HOUR_MS, MINUTE_MS, nextQueryNow, queryNow } from "./use-query-now";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderHook } from "@/lib/test/mount-hook";
+import {
+	HOUR_MS,
+	MINUTE_MS,
+	nextQueryNow,
+	queryNow,
+	useQueryNow,
+} from "./use-query-now";
+
+vi.mock("react-native", () => ({
+	AppState: { addEventListener: () => ({ remove: () => undefined }) },
+}));
 
 /** The device's local time on 15 Dec 2026 (month 11), whatever its zone. */
 const local = (hours: number, minutes = 0, seconds = 0) =>
@@ -38,5 +50,32 @@ describe("queryNow", () => {
 		expect(
 			queryNow(24 * HOUR_MS, nextQueryNow(24 * HOUR_MS, local(23, 30)))
 		).toBeGreaterThanOrEqual(NEXT_MIDNIGHT);
+	});
+});
+
+describe("useQueryNow", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("keeps ticking after the clock is set back while it waits", () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(local(14, 10));
+		const hook = renderHook(() => useQueryNow(HOUR_MS), undefined);
+		expect(hook.result()).toBe(queryNow(HOUR_MS, local(14, 10)));
+
+		// The clock goes back 20 minutes; the timer for 15:00 fires at 14:40,
+		// still in the 14:00 hour.
+		vi.setSystemTime(local(13, 50));
+		act(() => {
+			vi.advanceTimersByTime(50 * MINUTE_MS + 1000);
+		});
+		expect(hook.result()).toBe(queryNow(HOUR_MS, local(14, 40)));
+
+		act(() => {
+			vi.advanceTimersByTime(20 * MINUTE_MS + 1000);
+		});
+		expect(hook.result()).toBe(queryNow(HOUR_MS, local(15, 1)));
+		hook.unmount();
 	});
 });
