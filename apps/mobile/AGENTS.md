@@ -176,7 +176,7 @@ worked example is `reach-me-on`: `reach-sheet-data.tsx` and `dev/`.
 (promise, story, sign-in) while signed out, `(intake)` until onboarding is complete, then
 `(protected)`, with `(cant-reach)` in place of the gate's spinner once Xolace can't be
 reached. Change who sees what there and in its tests, never with a `<Redirect>` in a
-screen. `seatHeld` (the store) keeps `(first-run)` up for the seated moment after a sign-in;
+screen (`navigation/protected-navigation.test.ts`). `seatHeld` (the store) keeps `(first-run)` up for the seated moment after a sign-in;
 the sign-in hook releases it, and an onboarded account goes straight to `(protected)`.
 The launch cover and native splash sit before the guard and aren't first run's.
 
@@ -227,7 +227,8 @@ check-in on its own. Where a screen PR adds to the shell:
   `navigation/screens.ts`; `moved-paths.test.ts` checks all three.
 - **Navigating to a route that may already be in the stack** (a tab, Reflect): use
   `<ReturnTo href />` (`src/lib/return-to.tsx`) or `router.dismissTo`, never `<Redirect>`,
-  `router.replace` or `router.navigate` from a pushed screen: those stack a second copy.
+  `router.replace` or `router.navigate`: those stack a second copy. Routes in
+  `(protected)` fail `navigation/protected-navigation.test.ts`; feature code isn't checked.
   Notification taps follow the same rule (`notificationTapPlan`: home is `dismissTo("/today")`,
   except on a held screen in `src/lib/held-routes.ts`, where a tap tears nothing down).
 
