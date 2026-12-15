@@ -291,6 +291,7 @@ export const getWeekIntensity = query({
 			? Math.max(-MAX_WEEKS_BACK, Math.min(0, requestedOffset))
 			: 0;
 
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		// Shift so Mon=0, Sun=6
 		const dayOfWeek = (new Date(now).getDay() + 6) % 7;

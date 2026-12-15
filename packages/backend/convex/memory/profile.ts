@@ -164,6 +164,7 @@ export const buildInput = internalQuery({
 		if (!access.personalMemory) {
 			return null;
 		}
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const items = (await rememberedItems(ctx, access))
 			.filter((i) => stillHolds(i, now))

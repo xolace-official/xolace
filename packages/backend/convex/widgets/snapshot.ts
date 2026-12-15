@@ -41,6 +41,7 @@ export const get = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const plus = await hasPremium(ctx, profile);
 		const { streak, week } = await showingUpSnapshot(ctx, profile, now);

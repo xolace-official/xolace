@@ -62,6 +62,7 @@ export const getWeeklyCohortCard = query({
 		// exact weekStart rather than taking the newest row is what keeps a paused
 		// or failed cron from leaving a months-old number under copy that says
 		// "this week" — a stale number here is wrong, not merely late.
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const weekStart = weekStartUtc(Date.now()) - WEEK_MS;
 		const week = await ctx.db
 			.query("cohort_weekly_counts")

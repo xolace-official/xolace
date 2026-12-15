@@ -317,6 +317,7 @@ export const playable = query({
 		}
 		return {
 			durationSec: lengthSec(piece),
+			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 			expiresAt: Date.now() + PIECE_URL_TTL_S * MS_PER_S,
 			url: await r2.getUrl(piece.audioKey, { expiresIn: PIECE_URL_TTL_S }),
 		};

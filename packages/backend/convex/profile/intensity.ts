@@ -153,6 +153,7 @@ export const getUsualBand = query({
 			.withIndex("by_profile_createdAt", (q) =>
 				q
 					.eq("emotionalProfileId", profile._id)
+					// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 					.gte("createdAt", usualWindowStart(Date.now()))
 			)
 			.order("desc")

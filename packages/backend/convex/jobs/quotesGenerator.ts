@@ -73,6 +73,7 @@ export const getProfileStatus = internalQuery({
 		}
 
 		// Fall back to recent-session check
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
 		const recentSession = await ctx.db
 			.query("sessions")

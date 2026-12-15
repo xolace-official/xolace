@@ -1240,6 +1240,7 @@ export const readQuoteDay = internalQuery({
 			ctx,
 			await memoryAccess(ctx, args.profileId, "dailyQuote"),
 			args.date,
+			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 			Date.now()
 		),
 	returns: v.union(dayShapeValidator, v.null()),
@@ -2206,6 +2207,7 @@ export const screenTools = internalQuery({
 	},
 	handler: async (ctx, { keys, profileId }) => {
 		const access = { ...(await memorySetting(ctx, profileId)), profileId };
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const seen = [];
 		for (const key of keys) {
@@ -2293,6 +2295,7 @@ export const screenItems = internalQuery({
 	},
 	handler: async (ctx, { keys, profileId }) => {
 		const access = { ...(await memorySetting(ctx, profileId)), profileId };
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const seen = [];
 		for (const key of keys) {

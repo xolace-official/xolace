@@ -316,6 +316,7 @@ export const liftPause = adminMutation({
 export const listPauses = adminQuery({
 	args: {},
 	handler: async (ctx) => {
+		// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 		const now = Date.now();
 		const rows = await ctx.db
 			.query("letter_profiles")

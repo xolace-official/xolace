@@ -119,6 +119,7 @@ export const getConsolidationGate = internalQuery({
 
 		const count = completed.filter((s) => s.createdAt > anchor).length;
 		const due =
+			// biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
 			count >= 5 || (Date.now() - anchor >= SEVEN_DAYS_MS && count >= 1);
 		return { due };
 	},

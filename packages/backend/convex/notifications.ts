@@ -490,7 +490,8 @@ export const loadGenerationContext = internalQuery({
 			// A told event that passed, for a gentle return to ask about (#1113):
 			// through the gate, never its words.
 			passedEvent: args.askAboutEvent
-				? await eventToAskAbout(ctx, access, Date.now())
+				? // biome-ignore lint/plugin/no-date-now-in-query: pre-existing clock read in a query; fix by taking the time as an argument (CODING_STANDARDS.md, Time and days)
+					await eventToAskAbout(ctx, access, Date.now())
 				: null,
 			preferences,
 			// The stored currentStreak is a stale mirror; the writer gets the live one.

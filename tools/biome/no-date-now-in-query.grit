@@ -1,0 +1,19 @@
+// A Convex query reruns only when the rows it read change, so a clock read inside
+// one goes stale (a "today" that never turns into tomorrow) and defeats the query
+// cache. Convex's own guidance: convex/_generated/ai/guidelines.md. Lexical only:
+// a helper that reads the clock and is called from a query is not caught.
+language js
+
+or {
+	`Date.now()`,
+	`new Date()`
+} as $now where {
+	$now <: within `$builder($_)` where {
+		$builder <: or {
+			`query`,
+			`internalQuery`,
+			`adminQuery`
+		}
+	},
+	register_diagnostic(span=$now, message="Wall-clock read (Date.now() / new Date()) inside a Convex query: the cached result never sees the clock move. Take the day or instant as an argument from the client (rounded, e.g. a local day key), or compute it in a mutation/action and store it.")
+}
