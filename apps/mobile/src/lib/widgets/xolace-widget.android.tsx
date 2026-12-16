@@ -13,6 +13,7 @@ import {
 	fillMaxSize,
 	fillMaxWidth,
 	height,
+	openURL,
 	padding,
 	paddingAll,
 	size,
@@ -58,12 +59,15 @@ type AndroidEnvironment = WidgetEnvironment & {
  *   family), with a locked panel that opens the Plus screen. Signed out it
  *   draws as medium.
  *
- * Only a `Button` can be tapped; its `url` (our expo-widgets patch,
- * expo/expo#51766) opens the app straight from the tap. @expo/ui's types don't
- * know `url` yet, so it goes in a spread. A Button whose children are all text
- * draws as a Material button, so each wraps a layout. Glance has no weights or
- * flexible spacers, so a layout stacks full-size layers in a Box: the field,
- * Flux in its corner, the words from the top and the action from the bottom.
+ * Only a `Button` can be tapped; its `openURL` modifier opens the app straight
+ * from the tap's own PendingIntent. It stays in this app only because our
+ * expo-widgets patch sets the intent's package (`setPackage`): every variant
+ * shares the `xolace` scheme, so a bump that drops the patch sends an implicit
+ * intent, and with two variants installed Android asks which app to open.
+ * A Button whose children are all text draws as a Material button, so each
+ * wraps a layout. Glance has no weights or flexible spacers, so a layout
+ * stacks full-size layers in a Box: the field, Flux in its corner, the words
+ * from the top and the action from the bottom.
  */
 function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	"use no memo";
@@ -200,7 +204,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 
 	/** A frosted pill around `label`; `wide` fills the row. */
 	const pill = (label: string, url: string, wide = false) => (
-		<Button {...{ url }} modifiers={wide ? [fillMaxWidth()] : []}>
+		<Button modifiers={wide ? [fillMaxWidth(), openURL(url)] : [openURL(url)]}>
 			<Row
 				horizontalAlignment="center"
 				modifiers={[
@@ -302,7 +306,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	const card = [cornerRadius(24), background(base)];
 	/** The whole widget: one tap target over the stacked layers. */
 	const widget = (layers: ReactNode) => (
-		<Button {...{ url: props.url }} modifiers={[fillMaxSize()]}>
+		<Button modifiers={[fillMaxSize(), openURL(props.url)]}>
 			<Box modifiers={[fillMaxSize(), ...card]}>{layers}</Box>
 		</Button>
 	);
@@ -329,6 +333,8 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 		// 28 dp where it fits, smaller at the narrowest large widths (a day
 		// is 24 dp at 220 dp), always with a gap between neighbouring days.
 		const dot = Math.min(28, dayWidth - 4);
+		const dayLit = dark ? "#FFFFFFEB" : "#1D1830";
+		const dayUnlit = dark ? "#FFFFFF24" : "#1D18301F";
 		const panel =
 			week.state === "open" ? (
 				<Column
@@ -353,15 +359,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 									modifiers={[
 										size(dot, dot),
 										cornerRadius(dot / 2),
-										background(
-											day.showedUp
-												? dark
-													? "#FFFFFFEB"
-													: "#1D1830"
-												: dark
-													? "#FFFFFF24"
-													: "#1D18301F"
-										),
+										background(day.showedUp ? dayLit : dayUnlit),
 									]}
 								>
 									{day.showedUp ? (
@@ -394,7 +392,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 					</Text>
 				</Column>
 			) : (
-				<Button {...{ url: week.url }} modifiers={[fillMaxWidth()]}>
+				<Button modifiers={[fillMaxWidth(), openURL(week.url)]}>
 					<Column
 						modifiers={[
 							fillMaxWidth(),

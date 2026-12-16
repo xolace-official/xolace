@@ -331,10 +331,10 @@ what it may show: ADR 0005. How each part works is in its file's header
 - **Testing widget settings:** the iOS 26.5 simulator ignores every widget setting
   (each AppEnum resolves to nil, so the layout gets the default), for both kinds. Our
   code is not the cause. Test settings on an iOS 27.1 simulator or a device.
-- **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
-  the Android Button `url` (expo/expo#51766), passes Android's widget size to the
-  layout as `widgetSize` (#957), and resolves the project root through `realpath` for
-  the layout registry (bun's isolated linker symlinks). Bumping
+- **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) passes
+  Android's widget size to the layout as `widgetSize` (#957), keeps an `openURL` tap in
+  this app (`setPackage`: every variant shares the `xolace` scheme), and resolves the
+  project root through `realpath` for the layout registry (bun's isolated linker symlinks). Bumping
   `expo-widgets`: `bun patch expo-widgets`, re-apply, `bun patch --commit`, and drop
   whatever upstream has merged.
 - **Verify:** native change, so a fresh dev build (`APP_VARIANT=development expo prebuild
@@ -347,8 +347,9 @@ what it may show: ADR 0005. How each part works is in its file's header
 
 What ships where: `.agents/rules/release.md`.
 
-- Production `runtimeVersion` is `{ policy: "fingerprint" }`; store builds from before
-  the switch (shipped `1.14.0`) get no fingerprint-runtime OTAs.
+- Every variant's `runtimeVersion` is `{ policy: "fingerprint" }`; store builds from
+  before the switch (shipped `1.14.0`) get no fingerprint-runtime OTAs, and nor do
+  `preview` builds made before preview switched (1.18.0).
 - `release/production-guard.ts` fails a production build or export on test config: fix
   the EAS `production` environment, never the guard, unless the rule itself is wrong.
 

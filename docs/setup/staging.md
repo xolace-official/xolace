@@ -187,7 +187,8 @@ Off by default, because each OTA spends EAS quota. To turn it on: GitHub repo â†
 With it on, each merge into `dev` that touches `apps/mobile`, `package.json`,
 `bun.lock` or `patches/` runs `apps/mobile/.eas/workflows/preview-update.yml`: an
 OTA to the `preview` channel, built with the EAS `preview` environment. It reaches
-installed `preview` builds with the same app version.
+installed `preview` builds with the same native fingerprint, so after a native change
+(`native-change` label) only a new `preview` build gets it.
 
 ## Step 6: Point Vercel Previews at staging
 
