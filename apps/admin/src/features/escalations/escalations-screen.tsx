@@ -59,8 +59,8 @@ export function EscalationsScreen() {
 				<PageHeaderDescription>
 					Each time the safeguard raised a crisis, from a session, Telegram, a
 					letter, a piece or a gift. Newest first. It shows what the safeguard
-					recorded and what the app did, never the person's words or who they
-					are. The staff inbox gets an alert for each new one.
+					recorded and what the app did, never the person's words. Open one to
+					see who it was. The staff inbox gets an alert for each new one.
 				</PageHeaderDescription>
 			</PageHeader>
 

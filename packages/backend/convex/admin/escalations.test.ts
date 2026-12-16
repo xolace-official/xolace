@@ -4,18 +4,21 @@
  * event, and mark reviewed. Events are written through
  * `escalation.events.create`. What can go wrong: a non-admin reads or
  * reviews them; the queue misfiles a reviewed event or misorders them; an
- * event reveals whose it is or how to reach the resources' owners beyond
- * their labels; a second review overwrites the first; a pre-#772 row with no
- * source breaks the page.
+ * event doesn't say whose it is, so staff can't find the person; the list
+ * says whose it is; a deleted account still reads as someone; a second
+ * review overwrites the first; a pre-#772 row with no source breaks the
+ * page.
  */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { seedSession } from "../test/fixtures.helpers";
 import {
 	asAdmin,
 	asNewUser,
 	asUnauthed,
 	asUser,
+	makeIdentity,
 	type SeededUser,
 } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
@@ -108,21 +111,63 @@ describe("admin/escalations", () => {
 		expect(done.page.map((r) => r._id)).toEqual([letter]);
 	});
 
-	it("shows an event's facts and the resources' labels, never whose it is", async () => {
+	it("shows an event's facts, the resources' labels and whose it is", async () => {
 		const { admin, telegram, user } = await seeded();
 		const event = await admin.query(api.admin.escalations.get, {
 			eventId: telegram,
 		});
 		expect(event).toMatchObject({
+			clerkUserId: makeIdentity(1).subject,
+			profileId: user.profileId,
 			resourcesPresented: [LINE.label, "legacy-line"],
 			review: "unreviewed",
 			source: "telegram",
 			triggerConfidence: 0.8,
 			triggerEvidence: "Moderation: self-harm (0.80).",
 		});
-		const shown = JSON.stringify(event);
-		expect(shown).not.toContain(user.profileId);
-		expect(shown).not.toContain(LINE.value);
+		expect(event?.sessionId).toBeUndefined();
+		expect(JSON.stringify(event)).not.toContain(LINE.value);
+	});
+
+	it("names the session a session event came from", async () => {
+		const { admin, user } = await seeded();
+		const sessionId = await seedSession(user.root, user.profileId);
+		const eventId = await user.root.mutation(
+			internal.escalation.events.create,
+			{
+				actionTaken: "crisis_line_presented",
+				emotionalProfileId: user.profileId,
+				resourcesPresented: [],
+				sessionId,
+				triggerConfidence: 0.9,
+				triggerEvidence: "explicit",
+				triggerType: "explicit_crisis_language",
+			}
+		);
+		const event = await admin.query(api.admin.escalations.get, { eventId });
+		expect(event?.sessionId).toBe(sessionId);
+	});
+
+	it("keeps whose it is out of the list", async () => {
+		const { admin, user } = await seeded();
+		const list = await admin.query(api.admin.escalations.list, {
+			paginationOpts: PAGE,
+		});
+		expect(JSON.stringify(list)).not.toContain(user.profileId);
+	});
+
+	it("reads an event whose profile was stripped at deletion as no one", async () => {
+		const { admin, telegram, user } = await seeded();
+		await user.root.run((ctx) =>
+			ctx.db.patch("escalation_events", telegram, {
+				emotionalProfileId: undefined,
+			})
+		);
+		const event = await admin.query(api.admin.escalations.get, {
+			eventId: telegram,
+		});
+		expect(event?.profileId).toBeUndefined();
+		expect(event?.clerkUserId).toBeUndefined();
 	});
 
 	it("reads a mistyped id as not found", async () => {

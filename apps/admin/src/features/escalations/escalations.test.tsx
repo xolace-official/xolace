@@ -8,13 +8,15 @@ import { EscalationTable } from "./escalation-table";
 import type { AdminEscalation, EscalationRow } from "./labels";
 
 // What can go wrong (#992): a stored code shows instead of the label staff
-// know ("explicit_crisis_language", "telegram"); a reviewed event still
-// offers the review form, or a review sends other notes than typed.
+// know ("explicit_crisis_language", "telegram"); the person can't be found
+// from the event; a reviewed event still offers the review form, or a
+// review sends other notes than typed.
 
 afterEach(cleanup);
 
 const DEC_10 = Date.UTC(2026, 11, 10, 12);
 const MARK_REVIEWED = /mark reviewed/i;
+const DELETED = /deleted their account/;
 
 const row: EscalationRow = {
 	_id: "event_1" as Id<"escalation_events">,
@@ -28,6 +30,8 @@ const row: EscalationRow = {
 
 const event = (over: Partial<AdminEscalation> = {}): AdminEscalation => ({
 	...row,
+	clerkUserId: "user_2abc",
+	profileId: "profile_1" as Id<"emotional_profiles">,
 	resourcesPresented: ["Ghana Mental Health Authority"],
 	triggerEvidence: "Moderation: self-harm/intent (0.91).",
 	...over,
@@ -46,6 +50,23 @@ describe("EscalationTable", () => {
 });
 
 describe("EscalationDetail", () => {
+	it("says who it was, linked to their admin pages", () => {
+		render(<EscalationDetail event={event()} onMarkReviewed={vi.fn()} />);
+		const link = screen.getByRole("link", { name: "profile_1" });
+		expect(link.getAttribute("href")).toBe("/credits?user=profile_1");
+		expect(screen.getByText("user_2abc")).toBeTruthy();
+	});
+
+	it("reads a deleted account as no one", () => {
+		render(
+			<EscalationDetail
+				event={event({ clerkUserId: undefined, profileId: undefined })}
+				onMarkReviewed={vi.fn()}
+			/>
+		);
+		expect(screen.getByText(DELETED)).toBeTruthy();
+	});
+
 	it("sends the notes typed when marked reviewed", async () => {
 		const onMarkReviewed = vi.fn(async () => true);
 		render(

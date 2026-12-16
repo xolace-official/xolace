@@ -4,6 +4,8 @@ import { Button } from "@xolace/ui/components/button";
 import { Label } from "@xolace/ui/components/label";
 import { Textarea } from "@xolace/ui/components/textarea";
 import { CheckIcon } from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
 import { type ReactNode, useState } from "react";
 
 import { formatDateTime } from "@/features/credits/format";
@@ -23,10 +25,10 @@ import {
 export type OnMarkReviewed = (notes: string) => Promise<boolean>;
 
 /**
- * One escalation event (#992): what the safeguard recorded, what the app
- * did and how the person responded, then the review: the form while it's
- * to review, who and when and their notes once it's done. A review is
- * final.
+ * One escalation event (#992): who it was (so staff can find them when a
+ * life may depend on it), what the safeguard recorded, what the app did and
+ * how the person responded, then the review: the form while it's to
+ * review, who and when and their notes once it's done. A review is final.
  */
 export function EscalationDetail({
 	event,
@@ -44,6 +46,21 @@ export function EscalationDetail({
 			</div>
 
 			<dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3">
+				<Fact label="Person">
+					<ProfileLink id={event.profileId} />
+				</Fact>
+				<Fact label="Clerk user">
+					{event.clerkUserId === undefined ? (
+						<span className="text-ink-muted">—</span>
+					) : (
+						<code>{event.clerkUserId}</code>
+					)}
+				</Fact>
+				{event.sessionId === undefined ? null : (
+					<Fact label="Session">
+						<code>{event.sessionId}</code>
+					</Fact>
+				)}
 				<Fact label="Raised">{formatDateTime(event.createdAt)}</Fact>
 				<Fact label="From">{SOURCE_LABEL[event.source]}</Fact>
 				<Fact label="Trigger">{TRIGGER_LABEL[event.triggerType]}</Fact>
@@ -144,5 +161,22 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 			<dt className="text-ink-muted">{label}</dt>
 			<dd className="min-w-0 break-words">{children}</dd>
 		</>
+	);
+}
+
+/** The person's admin pages (credits, pieces, gifts), or why there's no one. */
+function ProfileLink({ id }: { id: AdminEscalation["profileId"] }) {
+	if (id === undefined) {
+		return (
+			<span className="text-ink-muted">— They deleted their account.</span>
+		);
+	}
+	return (
+		<Link
+			className="font-mono text-ink underline-offset-4 hover:underline"
+			href={`/credits?user=${encodeURIComponent(id)}` as Route}
+		>
+			{id}
+		</Link>
 	);
 }

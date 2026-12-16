@@ -5,9 +5,11 @@
  *
  * Staff see what the safeguard recorded and never the person's words: an
  * event holds categories, scores and the resources shown, nothing they
- * wrote. Nor do staff see whose event it is (no profile or session id), so
- * a review is oversight of the safeguard, not contact with the person. The
- * returns validators are the allow-list; don't widen them for a view.
+ * wrote. One event (`get`) also says whose it is: the profile, the Clerk
+ * user id and the session, so staff can find the person when a life may
+ * depend on it. The list shows none of that. Account deletion strips the
+ * profile from the event, so a deleted account reads as no one. The returns
+ * validators are the allow-list; don't widen them for a view.
  *
  * A review is final: it records which admin, when, and their notes. Rows
  * from before #772 have no `source` and read as "session".
@@ -20,6 +22,7 @@ import { ConvexError, v } from "convex/values";
 import { mergedStream, stream } from "convex-helpers/server/stream";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { clerkUserIdOf } from "../jobs/clerkUserDeletion";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { ESCALATION_NOTES_MAX } from "../lib/shared";
 import {
@@ -60,24 +63,38 @@ const rowOf = (row: Doc<"escalation_events">) => ({
 
 const eventValidator = v.object({
 	...rowValidator.fields,
+	/** The person's Clerk user id: their account, and how to reach them. */
+	clerkUserId: v.optional(v.string()),
+	/** The person; absent once they deleted their account. */
+	profileId: v.optional(v.id("emotional_profiles")),
 	/** The resources' labels: what the person was shown, not how to reach them. */
 	resourcesPresented: v.array(v.string()),
 	reviewedAt: v.optional(v.number()),
 	reviewedBy: v.optional(v.string()),
 	reviewerNotes: v.optional(v.string()),
+	/** The session it was raised in; absent for a channel, letter, piece or gift. */
+	sessionId: v.optional(v.id("sessions")),
 	/** Scores and categories only, never the person's words (schema policy). */
 	triggerEvidence: v.string(),
 	userResponse: userResponseValidator,
 });
 
-const eventOf = (row: Doc<"escalation_events">) => ({
+const eventOf = (
+	row: Doc<"escalation_events">,
+	clerkUserId: string | null
+) => ({
 	...rowOf(row),
+	...(clerkUserId !== null && { clerkUserId }),
+	...(row.emotionalProfileId !== undefined && {
+		profileId: row.emotionalProfileId,
+	}),
 	resourcesPresented: row.resourcesPresented.map((r) =>
 		typeof r === "string" ? r : r.label
 	),
 	...(row.reviewedAt !== undefined && { reviewedAt: row.reviewedAt }),
 	...(row.reviewedBy !== undefined && { reviewedBy: row.reviewedBy }),
 	...(row.reviewerNotes !== undefined && { reviewerNotes: row.reviewerNotes }),
+	...(row.sessionId !== undefined && { sessionId: row.sessionId }),
 	triggerEvidence: row.triggerEvidence,
 	...(row.userResponse !== undefined && { userResponse: row.userResponse }),
 });
@@ -91,7 +108,19 @@ export const get = adminQuery({
 	handler: async (ctx, args) => {
 		const eventId = ctx.db.normalizeId("escalation_events", args.eventId);
 		const row = eventId && (await ctx.db.get("escalation_events", eventId));
-		return row ? eventOf(row) : null;
+		if (!row) {
+			return null;
+		}
+		const profileId = row.emotionalProfileId;
+		const user =
+			profileId &&
+			(await ctx.db
+				.query("users")
+				.withIndex("by_emotional_profile", (q) =>
+					q.eq("emotionalProfileId", profileId)
+				)
+				.first());
+		return eventOf(row, user ? clerkUserIdOf(user.tokenIdentifier) : null);
 	},
 	returns: v.union(v.null(), eventValidator),
 });

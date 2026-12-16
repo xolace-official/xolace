@@ -120,7 +120,9 @@ and doesn't wait for the email kill switch.
   `<ADMIN_APP_URL>/escalations/<id>`.
 
 It tells staff; it doesn't reach the person. The resources the app showed them are
-the response, and nothing in the alert or the admin page identifies who it was.
+the response. The alert never says who it was; the event's page in admin does (profile
+id, Clerk user id, session), behind the admin role, so staff can find the person when
+a life may depend on it.
 
 ## Bounces and spam complaints
 

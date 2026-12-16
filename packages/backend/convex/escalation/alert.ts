@@ -18,7 +18,8 @@
  *   event is committed and a failed send never fails the crisis response.
  *
  * It tells staff; it doesn't reach the person. The crisis resources the app
- * showed them are the response, and staff can't contact anyone from it.
+ * showed them are the response. Who it was stays out of the email: the
+ * event's page in admin shows it, behind the admin role.
  */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
