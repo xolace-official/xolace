@@ -28,6 +28,10 @@ bunx expo-doctor               # config, duplicates, peer deps
 bun why react-native           # one version only (repeat for react, expo-modules-core)
 ```
 
+`--check` skips any package in `expo.install.exclude` (`apps/mobile/package.json`;
+expo-router today, and the reason is beside it), so a clean check says nothing about
+that package's version.
+
 Then build a dev client (`bun run ios` / `bun run android`) and boot it. A JS-only
 check doesn't prove native linking; say so in the PR if you couldn't build.
 
