@@ -259,6 +259,26 @@ describe("useAppLockData and what's beneath", () => {
 		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);
 	});
 
+	it("drops the waiting toast and route when the account changes in place, before any release", async () => {
+		promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const hook = renderHook(
+			(p: { userId: string | null }) => useAppLockData(p.userId),
+			{ userId: "user_a" as string | null }
+		);
+		await settle();
+		expect(phone.dropRoute).not.toHaveBeenCalled();
+		hook.rerender({ userId: null });
+		await settle();
+		expect(phone.dropRoute).toHaveBeenCalledTimes(1);
+		expect(phone.dropHeldToast).toHaveBeenCalledTimes(1);
+		hook.rerender({ userId: "user_b" });
+		await settle();
+		expect(phone.dropRoute).toHaveBeenCalledTimes(2);
+		expect(phone.holdNavigation).not.toHaveBeenCalledWith(false);
+		hook.unmount();
+	});
+
 	it("tells the next launch the lock is on, and forgets it on sign-out", async () => {
 		promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);

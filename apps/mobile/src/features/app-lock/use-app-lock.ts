@@ -80,7 +80,7 @@ export function useAppLockData(userId: string | null): AppLock {
 		return () => subscription.remove();
 	}, [read, refreshAvailable, retryUnknownSetting, send]);
 
-	useHoldBeneath(view);
+	useHoldBeneath(view, userId);
 
 	/** Saves in the order they were asked for, so a quick off-then-on ends on. */
 	const queue = useRef<Promise<unknown>>(Promise.resolve());

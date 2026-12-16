@@ -26,15 +26,14 @@ export function holdBeneath({
 
 /**
  * Follows the cover from a layout effect, so the first render and an account change hold
- * before any passive effect beneath can toast. An unmount (a sign-out while locked) drops
- * what waited, so it never shows on the signed-out screens. Whether the lock is on is kept
+ * before any passive effect beneath can toast. An account change or an unmount (a sign-out
+ * while locked) drops what waited, so it never shows for someone else or signed out. Whether the lock is on is kept
  * for the next launch, whose link is rewritten before the setting is read.
  */
-export function useHoldBeneath({
-	covered,
-	holdsNavigation,
-	status,
-}: AppLockView) {
+export function useHoldBeneath(
+	{ covered, holdsNavigation, status }: AppLockView,
+	userId: string | null
+) {
 	useLayoutEffect(() => {
 		holdBeneath({ covered, holdsNavigation });
 	}, [covered, holdsNavigation]);
@@ -43,10 +42,16 @@ export function useHoldBeneath({
 			rememberLockAtLaunch(status !== "off");
 		}
 	}, [status]);
+	// One account's waiting toast and route never show for the next (A, signed out, B in place).
 	useLayoutEffect(
 		() => () => {
 			dropHeldToast();
 			dropRoute();
+		},
+		[userId]
+	);
+	useLayoutEffect(
+		() => () => {
 			holdBeneath({ covered: false, holdsNavigation: false });
 			rememberLockAtLaunch(false);
 		},
