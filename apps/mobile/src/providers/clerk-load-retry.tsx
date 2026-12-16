@@ -1,5 +1,6 @@
 import { useClerk } from "@clerk/expo";
 import { useEffect } from "react";
+import { useOnUpdateHelp } from "@/features/app-update/use-update-help";
 import { useOnCantReachHelp } from "@/features/launch/use-cant-reach-help";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { clerkRetryDelay } from "./clerk-retry";
@@ -20,10 +21,12 @@ export function ClerkLoadRetry({
 	const failed = useClerk().status === "error";
 	const cantReachXolace = useCantReachXolace();
 	const readingHelp = useOnCantReachHelp();
+	const readingUpdateHelp = useOnUpdateHelp();
 	const delay = clerkRetryDelay({
 		cantReachXolace,
 		failed,
 		readingHelp,
+		readingUpdateHelp,
 		retries,
 	});
 	useEffect(() => {

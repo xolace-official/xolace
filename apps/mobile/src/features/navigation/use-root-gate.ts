@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useOnUpdateHelp } from "@/features/app-update/use-required-update";
+import { useOnUpdateHelp } from "@/features/app-update/use-update-help";
 import { useOnCantReachHelp } from "@/features/launch/use-cant-reach-help";
 import { type RootGate, type RootGateInput, rootGate } from "./root-gate";
 

@@ -2,14 +2,10 @@ import { api } from "@xolace/backend/api";
 import { useQueries } from "convex/react";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
-import { usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { getAppInfoFromTheStore } from "@/helpers/utils/version-check";
-import {
-	REQUIRED_UPDATE_HELP_PATH,
-	updateRequired,
-} from "./required-update-model";
+import { updateRequired } from "./required-update-model";
 
 // The binary's own version, not the OTA bundle's config, which can be newer.
 const INSTALLED =
@@ -68,7 +64,3 @@ export function useRequiredUpdate(): boolean {
 		lookup !== null && lookup.minimum === minimum ? lookup.store : null;
 	return updateRequired({ installed: INSTALLED, minimum, store });
 }
-
-/** Crisis lines opened from "Update to continue" are on screen. */
-export const useOnUpdateHelp = (): boolean =>
-	usePathname() === REQUIRED_UPDATE_HELP_PATH;
