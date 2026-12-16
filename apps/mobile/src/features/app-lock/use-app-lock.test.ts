@@ -279,7 +279,7 @@ describe("useAppLockData and what's beneath", () => {
 		hook.unmount();
 	});
 
-	it("tells the next launch the lock is on, and forgets it on sign-out", async () => {
+	it("tells the next launch the lock is on, and keeps it when the signed-in app unmounts", async () => {
 		promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
 		const hook = renderHook(
@@ -290,6 +290,8 @@ describe("useAppLockData and what's beneath", () => {
 		await settle();
 		expect(phone.remember).toHaveBeenLastCalledWith(true);
 		hook.unmount();
-		expect(phone.remember).toHaveBeenLastCalledWith(false);
+		// An update or an unreachable Xolace unmounts it too: the next cold link stays held.
+		expect(phone.remember).toHaveBeenCalledTimes(1);
+		expect(phone.remember).toHaveBeenLastCalledWith(true);
 	});
 });

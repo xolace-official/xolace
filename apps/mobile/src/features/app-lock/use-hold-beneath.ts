@@ -28,7 +28,9 @@ export function holdBeneath({
  * Follows the cover from a layout effect, so the first render and an account change hold
  * before any passive effect beneath can toast. An account change or an unmount (a sign-out
  * while locked) drops what waited, so it never shows for someone else or signed out. Whether the lock is on is kept
- * for the next launch, whose link is rewritten before the setting is read.
+ * for the next launch, whose link is rewritten before the setting is read: only turning
+ * it off or signing out (the root layout) forgets it, not an unmount for an update or an
+ * unreachable Xolace.
  */
 export function useHoldBeneath(
 	{ covered, holdsNavigation, status }: AppLockView,
@@ -53,7 +55,6 @@ export function useHoldBeneath(
 	useLayoutEffect(
 		() => () => {
 			holdBeneath({ covered: false, holdsNavigation: false });
-			rememberLockAtLaunch(false);
 		},
 		[]
 	);

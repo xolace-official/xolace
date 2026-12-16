@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook } from "@/lib/test/mount-hook";
 
 const router = vi.hoisted(() => ({ navigate: vi.fn(), push: vi.fn() }));
 vi.mock("expo-router", () => ({ router }));
@@ -65,5 +66,23 @@ describe("links through the navigation gate", () => {
 		expect(zustandJSONStorage.getItem("xolace-app-lock-on")).toBe("1");
 		gate.rememberLockAtLaunch(false);
 		expect(zustandJSONStorage.getItem("xolace-app-lock-on")).toBe("0");
+	});
+
+	it("lets go outside the signed-in app, and forgets the lock only on a sign-out", async () => {
+		const gate = await launch(true);
+		const { zustandJSONStorage } = await import(
+			"@/lib/storage/unified-storage"
+		);
+		gate.linkThroughGate("xolace://upgrade", true);
+		const update = renderHook(
+			(p: { signedOut: boolean }) => gate.useLetGoOutsideApp(true, p.signedOut),
+			{ signedOut: false }
+		);
+		expect(gate.navigationHeld()).toBe(false);
+		expect(router.navigate).not.toHaveBeenCalled();
+		expect(zustandJSONStorage.getItem("xolace-app-lock-on")).toBe("1");
+		update.rerender({ signedOut: true });
+		expect(zustandJSONStorage.getItem("xolace-app-lock-on")).toBe("0");
+		update.unmount();
 	});
 });

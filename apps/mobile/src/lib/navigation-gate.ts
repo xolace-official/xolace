@@ -77,13 +77,18 @@ export function linkThroughGate(path: string, initial: boolean): string | null {
 /**
  * The root layout: a launch that started held but never reaches the signed-in app
  * (signed out, onboarding) has no app lock to let go, so it lets go here and drops
- * the link it held.
+ * the link it held. Only a sign-out forgets that the lock was on.
  */
-export function useLetGoOutsideApp(outside: boolean) {
+export function useLetGoOutsideApp(outside: boolean, signedOut: boolean) {
 	useEffect(() => {
 		if (outside) {
 			gate.drop();
 			gate.hold(false);
 		}
 	}, [outside]);
+	useEffect(() => {
+		if (signedOut) {
+			rememberLockAtLaunch(false);
+		}
+	}, [signedOut]);
 }

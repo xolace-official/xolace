@@ -132,7 +132,10 @@ const AppContent = () => {
 	const rootSheet = outsideSheet(useThemeColor("surface"));
 	useClearWidgetWhileSignedOut(isClerkLoaded && !isSignedIn);
 	useDropDraftsWhileSignedOut(isClerkLoaded && !isSignedIn);
-	useLetGoOutsideApp(gate !== "loading" && gate !== "(protected)");
+	useLetGoOutsideApp(
+		gate !== "loading" && gate !== "(protected)",
+		isClerkLoaded && !isSignedIn
+	);
 
 	useEffect(() => {
 		Sentry.setUser(userId ? { id: userId } : null);
