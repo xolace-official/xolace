@@ -42,7 +42,8 @@ export type AppLockOptions = {
 	/**
 	 * The system prompt's passcode screen is a separate screen that sends the app to the
 	 * background (Android 9 and 10). A background that starts during our own prompt is
-	 * then the prompt itself: it neither starts the away clock nor drops its result.
+	 * then the prompt itself: it doesn't drop the prompt's result, but the away clock
+	 * still starts, so a cancel after a long absence locks.
 	 */
 	readonly promptLeavesApp?: boolean;
 };

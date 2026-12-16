@@ -363,6 +363,46 @@ describe("an unlock result", () => {
 		expect(appLockView(result(passcode, "success")).status).toBe("off");
 	});
 
+	it("where the prompt leaves the app, a cancelled disable after a long absence locks", () => {
+		const leaves = initialAppLock(true, { promptLeavesApp: true });
+		const open = result(
+			startPrompt(run([ON, at("active", 0)], leaves)),
+			"success"
+		);
+		const prompting = startPrompt(appLockStep(open, DISABLE));
+		const away = appLockStep(prompting, at("background", 100));
+		// Either order: the result before the app is active again, or after.
+		const resultFirst = appLockStep(
+			result(away, "cancelled"),
+			at("active", 100 + 2 * MINUTE)
+		);
+		const activeFirst = result(
+			appLockStep(away, at("active", 100 + 2 * MINUTE)),
+			"cancelled"
+		);
+		for (const back of [resultFirst, activeFirst]) {
+			expect(appLockView(back)).toMatchObject({
+				covered: true,
+				prompt: "unlock",
+				status: "locked",
+			});
+		}
+	});
+
+	it("where the prompt leaves the app, an unlock that took longer than the timeout stays unlocked", () => {
+		const leaves = initialAppLock(true, { promptLeavesApp: true });
+		const prompting = startPrompt(run([ON, at("active", 0)], leaves));
+		const away = appLockStep(prompting, at("background", 100));
+		const back = appLockStep(
+			result(away, "success"),
+			at("active", 100 + 2 * MINUTE)
+		);
+		expect(appLockView(back)).toMatchObject({
+			covered: false,
+			status: "unlocked",
+		});
+	});
+
 	it("where the prompt leaves the app, a background with no prompt running still counts", () => {
 		const leaves = initialAppLock(true, { promptLeavesApp: true });
 		const open = result(

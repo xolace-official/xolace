@@ -45,7 +45,9 @@ function appStateStep(
 	}
 	if (event.state === "background") {
 		if (state.unlocking && state.promptLeavesApp) {
-			return { ...state, active };
+			// The prompt's own passcode screen: its result still counts, but the clock runs,
+			// so someone who leaves from there and cancels much later meets the lock.
+			return { ...state, active, awaySince: state.awaySince ?? event.at };
 		}
 		return {
 			...state,
@@ -80,12 +82,13 @@ function resultStep(
 	}
 	if (running.purpose === "disable") {
 		return event.result === "success"
-			? { ...done, awaySince: null, status: "off" }
+			? { ...done, awaySince: null, due: null, status: "off" }
 			: done;
 	}
 	switch (event.result) {
 		case "success":
-			return { ...done, message: null, status: "unlocked" };
+			// Just proved who they are, so time spent at the prompt isn't time away.
+			return { ...done, awaySince: null, message: null, status: "unlocked" };
 		case "cancelled":
 			return { ...done, message: null };
 		default:
