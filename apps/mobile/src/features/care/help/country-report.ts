@@ -25,3 +25,15 @@ export function regionToReport({
 	}
 	return upper;
 }
+
+/**
+ * How long to wait before trying a failed report again, by how many times it
+ * has failed; null once it has failed this often. Offline isn't a failure
+ * (Convex holds the write), so a failure is the backend refusing it, and
+ * trying forever would only repeat the refusal.
+ */
+export function countryRetryIn(failures: number): number | null {
+	return COUNTRY_RETRY_MS[failures - 1] ?? null;
+}
+
+const COUNTRY_RETRY_MS = [5000, 30_000, 120_000];

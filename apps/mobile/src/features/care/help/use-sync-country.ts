@@ -1,9 +1,12 @@
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import * as Localization from "expo-localization";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { regionToReport } from "@/features/care/help/country-report";
+import {
+	countryRetryIn,
+	regionToReport,
+} from "@/features/care/help/country-report";
 
 /**
  * Sends the device's region to the backend as the person's country, so the
@@ -11,39 +14,66 @@ import { regionToReport } from "@/features/care/help/country-report";
  * name that country's helplines (`preferences/country.ts`). Runs from the root
  * layout once the account's preferences row has loaded (nothing to save it on
  * before) and only when the region differs from what's stored. Each account
- * and region is reported once per launch (`regionToReport`); a failed report
- * is tried again on the next preferences change. Any region is sent, not only
- * the ones with resources today; offline, Convex holds it until it reconnects.
+ * and region is reported once per launch (`regionToReport`), so two devices
+ * don't answer each other's writes. `useLocales` re-renders when the phone's
+ * region changes, which reports the new one. A failed report is tried again
+ * after `countryRetryIn`. Any region is sent, not only the ones with resources
+ * today; offline, Convex holds it until it reconnects.
  */
 export function useSyncCountry(
 	preferences: { country?: string } | null | undefined,
 	accountId: string | null | undefined
 ) {
 	const setCountry = useMutation(api.preferences.country.setCountry);
+	const region = Localization.useLocales()[0]?.regionCode;
 	const reported = useRef<string | null>(null);
+	const failed = useRef({ count: 0, key: "" });
+	const [retry, setRetry] = useState(0);
+	const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const loaded = preferences != null;
 	const stored = preferences?.country;
+
 	useEffect(() => {
 		if (!loaded) {
 			return;
 		}
-		const region = regionToReport({
+		const next = regionToReport({
 			accountId,
-			region: Localization.getLocales()[0]?.regionCode,
+			region,
 			reported: reported.current,
 			stored,
 		});
-		if (!region) {
+		if (!next) {
 			return;
 		}
-		const key = `${accountId}:${region}`;
+		const key = `${accountId}:${next}`;
 		// Marked before the write lands, so a stored change meanwhile doesn't send it twice.
 		reported.current = key;
-		setCountry({ regionCode: region }).catch((err) => {
-			if (reported.current === key) {
+		setCountry({ regionCode: next })
+			.then(() => {
+				failed.current = { count: 0, key: "" };
+			})
+			.catch((err) => {
+				console.warn("[country] couldn't save the device region", err);
+				if (reported.current !== key) {
+					return;
+				}
 				reported.current = null;
+				const count = failed.current.key === key ? failed.current.count + 1 : 1;
+				failed.current = { count, key };
+				const wait = countryRetryIn(count);
+				if (wait !== null) {
+					retryTimer.current = setTimeout(() => setRetry((n) => n + 1), wait);
+				}
+			});
+	}, [loaded, stored, accountId, region, retry, setCountry]);
+
+	useEffect(
+		() => () => {
+			if (retryTimer.current) {
+				clearTimeout(retryTimer.current);
 			}
-			console.warn("[country] couldn't save the device region", err);
-		});
-	}, [loaded, stored, accountId, setCountry]);
+		},
+		[]
+	);
 }
