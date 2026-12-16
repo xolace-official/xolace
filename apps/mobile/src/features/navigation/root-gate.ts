@@ -3,6 +3,7 @@ export const ROOT_GROUPS = [
 	"(intake)",
 	"(protected)",
 	"(cant-reach)",
+	"(update-required)",
 ] as const;
 
 export type RootGroup = (typeof ROOT_GROUPS)[number];
@@ -16,6 +17,8 @@ export type RootGateInput = {
 	/** Crisis resources opened from the can't-reach message are on screen. */
 	readingHelp: boolean;
 	seatHeld: boolean;
+	/** This app is below its store's minimum supported version (`useRequiredUpdate`). */
+	updateRequired: boolean;
 };
 
 export type RootGate = "loading" | RootGroup;
@@ -48,10 +51,16 @@ function settledGate({
  * its way to crisis resources, instead of a spinner that never stops. Once someone has opened
  * crisis resources from it, the gate waits for them to come back to the message before it moves
  * on, so a returning connection never pulls a crisis line out from under them.
+ *
+ * An app below its store's minimum supported version opens `(update-required)` over every other
+ * group, signed in or out: "Update to continue" with its own way to crisis resources.
  */
 export function rootGate(input: RootGateInput): RootGate {
 	if (input.readingHelp) {
 		return "(cant-reach)";
+	}
+	if (input.updateRequired) {
+		return "(update-required)";
 	}
 	const gate = settledGate(input);
 	return gate === "loading" && input.cantReachXolace ? "(cant-reach)" : gate;

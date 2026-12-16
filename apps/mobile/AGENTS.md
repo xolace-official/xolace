@@ -171,11 +171,12 @@ worked example is `reach-me-on`: `reach-sheet-data.tsx` and `dev/`.
 
 ## The root guard
 
-`src/app/_layout.tsx` shows one of four groups, decided by `rootGate`
+`src/app/_layout.tsx` shows one of five groups, decided by `rootGate`
 (`src/features/navigation/root-gate.ts`, a pure function with its tests): `(first-run)`
 (promise, story, sign-in) while signed out, `(intake)` until onboarding is complete, then
 `(protected)`, with `(cant-reach)` in place of the gate's spinner once Xolace can't be
-reached. Change who sees what there and in its tests, never with a `<Redirect>` in a
+reached, and `(update-required)` over all of them while the app is below its store's
+minimum supported version. Change who sees what there and in its tests, never with a `<Redirect>` in a
 screen (`navigation/protected-navigation.test.ts`). `seatHeld` (the store) keeps `(first-run)` up for the seated moment after a sign-in;
 the sign-in hook releases it, and an onboarded account goes straight to `(protected)`.
 The launch cover and native splash sit before the guard and aren't first run's.

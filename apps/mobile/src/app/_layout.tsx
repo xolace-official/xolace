@@ -13,6 +13,7 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
 import { Settings } from "react-native-pulsar";
 import { useLaunchFonts } from "@/design/fonts";
+import { useRequiredUpdate } from "@/features/app-update/use-required-update";
 import { useUpdatePrompt } from "@/features/app-update/use-update-prompt";
 import { useDropDraftsWhileSignedOut } from "@/features/feedback/use-drop-drafts-while-signed-out";
 import { LaunchCover } from "@/features/launch/launch-cover";
@@ -103,17 +104,23 @@ const AppContent = () => {
 			? undefined
 			: context.profile.onboardingComplete === true;
 	const pathname = usePathname();
+	const updateRequired = useRequiredUpdate();
 	const gate = useRootGate({
 		authenticated: isAuthenticated,
 		authLoading: isAuthLoading,
 		cantReachXolace,
 		onboardingComplete,
 		seatHeld,
+		updateRequired,
 	});
 	const revealed = useLaunchRevealed();
 	// A root sheet can't present over a group's own sheet or modal, so the notice waits for it.
 	useUpdatePrompt({
-		gateLoading: gate === "loading" || gate === "(cant-reach)",
+		// The update screen already says to update; the dismissible notice never joins it.
+		gateLoading:
+			gate === "loading" ||
+			gate === "(cant-reach)" ||
+			gate === "(update-required)",
 		presented: isPresentedRoute(pathname),
 		revealed,
 	});
@@ -186,6 +193,9 @@ const AppContent = () => {
 				</Stack.Protected>
 				<Stack.Protected guard={isGroupOpen(gate, "(cant-reach)")}>
 					<Stack.Screen name="(cant-reach)" options={NO_HEADER} />
+				</Stack.Protected>
+				<Stack.Protected guard={isGroupOpen(gate, "(update-required)")}>
+					<Stack.Screen name="(update-required)" options={NO_HEADER} />
 				</Stack.Protected>
 				<Stack.Screen name="update" options={rootSheet} />
 				<Stack.Protected guard={TEST_BUILD}>

@@ -13,6 +13,7 @@ const SIGNED_OUT: RootGateInput = {
 	onboardingComplete: undefined,
 	readingHelp: false,
 	seatHeld: false,
+	updateRequired: false,
 };
 const SIGNED_IN = { ...SIGNED_OUT, authenticated: true };
 
@@ -23,14 +24,17 @@ function* everyInput(): Generator<RootGateInput> {
 				for (const onboardingComplete of [true, false, undefined]) {
 					for (const cantReachXolace of [true, false]) {
 						for (const readingHelp of [true, false]) {
-							yield {
-								authenticated,
-								authLoading,
-								cantReachXolace,
-								onboardingComplete,
-								readingHelp,
-								seatHeld,
-							};
+							for (const updateRequired of [true, false]) {
+								yield {
+									authenticated,
+									authLoading,
+									cantReachXolace,
+									onboardingComplete,
+									readingHelp,
+									seatHeld,
+									updateRequired,
+								};
+							}
 						}
 					}
 				}
@@ -129,9 +133,12 @@ describe("rootGate", () => {
 	it("never opens intake or the app for someone signed out", () => {
 		for (const input of everyInput()) {
 			if (!input.authenticated) {
-				expect(["loading", "(first-run)", "(cant-reach)"]).toContain(
-					rootGate(input)
-				);
+				expect([
+					"loading",
+					"(first-run)",
+					"(cant-reach)",
+					"(update-required)",
+				]).toContain(rootGate(input));
 			}
 		}
 	});
@@ -146,6 +153,23 @@ describe("rootGate", () => {
 				});
 			}
 		}
+	});
+
+	it("opens only the update screen for an app below the minimum, signed in or out", () => {
+		for (const input of everyInput()) {
+			if (input.updateRequired && !input.readingHelp) {
+				expect(rootGate(input)).toBe("(update-required)");
+			}
+			if (!input.updateRequired) {
+				expect(rootGate(input)).not.toBe("(update-required)");
+			}
+		}
+	});
+
+	it("never pulls open crisis resources away for the update screen", () => {
+		expect(
+			rootGate({ ...SIGNED_IN, readingHelp: true, updateRequired: true })
+		).toBe("(cant-reach)");
 	});
 
 	it("opens exactly one group, or none while loading, for every input", () => {
