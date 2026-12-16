@@ -67,6 +67,9 @@ export function toast(message: string, opts: ToastOptions = {}) {
 /** While held (the app lock's cover is up), no toast shows; the latest waits for release. */
 export const holdToasts = (held: boolean) => toastChannel.hold(held);
 
+/** Drops the toast waiting on a hold (a sign-out while locked), so it never shows. */
+export const dropHeldToast = () => toastChannel.drop();
+
 type PillProps = ToastComponentProps & {
 	message: string;
 	opts: ToastOptions;

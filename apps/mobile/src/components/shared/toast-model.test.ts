@@ -67,4 +67,15 @@ describe("createToastChannel", () => {
 		channel.hold(false);
 		expect(onHold).toHaveBeenCalledTimes(1);
 	});
+
+	it("drops the waiting toast, so nothing shows on release", () => {
+		const channel = createToastChannel<string>();
+		const run = vi.fn();
+		channel.attach("live");
+		channel.hold(true);
+		channel.send(run);
+		channel.drop();
+		channel.hold(false);
+		expect(run).not.toHaveBeenCalled();
+	});
 });

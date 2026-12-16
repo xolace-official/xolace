@@ -59,6 +59,10 @@ export function createToastChannel<P>({
 		detach() {
 			presenter = null;
 		},
+		/** Forgets the waiting toast: the hold ended with no one left to show it to. */
+		drop() {
+			waiting = null;
+		},
 		hold(nextHeld: boolean) {
 			if (nextHeld && !held && presenter) {
 				onHold?.(presenter);

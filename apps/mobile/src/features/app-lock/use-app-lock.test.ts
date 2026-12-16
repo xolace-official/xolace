@@ -11,6 +11,7 @@ import { useAppLockData } from "./use-app-lock";
 
 const phone = vi.hoisted(() => ({
 	authenticate: vi.fn(),
+	dropHeldToast: vi.fn(),
 	holdToasts: vi.fn(),
 	listeners: new Set<(next: string) => void>(),
 	readSetting: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("./device-lock", () => ({
 	saveSetting: phone.saveSetting,
 }));
 vi.mock("@/components/shared/toast", () => ({
+	dropHeldToast: phone.dropHeldToast,
 	holdToasts: phone.holdToasts,
 	toast: vi.fn(),
 }));
@@ -192,7 +194,7 @@ describe("useAppLockData and toasts", () => {
 		hook.unmount();
 	});
 
-	it("lets toasts go when the signed-in app unmounts while covered", async () => {
+	it("drops the waiting toast when the signed-in app unmounts while covered", async () => {
 		promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
 		const hook = renderHook(
@@ -202,6 +204,10 @@ describe("useAppLockData and toasts", () => {
 		await settle();
 		expect(hook.result().state.covered).toBe(true);
 		hook.unmount();
+		expect(phone.dropHeldToast).toHaveBeenCalledTimes(1);
+		const dropped = phone.dropHeldToast.mock.invocationCallOrder[0] ?? 0;
+		const released = phone.holdToasts.mock.invocationCallOrder.at(-1) ?? 0;
+		expect(dropped).toBeLessThan(released);
 		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
 	});
 });
