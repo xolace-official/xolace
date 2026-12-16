@@ -100,7 +100,7 @@ const AppContent = () => {
 
 	const context = useFullContext(!isAuthenticated || accountPending);
 	usePostHogIdentity();
-	useSyncCountry(context?.preferences);
+	useSyncCountry(context?.preferences, userId);
 	const onboardingComplete =
 		context === undefined
 			? undefined
