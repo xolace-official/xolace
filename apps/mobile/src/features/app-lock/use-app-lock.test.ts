@@ -1,0 +1,145 @@
+/**
+ * The data hook's own wiring, on fake phone calls: an account switch drops the old
+ * account's prompt result, and a setting that couldn't be read is read again on a
+ * return to the app and after an unlock. The rules themselves are in the model's tests.
+ */
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderHook } from "@/lib/test/mount-hook";
+import type { UnlockResult } from "./app-lock-types";
+import { useAppLockData } from "./use-app-lock";
+
+const phone = vi.hoisted(() => ({
+	authenticate: vi.fn(),
+	listeners: new Set<(next: string) => void>(),
+	readSetting: vi.fn(),
+	saveSetting: vi.fn(),
+}));
+
+vi.mock("react-native", () => ({
+	AppState: {
+		addEventListener: (_: string, listener: (next: string) => void) => {
+			phone.listeners.add(listener);
+			return { remove: () => phone.listeners.delete(listener) };
+		},
+		currentState: "active",
+	},
+	Platform: { OS: "ios" },
+}));
+vi.mock("./device-lock", () => ({
+	authenticate: phone.authenticate,
+	canAuthenticate: () => Promise.resolve(true),
+	PROMPT_LEAVES_APP: false,
+	readSetting: phone.readSetting,
+	saveSetting: phone.saveSetting,
+}));
+vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
+
+/** Each prompt waits until the test answers it. */
+function promptsAnsweredByHand() {
+	const answers: Array<(result: UnlockResult) => void> = [];
+	phone.authenticate.mockImplementation(
+		() =>
+			new Promise<UnlockResult>((resolve) => {
+				answers.push(resolve);
+			})
+	);
+	return answers;
+}
+
+const ON = { enabled: true, timeoutMs: 60_000 };
+
+const settle = () => act(async () => {});
+
+afterEach(() => {
+	vi.clearAllMocks();
+	phone.listeners.clear();
+});
+
+describe("useAppLockData after an account switch", () => {
+	it("drops the old account's unlock, so the new account stays locked", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{
+				userId: "user_a",
+			}
+		);
+		await settle();
+		expect(answers).toHaveLength(1);
+
+		hook.rerender({ userId: "user_b" });
+		await settle();
+		expect(answers).toHaveLength(2);
+
+		await act(async () => answers[0]?.("success"));
+		expect(hook.result().state).toMatchObject({
+			covered: true,
+			status: "locked",
+			unlocking: true,
+		});
+
+		await act(async () => answers[1]?.("success"));
+		expect(hook.result().state.status).toBe("unlocked");
+		hook.unmount();
+	});
+
+	it("drops the old account's turn-off, so nothing is saved for it", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{
+				userId: "user_a",
+			}
+		);
+		await settle();
+		await act(async () => answers[0]?.("success"));
+		await act(() => hook.result().actions.disable());
+		expect(answers).toHaveLength(2);
+
+		hook.rerender({ userId: "user_b" });
+		await settle();
+		await act(async () => answers[1]?.("success"));
+		expect(phone.saveSetting).not.toHaveBeenCalled();
+		expect(hook.result().state).toMatchObject({ on: true, status: "locked" });
+		hook.unmount();
+	});
+});
+
+describe("useAppLockData with a setting it couldn't read", () => {
+	it("reads it again on a return to the app and after an unlock, then stops", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockRejectedValue(new Error("keychain busy"));
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{
+				userId: "user_a",
+			}
+		);
+		await settle();
+		expect(phone.readSetting).toHaveBeenCalledTimes(1);
+		expect(hook.result().state.status).toBe("locked");
+
+		await act(async () => {
+			for (const listener of phone.listeners) {
+				listener("active");
+			}
+		});
+		expect(phone.readSetting).toHaveBeenCalledTimes(2);
+
+		phone.readSetting.mockResolvedValue(ON);
+		await act(async () => answers[0]?.("success"));
+		expect(phone.readSetting).toHaveBeenCalledTimes(3);
+		expect(hook.result().state.status).toBe("unlocked");
+
+		await act(async () => {
+			for (const listener of phone.listeners) {
+				listener("active");
+			}
+		});
+		expect(phone.readSetting).toHaveBeenCalledTimes(3);
+		hook.unmount();
+	});
+});
