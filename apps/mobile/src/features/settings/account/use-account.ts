@@ -22,6 +22,8 @@ import {
 	type NameKind,
 } from "@/features/settings/account/copy";
 import { saveFailed } from "@/features/settings/use-save-failed";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { getGrantedPushToken } from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 import { useSingleFlight } from "@/lib/use-single-flight";
@@ -57,7 +59,9 @@ function useSignOut() {
 export function useAccount(): Account {
 	const { user } = useUser();
 	const preferences = useQuery(api.preferences.get);
-	const summary = useQuery(api.profile.getSummary);
+	const summary = useStableQuery(api.profile.getSummary, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const updatePreferences = usePreferenceMutation();
 	const updateDisplayName = useMutation(api.profile.updateDisplayName);
 	const { status: plusStatus } = usePlusEntitlement();
@@ -114,12 +118,11 @@ export function useAccount(): Account {
 			cancelEdit: close,
 			closeLogOut: () => setLogOutOpen(false),
 			edit: (kind) => {
-				const current =
-					kind === "name"
-						? name
-						: space === undefined
-							? undefined
-							: spaceShown(space, COMPANION_FALLBACK_NAME);
+				const shownSpace =
+					space === undefined
+						? undefined
+						: spaceShown(space, COMPANION_FALLBACK_NAME);
+				const current = kind === "name" ? name : shownSpace;
 				if (current !== undefined) {
 					setServerError(null);
 					setEditing({ draft: current, kind });

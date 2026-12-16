@@ -405,6 +405,17 @@ describe("letters caps", () => {
 		expect(await send(user, OTHER_LETTER)).toEqual({ kind: "pass" });
 	});
 
+	it("lifts the day's limit when the client's now crosses midnight, not the clock", async () => {
+		const user = await writer();
+		await send(user);
+		const limitAt = async (now: number) =>
+			(await user.t.query(api.letters.status.get, { now })).writeLimit;
+
+		expect(await limitAt(NOW)).toBe("today");
+		// The clock stays put; the client's now is the sender's next day.
+		expect(await limitAt(NOW + DAY_MS)).toBeNull();
+	});
+
 	it("three waiting, unchecked ones included", async () => {
 		const user = await writer();
 		await send(user);

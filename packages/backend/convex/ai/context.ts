@@ -130,7 +130,12 @@ export const buildSessionContext = internalQuery({
 
 		// The memory profile, through the gate (read whole — it carries the
 		// longitudinal weight; recent rows below stay as a recency signal).
-		const memory = await openMemory(ctx, profile._id, args.reader ?? "mirror");
+		const memory = await openMemory(
+			ctx,
+			profile._id,
+			args.reader ?? "mirror",
+			clientNow(args.now)
+		);
 
 		// How the last sessions felt, without their words unless the gate allows them.
 		const recentMetadata = await readUnderstandings(ctx, memory.access, 5);
@@ -178,7 +183,8 @@ export const buildSessionContext = internalQuery({
 				: null,
 			profile: {
 				averageSessionDuration: profile.averageSessionDuration,
-				currentStreak: (await streakState(ctx, profile)).streak,
+				currentStreak: (await streakState(ctx, profile, clientNow(args.now)))
+					.streak,
 				dominantEmotionTags: profile.dominantEmotionTags,
 				onboardingComplete: profile.onboardingComplete,
 				sessionCount: profile.sessionCount,

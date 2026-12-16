@@ -220,7 +220,9 @@ const remembered = () =>
 	user.root.run(async (ctx) =>
 		rememberedItems(
 			ctx,
-			(await openMemory(ctx, user.profileId, "memoryProfileWriter")).access
+			(await openMemory(ctx, user.profileId, "memoryProfileWriter", Date.now()))
+				.access,
+			Date.now()
 		)
 	);
 
@@ -258,7 +260,9 @@ const checkIns = () =>
 	);
 
 const turnMemory = (reader: "mirror" | "talk" | "dailyQuote") =>
-	user.root.run(async (ctx) => openMemory(ctx, user.profileId, reader));
+	user.root.run(async (ctx) =>
+		openMemory(ctx, user.profileId, reader, Date.now())
+	);
 
 /** A tool they said helped, kept by hand: no session, so no model call. */
 const keepTool = (text: string, whenToUse: string, importance = 0.6) =>

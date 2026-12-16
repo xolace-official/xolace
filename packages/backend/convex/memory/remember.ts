@@ -6,6 +6,7 @@ import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { ERROR_CODES, MEMORY_CORRECTION_MAX_CHARS } from "../lib/shared";
 import { admitCorrection, isCorrectable } from "./correctionPolicy";
 import { doNotRecordOf, wordsToBlock } from "./doNotRecord";
@@ -112,12 +113,12 @@ const shownItemValidator = v.object({
 /** Forgets still inside their undo window, newest first. */
 const FORGOTTEN_SHOWN = 20;
 
-/** Forgets they can still undo, newest first. */
-async function undoable(ctx: QueryCtx, access: MemoryAccess) {
+/** Forgets they can still undo at `now`, newest first. */
+async function undoable(ctx: QueryCtx, access: MemoryAccess, now: number) {
 	const forgotten = await ctx.db
 		.query("memory_forgets")
 		.withIndex("by_emotionalProfileId_and_purgeAt", (q) =>
-			q.eq("emotionalProfileId", access.profileId).gt("purgeAt", Date.now())
+			q.eq("emotionalProfileId", access.profileId).gt("purgeAt", now)
 		)
 		.order("desc")
 		.take(FORGOTTEN_SHOWN);
@@ -144,12 +145,13 @@ const forgottenValidator = v.array(
  */
 // DEPRECATED(remove-after: app >= first version whose What Xolace remembers screen pages): reads only the newest 100 items; replaced by overview + itemsPage.
 export const list = query({
-	args: {},
-	handler: async (ctx) => {
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
+		const now = clientNow(args.now);
 		const access = await screenAccess(ctx);
-		const items = await rememberedItems(ctx, access);
+		const items = await rememberedItems(ctx, access, now);
 		return {
-			forgotten: await undoable(ctx, access),
+			forgotten: await undoable(ctx, access, now),
 			items: items.map(shownItem),
 			personalMemory: access.personalMemory,
 			waiting: items.filter(isWaiting).length,
@@ -167,11 +169,12 @@ export const list = query({
 
 /** The screen's frame: whether memory is on, and the forgets they can undo. */
 export const overview = query({
-	args: {},
-	handler: async (ctx) => {
+	// When the undo windows are read: one closes at its `purgeAt`.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const access = await screenAccess(ctx);
 		return {
-			forgotten: await undoable(ctx, access),
+			forgotten: await undoable(ctx, access, clientNow(args.now)),
 			personalMemory: access.personalMemory,
 		};
 	},
@@ -188,10 +191,15 @@ export const overview = query({
  * out of reach are left out.
  */
 export const itemsPage = query({
-	args: { paginationOpts: paginationOptsValidator },
-	handler: async (ctx, { paginationOpts }) => {
+	args: { now: queryNowArg, paginationOpts: paginationOptsValidator },
+	handler: async (ctx, { now, paginationOpts }) => {
 		const access = await screenAccess(ctx);
-		const read = await rememberedItemsPage(ctx, access, paginationOpts);
+		const read = await rememberedItemsPage(
+			ctx,
+			access,
+			paginationOpts,
+			clientNow(now)
+		);
 		return { ...read, page: read.page.map(shownItem) };
 	},
 	returns: paginationResultValidator(shownItemValidator),
@@ -210,12 +218,12 @@ const TOPIC_MAX_ITEMS = 100;
  * by, or wrote more than a topic, and then it covers nothing.
  */
 export const previewTopic = query({
-	args: { text: v.string() },
-	handler: async (ctx, { text }) => {
+	args: { now: queryNowArg, text: v.string() },
+	handler: async (ctx, { now, text }) => {
 		const access = await screenAccess(ctx);
 		const topic = topicOf(text);
 		const items = topic
-			? (await rememberedItems(ctx, access, TOPIC_READ))
+			? (await rememberedItems(ctx, access, clientNow(now), TOPIC_READ))
 					.filter((i) => coversTopic(i, topic))
 					.slice(0, TOPIC_MAX_ITEMS)
 			: [];
@@ -229,10 +237,12 @@ export const previewTopic = query({
 
 /** How many guesses wait for them: the quiet badge where the screen opens. */
 export const waiting = query({
-	args: {},
-	handler: async (ctx) => {
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const access = await screenAccess(ctx);
-		return (await rememberedItems(ctx, access)).filter(isWaiting).length;
+		return (await rememberedItems(ctx, access, clientNow(args.now))).filter(
+			isWaiting
+		).length;
 	},
 	returns: v.number(),
 });
@@ -243,7 +253,8 @@ async function theirItem(
 	itemId: Id<"memory_items">
 ): Promise<{ access: MemoryAccess; item: Doc<"memory_items"> }> {
 	const access = await screenAccess(ctx);
-	const item = await reachableItem(ctx, access, itemId);
+	// Mutations only: they read the clock.
+	const item = await reachableItem(ctx, access, itemId, Date.now());
 	if (!item) {
 		throw new ConvexError({
 			code: ERROR_CODES.memoryItemGone,
@@ -408,8 +419,9 @@ export const forgetTopic = mutation({
 			});
 		}
 		const items: Doc<"memory_items">[] = [];
+		const now = Date.now();
 		for (const id of new Set(itemIds)) {
-			const item = await reachableItem(ctx, access, id);
+			const item = await reachableItem(ctx, access, id, now);
 			if (item) {
 				items.push(item);
 			}

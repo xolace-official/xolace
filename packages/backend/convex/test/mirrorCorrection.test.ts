@@ -173,8 +173,9 @@ async function texts(): Promise<string[]> {
 			await rememberedItems(
 				ctx,
 				(
-					await openMemory(ctx, user.profileId, "mirror")
-				).access
+					await openMemory(ctx, user.profileId, "mirror", Date.now())
+				).access,
+				Date.now()
 			)
 		).map((i) => i.text)
 	);

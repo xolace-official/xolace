@@ -102,10 +102,12 @@ export const getAnchor = query({
 		if (!card || card.emotionalProfileId !== profile._id) {
 			return null;
 		}
+		const now = clientNow(args.now);
 		return await heldAnchor(
 			ctx,
 			card,
-			await anchorVersion(ctx, card, clientNow(args.now))
+			now,
+			await anchorVersion(ctx, card, now)
 		);
 	},
 	returns: v.union(anchorValidator, v.null()),
@@ -133,8 +135,12 @@ const answeredCardValidator = v.object({
  * asks, with the mirror answer the response reads as.
  */
 export const getAnswered = query({
-	// A string: the id comes from a link, so a malformed one is no card.
-	args: { cardId: v.string() },
+	args: {
+		// A string: the id comes from a link, so a malformed one is no card.
+		cardId: v.string(),
+		// When its anchor is read: a forgotten or expired item leaves it.
+		now: queryNowArg,
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const cardId = ctx.db.normalizeId("follow_up_cards", args.cardId);
@@ -148,7 +154,7 @@ export const getAnswered = query({
 		const version = saysHowItWent(card.anchorKind, card.anchorAnswer)
 			? "after"
 			: "before";
-		const held = await heldAnchor(ctx, card, version);
+		const held = await heldAnchor(ctx, card, clientNow(args.now), version);
 		const given = card.anchorAnswer ?? card.userResponse;
 		// Answered with a feeling (an older Telegram message, an older build),
 		// or the anchor no longer held: the mirror, as that answer was given.
@@ -217,7 +223,7 @@ async function toWaitingCard(
 	now: number
 ): Promise<Infer<typeof waitingCardValidator>> {
 	const version = await anchorVersion(ctx, card, now);
-	const anchor = await heldAnchor(ctx, card, version);
+	const anchor = await heldAnchor(ctx, card, now, version);
 	return {
 		_id: card._id,
 		anchor,

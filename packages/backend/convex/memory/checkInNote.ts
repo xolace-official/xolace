@@ -8,6 +8,7 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../_generated/server";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { calendarDay } from "./eventPolicy";
 import {
 	isCrisisSession,
@@ -94,8 +95,13 @@ export async function queueNote(
  * have changed since it was sent).
  */
 export const noteInput = internalQuery({
-	args: { at: v.number(), cardId: v.id("follow_up_cards") },
-	handler: async (ctx, { at, cardId }) => {
+	args: {
+		at: v.number(),
+		cardId: v.id("follow_up_cards"),
+		// The action's clock, for which events are over (lib/queryClock.ts).
+		now: queryNowArg,
+	},
+	handler: async (ctx, { at, cardId, now }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
 		if (!(card && card.helpedNote?.at === at)) {
 			return null;
@@ -124,7 +130,7 @@ export const noteInput = internalQuery({
 			return null;
 		}
 		return {
-			...(await extractionContext(ctx, profileId)),
+			...(await extractionContext(ctx, profileId, clientNow(now))),
 			generation: setting.generation,
 			profileId,
 			session: {
@@ -168,6 +174,7 @@ export const extractNote = internalAction({
 		const input = await ctx.runQuery(internal.memory.checkInNote.noteInput, {
 			at,
 			cardId,
+			now: readAt,
 		});
 		if (!input) {
 			return null;

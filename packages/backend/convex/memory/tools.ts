@@ -136,16 +136,16 @@ async function creditCard(
 	let started: Doc<"follow_up_cards"> | null = null;
 	if (creditsAnchoredTool(card.anchorKind)) {
 		tool = card.anchorItemId
-			? await anchoredTool(ctx, access, card.anchorItemId)
+			? await anchoredTool(ctx, access, card.anchorItemId, now)
 			: null;
 	} else if (card.helpedPick) {
 		// What they said helped (#1109), never a guess: a told tool only.
-		const picked = await anchoredTool(ctx, access, card.helpedPick.itemId);
+		const picked = await anchoredTool(ctx, access, card.helpedPick.itemId, now);
 		tool = picked && isTold(picked) ? picked : null;
 	} else if (guess.restore) {
 		// The guess a pick replaced, while a reader may still hold it, and
 		// the I'll do it it spent, unless another answer has spent it since.
-		tool = await anchoredTool(ctx, access, guess.restore.itemId);
+		tool = await anchoredTool(ctx, access, guess.restore.itemId, now);
 		const start = guess.restore.startedCardId
 			? await ctx.db.get("follow_up_cards", guess.restore.startedCardId)
 			: null;
@@ -170,7 +170,7 @@ async function creditCard(
 	// is the one this answer credits, and leaves the start as it was.
 	const spends =
 		started?.toolStarted &&
-		(await anchoredTool(ctx, access, started.toolStarted.itemId))?._id ===
+		(await anchoredTool(ctx, access, started.toolStarted.itemId, now))?._id ===
 			tool._id
 			? started
 			: null;
@@ -262,7 +262,7 @@ async function takeBack(
 ): Promise<void> {
 	const access = await memoryAccess(ctx, event.emotionalProfileId, "followUp");
 	// The weight lives on the tool's newest version (a new one keeps it).
-	const tool = await anchoredTool(ctx, access, event.itemId);
+	const tool = await anchoredTool(ctx, access, event.itemId, Date.now());
 	if (tool) {
 		const moved = event.importance - weightBefore;
 		await ctx.db.patch("memory_items", tool._id, {
@@ -332,7 +332,7 @@ export async function markToolUsed(
 	toolId: Id<"memory_items">,
 	now: number
 ): Promise<Id<"memory_items"> | null> {
-	const tool = await anchoredTool(ctx, access, toolId);
+	const tool = await anchoredTool(ctx, access, toolId, now);
 	if (!(tool && isTold(tool))) {
 		return null;
 	}

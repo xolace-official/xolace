@@ -194,6 +194,23 @@ describe("streak freeze (#434)", () => {
 		expect(context.streak).toBe(4);
 	});
 
+	it("getSummary and getFullContext count the streak to the client's day, not the clock's", async () => {
+		// A streak kept Monday and Tuesday lapses once the client's now is
+		// Thursday, with no freeze to bridge Wednesday; the clock never moves.
+		const user = await asNewUser();
+		await record(user, -1);
+		await record(user, 0);
+		const streakAt = async (day: number) => ({
+			context: (await user.t.query(api.users.getFullContext, { now: at(day) }))
+				.streak,
+			summary: (await user.t.query(api.profile.getSummary, { now: at(day) }))
+				.currentStreak,
+		});
+
+		expect(await streakAt(0)).toEqual({ context: 2, summary: 2 });
+		expect(await streakAt(2)).toEqual({ context: 0, summary: 0 });
+	});
+
 	it("getSummary reports the freezes left after a pending bridge", async () => {
 		// Fails if: the profile shows the stored count, which still includes a
 		// freeze the missed day has already spent (settle hasn't run yet).

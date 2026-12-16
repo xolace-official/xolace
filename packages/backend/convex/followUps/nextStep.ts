@@ -49,6 +49,7 @@ import {
 	query,
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	anchoredTool,
 	fittingTools,
@@ -109,9 +110,10 @@ const NOT_GOOD = new Set(["still_here", "heavier"]);
 async function notGoodAnswer(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
-	answer: AnchorAnswer
+	answer: AnchorAnswer,
+	now: number
 ): Promise<Anchor | null> {
-	const held = await heldAnchor(ctx, card);
+	const held = await heldAnchor(ctx, card, now);
 	const taken = held.kind === "mirror" ? held.answers : answersTaken(card);
 	const anchor = taken.some((a) => a.answer === answer)
 		? held
@@ -161,9 +163,10 @@ export async function ownCard(
 export async function memoryNextStep(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
-	answer: AnchorAnswer
+	answer: AnchorAnswer,
+	now: number
 ): Promise<NextStep | null> {
-	const anchor = await notGoodAnswer(ctx, card, answer);
+	const anchor = await notGoodAnswer(ctx, card, answer, now);
 	const access = anchor && (await toolAccess(ctx, card));
 	if (!(anchor && access)) {
 		return null;
@@ -171,13 +174,14 @@ export async function memoryNextStep(
 	const asked =
 		anchor.kind === "tool" && card.anchorItemId ? card.anchorItemId : null;
 	// The tool asked about, as its newest version.
-	const askedTool = asked ? await anchoredTool(ctx, access, asked) : null;
+	const askedTool = asked ? await anchoredTool(ctx, access, asked, now) : null;
 	const again = asked !== null && answer === "didnt_get_to_it";
 	const fitting = card.fittingTools ?? [];
 	const tools = await toolsToOffer(
 		ctx,
 		access,
-		again && asked ? [asked, ...fitting] : fitting
+		again && asked ? [asked, ...fitting] : fitting,
+		now
 	);
 	// No told tool at all: today's steps.
 	if (tools.length === 0) {
@@ -206,10 +210,16 @@ export async function memoryNextStep(
  * before or after the answer is saved.
  */
 export const get = query({
-	args: { answer: anchorAnswerValidator, cardId: v.id("follow_up_cards") },
-	handler: async (ctx, { answer, cardId }) => {
+	args: {
+		answer: anchorAnswerValidator,
+		cardId: v.id("follow_up_cards"),
+		now: queryNowArg,
+	},
+	handler: async (ctx, { answer, cardId, now }) => {
 		const card = await ownCard(ctx, cardId);
-		return card ? await memoryNextStep(ctx, card, answer) : null;
+		return card
+			? await memoryNextStep(ctx, card, answer, clientNow(now))
+			: null;
 	},
 	returns: v.union(nextStepValidator, v.null()),
 });
@@ -262,13 +272,14 @@ export async function queueFit(
  * rank: what it asks, and the session's mirror while a reader may recite it.
  */
 export const fitInput = internalQuery({
-	args: { cardId: v.id("follow_up_cards") },
-	handler: async (ctx, { cardId }) => {
+	args: { cardId: v.id("follow_up_cards"), now: queryNowArg },
+	handler: async (ctx, { cardId, ...args }) => {
+		const now = clientNow(args.now);
 		const card = await ctx.db.get("follow_up_cards", cardId);
 		const access = card && (await toolAccess(ctx, card));
 		const session = card && (await ctx.db.get("sessions", card.sessionId));
 		// No told tool to rank: no search to pay for.
-		const tools = access && (await toolsToOffer(ctx, access, []));
+		const tools = access && (await toolsToOffer(ctx, access, [], now));
 		if (!(card && access && session && tools?.length)) {
 			return null;
 		}
@@ -278,7 +289,7 @@ export const fitInput = internalQuery({
 				: undefined;
 		// The question only while its anchor is still held: a forgotten item's
 		// words never go to the embedder (`anchorQuestion` outlives a forget).
-		const anchor = await heldAnchor(ctx, card);
+		const anchor = await heldAnchor(ctx, card, now);
 		const question = anchor.kind === "mirror" ? undefined : anchor.question;
 		const text = [question, mirror ?? card.cardText]
 			.filter((line): line is string => Boolean(line))
@@ -297,6 +308,7 @@ export const fit = internalAction({
 	handler: async (ctx, { cardId }) => {
 		const input = await ctx.runQuery(internal.followUps.nextStep.fitInput, {
 			cardId,
+			now: Date.now(),
 		});
 		if (!input) {
 			return null;
@@ -342,7 +354,8 @@ export const saveFit = internalMutation({
 export async function checkInForTalk(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	cardId: Id<"follow_up_cards">
+	cardId: Id<"follow_up_cards">,
+	now: number
 ): Promise<{ answer: string; question: string } | null> {
 	const card = await ctx.db.get("follow_up_cards", cardId);
 	if (
@@ -361,7 +374,7 @@ export async function checkInForTalk(
 	const version = saysHowItWent(card.anchorKind, card.anchorAnswer)
 		? "after"
 		: "before";
-	const anchor = await heldAnchor(ctx, card, version);
+	const anchor = await heldAnchor(ctx, card, now, version);
 	const stored = card.anchorKind !== undefined && card.anchorKind !== "mirror";
 	if (stored && anchor.kind === "mirror") {
 		return null;

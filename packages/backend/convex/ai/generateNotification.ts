@@ -242,6 +242,7 @@ async function writerContext(
 	// Through the memory gate: null with personal memory off.
 	const renderedProfile = (
 		await ctx.runQuery(internal.memory.gate.readForTurn, {
+			now: Date.now(),
 			profileId: args.emotionalProfileId,
 			reader: "notification",
 		})

@@ -103,7 +103,7 @@ async function eventsAskedByFollowUps(
 				continue;
 			}
 			const version = await anchorVersion(ctx, card, now);
-			if ((await heldAnchor(ctx, card, version)).kind === "event") {
+			if ((await heldAnchor(ctx, card, now, version)).kind === "event") {
 				asked.add(card.anchorItemId);
 			}
 		}

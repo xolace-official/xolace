@@ -38,6 +38,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	askedOf,
 	NOTE_MAX_CHARS,
@@ -100,7 +101,8 @@ export const whatHelpedValidator = v.object({
 async function choicesFor(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	card: Doc<"follow_up_cards">
+	card: Doc<"follow_up_cards">,
+	now: number
 ): Promise<{ id: Id<"memory_items">; name: string }[]> {
 	if (
 		creditsAnchoredTool(card.anchorKind) ||
@@ -108,7 +110,7 @@ async function choicesFor(
 	) {
 		return [];
 	}
-	const tools = await toolsToOffer(ctx, access, card.fittingTools ?? []);
+	const tools = await toolsToOffer(ctx, access, card.fittingTools ?? [], now);
 	return tools
 		.flatMap((t) => (t.tool?.name ? [{ id: t._id, name: t.tool.name }] : []))
 		.slice(0, HELPED_CHOICES);
@@ -118,9 +120,10 @@ async function choicesFor(
 async function readingOf(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
-	answer: AnchorAnswer
+	answer: AnchorAnswer,
+	now: number
 ): Promise<string | undefined> {
-	const anchor = await heldAnchor(ctx, card);
+	const anchor = await heldAnchor(ctx, card, now);
 	const taken = anchor.kind === "mirror" ? anchor.answers : answersTaken(card);
 	return taken.find((a) => a.answer === answer)?.response;
 }
@@ -132,26 +135,31 @@ async function readingOf(
  * what their words kept show here once they land.
  */
 export const get = query({
-	args: { answer: anchorAnswerValidator, cardId: v.id("follow_up_cards") },
-	handler: async (ctx, { answer, cardId }) => {
+	args: {
+		answer: anchorAnswerValidator,
+		cardId: v.id("follow_up_cards"),
+		now: queryNowArg,
+	},
+	handler: async (ctx, { answer, cardId, ...args }) => {
+		const now = clientNow(args.now);
 		const card = await ownCard(ctx, cardId);
-		const reading = card && (await readingOf(ctx, card, answer));
+		const reading = card && (await readingOf(ctx, card, answer, now));
 		const access =
 			card && reading && GOOD.has(reading) ? await toolAccess(ctx, card) : null;
 		if (!(card && access)) {
 			return null;
 		}
-		const tools = await choicesFor(ctx, access, card);
+		const tools = await choicesFor(ctx, access, card, now);
 		const learns = await noteMayTeach(ctx, card);
 		if (!(learns || tools.length > 0)) {
 			return null;
 		}
 		const pick = card.helpedPick
-			? await anchoredTool(ctx, access, card.helpedPick.itemId)
+			? await anchoredTool(ctx, access, card.helpedPick.itemId, now)
 			: null;
 		const kept: Doc<"memory_items">[] = [];
 		for (const id of card.helpedNote?.kept ?? []) {
-			const item = await reachableItem(ctx, access, id);
+			const item = await reachableItem(ctx, access, id, now);
 			if (item) {
 				kept.push(item);
 			}
@@ -186,19 +194,25 @@ export const pick = mutation({
 		if (!(card && access)) {
 			return "refused" as const;
 		}
-		const tool = await anchoredTool(ctx, access, toolId);
-		const offered = await choicesFor(ctx, access, card);
+		const now = Date.now();
+		const tool = await anchoredTool(ctx, access, toolId, now);
+		const offered = await choicesFor(ctx, access, card, now);
 		if (!(tool && offered.some((c) => c.id === tool._id))) {
 			return "refused" as const;
 		}
 		if (card.helpedPick) {
-			const already = await anchoredTool(ctx, access, card.helpedPick.itemId);
+			const already = await anchoredTool(
+				ctx,
+				access,
+				card.helpedPick.itemId,
+				now
+			);
 			return already?._id === tool._id
 				? ("picked" as const)
 				: ("refused" as const);
 		}
 		await ctx.db.patch("follow_up_cards", card._id, {
-			helpedPick: { at: Date.now(), itemId: tool._id },
+			helpedPick: { at: now, itemId: tool._id },
 		});
 		await creditAgain(ctx, card._id);
 		return "picked" as const;
@@ -303,9 +317,10 @@ export const forgetTold = mutation({
 		const { profile } = await requireAuth(ctx);
 		const card = await ownCard(ctx, cardId);
 		const access = await memoryAccess(ctx, profile._id, "rememberScreen");
+		const now = Date.now();
 		const items: Doc<"memory_items">[] = [];
 		for (const id of card?.helpedNote?.kept ?? []) {
-			const item = await reachableItem(ctx, access, id);
+			const item = await reachableItem(ctx, access, id, now);
 			if (item) {
 				items.push(item);
 			}

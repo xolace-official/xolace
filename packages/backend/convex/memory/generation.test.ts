@@ -213,7 +213,7 @@ describe("an insight run that read before memory went off", () => {
 	it("saves no insight after memory is back on", async () => {
 		const sessionId = await remembered("Work weighs most on Sundays");
 		const { access } = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "insights")
+			openMemory(ctx, user.profileId, "insights", Date.now())
 		);
 		const runAt = Date.now();
 		await offAndOn();
@@ -304,7 +304,7 @@ describe("a talk's recall that read before memory went off", () => {
 	it("is dropped when it lands after memory is back on", async () => {
 		const past = await remembered("Tobi cancelled on me again");
 		const { access } = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "talk")
+			openMemory(ctx, user.profileId, "talk", Date.now())
 		);
 		await offAndOn();
 		vi.advanceTimersByTime(1000);

@@ -33,7 +33,7 @@ export const set = mutation({
 	handler: async (ctx, args) => {
 		const { profile, user } = await requireAuth(ctx);
 		if (args.choice === "yes") {
-			await requireAdult(ctx, { profile, user }, "ask");
+			await requireAdult(ctx, { profile, user }, "ask", Date.now());
 		}
 		const row = await ensureLetterProfile(ctx, profile._id);
 		if (row.optIn === args.choice) {

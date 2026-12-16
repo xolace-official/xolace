@@ -223,7 +223,9 @@ const remembered = () =>
 	user.root.run(async (ctx) =>
 		rememberedItems(
 			ctx,
-			(await openMemory(ctx, user.profileId, "memoryProfileWriter")).access
+			(await openMemory(ctx, user.profileId, "memoryProfileWriter", Date.now()))
+				.access,
+			Date.now()
 		)
 	);
 
@@ -264,7 +266,9 @@ const candidates = () =>
 	user.root.run((ctx) => ctx.db.query("event_check_ins").collect());
 
 const turnMemory = (reader: "mirror" | "talk" | "dailyQuote") =>
-	user.root.run(async (ctx) => openMemory(ctx, user.profileId, reader));
+	user.root.run(async (ctx) =>
+		openMemory(ctx, user.profileId, reader, Date.now())
+	);
 
 describe("an upcoming event (#1084)", () => {
 	it("is kept from a stated, dated event, with its date", async () => {

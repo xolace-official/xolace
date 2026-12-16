@@ -103,6 +103,7 @@ export async function proposeCorrections(
 	try {
 		const readAt = Date.now();
 		const known = await ctx.runQuery(internal.memory.items.correctionInput, {
+			now: readAt,
 			profileId: input.profileId,
 			reader: input.reader,
 		});

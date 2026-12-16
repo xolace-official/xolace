@@ -70,8 +70,9 @@ export async function nudgeCard(
 	card: Doc<"follow_up_cards">,
 	dedupeKey?: string
 ): Promise<void> {
-	const version = await anchorVersion(ctx, card, Date.now());
-	const anchor = await heldAnchor(ctx, card, version);
+	const now = Date.now();
+	const version = await anchorVersion(ctx, card, now);
+	const anchor = await heldAnchor(ctx, card, now, version);
 	let body =
 		anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version);
 	if (card.tier === "acute") {
@@ -107,7 +108,8 @@ export async function nudgeCard(
 export async function followUpNudgesAbout(
 	ctx: QueryCtx,
 	item: Pick<Doc<"memory_items">, "_id" | "chainId" | "emotionalProfileId">,
-	date: string
+	date: string,
+	now: number
 ): Promise<boolean> {
 	const pending = await ctx.db
 		.query("follow_up_cards")
@@ -131,7 +133,7 @@ export async function followUpNudgesAbout(
 	for (const card of asks) {
 		const held =
 			card.anchorItemId &&
-			(await anchoredEvent(ctx, access, card.anchorItemId));
+			(await anchoredEvent(ctx, access, card.anchorItemId, now));
 		if (
 			held &&
 			held._id === card.anchorItemId &&

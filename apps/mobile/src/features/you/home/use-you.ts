@@ -23,6 +23,8 @@ import {
 	rankView,
 	streakView,
 } from "@/features/you/home/you-model";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { playAffirmativePress } from "@/lib/haptics";
 import { useProfileSummary } from "@/lib/profile-summary";
@@ -44,11 +46,12 @@ function gated<T>(
 export function useYou(): YouHome {
 	const summary = useProfileSummary();
 	const history = useQuery(api.streaks.history.get);
-	const shelf = useQuery(api.achievements.display.shelf);
+	const now = useQueryNow(HOUR_MS);
+	const shelf = useStableQuery(api.achievements.display.shelf, { now });
 	const avatars = useQuery(api.avatars.listAvatars);
 	const mood = useQuery(api.profile.getMoodDelta);
 	const rank = useQuery(api.profile.getReflectionRank);
-	const guessesToCheck = useQuery(api.memory.remember.waiting);
+	const guessesToCheck = useStableQuery(api.memory.remember.waiting, { now });
 	const hidden = useHiddenCards();
 	const followUps = useYouFollowUps();
 	const { status: plus } = usePlusEntitlement();

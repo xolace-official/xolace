@@ -55,14 +55,13 @@ export function useSessionEndData({
 	const router = useRouter();
 	const posthog = usePostHog();
 	const { isNight } = useSessionMode();
+	const now = useQueryNow(HOUR_MS);
 	const session = useQuery(
 		api.sessions.getById,
-		sessionId ? { sessionId } : "skip"
+		sessionId ? { now, sessionId } : "skip"
 	);
-	const summary = useQuery(api.profile.getSummary);
-	const canAsk = useStableQuery(api.feedback.canAskContextual, {
-		now: useQueryNow(HOUR_MS),
-	});
+	const summary = useStableQuery(api.profile.getSummary, { now });
+	const canAsk = useStableQuery(api.feedback.canAskContextual, { now });
 	const record = useMutation(api.sessions.recordPostSessionFeedback);
 	const markUnlockSeen = useMutation(api.compounding.unlocks.markSeen);
 	const markUpsellShown = useMutation(api.compounding.upsell.markShown);

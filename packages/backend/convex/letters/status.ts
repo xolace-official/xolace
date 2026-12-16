@@ -4,12 +4,14 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { letterProfileOf, writeLimitOf } from "./profiles";
 import { lateRiskValidator } from "./validators";
 
 export const get = query({
-	args: {},
-	handler: async (ctx) => {
+	// When the day's letter is read as spent: it frees at their midnight.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const letterProfile = await letterProfileOf(ctx, profile._id);
 		const optIn: "yes" | "no" | "unset" = letterProfile?.optIn ?? "unset";
@@ -20,9 +22,10 @@ export const get = query({
 			// it first runs.
 			invite: (await ctx.db.query("letter_stats").first())?.invite ?? true,
 			// The sender's local day (YYYY-MM-DD, their timezone) of their last
-			// letter, held ones included. Convex doesn't re-run this query when
-			// the clock passes midnight, so a client compares it with its own
-			// local day and treats `writeLimit: "today"` as lifted once they differ.
+			// letter, held ones included. A build that sends no `now` gets a
+			// `writeLimit` that doesn't turn over at midnight, so a client
+			// compares this with its own local day and treats
+			// `writeLimit: "today"` as lifted once they differ.
 			lastSentDay: letterProfile?.lastSentDay ?? null,
 			// A late re-check found the sender at risk after they were told their
 			// letter was on its way: show intake's care (crisis or support
@@ -31,8 +34,13 @@ export const get = query({
 			optIn,
 			unopenedId:
 				optIn === "yes" ? (letterProfile?.unopenedLetterId ?? null) : null,
-			// As of this read: see `lastSentDay`.
-			writeLimit: await writeLimitOf(ctx, profile, letterProfile),
+			// As of the client's `now` (lib/queryClock.ts): see `lastSentDay`.
+			writeLimit: await writeLimitOf(
+				ctx,
+				profile,
+				letterProfile,
+				clientNow(args.now)
+			),
 		};
 	},
 	returns: v.object({

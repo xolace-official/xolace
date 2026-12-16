@@ -231,7 +231,8 @@ const asReplyCard = async (
  */
 async function hasNextStep(
 	ctx: QueryCtx,
-	card: Doc<"follow_up_cards">
+	card: Doc<"follow_up_cards">,
+	now: number
 ): Promise<boolean> {
 	const given =
 		card.anchorAnswer ??
@@ -243,7 +244,7 @@ async function hasNextStep(
 	) {
 		return false;
 	}
-	return (await memoryNextStep(ctx, card, given)) !== null;
+	return (await memoryNextStep(ctx, card, given, now)) !== null;
 }
 
 /** The link a reply was claimed for, still live and not relinked since. */
@@ -319,7 +320,9 @@ export const replyContext = internalQuery({
 			.unique();
 		const { now } = args;
 		const step =
-			card !== null && card === tapped && (await hasNextStep(ctx, card));
+			card !== null &&
+			card === tapped &&
+			(await hasNextStep(ctx, card, args.now));
 		return {
 			card: card ? await asReplyCard(ctx, card, now) : null,
 			memory: (await talkPreload(ctx, profile, now, { reader: "telegram" }))

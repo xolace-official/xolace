@@ -85,7 +85,8 @@ export const moveEvent = mutation({
 		) {
 			return { outcome: "gone" as const };
 		}
-		const today = calendarDay(Date.now(), await timezoneOf(ctx, profile._id));
+		const at = Date.now();
+		const today = calendarDay(at, await timezoneOf(ctx, profile._id));
 		if (
 			!isEventDate(date) ||
 			daysFrom(today, date) < -1 ||
@@ -99,7 +100,7 @@ export const moveEvent = mutation({
 		// The very version its question was written from, as `heldAnchor`
 		// holds it: a correction since, or a forget, and there's nothing to move.
 		const access = await memoryAccess(ctx, profile._id, "followUp");
-		const held = await anchoredEvent(ctx, access, card.anchorItemId);
+		const held = await anchoredEvent(ctx, access, card.anchorItemId, at);
 		if (
 			!held ||
 			held._id !== card.anchorItemId ||
@@ -110,7 +111,7 @@ export const moveEvent = mutation({
 		if (card.anchorDate === date) {
 			return { outcome: "unchanged" as const };
 		}
-		const shown = await anchorVersion(ctx, card, Date.now());
+		const shown = await anchorVersion(ctx, card, at);
 		const moved = await moveEventOnScreen(
 			ctx,
 			profile._id,
@@ -140,11 +141,7 @@ export const moveEvent = mutation({
 			shown,
 		});
 		return {
-			anchor: await heldAnchor(
-				ctx,
-				now,
-				await anchorVersion(ctx, now, Date.now())
-			),
+			anchor: await heldAnchor(ctx, now, at, await anchorVersion(ctx, now, at)),
 			outcome: "moved" as const,
 		};
 	},
