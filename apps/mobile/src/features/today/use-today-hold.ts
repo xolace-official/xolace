@@ -1,4 +1,4 @@
-// biome-ignore lint/style/noRestrictedImports: predates the connection model; move to useOffline() (src/lib/connection) when this hook is next reworked.
+// biome-ignore lint/style/noRestrictedImports: the launch hold (TODAY_HOLD_MS, 2.5s) ends before useOffline()'s 3s grace could, so it reads NetInfo's first answer to stop holding at once when offline.
 import { useNetInfo } from "@react-native-community/netinfo";
 import { useEffect, useState } from "react";
 import { TODAY_HOLD_MS, todayHolds } from "./today-model";
