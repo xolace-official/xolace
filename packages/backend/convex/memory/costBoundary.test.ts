@@ -8,18 +8,25 @@ import { describe, expect, it } from "vitest";
  * `recordEmbedding` / `recordAnthropicCall`) itself, unless it hands the
  * tokens back to a caller that does. And every reader that blocks by the
  * do-not-record list reads it whole, through `doNotRecordOf`. This scans
- * convex/memory/ for both. Lexical: a function is a top-level declaration,
+ * convex/memory/ for both. Lexical: a function is a top-level declaration
+ * that must record once per paid call it makes (or per handed-back search),
  * and a call made through a helper outside the lists below is not seen.
  */
 const SPENDS =
-	/(?<!function )\b(?:request[A-Z]\w*|embedQuery|embed|embedMany|generateText|generateObject|getAnthropicClient|search(?:Episodes|Items|Tools))\(|\brag\.(?:add|addAsync|search)\(|\.messages\.(?:create|stream)\(/;
-const RECORDS = /\brecord(?:MemoryCost|Embedding|AnthropicCall)\(/;
+	/(?<!function )\b(?:request[A-Z]\w*|embedQuery|embed|embedMany|generateText|generateObject|search(?:Episodes|Items|Tools))\(|\brag\.(?:add|addAsync|search)\(|\.messages\.(?:create|stream)\(/g;
+const RECORDS = /\brecord(?:MemoryCost|Embedding|AnthropicCall)\(/g;
 
 /** Functions that return the tokens they spent for their caller to record. */
 const HANDS_BACK: Record<string, string> = {
 	searchEpisodes: "returns embedTokens; recall (memory/gate.ts) records them",
 	searchItems: "returns embedTokens; recall (memory/gate.ts) records them",
 	searchTools: "returns embedTokens; recall and fittingTools record them",
+};
+
+/** Functions whose one record sums several paid calls' tokens, and how. */
+const ONE_RECORD_FOR_ALL: Record<string, string> = {
+	recall:
+		"one recordEmbedding adds the query embed to the three lanes' embedTokens",
 };
 
 /**
@@ -64,14 +71,16 @@ function declarations(src: string) {
 	}));
 }
 
-/** Declarations that spend on a model or embedder and neither record nor hand back. */
+/** Declarations that make more paid calls than they record, unless they hand the tokens back. */
 function unrecorded(file: string, src: string): string[] {
-	return declarations(src)
-		.filter(
-			({ body, name }) =>
-				SPENDS.test(body) && !RECORDS.test(body) && !(name in HANDS_BACK)
-		)
-		.map(({ line, name }) => `${file}:${line} ${name}`);
+	return declarations(src).flatMap(({ body, line, name }) => {
+		const paid = [...body.matchAll(SPENDS)].length;
+		const records = [...body.matchAll(RECORDS)].length;
+		const needed = name in ONE_RECORD_FOR_ALL ? Math.min(paid, 1) : paid;
+		return records < needed && !(name in HANDS_BACK)
+			? [`${file}:${line} ${name} (${paid} paid, ${records} recorded)`]
+			: [];
+	});
 }
 
 describe("memory cost and do-not-record boundary", () => {
@@ -104,16 +113,22 @@ describe("memory cost and do-not-record boundary", () => {
 	it("sees a call that isn't recorded", () => {
 		const call =
 			"export async function f(ctx) {\n\tconst r = await requestX(p);\n";
-		expect(unrecorded("x.ts", call)).toEqual(["x.ts:1 f"]);
+		expect(unrecorded("x.ts", call)).toEqual(["x.ts:1 f (1 paid, 0 recorded)"]);
 		expect(
 			unrecorded("x.ts", `${call}\tawait recordAnthropicCall(ctx, r);\n}`)
 		).toEqual([]);
 		expect(
 			unrecorded(
 				"x.ts",
+				`${call}\tawait recordEmbedding(ctx, e);\n\tawait searchTools(ctx, q);\n}`
+			)
+		).toEqual(["x.ts:1 f (2 paid, 1 recorded)"]);
+		expect(
+			unrecorded(
+				"x.ts",
 				"const g = async () => {\n\tawait rag.add(ctx, e);\n};"
 			)
-		).toEqual(["x.ts:1 g"]);
+		).toEqual(["x.ts:1 g (1 paid, 0 recorded)"]);
 		expect(
 			unrecorded(
 				"x.ts",
