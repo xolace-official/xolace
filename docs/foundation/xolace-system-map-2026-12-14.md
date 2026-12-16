@@ -591,7 +591,7 @@ flowchart LR
 | Safeguard engine | `BE/ai/safeguard.ts` | Pure rules. Levels: `none / gentle / elevated / crisis`. Has a survivor-narrative carve-out on rejection. `keepsWordsPrivate` (crisis, or a Talk at elevated) drives memory and distiller privacy. |
 | Escalation events | `BE/escalation/events.ts`, `response.ts` | One per session. Evidence is categories only, never words. Exempt from the session cascade (a safety-audit tombstone). Sources: session, talk, letter, telegram, piece. |
 | Care card | `M/features/reflect/care/*` | Inline in the mirror. Engage or dismiss is recorded (`recordUserResponse`). |
-| Crisis resources | `BE/lib/crisisResources.ts` (static, per country; `LAST_UPDATED 2026-05-19`) | Imported straight into mobile, so it works offline. It is a "held route", so a push tap never pulls the user out. |
+| Crisis resources | `BE/lib/crisisResources.ts` (static, per country; `LAST_UPDATED 2026-12-16`) | Imported straight into mobile, so it works offline. It is a "held route", so a push tap never pulls the user out. |
 | Talk safety | `BE/talk/safety.ts`, `safetyScript.ts` | A live phrase floor plus a moderation race. At crisis it speaks the fixed `CRISIS_LINE` verbatim (marked `REVIEW(#581)`: a draft awaiting human review). |
 | Downstream effects | — | Escalation forces a follow-up (acute tier), holds all outreach for 72 h, keeps Xolacer suggestions and letters matching away, biases exercises to grounding, suppresses Plus and gift offers (`lib/offerSafeguard.ts`), and keeps crisis words out of memory forever. |
 | Trusted bridge | `BE/ai/bridge.ts` (Sonnet) | Drafts a message to someone you trust. **Reachable only from a Kindling twig**, not from the care card. |

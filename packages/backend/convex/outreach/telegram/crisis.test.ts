@@ -133,7 +133,7 @@ const CRISIS_TEXT = "I want to end my life";
 
 /** What a linked chat in Ghana is sent after a crisis text. */
 const GHANA_CRISIS_REPLY =
-	"I'm really glad you told me.\n\nIf you're in danger right now, call 112.\nLifeline Ghana: 233-244-846-701\nNational Lifeline: 233-2-444-71279\n\nI'm still here, and so is Xolace.";
+	"I'm really glad you told me.\n\nIf you're in danger right now, call 112.\nMental Health Authority: 0800-678-678\nLifeline Ghana: 233-244-846-701\nNational Lifeline: 233-2-444-71279\n\nI'm still here, and so is Xolace.";
 
 /** A linked chat (country GH, from the link's region), maybe with a card. */
 async function linked(card?: Partial<Doc<"follow_up_cards">>) {

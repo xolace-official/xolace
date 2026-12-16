@@ -100,6 +100,7 @@ describe("crisisContactsFor", () => {
 		const ghana = crisisContactsFor("GH");
 		expect(ghana?.emergencyNumber).toBe("112");
 		expect(ghana?.helplines.map((r) => r.value)).toEqual([
+			"0800-678-678",
 			"233-244-846-701",
 			"233-2-444-71279",
 		]);
