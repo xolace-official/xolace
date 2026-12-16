@@ -1,6 +1,7 @@
 import { routeKeepingGiftCode } from "@/features/gifts/link/pending-gift";
 import { noteWidgetOpen } from "@/features/widgets/widget-opens";
 import { lanternSystemPath } from "@/lib/lantern-share-links";
+import { linkThroughGate, navigationHeld } from "@/lib/navigation-gate";
 
 /**
  * Rewrites a deep link before the router sees it. Lantern shares link to
@@ -8,9 +9,12 @@ import { lanternSystemPath } from "@/lib/lantern-share-links";
  * `library/<slug>`. Gift links (`/gift/<code>`) open the claim sheet, or keep
  * their code until someone signed in and onboarded can claim it (#1027).
  * Every other link passes through untouched. Every link passes here, cold
- * start or warm, so a widget open is noted here (#958).
+ * start or warm, so a widget open is noted here (#958). While the app lock covers
+ * the app, a link waits and opens after unlock, and a gift link keeps its code for
+ * the claim watcher (#1140).
  */
 export function redirectSystemPath({
+	initial,
 	path,
 }: {
 	initial: boolean;
@@ -18,7 +22,11 @@ export function redirectSystemPath({
 }) {
 	try {
 		noteWidgetOpen(path);
-		return lanternSystemPath(routeKeepingGiftCode(path));
+		const held = navigationHeld();
+		return linkThroughGate(
+			lanternSystemPath(routeKeepingGiftCode(path, held)),
+			initial
+		);
 	} catch {
 		return path;
 	}

@@ -27,6 +27,7 @@ import { ReflectDraftGuard } from "@/features/reflect/reflect-draft";
 import { useClearWidgetWhileSignedOut } from "@/features/widgets/widget-sync-host";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { useLetGoOutsideApp } from "@/lib/navigation-gate";
 import { outsideSheet } from "@/lib/root-screen";
 import { OBSERVE_FILTERED_PARAMS, screenName } from "@/lib/screen-name";
 import { ChatLocalDataGuard } from "@/lib/stream-chat/chat-local-data-guard";
@@ -129,6 +130,7 @@ const AppContent = () => {
 	const rootSheet = outsideSheet(useThemeColor("surface"));
 	useClearWidgetWhileSignedOut(isClerkLoaded && !isSignedIn);
 	useDropDraftsWhileSignedOut(isClerkLoaded && !isSignedIn);
+	useLetGoOutsideApp(gate !== "loading" && gate !== "(protected)");
 
 	useEffect(() => {
 		Sentry.setUser(userId ? { id: userId } : null);

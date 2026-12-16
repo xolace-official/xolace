@@ -1,7 +1,12 @@
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { dropHeldToast, holdToasts } from "@/components/shared/toast";
+import type { AppLockStatus } from "@/features/app-lock/app-lock-types";
 import { quietAnnouncements } from "@/lib/announce";
-import { dropRoute, holdNavigation } from "@/lib/navigation-gate";
+import {
+	dropRoute,
+	holdNavigation,
+	rememberLockAtLaunch,
+} from "@/lib/navigation-gate";
 
 /**
  * While covered, nothing new shows, speaks or opens beneath: a toast waits for unlock (only
@@ -18,17 +23,24 @@ export function holdBeneath(covered: boolean) {
 /**
  * Follows the cover from a layout effect, so the first render and an account change hold
  * before any passive effect beneath can toast. An unmount (a sign-out while locked) drops
- * what waited, so it never shows on the signed-out screens.
+ * what waited, so it never shows on the signed-out screens. Whether the lock is on is kept
+ * for the next launch, whose link is rewritten before the setting is read.
  */
-export function useHoldBeneath(covered: boolean) {
+export function useHoldBeneath(covered: boolean, status: AppLockStatus) {
 	useLayoutEffect(() => {
 		holdBeneath(covered);
 	}, [covered]);
+	useEffect(() => {
+		if (status !== "loading") {
+			rememberLockAtLaunch(status !== "off");
+		}
+	}, [status]);
 	useLayoutEffect(
 		() => () => {
 			dropHeldToast();
 			dropRoute();
 			holdBeneath(false);
+			rememberLockAtLaunch(false);
 		},
 		[]
 	);

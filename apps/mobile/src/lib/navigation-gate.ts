@@ -1,7 +1,8 @@
 import { type Href, router } from "expo-router";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { goHome } from "@/lib/landing";
 import { createNavigationGate } from "@/lib/navigation-gate-model";
+import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
 /** Where self-started navigation goes, and how: the gate opens it now or after unlock. */
 export type GateRoute =
@@ -22,8 +23,15 @@ function openRoute(route: GateRoute) {
  * On iOS a screen presented after the app lock's cover stacks above it (#1140), so
  * nothing the app starts by itself opens while covered: the app lock holds this gate,
  * and the latest route opens after unlock.
+ *
+ * A cold start's link is rewritten before the app lock has read its setting, so the
+ * gate starts held when the lock was on last time; the app lock takes over once it
+ * mounts, and a launch that ends up signed out lets go (the root layout).
  */
-const gate = createNavigationGate<GateRoute>(openRoute);
+const LOCK_ON = "xolace-app-lock-on";
+const gate = createNavigationGate<GateRoute>(openRoute, {
+	held: zustandJSONStorage.getItem(LOCK_ON) === "1",
+});
 
 /** Opens a route now, or after unlock while the app lock covers the app. */
 export const sendRoute = (route: GateRoute) => gate.send(route);
@@ -39,3 +47,37 @@ export const navigationHeld = () => gate.held();
 /** For hosts that wait for unlock before deciding to open anything. */
 export const useNavigationHeld = () =>
 	useSyncExternalStore(gate.subscribe, gate.held);
+
+/** The app lock: whether the next launch starts held. Not secret, just a hint. */
+export function rememberLockAtLaunch(on: boolean) {
+	zustandJSONStorage.setItem(LOCK_ON, on ? "1" : "0").catch(() => undefined);
+}
+
+/**
+ * `+native-intent`: a link opens now, or waits for unlock. While held, the router gets a
+ * path that leaves the screen as it is: none for a warm link, the landing for a cold
+ * start. "/" only opens the app, so nothing waits for it.
+ */
+export function linkThroughGate(path: string, initial: boolean): string | null {
+	if (!gate.held()) {
+		return path;
+	}
+	if (path !== "/") {
+		gate.send({ how: "navigate", href: path as Href });
+	}
+	return initial ? "/" : null;
+}
+
+/**
+ * The root layout: a launch that started held but never reaches the signed-in app
+ * (signed out, onboarding) has no app lock to let go, so it lets go here and drops
+ * the link it held.
+ */
+export function useLetGoOutsideApp(outside: boolean) {
+	useEffect(() => {
+		if (outside) {
+			gate.drop();
+			gate.hold(false);
+		}
+	}, [outside]);
+}

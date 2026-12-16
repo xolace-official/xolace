@@ -18,6 +18,7 @@ const phone = vi.hoisted(() => ({
 	listeners: new Set<(next: string) => void>(),
 	quiet: vi.fn(),
 	readSetting: vi.fn(),
+	remember: vi.fn(),
 	saveSetting: vi.fn(),
 }));
 
@@ -42,6 +43,7 @@ vi.mock("@/lib/announce", () => ({ quietAnnouncements: phone.quiet }));
 vi.mock("@/lib/navigation-gate", () => ({
 	dropRoute: phone.dropRoute,
 	holdNavigation: phone.holdNavigation,
+	rememberLockAtLaunch: phone.remember,
 }));
 vi.mock("@/components/shared/toast", () => ({
 	dropHeldToast: phone.dropHeldToast,
@@ -228,5 +230,19 @@ describe("useAppLockData and what's beneath", () => {
 		const letGo = phone.holdNavigation.mock.invocationCallOrder.at(-1) ?? 0;
 		expect(routeDropped).toBeLessThan(letGo);
 		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);
+	});
+
+	it("tells the next launch the lock is on, and forgets it on sign-out", async () => {
+		promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		expect(phone.remember).not.toHaveBeenCalled();
+		await settle();
+		expect(phone.remember).toHaveBeenLastCalledWith(true);
+		hook.unmount();
+		expect(phone.remember).toHaveBeenLastCalledWith(false);
 	});
 });
