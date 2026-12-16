@@ -8,7 +8,10 @@ import {
 	PRIVACY_COPY as C,
 	type Retention,
 } from "@/features/settings/privacy/copy";
-import type { Privacy } from "@/features/settings/privacy/privacy-data";
+import type {
+	AppLockSwitch,
+	Privacy,
+} from "@/features/settings/privacy/privacy-data";
 import {
 	askAfterCount,
 	memoryOn,
@@ -21,7 +24,10 @@ import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
-export function usePrivacy(letters: ComposedSwitch): Privacy {
+export function usePrivacy(
+	letters: ComposedSwitch,
+	appLock: AppLockSwitch
+): Privacy {
 	const preferences = useQuery(api.preferences.get);
 	const guessesToCheck = useStableQuery(api.memory.remember.waiting, {
 		now: useQueryNow(HOUR_MS),
@@ -115,6 +121,7 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 					save(to);
 				}
 			},
+			setAppLock: appLock.set,
 			setMemory: (on) => {
 				updatePreferences({ personalMemoryEnabled: on }).catch(saveFailed);
 			},
@@ -124,6 +131,7 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 			},
 		},
 		state: {
+			appLock: { available: appLock.available, on: appLock.on },
 			applying,
 			guessesToCheck,
 			loading: preferences === undefined,

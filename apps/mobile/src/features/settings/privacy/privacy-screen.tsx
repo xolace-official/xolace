@@ -9,6 +9,7 @@ import {
 import { TileRow } from "@/components/settings-kit/tile-row";
 import { LegalBottomSheet } from "@/components/shared/legal-bottom-sheet";
 import { PRIVACY_POLICY } from "@/components/shared/legal-content";
+import { AppLockSection } from "@/features/settings/privacy/app-lock-section";
 import {
 	PRIVACY_COPY as C,
 	PRIVACY_ICONS as I,
@@ -20,25 +21,8 @@ import {
 	keepCard,
 	shownRetention,
 } from "@/features/settings/privacy/privacy-model";
+import { Section } from "@/features/settings/privacy/section";
 import { SettingsSwitchRow } from "@/features/settings/settings-switch-row";
-
-function Section({
-	title,
-	note,
-	children,
-}: {
-	title: string;
-	note?: string;
-	children: ReactNode;
-}) {
-	return (
-		<View className="mt-7">
-			<SectionTitle>{title}</SectionTitle>
-			{children}
-			{note ? <Footnote className="text-foreground/52">{note}</Footnote> : null}
-		</View>
-	);
-}
 
 export function PrivacyScreen({
 	scrolledToEnd = false,
@@ -66,6 +50,7 @@ export function PrivacyScreen({
 				ref={scroll}
 			>
 				<KeepCard card={card} />
+				<AppLockSection />
 				<Section note={C.memoryNote} title={C.memory}>
 					<SettingsCard>
 						<Rows>

@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import type { IconName } from "@/components/shared/icon";
 
 export const PRIVACY_COPY = {
@@ -19,6 +20,14 @@ export const PRIVACY_COPY = {
 		ok: "Delete them",
 		title: (ago: string) => `Delete sessions older than ${ago}?`,
 	},
+	appLock: "This phone",
+	appLockNote:
+		Platform.OS === "ios"
+			? "Xolace asks for Face ID, Touch ID or your phone’s passcode when it opens, and after a minute away."
+			: "Xolace asks for your fingerprint, face or your phone’s PIN when it opens, and after a minute away.",
+	appLockRow: "App lock",
+	appLockUnavailable:
+		"Set a passcode on your phone to use the app lock. Xolace uses your phone’s own lock.",
 	copy: "Get a copy of my data",
 	copyUrl: "mailto:privacy@xolaceinc.com?subject=A%20copy%20of%20my%20data",
 	copyValue: "Email",

@@ -4,9 +4,18 @@ import type { PastRetention } from "@/features/settings/privacy/privacy-model";
 import { usePrivacy } from "@/features/settings/privacy/use-privacy";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 
+/** The app lock on this phone (#1137), composed by the route; `available` is null while it's checked. */
+export type AppLockSwitch = {
+	on: boolean;
+	available: boolean | null;
+	/** Off asks for Face ID or the passcode first. */
+	set: (on: boolean) => void;
+};
+
 export type Privacy = {
 	state: {
 		loading: boolean;
+		appLock: { on: boolean; available: boolean | null };
 		memory: boolean;
 		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
 		guessesToCheck: number | undefined;
@@ -19,6 +28,7 @@ export type Privacy = {
 		policyOpen: boolean;
 	};
 	actions: {
+		setAppLock: (on: boolean) => void;
 		setMemory: (on: boolean) => void;
 		openRemember: () => void;
 		setShare: (on: boolean) => void;
@@ -47,13 +57,17 @@ export function PrivacyProvider({
 
 export function PrivacyData({
 	letters,
+	appLock,
 	children,
 }: {
 	letters: ComposedSwitch;
+	appLock: AppLockSwitch;
 	children: ReactNode;
 }) {
 	return (
-		<PrivacyProvider value={usePrivacy(letters)}>{children}</PrivacyProvider>
+		<PrivacyProvider value={usePrivacy(letters, appLock)}>
+			{children}
+		</PrivacyProvider>
 	);
 }
 
