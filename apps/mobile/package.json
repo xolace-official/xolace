@@ -83,7 +83,7 @@
     "expo-media-library": "~58.0.15",
     "expo-notifications": "~58.1.11",
     "expo-observe": "~58.1.2",
-    "expo-router": "~58.1.0",
+    "expo-router": "~58.0.35",
     "expo-secure-store": "~58.0.4",
     "expo-sensors": "~58.0.5",
     "expo-sharing": "~58.0.24",
@@ -150,6 +150,12 @@
       "// buildFromSource": "expo-image-manipulator@57.0.6's prebuilt xcframework was compiled against an older ExpoModulesCore ABI (AnyModule._decorateModule(object:in:), 2-arg) and dyld-crashes at launch against core 57.0.3 (3-arg, +appContext). Build it from source until the upstream prebuilt is rebuilt.",
       "buildFromSource": [
         "expo-image-manipulator"
+      ]
+    },
+    "install": {
+      "// exclude": "expo-router 58.1.0 never runs useFocusEffect on the screen a Stack.Protected guard falls back to on a cold start, so (protected)/index never redirects to Today and the app opens blank (expo/expo#55445). 58.0.35 has the same native code. Drop this once a fixed release ships.",
+      "exclude": [
+        "expo-router"
       ]
     }
   },
