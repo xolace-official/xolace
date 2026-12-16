@@ -1,6 +1,8 @@
+import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useCallback, useEffect } from "react";
 import { BackHandler, Keyboard, Modal, Platform, View } from "react-native";
 import { FullWindowOverlay } from "react-native-screens";
+import { useAppTheme } from "@/context/app-theme-context";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { AppLockScreen } from "@/features/app-lock/app-lock-screen";
 import { coverLayer } from "@/features/app-lock/cover-layer";
@@ -62,9 +64,14 @@ function CoverLayer({
 	children: ReactNode;
 	onBack: () => void;
 }) {
+	const { isDark } = useAppTheme();
+	// Android copies the app's status-bar icons into the Modal's window only when it opens;
+	// RN's StatusBar also sets them on that window, so the lock's icons follow the app theme.
+	const bar = <StatusBar style={isDark ? "light" : "dark"} />;
 	if (Platform.OS === "ios") {
 		return (
 			<FullWindowOverlay unstable_accessibilityContainerViewIsModal>
+				{bar}
 				<View className="flex-1">{children}</View>
 			</FullWindowOverlay>
 		);
@@ -77,6 +84,7 @@ function CoverLayer({
 			statusBarTranslucent
 			visible
 		>
+			{bar}
 			{children}
 		</Modal>
 	);
