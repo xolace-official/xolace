@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect } from "react";
-import { Keyboard, Modal, Platform, View } from "react-native";
+import { type ReactNode, useCallback, useEffect } from "react";
+import { BackHandler, Keyboard, Modal, Platform, View } from "react-native";
 import { FullWindowOverlay } from "react-native-screens";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { AppLockScreen } from "@/features/app-lock/app-lock-screen";
@@ -21,6 +21,10 @@ export function AppLockCover({
 }) {
 	const { state } = useAppLock();
 	const layer = coverLayer(state.status, launchCoverUp);
+	// The lock stays until the owner confirms it's them: Android back does nothing. Kept in
+	// the component, so help shown over the lock (#1139) can make back close it first.
+	const onBack = useCallback(() => undefined, []);
+	useBackWhile(layer === "in-tree", onBack);
 	useHoldBeneath(state.covered);
 	return (
 		<View className="flex-1">
@@ -33,7 +37,7 @@ export function AppLockCover({
 				</View>
 			) : null}
 			{layer === "window" ? (
-				<CoverLayer>
+				<CoverLayer onBack={onBack}>
 					<AppLockScreen />
 				</CoverLayer>
 			) : null}
@@ -51,7 +55,13 @@ export function AppLockCover({
  * draw over, so it's a Modal: its own window above the app's, which takes the back button.
  * Anything meant to show while locked (crisis help) goes inside this layer, never as a route.
  */
-function CoverLayer({ children }: { children: ReactNode }) {
+function CoverLayer({
+	children,
+	onBack,
+}: {
+	children: ReactNode;
+	onBack: () => void;
+}) {
 	if (Platform.OS === "ios") {
 		return (
 			<FullWindowOverlay unstable_accessibilityContainerViewIsModal>
@@ -63,7 +73,7 @@ function CoverLayer({ children }: { children: ReactNode }) {
 		<Modal
 			animationType="none"
 			navigationBarTranslucent
-			onRequestClose={ignoreBack}
+			onRequestClose={onBack}
 			statusBarTranslucent
 			visible
 		>
@@ -72,8 +82,19 @@ function CoverLayer({ children }: { children: ReactNode }) {
 	);
 }
 
-/** The lock stays until the owner confirms it's them: Android back does nothing. */
-const ignoreBack = () => undefined;
+/** The in-tree view has no window of its own to take Android back, so it takes it here. */
+function useBackWhile(active: boolean, onBack: () => void) {
+	useEffect(() => {
+		if (!active) {
+			return;
+		}
+		const back = BackHandler.addEventListener("hardwareBackPress", () => {
+			onBack();
+			return true;
+		});
+		return () => back.remove();
+	}, [active, onBack]);
+}
 
 /** While covered, the keyboard beneath closes. Toasts are held by the data hook. */
 function useHoldBeneath(covered: boolean) {
