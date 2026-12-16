@@ -347,8 +347,9 @@ what it may show: ADR 0005. How each part works is in its file's header
 
 What ships where: `.agents/rules/release.md`.
 
-- Production `runtimeVersion` is `{ policy: "fingerprint" }`; store builds from before
-  the switch (shipped `1.14.0`) get no fingerprint-runtime OTAs.
+- Every variant's `runtimeVersion` is `{ policy: "fingerprint" }`; store builds from
+  before the switch (shipped `1.14.0`) get no fingerprint-runtime OTAs, and nor do
+  `preview` builds made before preview switched (1.18.0).
 - `release/production-guard.ts` fails a production build or export on test config: fix
   the EAS `production` environment, never the guard, unless the rule itself is wrong.
 

@@ -26,7 +26,6 @@ function requireEnv(name: string, value: string | undefined): string {
 
 const IS_DEV = process.env.APP_VARIANT === "development";
 const IS_PREVIEW = process.env.APP_VARIANT === "preview";
-const IS_PRODUCTION = !(IS_DEV || IS_PREVIEW);
 // The `e2e` build profile (eas.json): a Release simulator build for the E2E suite.
 const IS_E2E = process.env.EXPO_PUBLIC_E2E === "1";
 
@@ -419,9 +418,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 			},
 		],
 	],
-	runtimeVersion: {
-		policy: IS_PRODUCTION ? "fingerprint" : "appVersion",
-	},
+	// Every variant: a native change gives a new runtime, so an OTA reaches
+	// only builds with the native code it was built against.
+	runtimeVersion: { policy: "fingerprint" },
 	scheme: APP_SCHEME,
 	slug: "xolace",
 	updates: {
