@@ -305,6 +305,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 		"@clerk/expo",
 		"@clerk/expo-google-signin",
 		"expo-secure-store",
+		[
+			"expo-local-authentication",
+			{
+				// Without it iOS offers only the passcode for the app lock.
+				faceIDPermission: "Allow Xolace to use Face ID to unlock the app.",
+			},
+		],
 		"expo-apple-authentication",
 		[
 			"expo-notifications",
