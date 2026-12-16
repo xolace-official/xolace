@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo } from "react-native";
 import { Presets } from "react-native-pulsar";
 import { type SharedValue, useSharedValue } from "react-native-reanimated";
 import { NEUTRAL } from "@/components/xolace-face/pose";
+import { announce } from "@/lib/announce";
 import { playAffirmativePress, playSessionComplete } from "@/lib/haptics";
 import { COPY } from "./copy";
 import { SESSION_FACE } from "./face/session-face";
@@ -150,7 +150,7 @@ export function useMomentFlow({
 		position.set(SAME);
 		setAnswer({ moment: 1, step: null, unsure: true });
 		face.to(SESSION_FACE.thinking);
-		AccessibilityInfo.announceForAccessibility(COPY.notSureLine);
+		announce(COPY.notSureLine);
 	};
 
 	const slide: SliderHandlers = {

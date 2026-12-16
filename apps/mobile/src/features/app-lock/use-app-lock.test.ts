@@ -14,6 +14,7 @@ const phone = vi.hoisted(() => ({
 	dropHeldToast: vi.fn(),
 	holdToasts: vi.fn(),
 	listeners: new Set<(next: string) => void>(),
+	quiet: vi.fn(),
 	readSetting: vi.fn(),
 	saveSetting: vi.fn(),
 }));
@@ -35,6 +36,7 @@ vi.mock("./device-lock", () => ({
 	readSetting: phone.readSetting,
 	saveSetting: phone.saveSetting,
 }));
+vi.mock("@/lib/announce", () => ({ quietAnnouncements: phone.quiet }));
 vi.mock("@/components/shared/toast", () => ({
 	dropHeldToast: phone.dropHeldToast,
 	holdToasts: phone.holdToasts,
@@ -151,7 +153,7 @@ describe("useAppLockData with a setting it couldn't read", () => {
 });
 
 describe("useAppLockData and toasts", () => {
-	it("holds toasts while covered and lets them go on unlock", async () => {
+	it("holds toasts and quiets announcements while covered, and lets both go on unlock", async () => {
 		const answers = promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
 		const hook = renderHook(
@@ -160,9 +162,11 @@ describe("useAppLockData and toasts", () => {
 		);
 		await settle();
 		expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
+		expect(phone.quiet).toHaveBeenLastCalledWith(true);
 
 		await act(async () => answers[0]?.("success"));
 		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
+		expect(phone.quiet).toHaveBeenLastCalledWith(false);
 		hook.unmount();
 	});
 
@@ -188,6 +192,7 @@ describe("useAppLockData and toasts", () => {
 		await act(async () => {
 			backAt("active");
 			expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
+			expect(phone.quiet).toHaveBeenLastCalledWith(true);
 		});
 		expect(hook.result().state.status).toBe("locked");
 		now.mockRestore();

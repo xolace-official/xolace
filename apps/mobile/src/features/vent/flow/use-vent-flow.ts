@@ -1,6 +1,6 @@
 import type { SkTypeface } from "@shopify/react-native-skia";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { AccessibilityInfo, PixelRatio } from "react-native";
+import { PixelRatio } from "react-native";
 import { withTiming } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
 import { useSkiaBodyFace } from "@/design/skia-face";
@@ -26,6 +26,7 @@ import {
 	buildWordLayer,
 	type WordRect,
 } from "@/features/vent/words/word-layer";
+import { announce } from "@/lib/announce";
 
 const GONE_AFTER_MS = WORD_BURN_MS + 500;
 const GONE_AFTER_REDUCED_MS = 500;
@@ -42,7 +43,7 @@ export type VentSeed = {
 
 type WordLayout = { rects: WordRect[]; fontSize: number; lineH: number };
 
-const say = (s: string) => AccessibilityInfo.announceForAccessibility(s);
+const say = (s: string) => announce(s);
 
 export function useVentFlow(
 	backend: VentBackend,

@@ -4,7 +4,7 @@ import {
 	type ToastManager,
 	type ToastRootAnimation,
 } from "heroui-native";
-import { AccessibilityInfo, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import {
@@ -16,6 +16,7 @@ import {
 	toastHaptic,
 } from "@/components/shared/toast-model";
 import { REDUCED_FADE_MS } from "@/design/springs";
+import { announce } from "@/lib/announce";
 import { cn } from "@/lib/cn";
 import { playErrorNotice } from "@/lib/haptics";
 
@@ -58,9 +59,7 @@ export function toast(message: string, opts: ToastOptions = {}) {
 			duration: toastDuration(opts),
 		});
 		toastHaptic(opts, playErrorNotice)?.();
-		AccessibilityInfo.announceForAccessibility(
-			toastAnnouncement(message, opts)
-		);
+		announce(toastAnnouncement(message, opts));
 	});
 }
 

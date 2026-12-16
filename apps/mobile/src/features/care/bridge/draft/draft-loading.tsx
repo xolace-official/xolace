@@ -1,11 +1,12 @@
 import { useEffect } from "react";
-import { AccessibilityInfo, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { FluxFace } from "@/components/shared/flux-face";
 import { useBridgeScreen } from "@/features/care/bridge/bridge-data";
 import { recipientOf } from "@/features/care/bridge/bridge-model";
 import { COPY } from "@/features/care/bridge/copy";
 import { ShimmerText } from "@/features/care/bridge/draft/shimmer-text";
+import { announce } from "@/lib/announce";
 
 const FLUX_SIZE = 132;
 
@@ -15,7 +16,7 @@ export function DraftLoading() {
 	// The live region below is Android's; VoiceOver hears it as an announcement.
 	useEffect(() => {
 		if (Platform.OS === "ios") {
-			AccessibilityInfo.announceForAccessibility(title);
+			announce(title);
 		}
 	}, [title]);
 	return (

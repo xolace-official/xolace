@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 import {
 	NetworkDownIndicator,
 	useChannelContext,
@@ -8,6 +8,7 @@ import {
 } from "stream-chat-expo";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
+import { announce } from "@/lib/announce";
 import { CONNECTION_GRACE_MS } from "@/lib/connection/connection-model";
 import { useReach } from "@/lib/connection/use-connection";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
@@ -49,7 +50,7 @@ function useSpokenOnIos(line: string | null): void {
 		const step = stripSpeech(heard.current, line);
 		heard.current = step.heard;
 		if (step.announce !== null) {
-			AccessibilityInfo.announceForAccessibilityWithOptions(step.announce, {
+			announce(step.announce, {
 				queue: true,
 			});
 		}

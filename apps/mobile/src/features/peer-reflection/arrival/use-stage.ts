@@ -1,8 +1,8 @@
 import { useIsFocused } from "expo-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { AccessibilityInfo } from "react-native";
 import { Presets } from "react-native-pulsar";
 import { useAppActive } from "@/components/shared/use-app-active";
+import { announce } from "@/lib/announce";
 import { playAffirmativePress, playResonanceToggle } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useLater } from "@/lib/use-later";
@@ -69,7 +69,7 @@ export function useStage(
 				}
 				face.glance();
 				if (c === n) {
-					AccessibilityInfo.announceForAccessibility(announcementOf(set, n));
+					announce(announcementOf(set, n));
 				}
 			},
 			onRead: face.read,
@@ -78,7 +78,7 @@ export function useStage(
 				if (set === "none") {
 					Presets.murmur();
 					face.alone();
-					AccessibilityInfo.announceForAccessibility(announcementOf(set, 0));
+					announce(announcementOf(set, 0));
 				}
 				playScene();
 			},

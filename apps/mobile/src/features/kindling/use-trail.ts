@@ -1,6 +1,7 @@
 import { useFocusEffect, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState } from "react-native";
+import { AppState } from "react-native";
+import { announce } from "@/lib/announce";
 import { playSoftPress, playTextureSelect } from "@/lib/haptics";
 import { COPY } from "./copy";
 import type { Kindling } from "./kindling-data";
@@ -123,9 +124,7 @@ export function useTrail(
 		const run = tendRun(latest.current.now, i, last);
 		setShown((s) => s.map((x, j) => (j === i ? "done" : x)));
 		setHeld((h) => holdFor(h, i, run));
-		AccessibilityInfo.announceForAccessibility(
-			COPY.a11y.announce(tendedCount(run.after), run.after.length)
-		);
+		announce(COPY.a11y.announce(tendedCount(run.after), run.after.length));
 		tend.tend(i, run.toFire, () => {
 			setHeld((h) => letGo(h, i));
 			landed();

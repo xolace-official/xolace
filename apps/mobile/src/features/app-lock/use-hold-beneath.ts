@@ -1,8 +1,14 @@
 import { useLayoutEffect } from "react";
 import { dropHeldToast, holdToasts } from "@/components/shared/toast";
+import { quietAnnouncements } from "@/lib/announce";
 
-/** While covered, nothing new shows beneath: a toast waits for unlock (only the latest). */
+/**
+ * While covered, nothing new shows or speaks beneath: a toast waits for unlock (only the
+ * latest), and announcements are dropped. Speech comes back first, so the toast that
+ * waited is read out when it shows.
+ */
 export function holdBeneath(covered: boolean) {
+	quietAnnouncements(covered);
 	holdToasts(covered);
 }
 
