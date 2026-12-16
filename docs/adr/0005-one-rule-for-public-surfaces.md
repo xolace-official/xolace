@@ -29,3 +29,7 @@ Decided in [Widget v1: Xolace speaks first on the home and lock screen](https://
 ## Amendment: an anchored check-in's question (#1112)
 
 The Telegram reveal exception now also covers an anchored check-in's question: once the user taps to reveal, a check-in anchored on a tool, an event or something they told quotes the anchor's question, with its answers as buttons. Not when the anchor touches a loss, a breakup, their health or their care, in its item's words, the event's name or the question itself (the bar named event pushes already use, `touchesCare` in `memory/itemPolicy.ts`, without their Plus gate: the reveal is the user's own tap). Those keep the card text and the feeling answers, as acute and escalation-derived check-ins always do.
+
+## Amendment: the app lock (#1135)
+
+The **app lock** covers the app, not public surfaces: with it on, widgets and notification previews still follow this rule unchanged.
