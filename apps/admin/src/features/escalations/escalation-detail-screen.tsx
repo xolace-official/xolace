@@ -79,10 +79,19 @@ export function EscalationDetailScreen({ id }: { id: string }) {
 				<EscalationDetail
 					event={event}
 					onMarkReviewed={(notes) =>
-						runAction(
-							() => markReviewed({ eventId: event._id, notes }),
-							"Marked reviewed"
-						)
+						runAction(async () => {
+							const { changed } = await markReviewed({
+								eventId: event._id,
+								notes,
+							});
+							// Another admin reviewed it first: a review is final, so these
+							// notes weren't saved. Say so instead of "Marked reviewed".
+							if (!changed) {
+								throw new Error(
+									"Someone already reviewed this event. Your notes weren't saved."
+								);
+							}
+						}, "Marked reviewed")
 					}
 				/>
 			) : null}
