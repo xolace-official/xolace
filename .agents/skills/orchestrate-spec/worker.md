@@ -12,8 +12,7 @@ build on, what to leave for later, and the owner's latest decisions.
   `AGENTS.md` "Read when" names for the areas you touch, and each touched package's
   `AGENTS.md`.
 - A backend change needs this worktree's own Convex dev deployment:
-  `bun run setup:worktree --convex new`. If `convex dev` appends its agent-rules
-  block to `packages/backend/AGENTS.md`, restore that file before you commit.
+  `bun run setup:worktree --convex new`.
 
 ## Build
 
