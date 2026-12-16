@@ -1,0 +1,417 @@
+import { describe, expect, it } from "vitest";
+import {
+	type AppLockEvent,
+	type AppLockState,
+	appLockStep,
+	appLockView,
+	initialAppLock,
+} from "./app-lock-model";
+
+const MINUTE = 60_000;
+
+const run = (events: readonly AppLockEvent[], start = initialAppLock(true)) =>
+	events.reduce(appLockStep, start);
+
+const ON: AppLockEvent = {
+	enabled: true,
+	timeoutMs: MINUTE,
+	type: "setting-loaded",
+};
+const OFF: AppLockEvent = {
+	enabled: false,
+	timeoutMs: MINUTE,
+	type: "setting-loaded",
+};
+const at = (
+	state: "active" | "inactive" | "background",
+	time: number
+): AppLockEvent => ({ at: time, state, type: "app-state" });
+
+/** Starts whatever prompt the view asks for, as the data hook does. */
+function startPrompt(state: AppLockState): AppLockState {
+	const prompt = appLockView(state).prompt;
+	if (!prompt) {
+		throw new Error("no prompt was asked for");
+	}
+	return appLockStep(state, { purpose: prompt, type: "unlock-started" });
+}
+
+const result = (
+	state: AppLockState,
+	outcome: "success" | "cancelled" | "failed" | "no_passcode"
+) =>
+	appLockStep(state, {
+		generation: state.unlocking?.generation ?? -1,
+		result: outcome,
+		type: "unlock-result",
+	});
+
+/** Locked with the lock on, prompted once and unlocked. */
+const unlocked = (start = 0) =>
+	result(startPrompt(run([ON, at("active", start)])), "success");
+
+describe("a cold start", () => {
+	it("is covered while the setting loads", () => {
+		expect(appLockView(initialAppLock(true))).toMatchObject({
+			covered: true,
+			prompt: null,
+			status: "loading",
+		});
+	});
+
+	it("locks when the lock is on, and asks for the prompt at once", () => {
+		expect(appLockView(run([ON]))).toMatchObject({
+			covered: true,
+			prompt: "unlock",
+			status: "locked",
+		});
+	});
+
+	it("waits to prompt until the app is in the foreground", () => {
+		const locked = run([ON], initialAppLock(false));
+		expect(appLockView(locked).prompt).toBeNull();
+		expect(appLockView(appLockStep(locked, at("active", 0))).prompt).toBe(
+			"unlock"
+		);
+	});
+
+	it("is off, uncovered, when the lock is off", () => {
+		expect(appLockView(run([OFF]))).toMatchObject({
+			covered: false,
+			prompt: null,
+			status: "off",
+		});
+	});
+
+	it("stays locked, never off, when the setting can't be read", () => {
+		expect(appLockView(run([{ type: "setting-failed" }]))).toMatchObject({
+			covered: true,
+			prompt: "unlock",
+			status: "locked",
+		});
+	});
+
+	it("a setting that arrives after the first one changes nothing", () => {
+		expect(appLockView(run([ON, OFF])).status).toBe("locked");
+	});
+});
+
+describe("the away clock", () => {
+	it("stays unlocked just under the timeout", () => {
+		const back = run(
+			[at("background", 1000), at("active", 1000 + MINUTE - 1)],
+			unlocked()
+		);
+		expect(appLockView(back).status).toBe("unlocked");
+	});
+
+	it("locks at the timeout", () => {
+		const back = run(
+			[at("background", 1000), at("active", 1000 + MINUTE)],
+			unlocked()
+		);
+		expect(appLockView(back)).toMatchObject({
+			covered: true,
+			prompt: "unlock",
+			status: "locked",
+		});
+	});
+
+	it("locks over the timeout", () => {
+		const back = run(
+			[at("background", 1000), at("active", 1000 + 5 * MINUTE)],
+			unlocked()
+		);
+		expect(appLockView(back).status).toBe("locked");
+	});
+
+	it("never starts on inactive, as the system prompt itself makes iOS inactive", () => {
+		const back = run(
+			[at("inactive", 1000), at("active", 1000 + 10 * MINUTE)],
+			unlocked()
+		);
+		expect(appLockView(back).status).toBe("unlocked");
+	});
+
+	it("counts from going to the background, not from a later inactive", () => {
+		const back = run(
+			[
+				at("inactive", 1000),
+				at("background", 2000),
+				at("inactive", 2000 + MINUTE - 10),
+				at("active", 2000 + MINUTE),
+			],
+			unlocked()
+		);
+		expect(appLockView(back).status).toBe("locked");
+	});
+
+	it("locks when the clock moved backwards", () => {
+		const back = run(
+			[at("background", 10_000), at("active", 9000)],
+			unlocked()
+		);
+		expect(appLockView(back).status).toBe("locked");
+	});
+
+	it("starts again from zero after each return", () => {
+		const back = run(
+			[
+				at("background", 1000),
+				at("active", 1000 + MINUTE - 1),
+				at("background", 2 * MINUTE),
+				at("active", 3 * MINUTE - 1),
+			],
+			unlocked()
+		);
+		expect(appLockView(back).status).toBe("unlocked");
+	});
+
+	it("with Immediately (0), locks on any return from the background", () => {
+		const immediately: AppLockEvent = {
+			enabled: true,
+			timeoutMs: 0,
+			type: "setting-loaded",
+		};
+		const open = result(
+			startPrompt(run([immediately, at("active", 0)])),
+			"success"
+		);
+		const back = run([at("background", 5000), at("active", 5000)], open);
+		expect(appLockView(back).status).toBe("locked");
+	});
+
+	it("is ignored while the lock is off", () => {
+		const back = run([
+			OFF,
+			at("active", 0),
+			at("background", 1000),
+			at("active", 1000 + 60 * MINUTE),
+		]);
+		expect(appLockView(back)).toMatchObject({
+			covered: false,
+			prompt: null,
+			status: "off",
+		});
+	});
+});
+
+describe("the automatic prompt", () => {
+	it("is asked for exactly once per lock", () => {
+		const prompting = startPrompt(run([ON, at("active", 0)]));
+		expect(appLockView(prompting)).toMatchObject({
+			prompt: null,
+			unlocking: true,
+		});
+		const cancelled = result(prompting, "cancelled");
+		expect(appLockView(cancelled)).toMatchObject({
+			covered: true,
+			prompt: null,
+			status: "locked",
+			unlocking: false,
+		});
+	});
+
+	it("isn't asked for again by the prompt's own inactive and active", () => {
+		const prompting = startPrompt(run([ON, at("active", 0)]));
+		const cancelled = run(
+			[at("inactive", 10), at("active", 20)],
+			result(prompting, "cancelled")
+		);
+		expect(appLockView(cancelled).prompt).toBeNull();
+	});
+
+	it("comes back once when a locked app returns from the background", () => {
+		const cancelled = result(
+			startPrompt(run([ON, at("active", 0)])),
+			"cancelled"
+		);
+		const back = run([at("background", 100), at("active", 200)], cancelled);
+		expect(appLockView(back).prompt).toBe("unlock");
+	});
+
+	it("is asked for again by the Unlock button", () => {
+		const cancelled = result(
+			startPrompt(run([ON, at("active", 0)])),
+			"cancelled"
+		);
+		expect(appLockView(appLockStep(cancelled, { type: "unlock" })).prompt).toBe(
+			"unlock"
+		);
+	});
+
+	it("isn't asked for while one is already running", () => {
+		const prompting = startPrompt(run([ON, at("active", 0)]));
+		expect(
+			appLockView(appLockStep(prompting, { type: "unlock" })).prompt
+		).toBeNull();
+	});
+
+	it("is asked for again by the next lock", () => {
+		const relocked = run(
+			[at("background", 1000), at("active", 1000 + MINUTE)],
+			unlocked()
+		);
+		expect(appLockView(relocked).prompt).toBe("unlock");
+	});
+});
+
+describe("an unlock result", () => {
+	it("unlocks on success", () => {
+		expect(appLockView(unlocked())).toMatchObject({
+			covered: false,
+			message: null,
+			status: "unlocked",
+			unlocking: false,
+		});
+	});
+
+	it("stays locked with a message when it failed", () => {
+		const failed = result(startPrompt(run([ON, at("active", 0)])), "failed");
+		expect(appLockView(failed)).toMatchObject({
+			message: "failed",
+			prompt: null,
+			status: "locked",
+		});
+	});
+
+	it("says to set a passcode when the phone has none", () => {
+		const none = result(startPrompt(run([ON, at("active", 0)])), "no_passcode");
+		expect(appLockView(none)).toMatchObject({
+			message: "no_passcode",
+			status: "locked",
+		});
+	});
+
+	it("is ignored when it arrives after a background transition", () => {
+		const prompting = startPrompt(run([ON, at("active", 0)]));
+		const left = appLockStep(prompting, at("background", 100));
+		const stale = appLockStep(left, {
+			generation: prompting.unlocking?.generation ?? -1,
+			result: "success",
+			type: "unlock-result",
+		});
+		expect(appLockView(stale)).toMatchObject({
+			covered: true,
+			status: "locked",
+			unlocking: false,
+		});
+	});
+
+	it("after a stale one, the return prompts again", () => {
+		const prompting = startPrompt(run([ON, at("active", 0)]));
+		const stale = appLockStep(appLockStep(prompting, at("background", 100)), {
+			generation: prompting.unlocking?.generation ?? -1,
+			result: "success",
+			type: "unlock-result",
+		});
+		expect(appLockView(appLockStep(stale, at("active", 200))).prompt).toBe(
+			"unlock"
+		);
+	});
+
+	it("is ignored when no unlock is running", () => {
+		const open = unlocked();
+		expect(result(open, "success")).toEqual(open);
+	});
+});
+
+describe("turning the lock on and off", () => {
+	it("turning it on doesn't prompt or cover", () => {
+		const on = run([OFF, at("active", 0), { type: "enable" }]);
+		expect(appLockView(on)).toMatchObject({
+			covered: false,
+			prompt: null,
+			status: "unlocked",
+		});
+	});
+
+	it("once on, the away clock runs", () => {
+		const back = run([
+			OFF,
+			at("active", 0),
+			{ type: "enable" },
+			at("background", 1000),
+			at("active", 1000 + MINUTE),
+		]);
+		expect(appLockView(back).status).toBe("locked");
+	});
+
+	it("turning it off asks for the prompt and stays on until it succeeds", () => {
+		const asking = appLockStep(unlocked(), { type: "disable" });
+		expect(appLockView(asking)).toMatchObject({
+			prompt: "disable",
+			status: "unlocked",
+		});
+		expect(appLockView(result(startPrompt(asking), "success"))).toMatchObject({
+			covered: false,
+			prompt: null,
+			status: "off",
+		});
+	});
+
+	it("a cancelled disable leaves the lock on, without a message", () => {
+		const cancelled = result(
+			startPrompt(appLockStep(unlocked(), { type: "disable" })),
+			"cancelled"
+		);
+		expect(appLockView(cancelled)).toMatchObject({
+			message: null,
+			prompt: null,
+			status: "unlocked",
+		});
+	});
+
+	it("a failed disable leaves the lock on", () => {
+		const failed = result(
+			startPrompt(appLockStep(unlocked(), { type: "disable" })),
+			"failed"
+		);
+		expect(appLockView(failed).status).toBe("unlocked");
+	});
+
+	it("a disable that went to the background is ignored", () => {
+		const prompting = startPrompt(appLockStep(unlocked(), { type: "disable" }));
+		const stale = appLockStep(appLockStep(prompting, at("background", 100)), {
+			generation: prompting.unlocking?.generation ?? -1,
+			result: "success",
+			type: "unlock-result",
+		});
+		expect(appLockView(stale).status).not.toBe("off");
+	});
+
+	it("can't be turned off while locked", () => {
+		const locked = run([ON, at("active", 0)]);
+		const asked = appLockStep(locked, { type: "disable" });
+		expect(appLockView(asked).prompt).toBe("unlock");
+		expect(
+			appLockView(
+				result(
+					appLockStep(asked, { purpose: "unlock", type: "unlock-started" }),
+					"success"
+				)
+			).status
+		).toBe("unlocked");
+	});
+
+	it("a prompt can't start for a purpose the view didn't ask for", () => {
+		const open = unlocked();
+		expect(
+			appLockStep(open, { purpose: "disable", type: "unlock-started" })
+		).toEqual(open);
+	});
+
+	it("turning it on while it is on changes nothing", () => {
+		const open = unlocked();
+		expect(appLockStep(open, { type: "enable" })).toEqual(open);
+	});
+});
+
+describe("whether the lock is on", () => {
+	it("is on while locked or unlocked, off while loading or turned off", () => {
+		expect(appLockView(initialAppLock(true)).on).toBe(false);
+		expect(appLockView(run([OFF])).on).toBe(false);
+		expect(appLockView(run([ON])).on).toBe(true);
+		expect(appLockView(unlocked()).on).toBe(true);
+	});
+});
