@@ -50,12 +50,13 @@ export function languageOfLocale(
 	return code && /^[a-z]{2,3}$/.test(code) ? code : undefined;
 }
 
-/** Today on the sender's own calendar, as streaks count it. */
+/** The day `now` falls on in the sender's own calendar, as streaks count it. */
 export async function senderToday(
 	ctx: QueryCtx,
-	profile: Doc<"emotional_profiles">
+	profile: Doc<"emotional_profiles">,
+	now: number
 ): Promise<string> {
-	return localDayKey(Date.now(), await profileTimezone(ctx, profile));
+	return localDayKey(now, await profileTimezone(ctx, profile));
 }
 
 /** Letters this sender has waiting or unchecked, counted up to the cap. */
@@ -84,11 +85,12 @@ async function waitingCount(
 export async function writeLimitOf(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
-	letterProfile: Doc<"letter_profiles"> | null
+	letterProfile: Doc<"letter_profiles"> | null,
+	now: number
 ): Promise<"today" | "three" | null> {
 	if (
 		letterProfile?.lastSentDay !== undefined &&
-		letterProfile.lastSentDay === (await senderToday(ctx, profile))
+		letterProfile.lastSentDay === (await senderToday(ctx, profile, now))
 	) {
 		return "today";
 	}

@@ -21,6 +21,7 @@ import {
 	type SuggestionInput,
 	suggestedSpecialty,
 } from "./lib/xolacerSuggestion";
+import { personalMemoryOn } from "./memory/gate";
 
 /**
  * The two IO gates the pure suggestion module deliberately doesn't own: a
@@ -102,6 +103,8 @@ export const store = internalMutation({
 		classifierVersion: v.string(),
 		emotionalProfileId: v.id("emotional_profiles"),
 		episodicMatchKeys: v.optional(v.array(v.string())),
+		// The best calibrated recall score (#1077). Omitted as below.
+		episodicScore: v.optional(v.number()),
 		// As returned by rag.search. Omitted (never 0) when no search ran or
 		// nothing was retrieved.
 		episodicTopScore: v.optional(v.number()),
@@ -112,6 +115,9 @@ export const store = internalMutation({
 		followUpReasonCode: v.optional(followUpReasonCodeValidator),
 		granularLabel: v.optional(v.string()),
 		intensity: v.number(),
+		// The memory profile version in context (#1086), in place of
+		// profileVersion once the user has a memory profile.
+		memoryProfileVersion: v.optional(v.number()),
 		// Why the classifier said no. Present only when it did. Internal only.
 		noFollowUpReason: v.optional(v.string()),
 		primaryEmotion: v.string(),
@@ -173,6 +179,10 @@ export const store = internalMutation({
 				existing?.suggestedSpecialty,
 				args.safeguardLevel
 			),
+			// Personal memory off keeps no words, even for a moment (#1075).
+			userLanguageTags: (await personalMemoryOn(ctx, args.emotionalProfileId))
+				? args.userLanguageTags
+				: [],
 		};
 
 		if (existing) {
@@ -245,6 +255,7 @@ export const replaceForRefinement = internalMutation({
 		// the search never ran (outage), which must leave the existing provenance
 		// alone rather than erase it.
 		episodicMatchKeys: v.optional(v.array(v.string())),
+		episodicScore: v.optional(v.number()),
 		episodicTopScore: v.optional(v.number()),
 		followUpReason: v.optional(v.string()),
 		followUpReasonCode: v.optional(followUpReasonCodeValidator),
@@ -322,7 +333,14 @@ export const replaceForRefinement = internalMutation({
 			specificity: args.specificity,
 			temporalContext: args.temporalContext,
 			thematicTags: args.thematicTags,
-			userLanguageTags: args.userLanguageTags,
+			// Read at write time: a refinement that lands after memory went off
+			// must not bring words back after the purge stripped them (#1075).
+			userLanguageTags: (await personalMemoryOn(
+				ctx,
+				existing.emotionalProfileId
+			))
+				? args.userLanguageTags
+				: [],
 			...(args.supportNeed === undefined
 				? {}
 				: { supportNeed: args.supportNeed }),
@@ -330,6 +348,7 @@ export const replaceForRefinement = internalMutation({
 				? {}
 				: {
 						episodicMatchKeys: args.episodicMatchKeys,
+						episodicScore: args.episodicScore,
 						episodicTopScore: args.episodicTopScore,
 					}),
 			// Stamped only when absent: replace otherwise loses the fact that
@@ -398,11 +417,13 @@ const emotionalMetadataDocValidator = v.object({
 	emotionalProfileId: v.id("emotional_profiles"),
 	episodicImportance: v.optional(v.number()),
 	episodicMatchKeys: v.optional(v.array(v.string())),
+	episodicScore: v.optional(v.number()),
 	episodicTopScore: v.optional(v.number()),
 	followUpReason: v.optional(v.string()),
 	granularLabel: v.optional(v.string()),
 	initialConfidence: v.optional(v.number()),
 	intensity: v.number(),
+	memoryProfileVersion: v.optional(v.number()),
 	primaryEmotion: v.string(),
 	primaryEmotionConfidence: v.number(),
 	profileVersion: v.optional(v.number()),

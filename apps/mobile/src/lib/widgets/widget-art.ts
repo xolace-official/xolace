@@ -8,7 +8,12 @@ import { Platform } from "react-native";
  * draws in the space its words leave. A widget can't load the app's bundled
  * images, so the app copies them to the App Group folder expo-widgets shares
  * with it (`widgetsDirectory`) and names that folder in the payload
- * (`artDirectory`). The layout keeps its own copy of these file names.
+ * (`artDirectory`). The layout keeps its own copy of these file names: a new
+ * pose goes in `ART` here and in `looks` in both layouts
+ * (`xolace-widget.ios.tsx`, `xolace-widget.android.tsx`), and Android's entry
+ * also needs the file's aspect. A write waits up to `ART_WAIT_MS`
+ * (`widget-store.ts`) for the copy; if it's slower the widget draws without
+ * Flux and redraws once it lands.
  */
 const ART = {
 	"flux-fire.png": require("@/assets/images/widget/flux-fire.png"),
@@ -21,7 +26,9 @@ const ART = {
 
 /**
  * Android only: Glance can't draw gradients, so each headline colour's field
- * and Flux's glow are images (`bun run widget-art` draws them). iOS draws both.
+ * and Flux's glow are images, one field per tone and scheme. `bun run widget-art`
+ * (`scripts/gen-widget-art.ts`) draws them from a copy of the iOS layout's
+ * `tones`: change both, then regenerate. iOS draws both.
  */
 const ANDROID_ART = {
 	"field-dusk-dark.png": require("@/assets/images/widget/field-dusk-dark.png"),

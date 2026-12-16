@@ -9,11 +9,13 @@
  * crisis session gives its metadata only, and still counts toward every
  * pattern.
  */
+
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { readFollowUp } from "../ai/reflectionAgent/toolQueries";
 import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	DOMAIN_LABELS,
 	type Domain,
@@ -23,6 +25,7 @@ import {
 	type ThematicTag,
 } from "../lib/understandingVocab";
 import { domainValidator, postSessionMoodValidator } from "../lib/validators";
+import { personalMemoryOn } from "../memory/gate";
 import type { FactSession } from "./insightFacts";
 import { loadReadings } from "./readings";
 import { computeSteadiness, UNLOCK_DAYS } from "./steadiness";
@@ -48,6 +51,14 @@ export const domainsOf = (tags: string[]) => [
 const isCrisis = (s: Doc<"sessions">, m: Doc<"emotional_metadata">) =>
 	s.safeguardLevel === "crisis" || m.safeguardLevel === "crisis";
 
+/** Where an hour falls in the day: the first part it comes before, else late night. */
+const DAY_PARTS: readonly (readonly [number, string])[] = [
+	[5, "late night"],
+	[12, "morning"],
+	[17, "afternoon"],
+	[22, "evening"],
+];
+
 /** "Sun 7 Sep 2026, evening" in their timezone: the raw material for recurring shapes. */
 export function when(at: number, timeZone: string) {
 	const fmt = (tz: string) => {
@@ -64,15 +75,7 @@ export function when(at: number, timeZone: string) {
 			parts.find((p) => p.type === type)?.value ?? "";
 		const hour = Number(get("hour"));
 		const part =
-			hour < 5
-				? "late night"
-				: hour < 12
-					? "morning"
-					: hour < 17
-						? "afternoon"
-						: hour < 22
-							? "evening"
-							: "late night";
+			DAY_PARTS.find(([before]) => hour < before)?.[1] ?? "late night";
 		return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}, ${part}`;
 	};
 	try {
@@ -90,13 +93,7 @@ export const insightsEnabled = internalQuery({
 		if (!profile || profile.dataWipeInProgress === true) {
 			return false;
 		}
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", emotionalProfileId)
-			)
-			.unique();
-		if (prefs?.personalMemoryEnabled === false) {
+		if (!(await personalMemoryOn(ctx, emotionalProfileId))) {
 			return false;
 		}
 		return await hasPremium(ctx, profile);
@@ -176,9 +173,13 @@ const domainSteadinessValidator = v.object({
 
 /** The get_domain_steadiness tool. */
 export const domainSteadiness = internalQuery({
-	args: { emotionalProfileId: v.id("emotional_profiles") },
-	handler: async (ctx, { emotionalProfileId: profileId }) => {
-		const now = Date.now();
+	args: {
+		emotionalProfileId: v.id("emotional_profiles"),
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
+	},
+	handler: async (ctx, { emotionalProfileId: profileId, ...args }) => {
+		const now = clientNow(args.now);
 		const loaded = await loadReadings(ctx, profileId);
 		const { readings, timezone, unlocked } = loaded;
 		const trend = trendFor(readings, { now, timezone, unlocked });

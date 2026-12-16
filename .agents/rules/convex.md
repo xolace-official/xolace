@@ -37,12 +37,34 @@ against prod or staging.
 - Actions don't touch `ctx.db`; they call internal queries/mutations. Put `"use node"`
   only in files that need Node APIs, and never import those from client code.
 - Keep each mutation's transaction small; batch large work with the scheduler.
+- Queries don't read the clock (`Date.now()`, `new Date()`): the
+  `no-date-now-in-query` Biome plugin fails them. A public query takes
+  `now: queryNowArg` (`convex/lib/queryClock.ts`) and reads `clientNow(args.now)`;
+  mobile passes `useQueryNow(step)` (or `queryNow(step)` for a one-shot
+  `convex.query`), rounded so its args change only when the answer should and
+  never before local midnight. Subscribe with `useStableQuery`, so the last answer
+  stays up while the next hour's loads, except for a read keyed by an id that can
+  change under an open screen (it would show the last id's answer). An internal query takes `now` from the
+  action that calls it. A day the thing happened on comes from its own time, not
+  `now`. A count that warns before the server deletes something can't trust the
+  phone's clock: an action reads the time and passes it in
+  (`privacy/retention.previewRetention`). The plugin sees only a query's own
+  body, so a helper a query reaches takes `now` as a required parameter, never a
+  `Date.now()` default; a mutation or action caller passes its own clock. A
+  paginated query's `now` holds still across pages: a day's step
+  (`useQueryNow(DAY_MS)`), or `useQueryUtcDay()` when the server buckets by the
+  UTC day; page it with `useStablePaginatedQuery`. A `now` that decides what a
+  query lets the caller see (the free timeline's window) goes through `gateNow`,
+  so a client can't widen it by sending an old one.
 
 ## Data access
 
 - Read with `.withIndex("by_x", (q) => q.eq(...))`. Don't `.filter()` a table scan;
   add an index to `schema.ts` instead. `.collect()` only on bounded results;
   paginate or `.take(n)` otherwise.
+- `.take(n)` before a JS filter cuts rows the filter would keep: filter in the index
+  range, or page until n rows survive (`CODING_STANDARDS.md`, "Bugs review keeps
+  catching").
 - Schema changes are additive. Existing documents must always validate. New fields
   start optional; backfill with a migration before tightening.
 

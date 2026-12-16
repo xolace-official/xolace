@@ -5,39 +5,71 @@ import { usePostHog } from "posthog-react-native";
 import { useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
 import { LANDING } from "@/lib/landing";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useAppStore } from "@/store/store";
 import type { CheckIn } from "./check-in-data";
 import {
+	answersOf,
+	type CheckInAnswer,
 	type CheckInParams,
 	cardFromParams,
 	isCareful,
 	nodOf,
-	picksFor,
 	questionOf,
 } from "./coming-back-model";
-import {
-	type Answer,
-	CHECK_IN,
-	type CheckInPick,
-	PLACES,
-	type Place,
-} from "./copy";
+import { type Answer, CHECK_IN, PLACES, type Place } from "./copy";
 import { useEpisode } from "./episode-store";
 import { leaveCheckIn } from "./leave-check-in";
+import { useAnsweredCard } from "./use-answered-card";
+import { useEventMove } from "./use-event-move";
 import { useLinkedCard } from "./use-linked-card";
+import { useNextStep } from "./use-next-step";
+import { useWhatHelped } from "./use-what-helped";
 
 export function useCheckInData(): CheckIn {
 	const params = useLocalSearchParams<CheckInParams>();
-	const own = cardFromParams(params);
+	const fromParams = cardFromParams(params);
+	// A query can't read the clock: the card's wait moves by the hour, and an
+	// event's version turns over at their midnight (useQueryNow does both).
+	const now = useQueryNow(HOUR_MS);
+	// A card from You's Follow-ups comes in its params, all but its anchor.
+	// Not useStableQuery: keyed by the card, it would lay the last card's
+	// anchor over a new one opened here.
+	const anchor = useQuery(
+		api.followUps.waiting.getAnchor,
+		fromParams ? { cardId: fromParams._id, now } : "skip"
+	);
+	// Held back until its anchor settles, so the answers offered can't change
+	// under a first tap (null: the card's mirror answers).
+	const anchorLoading = Boolean(fromParams) && anchor === undefined;
+	const own =
+		fromParams && !anchorLoading
+			? { ...fromParams, anchor: anchor ?? undefined }
+			: null;
+	// A card answered elsewhere, opened on its next step (Telegram, #1112).
+	const answeredId =
+		!fromParams && params.answered === "1" ? params.cardId : undefined;
+	const elsewhere = useAnsweredCard(answeredId);
 	// A link naming only its card (the widget's Check in) loads it by id.
-	const linkedId = own ? undefined : params.cardId;
+	const linkedId = fromParams || answeredId ? undefined : params.cardId;
 	const linked = useLinkedCard(linkedId, params.from);
 	const episodeCard = useEpisode((s) => s.items.card);
-	const card = own ?? (linkedId ? linked.card : episodeCard);
-	const episode = own || linkedId ? null : useEpisode.getState;
+	let notOwn = episodeCard;
+	if (answeredId) {
+		notOwn = elsewhere.card;
+	} else if (linkedId) {
+		notOwn = linked.card;
+	}
+	const episode =
+		fromParams || linkedId || answeredId ? null : useEpisode.getState;
+	// It got moved lays the anchor it returns over the card (#1111).
+	const moving = useEventMove(fromParams ? own : notOwn, (cardId, anchor) =>
+		episode?.().moveCard(cardId, anchor)
+	);
+	const card = moving.card;
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();
 	const resolveCard = useMutation(api.followUps.resolveCard);
@@ -48,12 +80,34 @@ export function useCheckInData(): CheckIn {
 	const noteRatingsSignal = useAppStore((s) => s.noteRatingsSignal);
 
 	const [picked, setPicked] = useState<Answer | null>(null);
+	const [chosen, setChosen] = useState<CheckInAnswer | null>(null);
 	const [note, setNote] = useState("");
 	const [shareChoice, setShareChoice] = useState<boolean | null>(null);
 	const [saving, setSaving] = useState(false);
 	const left = useRef(false);
 	const answered = useRef(false);
+	// Answered elsewhere: open on that answer's step, once it has loaded, once
+	// per card. A second link while open swaps the card under the same screen.
+	const [shownFor, setShownFor] = useState<string | null>(null);
+	const elsewhereId = elsewhere.answer ? elsewhere.card?._id : undefined;
+	if (elsewhere.answer && elsewhereId && elsewhereId !== shownFor) {
+		answered.current = true;
+		setShownFor(elsewhereId);
+		setPicked(elsewhere.answer.response);
+		setChosen(elsewhere.answer);
+		setNote("");
+		setShareChoice(null);
+	}
+	// Settles true once this answer is saved, false if it wasn't.
+	const resolving = useRef<Promise<boolean>>(Promise.resolve(true));
 
+	const next = useNextStep(card, chosen, {
+		leave: () => leave(false),
+		resolved: () => resolving.current,
+	});
+	const helped = useWhatHelped(card, chosen, {
+		resolved: () => resolving.current,
+	});
 	const careful = card ? isCareful(card) : true;
 	const share = !careful && (shareChoice ?? contributeByDefault);
 	const props: Record<string, string | boolean> = card
@@ -61,6 +115,8 @@ export function useCheckInData(): CheckIn {
 		: {};
 
 	const leave = (later: boolean) => {
+		// A Talk still waiting for the answer doesn't open once they've gone.
+		next.cancel();
 		if (left.current) {
 			return;
 		}
@@ -71,14 +127,24 @@ export function useCheckInData(): CheckIn {
 		leave(false);
 		leaveCheckIn();
 	};
-	const answer = (a: Answer) => {
+	const answer = (a: Answer, given?: CheckInAnswer) => {
 		if (answered.current || !card) {
 			return false;
 		}
 		answered.current = true;
 		setPicked(a);
+		setChosen(given ?? null);
 		episode?.().answer(a);
-		resolveCard({ cardId: card._id, response: a }).catch(() => undefined);
+		resolving.current = resolveCard({
+			anchorAnswer: given?.answer,
+			cardId: card._id,
+			response: a,
+		}).then(
+			// Saved only if this answer was the card's first (#1108): one given
+			// elsewhere first stands, and Talk mustn't carry it as this one.
+			(outcome) => outcome === "accepted",
+			() => false
+		);
 		noteRatingsSignal(a === "heavier" ? "check-in-heavier" : "check-in");
 		posthog.capture("follow_up_responded", { ...props, response: a });
 		return true;
@@ -107,11 +173,31 @@ export function useCheckInData(): CheckIn {
 	};
 
 	const done = async () => {
-		if (saving || !card || !picked) {
+		// A pick still saving holds Save: their words would be turned away.
+		if (saving || helped.busy || !card || !picked) {
 			return;
 		}
 		const text = note.trim();
 		const shared = share && text.length > 0;
+		const view = helped.view;
+		if (helped.told) {
+			// Their words already went (#1109): nothing left to save.
+			close();
+			return;
+		}
+		if (view && text) {
+			setSaving(true);
+			const sent = await helped.tell(text, shared);
+			setSaving(false);
+			if (sent !== "failed") {
+				posthog.capture(`follow_up_${picked}_done`, { has_text: true, shared });
+			}
+			if (sent === "left") {
+				close();
+			}
+			// "stay": I'll remember that… lands here once kept, then Done closes.
+			return;
+		}
 		setSaving(true);
 		const saved = await record({
 			cardId: card._id,
@@ -143,10 +229,20 @@ export function useCheckInData(): CheckIn {
 			done: () => {
 				done().catch(() => undefined);
 			},
+			forgetHelped: () => {
+				helped.forget().catch(() => undefined);
+			},
 			go,
 			leaving: () => leave(false),
-			pick: (a: CheckInPick) => {
-				answer(a);
+			letItOut: next.letItOut,
+			...moving.actions,
+			openElse: helped.openElse,
+			openTool: next.openTool,
+			pick: (a: CheckInAnswer) => {
+				answer(a.response, a);
+			},
+			pickHelped: (toolId) => {
+				helped.pick(toolId).catch(() => undefined);
 			},
 			resources: () => {
 				posthog.capture("follow_up_resources_tapped", {
@@ -156,6 +252,10 @@ export function useCheckInData(): CheckIn {
 			},
 			setNote,
 			setShare: setShareChoice,
+			talk: next.talk,
+			undoHelped: () => {
+				helped.undo().catch(() => undefined);
+			},
 			vent: () => {
 				if (!answer("vent")) {
 					return;
@@ -165,17 +265,28 @@ export function useCheckInData(): CheckIn {
 			},
 		},
 		state: {
+			answers: answersOf(card),
 			card,
 			careful,
-			loading: linked.loading,
+			chosen,
+			helped: {
+				busy: helped.busy,
+				elseOpen: helped.elseOpen,
+				told: helped.told,
+				view: helped.view,
+			},
+			loading: linked.loading || anchorLoading || elsewhere.loading,
+			move: moving.move,
+			nextStep: next.nextStep,
 			nod: nodOf(streak),
 			note,
 			picked,
-			picks: picksFor(card?.tier ?? "acute"),
 			question: questionOf(card),
 			reduced,
 			saving,
 			share,
+			stepLoading: next.loading || helped.loading,
+			talking: next.talking,
 		},
 	};
 }

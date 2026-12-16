@@ -12,6 +12,8 @@ import type {
 } from "@/features/explore/home/home-data";
 import type { HomeItem, Playable } from "@/features/explore/home/home-model";
 import { useListen } from "@/features/explore/use-listen";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useTodayPhase } from "@/lib/day-clock";
 import { playSoftPress, tap } from "@/lib/haptics";
 import type { ReaderFrom } from "@/lib/library-analytics";
@@ -49,7 +51,9 @@ export function useExploreHome(): Home {
 		phase,
 	});
 	const short = useQuery(api.browse.explore.getShort, { day: clock.day });
-	const featured = useQuery(api.browse.hub.getFeatured, {});
+	const featured = useStableQuery(api.browse.hub.getFeatured, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const fresh = useQuery(api.browse.hub.getNewShelf, clock);
 	const setUsesSessions = useMutation(
 		api.preferences.explore.setUsesSessions

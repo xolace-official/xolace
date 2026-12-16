@@ -48,11 +48,13 @@ export const start = internalMutation({
 			.withIndex("by_session_and_seq", (q) => q.eq("sessionId", sessionId))
 			.take(MAX_TALK_LINES);
 		const now = Date.now();
-		const { talkMemory, recall } = await talkPreload(
+		const { generation, talkMemory, recall } = await talkPreload(
 			ctx,
 			profile,
 			now,
-			sessionId
+			{
+				exclude: sessionId,
+			}
 		);
 		const setup = await talkSetup(ctx, profile._id, plus);
 		await ctx.db.patch("sessions", sessionId, {
@@ -67,6 +69,7 @@ export const start = internalMutation({
 			// Their name was asked in the talk itself, answered or not.
 			askPersonName: false,
 			talkMemory: [talkMemory, renderEarlier(lines)].join("\n\n"),
+			talkMemoryGeneration: generation,
 			...(recall ? { talkRecall: { lines: [], surfaced: [] } } : {}),
 			updatedAt: now,
 		});

@@ -2,11 +2,16 @@ name: Talk gate
 
 # #605: a change to the companion's prompt, safety skill, crisis line, model
 # or turn assembly must pass the talk eval before it ships. Plays ~36 scripted
-# talks against the live model with a Sonnet judge per turn, so it only runs
-# when one of these moves.
+# talks against the live model with a Sonnet judge per turn.
+#
+# Opt-in, for cost: it runs only when a PR is given the `run-talk-eval` label
+# (once per labelling: remove and add it again to re-run after more pushes), or
+# by hand from the Actions tab. A PR that changes one of the paths below should
+# be labelled once before it merges.
 on:
   pull_request:
     branches: [dev, main]
+    types: [labeled]
     paths:
       - packages/backend/convex/ai/prompts/companion.ts
       - packages/backend/convex/ai/talk/**
@@ -24,6 +29,8 @@ on:
 jobs:
   talk:
     name: Talk eval
+    # Any other label added to a talk PR must not spend a run.
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-talk-eval'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

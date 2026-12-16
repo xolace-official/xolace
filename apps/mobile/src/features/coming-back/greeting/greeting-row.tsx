@@ -38,6 +38,7 @@ type Props = {
 	reduced: boolean;
 	onPress?: () => void;
 	ref?: Ref<ComponentRef<typeof View>>;
+	testID?: string;
 };
 
 export function GreetingRow({
@@ -50,6 +51,7 @@ export function GreetingRow({
 	reduced,
 	onPress,
 	ref,
+	testID,
 }: Props) {
 	const [bg, fg, okWash, okInk, subtle] = useTokenColors([
 		look.bg,
@@ -138,6 +140,7 @@ export function GreetingRow({
 			disabled={!tappable}
 			onPress={tap}
 			ref={ref}
+			testID={testID}
 		>
 			<Animated.View
 				className="min-h-16 flex-row items-center gap-3 py-3"

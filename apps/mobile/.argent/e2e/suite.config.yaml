@@ -7,3 +7,12 @@ tests:
   - sign-in
   - sign-in-onboarded
   - make-a-piece
+  - remember-check-forget
+  - remember-forget-topic
+  - follow-up-chips
+  - follow-up-saved
+  - follow-up-quiet-exits
+  - follow-up-save-failure
+  - follow-up-tool
+  - follow-up-what-helped
+  - follow-up-answered-elsewhere

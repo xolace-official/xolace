@@ -1,17 +1,17 @@
 # @xolace/mobile
 
 Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex.
-Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
-`app.config.ts`, `eas.json`).
 
 ## Commands
 
 - Dev server: `bun run dev:mobile` from the root (`expo start --clear`); in a worktree
   add `-- --port <metro from .xolace/ports.json>`.
-- Native dev build: `bun run ios` / `bun run android` (needed after adding a native module).
-- Add an Expo package: `bunx expo install <pkg>` (picks the SDK-compatible version).
-- Check: `bun run check:changed` from the root; `bun run check-types` here (incremental:
-  a no-change rerun takes seconds; `rm -rf node_modules/.cache/tsc` forces a cold one).
+- Native dev build (needed after adding a native module): `bun run ios:dev` /
+  `bun run android:dev`. `APP_VARIANT` (development/preview/production) picks the
+  bundle id (`com.xolaceincorg.xolace.dev` / `.preview` / base); plain `ios` /
+  `android` build the production id.
+- Typecheck: `bun run check-types` here (incremental: a no-change rerun takes seconds;
+  `rm -rf node_modules/.cache/tsc` forces a cold one).
 - Tests: `bun run test` here (vitest, node + RN stubs in `vitest.setup.ts`).
 - E2E: `bun run e2e -- --device <udid>` here (Argent 0.35, `.argent/e2e`). Guide:
   `docs/testing/mobile-e2e.md`.
@@ -22,79 +22,45 @@ Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
   `@xolace/backend/shared`, and the client-safe backend modules listed in
   `src/features/backend-imports.ts` (enforced by `import-cycles.test.ts`). Nothing
   else from the backend. Read refusals with `convexErrorCode()`, never by message.
-- Must not import: `@xolace/ui` (web-only), other apps, `api.admin.*`.
-- One React / React Native / expo-modules-core copy: see `.agents/rules/expo-monorepo.md`.
 
 ## Conventions
 
-- **Text:** never `Text` from `react-native`; use `AppText` (`src/components/shared/app-text`).
-  New code always passes a `variant` (`type-<variant>`: `display`, `title`, `headline`,
-  `body`, `callout`, `footnote`, `caption` … in `src/design/type.ts`); `weight` and
-  `italic` pick the theme's role. Without a `variant` AppText is the old one (body face,
-  size from classes), kept for the screens the redesign hasn't replaced.
-- **Fonts:** each theme picks a font pair (`fonts` in `src/design/themes.ts`, pairs in
-  `src/design/font-pairs.ts`: Bricolage/Figtree, Space Grotesk/DM Sans, Nunito). Outside
+- **Text:** `AppText` (`src/components/shared/app-text`), never `Text` from `react-native`
+  (Biome `noRestrictedImports`, `biome.json`). New code always passes a `variant` (`type-<variant>`, in `src/design/type.ts`);
+  `weight` and `italic` pick the theme's role. Without a `variant` AppText is the old
+  one, kept for the screens the redesign hasn't replaced.
+- **Fonts:** each theme picks a font pair (`fonts` in `src/design/themes.ts`). Outside
   AppText use the role classes (`font-normal`, `font-semibold`, `font-display-bold`,
   `font-italic` …), the fixed faces (`font-mirror`, `font-letter`, `font-reader`,
-  `font-poster` …) or `useThemeFaces()` for style-only props. Never a numeric
-  `fontWeight` or `fontStyle: "italic"` with them: each weight is its own family.
+  `font-poster` …) or `useThemeFaces()` for style-only props. Each weight is its own
+  family: no bold or numeric `fontWeight`, no italic `fontStyle` (`tools/biome/no-faked-font-style.grit`).
   `src/design/fonts.ts` loads them: the pairs at launch (`useLaunchFonts`), a fixed face
   on the screen that draws it (`useFixedFaces`). Switch themes only through
   `setThemeWithFonts`. A new face goes in `font-sources.ts`. `cn` (`src/lib/cn.ts`)
   treats every `font-*` face as one group, so a later face class replaces an earlier one.
-- **Images:** `expo-image` only.
+- **Images:** `expo-image` only (same Biome rule).
 - **Styling:** Uniwind `className`; `cn()` to merge, `tv()` for variants.
-  `StyleSheet.create()` only when unavoidable. Inline dynamic styles are fine.
-  Shape and space tokens (`global.css`): `rounded-row` 12, `rounded-tile` 20,
-  `rounded-card` 24, `rounded-hero` 36 (all continuous corners), `p-gutter` 16,
-  `gap-module` 14, `mt-section` 22, `shadow-card`.
+  `StyleSheet.create()` only when unavoidable. Inline dynamic styles are fine. Use the
+  shape and space tokens in `global.css` (`rounded-row`, `rounded-tile`, `rounded-card`,
+  `rounded-hero`, `p-gutter`, `gap-module`, `mt-section`, `shadow-card`).
 - **Colors:** CSS variables (`--background`, `--foreground`, `--accent`, ...), never
-  hex, even inline. A Biome plugin (`tools/biome/no-hex-color.grit`) flags hex
-  string literals outside the files `apps/mobile/biome.json` exempts; a new fixed
-  palette's file goes on that list. Every theme defines the same variables. `useThemeColor` from
-  `heroui-native` for JS values. A fixed palette is allowed only for the listed
-  "printed object" surfaces (quotes poster, vent, first run, Lantern reader pages, Talk's
-  voice orbs, look glows, aurora and leave scrim, Today's sky and light, Today's
-  Reflect-card doors and light, Today's kindling and campfire firelight, the kindling
-  screen's road, stop tints and the tend's light, Connect's avatar art and Xolace flame,
-  Reflect's sky and light, Letters' paper and ember, the launch cover's splash colours,
-  Coming back's month-prompt rose and banner, the check-in's paper and answer cards,
-  the rating screen's ember scene, a piece's default cover),
-  still as tokens in `global.css`. Today's sky is the hour's,
-  not the theme's, and its gradient stops stay strings in `features/today/sky/` because
-  worklets interpolate them. A piece's cover is tinted by a hue from its id, so its stops
-  are computed `hsl()` strings (`coverColors` in `src/lib/piece-cover.ts`, drawn by the kit's `PieceArt` for the cards and the player); only
-  its ink is a token. Connect's art is content a person or the brand wears, the
-  same in every theme. First run's colours are `first-run-*` tokens too; only the
-  colours a worklet mixes per frame stay RGB triplets, in `features/first-run/first-run-palette.ts`.
-  The home-screen widget's frosted look (colour fields, glass, ink) is a fixed palette
-  too, the same in every theme, and stays hex in its two layouts and
-  `scripts/gen-widget-art.ts`: a layout runs in the widget's own runtime, which can't
-  read variables or import anything, and Android's fields are baked images. Only the
-  themed colours it shares with the app travel in `WidgetPayload.palette`.
+  hex, even inline; `useThemeColor` from `heroui-native` for JS values. Every theme
+  defines the same variables. A Biome plugin (`tools/biome/no-hex-color.grit`) flags hex
+  string literals outside the files `apps/mobile/biome.json` exempts. A fixed palette is
+  only for a "printed object" surface that looks the same in every theme (the poster,
+  Today's sky, the check-in's paper …), still as tokens in `global.css`; its file goes on
+  that exempt list, which is the list of such surfaces.
 - **Themes:** one registry, `src/design/themes.ts`; never hand-write a theme name
-  list or `${id}-${mode}`. To add a theme: add an entry to `THEMES` with only the
-  values it changes (production-style palettes go in `src/design/theme-values.ts`),
-  run `bun run themes` here, restart Metro with `--clear` (`extraThemes` is read at
-  start; it rewrites `src/uniwind-types.d.ts`), commit the regenerated
-  `src/themes/themes.generated.css`, `src/design/theme-names.generated.json` and the
-  type files (`src/themes/type.generated.css`, `src/design/type-classes.generated.ts`).
-  The generator (`scripts/themes/build.ts`) fills shared values, derives the
-  redesign's extras (`subtle`, `*-ink`, `*-wash`, `heavy-*`, `glass` …) and stops if
-  a variable is missing or undeclared; its test fails if the committed files drift.
-  A new variable: add it to `REQUIRED` there and map a class name in `global.css`.
-  Never rename a theme id or drop a variant: users have them saved
-  (`preferences.colorTheme`, the store's `previousTheme`). Switch themes through
+  list or `${id}-${mode}`. Adding a theme or a theme variable: the header of
+  `scripts/themes/build.ts`. Never rename a theme id or drop a variant: users have them
+  saved (`preferences.colorTheme`, the store's `previousTheme`). Switch themes through
   `themeVariant(id, mode)`, `oppositeVariant`, `NIGHT_VARIANT`, `findVariant`.
-- **Platform code:** `.ios.tsx` / `.android.tsx` / `.web.tsx`; Uniwind `ios:`/`android:`.
 - **UI kit:** the shared kit ("Shared kit" below) first, then HeroUI Native; bottom
   sheets via `@gorhom/bottom-sheet`, sheets that are routes via `fitSheet`.
-- **State:** see "Feature shape". Backend calls live in the feature's `use-*.ts` data
-  hook, never in components.
 - **Connection:** `useOffline()`, `useCantReachXolace()` and `useReach()` from
   `src/lib/connection/use-connection.ts` (one model, 3 s grace, root glossary's words).
-  Copy says "offline" only when the device is (`useReach()`). New code never reads NetInfo
-  or Convex's connection state itself. The root "You're offline." banner is a host
+  Copy says "offline" only when the device is (`useReach()`). Nothing outside
+  `src/lib/connection` reads NetInfo (Biome `noRestrictedImports`) or Convex's connection state. The root "You're offline." banner is a host
   (`features/offline-banner/`); a screen with its own connection message calls
   `useClaimOfflineMessage()` (`src/lib/connection/use-offline-claim.ts`) and the banner
   hides while that screen is focused. A screen whose data hasn't arrived wraps its spinner or
@@ -102,25 +68,15 @@ Moved in from `xolace_app` in Phase 2 (`src/`, `assets/`, `modules/`,
   can be reached, "Can't load this right now." once it can't, never a timeout of its own.
 - **Convex reads with user-driven args** (paging, filters, tabs): `useStableQuery` /
   `useStablePaginatedQuery`, so the UI doesn't blank while new args load.
-- **Reanimated:** `.get()` / `.set()` on shared values, never `.value`.
-- **Feature layering:** feature folders never import each other in a loop.
-  Hubs (`settings`, `reflect`) import the features they compose; those features
-  never import back. A piece two features share moves down: to the feature that owns
-  the concept, or to `src/lib` / `src/components/shared`. `purchases` is the
-  entitlements module (`usePlusEntitlement`, `usePaywall`) and imports no other
-  feature; a paywall that needs feature data gets it as a prop from its route.
-  `src/features/import-cycles.test.ts` enforces all three, and its failure lists
-  the imports to move.
+- **Reanimated:** `.get()` / `.set()` on shared values, never `.value`
+  (`tools/biome/no-shared-value-dot-value.grit`: catches a value the same file creates).
 - **Xolace+ status:** `usePlusEntitlement().status` is `"loading" | "plus" | "free"`
   (`PlusStatus`, `features/purchases/plus-status.ts`). While `"loading"`, never lock,
   upsell, track as free or revoke; draw a neutral state. `isPlus` is only for
   Plus-only queries and rendering.
-- **Unused code:** `bun run knip` from the root (config in `knip.jsonc`). An
-  export kept on purpose before anything uses it gets a `/** @public <why> */` tag.
+- **Unused code:** an export kept on purpose before anything uses it gets a
+  `/** @public <why> */` tag (knip, `knip.jsonc`).
 - **Files** under ~200 lines; imports via the `@/` alias (`@/*` → `./src/*`; `@/assets/*` and `@/modules/*` keep their top-level folders).
-- **Variants:** `APP_VARIANT` (development/preview/production) picks the bundle id
-  (`com.xolaceincorg.xolace.dev` / `.preview` / base). Plain `ios`/`android` builds the
-  production id; use the variant scripts.
 
 ## Feature shape
 
@@ -167,19 +123,21 @@ src/features/<feature>/
   list. When a folder is replaced in place while other old screens still use parts of
   it, the same PR first moves those parts down a layer (`src/lib`,
   `src/components/shared`), so nothing imports a half-replaced folder.
-- **Composition.** Features meet in routes, not screens: a ported feature imports only
-  itself, lower layers (`src/lib`, `src/components/shared`, kits in
-  `src/components/<kit>`) and `SHARED_FEATURES` (`purchases`). A piece two features
-  need moves down a layer. A shared module is neither old nor ported: it holds no
-  screens (Xolace+'s first look and paywall are `plus`), so the screen rules don't
-  apply to it, and it imports no other feature.
+- **Composition.** Features meet in routes, not screens, and never import each other in
+  a loop: hubs (`settings`, `reflect`) import the features they compose, never the
+  reverse. A ported feature imports only itself, lower layers (`src/lib`,
+  `src/components/shared`, kits in `src/components/<kit>`) and `SHARED_FEATURES`. A piece
+  two features need moves down a layer, to the feature that owns the concept or to
+  `src/lib` / `src/components/shared`. A shared module holds no screens and imports no
+  other feature: `purchases` is the entitlements module (`usePlusEntitlement`,
+  `usePaywall`), and a paywall that needs feature data gets it as a prop from its route
+  (Xolace+'s first look and paywall are `plus`).
 - **Root screens.** A feature's stack entries and options go in its `screens.ts`;
   `src/features/navigation/root-screens.ts` spreads them.
-- **Enforced** by `src/features/import-cycles.test.ts` for every folder not on
-  `LEGACY_FEATURES` in `feature-shape.ts` (the old folders: `REPLACED_FEATURES`, which
-  screen PRs replace; it only shrinks) or `SHARED_FEATURES`;
-  `bun run check:changed` warns on changed `.ts` and `.tsx` files over 200 lines. Porting a prototype screen:
-  the `port-screen` skill.
+- **Enforced** by `src/features/import-cycles.test.ts` (its failure lists the imports to
+  move) for every folder not on `LEGACY_FEATURES` in `feature-shape.ts` or
+  `SHARED_FEATURES`; `bun run check:changed` warns on changed `.ts` and `.tsx` files over
+  200 lines. Porting a prototype screen: the `port-screen` skill.
 
 ## Dev states
 
@@ -199,71 +157,51 @@ worked example is `reach-me-on`: `reach-sheet-data.tsx` and `dev/`.
 - **Add a state:** one entry in `devStates` in the feature's `dev/states.tsx`
   (`DevState`, `src/dev/dev-state.ts`: `id`, `title`, `Screen`, optional header
   `options`), with literal string ids. `src/dev/discovered.ts` finds every
-  `dev/states.tsx` with `require.context`, so nothing central changes and parallel
-  PRs don't touch the same lines. Fixtures sit beside it in `dev/`; the tests import
-  them too (test files are outside the import graph). A big feature's `dev/` per screen
+  `dev/states.tsx` with `require.context`, so nothing central changes. Fixtures sit
+  beside it in `dev/`; the tests import them too. A big feature's `dev/` per screen
   folder all register under the feature, may share each other's fixtures, and keep ids
   unique across the feature.
 - **Open one:** argent `open-url` or `xcrun simctl openurl <udid>
   xolace://dev/<feature>/<state>`. A state with `headerShown: false` has no back
   button: swipe back on iOS, system back on Android.
-- **Mistakes** fail in CI: `src/dev/states-files.test.ts` reads every `dev/states.tsx`
-  and runs the registry's rules (path, kebab-case ids, one id per feature). At run time
-  a bad file is left out and listed on the index; the rest still open.
-- **Release builds** have none of it: the `(protected)` layout routes `dev` only under
-  `Stack.Protected guard={__DEV__}`, and the route shims reach `src/dev` only through
-  `__DEV__ ? require(...) : null`, which Expo's transform (babel-preset-expo, then
-  `@expo/metro-config`'s constant folding) removes before Metro collects
-  dependencies. `import-cycles.test.ts` is the static guard: it fails when anything
-  else imports dev code (`devCodeInReleaseGraph`) or a feature's `dev/` is imported
-  from outside that feature's `dev/` folders and `src/dev` (`devImportsFromOutside`).
-- **One exception:** a fixture adapter may seed itself from `src/dev` the same way,
-  `__DEV__ ? require("@/dev/…") : null` with the require typed
-  (`typeof import("@/dev/…")`), until its contract lands. None does today (Letters'
-  stand-in went when S21 put it on the contract).
+- **Release builds** have none of it: route shims reach `src/dev` only through
+  `__DEV__ ? require(...) : null`, which Expo's transform removes, and a feature's `dev/`
+  is imported only from its own `dev/` folders and `src/dev`. `import-cycles.test.ts`
+  fails on anything else.
 
 ## The root guard
 
-`src/app/_layout.tsx` shows one of four groups, decided by `rootGate`
+`src/app/_layout.tsx` shows one of five groups, decided by `rootGate`
 (`src/features/navigation/root-gate.ts`, a pure function with its tests): `(first-run)`
 (promise, story, sign-in) while signed out, `(intake)` until onboarding is complete, then
-`(protected)`. Change who sees what there and in its tests, never with a `<Redirect>` in a
-screen. `seatHeld` (the store) keeps `(first-run)` up for the seated moment after a sign-in;
+`(protected)`, with `(cant-reach)` in place of the gate's spinner once Xolace can't be
+reached, and `(update-required)` over all of them while the app is below its store's
+minimum supported version. Change who sees what there and in its tests, never with a `<Redirect>` in a
+screen (`navigation/protected-navigation.test.ts`). `seatHeld` (the store) keeps `(first-run)` up for the seated moment after a sign-in;
 the sign-in hook releases it, and an onboarded account goes straight to `(protected)`.
 The launch cover and native splash sit before the guard and aren't first run's.
-`(cant-reach)` replaces the gate's spinner once Xolace can't be reached (an offline cold
-start): "Can't load this right now." with "Need help now?", which opens the bundled crisis
-resources at `/need-help` inside the group, so they work without passing the gate. The gate
-moves on by itself when Xolace is back, but not while those crisis resources are open. Clerk's
-launch load fails offline and its React wrapper never retries, so `ConvexClientProvider`
-remounts `ClerkProvider` (`ClerkLoadRetry`, `clerkRetryDelay`) once Xolace can be reached
-again; `ConnectionProvider` sits above it so the connection model survives the remount.
 
 ## Signing in as an agent
 
 Dev and `e2e` builds open `xolace://e2e-sign-in[?reset=1][&onboarded=1]` from any state: it
 signs a Clerk `+clerk_test` address in with the fixed code, through the same `runSignIn` as
 the seat buttons. `reset=1` makes it a brand-new account (needs `E2E_ENABLED=1` on the
-deployment), `onboarded=1` finishes intake so it lands on Today. The route is at the root,
-outside the gate's groups, behind `TEST_BUILD`. Use it whenever a task needs a signed-in
-app; never sign in with a real Apple or Google account. Details and limits:
-`docs/testing/mobile-e2e.md`.
+deployment), `onboarded=1` finishes intake so it lands on Today. Use it whenever a task
+needs a signed-in app; never sign in with a real Apple or Google account. Details and
+limits: `docs/testing/mobile-e2e.md`.
 
 ## The launch cover
 
 `src/features/launch/` draws the native splash again on the first JS frame and stays up while
-anything at launch is loading, then fades over the first screen (`launch.md` in the prototype's
-handoff). A step that loads at launch never draws a loader: it calls `useLaunchHold(active,
-reason)`, or renders `<LaunchHold reason />` in place of its content, which holds the cover at
-launch and after it shows a quiet spinner (only past 400 ms). The cover leaves after
-`maxCoverMs` (8 s) whatever still holds it. Native appearance stays on the phone's setting until
-the cover leaves. `src/lib/native-appearance.ts` is the only writer of the theme and native
-appearance (`applyTheme`, behind `setThemeWithFonts`; `setNativeAppearance`): it holds every
-write back, Uniwind's own included, and applies the last one when the cover leaves.
+anything at launch is loading, then fades over the first screen. A step that loads at launch
+never draws a loader: it calls `useLaunchHold(active, reason)`, or renders
+`<LaunchHold reason />` in place of its content, which holds the cover at launch and after it
+shows a quiet spinner. Native appearance stays on the phone's setting until the cover leaves:
+`src/lib/native-appearance.ts` is the only writer of the theme and native appearance
+(`applyTheme`, behind `setThemeWithFonts`; `setNativeAppearance`), and
 `theme-switch.test.ts` fails if another file calls `Uniwind.setTheme` or
-`Appearance.setColorScheme`. The splash's options live
-in `native-splash.ts` (which `app.config.ts` passes to `expo-splash-screen`) and its colours in `--color-launch-*`; `launch-model.test.ts` keeps them equal to the Default
-theme's backgrounds. Replay each launch path in a dev build: `xolace://dev/launch/<state>`.
+`Appearance.setColorScheme`. Replay each launch path in a dev build:
+`xolace://dev/launch/<state>`.
 
 ## Tabs and the root seams
 
@@ -271,38 +209,27 @@ The tabs are Today · Explore · Connect · You (`TABS`, `src/features/navigatio
 drawn by `components/app-tabs.tsx`). Today is the landing: "/" (where sign-in, intake and
 old links arrive) hands over to `/today` at once (`(protected)/index.tsx`, `ReturnTo`), so
 the tabs are the bottom of the stack. Home is `dismissTo("/today")` (`LANDING`,
-`src/lib/landing.ts`); Reflect is `/reflect`, pushed over the tabs (Today's card and pill zoom into it with `Link.AppleZoom`). What greets someone
-coming back is `features/coming-back/`, composed on Today's route: the greeting
-(`/welcome-back`, once per return: a freeze that held the streak, a waiting check-in, this
-month's prompt), the check-in it opens (`/check-in`, also opened from You's Follow-ups), the
-pill under Today's greeting for what was left, and the in-app banner. Nothing opens the
-check-in on its own. There is no
-flag: a screen PR replaces the old screen outright. Where a screen PR adds to the shell:
+`src/lib/landing.ts`); Reflect is `/reflect`, pushed over the tabs. What greets someone
+coming back is `features/coming-back/`, composed on Today's route; nothing opens the
+check-in on its own. Where a screen PR adds to the shell:
 
 - **A tab's content:** its route shim, `src/app/(protected)/(tabs)/<tab>/index.tsx`,
-  renders the tab's screen. All four are swapped (Explore's home is S7,
-  `features/explore/home/`). The tab's label and icon are its `TABS` entry.
+  renders the tab's screen. The tab's label and icon are its `TABS` entry.
 - **A root screen:** an entry in the feature's `screens.ts` (see "Root screens").
 - **A host:** an entry in `ROOT_HOSTS` (`src/features/navigation/hosts.ts`). A host is a
   component the `(protected)` layout keeps mounted above the stack while someone is
-  signed in, whatever screen is up: it listens and renders nothing, or draws over every
-  screen (the arrivals moment). It is not a route: nothing navigates to it and it has no
-  options, which is what a root screen is. A host that opens a screen navigates to that
-  screen's route. Hosts are siblings after the native stack, so they can't draw over a
-  natively presented screen (the player, a form sheet) and position themselves
+  signed in: it listens and renders nothing, or draws over every screen (the arrivals
+  moment). It is not a route and has no options; a host that opens a screen navigates to
+  that screen's route. Hosts are siblings after the native stack, so they can't draw over
+  a natively presented screen (the player, a form sheet) and position themselves
   absolutely. The layout maps the list; don't edit its lines.
-- **A path that moved** (`/discovery`, `/browse/**`, `/browse-player`, `/profile`,
-  `/profile/insights`, `/kindling-announcement`, `/timeline/**`, `/follow-up`, `/streak-held`;
-  "/" itself, Reflect before Today landed, is the landing hand-off above, not a `MOVED` entry): `MOVED` in
-  `src/features/navigation/moved-paths.ts` says where each lives now, a tab or a root
-  screen, and whether its subpaths moved too (`subtree`) or one subpath moved somewhere of
-  its own (`paths`: `/profile/insights` → `/you/steadiness`). Its
-  `MovedRoute` shim at the old path (plus `[...rest]` for subpaths, and an entry in
-  `navigation/screens.ts`) sends links and old payloads there; `moved-paths.test.ts`
-  checks all three.
+- **A path that moved:** an entry in `MOVED` (`src/features/navigation/moved-paths.ts`),
+  its `MovedRoute` shim at the old path (plus `[...rest]` for subpaths) and an entry in
+  `navigation/screens.ts`; `moved-paths.test.ts` checks all three.
 - **Navigating to a route that may already be in the stack** (a tab, Reflect): use
   `<ReturnTo href />` (`src/lib/return-to.tsx`) or `router.dismissTo`, never `<Redirect>`,
-  `router.replace` or `router.navigate` from a pushed screen: those stack a second copy.
+  `router.replace` or `router.navigate`: those stack a second copy. Routes in
+  `(protected)` fail `navigation/protected-navigation.test.ts`; feature code isn't checked.
   Notification taps follow the same rule (`notificationTapPlan`: home is `dismissTo("/today")`,
   except on a held screen in `src/lib/held-routes.ts`, where a tap tears nothing down).
 
@@ -323,21 +250,15 @@ older piece.
 | Form sheet | `fitSheet` (`src/lib/root-screen.ts`: fits its content, grabber, 40 pt, surface) | — |
 | Native header | `useHeaderOptions()` (`src/lib/header-options.ts`, theme faces) | `useLargeHeaderOptions` |
 
-- **Pieces:** `Card` + `SectionHeader`, `MediaRow` + `Kicker`, `CareRow`, `Avatar`,
-  `BackButton`, `GlassGroup`, `DetachedSheet` (its route takes `DETACHED_SHEET`), `RollDigits`,
-  `CountryMenu`, `Flux`, `Aura`, `CareSheet` (the "I hear you." sheet a crisis opens;
-  each feature passes its copy and `from`) and the `SheetFade` it rises on.
 - **Filled buttons** are `GlassButton` (`fill`: `foreground`, `accent`, or the solid
   `secondary`), never a `PressScale` with `bg-foreground`/`bg-accent`: tinted Liquid Glass
   on iOS 26+, a solid fill elsewhere. Same `className`, minus the `bg-*`; it moves padding,
   alignment and corners onto the glass. Not inside another `GlassView` (nested glass
   doesn't render). `CtaButton` is the full-width one.
-- **Settings kit:** every settings-like page builds from it, never its own rows:
-  `SettingsHeader`, `SectionTitle`, `SettingsCard`, `Footnote`, `Rows`, `SwitchRow`,
-  `OpenRow`, `TileRow`, `SheetButton`, `SettingsDialog`, `NameDialog`. Row measures live in
-  `settings-layout.ts` (`S`, `ROW`); change them there.
-- **The Xolace face** is a kit: `src/components/xolace-face/` (`XolaceFace`, `useFace`, the
-  poses). Where it may appear: `docs/plan/xolace-face-placements.md`.
+- **Settings kit:** every settings-like page builds from it, never its own rows. Row
+  measures live in `settings-layout.ts` (`S`, `ROW`); change them there.
+- **The Xolace face** is a kit: `src/components/xolace-face/`. Where it may appear:
+  `docs/plan/xolace-face-placements.md`.
 - **Colours for native views and SVG:** `useTokenColor("danger-ink")`. Native views go in
   `ThemedHost`, which passes the theme's light or dark (`useScheme()`, `src/design/scheme.ts`).
 - **Icons:** `Icon` takes an SF Symbol name, or `{ ios, android }` to draw on Android too.
@@ -345,10 +266,9 @@ older piece.
 - **Third-party components with `className`** come from `styled.ts` (`LinearGradient`,
   `Image`, `BlurView`), wrapped once.
 - **Keyboard:** `useKeyboardLift` / `useLiftStyle` or `KeyboardSpacer` keep a bar 12 pt over
-  the keyboard (`keyboard-lift-math.ts`); `useKeyboardShown` for layout that switches.
+  the keyboard; `useKeyboardShown` for layout that switches.
 - **Toast rule:** `toast()` counts as a backend side effect (`feature-shape.ts`), so in a ported
-  folder only `use-*.ts` calls it. `ToastBridge` in `root-provider.tsx` hands it HeroUI's
-  manager.
+  folder only `use-*.ts` calls it.
 - **Before first use:** a kit file nothing imports yet is a knip `entry` (`knip.jsonc`) and
   its exports carry `@public`. The first screen that imports it deletes its line there.
 
@@ -357,9 +277,9 @@ older piece.
 The redesign's motion lives in `src/design/`: `springs.ts` (the named springs, press and
 breath on Reanimated), `ease.ts` (their react-native-ease twins), `ease-loops.ts`,
 `ease-breath.ts`, `entering.ts` (`riseIn`, `fadeUp`) and `motion.ts` (loop timing for the
-hour). Why it is split this way: `docs/adr/0003-mobile-design-system-and-ease-for-loops.md`
-(it covers themes, type and the kit too). Night timing follows `useSessionMode().isNight`, which is re-read when the app comes to
-the foreground, not by the minute like the prototype's clock.
+hour). Why it is split this way: `docs/adr/0003-mobile-design-system-and-ease-for-loops.md`.
+Night timing follows `useSessionMode().isNight`, which is re-read when the app comes to
+the foreground.
 
 - **Ease for loops only.** An infinite loop goes on Ease (`loopProps`, `loopOrSettle` in
   `ease-loops.ts`; `breathProps`, `usePhasedBreath` in `ease-breath.ts`): a Reanimated loop
@@ -389,168 +309,28 @@ the foreground, not by the minute like the prototype's clock.
 - `src/features/import-cycles.test.ts` enforces the import and reduced-motion rules for
   `src/design`, `src/components/shared` and every non-legacy feature.
 - **Haptics:** `@/lib/haptics` only (iOS CoreHaptics patterns, Pulsar presets on Android),
-  or a Pulsar `Presets.*` call where production uses one; never `expo-haptics` or a second
-  vocabulary. `haptics.test.ts` pins each name's feel per platform. The prototype already
-  calls these names; its old-to-new table is the prototype's
-  `design/review/haptics-match-prod/NOTES.md`.
-  A preset played straight from a tap belongs in the `preloadPresets` list in
+  or a Pulsar `Presets.*` call where production uses one; never a second vocabulary
+  (`expo-haptics` fails Biome `noRestrictedImports`). A preset played straight from a tap belongs in the `preloadPresets` list in
   `src/app/_layout.tsx`.
 
 ## Home-screen widget
 
-Two widget kinds: `"Xolace"` (`XOLACE_WIDGET_KIND`, `src/lib/widgets/widget-kind.ts`) and
-the iOS-only quick action (below), on
-`expo-widgets` (pinned exact) through `app.config.ts`. Never rename the kind: placed
-widgets are keyed by it. The extension (`<bundle id>.ExpoWidgetsTarget`) and App Group
-(`group.<bundle id>`) come from each variant's bundle id there and nowhere else; EAS
-provisions both on the next build. Spec: #950, rules for what it may show: ADR 0005.
+Two kinds on `expo-widgets` (pinned exact) through `app.config.ts`: `"Xolace"`
+(`src/lib/widgets/widget-kind.ts`) and the iOS-only `"XolaceQuickAction"`. Spec: #950;
+what it may show: ADR 0005. How each part works is in its file's header
+(`src/lib/widgets/`, `src/features/widgets/`, `modules/widget-info/`).
 
-- **Layouts** (`src/lib/widgets/xolace-widget.{ios,android}.tsx`) are `'widget'`
-  functions: babel turns them into strings that run in the widget's own runtime, so
-  they use only their props, the environment and `@expo/ui`, and start with
-  `'use no memo'` (React Compiler). Anything they import is evaluated only to build
-  the gallery's first layout, by a Metro config that resolves **relative imports
-  only** (an `@/` import becomes an empty module), hence `payload.ts`'s relative
-  import. `xolace-widget.tsx` is the web/type stub. iOS text stops growing at
-  `accessibility1` (`dynamicTypeSize`): past that a small widget can't fit its headline,
-  so at AX5 it looks the same as at AX1. Links start with `APP_SCHEME`
-  (`src/lib/app-scheme.ts`), the same constant `app.config.ts` registers.
+- **Layouts** (`src/lib/widgets/*-widget.{ios,android}.tsx`) are `'widget'` functions
+  that run in the widget's own runtime and start with `'use no memo'`. Anything they
+  import is bundled by a Metro config that resolves **relative imports only** (an `@/`
+  import becomes an empty module). `xolace-widget.tsx` is the web/type stub.
 - **What leaves the app** is `WidgetPayload` (`src/lib/widgets/payload.ts`): display-ready
   strings and colours only. `widget-model.test.ts` pins the keys; a new key goes in both.
-- **The look** (home screen, both platforms): frosted glass. Each headline kind has its own colour
-  field (three radial glows, `tones` in the layout), a small eyebrow naming the kind
-  (`WIDGET_COPY.eyebrow`, never words from the headline) and, where there's room, a pose
-  of Flux in the empty corner (`looks`; on small widgets only the badge and the fact).
-  The glass is faked (white fill and hairline over the field): a widget can't blur the
-  wallpaper. iOS's tinted and clear home screens drop the field and draw Flux desaturated
-  (`accentedDesaturated`). The layout is one
-  `'widget'` function, so it stays one long file: it can't call helpers from elsewhere.
-- **Art:** a widget can't load the app's bundled images. `src/lib/widgets/widget-art.ts`
-  copies the trimmed poses in `assets/images/widget/` to the App Group folder
-  (`widgetsDirectory`) once a run, and the store puts that folder in every payload as
-  `artDirectory`. A write waits up to `ART_WAIT_MS` for the copy; if it's slower the
-  widget draws without Flux ("") and redraws once it lands. A new
-  pose goes in both `ART` there and `looks` in both layouts (Android also needs the
-  file's aspect). On iOS Flux sits in a zero-minimum frame and its glow in a zero-size
-  one, so neither grows the widget or pulls Flux off its corner. Glance can't draw
-  gradients, so Android also copies `ANDROID_ART`: a colour field per tone and scheme
-  and Flux's glow, drawn by `bun run widget-art` (`scripts/gen-widget-art.ts`, which
-  repeats the iOS `tones`: change both, then regenerate).
-- **Writing:** `features/widgets/` (a root host, `use-widget-sync.ts`) turns
-  `api.widgets.snapshot.get` into a dated timeline (`widget-model.ts`) and hands it to
-  `src/lib/widgets/widget-store.ts`, which imports `expo-widgets` lazily (dev clients
-  without the module just skip), drops stale writes (generation counter) and skips
-  unchanged ones. Every Clerk sign-out goes through `clearingWidget(signOut)`, which
-  draws the neutral "Open Xolace" first; a new sign-out site must too. The root layout
-  clears once Clerk loads with no session (`useClearWidgetWhileSignedOut`), which
-  covers a session Clerk ends by itself (revoked, expired), whether the app was open
-  or closed; it is a safety net, not the path. Never clear on the host's unmount:
-  Android unmounts the tree when it recreates the activity (font size, back out of
-  the app) while the user is still signed in.
-- **Headlines, in priority order** (`payloadFor` in `widget-headline.ts`), each with one
-  quick action whose link carries `from=widget`: a waiting follow-up (Check in), an
-  unopened letter (Read it, `/letters/read/<id>`, never its words), a streak not kept
-  yet after 18:00 local (Sit for a minute, the standalone `/sit-with-this`), a new
-  badge (See it opens `/achievements`, where the unlock moment plays it and marks it
-  seen; the badge's sheet would leave it unseen), then the showing-up fact (Vent).
-  The fact's quiet line says only "You showed up today."; nothing before then.
-- **Dated entries** (`widgetTimeline`; wall-clock helpers in `widget-clock.ts`): the
-  local midnight (today stops counting; a streak today didn't keep lapses unless
-  `freezeCoversToday`), 18:00 when a streak is going and today doesn't count, and a
-  follow-up's `waitingFrom` and `waitingUntil` however far off (a card never outlives
-  its wait). The timeline always runs to the second midnight, so iOS never ends on a
-  streak or a day that's over. A freeze is known only for today: past a second
-  midnight the widget shows days showed up, never a lost streak. With Plus it runs to
-  the eighth: the large widget's week moves on a day at each of seven midnights, then
-  starts over naming no day today. The UTC midnight that ends today's quote's day
-  takes a pinned quote down ("on its way") until the next snapshot.
-- **A waiting follow-up** (#953): the server decides whether its card text may show
-  (`followUps/publicSurface.ts`, the same check as the push nudge). Check in opens
-  `/check-in?cardId=…&from=widget`, which marks the return and loads whatever card is
-  waiting from the server (`coming-back/use-linked-card.ts`), never from the link.
-- **Lock screen** (iOS, #955): the same kind in `accessoryCircular` (the streak, or days
-  showed up while it is 0, never a 0, under its symbol, in a ring that closes once
-  `todayCounts`; before a first day, Flux waving), `accessoryRectangular` (a frosted
-  card: the fact as its title, "🔥 Day 6" from `lockTitle`, `lockHeadline` under it,
-  and Flux beside them in the headline's pose; the whole widget opens the quick action)
-  and `accessoryInline` ("Day 6 · Xolace" with the count's symbol). Each count names
-  its kind (`lockCountKind`: streak, days, sparks) for the symbol: flame, sun, sparkle.
-  The circle, title and inline line carry the showing-up fact whichever headline leads
-  (`lockFactsFor`). The rectangle never shows a follow-up's words or a badge's title:
-  both can run past two lines. iOS draws these in one tint (vibrant, tinted, clear) and
-  dims them on the always-on display, so they use no palette colours, only the primary
-  and secondary styles (Flux in that tint), and their text stops at `xxLarge`. The
-  widget runtime drops a `Gauge`'s value label, so the count is stacked over a
-  label-less ring; iOS draws the rectangle's `AccessoryWidgetBackground`
-  square-cornered, so it is clipped round.
-- **Pinned** (iOS 17+, #956): each placed widget has two settings, `show` (Xolace
-  chooses, streak, days showed up, sparks and latest badge, today's quote) and
-  `quickAction` (Vent, Talk, Sit, Check in), in `src/lib/widgets/widget-configuration.ts`,
-  which `app.config.ts` hands `expo-widgets` as `ios.configuration`. Their names and
-  values are permanent (placed widgets store them; only append, the test pins them).
-  WidgetKit keeps one timeline per kind, so every payload carries every pinned view
-  (`pinned`) and every quick action (`quickActions`, from `widget-pinned.ts`); the
-  layout picks the ones its settings name. A pinned view never takes Xolace's headline.
-  Today's quote is the personal one when the snapshot has it (Plus only, decided by the
-  server), else the curated one. Check in opens the waiting check-in, else Reflect.
-  A configured kind is iOS 17+ only: iOS 16 has no Xolace widget. Android has no
-  pinning in v1.
-- **Quick action** (iOS 17+): a second kind, `"XolaceQuickAction"`
-  (`QUICK_ACTION_WIDGET_KIND`; never rename it either), in `systemSmall`,
-  `accessoryCircular` and `accessoryRectangular`. One setting, `action` (Talk, Vent,
-  Sit, Check in; Talk by default; `QUICK_ACTION_WIDGET_CONFIGURATION`, only append),
-  and the whole widget opens it. It says nothing about the user, only the action's
-  name and line (`QUICK_ACTION_WORDS`, which the Xolace widget's pinned quick action
-  shares). Its layout is `quick-action-widget.ios.tsx`; the store draws it from the
-  same timeline as the Xolace widget (`quickActionPayloadFrom` each entry's
-  `quickActions`, so Check in follows a waiting check-in) and clears it with it.
-  Its `app.config.ts` entry sets `android: null`, so Android builds no provider (leaving
-  the key out still registers one, with no layout);
-  `quick-action-widget.tsx` is the null stub there. `quick-action-widget.test.ts`
-  pins its keys and setting. Adding the kind needs a native build.
+- **Sign-out:** every Clerk sign-out goes through `clearingWidget(signOut)`, which draws
+  the neutral "Open Xolace" first (`widget-sign-out.test.ts`).
 - **Testing widget settings:** the iOS 26.5 simulator ignores every widget setting
   (each AppEnum resolves to nil, so the layout gets the default), for both kinds. Our
   code is not the cause. Test settings on an iOS 27.1 simulator or a device.
-- **Large, "your week"** (Plus, #957): the medium's headline and quick action over the
-  last 7 local days (`week` in the snapshot, the server's days in the user's timezone;
-  `widget-week.ts` names them and moves them on a day at each midnight). A pinned large
-  widget keeps its pin in the headline's place, with the week under it. On iOS a free
-  user's large widget is only the locked state, whatever its pin: a tap anywhere opens
-  `/upgrade?surface=widget&from=widget` (the `widget` paywall surface). On Android,
-  where large is only a stretched widget, a free user keeps the headline and its quick
-  action, with a locked line under it that opens the same screen. Signed out it
-  draws as the medium. Plus status is in the snapshot, so subscribing, cancelling or
-  restoring redraws it through the normal sync.
-- **Opened from a widget** (#958): `+native-intent` sees every incoming link, cold or
-  warm, and notes a `from=widget` one (`widget-opens.ts`); the sync host reports it with
-  `api.widgets.usage.record({ event: "opened" })` once signed in, which awards the
-  one-off "One tap in" badge (the unlock moment plays it like any live award). It stays
-  pending until a report succeeds. A new widget link needs only `widgetLink`.
-- **Placed a widget** (#959): the local module `modules/widget-info` says whether any
-  Xolace widget is placed (iOS: WidgetKit's current configurations; Android: widget ids
-  for every provider in the app's package, which covers the generated `XolaceProvider`
-  in every variant). The sync host asks on mount and on each return to the foreground,
-  and reports the first yes with `record({ event: "placed" })` ("Within reach"); once a
-  report lands it stops asking while that account stays signed in (the host's mount),
-  so the next account to sign in asks afresh. A build without the module
-  answers no (`requireOptionalNativeModule`).
-- **Adding one from the app:** Settings › Widget (`features/settings/widget/`, also
-  opened by the locked "Within reach" badge) previews the widget and says how to add
-  it. On Android it offers the launcher's own "Add to home screen" sheet
-  (`canRequestPin` / `requestPinWidget` in `modules/widget-info`); iOS has no such
-  API, so it lists the steps. A build without those methods falls back to the steps.
-- **Android:** iOS draws the dated entries itself; Android only shows the first, so the
-  18:00 and midnight flips wait for the next write there. One widget the user resizes:
-  our patch passes the size Glance renders at (`environment.widgetSize`, dp), and the
-  layout picks compact (under 150 dp tall: one-line short headline and the action, no
-  eyebrow, quiet line or Flux), small (narrower than 250 dp: as the iOS small), medium,
-  or large (the week, from 280 dp tall and 220 dp wide; Flux in the top corner). Its dark
-  mode follows the system theme only when it redraws. Only a `Button` is tappable; its
-  `url` comes from our patch. Glance here has no borders, weights or gradients: no
-  hairline on the glass, the field is an image, a day not showed up is a faint dot, and
-  each day's column gets its width from the size. No weights means no growing spacer,
-  so each layout stacks full-size layers in a Box (field, Flux, words from the top,
-  action from the bottom).
 - **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
   the Android Button `url` (expo/expo#51766), passes Android's widget size to the
   layout as `widgetSize` (#957), and resolves the project root through `realpath` for
@@ -558,50 +338,25 @@ provisions both on the next build. Spec: #950, rules for what it may show: ADR 0
   `expo-widgets`: `bun patch expo-widgets`, re-apply, `bun patch --commit`, and drop
   whatever upstream has merged.
 - **Verify:** native change, so a fresh dev build (`APP_VARIANT=development expo prebuild
-  -p ios` / `-p android`, then `expo run:*`). iOS: long-press the home screen › Edit ›
-  Add Widget › Xolace; Android: long-press › Widgets › Xolace. Sign in with the agent
-  link, check small, medium and large in light, dark and the largest text size, tap the widget
-  and Vent (`?from=widget` in the opened URL), sign out (neutral). Simulators can't
-  prove real-device refresh timing or link-on-tap on a real launcher.
+  -p ios` / `-p android`, then `expo run:*`). Add the widget from the home screen, sign in
+  with the agent link, check small, medium and large in light, dark and the largest text
+  size, tap the widget and Vent (`?from=widget` in the opened URL), sign out (neutral).
+  Simulators can't prove real-device refresh timing or link-on-tap on a real launcher.
 
 ## Release
 
-- `.eas/workflows/release.yml` (manual/CLI only, no push trigger): fingerprint →
-  `get-build` per platform → OTA to channel `production` if a compatible store build
-  exists, else build + submit (TestFlight, Play internal). Started by
-  `.github/workflows/release.yml` after the prod Convex deploy; by hand: `bunx eas-cli workflow:run release.yml`
-  here (`-F force_native=true` for new binaries; on a merge, the repo variable
-  `RELEASE_MOBILE_DEFAULT=native` does the same). Agents never run it.
-- `.eas/workflows/preview-update.yml` (manual/CLI only): OTA to channel `preview`
-  with the EAS `preview` environment (staging backend). Started by
-  `.github/workflows/staging.yml` after the staging Convex deploy, only when the repo
-  variable `STAGING_MOBILE_OTA` is `true`. Agents never run it. Setup:
-  `docs/setup/staging.md`.
-- Production `runtimeVersion` is `{ policy: "fingerprint" }`; development and preview
-  keep `appVersion`. Store builds from before the switch (shipped `1.14.0`) get no
-  fingerprint-runtime OTAs.
-- `fingerprint.config.js` drops JS-only `extra` keys (Google client ids, PostHog,
-  RevenueCat) so per-environment values don't fake a native change, and adds the
-  root `patches/`. Adding an `extra` key a config plugin reads? Keep it hashed. The
-  `native-change` PR label comes from `.github/workflows/mobile-fingerprint.yml`.
-- `release/production-guard.ts` runs from `app.config.ts` for production EAS builds
-  and `eas update` exports (`APP_VARIANT=production` plus `EAS_BUILD` or
-  `NODE_ENV=production`). It fails on E2E/seed/mock flags, a non-`pk_live_` Clerk key,
-  a non-prod Convex URL, or a secret-looking `EXPO_PUBLIC_*` value. Fix the EAS
-  `production` environment, never the guard, unless the rule itself is wrong.
+What ships where: `.agents/rules/release.md`.
+
+- Production `runtimeVersion` is `{ policy: "fingerprint" }`; store builds from before
+  the switch (shipped `1.14.0`) get no fingerprint-runtime OTAs.
+- `release/production-guard.ts` fails a production build or export on test config: fix
+  the EAS `production` environment, never the guard, unless the rule itself is wrong.
 
 ## Gotchas
 
-- Secrets (`google-services.json`, `GoogleService-Info.plist`, service-account JSON)
-  are gitignored; prefer EAS file env vars. `app.config.ts` reads
-  `GOOGLE_SERVICES_JSON` (an EAS file env var) before the local copy; workflow builds
-  have only the env var. Client env is `EXPO_PUBLIC_*` only and is public: never put
-  a secret there.
-- `ios/` and `android/` are generated by prebuild and ignored.
 - After bumping a package Metro resolves specially (uniwind, react-native), restart
   Metro with `--clear`. `expo run:ios` keeps the old cache, which can keep serving the
   previous version's files (seen as a `get NativeModules` stack overflow on uniwind 1.12).
-- Simulators can't prove: microphone/voice, purchases, push, native auth sheets.
-  Say so in the PR. Use argent: `describe` before tapping. When done, stop the
-  simulator sessions you started, naming your devices (`devices: [...]`); this repo
-  wants them stopped, over argent's default of leaving them running for reuse.
+- When done on a simulator, stop the argent sessions you started, naming your devices
+  (`devices: [...]`); this repo wants them stopped, over argent's default of leaving
+  them running for reuse.

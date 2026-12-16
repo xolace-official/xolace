@@ -16,6 +16,7 @@ import { useTokenColors } from "@/lib/use-token-color";
 import { useCheckIn } from "../check-in-data";
 import { CHECK_IN } from "../copy";
 import { AnswerChip, CHIP_GAP } from "./answer-chip";
+import { MovePill } from "./move-pill";
 
 const H = {
 	chipY: 230,
@@ -118,6 +119,7 @@ export function CheckInHead() {
 					accessibilityLabel={CHECK_IN.close}
 					className="size-11 items-center justify-center rounded-full bg-surface"
 					onPress={actions.close}
+					testID="check-in-close"
 				>
 					<Icon
 						color={fg ?? ""}
@@ -166,9 +168,10 @@ export function CheckInHead() {
 					>
 						{state.question}
 					</AppText>
+					<MovePill />
 				</Animated.View>
 			</View>
-			<AnswerChip picked={picked} reduced={reduced} />
+			<AnswerChip chosen={state.chosen} reduced={reduced} />
 		</View>
 	);
 }

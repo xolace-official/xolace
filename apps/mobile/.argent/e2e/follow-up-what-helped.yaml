@@ -1,0 +1,60 @@
+# What helped? learns their tools (#1109): a check-in about an event that has
+# passed, answered It went well, offers their own tools as choices. A pick shows
+# "I'll remember that … helped." once the server credits it, and Undo takes it
+# back. Needs E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true on the deployment, and a
+# dev build (Dev tools render under __DEV__). The seeded tools have no
+# embeddings, so they are offered by weight: the walk first, deterministic.
+steps:
+  - echo: A brand-new onboarded account on Today
+  - run: sign-in-onboarded
+  - echo: Seed a ready check-in about an interview two days gone, and two told tools
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  - wait: 3000
+  # A simulator with a Xolace widget placed awards "Within reach" to the new
+  # account a few seconds in; its moment covers the screen until closed.
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - scroll-to: "Bump streak +1"
+  - await: { visible: "Bump streak +1" }
+  - wait: 500
+  - scroll-to: { target: { id: dev-seed-follow-up-event } }
+  - tap: { id: dev-seed-follow-up-event }
+  - await: { visible: "Event check-in seeded", timeout: 10000 }
+  - echo: Today's greeting opens the check-in, which asks how the interview went
+  - tool: open-url
+    args: { url: "xolace://" }
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - await: { visible: { id: welcome-back-check-in }, timeout: 15000 }
+  - tap: { id: welcome-back-check-in }
+  - await: { visible: { id: check-in-close }, timeout: 10000 }
+  - await: { visible: "How did your job interview go?" }
+  - await: { visible: { id: check-in-answer-went_well } }
+  - await: { idle: true }
+  - echo: It went well → What helped? offers their tools, then Something else…
+  - tap: { id: check-in-answer-went_well }
+  - await: { visible: { id: check-in-helped-tool-0 }, timeout: 10000 }
+  - await: { visible: "Your walk round the block" }
+  - await: { visible: { id: check-in-helped-tool-1 } }
+  - await: { visible: { id: check-in-helped-else } }
+  - assert: { hidden: { id: check-in-note } }
+  - echo: "A pick: the line comes once the server has credited the walk"
+  - tap: { id: check-in-helped-tool-0 }
+  - await: { visible: { id: check-in-helped-line }, timeout: 10000 }
+  - await: { visible: "I’ll remember that your walk round the block helped." }
+  - echo: Undo takes the pick back, and the line goes
+  - tap: { id: check-in-helped-undo }
+  - await: { hidden: { id: check-in-helped-line }, timeout: 10000 }
+  - await: { visible: { id: check-in-helped-tool-1 } }
+  - echo: Something else… opens their own words; Done leaves for Today
+  - tap: { id: check-in-helped-else }
+  - await: { visible: { id: check-in-note } }
+  - tap: { id: check-in-done }
+  - await: { hidden: { id: check-in-close }, timeout: 10000 }
+  - await: { visible: { id: today-screen }, timeout: 10000 }

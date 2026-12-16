@@ -15,6 +15,8 @@ it can't check.
   `bunx ultracite doctor`. While iterating, `bun run check:changed` runs Biome on the
   changed files for you.
 - The husky pre-commit hook runs `ultracite fix` on staged files; fix what it reports.
+- Repo-specific checks are Biome Grit plugins in `tools/biome/`, wired up in
+  `biome.json`'s `overrides`.
 
 Write code that is accessible, performant, type-safe and maintainable. Prefer clarity
 and explicit intent over brevity.
@@ -81,6 +83,57 @@ backend (`.agents/rules/convex.md`).
 - Assertions inside `it()` / `test()`; `async/await`, not done callbacks.
 - Commit tests without `.only` / `.skip`. Keep `describe` nesting shallow.
 - What to test and which tier to run: `.agents/rules/testing.md`.
+
+## Bugs review keeps catching
+
+Review bots caught these again and again on the Memory v2 PRs (#1091 to #1120). Check
+every change for them before you ask for review.
+
+- **Copies of memory outlive memory off and forget.** Anything that copies words or
+  IDs out of memory (a card's anchor, a cached question, a profile line, a widget
+  snapshot, a Talk's opening context, an embedding, undo metadata) must be dropped or
+  re-read through the memory gate when personal memory goes off or the item is
+  forgotten. Look for a field set from a gated read and later served without the
+  gate, and for a cleanup that lists some copies but not the new one.
+  (#1116 `followUps/waiting.ts`: stored anchors served after forget; #1093
+  `memory/gate.ts`: the legacy profile kept serving a forgotten claim.)
+- **Re-check after every await that crosses time.** An action that read state, then
+  waited on a model, a fetch or a retry, must re-read what it relied on (memory
+  setting, do-not-record list, the session still existing, the item's version) in
+  the mutation that writes. On the client, a promise that resolves after the user
+  left the screen or changed the setting must not navigate or write to whatever is
+  current now. Look for checks done only before the await, and for `.then`/`await`
+  followed by `router.*` or a store write with no "still here, still the same
+  thing" guard. (#1093 `memory/items.ts`: a pending extraction relearned a fact
+  forgotten during the model call; #1119 `use-tool-sheet.ts`: navigation ran after
+  the user had left.)
+- **Time and days.** A "day" is the user's local day in their stored time zone;
+  say which day a value means and use the helper that computes it, never
+  `toISOString().slice(0, 10)` unless the value really is a UTC day. Fix the day
+  when the thing happened (the turn, the answer), not when a job later runs, since
+  time zones change and pushes run late across midnight. A query cannot read the
+  clock (the `no-date-now-in-query` Biome plugin; Convex reruns a query only when
+  its rows change): pass the day or instant in from the client. Look for day maths
+  on `Date.now()` in a worker, and for anything computed once that must flip at
+  local midnight. (#1094 `memory/items.ts`: every turn of a Talk took the newest
+  turn's date; #1118 `followUps/waiting.ts`: a question that never turned over
+  at midnight.)
+- **Filter before the limit.** `take(N)` or a page counts rows your JS then
+  discards, so a filter after it can drop rows it should have kept and return
+  fewer than N, or none. Put the condition in the index range, or read pages until
+  N rows survive; test with more than N rows the filter rejects. Also check that
+  the index order is the order you mean ("newest answered" is not "newest
+  created"). (#1093 `memory/remember.ts`: the newest 100 were taken before
+  excluding forgotten rows; #1120 `memory/gate.ts`: expired events filled the
+  limit.)
+- **Tests that pass for the wrong reason.** Before trusting a green test, break
+  the code it guards and watch it fail. Look for: an "other user" made in a fresh
+  backend, so the test hits a missing row rather than the ownership check; a
+  rejection that fires on an earlier check than the one under test; `undefined`
+  reads that pass whether a row was patched or deleted (assert the row exists);
+  fake timers or a fixed clock that make two timestamps equal so an ordering or
+  "after" check passes by tie. (#1116 `followUps/anchors.test.ts`,
+  #1119 `followUps/nextStep.test.ts`.)
 
 ## Where Biome can't help
 

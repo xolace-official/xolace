@@ -12,7 +12,8 @@ import { Icon, type IconName } from "@/components/shared/icon";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useTokenColors } from "@/lib/use-token-color";
-import { ANSWER_LABEL, type CheckInPick } from "../copy";
+import type { CheckInAnswer } from "../coming-back-model";
+import type { CheckInPick } from "../copy";
 
 export const CHIP_GAP = 12;
 const T = { at: 120, fade: 250, from: 30, ms: 450, scale: 0.9 } as const;
@@ -50,13 +51,15 @@ const CHIP: Record<
 	},
 };
 
+/** The answer tapped, under the question; nothing for Let it out. */
 export function AnswerChip({
-	picked,
+	chosen,
 	reduced,
 }: {
-	picked: CheckInPick | null;
+	chosen: CheckInAnswer | null;
 	reduced: boolean;
 }) {
+	const picked = chosen?.response ?? null;
 	const c = picked ? CHIP[picked] : null;
 	const [tint] = useTokenColors([c?.tint ?? "foreground"]);
 	const chip = useSharedValue(picked ? 1 : 0);
@@ -111,7 +114,7 @@ export function AnswerChip({
 						variant="callout"
 						weight="bold"
 					>
-						{ANSWER_LABEL[picked]}
+						{chosen?.label}
 					</AppText>
 				</Animated.View>
 			) : null}

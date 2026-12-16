@@ -1,4 +1,4 @@
-import { DETACHED_SHEET, type RootScreen } from "@/lib/root-screen";
+import { DETACHED_SHEET, fitSheet, type RootScreen } from "@/lib/root-screen";
 
 export const comingBackScreens: readonly RootScreen[] = [
 	{ name: "welcome-back", options: DETACHED_SHEET },
@@ -10,4 +10,6 @@ export const comingBackScreens: readonly RootScreen[] = [
 			presentation: "modal",
 		}),
 	},
+	// Their own tool, from the check-in's next step (#1108).
+	{ name: "check-in-tool", options: fitSheet },
 ];

@@ -47,6 +47,7 @@
     "test:evals:feeling-words": "RUN_EVALS=1 vitest run --testTimeout 30000 convex/ai/prompts/__evals__/feelingWords.eval.test.ts",
     "test:evals:intensity": "RUN_EVALS=1 vitest run --testTimeout 30000 convex/ai/prompts/__evals__/intensity.eval.test.ts",
     "test:evals:letters": "RUN_EVALS=1 vitest run --testTimeout 30000 convex/ai/prompts/__evals__/lettersCheck.eval.test.ts",
+    "test:evals:memory": "RUN_EVALS=1 vitest run convex/memoryEval/__evals__/memory.eval.test.ts",
     "test:evals:talk": "RUN_EVALS=1 vitest run --testTimeout 30000 convex/ai/prompts/__evals__/talk.eval.test.ts",
     "test:local": "node scripts/test-local.mjs",
     "test:watch": "vitest"
@@ -57,6 +58,7 @@
     "@clipin/convex-credits": "1.0.1",
     "@convex-dev/action-cache": "^0.3.1",
     "@convex-dev/aggregate": "^0.3.0",
+    "@convex-dev/batch-worker": "^0.3.7",
     "@convex-dev/expo-push-notifications": "^0.3.1",
     "@convex-dev/migrations": "^0.3.6",
     "@convex-dev/presence": "^0.4.0",

@@ -4,6 +4,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { router } from "expo-router";
 import { useState } from "react";
+import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useAppStore } from "@/store/store";
 
@@ -18,10 +19,16 @@ export function useDevTools() {
 	const { userId } = useAuth();
 	const setStreak = useMutation(api.devTools.setStreak);
 	const seedFollowUpCard = useMutation(api.devTools.seedFollowUpCard);
+	const seedToolCheckIn = useMutation(api.devTools.seedToolCheckIn);
+	const seedEventCheckIn = useMutation(api.devTools.seedEventCheckIn);
+	const seedAnsweredToolCheckIn = useMutation(
+		api.devTools.seedAnsweredToolCheckIn
+	);
 	const resetIntake = useMutation(api.devTools.resetIntake);
 	const clearDeferredAnswers = useMutation(api.devTools.clearDeferredAnswers);
 	const clearAgeDeclarations = useMutation(api.devTools.clearAgeDeclarations);
 	const seedBadgeUnlock = useMutation(api.devTools.seedBadgeUnlock);
+	const seedMemoryItems = useMutation(api.devTools.seedMemoryItems);
 	const [busy, setBusy] = useState(false);
 
 	const once = (run: () => Promise<unknown>) => {
@@ -79,12 +86,56 @@ export function useDevTools() {
 						})
 					)
 			),
+		// Opens the link Telegram's reply carries after a not-good answer
+		// (#1112), as a tap on it would: through the app's own scheme.
+		seedAnsweredCheckIn: () =>
+			once(() =>
+				seedAnsweredToolCheckIn()
+					.then((cardId) =>
+						Linking.openURL(
+							`xolace://check-in?cardId=${cardId}&answered=1&from=telegram`
+						)
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedEventCheckIn: () =>
+			once(() =>
+				seedEventCheckIn()
+					.then(() =>
+						toast("Event check-in seeded", {
+							description:
+								"Asks how the interview went; It went well offers two tools.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
 		seedFollowUp: (tier: FollowUpTier) =>
 			once(() =>
 				seedFollowUpCard({ tier })
 					.then(() =>
 						toast(`Follow-up card seeded · ${tier}`, {
 							description: "Reopen Today for the greeting, or find it in You.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedMemory: () =>
+			once(() =>
+				seedMemoryItems()
+					.then(() =>
+						toast("Memory items seeded", {
+							description: "One told, one guess. Open What Xolace remembers.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedToolCheckIn: () =>
+			once(() =>
+				seedToolCheckIn()
+					.then(() =>
+						toast("Tool check-in seeded", {
+							description:
+								"Asks about a walk; Not this time offers box breathing.",
 						})
 					)
 					.catch(failed("Seed failed"))

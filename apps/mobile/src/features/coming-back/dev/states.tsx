@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import type { DevState } from "@/dev/dev-state";
 import { NO_OUTCOMES } from "../coming-back-model";
+import { ANCHORED } from "./anchor-states";
 import { FixtureCheckIn } from "./fixture-check-in";
 import { FixtureGreeting } from "./fixture-greeting";
 import { FixtureBanner, FixturePill } from "./fixture-pill";
@@ -163,6 +164,27 @@ export const devStates: readonly DevState[] = [
 		id: "processed",
 		...checkIn("20 · I worked through it", { picked: "processed" }),
 	},
+	{ id: "tool-check-in", ...ANCHORED.tool },
+	{ id: "tool-helped", ...ANCHORED.toolHelped },
+	{ id: "tool-not-this-time", ...ANCHORED.toolNotThisTime },
+	{ id: "tool-again", ...ANCHORED.toolAgain },
+	{ id: "tool-only-one", ...ANCHORED.toolOnlyOne },
+	{ id: "tool-sheet", ...ANCHORED.toolSheet },
+	{ id: "tool-careful", ...ANCHORED.toolCareful },
+	{ id: "told-harder-tool", ...ANCHORED.toolHarder },
+	{ id: "told-check-in", ...ANCHORED.told },
+	{ id: "told-harder", ...ANCHORED.toldHarder },
+	{ id: "event-follow-up-before", ...ANCHORED.eventBefore },
+	{ id: "event-follow-up-dreading", ...ANCHORED.eventBeforeDreading },
+	{ id: "event-follow-up-after", ...ANCHORED.eventAfter },
+	{ id: "event-follow-up-went-well", ...ANCHORED.eventAfterWentWell },
+	{ id: "what-helped", ...ANCHORED.helped },
+	{ id: "what-helped-picked", ...ANCHORED.helpedPicked },
+	{ id: "what-helped-kept", ...ANCHORED.helpedKept },
+	{ id: "what-helped-processed", ...ANCHORED.helpedProcessed },
+	{ id: "what-helped-words", ...ANCHORED.helpedWords },
+	{ id: "event-follow-up-moving", ...ANCHORED.eventMoving },
+	{ id: "event-follow-up-moved", ...ANCHORED.eventMoved },
 	{
 		id: "check-in-escalation",
 		...checkIn("Check-in from an escalation (resources link)", {

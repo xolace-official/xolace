@@ -19,7 +19,6 @@ import {
 } from "./_generated/server";
 import { writeFollowUpCard } from "./ai/followUpCard";
 import {
-	ACUTE_NUDGE_BODY,
 	buildFollowUpCardPrompt,
 	fallbackFollowUpCard,
 } from "./ai/prompts/followUpCardWriter";
@@ -29,8 +28,15 @@ import {
 	spendStretch,
 } from "./compounding/stretches";
 import { deleteResponsesForCard } from "./followUpResponses";
-import { cardTextIsPublic } from "./followUps/publicSurface";
-import { resolveCardCore, userResponseValidator } from "./followUps/resolve";
+import { anchorAnswerValidator } from "./followUps/anchors";
+import { queueFit } from "./followUps/nextStep";
+import { nudgeCard } from "./followUps/nudge";
+import {
+	resolveCardCore,
+	resolveOutcomeValidator,
+	userResponseValidator,
+} from "./followUps/resolve";
+import { queueRewrite } from "./followUps/rewrite";
 import { requireAuth } from "./lib/auth";
 import {
 	followUpCadence,
@@ -42,15 +48,15 @@ import {
 	WAITING_CARD_LIFETIME_MS,
 } from "./lib/followUpCadence";
 import { hasPremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { domainOf } from "./lib/understandingVocab";
 import {
 	domainValidator,
 	type safeguardLevelValidator,
 } from "./lib/validators";
+import { extractionOf } from "./memory/readMarks";
 import { collapseCard } from "./outreach/telegram/checkIn";
-import { nudgeFirstLine } from "./outreach/telegram/copy";
 import schema from "./schema";
-import { renderSemanticProfile } from "./semanticProfiles";
 
 const MAX_CARD_CHARS = 200;
 
@@ -157,7 +163,8 @@ const stretchRefValidator = v.object({
 async function compoundingFollowUp(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
-	metadata: Doc<"emotional_metadata"> | null
+	metadata: Doc<"emotional_metadata"> | null,
+	now: number
 ): Promise<StretchRef | null> {
 	if (session.state !== "completed" || session.kept === false || !metadata) {
 		return null;
@@ -176,7 +183,7 @@ async function compoundingFollowUp(
 		return null;
 	}
 	const touched = new Set(metadata.thematicTags.map(domainOf));
-	const top = (await compoundingFor(ctx, profile._id)).find(
+	const top = (await compoundingFor(ctx, profile._id, { now })).find(
 		(c) => c.state === "compounding" && !c.followUpUsed && touched.has(c.domain)
 	);
 	return top ? { domain: top.domain, stretchStartedAt: top.startedAt } : null;
@@ -199,7 +206,11 @@ type StartContext = {
 };
 
 export const getStartContext = internalQuery({
-	args: { sessionId: v.id("sessions") },
+	args: {
+		// When the action began (lib/queryClock.ts).
+		now: queryNowArg,
+		sessionId: v.id("sessions"),
+	},
 	handler: async (ctx, args): Promise<StartContext | null> => {
 		const session = await ctx.db.get("sessions", args.sessionId);
 		if (!session) {
@@ -215,7 +226,12 @@ export const getStartContext = internalQuery({
 		);
 		// A trigger, not a tier bump: compounding can earn a session its follow-up
 		// on its own, and rides along on one the session earned anyway.
-		const compounding = await compoundingFollowUp(ctx, session, metadata);
+		const compounding = await compoundingFollowUp(
+			ctx,
+			session,
+			metadata,
+			clientNow(args.now)
+		);
 		if (session.requiresFollowUp !== true && !compounding) {
 			return null;
 		}
@@ -262,6 +278,7 @@ export const startFollowUpWorkflow = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
 		const start = await ctx.runQuery(internal.followUps.getStartContext, {
+			now: Date.now(),
 			sessionId: args.sessionId,
 		});
 		if (!start) {
@@ -274,15 +291,16 @@ export const startFollowUpWorkflow = internalAction({
 
 		// Memory enrichment: suppressed for acute tier — a crisis check-in stays
 		// presence-first and wound-light, never "you keep feeling this way".
-		const semanticProfileDoc =
+		const semanticProfile =
 			tier === "acute"
 				? null
-				: await ctx.runQuery(internal.semanticProfiles.getCurrent, {
-						emotionalProfileId: start.emotionalProfileId,
-					});
-		const semanticProfile = semanticProfileDoc
-			? renderSemanticProfile(semanticProfileDoc)
-			: null;
+				: (
+						await ctx.runQuery(internal.memory.gate.readForTurn, {
+							now: Date.now(),
+							profileId: start.emotionalProfileId,
+							reader: "followUp",
+						})
+					).profile;
 
 		let cardText: string;
 		try {
@@ -430,6 +448,11 @@ export const createAndStart = internalMutation({
 			// The close recorded "none"; compounding is what started this one.
 			...(compoundingOnly ? { followUpDecidedBy: "compounding" as const } : {}),
 		});
+		// Memory read the session before the writer finished: its rewrite
+		// (#1104) comes now, since extraction's came before there was a card.
+		if (await extractionOf(ctx, args.sessionId)) {
+			await queueRewrite(ctx, args.sessionId);
+		}
 		return null;
 	},
 });
@@ -452,15 +475,10 @@ export const markCardExpired = internalMutation({
 	},
 });
 
-/** A card's workflow nudges twice; this bounds the count read. */
-const MAX_NUDGES_PER_CARD = 10;
-
 /**
- * Nudge a still-pending card through the outreach layer, which decides whether
- * and where (#764): the toggle, quiet window, escalation hold and channel are
- * all its gates. Acute tier sends a recency-anchored, wound-free body; other
- * cards send their text only when `cardTextIsPublic` allows (ADR 0005), else
- * the tier's generic line.
+ * Nudge a still-pending card on the workflow's cadence (`followUps/nudge.ts`
+ * says what it sends). A card with a planned nudge (`nudgeAt`, an anchored
+ * event's, #1110) has it in place of the cadence: these stand down.
  *
  * Args unchanged, so sleeping workflows keep calling it. The nudge number in
  * the dedupe key comes from the card's earlier nudges, not an arg.
@@ -469,34 +487,10 @@ export const sendFollowUpNudge = internalMutation({
 	args: { workflowId: vWorkflowId },
 	handler: async (ctx, args) => {
 		const card = await getCardByWorkflow(ctx, args.workflowId);
-		if (!card || card.status !== "pending") {
+		if (!card || card.status !== "pending" || card.nudgeAt !== undefined) {
 			return null;
 		}
-
-		// The lock screen isn't private (ADR 0005): an acute, escalation-derived
-		// or domain-naming card's text stays in-app.
-		let body = card.cardText;
-		if (card.tier === "acute") {
-			body = ACUTE_NUDGE_BODY;
-		} else if (!cardTextIsPublic(card)) {
-			body = fallbackFollowUpCard(card.tier);
-		}
-
-		const earlier = await ctx.db
-			.query("outreach")
-			.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
-			.take(MAX_NUDGES_PER_CARD);
-		await ctx.runMutation(internal.outreach.enqueue.enqueue, {
-			content: { body },
-			dedupeKey: `nudge:${card._id}:${earlier.length + 1}`,
-			emotionalProfileId: card.emotionalProfileId,
-			followUpId: card._id,
-			intent: "nudge",
-			provenance: { triggerReason: `follow_up_${card.tier}` },
-			tier: card.tier,
-			// Telegram's history outlives the lock screen: never the card text.
-			variants: { telegram: { body: nudgeFirstLine(card.tier) } },
-		});
+		await nudgeCard(ctx, card);
 		return null;
 	},
 });
@@ -573,8 +567,9 @@ export const markReturn = mutation({
  * `followUps/waiting.getWaitingCard` since S4 (`DEPRECATIONS.md`).
  */
 export const getReadyCard = query({
-	args: {},
-	handler: async (ctx) => {
+	// No current client calls it; `now` is there for the clock it gates on.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const ready = await ctx.db
 			.query("follow_up_cards")
@@ -598,7 +593,10 @@ export const getReadyCard = query({
 
 		if (
 			shown &&
-			shouldReshowShownCard({ now: Date.now(), shownAt: shown.shownAt })
+			shouldReshowShownCard({
+				now: clientNow(args.now),
+				shownAt: shown.shownAt,
+			})
 		) {
 			return shown;
 		}
@@ -613,8 +611,9 @@ export const getReadyCard = query({
  * is measured from the latest viewing. Any terminal status is left untouched.
  *
  * The first showing also stamps `firstShownAt` (never re-stamped) and
- * schedules the silent 3-day expiry (`followUps/waiting`). A card shown before
- * that stamp existed starts its 3 days on its next showing.
+ * schedules the silent 3-day expiry (`followUps/waiting`). A card shown
+ * before that stamp existed starts its 3 days on its next showing. A showing
+ * ranks their tools against it for the next step until that is done (#1108).
  */
 export const markShown = mutation({
 	args: { cardId: v.id("follow_up_cards") },
@@ -641,26 +640,39 @@ export const markShown = mutation({
 				{ cardId: args.cardId }
 			);
 		}
+		// Rank their tools against it for the next step (#1108), once.
+		await queueFit(ctx, card);
 		return null;
 	},
 	returns: v.null(),
 });
 
-/** Resolve a card with the user's response (chip tap or backdrop dismiss). */
+/**
+ * Resolve a card with the user's response (an answer or a dismiss). Builds
+ * since #1103 also send the anchor's answer they tapped (`anchorAnswer`);
+ * old builds send the response alone, which still works.
+ */
 export const resolveCard = mutation({
-	args: { cardId: v.id("follow_up_cards"), response: userResponseValidator },
+	args: {
+		anchorAnswer: v.optional(anchorAnswerValidator),
+		cardId: v.id("follow_up_cards"),
+		response: userResponseValidator,
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		// Any unanswered card the user owns, superseded ones included; a second
-		// answer is a no-op. The outcome stays server-side: this returns null.
-		await resolveCardCore(ctx, {
+		// answer is a no-op. The outcome says whether this answer was saved
+		// (#1108: Talk carries the check-in only then); builds from before it
+		// ignore what comes back.
+		return await resolveCardCore(ctx, {
+			anchorAnswer: args.anchorAnswer,
 			cardId: args.cardId,
 			profileId: profile._id,
 			response: args.response,
 			source: "app",
 		});
-		return null;
 	},
+	returns: resolveOutcomeValidator,
 });
 
 /** Profile Follow-Ups section — full history, newest first. */

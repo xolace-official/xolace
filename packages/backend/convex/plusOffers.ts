@@ -9,6 +9,7 @@ import {
 	patternObservation,
 } from "./lib/plusOfferObservations";
 import { hasPremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { streakState } from "./streaks/state";
 
 /** A week of metadata is what the observation line is allowed to speak about. */
@@ -29,8 +30,13 @@ const RECENT_METADATA = 30;
  * Constitution Rule) — a "pattern" here is arithmetic over a closed tag set.
  */
 export const offerContext = query({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		// The client's clock, by the hour and its local midnight: the week of
+		// patterns, the streak and the cadence's cooldowns count from it.
+		// Builds before it omit it.
+		now: queryNowArg,
+	},
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 
 		// A subscriber has nothing to be offered. Returning early also keeps the
@@ -65,7 +71,7 @@ export const offerContext = query({
 					(completed[1].completedAt ?? completed[1].createdAt)
 				: null;
 
-		const now = Date.now();
+		const now = clientNow(args.now);
 		const weekMetadata = await ctx.db
 			.query("emotional_metadata")
 			.withIndex("by_profile_createdAt", (q) =>
@@ -91,8 +97,8 @@ export const offerContext = query({
 				streak: (await streakState(ctx, profile, now)).streak,
 			}),
 			/**
-			 * Query time, so the client can run the cadence maths without reaching
-			 * for a clock mid-render. Refreshed with the rest of this reactive read.
+			 * The time it was read at (the client's `now`), so the client can run
+			 * the cadence maths without reaching for a clock mid-render.
 			 */
 			now,
 			patternObservation: patternObservation(

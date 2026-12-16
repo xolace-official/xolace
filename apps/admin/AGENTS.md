@@ -53,6 +53,37 @@ bundled into the user web app or desktop.
 - Credits (`/credits*`, `api.admin.credits`): a user is looked up by Clerk user id
   or profile id, never email. Talk usage comes from `talk_usage_months`, written as
   each talk settles since #971 shipped; nothing earlier is backfilled.
+- Memory cost (`/credits/memory`, `api.admin.memoryCost`, #1076): totals per month,
+  tier, feature and model in integer nanodollars; one user's by Clerk or profile id
+  through `userMemoryCost` (no screen yet). Counted from when the ledger shipped.
+- Memory (`/memory`, `api.admin.memoryView`, #1085): one user's memory items with
+  their version chains, the memory profile with each line's evidence, emotional
+  signatures and the sessions behind them (ids, dates and kinds, never a session's
+  words; an item's own quote shows). Looked up by Clerk user id. Each look is the
+  mutation `viewUserMemory`, which writes a `memory_viewed` audit row, so the screen
+  runs it only on Look up. It reads through the memory gate's admin reader, so
+  forgotten items (inside their undo window too), crisis sessions and anything with
+  personal memory off never show; older versions, declined and expired items do,
+  marked "Not held". "Shown" on a line or signature means readers may see it; the
+  memory profile's token cap can still trim a line. Its Follow-ups section (#1114)
+  puts each card (newest 50) beside the outcome events it recorded: what it asked
+  about (anchor kind, item, questions; "Touches care" when push and Telegram
+  withhold the question), the answer ("a feeling, not the anchor's answer" when
+  it has no anchor answer), the What helped? pick, a pick undone and the I'll do
+  it, and each credit's tool and weight before and after ("before not recorded"
+  on events from before #1109). An old card reads as Mirror with "no anchor
+  stored"; a forgotten or purged anchor as "Forgotten or purged since", its
+  questions and day withheld. Acute cards, and cards on a crisis session, a
+  Talk at elevated or a session from before memory was last turned on, never
+  show.
+- Memory backfill (`/memory/backfill`, `api.admin.memoryBackfill`, #1086): plan
+  for everyone active in the last 90 days or for Clerk user ids (full history if
+  asked; at most `MEMORY_BACKFILL_MAX_NAMED_USERS` from `@xolace/backend/shared`),
+  read `backfill` for its size and estimated cost once `ready`, then start (behind
+  a confirm stating the cost), pause or resume it (a stalled run can skip its
+  failing user). Planning is free; starting spends money. Each step writes a
+  `memory_backfill_*` audit row. Its cost shows as "Backfill" on the memory cost
+  screen.
 - Pieces (`/credits/pieces`, User credits' Pieces list, `api.admin.pieces`):
   facts and titles only, never a piece's audio, link, description, lyrics,
   sections or plan; the backend's returns validators enforce it, so don't widen

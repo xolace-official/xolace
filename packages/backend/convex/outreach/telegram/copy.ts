@@ -108,6 +108,12 @@ export const CHECKED_IN = {
 	still_here: "✓ Checked in: still sitting with it",
 } as const;
 
+/**
+ * A check-in answered with one of its anchor's answers (#1112). The chat
+ * keeps this line, so it never says what the answer was about.
+ */
+export const CHECKED_IN_ANCHORED = "✓ Checked in";
+
 /** Any other check-in that is no longer live. */
 export const CHECK_IN_CLOSED = "This check-in is closed. Nothing to do here.";
 
@@ -159,6 +165,16 @@ export const MORE_SUPPORT_BUTTON = "More support options";
 
 /** IASP's directory, first when the country is unknown. */
 export const FIND_A_HELPLINE_BUTTON = "Find a helpline";
+
+// ---------------------------------------------------------------------------
+// Next step (#1112)
+// ---------------------------------------------------------------------------
+
+/**
+ * Under the reply to a not-good answer: opens the check-in's next step in
+ * the app (their own tool, Talk it through). Never names the tool.
+ */
+export const NEXT_STEP_BUTTON = "Something that might help";
 
 // ---------------------------------------------------------------------------
 // Reply caps (#771)

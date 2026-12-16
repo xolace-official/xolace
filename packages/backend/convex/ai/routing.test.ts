@@ -32,6 +32,15 @@ describe("routeClaimStrength — the gate", () => {
 			"reaching"
 		);
 	});
+
+	it("reads whether memory connected from the calibrated score when there is one (#1077)", () => {
+		expect(route({ episodicScore: 0.9, episodicTopScore: 0.1 })).toBe(
+			"measured"
+		);
+		expect(route({ episodicScore: 0.1, episodicTopScore: 0.9 })).toBe(
+			"reaching"
+		);
+	});
 });
 
 describe("routeClaimStrength — suppression", () => {

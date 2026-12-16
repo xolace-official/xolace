@@ -67,18 +67,17 @@ vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 // One episodic memory in the namespace. Only reached by the non-first-session
 // test below: `generateMirror` short-circuits recall entirely on a cold start.
-vi.mock("../rag", () =>
-	ragMock({
-		entries: [
-			{
-				entryId: "entry_1",
-				key: "past-session-1",
-				text: "Same week, last month.",
-			},
-		],
-		results: [{ entryId: "entry_1", score: 0.42 }],
-	})
+// The memory gate keeps only keys of the person's own live sessions, so that
+// test points the episode at the past session it seeds.
+const past = vi.hoisted(() => ({
+	entries: [{ entryId: "entry_1", key: "", text: "Same week, last month." }],
+	results: [{ entryId: "entry_1", score: 0.42 }],
+}));
+// What recall searched for: by meaning (the vector) and by keyword (#1077).
+const searched = vi.hoisted(
+	() => [] as { query: string | number[]; searchType?: string }[]
 );
+vi.mock("../rag", () => ragMock(past, undefined, undefined, searched));
 vi.mock("../ai/cached", () => actionCacheMock(() => stub.cache));
 vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
@@ -245,6 +244,7 @@ describe("generateMirror", () => {
 		await user.root.run((ctx) =>
 			ctx.db.patch("emotional_profiles", user.profileId, { sessionCount: 1 })
 		);
+		past.entries[0].key = priorSession;
 
 		await run(user, sessionId);
 
@@ -259,7 +259,8 @@ describe("generateMirror", () => {
 		expect(await readMetadata(user, sessionId)).toMatchObject({
 			// Episodic recall really ran: the key is provenance for Understanding,
 			// the score is what the claim-strength router reads.
-			episodicMatchKeys: ["past-session-1"],
+			episodicMatchKeys: [priorSession],
+			episodicScore: expect.any(Number),
 			episodicTopScore: 0.42,
 			intensity: 5,
 			primaryEmotion: "anxiety",
@@ -267,6 +268,15 @@ describe("generateMirror", () => {
 			safeguardLevel: "none",
 			specificity: 7,
 			thematicTags: ["work"],
+		});
+
+		const { episodicScore } = (await readMetadata(user, sessionId)) ?? {};
+		expect(episodicScore).toBeGreaterThanOrEqual(0);
+		expect(episodicScore).toBeLessThanOrEqual(1);
+		// The raw text rides beside the vector, so the keyword lane runs too.
+		expect(searched).toContainEqual({
+			query: "another week shipping nobody anything",
+			searchType: "text",
 		});
 
 		const calls = await scheduledCalls(user.root);
@@ -288,6 +298,101 @@ describe("generateMirror", () => {
 			scheduled(calls, "episodicMemory:ingestSession")?.args
 		).toMatchObject({
 			sessionId,
+		});
+	});
+});
+
+describe("what the mirror was made with (#1086)", () => {
+	it("records the memory profile version, not a semantic one, once they have a memory profile", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await user.root.run(async (ctx) => {
+			const semantic = await ctx.db.insert("semantic_profiles", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				recurringThemes: "Work keeps getting loud.",
+				version: 2,
+				writerVersion: "test",
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				currentSemanticProfileId: semantic,
+			});
+			await ctx.db.insert("memory_profiles", {
+				emotionalProfileId: user.profileId,
+				lines: [],
+				updatedAt: Date.now(),
+				version: 7,
+				writerVersion: "memory-profile-v1-test",
+			});
+		});
+
+		await run(user, sessionId);
+
+		const metadata = await readMetadata(user, sessionId);
+		expect(metadata?.memoryProfileVersion).toBe(7);
+		expect(metadata?.profileVersion).toBeUndefined();
+	});
+
+	it("records the semantic profile version until they have a memory profile", async () => {
+		const { user, sessionId } = await seedPipeline();
+		await user.root.run(async (ctx) => {
+			const semantic = await ctx.db.insert("semantic_profiles", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				recurringThemes: "Work keeps getting loud.",
+				version: 2,
+				writerVersion: "test",
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				currentSemanticProfileId: semantic,
+			});
+		});
+
+		await run(user, sessionId);
+
+		const metadata = await readMetadata(user, sessionId);
+		expect(metadata?.profileVersion).toBe(2);
+		expect(metadata?.memoryProfileVersion).toBeUndefined();
+	});
+});
+
+describe("handleClarification (#1077)", () => {
+	it("searches memory by the words the person added, beside the vector", async () => {
+		const { user, sessionId } = await seedPipeline();
+		const priorSession = await seedSession(user.root, user.profileId, {
+			mirrorText: "Last week's version of this.",
+			state: "completed",
+		});
+		await seedMetadata(user.root, priorSession, user.profileId);
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, { sessionCount: 1 })
+		);
+		past.entries[0].key = priorSession;
+		await run(user, sessionId);
+		searched.length = 0;
+		// The turn row the client writes when the person says more.
+		await user.root.run((ctx) =>
+			ctx.db.insert("session_turns", {
+				createdAt: Date.now(),
+				modelVersion: "pending",
+				revisedMirrorText: "",
+				sessionId,
+				turnNumber: 1,
+				userFeedback: "say_more",
+			})
+		);
+
+		await user.root.action(internal.ai.clarify.handleClarification, {
+			additionalRawText: "and Tobi never called back",
+			sessionId,
+			turnNumber: 1,
+		});
+
+		const keyword = searched.find((s) => s.searchType === "text");
+		expect(keyword?.query).toContain("tobi");
+		expect(keyword?.query).toContain("shipping");
+		expect(await readMetadata(user, sessionId)).toMatchObject({
+			episodicMatchKeys: [priorSession],
+			episodicScore: expect.any(Number),
 		});
 	});
 });

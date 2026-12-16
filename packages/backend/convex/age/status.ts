@@ -19,12 +19,16 @@ export function latestDeclaration(ctx: QueryCtx, userId: Doc<"users">["_id"]) {
 		.first();
 }
 
-/** Today on the user's own calendar: their notification timezone, else UTC. */
+/**
+ * The day `now` falls on in the user's own calendar: their notification
+ * timezone, else UTC. A query takes `now` from its caller (lib/queryClock.ts).
+ */
 export async function userLocalDay(
 	ctx: QueryCtx,
-	{ profile }: AgeSubject
+	{ profile }: AgeSubject,
+	now: number
 ): Promise<string> {
-	return localDayKey(Date.now(), await profileTimezone(ctx, profile));
+	return localDayKey(now, await profileTimezone(ctx, profile));
 }
 
 /**
@@ -34,11 +38,12 @@ export async function userLocalDay(
  */
 export async function effectiveAgeStatus(
 	ctx: QueryCtx,
-	subject: AgeSubject
+	subject: AgeSubject,
+	now: number
 ): Promise<AgeStatus> {
 	const declaration = await latestDeclaration(ctx, subject.user._id);
 	return ageStatusOn(
 		declaration?.dateOfBirth,
-		await userLocalDay(ctx, subject)
+		await userLocalDay(ctx, subject, now)
 	);
 }

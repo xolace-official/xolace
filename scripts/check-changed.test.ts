@@ -127,7 +127,7 @@ describe("planChecks", () => {
 		expect(turboArgs(plan)).toBeNull();
 	});
 
-	test("maps changes to packages and groups tests by runner", () => {
+	test("runs the whole suite of each affected vitest package, siblings elsewhere", () => {
 		const files = [
 			"apps/web/src/app/page.tsx",
 			"apps/mobile/src/a.ts",
@@ -151,7 +151,7 @@ describe("planChecks", () => {
 			},
 			{
 				dir: "apps/mobile",
-				files: ["src/a.test.ts"],
+				files: [],
 				name: "@xolace/mobile",
 				runner: "vitest",
 			},
@@ -159,10 +159,62 @@ describe("planChecks", () => {
 		expect(turboArgs(plan)).toContain("--filter=...@xolace/web");
 	});
 
+	test("--quick runs only the tests beside changed files", () => {
+		const files = ["apps/mobile/src/a.ts", "apps/mobile/src/a.test.ts"];
+		const plan = planChecks(
+			["apps/mobile/src/a.ts"],
+			packages,
+			existsIn(files),
+			{
+				quick: true,
+			}
+		);
+		expect(plan.testGroups).toEqual([
+			{
+				dir: "apps/mobile",
+				files: ["src/a.test.ts"],
+				name: "@xolace/mobile",
+				runner: "vitest",
+			},
+		]);
+	});
+
+	test("a mobile change with no test beside it still runs mobile's guard tests", () => {
+		const changed = ["apps/mobile/src/features/x/dev/states.tsx"];
+		const plan = planChecks(changed, packages, existsIn(changed));
+		expect(plan.testGroups.map((group) => group.dir)).toEqual(["apps/mobile"]);
+	});
+
+	test("knip runs for mobile or knip.jsonc changes only", () => {
+		const plan = (changed: string[]) =>
+			planChecks(changed, packages, existsIn(changed));
+		expect(plan(["apps/mobile/src/a.ts"]).knip).toBe(true);
+		expect(plan(["knip.jsonc"]).knip).toBe(true);
+		expect(plan(["apps/web/src/a.ts"]).knip).toBe(false);
+		expect(plan(["apps/mobile/README.md"]).knip).toBe(false);
+	});
+
+	test("codegen drift runs for backend convex changes, generated files included", () => {
+		const plan = (changed: string[]) =>
+			planChecks(changed, packages, existsIn(changed));
+		expect(plan(["packages/backend/convex/a.ts"]).codegen).toBe(true);
+		expect(plan(["packages/backend/convex/_generated/api.d.ts"]).codegen).toBe(
+			true
+		);
+		expect(plan(["packages/backend/scripts/seed.ts"]).codegen).toBe(false);
+		expect(plan(["apps/mobile/src/a.ts"]).codegen).toBe(false);
+	});
+
 	test("a root config change widens to every package", () => {
 		const changed = ["turbo.json"];
 		const plan = planChecks(changed, packages, existsIn(changed));
 		expect(plan.runAllPackages).toBe(true);
+		expect(plan.knip).toBe(true);
+		expect(plan.codegen).toBe(true);
+		expect(plan.testGroups.map((group) => group.name)).toEqual([
+			"@xolace/mobile",
+			"@xolace/backend",
+		]);
 		const args = turboArgs(plan) ?? [];
 		expect(args.some((arg) => arg.startsWith("--filter"))).toBe(false);
 		const lint = turboLintArgs(plan) ?? [];

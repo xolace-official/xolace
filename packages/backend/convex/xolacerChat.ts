@@ -53,6 +53,7 @@ import {
 	planBlock,
 	presenceDisclosed,
 } from "./lib/conversationGating";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { XOLACER_BIO_MAX_CHARS, XOLACER_NAME_MAX_CHARS } from "./lib/shared";
 import { MAX_SPECIALTIES, specialtyValidator } from "./lib/specialties";
 import {
@@ -458,6 +459,20 @@ function xolacerAvailable(
 	);
 }
 
+/** Which side of the conversation a profile is on, or null when it is neither. */
+function roleIn(
+	conversation: Doc<"xolacer_conversations">,
+	profileId: string
+): "user" | "xolacer" | null {
+	if (conversation.userProfileId === profileId) {
+		return "user";
+	}
+	if (conversation.xolacerProfileId === profileId) {
+		return "xolacer";
+	}
+	return null;
+}
+
 async function getXolacerProfileByProfileId(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -492,12 +507,7 @@ async function requireConversationParticipant(
 	if (!conversation) {
 		throw new Error("Conversation not found");
 	}
-	const role =
-		conversation.userProfileId === profile._id
-			? ("user" as const)
-			: conversation.xolacerProfileId === profile._id
-				? ("xolacer" as const)
-				: null;
+	const role = roleIn(conversation, profile._id);
 	if (!role) {
 		throw new Error("Conversation does not belong to this user");
 	}
@@ -618,7 +628,13 @@ export const directory = query({
 
 /** Public profile + my relationship to this xolacer (drives the CTA). */
 export const xolacerProfile = query({
-	args: { xolacerProfileId: v.id("emotional_profiles") },
+	args: {
+		// The client's clock, by the hour: a decline's cooldown is reported
+		// while it runs past it (the app checks it against its own clock too).
+		// Builds before it omit it.
+		now: queryNowArg,
+		xolacerProfileId: v.id("emotional_profiles"),
+	},
 	handler: async (ctx, args) => {
 		if (!chatEnabled()) {
 			return null;
@@ -692,7 +708,10 @@ export const xolacerProfile = query({
 				? {
 						closedReason: conversation.closedReason,
 						id: conversation._id,
-						retryAvailableAt: declineCooldownUntil(conversation, Date.now()),
+						retryAvailableAt: declineCooldownUntil(
+							conversation,
+							clientNow(args.now)
+						),
 						status: conversation.status,
 					}
 				: null,
@@ -1289,7 +1308,8 @@ export const requestConversation = mutation({
 			await requireAdult(
 				ctx,
 				{ profile, user },
-				seekerWhenUnknown(args.clientVersion)
+				seekerWhenUnknown(args.clientVersion),
+				Date.now()
 			);
 		}
 
@@ -1406,7 +1426,11 @@ export const requestConversation = mutation({
 
 /** Xolacer-side validation for accept — runs in query ctx so the action stays thin. */
 export const getForAccept = internalQuery({
-	args: { conversationId: v.id("xolacer_conversations") },
+	args: {
+		conversationId: v.id("xolacer_conversations"),
+		// When the accept began: the action's clock (lib/queryClock.ts).
+		now: queryNowArg,
+	},
 	handler: async (ctx, args) => {
 		const { conversation, profile, role, user } =
 			await requireConversationParticipant(ctx, args.conversationId);
@@ -1415,7 +1439,7 @@ export const getForAccept = internalQuery({
 		}
 		// A declared minor can't take a request; an undeclared Xolacer can until
 		// Xolacer setup asks for a date of birth.
-		await requireAdult(ctx, { profile, user }, "allow");
+		await requireAdult(ctx, { profile, user }, "allow", clientNow(args.now));
 		if (conversation.status !== "requested") {
 			throw new Error("Request is no longer pending");
 		}
@@ -1546,6 +1570,7 @@ export const acceptRequest = action({
 			userImage?: string;
 		} = await ctx.runQuery(internal.xolacerChat.getForAccept, {
 			conversationId: args.conversationId,
+			now: Date.now(),
 		});
 
 		const channelId = xolacerChannelId(args.conversationId);
@@ -1845,7 +1870,8 @@ export const resumeConversation = mutation({
 			await requireAdult(
 				ctx,
 				{ profile, user },
-				seekerWhenUnknown(args.clientVersion)
+				seekerWhenUnknown(args.clientVersion),
+				Date.now()
 			);
 		}
 
@@ -2075,12 +2101,7 @@ export const notifyNewMessage = internalMutation({
 			});
 		}
 
-		const senderRole =
-			args.senderId === conversation.userProfileId
-				? ("user" as const)
-				: args.senderId === conversation.xolacerProfileId
-					? ("xolacer" as const)
-					: null;
+		const senderRole = roleIn(conversation, args.senderId);
 		const delivery =
 			!alreadyCounted && senderRole ? { conversationId, senderRole } : null;
 
@@ -2521,7 +2542,7 @@ export const publishProfile = mutation({
 		if (!user.isXolacer) {
 			throw new Error("Not a xolacer");
 		}
-		await requireAdult(ctx, { profile, user }, "allow");
+		await requireAdult(ctx, { profile, user }, "allow", Date.now());
 
 		const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
 		if (

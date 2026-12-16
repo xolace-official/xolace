@@ -47,6 +47,9 @@ const ERASED: Record<string, string> = {
 	emotional_metadata: "lib/sessionCascade.ts",
 	// Anonymized: kept for the safety audit.
 	escalation_events: "jobs/accountDeletionSteps.ts",
+	// Event check-ins waiting for their day (#1084): drained with the memory
+	// items; those of a session's items go with it.
+	event_check_ins: "memory/items.ts",
 	// Anonymized, words stripped.
 	feedback: "jobs/accountDeletionSteps.ts",
 	follow_up_cards: "lib/sessionCascade.ts",
@@ -70,6 +73,25 @@ const ERASED: Record<string, string> = {
 	letters: "letters/erasure.ts",
 	library_reads: "jobs/accountDeletionSteps.ts",
 	listen_progress: "audio/progress.ts",
+	// Where a memory backfill had got to with them (#1086), with the profile.
+	memory_backfill_users: "memory/profileStore.ts",
+	// What their memory calls cost (#1076), deleted; everyone's totals
+	// (memory_cost_totals) hold no profile id.
+	memory_cost_events: "memory/costLedger.ts",
+	memory_cost_months: "memory/costLedger.ts",
+	// Memory items (#1078): drained with their queue, read marks and the
+	// do-not-record list; those resting on a session also go with it.
+	memory_do_not_record: "memory/items.ts",
+	// Forgets in their undo window (#1080), drained with the items.
+	memory_forgets: "memory/items.ts",
+	memory_item_extractions: "memory/items.ts",
+	memory_item_queue: "memory/items.ts",
+	memory_items: "memory/items.ts",
+	memory_outcome_events: "memory/items.ts",
+	// The memory profile built from items, its build queue and its signature
+	// insights (#1083).
+	memory_profile_queue: "memory/profileStore.ts",
+	memory_profiles: "memory/profileStore.ts",
 	monthly_event_states: "monthlyEvents/prompt.ts",
 	notification_log: "jobs/accountDeletionSteps.ts",
 	outreach: "outreach/erasure.ts",
@@ -85,6 +107,7 @@ const ERASED: Record<string, string> = {
 	reflection_resonances: "jobs/accountDeletionSteps.ts",
 	semantic_profiles: "jobs/accountDeletionFinalize.ts",
 	sessions: "jobs/accountDeletionSteps.ts",
+	signature_insights: "memory/profileStore.ts",
 	spark_spends: "jobs/accountDeletionSteps.ts",
 	steadiness_insights: "jobs/accountDeletionSteps.ts",
 	talk_charges: "talk/erasure.ts",

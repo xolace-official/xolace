@@ -17,10 +17,15 @@ import {
 } from "@/features/settings/privacy/privacy-model";
 import { saveFailed } from "@/features/settings/use-save-failed";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 export function usePrivacy(letters: ComposedSwitch): Privacy {
 	const preferences = useQuery(api.preferences.get);
+	const guessesToCheck = useStableQuery(api.memory.remember.waiting, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const updatePreferences = usePreferenceMutation();
 	const applyRetentionNow = useMutation(
 		api.privacy.retention.applyRetentionNow
@@ -51,8 +56,8 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 		setPending(to);
 		setPast(null);
 		try {
-			const result = await convex.query(
-				api.privacy.retention.countSessionsPastRetention,
+			const result = await convex.action(
+				api.privacy.retention.previewRetention,
 				{ retention: to }
 			);
 			if (asked.current !== ask) {
@@ -95,6 +100,7 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 				router.push({ params: { kind }, pathname: "/settings/delete" });
 			},
 			openPolicy: () => setPolicyOpen(true),
+			openRemember: () => router.push("/remember"),
 			pickRetention: (to) => {
 				if (preferences === undefined || applying) {
 					return;
@@ -119,6 +125,7 @@ export function usePrivacy(letters: ComposedSwitch): Privacy {
 		},
 		state: {
 			applying,
+			guessesToCheck,
 			loading: preferences === undefined,
 			memory: memoryOn(preferences?.personalMemoryEnabled),
 			past,

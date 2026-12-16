@@ -1,3 +1,22 @@
+/**
+ * Builds every theme variant's palette from the registry in
+ * `src/design/themes.ts` and renders the generated theme CSS and names, which
+ * `bun run themes` (`scripts/gen-themes.ts`) writes.
+ *
+ * To add a theme: add an entry to `THEMES` with only the values it changes
+ * (production-style palettes go in `src/design/theme-values.ts`), run
+ * `bun run themes`, then restart Metro with `--clear`: `extraThemes` is read at
+ * start, and the restart rewrites `src/uniwind-types.d.ts`. Commit the
+ * regenerated `src/themes/themes.generated.css`,
+ * `src/design/theme-names.generated.json` and the type files
+ * (`src/themes/type.generated.css`, `src/design/type-classes.generated.ts`).
+ *
+ * `buildVariant` fills the values themes share (`SHARED`), derives the
+ * redesign's extras (`subtle`, `*-ink`, `*-wash`, `heavy-*`, `glass` …) and
+ * stops if a variable is missing or undeclared; `build.test.ts` fails if the
+ * committed files drift. A new variable goes in `REQUIRED` here (through one of
+ * its lists) and needs a class name mapped in `src/global.css`.
+ */
 import { FONT_PAIRS, FONT_ROLES } from "../../src/design/font-pairs";
 import {
 	type Palette,

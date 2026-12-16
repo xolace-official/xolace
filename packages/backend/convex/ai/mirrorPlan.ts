@@ -13,7 +13,11 @@ import {
 	matchExercise,
 } from "../exercises/match";
 import type { ClassificationResult } from "./providers/anthropic";
-import { type ClaimStrength, routeClaimStrength } from "./routing";
+import {
+	type ClaimStrength,
+	type EpisodicScores,
+	routeClaimStrength,
+} from "./routing";
 import type { SafeguardResult } from "./safeguard";
 
 export type MirrorTone =
@@ -48,19 +52,19 @@ export function resolveMirrorTone(
 	return (raw === "witnessed" && !isPremium ? "adaptive" : raw) as MirrorTone;
 }
 
-export function decideMirrorOutcome(input: {
-	rawMirrorTone: string | undefined;
-	isPremium: boolean;
-	classification: ClassificationResult;
-	safeguard: SafeguardResult;
-	entryType: string;
-	/** Highest rag.search score, absent on cold start / nothing retrieved. */
-	episodicTopScore?: number;
-	/** Another session by this profile already reached today. */
-	profileReachedToday: boolean;
-	/** Exercise similarity to tonight's text; absent with no vector (#569). */
-	exerciseSimilarity?: ExerciseSimilarity;
-}): MirrorPlan {
+export function decideMirrorOutcome(
+	input: {
+		rawMirrorTone: string | undefined;
+		isPremium: boolean;
+		classification: ClassificationResult;
+		safeguard: SafeguardResult;
+		entryType: string;
+		/** Another session by this profile already reached today. */
+		profileReachedToday: boolean;
+		/** Exercise similarity to tonight's text; absent with no vector (#569). */
+		exerciseSimilarity?: ExerciseSimilarity;
+	} & EpisodicScores
+): MirrorPlan {
 	const { classification, safeguard } = input;
 
 	const rankedTitles = matchExercise(
@@ -85,6 +89,7 @@ export function decideMirrorOutcome(input: {
 			atCap: false,
 			confidence: classification.primaryEmotionConfidence,
 			entryType: input.entryType,
+			episodicScore: input.episodicScore,
 			episodicTopScore: input.episodicTopScore,
 			// The initial mirror is always the session's first turn: no reach has
 			// gone out yet and the cap is two turns away.

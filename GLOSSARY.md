@@ -81,15 +81,130 @@ staff granted them as goodwill. They never expire, survive Plus starting or endi
 and belong to the Xolace account that holds them: they never move to another account
 and are forfeited when the account is deleted.
 
+### Memory
+
+**memory**:
+Everything Xolace keeps about one user to understand them over time. Each user's
+memory is their own, never searched for or shown to another user.
+_Avoid_: knowledge, context (for what is kept)
+
+**Understanding**:
+Xolace's structured reading of one session: the emotion, how intense it was, its
+themes and the user's own words for it. One per session.
+_Avoid_: emotional metadata
+
+**episode**:
+The searchable memory of one session, built from what the user said, how Xolace
+mirrored it and its Understanding. One per session.
+_Avoid_: episodic memory (for one entry), memcell
+
+**memory item**:
+One sentence Xolace keeps about a user: a fact, a preference, an upcoming event, a
+person in their life or a tool that helps them. Each records where it came from and
+whether the user said it or Xolace inferred it. The user sees every item on What
+Xolace remembers, told or a guess; a guess they confirm becomes theirs, one they decline
+goes.
+_Avoid_: fact, atomic fact, a memory (for one item)
+
+**correction**:
+A user telling Xolace, in a reflection or a Talk, that a memory item is wrong ("it was my
+brother, not my dad"). Xolace keeps a new version of the item in the user's words, which
+replaces the old one for every reader, and takes it in with one quiet line. Only facts,
+people and preferences are corrected, never how the user felt: two hard Sundays never
+contradict each other.
+_Avoid_: edit, update (for what the user says), fix
+
+**tool**:
+A memory item for something that helps a user, with when to use it, the steps and
+how to tell it worked. Xolace suggests one when the user says something helped; a
+support kit will add ones the user chose.
+_Avoid_: coping strategy, skill (for one item)
+
+**outcome event**:
+A follow-up answer linked to a tool: the follow-up's anchor when it is one, else the
+tool the user used before it, or the tool they picked as what helped. Answers that say
+it helped make that tool weigh more for them; answers that say it didn't, or that things
+got heavier, make it fade. Not having used it moves nothing.
+
+**upcoming event**:
+A memory item for something dated the user said is coming (an interview on Thursday,
+an anniversary they named). It expires a few days after its date, or recurs if the user
+said it does.
+
+**anticipated moment**:
+A memory item for a time that tends to be hard for a user, recognised from what they
+have told Xolace about it several times (Sunday evenings, exam season). Always Xolace's
+inference, never something the user said; sensitive dates are never anticipated, only
+stated.
+_Avoid_: foresight, prediction
+
+**day-shape**:
+What a daily quote's day holds for a user, said without naming why ("a day they've been
+building up to", "the day after something was hard"). Code derives it from their upcoming
+events, anticipated moments and yesterday's follow-up answer; it replaces the day's
+random angle in the quote prompt.
+_Avoid_: day context, mood of the day
+
+**memory profile**:
+The short summary of a user that Xolace carries into every conversation, built from
+memory items that each point to their evidence. Not the user's profile row.
+_Avoid_: semantic profile, profile (alone)
+
+**insight**:
+An observation Xolace writes about a user across several sessions, citing the sessions
+it rests on. It goes when the sessions it cites go.
+_Avoid_: pattern (that is the usage pattern behind pattern nudges)
+
+**personal memory**:
+The user's setting that lets Xolace keep their words between sessions. Off, Xolace
+keeps how sessions felt, but no words, memory items or memory profile. Turning it off
+purges what was kept; turning it back on starts fresh.
+
+**emotional signature**:
+An insight on how a user's feelings tend to move, such as what tends to come before
+relief, citing the sessions it rests on. Xolace Plus only; it rides with the memory
+profile and goes when a session it cites goes.
+_Avoid_: signature (alone), emotional pattern
+
+**memory gate**:
+The one way any part of Xolace reads a user's memory. It applies personal memory and
+the crisis rules for every reader: a crisis session's words never come back.
+_Avoid_: memory service, memory layer
+
+**forget**:
+A user asking Xolace to stop remembering something: one memory item, or everything about
+a topic. The session it came from stays the user's. Not deleting a session, which
+removes the session itself. A forgotten item leaves every reader at once; the user can
+undo it for 7 days, then nothing of it remains and its sessions' episodes are rebuilt
+without it.
+
+**do-not-record list**:
+What a user has asked Xolace to forget, in their own words, kept so Xolace never learns
+it again. Forgetting an item adds it, with the item's own words; forgetting a topic adds
+the topic as they said it too. The user can see and clear it, and Xolace may learn a
+cleared entry again.
+
 ### Follow-ups and outreach
 
 **follow-up**:
 The check-in card Xolace keeps for a session that ended unresolved, from creation
-until it's answered, dismissed or expires.
+until it's answered, dismissed or expires. The app calls it a "check-in" (A check-in
+from yesterday); that is not an event check-in.
 
 **answer**:
-A user's response to a follow-up (lighter, still with it, heavier), given in the app
-or on a channel. Dismissing a follow-up or letting it expire is not an answer.
+A user's response to a follow-up, given in the app or on a channel, in the words its
+anchor offers (how an event went, whether a tool helped, how things are with someone)
+or, for a mirror, how it sits (lighter, still with it, heavier, worked through it).
+Every answer also reads as lighter, still with it or heavier. Dismissing a follow-up or
+letting it expire is not an answer.
+
+**anchor**:
+The one thing a follow-up asks about: an upcoming event they told Xolace about (asked
+about ahead of it or after it, whichever it is when they see the question), a tool they
+said helped in that session, something else they told Xolace in it, or else their
+mirror. Only what the user said, never Xolace's guess. A follow-up never anchors on a
+tool they didn't use that session: asking about one would be advice.
+_Avoid_: topic, subject (for what a card asks about)
 
 **outreach**:
 A message Xolace itself initiates to a user outside the app. Its reason is its
@@ -109,6 +224,10 @@ several deliveries.
 **nudge**:
 An outreach a follow-up sends to invite the user back to its card. Gentle returns and
 pattern nudges are other intents, not nudges.
+
+**event check-in**:
+An outreach around an upcoming event or anticipated moment in the user's memory. Not a
+nudge, which invites the user back to a follow-up's card.
 
 **welcome**:
 The one outreach every user gets once, after signing up. Never sent twice, never to

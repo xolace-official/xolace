@@ -16,7 +16,9 @@ export const useStablePaginatedQuery = ((name, ...args) => {
 	const result = usePaginatedQuery(name, ...args);
 	const stored = useRef(result);
 
-	if (result.status !== "LoadingMore" && result.status !== "LoadingFirstPage") {
+	// Only a first page has nothing to show: while loading more, Convex keeps the
+	// pages it has, and the caller needs the live "LoadingMore" and loadMore.
+	if (result.status !== "LoadingFirstPage") {
 		stored.current = result;
 	}
 

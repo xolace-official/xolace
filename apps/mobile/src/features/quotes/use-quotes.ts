@@ -2,13 +2,18 @@ import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import type { OptimisticLocalStore } from "convex/browser";
 import { useAction, useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
-import { useStablePaginatedQuery } from "@/lib/convex/use-stable-query";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import {
+	useStablePaginatedQuery,
+	useStableQuery,
+} from "@/lib/convex/use-stable-query";
 import { quoteVideoAvailable } from "@/modules/quote-video";
 import { useAppStore } from "@/store/store";
 import { useBackgroundMemory } from "./background/background-memory";
@@ -47,10 +52,23 @@ function patchToday(
 	quoteId: Id<"daily_quotes">,
 	patch: { savedAt?: number | null; reaction?: "resonates" | null }
 ) {
-	const today = store.getQuery(api.dailyQuotes.getToday, {});
-	if (!today) {
-		return;
+	// Every `now` it is open under: the hour may have moved since.
+	for (const { args, value } of store.getAllQueries(api.dailyQuotes.getToday)) {
+		if (value) {
+			store.setQuery(
+				api.dailyQuotes.getToday,
+				args,
+				patchedToday(value, quoteId, patch)
+			);
+		}
 	}
+}
+
+function patchedToday(
+	today: NonNullable<FunctionReturnType<typeof api.dailyQuotes.getToday>>,
+	quoteId: Id<"daily_quotes">,
+	patch: { savedAt?: number | null; reaction?: "resonates" | null }
+) {
 	let delta = 0;
 	const apply = <
 		T extends {
@@ -76,21 +94,19 @@ function patchToday(
 	};
 	const curated = apply(today.curated);
 	const session = apply(today.session);
-	store.setQuery(
-		api.dailyQuotes.getToday,
-		{},
-		{
-			...today,
-			curated,
-			savedCount: Math.max(0, today.savedCount + delta),
-			session,
-		}
-	);
+	return {
+		...today,
+		curated,
+		savedCount: Math.max(0, today.savedCount + delta),
+		session,
+	};
 }
 
 export function useQuotes(tappedQuoteId?: string): QuotesScreenValue {
 	const posthog = usePostHog();
-	const today = useQuery(api.dailyQuotes.getToday);
+	const today = useStableQuery(api.dailyQuotes.getToday, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const prefs = useQuery(api.preferences.getQuotePreferences);
 	const markOpened = useMutation(api.dailyQuotes.opened.markOpened);
 	const offer = useDailyQuoteOffer();

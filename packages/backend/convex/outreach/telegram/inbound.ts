@@ -31,7 +31,8 @@ import { asUpdate, strippedPayload } from "./webhook";
  * (#767). A chat with no linked identity gets one fixed reply per 24 h, a
  * revoked one its own; no safeguard, no escalation and no text kept. A
  * check-in's "What was this about?" edits it in place (#768), and an answer
- * button resolves its follow-up (#769). The answer and any other text from
+ * button resolves its follow-up (#769), an anchored one's with its anchor's
+ * answer once revealed (#1112). The answer and any other text from
  * a linked chat get an AI reply (#770), scheduled by the claim itself so the
  * pool's one slot is never held by screening or the model; texts wait out a
  * burst first, and replies are capped per day (#771).
@@ -117,10 +118,17 @@ export const claimUpdate = internalMutation({
 					deliveryId: parsed.deliveryId,
 					profileId: identity.emotionalProfileId,
 				};
-				reply =
-					parsed.action === "reveal"
-						? await reveal(ctx, target)
-						: await answer(ctx, { ...target, response: parsed.action });
+				if (parsed.action === "reveal") {
+					reply = await reveal(ctx, target);
+				} else {
+					reply = await answer(ctx, {
+						...target,
+						tapped:
+							parsed.action === "anchor"
+								? { anchorAnswer: parsed.answer }
+								: { response: parsed.action },
+					});
+				}
 			}
 			const { answered } = reply;
 			let job: ReplyJob | undefined;

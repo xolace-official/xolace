@@ -9,18 +9,13 @@ const C = GIFTS_COPY.claim.enter;
 /** Room for a code typed with spaces and a dash, not an essay. */
 const MAX_TYPED = 20;
 
+type CodeEntryState = ReturnType<typeof useCodeEntry>;
+
 /**
- * Where a gift's code is typed (#1025, #1027): Settings › Claim a gift and the
- * "Have a gift code?" sheet. A code that can be one goes to `onCode`
- * (normalized) and the field clears, so it isn't left behind.
+ * What's typed into a gift code field (#1025, #1027). A code that can be one
+ * goes to `onCode` (normalized) and the field clears, so it isn't left behind.
  */
-export function CodeEntry({
-	onCode,
-	footnote = C.footnote,
-}: {
-	onCode: (code: string) => void;
-	footnote?: string;
-}) {
+export function useCodeEntry(onCode: (code: string) => void) {
 	const [typed, setTyped] = useState("");
 	const [tried, setTried] = useState(false);
 	const { code, hint } = enteredCode(typed);
@@ -34,6 +29,23 @@ export function CodeEntry({
 		}
 	};
 
+	return {
+		empty: typed.trim() === "",
+		hint: tried ? hint : undefined,
+		next,
+		setTyped,
+		typed,
+	};
+}
+
+/** The code field and the line under it; the button is the caller's. */
+export function CodeField({
+	entry,
+	footnote = C.footnote,
+}: {
+	entry: CodeEntryState;
+	footnote?: string;
+}) {
 	return (
 		<>
 			<SettingsCard className="px-4 py-3">
@@ -46,27 +58,53 @@ export function CodeEntry({
 					autoFocus
 					className="py-2 text-center font-semibold text-[22px] text-foreground tracking-[3px]"
 					maxLength={MAX_TYPED}
-					onChangeText={setTyped}
-					onSubmitEditing={next}
+					onChangeText={entry.setTyped}
+					onSubmitEditing={entry.next}
 					placeholder={C.placeholder}
 					placeholderTextColorClassName="accent-foreground/30"
 					returnKeyType="go"
 					spellCheck={false}
-					value={typed}
+					value={entry.typed}
 				/>
 			</SettingsCard>
-			{tried && hint ? (
-				<Footnote className="text-danger">{hint}</Footnote>
+			{entry.hint ? (
+				<Footnote className="text-danger">{entry.hint}</Footnote>
 			) : (
 				<Footnote>{footnote}</Footnote>
 			)}
+		</>
+	);
+}
+
+/** The "next" button for a code field. */
+export function CodeNextButton({ entry }: { entry: CodeEntryState }) {
+	return (
+		<SheetButton
+			disabled={entry.empty}
+			label={C.next}
+			onPress={entry.next}
+			primary
+		/>
+	);
+}
+
+/**
+ * The field with its button right under it: the "Have a gift code?" sheet.
+ * Settings › Claim a gift keeps its button over the keyboard instead.
+ */
+export function CodeEntry({
+	onCode,
+	footnote,
+}: {
+	onCode: (code: string) => void;
+	footnote?: string;
+}) {
+	const entry = useCodeEntry(onCode);
+	return (
+		<>
+			<CodeField entry={entry} footnote={footnote} />
 			<View className="px-gutter">
-				<SheetButton
-					disabled={typed.trim() === ""}
-					label={C.next}
-					onPress={next}
-					primary
-				/>
+				<CodeNextButton entry={entry} />
 			</View>
 		</>
 	);

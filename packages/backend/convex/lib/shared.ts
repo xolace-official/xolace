@@ -16,6 +16,20 @@ export const ERROR_CODES = {
 	/** A gift's name or note over its limit (#1026). */
 	giftSignatureTooLong: "gift_signature_too_long",
 	invalidPieceTitle: "invalid_piece_title",
+	/**
+	 * A correction naming something on their Never learn list (#1080, #1081):
+	 * Xolace keeps none of it until they clear the entry.
+	 */
+	memoryCorrectionNeverLearn: "memory_correction_never_learn",
+	/**
+	 * A correction memory can't keep (#1080): empty, a feeling, or holding a
+	 * number or address it never keeps.
+	 */
+	memoryCorrectionRefused: "memory_correction_refused",
+	/** A memory item that is gone, forgotten or not theirs (#1080). */
+	memoryItemGone: "memory_item_gone",
+	/** A topic to forget that names nothing, or is too long (#1081). */
+	memoryTopicRefused: "memory_topic_refused",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
 	safeguardRejected: "content_policy_violation",
@@ -42,6 +56,15 @@ export const BADGE_PIN_LIMIT = 3;
 export const LIBRARY_HELPED_FLOOR = 15;
 
 export const QUOTE_REPLY_MAX_CHARS = 500;
+/** The longest correction to a memory item kept: one sentence, as an item is (#1080). */
+export const MEMORY_CORRECTION_MAX_CHARS = 280;
+
+/** The longest topic a user may ask Xolace to forget (#1081). */
+export const MEMORY_TOPIC_MAX_CHARS = 120;
+
+/** The most users one memory backfill plan may name (#1086). Admin only. */
+export const MEMORY_BACKFILL_MAX_NAMED_USERS = 500;
+
 export const REFLECTION_INPUT_MAX_CHARS = 5000;
 /** Feeling words a reflection may carry alongside (or instead of) its text (B10). */
 export const REFLECTION_MAX_TEXTURES = 4;
@@ -364,3 +387,33 @@ export const PRODUCT_FEEDBACK_KIND_LABELS = {
 	idea: "Idea",
 } as const;
 export type ProductFeedbackKind = keyof typeof PRODUCT_FEEDBACK_KIND_LABELS;
+
+/** The stores a minimum supported version is set for, one each. */
+export type AppPlatform = "ios" | "android";
+
+const APP_VERSION = /^\d+(\.\d+){0,2}$/;
+
+/** Whether text is an app version staff may set: `1`, `1.20` or `1.20.0`. */
+export const isAppVersion = (text: string): boolean => APP_VERSION.test(text);
+
+/**
+ * Orders two app versions part by part: negative when `a` is older than `b`,
+ * 0 when they match, positive when `a` is newer. A missing part, or one that
+ * isn't a number (`0-beta`), reads as 0, so `1.20` matches `1.20.0`.
+ */
+export function compareAppVersions(a: string, b: string): number {
+	const partsA = a.split(".");
+	const partsB = b.split(".");
+	for (let i = 0; i < Math.max(partsA.length, partsB.length); i++) {
+		const diff = versionPart(partsA[i]) - versionPart(partsB[i]);
+		if (diff !== 0) {
+			return diff;
+		}
+	}
+	return 0;
+}
+
+const versionPart = (part: string | undefined): number => {
+	const n = Number.parseInt(part ?? "", 10);
+	return Number.isNaN(n) ? 0 : n;
+};

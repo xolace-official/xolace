@@ -1,39 +1,52 @@
+# Follow-up check-in (#498): the quiet exits close the check-in with no toast:
+# an empty Done, Skip for now, Not now, and the close button on a step and on
+# the answers. Needs E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true on the
+# deployment, and a dev build (Dev tools render under __DEV__).
 steps:
-  - echo: 'Quiet exits: empty Done, Skip for now, and X (on the picker and on the step) close the check-in with no toast.'
-  - launch: com.xolaceincorg.xolace.dev
-  - await: { visible: "Tap to begin writing", timeout: 30000 }
+  - echo: A brand-new onboarded account on Today
+  - run: sign-in-onboarded
   - run: follow-up-open
-  - echo: 'Empty Done: "Feeling lighter" → tap Done with nothing typed (no keyboard: Done at 0.5,0.822)'
-  - tap: { x: 0.5, y: 0.469 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "Good to hear. What helped?" } }
-  - tap: { x: 0.5, y: 0.822 }
-  - await: { visible: "Tap to begin writing" }
+  - echo: 'Empty Done: "Feeling lighter" → Done with nothing typed'
+  - tap: "Feeling lighter"
+  - await: { visible: "Good to hear. What helped?" }
+  - tap: { id: check-in-done }
+  - run: follow-up-back-on-today
   - wait: 1000
   - assert: { hidden: "Saved" }
-  - assert: { hidden: "Couldn't save" }
+  - assert: { hidden: "save that" }
   - run: follow-up-open
-  - echo: 'Skip: "I worked through it" → "Skip for now" (0.5,0.899)'
-  - tap: { x: 0.5, y: 0.785 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "You worked through it. What got you there?" } }
-  - tap: { x: 0.5, y: 0.899 }
-  - await: { visible: "Tap to begin writing" }
+  - echo: 'Skip: "I worked through it" → Skip for now'
+  - tap: "I worked through it"
+  - await: { visible: "You worked through it. What got you there?" }
+  - tap: { id: check-in-skip }
+  - run: follow-up-back-on-today
   - wait: 1000
   - assert: { hidden: "Saved" }
   - run: follow-up-open
-  - echo: 'X on the reflective step: "Feeling lighter" → Close check-in (top right)'
-  - tap: { x: 0.5, y: 0.469 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "Good to hear. What helped?" } }
-  - tap: { x: 0.901, y: 0.103 }
-  - await: { visible: "Tap to begin writing" }
+  - echo: 'Not now: "Got heavier" → Not now'
+  - tap: "Got heavier"
+  - await: { visible: { id: check-in-place-crisis_resources } }
+  - tap: { id: check-in-not-now }
+  - run: follow-up-back-on-today
   - wait: 1000
   - assert: { hidden: "Saved" }
   - run: follow-up-open
-  - echo: 'X on the picker, no answer given'
-  - tap: { x: 0.901, y: 0.103 }
-  - await: { visible: "Tap to begin writing" }
+  - echo: 'Close on a step: "Feeling lighter" → the close button'
+  - tap: "Feeling lighter"
+  - await: { visible: "Good to hear. What helped?" }
+  - tap: { id: check-in-close }
+  - run: follow-up-back-on-today
   - wait: 1000
   - assert: { hidden: "Saved" }
-  - tool: screenshot
+  - run: follow-up-open
+  - echo: 'Close on the answers, none given: the greeting keeps the check-in unanswered'
+  - tap: { id: check-in-close }
+  - await: { hidden: { id: check-in-close }, timeout: 10000 }
+  - await: { visible: { id: welcome-back-check-in }, timeout: 10000 }
+  - assert: { visible: "About a minute" }
+  - assert: { hidden: "Answered" }
+  - tap: { id: welcome-back-close }
+  - await: { hidden: { id: welcome-back }, timeout: 10000 }
+  - await: { visible: { id: today-screen } }
+  - wait: 1000
+  - assert: { hidden: "Saved" }

@@ -53,6 +53,7 @@ function Dialog({ children }: { children: ReactNode }) {
 			accessibilityLabel={WELCOME_BACK.a11y}
 			accessibilityViewIsModal
 			onAccessibilityEscape={close}
+			testID="welcome-back"
 		>
 			{children}
 		</View>

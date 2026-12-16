@@ -1,37 +1,29 @@
+# Follow-up check-in (#498): a failed save shows the error toast and keeps the
+# step open with the note intact; a retry then saves. Needs E2E_ENABLED=1 and
+# DEV_TOOLS_ENABLED=true on the deployment, and a dev build with Metro (the
+# failure is forced through its inspector by scripts/fail-next-follow-up-save.mjs).
 steps:
-  - echo: 'A failed save shows the error toast and keeps the editor open with the note intact; a retry then saves.'
-  - launch: com.xolaceincorg.xolace.dev
-  - await: { visible: "Tap to begin writing", timeout: 30000 }
+  - echo: A brand-new onboarded account on Today
+  - run: sign-in-onboarded
   - run: follow-up-open
-  - tap: { x: 0.5, y: 0.469 }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "Good to hear. What helped?" } }
-  - tap: { x: 0.5, y: 0.599 }
-  - tool: keyboard
-    args: { text: "Music on the way home" }
-  - echo: 'Force the next followUpResponses:record to reject once (Hermes, via Metro). No app code: patches ConvexReactClient.prototype.mutation and restores it on first use.'
-  - tool: debugger-connect
-  - tool: debugger-evaluate
-    args:
-      expression: >-
-        (() => { let p; for (const [, m] of __r.getModules()) { const e = m && m.publicModule && m.publicModule.exports;
-        if (e && e.ConvexReactClient) { p = e.ConvexReactClient.prototype; break; } }
-        const orig = p.mutation;
-        p.mutation = function (ref, ...rest) { const name = typeof ref === 'string' ? ref : ref[Symbol.for('functionName')];
-        if (name === 'followUpResponses:record') { p.mutation = orig;
-        return Promise.reject(new Error('forced by follow-up-save-failure flow')); } return orig.call(this, ref, ...rest); };
-        return 'armed'; })()
-  - echo: 'Tap "Done" (keyboard up) → error toast; still on the step with the note in the box'
-  - tap: { x: 0.5, y: 0.515 }
-  - await: { visible: "Couldn't save that. Try again?" }
-  - tool: await-ui-element
-    args: { condition: visible, selector: { text: "Good to hear. What helped?" } }
-  - tool: await-ui-element
-    args: { condition: text, selector: { text: "What helped? Optional" }, expectedText: "Music on the way home" }
+  - tap: "Feeling lighter"
+  - await: { visible: "Good to hear. What helped?" }
+  - type:
+      into: { id: check-in-note }
+      text: Music on the way home
+      submit: false
+  - echo: Make the next followUpResponses:record reject once (through Metro's inspector; it finds this worktree's Metro port itself)
+  - script: { path: scripts/fail-next-follow-up-save.mjs }
+  - echo: 'Done → the error toast; still on the step with the note in the box'
+  - tap: { id: check-in-done }
+  - await: { visible: "save that. Try again?" }
+  - await: { visible: "Good to hear. What helped?" }
+  # The field reads as its label ("What helped? Optional"), then its text.
+  - assert: { text: { in: { id: check-in-note }, contains: Music on the way home } }
   - assert: { hidden: "Saved." }
   - tool: screenshot
-  - echo: 'Retry Done (patch already restored) → "Saved." and the check-in closes'
-  - await: { hidden: "Couldn't save that", timeout: 10000 }
-  - tap: { x: 0.5, y: 0.515 }
+  - echo: 'Done again (the patch already restored itself) → "Saved." and the check-in closes'
+  - await: { hidden: "save that", timeout: 10000 }
+  - tap: { id: check-in-done }
   - await: { visible: "Saved." }
-  - await: { visible: "Tap to begin writing" }
+  - run: follow-up-back-on-today

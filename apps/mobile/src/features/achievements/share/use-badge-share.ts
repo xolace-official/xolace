@@ -11,11 +11,15 @@ import {
 	offeredName,
 } from "@/features/achievements/share/badge-card-model";
 import type { BadgeShare } from "@/features/achievements/share/badge-share-data";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useProfileSummary } from "@/lib/profile-summary";
 import { useSingleFlight } from "@/lib/use-single-flight";
 
 export function useBadgeShare(achievementId: string): BadgeShare {
-	const raw = useQuery(api.achievements.display.get, { achievementId });
+	const raw = useQuery(api.achievements.display.get, {
+		achievementId,
+		now: useQueryNow(HOUR_MS),
+	});
 	const summary = useProfileSummary();
 	const posthog = usePostHog();
 	const [includeName, setIncludeName] = useState(false);

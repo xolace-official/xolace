@@ -9,6 +9,7 @@ import {
 	WEEK_MS,
 	weekStartUtc,
 } from "./lib/cohortCard";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 
 const HIDDEN = { status: "hidden" as const };
 
@@ -33,8 +34,12 @@ const OWN_WEEK_SCAN_CAP = 500;
  *   count   — a real number of real other people
  */
 export const getWeeklyCohortCard = query({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		// The client's clock, by the hour: the week reported turns over at
+		// Monday 00:00 UTC. Builds before it omit it.
+		now: queryNowArg,
+	},
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 
 		// The viewer's own most recent classified session decides which cohort
@@ -62,7 +67,7 @@ export const getWeeklyCohortCard = query({
 		// exact weekStart rather than taking the newest row is what keeps a paused
 		// or failed cron from leaving a months-old number under copy that says
 		// "this week" — a stale number here is wrong, not merely late.
-		const weekStart = weekStartUtc(Date.now()) - WEEK_MS;
+		const weekStart = weekStartUtc(clientNow(args.now)) - WEEK_MS;
 		const week = await ctx.db
 			.query("cohort_weekly_counts")
 			.withIndex("by_weekStart", (q) => q.eq("weekStart", weekStart))

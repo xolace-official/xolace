@@ -55,6 +55,8 @@ const EVENT = {
 };
 
 const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
+	"admin/appVersion:get": {},
+	"admin/appVersion:setMinimum": { minimum: "1.20.0", platform: "ios" },
 	"admin/audio:create": {
 		audio: { durationSec: 1, key: "x", sha256: "x" },
 		family: "music",
@@ -144,6 +146,15 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	"admin/makeSettings:get": {},
 	"admin/makeSettings:setCeiling": { minutes: 10 },
 	"admin/makeSettings:setOn": { on: false },
+	"admin/memoryBackfill:backfill": { backfillId: "1memory_backfills" },
+	"admin/memoryBackfill:pauseBackfill": { backfillId: "1memory_backfills" },
+	"admin/memoryBackfill:planBackfill": { clerkUserIds: ["user_x"] },
+	"admin/memoryBackfill:recentBackfills": {},
+	"admin/memoryBackfill:resumeBackfill": { backfillId: "1memory_backfills" },
+	"admin/memoryBackfill:startBackfill": { backfillId: "1memory_backfills" },
+	"admin/memoryCost:memoryCostByTierAndFeature": { now: 0 },
+	"admin/memoryCost:userMemoryCost": { lookup: "user_x", now: 0 },
+	"admin/memoryView:viewUserMemory": { clerkUserId: "user_x" },
 	"admin/monthlyEvents:create": { ...EVENT, slug: "x" },
 	"admin/monthlyEvents:generateImageUploadUrl": {},
 	"admin/monthlyEvents:list": {},

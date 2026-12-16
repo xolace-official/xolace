@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import { MAX_DICTATION_BYTES } from "../dictation/plus";
 import { VOICE_CATALOG } from "./elevenLabsVoices";
 import {
+	compareAppVersions,
 	DICTATION_BIT_RATE,
 	DICTATION_MAX_TAKE_MS,
 	ERROR_CODES,
 	GIFT_NAME_MAX_CHARS,
 	GIFT_NOTE_MAX_CHARS,
 	giftSignatureOf,
+	isAppVersion,
 	isStreakMilestone,
 	isVoiceSlug,
 	RETENTION_KEEPS_LONGER,
@@ -109,6 +111,10 @@ describe("lib/shared, the values every client bundles", () => {
 			    "giftPlusActive": "gift_plus_active",
 			    "giftSignatureTooLong": "gift_signature_too_long",
 			    "invalidPieceTitle": "invalid_piece_title",
+			    "memoryCorrectionNeverLearn": "memory_correction_never_learn",
+			    "memoryCorrectionRefused": "memory_correction_refused",
+			    "memoryItemGone": "memory_item_gone",
+			    "memoryTopicRefused": "memory_topic_refused",
 			    "rateLimited": "rate_limited",
 			    "reflectionRateLimited": "reflection_rate_limited",
 			    "safeguardRejected": "content_policy_violation",
@@ -146,6 +152,9 @@ describe("lib/shared, the values every client bundles", () => {
 			  "LETTER_MAX_CHARS": 500,
 			  "LETTER_MIN_CHARS": 40,
 			  "LIBRARY_HELPED_FLOOR": 15,
+			  "MEMORY_BACKFILL_MAX_NAMED_USERS": 500,
+			  "MEMORY_CORRECTION_MAX_CHARS": 280,
+			  "MEMORY_TOPIC_MAX_CHARS": 120,
 			  "PIECE_CEILING_MINUTES_MAX": 50000,
 			  "PIECE_CREDITS_PER_MINUTE": 100,
 			  "PIECE_DESCRIPTION_MAX_CHARS": 1000,
@@ -269,5 +278,21 @@ describe("giftSignatureOf (#1026)", () => {
 		expect(
 			giftSignatureOf({ note: "a".repeat(GIFT_NOTE_MAX_CHARS + 1) })
 		).toBeUndefined();
+	});
+});
+
+describe("app versions (required update)", () => {
+	it("orders versions part by part, a missing part as 0", () => {
+		expect(compareAppVersions("1.18.0", "1.20.0")).toBeLessThan(0);
+		expect(compareAppVersions("1.20.0", "1.20")).toBe(0);
+		expect(compareAppVersions("1.20.1", "1.20")).toBeGreaterThan(0);
+		expect(compareAppVersions("1.9.0", "1.10.0")).toBeLessThan(0);
+		expect(compareAppVersions("2", "1.99.99")).toBeGreaterThan(0);
+		expect(compareAppVersions("1.20.0-beta", "1.20.0")).toBe(0);
+	});
+
+	it("takes one to three whole-number parts", () => {
+		expect(["1", "1.20", "1.20.0"].every(isAppVersion)).toBe(true);
+		expect(["", "1.", "v1", "1.2O", "1.2.3.4"].some(isAppVersion)).toBe(false);
 	});
 });

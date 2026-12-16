@@ -1,8 +1,10 @@
 import * as Sentry from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { usePostHog } from "posthog-react-native";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { trackGiftOffer } from "@/lib/gift-analytics";
 import { useAppStore } from "@/store/store";
 import { type DueGiftOffer, dueGiftOffer } from "./gift-offer-model";
@@ -26,7 +28,9 @@ export function useGiftOffer(): {
 		dismiss: (offer: ShownGiftOffer) => void;
 	};
 } {
-	const context = useQuery(api.gifts.offer.context);
+	const context = useStableQuery(api.gifts.offer.context, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const plusShownSessionId = useAppStore((s) => s.plusOfferShownSessionId);
 	const shown = useMutation(api.gifts.offer.shown);
 	const opened = useMutation(api.gifts.offer.opened);

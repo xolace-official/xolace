@@ -8,6 +8,7 @@ import {
 	query,
 } from "./_generated/server";
 import { noteQuoteOpened } from "./dailyQuotes/opened";
+import { eventToAskAbout } from "./jobs/gentleReturnEvent";
 import { requireAuth } from "./lib/auth";
 import { updateNotificationPrefs } from "./lib/notificationPrefs";
 import { reconcilePushDevice } from "./lib/pushDevices";
@@ -18,6 +19,8 @@ import {
 	prunePushDeviceHistory,
 	pushNotifications,
 } from "./lib/pushNotifications";
+import { clientNow, queryNowArg } from "./lib/queryClock";
+import { openMemory, readUnderstandings } from "./memory/gate";
 import { openEscalationCard } from "./outreach/router";
 import type { OutreachIntent } from "./outreach/validators";
 import { streakState } from "./streaks/state";
@@ -420,7 +423,11 @@ export const recordLandedPublic = mutation({
  */
 export const loadGenerationContext = internalQuery({
 	args: {
+		/** A gentle return's: look for a passed event to ask about (#1113). */
+		askAboutEvent: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
 		const profile = await ctx.db.get(
@@ -450,14 +457,15 @@ export const loadGenerationContext = internalQuery({
 			.take(1);
 		const lastSession = recentSessions[0] ?? null;
 
-		// Most recent emotional metadata for userLanguageTags
-		const recentMetadata = await ctx.db
-			.query("emotional_metadata")
-			.withIndex("by_profile_theme", (q) =>
-				q.eq("emotionalProfileId", args.emotionalProfileId)
-			)
-			.order("desc")
-			.take(3);
+		// Their words from the last three Understandings, through the memory
+		// gate: none with personal memory off, never a crisis session's.
+		const { access } = await openMemory(
+			ctx,
+			args.emotionalProfileId,
+			"notification",
+			clientNow(args.now)
+		);
+		const recentMetadata = await readUnderstandings(ctx, access, 3);
 
 		// Recent outreach copy, to avoid template repetition. Read from the
 		// layer (#764): it holds every channel's, deferred ones included.
@@ -483,11 +491,17 @@ export const loadGenerationContext = internalQuery({
 
 		return {
 			lastSession,
+			// A told event that passed, for a gentle return to ask about (#1113):
+			// through the gate, never its words.
+			passedEvent: args.askAboutEvent
+				? await eventToAskAbout(ctx, access, clientNow(args.now))
+				: null,
 			preferences,
 			// The stored currentStreak is a stale mirror; the writer gets the live one.
 			profile: {
 				...profile,
-				currentStreak: (await streakState(ctx, profile)).streak,
+				currentStreak: (await streakState(ctx, profile, clientNow(args.now)))
+					.streak,
 			},
 			recentNotificationContent: recentOutreach.map((o) => o.content.body),
 			userLanguageTags,

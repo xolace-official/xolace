@@ -1,12 +1,20 @@
 import { api } from "@xolace/backend/api";
 import { INTAKE_V2_VERSION } from "@xolace/backend/convex/lib/validators";
-import { useConvex, usePaginatedQuery, useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useFullContext } from "@/lib/convex/use-full-context";
-import { useStableQuery } from "@/lib/convex/use-stable-query";
+import {
+	HOUR_MS,
+	useQueryNow,
+	useQueryUtcDay,
+} from "@/lib/convex/use-query-now";
+import {
+	useStablePaginatedQuery,
+	useStableQuery,
+} from "@/lib/convex/use-stable-query";
 import {
 	useNowPlaying,
 	useNowPlayingIsPlaying,
@@ -56,7 +64,9 @@ function useCampfireStatsOnce(wanted: boolean): {
 }
 
 export function useModules() {
-	const active = useQuery(api.paths.getActive, {
+	const now = useQueryNow(HOUR_MS);
+	const active = useStableQuery(api.paths.getActive, {
+		now,
 		withRead: true,
 		withTry: true,
 	});
@@ -67,7 +77,7 @@ export function useModules() {
 	if (empty !== undefined && empty !== lastEmpty) {
 		setLastEmpty(empty);
 	}
-	const cohort = useQuery(api.cohort.getWeeklyCohortCard);
+	const cohort = useStableQuery(api.cohort.getWeeklyCohortCard, { now });
 	const context = useFullContext();
 	const v2Intake = context?.intake?.intakeVersion === INTAKE_V2_VERSION;
 	const { stats, settled } = useCampfireStatsOnce(
@@ -88,7 +98,6 @@ export function useModules() {
 	};
 }
 
-const HOUR_MS = 3_600_000;
 const HOURS_IN_DAY = 24;
 const utcClock = () => {
 	const hour = Math.floor(Date.now() / HOUR_MS);
@@ -114,12 +123,14 @@ export function useLowerModules() {
 	const shelf = useStableQuery(api.browse.hub.getNewShelf, useUtcClock());
 	const nowPlaying = useNowPlaying();
 	const isPlaying = useNowPlayingIsPlaying();
-	const timeline = usePaginatedQuery(
+	const timeline = useStablePaginatedQuery(
 		api.sessions.listForTimeline,
-		{},
+		{ now: useQueryUtcDay() },
 		{ initialNumItems: MOMENT_COUNT }
 	);
-	const quote = useQuery(api.dailyQuotes.getToday);
+	const quote = useStableQuery(api.dailyQuotes.getToday, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const { status } = usePlusEntitlement();
 	return {
 		listenLocked: status === "free",

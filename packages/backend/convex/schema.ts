@@ -3,6 +3,11 @@ import { vWorkIdValidator } from "@convex-dev/workpool";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "./dailyQuotes/validators";
+import {
+	anchorAnswerValidator,
+	anchorKindValidator,
+	eventAskedValidator,
+} from "./followUps/anchors";
 import { giftOfferMomentValidator } from "./gifts/offerSeasons";
 import {
 	bandValidator,
@@ -54,6 +59,18 @@ import {
 	talkViewValidator,
 	voiceSlugValidator,
 } from "./lib/voices";
+import { memoryCostFeatureValidator } from "./memory/costPrices";
+import {
+	memoryItemEventValidator,
+	memoryItemMomentValidator,
+	memoryItemOriginValidator,
+	memoryItemSourceValidator,
+	memoryItemStatusValidator,
+	memoryItemToolValidator,
+	memoryItemTypeValidator,
+} from "./memory/itemValidators";
+import { profileLineValidator } from "./memory/profileValidators";
+import { creditedAnswerValidator } from "./memory/toolOutcomes";
 import {
 	channelErrorKindValidator,
 	channelPlanValidator,
@@ -134,12 +151,26 @@ export default defineSchema({
 	// who it was about after the account is gone. Append-only.
 	//
 	admin_audit_log: defineTable({
-		action: v.union(v.literal("outreach_viewed"), v.literal("letter_viewed")),
+		action: v.union(
+			v.literal("outreach_viewed"),
+			v.literal("letter_viewed"),
+			// The admin memory view (#1085): one user's memory looked at.
+			v.literal("memory_viewed"),
+			// The memory backfill (#1086): a run planned (a row per user named,
+			// or one with no target for everyone active), started, paused or
+			// resumed by an admin.
+			v.literal("memory_backfill_planned"),
+			v.literal("memory_backfill_started"),
+			v.literal("memory_backfill_paused"),
+			v.literal("memory_backfill_resumed")
+		),
 		adminClerkUserId: v.string(),
 		at: v.number(),
+		// memory_backfill_*: the run.
+		backfillId: v.optional(v.id("memory_backfills")),
 		// letter_viewed: the review whose letter was read (letters spec §9).
 		letterReviewId: v.optional(v.id("letter_reviews")),
-		// Whose outreach or words were looked at. Absent for a letter whose
+		// Whose outreach, memory or words were looked at. Absent for a letter whose
 		// sender has since deleted their account.
 		targetClerkUserId: v.optional(v.string()),
 	})
@@ -177,6 +208,23 @@ export default defineSchema({
 		surface: v.union(v.literal("xolacer_chat"), v.literal("letters")),
 		userId: v.id("users"),
 	}).index("by_user_declared", ["userId", "declaredAt"]),
+
+	// ===========================================================
+	// MINIMUM APP VERSIONS (required update)
+	// ===========================================================
+	//
+	// Staff's minimum supported version per store, one row a platform at
+	// most. An app below it shows "Update to continue" and nothing else
+	// (`appVersion/minimum.ts`). `minimum` is null once staff clear it, so the
+	// row still says who cleared it and when; no row means none was ever set.
+	//
+	app_version_minimums: defineTable({
+		minimum: v.union(v.string(), v.null()),
+		platform: v.union(v.literal("ios"), v.literal("android")),
+		updatedAt: v.number(),
+		// The admin's Clerk user id, from their token.
+		updatedBy: v.string(),
+	}).index("by_platform", ["platform"]),
 
 	// ===========================================================
 	// KINDLING CATALOGUE — audio_tracks (#328)
@@ -891,6 +939,12 @@ export default defineSchema({
 		// bump these memories' importance; "not quite" decays them).
 		episodicMatchKeys: v.optional(v.array(v.string())),
 
+		// The best calibrated recall score (#1077, memory/recallRank.ts), 0 to
+		// 1, the same meaning whatever the query: what readers tell connected
+		// from distant by (ai/routing.ts memoryConnected). Absent as above, and
+		// on rows written before it, which fall back to episodicTopScore.
+		episodicScore: v.optional(v.number()),
+
 		// Highest episodic search score that informed this mirror, exactly as
 		// returned by @convex-dev/rag (never recomputed or normalised). Absent =
 		// no search ran (cold start) or nothing retrieved — never coalesce it to
@@ -926,6 +980,9 @@ export default defineSchema({
 
 		// 1-10. How intense is this feeling?
 		intensity: v.number(),
+		// Which memory profile version (#1083) was in its context instead
+		// (#1086): the semantic profile stops moving once they have one.
+		memoryProfileVersion: v.optional(v.number()),
 		// One sentence on why the classifier said no. Kept apart from
 		// followUpReason so the check-in card writer never sees a "no" reason.
 		noFollowUpReason: v.optional(v.string()),
@@ -945,6 +1002,7 @@ export default defineSchema({
 		// Which semantic profile version was in the articulator's context.
 		// Enables "confirmation rate dropped after profile v14" attribution
 		// and reconstructing exactly what the system believed at this moment.
+		// Unset once the user has a memory profile: see memoryProfileVersion.
 		profileVersion: v.optional(v.number()),
 
 		// If this record was re-processed by an updated classifier.
@@ -1327,6 +1385,35 @@ export default defineSchema({
 		// By trigger type for systemic analysis.
 		.index("by_trigger_type", ["triggerType", "createdAt"]),
 
+	// An event check-in candidate (#1084): an outreach to make on `dueAt`
+	// around a memory item's day (an upcoming event; later an anticipated
+	// moment). The sweep asks the memory gate whether the item is still in
+	// reach, hands what is to the outreach router, and deletes the row; a
+	// yearly event's next one is planned then. Written by memory/checkIns.ts.
+	// Personal data: purged with its item (lib/sessionCascade.ts, a forget's
+	// purge), by turning memory off, the data wipe and account deletion
+	// (memory/items.ts).
+	event_check_ins: defineTable({
+		// The day it is about, "YYYY-MM-DD": one check-in per occurrence.
+		date: v.string(),
+		dueAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		itemId: v.id("memory_items"),
+		// "day_after": the one the morning after a one-off upcoming event,
+		// asking how it went. Absent: the one on its day (every row before it).
+		kind: v.optional(v.literal("day_after")),
+	})
+		.index("by_dueAt", ["dueAt"])
+		.index("by_itemId", ["itemId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		// Their day-of rows (no `kind`) already due: what a day-after one gives
+		// way to.
+		.index("by_emotionalProfileId_and_kind_and_dueAt", [
+			"emotionalProfileId",
+			"kind",
+			"dueAt",
+		]),
+
 	// ===========================================================
 	// 8. EXERCISES
 	// ===========================================================
@@ -1465,6 +1552,28 @@ export default defineSchema({
 	// dataWipe / accountDeletion.
 	//
 	follow_up_cards: defineTable({
+		// The anchor's answer the user gave (#1103), beside the `userResponse`
+		// it reads as. Absent on a response alone (old builds, Telegram, a
+		// dismiss) and on cards answered before #1103.
+		anchorAnswer: v.optional(anchorAnswerValidator),
+		// The day of the anchored upcoming event (#1107), "YYYY-MM-DD" on
+		// their calendar: the question asks `anchorQuestionAfter` once that
+		// day is over where they are (`followUps/eventVersion.ts`).
+		anchorDate: v.optional(v.string()),
+		// The anchored memory item (#1104): the tool the user said helped in
+		// this session, picked by the rewrite after extraction
+		// (`followUps/rewrite.ts`). An answer credits exactly this tool.
+		anchorItemId: v.optional(v.id("memory_items")),
+		// What the check-in asks about (#1104). Absent: the mirror, asked in
+		// `cardText`. Set once, by the rewrite, never on an acute card.
+		anchorKind: v.optional(anchorKindValidator),
+		// The anchor's question, beside `cardText`, which stays the feeling
+		// question old builds, the nudge and the widget read (ADR 0005).
+		anchorQuestion: v.optional(v.string()),
+		// An event anchor's question once its day is over (#1107): how it
+		// went. `anchorQuestion` asks ahead of it, through its day.
+		anchorQuestionAfter: v.optional(v.string()),
+
 		// What the card should say in-app. Generated (Haiku) at workflow start
 		// from the session's mirror + classifier data, or FALLBACK_FOLLOWUP_CARD
 		// on outage — so the sheet always has text and never renders a spinner.
@@ -1484,6 +1593,43 @@ export default defineSchema({
 		// First viewing, never re-stamped: a shown card expires
 		// WAITING_CARD_LIFETIME_MS after it. Absent on cards shown before B1.
 		firstShownAt: v.optional(v.number()),
+		// The user's told tools that fit what the check-in is about best
+		// first (#1108), ranked as recall ranks tools (fit × weight) when it
+		// is first shown (`followUps/nextStep.ts`). Absent until then, and
+		// with memory off; the check-in's next step falls back to weight.
+		fittingTools: v.optional(v.array(v.id("memory_items"))),
+		// Their own words after a good answer (#1109: What helped?, What got
+		// you there?), sent to memory extraction: when, and the new items
+		// kept from them, which the check-in's "I'll remember that…" line
+		// shows and its Undo forgets (`followUps/whatHelped.ts`). Absent
+		// until sent, and with memory off.
+		helpedNote: v.optional(
+			v.object({
+				at: v.number(),
+				kept: v.optional(v.array(v.id("memory_items"))),
+				// New versions of older items the note kept: a retried save
+				// embeds them again, and Undo never forgets them.
+				revised: v.optional(v.array(v.id("memory_items"))),
+			})
+		),
+		// The tool they picked under What helped? (#1109), its newest
+		// version then: the answer credits it (`memory/tools.creditAnswer`).
+		// Absent: no pick, or its Undo; and with memory off.
+		helpedPick: v.optional(
+			v.object({ at: v.number(), itemId: v.id("memory_items") })
+		),
+		// The last What helped? pick they undid (#1114): when, and the tool
+		// it named, so the admin memory view can say why a credit moved
+		// back. Read by nothing the user sees; cleared with memory off.
+		helpedPickUndone: v.optional(
+			v.object({ at: v.number(), itemId: v.id("memory_items") })
+		),
+		// When its one nudge goes, in place of the workflow's fixed cadence
+		// (#1110): an anchored event's, 10:00 the morning after it where they
+		// are, past their quiet window (`followUps/nudge.ts`). Kept even when
+		// that falls after the card's expiry, which sends none. Absent: the
+		// cadence nudges.
+		nudgeAt: v.optional(v.number()),
 		// When `markReturn` flipped it to ready (the person came back).
 		// Absent on cards made ready before B1.
 		readyAt: v.optional(v.number()),
@@ -1518,6 +1664,16 @@ export default defineSchema({
 			v.literal("elevated"), // elevated / grief|shame intensity≥7 / gave_up
 			v.literal("standard") // classifier flag, intensity < 7
 		),
+		// The tool its next step offered that they said they'd do now
+		// (#1108): when, which tool, and when a later answer credited it
+		// (`memory/tools.creditAnswer`), so it is credited once.
+		toolStarted: v.optional(
+			v.object({
+				at: v.number(),
+				creditedAt: v.optional(v.number()),
+				itemId: v.id("memory_items"),
+			})
+		),
 
 		// User's response to the check-in card. null until resolved/dismissed.
 		userResponse: v.optional(
@@ -1536,6 +1692,9 @@ export default defineSchema({
 	})
 		// App open query: "is there a ready/pending card for this user?"
 		.index("by_profile_status", ["emotionalProfileId", "status", "createdAt"])
+
+		// Daily quote day-shape: answers given on one of their days (#1105).
+		.index("by_profile_resolvedAt", ["emotionalProfileId", "resolvedAt"])
 
 		// Profile screen: follow-up history, newest first.
 		.index("by_profile_created", ["emotionalProfileId", "createdAt"])
@@ -2364,6 +2523,369 @@ export default defineSchema({
 			"updatedAt",
 		]),
 
+	// One user of a memory backfill run, and how far it has read them.
+	memory_backfill_users: defineTable({
+		// The createdAt of the last session counted or read.
+		after: v.optional(v.number()),
+		backfillId: v.id("memory_backfills"),
+		emotionalProfileId: v.id("emotional_profiles"),
+		sessions: v.number(),
+		sessionsDone: v.number(),
+		state: v.union(
+			v.literal("counting"),
+			v.literal("waiting"),
+			v.literal("done"),
+			// Left out on resume: its step kept failing.
+			v.literal("skipped")
+		),
+	})
+		.index("by_backfillId_and_state", ["backfillId", "state"])
+		.index("by_backfillId_and_emotionalProfileId", [
+			"backfillId",
+			"emotionalProfileId",
+		])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// A memory backfill run (#1086): an ops step (`memory/backfill.ts`), never
+	// on deploy. It finds its users, counts their sessions and what reading
+	// them would cost, and only then, once started, reads them one step at a
+	// time on the memory pool. `chain` names the step chain allowed to run:
+	// pause and resume move it, so an older chain's next step stops.
+	memory_backfills: defineTable({
+		calls: v.number(),
+		chain: v.number(),
+		createdAt: v.number(),
+		// The guess at what the run spends, in nanodollars, and its tokens.
+		estimate: v.object({
+			embeddingTokens: v.number(),
+			inputTokens: v.number(),
+			nanos: v.number(),
+			outputTokens: v.number(),
+		}),
+		// The active scope's walk through `sessions.by_date`.
+		findCursor: v.optional(v.string()),
+		finishedAt: v.optional(v.number()),
+		// The failed step's error, once its retries ran out.
+		lastError: v.optional(v.string()),
+		// Who asked: an admin's Clerk user id, absent from `bunx convex run`.
+		requestedBy: v.optional(v.string()),
+		scope: v.union(v.literal("active"), v.literal("users")),
+		sessions: v.number(),
+		sessionsDone: v.number(),
+		// Sessions from here on; 0 for a full history.
+		since: v.number(),
+		startedAt: v.optional(v.number()),
+		state: v.union(
+			v.literal("finding"),
+			v.literal("counting"),
+			v.literal("ready"),
+			v.literal("running"),
+			v.literal("paused"),
+			v.literal("stalled"),
+			v.literal("done")
+		),
+		// The chain whose step is queued or reading, until the pool's word on
+		// it: only that step may read or record progress, and a resume while
+		// it reads waits for it to hand over.
+		stepChain: v.optional(v.number()),
+		// Sessions before this: newer ones are the live path's.
+		until: v.number(),
+		users: v.number(),
+		usersDone: v.number(),
+		// Users left out on resume, their steps failing past their retries.
+		usersSkipped: v.optional(v.number()),
+	}).index("by_state", ["state"]),
+
+	// The memory cost ledger (#1076, ADR 0011), modelled on the AI Budget
+	// component: every memory model and embedding call, in integer
+	// nanodollars, tagged by user, tier (theirs at the call), feature and
+	// model. Measures only; it never blocks a call. Recorded through
+	// memory/costLedger.ts alone.
+	//
+	// The request log: one row per call, kept 90 days. `eventKey` is the
+	// provider's id for the call (or one made for it), so a call recorded
+	// twice counts once. Purged by wipe and account deletion.
+	memory_cost_events: defineTable({
+		cacheReadTokens: v.number(),
+		cacheWriteTokens: v.number(),
+		// Null when the model has no price in memory/costPrices.ts.
+		costNanos: v.union(v.number(), v.null()),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		eventKey: v.string(),
+		feature: memoryCostFeatureValidator,
+		inputTokens: v.number(),
+		model: v.string(),
+		outputTokens: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	})
+		.index("by_eventKey", ["eventKey"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_createdAt", ["createdAt"]),
+
+	// One user's memory cost per UTC month, tier, feature and model: the
+	// rollup that outlives the request log. Purged by wipe and account
+	// deletion. `inputTokens` counts cache reads and writes too.
+	memory_cost_months: defineTable({
+		calls: v.number(),
+		costNanos: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		feature: memoryCostFeatureValidator,
+		inputTokens: v.number(),
+		model: v.string(),
+		month: v.string(), // "YYYY-MM", UTC
+		outputTokens: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	}).index("by_emotionalProfileId_and_month_and_tier_and_feature_and_model", [
+		"emotionalProfileId",
+		"month",
+		"tier",
+		"feature",
+		"model",
+	]),
+
+	// Everyone's memory cost per UTC month, tier, feature and model, sharded
+	// so concurrent calls don't write one row (a profile always lands in the
+	// same shard). Never per person, so a wipe or deletion leaves it: the
+	// money was spent.
+	memory_cost_totals: defineTable({
+		calls: v.number(),
+		costNanos: v.number(),
+		feature: memoryCostFeatureValidator,
+		inputTokens: v.number(),
+		model: v.string(),
+		month: v.string(), // "YYYY-MM", UTC
+		outputTokens: v.number(),
+		shard: v.number(),
+		tier: v.union(v.literal("free"), v.literal("plus")),
+	}).index("by_month_and_tier_and_feature_and_model_and_shard", [
+		"month",
+		"tier",
+		"feature",
+		"model",
+		"shard",
+	]),
+
+	// The do-not-record list (#1078, ADR 0012): what a user asked Xolace to
+	// forget, in their own words, so extraction never learns it again. Read
+	// by extraction here; written by forget (#1080, #1081). Personal data:
+	// purged by the data wipe and account deletion, kept when memory is
+	// turned off.
+	memory_do_not_record: defineTable({
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The forget that wrote it (#1080), while it can still be undone:
+		// undoing the forget takes the entry back. Cleared at the purge.
+		forgetId: v.optional(v.id("memory_forgets")),
+		// The forgotten item's sentence, when `text` is their quote of it
+		// (#1080): extraction and episode rebuilds match either.
+		itemText: v.optional(v.string()),
+		// Their quote of the item when it is too short to be `text`
+		// (`MIN_QUOTE_WORDS`): an episode rebuild cuts the sentence that holds
+		// it and says what the item says (`withoutForgotten`).
+		quote: v.optional(v.string()),
+		// The session `quote` was said in: every sentence of it holding the
+		// quote is cut, as the item may share no other word with its source.
+		sessionId: v.optional(v.id("sessions")),
+		text: v.string(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_forgetId", ["forgetId"]),
+
+	// A forget waiting out its undo window (#1080, ADR 0012): the items it
+	// hides (every version of each chain, marked `forgetId`) and the
+	// sessions whose episodes it rebuilds. Undo deletes it and shows them
+	// again; at `purgeAt` its workflow (memory/forget.ts) hard-purges them
+	// and deletes it. Personal data: drained with memory items.
+	memory_forgets: defineTable({
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		itemIds: v.array(v.id("memory_items")),
+		purgeAt: v.number(),
+		sessionIds: v.array(v.id("sessions")),
+		// What the user forgot, as the screen showed it.
+		text: v.string(),
+		workflowId: v.optional(vWorkflowId),
+	}).index("by_emotionalProfileId_and_purgeAt", [
+		"emotionalProfileId",
+		"purgeAt",
+	]),
+
+	// Sessions memory items were extracted from (#1078): once per session,
+	// and for a Talk, how far (`throughSeq`, its last `talk_turns.seq`), so a
+	// reopened Talk is read from its new turns only.
+	memory_item_extractions: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		extractedAt: v.number(),
+		sessionId: v.id("sessions"),
+		throughSeq: v.optional(v.number()),
+	})
+		.index("by_sessionId", ["sessionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Sessions waiting for memory item extraction (#1078), one row each,
+	// claimed per user by the memory Batch Worker (memory/items.ts).
+	memory_item_queue: defineTable({
+		// Queued by the memory backfill (#1086): read as its cost. A live
+		// finish of the same session clears it.
+		backfill: v.optional(v.boolean()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		sessionId: v.id("sessions"),
+	})
+		.index("by_sessionId", ["sessionId"])
+		.index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	// Memory items (#1078, ADR 0013): one sentence each about the user, with
+	// the words it rests on, read only through the memory gate. A version
+	// chain: a change is a new row (`version` + 1, same `chainId`) and only
+	// the newest is `latest`; recall reads only the latest. Each latest item
+	// is embedded beside the episodes, under `item:<id>` (memory/items.ts).
+	// Purged with the session it rests on (lib/sessionCascade.ts), by turning
+	// personal memory off, the data wipe and account deletion.
+	memory_items: defineTable({
+		// An upcoming event's follow-up asked how it went, after its day, and
+		// they answered (#1107): which day of it, the answer and when. The
+		// mirror, Talk and Telegram then carry the answer and don't ask again.
+		// On this version only: a new version is a new telling.
+		askedAfter: v.optional(eventAskedValidator),
+		// The first version of the chain; absent on that first version.
+		chainId: v.optional(v.id("memory_items")),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// An upcoming event's day, and whether it comes every year (#1084).
+		event: v.optional(memoryItemEventValidator),
+		// Out of every reader from then; upcoming events set it (#1084).
+		expiresAt: v.optional(v.number()),
+		// Forgotten (#1080): out of every reader until undone or purged.
+		forgetId: v.optional(v.id("memory_forgets")),
+		// 0 to 1: how much it matters to who they are.
+		importance: v.number(),
+		lastSeenAt: v.number(),
+		// The session that last said it again (#1106), when another session
+		// than the one it rests on did. Only a sighting: it never goes with
+		// that session. A follow-up may ask about it as that session's.
+		lastSightedIn: v.optional(v.id("sessions")),
+		latest: v.boolean(),
+		// When an anticipated moment comes round (#1087).
+		moment: v.optional(memoryItemMomentValidator),
+		origin: memoryItemOriginValidator,
+		// Their own words it rests on, when they said it.
+		quote: v.optional(v.string()),
+		// The calendar days an anticipated moment was seen on (#1087), each
+		// once and the newest few: its sightings, and how lately it came up.
+		seenOn: v.optional(v.array(v.string())),
+		// The session whose words it rests on, when it came from one.
+		sessionId: v.optional(v.id("sessions")),
+		// How many sessions it was seen in.
+		sightings: v.number(),
+		source: memoryItemSourceValidator,
+		status: memoryItemStatusValidator,
+		text: v.string(),
+		// A tool's details (#1079): when to use it, the steps, how to tell.
+		tool: v.optional(memoryItemToolValidator),
+		type: memoryItemTypeValidator,
+		// When a tool was last used (#1079): the session they said it helped
+		// in. A follow-up answer credits the tool used last before it.
+		usedAt: v.optional(v.number()),
+		version: v.number(),
+	})
+		.index("by_emotionalProfileId_and_latest", ["emotionalProfileId", "latest"])
+		// A user's newest items of one type: their upcoming events (#1084).
+		.index("by_emotionalProfileId_and_type_and_latest", [
+			"emotionalProfileId",
+			"type",
+			"latest",
+		])
+		.index("by_sessionId", ["sessionId"])
+		.index("by_lastSightedIn", ["lastSightedIn"])
+		.index("by_chainId", ["chainId"])
+		.index("by_emotionalProfileId_and_usedAt", [
+			"emotionalProfileId",
+			"usedAt",
+		]),
+
+	// Outcome events (#1079, support kit hooks): a follow-up answer linked to
+	// the tool item used before it, which it made weigh more (lighter) or
+	// less. Written by memory/tools.ts. Personal data: purged with the
+	// session the follow-up asked about or the tool rests on
+	// (lib/sessionCascade.ts), by turning memory off, the data wipe and
+	// account deletion (memory/items.ts).
+	memory_outcome_events: defineTable({
+		answer: creditedAnswerValidator,
+		// The follow-up card answered.
+		cardId: v.id("follow_up_cards"),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The tool's weight after this answer.
+		importance: v.number(),
+		// The tool credited: the version that was newest then.
+		itemId: v.id("memory_items"),
+		// The guess a What helped? pick's credit replaced (#1109): the tool
+		// it credited and the I'll do it it spent, so the pick's Undo gives
+		// back that credit, not a new guess. Absent on any other credit.
+		replaced: v.optional(
+			v.object({
+				itemId: v.id("memory_items"),
+				startedCardId: v.optional(v.id("follow_up_cards")),
+			})
+		),
+		// The session the follow-up asked about.
+		sessionId: v.id("sessions"),
+		// The earlier check-in whose I'll do it this credit spent (#1108),
+		// given back when the credit moves to a What helped? pick (#1109).
+		startedCardId: v.optional(v.id("follow_up_cards")),
+		// The tool's weight before this answer (#1109), so a What helped?
+		// pick can move the credit off a guessed tool. Absent on older rows,
+		// whose credit stands.
+		weightBefore: v.optional(v.number()),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_cardId", ["cardId"])
+		.index("by_sessionId", ["sessionId"])
+		.index("by_itemId", ["itemId"]),
+
+	// Users whose memory profile waits to be rebuilt (#1083): a row is queued
+	// when memory items change, and a cron claims the queue, so a user's
+	// changes close together make one build off the critical path.
+	memory_profile_queue: defineTable({
+		// Queued by the memory backfill alone (#1086), so the build's cost is
+		// the backfill's. A live change queued since clears it.
+		backfill: v.optional(v.boolean()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		queuedAt: v.number(),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_queuedAt", ["queuedAt"]),
+
+	// The memory profile built from memory items (#1083, spec #1073): one row
+	// per user, read only through the memory gate (`openMemory`). Each line
+	// cites the memory items it rests on and is shown only while all of them
+	// are in reach; a purge drops the lines citing what it deleted. Replaces
+	// `semantic_profiles` for readers once a user has one and nothing older
+	// of theirs waits for a memory backfill (`readsMemoryProfile`); that table
+	// stays readable meanwhile (store-gap). Written by memory/profile.ts; deleted by
+	// turning memory off, the data wipe and account deletion.
+	memory_profiles: defineTable({
+		// How to talk to them: the tone loop's calibration, carried over from
+		// the semantic profile. Statistical, never their words.
+		calibration: v.optional(v.string()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		lines: v.array(profileLineValidator),
+		// When the build that wrote these lines read the items: an older
+		// build saving later is refused.
+		readAt: v.optional(v.number()),
+		// They forgot something while they had this row: their semantic
+		// profile reaches no reader again, even once the forget and its
+		// do-not-record entry are gone (`readsMemoryProfile`).
+		semanticCut: v.optional(v.boolean()),
+		// When the lines were last written.
+		updatedAt: v.number(),
+		// Bumped by every build.
+		version: v.number(),
+		// "{writer}-v{N}-{model}", as semantic_profiles.writerVersion.
+		writerVersion: v.string(),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+
 	// What a user chose on a monthly event's prompt (redesign "Coming back",
 	// B2). No row = still waiting. One row per (profile, event), written once:
 	// "read" can only become "written"; "passed" is final, so the prompt never
@@ -3011,6 +3533,14 @@ export default defineSchema({
 		// true). Off = new sessions embed metadata-only into episodic memory —
 		// no raw text, no mirror text. Converts disclosure into agency.
 		personalMemoryEnabled: v.optional(v.boolean()),
+		// Bumped on every turn of personal memory off or on (#1075; absent = 0).
+		// A memory write captures it when it reads and is dropped if it moved,
+		// so a pass that read before an off can't write back after an on.
+		personalMemoryGeneration: v.optional(v.number()),
+		// When personal memory was last turned back on after being off (#1075).
+		// Sessions from before it are remembered as metadata only: turning
+		// memory back on starts fresh, it doesn't restore the words it purged.
+		personalMemoryResumedAt: v.optional(v.number()),
 
 		// --- Input ---
 
@@ -3464,6 +3994,11 @@ export default defineSchema({
 		// post-session light pass updates this most often.
 		trajectory: v.optional(v.string()),
 
+		// The last in-place write (trajectory, calibration); absent until one.
+		// Data retention reads it: a version last written before the cutoff was
+		// built only from sessions retention purges (#1075).
+		updatedAt: v.optional(v.number()),
+
 		// Monotonic version number per profile (1, 2, 3...).
 		version: v.number(),
 
@@ -3802,6 +4337,13 @@ export default defineSchema({
 
 		// Exercises swapped into during the session (append-only, bounded ≤2).
 		swappedExerciseIds: v.optional(v.array(v.id("exercises"))),
+		// The check-in a talk was opened from (#1108), and the lines about it
+		// that end talkMemory. Each turn checks it is still theirs to hear
+		// (`checkInForTalk`) and leaves those lines out once it isn't: its
+		// anchor forgotten or corrected, its session no longer recited.
+		talkCheckIn: v.optional(
+			v.object({ cardId: v.id("follow_up_cards"), text: v.string() })
+		),
 		// Which companion served the talk (#606), "companion-v{N}-{model}"; the
 		// last turn's, should the agent's model change mid-talk. Evals group its
 		// mirror by it beside mirrorModelVersion (byCompanion).
@@ -3828,6 +4370,11 @@ export default defineSchema({
 		// What the companion knows of the person, rendered once at talk start
 		// (#598): the cached prompt prefix. Cleared when the talk closes.
 		talkMemory: v.optional(v.string()),
+		// The memory generation (`preferences.personalMemoryGeneration`) talkMemory
+		// and talkRecall were made under. A copy from another generation is from
+		// before memory was last turned off or on and is never served. Absent on
+		// copies made before it existed (memory/gate.ts, talk/remember.ts).
+		talkMemoryGeneration: v.optional(v.number()),
 		// Ended with "Just end" rather than "End and make my mirror": the mirror is
 		// still made, then the session closes into the timeline instead of
 		// opening on home. Cleared if the mirror escalates, so its help shows.
@@ -3881,6 +4428,12 @@ export default defineSchema({
 	})
 		// Timeline screen: user's sessions, newest first.
 		.index("by_profile_time", ["emotionalProfileId", "createdAt"])
+		// Their sessions active since a time, a reopened Talk included: whether
+		// they came back after an event (memory/checkIns.ts cameBackSince).
+		.index("by_emotionalProfileId_and_updatedAt", [
+			"emotionalProfileId",
+			"updatedAt",
+		])
 
 		// Dropout analysis: where do sessions end?
 		.index("by_profile_state", ["emotionalProfileId", "state"])
@@ -3928,6 +4481,21 @@ export default defineSchema({
 			"emotionalProfileId",
 			"kindlingSettingUpAt",
 		]),
+
+	// Emotional signatures as insights (#1083): how a user's feelings tend to
+	// behave, written by the consolidation pass for Xolace Plus only, each
+	// citing the sessions it rests on (two at least). A reader sees one only
+	// while every cited session is still in reach; it goes with any of them
+	// (lib/sessionCascade.ts), with memory off, the data wipe and account
+	// deletion. Read only through the memory gate.
+	signature_insights: defineTable({
+		citedSessionIds: v.array(v.id("sessions")),
+		emotionalProfileId: v.id("emotional_profiles"),
+		// The consolidation run that wrote it; a run's end clears older runs'.
+		runAt: v.number(),
+		text: v.string(),
+		writtenAt: v.number(),
+	}).index("by_emotionalProfileId_and_runAt", ["emotionalProfileId", "runAt"]),
 
 	// What a profile spent sparks on (#698), one row per purchase. Written only
 	// through convex/achievements/sparks.ts, in the transaction that lowers

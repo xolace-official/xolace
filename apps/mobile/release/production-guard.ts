@@ -25,6 +25,11 @@ const TEST_FLAG_SEGMENTS = new Set([
 // Non-public names that also mean "this is a test build".
 const TEST_FLAG_NAMES = new Set(["E2E", "E2E_ENABLED"]);
 
+// Public names Expo's CLI sets itself during an export, never from an EAS
+// environment. EXPO_PUBLIC_PROJECT_ROOT is the project's absolute path (for the
+// web LogBox), which the long-token check would otherwise read as a secret.
+const EXPO_SET_PUBLIC_NAMES = new Set(["EXPO_PUBLIC_PROJECT_ROOT"]);
+
 const FALSY_VALUES = new Set(["", "0", "false", "no", "off"]);
 
 // Variable names that say the value is a secret, whatever the value looks like.
@@ -135,6 +140,7 @@ export function findProductionViolations(env: Env): Violation[] {
 		const value = env[name];
 		if (
 			name.startsWith(PUBLIC_PREFIX) &&
+			!EXPO_SET_PUBLIC_NAMES.has(name) &&
 			value &&
 			looksLikeSecret(name, value)
 		) {

@@ -9,6 +9,7 @@ import { CATALOG_BY_KEY } from "./ai/paths/catalog";
 import { isTryThis } from "./ai/paths/tryThis";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { hasPremium, requirePremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { trackPeaksValidator } from "./lib/validators";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
 import {
@@ -103,6 +104,9 @@ const NO_OFFER = { flagged: true, paused: true } as const;
  */
 export const getActive = query({
 	args: {
+		// The client's clock, by the hour: Make's pause turns over with the
+		// UTC month. Builds before it omit it.
+		now: queryNowArg,
 		/** @deprecated Pre-#412 clients omit it and get no read twigs — they have no card for one. */
 		// DEPRECATED(remove-after: app >= 1.11.0): return read twigs unconditionally once no client omits this.
 		withRead: v.optional(v.boolean()),
@@ -135,7 +139,7 @@ export const getActive = query({
 		const gates = steps.some(
 			(s) => s.pieceId || (s.looseMatch && isMusicTwig(s.actionType))
 		)
-			? await kindlingGates(ctx, path, Date.now())
+			? await kindlingGates(ctx, path, clientNow(args.now))
 			: NO_OFFER;
 		const twigs = [];
 		for (const step of steps.sort((a, b) => a.order - b.order)) {
@@ -149,17 +153,7 @@ export const getActive = query({
 			const curated =
 				kind === "try" ? CATALOG_BY_KEY.get(step.actionType) : undefined;
 			const slug = (step.params as { slug?: string } | null)?.slug;
-			const bound = slug
-				? kind === "read"
-					? await ctx.db
-							.query("library_entries")
-							.withIndex("by_slug", (q) => q.eq("slug", slug))
-							.unique()
-					: await ctx.db
-							.query("audio_tracks")
-							.withIndex("by_slug", (q) => q.eq("slug", slug))
-							.unique()
-				: null;
+			const bound = slug ? await boundBySlug(ctx, kind, slug) : null;
 			const { make } = await twigMake(ctx, step, gates);
 			twigs.push({
 				_id: step._id,
@@ -289,7 +283,12 @@ const AUDIO_URL_TTL_SEC = 3600;
  * derived here so no player re-derives the safety rule from `tier` (§8).
  */
 export const getBoundAudioTrack = query({
-	args: { slug: v.string() },
+	args: {
+		// When the client asks, rounded to the minute so a fresh ask gets a
+		// freshly signed link; `expiresAt` counts from it.
+		now: queryNowArg,
+		slug: v.string(),
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		await requirePremium(ctx, profile, "audio playback");
@@ -311,7 +310,7 @@ export const getBoundAudioTrack = query({
 				? track.licence.attributionText
 				: undefined,
 			durationSec: track.durationSec,
-			expiresAt: Date.now() + AUDIO_URL_TTL_SEC * 1000,
+			expiresAt: clientNow(args.now) + AUDIO_URL_TTL_SEC * 1000,
 			family: track.family,
 			narrators: track.narrators,
 			// The player's waveform (60 numbers 0–1); absent until measured,
@@ -346,6 +345,20 @@ export const getBoundAudioTrack = query({
 });
 
 /** Load a twig the caller owns, on the still-active kindling. */
+/** The library entry (read twigs) or audio track (the rest) a step's slug binds. */
+function boundBySlug(ctx: QueryCtx, kind: TwigKind, slug: string) {
+	if (kind === "read") {
+		return ctx.db
+			.query("library_entries")
+			.withIndex("by_slug", (q) => q.eq("slug", slug))
+			.unique();
+	}
+	return ctx.db
+		.query("audio_tracks")
+		.withIndex("by_slug", (q) => q.eq("slug", slug))
+		.unique();
+}
+
 async function ownedStep(
 	ctx: QueryCtx | MutationCtx,
 	stepId: Id<"path_steps">

@@ -122,7 +122,37 @@ export const CHECK_IN = {
 	fallbackQuestion: "How is it sitting with you now?",
 	heavierMessage:
 		"If something would help right now, pick one. Or just close this.",
+	/**
+	 * What helped? from their own memory (#1109): their tools as choices,
+	 * Something else… for their own words, and what Xolace keeps from either.
+	 * A name is said to them as extraction wrote it ("your walk round the block").
+	 */
+	helped: {
+		a11yTool: (name: string) => `${name} helped`,
+		else: "Something else…",
+		failed: "Couldn’t save that. Try again?",
+		forgotten: "Okay, I won’t keep that.",
+		kept: (name?: string) =>
+			name ? `I’ll remember that ${name} helps.` : "I’ll remember that.",
+		offline: "You’re offline. Try again once you’re back.",
+		picked: (name: string) => `I’ll remember that ${name} helped.`,
+		save: "Save",
+		undo: "Undo",
+		undoA11y: "Undo, don’t remember that",
+	},
 	mascot: "Flux, the Xolace companion, checking back in with you",
+	/** It got moved (#1111): its label comes from the server, with the answers. */
+	move: {
+		a11y: "Pick the day it's on now",
+		confirm: "Move it",
+		failed: "Couldn’t move it. Try again?",
+		gone: "That isn’t something I’m holding anymore.",
+		moved: (day: string) => `Moved to ${day}. I’ll check in around then.`,
+		offline: "You’re offline. Move it once you’re back.",
+		refused: "I can’t keep that change.",
+		saving: "Moving…",
+		title: "When is it now?",
+	},
 	notNow: "Not now",
 	reflective: {
 		done: "Done",
@@ -157,6 +187,65 @@ export const CHECK_IN = {
 		label: "Let it out",
 		sub: "Say it out loud. Nothing is kept.",
 	},
+} as const;
+
+/**
+ * The check-in's next step built from their own memory (#1108): the tool
+ * that has helped them, Talk it through, Let it out, then today's places.
+ */
+export const NEXT_STEP = {
+	messages: {
+		/** No tool to offer: Talk it through leads. */
+		talk: {
+			heavier: "Whenever you’re ready, someone to talk to is here.",
+			still: "Nothing to do here. If you want company, it’s here.",
+		},
+		tool: {
+			heavier:
+				"Whenever you’re ready, here’s what’s helped you before. Someone to talk to is here too.",
+			still:
+				"Nothing to do here. If you want something beside you, here’s what’s helped you before.",
+		},
+	},
+	others: "Or somewhere to be for a while",
+	talk: {
+		icon: { android: "graphic_eq", ios: "waveform" },
+		sub: "Pick up from here, out loud",
+		title: "Talk it through",
+		/** The answer didn't save: Talk opens without the check-in. */
+		unsaved: "Couldn’t bring this check-in along. Talk starts fresh.",
+	},
+	tool: {
+		again: "There’s still time to try it",
+		icon: { android: "spa", ios: "leaf" },
+		unnamed: "Something that’s helped you",
+	},
+	vent: {
+		icon: { android: "mic", ios: "mic" },
+		sub: "Say it out loud. Nothing is kept.",
+		title: "Let it out",
+	},
+} as const satisfies {
+	messages: Record<"talk" | "tool", { heavier: string; still: string }>;
+	others: string;
+	talk: { icon: IconName; sub: string; title: string; unsaved: string };
+	tool: { again: string; icon: IconName; unnamed: string };
+	vent: { icon: IconName; sub: string; title: string };
+};
+
+/** The tool's sheet, opened from the check-in's next step (#1108). */
+export const TOOL_SHEET = {
+	failed: "Couldn’t save that. You can still do it.",
+	howToTell: "How you’ll know it’s working",
+	notNow: "Not now",
+	quote: "In your words",
+	start: "I’ll do it",
+	started: "Go gently. I’ve noted that you’re trying it.",
+	steps: "What you did",
+	/** The tool can't be read any more (memory turned off elsewhere). */
+	unavailable: "This isn’t here anymore.",
+	unavailableClose: "Close",
+	whenToUse: "When it helps",
 } as const;
 
 export type Place = "crisis_resources" | "music" | "support_audio" | "library";

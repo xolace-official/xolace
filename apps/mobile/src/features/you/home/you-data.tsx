@@ -38,6 +38,8 @@ export type YouHome = {
 		steadiness: SteadinessCard | undefined;
 		intensity: IntensityWeek | null | undefined;
 		plusRow: boolean;
+		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
+		guessesToCheck: number | undefined;
 		followUps: {
 			items: FollowUpItem[] | undefined;
 			loadingMore: boolean;
@@ -50,6 +52,7 @@ export type YouHome = {
 		openBadges: () => void;
 		buyFreeze: () => void;
 		openPlus: () => void;
+		openRemember: () => void;
 		checkIn: (card: FollowUpCard) => void;
 		closeFollowUp: (card: FollowUpCard) => void;
 		loadMoreFollowUps: () => void;

@@ -1,6 +1,7 @@
 import credits from "@clipin/convex-credits/convex.config.js";
 import actionCache from "@convex-dev/action-cache/convex.config.js";
 import aggregate from "@convex-dev/aggregate/convex.config.js";
+import batchWorker from "@convex-dev/batch-worker/convex.config.js";
 import pushNotifications from "@convex-dev/expo-push-notifications/convex.config.js";
 import migrations from "@convex-dev/migrations/convex.config.js";
 import presence from "@convex-dev/presence/convex.config.js";
@@ -48,6 +49,12 @@ app.use(workpool, { name: "outreachEmail" });
 app.use(resend);
 // Telegram webhook updates (#765), reached only through convex/outreach/pools.ts.
 app.use(workpool, { name: "telegramInbound" });
+// Memory item extraction (#1078): the Batch Worker gathers each user's
+// finished sessions, debounced, and the memory pool runs the extraction at
+// low priority, apart from every user-facing pool. Reached only through
+// convex/memory/items.ts and convex/memory/pools.ts.
+app.use(batchWorker);
+app.use(workpool, { name: "memoryWork" });
 app.use(posthog, {
 	env: {
 		POSTHOG_FLAGS_POLLING_INTERVAL_SECONDS:

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 
 /**
  * "Your usual" on the You screen's intensity card (redesign B8, you.md §6):
@@ -138,22 +139,21 @@ export function usualBand(
  * Not Plus-gated: it summarises recent days rather than browsing them, and
  * the design draws it on the free card.
  *
- * Time: Convex caches a query's result with the `Date.now()` it ran at, and
- * re-runs it when the rows it read change, not when the clock does. So the
- * window's edge may not move at (UTC) midnight until the user writes a new
- * moment, and until then the band can cover one day more than 28. Kept on
- * purpose: `getWeekIntensity` reads time the same way, so the two move together.
+ * Time: a query can't read the clock (Convex reruns it only when its rows
+ * change), so the window ends at the client's `now`, which it moves at (UTC)
+ * midnight; `getWeekIntensity` takes the same `now`, so the two move together.
+ * A build that sends none keeps the old frozen clock, whose edge may lag a day.
  */
 export const getUsualBand = query({
-	args: {},
-	handler: async (ctx) => {
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const moments = await ctx.db
 			.query("emotional_metadata")
 			.withIndex("by_profile_createdAt", (q) =>
 				q
 					.eq("emotionalProfileId", profile._id)
-					.gte("createdAt", usualWindowStart(Date.now()))
+					.gte("createdAt", usualWindowStart(clientNow(args.now)))
 			)
 			.order("desc")
 			.take(USUAL_MAX_MOMENTS);

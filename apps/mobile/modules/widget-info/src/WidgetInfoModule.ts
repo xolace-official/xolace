@@ -1,3 +1,12 @@
+/**
+ * What the app may know about its own widget (#959). Whether one is placed:
+ * on iOS, WidgetKit's current configurations; on Android, widget ids across
+ * every provider in the app's package, which covers the generated
+ * `XolaceProvider` in every variant. The widget sync host reports the first
+ * yes as `placed`; Settings › Widget uses `canRequestPin` and
+ * `requestPinWidget`. `requireOptionalNativeModule` keeps a build without the
+ * module working: it answers no to each.
+ */
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 
 type WidgetInfoNative = NativeModule<Record<string, never>> & {

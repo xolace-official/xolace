@@ -8,8 +8,11 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColors } from "@/lib/use-token-color";
 import { useCheckIn } from "../check-in-data";
 import { CHECK_IN } from "../copy";
+import { HELPED_NOTE_MAX } from "../use-what-helped";
+import { HelpedChoices, RememberLine } from "./helped-choices";
 
 const R = CHECK_IN.reflective;
+const H = CHECK_IN.helped;
 const OK_TRACK = "accent-success-ink";
 const GLYPH = { flame: 15, seal: 16 } as const;
 const MILESTONE = { fontSize: 14 } as const;
@@ -27,6 +30,17 @@ export function ReflectiveStep({
 	const { state, actions } = useCheckIn();
 	const [emberInk, ember] = useTokenColors(["ember-ink", "ember"]);
 	const copy = R[answer];
+	// What helped? from their memory (#1109): with tools to pick, their own
+	// words wait for Something else…; once sent, they stay as they were.
+	const { view, elseOpen, told } = state.helped;
+	const noteShown = !view || view.tools.length === 0 || elseOpen || told;
+	const unsent = view !== null && !told && state.note.trim().length > 0;
+	let label: string = R.done;
+	if (state.saving) {
+		label = R.saving;
+	} else if (unsent) {
+		label = H.save;
+	}
 	return (
 		<>
 			{answer === "processed" ? (
@@ -47,18 +61,31 @@ export function ReflectiveStep({
 					</AppText>
 				</View>
 			) : null}
-			<TextInput
-				accessibilityLabel={copy.a11y}
-				className="min-h-28 rounded-tile bg-surface-secondary px-4 py-3.5 font-normal text-[15.5px] text-foreground leading-[21.7px]"
-				editable={!state.saving}
-				multiline
-				onChangeText={actions.setNote}
-				placeholder={copy.placeholder}
-				placeholderTextColorClassName="accent-subtle"
-				textAlignVertical="top"
-				value={state.note}
-			/>
-			{state.careful ? null : (
+			<HelpedChoices />
+			{noteShown ? (
+				<TextInput
+					accessibilityLabel={copy.a11y}
+					className="min-h-28 rounded-tile bg-surface-secondary px-4 py-3.5 font-normal text-[15.5px] text-foreground leading-[21.7px]"
+					editable={!(state.saving || told)}
+					maxLength={view ? HELPED_NOTE_MAX : undefined}
+					multiline
+					onChangeText={actions.setNote}
+					placeholder={copy.placeholder}
+					placeholderTextColorClassName="accent-subtle"
+					testID="check-in-note"
+					textAlignVertical="top"
+					value={state.note}
+				/>
+			) : null}
+			{view?.kept ? (
+				<RememberLine
+					onUndo={actions.forgetHelped}
+					testID="check-in-helped-kept"
+					text={H.kept(view.kept.name)}
+					undoID="check-in-helped-kept-undo"
+				/>
+			) : null}
+			{state.careful || !noteShown || told ? null : (
 				<Pressable
 					accessibilityLabel={R.share}
 					accessibilityRole="switch"
@@ -68,6 +95,7 @@ export function ReflectiveStep({
 						Presets.System.selection();
 						actions.setShare(!state.share);
 					}}
+					testID="check-in-share"
 				>
 					<AppText className="flex-1" style={SHARE} variant="callout">
 						{R.share}
@@ -110,6 +138,7 @@ export function ReflectiveStep({
 					disabled={state.saving}
 					haptic={Presets.System.selection}
 					onPress={actions.close}
+					testID="check-in-skip"
 				>
 					<AppText
 						adjustsFontSizeToFit
@@ -123,11 +152,12 @@ export function ReflectiveStep({
 					</AppText>
 				</PressScale>
 				<GlassButton
-					accessibilityState={{ busy: state.saving }}
+					accessibilityState={{ busy: state.saving || state.helped.busy }}
 					className="h-13.5 flex-[1.4] items-center justify-center rounded-full"
-					disabled={state.saving}
+					disabled={state.saving || state.helped.busy}
 					haptic={Presets.System.selection}
 					onPress={actions.done}
+					testID={unsent ? "check-in-helped-submit" : "check-in-done"}
 				>
 					<AppText
 						color="background"
@@ -135,7 +165,7 @@ export function ReflectiveStep({
 						variant="body"
 						weight="semibold"
 					>
-						{state.saving ? R.saving : R.done}
+						{label}
 					</AppText>
 				</GlassButton>
 			</View>

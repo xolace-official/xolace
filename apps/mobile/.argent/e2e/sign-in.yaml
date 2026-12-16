@@ -3,10 +3,13 @@
 # test address's account over, so every run lands on intake as a brand-new user.
 # Needs E2E_ENABLED=1 on the Convex deployment the build talks to.
 #
-# Copy the first five steps to start any test as a fresh, signed-in user.
+# Copy the first six steps to start any test as a fresh, signed-in user.
 steps:
   - echo: Any start state, signed in or out
   - launch: com.xolaceincorg.xolace.dev
+  # A dev client loads its bundle from Metro after launch (15 s or more);
+  # a link sent before the JS is up is lost. The e2e build has it at once.
+  - await: { exists: { id: app-root }, timeout: 60000 }
   - await: { idle: true }
   - tool: open-url
     args:

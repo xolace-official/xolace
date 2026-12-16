@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { suppressionFor } from "../outreach/router";
+import { onEventCheckInDay } from "./gentleReturnEvent";
 
 const GENTLE_RETURN_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 hours
 /**
@@ -13,7 +14,8 @@ const PAGE_SIZE = 200;
 /**
  * Scan profiles and send gentle_return notifications to users who haven't
  * had a session in 48+ hours. The outreach layer suppresses the dormant
- * (30+ days) and defers through the quiet window.
+ * (30+ days) and defers through the quiet window. None goes on a day an
+ * event check-in speaks to them (`onEventCheckInDay`, #1113).
  *
  * Runs on a cron schedule. Processes in batches to stay within
  * transaction limits.
@@ -51,6 +53,10 @@ export const checkGentleReturn = internalMutation({
 					now
 				)
 			) {
+				continue;
+			}
+			// They hear once on a day Xolace speaks about an event (#1113).
+			if (await onEventCheckInDay(ctx, profile._id, now)) {
 				continue;
 			}
 

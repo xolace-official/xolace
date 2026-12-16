@@ -2,6 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useQuery } from "convex/react";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import {
 	beginWidgetSession,
 	writeWidgetTimeline,
@@ -18,7 +19,9 @@ type Received = { snapshot: WidgetSnapshot; at: number };
  * through `clearingWidget`, which clears the widget before Clerk's sign-out.
  */
 export function useWidgetSync() {
-	const snapshot = useQuery(api.widgets.snapshot.get);
+	// The streak and week turn over at local midnight, the quote at UTC midnight.
+	const now = useQueryNow(HOUR_MS);
+	const snapshot = useQuery(api.widgets.snapshot.get, { now });
 	const received = useRef<Received | null>(null);
 
 	useEffect(() => {
@@ -29,10 +32,15 @@ export function useWidgetSync() {
 		if (!snapshot) {
 			return;
 		}
-		const now = Date.now();
+		// The snapshot is the server's answer at `now`, which can be up to an
+		// hour back: the timeline starts there, so a midnight where they live
+		// (their stored zone, which can differ from the phone's) that fell
+		// since still turns the widget over.
 		received.current = { at: now, snapshot };
-		writeWidgetTimeline(widgetTimeline(snapshot, now)).catch(() => undefined);
-	}, [snapshot]);
+		writeWidgetTimeline(widgetTimeline(snapshot, Date.now(), now)).catch(
+			() => undefined
+		);
+	}, [snapshot, now]);
 
 	useEffect(() => {
 		const subscription = AppState.addEventListener("change", (state) => {

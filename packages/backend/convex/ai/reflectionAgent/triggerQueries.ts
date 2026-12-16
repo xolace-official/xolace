@@ -1,6 +1,12 @@
 import { v } from "convex/values";
 import { internalQuery } from "../../_generated/server";
-import { renderSemanticProfile } from "../../semanticProfiles";
+import { clientNow, queryNowArg } from "../../lib/queryClock";
+import {
+	forReader,
+	gateUnderstandings,
+	openMemory,
+	readUnderstandings,
+} from "../../memory/gate";
 import type {
 	LightPassContext,
 	LightPassMetadataRow,
@@ -45,33 +51,34 @@ function toMetadataRow(m: {
 export const getLightPassContext = internalQuery({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
+		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
 	handler: async (ctx, args): Promise<LightPassContext> => {
+		// Through the memory gate: a crisis session counts without its words.
+		const memory = await openMemory(
+			ctx,
+			args.emotionalProfileId,
+			"memoryProfileWriter",
+			clientNow(args.now)
+		);
 		const justMeta = await ctx.db
 			.query("emotional_metadata")
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
 			.unique();
+		// A crisis session never feeds the memory profile (`forReader`).
+		const [just] = justMeta
+			? forReader(
+					memory.access,
+					await gateUnderstandings(ctx, memory.access, [justMeta])
+				)
+			: [];
 
-		const profile = await ctx.db.get(
-			"emotional_profiles",
-			args.emotionalProfileId
-		);
-		const currentDoc = profile?.currentSemanticProfileId
-			? await ctx.db.get("semantic_profiles", profile.currentSemanticProfileId)
-			: null;
-
-		const recent = await ctx.db
-			.query("emotional_metadata")
-			.withIndex("by_profile_theme", (q) =>
-				q.eq("emotionalProfileId", args.emotionalProfileId)
-			)
-			.order("desc")
-			.take(RECENCY_WINDOW);
+		const recent = await readUnderstandings(ctx, memory.access, RECENCY_WINDOW);
 
 		return {
-			currentProfile: currentDoc ? renderSemanticProfile(currentDoc) : null,
-			justCompleted: justMeta ? toMetadataRow(justMeta) : null,
+			currentProfile: memory.profile,
+			justCompleted: just ? toMetadataRow(just) : null,
 			// Drop the just-completed row from the recency window (it's shown above).
 			recentMetadata: recent
 				.filter((m) => m.sessionId !== args.sessionId)
@@ -87,7 +94,11 @@ export const getLightPassContext = internalQuery({
  * then createdAt, when no consolidation has run yet.
  */
 export const getConsolidationGate = internalQuery({
-	args: { emotionalProfileId: v.id("emotional_profiles") },
+	args: {
+		emotionalProfileId: v.id("emotional_profiles"),
+		// When the caller read the clock: a query can't (lib/queryClock.ts).
+		now: queryNowArg,
+	},
 	handler: async (ctx, args): Promise<{ due: boolean }> => {
 		const profile = await ctx.db.get(
 			"emotional_profiles",
@@ -115,7 +126,8 @@ export const getConsolidationGate = internalQuery({
 
 		const count = completed.filter((s) => s.createdAt > anchor).length;
 		const due =
-			count >= 5 || (Date.now() - anchor >= SEVEN_DAYS_MS && count >= 1);
+			count >= 5 ||
+			(clientNow(args.now) - anchor >= SEVEN_DAYS_MS && count >= 1);
 		return { due };
 	},
 });

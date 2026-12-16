@@ -9,6 +9,7 @@ import { v } from "convex/values";
 import { components, internal } from "../../_generated/api";
 import type { DataModel, Id } from "../../_generated/dataModel";
 import { internalAction, internalMutation } from "../../_generated/server";
+import { recordAnthropicCall } from "../../memory/costLedger";
 import { posthog } from "../../posthog";
 import { buildConsolidationSystemPrompt } from "../prompts/reflectionConsolidation";
 import {
@@ -18,7 +19,14 @@ import {
 	thinkingOff,
 } from "../providers/anthropic";
 import { INSIGHT_TOOLS } from "./insightTools";
-import { dispatchTool, REFLECTION_TOOLS, WRITE_TOOL } from "./tools";
+import {
+	dispatchTool,
+	PROFILE_WRITE_SKIPPED,
+	PROFILE_WRITTEN,
+	READ_TOOLS,
+	REFLECTION_TOOLS,
+	WRITE_TOOL,
+} from "./tools";
 
 // =============================================================
 // Reflection Agent — CONSOLIDATION PASS (Cognition Layer Phase 3).
@@ -110,39 +118,70 @@ async function captureConsolidationFailed(
 /**
  * The custom tool-use loop. Runs the consolidation to terminal write and
  * reports whether it wrote; the workflow stamps lastConsolidationAt in a
- * separate step so a post-write failure can't retry the loop. Best-effort
+ * separate step so a post-write failure can't retry the loop. A user with a
+ * memory profile gets no semantic profile version (#1086): their pass writes
+ * only Plus insights and emotional signatures (none for a free user, so no model call)
+ * and reports true once done, so the anchor still moves. Best-effort
  * throughout — this is off the critical path; a failure retries via the
  * workflow and never touches a live mirror.
  */
 export const runConsolidation = internalAction({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args): Promise<boolean> => {
-		const anthropic = getAnthropicClient();
+		// Personal memory off: no memory profile pass at all (#1075).
+		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+			now: Date.now(),
+			profileId: args.emotionalProfileId,
+			reader: "memoryProfileWriter",
+		});
+		if (!access.personalMemory) {
+			return false;
+		}
+		// Once their readers get the memory profile none sees the semantic
+		// profile, so no version of it is written (#1086).
+		const writesVersion = !(await ctx.runQuery(
+			internal.memory.profile.hasMemoryProfile,
+			{ profileId: args.emotionalProfileId }
+		));
 		// Free users and personal memory off: no insight compute at all (#525).
 		const insights: boolean = await ctx.runQuery(
 			internal.compounding.insightEvidence.insightsEnabled,
 			{ emotionalProfileId: args.emotionalProfileId }
 		);
-		const system = buildConsolidationSystemPrompt({ insights });
-		const tools = insights
-			? [...REFLECTION_TOOLS, ...INSIGHT_TOOLS]
-			: REFLECTION_TOOLS;
+		// Nothing for the model to write: the pass is done, and the anchor
+		// still moves so it is not due again after every session.
+		if (!(writesVersion || insights)) {
+			return true;
+		}
+		const anthropic = getAnthropicClient();
+		const system = buildConsolidationSystemPrompt({ insights, writesVersion });
+		const tools = [
+			...(writesVersion ? REFLECTION_TOOLS : READ_TOOLS),
+			...(insights ? INSIGHT_TOOLS : []),
+		];
 		// A retried run gets a newer runAt, so its endRun clears a failed attempt's partial set.
 		const runAt = Date.now();
 
 		const messages: Anthropic.MessageParam[] = [
 			{
-				content: `Consolidate this person's emotional profile. Read the current profile first, gather evidence with the read tools, ${insights ? "write any steadiness insights that pass the bar, " : ""}then write the new version once.`,
+				content: writesVersion
+					? `Consolidate this person's emotional profile. Read the current profile first, gather evidence with the read tools, ${insights ? "write any steadiness insights that pass the bar, " : ""}then write the new version once.`
+					: "Gather evidence about this person with the read tools, write any steadiness insights and emotional signatures that pass the bar, then stop.",
 				role: "user",
 			},
 		];
 
 		let wroteProfile = false;
+		// The write was refused (a wipe, or memory turned off or on): no
+		// later turn can land it.
+		let writeRefused = false;
 		let iterations = 0;
 
 		try {
 			for (let i = 0; i < MAX_ITERATIONS; i++) {
 				iterations = i + 1;
+				// Read before the call: the ledger keeps a call after a wipe by it.
+				const startedAt = Date.now();
 				const response = await anthropic.messages.create(
 					{
 						max_tokens: MAX_TOKENS,
@@ -154,6 +193,15 @@ export const runConsolidation = internalAction({
 					},
 					CONSOLIDATION_REQUEST_OPTIONS
 				);
+				// Each turn of the loop is its own call; the insights it
+				// writes are paid for here too.
+				await recordAnthropicCall(ctx, {
+					feature: "memory_profile",
+					model: REFLECTION_CONSOLIDATION_MODEL,
+					profileId: args.emotionalProfileId,
+					response,
+					startedAt,
+				});
 
 				messages.push({ content: response.content, role: "assistant" });
 
@@ -166,16 +214,25 @@ export const runConsolidation = internalAction({
 					if (block.type !== "tool_use") {
 						continue;
 					}
-					if (block.name === WRITE_TOOL) {
-						wroteProfile = true;
-					}
 					const result = await dispatchTool(
 						ctx,
 						args.emotionalProfileId,
 						block.name,
 						block.input as Record<string, unknown>,
-						{ insights, runAt }
+						// The write is dropped if memory turned off or on since this read.
+						{
+							insights,
+							memoryGeneration: access.generation,
+							runAt,
+							writesVersion,
+						}
 					);
+					// Only a version that landed counts as written: a refused one
+					// must not stamp lastConsolidationAt and delay the next pass.
+					if (block.name === WRITE_TOOL) {
+						wroteProfile ||= result === PROFILE_WRITTEN;
+						writeRefused ||= result === PROFILE_WRITE_SKIPPED;
+					}
 					toolResults.push({
 						content: result,
 						tool_use_id: block.id,
@@ -185,8 +242,8 @@ export const runConsolidation = internalAction({
 
 				messages.push({ content: toolResults, role: "user" });
 
-				// Terminal write done — the profile is committed; stop the loop.
-				if (wroteProfile) {
+				// Terminal write done (or refused for good); stop the loop.
+				if (wroteProfile || writeRefused) {
 					break;
 				}
 			}
@@ -208,9 +265,18 @@ export const runConsolidation = internalAction({
 				emotionalProfileId: args.emotionalProfileId,
 				runAt,
 			});
+			// And its emotional signatures every older run's (#1083).
+			await ctx.runMutation(internal.memory.signatures.endSignatureRun, {
+				emotionalProfileId: args.emotionalProfileId,
+				runAt,
+			});
 		}
 
-		if (!wroteProfile) {
+		// A pass with no profile to write ends when the model stops (#1086).
+		if (!writesVersion) {
+			return true;
+		}
+		if (!(wroteProfile || writeRefused)) {
 			console.warn("[reflectionConsolidation] loop ended without a write", {
 				emotionalProfileId: args.emotionalProfileId,
 			});

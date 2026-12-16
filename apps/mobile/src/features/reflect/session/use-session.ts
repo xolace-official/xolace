@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { useSessionMode } from "@/context/session-mode-context";
 import { mapEntryType } from "@/features/reflect/session/session-service";
 import type { EntryType } from "@/features/reflect/session/types";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useAppStore } from "@/store/store";
 
 const TURN_RELEVANT_STATES = new Set([
@@ -27,9 +28,10 @@ export function useSession() {
 	);
 	const sessionId = localSessionId ?? activeSession?._id ?? null;
 
+	const now = useQueryNow(HOUR_MS);
 	const session = useQuery(
 		api.sessions.getById,
-		sessionId ? { sessionId } : "skip"
+		sessionId ? { now, sessionId } : "skip"
 	);
 
 	const shouldQueryTurns =

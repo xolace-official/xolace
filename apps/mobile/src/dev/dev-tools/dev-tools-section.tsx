@@ -12,6 +12,7 @@ const I = {
 	deferred: { android: "quiz", ios: "questionmark.bubble" },
 	followUp: { android: "notifications_active", ios: "bell.badge" },
 	intake: { android: "restart_alt", ios: "figure.walk.arrival" },
+	memory: { android: "psychology", ios: "brain" },
 	plus: { android: "workspace_premium", ios: "sparkles" },
 	reset: { android: "restart_alt", ios: "arrow.counterclockwise" },
 	sentry: { android: "bug_report", ios: "ant.circle" },
@@ -57,8 +58,33 @@ export function DevToolsSection() {
 						key={tier}
 						label={`Seed follow-up · ${tier}`}
 						onPress={() => dev.seedFollowUp(tier)}
+						testID={`dev-seed-follow-up-${tier}`}
 					/>
 				))}
+				<TileRow
+					icon={I.followUp}
+					label="Seed follow-up · about a tool"
+					onPress={dev.seedToolCheckIn}
+					testID="dev-seed-follow-up-tool"
+				/>
+				<TileRow
+					icon={I.followUp}
+					label="Seed follow-up · about a passed event"
+					onPress={dev.seedEventCheckIn}
+					testID="dev-seed-follow-up-event"
+				/>
+				<TileRow
+					icon={I.followUp}
+					label="Open a check-in answered on Telegram"
+					onPress={dev.seedAnsweredCheckIn}
+					testID="dev-seed-follow-up-answered"
+				/>
+				<TileRow
+					icon={I.memory}
+					label="Seed memory items"
+					onPress={dev.seedMemory}
+					testID="dev-seed-memory"
+				/>
 				<TileRow
 					icon={I.intake}
 					label="Replay intake"

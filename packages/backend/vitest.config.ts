@@ -46,5 +46,8 @@ export default defineConfig({
 		// Silences console so edge-runtime workers have no log RPC to race
 		// against teardown (TEST_LOGS=1 to see logs).
 		setupFiles: ["./vitest.setup.ts"],
+		// convex-test files take seconds each when several worktrees run suites at
+		// once; vitest's 5 s default turned that load into failures.
+		testTimeout: 30_000,
 	},
 });

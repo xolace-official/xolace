@@ -3,9 +3,11 @@
  * and the monthly ceiling in minutes. Each keeps its latest value and which
  * admin set it when; generate reads both on every tap (`pieces/pause.ts`).
  */
+
 import { ConvexError, v } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { PIECE_CEILING_MINUTES_MAX } from "../lib/shared";
 import {
 	CEILING_MINUTES_DEFAULT,
@@ -29,8 +31,12 @@ const audit = {
  * held) and why Make is paused, if it is.
  */
 export const get = adminQuery({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		// The admin client's clock, by the hour: the month's minutes turn over
+		// with the UTC month. An admin build from before it omits it.
+		now: queryNowArg,
+	},
+	handler: async (ctx, args) => {
 		const makeRow = await settingRow(ctx, "make");
 		const ceilingRow = await settingRow(ctx, "ceiling");
 		const ceiling =
@@ -49,7 +55,7 @@ export const get = adminQuery({
 						updatedBy: makeRow.updatedBy,
 					}
 				: { on: true };
-		const seconds = await monthSeconds(ctx, Date.now());
+		const seconds = await monthSeconds(ctx, clientNow(args.now));
 		return {
 			ceiling,
 			make,

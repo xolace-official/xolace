@@ -10,6 +10,7 @@ import {
 	type Outcomes,
 	type PromptState,
 	type Row,
+	withLiveAnchor,
 } from "./coming-back-model";
 import type { Answer, Away } from "./copy";
 
@@ -46,6 +47,14 @@ type Actions = {
 	landDeferred: () => void;
 	setLive: (live: State["live"]) => void;
 	markGreeted: (key: string) => void;
+	/**
+	 * It got moved (#1111): the card asks what the server returned from now
+	 * on, only while it is still the card the move was made on.
+	 */
+	moveCard: (
+		cardId: NonNullable<Items["card"]>["_id"],
+		anchor: NonNullable<Items["card"]>["anchor"]
+	) => void;
 };
 
 const TICK_AFTER = { ck: 440, pm: 320 } as const;
@@ -130,6 +139,12 @@ export const useEpisode = create<State & Actions>()(
 					later(TICK_AFTER.pm, () => tick("pm", how));
 				},
 				markGreeted: (key) => set({ greeted: key }),
+				moveCard: (cardId, anchor) =>
+					set((st) =>
+						st.items.card?._id === cardId
+							? { items: { ...st.items, card: { ...st.items.card, anchor } } }
+							: {}
+					),
 				openGreeting: (mode, snap) => {
 					clearTimers();
 					set({
@@ -145,7 +160,14 @@ export const useEpisode = create<State & Actions>()(
 					});
 				},
 				setCheckInOpen: (ciOpen) => set({ ciOpen }),
-				setLive: (live) => set({ live }),
+				// The card on screen takes its live anchor while it is the same card.
+				setLive: (live) =>
+					set((st) => {
+						const card = withLiveAnchor(st.items.card, live.items.card);
+						return card === st.items.card
+							? { live }
+							: { items: { ...st.items, card }, live };
+					}),
 				setPage: (page) => set({ page }),
 				writePrompt: () =>
 					set((st) => ({ outcomes: { ...st.outcomes, prompt: "written" } })),

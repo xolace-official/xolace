@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
-import { rag } from "../../rag";
+import { recall } from "../../memory/gate";
 import { REFLECTION_CONSOLIDATION_VERSION } from "../providers/anthropic";
 import { dispatchInsightTool } from "./insightTools";
 
@@ -64,7 +64,7 @@ export const REFLECTION_TOOLS: Anthropic.Tool[] = [
 	},
 	{
 		description:
-			"The current narrative profile you are refining, rendered whole, with its version number. Read this before writing so you build on it rather than discard it.",
+			"The current narrative profile you are refining, rendered whole, with its version number. Read this before writing so you build on it rather than discard it. `corrected` lists facts the person has since set right: where the profile says otherwise, write what is true now and drop the old claim.",
 		input_schema: { properties: {}, type: "object" },
 		name: "read_semantic_profile",
 	},
@@ -97,6 +97,22 @@ export const REFLECTION_TOOLS: Anthropic.Tool[] = [
 export const WRITE_TOOL = "update_profile_section";
 
 /**
+ * The read tools alone: a user with a memory profile gets no semantic profile
+ * version (#1086), so their pass is offered no write tool but the insights'.
+ */
+export const READ_TOOLS = REFLECTION_TOOLS.filter((t) => t.name !== WRITE_TOOL);
+
+/** The write tool's result in a pass that writes no profile version (#1086). */
+const PROFILE_WRITE_RETIRED =
+	"No profile version is written for this person; write insights and emotional signatures only.";
+
+/** The write tool's result when a new profile version landed. */
+export const PROFILE_WRITTEN = "New profile version written.";
+/** The write tool's result when the write was refused: retrying can't land it. */
+export const PROFILE_WRITE_SKIPPED =
+	"Write skipped (a data wipe is in progress, or personal memory was turned off or on during this pass).";
+
+/**
  * Execute one tool call and return the string that becomes the tool_result.
  * Read tools JSON-stringify their query output; the write tool commits a new
  * profile version through createVersion and returns a short confirmation.
@@ -106,14 +122,29 @@ export async function dispatchTool(
 	emotionalProfileId: Id<"emotional_profiles">,
 	name: string,
 	input: Record<string, unknown>,
-	{ runAt, insights }: { runAt: number; insights: boolean }
+	{
+		runAt,
+		insights,
+		memoryGeneration,
+		writesVersion = true,
+	}: {
+		runAt: number;
+		insights: boolean;
+		/** The memory generation the pass read under (memory/gate.ts). */
+		memoryGeneration?: number;
+		/**
+		 * Whether this pass may write a semantic profile version: not once they
+		 * have a memory profile (#1086), whatever the model asks for.
+		 */
+		writesVersion?: boolean;
+	}
 ): Promise<string> {
 	switch (name) {
 		case "get_emotion_timeline":
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.getEmotionTimeline,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 
@@ -121,7 +152,7 @@ export async function dispatchTool(
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.getRecentSessions,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 
@@ -145,7 +176,7 @@ export async function dispatchTool(
 			return JSON.stringify(
 				await ctx.runQuery(
 					internal.ai.reflectionAgent.toolQueries.readSemanticProfile,
-					{ emotionalProfileId }
+					{ emotionalProfileId, now: Date.now() }
 				)
 			);
 
@@ -154,25 +185,23 @@ export async function dispatchTool(
 			if (!query.trim()) {
 				return JSON.stringify({ matches: [] });
 			}
-			try {
-				const { entries } = await rag.search(ctx, {
-					limit: 5,
-					namespace: emotionalProfileId,
-					query,
-				});
-				return JSON.stringify({
-					matches: entries.map((e) => ({
-						sessionId: e.key ?? null,
-						text: e.text,
-					})),
-				});
-			} catch {
-				// No namespace yet or embedding outage — memory can never block.
-				return JSON.stringify({ matches: [] });
-			}
+			// Through the memory gate: replies in reach, never a crisis session.
+			// An outage finds nothing — memory can never block.
+			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+				now: Date.now(),
+				profileId: emotionalProfileId,
+				reader: "memoryProfileWriter",
+			});
+			const { matches } = await recall(ctx, access, { query });
+			return JSON.stringify({
+				matches: matches.map((m) => ({ sessionId: m.key, text: m.text })),
+			});
 		}
 
 		case WRITE_TOOL: {
+			if (!writesVersion) {
+				return PROFILE_WRITE_RETIRED;
+			}
 			const sections: {
 				recurringThemes?: string;
 				emotionalSignatures?: string;
@@ -201,12 +230,11 @@ export async function dispatchTool(
 				{
 					emotionalProfileId,
 					...sections,
+					memoryGeneration,
 					writerVersion: REFLECTION_CONSOLIDATION_VERSION,
 				}
 			);
-			return newId
-				? "New profile version written."
-				: "Write skipped (a data wipe is in progress).";
+			return newId ? PROFILE_WRITTEN : PROFILE_WRITE_SKIPPED;
 		}
 
 		default:
@@ -218,7 +246,8 @@ export async function dispatchTool(
 						emotionalProfileId,
 						name,
 						input,
-						runAt
+						runAt,
+						memoryGeneration
 					))) ||
 				`Unknown tool: ${name}`
 			);

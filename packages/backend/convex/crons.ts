@@ -113,6 +113,24 @@ crons.interval(
 	{}
 );
 
+// The memory cost ledger's request log keeps 90 days (#1076); the monthly
+// rollups stay.
+crons.interval(
+	"sweep memory cost request log",
+	isProd ? { hours: 24 } : { hours: 72 },
+	internal.memory.costLedger.sweepRequestLog,
+	{}
+);
+
+// Memory profiles waiting on changed memory items are built in batches
+// (#1083): changes close together make one build, off the critical path.
+crons.interval(
+	"build memory profiles",
+	isProd ? { minutes: 10 } : { hours: 1 },
+	internal.memory.profile.claimBuilds,
+	{}
+);
+
 // Check for gentle return notifications
 crons.interval(
 	"check gentle return notifications",
@@ -175,6 +193,15 @@ crons.interval(
 	"send daily quote pushes",
 	{ minutes: SWEEP_EVERY_MINUTES },
 	internal.dailyQuotes.push.sweep,
+	{}
+);
+
+// Event check-ins (#1084): candidates whose morning has come, handed to the
+// outreach router. Mostly an empty index read.
+crons.interval(
+	"send event check-ins",
+	isProd ? { minutes: 15 } : { hours: 1 },
+	internal.memory.checkIns.sweep,
 	{}
 );
 

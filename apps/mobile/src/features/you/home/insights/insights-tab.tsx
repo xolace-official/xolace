@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DaysCard } from "@/features/you/home/insights/days-card";
 import { Chips, Patterns } from "@/features/you/home/insights/patterns";
 import { PlusRow, RankCard } from "@/features/you/home/insights/rank-card";
+import { RememberRow } from "@/features/you/home/insights/remember-row";
 import { SteadinessCard } from "@/features/you/home/steadiness/steadiness-card";
 import { WeekCard } from "@/features/you/home/week/week-card";
 import { useYouHome } from "@/features/you/home/you-data";
@@ -70,6 +71,10 @@ export function InsightsTab({ minHeader }: { minHeader: number }) {
 					<WeekCard week={state.intensity} />
 				</View>
 			) : null}
+			<RememberRow
+				onPress={actions.openRemember}
+				waiting={state.guessesToCheck}
+			/>
 			{state.plusRow ? <PlusRow onPress={actions.openPlus} /> : null}
 		</Tabs.ScrollView>
 	);

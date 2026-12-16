@@ -7,6 +7,7 @@ import {
 	mutation,
 } from "../_generated/server";
 import { patternRisk, type TalkPeak } from "../ai/safeguard";
+import { checkInForTalk } from "../followUps/nextStep";
 import { requireAuth, requireSessionOwnership } from "../lib/auth";
 import { hasPremium } from "../lib/premium";
 import { rateLimiter, SESSION_INITIATE_LIMITS_PLUS } from "../lib/rateLimits";
@@ -19,6 +20,7 @@ import {
 	talkGreeting,
 	talkSetup,
 } from "./companion";
+import { renderCheckIn } from "./memory";
 import {
 	attachTo,
 	markEnded,
@@ -62,8 +64,14 @@ export const limitTalkStart = (
  * their check in `talkSetup`.
  */
 export const start = internalMutation({
-	args: { secret: v.string(), startedAt: v.number() },
-	handler: async (ctx, { startedAt, secret }) => {
+	args: {
+		// The check-in it was opened from (#1108): the talk starts knowing
+		// what it asked and what they answered.
+		checkIn: v.optional(v.id("follow_up_cards")),
+		secret: v.string(),
+		startedAt: v.number(),
+	},
+	handler: async (ctx, { checkIn, startedAt, secret }) => {
 		const { profile } = await requireAuth(ctx);
 		const plus = await hasPremium(ctx, profile);
 		await limitTalkStart(ctx, profile._id, plus);
@@ -83,13 +91,30 @@ export const start = internalMutation({
 			sessionId,
 			{ secret, startedAt }
 		);
-		const { talkMemory, recall } = await talkPreload(ctx, profile, now);
+		const { generation, talkMemory, recall } = await talkPreload(
+			ctx,
+			profile,
+			now
+		);
+		const fromCheckIn = checkIn
+			? await checkInForTalk(ctx, profile._id, checkIn, now)
+			: null;
+		// Kept with its card, so each turn can leave it out once it is no
+		// longer theirs to hear (`forTurn`).
+		const talkCheckIn =
+			checkIn && fromCheckIn
+				? { cardId: checkIn, text: renderCheckIn(fromCheckIn) }
+				: null;
 		const opening = await historyOpening(ctx, profile._id, now);
 		const setup = await talkSetup(ctx, profile._id, plus);
 		await ctx.db.patch("sessions", sessionId, {
 			talkKey,
 			...setup.session,
-			talkMemory,
+			talkMemory: talkCheckIn
+				? [talkMemory, talkCheckIn.text].join("\n\n")
+				: talkMemory,
+			...(talkCheckIn ? { talkCheckIn } : {}),
+			talkMemoryGeneration: generation,
 			...(recall ? { talkRecall: { lines: [], surfaced: [] } } : {}),
 			...(opening ? { talkSafety: opening } : {}),
 		});
@@ -272,7 +297,12 @@ export const markMirrorLater = mutation({
 });
 
 // The talk's copy of what it knew of the person ends with the talk.
-const FORGET = { talkMemory: undefined, talkRecall: undefined };
+const FORGET = {
+	talkCheckIn: undefined,
+	talkMemory: undefined,
+	talkMemoryGeneration: undefined,
+	talkRecall: undefined,
+};
 
 /**
  * The one way a talk closes, however it ended (#588). The person's lines go

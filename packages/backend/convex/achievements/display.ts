@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { BADGE_PIN_LIMIT } from "../lib/shared";
 import { FREEZE_CAP, FREEZE_SPARK_PRICE } from "../lib/streakFreezes";
 import { streakState } from "../streaks/state";
@@ -74,7 +75,11 @@ function catalogFor(category: AchievementCategory, bestStreak: number) {
 }
 
 /** Each counter read at most once per query, and only if a next rung needs it. */
-function counterReader(ctx: QueryCtx, profile: Doc<"emotional_profiles">) {
+function counterReader(
+	ctx: QueryCtx,
+	profile: Doc<"emotional_profiles">,
+	now: number
+) {
 	const read: Record<GoalCounter, () => Promise<number>> = {
 		areas_unlocked: async () => profile.unlockedDomains?.length ?? 0,
 		days_showed_up: async () => profile.daysShowedUp ?? 0,
@@ -89,7 +94,7 @@ function counterReader(ctx: QueryCtx, profile: Doc<"emotional_profiles">) {
 					.take(PIECES_READ_CAP)
 			).length,
 		sessions: async () => profile.sessionCount,
-		streak: async () => (await streakState(ctx, profile)).streak,
+		streak: async () => (await streakState(ctx, profile, now)).streak,
 	};
 	const cache = new Map<GoalCounter, Promise<number>>();
 	return (counter: GoalCounter) => {
@@ -117,7 +122,11 @@ export function earnedRows(
 }
 
 /** The whole shelf: categories in screen order, each earned → next rungs → locked. */
-async function buildShelf(ctx: QueryCtx, profile: Doc<"emotional_profiles">) {
+async function buildShelf(
+	ctx: QueryCtx,
+	profile: Doc<"emotional_profiles">,
+	now: number
+) {
 	const rows = await earnedRows(ctx, profile._id);
 	const earned: Earned = new Map(rows.map((r) => [r.achievementId, r]));
 	// The best streak the rows or the profile record, whichever is further.
@@ -128,7 +137,7 @@ async function buildShelf(ctx: QueryCtx, profile: Doc<"emotional_profiles">) {
 			return goal?.counter === "streak" ? goal.target : 0;
 		})
 	);
-	const count = counterReader(ctx, profile);
+	const count = counterReader(ctx, profile, now);
 	const arts = new Map<string, Promise<BadgeArt>>();
 	const view = async (
 		a: Achievement,
@@ -202,10 +211,15 @@ const categoryValidator = v.union(
 );
 
 export const overview = query({
-	args: {},
-	handler: async (ctx) => {
+	// When the streak is read: it lapses at their midnight.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		const { categories, rows } = await buildShelf(ctx, profile);
+		const { categories, rows } = await buildShelf(
+			ctx,
+			profile,
+			clientNow(args.now)
+		);
 		const all = categories.flatMap((c) => c.achievements);
 		const latestId = rows.find((r) =>
 			findAchievement(r.achievementId)
@@ -261,8 +275,9 @@ function shelfOrder<T extends { row: Doc<"user_achievements"> }>(
  * so the fill can change without an app release.
  */
 export const shelf = query({
-	args: {},
-	handler: async (ctx) => {
+	// When the streak's stock is read: a missed day shows at their midnight.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const rows = await earnedRows(ctx, profile._id);
 		const earned = rows.flatMap((row) => {
@@ -283,7 +298,7 @@ export const shelf = query({
 			)
 		);
 		// The stock as the profile and buyFreeze see it, after any missed day.
-		const state = await streakState(ctx, profile);
+		const state = await streakState(ctx, profile, clientNow(args.now));
 		return {
 			badgeCount: earned.length,
 			badges,
@@ -310,10 +325,10 @@ export const shelf = query({
 
 /** One badge for the detail page; null for an id the catalog doesn't know. */
 export const get = query({
-	args: { achievementId: v.string() },
-	handler: async (ctx, { achievementId }) => {
+	args: { achievementId: v.string(), now: queryNowArg },
+	handler: async (ctx, { achievementId, now }) => {
 		const { profile } = await requireAuth(ctx);
-		const { categories, view } = await buildShelf(ctx, profile);
+		const { categories, view } = await buildShelf(ctx, profile, clientNow(now));
 		const shown = categories
 			.flatMap((c) => c.achievements)
 			.find((a) => a.achievementId === achievementId);

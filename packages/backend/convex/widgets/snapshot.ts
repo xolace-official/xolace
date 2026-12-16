@@ -5,6 +5,7 @@ import { badgeArt, badgeArtValidator } from "../achievements/art";
 import { findAchievement } from "../achievements/catalog";
 import { quoteDay } from "../dailyQuotes/day";
 import { cardTextIsPublic } from "../followUps/publicSurface";
+import { heldCardText } from "../followUps/rewrite";
 import { findWaitingCard } from "../followUps/waiting";
 import { letterProfileOf } from "../letters/profiles";
 import { requireAuth } from "../lib/auth";
@@ -15,6 +16,7 @@ import {
 	waitingSince,
 } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { localDayKey, showedUpWeek } from "../streaks/activityLog";
 import { streakState } from "../streaks/state";
 
@@ -37,10 +39,15 @@ const quoteTextValidator = v.object({ text: v.string() });
  * doesn't reuse `profile.getSummary`, which also returns the user's words.
  */
 export const get = query({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		// The client's clock, rounded to the hour and to its local midnight:
+		// today's streak and week turn over at their midnight, the quote's day
+		// at UTC midnight. Builds before it omit it.
+		now: queryNowArg,
+	},
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		const now = Date.now();
+		const now = clientNow(args.now);
 		const plus = await hasPremium(ctx, profile);
 		const { streak, week } = await showingUpSnapshot(ctx, profile, now);
 		return {
@@ -199,9 +206,15 @@ async function followUpSnapshot(
 	const waitingUntil = stillPending
 		? card.createdAt + followUpLifetimeMs(card.tier)
 		: waitingSince(card) + WAITING_CARD_LIFETIME_MS;
-	// Two literals, not a spread, so the type reads `cardText?: string`.
+	// Two literals, not a spread, so the type reads `cardText?: string`. An
+	// anchored event's after version once its day is over (#1107).
 	return cardTextIsPublic(card)
-		? { cardId: card._id, cardText: card.cardText, waitingFrom, waitingUntil }
+		? {
+				cardId: card._id,
+				cardText: await heldCardText(ctx, card, now),
+				waitingFrom,
+				waitingUntil,
+			}
 		: { cardId: card._id, waitingFrom, waitingUntil };
 }
 

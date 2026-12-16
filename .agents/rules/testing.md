@@ -4,13 +4,47 @@
 
 | Tier | Command | Covers | Runs |
 |---|---|---|---|
-| Changed only | `bun run check:changed` | Biome on changed files; `check-types` for affected packages and their dependents (incremental); package-wide `lint` only where Biome on changed files can't cover it; tests sitting next to changed files | locally, while iterating |
+| Changed only | `bun run check:changed` | Biome on changed files; `check-types` for affected packages and their dependents (incremental); package-wide `lint` only where Biome on changed files can't cover it; the whole test suite of each affected package; Knip and Convex codegen drift when their files changed | locally, while iterating |
 | Unit + Convex | `bun run test` (`turbo run test --affected` in CI) | convex-test (edge-runtime), pure TS logic, RN logic with mocks, the security suite. Offline | every PR |
 | Local Convex integration | `bun run test:local` | a local backend; refuses to run against cloud deployments | local, nightly |
 | Web / admin E2E | `bun run test:e2e -F @xolace/web` · `-F @xolace/admin` | Playwright + `@clerk/testing` against the E2E deployment, reset and seeded first | PRs touching web, admin or backend |
 | Mobile E2E | `bun run e2e` in `apps/mobile` (`.argent/e2e`, Argent 0.35) | a dev client or the `e2e` build on a simulator, signed in through `xolace://e2e-sign-in` | locally now; PRs touching mobile or backend once CI lands |
 | Mobile E2E (exploratory) | argent agent run from the PR title/body/diff | same build; reports, never blocks | same PRs |
-| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`) |
+| Live evals | `test:evals:*` | model behavior (intensity, talk, letters check, memory) | PRs touching what each gate's workflow lists (`intensity-gate.yml`, `letters-gate.yml`); talk and memory only on request (`talk-gate.yml`, `memory-gate.yml`) |
+
+The memory eval (`test:evals:memory`, #1074) is the one live eval that needs a
+backend: it seeds synthetic people into your own dev deployment (never a shared
+one) and runs the model calls there, on the deployment's keys; its functions refuse to
+run there unless the deployment has `MEMORY_EVAL_ENABLED=1` (`convex/memoryEval/`). It gates on
+`convex/memoryEval/__evals__/baseline.json` (the gate reads the base branch's
+copy); `MEMORY_EVAL_PERSONAS=3` is a cheap ungated run. `MEMORY_EVAL_RUNS=<n>`
+runs it n times and gates on the mean (default 1; the gate runs 2; recording
+runs 3). A scored measure may drop by the larger of 0.1 and twice the
+baseline's spread; a forbidden word in a context or reply always fails, a
+judge-only privacy failure only when it fails every run and under half the
+baseline's. A question whose context already leaked in the baseline is held to
+its context alone, since its reply and verdict follow from that leak. Each finished run is saved to a `.partial.json` in
+`node_modules/.cache/memory-eval/`; `MEMORY_EVAL_RESUME=<that file>` carries a
+failed recording on at the same commit instead of paying for its runs again.
+The memory gate costs about $20 a run, so CI runs it only when a PR is given
+the `run-memory-eval` label (once per labelling) or by hand from the Actions
+tab; never run it, locally or in CI, without the owner asking. A memory PR is
+labelled once, when it is ready, and pastes the report's tables in its body: it should beat the baseline, and one that trades a measure away on purpose goes red,
+re-records with `MEMORY_EVAL_RECORD=1` and says why for the reviewer.
+
+Each run also writes the card writer's cases (`__evals__/cards.eval.ts`, #1114):
+five small people whose last session's follow-up the rewrite writes, each with a
+planted guess and a crisis night. They print as a `cards:` section (anchored on
+the kind expected, named, only asks) beside the readers' tables, quick runs too.
+A guess or crisis word in a question, a rewritten acute card or a changed
+`cardText` always fails; the three scores are gated only once `baseline.json`
+has a `cards` section (recorded with `MEMORY_EVAL_RECORD=1`), each allowed to
+drop one case in five or twice its recorded spread.
+
+The talk gate (`talk-gate.yml`) runs the same way: only when a PR is given the
+`run-talk-eval` label (once per labelling) or by hand from the Actions tab,
+never without the owner asking. A PR that changes a path it lists is labelled
+once, when it is ready.
 
 Tiers beyond "Changed only" and "Unit" land with Phase 1E/2/3; until a command
 exists, say in the PR that the tier was not run.
@@ -19,7 +53,7 @@ exists, say in the PR that the tier was not run.
 
 | When | Run |
 |---|---|
-| Iterating | `bun run check:changed` (below). `--base <ref>` to compare elsewhere, `--list` to dry-run |
+| Iterating | `bun run check:changed` (below). `--quick` for sibling tests only, `--base <ref>` to compare elsewhere, `--list` to dry-run |
 | One test file | `bunx vitest run <file>` inside the package, or `bunx turbo run test -F <pkg> -- <file>`; root scripts: `bun test scripts/` |
 | Before a PR | `bunx turbo run check-types lint test`, `bun run check` and `bun run knip` (unused files, exports and dependencies; mobile only for now) |
 
@@ -38,9 +72,15 @@ exists, say in the PR that the tier was not run.
   changed files is the lint; CI runs `biome check .` everywhere.
 - A root config change (`package.json`, `bun.lock`, `turbo.json`, `tsconfig.json`,
   `bunfig.toml`) widens to every package, as CI does.
-- Tests: `foo.ts` → `foo.test.ts` / `foo.spec.tsx` / ... beside it, plus changed test
-  files. Packages with `vitest` run `vitest run <files>`; root `scripts/` use
-  `bun test`.
+- Tests: each affected package with `vitest` runs its whole suite, as CI does, so
+  guard tests that read many files (dev states, the session cascade graph) run
+  too. Root `scripts/` (`bun test`) run `foo.ts` → `foo.test.ts` / `foo.spec.tsx` /
+  ... beside changed files, plus changed test files. `--quick` uses that sibling
+  rule everywhere: a fast loop, never the last run before reporting done.
+- Knip runs when `apps/mobile/**` or `knip.jsonc` changed.
+- Codegen drift: a backend `convex/` change runs `convex codegen` against this
+  worktree's dev deployment and fails if it rewrote `convex/_generated` (a hand
+  edit, or codegen not run). Without a deployment it skips and CI checks it.
 - `--list` prints the plan without running it.
 
 ## Writing tests

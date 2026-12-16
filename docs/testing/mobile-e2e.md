@@ -39,7 +39,12 @@ Each run needs:
    provider answers in seconds and costs nothing. Without it, Make calls ElevenLabs and
    spends real money. The words check before it still calls the AI provider, so the
    deployment needs `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` too (a person sets them).
-4. **Your functions on that deployment**: `bun run dev:server`, or
+4. **`DEV_TOOLS_ENABLED=true` on that deployment**, for `remember-check-forget`,
+   `remember-forget-topic` and the `follow-up-*` tests: they seed their memory items or
+   follow-up cards from Account's Dev tools, with no model or embedding call. Dev tools
+   render only under `__DEV__`, so these tests need your dev client, not the `e2e`
+   build. `follow-up-save-failure` also needs its Metro (see "Scripts" below).
+5. **Your functions on that deployment**: `bun run dev:server`, or
    `bunx convex dev --once` in `packages/backend`.
 
 Then, from `apps/mobile`:
@@ -101,9 +106,10 @@ run.
 ## Write a test
 
 Start from `sign-in.yaml` (fresh user on intake) or `sign-in-onboarded.yaml` (fresh user
-on Today, the "Joined Xolace" badge closed): copy its steps, then add yours. A test that
-starts with `launch:` is **standalone** and runs anywhere. Add it to
-`suite.config.yaml`.
+on Today, the "Joined Xolace" badge closed): copy its steps, or begin with
+`run: sign-in-onboarded` as the `follow-up-*` tests do, then add yours. A test that
+starts with `launch:`, or with a `run:` of one that does, is **standalone** and runs
+anywhere. Add it to `suite.config.yaml`.
 
 Record instead of typing: the `argent-create-e2e` skill (Argent MCP:
 `e2e-start-recording`, `e2e-add-step`, `e2e-finish-recording`) runs each step live and
@@ -120,7 +126,42 @@ Rules that keep tests honest:
   (`tab-<name>`, e.g. `tab-make`), `make-pill`, `piece-description`, `make-it`, a
   piece's card (`piece-<state>`), its title (`piece-title`), its status line
   (`piece-status-wait` until it's ready, then `piece-status-ready`) and its button
-  (`piece-play` / `piece-pause`).
+  (`piece-play` / `piece-pause`). What Xolace remembers: its entries
+  (`privacy-remember-row`, `you-remember-row`), the screen (`remember-screen`,
+  `remember-loading`), each item (`remember-item-<group>-<n>`, e.g. `remember-item-people-0`; `remember-waiting-dot` on a guess),
+  its actions (`remember-confirm`, `remember-decline`, `remember-correct`,
+  `remember-forget`), the correction (`remember-correct-field`, `remember-correct-save`,
+  `remember-correct-cancel`), Forgotten (`remember-forgotten`, `remember-undo`), the
+  dev seed (`dev-seed-memory`), the do-not-record list (`remember-do-not-record`,
+  `remember-do-not-record-<n>`, `remember-do-not-record-clear-<n>`) and Forget a topic (its entry
+  `remember-forget-topic`, the screen `topic-screen`, `topic-field`, `topic-preview`,
+  `topic-loading`, `topic-preview-list`, each item `topic-item-<n>`, `topic-confirm`).
+  The app's root view (`app-root`). Follow-ups: the dev seed
+  (`dev-seed-follow-up-<tier>`, e.g. `dev-seed-follow-up-standard`), Today's greeting
+  sheet (`welcome-back`, its check-in row `welcome-back-check-in`, its other prompt row
+  `welcome-back-prompt`, its Later/Done button `welcome-back-close`) and the check-in
+  (`check-in-close`; each answer `check-in-answer-<answer>`, the key the server sends,
+  e.g. `check-in-answer-lighter`; Let it out `check-in-vent`; the careful link
+  `check-in-resources`; the reflective step's `check-in-note`, `check-in-share`,
+  `check-in-skip`, `check-in-done`; the places step's `check-in-place-<place>`, e.g.
+  `check-in-place-music`, and `check-in-not-now`). A not-good answer's step built from
+  their own tools (#1108) adds `check-in-tool`, `check-in-talk` and `check-in-step-vent`;
+  the tool's sheet is `check-in-tool-sheet`, with `check-in-tool-start` (I'll do it) and
+  `check-in-tool-not-now`. Its dev seed is `dev-seed-follow-up-tool` (`follow-up-tool`).
+  What helped? from their own tools (#1109) adds each tool `check-in-helped-tool-<i>`,
+  Something else… `check-in-helped-else`, the pick's line `check-in-helped-line` with
+  `check-in-helped-undo`, the primary button `check-in-helped-submit` while their words
+  are unsent, and the kept line `check-in-helped-kept` with `check-in-helped-kept-undo`.
+  Its dev seed, a passed event's check-in, is `dev-seed-follow-up-event`
+  (`follow-up-what-helped`).
+  A check-in answered on Telegram (#1112) opens on its next step from
+  `xolace://check-in?cardId=…&answered=1&from=telegram`; its dev tile,
+  `dev-seed-follow-up-answered`, seeds the tool check-in answered Not this time and
+  opens that link (`follow-up-answered-elsewhere`).
+  The saved follow-up flows still tap the answers by their label ("Feeling lighter").
+- **Read a field or switch whole.** The runner reads a text field as its label then its
+  text ("What helped? Optional Music on the way home"), and a switch as its label then
+  `0` or `1`: check a field with `contains`, a switch's state with the whole string.
 - **The runner sees more than the recorder.** The recorder reads the accessibility
   tree, where a plain `View` or `Text` testID (`today-screen`, `piece-status-*`) can be
   missing; the replay reads the native view tree, where it's there. Write those checks
@@ -131,15 +172,37 @@ Rules that keep tests honest:
   recording of `sign-in` passed on the intake screen that was already there.
 - **Own your data.** Start with `reset=1`. Don't rely on what an earlier test left unless
   it's a suite with an order.
-- `await: { idle: true }` after `launch:` before opening a link: the root guard has to
-  mount the router first.
+- After `launch:`, wait for `app-root` (`await: { exists: { id: app-root }, timeout: 60000 }`),
+  then `await: { idle: true }`, before opening a link. A dev client shows its launcher
+  while it loads the bundle from Metro (15 s or more), and a link sent before the JS is
+  up is lost; idle alone can settle on the launcher. The root guard then has to mount
+  the router.
 
-**Fragments** (the `follow-up*` and `lantern-sources*` files) have no `launch:`, and their
-`executionPrerequisite` says the state they assume, such as dev tools on or the library
-ingested. They run on an agent's request (`e2e-execute` with
-`prerequisiteAcknowledged`), not in `bun run e2e`. "Signed in and onboarded" is now
-`xolace://e2e-sign-in?onboarded=1`, so turning one into a standalone test is mostly a
-matter of putting the sign-in steps in front and seeding what it needs.
+**Fragments** (`follow-up-open`, `follow-up-back-on-today`, the `lantern-sources*` files
+and `remember-correct`) have no `launch:`, and their `executionPrerequisite` says the
+state they assume, such as dev tools on or the library ingested. Standalone tests reuse
+them with `run:`; on their own they run on an agent's request (`e2e-execute` with
+`prerequisiteAcknowledged`), not in `bun run e2e`. "Signed in and onboarded" is
+`run: sign-in-onboarded`, so turning one into a standalone test is mostly a matter of
+putting that in front and seeding what it needs, as the `follow-up-*` tests do:
+
+- `follow-up-open` seeds a ready standard card from Dev tools (a fresh user gets a
+  completed session two days old to attach it to) and opens its check-in from Today's
+  greeting. Answering resolves the card, so a test seeds one per answer it tries.
+- `follow-up-back-on-today` follows a closed check-in: the greeting is back, and its
+  button leaves it for Today.
+- `follow-up` runs the five tests in a row (about 6 minutes).
+- A simulator with a Xolace widget placed awards "Within reach" to every new account a
+  few seconds after sign-in, and its moment covers whatever screen is up.
+  `follow-up-tool` closes it with a `when: { visible: { id: arrival-close } }` guard;
+  a new test that stays on screens past the first seconds needs the same.
+
+**Scripts.** A `script:` step runs a Node file on the machine running Argent, with
+`apps/mobile` as its working directory; keep them in `apps/mobile/.argent/e2e/scripts/` (the rest of `.argent/` is gitignored).
+`fail-next-follow-up-save.mjs` makes the app's next `followUpResponses:record` reject
+once, through Metro's inspector: it reads Metro's port from the worktree's
+`.xolace/ports.json` (else `RCT_METRO_PORT`, else 8081), which a `tool: debugger-connect`
+step can't (it assumes 8081). A test with a script step can't run over `argent link`.
 
 ## The `e2e` build
 

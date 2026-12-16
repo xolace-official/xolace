@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
 import { platformValidator } from "../lib/validators";
 import { posthog } from "../posthog";
 import { ageStatusOn, ageStatusValidator, isDateOfBirth } from "./ageStatus";
@@ -27,7 +28,8 @@ export const declare = mutation({
 	handler: async (ctx, args) => {
 		const { profile, user } = await requireAuth(ctx);
 
-		const localDay = await userLocalDay(ctx, { profile, user });
+		const now = Date.now();
+		const localDay = await userLocalDay(ctx, { profile, user }, now);
 		if (!isDateOfBirth(args.dateOfBirth, localDay)) {
 			throw new ConvexError({
 				code: "invalid_date_of_birth",
@@ -49,7 +51,7 @@ export const declare = mutation({
 
 		await ctx.db.insert("age_declarations", {
 			...args,
-			declaredAt: Date.now(),
+			declaredAt: now,
 			source: "self",
 			userId: user._id,
 		});
@@ -71,10 +73,17 @@ export const declare = mutation({
 
 /** The caller's effective age status, so a client knows which screen a gate needs. */
 export const status = query({
-	args: {},
-	handler: async (ctx) => {
+	// When their age is read: a birthday turns over at their midnight.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile, user } = await requireAuth(ctx);
-		return { status: await effectiveAgeStatus(ctx, { profile, user }) };
+		return {
+			status: await effectiveAgeStatus(
+				ctx,
+				{ profile, user },
+				clientNow(args.now)
+			),
+		};
 	},
 	returns: v.object({ status: ageStatusValidator }),
 });

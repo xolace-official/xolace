@@ -6,6 +6,8 @@
 // unit-testable; the action/orchestration side lives in quotesDistiller.ts.
 // =============================================================
 
+import type { DayShape } from "../memory/gate";
+
 export type QuoteSession = {
 	sessionId: string;
 	sessionCreatedAt: number;
@@ -62,6 +64,39 @@ export function selectReplyContext(
 		});
 }
 
+/**
+ * What each day-shape says to the writer (#1105): fixed words that name
+ * nothing, with the register it leans toward. The only way a day-shape reaches
+ * the prompt, so no item's words can.
+ */
+const DAY_SHAPE_WORDS: Record<DayShape, string> = {
+	after_big: "the day after something big (lean toward rest and steadiness)",
+	after_good:
+		"the day after something went well (lean toward quiet gladness, never triumph)",
+	after_hard:
+		"the day after something was hard (lean toward rest and kindness, never fixing)",
+	after_lighter:
+		"the day after something felt lighter (lean toward ease, never a lesson)",
+	after_tender:
+		"the day after a tender day (lean toward gentleness and company)",
+	building_today:
+		"a day they've been building up to (lean toward steadiness and courage)",
+	building_tomorrow:
+		"the day before one they've been building up to (lean toward steadiness, not dread)",
+	heavy_time:
+		"a time that tends to sit heavy (lean toward gentleness and company)",
+	tender_today:
+		"a day that may sit tender (lean toward gentleness and company)",
+	tender_tomorrow:
+		"the day before one that may sit tender (lean toward gentleness and company)",
+};
+
+/** The quote's entry point: where their day is when it has a shape, else the day's lens. */
+const entryLine = (angleSeed: string, dayShape: DayShape | undefined) =>
+	dayShape
+		? `Enter through where the reader's day is: ${DAY_SHAPE_WORDS[dayShape]}. Let it set the register only; never name, hint at, or guess what the day holds`
+		: `Enter through the lens of: ${angleSeed}, use this as a poetic entry point, not a literal theme`;
+
 function recencyLabel(now: number, at: number): string {
 	const daysAgo = Math.max(1, Math.round((now - at) / (1000 * 60 * 60 * 24)));
 	return daysAgo === 1 ? "1 day ago" : `${daysAgo} days ago`;
@@ -76,6 +111,8 @@ function recencyLabel(now: number, at: number): string {
  */
 export function buildQuotePrompt(params: {
 	angleSeed: string;
+	/** Where their day is (#1105): replaces `angleSeed` when set. */
+	dayShape?: DayShape;
 	now: number;
 	sessions: QuoteSession[];
 	renderedProfile: string | null;
@@ -86,6 +123,7 @@ export function buildQuotePrompt(params: {
 }): { systemPrompt: string; userPrompt: string } {
 	const {
 		angleSeed,
+		dayShape,
 		now,
 		sessions,
 		renderedProfile,
@@ -127,7 +165,7 @@ The quote:
 - No medical or clinical terminology
 - Must be able to stand alone without any context
 - Pass the "would someone screenshot this?" test
-- Enter through the lens of: ${angleSeed}, use this as a poetic entry point, not a literal theme
+- ${entryLine(angleSeed, dayShape)}
 
 NEVER (these produce a reflection of the reader, not a quote):
 - NEVER narrate the reader's progress or inner process — no "You're beginning to...", "You're learning that...", "Part of you knows..."

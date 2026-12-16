@@ -1,6 +1,7 @@
 steps:
-  - echo: 'Follow-up check-in (#498) end to end. Each case is its own e2e flow and seeds its own card.'
+  - echo: 'Follow-up check-in (#498) end to end. Each test signs in its own fresh account and seeds its own cards.'
   - run: follow-up-chips
   - run: follow-up-saved
   - run: follow-up-quiet-exits
   - run: follow-up-save-failure
+  - run: follow-up-tool

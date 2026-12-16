@@ -8,6 +8,14 @@ import {
 } from "./widget-headline";
 import { weekAfterMidnight } from "./widget-week";
 
+/**
+ * The widget's dated entries: `use-widget-sync.ts` turns
+ * `api.widgets.snapshot.get` into this timeline and hands it to
+ * `src/lib/widgets/widget-store.ts`. Wall-clock math is in `widget-clock.ts`;
+ * the moments the timeline marks, and why it runs to the second (with Plus,
+ * the eighth) midnight, are on `widgetTimeline`.
+ */
+
 /** From this local hour a streak today hasn't kept yet speaks up (#950). */
 const EVENING_HOUR = 18;
 

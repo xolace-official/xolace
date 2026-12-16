@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useReach } from "@/lib/connection/use-connection";
+import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playSoftPress } from "@/lib/haptics";
@@ -352,7 +353,10 @@ export function usePieces({
 				markPlayed({ pieceId }).catch((e: unknown) => {
 					console.error("[pieces] markPlayed failed:", e);
 				});
-				return convex.query(api.pieces.pieces.playable, { pieceId });
+				return convex.query(api.pieces.pieces.playable, {
+					now: queryNow(MINUTE_MS),
+					pieceId,
+				});
 			},
 			remove: menu.remove,
 			rename: menu.rename,

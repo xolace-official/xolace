@@ -11,6 +11,7 @@ export const PRIVACY_ACTIONS: Privacy["actions"] = {
 	openCopy: ignore,
 	openDelete: ignore,
 	openPolicy: ignore,
+	openRemember: ignore,
 	pickRetention: ignore,
 	setMemory: ignore,
 	setReceiveLetters: ignore,
@@ -25,6 +26,7 @@ export const PAST_CAPPED: PastRetention = { capped: true, count: 100 };
 
 export const PRIVACY_TOP: State = {
 	applying: false,
+	guessesToCheck: 2,
 	loading: false,
 	memory: true,
 	past: null,

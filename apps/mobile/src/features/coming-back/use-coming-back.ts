@@ -9,6 +9,8 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useAppStore } from "@/store/store";
 import {
@@ -103,9 +105,12 @@ export function useComingBackHost(): {
 	}, [active, pending, markReturn]);
 
 	const frozen = useFrozenDays(active);
-	const card = useQuery(
+	// A query can't read the clock: the card's wait moves by the hour, and an
+	// event's version turns over at their midnight (useQueryNow does both).
+	const queryNow = useQueryNow(HOUR_MS);
+	const card = useStableQuery(
 		api.followUps.waiting.getWaitingCard,
-		profile ? {} : "skip"
+		profile ? { now: queryNow } : "skip"
 	);
 	const event = useMonthEvent(!!profile);
 

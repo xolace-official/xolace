@@ -18,5 +18,13 @@ workflow's header comment says what it does; one-time setup is in
   already in users' hands still call the old API: the store-gap rule
   (`packages/backend/AGENTS.md`). Topology and keys: `packages/backend/AGENTS.md`,
   "Deploy topology".
+- **Minimum supported version.** Staff raise it per store in admin (`/app-version`),
+  usually every fifth minor (1.20, 1.25…) and only once that release is live in that
+  store; apps below it show "Update to continue" (`convex/appVersion/minimum.ts`).
+  It reaches only apps that carry the check (1.18.0 on, by OTA), and it lets an app in
+  while it can't read the minimum, so raising it alone never proves old callers are
+  gone: retire a `packages/backend/DEPRECATIONS.md` entry only on that entry's own
+  condition.
 - **Evals:** changes under `convex/ai/**` and the paths each gate lists run the live
-  eval gates (`intensity-gate.yml`, `talk-gate.yml`, `letters-gate.yml`).
+  eval gates (`intensity-gate.yml`, `letters-gate.yml`); the talk and memory gates
+  (`talk-gate.yml`, `memory-gate.yml`) run only on their PR label or by hand.

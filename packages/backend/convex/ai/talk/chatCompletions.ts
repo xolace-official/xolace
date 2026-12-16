@@ -128,6 +128,7 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 	// fixed at talk start, the recall and the safety peak land between turns.
 	const memory = await ctx
 		.runQuery(internal.talk.remember.forTurn, {
+			now: Date.now(),
 			sessionId: talk.sessionId,
 			talkKey: talk.talkKey,
 		})
@@ -295,23 +296,23 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 						finish = "stop";
 						// The follow-up already speaks as the new name, or to the person by theirs.
 						// The follow-up to a slow-down is already slowed.
-						const as =
-							tool === SLOW_TOOL
-								? systemAs(
-										name,
-										memory?.person,
-										result.ok
-											? { ...memory?.style, slowed: true }
-											: memory?.style
-									)
-								: tool === PERSON_NAME_TOOL
-									? systemAs(
-											name,
-											result.ok && result.name
-												? { ask: false, name: result.name }
-												: memory?.person
-										)
-									: systemAs(result.ok && result.name ? result.name : name);
+						let as: ReturnType<typeof systemAs>;
+						if (tool === SLOW_TOOL) {
+							as = systemAs(
+								name,
+								memory?.person,
+								result.ok ? { ...memory?.style, slowed: true } : memory?.style
+							);
+						} else if (tool === PERSON_NAME_TOOL) {
+							as = systemAs(
+								name,
+								result.ok && result.name
+									? { ask: false, name: result.name }
+									: memory?.person
+							);
+						} else {
+							as = systemAs(result.ok && result.name ? result.name : name);
+						}
 						const answer = ownToolAnswer(tool, result, name);
 						await relay(
 							call(

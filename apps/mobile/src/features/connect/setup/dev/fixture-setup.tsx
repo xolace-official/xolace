@@ -1,4 +1,5 @@
 import { useState } from "react";
+// biome-ignore lint/style/noRestrictedImports: only for Image.resolveAssetSource, to give the fixture a photo URI; nothing renders this Image.
 import { Image } from "react-native";
 import { EditScreen } from "../edit-screen";
 import { SetupProvider, type SetupScreenData } from "../setup-data";

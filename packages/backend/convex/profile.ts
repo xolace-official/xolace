@@ -4,6 +4,7 @@ import { reflectionRank } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
 import { seededDisplayName, validateDisplayName } from "./lib/displayName";
 import { hasPremium } from "./lib/premium";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { WEEKS_BACK_MAX } from "./lib/shared";
 import { insightFeatureValidator } from "./lib/validators";
 import {
@@ -19,8 +20,9 @@ import { streakState } from "./streaks/state";
  * Reads denormalized profile fields + preferences in two bounded point reads.
  */
 export const getSummary = query({
-	args: {},
-	handler: async (ctx) => {
+	// When the streak is read: it lapses at their midnight.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 
 		const prefs = await ctx.db
@@ -39,7 +41,7 @@ export const getSummary = query({
 
 		// Derive live: the stored streak and freezes go stale once a gap opens
 		// (they're only rewritten on a qualifying action).
-		const streak = await streakState(ctx, profile);
+		const streak = await streakState(ctx, profile, clientNow(args.now));
 
 		return {
 			avatarId: prefs?.avatarId ?? "default",
@@ -274,6 +276,9 @@ function formatWeekLabel(weekStart: Date, weekEnd: Date): string {
  */
 export const getWeekIntensity = query({
 	args: {
+		// The client's clock, moved at least at (UTC) midnight, when the week's
+		// days turn over. Builds before it omit it.
+		now: queryNowArg,
 		weekOffset: v.optional(v.number()),
 		withDetail: v.optional(v.boolean()),
 	},
@@ -291,7 +296,7 @@ export const getWeekIntensity = query({
 			? Math.max(-MAX_WEEKS_BACK, Math.min(0, requestedOffset))
 			: 0;
 
-		const now = Date.now();
+		const now = clientNow(args.now);
 		// Shift so Mon=0, Sun=6
 		const dayOfWeek = (new Date(now).getDay() + 6) % 7;
 		const currentWeekStart = new Date(now - dayOfWeek * 86_400_000);

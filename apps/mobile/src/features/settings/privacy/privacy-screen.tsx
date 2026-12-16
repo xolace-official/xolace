@@ -2,6 +2,7 @@ import { type ReactNode, useRef } from "react";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import {
 	Footnote,
+	Rows,
 	SectionTitle,
 	SettingsCard,
 } from "@/components/settings-kit/parts";
@@ -67,11 +68,24 @@ export function PrivacyScreen({
 				<KeepCard card={card} />
 				<Section note={C.memoryNote} title={C.memory}>
 					<SettingsCard>
-						<SettingsSwitchRow
-							label={C.memoryRow}
-							onChange={actions.setMemory}
-							value={state.memory}
-						/>
+						<Rows>
+							<SettingsSwitchRow
+								label={C.memoryRow}
+								onChange={actions.setMemory}
+								value={state.memory}
+							/>
+							<TileRow
+								label={C.remember}
+								last
+								onPress={actions.openRemember}
+								testID="privacy-remember-row"
+								value={
+									state.guessesToCheck
+										? C.rememberWaiting(state.guessesToCheck)
+										: undefined
+								}
+							/>
+						</Rows>
 					</SettingsCard>
 				</Section>
 				<Section note={C.shareNote} title={C.sharing}>

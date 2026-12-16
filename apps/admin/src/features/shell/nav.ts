@@ -2,12 +2,15 @@ import {
 	AudioLinesIcon,
 	AudioWaveformIcon,
 	BookOpenTextIcon,
+	BrainCircuitIcon,
+	BrainIcon,
 	CalendarHeartIcon,
 	ChartColumnIcon,
 	CoinsIcon,
 	FileUpIcon,
 	FlagIcon,
 	GiftIcon,
+	HistoryIcon,
 	LandmarkIcon,
 	LayoutDashboardIcon,
 	LibraryBigIcon,
@@ -18,6 +21,7 @@ import {
 	RadioTowerIcon,
 	ScanSearchIcon,
 	ShapesIcon,
+	SmartphoneIcon,
 } from "lucide-react";
 import type { Route } from "next";
 
@@ -62,6 +66,7 @@ export const NAV: NavGroup[] = [
 				icon: MessageSquareWarningIcon,
 				label: "Feedback",
 			},
+			{ href: "/app-version", icon: SmartphoneIcon, label: "App version" },
 		],
 		title: "App",
 	},
@@ -71,10 +76,18 @@ export const NAV: NavGroup[] = [
 	},
 	{
 		items: [
+			{ href: "/memory", icon: BrainCircuitIcon, label: "User memory" },
+			{ href: "/memory/backfill", icon: HistoryIcon, label: "Memory backfill" },
+		],
+		title: "Memory",
+	},
+	{
+		items: [
 			{ href: "/credits", icon: CoinsIcon, label: "User credits" },
 			{ href: "/credits/flagged", icon: FlagIcon, label: "Flagged" },
 			{ href: "/gifts", icon: GiftIcon, label: "Gifts" },
 			{ href: "/credits/usage", icon: ChartColumnIcon, label: "Talk usage" },
+			{ href: "/credits/memory", icon: BrainIcon, label: "Memory cost" },
 			{
 				href: "/credits/pieces",
 				icon: AudioWaveformIcon,

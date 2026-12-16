@@ -14,6 +14,7 @@ in `.agents/skills/<name>/`, and Claude Code finds it through a symlink in
 | Skill | Source | Use when |
 |---|---|---|
 | `port-screen` | repo | porting a redesign screen (S1–S22) into `apps/mobile` |
+| `orchestrate-spec` | repo | typed by the owner: run a spec's tickets as worker sessions, one PR per batch; workers read its `worker.md` |
 | `animate-expo` | `emilkowalski/skills` | mobile motion, gestures and haptics |
 | `react-native-best-practices` | `callstackincubator/agent-skills` | mobile performance (FPS, TTI, bundle size, memory) |
 | `vercel-react-best-practices` | `vercel-labs/agent-skills` | React and Next.js performance; `CODING_STANDARDS.md` ("React") says which of its rules to skip |

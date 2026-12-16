@@ -11,7 +11,7 @@ import {
 	type InsightKind,
 } from "../../compounding/insightGate";
 import { DOMAINS } from "../../lib/understandingVocab";
-import { rag } from "../../rag";
+import { recall } from "../../memory/gate";
 
 // =============================================================
 // Reflection Agent — STEADINESS INSIGHT TOOLS (#525, #526, ADR 0019).
@@ -66,6 +66,28 @@ export const INSIGHT_TOOLS: Anthropic.Tool[] = [
 		},
 		name: "write_insight",
 	},
+	{
+		description:
+			"Save one emotional signature (#1083): how their feelings tend to move, seen across their sessions, shown to them with their memory. Checked by code; a rejection says why. At most 3 per run.",
+		input_schema: {
+			properties: {
+				citedSessionIds: {
+					description:
+						"Ids of the sessions it rests on, two or more, each one get_domain_steadiness gave you.",
+					items: { type: "string" },
+					type: "array",
+				},
+				text: {
+					description:
+						"About them, in the third person. One or two plain sentences, under 320 characters.",
+					type: "string",
+				},
+			},
+			required: ["text", "citedSessionIds"],
+			type: "object",
+		},
+		name: "write_signature",
+	},
 ];
 
 // Spelled out: FunctionReturnType of the query here makes `internal` circular.
@@ -98,7 +120,9 @@ export async function dispatchInsightTool(
 	emotionalProfileId: Id<"emotional_profiles">,
 	name: string,
 	input: Record<string, unknown>,
-	runAt: number
+	runAt: number,
+	/** The memory generation the run read under (memory/gate.ts). */
+	memoryGeneration?: number
 ): Promise<string | null> {
 	switch (name) {
 		case "get_domain_steadiness": {
@@ -106,17 +130,18 @@ export async function dispatchInsightTool(
 				internal.compounding.insightEvidence.domainSteadiness,
 				{
 					emotionalProfileId,
+					now: Date.now(),
 				}
 			);
-			// Neighbours in their own namespace only; a failed search just finds nothing.
-			const search = async (query: string) => {
-				const { entries } = await rag.search(ctx, {
-					limit: 8,
-					namespace: emotionalProfileId,
-					query,
-				});
-				return entries.flatMap((e) => (e.key ? [e.key] : []));
-			};
+			// Neighbours in their own namespace only, through the memory gate; a
+			// failed search just finds nothing.
+			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
+				now: Date.now(),
+				profileId: emotionalProfileId,
+				reader: "insights",
+			});
+			const search = async (query: string) =>
+				(await recall(ctx, access, { query })).matches.map((m) => m.key);
 			return JSON.stringify(
 				await steadinessView(evidence, { now: Date.now(), search })
 			);
@@ -142,8 +167,23 @@ export async function dispatchInsightTool(
 				domains: draft.domains,
 				emotionalProfileId,
 				kind: draft.kind as InsightKind,
+				memoryGeneration,
 				runAt,
 				text: draft.text,
+			});
+		}
+
+		case "write_signature": {
+			const { citedSessionIds, text } = input;
+			if (typeof text !== "string" || !Array.isArray(citedSessionIds)) {
+				return "Rejected, not saved: malformed input; follow the schema.";
+			}
+			return await ctx.runMutation(internal.memory.signatures.saveSignature, {
+				citedSessionIds: citedSessionIds.map(String),
+				emotionalProfileId,
+				memoryGeneration,
+				runAt,
+				text,
 			});
 		}
 

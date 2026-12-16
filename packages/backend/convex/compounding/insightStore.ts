@@ -13,6 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalMutation, type QueryCtx } from "../_generated/server";
 import type { Domain } from "../lib/understandingVocab";
 import { domainValidator } from "../lib/validators";
+import { memoryUnchanged, personalMemoryOn } from "../memory/gate";
 import { domainsOf } from "./insightEvidence";
 import {
 	type CitableSession,
@@ -44,11 +45,7 @@ const rowsOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 
 /** Insights are model memory: hidden and unwritable while personal memory is off, even mid-run. */
 async function memoryOff(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
-	const prefs = await ctx.db
-		.query("preferences")
-		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
-		.unique();
-	return prefs?.personalMemoryEnabled === false;
+	return !(await personalMemoryOn(ctx, profileId));
 }
 
 async function citable(
@@ -94,10 +91,15 @@ export const save = internalMutation({
 		domains: v.array(domainValidator),
 		emotionalProfileId: v.id("emotional_profiles"),
 		kind: kindValidator,
+		/** The memory generation the run read under (memory/gate.ts). */
+		memoryGeneration: v.optional(v.number()),
 		runAt: v.number(),
 		text: v.string(),
 	},
-	handler: async (ctx, { emotionalProfileId: profileId, runAt, ...draft }) => {
+	handler: async (
+		ctx,
+		{ emotionalProfileId: profileId, memoryGeneration, runAt, ...draft }
+	) => {
 		const profile = await ctx.db.get("emotional_profiles", profileId);
 		if (!profile || profile.dataWipeInProgress === true) {
 			return "Skipped (a data wipe is in progress).";
@@ -107,6 +109,10 @@ export const save = internalMutation({
 		}
 		if (await memoryOff(ctx, profileId)) {
 			return "Not saved: personal memory is off.";
+		}
+		// A run that read before memory went off can't save once it is back on.
+		if (!(await memoryUnchanged(ctx, profileId, memoryGeneration))) {
+			return "Not saved: personal memory was turned off or on during this run.";
 		}
 
 		const sessions = new Map<string, CitableSession>();

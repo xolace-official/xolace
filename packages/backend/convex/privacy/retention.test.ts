@@ -241,6 +241,47 @@ describe("countSessionsPastRetention", () => {
 		});
 	});
 
+	it("counts back from the client's now, not the clock", async () => {
+		const user = await asNewUser();
+		await seedAt(user, daysAgo(150, 200));
+		const at = async (now: number) =>
+			(
+				await user.t.query(api.privacy.retention.countSessionsPastRetention, {
+					now,
+					retention: "6_months",
+				})
+			).count;
+
+		expect(await at(NOW)).toBe(1);
+		// The clock stays put; a client 40 days on counts the 150-day one too.
+		expect(await at(NOW + 40 * DAY)).toBe(2);
+	});
+
+	it("previewRetention counts on the server's clock, whatever the phone's says", async () => {
+		const user = await asNewUser();
+		await seedAt(user, daysAgo(150, 200));
+		const preview = () =>
+			user.t.action(api.privacy.retention.previewRetention, {
+				retention: "6_months",
+			});
+
+		expect(await preview()).toEqual({ capped: false, count: 1 });
+		// The server's clock 40 days on: the 150-day session goes too, as the
+		// deletion (on the same clock) would take it.
+		vi.setSystemTime(NOW + 40 * DAY);
+		expect(await preview()).toEqual({ capped: false, count: 2 });
+	});
+
+	it("previewRetention refuses when signed out", async () => {
+		await expectCode(
+			() =>
+				asUnauthed().action(api.privacy.retention.previewRetention, {
+					retention: "6_months",
+				}),
+			"not_authenticated"
+		);
+	});
+
 	it("refuses when signed out", async () => {
 		await expectCode(
 			() =>
@@ -351,14 +392,15 @@ describe("applyRetentionNow", () => {
 		expect(kept).toEqual({ feedback: [cutoff], stretches: [cutoff] });
 	});
 
-	it("purges steadiness insights and old semantic-profile versions, keeping the current one", async () => {
+	it("purges steadiness insights and old semantic-profile versions, keeping a current one written since", async () => {
 		const user = await asNewUser();
 		const cutoff = nextRunCutoff("6_months");
 		const seeded = await user.root.run(async (ctx) => {
-			const version = (n: number, createdAt: number) =>
+			const version = (n: number, createdAt: number, updatedAt?: number) =>
 				ctx.db.insert("semantic_profiles", {
 					createdAt,
 					emotionalProfileId: user.profileId,
+					updatedAt,
 					version: n,
 					writerVersion: "test-v1",
 				});
@@ -374,8 +416,8 @@ describe("applyRetentionNow", () => {
 					writtenAt: oldestCitedAt,
 				});
 			const versions = {
-				// Past the cutoff but current: a profile not rewritten since.
-				current: await version(2, cutoff - 1),
+				// Minted past the cutoff, but its trajectory was rewritten at it.
+				current: await version(2, cutoff - DAY, cutoff),
 				old: await version(1, cutoff - DAY),
 			};
 			await ctx.db.patch("emotional_profiles", user.profileId, {
@@ -407,6 +449,35 @@ describe("applyRetentionNow", () => {
 		expect(left.insights.atCutoff).not.toBeNull();
 		expect(left.versions.old).toBeNull();
 		expect(left.versions.current).not.toBeNull();
+	});
+
+	it("drops a current memory profile last written before the cutoff, and its pointer (#1075)", async () => {
+		const user = await asNewUser();
+		const cutoff = nextRunCutoff("6_months");
+		const current = await user.root.run(async (ctx) => {
+			const id = await ctx.db.insert("semantic_profiles", {
+				createdAt: cutoff - DAY,
+				emotionalProfileId: user.profileId,
+				recurringThemes: "Built only from sessions retention purges.",
+				updatedAt: cutoff - 1,
+				version: 1,
+				writerVersion: "test-v1",
+			});
+			await ctx.db.patch("emotional_profiles", user.profileId, {
+				currentSemanticProfileId: id,
+			});
+			return id;
+		});
+
+		await apply(user, "6_months");
+
+		const left = await user.root.run(async (ctx) => ({
+			pointer: (await ctx.db.get("emotional_profiles", user.profileId))
+				?.currentSemanticProfileId,
+			version: await ctx.db.get("semantic_profiles", current),
+		}));
+		expect(left.version).toBeNull();
+		expect(left.pointer).toBeUndefined();
 	});
 
 	it("1 year then 6 months mid-purge: the 6-month cutoff wins and nothing newer goes", async () => {

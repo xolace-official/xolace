@@ -36,6 +36,7 @@ import {
 } from "../outreach/validators";
 import { localDayKey } from "../streaks/activityLog";
 import { profileTimezone } from "../streaks/state";
+import { userByClerkId } from "./userLookup";
 
 /**
  * The admin's read-only look at one user's channels and outreach (#775).
@@ -65,7 +66,13 @@ const adminSuppressedReasonValidator = v.union(
 	v.literal("no_channel"),
 	v.literal("account_deleted"),
 	v.literal("card_closed"),
-	v.literal("moment_seen")
+	v.literal("moment_seen"),
+	// An event check-in whose memory item left reach before it went (#1084).
+	v.literal("memory_gone"),
+	// An event check-in still waiting once its time had passed (#1094).
+	v.literal("moment_passed"),
+	// A day-after event check-in whose person came back to vent or talk first.
+	v.literal("came_back")
 );
 
 const channelEntryValidator = v.object({
@@ -145,20 +152,6 @@ function adminReason(
 		default:
 			return reason;
 	}
-}
-
-/** The user's row, from the admin's own issuer: one Clerk instance. */
-async function userByClerkId(
-	ctx: MutationCtx,
-	issuer: string,
-	clerkUserId: string
-): Promise<Doc<"users"> | null> {
-	return await ctx.db
-		.query("users")
-		.withIndex("by_token", (q) =>
-			q.eq("tokenIdentifier", `${issuer}|${clerkUserId}`)
-		)
-		.unique();
 }
 
 /**

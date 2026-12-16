@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
+import { clientNow, queryNowArg } from "./lib/queryClock";
 import { rateLimiter } from "./lib/rateLimits";
 import { ERROR_CODES, FEEDBACK_MAX_CHARS } from "./lib/shared";
 import { insertOldSettingsFeedback } from "./productFeedback";
@@ -9,8 +10,10 @@ import { scheduleFeedbackAlert } from "./productFeedback/alert";
 const THROTTLE_MS = 24 * 60 * 60 * 1000;
 
 export const canAskContextual = query({
-	args: {},
-	handler: async (ctx) => {
+	// The client's clock, by the hour; the throttle counts a day from it.
+	// Builds before it omit it.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const last = await ctx.db
 			.query("feedback")
@@ -22,7 +25,7 @@ export const canAskContextual = query({
 		if (!last) {
 			return true;
 		}
-		return last.createdAt < Date.now() - THROTTLE_MS;
+		return last.createdAt < clientNow(args.now) - THROTTLE_MS;
 	},
 	returns: v.boolean(),
 });
@@ -30,8 +33,10 @@ export const canAskContextual = query({
 /** @deprecated Only the old session end's "not sure" questionnaire read it; Not sure no longer opens a sheet. */
 // DEPRECATED(remove-after: app >= first version with the redesigned session end (S3)): Only the old session end's "not sure" questionnaire read it; Not sure no longer opens a sheet.
 export const canAskUnsureContextual = query({
-	args: {},
-	handler: async (ctx) => {
+	// The client's clock, by the hour; the throttle counts a day from it.
+	// Builds before it omit it.
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const last = await ctx.db
 			.query("feedback")
@@ -43,7 +48,7 @@ export const canAskUnsureContextual = query({
 		if (!last) {
 			return true;
 		}
-		return last.createdAt < Date.now() - THROTTLE_MS;
+		return last.createdAt < clientNow(args.now) - THROTTLE_MS;
 	},
 	returns: v.boolean(),
 });

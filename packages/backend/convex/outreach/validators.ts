@@ -18,7 +18,12 @@ export const outreachIntentValidator = v.union(
 	/** Today's quote at the person's chosen time, or the backoff's last line (B19). */
 	v.literal("daily_quote"),
 	/** The one email every new user gets after signing up (#912). Email only. */
-	v.literal("welcome")
+	v.literal("welcome"),
+	/**
+	 * Around an upcoming event (or, later, an anticipated moment) in the
+	 * user's memory (#1084). Made from a memory item's check-in candidate.
+	 */
+	v.literal("event_check_in")
 );
 export type OutreachIntent = Infer<typeof outreachIntentValidator>;
 
@@ -88,7 +93,22 @@ export const suppressedReasonValidator = v.union(
 	 * A missed-beat push whose moment the app showed before it went, or a
 	 * daily quote push whose quote was opened first.
 	 */
-	v.literal("moment_seen")
+	v.literal("moment_seen"),
+	/**
+	 * An event check-in whose memory item left reach before it went (#1084):
+	 * forgotten, changed, expired, or personal memory turned off.
+	 */
+	v.literal("memory_gone"),
+	/**
+	 * An event check-in still waiting once its time had passed (#1094): the
+	 * end of its event's day, or a few hours after an anticipated moment's.
+	 */
+	v.literal("moment_passed"),
+	/**
+	 * A day-after event check-in whose person opened a vent or Talk before it
+	 * went: the mirror or companion asks how the event went there.
+	 */
+	v.literal("came_back")
 );
 export type SuppressedReason = Infer<typeof suppressedReasonValidator>;
 
@@ -189,7 +209,22 @@ export const outreachMomentValidator = v.union(
 	}),
 	v.object({ kind: v.literal("domain_unlock"), sessionId: v.id("sessions") }),
 	/** The daily quote a push carries (B19): opened first, the push stands down. */
-	v.object({ kind: v.literal("daily_quote"), quoteId: v.id("daily_quotes") })
+	v.object({ kind: v.literal("daily_quote"), quoteId: v.id("daily_quotes") }),
+	/**
+	 * The memory item an event check-in is about (#1084): once the memory
+	 * gate no longer lets it through (forgotten, changed, expired, memory
+	 * off), the check-in stands down. `until` is when its moment has passed
+	 * (#1094): a deferral or a retry past it stands down too. Rows queued
+	 * before it have none, and wait on reach alone. `cameBackFrom` (a
+	 * day-after event check-in's): a vent or Talk they open from then on
+	 * stands it down too.
+	 */
+	v.object({
+		cameBackFrom: v.optional(v.number()),
+		itemId: v.id("memory_items"),
+		kind: v.literal("memory_item"),
+		until: v.optional(v.number()),
+	})
 );
 export type OutreachMoment = Infer<typeof outreachMomentValidator>;
 
@@ -229,10 +264,17 @@ export const outreachProvenanceValidator = v.object({
 	/** An affirmation-shaped send (was the `affirmation` type). */
 	affirmation: v.optional(v.boolean()),
 	generatedBy: v.optional(generatedByValidator),
+	/**
+	 * A gentle return asking how a told event went (#1113): `named` when the
+	 * push says the event, `unnamed` when it asks about "the day you mentioned".
+	 */
+	passedEvent: v.optional(v.union(v.literal("named"), v.literal("unnamed"))),
 	patternContextUsed: v.optional(v.boolean()),
 	reachUsed: v.optional(reachValidator),
 	triggerReason: v.string(),
 });
+
+export type OutreachProvenance = Infer<typeof outreachProvenanceValidator>;
 
 /** A Telegram text's safeguard level once it's past crisis (#771). */
 export const burstLevelValidator = v.union(

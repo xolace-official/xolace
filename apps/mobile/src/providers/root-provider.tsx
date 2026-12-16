@@ -42,7 +42,7 @@ export function RootProvider({ children }: { children: React.ReactNode }) {
 	};
 
 	return (
-		<GestureHandlerRootView style={FLEX_1}>
+		<GestureHandlerRootView style={FLEX_1} testID="app-root">
 			<KeyboardProvider>
 				<AppThemeProvider>
 					<SessionModeProvider>

@@ -11,35 +11,20 @@ read data, check auth and what clients may import: `.agents/rules/convex.md`.
   from the root (flags: `.agents/rules/worktrees.md`).
 - Dev sync: `bun run dev:server` from the root (`convex dev`, against *your* dev
   deployment only).
-- Check: `bun run check:changed` from the root; `bun run check-types` here (incremental:
-  a no-change rerun takes seconds; `rm -rf node_modules/.cache/tsc` forces a cold one).
+- Typecheck: `bun run check-types` here (incremental: a no-change rerun takes seconds;
+  `rm -rf node_modules/.cache/tsc` forces a cold one).
 - Tests: `bun run test` here. Live evals spend Anthropic credits and run only on
-  request: `bun run test:evals` (or `:intensity` / `:talk` / `:letters`), with
-  `ANTHROPIC_API_KEY` set.
+  request: `.agents/rules/testing.md`, "Live evals".
 
 ## Deploy topology
 
-- **Only CI deploys Convex**:
-  - push to `dev` → `.github/workflows/staging.yml` → **staging** (the Production
-    deployment of the separate `xolace-staging` project), then an opt-in EAS OTA to
-    the `preview` channel. Vercel Previews deploy on their own.
-  - push to `main` → `.github/workflows/release.yml` → **prod**
-    (`energetic-guineapig-283`), then the clients (EAS mobile release, Vercel deploy
-    hooks for web and admin). The backend never waits on a client build.
-  - PR labelled `preview-backend` → `.github/workflows/pr-preview.yml` → a Convex
-    preview `pr-<n>` in `xolace-staging` (preview deploy key in GitHub env
-    `preview`), deleted on unlabel or close.
-- **Keys:** each `CONVEX_DEPLOY_KEY` is a secret of its GitHub environment
-  (`production` / `staging`) and nowhere else: not Vercel, EAS or a local `.env`.
-  Both are `prod:` keys; the workflows check the deployment name so neither can deploy
-  the other's backend.
-- **Web and admin** are plain builds reading `NEXT_PUBLIC_CONVEX_URL` from Vercel env
-  (prod URL on Production, staging on Preview); both fail their build if
-  `CONVEX_DEPLOY_KEY` is set. Desktop and local builds never deploy.
-- Staging uses the Clerk dev instance, so test accounts work there. Setup:
-  `docs/setup/staging.md`.
-- Clients ship after the backend is live; the store-gap rule still applies to binaries
-  already in users' hands. Setup: `docs/setup/release.md`.
+Only CI deploys Convex: what each push or label ships is the table in
+`.agents/rules/release.md`; setup, deployment names and keys are in
+`docs/setup/release.md`, `staging.md` and `pr-previews.md`.
+
+- Each `CONVEX_DEPLOY_KEY` is a secret of its GitHub environment (`production` /
+  `staging`) and nowhere else: not Vercel, EAS or a local `.env`.
+- Staging uses the Clerk dev instance, so test accounts work there.
 
 ## Public surface
 
@@ -48,14 +33,8 @@ What clients may import, and how a refusal reaches them: `.agents/rules/convex.m
 
 - A value moved into `convex/lib/shared.ts` stays importable from its owning server
   module under its old name, as an alias; `lib/shared.test.ts` snapshots the values.
-- The marketing site reads server-side, with no one signed in, through routes in
-  `http.ts` that call an internal function whose `returns` validator is the
-  allow-list (`library/preview.ts`, `gifts/lookup.ts`). A lookup by a secret (a gift
-  code) takes it in a POST body, not the URL, and only from the website: it checks a
-  shared bearer secret, fails closed when unset, and keys a per-visitor bucket on an
-  HMAC of the address the site passes on (never the address), with a shared backstop
-  behind it. Every try counts, right or wrong, before reading; every miss answers
-  alike.
+- The marketing site reads server-side, with no one signed in: the pattern for a new
+  public read is the comment over the website routes in `http.ts`.
 
 ## Store-gap rule (backward compatibility)
 
@@ -75,36 +54,30 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 
 ## Gotchas
 
-- `CONVEX_DEPLOYMENT` lives in this package's `.env.local`, written by the Convex CLI.
-  `setup:worktree` never symlinks it, so a worktree can't overwrite the main one's.
-- `auth.config.ts` must accept Clerk session JWTs (`aud=convex`) and, from Phase 4,
-  Clerk OAuth ID tokens; both resolve to the same `tokenIdentifier`.
-- Telegram (`convex/outreach/telegram/`): `TELEGRAM_BOT_TOKEN` is per deployment and
-  `outreach/telegram/bot:configureBot` is run by hand, never on deploy. Your worktree's
-  dev deployment has no bot unless you make one. Runbook: `docs/setup/telegram.md`.
-- Email (`convex/outreach/email/`) ships switched off and in test mode: without
-  `EMAIL_TEST_MODE=false` every email goes to `delivered@resend.dev`. No address is
-  ever stored on a Xolace row; the adapter reads it from Clerk at send time (ADR 0004).
-  `listChannels` must never return `email` (old app builds don't know it). Resend's
-  webhook (`/webhooks/resend`) marks a hard bounce `unreachable` and a spam complaint
-  `complained` in `email_channel_states`, and routing then skips email for that
-  person. The component's own copy of each email goes with a daily cleanup cron
-  (7 days finished, 28 abandoned); a later bounce or complaint is matched by Resend's
-  id (`outreach_deliveries.resendEmailId`) instead. Account deletion or a wipe
-  cancels any email the component still holds unsent. Runbook: `docs/setup/email.md`.
+How a feature works lives in its module's header comment: read the file before
+changing it. This list holds only what no single file shows.
+
+- Codegen: never hand-edit `convex/_generated`; regenerate it with `bunx convex codegen`
+  against your own dev deployment and commit it with the code.
 - Every `users.getOrCreate` sign-up (so every `asNewUser`) schedules the welcome 30
-  minutes on. A test that moves the clock past that and counts outreach should call
+  minutes on. A test that moves the clock past that and counts outreach calls
   `cancelWelcome` (`test/fixtures.helpers.ts`) unless the welcome is what it tests.
-- Codegen drift fails CI: commit `convex/_generated` changes with the code.
-- Quote backgrounds (`convex/quoteBackgrounds/`, B18) are a catalogue per deployment:
-  until `bun run quote-backgrounds:upload` has run there, `catalogue.list` is empty and
-  the app shows only what it draws in code. The art goes through
-  `quote-backgrounds:process` first; both scripts' headers say how.
-- The daily quote push (`convex/dailyQuotes/push.ts`, B19) is swept every 15 minutes
-  from `daily_quote_pushes`, one row per person who has it on, keyed by the next
-  local slot. Change `notifications.dailyQuote` or the time zone only through
-  `updateNotificationPrefs`, which keeps that row in step.
-- Explore's "For the hour" (`browse/explore.getForHour`, B6) reads `audio_tracks.bestAt`
-  (dawn/day/evening/late). Set it in the Kindling manifest or with
-  `browse/explore:setBestAt`; there is no admin screen. Until three tracks carry a
-  phase, the shelf fills from the New pool.
+- Personal memory (`convex/memory/`):
+  - Every reader goes through the memory gate (`memory/gate.ts`);
+    `memory/boundary.test.ts` fails on a new way around it.
+  - Every memory save rechecks erasure: a wipe since the read (`readAt`) or a session
+    gone since keeps nothing.
+  - Every reader that blocks by the do-not-record list reads all of it through
+    `doNotRecordOf`, and every model or embedding call records through
+    `recordMemoryCost` with a feature in `memory/costPrices.ts`:
+    `memory/costBoundary.test.ts` checks both in `convex/memory/`.
+  - Tests register both components (`batchWorkerTest`, `workpoolTest` as
+    `"memoryWork"`) and mock the model reply.
+  - Backfills and one-off runs (`memory/backfill.ts`, `memory/purge.ts`) are run by
+    hand, never on deploy, and never by an agent against staging or prod.
+- `preferences.notifications` changes only through `updateNotificationPrefs`, which keeps
+  `daily_quote_pushes` in step (`lib/notificationPrefs.writers.test.ts`).
+- A fresh dev deployment lacks: a Telegram bot (`docs/setup/telegram.md`), quote
+  backgrounds (`bun run quote-backgrounds:upload`, so `catalogue.list` is empty) and
+  `audio_tracks.bestAt` (Explore's "For the hour" fills from the New pool until three
+  tracks carry one; `browse/explore:setBestAt`).
