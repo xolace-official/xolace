@@ -1,3 +1,18 @@
+diff --git a/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt b/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
+index 2122f9d44a9f33c4e9632ac96e227c17d9ebf998..0f591849f94355d69e8424a72237b496a8e5521b 100644
+--- a/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
++++ b/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
+@@ -432,7 +432,9 @@ private fun ModifierType.toPeekModifier(converterContext: WidgetConverterContext
+         WidgetInteraction(converterContext.source, target).toGlanceAction(converterContext.applicationContext)
+       )
+     }
+-    "openURL" -> asRecord<WidgetOpenUrlParams>(converterContext)?.url?.let { GlanceModifier.clickable(openUrlAction(it)) }
++    "openURL" -> asRecord<WidgetOpenUrlParams>(converterContext)?.url?.let {
++      GlanceModifier.clickable(openUrlAction(converterContext.applicationContext, it))
++    }
+     // Unsupported Expo UI modifiers are ignored until they have exact Glance semantics.
+     else -> null
+   } ?: GlanceModifier
 diff --git a/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt b/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
 index edabde8f51b3bd9162b634e46f2f09686c3a3b8a..b37ec40bf9273aa183935c27bd8b47eb80bbb191 100644
 --- a/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
@@ -14,6 +29,22 @@ index edabde8f51b3bd9162b634e46f2f09686c3a3b8a..b37ec40bf9273aa183935c27bd8b47eb
      val node = evaluateLayout(appContext, layout, props, environment)
  
      return node.toPeekRoot(appContext, InteractionSource.Widget(widgetName), size)
+diff --git a/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt b/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
+index 7bb4cd5cf07cafeac045d7a58f65ba9ce01566ba..8a100fe8ea2b3753e96f3a2aaa51ac7342a25a60 100644
+--- a/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
++++ b/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
+@@ -53,8 +53,10 @@ internal fun WidgetInteraction.toGlanceAction(context: Context): Action {
+   return actionSendBroadcast(intent)
+ }
+ 
+-internal fun openUrlAction(url: String): Action {
++internal fun openUrlAction(context: Context, url: String): Action {
++  // Only this app opens the link, even when another build shares its scheme (Xolace).
+   val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme())
++    .setPackage(context.packageName)
+     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+   return actionStartActivity(intent)
+ }
 diff --git a/scripts/build-layout-registry.mjs b/scripts/build-layout-registry.mjs
 index d5fc1c8c396d652be23256129978cbd9cb7355a5..a1bdd8f8ff4f00078ba838bc1c2a6dd275a7bda9 100644
 --- a/scripts/build-layout-registry.mjs
