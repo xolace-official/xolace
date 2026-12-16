@@ -18,7 +18,13 @@ export function AppLockCover({ children }: { children: ReactNode }) {
 			<View className="flex-1" {...a11yHidden(state.covered)}>
 				{children}
 			</View>
-			{state.covered ? (
+			{state.status === "loading" ? (
+				// A cold start's setting read: in the tree, so the launch cover stays above it.
+				<View accessibilityViewIsModal className="absolute inset-0">
+					<AppLockScreen />
+				</View>
+			) : null}
+			{state.status === "locked" ? (
 				<CoverLayer>
 					<AppLockScreen />
 				</CoverLayer>
