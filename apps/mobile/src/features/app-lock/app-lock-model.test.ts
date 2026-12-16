@@ -311,6 +311,48 @@ describe("an unlock result", () => {
 		);
 	});
 
+	it("where the prompt leaves the app (Android 9–10), its own background keeps the result", () => {
+		const leaves = initialAppLock(true, { promptLeavesApp: true });
+		const prompting = startPrompt(run([ON, at("active", 0)], leaves));
+		const passcode = run(
+			[at("background", 100), at("active", 2 * MINUTE)],
+			prompting
+		);
+		expect(appLockView(passcode)).toMatchObject({
+			prompt: null,
+			status: "locked",
+			unlocking: true,
+		});
+		expect(appLockView(result(passcode, "success")).status).toBe("unlocked");
+	});
+
+	it("where the prompt leaves the app, a disable survives the passcode screen", () => {
+		const leaves = initialAppLock(true, { promptLeavesApp: true });
+		const open = result(
+			startPrompt(run([ON, at("active", 0)], leaves)),
+			"success"
+		);
+		const prompting = startPrompt(appLockStep(open, DISABLE));
+		const passcode = run([at("background", 100), at("active", 200)], prompting);
+		expect(appLockView(result(passcode, "success")).status).toBe("off");
+	});
+
+	it("where the prompt leaves the app, a background with no prompt running still counts", () => {
+		const leaves = initialAppLock(true, { promptLeavesApp: true });
+		const open = result(
+			startPrompt(run([ON, at("active", 0)], leaves)),
+			"success"
+		);
+		const back = run(
+			[at("background", 1000), at("active", 1000 + MINUTE)],
+			open
+		);
+		expect(appLockView(back)).toMatchObject({
+			prompt: "unlock",
+			status: "locked",
+		});
+	});
+
 	it("is ignored when no unlock is running", () => {
 		const open = unlocked();
 		expect(result(open, "success")).toEqual(open);

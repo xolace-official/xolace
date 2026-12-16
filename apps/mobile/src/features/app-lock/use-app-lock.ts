@@ -15,6 +15,7 @@ import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import {
 	authenticate,
 	canAuthenticate,
+	PROMPT_LEAVES_APP,
 	readSetting,
 	saveSetting,
 } from "@/features/app-lock/device-lock";
@@ -22,7 +23,9 @@ import {
 /** The model in a ref, so an event's next state is known at once (the prompt's generation). */
 function useAppLockMachine() {
 	const ref = useRef<AppLockState>(
-		initialAppLock(AppState.currentState === "active")
+		initialAppLock(AppState.currentState === "active", {
+			promptLeavesApp: PROMPT_LEAVES_APP,
+		})
 	);
 	const [state, setState] = useState(ref.current);
 	const send = useCallback((event: AppLockEvent) => {

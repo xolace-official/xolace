@@ -33,6 +33,17 @@ export type AppLockState = {
 	/** Bumped by every background transition, so a result from before it is stale. */
 	readonly generation: number;
 	readonly message: AppLockMessage | null;
+	/** The phone's facts the rules depend on (`AppLockOptions`). */
+	readonly promptLeavesApp: boolean;
+};
+
+export type AppLockOptions = {
+	/**
+	 * The system prompt's passcode screen is a separate screen that sends the app to the
+	 * background (Android 9 and 10). A background that starts during our own prompt is
+	 * then the prompt itself: it neither starts the away clock nor drops its result.
+	 */
+	readonly promptLeavesApp?: boolean;
 };
 
 export type AppLockEvent =
@@ -62,12 +73,16 @@ export type AppLockView = {
 	readonly message: AppLockMessage | null;
 };
 
-export const initialAppLock = (active: boolean): AppLockState => ({
+export const initialAppLock = (
+	active: boolean,
+	{ promptLeavesApp = false }: AppLockOptions = {}
+): AppLockState => ({
 	active,
 	awaySince: null,
 	due: null,
 	generation: 0,
 	message: null,
+	promptLeavesApp,
 	status: "loading",
 	timeoutMs: 0,
 	unlocking: null,
@@ -89,6 +104,9 @@ function appStateStep(
 		return { ...state, active };
 	}
 	if (event.state === "background") {
+		if (state.unlocking && state.promptLeavesApp) {
+			return { ...state, active };
+		}
 		return {
 			...state,
 			active,
