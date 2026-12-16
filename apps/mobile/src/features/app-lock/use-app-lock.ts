@@ -112,8 +112,13 @@ export function useAppLockData(userId: string | null): AppLock {
 			return;
 		}
 		const generation = started.unlocking.generation;
+		const account = owner();
 		const finish = async () => {
 			const result = await authenticate(purpose);
+			// Generations start over for each account: this one's result can't count for the next.
+			if (owner() !== account) {
+				return;
+			}
 			const after = send({ generation, result, type: "unlock-result" });
 			if (purpose !== "disable") {
 				if (after.status === "unlocked") {
@@ -128,7 +133,7 @@ export function useAppLockData(userId: string | null): AppLock {
 			}
 		};
 		finish();
-	}, [read, retryUnknownSetting, saveOff, send, view.prompt]);
+	}, [owner, read, retryUnknownSetting, saveOff, send, view.prompt]);
 
 	return {
 		actions: {
