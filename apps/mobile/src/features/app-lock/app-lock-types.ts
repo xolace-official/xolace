@@ -70,6 +70,11 @@ export type AppLockView = {
 	readonly status: AppLockStatus;
 	/** The cover is up: the app beneath is hidden, from screen readers too. */
 	readonly covered: boolean;
+	/**
+	 * Nothing the app starts by itself opens: the cover is up, or the app is away with the
+	 * lock on, where a link or a notification tap can reach JS before the return locks.
+	 */
+	readonly holdsNavigation: boolean;
 	/** The lock is turned on (locked or not). */
 	readonly on: boolean;
 	/** Start the system prompt now, for this purpose. */

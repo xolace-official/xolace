@@ -64,7 +64,7 @@ export function useAppLockData(userId: string | null): AppLock {
 			if (next === "active" || next === "inactive" || next === "background") {
 				const after = send({ at: Date.now(), state: next, type: "app-state" });
 				// Held the moment it locks, not a render later, when a toast could slip out.
-				holdBeneath(appLockView(after).covered);
+				holdBeneath(appLockView(after));
 			}
 			if (next === "active") {
 				refreshAvailable();
@@ -80,7 +80,7 @@ export function useAppLockData(userId: string | null): AppLock {
 		return () => subscription.remove();
 	}, [read, refreshAvailable, retryUnknownSetting, send]);
 
-	useHoldBeneath(view.covered, view.status);
+	useHoldBeneath(view);
 
 	/** Saves in the order they were asked for, so a quick off-then-on ends on. */
 	const queue = useRef<Promise<unknown>>(Promise.resolve());

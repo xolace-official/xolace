@@ -210,6 +210,33 @@ describe("useAppLockData and what's beneath", () => {
 		hook.unmount();
 	});
 
+	it("holds navigation from the background with the lock on, and lets go on a return that doesn't lock", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const now = vi.spyOn(Date, "now").mockReturnValue(0);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		await act(async () => answers[0]?.("success"));
+		const goTo = (state: string) => {
+			for (const listener of phone.listeners) {
+				listener(state);
+			}
+		};
+		await act(async () => goTo("background"));
+		// A link can reach JS before "active": it must already wait.
+		expect(phone.holdNavigation).toHaveBeenLastCalledWith(true);
+		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
+		now.mockReturnValue(ON.timeoutMs / 2);
+		await act(async () => goTo("active"));
+		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);
+		expect(hook.result().state.status).toBe("unlocked");
+		now.mockRestore();
+		hook.unmount();
+	});
+
 	it("drops the waiting toast and route when the signed-in app unmounts while covered", async () => {
 		promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);

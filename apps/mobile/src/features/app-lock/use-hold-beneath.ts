@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect } from "react";
 import { dropHeldToast, holdToasts } from "@/components/shared/toast";
-import type { AppLockStatus } from "@/features/app-lock/app-lock-types";
+import type { AppLockView } from "@/features/app-lock/app-lock-types";
 import { quietAnnouncements } from "@/lib/announce";
 import {
 	dropRoute,
@@ -12,12 +12,16 @@ import {
  * While covered, nothing new shows, speaks or opens beneath: a toast waits for unlock (only
  * the latest), announcements are dropped, and a route the app starts by itself waits (only
  * the latest). Speech comes back first, so the toast that waited is read out when it
- * shows, and the route that waited opens last.
+ * shows, and the route that waited opens last. Routes are held from the moment the app
+ * leaves with the lock on (`holdsNavigation`), not from the lock on return.
  */
-export function holdBeneath(covered: boolean) {
+export function holdBeneath({
+	covered,
+	holdsNavigation,
+}: Pick<AppLockView, "covered" | "holdsNavigation">) {
 	quietAnnouncements(covered);
 	holdToasts(covered);
-	holdNavigation(covered);
+	holdNavigation(holdsNavigation);
 }
 
 /**
@@ -26,10 +30,14 @@ export function holdBeneath(covered: boolean) {
  * what waited, so it never shows on the signed-out screens. Whether the lock is on is kept
  * for the next launch, whose link is rewritten before the setting is read.
  */
-export function useHoldBeneath(covered: boolean, status: AppLockStatus) {
+export function useHoldBeneath({
+	covered,
+	holdsNavigation,
+	status,
+}: AppLockView) {
 	useLayoutEffect(() => {
-		holdBeneath(covered);
-	}, [covered]);
+		holdBeneath({ covered, holdsNavigation });
+	}, [covered, holdsNavigation]);
 	useEffect(() => {
 		if (status !== "loading") {
 			rememberLockAtLaunch(status !== "off");
@@ -39,7 +47,7 @@ export function useHoldBeneath(covered: boolean, status: AppLockStatus) {
 		() => () => {
 			dropHeldToast();
 			dropRoute();
-			holdBeneath(false);
+			holdBeneath({ covered: false, holdsNavigation: false });
 			rememberLockAtLaunch(false);
 		},
 		[]
