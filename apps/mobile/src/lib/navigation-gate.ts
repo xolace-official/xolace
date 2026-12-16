@@ -7,16 +7,14 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
 /** Where self-started navigation goes, and how: the gate opens it now or after unlock. */
 export type GateRoute =
-	| { action: "push" | "navigate"; href: Href }
+	| { action: "push" | "navigate" | "replace"; href: Href }
 	| { action: "home" };
 
 function openRoute(route: GateRoute) {
 	if (route.action === "home") {
 		goHome();
-	} else if (route.action === "navigate") {
-		router.navigate(route.href);
 	} else {
-		router.push(route.href);
+		router[route.action](route.href);
 	}
 }
 

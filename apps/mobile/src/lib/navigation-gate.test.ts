@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 
-const router = vi.hoisted(() => ({ navigate: vi.fn(), push: vi.fn() }));
+const router = vi.hoisted(() => ({
+	navigate: vi.fn(),
+	push: vi.fn(),
+	replace: vi.fn(),
+}));
 vi.mock("expo-router", () => ({ router }));
 vi.mock("@/lib/landing", () => ({ goHome: vi.fn() }));
 
@@ -55,6 +59,15 @@ describe("links through the navigation gate", () => {
 		gate.linkThroughGate("https://www.xolaceinc.com/settings/gifts", false);
 		gate.holdNavigation(false);
 		expect(router.navigate).toHaveBeenCalledWith("/settings/gifts");
+	});
+
+	it("replays a held replace as a replace (the player's paywall)", async () => {
+		const gate = await launch(false);
+		gate.holdNavigation(true);
+		gate.sendRoute({ action: "replace", href: "/upgrade" });
+		expect(router.replace).not.toHaveBeenCalled();
+		gate.holdNavigation(false);
+		expect(router.replace).toHaveBeenCalledWith("/upgrade");
 	});
 
 	it("remembers the lock for the next launch, and forgets it", async () => {

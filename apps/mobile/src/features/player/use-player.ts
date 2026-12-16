@@ -4,6 +4,7 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect, useMemo, useRef } from "react";
 import type { PaywallSurface } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { sendRoute } from "@/lib/navigation-gate";
 import {
 	type BrowseFrom,
 	clearNowPlaying,
@@ -46,9 +47,13 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 		}
 		clearNowPlaying();
 		posthog.capture("browse_paywall_shown", { from: from ?? null, slug });
-		router.replace({
-			params: { surface: "browse" satisfies PaywallSurface },
-			pathname: "/upgrade",
+		// Plus can lapse while the player sits beneath the app lock: the paywall waits (#1140).
+		sendRoute({
+			action: "replace",
+			href: {
+				params: { surface: "browse" satisfies PaywallSurface },
+				pathname: "/upgrade",
+			},
 		});
 	}, [lapsed, slug, from, posthog]);
 
