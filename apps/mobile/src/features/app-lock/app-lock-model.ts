@@ -22,6 +22,7 @@ export const initialAppLock = (
 	generation: 0,
 	message: null,
 	promptLeavesApp,
+	settingUnknown: false,
 	signedInNow,
 	status: "loading",
 	timeoutMs: 0,
@@ -96,6 +97,31 @@ function resultStep(
 	}
 }
 
+/** A read that succeeds after the first one failed: the lock takes what's stored. */
+function settingRetried(
+	state: AppLockState,
+	event: Extract<AppLockEvent, { type: "setting-loaded" }>
+): AppLockState {
+	if (!state.settingUnknown) {
+		return state;
+	}
+	if (event.enabled) {
+		return { ...state, settingUnknown: false, timeoutMs: event.timeoutMs };
+	}
+	// Never on: the cover goes, but not from under a prompt whose result is still due.
+	return state.unlocking
+		? state
+		: {
+				...state,
+				awaySince: null,
+				due: null,
+				message: null,
+				settingUnknown: false,
+				status: "off",
+				timeoutMs: event.timeoutMs,
+			};
+}
+
 export function appLockStep(
 	state: AppLockState,
 	event: AppLockEvent
@@ -103,7 +129,7 @@ export function appLockStep(
 	switch (event.type) {
 		case "setting-loaded":
 			if (state.status !== "loading") {
-				return state;
+				return settingRetried(state, event);
 			}
 			if (!event.enabled) {
 				return { ...state, status: "off", timeoutMs: event.timeoutMs };
@@ -112,7 +138,9 @@ export function appLockStep(
 				? { ...state, status: "unlocked", timeoutMs: event.timeoutMs }
 				: lock({ ...state, timeoutMs: event.timeoutMs });
 		case "setting-failed":
-			return state.status === "loading" ? lock(state) : state;
+			return state.status === "loading"
+				? lock({ ...state, settingUnknown: true })
+				: state;
 		case "app-state":
 			return appStateStep(state, event);
 		case "unlock":

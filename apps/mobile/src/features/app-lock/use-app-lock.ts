@@ -19,7 +19,7 @@ import { useAppLockMachine } from "@/features/app-lock/use-app-lock-machine";
  * account (between Clerk and Convex during a sign-out) it stays covered and reads nothing.
  */
 export function useAppLockData(userId: string | null): AppLock {
-	const { read, send, state } = useAppLockMachine(userId);
+	const { owner, read, send, state } = useAppLockMachine(userId);
 	const view = appLockView(state);
 	const [available, setAvailable] = useState<boolean | null>(null);
 
@@ -27,26 +27,31 @@ export function useAppLockData(userId: string | null): AppLock {
 		setAvailable(await canAuthenticate().catch(() => false));
 	}, []);
 
-	useEffect(() => {
+	/** Reads this account's setting; a read for an account that's gone is dropped. */
+	const loadSetting = useCallback(async () => {
 		if (!userId) {
 			return;
 		}
-		let live = true;
-		const load = async () => {
-			const setting = await readSetting(userId).catch(() => null);
-			if (live) {
-				send(
-					setting
-						? { ...setting, type: "setting-loaded" }
-						: { type: "setting-failed" }
-				);
-			}
-		};
-		load();
-		return () => {
-			live = false;
-		};
-	}, [send, userId]);
+		const setting = await readSetting(userId).catch(() => null);
+		if (owner() === userId) {
+			send(
+				setting
+					? { ...setting, type: "setting-loaded" }
+					: { type: "setting-failed" }
+			);
+		}
+	}, [owner, send, userId]);
+
+	/** After a failed read: locked, and read again at the next return or unlock. */
+	const retryUnknownSetting = useCallback(() => {
+		if (read().settingUnknown) {
+			loadSetting();
+		}
+	}, [loadSetting, read]);
+
+	useEffect(() => {
+		loadSetting();
+	}, [loadSetting]);
 
 	useEffect(() => {
 		refreshAvailable();
@@ -56,6 +61,7 @@ export function useAppLockData(userId: string | null): AppLock {
 			}
 			if (next === "active") {
 				refreshAvailable();
+				retryUnknownSetting();
 			}
 		};
 		const subscription = AppState.addEventListener("change", onChange);
@@ -65,7 +71,7 @@ export function useAppLockData(userId: string | null): AppLock {
 			onChange(AppState.currentState);
 		}
 		return () => subscription.remove();
-	}, [read, refreshAvailable, send]);
+	}, [read, refreshAvailable, retryUnknownSetting, send]);
 
 	/** Saves in the order they were asked for, so a quick off-then-on ends on. */
 	const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -110,6 +116,9 @@ export function useAppLockData(userId: string | null): AppLock {
 			const result = await authenticate(purpose);
 			const after = send({ generation, result, type: "unlock-result" });
 			if (purpose !== "disable") {
+				if (after.status === "unlocked") {
+					retryUnknownSetting();
+				}
 				return;
 			}
 			if (after.status === "off") {
@@ -119,7 +128,7 @@ export function useAppLockData(userId: string | null): AppLock {
 			}
 		};
 		finish();
-	}, [read, saveOff, send, view.prompt]);
+	}, [read, retryUnknownSetting, saveOff, send, view.prompt]);
 
 	return {
 		actions: {

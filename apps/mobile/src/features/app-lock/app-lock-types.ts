@@ -28,6 +28,8 @@ export type AppLockState = {
 	/** Bumped by every background transition, so a result from before it is stale. */
 	readonly generation: number;
 	readonly message: AppLockMessage | null;
+	/** The stored setting couldn't be read, so it's locked and the read is tried again. */
+	readonly settingUnknown: boolean;
 	/** The phone's facts the rules depend on (`AppLockOptions`). */
 	readonly promptLeavesApp: boolean;
 	readonly signedInNow: boolean;

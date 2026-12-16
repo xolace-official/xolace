@@ -58,5 +58,7 @@ export function useAppLockMachine(account: string | null) {
 		return ref.current.lock;
 	}, []);
 	const read = useCallback(() => ref.current.lock, []);
-	return { read, send, state: machine.lock };
+	/** The account the model is for now, to drop a late answer for one that's gone. */
+	const owner = useCallback(() => ref.current.account, []);
+	return { owner, read, send, state: machine.lock };
 }

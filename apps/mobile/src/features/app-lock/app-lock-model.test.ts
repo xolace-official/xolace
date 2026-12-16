@@ -92,6 +92,53 @@ describe("a cold start", () => {
 	});
 });
 
+describe("a setting that couldn't be read", () => {
+	const FAILED: AppLockEvent = { type: "setting-failed" };
+	const LONG: AppLockEvent = {
+		enabled: true,
+		timeoutMs: 5 * MINUTE,
+		type: "setting-loaded",
+	};
+
+	it("is asked for again until a read succeeds", () => {
+		expect(run([FAILED]).settingUnknown).toBe(true);
+		expect(run([FAILED, OFF]).settingUnknown).toBe(false);
+		expect(run([ON]).settingUnknown).toBe(false);
+	});
+
+	it("turns the lock off when the read finally says off", () => {
+		expect(appLockView(run([FAILED, at("active", 0), OFF]))).toMatchObject({
+			covered: false,
+			on: false,
+			prompt: null,
+			status: "off",
+		});
+	});
+
+	it("keeps an unlocked app unlocked, on the stored timeout, when the read says on", () => {
+		const open = result(startPrompt(run([FAILED, at("active", 0)])), "success");
+		const read = appLockStep(open, LONG);
+		expect(appLockView(read)).toMatchObject({ on: true, status: "unlocked" });
+		expect(read.timeoutMs).toBe(5 * MINUTE);
+	});
+
+	it("keeps a locked app locked when the read says on", () => {
+		expect(appLockView(run([FAILED, at("active", 0), LONG])).status).toBe(
+			"locked"
+		);
+	});
+
+	it("waits for a running prompt before turning the lock off", () => {
+		const prompting = startPrompt(run([FAILED, at("active", 0)]));
+		const read = appLockStep(prompting, OFF);
+		expect(appLockView(read)).toMatchObject({
+			status: "locked",
+			unlocking: true,
+		});
+		expect(read.settingUnknown).toBe(true);
+	});
+});
+
 describe("right after a sign-in", () => {
 	const signedIn = initialAppLock(true, { signedInNow: true });
 
