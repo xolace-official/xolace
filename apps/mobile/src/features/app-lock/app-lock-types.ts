@@ -13,7 +13,8 @@ export type AppLockMessage = "failed" | "no_passcode";
 
 export type AppLockState = {
 	readonly status: AppLockStatus;
-	readonly timeoutMs: number;
+	/** `null` until a read or the user sets it: the lock comes back at once meanwhile. */
+	readonly timeoutMs: number | null;
 	/** The app is in the foreground: a prompt can only start then. */
 	readonly active: boolean;
 	/** When the app last went to the background; only `background` sets it. */

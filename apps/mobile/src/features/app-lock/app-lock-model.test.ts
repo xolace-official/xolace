@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appLockStep, appLockView, initialAppLock } from "./app-lock-model";
+import { DEFAULT_TIMEOUT_MS } from "./app-lock-setting";
 import type { AppLockEvent, AppLockState } from "./app-lock-types";
 
 const MINUTE = 60_000;
@@ -136,6 +137,58 @@ describe("a setting that couldn't be read", () => {
 			unlocking: true,
 		});
 		expect(read.settingUnknown).toBe(true);
+	});
+	const openUnread = () =>
+		result(startPrompt(run([FAILED, at("active", 0)])), "success");
+
+	it("locks at once on a return while its timeout is unknown", () => {
+		const back = run(
+			[at("background", 1000), at("active", 1001)],
+			openUnread()
+		);
+		expect(appLockView(back).status).toBe("locked");
+	});
+
+	it("can't undo the user's own choice with a read from before it", () => {
+		const off = result(
+			startPrompt(appLockStep(openUnread(), DISABLE)),
+			"success"
+		);
+		expect(off.settingUnknown).toBe(false);
+		const onAgain = appLockStep(off, { type: "enable" });
+		expect(appLockView(appLockStep(onAgain, OFF))).toMatchObject({
+			on: true,
+			status: "unlocked",
+		});
+	});
+
+	it("can't undo an off without a prompt either", () => {
+		const off = appLockStep(openUnread(), {
+			phoneCanConfirm: false,
+			type: "disable",
+		});
+		expect(off.settingUnknown).toBe(false);
+		expect(appLockView(appLockStep(off, ON)).status).toBe("off");
+	});
+
+	it("takes the default timeout, never one it didn't read, when the user sets the lock", () => {
+		expect(openUnread().timeoutMs).toBeNull();
+		const off = result(
+			startPrompt(appLockStep(openUnread(), DISABLE)),
+			"success"
+		);
+		expect(off.timeoutMs).toBe(DEFAULT_TIMEOUT_MS);
+		expect(appLockStep(off, { type: "enable" }).timeoutMs).toBe(
+			DEFAULT_TIMEOUT_MS
+		);
+	});
+
+	it("keeps a timeout it did read when the user sets the lock", () => {
+		const off = result(
+			startPrompt(appLockStep(unlocked(), DISABLE)),
+			"success"
+		);
+		expect(appLockStep(off, { type: "enable" }).timeoutMs).toBe(MINUTE);
 	});
 });
 

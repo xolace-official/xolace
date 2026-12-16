@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { toast } from "@/components/shared/toast";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
 import { appLockView } from "@/features/app-lock/app-lock-model";
+import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import {
 	authenticate,
@@ -77,8 +78,8 @@ export function useAppLockData(userId: string | null): AppLock {
 	const queue = useRef<Promise<unknown>>(Promise.resolve());
 	const persist = useCallback(
 		(enabled: boolean) => {
-			// The timeout the model runs on, read from the phone (the default if never set).
-			const { timeoutMs } = read();
+			// The timeout the model runs on, or the default if it was never read.
+			const timeoutMs = read().timeoutMs ?? DEFAULT_TIMEOUT_MS;
 			const run = queue.current.then(() =>
 				userId ? saveSetting(userId, { enabled, timeoutMs }) : undefined
 			);

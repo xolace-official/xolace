@@ -5,6 +5,7 @@
  * `AppState`.
  */
 
+import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
 import type {
 	AppLockEvent,
 	AppLockOptions,
@@ -25,8 +26,21 @@ export const initialAppLock = (
 	settingUnknown: false,
 	signedInNow,
 	status: "loading",
-	timeoutMs: 0,
+	timeoutMs: null,
 	unlocking: null,
+});
+
+/** The setting is known now (the user chose, or a read): an unread timeout is the default. */
+const settled = (
+	state: AppLockState,
+	status: "off" | "unlocked"
+): AppLockState => ({
+	...state,
+	awaySince: null,
+	due: null,
+	settingUnknown: false,
+	status,
+	timeoutMs: state.timeoutMs ?? DEFAULT_TIMEOUT_MS,
 });
 
 const lock = (state: AppLockState): AppLockState => ({
@@ -65,7 +79,7 @@ function appStateStep(
 	const away = event.at - state.awaySince;
 	const back = { ...state, active, awaySince: null };
 	// A clock that moved backwards can't prove the timeout hasn't passed.
-	const expired = away < 0 || away >= state.timeoutMs;
+	const expired = away < 0 || away >= (state.timeoutMs ?? 0);
 	return state.status === "unlocked" && expired ? lock(back) : back;
 }
 
@@ -82,9 +96,7 @@ function resultStep(
 		return done;
 	}
 	if (running.purpose === "disable") {
-		return event.result === "success"
-			? { ...done, awaySince: null, due: null, status: "off" }
-			: done;
+		return event.result === "success" ? settled(done, "off") : done;
 	}
 	switch (event.result) {
 		case "success":
@@ -111,15 +123,7 @@ function settingRetried(
 	// Never on: the cover goes, but not from under a prompt whose result is still due.
 	return state.unlocking
 		? state
-		: {
-				...state,
-				awaySince: null,
-				due: null,
-				message: null,
-				settingUnknown: false,
-				status: "off",
-				timeoutMs: event.timeoutMs,
-			};
+		: { ...settled(state, "off"), message: null, timeoutMs: event.timeoutMs };
 }
 
 export function appLockStep(
@@ -160,16 +164,14 @@ export function appLockStep(
 		case "unlock-result":
 			return resultStep(state, event);
 		case "enable":
-			return state.status === "off"
-				? { ...state, awaySince: null, status: "unlocked" }
-				: state;
+			return state.status === "off" ? settled(state, "unlocked") : state;
 		case "disable":
 			if (state.status !== "unlocked" || state.unlocking) {
 				return state;
 			}
 			return event.phoneCanConfirm
 				? { ...state, due: "disable" }
-				: { ...state, awaySince: null, due: null, status: "off" };
+				: settled(state, "off");
 		default:
 			return state;
 	}
