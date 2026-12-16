@@ -200,7 +200,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 
 	/** A frosted pill around `label`; `wide` fills the row. */
 	const pill = (label: string, url: string, wide = false) => (
-		<Button modifiers={[...(wide ? [fillMaxWidth()] : []), openURL(url)]}>
+		<Button modifiers={wide ? [fillMaxWidth(), openURL(url)] : [openURL(url)]}>
 			<Row
 				horizontalAlignment="center"
 				modifiers={[
