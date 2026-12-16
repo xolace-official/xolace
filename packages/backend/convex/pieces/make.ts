@@ -17,7 +17,7 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { checkPieceWords } from "../ai/pieces/check";
-import { CRISIS_RESOURCES } from "../ai/safeguard";
+import { resourcesFor } from "../ai/safeguard";
 import { holdFixed, readCredits, refill } from "../credits/credits";
 import { raiseEscalation } from "../escalation/events";
 import { requireAuth } from "../lib/auth";
@@ -28,6 +28,7 @@ import {
 	piecePrice,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
+import { countryOf } from "../preferences/country";
 import {
 	captureBlocked,
 	capturePiece,
@@ -256,7 +257,10 @@ export const turnAway = internalMutation({
 			await raiseEscalation(ctx, {
 				actionTaken: "crisis_line_presented",
 				emotionalProfileId: profile._id,
-				resourcesPresented: CRISIS_RESOURCES,
+				resourcesPresented: resourcesFor(
+					"crisis",
+					await countryOf(ctx, profile._id)
+				),
 				source: "piece",
 				triggerConfidence: peak?.triggerConfidence ?? 0,
 				triggerEvidence: peak?.triggerEvidence ?? "piece check: crisis",

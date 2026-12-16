@@ -548,6 +548,7 @@ export const preferencesDocValidator = v.object({
 	avatarId: v.optional(v.string()),
 	colorTheme: v.optional(v.string()),
 	contributeByDefault: v.boolean(),
+	country: v.optional(v.string()),
 	dataRetentionPreference: dataRetentionPreferenceValidator,
 	displayName: v.optional(v.string()),
 	emotionalProfileId: v.id("emotional_profiles"),

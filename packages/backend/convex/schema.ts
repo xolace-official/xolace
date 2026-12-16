@@ -3423,6 +3423,10 @@ export default defineSchema({
 		// User still sees the distilled text and can untoggle.
 		contributeByDefault: v.boolean(),
 
+		// The device's region (ISO 3166-1 alpha-2), sent by the app on open: picks
+		// the crisis and support resources the safeguard shows. Absent = unknown.
+		country: v.optional(v.string()),
+
 		// How long to keep session data before auto-purge.
 		// "indefinite" is default. Gives users explicit control.
 		dataRetentionPreference: dataRetentionPreferenceValidator,

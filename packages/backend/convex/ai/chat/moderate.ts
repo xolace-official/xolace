@@ -16,18 +16,14 @@ import {
 	conversationRoleValidator,
 	safeguardLevelValidator,
 } from "../../lib/validators";
+import { countryOf } from "../../preferences/country";
 import {
 	CHAT_MODERATION_MODEL,
 	extractTextFromResponse,
 	getAnthropicClient,
 	thinkingOff,
 } from "../providers/anthropic";
-import {
-	CRISIS_RESOURCES,
-	type Resource,
-	type SafeguardLevel,
-	SUPPORT_RESOURCES,
-} from "../safeguard";
+import { type Resource, resourcesFor, type SafeguardLevel } from "../safeguard";
 import {
 	buildChatModerationPrompt,
 	CHAT_MODERATION_VERSION,
@@ -38,16 +34,40 @@ import {
 export { CRISIS_RESOURCES_KIND };
 
 /** Which resource set a level earns in a DM. `elevated` gets the support set —
- * the same threshold at which the reflect flow shows resources. */
-export function crisisResourcesFor(level: SafeguardLevel): Resource[] | null {
-	if (level === "crisis") {
-		return CRISIS_RESOURCES;
-	}
-	if (level === "elevated") {
-		return SUPPORT_RESOURCES;
+ * the same threshold at which the reflect flow shows resources. `country` is
+ * the sender's, whose words earned the card; unknown gets the fallback. */
+export function crisisResourcesFor(
+	level: SafeguardLevel,
+	country?: string | null
+): Resource[] | null {
+	if (level === "crisis" || level === "elevated") {
+		return resourcesFor(level === "crisis" ? "crisis" : "support", country);
 	}
 	return null;
 }
+
+/** The country of the side that sent the moderated message. */
+export const senderCountry = internalQuery({
+	args: {
+		conversationId: v.id("xolacer_conversations"),
+		senderRole: conversationRoleValidator,
+	},
+	handler: async (ctx, { conversationId, senderRole }) => {
+		const conversation = await ctx.db.get(
+			"xolacer_conversations",
+			conversationId
+		);
+		if (!conversation) {
+			return null;
+		}
+		const profileId =
+			senderRole === "user"
+				? conversation.userProfileId
+				: conversation.xolacerProfileId;
+		return (await countryOf(ctx, profileId)) ?? null;
+	},
+	returns: v.union(v.null(), v.string()),
+});
 
 /**
  * The post-delivery lane (#344). Scheduled by the Stream webhook after the
@@ -136,7 +156,15 @@ async function deliverVerdict(
 	args: DeliveryArgs
 ): Promise<void> {
 	try {
-		const resources = crisisResourcesFor(args.level);
+		const resources = crisisResourcesFor(
+			args.level,
+			args.level === "crisis" || args.level === "elevated"
+				? await ctx.runQuery(internal.ai.chat.moderate.senderCountry, {
+						conversationId: args.conversationId,
+						senderRole: args.senderRole,
+					})
+				: null
+		);
 		if (resources) {
 			await sendStreamSystemMessage(args.streamChannelId, {
 				id: `${CRISIS_RESOURCES_KIND}_${args.streamMessageId}`,

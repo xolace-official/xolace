@@ -452,6 +452,7 @@ import type * as pieces_validators from "../pieces/validators.js";
 import type * as plusOffers from "../plusOffers.js";
 import type * as posthog from "../posthog.js";
 import type * as preferences from "../preferences.js";
+import type * as preferences_country from "../preferences/country.js";
 import type * as preferences_explore from "../preferences/explore.js";
 import type * as preferences_profileCards from "../preferences/profileCards.js";
 import type * as preferences_quoteBackground from "../preferences/quoteBackground.js";
@@ -964,6 +965,7 @@ declare const fullApi: ApiFromModules<{
   plusOffers: typeof plusOffers;
   posthog: typeof posthog;
   preferences: typeof preferences;
+  "preferences/country": typeof preferences_country;
   "preferences/explore": typeof preferences_explore;
   "preferences/profileCards": typeof preferences_profileCards;
   "preferences/quoteBackground": typeof preferences_quoteBackground;

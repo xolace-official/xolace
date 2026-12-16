@@ -1,7 +1,7 @@
 // Per-country crisis resources (emergency number and helplines). Client-safe: the
 // mobile crisis resources screen and the backend both read this list, so the app
 // and a channel's crisis reply never give a user two different numbers. The
-// safeguard module's Ghana-only list (`ai/safeguard.ts`) is separate for now.
+// safeguard's cards (`ai/safeguard.ts`, `resourcesFor`) are built from it too.
 
 export type Resource = {
 	type: "phone" | "url" | "text" | "email";

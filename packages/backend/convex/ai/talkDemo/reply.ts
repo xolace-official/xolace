@@ -122,8 +122,12 @@ export const reply = action({
 			internal.talkDemo.demo.claimTurn,
 			{}
 		);
+		const country = await ctx.runQuery(
+			internal.preferences.country.ofCaller,
+			{}
+		);
 		const turn = await replyToLine(words, {
-			checkSafety: checkAnswerSafety,
+			checkSafety: (text) => checkAnswerSafety(text, country),
 			writeQuestion,
 		});
 		await ctx.runMutation(internal.talkDemo.demo.markEnded, {

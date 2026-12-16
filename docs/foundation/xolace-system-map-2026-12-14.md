@@ -559,7 +559,7 @@ flowchart LR
     CHM["ai/chat/moderate<br/>(Haiku)"]
     CT["library/crisisTerms<br/>whole-word list"]
     ESC[("escalation_events<br/>(outlives session)")]
-    CARE["Care card<br/>(Ghana-first list in safeguard.ts)"]
+    CARE["Care card<br/>(safeguard.ts resourcesFor, per country)"]
     HELP["/crisis-resources<br/>lib/crisisResources.ts per country"]
     HOLD["Outreach 72 h hold"]
     FU["Acute / elevated<br/>follow-up"]
@@ -1560,7 +1560,7 @@ All of these were seen in code on 2026-12-14. Several were re-checked directly w
 
 **Safety and privacy**
 
-9. **Two crisis-resource sources.** The in-mirror care card uses a hard-coded, Ghana-first list in `ai/safeguard.ts`. `/crisis-resources` uses the per-country `lib/crisisResources.ts`. There are also three separate keyword lists: vent, Browse search and Talk's phrase floor.
+9. **Three keyword lists.** Vent, Browse search and Talk's phrase floor each keep their own. (Crisis resources are one list now: every card comes from `lib/crisisResources.ts` through `ai/safeguard.ts`'s `resourcesFor`, by the country the app sends; an unknown country still gets the Ghana-first fallback.)
 10. **Talk's `CRISIS_LINE` is still a draft.** It is marked `REVIEW(#581)`: the wording must be human-reviewed before launch.
 11. **Pool gap for elevated Talks (defence in depth).** `isPoolable` excludes only crisis, and the anonymizer falls back to `mirrorText`. A Talk at elevated could therefore be pooled if a client sent `contributedReflection: true`. The current client never offers it.
 12. **`REFLECTION_AUTHOR_KEY` missing** means peer reflections are pooled with no author tag, so a contributor could see their own line.

@@ -668,7 +668,8 @@ released as soon as it's ready, with no soak, shadow mode or watch gate:
 - Outside this map but noticed:
   - pattern nudges compare times in UTC
     ([Inventory](https://github.com/xolace-official/xolace/issues/726));
-  - `ai/safeguard.ts`'s Ghana-only `CRISIS_RESOURCES` should read the shared list;
+  - `ai/safeguard.ts`'s Ghana-only `CRISIS_RESOURCES` should read the shared list
+    (done: `resourcesFor`, by `preferences.country`);
   - the purge coverage test ([filed](https://github.com/xolace-official/xolace/issues/735)).
 
 ## Filled in while writing this spec

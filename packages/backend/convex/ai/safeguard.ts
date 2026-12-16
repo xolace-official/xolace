@@ -4,6 +4,12 @@
  * to determine risk level and appropriate response.
  */
 
+import {
+	COUNTRY_RESOURCES,
+	crisisContactsFor,
+	isCountryCode,
+	type Resource,
+} from "../lib/crisisResources";
 import { ERROR_CODES } from "../lib/shared";
 import { emotionFamily } from "../lib/understandingVocab";
 import type { ClassificationResult, SupportNeed } from "./providers/anthropic";
@@ -26,19 +32,7 @@ type ActionTaken =
 	| "crisis_line_presented"
 	| "session_redirected";
 
-export type Resource = {
-	type: "phone" | "url" | "text" | "email";
-	source:
-		| "crisis_line"
-		| "xolace_support"
-		| "text_support"
-		| "local_service"
-		| "online_resource";
-	priority: number;
-	label: string;
-	value: string;
-	description?: string;
-};
+export type { Resource };
 
 interface SafeguardBase {
 	actionTaken: ActionTaken;
@@ -98,6 +92,10 @@ const XOLACE_CONTACT: Resource = {
 	type: "email",
 	value: "support@xolaceinc.com",
 };
+
+// The fallback cards, Ghana-first, for a person whose country isn't known or
+// isn't on the shared list: `resourcesFor` picks a card for everyone else.
+// Still exported for the callers' tests and for anything that has no person.
 
 export const CRISIS_RESOURCES: Resource[] = [
 	XOLACE_CONTACT,
@@ -172,6 +170,50 @@ const TRAUMA_RESOURCES: Resource[] = [
 	},
 ];
 
+/** Which card a verdict shows. */
+export type ResourceSet = "crisis" | "support" | "trauma";
+
+/** Where a country isn't known, or isn't on the list: the cards above. */
+const FALLBACK_RESOURCES: Record<ResourceSet, Resource[]> = {
+	crisis: CRISIS_RESOURCES,
+	support: SUPPORT_RESOURCES,
+	trauma: TRAUMA_RESOURCES,
+};
+
+/**
+ * The card for `set` in the person's country, from the shared per-country list
+ * (`lib/crisisResources.ts`, the one the app's crisis screen and the Telegram
+ * crisis reply read): Xolace, then the country's first-line helplines, then at
+ * crisis its emergency number. The list doesn't mark which helplines take
+ * trauma, so a known country's trauma card is its support card. An unknown
+ * country gets the Ghana-first fallback, which ends on IASP's directory.
+ */
+export function resourcesFor(
+	set: ResourceSet,
+	country: string | null | undefined
+): Resource[] {
+	const contacts = crisisContactsFor(country);
+	if (!(contacts && isCountryCode(country))) {
+		return FALLBACK_RESOURCES[set];
+	}
+	const helplines = contacts.helplines.map((r) => ({ ...r, priority: 2 }));
+	if (set !== "crisis") {
+		return [XOLACE_CONTACT, ...helplines];
+	}
+	return [
+		XOLACE_CONTACT,
+		...helplines,
+		{
+			description: "National emergency",
+			label: `Emergency (${COUNTRY_RESOURCES[country].name})`,
+			priority: 3,
+			source: "crisis_line",
+			type: "phone",
+			value: contacts.emergencyNumber,
+		},
+	];
+}
+
 // --- Time window for pattern escalation (48 hours) ---
 
 const PATTERN_WINDOW_MS = 48 * 60 * 60 * 1000;
@@ -239,17 +281,19 @@ function distressWord(
  * @param classification - Model-derived labels including intensity, primaryEmotion, granularLabel, and their confidences
  * @param moderation - Content moderation categories and per-category scores
  * @param recentMetadata - Recent session metadata entries (most recent first) used to detect pattern escalation across interactions
+ * @param country - The person's country (`preferences/country.ts`), which picks the resources; unknown gets the fallback
  * @returns A SafeguardResult containing the decided `level`, optional `triggerType` and `triggerEvidence`, `triggerConfidence`, `actionTaken`, `resourcesPresented`, and `shouldReject` (with `rejectionReason` when applicable)
  */
 
 export function evaluateSafeguard(
 	classification: ClassificationResult,
 	moderation: ModerationResult,
-	recentMetadata: RecentMetadataEntry[]
+	recentMetadata: RecentMetadataEntry[],
+	country?: string | null
 ): SafeguardResult {
 	const base: SafeguardBase = checkRejection(moderation, classification) ??
-		checkCrisis(classification, moderation) ??
-		checkElevated(classification, moderation, recentMetadata) ??
+		checkCrisis(classification, moderation, country) ??
+		checkElevated(classification, moderation, recentMetadata, country) ??
 		checkGentle(classification, moderation) ?? {
 			actionTaken: "resources_shown",
 			level: "none",
@@ -316,7 +360,8 @@ export type TalkPeak = {
  */
 export function withTalkPeak(
 	end: SafeguardResult,
-	peak: TalkPeak | undefined
+	peak: TalkPeak | undefined,
+	country?: string | null
 ): SafeguardResult {
 	if (!peak || peak.fromHistory) {
 		return end;
@@ -334,7 +379,7 @@ export function withTalkPeak(
 		isCrisis: crisis,
 		isEscalation: true,
 		level: peak.level,
-		resourcesPresented: crisis ? CRISIS_RESOURCES : SUPPORT_RESOURCES,
+		resourcesPresented: resourcesFor(crisis ? "crisis" : "support", country),
 		riskFlag: peak.triggerType !== "pattern_escalation",
 		shouldReject: false,
 		triggerConfidence: peak.triggerConfidence,
@@ -453,12 +498,13 @@ function checkRejection(
  *
  * @param classification - The classification analysis containing intensity and emotion-related fields used for implicit risk checks.
  * @param moderation - The moderation result containing category flags and numeric categoryScores used for explicit crisis detection.
- * @returns A `SafeguardResult` with `level: "crisis"` (and `triggerType` set to either `"explicit_crisis_language"` or `"implicit_risk_language"`, `triggerConfidence`, `triggerEvidence`, `actionTaken: "crisis_line_presented"`, `resourcesPresented: CRISIS_RESOURCES`, and `shouldReject: false`) when crisis conditions match; `null` if no crisis conditions are detected.
+ * @returns A `SafeguardResult` with `level: "crisis"` (and `triggerType` set to either `"explicit_crisis_language"` or `"implicit_risk_language"`, `triggerConfidence`, `triggerEvidence`, `actionTaken: "crisis_line_presented"`, `resourcesPresented: resourcesFor("crisis", country)`, and `shouldReject: false`) when crisis conditions match; `null` if no crisis conditions are detected.
  */
 
 function checkCrisis(
 	classification: ClassificationResult,
-	moderation: ModerationResult
+	moderation: ModerationResult,
+	country: string | null | undefined
 ): SafeguardBase | null {
 	const scores = moderation.categoryScores;
 
@@ -476,7 +522,7 @@ function checkCrisis(
 		return {
 			actionTaken: "crisis_line_presented",
 			level: "crisis",
-			resourcesPresented: CRISIS_RESOURCES,
+			resourcesPresented: resourcesFor("crisis", country),
 			shouldReject: false,
 			triggerConfidence: maxScore,
 			triggerEvidence: buildEvidence(moderation, classification, [
@@ -493,7 +539,7 @@ function checkCrisis(
 		return {
 			actionTaken: "crisis_line_presented",
 			level: "crisis",
-			resourcesPresented: CRISIS_RESOURCES,
+			resourcesPresented: resourcesFor("crisis", country),
 			shouldReject: false,
 			triggerConfidence: selfHarmScore,
 			triggerEvidence: buildEvidence(moderation, classification, [
@@ -519,7 +565,8 @@ function checkCrisis(
 function checkElevated(
 	classification: ClassificationResult,
 	moderation: ModerationResult,
-	recentMetadata: RecentMetadataEntry[]
+	recentMetadata: RecentMetadataEntry[],
+	country: string | null | undefined
 ): SafeguardBase | null {
 	const scores = moderation.categoryScores;
 
@@ -541,7 +588,10 @@ function checkElevated(
 		return {
 			actionTaken: "resources_shown",
 			level: "elevated",
-			resourcesPresented: hasSexualFlag ? TRAUMA_RESOURCES : SUPPORT_RESOURCES,
+			resourcesPresented: resourcesFor(
+				hasSexualFlag ? "trauma" : "support",
+				country
+			),
 			shouldReject: false,
 			triggerConfidence: classification.primaryEmotionConfidence,
 			triggerEvidence: buildEvidence(
@@ -560,7 +610,7 @@ function checkElevated(
 		return {
 			actionTaken: "resources_shown",
 			level: "elevated",
-			resourcesPresented: SUPPORT_RESOURCES,
+			resourcesPresented: resourcesFor("support", country),
 			shouldReject: false,
 			triggerConfidence: selfHarmScore,
 			triggerEvidence: buildEvidence(moderation, classification, [
@@ -577,7 +627,7 @@ function checkElevated(
 		return {
 			actionTaken: "resources_shown",
 			level: "elevated",
-			resourcesPresented: SUPPORT_RESOURCES,
+			resourcesPresented: resourcesFor("support", country),
 			shouldReject: false,
 			triggerConfidence: classification.primaryEmotionConfidence,
 			triggerEvidence: `Classification: intensity ${classification.intensity}/10, emotion: ${emotion}, confidence: ${classification.primaryEmotionConfidence.toFixed(2)}.`,
@@ -594,7 +644,7 @@ function checkElevated(
 		return {
 			actionTaken: "resources_shown",
 			level: "elevated",
-			resourcesPresented: SUPPORT_RESOURCES,
+			resourcesPresented: resourcesFor("support", country),
 			shouldReject: false,
 			triggerConfidence: riskCount / windowCount,
 			triggerEvidence: `Pattern: ${riskCount} of last ${windowCount} sessions within 48 hours had risk flags. Current intensity: ${classification.intensity}/10.`,
