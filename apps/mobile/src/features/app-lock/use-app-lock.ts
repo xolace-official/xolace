@@ -1,7 +1,5 @@
-import * as LocalAuthentication from "expo-local-authentication";
-import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 import { toast } from "@/components/shared/toast";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
 import {
@@ -10,70 +8,16 @@ import {
 	appLockStep,
 	appLockView,
 	initialAppLock,
-	type UnlockPurpose,
 	type UnlockResult,
 } from "@/features/app-lock/app-lock-model";
-import {
-	type AppLockSetting,
-	DEFAULT_TIMEOUT_MS,
-	parseSetting,
-	settingKey,
-	writeSetting,
-} from "@/features/app-lock/app-lock-setting";
+import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
-
-const readSetting = async (userId: string) =>
-	parseSetting(await SecureStore.getItemAsync(settingKey(userId)));
-
-const saveSetting = (userId: string, setting: AppLockSetting) =>
-	SecureStore.setItemAsync(settingKey(userId), writeSetting(setting));
-
-/** The phone can confirm it's the owner: a biometric or at least a passcode. */
-async function canAuthenticate(): Promise<boolean> {
-	const level = await LocalAuthentication.getEnrolledLevelAsync();
-	return level !== LocalAuthentication.SecurityLevel.NONE;
-}
-
-function resultOf(
-	outcome: LocalAuthentication.LocalAuthenticationResult
-): UnlockResult {
-	if (outcome.success) {
-		return "success";
-	}
-	switch (outcome.error) {
-		case "user_cancel":
-		case "app_cancel":
-		case "system_cancel":
-		case "user_fallback":
-			return "cancelled";
-		case "passcode_not_set":
-		case "not_enrolled":
-			return "no_passcode";
-		default:
-			return "failed";
-	}
-}
-
-/** Android 9 and 10 refuse a class 3 biometric with the PIN fallback, so they take class 2. */
-const SECURITY_LEVEL =
-	Platform.OS === "android" && Number(Platform.Version) < 30
-		? "weak"
-		: "strong";
-
-async function authenticate(purpose: UnlockPurpose): Promise<UnlockResult> {
-	try {
-		return resultOf(
-			await LocalAuthentication.authenticateAsync({
-				// Android: a biometric, or the phone's PIN, pattern or password.
-				biometricsSecurityLevel: SECURITY_LEVEL,
-				disableDeviceFallback: false,
-				promptMessage: C.prompt[purpose],
-			})
-		);
-	} catch {
-		return "failed";
-	}
-}
+import {
+	authenticate,
+	canAuthenticate,
+	readSetting,
+	saveSetting,
+} from "@/features/app-lock/device-lock";
 
 /** The model in a ref, so an event's next state is known at once (the prompt's generation). */
 function useAppLockMachine() {
