@@ -12,6 +12,7 @@ const SIGNED_OUT: RootGateInput = {
 	cantReachXolace: false,
 	onboardingComplete: undefined,
 	readingHelp: false,
+	readingUpdateHelp: false,
 	seatHeld: false,
 	updateRequired: false,
 };
@@ -25,15 +26,18 @@ function* everyInput(): Generator<RootGateInput> {
 					for (const cantReachXolace of [true, false]) {
 						for (const readingHelp of [true, false]) {
 							for (const updateRequired of [true, false]) {
-								yield {
-									authenticated,
-									authLoading,
-									cantReachXolace,
-									onboardingComplete,
-									readingHelp,
-									seatHeld,
-									updateRequired,
-								};
+								for (const readingUpdateHelp of [true, false]) {
+									yield {
+										authenticated,
+										authLoading,
+										cantReachXolace,
+										onboardingComplete,
+										readingHelp,
+										readingUpdateHelp,
+										seatHeld,
+										updateRequired,
+									};
+								}
 							}
 						}
 					}
@@ -160,8 +164,18 @@ describe("rootGate", () => {
 			if (input.updateRequired && !input.readingHelp) {
 				expect(rootGate(input)).toBe("(update-required)");
 			}
-			if (!input.updateRequired) {
+			if (!(input.updateRequired || input.readingUpdateHelp)) {
 				expect(rootGate(input)).not.toBe("(update-required)");
+			}
+		}
+	});
+
+	it("keeps crisis resources open from the update screen once it's no longer required", () => {
+		for (const input of everyInput()) {
+			if (input.readingUpdateHelp && !input.readingHelp) {
+				expect(rootGate({ ...input, updateRequired: false })).toBe(
+					"(update-required)"
+				);
 			}
 		}
 	});

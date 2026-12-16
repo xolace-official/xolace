@@ -197,7 +197,10 @@ const AppContent = () => {
 				<Stack.Protected guard={isGroupOpen(gate, "(update-required)")}>
 					<Stack.Screen name="(update-required)" options={NO_HEADER} />
 				</Stack.Protected>
-				<Stack.Screen name="update" options={rootSheet} />
+				{/* Guarded so a notice already open closes when "Update to continue" takes over. */}
+				<Stack.Protected guard={gate !== "(update-required)"}>
+					<Stack.Screen name="update" options={rootSheet} />
+				</Stack.Protected>
 				<Stack.Protected guard={TEST_BUILD}>
 					<Stack.Screen name="e2e-sign-in" options={NO_HEADER} />
 				</Stack.Protected>
