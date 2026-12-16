@@ -59,11 +59,11 @@ export function createToastChannel<P>({
 		detach() {
 			presenter = null;
 		},
-		hold(next: boolean) {
-			if (next && !held && presenter) {
+		hold(nextHeld: boolean) {
+			if (nextHeld && !held && presenter) {
 				onHold?.(presenter);
 			}
-			held = next;
+			held = nextHeld;
 			flush();
 		},
 		send(run: (p: P) => void) {

@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect } from "react";
 import { Keyboard, Modal, Platform, View } from "react-native";
 import { FullWindowOverlay } from "react-native-screens";
-import { holdToasts } from "@/components/shared/toast";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { AppLockScreen } from "@/features/app-lock/app-lock-screen";
 import { a11yHidden } from "@/lib/utils";
@@ -61,10 +60,9 @@ function CoverLayer({ children }: { children: ReactNode }) {
 /** The lock stays until the owner confirms it's them: Android back does nothing. */
 const ignoreBack = () => undefined;
 
-/** While covered, nothing new shows beneath: no open keyboard, no toast (one sent now shows after unlock). */
+/** While covered, the keyboard beneath closes. Toasts are held by the data hook. */
 function useHoldBeneath(covered: boolean) {
 	useEffect(() => {
-		holdToasts(covered);
 		if (covered) {
 			Keyboard.dismiss();
 		}

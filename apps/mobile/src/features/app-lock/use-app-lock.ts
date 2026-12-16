@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { toast } from "@/components/shared/toast";
+import { holdToasts, toast } from "@/components/shared/toast";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
 import { appLockView } from "@/features/app-lock/app-lock-model";
 import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
@@ -73,6 +73,12 @@ export function useAppLockData(userId: string | null): AppLock {
 		}
 		return () => subscription.remove();
 	}, [read, refreshAvailable, retryUnknownSetting, send]);
+
+	/** No toast shows over the cover or is read out beneath it; the latest waits for unlock. */
+	useEffect(() => {
+		holdToasts(view.covered);
+		return () => holdToasts(false);
+	}, [view.covered]);
 
 	/** Saves in the order they were asked for, so a quick off-then-on ends on. */
 	const queue = useRef<Promise<unknown>>(Promise.resolve());

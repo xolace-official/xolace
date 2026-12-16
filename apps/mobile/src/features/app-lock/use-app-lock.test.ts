@@ -11,6 +11,7 @@ import { useAppLockData } from "./use-app-lock";
 
 const phone = vi.hoisted(() => ({
 	authenticate: vi.fn(),
+	holdToasts: vi.fn(),
 	listeners: new Set<(next: string) => void>(),
 	readSetting: vi.fn(),
 	saveSetting: vi.fn(),
@@ -33,7 +34,10 @@ vi.mock("./device-lock", () => ({
 	readSetting: phone.readSetting,
 	saveSetting: phone.saveSetting,
 }));
-vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
+vi.mock("@/components/shared/toast", () => ({
+	holdToasts: phone.holdToasts,
+	toast: vi.fn(),
+}));
 
 /** Each prompt waits until the test answers it. */
 function promptsAnsweredByHand() {
@@ -141,5 +145,35 @@ describe("useAppLockData with a setting it couldn't read", () => {
 		});
 		expect(phone.readSetting).toHaveBeenCalledTimes(3);
 		hook.unmount();
+	});
+});
+
+describe("useAppLockData and toasts", () => {
+	it("holds toasts while covered and lets them go on unlock", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
+
+		await act(async () => answers[0]?.("success"));
+		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
+		hook.unmount();
+	});
+
+	it("lets toasts go when the signed-in app unmounts while covered", async () => {
+		promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		expect(hook.result().state.covered).toBe(true);
+		hook.unmount();
+		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
 	});
 });
