@@ -1,15 +1,18 @@
 import { useLayoutEffect } from "react";
 import { dropHeldToast, holdToasts } from "@/components/shared/toast";
 import { quietAnnouncements } from "@/lib/announce";
+import { dropRoute, holdNavigation } from "@/lib/navigation-gate";
 
 /**
- * While covered, nothing new shows or speaks beneath: a toast waits for unlock (only the
- * latest), and announcements are dropped. Speech comes back first, so the toast that
- * waited is read out when it shows.
+ * While covered, nothing new shows, speaks or opens beneath: a toast waits for unlock (only
+ * the latest), announcements are dropped, and a route the app starts by itself waits (only
+ * the latest). Speech comes back first, so the toast that waited is read out when it
+ * shows, and the route that waited opens last.
  */
 export function holdBeneath(covered: boolean) {
 	quietAnnouncements(covered);
 	holdToasts(covered);
+	holdNavigation(covered);
 }
 
 /**
@@ -24,6 +27,7 @@ export function useHoldBeneath(covered: boolean) {
 	useLayoutEffect(
 		() => () => {
 			dropHeldToast();
+			dropRoute();
 			holdBeneath(false);
 		},
 		[]

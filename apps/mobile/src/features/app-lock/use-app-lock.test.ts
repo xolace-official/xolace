@@ -12,6 +12,8 @@ import { useAppLockData } from "./use-app-lock";
 const phone = vi.hoisted(() => ({
 	authenticate: vi.fn(),
 	dropHeldToast: vi.fn(),
+	dropRoute: vi.fn(),
+	holdNavigation: vi.fn(),
 	holdToasts: vi.fn(),
 	listeners: new Set<(next: string) => void>(),
 	quiet: vi.fn(),
@@ -37,6 +39,10 @@ vi.mock("./device-lock", () => ({
 	saveSetting: phone.saveSetting,
 }));
 vi.mock("@/lib/announce", () => ({ quietAnnouncements: phone.quiet }));
+vi.mock("@/lib/navigation-gate", () => ({
+	dropRoute: phone.dropRoute,
+	holdNavigation: phone.holdNavigation,
+}));
 vi.mock("@/components/shared/toast", () => ({
 	dropHeldToast: phone.dropHeldToast,
 	holdToasts: phone.holdToasts,
@@ -152,8 +158,8 @@ describe("useAppLockData with a setting it couldn't read", () => {
 	});
 });
 
-describe("useAppLockData and toasts", () => {
-	it("holds toasts and quiets announcements while covered, and lets both go on unlock", async () => {
+describe("useAppLockData and what's beneath", () => {
+	it("holds toasts and navigation and quiets announcements while covered, and lets all go on unlock", async () => {
 		const answers = promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
 		const hook = renderHook(
@@ -163,14 +169,16 @@ describe("useAppLockData and toasts", () => {
 		await settle();
 		expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
 		expect(phone.quiet).toHaveBeenLastCalledWith(true);
+		expect(phone.holdNavigation).toHaveBeenLastCalledWith(true);
 
 		await act(async () => answers[0]?.("success"));
 		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
 		expect(phone.quiet).toHaveBeenLastCalledWith(false);
+		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);
 		hook.unmount();
 	});
 
-	it("holds toasts the moment it locks on a return, before the next render", async () => {
+	it("holds toasts and navigation the moment it locks on a return, before the next render", async () => {
 		const answers = promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
 		const now = vi.spyOn(Date, "now").mockReturnValue(0);
@@ -193,13 +201,14 @@ describe("useAppLockData and toasts", () => {
 			backAt("active");
 			expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
 			expect(phone.quiet).toHaveBeenLastCalledWith(true);
+			expect(phone.holdNavigation).toHaveBeenLastCalledWith(true);
 		});
 		expect(hook.result().state.status).toBe("locked");
 		now.mockRestore();
 		hook.unmount();
 	});
 
-	it("drops the waiting toast when the signed-in app unmounts while covered", async () => {
+	it("drops the waiting toast and route when the signed-in app unmounts while covered", async () => {
 		promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
 		const hook = renderHook(
@@ -214,5 +223,10 @@ describe("useAppLockData and toasts", () => {
 		const released = phone.holdToasts.mock.invocationCallOrder.at(-1) ?? 0;
 		expect(dropped).toBeLessThan(released);
 		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
+		expect(phone.dropRoute).toHaveBeenCalledTimes(1);
+		const routeDropped = phone.dropRoute.mock.invocationCallOrder[0] ?? 0;
+		const letGo = phone.holdNavigation.mock.invocationCallOrder.at(-1) ?? 0;
+		expect(routeDropped).toBeLessThan(letGo);
+		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);
 	});
 });
