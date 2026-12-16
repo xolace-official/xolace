@@ -14,6 +14,7 @@ import type {
 	UnlockResult,
 } from "@/features/app-lock/app-lock-types";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
+import { unlockResultOf } from "@/features/app-lock/unlock-outcome";
 
 export const readSetting = async (userId: string) =>
 	parseSetting(await SecureStore.getItemAsync(settingKey(userId)));
@@ -25,26 +26,6 @@ export const saveSetting = (userId: string, setting: AppLockSetting) =>
 export async function canAuthenticate(): Promise<boolean> {
 	const level = await LocalAuthentication.getEnrolledLevelAsync();
 	return level !== LocalAuthentication.SecurityLevel.NONE;
-}
-
-function resultOf(
-	outcome: LocalAuthentication.LocalAuthenticationResult
-): UnlockResult {
-	if (outcome.success) {
-		return "success";
-	}
-	switch (outcome.error) {
-		case "user_cancel":
-		case "app_cancel":
-		case "system_cancel":
-		case "user_fallback":
-			return "cancelled";
-		case "passcode_not_set":
-		case "not_enrolled":
-			return "no_passcode";
-		default:
-			return "failed";
-	}
 }
 
 /** Android 9 and 10 (API < 30): the passcode fallback is its own screen, behind the app. */
@@ -60,7 +41,7 @@ export async function authenticate(
 	purpose: UnlockPurpose
 ): Promise<UnlockResult> {
 	try {
-		return resultOf(
+		return unlockResultOf(
 			await LocalAuthentication.authenticateAsync({
 				// Android: a biometric, or the phone's PIN, pattern or password.
 				biometricsSecurityLevel: SECURITY_LEVEL,
