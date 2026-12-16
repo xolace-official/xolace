@@ -331,10 +331,9 @@ what it may show: ADR 0005. How each part works is in its file's header
 - **Testing widget settings:** the iOS 26.5 simulator ignores every widget setting
   (each AppEnum resolves to nil, so the layout gets the default), for both kinds. Our
   code is not the cause. Test settings on an iOS 27.1 simulator or a device.
-- **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
-  the Android Button `url` (expo/expo#51766), passes Android's widget size to the
-  layout as `widgetSize` (#957), and resolves the project root through `realpath` for
-  the layout registry (bun's isolated linker symlinks). Bumping
+- **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) passes
+  Android's widget size to the layout as `widgetSize` (#957) and resolves the project
+  root through `realpath` for the layout registry (bun's isolated linker symlinks). Bumping
   `expo-widgets`: `bun patch expo-widgets`, re-apply, `bun patch --commit`, and drop
   whatever upstream has merged.
 - **Verify:** native change, so a fresh dev build (`APP_VARIANT=development expo prebuild
