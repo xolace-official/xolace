@@ -16,6 +16,7 @@ import { NowPlayingHost } from "@/features/player/now-playing/now-playing-host";
 import { ReminderHandoverHost } from "@/features/quotes/reminders/reminder-handover-host";
 import { OpenAskHost } from "@/features/ratings/open-ask-host";
 import { WidgetSyncHost } from "@/features/widgets/widget-sync-host";
+import { useNavigationHeld } from "@/lib/navigation-gate";
 
 export type RootHost = {
 	readonly name: string;
@@ -38,17 +39,24 @@ function PieceNotice() {
 	return createElement(PieceNoticeHost, { isPresented: isPresentedRoute });
 }
 
+/** A host may open a screen: the launch cover has gone and the app lock is open. */
+function useUncovered() {
+	const revealed = useLaunchRevealed();
+	const held = useNavigationHeld();
+	return revealed && !held;
+}
+
 function GiftLinks() {
 	return createElement(GiftLinkHost, {
 		isPresented: isPresentedRoute,
-		revealed: useLaunchRevealed(),
+		uncovered: useUncovered(),
 	});
 }
 
 function GiftOffer() {
 	return createElement(GiftOfferHost, {
 		isPresented: isPresentedRoute,
-		revealed: useLaunchRevealed(),
+		uncovered: useUncovered(),
 	});
 }
 

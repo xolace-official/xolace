@@ -1,7 +1,8 @@
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
 import { useEffect, useState } from "react";
 import { GlassBanner } from "@/components/shared/glass-banner";
 import { useAppActive } from "@/components/shared/use-app-active";
+import { sendRoute } from "@/lib/navigation-gate";
 import { PIECES_COPY } from "../copy";
 import {
 	type NoticeMode,
@@ -89,9 +90,12 @@ export function PieceNoticeHost({
 			key={piece}
 			onDismiss={() => setShown(null)}
 			onPress={() =>
-				router.navigate({
-					params: { from: "banner", notice: shown.state, piece },
-					pathname: "/pieces/compose",
+				sendRoute({
+					action: "navigate",
+					href: {
+						params: { from: "banner", notice: shown.state, piece },
+						pathname: "/pieces/compose",
+					},
 				})
 			}
 		/>
