@@ -52,16 +52,22 @@ export function useAppLockData(userId: string | null): AppLock {
 
 	useEffect(() => {
 		refreshAvailable();
-		const subscription = AppState.addEventListener("change", (next) => {
+		const onChange = (next: string | null | undefined) => {
 			if (next === "active" || next === "inactive" || next === "background") {
 				send({ at: Date.now(), state: next, type: "app-state" });
 			}
 			if (next === "active") {
 				refreshAvailable();
 			}
-		});
+		};
+		const subscription = AppState.addEventListener("change", onChange);
+		// The model read the app state at render; a change before this listener existed
+		// would otherwise leave it waiting for the next one, with no prompt and no button.
+		if ((AppState.currentState === "active") !== read().active) {
+			onChange(AppState.currentState);
+		}
 		return () => subscription.remove();
-	}, [refreshAvailable, send]);
+	}, [read, refreshAvailable, send]);
 
 	/** Off only once it's saved, and only while the prompt's result still counts. */
 	const saveDisabled = useCallback(
