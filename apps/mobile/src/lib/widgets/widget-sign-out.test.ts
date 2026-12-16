@@ -6,10 +6,11 @@ import { sourceFiles } from "../../../scripts/themes/test-files";
 const root = join(import.meta.dirname, "../../..");
 const WRAP = "clearingWidget(";
 const IMPORTS_CLERK = /from "@clerk\//;
-// `signOut` destructured from Clerk's hooks: every later mention of it is Clerk's.
-const FROM_CLERK_HOOK = /\{[^}]*\bsignOut\b[^}]*\}\s*=\s*use(?:Auth|Clerk)\(/;
+// `signOut` destructured from Clerk's hooks, under its own name or another
+// (`{ signOut: out }`): every later mention of that name is Clerk's.
+const FROM_CLERK_HOOK = /\{([^}]*)\}\s*=\s*use(?:Auth|Clerk)\(/g;
+const BINDING = /\bsignOut\b(?:\s*:\s*(\w+))?/;
 const MEMBER = /\.signOut\b/g;
-const NAME = /\bsignOut\b/g;
 
 /** The [start, end) spans of every clearingWidget(...) call's arguments. */
 function wrapped(source: string): [number, number][] {
@@ -40,18 +41,24 @@ function unwrapped(source: string): number[] {
 	const spans = wrapped(source);
 	const inside = (index: number) =>
 		spans.some(([a, b]) => index > a && index < b);
-	const destructured = source.match(FROM_CLERK_HOOK);
-	const hookAt = destructured?.index ?? -1;
+	const hooks = [...source.matchAll(FROM_CLERK_HOOK)].flatMap((hook) => {
+		const binding = hook[1]?.match(BINDING);
+		return binding
+			? [{ at: hook.index, hook, name: binding[1] ?? "signOut" }]
+			: [];
+	});
+	const inHook = (index: number) =>
+		hooks.some(({ at, hook }) => index >= at && index < at + hook[0].length);
 	const mentions = [
 		...[...source.matchAll(MEMBER)].map((m) => m.index),
-		...(destructured
-			? [...source.matchAll(NAME)]
-					.map((m) => m.index)
-					.filter((i) => i < hookAt || i > hookAt + destructured[0].length)
-					.filter((i) => source[i - 1] !== ".")
-					// A key named signOut (`signOut: clearingWidget(signOut)`) isn't a read.
-					.filter((i) => !/^signOut\s*:/.test(source.slice(i, i + 12)))
-			: []),
+		...hooks.flatMap(({ name }) =>
+			[...source.matchAll(new RegExp(`\\b${name}\\b`, "g"))]
+				.map((m) => m.index)
+				.filter((i) => !inHook(i))
+				.filter((i) => source[i - 1] !== ".")
+				// A key of that name (`signOut: clearingWidget(signOut)`) isn't a read.
+				.filter((i) => !new RegExp(`^${name}\\s*:`).test(source.slice(i)))
+		),
 	];
 	return mentions
 		.filter((index) => !inside(index))
@@ -82,5 +89,13 @@ describe("signing out", () => {
 			unwrapped(`${hook}\nrun({ signOut: clearingWidget(signOut) });`)
 		).toEqual([3]);
 		expect(unwrapped(`${hook}\nrun({ signOut });`)).toEqual([3, 4]);
+		expect(
+			unwrapped("const { isSignedIn, signOut: out } = useAuth();\nout();")
+		).toEqual([2]);
+		expect(
+			unwrapped(
+				"const { signOut: out } = useClerk();\nconst a = clearingWidget(out);"
+			)
+		).toEqual([]);
 	});
 });
