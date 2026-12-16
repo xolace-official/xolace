@@ -22,6 +22,7 @@ const OFF: AppLockEvent = {
 	timeoutMs: MINUTE,
 	type: "setting-loaded",
 };
+const DISABLE: AppLockEvent = { phoneCanConfirm: true, type: "disable" };
 const at = (
 	state: "active" | "inactive" | "background",
 	time: number
@@ -338,7 +339,7 @@ describe("turning the lock on and off", () => {
 	});
 
 	it("turning it off asks for the prompt and stays on until it succeeds", () => {
-		const asking = appLockStep(unlocked(), { type: "disable" });
+		const asking = appLockStep(unlocked(), DISABLE);
 		expect(appLockView(asking)).toMatchObject({
 			prompt: "disable",
 			status: "unlocked",
@@ -352,7 +353,7 @@ describe("turning the lock on and off", () => {
 
 	it("a cancelled disable leaves the lock on, without a message", () => {
 		const cancelled = result(
-			startPrompt(appLockStep(unlocked(), { type: "disable" })),
+			startPrompt(appLockStep(unlocked(), DISABLE)),
 			"cancelled"
 		);
 		expect(appLockView(cancelled)).toMatchObject({
@@ -364,14 +365,14 @@ describe("turning the lock on and off", () => {
 
 	it("a failed disable leaves the lock on", () => {
 		const failed = result(
-			startPrompt(appLockStep(unlocked(), { type: "disable" })),
+			startPrompt(appLockStep(unlocked(), DISABLE)),
 			"failed"
 		);
 		expect(appLockView(failed).status).toBe("unlocked");
 	});
 
 	it("a disable that went to the background is ignored", () => {
-		const prompting = startPrompt(appLockStep(unlocked(), { type: "disable" }));
+		const prompting = startPrompt(appLockStep(unlocked(), DISABLE));
 		const stale = appLockStep(appLockStep(prompting, at("background", 100)), {
 			generation: prompting.unlocking?.generation ?? -1,
 			result: "success",
@@ -382,7 +383,7 @@ describe("turning the lock on and off", () => {
 
 	it("can't be turned off while locked", () => {
 		const locked = run([ON, at("active", 0)]);
-		const asked = appLockStep(locked, { type: "disable" });
+		const asked = appLockStep(locked, DISABLE);
 		expect(appLockView(asked).prompt).toBe("unlock");
 		expect(
 			appLockView(
@@ -392,6 +393,28 @@ describe("turning the lock on and off", () => {
 				)
 			).status
 		).toBe("unlocked");
+	});
+
+	it("turns off at once, without a prompt, when the phone can't confirm anyone", () => {
+		const off = appLockStep(unlocked(), {
+			phoneCanConfirm: false,
+			type: "disable",
+		});
+		expect(appLockView(off)).toMatchObject({
+			covered: false,
+			on: false,
+			prompt: null,
+			status: "off",
+		});
+	});
+
+	it("with no way to confirm, still can't be turned off while locked", () => {
+		const locked = run([ON, at("active", 0)]);
+		expect(
+			appLockView(
+				appLockStep(locked, { phoneCanConfirm: false, type: "disable" })
+			).status
+		).toBe("locked");
 	});
 
 	it("a prompt can't start for a purpose the view didn't ask for", () => {

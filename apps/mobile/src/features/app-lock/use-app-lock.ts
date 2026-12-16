@@ -127,7 +127,25 @@ export function useAppLockData(userId: string): AppLock {
 
 	return {
 		actions: {
-			disable: () => send({ type: "disable" }),
+			disable: async () => {
+				const { status, timeoutMs, unlocking } = stateRef.current;
+				if (status !== "unlocked" || unlocking) {
+					return;
+				}
+				// If the check itself fails, assume the phone can confirm, so it still prompts.
+				const phoneCanConfirm = await canAuthenticate().catch(() => true);
+				setAvailable(phoneCanConfirm);
+				if (phoneCanConfirm) {
+					send({ phoneCanConfirm, type: "disable" });
+					return;
+				}
+				try {
+					await saveSetting(userId, { enabled: false, timeoutMs });
+					send({ phoneCanConfirm, type: "disable" });
+				} catch {
+					toast(C.disableFailed, { variant: "danger" });
+				}
+			},
 			enable: async () => {
 				if (!available || stateRef.current.status !== "off") {
 					return;

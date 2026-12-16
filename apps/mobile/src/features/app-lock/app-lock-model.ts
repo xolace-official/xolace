@@ -44,7 +44,11 @@ export type AppLockEvent =
 	| { type: "unlock-started"; purpose: UnlockPurpose }
 	| { type: "unlock-result"; generation: number; result: UnlockResult }
 	| { type: "enable" }
-	| { type: "disable" };
+	/**
+	 * The switch, turned off. `phoneCanConfirm` is false when the phone has neither a
+	 * biometric nor a passcode: with nothing left to confirm the owner, it turns off at once.
+	 */
+	| { type: "disable"; phoneCanConfirm: boolean };
 
 export type AppLockView = {
 	readonly status: AppLockStatus;
@@ -168,9 +172,12 @@ export function appLockStep(
 				? { ...state, awaySince: null, status: "unlocked" }
 				: state;
 		case "disable":
-			return state.status === "unlocked" && !state.unlocking
+			if (state.status !== "unlocked" || state.unlocking) {
+				return state;
+			}
+			return event.phoneCanConfirm
 				? { ...state, due: "disable" }
-				: state;
+				: { ...state, awaySince: null, due: null, status: "off" };
 		default:
 			return state;
 	}
