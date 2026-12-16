@@ -295,6 +295,18 @@ describe("the automatic prompt", () => {
 		expect(appLockView(cancelled).prompt).toBeNull();
 	});
 
+	it("keeps a running prompt, and its result, through the inactive it causes", () => {
+		const prompting = startPrompt(run([ON, at("active", 0)]));
+		// iOS: the system prompt makes the app inactive, then active, before it answers.
+		const during = run([at("inactive", 10), at("active", 20)], prompting);
+		expect(appLockView(during)).toMatchObject({
+			prompt: null,
+			unlocking: true,
+		});
+		expect(during.generation).toBe(prompting.generation);
+		expect(appLockView(result(during, "success")).status).toBe("unlocked");
+	});
+
 	it("comes back once when a locked app returns from the background", () => {
 		const cancelled = result(
 			startPrompt(run([ON, at("active", 0)])),
