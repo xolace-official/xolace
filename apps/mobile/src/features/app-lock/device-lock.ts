@@ -3,16 +3,16 @@
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
-import type {
-	UnlockPurpose,
-	UnlockResult,
-} from "@/features/app-lock/app-lock-model";
 import {
 	type AppLockSetting,
 	parseSetting,
 	settingKey,
 	writeSetting,
 } from "@/features/app-lock/app-lock-setting";
+import type {
+	UnlockPurpose,
+	UnlockResult,
+} from "@/features/app-lock/app-lock-types";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 
 export const readSetting = async (userId: string) =>

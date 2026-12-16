@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-	type AppLockEvent,
-	type AppLockState,
-	appLockStep,
-	appLockView,
-	initialAppLock,
-} from "./app-lock-model";
+import { appLockStep, appLockView, initialAppLock } from "./app-lock-model";
+import type { AppLockEvent, AppLockState } from "./app-lock-types";
 
 const MINUTE = 60_000;
 

@@ -2,7 +2,7 @@ import { createContext, type ReactNode, use } from "react";
 import type {
 	AppLockMessage,
 	AppLockStatus,
-} from "@/features/app-lock/app-lock-model";
+} from "@/features/app-lock/app-lock-types";
 import { useAppLockData } from "@/features/app-lock/use-app-lock";
 
 export type AppLock = {

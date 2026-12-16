@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import type { AppLockMessage } from "@/features/app-lock/app-lock-model";
+import type { AppLockMessage } from "@/features/app-lock/app-lock-types";
 
 const methods =
 	Platform.OS === "ios"

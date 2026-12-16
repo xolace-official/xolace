@@ -3,14 +3,16 @@ import { AppState } from "react-native";
 import { toast } from "@/components/shared/toast";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
 import {
-	type AppLockEvent,
-	type AppLockState,
 	appLockStep,
 	appLockView,
 	initialAppLock,
-	type UnlockResult,
 } from "@/features/app-lock/app-lock-model";
 import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
+import type {
+	AppLockEvent,
+	AppLockState,
+	UnlockResult,
+} from "@/features/app-lock/app-lock-types";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import {
 	authenticate,
