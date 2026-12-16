@@ -15,6 +15,7 @@ import {
 	resourceValidator,
 	triggerTypeValidator,
 } from "../lib/validators";
+import { scheduleEscalationAlert } from "./alert";
 
 /** A channel crisis with no open card writes one event per day at most. */
 export const CHANNEL_DEDUPE_MS = 24 * 60 * 60 * 1000;
@@ -128,6 +129,9 @@ export async function raiseEscalation(
 			updatedAt: now,
 		});
 	}
+
+	// Tell staff (#992): a new event only, never a repeat deduped above.
+	await scheduleEscalationAlert(ctx, eventId);
 
 	return eventId;
 }

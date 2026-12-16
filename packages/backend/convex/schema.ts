@@ -1333,6 +1333,10 @@ export default defineSchema({
 		resourcesPresented: v.array(v.union(v.string(), resourceValidator)),
 		reviewedAt: v.optional(v.number()),
 
+		// The admin who reviewed it (their Clerk user id), from admin's
+		// Escalations page (#992). Absent on rows reviewed before that.
+		reviewedBy: v.optional(v.string()),
+
 		// --- Human Review ---
 		// For safety team oversight.
 		reviewedByHuman: v.boolean(),
