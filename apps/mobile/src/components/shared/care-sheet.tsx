@@ -4,7 +4,6 @@ import {
 	AccessibilityInfo,
 	findNodeHandle,
 	Pressable,
-	type Text,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -51,7 +50,7 @@ export function CareSheet({
 }) {
 	const insets = useSafeAreaInsets();
 	const faces = useThemeFaces();
-	const title = useRef<ComponentRef<typeof Text>>(null);
+	const title = useRef<ComponentRef<typeof AppText>>(null);
 	useEffect(() => {
 		if (!open) {
 			return;

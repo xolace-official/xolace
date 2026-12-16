@@ -127,6 +127,91 @@
         "!src/components/ui/heatmap-chart/use-heatmap-model.ts"
       ],
       "plugins": ["../../tools/biome/no-hex-color.grit"]
+    },
+    {
+      "includes": ["src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react-native": {
+                    "importNames": ["Text", "Image"],
+                    "message": "Text: AppText (src/components/shared/app-text). Images: expo-image, or Image from src/components/shared/styled.ts for className. apps/mobile/AGENTS.md, Conventions."
+                  },
+                  "expo-haptics": {
+                    "message": "Haptics go through @/lib/haptics, never expo-haptics. apps/mobile/AGENTS.md, Motion and haptics."
+                  },
+                  "@react-native-community/netinfo": {
+                    "message": "Read the connection through src/lib/connection/use-connection.ts (useOffline, useCantReachXolace, useReach), never NetInfo. apps/mobile/AGENTS.md, Conventions."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/components/shared/app-text.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "expo-haptics": {
+                    "message": "Haptics go through @/lib/haptics, never expo-haptics. apps/mobile/AGENTS.md, Motion and haptics."
+                  },
+                  "@react-native-community/netinfo": {
+                    "message": "Read the connection through src/lib/connection/use-connection.ts (useOffline, useCantReachXolace, useReach), never NetInfo. apps/mobile/AGENTS.md, Conventions."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/lib/connection/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react-native": {
+                    "importNames": ["Text", "Image"],
+                    "message": "Text: AppText (src/components/shared/app-text). Images: expo-image, or Image from src/components/shared/styled.ts for className. apps/mobile/AGENTS.md, Conventions."
+                  },
+                  "expo-haptics": {
+                    "message": "Haptics go through @/lib/haptics, never expo-haptics. apps/mobile/AGENTS.md, Motion and haptics."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!src/lib/widgets/**",
+        "!src/providers/nav-theme-provider.tsx"
+      ],
+      "plugins": ["../../tools/biome/no-faked-font-style.grit"]
+    },
+    {
+      "includes": ["src/**"],
+      "plugins": ["../../tools/biome/no-shared-value-dot-value.grit"]
     }
   ],
   "javascript": {

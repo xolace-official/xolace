@@ -1,0 +1,21 @@
+// Shared values are read with .get() and written with .set() (apps/mobile/AGENTS.md,
+// "Reanimated"): React Compiler can't see a .value access. Lexical: only a value the
+// same file creates (useSharedValue, useDerivedValue, useScrollOffset, makeMutable) is
+// caught by name; one that arrives as a prop or a hook's return is not.
+language js
+
+or {
+	`$sv.value`,
+	`$sv.value = $_`,
+	`$sv.value += $_`,
+	`$sv.value -= $_`
+} as $use where {
+	$use <: within JsModule() as $mod,
+	$mod <: contains or {
+		`const $sv = useSharedValue($_)`,
+		`const $sv = useDerivedValue($_)`,
+		`const $sv = useScrollOffset($_)`,
+		`const $sv = makeMutable($_)`
+	},
+	register_diagnostic(span=$use, message="Reanimated shared value: read with .get() and write with .set(), never .value (React Compiler can't see .value). apps/mobile/AGENTS.md, Conventions.")
+}

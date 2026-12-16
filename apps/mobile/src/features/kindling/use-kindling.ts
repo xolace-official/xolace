@@ -1,4 +1,3 @@
-import { useNetInfo } from "@react-native-community/netinfo";
 import * as Sentry from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
@@ -6,6 +5,7 @@ import { useNavigation, useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
+import { useOffline } from "@/lib/connection/use-connection";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { goHome } from "@/lib/landing";
@@ -31,7 +31,7 @@ export function useKindlingData(): Kindling {
 	const router = useRouter();
 	const navigation = useNavigation();
 	const posthog = usePostHog();
-	const offline = useNetInfo().isConnected === false;
+	const offline = useOffline();
 	const now = useQueryNow(HOUR_MS);
 	const active = useStableQuery(api.paths.getActive, {
 		now,

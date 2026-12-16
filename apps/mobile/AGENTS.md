@@ -25,20 +25,20 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
 
 ## Conventions
 
-- **Text:** never `Text` from `react-native`; use `AppText` (`src/components/shared/app-text`).
-  New code always passes a `variant` (`type-<variant>`, in `src/design/type.ts`);
+- **Text:** `AppText` (`src/components/shared/app-text`), never `Text` from `react-native`
+  (Biome `noRestrictedImports`, `biome.json`). New code always passes a `variant` (`type-<variant>`, in `src/design/type.ts`);
   `weight` and `italic` pick the theme's role. Without a `variant` AppText is the old
   one, kept for the screens the redesign hasn't replaced.
 - **Fonts:** each theme picks a font pair (`fonts` in `src/design/themes.ts`). Outside
   AppText use the role classes (`font-normal`, `font-semibold`, `font-display-bold`,
   `font-italic` …), the fixed faces (`font-mirror`, `font-letter`, `font-reader`,
-  `font-poster` …) or `useThemeFaces()` for style-only props. Never a numeric
-  `fontWeight` or `fontStyle: "italic"` with them: each weight is its own family.
+  `font-poster` …) or `useThemeFaces()` for style-only props. Each weight is its own
+  family: no bold or numeric `fontWeight`, no italic `fontStyle` (`tools/biome/no-faked-font-style.grit`).
   `src/design/fonts.ts` loads them: the pairs at launch (`useLaunchFonts`), a fixed face
   on the screen that draws it (`useFixedFaces`). Switch themes only through
   `setThemeWithFonts`. A new face goes in `font-sources.ts`. `cn` (`src/lib/cn.ts`)
   treats every `font-*` face as one group, so a later face class replaces an earlier one.
-- **Images:** `expo-image` only.
+- **Images:** `expo-image` only (same Biome rule).
 - **Styling:** Uniwind `className`; `cn()` to merge, `tv()` for variants.
   `StyleSheet.create()` only when unavoidable. Inline dynamic styles are fine. Use the
   shape and space tokens in `global.css` (`rounded-row`, `rounded-tile`, `rounded-card`,
@@ -59,8 +59,8 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
   sheets via `@gorhom/bottom-sheet`, sheets that are routes via `fitSheet`.
 - **Connection:** `useOffline()`, `useCantReachXolace()` and `useReach()` from
   `src/lib/connection/use-connection.ts` (one model, 3 s grace, root glossary's words).
-  Copy says "offline" only when the device is (`useReach()`). New code never reads NetInfo
-  or Convex's connection state itself. The root "You're offline." banner is a host
+  Copy says "offline" only when the device is (`useReach()`). Nothing outside
+  `src/lib/connection` reads NetInfo (Biome `noRestrictedImports`) or Convex's connection state. The root "You're offline." banner is a host
   (`features/offline-banner/`); a screen with its own connection message calls
   `useClaimOfflineMessage()` (`src/lib/connection/use-offline-claim.ts`) and the banner
   hides while that screen is focused. A screen whose data hasn't arrived wraps its spinner or
@@ -68,7 +68,8 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
   can be reached, "Can't load this right now." once it can't, never a timeout of its own.
 - **Convex reads with user-driven args** (paging, filters, tabs): `useStableQuery` /
   `useStablePaginatedQuery`, so the UI doesn't blank while new args load.
-- **Reanimated:** `.get()` / `.set()` on shared values, never `.value`.
+- **Reanimated:** `.get()` / `.set()` on shared values, never `.value`
+  (`tools/biome/no-shared-value-dot-value.grit`: catches a value the same file creates).
 - **Xolace+ status:** `usePlusEntitlement().status` is `"loading" | "plus" | "free"`
   (`PlusStatus`, `features/purchases/plus-status.ts`). While `"loading"`, never lock,
   upsell, track as free or revoke; draw a neutral state. `isPlus` is only for
@@ -175,7 +176,7 @@ worked example is `reach-me-on`: `reach-sheet-data.tsx` and `dev/`.
 (promise, story, sign-in) while signed out, `(intake)` until onboarding is complete, then
 `(protected)`, with `(cant-reach)` in place of the gate's spinner once Xolace can't be
 reached. Change who sees what there and in its tests, never with a `<Redirect>` in a
-screen. `seatHeld` (the store) keeps `(first-run)` up for the seated moment after a sign-in;
+screen (`navigation/protected-navigation.test.ts`). `seatHeld` (the store) keeps `(first-run)` up for the seated moment after a sign-in;
 the sign-in hook releases it, and an onboarded account goes straight to `(protected)`.
 The launch cover and native splash sit before the guard and aren't first run's.
 
@@ -226,7 +227,8 @@ check-in on its own. Where a screen PR adds to the shell:
   `navigation/screens.ts`; `moved-paths.test.ts` checks all three.
 - **Navigating to a route that may already be in the stack** (a tab, Reflect): use
   `<ReturnTo href />` (`src/lib/return-to.tsx`) or `router.dismissTo`, never `<Redirect>`,
-  `router.replace` or `router.navigate` from a pushed screen: those stack a second copy.
+  `router.replace` or `router.navigate`: those stack a second copy. Routes in
+  `(protected)` fail `navigation/protected-navigation.test.ts`; feature code isn't checked.
   Notification taps follow the same rule (`notificationTapPlan`: home is `dismissTo("/today")`,
   except on a held screen in `src/lib/held-routes.ts`, where a tap tears nothing down).
 
@@ -306,8 +308,8 @@ the foreground.
 - `src/features/import-cycles.test.ts` enforces the import and reduced-motion rules for
   `src/design`, `src/components/shared` and every non-legacy feature.
 - **Haptics:** `@/lib/haptics` only (iOS CoreHaptics patterns, Pulsar presets on Android),
-  or a Pulsar `Presets.*` call where production uses one; never `expo-haptics` or a second
-  vocabulary. A preset played straight from a tap belongs in the `preloadPresets` list in
+  or a Pulsar `Presets.*` call where production uses one; never a second vocabulary
+  (`expo-haptics` fails Biome `noRestrictedImports`). A preset played straight from a tap belongs in the `preloadPresets` list in
   `src/app/_layout.tsx`.
 
 ## Home-screen widget
@@ -324,7 +326,7 @@ what it may show: ADR 0005. How each part works is in its file's header
 - **What leaves the app** is `WidgetPayload` (`src/lib/widgets/payload.ts`): display-ready
   strings and colours only. `widget-model.test.ts` pins the keys; a new key goes in both.
 - **Sign-out:** every Clerk sign-out goes through `clearingWidget(signOut)`, which draws
-  the neutral "Open Xolace" first; a new sign-out site must too.
+  the neutral "Open Xolace" first (`widget-sign-out.test.ts`).
 - **Testing widget settings:** the iOS 26.5 simulator ignores every widget setting
   (each AppEnum resolves to nil, so the layout gets the default), for both kinds. Our
   code is not the cause. Test settings on an iOS 27.1 simulator or a device.

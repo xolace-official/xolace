@@ -1,5 +1,5 @@
 import { type ComponentRef, type ReactNode, useEffect, useRef } from "react";
-import { AccessibilityInfo, Pressable, type Text, View } from "react-native";
+import { AccessibilityInfo, Pressable, View } from "react-native";
 import { Presets } from "react-native-pulsar";
 import { AppText } from "@/components/shared/app-text";
 import { EaseView } from "@/design/ease";
@@ -25,7 +25,7 @@ function FadeUp({ delay, children }: { delay: number; children: ReactNode }) {
 }
 
 export function Choices({ onBack }: { onBack: () => void }) {
-	const titleRef = useRef<ComponentRef<typeof Text>>(null);
+	const titleRef = useRef<ComponentRef<typeof AppText>>(null);
 	useEffect(() => {
 		const id = setTimeout(() => {
 			if (titleRef.current) {
