@@ -164,6 +164,34 @@ describe("useAppLockData and toasts", () => {
 		hook.unmount();
 	});
 
+	it("holds toasts the moment it locks on a return, before the next render", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const now = vi.spyOn(Date, "now").mockReturnValue(0);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		await act(async () => answers[0]?.("success"));
+		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
+
+		const backAt = (state: string) => {
+			for (const listener of phone.listeners) {
+				listener(state);
+			}
+		};
+		await act(async () => backAt("background"));
+		now.mockReturnValue(ON.timeoutMs + 1);
+		await act(async () => {
+			backAt("active");
+			expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
+		});
+		expect(hook.result().state.status).toBe("locked");
+		now.mockRestore();
+		hook.unmount();
+	});
+
 	it("lets toasts go when the signed-in app unmounts while covered", async () => {
 		promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
