@@ -97,6 +97,37 @@ describe("a cold start", () => {
 	});
 });
 
+describe("right after a sign-in", () => {
+	const signedIn = initialAppLock(true, { signedInNow: true });
+
+	it("opens unlocked, with no prompt, when the lock is on", () => {
+		expect(appLockView(run([ON], signedIn))).toMatchObject({
+			covered: false,
+			on: true,
+			prompt: null,
+			status: "unlocked",
+		});
+	});
+
+	it("still runs the away clock afterwards", () => {
+		const back = run([ON, at("background", 0), at("active", MINUTE)], signedIn);
+		expect(appLockView(back)).toMatchObject({
+			prompt: "unlock",
+			status: "locked",
+		});
+	});
+
+	it("still locks when the setting can't be read", () => {
+		expect(
+			appLockView(appLockStep(signedIn, { type: "setting-failed" })).status
+		).toBe("locked");
+	});
+
+	it("a cold start with a restored session still locks", () => {
+		expect(appLockView(run([ON], initialAppLock(true))).status).toBe("locked");
+	});
+});
+
 describe("the away clock", () => {
 	it("stays unlocked just under the timeout", () => {
 		const back = run(

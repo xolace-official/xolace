@@ -35,9 +35,15 @@ export type AppLockState = {
 	readonly message: AppLockMessage | null;
 	/** The phone's facts the rules depend on (`AppLockOptions`). */
 	readonly promptLeavesApp: boolean;
+	readonly signedInNow: boolean;
 };
 
 export type AppLockOptions = {
+	/**
+	 * The session was created by a sign-in moments ago, not restored at launch: whoever
+	 * holds the phone just proved who they are, so the lock starts unlocked (story 35).
+	 */
+	readonly signedInNow?: boolean;
 	/**
 	 * The system prompt's passcode screen is a separate screen that sends the app to the
 	 * background (Android 9 and 10). A background that starts during our own prompt is
@@ -75,7 +81,7 @@ export type AppLockView = {
 
 export const initialAppLock = (
 	active: boolean,
-	{ promptLeavesApp = false }: AppLockOptions = {}
+	{ promptLeavesApp = false, signedInNow = false }: AppLockOptions = {}
 ): AppLockState => ({
 	active,
 	awaySince: null,
@@ -83,6 +89,7 @@ export const initialAppLock = (
 	generation: 0,
 	message: null,
 	promptLeavesApp,
+	signedInNow,
 	status: "loading",
 	timeoutMs: 0,
 	unlocking: null,
@@ -162,9 +169,12 @@ export function appLockStep(
 			if (state.status !== "loading") {
 				return state;
 			}
-			return event.enabled
-				? lock({ ...state, timeoutMs: event.timeoutMs })
-				: { ...state, status: "off", timeoutMs: event.timeoutMs };
+			if (!event.enabled) {
+				return { ...state, status: "off", timeoutMs: event.timeoutMs };
+			}
+			return state.signedInNow
+				? { ...state, status: "unlocked", timeoutMs: event.timeoutMs }
+				: lock({ ...state, timeoutMs: event.timeoutMs });
 		case "setting-failed":
 			return state.status === "loading" ? lock(state) : state;
 		case "app-state":

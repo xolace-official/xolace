@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearFreshSignIn, isFreshSignIn } from "@/lib/fresh-sign-in";
 import {
 	createSeatHold,
 	runSignIn,
@@ -120,6 +121,26 @@ describe("runSignIn", () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(store.seatHeld).toBe(false);
 		expect(store.accountPending).toBe(false);
+	});
+
+	it("notes a fresh sign-in once the session lands, so the app lock opens unlocked", async () => {
+		clearFreshSignIn();
+		const store = fakeStore();
+		await runSignIn("apple", deps(store, holdOn(store)));
+		expect(isFreshSignIn()).toBe(true);
+		clearFreshSignIn();
+	});
+
+	it("notes no fresh sign-in for a closed sheet", async () => {
+		clearFreshSignIn();
+		const store = fakeStore();
+		await runSignIn(
+			"apple",
+			deps(store, holdOn(store), {
+				start: () => Promise.resolve({ createdSessionId: null }),
+			})
+		);
+		expect(isFreshSignIn()).toBe(false);
 	});
 
 	it("never holds the seat for a closed sheet", async () => {

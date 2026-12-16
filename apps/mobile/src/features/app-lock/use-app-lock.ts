@@ -19,15 +19,19 @@ import {
 	readSetting,
 	saveSetting,
 } from "@/features/app-lock/device-lock";
+import { clearFreshSignIn, isFreshSignIn } from "@/lib/fresh-sign-in";
 
 /** The model in a ref, so an event's next state is known at once (the prompt's generation). */
 function useAppLockMachine() {
 	const ref = useRef<AppLockState>(
 		initialAppLock(AppState.currentState === "active", {
 			promptLeavesApp: PROMPT_LEAVES_APP,
+			signedInNow: isFreshSignIn(),
 		})
 	);
 	const [state, setState] = useState(ref.current);
+	// The sign-in has been counted; a later mount (no new sign-in) locks as usual.
+	useEffect(() => clearFreshSignIn(), []);
 	const send = useCallback((event: AppLockEvent) => {
 		ref.current = appLockStep(ref.current, event);
 		setState(ref.current);
