@@ -2,6 +2,7 @@ import { type Href, router } from "expo-router";
 import { useEffect, useSyncExternalStore } from "react";
 import { goHome } from "@/lib/landing";
 import { createNavigationGate } from "@/lib/navigation-gate-model";
+import { opensOnlyTheApp, routerPath } from "@/lib/router-path";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
 /** Where self-started navigation goes, and how: the gate opens it now or after unlock. */
@@ -53,19 +54,24 @@ export function rememberLockAtLaunch(on: boolean) {
 	zustandJSONStorage.setItem(LOCK_ON, on ? "1" : "0").catch(() => undefined);
 }
 
+/** What the router gets for a link while held: nothing warm, the landing at a cold start. */
+export const heldLinkPath = (initial: boolean) => (initial ? "/" : null);
+
 /**
  * `+native-intent`: a link opens now, or waits for unlock. While held, the router gets a
- * path that leaves the screen as it is: none for a warm link, the landing for a cold
- * start. "/" only opens the app, so nothing waits for it.
+ * path that leaves the screen as it is (`heldLinkPath`), and the link waits as a router
+ * path: a URL would go out to the OS and come back as a second link. A link that only
+ * opens the app has nothing to wait for.
  */
 export function linkThroughGate(path: string, initial: boolean): string | null {
 	if (!gate.held()) {
 		return path;
 	}
-	if (path !== "/") {
-		gate.send({ action: "navigate", href: path as Href });
+	const route = routerPath(path);
+	if (!opensOnlyTheApp(route)) {
+		gate.send({ action: "navigate", href: route as Href });
 	}
-	return initial ? "/" : null;
+	return heldLinkPath(initial);
 }
 
 /**

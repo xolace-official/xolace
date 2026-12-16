@@ -20,30 +20,40 @@ describe("links through the navigation gate", () => {
 
 	it("passes a link through while the gate is open", async () => {
 		const gate = await launch(false);
-		expect(gate.linkThroughGate("/talk-style", false)).toBe("/talk-style");
+		expect(gate.linkThroughGate("xolace://talk-style", false)).toBe(
+			"xolace://talk-style"
+		);
 	});
 
 	it("leaves a warm link's screen where it is while held, and opens the link after unlock", async () => {
 		const gate = await launch(false);
 		gate.holdNavigation(true);
-		expect(gate.linkThroughGate("/talk-style", false)).toBe(null);
+		expect(gate.linkThroughGate("xolace://talk-style", false)).toBe(null);
 		expect(router.navigate).not.toHaveBeenCalled();
 		gate.holdNavigation(false);
+		// A path, not the URL: the router hands anything with a scheme to the OS.
 		expect(router.navigate).toHaveBeenCalledWith("/talk-style");
 	});
 
 	it("holds a cold start's link when the lock was on last time, starting at the landing", async () => {
 		const gate = await launch(true);
-		expect(gate.linkThroughGate("/talk-style", true)).toBe("/");
+		expect(gate.linkThroughGate("xolace://vent?from=widget", true)).toBe("/");
 		gate.holdNavigation(false);
-		expect(router.navigate).toHaveBeenCalledWith("/talk-style");
+		expect(router.navigate).toHaveBeenCalledWith("/vent?from=widget");
 	});
 
 	it("has nothing to open after unlock for a link that only opens the app", async () => {
 		const gate = await launch(true);
-		expect(gate.linkThroughGate("/", false)).toBe(null);
+		expect(gate.linkThroughGate("xolace://?from=widget", false)).toBe(null);
 		gate.holdNavigation(false);
 		expect(router.navigate).not.toHaveBeenCalled();
+	});
+
+	it("holds a web link as its path, so it can't open in the browser", async () => {
+		const gate = await launch(true);
+		gate.linkThroughGate("https://www.xolaceinc.com/settings/gifts", false);
+		gate.holdNavigation(false);
+		expect(router.navigate).toHaveBeenCalledWith("/settings/gifts");
 	});
 
 	it("remembers the lock for the next launch, and forgets it", async () => {
