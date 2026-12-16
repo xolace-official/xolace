@@ -39,36 +39,10 @@ export function AppLockProvider({
 	return <AppLockContext value={value}>{children}</AppLockContext>;
 }
 
-function AccountLock({
-	userId,
-	children,
-}: {
-	userId: string;
-	children: ReactNode;
-}) {
-	return (
-		<AppLockProvider value={useAppLockData(userId)}>{children}</AppLockProvider>
-	);
-}
-
-const ignore = () => undefined;
-
-/** Between Clerk and Convex during a sign-out: no account to read, so stay covered. */
-const NO_ACCOUNT: AppLock = {
-	actions: { disable: ignore, enable: ignore, unlock: ignore },
-	state: {
-		available: null,
-		covered: true,
-		message: null,
-		on: false,
-		status: "loading",
-		unlocking: false,
-	},
-};
-
 /**
- * The app lock for the signed-in app. Keyed by account, so switching accounts starts
- * from that account's own setting, locked.
+ * The app lock for the signed-in app. One provider for every account, so a sign-out never
+ * remounts the app beneath it; a different account starts the lock over, from that
+ * account's own setting, locked.
  */
 export function AppLockData({
 	userId,
@@ -77,13 +51,10 @@ export function AppLockData({
 	userId: string | null | undefined;
 	children: ReactNode;
 }) {
-	if (!userId) {
-		return <AppLockProvider value={NO_ACCOUNT}>{children}</AppLockProvider>;
-	}
 	return (
-		<AccountLock key={userId} userId={userId}>
+		<AppLockProvider value={useAppLockData(userId ?? null)}>
 			{children}
-		</AccountLock>
+		</AppLockProvider>
 	);
 }
 

@@ -1,54 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { toast } from "@/components/shared/toast";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
-import {
-	appLockStep,
-	appLockView,
-	initialAppLock,
-} from "@/features/app-lock/app-lock-model";
+import { appLockView } from "@/features/app-lock/app-lock-model";
 import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
-import type {
-	AppLockEvent,
-	AppLockState,
-	UnlockResult,
-} from "@/features/app-lock/app-lock-types";
+import type { UnlockResult } from "@/features/app-lock/app-lock-types";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import {
 	authenticate,
 	canAuthenticate,
-	PROMPT_LEAVES_APP,
 	readSetting,
 	saveSetting,
 } from "@/features/app-lock/device-lock";
-import { clearFreshSignIn, isFreshSignIn } from "@/lib/fresh-sign-in";
-
-/** The model in a ref, so an event's next state is known at once (the prompt's generation). */
-function useAppLockMachine() {
-	const ref = useRef<AppLockState>(
-		initialAppLock(AppState.currentState === "active", {
-			promptLeavesApp: PROMPT_LEAVES_APP,
-			signedInNow: isFreshSignIn(),
-		})
-	);
-	const [state, setState] = useState(ref.current);
-	// The sign-in has been counted; a later mount (no new sign-in) locks as usual.
-	useEffect(() => clearFreshSignIn(), []);
-	const send = useCallback((event: AppLockEvent) => {
-		ref.current = appLockStep(ref.current, event);
-		setState(ref.current);
-		return ref.current;
-	}, []);
-	return { send, state, stateRef: ref };
-}
+import { useAppLockMachine } from "@/features/app-lock/use-app-lock-machine";
 
 /**
  * Binds the app lock model to the phone: the setting in SecureStore (per Clerk user),
  * `AppState` for the away clock, and `expo-local-authentication` for every prompt.
- * Mounted once, for the signed-in app (`AppLockData` in the protected layout).
+ * Mounted once, for the signed-in app (`AppLockData` in the protected layout). With no
+ * account (between Clerk and Convex during a sign-out) it stays covered and reads nothing.
  */
-export function useAppLockData(userId: string): AppLock {
-	const { send, state, stateRef } = useAppLockMachine();
+export function useAppLockData(userId: string | null): AppLock {
+	const { read, send, state } = useAppLockMachine(userId);
 	const view = appLockView(state);
 	const [available, setAvailable] = useState<boolean | null>(null);
 
@@ -57,6 +30,9 @@ export function useAppLockData(userId: string): AppLock {
 	}, []);
 
 	useEffect(() => {
+		if (!userId) {
+			return;
+		}
 		let live = true;
 		const load = async () => {
 			const setting = await readSetting(userId).catch(() => null);
@@ -90,11 +66,11 @@ export function useAppLockData(userId: string): AppLock {
 	/** Off only once it's saved, and only while the prompt's result still counts. */
 	const saveDisabled = useCallback(
 		async (generation: number): Promise<UnlockResult> => {
-			const current = () => stateRef.current.generation === generation;
-			if (!current()) {
+			const current = () => read().generation === generation;
+			if (!(userId && current())) {
 				return "cancelled";
 			}
-			const { timeoutMs } = stateRef.current;
+			const { timeoutMs } = read();
 			const saved = await saveSetting(userId, { enabled: false, timeoutMs })
 				.then(() => true)
 				.catch(() => false);
@@ -106,7 +82,7 @@ export function useAppLockData(userId: string): AppLock {
 			}
 			return saved ? "success" : "failed";
 		},
-		[stateRef, userId]
+		[read, userId]
 	);
 
 	useEffect(() => {
@@ -114,7 +90,7 @@ export function useAppLockData(userId: string): AppLock {
 		if (!purpose) {
 			return;
 		}
-		const before = stateRef.current;
+		const before = read();
 		const started = send({ purpose, type: "unlock-started" });
 		if (started === before || !started.unlocking) {
 			return;
@@ -132,13 +108,13 @@ export function useAppLockData(userId: string): AppLock {
 			}
 		};
 		finish();
-	}, [saveDisabled, send, stateRef, view.prompt]);
+	}, [saveDisabled, send, read, view.prompt]);
 
 	return {
 		actions: {
 			disable: async () => {
-				const { status, timeoutMs, unlocking } = stateRef.current;
-				if (status !== "unlocked" || unlocking) {
+				const { status, timeoutMs, unlocking } = read();
+				if (!userId || status !== "unlocked" || unlocking) {
 					return;
 				}
 				// If the check itself fails, assume the phone can confirm, so it still prompts.
@@ -156,7 +132,7 @@ export function useAppLockData(userId: string): AppLock {
 				}
 			},
 			enable: async () => {
-				if (!available || stateRef.current.status !== "off") {
+				if (!(userId && available) || read().status !== "off") {
 					return;
 				}
 				try {
