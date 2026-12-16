@@ -329,6 +329,8 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 		// 28 dp where it fits, smaller at the narrowest large widths (a day
 		// is 24 dp at 220 dp), always with a gap between neighbouring days.
 		const dot = Math.min(28, dayWidth - 4);
+		const dayLit = dark ? "#FFFFFFEB" : "#1D1830";
+		const dayUnlit = dark ? "#FFFFFF24" : "#1D18301F";
 		const panel =
 			week.state === "open" ? (
 				<Column
@@ -353,15 +355,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 									modifiers={[
 										size(dot, dot),
 										cornerRadius(dot / 2),
-										background(
-											day.showedUp
-												? dark
-													? "#FFFFFFEB"
-													: "#1D1830"
-												: dark
-													? "#FFFFFF24"
-													: "#1D18301F"
-										),
+										background(day.showedUp ? dayLit : dayUnlit),
 									]}
 								>
 									{day.showedUp ? (
