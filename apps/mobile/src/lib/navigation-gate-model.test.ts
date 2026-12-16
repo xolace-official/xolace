@@ -46,4 +46,19 @@ describe("createNavigationGate", () => {
 		gate.hold(true);
 		expect(listener).toHaveBeenCalledTimes(2);
 	});
+
+	it("tells listeners it let go even when the route that waited throws", () => {
+		const gate = createNavigationGate<string>(
+			() => {
+				throw new Error("router not ready");
+			},
+			{ held: true }
+		);
+		const listener = vi.fn();
+		gate.subscribe(listener);
+		gate.send("/upgrade");
+		expect(() => gate.hold(false)).toThrow("router not ready");
+		expect(gate.held()).toBe(false);
+		expect(listener).toHaveBeenCalledTimes(1);
+	});
 });

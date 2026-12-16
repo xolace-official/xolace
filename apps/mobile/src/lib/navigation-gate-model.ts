@@ -32,11 +32,15 @@ export function createNavigationGate<Route>(
 			held = next;
 			const replay = held ? null : waiting;
 			waiting = held ? waiting : null;
-			if (replay) {
-				open(replay.route);
-			}
-			for (const listener of listeners) {
-				listener();
+			// Listeners hear the new hold even if the replay throws, or they'd stay held.
+			try {
+				if (replay) {
+					open(replay.route);
+				}
+			} finally {
+				for (const listener of listeners) {
+					listener();
+				}
 			}
 		},
 		send: (route) => {
