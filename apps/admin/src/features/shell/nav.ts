@@ -21,6 +21,7 @@ import {
 	RadioTowerIcon,
 	ScanSearchIcon,
 	ShapesIcon,
+	SmartphoneIcon,
 } from "lucide-react";
 import type { Route } from "next";
 
@@ -65,6 +66,7 @@ export const NAV: NavGroup[] = [
 				icon: MessageSquareWarningIcon,
 				label: "Feedback",
 			},
+			{ href: "/app-version", icon: SmartphoneIcon, label: "App version" },
 		],
 		title: "App",
 	},

@@ -55,6 +55,8 @@ const EVENT = {
 };
 
 const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
+	"admin/appVersion:get": {},
+	"admin/appVersion:setMinimum": { minimum: "1.20.0", platform: "ios" },
 	"admin/audio:create": {
 		audio: { durationSec: 1, key: "x", sha256: "x" },
 		family: "music",

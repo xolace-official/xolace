@@ -210,6 +210,23 @@ export default defineSchema({
 	}).index("by_user_declared", ["userId", "declaredAt"]),
 
 	// ===========================================================
+	// MINIMUM APP VERSIONS (required update)
+	// ===========================================================
+	//
+	// Staff's minimum supported version per store, one row a platform at
+	// most. An app below it shows "Update to continue" and nothing else
+	// (`appVersion/minimum.ts`). `minimum` is null once staff clear it, so the
+	// row still says who cleared it and when; no row means none was ever set.
+	//
+	app_version_minimums: defineTable({
+		minimum: v.union(v.string(), v.null()),
+		platform: v.union(v.literal("ios"), v.literal("android")),
+		updatedAt: v.number(),
+		// The admin's Clerk user id, from their token.
+		updatedBy: v.string(),
+	}).index("by_platform", ["platform"]),
+
+	// ===========================================================
 	// KINDLING CATALOGUE — audio_tracks (#328)
 	// ===========================================================
 	//

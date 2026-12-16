@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 export const UPDATE_COPY = {
 	"new-version": {
 		description:
@@ -13,4 +15,19 @@ export const UPDATE_COPY = {
 		primaryLabel: "Got it",
 		title: "Update Ready",
 	},
+} as const;
+
+// Platform.select is inlined at build time, so neither binary names the other's store.
+const STORE_NAME = Platform.select({
+	android: "Google Play",
+	default: "the App Store",
+	ios: "the App Store",
+});
+
+export const REQUIRED_UPDATE_COPY = {
+	description: `This version of Xolace isn't supported anymore. Update from ${STORE_NAME} to keep going. Everything you've shared is safe and will be here when you're back.`,
+	needHelp: "Need help now?",
+	needHelpHint: "Opens crisis lines for your country.",
+	primaryLabel: "Update now",
+	title: "Update to continue",
 } as const;
