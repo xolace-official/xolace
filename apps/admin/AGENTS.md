@@ -108,6 +108,11 @@ bundled into the user web app or desktop.
   Other (`general`). A row with no status reads as new, no `mayContact` as no. The
   sender's email is read from Clerk when an item is opened and only when they said
   yes; it's never stored. Resolve and reopen record which admin and when.
+- Escalations (`/escalations`, `api.admin.escalations`, #992): every escalation
+  event, the review queue (`?review=unreviewed`), mark reviewed with notes. Facts
+  only: never the person's words, and no profile or session id (the returns
+  validators enforce it). A review is final. The staff inbox's alert for each new
+  event: `docs/setup/email.md`, "Escalation alerts".
 - Next.js 16 differs from training data; read `node_modules/next/dist/docs/` first.
 - The managed block below is re-added by `next dev` if missing; keep it verbatim.
 
