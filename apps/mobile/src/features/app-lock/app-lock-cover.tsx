@@ -8,8 +8,10 @@ import { a11yHidden } from "@/lib/utils";
  * The one place the app lock is drawn. It wraps the whole signed-in app and, while
  * locked, lays the lock screen over it: nothing beneath unmounts, so a live Talk or an
  * unsaved draft survives an unlock, and screen readers see only the lock screen.
- * A JS layer can't cover natively presented screens (form sheets, modals); #1140 moves
- * this drawing to a native-presented layer.
+ * Two things still draw above it, and #1140 owns both: natively presented screens
+ * (form sheets, modals), and JS portals and toasts (HeroUI BottomSheet and Dialog,
+ * `toast()`), which render into HeroUINativeProvider's portal host in the root
+ * provider, so an open one shows over the lock screen and screen readers can reach it.
  */
 export function AppLockCover({ children }: { children: ReactNode }) {
 	const { state } = useAppLock();
