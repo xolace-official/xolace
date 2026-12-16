@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 
 function localDay(): string {
 	const now = new Date();
@@ -35,8 +35,9 @@ function useLocalDay(): string {
 
 export function useFullContext(skip = false) {
 	const day = useLocalDay();
-	// Its streak is by the day, so a day's step: it moves at midnight.
-	const now = useQueryNow(DAY_MS);
+	// Hourly, not daily: the streak's day is in the stored timezone, and a day's
+	// step lands on the device's midnight, which can be yesterday there.
+	const now = useQueryNow(HOUR_MS);
 	const result = useQuery(
 		api.users.getFullContext,
 		skip ? "skip" : { day, now }
