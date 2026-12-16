@@ -387,3 +387,33 @@ export const PRODUCT_FEEDBACK_KIND_LABELS = {
 	idea: "Idea",
 } as const;
 export type ProductFeedbackKind = keyof typeof PRODUCT_FEEDBACK_KIND_LABELS;
+
+/** The stores a minimum supported version is set for, one each. */
+export type AppPlatform = "ios" | "android";
+
+const APP_VERSION = /^\d+(\.\d+){0,2}$/;
+
+/** Whether text is an app version staff may set: `1`, `1.20` or `1.20.0`. */
+export const isAppVersion = (text: string): boolean => APP_VERSION.test(text);
+
+/**
+ * Orders two app versions part by part: negative when `a` is older than `b`,
+ * 0 when they match, positive when `a` is newer. A missing part, or one that
+ * isn't a number (`0-beta`), reads as 0, so `1.20` matches `1.20.0`.
+ */
+export function compareAppVersions(a: string, b: string): number {
+	const partsA = a.split(".");
+	const partsB = b.split(".");
+	for (let i = 0; i < Math.max(partsA.length, partsB.length); i++) {
+		const diff = versionPart(partsA[i]) - versionPart(partsB[i]);
+		if (diff !== 0) {
+			return diff;
+		}
+	}
+	return 0;
+}
+
+const versionPart = (part: string | undefined): number => {
+	const n = Number.parseInt(part ?? "", 10);
+	return Number.isNaN(n) ? 0 : n;
+};

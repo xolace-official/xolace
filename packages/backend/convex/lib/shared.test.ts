@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import { MAX_DICTATION_BYTES } from "../dictation/plus";
 import { VOICE_CATALOG } from "./elevenLabsVoices";
 import {
+	compareAppVersions,
 	DICTATION_BIT_RATE,
 	DICTATION_MAX_TAKE_MS,
 	ERROR_CODES,
 	GIFT_NAME_MAX_CHARS,
 	GIFT_NOTE_MAX_CHARS,
 	giftSignatureOf,
+	isAppVersion,
 	isStreakMilestone,
 	isVoiceSlug,
 	RETENTION_KEEPS_LONGER,
@@ -276,5 +278,21 @@ describe("giftSignatureOf (#1026)", () => {
 		expect(
 			giftSignatureOf({ note: "a".repeat(GIFT_NOTE_MAX_CHARS + 1) })
 		).toBeUndefined();
+	});
+});
+
+describe("app versions (required update)", () => {
+	it("orders versions part by part, a missing part as 0", () => {
+		expect(compareAppVersions("1.18.0", "1.20.0")).toBeLessThan(0);
+		expect(compareAppVersions("1.20.0", "1.20")).toBe(0);
+		expect(compareAppVersions("1.20.1", "1.20")).toBeGreaterThan(0);
+		expect(compareAppVersions("1.9.0", "1.10.0")).toBeLessThan(0);
+		expect(compareAppVersions("2", "1.99.99")).toBeGreaterThan(0);
+		expect(compareAppVersions("1.20.0-beta", "1.20.0")).toBe(0);
+	});
+
+	it("takes one to three whole-number parts", () => {
+		expect(["1", "1.20", "1.20.0"].every(isAppVersion)).toBe(true);
+		expect(["", "1.", "v1", "1.2O", "1.2.3.4"].some(isAppVersion)).toBe(false);
 	});
 });
