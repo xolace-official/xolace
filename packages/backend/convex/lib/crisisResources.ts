@@ -1,7 +1,7 @@
 // Per-country crisis resources (emergency number and helplines). Client-safe: the
 // mobile crisis resources screen and the backend both read this list, so the app
 // and a channel's crisis reply never give a user two different numbers. The
-// safeguard module's Ghana-only list (`ai/safeguard.ts`) is separate for now.
+// safeguard's cards (`ai/safeguard.ts`, `resourcesFor`) are built from it too.
 
 export type Resource = {
 	type: "phone" | "url" | "text" | "email";
@@ -36,7 +36,7 @@ export type CountryData = {
 	resources: Resource[];
 };
 
-export const LAST_UPDATED = "2026-05-19";
+export const LAST_UPDATED = "2026-12-16";
 
 // Resources are in display order; keep sorted by priority when adding entries.
 export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
@@ -398,6 +398,14 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 		flag: "🇬🇭",
 		name: "Ghana",
 		resources: [
+			{
+				description: "Free, 24/7",
+				label: "Mental Health Authority",
+				priority: 1,
+				source: "crisis_line",
+				type: "phone",
+				value: "0800-678-678",
+			},
 			{
 				description: "24-hour counselling for people in distress",
 				label: "Lifeline Ghana",

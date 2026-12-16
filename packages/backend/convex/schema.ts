@@ -1333,6 +1333,10 @@ export default defineSchema({
 		resourcesPresented: v.array(v.union(v.string(), resourceValidator)),
 		reviewedAt: v.optional(v.number()),
 
+		// The admin who reviewed it (their Clerk user id), from admin's
+		// Escalations page (#992). Absent on rows reviewed before that.
+		reviewedBy: v.optional(v.string()),
+
 		// --- Human Review ---
 		// For safety team oversight.
 		reviewedByHuman: v.boolean(),
@@ -3422,6 +3426,10 @@ export default defineSchema({
 		// Pre-select "share anonymously" at session end.
 		// User still sees the distilled text and can untoggle.
 		contributeByDefault: v.boolean(),
+
+		// The device's region (ISO 3166-1 alpha-2), sent by the app on open: picks
+		// the crisis and support resources the safeguard shows. Absent = unknown.
+		country: v.optional(v.string()),
 
 		// How long to keep session data before auto-purge.
 		// "indefinite" is default. Gives users explicit control.

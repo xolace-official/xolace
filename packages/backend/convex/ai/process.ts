@@ -218,9 +218,11 @@ export const generateMirror = internalAction({
 				evaluateSafeguard(
 					classification,
 					moderationResult,
-					context.recentMetadata
+					context.recentMetadata,
+					context.country
 				),
-				session.talkSafety as TalkPeak | undefined
+				session.talkSafety as TalkPeak | undefined,
+				context.country
 			);
 			console.log("safeguard ", safeguard);
 

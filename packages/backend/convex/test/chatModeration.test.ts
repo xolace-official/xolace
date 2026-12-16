@@ -5,8 +5,12 @@
  * — verdict row, dedupe, resource-set choice — runs for real.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { internal } from "../_generated/api";
-import { CRISIS_RESOURCES, SUPPORT_RESOURCES } from "../ai/safeguard";
+import { api, internal } from "../_generated/api";
+import {
+	CRISIS_RESOURCES,
+	resourcesFor,
+	SUPPORT_RESOURCES,
+} from "../ai/safeguard";
 import { seedConversation } from "./fixtures.helpers";
 import { asNewUser } from "./harness.helpers";
 import { aggregatesMock, anthropicMock } from "./mocks.helpers";
@@ -148,6 +152,25 @@ describe("moderateChatMessage", () => {
 		stub.reply = verdict({ crisis: "elevated" });
 		await moderate("sometimes i wish i wouldn't wake up");
 		expect(stub.systemMessages[0].message.resources).toEqual(SUPPORT_RESOURCES);
+	});
+
+	it("names the sender's own country's lines once it knows the country", async () => {
+		stub.reply = verdict({ crisis: "crisis" });
+		const user = await asNewUser();
+		await user.t.mutation(api.preferences.country.setCountry, {
+			regionCode: "NG",
+		});
+		const conversationId = await seedConversation(user.root, user.profileId);
+		await user.root.action(internal.ai.chat.moderate.moderateChatMessage, {
+			conversationId,
+			senderRole: "user",
+			streamChannelId: `xolacer_${conversationId}`,
+			streamMessageId: "msg_ng",
+			text: "i don't want to be here anymore",
+		});
+		expect(stub.systemMessages[0].message.resources).toEqual(
+			resourcesFor("crisis", "NG")
+		);
 	});
 
 	it("harassment → flagged once, nothing sent into the thread", async () => {

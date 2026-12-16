@@ -99,6 +99,11 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	},
 	"admin/credits:talkUsage": { now: 0 },
 	"admin/credits:userCredits": { lookup: "user_x", now: 0 },
+	"admin/escalations:get": { eventId: "1escalation_events" },
+	"admin/escalations:list": {
+		paginationOpts: { cursor: null, numItems: 1 },
+	},
+	"admin/escalations:markReviewed": { eventId: "1escalation_events" },
 	"admin/gifts:byCode": { code: "K7QX-29PM" },
 	"admin/gifts:cancel": { giftId: "1gifts" },
 	"admin/gifts:ofProfile": { profileId: "1emotional_profiles" },

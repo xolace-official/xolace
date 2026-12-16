@@ -15,6 +15,7 @@ import { Settings } from "react-native-pulsar";
 import { useLaunchFonts } from "@/design/fonts";
 import { useRequiredUpdate } from "@/features/app-update/use-required-update";
 import { useUpdatePrompt } from "@/features/app-update/use-update-prompt";
+import { useSyncCountry } from "@/features/care/help/use-sync-country";
 import { useDropDraftsWhileSignedOut } from "@/features/feedback/use-drop-drafts-while-signed-out";
 import { LaunchCover } from "@/features/launch/launch-cover";
 import { LaunchHold } from "@/features/launch/launch-hold";
@@ -99,6 +100,7 @@ const AppContent = () => {
 
 	const context = useFullContext(!isAuthenticated || accountPending);
 	usePostHogIdentity();
+	useSyncCountry(context?.preferences, userId);
 	const onboardingComplete =
 		context === undefined
 			? undefined

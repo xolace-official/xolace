@@ -559,7 +559,7 @@ flowchart LR
     CHM["ai/chat/moderate<br/>(Haiku)"]
     CT["library/crisisTerms<br/>whole-word list"]
     ESC[("escalation_events<br/>(outlives session)")]
-    CARE["Care card<br/>(Ghana-first list in safeguard.ts)"]
+    CARE["Care card<br/>(safeguard.ts resourcesFor, per country)"]
     HELP["/crisis-resources<br/>lib/crisisResources.ts per country"]
     HOLD["Outreach 72 h hold"]
     FU["Acute / elevated<br/>follow-up"]
@@ -591,7 +591,7 @@ flowchart LR
 | Safeguard engine | `BE/ai/safeguard.ts` | Pure rules. Levels: `none / gentle / elevated / crisis`. Has a survivor-narrative carve-out on rejection. `keepsWordsPrivate` (crisis, or a Talk at elevated) drives memory and distiller privacy. |
 | Escalation events | `BE/escalation/events.ts`, `response.ts` | One per session. Evidence is categories only, never words. Exempt from the session cascade (a safety-audit tombstone). Sources: session, talk, letter, telegram, piece. |
 | Care card | `M/features/reflect/care/*` | Inline in the mirror. Engage or dismiss is recorded (`recordUserResponse`). |
-| Crisis resources | `BE/lib/crisisResources.ts` (static, per country; `LAST_UPDATED 2026-05-19`) | Imported straight into mobile, so it works offline. It is a "held route", so a push tap never pulls the user out. |
+| Crisis resources | `BE/lib/crisisResources.ts` (static, per country; `LAST_UPDATED 2026-12-16`) | Imported straight into mobile, so it works offline. It is a "held route", so a push tap never pulls the user out. |
 | Talk safety | `BE/talk/safety.ts`, `safetyScript.ts` | A live phrase floor plus a moderation race. At crisis it speaks the fixed `CRISIS_LINE` verbatim (marked `REVIEW(#581)`: a draft awaiting human review). |
 | Downstream effects | — | Escalation forces a follow-up (acute tier), holds all outreach for 72 h, keeps Xolacer suggestions and letters matching away, biases exercises to grounding, suppresses Plus and gift offers (`lib/offerSafeguard.ts`), and keeps crisis words out of memory forever. |
 | Trusted bridge | `BE/ai/bridge.ts` (Sonnet) | Drafts a message to someone you trust. **Reachable only from a Kindling twig**, not from the care card. |
@@ -1560,7 +1560,7 @@ All of these were seen in code on 2026-12-14. Several were re-checked directly w
 
 **Safety and privacy**
 
-9. **Two crisis-resource sources.** The in-mirror care card uses a hard-coded, Ghana-first list in `ai/safeguard.ts`. `/crisis-resources` uses the per-country `lib/crisisResources.ts`. There are also three separate keyword lists: vent, Browse search and Talk's phrase floor.
+9. **Three keyword lists.** Vent, Browse search and Talk's phrase floor each keep their own. (Crisis resources are one list now: every card comes from `lib/crisisResources.ts` through `ai/safeguard.ts`'s `resourcesFor`, by the country the app sends; an unknown country still gets the Ghana-first fallback.)
 10. **Talk's `CRISIS_LINE` is still a draft.** It is marked `REVIEW(#581)`: the wording must be human-reviewed before launch.
 11. **Pool gap for elevated Talks (defence in depth).** `isPoolable` excludes only crisis, and the anonymizer falls back to `mirrorText`. A Talk at elevated could therefore be pooled if a client sent `contributedReflection: true`. The current client never offers it.
 12. **`REFLECTION_AUTHOR_KEY` missing** means peer reflections are pooled with no author tag, so a contributor could see their own line.

@@ -265,7 +265,8 @@ export const handleClarification = internalAction({
 				? evaluateSafeguard(
 						classification,
 						moderationResult,
-						context.recentMetadata
+						context.recentMetadata,
+						context.country
 					)
 				: null;
 			const safeguardLevel =

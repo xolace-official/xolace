@@ -4,7 +4,8 @@ How a Convex deployment sends email (#912, #914, #915, #916, #917). Email is the
 channel, beside push and Telegram. It goes out through the `@convex-dev/resend`
 component, from `Xolace <hello@notifications.xolaceinc.com>`. For now it carries only the
 **welcome**. Beside outreach, the same component sends the team's
-[product feedback alerts](#product-feedback-alerts).
+[product feedback alerts](#product-feedback-alerts) and
+[escalation alerts](#escalation-alerts).
 
 No email address is stored on a Xolace record. The adapter asks Clerk for the user's
 primary verified address each time it sends (ADR 0004,
@@ -97,6 +98,32 @@ the team, never to a user, and doesn't wait for the email kill switch.
 - **The link** is `<ADMIN_APP_URL>/feedback/<id>`. With `ADMIN_APP_URL` unset the email
   says to look under Feedback in admin instead.
 
+## Escalation alerts
+
+Each new escalation event (the safeguard raised a crisis from a session, Telegram, a
+letter, a piece or a gift) emails the staff inbox once (#992), so someone knows to
+review it in admin's **Escalations** page. Like the feedback alert, it isn't outreach
+and doesn't wait for the email kill switch.
+
+- **What it says:** where it was raised, the trigger type, the confidence, what the
+  app did (resources shown, crisis line shown…), the time, and a link to the event in
+  admin. Never the person's words, the evidence line, their profile id, name or
+  address.
+- **When:** `raiseEscalation` (`escalation/events.ts`) schedules
+  `escalation/alert:send` after it writes a **new** event. A repeat its dedupe folds
+  into an existing event (same session, same follow-up, same source within a day)
+  sends nothing. A failed send never fails the crisis response.
+- **Who gets it:** `ESCALATION_ALERT_TO`. Unset, nothing is scheduled, which keeps
+  dev, preview and e2e deployments quiet. It also needs `RESEND_API_KEY`.
+- **Test mode, the allowlist and the link** work as for the
+  [feedback alert](#product-feedback-alerts); the link is
+  `<ADMIN_APP_URL>/escalations/<id>`.
+
+It tells staff; it doesn't reach the person. The resources the app showed them are
+the response. The alert never says who it was; the event's page in admin does (profile
+id, Clerk user id, session), behind the admin role, so staff can find the person when
+a life may depend on it.
+
 ## Bounces and spam complaints
 
 Resend tells each deployment what happened to an email through a webhook at
@@ -183,7 +210,8 @@ Set per deployment in the Convex dashboard (staging, prod) or with `bunx convex 
 | `EMAIL_ALLOWLIST` | unset | yes | unset | Comma-separated staff addresses, compared case-insensitively. Unset means anyone. |
 | `CLERK_SECRET_KEY` | yes | yes | yes | Already set for account deletion; the adapter reads addresses with it. |
 | `FEEDBACK_ALERT_TO` | yes | optional | unset | The team inbox told about each product feedback item ([alerts](#product-feedback-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
-| `ADMIN_APP_URL` | yes | optional | unset | Admin's base URL for that deployment, for the alert's link (e.g. the admin domain, no trailing path). Unset, the alert names the page instead. |
+| `ESCALATION_ALERT_TO` | yes | optional | unset | The staff inbox told about each new escalation event ([alerts](#escalation-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
+| `ADMIN_APP_URL` | yes | optional | unset | Admin's base URL for that deployment, for the alerts' links (e.g. the admin domain, no trailing path). Unset, an alert names the page instead. |
 
 ## One-time setup (product owner)
 

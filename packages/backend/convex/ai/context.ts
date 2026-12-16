@@ -13,6 +13,8 @@ import { type IntakeSignals, shapeIntakeSignals } from "./intakeSignals";
 
 /** Canonical return type of buildSessionContext. */
 export interface SessionContext {
+	/** The person's country (`preferences/country.ts`): picks the safeguard's resources. */
+	country?: string;
 	// ADR-0014: first-session-only intake personalization; null past session one.
 	intakeSignals: IntakeSignals | null;
 	isFirstSession: boolean;
@@ -168,6 +170,7 @@ export const buildSessionContext = internalQuery({
 			: null;
 
 		return {
+			country: preferences?.country,
 			intakeSignals: shapeIntakeSignals(intakeRow),
 			isFirstSession,
 			isPremium: await hasPremium(ctx, profile),

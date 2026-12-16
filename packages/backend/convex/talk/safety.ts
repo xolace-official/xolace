@@ -14,16 +14,16 @@ import {
 } from "../_generated/server";
 import type { ModerationResult } from "../ai/providers/moderation";
 import {
-	CRISIS_RESOURCES,
 	evaluateSafeguard,
 	levelAbove,
+	resourcesFor,
 	type SafeguardResult,
-	SUPPORT_RESOURCES,
 	type TalkPeak,
 	UNCLASSIFIED,
 } from "../ai/safeguard";
 import { requireSessionOwnership } from "../lib/auth";
 import { resourceValidator, talkPeakValidator } from "../lib/validators";
+import { countryOf } from "../preferences/country";
 import type { TalkLine } from "./transcript";
 
 // ponytail: short English lists, matched on the turn's own words. The floor
@@ -155,7 +155,10 @@ export const help = query({
 		}
 		return {
 			level,
-			resources: level === "crisis" ? CRISIS_RESOURCES : SUPPORT_RESOURCES,
+			resources: resourcesFor(
+				level === "crisis" ? "crisis" : "support",
+				await countryOf(ctx, session.emotionalProfileId)
+			),
 		};
 	},
 	returns: v.union(

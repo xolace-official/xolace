@@ -19,13 +19,14 @@ import {
 import { awardAchievement } from "../achievements/award";
 import { requireAdult } from "../age/gate";
 import { letterCheckDeps } from "../ai/letters/run";
-import { CRISIS_RESOURCES, SUPPORT_RESOURCES } from "../ai/safeguard";
+import { resourcesFor } from "../ai/safeguard";
 import { raiseEscalation } from "../escalation/events";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { rateLimiter } from "../lib/rateLimits";
 import { talkPeakValidator } from "../lib/validators";
 import { posthog } from "../posthog";
+import { countryOf } from "../preferences/country";
 import { checkLetterText, LETTER_LANGUAGES } from "./decide";
 import { FIXABLE_LINES } from "./lines";
 import {
@@ -217,7 +218,10 @@ export async function raiseLetterRisk(
 	await raiseEscalation(ctx, {
 		actionTaken: crisis ? "crisis_line_presented" : "resources_shown",
 		emotionalProfileId: args.profileId,
-		resourcesPresented: crisis ? CRISIS_RESOURCES : SUPPORT_RESOURCES,
+		resourcesPresented: resourcesFor(
+			crisis ? "crisis" : "support",
+			await countryOf(ctx, args.profileId)
+		),
 		source: "letter",
 		triggerConfidence: args.peak?.triggerConfidence ?? 0,
 		triggerEvidence:
