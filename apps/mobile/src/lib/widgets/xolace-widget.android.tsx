@@ -60,10 +60,14 @@ type AndroidEnvironment = WidgetEnvironment & {
  *   draws as medium.
  *
  * Only a `Button` can be tapped; its `openURL` modifier opens the app straight
- * from the tap's own PendingIntent. A Button whose children are all text
- * draws as a Material button, so each wraps a layout. Glance has no weights or
- * flexible spacers, so a layout stacks full-size layers in a Box: the field,
- * Flux in its corner, the words from the top and the action from the bottom.
+ * from the tap's own PendingIntent. It stays in this app only because our
+ * expo-widgets patch sets the intent's package (`setPackage`): every variant
+ * shares the `xolace` scheme, so a bump that drops the patch sends an implicit
+ * intent, and with two variants installed Android asks which app to open.
+ * A Button whose children are all text draws as a Material button, so each
+ * wraps a layout. Glance has no weights or flexible spacers, so a layout
+ * stacks full-size layers in a Box: the field, Flux in its corner, the words
+ * from the top and the action from the bottom.
  */
 function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	"use no memo";
