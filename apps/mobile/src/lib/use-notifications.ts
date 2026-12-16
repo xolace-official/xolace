@@ -3,11 +3,11 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import * as Notifications from "expo-notifications";
-import { usePathname, useRouter } from "expo-router";
+import { usePathname } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { goHome } from "@/lib/landing";
 import { markNotificationTap } from "@/lib/last-notification-tap";
+import { sendRoute } from "@/lib/navigation-gate";
 import { suppressedInForeground } from "@/lib/notification-suppression";
 import {
 	notificationTapPlan,
@@ -35,7 +35,6 @@ export function useNotifications() {
 		api.notifications.markResultedInSession
 	);
 	const updatePreferences = useMutation(api.preferences.update);
-	const router = useRouter();
 	const setLastNotification = useAppStore((s) => s.setLastNotification);
 	const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
 	const preferences = useQuery(api.preferences.get);
@@ -124,17 +123,13 @@ export function useNotifications() {
 							.notificationId as Id<"notification_log">,
 					});
 				}
-				const navigation = plan.navigation;
-				if (navigation?.action === "navigate") {
-					router.navigate(navigation.href);
-				} else if (navigation?.action === "home") {
-					goHome();
-				} else if (navigation) {
-					router.push(navigation.href);
+				// Through the gate: a tap that lands while the app lock covers opens after unlock.
+				if (plan.navigation) {
+					sendRoute(plan.navigation);
 				}
 			}
 		);
-	}, [isSignedIn, markResultedInSession, router, setLastNotification]);
+	}, [isSignedIn, markResultedInSession, setLastNotification]);
 
 	return { expoPushToken };
 }
