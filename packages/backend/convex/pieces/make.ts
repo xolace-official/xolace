@@ -364,12 +364,12 @@ function startedFlags(
 	composed: PieceComposed | undefined,
 	made: { lyrics: string | undefined; sections: unknown }
 ) {
-	const lyrics: "none" | "own" | "drafted" =
-		made.lyrics === undefined
-			? "none"
-			: composed?.lyricsDrafted
-				? "drafted"
-				: "own";
+	let lyrics: "none" | "own" | "drafted" = "own";
+	if (made.lyrics === undefined) {
+		lyrics = "none";
+	} else if (composed?.lyricsDrafted) {
+		lyrics = "drafted";
+	}
 	return {
 		edited_description: composed?.editedDescription === true,
 		edited_lyrics: composed?.editedLyrics === true,
