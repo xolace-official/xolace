@@ -57,9 +57,12 @@ export function AppLockCover({
 /**
  * Above everything the app can show. On iOS that's a FullWindowOverlay, a view on the
  * window itself, which stays above the sheets and modals already open. An RN Modal can't:
- * UIKit won't present one over a sheet. The overlay is added with `addSubview`, so a screen
- * presented after it (a deep link, a root host's `router.push`) isn't sure to land beneath
- * it, though the deep links tried on the simulator did (#1140).
+ * UIKit won't present one over a sheet. But anything presented after the lock stacks above
+ * the overlay, so nothing the app opens by itself while covered goes to the router: links,
+ * notification taps and root hosts wait at `lib/navigation-gate` until unlock (#1140).
+ * Accepted gap: a HeroUI Dialog or BottomSheet, an RN Modal or an Alert opened from code
+ * while locked would draw above it too. Today all of them start from taps, which this
+ * cover blocks.
  * On Android a FullWindowOverlay is a plain view, which HeroUI's portals (sheets, dialogs)
  * draw over, so it's a Modal: its own window above the app's, which takes the back button.
  * Anything meant to show while locked (crisis help) goes inside this layer, never as a route.
