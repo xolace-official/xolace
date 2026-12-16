@@ -3,6 +3,7 @@ import { Keyboard, Modal, Platform, View } from "react-native";
 import { FullWindowOverlay } from "react-native-screens";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { AppLockScreen } from "@/features/app-lock/app-lock-screen";
+import { coverLayer } from "@/features/app-lock/cover-layer";
 import { a11yHidden } from "@/lib/utils";
 
 /**
@@ -10,21 +11,28 @@ import { a11yHidden } from "@/lib/utils";
  * locked, lays the lock screen over it: nothing beneath unmounts, so a live Talk or an
  * unsaved draft survives an unlock, and screen readers see only the lock screen.
  */
-export function AppLockCover({ children }: { children: ReactNode }) {
+export function AppLockCover({
+	children,
+	launchCoverUp,
+}: {
+	children: ReactNode;
+	/** The launch cover is still up over the app (a cold start). */
+	launchCoverUp: boolean;
+}) {
 	const { state } = useAppLock();
+	const layer = coverLayer(state.status, launchCoverUp);
 	useHoldBeneath(state.covered);
 	return (
 		<View className="flex-1">
 			<View className="flex-1" {...a11yHidden(state.covered)}>
 				{children}
 			</View>
-			{state.status === "loading" ? (
-				// A cold start's setting read: in the tree, so the launch cover stays above it.
+			{layer === "in-tree" ? (
 				<View accessibilityViewIsModal className="absolute inset-0">
 					<AppLockScreen />
 				</View>
 			) : null}
-			{state.status === "locked" ? (
+			{layer === "window" ? (
 				<CoverLayer>
 					<AppLockScreen />
 				</CoverLayer>
@@ -34,10 +42,11 @@ export function AppLockCover({ children }: { children: ReactNode }) {
 }
 
 /**
- * Above everything the app can show. On iOS that's a FullWindowOverlay: a view on the
- * window itself, which UIKit keeps above sheets and modals presented before it and puts
- * those presented after it (a deep link, a root host's `router.push`) beneath it, so
- * they're waiting once unlocked. An RN Modal can't: UIKit won't present it over a sheet.
+ * Above everything the app can show. On iOS that's a FullWindowOverlay, a view on the
+ * window itself, which stays above the sheets and modals already open. An RN Modal can't:
+ * UIKit won't present one over a sheet. The overlay is added with `addSubview`, so a screen
+ * presented after it (a deep link, a root host's `router.push`) isn't sure to land beneath
+ * it, though the deep links tried on the simulator did (#1140).
  * On Android a FullWindowOverlay is a plain view, which HeroUI's portals (sheets, dialogs)
  * draw over, so it's a Modal: its own window above the app's, which takes the back button.
  * Anything meant to show while locked (crisis help) goes inside this layer, never as a route.

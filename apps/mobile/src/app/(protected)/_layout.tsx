@@ -5,7 +5,10 @@ import { useThemeColor } from "heroui-native";
 import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 import { AppLockCover } from "@/features/app-lock/app-lock-cover";
 import { AppLockData, useAppLock } from "@/features/app-lock/app-lock-data";
-import { useLaunchHold } from "@/features/launch/launch-store";
+import {
+	useLaunchHold,
+	useLaunchRevealed,
+} from "@/features/launch/launch-store";
 import { ROOT_HOSTS } from "@/features/navigation/hosts";
 import { ROOT_SCREENS } from "@/features/navigation/root-screens";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
@@ -37,6 +40,7 @@ export default function ProtectedLayout() {
 	useNotifications();
 	useClaimLegacyAccountFlags();
 	const { userId } = useAuth();
+	const launchCoverUp = !useLaunchRevealed();
 	const reducedMotion = useEffectiveReducedMotion();
 	const background = useThemeColor("background");
 	const surface = useThemeColor("surface");
@@ -50,7 +54,7 @@ export default function ProtectedLayout() {
 	return (
 		<AppLockData userId={userId}>
 			<AppLockLaunchHold />
-			<AppLockCover>
+			<AppLockCover launchCoverUp={launchCoverUp}>
 				<StreamOverlayProvider>
 					<StreamChatProvider>
 						<AppPresence />
