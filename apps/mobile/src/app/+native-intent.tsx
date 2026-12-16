@@ -1,7 +1,11 @@
 import { routeKeepingGiftCode } from "@/features/gifts/link/pending-gift";
 import { noteWidgetOpen } from "@/features/widgets/widget-opens";
 import { lanternSystemPath } from "@/lib/lantern-share-links";
-import { linkThroughGate, navigationHeld } from "@/lib/navigation-gate";
+import {
+	heldLinkPath,
+	linkThroughGate,
+	navigationHeld,
+} from "@/lib/navigation-gate";
 
 /**
  * Rewrites a deep link before the router sees it. Lantern shares link to
@@ -28,6 +32,7 @@ export function redirectSystemPath({
 			initial
 		);
 	} catch {
-		return path;
+		// Fails closed: while the app lock covers the app, a link it couldn't read opens nothing.
+		return navigationHeld() ? heldLinkPath(initial) : path;
 	}
 }
