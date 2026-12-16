@@ -64,7 +64,7 @@ function OpenAsk() {
 	const [firstRun] = useState(() => useLaunch.getState().phase === "gone");
 	return createElement(OpenAskHost, {
 		firstRun,
-		revealed: useLaunchRevealed(),
+		uncovered: useUncovered(),
 	});
 }
 
