@@ -294,21 +294,36 @@ describe("useAppLockData and what's beneath", () => {
 
 	it("drops the waiting toast and route when the account changes in place, before any release", async () => {
 		promptsAnsweredByHand();
-		phone.readSetting.mockResolvedValue(ON);
+		// A is locked; B, signed in on the same phone, has the lock off and opens at once.
+		phone.readSetting.mockImplementation((userId: string) =>
+			Promise.resolve(userId === "user_a" ? ON : { ...ON, enabled: false })
+		);
 		const hook = renderHook(
 			(p: { userId: string | null }) => useAppLockData(p.userId),
 			{ userId: "user_a" as string | null }
 		);
 		await settle();
+		expect(hook.result().state.covered).toBe(true);
 		expect(phone.dropRoute).not.toHaveBeenCalled();
 		hook.rerender({ userId: null });
 		await settle();
-		expect(phone.dropRoute).toHaveBeenCalledTimes(1);
-		expect(phone.dropHeldToast).toHaveBeenCalledTimes(1);
 		hook.rerender({ userId: "user_b" });
 		await settle();
-		expect(phone.dropRoute).toHaveBeenCalledTimes(2);
-		expect(phone.holdNavigation).not.toHaveBeenCalledWith(false);
+		expect(hook.result().state.covered).toBe(false);
+
+		const released = phone.holdNavigation.mock.calls.findIndex(
+			([held]) => !held
+		);
+		expect(released).toBeGreaterThanOrEqual(0);
+		const releasedAt =
+			phone.holdNavigation.mock.invocationCallOrder[released] ?? 0;
+		const routeDropped =
+			phone.dropRoute.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY;
+		const toastDropped =
+			phone.dropHeldToast.mock.invocationCallOrder[0] ??
+			Number.POSITIVE_INFINITY;
+		expect(routeDropped).toBeLessThan(releasedAt);
+		expect(toastDropped).toBeLessThan(releasedAt);
 		hook.unmount();
 	});
 
