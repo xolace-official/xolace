@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROOT_SCREENS } from "@/features/navigation/root-screens";
@@ -10,19 +10,11 @@ const PROTECTED = path.resolve(import.meta.dirname, "../../app/(protected)");
 /** A route file: `.js`, `.jsx`, `.ts` or `.tsx`, with or without a platform suffix. */
 const ROUTE_FILE = /^([^_+].*?)(\.(ios|android|native|web))?\.[jt]sx?$/;
 
-const ROUTE_FILES = [".tsx", ".ios.tsx", ".android.tsx", ".native.tsx"];
-
-const routeExists = (name: string) =>
-	ROUTE_FILES.some(
-		(ext) =>
-			existsSync(path.join(PROTECTED, `${name}${ext}`)) ||
-			existsSync(path.join(PROTECTED, name, `_layout${ext}`))
-	);
-
 describe("ROOT_SCREENS", () => {
 	it("names only routes that exist under (protected)", () => {
+		const routes = routeNames(PROTECTED);
 		const missing = ROOT_SCREENS.map((s) => s.name).filter(
-			(name) => !routeExists(name)
+			(name) => !routes.includes(name)
 		);
 		expect(missing).toEqual([]);
 	});
