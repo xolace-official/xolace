@@ -8,7 +8,7 @@ import { buildGraph, featureOf, relative, SRC } from "@/features/import-graph";
  * so what can open one by itself goes through `lib/navigation-gate`. This scans the places
  * known to: every root host (with the code it reaches in its own feature), the
  * notification tap handler, the deep-link rewrite, and the screens that open one from an
- * effect (welcome back, the player's paywall, Talk's refusal). It can't find a new
+ * effect (welcome back, the update notice, the player's paywall, Talk's refusal). It can't find a new
  * self-started open anywhere else; add the file here when you write one.
  *
  * The screens also open things from taps, which the cover blocks. Those stay direct and
@@ -19,6 +19,7 @@ const NOTIFICATIONS = path.join(SRC, "lib", "use-notifications.ts");
 const NATIVE_INTENT = path.join(SRC, "app", "+native-intent.tsx");
 const SCREEN_TAPS: Record<string, string[]> = {
 	[path.join("features", "coming-back", "use-coming-back.ts")]: [],
+	[path.join("features", "app-update", "use-update-prompt.ts")]: [],
 	[path.join("features", "player", "use-player.ts")]: [
 		'push("/crisis-resources")',
 		'replace("/(protected)")',

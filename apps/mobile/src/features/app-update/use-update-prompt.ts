@@ -1,7 +1,8 @@
-import { useRootNavigationState, useRouter } from "expo-router";
+import { useRootNavigationState } from "expo-router";
 import { useEffect, useState } from "react";
 import { useOtaUpdate } from "@/helpers/hooks/use-ota-update";
 import { useVersionCheck } from "@/helpers/hooks/use-version-check";
+import { sendRoute } from "@/lib/navigation-gate";
 import { useAppStore } from "@/store/store";
 import { mayPresent, type UpdateMode } from "./update-model";
 
@@ -14,7 +15,6 @@ export function useUpdatePrompt({
 	presented: boolean;
 	revealed: boolean;
 }) {
-	const router = useRouter();
 	const navigationReady = Boolean(useRootNavigationState()?.key);
 	const setIsVersionChecked = useAppStore((s) => s.setIsVersionChecked);
 	const setIsNewVersionAvailable = useAppStore(
@@ -51,6 +51,10 @@ export function useUpdatePrompt({
 			return;
 		}
 		setPending(null);
-		router.push({ params: { mode: ready.pending }, pathname: "/update" });
-	}, [gateLoading, navigationReady, pending, presented, revealed, router]);
+		// `revealed` waits for unlock, but the app can lock before this effect runs (#1140).
+		sendRoute({
+			action: "push",
+			href: { params: { mode: ready.pending }, pathname: "/update" },
+		});
+	}, [gateLoading, navigationReady, pending, presented, revealed]);
 }
