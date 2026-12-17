@@ -60,6 +60,24 @@ describe("useHelp", () => {
 		await settle();
 		expect(phone.openURL).toHaveBeenCalledWith("tel:112");
 		expect(hook.result().state.notice).toBeNull();
+		expect(phone.capture).toHaveBeenCalledWith(
+			"emergency_call_tapped",
+			expect.anything()
+		);
+	});
+
+	it("opens the mail app for a report, and says so only when there is none", async () => {
+		phone.openURL.mockResolvedValueOnce(undefined);
+		const hook = mount({ from: undefined, says: "toast" });
+		hook.result().actions.reportError();
+		await settle();
+		expect(phone.openURL).toHaveBeenCalledWith(`mailto:${COPY.supportEmail}`);
+		expect(phone.toast).not.toHaveBeenCalled();
+
+		phone.openURL.mockRejectedValueOnce(new Error("no activity"));
+		hook.result().actions.reportError();
+		await settle();
+		expect(phone.toast).toHaveBeenCalledWith(COPY.toast.noMail);
 	});
 
 	it("above the lock, says a line that can't open inline and aloud, never as a toast", async () => {
