@@ -142,16 +142,23 @@ export function useComingBackHost(): {
 		});
 	}, [away, card, day, due, event, name, setLive]);
 
+	// The episode says greeted and open only once the greeting really opens: a lock can
+	// land after this fires, and a later route can replace it while held (#1140).
 	const greet = useEffectEvent((greetedKey: string) => {
-		useEpisode.getState().markGreeted(greetedKey);
-		useEpisode.getState().openGreeting("greet", { away, items, name });
-		posthog.capture("welcome_back_shown", {
-			away,
-			check_in: items.card !== null,
-			freeze: items.freeze !== null,
-			prompt: items.event !== null,
+		sendRoute({
+			action: "push",
+			href: "/welcome-back",
+			onOpen: () => {
+				useEpisode.getState().markGreeted(greetedKey);
+				useEpisode.getState().openGreeting("greet", { away, items, name });
+				posthog.capture("welcome_back_shown", {
+					away,
+					check_in: items.card !== null,
+					freeze: items.freeze !== null,
+					prompt: items.event !== null,
+				});
+			},
 		});
-		sendRoute({ action: "push", href: "/welcome-back" });
 	});
 	// `due` turns true on a cold start or a return, just when the app lock may be up: the
 	// greeting waits for unlock, and opens through the gate in case it locks meanwhile (#1140).
@@ -240,8 +247,11 @@ export function useWelcomeBack(): WelcomeBack {
 			landDeferred: ep.landDeferred,
 			openCheckIn: () => {
 				setTimeout(() => {
-					useEpisode.getState().setCheckInOpen(true);
-					sendRoute({ action: "push", href: "/check-in" });
+					sendRoute({
+						action: "push",
+						href: "/check-in",
+						onOpen: () => useEpisode.getState().setCheckInOpen(true),
+					});
 				}, OPEN_AFTER_MS);
 			},
 			openPrompt: () => {
@@ -292,8 +302,12 @@ export function useReturnPill(): ReturnPill {
 	return {
 		actions: {
 			open: () => {
-				useEpisode.getState().openGreeting("left", { away, items, name });
-				sendRoute({ action: "push", href: "/welcome-back" });
+				sendRoute({
+					action: "push",
+					href: "/welcome-back",
+					onOpen: () =>
+						useEpisode.getState().openGreeting("left", { away, items, name }),
+				});
 			},
 		},
 		state: {

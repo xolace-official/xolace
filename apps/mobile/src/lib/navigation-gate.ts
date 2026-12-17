@@ -5,10 +5,15 @@ import { createNavigationGate } from "@/lib/navigation-gate-model";
 import { opensOnlyTheApp, routerPath } from "@/lib/router-path";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
-/** Where self-started navigation goes, and how: the gate opens it now or after unlock. */
-export type GateRoute =
+/**
+ * Where self-started navigation goes, and how: the gate opens it now or after unlock.
+ * `onOpen` runs only when the route really opens, never for one a later route replaced
+ * or a sign-out dropped, so state that says the screen is up stays true.
+ */
+export type GateRoute = (
 	| { action: "push" | "navigate" | "replace"; href: Href }
-	| { action: "home" };
+	| { action: "home" }
+) & { onOpen?: () => void };
 
 function openRoute(route: GateRoute) {
 	if (route.action === "home") {
@@ -16,6 +21,7 @@ function openRoute(route: GateRoute) {
 	} else {
 		router[route.action](route.href);
 	}
+	route.onOpen?.();
 }
 
 /**
