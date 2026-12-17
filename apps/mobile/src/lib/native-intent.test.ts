@@ -2,11 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** `app/+native-intent` with the real gate; this test lives here, as `app/` holds routes. */
 const router = vi.hoisted(() => ({ navigate: vi.fn(), push: vi.fn() }));
-const gift = vi.hoisted(() => ({
-	route: vi.fn((path: string, held: boolean) =>
-		held && path.includes("/gift/") ? "/" : path
-	),
-}));
+/** The gift keep's real rule, enough of it: a held gift link opens nothing. */
+const keepsGift = (path: string, held: boolean) =>
+	held && path.includes("/gift/") ? "/" : path;
+const gift = vi.hoisted(() => ({ route: vi.fn() }));
 const widget = vi.hoisted(() => ({ note: vi.fn() }));
 vi.mock("expo-router", () => ({ router }));
 vi.mock("@/lib/landing", () => ({ goHome: vi.fn() }));
@@ -28,6 +27,8 @@ async function load(held: boolean) {
 describe("redirectSystemPath", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		// A test that makes it throw never leaks into the next one.
+		gift.route.mockReset().mockImplementation(keepsGift);
 	});
 
 	it("passes a link through while the app isn't locked", async () => {
