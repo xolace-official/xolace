@@ -29,12 +29,16 @@ describe("a plain absence", () => {
 });
 
 describe("a clock set back", () => {
-	it("counts the time the steady clock saw, when the wall clock went back partly", () => {
-		const away = awayFrom("plain", { at: 10 * HOUR, steady: 0 });
-		// An hour passed, but the wall clock was set back 50 minutes in between.
-		const back = { at: 10 * HOUR + 10 * MINUTE, steady: HOUR };
-		expect(awayExpired(away, back, HOUR)).toBe(true);
-		expect(awayExpired(away, back, 15 * MINUTE)).toBe(true);
+	it("counts the steady clock's time when the wall clock slipped back by less than the slack", () => {
+		// A time sync took 1.5 s off the wall clock: within the slack, so not a set-back,
+		// and the minute the steady clock saw still counts.
+		const away = awayFrom("plain", moment(0));
+		expect(
+			awayExpired(away, { at: MINUTE - 1500, steady: MINUTE }, MINUTE)
+		).toBe(true);
+		expect(
+			awayExpired(away, { at: MINUTE - 1500, steady: MINUTE - 1 }, MINUTE)
+		).toBe(false);
 	});
 
 	it("locks when the wall clock falls behind the steady one, whatever the timeout", () => {
