@@ -472,7 +472,7 @@ describe("an unlock result", () => {
 		);
 	});
 
-	it("where the prompt leaves the app (Android 9–10), its own background keeps the result", () => {
+	it("where the prompt leaves the app (Android 7–10), its own background keeps the result", () => {
 		const leaves = initialAppLock(true, { promptLeavesApp: true });
 		const prompting = startPrompt(run([ON, at("active", 0)], leaves));
 		const passcode = run(

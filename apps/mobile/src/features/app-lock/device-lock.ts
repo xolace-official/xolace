@@ -28,13 +28,13 @@ export async function canAuthenticate(): Promise<boolean> {
 	return level !== LocalAuthentication.SecurityLevel.NONE;
 }
 
-/** Android 9 and 10 (API < 30): the passcode fallback is its own screen, behind the app. */
+/** Android 7–10 (API 24–29, minSdk 24): the passcode fallback is its own screen, behind the app. */
 const OLD_ANDROID = Platform.OS === "android" && Number(Platform.Version) < 30;
 
 /** The prompt's passcode screen sends the app to the background (`AppLockOptions`). */
 export const PROMPT_LEAVES_APP = OLD_ANDROID;
 
-/** Android 9 and 10 refuse a class 3 biometric with the PIN fallback, so they take class 2. */
+/** Android 7–10 (API 24–29) refuse a class 3 biometric with the PIN fallback, so they take class 2. */
 const SECURITY_LEVEL = OLD_ANDROID ? "weak" : "strong";
 
 export async function authenticate(
