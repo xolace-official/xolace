@@ -12,6 +12,7 @@ const REGISTRY: readonly RootScreen[] = [
 	},
 	{ capture: "follows", name: "talk-style", options: fitSheet },
 	{ capture: "follows", name: "quotes/index" },
+	{ capture: "follows", name: "kindling" },
 	{ capture: "allowed", name: "crisis-resources" },
 	{
 		capture: "allowed",
@@ -54,12 +55,34 @@ describe("privateScreensShown", () => {
 		).toEqual([]);
 	});
 
-	it("lets a full screen over a blocked one hide it", () => {
-		expect(
-			privateScreensShown(shown([r("talk"), r("crisis-resources")]), REGISTRY)
-		).toEqual([]);
+	it("holds a blocked screen beneath the top one, which may be sliding in or held mid back swipe", () => {
 		expect(
 			privateScreensShown(shown([r("talk"), r("quotes/index")]), REGISTRY)
+		).toEqual(["talk-1"]);
+		// A nested stack with no entry (settings) shows the same way.
+		expect(
+			privateScreensShown(shown([r("talk"), r("settings")]), REGISTRY)
+		).toEqual(["talk-1"]);
+	});
+
+	it("lets a second full screen hide a blocked one", () => {
+		expect(
+			privateScreensShown(
+				shown([r("talk"), r("quotes/index"), r("kindling")]),
+				REGISTRY
+			)
+		).toEqual([]);
+		expect(
+			privateScreensShown(
+				shown([r("talk"), r("settings"), r("kindling")]),
+				REGISTRY
+			)
+		).toEqual([]);
+	});
+
+	it("lets go beneath crisis help at once, so it can always be captured", () => {
+		expect(
+			privateScreensShown(shown([r("talk"), r("crisis-resources")]), REGISTRY)
 		).toEqual([]);
 	});
 
@@ -81,12 +104,15 @@ describe("privateScreensShown", () => {
 		).toEqual(["check-in-1", "talk-1"]);
 	});
 
-	it("tells two open chats apart, and leaves out the one hidden beneath", () => {
+	it("tells two open chats apart, and leaves out one hidden beneath a full screen", () => {
 		const chats = [
 			r("chat/[conversationId]", "chat-a"),
 			r("chat/[conversationId]", "chat-b"),
 		];
-		expect(privateScreensShown(shown(chats), REGISTRY)).toEqual(["chat-b"]);
+		expect(privateScreensShown(shown(chats), REGISTRY)).toEqual([
+			"chat-b",
+			"chat-a",
+		]);
 		expect(
 			privateScreensShown(shown([...chats, r("talk-style")]), REGISTRY)
 		).toEqual(["chat-b"]);
