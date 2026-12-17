@@ -329,8 +329,13 @@ describe("useAppLockData and what's beneath", () => {
 		expect(phone.dropRoute).not.toHaveBeenCalled();
 		hook.rerender({ userId: null });
 		await settle();
+		expect(phone.dropRoute).toHaveBeenCalledTimes(1);
+		expect(phone.dropHeldToast).toHaveBeenCalledTimes(1);
+		// A route sent while signed out is dropped too, before B sees anything.
 		hook.rerender({ userId: "user_b" });
 		await settle();
+		expect(phone.dropRoute).toHaveBeenCalledTimes(2);
+		expect(phone.dropHeldToast).toHaveBeenCalledTimes(2);
 		expect(hook.result().state.covered).toBe(false);
 
 		const released = phone.holdNavigation.mock.calls.findIndex(
