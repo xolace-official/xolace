@@ -94,6 +94,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 			// Added by @config-plugins/react-native-webrtc; talks are audio only.
 			"android.permission.CAMERA",
 			"android.permission.SYSTEM_ALERT_WINDOW",
+			// Added by expo-screen-capture (API 34+) for screenshot listeners, which the
+			// app lock's capture blocks don't use.
+			"android.permission.DETECT_SCREEN_CAPTURE",
 		],
 		googleServicesFile: getGoogleServicesPath(),
 		// Lantern shares (`https://www.xolaceinc.com/lantern/<slug>`) open the
