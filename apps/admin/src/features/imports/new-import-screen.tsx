@@ -110,6 +110,7 @@ export function NewImportScreen() {
 	const hasRecords = detections.some((detection) => detection.role !== null);
 
 	// Files are recognised by their records, so reading them is async.
+	// biome-ignore lint/plugin/no-unreasoned-effect: reads the dropped files asynchronously and drops a result that arrives after the inputs changed
 	useEffect(() => {
 		let current = true;
 		detectJsonFiles(target, files).then((next) => {

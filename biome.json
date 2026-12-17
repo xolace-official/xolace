@@ -155,6 +155,15 @@
       "plugins": ["./tools/biome/no-admin-api.grit"]
     },
     {
+      "includes": [
+        "apps/web/**",
+        "apps/admin/**",
+        "packages/ui/**",
+        "!**/*.test.*"
+      ],
+      "plugins": ["./tools/biome/no-unreasoned-effect.grit"]
+    },
+    {
       "includes": ["apps/cli/**"],
       "linter": {
         "rules": {

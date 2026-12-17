@@ -63,6 +63,31 @@ Skip its `rerender-memo`, `rerender-simple-expression-in-memo` and other
 
 Next.js: fetch server data in Server Components.
 
+### Effects
+
+An effect is for keeping something outside React in step with a component while it
+is mounted: a listener, timer, subscription, native module, imperative API, or a
+resource held until unmount. Anything else has a better home: derive it during
+render, do it in the event handler, key the component to reset state, read data
+from Convex or the store, or drive a shared value with `useDerivedValue` /
+`useAnimatedReaction`.
+
+The `no-unreasoned-effect` Grit plugin reports every `useEffect`,
+`useLayoutEffect` and `useInsertionEffect` in web, admin, `packages/ui` and mobile
+(tests excepted). An effect that stays says what it keeps in step, on the line
+above:
+
+```tsx
+// biome-ignore lint/plugin/no-unreasoned-effect: a window keydown listener for Cmd/Ctrl+B
+useEffect(() => { … }, [toggleSidebar]);
+```
+
+Each suppression names one rule on one line. `scripts/check-suppressions.ts`
+(in `check:changed` and CI) rejects `biome-ignore lint:`, `biome-ignore
+lint/plugin:` and file-wide or range suppressions of a plugin. Mobile code from
+before the rule is listed as debt in `apps/mobile/biome.json`
+(`docs/plan/lint-debt.md`).
+
 ## Organization
 
 - **Colocate by feature.** New code goes in a folder named for its feature, on both
