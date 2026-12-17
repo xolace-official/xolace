@@ -14,6 +14,7 @@ const phone = vi.hoisted(() => ({
 	available: vi.fn(() => Promise.resolve(true)),
 	dropHeldToast: vi.fn(),
 	dropRoute: vi.fn(),
+	followLock: vi.fn(),
 	holdNavigation: vi.fn(),
 	holdToasts: vi.fn(),
 	listeners: new Set<(next: string) => void>(),
@@ -48,6 +49,9 @@ vi.mock("@/lib/navigation-gate", () => ({
 	dropRoute: phone.dropRoute,
 	holdNavigation: phone.holdNavigation,
 	rememberLockAtLaunch: phone.remember,
+}));
+vi.mock("@/lib/screen-privacy/screen-privacy", () => ({
+	followLock: phone.followLock,
 }));
 vi.mock("@/components/shared/toast", () => ({
 	dropHeldToast: phone.dropHeldToast,
@@ -212,6 +216,50 @@ describe("useAppLockData and what's beneath", () => {
 		expect(hook.result().state.status).toBe("locked");
 		now.mockRestore();
 		hook.unmount();
+	});
+
+	it("lets go of capture blocks the moment it locks on a return, before the cover renders", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const now = vi.spyOn(Date, "now").mockReturnValue(0);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		expect(phone.followLock).not.toHaveBeenCalledWith(
+			expect.objectContaining({ blocksCapture: true })
+		);
+		await act(async () => answers[0]?.("success"));
+		expect(phone.followLock).toHaveBeenLastCalledWith({
+			blocksCapture: true,
+			blursSwitcher: true,
+		});
+
+		const goTo = (state: string) => {
+			for (const listener of phone.listeners) {
+				listener(state);
+			}
+		};
+		await act(async () => goTo("background"));
+		expect(phone.followLock).toHaveBeenLastCalledWith({
+			blocksCapture: true,
+			blursSwitcher: true,
+		});
+		now.mockReturnValue(ON.timeoutMs + 1);
+		await act(async () => {
+			goTo("active");
+			expect(phone.followLock).toHaveBeenLastCalledWith({
+				blocksCapture: false,
+				blursSwitcher: true,
+			});
+		});
+		now.mockRestore();
+		hook.unmount();
+		expect(phone.followLock).toHaveBeenLastCalledWith({
+			blocksCapture: false,
+			blursSwitcher: false,
+		});
 	});
 
 	it("holds navigation from the background with the lock on, and lets go on a return that doesn't lock", async () => {

@@ -7,18 +7,35 @@ import {
 	holdNavigation,
 	rememberLockAtLaunch,
 } from "@/lib/navigation-gate";
+import { followLock } from "@/lib/screen-privacy/screen-privacy";
+
+type Beneath = Pick<
+	AppLockView,
+	"blocksCapture" | "blursSwitcher" | "covered" | "holdsNavigation"
+>;
+
+const NOTHING_HELD: Beneath = {
+	blocksCapture: false,
+	blursSwitcher: false,
+	covered: false,
+	holdsNavigation: false,
+};
 
 /**
  * While covered, nothing new shows, speaks or opens beneath: a toast waits for unlock (only
  * the latest), announcements are dropped, and a route the app starts by itself waits (only
  * the latest). Speech comes back first, so the toast that waited is read out when it
  * shows, and the route that waited opens last. Routes are held from the moment the app
- * leaves with the lock on (`holdsNavigation`), not from the lock on return.
+ * leaves with the lock on (`holdsNavigation`), not from the lock on return. Screen privacy
+ * follows too (`lib/screen-privacy`): capture blocks go before the cover draws.
  */
 export function holdBeneath({
+	blocksCapture,
+	blursSwitcher,
 	covered,
 	holdsNavigation,
-}: Pick<AppLockView, "covered" | "holdsNavigation">) {
+}: Beneath) {
+	followLock({ blocksCapture, blursSwitcher });
 	quietAnnouncements(covered);
 	holdToasts(covered);
 	// Letting go opens the route that waited, which can throw. Whoever let go (the
@@ -39,12 +56,18 @@ export function holdBeneath({
  * unreachable Xolace.
  */
 export function useHoldBeneath(
-	{ covered, holdsNavigation, status }: AppLockView,
+	{
+		blocksCapture,
+		blursSwitcher,
+		covered,
+		holdsNavigation,
+		status,
+	}: AppLockView,
 	userId: string | null
 ) {
 	useLayoutEffect(() => {
-		holdBeneath({ covered, holdsNavigation });
-	}, [covered, holdsNavigation]);
+		holdBeneath({ blocksCapture, blursSwitcher, covered, holdsNavigation });
+	}, [blocksCapture, blursSwitcher, covered, holdsNavigation]);
 	useEffect(() => {
 		if (status !== "loading") {
 			rememberLockAtLaunch(status !== "off");
@@ -60,7 +83,7 @@ export function useHoldBeneath(
 	);
 	useLayoutEffect(
 		() => () => {
-			holdBeneath({ covered: false, holdsNavigation: false });
+			holdBeneath(NOTHING_HELD);
 		},
 		[]
 	);

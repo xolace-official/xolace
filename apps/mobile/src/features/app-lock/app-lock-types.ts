@@ -108,6 +108,13 @@ export type AppLockView = {
 	readonly holdsNavigation: boolean;
 	/** The lock is turned on (locked or not). */
 	readonly on: boolean;
+	/**
+	 * The private screens may block screenshots and recording: on and unlocked, at home or
+	 * away. Never while covered, so crisis help in the cover can be kept (#1141).
+	 */
+	readonly blocksCapture: boolean;
+	/** iOS blurs the app switcher's preview: whenever the lock is on. */
+	readonly blursSwitcher: boolean;
 	/** Start the system prompt now, for this purpose. */
 	readonly prompt: UnlockPurpose | null;
 	readonly unlocking: boolean;
