@@ -154,7 +154,7 @@ describe("/start <token>", () => {
 		await start(user, secret, newest);
 		await start(user, secret, "not-a-token-at-all");
 		await start(user, secret, older);
-		expect(replies()).toEqual(Array(4).fill(EXPIRED_LINK_REPLY));
+		expect(replies()).toEqual(new Array(4).fill(EXPIRED_LINK_REPLY));
 		expect(await identities(user)).toEqual([]);
 		expect(await consents(user)).toEqual([]);
 		expect((await notifications(user))?.channelOrder).toBeUndefined();

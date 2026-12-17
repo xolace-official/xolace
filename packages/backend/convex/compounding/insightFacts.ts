@@ -180,7 +180,7 @@ function crowdingOut(oldest: FactSession[], now: number, when: Opts["when"]) {
 		list.filter((s) => touched(s, d)).length / list.length;
 	return parts.flatMap((part) => {
 		const mine = oldest.filter((s) => has(s, part));
-		const lastAt = mine[mine.length - 1].at;
+		const lastAt = (mine.at(-1) ?? mine[0]).at;
 		const before = oldest.filter((s) => s.at <= lastAt);
 		const since = oldest.filter((s) => s.at > lastAt);
 		if (
@@ -221,7 +221,7 @@ function absences(
 		const mine = oldest.filter((s) => touched(s, domain));
 		if (
 			mine.length < ABSENCE_MIN ||
-			mine[mine.length - 1].at - mine[0].at < ABSENCE_SPAN_DAYS * DAY
+			(mine.at(-1) ?? mine[0]).at - mine[0].at < ABSENCE_SPAN_DAYS * DAY
 		) {
 			return [];
 		}

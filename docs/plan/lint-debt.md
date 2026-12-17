@@ -106,7 +106,7 @@ Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 | `style/useNodejsImportProtocol` | 1 | 1 | `metro.config.js` 1 |
 | `style/useShorthandAssign` | 1 | 1 | `src/features/vent` 1 |
 
-## `packages/backend` (2309 errors, 35 rules)
+## `packages/backend` (2218 errors, 15 rules)
 
 Paths: `convex/**`, `scripts/**`.
 
@@ -127,26 +127,6 @@ Paths: `convex/**`, `scripts/**`.
 | `complexity/useOptionalChain` | 22 | 17 | `convex/xolacerChat.ts` 3, `convex/exercises.ts` 2 |
 | `suspicious/noUnnecessaryConditions` | 20 | 13 | `convex/ai` 15, `convex/memoryEval` 2 |
 | `style/noExportedImports` | 12 | 7 | `convex/ai` 3, `convex/letters` 3 |
-| `style/useConsistentBuiltinInstantiation` | 10 | 6 | `convex/outreach` 5, `convex/audio` 4 |
-| `style/useAtIndex` | 9 | 7 | `convex/compounding` 2, `convex/exercises.ts` 2 |
-| `style/useErrorCause` | 8 | 7 | `convex/memoryEval` 2, `convex/ai` 1 |
-| `style/useTemplate` | 8 | 7 | `scripts/kindling` 3, `convex/ai` 2 |
-| `suspicious/noEqualsToNull` | 8 | 7 | `convex/lib` 3, `convex/ai` 2 |
-| `suspicious/useStaticResponseMethods` | 8 | 6 | `convex/pieces` 5, `convex/outreach` 3 |
-| `suspicious/noExplicitAny` | 6 | 3 | `convex/jobs` 3, `convex/lib` 2 |
-| `style/useCollapsedIf` | 5 | 4 | `convex/ai` 2, `convex/imports` 1 |
-| `suspicious/noAssignInExpressions` | 5 | 5 | `convex/ai` 2, `scripts/kindling` 2 |
-| `style/useDefaultSwitchClause` | 4 | 3 | `convex/lib` 3, `convex/ai` 1 |
-| `correctness/noUnusedFunctionParameters` | 3 | 3 | `convex/imports` 1, `convex/jobs` 1 |
-| `correctness/noUnusedVariables` | 3 | 3 | `convex/compounding` 1, `convex/gifts` 1 |
-| `suspicious/noImplicitAnyLet` | 3 | 2 | `convex/lib` 2, `convex/ai` 1 |
-| `suspicious/noReturnAssign` | 3 | 3 | `convex/ai` 3 |
-| `complexity/noVoid` | 2 | 2 | `convex/ai` 1, `convex/test` 1 |
-| `complexity/useLiteralKeys` | 2 | 1 | `convex/test` 2 |
-| `complexity/noCommaOperator` | 1 | 1 | `convex/ai` 1 |
-| `complexity/noUselessSwitchCase` | 1 | 1 | `convex/ai` 1 |
-| `correctness/noUnusedInstantiation` | 1 | 1 | `convex/streaks` 1 |
-| `style/noParameterAssign` | 1 | 1 | `convex/library` 1 |
 
 ### ESLint
 

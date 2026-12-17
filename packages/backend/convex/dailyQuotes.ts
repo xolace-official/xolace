@@ -65,7 +65,7 @@ export const getToday = query({
 		const today = quoteDay(clientNow(args.now));
 
 		const fiveDaysAgo =
-			new Date(today + "T00:00:00Z").getTime() - 5 * 24 * 60 * 60 * 1000;
+			new Date(`${today}T00:00:00Z`).getTime() - 5 * 24 * 60 * 60 * 1000;
 
 		const [
 			quotes,
@@ -91,7 +91,7 @@ export const getToday = query({
 				.order("desc")
 				.first()
 				.then((s) =>
-					s && s.createdAt >= new Date(today + "T00:00:00Z").getTime()
+					s && s.createdAt >= new Date(`${today}T00:00:00Z`).getTime()
 						? s
 						: null
 				),

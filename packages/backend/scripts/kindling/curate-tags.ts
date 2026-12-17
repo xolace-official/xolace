@@ -154,8 +154,7 @@ async function pool<T>(
 	const queue = [...items];
 	await Promise.all(
 		Array.from({ length: limit }, async () => {
-			let item: T | undefined;
-			while ((item = queue.shift())) {
+			for (let item = queue.shift(); item; item = queue.shift()) {
 				await worker(item);
 			}
 		})
@@ -216,7 +215,7 @@ async function main() {
 		}
 	}
 
-	writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+	writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 	console.log(
 		`Curated ${toCurate.length - failures}/${toCurate.length} music tracks in ${manifestPath}`
 	);

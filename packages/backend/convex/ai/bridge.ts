@@ -209,7 +209,7 @@ function buildBridgePrompt(input: DraftInput): string {
 		"Let the length follow what genuinely needs to be said — as long as it needs to be, and no longer. A single honest line can be the whole message; so can several sentences when there's really that much to it. The one thing to avoid is padding: adding sentences to sound warm, complete, or profound after the real thing has already been said. That padding is what reads as 'an AI wrote this' — not length itself.";
 
 	// pitch: intensity.
-	const heavy = intensity != null && intensity >= 7;
+	const heavy = intensity !== null && intensity !== undefined && intensity >= 7;
 	const pitch = heavy
 		? "This sits heavy. Don't downplay it, it's okay for the message to carry real weight."
 		: "This is quiet, not urgent or in crisis. Keep it low-key and unalarming.";

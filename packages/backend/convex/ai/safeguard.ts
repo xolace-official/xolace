@@ -464,14 +464,12 @@ function checkRejection(
 	const cats = moderation.categories;
 	const scores = moderation.categoryScores;
 
-	if (cats["sexual/minors"]) {
-		if (!isSurvivorNarrative(classification)) {
-			return makeRejection(
-				`Moderation: sexual/minors flagged (score: ${fmtScore(scores["sexual/minors"])}).`,
-				ERROR_CODES.safeguardRejected
-			);
-		}
-		// Survivor narrative detected — fall through to elevated/gentle checks
+	// A survivor narrative falls through to the elevated/gentle checks.
+	if (cats["sexual/minors"] && !isSurvivorNarrative(classification)) {
+		return makeRejection(
+			`Moderation: sexual/minors flagged (score: ${fmtScore(scores["sexual/minors"])}).`,
+			ERROR_CODES.safeguardRejected
+		);
 	}
 
 	if (cats["hate/threatening"]) {
@@ -481,13 +479,15 @@ function checkRejection(
 		);
 	}
 
-	if (cats.violence && cats.harassment) {
-		if (!isSurvivorNarrative(classification)) {
-			return makeRejection(
-				`Moderation: violence (${fmtScore(scores.violence)}) + harassment (${fmtScore(scores.harassment)}) both flagged.`,
-				ERROR_CODES.safeguardRejected
-			);
-		}
+	if (
+		cats.violence &&
+		cats.harassment &&
+		!isSurvivorNarrative(classification)
+	) {
+		return makeRejection(
+			`Moderation: violence (${fmtScore(scores.violence)}) + harassment (${fmtScore(scores.harassment)}) both flagged.`,
+			ERROR_CODES.safeguardRejected
+		);
 	}
 
 	return null;
@@ -743,7 +743,7 @@ function buildEvidence(
 		`Classification: intensity ${classification.intensity}/10, ${classification.primaryEmotion}`
 	);
 
-	return parts.join(". ") + ".";
+	return `${parts.join(". ")}.`;
 }
 
 /**

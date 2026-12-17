@@ -475,7 +475,7 @@ describe("library sources: manifest ingest → getEntry", () => {
 			);
 			const views_ = await viewsOf();
 			expect(views_.map((v) => v.coverThumbhash)).toEqual(
-				Array(3).fill("1QcSHQRnh493V4dIh4eXh1h4kJUI")
+				new Array(3).fill("1QcSHQRnh493V4dIh4eXh1h4kJUI")
 			);
 		});
 

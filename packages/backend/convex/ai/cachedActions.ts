@@ -83,7 +83,7 @@ export const classifierAction = internalAction({
 			const retryRaw = extractTextFromResponse(retryResponse);
 			try {
 				return parseClassificationResponse(retryRaw);
-			} catch {
+			} catch (error) {
 				console.error(
 					"[classifierAction] retry parse failed. Response length:",
 					retryRaw.length,
@@ -91,7 +91,8 @@ export const classifierAction = internalAction({
 					retryRaw
 				);
 				throw new Error(
-					"Classification retry failed: model returned non-JSON after two attempts."
+					"Classification retry failed: model returned non-JSON after two attempts.",
+					{ cause: error }
 				);
 			}
 		}

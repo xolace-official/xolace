@@ -128,7 +128,7 @@ beforeEach(() => {
 				return elevenlabs.answer();
 			}
 			if (url.includes("/v1/music/plan")) {
-				return new Response(JSON.stringify({ chunks: [] }));
+				return Response.json({ chunks: [] });
 			}
 			const body = JSON.parse(String(init.body)) as Body;
 			const asked =

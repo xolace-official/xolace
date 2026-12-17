@@ -54,7 +54,7 @@ for (const track of todo) {
 		throw new Error(`${track.slug}: ${res.status} ${await res.text()}`);
 	}
 	track.transcript = ((await res.json()) as { text: string }).text.trim();
-	writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+	writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 	console.log(`✓ ${track.slug} (${track.transcript.length} chars)`);
 }
 console.log(`Done: ${todo.length} transcribed`);

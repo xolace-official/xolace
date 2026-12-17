@@ -57,9 +57,10 @@ export const get = query({
 			actions: { type: ActivityActionType; count: number }[];
 		}[] = [];
 		for (const log of logs) {
-			let day = days[days.length - 1];
+			let day = days.at(-1);
 			if (day?.dayKey !== log.dayKey) {
-				days.push((day = { actions: [], breadth: 0, dayKey: log.dayKey }));
+				day = { actions: [], breadth: 0, dayKey: log.dayKey };
+				days.push(day);
 			}
 			day.actions.push({ count: log.count, type: log.actionType });
 			if (ACTION_WEIGHTS[log.actionType] > 0) {

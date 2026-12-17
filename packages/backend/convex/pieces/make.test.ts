@@ -136,9 +136,7 @@ const answer =
 	({ json = METADATA as unknown, shortMs = 0 } = {}) =>
 	async (url: string, init: RequestInit) => {
 		if (url.includes("/v1/music/plan")) {
-			return new Response(JSON.stringify(PLAN), {
-				headers: { "content-type": "application/json" },
-			});
+			return Response.json(PLAN);
 		}
 		const body = JSON.parse(String(init.body)) as Body;
 		const asked =

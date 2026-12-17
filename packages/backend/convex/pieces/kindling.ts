@@ -42,10 +42,6 @@ export type TwigMake = { offer?: true; piece?: TwigPiece };
 export const isMusicTwig = (actionType: string) =>
 	actionType.startsWith("music_topic_");
 
-/** A piece that came to nothing: the twig offers again (#998, #999). */
-const cameToNothing = (piece: Doc<"pieces">) =>
-	piece.state === "failed" || piece.state === "refused";
-
 /** Whether the safeguard flagged the kindling's session at any level. */
 export async function sessionFlagged(
 	ctx: QueryCtx,

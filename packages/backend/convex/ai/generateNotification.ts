@@ -314,7 +314,7 @@ async function writeLine(
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		const status =
-			err != null && typeof err === "object" && "status" in err
+			typeof err === "object" && err !== null && "status" in err
 				? (err as { status: unknown }).status
 				: undefined;
 		console.error(

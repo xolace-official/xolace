@@ -82,7 +82,7 @@ export const start = action({
 			console.error("[talk] token request failed", e);
 			// Gives the reserved talk time back at once (a reopening goes back to its mirror).
 			await ctx.runMutation(internal.talk.session.abandon, { sessionId });
-			throw new Error("Could not start a talk");
+			throw new Error("Could not start a talk", { cause: e });
 		}
 		return {
 			ceilingS,

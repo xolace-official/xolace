@@ -197,7 +197,7 @@ export async function distillQuoteForUser(
 	}
 ): Promise<string | null> {
 	try {
-		const refMs = new Date(args.date + "T00:00:00Z").getTime();
+		const refMs = new Date(`${args.date}T00:00:00Z`).getTime();
 
 		const [context, recentQuotes, memory, replies, dayShape] =
 			await Promise.all([

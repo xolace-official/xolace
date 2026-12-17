@@ -251,7 +251,6 @@ describe("computeSteadiness", () => {
 		const work = compute([...old, ...recent]).domains[0];
 		// old weights ≈ 2^-1…2^-(25/21); recent weight 1.
 		const w21 = days.reduce((s, at) => s + 2 ** (-(NOW - at) / (21 * DAY)), 0);
-		const w90 = days.reduce((s, at) => s + 2 ** (-(NOW - at) / (90 * DAY)), 0);
 		expect(work.state).toBe("settled");
 		expect(work.steadiness).toBeCloseTo(100 / (1 + w21), 6);
 		expect(work.baseline).toBe(0); // today's 100 is lately, not the usual

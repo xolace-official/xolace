@@ -518,8 +518,8 @@ function answerOf(text: string): Answer {
 	let raw: Record<string, unknown>;
 	try {
 		raw = JSON.parse(text.slice(start, end + 1));
-	} catch {
-		throw new BadAnswer(`not JSON: ${text.slice(0, 500)}`);
+	} catch (error) {
+		throw new BadAnswer(`not JSON: ${text.slice(0, 500)}`, { cause: error });
 	}
 	const str = (k: string) => {
 		const value = raw[k];

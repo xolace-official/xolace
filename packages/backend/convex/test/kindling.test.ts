@@ -1215,8 +1215,8 @@ describe("the read twig binds on meaning (#568)", () => {
 			{ finished: true, slug: "finished" },
 		]);
 		stub.libraryHits = [
-			{ key: ids["retired"], scores: [0.95] },
-			{ key: ids["finished"], scores: [0.9] },
+			{ key: ids.retired, scores: [0.95] },
+			{ key: ids.finished, scores: [0.9] },
 			{ key: ids["on-dread"], scores: [0.2, 0.62] },
 		];
 		const { slug } = await run(user, await session(user));

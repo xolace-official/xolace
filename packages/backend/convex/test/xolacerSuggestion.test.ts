@@ -31,8 +31,9 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (_ctx: unknown, e: (typeof stub.captured)[number]) =>
-			void stub.captured.push(e),
+		capture: async (_ctx: unknown, e: (typeof stub.captured)[number]) => {
+			stub.captured.push(e);
+		},
 	},
 }));
 vi.mock("../presence", async (orig) => ({

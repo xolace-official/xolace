@@ -110,7 +110,7 @@ beforeEach(() => {
 		"fetch",
 		vi.fn(async (url: string, init: RequestInit) => {
 			if (url.includes("/v1/music/plan")) {
-				return new Response(JSON.stringify({ chunks: [] }));
+				return Response.json({ chunks: [] });
 			}
 			const body = JSON.parse(String(init.body)) as {
 				music_length_ms?: number;

@@ -78,10 +78,11 @@ export function deriveCalibrationSignals(
 			}
 
 			if (row.toneUsed) {
-				const bucket = (signals.toneOutcomes[row.toneUsed] ??= {
+				const bucket = signals.toneOutcomes[row.toneUsed] ?? {
 					confirmed: 0,
 					total: 0,
-				});
+				};
+				signals.toneOutcomes[row.toneUsed] = bucket;
 				bucket.total += 1;
 				if (state === "confirmed") {
 					bucket.confirmed += 1;

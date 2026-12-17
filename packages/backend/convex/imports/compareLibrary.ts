@@ -204,7 +204,6 @@ function entryView({ credits, entry: e, facets, markdown }: EntryParts): View {
 
 /** The cover fields a record writes: a new upload, the stored cover kept, or none. */
 function entryCover(
-	scope: CompareScope,
 	d: DropRecord,
 	index: number,
 	coverPath: string | undefined,
@@ -297,12 +296,14 @@ export async function compareEntry(
 	assertSourcesFit(fields, resolved);
 	const storedBody = stored ? await bodyOf(ctx, stored._id) : undefined;
 	const safetyReviewedAt = reviewAfterWrite(stored, storedBody, markdown);
-	if (fields.kind === "story" && fields.reuse === "original") {
-		if (fields.consentRecordedAt === undefined) {
-			reject(
-				"A first-hand story (kind story, reuse original) needs consentRecordedAt before it can be imported."
-			);
-		}
+	if (
+		fields.kind === "story" &&
+		fields.reuse === "original" &&
+		fields.consentRecordedAt === undefined
+	) {
+		reject(
+			"A first-hand story (kind story, reuse original) needs consentRecordedAt before it can be imported."
+		);
 	}
 	if (fields.kind === "explainer" && fields.active && !safetyReviewedAt) {
 		reject(
@@ -312,7 +313,6 @@ export async function compareEntry(
 		);
 	}
 	const { cover, uploads } = entryCover(
-		scope,
 		await unlessSameSource(scope, d, stored?.cover1280Key),
 		index,
 		coverPath,

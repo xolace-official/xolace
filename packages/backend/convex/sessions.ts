@@ -971,7 +971,7 @@ export const listForTimeline = query({
 
 		const enrichedPage = await Promise.all(
 			result.page
-				.filter((s) => s.mirrorText != null)
+				.filter((s) => s.mirrorText !== null && s.mirrorText !== undefined)
 				.map(async (session) => {
 					const metadata = await ctx.db
 						.query("emotional_metadata")
@@ -984,7 +984,9 @@ export const listForTimeline = query({
 						createdAt: session.createdAt,
 						entryType: session.entryType,
 						granularLabel: metadata?.granularLabel ?? null,
-						hasMirrorAudio: session.mirrorAudioStorageId != null,
+						hasMirrorAudio:
+							session.mirrorAudioStorageId !== null &&
+							session.mirrorAudioStorageId !== undefined,
 						mirrorText: session.mirrorText!,
 						pathChosen: session.pathChosen ?? null,
 						primaryEmotion: metadata?.primaryEmotion ?? null,

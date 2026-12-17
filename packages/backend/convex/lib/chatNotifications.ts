@@ -91,6 +91,8 @@ export function chatNotificationRoute(
 		// no thread route keyed by id — it opens the one screen for it instead.
 		case "xolace_message":
 			return { params: {}, pathname: "/xolace-channel" } as const;
+		default:
+			return type satisfies never;
 	}
 }
 
@@ -139,6 +141,8 @@ export function chatNotificationContent(
 		// channel, so the `counterpartName` parameter is unused here.
 		case "xolace_message":
 			return { body: "Posted a new message", title: "Xolace" };
+		default:
+			return type satisfies never;
 	}
 }
 

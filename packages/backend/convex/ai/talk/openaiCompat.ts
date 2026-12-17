@@ -82,7 +82,7 @@ function append(
 	}
 	const onlyText =
 		blocks.length === 1 && blocks[0].type === "text" ? blocks[0].text : null;
-	const last = turns[turns.length - 1];
+	const last = turns.at(-1);
 	if (last?.role !== role) {
 		turns.push({ content: onlyText ?? blocks, role });
 	} else if (typeof last.content === "string" && onlyText !== null) {

@@ -218,7 +218,7 @@ export async function settleStreak(
 	return {
 		...state,
 		bridge: [],
-		lastCoveredDay: state.bridge[state.bridge.length - 1],
+		lastCoveredDay: state.bridge.at(-1),
 	};
 }
 
@@ -280,7 +280,8 @@ export const settle = mutation({
 
 function isValidTimezone(timezone: string): boolean {
 	try {
-		new Intl.DateTimeFormat("en-CA", { timeZone: timezone });
+		// The constructor throws on an unknown time zone.
+		new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(0);
 		return true;
 	} catch {
 		return false;
