@@ -10,7 +10,8 @@ export function useStoryCall(): () => Promise<void> {
 		playSoftPress();
 		await openOrCopy(STORY_MAIL, {
 			copy: Clipboard.setStringAsync,
-			openURL: Linking.openURL,
+			// Called on Linking, never detached: RN's openURL reads `this`.
+			openURL: (url) => Linking.openURL(url),
 			say: (message, description) => toast(message, { description }),
 		});
 	};
