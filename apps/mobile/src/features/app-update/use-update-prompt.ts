@@ -50,11 +50,13 @@ export function useUpdatePrompt({
 		if (!mayPresent(ready)) {
 			return;
 		}
-		setPending(null);
 		// `revealed` waits for unlock, but the app can lock before this effect runs (#1140).
+		// The notice stays pending until it really opens, so one a later route replaced
+		// while held is sent again once revealed.
 		sendRoute({
 			action: "push",
 			href: { params: { mode: ready.pending }, pathname: "/update" },
+			onOpen: () => setPending(null),
 		});
 	}, [gateLoading, navigationReady, pending, presented, revealed]);
 }
