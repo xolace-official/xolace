@@ -426,13 +426,13 @@ describe("an anchored check-in on Telegram", () => {
 
 		expect(await cardOf(user, cardId)).toMatchObject({ status: "pending" });
 		expect(sent("editMessageText")).toHaveLength(0);
-		expect(toasts()).toEqual(Array(forged.length + 1).fill(undefined));
+		expect(toasts()).toEqual(new Array(forged.length + 1).fill(undefined));
 		// The reveal took the first tap update; the forged ones follow.
 		const taps = (await events(user.root))
 			.filter((e) => Number(e.providerEventId) > 70_000)
 			.slice(1);
 		expect(taps.map((e) => e.status)).toEqual(
-			Array(forged.length + 1).fill("ignored")
+			new Array(forged.length + 1).fill("ignored")
 		);
 	});
 

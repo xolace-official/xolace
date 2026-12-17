@@ -80,7 +80,10 @@ const within = <T>(p: Promise<T>, ms: number) =>
 export const chatCompletions = httpAction(async (ctx, request) => {
 	const startedAt = Date.now();
 	const t: Record<string, number> = {};
-	const mark = (k: string) => (t[k] ??= Date.now() - startedAt);
+	const mark = (k: string) => {
+		t[k] ??= Date.now() - startedAt;
+		return t[k];
+	};
 	const read = await readTurn(request, startedAt, mark);
 	if (read instanceof Response) {
 		return read;
@@ -92,9 +95,10 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 	// A loose phrase floors at elevated; moderation can still raise it to crisis.
 	const moderation =
 		words && phrase?.level !== "crisis"
-			? moderateInput(words).then(
-					(r) => (mark("moderationDone"), moderationPeak(r))
-				)
+			? moderateInput(words).then((r) => {
+					mark("moderationDone");
+					return moderationPeak(r);
+				})
 			: null;
 	// Started before the memory read, awaited once the model call is in flight:
 	// costs no TTFT. A failed write fails closed: no turn the transcript can't hold.

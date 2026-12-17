@@ -111,7 +111,7 @@ beforeEach(() => {
 	vi.stubEnv("ELEVENLABS_MUSIC_API_KEY", "key");
 	elevenlabs = vi.fn(async (url: string) =>
 		url.includes("/v1/music/plan")
-			? new Response(JSON.stringify(SONG_PLAN))
+			? Response.json(SONG_PLAN)
 			: detailed(SONG_JSON, 120_000)
 	);
 	vi.stubGlobal("fetch", elevenlabs);

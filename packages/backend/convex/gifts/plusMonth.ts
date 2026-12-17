@@ -274,10 +274,6 @@ const isOverdue = (gift: Doc<"gifts">, now: number) => {
 	return run?.state === "trying" && now > run.nextTryAt + OVERDUE_MS;
 };
 
-/** A month started from the queue whose try never answered. */
-const isStuck = (gift: Doc<"gifts">, now: number) =>
-	gift.status === "claimed" && isOverdue(gift, now);
-
 /**
  * A month held for its claimer whose try never answered: tried again with
  * the same end, as their next claim would. Stopped instead when that end

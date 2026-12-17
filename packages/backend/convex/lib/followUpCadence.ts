@@ -375,7 +375,7 @@ export function shouldReshowShownCard(args: {
 	shownAt: number | null | undefined;
 	now: number;
 }): boolean {
-	if (args.shownAt == null) {
+	if (args.shownAt === null || args.shownAt === undefined) {
 		return false;
 	}
 	return args.now - args.shownAt >= RESHOW_COOLDOWN_MS;

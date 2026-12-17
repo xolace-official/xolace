@@ -209,7 +209,7 @@ function buildBridgePrompt(input: DraftInput): string {
 		"Let the length follow what genuinely needs to be said — as long as it needs to be, and no longer. A single honest line can be the whole message; so can several sentences when there's really that much to it. The one thing to avoid is padding: adding sentences to sound warm, complete, or profound after the real thing has already been said. That padding is what reads as 'an AI wrote this' — not length itself.";
 
 	// pitch: intensity.
-	const heavy = intensity != null && intensity >= 7;
+	const heavy = intensity !== null && intensity !== undefined && intensity >= 7;
 	const pitch = heavy
 		? "This sits heavy. Don't downplay it, it's okay for the message to carry real weight."
 		: "This is quiet, not urgent or in crisis. Keep it low-key and unalarming.";
@@ -223,11 +223,12 @@ function buildBridgePrompt(input: DraftInput): string {
 		: "This is not someone they bare everything to. Convey that something is heavy and they want to connect, WITHOUT dumping the rawest specifics. Signal, don't over-disclose.";
 
 	// opener: address term is the one field a prompt can't infer.
-	const opener = addressTerm
-		? `Open with "${addressTerm}" — that's what they actually call this person.`
-		: recipientRelationship
-			? `Open with a warm, natural greeting for a ${recipientRelationship}. Do NOT open with their legal first name — almost no one starts a heavy message to someone close that way.`
-			: `Open with a warm, natural greeting. You may use "${recipientName}" only if a casual first-name greeting genuinely fits.`;
+	let opener = `Open with a warm, natural greeting. You may use "${recipientName}" only if a casual first-name greeting genuinely fits.`;
+	if (addressTerm) {
+		opener = `Open with "${addressTerm}" — that's what they actually call this person.`;
+	} else if (recipientRelationship) {
+		opener = `Open with a warm, natural greeting for a ${recipientRelationship}. Do NOT open with their legal first name — almost no one starts a heavy message to someone close that way.`;
+	}
 
 	return `You are helping someone write the FIRST message to a person they want to talk to, right after a private session where an AI helped them find precise words for a feeling they couldn't name on their own.
 

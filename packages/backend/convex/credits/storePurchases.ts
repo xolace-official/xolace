@@ -86,7 +86,9 @@ async function send(
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		});
 	} catch (error) {
-		throw new StoreUnavailable(`RevenueCat unreachable: ${String(error)}`);
+		throw new StoreUnavailable(`RevenueCat unreachable: ${String(error)}`, {
+			cause: error,
+		});
 	}
 }
 

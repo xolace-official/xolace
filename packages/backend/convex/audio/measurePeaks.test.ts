@@ -44,7 +44,7 @@ describe("measureStream", () => {
 			expect(seconds).toBeCloseTo(TONE_SEC, 2);
 			expect(lengthMismatch(seconds, TONE_SEC)).toBeNull();
 			expect(peaks).toHaveLength(60);
-			expect(peaks.slice(1, 19)).toEqual(Array(18).fill(1));
+			expect(peaks.slice(1, 19)).toEqual(new Array(18).fill(1));
 			for (const p of peaks.slice(22, 39)) {
 				expect(p).toBeLessThan(0.02);
 			}

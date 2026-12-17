@@ -78,12 +78,14 @@ export function finish(target: Target, cli: ConvexCli = convexCli): void {
 			value = cli(["env", "get", name, ...target.convexArgs]).trim();
 		} catch (getError) {
 			throw new Error(
-				`${name} may still be on ${target.label}: removing it failed (${errorText(removeError)}) and so did reading it back (${errorText(getError)}). ${byHand}.`
+				`${name} may still be on ${target.label}: removing it failed (${errorText(removeError)}) and so did reading it back (${errorText(getError)}). ${byHand}.`,
+				{ cause: getError }
 			);
 		}
 		if (value) {
 			throw new Error(
-				`${name} is still on ${target.label}: removing it failed (${errorText(removeError)}). ${byHand}.`
+				`${name} is still on ${target.label}: removing it failed (${errorText(removeError)}). ${byHand}.`,
+				{ cause: removeError }
 			);
 		}
 	}

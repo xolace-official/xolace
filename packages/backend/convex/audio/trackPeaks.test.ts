@@ -36,10 +36,10 @@ const STEP_WAV = makeWav(
 	]),
 	{ bits: 16 }
 );
-const STEP_PEAKS = [...Array(30).fill(1), ...Array(30).fill(0.5)];
+const STEP_PEAKS = [...new Array(30).fill(1), ...new Array(30).fill(0.5)];
 /** STEP_WAV lasts 1.2 s: a track stating 1 s is within the length check's slack. */
 const STEP_SEC = 1;
-const FLAT_PEAKS = Array(PEAK_BARS).fill(0.5);
+const FLAT_PEAKS = new Array(PEAK_BARS).fill(0.5);
 
 /** key → what R2 serves for it; anything else is a 404. */
 let files: Map<string, Uint8Array<ArrayBuffer>>;

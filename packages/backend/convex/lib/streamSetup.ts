@@ -125,7 +125,12 @@ export function planModerationPolicy(
 		key: current.key,
 	};
 	for (const [k, val] of Object.entries(current)) {
-		if (k.endsWith("_config") && k !== "block_list_config" && val != null) {
+		if (
+			k.endsWith("_config") &&
+			k !== "block_list_config" &&
+			val !== null &&
+			val !== undefined
+		) {
 			body[k] = val;
 		}
 	}

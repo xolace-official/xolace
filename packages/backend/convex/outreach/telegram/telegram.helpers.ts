@@ -81,19 +81,15 @@ async function botApiStub(input: RequestInfo | URL, init?: RequestInit) {
 	}
 	const refusal = live.failures.get(method)?.shift();
 	if (refusal) {
-		return Promise.resolve(
-			new Response(JSON.stringify({ ok: false, ...refusal }))
-		);
+		return Promise.resolve(Response.json({ ok: false, ...refusal }));
 	}
 	if (live.blockedChats.has(String(params.chat_id))) {
 		return Promise.resolve(
-			new Response(
-				JSON.stringify({
-					description: "Forbidden: bot was blocked by the user",
-					error_code: 403,
-					ok: false,
-				})
-			)
+			Response.json({
+				description: "Forbidden: bot was blocked by the user",
+				error_code: 403,
+				ok: false,
+			})
 		);
 	}
 	const results: Record<string, unknown> = {
@@ -111,7 +107,7 @@ async function botApiStub(input: RequestInfo | URL, init?: RequestInit) {
 		},
 	};
 	return Promise.resolve(
-		new Response(JSON.stringify({ ok: true, result: results[method] ?? true }))
+		Response.json({ ok: true, result: results[method] ?? true })
 	);
 }
 

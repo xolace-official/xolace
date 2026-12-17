@@ -780,13 +780,13 @@ describe("answering by tap", () => {
 		expect(await appCard(user, cardId)).toMatchObject({ status: "pending" });
 		expect(sent("editMessageText")).toHaveLength(0);
 		// Every tap is still answered, so no button keeps spinning.
-		expect(toasts()).toEqual(Array(forged.length + 1).fill(undefined));
+		expect(toasts()).toEqual(new Array(forged.length + 1).fill(undefined));
 		// Tap updates are numbered from 50 000; the link's /start is below.
 		const taps = (await events(user.root)).filter(
 			(e) => Number(e.providerEventId) > 50_000
 		);
 		expect(taps.map((e) => e.status)).toEqual(
-			Array(forged.length + 1).fill("ignored")
+			new Array(forged.length + 1).fill("ignored")
 		);
 	});
 

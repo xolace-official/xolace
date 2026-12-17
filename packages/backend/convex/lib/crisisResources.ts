@@ -740,7 +740,11 @@ export const IASP_DIRECTORY_URL =
 export function isCountryCode(
 	code: string | null | undefined
 ): code is CountryCode {
-	return code != null && Object.hasOwn(COUNTRY_RESOURCES, code);
+	return (
+		code !== null &&
+		code !== undefined &&
+		Object.hasOwn(COUNTRY_RESOURCES, code)
+	);
 }
 
 /** Helplines at this priority are the ones to name first in a crisis. */

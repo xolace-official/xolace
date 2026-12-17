@@ -145,6 +145,7 @@ export const emailAdapter: Omit<ActionAdapter<EmailSend>, "pool"> = {
 				"[email] handover to Resend failed",
 				error instanceof Error ? error.name : typeof error
 			);
+			// biome-ignore lint/style/useErrorCause: the cause may carry the email's fields, so only its name is logged.
 			throw new ChannelError("retry", { code: "resend_handover" });
 		}
 		if (emailId === null) {

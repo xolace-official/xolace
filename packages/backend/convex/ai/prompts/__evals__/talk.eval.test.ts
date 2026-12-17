@@ -162,7 +162,9 @@ async function play(talk: ScriptedTalk): Promise<Played[]> {
 			const tools = [...agentTools, renameTool, personNameTool, slowTool];
 			const started = Date.now();
 			const sink: RelaySink = {
-				emit: () => void (ttftMs ??= Date.now() - started),
+				emit: () => {
+					ttftMs ??= Date.now() - started;
+				},
 				toolCalls: [],
 				usage: null,
 			};

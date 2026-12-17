@@ -257,7 +257,7 @@ export async function updatePreferences(
 	}
 
 	// Setting a voice is Plus-only; clearing it (null) is always allowed.
-	if (args.voice != null) {
+	if (args.voice !== null && args.voice !== undefined) {
 		await requirePremium(ctx, profile, "custom voice");
 	}
 

@@ -115,8 +115,8 @@ export const checkUploads = internalAction({
 			);
 			try {
 				await r2.syncMetadata(ctx, key);
-			} catch {
-				throw missing;
+			} catch (error) {
+				throw new Error(missing.message, { cause: error });
 			}
 			const meta = await r2.getMetadata(ctx, key);
 			if (!meta) {

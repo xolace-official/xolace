@@ -318,7 +318,6 @@ function getToneInstructions(tone: string): string {
   Total: 2-5 sentences. If their input is short (1-2 sentences), the whole response stays at 2-3 sentences.
 
   Rule: Recognition names the weight. Mirror captures the shape and insight. They do different work, don't collapse them into one.`;
-		case "adaptive":
 		default:
 			return "Read the register of the user's input and match it. If they write plainly, mirror plainly. If they write with imagery, mirror with imagery. Meet them where they are.";
 	}

@@ -118,9 +118,10 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 	// before `bind` ever runs, the picked tracks' (#572) once the model chose.
 	const text = context.sessionText;
 	let embedded: Promise<number[] | null> | undefined;
-	const vector = () =>
-		(embedded ??=
-			text === null ? Promise.resolve(null) : embedSessionText(text));
+	const vector = () => {
+		embedded ??= text === null ? Promise.resolve(null) : embedSessionText(text);
+		return embedded;
+	};
 	const readVector =
 		context.readsAllowed && text !== null ? await vector() : undefined;
 	const reads = await readCandidates(

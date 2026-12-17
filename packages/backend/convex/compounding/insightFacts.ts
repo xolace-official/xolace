@@ -113,8 +113,14 @@ export async function rawMaterial(
 		});
 	}
 
+	const checkInScore = (checkIn: string | null) => {
+		if (checkIn === "processed") {
+			return 3;
+		}
+		return checkIn === "lighter" ? 2 : 0;
+	};
 	const reliefScore = (s: FactSession) =>
-		(s.checkIn === "processed" ? 3 : s.checkIn === "lighter" ? 2 : 0) +
+		checkInScore(s.checkIn) +
 		(s.moodAfter === "lighter" ? 1 : 0) +
 		(s.good ? 1 : 0);
 	const reliefSources = [];
@@ -180,7 +186,7 @@ function crowdingOut(oldest: FactSession[], now: number, when: Opts["when"]) {
 		list.filter((s) => touched(s, d)).length / list.length;
 	return parts.flatMap((part) => {
 		const mine = oldest.filter((s) => has(s, part));
-		const lastAt = mine[mine.length - 1].at;
+		const lastAt = (mine.at(-1) ?? mine[0]).at;
 		const before = oldest.filter((s) => s.at <= lastAt);
 		const since = oldest.filter((s) => s.at > lastAt);
 		if (
@@ -221,7 +227,7 @@ function absences(
 		const mine = oldest.filter((s) => touched(s, domain));
 		if (
 			mine.length < ABSENCE_MIN ||
-			mine[mine.length - 1].at - mine[0].at < ABSENCE_SPAN_DAYS * DAY
+			(mine.at(-1) ?? mine[0]).at - mine[0].at < ABSENCE_SPAN_DAYS * DAY
 		) {
 			return [];
 		}

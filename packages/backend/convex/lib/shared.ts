@@ -45,7 +45,7 @@ export const STREAK_MILESTONES = [7, 30, 100] as const;
 export const STREAK_MILESTONE_EVERY = 100;
 
 export function isStreakMilestone(streak: number): boolean {
-	const last = STREAK_MILESTONES[STREAK_MILESTONES.length - 1];
+	const last = Math.max(...STREAK_MILESTONES);
 	return (
 		(STREAK_MILESTONES as readonly number[]).includes(streak) ||
 		(streak > last && streak % STREAK_MILESTONE_EVERY === 0)

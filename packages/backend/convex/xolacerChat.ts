@@ -1322,17 +1322,18 @@ export const requestConversation = mutation({
 			throw new Error("This xolacer is not taking conversations right now");
 		}
 
-		if (existing) {
-			// One conversation per pair, ever. Re-requesting reopens the same row.
-			//
-			// Ahead of both new gates on purpose. The open cap, because this
-			// conversation is already one of the ones counted against it. The pair
-			// block, because a pair that was independently reachable before this
-			// shipped is grandfathered — throwing here would close a live thread
-			// whose "Open chat" worked yesterday.
-			if (existing.status === "requested" || existing.status === "open") {
-				return existing._id;
-			}
+		// One conversation per pair, ever. Re-requesting reopens the same row.
+		//
+		// Ahead of both new gates on purpose. The open cap, because this
+		// conversation is already one of the ones counted against it. The pair
+		// block, because a pair that was independently reachable before this
+		// shipped is grandfathered — throwing here would close a live thread
+		// whose "Open chat" worked yesterday.
+		if (
+			existing &&
+			(existing.status === "requested" || existing.status === "open")
+		) {
+			return existing._id;
 		}
 
 		if (isPairBlocked(existing, reverse)) {
@@ -2686,7 +2687,7 @@ export const sweep = internalMutation({
  */
 export const purgeStreamUser = internalAction({
 	args: { profileId: v.string() },
-	handler: async (ctx, args) => {
+	handler: async (_ctx, args) => {
 		try {
 			await deleteStreamUser(args.profileId);
 		} catch (error) {

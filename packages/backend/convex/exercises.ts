@@ -82,7 +82,7 @@ async function computeSwapOptions(
 	);
 
 	const currentId = session.swappedExerciseIds?.length
-		? session.swappedExerciseIds[session.swappedExerciseIds.length - 1]
+		? session.swappedExerciseIds.at(-1)
 		: (session.matchedExerciseId ?? null);
 
 	let nextBestId: Id<"exercises"> | null = null;
@@ -168,7 +168,7 @@ export const getForSession = query({
 		const swapped = session.swappedExerciseIds;
 		const exerciseId =
 			swapped && swapped.length > 0
-				? swapped[swapped.length - 1]
+				? swapped.at(-1)
 				: (session.matchedExerciseId ?? null);
 
 		const metadata = await ctx.db

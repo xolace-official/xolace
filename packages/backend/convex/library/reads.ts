@@ -260,48 +260,47 @@ export const record = mutation({
 		// Read-only once retracted (#404): no new view, save or helped — only the
 		// reader's private progress, and unsaving. Dropped, not thrown: the reader
 		// sends `opened` on every open.
-		if (!entry.active) {
-			const { entryId, position, finished, saved } = args;
-			args = {
-				entryId,
-				finished,
-				position,
-				saved: saved === false ? false : undefined,
-			};
-		}
+		const change: typeof args = entry.active
+			? args
+			: {
+					entryId: args.entryId,
+					finished: args.finished,
+					position: args.position,
+					saved: args.saved === false ? false : undefined,
+				};
 
 		const patch: Partial<Doc<"library_reads">> = {};
-		if (args.opened && row.viewedAt === undefined) {
+		if (change.opened && row.viewedAt === undefined) {
 			patch.viewedAt = Date.now();
-			await bumpTotals(ctx, args.entryId, { views: 1 });
+			await bumpTotals(ctx, change.entryId, { views: 1 });
 		}
-		if (args.position !== undefined) {
-			patch.position = Math.min(Math.max(args.position, 0), 1);
+		if (change.position !== undefined) {
+			patch.position = Math.min(Math.max(change.position, 0), 1);
 		}
 		// Only in-progress opens count, so quick peeks can't push Continue out of CONTINUE_SCAN.
 		const inProgress = (row.position ?? 0) > 0 && row.finishedAt === undefined;
-		if (args.position !== undefined || (args.opened && inProgress)) {
+		if (change.position !== undefined || (change.opened && inProgress)) {
 			patch.lastReadAt = Date.now();
 		}
-		if (args.finished && row.finishedAt === undefined) {
+		if (change.finished && row.finishedAt === undefined) {
 			patch.finishedAt = Date.now();
 			await recordActivity(ctx, {
 				actionType: "library",
 				emotionalProfileId: profile._id,
 			});
 		}
-		if (args.saved !== undefined) {
-			patch.saved = args.saved;
+		if (change.saved !== undefined) {
+			patch.saved = change.saved;
 			// Saving again keeps its place in Saved; unsaving clears it.
-			if (args.saved && !row.saved) {
+			if (change.saved && !row.saved) {
 				patch.savedAt = Date.now();
-			} else if (!args.saved && row.savedAt !== undefined) {
+			} else if (!change.saved && row.savedAt !== undefined) {
 				patch.savedAt = undefined;
 			}
 		}
-		if (args.helped !== undefined && args.helped !== row.helped) {
-			patch.helped = args.helped;
-			await bumpTotals(ctx, args.entryId, { helped: args.helped ? 1 : -1 });
+		if (change.helped !== undefined && change.helped !== row.helped) {
+			patch.helped = change.helped;
+			await bumpTotals(ctx, change.entryId, { helped: change.helped ? 1 : -1 });
 		}
 		if (Object.keys(patch).length > 0) {
 			await ctx.db.patch("library_reads", row._id, patch);

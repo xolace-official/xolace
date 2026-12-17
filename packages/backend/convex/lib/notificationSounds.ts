@@ -125,5 +125,7 @@ export function chatNotificationSound(
 		case "chat_expired":
 		case "xolace_message":
 			return { channelId: MESSAGE_CHANNEL_ID, sound: MESSAGE_SOUND };
+		default:
+			return type satisfies never;
 	}
 }
