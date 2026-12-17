@@ -1,5 +1,6 @@
 import { View } from "react-native";
 import { Presets } from "react-native-pulsar";
+import { AiLabel } from "@/components/shared/ai-label";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import type { FaceHandle } from "@/components/xolace-face/use-face";
@@ -75,6 +76,7 @@ export function MirrorLabel({ face }: { face: FaceHandle }) {
 					{COPY.mirror.fromTalk(companionName)}
 				</AppText>
 			) : null}
+			<AiLabel className="mt-0.5" text={COPY.mirror.aiLabel} />
 		</View>
 	);
 }

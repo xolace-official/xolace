@@ -98,6 +98,7 @@ export const COPY = {
 		tended: "tended",
 		waiting: "waiting",
 	},
+	aiLabel: "Written by AI",
 	alert: {
 		body: "Anything you haven’t tended stays untended. A new one comes with your next session.",
 		cancel: "Cancel",
