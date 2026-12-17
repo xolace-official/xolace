@@ -17,7 +17,17 @@ const phone = vi.hoisted(() => ({
 	toast: vi.fn(),
 }));
 
-vi.mock("react-native", () => ({ Linking: { openURL: phone.openURL } }));
+// Like React Native's: `openURL` reads `this`, so a caller that detaches it breaks here too.
+vi.mock("react-native", () => ({
+	Linking: new (class {
+		validate(url: string) {
+			return url;
+		}
+		openURL(url: string) {
+			return phone.openURL(this.validate(url));
+		}
+	})(),
+}));
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
 }));
@@ -41,6 +51,15 @@ describe("useHelp", () => {
 			country: "GH",
 			entry_point: "app_lock",
 		});
+	});
+
+	it("dials the emergency number and says nothing when the phone can", async () => {
+		phone.openURL.mockResolvedValue(undefined);
+		const hook = mount({ from: "app_lock", says: "inline" });
+		hook.result().actions.callEmergency();
+		await settle();
+		expect(phone.openURL).toHaveBeenCalledWith("tel:112");
+		expect(hook.result().state.notice).toBeNull();
 	});
 
 	it("above the lock, says a line that can't open inline and aloud, never as a toast", async () => {

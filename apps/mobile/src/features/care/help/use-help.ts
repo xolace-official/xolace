@@ -39,7 +39,12 @@ export function useHelp({ from, says }: HelpOptions): HelpScreenData {
 	};
 	const open = (url: string, kind: LineKind) => {
 		setNotice(null);
-		return openOrSay(url, kind, { openURL: Linking.openURL, say });
+		// Called on Linking, never detached: its openURL reads `this`, and a throw here would
+		// read as "the phone can't" and no crisis line would ever open.
+		return openOrSay(url, kind, {
+			openURL: (link) => Linking.openURL(link),
+			say,
+		});
 	};
 	const [choice, setChoice] = useState<HelpChoice>(() =>
 		choiceOf(detectCountry())
