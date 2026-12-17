@@ -21,7 +21,13 @@ export function holdBeneath({
 }: Pick<AppLockView, "covered" | "holdsNavigation">) {
 	quietAnnouncements(covered);
 	holdToasts(covered);
-	holdNavigation(holdsNavigation);
+	// Letting go opens the route that waited, which can throw. Whoever let go (the
+	// AppState handler, the unlock's layout effect) still has work after this.
+	try {
+		holdNavigation(holdsNavigation);
+	} catch (error) {
+		console.error("[app-lock] the route that waited couldn't open:", error);
+	}
 }
 
 /**

@@ -64,15 +64,7 @@ export function useAppLockData(userId: string | null): AppLock {
 			if (next === "active" || next === "inactive" || next === "background") {
 				const after = send({ at: Date.now(), state: next, type: "app-state" });
 				// Held the moment it locks, not a render later, when a toast could slip out.
-				// A route that waited can throw as it opens; the return still checks below.
-				try {
-					holdBeneath(appLockView(after));
-				} catch (error) {
-					console.error(
-						"[app-lock] the route that waited couldn't open:",
-						error
-					);
-				}
+				holdBeneath(appLockView(after));
 			}
 			if (next === "active") {
 				refreshAvailable();

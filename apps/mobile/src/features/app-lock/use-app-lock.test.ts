@@ -270,6 +270,28 @@ describe("useAppLockData and what's beneath", () => {
 		hook.unmount();
 	});
 
+	it("unlocks through the prompt even when the route that waited throws as it opens", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const quiet = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		phone.holdNavigation.mockImplementationOnce(() => {
+			throw new Error("replay failed");
+		});
+		await act(async () => answers[0]?.("success"));
+		expect(hook.result().state.covered).toBe(false);
+		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
+		expect(quiet).toHaveBeenCalled();
+		quiet.mockRestore();
+		hook.unmount();
+	});
+
 	it("drops the waiting toast and route when the signed-in app unmounts while covered", async () => {
 		promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
