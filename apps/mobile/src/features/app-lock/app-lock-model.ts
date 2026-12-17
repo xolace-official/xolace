@@ -99,8 +99,9 @@ export function appLockStep(
 			return state.status === "off" ? settled(state, "unlocked") : state;
 		case "pick-timeout":
 			// Only the next absence reads it, so an undo that lands after a lock still sticks.
+			// Its save writes the whole setting, so a read still under way can't undo it.
 			return state.status === "unlocked" || state.status === "locked"
-				? { ...state, timeoutMs: event.timeoutMs }
+				? { ...state, settingUnknown: false, timeoutMs: event.timeoutMs }
 				: state;
 		case "disable":
 			if (state.status !== "unlocked" || state.unlocking) {

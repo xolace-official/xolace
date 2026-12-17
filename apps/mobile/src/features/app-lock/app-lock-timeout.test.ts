@@ -145,6 +145,13 @@ describe("changing the timeout", () => {
 		expect(appLockView(undone)).toEqual(appLockView(locked));
 	});
 
+	it("wins over a read of the setting that was under way when it was picked", () => {
+		const unknown = { ...unlocked(MINUTE), settingUnknown: true };
+		const picked = appLockStep(unknown, pick(0));
+		const read = appLockStep(picked, on(MINUTE));
+		expect(read.timeoutMs).toBe(0);
+	});
+
 	it("still lands while a turn-off prompt runs, and leaves the prompt alone", () => {
 		const prompting = startPrompt(appLockStep(unlocked(MINUTE), DISABLE));
 		const picked = appLockStep(prompting, pick(0));
