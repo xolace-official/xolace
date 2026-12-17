@@ -59,14 +59,14 @@ vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../revenuecat", () => revenuecatMock(() => false));
 vi.mock("../../rag", () => ragMock());
 vi.mock("../../lib/pushNotifications", () => ({
-	sendPushToProfile: async () => {},
+	sendPushToProfile: () => Promise.resolve(),
 }));
 // Supersession starts a workflow; only start and cancel are faked.
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
 		start = async () => "wf_started" as never;
-		cancel = async () => {};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });

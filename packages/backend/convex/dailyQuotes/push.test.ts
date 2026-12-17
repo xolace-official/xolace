@@ -50,9 +50,9 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 		recordToken: async () => null,
 		removeToken: async () => null,
 	},
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		h.pushes.push(args);
-		return 1;
+		return Promise.resolve(1);
 	},
 }));
 vi.mock("../streamSetup", async (orig) => ({
@@ -76,13 +76,16 @@ vi.mock("../outreach/adapters", async (orig) => {
 				configured: () => h.telegram.configured,
 				deliveryMode: "push",
 				pool: push.pool,
-				send: async (
+				send: (
 					_ctx: unknown,
 					_delivery: unknown,
 					outreach: Doc<"outreach">
 				) => {
 					h.telegram.sends.push(outreach);
-					return { providerChatId: "1", providerMessageId: "2" };
+					return Promise.resolve({
+						providerChatId: "1",
+						providerMessageId: "2",
+					});
 				},
 			},
 		},

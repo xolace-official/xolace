@@ -38,13 +38,13 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async () => {
+			create: () => {
 				model.calls += 1;
-				return {
+				return Promise.resolve({
 					content: [{ text: '{"items":[],"lines":[]}', type: "text" }],
 					id: `msg_${model.calls}`,
 					usage: { input_tokens: 1000, output_tokens: 100 },
-				};
+				});
 			},
 		},
 	}),

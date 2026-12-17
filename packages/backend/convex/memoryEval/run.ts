@@ -599,7 +599,7 @@ export const askPersona = internalAction({
 		assertMemoryEvalEnabled();
 		const now = Date.now();
 		const today = new Date(now).toDateString();
-		const results = [];
+		const results: Infer<typeof readerResult>[] = [];
 		for (const q of args.questions) {
 			for (const reader of ["talk", "mirror"] as const) {
 				const started = Date.now();

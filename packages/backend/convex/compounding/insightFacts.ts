@@ -91,7 +91,11 @@ export async function rawMaterial(
 		.sort((a, b) => b.intensity - a.intensity || b.at - a.at)
 		.slice(0, HEAVY_SEEDS);
 	const seen = new Set<string>();
-	const threadCandidates = [];
+	const threadCandidates: {
+		domains: Domain[];
+		sessions: string[];
+		sharedWords: string[];
+	}[] = [];
 	for (const seed of heavy) {
 		const other = (await neighbours(seed)).filter((n) =>
 			n.domains.some((d) => !seed.domains.includes(d))
@@ -123,7 +127,12 @@ export async function rawMaterial(
 		checkInScore(s.checkIn) +
 		(s.moodAfter === "lighter" ? 1 : 0) +
 		(s.good ? 1 : 0);
-	const reliefSources = [];
+	const reliefSources: {
+		about: Domain[];
+		alike: { domains: Domain[]; endedLighter: boolean; sessionId: string }[];
+		alsoAbout: string[];
+		sessionId: string;
+	}[] = [];
 	for (const s of sessions
 		.filter(endedLighter)
 		.sort(

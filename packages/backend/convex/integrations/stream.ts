@@ -44,7 +44,7 @@ function base64url(bytes: Uint8Array): string {
 }
 
 /** The one HMAC-SHA256 key import — shared by JWT signing and webhook verification. */
-async function hmacKey(secret: string): Promise<CryptoKey> {
+function hmacKey(secret: string): Promise<CryptoKey> {
 	return crypto.subtle.importKey(
 		"raw",
 		new TextEncoder().encode(secret),
@@ -117,7 +117,7 @@ export function getStreamApiKey(): string {
 export const USER_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /** Client-facing Stream user token. userId is always a pseudonymous profile id. */
-export async function mintUserToken(userId: string): Promise<string> {
+export function mintUserToken(userId: string): Promise<string> {
 	const { apiSecret } = getStreamEnv();
 	const exp = Math.floor(Date.now() / 1000) + USER_TOKEN_TTL_SECONDS;
 	return signJwt({ exp, user_id: userId }, apiSecret);
@@ -444,7 +444,7 @@ function isStreamDuplicateMessage(error: unknown): boolean {
 }
 
 /** The `messaging` channel type as Stream holds it, every field. */
-export async function getStreamChannelType(
+export function getStreamChannelType(
 	name: string
 ): Promise<Record<string, unknown>> {
 	return streamRequest("GET", `/channeltypes/${encodeURIComponent(name)}`);

@@ -91,7 +91,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
 		start = async () => `wf_started_${++n}` as never;
-		cancel = async () => {};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -910,8 +910,9 @@ describe("the daily reply cap", () => {
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		stub.moderation = ELEVATED;
 		// The reply's buttons can't be made once it's written.
-		stub.duringReply = async () => {
+		stub.duringReply = () => {
 			Reflect.deleteProperty(process.env, "CONVEX_SITE_URL");
+			return Promise.resolve();
 		};
 		await write("Some days I don't see the point");
 		expect(lastReply()?.params.text).toBe(REPLY_FAILED);

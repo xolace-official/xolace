@@ -97,8 +97,8 @@ const isRefusedFixable = (c: FixableCategory): c is RefusedFixable =>
 	(REFUSED_FIXABLE as readonly FixableCategory[]).includes(c);
 
 /** What the letters check's decision means for a gift's signature: null when it may go. */
-function signatureRefusal(check: LetterCheck): SignatureRefusal | null {
-	switch (check.kind) {
+function signatureRefusal(verdict: LetterCheck): SignatureRefusal | null {
+	switch (verdict.kind) {
 		case "risk":
 			return "risk";
 		case "held":
@@ -110,7 +110,9 @@ function signatureRefusal(check: LetterCheck): SignatureRefusal | null {
 		case "fixable":
 			// The check returns only refused categories (`REFUSED_FIXABLE`
 			// is passed in); anything else fails closed, never a pass.
-			return isRefusedFixable(check.category) ? check.category : "unavailable";
+			return isRefusedFixable(verdict.category)
+				? verdict.category
+				: "unavailable";
 		default:
 			return null;
 	}

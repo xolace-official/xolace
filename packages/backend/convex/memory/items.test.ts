@@ -325,7 +325,9 @@ describe("an unreadable reply (#1082 review)", () => {
 	});
 
 	it("marks one session read, keeping nothing, when its reply is cut twice", async () => {
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const logged = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 		model.needs = 10_000;
 		replyWith([WALK]);
 		const sessionId = await finished(VENT);
@@ -345,10 +347,11 @@ describe("an unreadable reply (#1082 review)", () => {
 	it("goes back, rounds later, to a session whose run failed past its retries", async () => {
 		model.reply = new Error("overloaded");
 		// The model comes back after the pool's five tries of the first round.
-		model.during = async () => {
+		model.during = () => {
 			if (model.calls.length === 6) {
 				replyWith([WALK]);
 			}
+			return Promise.resolve();
 		};
 		const sessionId = await finished(VENT);
 		await extract(sessionId);
@@ -357,7 +360,9 @@ describe("an unreadable reply (#1082 review)", () => {
 	});
 
 	it("gives a failing session up after its last round", async () => {
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const logged = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 		model.reply = new Error("overloaded");
 		await extract(await finished(VENT));
 		// Five tries a round, the first round and three more.

@@ -31,9 +31,9 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../outreach/email/resend", async (orig) => ({
 	...(await orig<typeof import("../outreach/email/resend")>()),
 	resendClient: () => ({
-		sendEmail: async (_ctx: unknown, email: Queued) => {
+		sendEmail: (_ctx: unknown, email: Queued) => {
 			h.queued.push(email);
-			return `email_${h.queued.length}`;
+			return Promise.resolve(`email_${h.queued.length}`);
 		},
 	}),
 }));

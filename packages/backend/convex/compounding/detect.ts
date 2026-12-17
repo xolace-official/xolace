@@ -133,7 +133,7 @@ function lapsedAt(
 	);
 	for (const at of readings
 		.map((r) => r.at)
-		.filter((at) => at > startedAt)
+		.filter((t) => t > startedAt)
 		.sort((a, b) => a - b)) {
 		if (at - last >= SILENCE_MS) {
 			break;

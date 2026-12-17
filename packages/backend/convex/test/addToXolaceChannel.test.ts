@@ -14,9 +14,7 @@ import { aggregatesMock } from "./mocks.helpers";
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../integrations/stream", async (orig) => ({
 	...(await orig<typeof import("../integrations/stream")>()),
-	ensureStreamUsers: vi.fn(async () => {
-		throw new Error("stream down");
-	}),
+	ensureStreamUsers: vi.fn(() => Promise.reject(new Error("stream down"))),
 }));
 
 test("a failed attempt re-schedules itself with attempt+1; the last one gives up", async () => {

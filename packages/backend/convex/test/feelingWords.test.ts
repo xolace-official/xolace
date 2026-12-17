@@ -45,17 +45,19 @@ vi.mock("../ai/cached", async () => {
 		await import("./fixtures.helpers");
 	return {
 		classifierCache: {
-			fetch: async (_ctx: unknown, args: { userPrompt: string }) => {
+			fetch: (_ctx: unknown, args: { userPrompt: string }) => {
 				stub.classifier.push(args);
 				// A catch-all feeling, so Let it land (and its quote) is matched.
-				return classified({ primaryEmotion: "sadness", userLanguageTags: [] });
+				return Promise.resolve(
+					classified({ primaryEmotion: "sadness", userLanguageTags: [] })
+				);
 			},
 		},
 		distillerCache: { fetch: async () => null },
 		moderationCache: {
-			fetch: async (_ctx: unknown, args: { text: string }) => {
+			fetch: (_ctx: unknown, args: { text: string }) => {
 				stub.moderation.push(args);
-				return moderated();
+				return Promise.resolve(moderated());
 			},
 		},
 	};
@@ -64,18 +66,15 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (args: {
-				system?: string;
-				messages: { content: string }[];
-			}) => {
+			create: (args: { system?: string; messages: { content: string }[] }) => {
 				stub.articulator.push({
 					system: args.system,
 					user: args.messages[0]?.content,
 				});
-				return {
+				return Promise.resolve({
 					content: [{ text: MIRROR, type: "text" }],
 					usage: { input_tokens: 0, output_tokens: 0 },
-				};
+				});
 			},
 		},
 	}),

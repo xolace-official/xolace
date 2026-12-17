@@ -48,11 +48,11 @@ const model = vi.hoisted(() => ({
 	prompts: [] as string[],
 }));
 
-/** The number of the session in an extraction prompt whose words hold `said`. */
-const sessionHolding = (prompt: string, said: string) => {
+/** The number of the session in an extraction prompt whose words hold `words`. */
+const sessionHolding = (prompt: string, words: string) => {
 	const parts = prompt.split(/^Session (\d+)/m);
 	for (let i = 1; i < parts.length; i += 2) {
-		if (parts[i + 1]?.includes(said)) {
+		if (parts[i + 1]?.includes(words)) {
 			return Number(parts[i]);
 		}
 	}
@@ -67,7 +67,7 @@ function reply(system: string, prompt: string): string {
 			model.badExtractions--;
 			return '{"items":[{"session":1,"type":"fa';
 		}
-		const items = [];
+		const items: Record<string, string | number>[] = [];
 		const manager = sessionHolding(prompt, ALASTAIR_SAID);
 		if (manager) {
 			items.push({
@@ -117,7 +117,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	getAnthropicClient: () => ({
 		messages: {
 			create: async (args: {
-				system: string;
+				system?: string;
 				messages: { content: string }[];
 			}) => ({
 				content: [

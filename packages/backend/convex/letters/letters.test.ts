@@ -49,9 +49,9 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 vi.mock("../ai/letters/run", () => ({
 	classifyLetter: async () => null,
 	letterCheckDeps: {
-		classify: async () => {
+		classify: () => {
 			stub.classify++;
-			return stub.verdict;
+			return Promise.resolve(stub.verdict);
 		},
 		safety: async () => stub.safety,
 	},

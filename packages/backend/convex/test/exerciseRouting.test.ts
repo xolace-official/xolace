@@ -63,20 +63,23 @@ vi.mock("../rag", () => {
 			options: {
 				...base.rag.options,
 				textEmbeddingModel: new MockEmbeddingModelV3({
-					doEmbed: async ({ values }) => {
+					doEmbed: ({ values }) => {
 						if (stub.embedFails) {
-							throw new Error("embeddings down");
+							return Promise.reject(new Error("embeddings down"));
 						}
-						return { embeddings: values.map(() => [0]), warnings: [] };
+						return Promise.resolve({
+							embeddings: values.map(() => [0]),
+							warnings: [],
+						});
 					},
 				}),
 			},
-			search: async (_ctx: unknown, args: { namespace: string }) => {
+			search: (_ctx: unknown, args: { namespace: string }) => {
 				stub.searched.push(args.namespace);
 				if (args.namespace !== "exercises") {
-					return { entries: [], results: [] };
+					return Promise.resolve({ entries: [], results: [] });
 				}
-				return {
+				return Promise.resolve({
 					entries: stub.exerciseHits.map((h) => ({
 						entryId: `e_${h.title}`,
 						key: h.title,
@@ -86,7 +89,7 @@ vi.mock("../rag", () => {
 						entryId: `e_${h.title}`,
 						score: h.score,
 					})),
-				};
+				});
 			},
 		},
 	};

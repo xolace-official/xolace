@@ -238,20 +238,24 @@ export async function runOwnTool(
 	let input: { name?: unknown } = {};
 	try {
 		input = JSON.parse(json || "{}");
-	} catch {}
+	} catch {
+		// Malformed arguments save as no name: the tool still runs.
+	}
 	const bind = {
 		name: typeof input.name === "string" ? input.name : "",
 		sessionId: talk.sessionId,
 		talkKey: talk.talkKey,
 	};
-	const result: OwnToolResult =
-		tool === SLOW_TOOL
-			? await ctx.runMutation(internal.talk.companion.slowDown, {
-					sessionId: talk.sessionId,
-					talkKey: talk.talkKey,
-				})
-			: tool === PERSON_NAME_TOOL
-				? await ctx.runMutation(internal.talk.companion.setPersonName, bind)
-				: await ctx.runMutation(internal.talk.companion.rename, bind);
+	let result: OwnToolResult;
+	if (tool === SLOW_TOOL) {
+		result = await ctx.runMutation(internal.talk.companion.slowDown, {
+			sessionId: talk.sessionId,
+			talkKey: talk.talkKey,
+		});
+	} else if (tool === PERSON_NAME_TOOL) {
+		result = await ctx.runMutation(internal.talk.companion.setPersonName, bind);
+	} else {
+		result = await ctx.runMutation(internal.talk.companion.rename, bind);
+	}
 	return { input, result };
 }

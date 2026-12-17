@@ -11,6 +11,7 @@
 import type { WorkflowId } from "@convex-dev/workflow";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 
 export function assertMemoryEvalEnabled(): void {
@@ -121,7 +122,7 @@ export const seedPersona = internalMutation({
 			updatedAt: now,
 		});
 
-		const sessionIds = [];
+		const sessionIds: Id<"sessions">[] = [];
 		for (const s of args.sessions) {
 			const createdAt = now - s.daysAgo * DAY;
 			const sessionId = await ctx.db.insert("sessions", {
@@ -228,7 +229,7 @@ export const retireEarlierRuns = internalMutation({
 			});
 			retired++;
 		}
-		if (retired) {
+		if (retired > 0) {
 			await ctx.scheduler.runAfter(0, internal.jobs.accountDeletion.purge, {});
 		}
 		return retired;

@@ -283,10 +283,11 @@ export async function openMemory(
 			block ? left - estimateTokens(block) - BLOCK_GAP_TOKENS : left,
 		PROFILE_TOKEN_CAP
 	);
-	const capped = (text: string | null) => {
+	const capped = (profileText: string | null) => {
 		const whole =
-			[withCorrected(text, corrected), coming].filter(Boolean).join("\n\n") ||
-			null;
+			[withCorrected(profileText, corrected), coming]
+				.filter(Boolean)
+				.join("\n\n") || null;
 		return whole && fitText(whole, PROFILE_TOKEN_CAP);
 	};
 	// The memory profile built from memory items (#1083), once they have one
@@ -456,7 +457,7 @@ async function builtProfile(
 	const toldOnly = TOLD_ONLY.has(access.reader);
 	const lines: ShownLine[] = [];
 	for (const line of row.lines) {
-		const items = [];
+		const items: (Doc<"memory_items"> | null)[] = [];
 		for (const id of line.itemIds) {
 			items.push(await cited(id));
 		}
@@ -1162,10 +1163,10 @@ function helpedWith(
 	tools: RememberedItem[]
 ): MomentNow["helped"] {
 	const about = wordsOf([moment.text, moment.quote ?? ""].join(" "));
-	const fit = (tool: RememberedItem) =>
-		[...wordsOf([tool.text, tool.tool?.whenToUse ?? ""].join(" "))].filter(
-			(w) => about.has(w)
-		).length;
+	const fit = (candidate: RememberedItem) =>
+		[
+			...wordsOf([candidate.text, candidate.tool?.whenToUse ?? ""].join(" ")),
+		].filter((w) => about.has(w)).length;
 	const [tool] = [...tools].sort(
 		(a, b) => fit(b) - fit(a) || b.importance - a.importance
 	);
@@ -1430,7 +1431,7 @@ export type RememberedItem = Pick<
  * A recurrence seen on fewer than three days is no anticipated moment yet
  * (#1087): kept, so its sightings add up, but no reader holds it.
  */
-async function heldItem(
+function heldItem(
 	ctx: QueryCtx,
 	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
 	item: Doc<"memory_items">,
@@ -1441,7 +1442,7 @@ async function heldItem(
 		!(item.expiresAt !== undefined && item.expiresAt <= now) &&
 		!awaitsSightings(item)
 		? keptItem(ctx, access, item)
-		: null;
+		: Promise.resolve(null);
 }
 
 /**
@@ -2226,7 +2227,14 @@ export const screenTools = internalQuery({
 	handler: async (ctx, { keys, profileId, ...args }) => {
 		const access = { ...(await memorySetting(ctx, profileId)), profileId };
 		const now = clientNow(args.now);
-		const seen = [];
+		const seen: {
+			id: Id<"memory_items">;
+			key: string;
+			text: string;
+			told: boolean;
+			tool: NonNullable<Doc<"memory_items">["tool"]>;
+			weight: number;
+		}[] = [];
 		for (const key of keys) {
 			const id = key.startsWith(ITEM_KEY_PREFIX)
 				? ctx.db.normalizeId("memory_items", key.slice(ITEM_KEY_PREFIX.length))
@@ -2315,7 +2323,12 @@ export const screenItems = internalQuery({
 	handler: async (ctx, { keys, profileId, ...args }) => {
 		const access = { ...(await memorySetting(ctx, profileId)), profileId };
 		const now = clientNow(args.now);
-		const seen = [];
+		const seen: {
+			key: string;
+			sessionId: Id<"sessions">;
+			text: string;
+			told: boolean;
+		}[] = [];
 		for (const key of keys) {
 			const id = key.startsWith(ITEM_KEY_PREFIX)
 				? ctx.db.normalizeId("memory_items", key.slice(ITEM_KEY_PREFIX.length))
@@ -2435,12 +2448,12 @@ async function screenEpisodes(
 		// The lanes' text may predate a forget: a rebuild not run yet, or a
 		// fact told again here that its item names another session for. An
 		// episode only its item found (#1078) has its words from the session.
-		const textOf = (key: string): { text?: string } => {
-			const lanes = found.get(key);
+		const textOf = (itemKey: string): { text?: string } => {
+			const lanes = found.get(itemKey);
 			if (lanes !== undefined) {
 				return { text: without(lanes) ?? "" };
 			}
-			if (!withWords.has(key)) {
+			if (!withWords.has(itemKey)) {
 				return {};
 			}
 			return {
@@ -2741,7 +2754,7 @@ async function keptLines(
 	};
 	const lines: AdminLine[] = [];
 	for (const line of row.lines) {
-		const evidence = [];
+		const evidence: ({ citable: boolean } | null)[] = [];
 		for (const id of line.itemIds) {
 			evidence.push(await judge(id));
 		}

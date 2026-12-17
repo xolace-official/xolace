@@ -522,7 +522,7 @@ export const extractionInput = internalQuery({
 		}
 		// Each session's day where they are, so "Thursday" has a date (#1084).
 		const timezone = await timezoneOf(ctx, profileId);
-		const sessions = [];
+		const sessions: Infer<typeof extractionSessionValidator>[] = [];
 		for (const sessionId of sessionIds) {
 			const session = await ctx.db.get("sessions", sessionId);
 			if (

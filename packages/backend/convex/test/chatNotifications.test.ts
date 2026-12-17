@@ -15,19 +15,20 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 const unread = vi.hoisted(() => ({ value: 0 as number | Error }));
 vi.mock("../integrations/stream", async (orig) => ({
 	...(await orig<typeof import("../integrations/stream")>()),
-	getStreamUnreadCount: async () => {
+	getStreamUnreadCount: () => {
 		if (unread.value instanceof Error) {
-			throw unread.value;
+			return Promise.reject(unread.value);
 		}
-		return unread.value;
+		return Promise.resolve(unread.value);
 	},
 }));
 
 type Sent = { notification: { badge?: number; title?: string; body?: string } };
 const sent = vi.hoisted(() => [] as Sent[]);
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		sent.push(args);
+		return Promise.resolve();
 	},
 }));
 

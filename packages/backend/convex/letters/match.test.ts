@@ -66,8 +66,9 @@ const stub = vi.hoisted(() => ({
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (_ctx: unknown, event: Captured) => {
+		capture: (_ctx: unknown, event: Captured) => {
 			stub.events.push(event);
+			return Promise.resolve();
 		},
 	},
 }));
@@ -83,9 +84,9 @@ vi.mock("../ai/letters/run", () => ({
 	},
 }));
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Pushed) => {
+	sendPushToProfile: (_ctx: unknown, args: Pushed) => {
 		stub.pushes.push(args);
-		return 1;
+		return Promise.resolve(1);
 	},
 }));
 

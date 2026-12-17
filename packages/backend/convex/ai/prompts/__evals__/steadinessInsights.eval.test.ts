@@ -376,17 +376,19 @@ const view = (f: Fixture) => {
 	}));
 	const wordsOf = (t: string) =>
 		new Set(t.toLowerCase().match(/[a-z']{4,}/g) ?? []);
-	const search = async (query: string) => {
+	const search = (query: string) => {
 		const q = wordsOf(query);
-		return sessions
-			.map((s) => ({
-				hits: [...wordsOf(textOf(s))].filter((w) => q.has(w)).length,
-				id: s.id,
-			}))
-			.filter((s) => s.hits > 0)
-			.sort((a, b) => b.hits - a.hits)
-			.slice(0, 8)
-			.map((s) => s.id);
+		return Promise.resolve(
+			sessions
+				.map((s) => ({
+					hits: [...wordsOf(textOf(s))].filter((w) => q.has(w)).length,
+					id: s.id,
+				}))
+				.filter((s) => s.hits > 0)
+				.sort((a, b) => b.hits - a.hits)
+				.slice(0, 8)
+				.map((s) => s.id)
+		);
 	};
 	return steadinessView(
 		{

@@ -347,7 +347,10 @@ describe("a correction in a Say more (#1082 review)", () => {
 	 * A vent with no correction in it, then a Say more adding these words,
 	 * with `between` run after the vent's mirror.
 	 */
-	async function sayMore(added: string, between = () => {}): Promise<void> {
+	async function sayMore(
+		added: string,
+		between = () => undefined
+	): Promise<void> {
 		const sessionId = await vent("Christmas is coming and I'm dreading it.");
 		between();
 		stub.mirrors = [];

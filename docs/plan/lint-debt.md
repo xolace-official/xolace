@@ -79,7 +79,7 @@ Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 | `style/noExportedImports` | 20 | 16 | `src/app/(protected)` 11, `src/features/pieces` 5 |
 | `performance/noAwaitInLoops` | 12 | 12 | `src/features/gifts` 2, `src/features/quotes` 2 |
 
-## `packages/backend` (2218 errors, 15 rules)
+## `packages/backend` (1926 errors, 10 rules)
 
 Paths: `convex/**`, `scripts/**`.
 
@@ -90,15 +90,10 @@ Paths: `convex/**`, `scripts/**`.
 | `style/useConsistentTypeDefinitions` | 279 | 159 | `convex/ai` 56, `convex/memory` 30 |
 | `style/noIncrementDecrement` | 228 | 123 | `convex/memory` 39, `convex/outreach` 23 |
 | `style/noNonNullAssertion` | 153 | 61 | `convex/test` 51, `convex/compounding` 30 |
-| `suspicious/useAwait` | 136 | 81 | `convex/test` 31, `convex/pieces` 30 |
 | `style/useDestructuring` | 63 | 47 | `convex/ai` 10, `convex/compounding` 8 |
-| `suspicious/noEmptyBlockStatements` | 61 | 42 | `convex/test` 16, `convex/outreach` 9 |
 | `complexity/noExcessiveCognitiveComplexity` | 54 | 47 | `convex/ai` 13, `convex/memory` 7 |
-| `suspicious/noShadow` | 43 | 27 | `convex/memory` 13, `convex/pieces` 5 |
 | `suspicious/noBitwiseOperators` | 33 | 10 | `convex/memoryEval` 12, `convex/ai` 9 |
-| `suspicious/noEvolvingTypes` | 32 | 24 | `convex/memory` 6, `convex/compounding` 5 |
 | `complexity/useOptionalChain` | 22 | 17 | `convex/xolacerChat.ts` 3, `convex/exercises.ts` 2 |
-| `suspicious/noUnnecessaryConditions` | 20 | 13 | `convex/ai` 15, `convex/memoryEval` 2 |
 | `style/noExportedImports` | 12 | 7 | `convex/ai` 3, `convex/letters` 3 |
 
 ### ESLint

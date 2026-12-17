@@ -23,7 +23,7 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
-const stub = vi.hoisted(() => ({ capture: vi.fn(async () => {}) }));
+const stub = vi.hoisted(() => ({ capture: vi.fn(() => Promise.resolve()) }));
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => ({

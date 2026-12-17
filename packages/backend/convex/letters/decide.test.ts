@@ -337,9 +337,7 @@ describe("checkLetterText", () => {
 
 	it("reads a classifier that throws as unavailable, never a pass", async () => {
 		const d = {
-			classify: vi.fn(async () => {
-				throw new Error("down");
-			}),
+			classify: vi.fn(() => Promise.reject(new Error("down"))),
 			safety: vi.fn(async () => SAFE),
 		};
 		expect(await checkLetterText("You are not alone tonight.", d)).toEqual({
@@ -350,9 +348,7 @@ describe("checkLetterText", () => {
 	it("reads a safety half that throws as unavailable", async () => {
 		const d = {
 			classify: vi.fn(async () => KIND),
-			safety: vi.fn(async () => {
-				throw new Error("down");
-			}),
+			safety: vi.fn(() => Promise.reject(new Error("down"))),
 		};
 		expect(await checkLetterText("You are not alone tonight.", d)).toEqual({
 			kind: "unavailable",

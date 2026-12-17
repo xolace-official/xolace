@@ -14,7 +14,11 @@ export async function embedQuery(
 	if (typeof query !== "string") {
 		return { tokens: 0, vector: query };
 	}
-	const { embedding, usage } = await embed({
+	// A provider may leave usage out, whatever the SDK's type says.
+	const {
+		embedding,
+		usage,
+	}: { embedding: number[]; usage?: { tokens?: number } } = await embed({
 		model: rag.options.textEmbeddingModel,
 		value: query,
 	});

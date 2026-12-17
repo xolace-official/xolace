@@ -820,7 +820,7 @@ export const getActive = query({
 			"error",
 		] as const;
 
-		let latest = null;
+		let latest: Doc<"sessions"> | null = null;
 		for (const state of nonTerminalStates) {
 			const session = await ctx.db
 				.query("sessions")

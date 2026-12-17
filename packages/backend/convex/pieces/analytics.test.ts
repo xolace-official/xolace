@@ -36,11 +36,12 @@ const h = vi.hoisted(() => ({
 
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (_ctx: unknown, args: Captured) => {
+		capture: (_ctx: unknown, args: Captured) => {
 			if (h.down) {
-				throw new Error("posthog down");
+				return Promise.reject(new Error("posthog down"));
 			}
 			h.captured.push(args);
+			return Promise.resolve();
 		},
 	},
 }));

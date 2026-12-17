@@ -16,10 +16,11 @@ const stub = vi.hoisted(() => ({ throwOnCapture: false }));
 vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../posthog", () => ({
 	posthog: {
-		capture: async () => {
+		capture: () => {
 			if (stub.throwOnCapture) {
-				throw new Error("posthog down");
+				return Promise.reject(new Error("posthog down"));
 			}
+			return Promise.resolve();
 		},
 	},
 }));

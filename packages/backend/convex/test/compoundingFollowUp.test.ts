@@ -46,7 +46,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => {
 		...(await orig<typeof import("../ai/providers/anthropic")>()),
 		getAnthropicClient: () => ({
 			messages: {
-				create: async (req: { messages: { content: string }[] }) => {
+				create: (req: { messages: { content: string }[] }) => {
 					stub.prompts.push(req.messages[0].content);
 					return mock.getAnthropicClient().messages.create();
 				},
@@ -61,7 +61,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
 		start = async () => `wf_${++n}` as never;
-		cancel = async () => {};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });

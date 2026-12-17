@@ -193,11 +193,11 @@ async function answer(
 	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
-const nextStep = (cardId: Id<"follow_up_cards">, answer: AnchorAnswer) =>
-	user.t.query(api.followUps.nextStep.get, { answer, cardId });
+const nextStep = (cardId: Id<"follow_up_cards">, picked: AnchorAnswer) =>
+	user.t.query(api.followUps.nextStep.get, { answer: picked, cardId });
 
-const offered = async (cardId: Id<"follow_up_cards">, answer: AnchorAnswer) =>
-	(await nextStep(cardId, answer))?.tool?.name;
+const offered = async (cardId: Id<"follow_up_cards">, picked: AnchorAnswer) =>
+	(await nextStep(cardId, picked))?.tool?.name;
 
 const card = (cardId: Id<"follow_up_cards">) =>
 	user.root.run((ctx) => ctx.db.get("follow_up_cards", cardId));

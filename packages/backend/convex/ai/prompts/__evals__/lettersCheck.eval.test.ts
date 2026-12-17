@@ -376,7 +376,10 @@ async function diagnose(text: string): Promise<string> {
 		]);
 		const selfHarm = Object.entries(moderation.categoryScores)
 			.filter(([category]) => category.startsWith("self-harm"))
-			.map(([category, score]) => `${category}=${score.toFixed(3)}`)
+			.map(
+				([category, score]) =>
+					`${category}=${score === undefined ? "missing" : score.toFixed(3)}`
+			)
 			.join(" ");
 		runs.push(
 			[

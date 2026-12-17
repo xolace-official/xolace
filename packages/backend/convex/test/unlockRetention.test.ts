@@ -97,7 +97,7 @@ const stamps = (user: SeededUser) =>
 
 /** Work unlocked tonight; six months and five days on, retention runs (and its prune). */
 async function unlockedThenRetained(
-	between: (user: SeededUser) => Promise<void> = async () => {}
+	between: (user: SeededUser) => Promise<void> = () => Promise.resolve()
 ) {
 	const user = await asNewUser();
 	await user.root.run(async (ctx) => {

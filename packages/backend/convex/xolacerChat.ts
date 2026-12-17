@@ -1,4 +1,4 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -556,6 +556,20 @@ export const status = query({
 // Directory
 // ============================================================
 
+const directoryRowValidator = v.object({
+	atCapacity: v.boolean(),
+	bio: v.string(),
+	displayName: v.string(),
+	photoUrl: v.optional(v.string()),
+	/** In the app right now. The roster sorts on it; it never filters. */
+	present: v.boolean(),
+	rating: v.optional(v.number()),
+	ratingCount: v.number(),
+	specialties: v.array(specialtyValidator),
+	xolacerProfileId: v.id("emotional_profiles"),
+	xolacerSince: v.number(),
+});
+
 export const directory = query({
 	args: {},
 	handler: async (ctx) => {
@@ -584,7 +598,7 @@ export const directory = query({
 			)
 			.take(50);
 
-		const rows = [];
+		const rows: Infer<typeof directoryRowValidator>[] = [];
 		for (const xolacer of xolacers) {
 			// A xolacer browsing the roster shouldn't see themselves.
 			if (xolacer.emotionalProfileId === profile._id) {
@@ -609,21 +623,7 @@ export const directory = query({
 		}
 		return rows;
 	},
-	returns: v.array(
-		v.object({
-			atCapacity: v.boolean(),
-			bio: v.string(),
-			displayName: v.string(),
-			photoUrl: v.optional(v.string()),
-			/** In the app right now. The roster sorts on it; it never filters. */
-			present: v.boolean(),
-			rating: v.optional(v.number()),
-			ratingCount: v.number(),
-			specialties: v.array(specialtyValidator),
-			xolacerProfileId: v.id("emotional_profiles"),
-			xolacerSince: v.number(),
-		})
-	),
+	returns: v.array(directoryRowValidator),
 });
 
 /** Public profile + my relationship to this xolacer (drives the CTA). */
@@ -854,7 +854,12 @@ async function eligibleSuggestions(ctx: QueryCtx, sessionId: Id<"sessions">) {
 	// One room read for the whole candidate set — see presentProfileIds.
 	const present = await presentProfileIds(ctx);
 
-	const candidates = [];
+	const candidates: {
+		openCount: number;
+		present: boolean;
+		xolacer: Doc<"xolacer_profiles">;
+		xolacerProfileId: Id<"emotional_profiles">;
+	}[] = [];
 	for (const xolacer of declaring) {
 		// Exact pair lookup, not a scan of this user's rows: a past decline or
 		// an expired request must not come back dressed as a fresh
@@ -990,6 +995,7 @@ export const myConversations = query({
 		// "stepped back" row the blocked party can keep tapping is more pointed
 		// than the conversation simply no longer appearing. Nothing is deleted:
 		// the row stays reachable by direct id for moderation.
+		// biome-ignore lint/suspicious/noEvolvingTypes: the pushed rows' union is the type clients get back; the validator's union is narrower and breaks mobile's thread hook.
 		const rows = [];
 		for (const conversation of asUser) {
 			if (isBlocked(conversation.closedReason)) {

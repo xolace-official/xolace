@@ -3,7 +3,7 @@
  * letters. A letter that isn't the caller's reads exactly like one that
  * doesn't exist: absent from lists, and every change to it does nothing.
  */
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type MutationCtx, mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
@@ -39,7 +39,7 @@ export const list = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
-		const rows = [];
+		const rows: Infer<typeof sentLetterValidator>[] = [];
 		const newest = await ctx.db
 			.query("letters")
 			.withIndex("by_sender_created", (q) =>

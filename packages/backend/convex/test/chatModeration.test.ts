@@ -36,18 +36,22 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 }));
 vi.mock("../integrations/stream", async (orig) => ({
 	...(await orig<typeof import("../integrations/stream")>()),
-	flagStreamMessage: async (messageId: string, reason: string) => {
+	flagStreamMessage: (messageId: string, reason: string) => {
 		stub.flags.push({ messageId, reason });
+		return Promise.resolve();
 	},
-	sendStreamSystemMessage: async (
+	sendStreamSystemMessage: (
 		channelId: string,
 		message: Record<string, unknown>
 	) => {
 		if (stub.sendFailures > 0) {
 			stub.sendFailures--;
-			throw new Error("Stream POST /message failed (503): down");
+			return Promise.reject(
+				new Error("Stream POST /message failed (503): down")
+			);
 		}
 		stub.systemMessages.push({ channelId, message });
+		return Promise.resolve();
 	},
 }));
 

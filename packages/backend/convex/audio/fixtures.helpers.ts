@@ -18,9 +18,9 @@ export function makeWav(
 	const width = bits / 8;
 	const data = new Uint8Array(frames.length * channels * width);
 	const view = new DataView(data.buffer);
-	frames.forEach((frame, f) => {
+	frames.forEach((frame, i) => {
 		frame.forEach((x, c) => {
-			const at = (f * channels + c) * width;
+			const at = (i * channels + c) * width;
 			if (float) {
 				view.setFloat32(at, x, true);
 			} else if (bits === 8) {
@@ -49,12 +49,12 @@ export function makeWav(
 		f.setUint16(16, 22, true);
 		f.setUint16(24, tag, true);
 	}
-	const chunk = (id: string, body: Uint8Array, size = body.length) => {
+	const chunk = (id: string, bytes: Uint8Array, size = bytes.length) => {
 		const head = new Uint8Array(8);
 		head.set([...id].map((ch) => ch.charCodeAt(0)));
 		new DataView(head.buffer).setUint32(4, size, true);
-		const pad = body.length % 2 ? new Uint8Array(1) : new Uint8Array(0);
-		return [head, body, pad];
+		const pad = bytes.length % 2 ? new Uint8Array(1) : new Uint8Array(0);
+		return [head, bytes, pad];
 	};
 	const parts = [
 		...chunk("fmt ", fmt),

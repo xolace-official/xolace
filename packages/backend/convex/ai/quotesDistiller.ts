@@ -53,7 +53,7 @@ export const loadEmotionalContext = internalQuery({
 		}
 
 		// Load emotional metadata for each session (privacy-safe: no rawInput)
-		const contextItems = [];
+		const contextItems: NonNullable<EmotionalContext>["sessions"] = [];
 		for (const session of recentSessions) {
 			const metadata = await ctx.db
 				.query("emotional_metadata")

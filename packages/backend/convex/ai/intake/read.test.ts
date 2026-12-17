@@ -23,7 +23,7 @@ import {
 const stub = {
 	limit: { ok: true },
 	/** The model never answers, whatever `reply` says. */
-	modelHangs: false,
+	modelHangs: false as boolean,
 	moderation: (): Promise<ModerationResult> =>
 		Promise.resolve(MODERATION_UNAVAILABLE),
 	/** Answers to give first, one per call, before falling back to `reply`. */

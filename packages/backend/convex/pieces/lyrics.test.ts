@@ -32,9 +32,9 @@ const check = vi.hoisted(() => ({
 	seen: [] as string[][],
 }));
 vi.mock("../ai/pieces/check", () => ({
-	checkPieceWords: async (parts: string[]) => {
+	checkPieceWords: (parts: string[]) => {
 		check.seen.push(parts);
-		return check.result;
+		return Promise.resolve(check.result);
 	},
 }));
 vi.mock("../ai/paths/audioTracks", async (orig) => ({

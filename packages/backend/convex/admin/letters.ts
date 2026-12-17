@@ -8,7 +8,7 @@
  */
 
 import { paginationOptsValidator } from "convex/server";
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { auditClerkIdOf } from "../letters/erasure";
@@ -85,6 +85,14 @@ async function strikesOf(
 	return strikes.length;
 }
 
+const queueRowValidator = v.object({
+	createdAt: v.number(),
+	kind: reviewKindValidator,
+	priorStrikes: v.number(),
+	reason: v.optional(reportReasonValidator),
+	reviewId: v.id("letter_reviews"),
+});
+
 /**
  * Open reviews, oldest first. No text and no one's identity; `priorStrikes`
  * is the sender's strikes in the 90 days before the review.
@@ -96,7 +104,7 @@ export const listQueue = adminQuery({
 			.query("letter_reviews")
 			.withIndex("by_state_created", (q) => q.eq("state", "open"))
 			.paginate(args.paginationOpts);
-		const page = [];
+		const page: Infer<typeof queueRowValidator>[] = [];
 		for (const review of result.page) {
 			const letter = await ctx.db.get("letters", review.letterId);
 			const sender = senderBehind(review, letter);
@@ -119,15 +127,7 @@ export const listQueue = adminQuery({
 	returns: v.object({
 		continueCursor: v.string(),
 		isDone: v.boolean(),
-		page: v.array(
-			v.object({
-				createdAt: v.number(),
-				kind: reviewKindValidator,
-				priorStrikes: v.number(),
-				reason: v.optional(reportReasonValidator),
-				reviewId: v.id("letter_reviews"),
-			})
-		),
+		page: v.array(queueRowValidator),
 	}),
 });
 
@@ -310,6 +310,13 @@ export const liftPause = adminMutation({
 	returns: v.null(),
 });
 
+const pauseRowValidator = v.object({
+	pausedBy: v.union(v.literal("strikes"), v.literal("admin")),
+	pauseRef: v.id("letter_profiles"),
+	strikes: v.number(),
+	until: v.number(),
+});
+
 /**
  * Active pauses, soonest to end first. `pauseRef` is opaque (not a profile
  * id); `strikes` counts the 90 days to now.
@@ -324,7 +331,7 @@ export const listPauses = adminQuery({
 			.query("letter_profiles")
 			.withIndex("by_paused_until", (q) => q.gt("pausedUntil", now))
 			.take(PAUSES_LIST_MAX);
-		const pauses = [];
+		const pauses: Infer<typeof pauseRowValidator>[] = [];
 		for (const row of rows) {
 			pauses.push({
 				pausedBy: row.pausedBy ?? "strikes",
@@ -335,12 +342,5 @@ export const listPauses = adminQuery({
 		}
 		return pauses;
 	},
-	returns: v.array(
-		v.object({
-			pausedBy: v.union(v.literal("strikes"), v.literal("admin")),
-			pauseRef: v.id("letter_profiles"),
-			strikes: v.number(),
-			until: v.number(),
-		})
-	),
+	returns: v.array(pauseRowValidator),
 });

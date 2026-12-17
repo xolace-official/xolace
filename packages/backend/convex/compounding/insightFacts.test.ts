@@ -40,9 +40,9 @@ const run = (
 	neighbours: Record<string, string[]> = {}
 ) => {
 	const queried: string[] = [];
-	const search = async (text: string) => {
+	const search = (text: string) => {
 		queried.push(text);
-		return neighbours[text.replace("text ", "")] ?? [];
+		return Promise.resolve(neighbours[text.replace("text ", "")] ?? []);
 	};
 	return rawMaterial(sessions, { now: NOW, search, when }).then((m) => ({
 		...m,

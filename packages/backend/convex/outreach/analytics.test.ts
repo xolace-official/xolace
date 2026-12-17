@@ -55,8 +55,9 @@ const h = vi.hoisted(() => ({
 
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (_ctx: unknown, args: Captured) => {
+		capture: (_ctx: unknown, args: Captured) => {
 			h.captured.push(args);
+			return Promise.resolve();
 		},
 	},
 }));
@@ -70,7 +71,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
 		start = async () => `wf_started_${++n}` as never;
-		cancel = async () => {};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -82,14 +83,14 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (body: { system: string }) => {
+			create: (body: { system: string }) => {
 				if (!body.system.includes("private Telegram chat") || h.replyDown) {
-					throw new Error("model down");
+					return Promise.reject(new Error("model down"));
 				}
-				return {
+				return Promise.resolve({
 					content: [{ text: "I'm here.\nHow are you now?", type: "text" }],
 					usage: { input_tokens: 0, output_tokens: 0 },
-				};
+				});
 			},
 		},
 	}),

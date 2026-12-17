@@ -50,13 +50,13 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (request: { messages: { content: string }[] }) => {
+			create: (request: { messages: { content: string }[] }) => {
 				model.asked.push(request.messages.map((m) => m.content).join("\n"));
-				return {
+				return Promise.resolve({
 					content: [{ text: model.reply, type: "text" }],
 					id: "msg_1",
 					usage: { input_tokens: 1200, output_tokens: 300 },
-				};
+				});
 			},
 		},
 	}),

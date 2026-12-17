@@ -28,9 +28,9 @@ vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../revenuecat", () => revenuecatMock());
 const written = vi.hoisted(() => ({ count: 0 }));
 vi.mock("../../ai/telegram/reply", () => ({
-	writeReply: async () => {
+	writeReply: () => {
 		written.count += 1;
-		return "Thanks for writing.\nWhat's on your mind?";
+		return Promise.resolve("Thanks for writing.\nWhat's on your mind?");
 	},
 }));
 

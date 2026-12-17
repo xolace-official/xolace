@@ -411,16 +411,16 @@ type Interaction = {
 };
 
 /** Gemini API and Vertex AI take the same Interactions request. */
-async function askGemini(key: string, t: Track, audio: string) {
+async function askGemini(credential: string, t: Track, audio: string) {
 	const vertex = PROVIDER === "vertex";
 	const reply = (await post(
 		t,
 		vertex
-			? `https://aiplatform.googleapis.com/v1beta1/projects/${key}/locations/global/interactions`
+			? `https://aiplatform.googleapis.com/v1beta1/projects/${credential}/locations/global/interactions`
 			: "https://generativelanguage.googleapis.com/v1beta/interactions",
 		vertex
 			? { Authorization: `Bearer ${await vertexToken()}` }
-			: { "x-goog-api-key": key },
+			: { "x-goog-api-key": credential },
 		{
 			generation_config: { thinking_level: "low" },
 			input: [
@@ -466,7 +466,7 @@ type Completion = {
 };
 
 /** OpenAI and OpenRouter share the chat completions shape. */
-async function askChat(key: string, t: Track, audio: string) {
+async function askChat(credential: string, t: Track, audio: string) {
 	const openai = PROVIDER === "openai";
 	const reply = (await post(
 		t,
@@ -474,8 +474,11 @@ async function askChat(key: string, t: Track, audio: string) {
 			? "https://api.openai.com/v1/chat/completions"
 			: "https://openrouter.ai/api/v1/chat/completions",
 		openai
-			? { Authorization: `Bearer ${key}` }
-			: { Authorization: `Bearer ${key}`, "X-Title": "Xolace music curation" },
+			? { Authorization: `Bearer ${credential}` }
+			: {
+					Authorization: `Bearer ${credential}`,
+					"X-Title": "Xolace music curation",
+				},
 		{
 			...(openai
 				? { max_completion_tokens: MAX_TOKENS, modalities: ["text"] }

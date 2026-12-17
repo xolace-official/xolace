@@ -32,8 +32,9 @@ const presence = vi.hoisted(() => ({ stuckInApp: false }));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		sentPushes.push(args);
+		return Promise.resolve();
 	},
 }));
 vi.mock("../presence", async (orig) => {

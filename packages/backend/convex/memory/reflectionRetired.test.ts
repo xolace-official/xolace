@@ -46,20 +46,20 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (args: { system: string; tools?: { name: string }[] }) => {
+			create: (args: { system: string; tools?: { name: string }[] }) => {
 				model.calls.push({
 					system: args.system,
 					tools: (args.tools ?? []).map((t) => t.name),
 				});
 				const turn = args.tools ? model.agent.shift() : undefined;
-				return {
+				return Promise.resolve({
 					content: turn
 						? turn.map((t, i) => ({ id: `tool_${i}`, type: "tool_use", ...t }))
 						: [{ text: "Heading somewhere lighter.", type: "text" }],
 					id: `msg_${model.calls.length}`,
 					stop_reason: turn ? "tool_use" : "end_turn",
 					usage: { input_tokens: 900, output_tokens: 200 },
-				};
+				});
 			},
 		},
 	}),

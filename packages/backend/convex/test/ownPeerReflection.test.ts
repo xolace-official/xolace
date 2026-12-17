@@ -44,7 +44,7 @@ vi.mock("../ai/cached", () =>
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.stubEnv("REFLECTION_AUTHOR_KEY", "test-author-key");
-	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
 	stub.moderation = moderationResult();
 	stub.distilled = "a long walk helped more than I expected";
 	stub.rag.entries = [];
@@ -402,7 +402,7 @@ describe("migrations:tagReflectionAuthors", () => {
 	});
 
 	it("leaves text two profiles both wrote untagged, and still tags the rest", async () => {
-		vi.spyOn(console, "warn").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		const a = await asNewUser(1);
 		const b = await asNewUser(2, a.root);
 		const shared = "I just needed someone to listen";

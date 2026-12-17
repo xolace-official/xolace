@@ -405,11 +405,11 @@ describe("backfillXolacerChats", () => {
 		await accepted(live, failed.profileId, "chan-live");
 		await accepted(failed, live.profileId, "chan-failed");
 		await accepted(silent, live.profileId, "chan-silent");
-		firstStreamMessageAt.mockImplementation(async (channel) => {
+		firstStreamMessageAt.mockImplementation((channel) => {
 			if (channel === "chan-failed") {
-				throw new Error("Stream down");
+				return Promise.reject(new Error("Stream down"));
 			}
-			return channel === "chan-silent" ? null : ago(30);
+			return Promise.resolve(channel === "chan-silent" ? null : ago(30));
 		});
 		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
