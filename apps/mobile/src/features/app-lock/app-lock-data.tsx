@@ -1,10 +1,10 @@
 import { createContext, type ReactNode, use } from "react";
-import type { LockTimeout } from "@/features/app-lock/app-lock-setting";
 import type {
 	AppLockMessage,
 	AppLockStatus,
 } from "@/features/app-lock/app-lock-types";
 import { useAppLockData } from "@/features/app-lock/use-app-lock";
+import type { LockTimeout } from "@/lib/lock-timeouts";
 
 export type AppLock = {
 	state: {

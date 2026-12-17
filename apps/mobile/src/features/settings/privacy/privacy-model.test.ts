@@ -1,9 +1,6 @@
 import { retentionShortens } from "@xolace/backend/shared";
 import { describe, expect, it } from "vitest";
-import {
-	type AppLockTimeout,
-	DELETE_COPY,
-} from "@/features/settings/privacy/copy";
+import { DELETE_COPY } from "@/features/settings/privacy/copy";
 import {
 	PAST_6_MONTHS,
 	PAST_CAPPED,
@@ -18,6 +15,7 @@ import {
 	retentionPick,
 	shownRetention,
 } from "@/features/settings/privacy/privacy-model";
+import type { LockTimeout } from "@/lib/lock-timeouts";
 
 describe("memoryOn", () => {
 	it("is on unless turned off, as production reads it", () => {
@@ -142,7 +140,7 @@ describe("appLockSection (#1138)", () => {
 	});
 
 	it("reads a timeout it doesn't know as the minute, never as a blank", () => {
-		const unknown = "2_hours" as AppLockTimeout;
+		const unknown = "2_hours" as LockTimeout;
 		expect(
 			appLockSection({ available: true, on: true, timeout: unknown }).note
 		).toMatch(/after a minute away\.$/);

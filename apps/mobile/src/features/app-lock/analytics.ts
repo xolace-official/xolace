@@ -1,8 +1,6 @@
 import type { PostHog } from "posthog-react-native";
-import {
-	type LockTimeout,
-	lockTimeoutOf,
-} from "@/features/app-lock/app-lock-setting";
+import { lockTimeoutOf } from "@/features/app-lock/app-lock-setting";
+import type { LockTimeout } from "@/lib/lock-timeouts";
 
 /**
  * What the app tells PostHog about the app lock (#1138): turned on, turned off, and the

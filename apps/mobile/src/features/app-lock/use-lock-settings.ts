@@ -8,7 +8,6 @@ import {
 } from "@/features/app-lock/analytics";
 import {
 	DEFAULT_TIMEOUT_MS,
-	type LockTimeout,
 	timeoutMsOf,
 } from "@/features/app-lock/app-lock-setting";
 import type {
@@ -18,6 +17,7 @@ import type {
 import { appLockView } from "@/features/app-lock/app-lock-view";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import { canAuthenticate, saveSetting } from "@/features/app-lock/device-lock";
+import type { LockTimeout } from "@/lib/lock-timeouts";
 
 type Machine = {
 	read: () => AppLockState;
@@ -111,7 +111,10 @@ export function useLockSettings(
 		[persist, posthog, read, send, userId]
 	);
 
-	/** Never prompts: Settings is only reachable unlocked (#1138). */
+	/**
+	 * Never prompts: Settings is only reachable unlocked (#1138). So whoever holds the
+	 * unlocked app can loosen the timeout too, which the spec allows.
+	 */
 	const pickTimeout = useCallback(
 		async (timeout: LockTimeout) => {
 			const before = read();

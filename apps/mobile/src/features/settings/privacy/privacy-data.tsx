@@ -1,23 +1,20 @@
 import { createContext, type ReactNode, use } from "react";
-import type {
-	AppLockTimeout,
-	Retention,
-	SheetKind,
-} from "@/features/settings/privacy/copy";
+import type { Retention, SheetKind } from "@/features/settings/privacy/copy";
 import type { PastRetention } from "@/features/settings/privacy/privacy-model";
 import { usePrivacy } from "@/features/settings/privacy/use-privacy";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
+import type { LockTimeout } from "@/lib/lock-timeouts";
 
 /** The app lock on this phone (#1137), composed by the route; `available` is null while it's checked. */
 export type AppLockSwitch = {
 	on: boolean;
 	available: boolean | null;
 	/** Kept while it's off: turning it on again starts from it. */
-	timeout: AppLockTimeout;
+	timeout: LockTimeout;
 	/** Off asks for Face ID or the passcode first. */
 	set: (on: boolean) => void;
 	/** Never asks: this screen is only reachable unlocked (#1138). */
-	pickTimeout: (timeout: AppLockTimeout) => void;
+	pickTimeout: (timeout: LockTimeout) => void;
 };
 
 export type Privacy = {
@@ -26,7 +23,7 @@ export type Privacy = {
 		appLock: {
 			on: boolean;
 			available: boolean | null;
-			timeout: AppLockTimeout;
+			timeout: LockTimeout;
 		};
 		memory: boolean;
 		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
@@ -41,7 +38,7 @@ export type Privacy = {
 	};
 	actions: {
 		setAppLock: (on: boolean) => void;
-		pickAppLockTimeout: (timeout: AppLockTimeout) => void;
+		pickAppLockTimeout: (timeout: LockTimeout) => void;
 		setMemory: (on: boolean) => void;
 		openRemember: () => void;
 		setShare: (on: boolean) => void;

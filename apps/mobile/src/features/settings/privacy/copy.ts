@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import type { IconName } from "@/components/shared/icon";
+import { LOCK_TIMEOUT_IDS, type LockTimeout } from "@/lib/lock-timeouts";
 
 export const PRIVACY_COPY = {
 	a11y: (line: string, memory: boolean, share: boolean) =>
@@ -68,20 +69,19 @@ export const PRIVACY_COPY = {
 	yourData: "Your data",
 } as const;
 
-/** How long Xolace may stay in the background before the app lock comes back (#1138). */
-export const APP_LOCK_TIMEOUTS = [
-	{
-		away: "each time you come back to it",
-		id: "immediately",
-		label: "Immediately",
-	},
-	{ away: "after a minute away", id: "1_minute", label: "1 minute" },
-	{ away: "after 5 minutes away", id: "5_minutes", label: "5 minutes" },
-	{ away: "after 15 minutes away", id: "15_minutes", label: "15 minutes" },
-	{ away: "after an hour away", id: "1_hour", label: "1 hour" },
-] as const;
+const TIMEOUT_WORDS: Record<LockTimeout, { away: string; label: string }> = {
+	"1_hour": { away: "after an hour away", label: "1 hour" },
+	"1_minute": { away: "after a minute away", label: "1 minute" },
+	"5_minutes": { away: "after 5 minutes away", label: "5 minutes" },
+	"15_minutes": { away: "after 15 minutes away", label: "15 minutes" },
+	immediately: { away: "each time you come back to it", label: "Immediately" },
+};
 
-export type AppLockTimeout = (typeof APP_LOCK_TIMEOUTS)[number]["id"];
+/** How long Xolace may stay in the background before the app lock comes back (#1138). */
+export const APP_LOCK_TIMEOUTS = LOCK_TIMEOUT_IDS.map((id) => ({
+	id,
+	...TIMEOUT_WORDS[id],
+}));
 
 export type Retention = "indefinite" | "1_year" | "6_months";
 

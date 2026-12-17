@@ -2,39 +2,35 @@
  * How the app lock setting sits in SecureStore: one item per Clerk user on this device,
  * never on Xolace's servers. Pure, so a bad value is caught here, not in the hook.
  */
-
-/** How long Xolace may stay in the background before it locks again (#1138). */
-export type LockTimeout =
-	| "immediately"
-	| "1_minute"
-	| "5_minutes"
-	| "15_minutes"
-	| "1_hour";
+import { LOCK_TIMEOUT_IDS, type LockTimeout } from "@/lib/lock-timeouts";
 
 const MINUTE = 60_000;
 
-type Timeout = { id: LockTimeout; ms: number };
+const TIMEOUT_MS: Record<LockTimeout, number> = {
+	"1_hour": 60 * MINUTE,
+	"1_minute": MINUTE,
+	"5_minutes": 5 * MINUTE,
+	"15_minutes": 15 * MINUTE,
+	immediately: 0,
+};
 
 /** A new lock starts here, and a stored timeout that isn't a choice reads as it. */
-const DEFAULT_TIMEOUT: Timeout = { id: "1_minute", ms: MINUTE };
+const DEFAULT_TIMEOUT: LockTimeout = "1_minute";
 
 /** The only timeouts the picker offers, and the only ones a stored setting may hold. */
-export const LOCK_TIMEOUTS: readonly Timeout[] = [
-	{ id: "immediately", ms: 0 },
-	DEFAULT_TIMEOUT,
-	{ id: "5_minutes", ms: 5 * MINUTE },
-	{ id: "15_minutes", ms: 15 * MINUTE },
-	{ id: "1_hour", ms: 60 * MINUTE },
-];
+export const LOCK_TIMEOUTS = LOCK_TIMEOUT_IDS.map((id) => ({
+	id,
+	ms: TIMEOUT_MS[id],
+}));
 
-export const DEFAULT_TIMEOUT_MS = DEFAULT_TIMEOUT.ms;
+export const DEFAULT_TIMEOUT_MS = TIMEOUT_MS[DEFAULT_TIMEOUT];
 
 /** The choice a timeout is; one that isn't a choice reads as the default. */
 export const lockTimeoutOf = (ms: number): LockTimeout =>
-	LOCK_TIMEOUTS.find((t) => t.ms === ms)?.id ?? DEFAULT_TIMEOUT.id;
+	LOCK_TIMEOUTS.find((t) => t.ms === ms)?.id ?? DEFAULT_TIMEOUT;
 
 export const timeoutMsOf = (id: LockTimeout): number =>
-	LOCK_TIMEOUTS.find((t) => t.id === id)?.ms ?? DEFAULT_TIMEOUT.ms;
+	TIMEOUT_MS[id] ?? DEFAULT_TIMEOUT_MS;
 
 export type AppLockSetting = {
 	readonly enabled: boolean;

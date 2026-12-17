@@ -2,7 +2,6 @@ import { retentionShortens } from "@xolace/backend/shared";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import {
 	APP_LOCK_TIMEOUTS,
-	type AppLockTimeout,
 	PRIVACY_COPY as C,
 	DELETE_COPY,
 	type DeleteSheetCopy,
@@ -10,6 +9,7 @@ import {
 	type Retention,
 	type SheetKind,
 } from "@/features/settings/privacy/copy";
+import type { LockTimeout } from "@/lib/lock-timeouts";
 
 const retentionById = (id: Retention) =>
 	RETENTION.find((r) => r.id === id) ?? RETENTION[0];
@@ -91,7 +91,7 @@ export function appLockSection({
 }: {
 	on: boolean;
 	available: boolean | null;
-	timeout: AppLockTimeout;
+	timeout: LockTimeout;
 }) {
 	// The 1-minute default, should a stored id ever not be one of the five.
 	const chosen =
