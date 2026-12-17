@@ -4,6 +4,7 @@
  * return to the app and after an unlock. The rules themselves are in the model's tests.
  */
 import { act } from "react";
+import { Platform } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { UnlockResult } from "./app-lock-types";
@@ -76,6 +77,7 @@ const ON = { enabled: true, timeoutMs: 60_000 };
 const settle = () => act(async () => {});
 
 afterEach(() => {
+	(Platform as { OS: string }).OS = "ios";
 	vi.clearAllMocks();
 	phone.listeners.clear();
 });
@@ -218,7 +220,8 @@ describe("useAppLockData and what's beneath", () => {
 		hook.unmount();
 	});
 
-	it("lets go of capture blocks the moment it locks on a return, before the cover renders", async () => {
+	/** Signed in with the lock on, unlocked, then away past the timeout. */
+	async function awayPastTimeout() {
 		const answers = promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
 		const now = vi.spyOn(Date, "now").mockReturnValue(0);
@@ -231,28 +234,27 @@ describe("useAppLockData and what's beneath", () => {
 			expect.objectContaining({ blocksCapture: true })
 		);
 		await act(async () => answers[0]?.("success"));
-		expect(phone.followLock).toHaveBeenLastCalledWith({
-			blocksCapture: true,
-			blursSwitcher: true,
-		});
-
-		const goTo = (state: string) => {
-			for (const listener of phone.listeners) {
-				listener(state);
-			}
-		};
+		expect(phone.followLock).toHaveBeenLastCalledWith(BLOCKING);
 		await act(async () => goTo("background"));
-		expect(phone.followLock).toHaveBeenLastCalledWith({
-			blocksCapture: true,
-			blursSwitcher: true,
-		});
+		expect(phone.followLock).toHaveBeenLastCalledWith(BLOCKING);
 		now.mockReturnValue(ON.timeoutMs + 1);
+		return { hook, now };
+	}
+
+	const BLOCKING = { blocksCapture: true, blursSwitcher: true };
+	const COVERED = { blocksCapture: false, blursSwitcher: true };
+	const goTo = (state: string) => {
+		for (const listener of phone.listeners) {
+			listener(state);
+		}
+	};
+
+	it("on Android, lets go of capture blocks the moment a return locks, before the cover's window opens", async () => {
+		(Platform as { OS: string }).OS = "android";
+		const { hook, now } = await awayPastTimeout();
 		await act(async () => {
 			goTo("active");
-			expect(phone.followLock).toHaveBeenLastCalledWith({
-				blocksCapture: false,
-				blursSwitcher: true,
-			});
+			expect(phone.followLock).toHaveBeenLastCalledWith(COVERED);
 		});
 		now.mockRestore();
 		hook.unmount();
@@ -260,6 +262,17 @@ describe("useAppLockData and what's beneath", () => {
 			blocksCapture: false,
 			blursSwitcher: false,
 		});
+	});
+
+	it("on iOS, keeps capture blocked on a return that locks until the cover has rendered", async () => {
+		const { hook, now } = await awayPastTimeout();
+		await act(async () => {
+			goTo("active");
+			expect(phone.followLock).toHaveBeenLastCalledWith(BLOCKING);
+		});
+		expect(phone.followLock).toHaveBeenLastCalledWith(COVERED);
+		now.mockRestore();
+		hook.unmount();
 	});
 
 	it("holds navigation from the background with the lock on, and lets go on a return that doesn't lock", async () => {

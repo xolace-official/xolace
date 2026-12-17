@@ -27,7 +27,8 @@ const NOTHING_HELD: Beneath = {
  * the latest). Speech comes back first, so the toast that waited is read out when it
  * shows, and the route that waited opens last. Routes are held from the moment the app
  * leaves with the lock on (`holdsNavigation`), not from the lock on return. Screen privacy
- * follows too (`lib/screen-privacy`): capture blocks go before the cover draws.
+ * follows too (`lib/screen-privacy`): on Android, capture blocks go before the cover's
+ * window opens; on iOS, once the cover has rendered (the layout effect below).
  */
 export function holdBeneath({
 	blocksCapture,

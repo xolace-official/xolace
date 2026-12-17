@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
 import {
@@ -68,9 +68,22 @@ export function useAppLockData(userId: string | null): AppLock {
 		refreshAvailable();
 		const onChange = (next: string | null | undefined) => {
 			if (next === "active" || next === "inactive" || next === "background") {
-				const after = send({ ...now(), state: next, type: "app-state" });
+				const before = appLockView(read());
+				const after = appLockView(
+					send({ ...now(), state: next, type: "app-state" })
+				);
 				// Held the moment it locks, not a render later, when a toast could slip out.
-				holdBeneath(appLockView(after));
+				// Android lets capture through now too: its cover is a Modal, whose window
+				// copies FLAG_SECURE when it opens. iOS's cover is a view on the same window,
+				// so its blocks stay until the cover has rendered (`useHoldBeneath`).
+				holdBeneath(
+					Platform.OS === "ios"
+						? {
+								...after,
+								blocksCapture: after.blocksCapture || before.blocksCapture,
+							}
+						: after
+				);
 			}
 			if (next === "active") {
 				refreshAvailable();
