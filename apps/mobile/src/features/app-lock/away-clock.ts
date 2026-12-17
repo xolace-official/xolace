@@ -25,28 +25,38 @@ export const awayFrom = (kind: Away["kind"], { at, steady }: Moment): Away => ({
 	steady,
 });
 
-/** The app is back: has this absence reached the timeout? */
+/**
+ * How long an absence ran, the longer of the two clocks: the steady one may stop while
+ * the phone sleeps. A wall clock set back (even partly) or a moment that isn't a number
+ * can't prove the timeout hasn't passed, so it reads as forever.
+ */
+function elapsedSince(away: Moment, back: Moment): number {
+	const wall = back.at - away.at;
+	const steady = back.steady - away.steady;
+	if (!(wall >= steady - CLOCK_SLACK_MS)) {
+		return Number.POSITIVE_INFINITY;
+	}
+	return Math.max(wall, steady);
+}
+
+/**
+ * The app is back: has this absence reached the timeout? Each check is written so that
+ * anything not a number locks.
+ */
 export function awayExpired(
 	away: Away,
 	back: Moment,
 	timeoutMs: number
 ): boolean {
-	const wall = back.at - away.at;
-	const steady = back.steady - away.steady;
-	// A clock set back, even partly, can't prove the timeout hasn't passed.
-	if (wall < steady - CLOCK_SLACK_MS) {
-		return true;
-	}
-	// The steady clock may stop while the phone sleeps: the longer of the two counts.
-	const elapsed = Math.max(wall, steady);
+	const elapsed = elapsedSince(away, back);
 	switch (away.kind) {
 		case "prompt":
-			return (
-				elapsed > PROMPT_GRACE_MS && elapsed - PROMPT_GRACE_MS >= timeoutMs
+			return !(
+				elapsed <= PROMPT_GRACE_MS || elapsed - PROMPT_GRACE_MS < timeoutMs
 			);
 		case "settle":
-			return elapsed > PROMPT_SETTLE_MS && elapsed >= timeoutMs;
+			return !(elapsed <= PROMPT_SETTLE_MS || elapsed < timeoutMs);
 		default:
-			return elapsed >= timeoutMs;
+			return !(elapsed < timeoutMs);
 	}
 }

@@ -102,3 +102,19 @@ describe("after the prompt ended behind its screen", () => {
 		expect(awayExpired(away, moment(MINUTE), MINUTE)).toBe(true);
 	});
 });
+
+describe("a moment that isn't a number", () => {
+	it("locks, whichever clock and whichever kind of absence", () => {
+		const broken = [
+			[{ at: Number.NaN, steady: 0 }, moment(1000)],
+			[{ at: 0, steady: Number.NaN }, moment(1000)],
+			[moment(0), { at: Number.NaN, steady: 1000 }],
+			[moment(0), { at: 1000, steady: Number.NaN }],
+		] as const;
+		for (const kind of ["plain", "prompt", "settle"] as const) {
+			for (const [from, back] of broken) {
+				expect(awayExpired(awayFrom(kind, from), back, HOUR)).toBe(true);
+			}
+		}
+	});
+});
