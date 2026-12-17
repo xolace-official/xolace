@@ -67,6 +67,8 @@ export type AppLockEvent =
 	| { type: "unlock-started"; purpose: UnlockPurpose }
 	| { type: "unlock-result"; generation: number; result: UnlockResult }
 	| { type: "enable" }
+	/** The picker in Settings (#1138): never prompts, and only while unlocked. */
+	| { type: "timeout"; timeoutMs: number }
 	/**
 	 * The switch, turned off. `phoneCanConfirm` is false when the phone has neither a
 	 * biometric nor a passcode: with nothing left to confirm the owner, it turns off at once.

@@ -172,6 +172,10 @@ export function appLockStep(
 			return resultStep(state, event);
 		case "enable":
 			return state.status === "off" ? settled(state, "unlocked") : state;
+		case "timeout":
+			return state.status === "unlocked" && !state.unlocking
+				? { ...state, timeoutMs: event.timeoutMs }
+				: state;
 		case "disable":
 			if (state.status !== "unlocked" || state.unlocking) {
 				return state;

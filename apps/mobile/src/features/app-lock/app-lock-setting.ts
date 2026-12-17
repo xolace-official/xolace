@@ -3,8 +3,33 @@
  * never on Xolace's servers. Pure, so a bad value is caught here, not in the hook.
  */
 
-/** Until the picker lands (#1138), the lock comes back after a minute in the background. */
-export const DEFAULT_TIMEOUT_MS = 60_000;
+/** How long Xolace may stay in the background before it locks again (#1138). */
+export type LockTimeout =
+	| "immediately"
+	| "1_minute"
+	| "5_minutes"
+	| "15_minutes"
+	| "1_hour";
+
+const MINUTE = 60_000;
+
+/** The only timeouts the picker offers, and the only ones a stored setting may hold. */
+export const LOCK_TIMEOUTS: readonly { id: LockTimeout; ms: number }[] = [
+	{ id: "immediately", ms: 0 },
+	{ id: "1_minute", ms: MINUTE },
+	{ id: "5_minutes", ms: 5 * MINUTE },
+	{ id: "15_minutes", ms: 15 * MINUTE },
+	{ id: "1_hour", ms: 60 * MINUTE },
+];
+
+export const DEFAULT_TIMEOUT_MS = MINUTE;
+
+/** The choice a timeout is; one that isn't a choice reads as the default. */
+export const lockTimeoutOf = (ms: number): LockTimeout =>
+	LOCK_TIMEOUTS.find((t) => t.ms === ms)?.id ?? "1_minute";
+
+export const timeoutMsOf = (id: LockTimeout): number =>
+	LOCK_TIMEOUTS.find((t) => t.id === id)?.ms ?? DEFAULT_TIMEOUT_MS;
 
 export type AppLockSetting = {
 	readonly enabled: boolean;
@@ -37,11 +62,10 @@ export function parseSetting(raw: string | null): AppLockSetting {
 	) {
 		throw new Error("unreadable app lock setting");
 	}
+	const stored = "timeoutMs" in value ? value.timeoutMs : undefined;
 	const timeoutMs =
-		"timeoutMs" in value &&
-		typeof value.timeoutMs === "number" &&
-		value.timeoutMs >= 0
-			? value.timeoutMs
+		typeof stored === "number" && LOCK_TIMEOUTS.some((t) => t.ms === stored)
+			? stored
 			: DEFAULT_TIMEOUT_MS;
 	return { enabled: value.enabled, timeoutMs };
 }
