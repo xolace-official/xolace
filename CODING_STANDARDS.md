@@ -56,6 +56,13 @@ memoize. Add `useMemo`, `useCallback` or `memo()` only for:
 - bodies containing `try/finally` (the compiler skips them);
 - `memo()` on a component that opts out with `"use no memo"`.
 
+The `no-manual-memo` Grit plugin reports every `useMemo`, `useCallback` and `memo()`
+in web, admin and mobile (tests excepted). One that stays names its case on the line
+above: `// biome-ignore lint/plugin/no-manual-memo: Provider value object`.
+`packages/ui` is left out: its vendored shadcn components may not go through the
+compiler. Mobile code from before the rule is listed as debt in
+`apps/mobile/biome.json` (`docs/plan/lint-debt.md`).
+
 The `vercel-react-best-practices` skill is advice; this file wins where they differ.
 Skip its `rerender-memo`, `rerender-simple-expression-in-memo` and other
 `memo`/`useMemo`/`useCallback` advice (React Compiler handles it), and

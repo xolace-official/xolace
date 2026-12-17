@@ -91,6 +91,26 @@ give each one that stays its reasoned `biome-ignore`.
 
 Never add a `!` line: new code takes the rule.
 
+## Manual memoization in `apps/mobile` (111 calls, 43 files, 23 entries)
+
+The `no-manual-memo` Grit plugin (`CODING_STANDARDS.md`, "React") is on for all of
+web and admin, which had no `useMemo`, `useCallback` or `memo()`. In mobile it is
+one override in `apps/mobile/biome.json`, built like the effects one above: `src/**`
+minus a `!` line for each folder or file that had a call when the rule landed
+(December 2026).
+
+To pay a folder off, delete its `!` line and lint it, from `apps/mobile`:
+
+```sh
+bunx biome lint src/features/app-lock
+```
+
+Drop each call it reports, unless it is one of the five cases `CODING_STANDARDS.md`
+allows; then name that case in a reasoned `biome-ignore`. Most of mobile's calls are
+in `features/reflect/session` (29), so start with the small folders.
+
+Never add a `!` line: new code takes the rule.
+
 ## `packages/backend` (55 errors, 1 rule)
 
 Paths: `convex/**`, `scripts/**`.
