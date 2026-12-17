@@ -1,0 +1,52 @@
+/**
+ * The app lock's away clock (#1135, #1138): whether an absence has reached the timeout.
+ * Pure; the model keeps the absence in its state (`AppLockState.away`).
+ */
+import type { Away, Moment } from "@/features/app-lock/app-lock-types";
+
+/**
+ * Our own prompt's passcode screen (`promptLeavesApp`) isn't time away for up to this
+ * long. Past it the rest counts, so leaving from that screen can't hold the app open.
+ */
+export const PROMPT_GRACE_MS = 2 * 60_000;
+
+/**
+ * The prompt ended while its screen still covered the app: the return as that screen
+ * closes lands within this, so it isn't time away, even on Immediately.
+ */
+export const PROMPT_SETTLE_MS = 1500;
+
+/** How far the wall clock may run behind the steady one (a time sync) before it's set back. */
+const CLOCK_SLACK_MS = 2000;
+
+export const awayFrom = (kind: Away["kind"], { at, steady }: Moment): Away => ({
+	at,
+	kind,
+	steady,
+});
+
+/** The app is back: has this absence reached the timeout? */
+export function awayExpired(
+	away: Away,
+	back: Moment,
+	timeoutMs: number
+): boolean {
+	const wall = back.at - away.at;
+	const steady = back.steady - away.steady;
+	// A clock set back, even partly, can't prove the timeout hasn't passed.
+	if (wall < steady - CLOCK_SLACK_MS) {
+		return true;
+	}
+	// The steady clock may stop while the phone sleeps: the longer of the two counts.
+	const elapsed = Math.max(wall, steady);
+	switch (away.kind) {
+		case "prompt":
+			return (
+				elapsed > PROMPT_GRACE_MS && elapsed - PROMPT_GRACE_MS >= timeoutMs
+			);
+		case "settle":
+			return elapsed > PROMPT_SETTLE_MS && elapsed >= timeoutMs;
+		default:
+			return elapsed >= timeoutMs;
+	}
+}

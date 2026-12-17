@@ -11,19 +11,27 @@ export type UnlockResult = "success" | "cancelled" | "failed" | "no_passcode";
 
 export type AppLockMessage = "failed" | "no_passcode";
 
+/**
+ * When something happened: the wall clock, and a steady one (`performance.now()`) that
+ * never goes back, so a clock set back can't shorten an absence (`away-clock.ts`).
+ */
+export type Moment = { readonly at: number; readonly steady: number };
+
+/**
+ * An absence from the app. `prompt`: it began on our own prompt's passcode screen
+ * (`promptLeavesApp`), which isn't time away up to a grace. `settle`: that prompt ended
+ * while its screen still covered the app, so the clock runs from its result.
+ */
+export type Away = Moment & { readonly kind: "plain" | "prompt" | "settle" };
+
 export type AppLockState = {
 	readonly status: AppLockStatus;
 	/** `null` until a read or the user sets it: the lock comes back at once meanwhile. */
 	readonly timeoutMs: number | null;
 	/** The app is in the foreground: a prompt can only start then. */
 	readonly active: boolean;
-	/** When the app last went to the background; only `background` sets it. */
-	readonly awaySince: number | null;
-	/**
-	 * That absence began on our own prompt's passcode screen (`promptLeavesApp`), so it
-	 * counts against at least a minute, even on Immediately.
-	 */
-	readonly awayFromPrompt: boolean;
+	/** Away since the app last went to the background; only `background` starts one. */
+	readonly away: Away | null;
 	/** A prompt the view should ask for once the app is active. */
 	readonly due: UnlockPurpose | null;
 	/** The prompt running now, and the generation its result must match. */
@@ -54,10 +62,9 @@ export type AppLockOptions = {
 	readonly signedInNow?: boolean;
 	/**
 	 * The system prompt's passcode screen is a separate screen that sends the app to the
-	 * background (Android 9 and 10). A background that starts during our own prompt is
-	 * then the prompt itself: it doesn't drop the prompt's result, but the away clock
-	 * still starts, so a cancel after a long absence locks. That absence counts against at
-	 * least the default minute, so on Immediately a plain cancel doesn't lock.
+	 * background (Android 7–10, API 24–29). A background that starts during our own prompt
+	 * is then the prompt itself: it keeps the prompt's result, and its time isn't time away
+	 * up to a grace (`away-clock.ts`). Once the result is in, the chosen timeout runs.
 	 */
 	readonly promptLeavesApp?: boolean;
 };
@@ -65,13 +72,17 @@ export type AppLockOptions = {
 export type AppLockEvent =
 	| { type: "setting-loaded"; enabled: boolean; timeoutMs: number }
 	| { type: "setting-failed" }
-	| { type: "app-state"; state: AppStateName; at: number }
+	| ({ type: "app-state"; state: AppStateName } & Moment)
 	/** The Unlock button. */
 	| { type: "unlock" }
 	/** Crisis help opened or closed on the lock screen. */
 	| { type: "help"; open: boolean }
 	| { type: "unlock-started"; purpose: UnlockPurpose }
-	| { type: "unlock-result"; generation: number; result: UnlockResult }
+	| ({
+			type: "unlock-result";
+			generation: number;
+			result: UnlockResult;
+	  } & Moment)
 	| { type: "enable" }
 	/** A timeout picked in Settings (#1138), or put back after its save failed. Never prompts. */
 	| { type: "pick-timeout"; timeoutMs: number }

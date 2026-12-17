@@ -1,11 +1,16 @@
 /**
  * The app lock's rules (#1135), pure: events in, what to show and whether to start the
- * system prompt out (`app-lock-view.ts`). No React, native modules or clock: every
- * app-state event carries its own time. `use-app-lock.ts` binds it to local
+ * system prompt out (`app-lock-view.ts`). No React, native modules or clock: events
+ * carry their own time (`away-clock.ts`). `use-app-lock.ts` binds it to local
  * authentication, SecureStore and `AppState`.
  */
 
-import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
+import {
+	appStateStep,
+	lock,
+	resultStep,
+	settled,
+} from "@/features/app-lock/app-lock-steps";
 import type {
 	AppLockEvent,
 	AppLockOptions,
@@ -18,8 +23,7 @@ export const initialAppLock = (
 	{ promptLeavesApp = false, signedInNow = false }: AppLockOptions = {}
 ): AppLockState => ({
 	active,
-	awayFromPrompt: false,
-	awaySince: null,
+	away: null,
 	due: null,
 	generation: 0,
 	helpOpen: false,
@@ -31,95 +35,6 @@ export const initialAppLock = (
 	timeoutMs: null,
 	unlocking: null,
 });
-
-/** The setting is known now (the user chose, or a read): an unread timeout is the default. */
-const settled = (
-	state: AppLockState,
-	status: "off" | "unlocked"
-): AppLockState => ({
-	...state,
-	...here,
-	due: null,
-	settingUnknown: false,
-	status,
-	timeoutMs: state.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-});
-
-/** Back, or just proved who they are: no absence is running. */
-const here = { awayFromPrompt: false, awaySince: null } as const;
-
-const lock = (state: AppLockState): AppLockState => ({
-	...state,
-	due: "unlock",
-	helpOpen: false,
-	message: null,
-	status: "locked",
-});
-
-function appStateStep(
-	state: AppLockState,
-	event: Extract<AppLockEvent, { type: "app-state" }>
-): AppLockState {
-	const active = event.state === "active";
-	if (state.status === "loading" || state.status === "off") {
-		return { ...state, active };
-	}
-	if (event.state === "background") {
-		if (state.unlocking && state.promptLeavesApp) {
-			// The prompt's own passcode screen: its result still counts, but the clock runs,
-			// so someone who leaves from there and cancels much later meets the lock.
-			return state.awaySince === null
-				? { ...state, active, awayFromPrompt: true, awaySince: event.at }
-				: { ...state, active };
-		}
-		return {
-			...state,
-			active,
-			awayFromPrompt: state.awaySince === null ? false : state.awayFromPrompt,
-			awaySince: state.awaySince ?? event.at,
-			// Coming back to a locked app shows the lock again, so it prompts once more.
-			due: state.status === "locked" ? "unlock" : null,
-			generation: state.generation + 1,
-		};
-	}
-	if (!active || state.awaySince === null) {
-		return { ...state, active };
-	}
-	const away = event.at - state.awaySince;
-	const back = { ...state, active, ...here };
-	// Our own passcode screen isn't time away until it runs past the default.
-	const floor = state.awayFromPrompt ? DEFAULT_TIMEOUT_MS : 0;
-	const limit = Math.max(state.timeoutMs ?? 0, floor);
-	// A clock that moved backwards can't prove the timeout hasn't passed.
-	const expired = away < 0 || away >= limit;
-	return state.status === "unlocked" && expired ? lock(back) : back;
-}
-
-function resultStep(
-	state: AppLockState,
-	event: Extract<AppLockEvent, { type: "unlock-result" }>
-): AppLockState {
-	const running = state.unlocking;
-	if (!running) {
-		return state;
-	}
-	const done = { ...state, unlocking: null };
-	if (event.generation !== state.generation) {
-		return done;
-	}
-	if (running.purpose === "disable") {
-		return event.result === "success" ? settled(done, "off") : done;
-	}
-	switch (event.result) {
-		case "success":
-			// Just proved who they are, so time spent at the prompt isn't time away.
-			return { ...done, ...here, message: null, status: "unlocked" };
-		case "cancelled":
-			return { ...done, message: null };
-		default:
-			return { ...done, message: event.result };
-	}
-}
 
 /** A read that succeeds after the first one failed: the lock takes what's stored. */
 function settingRetried(

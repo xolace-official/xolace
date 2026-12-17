@@ -20,6 +20,9 @@ import {
 } from "@/features/app-lock/use-hold-beneath";
 import { useLockSettings } from "@/features/app-lock/use-lock-settings";
 
+/** Now, on the wall clock and the steady one (`Moment`). */
+const now = () => ({ at: Date.now(), steady: performance.now() });
+
 /**
  * Binds the app lock model to the phone: the setting in SecureStore (per Clerk user),
  * `AppState` for the away clock, and `expo-local-authentication` for every prompt.
@@ -65,7 +68,7 @@ export function useAppLockData(userId: string | null): AppLock {
 		refreshAvailable();
 		const onChange = (next: string | null | undefined) => {
 			if (next === "active" || next === "inactive" || next === "background") {
-				const after = send({ at: Date.now(), state: next, type: "app-state" });
+				const after = send({ ...now(), state: next, type: "app-state" });
 				// Held the moment it locks, not a render later, when a toast could slip out.
 				holdBeneath(appLockView(after));
 			}
@@ -106,7 +109,12 @@ export function useAppLockData(userId: string | null): AppLock {
 			if (owner() !== account) {
 				return;
 			}
-			const after = send({ generation, result, type: "unlock-result" });
+			const after = send({
+				...now(),
+				generation,
+				result,
+				type: "unlock-result",
+			});
 			if (purpose !== "disable") {
 				if (after.status === "unlocked") {
 					retryUnknownSetting();

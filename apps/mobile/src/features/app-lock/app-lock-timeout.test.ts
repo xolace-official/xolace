@@ -1,12 +1,13 @@
 /**
  * The timeout the user picks (#1138): each choice's boundary, "Immediately", changing it,
- * and "Immediately" where the prompt's passcode screen leaves the app (Android 9–10).
+ * and the prompt's passcode screen where it leaves the app (Android 7–10).
  */
 import { describe, expect, it } from "vitest";
 import { appLockStep, initialAppLock } from "./app-lock-model";
 import { LOCK_TIMEOUTS } from "./app-lock-setting";
 import type { AppLockEvent, AppLockState } from "./app-lock-types";
 import { appLockView } from "./app-lock-view";
+import { PROMPT_GRACE_MS, PROMPT_SETTLE_MS } from "./away-clock";
 
 const MINUTE = 60_000;
 
@@ -21,7 +22,7 @@ const on = (timeoutMs: number): AppLockEvent => ({
 const at = (
 	state: "active" | "inactive" | "background",
 	time: number
-): AppLockEvent => ({ at: time, state, type: "app-state" });
+): AppLockEvent => ({ at: time, state, steady: time, type: "app-state" });
 const pick = (timeoutMs: number): AppLockEvent => ({
 	timeoutMs,
 	type: "pick-timeout",
@@ -36,13 +37,17 @@ function startPrompt(state: AppLockState): AppLockState {
 	return appLockStep(state, { purpose: prompt, type: "unlock-started" });
 }
 
+/** The prompt's result, `time` ms on both clocks (it matters only behind the passcode screen). */
 const result = (
 	state: AppLockState,
-	outcome: "success" | "cancelled" | "failed"
+	outcome: "success" | "cancelled" | "failed",
+	time = 0
 ) =>
 	appLockStep(state, {
+		at: time,
 		generation: state.unlocking?.generation ?? -1,
 		result: outcome,
+		steady: time,
 		type: "unlock-result",
 	});
 
@@ -81,22 +86,29 @@ describe("Immediately", () => {
 		expect(appLockView(back).status).toBe("unlocked");
 	});
 
-	it("still unlocks once, and a cancel leaves Unlock with no second prompt", () => {
+	it("unlocks through the prompt's own inactive spell, then the next return locks", () => {
 		const prompting = startPrompt(
 			run([on(0), at("active", 0)], initialAppLock(true))
 		);
-		const cancelled = result(prompting, "cancelled");
-		expect(appLockView(cancelled)).toMatchObject({
+		const through = (outcome: "success" | "cancelled") =>
+			appLockStep(
+				result(appLockStep(prompting, at("inactive", 10)), outcome, 15),
+				at("active", 20)
+			);
+		expect(appLockView(through("cancelled"))).toMatchObject({
 			prompt: null,
 			status: "locked",
 		});
-		expect(appLockView(result(prompting, "success")).status).toBe("unlocked");
+		const opened = through("success");
+		expect(appLockView(opened).status).toBe("unlocked");
+		expect(appLockView(awayFor(opened, 1)).status).toBe("locked");
 	});
 });
 
 describe("changing the timeout", () => {
-	it("doesn't prompt or cover", () => {
+	it("takes the new timeout, and doesn't prompt or cover", () => {
 		const changed = appLockStep(unlocked(MINUTE), pick(0));
+		expect(changed.timeoutMs).toBe(0);
 		expect(appLockView(changed)).toMatchObject({
 			covered: false,
 			on: true,
@@ -142,48 +154,42 @@ describe("changing the timeout", () => {
 	});
 });
 
-describe("Immediately where the prompt leaves the app (Android 9–10)", () => {
+describe("where the prompt's passcode screen leaves the app (Android 7–10)", () => {
 	const leaves = () => initialAppLock(true, { promptLeavesApp: true });
 
-	/** Turning the lock off, through the prompt's own passcode screen. */
-	const turningOff = () =>
+	/** Turning the lock off on this timeout, its passcode screen up from 100 ms. */
+	const turningOff = (timeoutMs = 0) =>
 		appLockStep(
-			startPrompt(appLockStep(unlocked(0, leaves()), DISABLE)),
+			startPrompt(appLockStep(unlocked(timeoutMs, leaves()), DISABLE)),
 			at("background", 100)
 		);
 
-	it("a cancelled turn-off stays unlocked and on, whichever comes back first", () => {
-		const away = turningOff();
+	const UNLOCKED_ON = {
+		covered: false,
+		on: true,
+		prompt: null,
+		status: "unlocked",
+	} as const;
+
+	it("on Immediately, a cancelled turn-off stays unlocked, the result just before the return or after it", () => {
 		const resultFirst = appLockStep(
-			result(away, "cancelled"),
+			result(turningOff(), "cancelled", 4800),
 			at("active", 5000)
 		);
 		const activeFirst = result(
-			appLockStep(away, at("active", 5000)),
-			"cancelled"
+			appLockStep(turningOff(), at("active", 5000)),
+			"cancelled",
+			5100
 		);
 		for (const back of [resultFirst, activeFirst]) {
-			expect(appLockView(back)).toMatchObject({
-				covered: false,
-				on: true,
-				prompt: null,
-				status: "unlocked",
-			});
+			expect(appLockView(back)).toMatchObject(UNLOCKED_ON);
 		}
 	});
 
-	it("a confirmed turn-off turns it off", () => {
-		const back = result(
-			appLockStep(turningOff(), at("active", 5000)),
-			"success"
-		);
-		expect(appLockView(back).status).toBe("off");
-	});
-
-	it("a cancelled turn-off after more than a minute away locks", () => {
-		const back = result(
-			appLockStep(turningOff(), at("active", 100 + MINUTE)),
-			"cancelled"
+	it("on Immediately, leaving after the result counts: the cancel, then Home, then back", () => {
+		const back = appLockStep(
+			result(turningOff(), "cancelled", 300),
+			at("active", 5000)
 		);
 		expect(appLockView(back)).toMatchObject({
 			prompt: "unlock",
@@ -191,30 +197,92 @@ describe("Immediately where the prompt leaves the app (Android 9–10)", () => {
 		});
 	});
 
+	it("on 1 minute, leaving after the result runs the minute from the result", () => {
+		const left = result(turningOff(MINUTE), "cancelled", 300);
+		const soon = appLockStep(left, at("active", 300 + MINUTE - 1));
+		expect(appLockView(soon)).toMatchObject(UNLOCKED_ON);
+		const late = appLockStep(left, at("active", 300 + MINUTE));
+		expect(appLockView(late).status).toBe("locked");
+	});
+
+	it("on 1 minute, a slow passcode entry then a cancelled turn-off stays unlocked", () => {
+		const slow = 100 + PROMPT_GRACE_MS - 1000;
+		const resultFirst = appLockStep(
+			result(turningOff(MINUTE), "cancelled", slow - 200),
+			at("active", slow)
+		);
+		const activeFirst = result(
+			appLockStep(turningOff(MINUTE), at("active", slow)),
+			"cancelled",
+			slow + 100
+		);
+		for (const back of [resultFirst, activeFirst]) {
+			expect(appLockView(back)).toMatchObject(UNLOCKED_ON);
+		}
+	});
+
+	it("a prompt still pending past the grace counts the rest against the timeout", () => {
+		const pastGrace = result(
+			appLockStep(turningOff(), at("active", 100 + PROMPT_GRACE_MS + 1)),
+			"cancelled",
+			100 + PROMPT_GRACE_MS + 50
+		);
+		expect(appLockView(pastGrace)).toMatchObject({
+			prompt: "unlock",
+			status: "locked",
+		});
+		const withinMinute = result(
+			appLockStep(
+				turningOff(MINUTE),
+				at("active", 100 + PROMPT_GRACE_MS + MINUTE - 1)
+			),
+			"cancelled",
+			100 + PROMPT_GRACE_MS + MINUTE
+		);
+		expect(appLockView(withinMinute)).toMatchObject(UNLOCKED_ON);
+	});
+
+	it("a confirmed turn-off turns it off", () => {
+		const back = result(
+			appLockStep(turningOff(), at("active", 5000)),
+			"success",
+			5100
+		);
+		expect(appLockView(back).status).toBe("off");
+	});
+
 	it("an unlock through the passcode screen doesn't loop: a cancel leaves Unlock", () => {
 		const prompting = startPrompt(run([on(0), at("active", 0)], leaves()));
-		const back = result(
-			run([at("background", 100), at("active", 5000)], prompting),
-			"cancelled"
+		const behind = appLockStep(prompting, at("background", 100));
+		const cancelled = appLockStep(
+			result(behind, "cancelled", 4800),
+			at("active", 5000)
 		);
-		expect(appLockView(back)).toMatchObject({ prompt: null, status: "locked" });
-		const opened = result(
-			run([at("background", 100), at("active", 5000)], prompting),
-			"success"
+		expect(appLockView(cancelled)).toMatchObject({
+			prompt: null,
+			status: "locked",
+		});
+		const opened = appLockStep(
+			result(behind, "success", 4800),
+			at("active", 5000)
 		);
 		expect(appLockView(opened).status).toBe("unlocked");
 	});
 
-	it("a background with no prompt running still locks at once", () => {
+	it("a background with no prompt running locks at once on Immediately", () => {
 		expect(appLockView(awayFor(unlocked(0, leaves()), 0)).status).toBe(
 			"locked"
 		);
 	});
 
-	it("a later background, after the passcode screen, counts in full", () => {
+	it("the next background after the passcode screen gets no grace or settle of its own", () => {
+		const returned = appLockStep(
+			result(turningOff(), "cancelled", 4800),
+			at("active", 5000)
+		);
 		const back = run(
-			[at("active", 5000), at("background", 6000), at("active", 6001)],
-			result(turningOff(), "cancelled")
+			[at("background", 6000), at("active", 6000 + PROMPT_SETTLE_MS - 1)],
+			returned
 		);
 		expect(appLockView(back).status).toBe("locked");
 	});

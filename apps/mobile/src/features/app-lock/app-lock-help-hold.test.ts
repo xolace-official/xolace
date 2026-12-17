@@ -18,7 +18,7 @@ const CLOSE: AppLockEvent = { open: false, type: "help" };
 const at = (
 	state: "active" | "inactive" | "background",
 	time: number
-): AppLockEvent => ({ at: time, state, type: "app-state" });
+): AppLockEvent => ({ at: time, state, steady: time, type: "app-state" });
 const run = (start: AppLockState, ...events: AppLockEvent[]) =>
 	events.reduce(appLockStep, start);
 
@@ -30,8 +30,10 @@ function lockScreen(): AppLockState {
 		type: "unlock-started",
 	});
 	return appLockStep(prompting, {
+		at: 0,
 		generation: prompting.generation,
 		result: "cancelled",
+		steady: 0,
 		type: "unlock-result",
 	});
 }

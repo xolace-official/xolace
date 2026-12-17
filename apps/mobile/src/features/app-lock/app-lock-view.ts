@@ -16,7 +16,7 @@ export function appLockView(state: AppLockState): AppLockView {
 		covered,
 		// Away with the lock on: a link or a tap can arrive before the return locks.
 		holdsNavigation:
-			covered || (state.status === "unlocked" && state.awaySince !== null),
+			covered || (state.status === "unlocked" && state.away !== null),
 		message: state.message,
 		on: state.status === "locked" || state.status === "unlocked",
 		prompt: canPrompt ? state.due : null,

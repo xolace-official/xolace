@@ -11,7 +11,7 @@ const MINUTE = 60_000;
 const at = (
 	state: "active" | "inactive" | "background",
 	time: number
-): AppLockEvent => ({ at: time, state, type: "app-state" });
+): AppLockEvent => ({ at: time, state, steady: time, type: "app-state" });
 const setting = (enabled: boolean): AppLockEvent => ({
 	enabled,
 	timeoutMs: MINUTE,
