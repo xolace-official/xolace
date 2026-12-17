@@ -38,13 +38,15 @@ const settled = (
 	status: "off" | "unlocked"
 ): AppLockState => ({
 	...state,
-	awayFromPrompt: false,
-	awaySince: null,
+	...here,
 	due: null,
 	settingUnknown: false,
 	status,
 	timeoutMs: state.timeoutMs ?? DEFAULT_TIMEOUT_MS,
 });
+
+/** Back, or just proved who they are: no absence is running. */
+const here = { awayFromPrompt: false, awaySince: null } as const;
 
 const lock = (state: AppLockState): AppLockState => ({
 	...state,
@@ -84,12 +86,10 @@ function appStateStep(
 		return { ...state, active };
 	}
 	const away = event.at - state.awaySince;
-	const back = { ...state, active, awayFromPrompt: false, awaySince: null };
-	const timeout = state.timeoutMs ?? 0;
+	const back = { ...state, active, ...here };
 	// Our own passcode screen isn't time away until it runs past the default.
-	const limit = state.awayFromPrompt
-		? Math.max(timeout, DEFAULT_TIMEOUT_MS)
-		: timeout;
+	const floor = state.awayFromPrompt ? DEFAULT_TIMEOUT_MS : 0;
+	const limit = Math.max(state.timeoutMs ?? 0, floor);
 	// A clock that moved backwards can't prove the timeout hasn't passed.
 	const expired = away < 0 || away >= limit;
 	return state.status === "unlocked" && expired ? lock(back) : back;
@@ -113,13 +113,7 @@ function resultStep(
 	switch (event.result) {
 		case "success":
 			// Just proved who they are, so time spent at the prompt isn't time away.
-			return {
-				...done,
-				awayFromPrompt: false,
-				awaySince: null,
-				message: null,
-				status: "unlocked",
-			};
+			return { ...done, ...here, message: null, status: "unlocked" };
 		case "cancelled":
 			return { ...done, message: null };
 		default:
