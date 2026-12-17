@@ -88,7 +88,8 @@ against prod or staging.
   Put a value both sides need there, not in a client copy. A shipped binary keeps
   the value it was built with, so changing one is a store-gap change: say in the PR
   which way it may move.
-- `@xolace/backend/convex/*` is a temporary bridge for the mobile move; only
+- `@xolace/backend/convex/*` is a temporary bridge for the mobile move (lint refuses it
+  in every other app); only
   `_generated` and the client-safe modules listed in
   `apps/mobile/src/features/backend-imports.ts`. Never `"use node"` files,
   `process.env`, `ai/providers`, `jobs` or `lib/elevenLabsVoices.ts`, directly or

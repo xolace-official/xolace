@@ -111,6 +111,11 @@ before the rule is listed as debt in `apps/mobile/biome.json`
   `interfaces/`) take no new files; the exceptions are design-system primitives,
   cross-cutting infra (`providers/`, `store/`, `lib/`) and themes.
 - Import from the module that defines a thing: no barrel files (index re-exports).
+- Cross a package line by name (`@xolace/...`), never by a relative path out of the
+  package. Biome's `noRestrictedImports` refuses another app, a relative path into
+  another package, `@xolace/backend/convex/*` outside mobile and `@xolace/ui` outside
+  web, admin and docs: patterns in the root `biome.json`, repeated in each of
+  `apps/mobile/biome.json`'s import overrides, since an override there replaces them.
 - **Small files.** `.tsx` files anywhere and `.ts` files in `apps/` stay under ~200
   lines; `bun run check:changed` warns past it. Split a component by screen area
   (`apps/mobile/AGENTS.md`, "Feature shape").
