@@ -40,6 +40,8 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 
+const WORK = /work/i;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 const stub = vi.hoisted(() => ({ isPlus: false }));
 
@@ -329,7 +331,7 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 			waitingUntil: BASE - HOUR + 3 * DAY,
 		});
 		expect(JSON.stringify(snapshot)).not.toContain("sounded heavy");
-		expect(JSON.stringify(snapshot)).not.toMatch(/work/i);
+		expect(JSON.stringify(snapshot)).not.toMatch(WORK);
 	});
 
 	it("a shown card still unanswered is waiting from its first showing", async () => {

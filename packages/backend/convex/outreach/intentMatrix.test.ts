@@ -23,7 +23,7 @@ import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 
-type Sent = {
+interface Sent {
 	emotionalProfileId: string;
 	notification: {
 		body: string;
@@ -32,7 +32,7 @@ type Sent = {
 		sound: string;
 		title: string;
 	};
-};
+}
 const pushes = vi.hoisted(() => [] as Sent[]);
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -98,13 +98,13 @@ async function reachable(): Promise<SeededUser> {
 type ScheduleArgs = FunctionArgs<typeof internal.notifications.schedule>;
 type EnqueueArgs = FunctionArgs<typeof internal.outreach.enqueue.enqueue>;
 
-type Row = {
-	name: string;
-	schedule: Omit<ScheduleArgs, "emotionalProfileId" | "scheduledFor">;
+interface Row {
 	enqueue: Omit<EnqueueArgs, "emotionalProfileId">;
+	name: string;
 	/** Pushes a day's bucket lets through out of four tries. */
 	perDay: number;
-};
+	schedule: Omit<ScheduleArgs, "emotionalProfileId" | "scheduledFor">;
+}
 
 const provenance = {
 	generatedBy: "haiku_personalized" as const,

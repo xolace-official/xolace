@@ -22,6 +22,10 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
+const DONE_OR_WAITING_LABEL = /Already read|Still waiting/;
+const ANOTHER_BACKFILL = /Another backfill/;
+const USERS_NAMED = /users named/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -461,7 +465,7 @@ describe("what a backfill never reads", () => {
 		const again = await backfill();
 
 		expect(model.extractions).toHaveLength(1);
-		expect(model.extractions[0]).not.toMatch(/Already read|Still waiting/);
+		expect(model.extractions[0]).not.toMatch(DONE_OR_WAITING_LABEL);
 		expect(await status(again)).toMatchObject({ sessions: 0, state: "done" });
 	});
 
@@ -650,7 +654,7 @@ describe("pacing a backfill", () => {
 		await settle();
 		await start(first);
 
-		await expect(start(second)).rejects.toThrow(/Another backfill/);
+		await expect(start(second)).rejects.toThrow(ANOTHER_BACKFILL);
 	});
 });
 
@@ -674,7 +678,7 @@ describe("the full history, for users named", () => {
 	});
 
 	it("only for users named", async () => {
-		await expect(plan({ fullHistory: true })).rejects.toThrow(/users named/);
+		await expect(plan({ fullHistory: true })).rejects.toThrow(USERS_NAMED);
 	});
 });
 

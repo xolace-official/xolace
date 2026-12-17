@@ -21,6 +21,9 @@ import {
 } from "../test/mocks.helpers";
 import { adminMemory, memoryAccess, openMemory } from "./gate";
 
+const ITEM_REF = /\b(i\d+)\b/;
+const AMA_OR_FAMILY = /Ama|family/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -95,17 +98,17 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 }));
 
 /** A line the model writes: its section, its words, the item texts it cites. */
-type Written = {
-	section: string;
-	text: string;
+interface Written {
 	cites: string[];
+	section: string;
 	summary?: boolean;
-};
+	text: string;
+}
 
 /** The ref the prompt gave the item whose sentence is `text`. */
 function cite(prompt: string, text: string): string {
 	const line = prompt.split("\n").find((l) => l.includes(text));
-	const ref = line?.match(/\b(i\d+)\b/)?.[1];
+	const ref = line?.match(ITEM_REF)?.[1];
 	// An item the model was not shown: a ref it made up.
 	return ref ?? "i999";
 }
@@ -356,7 +359,7 @@ describe("each line traces to its memory items", () => {
 		await retainSixMonths();
 
 		expect(await storedLines()).toEqual(["A work deadline."]);
-		expect(await profileFor()).not.toMatch(/Ama|family/);
+		expect(await profileFor()).not.toMatch(AMA_OR_FAMILY);
 	});
 });
 

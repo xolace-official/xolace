@@ -110,7 +110,7 @@ export const followUpWorkflow = workflow
 		},
 	})
 	.handler(async (step, args): Promise<void> => {
-		const workflowId = step.workflowId;
+		const { workflowId } = step;
 
 		// Stage 1: wait, then nudge if the user hasn't returned (card still pending).
 		await step.sleep(args.stage1Ms, { name: "stage1" });
@@ -139,13 +139,13 @@ export const followUpWorkflow = workflow
  * saving a wasted Haiku call. The authoritative idempotency + supersede check
  * is re-done atomically in `createAndStart`.
  */
-type StartContextSignals = {
-	safeguardLevel: Infer<typeof safeguardLevelValidator> | null;
+interface StartContextSignals {
+	confirmationState: string | null;
+	granularLabel: string | null;
 	intensity: number | null;
 	primaryEmotion: string | null;
-	granularLabel: string | null;
-	confirmationState: string | null;
-};
+	safeguardLevel: Infer<typeof safeguardLevelValidator> | null;
+}
 
 const stretchRefValidator = v.object({
 	domain: domainValidator,
@@ -189,13 +189,7 @@ async function compoundingFollowUp(
 	return top ? { domain: top.domain, stretchStartedAt: top.startedAt } : null;
 }
 
-type StartContext = {
-	emotionalProfileId: Id<"emotional_profiles">;
-	escalationDerived: boolean;
-	signals: StartContextSignals;
-	compounding: StretchRef | null;
-	/** Compounding alone earned this one: standard tier (#522). */
-	compoundingOnly: boolean;
+interface StartContext {
 	cardCtx: {
 		mirrorText: string | null;
 		followUpReason: string | null;
@@ -203,7 +197,13 @@ type StartContext = {
 		granularLabel: string | null;
 		gaveUp: boolean;
 	};
-};
+	compounding: StretchRef | null;
+	/** Compounding alone earned this one: standard tier (#522). */
+	compoundingOnly: boolean;
+	emotionalProfileId: Id<"emotional_profiles">;
+	escalationDerived: boolean;
+	signals: StartContextSignals;
+}
 
 export const getStartContext = internalQuery({
 	args: {

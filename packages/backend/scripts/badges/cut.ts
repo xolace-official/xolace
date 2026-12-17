@@ -15,10 +15,16 @@ import sharp from "sharp";
 import { rgbaToThumbHash } from "thumbhash";
 
 /** Pips (`gem`) for a stage rung's place in its stage, stars for year k. */
-export type Marker = { count: number; kind: "gem" | "star" };
+export interface Marker {
+	count: number;
+	kind: "gem" | "star";
+}
 
 /** A cut-out badge: `size`² RGBA pixels. */
-export type Cut = { data: Buffer; size: number };
+export interface Cut {
+	data: Buffer;
+	size: number;
+}
 
 /** HSL saturation above which a pixel is badge, not backdrop (the prototype's `-threshold 30%`). */
 const SATURATED = 0.3;
@@ -114,7 +120,12 @@ export async function thumbhashOf(image: Buffer): Promise<string> {
 	);
 }
 
-type Box = { height: number; left: number; top: number; width: number };
+interface Box {
+	height: number;
+	left: number;
+	top: number;
+	width: number;
+}
 
 function findRim(rgb: Buffer, width: number, height: number): Box {
 	const mask = new Uint8Array(width * height);

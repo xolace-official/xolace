@@ -152,11 +152,11 @@ export function commit(): string {
  * A recording's finished runs, saved after each one so a later failure loses
  * none: each run's personas and its card writer cases (#1114).
  */
-export type SavedRuns<T, C = unknown> = {
+export interface SavedRuns<T, C = unknown> {
 	commit: string;
 	personas: number;
 	runs: { cards?: C[]; personas: T[]; run: string }[];
-};
+}
 
 /**
  * The finished runs a recording resumes from (`MEMORY_EVAL_RESUME`). Only runs

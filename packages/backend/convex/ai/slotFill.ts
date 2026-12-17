@@ -16,6 +16,9 @@ import {
 } from "./providers/anthropic";
 
 const MAX_PHRASE_WORDS = 6;
+const OPENING_JSON_FENCE = /^```json\s*/i;
+const OPENING_FENCE = /^```\s*/i;
+const CLOSING_FENCE = /\s*```$/i;
 
 /**
  * Fill exercise slot values for a session.
@@ -96,9 +99,9 @@ Respond with only a JSON object, for example: {"user_phrase": "stuck and can't m
 
 				const raw = extractTextFromResponse(response).trim();
 				const cleaned = raw
-					.replace(/^```json\s*/i, "")
-					.replace(/^```\s*/i, "")
-					.replace(/\s*```$/i, "")
+					.replace(OPENING_JSON_FENCE, "")
+					.replace(OPENING_FENCE, "")
+					.replace(CLOSING_FENCE, "")
 					.trim();
 
 				const parsed = JSON.parse(cleaned);

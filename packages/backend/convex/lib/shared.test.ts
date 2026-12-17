@@ -24,6 +24,8 @@ import {
 } from "./validators";
 import { voiceSlugValidator } from "./voices";
 
+const ENV_ACCESS = /process\.env|import\.meta/;
+
 const source = ts.createSourceFile(
 	"shared.ts",
 	sharedSource,
@@ -80,7 +82,7 @@ describe("lib/shared, the values every client bundles", () => {
 	});
 
 	it("reads no environment", () => {
-		expect(sharedSource).not.toMatch(/process\.env|import\.meta/);
+		expect(sharedSource).not.toMatch(ENV_ACCESS);
 	});
 
 	it("changes only on purpose: shipped binaries keep the old values", async () => {

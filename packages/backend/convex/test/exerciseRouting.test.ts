@@ -29,6 +29,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const RAW_TEXT = "I keep replaying what he said at dinner";
 const TITLES: ExerciseTitle[] = [
@@ -180,11 +181,14 @@ async function runMirror({ firstSession = false, flagged = false } = {}) {
 
 	if (flagged) {
 		await user.root.run(async (ctx) => {
-			const metadata = await ctx.db
-				.query("emotional_metadata")
-				.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-				.unique();
-			await ctx.db.patch("emotional_metadata", metadata!._id, {
+			const metadata = must(
+				await ctx.db
+					.query("emotional_metadata")
+					.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+					.unique(),
+				"the session's metadata"
+			);
+			await ctx.db.patch("emotional_metadata", metadata._id, {
 				riskFlag: true,
 			});
 		});
@@ -197,12 +201,13 @@ async function mirror(
 	options: { firstSession?: boolean; flagged?: boolean } = {}
 ) {
 	const { sessionId, titleOf, user } = await runMirror(options);
-	const session = await user.root.run((ctx) =>
-		ctx.db.get("sessions", sessionId)
+	const session = must(
+		await user.root.run((ctx) => ctx.db.get("sessions", sessionId)),
+		"the session"
 	);
 	const swap = await user.t.query(api.exercises.getSwapOptions, { sessionId });
 	return {
-		matched: titleOf.get(session!.matchedExerciseId!),
+		matched: titleOf.get(must(session.matchedExerciseId, "a matched exercise")),
 		nextBest: swap.nextBestId && titleOf.get(swap.nextBestId),
 	};
 }
@@ -268,7 +273,10 @@ describe("exercise routing on meaning", () => {
 			primaryEmotion: "shame",
 		});
 		const { sessionId, titleOf, user } = await runMirror({ flagged: true });
-		const edges = [...titleOf].find(([, t]) => t === "find_your_edges")![0];
+		const [edges] = must(
+			[...titleOf].find(([, t]) => t === "find_your_edges"),
+			"find_your_edges"
+		);
 		await user.root.run((ctx) =>
 			ctx.db.patch("sessions", sessionId, { swappedExerciseIds: [edges] })
 		);

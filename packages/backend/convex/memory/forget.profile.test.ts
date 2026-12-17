@@ -21,6 +21,8 @@ import {
 } from "../test/mocks.helpers";
 import { openMemory } from "./gate";
 
+const ITEM_REF = /\b(i\d+)\b/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -64,7 +66,7 @@ const cite = (prompt: string, text: string) =>
 	prompt
 		.split("\n")
 		.find((l) => l.includes(text))
-		?.match(/\b(i\d+)\b/)?.[1] ?? "i999";
+		?.match(ITEM_REF)?.[1] ?? "i999";
 
 let user: SeededUser;
 

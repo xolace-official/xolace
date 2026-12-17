@@ -6,7 +6,10 @@
  */
 import { DEMO_OPENING } from "../../talkDemo/demo";
 
-export type DemoPrompt = { system: string; user: string };
+export interface DemoPrompt {
+	system: string;
+	user: string;
+}
 
 export function buildDemoPrompt(line: string): DemoPrompt {
 	const system = `You are Flux, the companion in Xolace, an app for putting feelings into words. This is a short demo of talking with you, before the person has Xolace+.

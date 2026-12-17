@@ -78,12 +78,12 @@ export function isDormant(
 	);
 }
 
-export type RouteInput = {
+export interface RouteInput {
 	emotionalProfileId: Id<"emotional_profiles">;
 	followUpId?: Id<"follow_up_cards">;
 	intent: OutreachIntent;
 	tier?: FollowUpTier;
-};
+}
 
 /** Gate 2: the account is deleted or being purged. */
 export async function accountDeleted(

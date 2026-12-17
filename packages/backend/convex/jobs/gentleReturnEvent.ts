@@ -59,7 +59,7 @@ const EVENT_KEY = "gentle_return:event:";
  * The passed event a gentle return asks about, as the writer gets it: never
  * the item's words, its name only when a push may say it.
  */
-export type GentleReturnEvent = {
+export interface GentleReturnEvent {
 	/** Days since its day, where they are: 1 to 3. */
 	daysAgo: number;
 	itemId: Id<"memory_items">;
@@ -69,7 +69,7 @@ export type GentleReturnEvent = {
 	name?: string;
 	/** When its asking is over: the end of the last day the event is kept. */
 	until: number;
-};
+}
 
 /** Statuses a follow-up still asks in: superseded ones stay answerable. */
 const OPEN_STATUSES = ["pending", "ready", "shown", "superseded"] as const;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { must } from "../../test/must.helpers";
 import {
 	type BindTrack,
 	type BindUnderstanding,
@@ -221,7 +222,7 @@ describe("bindTwig", () => {
 				})
 			).toEqual({ slug: "b" });
 			const tied = [entry("a", 0.61), entry("b", 0.64)];
-			const first = read(tied)!;
+			const first = must(read(tied), "a bound read");
 			const other = first.slug === "a" ? "b" : "a";
 			expect(
 				read(tied, { skippedSlugs: [slugKey("read", first.slug)] })

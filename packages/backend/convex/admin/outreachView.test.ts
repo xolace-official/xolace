@@ -27,6 +27,8 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 
+const FORBIDDEN = /forbidden|Admin role required/;
+
 vi.mock("../posthog", () => ({
 	posthog: { capture: async () => undefined },
 }));
@@ -82,12 +84,12 @@ describe("viewUserOutreach", () => {
 			asUser(2, user.root).mutation(api.admin.outreachView.viewUserOutreach, {
 				clerkUserId: clerkIdOf(1),
 			})
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 		await expect(
 			user.t.mutation(api.admin.outreachView.viewUserOutreach, {
 				clerkUserId: clerkIdOf(1),
 			})
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 
 		expect(await auditRows(user)).toEqual([]);
 	});

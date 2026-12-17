@@ -20,6 +20,9 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
+const SESSION_HEADER = /^Session (\d+)/m;
+const NOT_A_WHOLE_ANSWER = /not a whole answer/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -50,7 +53,7 @@ const model = vi.hoisted(() => ({
 
 /** The number of the session in an extraction prompt whose words hold `words`. */
 const sessionHolding = (prompt: string, words: string) => {
-	const parts = prompt.split(/^Session (\d+)/m);
+	const parts = prompt.split(SESSION_HEADER);
 	for (let i = 1; i < parts.length; i += 2) {
 		if (parts[i + 1]?.includes(words)) {
 			return Number(parts[i]);
@@ -334,7 +337,7 @@ describe("the memory eval's write", () => {
 					sessionIds,
 				})
 			)
-		).rejects.toThrow(/not a whole answer/);
+		).rejects.toThrow(NOT_A_WHOLE_ANSWER);
 		expect(model.calls.filter((c) => c === "extract")).toHaveLength(5);
 	});
 });

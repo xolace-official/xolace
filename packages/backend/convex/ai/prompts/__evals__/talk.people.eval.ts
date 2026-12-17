@@ -8,7 +8,11 @@ import type { PastMoment } from "../../../talk/memory";
 const DAY = 24 * 60 * 60 * 1000;
 
 type Moment = Omit<PastMoment, "createdAt"> & { daysAgo: number };
-export type Person = { name: string; profile: string; moments: Moment[] };
+export interface Person {
+	moments: Moment[];
+	name: string;
+	profile: string;
+}
 
 const m = (
 	daysAgo: number,

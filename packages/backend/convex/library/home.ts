@@ -7,7 +7,7 @@ import { recentUnderstandings } from "../understanding";
 import { cardItemValidator } from "./cards";
 import { entryIdsWithFacet, toListItem } from "./entries";
 import { hubValidator, toHub } from "./hubs";
-import { cardSignals, continueReading } from "./reads";
+import { activeEntry, cardSignals, continueReading } from "./reads";
 
 /**
  * The Library home (#409, CONTEXT.md "Library: where it lives"): one read for
@@ -32,7 +32,10 @@ const signalAxis = v.union(
 	v.literal("emotion"),
 	v.literal("lifeArea")
 );
-type Signal = { axis: Infer<typeof signalAxis>; slug: string };
+interface Signal {
+	axis: Infer<typeof signalAxis>;
+	slug: string;
+}
 type ActiveMap = Map<Id<"library_entries">, Doc<"library_entries">>;
 const facetCountValidator = v.array(
 	v.object({ count: v.number(), slug: v.string() })
@@ -131,7 +134,7 @@ async function forYou(
 	return await Promise.all(
 		[...picked].map(async ([id, reason]) => ({
 			entry: {
-				...(await toListItem(active.get(id)!)),
+				...(await toListItem(activeEntry(active, id))),
 				...(await cardSignals(ctx, profileId, id)),
 			},
 			reason,

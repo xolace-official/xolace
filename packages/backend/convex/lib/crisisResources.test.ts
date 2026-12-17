@@ -5,6 +5,8 @@ import {
 	type Resource,
 } from "./crisisResources";
 
+const HTTP_URL = /^https?:\/\//;
+
 const VALID_TYPES = new Set<Resource["type"]>([
 	"phone",
 	"url",
@@ -90,7 +92,7 @@ describe("resource shape validation", () => {
 
 	it("url resources have values that start with http:// or https://", () => {
 		for (const r of resources.filter((x) => x.type === "url")) {
-			expect(r.value).toMatch(/^https?:\/\//);
+			expect(r.value).toMatch(HTTP_URL);
 		}
 	});
 });

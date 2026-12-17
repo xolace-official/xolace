@@ -14,6 +14,8 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
+const NOT_AUTHENTICATED = /not_authenticated/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../ai/paths/audioTracks", () => ({
 	r2: { getUrl: async (key: string) => `https://r2.test/${key}` },
@@ -111,7 +113,7 @@ describe("browse.topics.getTopicHeader", () => {
 	it("requires a signed-in user, like the other browse reads", async () => {
 		await expect(
 			asUnauthed().query(api.browse.topics.getTopicHeader, { slug: "sleep" })
-		).rejects.toThrow(/not_authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED);
 	});
 });
 

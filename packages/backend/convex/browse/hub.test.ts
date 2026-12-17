@@ -16,6 +16,8 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
+const NOT_AUTHENTICATED = /Not authenticated/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../ai/paths/audioTracks", () => ({
 	r2: { getUrl: async (key: string) => `https://r2.test/${key}` },
@@ -176,7 +178,7 @@ describe("browse.hub access", () => {
 			)
 		).toEqual(["a"]);
 		await expect(root.query(api.browse.hub.getFeatured, {})).rejects.toThrow(
-			/Not authenticated/
+			NOT_AUTHENTICATED
 		);
 	});
 });

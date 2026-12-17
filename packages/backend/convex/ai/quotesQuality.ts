@@ -3,6 +3,8 @@
 
 // Regex: flag capitalized mid-sentence words that look like proper nouns
 const PROPER_NOUN_RE = /(?<!\. |\? |! |^)[A-Z][a-z]{2,}/g;
+const TERMINAL_PUNCTUATION = /[.!?]$/;
+const WHITESPACE_RUN = /\s+/;
 
 // Short medical/clinical term blocklist — keeps quotes shareable
 const MEDICAL_BLOCKLIST = [
@@ -93,7 +95,7 @@ export function validateTitle(
 		return { ok: false, reason: "too long" };
 	}
 
-	if (/[.!?]$/.test(trimmed)) {
+	if (TERMINAL_PUNCTUATION.test(trimmed)) {
 		return { ok: false, reason: "terminal punctuation" };
 	}
 
@@ -109,7 +111,7 @@ export function validateTitle(
 	}
 
 	// Prompt asks for a 2-3 word plate (quotesPrompt.ts) — enforce it.
-	const words = trimmed.split(/\s+/).length;
+	const words = trimmed.split(WHITESPACE_RUN).length;
 	if (words < 2 || words > 3) {
 		return { ok: false, reason: `expected 2-3 words, got ${words}` };
 	}

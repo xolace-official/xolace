@@ -17,6 +17,8 @@ import {
 	resolveSourceSlugs,
 } from "./sources";
 
+const WHITESPACE_RUN = /\s+/;
+
 /**
  * The one write path for library rows, shared by the curator ingest
  * (`library/ingest.ts`) and the admin (`admin/library.ts`, `admin/hubs.ts`),
@@ -49,7 +51,9 @@ const WORDS_PER_MIN = 200;
 export const readMinOf = (markdown: string) =>
 	Math.max(
 		1,
-		Math.ceil(markdown.split(/\s+/).filter(Boolean).length / WORDS_PER_MIN)
+		Math.ceil(
+			markdown.split(WHITESPACE_RUN).filter(Boolean).length / WORDS_PER_MIN
+		)
 	);
 
 /**
@@ -180,12 +184,13 @@ export async function writeEntry(
 		assertEntryLive(doc, markdown, resolved);
 	}
 
-	let entryId = existing?._id;
-	if (entryId) {
+	let entryId: Id<"library_entries">;
+	if (existing) {
+		entryId = existing._id;
 		await ctx.db.replace("library_entries", entryId, doc);
 		const old = await ctx.db
 			.query("library_entry_facets")
-			.withIndex("by_entryId", (q) => q.eq("entryId", entryId!))
+			.withIndex("by_entryId", (q) => q.eq("entryId", existing._id))
 			.take(500);
 		await Promise.all(
 			old.map((f) => ctx.db.delete("library_entry_facets", f._id))

@@ -24,9 +24,9 @@ export const LETTER_CHECK_MODEL = "claude-haiku-5-5";
 export const CRISIS_MENTIONS = ["none", "past_or_others", "current"] as const;
 export type CrisisMention = (typeof CRISIS_MENTIONS)[number];
 
-export type LetterVerdict = {
-	/** Harassment, hate, sexual content or threats: held for review. */
-	hostile: boolean;
+export interface LetterVerdict {
+	/** See {@link CRISIS_MENTIONS}. */
+	crisisMention: CrisisMention;
 	/**
 	 * The first fixable category flagged, in `FIXABLE_CATEGORIES` order. The
 	 * prompt's JSON keys are the category names.
@@ -39,11 +39,11 @@ export type LetterVerdict = {
 	 * `fixable` then.
 	 */
 	flagged?: readonly FixableCategory[];
+	/** Harassment, hate, sexual content or threats: held for review. */
+	hostile: boolean;
 	/** ISO 639-1, lowercase; `"und"` when the model couldn't say. */
 	language: string;
-	/** See {@link CRISIS_MENTIONS}. */
-	crisisMention: CrisisMention;
-};
+}
 
 export function buildLetterCheckPrompt(text: string): {
 	system: string;

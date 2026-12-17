@@ -13,6 +13,8 @@ import { describe, expect, it } from "vitest";
 import { PIECE_DESCRIPTION_MAX_CHARS } from "../lib/shared";
 import { composeBody, planBody, suggestedDescription } from "./prompt";
 
+const INSTRUMENTAL = /instrumental/i;
+
 const DESCRIPTION = "A slow cello under city rain, with space to breathe";
 const LYRICS =
 	"Streetlights hum a quiet tune\nI walk home slow beneath the moon";
@@ -39,7 +41,7 @@ describe("planBody: what ElevenLabs plans from", () => {
 		expect(body.prompt.indexOf(DESCRIPTION)).toBeLessThan(
 			body.prompt.indexOf(LYRICS)
 		);
-		expect(body.prompt).not.toMatch(/instrumental/i);
+		expect(body.prompt).not.toMatch(INSTRUMENTAL);
 	});
 });
 
@@ -190,12 +192,12 @@ describe("suggestedDescription: a rewritten prompt, as a description (#999)", ()
 	const wordless = { description: DESCRIPTION, lengthS: 60 };
 
 	it("takes Xolace's instrumental layer back out", () => {
-		const prompt = planBody({ ...wordless, description: REWRITE }).prompt;
+		const { prompt } = planBody({ ...wordless, description: REWRITE });
 		expect(suggestedDescription(prompt, wordless)).toBe(REWRITE);
 	});
 
 	it("takes the lyrics layer and the lyrics back out of a song's rewrite", () => {
-		const prompt = planBody({ ...sung, description: REWRITE }).prompt;
+		const { prompt } = planBody({ ...sung, description: REWRITE });
 		expect(suggestedDescription(prompt, sung)).toBe(REWRITE);
 	});
 

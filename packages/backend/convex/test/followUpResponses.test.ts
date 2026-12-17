@@ -15,6 +15,7 @@ import { purgeSessions } from "../lib/sessionCascade";
 import { seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 // purgeSessions clears RAG embeddings first; the rag component isn't
@@ -147,7 +148,10 @@ describe("followUpResponses.record", () => {
 		});
 
 		await user.root.run(async (ctx) => {
-			const session = (await ctx.db.get("sessions", sessionId))!;
+			const session = must(
+				await ctx.db.get("sessions", sessionId),
+				"the session"
+			);
 			await purgeSessions(ctx, user.profileId, [session]);
 		});
 

@@ -15,14 +15,12 @@
  * every other piece of notification logic in this repo is tested.
  */
 
-export type PushDeviceRow<TId extends string> = {
+export interface PushDeviceRow<TId extends string> {
 	_id: TId;
 	emotionalProfileId: string;
-};
+}
 
-export type PushDeviceReconciliation<TId extends string> = {
-	/** Row to reuse for this registration, or null when one must be inserted. */
-	keepId: TId | null;
+export interface PushDeviceReconciliation<TId extends string> {
 	/**
 	 * Rows to delete along with their component recipients: any row holding this
 	 * token under a different profile (ownership transfer — a reinstalled or
@@ -30,7 +28,9 @@ export type PushDeviceReconciliation<TId extends string> = {
 	 * notifications), plus any duplicate row under this profile.
 	 */
 	deleteIds: TId[];
-};
+	/** Row to reuse for this registration, or null when one must be inserted. */
+	keepId: TId | null;
+}
 
 /**
  * Decide what to do with every registry row currently holding an incoming
@@ -129,10 +129,10 @@ export const PUSH_HISTORY_PRUNE_GRACE_MS = 15 * 60 * 1000;
  */
 export const PUSH_SEND_SETTLE_MS = 60 * 1000;
 
-export type PushHistoryRow = {
-	state: PushNotificationState;
+export interface PushHistoryRow {
 	_creationTime: number;
-};
+	state: PushNotificationState;
+}
 
 /**
  * How long a history in a given state has to sit *unchanged* before it is safe
@@ -163,16 +163,16 @@ const PUSH_STATE_QUIET_MS: Partial<Record<PushNotificationState, number>> = {
  * What we remember about a device's history between registrations: when we last
  * saw it in a shape that could be pruned, and what that shape was.
  */
-export type PushHistoryWatch = {
-	since: number;
+export interface PushHistoryWatch {
 	fingerprint: string;
-};
+	since: number;
+}
 
-export type PushHistoryPruneDecision = {
+export interface PushHistoryPruneDecision {
 	prune: boolean;
 	/** Watch to store back on the device row; `undefined` clears it. */
 	watch: PushHistoryWatch | undefined;
-};
+}
 
 /** Identity of a history read: any write by anyone changes this. */
 function fingerprintPushHistory(rows: PushHistoryRow[]): string {

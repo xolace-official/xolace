@@ -41,7 +41,7 @@ export type BlockedReason =
 /** A refusal PostHog may see: every kind but a crisis. */
 type RefusedKind = Exclude<PieceRefusalKind, "crisis">;
 
-type PieceEvents = {
+interface PieceEvents {
 	piece_blocked: { length_s: number; plan: Plan; reason: BlockedReason };
 	piece_deleted: {
 		age_bucket: AgeBucket;
@@ -86,7 +86,7 @@ type PieceEvents = {
 		sections_edited: boolean;
 		words_reused: boolean;
 	};
-};
+}
 export type PieceEvent = keyof PieceEvents;
 
 /**

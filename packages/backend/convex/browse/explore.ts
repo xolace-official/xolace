@@ -129,13 +129,13 @@ export const getContinue = query({
 					: []
 			),
 			...reads.flatMap((r) =>
-				(r.position ?? 0) > 0 && r.lastReadAt !== undefined
+				r.position !== undefined && r.position > 0 && r.lastReadAt !== undefined
 					? [
 							{
 								at: r.lastReadAt,
 								id: r.entryId,
 								kind: "entry" as const,
-								position: r.position!,
+								position: r.position,
 							},
 						]
 					: []
@@ -214,7 +214,11 @@ const WORD_LABELS: Record<string, string> = {
 const isThematicTag = (tag: string): tag is ThematicTag =>
 	Object.hasOwn(LIFE_AREA_HOME, tag);
 
-type Word = { axis: "emotion" | "lifeArea"; matches: string[]; slug: string };
+interface Word {
+	axis: "emotion" | "lifeArea";
+	matches: string[];
+	slug: string;
+}
 
 /**
  * The words a person's recent sessions named, in the order For You tries

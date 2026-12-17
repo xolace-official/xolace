@@ -11,13 +11,16 @@
 import type { MemoryItemType } from "../../memory/itemValidators";
 
 /** A kept item the user's words may correct, by its ref in the prompt. */
-export type CorrectableItem = {
+export interface CorrectableItem {
 	ref: string;
-	type: MemoryItemType;
 	text: string;
-};
+	type: MemoryItemType;
+}
 
-export type CorrectionPrompt = { system: string; user: string };
+export interface CorrectionPrompt {
+	system: string;
+	user: string;
+}
 
 const SYSTEM = `Xolace keeps a short list of memory items about one person: plain sentences about their life, in the third person. Below are those items and what the person just said. Find each item their words correct: they say plainly that what Xolace keeps is wrong, or no longer true, and say what is true instead.
 
@@ -49,7 +52,11 @@ export function buildCorrectionPrompt(input: {
 }
 
 /** One correction as the model proposed it. */
-export type ProposedCorrection = { ref: string; text: string; quote: string };
+export interface ProposedCorrection {
+	quote: string;
+	ref: string;
+	text: string;
+}
 
 /**
  * The corrections a reply names, each checked against the shape: an item it
@@ -87,7 +94,7 @@ function jsonCorrections(raw: string): unknown[] {
 	}
 	try {
 		const parsed: unknown = JSON.parse(raw.slice(start, end + 1));
-		const corrections = (parsed as { corrections?: unknown }).corrections;
+		const { corrections } = parsed as { corrections?: unknown };
 		return Array.isArray(corrections) ? corrections : [];
 	} catch {
 		return [];
@@ -95,7 +102,10 @@ function jsonCorrections(raw: string): unknown[] {
 }
 
 /** A kept correction, as a reply is told about it: what it was, what it is now. */
-export type CorrectionHeard = { was: string; now: string };
+export interface CorrectionHeard {
+	now: string;
+	was: string;
+}
 
 /** How the mirror takes a correction in. */
 const HOW_TO_TAKE_IT_IN =

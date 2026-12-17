@@ -13,6 +13,8 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
+const NOT_AUTHENTICATED = /Not authenticated/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 function addEvent(user: SeededUser, endDate: string, slug = endDate) {
@@ -98,6 +100,6 @@ describe("monthlyEvents/events.getActive", () => {
 	it("needs a signed-in user", async () => {
 		await expect(
 			asUnauthed().query(api.monthlyEvents.events.getActive, {})
-		).rejects.toThrow(/Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED);
 	});
 });

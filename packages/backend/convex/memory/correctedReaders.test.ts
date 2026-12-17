@@ -18,6 +18,8 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import { openMemory, recall } from "./gate";
 
+const CORRECTED = /corrected/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", async () =>
 	(await import("../test/mocks.helpers")).ragFake(store)
@@ -250,6 +252,6 @@ describe("the memory profile writer", () => {
 		const tool = REFLECTION_TOOLS.find(
 			(t) => t.name === "read_semantic_profile"
 		);
-		expect(tool?.description).toMatch(/corrected/);
+		expect(tool?.description).toMatch(CORRECTED);
 	});
 });

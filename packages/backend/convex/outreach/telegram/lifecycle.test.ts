@@ -14,6 +14,7 @@ import { api, internal } from "../../_generated/api";
 import { expectCode } from "../../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../../test/mocks.helpers";
+import { must } from "../../test/must.helpers";
 import {
 	GOODBYE_APP,
 	LINKED_COMMANDS,
@@ -479,11 +480,15 @@ describe("relinks", () => {
 		// millisecond must still get a new one, or a reply in flight would pass.
 		const oldGeneration = Date.now() + 60_000;
 		await first.root.run((ctx) =>
-			ctx.db.patch("channel_identities", row!._id, {
-				lastCrisisAt: Date.now(),
-				lastInboundAt: Date.now(),
-				linkedAt: oldGeneration,
-			})
+			ctx.db.patch(
+				"channel_identities",
+				must(row, "the channel identity")._id,
+				{
+					lastCrisisAt: Date.now(),
+					lastInboundAt: Date.now(),
+					linkedAt: oldGeneration,
+				}
+			)
 		);
 		const second = await asNewUser(2, first.root);
 		await linkChat(second, secret);

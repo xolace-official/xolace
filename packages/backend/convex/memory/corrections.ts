@@ -58,11 +58,7 @@ import type { MemoryItemType } from "./itemValidators";
 // =============================================================
 
 /** What a user's words were read to correct, before the policy. */
-export type CorrectionProposal = {
-	generation: number;
-	/** When the items were read: a wipe after it leaves nothing to keep. */
-	readAt: number;
-	doNotRecord: string[];
+export interface CorrectionProposal {
 	corrections: {
 		item: {
 			id: Id<"memory_items">;
@@ -73,7 +69,11 @@ export type CorrectionProposal = {
 		text: string;
 		quote: string;
 	}[];
-};
+	doNotRecord: string[];
+	generation: number;
+	/** When the items were read: a wipe after it leaves nothing to keep. */
+	readAt: number;
+}
 
 /** One kept correction: what Xolace had, and what it keeps now. */
 export type Correction = CorrectionHeard;

@@ -141,7 +141,10 @@ function personSection(
 export const nameQuestion = (name: string) =>
 	`Should I call you ${name}, or something else?`;
 
-export type TalkStyle = { directness?: TalkDirectness; slowed: boolean };
+export interface TalkStyle {
+	directness?: TalkDirectness;
+	slowed: boolean;
+}
 
 const DIRECTNESS: Record<TalkDirectness, string> = {
 	gentle:

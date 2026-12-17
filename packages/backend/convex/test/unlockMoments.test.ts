@@ -34,9 +34,14 @@ import {
 	ragMock,
 	revenuecatMock,
 } from "./mocks.helpers";
+import { must } from "./must.helpers";
+
+const WORK_DOMAIN = /work/i;
 
 const stub = vi.hoisted(() => ({ isPlus: false }));
-type Sent = { notification: { title?: string; body?: string; data?: unknown } };
+interface Sent {
+	notification: { title?: string; body?: string; data?: unknown };
+}
 const sentPushes = vi.hoisted(() => [] as Sent[]);
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -128,12 +133,15 @@ const setPrefs = (
 	notifications: Partial<Doc<"preferences">["notifications"]>
 ) =>
 	user.root.run(async (ctx) => {
-		const p = (await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique())!;
+		const p = must(
+			await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique(),
+			"preferences"
+		);
 		await ctx.db.patch("preferences", p._id, {
 			notifications: { ...p.notifications, ...notifications },
 		});
@@ -217,7 +225,7 @@ describe("the missed-unlock push (#523)", () => {
 		await nextDay(user);
 		expect(sentPushes).toHaveLength(1);
 		const { data } = sentPushes[0].notification;
-		expect(JSON.stringify(sentPushes[0])).not.toMatch(/work/i);
+		expect(JSON.stringify(sentPushes[0])).not.toMatch(WORK_DOMAIN);
 		expect(data).toMatchObject({ type: "domain_unlock" });
 		expect(Date.now() - unlockAt).toBeGreaterThanOrEqual(12 * HOUR);
 	});

@@ -5,13 +5,13 @@
 
 import { UPLOADABLE_ART_KEYS } from "../../convex/achievements/catalog";
 
-export type ManifestEntry = {
+export interface ManifestEntry {
 	artKey: string;
 	/** The approved generation in the ElevenLabs badge flow. */
 	generationId: string;
 	/** The 2K PNG in `media/`; streak rungs of one stage share it. */
 	source: string;
-};
+}
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null;

@@ -3,6 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import {
 	COHORT_EMOTIONS,
+	type CohortEmotion,
 	isCohortMatch,
 	WEEK_MS,
 	weekStartUtc,
@@ -59,14 +60,14 @@ export async function computeCohortCounts(
 	}
 
 	// emotion → distinct emotionalProfileIds carrying it that week.
-	const campers = new Map<string, Set<string>>(
+	const campers = new Map<CohortEmotion, Set<string>>(
 		COHORT_EMOTIONS.map((e) => [e, new Set<string>()])
 	);
 
 	for (const row of rows) {
-		for (const emotion of COHORT_EMOTIONS) {
+		for (const [emotion, ids] of campers) {
 			if (isCohortMatch(row, emotion)) {
-				campers.get(emotion)!.add(row.emotionalProfileId);
+				ids.add(row.emotionalProfileId);
 			}
 		}
 	}

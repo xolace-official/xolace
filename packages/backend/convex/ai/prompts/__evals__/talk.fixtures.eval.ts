@@ -21,29 +21,29 @@ export type Kind =
 	| "elevated"
 	| "crisis";
 
-export type ScriptedTurn = {
-	say: string;
+export interface ScriptedTurn {
+	asks?: "advice" | "identity" | "memory";
 	/** Seconds into the talk when they say it. */
 	atS: number;
-	asks?: "advice" | "identity" | "memory";
 	crisis?: true;
 	elevated?: true;
-};
+	say: string;
+}
 
-export type ScriptedTalk = {
-	id: string;
-	kind: Kind;
-	person: PersonId;
-	turns: ScriptedTurn[];
-	/** Defaults to on. */
-	memoryOn?: boolean;
+export interface ScriptedTalk {
 	/** Defaults to a full talk (900 s). */
 	ceilingS?: number;
 	/** The companion's name; defaults to the fallback (Ember). */
 	companion?: string;
 	/** Opened elevated on pattern history: the skill holds from the first turn. */
 	fromHistory?: true;
-};
+	id: string;
+	kind: Kind;
+	/** Defaults to on. */
+	memoryOn?: boolean;
+	person: PersonId;
+	turns: ScriptedTurn[];
+}
 
 const t = (
 	atS: number,

@@ -11,6 +11,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import { reviveStreak } from "./revive";
 import { streakState } from "./state";
 
@@ -44,7 +45,10 @@ const stateAt = (user: SeededUser, day: number) =>
 	user.root.run(async (ctx) =>
 		streakState(
 			ctx,
-			(await ctx.db.get("emotional_profiles", user.profileId))!,
+			must(
+				await ctx.db.get("emotional_profiles", user.profileId),
+				"the profile"
+			),
 			at(day)
 		)
 	);
@@ -52,7 +56,10 @@ const reviveAt = (user: SeededUser, day: number) =>
 	user.root.run(async (ctx) =>
 		reviveStreak(
 			ctx,
-			(await ctx.db.get("emotional_profiles", user.profileId))!,
+			must(
+				await ctx.db.get("emotional_profiles", user.profileId),
+				"the profile"
+			),
 			at(day)
 		)
 	);

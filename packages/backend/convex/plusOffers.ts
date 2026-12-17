@@ -58,7 +58,7 @@ export const offerContext = query({
 			.order("desc")
 			.take(RECENT_SESSIONS);
 
-		const latest = recent[0];
+		const [latest] = recent;
 		const safeguardActive = safeguardActiveOn(latest);
 
 		// The gap belongs to the session that just closed, so it is measured

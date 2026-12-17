@@ -54,6 +54,17 @@ export interface StreamEvent {
 	type: string;
 }
 
+/** Anthropic's stop reason as OpenAI's finish reason. */
+function finishReasonOf(reason: string | null | undefined): FinishReason {
+	if (reason === "tool_use") {
+		return "tool_calls";
+	}
+	if (reason === "max_tokens") {
+		return "length";
+	}
+	return "stop";
+}
+
 /**
  * Per-request: Anthropic numbers every content block, OpenAI numbers only
  * tool calls, so block indexes are remapped as tool calls appear.
@@ -82,32 +93,25 @@ export function createEventTranslator() {
 		) {
 			return { delta: { content: delta.text } };
 		}
+		const toolCallIndex = toolIndex.get(index);
 		if (
 			event.type === "content_block_delta" &&
 			delta?.type === "input_json_delta" &&
-			toolIndex.has(index)
+			toolCallIndex !== undefined
 		) {
 			return {
 				delta: {
 					tool_calls: [
 						{
 							function: { arguments: delta.partial_json ?? "" },
-							index: toolIndex.get(index)!,
+							index: toolCallIndex,
 						},
 					],
 				},
 			};
 		}
 		if (event.type === "message_delta") {
-			const reason = delta?.stop_reason;
-			return {
-				finish:
-					reason === "tool_use"
-						? "tool_calls"
-						: reason === "max_tokens"
-							? "length"
-							: "stop",
-			};
+			return { finish: finishReasonOf(delta?.stop_reason) };
 		}
 		return null;
 	};

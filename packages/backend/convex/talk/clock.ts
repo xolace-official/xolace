@@ -7,6 +7,8 @@
 import type { AnthropicTurn } from "../ai/talk/openaiCompat";
 import type { TalkLine } from "./transcript";
 
+const TALK_KEY_PARTS = /^(\d+)\.(?:(\d+)\.)?/;
+
 /** One talk's ceiling at most. The agent's 1,560 s `max_duration_seconds` is only a backstop. */
 export const TALK_CEILING_MS = 15 * 60 * 1000;
 /** A "Say more" reopening's own ceiling (#604), before the credits left limit it. */
@@ -58,11 +60,11 @@ const endingSoonMs = (ceilingMs: number) =>
  * first re-engage is the check-in (~20 s), the next the goodbye (~45 s,
  * spoken out near the 60 s mark).
  */
-export type TalkClock = {
-	elapsedMs: number;
+export interface TalkClock {
 	ceilingMs: number;
+	elapsedMs: number;
 	silentTurns: number | null;
-};
+}
 
 /**
  * The talk key carries its start time and ceiling
@@ -86,7 +88,7 @@ export function talkClockOf(
 	now: number
 ): TalkClock | null {
 	// A key minted before #596 has no ceiling: a full 15-min talk.
-	const [, start, ceiling] = /^(\d+)\.(?:(\d+)\.)?/.exec(talkKey) ?? [];
+	const [, start, ceiling] = TALK_KEY_PARTS.exec(talkKey) ?? [];
 	const startedAt = Number(start);
 	if (!Number.isSafeInteger(startedAt)) {
 		return null;
@@ -98,14 +100,14 @@ export function talkClockOf(
 	return { ceilingMs, elapsedMs: now - startedAt, silentTurns };
 }
 
-export type TalkCue = {
+export interface TalkCue {
+	/** This reply is the last: the endpoint emits `end_call` after it. */
+	closing: boolean;
 	/** Joins the agent's system prompt. */
 	note: string;
 	/** Ends the turns on the person's side on a silence turn (Anthropic needs the last turn to be theirs). */
 	stageDirection: string | null;
-	/** This reply is the last: the endpoint emits `end_call` after it. */
-	closing: boolean;
-};
+}
 
 const NEVER_SAY_TIME =
 	"Never say the time, minutes, seconds or any clock number aloud, and never mention this note.";

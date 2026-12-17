@@ -1,5 +1,8 @@
 import { mentionsAll, tokensOf, wordsOf } from "./itemPolicy";
 
+const NEWLINE_RUN = /(\n+)/;
+const SENTENCE_BREAK = /(?<=[.!?])\s+/;
+
 // =============================================================
 // WHAT A FORGET TAKES OUT OF AN EPISODE (#1080, ADR 0012). Pure.
 //
@@ -11,14 +14,14 @@ import { mentionsAll, tokensOf, wordsOf } from "./itemPolicy";
 // =============================================================
 
 /** One do-not-record entry: their words, and the item's sentence if it had one. */
-export type ForgottenEntry = {
-	text: string;
+export interface ForgottenEntry {
 	itemText?: string;
 	/** Their quote of the item, when too short to be `text` (`shortQuote`). */
 	quote?: string;
 	/** The session a short quote was said in: where its sentence is. */
 	sessionId?: string;
-};
+	text: string;
+}
 
 /**
  * The fewest distinct words (`wordsOf`) a quote needs to stand as a
@@ -76,13 +79,13 @@ export function withoutForgotten(
 		return text;
 	}
 	// Paragraphs, with the breaks between them, each split into sentences.
-	const pieces = text.split(/(\n+)/);
+	const pieces = text.split(NEWLINE_RUN);
 	const paragraphs = pieces
 		.map((piece, i) => ({ breakBefore: pieces[i - 1] ?? "", piece }))
 		.filter((_, i) => i % 2 === 0)
 		.map(({ breakBefore, piece }) => ({
 			breakBefore,
-			sentences: piece.split(/(?<=[.!?])\s+/).filter((s) => s.trim()),
+			sentences: piece.split(SENTENCE_BREAK).filter((s) => s.trim()),
 		}));
 	const sentences = paragraphs.flatMap((p) => p.sentences);
 	const dropped = new Set<number>();

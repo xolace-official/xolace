@@ -50,21 +50,20 @@ const at = (daysAgo: number, hour: number) => {
 	return d.setUTCHours(hour, 0, 0, 0);
 };
 
-type FixtureSession = {
-	id: string;
+interface FixtureSession {
+	alsoAbout?: string[];
 	at: number;
+	checkIn?: { answer: string; whatHelped: string | null };
+	chose?: string;
 	domains: Domain[];
 	emotion: string;
-	intensity: number;
-	theirWords: string[];
 	good?: boolean;
-	alsoAbout?: string[];
-	chose?: string;
+	id: string;
+	intensity: number;
 	moodAfter?: "lighter" | "same" | "heavier";
-	checkIn?: { answer: string; whatHelped: string | null };
-};
-type Fixture = {
-	sessions: FixtureSession[];
+	theirWords: string[];
+}
+interface Fixture {
 	domains: Record<
 		string,
 		{
@@ -74,7 +73,8 @@ type Fixture = {
 			compounding?: object;
 		}
 	>;
-};
+	sessions: FixtureSession[];
+}
 
 const SOLO = "stayed with it a while (Sit with this)";
 const EXIT = "just needed to say it, and left";
@@ -421,10 +421,10 @@ const view = (f: Fixture) => {
 	);
 };
 
-type Outcome = {
-	saved: InsightDraft[];
+interface Outcome {
 	rejected: { draft: InsightDraft; reason: string }[];
-};
+	saved: InsightDraft[];
+}
 
 async function runPass(f: Fixture): Promise<Outcome> {
 	const evidence = {
@@ -452,7 +452,7 @@ async function runPass(f: Fixture): Promise<Outcome> {
 	};
 	const out: Outcome = { rejected: [], saved: [] };
 	const steadiness = JSON.stringify(await view(f));
-	const tool = (name: string, input: Record<string, unknown>): string => {
+	const tool = (name: string, input: unknown): string => {
 		switch (name) {
 			case "read_semantic_profile":
 				return JSON.stringify({ rendered: null, version: null });
@@ -505,7 +505,7 @@ async function runPass(f: Fixture): Promise<Outcome> {
 		);
 		messages.push({
 			content: calls.map((b) => ({
-				content: tool(b.name, b.input as Record<string, unknown>),
+				content: tool(b.name, b.input),
 				tool_use_id: b.id,
 				type: "tool_result" as const,
 			})),

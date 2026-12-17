@@ -10,12 +10,12 @@ import type { SafetyVerdict } from "../intake/reading";
 import { stripAudioTags } from "../talk/audioTags";
 import { buildDemoPrompt, type DemoPrompt } from "./prompt";
 
-export type DemoDeps = {
+export interface DemoDeps {
 	/** The safeguard over the person's line. Never rejects. */
 	checkSafety: (text: string) => Promise<SafetyVerdict>;
 	/** The writer model's raw text for this prompt. May reject. */
 	writeQuestion: (prompt: DemoPrompt) => Promise<string>;
-};
+}
 
 /** The action's return: crisis support, or Flux's question (and its audio, when it was made). */
 export const demoReplyValidator = v.union(

@@ -499,7 +499,7 @@ export const getReplyForEpisodic = internalQuery({
 		if (!quote) {
 			return null;
 		}
-		const emotionalProfileId = quote.emotionalProfileId;
+		const { emotionalProfileId } = quote;
 
 		// A reply edited down to nothing purges.
 		const reply = quote.reply?.trim();

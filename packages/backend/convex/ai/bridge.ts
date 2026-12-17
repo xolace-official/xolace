@@ -48,14 +48,14 @@ const INTIMATE_RELATIONSHIPS = new Set([
 	"best friend",
 ]);
 
-type BridgeContext = {
+interface BridgeContext {
+	intensity: number | null;
 	mirrorText: string | null;
 	rawInput: string | null;
-	intensity: number | null;
 	specificity: number | null;
-	userLanguageTags: string[];
 	turnInputs: string[];
-};
+	userLanguageTags: string[];
+}
 
 export const gatherBridgeContext = internalQuery({
 	args: { sessionId: v.id("sessions") },

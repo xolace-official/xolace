@@ -52,12 +52,12 @@ const BLOCK_FRAMES = 32;
 const PAGE_BLOCKS = 65_536;
 
 /** One chunk of decoded audio: a Float32Array per channel, `samplesDecoded` long. */
-export type DecodedChunk = {
+export interface DecodedChunk {
 	channelData: readonly Float32Array[];
 	/** Frames per second, once the decoder knows it. */
 	sampleRate?: number;
 	samplesDecoded: number;
-};
+}
 
 /**
  * Streams decoded audio into 60 peaks without keeping the samples: one energy

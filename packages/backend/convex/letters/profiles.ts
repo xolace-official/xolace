@@ -8,6 +8,9 @@ import { localDayKey } from "../streaks/activityLog";
 import { profileTimezone } from "../streaks/state";
 import { WAITING_MAX } from "./rules";
 
+const LOCALE_SEPARATOR = /[-_]/;
+const LANGUAGE_CODE = /^[a-z]{2,3}$/;
+
 export function letterProfileOf(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -46,8 +49,8 @@ export async function ensureLetterProfile(
 export function languageOfLocale(
 	locale: string | undefined
 ): string | undefined {
-	const code = locale?.trim().toLowerCase().split(/[-_]/)[0];
-	return code && /^[a-z]{2,3}$/.test(code) ? code : undefined;
+	const code = locale?.trim().toLowerCase().split(LOCALE_SEPARATOR)[0];
+	return code && LANGUAGE_CODE.test(code) ? code : undefined;
 }
 
 /** The day `now` falls on in the sender's own calendar, as streaks count it. */

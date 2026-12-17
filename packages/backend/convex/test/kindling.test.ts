@@ -27,6 +27,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 type ManifestTrack = Omit<
 	Doc<"audio_tracks">,
@@ -169,7 +170,9 @@ vi.mock("../followUps", async (orig) => ({
 	purgeForProfile: noopJob(),
 	startFollowUpWorkflow: noopJob(),
 }));
-type Sent = { notification: { title?: string; body?: string; data?: unknown } };
+interface Sent {
+	notification: { title?: string; body?: string; data?: unknown };
+}
 const sentPushes = vi.hoisted(() => [] as Sent[]);
 vi.mock("../lib/pushNotifications", () => ({
 	sendPushToProfile: (_ctx: unknown, args: Sent) => {
@@ -214,14 +217,17 @@ async function seedQualifying(
 /** Flip the notifications master switch, as token registration does. */
 async function setNotifications(user: SeededUser, enabled: boolean) {
 	await user.root.run(async (ctx) => {
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		await ctx.db.patch("preferences", prefs!._id, {
-			notifications: { ...prefs!.notifications, enabled },
+		const prefs = must(
+			await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique(),
+			"preferences"
+		);
+		await ctx.db.patch("preferences", prefs._id, {
+			notifications: { ...prefs.notifications, enabled },
 		});
 	});
 }
@@ -375,8 +381,11 @@ describe("ai/paths/generate.run", () => {
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		await generate(user, flagged);
 		expect(String(stub.requests[1].messages[0].content)).not.toContain("try_");
-		const path = (await readPaths(user)).find((p) => p.sessionId === flagged);
-		const types = (await readSteps(user, path!._id)).map((s) => s.actionType);
+		const path = must(
+			(await readPaths(user)).find((p) => p.sessionId === flagged),
+			"the flagged session's path"
+		);
+		const types = (await readSteps(user, path._id)).map((s) => s.actionType);
 		expect(types.sort()).toEqual(["breathing", "bridge", "xolacer"]);
 	});
 
@@ -713,7 +722,7 @@ describe("the active-kindling screen API (#333)", () => {
 			withRead: true,
 			withTry: true,
 		});
-		const tryThis = active!.twigs[0];
+		const [tryThis] = must(active, "the active path").twigs;
 		expect(tryThis).toMatchObject({
 			detail: "Go for a 15–20 minute brisk walk today.",
 			kind: "try",
@@ -727,7 +736,9 @@ describe("the active-kindling screen API (#333)", () => {
 
 		await generate(user, await seedQualifying(user));
 		const next = await user.t.query(api.paths.getActive, { withTry: true });
-		await user.t.mutation(api.paths.skipStep, { stepId: next!.twigs[0]._id }); // "Not for me"
+		await user.t.mutation(api.paths.skipStep, {
+			stepId: must(next, "the next path").twigs[0]._id,
+		}); // "Not for me"
 		expect(
 			(await user.t.query(api.paths.getActive, { withTry: true }))?.twigs[0]
 		).toMatchObject({
@@ -883,7 +894,7 @@ describe("paths.getBoundAudioTrack (#334)", () => {
 		stub.isPlus = false;
 		await expect(
 			user.t.query(api.paths.getBoundAudioTrack, { slug: "voice" })
-		).rejects.toThrow(/Xolace\+/);
+		).rejects.toThrow("Xolace+");
 	});
 });
 
@@ -952,7 +963,9 @@ describe("compounding context for Kindling (#521)", () => {
 		if (stub.requests.length === before) {
 			return null;
 		}
-		return String(stub.requests.at(-1)!.messages[0].content);
+		return String(
+			must(stub.requests.at(-1), "a model request").messages[0].content
+		);
 	}
 
 	it.each([
@@ -1020,7 +1033,9 @@ describe("past outcomes shape the pick (#565)", () => {
 		const { posthog } = await import("../posthog");
 		const capture = vi.spyOn(posthog, "capture");
 		await generate(user, sessionId);
-		const prompt = String(stub.requests.at(-1)!.messages[0].content);
+		const prompt = String(
+			must(stub.requests.at(-1), "a model request").messages[0].content
+		);
 		const event = capture.mock.calls
 			.map(([, e]) => e)
 			.find((e) => e.event === "path_generated");
@@ -1035,13 +1050,16 @@ describe("past outcomes shape the pick (#565)", () => {
 
 	async function matchedOld(user: SeededUser, personalMemoryEnabled: boolean) {
 		await user.root.run(async (ctx) => {
-			const prefs = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			await ctx.db.patch("preferences", prefs!._id, { personalMemoryEnabled });
+			const prefs = must(
+				await ctx.db
+					.query("preferences")
+					.withIndex("by_profile", (q) =>
+						q.eq("emotionalProfileId", user.profileId)
+					)
+					.unique(),
+				"preferences"
+			);
+			await ctx.db.patch("preferences", prefs._id, { personalMemoryEnabled });
 		});
 		const matched = await pastKindling(user, 60, [["bridge", "done"]]);
 		for (let i = 0; i < 10; i++) {
@@ -1074,12 +1092,18 @@ describe("past outcomes shape the pick (#565)", () => {
 		) => {
 			stub.reply = JSON.stringify(twigs);
 			await generate(user, sessionId);
-			const active = (await readPaths(user)).find(
-				(p) => p.status === "active" && p.sessionId === sessionId
-			)!;
-			const step = (await readSteps(user, active._id)).find(
-				(t) => t.actionType === actionType
-			)!;
+			const active = must(
+				(await readPaths(user)).find(
+					(p) => p.status === "active" && p.sessionId === sessionId
+				),
+				"the active path"
+			);
+			const step = must(
+				(await readSteps(user, active._id)).find(
+					(t) => t.actionType === actionType
+				),
+				`a ${actionType} step`
+			);
 			return (step.params as { slug: string }).slug;
 		};
 
@@ -1112,9 +1136,10 @@ describe("past outcomes shape the pick (#565)", () => {
 			async function coldTrack() {
 				const user = await listener();
 				const seeded = await boundTrack(user, await tonight(user));
-				const other = manifest.find(
-					(t) => t.topic === TOPIC && t.slug !== seeded
-				)!.slug;
+				const other = must(
+					manifest.find((t) => t.topic === TOPIC && t.slug !== seeded),
+					"the topic's other track"
+				).slug;
 				return { other, seeded };
 			}
 
@@ -1133,12 +1158,12 @@ describe("past outcomes shape the pick (#565)", () => {
 });
 
 describe("the read twig binds on meaning (#568)", () => {
-	type Spec = {
-		slug: string;
-		facet?: boolean;
+	interface Spec {
 		active?: boolean;
+		facet?: boolean;
 		finished?: boolean;
-	};
+		slug: string;
+	}
 	/** Library entries by slug; `facet` shelves one under tonight's "anxiety". */
 	const seedEntries = (user: SeededUser, specs: Spec[]) =>
 		user.root.run(async (ctx) => {
@@ -1202,13 +1227,17 @@ describe("the read twig binds on meaning (#568)", () => {
 			twig("bridge", 4),
 		]);
 		await generate(user, sessionId);
-		const active = (await readPaths(user)).find((p) => p.status === "active")!;
+		const active = must(
+			(await readPaths(user)).find((p) => p.status === "active"),
+			"the active path"
+		);
 		const read = (await readSteps(user, active._id)).find(
 			(t) => t.actionType === "read"
 		);
-		const logged = stub.events.find(
-			(e) => e.event === "path_generated"
-		)!.properties;
+		const logged = must(
+			stub.events.find((e) => e.event === "path_generated"),
+			"a path_generated event"
+		).properties;
 		return {
 			logged,
 			slug: read ? (read.params as { slug: string }).slug : null,
@@ -1294,13 +1323,18 @@ describe("tracks bind on meaning inside the picked topic (#572)", () => {
 			twig("bridge", 4),
 		]);
 		await generate(user, await session(user));
-		const active = (await readPaths(user)).find((p) => p.status === "active")!;
-		const step = (await readSteps(user, active._id)).find(
-			(t) => t.actionType === TOPIC
-		)!;
-		const logged = stub.events.find(
-			(e) => e.event === "path_generated"
-		)!.properties;
+		const active = must(
+			(await readPaths(user)).find((p) => p.status === "active"),
+			"the active path"
+		);
+		const step = must(
+			(await readSteps(user, active._id)).find((t) => t.actionType === TOPIC),
+			`a ${TOPIC} step`
+		);
+		const logged = must(
+			stub.events.find((e) => e.event === "path_generated"),
+			"a path_generated event"
+		).properties;
 		return { logged, slug: (step.params as { slug: string }).slug };
 	}
 

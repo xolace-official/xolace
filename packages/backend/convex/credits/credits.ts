@@ -741,12 +741,12 @@ export async function releaseHold(ctx: MutationCtx, row: Hold, now: number) {
 }
 
 /** One store transaction of a credit pack, and the credits it brings. */
-type PackTransaction = {
-	profileId: ProfileId;
+interface PackTransaction {
 	credits: number;
 	productId: string;
+	profileId: ProfileId;
 	transactionId: string;
-};
+}
 
 /**
  * Grants a verified credit pack's credits to purchased credits (#968), once
@@ -916,7 +916,7 @@ export async function grantGoodwill(
  * never `createdAt`. What each one means to a user is the activity's to
  * say (./activity).
  */
-export type LedgerMovement = {
+export interface LedgerMovement {
 	at: number;
 	createdAt: number;
 	credits: number;
@@ -925,17 +925,17 @@ export type LedgerMovement = {
 	key: string;
 	pending: boolean;
 	reason: string;
-};
+}
 
 /**
  * The movements read, and `since`: what they are complete back to. Every
  * movement after `since` was read, in both buckets; at or before it, one
  * bucket was cut short. Null when both were read to their first movement.
  */
-export type LedgerHistory = {
+export interface LedgerHistory {
 	movements: LedgerMovement[];
 	since: number | null;
-};
+}
 
 /**
  * The latest `take` movements of each bucket, newest first. Read-only; the

@@ -40,6 +40,7 @@ const TEMPLATES: Partial<Record<OutreachIntent, EmailTemplate>> = {
 };
 
 /** The email a delivery sends, decided when it's claimed: no address. */
+// biome-ignore lint/style/useConsistentTypeDefinitions: stored as a Convex Value, which needs an index signature an interface lacks.
 type EmailSend = {
 	clerkUserId: string;
 	deliveryId: Id<"outreach_deliveries">;

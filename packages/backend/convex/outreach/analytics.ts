@@ -39,7 +39,7 @@ import type {
 type Plan = "free" | "plus";
 type RevokedReason = Infer<typeof revokedReasonValidator>;
 
-type OutreachEvents = {
+interface OutreachEvents {
 	channel_linked: {
 		$set: { telegram_linked: true };
 		channel: OutreachChannel;
@@ -106,7 +106,7 @@ type OutreachEvents = {
 		pending_update_count: number;
 		problems: WebhookDrift[];
 	};
-};
+}
 export type OutreachEvent = keyof OutreachEvents;
 
 /** Where a link was started in the app. */

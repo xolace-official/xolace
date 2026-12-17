@@ -13,13 +13,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
-type Loudness = { lufs: number; sha256: string; truePeak: number };
-type Track = {
+interface Loudness {
+	lufs: number;
+	sha256: string;
+	truePeak: number;
+}
+interface Track {
 	audioPath: string;
 	loudness?: Loudness;
 	sha256: string;
 	slug: string;
-};
+}
 
 const args = process.argv.slice(2);
 const dir = path.resolve(

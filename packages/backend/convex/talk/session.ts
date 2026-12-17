@@ -328,8 +328,9 @@ export async function finalizeTalk(
 	const now = Date.now();
 	await markEnded(ctx, session._id, now);
 
-	if (session.talkFromSeq !== undefined) {
-		const reopened = lines.filter((l) => l.seq >= session.talkFromSeq!);
+	const { talkFromSeq } = session;
+	if (talkFromSeq !== undefined) {
+		const reopened = lines.filter((l) => l.seq >= talkFromSeq);
 		if (!personText(reopened)) {
 			// Nothing was added: the thread stays as its mirror saw it.
 			for (const l of reopened) {

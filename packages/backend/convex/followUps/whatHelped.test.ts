@@ -24,6 +24,8 @@ import {
 } from "../test/mocks.helpers";
 import type { AnchorAnswer } from "./anchors";
 
+const MEMORY_OR_CHECK_IN_NOTE = /memory|checkInNote/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -685,7 +687,7 @@ describe("their own words", () => {
 		// Nothing about the note failed (sign-up's own channels may complain).
 		expect(
 			errors.mock.calls.filter((call) =>
-				/memory|checkInNote/.test(String(call[0]))
+				MEMORY_OR_CHECK_IN_NOTE.test(String(call[0]))
 			)
 		).toEqual([]);
 		errors.mockRestore();

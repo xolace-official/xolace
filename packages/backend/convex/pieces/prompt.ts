@@ -20,17 +20,17 @@ export const PIECE_MODEL_ID = "music_v2_5";
 const MS_PER_S = 1000;
 
 /** What the maker asked for: their words and the length chosen. */
-export type PieceAsk = {
+export interface PieceAsk {
 	description: string;
+	lengthS: number;
 	/** Their lyrics, or none for an instrumental. */
 	lyrics?: string;
-	lengthS: number;
 	/**
 	 * The maker's section plan (#1001): composed as it is, with the lyrics
 	 * in its parts' lines, and ElevenLabs never asked to plan.
 	 */
 	sections?: PieceSections;
-};
+}
 
 /** Xolace's fixed layers around the maker's words. */
 const LAYERS = {

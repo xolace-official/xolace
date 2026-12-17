@@ -48,6 +48,8 @@ import {
 } from "../outreach/email/config";
 import { resendClient } from "../outreach/email/resend";
 
+const TRAILING_SLASHES = /\/+$/;
+
 /** Call from the mutation that wrote a new event, after the insert. */
 export async function scheduleEscalationAlert(
 	ctx: MutationCtx,
@@ -123,7 +125,7 @@ const formatTime = (ms: number) =>
 
 /** The event's page in admin, or null when `ADMIN_APP_URL` is unset. */
 function adminLink(eventId: Id<"escalation_events">): string | null {
-	const base = process.env.ADMIN_APP_URL?.trim().replace(/\/+$/, "");
+	const base = process.env.ADMIN_APP_URL?.trim().replace(TRAILING_SLASHES, "");
 	return base ? `${base}/escalations/${eventId}` : null;
 }
 

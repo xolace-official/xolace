@@ -20,6 +20,12 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
+
+const TALK_KEY_300 = /^\d+\.300\./;
+const TALK_KEY_120 = /^\d+\.120\./;
+const TALK_TIME_USED = /talk_time_used/;
+const REOPENED_KEY_180 = /^\d+\.180\.r/;
 
 const plus = vi.hoisted(() => ({ on: false }));
 
@@ -58,7 +64,10 @@ const key = () => ({ secret: crypto.randomUUID(), startedAt: Date.now() });
 const startTalk = (user: SeededUser) =>
 	user.t.mutation(internal.talk.session.start, key());
 
-type Opening = { sessionId: Id<"sessions">; talkKey: string };
+interface Opening {
+	sessionId: Id<"sessions">;
+	talkKey: string;
+}
 
 /** The post-call webhook's charge for an opening. */
 const settle = (
@@ -96,14 +105,18 @@ const setPrefs = (user: SeededUser, patch: Partial<Doc<"preferences">>) =>
 				q.eq("emotionalProfileId", user.profileId)
 			)
 			.unique();
-		await ctx.db.patch("preferences", p!._id, patch);
+		await ctx.db.patch(
+			"preferences",
+			must(p, "the preferences row")._id,
+			patch
+		);
 	});
 
 describe("the credits gate (#967)", () => {
 	it("a free user with credits starts a talk, holding the smaller of 15 min and the balance", async () => {
 		const user = await asNewUser();
 		const { talkKey } = await startTalk(user);
-		expect(talkKey).toMatch(/^\d+\.300\./);
+		expect(talkKey).toMatch(TALK_KEY_300);
 		expect(await total(user)).toBe(0);
 	});
 
@@ -111,11 +124,11 @@ describe("the credits gate (#967)", () => {
 		const user = await asNewUser();
 		await spendTo(user, 120);
 		const { talkKey } = await startTalk(user);
-		expect(talkKey).toMatch(/^\d+\.120\./);
+		expect(talkKey).toMatch(TALK_KEY_120);
 
 		const other = await asNewUser(2, user.root);
 		await spendTo(other, 119);
-		await expect(startTalk(other)).rejects.toThrow(/talk_time_used/);
+		await expect(startTalk(other)).rejects.toThrow(TALK_TIME_USED);
 	});
 
 	it('"Say more" follows the same rules: free with credits, refused under the minimum', async () => {
@@ -128,7 +141,7 @@ describe("the credits gate (#967)", () => {
 			...key(),
 		});
 		// 5 min cap, 180 left: the balance is the smaller.
-		expect(reopened.talkKey).toMatch(/^\d+\.180\.r/);
+		expect(reopened.talkKey).toMatch(REOPENED_KEY_180);
 
 		const other = await asNewUser(2, user.root);
 		const theirs = await startTalk(other);
@@ -139,7 +152,7 @@ describe("the credits gate (#967)", () => {
 				sessionId: theirs.sessionId,
 				...key(),
 			})
-		).rejects.toThrow(/talk_time_used/);
+		).rejects.toThrow(TALK_TIME_USED);
 	});
 });
 
@@ -167,7 +180,7 @@ describe("settling a talk in credits (#967)", () => {
 		const user = await asNewUser();
 		await settle(user, await startTalk(user), 1000);
 		expect(await total(user)).toBe(0);
-		await expect(startTalk(user)).rejects.toThrow(/talk_time_used/);
+		await expect(startTalk(user)).rejects.toThrow(TALK_TIME_USED);
 	});
 });
 

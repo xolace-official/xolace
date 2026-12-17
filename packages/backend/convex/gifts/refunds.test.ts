@@ -71,7 +71,7 @@ async function buyGift(
 ) {
 	rc.buy(giver.profileId, { productId, transactionId });
 	await giver.t.action(api.gifts.give.recordPurchases, {});
-	const gift = (await giver.t.query(api.gifts.give.given, {}))[0];
+	const [gift] = await giver.t.query(api.gifts.give.given, {});
 	if (!gift) {
 		throw new Error("the gift should be recorded");
 	}

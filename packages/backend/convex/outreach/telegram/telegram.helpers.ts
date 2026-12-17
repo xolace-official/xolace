@@ -28,13 +28,16 @@ export const SITE_URL = "https://xolace-test.convex.site";
 export const WEBHOOK_URL = `${SITE_URL}${TELEGRAM_WEBHOOK_PATH}`;
 export const STRANGER_CHAT = 4_242_424_242;
 
-type BotCall = { method: string; params: Record<string, unknown> };
+interface BotCall {
+	method: string;
+	params: Record<string, unknown>;
+}
 const calls: BotCall[] = [];
-type Refusal = {
+interface Refusal {
 	description: string;
 	error_code: number;
 	parameters?: { retry_after: number };
-};
+}
 const live = {
 	/** Chats every call to which Telegram refuses with a 403 (blocked). */
 	blockedChats: new Set<string>(),

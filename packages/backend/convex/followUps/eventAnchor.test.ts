@@ -31,6 +31,13 @@ import {
 } from "../test/mocks.helpers";
 import { type AnchorAnswer, EVENT_AFTER_CARD_TEXT } from "./anchors";
 
+const INTERVIEW_WORD = /interview/i;
+const NEVER_ASK_HOW_IT_WENT_AGAIN = /never ask how it went again/;
+const ASK_HOW_IT_WENT_NEAR_THE_START = /ask how it went near the start/;
+const ASK_HOW_IT_WENT_NEAR_THE_START_OF_YOUR_REPLY =
+	/ask how it went near the start of your reply/;
+const CHECKED_IN = /checked in/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -405,7 +412,7 @@ describe("before and after (#1107)", () => {
 		});
 		// Still a feeling question for old builds, never naming the event.
 		expect(after?.cardText).toBe(EVENT_AFTER_CARD_TEXT);
-		expect(after?.cardText).not.toMatch(/interview/i);
+		expect(after?.cardText).not.toMatch(INTERVIEW_WORD);
 		expect(
 			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
 		).toMatchObject({ answers: AFTER_ANSWERS, question: AFTER });
@@ -540,8 +547,8 @@ describe("the asked mark (#1107)", () => {
 			expect(carried).toContain(
 				"job interview on Thursday 17 December. (yesterday; after it, they checked in: it went well)"
 			);
-			expect(carried).toMatch(/never ask how it went again/);
-			expect(carried).not.toMatch(/ask how it went near the start/);
+			expect(carried).toMatch(NEVER_ASK_HOW_IT_WENT_AGAIN);
+			expect(carried).not.toMatch(ASK_HOW_IT_WENT_NEAR_THE_START);
 		}
 	});
 
@@ -557,8 +564,8 @@ describe("the asked mark (#1107)", () => {
 		vi.setSystemTime(FRIDAY_LONDON + 11 * HOUR);
 		for (const reader of ["mirror", "talk", "telegram"] as const) {
 			const carried = await turn(reader);
-			expect(carried).toMatch(/ask how it went near the start of your reply/);
-			expect(carried).not.toMatch(/checked in/);
+			expect(carried).toMatch(ASK_HOW_IT_WENT_NEAR_THE_START_OF_YOUR_REPLY);
+			expect(carried).not.toMatch(CHECKED_IN);
 		}
 	});
 

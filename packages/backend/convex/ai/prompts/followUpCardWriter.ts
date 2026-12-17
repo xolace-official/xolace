@@ -25,25 +25,25 @@ import type { Domain } from "../../lib/understandingVocab";
 
 export type FollowUpCardTier = "acute" | "elevated" | "standard";
 
-export type FollowUpCardContext = {
-	tier: FollowUpCardTier;
-	/** The confirmed mirror text, if any. Absent/empty for gave_up sessions. */
-	mirrorText?: string | null;
+export interface FollowUpCardContext {
+	/** A compounding domain this check-in covers (#522). Never on acute. */
+	compoundingDomain?: Domain | null;
 	/** Internal classifier reason (why a follow-up was warranted). */
 	followUpReason?: string | null;
-	primaryEmotion?: string | null;
-	granularLabel?: string | null;
 	/** True when the session ended in gave_up (no landed mirror). */
 	gaveUp: boolean;
+	granularLabel?: string | null;
+	/** The confirmed mirror text, if any. Absent/empty for gave_up sessions. */
+	mirrorText?: string | null;
+	primaryEmotion?: string | null;
 	/**
 	 * Rendered semantic profile (Cognition Layer). Null for cold-start profiles
 	 * AND always for acute tier — the caller must suppress it for acute
 	 * regardless of whether a profile exists (see NEVER rule below).
 	 */
 	semanticProfile?: string | null;
-	/** A compounding domain this check-in covers (#522). Never on acute. */
-	compoundingDomain?: Domain | null;
-};
+	tier: FollowUpCardTier;
+}
 
 // How the card may name a domain: plain nouns (prompt and fallback both), never the insights label.
 const DOMAIN_WORDS: Record<Domain, string> = {
@@ -139,17 +139,17 @@ ${sourceRule}
  * What an anchored check-in's question is written from (#1104): only what
  * the user told Xolace, never a guess. Never for an acute follow-up.
  */
-export type AnchorQuestionContext = {
-	/** The anchored item as memory keeps it, e.g. that a walk round the block helps. */
-	item: string;
-	/** Their own words it rests on, when they said it. */
-	quote?: string | null;
-	mirrorText?: string | null;
-	/** Their memory profile, told lines only (the gate's `followUp` reader). */
-	memoryProfile?: string | null;
+export interface AnchorQuestionContext {
 	/** An event's day in words (#1107): "Thursday 17 December". */
 	day?: string | null;
-};
+	/** The anchored item as memory keeps it, e.g. that a walk round the block helps. */
+	item: string;
+	/** Their memory profile, told lines only (the gate's `followUp` reader). */
+	memoryProfile?: string | null;
+	mirrorText?: string | null;
+	/** Their own words it rests on, when they said it. */
+	quote?: string | null;
+}
 
 /** An anchor question's user prompt: the item, their words, the mirror, the background. */
 function anchorFacts(lead: string, ctx: AnchorQuestionContext): string {

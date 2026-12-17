@@ -62,7 +62,10 @@ function at(offset: number, hours = 12, minutes = 0, seconds = 0, ms = 0) {
 	return d.getTime();
 }
 
-type Moment = { createdAt: number; intensity: number };
+interface Moment {
+	createdAt: number;
+	intensity: number;
+}
 
 /** One moment a day at noon, `values[0]` today, `values[1]` yesterday, … */
 const daily = (values: number[]): Moment[] =>

@@ -24,6 +24,11 @@ import {
 	type SeededUser,
 } from "../test/harness.helpers";
 
+const GIFT_NAME_OR_NOTE = /Ama|hard weeks/;
+const CLAIMED_ERROR = /claimed/i;
+const REFUNDED_ERROR = /refunded/i;
+const HELD_ERROR = /held/i;
+
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../posthog", async () => (await mocks()).posthogMock());
@@ -125,7 +130,7 @@ describe("byCode", () => {
 		const gift = await byCode(giver, code);
 
 		expect(gift).toMatchObject({ noted: true, signed: true });
-		expect(JSON.stringify(gift)).not.toMatch(/Ama|hard weeks/);
+		expect(JSON.stringify(gift)).not.toMatch(GIFT_NAME_OR_NOTE);
 	});
 
 	it("shows a Plus month's grant state while it's held for its claimer", async () => {
@@ -219,7 +224,7 @@ describe("cancel", () => {
 		const code = await buyGift(giver);
 		await claim(recipient, code);
 
-		await expect(cancel(giver, code)).rejects.toThrow(/claimed/i);
+		await expect(cancel(giver, code)).rejects.toThrow(CLAIMED_ERROR);
 
 		expect(await byCode(giver, code)).toMatchObject({ status: "claimed" });
 		expect(await purchased(recipient)).toBe(240);
@@ -230,7 +235,7 @@ describe("cancel", () => {
 		const code = await buyGift(giver);
 		await patchGift(giver, code, { refundedAt: DEC_7, status: "refunded" });
 
-		await expect(cancel(giver, code)).rejects.toThrow(/refunded/i);
+		await expect(cancel(giver, code)).rejects.toThrow(REFUNDED_ERROR);
 		expect(await byCode(giver, code)).toMatchObject({ status: "refunded" });
 	});
 
@@ -239,7 +244,7 @@ describe("cancel", () => {
 		const code = await buyGift(giver, "txn_plus", PLUS_GIFT);
 		await claim(recipient, code);
 
-		await expect(cancel(giver, code)).rejects.toThrow(/held/i);
+		await expect(cancel(giver, code)).rejects.toThrow(HELD_ERROR);
 
 		expect(await byCode(giver, code)).toMatchObject({
 			claimerProfileId: recipient.profileId,

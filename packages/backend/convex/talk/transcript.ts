@@ -1,7 +1,10 @@
 import { type OpenAIMessage, textOf } from "../ai/talk/openaiCompat";
 import { hasSpokenContent } from "../lib/shared";
 
-export type TalkLine = { role: "person" | "companion"; text: string };
+export interface TalkLine {
+	role: "person" | "companion";
+	text: string;
+}
 
 // A talk's own cap on the mirror input (#592): a 15-min talk plus a 5-min
 // "Say more" runs well past the typed 5,000. Generous; the talk ceiling is

@@ -24,6 +24,7 @@ import {
 	type SeededUser,
 } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import { letterAimOf } from "./aims";
 import { placeLetter } from "./match";
 import {
@@ -40,16 +41,16 @@ import {
 	textHashOf,
 } from "./rules";
 
-type Pushed = {
+interface Pushed {
 	emotionalProfileId: Id<"emotional_profiles">;
 	notification: { title: string; body?: string; data: Record<string, unknown> };
-};
+}
 
-type Captured = {
+interface Captured {
 	distinctId: string;
 	event: string;
 	properties?: Record<string, unknown>;
-};
+}
 
 const stub = vi.hoisted(() => ({
 	events: [] as Captured[],
@@ -360,9 +361,13 @@ describe("letters.pool", () => {
 				.query("age_declarations")
 				.withIndex("by_user_declared", (q) => q.eq("userId", user.userId))
 				.first();
-			await ctx.db.patch("age_declarations", declaration!._id, {
-				dateOfBirth: "2012-01-01",
-			});
+			await ctx.db.patch(
+				"age_declarations",
+				must(declaration, "the age declaration")._id,
+				{
+					dateOfBirth: "2012-01-01",
+				}
+			);
 		});
 		await refresh(user);
 		expect((await rowOf(user))?.pool).toBe("out");
@@ -392,7 +397,9 @@ describe("letters.pool", () => {
 		const user = await recipient(1, root);
 		const row = await rowOf(user);
 		await root.run((ctx) =>
-			ctx.db.patch("letter_profiles", row!._id, { lastReceivedAt: NOW })
+			ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
+				lastReceivedAt: NOW,
+			})
 		);
 		await refresh(user);
 		expect(await rowOf(user)).toMatchObject({
@@ -548,7 +555,9 @@ describe("letters.match.place", () => {
 		] as const) {
 			const row = await rowOf(user);
 			await root.run((ctx) =>
-				ctx.db.patch("letter_profiles", row!._id, { tiebreak })
+				ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
+					tiebreak,
+				})
 			);
 		}
 		const id = await waitingLetter(sender);
@@ -652,7 +661,9 @@ describe("letters.match.place", () => {
 		const french = await recipient(3, root);
 		const row = await rowOf(french);
 		await root.run((ctx) =>
-			ctx.db.patch("letter_profiles", row!._id, { language: "fr" })
+			ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
+				language: "fr",
+			})
 		);
 		expect(await place(root, id)).toBe(true);
 		expect((await letter(root, id))?.recipientProfileId).toBe(french.profileId);
@@ -736,7 +747,7 @@ describe("letters.match.place", () => {
 		// heavierAimed had a letter long ago; longestAimed never has.
 		const row = await rowOf(heavierAimed);
 		await root.run((ctx) =>
-			ctx.db.patch("letter_profiles", row!._id, {
+			ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
 				lastReceivedAt: NOW - 30 * DAY_MS,
 			})
 		);
@@ -766,9 +777,9 @@ describe("letters.match.place", () => {
 		const [job] = (await scheduledCalls(root)).filter((c) =>
 			c.name.endsWith("letters/match:place")
 		);
-		expect(job).toBeDefined();
-		await place(root, job!.args.letterId as Id<"letters">);
-		expect((await rowOf(reader))?.unopenedLetterId).toBe(job!.args.letterId);
+		const { letterId } = must(job, "the scheduled place job").args;
+		await place(root, letterId as Id<"letters">);
+		expect((await rowOf(reader))?.unopenedLetterId).toBe(letterId);
 	});
 });
 
@@ -884,7 +895,7 @@ describe("letters.check.recheck", () => {
 		await sender.t.action(api.letters.send.send, { text: KIND_LETTER });
 		const [row] = await root.run((ctx) => ctx.db.query("letters").collect());
 		stub.safety = { level: "none", resources: [], unavailable: false };
-		return { id: row!._id, root, sender };
+		return { id: must(row, "the letter")._id, root, sender };
 	}
 	const recheck = (root: SeededUser["root"], letterId: Id<"letters">) =>
 		root.action(internal.letters.check.recheck, { letterId });
@@ -1274,7 +1285,11 @@ describe("letters.sweep", () => {
 		const reader = await recipient(2, root);
 		const readerRow = await rowOf(reader);
 		await root.run((ctx) =>
-			ctx.db.patch("letter_profiles", readerRow!._id, { tiebreak: 0.99 })
+			ctx.db.patch(
+				"letter_profiles",
+				must(readerRow, "the reader's letter profile")._id,
+				{ tiebreak: 0.99 }
+			)
 		);
 		const id = await waitingLetter(sender);
 

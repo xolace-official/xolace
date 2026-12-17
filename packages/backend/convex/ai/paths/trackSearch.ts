@@ -209,21 +209,21 @@ export async function scoreTracks(
 			continue;
 		}
 		// Only a track that lives in this namespace scores here (guards a stale entry a failed move left).
-		const inTopic = tracks.filter(
-			(t) => scores.has(t.slug) && trackNamespaces(t).includes(namespace)
-		);
-		for (const t of inTopic) {
+		const inTopic = tracks.flatMap((t) => {
+			const score = scores.get(t.slug);
+			return score !== undefined && trackNamespaces(t).includes(namespace)
+				? [{ score, slug: t.slug }]
+				: [];
+		});
+		for (const { score, slug } of inTopic) {
 			best.set(
-				t.slug,
-				Math.max(
-					best.get(t.slug) ?? Number.NEGATIVE_INFINITY,
-					scores.get(t.slug)!
-				)
+				slug,
+				Math.max(best.get(slug) ?? Number.NEGATIVE_INFINITY, score)
 			);
 		}
 		const topScore =
 			inTopic.length > 0
-				? Math.max(...inTopic.map((t) => scores.get(t.slug)!))
+				? Math.max(...inTopic.map(({ score }) => score))
 				: undefined;
 		logs.push({
 			actionType,

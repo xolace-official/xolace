@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { must } from "../test/must.helpers";
 import {
 	chatNotificationContent,
 	chatNotificationRoute,
@@ -224,14 +225,20 @@ describe("messageNotifiedField", () => {
 		} = { ...conversation };
 
 		// Seeker writes at T0 — the xolacer is told, and their stamp is set.
-		const toXolacer = messageNotificationRecipient(row, "seeker1")!;
+		const toXolacer = must(
+			messageNotificationRecipient(row, "seeker1"),
+			"the xolacer recipient"
+		);
 		const xolacerField = messageNotifiedField(row, toXolacer);
 		expect(messageNotificationSuppressed(row[xolacerField], now)).toBe(false);
 		row[xolacerField] = now;
 
 		// Xolacer replies 45s later, well inside the window the seeker's own
 		// message opened. The seeker is still told.
-		const toSeeker = messageNotificationRecipient(row, "xolacer1")!;
+		const toSeeker = must(
+			messageNotificationRecipient(row, "xolacer1"),
+			"the seeker recipient"
+		);
 		const seekerField = messageNotifiedField(row, toSeeker);
 		expect(seekerField).not.toBe(xolacerField);
 		expect(messageNotificationSuppressed(row[seekerField], now + 45_000)).toBe(

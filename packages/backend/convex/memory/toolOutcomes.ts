@@ -42,7 +42,10 @@ const STEP: Record<CreditedAnswer, number> = {
 const A_LITTLE_STEP = STEP.lighter / 2;
 
 /** What an answer credits a tool: the reading kept, and how far it moves it. */
-export type ToolCredit = { answer: CreditedAnswer; step: number };
+export interface ToolCredit {
+	answer: CreditedAnswer;
+	step: number;
+}
 
 /**
  * What a follow-up's answer credits a tool, or null for nothing. Anchored on

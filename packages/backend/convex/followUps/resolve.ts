@@ -36,11 +36,11 @@ export const heavierChoiceValidator = v.union(
  * The structured half of a response, kept in `follow_up_responses` beside the
  * card: the "what helped?" text, the share flag and the heavier-menu choice.
  */
-export type ResponseDetails = {
+export interface ResponseDetails {
 	heavierChoice?: Infer<typeof heavierChoiceValidator>;
 	reflectionText?: string;
 	shareRequested: boolean;
-};
+}
 
 /** Where an answer came from. */
 export type ResolveSource = "app" | "telegram";

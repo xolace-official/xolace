@@ -68,15 +68,15 @@ export function asAdmin(n = 1, root = asUnauthed()) {
 	return root.withIdentity({ ...makeIdentity(n), role: "admin" });
 }
 
-export type SeededUser = {
-	/** Backend scoped to this user's identity. */
-	t: ReturnType<TestConvex<typeof schema>["withIdentity"]>;
+export interface SeededUser {
+	profileId: Id<"emotional_profiles">;
 	/** Unscoped backend — pass it to `asNewUser` again for a second user on the
 	 * same data, or use `root.run` for states `getOrCreate` cannot produce. */
 	root: TestConvex<typeof schema>;
+	/** Backend scoped to this user's identity. */
+	t: ReturnType<TestConvex<typeof schema>["withIdentity"]>;
 	userId: Id<"users">;
-	profileId: Id<"emotional_profiles">;
-};
+}
 
 /**
  * Onboard user `n` through the real `users.getOrCreate` mutation.

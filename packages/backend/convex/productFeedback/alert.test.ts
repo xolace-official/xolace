@@ -20,7 +20,7 @@ import {
 	rateLimiterMock,
 } from "../test/mocks.helpers";
 
-type Queued = {
+interface Queued {
 	from: string;
 	html: string;
 	idempotencyKey?: string;
@@ -28,7 +28,7 @@ type Queued = {
 	subject: string;
 	text: string;
 	to: string;
-};
+}
 
 const h = vi.hoisted(() => ({
 	failure: undefined as Error | undefined,

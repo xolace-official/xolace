@@ -22,6 +22,9 @@ import {
 } from "../test/mocks.helpers";
 import { openMemory } from "./gate";
 
+const PROFILE_WRITE_PROMPT =
+	/profile rules above|profile write|update_profile_section/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -201,9 +204,7 @@ describe("the consolidation pass", () => {
 		expect(model.calls[0]?.tools).toContain("write_signature");
 		expect(model.calls[0]?.tools).not.toContain("update_profile_section");
 		expect(model.calls[0]?.system).not.toContain("update_profile_section");
-		expect(model.calls[0]?.system).not.toMatch(
-			/profile rules above|profile write|update_profile_section/
-		);
+		expect(model.calls[0]?.system).not.toMatch(PROFILE_WRITE_PROMPT);
 		expect(await semanticVersions()).toEqual([]);
 		expect(anchored).toBe(true);
 		const memory = await user.root.run((ctx) =>

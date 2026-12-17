@@ -24,6 +24,11 @@ import {
 	type SeededUser,
 } from "../test/harness.helpers";
 
+const REASON_ERROR = /reason/i;
+const CREDITS_ERROR = /credits/i;
+const REQUEST_ERROR = /request/i;
+const NO_PROFILE_ERROR = /no profile/i;
+
 const plus = vi.hoisted(() => ({ on: false }));
 
 // The factories import the helpers themselves: `../credits/packs.helpers`
@@ -133,7 +138,7 @@ describe("grantGoodwill", () => {
 		const user = await asNewUser();
 
 		for (const reason of ["", "   \n\t"]) {
-			await expect(grant(user, { reason })).rejects.toThrow(/reason/i);
+			await expect(grant(user, { reason })).rejects.toThrow(REASON_ERROR);
 		}
 
 		expect(await credits(user)).toEqual({ allotted: 300, purchased: 0 });
@@ -160,7 +165,9 @@ describe("grantGoodwill", () => {
 		const user = await asNewUser();
 
 		for (const bad of [0, -60, 1.5, Number.NaN, 3601]) {
-			await expect(grant(user, { credits: bad })).rejects.toThrow(/credits/i);
+			await expect(grant(user, { credits: bad })).rejects.toThrow(
+				CREDITS_ERROR
+			);
 		}
 		await grant(user, { credits: 3600 });
 
@@ -190,7 +197,7 @@ describe("grantGoodwill", () => {
 		await grant(user, { requestId: "req_same" });
 
 		await expect(grant(other, { requestId: "req_same" })).rejects.toThrow(
-			/request/i
+			REQUEST_ERROR
 		);
 	});
 
@@ -200,7 +207,7 @@ describe("grantGoodwill", () => {
 			ctx.db.delete("emotional_profiles", user.profileId)
 		);
 
-		await expect(grant(user)).rejects.toThrow(/no profile/i);
+		await expect(grant(user)).rejects.toThrow(NO_PROFILE_ERROR);
 		expect(await grantRows(user)).toEqual([]);
 	});
 });
@@ -574,7 +581,7 @@ describe("every function refuses anyone but an admin", () => {
 	it.each(calls)("%s: a signed-in user is forbidden", async (_, call) => {
 		const user = await asNewUser();
 		await expect(call(user.t, user.profileId)).rejects.toThrow(
-			/Admin role required/
+			"Admin role required"
 		);
 	});
 
@@ -582,7 +589,7 @@ describe("every function refuses anyone but an admin", () => {
 		const user = await asNewUser();
 		await expect(
 			call(user.root as unknown as ReturnType<typeof asUser>, user.profileId)
-		).rejects.toThrow(/Not authenticated/);
+		).rejects.toThrow("Not authenticated");
 	});
 
 	it("a refused grant grants nothing", async () => {

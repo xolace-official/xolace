@@ -59,11 +59,18 @@ export const flagged = internalQuery({
 			.withIndex("by_talkFlaggedAt", (q) => q.gt("talkFlaggedAt", 0))
 			.order("desc")
 			.take(Math.min(limit ?? 50, 200));
-		return rows.map((s) => ({
-			flaggedAt: s.talkFlaggedAt!,
-			issues: s.talkFlags ?? [],
-			sessionId: s._id,
-		}));
+		// The index range above only reads flagged sessions.
+		return rows.flatMap((s) =>
+			s.talkFlaggedAt === undefined
+				? []
+				: [
+						{
+							flaggedAt: s.talkFlaggedAt,
+							issues: s.talkFlags ?? [],
+							sessionId: s._id,
+						},
+					]
+		);
 	},
 	returns: v.array(
 		v.object({

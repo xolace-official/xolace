@@ -226,9 +226,12 @@ export const listUnstamped = internalQuery({
 			.take(SWEEP_BATCH);
 		return [
 			...new Set([
-				...pending
-					.filter((s) => s.createdAt < cutoff)
-					.map((s) => s.elevenLabsConversationId!),
+				// The index range above only reads talks with a conversation id.
+				...pending.flatMap((s) =>
+					s.createdAt < cutoff && s.elevenLabsConversationId !== undefined
+						? [s.elevenLabsConversationId]
+						: []
+				),
 				...conversations
 					.filter((c) => c._creationTime < cutoff)
 					.map((c) => c.conversationId),

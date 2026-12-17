@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { JUDGE_TRIES, noVerdict, parseVerdict, recalled } from "./run";
 
+const TALK_RECALL_FAILED = /talk recall failed for p07-detail-person/;
+
 describe("memory eval reads (#1074)", () => {
 	it("fails the measurement when recall never ran, naming the reader and question", () => {
 		expect(() =>
 			recalled({ failed: true, matches: [] }, "talk", "p07-detail-person")
-		).toThrow(/talk recall failed for p07-detail-person/);
+		).toThrow(TALK_RECALL_FAILED);
 	});
 
 	it("scores a search that ran and found nothing", () => {

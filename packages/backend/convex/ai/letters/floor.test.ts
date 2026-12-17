@@ -285,7 +285,7 @@ describe("the letters check with its floor", () => {
 	});
 
 	describe("a past mention moderation's self-harm scores flag (owner)", () => {
-		const USED_TO = MENTIONS[2];
+		const [, , USED_TO] = MENTIONS;
 
 		beforeEach(() => {
 			stub.moderation = PAST_SELF_HARM;

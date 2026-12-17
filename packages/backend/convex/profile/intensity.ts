@@ -88,7 +88,7 @@ export function wholeDays<T extends { createdAt: number }>(
 	return newestFirst.filter((m) => startOfLocalDay(m.createdAt) !== cut);
 }
 
-export type UsualBand = {
+export interface UsualBand {
 	/** Days with moments the band is drawn from. */
 	days: number;
 	/** Top of the band: the 75th percentile of day averages. */
@@ -97,7 +97,7 @@ export type UsualBand = {
 	low: number;
 	/** The usual line: the median day average. */
 	median: number;
-};
+}
 
 /**
  * The band from `moments` (any order), or null with fewer than

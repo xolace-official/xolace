@@ -233,9 +233,7 @@ describe("buildExtractionPrompt", () => {
 	it("numbers each session and marks one that yields people only", () => {
 		expect(prompt.user).toContain("Session 1");
 		expect(prompt.user).toContain("I hate mornings.");
-		expect(prompt.user).toMatch(
-			/Session 2 \(people and upcoming events only\)/
-		);
+		expect(prompt.user).toMatch("Session 2 (people and upcoming events only)");
 	});
 
 	it("shows what is already kept, by ref, and the do-not-record list", () => {

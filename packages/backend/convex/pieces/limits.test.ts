@@ -26,6 +26,8 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
+const TALK_TIME_USED = /talk_time_used/;
+
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
@@ -363,7 +365,7 @@ describe("pieces and talk share the one balance (#1002)", () => {
 		});
 		expect(piece.outcome).toBe("started");
 		// 100 of 300 left: under talk's minimum to start.
-		await expect(startTalk(user)).rejects.toThrow(/talk_time_used/);
+		await expect(startTalk(user)).rejects.toThrow(TALK_TIME_USED);
 	});
 
 	it("leaves a piece only what a talk doesn't hold, and holds nothing", async () => {

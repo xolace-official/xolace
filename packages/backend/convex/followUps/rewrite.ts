@@ -84,26 +84,13 @@ const EVENT_QUESTIONS_MAX_TOKENS = 200;
 const CARDS_PER_SESSION = 5;
 
 /** The writer's reply as the card's question, or both an event's (#1107). */
-type Questions = { after?: string; question: string };
+interface Questions {
+	after?: string;
+	question: string;
+}
 
 /** One rung of the anchor picker: a kind of anchor, and how to find one. */
-type AnchorRung = {
-	kind: MemoryAnchorKind;
-	/** What a session's follow-up may anchor on, or null: the next rung. */
-	pick: (
-		ctx: QueryCtx,
-		access: MemoryAccess,
-		session: Doc<"sessions">,
-		now: number,
-		card: AnchoringCard
-	) => Promise<Doc<"memory_items"> | null>;
-	/** The picked item while it may still be asked about at `now`, or null. */
-	held: (
-		ctx: QueryCtx,
-		access: MemoryAccess,
-		itemId: Id<"memory_items">,
-		now: number
-	) => Promise<Doc<"memory_items"> | null>;
+interface AnchorRung {
 	/**
 	 * The day an event's follow-up asks about (#1107), or null while it may
 	 * not anchor on it. Absent: no day.
@@ -113,13 +100,29 @@ type AnchorRung = {
 		item: Doc<"memory_items">,
 		card: AnchoringCard
 	) => Promise<string | null>;
+	/** The picked item while it may still be asked about at `now`, or null. */
+	held: (
+		ctx: QueryCtx,
+		access: MemoryAccess,
+		itemId: Id<"memory_items">,
+		now: number
+	) => Promise<Doc<"memory_items"> | null>;
+	kind: MemoryAnchorKind;
+	/** Room for the writer's reply. */
+	maxTokens?: number;
+	/** What a session's follow-up may anchor on, or null: the next rung. */
+	pick: (
+		ctx: QueryCtx,
+		access: MemoryAccess,
+		session: Doc<"sessions">,
+		now: number,
+		card: AnchoringCard
+	) => Promise<Doc<"memory_items"> | null>;
 	/** The writer's prompt for its question. */
 	prompt: (ctx: AnchorQuestionContext) => { system: string; user: string };
 	/** The writer's reply read as its questions, or null: unusable. */
 	read: (reply: string) => Questions | null;
-	/** Room for the writer's reply. */
-	maxTokens?: number;
-};
+}
 
 /** A question as the writer gave it, or null when it is unusable. */
 function usable(text: string | undefined): string | null {

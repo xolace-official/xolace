@@ -106,7 +106,7 @@ export const streamEvents = httpAction(async (ctx, request) => {
 	// The post-delivery moderation lane (#344), queued after the mutation — and
 	// the push it scheduled — have committed, so it can neither delay nor break
 	// a notification. `delivery` is null on a redelivery, which is the dedupe.
-	const message = event.message;
+	const { message } = event;
 	if (
 		delivery &&
 		typeof message?.id === "string" &&

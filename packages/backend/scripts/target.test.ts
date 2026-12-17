@@ -6,24 +6,29 @@
 import { describe, expect, it } from "vitest";
 import { catalogueFor, resolveTarget } from "./target";
 
+const NO_DEV_DEPLOYMENT = /no dev deployment/;
+const NOT_A_DEV_DEPLOYMENT = /not a dev deployment/;
+const MENTIONS_DEPLOY_KEY = /CONVEX_DEPLOY_KEY/;
+const ONE_OF = /one of/;
+
 const DEV = { CONVEX_DEPLOYMENT: "dev:groovy-mink-123" };
 
 describe("resolveTarget", () => {
 	it("refuses a bare run with no dev deployment", () => {
-		expect(() => resolveTarget([], {}, {})).toThrow(/no dev deployment/);
+		expect(() => resolveTarget([], {}, {})).toThrow(NO_DEV_DEPLOYMENT);
 		expect(() =>
 			resolveTarget(
 				[],
 				{},
 				{ CONVEX_DEPLOYMENT: "prod:energetic-guineapig-283" }
 			)
-		).toThrow(/not a dev deployment/);
+		).toThrow(NOT_A_DEV_DEPLOYMENT);
 	});
 
 	it("refuses a bare run while a deploy key is set", () => {
 		expect(() =>
 			resolveTarget([], { CONVEX_DEPLOY_KEY: "prod:staging|key" }, DEV)
-		).toThrow(/CONVEX_DEPLOY_KEY/);
+		).toThrow(MENTIONS_DEPLOY_KEY);
 	});
 
 	it("reaches prod only when asked, without pushing functions", () => {
@@ -43,11 +48,11 @@ describe("resolveTarget", () => {
 			pushFunctions: false,
 		});
 		expect(() => resolveTarget(["--deploy-key"], {}, DEV)).toThrow(
-			/CONVEX_DEPLOY_KEY/
+			MENTIONS_DEPLOY_KEY
 		);
 		expect(() =>
 			resolveTarget(["--prod", "--deploy-key"], { CONVEX_DEPLOY_KEY: "k" }, DEV)
-		).toThrow(/one of/);
+		).toThrow(ONE_OF);
 	});
 
 	it("follows the deploy key even when .env.local names another deployment", () => {

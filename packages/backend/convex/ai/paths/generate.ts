@@ -47,12 +47,12 @@ import { isTryThis } from "./tryThis";
 
 const MAX_TOKENS = 512;
 
-type Args = {
-	sessionId: Id<"sessions">;
+interface Args {
 	emotionalProfileId: Id<"emotional_profiles">;
+	sessionId: Id<"sessions">;
 	/** Set when `queueKindling` marked the session as setting up (paths/settingUp.ts). */
 	settingUpAt?: number;
-};
+}
 
 /**
  * Null = unbindable: the type is neither offered to the model nor persisted,

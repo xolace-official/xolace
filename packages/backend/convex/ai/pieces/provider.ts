@@ -15,6 +15,11 @@ import {
 import { PieceRefused, refusalOf } from "../../pieces/refusal";
 import type { SongMetadata, WordTimestamp } from "../../pieces/validators";
 
+const BOUNDARY_PARAM = /boundary="?([^";]+)"?/i;
+const LINE_BREAK = /\r?\n/;
+const LEADING_DASHES = /^--/;
+const BLANK_LINE = /\r?\n\r?\n/;
+
 /** ElevenLabs' default for v2 models, named so a stored MP3's format is known. */
 const OUTPUT_FORMAT = "mp3_48000_192";
 const BITS_PER_KBIT = 1000;
@@ -86,20 +91,20 @@ export const isTimeout = (err: unknown) =>
 /** What the maker asked for (#1000): the prompt builder makes the request from it. */
 export type ComposeRequest = PieceAsk;
 
-export type Composed = {
+export interface Composed {
 	/** The MP3, byte for byte as it came: never re-encoded. */
 	audio: Uint8Array<ArrayBuffer>;
-	durationMs: number;
-	modelId: string;
-	requestId?: string;
-	songMetadata?: SongMetadata;
+	c2pa: boolean;
 	/** The composition plan used, as JSON. */
 	compositionPlan?: string;
+	durationMs: number;
+	modelId: string;
 	peaks?: number[];
+	requestId?: string;
+	songMetadata?: SongMetadata;
 	/** Each sung word's timing; only a piece with lyrics has them. */
 	wordTimestamps?: WordTimestamp[];
-	c2pa: boolean;
-};
+}
 
 /**
  * The fake answers only where both hold: the deployment sets
@@ -255,12 +260,12 @@ async function planFor(req: ComposeRequest, apiKey: string): Promise<unknown> {
 	}
 }
 
-type DetailedJson = {
+interface DetailedJson {
 	composition_plan?: unknown;
 	song_metadata?: unknown;
 	waveform_visual?: unknown;
 	words_timestamps?: unknown;
-};
+}
 
 /**
  * Splits detailed compose's `multipart/mixed` body into its JSON part and its
@@ -273,8 +278,8 @@ export function parseDetailed(
 	// One character per byte, so an index into the text is one into the body.
 	const text = new TextDecoder("latin1").decode(body);
 	const boundary =
-		/boundary="?([^";]+)"?/i.exec(contentType ?? "")?.[1] ??
-		text.slice(0, text.search(/\r?\n/)).replace(/^--/, "");
+		BOUNDARY_PARAM.exec(contentType ?? "")?.[1] ??
+		text.slice(0, text.search(LINE_BREAK)).replace(LEADING_DASHES, "");
 	const delimiter = `--${boundary}`;
 	let json: DetailedJson | undefined;
 	let audio: Uint8Array<ArrayBuffer> | undefined;
@@ -286,7 +291,7 @@ export function parseDetailed(
 		}
 		const next = text.indexOf(`\n${delimiter}`, partStart);
 		const end = next === -1 ? text.length : next;
-		const split = /\r?\n\r?\n/.exec(text.slice(partStart, end));
+		const split = BLANK_LINE.exec(text.slice(partStart, end));
 		if (split) {
 			const part = text.slice(partStart, end);
 			const headers = part.slice(0, split.index).toLowerCase();

@@ -159,12 +159,12 @@ export const ragMock = (
 });
 
 /** One entry the in-memory RAG fake holds. */
-export type FakeRagEntry = {
-	namespace: string;
-	key: string;
-	text: string;
+export interface FakeRagEntry {
 	filterValues: { name: string; value: string }[];
-};
+	key: string;
+	namespace: string;
+	text: string;
+}
 
 /** Lower-cased words of a text, for the fake's searches. */
 const wordsOf = (text: string) =>

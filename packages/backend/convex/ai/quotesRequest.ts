@@ -81,7 +81,7 @@ export async function requestQuoteText(args: {
 		if (parsed.title) {
 			const titleCheck = validateTitle(parsed.title, parsed.quote);
 			if (titleCheck.ok) {
-				title = parsed.title;
+				({ title } = parsed);
 			} else {
 				console.warn(
 					`[quotesDistiller] Title rejected for ${args.label} (quote kept): ${titleCheck.reason}`

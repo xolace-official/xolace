@@ -24,6 +24,8 @@ import {
 } from "../test/mocks.helpers";
 import { yourPieces } from "../test/pieces.helpers";
 
+const UP_TO_60_CHARACTERS = /up to 60 characters/;
+
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
@@ -99,10 +101,10 @@ const RETURNED = {
 	},
 };
 
-type Body = {
-	music_length_ms?: number;
+interface Body {
 	composition_plan?: { chunks: { duration_ms: number }[] };
-};
+	music_length_ms?: number;
+}
 
 beforeEach(() => {
 	bucket.clear();
@@ -181,7 +183,7 @@ describe("renaming a piece (#1007)", () => {
 		for (const title of ["a".repeat(61), "   "]) {
 			await expect(
 				user.t.mutation(api.pieces.pieces.rename, { pieceId, title })
-			).rejects.toThrow(/up to 60 characters/);
+			).rejects.toThrow(UP_TO_60_CHARACTERS);
 		}
 
 		expect((await mine(user))[0]?.title).toBe(sixty);

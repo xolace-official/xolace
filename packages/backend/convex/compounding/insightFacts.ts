@@ -10,30 +10,30 @@
  */
 import type { Domain } from "../lib/understandingVocab";
 
-export type FactSession = {
-	id: string;
-	at: number;
-	domains: Domain[];
-	intensity: number;
-	/** A joy- or love-family emotion. */
-	good: boolean;
-	/** How it sat at the end: lighter, same, heavier, unsure. */
-	moodAfter: string | null;
-	/** The later check-in's answer. */
-	checkIn: string | null;
+export interface FactSession {
 	/** Texture life areas (people, places) beside its domains. */
 	alsoAbout: string[];
-	theirWords: string[];
+	at: number;
+	/** The later check-in's answer. */
+	checkIn: string | null;
+	domains: Domain[];
+	/** A joy- or love-family emotion. */
+	good: boolean;
+	id: string;
+	intensity: number;
+	/** How it sat at the end: lighter, same, heavier, unsure. */
+	moodAfter: string | null;
 	/** What to search with; null for a crisis session (metadata only). */
 	text: string | null;
-};
+	theirWords: string[];
+}
 
-type Opts = {
+interface Opts {
 	now: number;
-	when: (at: number) => string;
 	/** Ids of the sessions most like this text, in the person's own namespace. */
 	search: (text: string) => Promise<string[]>;
-};
+	when: (at: number) => string;
+}
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 21;
@@ -75,15 +75,15 @@ export async function rawMaterial(
 		if (!s.text) {
 			return []; // a crisis session's words never leave as a query
 		}
-		if (!asked.has(s.id)) {
-			asked.set(
-				s.id,
-				search(s.text).catch(() => [])
-			);
+		let pending = asked.get(s.id);
+		if (!pending) {
+			pending = search(s.text).catch(() => []);
+			asked.set(s.id, pending);
 		}
-		return (await asked.get(s.id)!).flatMap((id) =>
-			id !== s.id && byId.has(id) ? [byId.get(id)!] : []
-		);
+		return (await pending).flatMap((id) => {
+			const hit = id === s.id ? undefined : byId.get(id);
+			return hit ? [hit] : [];
+		});
 	};
 
 	const heavy = [...sessions]

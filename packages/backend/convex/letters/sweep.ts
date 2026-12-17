@@ -88,7 +88,7 @@ export const placeWaiting = internalMutation({
 	handler: async (ctx, args) => {
 		const now = Date.now();
 		const skip = new Set(args.skip);
-		const after = args.after;
+		const { after } = args;
 		const letters = ctx.db
 			.query("letters")
 			.withIndex("by_status_checked", (q) =>

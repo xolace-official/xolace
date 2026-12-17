@@ -91,7 +91,7 @@ describe("saved quotes", () => {
 		isPlus = false;
 		await expect(
 			user.t.mutation(api.dailyQuotes.save, { quoteId })
-		).rejects.toThrow(/Xolace\+ required/);
+		).rejects.toThrow("Xolace+ required");
 		expect(await savedCount(user)).toBe(0);
 
 		// Kept while subscribed, then lapsed: letting go must never be gated.
@@ -109,7 +109,7 @@ describe("saved quotes", () => {
 
 		await expect(
 			other.t.mutation(api.dailyQuotes.save, { quoteId })
-		).rejects.toThrow(/Not your quote/);
+		).rejects.toThrow("Not your quote");
 		expect(await savedCount(owner)).toBe(0);
 	});
 
