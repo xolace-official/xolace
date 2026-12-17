@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import type { IntakeV2Step } from "@/features/intake/v2/machine";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 
 const SEGMENTS = [1, 2, 3] as const;
 

@@ -14,8 +14,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { AppText } from "@/components/shared/app-text";
+import { cn } from "@/lib/cn";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
-import { cn } from "@/lib/utils";
 
 const DEFAULT_HOLD_DURATION_MS = 3000;
 const PRESS_SCALE = 0.96;

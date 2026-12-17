@@ -1,7 +1,5 @@
 import { useCSSVariable } from "uniwind";
 
-type Tone = "day" | "late";
-
 const NAMES = {
 	day: {
 		chip: ["peers-chip", "peers-chip-edge", "peers-chip-shadow"],

@@ -61,7 +61,6 @@ export function KeptStack(p: Props) {
 		},
 		runOnJS: true,
 	});
-	const soft = { backgroundColor: q.keptSoft };
 	const onKept = { color: q.keptInk };
 
 	return (

@@ -66,15 +66,17 @@ export function useThread(earlier: ThreadLine[] = []) {
 				.filter((t) => t.text.trim() !== "")
 		);
 	};
-	const open = () =>
-		(live.current ??= {
+	const open = () => {
+		live.current ??= {
 			final: null,
 			id: add({ live: true, speaker: "companion", text: "", via: "voice" }),
 			playhead: 0,
 			tags: { inTag: false, space: true },
 			timers: [],
 			whole: false,
-		});
+		};
+		return live.current;
+	};
 	const settleLater = (l: LiveTurn) => {
 		const at = Math.max(Date.now(), l.playhead) + SETTLE_MS;
 		l.timers.push(

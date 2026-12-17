@@ -262,7 +262,7 @@ function useGestures(eng: SharedValue<Engine | null>, wake: () => void) {
 			let rattled = false;
 			eng.modify((e) => {
 				"worklet";
-				if (!e || e.phase !== "open") {
+				if (e?.phase !== "open") {
 					axis.set(AXIS.none);
 					return e;
 				}

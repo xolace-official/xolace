@@ -122,13 +122,13 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 						chart="Heatmap chart"
 						data={accessibilityCells}
 						disabled={accessible === false}
-						onAccessibilityDatumPress={onAccessibilityDatumPress}
-						valueOf={(cell) => [
+						entriesOf={(cell) => [
 							["date", cell.date],
 							["column", cell.column],
 							["row", cell.row],
 							["count", cell.count],
 						]}
+						onAccessibilityDatumPress={onAccessibilityDatumPress}
 					/>
 
 					{parts.x ? (

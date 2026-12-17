@@ -53,7 +53,7 @@ export function useDailyQuoteOffer() {
 		return preparePushDelivery(
 			prefs?.notifications.enabled === true,
 			(pushToken) => registerToken({ autoEnable: false, pushToken })
-		).then((readiness): Promise<string | null> | string | null => {
+		).then(async (readiness): Promise<string | null> => {
 			if (readiness === "blocked") {
 				return QUOTE_COPY.dailyQuote.blocked;
 			}
@@ -65,12 +65,11 @@ export function useDailyQuoteOffer() {
 				readiness === "registered" && timezone
 					? { notificationTimezone: timezone }
 					: {};
-			return updatePreferences({
+			await updatePreferences({
 				...zone,
 				notificationDailyQuote: offerAnswer(slot),
-			}).then(() =>
-				QUOTE_COPY.dailyQuote.turnedOn(QUOTE_COPY.dailyQuote.slots[slot])
-			);
+			});
+			return QUOTE_COPY.dailyQuote.turnedOn(QUOTE_COPY.dailyQuote.slots[slot]);
 		});
 	};
 

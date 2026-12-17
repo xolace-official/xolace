@@ -23,7 +23,7 @@ function keyed(u: number, values: readonly number[]) {
 			return values[i - 1] + (values[i] - values[i - 1]) * f;
 		}
 	}
-	return values[values.length - 1];
+	return values.at(-1);
 }
 
 function evenTable(p0: Pt, p1: Pt, p2: Pt, p3: Pt): Pt[] {

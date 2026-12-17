@@ -9,7 +9,7 @@ import {
 
 function response(
 	identifier: string,
-	data?: Record<string, any>,
+	data?: Record<string, unknown>,
 	body?: string
 ): TapResponse {
 	return { notification: { request: { content: { body, data }, identifier } } };

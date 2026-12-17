@@ -1,3 +1,4 @@
+// biome-ignore lint/performance/noBarrelFile: @/lib/haptics is the one entry for haptics (apps/mobile/AGENTS.md, Motion and haptics).
 export { type BreathStep, useBreathHaptics } from "./breath";
 export { useBurnHaptic } from "./burn";
 export {

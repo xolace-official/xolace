@@ -29,8 +29,6 @@ describe("rateCtaState", () => {
 });
 
 describe("declineCooldownActive", () => {
-	const DAY = 86_400_000;
-
 	const cases: { inMs?: number; expected: boolean; label: string }[] = [
 		{ expected: false, label: "no cooldown on the row" },
 		{ expected: true, inMs: 1000, label: "a second left" },

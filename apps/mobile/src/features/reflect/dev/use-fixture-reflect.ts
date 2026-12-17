@@ -2,7 +2,7 @@ import { REFINEMENT_MAX_TURNS } from "@xolace/backend/shared";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { COPY } from "../copy";
-import type { Reflect, ReflectUi } from "../reflect-data";
+import type { ReflectUi, Reflect as ReflectValue } from "../reflect-data";
 import {
 	LAND_MS,
 	mirrorSentences,
@@ -21,7 +21,7 @@ import {
 	TIMES,
 } from "./fixtures";
 
-type S = Reflect["state"];
+type S = ReflectValue["state"];
 export type FixtureState = Omit<S, "yourWords" | "mirror" | "resources"> & {
 	answer: Answer;
 	sent: string;
@@ -81,7 +81,9 @@ const FIXTURE_DEFAULTS: FixtureState = {
 const S_MS = 1000;
 const REWRITE_MS = 1100;
 
-export function useFixtureReflect(initial: Partial<FixtureState>): Reflect {
+export function useFixtureReflect(
+	initial: Partial<FixtureState>
+): ReflectValue {
 	const [f, setF] = useState<FixtureState>({ ...FIXTURE_DEFAULTS, ...initial });
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 	const patch = (p: Partial<FixtureState>) => setF((s) => ({ ...s, ...p }));

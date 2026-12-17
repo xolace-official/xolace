@@ -39,9 +39,11 @@ export function useChatWarmup(
 			inFlight = true;
 			chatLocalDataSettled()
 				.then(async (generation) => {
-					await hydrateChannelsFromCache(client, ids).catch((error) =>
-						console.error("[connect] channel cache read failed", error)
-					);
+					try {
+						await hydrateChannelsFromCache(client, ids);
+					} catch (error) {
+						console.error("[connect] channel cache read failed", error);
+					}
 					if (generation !== chatLocalDataGeneration()) {
 						return;
 					}

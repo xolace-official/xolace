@@ -93,5 +93,7 @@ export const createFounderClipPath = (
 			return blobPath(width, height);
 		case "flower":
 			return flowerPath(width, height);
+		default:
+			return shape satisfies never;
 	}
 };

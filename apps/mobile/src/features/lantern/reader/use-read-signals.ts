@@ -145,7 +145,9 @@ export function useReadSignals(n: {
 		leaveAt: (share: number | null) => {
 			// Losing auth unmounts the reader before it re-renders, so `isAuthenticated` is stale
 			// here; `sync` is @internal to convex/react (1.45).
-			const { sync } = convex as unknown as { sync: { hasAuth(): boolean } };
+			const { sync } = convex as unknown as {
+				sync: { hasAuth: () => boolean };
+			};
 			if (isPreview || share === null || !sync.hasAuth()) {
 				return;
 			}

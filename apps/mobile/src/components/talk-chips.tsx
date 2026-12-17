@@ -1,7 +1,7 @@
 import { PressableFeedback } from "heroui-native";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 
 export type Chip<T extends string> = {
 	value: T;

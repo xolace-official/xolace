@@ -9,7 +9,7 @@ import {
 	PRIVACY_POLICY,
 	TERMS_OF_SERVICE,
 } from "@/components/shared/legal-content";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 
 const SPINNER_ENTERING = FadeIn.delay(50);
 

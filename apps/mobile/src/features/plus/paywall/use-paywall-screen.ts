@@ -32,7 +32,10 @@ export type PaywallProps = {
 	surface?: PaywallSurface;
 	companionName: string;
 	sessionId?: Id<"sessions">;
-	onExit?: (reason: PaywallExitReason) => void | Promise<boolean>;
+	/** May resolve `false` when the exit wasn't written, to keep the paywall open. */
+	onExit?:
+		| ((reason: PaywallExitReason) => void)
+		| ((reason: PaywallExitReason) => Promise<boolean>);
 };
 
 const priceOf = (pkg: PurchasesPackage | null, plan: PlanId) =>
@@ -113,13 +116,18 @@ export function usePaywallScreen({
 		}
 		exiting.current = true;
 		setIsExiting(true);
-		Promise.resolve(closePaywall(reason)).then((written) => {
+		Promise.resolve(closePaywall(reason)).then((written: unknown) => {
 			if (written !== false) {
 				return;
 			}
 			exiting.current = false;
 			setIsExiting(false);
 		});
+	};
+
+	// Fire and forget: Kindling is a bonus; a failed request doesn't undo the purchase.
+	const requestKindlingQuietly = (id: NonNullable<typeof sessionId>) => {
+		requestKindling({ sessionId: id }).catch(console.error);
 	};
 
 	const buy = () => {
@@ -133,7 +141,7 @@ export function usePaywallScreen({
 					return;
 				}
 				if (sessionId) {
-					requestKindling({ sessionId }).catch(console.error);
+					requestKindlingQuietly(sessionId);
 				}
 				exit("purchased");
 			})

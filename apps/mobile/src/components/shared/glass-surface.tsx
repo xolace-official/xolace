@@ -40,8 +40,8 @@ export function GlassSurface({
 	const inner = <View className={className}>{children}</View>;
 	if (!isLiquidGlassAvailable()) {
 		return (
-			<View style={[shape, { backgroundColor: surface + "CC" }]}>
-				<View style={tint ? { backgroundColor: tintColor + "1A" } : undefined}>
+			<View style={[shape, { backgroundColor: `${surface}CC` }]}>
+				<View style={tint ? { backgroundColor: `${tintColor}1A` } : undefined}>
 					{inner}
 				</View>
 			</View>
@@ -56,9 +56,9 @@ export function GlassSurface({
 			style={[
 				shape,
 				interactive && unclipped,
-				{ backgroundColor: surface + "40" },
+				{ backgroundColor: `${surface}40` },
 			]}
-			tintColor={tint ? tintColor + "33" : undefined}
+			tintColor={tint ? `${tintColor}33` : undefined}
 		>
 			{inner}
 		</GlassView>

@@ -22,14 +22,14 @@ export function AuroraArc({ height = 320 }: Props) {
 			<Circle c={accentCenter} r={width * 0.62}>
 				<RadialGradient
 					c={accentCenter}
-					colors={[accent + "24", accent + "00"]}
+					colors={[`${accent}24`, `${accent}00`]}
 					r={width * 0.62}
 				/>
 			</Circle>
 			<Circle c={emberCenter} r={width * 0.8}>
 				<RadialGradient
 					c={emberCenter}
-					colors={[ember + "3A", ember + "10", ember + "00"]}
+					colors={[`${ember}3A`, `${ember}10`, `${ember}00`]}
 					r={width * 0.8}
 				/>
 			</Circle>

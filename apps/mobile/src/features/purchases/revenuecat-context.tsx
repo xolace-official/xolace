@@ -225,7 +225,11 @@ export function RevenueCatProvider({
 					return true;
 				}
 				return false;
-			} catch (error: any) {
+			} catch (caught) {
+				const error = caught as {
+					userCancelled?: boolean;
+					code?: string;
+				} | null;
 				if (error?.userCancelled) {
 					posthog.capture("purchase_failed", {
 						package: pkg.identifier,

@@ -139,7 +139,7 @@ export function paintVolume(
 	}
 	// The full face goes over the whole body, on each eye's plane, so it turns with the body;
 	// the mouth (or the beak) rides the front eye.
-	const front = eyes.length > 0 ? eyes[eyes.length - 1] : null;
+	const front = eyes.length > 0 ? eyes.at(-1) : null;
 	for (const eye of eyes) {
 		if (look.face === null && !(look.beak && eye === front)) {
 			continue;

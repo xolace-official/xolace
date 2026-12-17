@@ -45,7 +45,9 @@ export type RenderedTree = {
 
 /** Mounts components that render no host elements, so a test can see what mounts and remounts. */
 export function renderTree(node: ReactNode): RenderedTree {
-	(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+	(
+		globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+	).IS_REACT_ACT_ENVIRONMENT = true;
 	const container = { children: [] as unknown[] };
 	const root = reconciler.createContainer(
 		container,
@@ -137,4 +139,4 @@ const reconciler = Reconciler({
 	unhideInstance: noop,
 	unhideTextInstance: noop,
 	waitForCommitToBeReady: () => null,
-} as any);
+} as unknown as Parameters<typeof Reconciler>[0]);
