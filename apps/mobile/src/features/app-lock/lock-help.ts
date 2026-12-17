@@ -5,7 +5,9 @@ import type { AppLockStatus } from "@/features/app-lock/app-lock-types";
  * gate's `readingHelp`, help swaps the content and the gate behind it stays shut: the rest
  * of the app stays covered the whole time. Help lasts only as long as the lock it opened
  * from: once the status leaves `locked` (an unlock, or a sign-out while locked), it closes,
- * so the next lock, or the next account's, opens on the lock screen.
+ * so the next lock, or the next account's, opens on the lock screen. That covers every
+ * account change because each one restarts the machine at `loading` (`startFor`) before
+ * the new account's setting is read: keep it so, or key help on the user too.
  */
 export type LockHelp = {
 	readonly status: AppLockStatus;
