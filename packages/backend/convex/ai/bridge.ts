@@ -223,11 +223,12 @@ function buildBridgePrompt(input: DraftInput): string {
 		: "This is not someone they bare everything to. Convey that something is heavy and they want to connect, WITHOUT dumping the rawest specifics. Signal, don't over-disclose.";
 
 	// opener: address term is the one field a prompt can't infer.
-	const opener = addressTerm
-		? `Open with "${addressTerm}" — that's what they actually call this person.`
-		: recipientRelationship
-			? `Open with a warm, natural greeting for a ${recipientRelationship}. Do NOT open with their legal first name — almost no one starts a heavy message to someone close that way.`
-			: `Open with a warm, natural greeting. You may use "${recipientName}" only if a casual first-name greeting genuinely fits.`;
+	let opener = `Open with a warm, natural greeting. You may use "${recipientName}" only if a casual first-name greeting genuinely fits.`;
+	if (addressTerm) {
+		opener = `Open with "${addressTerm}" — that's what they actually call this person.`;
+	} else if (recipientRelationship) {
+		opener = `Open with a warm, natural greeting for a ${recipientRelationship}. Do NOT open with their legal first name — almost no one starts a heavy message to someone close that way.`;
+	}
 
 	return `You are helping someone write the FIRST message to a person they want to talk to, right after a private session where an AI helped them find precise words for a feeling they couldn't name on their own.
 

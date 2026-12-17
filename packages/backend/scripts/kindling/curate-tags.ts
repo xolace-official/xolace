@@ -170,19 +170,18 @@ async function main() {
 	// been curated by a prior run — skip it so a retry after a partial failure
 	// doesn't re-spend API calls or risk the (non-deterministic) model
 	// flip-flopping tags that already landed. --force re-curates everyone.
-	const toCurate =
-		only.size > 0
-			? musicTracks.filter((t) => only.has(t.slug))
-			: force
-				? musicTracks
-				: musicTracks.filter(
-						(t) =>
-							t.sourceTags === undefined ||
-							(moved &&
-								(t.tags.length === 0 ||
-									(reviews[t.slug] !== undefined &&
-										`music_topic_${reviews[t.slug].topic}` !== t.topic)))
-					);
+	const uncurated = (t: (typeof musicTracks)[number]) =>
+		t.sourceTags === undefined ||
+		(moved &&
+			(t.tags.length === 0 ||
+				(reviews[t.slug] !== undefined &&
+					`music_topic_${reviews[t.slug].topic}` !== t.topic)));
+	let toCurate = musicTracks.filter(uncurated);
+	if (only.size > 0) {
+		toCurate = musicTracks.filter((t) => only.has(t.slug));
+	} else if (force) {
+		toCurate = musicTracks;
+	}
 	const skipped = musicTracks.length - toCurate.length;
 	if (skipped > 0) {
 		console.log(

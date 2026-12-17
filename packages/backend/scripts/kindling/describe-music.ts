@@ -65,15 +65,19 @@ const mediaDir = path.join(dir, "media");
 const out = option("--out") ?? "what-its-for.review";
 const reviewPath = path.join(dir, `${out}.json`);
 const reportPath = path.join(dir, `${out}.md`);
-const MODEL = option("--model") ?? "gemini-3.8-flash";
 /** OpenRouter model ids are `vendor/model`; OpenAI's start `gpt-`; the rest are Gemini. */
-const PROVIDER = flag("--vertex")
-	? "vertex"
-	: MODEL.includes("/")
-		? "openrouter"
-		: MODEL.startsWith("gpt-")
-			? "openai"
-			: "gemini";
+function providerFor(model: string, vertex: boolean) {
+	if (vertex) {
+		return "vertex";
+	}
+	if (model.includes("/")) {
+		return "openrouter";
+	}
+	return model.startsWith("gpt-") ? "openai" : "gemini";
+}
+
+const MODEL = option("--model") ?? "gemini-3.8-flash";
+const PROVIDER = providerFor(MODEL, flag("--vertex"));
 const LIMIT = Number(option("--limit") ?? Number.POSITIVE_INFINITY);
 const ONLY = option("--slug")?.split(",");
 

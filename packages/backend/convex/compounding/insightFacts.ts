@@ -113,8 +113,14 @@ export async function rawMaterial(
 		});
 	}
 
+	const checkInScore = (checkIn: string | null) => {
+		if (checkIn === "processed") {
+			return 3;
+		}
+		return checkIn === "lighter" ? 2 : 0;
+	};
 	const reliefScore = (s: FactSession) =>
-		(s.checkIn === "processed" ? 3 : s.checkIn === "lighter" ? 2 : 0) +
+		checkInScore(s.checkIn) +
 		(s.moodAfter === "lighter" ? 1 : 0) +
 		(s.good ? 1 : 0);
 	const reliefSources = [];
