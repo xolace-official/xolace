@@ -40,6 +40,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.clearAllMocks();
 	(Platform as { OS: string }).OS = "ios";
 });
@@ -64,17 +65,34 @@ describe("screen privacy with the lock on", () => {
 		]);
 	});
 
-	it("lets go only of the screen that left", () => {
+	it("lets go only of the screen that left, once it has slid away", () => {
+		vi.useFakeTimers();
 		gate.followLock(ON);
 		gate.showPrivateScreens(["check-in-1", "talk-1"]);
 		gate.showPrivateScreens(["talk-1"]);
+		// The state moves as the pop starts; the screen is still on show, sliding out.
+		expect(allowed()).toEqual([]);
+		vi.runAllTimers();
 		expect(allowed()).toEqual(["xolace.private.check-in-1"]);
 	});
 
+	it("keeps the block of a screen that comes back before it has slid away", () => {
+		vi.useFakeTimers();
+		gate.followLock(ON);
+		gate.showPrivateScreens(["talk-1"]);
+		gate.showPrivateScreens([]);
+		gate.showPrivateScreens(["talk-1"]);
+		vi.runAllTimers();
+		expect(allowed()).toEqual([]);
+		expect(prevented()).toEqual(["xolace.private.talk-1"]);
+	});
+
 	it("blocks the next screen before it lets go of the last", () => {
+		vi.useFakeTimers();
 		gate.followLock(ON);
 		gate.showPrivateScreens(["talk-1"]);
 		gate.showPrivateScreens(["chat-a"]);
+		vi.runAllTimers();
 		const blockChat =
 			capture.preventScreenCaptureAsync.mock.invocationCallOrder[1];
 		const releaseTalk =
@@ -82,7 +100,7 @@ describe("screen privacy with the lock on", () => {
 		expect(blockChat).toBeLessThan(releaseTalk ?? 0);
 	});
 
-	it("lets go of every block while covered, and takes them back on unlock", () => {
+	it("lets go of every block at once when covered, and takes them back on unlock", () => {
 		gate.followLock(ON);
 		gate.showPrivateScreens(["check-in-1", "talk-1"]);
 		gate.followLock(COVERED);
@@ -139,6 +157,7 @@ describe("screen privacy with the lock on", () => {
 		]);
 	});
 
+	// The app lock follows every app state change, so a return to the app is a change too.
 	it("reports a block that failed and tries it again at the next change", async () => {
 		capture.preventScreenCaptureAsync.mockRejectedValueOnce(
 			new Error("no key window")
