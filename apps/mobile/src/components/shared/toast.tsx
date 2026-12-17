@@ -4,7 +4,7 @@ import {
 	type ToastManager,
 	type ToastRootAnimation,
 } from "heroui-native";
-import { AccessibilityInfo, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import {
@@ -16,11 +16,14 @@ import {
 	toastHaptic,
 } from "@/components/shared/toast-model";
 import { REDUCED_FADE_MS } from "@/design/springs";
+import { announce } from "@/lib/announce";
 import { cn } from "@/lib/cn";
 import { playErrorNotice } from "@/lib/haptics";
 
 type Presenter = { manager: ToastManager; reduced: boolean };
-export const toastChannel = createToastChannel<Presenter>();
+export const toastChannel = createToastChannel<Presenter>({
+	onHold: ({ manager }) => manager.hide("all"),
+});
 
 const DOT: Record<ToastVariant, string | null> = {
 	danger: "bg-danger",
@@ -56,11 +59,15 @@ export function toast(message: string, opts: ToastOptions = {}) {
 			duration: toastDuration(opts),
 		});
 		toastHaptic(opts, playErrorNotice)?.();
-		AccessibilityInfo.announceForAccessibility(
-			toastAnnouncement(message, opts)
-		);
+		announce(toastAnnouncement(message, opts));
 	});
 }
+
+/** While held (the app lock's cover is up), no toast shows; the latest waits for release. */
+export const holdToasts = (held: boolean) => toastChannel.hold(held);
+
+/** Drops the toast waiting on a hold (a sign-out while locked), so it never shows. */
+export const dropHeldToast = () => toastChannel.drop();
 
 type PillProps = ToastComponentProps & {
 	message: string;

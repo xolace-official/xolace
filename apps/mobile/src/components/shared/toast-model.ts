@@ -30,27 +30,49 @@ export function toastHaptic(
 	return variant === "warning" || variant === "danger" ? problem : null;
 }
 
-export function createToastChannel<P>() {
+/**
+ * Hands each `toast()` to the bridge that draws it. Until the bridge mounts, or while the
+ * channel is held (the app lock's cover is up), only the latest toast waits, and it shows
+ * once both are past: a toast never draws over the lock or is read out beneath it.
+ * `onHold` clears whatever is already on screen when the hold starts.
+ */
+export function createToastChannel<P>({
+	onHold,
+}: {
+	onHold?: (p: P) => void;
+} = {}) {
 	let presenter: P | null = null;
+	let held = false;
 	let waiting: ((p: P) => void) | null = null;
+	const flush = () => {
+		if (presenter && !held && waiting) {
+			const run = waiting;
+			waiting = null;
+			run(presenter);
+		}
+	};
 	return {
 		attach(next: P) {
 			presenter = next;
-			if (waiting) {
-				const run = waiting;
-				waiting = null;
-				run(next);
-			}
+			flush();
 		},
 		detach() {
 			presenter = null;
 		},
-		send(run: (p: P) => void) {
-			if (presenter) {
-				run(presenter);
-			} else {
-				waiting = run;
+		/** Forgets the waiting toast: the hold ended with no one left to show it to. */
+		drop() {
+			waiting = null;
+		},
+		hold(nextHeld: boolean) {
+			if (nextHeld && !held && presenter) {
+				onHold?.(presenter);
 			}
+			held = nextHeld;
+			flush();
+		},
+		send(run: (p: P) => void) {
+			waiting = run;
+			flush();
 		},
 	};
 }

@@ -2,7 +2,6 @@ import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/convex/_generated/api";
 import { EVENT_PROMPT_CARRY_MS } from "@xolace/backend/shared";
 import { useMutation, useQuery } from "convex/react";
-import { router } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { openBrowserAsync } from "expo-web-browser";
 import { usePostHog } from "posthog-react-native";
@@ -12,6 +11,7 @@ import { useFullContext } from "@/lib/convex/use-full-context";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
+import { sendRoute, useNavigationHeld } from "@/lib/navigation-gate";
 import { useAppStore } from "@/store/store";
 import {
 	awayOf,
@@ -142,24 +142,34 @@ export function useComingBackHost(): {
 		});
 	}, [away, card, day, due, event, name, setLive]);
 
+	// The episode says greeted and open only once the greeting really opens: a lock can
+	// land after this fires, and a later route can replace it while held (#1140).
 	const greet = useEffectEvent((greetedKey: string) => {
-		useEpisode.getState().markGreeted(greetedKey);
-		useEpisode.getState().openGreeting("greet", { away, items, name });
-		posthog.capture("welcome_back_shown", {
-			away,
-			check_in: items.card !== null,
-			freeze: items.freeze !== null,
-			prompt: items.event !== null,
+		sendRoute({
+			action: "push",
+			href: "/welcome-back",
+			onOpen: () => {
+				useEpisode.getState().markGreeted(greetedKey);
+				useEpisode.getState().openGreeting("greet", { away, items, name });
+				posthog.capture("welcome_back_shown", {
+					away,
+					check_in: items.card !== null,
+					freeze: items.freeze !== null,
+					prompt: items.event !== null,
+				});
+			},
 		});
-		router.push("/welcome-back");
 	});
+	// `due` turns true on a cold start or a return, just when the app lock may be up: the
+	// greeting waits for unlock, and opens through the gate in case it locks meanwhile (#1140).
+	const held = useNavigationHeld();
 	useEffect(() => {
-		if (!(focused && due)) {
+		if (!(focused && due) || held) {
 			return;
 		}
 		const id = setTimeout(() => greet(key), GREET_AFTER_MS);
 		return () => clearTimeout(id);
-	}, [focused, due, key]);
+	}, [focused, due, held, key]);
 
 	const setBlocking = useAppStore((s) => s.setHomeSheetBlocking);
 	const setOpen = useAppStore((s) => s.setHomeSheetOpen);
@@ -237,8 +247,11 @@ export function useWelcomeBack(): WelcomeBack {
 			landDeferred: ep.landDeferred,
 			openCheckIn: () => {
 				setTimeout(() => {
-					useEpisode.getState().setCheckInOpen(true);
-					router.push("/check-in");
+					sendRoute({
+						action: "push",
+						href: "/check-in",
+						onOpen: () => useEpisode.getState().setCheckInOpen(true),
+					});
 				}, OPEN_AFTER_MS);
 			},
 			openPrompt: () => {
@@ -289,8 +302,12 @@ export function useReturnPill(): ReturnPill {
 	return {
 		actions: {
 			open: () => {
-				useEpisode.getState().openGreeting("left", { away, items, name });
-				router.push("/welcome-back");
+				sendRoute({
+					action: "push",
+					href: "/welcome-back",
+					onOpen: () =>
+						useEpisode.getState().openGreeting("left", { away, items, name }),
+				});
 			},
 		},
 		state: {

@@ -7,8 +7,22 @@ export type ScreenContext = {
 	readonly reducedMotion: boolean;
 };
 
+/**
+ * Screenshots and screen recording of a root screen while the app lock is on (#1141).
+ * - `blocked`: blocked while it shows, alone or beneath a sheet. The user's own words.
+ * - `follows`: blocks only what shows beneath it: a sheet over Talk is blocked, and so is
+ *   a full screen opened straight from Talk while it's open (Talk shows as it slides or is
+ *   swiped back). A second full screen above that isn't.
+ * - `allowed`: never blocked, even over a blocked screen: crisis help and share screens.
+ * With the lock off, nothing is ever blocked. Only routes of the (protected) stack choose:
+ * a screen inside a nested stack (settings' pages, a tab's, crisis resources') can't be
+ * blocked, since screen privacy walks only this stack.
+ */
+export type LockCapture = "blocked" | "follows" | "allowed";
+
 export type RootScreen = {
 	readonly name: string;
+	readonly capture: LockCapture;
 	readonly options?:
 		| NativeStackNavigationOptions
 		| ((context: ScreenContext) => NativeStackNavigationOptions);

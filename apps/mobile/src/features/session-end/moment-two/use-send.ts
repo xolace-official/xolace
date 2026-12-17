@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo } from "react-native";
 import { Presets } from "react-native-pulsar";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
+import { announce } from "@/lib/announce";
 import { playSoftPress } from "@/lib/haptics";
 import { COPY } from "../copy";
 import { SESSION_FACE } from "../face/session-face";
@@ -66,7 +66,7 @@ export function useSend({ face, clocks, reduced, onShare }: Args) {
 			SESSION_FACE.watch
 		);
 		face.hop();
-		AccessibilityInfo.announceForAccessibility(COPY.share.left);
+		announce(COPY.share.left);
 	};
 
 	const send = (how: "tap" | "hold") => {
@@ -84,7 +84,7 @@ export function useSend({ face, clocks, reduced, onShare }: Args) {
 		}
 		face.to(SESSION_FACE.watch);
 		warm.set(fade(1, WARM_MS));
-		AccessibilityInfo.announceForAccessibility(COPY.share.leaving);
+		announce(COPY.share.leaving);
 		clocks.run("cs");
 		at(reduced ? TS.reducedLand : TS.land, land);
 	};
@@ -98,7 +98,7 @@ export function useSend({ face, clocks, reduced, onShare }: Args) {
 		onShare(false);
 		gone.set(fade(1, reduced ? REDUCED_MS : TS.slotOut));
 		face.to(SESSION_FACE.nod);
-		AccessibilityInfo.announceForAccessibility(COPY.share.kept);
+		announce(COPY.share.kept);
 	};
 
 	const holdNow = () => {

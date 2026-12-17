@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard } from "react-native";
+import { Keyboard } from "react-native";
+import { announce } from "@/lib/announce";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
 import { LETTER_MOTION } from "../letter-motion";
 import {
@@ -74,7 +75,7 @@ export function useWriteStage({
 		setLine(moves.line);
 		setCare(moves.care);
 		if (moves.announce) {
-			AccessibilityInfo.announceForAccessibility(moves.announce);
+			announce(moves.announce);
 		}
 	}, [late, played]);
 
@@ -91,7 +92,7 @@ export function useWriteStage({
 		}
 		const say = () => {
 			if (moves.announce) {
-				AccessibilityInfo.announceForAccessibility(moves.announce);
+				announce(moves.announce);
 			}
 		};
 		const next = moves.next;

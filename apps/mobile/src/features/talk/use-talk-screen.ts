@@ -12,6 +12,7 @@ import { toast } from "@/components/shared/toast";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playAffirmativePress } from "@/lib/haptics";
+import { sendRoute } from "@/lib/navigation-gate";
 import { talkCredits } from "@/lib/talk/talk-time";
 import { useCompanionName } from "@/lib/talk/use-companion-name";
 import { useTalkStyle } from "@/lib/talk/use-talk-style";
@@ -77,9 +78,10 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	useEffect(() => startReopened(), []);
 	// The server's refusal, when the app couldn't tell first (credits still
 	// loading, or spent elsewhere): offer the way to more, as a low start does.
+	// It can land after the app lock locks, so it waits for unlock (#1140).
 	useEffect(() => {
 		if (talk.error === TALK_COPY.start.timeUsed) {
-			router.push("/more-talk-time");
+			sendRoute({ action: "push", href: "/more-talk-time" });
 		}
 	}, [talk.error]);
 	// Only an error that arrives after "Just end" cancels the toast: one from earlier in the

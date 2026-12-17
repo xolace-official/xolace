@@ -9,5 +9,5 @@ const PAYWALL_OPTIONS = {
 } as const;
 
 export const plusScreens: readonly RootScreen[] = [
-	{ name: "upgrade", options: PAYWALL_OPTIONS },
+	{ capture: "follows", name: "upgrade", options: PAYWALL_OPTIONS },
 ];

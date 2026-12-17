@@ -1,4 +1,5 @@
-import { AccessibilityInfo, Pressable } from "react-native";
+import { Pressable } from "react-native";
+import { announce } from "@/lib/announce";
 import { COPY } from "../copy";
 import { PATH_H, type TwigView } from "./kindling-model";
 
@@ -37,9 +38,7 @@ export function StepTargets({ nodes, twigs, shown, current, onPeek }: Props) {
 		onPeek(i);
 		const twig = twigs[i];
 		if (twig) {
-			AccessibilityInfo.announceForAccessibility(
-				`${twig.title}, ${stepState(shown[i], false)}`
-			);
+			announce(`${twig.title}, ${stepState(shown[i], false)}`);
 		}
 	};
 

@@ -1,23 +1,26 @@
 import { useConvexAuth } from "convex/react";
-import { usePathname, useRouter } from "expo-router";
+import { usePathname } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
 import { DevSettings, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import { trackTrayOpened } from "@/lib/feedback-analytics";
+import { sendRoute } from "@/lib/navigation-gate";
 import { useAppStore } from "@/store/store";
 import { FEEDBACK_COPY } from "../copy";
 import { shakeTipDue } from "./shake-tip";
 import { useShakeToOpen } from "./use-shake-to-open";
 
 function useOpenFeedback() {
-	const router = useRouter();
 	const posthog = usePostHog();
 	const pathname = usePathname();
 	return (source: "shake" | "dev_menu") => {
 		trackTrayOpened(posthog, pathname, source);
-		router.push({ params: { from: pathname }, pathname: "/feedback" });
+		sendRoute({
+			action: "push",
+			href: { params: { from: pathname }, pathname: "/feedback" },
+		});
 	};
 }
 

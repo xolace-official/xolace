@@ -28,6 +28,12 @@ describe("pending gift", () => {
 		expect(takePendingGift()).toBe(null);
 	});
 
+	it("keeps the code while the app lock holds navigation, even when someone can claim", () => {
+		setCanClaim(true);
+		expect(routeKeepingGiftCode(LINK, true)).toBe("/");
+		expect(takePendingGift()).toEqual({ code: "K7QX-29PM", kind: "claim" });
+	});
+
 	it("the newest code wins: a later link or a typed code replaces an earlier one", () => {
 		routeKeepingGiftCode(LINK);
 		keepGiftCode("ABCD-2345");

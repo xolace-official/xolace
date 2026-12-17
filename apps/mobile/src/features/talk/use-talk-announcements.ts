@@ -1,10 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
-import { AccessibilityInfo } from "react-native";
+import { announce } from "@/lib/announce";
 import { TALK_COPY } from "./copy";
 import type { TalkScreen } from "./talk-data";
-
-const say = (message: string) =>
-	AccessibilityInfo.announceForAccessibility(message);
 
 export function useTalkAnnouncements(state: TalkScreen["state"]) {
 	const before = state.phase === "start";
@@ -15,7 +12,7 @@ export function useTalkAnnouncements(state: TalkScreen["state"]) {
 	const sayLine = useEffectEvent(() => {
 		if (latest && !before) {
 			const who = latest.speaker === "person" ? TALK_COPY.live.you : state.name;
-			say(`${who}: ${latest.text}`);
+			announce(`${who}: ${latest.text}`);
 		}
 	});
 	useEffect(() => {
@@ -26,13 +23,13 @@ export function useTalkAnnouncements(state: TalkScreen["state"]) {
 
 	useEffect(() => {
 		if (state.error) {
-			say(state.error);
+			announce(state.error);
 		}
 	}, [state.error]);
 
 	useEffect(() => {
 		if (crisis) {
-			say(TALK_COPY.live.helpPeople);
+			announce(TALK_COPY.live.helpPeople);
 		}
 	}, [crisis]);
 }

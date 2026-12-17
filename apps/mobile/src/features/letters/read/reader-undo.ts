@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { announce } from "@/lib/announce";
 import { LETTERS, UNDO_SECONDS } from "../copy";
 import { readerAcknowledged, readerHidden, type Undo } from "../letters-model";
 import { leaveReader } from "../letters-routes";
@@ -21,9 +21,7 @@ export function useReaderUndo({ state, actions }: LetterReader) {
 				kind === "ack"
 					? LETTERS.read.undoAcknowledged
 					: LETTERS.read.undoHidden;
-			AccessibilityInfo.announceForAccessibility(
-				LETTERS.read.undoAvailable(what)
-			);
+			announce(LETTERS.read.undoAvailable(what));
 		}
 	};
 
@@ -38,10 +36,7 @@ export function useReaderUndo({ state, actions }: LetterReader) {
 						setAcknowledgedHere(true);
 						actions.acknowledge();
 					},
-					() =>
-						AccessibilityInfo.announceForAccessibility(
-							LETTERS.read.acknowledged
-						)
+					() => announce(LETTERS.read.acknowledged)
 				);
 			}
 		},
@@ -56,7 +51,7 @@ export function useReaderUndo({ state, actions }: LetterReader) {
 		undoIt: timer.cancel,
 		unhide: () => {
 			actions.unhide();
-			AccessibilityInfo.announceForAccessibility(LETTERS.read.unhidden);
+			announce(LETTERS.read.unhidden);
 		},
 	};
 }

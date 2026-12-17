@@ -1,8 +1,9 @@
 import { useIsFocused } from "expo-router/react-navigation";
 import { type ReactNode, useEffect, useRef } from "react";
-import { AccessibilityInfo, View } from "react-native";
+import { View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
+import { announce } from "@/lib/announce";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { AppText } from "./app-text";
@@ -42,7 +43,7 @@ export function Loading({
 		const step = cantLoadStep(speech.current, { focused, stalled });
 		speech.current = step.next;
 		if (step.announce) {
-			AccessibilityInfo.announceForAccessibilityWithOptions(SPOKEN, {
+			announce(SPOKEN, {
 				queue: true,
 			});
 		}

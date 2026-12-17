@@ -59,10 +59,11 @@ export function setCanClaim(value: boolean) {
 
 /**
  * `+native-intent`: where an incoming link goes, keeping a gift's code for
- * later, or noting its claim sheet opens now.
+ * later, or noting its claim sheet opens now. While the app lock holds
+ * navigation, the code is kept too, and the watcher opens it after unlock.
  */
-export function routeKeepingGiftCode(path: string): string {
-	const route = giftLinkRoute(path, canClaim);
+export function routeKeepingGiftCode(path: string, held = false): string {
+	const route = giftLinkRoute(path, canClaim && !held);
 	if (route.keep !== undefined) {
 		keepGiftCode(route.keep);
 	} else if (giftCodeFromLink(path) !== undefined) {

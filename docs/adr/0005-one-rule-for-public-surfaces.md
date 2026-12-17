@@ -25,6 +25,7 @@ Decided in [Widget v1: Xolace speaks first on the home and lock screen](https://
 - Other "the lock screen isn't private" comments (follow-up nudges, compounding beats) still hold: they guard the two exceptions.
 - Any new public surface (Live Activity, SMS preview, watch complication) inherits this rule rather than deciding afresh.
 - A shared or borrowed phone can show a user's own words. We accept that for everything outside the two exceptions.
+- The **app lock** (#1135) covers the app, not public surfaces: with it on, widgets and notification previews still follow this rule unchanged.
 
 ## Amendment: an anchored check-in's question (#1112)
 

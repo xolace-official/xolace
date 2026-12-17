@@ -27,6 +27,7 @@ import { ReflectDraftGuard } from "@/features/reflect/reflect-draft";
 import { useClearWidgetWhileSignedOut } from "@/features/widgets/widget-sync-host";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { useLetGoOutsideApp, useNavigationHeld } from "@/lib/navigation-gate";
 import { outsideSheet } from "@/lib/root-screen";
 import { OBSERVE_FILTERED_PARAMS, screenName } from "@/lib/screen-name";
 import { ChatLocalDataGuard } from "@/lib/stream-chat/chat-local-data-guard";
@@ -116,6 +117,7 @@ const AppContent = () => {
 		updateRequired,
 	});
 	const revealed = useLaunchRevealed();
+	const navigationHeld = useNavigationHeld();
 	// A root sheet can't present over a group's own sheet or modal, so the notice waits for it.
 	useUpdatePrompt({
 		// The update screen already says to update; the dismissible notice never joins it.
@@ -124,11 +126,16 @@ const AppContent = () => {
 			gate === "(cant-reach)" ||
 			gate === "(update-required)",
 		presented: isPresentedRoute(pathname),
-		revealed,
+		// The app lock's cover is beneath a sheet on iOS, so the notice waits for unlock.
+		revealed: revealed && !navigationHeld,
 	});
 	const rootSheet = outsideSheet(useThemeColor("surface"));
 	useClearWidgetWhileSignedOut(isClerkLoaded && !isSignedIn);
 	useDropDraftsWhileSignedOut(isClerkLoaded && !isSignedIn);
+	useLetGoOutsideApp(
+		gate !== "loading" && gate !== "(protected)",
+		isClerkLoaded && !isSignedIn
+	);
 
 	useEffect(() => {
 		Sentry.setUser(userId ? { id: userId } : null);

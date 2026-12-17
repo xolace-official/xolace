@@ -1,17 +1,13 @@
 import { Button } from "heroui-native";
 import { useEffect } from "react";
-import {
-	AccessibilityInfo,
-	ActivityIndicator,
-	Platform,
-	View,
-} from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { LINK_DISCLOSURE } from "@/features/reach-me-on/link-consent";
 import {
 	LINK_LIFETIME_MINUTES,
 	type LinkStep,
 } from "@/features/reach-me-on/link-flow";
+import { announce } from "@/lib/announce";
 import { playSoftPress } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
@@ -54,7 +50,7 @@ export const LinkSteps = ({
 	useEffect(() => {
 		const message = ANNOUNCE[step];
 		if (message && Platform.OS === "ios") {
-			AccessibilityInfo.announceForAccessibilityWithOptions(message, {
+			announce(message, {
 				queue: true,
 			});
 		}

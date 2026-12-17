@@ -1,6 +1,6 @@
 import type { RootScreen } from "@/lib/root-screen";
 
 export const quotesScreens: readonly RootScreen[] = [
-	{ name: "quotes/index" },
-	{ name: "quotes/archive" },
+	{ capture: "allowed", name: "quotes/index" },
+	{ capture: "allowed", name: "quotes/archive" },
 ];

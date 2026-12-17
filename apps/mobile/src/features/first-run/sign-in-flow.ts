@@ -1,3 +1,4 @@
+import { noteFreshSignIn } from "@/lib/fresh-sign-in";
 import { isCancellation } from "./sign-in-errors";
 
 export type AuthProvider = "apple" | "google";
@@ -114,6 +115,7 @@ export async function runSignIn<P extends SignInProvider>(
 		}
 		deps.hold.begin();
 		await setActive({ session: createdSessionId });
+		noteFreshSignIn();
 		try {
 			await deps.getOrCreate({
 				authProvider: provider,

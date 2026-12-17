@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import type { Arrivals } from "@/features/achievements/arrival/arrival-data";
@@ -9,6 +9,7 @@ import {
 	arrivalPlan,
 	mayArrive,
 } from "@/features/achievements/arrival/arrival-model";
+import { sendRoute } from "@/lib/navigation-gate";
 import { useAppStore } from "@/store/store";
 
 const SETTLE_MS = 800;
@@ -91,7 +92,7 @@ export function useArrivals(
 			closed,
 			seeBadges: () => {
 				if (!pathname.startsWith("/achievements")) {
-					router.push("/achievements");
+					sendRoute({ action: "push", href: "/achievements" });
 				}
 			},
 		},

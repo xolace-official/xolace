@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 import Animated, {
 	Easing,
 	LayoutAnimationConfig,
@@ -12,6 +12,7 @@ import {
 	type MirrorTone,
 	toneById,
 } from "@/features/settings/mirror/mirror-model";
+import { announce } from "@/lib/announce";
 import { cn } from "@/lib/cn";
 
 const RISE = {
@@ -67,9 +68,7 @@ export function CardLine({
 		}
 		if (Platform.OS === "ios") {
 			const { lead, line } = toneById(shown);
-			AccessibilityInfo.announceForAccessibility(
-				lead ? `${lead} ${line}` : line
-			);
+			announce(lead ? `${lead} ${line}` : line);
 		}
 	}, [shown]);
 	return (

@@ -1,9 +1,11 @@
 import type { Id } from "@xolace/backend/dataModel";
 import { router, useLocalSearchParams } from "expo-router";
+import { useIsFocused } from "expo-router/react-navigation";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useMemo, useRef } from "react";
 import type { PaywallSurface } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { sendRoute, useNavigationHeld } from "@/lib/navigation-gate";
 import {
 	type BrowseFrom,
 	clearNowPlaying,
@@ -41,16 +43,37 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const lapsed = plus === "free";
 
 	useEffect(() => {
-		if (!lapsed) {
+		if (lapsed) {
+			clearNowPlaying();
+		}
+	}, [lapsed]);
+	// Plus can lapse while the player sits beneath the app lock: the paywall waits for
+	// unlock, and for the player to be on top, since a replace swaps whatever is (#1140).
+	// One held and then replaced by another route is sent again when the player is back.
+	// Only one is ever pending: the gate can hold before this render sees it.
+	const focused = useIsFocused();
+	const held = useNavigationHeld();
+	const paywallPending = useRef(false);
+	useEffect(() => {
+		if (!(lapsed && focused) || held || paywallPending.current) {
 			return;
 		}
-		clearNowPlaying();
-		posthog.capture("browse_paywall_shown", { from: from ?? null, slug });
-		router.replace({
-			params: { surface: "browse" satisfies PaywallSurface },
-			pathname: "/upgrade",
+		paywallPending.current = true;
+		sendRoute({
+			action: "replace",
+			href: {
+				params: { surface: "browse" satisfies PaywallSurface },
+				pathname: "/upgrade",
+			},
+			onDrop: () => {
+				paywallPending.current = false;
+			},
+			onOpen: () => {
+				paywallPending.current = false;
+				posthog.capture("browse_paywall_shown", { from: from ?? null, slug });
+			},
 		});
-	}, [lapsed, slug, from, posthog]);
+	}, [lapsed, focused, held, slug, from, posthog]);
 
 	useEffect(() => {
 		if (isPlus) {

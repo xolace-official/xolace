@@ -35,6 +35,7 @@ import {
 	REST_POSE,
 } from "@/features/achievements/coin/pose";
 import { COPY } from "@/features/achievements/copy";
+import { announce } from "@/lib/announce";
 import { playAffirmativePress, playErrorNotice, tap } from "@/lib/haptics";
 import { useLater } from "@/lib/use-later";
 
@@ -138,7 +139,7 @@ export function useBadgeEngine({
 		}
 		if (ev === EV.landed && b?.earnedAt !== undefined) {
 			playAffirmativePress();
-			AccessibilityInfo.announceForAccessibility(
+			announce(
 				COPY.badge.landed(b.title, b.copy, longDate(b.earnedAt), b.sparks)
 			);
 		} else if (ev === EV.faced) {

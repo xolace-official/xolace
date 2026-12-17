@@ -94,6 +94,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 			// Added by @config-plugins/react-native-webrtc; talks are audio only.
 			"android.permission.CAMERA",
 			"android.permission.SYSTEM_ALERT_WINDOW",
+			// Never block DETECT_SCREEN_CAPTURE: on API 34+ expo-screen-capture registers
+			// its screenshot callback on every launch, listener or not, and throws without it.
 		],
 		googleServicesFile: getGoogleServicesPath(),
 		// Lantern shares (`https://www.xolaceinc.com/lantern/<slug>`) open the
@@ -305,6 +307,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 		"@clerk/expo",
 		"@clerk/expo-google-signin",
 		"expo-secure-store",
+		[
+			"expo-local-authentication",
+			{
+				// Without it iOS offers only the passcode for the app lock.
+				faceIDPermission: "Allow Xolace to use Face ID to unlock the app.",
+			},
+		],
 		"expo-apple-authentication",
 		[
 			"expo-notifications",

@@ -47,6 +47,13 @@ vi.mock("@/features/launch/launch-store", () => ({
 	useLaunch: { getState: () => ({ phase: "cover" }) },
 	useLaunchRevealed: () => false,
 }));
+vi.mock("@/features/navigation/root-screens", () => ({ ROOT_SCREENS: [] }));
+vi.mock("@/lib/screen-privacy/use-private-screens", () => ({
+	usePrivateScreens: () => undefined,
+}));
+vi.mock("@/lib/navigation-gate", () => ({
+	useNavigationHeld: () => false,
+}));
 
 describe("ROOT_HOSTS", () => {
 	it("names each host once, since the name is its key", () => {
