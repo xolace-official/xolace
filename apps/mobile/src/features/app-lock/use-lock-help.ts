@@ -11,15 +11,21 @@ import {
  * not in an effect, so a lock that comes back never draws one frame of the last one's help.
  */
 export function useLockHelp(status: AppLockStatus) {
-	const [help, setHelp] = useState<LockHelp>({ readingHelp: false, status });
+	const [help, setHelp] = useState<LockHelp>({
+		backFromHelp: false,
+		readingHelp: false,
+		status,
+	});
 	if (help.status !== status) {
 		setHelp(lockHelpStep(help, { status, type: "status" }));
 	}
 	const send = (event: LockHelpEvent) =>
 		setHelp((current) => lockHelpStep(current, event));
+	const current = help.status === status;
 	return {
+		backFromHelp: current && help.backFromHelp,
 		closeHelp: () => send({ type: "close-help" }),
 		needHelp: () => send({ type: "need-help" }),
-		readingHelp: help.status === status && help.readingHelp,
+		readingHelp: current && help.readingHelp,
 	};
 }

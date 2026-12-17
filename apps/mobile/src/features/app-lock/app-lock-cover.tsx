@@ -42,7 +42,9 @@ export function AppLockCover({
 }) {
 	const { state } = useAppLock();
 	const layer = coverLayer(state.status, launchCoverUp);
-	const { readingHelp, needHelp, closeHelp } = useLockHelp(state.status);
+	const { readingHelp, backFromHelp, needHelp, closeHelp } = useLockHelp(
+		state.status
+	);
 	// Android back closes help first. On the lock screen it does nothing: the lock stays
 	// until the owner confirms it's them.
 	const onBack = useCallback(() => closeHelp(), [closeHelp]);
@@ -63,7 +65,7 @@ export function AppLockCover({
 					{readingHelp ? (
 						help(closeHelp)
 					) : (
-						<AppLockScreen onNeedHelp={needHelp} />
+						<AppLockScreen backFromHelp={backFromHelp} onNeedHelp={needHelp} />
 					)}
 				</CoverLayer>
 			) : null}

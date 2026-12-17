@@ -12,6 +12,11 @@ import type { AppLockStatus } from "@/features/app-lock/app-lock-types";
 export type LockHelp = {
 	readonly status: AppLockStatus;
 	readonly readingHelp: boolean;
+	/**
+	 * The lock screen shows because help just closed: a screen reader goes back to Need
+	 * help now, where it left, not to the top as when the lock first shows.
+	 */
+	readonly backFromHelp: boolean;
 };
 
 export type LockHelpEvent =
@@ -23,19 +28,18 @@ export type LockHelpEvent =
 export function lockHelpStep(state: LockHelp, event: LockHelpEvent): LockHelp {
 	switch (event.type) {
 		case "status":
-			return {
-				readingHelp:
-					state.readingHelp &&
-					state.status === "locked" &&
-					event.status === "locked",
-				status: event.status,
-			};
+			if (state.status === "locked" && event.status === "locked") {
+				return state;
+			}
+			return { backFromHelp: false, readingHelp: false, status: event.status };
 		case "need-help":
 			return state.status === "locked"
-				? { ...state, readingHelp: true }
+				? { ...state, backFromHelp: false, readingHelp: true }
 				: state;
 		case "close-help":
-			return state.readingHelp ? { ...state, readingHelp: false } : state;
+			return state.readingHelp
+				? { ...state, backFromHelp: true, readingHelp: false }
+				: state;
 		default:
 			return state;
 	}

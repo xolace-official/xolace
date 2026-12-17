@@ -1,5 +1,5 @@
 import { useThemeColor } from "heroui-native";
-import { View } from "react-native";
+import { View, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
@@ -8,6 +8,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import { playSoftPress } from "@/lib/haptics";
+import { useScreenReaderFocus } from "@/lib/use-screen-reader-focus";
 
 const BOTTOM = 24;
 const LOCK_ICON = { android: "lock", ios: "lock.fill" } as const;
@@ -17,8 +18,16 @@ const LOCK_ICON = { android: "lock", ios: "lock.fill" } as const;
  * the app. While the setting loads (a cold start) it's the bare background, under the
  * launch cover.
  */
-export function AppLockScreen({ onNeedHelp }: { onNeedHelp: () => void }) {
+export function AppLockScreen({
+	onNeedHelp,
+	backFromHelp = false,
+}: {
+	onNeedHelp: () => void;
+	/** Shown again as help closes: the screen reader goes back to Need help now. */
+	backFromHelp?: boolean;
+}) {
 	const { state, actions } = useAppLock();
+	const needHelp = useScreenReaderFocus<ViewInstance>(backFromHelp);
 	const insets = useSafeAreaInsets();
 	const muted = useThemeColor("muted");
 	if (state.status === "loading") {
@@ -57,6 +66,7 @@ export function AppLockScreen({ onNeedHelp }: { onNeedHelp: () => void }) {
 					className="mt-3 min-h-11 items-center justify-center self-center px-4"
 					haptic={playSoftPress}
 					onPress={onNeedHelp}
+					ref={needHelp}
 					testID="app-lock-need-help"
 				>
 					<AppText color="accent" variant="callout" weight="semibold">

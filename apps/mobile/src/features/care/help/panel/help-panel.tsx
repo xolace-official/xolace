@@ -1,4 +1,4 @@
-import { Platform, View } from "react-native";
+import { Platform, type TextInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { BackButton } from "@/components/shared/back-button";
@@ -7,6 +7,7 @@ import { COPY } from "@/features/care/help/copy";
 import { useHelpScreen } from "@/features/care/help/help-data";
 import { HelpScreen } from "@/features/care/help/help-screen";
 import { playSoftPress } from "@/lib/haptics";
+import { useScreenReaderFocus } from "@/lib/use-screen-reader-focus";
 
 const CLOSE: IconName = { android: "close", ios: "xmark" };
 
@@ -14,10 +15,12 @@ const CLOSE: IconName = { android: "close", ios: "xmark" };
  * Crisis help with its own header and close, for a host outside the router: the app lock's
  * cover, where a route would open beneath it. Its route twin gets the header from its stack.
  * A line that can't open is said here, under the header, since toasts wait while locked.
+ * It swaps in where the screen reader was, so the reader moves to its heading.
  */
 export function HelpPanel({ onClose }: { onClose: () => void }) {
 	const { state } = useHelpScreen();
 	const insets = useSafeAreaInsets();
+	const heading = useScreenReaderFocus<TextInstance>(true);
 	return (
 		<View
 			className="flex-1 bg-background"
@@ -28,7 +31,12 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
 			testID="help-panel"
 		>
 			<View className="flex-row items-center justify-between gap-3 px-4 pt-2 pb-3">
-				<AppText accessibilityRole="header" className="flex-1" variant="title">
+				<AppText
+					accessibilityRole="header"
+					className="flex-1"
+					ref={heading}
+					variant="title"
+				>
 					{COPY.title}
 				</AppText>
 				<BackButton
