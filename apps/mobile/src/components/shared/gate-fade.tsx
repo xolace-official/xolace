@@ -1,13 +1,13 @@
 import { Canvas, LinearGradient, Rect, vec } from "@shopify/react-native-skia";
 
-type Props = {
-	width: number;
-	height: number;
+interface Props {
 	color: string;
-	startAlpha?: string;
 	endAlpha?: string;
 	flip?: boolean;
-};
+	height: number;
+	startAlpha?: string;
+	width: number;
+}
 
 export function GateFade({
 	width,

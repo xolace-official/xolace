@@ -22,25 +22,25 @@ import { MoodTrack } from "./mood-track";
 import type { MoodSlider } from "./use-mood-slider";
 
 const L = LAYOUT;
-type Props = {
-	W: number;
-	y: (v: number) => number;
-	fit: FaceFit;
-	onTop: (bottom: number) => void;
-	onBottom: (height: number) => void;
+interface Props {
 	c1: SharedValue<number>;
 	c2: SharedValue<number>;
-	touched: SharedValue<number>;
-	slider: MoodSlider;
-	day: { from: number; to: number } | null;
-	step: number | null;
-	unsure: boolean;
-	late: boolean;
 	colors: SessionColors;
+	day: { from: number; to: number } | null;
+	fit: FaceFit;
+	late: boolean;
 	lightColors: SessionColors;
-	reduced: boolean;
+	onBottom: (height: number) => void;
+	onTop: (bottom: number) => void;
 	onUnsure: () => void;
-};
+	reduced: boolean;
+	slider: MoodSlider;
+	step: number | null;
+	touched: SharedValue<number>;
+	unsure: boolean;
+	W: number;
+	y: (v: number) => number;
+}
 
 export function MomentOne(p: Props) {
 	const { W, y, fit, c1, c2, slider, step, unsure, late, colors, reduced } = p;

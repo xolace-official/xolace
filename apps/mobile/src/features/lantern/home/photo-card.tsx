@@ -31,18 +31,18 @@ export type PhotoEntry = Pick<
 	| "listenMin"
 > & { views?: number };
 
-type Props = {
+interface Props {
 	entry: PhotoEntry;
-	kicker: string;
-	width: number;
-	height: number;
 	from: ReaderFrom;
-	onShare: (entry: PhotoEntry) => void;
+	height: number;
 	hub?: string;
-	meta?: string;
-	progress?: number;
+	kicker: string;
 	label?: string;
-};
+	meta?: string;
+	onShare: (entry: PhotoEntry) => void;
+	progress?: number;
+	width: number;
+}
 
 export function PhotoCard({
 	entry,

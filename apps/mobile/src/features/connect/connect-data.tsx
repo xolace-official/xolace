@@ -5,12 +5,12 @@ import type { RosterView } from "./roster/roster";
 import type { RosterCard } from "./roster/roster-model";
 import { useConnect } from "./use-connect";
 
-export type ConnectRoute = {
-	specialty?: string;
-	view?: string;
+export interface ConnectRoute {
 	navToken?: string;
+	specialty?: string;
 	stepId?: string;
-};
+	view?: string;
+}
 
 export type ConnectState =
 	| { phase: "loading"; segment: Segment }
@@ -27,9 +27,7 @@ export type ConnectState =
 			myProfile: { paused: boolean } | null;
 	  };
 
-export type ConnectScreenData = {
-	state: ConnectState;
-	deleting: DeleteConfirm;
+export interface ConnectScreenData {
 	actions: RowActions & {
 		setSegment: (segment: Segment) => void;
 		setFilter: (slug: string | null) => void;
@@ -38,7 +36,9 @@ export type ConnectScreenData = {
 		openSetup: () => void;
 		openMyProfile: () => void;
 	};
-};
+	deleting: DeleteConfirm;
+	state: ConnectState;
+}
 
 const Context = createContext<ConnectScreenData | null>(null);
 

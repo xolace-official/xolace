@@ -3,7 +3,17 @@ import type { GreetMode, Items, Outcomes, Row } from "./coming-back-model";
 import type { Away } from "./copy";
 import { useWelcomeBack as useWelcomeBackData } from "./use-coming-back";
 
-export type WelcomeBack = {
+export interface WelcomeBack {
+	actions: {
+		openCheckIn: () => void;
+		openPrompt: () => void;
+		back: () => void;
+		pass: () => void;
+		write: () => void;
+		article: () => void;
+		closed: () => void;
+		landDeferred: () => void;
+	};
 	state: {
 		away: Away;
 		mode: GreetMode;
@@ -17,17 +27,7 @@ export type WelcomeBack = {
 		tickKey: number;
 		reduced: boolean;
 	};
-	actions: {
-		openCheckIn: () => void;
-		openPrompt: () => void;
-		back: () => void;
-		pass: () => void;
-		write: () => void;
-		article: () => void;
-		closed: () => void;
-		landDeferred: () => void;
-	};
-};
+}
 
 const WelcomeBackContext = createContext<WelcomeBack | null>(null);
 

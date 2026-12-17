@@ -12,7 +12,11 @@ import { SessionEndScreen } from "@/features/session-end/session-end-screen";
 import { COPY as YOU_COPY } from "@/features/you/copy";
 import { DOMAIN_ICON } from "@/features/you/steadiness/parts/domain-icon";
 
-type Params = { path?: string; sessionId?: string };
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
+type Params = {
+	path?: string;
+	sessionId?: string;
+};
 
 const PARTS: NextParts = {
 	listenerAvatar: (listener, size) => (

@@ -2,28 +2,28 @@ import type { ViewInstance } from "react-native";
 import { create } from "zustand";
 import type { NamePt, Pt } from "@/features/achievements/coin/pose";
 
-export type OpenOpts = {
-	latest?: boolean;
+export interface OpenOpts {
 	below?: boolean;
-	still?: boolean;
-	spin?: number;
 	dragY?: number;
-};
+	latest?: boolean;
+	spin?: number;
+	still?: boolean;
+}
 
-export type Out = {
+export interface Out {
 	id: string;
-	o: Pt;
+	n: number;
 	no: NamePt;
+	o: Pt;
 	opts: OpenOpts;
 	slot: boolean;
-	n: number;
-};
+}
 
-type State = {
+interface State {
 	out: Out | null;
-	shown: Out | null;
 	seat: { id: string | null; slot: string; n: number };
-};
+	shown: Out | null;
+}
 
 const FRESH: State = {
 	out: null,

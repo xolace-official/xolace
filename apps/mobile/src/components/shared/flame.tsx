@@ -45,12 +45,12 @@ const IGNITE_LIFT: readonly (readonly [number, number])[] = [
 	[1, 0],
 ];
 
-type Props = {
+interface Props {
 	clock: SharedValue<number>;
-	running: boolean;
 	ignite: SharedValue<number>;
 	reduced: boolean;
-};
+	running: boolean;
+}
 
 export function Flame({ clock, running, ignite, reduced }: Props) {
 	const [ember, coreFill] = useTokenColors(["ember", "today-flame-core"]);

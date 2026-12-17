@@ -25,18 +25,18 @@ const LD_DELAY = 200;
 const HALO_CORE = 0.7;
 const HIGHLIGHT = { r: 1.4, x: 0.2, y: 0.28 } as const;
 
-type Props = {
-	ox: number;
-	oy: number;
-	none: boolean;
-	loading: boolean;
-	reduced: boolean;
+interface Props {
+	arrive: SharedValue<number>;
+	breath: SharedValue<number>;
 	colors: PeersColors;
 	ink3: string;
-	arrive: SharedValue<number>;
 	ld: SharedValue<number>;
-	breath: SharedValue<number>;
-};
+	loading: boolean;
+	none: boolean;
+	ox: number;
+	oy: number;
+	reduced: boolean;
+}
 
 export function YouStar({
 	ox,

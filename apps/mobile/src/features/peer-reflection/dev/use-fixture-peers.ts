@@ -14,15 +14,15 @@ import { MOTION } from "../peers-look";
 
 const LIMIT_REPLY_MS = 640;
 
-export type FixtureProps = {
-	set?: PeersSet;
-	rows?: readonly ReflectionRow[];
-	loading?: boolean;
-	late: boolean;
+export interface FixtureProps {
 	bridge?: boolean;
-	slowNext?: boolean;
+	late: boolean;
+	loading?: boolean;
 	reportAfter?: number;
-};
+	rows?: readonly ReflectionRow[];
+	set?: PeersSet;
+	slowNext?: boolean;
+}
 
 export function useFixturePeers({
 	set = "match",

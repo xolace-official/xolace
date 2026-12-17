@@ -5,12 +5,12 @@ import type { TalkLook } from "@xolace/backend/convex/lib/voices";
 import type { EyeStyle } from "@/components/xolace-face/face-geo";
 import type { BodyName } from "@/components/xolace-face/volume/companions";
 
-type Look = {
-	label: string;
+interface Look {
 	body: BodyName;
 	eyes: EyeStyle;
 	glow: `talk-glow-${string}`;
-};
+	label: string;
+}
 
 const FLUX: Look = {
 	body: "flame",

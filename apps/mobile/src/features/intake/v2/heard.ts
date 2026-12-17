@@ -2,6 +2,8 @@ import type { api } from "@xolace/backend/convex/_generated/api";
 import { INTAKE_MAX_SELECTIONS } from "@xolace/backend/shared";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 
+const WHITESPACE = /\s+/;
+
 type CompleteArgs = FunctionArgs<typeof api.intake.v2.complete>;
 
 export type Reading = FunctionReturnType<typeof api.ai.intake.read.firstAnswer>;
@@ -24,10 +26,10 @@ export type Chip =
 	| { [F in Single]: { field: F; value: NonNullable<Heard[F]> } }[Single]
 	| { field: "weighingOn"; value: Heard["weighingOn"][number] };
 
-export type ChipGroup = {
+export interface ChipGroup {
 	chips: readonly (Chip & { label: string })[];
 	label: string;
-};
+}
 
 export const CHIP_GROUPS: readonly ChipGroup[] = [
 	{
@@ -184,7 +186,7 @@ export function completeArgs(displayName: string, heard: Heard): CompleteArgs {
 const ECHO_WORDS = 7;
 
 export function echoOf(answer: string): string {
-	const words = answer.trim().split(/\s+/);
+	const words = answer.trim().split(WHITESPACE);
 	return words.length > ECHO_WORDS
 		? `${words.slice(0, ECHO_WORDS).join(" ")}…`
 		: answer.trim();

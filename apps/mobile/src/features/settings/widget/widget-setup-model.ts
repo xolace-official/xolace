@@ -9,23 +9,23 @@ export type Placed = boolean | undefined;
 export const widgetRowValue = (placed: Placed): string | undefined =>
 	placed ? C.row.placed : undefined;
 
-export type StepGroup = {
+export interface StepGroup {
 	id: "home" | "lock";
-	title: string;
 	steps: readonly string[];
-};
+	title: string;
+}
 
-export type WidgetSetupView = {
-	/** Said when a widget is already placed: it's there, and how to add another. */
-	placed: { title: string; sub: string } | null;
+export interface WidgetSetupView {
+	groups: readonly StepGroup[];
 	/** Android with a launcher that has the sheet: the "Add to home screen" button. */
 	pin: boolean;
-	groups: readonly StepGroup[];
 	/** iOS only: a placed widget can be pinned to one fact or today's quote. */
 	pinnedNote: string | null;
+	/** Said when a widget is already placed: it's there, and how to add another. */
+	placed: { title: string; sub: string } | null;
 	/** iOS 16: the widget needs iOS 17, so this says so in place of the steps. */
 	unsupported: { title: string; sub: string } | null;
-};
+}
 
 const UNSUPPORTED: WidgetSetupView = {
 	groups: [],

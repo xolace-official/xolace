@@ -1,7 +1,7 @@
-type IdentitySdk = {
+interface IdentitySdk {
 	getAppUserID: () => Promise<string>;
 	logIn: (appUserId: string) => Promise<unknown>;
-};
+}
 
 export async function logInIfNeeded(
 	sdk: IdentitySdk,

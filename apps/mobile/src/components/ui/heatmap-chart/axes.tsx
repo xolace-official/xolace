@@ -45,13 +45,13 @@ export function HeatmapXAxis({
 				return;
 			}
 			lastMonth = month;
-			const label = formatLabel ? formatLabel(date, index) : MONTHS[month]!;
+			const label = formatLabel ? formatLabel(date, index) : MONTHS[month];
 			if (label) {
 				out.push({ column: index, label });
 			}
 		});
 
-		if (out.length > 1 && out[1]!.column - out[0]!.column < 3) {
+		if (out.length > 1 && out[1].column - out[0].column < 3) {
 			out.shift();
 		}
 		return out;
@@ -105,7 +105,11 @@ export function HeatmapYAxis({
 
 				const name = labels
 					? (labels[row] ?? "")
-					: WEEKDAYS[(row + weekStartDay) % DAYS_IN_WEEK]!;
+					: WEEKDAYS[(row + weekStartDay) % DAYS_IN_WEEK];
+				let shown = name;
+				if (!labels) {
+					shown = name.slice(0, labelFormat === "initial" ? 1 : 3);
+				}
 				return (
 					<Text
 						className="absolute"
@@ -114,11 +118,7 @@ export function HeatmapYAxis({
 						size="xs"
 						style={{ top: row * step + grid.size / 2 - 7 }}
 					>
-						{labels
-							? name
-							: labelFormat === "initial"
-								? name.slice(0, 1)
-								: name.slice(0, 3)}
+						{shown}
 					</Text>
 				);
 			})}

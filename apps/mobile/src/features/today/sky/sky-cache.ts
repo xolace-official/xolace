@@ -27,15 +27,15 @@ export function useSkySettled(phase: TodayPhase, reduced: boolean): boolean {
 	return settledPhase === phase;
 }
 
-export type BakeLayer = {
+export interface BakeLayer {
 	element: ReactElement;
-	width: number;
 	height: number;
-};
-export type Baked = {
+	width: number;
+}
+export interface Baked {
 	backdrop: SharedValue<SkImage | null>;
 	ridges: SharedValue<SkImage | null>;
-};
+}
 
 function rasterise(
 	picture: SkPicture,

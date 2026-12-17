@@ -2,7 +2,10 @@ import { PortalHost } from "heroui-native";
 import { createContext, type ReactNode, use, useEffect } from "react";
 import type { LayerBack } from "@/components/shared/layer-back";
 
-type Layer = { name: string; back: LayerBack };
+interface Layer {
+	back: LayerBack;
+	name: string;
+}
 
 const LayerPortalContext = createContext<Layer | null>(null);
 

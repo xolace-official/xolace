@@ -2,11 +2,11 @@ import { create } from "zustand";
 
 export type AgeAskSurface = "letters";
 
-export type AgeAsk = {
+export interface AgeAsk {
 	error: unknown;
-	surface: AgeAskSurface;
 	retry: () => void;
-};
+	surface: AgeAskSurface;
+}
 
 export const useAgeAsk = create<{ ask: AgeAsk | null }>(() => ({ ask: null }));
 

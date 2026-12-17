@@ -33,11 +33,11 @@ const TEXT = {
 	"setting-up": COPY.kindling.empty.settingUp,
 } as const;
 
-type Props = {
+interface Props {
 	mode: KindlingEmptyMode;
-	width: number;
 	onScreen: SharedValue<boolean>;
-};
+	width: number;
+}
 
 export function KindlingEmpty({ mode, width, onScreen }: Props) {
 	const [surface, well, subtle, violet, ember, check] = useTokenColors(TOKENS);

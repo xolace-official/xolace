@@ -42,7 +42,11 @@ const MOOD_ACTS: Record<Mood, Act> = {
 	warm: "rest",
 };
 
-type Props = { mood: Mood; palette?: PaletteName; size: number };
+interface Props {
+	mood: Mood;
+	palette?: PaletteName;
+	size: number;
+}
 
 export function MoodFlux({ mood, palette, size }: Props) {
 	const reduced = useEffectiveReducedMotion();
@@ -116,7 +120,11 @@ export function useSaying(line: string) {
 	return saying;
 }
 
-type RingProps = { delay: number; inset: number; reduced: boolean };
+interface RingProps {
+	delay: number;
+	inset: number;
+	reduced: boolean;
+}
 
 function SoundRing({ delay, inset, reduced }: RingProps) {
 	const progress = useSharedValue(0);
@@ -153,11 +161,11 @@ function SoundRing({ delay, inset, reduced }: RingProps) {
 	);
 }
 
-type DotProps = {
+interface DotProps {
 	delay: number;
 	reduced: boolean;
 	style: { height: number; left: number; top: number; width: number };
-};
+}
 
 function ThoughtDot({ delay, reduced, style }: DotProps) {
 	const opacity = useSharedValue(DOT_DIM);

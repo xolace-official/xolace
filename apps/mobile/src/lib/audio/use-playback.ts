@@ -15,42 +15,46 @@ import {
 } from "@/lib/audio/session";
 import { useOffline } from "@/lib/connection/use-connection";
 
-export type Playable = { url: string; expiresAt: number; durationSec: number };
+export interface Playable {
+	durationSec: number;
+	expiresAt: number;
+	url: string;
+}
 
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
 const MINT_RETRIES = 3;
 const MINT_BACKOFF_MS = 500;
 const LAP_WINDOW_SEC = 2;
 
-export type PlaybackReturn<T> = {
-	track: T | null | undefined;
+export interface PlaybackReturn<T> {
+	currentTime: number;
+	didJustFinish: boolean;
+	duration: number;
 	error: Error | null;
 	isLoaded: boolean;
 	isPlaying: boolean;
-	didJustFinish: boolean;
-	currentTime: number;
-	duration: number;
-	toggle: () => void;
-	seekTo: (seconds: number) => Promise<void>;
-	volume: number;
-	setVolume: (volume: number) => void;
-	loop: boolean;
-	setLoop: (loop: boolean) => void;
 	/** Natural plays to the end while looping. A looping player never reports `didJustFinish`,
 	 * so this is the finish signal then. */
 	laps: number;
+	loop: boolean;
 	/**
 	 * The track ran out of what it had loaded while the device is offline and
 	 * paused ("Paused · you're offline", #1009). Once back, a tap gets a
 	 * fresh link and resumes from the same spot; nothing resumes on its own.
 	 */
 	pausedOffline: boolean;
-};
+	seekTo: (seconds: number) => Promise<void>;
+	setLoop: (loop: boolean) => void;
+	setVolume: (volume: number) => void;
+	toggle: () => void;
+	track: T | null | undefined;
+	volume: number;
+}
 
-export type PlaybackOptions = {
+export interface PlaybackOptions {
 	gain?: number;
 	stopAtEnd?: boolean;
-};
+}
 
 export function usePlayback<T extends Playable>(
 	key: string,

@@ -1,7 +1,11 @@
 /** The phone's side of the app lock: where the setting lives, and the system prompt. */
 
-import * as LocalAuthentication from "expo-local-authentication";
-import * as SecureStore from "expo-secure-store";
+import {
+	authenticateAsync,
+	getEnrolledLevelAsync,
+	SecurityLevel,
+} from "expo-local-authentication";
+import { getItemAsync, setItemAsync } from "expo-secure-store";
 import { Platform } from "react-native";
 import {
 	type AppLockSetting,
@@ -17,15 +21,15 @@ import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import { unlockResultOf } from "@/features/app-lock/unlock-outcome";
 
 export const readSetting = async (userId: string) =>
-	parseSetting(await SecureStore.getItemAsync(settingKey(userId)));
+	parseSetting(await getItemAsync(settingKey(userId)));
 
 export const saveSetting = (userId: string, setting: AppLockSetting) =>
-	SecureStore.setItemAsync(settingKey(userId), writeSetting(setting));
+	setItemAsync(settingKey(userId), writeSetting(setting));
 
 /** The phone can confirm it's the owner: a biometric or at least a passcode. */
 export async function canAuthenticate(): Promise<boolean> {
-	const level = await LocalAuthentication.getEnrolledLevelAsync();
-	return level !== LocalAuthentication.SecurityLevel.NONE;
+	const level = await getEnrolledLevelAsync();
+	return level !== SecurityLevel.NONE;
 }
 
 /** Android 7–10 (API 24–29, minSdk 24): the passcode fallback is its own screen, behind the app. */
@@ -42,7 +46,7 @@ export async function authenticate(
 ): Promise<UnlockResult> {
 	try {
 		return unlockResultOf(
-			await LocalAuthentication.authenticateAsync({
+			await authenticateAsync({
 				// Android: a biometric, or the phone's PIN, pattern or password.
 				biometricsSecurityLevel: SECURITY_LEVEL,
 				disableDeviceFallback: false,

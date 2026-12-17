@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/expo";
 import { useSignInWithApple } from "@clerk/expo/apple";
 import { useSignInWithGoogle } from "@clerk/expo/google";
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { usePostHog } from "posthog-react-native";
@@ -61,7 +61,7 @@ export function useSignIn() {
 					$exception_list: [{ type, value: describeError(error) }],
 					auth_provider: p,
 				});
-				Sentry.captureException(error);
+				captureException(error);
 				toast(SIGN_IN_ERROR.label(p), {
 					description: SIGN_IN_ERROR.description,
 				});

@@ -1,4 +1,10 @@
-export type GleamWord = { text: string; start: number; last: boolean };
+const WHITESPACE = /\s+/;
+
+export interface GleamWord {
+	last: boolean;
+	start: number;
+	text: string;
+}
 
 export function gleamRows(
 	rows: readonly string[],
@@ -7,7 +13,7 @@ export function gleamRows(
 ): GleamWord[][] {
 	let n = 0;
 	return rows.map((row) => {
-		const words = row.trim().split(/\s+/).filter(Boolean);
+		const words = row.trim().split(WHITESPACE).filter(Boolean);
 		return words.map((text, j) => {
 			const start = at + n * step;
 			n += 1;

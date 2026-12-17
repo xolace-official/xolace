@@ -34,12 +34,12 @@ function flash(p: number, floor: number) {
 	return floor + (1 - floor) * Math.exp(-(f - 0.08) * 4.5);
 }
 
-type Props = {
-	motion: SkyMotion;
+interface Props {
 	clock: SharedValue<number>;
-	sx: number;
 	low: boolean;
-};
+	motion: SkyMotion;
+	sx: number;
+}
 
 export function SkySprites({ motion, clock, sx, low }: Props) {
 	const texture = useTexture(

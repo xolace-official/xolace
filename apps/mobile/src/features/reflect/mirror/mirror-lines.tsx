@@ -15,15 +15,15 @@ import type { MirrorInk } from "./mirror-word";
  */
 const armTick = () => Presets.System.selection();
 
-type Props = {
-	e: SharedValue<number>;
-	tl: Timeline;
-	ink: MirrorInk;
-	wash: string;
+interface Props {
 	chosen: number;
-	glance: () => void;
+	e: SharedValue<number>;
 	firstRef: Ref<ComponentRef<typeof View>>;
-};
+	glance: () => void;
+	ink: MirrorInk;
+	tl: Timeline;
+	wash: string;
+}
 
 export function MirrorLines({
 	e,

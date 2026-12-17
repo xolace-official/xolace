@@ -23,11 +23,11 @@ const TITLE_GAP = 12;
 
 type Section = "mirror" | "talk";
 
-export type MirrorOpens = {
-	peek?: MirrorTone;
+export interface MirrorOpens {
 	focus?: VoiceValue;
+	peek?: MirrorTone;
 	scrollToTalk?: boolean;
-};
+}
 
 export function MirrorScreen({ opens = {} }: { opens?: MirrorOpens }) {
 	const { state, actions } = useMirror();

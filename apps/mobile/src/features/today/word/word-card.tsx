@@ -40,7 +40,7 @@ export function WordCard() {
 	const { state, actions } = useToday();
 	const { intro, reduced, waiting } = useTodayFrame();
 	const [line, setLine] = useState<{ w: number; h: number } | null>(null);
-	const word = state.word;
+	const { word } = state;
 	const [ink, setInk] = useState<"wait" | "play" | "done">("wait");
 	if (ink === "wait" && word !== undefined) {
 		setInk(word && intro && !reduced ? "play" : "done");

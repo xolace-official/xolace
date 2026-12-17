@@ -35,15 +35,19 @@ type Plan = "free" | "plus";
 type KnownPlan = Plan | "loading";
 type Outcome = "ready" | "failed";
 
-type Offer = { order: number; pathId: string; topScore?: number };
-type Listen = {
+interface Offer {
+	order: number;
+	pathId: string;
+	topScore?: number;
+}
+interface Listen {
 	first_play: boolean;
 	origin?: PieceOrigin;
 	pieceId: string;
 	surface: ListenSurface;
-};
+}
 
-type PieceClientEvents = {
+interface PieceClientEvents {
 	piece_composer_left: { had_words: boolean };
 	/** `plan` is left off while it is still loading, never sent as free. */
 	piece_composer_opened: { entry: ComposerEntry; plan?: Plan };
@@ -64,7 +68,7 @@ type PieceClientEvents = {
 	};
 	piece_shorter_picked: { from_length_s: number; to_length_s: number };
 	piece_words_reused: { pieceId: string };
-};
+}
 type PieceClientEvent = keyof PieceClientEvents;
 
 const OFFER_KEYS = ["order", "pathId", "topScore"] as const;

@@ -19,13 +19,13 @@ import { KMOTION } from "../kindling-motion";
 const LAYERS = 3;
 const NONE = -1;
 
-type Props = {
+interface Props {
+	bottom: number;
+	onHeight: (h: number) => void;
 	open: number;
 	reduced: boolean;
-	bottom: number;
 	render: (id: number) => ReactNode;
-	onHeight: (h: number) => void;
-};
+}
 
 export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 	const [layers, setLayers] = useState({ front: 0, ids: [open, NONE, NONE] });
@@ -141,13 +141,13 @@ export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 	);
 }
 
-type LayerProps = {
+interface LayerProps {
+	children: ReactNode;
 	front: boolean;
+	onMeasure: (h: number) => void;
 	opacity: SharedValue<number>;
 	rise: SharedValue<number>;
-	onMeasure: (h: number) => void;
-	children: ReactNode;
-};
+}
 
 function Layer({ front, opacity, rise, onMeasure, children }: LayerProps) {
 	const style = useAnimatedStyle(() => ({

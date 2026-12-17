@@ -2,16 +2,16 @@ import { createContext, type ReactNode, use } from "react";
 import type { ArrivalPlan } from "@/features/achievements/arrival/arrival-model";
 import { useArrivals } from "@/features/achievements/arrival/use-arrivals";
 
-export type Arrivals = {
-	state: {
-		plan: ArrivalPlan | null;
-		open: boolean;
-	};
+export interface Arrivals {
 	actions: {
 		closed: () => void;
 		seeBadges: () => void;
 	};
-};
+	state: {
+		plan: ArrivalPlan | null;
+		open: boolean;
+	};
+}
 
 const ArrivalsContext = createContext<Arrivals | null>(null);
 

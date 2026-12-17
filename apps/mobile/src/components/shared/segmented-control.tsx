@@ -17,14 +17,18 @@ import Animated, {
 import type { WithSpringConfig } from "react-native-reanimated/lib/typescript/animation/spring";
 import { cn } from "@/lib/cn";
 
-type ItemMeasurements = { width: number; height: number; x: number };
+interface ItemMeasurements {
+	height: number;
+	width: number;
+	x: number;
+}
 
-type ContextValue = {
-	value: string;
-	onValueChange: (value: string) => void;
+interface ContextValue {
 	measurements: Record<string, ItemMeasurements>;
+	onValueChange: (value: string) => void;
 	setMeasurements: (key: string, measurements: ItemMeasurements) => void;
-};
+	value: string;
+}
 
 const SegmentedControlContext = createContext<ContextValue>({
 	measurements: {},

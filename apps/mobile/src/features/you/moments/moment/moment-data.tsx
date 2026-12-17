@@ -2,9 +2,17 @@ import { createContext, type ReactNode, use } from "react";
 import { useMoment } from "@/features/you/moments/moment/use-moment";
 import type { MomentView } from "@/features/you/moments/moments-model";
 
-export type TalkLine = { role: "person" | "companion"; text: string };
+export interface TalkLine {
+	role: "person" | "companion";
+	text: string;
+}
 
-export type MomentScreenData = {
+export interface MomentScreenData {
+	actions: {
+		toggleAudio: () => void;
+		again: () => void;
+		share: () => void;
+	};
 	state:
 		| {
 				moment: MomentView;
@@ -14,12 +22,7 @@ export type MomentScreenData = {
 		  }
 		| null
 		| undefined;
-	actions: {
-		toggleAudio: () => void;
-		again: () => void;
-		share: () => void;
-	};
-};
+}
 
 const Context = createContext<MomentScreenData | null>(null);
 

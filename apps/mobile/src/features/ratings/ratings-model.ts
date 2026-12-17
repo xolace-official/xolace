@@ -13,15 +13,19 @@ export const RATING_RULES = {
 	shownMs: 90 * DAY,
 } as const;
 
-export type OpenPlan = { whatsNew: boolean; rate: boolean; why: string };
+export interface OpenPlan {
+	rate: boolean;
+	whatsNew: boolean;
+	why: string;
+}
 
-export type OpenInput = {
-	record: RatingsRecord;
+export interface OpenInput {
 	cardWaiting: boolean;
 	firstRun: boolean;
-	release: ReleaseRan;
 	now: number;
-};
+	record: RatingsRecord;
+	release: ReleaseRan;
+}
 
 const within = (at: number | null, ms: number, now: number) =>
 	at !== null && now - at < ms;
@@ -116,11 +120,11 @@ const DEV_CLIENT = "expo-development-client";
 export const isLink = (url: string | null | undefined): boolean =>
 	!!url && !url.includes(DEV_CLIENT);
 
-export type OpenMoment = {
-	pathname: string;
-	linked: boolean;
+export interface OpenMoment {
 	blocked: boolean;
-};
+	linked: boolean;
+	pathname: string;
+}
 
 const TODAY = "/today";
 

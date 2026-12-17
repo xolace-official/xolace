@@ -38,16 +38,16 @@ const BACK_TEXT_MAX = 2;
 const BOTTOM_GAP = 20;
 const PROVIDERS = seatProviders();
 
-type Props = {
+interface Props {
 	eng: SharedValue<SEng>;
-	stage: Stage;
-	open: boolean;
-	reduced: boolean;
-	signing: AuthProvider | null;
-	seated: boolean;
 	onBack: () => void;
 	onSignIn: (provider: AuthProvider) => void;
-};
+	open: boolean;
+	reduced: boolean;
+	seated: boolean;
+	signing: AuthProvider | null;
+	stage: Stage;
+}
 
 const LOG_TOKENS = ["first-run-log-1", "first-run-log-2"] as const;
 

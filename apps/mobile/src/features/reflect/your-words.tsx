@@ -21,11 +21,11 @@ const LIFT_OFF_MS = 20;
 const DEFAULT_DROP = 64;
 const FROM_OPACITY = 0.4;
 
-type Props = {
-	lift?: boolean;
+interface Props {
 	at: { x: number; y: number };
 	children?: ReactNode;
-};
+	lift?: boolean;
+}
 
 export function YourWords({ lift, at, children }: Props) {
 	const { liftFrom, reduced } = useReflectDraw();

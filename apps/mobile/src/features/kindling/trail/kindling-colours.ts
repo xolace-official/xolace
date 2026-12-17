@@ -25,21 +25,21 @@ const THEME = [
 	"accent-foreground",
 ] as const;
 
-export type KindlingColours = {
+export interface KindlingColours {
 	day: boolean;
-	road: string;
-	mark: string;
-	rim: string;
-	onEmber: string;
-	glow: [string, string, string];
-	tints: Record<TintKey | "fire", string>;
-	page: string;
-	violet: string;
 	ember: string;
 	emberInk: string;
+	glow: [string, string, string];
 	ink3: string;
+	mark: string;
+	onEmber: string;
 	onViolet: string;
-};
+	page: string;
+	rim: string;
+	road: string;
+	tints: Record<TintKey | "fire", string>;
+	violet: string;
+}
 
 const FX = [
 	"kindling-fx-glow",
@@ -54,16 +54,16 @@ const FX = [
 	"kindling-fx-fire-ember",
 ] as const;
 
-export type SparkColours = {
-	glow: [string, string, string, string];
+export interface SparkColours {
 	core: string;
-	hot: string;
-	warm: string;
 	ember: string;
-	flash: string;
 	fireEmber: string;
+	flash: string;
+	glow: [string, string, string, string];
+	hot: string;
 	smoke: string;
-};
+	warm: string;
+}
 
 export function useSparkColours(): SparkColours {
 	const dark = useScheme() === "dark";

@@ -21,7 +21,10 @@ export const BLOCK = {
 export const PAD = 24;
 export const HEIGHT = BLOCK.bodyTop + 3 * BLOCK.bodyLH + PAD * 2;
 
-type Layout = { title: Run[]; lines: Run[][] };
+interface Layout {
+	lines: Run[][];
+	title: Run[];
+}
 
 export function layout(faces: FirstRunFaces): Layout | null {
 	const { heavy, body: regular, bodySemi } = faces;

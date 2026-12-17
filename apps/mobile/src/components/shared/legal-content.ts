@@ -1,10 +1,10 @@
 import { Platform } from "react-native";
 
-export type LegalDocument = {
-	title: string;
+export interface LegalDocument {
 	fullUrl: string;
 	sections: { heading: string; body: string }[];
-};
+	title: string;
+}
 
 export const PRIVACY_POLICY: LegalDocument = {
 	fullUrl: "https://xolaceinc.com/privacy",

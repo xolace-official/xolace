@@ -21,13 +21,13 @@ const I = CARD_LIGHT.inner;
 const E = CARD_LIGHT.edge;
 const BLEED = 70;
 
-type InnerProps = {
-	w: number;
-	h: number;
-	radius: number;
+interface InnerProps {
 	colors: PeersColors;
+	h: number;
 	lit: SharedValue<number>;
-};
+	radius: number;
+	w: number;
+}
 
 export function PeerInnerLight({ w, h, radius, colors, lit }: InnerProps) {
 	const c = vec(I.cx * w, I.cy * h);
@@ -53,14 +53,14 @@ export function PeerInnerLight({ w, h, radius, colors, lit }: InnerProps) {
 	);
 }
 
-type EdgeProps = {
-	w: number;
+interface EdgeProps {
+	breath: SharedValue<number>;
+	colors: PeersColors;
 	h: number;
 	late: boolean;
-	colors: PeersColors;
 	on: SharedValue<number>;
-	breath: SharedValue<number>;
-};
+	w: number;
+}
 
 export function PeerEdgeGlow({ w, h, late, colors, on, breath }: EdgeProps) {
 	const pillW = Math.max(0, w - E.inset * 2);

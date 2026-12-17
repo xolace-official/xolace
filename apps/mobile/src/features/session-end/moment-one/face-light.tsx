@@ -26,16 +26,16 @@ const S = LAYOUT.shadow;
 const PAD = 72;
 const FLOAT = { ...FOLLOW.floatSpring, ...PLAY_AS_CHOSEN };
 
-type Props = {
-	W: number;
-	y: (v: number) => number;
-	fit: FaceFit;
-	pos: SharedValue<number>;
-	grab: SharedValue<number>;
+interface Props {
 	clock: SharedValue<number>;
 	colors: SessionColors;
+	fit: FaceFit;
+	grab: SharedValue<number>;
+	pos: SharedValue<number>;
 	reduced: boolean;
-};
+	W: number;
+	y: (v: number) => number;
+}
 
 export function FaceLight({
 	W,
@@ -140,12 +140,12 @@ export function FaceLight({
 	);
 }
 
-type LayerProps = {
-	w: number;
+interface LayerProps {
 	color: string;
 	opacity?: number;
 	style?: ReturnType<typeof useAnimatedStyle>;
-};
+	w: number;
+}
 
 function Layer({ w, color, opacity, style }: LayerProps) {
 	const h = L.height;

@@ -4,7 +4,11 @@
 import { Group, Picture, type SkPicture } from "@shopify/react-native-skia";
 import type { SharedValue } from "react-native-reanimated";
 
-type Props = { picture: SharedValue<SkPicture>; x?: number; y?: number };
+interface Props {
+	picture: SharedValue<SkPicture>;
+	x?: number;
+	y?: number;
+}
 
 export function FaceDrawing({ picture, x = 0, y = 0 }: Props) {
 	return (

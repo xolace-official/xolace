@@ -20,15 +20,15 @@ const SHEET_BLUR = 30;
 const FIRST_HEIGHT = 600;
 const OVERSHOOT = 1.1;
 
-type Props = {
-	ink: InkPalette;
-	title: string;
-	label: string;
-	closeLabel: string;
-	closeIcon?: "close" | "check";
-	onClose: () => void;
+interface Props {
 	children: ReactNode;
-};
+	closeIcon?: "close" | "check";
+	closeLabel: string;
+	ink: InkPalette;
+	label: string;
+	onClose: () => void;
+	title: string;
+}
 
 export function QuoteSheet({
 	ink,

@@ -6,54 +6,57 @@ import type { KeptCard, QuoteBackground, Reason } from "./quotes-model";
 import type { ShareKind } from "./share/share-kind";
 import { useQuotes } from "./use-quotes";
 
-export type QuotesState = {
-	status: "loading" | "error" | "ready";
-	quote: { title?: string; text: string } | null;
-	reason: Reason;
-	resonated: boolean;
-	saved: boolean;
-	saveLocked: boolean;
-	plus: PlusStatus;
-	keptCount: number;
-	reply?: string;
-	replyFlagged: boolean;
-	replyReaches: boolean;
-	sending: boolean;
-	backgrounds: readonly QuoteBackground[];
+export interface QuotesState {
+	active: boolean;
 	background: QuoteBackground;
 	/** `background` is the server's answer, not the one remembered on the phone. */
 	backgroundSettled: boolean;
-	lowPower: boolean;
-	active: boolean;
-	soundOn: boolean;
-	kept: readonly KeptCard[];
-	offerDailyQuote: boolean;
+	backgrounds: readonly QuoteBackground[];
 	initialUi?: Partial<QuoteUi>;
-};
+	kept: readonly KeptCard[];
+	keptCount: number;
+	lowPower: boolean;
+	offerDailyQuote: boolean;
+	plus: PlusStatus;
+	quote: { title?: string; text: string } | null;
+	reason: Reason;
+	reply?: string;
+	replyFlagged: boolean;
+	replyReaches: boolean;
+	resonated: boolean;
+	saved: boolean;
+	saveLocked: boolean;
+	sending: boolean;
+	soundOn: boolean;
+	status: "loading" | "error" | "ready";
+}
 
 export type ReplyOutcome = "sent" | "flagged" | "failed";
 
-export type QuotesActions = {
+export interface QuotesActions {
+	answerOffer: (slot: DailyQuoteSlot | null) => Promise<string | null>;
 	close: () => void;
-	retry: () => void;
-	setResonated: (on: boolean) => void;
-	setSaved: (on: boolean) => Promise<boolean>;
-	reply: (text: string) => Promise<ReplyOutcome>;
-	pickBackground: (b: QuoteBackground) => Promise<boolean>;
-	setSoundOn: (on: boolean) => void;
-	openPlus: (from: "keep" | "background" | "reason") => void;
-	reflect: (reply: string | undefined, flagged: boolean) => void;
-	talk: () => void;
 	keptAt: (index: number) => void;
+	offerShown: (trigger: OfferTrigger) => void;
+	openPlus: (from: "keep" | "background" | "reason") => void;
+	pickBackground: (b: QuoteBackground) => Promise<boolean>;
 	/** Warms what a share will need (a loop's local copy) as the Share sheet opens. */
 	prepareShare: () => void;
+	reflect: (reply: string | undefined, flagged: boolean) => void;
+	reply: (text: string) => Promise<ReplyOutcome>;
+	retry: () => void;
 	saveImage: (fmt: ShareFmt, kind?: ShareKind) => Promise<string | null>;
+	setResonated: (on: boolean) => void;
+	setSaved: (on: boolean) => Promise<boolean>;
+	setSoundOn: (on: boolean) => void;
 	shareImage: (fmt: ShareFmt, kind?: ShareKind) => Promise<string | null>;
-	offerShown: (trigger: OfferTrigger) => void;
-	answerOffer: (slot: DailyQuoteSlot | null) => Promise<string | null>;
-};
+	talk: () => void;
+}
 
-export type QuotesScreenValue = { state: QuotesState; actions: QuotesActions };
+export interface QuotesScreenValue {
+	actions: QuotesActions;
+	state: QuotesState;
+}
 
 const Context = createContext<QuotesScreenValue | null>(null);
 

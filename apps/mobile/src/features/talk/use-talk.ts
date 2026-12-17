@@ -141,7 +141,9 @@ export function useTalk(
 				}).catch(console.warn);
 			}
 		},
-		onDisconnect: () => void finish(),
+		onDisconnect: () => {
+			finish();
+		},
 		onError: (message) => {
 			if (!sessionRef.current) {
 				return;

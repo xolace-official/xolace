@@ -48,12 +48,13 @@ function getApiKey(): string {
 	return Platform.OS === "ios" ? keys.ios : keys.android;
 }
 
-type RevenueCatContextType = {
-	customerInfo: CustomerInfo | null;
-	offerings: PurchasesOfferings | null;
-	isProUser: boolean;
-	isLoading: boolean;
-	purchase: (pkg: PurchasesPackage, surface?: string) => Promise<boolean>;
+interface RevenueCatContextType {
+	/**
+	 * Buys a gift for someone else (#1024): a one-time purchase like a pack,
+	 * which the server records as a gift, never as the buyer's credits. Says
+	 * nothing itself: the caller shows the outcome.
+	 */
+	buyGift: (pkg: PurchasesPackage) => Promise<PackPurchaseResult>;
 	/**
 	 * Buys a credit pack (#968). Says nothing itself: the caller shows the
 	 * outcome. `surface`: where it was sold from, when that's a piece (#1011).
@@ -62,21 +63,20 @@ type RevenueCatContextType = {
 		pkg: PurchasesPackage,
 		surface?: PackSurface
 	) => Promise<PackPurchaseResult>;
-	/**
-	 * Buys a gift for someone else (#1024): a one-time purchase like a pack,
-	 * which the server records as a gift, never as the buyer's credits. Says
-	 * nothing itself: the caller shows the outcome.
-	 */
-	buyGift: (pkg: PurchasesPackage) => Promise<PackPurchaseResult>;
-	restorePurchases: () => Promise<boolean>;
-	refreshOfferings: () => Promise<boolean>;
+	customerInfo: CustomerInfo | null;
+	isLoading: boolean;
+	isProUser: boolean;
+	offerings: PurchasesOfferings | null;
+	purchase: (pkg: PurchasesPackage, surface?: string) => Promise<boolean>;
 	/**
 	 * Reads the customer from RevenueCat again, past the SDK's cache: for
 	 * Plus the server granted (a claimed month of Plus, #1028), which no
 	 * store purchase on this device announces.
 	 */
 	refreshCustomerInfo: () => Promise<void>;
-};
+	refreshOfferings: () => Promise<boolean>;
+	restorePurchases: () => Promise<boolean>;
+}
 
 const RevenueCatContext = createContext<RevenueCatContextType>({
 	buyGift: () => Promise.resolve("failed"),

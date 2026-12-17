@@ -31,7 +31,10 @@ const XMARK_SIZE = 14;
 const CHEVRON_SIZE = 11;
 const TRAIL = [0, 1, 2] as const;
 
-type Props = { phase: MicPhase; reach: SharedValue<MicReach> };
+interface Props {
+	phase: MicPhase;
+	reach: SharedValue<MicReach>;
+}
 
 /**
  * Sits above the held mic and points up: the way to cancel a take. It leans

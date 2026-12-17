@@ -2,13 +2,13 @@ export type RowId = "say" | "talk" | "sup" | "ste" | "you";
 
 export type VoiceId = "flux" | "sage" | "wren" | "vesper" | "ash";
 
-type Row = {
-	id: RowId;
-	title: string;
-	line: string;
+interface Row {
 	free: boolean;
 	height: number;
-};
+	id: RowId;
+	line: string;
+	title: string;
+}
 
 export const FIRST_LOOK = {
 	a11y: {

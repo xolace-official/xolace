@@ -11,7 +11,10 @@ import { editPart, type SheetPlan } from "./sections-model";
  * of the part it was asked on (null for the whole piece). `partName` stays
  * while the hint closes, so it reads the same going as it came.
  */
-export type StyleHintState = { open: boolean; partName: string | null };
+export interface StyleHintState {
+	open: boolean;
+	partName: string | null;
+}
 
 export const NO_HINT: StyleHintState = { open: false, partName: null };
 

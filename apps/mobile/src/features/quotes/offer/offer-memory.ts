@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
-type OfferMemory = { seen: boolean };
+interface OfferMemory {
+	seen: boolean;
+}
 
 const validSeen = (stored: unknown): OfferMemory => ({
 	seen:

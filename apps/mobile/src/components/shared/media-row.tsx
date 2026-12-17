@@ -13,18 +13,18 @@ const THUMB = 52;
 const ART_START = { x: 0.1, y: 0 };
 const ART_END = { x: 0.9, y: 1 };
 
-type Props = {
-	title: string;
-	sub?: string;
+interface Props {
 	art?: readonly [string, string];
+	className?: string;
 	cover?: ReactNode;
+	haptic?: () => void;
 	locked?: boolean;
 	onPress: () => void;
-	haptic?: () => void;
-	trailing?: ReactNode;
+	sub?: string;
 	thumb?: number;
-	className?: string;
-};
+	title: string;
+	trailing?: ReactNode;
+}
 
 export function MediaRow({
 	title,

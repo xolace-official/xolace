@@ -467,7 +467,7 @@ function XolaceWidget(
 	const glassShadow = dark ? "#0000002E" : "#3C285A1F";
 
 	const isMedium = family === "systemMedium";
-	const art = look.art;
+	const { art } = look;
 	const lockedLarge =
 		family === "systemLarge" && stored.week?.state === "locked";
 	const withFlux =
@@ -738,7 +738,7 @@ function XolaceWidget(
 	const textSize = dynamicTypeSize({ max: "accessibility1" });
 
 	if (family === "systemLarge") {
-		const week = stored.week;
+		const { week } = stored;
 		if (week?.state === "locked") {
 			return (
 				<ZStack

@@ -112,7 +112,7 @@ export function useStoryGesture(
 		onFinalize: () => {
 			eng.modify((e) => {
 				"worklet";
-				const kind = e.kind;
+				const { kind } = e;
 				e.kind = KIND.none;
 				if (kind === KIND.none || e.seatAt >= 0) {
 					return e;

@@ -2,7 +2,12 @@ import { createContext, type ReactNode, use } from "react";
 import type { Exercise, SitFrom } from "./sit-model";
 import { useSitData } from "./use-sit";
 
-export type Sit = {
+export interface Sit {
+	actions: {
+		begin: () => void;
+		finish: (completed: boolean) => void;
+		openSwap: () => void;
+	};
 	state: {
 		status: "loading" | "empty" | "ready";
 		exercise: Exercise | null;
@@ -10,12 +15,7 @@ export type Sit = {
 		swaps: number;
 		late: boolean;
 	};
-	actions: {
-		begin: () => void;
-		finish: (completed: boolean) => void;
-		openSwap: () => void;
-	};
-};
+}
 
 const SitContext = createContext<Sit | null>(null);
 

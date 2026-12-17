@@ -8,7 +8,12 @@ import type { Topic } from "@/features/explore/topic/topic-data";
 import { useListen } from "@/features/explore/use-listen";
 import type { BrowseFrom } from "@/lib/now-playing/now-playing-store";
 
-type Params = { slug: string; family?: string; from?: string };
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
+type Params = {
+	slug: string;
+	family?: string;
+	from?: string;
+};
 
 const fromOf = (param: string | undefined): BrowseFrom =>
 	param === "twig-more-like-this" ? param : "topic";

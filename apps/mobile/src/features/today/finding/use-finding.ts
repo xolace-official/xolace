@@ -15,7 +15,9 @@ export function useFinding(now: Date) {
 		completedAt !== undefined &&
 		findingCardDue({ completedAt, dismissed, missing, now });
 	return {
-		answer: (answer: FindingAnswer) => void recordAnswer(answer),
+		answer: (answer: FindingAnswer) => {
+			recordAnswer(answer);
+		},
 		dismiss: markDismissed,
 		due,
 	};

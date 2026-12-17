@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import { useAction, useQuery } from "convex/react";
-import * as Clipboard from "expo-clipboard";
+import { setStringAsync } from "expo-clipboard";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Share } from "react-native";
@@ -205,7 +205,7 @@ export function useGive(): Give {
 		if (!gift) {
 			return;
 		}
-		await Clipboard.setStringAsync(gift.code);
+		await setStringAsync(gift.code);
 		toast(C.ready.copied);
 	}
 

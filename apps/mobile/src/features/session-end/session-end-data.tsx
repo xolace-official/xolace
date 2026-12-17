@@ -11,54 +11,42 @@ import type {
 } from "./session-end-model";
 import { useSessionEndData } from "./use-session-end";
 
-export type ListenerCard = {
+export interface ListenerCard {
 	id: string;
-	name: string;
 	listensTo: string;
+	name: string;
 	photoUrl?: string;
-	rating?: number;
 	present: boolean;
-};
+	rating?: number;
+}
 
 export type Domain = NonNullable<
 	Doc<"sessions">["domainUnlock"]
 >["domains"][number];
 
-export type NextParts = {
+export interface NextParts {
 	listenerAvatar: (listener: ListenerCard, size: number) => ReactNode;
 	partIcon: (domain: Domain) => IconName;
 	partName: (domain: Domain) => string;
-};
+}
 
-export type NextCards = {
+export interface NextCards {
 	listener: ListenerCard | null;
 	unlock: readonly Domain[] | null;
 	upsell: Domain | null;
-};
+}
 
-export type EndLetters = {
+export interface EndLetters {
 	offer: (safeguard: boolean) => LetterOffer | undefined;
-	tile: ReactNode;
-	writeShown: () => void;
-	writePassed: () => void;
-	readShown: () => void;
 	openRead: () => void;
 	openWrite: () => void;
-};
+	readShown: () => void;
+	tile: ReactNode;
+	writePassed: () => void;
+	writeShown: () => void;
+}
 
-export type SessionEnd = {
-	state: {
-		ready: boolean;
-		late: boolean;
-		from: SessionFrom | null;
-		words: string | null;
-		day: { from: number; to: number } | null;
-		slot: Omit<NextInput, "late" | "step">;
-		cards: NextCards;
-		letterTile: ReactNode;
-		parts: NextParts;
-		canAskFollowUp: boolean;
-	};
+export interface SessionEnd {
 	actions: {
 		saveMood: (mood: SavedMood) => void;
 		askFollowUp: (
@@ -71,7 +59,19 @@ export type SessionEnd = {
 		done: () => void;
 		another: () => void;
 	};
-};
+	state: {
+		ready: boolean;
+		late: boolean;
+		from: SessionFrom | null;
+		words: string | null;
+		day: { from: number; to: number } | null;
+		slot: Omit<NextInput, "late" | "step">;
+		cards: NextCards;
+		letterTile: ReactNode;
+		parts: NextParts;
+		canAskFollowUp: boolean;
+	};
+}
 
 const SessionEndContext = createContext<SessionEnd | null>(null);
 

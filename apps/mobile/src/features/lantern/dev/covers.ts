@@ -1,9 +1,11 @@
+const RGBA_ARGS = /rgba\(([^)]+)\)/;
+
 const SIZE = 400;
 const GLOW_REACH = 0.36;
 const ANGLE = 165;
 
 function stop(color: string, offset: number) {
-	const m = color.match(/rgba\(([^)]+)\)/);
+	const m = color.match(RGBA_ARGS);
 	if (!m) {
 		return `<stop offset="${offset}" stop-color="${color}"/>`;
 	}

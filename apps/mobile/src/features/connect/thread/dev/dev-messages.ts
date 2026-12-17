@@ -3,23 +3,23 @@ import { MINUTE } from "./thread-fixtures";
 
 export const ME = "profile_me";
 
-export type DevMessage = {
-	mine: boolean;
-	text: string;
+export interface DevMessage {
 	ago: number;
-	failed?: boolean;
 	deleted?: boolean;
 	edited?: boolean;
+	failed?: boolean;
+	mine: boolean;
 	reaction?: string;
 	reactions?: readonly { type: string; count: number; mine?: boolean }[];
-};
+	text: string;
+}
 
-type ReactionGroup = {
+interface ReactionGroup {
 	count: number;
 	first_reaction_at: string;
 	last_reaction_at: string;
 	sum_scores: number;
-};
+}
 
 function reactionsOf(m: DevMessage, at: string, other: { id: string }) {
 	const many =

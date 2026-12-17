@@ -1,11 +1,11 @@
 import type { NativeStackNavigationOptions } from "expo-router";
 
-export type ScreenContext = {
+export interface ScreenContext {
 	readonly background: string;
-	readonly surface: string;
 	readonly liquidGlass: boolean;
 	readonly reducedMotion: boolean;
-};
+	readonly surface: string;
+}
 
 /**
  * Screenshots and screen recording of a root screen while the app lock is on (#1141).
@@ -20,13 +20,13 @@ export type ScreenContext = {
  */
 export type LockCapture = "blocked" | "follows" | "allowed";
 
-export type RootScreen = {
-	readonly name: string;
+export interface RootScreen {
 	readonly capture: LockCapture;
+	readonly name: string;
 	readonly options?:
 		| NativeStackNavigationOptions
 		| ((context: ScreenContext) => NativeStackNavigationOptions);
-};
+}
 
 export const screenOptions = (
 	screen: RootScreen,

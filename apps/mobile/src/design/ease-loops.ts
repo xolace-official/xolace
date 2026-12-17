@@ -8,15 +8,15 @@ import {
 	NONE,
 } from "./ease";
 
-type LoopOptions = {
+interface LoopOptions {
+	delay?: number;
+	easing?: CubicBezier | "linear";
 	from: AnimateProps;
-	to: AnimateProps;
+	mode?: "reverse" | "repeat";
 	periodMs: number;
 	reduced: boolean;
-	mode?: "reverse" | "repeat";
-	easing?: CubicBezier | "linear";
-	delay?: number;
-};
+	to: AnimateProps;
+}
 
 export const rest = (from: AnimateProps): EaseProps => ({
 	animate: from,
@@ -47,12 +47,12 @@ export function loopProps({
 	};
 }
 
-export type LoopRun = {
+export interface LoopRun {
 	looping: boolean;
 	n: number;
 	timing: string;
 	was: boolean;
-};
+}
 
 export const startRun = (running: boolean, timing = ""): LoopRun => ({
 	looping: false,

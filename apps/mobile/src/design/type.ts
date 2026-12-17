@@ -22,12 +22,12 @@ export const FONTS = {
 const em = (size: number, ratio: number) =>
 	Math.round(size * ratio * 100) / 100;
 
-export type TypeStyle = {
+export interface TypeStyle {
 	font: FontRole | FixedFace;
 	fontSize: number;
-	lineHeight: number;
 	letterSpacing?: number;
-};
+	lineHeight: number;
+}
 
 export const TYPE = {
 	body: { font: "normal", fontSize: 17, lineHeight: 24 },

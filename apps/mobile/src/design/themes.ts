@@ -6,17 +6,20 @@ export type ThemeMode = "light" | "dark";
 export type ThemeTier = "free" | "premium";
 
 export type Palette = Record<string, string>;
-export type ThemePalettes = { light: Palette; dark: Palette };
+export interface ThemePalettes {
+	dark: Palette;
+	light: Palette;
+}
 
-export type ThemeEntry = {
+export interface ThemeEntry {
+	dark?: Palette;
+	fonts: FontPairId;
+	hiddenFromPicker?: boolean;
 	id: string;
+	light?: Palette;
 	name: string;
 	tier: ThemeTier;
-	fonts: FontPairId;
-	light?: Palette;
-	dark?: Palette;
-	hiddenFromPicker?: boolean;
-};
+}
 
 const DEFAULT: ThemePalettes = {
 	dark: {
@@ -208,11 +211,11 @@ export const FREE_THEMES = THEMES.filter(
 );
 export const PREMIUM_THEMES = THEMES.filter((t) => t.tier === "premium");
 
-export type ThemeVariant = {
+export interface ThemeVariant {
+	base: ThemeMode;
 	name: ThemeName;
 	themeId: string;
-	base: ThemeMode;
-};
+}
 
 const MODES = ["light", "dark"] as const;
 

@@ -9,11 +9,11 @@ const BOTTOM_H = L.notSure.top + L.notSure.h - L.word.top;
 const CTA_GAP = 12;
 const MIN_FACE = 56;
 
-export type FaceFit = {
+export interface FaceFit {
 	bottomTop: number;
 	dy: number;
 	fit: number;
-};
+}
 
 export function useFaceFit(y: (v: number) => number, screenH: number) {
 	const [topEnd, setTopEnd] = useState(y(TOP_END));

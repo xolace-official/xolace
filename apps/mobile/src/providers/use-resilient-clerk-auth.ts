@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/expo";
-import * as Sentry from "@sentry/react-native";
+import { captureMessage } from "@sentry/react-native";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 type ClerkGetToken = ReturnType<typeof useAuth>["getToken"];
@@ -82,7 +82,7 @@ export function useResilientClerkAuth() {
 
 		if (isSignedInRef.current === true) {
 			const err = tokenErrorText(lastError);
-			Sentry.captureMessage(
+			captureMessage(
 				`Clerk getToken never minted after ${attempt} attempts in ${Date.now() - start}ms (skipCache:${options?.skipCache ?? false} err:${err})`,
 				"error"
 			);

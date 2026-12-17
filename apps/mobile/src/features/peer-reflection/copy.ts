@@ -1,10 +1,10 @@
 export type PeersSet = "match" | "recent" | "none";
 
-type SetCopy = {
+interface SetCopy {
+	next: string;
 	rows: readonly [string, string];
 	sub: string;
-	next: string;
-};
+}
 
 export const COPY = {
 	actions: { hide: "Hide this", report: "Report" },

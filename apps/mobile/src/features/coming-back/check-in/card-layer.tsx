@@ -36,13 +36,13 @@ const LIFT = {
 	scale: 0.94,
 } as const;
 
-type LayerProps = {
+interface LayerProps {
+	children: ReactNode;
+	chosen: boolean;
 	j: number;
 	picked: boolean;
-	chosen: boolean;
 	reduced: boolean;
-	children: ReactNode;
-};
+}
 
 export function Layer({ j, picked, chosen, reduced, children }: LayerProps) {
 	const y = useSharedValue(reduced ? 0 : RISE.from);

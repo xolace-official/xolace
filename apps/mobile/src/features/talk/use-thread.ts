@@ -6,25 +6,28 @@ import {
 	withoutTags,
 } from "@/features/talk/spoken-words";
 
-export type Turn = {
+export interface Turn {
 	id: number;
-	speaker: "companion" | "person";
-	via: "voice" | "text";
-	text: string;
 	live?: boolean;
-};
+	speaker: "companion" | "person";
+	text: string;
+	via: "voice" | "text";
+}
 
-export type ThreadLine = { role: "person" | "companion"; text: string };
+export interface ThreadLine {
+	role: "person" | "companion";
+	text: string;
+}
 
 type Timer = ReturnType<typeof setTimeout>;
-type LiveTurn = {
-	id: number;
-	timers: Timer[];
-	playhead: number;
+interface LiveTurn {
 	final: string | null;
-	whole: boolean;
+	id: number;
+	playhead: number;
 	tags: TagState;
-};
+	timers: Timer[];
+	whole: boolean;
+}
 
 const NO_ALIGNMENT_MS = 1500;
 const SETTLE_MS = 800;
@@ -95,8 +98,9 @@ export function useThread(earlier: ThreadLine[] = []) {
 	useEffect(() => () => live.current?.timers.forEach(clearTimeout), []);
 
 	return {
-		heard: (text: string) =>
-			void add({ speaker: "person", text, via: "voice" }),
+		heard: (text: string) => {
+			add({ speaker: "person", text, via: "voice" });
+		},
 		interrupted() {
 			interruptedAt.current = Date.now();
 			close();
@@ -147,6 +151,8 @@ export function useThread(earlier: ThreadLine[] = []) {
 			settleLater(l);
 		},
 		turns,
-		typed: (text: string) => void add({ speaker: "person", text, via: "text" }),
+		typed: (text: string) => {
+			add({ speaker: "person", text, via: "text" });
+		},
 	};
 }

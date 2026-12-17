@@ -9,27 +9,27 @@ import { playSoftPress } from "@/lib/haptics";
 
 export type PartsView = "grid" | "list";
 
-export type SteadinessStart = {
-	view?: PartsView;
-	picked?: Domain;
+export interface SteadinessStart {
 	open?: Domain;
 	peek?: Domain;
+	picked?: Domain;
 	toParts?: boolean;
-};
+	view?: PartsView;
+}
 
-type SteadinessUi = {
-	view: PartsView;
-	picked: Domain | null;
+interface SteadinessUi {
 	open: Domain | null;
 	peek: Domain | null;
-	toParts: boolean;
+	picked: Domain | null;
 	setView: (view: PartsView) => void;
 	tap: (
 		part: PartView,
 		access: { plus: boolean; doors: boolean },
 		current: Domain | null
 	) => void;
-};
+	toParts: boolean;
+	view: PartsView;
+}
 
 const Context = createContext<SteadinessUi | null>(null);
 

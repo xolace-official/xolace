@@ -8,14 +8,14 @@ import type { SungWord } from "../lyrics/lyrics-model";
 import type { PlayerStatus, PlayerTrack } from "../player-model";
 
 /** A ready piece, as `pieces.pieces.listen` sends it to its maker. */
-export type ListenedPiece = {
+export interface ListenedPiece {
 	_id: string;
-	title: string;
 	durationSec: number;
 	instrumental: boolean;
 	peaks?: readonly number[];
+	title: string;
 	words?: readonly SungWord[];
-};
+}
 
 export function pieceTrack(piece: ListenedPiece): PlayerTrack {
 	const words = piece.instrumental ? undefined : piece.words;

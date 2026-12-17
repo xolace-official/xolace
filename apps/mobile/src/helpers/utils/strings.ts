@@ -1,3 +1,5 @@
+const WHITESPACE = /\s+/;
+
 export const getInitials = (
 	name: string | undefined | null,
 	defaultChar = "?"
@@ -5,7 +7,7 @@ export const getInitials = (
 	if (!name) {
 		return defaultChar;
 	}
-	const parts = name.trim().split(/\s+/).filter(Boolean);
+	const parts = name.trim().split(WHITESPACE).filter(Boolean);
 	if (!parts.length) {
 		return defaultChar;
 	}

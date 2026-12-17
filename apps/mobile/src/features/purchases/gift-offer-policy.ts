@@ -37,22 +37,22 @@ export type GiftOfferDecision =
 	  }
 	| { show: true; moment: GiftOfferMoment };
 
-export type GiftOfferInput = {
+export interface GiftOfferInput {
+	ageStatus: GiftOfferAge;
 	/** The moments open now, best first. */
 	candidates: GiftOfferMoment[];
-	safeguardActive: boolean;
-	ageStatus: GiftOfferAge;
 	completedSessions: number;
-	/** An offer of either kind already showed in the session in play. */
-	shownThisSession: boolean;
-	/** An offer of either kind showed in the session before it. */
-	shownLastSession: boolean;
-	lastShownAt: number | null;
 	dismissalCount: number;
 	/** The December holidays: the one window where the stop after two dismissals lifts. */
 	holidayWindow: boolean;
+	lastShownAt: number | null;
 	now: number;
-};
+	safeguardActive: boolean;
+	/** An offer of either kind showed in the session before it. */
+	shownLastSession: boolean;
+	/** An offer of either kind already showed in the session in play. */
+	shownThisSession: boolean;
+}
 
 export function chooseGiftOffer(input: GiftOfferInput): GiftOfferDecision {
 	if (input.safeguardActive) {

@@ -1,6 +1,8 @@
 import path from "node:path";
 import ts from "typescript";
 
+const FEATURE_FOLDER = /^features\/([^/]+)\//;
+
 const APP_ROOT = path.resolve(import.meta.dirname, "../..");
 export const SRC = path.join(APP_ROOT, "src");
 // Metro's lookup order per platform: `foo.ios.tsx`, then `foo.native.tsx`, then
@@ -12,13 +14,13 @@ const PLATFORM_SUFFIXES = [
 ];
 const TEST_FILE = /\.(test|spec)\.tsx?$/;
 
-export type Import = {
+export interface Import {
+	devOnly: boolean;
+	names: string[];
 	specifier: string;
 	targets: string[];
 	typeOnly: boolean;
-	devOnly: boolean;
-	names: string[];
-};
+}
 
 export type ImportGraph = Map<string, Import[]>;
 
@@ -223,4 +225,4 @@ export function findCycles(nodes: string[], next: (n: string) => string[]) {
 export const relative = (file: string) => path.relative(SRC, file);
 
 export const featureOf = (file: string) =>
-	relative(file).match(/^features\/([^/]+)\//)?.[1];
+	relative(file).match(FEATURE_FOLDER)?.[1];

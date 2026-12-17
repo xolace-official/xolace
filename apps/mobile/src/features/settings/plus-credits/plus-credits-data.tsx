@@ -5,15 +5,7 @@ import type { PlanView } from "./plan/plan-model";
 import type { BalanceView } from "./plus-credits-model";
 import { usePlusCredits } from "./use-plus-credits";
 
-export type PlusCredits = {
-	state: {
-		balance: BalanceView;
-		plan: PlanView;
-		/** Null while no pack is for sale and none is being bought. */
-		packs: PacksView | null;
-		activity: ActivityView;
-		restoring: boolean;
-	};
+export interface PlusCredits {
 	actions: {
 		buyPack: (packId: string) => void;
 		/** A free user's way to the Xolace+ paywall. */
@@ -25,7 +17,15 @@ export type PlusCredits = {
 		/** A "Made a piece" row's piece, in the composer's thread (#997). */
 		openPiece: (pieceId: string) => void;
 	};
-};
+	state: {
+		balance: BalanceView;
+		plan: PlanView;
+		/** Null while no pack is for sale and none is being bought. */
+		packs: PacksView | null;
+		activity: ActivityView;
+		restoring: boolean;
+	};
+}
 
 const PlusCreditsContext = createContext<PlusCredits | null>(null);
 

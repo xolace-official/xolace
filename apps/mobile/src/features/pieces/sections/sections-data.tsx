@@ -5,31 +5,7 @@ import type { StyleHintState, ToldStyles } from "./style-model";
 import { useSections } from "./use-sections";
 
 /** The Sections sheet (#1001): the plan being shaped, and what the sheet can do to it. */
-export type Sections = {
-	state: {
-		/** The plan as edited; null before a draft, or once cleared. */
-		sheet: SheetPlan | null;
-		description: string;
-		lengthS: number;
-		/** Lyrics are on: the parts carry lines. */
-		sung: boolean;
-		drafting: boolean;
-		/**
-		 * With lines written, the draft buttons' menu: keep them or write new
-		 * ones; empty, and one tap drafts (`lyricsChoices`).
-		 */
-		lyricsChoices: readonly LyricsChoice[];
-		/** Drafting needs Xolace; editing the plan doesn't (#1009). */
-		reach: Reach;
-		/** Why a draft didn't come, or why ✓ can't keep the plan yet. */
-		notice: string | null;
-		/** The words read as a crisis: the care sheet is open. */
-		care: boolean;
-		/** What a style is (#1040), over the sheet. */
-		hint: StyleHintState;
-		/** Styles in their fields the maker's been told can't be added, and why shows under. */
-		told: ToldStyles;
-	};
+export interface Sections {
 	actions: {
 		/**
 		 * Drafts the parts from the description; free, nothing kept until
@@ -60,7 +36,31 @@ export type Sections = {
 		showHint: (partName: string | null) => void;
 		closeHint: () => void;
 	};
-};
+	state: {
+		/** The plan as edited; null before a draft, or once cleared. */
+		sheet: SheetPlan | null;
+		description: string;
+		lengthS: number;
+		/** Lyrics are on: the parts carry lines. */
+		sung: boolean;
+		drafting: boolean;
+		/**
+		 * With lines written, the draft buttons' menu: keep them or write new
+		 * ones; empty, and one tap drafts (`lyricsChoices`).
+		 */
+		lyricsChoices: readonly LyricsChoice[];
+		/** Drafting needs Xolace; editing the plan doesn't (#1009). */
+		reach: Reach;
+		/** Why a draft didn't come, or why ✓ can't keep the plan yet. */
+		notice: string | null;
+		/** The words read as a crisis: the care sheet is open. */
+		care: boolean;
+		/** What a style is (#1040), over the sheet. */
+		hint: StyleHintState;
+		/** Styles in their fields the maker's been told can't be added, and why shows under. */
+		told: ToldStyles;
+	};
+}
 
 const SectionsContext = createContext<Sections | null>(null);
 

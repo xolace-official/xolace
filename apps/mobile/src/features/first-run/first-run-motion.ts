@@ -87,11 +87,11 @@ export const BOARD = { h: 844, status: 54, w: 390 } as const;
  * sits in from each side of that screen; full-width controls start there. On a
  * phone `s` is 1 and `inset` 0, so controls span the screen as they always did.
  */
-export type Stage = {
-	W: number;
-	H: number;
+export interface Stage {
 	dx: number;
 	dy: number;
-	s: number;
+	H: number;
 	inset: number;
-};
+	s: number;
+	W: number;
+}

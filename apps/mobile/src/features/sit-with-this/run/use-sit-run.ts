@@ -31,15 +31,15 @@ const STEP: Record<PhaseKind, BreathStep> = { 0: "in", 1: "top", 2: "out" };
  */
 const announceQueued = (text: string) => announce(text, { queue: true });
 
-type Args = {
-	exercise: Exercise;
-	preRoll: boolean;
-	W: number;
-	H: number;
-	reduced: boolean;
+interface Args {
 	at?: RunStart["at"];
+	exercise: Exercise;
+	H: number;
 	hold?: boolean;
-};
+	preRoll: boolean;
+	reduced: boolean;
+	W: number;
+}
 
 export function useSitRun({
 	exercise,

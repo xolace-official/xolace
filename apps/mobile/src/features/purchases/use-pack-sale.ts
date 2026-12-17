@@ -19,13 +19,13 @@ import { PACK_SALE_COPY } from "./pack-sale-copy";
 import { usePendingPacks } from "./pending-packs";
 import { useRevenueCat } from "./revenuecat-context";
 
-export type PackSale = {
+export interface PackSale {
 	/** Buys a pack, claims it, and waits for its credits to arrive. */
 	buy: (packId: string) => Promise<void>;
 	/** None until the credits granted before are known: arrival needs them. */
 	packs: readonly PackForSale[];
 	purchase: PackPurchase;
-};
+}
 
 /**
  * Selling credit packs (#968), for the "More talk time" sheet and "Plus &

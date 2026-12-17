@@ -14,13 +14,13 @@ export const FADE_OUT = hasGlass ? {} : { opacity: 1 };
 
 const unclipped: ViewStyle = { overflow: "visible" };
 
-type SurfaceProps = {
+interface SurfaceProps {
 	children?: ReactNode;
-	radius?: number;
 	className?: string;
-	tint?: string;
 	interactive?: boolean;
-};
+	radius?: number;
+	tint?: string;
+}
 
 export function GlassSurface({
 	children,

@@ -22,13 +22,13 @@ function stepState(
 	return current ? COPY.kindling.a11y.next : COPY.kindling.a11y.later;
 }
 
-type Props = {
-	nodes: readonly (readonly [number, number])[];
-	twigs: readonly TwigView[];
-	shown: readonly TwigView["state"][];
+interface Props {
 	current: number;
+	nodes: readonly (readonly [number, number])[];
 	onPeek: (i: number) => void;
-};
+	shown: readonly TwigView["state"][];
+	twigs: readonly TwigView[];
+}
 
 export function StepTargets({ nodes, twigs, shown, current, onPeek }: Props) {
 	const peekAt = (i: number) => {

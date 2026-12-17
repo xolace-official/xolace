@@ -111,13 +111,13 @@ function Pill({
 	);
 }
 
-type Props = {
-	voice: VoiceSlug;
-	playing: VoiceSlug | null;
+interface Props {
 	onPick: (voice: VoiceSlug) => void;
-	running: boolean;
+	playing: VoiceSlug | null;
 	reduced: boolean;
-};
+	running: boolean;
+	voice: VoiceSlug;
+}
 
 export function VoicePills({
 	voice,

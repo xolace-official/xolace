@@ -1,15 +1,15 @@
-export type ConnectPlanInput = {
-	cachedEnabled: boolean;
+export interface ConnectPlanInput {
 	cachedCredential: { clerkUserId: string } | null;
-	liveStatus: boolean | undefined;
+	cachedEnabled: boolean;
 	clerkUserId: string | null;
-};
+	liveStatus: boolean | undefined;
+}
 
-export type ConnectPlan = {
+export interface ConnectPlan {
 	activateNow: boolean;
-	resetDb: boolean;
 	clearCredential: boolean;
-};
+	resetDb: boolean;
+}
 
 export function connectPlan(input: ConnectPlanInput): ConnectPlan {
 	const { cachedEnabled, cachedCredential, liveStatus, clerkUserId } = input;

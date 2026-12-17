@@ -13,7 +13,11 @@ import type { ReadingModeKey } from "@/store/store";
 
 export type { ReadingModeKey };
 export type ReaderPage = "app" | "paper" | "night";
-type Face = { regular: string; italic: string; bold: string };
+interface Face {
+	bold: string;
+	italic: string;
+	regular: string;
+}
 
 export const READING_MODES: Record<
 	ReadingModeKey,

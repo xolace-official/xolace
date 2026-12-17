@@ -12,19 +12,19 @@ import { COPY } from "@/features/achievements/copy";
 export const CARD = { height: 360, width: 360 } as const;
 export const CARD_PX = { height: 1080, width: 1080 } as const;
 
-export type BadgeCard = {
-	id: string;
-	title: string;
+export interface BadgeCard {
 	art: Art;
-	family: Family;
 	/** "Unlocked on 21 November 2026". */
 	date: string;
-	/** The display name, only when the person chose to include it. */
-	name: string | null;
+	family: Family;
+	id: string;
+	label: string;
 	/** What the share sheet says when the image can't go (and on Android, its title). */
 	message: string;
-	label: string;
-};
+	/** The display name, only when the person chose to include it. */
+	name: string | null;
+	title: string;
+}
 
 type Earnable = Pick<
 	AchievementView,

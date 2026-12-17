@@ -2,13 +2,13 @@ import { createContext, type ReactNode, use } from "react";
 import type { ChannelState } from "./channel-model";
 import { useChannel } from "./use-channel";
 
-export type ChannelScreenData = {
-	state: ChannelState;
+export interface ChannelScreenData {
 	actions: {
 		openHelp: () => void;
 		retry: () => void;
 	};
-};
+	state: ChannelState;
+}
 
 const Context = createContext<ChannelScreenData | null>(null);
 

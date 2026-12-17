@@ -26,14 +26,14 @@ const TAU = Math.PI * 2;
 const BLUR = 0.11;
 const RIM = 1.5;
 
-type Blob = {
-	x: number;
-	y: number;
-	r: [number, number];
+interface Blob {
 	beats: number;
 	offset: number;
+	r: [number, number];
 	tone: 0 | 1 | 2;
-};
+	x: number;
+	y: number;
+}
 
 const BLOBS: Record<VoiceSlug, [Blob, Blob, Blob]> = {
 	ash: [
@@ -75,11 +75,11 @@ function useBlobRadius(blob: Blob, size: number, phase: SharedValue<number>) {
 	});
 }
 
-type Props = {
-	voice: VoiceSlug;
-	size: number;
+interface Props {
 	running: boolean;
-};
+	size: number;
+	voice: VoiceSlug;
+}
 
 export function VoiceOrb({ voice, size, running }: Props) {
 	const phase = useSharedValue(0);

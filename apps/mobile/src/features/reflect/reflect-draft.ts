@@ -5,7 +5,11 @@ import { AppState } from "react-native";
 import type { ReflectionStateName } from "@/features/reflect/session/types";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
-type StoredDraft = { userId: string; text: string; savedAt: number };
+interface StoredDraft {
+	savedAt: number;
+	text: string;
+	userId: string;
+}
 
 const KEY = "xolace-reflect-draft";
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -75,7 +79,7 @@ export function usePersistReflectDraft(
 			return;
 		}
 		if (!text.trim()) {
-			void clearReflectDraft();
+			clearReflectDraft();
 			return;
 		}
 		const save = () => {
@@ -83,7 +87,7 @@ export function usePersistReflectDraft(
 			pendingWrite = undefined;
 			pendingSave = undefined;
 			const draft: StoredDraft = { savedAt: Date.now(), text, userId };
-			void zustandJSONStorage.setItem(KEY, JSON.stringify(draft)).catch(() => {
+			zustandJSONStorage.setItem(KEY, JSON.stringify(draft)).catch(() => {
 				// Best effort: an unsaved draft only loses the restore after a kill.
 			});
 		};

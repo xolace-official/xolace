@@ -17,7 +17,10 @@ import type {
 import { PROMPT_LEAVES_APP } from "@/features/app-lock/device-lock";
 import { clearFreshSignIn, isFreshSignIn } from "@/lib/fresh-sign-in";
 
-type Machine = { readonly account: string | null; readonly lock: AppLockState };
+interface Machine {
+	readonly account: string | null;
+	readonly lock: AppLockState;
+}
 
 /** A fresh model for this account (none mid sign-out): locked until its setting loads. */
 const startFor = (account: string | null): Machine => ({

@@ -15,34 +15,37 @@ import type { BrowseFrom } from "@/lib/now-playing/now-playing-store";
 
 export type HomeFrom = Extract<BrowseFrom, `explore-${string}`> | "hub-new";
 
-export type HomeState = {
+export interface HomeState {
+	canPreview: boolean;
 	cont: ContinueCard[] | undefined;
 	featured: ShelfTrack | null | undefined;
-	hour: HomeTrack[] | undefined;
-	phase: DayPhase;
 	forYou: ForYou | null | undefined;
 	fresh: ShelfTrack[] | undefined;
-	short: ShortItem[] | undefined;
+	hearing: string | null;
+	hour: HomeTrack[] | undefined;
 	locked: boolean;
 	nowPlaying: string | null;
+	phase: DayPhase;
 	playing: boolean;
-	canPreview: boolean;
-	hearing: string | null;
+	short: ShortItem[] | undefined;
 	startPicked?: boolean;
-};
+}
 
-export type HomeActions = {
+export interface HomeActions {
+	door: (id: DoorId) => void;
+	hearEnd: (key: string) => void;
+	hearStart: (key: string, slug: string) => void;
 	open: (it: HomeItem, from: HomeFrom) => void;
-	resume: (c: ContinueCard) => void;
 	playHere: (t: Playable, from: HomeFrom, at?: number) => void;
 	removeContinue: (c: ContinueCard) => void;
+	resume: (c: ContinueCard) => void;
 	stopUsingSessions: () => void;
-	door: (id: DoorId) => void;
-	hearStart: (key: string, slug: string) => void;
-	hearEnd: (key: string) => void;
-};
+}
 
-export type Home = { state: HomeState; actions: HomeActions };
+export interface Home {
+	actions: HomeActions;
+	state: HomeState;
+}
 
 const HomeContext = createContext<Home | null>(null);
 

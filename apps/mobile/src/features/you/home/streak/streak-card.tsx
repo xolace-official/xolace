@@ -19,7 +19,7 @@ export function StreakCard() {
 	const { state } = useYouHome();
 	const { toggleTip, placeTip } = useYouUi();
 	const card = useRef<ViewInstance | null>(null);
-	const streak = state.streak;
+	const { streak } = state;
 	if (!streak) {
 		return null;
 	}

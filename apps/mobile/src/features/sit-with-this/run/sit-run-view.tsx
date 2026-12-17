@@ -26,7 +26,10 @@ import { lengthLabel } from "../sit-timing";
 import type { SitScene } from "./sit-run";
 import { useSitRun } from "./use-sit-run";
 
-type Props = { exercise: Exercise; scene?: SitScene };
+interface Props {
+	exercise: Exercise;
+	scene?: SitScene;
+}
 
 export function SitRunView({ exercise, scene }: Props) {
 	const { state, actions } = useSit();

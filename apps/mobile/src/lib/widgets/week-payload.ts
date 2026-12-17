@@ -11,27 +11,27 @@
  * (empty when unused) is simpler than narrowing, and the allowlist test
  * can name every key.
  */
-export type WidgetWeek = {
-	state: "open" | "locked" | "none";
-	/** "Your week". */
-	title: string;
-	/** One line under the days, or the locked state's explanation. */
-	summary: string;
-	/** The days as a sentence, for VoiceOver and TalkBack. */
-	spoken: string;
-	/** Oldest first, today last; empty unless `open`. */
-	days: WidgetWeekDay[];
+export interface WidgetWeek {
 	/** The locked state's button and link (the Plus screen); "" otherwise. */
 	actionLabel: string;
+	/** Oldest first, today last; empty unless `open`. */
+	days: WidgetWeekDay[];
+	/** The days as a sentence, for VoiceOver and TalkBack. */
+	spoken: string;
+	state: "open" | "locked" | "none";
+	/** One line under the days, or the locked state's explanation. */
+	summary: string;
+	/** "Your week". */
+	title: string;
 	url: string;
-};
+}
 
 /** One day of the week: its initial, and whether the user showed up. */
-export type WidgetWeekDay = {
+export interface WidgetWeekDay {
 	label: string;
 	showedUp: boolean;
 	today: boolean;
-};
+}
 
 export const WIDGET_WEEK_KEYS = [
 	"state",

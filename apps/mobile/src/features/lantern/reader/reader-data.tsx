@@ -21,17 +21,7 @@ import {
 import type { ReadingPrefs } from "@/features/lantern/reader/use-reading-prefs";
 import type { EntryRef } from "@/features/lantern/use-entry-actions";
 
-export type Reader = {
-	state: {
-		entry: ReaderEntry;
-		signals: ReaderState | undefined;
-		next: NextEntry | null | undefined;
-		audio: ReaderAudio;
-		prefs: ReadingPrefs;
-		opensAt: "place" | "top";
-		showHelpline: boolean;
-		hub?: string;
-	};
+export interface Reader {
 	actions: {
 		toggleSave: () => void;
 		share: (entry?: EntryRef) => void;
@@ -46,14 +36,27 @@ export type Reader = {
 		resumed: () => void;
 		audio: ReaderAudioActions;
 	};
-};
+	state: {
+		entry: ReaderEntry;
+		signals: ReaderState | undefined;
+		next: NextEntry | null | undefined;
+		audio: ReaderAudio;
+		prefs: ReadingPrefs;
+		opensAt: "place" | "top";
+		showHelpline: boolean;
+		hub?: string;
+	};
+}
 
 const ReaderContext = createContext<Reader | null>(null);
 const ClockContext = createContext<ReaderClock>({
 	currentTime: 0,
 	duration: 0,
 });
-type EntryAudio = { state: ReaderAudio; actions: ReaderAudioActions };
+interface EntryAudio {
+	actions: ReaderAudioActions;
+	state: ReaderAudio;
+}
 const EntryAudioContext = createContext<EntryAudio | null>(null);
 
 export const ReaderClockProvider = ClockContext;

@@ -6,12 +6,12 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import { FOR, type LetterFor } from "./copy";
 import { END_CARD_FRESH, type EndCardMemory } from "./letters-model";
 
-type Mine = {
-	text: string;
+interface Mine {
+	endCard: EndCardMemory;
 	forWho: LetterFor;
 	held: string;
-	endCard: EndCardMemory;
-};
+	text: string;
+}
 
 export type Kept = Mine & { owner: string | null };
 

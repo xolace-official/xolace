@@ -25,15 +25,15 @@ import { RowSwap } from "./row-swap";
 const THUMB = 50;
 const CLEAN = { top: 5, width: 40 };
 
-type Props = {
-	id: number;
-	twigs: readonly TrailTwig[];
-	states: readonly TwigState[];
-	matching: string | null;
-	reduced: boolean;
+interface Props {
 	c: KindlingColours;
 	h: CardHandlers;
-};
+	id: number;
+	matching: string | null;
+	reduced: boolean;
+	states: readonly TwigState[];
+	twigs: readonly TrailTwig[];
+}
 
 export function CardContent({
 	id,

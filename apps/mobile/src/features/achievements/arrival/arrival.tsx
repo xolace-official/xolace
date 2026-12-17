@@ -30,15 +30,17 @@ const silentEvents = (m: Milestone | null): number[] => [
 	...(m?.added ? [] : [EV.token]),
 ];
 
-export type ArrivalHandle = { start: () => void };
+export interface ArrivalHandle {
+	start: () => void;
+}
 
-type Props = {
+interface Props {
 	badges: readonly ArrivingBadge[];
 	milestone: Milestone | null;
-	still?: Still;
 	onDone: () => void;
 	ref?: Ref<ArrivalHandle>;
-};
+	still?: Still;
+}
 
 export function Arrival({ badges, milestone, still, onDone, ref }: Props) {
 	const insets = useSafeAreaInsets();

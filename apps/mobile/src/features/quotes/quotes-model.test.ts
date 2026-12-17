@@ -72,7 +72,7 @@ describe("shownBackground", () => {
 });
 
 describe("backgroundToShow", () => {
-	const dunes = ROWS[3];
+	const [, , , dunes] = ROWS;
 	const show = (o: Partial<Parameters<typeof backgroundToShow>[0]>) =>
 		backgroundToShow({
 			catalogue: ROWS,
@@ -122,8 +122,7 @@ describe("keptBackground", () => {
 
 describe("tileTap", () => {
 	const list = resolveBackgrounds(ROWS, STILLS);
-	const dunes = list[3];
-	const first = list[1];
+	const [, first, , dunes] = list;
 
 	it("opens Xolace+ for a free account on a Plus tile, without applying it", () => {
 		expect(tileTap(dunes, "poster", "free")).toBe("plus");

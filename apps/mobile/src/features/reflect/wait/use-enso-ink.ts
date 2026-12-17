@@ -23,18 +23,18 @@ const CLOSE_EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 const BLEED_EASE = Easing.out(Easing.cubic);
 const OFFLINE = { ms: 1000, reach: 0.06 } as const;
 
-type Options = {
-	mode: EnsoMode;
-	landed: boolean;
-	running: boolean;
-	reduced: boolean;
-	low: boolean;
+interface Options {
+	bleedOnce?: { delayMs: number; ms: number };
 	face: FaceHandle;
 	follow: boolean;
-	bleedOnce?: { delayMs: number; ms: number };
-	length: number;
 	full: number;
-};
+	landed: boolean;
+	length: number;
+	low: boolean;
+	mode: EnsoMode;
+	reduced: boolean;
+	running: boolean;
+}
 
 const bleedIn = (delayMs: number, ms: number) =>
 	withDelay(

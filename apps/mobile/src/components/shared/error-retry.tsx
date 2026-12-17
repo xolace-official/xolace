@@ -7,15 +7,15 @@ import { playSoftPress } from "@/lib/haptics";
 const GLASS_H = 44;
 const GLASS_SIDE = 22;
 
-type Props = {
-	title?: string;
+interface Props {
+	className?: string;
 	inline?: boolean;
 	message: string;
-	retryLabel?: string;
 	onRetry?: () => void;
 	retrying?: boolean;
-	className?: string;
-};
+	retryLabel?: string;
+	title?: string;
+}
 
 export function ErrorRetry({
 	title,

@@ -10,13 +10,13 @@ const SOFT_R = 6;
 /** iOS draws a text shadow only with an offset set. */
 const NO_OFFSET = { height: 0, width: 0 } as const;
 
-type Props = {
-	text: string;
-	variant: TypeVariant;
-	style: StyleProp<TextStyle>;
+interface Props {
 	color?: TextColor;
 	soft: ReturnType<typeof useAnimatedStyle>;
-};
+	style: StyleProp<TextStyle>;
+	text: string;
+	variant: TypeVariant;
+}
 
 export function SoftCopy({
 	text,

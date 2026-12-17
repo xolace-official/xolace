@@ -25,7 +25,7 @@ export function HelpedChoices() {
 	if (!view || view.tools.length === 0) {
 		return null;
 	}
-	const picked = view.picked;
+	const { picked } = view;
 	return (
 		<>
 			<View className="flex-row flex-wrap gap-2">

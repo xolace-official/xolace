@@ -25,19 +25,19 @@ export type PlusOfferDecision =
 	/** `moment` is null for a user-initiated surface — those have no moment id. */
 	| { show: true; moment: PlusOfferMoment | null; variant: PlusOfferVariant };
 
-export type PlusOfferInput = {
+export interface PlusOfferInput {
 	candidates?: PlusOfferMoment[];
-	safeguardActive: boolean;
-	userInitiated?: boolean;
-	surface: PlusOfferSurface;
-	lastDismissedAt?: Partial<Record<PlusOfferSurface, number>>;
 	dismissalCount?: number;
 	fullStopSince?: number | null;
-	shownThisSession?: boolean;
-	shownLastSession?: boolean;
-	registerComplaint?: boolean;
+	lastDismissedAt?: Partial<Record<PlusOfferSurface, number>>;
 	now: number;
-};
+	registerComplaint?: boolean;
+	safeguardActive: boolean;
+	shownLastSession?: boolean;
+	shownThisSession?: boolean;
+	surface: PlusOfferSurface;
+	userInitiated?: boolean;
+}
 
 export function choosePlusOffer({
 	candidates = [],

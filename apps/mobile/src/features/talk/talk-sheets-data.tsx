@@ -8,7 +8,17 @@ import type { MoreFor } from "./sheets/more-talk-time-model";
 import type { CreditsLeft } from "./talk-model";
 import { useTalkSheetsData } from "./use-talk-sheets";
 
-export type TalkSheets = {
+export interface TalkSheets {
+	actions: {
+		/** The "More talk time" sheet's Plus offer: closes it, opens the paywall. */
+		openPlus: () => void;
+		/** "Buy for someone else": closes the sheet, opens the give screen (#1028). */
+		giveGift: () => void;
+		/** Buys a pack, claims it, and waits for the balance to show it. */
+		buyPack: (packId: string) => Promise<void>;
+		setPace: (pace: TalkPace) => void;
+		setDirectness: (directness: Directness) => void;
+	};
 	state: {
 		name: string;
 		pace: TalkPace;
@@ -22,17 +32,7 @@ export type TalkSheets = {
 		/** What "More talk time" was opened for: a talk, or a piece short of credits (#1002). */
 		for: MoreFor;
 	};
-	actions: {
-		/** The "More talk time" sheet's Plus offer: closes it, opens the paywall. */
-		openPlus: () => void;
-		/** "Buy for someone else": closes the sheet, opens the give screen (#1028). */
-		giveGift: () => void;
-		/** Buys a pack, claims it, and waits for the balance to show it. */
-		buyPack: (packId: string) => Promise<void>;
-		setPace: (pace: TalkPace) => void;
-		setDirectness: (directness: Directness) => void;
-	};
-};
+}
 
 const TalkSheetsContext = createContext<TalkSheets | null>(null);
 

@@ -7,7 +7,9 @@ import {
 import { StyleSheet, useWindowDimensions } from "react-native";
 import { useTokenColor } from "@/lib/use-token-color";
 
-type Props = { height?: number };
+interface Props {
+	height?: number;
+}
 
 export function AuroraArc({ height = 320 }: Props) {
 	const { width } = useWindowDimensions();

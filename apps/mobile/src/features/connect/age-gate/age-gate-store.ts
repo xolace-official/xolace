@@ -2,11 +2,11 @@ import { create } from "zustand";
 import { sendRoute } from "@/lib/navigation-gate";
 import type { AgeGateStep, AgeGateSurface } from "./age-gate-step";
 
-export type AgeGateRequest = {
+export interface AgeGateRequest {
+	proceed: () => void;
 	step: AgeGateStep;
 	surface: AgeGateSurface;
-	proceed: () => void;
-};
+}
 
 export const useAgeGateRequest = create<{ request: AgeGateRequest | null }>(
 	() => ({ request: null })

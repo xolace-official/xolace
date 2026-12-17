@@ -11,11 +11,11 @@ export type SafetyResource = Extract<
 	{ route: "safety" }
 >["resources"][number];
 
-type Props = {
+interface Props {
 	onContinue: () => void;
 	onOpenFailed: (message: string) => void;
 	resources: readonly SafetyResource[];
-};
+}
 
 export function SafetyStep({ onContinue, onOpenFailed, resources }: Props) {
 	return (

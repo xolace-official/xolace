@@ -4,7 +4,9 @@ import { PLUS_CREDITS_COPY as C } from "../copy";
 import type { PlusPlan } from "./plan-model";
 
 /** Gifted months of Xolace+ waiting to start (#1029): how many, and when the first starts. */
-export type Waiting = { waiting?: { title: string; line: string } };
+export interface Waiting {
+	waiting?: { title: string; line: string };
+}
 
 /**
  * The waiting line for `count` gifted months (#1029): they start once

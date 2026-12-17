@@ -28,13 +28,13 @@ const AWAKE: HubTrack = {
 };
 const LISTEN = "listen" as const;
 
-type HubSeed = {
+interface HubSeed {
+	cover: string;
+	intro: string;
+	items: readonly (EntrySlug | typeof LISTEN)[];
 	slug: string;
 	title: string;
-	intro: string;
-	cover: string;
-	items: readonly (EntrySlug | typeof LISTEN)[];
-};
+}
 
 const HUB_SEEDS: readonly HubSeed[] = [
 	{

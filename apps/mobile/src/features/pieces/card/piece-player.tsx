@@ -28,12 +28,12 @@ const PAUSE: { android: "pause"; ios: "pause.fill" } = {
 const lengthSec = (piece: Piece) =>
 	(piece.durationMs ?? piece.lengthS * MS_PER_S) / MS_PER_S;
 
-type Offline = {
+interface Offline {
 	/** The device is offline (#1009): play is dimmed until it's back. */
 	offline: boolean;
 	/** A dimmed play was tapped (true), or play went ahead (false). */
 	onOffline: (told: boolean) => void;
-};
+}
 
 /**
  * A ready piece's play row. Nothing is fetched until the first tap: then the

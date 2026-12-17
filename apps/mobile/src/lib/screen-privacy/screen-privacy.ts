@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import {
 	allowScreenCaptureAsync,
 	disableAppSwitcherProtectionAsync,
@@ -13,10 +13,10 @@ import type { OnShow } from "@/lib/screen-privacy/private-screens";
  * nothing is blocked while it's off or still being read, and crisis help in the cover can
  * be captured; the app switcher's blur whenever it's on.
  */
-export type LockPrivacy = {
+export interface LockPrivacy {
 	readonly blocksCapture: boolean;
 	readonly blursSwitcher: boolean;
-};
+}
 
 const KEY_PREFIX = "xolace.private.";
 /** iOS's strongest blur: the app switcher shows shapes, never words. */
@@ -61,7 +61,7 @@ export function followLock(privacy: LockPrivacy) {
 }
 
 const report = (op: string) => (error: unknown) => {
-	Sentry.captureException(error, { tags: { area: "app-lock", op } });
+	captureException(error, { tags: { area: "app-lock", op } });
 };
 
 /**
@@ -104,7 +104,7 @@ function sync() {
 function block(key: string) {
 	const call = {};
 	held.set(key, call);
-	void preventScreenCaptureAsync(KEY_PREFIX + key).catch((error: unknown) => {
+	preventScreenCaptureAsync(KEY_PREFIX + key).catch((error: unknown) => {
 		// No key window yet (iOS): the next change tries again.
 		if (held.get(key) === call) {
 			held.delete(key);
@@ -117,7 +117,7 @@ function release(key: string) {
 	if (!held.delete(key)) {
 		return;
 	}
-	void allowScreenCaptureAsync(KEY_PREFIX + key).catch(report("allow-capture"));
+	allowScreenCaptureAsync(KEY_PREFIX + key).catch(report("allow-capture"));
 }
 
 function stopLeaving(key: string) {
@@ -134,7 +134,7 @@ function syncBlur(want: boolean) {
 	const change = want
 		? enableAppSwitcherProtectionAsync(FULL_BLUR)
 		: disableAppSwitcherProtectionAsync();
-	void change.catch((error: unknown) => {
+	change.catch((error: unknown) => {
 		if (blurred === want) {
 			blurred = !want;
 		}

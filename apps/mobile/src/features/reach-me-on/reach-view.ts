@@ -56,14 +56,14 @@ export type TelegramAction =
 	| "unlink"
 	| "get_plus";
 
-export type TelegramCardView = {
-	kind: "not_linked" | "linked" | "paused" | "needs_plus" | "disconnected";
+export interface TelegramCardView {
 	actions: TelegramAction[];
-	statusLine?: string;
 	description?: string;
-	warning?: string;
+	kind: "not_linked" | "linked" | "paused" | "needs_plus" | "disconnected";
 	plusBadge?: true;
-};
+	statusLine?: string;
+	warning?: string;
+}
 
 type RevokedReason = NonNullable<ChannelEntry["revokedReason"]>;
 

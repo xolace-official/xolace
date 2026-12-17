@@ -2,10 +2,10 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 const COLD_START_WAIT_MS = 45_000;
 
-type Args = {
-	waiting: boolean;
+interface Args {
 	start: () => Promise<unknown>;
-};
+	waiting: boolean;
+}
 
 /** Asks the backend for a first quote while there is none, once per visit and again on Try again. */
 export function useColdStart({ waiting, start }: Args) {

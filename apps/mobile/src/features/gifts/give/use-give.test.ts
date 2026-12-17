@@ -13,6 +13,8 @@ import {
 } from "./sign/pending-signature";
 import { useGive } from "./use-give";
 
+const ON_ITS_WAY = /on its way/;
+
 const backend = vi.hoisted(() => ({
 	buyGift: vi.fn<(pkg: unknown) => Promise<string>>(),
 	check: vi.fn<(args: unknown) => Promise<unknown>>(),
@@ -150,7 +152,7 @@ describe("useGive", () => {
 		act(() => hook.result().actions.setName("Kofi"));
 		act(() => hook.result().actions.buy(PRODUCT));
 		await settle();
-		expect(hook.result().state.status).toMatch(/on its way/);
+		expect(hook.result().state.status).toMatch(ON_ITS_WAY);
 		expect(pendingSignatureOf("user_1")?.signature).toEqual({ name: "Kofi" });
 		act(() => hook.result().actions.buy(PRODUCT));
 		await settle();

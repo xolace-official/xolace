@@ -13,12 +13,12 @@ import {
 const canPlay = (focus: RefObject<unknown>) =>
 	AppState.currentState === "active" && holdsAudioFocus(focus);
 
-type UseMirrorAudioReturn = {
-	isReady: boolean;
-	isPlaying: boolean;
+interface UseMirrorAudioReturn {
 	isLoading: boolean;
+	isPlaying: boolean;
+	isReady: boolean;
 	toggle: () => void;
-};
+}
 
 export function useMirrorAudio(
 	sessionId: Id<"sessions"> | null

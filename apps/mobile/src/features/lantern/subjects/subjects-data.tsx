@@ -2,9 +2,9 @@ import { createContext, type ReactNode, use } from "react";
 import type { Subject } from "@/features/lantern/lantern-model";
 import { useSubjects } from "@/features/lantern/subjects/use-subjects";
 
-export type Subjects = {
+export interface Subjects {
 	state: { subjects: readonly Subject[] | undefined; letter?: string };
-};
+}
 
 const SubjectsContext = createContext<Subjects | null>(null);
 

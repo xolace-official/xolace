@@ -28,14 +28,24 @@ const WAVE_BOX = 24;
 const WAVE_STROKE = 2.2;
 const AVATAR_POSES = ["sitting", "whisper", "bundle"] as const;
 
-type Props = {
-	k: NextKey;
-	colors: SessionColors;
+interface Props {
 	cards: NextCards;
-	parts: NextParts;
+	colors: SessionColors;
+	k: NextKey;
 	letterTile: ReactNode;
+	parts: NextParts;
 	reduced: boolean;
-};
+}
+
+function partOf(k: NextKey, cards: NextCards) {
+	if (k === "unlock") {
+		return cards.unlock?.[0];
+	}
+	if (k === "upsell") {
+		return cards.upsell;
+	}
+	return null;
+}
 
 export function NextArt({
 	k,
@@ -48,8 +58,7 @@ export function NextArt({
 	if (k === "listener" && cards.listener) {
 		return <XolacerLead listener={cards.listener} parts={parts} />;
 	}
-	const part =
-		k === "unlock" ? cards.unlock?.[0] : k === "upsell" ? cards.upsell : null;
+	const part = partOf(k, cards);
 	if ((k === "unlock" || k === "upsell") && part) {
 		return (
 			<InsightLead domain={part} kind={k} parts={parts} reduced={reduced} />

@@ -20,25 +20,25 @@ const POP = [
 const TAU = Math.PI * 2;
 const WAIT = NODE.waitAlpha;
 
-export type NodeColours = {
-	surface: string;
-	well: string;
-	waitStroke: string;
-	violet: string;
-	ember: string;
+export interface NodeColours {
 	check: string;
-};
+	ember: string;
+	surface: string;
+	violet: string;
+	waitStroke: string;
+	well: string;
+}
 
-type Props = {
-	x: number;
-	y: number;
-	state: "done" | "current" | "waiting";
-	popping: boolean;
+interface Props {
 	arriving: boolean;
 	beat: SharedValue<number>;
-	clock: SharedValue<number>;
 	c: NodeColours;
-};
+	clock: SharedValue<number>;
+	popping: boolean;
+	state: "done" | "current" | "waiting";
+	x: number;
+	y: number;
+}
 
 export function KindlingNode({
 	x,

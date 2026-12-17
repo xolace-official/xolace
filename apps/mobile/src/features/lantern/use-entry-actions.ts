@@ -9,16 +9,16 @@ import { COPY } from "@/features/lantern/copy";
 import { lanternShareUrl } from "@/lib/lantern-share-links";
 import { trackLibrary } from "@/lib/library-analytics";
 
-export type EntryRef = {
+export interface EntryRef {
 	_id: Id<"library_entries">;
 	slug: string;
 	title: string;
-};
+}
 
-export type EntryActions = {
+export interface EntryActions {
 	setSaved: (entry: EntryRef, saved: boolean) => Promise<void>;
 	share: (entry: EntryRef) => void;
-};
+}
 
 const logDropped = (e: unknown) => console.warn("[lantern] save dropped:", e);
 

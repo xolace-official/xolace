@@ -58,14 +58,14 @@ const SWAP = {
 	transition: fadeTiming(M.fadeMs),
 };
 
-type FooterProps = {
+interface FooterProps {
+	ember: Ember;
+	onRate: () => void;
+	onTellUs: () => void;
+	onWrite: () => void;
 	rated: boolean;
 	reduced: boolean;
-	ember: Ember;
-	onTellUs: () => void;
-	onRate: () => void;
-	onWrite: () => void;
-};
+}
 
 export function RateFooter({
 	rated,

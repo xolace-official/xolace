@@ -17,7 +17,29 @@ import {
  * only the keys below ever leave the app, and `widget-model.test.ts` fails if
  * a payload carries any other. Add a key here and to that test together.
  */
-export type WidgetPayload = {
+export interface WidgetPayload {
+	/** The quick action's label. */
+	actionLabel: string;
+	/** The quick action's deep link. */
+	actionUrl: string;
+	/**
+	 * The App Group folder (a `file://` URL ending in "/") holding the widget's
+	 * art, Flux's poses (`widget-art.ts`); "" until the app has copied them
+	 * there, and the layout then draws without Flux. Set where the widget is
+	 * written, never by the model.
+	 */
+	artDirectory: string;
+	/** One quiet line under the headline on the medium widget; may be empty. */
+	detail: string;
+	/**
+	 * The small label over the headline ("Check-in", "Your streak"): what kind
+	 * of thing it is, never anything from it.
+	 */
+	eyebrow: string;
+	/** The full headline (medium widget). */
+	headline: string;
+	/** The short headline (small widget). */
+	headlineShort: string;
 	/**
 	 * Which headline this is, in the priority order (#950): a waiting
 	 * follow-up (its headline may be a sentence, the card's own words), an
@@ -33,30 +55,6 @@ export type WidgetPayload = {
 		| "fact"
 		| "neutral"
 		| "quote";
-	/** The full headline (medium widget). */
-	headline: string;
-	/** The short headline (small widget). */
-	headlineShort: string;
-	/**
-	 * The lock screen's rectangle (#955): two lines at most, so it can say more
-	 * than the small widget's big type ("A letter came for you"). A follow-up's
-	 * is only that a check-in waits, never the card's words, and a new badge's
-	 * never its title (both can run past two lines).
-	 */
-	lockHeadline: string;
-	/** One quiet line under the headline on the medium widget; may be empty. */
-	detail: string;
-	/**
-	 * The small label over the headline ("Check-in", "Your streak"): what kind
-	 * of thing it is, never anything from it.
-	 */
-	eyebrow: string;
-	/** The quick action's label. */
-	actionLabel: string;
-	/** The quick action's deep link. */
-	actionUrl: string;
-	/** Where a tap anywhere else on the widget goes. */
-	url: string;
 	/**
 	 * The lock screen (#955), the same whichever headline leads: the circle's
 	 * number (the streak, or days showed up while it is 0; "" before a first
@@ -64,7 +62,15 @@ export type WidgetPayload = {
 	 * line beside the date ("Day 6 · Xolace").
 	 */
 	lockCount: string;
+	lockCountKind: "streak" | "days" | "sparks" | "";
 	lockCountLabel: string;
+	/**
+	 * The lock screen's rectangle (#955): two lines at most, so it can say more
+	 * than the small widget's big type ("A letter came for you"). A follow-up's
+	 * is only that a check-in waits, never the card's words, and a new badge's
+	 * never its title (both can run past two lines).
+	 */
+	lockHeadline: string;
 	lockInline: string;
 	/**
 	 * The lock screen's rectangle leads with the showing-up fact, as a short
@@ -73,12 +79,7 @@ export type WidgetPayload = {
 	 * `lockCountKind` says which count it is ("" when there is none).
 	 */
 	lockTitle: string;
-	lockCountKind: "streak" | "days" | "sparks" | "";
-	/**
-	 * Whether today counts yet: the lock screen's circle closes its ring once
-	 * it does. Never a loss: until then the ring is only open.
-	 */
-	todayCounts: boolean;
+	palette: { light: WidgetColors; dark: WidgetColors };
 	/**
 	 * What a widget pinned to each thing shows (#956, iOS 17+), in place of
 	 * the headline fields above. Each placed widget picks one in its own
@@ -92,27 +93,29 @@ export type WidgetPayload = {
 	 */
 	quickActions: Record<WidgetQuickAction, WidgetAction>;
 	/**
-	 * The large "your week" widget's extra (#957), drawn beside the headline
-	 * and quick action (or a pinned view) the other sizes show.
-	 */
-	week: WidgetWeek;
-	/**
 	 * The streak beside the eyebrow on the medium and large widgets, the
 	 * number alone ("12"); "" while none is lit.
 	 */
 	streak: string;
 	/**
-	 * The App Group folder (a `file://` URL ending in "/") holding the widget's
-	 * art, Flux's poses (`widget-art.ts`); "" until the app has copied them
-	 * there, and the layout then draws without Flux. Set where the widget is
-	 * written, never by the model.
+	 * Whether today counts yet: the lock screen's circle closes its ring once
+	 * it does. Never a loss: until then the ring is only open.
 	 */
-	artDirectory: string;
-	palette: { light: WidgetColors; dark: WidgetColors };
-};
+	todayCounts: boolean;
+	/** Where a tap anywhere else on the widget goes. */
+	url: string;
+	/**
+	 * The large "your week" widget's extra (#957), drawn beside the headline
+	 * and quick action (or a pinned view) the other sizes show.
+	 */
+	week: WidgetWeek;
+}
 
 /** A quick action: its label, and the link it (and a tap anywhere) opens. */
-export type WidgetAction = { label: string; url: string };
+export interface WidgetAction {
+	label: string;
+	url: string;
+}
 
 export const PINNED_VIEW_KEYS = [
 	"kind",

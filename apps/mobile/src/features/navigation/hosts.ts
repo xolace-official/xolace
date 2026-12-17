@@ -20,10 +20,10 @@ import { WidgetSyncHost } from "@/features/widgets/widget-sync-host";
 import { useNavigationHeld } from "@/lib/navigation-gate";
 import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 
-export type RootHost = {
-	readonly name: string;
+export interface RootHost {
 	readonly Host: ComponentType;
-};
+	readonly name: string;
+}
 
 function Arrivals() {
 	return createElement(ArrivalsHost, { isPresented: isPresentedRoute });

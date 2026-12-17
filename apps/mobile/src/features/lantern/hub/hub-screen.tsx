@@ -47,7 +47,7 @@ export function HubScreen() {
 			}
 		}
 	);
-	const hub = state.hub;
+	const { hub } = state;
 	const underBar = IOS;
 	const onCover = underBar && hub !== null && !folded;
 

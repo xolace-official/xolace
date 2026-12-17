@@ -2,13 +2,7 @@ import { createContext, type ReactNode, use } from "react";
 import type { TrailView } from "./kindling-model";
 import { useKindlingData } from "./use-kindling";
 
-export type Kindling = {
-	state: {
-		status: "loading" | "offline" | "none" | "ready";
-		view: TrailView | null;
-		held: string;
-		matching: string | null;
-	};
+export interface Kindling {
 	actions: {
 		open: (id: string, again: boolean) => void;
 		tend: (id: string) => Promise<boolean>;
@@ -23,7 +17,13 @@ export type Kindling = {
 		putOut: () => void;
 		back: () => void;
 	};
-};
+	state: {
+		status: "loading" | "offline" | "none" | "ready";
+		view: TrailView | null;
+		held: string;
+		matching: string | null;
+	};
+}
 
 const KindlingContext = createContext<Kindling | null>(null);
 

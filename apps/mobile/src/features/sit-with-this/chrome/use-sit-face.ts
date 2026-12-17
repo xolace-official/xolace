@@ -47,12 +47,12 @@ function poseFor(stage: Stage, kind: BeatKind, waiting: boolean): Pose {
 	}
 }
 
-type Args = {
-	stage: Stage;
+interface Args {
 	kind: BeatKind;
-	waiting: boolean;
 	running: boolean;
-};
+	stage: Stage;
+	waiting: boolean;
+}
 
 export function useSitFace({ stage, kind, waiting, running }: Args) {
 	const face = useFace(SIT_FACE.watch, running);

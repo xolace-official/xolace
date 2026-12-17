@@ -38,14 +38,19 @@ const clamp01 = (x: number) => {
 
 const BLEED = { left: 4, right: 8 } as const;
 
-export type Line = { x: number; y: number; width: number; height: number };
+export interface Line {
+	height: number;
+	width: number;
+	x: number;
+	y: number;
+}
 
-type StripsProps = {
-	lines: Line[];
-	write: SharedValue<number>;
+interface StripsProps {
 	color: string;
 	glow?: boolean;
-};
+	lines: Line[];
+	write: SharedValue<number>;
+}
 
 export function WriteStrips({
 	lines,
@@ -69,13 +74,13 @@ export function WriteStrips({
 	);
 }
 
-type StripProps = {
+interface StripProps {
+	color: string;
+	glow: boolean;
 	index: number;
 	line: Line;
 	write: SharedValue<number>;
-	color: string;
-	glow: boolean;
-};
+}
 
 function Strip({ index, line, write, color, glow }: StripProps) {
 	const w = line.width + BLEED.left + BLEED.right;

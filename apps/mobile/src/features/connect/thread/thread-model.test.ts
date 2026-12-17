@@ -14,6 +14,8 @@ import {
 	threadState,
 } from "./thread-model";
 
+const MENTIONS_BLOCK = /block/i;
+
 describe("threadBody", () => {
 	it("waits on Stream only where a channel exists", () => {
 		expect(threadBody(REQUESTED, "connecting").kind).toBe("no-channel");
@@ -40,7 +42,7 @@ describe("statusBar", () => {
 		});
 		expect(
 			bar.kind === "closed" && bar.copy.map((r) => r.text).join("")
-		).not.toMatch(/block/i);
+		).not.toMatch(MENTIONS_BLOCK);
 		expect(statusBar(DECLINED).kind === "closed").toBe(true);
 	});
 

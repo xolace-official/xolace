@@ -93,7 +93,7 @@ export function useHeatmapModel({
 			}
 			let level = 1;
 			for (let i = 1; i < thresholds.length; i++) {
-				if (count >= thresholds[i]!) {
+				if (count >= thresholds[i]) {
 					level = i + 1;
 				}
 			}

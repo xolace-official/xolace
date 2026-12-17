@@ -15,37 +15,37 @@ import {
 import { findVariant, themeVariant } from "@/design/themes";
 
 /** One row of an `AppMenu`. */
-export type AppMenuItem<K extends string> = {
-	key: K;
-	label: string;
+export interface AppMenuItem<K extends string> {
+	/** Drawn in the danger colour while it can be picked. */
+	danger?: boolean;
 	/** A second line under the label: what it does, or why it's off. */
 	description?: string | null;
 	disabled?: boolean;
-	/** Drawn in the danger colour while it can be picked. */
-	danger?: boolean;
-	/** The menu's current choice, checked. Give it on every row of a picker. */
-	selected?: boolean;
 	/** A line above this row. */
 	divider?: boolean;
-};
+	key: K;
+	label: string;
+	/** The menu's current choice, checked. Give it on every row of a picker. */
+	selected?: boolean;
+}
 
-type Props<K extends string> = {
-	items: readonly AppMenuItem<K>[];
-	onPick: (key: K) => void;
-	/** A heading over the rows, not pickable. */
-	title?: string;
+interface Props<K extends string> {
+	align?: "start" | "center" | "end";
 	/**
 	 * The trigger: one pressable that takes a ref, measured to anchor the
 	 * menu. Its own `onPress` still runs, after the menu opens.
 	 */
 	children: ReactElement;
-	placement?: "top" | "bottom";
-	align?: "start" | "center" | "end";
-	width?: number;
 	/** Drawn in the theme's dark variant, over a dark surface (the player). */
 	dark?: boolean;
 	isDisabled?: boolean;
-};
+	items: readonly AppMenuItem<K>[];
+	onPick: (key: K) => void;
+	placement?: "top" | "bottom";
+	/** A heading over the rows, not pickable. */
+	title?: string;
+	width?: number;
+}
 
 const WIDTH = 248;
 // Room for the menu on whichever side of the trigger it opens. HeroUI's

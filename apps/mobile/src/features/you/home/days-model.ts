@@ -79,13 +79,13 @@ export function weekOf(today: string): string[] {
 	});
 }
 
-export type IndexedHistory = {
+export interface IndexedHistory {
 	byDay: Map<string, History["days"][number]>;
 	daysShowedUp: number;
 	frozen: Set<string>;
 	joinDay: string;
 	today: string;
-};
+}
 
 export function indexHistory(history: History, today: string): IndexedHistory {
 	return {
@@ -147,11 +147,19 @@ export function readout(
 	}
 }
 
-export type WeekDay = {
+export interface WeekDay {
 	dayKey: string;
 	letter: string;
 	state: "lit" | "frozen" | "quiet" | "future";
 	today: boolean;
+}
+
+const WEEK_STATE: Record<CellState, WeekDay["state"]> = {
+	active: "lit",
+	frozen: "frozen",
+	future: "future",
+	missed: "quiet",
+	today: "quiet",
 };
 
 export function weekDays(history: IndexedHistory): WeekDay[] {
@@ -160,14 +168,7 @@ export function weekDays(history: IndexedHistory): WeekDay[] {
 		return {
 			dayKey,
 			letter: COPY.streak.letters[i] ?? "",
-			state:
-				state === "active"
-					? "lit"
-					: state === "frozen"
-						? "frozen"
-						: state === "future"
-							? "future"
-							: "quiet",
+			state: WEEK_STATE[state],
 			today: dayKey === history.today,
 		};
 	});

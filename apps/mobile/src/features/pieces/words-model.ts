@@ -16,24 +16,24 @@ export type PlanSections = NonNullable<
  * sheet kept (#1001). Lyrics, or a plan's lines, written while the chip is
  * off stay, for switching back on, but aren't sent.
  */
-export type Words = {
+export interface Words {
 	description: string;
 	lengthS: number;
 	lyrics: string;
 	lyricsOn: boolean;
 	sections: PlanSections | null;
-};
+}
 
 /**
  * The words a failed or refused card hands back: lyrics only on a sung
  * piece, and the plan it was made from (#1001).
  */
-export type CardWords = {
+export interface CardWords {
 	description: string;
 	lengthS: number;
 	lyrics?: string;
 	sections?: PlanSections;
-};
+}
 
 /** The length the composer starts at: 1 min for an instrumental (#995 story 18). */
 const DEFAULT_LENGTH_S = 60;
@@ -165,10 +165,17 @@ export function makeAgain<Id extends string>(
 }
 
 /** Why ElevenLabs turned a piece's words away, as the card shows it (#999). */
-export type Refusal = { kind: "names" | "harmful"; suggestion?: string };
+export interface Refusal {
+	kind: "names" | "harmful";
+	suggestion?: string;
+}
 
 /** What a refused card offers to put back in the composer. */
-type RefusedChoice = { id: "use" | "edit"; label: string; words: CardWords };
+interface RefusedChoice {
+	id: "use" | "edit";
+	label: string;
+	words: CardWords;
+}
 
 /**
  * A refused card (#999): why, ElevenLabs' suggestion if it gave one, and

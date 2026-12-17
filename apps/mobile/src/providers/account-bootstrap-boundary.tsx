@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/expo";
-import * as Sentry from "@sentry/react-native";
+import { captureException, captureMessage } from "@sentry/react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 
@@ -41,12 +41,9 @@ export function AccountBootstrapBoundary({
 			return;
 		}
 		if (attempt >= MAX_RETRIES) {
-			Sentry.captureMessage(
-				"Account bootstrap never settled — signing out",
-				"error"
-			);
-			void clearingWidget(signOut)().catch((err: unknown) => {
-				Sentry.captureException(err);
+			captureMessage("Account bootstrap never settled — signing out", "error");
+			clearingWidget(signOut)().catch((err: unknown) => {
+				captureException(err);
 			});
 			return;
 		}

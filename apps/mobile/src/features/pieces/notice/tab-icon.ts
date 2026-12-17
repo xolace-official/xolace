@@ -24,12 +24,12 @@ const DOT_X = 23.5;
 const DOT_Y = 4.5;
 const PNG_QUALITY = 100;
 
-type TabIconSource = {
+interface TabIconSource {
 	height: number;
 	scale: number;
 	uri: string;
 	width: number;
-};
+}
 
 /** A plus in `ink` with a `dot`-coloured dot, as a tab icon image; null if Skia can't draw. */
 export function plusWithDot(ink: string, dot: string): TabIconSource | null {

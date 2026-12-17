@@ -21,7 +21,11 @@ import { type Pose, REST_POSE } from "@/features/achievements/coin/pose";
 const RECEDE = 0.06;
 const DEEP_LINK_MS = 450;
 
-export type OpenOnArrival = { id: string; opts?: OpenOpts; afterMs?: number };
+export interface OpenOnArrival {
+	afterMs?: number;
+	id: string;
+	opts?: OpenOpts;
+}
 
 export function BadgesScreen({ open }: { open?: OpenOnArrival }) {
 	const { state, actions } = useBadgesScreen();

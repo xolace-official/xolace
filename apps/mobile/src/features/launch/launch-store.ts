@@ -10,12 +10,12 @@ import {
 	launchStep,
 } from "./launch-model";
 
-type Actions = {
+interface Actions {
+	done: () => void;
 	hold: (reason: HoldReason) => () => void;
 	leave: () => void;
-	done: () => void;
 	replay: (scheme: LaunchScheme) => void;
-};
+}
 
 /**
  * Set once the cover has left, on the JS global so it outlives this module: a dev fast refresh of

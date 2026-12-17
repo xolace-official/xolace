@@ -2,12 +2,12 @@ import { createContext, type ReactNode, use } from "react";
 import type { ReportReason } from "../copy";
 import { useReportSheetData } from "./use-report-sheet";
 
-export type ReportSheet = {
+export interface ReportSheet {
 	actions: {
 		pick: (reason: ReportReason) => void;
 		cancel: () => void;
 	};
-};
+}
 
 const ReportSheetContext = createContext<ReportSheet | null>(null);
 

@@ -6,15 +6,15 @@ import type {
 } from "@/features/explore/explore-model";
 import { useTopic } from "@/features/explore/topic/use-topic";
 
-export type Topic = {
+export interface Topic {
+	actions: Record<string, never>;
 	state: {
 		header: TopicHeader | null | undefined;
 		tracks: readonly ExploreTrack[] | undefined;
 		family: string | undefined;
 		listen: Listen;
 	};
-	actions: Record<string, never>;
-};
+}
 
 const TopicContext = createContext<Topic | null>(null);
 

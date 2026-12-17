@@ -5,20 +5,20 @@
  * when the gate is let go. `drop` forgets it, so a sign-out never opens it. A route
  * that never opens (replaced by a later one, or dropped) is passed to `dropped`.
  */
-export type NavigationGate<Route> = {
+export interface NavigationGate<Route> {
 	drop: () => void;
 	held: () => boolean;
 	hold: (next: boolean) => void;
 	send: (route: Route) => void;
 	subscribe: (listener: () => void) => () => void;
-};
+}
 
 export function createNavigationGate<Route>(
 	open: (route: Route) => void,
 	initial: { held: boolean } = { held: false },
 	dropped: (route: Route) => void = () => undefined
 ): NavigationGate<Route> {
-	let held = initial.held;
+	let { held } = initial;
 	let waiting: { route: Route } | null = null;
 	const listeners = new Set<() => void>();
 

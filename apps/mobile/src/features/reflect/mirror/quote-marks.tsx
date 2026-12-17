@@ -6,20 +6,20 @@ import type { Seg, Timeline } from "../reflect-model";
 import { QUOTE_TEXT } from "../your-words";
 import { type Band, InkPhrase, MarkBand, QUOTE_LINES } from "./quote-band";
 
-type Line = {
+interface Line {
+	height: number;
 	text: string;
+	width: number;
 	x: number;
 	y: number;
-	width: number;
-	height: number;
-};
-type Portion = {
+}
+interface Portion {
 	key: string;
-	pair: number;
 	line: Line;
-	prefix: string;
+	pair: number;
 	piece: string;
-};
+	prefix: string;
+}
 const MEASURE_W = 2000;
 
 function pairRanges(segs: readonly Seg[]) {
@@ -58,13 +58,13 @@ function portions(full: string, segs: readonly Seg[], lines: Line[]) {
 	return out;
 }
 
-type Props = {
-	segs: readonly Seg[];
+interface Props {
 	e: SharedValue<number>;
-	tl: Timeline;
 	flash: { pairs: readonly number[]; n: number };
 	flashColor: string;
-};
+	segs: readonly Seg[];
+	tl: Timeline;
+}
 
 export function QuoteMarks({ segs, e, tl, flash, flashColor }: Props) {
 	const text = segs.map(([t]) => t).join("");

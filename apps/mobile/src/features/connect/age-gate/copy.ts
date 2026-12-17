@@ -1,14 +1,17 @@
 import type { Href } from "expo-router";
 import type { IconName } from "@/components/shared/icon";
 
-type Outcome = { title: string; body: string };
-type Way = {
-	id: "kindling" | "library" | "crisis";
-	icon: IconName;
+interface Outcome {
+	body: string;
 	title: string;
-	sub: string;
+}
+interface Way {
 	href: Href;
-};
+	icon: IconName;
+	id: "kindling" | "library" | "crisis";
+	sub: string;
+	title: string;
+}
 
 export const AGE = {
 	ask: {

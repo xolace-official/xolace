@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { addBreadcrumb } from "@sentry/react-native";
 import { posthog } from "@/config/posthog";
 import { type HoldReason, LAUNCH_TIMING } from "./launch-model";
 
@@ -10,7 +10,7 @@ export function useLaunchReports() {
 				max_cover_ms: LAUNCH_TIMING.maxCoverMs,
 			};
 			posthog.capture("launch_cover_timeout", data);
-			Sentry.addBreadcrumb({
+			addBreadcrumb({
 				category: "launch.cover",
 				data,
 				level: "warning",

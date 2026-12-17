@@ -15,7 +15,12 @@ export const DRAFT_CHIP = {
 	testID: "piece-draft-chip",
 };
 
-type Look = { label: string; icon: IconName; on?: boolean; disabled?: boolean };
+interface Look {
+	disabled?: boolean;
+	icon: IconName;
+	label: string;
+	on?: boolean;
+}
 
 /** The capsule every chip wears: accent when on, dimmed when off. */
 const capsule = ({

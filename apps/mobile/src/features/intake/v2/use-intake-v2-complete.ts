@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
@@ -21,7 +21,7 @@ export function useIntakeV2Complete() {
 		try {
 			await complete(completeArgs(state.name, state.heard));
 		} catch (error) {
-			Sentry.captureException(error);
+			captureException(error);
 			toast.show({
 				description: "Check your connection and try again.",
 				label: "Couldn't finish setting up",

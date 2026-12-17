@@ -8,22 +8,22 @@ import {
 } from "@/features/purchases/pack-purchase-model";
 import { PLUS_CREDITS_COPY as C } from "../copy";
 
-export type PackOffer = {
+export interface PackOffer {
 	id: string;
-	title: string;
 	line: string;
+	pending: boolean;
 	/** The store's price, or "Buying…" while its store sheet is up. */
 	price: string;
-	pending: boolean;
-};
+	title: string;
+}
 
-export type PacksView = {
-	offers: readonly PackOffer[];
+export interface PacksView {
 	/** A purchase under way: no pack can be bought. */
 	busy: boolean;
+	offers: readonly PackOffer[];
 	/** After the store said bought; never reads as an error. */
 	status: PackStatus | null;
-};
+}
 
 /**
  * The credit packs, bought as on the "More talk time" sheet (#968): each

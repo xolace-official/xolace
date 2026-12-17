@@ -57,14 +57,17 @@ const OUT_SHORT = exhale(SHORT_OUT_MS);
 
 export type BreathStep = "in" | "top" | "out";
 
-type Composer = { play: () => void; stop: () => void };
-export type BreathComposers = {
+interface Composer {
+	play: () => void;
+	stop: () => void;
+}
+export interface BreathComposers {
 	inLong: Composer;
 	inShort: Composer;
 	outLong: Composer;
 	outShort: Composer;
 	top: Composer;
-};
+}
 
 function breathPlayer(get: () => BreathComposers) {
 	return {

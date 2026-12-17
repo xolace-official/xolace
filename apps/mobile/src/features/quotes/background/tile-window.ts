@@ -1,6 +1,11 @@
 import { Platform } from "react-native";
 
-type Row = { inset: number; tile: number; gap: number; viewport: number };
+interface Row {
+	gap: number;
+	inset: number;
+	tile: number;
+	viewport: number;
+}
 
 /**
  * The tiles a horizontal row shows at `scrollX`, as "first-last" (or "" for none). A string so a

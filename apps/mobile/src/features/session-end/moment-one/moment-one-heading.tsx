@@ -12,13 +12,13 @@ import { appear, riseIn } from "../timeline";
 const L = LAYOUT;
 const LABEL_MAX = 1.25;
 
-type Props = {
-	y: (v: number) => number;
+interface Props {
 	clock: SharedValue<number>;
 	late: boolean;
-	reduced: boolean;
 	onTop: (bottom: number) => void;
-};
+	reduced: boolean;
+	y: (v: number) => number;
+}
 
 export function MomentOneHeading({ y, clock, late, reduced, onTop }: Props) {
 	const question = useAnimatedStyle(() =>

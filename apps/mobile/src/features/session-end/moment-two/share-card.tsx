@@ -21,21 +21,21 @@ import type { Hold, Share } from "./use-send";
 
 const C = LAYOUT.card;
 
-type Props = {
-	words: string;
+interface Props {
 	c2: SharedValue<number>;
+	colors: SessionColors;
 	cs: SharedValue<number>;
 	hold: Hold;
-	holdSv: SharedValue<number>;
-	share: Share;
-	colors: SessionColors;
-	reduced: boolean;
 	holdable: boolean;
+	holdSv: SharedValue<number>;
 	onHold: (h: Hold) => void;
-	onLeave: (how: "tap" | "hold") => void;
 	onKeep: () => void;
+	onLeave: (how: "tap" | "hold") => void;
 	onQuoteMid: (y: number) => void;
-};
+	reduced: boolean;
+	share: Share;
+	words: string;
+}
 
 export function ShareCard({
 	words,

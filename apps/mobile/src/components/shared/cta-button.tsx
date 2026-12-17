@@ -6,16 +6,16 @@ import { cn } from "@/lib/cn";
 
 const HEIGHT = 56;
 
-type Props = {
+interface Props {
+	accessibilityLabel?: string;
+	busy?: boolean;
+	children?: ReactNode;
+	dimWhenDisabled?: boolean;
+	disabled?: boolean;
+	haptic?: () => void;
 	label: string;
 	onPress: () => void;
-	disabled?: boolean;
-	busy?: boolean;
-	dimWhenDisabled?: boolean;
-	haptic?: () => void;
-	accessibilityLabel?: string;
-	children?: ReactNode;
-};
+}
 
 /** The screen's one committing action: a full-width glass capsule. */
 export function CtaButton({

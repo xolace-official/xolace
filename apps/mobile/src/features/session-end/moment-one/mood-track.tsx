@@ -21,16 +21,16 @@ const K = LAYOUT.track;
 const RAIL_STOPS = [0, 0.5, 1] as const;
 const SWELL = { ...SLIDER.swellSpring, ...PLAY_AS_CHOSEN };
 
-type Props = {
-	slider: MoodSlider;
+interface Props {
 	clock: SharedValue<number>;
-	touched: SharedValue<number>;
 	colors: SessionColors;
 	reduced: boolean;
+	slider: MoodSlider;
+	step: number | null;
+	touched: SharedValue<number>;
 	unsure: boolean;
 	word: string;
-	step: number | null;
-};
+}
 
 function nudgeAt(u: number) {
 	"worklet";

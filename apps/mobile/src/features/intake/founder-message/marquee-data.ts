@@ -1,11 +1,11 @@
 import type { FounderCardShape } from "./clip-paths";
 
-export type FounderMarqueeCard = {
+export interface FounderMarqueeCard {
+	frameClassName: string;
 	id: string;
 	image: string;
-	frameClassName: string;
 	shape: FounderCardShape;
-};
+}
 
 export const FOUNDER_MARQUEE_CARDS: FounderMarqueeCard[] = [
 	{

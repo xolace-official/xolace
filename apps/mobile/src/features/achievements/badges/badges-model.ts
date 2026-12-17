@@ -15,27 +15,26 @@ import {
 import { COPY } from "@/features/achievements/copy";
 import { freezeReason } from "@/lib/streak-freeze";
 
-export type BadgeView = {
-	id: string;
-	title: string;
-	copy: string;
+export interface BadgeView {
 	art: Art;
-	family: Family;
+	copy: string;
 	earnedAt?: number;
+	family: Family;
+	id: string;
 	pinned: boolean;
-	sparks: number;
 	progress?: { label: string; share: number; current: number; target: number };
-};
-
-export type CategoryView = {
+	sparks: number;
 	title: string;
-	count: string;
-	badges: BadgeView[];
-};
+}
 
-export type SparksView = {
+export interface CategoryView {
+	badges: BadgeView[];
+	count: string;
+	title: string;
+}
+
+export interface SparksView {
 	earned: number;
-	spend: string;
 	latest: BadgeView | null;
 	nextUp: {
 		title: string;
@@ -43,14 +42,15 @@ export type SparksView = {
 		target: number;
 		label: string;
 	} | null;
-};
+	spend: string;
+}
 
-export type BadgesView = {
-	categories: CategoryView[];
-	sparks: SparksView;
+export interface BadgesView {
 	byId: ReadonlyMap<string, BadgeView>;
+	categories: CategoryView[];
 	pinnedCount: number;
-};
+	sparks: SparksView;
+}
 
 function badgeView(a: AchievementView, family?: Family): BadgeView {
 	return {
@@ -152,7 +152,11 @@ export type SparkShelf = FunctionReturnType<
 	typeof api.achievements.display.shelf
 >;
 
-export type FreezeView = { line: string; reason: string | null; buy: string };
+export interface FreezeView {
+	buy: string;
+	line: string;
+	reason: string | null;
+}
 
 export function freezeView(shelf: SparkShelf): FreezeView {
 	const reason = freezeReason(shelf);

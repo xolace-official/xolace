@@ -65,7 +65,7 @@ export function useAskFlow({
 	};
 
 	const sendRequest = (fromGate: boolean) => {
-		void sending.run(() =>
+		sending.run(() =>
 			requestConversation({ clientVersion: CLIENT_VERSION, xolacerProfileId })
 				.then((conversationId) => {
 					if (fromGate) {

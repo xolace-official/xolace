@@ -77,7 +77,7 @@ export function SteadinessScreen() {
 	}, [rings, reduced, ready]);
 
 	const onScroll = useAnimatedScrollHandler((e) => {
-		const y = e.contentOffset.y;
+		const { y } = e.contentOffset;
 		scrollY.set(y);
 		const mid = upsellMid.get();
 		if (mid >= 0 && mid - y < height) {
@@ -89,13 +89,13 @@ export function SteadinessScreen() {
 			return;
 		}
 		isDocked.set(now);
-		chip.set(
-			reduced
-				? withTiming(now ? 1 : 0, CHIP_FADE)
-				: now
-					? withSpring(1, CHIP_SPRING)
-					: withTiming(0, CHIP_OUT)
-		);
+		if (reduced) {
+			chip.set(withTiming(now ? 1 : 0, CHIP_FADE));
+		} else if (now) {
+			chip.set(withSpring(1, CHIP_SPRING));
+		} else {
+			chip.set(withTiming(0, CHIP_OUT));
+		}
 		scheduleOnRN(setDocked, now);
 	});
 

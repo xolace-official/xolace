@@ -3,15 +3,14 @@ import { createContext, type ReactNode, use } from "react";
 import type { AgeGateStep, AgeGateSurface } from "./age-gate-step";
 import { useAgeSheet } from "./use-age-sheet";
 
-export type AgeSheetState = {
-	step: AgeGateStep;
-	surface: AgeGateSurface;
+export interface AgeSheetState {
 	dateOfBirth: string | null;
 	saving: boolean;
-};
+	step: AgeGateStep;
+	surface: AgeGateSurface;
+}
 
-export type AgeSheetScreenData = {
-	state: AgeSheetState;
+export interface AgeSheetScreenData {
 	actions: {
 		setDateOfBirth: (day: string) => void;
 		submit: () => void;
@@ -19,7 +18,8 @@ export type AgeSheetScreenData = {
 		close: () => void;
 		go: (href: Href) => void;
 	};
-};
+	state: AgeSheetState;
+}
 
 const Context = createContext<AgeSheetScreenData | null>(null);
 

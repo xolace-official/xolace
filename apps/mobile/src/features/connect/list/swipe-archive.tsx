@@ -20,10 +20,10 @@ const UNARCHIVE = { android: "unarchive", ios: "tray.and.arrow.up" } as const;
 const ACTION_WIDTH = 88;
 
 /** The list's one open row: opening another, or scrolling, slides it shut. */
-export type OpenRow = {
-	opened: (row: SwipeableMethods) => void;
+export interface OpenRow {
 	closeOpen: () => void;
-};
+	opened: (row: SwipeableMethods) => void;
+}
 
 export function useOpenRow(): OpenRow {
 	const open = useRef<SwipeableMethods | null>(null);

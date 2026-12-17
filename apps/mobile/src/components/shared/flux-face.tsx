@@ -15,13 +15,13 @@ const FACES = {
 	thinking: PRESETS.thinking,
 } as const satisfies Record<string, Pose>;
 
-type Props = {
+interface Props {
 	face: keyof typeof FACES;
-	width: number;
 	height?: number;
-	style?: StyleProp<ViewStyle>;
 	label?: string;
-};
+	style?: StyleProp<ViewStyle>;
+	width: number;
+}
 
 export function FluxFace({ face, width, height, style, label }: Props) {
 	const live = useFace(FACES[face]);

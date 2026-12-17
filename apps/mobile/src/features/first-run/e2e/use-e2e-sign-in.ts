@@ -17,12 +17,12 @@ export type E2ESignInState =
 const describe = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
-export type E2ESignInOptions = {
-	/** Start the account over first (`testing.reset.resetMe`). */
-	reset: boolean;
+export interface E2ESignInOptions {
 	/** Finish intake with canned answers, through the real `intake.v2.complete`. */
 	onboarded: boolean;
-};
+	/** Start the account over first (`testing.reset.resetMe`). */
+	reset: boolean;
+}
 
 /** The name a test account gets when `onboarded` finishes its intake. */
 const E2E_DISPLAY_NAME = "Agent";

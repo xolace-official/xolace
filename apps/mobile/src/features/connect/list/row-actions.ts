@@ -1,20 +1,20 @@
 import type { ChatRowView, PairRowView } from "./chats-model";
 
-export type RowActions = {
+export interface RowActions {
+	askDelete: (row: PairRowView) => void;
+	close: (row: PairRowView) => void;
 	open: (row: ChatRowView) => void;
 	toggleArchive: (
 		row: PairRowView,
 		options?: { haptic?: boolean }
 	) => Promise<boolean>;
-	close: (row: PairRowView) => void;
-	askDelete: (row: PairRowView) => void;
-};
+}
 
-export type DeleteConfirm = {
-	open: boolean;
-	confirm: () => void;
+export interface DeleteConfirm {
 	cancel: () => void;
-};
+	confirm: () => void;
+	open: boolean;
+}
 
 export function rowA11yActions(
 	row: PairRowView,

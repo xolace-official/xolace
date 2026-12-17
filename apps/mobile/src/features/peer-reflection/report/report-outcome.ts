@@ -5,11 +5,11 @@ export type ReportAnswer =
 	| { rateLimited?: boolean; alreadyReported?: boolean }
 	| "failed";
 
-export type ReportOutcome = {
+export interface ReportOutcome {
 	fold: boolean;
 	toast: string;
 	track: boolean;
-};
+}
 
 export function outcomeOf(answer: ReportAnswer): ReportOutcome {
 	if (answer === "failed") {

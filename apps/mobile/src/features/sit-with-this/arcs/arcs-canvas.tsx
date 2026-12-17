@@ -13,14 +13,14 @@ import type { SitColors } from "./sit-colors";
 import { BLEED, useArcLights } from "./use-arc-lights";
 import { useArcTextures } from "./use-arc-textures";
 
-type Props = {
-	W: number;
-	H: number;
-	colors: SitColors;
-	surface: string;
-	line: string;
+interface Props {
 	clock: SitClock;
-};
+	colors: SitColors;
+	H: number;
+	line: string;
+	surface: string;
+	W: number;
+}
 
 export function ArcsCanvas({ W, H, colors, surface, line, clock }: Props) {
 	const { topPath, botPath, g } = clock;

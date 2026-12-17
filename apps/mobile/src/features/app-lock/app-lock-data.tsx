@@ -6,7 +6,18 @@ import type {
 import { useAppLockData } from "@/features/app-lock/use-app-lock";
 import type { LockTimeout } from "@/lib/lock-timeouts";
 
-export type AppLock = {
+export interface AppLock {
+	actions: {
+		/** The lock screen's Unlock button. */
+		unlock: () => void;
+		enable: () => void;
+		/** Crisis help opened or closed on the lock: while open, nothing prompts by itself. */
+		help: (open: boolean) => void;
+		/** Asks for Face ID or the passcode first; stays on unless that succeeds. */
+		disable: () => void;
+		/** Never asks for Face ID or the passcode. */
+		pickTimeout: (timeout: LockTimeout) => void;
+	};
 	state: {
 		status: AppLockStatus;
 		/** Turned on, locked or not. */
@@ -21,18 +32,7 @@ export type AppLock = {
 		/** How long it may stay in the background before it locks again. */
 		timeout: LockTimeout;
 	};
-	actions: {
-		/** The lock screen's Unlock button. */
-		unlock: () => void;
-		enable: () => void;
-		/** Crisis help opened or closed on the lock: while open, nothing prompts by itself. */
-		help: (open: boolean) => void;
-		/** Asks for Face ID or the passcode first; stays on unless that succeeds. */
-		disable: () => void;
-		/** Never asks for Face ID or the passcode. */
-		pickTimeout: (timeout: LockTimeout) => void;
-	};
-};
+}
 
 const AppLockContext = createContext<AppLock | null>(null);
 

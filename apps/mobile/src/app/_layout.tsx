@@ -3,11 +3,20 @@ import "@/global.css";
 import "@/lib/theme-bootstrap";
 
 import { useAuth } from "@clerk/expo";
-import * as Sentry from "@sentry/react-native";
+import {
+	addBreadcrumb,
+	init as initSentry,
+	mobileReplayIntegration,
+	setUser,
+	wrap as wrapWithSentry,
+} from "@sentry/react-native";
 import { useConvexAuth } from "convex/react";
 import { Observe, ObserveRoot } from "expo-observe";
 import { Stack, useGlobalSearchParams, usePathname } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
+import {
+	preventAutoHideAsync,
+	setOptions as setSplashOptions,
+} from "expo-splash-screen";
 import { useThemeColor } from "heroui-native";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
@@ -36,13 +45,13 @@ import { NavThemeProvider } from "@/providers/nav-theme-provider";
 import { RootProvider } from "@/providers/root-provider";
 import { useAppStore } from "@/store/store";
 
-Sentry.init({
+initSentry({
 	dsn: process.env.EXPO_PUBLIC_SENTRY_DNS,
 
 	enableLogs: true,
 
 	environment: __DEV__ ? "development" : "production",
-	integrations: __DEV__ ? [] : [Sentry.mobileReplayIntegration()],
+	integrations: __DEV__ ? [] : [mobileReplayIntegration()],
 	replaysOnErrorSampleRate: __DEV__ ? 0 : 1,
 
 	replaysSessionSampleRate: __DEV__ ? 0 : 0.1,
@@ -57,8 +66,8 @@ Observe.configure({
 	},
 });
 
-SplashScreen.preventAutoHideAsync();
-SplashScreen.setOptions({ fade: false });
+preventAutoHideAsync();
+setSplashOptions({ fade: false });
 
 Settings.enableSound(false);
 Settings.preloadPresets([
@@ -139,8 +148,8 @@ const AppContent = () => {
 	);
 
 	useEffect(() => {
-		Sentry.setUser(userId ? { id: userId } : null);
-		Sentry.addBreadcrumb({
+		setUser(userId ? { id: userId } : null);
+		addBreadcrumb({
 			category: "auth.guard",
 			data: {
 				accountPending,
@@ -244,4 +253,4 @@ function RootLayout() {
 	);
 }
 
-export default Sentry.wrap(ObserveRoot.wrap(RootLayout));
+export default wrapWithSentry(ObserveRoot.wrap(RootLayout));

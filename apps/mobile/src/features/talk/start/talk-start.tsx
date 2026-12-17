@@ -19,19 +19,19 @@ import { VoicePills } from "./voice-pills";
 const TITLE = { fontSize: 29, letterSpacing: -0.725, lineHeight: 33 } as const;
 const MIN_SPACER = 20;
 
-type Props = {
-	geo: TalkGeometry;
-	motion: TalkMotion;
+interface Props {
 	before: boolean;
-	face: number;
-	index: number;
-	orbs: boolean;
-	reduced: boolean;
 	carTop: SharedValue<number>;
-	startTop: SharedValue<number>;
+	face: number;
+	geo: TalkGeometry;
+	index: number;
+	motion: TalkMotion;
 	onDot: (i: number) => void;
 	onFit: (overflow: number) => void;
-};
+	orbs: boolean;
+	reduced: boolean;
+	startTop: SharedValue<number>;
+}
 
 export function TalkStart({
 	geo,

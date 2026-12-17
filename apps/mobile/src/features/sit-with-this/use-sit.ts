@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, useQuery } from "convex/react";
@@ -101,7 +101,7 @@ export function useSitData(): Sit {
 			}
 			if (completed && standaloneTitle) {
 				completeStandalone({ title: standaloneTitle }).catch((error) =>
-					Sentry.captureException(error)
+					captureException(error)
 				);
 			}
 			if (router.canGoBack()) {

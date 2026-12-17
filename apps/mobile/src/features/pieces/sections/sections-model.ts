@@ -20,7 +20,10 @@ import {
 export type SheetPart = PlanSections["sections"][number] & { key: string };
 
 /** The plan the Sections sheet is shaping (#1001); the composer's only changes on ✓. */
-export type SheetPlan = { styles: string[]; sections: SheetPart[] };
+export interface SheetPlan {
+	sections: SheetPart[];
+	styles: string[];
+}
 
 const MS_PER_S = 1000;
 

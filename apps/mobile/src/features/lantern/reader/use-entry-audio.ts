@@ -14,24 +14,27 @@ import { usePushOnce } from "@/lib/use-push-once";
 
 const SKIP_S = 15;
 
-export type ReaderAudio = {
-	started: boolean;
+export interface ReaderAudio {
+	failed: boolean;
 	playing: boolean;
 	preview: boolean;
 	previewEnded: boolean;
-	failed: boolean;
+	started: boolean;
 	transcript: boolean;
-};
+}
 
-export type ReaderClock = { currentTime: number; duration: number };
+export interface ReaderClock {
+	currentTime: number;
+	duration: number;
+}
 
-export type ReaderAudioActions = {
-	toggle: () => void;
-	skip: (seconds: number) => void;
+export interface ReaderAudioActions {
 	close: () => void;
 	keepListening: () => void;
 	openTranscript: () => void;
-};
+	skip: (seconds: number) => void;
+	toggle: () => void;
+}
 
 export function useEntryAudio(
 	entryId: Id<"library_entries">,

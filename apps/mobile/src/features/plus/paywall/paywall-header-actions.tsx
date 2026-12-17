@@ -10,10 +10,10 @@ const CLOSE_ICON_NAME = {
 	web: "close",
 } as const;
 
-type CloseProps = {
-	onClose: () => void;
+interface CloseProps {
 	isDisabled?: boolean;
-};
+	onClose: () => void;
+}
 
 export function PaywallCloseButton({
 	onClose,
@@ -34,9 +34,9 @@ export function PaywallCloseButton({
 	);
 }
 
-type RestoreProps = {
+interface RestoreProps {
 	onRestore: () => Promise<unknown>;
-};
+}
 
 export function PaywallRestoreButton({ onRestore }: RestoreProps) {
 	const tintColor = useThemeColor("muted") as string;

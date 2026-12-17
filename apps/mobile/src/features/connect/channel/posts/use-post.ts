@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { type GestureResponderEvent, Linking } from "react-native";
 import { useMessageContext, useMessagesContext } from "stream-chat-expo";
 import { toast } from "@/components/shared/toast";
@@ -29,14 +29,14 @@ export function usePost() {
 		resend: () => {
 			playSoftPress();
 			retrySendMessage(message).catch((error: unknown) => {
-				Sentry.captureException(error, { tags: { action: "channel-resend" } });
+				captureException(error, { tags: { action: "channel-resend" } });
 				toast(CHANNEL.resendFailed, { variant: "danger" });
 			});
 		},
 		toggle: (type: string) => {
 			playSoftPress();
 			handleToggleReaction(type).catch((error: unknown) =>
-				Sentry.captureException(error, {
+				captureException(error, {
 					tags: { action: "channel-reaction" },
 				})
 			);

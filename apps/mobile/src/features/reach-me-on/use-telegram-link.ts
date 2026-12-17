@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useAction } from "convex/react";
-import * as Clipboard from "expo-clipboard";
+import { setStringAsync } from "expo-clipboard";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Linking } from "react-native";
@@ -21,7 +21,10 @@ import type { ChannelEntry } from "@/features/reach-me-on/reach-view";
 import { convexErrorCode } from "@/lib/convex-error-code";
 
 type LinkSource = "settings" | "offer_card";
-type Minted = { url: string; at: number };
+interface Minted {
+	at: number;
+	url: string;
+}
 
 const CONFIRMATION_MS = 4000;
 
@@ -158,7 +161,7 @@ export function useTelegramLink(
 		if (!link || attempt.current !== mine) {
 			return;
 		}
-		await Clipboard.setStringAsync(link.url);
+		await setStringAsync(link.url);
 		posthog.capture("channel_link_copied", { channel: "telegram" });
 		handOff(link);
 		toast("Link copied", {

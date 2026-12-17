@@ -132,7 +132,8 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 				}
 			}
 			stepStory(e, f.timeSincePreviousFrame ?? 16);
-			ev = e.ev;
+			const { ev: nextEv } = e;
+			ev = nextEv;
 			e.ev = 0;
 			b = e.beat;
 			return e;

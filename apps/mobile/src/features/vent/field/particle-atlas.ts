@@ -45,12 +45,12 @@ export function makeSprite(): SkImage | null {
 	return surface.makeImageSnapshot();
 }
 
-export type Batch = {
-	src: SkRect;
-	rects: SkRect[];
-	xforms: SkRSXform[];
+export interface Batch {
 	colors: Float32Array[];
-};
+	rects: SkRect[];
+	src: SkRect;
+	xforms: SkRSXform[];
+}
 
 export function newBatch(): Batch {
 	"worklet";
@@ -76,7 +76,12 @@ export function dot(
 	}
 	const R = s + SOFT_EDGE;
 	const k = (2 * R) / SPRITE;
-	const w = warm < 0 ? 0 : warm > 1 ? 1 : warm;
+	let w = warm;
+	if (warm < 0) {
+		w = 0;
+	} else if (warm > 1) {
+		w = 1;
+	}
 	const idx = Math.round(w * (RAMP_STEPS - 1));
 	b.rects.push(b.src);
 	b.xforms.push(Skia.RSXform(k, 0, x - R, y - R));

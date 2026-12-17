@@ -6,14 +6,17 @@ type ActiveKindling = NonNullable<
 	FunctionReturnType<typeof api.paths.getActive>
 >;
 
-export type TwigView = {
+export interface TwigView {
 	id: string;
+	length: string;
 	state: "done" | "pending" | "skipped";
 	title: string;
-	length: string;
-};
+}
 
-export type KindlingView = { id: string; twigs: TwigView[] };
+export interface KindlingView {
+	id: string;
+	twigs: TwigView[];
+}
 
 export function kindlingView(
 	active: ActiveKindling | null
@@ -82,11 +85,11 @@ export function newlyTended(
 
 type States = readonly TwigView["state"][];
 
-export type TendShown = {
+export interface TendShown {
 	id: string;
 	key: string;
 	shown: TwigView["state"][];
-};
+}
 
 const tendKey = (id: string, now: States) => `${id}:${now.join(",")}`;
 
@@ -139,11 +142,11 @@ export function tendWait(
 	return Math.max(TEND.settleMs, busyUntil - nowMs + TEND.gapMs);
 }
 
-export type KeptKindling = {
-	view: KindlingView;
+export interface KeptKindling {
 	closed: boolean;
 	seen: boolean;
-};
+	view: KindlingView;
+}
 
 type LatestKindling = FunctionReturnType<typeof api.paths.getLatest>;
 

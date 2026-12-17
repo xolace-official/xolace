@@ -1,19 +1,19 @@
 import { createContext, type ReactNode, use } from "react";
 import { useTellUs } from "./use-tell-us";
 
-export type TellUs = {
+export interface TellUs {
+	actions: {
+		setText: (text: string) => void;
+		send: () => void;
+		close: () => void;
+	};
 	state: {
 		text: string;
 		sent: boolean;
 		sending: boolean;
 		limited: boolean;
 	};
-	actions: {
-		setText: (text: string) => void;
-		send: () => void;
-		close: () => void;
-	};
-};
+}
 
 const TellUsContext = createContext<TellUs | null>(null);
 

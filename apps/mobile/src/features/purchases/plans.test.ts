@@ -7,6 +7,8 @@ import {
 	planPrice,
 } from "@/features/purchases/plans";
 
+const OFFER_WORDS = /free|trial|week|off|%/i;
+
 const pkg = (product: Record<string, unknown>) =>
 	({
 		product: {
@@ -40,7 +42,7 @@ const plans = (
 
 describe("PLAN_CTA", () => {
 	it("never sells the trial or a discount (App Review 3.1.2(c))", () => {
-		expect(PLAN_CTA).not.toMatch(/free|trial|week|off|%/i);
+		expect(PLAN_CTA).not.toMatch(OFFER_WORDS);
 	});
 });
 

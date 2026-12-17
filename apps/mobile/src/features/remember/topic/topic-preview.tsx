@@ -29,7 +29,7 @@ const CHECK: IconName = { android: "check", ios: "checkmark" };
 export function TopicPreview() {
 	const { state, actions } = useForgetTopicScreen();
 	const accent = useTokenColor("accent-foreground");
-	const preview = state.preview;
+	const { preview } = state;
 	if (preview === null) {
 		return null;
 	}

@@ -12,30 +12,30 @@ import type { PaywallSurface } from "@/features/purchases/use-paywall";
 import { TALK_COPY } from "../copy";
 
 /** One way to more talk time: Plus, or a credit pack (#968). */
-export type MoreTalkOffer = {
-	kind: "plus" | "pack";
+export interface MoreTalkOffer {
+	cta: string;
 	/** "plus", or the pack's product id. */
 	id: string;
-	title: string;
+	kind: "plus" | "pack";
 	line: string;
-	cta: string;
 	/** The pack whose store sheet is up. */
 	pending: boolean;
-};
-
-export type MoreTalkTime = {
 	title: string;
-	sub: string;
-	offers: readonly MoreTalkOffer[];
+}
+
+export interface MoreTalkTime {
 	/** A purchase under way: no offer can be tapped. */
 	busy: boolean;
-	/** After the store said bought; never reads as an error. */
-	status: PackStatus | null;
 	/** The close button: "Not now" beside an offer, "OK" with none, "Done" once it arrived. */
 	done: string;
 	/** "Buy for someone else" while packs are for sale (#1028): opens the give screen. Not a gift offer. */
 	giftLink: string | null;
-};
+	offers: readonly MoreTalkOffer[];
+	/** After the store said bought; never reads as an error. */
+	status: PackStatus | null;
+	sub: string;
+	title: string;
+}
 
 /** What the sheet was opened for: a talk, or a piece short of credits (#1002). */
 export type MoreFor = "talk" | "piece";

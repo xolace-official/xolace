@@ -2,14 +2,14 @@ import type { ChannelEntry } from "@/features/reach-me-on/reach-view";
 
 type OfferAnswer = "lighter" | "still_here";
 
-export type OfferContext = {
+export interface OfferContext {
 	answer: OfferAnswer | "heavier" | "processed" | "vent" | null;
-	tier: "acute" | "elevated" | "standard" | undefined;
+	channels: readonly ChannelEntry[] | undefined;
+	dismissed: boolean;
 	escalationDerived: boolean;
 	flagOn: boolean | undefined;
-	dismissed: boolean;
-	channels: readonly ChannelEntry[] | undefined;
-};
+	tier: "acute" | "elevated" | "standard" | undefined;
+}
 
 export function offerMoment(ctx: Omit<OfferContext, "channels">): boolean {
 	return (

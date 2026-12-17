@@ -9,16 +9,16 @@ const WHITE: RGB = [255, 255, 255];
 const BREATH_MS = 2200;
 const DRIFT_MS = 5500;
 
-export type GlowPose = {
+export interface GlowPose {
+	a: number;
 	hot: RGB;
 	rim: RGB;
+	rx: number;
+	ry: number;
 	tint: RGB;
 	x: number;
 	y: number;
-	rx: number;
-	ry: number;
-	a: number;
-};
+}
 
 export function glowPose(
 	t: number,

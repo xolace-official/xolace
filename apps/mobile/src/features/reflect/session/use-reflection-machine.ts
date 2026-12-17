@@ -209,6 +209,7 @@ export function useReflectionMachine() {
 		busyRef.current = true;
 		abortRecording();
 		dispatch({ type: "SUBMIT" });
+		// biome-ignore lint/style/useDestructuring: `const { typing } = state` reads as a capture of all of `state`, so useExhaustiveDependencies would want `state` as the dependency instead of `state.typing`.
 		const typing = state.typing;
 		const duration =
 			typing.startedAt === null ? undefined : Date.now() - typing.startedAt;

@@ -4,9 +4,12 @@ import type { PlanId } from "@/features/purchases/plans";
 import type { PaywallFeatureId } from "./paywall-surface-map";
 import { type PaywallProps, usePaywallScreen } from "./use-paywall-screen";
 
-type PlanPrice = { price: string; detail: string };
+interface PlanPrice {
+	detail: string;
+	price: string;
+}
 
-export type PaywallValue = {
+export interface PaywallValue {
 	actions: {
 		buy: () => void;
 		dismiss: () => void;
@@ -31,7 +34,7 @@ export type PaywallValue = {
 		selected: PlanId;
 		trialAvailable: boolean;
 	};
-};
+}
 
 const PaywallContext = createContext<PaywallValue | null>(null);
 

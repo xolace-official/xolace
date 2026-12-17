@@ -14,38 +14,30 @@ import {
 } from "./coming-back-model";
 import type { Answer, Away } from "./copy";
 
-type State = {
-	open: boolean;
-	mode: GreetMode;
-	page: "list" | "prompt";
-	enter: boolean;
+interface State {
 	away: Away;
-	name: string | null;
-	items: Items;
-	outcomes: Outcomes;
 	ciOpen: boolean;
-	deferred: Row | null;
-	just: Row | null;
-	tickKey: number;
 	closeKey: number;
-	live: { away: Away; name: string | null; items: Items; due: boolean };
+	deferred: Row | null;
+	enter: boolean;
 	greeted: string | null;
-};
+	items: Items;
+	just: Row | null;
+	live: { away: Away; name: string | null; items: Items; due: boolean };
+	mode: GreetMode;
+	name: string | null;
+	open: boolean;
+	outcomes: Outcomes;
+	page: "list" | "prompt";
+	tickKey: number;
+}
 
-type Actions = {
-	openGreeting: (
-		mode: GreetMode,
-		snap: Pick<State, "away" | "name" | "items">
-	) => void;
-	closeGreeting: () => void;
-	setPage: (page: State["page"]) => void;
-	setCheckInOpen: (open: boolean) => void;
+interface Actions {
 	answer: (a: Answer) => void;
+	closeGreeting: () => void;
+	landDeferred: () => void;
 	leaveCheckIn: (later: boolean) => void;
 	leavePrompt: (how: Exclude<PromptState, "waiting" | "written">) => void;
-	writePrompt: () => void;
-	landDeferred: () => void;
-	setLive: (live: State["live"]) => void;
 	markGreeted: (key: string) => void;
 	/**
 	 * It got moved (#1111): the card asks what the server returned from now
@@ -55,7 +47,15 @@ type Actions = {
 		cardId: NonNullable<Items["card"]>["_id"],
 		anchor: NonNullable<Items["card"]>["anchor"]
 	) => void;
-};
+	openGreeting: (
+		mode: GreetMode,
+		snap: Pick<State, "away" | "name" | "items">
+	) => void;
+	setCheckInOpen: (open: boolean) => void;
+	setLive: (live: State["live"]) => void;
+	setPage: (page: State["page"]) => void;
+	writePrompt: () => void;
+}
 
 const TICK_AFTER = { ck: 440, pm: 320 } as const;
 

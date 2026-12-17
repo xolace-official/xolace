@@ -30,7 +30,10 @@ export function retentionPick(
 	return retentionShortens(from, to) ? "count" : "save";
 }
 
-export type PastRetention = { count: number; capped: boolean };
+export interface PastRetention {
+	capped: boolean;
+	count: number;
+}
 
 export const askAfterCount = (past: PastRetention) =>
 	past.capped || past.count > 0;

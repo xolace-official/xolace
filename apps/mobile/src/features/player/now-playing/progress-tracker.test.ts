@@ -22,7 +22,7 @@ function run(ticks: Partial<ProgressTick>[], from = startProgress()) {
 	const writes: unknown[] = [];
 	for (const t of ticks) {
 		const next = tickProgress(tracker, tick(t));
-		tracker = next.tracker;
+		({ tracker } = next);
 		if (next.write) {
 			writes.push(next.write);
 		}

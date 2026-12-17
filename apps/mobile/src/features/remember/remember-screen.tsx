@@ -25,7 +25,7 @@ import { useHeaderOptions } from "@/lib/header-options";
  */
 export function RememberScreen() {
 	const { state, actions } = useRememberScreen();
-	const list = state.list;
+	const { list } = state;
 	// The small title: the large one cuts the screen's name short on a phone.
 	const header = useHeaderOptions("small");
 	return (

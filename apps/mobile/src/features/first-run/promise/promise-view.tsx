@@ -44,16 +44,16 @@ const PREFETCH = [
 const PREFETCH_AFTER_MS = 400;
 const SETTLE_MS = 450;
 
-type Props = {
-	stage: Stage;
+interface Props {
 	day: boolean;
-	reduced: boolean;
 	faces: FirstRunFaces;
 	gate: SharedValue<number>;
-	scene?: PromiseScene;
 	onBegin: (toSeat: boolean) => void;
 	onSwap: () => void;
-};
+	reduced: boolean;
+	scene?: PromiseScene;
+	stage: Stage;
+}
 
 const DRIFT_TOKENS = [
 	"first-run-drift-1",

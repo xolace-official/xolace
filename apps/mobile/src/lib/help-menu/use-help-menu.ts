@@ -12,7 +12,10 @@ const FAQ_URL = "https://www.xolaceinc.com/faq";
 /** The FAQ's topic anchors a help menu may open; one per screen that has one. */
 export type HelpTopic = "pieces";
 
-export type HelpMenuActions = { onHelp: () => void; onReport: () => void };
+export interface HelpMenuActions {
+	onHelp: () => void;
+	onReport: () => void;
+}
 
 /**
  * What the ⋯ help menu does from the screen it sits on (#1067): Help opens

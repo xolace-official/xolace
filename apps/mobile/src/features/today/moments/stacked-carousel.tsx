@@ -26,13 +26,13 @@ const PAGINATOR_VISIBLE_DOTS = 3;
 const PAGINATOR_DOT_SIZE = 10;
 const PAGINATOR_SPACING = 10;
 
-type StackedCarouselProps<T> = {
-	data: T[];
-	renderCard: (item: T, index: number) => React.ReactNode;
-	onCardPress?: (item: T, index: number) => void;
-	cardWidth?: number;
+interface StackedCarouselProps<T> {
 	cardHeight?: number;
-};
+	cardWidth?: number;
+	data: T[];
+	onCardPress?: (item: T, index: number) => void;
+	renderCard: (item: T, index: number) => React.ReactNode;
+}
 
 export const StackedCarousel = <T,>({
 	data,

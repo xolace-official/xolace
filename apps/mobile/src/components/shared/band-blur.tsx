@@ -14,11 +14,11 @@ const MASK_STOPS = [
 const SAMPLES = 16;
 const TINT = Platform.OS === "android" ? 0.96 : 0.92;
 
-type Props = {
-	solid: number;
+interface Props {
 	height: number;
 	page: string;
-};
+	solid: number;
+}
 
 export function BandBlur({ solid, height, page }: Props) {
 	const scheme = useScheme();

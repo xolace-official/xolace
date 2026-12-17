@@ -4,7 +4,10 @@ import { introOfferOf } from "@/features/purchases/intro-offer";
 
 export type PlanId = "annual" | "monthly";
 
-type PlanOffer = { eligible: boolean; pkg: PurchasesPackage | null };
+interface PlanOffer {
+	eligible: boolean;
+	pkg: PurchasesPackage | null;
+}
 
 export type Plans = Record<PlanId, PlanOffer>;
 
@@ -29,7 +32,7 @@ const discountOn = (plan: PlanId, plans: Plans) =>
 /** What it costs, under the button. Leads with the billed amount; a trial or discount comes
  * after it (App Review 3.1.2(c)). */
 export function planPriceLine(plan: PlanId, plans: Plans): string | null {
-	const pkg = plans[plan].pkg;
+	const { pkg } = plans[plan];
 	if (!pkg) {
 		return null;
 	}

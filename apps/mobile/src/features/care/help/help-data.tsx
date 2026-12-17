@@ -6,7 +6,13 @@ import type {
 } from "@/features/care/help/help-model";
 import { type HelpOptions, useHelp } from "@/features/care/help/use-help";
 
-export type HelpScreenData = {
+export interface HelpScreenData {
+	actions: {
+		choose: (choice: HelpChoice) => void;
+		callEmergency: () => void;
+		openLine: (line: LineView) => void;
+		reportError: () => void;
+	};
 	state: {
 		choice: HelpChoice;
 		view: HelpView;
@@ -14,13 +20,7 @@ export type HelpScreenData = {
 		/** A line that couldn't open, said inline (help above the app lock); else null. */
 		notice: string | null;
 	};
-	actions: {
-		choose: (choice: HelpChoice) => void;
-		callEmergency: () => void;
-		openLine: (line: LineView) => void;
-		reportError: () => void;
-	};
-};
+}
 
 const Context = createContext<HelpScreenData | null>(null);
 

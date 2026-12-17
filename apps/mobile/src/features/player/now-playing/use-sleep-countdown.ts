@@ -11,7 +11,10 @@ import {
 const TICK_MS = 1000;
 const MS_PER_S = 1000;
 
-type Sound = { isPlaying: boolean; didJustFinish: boolean };
+interface Sound {
+	didJustFinish: boolean;
+	isPlaying: boolean;
+}
 
 /**
  * Runs the sleep timer against what's playing, a track or a piece: it

@@ -1,4 +1,8 @@
-export type Sample = { x: number; y: number; z: number };
+export interface Sample {
+	x: number;
+	y: number;
+	z: number;
+}
 
 const JOLT_G = 0.85;
 const REARM_G = JOLT_G * 0.5;

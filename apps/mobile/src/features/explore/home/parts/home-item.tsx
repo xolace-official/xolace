@@ -15,14 +15,14 @@ import { useHoldToHear } from "./use-hold-to-hear";
 
 const ROW_SCALE = 0.98;
 
-type RowProps = {
-	it: HomeItem;
+interface RowProps {
 	from: HomeFrom;
-	slot: string;
 	hold?: boolean;
+	it: HomeItem;
 	padH?: number;
 	padV?: number;
-};
+	slot: string;
+}
 
 export function ItemRow({
 	it,

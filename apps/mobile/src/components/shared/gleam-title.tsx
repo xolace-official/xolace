@@ -4,16 +4,16 @@ import { GleamWords } from "@/components/shared/gleam-words";
 
 const WORD_GAP = 0.22;
 
-type Props = {
-	rows: readonly string[];
-	clock: SharedValue<number>;
+interface Props {
 	at: number;
-	step: number;
-	size: number;
+	clock: SharedValue<number>;
 	line: number;
-	tracking: number;
 	reduced: boolean;
-};
+	rows: readonly string[];
+	size: number;
+	step: number;
+	tracking: number;
+}
 
 export function GleamTitle({ rows, ...words }: Props) {
 	return (

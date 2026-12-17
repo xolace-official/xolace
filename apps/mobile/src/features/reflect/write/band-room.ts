@@ -1,12 +1,12 @@
-export type BandRoom = {
-	screenH: number;
-	liftBottom: number;
+export interface BandRoom {
 	bandAboveBar: number;
 	bandH: number;
 	boxTop: number;
+	liftBottom: number;
 	/** One line of the writing box at the current text size. */
 	line: number;
-};
+	screenH: number;
+}
 
 /**
  * Whether the texture band fits over the keyboard without covering the writing

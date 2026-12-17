@@ -115,11 +115,11 @@ export function hintParts(doors: readonly Door[]): HintPart[] {
 	return parts;
 }
 
-export type HoldState = {
+export interface HoldState {
 	phase: "rest" | "holding" | "drifted" | "chosen";
 	x: number;
 	y: number;
-};
+}
 export type HoldEvent =
 	| { type: "in"; x: number; y: number }
 	| { type: "move"; x: number; y: number }

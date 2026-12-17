@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
@@ -38,7 +38,7 @@ export function useGiftOffer(): {
 	const posthog = usePostHog();
 
 	const report = (error: unknown) => {
-		Sentry.captureException(error);
+		captureException(error);
 		return null;
 	};
 	const close = ({ offerId }: ShownGiftOffer, mutation: typeof opened) =>

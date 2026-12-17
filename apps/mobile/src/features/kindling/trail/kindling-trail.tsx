@@ -18,19 +18,19 @@ import type { Tend } from "./use-tend";
 
 const MARCH = { periodMs: 530, step: 16 };
 
-type Props = {
+interface Props {
+	c: KindlingColours;
+	caught: boolean;
+	hold: number;
+	live: boolean;
+	onOpen: (i: number) => void;
+	open: number;
+	reduced: boolean;
+	shown: readonly TwigState[];
+	tend: Tend;
 	trail: Trail;
 	twigs: readonly TrailTwig[];
-	shown: readonly TwigState[];
-	open: number;
-	hold: number;
-	caught: boolean;
-	tend: Tend;
-	live: boolean;
-	reduced: boolean;
-	c: KindlingColours;
-	onOpen: (i: number) => void;
-};
+}
 
 export function KindlingTrail({
 	trail,

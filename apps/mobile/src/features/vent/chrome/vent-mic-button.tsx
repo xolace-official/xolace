@@ -69,7 +69,11 @@ function ringProps(
 	};
 }
 
-type Props = { recording: boolean; reduced: boolean; onPress: () => void };
+interface Props {
+	onPress: () => void;
+	recording: boolean;
+	reduced: boolean;
+}
 
 export function VentMicButton({ recording, reduced, onPress }: Props) {
 	const ink = {

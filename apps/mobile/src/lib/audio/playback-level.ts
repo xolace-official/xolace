@@ -1,7 +1,7 @@
-export type PlaybackLevels = {
-	shown: { volume: number; loop: boolean };
+export interface PlaybackLevels {
 	native: { volume: number; loop: boolean };
-};
+	shown: { volume: number; loop: boolean };
+}
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 

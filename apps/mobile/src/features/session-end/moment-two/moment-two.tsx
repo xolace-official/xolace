@@ -28,24 +28,24 @@ import type { Send } from "./use-send";
 const L = LAYOUT;
 const FADE = { after: 6, height: 186, ms: 300, solid: 136 } as const;
 
-type Props = {
-	W: number;
-	y: (v: number) => number;
+interface Props {
+	breath: SharedValue<number>;
+	c2: SharedValue<number>;
+	cards: NextCards;
+	colors: SessionColors;
+	cs: SharedValue<number>;
 	ctaTop: number;
 	from: SessionFrom | null;
-	words: string | null;
-	next: NextKey;
-	cards: NextCards;
-	parts: NextParts;
 	letterTile: ReactNode;
-	send: Send;
-	c2: SharedValue<number>;
-	cs: SharedValue<number>;
-	breath: SharedValue<number>;
-	colors: SessionColors;
-	reduced: boolean;
+	next: NextKey;
 	onNext: () => void;
-};
+	parts: NextParts;
+	reduced: boolean;
+	send: Send;
+	W: number;
+	words: string | null;
+	y: (v: number) => number;
+}
 
 export function MomentTwo(p: Props) {
 	const { W, y, words, send, c2, cs, colors, reduced } = p;

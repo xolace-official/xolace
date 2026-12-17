@@ -3,9 +3,9 @@ import { PIECE_NOTICE_TYPES } from "@xolace/backend/shared";
 
 type NotificationData = Record<string, unknown> | undefined | null;
 
-type PresentedNotification = {
+interface PresentedNotification {
 	request: { identifier: string; content: { data?: NotificationData } };
-};
+}
 
 let activeConversationId: string | null = null;
 
@@ -42,7 +42,7 @@ export function conversationNotificationIds(
 ): string[] {
 	return presented
 		.filter((n) => {
-			const data = n.request.content.data;
+			const { data } = n.request.content;
 			return (
 				isChatNotificationType(data?.type) &&
 				data?.conversationId === conversationId

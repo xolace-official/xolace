@@ -4,11 +4,11 @@ import { COPY } from "../copy";
 
 const HOLD_MS = 450;
 
-type Props = {
-	onReport: () => void;
-	onHide: () => void;
+interface Props {
 	children: ReactElement;
-};
+	onHide: () => void;
+	onReport: () => void;
+}
 
 export function CardMenu({ onReport, onHide, children }: Props) {
 	const open = () =>

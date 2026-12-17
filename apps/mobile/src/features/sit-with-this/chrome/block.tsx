@@ -10,14 +10,14 @@ import { PLAY_AS_CHOSEN } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { FADE } from "../sit-look";
 
-type Props = {
-	on: boolean;
+interface Props {
+	children: ReactNode;
+	className?: string;
 	keep?: boolean;
 	ms?: number;
-	className?: string;
+	on: boolean;
 	style?: StyleProp<ViewStyle>;
-	children: ReactNode;
-};
+}
 
 export function Block({
 	on,

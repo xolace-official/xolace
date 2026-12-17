@@ -11,13 +11,13 @@ import {
 	launchStep,
 } from "./launch-model";
 
+const SPLASH_PLUGIN_ENTRY = /"expo-splash-screen",\s*NATIVE_SPLASH\]/;
+
 const ROOT = join(import.meta.dirname, "../../..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 function splash() {
-	expect(read("app.config.ts")).toMatch(
-		/"expo-splash-screen",\s*NATIVE_SPLASH\]/
-	);
+	expect(read("app.config.ts")).toMatch(SPLASH_PLUGIN_ENTRY);
 	return NATIVE_SPLASH;
 }
 

@@ -18,12 +18,12 @@ const PARTS_SHOWN = 3;
 const PARTS_TO_LIGHT = 2;
 
 export type PartTone = "accent" | "ember" | "muted";
-export type Part = {
+export interface Part {
 	domain: Domain;
 	name: string;
-	word: string;
 	tone: PartTone;
-};
+	word: string;
+}
 
 export type Trend = { kind: "shown"; text: string } | { kind: "locked" } | null;
 

@@ -15,7 +15,10 @@ import { useSkyMotion } from "./use-sky-motion";
 
 const SKY_FPS = 30;
 
-type Props = { phase: TodayPhase; width: number };
+interface Props {
+	phase: TodayPhase;
+	width: number;
+}
 
 export function SkyCanvas({ phase, width }: Props) {
 	const { scrollY, live, reduced, low } = useTodayFrame();

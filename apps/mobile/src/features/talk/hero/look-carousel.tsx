@@ -20,13 +20,13 @@ const FAR_SCALE = 0.4;
 const FAR_STEP = 0.1;
 const NEAR_FADE = 0.5;
 
-type Shared = {
+interface Shared {
 	carousel: LookCarousel;
-	go: SharedValue<number>;
+	face: number;
 	glowOpacity: SharedValue<number>;
 	glowScale: SharedValue<number>;
-	face: number;
-};
+	go: SharedValue<number>;
+}
 
 type SlotProps = Shared & {
 	i: number;

@@ -40,8 +40,9 @@ export function useHome(): Home {
 		trackLibrary(posthog, "library_home_opened");
 	}, []);
 
-	const save = (audiences: readonly string[]) =>
-		void setReadingAs({ audiences: [...audiences] });
+	const save = (audiences: readonly string[]) => {
+		setReadingAs({ audiences: [...audiences] });
+	};
 
 	return {
 		actions: {

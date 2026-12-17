@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
@@ -29,10 +29,10 @@ export function useFlagMessage(
 			flag({ context, conversationId, messageId: message.id }),
 		]).then(([stream, tray]) => {
 			if (stream.status === "rejected") {
-				Sentry.captureException(stream.reason, { tags: { half: "stream" } });
+				captureException(stream.reason, { tags: { half: "stream" } });
 			}
 			if (tray.status === "rejected") {
-				Sentry.captureException(tray.reason, { tags: { half: "tray" } });
+				captureException(tray.reason, { tags: { half: "tray" } });
 			}
 			const landed =
 				stream.status === "fulfilled" || tray.status === "fulfilled";

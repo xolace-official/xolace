@@ -83,7 +83,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 		mediumFromWidth: 250,
 		padding: { compact: 12, regular: 16 },
 	} as const;
-	const widgetSize = environment.widgetSize;
+	const { widgetSize } = environment;
 	const compact = (widgetSize?.height ?? 1000) < sizes.compactBelowHeight;
 	const large =
 		!!widgetSize &&
@@ -145,7 +145,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	// Written by whichever app version last ran: a field added since may be missing.
 	const stored: Partial<WidgetPayload> = props;
 	const artDirectory = stored.artDirectory ?? "";
-	const art = look.art;
+	const { art } = look;
 	const withFlux =
 		art !== null && artDirectory !== "" && !compact && (!narrow || art.small);
 	let fluxHeight = 0;

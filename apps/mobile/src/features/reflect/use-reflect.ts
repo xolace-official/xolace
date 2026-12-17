@@ -152,10 +152,12 @@ export function useReflectData(): ReflectValue {
 			goPath: next.goPath,
 			leaveIt: () => {
 				setAsked(asked ?? "asking");
-				void m.handleGaveUpPathSelection();
+				m.handleGaveUpPathSelection();
 			},
 			moreTalkTime: () => talk?.openMore(),
-			notNow: () => void m.handleEscalationDismiss(),
+			notNow: () => {
+				m.handleEscalationDismiss();
+			},
 			notQuite: (line) => {
 				if (line === undefined) {
 					setUi((u) => ({ ...u, pickMode: true }));
@@ -183,8 +185,12 @@ export function useReflectData(): ReflectValue {
 					type: "mirror_miss",
 				}).catch(reportFailure);
 			},
-			resourcesSeen: () => void m.handleEscalationContinue(),
-			retry: () => void m.handleRetry(),
+			resourcesSeen: () => {
+				m.handleEscalationContinue();
+			},
+			retry: () => {
+				m.handleRetry();
+			},
 			saveSpaceName: next.saveSpaceName,
 			sayMore: () => {
 				if (talk) {
@@ -202,7 +208,11 @@ export function useReflectData(): ReflectValue {
 				}
 				typingPause.clearTimer();
 				setLiftN((n) => n + 1);
-				void (words ? m.submitReflection() : m.submitScaffold());
+				if (words) {
+					m.submitReflection();
+				} else {
+					m.submitScaffold();
+				}
 				return true;
 			},
 			setNqText: (text) => dispatch({ text, type: "CLARIFY_TEXT_CHANGE" }),
@@ -224,9 +234,11 @@ export function useReflectData(): ReflectValue {
 			setVersion: versions.setVersion,
 			showResources: () => {
 				setUi((u) => ({ ...u, care: "res" }));
-				void m.handleEscalationEngage();
+				m.handleEscalationEngage();
 			},
-			startOver: () => void m.handleReset(),
+			startOver: () => {
+				m.handleReset();
+			},
 			startSpeaking: takes.start,
 			stepAway: next.stepAway,
 			stopSpeaking: takes.stop,
@@ -235,10 +247,12 @@ export function useReflectData(): ReflectValue {
 					return;
 				}
 				setUi((u) => ({ ...u, sel: -1 }));
-				void m.submitClarification();
+				m.submitClarification();
 			},
 			tapLine: (line) => setFlash((f) => ({ line, n: f.n + 1 })),
-			thatsIt: () => void m.handleThatsIt(),
+			thatsIt: () => {
+				m.handleThatsIt();
+			},
 			toggleAudio: audio.toggle,
 			togglePick: (word) => {
 				const picked = s.selectedTextures.includes(word);

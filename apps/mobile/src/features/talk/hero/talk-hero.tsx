@@ -22,17 +22,17 @@ export const UNMEASURED = -100_000;
 
 const PILL_FADE_FROM = 0.78;
 
-type Props = {
-	geo: TalkGeometry;
-	motion: TalkMotion;
-	frame: StageFrame;
+interface Props {
+	before: boolean;
 	carousel: LookCarousel;
 	carTop: SharedValue<number>;
 	face: number;
-	index: number;
+	frame: StageFrame;
+	geo: TalkGeometry;
 	hero: FaceHandle;
-	before: boolean;
-};
+	index: number;
+	motion: TalkMotion;
+}
 
 export function TalkHero({
 	geo,

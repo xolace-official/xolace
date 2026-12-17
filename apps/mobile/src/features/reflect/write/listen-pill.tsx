@@ -30,14 +30,14 @@ const LOCK_OPEN = { android: "lock_open", ios: "lock" } as const;
 const LOCK_SHUT = { android: "lock", ios: "lock.fill" } as const;
 const XMARK = { android: "close", ios: "xmark" } as const;
 
-type Props = {
-	phase: MicPhase;
-	listening: boolean;
-	writing: boolean;
+interface Props {
 	countdown: string | null;
+	listening: boolean;
 	onCancel: () => void;
+	phase: MicPhase;
 	reach: SharedValue<MicReach>;
-};
+	writing: boolean;
+}
 
 function pillLine(writing: boolean, phase: MicPhase): string {
 	if (writing) {

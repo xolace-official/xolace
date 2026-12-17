@@ -1,11 +1,11 @@
 const FAMILY_LABEL = { music: "Music", support: "Support audio" } as const;
 
-type TrackLike = {
-	title: string;
+interface TrackLike {
 	family: "support" | "music";
 	narrators?: string[];
 	thumbUrl?: string;
-};
+	title: string;
+}
 
 export function getLockScreenMetadata(track: TrackLike) {
 	return {

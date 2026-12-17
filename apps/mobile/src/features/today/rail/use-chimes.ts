@@ -35,16 +35,16 @@ function soft(x: number) {
 	return MAX_SWING * Math.tanh(x / MAX_SWING);
 }
 
-type Sim = {
-	th: number[];
-	w: number[];
+interface Sim {
+	head: number;
 	hist: number[];
 	histT: number[];
-	head: number;
 	lastX: number;
-	vs: number;
 	now: number;
-};
+	th: number[];
+	vs: number;
+	w: number[];
+}
 
 export function useChimes(count: number, reduced: boolean) {
 	const railX = useSharedValue(0);

@@ -69,7 +69,7 @@ export function useCheckInData(): CheckIn {
 	const moving = useEventMove(fromParams ? own : notOwn, (cardId, movedTo) =>
 		episode?.().moveCard(cardId, movedTo)
 	);
-	const card = moving.card;
+	const { card } = moving;
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();
 	const resolveCard = useMutation(api.followUps.resolveCard);
@@ -179,7 +179,7 @@ export function useCheckInData(): CheckIn {
 		}
 		const text = note.trim();
 		const shared = share && text.length > 0;
-		const view = helped.view;
+		const { view } = helped;
 		if (helped.told) {
 			// Their words already went (#1109): nothing left to save.
 			close();

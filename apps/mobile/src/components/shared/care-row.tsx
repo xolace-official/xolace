@@ -16,15 +16,15 @@ const pill = tv({
 	variants: { tone: { accent: "bg-accent-wash", care: "bg-danger-wash" } },
 });
 
-type Props = {
-	title: string;
-	sub: string;
+interface Props {
 	action: string;
-	onPress: () => void;
-	tone?: "care" | "accent";
-	phone?: boolean;
 	className?: string;
-};
+	onPress: () => void;
+	phone?: boolean;
+	sub: string;
+	title: string;
+	tone?: "care" | "accent";
+}
 
 export function CareRow({
 	title,

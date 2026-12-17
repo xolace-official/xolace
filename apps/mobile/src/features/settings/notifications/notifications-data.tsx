@@ -8,23 +8,11 @@ import type {
 import { useNotifications } from "@/features/settings/notifications/use-notifications";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 
-export type ReachMeOn = { value: string };
+export interface ReachMeOn {
+	value: string;
+}
 
-export type Notifications = {
-	state: {
-		loading: boolean;
-		blocked: boolean;
-		reminders: boolean;
-		chat: boolean;
-		dailyQuote: DailyQuote;
-		gifts: boolean | null;
-		letters: boolean | null;
-		pieces: boolean | null;
-		reach: Reach;
-		quiet: Quiet | null;
-		reachMeOn: ReachMeOn | null;
-		alertOpen: boolean;
-	};
+export interface Notifications {
 	actions: {
 		setReminders: (on: boolean) => void;
 		setChat: (on: boolean) => void;
@@ -40,7 +28,21 @@ export type Notifications = {
 		openSettings: () => void;
 		closeAlert: () => void;
 	};
-};
+	state: {
+		loading: boolean;
+		blocked: boolean;
+		reminders: boolean;
+		chat: boolean;
+		dailyQuote: DailyQuote;
+		gifts: boolean | null;
+		letters: boolean | null;
+		pieces: boolean | null;
+		reach: Reach;
+		quiet: Quiet | null;
+		reachMeOn: ReachMeOn | null;
+		alertOpen: boolean;
+	};
+}
 
 const NotificationsContext = createContext<Notifications | null>(null);
 

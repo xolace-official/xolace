@@ -121,7 +121,7 @@ export function useFixtureReflect(
 	const lines = mirrorSentences(f.mirrorText);
 	const revised = f.revisedText ? mirrorSentences(f.revisedText) : null;
 	const shown = f.mv === 2 && revised ? revised : lines;
-	const words = pairPhrases(f.sent, shown).words;
+	const { words } = pairPhrases(f.sent, shown);
 	const { answer, sent, mirrorText, revisedText, ...state } = f;
 
 	const refine = () => {

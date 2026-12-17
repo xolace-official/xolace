@@ -1,5 +1,5 @@
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
-import * as StoreReview from "expo-store-review";
+import { isAvailableAsync, requestReview } from "expo-store-review";
 import { usePostHog } from "posthog-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
@@ -8,7 +8,10 @@ import { reviewUrl } from "@/lib/store-review";
 import { useAppStore } from "@/store/store";
 import type { Rate } from "./rate-data";
 
-type Params = { from?: "open" | "whatsnew" | "settings" };
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
+type Params = {
+	from?: "open" | "whatsnew" | "settings";
+};
 
 const openReview = () => {
 	Linking.openURL(reviewUrl(process.env.EXPO_OS)).catch(() => undefined);
@@ -52,10 +55,8 @@ export function useRate(): Rate {
 			rate: () => {
 				setRatings({ ratedAt: Date.now() });
 				posthog.capture("rating_rate_tapped");
-				StoreReview.isAvailableAsync()
-					.then((available) =>
-						available ? StoreReview.requestReview() : openReview()
-					)
+				isAvailableAsync()
+					.then((available) => (available ? requestReview() : openReview()))
 					.catch(openReview);
 				setRated(true);
 				playAffirmativePress();

@@ -5,42 +5,47 @@ import type { StreamStatus } from "../thread/thread-model";
 import { CHANNEL } from "./copy";
 import { plainText, postLinks, splitPost } from "./post-text";
 
+const TRAILING_DOTS_AND_SPACE = /[.\s]+$/;
+
 type ReactionTap = "add" | "swap" | "remove";
 
-export type PostReaction = {
-	type: string;
-	emoji: string;
-	count: number;
-	mine: boolean;
+export interface PostReaction {
 	a11y: string;
+	count: number;
+	emoji: string;
 	hint: string;
-};
+	mine: boolean;
+	type: string;
+}
 
 export type PostKind = "post" | "deleted" | "failed";
 
-export type PostLink = { url: string; label: string };
+export interface PostLink {
+	label: string;
+	url: string;
+}
 
-export type PostView = {
-	kind: PostKind;
-	edited: boolean;
-	title: string | null;
-	body: string;
-	links: PostLink[];
-	when: string;
-	reactions: PostReaction[];
+export interface PostView {
 	a11y: string;
-};
+	body: string;
+	edited: boolean;
+	kind: PostKind;
+	links: PostLink[];
+	reactions: PostReaction[];
+	title: string | null;
+	when: string;
+}
 
-export type PostMessage = {
-	text?: string;
-	type?: string;
-	status?: string;
+export interface PostMessage {
+	created_at?: Date | string;
 	deleted_at?: Date | string | null;
 	message_text_updated_at?: Date | string | null;
-	created_at?: Date | string;
-	reaction_groups?: Record<string, { count: number }> | null;
 	own_reactions?: readonly { type: string }[] | null;
-};
+	reaction_groups?: Record<string, { count: number }> | null;
+	status?: string;
+	text?: string;
+	type?: string;
+}
 
 function linkActions(text: string): PostLink[] {
 	const times = new Map<string, number>();
@@ -108,7 +113,7 @@ export function postView(
 	}
 	const split = splitPost(m.text ?? "");
 	const title = split.title === null ? null : plainText(split.title);
-	const body = split.body;
+	const { body } = split;
 	const edited = kind === "post" && Boolean(m.message_text_updated_at);
 	return {
 		a11y: [
@@ -117,7 +122,7 @@ export function postView(
 			kind === "failed" ? CHANNEL.notSent : null,
 			edited ? `${when}, ${CHANNEL.edited.toLowerCase()}` : when,
 		]
-			.map((part) => part?.replace(/[.\s]+$/, ""))
+			.map((part) => part?.replace(TRAILING_DOTS_AND_SPACE, ""))
 			.filter(Boolean)
 			.join(". "),
 		body,

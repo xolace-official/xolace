@@ -6,6 +6,8 @@ import {
 	staleKitListings,
 } from "@/features/kit-imports";
 
+const TS_EXTENSION = /\.tsx?$/;
+
 const file = (rel: string) => path.join(SRC, rel);
 
 const pkg = (specifier: string, names: string[] = []): Import => ({
@@ -19,7 +21,7 @@ const pkg = (specifier: string, names: string[] = []): Import => ({
 const local = (rel: string, names: string[]): Import => ({
 	devOnly: false,
 	names,
-	specifier: `@/${rel.replace(/\.tsx?$/, "")}`,
+	specifier: `@/${rel.replace(TS_EXTENSION, "")}`,
 	targets: [file(rel)],
 	typeOnly: false,
 });

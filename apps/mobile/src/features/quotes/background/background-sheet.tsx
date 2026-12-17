@@ -25,18 +25,18 @@ const rowFor = (viewport: number) => ({
 	viewport,
 });
 
-type Props = {
-	ink: InkPalette;
+interface Props {
 	backgrounds: readonly QuoteBackground[];
-	current: string;
 	cat: "still" | "loop";
-	moving: boolean;
+	current: string;
+	ink: InkPalette;
 	lowPower: boolean;
-	plus: PlusStatus;
+	moving: boolean;
 	onCat: (c: "still" | "loop") => void;
-	onPick: (b: QuoteBackground) => void;
 	onClose: () => void;
-};
+	onPick: (b: QuoteBackground) => void;
+	plus: PlusStatus;
+}
 
 export function BackgroundSheet(p: Props) {
 	const { width } = useWindowDimensions();

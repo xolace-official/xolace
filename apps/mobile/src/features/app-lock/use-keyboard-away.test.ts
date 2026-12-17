@@ -29,7 +29,10 @@ const goTo = (state: string) => {
 	}
 };
 
-type Lock = { covered: boolean; on: boolean };
+interface Lock {
+	covered: boolean;
+	on: boolean;
+}
 const mount = (lock: Lock) => renderHook(useKeyboardAway, lock);
 
 afterEach(() => {

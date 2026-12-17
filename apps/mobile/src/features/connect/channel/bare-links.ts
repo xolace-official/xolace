@@ -4,7 +4,10 @@
  * exported): linkifyjs, after leaving out a name like `@sam.k@x.co`. Pure. */
 import { find } from "linkifyjs";
 
-export type FoundLink = { url: string; words: string };
+export interface FoundLink {
+	url: string;
+	words: string;
+}
 
 const NAME_WITH_EMAIL = /@(\w+(\.\w+)?)(@\w+\.\w+)/g;
 const HAS_SCHEME = /^(mailto:|tel:|sms:|\S+:\/\/)/;

@@ -19,17 +19,17 @@ const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const ROLL_MS = 260;
 export const QUICK_ROLL_MS = 420;
 
-type Props = {
+interface Props {
+	className?: string;
+	durationMs?: number;
+	lineHeight: number;
+	maxScale?: number;
+	rollIn?: boolean;
+	style?: TextStyle;
 	value: number;
 	variant: TypeVariant;
 	weight?: Weight;
-	className?: string;
-	style?: TextStyle;
-	lineHeight: number;
-	durationMs?: number;
-	rollIn?: boolean;
-	maxScale?: number;
-};
+}
 
 export function RollDigits({
 	value,

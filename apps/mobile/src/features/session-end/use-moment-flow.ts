@@ -17,21 +17,21 @@ import type { SessionClocks } from "./use-session-clocks";
 const AFTER_SHEET_MS = 380;
 const LEAVE_MS = 350;
 
-export type Answer = {
+export interface Answer {
 	moment: 1 | 2;
 	step: number | null;
 	unsure: boolean;
-};
+}
 
-type Args = {
-	face: SessionFace;
+interface Args {
 	clocks: SessionClocks;
-	slider: MoodSlider;
-	touched: SharedValue<number>;
 	driving: SharedValue<number>;
+	face: SessionFace;
 	late: boolean;
 	session: SessionEnd;
-};
+	slider: MoodSlider;
+	touched: SharedValue<number>;
+}
 
 export function useMomentFlow({
 	face,

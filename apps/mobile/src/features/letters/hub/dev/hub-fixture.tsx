@@ -8,12 +8,12 @@ import type {
 import { type LettersHub, LettersHubProvider } from "../hub-data";
 import { LettersScreen } from "../letters-screen";
 
-export type HubFixture = {
-	status?: Partial<LettersStatus>;
-	sent?: readonly SentLetter[];
-	received?: readonly ReceivedLetter[];
+export interface HubFixture {
 	opens?: Partial<LettersHub["state"]["opens"]>;
-};
+	received?: readonly ReceivedLetter[];
+	sent?: readonly SentLetter[];
+	status?: Partial<LettersStatus>;
+}
 
 export function HubFixtureScreen({ fixture }: { fixture: HubFixture }) {
 	const [status, setStatus] = useState<LettersStatus>({

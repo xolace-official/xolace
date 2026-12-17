@@ -56,34 +56,34 @@ const SEAT_DIP = { by: 0.04, from: 500, over: 60 } as const;
 export type Mode = "launch" | "rest" | "drag" | "free" | "snap" | "slow";
 type Phase = "closed" | "open" | "closing";
 
-export type Engine = {
-	phase: Phase;
-	mode: Mode;
-	now: number;
-	t0: number;
-	o: Pt;
-	no: NamePt;
-	held: Pt;
-	titleY: number;
-	locked: boolean;
-	reduced: boolean;
-	still: boolean;
-	spin: number;
-	v: number;
-	from: number;
-	to: number;
+export interface Engine {
 	at: number;
-	dragY: number;
-	dragging: boolean;
 	back: boolean;
-	backFrom: number;
 	backAt: number;
-	rattleAt: number;
-	landed: boolean;
-	tc: number;
-	touchAt: number;
+	backFrom: number;
 	cp: Pose | null;
-};
+	dragging: boolean;
+	dragY: number;
+	from: number;
+	held: Pt;
+	landed: boolean;
+	locked: boolean;
+	mode: Mode;
+	no: NamePt;
+	now: number;
+	o: Pt;
+	phase: Phase;
+	rattleAt: number;
+	reduced: boolean;
+	spin: number;
+	still: boolean;
+	t0: number;
+	tc: number;
+	titleY: number;
+	to: number;
+	touchAt: number;
+	v: number;
+}
 
 export const EV = { faced: 2, idle: 4, landed: 1, none: 0, seated: 3 } as const;
 

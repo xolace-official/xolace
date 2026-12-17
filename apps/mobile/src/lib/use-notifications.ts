@@ -2,7 +2,13 @@ import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
-import * as Notifications from "expo-notifications";
+import {
+	addNotificationResponseReceivedListener,
+	clearLastNotificationResponse,
+	getLastNotificationResponse,
+	getPermissionsAsync,
+	setNotificationHandler,
+} from "expo-notifications";
 import { usePathname } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
@@ -16,7 +22,7 @@ import {
 import { requestPushToken } from "@/lib/push-token";
 import { useAppStore } from "@/store/store";
 
-Notifications.setNotificationHandler({
+setNotificationHandler({
 	// Called inside expo's try/await, so a throw here lands as a rejection would.
 	handleNotification: (notification) => {
 		const show = !suppressedInForeground(notification.request.content.data);
@@ -53,7 +59,7 @@ export function useNotifications() {
 				return;
 			}
 
-			const { status } = await Notifications.getPermissionsAsync();
+			const { status } = await getPermissionsAsync();
 			if (status !== "granted") {
 				return;
 			}
@@ -98,13 +104,9 @@ export function useNotifications() {
 
 		return subscribeToNotificationTaps(
 			{
-				clear: native
-					? Notifications.clearLastNotificationResponse
-					: () => undefined,
-				getLast: native
-					? Notifications.getLastNotificationResponse
-					: () => null,
-				subscribe: Notifications.addNotificationResponseReceivedListener,
+				clear: native ? clearLastNotificationResponse : () => undefined,
+				getLast: native ? getLastNotificationResponse : () => null,
+				subscribe: addNotificationResponseReceivedListener,
 			},
 			(response) => {
 				markNotificationTap();

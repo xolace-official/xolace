@@ -47,12 +47,12 @@ export type ReflectionAction =
 	| { type: "CLEAR_TEXTURES" };
 
 /** When writing started and how long the typing nudge held it, for the submit's telemetry. */
-export type TypingClock = {
-	startedAt: number | null;
+export interface TypingClock {
 	froze: boolean;
 	frozeAt: number | null;
 	frozeMs: number | undefined;
-};
+	startedAt: number | null;
+}
 
 export interface ReflectionState {
 	clarifyText: string;

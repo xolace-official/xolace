@@ -24,7 +24,8 @@ import { PLAYER_COPY } from "../copy";
 /** The mini player's art: a library track's thumbnail, or a piece's own cover. */
 export type MiniArt = { thumbUrl: string } | { pieceId: string };
 
-export type MiniPlayer = {
+export interface MiniPlayer {
+	actions: { open: () => void; toggle: () => void; dismiss: () => void };
 	state: {
 		title: string;
 		/** Under the title: the track's family, or "Your piece". */
@@ -33,8 +34,7 @@ export type MiniPlayer = {
 		isPlaying: boolean;
 		sleeping: boolean;
 	};
-	actions: { open: () => void; toggle: () => void; dismiss: () => void };
-};
+}
 
 /**
  * What the mini player over the tabs shows and does: the library track or
@@ -51,7 +51,7 @@ function useTrackMini(sleeping: boolean): MiniPlayer | null {
 	const np = useNowPlaying();
 	const p = useNowPlayingPlayback();
 	const posthog = usePostHog();
-	const track = p.track;
+	const { track } = p;
 	if (!(np && track)) {
 		return null;
 	}

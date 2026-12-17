@@ -20,13 +20,13 @@ import { StoryWords } from "./story-words";
 import { useStoryEngine } from "./use-story-engine";
 import { useStoryGesture } from "./use-story-gesture";
 
-export type StoryScene = {
-	beat?: number;
+export interface StoryScene {
+	aa?: number;
 	at?: number;
 	auth?: AuthProvider;
-	aa?: number;
+	beat?: number;
 	zoom?: number;
-};
+}
 
 const BEAT_PARTS = [
 	{ Beat: BeatMirror, i: 1 },
@@ -36,13 +36,13 @@ const BEAT_PARTS = [
 	{ Beat: BeatPlus, i: 5 },
 ] as const;
 
-type Props = {
-	stage: Stage;
+interface Props {
 	faces: FirstRunFaces;
-	seat: boolean;
 	gate: SharedValue<number>;
+	seat: boolean;
+	stage: Stage;
 	statusBar: boolean;
-};
+}
 
 export function StoryView({ stage, faces, seat, gate, statusBar }: Props) {
 	const {

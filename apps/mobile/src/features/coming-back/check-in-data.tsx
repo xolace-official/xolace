@@ -8,7 +8,36 @@ import type { MoveState } from "./use-event-move";
 import type { NextStep } from "./use-next-step";
 import type { WhatHelped } from "./use-what-helped";
 
-export type CheckIn = {
+export interface CheckIn {
+	actions: {
+		pick: (answer: CheckInAnswer) => void;
+		vent: () => void;
+		resources: () => void;
+		go: (place: Place) => void;
+		setNote: (note: string) => void;
+		setShare: (share: boolean) => void;
+		done: () => void;
+		close: () => void;
+		leaving: () => void;
+		openMove: () => void;
+		closeMove: () => void;
+		/** Moves the event to a `YYYY-MM-DD` day. */
+		move: (day: string) => void;
+		/** The next step's tool: its sheet (#1108). */
+		openTool: () => void;
+		/** Talk it through: a talk that starts knowing the check-in. */
+		talk: () => void;
+		/** Let it out, once answered: voice vent. */
+		letItOut: () => void;
+		/** What helped?: one of their tools (#1109). */
+		pickHelped: (toolId: Id<"memory_items">) => void;
+		/** Undo on "I'll remember that … helped.": the pick goes. */
+		undoHelped: () => void;
+		/** Something else…: their own words. */
+		openElse: () => void;
+		/** Undo on "I'll remember that…": forgets what their words kept. */
+		forgetHelped: () => void;
+	};
 	state: {
 		card: WaitingCard | null;
 		/** A linked card still loading: draw the page, don't close for want of it. */
@@ -55,36 +84,7 @@ export type CheckIn = {
 			told: boolean;
 		};
 	};
-	actions: {
-		pick: (answer: CheckInAnswer) => void;
-		vent: () => void;
-		resources: () => void;
-		go: (place: Place) => void;
-		setNote: (note: string) => void;
-		setShare: (share: boolean) => void;
-		done: () => void;
-		close: () => void;
-		leaving: () => void;
-		openMove: () => void;
-		closeMove: () => void;
-		/** Moves the event to a `YYYY-MM-DD` day. */
-		move: (day: string) => void;
-		/** The next step's tool: its sheet (#1108). */
-		openTool: () => void;
-		/** Talk it through: a talk that starts knowing the check-in. */
-		talk: () => void;
-		/** Let it out, once answered: voice vent. */
-		letItOut: () => void;
-		/** What helped?: one of their tools (#1109). */
-		pickHelped: (toolId: Id<"memory_items">) => void;
-		/** Undo on "I'll remember that … helped.": the pick goes. */
-		undoHelped: () => void;
-		/** Something else…: their own words. */
-		openElse: () => void;
-		/** Undo on "I'll remember that…": forgets what their words kept. */
-		forgetHelped: () => void;
-	};
-};
+}
 
 const CheckInContext = createContext<CheckIn | null>(null);
 

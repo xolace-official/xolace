@@ -41,13 +41,13 @@ function beat(ms: number): number {
 	);
 }
 
-type Props = {
+interface Props {
+	colors: PeersColors;
+	lit: SharedValue<number>;
 	on: boolean;
 	presses: number;
 	reduced: boolean;
-	colors: PeersColors;
-	lit: SharedValue<number>;
-};
+}
 
 export function EmberGlyph({ on, presses, reduced, colors, lit }: Props) {
 	const [ring, glow] = colors.glyph;

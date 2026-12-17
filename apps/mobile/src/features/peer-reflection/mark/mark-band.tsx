@@ -83,13 +83,13 @@ export function MarkBand({ W, breath, ui, ...mark }: Props) {
 	);
 }
 
-type RingsProps = {
-	x: number;
-	y: number;
+interface RingsProps {
 	color: string;
 	reduced: boolean;
 	ui: boolean;
-};
+	x: number;
+	y: number;
+}
 
 function AloneRings({ ui, reduced, ...at }: RingsProps) {
 	const [second, setSecond] = useState(false);

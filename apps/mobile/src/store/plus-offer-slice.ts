@@ -4,14 +4,14 @@ import {
 	type PlusOfferSurface,
 } from "@/features/purchases/plus-offer-policy";
 
-export type PlusOfferSlice = {
-	plusOfferLastDismissedAt: Partial<Record<PlusOfferSurface, number>>;
+export interface PlusOfferSlice {
 	plusOfferDismissalCount: number;
 	plusOfferFullStopAt: number | null;
-	recordPlusOfferDismissal: (surface: PlusOfferSurface) => void;
+	plusOfferLastDismissedAt: Partial<Record<PlusOfferSurface, number>>;
 	plusOfferShownSessionId: string | null;
+	recordPlusOfferDismissal: (surface: PlusOfferSurface) => void;
 	recordPlusOfferShown: (sessionId: string | null) => void;
-};
+}
 
 type SetState = (
 	partial: (s: PlusOfferSlice) => Partial<PlusOfferSlice>
@@ -29,14 +29,15 @@ export const createPlusOfferSlice = (set: SetState): PlusOfferSlice => ({
 				s.plusOfferFullStopAt !== null &&
 				now - s.plusOfferFullStopAt >= PLUS_OFFER_FULL_STOP_MS;
 			const count = (lapsed ? 0 : s.plusOfferDismissalCount) + 1;
+			let fullStopAt = s.plusOfferFullStopAt;
+			if (count >= PLUS_OFFER_DISMISSAL_LIMIT) {
+				fullStopAt = now;
+			} else if (lapsed) {
+				fullStopAt = null;
+			}
 			return {
 				plusOfferDismissalCount: count,
-				plusOfferFullStopAt:
-					count >= PLUS_OFFER_DISMISSAL_LIMIT
-						? now
-						: lapsed
-							? null
-							: s.plusOfferFullStopAt,
+				plusOfferFullStopAt: fullStopAt,
 				plusOfferLastDismissedAt: {
 					...s.plusOfferLastDismissedAt,
 					[surface]: now,

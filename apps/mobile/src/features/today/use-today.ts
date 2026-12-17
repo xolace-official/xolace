@@ -144,7 +144,9 @@ export function useTodayData(): Today {
 				}),
 			openStreak: () => router.navigate("/you"),
 			pressReflect: playSoftPress,
-			rekindle: () => void spendSaver(),
+			rekindle: () => {
+				spendSaver();
+			},
 			seeKindlingPlus: () =>
 				pushOnce(() => {
 					playSoftPress();

@@ -14,26 +14,26 @@ import type { Seg } from "../reflect-model";
 import { QUOTE_TEXT } from "../your-words";
 import { progress } from "./curves";
 
-export type Band = {
+export interface Band {
+	h: number;
 	key: string;
 	pair: number;
+	w: number;
 	x: number;
 	y: number;
-	w: number;
-	h: number;
-};
+}
 const BAND_TOP = 0.264;
 const BAND_H = 0.7;
 const BAND_GROW = Easing.bezierFn(0.3, 0, 0.2, 1);
 export const QUOTE_LINES = 4;
 
-type BandProps = {
+interface BandProps {
+	at: number;
 	band: Band;
 	e: SharedValue<number>;
-	at: number;
-	flashN: number;
 	flashColor: string;
-};
+	flashN: number;
+}
 
 export function MarkBand({ band, e, at, flashN, flashColor }: BandProps) {
 	const flash = useSharedValue(0);
@@ -72,12 +72,12 @@ export function MarkBand({ band, e, at, flashN, flashColor }: BandProps) {
 	);
 }
 
-type InkProps = {
-	segs: readonly Seg[];
-	pair: number;
-	e: SharedValue<number>;
+interface InkProps {
 	at: number;
-};
+	e: SharedValue<number>;
+	pair: number;
+	segs: readonly Seg[];
+}
 
 export function InkPhrase({ segs, pair, e, at }: InkProps) {
 	const style = useAnimatedStyle(() => ({

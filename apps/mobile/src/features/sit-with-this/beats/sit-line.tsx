@@ -23,13 +23,13 @@ const smoothstep = (x: number) => {
 	return u * u * (3 - 2 * u);
 };
 
-type Props = {
-	text: string;
-	mirror: boolean;
-	serial: number;
+interface Props {
 	clock: SitClock;
+	mirror: boolean;
 	reduced: boolean;
-};
+	serial: number;
+	text: string;
+}
 
 export function SitLine({ text, mirror, serial, clock, reduced }: Props) {
 	const { leave, at } = clock;

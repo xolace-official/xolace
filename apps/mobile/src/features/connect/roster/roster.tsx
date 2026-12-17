@@ -21,11 +21,11 @@ const REFLOW_MS = 240;
 const EXIT_MS = 160;
 const GUTTER = 16;
 
-export type RosterView = {
-	filters: FilterChip[];
-	filter: string | null;
+export interface RosterView {
 	cards: Card[] | undefined;
-};
+	filter: string | null;
+	filters: FilterChip[];
+}
 
 /** The empty roster (no Xolacers, no filter) shows its own note and no chips. */
 function isBare({ cards, filter }: RosterView) {

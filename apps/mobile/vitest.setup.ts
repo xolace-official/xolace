@@ -28,9 +28,14 @@ vi.mock("expo-sqlite/kv-store", () => {
 	return {
 		default: {
 			getItemSync: (name: string) => store.get(name) ?? null,
-			removeItem: async (name: string) => void store.delete(name),
-			setItem: async (name: string, value: string) =>
-				void store.set(name, value),
+			removeItem: (name: string) => {
+				store.delete(name);
+				return Promise.resolve();
+			},
+			setItem: (name: string, value: string) => {
+				store.set(name, value);
+				return Promise.resolve();
+			},
 		},
 	};
 });

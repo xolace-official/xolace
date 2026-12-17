@@ -70,7 +70,11 @@ const DEV_REGISTRY = "dev/";
 const isDevCode = (file: string) =>
 	file.startsWith(DEV_REGISTRY) || DEV_FOLDER.test(file);
 
-type Edge = { file: string; imp: Import; target?: string };
+interface Edge {
+	file: string;
+	imp: Import;
+	target?: string;
+}
 
 function* edges(graph: ImportGraph): Generator<Edge> {
 	for (const [file, imports] of graph) {

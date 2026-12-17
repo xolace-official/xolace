@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { type Pattern, usePatternComposer } from "react-native-pulsar";
 
-type Tick = { time: number; amplitude: number; frequency: number };
+interface Tick {
+	amplitude: number;
+	frequency: number;
+	time: number;
+}
 
 const GATHER = {
 	firstGap: 110,

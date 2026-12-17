@@ -3,12 +3,12 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 const SETTLE_MS = 450;
 const ROLL_AFTER_MS = 150;
 
-type Ignite = {
-	igniteKey: number;
+interface Ignite {
 	count: number;
 	focused: boolean;
+	igniteKey: number;
 	play: () => void;
-};
+}
 
 /**
  * Plays a new `igniteKey` once Today is focused, then rolls the shown count. The ignite counts

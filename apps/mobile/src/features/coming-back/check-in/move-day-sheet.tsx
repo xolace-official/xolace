@@ -12,7 +12,7 @@ import { localDate, utcDay } from "@/features/coming-back/event-move-model";
  */
 export function MoveDaySheet() {
 	const { state, actions } = useCheckIn();
-	const move = state.move;
+	const { move } = state;
 	if (!(move?.open && state.picked === null)) {
 		return null;
 	}

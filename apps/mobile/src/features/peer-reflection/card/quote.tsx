@@ -23,15 +23,15 @@ const ACTIONS = [
 	{ label: COPY.actions.hide, name: "hide" },
 ];
 
-type Props = {
+interface Props {
+	lastFrac: SharedValue<number>;
+	lineCount: SharedValue<number>;
+	onHide: () => void;
+	onReport: () => void;
+	reduced: boolean;
 	text: string;
 	write: SharedValue<number>;
-	lineCount: SharedValue<number>;
-	lastFrac: SharedValue<number>;
-	reduced: boolean;
-	onReport: () => void;
-	onHide: () => void;
-};
+}
 
 export function Quote({
 	text,

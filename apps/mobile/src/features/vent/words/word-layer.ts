@@ -10,26 +10,26 @@ import { mulberry32 } from "@/features/vent/field/particle-config";
 import { VENT_COLORS } from "@/features/vent/vent-palette";
 import { reachedAt, vnoise } from "@/features/vent/words/burn-shader";
 
-export type WordRect = {
+export interface WordRect {
+	h: number;
+	w: number;
 	word: string;
 	x: number;
 	y: number;
-	w: number;
-	h: number;
-};
+}
 
-export type WordLayer = {
-	image: SkImage;
-	x0: number;
-	y0: number;
-	bw: number;
+export interface WordLayer {
+	ash: WordAsh;
 	bh: number;
-	scale: number;
-	top: number;
+	bw: number;
+	image: SkImage;
 	lineH: number;
 	lines: number;
-	ash: WordAsh;
-};
+	scale: number;
+	top: number;
+	x0: number;
+	y0: number;
+}
 
 const PAD = 4;
 const ASH_N = 130;
@@ -39,13 +39,13 @@ const INK = 140;
 const LONG_SHARE = 0.36;
 const CREAM = VENT_COLORS.cream;
 
-type Block = {
+interface Block {
+	bw: number;
+	lineH: number;
+	tops: number[];
 	x0: number;
 	y0: number;
-	bw: number;
-	tops: number[];
-	lineH: number;
-};
+}
 
 function valueAt(xp: number, yp: number, k: Block) {
 	"worklet";

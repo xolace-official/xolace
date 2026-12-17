@@ -22,11 +22,22 @@ import {
 
 const FLASH_BLUR = 26;
 
-export type Stage = { cx: number; cy: number; w: number; h: number };
+export interface Stage {
+	cx: number;
+	cy: number;
+	h: number;
+	w: number;
+}
 
 const clamp01 = (v: number) => {
 	"worklet";
-	return v < 0 ? 0 : v > 1 ? 1 : v;
+	if (v < 0) {
+		return 0;
+	}
+	if (v > 1) {
+		return 1;
+	}
+	return v;
 };
 
 export { clamp01 };
@@ -60,16 +71,16 @@ export function drawSparse(b: Batch, st: Stage, t: number) {
 	}
 }
 
-export type FieldOpts = {
-	t: number;
-	et: number;
-	r: number;
-	w: number;
+export interface FieldOpts {
 	end: number;
-	rm: boolean;
-	fromSparse: boolean;
+	et: number;
 	fade: number;
-};
+	fromSparse: boolean;
+	r: number;
+	rm: boolean;
+	t: number;
+	w: number;
+}
 
 export function drawField(b: Batch, st: Stage, o: FieldOpts) {
 	"worklet";
@@ -89,7 +100,14 @@ export function drawField(b: Batch, st: Stage, o: FieldOpts) {
 			a = clamp01(o.et / RM_ENTER_MS);
 		} else {
 			const raw = (o.et - DELAY[i]) / ASSEMBLY_MS;
-			const k = raw <= 0 ? 0 : raw >= 1 ? 1 : 1 - (1 - raw) ** 3;
+			let k: number;
+			if (raw <= 0) {
+				k = 0;
+			} else if (raw >= 1) {
+				k = 1;
+			} else {
+				k = 1 - (1 - raw) ** 3;
+			}
 			if (k < 1) {
 				const ex = st.cx + ENTRY_X[i] * ed;
 				const ey = st.cy + ENTRY_Y[i] * ed;

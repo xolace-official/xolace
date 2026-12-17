@@ -21,22 +21,22 @@ const STAR_DIP = 0.78;
 const STAR_DIP_AT = 0.35;
 const A11Y = QUOTE_COPY.accessibility;
 
-type Props = {
-	ink: InkPalette;
+interface Props {
 	hidden: boolean;
-	showPause: boolean;
-	showSound: boolean;
-	paused: boolean;
-	soundOn: boolean;
-	saved: boolean;
-	starKey: number;
+	ink: InkPalette;
 	locked: boolean;
 	onClose: () => void;
 	onPause: () => void;
 	onSound: () => void;
-	onThemes: () => void;
 	onStar: () => void;
-};
+	onThemes: () => void;
+	paused: boolean;
+	saved: boolean;
+	showPause: boolean;
+	showSound: boolean;
+	soundOn: boolean;
+	starKey: number;
+}
 
 export function QuoteTopBar(p: Props) {
 	const m = useQuoteMotion();

@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { toast } from "@/components/shared/toast";
 import { LETTERS } from "../copy";
 import { useLettersCalls, useReceivedLetter } from "../use-letters-data";
@@ -9,7 +9,7 @@ const OPENS: LetterReader["state"]["opens"] = { undo: null };
 export function useReader(id: string): LetterReader {
 	const letter = useReceivedLetter(id);
 	const calls = useLettersCalls();
-	const report = (error: unknown) => Sentry.captureException(error);
+	const report = (error: unknown) => captureException(error);
 	return {
 		actions: {
 			acknowledge: () => calls.acknowledge(id).catch(report),

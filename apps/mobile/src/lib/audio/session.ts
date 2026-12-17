@@ -9,7 +9,10 @@ export const AUDIO_SESSION = {
 	shouldPlayInBackground: true,
 } as const;
 
-type Focus = { owner: RefObject<unknown>; pause: () => void };
+interface Focus {
+	owner: RefObject<unknown>;
+	pause: () => void;
+}
 let active: Focus | null = null;
 let epoch = 0;
 

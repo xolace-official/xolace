@@ -5,10 +5,10 @@ import { createShakeDetector } from "./shake-detector";
 
 const SAMPLE_INTERVAL_MS = 25;
 
-type Options = {
+interface Options {
 	enabled: boolean;
 	onShake: () => void;
-};
+}
 
 export const useShakeToOpen = ({ enabled, onShake }: Options) => {
 	const onShakeRef = useRef(onShake);

@@ -4,22 +4,26 @@ import type { FunctionReturnType } from "convex/server";
 import { COPY } from "@/features/you/copy";
 import { feelingOf } from "@/features/you/moments/moments-model";
 
-export type DayDetail = {
+export interface DayDetail {
 	ended: "lighter" | "same" | "heavier" | null;
 	moments: number;
 	topDomain: string | null;
 	topEmotion: string | null;
-};
+}
 
-export type IntensityDay = {
+export interface IntensityDay {
 	dayName: string;
 	detail?: DayDetail;
 	intensity: number | null;
 	isToday: boolean;
 	label: string;
-};
+}
 
-export type Usual = { high: number; low: number; median: number };
+export interface Usual {
+	high: number;
+	low: number;
+	median: number;
+}
 
 export type Relation = "above" | "within" | "below";
 

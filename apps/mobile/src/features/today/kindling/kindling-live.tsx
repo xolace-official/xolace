@@ -43,11 +43,11 @@ const TOKENS = [
 	"today-kindling-check",
 ] as const;
 
-type Props = {
+interface Props {
 	kindling: KindlingView;
-	width: number;
 	onScreen: SharedValue<boolean>;
-};
+	width: number;
+}
 
 export function KindlingLive({ kindling, width, onScreen }: Props) {
 	const [surface, well, subtle, violet, ember, accentInk, check] =

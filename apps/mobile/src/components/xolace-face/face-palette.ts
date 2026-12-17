@@ -1,8 +1,8 @@
-export type GradientSet = {
+export interface GradientSet {
 	mouth: string;
 	positions: number[];
 	stops: string[];
-};
+}
 
 export const PALETTES = {
 	brand: {

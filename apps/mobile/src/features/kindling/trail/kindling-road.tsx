@@ -23,22 +23,22 @@ const ROAD = {
 const FIRE_GLOW_R = 120;
 const GLOW_STOPS = [0, 0.54, 0.9];
 
-export type TendFade = {
+export interface TendFade {
 	leg: SharedValue<number>;
 	t: SharedValue<number>;
-};
+}
 
-type Props = {
-	trail: Trail;
-	lit: readonly boolean[];
-	passed: readonly boolean[];
-	march: SharedValue<number>;
-	fade: TendFade;
+interface Props {
 	burns: SharedValue<Burn[]>;
-	time: SharedValue<number>;
-	fireGlow: SharedValue<number>;
 	c: KindlingColours;
-};
+	fade: TendFade;
+	fireGlow: SharedValue<number>;
+	lit: readonly boolean[];
+	march: SharedValue<number>;
+	passed: readonly boolean[];
+	time: SharedValue<number>;
+	trail: Trail;
+}
 
 export function KindlingRoad({
 	trail,
@@ -90,18 +90,18 @@ export function KindlingRoad({
 	);
 }
 
-type LegProps = {
-	j: number;
-	path: SkPath;
-	trail: Trail;
-	lit: boolean;
-	passed: boolean;
-	march: SharedValue<number>;
-	fade: TendFade;
+interface LegProps {
 	burns: SharedValue<Burn[]>;
-	time: SharedValue<number>;
 	c: KindlingColours;
-};
+	fade: TendFade;
+	j: number;
+	lit: boolean;
+	march: SharedValue<number>;
+	passed: boolean;
+	path: SkPath;
+	time: SharedValue<number>;
+	trail: Trail;
+}
 
 const NO_GOLD = 0.001;
 

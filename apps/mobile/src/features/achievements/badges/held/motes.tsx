@@ -66,7 +66,7 @@ function MoteView({
 	glow: SharedValue<string>;
 }) {
 	const style = useAnimatedStyle(() => {
-		const mt = pose.get().mt;
+		const { mt } = pose.get();
 		const t = mt < 0 ? 0 : (mt - m.d) / MOTE_MS;
 		if (t <= 0 || t >= 1) {
 			return { opacity: 0 };

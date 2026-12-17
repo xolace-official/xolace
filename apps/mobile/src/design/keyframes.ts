@@ -4,7 +4,7 @@ export function keyframes(
 	ease: (x: number) => number
 ) {
 	"worklet";
-	const first = stops[0];
+	const [first] = stops;
 	if (!first || p <= first[0]) {
 		return first ? first[1] : 0;
 	}

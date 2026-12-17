@@ -7,6 +7,8 @@ import {
 	writeSetting,
 } from "./app-lock-setting";
 
+const SAFE_KEY = /^[\w.-]+$/;
+
 describe("the stored app lock setting", () => {
 	it("is off when it was never set", () => {
 		expect(parseSetting(null)).toEqual({
@@ -64,6 +66,6 @@ describe("the stored app lock setting", () => {
 	it("is kept per account, under a key SecureStore accepts", () => {
 		expect(settingKey("user_2abc")).toBe("xolace.app-lock.user_2abc");
 		expect(settingKey("user_a")).not.toBe(settingKey("user_b"));
-		expect(settingKey("odd id/1")).toMatch(/^[\w.-]+$/);
+		expect(settingKey("odd id/1")).toMatch(SAFE_KEY);
 	});
 });

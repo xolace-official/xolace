@@ -20,13 +20,13 @@ const FX = {
 	warmWidth: 1.3,
 } as const;
 
-type Props = {
-	trail: Trail;
+interface Props {
 	burns: SharedValue<Burn[]>;
-	time: SharedValue<number>;
-	embersAt: SharedValue<number>;
 	day: boolean;
-};
+	embersAt: SharedValue<number>;
+	time: SharedValue<number>;
+	trail: Trail;
+}
 
 export function KindlingSparks({ trail, burns, time, embersAt, day }: Props) {
 	const c = useSparkColours();

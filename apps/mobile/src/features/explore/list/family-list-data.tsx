@@ -3,18 +3,18 @@ import type { Family } from "@/features/explore/copy";
 import type { ExploreTrack, Listen } from "@/features/explore/explore-model";
 import { useFamilyList } from "@/features/explore/list/use-family-list";
 
-export type FamilyList = {
+export interface FamilyList {
+	actions: {
+		pick: (family: Family) => void;
+		loadMore: (() => void) | undefined;
+	};
 	state: {
 		family: Family;
 		tracks: readonly ExploreTrack[] | undefined;
 		loadingMore: boolean;
 		listen: Listen;
 	};
-	actions: {
-		pick: (family: Family) => void;
-		loadMore: (() => void) | undefined;
-	};
-};
+}
 
 const FamilyListContext = createContext<FamilyList | null>(null);
 

@@ -21,13 +21,13 @@ const LABEL_TYPE = {
 } as const;
 const BOX = 40;
 
-type Props = {
-	W: number;
+interface Props {
 	clock: SitClock;
-	shown: boolean;
 	paused: boolean;
 	reduced: boolean;
-};
+	shown: boolean;
+	W: number;
+}
 
 export function ArcLabel({ W, clock, shown, paused, reduced }: Props) {
 	const { geo, lab, labE } = clock;
@@ -80,14 +80,14 @@ export function ArcLabel({ W, clock, shown, paused, reduced }: Props) {
 	);
 }
 
-type LabelProps = {
-	text: string;
+interface LabelProps {
 	index: number;
 	lab: SitClock["lab"];
 	labE: SitClock["labE"];
 	paused: SharedValue<number>;
 	reduced: boolean;
-};
+	text: string;
+}
 
 function PhaseLabel({ text, index, lab, labE, paused, reduced }: LabelProps) {
 	const on = useAnimatedStyle(() => {

@@ -20,28 +20,31 @@ export type BackfillSummary = NonNullable<
 >;
 type RowId = Id<"user_achievements">;
 
-export type ArrivingBadge = {
-	id: string;
-	title: string;
-	copy: string;
-	sparks: number;
+export interface ArrivingBadge {
 	art: Art;
+	copy: string;
 	family: Family;
-};
+	id: string;
+	sparks: number;
+	title: string;
+}
 
 /** What the milestone day put in hand; nothing added draws no card (B14). */
 export type MilestoneAdded = "saver" | "freeze";
 
 /** One of the last seven days: lit when showed up, not when a freeze kept it. */
-export type WeekDay = { letter: string; lit: boolean };
+export interface WeekDay {
+	letter: string;
+	lit: boolean;
+}
 
-export type Milestone = {
+export interface Milestone {
+	added: MilestoneAdded | null;
 	day: number;
 	from: number;
 	line: string;
-	added: MilestoneAdded | null;
 	week: readonly WeekDay[] | null;
-};
+}
 
 export type ArrivalPlan =
 	| {
@@ -162,11 +165,11 @@ export function milestoneLabel(m: Milestone): string {
 	);
 }
 
-type Where = {
-	pathname: string;
+interface Where {
 	homeBusy: boolean;
+	pathname: string;
 	presented: boolean;
-};
+}
 
 const HOME_ROUTES: ReadonlySet<string> = new Set(["/today", "/reflect"]);
 

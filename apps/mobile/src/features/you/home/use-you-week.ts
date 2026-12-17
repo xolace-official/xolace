@@ -12,15 +12,15 @@ import {
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 
-export type IntensityWeek = {
+export interface IntensityWeek {
 	days: IntensityDay[];
-	usual: Usual | null;
-	offset: number;
 	earliest: boolean;
 	label: string;
+	offset: number;
 	pager: boolean;
 	start: Date;
-};
+	usual: Usual | null;
+}
 
 const FEATURE = "intensity_history";
 

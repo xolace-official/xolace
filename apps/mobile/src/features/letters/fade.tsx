@@ -12,18 +12,18 @@ import { LETTER_MOTION } from "./letter-motion";
 
 const ROLL = Easing.bezier(...LETTER_MOTION.curves.roll);
 
-type Props = {
+interface Props {
+	appear?: boolean;
+	children?: ReactNode;
+	className?: string;
+	delay?: number;
+	hiddenFromA11y?: boolean;
+	ms?: number;
 	on: boolean;
 	reduced: boolean;
-	appear?: boolean;
-	ms?: number;
-	delay?: number;
 	rise?: number;
 	style?: StyleProp<ViewStyle>;
-	className?: string;
-	children?: ReactNode;
-	hiddenFromA11y?: boolean;
-};
+}
 
 export function Fade({
 	on,

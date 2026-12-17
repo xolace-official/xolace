@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { useQueries } from "convex/react";
-import * as Application from "expo-application";
+import { nativeApplicationVersion } from "expo-application";
 import Constants from "expo-constants";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
@@ -9,7 +9,7 @@ import { updateRequired } from "./required-update-model";
 
 // The binary's own version, not the OTA bundle's config, which can be newer.
 const INSTALLED =
-	Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? null;
+	nativeApplicationVersion ?? Constants.expoConfig?.version ?? null;
 
 // useQueries hands back a failed read as an Error instead of throwing it: a
 // backend without `appVersion/minimum` (rolled back) must not crash launch.

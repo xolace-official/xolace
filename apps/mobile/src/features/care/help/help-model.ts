@@ -14,21 +14,21 @@ export type LineKind = "call" | "email" | "open";
 
 export type LineTone = "care" | "service";
 
-export type LineView = {
-	key: string;
-	title: string;
-	sub: string;
-	detail?: string;
-	tone: LineTone;
+export interface LineView {
 	action: { kind: LineKind; url: string; label: string } | null;
+	detail?: string;
+	key: string;
 	source: Resource["source"] | "directory";
+	sub: string;
+	title: string;
+	tone: LineTone;
 	type: Resource["type"];
-};
+}
 
-export type HelpView = {
+export interface HelpView {
 	emergency: string | null;
 	lines: readonly LineView[];
-};
+}
 
 export const HELP_OPTIONS: readonly Choice<HelpChoice>[] = [
 	...(Object.keys(COUNTRY_RESOURCES) as CountryCode[])

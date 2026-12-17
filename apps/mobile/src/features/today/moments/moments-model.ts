@@ -5,12 +5,12 @@ type TimelineRow = FunctionReturnType<
 	typeof api.sessions.listForTimeline
 >["page"][number];
 
-export type MomentView = {
+export interface MomentView {
+	audio: boolean;
+	emotion: string | null;
 	id: string;
 	quote: string;
-	emotion: string | null;
-	audio: boolean;
-};
+}
 
 export function momentView(row: TimelineRow): MomentView {
 	return {

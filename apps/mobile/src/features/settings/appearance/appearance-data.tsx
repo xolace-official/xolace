@@ -9,7 +9,16 @@ import { useAppearance } from "@/features/settings/appearance/use-appearance";
 import type { MotionPreference } from "@/lib/motion/use-effective-reduced-motion";
 import type { ProfileCardId } from "@/store/store";
 
-export type Appearance = {
+export interface Appearance {
+	actions: {
+		setMode: (mode: ThemeMode) => void;
+		pickTheme: (id: string) => void;
+		setMotion: (motion: MotionPreference) => void;
+		setNightMode: (on: boolean) => void;
+		showProfileCard: (id: ProfileCardId, show: boolean) => void;
+		setReplayOpen: (open: boolean) => void;
+		replayIntro: () => void;
+	};
 	state: {
 		mode: ThemeMode;
 		modeNote: string;
@@ -23,16 +32,7 @@ export type Appearance = {
 		profileCards: ProfileRow[];
 		replayOpen: boolean;
 	};
-	actions: {
-		setMode: (mode: ThemeMode) => void;
-		pickTheme: (id: string) => void;
-		setMotion: (motion: MotionPreference) => void;
-		setNightMode: (on: boolean) => void;
-		showProfileCard: (id: ProfileCardId, show: boolean) => void;
-		setReplayOpen: (open: boolean) => void;
-		replayIntro: () => void;
-	};
-};
+}
 
 const AppearanceContext = createContext<Appearance | null>(null);
 

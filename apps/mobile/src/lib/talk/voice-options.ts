@@ -3,13 +3,13 @@ import type { CrossPlatformSymbol } from "@/lib/cross-platform-symbol";
 
 export type VoiceValue = VoiceSlug | "auto";
 
-export type VoiceOption = {
-	value: VoiceValue;
-	label: string;
+export interface VoiceOption {
 	description: string;
-	symbol: CrossPlatformSymbol;
+	label: string;
 	premium?: boolean;
-};
+	symbol: CrossPlatformSymbol;
+	value: VoiceValue;
+}
 
 export const VOICE_OPTIONS: VoiceOption[] = [
 	{

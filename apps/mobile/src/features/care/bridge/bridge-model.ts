@@ -53,16 +53,16 @@ export function noticeOf(
 	return null;
 }
 
-export type BridgeQuota = {
-	isPremium: boolean;
+export interface BridgeQuota {
 	draftsRemaining: number;
+	isPremium: boolean;
 	plusDrafts: number;
-};
+}
 
-export type QuotaHint = {
-	text: string;
+export interface QuotaHint {
 	plus: { text: string; label: string } | null;
-};
+	text: string;
+}
 
 export function quotaHintOf(quota: BridgeQuota | undefined): QuotaHint | null {
 	if (!quota) {

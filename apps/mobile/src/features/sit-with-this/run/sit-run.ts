@@ -1,15 +1,15 @@
 import type { Stage } from "../sit-model";
 
-export type RunState = {
-	stage: Stage;
+export interface RunState {
 	beat: number;
-	serial: number;
-	playRun: number;
-	paused: boolean;
-	linkOn: boolean;
 	doneOn: boolean;
+	linkOn: boolean;
+	paused: boolean;
+	playRun: number;
 	seek: number;
-};
+	serial: number;
+	stage: Stage;
+}
 
 export type RunAction =
 	| { type: "begin"; total: number }
@@ -18,9 +18,7 @@ export type RunAction =
 	| { type: "linkReady" }
 	| { type: "doneReady"; serial: number };
 
-export type RunStart = {
-	preRoll: boolean;
-	total: number;
+export interface RunStart {
 	at?: {
 		stage: Stage;
 		beat?: number;
@@ -28,7 +26,9 @@ export type RunStart = {
 		paused?: boolean;
 		linkOn?: boolean;
 	};
-};
+	preRoll: boolean;
+	total: number;
+}
 
 function firstStage(preRoll: boolean, total: number): Stage {
 	if (preRoll) {
@@ -109,11 +109,11 @@ export function runReducer(s: RunState, a: RunAction): RunState {
 	}
 }
 
-export type SitScene = {
+export interface SitScene {
 	at?: RunStart["at"];
 	hold?: boolean;
 	reduced?: boolean;
-};
+}
 
 export const breathFelt = (s: {
 	reduced: boolean;

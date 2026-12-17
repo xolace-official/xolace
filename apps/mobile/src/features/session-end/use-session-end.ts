@@ -39,7 +39,10 @@ const pitchEvent = (key: NextKey | null) => ({
 	variant: "default",
 });
 
-type Saved = { mood: SavedMood | null; contributed: boolean | null };
+interface Saved {
+	contributed: boolean | null;
+	mood: SavedMood | null;
+}
 
 export function useSessionEndData({
 	path,
@@ -163,7 +166,7 @@ export function useSessionEndData({
 
 	const openNext = (key: NextKey) => {
 		shown.current.taken = true;
-		const profile = next.listener.profile;
+		const { profile } = next.listener;
 		if (key === "listener" && profile) {
 			posthog.capture("xolacer_suggestion_opened", { variant });
 			complete({ action: "open_listener" });

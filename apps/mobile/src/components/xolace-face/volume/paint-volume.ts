@@ -23,19 +23,22 @@ import {
 import { type EyeAt, eyesOf, paintFace } from "./volume-eyes";
 import type { VolumePose } from "./volume-pose";
 
-export type VolumeLook = {
-	body: SkPaint;
-	/** Washes from dark (back) to light (front), one per shade level. */
-	shades: SkColorFilter[];
-	ink: SkPaint;
-	glint: SkPaint | null;
+export interface VolumeLook {
 	beak: SkPaint | null;
+	body: SkPaint;
 	/** The full face in place of the engine's eyes, with the face kit's pose. */
 	face: FullFace | null;
-};
+	glint: SkPaint | null;
+	ink: SkPaint;
+	/** Washes from dark (back) to light (front), one per shade level. */
+	shades: SkColorFilter[];
+}
 
 /** Which slices a size keeps, per stack (see keptAt). */
-export type Kept = { z: number[]; x: number[] };
+export interface Kept {
+	x: number[];
+	z: number[];
+}
 
 const BOX = 100;
 const SLICE_SCREEN_GAP = 0.55;

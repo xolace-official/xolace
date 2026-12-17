@@ -1,4 +1,8 @@
-export type StoryWord = { t: string; k: number; br: boolean };
+export interface StoryWord {
+	br: boolean;
+	k: number;
+	t: string;
+}
 
 type Line = readonly (string | readonly [string, number])[];
 
@@ -40,14 +44,14 @@ export const PROMISE = {
 
 export type BeatId = "dusk" | "mirror" | "vent" | "proof" | "xolacers" | "plus";
 
-export type Beat = {
+export interface Beat {
+	aside: string;
 	id: BeatId;
 	label: string;
-	words: StoryWord[];
-	aside: string;
-	tag?: string;
 	ms: number;
-};
+	tag?: string;
+	words: StoryWord[];
+}
 
 export const BEATS: readonly Beat[] = [
 	{
