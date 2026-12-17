@@ -8,12 +8,13 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 /**
  * Where self-started navigation goes, and how: the gate opens it now or after unlock.
  * `onOpen` runs only when the route really opens, never for one a later route replaced
- * or a sign-out dropped, so state that says the screen is up stays true.
+ * or a sign-out dropped, so state that says the screen is up stays true; `onDrop` runs
+ * for those instead.
  */
 export type GateRoute = (
 	| { action: "push" | "navigate" | "replace"; href: Href }
 	| { action: "home" }
-) & { onOpen?: () => void };
+) & { onOpen?: () => void; onDrop?: () => void };
 
 function openRoute(route: GateRoute) {
 	if (route.action === "home") {
@@ -34,9 +35,11 @@ function openRoute(route: GateRoute) {
  * mounts, and a launch that ends up signed out lets go (the root layout).
  */
 const LOCK_ON = "xolace-app-lock-on";
-const gate = createNavigationGate<GateRoute>(openRoute, {
-	held: zustandJSONStorage.getItem(LOCK_ON) === "1",
-});
+const gate = createNavigationGate<GateRoute>(
+	openRoute,
+	{ held: zustandJSONStorage.getItem(LOCK_ON) === "1" },
+	(route) => route.onDrop?.()
+);
 
 /** Opens a route now, or after unlock while the app lock covers the app. */
 export const sendRoute = (route: GateRoute) => gate.send(route);

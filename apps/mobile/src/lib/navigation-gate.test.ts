@@ -78,11 +78,18 @@ describe("links through the navigation gate", () => {
 		expect(latest).toHaveBeenCalledTimes(1);
 
 		const dropped = vi.fn();
+		const toldDropped = vi.fn();
 		gate.holdNavigation(true);
-		gate.sendRoute({ action: "push", href: "/welcome-back", onOpen: dropped });
+		gate.sendRoute({
+			action: "push",
+			href: "/welcome-back",
+			onDrop: toldDropped,
+			onOpen: dropped,
+		});
 		gate.dropRoute();
 		gate.holdNavigation(false);
 		expect(dropped).not.toHaveBeenCalled();
+		expect(toldDropped).toHaveBeenCalledTimes(1);
 	});
 
 	it("replays a held replace as a replace (the player's paywall)", async () => {

@@ -50,20 +50,28 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	// Plus can lapse while the player sits beneath the app lock: the paywall waits for
 	// unlock, and for the player to be on top, since a replace swaps whatever is (#1140).
 	// One held and then replaced by another route is sent again when the player is back.
+	// Only one is ever pending: the gate can hold before this render sees it.
 	const focused = useIsFocused();
 	const held = useNavigationHeld();
+	const paywallPending = useRef(false);
 	useEffect(() => {
-		if (!(lapsed && focused) || held) {
+		if (!(lapsed && focused) || held || paywallPending.current) {
 			return;
 		}
+		paywallPending.current = true;
 		sendRoute({
 			action: "replace",
 			href: {
 				params: { surface: "browse" satisfies PaywallSurface },
 				pathname: "/upgrade",
 			},
-			onOpen: () =>
-				posthog.capture("browse_paywall_shown", { from: from ?? null, slug }),
+			onDrop: () => {
+				paywallPending.current = false;
+			},
+			onOpen: () => {
+				paywallPending.current = false;
+				posthog.capture("browse_paywall_shown", { from: from ?? null, slug });
+			},
 		});
 	}, [lapsed, focused, held, slug, from, posthog]);
 

@@ -61,4 +61,25 @@ describe("createNavigationGate", () => {
 		expect(gate.held()).toBe(false);
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
+
+	it("hands over a route that never opens: replaced while held, or dropped", () => {
+		const opened: string[] = [];
+		const dropped: string[] = [];
+		const gate = createNavigationGate<string>(
+			(route) => opened.push(route),
+			{ held: true },
+			(route) => dropped.push(route)
+		);
+		gate.send("/welcome-back");
+		gate.send("/quotes");
+		expect(dropped).toEqual(["/welcome-back"]);
+		gate.hold(false);
+		expect(opened).toEqual(["/quotes"]);
+		gate.hold(true);
+		gate.send("/upgrade");
+		gate.drop();
+		expect(dropped).toEqual(["/welcome-back", "/upgrade"]);
+		gate.drop();
+		expect(dropped).toHaveLength(2);
+	});
 });
