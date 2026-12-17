@@ -16,8 +16,13 @@ import {
 } from "@/features/care/help/help-model";
 import { openOrSay } from "@/features/care/help/open-line";
 
+// Called on Linking, never detached: RN's openURL reads `this`, and the throw would read as
+// "the phone can't", so no crisis line would ever open.
 const open = (url: string, kind: LineKind) =>
-	openOrSay(url, kind, { openURL: Linking.openURL, say: (m) => toast(m) });
+	openOrSay(url, kind, {
+		openURL: (link) => Linking.openURL(link),
+		say: (m) => toast(m),
+	});
 
 export function useHelp(): HelpScreenData {
 	const { from } = useLocalSearchParams<{ from?: string }>();
