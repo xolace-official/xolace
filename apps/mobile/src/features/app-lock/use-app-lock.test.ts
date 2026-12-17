@@ -5,10 +5,9 @@
  */
 import { act } from "react";
 import { Platform } from "react-native";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { UnlockResult } from "./app-lock-types";
-import { useAppLockData } from "./use-app-lock";
 
 const phone = vi.hoisted(() => ({
 	authenticate: vi.fn(),
@@ -75,6 +74,14 @@ function promptsAnsweredByHand() {
 const ON = { enabled: true, timeoutMs: 60_000 };
 
 const settle = () => act(async () => {});
+
+let useAppLockData: typeof import("./use-app-lock").useAppLockData;
+
+/** Files share a worker's modules (`isolate: false`): load the lock fresh, so its mocks apply. */
+beforeEach(async () => {
+	vi.resetModules();
+	({ useAppLockData } = await import("./use-app-lock"));
+});
 
 afterEach(() => {
 	(Platform as { OS: string }).OS = "ios";

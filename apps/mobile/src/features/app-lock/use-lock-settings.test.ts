@@ -4,10 +4,9 @@
  * sends no event.
  */
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { UnlockResult } from "./app-lock-types";
-import { useAppLockData } from "./use-app-lock";
 
 const phone = vi.hoisted(() => ({
 	authenticate: vi.fn(),
@@ -102,6 +101,14 @@ async function unlockedApp(timeoutMs = 60_000) {
 }
 
 const events = () => phone.capture.mock.calls.map(([name]) => name);
+
+let useAppLockData: typeof import("./use-app-lock").useAppLockData;
+
+/** Files share a worker's modules (`isolate: false`): load the lock fresh, so its mocks apply. */
+beforeEach(async () => {
+	vi.resetModules();
+	({ useAppLockData } = await import("./use-app-lock"));
+});
 
 afterEach(() => {
 	vi.clearAllMocks();

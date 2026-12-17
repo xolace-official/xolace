@@ -3,8 +3,6 @@
  * screens: the walk, the hook and the gate, with only `expo-screen-capture` faked.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { followLock } from "@/lib/screen-privacy/screen-privacy";
-import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 import { renderHook } from "@/lib/test/mount-hook";
 import { ROOT_SCREENS } from "./root-screens";
 
@@ -19,6 +17,18 @@ vi.unmock("@/lib/screen-privacy/screen-privacy");
 vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 const nav = vi.hoisted(() => ({ state: undefined as unknown }));
 vi.mock("expo-router", () => ({ useRootNavigationState: () => nav.state }));
+
+let followLock: typeof import("@/lib/screen-privacy/screen-privacy").followLock;
+let usePrivateScreens: typeof import("@/lib/screen-privacy/use-private-screens").usePrivateScreens;
+
+/** Files share a worker's modules (`isolate: false`): load the gate fresh, so its mocks apply. */
+beforeEach(async () => {
+	vi.resetModules();
+	({ followLock } = await import("@/lib/screen-privacy/screen-privacy"));
+	({ usePrivateScreens } = await import(
+		"@/lib/screen-privacy/use-private-screens"
+	));
+});
 
 /** These routes in the signed-in stack, last on top. */
 const signedIn = (...names: string[]) => ({

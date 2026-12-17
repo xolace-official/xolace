@@ -2,10 +2,9 @@
  * The hook between the root navigation state and screen privacy: it passes the blocked
  * screens on show, only when that set changes, and lets go of them all when it unmounts.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RootScreen } from "@/lib/root-screen";
 import { renderHook } from "@/lib/test/mount-hook";
-import { usePrivateScreens } from "./use-private-screens";
 
 const nav = vi.hoisted(() => ({
 	showPrivateScreens: vi.fn(),
@@ -15,6 +14,14 @@ vi.mock("expo-router", () => ({ useRootNavigationState: () => nav.state }));
 vi.mock("@/lib/screen-privacy/screen-privacy", () => ({
 	showPrivateScreens: nav.showPrivateScreens,
 }));
+
+let usePrivateScreens: typeof import("./use-private-screens").usePrivateScreens;
+
+/** Files share a worker's modules (`isolate: false`): load the hook fresh, so its mocks apply. */
+beforeEach(async () => {
+	vi.resetModules();
+	({ usePrivateScreens } = await import("./use-private-screens"));
+});
 
 const REGISTRY: readonly RootScreen[] = [
 	{ capture: "blocked", name: "talk" },
