@@ -8,6 +8,8 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { Presets } from "react-native-pulsar";
 import { type ChoiceProps, labelOf } from "@/components/shared/choice-props";
+import { CountryAppMenu } from "@/components/shared/country-app-menu";
+import { useLayerPortal } from "@/components/shared/layer-portal";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useTokenColor } from "@/lib/use-token-color";
 
@@ -16,13 +18,19 @@ const CHIP_FONT = { size: 13, weight: "semibold" } as const;
 const CHEVRON = 10;
 const GAP = 4;
 
-export function CountryMenu<T extends string>({
-	options,
-	value,
-	onChange,
-}: ChoiceProps<T>) {
+/**
+ * A SwiftUI menu. UIKit presents it in the app's window, beneath a layer drawn above the
+ * app (the app lock's cover), where it would open unseen; there it's the HeroUI menu,
+ * drawn in the layer's own host.
+ */
+export function CountryMenu<T extends string>(props: ChoiceProps<T>) {
+	const { options, value, onChange } = props;
+	const inLayer = useLayerPortal() !== null;
 	const surface = useTokenColor("surface");
 	const foreground = useTokenColor("foreground");
+	if (inLayer) {
+		return <CountryAppMenu {...props} />;
+	}
 	return (
 		<ThemedHost matchContents>
 			<Menu
