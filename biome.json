@@ -175,54 +175,774 @@
       }
     },
     {
-      "includes": ["packages/backend/convex/**", "packages/backend/scripts/**"],
+      "includes": ["packages/backend/convex/ai/talk/chatCompletions.ts"],
       "linter": {
         "rules": {
           "complexity": {
-            "noCommaOperator": "off",
-            "noExcessiveCognitiveComplexity": "off",
-            "noUselessSwitchCase": "off",
-            "noVoid": "off",
-            "useLiteralKeys": "off",
+            "noCommaOperator": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/achievements/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/credits/**",
+        "packages/backend/convex/feedback.ts",
+        "packages/backend/convex/imports/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/preferences.ts",
+        "packages/backend/convex/streaks/**",
+        "packages/backend/convex/streamSetup.ts",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/vent.ts",
+        "packages/backend/convex/xolacerChat.ts",
+        "packages/backend/scripts/kindling/**",
+        "packages/backend/scripts/quote-backgrounds/**"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/backend/convex/ai/prompts/articulator.ts"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noUselessSwitchCase": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/prompts/__evals__/talk.eval.test.ts",
+        "packages/backend/convex/test/xolacerSuggestion.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noVoid": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/backend/convex/test/kindling.test.ts"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "useLiteralKeys": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/audio/**",
+        "packages/backend/convex/dailyQuotes.ts",
+        "packages/backend/convex/exercises.ts",
+        "packages/backend/convex/followUps.ts",
+        "packages/backend/convex/followUps/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/notifications.ts",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/paths.ts",
+        "packages/backend/convex/reflectionsRag.ts",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/xolacerChat.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
             "useOptionalChain": "off"
-          },
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/imports/compareLibrary.ts",
+        "packages/backend/convex/jobs/cohortCounts.test.ts",
+        "packages/backend/convex/xolacerChat.ts"
+      ],
+      "linter": {
+        "rules": {
           "correctness": {
-            "noUnsafeOptionalChaining": "off",
-            "noUnusedFunctionParameters": "off",
-            "noUnusedInstantiation": "off",
+            "noUnusedFunctionParameters": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/backend/convex/streaks/state.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedInstantiation": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/compounding/steadiness.test.ts",
+        "packages/backend/convex/gifts/plusMonth.ts",
+        "packages/backend/convex/pieces/kindling.ts"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
             "noUnusedVariables": "off"
-          },
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/achievements/**",
+        "packages/backend/convex/admin/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/appVersion/**",
+        "packages/backend/convex/audio/**",
+        "packages/backend/convex/browse/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/credits/**",
+        "packages/backend/convex/dailyQuotes/**",
+        "packages/backend/convex/devTools.ts",
+        "packages/backend/convex/emotionalMetadata.ts",
+        "packages/backend/convex/episodicMemory.ts",
+        "packages/backend/convex/escalation/**",
+        "packages/backend/convex/evals.ts",
+        "packages/backend/convex/exercises.ts",
+        "packages/backend/convex/followUpResponses.ts",
+        "packages/backend/convex/followUps.ts",
+        "packages/backend/convex/followUps/**",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/imports/**",
+        "packages/backend/convex/integrations/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/monthlyEvents/**",
+        "packages/backend/convex/notifications.ts",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/paths.ts",
+        "packages/backend/convex/pieces/**",
+        "packages/backend/convex/preferences/**",
+        "packages/backend/convex/privacy/**",
+        "packages/backend/convex/productFeedback/**",
+        "packages/backend/convex/profile/**",
+        "packages/backend/convex/quoteBackgrounds/**",
+        "packages/backend/convex/quotes.test.ts",
+        "packages/backend/convex/quotes.ts",
+        "packages/backend/convex/reflections.ts",
+        "packages/backend/convex/reflectionsRag.ts",
+        "packages/backend/convex/seed.ts",
+        "packages/backend/convex/sessions.ts",
+        "packages/backend/convex/streaks/**",
+        "packages/backend/convex/streamSetup.ts",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/test/**",
+        "packages/backend/convex/users.ts",
+        "packages/backend/convex/widgets/**",
+        "packages/backend/convex/xolaceChannelNotifications.ts",
+        "packages/backend/convex/xolacerChat.ts",
+        "packages/backend/scripts/badges/**",
+        "packages/backend/scripts/kindling/**",
+        "packages/backend/scripts/library/**",
+        "packages/backend/scripts/quote-backgrounds/**"
+      ],
+      "linter": {
+        "rules": {
           "performance": {
-            "noAwaitInLoops": "off",
+            "noAwaitInLoops": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/achievements/**",
+        "packages/backend/convex/admin/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/appVersion/**",
+        "packages/backend/convex/audio/**",
+        "packages/backend/convex/browse/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/credits/**",
+        "packages/backend/convex/escalation/**",
+        "packages/backend/convex/followUps/**",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/imports/**",
+        "packages/backend/convex/integrations/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/monthlyEvents/**",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/paths/**",
+        "packages/backend/convex/pieces/**",
+        "packages/backend/convex/preferences/**",
+        "packages/backend/convex/productFeedback/**",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/test/**",
+        "packages/backend/convex/widgets/**",
+        "packages/backend/scripts/kindling/**",
+        "packages/backend/scripts/quote-backgrounds/**",
+        "packages/backend/scripts/target.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "performance": {
             "useTopLevelRegex": "off"
-          },
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/chat/moderate.ts",
+        "packages/backend/convex/ai/prompts/companion.ts",
+        "packages/backend/convex/ai/safeguard.ts",
+        "packages/backend/convex/intake.ts",
+        "packages/backend/convex/letters/rules.ts",
+        "packages/backend/convex/lib/voices.ts",
+        "packages/backend/convex/streaks/milestones.ts"
+      ],
+      "linter": {
+        "rules": {
           "style": {
-            "noExportedImports": "off",
-            "noIncrementDecrement": "off",
-            "noNestedTernary": "warn",
-            "noNonNullAssertion": "off",
-            "noParameterAssign": "off",
-            "useAtIndex": "off",
-            "useCollapsedIf": "off",
-            "useConsistentBuiltinInstantiation": "off",
-            "useConsistentTypeDefinitions": "off",
-            "useDefaultSwitchClause": "off",
-            "useDestructuring": "off",
-            "useErrorCause": "off",
+            "noExportedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/achievements/**",
+        "packages/backend/convex/admin/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/audio/**",
+        "packages/backend/convex/browse/**",
+        "packages/backend/convex/cohort.ts",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/credits/**",
+        "packages/backend/convex/dailyQuotes/**",
+        "packages/backend/convex/episodicMemory.ts",
+        "packages/backend/convex/followUps/**",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/pieces/**",
+        "packages/backend/convex/preferences/**",
+        "packages/backend/convex/privacy/**",
+        "packages/backend/convex/productFeedback/**",
+        "packages/backend/convex/profile.ts",
+        "packages/backend/convex/quotes.ts",
+        "packages/backend/convex/seed.ts",
+        "packages/backend/convex/streaks/**",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/test/**",
+        "packages/backend/scripts/badges/**",
+        "packages/backend/scripts/kindling/**",
+        "packages/backend/scripts/library/**",
+        "packages/backend/scripts/quote-backgrounds/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noIncrementDecrement": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/achievements/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/browse/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/exercises/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/quotes.test.ts",
+        "packages/backend/convex/sessions.ts",
+        "packages/backend/convex/streaks/**",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/test/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/backend/convex/library/reads.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noParameterAssign": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/talk/openaiCompat.ts",
+        "packages/backend/convex/compounding/insightFacts.ts",
+        "packages/backend/convex/exercises.ts",
+        "packages/backend/convex/lib/claimStrength.ts",
+        "packages/backend/convex/lib/shared.ts",
+        "packages/backend/convex/streaks/history.ts",
+        "packages/backend/convex/streaks/state.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useAtIndex": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/safeguard.ts",
+        "packages/backend/convex/imports/compareLibrary.ts",
+        "packages/backend/convex/premium.ts",
+        "packages/backend/convex/xolacerChat.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useCollapsedIf": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/audio/measurePeaks.test.ts",
+        "packages/backend/convex/audio/trackPeaks.test.ts",
+        "packages/backend/convex/library/library.test.ts",
+        "packages/backend/convex/outreach/telegram/anchoredCheckIn.test.ts",
+        "packages/backend/convex/outreach/telegram/checkIn.test.ts",
+        "packages/backend/convex/outreach/telegram/link.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useConsistentBuiltinInstantiation": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/achievements/**",
+        "packages/backend/convex/age/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/audio/**",
+        "packages/backend/convex/browse/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/credits/**",
+        "packages/backend/convex/dailyQuotes/**",
+        "packages/backend/convex/escalation/**",
+        "packages/backend/convex/exercises/**",
+        "packages/backend/convex/followUps.ts",
+        "packages/backend/convex/followUps/**",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/integrations/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/monthlyEvents/**",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/paths/**",
+        "packages/backend/convex/pieces/**",
+        "packages/backend/convex/productFeedback/**",
+        "packages/backend/convex/profile/**",
+        "packages/backend/convex/quotes.test.ts",
+        "packages/backend/convex/streaks/**",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/test/**",
+        "packages/backend/convex/vent.ts",
+        "packages/backend/scripts/badges/**",
+        "packages/backend/scripts/kindling/**",
+        "packages/backend/scripts/library/**",
+        "packages/backend/scripts/quote-backgrounds/**",
+        "packages/backend/scripts/target.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useConsistentTypeDefinitions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/evalMetrics.ts",
+        "packages/backend/convex/lib/chatNotifications.ts",
+        "packages/backend/convex/lib/notificationSounds.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useDefaultSwitchClause": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/browse/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/crons.ts",
+        "packages/backend/convex/dailyQuotes/**",
+        "packages/backend/convex/devTools.ts",
+        "packages/backend/convex/episodicMemory.ts",
+        "packages/backend/convex/escalation/**",
+        "packages/backend/convex/followUps.ts",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/imports/**",
+        "packages/backend/convex/integrations/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/pieces/**",
+        "packages/backend/convex/plusOffers.ts",
+        "packages/backend/convex/profile.ts",
+        "packages/backend/convex/streaks/**",
+        "packages/backend/convex/streamWebhook.ts",
+        "packages/backend/convex/test/**",
+        "packages/backend/scripts/kindling/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useDestructuring": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/cachedActions.ts",
+        "packages/backend/convex/credits/storePurchases.ts",
+        "packages/backend/convex/imports/apply.ts",
+        "packages/backend/convex/memoryEval/__evals__/deployment.eval.ts",
+        "packages/backend/convex/outreach/email/adapter.ts",
+        "packages/backend/convex/talk/live.ts",
+        "packages/backend/scripts/kindling/describe-music.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useErrorCause": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/quotesDistiller.ts",
+        "packages/backend/convex/ai/safeguard.ts",
+        "packages/backend/convex/dailyQuotes.ts",
+        "packages/backend/convex/streaks/activityLog.ts",
+        "packages/backend/scripts/kindling/curate-tags.ts",
+        "packages/backend/scripts/kindling/ingest.ts",
+        "packages/backend/scripts/kindling/transcribe.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
             "useTemplate": "off"
-          },
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/prompts/__evals__/talk.eval.test.ts",
+        "packages/backend/convex/ai/reflectionAgent/calibrationSignals.ts",
+        "packages/backend/convex/streaks/history.ts",
+        "packages/backend/scripts/kindling/curate-tags.ts",
+        "packages/backend/scripts/kindling/ingest.ts"
+      ],
+      "linter": {
+        "rules": {
           "suspicious": {
-            "noAssignInExpressions": "off",
-            "noBitwiseOperators": "off",
-            "noEmptyBlockStatements": "off",
-            "noEqualsToNull": "off",
-            "noEvolvingTypes": "off",
-            "noExplicitAny": "off",
-            "noImplicitAnyLet": "off",
-            "noReturnAssign": "off",
-            "noShadow": "off",
-            "noUnnecessaryConditions": "off",
-            "useAwait": "off",
+            "noAssignInExpressions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/paths/bind.ts",
+        "packages/backend/convex/ai/pieces/provider.ts",
+        "packages/backend/convex/audio/fixtures.helpers.ts",
+        "packages/backend/convex/imports/plan.ts",
+        "packages/backend/convex/lib/displayName.ts",
+        "packages/backend/convex/lib/timingSafeEqual.ts",
+        "packages/backend/convex/lib/xolacerSuggestion.ts",
+        "packages/backend/convex/memoryEval/__evals__/personas.eval.ts",
+        "packages/backend/convex/outreach/telegram/botApi.ts",
+        "packages/backend/convex/test/mocks.helpers.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noBitwiseOperators": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/admin/**",
+        "packages/backend/convex/age/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/dictation/**",
+        "packages/backend/convex/followUps/**",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/migrations.ts",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/paths/**",
+        "packages/backend/convex/pieces/**",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/test/**"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noEmptyBlockStatements": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/bridge.ts",
+        "packages/backend/convex/ai/generateNotification.ts",
+        "packages/backend/convex/lib/crisisResources.ts",
+        "packages/backend/convex/lib/followUpCadence.ts",
+        "packages/backend/convex/lib/streamSetup.ts",
+        "packages/backend/convex/preferences.ts",
+        "packages/backend/convex/sessions.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noEqualsToNull": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/admin/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/paths.ts",
+        "packages/backend/convex/sessions.ts",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/xolacerChat.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noEvolvingTypes": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/jobs/quotesGenerator.ts",
+        "packages/backend/convex/lib/sessionCascade.test.ts",
+        "packages/backend/scripts/kindling/ingest.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/quotesRequest.ts",
+        "packages/backend/convex/lib/sessionCascade.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noImplicitAnyLet": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/ai/paths/generate.ts",
+        "packages/backend/convex/ai/prompts/__evals__/talk.eval.test.ts",
+        "packages/backend/convex/ai/talk/chatCompletions.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noReturnAssign": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/admin/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/audio/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/credits/**",
+        "packages/backend/convex/followUps/**",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/pieces/**",
+        "packages/backend/convex/profile/**",
+        "packages/backend/convex/streaks/**",
+        "packages/backend/convex/talk/**",
+        "packages/backend/scripts/kindling/**"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noShadow": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/admin/admin.test.ts",
+        "packages/backend/convex/ai/generateNotification.ts",
+        "packages/backend/convex/ai/helpers/embedQuery.ts",
+        "packages/backend/convex/ai/intake/read.test.ts",
+        "packages/backend/convex/ai/letters/floor.test.ts",
+        "packages/backend/convex/ai/prompts/__evals__/intensity.eval.test.ts",
+        "packages/backend/convex/ai/prompts/__evals__/talk.judge.eval.ts",
+        "packages/backend/convex/ai/reflectionAgent/trigger.ts",
+        "packages/backend/convex/ai/safeguard.ts",
+        "packages/backend/convex/jobs/accountDeletion.coverage.test.ts",
+        "packages/backend/convex/memoryEval/ingest.test.ts",
+        "packages/backend/convex/memoryEval/seed.ts",
+        "packages/backend/convex/outreach/telegram/inbound.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noUnnecessaryConditions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/achievements/**",
+        "packages/backend/convex/admin/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/audio/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/credits/**",
+        "packages/backend/convex/dailyQuotes/**",
+        "packages/backend/convex/escalation/**",
+        "packages/backend/convex/followUps/**",
+        "packages/backend/convex/gifts/**",
+        "packages/backend/convex/integrations/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/migrations.ts",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/paths/**",
+        "packages/backend/convex/pieces/**",
+        "packages/backend/convex/productFeedback/**",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/test/**"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "useAwait": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/backend/convex/outreach/telegram/telegram.helpers.ts",
+        "packages/backend/convex/pieces/erasure.test.ts",
+        "packages/backend/convex/pieces/lyrics.test.ts",
+        "packages/backend/convex/pieces/make.test.ts",
+        "packages/backend/convex/pieces/manage.test.ts",
+        "packages/backend/convex/pieces/notice.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
             "useStaticResponseMethods": "off"
           }
         }

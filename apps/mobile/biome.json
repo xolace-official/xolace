@@ -24,64 +24,921 @@
   },
   "overrides": [
     {
-      "includes": ["src/**", "vitest.setup.ts", "metro.config.js"],
+      "includes": [
+        "src/components/settings-kit/**",
+        "src/components/shared/**",
+        "src/components/xolace-face/**",
+        "src/features/achievements/**",
+        "src/features/app-lock/**",
+        "src/features/coming-back/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/feature-shape.ts",
+        "src/features/first-run/**",
+        "src/features/import-graph.ts",
+        "src/features/intake/**",
+        "src/features/kindling/**",
+        "src/features/navigation/**",
+        "src/features/plus/**",
+        "src/features/quotes/**",
+        "src/features/ratings/**",
+        "src/features/reflect/**",
+        "src/features/session-end/**",
+        "src/features/sit-with-this/**",
+        "src/features/today/**",
+        "src/features/vent/**",
+        "src/features/you/**",
+        "src/lib/notification-tap.ts",
+        "src/lib/use-preference-mutation.ts",
+        "src/lib/widgets/**",
+        "src/providers/use-resilient-clerk-auth.ts"
+      ],
       "linter": {
         "rules": {
           "complexity": {
-            "noExcessiveCognitiveComplexity": "off",
-            "noForEach": "off",
-            "noUselessLoneBlockStatements": "off",
-            "noVoid": "off",
+            "noExcessiveCognitiveComplexity": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/connect/thread/use-counterpart-activity.ts",
+        "src/features/reflect/reflect-draft.ts",
+        "src/lib/now-playing/now-playing-store.ts",
+        "src/providers/use-resilient-clerk-auth.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noForEach": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/connect/**",
+        "src/features/intake/**",
+        "src/features/lantern/**",
+        "src/features/plus/**",
+        "src/features/reflect/**",
+        "src/features/talk/**",
+        "src/features/today/**",
+        "src/lib/instrumented-token-cache.ts",
+        "src/lib/screen-privacy/**",
+        "src/lib/speech/**",
+        "src/lib/stream-chat/**",
+        "src/lib/talk/**",
+        "src/providers/account-bootstrap-boundary.tsx",
+        "vitest.setup.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noVoid": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/features/achievements/badges/held/badge-engine.ts"],
+      "linter": {
+        "rules": {
+          "complexity": {
             "useOptionalChain": "off"
-          },
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/app-tabs.web.tsx",
+        "src/components/settings-kit/**",
+        "src/components/shared/**",
+        "src/features/care/**",
+        "src/features/kindling/**",
+        "src/features/quotes/**",
+        "src/features/remember/**",
+        "src/features/session-end/**",
+        "src/features/settings/**",
+        "src/features/talk/**",
+        "src/features/today/**",
+        "src/lib/landing.test.ts"
+      ],
+      "linter": {
+        "rules": {
           "correctness": {
-            "noUnusedFunctionParameters": "off",
-            "noUnusedImports": "off",
-            "noUnusedVariables": "off",
-            "noVoidTypeReturn": "off",
+            "noUnusedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/connect/chat-rules.test.ts",
+        "src/features/peer-reflection/peers-colors.ts",
+        "src/features/quotes/kept/kept-stack.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/lib/haptics/haptics.ios.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noVoidTypeReturn": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/xolace-face/**",
+        "src/context/session-mode-context.tsx",
+        "src/features/app-lock/**",
+        "src/features/care/**",
+        "src/features/coming-back/**",
+        "src/features/first-run/**",
+        "src/features/gifts/**",
+        "src/features/kindling/**",
+        "src/features/lantern/**",
+        "src/features/letters/**",
+        "src/features/peer-reflection/**",
+        "src/features/pieces/**",
+        "src/features/player/**",
+        "src/features/plus/**",
+        "src/features/purchases/**",
+        "src/features/ratings/**",
+        "src/features/reflect/**",
+        "src/features/session-end/**",
+        "src/features/today/**",
+        "src/features/you/**",
+        "src/helpers/hooks/**",
+        "src/lib/audio/**",
+        "src/lib/convex/**",
+        "src/lib/stream-chat/**",
+        "src/providers/account-bootstrap-boundary.tsx",
+        "src/providers/auth-sync-guard.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
             "useExhaustiveDependencies": "off"
-          },
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/care/help/use-sync-country.test.ts",
+        "src/features/gifts/give/sign/gift-signature-host.test.ts",
+        "src/features/gifts/give/use-give.test.ts",
+        "src/features/letters/check-store.test.ts",
+        "src/features/quotes/reminders/handover.test.ts",
+        "src/features/quotes/reminders/use-reminder-handover.ts",
+        "src/features/talk/end-with-retry.ts",
+        "src/lib/audio/use-playback.ts",
+        "src/lib/push-token.ts",
+        "src/lib/stream-chat/offline-db.ts",
+        "src/lib/widgets/widget-art.ts",
+        "src/providers/use-resilient-clerk-auth.ts"
+      ],
+      "linter": {
+        "rules": {
           "performance": {
-            "noAwaitInLoops": "off",
-            "noBarrelFile": "off",
-            "noNamespaceImport": "off",
+            "noAwaitInLoops": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/_layout.tsx",
+        "src/components/ui/heatmap-chart/index.tsx",
+        "src/design/ease.ts",
+        "src/dev/letters-slots.ts",
+        "src/lib/haptics/index.ts",
+        "src/lib/utils.ts"
+      ],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/(intake)/**",
+        "src/app/_layout.tsx",
+        "src/app/update.tsx",
+        "src/components/shared/**",
+        "src/dev/dev-tools/**",
+        "src/features/app-lock/**",
+        "src/features/app-update/**",
+        "src/features/care/**",
+        "src/features/connect/**",
+        "src/features/first-run/**",
+        "src/features/gifts/**",
+        "src/features/intake/**",
+        "src/features/kindling/**",
+        "src/features/lantern/**",
+        "src/features/launch/**",
+        "src/features/letters/**",
+        "src/features/pieces/**",
+        "src/features/quotes/**",
+        "src/features/ratings/**",
+        "src/features/reach-me-on/**",
+        "src/features/reflect/**",
+        "src/features/settings/**",
+        "src/features/sit-with-this/**",
+        "src/features/widgets/**",
+        "src/helpers/hooks/**",
+        "src/lib/convex/**",
+        "src/lib/instrumented-token-cache.ts",
+        "src/lib/push-token.ts",
+        "src/lib/screen-privacy/**",
+        "src/lib/share-file.ts",
+        "src/lib/stream-chat/**",
+        "src/lib/use-notifications.ts",
+        "src/lib/widgets/**",
+        "src/providers/account-bootstrap-boundary.tsx",
+        "src/providers/auth-sync-guard.tsx",
+        "src/providers/nav-theme-provider.tsx",
+        "src/providers/use-resilient-clerk-auth.ts"
+      ],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noNamespaceImport": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/shared/**",
+        "src/design/postscript-name.ts",
+        "src/dev/dev-index-screen.tsx",
+        "src/features/app-lock/**",
+        "src/features/care/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/feature-shape.test.ts",
+        "src/features/gifts/**",
+        "src/features/import-graph.ts",
+        "src/features/intake/**",
+        "src/features/kit-imports.test.ts",
+        "src/features/lantern/**",
+        "src/features/launch/**",
+        "src/features/letters/**",
+        "src/features/navigation/**",
+        "src/features/peer-reflection/**",
+        "src/features/plus/**",
+        "src/features/purchases/**",
+        "src/features/reflect/**",
+        "src/features/remember/**",
+        "src/features/session-end/**",
+        "src/features/settings/**",
+        "src/features/sit-with-this/**",
+        "src/features/talk/**",
+        "src/features/widgets/**",
+        "src/features/you/**",
+        "src/helpers/hooks/**",
+        "src/helpers/utils/**",
+        "src/lib/announce.test.ts",
+        "src/lib/router-path.test.ts",
+        "src/lib/router-path.ts",
+        "src/lib/screen-name.test.ts",
+        "src/lib/widgets/**"
+      ],
+      "linter": {
+        "rules": {
+          "performance": {
             "useTopLevelRegex": "off"
-          },
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/(protected)/**",
+        "src/app/+not-found.tsx",
+        "src/features/connect/**",
+        "src/features/lantern/**",
+        "src/features/pieces/**"
+      ],
+      "linter": {
+        "rules": {
           "style": {
-            "noExportedImports": "off",
-            "noIncrementDecrement": "off",
-            "noNestedTernary": "warn",
-            "noNonNullAssertion": "off",
-            "useAtIndex": "off",
-            "useConsistentMethodSignatures": "off",
-            "useConsistentTypeDefinitions": "off",
-            "useDefaultSwitchClause": "off",
-            "useDestructuring": "off",
-            "useFilenamingConvention": "off",
-            "useNodejsImportProtocol": "off",
-            "useShorthandAssign": "off",
+            "noExportedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/ui/**",
+        "src/components/xolace-face/**",
+        "src/design/postscript-name.test.ts",
+        "src/features/achievements/**",
+        "src/features/care/**",
+        "src/features/connect/**",
+        "src/features/feedback/**",
+        "src/features/first-run/**",
+        "src/features/import-graph.ts",
+        "src/features/peer-reflection/**",
+        "src/features/player/**",
+        "src/features/purchases/**",
+        "src/features/quotes/**",
+        "src/features/reflect/**",
+        "src/features/session-end/**",
+        "src/features/sit-with-this/**",
+        "src/features/talk/**",
+        "src/features/vent/**",
+        "src/features/you/**",
+        "src/helpers/utils/**",
+        "src/lib/audio/**",
+        "src/lib/now-playing/**",
+        "src/lib/screen-privacy/**",
+        "src/lib/widgets/**",
+        "src/providers/auth-sync-guard.test.ts",
+        "src/providers/use-resilient-clerk-auth.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noIncrementDecrement": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/shared/write-on.tsx",
+        "src/components/ui/heatmap-chart/axes.tsx",
+        "src/components/ui/heatmap-chart/calendar.ts",
+        "src/components/ui/heatmap-chart/cells.tsx",
+        "src/components/ui/heatmap-chart/use-heatmap-model.ts",
+        "src/features/intake/analytics.ts",
+        "src/features/peer-reflection/peer-reflection-model.test.ts",
+        "src/features/reflect/session/use-session.ts",
+        "src/lib/instrumented-token-cache.ts",
+        "src/lib/notification-tap.ts",
+        "src/providers/convex-provider.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/xolace-face/volume/paint-volume.ts",
+        "src/features/reflect/wait/enso-art.ts",
+        "src/features/session-end/moment-two/point-of-light.tsx",
+        "src/features/talk/spoken-words.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useAtIndex": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/features/lantern/reader/use-read-signals.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useConsistentMethodSignatures": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/(protected)/**",
+        "src/components/settings-kit/**",
+        "src/components/shared/**",
+        "src/components/talk-chips.tsx",
+        "src/components/xolace-face/**",
+        "src/design/breath-arc.ts",
+        "src/design/ease-breath.ts",
+        "src/design/ease-loops.ts",
+        "src/design/ease.ts",
+        "src/design/themes.ts",
+        "src/design/type.ts",
+        "src/dev/dev-state.ts",
+        "src/dev/registry.ts",
+        "src/features/achievements/**",
+        "src/features/app-lock/**",
+        "src/features/care/**",
+        "src/features/coming-back/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/feature-shape.ts",
+        "src/features/feedback/**",
+        "src/features/first-run/**",
+        "src/features/gifts/**",
+        "src/features/import-graph.ts",
+        "src/features/intake/**",
+        "src/features/kindling/**",
+        "src/features/kit-imports.ts",
+        "src/features/lantern/**",
+        "src/features/launch/**",
+        "src/features/letters/**",
+        "src/features/navigation/**",
+        "src/features/offline-banner/**",
+        "src/features/peer-reflection/**",
+        "src/features/pieces/**",
+        "src/features/player/**",
+        "src/features/plus/**",
+        "src/features/purchases/**",
+        "src/features/quotes/**",
+        "src/features/ratings/**",
+        "src/features/reach-me-on/**",
+        "src/features/reflect/**",
+        "src/features/remember/**",
+        "src/features/session-end/**",
+        "src/features/settings/**",
+        "src/features/sit-with-this/**",
+        "src/features/talk/**",
+        "src/features/today/**",
+        "src/features/vent/**",
+        "src/features/widgets/**",
+        "src/features/you/**",
+        "src/helpers/hooks/**",
+        "src/lib/age-ask.ts",
+        "src/lib/audio/**",
+        "src/lib/check-in-analytics.ts",
+        "src/lib/connection/**",
+        "src/lib/feedback-analytics.ts",
+        "src/lib/gift-analytics.ts",
+        "src/lib/haptics/**",
+        "src/lib/help-menu/**",
+        "src/lib/keyboard/**",
+        "src/lib/library-analytics.ts",
+        "src/lib/native-appearance.ts",
+        "src/lib/navigation-gate-model.ts",
+        "src/lib/notification-suppression.ts",
+        "src/lib/notification-tap.ts",
+        "src/lib/now-playing/**",
+        "src/lib/piece-analytics.ts",
+        "src/lib/release-notes.ts",
+        "src/lib/root-screen.ts",
+        "src/lib/screen-privacy/**",
+        "src/lib/single-flight.ts",
+        "src/lib/speech/**",
+        "src/lib/streak-freeze.ts",
+        "src/lib/stream-chat/**",
+        "src/lib/talk/**",
+        "src/lib/test/**",
+        "src/lib/wide-layout.ts",
+        "src/lib/widgets/**",
+        "src/providers/bootstrap-retry.ts",
+        "src/store/plus-offer-slice.ts",
+        "src/store/ratings-slice.ts",
+        "src/store/store.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useConsistentTypeDefinitions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/intake/founder-message/clip-paths.ts",
+        "src/features/reflect/session/session-service.ts",
+        "src/lib/haptics/haptics.ios.ts",
+        "src/lib/haptics/haptics.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useDefaultSwitchClause": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/shared/**",
+        "src/design/keyframes.ts",
+        "src/features/achievements/**",
+        "src/features/app-lock/**",
+        "src/features/care/**",
+        "src/features/coming-back/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/first-run/**",
+        "src/features/kindling/**",
+        "src/features/lantern/**",
+        "src/features/letters/**",
+        "src/features/pieces/**",
+        "src/features/player/**",
+        "src/features/plus/**",
+        "src/features/purchases/**",
+        "src/features/quotes/**",
+        "src/features/reflect/**",
+        "src/features/remember/**",
+        "src/features/session-end/**",
+        "src/features/sit-with-this/**",
+        "src/features/today/**",
+        "src/features/vent/**",
+        "src/features/you/**",
+        "src/helpers/utils/**",
+        "src/lib/connection/**",
+        "src/lib/navigation-gate-model.ts",
+        "src/lib/notification-suppression.ts",
+        "src/lib/now-playing/**",
+        "src/lib/release-notes.ts",
+        "src/lib/screen-privacy/**",
+        "src/lib/widgets/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useDestructuring": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["metro.config.js"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useNodejsImportProtocol": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/features/vent/field/particle-config.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useShorthandAssign": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/shared/aurora-arc.tsx",
+        "src/components/shared/glass-surface.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
             "useTemplate": "off"
-          },
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/shared/**",
+        "src/components/ui/**",
+        "src/features/achievements/**",
+        "src/features/coming-back/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/intake/**",
+        "src/features/kindling/**",
+        "src/features/lantern/**",
+        "src/features/letters/**",
+        "src/features/peer-reflection/**",
+        "src/features/pieces/**",
+        "src/features/plus/**",
+        "src/features/quotes/**",
+        "src/features/reflect/**",
+        "src/features/session-end/**",
+        "src/features/sit-with-this/**",
+        "src/features/talk/**",
+        "src/features/today/**",
+        "src/features/vent/**",
+        "src/features/you/**",
+        "src/lib/widgets/**"
+      ],
+      "linter": {
+        "rules": {
           "suspicious": {
-            "noArrayIndexKey": "off",
-            "noAssignInExpressions": "off",
-            "noBitwiseOperators": "off",
-            "noConfusingVoidType": "off",
-            "noEmptyBlockStatements": "off",
-            "noEqualsToNull": "off",
-            "noEvolvingTypes": "off",
-            "noExplicitAny": "off",
-            "noGlobalAssign": "off",
-            "noImplicitAnyLet": "off",
-            "noLeakedRender": "off",
-            "noNestedPromises": "off",
-            "noRedeclare": "off",
-            "noReturnAssign": "off",
-            "noShadow": "off",
-            "noShadowRestrictedNames": "off",
-            "noUnnecessaryConditions": "off",
-            "noUnusedExpressions": "off",
-            "useAwait": "off",
+            "noArrayIndexKey": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/talk/use-talk.ts",
+        "src/lib/native-appearance.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noAssignInExpressions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/shared/band-blur.tsx",
+        "src/components/xolace-face/volume/volume-pose.ts",
+        "src/design/clear-of.ts",
+        "src/features/first-run/promise/promise-view.tsx",
+        "src/features/first-run/story/story-scene.test.ts",
+        "src/features/first-run/story/story-scene.ts",
+        "src/features/first-run/story/use-story-engine.ts",
+        "src/features/first-run/story/use-story-gesture.ts",
+        "src/features/peer-reflection/peers-colors.ts",
+        "src/features/vent/field/particle-config.ts",
+        "src/lib/piece-cover.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noBitwiseOperators": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/gifts/give/use-give.test.ts",
+        "src/features/plus/paywall/use-paywall-screen.ts",
+        "src/lib/path-session/path-flight.test.ts",
+        "src/lib/single-flight.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConfusingVoidType": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/(protected)/**",
+        "src/components/shared/**",
+        "src/features/app-lock/**",
+        "src/features/care/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/first-run/**",
+        "src/features/lantern/**",
+        "src/features/reflect/**",
+        "src/features/settings/**",
+        "src/features/today/**",
+        "src/lib/clerk-online-polyfill.ts",
+        "src/lib/feedback-analytics.test.ts",
+        "src/lib/haptics/**",
+        "src/lib/instrumented-token-cache.ts",
+        "src/lib/intake/**",
+        "src/lib/now-playing/**",
+        "src/lib/stream-chat/**",
+        "src/lib/test/**",
+        "src/lib/use-notifications.ts",
+        "src/providers/account-bootstrap-boundary.tsx",
+        "src/providers/auth-sync-guard.test.ts",
+        "src/providers/auth-sync-guard.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noEmptyBlockStatements": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/shared/**",
+        "src/design/fonts.ts",
+        "src/features/care/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/lantern/**",
+        "src/features/letters/**",
+        "src/features/purchases/**",
+        "src/features/reflect/**",
+        "src/features/session-end/**",
+        "src/features/settings/**",
+        "src/features/talk/**",
+        "src/features/you/**",
+        "src/providers/use-resilient-clerk-auth.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noEqualsToNull": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/purchases/revenuecat-context.tsx",
+        "src/lib/notification-tap.test.ts",
+        "src/lib/notification-tap.ts",
+        "src/lib/test/mount-hook.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/app-tabs.tsx",
+        "src/components/shared/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/kindling/**",
+        "src/features/lantern/**",
+        "src/features/pieces/**",
+        "src/features/plus/**",
+        "src/features/quotes/**",
+        "src/features/reflect/**"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noLeakedRender": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/achievements/share/use-badge-share.ts",
+        "src/features/connect/use-chat-warmup.ts",
+        "src/features/connect/xolacer/use-ask-flow.ts",
+        "src/features/plus/paywall/use-paywall-screen.ts",
+        "src/features/quotes/offer/use-daily-quote-offer.ts",
+        "src/features/widgets/widget-placed.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noNestedPromises": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/talk/use-talk.ts",
+        "src/features/talk/use-thread.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noReturnAssign": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/ui/**",
+        "src/context/session-mode-context.tsx",
+        "src/features/achievements/**",
+        "src/features/app-lock/**",
+        "src/features/coming-back/**",
+        "src/features/explore/**",
+        "src/features/first-run/**",
+        "src/features/gifts/**",
+        "src/features/lantern/**",
+        "src/features/letters/**",
+        "src/features/pieces/**",
+        "src/features/player/**",
+        "src/features/reflect/**",
+        "src/features/settings/**",
+        "src/features/talk/**",
+        "src/features/today/**",
+        "src/features/vent/**",
+        "src/providers/root-provider.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noShadow": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/ui/chart-accessibility.ts",
+        "src/features/reflect/dev/use-fixture-reflect.ts",
+        "src/features/reflect/use-reflect.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noShadowRestrictedNames": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/(intake)/**",
+        "src/context/session-mode-context.tsx",
+        "src/features/achievements/**",
+        "src/features/app-update/**",
+        "src/features/care/**",
+        "src/features/coming-back/**",
+        "src/features/connect/**",
+        "src/features/explore/**",
+        "src/features/gifts/**",
+        "src/features/intake/**",
+        "src/features/kindling/**",
+        "src/features/lantern/**",
+        "src/features/letters/**",
+        "src/features/peer-reflection/**",
+        "src/features/pieces/**",
+        "src/features/player/**",
+        "src/features/plus/**",
+        "src/features/purchases/**",
+        "src/features/ratings/**",
+        "src/features/reflect/**",
+        "src/features/session-end/**",
+        "src/features/settings/**",
+        "src/features/sit-with-this/**",
+        "src/features/talk/**",
+        "src/features/today/**",
+        "src/features/vent/**",
+        "src/features/you/**",
+        "src/helpers/hooks/**",
+        "src/helpers/utils/**",
+        "src/lib/instrumented-token-cache.ts",
+        "src/lib/speech/**",
+        "src/lib/stream-chat/**",
+        "src/lib/use-push-once.ts",
+        "src/lib/use-screen-reader-focus.ts",
+        "src/lib/widgets/**",
+        "src/providers/use-resilient-clerk-auth.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noUnnecessaryConditions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/app-lock/use-app-lock.test.ts",
+        "src/features/app-lock/use-lock-settings.test.ts",
+        "src/features/purchases/pack-purchase.test.ts",
+        "src/features/reach-me-on/link-flow.test.ts",
+        "src/features/reflect/write/dictation/consented-upload.test.ts",
+        "src/helpers/utils/version-check.ts",
+        "src/lib/use-notifications.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "useAwait": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/connect/thread/use-counterpart-activity.ts",
+        "src/features/first-run/story/beat-plus.tsx",
+        "src/features/reflect/reflect-draft.ts",
+        "src/lib/now-playing/now-playing-store.ts",
+        "src/providers/use-resilient-clerk-auth.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
             "useIterableCallbackReturn": "off"
           }
         }
