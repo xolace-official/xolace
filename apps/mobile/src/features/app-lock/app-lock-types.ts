@@ -31,6 +31,11 @@ export type AppLockState = {
 	readonly message: AppLockMessage | null;
 	/** The stored setting couldn't be read, so it's locked and the read is tried again. */
 	readonly settingUnknown: boolean;
+	/**
+	 * Crisis help is open on the lock (the cover's `lock-help.ts` draws it): while it is,
+	 * nothing prompts by itself, and it closes onto the lock screen, not a prompt.
+	 */
+	readonly helpOpen: boolean;
 	/** The phone's facts the rules depend on (`AppLockOptions`). */
 	readonly promptLeavesApp: boolean;
 	readonly signedInNow: boolean;
@@ -57,6 +62,8 @@ export type AppLockEvent =
 	| { type: "app-state"; state: AppStateName; at: number }
 	/** The Unlock button. */
 	| { type: "unlock" }
+	/** Crisis help opened or closed on the lock screen. */
+	| { type: "help"; open: boolean }
 	| { type: "unlock-started"; purpose: UnlockPurpose }
 	| { type: "unlock-result"; generation: number; result: UnlockResult }
 	| { type: "enable" }

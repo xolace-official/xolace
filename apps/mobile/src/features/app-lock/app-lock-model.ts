@@ -21,6 +21,7 @@ export const initialAppLock = (
 	awaySince: null,
 	due: null,
 	generation: 0,
+	helpOpen: false,
 	message: null,
 	promptLeavesApp,
 	settingUnknown: false,
@@ -46,6 +47,7 @@ const settled = (
 const lock = (state: AppLockState): AppLockState => ({
 	...state,
 	due: "unlock",
+	helpOpen: false,
 	message: null,
 	status: "locked",
 });
@@ -151,6 +153,11 @@ export function appLockStep(
 			return state.status === "locked" && !state.unlocking
 				? { ...state, due: "unlock" }
 				: state;
+		case "help":
+			// Either way the due prompt goes: the lock's one automatic prompt is spent.
+			return state.status === "locked"
+				? { ...state, due: null, helpOpen: event.open }
+				: state;
 		case "unlock-started":
 			if (appLockView(state).prompt !== event.purpose) {
 				return state;
@@ -182,7 +189,7 @@ export function appLockView(state: AppLockState): AppLockView {
 		state.active &&
 		!state.unlocking &&
 		(state.due === "unlock"
-			? state.status === "locked"
+			? state.status === "locked" && !state.helpOpen
 			: state.status === "unlocked");
 	const covered = state.status === "loading" || state.status === "locked";
 	return {

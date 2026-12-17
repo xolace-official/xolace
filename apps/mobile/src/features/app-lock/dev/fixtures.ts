@@ -5,6 +5,7 @@ const ignore = () => undefined;
 export const LOCK_ACTIONS: AppLock["actions"] = {
 	disable: ignore,
 	enable: ignore,
+	help: ignore,
 	unlock: ignore,
 };
 

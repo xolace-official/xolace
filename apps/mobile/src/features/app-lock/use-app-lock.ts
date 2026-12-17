@@ -173,6 +173,7 @@ export function useAppLockData(userId: string | null): AppLock {
 					toast(C.enableFailed, { variant: "danger" });
 				}
 			},
+			help: (open: boolean) => send({ open, type: "help" }),
 			unlock: () => send({ type: "unlock" }),
 		},
 		state: {

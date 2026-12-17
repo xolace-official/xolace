@@ -22,6 +22,8 @@ export type AppLock = {
 		/** The lock screen's Unlock button. */
 		unlock: () => void;
 		enable: () => void;
+		/** Crisis help opened or closed on the lock: while open, nothing prompts by itself. */
+		help: (open: boolean) => void;
 		/** Asks for Face ID or the passcode first; stays on unless that succeeds. */
 		disable: () => void;
 	};

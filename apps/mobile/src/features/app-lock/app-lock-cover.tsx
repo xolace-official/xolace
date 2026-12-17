@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
 	AppState,
 	BackHandler,
@@ -40,14 +40,23 @@ export function AppLockCover({
 	/** Crisis help, drawn in place of the lock screen; `close` goes back to it. */
 	help: (close: () => void) => ReactNode;
 }) {
-	const { state } = useAppLock();
+	const { state, actions } = useAppLock();
 	const layer = coverLayer(state.status, launchCoverUp);
-	const { readingHelp, backFromHelp, needHelp, closeHelp } = useLockHelp(
-		state.status
-	);
+	const lockHelp = useLockHelp(state.status);
+	const { readingHelp, backFromHelp } = lockHelp;
+	// The lock holds its own prompt while help is open, so a return (from calling a line)
+	// doesn't put Face ID over it, and closing lands on the lock screen, not a prompt.
+	const needHelp = () => {
+		lockHelp.needHelp();
+		actions.help(true);
+	};
+	const closeHelp = () => {
+		lockHelp.closeHelp();
+		actions.help(false);
+	};
 	// Android back closes help first. On the lock screen it does nothing: the lock stays
 	// until the owner confirms it's them.
-	const onBack = useCallback(() => closeHelp(), [closeHelp]);
+	const onBack = closeHelp;
 	useBackWhile(layer === "in-tree", onBack);
 	useKeyboardAway(state.covered);
 	return (
