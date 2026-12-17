@@ -33,8 +33,8 @@ const APP_LOCK_EVENT_KEYS = {
 
 type Capture = Pick<PostHog, "capture">;
 
-function capture<E extends AppLockEvent>(
-	posthog: Capture,
+/** Only the event's own keys, with plain values, leave the app. */
+export function allowlisted<E extends AppLockEvent>(
 	event: E,
 	properties: AppLockEvents[E]
 ) {
@@ -50,8 +50,16 @@ function capture<E extends AppLockEvent>(
 			kept[key] = value;
 		}
 	}
+	return kept;
+}
+
+function capture<E extends AppLockEvent>(
+	posthog: Capture,
+	event: E,
+	properties: AppLockEvents[E]
+) {
 	try {
-		posthog.capture(event, kept);
+		posthog.capture(event, allowlisted(event, properties));
 	} catch (error) {
 		console.error(`[app-lock] ${event} capture failed`, error);
 	}

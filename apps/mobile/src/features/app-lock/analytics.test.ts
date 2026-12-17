@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+	allowlisted,
 	trackAppLockDisabled,
 	trackAppLockEnabled,
 	trackAppLockTimeoutChanged,
@@ -16,6 +17,28 @@ describe("app lock events (#1138)", () => {
 			["app_lock_enabled", { timeout: "immediately" }],
 			["app_lock_timeout_changed", { timeout: "1_hour" }],
 		]);
+	});
+
+	it("drops a key the event doesn't allow, however it got there", () => {
+		const sneaked = {
+			timeout: "1_hour",
+			unlocks: 3,
+			userId: "user_a",
+		} as unknown as Parameters<typeof allowlisted<"app_lock_enabled">>[1];
+		expect(allowlisted("app_lock_enabled", sneaked)).toEqual({
+			timeout: "1_hour",
+		});
+		const extra = { reason: "cancelled" } as unknown as Parameters<
+			typeof allowlisted<"app_lock_disabled">
+		>[1];
+		expect(allowlisted("app_lock_disabled", extra)).toEqual({});
+	});
+
+	it("drops a value that isn't a string, number or boolean", () => {
+		const nested = { timeout: { ms: 60_000 } } as unknown as Parameters<
+			typeof allowlisted<"app_lock_timeout_changed">
+		>[1];
+		expect(allowlisted("app_lock_timeout_changed", nested)).toEqual({});
 	});
 
 	it("sends turning it off with nothing else", () => {
