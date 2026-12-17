@@ -83,9 +83,40 @@ exists, say in the PR that the tier was not run.
   edit, or codegen not run). Without a deployment it skips and CI checks it.
 - `--list` prints the plan without running it.
 
+## What to commit
+
+Proof is not a permanent test. Every fix needs proof in the PR (a test that failed
+first, a command, a recording), but a test written only to prove the fix is deleted
+before committing unless it clears the keep bar. Committing no new test is a normal
+outcome for a narrow fix: write `Tests kept: none` in the PR.
+
+**Keep bar.** Commit a new test, or a new case in an existing table, only when both hold:
+
+1. It catches a realistic regression that types, lint and the existing tests miss.
+2. People would hit it and we would hotfix it, or it guards a high-stakes area:
+   auth and permissions, personal memory and erasure, money (credits, Xolace+,
+   purchases), losing or corrupting someone's data, crisis and safety handling, the
+   Convex contract shipped apps call (*store-gap*), migrations and backfills.
+
+**Leave out:** what types or validators already guarantee; trivial logic; a test that
+repeats the implementation or only checks a mock was called; props rendered to
+markup; copy, ordering, spacing and other cosmetic tweaks; one-off typo or null
+guards; exotic edge cases with a harmless outcome; a new `.each` row that takes the
+same branch as one already there.
+
+**Extend before you add.** Where a test or table already covers the behavior, add a
+row or an assertion there. Almost never create a new test file for a single bug fix.
+Test at one layer, the lowest that fails without the fix; when a shared helper fixes
+several callers, test the helper or one caller, not each.
+
 ## Writing tests
 
 - Bug fix: write the test that fails first, then fix. That test is the proof.
+- Time: no real clock in a test. Use `vi.useFakeTimers()` with `vi.setSystemTime(...)`,
+  or pass a fixed `now`, and move time with `vi.advanceTimersByTime(...)`; await the
+  promise or event that marks a step rather than sleeping. Lint enforces both
+  (`tools/biome/no-wall-clock-in-tests.grit`, `no-real-time-wait-in-tests.grit`); a
+  file that calls `vi.useFakeTimers()` is exempt, and `setTimeout(fn, 0)` is allowed.
 - Before writing a component in isolation, list the ways it can fail; test those.
 - Test behavior through public interfaces, not internals. Test code style:
   `CODING_STANDARDS.md`, "Tests".
