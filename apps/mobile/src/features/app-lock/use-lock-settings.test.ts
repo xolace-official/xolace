@@ -195,6 +195,27 @@ describe("saves that land late", () => {
 		hook.unmount();
 	});
 
+	it("picking the current timeout again while a longer one saves keeps the last tap", async () => {
+		const { hook } = await unlockedApp();
+		const saves = savesAnsweredByHand();
+		const longer = await start(() =>
+			hook.result().actions.pickTimeout("1_hour")
+		);
+		const back = await start(() =>
+			hook.result().actions.pickTimeout("1_minute")
+		);
+		await settle();
+		await act(async () => saves[0]?.done());
+		await act(async () => saves[1]?.done());
+		await act(() => Promise.all([longer(), back()]));
+		expect(hook.result().state.timeout).toBe("1_minute");
+		expect(phone.saveSetting).toHaveBeenLastCalledWith("user_a", {
+			enabled: true,
+			timeoutMs: 60_000,
+		});
+		hook.unmount();
+	});
+
 	it("a failed pick that a later pick replaced shows no toast and keeps the later one", async () => {
 		const { hook } = await unlockedApp(300_000);
 		const saves = savesAnsweredByHand();

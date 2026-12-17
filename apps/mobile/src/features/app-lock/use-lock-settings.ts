@@ -41,6 +41,8 @@ export function useLockSettings(
 	const saves = useRef(0);
 	/** The timeout the phone holds, once a save this session has landed. */
 	const stored = useRef<number | null>(null);
+	/** The last timeout tapped while its save runs: a looser one isn't shown until saved. */
+	const tapped = useRef<{ timeoutMs: number } | null>(null);
 	const persist = useCallback(
 		(enabled: boolean, timeoutMs = read().timeoutMs ?? DEFAULT_TIMEOUT_MS) => {
 			saves.current += 1;
@@ -120,9 +122,12 @@ export function useLockSettings(
 			const before = read();
 			const timeoutMs = timeoutMsOf(timeout);
 			const was = before.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-			if (!(userId && appLockView(before).on) || was === timeoutMs) {
+			const last = tapped.current?.timeoutMs ?? was;
+			if (!(userId && appLockView(before).on) || last === timeoutMs) {
 				return;
 			}
+			const tap = { timeoutMs };
+			tapped.current = tap;
 			stored.current ??= was;
 			const pick = { timeoutMs, type: "pick-timeout" } as const;
 			const tightens = timeoutMs < was;
@@ -140,6 +145,10 @@ export function useLockSettings(
 				if (save.isLatest()) {
 					send({ timeoutMs: stored.current, type: "pick-timeout" });
 					toast(C.timeoutFailed, { variant: "danger" });
+				}
+			} finally {
+				if (tapped.current === tap) {
+					tapped.current = null;
 				}
 			}
 		},
