@@ -57,6 +57,7 @@ const BLOCKED = [
 	"check-in", // check-ins
 	"letters/read/[id]", // letters, reading
 	"letters/write", // letters, writing
+	"moments/index", // the Moments list: past feelings and lines quoted from them
 	"moments/session/[id]", // a past session: what you said, the mirror, the Talk thread
 	"reflect", // reflecting: writing and the mirror
 	"remember", // memory
