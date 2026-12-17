@@ -63,6 +63,13 @@ above: `// biome-ignore lint/plugin/no-manual-memo: Provider value object`.
 compiler. Mobile code from before the rule is listed as debt in
 `apps/mobile/biome.json` (`docs/plan/lint-debt.md`).
 
+The compiler skips a function it can't handle without a word, and that function then
+re-renders unmemoized. `apps/mobile/src/react-compiler-coverage.test.ts` compiles
+every mobile source file as a release build does and fails on a skip it doesn't list.
+When it fails, change the code (the usual causes: reading `ref.current` during
+render, `try/finally`, a conditional inside `try`); never add to its list. A file on
+the list is the one place a manual memo can still pay off.
+
 The `vercel-react-best-practices` skill is advice; this file wins where they differ.
 Skip its `rerender-memo`, `rerender-simple-expression-in-memo` and other
 `memo`/`useMemo`/`useCallback` advice (React Compiler handles it), and
