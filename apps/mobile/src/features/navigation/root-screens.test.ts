@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROOT_SCREENS } from "@/features/navigation/root-screens";
 import { type ScreenContext, screenOptions } from "@/lib/root-screen";
+import { privateScreensShown } from "@/lib/screen-privacy/private-screens";
 
 const PROTECTED = path.resolve(import.meta.dirname, "../../app/(protected)");
 
@@ -130,5 +131,31 @@ describe("ROOT_SCREENS capture while the app lock is on", () => {
 			(name) => !listed.has(name)
 		);
 		expect(unlisted.sort()).toEqual(UNLISTED);
+	});
+
+	it("holds the real stacks' blocks: a follow-up over its recap holds both", () => {
+		const signedIn = (...names: string[]) => ({
+			routes: [
+				{
+					key: "protected",
+					name: "(protected)",
+					state: {
+						routes: names.map((name, i) => ({ key: `${name}-${i}`, name })),
+					},
+				},
+			],
+		});
+		expect(
+			privateScreensShown(
+				signedIn("(tabs)", "session-end", "session-follow-up"),
+				ROOT_SCREENS
+			)
+		).toEqual(["session-follow-up-2", "session-end-1"]);
+		expect(
+			privateScreensShown(
+				signedIn("(tabs)", "talk", "crisis-resources"),
+				ROOT_SCREENS
+			)
+		).toEqual([]);
 	});
 });
