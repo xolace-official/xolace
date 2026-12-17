@@ -18,6 +18,7 @@ export const initialAppLock = (
 	{ promptLeavesApp = false, signedInNow = false }: AppLockOptions = {}
 ): AppLockState => ({
 	active,
+	awayFromPrompt: false,
 	awaySince: null,
 	due: null,
 	generation: 0,
@@ -37,6 +38,7 @@ const settled = (
 	status: "off" | "unlocked"
 ): AppLockState => ({
 	...state,
+	awayFromPrompt: false,
 	awaySince: null,
 	due: null,
 	settingUnknown: false,
@@ -64,11 +66,14 @@ function appStateStep(
 		if (state.unlocking && state.promptLeavesApp) {
 			// The prompt's own passcode screen: its result still counts, but the clock runs,
 			// so someone who leaves from there and cancels much later meets the lock.
-			return { ...state, active, awaySince: state.awaySince ?? event.at };
+			return state.awaySince === null
+				? { ...state, active, awayFromPrompt: true, awaySince: event.at }
+				: { ...state, active };
 		}
 		return {
 			...state,
 			active,
+			awayFromPrompt: state.awaySince === null ? false : state.awayFromPrompt,
 			awaySince: state.awaySince ?? event.at,
 			// Coming back to a locked app shows the lock again, so it prompts once more.
 			due: state.status === "locked" ? "unlock" : null,
@@ -79,9 +84,14 @@ function appStateStep(
 		return { ...state, active };
 	}
 	const away = event.at - state.awaySince;
-	const back = { ...state, active, awaySince: null };
+	const back = { ...state, active, awayFromPrompt: false, awaySince: null };
+	const timeout = state.timeoutMs ?? 0;
+	// Our own passcode screen isn't time away until it runs past the default.
+	const limit = state.awayFromPrompt
+		? Math.max(timeout, DEFAULT_TIMEOUT_MS)
+		: timeout;
 	// A clock that moved backwards can't prove the timeout hasn't passed.
-	const expired = away < 0 || away >= (state.timeoutMs ?? 0);
+	const expired = away < 0 || away >= limit;
 	return state.status === "unlocked" && expired ? lock(back) : back;
 }
 
@@ -103,7 +113,13 @@ function resultStep(
 	switch (event.result) {
 		case "success":
 			// Just proved who they are, so time spent at the prompt isn't time away.
-			return { ...done, awaySince: null, message: null, status: "unlocked" };
+			return {
+				...done,
+				awayFromPrompt: false,
+				awaySince: null,
+				message: null,
+				status: "unlocked",
+			};
 		case "cancelled":
 			return { ...done, message: null };
 		default:

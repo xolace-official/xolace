@@ -19,6 +19,11 @@ export type AppLockState = {
 	readonly active: boolean;
 	/** When the app last went to the background; only `background` sets it. */
 	readonly awaySince: number | null;
+	/**
+	 * That absence began on our own prompt's passcode screen (`promptLeavesApp`), so it
+	 * counts against at least a minute, even on Immediately.
+	 */
+	readonly awayFromPrompt: boolean;
 	/** A prompt the view should ask for once the app is active. */
 	readonly due: UnlockPurpose | null;
 	/** The prompt running now, and the generation its result must match. */
@@ -51,7 +56,8 @@ export type AppLockOptions = {
 	 * The system prompt's passcode screen is a separate screen that sends the app to the
 	 * background (Android 9 and 10). A background that starts during our own prompt is
 	 * then the prompt itself: it doesn't drop the prompt's result, but the away clock
-	 * still starts, so a cancel after a long absence locks.
+	 * still starts, so a cancel after a long absence locks. That absence counts against at
+	 * least the default minute, so on Immediately a plain cancel doesn't lock.
 	 */
 	readonly promptLeavesApp?: boolean;
 };

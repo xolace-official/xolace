@@ -132,3 +132,81 @@ describe("changing the timeout", () => {
 		expect(appLockStep(prompting, pick(0))).toBe(prompting);
 	});
 });
+
+describe("Immediately where the prompt leaves the app (Android 9–10)", () => {
+	const leaves = () => initialAppLock(true, { promptLeavesApp: true });
+
+	/** Turning the lock off, through the prompt's own passcode screen. */
+	const turningOff = () =>
+		appLockStep(
+			startPrompt(appLockStep(unlocked(0, leaves()), DISABLE)),
+			at("background", 100)
+		);
+
+	it("a cancelled turn-off stays unlocked and on, whichever comes back first", () => {
+		const away = turningOff();
+		const resultFirst = appLockStep(
+			result(away, "cancelled"),
+			at("active", 5000)
+		);
+		const activeFirst = result(
+			appLockStep(away, at("active", 5000)),
+			"cancelled"
+		);
+		for (const back of [resultFirst, activeFirst]) {
+			expect(appLockView(back)).toMatchObject({
+				covered: false,
+				on: true,
+				prompt: null,
+				status: "unlocked",
+			});
+		}
+	});
+
+	it("a confirmed turn-off turns it off", () => {
+		const back = result(
+			appLockStep(turningOff(), at("active", 5000)),
+			"success"
+		);
+		expect(appLockView(back).status).toBe("off");
+	});
+
+	it("a cancelled turn-off after more than a minute away locks", () => {
+		const back = result(
+			appLockStep(turningOff(), at("active", 100 + MINUTE)),
+			"cancelled"
+		);
+		expect(appLockView(back)).toMatchObject({
+			prompt: "unlock",
+			status: "locked",
+		});
+	});
+
+	it("an unlock through the passcode screen doesn't loop: a cancel leaves Unlock", () => {
+		const prompting = startPrompt(run([on(0), at("active", 0)], leaves()));
+		const back = result(
+			run([at("background", 100), at("active", 5000)], prompting),
+			"cancelled"
+		);
+		expect(appLockView(back)).toMatchObject({ prompt: null, status: "locked" });
+		const opened = result(
+			run([at("background", 100), at("active", 5000)], prompting),
+			"success"
+		);
+		expect(appLockView(opened).status).toBe("unlocked");
+	});
+
+	it("a background with no prompt running still locks at once", () => {
+		expect(appLockView(awayFor(unlocked(0, leaves()), 0)).status).toBe(
+			"locked"
+		);
+	});
+
+	it("a later background, after the passcode screen, counts in full", () => {
+		const back = run(
+			[at("active", 5000), at("background", 6000), at("active", 6001)],
+			result(turningOff(), "cancelled")
+		);
+		expect(appLockView(back).status).toBe("locked");
+	});
+});
