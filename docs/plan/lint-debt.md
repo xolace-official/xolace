@@ -45,46 +45,39 @@ Cheapest first, one PR per batch and package:
    `useExhaustiveDependencies`, `noUnnecessaryConditions`, `noEmptyBlockStatements`,
    `useAwait`, `noShadow`, `noEvolvingTypes`, `noUnusedImports`), then **big and
    mechanical** (`useConsistentTypeDefinitions`, `useTopLevelRegex`,
-   `useDestructuring`, `noNamespaceImport`, `noVoid`, `noNonNullAssertion`): done,
-   December 2026.
-2. **Decide before fixing**: these may be better switched off for good, as a
-   written policy, than paid off:
-   - `noAwaitInLoops` in Convex: awaiting writes in order inside a mutation is
-     often intended, and `Promise.all` changes the behaviour.
-   - `noBitwiseOperators`: hashing, seeded random numbers and colour maths.
-   - `noIncrementDecrement`: style only (`i++` in `for` loops).
-   - `noExcessiveCognitiveComplexity`: each one is a refactor; raising the limit
-     is an option.
+   `useDestructuring`, `noNamespaceImport`, `noVoid`, `noNonNullAssertion`), then the
+   rest (`noArrayIndexKey`, `noEqualsToNull`, `noExportedImports`, `useOptionalChain`,
+   mobile's `noAwaitInLoops`): done, December 2026.
+2. **Decided as policy** (December 2026), in the root `biome.json`, so these are not debt:
+   - `noAwaitInLoops` is off in `packages/backend`: awaiting writes in order inside a
+     mutation is usually intended, and `Promise.all` changes the behaviour. Mobile keeps
+     the rule; a loop whose order matters there says why in a `biome-ignore`.
+   - `noBitwiseOperators` is off everywhere: the uses are hashing, seeded random
+     numbers, colour maths and a timing-safe compare, all on purpose.
+   - `noIncrementDecrement` allows `i++` only as a `for` loop's update
+     (`allowForLoopAfterthoughts`); everywhere else it is `+= 1`.
+3. **`noExcessiveCognitiveComplexity`** stays at the preset's limit of 20 and is the one
+   debt left. Each fix is a refactor, so an old function is split when a PR changes it,
+   and its file or folder leaves the override once nothing in it is over the limit.
 
 `style/noNestedTernary` is not debt here: it is a warning repo-wide (48 in
-mobile, 6 in backend).
+mobile, 5 in backend).
 
-## `apps/mobile` (353 errors, 7 rules)
+## `apps/mobile` (54 errors, 1 rule)
 
 Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 
 | Rule | Count | Files | Most in |
 |---|---:|---:|---|
-| `style/noIncrementDecrement` | 109 | 59 | `src/components/xolace-face` 19, `src/features/first-run` 16 |
-| `suspicious/noBitwiseOperators` | 83 | 11 | `src/features/first-run` 44, `src/features/vent` 12 |
 | `complexity/noExcessiveCognitiveComplexity` | 54 | 48 | `src/features/first-run` 8, `src/features/today` 5 |
-| `suspicious/noArrayIndexKey` | 54 | 46 | `src/features/today` 7, `src/components/shared` 6 |
-| `suspicious/noEqualsToNull` | 21 | 15 | `src/features/you` 4, `src/components/shared` 2 |
-| `style/noExportedImports` | 20 | 16 | `src/app/(protected)` 11, `src/features/pieces` 5 |
-| `performance/noAwaitInLoops` | 12 | 12 | `src/features/gifts` 2, `src/features/quotes` 2 |
 
-## `packages/backend` (1138 errors, 6 rules)
+## `packages/backend` (55 errors, 1 rule)
 
 Paths: `convex/**`, `scripts/**`.
 
 | Rule | Count | Files | Most in |
 |---|---:|---:|---|
-| `performance/noAwaitInLoops` | 788 | 272 | `convex/memory` 156, `convex/outreach` 69 |
-| `style/noIncrementDecrement` | 228 | 123 | `convex/memory` 39, `convex/outreach` 23 |
 | `complexity/noExcessiveCognitiveComplexity` | 55 | 48 | `convex/ai` 13, `convex/memory` 7 |
-| `suspicious/noBitwiseOperators` | 33 | 10 | `convex/memoryEval` 12, `convex/ai` 9 |
-| `complexity/useOptionalChain` | 22 | 17 | `convex/xolacerChat.ts` 3, `convex/exercises.ts` 2 |
-| `style/noExportedImports` | 12 | 7 | `convex/ai` 3, `convex/letters` 3 |
 
 ### ESLint
 
