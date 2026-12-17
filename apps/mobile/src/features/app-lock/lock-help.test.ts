@@ -27,7 +27,7 @@ describe("crisis help from the lock screen", () => {
 		}
 	});
 
-	it("stays open across a return that keeps the app locked (after calling a line)", () => {
+	it("stays open when the status comes again as locked", () => {
 		const reading = run(LOCKED, { type: "need-help" }, status("locked"));
 		expect(reading.readingHelp).toBe(true);
 	});

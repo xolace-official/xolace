@@ -67,6 +67,8 @@ describe("useHelp", () => {
 		const hook = mount({ from: "app_lock", says: "inline" });
 		hook.result().actions.callEmergency();
 		await settle();
+		// The phone itself refused: the link got as far as the opener.
+		expect(phone.openURL).toHaveBeenCalledWith("tel:112");
 		expect(hook.result().state.notice).toBe(COPY.toast.noDialer);
 		expect(phone.announceAboveLock).toHaveBeenCalledWith(COPY.toast.noDialer);
 		expect(phone.toast).not.toHaveBeenCalled();
@@ -77,6 +79,7 @@ describe("useHelp", () => {
 		const hook = mount({ from: "app_lock", says: "inline" });
 		hook.result().actions.reportError();
 		await settle();
+		expect(phone.openURL).toHaveBeenCalledWith(`mailto:${COPY.supportEmail}`);
 		expect(hook.result().state.notice).toBe(COPY.toast.noMail);
 		phone.openURL.mockResolvedValueOnce(undefined);
 		hook.result().actions.callEmergency();
@@ -89,6 +92,7 @@ describe("useHelp", () => {
 		const hook = mount({ from: undefined, says: "toast" });
 		hook.result().actions.reportError();
 		await settle();
+		expect(phone.openURL).toHaveBeenCalledWith(`mailto:${COPY.supportEmail}`);
 		expect(phone.toast).toHaveBeenCalledWith(COPY.toast.noMail);
 		expect(hook.result().state.notice).toBeNull();
 		expect(phone.announceAboveLock).not.toHaveBeenCalled();
