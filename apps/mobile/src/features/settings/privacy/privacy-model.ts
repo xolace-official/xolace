@@ -1,6 +1,8 @@
 import { retentionShortens } from "@xolace/backend/shared";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import {
+	APP_LOCK_TIMEOUTS,
+	type AppLockTimeout,
 	PRIVACY_COPY as C,
 	DELETE_COPY,
 	type DeleteSheetCopy,
@@ -76,4 +78,33 @@ export function deleteSheet(
 		return sheet;
 	}
 	return { ...sheet, stays: [...sheet.stays, DELETE_COPY.plusBilling[os]] };
+}
+
+/**
+ * The App lock section: the switch (off can't start without a phone passcode, on can
+ * always be turned off), its note, and the timeout picker, shown only while on (#1138).
+ */
+export function appLockSection({
+	on,
+	available,
+	timeout,
+}: {
+	on: boolean;
+	available: boolean | null;
+	timeout: AppLockTimeout;
+}) {
+	return {
+		note:
+			!on && available === false
+				? C.appLockUnavailable
+				: C.appLockNote(timeout),
+		switchDisabled: !on && available !== true,
+		timeouts: on
+			? APP_LOCK_TIMEOUTS.map(({ id, label }) => ({
+					checked: id === timeout,
+					id,
+					label,
+				}))
+			: null,
+	};
 }

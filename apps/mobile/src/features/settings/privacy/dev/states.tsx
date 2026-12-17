@@ -14,6 +14,7 @@ import {
 	PRIVACY_6_MONTHS,
 	PRIVACY_6_MONTHS_ALERT,
 	PRIVACY_ALERT_CAPPED,
+	PRIVACY_APP_LOCK_IMMEDIATELY,
 	PRIVACY_APP_LOCK_ON,
 	PRIVACY_APP_LOCK_UNAVAILABLE,
 	PRIVACY_LETTERS_ON,
@@ -46,6 +47,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixturePrivacy state={PRIVACY_APP_LOCK_ON} />,
 		title: "Privacy: app lock on",
+	},
+	{
+		id: "privacy-app-lock-immediately",
+		options: OPTIONS,
+		Screen: () => <FixturePrivacy state={PRIVACY_APP_LOCK_IMMEDIATELY} />,
+		title: "Privacy: app lock on, Immediately",
 	},
 	{
 		id: "privacy-app-lock-unavailable",

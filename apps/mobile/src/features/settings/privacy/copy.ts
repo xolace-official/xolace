@@ -21,11 +21,14 @@ export const PRIVACY_COPY = {
 		title: (ago: string) => `Delete sessions older than ${ago}?`,
 	},
 	appLock: "This phone",
-	appLockNote:
-		Platform.OS === "ios"
-			? "Xolace asks for Face ID, Touch ID or your phone’s passcode when it opens, and after a minute away."
-			: "Xolace asks for your fingerprint, face or your phone’s PIN when it opens, and after a minute away.",
+	appLockNote: (timeout: AppLockTimeout) =>
+		`Xolace asks for ${
+			Platform.OS === "ios"
+				? "Face ID, Touch ID or your phone’s passcode"
+				: "your fingerprint, face or your phone’s PIN"
+		} when it opens, and ${APP_LOCK_TIMEOUTS.find((t) => t.id === timeout)?.away}.`,
 	appLockRow: "App lock",
+	appLockTimeout: "Lock after",
 	appLockUnavailable:
 		"Set a passcode on your phone to use the app lock. Xolace uses your phone’s own lock.",
 	copy: "Get a copy of my data",
@@ -64,6 +67,21 @@ export const PRIVACY_COPY = {
 	title: "Privacy & Data",
 	yourData: "Your data",
 } as const;
+
+/** How long Xolace may stay in the background before the app lock comes back (#1138). */
+export const APP_LOCK_TIMEOUTS = [
+	{
+		away: "each time you come back to it",
+		id: "immediately",
+		label: "Immediately",
+	},
+	{ away: "after a minute away", id: "1_minute", label: "1 minute" },
+	{ away: "after 5 minutes away", id: "5_minutes", label: "5 minutes" },
+	{ away: "after 15 minutes away", id: "15_minutes", label: "15 minutes" },
+	{ away: "after an hour away", id: "1_hour", label: "1 hour" },
+] as const;
+
+export type AppLockTimeout = (typeof APP_LOCK_TIMEOUTS)[number]["id"];
 
 export type Retention = "indefinite" | "1_year" | "6_months";
 

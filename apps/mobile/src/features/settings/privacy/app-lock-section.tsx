@@ -1,28 +1,75 @@
-import { SettingsCard } from "@/components/settings-kit/parts";
-import { PRIVACY_COPY as C } from "@/features/settings/privacy/copy";
+import { View } from "react-native";
+import { Label, Rows, SettingsCard } from "@/components/settings-kit/parts";
+import { ROW_TALL } from "@/components/settings-kit/settings-layout";
+import { TintPress } from "@/components/settings-kit/tint-press";
+import { Icon } from "@/components/shared/icon";
+import {
+	PRIVACY_COPY as C,
+	PRIVACY_ICONS as I,
+} from "@/features/settings/privacy/copy";
 import { usePrivacyScreen } from "@/features/settings/privacy/privacy-data";
+import { appLockSection } from "@/features/settings/privacy/privacy-model";
 import { Section } from "@/features/settings/privacy/section";
 import { SettingsSwitchRow } from "@/features/settings/settings-switch-row";
+import { useTokenColor } from "@/lib/use-token-color";
 
-/** The app lock on this phone. Once it's on, it can always be turned off. */
+const CHECK_GLYPH = 15;
+
+/** The app lock on this phone, and while it's on, how long until it locks again. */
 export function AppLockSection() {
 	const { state, actions } = usePrivacyScreen();
-	const { on, available } = state.appLock;
-	const cantTurnOn = !on && available !== true;
-	const noPasscode = !on && available === false;
+	const accent = useTokenColor("accent");
+	const section = appLockSection(state.appLock);
 	return (
-		<Section
-			note={noPasscode ? C.appLockUnavailable : C.appLockNote}
-			title={C.appLock}
-		>
-			<SettingsCard>
-				<SettingsSwitchRow
-					disabled={cantTurnOn}
-					label={C.appLockRow}
-					onChange={actions.setAppLock}
-					value={on}
-				/>
-			</SettingsCard>
-		</Section>
+		<>
+			<Section note={section.note} title={C.appLock}>
+				<SettingsCard>
+					<SettingsSwitchRow
+						disabled={section.switchDisabled}
+						label={C.appLockRow}
+						onChange={actions.setAppLock}
+						value={state.appLock.on}
+					/>
+				</SettingsCard>
+			</Section>
+			{section.timeouts ? (
+				<Section title={C.appLockTimeout}>
+					<SettingsCard>
+						<View
+							accessibilityLabel={C.appLockTimeout}
+							accessibilityRole="radiogroup"
+						>
+							<Rows>
+								{section.timeouts.map((t) => (
+									<TintPress
+										accessibilityLabel={t.label}
+										accessibilityRole="radio"
+										accessibilityState={{ checked: t.checked }}
+										className={ROW_TALL}
+										key={t.id}
+										onPress={() => {
+											if (!t.checked) {
+												actions.pickAppLockTimeout(t.id);
+											}
+										}}
+										testID={`app-lock-timeout-${t.id}`}
+									>
+										<Label>{t.label}</Label>
+										{t.checked ? (
+											<Icon
+												color={accent}
+												name={I.check}
+												size={CHECK_GLYPH}
+												weight="semibold"
+											/>
+										) : null}
+									</TintPress>
+								))}
+							</Rows>
+						</View>
+					</SettingsCard>
+				</Section>
+			) : null}
+		</>
 	);
 }

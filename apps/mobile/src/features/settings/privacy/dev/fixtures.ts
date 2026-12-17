@@ -12,6 +12,7 @@ export const PRIVACY_ACTIONS: Privacy["actions"] = {
 	openDelete: ignore,
 	openPolicy: ignore,
 	openRemember: ignore,
+	pickAppLockTimeout: ignore,
 	pickRetention: ignore,
 	setAppLock: ignore,
 	setMemory: ignore,
@@ -26,7 +27,7 @@ const PAST_1_YEAR: PastRetention = { capped: false, count: 8 };
 export const PAST_CAPPED: PastRetention = { capped: true, count: 100 };
 
 export const PRIVACY_TOP: State = {
-	appLock: { available: true, on: false },
+	appLock: { available: true, on: false, timeout: "1_minute" },
 	applying: false,
 	guessesToCheck: 2,
 	loading: false,
@@ -77,12 +78,17 @@ export const PRIVACY_POLICY_OPEN: State = { ...PRIVACY_TOP, policyOpen: true };
 
 export const PRIVACY_APP_LOCK_ON: State = {
 	...PRIVACY_TOP,
-	appLock: { available: true, on: true },
+	appLock: { available: true, on: true, timeout: "1_minute" },
+};
+
+export const PRIVACY_APP_LOCK_IMMEDIATELY: State = {
+	...PRIVACY_TOP,
+	appLock: { available: true, on: true, timeout: "immediately" },
 };
 
 export const PRIVACY_APP_LOCK_UNAVAILABLE: State = {
 	...PRIVACY_TOP,
-	appLock: { available: false, on: false },
+	appLock: { available: false, on: false, timeout: "1_minute" },
 };
 
 export const PRIVACY_LOADING: State = { ...PRIVACY_TOP, loading: true };

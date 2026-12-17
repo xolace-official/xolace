@@ -107,6 +107,7 @@ export function usePrivacy(
 			},
 			openPolicy: () => setPolicyOpen(true),
 			openRemember: () => router.push("/remember"),
+			pickAppLockTimeout: appLock.pickTimeout,
 			pickRetention: (to) => {
 				if (preferences === undefined || applying) {
 					return;
@@ -131,7 +132,11 @@ export function usePrivacy(
 			},
 		},
 		state: {
-			appLock: { available: appLock.available, on: appLock.on },
+			appLock: {
+				available: appLock.available,
+				on: appLock.on,
+				timeout: appLock.timeout,
+			},
 			applying,
 			guessesToCheck,
 			loading: preferences === undefined,

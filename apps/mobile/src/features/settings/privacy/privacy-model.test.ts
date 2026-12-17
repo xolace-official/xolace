@@ -7,6 +7,7 @@ import {
 	PRIVACY_6_MONTHS_ALERT,
 } from "@/features/settings/privacy/dev/fixtures";
 import {
+	appLockSection,
 	askAfterCount,
 	deleteSheet,
 	deletionAlreadyRequested,
@@ -104,5 +105,53 @@ describe("deleteSheet", () => {
 		const line = "Pieces you’ve made, and their music";
 		expect(deleteSheet("data", "free", "ios").goes).toContain(line);
 		expect(deleteSheet("account", "free", "ios").goes).toContain(line);
+	});
+});
+
+describe("appLockSection (#1138)", () => {
+	it("hides the timeout picker while the lock is off", () => {
+		expect(
+			appLockSection({ available: true, on: false, timeout: "1_minute" })
+				.timeouts
+		).toBeNull();
+	});
+
+	it("offers exactly the five timeouts while on, the chosen one checked", () => {
+		const { timeouts } = appLockSection({
+			available: true,
+			on: true,
+			timeout: "1_minute",
+		});
+		expect(timeouts).toEqual([
+			{ checked: false, id: "immediately", label: "Immediately" },
+			{ checked: true, id: "1_minute", label: "1 minute" },
+			{ checked: false, id: "5_minutes", label: "5 minutes" },
+			{ checked: false, id: "15_minutes", label: "15 minutes" },
+			{ checked: false, id: "1_hour", label: "1 hour" },
+		]);
+	});
+
+	it("says when it locks again, by the timeout", () => {
+		const note = (timeout: "immediately" | "1_hour") =>
+			appLockSection({ available: true, on: true, timeout }).note;
+		expect(note("immediately")).toMatch(/each time you come back to it\.$/);
+		expect(note("1_hour")).toMatch(/after an hour away\.$/);
+	});
+
+	it("can't be turned on without a phone passcode, and says why", () => {
+		expect(
+			appLockSection({ available: false, on: false, timeout: "1_minute" })
+		).toMatchObject({
+			note: "Set a passcode on your phone to use the app lock. Xolace uses your phone’s own lock.",
+			switchDisabled: true,
+			timeouts: null,
+		});
+	});
+
+	it("can always be turned off once on", () => {
+		expect(
+			appLockSection({ available: false, on: true, timeout: "1_minute" })
+				.switchDisabled
+		).toBe(false);
 	});
 });
