@@ -41,6 +41,16 @@ describe("app lock events (#1138)", () => {
 		expect(allowlisted("app_lock_timeout_changed", nested)).toEqual({});
 	});
 
+	it("drops a timeout that isn't one of the choices", () => {
+		const unknown = { timeout: "90_seconds" } as unknown as Parameters<
+			typeof allowlisted<"app_lock_timeout_changed">
+		>[1];
+		expect(allowlisted("app_lock_timeout_changed", unknown)).toEqual({});
+		expect(allowlisted("app_lock_enabled", { timeout: "immediately" })).toEqual(
+			{ timeout: "immediately" }
+		);
+	});
+
 	it("sends turning it off with nothing else", () => {
 		const posthog = fake();
 		trackAppLockDisabled(posthog);

@@ -1,6 +1,6 @@
 import type { PostHog } from "posthog-react-native";
 import { lockTimeoutOf } from "@/features/app-lock/app-lock-setting";
-import type { LockTimeout } from "@/lib/lock-timeouts";
+import { LOCK_TIMEOUT_IDS, type LockTimeout } from "@/lib/lock-timeouts";
 
 /**
  * What the app tells PostHog about the app lock (#1138): turned on, turned off, and the
@@ -20,27 +20,36 @@ type AppLockEvents = {
 };
 type AppLockEvent = keyof AppLockEvents;
 
-/** Every key each event may carry; a key added to a type and not here fails to compile. */
-const APP_LOCK_EVENT_KEYS = {
-	app_lock_disabled: [],
-	app_lock_enabled: ["timeout"],
-	app_lock_timeout_changed: ["timeout"],
+const isTimeout = (value: unknown): value is LockTimeout =>
+	(LOCK_TIMEOUT_IDS as readonly unknown[]).includes(value);
+
+type Check = (value: unknown) => boolean;
+
+/**
+ * Every key each event may carry, with the values it may take; a key added to a type and
+ * not here fails to compile.
+ */
+const APP_LOCK_EVENT_PROPS = {
+	app_lock_disabled: {},
+	app_lock_enabled: { timeout: isTimeout },
+	app_lock_timeout_changed: { timeout: isTimeout },
 } as const satisfies {
-	[E in AppLockEvent]: readonly (keyof AppLockEvents[E])[];
+	[E in AppLockEvent]: { readonly [K in keyof AppLockEvents[E]]: Check };
 };
 
 type Capture = Pick<PostHog, "capture">;
 
-/** Only the event's own keys, with plain values, leave the app. */
+/** Only the event's own keys, with values it allows, leave the app. */
 export function allowlisted<E extends AppLockEvent>(
 	event: E,
 	properties: AppLockEvents[E]
 ) {
-	const allowed: readonly string[] = APP_LOCK_EVENT_KEYS[event];
+	const checks: Readonly<Record<string, Check>> = APP_LOCK_EVENT_PROPS[event];
 	const kept: Record<string, string | number | boolean> = {};
 	for (const [key, value] of Object.entries(properties)) {
+		const allows = Object.hasOwn(checks, key) ? checks[key] : undefined;
 		if (
-			allowed.includes(key) &&
+			allows?.(value) &&
 			(typeof value === "string" ||
 				typeof value === "number" ||
 				typeof value === "boolean")
