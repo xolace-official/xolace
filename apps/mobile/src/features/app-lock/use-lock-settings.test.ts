@@ -277,6 +277,41 @@ describe("saves that land late", () => {
 });
 
 describe("turning the lock on and off", () => {
+	it("a double tap on the switch saves and sends once", async () => {
+		phone.canAuthenticate.mockResolvedValue(true);
+		phone.readSetting.mockResolvedValue({ enabled: false, timeoutMs: 60_000 });
+		phone.saveSetting.mockResolvedValue(undefined);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		await act(() =>
+			Promise.all([
+				hook.result().actions.enable(),
+				hook.result().actions.enable(),
+			])
+		);
+		expect(phone.saveSetting).toHaveBeenCalledTimes(1);
+		expect(events()).toEqual(["app_lock_enabled"]);
+		hook.unmount();
+	});
+
+	it("on a phone with no passcode, a double tap off sends app_lock_disabled once", async () => {
+		const { hook } = await unlockedApp();
+		phone.canAuthenticate.mockResolvedValue(false);
+		await act(() =>
+			Promise.all([
+				hook.result().actions.disable(),
+				hook.result().actions.disable(),
+			])
+		);
+		expect(hook.result().state.status).toBe("off");
+		expect(phone.saveSetting).toHaveBeenCalledTimes(1);
+		expect(events()).toEqual(["app_lock_disabled"]);
+		hook.unmount();
+	});
+
 	it("sends app_lock_enabled with the timeout it starts on", async () => {
 		phone.canAuthenticate.mockResolvedValue(true);
 		phone.readSetting.mockResolvedValue({ enabled: false, timeoutMs: 300_000 });

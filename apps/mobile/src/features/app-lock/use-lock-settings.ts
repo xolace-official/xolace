@@ -79,22 +79,33 @@ export function useLockSettings(
 		// If the check itself fails, assume the phone can confirm, so it still prompts.
 		const phoneCanConfirm = await canAuthenticate().catch(() => true);
 		setAvailable(phoneCanConfirm);
-		if (send({ phoneCanConfirm, type: "disable" }).status === "off") {
+		const before = read();
+		const after = send({ phoneCanConfirm, type: "disable" });
+		if (after !== before && after.status === "off") {
 			await saveOff();
 		}
 	}, [read, saveOff, send, setAvailable, userId]);
 
 	const enable = useCallback(
 		async (available: boolean | null) => {
-			if (!(userId && available) || read().status !== "off") {
+			const before = read();
+			if (!(userId && available)) {
 				return;
 			}
+			const on = send({ type: "enable" });
+			if (on === before) {
+				return;
+			}
+			const save = persist(true);
 			try {
-				await persist(true).run;
-				const on = send({ type: "enable" });
+				await save.run;
 				trackAppLockEnabled(posthog, on.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 			} catch {
-				toast(C.enableFailed, { variant: "danger" });
+				if (save.isLatest()) {
+					// Never saved on, so it goes off again without a prompt.
+					send({ phoneCanConfirm: false, type: "disable" });
+					toast(C.enableFailed, { variant: "danger" });
+				}
 			}
 		},
 		[persist, posthog, read, send, userId]
