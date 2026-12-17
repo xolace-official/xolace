@@ -265,6 +265,36 @@
         "!src/store/use-account-flag.ts"
       ],
       "plugins": ["../../tools/biome/no-unreasoned-effect.grit"]
+    },
+    {
+      "includes": [
+        "src/**",
+        "!**/*.test.*",
+        "!src/app/(intake)/**",
+        "!src/components/shared/**",
+        "!src/components/ui/**",
+        "!src/components/xolace-face/**",
+        "!src/context/app-theme-context.tsx",
+        "!src/context/session-mode-context.tsx",
+        "!src/features/app-lock/**",
+        "!src/features/connect/**",
+        "!src/features/feedback/**",
+        "!src/features/intake/**",
+        "!src/features/kindling/**",
+        "!src/features/lantern/**",
+        "!src/features/letters/**",
+        "!src/features/player/**",
+        "!src/features/purchases/**",
+        "!src/features/ratings/**",
+        "!src/features/reflect/**",
+        "!src/helpers/hooks/**",
+        "!src/lib/haptics/**",
+        "!src/lib/path-session/**",
+        "!src/lib/speech/**",
+        "!src/lib/stream-chat/**",
+        "!src/lib/test/**"
+      ],
+      "plugins": ["../../tools/biome/no-manual-memo.grit"]
     }
   ],
   "javascript": {

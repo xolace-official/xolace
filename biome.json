@@ -164,6 +164,10 @@
       "plugins": ["./tools/biome/no-unreasoned-effect.grit"]
     },
     {
+      "includes": ["apps/web/**", "apps/admin/**", "!**/*.test.*"],
+      "plugins": ["./tools/biome/no-manual-memo.grit"]
+    },
+    {
       "includes": ["apps/cli/**"],
       "linter": {
         "rules": {
