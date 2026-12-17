@@ -276,6 +276,18 @@ describe("where the prompt's passcode screen leaves the app (Android 7–10)", (
 		expect(appLockView(opened).status).toBe("unlocked");
 	});
 
+	it("on Immediately, a successful unlock stays open however late JS sees the return", () => {
+		const prompting = startPrompt(run([on(0), at("active", 0)], leaves()));
+		const behind = appLockStep(prompting, at("background", 100));
+		const opened = result(behind, "success", 4800);
+		const lateActive = appLockStep(
+			opened,
+			at("active", 4800 + PROMPT_SETTLE_MS + 500)
+		);
+		expect(appLockView(lateActive)).toMatchObject(UNLOCKED_ON);
+		expect(appLockView(awayFor(lateActive, 1)).status).toBe("locked");
+	});
+
 	it("a background with no prompt running locks at once on Immediately", () => {
 		expect(appLockView(awayFor(unlocked(0, leaves()), 0)).status).toBe(
 			"locked"

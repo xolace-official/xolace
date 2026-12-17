@@ -93,8 +93,9 @@ export function resultStep(
 	}
 	switch (event.result) {
 		case "success":
-			// Just proved who they are, so time spent at the prompt isn't time away.
-			return { ...done, away: ended, message: null, status: "unlocked" };
+			// Just proved who they are, so neither the prompt nor the return as its screen
+			// closes is time away, however late JS sees that return.
+			return { ...done, away: null, message: null, status: "unlocked" };
 		case "cancelled":
 			return { ...done, message: null };
 		default:
