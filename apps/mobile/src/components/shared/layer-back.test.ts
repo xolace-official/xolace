@@ -18,6 +18,16 @@ describe("a layer's back", () => {
 		expect(first).not.toHaveBeenCalled();
 	});
 
+	it("takes one back per open thing, even before what it closed has gone", () => {
+		const back = createLayerBack();
+		const close = vi.fn();
+		back.add(close);
+
+		expect(back.takeBack()).toBe(true);
+		expect(back.takeBack()).toBe(false);
+		expect(close).toHaveBeenCalledOnce();
+	});
+
 	it("is the layer's again once what was open has closed", () => {
 		const back = createLayerBack();
 		const remove = back.add(vi.fn());

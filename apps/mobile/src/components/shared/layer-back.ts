@@ -17,9 +17,13 @@ export function createLayerBack() {
 				}
 			};
 		},
-		/** Closes what opened last. False when nothing in the layer is open. */
+		/**
+		 * Closes what opened last, and drops it at once: a second back before the close has
+		 * rendered (or a menu that drew nothing) goes on down, never swallowed. False when
+		 * nothing in the layer is open.
+		 */
 		takeBack() {
-			const close = closers.at(-1);
+			const close = closers.pop();
 			close?.();
 			return close !== undefined;
 		},
