@@ -1,13 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useState } from "react";
-import {
-	AppState,
-	BackHandler,
-	Keyboard,
-	Modal,
-	Platform,
-	View,
-} from "react-native";
+import { BackHandler, Modal, Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { FullWindowOverlay } from "react-native-screens";
 import { createLayerBack } from "@/components/shared/layer-back";
@@ -16,6 +9,7 @@ import { useAppTheme } from "@/context/app-theme-context";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { AppLockScreen } from "@/features/app-lock/app-lock-screen";
 import { coverLayer } from "@/features/app-lock/cover-layer";
+import { useKeyboardAway } from "@/features/app-lock/use-keyboard-away";
 import { useLockHelp } from "@/features/app-lock/use-lock-help";
 import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { a11yHidden } from "@/lib/utils";
@@ -60,7 +54,7 @@ export function AppLockCover({
 	// until the owner confirms it's them.
 	const onBack = closeHelp;
 	useBackWhile(layer === "in-tree", onBack);
-	useKeyboardAway(state.covered);
+	useKeyboardAway(state);
 	return (
 		<View className="flex-1">
 			<View className="flex-1" {...a11yHidden(state.covered)}>
@@ -163,23 +157,4 @@ function useBackWhile(active: boolean, onBack: () => void) {
 		});
 		return () => back.remove();
 	}, [active, onBack]);
-}
-
-/**
- * While covered, the keyboard beneath closes: when the cover goes up, and on every return
- * to the app, since iOS keeps its keyboard window above the overlay.
- */
-function useKeyboardAway(covered: boolean) {
-	useEffect(() => {
-		if (!covered) {
-			return;
-		}
-		Keyboard.dismiss();
-		const returns = AppState.addEventListener("change", (next) => {
-			if (next === "active") {
-				Keyboard.dismiss();
-			}
-		});
-		return () => returns.remove();
-	}, [covered]);
 }
