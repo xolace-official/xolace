@@ -164,7 +164,16 @@
       "plugins": ["./tools/biome/no-unreasoned-effect.grit"]
     },
     {
-      "includes": ["apps/web/**", "apps/admin/**", "!**/*.test.*"],
+      "includes": [
+        "apps/web/**",
+        "apps/admin/**",
+        "packages/ui/**",
+        "!packages/ui/src/components/file-upload.tsx",
+        "!packages/ui/src/components/sidebar.tsx",
+        "!packages/ui/src/components/sortable.tsx",
+        "!packages/ui/src/components/stepper.tsx",
+        "!**/*.test.*"
+      ],
       "plugins": ["./tools/biome/no-manual-memo.grit"]
     },
     {

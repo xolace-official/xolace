@@ -111,6 +111,17 @@ in `features/reflect/session` (29), so start with the small folders.
 
 Never add a `!` line: new code takes the rule.
 
+## Manual memoization in `packages/ui` (48 calls, 4 files, 4 entries)
+
+`packages/ui` took the `no-manual-memo` rule once admin's coverage test showed web and
+admin's builds compile it. Four vendored components had calls, each a `!` line in the
+rule's override in the root `biome.json`: `file-upload.tsx` (18), `stepper.tsx` (17),
+`sortable.tsx` (11) and `sidebar.tsx` (2). The compiler skips the first three
+(`apps/admin/src/react-compiler-coverage.test.ts` lists why), so fix what it names
+before dropping their memos; in `stepper.tsx` and `sortable.tsx` the memos themselves
+are part of why it skips. Pay one off as for mobile: delete its `!` line, then
+`bunx biome lint packages/ui`.
+
 ## `packages/backend` (55 errors, 1 rule)
 
 Paths: `convex/**`, `scripts/**`.
