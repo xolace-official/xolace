@@ -7,10 +7,12 @@ import { fitSheet, type RootScreen } from "@/lib/root-screen";
  */
 export const giftsScreens: readonly RootScreen[] = [
 	{
+		capture: "follows",
 		name: "gift/[code]",
 		options: (context) => ({ ...fitSheet(context), headerShown: false }),
 	},
 	{
+		capture: "follows",
 		name: "gift-code",
 		options: (context) => ({ ...fitSheet(context), headerShown: false }),
 	},

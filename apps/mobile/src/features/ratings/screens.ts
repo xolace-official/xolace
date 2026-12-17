@@ -4,6 +4,7 @@ const REDUCED_FADE_MS = 200;
 
 export const ratingsScreens: readonly RootScreen[] = [
 	{
+		capture: "follows",
 		name: "ratings/whats-new",
 		options: ({ background }) => ({
 			contentStyle: { backgroundColor: background },
@@ -12,6 +13,7 @@ export const ratingsScreens: readonly RootScreen[] = [
 		}),
 	},
 	{
+		capture: "follows",
 		name: "ratings/rate",
 		options: ({ reducedMotion }) => ({
 			animation: "fade",
@@ -21,5 +23,5 @@ export const ratingsScreens: readonly RootScreen[] = [
 			statusBarStyle: "light",
 		}),
 	},
-	{ name: "ratings/tell-us", options: fitSheet },
+	{ capture: "follows", name: "ratings/tell-us", options: fitSheet },
 ];

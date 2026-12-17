@@ -4,8 +4,13 @@ import { fitSheet, type RootScreen } from "@/lib/root-screen";
 const SECTIONS_DETENT = 0.92;
 
 export const piecesScreens: readonly RootScreen[] = [
-	{ name: "pieces/compose", options: { headerShown: true } },
 	{
+		capture: "follows",
+		name: "pieces/compose",
+		options: { headerShown: true },
+	},
+	{
+		capture: "follows",
 		name: "pieces/sections",
 		options: (context) => ({
 			...fitSheet(context),
