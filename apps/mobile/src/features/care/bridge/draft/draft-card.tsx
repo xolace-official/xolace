@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { AiLabel } from "@/components/shared/ai-label";
 import { AppText } from "@/components/shared/app-text";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
@@ -37,16 +38,20 @@ function Settling({ text }: { text: string }) {
 
 export function DraftCard() {
 	const { state, actions } = useBridgeScreen();
-	const { text, written } = state.draft;
+	const { text, written, status } = state.draft;
 	const [editing, setEditing] = useState(false);
 	const muted = useTokenColor("muted");
 	const scheme = useScheme();
 
 	return (
 		<View className="gap-3 rounded-[26px] border border-continuous border-separator bg-surface p-4.5">
-			<AppText color="muted" variant="overline">
-				{COPY.draft.label}
-			</AppText>
+			<View className="flex-row items-center justify-between gap-3">
+				<AppText color="muted" variant="overline">
+					{COPY.draft.label}
+				</AppText>
+				{/* Only over the model's draft: after an error or the day's last draft the card holds our template. */}
+				{status === "success" ? <AiLabel text={COPY.draft.ai} /> : null}
+			</View>
 			{editing ? (
 				<TextInput
 					accessibilityLabel={COPY.draft.label}

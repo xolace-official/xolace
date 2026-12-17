@@ -170,6 +170,15 @@ describe("progressText", () => {
 describe("cardText", () => {
 	const v = trailView(FOUR) as TrailView;
 
+	it("labels a twig's words as the AI's, never the all-tended card", () => {
+		expect(cardText(v.twigs, ["wait", "wait", "wait", "wait"], 0).ai).toBe(
+			true
+		);
+		expect(cardText(v.twigs, ["done", "done", "done", "done"], 4).ai).toBe(
+			false
+		);
+	});
+
 	it("marks tended and passed twigs", () => {
 		expect(cardText(v.twigs, ["undo", "wait", "wait", "wait"], 0).row).toBe(
 			"undo"

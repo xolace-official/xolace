@@ -1,5 +1,6 @@
 export const COPY = {
 	draft: {
+		ai: "Drafted by AI",
 		back: "Back",
 		done: "Done",
 		doneHint: "Finish and return home",

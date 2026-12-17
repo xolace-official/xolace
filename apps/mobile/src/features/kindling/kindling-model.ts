@@ -247,6 +247,7 @@ export function cardText(
 			eyebrow = A.eyebrowSome;
 		}
 		return {
+			ai: false,
 			eyebrow,
 			note: null,
 			row: "all" as CardRow,
@@ -256,6 +257,7 @@ export function cardText(
 		};
 	}
 	const base = {
+		ai: true, // the twig's why (and a try's title) are the model's words
 		note: null as string | null,
 		row: state as CardRow,
 		title: twig.title,
