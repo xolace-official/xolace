@@ -20,12 +20,11 @@ const REGISTRY: readonly RootScreen[] = [
 	},
 ];
 
-type Route = { key: string; name: string };
-
-type Group = { key: string; name: string; state?: unknown };
+type Stack = NonNullable<Parameters<typeof privateScreensShown>[0]>;
+type Route = Stack["routes"][number];
 
 /** The root navigation state as expo-router 58 gives it: the app's stack inside `__root`. */
-const rooted = (group: Group) => ({
+const rooted = (group: Route): Stack => ({
 	index: 0,
 	routes: [
 		{
