@@ -13,7 +13,7 @@ export function useReplyVoice() {
 	const player = useAudioPlayer(null);
 	const status = useAudioPlayerStatus(player);
 	const focus = useRef(null);
-	const hasVoice = useRef(false);
+	const hasVoice = useRef<boolean>(false);
 	const onLoaded = useRef<((ms: number) => void) | null>(null);
 	const voiceMs =
 		status.isLoaded && status.duration > 0 ? status.duration * MS_PER_S : null;

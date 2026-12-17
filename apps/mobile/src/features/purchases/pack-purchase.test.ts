@@ -27,23 +27,25 @@ describe("buying a credit pack from the store (#968)", () => {
 	});
 
 	it("a cancel is its own outcome, not a failure", async () => {
-		const store = sdk(async () => {
-			throw Object.assign(new Error("cancelled"), { userCancelled: true });
-		});
+		const store = sdk(() =>
+			Promise.reject(
+				Object.assign(new Error("cancelled"), { userCancelled: true })
+			)
+		);
 		expect(await purchasePack(store, "profile_1", PKG)).toBe("cancelled");
 	});
 
 	it("a payment the store hasn't charged yet is pending, not a failure", async () => {
-		const store = sdk(async () => {
-			throw Object.assign(new Error("payment pending"), { code: "20" });
-		});
+		const store = sdk(() =>
+			Promise.reject(
+				Object.assign(new Error("payment pending"), { code: "20" })
+			)
+		);
 		expect(await purchasePack(store, "profile_1", PKG)).toBe("pending");
 	});
 
 	it("a store error is a failure", async () => {
-		const store = sdk(async () => {
-			throw new Error("store down");
-		});
+		const store = sdk(() => Promise.reject(new Error("store down")));
 		expect(await purchasePack(store, "profile_1", PKG)).toBe("failed");
 	});
 });

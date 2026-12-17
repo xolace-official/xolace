@@ -141,7 +141,7 @@ export function QuoteSheets({
 						scale={CAPTURE_SCALE}
 						text={text}
 					/>
-					{video && (
+					{video ? (
 						<ShareCard
 							background={b}
 							fmt={ui.fmt}
@@ -150,7 +150,7 @@ export function QuoteSheets({
 							text={text}
 							transparent
 						/>
-					)}
+					) : null}
 				</View>
 			)}
 		</>

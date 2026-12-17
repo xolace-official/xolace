@@ -40,6 +40,7 @@ export default function AppTabs() {
 	const accent = useThemeColor("accent");
 	const background = useThemeColor("background");
 	const unread = useUnreadBadge();
+	const unreadLabel = unread ? String(unread) : undefined;
 	const piecesDot = usePiecesDot();
 	const showPlayer = useMiniPlayerShown();
 	const avatarIcon = useYouTabIcon();
@@ -57,11 +58,11 @@ export default function AppTabs() {
 				screenListeners={SCREEN_LISTENERS}
 				tintColor={accent}
 			>
-				{showPlayer && glass && (
+				{showPlayer && glass ? (
 					<NativeTabs.BottomAccessory>
 						<MiniPlayerAccessory />
 					</NativeTabs.BottomAccessory>
-				)}
+				) : null}
 				{TABS.map((tab) => (
 					<NativeTabs.Trigger
 						disableAutomaticContentInsets={tab.ownInsets}
@@ -82,7 +83,7 @@ export default function AppTabs() {
 						{tab.badge === "unread" && (
 							// No children at zero: `hidden` alone still painted a "0".
 							<NativeTabs.Trigger.Badge hidden={!unread}>
-								{unread ? String(unread) : undefined}
+								{unreadLabel}
 							</NativeTabs.Trigger.Badge>
 						)}
 						{tab.badge === "pieces" && (

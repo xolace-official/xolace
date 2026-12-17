@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import { router } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useLettersCalls, useReceivedLetter } from "../use-letters-data";
 import type { LetterReport } from "./report-data";
 
@@ -13,13 +13,13 @@ const close = () =>
 export function useReport(id: string): LetterReport {
 	const calls = useLettersCalls();
 	const letter = useReceivedLetter(id);
-	const closed = useRef(false);
-	const leave = () => {
+	const closed = useRef<boolean>(false);
+	const leave = useCallback(() => {
 		if (!closed.current) {
 			closed.current = true;
 			close();
 		}
-	};
+	}, []);
 	const gone = letter === null;
 	useEffect(() => {
 		if (gone) {

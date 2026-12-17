@@ -61,7 +61,7 @@ export function SessionModeProvider({
 	const [, forceRefresh] = useReducer((n: number) => n + 1, 0);
 	const mode: SessionMode = computeMode();
 
-	const nightAppliedRef = useRef(false);
+	const nightAppliedRef = useRef<boolean>(false);
 
 	const applyNightTheme = useCallback(() => {
 		if (nightAppliedRef.current) {
@@ -91,8 +91,8 @@ export function SessionModeProvider({
 			return;
 		}
 
-		const mode = storedTheme === "system" ? "dark" : storedTheme;
-		setThemeWithFonts(themeVariant(colorThemeId, mode));
+		const dayMode = storedTheme === "system" ? "dark" : storedTheme;
+		setThemeWithFonts(themeVariant(colorThemeId, dayMode));
 	}, [setPreviousTheme]);
 
 	useEffect(() => {
@@ -115,6 +115,7 @@ export function SessionModeProvider({
 		return () => sub.remove();
 	}, []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: mode retriggers this so the timer is rescheduled for the next boundary after each crossing.
 	useEffect(() => {
 		if (!active) {
 			return;

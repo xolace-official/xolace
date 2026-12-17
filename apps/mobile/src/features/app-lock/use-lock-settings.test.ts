@@ -50,14 +50,15 @@ vi.mock("@/components/shared/toast", () => ({
 	toast: phone.toast,
 }));
 
-const settle = () => act(async () => {});
+const settle = () => act(() => Promise.resolve());
 
 /** Starts an action and lets it render; the returned call waits for it to finish. */
 async function start(run: () => unknown) {
 	let pending: Promise<unknown> = Promise.resolve();
-	await act(async () => {
+	await act(() => {
 		// The actions are typed as returning nothing, but they're async.
 		pending = Promise.resolve(run());
+		return Promise.resolve();
 	});
 	return () => pending;
 }

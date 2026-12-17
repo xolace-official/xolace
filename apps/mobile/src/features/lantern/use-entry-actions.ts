@@ -1,3 +1,4 @@
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
@@ -38,7 +39,9 @@ export function useEntryActions(): EntryActions {
 				if (action === Share.sharedAction) {
 					trackLibrary(posthog, "library_entry_shared", { slug: entry.slug });
 				}
-			} catch {}
+			} catch (error) {
+				captureException(error);
+			}
 		},
 	};
 }

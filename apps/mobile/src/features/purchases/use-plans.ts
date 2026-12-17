@@ -4,6 +4,9 @@ import type { Plans } from "@/features/purchases/plans";
 import { useRevenueCat } from "@/features/purchases/revenuecat-context";
 import { useIntroEligibility } from "@/features/purchases/use-intro-eligibility";
 
+/** A switch flipped by hand: read as the boolean it is, not today's `true`. */
+const PAYMENTS: boolean = appConfig.features.payments;
+
 export function usePlans() {
 	const { isLoading, offerings, purchase, refreshOfferings } = useRevenueCat();
 	const annual = offerings?.current?.annual ?? null;
@@ -19,7 +22,7 @@ export function usePlans() {
 		},
 	};
 	// Payments live but nothing to sell: never a purchasable-looking button (App Review 2.1).
-	const unavailable = appConfig.features.payments && !annual && !monthly;
+	const unavailable = PAYMENTS && !annual && !monthly;
 
 	useEffect(() => {
 		if (unavailable && !isLoading) {

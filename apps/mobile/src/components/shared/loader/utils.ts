@@ -172,18 +172,14 @@ export const parseKeyframes = (keyframes: LoaderKeyframes): ParsedKeyframes => {
 
 		for (const s of styles) {
 			const transforms = s.transform as Record<string, unknown>[] | undefined;
-			let found = false;
 			if (transforms) {
 				for (const entry of transforms) {
 					const val = extractTransformEntryValue(entry, transformKey);
 					if (val !== undefined) {
 						lastValue = val;
-						found = true;
 						break;
 					}
 				}
-			}
-			if (!found) {
 			}
 			outputRange.push(lastValue);
 		}

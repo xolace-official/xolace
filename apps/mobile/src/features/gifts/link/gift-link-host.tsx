@@ -51,6 +51,7 @@ export function GiftLinkHost({ isPresented, uncovered }: Props) {
 		read();
 	}, []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: code, promptDue and referrerRead are triggers: the store's fields re-run this once the referrer is read, or a code kept.
 	useEffect(() => {
 		// "/" is the landing hand-off to Today: open over Today, not under it.
 		if (

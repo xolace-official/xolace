@@ -87,9 +87,12 @@ function FixturePlayer({
 		}
 		const step = tickMs / MS_PER_S;
 		const id = setInterval(() => {
-			setPosition((p) =>
-				p + step >= duration ? (repeat ? 0 : duration) : p + step
-			);
+			setPosition((p) => {
+				if (p + step >= duration) {
+					return repeat ? 0 : duration;
+				}
+				return p + step;
+			});
 			setSleep((t) => {
 				const { next, pause } = tickSleep(t, step);
 				if (pause) {
@@ -122,11 +125,13 @@ function FixturePlayer({
 			seek,
 			setRepeat,
 			setSleep: (c) => setSleep(pickSleep(c)),
-			settled: (at) =>
-				unguarded ? at : settledPosition(at, lastSeek.current, Date.now()),
+			settled: (heardAt) =>
+				unguarded
+					? heardAt
+					: settledPosition(heardAt, lastSeek.current, Date.now()),
 			setVolume,
 			skip: (by) => {
-				setPosition((at) => skipTarget(at, by, duration));
+				setPosition((current) => skipTarget(current, by, duration));
 			},
 			toggle: () => {
 				setPlaying((p) => !p);

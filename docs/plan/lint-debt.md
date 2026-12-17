@@ -41,15 +41,13 @@ Never add a path to an override: fix the new code instead.
 
 Cheapest first, one PR per batch and package:
 
-1. **Small rules** (10 or fewer): mobile and backend tables, bottom up.
-2. **Likely bugs**: `noLeakedRender` (a bare `0` outside `<Text>` crashes React
-   Native), `useExhaustiveDependencies`, `noUnnecessaryConditions`,
-   `noEmptyBlockStatements`, `useAwait`, `noShadow`, `noEvolvingTypes`,
-   `noUnusedImports`.
-3. **Big and mechanical**, folder by folder: `useConsistentTypeDefinitions` (has
+1. **Small rules** (10 or fewer), then **likely bugs** (`noLeakedRender`,
+   `useExhaustiveDependencies`, `noUnnecessaryConditions`, `noEmptyBlockStatements`,
+   `useAwait`, `noShadow`, `noEvolvingTypes`, `noUnusedImports`): done, December 2026.
+2. **Big and mechanical**, folder by folder: `useConsistentTypeDefinitions` (has
    an unsafe fix), `useTopLevelRegex`, `useDestructuring`, `noNamespaceImport`,
    `noVoid`, `noNonNullAssertion`.
-4. **Decide before fixing**: these may be better switched off for good, as a
+3. **Decide before fixing**: these may be better switched off for good, as a
    written policy, than paid off:
    - `noAwaitInLoops` in Convex: awaiting writes in order inside a mutation is
      often intended, and `Promise.all` changes the behaviour.
@@ -58,18 +56,16 @@ Cheapest first, one PR per batch and package:
    - `noExcessiveCognitiveComplexity`: each one is a refactor; raising the limit
      is an option.
 
-`style/noNestedTernary` is not debt here: it is a warning repo-wide (100 in
-mobile, 18 in backend).
+`style/noNestedTernary` is not debt here: it is a warning repo-wide (80 in
+mobile, 12 in backend).
 
-## `apps/mobile` (2124 errors, 20 rules)
+## `apps/mobile` (1696 errors, 13 rules)
 
 Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 
 | Rule | Count | Files | Most in |
 |---|---:|---:|---|
 | `style/useConsistentTypeDefinitions` | 1039 | 718 | `src/features/reflect` 54, `src/features/today` 54 |
-| `suspicious/noUnnecessaryConditions` | 144 | 78 | `src/features/reflect` 23, `src/lib/widgets` 18 |
-| `correctness/useExhaustiveDependencies` | 120 | 45 | `src/features/today` 24, `src/features/reflect` 23 |
 | `style/noIncrementDecrement` | 109 | 59 | `src/components/xolace-face` 19, `src/features/first-run` 16 |
 | `style/useDestructuring` | 84 | 73 | `src/features/first-run` 9, `src/features/coming-back` 8 |
 | `suspicious/noBitwiseOperators` | 83 | 11 | `src/features/first-run` 44, `src/features/vent` 12 |
@@ -78,14 +74,9 @@ Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 | `complexity/noVoid` | 59 | 28 | `src/features/reflect` 19, `src/features/plus` 9 |
 | `complexity/noExcessiveCognitiveComplexity` | 57 | 51 | `src/features/first-run` 8, `src/features/today` 5 |
 | `suspicious/noArrayIndexKey` | 54 | 46 | `src/features/today` 7, `src/components/shared` 6 |
-| `suspicious/noEmptyBlockStatements` | 42 | 31 | `src/features/reflect` 5, `src/lib/stream-chat` 5 |
-| `correctness/noUnusedImports` | 37 | 23 | `src/features/today` 11, `src/features/quotes` 10 |
-| `suspicious/noShadow` | 37 | 24 | `src/features/pieces` 7, `src/features/today` 5 |
-| `suspicious/noLeakedRender` | 33 | 24 | `src/features/quotes` 16, `src/components/shared` 3 |
 | `style/noNonNullAssertion` | 21 | 11 | `src/components/ui` 10, `src/lib/notification-tap.ts` 3 |
 | `suspicious/noEqualsToNull` | 21 | 16 | `src/features/you` 4, `src/components/shared` 2 |
 | `style/noExportedImports` | 20 | 16 | `src/app/(protected)` 11, `src/features/pieces` 5 |
-| `suspicious/useAwait` | 15 | 7 | `src/features/app-lock` 6, `src/features/purchases` 3 |
 | `performance/noAwaitInLoops` | 12 | 12 | `src/features/gifts` 2, `src/features/quotes` 2 |
 
 ## `packages/backend` (2218 errors, 15 rules)

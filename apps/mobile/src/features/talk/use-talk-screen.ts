@@ -30,7 +30,9 @@ export function useReopenedThread(): Reopen | "loading" | undefined {
 	const { reopen } = useLocalSearchParams<{ reopen?: string }>();
 	const sessionId = reopen as Id<"sessions"> | undefined;
 	const convex = useConvex();
-	const [thread, setThread] = useState<ThreadLine[] | Error>();
+	const [thread, setThread] = useState<ThreadLine[] | Error | undefined>(
+		undefined
+	);
 	useEffect(() => {
 		if (sessionId) {
 			convex
@@ -63,7 +65,7 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	const [micAsk, setMicAsk] = useState(false);
 	const { busy: starting, run: runStart } = useSingleFlight();
 	const [startError, setStartError] = useState<string | null>(null);
-	const justEnded = useRef(false);
+	const justEnded = useRef<boolean>(false);
 
 	useEffect(() => {
 		getRecordingPermissionsAsync()

@@ -38,6 +38,7 @@ export function ReadAloud({ landN }: { landN: number }) {
 	const scale = useSharedValue<number>(IN.from);
 	const on = audio.ready && !heavy;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
 	useEffect(() => {
 		shown.set(0);
 		scale.set(IN.from);

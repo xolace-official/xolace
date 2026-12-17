@@ -66,16 +66,16 @@ function burst(
 		return;
 	}
 	const out = easeOut(seg(u, 0, BURST_OUT));
-	const fall = Math.max(0, u - BURST_DROP) / 1000;
+	const fallT = Math.max(0, u - BURST_DROP) / 1000;
 	const x =
 		g.cx +
 		Math.cos(p.ang) * p.rad * out +
-		Math.sin(u / SWAY.period + p.i) * SWAY.amp * clamp(fall * SWAY.ramp);
+		Math.sin(u / SWAY.period + p.i) * SWAY.amp * clamp(fallT * SWAY.ramp);
 	const y =
 		g.hy +
 		Math.sin(p.ang) * p.rad * ARC_Y * out +
-		GRAVITY * fall * fall +
-		DRIFT * fall;
+		GRAVITY * fallT * fallT +
+		DRIFT * fallT;
 	const o =
 		Math.min(1, out * FADE_IN) *
 		(1 - seg(u, BURST_FADE.from, BURST_FADE.to)) *

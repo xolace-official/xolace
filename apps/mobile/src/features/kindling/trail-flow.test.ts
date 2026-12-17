@@ -18,7 +18,6 @@ import {
 	tendPlays,
 	tendRun,
 	tendStep,
-	undoStep,
 } from "./trail-flow";
 
 const ids = ["a", "b", "c", "d"];

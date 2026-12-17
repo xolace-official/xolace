@@ -8,7 +8,6 @@ import Animated, {
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { BlurView } from "@/components/shared/styled";
-import { cn } from "@/lib/cn";
 import { QuoteIcon } from "../chrome/quote-icons";
 import { type InkPalette, useQuoteInk } from "../chrome/quote-ink";
 import { EASE, T, useQuoteMotion } from "../motion/quote-motion";

@@ -54,9 +54,9 @@ export function useVent(): VentBackend {
 	const [reply, setReply] = useState<VentReply | null>(null);
 	const [capReached, setCapReached] = useState(false);
 	const [micOff, setMicOff] = useState(false);
-	const busy = useRef(false);
+	const busy = useRef<boolean>(false);
 	const result = useRef<VentResult | null>(null);
-	const burnt = useRef(false);
+	const burnt = useRef<boolean>(false);
 	const durationAtStop = useRef(0);
 	const takeUri = useRef<string | null>(null);
 	const consent = useRef<Promise<void> | null>(null);

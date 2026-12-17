@@ -66,6 +66,7 @@ export function useE2ESignIn(
 	}, [setAccountPending, setSeatHeld]);
 
 	// Runs once per attempt: `started` skips a re-run with the same key.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in per attempt; the Clerk and Convex callables are read as they are when it starts, not re-run on each new identity.
 	useEffect(() => {
 		const seat = hold.current;
 		const key = `${attempt}:${email}:${reset}:${onboarded}`;

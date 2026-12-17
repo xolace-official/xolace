@@ -27,6 +27,7 @@ export function NowPlayingHost() {
 	const lapsed = usePlusEntitlement().status === "free";
 	useEffect(() => clearNowPlaying, []);
 	useEffect(() => clearNowPlayingPiece, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: np retriggers the clear: a track opened while lapsed is cleared too.
 	useEffect(() => {
 		if (lapsed) {
 			clearNowPlaying();

@@ -64,6 +64,7 @@ export function useReadSignals(n: {
 	const convex = useConvex();
 
 	const trackedFor = useRef<EntryId | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: tracked once per entry; from and slug are read as they were on open.
 	useEffect(() => {
 		if (isPreview || trackedFor.current === entryId) {
 			return;
@@ -73,7 +74,6 @@ export function useReadSignals(n: {
 			from: from ?? "unknown",
 			slug,
 		});
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [entryId, isPreview]);
 
 	const openedFor = useRef<EntryId | null>(null);

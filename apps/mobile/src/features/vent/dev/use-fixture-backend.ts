@@ -40,7 +40,10 @@ export function useFixtureBackend(
 	};
 	const [micOff, setMicOff] = useState(false);
 	const startedAt = useRef(0);
-	const gate = useRef({ answered: false, burnt: false });
+	const gate = useRef<{ answered: boolean; burnt: boolean }>({
+		answered: false,
+		burnt: false,
+	});
 	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(
 		() => () => {

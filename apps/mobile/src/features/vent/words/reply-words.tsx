@@ -19,7 +19,7 @@ export function ReplyWords() {
 	const k = Math.min(PixelRatio.getFontScale(), BODY_MAX_SCALE);
 	const wrap = useRef<LayoutRectangle | null>(null);
 	const boxes = useRef<(LayoutRectangle | null)[]>(words.map(() => null));
-	const sent = useRef(false);
+	const sent = useRef<boolean>(false);
 	const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
 
 	const report = () => {

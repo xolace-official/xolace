@@ -38,7 +38,7 @@ vi.mock("@/lib/announce", () => ({
 vi.mock("./detect-country", () => ({ detectCountry: () => "GH" }));
 
 const mount = (options: HelpOptions) => renderHook(useHelp, options);
-const settle = () => act(async () => {});
+const settle = () => act(() => Promise.resolve());
 
 afterEach(() => {
 	vi.clearAllMocks();

@@ -96,13 +96,14 @@ export function useFixtureReflect(
 		}
 		timers.current = [];
 	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; clear reads only the timers ref.
 	useEffect(() => clear, []);
 
-	const runWait = (answer: Answer) => {
-		if (answer === "offline") {
+	const runWait = (waitAnswer: Answer) => {
+		if (waitAnswer === "offline") {
 			return;
 		}
-		const t = TIMES[answer];
+		const t = TIMES[waitAnswer];
 		if (t.s1 >= 0) {
 			after(t.s1 * S_MS, () => ({ waitStage: 1 }));
 		}

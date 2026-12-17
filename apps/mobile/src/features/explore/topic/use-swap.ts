@@ -27,7 +27,7 @@ const RISE_IN = {
 export function useSwap(beforeIn: () => void, reduced: boolean) {
 	const opacity = useSharedValue(1);
 	const rise = useSharedValue(0);
-	const busy = useRef(false);
+	const busy = useRef<boolean>(false);
 
 	const run = (change: () => void) => {
 		if (busy.current) {

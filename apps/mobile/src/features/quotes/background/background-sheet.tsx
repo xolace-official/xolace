@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { ScrollView, useWindowDimensions } from "react-native";
 import { Presets } from "react-native-pulsar";
-import { AppText } from "@/components/shared/app-text";
 import type { PlusStatus } from "@/features/purchases/plus-status";
-import { QuoteIcon } from "../chrome/quote-icons";
-import { type InkPalette, useQuoteInk } from "../chrome/quote-ink";
+import type { InkPalette } from "../chrome/quote-ink";
 import { QUOTE_COPY } from "../copy";
 import type { QuoteBackground } from "../quotes-model";
 import { QuoteSheet } from "../sheets/quote-sheet";
 import { Segments, SheetNote } from "../sheets/sheet-parts";
-import { POSTER_SEMI } from "../stage/quote-type";
 import { BackgroundTile, TILE } from "./background-tile";
 import { inWindow, tilePlays, tileWindow } from "./tile-window";
 
@@ -116,7 +113,7 @@ export function BackgroundSheet(p: Props) {
 					/>
 				))}
 			</ScrollView>
-			{note && <SheetNote ink={p.ink}>{note}</SheetNote>}
+			{note ? <SheetNote ink={p.ink}>{note}</SheetNote> : null}
 		</QuoteSheet>
 	);
 }

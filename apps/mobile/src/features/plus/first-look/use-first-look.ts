@@ -57,10 +57,10 @@ export function useFirstLook({
 	const [retrying, setRetrying] = useState(false);
 	const [demoOpen, setDemoOpen] = useState(false);
 	const plan = picked ?? defaultPlan(plans);
-	const demoSafety = useRef(false);
-	const settled = useRef(false);
-	const purchased = useRef(false);
-	const shown = useRef(false);
+	const demoSafety = useRef<boolean>(false);
+	const settled = useRef<boolean>(false);
+	const purchased = useRef<boolean>(false);
+	const shown = useRef<boolean>(false);
 
 	useEffect(() => {
 		if (status === "loading") {

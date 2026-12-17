@@ -21,9 +21,9 @@ export function useListenTake({
 	const voice = useVoiceInput();
 	const [seconds, setSeconds] = useState(0);
 	const [stopping, setStopping] = useState(false);
-	const startSent = useRef(false);
-	const recognizing = useRef(false);
-	const finished = useRef(false);
+	const startSent = useRef<boolean>(false);
+	const recognizing = useRef<boolean>(false);
+	const finished = useRef<boolean>(false);
 
 	const finish = (words: string) => {
 		if (!finished.current) {

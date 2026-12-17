@@ -1,7 +1,7 @@
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import * as StoreReview from "expo-store-review";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
 import { playAffirmativePress } from "@/lib/haptics";
 import { reviewUrl } from "@/lib/store-review";
@@ -22,26 +22,26 @@ export function useRate(): Rate {
 	const noteAt = useAppStore((s) => s.ratings.noteAt);
 	const [rated, setRated] = useState(false);
 	const [openedAt] = useState(Date.now);
-	const closed = useRef(false);
+	const closed = useRef<boolean>(false);
 
 	useEffect(() => {
 		posthog.capture("rating_ask_shown", { from: from ?? "open" });
 	}, [posthog, from]);
 
-	const close = () => {
+	const close = useCallback(() => {
 		if (closed.current) {
 			return;
 		}
 		closed.current = true;
 		router.dismiss(from === "whatsnew" ? 2 : 1);
-	};
+	}, [from]);
 
 	const sentHere = noteAt !== null && noteAt >= openedAt;
 	useEffect(() => {
 		if (focused && sentHere) {
 			close();
 		}
-	}, [focused, sentHere]);
+	}, [focused, sentHere, close]);
 
 	return {
 		actions: {

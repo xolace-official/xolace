@@ -73,7 +73,7 @@ function promptsAnsweredByHand() {
 
 const ON = { enabled: true, timeoutMs: 60_000 };
 
-const settle = () => act(async () => {});
+const settle = () => act(() => Promise.resolve());
 
 let useAppLockData: typeof import("./use-app-lock").useAppLockData;
 
@@ -155,10 +155,11 @@ describe("useAppLockData with a setting it couldn't read", () => {
 		expect(phone.readSetting).toHaveBeenCalledTimes(1);
 		expect(hook.result().state.status).toBe("locked");
 
-		await act(async () => {
+		await act(() => {
 			for (const listener of phone.listeners) {
 				listener("active");
 			}
+			return Promise.resolve();
 		});
 		expect(phone.readSetting).toHaveBeenCalledTimes(2);
 
@@ -167,10 +168,11 @@ describe("useAppLockData with a setting it couldn't read", () => {
 		expect(phone.readSetting).toHaveBeenCalledTimes(3);
 		expect(hook.result().state.status).toBe("unlocked");
 
-		await act(async () => {
+		await act(() => {
 			for (const listener of phone.listeners) {
 				listener("active");
 			}
+			return Promise.resolve();
 		});
 		expect(phone.readSetting).toHaveBeenCalledTimes(3);
 		hook.unmount();
@@ -216,11 +218,12 @@ describe("useAppLockData and what's beneath", () => {
 		};
 		await act(async () => backAt("background"));
 		now.mockReturnValue(ON.timeoutMs + 1);
-		await act(async () => {
+		await act(() => {
 			backAt("active");
 			expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
 			expect(phone.quiet).toHaveBeenLastCalledWith(true);
 			expect(phone.holdNavigation).toHaveBeenLastCalledWith(true);
+			return Promise.resolve();
 		});
 		expect(hook.result().state.status).toBe("locked");
 		now.mockRestore();
@@ -259,9 +262,10 @@ describe("useAppLockData and what's beneath", () => {
 	it("on Android, lets go of capture blocks the moment a return locks, before the cover's window opens", async () => {
 		(Platform as { OS: string }).OS = "android";
 		const { hook, now } = await awayPastTimeout();
-		await act(async () => {
+		await act(() => {
 			goTo("active");
 			expect(phone.followLock).toHaveBeenLastCalledWith(COVERED);
+			return Promise.resolve();
 		});
 		now.mockRestore();
 		hook.unmount();
@@ -273,9 +277,10 @@ describe("useAppLockData and what's beneath", () => {
 
 	it("on iOS, keeps capture blocked on a return that locks until the cover has rendered", async () => {
 		const { hook, now } = await awayPastTimeout();
-		await act(async () => {
+		await act(() => {
 			goTo("active");
 			expect(phone.followLock).toHaveBeenLastCalledWith(BLOCKING);
+			return Promise.resolve();
 		});
 		expect(phone.followLock).toHaveBeenLastCalledWith(COVERED);
 		now.mockRestore();
@@ -308,11 +313,6 @@ describe("useAppLockData and what's beneath", () => {
 		);
 		await settle();
 		await act(async () => answers[0]?.("success"));
-		const goTo = (state: string) => {
-			for (const listener of phone.listeners) {
-				listener(state);
-			}
-		};
 		await act(async () => goTo("background"));
 		// A link can reach JS before "active": it must already wait.
 		expect(phone.holdNavigation).toHaveBeenLastCalledWith(true);
@@ -338,11 +338,6 @@ describe("useAppLockData and what's beneath", () => {
 		);
 		await settle();
 		await act(async () => answers[0]?.("success"));
-		const goTo = (state: string) => {
-			for (const listener of phone.listeners) {
-				listener(state);
-			}
-		};
 		await act(async () => goTo("background"));
 		const checks = phone.available.mock.calls.length;
 		phone.holdNavigation.mockImplementationOnce(() => {

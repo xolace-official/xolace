@@ -48,7 +48,7 @@ function Section({ title, sub }: { title: string; sub: string }) {
 export function RecipientStep() {
 	const { state, actions } = useBridgeScreen();
 	const { name, relationship, addressTerm } = state.recipient;
-	const addressRef = useRef<TextInputInstance>(null);
+	const addressRef = useRef<TextInputInstance | null>(null);
 	const insets = useSafeAreaInsets();
 
 	useEffect(() => {

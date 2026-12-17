@@ -240,6 +240,7 @@ export const MOON = {
 
 export function skyTop(phase: TodayPhase, dark: boolean): string {
 	if (phase === "late") {
+		// biome-ignore lint/suspicious/noUnnecessaryConditions: colors is a string[]; noUncheckedIndexedAccess types [0] as possibly undefined.
 		return LATE_GRADIENT.colors[0] ?? "";
 	}
 	return skyLook(dark).gradients[phase].colors[0] ?? "";

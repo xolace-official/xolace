@@ -31,11 +31,15 @@ const markSaved = (key: string) => {
 		return;
 	}
 	markedThisProcess.add(key);
-	void zustandJSONStorage.setItem(markerKey(key), "1").catch(() => {});
+	void zustandJSONStorage.setItem(markerKey(key), "1").catch(() => {
+		// The marker only sharpens a later MISS report; a lost write loses nothing else.
+	});
 };
 const markCleared = (key: string) => {
 	markedThisProcess.delete(key);
-	void zustandJSONStorage.removeItem(markerKey(key)).catch(() => {});
+	void zustandJSONStorage.removeItem(markerKey(key)).catch(() => {
+		// As above: diagnostics only.
+	});
 };
 
 function wrap(cache: TokenCache): TokenCache {
@@ -68,6 +72,7 @@ function wrap(cache: TokenCache): TokenCache {
 			try {
 				await cache.saveToken(key, token);
 				markSaved(key);
+				// biome-ignore lint/suspicious/noUnnecessaryConditions: Clerk's caller isn't type-checked, and a throw here would fail the save it only reports on.
 				breadcrumb("saveToken", { key, length: token?.length ?? 0 });
 			} catch (error) {
 				breadcrumb("saveToken THREW", { error: stringifyError(error), key });

@@ -29,8 +29,8 @@ type Props = {
 export function NameStep({ busy, name, onChange, onKeep, skipped }: Props) {
 	const [muted, foreground] = useThemeColor(["muted", "foreground"]);
 	const blank = name.trim().length === 0;
-	const typing = useKeyboardState((state) => state.isVisible);
-	const scroll = useRef<ScrollViewInstance>(null);
+	const typing: boolean = useKeyboardState((state) => state.isVisible);
+	const scroll = useRef<ScrollViewInstance | null>(null);
 	const keep = () => {
 		if (blank || busy) {
 			return;

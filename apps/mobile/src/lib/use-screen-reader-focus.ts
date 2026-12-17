@@ -18,7 +18,7 @@ const SETTLE_MS = 120;
 export function useScreenReaderFocus<T extends ViewInstance | TextInstance>(
 	when: boolean
 ) {
-	const ref = useRef<T>(null);
+	const ref = useRef<T | null>(null);
 	useEffect(() => {
 		if (!when) {
 			return;

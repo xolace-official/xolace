@@ -28,7 +28,7 @@ export function GiftOfferHost({
 	const { state, actions } = useGiftOffer();
 	const [showing, setShowing] = useState<ShownGiftOffer | null>(null);
 	const [offered, setOffered] = useState(false);
-	const tapped = useRef(false);
+	const tapped = useRef<boolean>(false);
 	const open = uncovered && offerPathOpen(pathname, isPresented(pathname));
 	const { due, safeguardActive } = state;
 	const mayStay = offerMayStay(open, safeguardActive);

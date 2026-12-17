@@ -34,8 +34,8 @@ export function usePeerReflectionData(): PeerReflection {
 	const { sessionId, session, isLoading, startPath, completePath } =
 		usePathSession();
 	const afterPath = useSessionEndHref(sessionId);
-	const started = useRef(false);
-	const finishing = useRef(false);
+	const started = useRef<boolean>(false);
+	const finishing = useRef<boolean>(false);
 	const gone = useGoneStore((s) => s.gone);
 	const leave = useGoneStore((s) => s.leave);
 
@@ -58,7 +58,7 @@ export function usePeerReflectionData(): PeerReflection {
 		if (!(isLoading || sessionId || finishing.current)) {
 			goHome();
 		}
-	}, [isLoading, sessionId, router]);
+	}, [isLoading, sessionId]);
 
 	const matched = useQuery(
 		api.reflections.matchForSession,

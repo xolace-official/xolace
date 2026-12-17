@@ -17,7 +17,7 @@ export function useOtaUpdate({
 	const appState = useRef(AppState.currentState);
 	// isUpdateAvailable stays true once an update is downloaded, and nothing relaunches
 	// the app to clear it, so without this the sheet reopens on every foreground.
-	const hasNotified = useRef(false);
+	const hasNotified = useRef<boolean>(false);
 
 	const handleUpdate = useCallback(async () => {
 		if (!(isUpdateAvailable && isVersionChecked) || isNewVersionAvailable) {

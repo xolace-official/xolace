@@ -78,7 +78,9 @@ function breathPlayer(get: () => BreathComposers) {
 				} else {
 					(ms <= SHORT_OUT_MS ? c.outShort : c.outLong).play();
 				}
-			} catch {}
+			} catch {
+				// A pattern the device can't play leaves the breath without its tap.
+			}
 		},
 		stop: () => {
 			const c = get();
@@ -87,7 +89,9 @@ function breathPlayer(get: () => BreathComposers) {
 					composer.stop();
 				}
 				Settings.stopHaptics();
-			} catch {}
+			} catch {
+				// Nothing playing, or nothing to stop on this device.
+			}
 		},
 	};
 }

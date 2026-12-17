@@ -45,7 +45,7 @@ export function DateOfBirthPicker({
 					{value ? formatDay(value) : "Choose a date"}
 				</AppText>
 			</Pressable>
-			{open && (
+			{open ? (
 				<Host colorScheme={isDark ? "dark" : "light"} matchContents>
 					<DatePickerDialog
 						initialDate={value}
@@ -58,7 +58,7 @@ export function DateOfBirthPicker({
 						selectableDates={{ end: new Date() }}
 					/>
 				</Host>
-			)}
+			) : null}
 		</>
 	);
 }

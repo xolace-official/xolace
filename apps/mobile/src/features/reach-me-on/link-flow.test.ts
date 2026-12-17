@@ -82,9 +82,7 @@ describe("shareInFlight", () => {
 
 	it("lets a later tap retry after a failed mint", async () => {
 		const slot: { current: Promise<string> | null } = { current: null };
-		const failing = vi.fn(async () => {
-			throw new Error("offline");
-		});
+		const failing = vi.fn(() => Promise.reject(new Error("offline")));
 		await expect(shareInFlight(slot, failing)).rejects.toThrow("offline");
 		expect(slot.current).toBeNull();
 	});

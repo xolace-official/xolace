@@ -60,7 +60,7 @@ export function CardLine({
 	const t = toneById(shown);
 	// A new tone's line is read out: a live region on Android, an announcement on iOS
 	// (VoiceOver has no live regions). Not on first draw, only when the tone changes.
-	const drawn = useRef(false);
+	const drawn = useRef<boolean>(false);
 	useEffect(() => {
 		if (!drawn.current) {
 			drawn.current = true;

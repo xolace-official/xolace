@@ -111,6 +111,7 @@ export function useTrail(
 			setTimeout: (fn, ms) => setTimeout(fn, ms),
 		})
 	);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: view.id is the trigger (a new kindling); schedule is useState-stable and stopUndoTimer only touches a ref.
 	useEffect(() => {
 		stopUndoTimer();
 		schedule.newKindling();
@@ -141,6 +142,7 @@ export function useTrail(
 	};
 
 	const key = `${view.id}:${now.join()}`;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the plays read the latest through refs; key and focus are the triggers.
 	useEffect(() => {
 		if (!focused) {
 			schedule.blur();
@@ -149,7 +151,6 @@ export function useTrail(
 		return schedule.playBatch(
 			freshTends(latest.current.shown, latest.current.now)
 		);
-		// The plays read the latest through refs; re-run when the states or focus change.
 	}, [focused, key]);
 
 	const sendSkip = (id: string | undefined) => {
@@ -190,7 +191,7 @@ export function useTrail(
 		});
 		return () => sub.remove();
 	}, []);
-	useEffect(() => schedule.dispose, []);
+	useEffect(() => schedule.dispose, [schedule.dispose]);
 
 	const twigAt = (i: number) => latest.current.view.twigs[i];
 	return {

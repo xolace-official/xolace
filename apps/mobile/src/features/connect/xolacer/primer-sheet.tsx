@@ -80,11 +80,11 @@ export function XolacerPrimerSheet({
 						</View>
 					</BottomSheetScrollView>
 
-					{onConfirm && (
+					{onConfirm ? (
 						<Button isDisabled={isConfirming} onPress={onConfirm}>
 							{isConfirming ? "Sending…" : "I understand, send request"}
 						</Button>
-					)}
+					) : null}
 				</BottomSheet.Content>
 			</BottomSheet.Portal>
 		</BottomSheet>

@@ -39,8 +39,8 @@ export function DaysCard({ history }: { history: IndexedHistory }) {
 	const [width, setWidth] = useState(0);
 	const [heldDay, setHeldDay] = useState<string | null>(null);
 	const [info, setInfo] = useState(false);
-	const holding = useRef(false);
-	const scrollRef = useRef<ScrollViewInstance>(null);
+	const holding = useRef<boolean>(false);
+	const scrollRef = useRef<ScrollViewInstance | null>(null);
 	const [frost = "", foreground = "", accent = ""] = useTokenColors([
 		"frost",
 		"foreground",

@@ -22,7 +22,7 @@ export function GiftOfferCard({
 	/** It has left the screen, tapped or not. */
 	onGone: () => void;
 }) {
-	const opened = useRef(false);
+	const opened = useRef<boolean>(false);
 	return (
 		<GlassBanner
 			caption={C.caption}

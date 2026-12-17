@@ -26,6 +26,7 @@ export function AccountBootstrapBoundary({
 	const [budget, setBudget] = useState({ attempt: 0, session: sessionId });
 	const attempt = attemptsFor(budget, sessionId);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: sessionId is the trigger: a new session drops the old one's pending retry.
 	useEffect(
 		() => () => {
 			if (timer.current) {
@@ -44,7 +45,9 @@ export function AccountBootstrapBoundary({
 				"Account bootstrap never settled — signing out",
 				"error"
 			);
-			void clearingWidget(signOut)().catch(() => {});
+			void clearingWidget(signOut)().catch((err: unknown) => {
+				Sentry.captureException(err);
+			});
 			return;
 		}
 		timer.current = setTimeout(

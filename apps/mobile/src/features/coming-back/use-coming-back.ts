@@ -92,7 +92,7 @@ export function useComingBackHost(): {
 
 	const markReturn = useMutation(api.followUps.markReturn);
 	const pending = ctx?.hasPendingFollowUp ?? false;
-	const returned = useRef(false);
+	const returned = useRef<boolean>(false);
 	useEffect(() => {
 		if (!(active && pending)) {
 			returned.current = false;

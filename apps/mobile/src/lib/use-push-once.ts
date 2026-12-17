@@ -5,7 +5,7 @@ const HOLD_MS = 1000;
 
 export function usePushOnce(): (push: () => void) => void {
 	const focused = useIsFocused();
-	const held = useRef(false);
+	const held = useRef<boolean>(false);
 	useEffect(() => {
 		if (focused) {
 			held.current = false;

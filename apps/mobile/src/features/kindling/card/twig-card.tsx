@@ -40,7 +40,7 @@ export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 	const rise = [useSharedValue(0), useSharedValue(0), useSharedValue(0)];
 	const height = useSharedValue(0);
 	const measured = useRef([0, 0, 0]);
-	const first = useRef(true);
+	const first = useRef<boolean>(true);
 
 	const grow = (h: number) => {
 		onHeight(h);

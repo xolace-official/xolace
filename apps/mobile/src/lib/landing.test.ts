@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LANDING } from "@/lib/landing";
 import { notificationTapPlan } from "@/lib/notification-tap";
 
 const calls = vi.hoisted(() => [] as string[]);

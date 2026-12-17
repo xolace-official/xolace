@@ -41,7 +41,7 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 	const header = useHeaderOptions("small");
 	const headerH = useHeaderHeight();
 	const insets = useSafeAreaInsets();
-	const scroll = useRef<ScrollViewInstance>(null);
+	const scroll = useRef<ScrollViewInstance | null>(null);
 	const thread = pieces ?? [];
 	// When the newest card was asked for: a later one is a new piece joining.
 	const newest = thread[0]?.requestedAt;
@@ -53,7 +53,7 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 		seenNewest.current = newest;
 	}, [newest, reduced]);
 	// Scrolled to `focus` once, on its first layout.
-	const focused = useRef(false);
+	const focused = useRef<boolean>(false);
 	// The card's y inside the thread is also the offset that puts it under the header.
 	const toFocus = (e: LayoutChangeEvent) => {
 		if (!focused.current) {

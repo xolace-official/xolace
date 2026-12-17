@@ -63,7 +63,7 @@ export function BackgroundTile({
 					>
 						Aa
 					</AppText>
-					{on && (
+					{on ? (
 						<View className="absolute top-[7px] left-[7px] size-5.5 items-center justify-center rounded-full bg-white">
 							<QuoteIcon
 								color={q.keptPillInk}
@@ -72,13 +72,13 @@ export function BackgroundTile({
 								stroke={3.2}
 							/>
 						</View>
-					)}
+					) : null}
 					{b.kind === "loop" && (
 						<View className="absolute top-[7px] right-[7px] size-5.5 items-center justify-center rounded-full bg-black/35">
 							<QuoteIcon color={q.keptInk} name="loopBadge" size={9} />
 						</View>
 					)}
-					{b.plus && (
+					{b.plus ? (
 						<View
 							className="absolute right-[7px] bottom-[7px] h-[17px] min-w-[17px] items-center justify-center rounded-[9px] px-1"
 							style={{ backgroundColor: q.plus, opacity: locked ? 1 : 0.85 }}
@@ -92,9 +92,9 @@ export function BackgroundTile({
 								+
 							</AppText>
 						</View>
-					)}
+					) : null}
 				</View>
-				{on && (
+				{on ? (
 					<View
 						className="absolute border-continuous"
 						pointerEvents="none"
@@ -108,7 +108,7 @@ export function BackgroundTile({
 							top: -TILE.ring,
 						}}
 					/>
-				)}
+				) : null}
 			</View>
 			<AppText
 				center

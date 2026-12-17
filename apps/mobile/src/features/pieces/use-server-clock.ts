@@ -41,6 +41,7 @@ export function useServerClock(reach: Reach, needed = true): number | null {
 		});
 		return () => sub.remove();
 	}, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: fronts is a trigger: each return to the front asks again, even when offset was already null.
 	useEffect(() => {
 		if (!needed || reach !== "reachable" || offset !== null) {
 			return;

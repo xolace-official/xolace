@@ -3,7 +3,6 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
 import { Linking } from "react-native";
-import { toast } from "@/components/shared/toast";
 import {
 	PRIVACY_COPY as C,
 	type Retention,

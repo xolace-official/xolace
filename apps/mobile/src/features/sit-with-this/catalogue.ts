@@ -57,9 +57,11 @@ function toBeat(step: CatalogueStep, slots: Slots): Beat {
 			if (step.syncToBreath) {
 				return { cyc, k: "sync", pat, t: text };
 			}
+			// A record lookup: the line is missing whenever the session had none.
+			const mirrorLine: string | undefined = slots.mirror_line;
 			const mirror =
 				step.slotKeys?.includes("mirror_line") === true &&
-				slots.mirror_line !== undefined;
+				mirrorLine !== undefined;
 			return {
 				k: mirror ? "mirror" : "text",
 				s: step.durationSeconds ?? TEXT_DEFAULT_S,

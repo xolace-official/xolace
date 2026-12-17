@@ -189,9 +189,9 @@ export function useVentFlow(
 		setPhase("heard");
 		const crisis = latest.current.state.reply?.crisis ?? false;
 		await playReply(words, {
-			begin: (starts) => {
+			begin: (wordStarts) => {
 				field.go("none");
-				setStarts(starts);
+				setStarts(wordStarts);
 			},
 			clock,
 			end: crisis ? () => act().finish() : toAsh,

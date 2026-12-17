@@ -2,13 +2,16 @@ import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useQuery } from "convex/react";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
 	claimAudioSession,
 	holdsAudioFocus,
 	releaseAudioFocus,
 } from "@/lib/audio/session";
+
+const canPlay = (focus: RefObject<unknown>) =>
+	AppState.currentState === "active" && holdsAudioFocus(focus);
 
 export function useMirrorAudio(sessionId: Id<"sessions"> | null) {
 	const audioUrl = useQuery(
@@ -18,12 +21,9 @@ export function useMirrorAudio(sessionId: Id<"sessions"> | null) {
 	const [activated, setActivated] = useState(false);
 	const player = useAudioPlayer(activated ? (audioUrl ?? null) : null);
 	const status = useAudioPlayerStatus(player);
-	const awaitingFirstPlay = useRef(false);
+	const awaitingFirstPlay = useRef<boolean>(false);
 	const focus = useRef(null);
 	const ready = !!audioUrl;
-
-	const canPlay = () =>
-		AppState.currentState === "active" && holdsAudioFocus(focus);
 
 	useEffect(() => {
 		if (!(awaitingFirstPlay.current && status.isLoaded)) {
@@ -33,7 +33,7 @@ export function useMirrorAudio(sessionId: Id<"sessions"> | null) {
 		let cancelled = false;
 		claimAudioSession(focus, () => player.pause())
 			.then(() => {
-				if (!cancelled && canPlay()) {
+				if (!cancelled && canPlay(focus)) {
 					player.play();
 				}
 			})
@@ -74,7 +74,7 @@ export function useMirrorAudio(sessionId: Id<"sessions"> | null) {
 				return;
 			}
 			await claimAudioSession(focus, () => player.pause());
-			if (!canPlay()) {
+			if (!canPlay(focus)) {
 				return;
 			}
 			if (status.didJustFinish) {

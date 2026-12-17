@@ -36,7 +36,7 @@ export function CampfireCard() {
 	const onScreen = useOnScreen(top, CARD_H);
 	const shown = useShown(onScreen);
 	const running = live && shown;
-	const image = useRef<ExpoImage>(null);
+	const image = useRef<ExpoImage | null>(null);
 
 	const animate = (on: boolean) => {
 		const run = on

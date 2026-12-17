@@ -18,7 +18,7 @@ const TIP_GAP = 8;
 export function StreakCard() {
 	const { state } = useYouHome();
 	const { toggleTip, placeTip } = useYouUi();
-	const card = useRef<ViewInstance>(null);
+	const card = useRef<ViewInstance | null>(null);
 	const streak = state.streak;
 	if (!streak) {
 		return null;

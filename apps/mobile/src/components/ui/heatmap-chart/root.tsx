@@ -13,7 +13,7 @@ import type { HeatmapChartProps } from "./props";
 import { useHeatmapModel } from "./use-heatmap-model";
 
 export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
-	function HeatmapChartRoot(
+	function HeatmapChartRootView(
 		{
 			className,
 			data,
@@ -178,3 +178,5 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 		);
 	}
 );
+// The render function is named apart (noShadow); DevTools and Sentry keep the old name.
+HeatmapChartRoot.displayName = "HeatmapChartRoot";

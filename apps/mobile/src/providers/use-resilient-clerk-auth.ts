@@ -60,7 +60,7 @@ export function useResilientClerkAuth() {
 		let attempt = 0;
 		let lastError: unknown = null;
 
-		while (true) {
+		for (;;) {
 			attempt++;
 			try {
 				const token = await getTokenRef.current(options);

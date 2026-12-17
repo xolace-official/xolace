@@ -41,7 +41,9 @@ export function WriteSheet(p: Props) {
 					{p.draft.trim()}
 				</AppText>
 				<View className="h-px" style={{ backgroundColor: ink.line }} />
-				{p.reaches && <SheetNote ink={ink}>{QUOTE_COPY.listened}</SheetNote>}
+				{p.reaches ? (
+					<SheetNote ink={ink}>{QUOTE_COPY.listened}</SheetNote>
+				) : null}
 				<View className="flex-row items-center gap-2.5">
 					<SheetButton
 						ink={ink}
@@ -158,9 +160,9 @@ export function WriteSheet(p: Props) {
 					label={QUOTE_COPY.keepIt}
 					onPress={p.onSend}
 				>
-					{p.sending && (
+					{p.sending ? (
 						<ActivityIndicator color={ink.buttonText} size="small" />
-					)}
+					) : null}
 				</SheetButton>
 			</View>
 		</QuoteSheet>

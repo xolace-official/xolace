@@ -33,9 +33,10 @@ export function HomeSection({
 		return null;
 	}
 	const header = title ? <SectionHeader title={title} why={why} /> : null;
+	const wrapped = header && headerWrap ? headerWrap(header) : header;
 	return (
 		<View style={{ gap: HOME_S.headerGap, paddingTop: top }}>
-			{header && headerWrap ? headerWrap(header) : header}
+			{wrapped}
 			<SectionBody
 				label={title ? `${COPY.loading}, ${title}` : COPY.loading}
 				loading={loading}

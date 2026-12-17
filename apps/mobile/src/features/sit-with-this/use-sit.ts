@@ -45,11 +45,11 @@ export function useSitData(): Sit {
 	const completeStandalone = useMutation(api.exercises.completeStandalone);
 	const afterPath = useSessionEndHref(standalone ? null : sessionId);
 	const { isNight } = useSessionMode();
-	const started = useRef(false);
-	const announced = useRef(false);
-	const begun = useRef(false);
-	const leaving = useRef(false);
-	const opening = useRef(false);
+	const started = useRef<boolean>(false);
+	const announced = useRef<boolean>(false);
+	const begun = useRef<boolean>(false);
+	const leaving = useRef<boolean>(false);
+	const opening = useRef<boolean>(false);
 	const focused = useIsFocused();
 	useSwapOptions(standalone ? null : sessionId);
 

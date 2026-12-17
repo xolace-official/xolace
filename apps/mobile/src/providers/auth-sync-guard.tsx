@@ -50,6 +50,7 @@ export function AuthSyncGuard() {
 	const attemptRef = useRef(0);
 	const [reauthTick, setReauthTick] = useState(0);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reauthTick is the trigger: each forced re-auth starts a fresh grace period.
 	useEffect(() => {
 		if (!isSignedIn || isAuthenticated) {
 			attemptRef.current = 0;
@@ -81,7 +82,9 @@ export function AuthSyncGuard() {
 				return;
 			}
 			Sentry.captureMessage(reason, "error");
-			signOutRef.current().catch(() => {});
+			signOutRef.current().catch((err: unknown) => {
+				Sentry.captureException(err);
+			});
 		}, DESYNC_GRACE_MS);
 
 		return () => clearTimeout(timer);

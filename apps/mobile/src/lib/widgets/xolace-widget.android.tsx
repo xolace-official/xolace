@@ -142,7 +142,9 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	const base = dark ? "#171226" : "#EFE9F8";
 
 	// "" until the app has copied the art; an old payload has no field at all.
-	const artDirectory = props.artDirectory ?? "";
+	// Written by whichever app version last ran: a field added since may be missing.
+	const stored: Partial<WidgetPayload> = props;
+	const artDirectory = stored.artDirectory ?? "";
 	const art = look.art;
 	const withFlux =
 		art !== null && artDirectory !== "" && !compact && (!narrow || art.small);
@@ -160,7 +162,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 	}
 	const fluxWidth = art ? fluxHeight * art.aspect : 0;
 	const eyebrow = props.eyebrow || "Xolace";
-	const streak = props.streak ?? "";
+	const streak = stored.streak ?? "";
 	const isQuote = props.kind === "quote";
 	// Every headline but a fact or neutral is a sentence (a follow-up's may be
 	// the card's own words), drawn smaller over more lines.

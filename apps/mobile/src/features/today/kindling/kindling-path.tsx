@@ -1,17 +1,12 @@
 import {
-	BlurMask,
 	Canvas,
-	Circle,
 	DashPathEffect,
 	Group,
 	Path,
-	type SkPath,
 } from "@shopify/react-native-skia";
-import { type SharedValue, useDerivedValue } from "react-native-reanimated";
-import { keyframes } from "@/design/keyframes";
-import { easeInOutFn, seg, trimFn } from "../today-motion";
-import { alongX, alongY, type PathGeometry } from "./kindling-geometry";
-import { BEAT, PAD, PATH_H, STROKE, WISP } from "./kindling-model";
+import type { SharedValue } from "react-native-reanimated";
+import type { PathGeometry } from "./kindling-geometry";
+import { PAD, PATH_H, STROKE } from "./kindling-model";
 import { KindlingNode, type NodeColours } from "./kindling-node";
 import { Stretch } from "./kindling-stretch";
 import { Wisp } from "./kindling-wisp";
@@ -30,6 +25,16 @@ type Props = {
 	colours: NodeColours;
 	low: boolean;
 };
+
+function nodeState(
+	isDone: boolean | undefined,
+	isCurrent: boolean
+): "done" | "current" | "waiting" {
+	if (isDone) {
+		return "done";
+	}
+	return isCurrent ? "current" : "waiting";
+}
 
 export function KindlingPath({
 	geo,
@@ -82,11 +87,7 @@ export function KindlingPath({
 					/>
 				))}
 				{geo.nodes.map(([x, y], i) => {
-					const state = done[i]
-						? "done"
-						: i === current
-							? "current"
-							: "waiting";
+					const state = nodeState(done[i], i === current);
 					const popping = i === justDone;
 					const arriving = justDone >= 0 && i === justDone + 1 && i === current;
 					return (

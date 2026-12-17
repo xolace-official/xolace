@@ -28,7 +28,7 @@ export function useSend({ face, clocks, reduced, onShare }: Args) {
 	const holdSv = useSharedValue(0);
 	const warm = useSharedValue(0);
 	const gone = useSharedValue(0);
-	const answered = useRef(false);
+	const answered = useRef<boolean>(false);
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 	const clear = () => {
 		for (const t of timers.current) {
@@ -36,6 +36,7 @@ export function useSend({ face, clocks, reduced, onShare }: Args) {
 		}
 		timers.current = [];
 	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; clear reads nothing but the timers ref.
 	useEffect(() => clear, []);
 	const at = (ms: number, fn: () => void) =>
 		timers.current.push(setTimeout(fn, ms));

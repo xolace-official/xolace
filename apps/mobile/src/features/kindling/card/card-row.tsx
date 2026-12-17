@@ -50,6 +50,7 @@ export function WaitingRow({
 					variant="callout"
 					weight="semibold"
 				>
+					{/* biome-ignore lint/suspicious/noLeakedRender: both branches are strings rendered inside AppText. */}
 					{matching ? COPY.finding : action}
 				</AppText>
 			</GlassButton>

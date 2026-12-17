@@ -120,12 +120,12 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 					if (!pb) {
 						return;
 					}
-					const from = settledPosition(
+					const settledAt = settledPosition(
 						pb.currentTime,
 						lastSeek.current,
 						Date.now()
 					);
-					seek(skipTarget(from, by, pb.duration));
+					seek(skipTarget(settledAt, by, pb.duration));
 				},
 				toggle: () => {
 					const pb = live();

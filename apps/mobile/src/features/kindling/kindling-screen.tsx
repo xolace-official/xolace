@@ -3,7 +3,6 @@ import { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AppText } from "@/components/shared/app-text";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useLive } from "@/lib/motion/clock";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";

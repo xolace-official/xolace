@@ -15,7 +15,8 @@ export function useUpdatePrompt({
 	presented: boolean;
 	revealed: boolean;
 }) {
-	const navigationReady = Boolean(useRootNavigationState()?.key);
+	// The hook throws rather than return no state; `key` is what's missing until it's ready.
+	const navigationReady = Boolean(useRootNavigationState().key);
 	const setIsVersionChecked = useAppStore((s) => s.setIsVersionChecked);
 	const setIsNewVersionAvailable = useAppStore(
 		(s) => s.setIsNewVersionAvailable

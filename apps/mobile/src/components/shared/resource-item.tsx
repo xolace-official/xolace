@@ -91,23 +91,19 @@ export function ResourceItem({ resource, index, onTap, onOpenFailed }: Props) {
 				>
 					{resource.label}
 				</AppText>
-				{isTappable && (
+				{isTappable ? (
 					<AppText
 						className={`ml-3 text-xs ${isXolace ? "text-accent/70" : "text-accent"}`}
 					>
-						{resource.type === "phone"
-							? resource.value
-							: resource.type === "email"
-								? resource.value
-								: "Open →"}
+						{resource.type === "url" ? "Open →" : resource.value}
 					</AppText>
-				)}
+				) : null}
 			</View>
-			{resource.description && (
+			{resource.description ? (
 				<AppText className="mt-0.5 font-light text-foreground/40 text-xs">
 					{resource.description}
 				</AppText>
-			)}
+			) : null}
 			{resource.type === "text" && (
 				<AppText className="mt-1 font-light text-foreground/65 text-xs">
 					{resource.value}

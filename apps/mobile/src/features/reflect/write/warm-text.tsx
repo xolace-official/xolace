@@ -134,6 +134,7 @@ export function WarmText({
 			{...a11yHidden(true)}
 		>
 			<AppText style={FIELD_TEXT} variant="compose">
+				{/* biome-ignore lint/suspicious/noLeakedRender: both branches are strings rendered inside AppText. */}
 				{split ? text.slice(0, drop.at) : text}
 				{split ? <Clear>{text.slice(drop.at)}</Clear> : null}
 			</AppText>

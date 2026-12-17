@@ -37,10 +37,10 @@ export function useWriteStage({
 	const [limit, setLimit] = useState<WriteLimit | null>(null);
 	const [paper, setPaper] = useState(text);
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-	const alive = useRef(true);
-	const own = useRef(false);
-	const later = (ms: number, fn: () => void) => {
-		timers.current.push(setTimeout(fn, ms));
+	const alive = useRef<boolean>(true);
+	const own = useRef<boolean>(false);
+	const later = (delay: number, fn: () => void) => {
+		timers.current.push(setTimeout(fn, delay));
 	};
 	useEffect(() => {
 		alive.current = true;

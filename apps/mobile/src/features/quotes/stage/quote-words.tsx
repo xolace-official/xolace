@@ -79,7 +79,7 @@ export function QuoteWords({
 				>
 					{text}
 				</AppText>
-				{pass && (
+				{pass ? (
 					<AppText
 						allowFontScaling={false}
 						className="absolute"
@@ -89,7 +89,7 @@ export function QuoteWords({
 					>
 						{text}
 					</AppText>
-				)}
+				) : null}
 			</View>
 		);
 	}

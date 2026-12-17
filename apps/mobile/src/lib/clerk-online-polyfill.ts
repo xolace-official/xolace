@@ -7,4 +7,6 @@ try {
 			get: () => true,
 		});
 	}
-} catch {}
+} catch {
+	// A navigator that refuses the override keeps its own value; nothing else to try.
+}

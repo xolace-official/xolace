@@ -41,7 +41,7 @@ const FounderMarqueeComponent = ({ viewport }: Props) => {
 	const beltWidth = slots * CARD_STRIDE;
 
 	useFrameCallback((frame) => {
-		const dt = (frame?.timeSincePreviousFrame ?? 0) / 1000;
+		const dt = (frame.timeSincePreviousFrame ?? 0) / 1000;
 		offset.set(offset.get() + speed.get() * dt);
 	});
 

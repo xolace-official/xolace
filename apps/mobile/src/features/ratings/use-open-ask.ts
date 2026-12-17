@@ -34,7 +34,7 @@ export function useOpenAsk({ firstRun, uncovered }: OpenAskProps): void {
 	const pathname = usePathname();
 	const ctx = useFullContext();
 	const path = useRef(pathname);
-	const linked = useRef(false);
+	const linked = useRef<boolean>(false);
 	const [urlRead, setUrlRead] = useState(false);
 	const [open, setOpen] = useState<Open | null>(() => ({ at: 0, firstRun }));
 	const noteRatingsSignal = useAppStore((s) => s.noteRatingsSignal);

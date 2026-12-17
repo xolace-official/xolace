@@ -21,14 +21,14 @@ const AUTO_CAPTURE = {
 };
 
 export function RootProvider({ children }: { children: React.ReactNode }) {
-	const contentWrapper = (children: React.ReactNode) => (
+	const contentWrapper = (content: React.ReactNode) => (
 		<KeyboardAvoidingView
 			behavior="padding"
 			keyboardVerticalOffset={12}
 			pointerEvents="box-none"
 			style={FLEX_1}
 		>
-			{children}
+			{content}
 		</KeyboardAvoidingView>
 	);
 
