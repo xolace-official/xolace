@@ -1,7 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROOT_SCREENS } from "@/features/navigation/root-screens";
+import { type ScreenContext, screenOptions } from "@/lib/root-screen";
 
 const PROTECTED = path.resolve(import.meta.dirname, "../../app/(protected)");
 
@@ -30,6 +31,32 @@ describe("ROOT_SCREENS", () => {
 		expect(names).not.toContain("(tabs)");
 	});
 });
+
+/** Each route's name in the (protected) stack: a folder with a layout is one route. */
+function routeNames(dir: string, prefix = ""): string[] {
+	return readdirSync(dir).flatMap((entry) => {
+		const full = path.join(dir, entry);
+		if (statSync(full).isDirectory()) {
+			const nested = readdirSync(full).some((f) => f.startsWith("_layout."));
+			return nested ? [prefix + entry] : routeNames(full, `${prefix}${entry}/`);
+		}
+		const route = entry.match(/^([^_+].*?)(\.(ios|android|native))?\.tsx$/);
+		return route ? [prefix + route[1]] : [];
+	});
+}
+
+/**
+ * Routes with no entry, which block nothing: the layout lists the first three itself, and
+ * the rest are full screens on the stack's defaults, which hide whatever is beneath.
+ */
+const UNLISTED = [
+	"(tabs)",
+	"achievements/[achievementId]",
+	"achievements/index",
+	"dev",
+	"index",
+	"settings",
+];
 
 /** The screens whose words are the user's own (spec #1135, story 26). */
 const BLOCKED = [
@@ -71,10 +98,33 @@ describe("ROOT_SCREENS capture while the app lock is on", () => {
 		}
 	});
 
-	it("makes every screen choose", () => {
-		const unchosen = ROOT_SCREENS.filter(
-			(s) => !["blocked", "follows", "allowed"].includes(s.capture)
+	// Screen privacy reads presentations with a stand-in context (`private-screens.ts`).
+	it("presents each screen the same way in every context", () => {
+		const plain: ScreenContext = {
+			background: "",
+			liquidGlass: false,
+			reducedMotion: false,
+			surface: "",
+		};
+		const other: ScreenContext = {
+			background: "black",
+			liquidGlass: true,
+			reducedMotion: true,
+			surface: "white",
+		};
+		const changes = ROOT_SCREENS.filter(
+			(s) =>
+				screenOptions(s, plain)?.presentation !==
+				screenOptions(s, other)?.presentation
 		).map((s) => s.name);
-		expect(unchosen).toEqual([]);
+		expect(changes).toEqual([]);
+	});
+
+	it("gives every route a choice, so a new one can't skip it", () => {
+		const listed = new Set(ROOT_SCREENS.map((s) => s.name));
+		const unlisted = [...new Set(routeNames(PROTECTED))].filter(
+			(name) => !listed.has(name)
+		);
+		expect(unlisted.sort()).toEqual(UNLISTED);
 	});
 });

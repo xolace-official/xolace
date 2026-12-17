@@ -22,7 +22,7 @@ const SEE_THROUGH = new Set([
 	"transparentModal",
 ]);
 
-/** No presentation depends on the theme, so any context will do to read it. */
+/** No presentation depends on the context (pinned in `root-screens.test.ts`), so any will do. */
 const ANY_CONTEXT: ScreenContext = {
 	background: "",
 	liquidGlass: false,

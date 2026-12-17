@@ -4,6 +4,10 @@ import type { RootScreen } from "@/lib/root-screen";
 import { privateScreensShown } from "@/lib/screen-privacy/private-screens";
 import { showPrivateScreens } from "@/lib/screen-privacy/screen-privacy";
 
+/**
+ * Keys joined into one string, so the effect runs only when the set changes.
+ * Route keys hold no line breaks.
+ */
 const SEPARATOR = "\n";
 
 /**
