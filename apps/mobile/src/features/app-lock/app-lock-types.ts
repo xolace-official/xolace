@@ -30,7 +30,10 @@ export type AppLockState = {
 	readonly timeoutMs: number | null;
 	/** The app is in the foreground: a prompt can only start then. */
 	readonly active: boolean;
-	/** Away since the app last went to the background; only `background` starts one. */
+	/**
+	 * Away since the app last went to the background; only `background` starts one. While
+	 * off it is kept only if it reached the timeout, for a turn-off whose save fails.
+	 */
 	readonly away: Away | null;
 	/** A prompt the view should ask for once the app is active. */
 	readonly due: UnlockPurpose | null;
@@ -89,6 +92,8 @@ export type AppLockEvent =
 			result: UnlockResult;
 	  } & Moment)
 	| { type: "enable" }
+	/** A turn-off whose save failed: the lock is back, and time away while off counts. */
+	| { type: "turn-off-failed" }
 	/** A timeout picked in Settings (#1138), or put back after its save failed. Never prompts. */
 	| { type: "pick-timeout"; timeoutMs: number }
 	/**

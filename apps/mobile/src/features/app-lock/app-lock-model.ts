@@ -10,6 +10,7 @@ import {
 	lock,
 	resultStep,
 	settled,
+	turnOffFailed,
 } from "@/features/app-lock/app-lock-steps";
 import type {
 	AppLockEvent,
@@ -101,6 +102,8 @@ export function appLockStep(
 			return resultStep(state, event);
 		case "enable":
 			return state.status === "off" ? settled(state, "unlocked") : state;
+		case "turn-off-failed":
+			return turnOffFailed(state);
 		case "pick-timeout":
 			// Only the next absence reads it, so an undo that lands after a lock still sticks.
 			// Its save writes the whole setting, so a read still under way can't undo it.

@@ -101,7 +101,7 @@ export function useAppLockData(userId: string | null): AppLock {
 
 	useHoldBeneath(view, userId);
 
-	const settings = useLockSettings(userId, { read, send }, setAvailable);
+	const settings = useLockSettings(userId, { owner, read, send }, setAvailable);
 	const { saveOff } = settings;
 
 	useEffect(() => {

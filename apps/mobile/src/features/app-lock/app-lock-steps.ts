@@ -41,8 +41,11 @@ export function appStateStep(
 	event: Extract<AppLockEvent, { type: "app-state" }>
 ): AppLockState {
 	const active = event.state === "active";
-	if (state.status === "loading" || state.status === "off") {
+	if (state.status === "loading") {
 		return { ...state, active };
+	}
+	if (state.status === "off") {
+		return offStep(state, event);
 	}
 	const pending = state.unlocking;
 	if (event.state === "background") {
@@ -86,6 +89,47 @@ export function appStateStep(
 		return state.status === "unlocked" && expired ? lock(over) : over;
 	}
 	return state.status === "unlocked" && expired ? lock(back) : back;
+}
+
+/**
+ * Off, the clock still runs until its turn-off is saved (`turnOffFailed`): an absence is
+ * kept only if it reached the timeout. Turning on (`settled`) clears it.
+ */
+function offStep(
+	state: AppLockState,
+	event: Extract<AppLockEvent, { type: "app-state" }>
+): AppLockState {
+	const active = event.state === "active";
+	if (event.state === "background") {
+		return { ...state, active, away: state.away ?? awayFrom("plain", event) };
+	}
+	if (!active || state.away === null) {
+		return { ...state, active };
+	}
+	const expired = awayExpired(state.away, event, state.timeoutMs ?? 0);
+	return { ...state, active, away: expired ? state.away : null };
+}
+
+/**
+ * A turn-off whose save failed: on again, as it was before, so time away since it went
+ * off counts. Back already: locked if that absence reached the timeout. Still away: the
+ * return reads the clock.
+ */
+export function turnOffFailed(state: AppLockState): AppLockState {
+	if (state.status !== "off") {
+		return state;
+	}
+	const on: AppLockState = {
+		...state,
+		due: null,
+		settingUnknown: false,
+		status: "unlocked",
+		timeoutMs: state.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+	};
+	if (!state.active) {
+		return on;
+	}
+	return state.away ? lock({ ...on, away: null }) : on;
 }
 
 export function resultStep(

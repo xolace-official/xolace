@@ -19,7 +19,11 @@ import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import { canAuthenticate, saveSetting } from "@/features/app-lock/device-lock";
 import type { LockTimeout } from "@/lib/lock-timeouts";
 
+type Timeout = { readonly account: string; readonly timeoutMs: number };
+
 type Machine = {
+	/** The account the model is for now: a change that finishes for one that's gone is dropped. */
+	owner: () => string | null;
 	read: () => AppLockState;
 	send: (event: AppLockEvent) => AppLockState;
 };
@@ -29,20 +33,23 @@ type Machine = {
  * to SecureStore in the order it was made, then sent to PostHog. A change that makes the
  * lock stricter applies at once; one that loosens it only once it's saved. A failed save
  * that is still the latest puts the app back to what the phone holds, with a toast; one a
- * later save replaced is moot.
+ * later save replaced is moot. One that finishes after the account changed touches
+ * nothing: the next account's lock is its own.
  */
 export function useLockSettings(
 	userId: string | null,
-	{ read, send }: Machine,
+	{ owner, read, send }: Machine,
 	setAvailable: (available: boolean) => void
 ) {
 	const posthog = usePostHog();
 	const queue = useRef<Promise<unknown>>(Promise.resolve());
 	const saves = useRef(0);
-	/** The timeout the phone holds, once a save this session has landed. */
-	const stored = useRef<number | null>(null);
+	/** The timeout the phone holds for an account, once a save this session has landed. */
+	const stored = useRef<Timeout | null>(null);
 	/** The last timeout tapped while its save runs: a looser one isn't shown until saved. */
-	const tapped = useRef<{ timeoutMs: number } | null>(null);
+	const tapped = useRef<Timeout | null>(null);
+	/** Still this account's model, after an await. */
+	const current = useCallback(() => owner() === userId, [owner, userId]);
 	const persist = useCallback(
 		(enabled: boolean, timeoutMs = read().timeoutMs ?? DEFAULT_TIMEOUT_MS) => {
 			saves.current += 1;
@@ -50,7 +57,7 @@ export function useLockSettings(
 			const run = queue.current.then(async () => {
 				if (userId) {
 					await saveSetting(userId, { enabled, timeoutMs });
-					stored.current = timeoutMs;
+					stored.current = { account: userId, timeoutMs };
 				}
 			});
 			queue.current = run.catch(() => undefined);
@@ -64,14 +71,16 @@ export function useLockSettings(
 		const save = persist(false);
 		try {
 			await save.run;
-			trackAppLockDisabled(posthog);
+			if (current()) {
+				trackAppLockDisabled(posthog);
+			}
 		} catch {
-			if (save.isLatest()) {
-				send({ type: "enable" });
+			if (save.isLatest() && current()) {
+				send({ type: "turn-off-failed" });
 				toast(C.disableFailed, { variant: "danger" });
 			}
 		}
-	}, [persist, posthog, send]);
+	}, [current, persist, posthog, send]);
 
 	const disable = useCallback(async () => {
 		const { status, unlocking } = read();
@@ -80,13 +89,16 @@ export function useLockSettings(
 		}
 		// If the check itself fails, assume the phone can confirm, so it still prompts.
 		const phoneCanConfirm = await canAuthenticate().catch(() => true);
+		if (!current()) {
+			return;
+		}
 		setAvailable(phoneCanConfirm);
 		const before = read();
 		const after = send({ phoneCanConfirm, type: "disable" });
 		if (after !== before && after.status === "off") {
 			await saveOff();
 		}
-	}, [read, saveOff, send, setAvailable, userId]);
+	}, [current, read, saveOff, send, setAvailable, userId]);
 
 	const enable = useCallback(
 		async (available: boolean | null) => {
@@ -101,16 +113,18 @@ export function useLockSettings(
 			const save = persist(true);
 			try {
 				await save.run;
-				trackAppLockEnabled(posthog, on.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+				if (current()) {
+					trackAppLockEnabled(posthog, on.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+				}
 			} catch {
-				if (save.isLatest()) {
+				if (save.isLatest() && current()) {
 					// Never saved on, so it goes off again without a prompt.
 					send({ phoneCanConfirm: false, type: "disable" });
 					toast(C.enableFailed, { variant: "danger" });
 				}
 			}
 		},
-		[persist, posthog, read, send, userId]
+		[current, persist, posthog, read, send, userId]
 	);
 
 	/**
@@ -122,13 +136,17 @@ export function useLockSettings(
 			const before = read();
 			const timeoutMs = timeoutMsOf(timeout);
 			const was = before.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-			const last = tapped.current?.timeoutMs ?? was;
+			const last =
+				tapped.current?.account === userId ? tapped.current.timeoutMs : was;
 			if (!(userId && appLockView(before).on) || last === timeoutMs) {
 				return;
 			}
-			const tap = { timeoutMs };
+			const tap = { account: userId, timeoutMs };
 			tapped.current = tap;
-			stored.current ??= was;
+			if (stored.current?.account !== userId) {
+				stored.current = { account: userId, timeoutMs: was };
+			}
+			const undo = stored.current;
 			const pick = { timeoutMs, type: "pick-timeout" } as const;
 			const tightens = timeoutMs < was;
 			if (tightens) {
@@ -137,13 +155,16 @@ export function useLockSettings(
 			const save = persist(true, timeoutMs);
 			try {
 				await save.run;
+				if (!current()) {
+					return;
+				}
 				if (!tightens && save.isLatest()) {
 					send(pick);
 				}
 				trackAppLockTimeoutChanged(posthog, timeoutMs);
 			} catch {
-				if (save.isLatest()) {
-					send({ timeoutMs: stored.current, type: "pick-timeout" });
+				if (save.isLatest() && current()) {
+					send({ timeoutMs: undo.timeoutMs, type: "pick-timeout" });
 					toast(C.timeoutFailed, { variant: "danger" });
 				}
 			} finally {
@@ -152,7 +173,7 @@ export function useLockSettings(
 				}
 			}
 		},
-		[persist, posthog, read, send, userId]
+		[current, persist, posthog, read, send, userId]
 	);
 
 	return { disable, enable, pickTimeout, saveOff };
