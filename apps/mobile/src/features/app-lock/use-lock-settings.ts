@@ -94,7 +94,7 @@ export function useLockSettings(
 			if (!userId || before.timeoutMs === timeoutMs) {
 				return;
 			}
-			if (send({ timeoutMs, type: "timeout" }) === before) {
+			if (send({ timeoutMs, type: "pick-timeout" }) === before) {
 				return;
 			}
 			try {
@@ -105,7 +105,7 @@ export function useLockSettings(
 				if (read().timeoutMs === timeoutMs) {
 					send({
 						timeoutMs: before.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-						type: "timeout",
+						type: "pick-timeout",
 					});
 				}
 				toast(C.timeoutFailed, { variant: "danger" });

@@ -24,7 +24,7 @@ const at = (
 ): AppLockEvent => ({ at: time, state, type: "app-state" });
 const pick = (timeoutMs: number): AppLockEvent => ({
 	timeoutMs,
-	type: "timeout",
+	type: "pick-timeout",
 });
 const DISABLE: AppLockEvent = { phoneCanConfirm: true, type: "disable" };
 
@@ -115,21 +115,30 @@ describe("changing the timeout", () => {
 		expect(appLockView(awayFor(lowered, 1)).status).toBe("locked");
 	});
 
-	it("changes nothing while the lock is off, locked or loading", () => {
+	it("changes nothing while the lock is off or loading", () => {
 		const off = run(
 			[{ enabled: false, timeoutMs: MINUTE, type: "setting-loaded" }],
 			initialAppLock(true)
 		);
-		const locked = run([on(MINUTE)], initialAppLock(true));
 		const loading = initialAppLock(true);
-		for (const state of [off, locked, loading]) {
+		for (const state of [off, loading]) {
 			expect(appLockStep(state, pick(0))).toBe(state);
 		}
 	});
 
-	it("changes nothing while a turn-off prompt runs", () => {
+	it("still lands once the app has locked, so undoing a late failed save sticks", () => {
+		const locked = run([on(MINUTE)], initialAppLock(true));
+		const undone = appLockStep(locked, pick(5 * MINUTE));
+		expect(undone.timeoutMs).toBe(5 * MINUTE);
+		expect(appLockView(undone)).toEqual(appLockView(locked));
+	});
+
+	it("still lands while a turn-off prompt runs, and leaves the prompt alone", () => {
 		const prompting = startPrompt(appLockStep(unlocked(MINUTE), DISABLE));
-		expect(appLockStep(prompting, pick(0))).toBe(prompting);
+		const picked = appLockStep(prompting, pick(0));
+		expect(picked.timeoutMs).toBe(0);
+		expect(picked.unlocking).toEqual(prompting.unlocking);
+		expect(appLockView(picked)).toEqual(appLockView(prompting));
 	});
 });
 

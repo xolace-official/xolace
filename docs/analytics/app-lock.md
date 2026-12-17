@@ -17,8 +17,8 @@ saved on the phone:
 | `app_lock_timeout_changed` | a new timeout picked in Settings › Privacy & Data | `timeout` |
 
 **Never sent:** an unlock, a cancelled or failed prompt, the lock showing, or anything
-else about how someone uses their phone. Nothing is sent while the lock covers the app:
-all three come from Settings, which is only reachable unlocked.
+else about how someone uses their phone. All three answer a change made in Settings, which
+is only reachable unlocked, so none carries anything from behind the lock.
 
 Opening crisis help from the lock screen is `crisis_resources_opened` with
 `entry_point: "app_lock"`, sent by crisis help, not here.

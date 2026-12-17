@@ -182,8 +182,10 @@ export function appLockStep(
 			return resultStep(state, event);
 		case "enable":
 			return state.status === "off" ? settled(state, "unlocked") : state;
-		case "timeout":
-			return state.status === "unlocked" && !state.unlocking
+		case "pick-timeout":
+			// Only the next absence reads it, so it lands locked or mid-prompt too: an
+			// undone save that finishes after the app locked still sticks.
+			return state.status === "unlocked" || state.status === "locked"
 				? { ...state, timeoutMs: event.timeoutMs }
 				: state;
 		case "disable":
