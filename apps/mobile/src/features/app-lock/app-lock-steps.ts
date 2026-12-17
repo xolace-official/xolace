@@ -8,7 +8,11 @@ import type {
 	AppLockEvent,
 	AppLockState,
 } from "@/features/app-lock/app-lock-types";
-import { awayExpired, awayFrom } from "@/features/app-lock/away-clock";
+import {
+	awayExpired,
+	awayFrom,
+	settleFrom,
+} from "@/features/app-lock/away-clock";
 
 /** The setting is known now (the user chose, or a read): an unread timeout is the default. */
 export const settled = (
@@ -78,10 +82,11 @@ export function resultStep(
 		return { ...state, unlocking: null };
 	}
 	// Its result came while its passcode screen still covered the app: the prompt is over,
-	// so the timeout runs from here, past the return as that screen closes.
+	// so the timeout runs from here (less any time past the grace), past the return as
+	// that screen closes.
 	const behind =
 		!state.active && state.away?.kind === "prompt" ? state.away : null;
-	const ended = behind ? awayFrom("settle", event) : null;
+	const ended = behind ? settleFrom(behind, event) : null;
 	const done = { ...state, away: ended ?? state.away, unlocking: null };
 	if (running.purpose === "disable") {
 		if (event.result === "success") {

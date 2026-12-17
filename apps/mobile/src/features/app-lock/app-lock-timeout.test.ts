@@ -249,6 +249,17 @@ describe("where the prompt's passcode screen leaves the app (Android 7–10)", (
 		expect(appLockView(withinMinute)).toMatchObject(UNLOCKED_ON);
 	});
 
+	it("time past the grace before a result that came while away still counts", () => {
+		// Cancelled 30 s past the grace, behind the passcode screen: 30 s of the minute are gone.
+		const late = 100 + PROMPT_GRACE_MS + 30_000;
+		const left = result(turningOff(MINUTE), "cancelled", late);
+		expect(appLockView(left)).toMatchObject(UNLOCKED_ON);
+		const soon = appLockStep(left, at("active", late + 29_000));
+		expect(appLockView(soon)).toMatchObject(UNLOCKED_ON);
+		const later = appLockStep(left, at("active", late + 30_000));
+		expect(appLockView(later).status).toBe("locked");
+	});
+
 	it("a confirmed turn-off turns it off", () => {
 		const back = result(
 			appLockStep(turningOff(), at("active", 5000)),

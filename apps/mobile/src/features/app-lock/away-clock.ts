@@ -40,6 +40,18 @@ function elapsedSince(away: Moment, back: Moment): number {
 }
 
 /**
+ * The prompt ended behind its passcode screen: the settle runs from its result, less any
+ * time the prompt took past the grace, so that overrun still counts.
+ */
+export function settleFrom(prompt: Away, result: Moment): Away {
+	const over = Math.max(0, elapsedSince(prompt, result) - PROMPT_GRACE_MS);
+	return awayFrom("settle", {
+		at: result.at - over,
+		steady: result.steady - over,
+	});
+}
+
+/**
  * The app is back: has this absence reached the timeout? Each check is written so that
  * anything not a number locks.
  */
