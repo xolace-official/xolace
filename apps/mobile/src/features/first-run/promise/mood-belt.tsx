@@ -24,7 +24,6 @@ export function MoodBelt({
 	stage: Stage;
 }) {
 	const cw = cardWidth(stage);
-	const flick = () => Presets.flick();
 	const pan = usePanGesture({
 		minDistance: 0,
 		onBegin: (ev) => {
@@ -68,7 +67,10 @@ export function MoodBelt({
 				return e;
 			});
 			if (tapped >= 0) {
-				flick();
+				// Presets.flick is itself a worklet. Wrapping it in a plain arrow
+				// makes it a JS function, and calling that here on the UI thread
+				// crashed the app (Sentry REACT-NATIVE-6K).
+				Presets.flick();
 			}
 		},
 		onUpdate: (ev) => {
