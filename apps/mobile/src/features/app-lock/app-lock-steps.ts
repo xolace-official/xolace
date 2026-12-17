@@ -11,6 +11,7 @@ import type {
 import {
 	awayExpired,
 	awayFrom,
+	promptAbandoned,
 	settleFrom,
 } from "@/features/app-lock/away-clock";
 
@@ -43,14 +44,16 @@ export function appStateStep(
 	if (state.status === "loading" || state.status === "off") {
 		return { ...state, active };
 	}
+	const pending = state.unlocking;
 	if (event.state === "background") {
-		if (state.unlocking && state.promptLeavesApp) {
+		if (pending && state.promptLeavesApp && !pending.left) {
 			// The prompt's own passcode screen: its result still counts, and its time isn't
 			// time away up to a grace.
 			return {
 				...state,
 				active,
 				away: state.away ?? awayFrom("prompt", event),
+				unlocking: { ...pending, left: true },
 			};
 		}
 		return {
@@ -60,13 +63,28 @@ export function appStateStep(
 			// Coming back to a locked app shows the lock again, so it prompts once more.
 			due: state.status === "locked" ? "unlock" : null,
 			generation: state.generation + 1,
+			// Its screen already came back once, so that prompt is over: a result, if one
+			// ever comes, is stale.
+			unlocking: pending?.left ? null : pending,
 		};
 	}
 	if (!active || state.away === null) {
 		return { ...state, active };
 	}
+	const away = state.away;
 	const back = { ...state, active, away: null };
-	const expired = awayExpired(state.away, event, state.timeoutMs ?? 0);
+	const expired = awayExpired(away, event, state.timeoutMs ?? 0);
+	if (pending && away.kind === "prompt" && promptAbandoned(away, event)) {
+		// Its result never came: the prompt is over, the time past the grace counts, and a
+		// late result is stale.
+		const over = {
+			...back,
+			due: state.status === "locked" ? ("unlock" as const) : null,
+			generation: state.generation + 1,
+			unlocking: null,
+		};
+		return state.status === "unlocked" && expired ? lock(over) : over;
+	}
 	return state.status === "unlocked" && expired ? lock(back) : back;
 }
 
@@ -76,6 +94,10 @@ export function resultStep(
 ): AppLockState {
 	const running = state.unlocking;
 	if (!running) {
+		return state;
+	}
+	if (event.generation !== running.generation) {
+		// An earlier prompt's result, after it was given up: the one running now stays.
 		return state;
 	}
 	if (event.generation !== state.generation) {

@@ -34,10 +34,15 @@ export type AppLockState = {
 	readonly away: Away | null;
 	/** A prompt the view should ask for once the app is active. */
 	readonly due: UnlockPurpose | null;
-	/** The prompt running now, and the generation its result must match. */
+	/**
+	 * The prompt running now, and the generation its result must match. `left`: its
+	 * passcode screen has sent the app away once (`promptLeavesApp`); a second absence
+	 * means the prompt is over, even if its result never comes.
+	 */
 	readonly unlocking: {
 		readonly purpose: UnlockPurpose;
 		readonly generation: number;
+		readonly left: boolean;
 	} | null;
 	/** Bumped by every background transition, so a result from before it is stale. */
 	readonly generation: number;

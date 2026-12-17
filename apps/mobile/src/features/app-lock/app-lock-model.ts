@@ -91,7 +91,11 @@ export function appLockStep(
 				...state,
 				due: null,
 				message: null,
-				unlocking: { generation: state.generation, purpose: event.purpose },
+				unlocking: {
+					generation: state.generation,
+					left: false,
+					purpose: event.purpose,
+				},
 			};
 		case "unlock-result":
 			return resultStep(state, event);

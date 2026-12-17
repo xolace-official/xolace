@@ -40,6 +40,13 @@ function elapsedSince(away: Moment, back: Moment): number {
 }
 
 /**
+ * The app is back while our prompt's result is still due, past the grace: its screen is
+ * gone (destroyed behind the passcode screen on a low-memory phone), so the prompt is over.
+ */
+export const promptAbandoned = (prompt: Away, back: Moment): boolean =>
+	!(elapsedSince(prompt, back) <= PROMPT_GRACE_MS);
+
+/**
  * The prompt ended behind its passcode screen: the settle runs from its result, less any
  * time the prompt took past the grace, so that overrun still counts.
  */

@@ -526,7 +526,7 @@ describe("an unlock result", () => {
 		}
 	});
 
-	it("where the prompt leaves the app, an unlock that took longer than the grace and the timeout stays unlocked", () => {
+	it("where the prompt leaves the app, an unlock longer than the grace stays unlocked if its result comes first", () => {
 		const leaves = initialAppLock(true, { promptLeavesApp: true });
 		const prompting = startPrompt(run([ON, at("active", 0)], leaves));
 		const away = appLockStep(prompting, at("background", 100));
@@ -535,17 +535,21 @@ describe("an unlock result", () => {
 			result(away, "success", late - 200),
 			at("active", late)
 		);
+		expect(appLockView(resultFirst)).toMatchObject({
+			covered: false,
+			status: "unlocked",
+		});
+		// A return past the grace with no result means the prompt is over (its screen may be
+		// gone for good), so a result after it is stale: the lock asks again.
 		const activeFirst = result(
 			appLockStep(away, at("active", late)),
 			"success",
 			late + 100
 		);
-		for (const back of [resultFirst, activeFirst]) {
-			expect(appLockView(back)).toMatchObject({
-				covered: false,
-				status: "unlocked",
-			});
-		}
+		expect(appLockView(activeFirst)).toMatchObject({
+			prompt: "unlock",
+			status: "locked",
+		});
 	});
 
 	it("where the prompt leaves the app, a background with no prompt running still counts", () => {

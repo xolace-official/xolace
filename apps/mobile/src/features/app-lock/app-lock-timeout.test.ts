@@ -260,6 +260,96 @@ describe("where the prompt's passcode screen leaves the app (Android 7–10)", (
 		expect(appLockView(later).status).toBe("locked");
 	});
 
+	describe("a prompt that never answers (its screen was destroyed)", () => {
+		const lateAnswer = (
+			state: AppLockState,
+			generation: number,
+			time: number
+		): AppLockState =>
+			appLockStep(state, {
+				at: time,
+				generation,
+				result: "success",
+				steady: time,
+				type: "unlock-result",
+			});
+		const PAST_GRACE = 100 + PROMPT_GRACE_MS + 1000;
+
+		it("unlocked: back past the grace, it's over, the switch works and a late answer is ignored", () => {
+			const pending = turningOff(MINUTE);
+			const generation = pending.unlocking?.generation ?? -1;
+			const back = appLockStep(pending, at("active", PAST_GRACE));
+			expect(appLockView(back)).toMatchObject({
+				...UNLOCKED_ON,
+				unlocking: false,
+			});
+			expect(appLockStep(back, DISABLE).due).toBe("disable");
+			const late = lateAnswer(back, generation, PAST_GRACE + 10);
+			expect(appLockView(late).status).toBe("unlocked");
+			// No fresh grace for the next absence.
+			const next = run(
+				[at("background", 10 * MINUTE), at("active", 11 * MINUTE)],
+				late
+			);
+			expect(appLockView(next).status).toBe("locked");
+		});
+
+		it("unlocked on Immediately: back past the grace locks", () => {
+			const back = appLockStep(turningOff(0), at("active", PAST_GRACE));
+			expect(appLockView(back)).toMatchObject({
+				prompt: "unlock",
+				status: "locked",
+				unlocking: false,
+			});
+		});
+
+		it("locked: back past the grace, Unlock works again and a late answer is ignored", () => {
+			const prompting = startPrompt(run([on(0), at("active", 0)], leaves()));
+			const generation = prompting.unlocking?.generation ?? -1;
+			const behind = appLockStep(prompting, at("background", 100));
+			const back = appLockStep(behind, at("active", PAST_GRACE));
+			expect(appLockView(back)).toMatchObject({
+				prompt: "unlock",
+				status: "locked",
+				unlocking: false,
+			});
+			const late = lateAnswer(back, generation, PAST_GRACE + 10);
+			expect(appLockView(late).status).toBe("locked");
+			// The late answer can also land while the next prompt runs: it leaves that one be.
+			const again = startPrompt(back);
+			const crossed = lateAnswer(again, generation, PAST_GRACE + 20);
+			expect(crossed.unlocking).toEqual(again.unlocking);
+			expect(appLockView(result(crossed, "success")).status).toBe("unlocked");
+		});
+
+		it("back before the grace with no answer, then away again: that absence gets no grace", () => {
+			const pending = appLockStep(turningOff(0), at("active", 5000));
+			expect(appLockView(pending).unlocking).toBe(true);
+			const left = run([at("background", 6000), at("active", 6001)], pending);
+			expect(appLockView(left)).toMatchObject({
+				status: "locked",
+				unlocking: false,
+			});
+		});
+
+		it("locked, back before the grace with no answer: leaving and coming back prompts again", () => {
+			const prompting = startPrompt(run([on(0), at("active", 0)], leaves()));
+			const back = run(
+				[
+					at("background", 100),
+					at("active", 5000),
+					at("background", 6000),
+					at("active", 7000),
+				],
+				prompting
+			);
+			expect(appLockView(back)).toMatchObject({
+				prompt: "unlock",
+				unlocking: false,
+			});
+		});
+	});
+
 	it("a confirmed turn-off turns it off", () => {
 		const back = result(
 			appLockStep(turningOff(), at("active", 5000)),
