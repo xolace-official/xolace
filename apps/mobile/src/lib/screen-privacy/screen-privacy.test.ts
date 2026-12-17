@@ -13,6 +13,12 @@ const capture = vi.hoisted(() => ({
 	preventScreenCaptureAsync: vi.fn(async (_key: string) => undefined),
 }));
 vi.mock("expo-screen-capture", () => capture);
+vi.unmock("@/lib/screen-privacy/screen-privacy");
+const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
+vi.mock("@sentry/react-native", () => sentry);
+
+/** Lets the faked native calls settle, rejections included. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 type Gate = typeof import("./screen-privacy");
 let gate: Gate;
@@ -112,15 +118,14 @@ describe("screen privacy with the lock on", () => {
 		expect(prevented()).toEqual(["xolace.private.talk-1"]);
 	});
 
-	it("tries a block that failed again at the next change", async () => {
-		vi.spyOn(console, "error").mockImplementation(() => undefined);
+	it("reports a block that failed and tries it again at the next change", async () => {
 		capture.preventScreenCaptureAsync.mockRejectedValueOnce(
 			new Error("no key window")
 		);
 		gate.followLock(ON);
 		gate.showPrivateScreens(["talk-1"]);
-		await Promise.resolve();
-		await Promise.resolve();
+		await settle();
+		expect(sentry.captureException).toHaveBeenCalledOnce();
 		gate.followLock(ON);
 		expect(prevented()).toEqual([
 			"xolace.private.talk-1",

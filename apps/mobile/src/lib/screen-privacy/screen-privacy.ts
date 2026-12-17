@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import {
 	allowScreenCaptureAsync,
 	disableAppSwitcherProtectionAsync,
@@ -16,7 +17,7 @@ export type LockPrivacy = {
 	readonly blursSwitcher: boolean;
 };
 
-const KEY = "xolace.private.";
+const KEY_PREFIX = "xolace.private.";
 /** iOS's strongest blur: the app switcher shows shapes, never words. */
 const FULL_BLUR = 1;
 
@@ -44,27 +45,35 @@ export function followLock(privacy: LockPrivacy) {
 	sync();
 }
 
-const failed = (what: string) => (error: unknown) => {
-	console.error(`[screen-privacy] couldn't ${what}:`, error);
+const report = (op: string) => (error: unknown) => {
+	Sentry.captureException(error, { tags: { area: "app-lock", op } });
 };
 
+/**
+ * Not awaited: a navigation or a lock change can't wait on native, and the next change
+ * starts from `held` and `blurred`, which a failure puts back.
+ */
 function sync() {
 	const wanted = lock.blocksCapture ? shown : [];
 	// The next screen's block starts before the last one's ends, so nothing slips between.
 	for (const key of wanted) {
 		if (!held.has(key)) {
 			held.add(key);
-			preventScreenCaptureAsync(KEY + key).catch((error: unknown) => {
-				// No key window yet (iOS): the next change tries again.
-				held.delete(key);
-				failed(`block ${key}`)(error);
-			});
+			void preventScreenCaptureAsync(KEY_PREFIX + key).catch(
+				(error: unknown) => {
+					// No key window yet (iOS): the next change tries again.
+					held.delete(key);
+					report("block-capture")(error);
+				}
+			);
 		}
 	}
 	for (const key of [...held]) {
 		if (!wanted.includes(key)) {
 			held.delete(key);
-			allowScreenCaptureAsync(KEY + key).catch(failed(`let go of ${key}`));
+			void allowScreenCaptureAsync(KEY_PREFIX + key).catch(
+				report("allow-capture")
+			);
 		}
 	}
 	syncBlur(lock.blursSwitcher);
@@ -79,10 +88,10 @@ function syncBlur(want: boolean) {
 	const change = want
 		? enableAppSwitcherProtectionAsync(FULL_BLUR)
 		: disableAppSwitcherProtectionAsync();
-	change.catch((error: unknown) => {
+	void change.catch((error: unknown) => {
 		if (blurred === want) {
 			blurred = !want;
 		}
-		failed(want ? "blur the app switcher" : "clear the blur")(error);
+		report(want ? "blur-switcher" : "clear-blur")(error);
 	});
 }

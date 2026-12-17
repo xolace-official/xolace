@@ -17,12 +17,10 @@ vi.mock("react-native", () => ({
 	},
 }));
 
-// The app lock's screen privacy (`lib/screen-privacy`) reaches it from every lock test.
-vi.mock("expo-screen-capture", () => ({
-	allowScreenCaptureAsync: async () => undefined,
-	disableAppSwitcherProtectionAsync: async () => undefined,
-	enableAppSwitcherProtectionAsync: async () => undefined,
-	preventScreenCaptureAsync: async () => undefined,
+// Every lock test reaches the native screen-capture gate; its own test unmocks it.
+vi.mock("@/lib/screen-privacy/screen-privacy", () => ({
+	followLock: () => undefined,
+	showPrivateScreens: () => undefined,
 }));
 
 vi.mock("expo-sqlite/kv-store", () => {
