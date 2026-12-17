@@ -18,7 +18,9 @@ saved on the phone:
 
 **Never sent:** an unlock, a cancelled or failed prompt, the lock showing, or anything
 else about how someone uses their phone. All three answer a change made in Settings, which
-is only reachable unlocked, so none carries anything from behind the lock.
+is only reachable unlocked, so none carries anything from behind the lock. Autocapture
+(`captureTouches`) skips the lock screen, help opened from it, and the timeout picker
+(`NO_AUTOCAPTURE`, `apps/mobile/src/lib/no-autocapture.ts`).
 
 Opening crisis help from the lock screen is `crisis_resources_opened` with
 `entry_point: "app_lock"`, sent by crisis help, not here.

@@ -17,6 +17,7 @@ import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { AppLockScreen } from "@/features/app-lock/app-lock-screen";
 import { coverLayer } from "@/features/app-lock/cover-layer";
 import { useLockHelp } from "@/features/app-lock/use-lock-help";
+import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { a11yHidden } from "@/lib/utils";
 
 const FLEX_1 = { flex: 1 };
@@ -27,7 +28,8 @@ const LOCK_PORTAL = "app-lock";
  * locked, lays the lock screen over it: nothing beneath unmounts, so a live Talk or an
  * unsaved draft survives an unlock, and screen readers see only the lock screen.
  * Need help now swaps the lock screen for crisis help in the same layer (`lock-help.ts`),
- * never a route: the app beneath stays covered the whole time.
+ * never a route: the app beneath stays covered the whole time. No tap on the lock or on
+ * help reaches PostHog's autocapture (`NO_AUTOCAPTURE`), so unlocks are never sent.
  */
 export function AppLockCover({
 	children,
@@ -65,7 +67,11 @@ export function AppLockCover({
 				{children}
 			</View>
 			{layer === "in-tree" ? (
-				<View accessibilityViewIsModal className="absolute inset-0">
+				<View
+					accessibilityViewIsModal
+					className="absolute inset-0"
+					{...NO_AUTOCAPTURE}
+				>
 					<AppLockScreen onNeedHelp={needHelp} />
 				</View>
 			) : null}
@@ -113,7 +119,9 @@ function CoverLayer({
 	const layer = (
 		<GestureHandlerRootView style={FLEX_1}>
 			<LayerPortal back={back} name={LOCK_PORTAL}>
-				<View className="flex-1">{children}</View>
+				<View className="flex-1" {...NO_AUTOCAPTURE}>
+					{children}
+				</View>
 			</LayerPortal>
 		</GestureHandlerRootView>
 	);

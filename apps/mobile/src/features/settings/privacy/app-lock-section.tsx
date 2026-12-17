@@ -11,6 +11,7 @@ import { usePrivacyScreen } from "@/features/settings/privacy/privacy-data";
 import { appLockSection } from "@/features/settings/privacy/privacy-model";
 import { Section } from "@/features/settings/privacy/section";
 import { SettingsSwitchRow } from "@/features/settings/settings-switch-row";
+import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { useTokenColor } from "@/lib/use-token-color";
 
 const CHECK_GLYPH = 15;
@@ -35,9 +36,11 @@ export function AppLockSection() {
 			{section.timeouts ? (
 				<Section title={C.appLockTimeout}>
 					<SettingsCard>
+						{/* app_lock_timeout_changed says what changed; a tap alone can change nothing. */}
 						<View
 							accessibilityLabel={C.appLockTimeout}
 							accessibilityRole="radiogroup"
+							{...NO_AUTOCAPTURE}
 						>
 							<Rows>
 								{section.timeouts.map((t) => (
