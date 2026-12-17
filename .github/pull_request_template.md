@@ -62,6 +62,7 @@ Show a before and after, matched to the change:
 - **Before:**
 - **After:**
 - Commands run (e.g. `bun run check:changed`, `bun run test`):
+- Tests kept: <!-- new tests committed and the regression each catches, or "none" (.agents/rules/testing.md, What to commit) -->
 
 **Could not verify:**
 <!-- What the simulator or local setup can't prove, e.g. microphone and voice, purchases, push, native auth sheets, production-only Clerk behaviour. Write "nothing" if everything was covered. -->

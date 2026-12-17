@@ -131,7 +131,8 @@ backend (`.agents/rules/convex.md`).
 
 - Assertions inside `it()` / `test()`; `async/await`, not done callbacks.
 - Commit tests without `.only` / `.skip`. Keep `describe` nesting shallow.
-- What to test and which tier to run: `.agents/rules/testing.md`.
+- What to test, when a test is worth committing (the keep bar) and which tier to run:
+  `.agents/rules/testing.md`.
 
 ## Bugs review keeps catching
 
