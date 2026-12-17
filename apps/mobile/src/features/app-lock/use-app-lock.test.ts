@@ -11,6 +11,7 @@ import { useAppLockData } from "./use-app-lock";
 
 const phone = vi.hoisted(() => ({
 	authenticate: vi.fn(),
+	available: vi.fn(() => Promise.resolve(true)),
 	dropHeldToast: vi.fn(),
 	dropRoute: vi.fn(),
 	holdNavigation: vi.fn(),
@@ -34,7 +35,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("./device-lock", () => ({
 	authenticate: phone.authenticate,
-	canAuthenticate: () => Promise.resolve(true),
+	canAuthenticate: phone.available,
 	PROMPT_LEAVES_APP: false,
 	readSetting: phone.readSetting,
 	saveSetting: phone.saveSetting,
@@ -233,6 +234,38 @@ describe("useAppLockData and what's beneath", () => {
 		await act(async () => goTo("active"));
 		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);
 		expect(hook.result().state.status).toBe("unlocked");
+		now.mockRestore();
+		hook.unmount();
+	});
+
+	it("still checks the phone on an active return when the route that waited throws", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const now = vi.spyOn(Date, "now").mockReturnValue(0);
+		const quiet = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		await act(async () => answers[0]?.("success"));
+		const goTo = (state: string) => {
+			for (const listener of phone.listeners) {
+				listener(state);
+			}
+		};
+		await act(async () => goTo("background"));
+		const checks = phone.available.mock.calls.length;
+		phone.holdNavigation.mockImplementationOnce(() => {
+			throw new Error("replay failed");
+		});
+		now.mockReturnValue(ON.timeoutMs / 2);
+		await act(async () => goTo("active"));
+		expect(phone.available.mock.calls.length).toBeGreaterThan(checks);
+		expect(quiet).toHaveBeenCalled();
+		quiet.mockRestore();
 		now.mockRestore();
 		hook.unmount();
 	});
