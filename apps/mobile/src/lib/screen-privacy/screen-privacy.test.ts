@@ -27,6 +27,10 @@ const ON = { blocksCapture: true, blursSwitcher: true };
 const COVERED = { blocksCapture: false, blursSwitcher: true };
 const OFF = { blocksCapture: false, blursSwitcher: false };
 
+/** These blocked screens on show, with no allowed screen. */
+const show = (...keys: string[]) =>
+	gate.showPrivateScreens({ allowedOnShow: false, keys });
+
 const prevented = () =>
 	capture.preventScreenCaptureAsync.mock.calls.map(([key]) => key);
 const allowed = () =>
@@ -47,9 +51,9 @@ afterEach(() => {
 
 describe("screen privacy with the lock off", () => {
 	it("never calls screen capture, before or after the setting is known", () => {
-		gate.showPrivateScreens(["talk-1"]);
+		show("talk-1");
 		gate.followLock(OFF);
-		gate.showPrivateScreens(["talk-1", "check-in-1"]);
+		show("talk-1", "check-in-1");
 		expect(anyCall()).toBe(false);
 	});
 });
@@ -57,8 +61,8 @@ describe("screen privacy with the lock off", () => {
 describe("screen privacy with the lock on", () => {
 	it("blocks each private screen on show under its own key", () => {
 		gate.followLock(ON);
-		gate.showPrivateScreens(["talk-1"]);
-		gate.showPrivateScreens(["check-in-1", "talk-1"]);
+		show("talk-1");
+		show("check-in-1", "talk-1");
 		expect(prevented()).toEqual([
 			"xolace.private.talk-1",
 			"xolace.private.check-in-1",
@@ -68,8 +72,8 @@ describe("screen privacy with the lock on", () => {
 	it("lets go only of the screen that left, once it has slid away", () => {
 		vi.useFakeTimers();
 		gate.followLock(ON);
-		gate.showPrivateScreens(["check-in-1", "talk-1"]);
-		gate.showPrivateScreens(["talk-1"]);
+		show("check-in-1", "talk-1");
+		show("talk-1");
 		// The state moves as the pop starts; the screen is still on show, sliding out.
 		expect(allowed()).toEqual([]);
 		vi.runAllTimers();
@@ -79,9 +83,9 @@ describe("screen privacy with the lock on", () => {
 	it("keeps the block of a screen that comes back before it has slid away", () => {
 		vi.useFakeTimers();
 		gate.followLock(ON);
-		gate.showPrivateScreens(["talk-1"]);
-		gate.showPrivateScreens([]);
-		gate.showPrivateScreens(["talk-1"]);
+		show("talk-1");
+		show();
+		show("talk-1");
 		vi.runAllTimers();
 		expect(allowed()).toEqual([]);
 		expect(prevented()).toEqual(["xolace.private.talk-1"]);
@@ -90,8 +94,8 @@ describe("screen privacy with the lock on", () => {
 	it("blocks the next screen before it lets go of the last", () => {
 		vi.useFakeTimers();
 		gate.followLock(ON);
-		gate.showPrivateScreens(["talk-1"]);
-		gate.showPrivateScreens(["chat-a"]);
+		show("talk-1");
+		show("chat-a");
 		vi.runAllTimers();
 		const blockChat =
 			capture.preventScreenCaptureAsync.mock.invocationCallOrder[1];
@@ -102,7 +106,7 @@ describe("screen privacy with the lock on", () => {
 
 	it("lets go of every block at once when covered, and takes them back on unlock", () => {
 		gate.followLock(ON);
-		gate.showPrivateScreens(["check-in-1", "talk-1"]);
+		show("check-in-1", "talk-1");
 		gate.followLock(COVERED);
 		expect(allowed().sort()).toEqual([
 			"xolace.private.check-in-1",
@@ -119,7 +123,7 @@ describe("screen privacy with the lock on", () => {
 	it("blurs the iOS app switcher once, and turning the lock off lets go of everything", () => {
 		gate.followLock(COVERED);
 		gate.followLock(ON);
-		gate.showPrivateScreens(["talk-1"]);
+		show("talk-1");
 		expect(capture.enableAppSwitcherProtectionAsync).toHaveBeenCalledTimes(1);
 		gate.followLock(OFF);
 		expect(allowed()).toEqual(["xolace.private.talk-1"]);
@@ -129,7 +133,7 @@ describe("screen privacy with the lock on", () => {
 	it("never asks Android for the app switcher blur it doesn't have", () => {
 		(Platform as { OS: string }).OS = "android";
 		gate.followLock(ON);
-		gate.showPrivateScreens(["talk-1"]);
+		show("talk-1");
 		gate.followLock(OFF);
 		expect(capture.enableAppSwitcherProtectionAsync).not.toHaveBeenCalled();
 		expect(capture.disableAppSwitcherProtectionAsync).not.toHaveBeenCalled();
@@ -145,7 +149,7 @@ describe("screen privacy with the lock on", () => {
 				})
 		);
 		gate.followLock(ON);
-		gate.showPrivateScreens(["talk-1"]);
+		show("talk-1");
 		gate.followLock(COVERED);
 		gate.followLock(ON);
 		failFirst(new Error("no key window"));
@@ -163,7 +167,7 @@ describe("screen privacy with the lock on", () => {
 			new Error("no key window")
 		);
 		gate.followLock(ON);
-		gate.showPrivateScreens(["talk-1"]);
+		show("talk-1");
 		await settle();
 		expect(sentry.captureException).toHaveBeenCalledOnce();
 		gate.followLock(ON);

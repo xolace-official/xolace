@@ -44,31 +44,44 @@ function signedInStack(stack: Stack | undefined): Stack | undefined {
 	}
 }
 
+/** What the signed-in app has on show, as screen privacy needs it. */
+export type OnShow = {
+	/** The route keys of the `blocked` screens on show, top first. */
+	readonly keys: readonly string[];
+	/** An `allowed` screen is on show: what it opened over lets go at once. */
+	readonly allowedOnShow: boolean;
+};
+
+const NOTHING: OnShow = { allowedOnShow: false, keys: [] };
+
 /**
- * The route keys of the `blocked` screens on show in the signed-in app, top first: the
- * top screen, then each one beneath a see-through screen (a sheet), down to the first that
- * fills the screen. The top screen counts as see-through too: it may still be sliding in,
- * or held halfway by a back swipe, with the screen beneath it on show. The navigation
- * state moves at the start of a push, not when the screen beneath is gone. A route with no
- * entry (a nested stack such as settings) is a full screen that blocks nothing itself.
- * An `allowed` screen ends the walk, so crisis help or a share screen is never blocked by
- * what it opened over. Each instance has its own key (two chats apart).
+ * The `blocked` screens on show in the signed-in app, top first: the top screen, then
+ * each one beneath a see-through screen (a sheet), down to the first that fills the
+ * screen. The top screen counts as see-through too: it may still be sliding in, or held
+ * halfway by a back swipe, with the screen beneath it on show. The navigation state moves
+ * at the start of a push, not when the screen beneath is gone. A route with no entry (a
+ * nested stack such as settings) is a full screen that blocks nothing itself. An `allowed`
+ * screen ends the walk, so crisis help or a share screen is never blocked by what it
+ * opened over. Each instance has its own key (two chats apart).
  */
 export function privateScreensShown(
 	root: Stack | undefined,
 	registry: readonly RootScreen[]
-): string[] {
+): OnShow {
 	const stack = signedInStack(root);
 	if (!stack) {
-		return [];
+		return NOTHING;
 	}
 	const top = stack.index ?? stack.routes.length - 1;
 	const keys: string[] = [];
 	for (let i = top; i >= 0; i--) {
 		const route = stack.routes[i];
 		const screen = registry.find((s) => s.name === route?.name);
-		if (!route || screen?.capture === "allowed") {
+		if (!route) {
 			break;
+		}
+		if (screen?.capture === "allowed") {
+			return { allowedOnShow: true, keys };
 		}
 		if (screen?.capture === "blocked") {
 			keys.push(route.key ?? route.name);
@@ -77,5 +90,5 @@ export function privateScreensShown(
 			break;
 		}
 	}
-	return keys;
+	return { allowedOnShow: false, keys };
 }

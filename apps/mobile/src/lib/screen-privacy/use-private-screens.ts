@@ -11,14 +11,24 @@ import { showPrivateScreens } from "@/lib/screen-privacy/screen-privacy";
 const SEPARATOR = "\n";
 
 /**
- * Tells screen privacy which blocked screens are on show, from the root navigation state.
+ * Tells screen privacy which blocked screens are on show, and whether an allowed one is,
+ * from the root navigation state.
  * Mount it in a component of its own: it renders on every navigation.
  */
 export function usePrivateScreens(registry: readonly RootScreen[]) {
-	const keys = privateScreensShown(useRootNavigationState(), registry);
+	const { allowedOnShow, keys } = privateScreensShown(
+		useRootNavigationState(),
+		registry
+	);
 	const shown = keys.join(SEPARATOR);
 	useLayoutEffect(() => {
-		showPrivateScreens(shown ? shown.split(SEPARATOR) : []);
-	}, [shown]);
-	useLayoutEffect(() => () => showPrivateScreens([]), []);
+		showPrivateScreens({
+			allowedOnShow,
+			keys: shown ? shown.split(SEPARATOR) : [],
+		});
+	}, [allowedOnShow, shown]);
+	useLayoutEffect(
+		() => () => showPrivateScreens({ allowedOnShow: false, keys: [] }),
+		[]
+	);
 }

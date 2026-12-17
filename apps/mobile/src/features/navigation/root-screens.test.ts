@@ -149,13 +149,13 @@ describe("ROOT_SCREENS capture while the app lock is on", () => {
 			privateScreensShown(
 				signedIn("(tabs)", "session-end", "session-follow-up"),
 				ROOT_SCREENS
-			)
+			).keys
 		).toEqual(["session-follow-up-2", "session-end-1"]);
 		expect(
 			privateScreensShown(
 				signedIn("(tabs)", "talk", "crisis-resources"),
 				ROOT_SCREENS
-			)
+			).keys
 		).toEqual([]);
 	});
 });

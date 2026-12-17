@@ -22,6 +22,8 @@ const REGISTRY: readonly RootScreen[] = [
 	{ capture: "follows", name: "kindling" },
 ];
 
+const NOTHING = { allowedOnShow: false, keys: [] };
+
 /** These routes in the signed-in stack, last on top. */
 const stack = (...names: string[]) => ({
 	index: 0,
@@ -43,10 +45,10 @@ describe("usePrivateScreens", () => {
 	it("passes each blocked screen on show, apart", () => {
 		nav.state = stack("(tabs)", "talk", "check-in");
 		const hook = renderHook(() => usePrivateScreens(REGISTRY), {});
-		expect(nav.showPrivateScreens).toHaveBeenLastCalledWith([
-			"check-in-1",
-			"talk-1",
-		]);
+		expect(nav.showPrivateScreens).toHaveBeenLastCalledWith({
+			allowedOnShow: false,
+			keys: ["check-in-1", "talk-1"],
+		});
 		hook.unmount();
 	});
 
@@ -58,7 +60,7 @@ describe("usePrivateScreens", () => {
 		expect(nav.showPrivateScreens).toHaveBeenCalledOnce();
 		nav.state = stack("(tabs)", "talk", "kindling", "kindling");
 		hook.rerender({});
-		expect(nav.showPrivateScreens).toHaveBeenLastCalledWith([]);
+		expect(nav.showPrivateScreens).toHaveBeenLastCalledWith(NOTHING);
 		hook.unmount();
 	});
 
@@ -66,6 +68,6 @@ describe("usePrivateScreens", () => {
 		nav.state = stack("(tabs)", "talk");
 		const hook = renderHook(() => usePrivateScreens(REGISTRY), {});
 		hook.unmount();
-		expect(nav.showPrivateScreens).toHaveBeenLastCalledWith([]);
+		expect(nav.showPrivateScreens).toHaveBeenLastCalledWith(NOTHING);
 	});
 });

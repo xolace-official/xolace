@@ -6,6 +6,7 @@ import {
 	preventScreenCaptureAsync,
 } from "expo-screen-capture";
 import { Platform } from "react-native";
+import type { OnShow } from "@/lib/screen-privacy/private-screens";
 
 /**
  * What the app lock allows (`AppLockView`): blocks only while it's on and unlocked, so
@@ -27,7 +28,7 @@ const FULL_BLUR = 1;
  */
 const SLIDE_OUT_MS = 600;
 
-let shown: readonly string[] = [];
+let shown: OnShow = { allowedOnShow: false, keys: [] };
 let lock: LockPrivacy = { blocksCapture: false, blursSwitcher: false };
 /**
  * Screens holding a block now, each by the call that took it: a late failure of an older
@@ -43,8 +44,8 @@ let blurred = false;
  * The private screens on show, by route key (`privateScreensShown`), from the signed-in
  * app's layout. Each holds its own key, so one leaving never lets go of another.
  */
-export function showPrivateScreens(keys: readonly string[]) {
-	shown = keys;
+export function showPrivateScreens(onShow: OnShow) {
+	shown = onShow;
 	sync();
 }
 
@@ -66,10 +67,13 @@ const report = (op: string) => (error: unknown) => {
 /**
  * Not awaited: a navigation or a lock change can't wait on native, and the next change
  * starts from `held` and `blurred`, which a failure puts back. A screen that left lets go
- * once it has slid away; the lock covering or turning off lets go of everything at once.
+ * once it has slid away. The lock covering or turning off lets go of everything at once,
+ * and so does an `allowed` screen coming on show: crisis help is capturable from its
+ * first frame.
  */
 function sync() {
-	const wanted = lock.blocksCapture ? shown : [];
+	const wanted = lock.blocksCapture ? shown.keys : [];
+	const atOnce = !lock.blocksCapture || shown.allowedOnShow;
 	// The next screen's block starts before the last one's ends, so nothing slips between.
 	for (const key of wanted) {
 		stopLeaving(key);
@@ -81,7 +85,7 @@ function sync() {
 		if (wanted.includes(key)) {
 			continue;
 		}
-		if (!lock.blocksCapture) {
+		if (atOnce) {
 			stopLeaving(key);
 			release(key);
 		} else if (!leaving.has(key)) {
