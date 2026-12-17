@@ -275,6 +275,22 @@ describe("useAppLockData and what's beneath", () => {
 		hook.unmount();
 	});
 
+	it("asks for the blocks again on every return that doesn't lock, so a failed one is retried", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.readSetting.mockResolvedValue(ON);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		await act(async () => answers[0]?.("success"));
+		await act(async () => goTo("inactive"));
+		phone.followLock.mockClear();
+		await act(async () => goTo("active"));
+		expect(phone.followLock).toHaveBeenCalledWith(BLOCKING);
+		hook.unmount();
+	});
+
 	it("holds navigation from the background with the lock on, and lets go on a return that doesn't lock", async () => {
 		const answers = promptsAnsweredByHand();
 		phone.readSetting.mockResolvedValue(ON);
