@@ -2,6 +2,7 @@ import { Menu, Separator } from "heroui-native";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { ScopedTheme, useUniwind } from "uniwind";
+import { useLayerPortal } from "@/components/shared/layer-portal";
 import { findVariant, themeVariant } from "@/design/themes";
 
 /** One row of an `AppMenu`. */
@@ -60,13 +61,18 @@ export function AppMenu<K extends string>({
 }: Props<K>) {
 	const picker = items.some((i) => i.selected !== undefined);
 	const { height } = useWindowDimensions();
+	// Inside a layer above the app (the lock's cover), drawn in its host, not on a window.
+	const layer = useLayerPortal();
 	return (
 		<Menu isDisabled={isDisabled}>
 			{/* The trigger's own `aria-disabled` outranks the child's accessibilityState. */}
 			<Menu.Trigger asChild isDisabled={isDisabled}>
 				{children}
 			</Menu.Trigger>
-			<Menu.Portal>
+			<Menu.Portal
+				disableFullWindowOverlay={layer !== null}
+				hostName={layer ?? undefined}
+			>
 				<DarkScope dark={dark}>
 					<Menu.Overlay />
 					<Menu.Content
