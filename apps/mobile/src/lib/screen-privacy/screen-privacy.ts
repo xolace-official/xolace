@@ -23,8 +23,12 @@ const FULL_BLUR = 1;
 
 let shown: readonly string[] = [];
 let lock: LockPrivacy = { blocksCapture: false, blursSwitcher: false };
-/** Screens holding a block now. expo-screen-capture's keys are a set, not counted. */
-const held = new Set<string>();
+/**
+ * Screens holding a block now, each by the call that took it: a late failure of an older
+ * call for the same screen must not drop the block taken again since.
+ * expo-screen-capture's keys are a set, not counted.
+ */
+const held = new Map<string, object>();
 let blurred = false;
 
 /**
@@ -58,17 +62,10 @@ function sync() {
 	// The next screen's block starts before the last one's ends, so nothing slips between.
 	for (const key of wanted) {
 		if (!held.has(key)) {
-			held.add(key);
-			void preventScreenCaptureAsync(KEY_PREFIX + key).catch(
-				(error: unknown) => {
-					// No key window yet (iOS): the next change tries again.
-					held.delete(key);
-					report("block-capture")(error);
-				}
-			);
+			block(key);
 		}
 	}
-	for (const key of [...held]) {
+	for (const key of [...held.keys()]) {
 		if (!wanted.includes(key)) {
 			held.delete(key);
 			void allowScreenCaptureAsync(KEY_PREFIX + key).catch(
@@ -77,6 +74,18 @@ function sync() {
 		}
 	}
 	syncBlur(lock.blursSwitcher);
+}
+
+function block(key: string) {
+	const call = {};
+	held.set(key, call);
+	void preventScreenCaptureAsync(KEY_PREFIX + key).catch((error: unknown) => {
+		// No key window yet (iOS): the next change tries again.
+		if (held.get(key) === call) {
+			held.delete(key);
+		}
+		report("block-capture")(error);
+	});
 }
 
 /** Android has no blur of its own: its blocks also hide the recents preview. */

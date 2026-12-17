@@ -118,6 +118,27 @@ describe("screen privacy with the lock on", () => {
 		expect(prevented()).toEqual(["xolace.private.talk-1"]);
 	});
 
+	it("keeps a block taken again when an older call for the same screen fails late", async () => {
+		let failFirst: (error: Error) => void = () => undefined;
+		capture.preventScreenCaptureAsync.mockImplementationOnce(
+			() =>
+				new Promise((_, reject) => {
+					failFirst = reject;
+				})
+		);
+		gate.followLock(ON);
+		gate.showPrivateScreens(["talk-1"]);
+		gate.followLock(COVERED);
+		gate.followLock(ON);
+		failFirst(new Error("no key window"));
+		await settle();
+		gate.followLock(OFF);
+		expect(allowed()).toEqual([
+			"xolace.private.talk-1",
+			"xolace.private.talk-1",
+		]);
+	});
+
 	it("reports a block that failed and tries it again at the next change", async () => {
 		capture.preventScreenCaptureAsync.mockRejectedValueOnce(
 			new Error("no key window")
