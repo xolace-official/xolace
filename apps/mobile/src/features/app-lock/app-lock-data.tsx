@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { LockTimeout } from "@/features/app-lock/app-lock-setting";
 import type {
 	AppLockMessage,
 	AppLockStatus,
@@ -17,6 +18,8 @@ export type AppLock = {
 		message: AppLockMessage | null;
 		/** The phone has a biometric or a passcode; null while it's checked. */
 		available: boolean | null;
+		/** How long it may stay in the background before it locks again. */
+		timeout: LockTimeout;
 	};
 	actions: {
 		/** The lock screen's Unlock button. */
@@ -26,6 +29,8 @@ export type AppLock = {
 		help: (open: boolean) => void;
 		/** Asks for Face ID or the passcode first; stays on unless that succeeds. */
 		disable: () => void;
+		/** Never asks for Face ID or the passcode. */
+		pickTimeout: (timeout: LockTimeout) => void;
 	};
 };
 

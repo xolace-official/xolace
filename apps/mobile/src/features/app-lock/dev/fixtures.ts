@@ -6,6 +6,7 @@ export const LOCK_ACTIONS: AppLock["actions"] = {
 	disable: ignore,
 	enable: ignore,
 	help: ignore,
+	pickTimeout: ignore,
 	unlock: ignore,
 };
 
@@ -17,6 +18,7 @@ export const LOCKED: State = {
 	message: null,
 	on: true,
 	status: "locked",
+	timeout: "1_minute",
 	unlocking: false,
 };
 

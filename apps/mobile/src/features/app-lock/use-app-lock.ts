@@ -1,21 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { toast } from "@/components/shared/toast";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
-import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
+import {
+	DEFAULT_TIMEOUT_MS,
+	lockTimeoutOf,
+} from "@/features/app-lock/app-lock-setting";
 import { appLockView } from "@/features/app-lock/app-lock-view";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import {
 	authenticate,
 	canAuthenticate,
 	readSetting,
-	saveSetting,
 } from "@/features/app-lock/device-lock";
 import { useAppLockMachine } from "@/features/app-lock/use-app-lock-machine";
 import {
 	holdBeneath,
 	useHoldBeneath,
 } from "@/features/app-lock/use-hold-beneath";
+import { useLockSettings } from "@/features/app-lock/use-lock-settings";
 
 /**
  * Binds the app lock model to the phone: the setting in SecureStore (per Clerk user),
@@ -82,33 +85,8 @@ export function useAppLockData(userId: string | null): AppLock {
 
 	useHoldBeneath(view, userId);
 
-	/** Saves in the order they were asked for, so a quick off-then-on ends on. */
-	const queue = useRef<Promise<unknown>>(Promise.resolve());
-	const persist = useCallback(
-		(enabled: boolean) => {
-			// The timeout the model runs on, or the default if it was never read.
-			const timeoutMs = read().timeoutMs ?? DEFAULT_TIMEOUT_MS;
-			const run = queue.current.then(() =>
-				userId ? saveSetting(userId, { enabled, timeoutMs }) : undefined
-			);
-			queue.current = run.catch(() => undefined);
-			return run;
-		},
-		[read, userId]
-	);
-
-	/**
-	 * The model has gone off, so its result counted; now the phone follows. If that
-	 * fails, the lock comes back on, so the phone and the app never disagree.
-	 */
-	const saveOff = useCallback(async () => {
-		try {
-			await persist(false);
-		} catch {
-			send({ type: "enable" });
-			toast(C.disableFailed, { variant: "danger" });
-		}
-	}, [persist, send]);
+	const settings = useLockSettings(userId, { read, send }, setAvailable);
+	const { saveOff } = settings;
 
 	useEffect(() => {
 		const purpose = view.prompt;
@@ -146,34 +124,10 @@ export function useAppLockData(userId: string | null): AppLock {
 
 	return {
 		actions: {
-			disable: async () => {
-				const { status, unlocking } = read();
-				if (!userId || status !== "unlocked" || unlocking) {
-					return;
-				}
-				// If the check itself fails, assume the phone can confirm, so it still prompts.
-				const phoneCanConfirm = await canAuthenticate().catch(() => true);
-				setAvailable(phoneCanConfirm);
-				if (phoneCanConfirm) {
-					send({ phoneCanConfirm, type: "disable" });
-					return;
-				}
-				if (send({ phoneCanConfirm, type: "disable" }).status === "off") {
-					await saveOff();
-				}
-			},
-			enable: async () => {
-				if (!(userId && available) || read().status !== "off") {
-					return;
-				}
-				try {
-					await persist(true);
-					send({ type: "enable" });
-				} catch {
-					toast(C.enableFailed, { variant: "danger" });
-				}
-			},
+			disable: settings.disable,
+			enable: () => settings.enable(available),
 			help: (open: boolean) => send({ open, type: "help" }),
+			pickTimeout: settings.pickTimeout,
 			unlock: () => send({ type: "unlock" }),
 		},
 		state: {
@@ -182,6 +136,7 @@ export function useAppLockData(userId: string | null): AppLock {
 			message: view.message,
 			on: view.on,
 			status: view.status,
+			timeout: lockTimeoutOf(state.timeoutMs ?? DEFAULT_TIMEOUT_MS),
 			unlocking: view.unlocking,
 		},
 	};

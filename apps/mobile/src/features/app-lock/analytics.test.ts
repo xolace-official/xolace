@@ -1,0 +1,39 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	trackAppLockDisabled,
+	trackAppLockEnabled,
+	trackAppLockTimeoutChanged,
+} from "./analytics";
+
+const fake = () => ({ capture: vi.fn() });
+
+describe("app lock events (#1138)", () => {
+	it("sends the timeout as its choice, never a raw number", () => {
+		const posthog = fake();
+		trackAppLockEnabled(posthog, 0);
+		trackAppLockTimeoutChanged(posthog, 3_600_000);
+		expect(posthog.capture.mock.calls).toEqual([
+			["app_lock_enabled", { timeout: "immediately" }],
+			["app_lock_timeout_changed", { timeout: "1_hour" }],
+		]);
+	});
+
+	it("sends turning it off with nothing else", () => {
+		const posthog = fake();
+		trackAppLockDisabled(posthog);
+		expect(posthog.capture).toHaveBeenCalledWith("app_lock_disabled", {});
+	});
+
+	it("never breaks the tap when the capture throws", () => {
+		const posthog = {
+			capture: vi.fn(() => {
+				throw new Error("offline");
+			}),
+		};
+		const error = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		expect(() => trackAppLockEnabled(posthog, 60_000)).not.toThrow();
+		error.mockRestore();
+	});
+});

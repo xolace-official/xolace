@@ -40,6 +40,9 @@ vi.mock("./device-lock", () => ({
 	readSetting: phone.readSetting,
 	saveSetting: phone.saveSetting,
 }));
+vi.mock("posthog-react-native", () => ({
+	usePostHog: () => ({ capture: vi.fn() }),
+}));
 vi.mock("@/lib/announce", () => ({ quietAnnouncements: phone.quiet }));
 vi.mock("@/lib/navigation-gate", () => ({
 	dropRoute: phone.dropRoute,

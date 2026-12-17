@@ -20,6 +20,7 @@ export const APP_LOCK_COPY = {
 		unlock: "Unlock Xolace",
 	},
 	subtitle: `Use ${methods} to open it.`,
+	timeoutFailed: "Couldn’t change when Xolace locks. Try again.",
 	title: "Xolace is locked",
 	unlock: "Unlock",
 	unlocking: "Unlocking…",
