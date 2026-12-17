@@ -8,31 +8,43 @@ import {
 	Platform,
 	View,
 } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { FullWindowOverlay } from "react-native-screens";
+import { LayerPortal } from "@/components/shared/layer-portal";
 import { useAppTheme } from "@/context/app-theme-context";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { AppLockScreen } from "@/features/app-lock/app-lock-screen";
 import { coverLayer } from "@/features/app-lock/cover-layer";
+import { useLockHelp } from "@/features/app-lock/use-lock-help";
 import { a11yHidden } from "@/lib/utils";
+
+const FLEX_1 = { flex: 1 };
+const LOCK_PORTAL = "app-lock";
 
 /**
  * The one place the app lock is drawn. It wraps the whole signed-in app and, while
  * locked, lays the lock screen over it: nothing beneath unmounts, so a live Talk or an
  * unsaved draft survives an unlock, and screen readers see only the lock screen.
+ * Need help now swaps the lock screen for crisis help in the same layer (`lock-help.ts`),
+ * never a route: the app beneath stays covered the whole time.
  */
 export function AppLockCover({
 	children,
 	launchCoverUp,
+	help,
 }: {
 	children: ReactNode;
 	/** The launch cover is still up over the app (a cold start). */
 	launchCoverUp: boolean;
+	/** Crisis help, drawn in place of the lock screen; `close` goes back to it. */
+	help: (close: () => void) => ReactNode;
 }) {
 	const { state } = useAppLock();
 	const layer = coverLayer(state.status, launchCoverUp);
-	// The lock stays until the owner confirms it's them: Android back does nothing. Kept in
-	// the component, so help shown over the lock (#1139) can make back close it first.
-	const onBack = useCallback(() => undefined, []);
+	const { readingHelp, needHelp, closeHelp } = useLockHelp(state.status);
+	// Android back closes help first. On the lock screen it does nothing: the lock stays
+	// until the owner confirms it's them.
+	const onBack = useCallback(() => closeHelp(), [closeHelp]);
 	useBackWhile(layer === "in-tree", onBack);
 	useKeyboardAway(state.covered);
 	return (
@@ -42,12 +54,16 @@ export function AppLockCover({
 			</View>
 			{layer === "in-tree" ? (
 				<View accessibilityViewIsModal className="absolute inset-0">
-					<AppLockScreen />
+					<AppLockScreen onNeedHelp={needHelp} />
 				</View>
 			) : null}
 			{layer === "window" ? (
 				<CoverLayer onBack={onBack}>
-					<AppLockScreen />
+					{readingHelp ? (
+						help(closeHelp)
+					) : (
+						<AppLockScreen onNeedHelp={needHelp} />
+					)}
 				</CoverLayer>
 			) : null}
 		</View>
@@ -66,6 +82,8 @@ export function AppLockCover({
  * On Android a FullWindowOverlay is a plain view, which HeroUI's portals (sheets, dialogs)
  * draw over, so it's a Modal: its own window above the app's, which takes the back button.
  * Anything meant to show while locked (crisis help) goes inside this layer, never as a route.
+ * It brings what a window of its own lacks: a gesture-handler root, and a portal host, so
+ * a HeroUI menu opened inside (help's country menu on Android) draws here, not beneath.
  */
 function CoverLayer({
 	children,
@@ -78,11 +96,18 @@ function CoverLayer({
 	// Android copies the app's status-bar icons into the Modal's window only when it opens;
 	// RN's StatusBar also sets them on that window, so the lock's icons follow the app theme.
 	const bar = <StatusBar style={isDark ? "light" : "dark"} />;
+	const layer = (
+		<GestureHandlerRootView style={FLEX_1}>
+			<LayerPortal name={LOCK_PORTAL}>
+				<View className="flex-1">{children}</View>
+			</LayerPortal>
+		</GestureHandlerRootView>
+	);
 	if (Platform.OS === "ios") {
 		return (
 			<FullWindowOverlay unstable_accessibilityContainerViewIsModal>
 				{bar}
-				<View className="flex-1">{children}</View>
+				{layer}
 			</FullWindowOverlay>
 		);
 	}
@@ -95,7 +120,7 @@ function CoverLayer({
 			visible
 		>
 			{bar}
-			{children}
+			{layer}
 		</Modal>
 	);
 }

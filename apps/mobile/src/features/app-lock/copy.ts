@@ -13,6 +13,8 @@ export const APP_LOCK_COPY = {
 		failed: "That didn’t work. Try again.",
 		no_passcode: "Set a passcode on your phone to unlock Xolace.",
 	} satisfies Record<AppLockMessage, string>,
+	needHelp: "Need help now?",
+	needHelpHint: "Shows crisis lines for your country. Xolace stays locked.",
 	prompt: {
 		disable: "Turn off the app lock",
 		unlock: "Unlock Xolace",

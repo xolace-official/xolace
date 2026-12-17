@@ -13,11 +13,12 @@ import {
 } from "@/features/app-lock/dev/fixtures";
 
 const OPTIONS = { headerShown: false };
+const ignore = () => undefined;
 
 function FixtureLock({ state }: { state: AppLock["state"] }) {
 	return (
 		<AppLockProvider value={{ actions: LOCK_ACTIONS, state }}>
-			<AppLockScreen />
+			<AppLockScreen onNeedHelp={ignore} />
 		</AppLockProvider>
 	);
 }

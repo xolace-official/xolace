@@ -4,17 +4,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
 import { Icon } from "@/components/shared/icon";
+import { PressScale } from "@/components/shared/press-scale";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
+import { playSoftPress } from "@/lib/haptics";
 
 const BOTTOM = 24;
 const LOCK_ICON = { android: "lock", ios: "lock.fill" } as const;
 
 /**
- * What the cover draws: the lock and an Unlock button, nothing of the app. While the
- * setting loads (a cold start) it's the bare background, under the launch cover.
+ * What the cover draws: the lock and its two actions, Unlock and Need help now, nothing of
+ * the app. While the setting loads (a cold start) it's the bare background, under the
+ * launch cover.
  */
-export function AppLockScreen() {
+export function AppLockScreen({ onNeedHelp }: { onNeedHelp: () => void }) {
 	const { state, actions } = useAppLock();
 	const insets = useSafeAreaInsets();
 	const muted = useThemeColor("muted");
@@ -47,6 +50,19 @@ export function AppLockScreen() {
 					label={state.unlocking ? C.unlocking : C.unlock}
 					onPress={actions.unlock}
 				/>
+				<PressScale
+					accessibilityHint={C.needHelpHint}
+					accessibilityLabel={C.needHelp}
+					accessibilityRole="button"
+					className="mt-3 min-h-11 items-center justify-center self-center px-4"
+					haptic={playSoftPress}
+					onPress={onNeedHelp}
+					testID="app-lock-need-help"
+				>
+					<AppText color="accent" variant="callout" weight="semibold">
+						{C.needHelp}
+					</AppText>
+				</PressScale>
 			</View>
 		</View>
 	);
