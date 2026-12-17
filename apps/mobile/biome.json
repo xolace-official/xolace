@@ -121,7 +121,44 @@
                   "@react-native-community/netinfo": {
                     "message": "Read the connection through src/lib/connection/use-connection.ts (useOffline, useCantReachXolace, useReach), never NetInfo. apps/mobile/AGENTS.md, Conventions."
                   }
-                }
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@xolace/web",
+                      "@xolace/admin",
+                      "@xolace/mobile",
+                      "@xolace/cli",
+                      "@xolace/desktop",
+                      "@xolace/docs",
+                      "@xolace/web/**",
+                      "@xolace/admin/**",
+                      "@xolace/mobile/**",
+                      "@xolace/cli/**",
+                      "@xolace/desktop/**",
+                      "@xolace/docs/**"
+                    ],
+                    "message": "An app imports no other app: move what two apps share into a package (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": [
+                      "../**/apps/**",
+                      "../**/packages/**",
+                      "../**/web/src/**",
+                      "../**/admin/src/**",
+                      "../**/mobile/src/**",
+                      "../**/cli/src/**",
+                      "../**/docs/src/**",
+                      "../**/backend/convex/**",
+                      "../**/ui/src/**"
+                    ],
+                    "message": "Import other packages by name (@xolace/...), never by a relative path out of this one (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": ["@xolace/ui", "@xolace/ui/**"],
+                    "message": "@xolace/ui is web-only, for web and admin (AGENTS.md, Repo map)."
+                  }
+                ]
               }
             }
           }
@@ -143,7 +180,44 @@
                   "@react-native-community/netinfo": {
                     "message": "Read the connection through src/lib/connection/use-connection.ts (useOffline, useCantReachXolace, useReach), never NetInfo. apps/mobile/AGENTS.md, Conventions."
                   }
-                }
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@xolace/web",
+                      "@xolace/admin",
+                      "@xolace/mobile",
+                      "@xolace/cli",
+                      "@xolace/desktop",
+                      "@xolace/docs",
+                      "@xolace/web/**",
+                      "@xolace/admin/**",
+                      "@xolace/mobile/**",
+                      "@xolace/cli/**",
+                      "@xolace/desktop/**",
+                      "@xolace/docs/**"
+                    ],
+                    "message": "An app imports no other app: move what two apps share into a package (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": [
+                      "../**/apps/**",
+                      "../**/packages/**",
+                      "../**/web/src/**",
+                      "../**/admin/src/**",
+                      "../**/mobile/src/**",
+                      "../**/cli/src/**",
+                      "../**/docs/src/**",
+                      "../**/backend/convex/**",
+                      "../**/ui/src/**"
+                    ],
+                    "message": "Import other packages by name (@xolace/...), never by a relative path out of this one (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": ["@xolace/ui", "@xolace/ui/**"],
+                    "message": "@xolace/ui is web-only, for web and admin (AGENTS.md, Repo map)."
+                  }
+                ]
               }
             }
           }
@@ -166,7 +240,44 @@
                   "expo-haptics": {
                     "message": "Haptics go through @/lib/haptics, never expo-haptics. apps/mobile/AGENTS.md, Motion and haptics."
                   }
-                }
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@xolace/web",
+                      "@xolace/admin",
+                      "@xolace/mobile",
+                      "@xolace/cli",
+                      "@xolace/desktop",
+                      "@xolace/docs",
+                      "@xolace/web/**",
+                      "@xolace/admin/**",
+                      "@xolace/mobile/**",
+                      "@xolace/cli/**",
+                      "@xolace/desktop/**",
+                      "@xolace/docs/**"
+                    ],
+                    "message": "An app imports no other app: move what two apps share into a package (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": [
+                      "../**/apps/**",
+                      "../**/packages/**",
+                      "../**/web/src/**",
+                      "../**/admin/src/**",
+                      "../**/mobile/src/**",
+                      "../**/cli/src/**",
+                      "../**/docs/src/**",
+                      "../**/backend/convex/**",
+                      "../**/ui/src/**"
+                    ],
+                    "message": "Import other packages by name (@xolace/...), never by a relative path out of this one (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": ["@xolace/ui", "@xolace/ui/**"],
+                    "message": "@xolace/ui is web-only, for web and admin (AGENTS.md, Repo map)."
+                  }
+                ]
               }
             }
           }
