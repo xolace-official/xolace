@@ -10,6 +10,7 @@ import { AppState } from "react-native";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
+import { localDay } from "@/lib/date";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { sendRoute, useNavigationHeld } from "@/lib/navigation-gate";
 import { useAppStore } from "@/store/store";
@@ -30,7 +31,6 @@ import type { WelcomeBack } from "./welcome-back-data";
 const GREET_AFTER_MS = 700;
 const OPEN_AFTER_MS = 130;
 
-const localDay = () => new Date().toLocaleDateString("en-CA");
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function useFrozenDays(active: boolean): number | null {
