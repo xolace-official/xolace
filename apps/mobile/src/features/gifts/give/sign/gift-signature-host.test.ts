@@ -40,6 +40,7 @@ const bought = {
 const settle = () =>
 	act(async () => {
 		for (let i = 0; i < 5; i += 1) {
+			// biome-ignore lint/performance/noAwaitInLoops: flushes the microtask queue one turn per iteration
 			await Promise.resolve();
 		}
 	});

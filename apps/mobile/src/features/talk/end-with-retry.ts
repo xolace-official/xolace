@@ -11,6 +11,7 @@ export async function endWithRetry<T>(
 ): Promise<T> {
 	for (const ms of waits) {
 		try {
+			// biome-ignore lint/performance/noAwaitInLoops: retries: each attempt waits for the last one to fail
 			return await end();
 		} catch (e) {
 			if (e instanceof ConvexError) {

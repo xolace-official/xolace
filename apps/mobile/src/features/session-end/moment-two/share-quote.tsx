@@ -102,6 +102,7 @@ export function ShareQuote({
 								fullW={fullW}
 								glow={gleam}
 								index={i}
+								// biome-ignore lint/suspicious/noArrayIndexKey: a fixed number of slices for each line of one fixed quote
 								key={`${i}-${k}`}
 								line={l}
 								quote={quote}

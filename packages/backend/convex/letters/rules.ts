@@ -3,14 +3,14 @@
  * docs/plan/letters.md). No database access here.
  */
 import type { Doc } from "../_generated/dataModel";
-import {
-	LETTER_MAX_CHARS,
-	LETTER_MIN_CHARS,
-	letterOpeningLine,
-} from "../lib/shared";
 import type { SentStatus } from "./validators";
 
-export { LETTER_MAX_CHARS, LETTER_MIN_CHARS, letterOpeningLine as openingLine };
+// biome-ignore lint/performance/noBarrelFile: the letter limits and opening line moved to lib/shared and stay importable here under their old names (packages/backend/AGENTS.md, Public surface).
+export {
+	LETTER_MAX_CHARS,
+	LETTER_MIN_CHARS,
+	letterOpeningLine as openingLine,
+} from "../lib/shared";
 
 /** Letters a sender may have waiting (unchecked counts) at once. */
 export const WAITING_MAX = 3;

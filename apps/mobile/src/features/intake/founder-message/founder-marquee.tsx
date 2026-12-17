@@ -65,6 +65,7 @@ const FounderMarqueeComponent = ({ viewport }: Props) => {
 					<BeltCard
 						beltWidth={beltWidth}
 						index={index}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a belt slot is its place on the belt: a fixed count that never reorders
 						key={index}
 						offset={offset}
 						viewport={viewport}

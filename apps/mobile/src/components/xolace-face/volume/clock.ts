@@ -42,12 +42,12 @@ function run() {
 }
 
 function hold(): () => void {
-	holders++;
+	holders += 1;
 	if (holders === 1) {
 		run();
 	}
 	return () => {
-		holders--;
+		holders -= 1;
 		if (holders === 0) {
 			cancelAnimation(faceClock);
 		}

@@ -6,11 +6,12 @@ import {
 	padding,
 	shapes,
 } from "@expo/ui/swift-ui/modifiers";
+import { PIECE_LENGTHS_S, piecePrice } from "@xolace/backend/shared";
 import { Presets } from "react-native-pulsar";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
-import { lengthLabel, PIECE_LENGTHS_S, piecePrice } from "../pieces-model";
+import { lengthLabel } from "../pieces-model";
 
 const CHIP_PADDING = { horizontal: 12, vertical: 7 };
 const CHIP_FONT = { size: 14, weight: "semibold" } as const;

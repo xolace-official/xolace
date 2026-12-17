@@ -181,7 +181,7 @@ function partOf(
 	const value = isPlus ? (d.steadiness ?? null) : null;
 	const usual = value === null ? null : (d.baseline ?? null);
 	const trend =
-		value !== null && d.trend != null
+		value !== null && d.trend !== null && d.trend !== undefined
 			? { delta: d.trend, since: d.trendSince ?? null }
 			: null;
 	const said = warming ? S.warming : sub.charAt(0).toLowerCase() + sub.slice(1);
@@ -230,7 +230,7 @@ export function dialOf(view: StView, isPlus: boolean, now: Date): DialView {
 		};
 	}
 	const trend =
-		isPlus && view.overallTrend != null
+		isPlus && view.overallTrend !== null && view.overallTrend !== undefined
 			? { delta: view.overallTrend, since: view.overallTrendSince ?? null }
 			: null;
 	return {

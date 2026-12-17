@@ -72,6 +72,7 @@ describe("useSyncCountry", () => {
 		await wait(0);
 		expect(sent()).toEqual(["GB"]);
 		for (let failures = 1; countryRetryIn(failures) !== null; failures++) {
+			// biome-ignore lint/performance/noAwaitInLoops: each wait steps fake time to the next retry, and the count is checked after each one
 			await wait(countryRetryIn(failures) ?? 0);
 			expect(sent()).toHaveLength(failures + 1);
 		}

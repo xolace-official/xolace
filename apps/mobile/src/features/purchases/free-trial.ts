@@ -14,5 +14,8 @@ export function hasFreeTrial(
 		product.introPrice?.price === 0
 			? product.introPrice.period
 			: (product.defaultOption?.freePhase?.billingPeriod?.iso8601 ?? null);
-	return period != null && SEVEN_DAYS.includes(period.toUpperCase());
+	// The period crosses the native bridge: check it is there, whatever the type says.
+	return (
+		typeof period === "string" && SEVEN_DAYS.includes(period.toUpperCase())
+	);
 }

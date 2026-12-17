@@ -145,7 +145,7 @@ async function attempt(
 	try {
 		console.log(`${label}: ${(await fn()).action}`);
 	} catch (err) {
-		failures++;
+		failures += 1;
 		console.error(`${label}: FAILED — ${(err as Error).message}`);
 	}
 }

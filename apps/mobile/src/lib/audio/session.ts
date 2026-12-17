@@ -22,7 +22,7 @@ export const holdsAudioFocus = (owner: RefObject<unknown>) =>
 
 export function claimAudioFocus(owner: RefObject<unknown>, pause: () => void) {
 	if (active?.owner !== owner) {
-		epoch++;
+		epoch += 1;
 	}
 	if (active && active.owner !== owner) {
 		try {
@@ -47,7 +47,7 @@ export function yieldAudioFocus() {
 		// released player, see above
 	}
 	active = null;
-	epoch++;
+	epoch += 1;
 }
 
 export function claimAudioSession(

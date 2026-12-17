@@ -118,7 +118,11 @@ export function withoutForgotten(
 	let index = 0;
 	const kept: string[] = [];
 	for (const paragraph of paragraphs) {
-		const left = paragraph.sentences.filter(() => !dropped.has(index++));
+		const left = paragraph.sentences.filter(() => {
+			const keep = !dropped.has(index);
+			index += 1;
+			return keep;
+		});
 		if (left.length > 0) {
 			kept.push(
 				(kept.length > 0 ? paragraph.breakBefore : "") + left.join(" ")

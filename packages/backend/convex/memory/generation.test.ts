@@ -52,7 +52,7 @@ vi.mock("../rag", async () => {
 				args: Parameters<typeof fake.rag.deleteByKey>[1]
 			) => {
 				if (during.deleteFails > 0) {
-					during.deleteFails--;
+					during.deleteFails -= 1;
 					throw new Error("delete failed");
 				}
 				return await fake.rag.deleteByKey(ctx, args);

@@ -1220,8 +1220,7 @@ async function latestItem(
 	id: Id<"memory_items"> | undefined
 ): Promise<Doc<"memory_items"> | null> {
 	const item = id ? await ctx.db.get("memory_items", id) : null;
-	return item &&
-		item.latest &&
+	return item?.latest &&
 		item.emotionalProfileId === profileId &&
 		// Forgotten (#1080): never sighted, changed or corrected again.
 		item.forgetId === undefined

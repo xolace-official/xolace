@@ -7,7 +7,7 @@ export function lastWordAt(text: string) {
 	let last = 0;
 	for (const w of text.split(" ")) {
 		if (col && col + 1 + w.length > W.cpl) {
-			line++;
+			line += 1;
 			col = 0;
 		}
 		const x = col;

@@ -1,9 +1,9 @@
+import { PIECE_LYRICS_MAX_CHARS } from "@xolace/backend/shared";
 import { TextInput, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
 import { usePiecesScreen } from "../pieces-data";
-import { PIECE_LYRICS_MAX_CHARS } from "../pieces-model";
 
 const FIELD = { fontSize: 15, maxHeight: 96, minHeight: 40 };
 

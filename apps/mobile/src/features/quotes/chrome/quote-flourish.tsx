@@ -52,7 +52,7 @@ export function HeartBurst({
 		const v = t.get();
 		let i = 0;
 		while (i < POP.length - 2 && v > POP[i + 1][0]) {
-			i++;
+			i += 1;
 		}
 		const [t0, o0, s0] = POP[i];
 		const [t1, o1, s1] = POP[i + 1];

@@ -22,6 +22,7 @@ export function TalkThread({
 								? "self-end bg-accent-wash"
 								: "self-start bg-surface-secondary"
 						)}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a saved talk's lines are a fixed transcript in order, with no ids
 						key={i}
 					>
 						{mine ? null : (

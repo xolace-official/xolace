@@ -329,7 +329,7 @@ function streakAchievement(days: number): Achievement | undefined {
 export function nextStreakRungAfter(days: number): number {
 	let next = Math.max(Math.floor(days), 0) + 1;
 	while (!isStreakRung(next)) {
-		next++;
+		next += 1;
 	}
 	return next;
 }

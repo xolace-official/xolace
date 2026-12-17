@@ -47,7 +47,8 @@ export function useThread(earlier: ThreadLine[] = []) {
 	const interruptedAt = useRef(0);
 
 	const add = (turn: Omit<Turn, "id">) => {
-		const id = nextId.current++;
+		const id = nextId.current;
+		nextId.current += 1;
 		setTurns((ts) => [...ts, { ...turn, id }]);
 		return id;
 	};
@@ -106,7 +107,7 @@ export function useThread(earlier: ThreadLine[] = []) {
 			close();
 		},
 		said(text: string) {
-			if (live.current?.final != null) {
+			if (live.current?.final !== null && live.current?.final !== undefined) {
 				close(live.current.final);
 			}
 			if (

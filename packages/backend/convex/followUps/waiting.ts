@@ -246,7 +246,7 @@ export const expireShownCard = internalMutation({
 	args: { cardId: v.id("follow_up_cards") },
 	handler: async (ctx, args) => {
 		const card = await ctx.db.get("follow_up_cards", args.cardId);
-		if (!card || card.status !== "shown") {
+		if (card?.status !== "shown") {
 			return null;
 		}
 		if (Date.now() - waitingSince(card) < WAITING_CARD_LIFETIME_MS) {

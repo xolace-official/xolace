@@ -154,7 +154,7 @@ export function retryNowPlaying() {
 	if (!current) {
 		return;
 	}
-	attempt++;
+	attempt += 1;
 	emit();
 }
 const getAttempt = () => attempt;
@@ -166,7 +166,7 @@ export function releaseMiniPlayerAttention() {
 		return;
 	}
 	attentionPending = false;
-	attention++;
+	attention += 1;
 	emit();
 }
 const getAttention = () => attention;

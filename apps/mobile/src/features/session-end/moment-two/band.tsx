@@ -56,6 +56,7 @@ export function Band({
 			>
 				<Group transform={[{ translateX: ox }, { translateY: PAD }]}>
 					{LINES.map((_, k) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: LINES is a fixed list; k is each line's place
 						<BandLine color={col[k]} cs={cs} k={k} key={k} reduced={reduced} />
 					))}
 					<BandSlot
@@ -74,6 +75,7 @@ export function Band({
 					color={col[k]}
 					cs={cs}
 					k={k}
+					// biome-ignore lint/suspicious/noArrayIndexKey: STAR is a fixed list; k is each point's place
 					key={k}
 					reduced={reduced}
 					x={ox + x}

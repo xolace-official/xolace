@@ -64,7 +64,7 @@ export const get = query({
 			}
 			day.actions.push({ count: log.count, type: log.actionType });
 			if (ACTION_WEIGHTS[log.actionType] > 0) {
-				day.breadth++;
+				day.breadth += 1;
 			}
 		}
 

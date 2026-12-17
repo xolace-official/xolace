@@ -74,7 +74,9 @@ export function SteadinessRing({
 		transform: rotate,
 	} as const;
 	const notch =
-		usual == null ? null : ((START + (SWEEP * usual) / 100) * Math.PI) / 180;
+		usual === null || usual === undefined
+			? null
+			: ((START + (SWEEP * usual) / 100) * Math.PI) / 180;
 
 	return (
 		<View

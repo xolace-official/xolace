@@ -297,7 +297,7 @@ export const getBoundAudioTrack = query({
 			.query("audio_tracks")
 			.withIndex("by_slug", (q) => q.eq("slug", args.slug))
 			.unique();
-		if (!(track && track.active)) {
+		if (!track?.active) {
 			return null;
 		}
 

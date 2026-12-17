@@ -23,6 +23,7 @@ export function Thread({ beats, current, serial, colors, clock }: Props) {
 			{weights.map((flex, i) => (
 				<View
 					className="overflow-hidden rounded-[2px] bg-separator"
+					// biome-ignore lint/suspicious/noArrayIndexKey: one segment per beat of a fixed sequence, in order
 					key={i}
 					style={{ flex, height: T.height }}
 				>

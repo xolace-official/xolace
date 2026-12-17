@@ -80,7 +80,7 @@ export function layoutWords(
 		x += gx - o.track + o.gap;
 		if (wd.br) {
 			x = o.left;
-			line++;
+			line += 1;
 		}
 		return run;
 	});

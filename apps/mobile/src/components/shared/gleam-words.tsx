@@ -64,6 +64,7 @@ export function GleamWords({
 		lineHeight: line,
 	} as const;
 	return gleamRows(rows, at, step).map((words, r) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the rows of one fixed line, in reading order
 		<View className="flex-row flex-wrap justify-center" key={r}>
 			{words.map((w, j) => (
 				<Word
@@ -72,6 +73,7 @@ export function GleamWords({
 					gap={w.last ? 0 : size * gap}
 					glow={glow}
 					ink={ink}
+					// biome-ignore lint/suspicious/noArrayIndexKey: the words of one fixed row, in reading order
 					key={j}
 					reduced={reduced}
 					start={w.start}

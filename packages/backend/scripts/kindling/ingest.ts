@@ -514,7 +514,7 @@ async function main() {
 		try {
 			await ingestTopic(topic, liveThumbKeys, sharedThumbKeys);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			console.error(`topic ${topic.slug}: FAILED — ${(err as Error).message}`);
 		}
 	});
@@ -522,7 +522,7 @@ async function main() {
 		try {
 			await ingestOne(track, sharedThumbKeys);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			failedSlugs.push(track.slug);
 			console.error(`${track.slug}: FAILED — ${(err as Error).message}`);
 		}

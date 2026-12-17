@@ -49,8 +49,7 @@ export const syncLines = internalMutation({
 		const sessionId = ctx.db.normalizeId("sessions", args.sessionId);
 		const session = sessionId ? await ctx.db.get("sessions", sessionId) : null;
 		if (
-			!session ||
-			session.entryType !== "talk" ||
+			session?.entryType !== "talk" ||
 			session.state !== "initiated" ||
 			!session.talkKey ||
 			session.talkKey !== args.talkKey

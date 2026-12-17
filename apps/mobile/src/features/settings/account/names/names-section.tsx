@@ -35,7 +35,10 @@ export function NamesSection() {
 	const shown = dialog ?? held;
 	const kind = shown?.kind ?? "name";
 	const resettable =
-		kind === "space" && space != null && canResetSpace(space, companion);
+		kind === "space" &&
+		space !== null &&
+		space !== undefined &&
+		canResetSpace(space, companion);
 	return (
 		<View className="mt-7">
 			<SectionTitle>{C.names}</SectionTitle>

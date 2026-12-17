@@ -170,7 +170,7 @@ async function main() {
 				`${entry.key}: ${await uploadOne(entry, order, live.get(entry.key))}`
 			);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			console.error(
 				`${entry.key}: FAILED — ${err instanceof Error ? err.message : String(err)}`
 			);

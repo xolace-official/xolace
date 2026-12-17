@@ -41,6 +41,7 @@ export function Greeting({ text, intro, night, reduced, waiting }: Props) {
 				<Word
 					gap={i < words.length - 1}
 					index={i}
+					// biome-ignore lint/suspicious/noArrayIndexKey: the words of one fixed greeting, in order
 					key={i}
 					night={night}
 					play={intro && !reduced}

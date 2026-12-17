@@ -67,7 +67,7 @@ function reply(system: string, prompt: string): string {
 		model.calls.push("extract");
 		model.prompts.push(prompt);
 		if (model.badExtractions > 0) {
-			model.badExtractions--;
+			model.badExtractions -= 1;
 			return '{"items":[{"session":1,"type":"fa';
 		}
 		const items: Record<string, string | number>[] = [];

@@ -8,14 +8,6 @@ import {
 import type { Reach } from "@/lib/connection/connection-model";
 import { PIECES_COPY as C } from "./copy";
 
-export {
-	PIECE_DESCRIPTION_MAX_CHARS,
-	PIECE_LENGTHS_S,
-	PIECE_LYRICS_MAX_CHARS,
-	type PieceLengthS,
-	piecePrice,
-};
-
 export type PieceState = "waiting" | "making" | "ready" | "failed" | "refused";
 
 const SECONDS_PER_MINUTE = 60;

@@ -69,7 +69,6 @@ describe("createTokenStore", () => {
 		});
 		await store.save(SESSION);
 		expect(await store.load()).toEqual(SESSION);
-		// biome-ignore lint/suspicious/noBitwiseOperators: masking file mode bits
 		expect((await stat(filePath)).mode & PERMISSION_BITS).toBe(OWNER_ONLY);
 		await store.clear();
 		expect(await store.load()).toBeNull();

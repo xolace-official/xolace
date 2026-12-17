@@ -184,6 +184,7 @@ function ToolBody({ tool }: { tool: Tool }) {
 				<View className="gap-1.5">
 					<Label>{TOOL_SHEET.steps}</Label>
 					{tool.steps.map((step, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: a tool's steps are a fixed list in order, and a step's text can repeat
 						<View className="flex-row gap-2.5" key={`${i}-${step}`}>
 							<AppText
 								className="w-5"

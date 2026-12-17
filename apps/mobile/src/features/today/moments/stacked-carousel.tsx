@@ -84,6 +84,7 @@ export const StackedCarousel = <T,>({
 						cardWidth={cardWidth}
 						hairline={hairline}
 						index={index}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a card is a place in the stack, animated by its index; the generic items carry no id, so card children must hold no state of their own
 						key={index}
 						scrollX={scrollX}
 						shadowColor={shadowColor}

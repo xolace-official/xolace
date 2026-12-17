@@ -452,8 +452,7 @@ function xolacerAvailable(
 	openCount: number
 ): profile is Doc<"xolacer_profiles"> {
 	return Boolean(
-		profile &&
-			profile.complete &&
+		profile?.complete &&
 			profile.active &&
 			!isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS)
 	);
@@ -645,7 +644,7 @@ export const xolacerProfile = query({
 			ctx,
 			args.xolacerProfileId
 		);
-		if (!(xolacer && xolacer.complete)) {
+		if (!xolacer?.complete) {
 			return null;
 		}
 
@@ -1512,7 +1511,7 @@ export const markAccepted = internalMutation({
 			"xolacer_conversations",
 			args.conversationId
 		);
-		if (!conversation || conversation.status !== "requested") {
+		if (conversation?.status !== "requested") {
 			return;
 		}
 		// The transactional guard. Between `getForAccept` and here sits a Stream

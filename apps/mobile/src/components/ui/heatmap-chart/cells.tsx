@@ -43,6 +43,7 @@ export function HeatmapCells({ cornerRadius, cellStyle }: HeatmapCellsProps) {
 							fill={override?.fill ?? ramp[level]}
 							fillOpacity={fillOpacity}
 							height={grid.size}
+							// biome-ignore lint/suspicious/noArrayIndexKey: a cell's row is its fixed place in the grid column
 							key={`${column.bin}-${row}`}
 							rx={radius}
 							ry={radius}

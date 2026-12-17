@@ -79,7 +79,7 @@ const grant = (
 	user: SeededUser,
 	args: { credits?: number; reason?: string; requestId?: string } = {}
 ) => {
-	requests++;
+	requests += 1;
 	return admin(user).mutation(api.admin.credits.grantGoodwill, {
 		credits: args.credits ?? 600,
 		profileId: user.profileId,

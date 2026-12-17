@@ -24,6 +24,7 @@ export function RampKey({
 				{lessLabel}
 			</Text>
 			{ramp.map((fill, level) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: the ramp's levels are a fixed scale in order
 				<Svg height={side} key={level} width={side}>
 					<Rect
 						fill={fill}

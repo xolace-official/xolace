@@ -109,7 +109,7 @@ function markBuilder() {
 		for (let step = 0; step < TABLE; step++) {
 			const wanted = (step / (TABLE - 1)) * length;
 			while (cursor < distances.length - 1 && distances[cursor] < wanted) {
-				cursor++;
+				cursor += 1;
 			}
 			const previous = Math.max(0, cursor - 1);
 			const span = distances[cursor] - distances[previous];

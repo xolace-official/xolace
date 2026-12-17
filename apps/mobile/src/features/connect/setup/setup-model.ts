@@ -6,7 +6,6 @@ import { XOLACER_BIO_MAX_CHARS } from "@xolace/backend/shared";
 import { SETUP } from "./copy";
 
 export const BIO_WARN_AT = 20;
-export { MAX_SPECIALTIES };
 
 export interface SetupDraft {
 	bio: string;

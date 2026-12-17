@@ -65,7 +65,7 @@ async function computeSwapOptions(
 		.query("exercises")
 		.withIndex("by_title", (q) => q.eq("title", "reset"))
 		.unique();
-	const resetId = resetDoc && resetDoc.active ? resetDoc._id : null;
+	const resetId = resetDoc?.active ? resetDoc._id : null;
 
 	const metadata = await ctx.db
 		.query("emotional_metadata")
@@ -94,7 +94,7 @@ async function computeSwapOptions(
 			.query("exercises")
 			.withIndex("by_title", (q) => q.eq("title", title))
 			.unique();
-		if (doc && doc.active && doc._id !== currentId) {
+		if (doc?.active && doc._id !== currentId) {
 			nextBestId = doc._id;
 			break;
 		}

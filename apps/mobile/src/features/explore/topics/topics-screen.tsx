@@ -48,6 +48,7 @@ export function TopicsScreen() {
 						style={{ columnGap: GRID.gap, rowGap: GRID.rowGap }}
 					>
 						{Array.from({ length: SKELETON_TILES }, (_, i) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: placeholder tiles: a fixed count that never reorders
 							<TileSkeleton key={i} size={tile} />
 						))}
 					</SkeletonBreath>

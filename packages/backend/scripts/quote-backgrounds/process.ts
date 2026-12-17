@@ -317,7 +317,7 @@ async function main() {
 		try {
 			console.log(`${entry.key}: ${await processOne(entry)}`);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			console.error(`${entry.key}: FAILED — ${lastLines(err)}`);
 		}
 	}

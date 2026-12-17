@@ -188,7 +188,7 @@ export function findCycles(nodes: string[], next: (n: string) => string[]) {
 	const connect = (v: string) => {
 		index.set(v, counter);
 		low.set(v, counter);
-		counter++;
+		counter += 1;
 		stack.push(v);
 		onStack.add(v);
 		for (const w of next(v)) {

@@ -466,7 +466,7 @@ export const markCardExpired = internalMutation({
 	handler: async (ctx, args) => {
 		const card = await getCardByWorkflow(ctx, args.workflowId);
 		// A ready card is NEVER downgraded to expired by the timer.
-		if (!card || card.status !== "pending") {
+		if (card?.status !== "pending") {
 			return null;
 		}
 		await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
@@ -487,7 +487,7 @@ export const sendFollowUpNudge = internalMutation({
 	args: { workflowId: vWorkflowId },
 	handler: async (ctx, args) => {
 		const card = await getCardByWorkflow(ctx, args.workflowId);
-		if (!card || card.status !== "pending" || card.nudgeAt !== undefined) {
+		if (card?.status !== "pending" || card.nudgeAt !== undefined) {
 			return null;
 		}
 		await nudgeCard(ctx, card);

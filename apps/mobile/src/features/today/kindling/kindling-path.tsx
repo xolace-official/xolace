@@ -63,6 +63,7 @@ export function KindlingPath({
 				{geo.paths.map((p, j) => (
 					<Path
 						color={dash}
+						// biome-ignore lint/suspicious/noArrayIndexKey: the path's segments are fixed, in order
 						key={`d${j}`}
 						opacity={STROKE.dash.opacity}
 						path={p}
@@ -79,6 +80,7 @@ export function KindlingPath({
 						clock={clock}
 						drawing={j === justDone}
 						ember={colours.ember}
+						// biome-ignore lint/suspicious/noArrayIndexKey: the path's segments are fixed, in order; the state in the key remounts on purpose
 						key={`s${j}:${done[j] ?? false}:${j === justDone}`}
 						len={geo.tables[j]?.len ?? 1}
 						lit={done[j] ?? false}
@@ -96,6 +98,7 @@ export function KindlingPath({
 							beat={beat}
 							c={colours}
 							clock={clock}
+							// biome-ignore lint/suspicious/noArrayIndexKey: the path's nodes are fixed, in order; the state in the key remounts on purpose
 							key={`${i}:${state}:${popping}:${arriving}`}
 							popping={popping}
 							state={state}

@@ -123,6 +123,7 @@ export function MarkCanvas({
 					gone={gone[k]}
 					hot={stars.hot[k]}
 					k={k}
+					// biome-ignore lint/suspicious/noArrayIndexKey: LINES is a fixed list; k is each line's place
 					key={k}
 					line={line}
 					n={n}

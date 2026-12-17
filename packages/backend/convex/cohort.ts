@@ -101,7 +101,8 @@ export const getWeeklyCohortCard = query({
 				countedSelf = true;
 				break;
 			}
-			if (++scanned >= OWN_WEEK_SCAN_CAP) {
+			scanned += 1;
+			if (scanned >= OWN_WEEK_SCAN_CAP) {
 				break;
 			}
 		}

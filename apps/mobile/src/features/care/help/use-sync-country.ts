@@ -30,7 +30,7 @@ export function useSyncCountry(
 	const failed = useRef({ count: 0, key: "" });
 	const [retry, setRetry] = useState(0);
 	const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const loaded = preferences != null;
+	const loaded = preferences !== null && preferences !== undefined;
 	const stored = preferences?.country;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: retry is the trigger: the timer bumps it to try a failed report again.

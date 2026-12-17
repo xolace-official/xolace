@@ -76,15 +76,17 @@ export function openBadge(
 	}
 	const { width: W, height: H } = window;
 	const put = (out: Out) => useHeld.setState({ out, shown: out });
-	const below = () =>
+	const below = () => {
+		opened += 1;
 		put({
 			id,
-			n: ++opened,
+			n: opened,
 			no: { s: BELOW.ns, x: W / 2, y: H + BELOW.ny },
 			o: { r: BELOW.r, x: W / 2, y: H + BELOW.dy },
 			opts,
 			slot: false,
 		});
+	};
 	const view = opts.below
 		? undefined
 		: SLOTS.get(opts.latest ? LATEST_SLOT : id);
@@ -102,9 +104,10 @@ export function openBadge(
 		const no = opts.latest
 			? { s: LATEST_NAME, x: cx + LATEST_NAME_D.x, y: cy + LATEST_NAME_D.y }
 			: { s: ROW_NAME, x: cx, y: y + h + LABEL_GAP + LABEL_LINE / 2 };
+		opened += 1;
 		put({
 			id,
-			n: ++opened,
+			n: opened,
 			no,
 			o: { r: w / 2, x: cx, y: cy },
 			opts,

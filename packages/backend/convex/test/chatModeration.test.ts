@@ -30,7 +30,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	...anthropicMock(() => {
-		stub.calls++;
+		stub.calls += 1;
 		return stub.reply;
 	}),
 }));
@@ -45,7 +45,7 @@ vi.mock("../integrations/stream", async (orig) => ({
 		message: Record<string, unknown>
 	) => {
 		if (stub.sendFailures > 0) {
-			stub.sendFailures--;
+			stub.sendFailures -= 1;
 			return Promise.reject(
 				new Error("Stream POST /message failed (503): down")
 			);

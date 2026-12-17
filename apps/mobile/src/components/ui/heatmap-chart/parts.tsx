@@ -29,6 +29,7 @@ export function splitParts(children: ReactNode): Parts {
 			return;
 		}
 		const slot = (child.type as { slot?: Slot }).slot ?? "cells";
+		// biome-ignore lint/suspicious/noArrayIndexKey: the chart's children are composed once, in a fixed order
 		const keyed = <ChildSlot key={index}>{child}</ChildSlot>;
 
 		if (slot === "x-axis") {

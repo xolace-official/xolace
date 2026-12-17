@@ -100,7 +100,7 @@ export function paintVolume(
 			lastAt = at;
 		}
 		drawn[i] = 1;
-		count++;
+		count += 1;
 	}
 
 	const k = zStack ? v.facing : -v.sY * v.cP;
@@ -122,9 +122,16 @@ export function paintVolume(
 		}
 		const depth = k * st.at[i];
 		while (inline && next < eyes.length && eyes[next].depth < depth) {
-			paintEyeAt(eyes[next++]);
+			paintEyeAt(eyes[next]);
+			next += 1;
 		}
-		const t = count < 2 ? 0.5 : rank++ / (count - 1);
+		let t: number;
+		if (count < 2) {
+			t = 0.5;
+		} else {
+			t = rank / (count - 1);
+			rank += 1;
+		}
 		look.body.setColorFilter(look.shades[Math.round(t * levels)]);
 		canvas.save();
 		canvas.concat(
@@ -138,7 +145,8 @@ export function paintVolume(
 		canvas.restore();
 	}
 	while (inline && next < eyes.length) {
-		paintEyeAt(eyes[next++]);
+		paintEyeAt(eyes[next]);
+		next += 1;
 	}
 	// The full face goes over the whole body, on each eye's plane, so it turns with the body;
 	// the mouth (or the beak) rides the front eye.

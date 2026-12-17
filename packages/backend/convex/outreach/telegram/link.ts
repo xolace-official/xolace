@@ -165,8 +165,7 @@ export async function redeemLinkToken(
 		.withIndex("by_hash", (q) => q.eq("tokenHash", args.tokenHash))
 		.first();
 	if (
-		!token ||
-		token.channel !== "telegram" ||
+		token?.channel !== "telegram" ||
 		token.usedAt !== undefined ||
 		token.expiresAt <= now
 	) {

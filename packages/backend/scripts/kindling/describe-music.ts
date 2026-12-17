@@ -706,16 +706,16 @@ function applyReviews() {
 		const line = r.whatItsFor.trim();
 		if (line && line !== t.whatItsFor) {
 			t.whatItsFor = line;
-			changed++;
+			changed += 1;
 		}
 		if (r.pickedTitle && r.pickedTitle !== t.title) {
 			t.title = r.pickedTitle;
-			changed++;
+			changed += 1;
 		}
 		const sound = soundOf(r);
 		if (JSON.stringify(sound) !== JSON.stringify(t.sound)) {
 			t.sound = sound;
-			changed++;
+			changed += 1;
 		}
 		// The owner's secondary topic, decided at the moves; none on a reviewed track clears it.
 		const secondaryTopic = r.secondaryTopic
@@ -732,7 +732,7 @@ function applyReviews() {
 		}
 		if (secondaryTopic !== t.secondaryTopic) {
 			t.secondaryTopic = secondaryTopic;
-			changed++;
+			changed += 1;
 		}
 	}
 	writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

@@ -49,7 +49,7 @@ function makeLine(k: number): Line {
 	for (let s = 0; s < TABLE; s++) {
 		const want = (s / (TABLE - 1)) * len;
 		while (at < dist.length - 1 && dist[at] < want) {
-			at++;
+			at += 1;
 		}
 		const span = dist[at] - dist[at - 1];
 		const f = span > 0 ? (want - dist[at - 1]) / span : 1;

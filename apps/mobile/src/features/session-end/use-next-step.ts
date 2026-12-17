@@ -86,7 +86,8 @@ export function useNextStep(
 	const unlock = useHeld(session === undefined ? undefined : unseenUnlock);
 
 	const allowed =
-		context != null &&
+		context !== null &&
+		context !== undefined &&
 		pitchAllowed({
 			dismissalCount,
 			fullStopSince,
@@ -102,7 +103,10 @@ export function useNextStep(
 	return {
 		listener,
 		slot: {
-			kindlingReady: active != null && active.sessionId === sessionId,
+			kindlingReady:
+				active !== null &&
+				active !== undefined &&
+				active.sessionId === sessionId,
 			letters: endLetterOffer(session, context, letters.offer),
 			listen: false,
 			listener: listener.status,

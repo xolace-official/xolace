@@ -49,7 +49,7 @@ export const getHub = query({
 			.query("library_hubs")
 			.withIndex("by_slug", (q) => q.eq("slug", args.slug))
 			.unique();
-		if (!(hub && hub.active)) {
+		if (!hub?.active) {
 			return null;
 		}
 

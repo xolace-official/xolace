@@ -101,7 +101,9 @@ async function seedXolacer(
 	seeker: SeededUser,
 	fields: Partial<Doc<"xolacer_profiles">> = {}
 ): Promise<Id<"emotional_profiles">> {
-	const { profileId } = await asNewUser(nextUser++, seeker.root);
+	const user = nextUser;
+	nextUser += 1;
+	const { profileId } = await asNewUser(user, seeker.root);
 	await seeker.root.run((ctx) =>
 		ctx.db.insert("xolacer_profiles", {
 			active: true,

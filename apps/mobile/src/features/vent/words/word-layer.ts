@@ -112,7 +112,7 @@ function sampleAsh(
 		ash.amp.push(2 + r() * 5);
 		ash.die.push(long ? 0.86 + r() * 0.14 : 0.32 + r() * 0.32);
 		ash.s.push(0.7 + r() * 1.1);
-		ash.n++;
+		ash.n += 1;
 	}
 	return ash;
 }

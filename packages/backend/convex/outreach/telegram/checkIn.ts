@@ -664,8 +664,7 @@ export async function tappedCheckIn(
 	}
 	const outreach = await ctx.db.get("outreach", delivery.outreachId);
 	if (
-		!outreach ||
-		outreach.intent !== "nudge" ||
+		outreach?.intent !== "nudge" ||
 		outreach.emotionalProfileId !== args.profileId
 	) {
 		return null;

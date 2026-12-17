@@ -555,7 +555,7 @@ export const getMyProfile = internalQuery({
 				q.eq("tokenIdentifier", identity.tokenIdentifier)
 			)
 			.unique();
-		if (!user || user.accountStatus !== "active") {
+		if (user?.accountStatus !== "active") {
 			return null;
 		}
 		const profile = await ctx.db.get(

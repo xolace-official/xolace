@@ -44,6 +44,7 @@ export function TilesSkeleton() {
 	return (
 		<Shelf>
 			{Array.from({ length: SHELF_TILES }, (_, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: placeholder tiles: a fixed count that never reorders
 				<View key={i} style={{ gap: T.gap, width: art }}>
 					<Bone h={art} r={T.artR} w={art} />
 					<Bone h={15} r={4} w="80%" />

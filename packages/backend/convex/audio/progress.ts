@@ -49,7 +49,7 @@ export const record = mutation({
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const track = await ctx.db.get("audio_tracks", args.trackId);
-		if (!track || track.family !== "support") {
+		if (track?.family !== "support") {
 			return null;
 		}
 		// v.number() lets NaN and ±Infinity through.

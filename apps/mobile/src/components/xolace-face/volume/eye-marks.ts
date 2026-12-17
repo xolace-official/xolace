@@ -123,7 +123,7 @@ function resampleInto(pts: Pt[], weight: number, into: Pt[]) {
 	for (let k = 0; k < STEPS; k++) {
 		const s = (k / STEPS) * total;
 		while (i < n - 1 && at[i + 1] < s) {
-			i++;
+			i += 1;
 		}
 		const a = pts[i];
 		const b = pts[(i + 1) % n];

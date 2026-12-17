@@ -75,14 +75,14 @@ export function targetTheme(): string {
 export function useLaunchFonts(): boolean {
 	const [pair] = useState(() => variantFonts(Uniwind.currentTheme));
 	const [loaded, error] = useFonts(sourcesFor(launchFaces(pair)));
-	return loaded || error != null;
+	return loaded || (error !== null && error !== undefined);
 }
 
 export function useFixedFaces(...faces: FixedFace[]): boolean {
 	const [loaded, error] = useFonts(
 		sourcesFor(faces.map((face) => FIXED_FACES[face]))
 	);
-	return loaded || error != null;
+	return loaded || (error !== null && error !== undefined);
 }
 
 export function useFontPair(): FontPairId {

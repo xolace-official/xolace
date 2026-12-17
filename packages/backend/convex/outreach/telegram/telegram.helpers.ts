@@ -95,6 +95,11 @@ async function botApiStub(input: RequestInfo | URL, init?: RequestInit) {
 			})
 		);
 	}
+	let messageId = 0;
+	if (method === "sendMessage") {
+		messageId = live.nextMessageId;
+		live.nextMessageId += 1;
+	}
 	const results: Record<string, unknown> = {
 		getMe: {
 			first_name: "Xolace",
@@ -106,7 +111,7 @@ async function botApiStub(input: RequestInfo | URL, init?: RequestInit) {
 		sendMessage: {
 			chat: { id: params.chat_id },
 			date: 0,
-			message_id: method === "sendMessage" ? live.nextMessageId++ : 0,
+			message_id: messageId,
 		},
 	};
 	return Promise.resolve(

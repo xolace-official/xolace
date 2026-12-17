@@ -35,13 +35,13 @@ export function useSession() {
 	);
 
 	const shouldQueryTurns =
-		sessionId != null &&
-		session?.state != null &&
+		sessionId !== null &&
+		session?.state !== undefined &&
 		TURN_RELEVANT_STATES.has(session.state);
 
 	const turns = useQuery(
 		api.sessionTurns.listBySession,
-		shouldQueryTurns && sessionId != null ? { sessionId } : "skip"
+		shouldQueryTurns && sessionId !== null ? { sessionId } : "skip"
 	);
 
 	const initiateMutation = useMutation(api.sessions.initiate);
