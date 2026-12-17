@@ -21,6 +21,14 @@ export const subscribeEpoch = (listener: () => void) => {
 };
 export const getReauthEpoch = () => reauthEpoch;
 
+/** What a failed `getToken` left behind, for the Sentry message. */
+function tokenErrorText(error: unknown): string {
+	if (error instanceof Error) {
+		return `${error.name}: ${error.message}`;
+	}
+	return error === null || error === undefined ? "null-token" : String(error);
+}
+
 export function requestConvexReauth() {
 	reauthEpoch++;
 	for (const listener of epochListeners) {
@@ -73,12 +81,7 @@ export function useResilientClerkAuth() {
 		}
 
 		if (isSignedInRef.current === true) {
-			const err =
-				lastError instanceof Error
-					? `${lastError.name}: ${lastError.message}`
-					: lastError == null
-						? "null-token"
-						: String(lastError);
+			const err = tokenErrorText(lastError);
 			Sentry.captureMessage(
 				`Clerk getToken never minted after ${attempt} attempts in ${Date.now() - start}ms (skipCache:${options?.skipCache ?? false} err:${err})`,
 				"error"
