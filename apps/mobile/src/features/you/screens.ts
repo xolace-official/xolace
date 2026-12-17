@@ -4,5 +4,5 @@ export const youScreens: readonly RootScreen[] = [
 	{ capture: "follows", name: "avatar", options: DETACHED_SHEET },
 	{ capture: "follows", name: "steadiness-face-info", options: fitSheet },
 	{ capture: "follows", name: "moments/index" },
-	{ capture: "follows", name: "moments/session/[id]" },
+	{ capture: "blocked", name: "moments/session/[id]" },
 ];
