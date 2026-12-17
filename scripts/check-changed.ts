@@ -1,6 +1,8 @@
 /**
  * Checks only what changed since the merge-base with dev (or `--base <ref>`):
  *   1. Biome on changed files Biome understands.
+ *   1b. Biome suppressions that hide more than one diagnostic
+ *       (`scripts/check-suppressions.ts`).
  *   2. `turbo run check-types` for the packages that own changed files, plus
  *      everything that depends on them (`--filter=...<pkg>`): a backend change
  *      typechecks its clients, which is what guards the Convex contract.
@@ -37,6 +39,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { parseEnv } from "node:util";
 
+import { reportLooseSuppressions } from "./check-suppressions";
 import {
 	findRepoRoot,
 	git,
@@ -845,6 +848,21 @@ const lineCount = (path: string): number =>
 	readFileSync(path, "utf8").trimEnd().split("\n").length;
 
 /** Never fails the run: an old long file you only touched still passes. */
+const checkSuppressions = (root: string, files: string[]): StepResult => {
+	const name = "biome suppressions (one rule each)";
+	heading(name);
+	const loose = reportLooseSuppressions(root, files);
+	for (const entry of loose) {
+		process.stdout.write(`  ${entry}\n`);
+	}
+	return {
+		detail: loose.length > 0 ? `${loose.length} loose` : "",
+		ms: 0,
+		name,
+		status: loose.length > 0 ? "fail" : "pass",
+	};
+};
+
 const checkFileLength = (root: string, files: string[]): StepResult => {
 	const name = `file length (over ${LONG_FILE_LINES} lines)`;
 	heading(name);
@@ -915,6 +933,7 @@ const main = async (): Promise<number> => {
 			? await runBiome(root, plan.biomeFiles)
 			: skip("biome check (changed files)", "no supported files")
 	);
+	steps.push(checkSuppressions(root, plan.biomeFiles));
 
 	// Before check-types, so it typechecks against fresh generated types.
 	if (plan.codegen) {

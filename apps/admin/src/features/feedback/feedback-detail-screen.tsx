@@ -45,6 +45,7 @@ export function FeedbackDetailScreen({ id }: { id: string }) {
 
 	// Asked of Clerk each time the item is opened, never stored, and only
 	// when the sender said yes.
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks Clerk for the sender's address through an action each time the item is opened, and drops a late answer
 	useEffect(() => {
 		if (!(feedbackId && mayContact && hasSender)) {
 			setEmail(undefined);

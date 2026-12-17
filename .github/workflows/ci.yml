@@ -141,6 +141,9 @@ jobs:
           turbo-cache: "false"
           ignore-scripts: "true"
       - run: bun run check
+      # A reasoned biome-ignore covers one rule on one line; blanket and
+      # file-wide suppressions would hide the Grit plugins' findings.
+      - run: bun scripts/check-suppressions.ts
       # Warnings mark rules old code still breaks (nested ternaries). They fail
       # only on files this PR changes, as in `bun run check:changed`.
       - name: Biome warnings on changed files

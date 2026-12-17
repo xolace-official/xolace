@@ -41,6 +41,7 @@ export function SignInForm() {
 	// The server rendered this page signed out, but Clerk has a session (its
 	// cookie had expired and was refreshed here). Submitting would only say
 	// "already signed in", so leave with a full load the guards can see.
+	// biome-ignore lint/plugin/no-unreasoned-effect: leaves the page once Clerk's client session appears, which the server render could not see
 	useEffect(() => {
 		if (isLoaded && isSignedIn && !finishing.current) {
 			window.location.replace(safeRedirect(redirectUrl));

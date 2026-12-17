@@ -71,6 +71,26 @@ Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 |---|---:|---:|---|
 | `complexity/noExcessiveCognitiveComplexity` | 54 | 48 | `src/features/first-run` 8, `src/features/today` 5 |
 
+## Effects in `apps/mobile` (705 effects, 417 files, 72 entries)
+
+The `no-unreasoned-effect` Grit plugin (`CODING_STANDARDS.md`, "Effects") is on
+for all of web, admin and `packages/ui`. In mobile it is one override in
+`apps/mobile/biome.json` whose `includes` start with `src/**` and then exclude, with
+`!`, each folder or file that had an effect when the rule landed (December 2026).
+A plugin can't be switched off per path the way a rule can, so the debt is those
+`!` lines.
+
+To pay a folder off, delete its `!` line and lint it, from `apps/mobile`:
+
+```sh
+bunx biome lint src/features/reflect
+```
+
+Remove each effect it reports that a derivation, handler or `key` can replace, and
+give each one that stays its reasoned `biome-ignore`.
+
+Never add a `!` line: new code takes the rule.
+
 ## `packages/backend` (55 errors, 1 rule)
 
 Paths: `convex/**`, `scripts/**`.
