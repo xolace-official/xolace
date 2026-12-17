@@ -1,0 +1,13 @@
+// A test that sleeps on the real clock is slow, and flaky once the machine is busy.
+// A file that turns on fake timers is exempt, and so is setTimeout(fn, 0), which
+// only lets pending callbacks run.
+language js
+
+or {
+	`setTimeout($...)`,
+	`setInterval($...)`
+} as $wait where {
+	$program <: not contains `vi.useFakeTimers($...)`,
+	$wait <: not `setTimeout($_, 0)`,
+	register_diagnostic(span=$wait, message="This test waits on the real clock, so it is slow and flaky under load. Call vi.useFakeTimers() and move time with vi.advanceTimersByTime(...), or await the promise or event that marks the step (.agents/rules/testing.md, Writing tests).")
+}

@@ -432,6 +432,36 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "!apps/cli/src/auth/file-lock.test.ts",
+        "!packages/backend/convex/achievements/**",
+        "!packages/backend/convex/admin/**",
+        "!packages/backend/convex/ai/**",
+        "!packages/backend/convex/integrations/**",
+        "!packages/backend/convex/lib/**",
+        "!packages/backend/convex/memory/**",
+        "!packages/backend/convex/memoryEval/**",
+        "!packages/backend/convex/outreach/**",
+        "!packages/backend/convex/sessions.timeline.test.ts",
+        "!packages/backend/convex/streaks/**",
+        "!packages/backend/convex/talk/**",
+        "!packages/backend/convex/test/**"
+      ],
+      "plugins": ["./tools/biome/no-wall-clock-in-tests.grit"]
+    },
+    {
+      "includes": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "!apps/cli/src/auth/file-lock.test.ts",
+        "!apps/cli/src/auth/token-store.test.ts",
+        "!packages/backend/convex/memoryEval/__evals__/deployment.test.ts"
+      ],
+      "plugins": ["./tools/biome/no-real-time-wait-in-tests.grit"]
     }
   ]
 }

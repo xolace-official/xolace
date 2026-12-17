@@ -122,6 +122,25 @@ before dropping their memos; in `stepper.tsx` and `sortable.tsx` the memos thems
 are part of why it skips. Pay one off as for mobile: delete its `!` line, then
 `bunx biome lint packages/ui`.
 
+## Real clocks and real waits in tests (141 hits, 46 files)
+
+Two Grit plugins (`.agents/rules/testing.md`, "Writing tests") cover every
+`*.test.*` and `*.spec.*` file, from two overrides at the end of the root
+`biome.json`, each followed by a `!` line per place that broke it when they landed
+(December 2026):
+
+- `no-wall-clock-in-tests` (138 reads in 44 files): 11 backend folders, one backend
+  file and `apps/cli/src/auth/file-lock.test.ts`. Most are seed values
+  (`createdAt: Date.now()`) in backend tests that never turn on fake timers.
+- `no-real-time-wait-in-tests` (3 waits): the two CLI lock tests and the memory
+  eval's deployment test.
+
+Mobile has no line, and must keep it that way: the root's test globs reach files
+under `apps/mobile/biome.json`, but a path the root lists does not. Pay a folder
+off by turning on fake timers in its tests (`vi.useFakeTimers()`, then
+`vi.setSystemTime(...)`) or passing a fixed `now`; then delete its line and run
+`bunx biome lint packages/backend/convex/<folder>`.
+
 ## `packages/backend` (55 errors, 1 rule)
 
 Paths: `convex/**`, `scripts/**`.
