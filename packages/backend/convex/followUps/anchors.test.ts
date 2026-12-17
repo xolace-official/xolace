@@ -27,11 +27,12 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (
+		capture: (
 			_ctx: unknown,
 			args: { event: string; properties: Record<string, unknown> }
 		) => {
 			h.captured.push(args);
+			return Promise.resolve();
 		},
 	},
 }));

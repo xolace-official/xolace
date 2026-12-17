@@ -49,7 +49,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 }));
 vi.mock("../lib/pushNotifications", () => ({
 	// Only this file's push: the session also earns badges, whose push is #700's.
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		const { data } = args.notification;
 		if (
 			typeof data === "object" &&
@@ -59,6 +59,7 @@ vi.mock("../lib/pushNotifications", () => ({
 		) {
 			sentPushes.push(args);
 		}
+		return Promise.resolve();
 	},
 }));
 vi.mock("../streamSetup", async (orig) => ({

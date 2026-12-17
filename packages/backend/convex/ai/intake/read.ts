@@ -75,11 +75,11 @@ export const readerProfileId = internalQuery({
 export type PhraseFloor = (words: string) => TalkPeak | null;
 
 /** A phrase floor as a verdict: no model, no budget. */
-async function phraseFloor(
+function phraseFloor(
 	words: string,
 	peakOfPhrase: PhraseFloor = phrasePeak,
 	country?: string | null
-): Promise<RaisedVerdict> {
+): RaisedVerdict {
 	const phrase = peakOfPhrase(words);
 	if (!phrase) {
 		return { level: "none", resources: [] };
@@ -245,7 +245,7 @@ export async function checkWordsSafety(
 	peakOfPhrase: PhraseFloor = phrasePeak,
 	country?: string | null
 ): Promise<WordsVerdict> {
-	const floor = await phraseFloor(words, peakOfPhrase, country);
+	const floor = phraseFloor(words, peakOfPhrase, country);
 	if (floor.level === "crisis") {
 		return { ...floor, unavailable: false };
 	}
@@ -347,7 +347,8 @@ const live = (country: string | null): ReadingDeps => ({
  * waits on a rate limit. Anything it clears is turned away for the pick-list.
  */
 const overBudget = (country: string | null): ReadingDeps => ({
-	checkSafety: (words) => phraseFloor(words, phrasePeak, country),
+	checkSafety: (words) =>
+		Promise.resolve(phraseFloor(words, phrasePeak, country)),
 	readFields: () =>
 		Promise.reject(
 			new ConvexError({

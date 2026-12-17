@@ -67,9 +67,7 @@ describe("classifyLetter", () => {
 	});
 
 	it("is null when the call fails", async () => {
-		client.create = async () => {
-			throw new Error("overloaded");
-		};
+		client.create = () => Promise.reject(new Error("overloaded"));
 		expect(await classifyLetter("You are not alone.")).toBeNull();
 	});
 

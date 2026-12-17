@@ -68,11 +68,12 @@ const stub = vi.hoisted(() => ({
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (
+		capture: (
 			_ctx: unknown,
 			e: { event: string; properties: Record<string, unknown> }
 		) => {
 			stub.events.push(e);
+			return Promise.resolve();
 		},
 	},
 }));
@@ -88,25 +89,28 @@ vi.mock("../rag", () => {
 			options: {
 				...base.rag.options,
 				textEmbeddingModel: new MockEmbeddingModelV3({
-					doEmbed: async ({ values }) => {
+					doEmbed: ({ values }) => {
 						if (stub.embedFails) {
-							throw new Error("embeddings down");
+							return Promise.reject(new Error("embeddings down"));
 						}
-						return { embeddings: values.map(() => [0]), warnings: [] };
+						return Promise.resolve({
+							embeddings: values.map(() => [0]),
+							warnings: [],
+						});
 					},
 				}),
 			},
 			// One result per chunk; an entry's score is its best chunk's.
-			search: async (_ctx: unknown, args: { namespace: string }) => {
+			search: (_ctx: unknown, args: { namespace: string }) => {
 				stub.searched.push(args.namespace);
 				if (stub.searchFails) {
-					throw new Error("vector search down");
+					return Promise.reject(new Error("vector search down"));
 				}
 				const hits =
 					args.namespace === "library"
 						? stub.libraryHits
 						: (stub.trackHits[args.namespace] ?? []);
-				return {
+				return Promise.resolve({
 					entries: hits.map((h) => ({
 						entryId: `e_${h.key}`,
 						key: h.key,
@@ -115,7 +119,7 @@ vi.mock("../rag", () => {
 					results: hits.flatMap((h) =>
 						h.scores.map((score) => ({ entryId: `e_${h.key}`, score }))
 					),
-				};
+				});
 			},
 		},
 	};
@@ -134,7 +138,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => {
 		...(await orig<typeof import("../ai/providers/anthropic")>()),
 		getAnthropicClient: () => ({
 			messages: {
-				create: async (req: { messages: { content: unknown }[] }) => {
+				create: (req: { messages: { content: unknown }[] }) => {
 					stub.requests.push(req);
 					return mock.getAnthropicClient().messages.create();
 				},
@@ -168,8 +172,9 @@ vi.mock("../followUps", async (orig) => ({
 type Sent = { notification: { title?: string; body?: string; data?: unknown } };
 const sentPushes = vi.hoisted(() => [] as Sent[]);
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		sentPushes.push(args);
+		return Promise.resolve();
 	},
 }));
 
@@ -300,7 +305,9 @@ describe("ai/paths/generate.run", () => {
 		]);
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user);
-		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const error = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 
 		await generate(user, sessionId);
 
@@ -319,7 +326,7 @@ describe("ai/paths/generate.run", () => {
 		]);
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user);
-		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
 
 		await generate(user, sessionId);
 
@@ -334,7 +341,9 @@ describe("ai/paths/generate.run", () => {
 		stub.isPlus = false;
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user, "active");
-		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const error = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 
 		await generate(user, sessionId);
 
@@ -363,7 +372,7 @@ describe("ai/paths/generate.run", () => {
 			suggestedSpecialty: "burnout",
 			supportNeed: "light",
 		});
-		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		await generate(user, flagged);
 		expect(String(stub.requests[1].messages[0].content)).not.toContain("try_");
 		const path = (await readPaths(user)).find((p) => p.sessionId === flagged);

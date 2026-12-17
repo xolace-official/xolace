@@ -117,8 +117,8 @@ export function stubRevenueCat() {
 			entitlement_id: string;
 			expires_at: number;
 		};
-		const asked: Grant = { customer, entitlementId, expiresAt };
-		grantRequests.push(asked);
+		const request: Grant = { customer, entitlementId, expiresAt };
+		grantRequests.push(request);
 		const fails = state.grantFails;
 		const failing = fails.count > 0;
 		if (failing) {
@@ -134,7 +134,7 @@ export function stubRevenueCat() {
 				Math.abs(g.expiresAt - expiresAt) <= TWO_HOURS_MS
 		);
 		if (!duplicate) {
-			grants.push(asked);
+			grants.push(request);
 		}
 		return failing
 			? new Response(null, { status: fails.status })
@@ -176,17 +176,17 @@ export function stubRevenueCat() {
 
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+		vi.fn((input: string | URL | Request, init?: RequestInit) => {
 			const raw = String(input instanceof Request ? input.url : input);
 			if (!raw.startsWith(`${api}${base}/`)) {
-				return new Response(null, { status: 200 });
+				return Promise.resolve(new Response(null, { status: 200 }));
 			}
 			const auth = new Headers(init?.headers).get("Authorization");
 			if (auth !== `Bearer ${SECRET_KEY}`) {
-				return new Response(null, { status: 401 });
+				return Promise.resolve(new Response(null, { status: 401 }));
 			}
 			if (state.down > 0) {
-				return new Response(null, { status: state.down });
+				return Promise.resolve(new Response(null, { status: state.down }));
 			}
 			const url = new URL(raw);
 			const [kind, id, sub, action] = url.pathname
@@ -194,7 +194,7 @@ export function stubRevenueCat() {
 				.split("/")
 				.map(decodeURIComponent);
 			if (kind === "customers" && id && sub === "purchases") {
-				return listPage(id, url);
+				return Promise.resolve(listPage(id, url));
 			}
 			if (
 				kind === "customers" &&
@@ -216,45 +216,49 @@ export function stubRevenueCat() {
 			}
 			if (kind === "customers" && id && sub === "subscriptions") {
 				// Promotional grants, over or not, as the subscriptions they are.
-				return Response.json({
-					items: grants
-						.filter((g) => g.customer === id)
-						.map((g, i) => ({
-							current_period_ends_at: g.expiresAt,
-							ends_at: g.expiresAt,
-							entitlements: {
-								items: [{ id: g.entitlementId, object: "entitlement" }],
-								object: "list",
-							},
-							id: `sub${i}`,
-							object: "subscription",
-							product_id: null,
-							store: "promotional",
-						})),
-					object: "list",
-				});
+				return Promise.resolve(
+					Response.json({
+						items: grants
+							.filter((g) => g.customer === id)
+							.map((g, i) => ({
+								current_period_ends_at: g.expiresAt,
+								ends_at: g.expiresAt,
+								entitlements: {
+									items: [{ id: g.entitlementId, object: "entitlement" }],
+									object: "list",
+								},
+								id: `sub${i}`,
+								object: "subscription",
+								product_id: null,
+								store: "promotional",
+							})),
+						object: "list",
+					})
+				);
 			}
 			if (kind === "entitlements" && !id) {
-				return Response.json({
-					items: [
-						{
-							id: "entl_other",
-							lookup_key: "Xolace Pro",
-							object: "entitlement",
-						},
-						{
-							id: PLUS_ENTITLEMENT_RC_ID,
-							lookup_key: "xolace-plus",
-							object: "entitlement",
-						},
-					],
-					object: "list",
-				});
+				return Promise.resolve(
+					Response.json({
+						items: [
+							{
+								id: "entl_other",
+								lookup_key: "Xolace Pro",
+								object: "entitlement",
+							},
+							{
+								id: PLUS_ENTITLEMENT_RC_ID,
+								lookup_key: "xolace-plus",
+								object: "entitlement",
+							},
+						],
+						object: "list",
+					})
+				);
 			}
 			if (kind === "products" && id && !sub) {
-				return product(id);
+				return Promise.resolve(product(id));
 			}
-			return new Response(null, { status: 404 });
+			return Promise.resolve(new Response(null, { status: 404 }));
 		})
 	);
 	return {

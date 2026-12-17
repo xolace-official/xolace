@@ -56,10 +56,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (req: {
-				messages: { content: string }[];
-				system: string;
-			}) => {
+			create: (req: { messages: { content: string }[]; system: string }) => {
 				const user = req.messages[0].content;
 				let text = model.items;
 				if (user.startsWith("Write the question")) {
@@ -69,11 +66,11 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 				} else if (user.startsWith("Write the check-in")) {
 					text = CARD_TEXT;
 				}
-				return {
+				return Promise.resolve({
 					content: [{ text, type: "text" }],
 					id: "msg_1",
 					usage: { input_tokens: 900, output_tokens: 40 },
-				};
+				});
 			},
 		},
 	}),
@@ -83,7 +80,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
 		start = async () => `wf_${++n}` as never;
-		cancel = async () => {};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });

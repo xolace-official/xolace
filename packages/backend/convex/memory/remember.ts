@@ -426,14 +426,14 @@ export const forgetTopic = mutation({
 				items.push(item);
 			}
 		}
-		const forget =
+		const forgotten =
 			items.length > 0
 				? await forgetItems(ctx, access.profileId, items, topic)
 				: null;
-		await recordTopic(ctx, access.profileId, topic, forget?.forgetId);
+		await recordTopic(ctx, access.profileId, topic, forgotten?.forgetId);
 		return {
-			forgetId: forget?.forgetId ?? null,
-			purgeAt: forget?.purgeAt ?? null,
+			forgetId: forgotten?.forgetId ?? null,
+			purgeAt: forgotten?.purgeAt ?? null,
 		};
 	},
 	returns: v.object({

@@ -313,10 +313,8 @@ async function writeLine(
 		return null;
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		const status =
-			typeof err === "object" && err !== null && "status" in err
-				? (err as { status: unknown }).status
-				: undefined;
+		// The SDK's API errors carry an HTTP status; anything else reads undefined.
+		const status = (err as { status?: unknown } | null | undefined)?.status;
 		console.error(
 			"[generateNotification] Anthropic call failed; using template fallback",
 			{

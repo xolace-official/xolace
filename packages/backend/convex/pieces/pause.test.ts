@@ -30,7 +30,7 @@ import {
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async () => {},
+		deleteObject: () => Promise.resolve(),
 		getUrl: async (key: string) => `https://r2.test/${key}`,
 		store: async (_ctx: unknown, _bytes: Uint8Array, opts: { key: string }) =>
 			opts.key,
@@ -38,9 +38,9 @@ vi.mock("../ai/paths/audioTracks", async (orig) => ({
 }));
 const check = vi.hoisted(() => ({ calls: 0 }));
 vi.mock("../ai/pieces/check", () => ({
-	checkPieceWords: async () => {
+	checkPieceWords: () => {
 		check.calls += 1;
-		return { kind: "pass" };
+		return Promise.resolve({ kind: "pass" });
 	},
 }));
 vi.mock("../lib/aggregates", () => aggregatesMock());

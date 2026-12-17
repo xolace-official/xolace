@@ -27,14 +27,14 @@ export const run = migrations.runner();
 // COMPLETED: rawInputEncrypted → rawInput (sessions)
 // Ran 2026-04-08. Schema narrowed. Safe to keep as a no-op record.
 export const renameRawInput = migrations.define({
-	migrateOne: async (_ctx, _doc) => {},
+	migrateOne: () => undefined,
 	table: "sessions",
 });
 
 // COMPLETED: userInputEncrypted → userInput (session_turns)
 // Ran 2026-04-08. Schema narrowed. Safe to keep as a no-op record.
 export const renameUserInput = migrations.define({
-	migrateOne: async (_ctx, _doc) => {},
+	migrateOne: () => undefined,
 	table: "session_turns",
 });
 
@@ -42,7 +42,7 @@ export const renameUserInput = migrations.define({
 // field existed. Idempotent — skips rows that already have a value.
 //   bunx convex run migrations:run '{"fn": "migrations:backfillLongestStreak"}'
 export const backfillLongestStreak = migrations.define({
-	migrateOne: async (_ctx, doc) => {
+	migrateOne: (_ctx, doc) => {
 		if (doc.longestStreak === undefined) {
 			return { longestStreak: doc.currentStreak };
 		}
@@ -187,7 +187,7 @@ export const backfillLibrarySearchText = migrations.define({
 // existed. Recomputes from the row, writing only on a difference — safe to re-run.
 //   bunx convex run migrations:run '{"fn": "migrations:backfillTrackSearchText"}'
 export const backfillTrackSearchText = migrations.define({
-	migrateOne: async (_ctx, doc) => {
+	migrateOne: (_ctx, doc) => {
 		const searchText = trackSearchTextOf(doc);
 		if (doc.searchText !== searchText) {
 			return { searchText };
@@ -203,7 +203,7 @@ export const backfillTrackSearchText = migrations.define({
 // Writes only saved rows still missing it — safe to re-run.
 //   bunx convex run migrations:run '{"fn": "migrations:backfillLibrarySavedAt"}'
 export const backfillLibrarySavedAt = migrations.define({
-	migrateOne: async (_ctx, doc) => {
+	migrateOne: (_ctx, doc) => {
 		if (doc.saved && doc.savedAt === undefined) {
 			return { savedAt: doc._creationTime };
 		}

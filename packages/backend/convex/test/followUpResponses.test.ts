@@ -21,7 +21,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 // registered in the test backend.
 vi.mock("../episodicMemory", async (orig) => ({
 	...(await orig<typeof import("../episodicMemory")>()),
-	purgeEpisodicEntries: async () => {},
+	purgeEpisodicEntries: () => Promise.resolve(),
 }));
 
 // `record` enqueues the share job (#449) on a share; fake timers keep it from

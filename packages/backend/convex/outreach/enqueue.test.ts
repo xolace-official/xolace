@@ -48,13 +48,13 @@ const h = vi.hoisted(() => ({
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(() => h.plus));
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		const failure = h.pushFailures.shift();
 		if (failure) {
-			throw failure;
+			return Promise.reject(failure);
 		}
 		h.pushes.push(args);
-		return h.pushReach;
+		return Promise.resolve(h.pushReach);
 	},
 }));
 vi.mock("../streamSetup", async (orig) => ({
@@ -78,17 +78,20 @@ vi.mock("./adapters", async (orig) => {
 				configured: () => h.telegram.configured,
 				deliveryMode: "push",
 				pool: push.pool,
-				send: async (
+				send: (
 					_ctx: unknown,
 					_delivery: unknown,
 					outreach: Doc<"outreach">
 				) => {
 					const failure = h.telegram.failures.shift();
 					if (failure) {
-						throw failure;
+						return Promise.reject(failure);
 					}
 					h.telegram.sends.push(outreach.content.body);
-					return { providerChatId: "1", providerMessageId: "2" };
+					return Promise.resolve({
+						providerChatId: "1",
+						providerMessageId: "2",
+					});
 				},
 			},
 		},

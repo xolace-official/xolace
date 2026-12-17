@@ -44,11 +44,11 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../ai/pieces/provider", async (orig) => ({
 	...(await orig<typeof import("../ai/pieces/provider")>()),
-	composePiece: async (req: { lengthS: number }) => {
+	composePiece: (req: { lengthS: number }) => {
 		if (state.error) {
-			throw state.error;
+			return Promise.reject(state.error);
 		}
-		return {
+		return Promise.resolve({
 			audio: new Uint8Array(8),
 			c2pa: false,
 			compositionPlan: '{"sections":["a secret plan"]}',
@@ -60,13 +60,13 @@ vi.mock("../ai/pieces/provider", async (orig) => ({
 				languages: [],
 				...(!state.noTitle && { title: "Morning Glass" }),
 			},
-		};
+		});
 	},
 }));
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async () => {},
+		deleteObject: () => Promise.resolve(),
 		getUrl: async (key: string) => `https://r2.test/${key}`,
 		store: async (_ctx: unknown, _bytes: Uint8Array, opts: { key: string }) =>
 			opts.key,

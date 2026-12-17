@@ -97,10 +97,10 @@ export const syncLines = internalMutation({
 				changed = true;
 			}
 			// The person said something new: recall in the background for the next turn (#598).
-			const query = changed && session.talkRecall ? recallQuery(lines) : null;
-			if (query) {
+			const recall = changed && session.talkRecall ? recallQuery(lines) : null;
+			if (recall) {
 				await ctx.scheduler.runAfter(0, internal.talk.remember.recall, {
-					query,
+					query: recall,
 					sessionId: session._id,
 				});
 			}

@@ -68,7 +68,7 @@ async function seed(
 	seeds: Seed[]
 ): Promise<Id<"sessions">[]> {
 	return await user.root.run(async (ctx) => {
-		const ids = [];
+		const ids: Id<"sessions">[] = [];
 		for (const s of seeds) {
 			const at = NOW - s.daysAgo * DAY;
 			const sessionId = await ctx.db.insert("sessions", {

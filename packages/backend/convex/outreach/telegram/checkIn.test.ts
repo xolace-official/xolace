@@ -64,8 +64,9 @@ vi.mock("../../revenuecat", () => revenuecatMock(() => false));
 // Data retention purges episodic entries with a session.
 vi.mock("../../rag", () => ragMock());
 vi.mock("../../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: unknown) => {
+	sendPushToProfile: (_ctx: unknown, args: unknown) => {
 		h.pushes.push(args);
+		return Promise.resolve();
 	},
 }));
 // Supersession starts a workflow; only start and cancel are faked.
@@ -74,7 +75,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
 		start = async () => `wf_started_${++n}` as never;
-		cancel = async () => {};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -552,7 +553,9 @@ describe("collapse", () => {
 
 	it("counts Telegram's 'message is not modified' as done", async () => {
 		const { user, workflowId } = await sentCheckIn();
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const logged = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 		failNext("editMessageText", {
 			description:
 				"Bad Request: message is not modified: specified new message content and reply markup are exactly the same",

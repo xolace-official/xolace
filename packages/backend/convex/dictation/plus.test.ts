@@ -37,7 +37,7 @@ beforeEach(() => {
 	vi.stubEnv("ELEVENLABS_VOICE_API_KEY", "key");
 	scribe = vi.fn(async () => Response.json({ text: " je suis fatigué " }));
 	vi.stubGlobal("fetch", scribe);
-	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
 afterEach(() => {

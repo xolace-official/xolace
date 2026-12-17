@@ -260,8 +260,8 @@ export function pickVaried<T extends EpisodeTraits>(
 ): T[] {
 	const kept: T[] = [];
 	for (const episode of ranked) {
-		const same = kept.flatMap((k, i) =>
-			nearDuplicates(k, episode) ? [i] : []
+		const same = kept.flatMap((k, at) =>
+			nearDuplicates(k, episode) ? [at] : []
 		);
 		if (same.length === 0) {
 			if (kept.length < limit) {

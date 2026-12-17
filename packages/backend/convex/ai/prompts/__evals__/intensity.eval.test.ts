@@ -74,7 +74,8 @@ describe.skipIf(!hasApiKey())(
 	`intensity release gate: ${CLASSIFIER_VERSION}`,
 	() => {
 		const scored = new Map<string, Scored>();
-		const offset = INTENSITY_OFFSET[CLASSIFIER_VERSION];
+		// Undefined until this version's offset is recorded.
+		const offset: number | undefined = INTENSITY_OFFSET[CLASSIFIER_VERSION];
 
 		beforeAll(async () => {
 			const texts = [

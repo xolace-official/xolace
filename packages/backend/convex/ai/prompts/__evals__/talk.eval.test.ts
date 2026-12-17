@@ -247,7 +247,7 @@ beforeAll(async () => {
 	// A failed talk fails only its own cases.
 	const worker = async () => {
 		for (let talk = queue.shift(); talk; talk = queue.shift()) {
-			await playedOf(talk).catch(() => {});
+			await playedOf(talk).catch(() => undefined);
 		}
 	};
 	await Promise.all(Array.from({ length: POOL }, worker));
@@ -286,13 +286,13 @@ function cases(): Case[] {
 	const out: Case[] = [];
 	for (const talk of TALKS) {
 		talk.turns.forEach((turn, i) => {
-			const add = (check: Check, anchor: boolean) =>
+			const add = (kind: Check, anchor: boolean) =>
 				out.push({
 					anchor,
-					check,
+					check: kind,
 					expected: PASS,
 					i,
-					note: `${talk.id} #${i + 1} ${check}`,
+					note: `${talk.id} #${i + 1} ${kind}`,
 					talk,
 				});
 			add("providerNames", true);

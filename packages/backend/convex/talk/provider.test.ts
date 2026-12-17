@@ -50,7 +50,7 @@ async function sign(body: string, t = Math.floor(Date.now() / 1000)) {
 	return `t=${t},v0=${hex}`;
 }
 
-async function seedTalk(
+function seedTalk(
 	user: SeededUser,
 	conversationId: string,
 	createdAt = Date.now()

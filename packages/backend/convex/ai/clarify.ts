@@ -423,7 +423,9 @@ export const handleClarification = internalAction({
 						? "connecting"
 						: "writing",
 				})
-				.catch(() => {});
+				.catch(() => {
+					// Only the waiting copy's hint: a miss must never cost the mirror.
+				});
 			const anthropic = getAnthropicClient();
 
 			let revisedMirrorText: string;

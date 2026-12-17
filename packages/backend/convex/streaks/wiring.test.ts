@@ -123,7 +123,7 @@ describe("recordActivity wiring (#433)", () => {
 				permission: "not_required",
 				slug: "nhs",
 			});
-			const entryId = await ctx.db.insert("library_entries", {
+			const insertedId = await ctx.db.insert("library_entries", {
 				active: true,
 				dek: "d",
 				kind: "advice",
@@ -135,12 +135,12 @@ describe("recordActivity wiring (#433)", () => {
 				title: "t",
 			});
 			await ctx.db.insert("library_entry_sources", {
-				entryId,
+				entryId: insertedId,
 				order: 0,
 				pageTitle: "Worry",
 				sourceId,
 			});
-			return entryId;
+			return insertedId;
 		});
 		await user.t.mutation(api.library.reads.record, { entryId, opened: true });
 		expect(await actions(user)).toEqual([]);

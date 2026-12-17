@@ -47,14 +47,15 @@ const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (
+		capture: (
 			_ctx: unknown,
 			e: { event: string; properties: Record<string, unknown> }
 		) => {
 			if (analytics.fail) {
-				throw new Error("PostHog is down");
+				return Promise.reject(new Error("PostHog is down"));
 			}
 			captured.push({ event: e.event, properties: e.properties });
+			return Promise.resolve();
 		},
 	},
 }));
@@ -63,7 +64,7 @@ vi.mock("../revenuecat", () => ({
 	revenuecat: {
 		getActiveSubscriptions: async () => rc.subscriptions,
 		hasEntitlement: async () => false,
-		registerRoutes: () => {},
+		registerRoutes: () => undefined,
 	},
 }));
 

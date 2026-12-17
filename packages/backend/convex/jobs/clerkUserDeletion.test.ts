@@ -38,7 +38,7 @@ beforeEach(() => {
 	vi.stubEnv("CLERK_SECRET_KEY", "sk_test_key");
 	clerk = vi.fn(async () => new Response(null, { status: 200 }));
 	vi.stubGlobal("fetch", clerk);
-	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -114,7 +114,7 @@ describe("attempt", () => {
 				authProvider: "google",
 			});
 			// The rejection is asserted below, once the request has returned.
-			signIn.catch(() => {});
+			signIn.catch(() => undefined);
 			return Promise.resolve(new Response(null, { status: 200 }));
 		});
 		await attempt(user, row._id);

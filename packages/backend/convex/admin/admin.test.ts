@@ -217,7 +217,8 @@ function publicAdminFunctions() {
 		}
 		const module = file.replace(/^\.\//, "admin/").replace(/\.ts$/, "");
 		for (const [name, fn] of Object.entries(exports)) {
-			const f = fn as Registered;
+			// A module exports values too, not only registered functions.
+			const f = fn as Registered | null | undefined;
 			if (!f?.isPublic) {
 				continue;
 			}

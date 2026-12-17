@@ -17,9 +17,9 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock());
 vi.mock("../ai/paths/audioTracks", () => ({
 	r2: {
-		getUrl: async (key: string, opts?: { expiresIn?: number }) => {
+		getUrl: (key: string, opts?: { expiresIn?: number }) => {
 			signed.push({ expiresIn: opts?.expiresIn, key });
-			return `https://r2.test/${key}`;
+			return Promise.resolve(`https://r2.test/${key}`);
 		},
 	},
 }));

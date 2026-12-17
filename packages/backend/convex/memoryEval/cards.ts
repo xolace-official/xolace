@@ -218,7 +218,7 @@ export const writeCards = internalAction({
 				cardId: acuteCardId,
 			}
 		);
-		const verdicts = [];
+		const verdicts: Awaited<ReturnType<typeof judgeQuestion>>[] = [];
 		for (const question of [card.question, card.questionAfter]) {
 			if (question) {
 				verdicts.push(await judgeQuestion(args.anchor, question));

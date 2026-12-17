@@ -1,4 +1,4 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -141,7 +141,7 @@ export const getActive = query({
 		)
 			? await kindlingGates(ctx, path, clientNow(args.now))
 			: NO_OFFER;
-		const twigs = [];
+		const twigs: Infer<typeof twigValidator>[] = [];
 		for (const step of steps.sort((a, b) => a.order - b.order)) {
 			const kind = twigKind(step.actionType);
 			if (kind === "read" && !args.withRead) {

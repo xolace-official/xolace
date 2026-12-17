@@ -68,9 +68,9 @@ describe("safeguard veto", () => {
 				},
 			},
 			deps({
-				checkSafety: async (text) => {
+				checkSafety: (text) => {
 					seen.push(text);
-					return SAFE;
+					return Promise.resolve(SAFE);
 				},
 			})
 		);

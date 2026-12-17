@@ -31,11 +31,12 @@ const posthog = vi.hoisted(() => ({
 }));
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (
+		capture: (
 			_ctx: unknown,
 			e: { event: string; properties?: Record<string, unknown> }
 		) => {
 			posthog.captured.push(e);
+			return Promise.resolve();
 		},
 	},
 }));
@@ -48,7 +49,7 @@ vi.mock("../revenuecat", () => ({
 			_ctx: unknown,
 			{ appUserId }: { appUserId: string }
 		) => plus.holders.has(appUserId),
-		registerRoutes: () => {},
+		registerRoutes: () => undefined,
 	},
 }));
 vi.mock("../lib/pushNotifications", async (orig) => ({

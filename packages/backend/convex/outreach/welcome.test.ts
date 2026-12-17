@@ -42,9 +42,9 @@ vi.mock("../streamSetup", async (orig) => ({
 	addToXolaceChannel: noopJob(),
 }));
 vi.mock("./email/resend", () => ({
-	queueEmail: async (_ctx: unknown, email: Queued) => {
+	queueEmail: (_ctx: unknown, email: Queued) => {
 		h.queued.push(email);
-		return `email_${h.queued.length}`;
+		return Promise.resolve(`email_${h.queued.length}`);
 	},
 }));
 
@@ -75,13 +75,13 @@ beforeEach(() => {
 	vi.stubEnv("RESEND_API_KEY", "re_test_key");
 	vi.stubEnv("EMAIL_TEST_MODE", "false");
 	vi.stubEnv("CONVEX_SITE_URL", SITE);
-	vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+	vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
 		const url = String(input);
 		if (!url.startsWith("https://api.clerk.com/")) {
-			throw new Error(`unexpected fetch: ${url}`);
+			return Promise.reject(new Error(`unexpected fetch: ${url}`));
 		}
 		h.clerkCalls.push(url);
-		return clerkUser();
+		return Promise.resolve(clerkUser());
 	});
 });
 afterEach(() => {

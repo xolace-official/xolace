@@ -32,20 +32,21 @@ const r2State = vi.hoisted(() => ({
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async (_ctx: unknown, key: string) => {
+		deleteObject: (_ctx: unknown, key: string) => {
 			r2State.bucket.delete(key);
+			return Promise.resolve();
 		},
 		getUrl: async (key: string) => `https://r2.test/${key}`,
-		store: async (
+		store: (
 			_ctx: unknown,
 			bytes: Uint8Array,
 			opts: { key: string; type: string }
 		) => {
 			r2State.bucket.set(opts.key, new Uint8Array(bytes));
 			if (r2State.storeFails) {
-				throw new Error("R2 put failed");
+				return Promise.reject(new Error("R2 put failed"));
 			}
-			return opts.key;
+			return Promise.resolve(opts.key);
 		},
 	},
 }));
@@ -140,9 +141,11 @@ describe("a piece that fails (#998)", () => {
 	it("records a request past its deadline as a timeout", async () => {
 		vi.stubGlobal(
 			"fetch",
-			vi.fn(async () => {
-				throw new DOMException("The operation timed out.", "TimeoutError");
-			})
+			vi.fn(() =>
+				Promise.reject(
+					new DOMException("The operation timed out.", "TimeoutError")
+				)
+			)
 		);
 		const user = await maker();
 		const started = await generate(user);

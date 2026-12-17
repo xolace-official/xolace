@@ -31,17 +31,18 @@ const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async (_ctx: unknown, key: string) => {
+		deleteObject: (_ctx: unknown, key: string) => {
 			bucket.delete(key);
+			return Promise.resolve();
 		},
 		getUrl: async (key: string) => `https://r2.test/${key}`,
-		store: async (
+		store: (
 			_ctx: unknown,
 			bytes: Uint8Array,
 			opts: { key: string; type: string }
 		) => {
 			bucket.set(opts.key, new Uint8Array(bytes));
-			return opts.key;
+			return Promise.resolve(opts.key);
 		},
 	},
 }));
@@ -108,14 +109,14 @@ beforeEach(() => {
 	vi.stubEnv("ELEVENLABS_MUSIC_API_KEY", "key");
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async (url: string, init: RequestInit) => {
+		vi.fn((url: string, init: RequestInit) => {
 			if (url.includes("/v1/music/plan")) {
-				return Response.json({ chunks: [] });
+				return Promise.resolve(Response.json({ chunks: [] }));
 			}
 			const body = JSON.parse(String(init.body)) as {
 				music_length_ms?: number;
 			};
-			return detailed(body.music_length_ms ?? 0);
+			return Promise.resolve(detailed(body.music_length_ms ?? 0));
 		})
 	);
 });

@@ -66,7 +66,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
 		start = async () => `wf_started_${++n}` as never;
-		cancel = async () => {};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -91,23 +91,20 @@ vi.mock("../../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (body: {
-				messages: { content: string }[];
-				system: string;
-			}) => {
+			create: (body: { messages: { content: string }[]; system: string }) => {
 				if (!body.system.includes("private Telegram chat")) {
-					throw new Error("classifier down");
+					return Promise.reject(new Error("classifier down"));
 				}
 				stub.asked.push({
 					system: body.system,
 					user: body.messages[0]?.content ?? "",
 				});
-				return {
+				return Promise.resolve({
 					content: [
 						{ text: "I'm here.\nHow are you doing now?", type: "text" },
 					],
 					usage: { input_tokens: 0, output_tokens: 0 },
-				};
+				});
 			},
 		},
 	}),
@@ -244,9 +241,9 @@ describe("when Telegram doesn't take the crisis reply", () => {
 		const { write } = await linked();
 		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		failNext("sendMessage", SERVER_ERROR);
-		beforeNext("sendMessage", async () => {
-			throw new TypeError("fetch failed");
-		});
+		beforeNext("sendMessage", () =>
+			Promise.reject(new TypeError("fetch failed"))
+		);
 
 		await write(CRISIS_TEXT);
 

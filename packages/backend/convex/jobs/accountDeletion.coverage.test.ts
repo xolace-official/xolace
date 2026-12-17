@@ -140,7 +140,7 @@ function holdsOwnerId(validator: unknown): boolean {
 		members?: unknown[];
 		element?: unknown;
 		value?: unknown;
-	};
+	} | null;
 	switch (v?.kind) {
 		case "id":
 			return OWNER_TABLES.has(v.tableName ?? "");

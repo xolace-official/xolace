@@ -38,7 +38,7 @@ const stub = vi.hoisted(() => ({
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async () => {},
+		deleteObject: () => Promise.resolve(),
 		getUrl: async (key: string) => `https://r2.test/${key}`,
 		store: async (_ctx: unknown, _bytes: Uint8Array, opts: { key: string }) =>
 			opts.key,
@@ -48,9 +48,9 @@ vi.mock("../ai/pieces/check", () => ({
 	checkPieceWords: async () => ({ kind: "pass" }),
 }));
 vi.mock("../ai/pieces/drafting", () => ({
-	draftKindlingDescription: async (ask: unknown) => {
+	draftKindlingDescription: (ask: unknown) => {
 		stub.asks.push(ask);
-		return stub.draft;
+		return Promise.resolve(stub.draft);
 	},
 }));
 vi.mock("../lib/aggregates", () => aggregatesMock());

@@ -24,14 +24,15 @@ const posthog = vi.hoisted(() => ({
 }));
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (
+		capture: (
 			_ctx: unknown,
 			e: { event: string; properties?: Record<string, unknown> }
 		) => {
 			if (posthog.fails) {
-				throw new Error("PostHog is down");
+				return Promise.reject(new Error("PostHog is down"));
 			}
 			posthog.captured.push(e);
+			return Promise.resolve();
 		},
 	},
 }));

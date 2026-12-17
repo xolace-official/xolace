@@ -30,7 +30,7 @@ const MAX_QUERY = 100;
 // The results screen shows 5 per section; the 6th only tells it to offer See all.
 const MAX_RESULTS = 6;
 
-const queryWords = (query: string) => asWords(query.slice(0, MAX_QUERY));
+const queryWords = (asked: string) => asWords(asked.slice(0, MAX_QUERY));
 const titleWords = (s: string) =>
 	asWords(s)
 		.replace(/[^\p{L}\p{N}\s]+/gu, " ")

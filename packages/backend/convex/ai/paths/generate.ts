@@ -12,7 +12,7 @@ import {
 	PATHS_VERSION,
 	thinkingOff,
 } from "../providers/anthropic";
-import { bindTwig, bindTwigFit } from "./bind";
+import { type BoundParams, bindTwig, bindTwigFit } from "./bind";
 import { CATALOG } from "./catalog";
 import type { GenerateContext } from "./generateDb";
 import { withhold } from "./history";
@@ -20,6 +20,7 @@ import {
 	buildPathsPrompt,
 	type Dropped,
 	MIN_TWIGS,
+	type PickedTwig,
 	parsePathsResponse,
 } from "./prompt";
 import { readCandidates } from "./readSearch";
@@ -176,7 +177,11 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 		args.sessionId
 	);
 	context.tracks = scored.tracks;
-	const twigs = [];
+	const twigs: (PickedTwig & {
+		params: BoundParams;
+		looseMatch?: boolean;
+		looseScore?: number;
+	})[] = [];
 	for (const twig of picked) {
 		const fit = bindTwigFit(
 			twig.actionType,

@@ -31,8 +31,9 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (_ctx: unknown, e: (typeof stub.captured)[number]) => {
+		capture: (_ctx: unknown, e: (typeof stub.captured)[number]) => {
 			stub.captured.push(e);
+			return Promise.resolve();
 		},
 	},
 }));
@@ -46,16 +47,18 @@ vi.mock("../rag", () => {
 		...base,
 		rag: {
 			...base.rag,
-			add: async (
+			add: (
 				_ctx: unknown,
 				args: { namespace: string; key: string; text: string }
 			) => {
 				if (args.namespace === "xolacer") {
 					stub.added.push({ key: args.key, text: args.text });
 				}
+				return Promise.resolve();
 			},
-			deleteByKey: async (_ctx: unknown, args: { key: string }) => {
+			deleteByKey: (_ctx: unknown, args: { key: string }) => {
 				stub.deleted.push(args.key);
+				return Promise.resolve();
 			},
 			options: {
 				...base.rag.options,
@@ -66,18 +69,18 @@ vi.mock("../rag", () => {
 					}),
 				}),
 			},
-			search: async (_ctx: unknown, args: { namespace: string }) => {
+			search: (_ctx: unknown, args: { namespace: string }) => {
 				if (args.namespace !== "xolacer") {
-					return { entries: [], results: [] };
+					return Promise.resolve({ entries: [], results: [] });
 				}
 				const keys = Object.keys(stub.hits);
-				return {
+				return Promise.resolve({
 					entries: keys.map((key) => ({ entryId: `e_${key}`, key, text: "" })),
 					results: keys.map((key) => ({
 						entryId: `e_${key}`,
 						score: stub.hits[key],
 					})),
-				};
+				});
 			},
 		},
 	};

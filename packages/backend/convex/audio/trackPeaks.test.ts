@@ -45,16 +45,18 @@ const FLAT_PEAKS = new Array(PEAK_BARS).fill(0.5);
 let files: Map<string, Uint8Array<ArrayBuffer>>;
 /** key → an HTTP status R2 answers with instead of the file. */
 let failing: Map<string, number>;
-const fetchSpy = vi.fn(async (url: string | URL | Request) => {
+const fetchSpy = vi.fn((url: string | URL | Request) => {
 	const key = String(url).replace("https://r2.test/", "");
 	const status = failing.get(key);
 	if (status) {
-		return new Response("<Error/>", { status });
+		return Promise.resolve(new Response("<Error/>", { status }));
 	}
 	const body = files.get(key);
-	return body
-		? new Response(body)
-		: new Response("<Error>NoSuchKey</Error>", { status: 404 });
+	return Promise.resolve(
+		body
+			? new Response(body)
+			: new Response("<Error>NoSuchKey</Error>", { status: 404 })
+	);
 });
 
 beforeEach(() => {

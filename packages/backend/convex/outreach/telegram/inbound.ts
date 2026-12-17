@@ -84,7 +84,7 @@ export const claimUpdate = internalMutation({
 		const close = async (
 			status: "ignored" | "processed",
 			lines: Line[],
-			tap?: { callback?: Reply["callback"]; edits: Edit[] },
+			answered?: { callback?: Reply["callback"]; edits: Edit[] },
 			respondWith?: ReplyJob
 		): Promise<Reply> => {
 			await ctx.db.patch("inbound_events", eventId, {
@@ -100,9 +100,9 @@ export const claimUpdate = internalMutation({
 				);
 			}
 			return {
-				edits: tap?.edits ?? [],
+				edits: answered?.edits ?? [],
 				lines,
-				...(tap?.callback && { callback: tap.callback }),
+				...(answered?.callback && { callback: answered.callback }),
 			};
 		};
 
@@ -235,9 +235,9 @@ export const claimUpdate = internalMutation({
 				// Something they sent that has no words: say it can't be read, once
 				// a day. A service message (a pin, say) gets nothing.
 				const sentMedia = WORDLESS_MEDIA.some(
-					(kind) => message[kind] !== undefined
+					(media) => message[media] !== undefined
 				);
-				const { ok } = sentMedia
+				const { ok }: { ok: boolean } = sentMedia
 					? await rateLimiter.limit(ctx, "telegramMediaOnlyReply", {
 							key: chatId,
 						})

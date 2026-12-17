@@ -32,12 +32,12 @@ const T = Date.UTC(2026, 9, 1);
 const s = (
 	id: string,
 	daysAgo: number,
-	domains: CitableSession["domains"],
+	sessionDomains: CitableSession["domains"],
 	over: Partial<CitableSession> = {}
 ): CitableSession => ({
 	at: T - daysAgo * DAY,
 	checkedIn: false,
-	domains,
+	domains: sessionDomains,
 	id,
 	lighter: false,
 	...over,

@@ -137,7 +137,9 @@ export async function continueReading(
 		)
 		.order("desc")
 		.take(CONTINUE_SCAN);
-	const r = reads.find((r) => (r.position ?? 0) > 0 && active.has(r.entryId));
+	const r = reads.find(
+		(read) => (read.position ?? 0) > 0 && active.has(read.entryId)
+	);
 	if (!r) {
 		return null;
 	}

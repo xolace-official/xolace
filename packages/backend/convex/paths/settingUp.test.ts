@@ -61,7 +61,9 @@ const stub = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-vi.mock("../posthog", () => ({ posthog: { capture: async () => {} } }));
+vi.mock("../posthog", () => ({
+	posthog: { capture: () => Promise.resolve() },
+}));
 vi.mock("../rag", () => ragMock());
 vi.mock("../lib/rateLimits", async (orig) => {
 	const actual = await orig<typeof import("../lib/rateLimits")>();
@@ -83,7 +85,7 @@ vi.mock("../lib/rateLimits", async (orig) => {
 				stub.realLimiter
 					? await actual.rateLimiter.limit(...args)
 					: { ok: stub.slotSpendable },
-			reset: async () => {},
+			reset: () => Promise.resolve(),
 		},
 	};
 });
@@ -97,11 +99,11 @@ vi.mock("../ai/paths/notify", async () => {
 				emotionalProfileId: v.id("emotional_profiles"),
 				pathId: v.id("paths"),
 			},
-			handler: async () => {
+			handler: () => {
 				if (stub.notifyThrows) {
-					throw new Error("outreach down");
+					return Promise.reject(new Error("outreach down"));
 				}
-				return null;
+				return Promise.resolve(null);
 			},
 			returns: v.null(),
 		}),

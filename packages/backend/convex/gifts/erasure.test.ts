@@ -38,7 +38,7 @@ vi.mock("../revenuecat", () => ({
 			_ctx: unknown,
 			{ appUserId }: { appUserId: string }
 		) => plus.holders.has(appUserId),
-		registerRoutes: () => {},
+		registerRoutes: () => undefined,
 	},
 }));
 vi.mock("../lib/pushNotifications", async (orig) => ({

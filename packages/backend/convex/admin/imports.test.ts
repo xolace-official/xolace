@@ -42,24 +42,27 @@ beforeEach(() => {
 	}));
 	vi.spyOn(r2, "deleteObject").mockResolvedValue(undefined);
 	// R2 "has" whatever a test marks uploaded, at the size it was PUT.
-	vi.spyOn(r2, "syncMetadata").mockImplementation(async (_ctx, key) => {
+	vi.spyOn(r2, "syncMetadata").mockImplementation((_ctx, key) => {
 		if (!uploaded.has(key)) {
-			throw new Error("NotFound");
+			return Promise.reject(new Error("NotFound"));
 		}
+		return Promise.resolve();
 	});
-	vi.spyOn(r2, "getMetadata").mockImplementation(async (_ctx, key) => {
+	vi.spyOn(r2, "getMetadata").mockImplementation((_ctx, key) => {
 		const size = uploaded.get(key);
-		return size === undefined
-			? null
-			: {
-					bucket: "b",
-					bucketLink: "",
-					key,
-					lastModified: "",
-					link: "",
-					size,
-					url: "",
-				};
+		return Promise.resolve(
+			size === undefined
+				? null
+				: {
+						bucket: "b",
+						bucketLink: "",
+						key,
+						lastModified: "",
+						link: "",
+						size,
+						url: "",
+					}
+		);
 	});
 });
 afterEach(() => {
@@ -155,13 +158,13 @@ const item = (r: Awaited<ReturnType<typeof run>>, slug: string) => {
 /** Runs every started item workflow to the end, including ones a finish starts. */
 async function settle(root: ReturnType<typeof setup>["root"]) {
 	// convex-test types each call by its concrete reference; the steps' are generic.
-	const run = root as unknown as Record<
+	const untyped = root as unknown as Record<
 		"action" | "mutation",
 		(fn: unknown, args: unknown) => Promise<never>
 	>;
 	const steps: ItemSteps = {
-		runAction: (action, args) => run.action(action, args),
-		runMutation: (mutation, args) => run.mutation(mutation, args),
+		runAction: (action, args) => untyped.action(action, args),
+		runMutation: (mutation, args) => untyped.mutation(mutation, args),
 	};
 	for (let next = started.shift(); next; next = started.shift()) {
 		const { itemId, workflowId } = next;

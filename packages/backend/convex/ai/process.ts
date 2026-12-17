@@ -285,7 +285,9 @@ export const generateMirror = internalAction({
 					sessionId: args.sessionId,
 					stage: memoryConnected(scores) ? "connecting" : "writing",
 				})
-				.catch(() => {});
+				.catch(() => {
+					// Only the waiting copy's hint: a miss must never cost the mirror.
+				});
 			const recentMirrors = collectRecentMirrors(context.recentSessions);
 
 			let mirrorText: string;

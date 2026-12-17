@@ -8,7 +8,7 @@
  * read: an insight whose cited session has gone (retention, wipe) or burned
  * is never shown, and shownNow holds back one that waits or has gone stale.
  */
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type QueryCtx } from "../_generated/server";
 import type { Domain } from "../lib/understandingVocab";
@@ -227,7 +227,7 @@ export async function insightsFor(
 	if (await memoryOff(ctx, profileId)) {
 		return [];
 	}
-	const out = [];
+	const out: Infer<typeof insightValidator>[] = [];
 	for (const row of await rowsOf(ctx, profileId)) {
 		if (
 			!(

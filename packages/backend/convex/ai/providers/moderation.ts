@@ -18,7 +18,8 @@ export interface ModerationCategories {
 
 export interface ModerationResult {
 	categories: ModerationCategories;
-	categoryScores: Record<string, number>;
+	/** Only the categories the API scored: empty when it couldn't answer. */
+	categoryScores: Partial<Record<string, number>>;
 	flagged: boolean;
 }
 

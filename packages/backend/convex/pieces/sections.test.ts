@@ -31,9 +31,9 @@ const check = vi.hoisted(() => ({
 	seen: [] as string[][],
 }));
 vi.mock("../ai/pieces/check", () => ({
-	checkPieceWords: async (parts: string[]) => {
+	checkPieceWords: (parts: string[]) => {
 		check.seen.push(parts);
-		return check.result;
+		return Promise.resolve(check.result);
 	},
 }));
 const model = vi.hoisted(() => ({
@@ -41,9 +41,9 @@ const model = vi.hoisted(() => ({
 	reply: null as unknown,
 }));
 vi.mock("../ai/pieces/drafting", () => ({
-	draftSections: async (ask: unknown) => {
+	draftSections: (ask: unknown) => {
 		model.asked.push(ask);
-		return model.reply;
+		return Promise.resolve(model.reply);
 	},
 }));
 vi.mock("../ai/paths/audioTracks", async (orig) => ({

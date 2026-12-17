@@ -29,7 +29,7 @@ export const list = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
-		const rows = [];
+		const rows: ReturnType<typeof asReceived>[] = [];
 		for await (const letter of ctx.db
 			.query("letters")
 			.withIndex("by_recipient_received", (q) =>

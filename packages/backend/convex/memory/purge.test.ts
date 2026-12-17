@@ -29,7 +29,7 @@ const failing = vi.hoisted(() => new Map<string, number>());
 vi.mock("../rag", () => {
 	const fake = ragFake(store);
 	// Every version of a key: the live one and the ones it replaced.
-	const dropKey = async (
+	const dropKey = (
 		_ctx: unknown,
 		args: { key: string; namespaceId: string }
 	) => {
@@ -39,6 +39,7 @@ vi.mock("../rag", () => {
 				store.delete(id);
 			}
 		}
+		return Promise.resolve();
 	};
 	return {
 		...fake,
@@ -183,7 +184,9 @@ describe("turning personal memory off", () => {
 	});
 
 	it("never drops an episode that keeps failing: it retries slowly until it settles, and says so", async () => {
-		const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+		const errors = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 		const first = await remembered("Tobi cancelled on me again", ["let down"]);
 		vi.advanceTimersByTime(1);
 		await remembered("Work was a lot", ["swamped"]);

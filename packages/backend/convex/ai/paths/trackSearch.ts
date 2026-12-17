@@ -192,7 +192,9 @@ export async function scoreTracks(
 			}
 			return [
 				vector()
-					.then((v) => (v === null ? null : search(ctx, v, namespace)))
+					.then((embedding) =>
+						embedding === null ? null : search(ctx, embedding, namespace)
+					)
 					.then((scores) => ({ actionType, namespace, scores })),
 			];
 		})

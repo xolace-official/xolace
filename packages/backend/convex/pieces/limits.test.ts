@@ -29,7 +29,7 @@ import {
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async () => {},
+		deleteObject: () => Promise.resolve(),
 		getUrl: async (key: string) => `https://r2.test/${key}`,
 		store: async (_ctx: unknown, _bytes: Uint8Array, opts: { key: string }) =>
 			opts.key,
