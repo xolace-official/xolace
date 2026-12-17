@@ -48,7 +48,7 @@
     "fix": "ultracite fix",
     "knip": "knip --workspace apps/mobile",
     "lint": "turbo run lint",
-    "prepare": "husky",
+    "prepare": "husky && bun scripts/merge-convex-api.ts --install",
     "setup:worktree": "bun scripts/setup-worktree.ts",
     "test": "turbo run test"
   },

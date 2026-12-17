@@ -58,7 +58,9 @@ How a feature works lives in its module's header comment: read the file before
 changing it. This list holds only what no single file shows.
 
 - Codegen: never hand-edit `convex/_generated`; regenerate it with `bunx convex codegen`
-  against your own dev deployment and commit it with the code.
+  against your own dev deployment and commit it with the code. A merge where both
+  sides added modules resolves `api.d.ts` by itself (`scripts/merge-convex-api.ts`);
+  if it still conflicts, regenerate rather than pick lines.
 - Every `users.getOrCreate` sign-up (so every `asNewUser`) schedules the welcome 30
   minutes on. A test that moves the clock past that and counts outreach calls
   `cancelWelcome` (`test/fixtures.helpers.ts`) unless the welcome is what it tests.
