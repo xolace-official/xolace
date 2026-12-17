@@ -93,11 +93,14 @@ export function appLockSection({
 	available: boolean | null;
 	timeout: AppLockTimeout;
 }) {
+	// The 1-minute default, should a stored id ever not be one of the five.
+	const chosen =
+		APP_LOCK_TIMEOUTS.find((t) => t.id === timeout) ?? APP_LOCK_TIMEOUTS[1];
 	return {
 		note:
 			!on && available === false
 				? C.appLockUnavailable
-				: C.appLockNote(timeout),
+				: C.appLockNote(chosen.away),
 		switchDisabled: !on && available !== true,
 		timeouts: on
 			? APP_LOCK_TIMEOUTS.map(({ id, label }) => ({

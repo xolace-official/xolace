@@ -21,12 +21,12 @@ export const PRIVACY_COPY = {
 		title: (ago: string) => `Delete sessions older than ${ago}?`,
 	},
 	appLock: "This phone",
-	appLockNote: (timeout: AppLockTimeout) =>
+	appLockNote: (away: string) =>
 		`Xolace asks for ${
 			Platform.OS === "ios"
 				? "Face ID, Touch ID or your phone’s passcode"
 				: "your fingerprint, face or your phone’s PIN"
-		} when it opens, and ${APP_LOCK_TIMEOUTS.find((t) => t.id === timeout)?.away}.`,
+		} when it opens, and ${away}.`,
 	appLockRow: "App lock",
 	appLockTimeout: "Lock after",
 	appLockUnavailable:

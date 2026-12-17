@@ -13,23 +13,28 @@ export type LockTimeout =
 
 const MINUTE = 60_000;
 
+type Timeout = { id: LockTimeout; ms: number };
+
+/** A new lock starts here, and a stored timeout that isn't a choice reads as it. */
+const DEFAULT_TIMEOUT: Timeout = { id: "1_minute", ms: MINUTE };
+
 /** The only timeouts the picker offers, and the only ones a stored setting may hold. */
-export const LOCK_TIMEOUTS: readonly { id: LockTimeout; ms: number }[] = [
+export const LOCK_TIMEOUTS: readonly Timeout[] = [
 	{ id: "immediately", ms: 0 },
-	{ id: "1_minute", ms: MINUTE },
+	DEFAULT_TIMEOUT,
 	{ id: "5_minutes", ms: 5 * MINUTE },
 	{ id: "15_minutes", ms: 15 * MINUTE },
 	{ id: "1_hour", ms: 60 * MINUTE },
 ];
 
-export const DEFAULT_TIMEOUT_MS = MINUTE;
+export const DEFAULT_TIMEOUT_MS = DEFAULT_TIMEOUT.ms;
 
 /** The choice a timeout is; one that isn't a choice reads as the default. */
 export const lockTimeoutOf = (ms: number): LockTimeout =>
-	LOCK_TIMEOUTS.find((t) => t.ms === ms)?.id ?? "1_minute";
+	LOCK_TIMEOUTS.find((t) => t.ms === ms)?.id ?? DEFAULT_TIMEOUT.id;
 
 export const timeoutMsOf = (id: LockTimeout): number =>
-	LOCK_TIMEOUTS.find((t) => t.id === id)?.ms ?? DEFAULT_TIMEOUT_MS;
+	LOCK_TIMEOUTS.find((t) => t.id === id)?.ms ?? DEFAULT_TIMEOUT.ms;
 
 export type AppLockSetting = {
 	readonly enabled: boolean;

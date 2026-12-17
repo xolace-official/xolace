@@ -47,11 +47,7 @@ export function AppLockSection() {
 										accessibilityState={{ checked: t.checked }}
 										className={ROW_TALL}
 										key={t.id}
-										onPress={() => {
-											if (!t.checked) {
-												actions.pickAppLockTimeout(t.id);
-											}
-										}}
+										onPress={() => actions.pickAppLockTimeout(t.id)}
 										testID={`app-lock-timeout-${t.id}`}
 									>
 										<Label>{t.label}</Label>

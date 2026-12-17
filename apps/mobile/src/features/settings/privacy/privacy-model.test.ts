@@ -1,6 +1,9 @@
 import { retentionShortens } from "@xolace/backend/shared";
 import { describe, expect, it } from "vitest";
-import { DELETE_COPY } from "@/features/settings/privacy/copy";
+import {
+	type AppLockTimeout,
+	DELETE_COPY,
+} from "@/features/settings/privacy/copy";
 import {
 	PAST_6_MONTHS,
 	PAST_CAPPED,
@@ -136,6 +139,13 @@ describe("appLockSection (#1138)", () => {
 			appLockSection({ available: true, on: true, timeout }).note;
 		expect(note("immediately")).toMatch(/each time you come back to it\.$/);
 		expect(note("1_hour")).toMatch(/after an hour away\.$/);
+	});
+
+	it("reads a timeout it doesn't know as the minute, never as a blank", () => {
+		const unknown = "2_hours" as AppLockTimeout;
+		expect(
+			appLockSection({ available: true, on: true, timeout: unknown }).note
+		).toMatch(/after a minute away\.$/);
 	});
 
 	it("can't be turned on without a phone passcode, and says why", () => {
