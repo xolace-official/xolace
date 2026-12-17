@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { toast } from "@/components/shared/toast";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
-import { appLockView } from "@/features/app-lock/app-lock-model";
 import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
+import { appLockView } from "@/features/app-lock/app-lock-view";
 import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import {
 	authenticate,

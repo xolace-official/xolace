@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { appLockStep, appLockView, initialAppLock } from "./app-lock-model";
+import { appLockStep, initialAppLock } from "./app-lock-model";
 import { DEFAULT_TIMEOUT_MS } from "./app-lock-setting";
 import type { AppLockEvent, AppLockState } from "./app-lock-types";
+import { appLockView } from "./app-lock-view";
 
 const MINUTE = 60_000;
 

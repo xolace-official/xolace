@@ -1,8 +1,8 @@
 /**
  * The app lock's rules (#1135), pure: events in, what to show and whether to start the
- * system prompt out. No React, native modules or clock: every app-state event carries
- * its own time. `use-app-lock.ts` binds it to local authentication, SecureStore and
- * `AppState`.
+ * system prompt out (`app-lock-view.ts`). No React, native modules or clock: every
+ * app-state event carries its own time. `use-app-lock.ts` binds it to local
+ * authentication, SecureStore and `AppState`.
  */
 
 import { DEFAULT_TIMEOUT_MS } from "@/features/app-lock/app-lock-setting";
@@ -10,8 +10,8 @@ import type {
 	AppLockEvent,
 	AppLockOptions,
 	AppLockState,
-	AppLockView,
 } from "@/features/app-lock/app-lock-types";
+import { appLockView } from "@/features/app-lock/app-lock-view";
 
 export const initialAppLock = (
 	active: boolean,
@@ -182,25 +182,4 @@ export function appLockStep(
 		default:
 			return state;
 	}
-}
-
-export function appLockView(state: AppLockState): AppLockView {
-	const canPrompt =
-		state.active &&
-		!state.unlocking &&
-		(state.due === "unlock"
-			? state.status === "locked" && !state.helpOpen
-			: state.status === "unlocked");
-	const covered = state.status === "loading" || state.status === "locked";
-	return {
-		covered,
-		// Away with the lock on: a link or a tap can arrive before the return locks.
-		holdsNavigation:
-			covered || (state.status === "unlocked" && state.awaySince !== null),
-		message: state.message,
-		on: state.status === "locked" || state.status === "unlocked",
-		prompt: canPrompt ? state.due : null,
-		status: state.status,
-		unlocking: state.unlocking !== null,
-	};
 }

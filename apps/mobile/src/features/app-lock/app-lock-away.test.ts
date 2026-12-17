@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { appLockStep, appLockView, initialAppLock } from "./app-lock-model";
+import { appLockStep, initialAppLock } from "./app-lock-model";
 import type { AppLockEvent } from "./app-lock-types";
+import { appLockView } from "./app-lock-view";
 
 /**
  * Navigation the app starts by itself waits from the moment the app leaves, not from the
