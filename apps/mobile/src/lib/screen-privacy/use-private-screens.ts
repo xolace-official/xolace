@@ -1,0 +1,20 @@
+import { useRootNavigationState } from "expo-router";
+import { useLayoutEffect } from "react";
+import type { RootScreen } from "@/lib/root-screen";
+import { privateScreensShown } from "@/lib/screen-privacy/private-screens";
+import { showPrivateScreens } from "@/lib/screen-privacy/screen-privacy";
+
+const SEPARATOR = "\n";
+
+/**
+ * Tells screen privacy which blocked screens are on show, from the root navigation state.
+ * Mount it in a component of its own: it renders on every navigation.
+ */
+export function usePrivateScreens(registry: readonly RootScreen[]) {
+	const keys = privateScreensShown(useRootNavigationState(), registry);
+	const shown = keys.join(SEPARATOR);
+	useLayoutEffect(() => {
+		showPrivateScreens(shown ? shown.split(SEPARATOR) : []);
+	}, [shown]);
+	useLayoutEffect(() => () => showPrivateScreens([]), []);
+}
