@@ -83,6 +83,7 @@ export function usePlayback<T extends Playable>(
 	const mint = async (): Promise<T | null> => {
 		for (let attempt = 0; ; attempt++) {
 			try {
+				// biome-ignore lint/performance/noAwaitInLoops: retries with backoff: each attempt waits for the last one to fail
 				return await fetchTrack();
 			} catch (e) {
 				if (e instanceof ConvexError || attempt >= MINT_RETRIES) {

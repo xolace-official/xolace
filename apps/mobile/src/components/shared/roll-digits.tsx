@@ -56,6 +56,7 @@ export function RollDigits({
 					className={className}
 					digit={Number(c)}
 					durationMs={durationMs}
+					// biome-ignore lint/suspicious/noArrayIndexKey: a digit's place in the number is its slot; the length in the key restarts the roll when the number grows
 					key={`${chars.length}-${i}`}
 					line={line}
 					lineHeight={lineHeight}

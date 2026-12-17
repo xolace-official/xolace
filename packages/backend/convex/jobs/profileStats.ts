@@ -24,7 +24,7 @@ export const updateAfterSession = internalMutation({
 		}
 
 		const session = await ctx.db.get("sessions", args.sessionId);
-		if (!session || session.state !== "completed") {
+		if (session?.state !== "completed") {
 			return;
 		}
 

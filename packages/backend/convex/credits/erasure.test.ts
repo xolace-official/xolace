@@ -312,7 +312,7 @@ describe("account deletion and credits records", () => {
 		while (
 			await user.root.run((ctx) => drainCreditRecords(ctx, user.profileId))
 		) {
-			passes++;
+			passes += 1;
 		}
 
 		expect(passes).toBe(2);

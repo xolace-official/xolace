@@ -56,7 +56,7 @@ export function interp(
 	"worklet";
 	let i = 0;
 	while (i < xs.length - 2 && x > xs[i + 1]) {
-		i++;
+		i += 1;
 	}
 	return ys[i] + ((x - xs[i]) / (xs[i + 1] - xs[i])) * (ys[i + 1] - ys[i]);
 }

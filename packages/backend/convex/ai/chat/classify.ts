@@ -51,7 +51,11 @@ export function shouldModerateChatMessage(text: string): boolean {
 	// Unicode-aware so no-space scripts (Chinese, Japanese, Thai) count words.
 	let words = 0;
 	for (const s of wordSegmenter.segment(text)) {
-		if (s.isWordLike && ++words >= MIN_WORDS) {
+		if (!s.isWordLike) {
+			continue;
+		}
+		words += 1;
+		if (words >= MIN_WORDS) {
 			break;
 		}
 	}

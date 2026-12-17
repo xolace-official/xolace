@@ -80,6 +80,7 @@ export function Week({
 						dark={dark}
 						eng={eng}
 						i={i}
+						// biome-ignore lint/suspicious/noArrayIndexKey: the days of one week, in order; their letters repeat
 						key={i}
 						letter={day.letter}
 						showedUp={day.lit}

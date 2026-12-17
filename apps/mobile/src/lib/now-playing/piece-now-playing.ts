@@ -113,7 +113,7 @@ export function retryNowPlayingPiece() {
 	if (!current) {
 		return;
 	}
-	attempt++;
+	attempt += 1;
 	emit();
 }
 

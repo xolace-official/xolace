@@ -1,8 +1,7 @@
 import { type Infer, v } from "convex/values";
 
-import { TALK_FALLBACK_VOICE, type VoiceSlug } from "./shared";
-
-export { TALK_FALLBACK_VOICE, type VoiceSlug };
+// biome-ignore lint/performance/noBarrelFile: TALK_FALLBACK_VOICE and VoiceSlug moved to lib/shared and stay importable here under their old names (packages/backend/AGENTS.md, Public surface).
+export { TALK_FALLBACK_VOICE, type VoiceSlug } from "./shared";
 
 // Client-facing slugs only; the raw ElevenLabs ids are in elevenLabsVoices.ts.
 // Slugs are permanent once shipped (docs/voice-naming.md).

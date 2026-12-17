@@ -351,8 +351,7 @@ function XolaceWidget(props: WidgetPayload, environment: AndroidEnvironment) {
 						{week.days.map((day, position) => (
 							<Column
 								horizontalAlignment="center"
-								// The days have no ids or dates (the payload leaves them
-								// out), and their initials repeat: each is its place.
+								// biome-ignore lint/suspicious/noArrayIndexKey: the payload gives the days no ids or dates, and their initials repeat: each day is its place
 								key={position}
 								modifiers={[width(dayWidth)]}
 							>

@@ -15,6 +15,7 @@ export const chatLocalDataGeneration = () => generation;
 export async function chatLocalDataSettled(): Promise<number> {
 	for (;;) {
 		const before = generation;
+		// biome-ignore lint/performance/noAwaitInLoops: polls until no new reset started while waiting
 		await settled;
 		if (before === generation) {
 			return before;

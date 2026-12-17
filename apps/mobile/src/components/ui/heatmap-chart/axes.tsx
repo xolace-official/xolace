@@ -113,6 +113,7 @@ export function HeatmapYAxis({
 				return (
 					<Text
 						className="absolute"
+						// biome-ignore lint/suspicious/noArrayIndexKey: a label's row is its fixed place in the grid
 						key={row}
 						muted
 						size="xs"

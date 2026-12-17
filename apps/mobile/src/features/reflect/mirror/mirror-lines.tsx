@@ -66,6 +66,7 @@ export function MirrorLines({
 					heavy={heavy}
 					index={i}
 					ink={ink}
+					// biome-ignore lint/suspicious/noArrayIndexKey: the mirror's lines are a fixed list in order; landN and mv in the key remount them on purpose
 					key={`${landN}-${mv}-${i}`}
 					line={line}
 					onArm={armTick}

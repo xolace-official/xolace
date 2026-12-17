@@ -118,7 +118,7 @@ export const getMoodDelta = query({
 			unsure: 0,
 		};
 		for (const m of moods) {
-			counts[m]++;
+			counts[m] += 1;
 		}
 
 		const [topBucket, topCount] = (

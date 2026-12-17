@@ -19,7 +19,10 @@ type Credited = Pick<ReaderEntry, "reuse" | "sources">;
 export const READ_OPENS_AT: "place" | "top" = "place";
 
 const usable = (position: number | null | undefined) =>
-	position != null && position > 0 && position < RESUME_CEILING
+	position !== null &&
+	position !== undefined &&
+	position > 0 &&
+	position < RESUME_CEILING
 		? position
 		: null;
 

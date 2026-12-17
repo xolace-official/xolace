@@ -53,7 +53,7 @@ function weightOf(w: TextStyle["fontWeight"]): Weight {
 	let n = REGULAR;
 	if (w === "bold") {
 		n = BOLD;
-	} else if (w !== "normal" && w != null) {
+	} else if (w !== "normal" && w !== undefined) {
 		n = Number(w) || REGULAR;
 	}
 	if (n >= BOLD) {

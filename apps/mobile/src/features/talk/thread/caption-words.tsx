@@ -146,6 +146,7 @@ export function CaptionWords({ text, stepMs, trail, reduced }: Props) {
 				{words.map((w, i) => (
 					<Word
 						id={i}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a word is a place in the caption: words are added at the end, and the final text may revise a word in place, which re-renders it there
 						key={i}
 						reduced={reduced}
 						runs={p.runs}

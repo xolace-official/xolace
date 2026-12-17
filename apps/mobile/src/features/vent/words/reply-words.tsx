@@ -58,6 +58,7 @@ export function ReplyWords() {
 				{words.map((word, i) => (
 					<LitWord
 						fontSize={FONT}
+						// biome-ignore lint/suspicious/noArrayIndexKey: the words of one reply only grow at the end, never reorder
 						key={`${i}-${word}`}
 						lineHeight={LINE}
 						onLayout={(b) => {

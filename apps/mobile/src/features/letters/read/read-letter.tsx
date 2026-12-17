@@ -145,6 +145,7 @@ export function ReadLetter(props: Props) {
 						{text.split("\n").map((para, i) => (
 							<Fade
 								delay={WORDS_AT + i * O.words.staggerMs}
+								// biome-ignore lint/suspicious/noArrayIndexKey: the paragraphs of one letter's text, in order
 								key={i}
 								ms={O.words.ms}
 								on={!sealed}

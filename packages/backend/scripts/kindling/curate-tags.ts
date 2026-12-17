@@ -201,7 +201,7 @@ async function main() {
 			track.tags = curated;
 			console.log(`${track.slug}: ${JSON.stringify(curated)}`);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			console.error(`${track.slug}: FAILED — ${(err as Error).message}`);
 		}
 	});

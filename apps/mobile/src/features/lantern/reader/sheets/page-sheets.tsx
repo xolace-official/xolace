@@ -87,6 +87,7 @@ export function SourcesSheet() {
 				{sources === undefined ? <ActivityIndicator className="py-6" /> : null}
 				{sources?.map((s, i) => (
 					<SourceRow
+						// biome-ignore lint/suspicious/noArrayIndexKey: an entry's sources come in credit order and never reorder; a name can repeat and pageUrl is optional
 						key={`${s.name}-${i}`}
 						onOpen={actions.openLink}
 						source={s}

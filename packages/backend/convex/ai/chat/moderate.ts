@@ -31,7 +31,8 @@ import {
 } from "./classify";
 
 /** The custom `kind` the client's `MessageSystem` override renders as a card. */
-export { CRISIS_RESOURCES_KIND };
+// biome-ignore lint/performance/noBarrelFile: CRISIS_RESOURCES_KIND moved to lib/shared and stays importable here under its old name (packages/backend/AGENTS.md, Public surface).
+export { CRISIS_RESOURCES_KIND } from "../../lib/shared";
 
 /** Which resource set a level earns in a DM. `elevated` gets the support set —
  * the same threshold at which the reflect flow shows resources. `country` is

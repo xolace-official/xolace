@@ -37,11 +37,13 @@ export function YouSkeleton() {
 				<Line h={18} lh={34} w={120} />
 				<View className="mt-3.5 h-[52px] flex-row items-center justify-between px-0.5">
 					{Array.from({ length: DAYS }, (_, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: placeholder discs: a fixed count that never reorders
 						<Bone h={DISC} key={i} r={DISC / 2} w={DISC} />
 					))}
 				</View>
 				<View className="mt-3 flex-row border-separator border-t-[0.5px] pt-3">
 					{Array.from({ length: STATS }, (_, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: placeholder stats: a fixed count that never reorders
 						<View className="flex-1 items-center gap-0.5" key={i}>
 							<Line center h={15} lh={23} w={28} />
 							<Line center h={9} lh={14} w={48} />
@@ -59,6 +61,7 @@ export function YouSkeleton() {
 					{Array.from({ length: MEDALS }, (_, i) => (
 						<Bone
 							h={MEDAL}
+							// biome-ignore lint/suspicious/noArrayIndexKey: placeholder medals: a fixed count that never reorders
 							key={i}
 							r={MEDAL / 2}
 							style={{ marginLeft: i === 0 ? 0 : -MEDAL_OVERLAP }}

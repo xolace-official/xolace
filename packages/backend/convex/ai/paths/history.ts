@@ -179,7 +179,7 @@ export async function loadHistory(
 			};
 			records.set(type, r);
 			if (step.state === "pending") {
-				r.ignored++;
+				r.ignored += 1;
 				continue;
 			}
 			const verdict: Verdict = step.state === "done" ? "tended" : "skipped";
@@ -188,13 +188,13 @@ export async function loadHistory(
 				slugVerdicts.set(key, verdict);
 			}
 			if (verdict === "skipped") {
-				r.skipped++;
+				r.skipped += 1;
 			} else {
-				r.tended++;
+				r.tended += 1;
 				if (type === "read" && !readSlugs.has(stepSlug)) {
 					readSlugs.add(stepSlug);
 					if (await readHelped(ctx, profileId, step.params)) {
-						r.helped++;
+						r.helped += 1;
 					}
 				}
 			}

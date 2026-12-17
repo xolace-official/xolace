@@ -59,7 +59,7 @@ function evenTable(p0: Pt, p1: Pt, p2: Pt, p3: Pt): Pt[] {
 	for (let s = 0; s < TABLE; s++) {
 		const want = (s / (TABLE - 1)) * len;
 		while (c < dist.length - 1 && dist[c] < want) {
-			c++;
+			c += 1;
 		}
 		const span = dist[c] - dist[c - 1];
 		const f = span > 0 ? (want - dist[c - 1]) / span : 1;

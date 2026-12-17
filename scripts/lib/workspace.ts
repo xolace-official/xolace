@@ -130,10 +130,8 @@ const FNV_PRIME = 0x01_00_01_93;
 export const fnv1a = (input: string): number => {
 	let hash = FNV_OFFSET_BASIS;
 	for (const byte of new TextEncoder().encode(input)) {
-		// biome-ignore lint/suspicious/noBitwiseOperators: FNV-1a is defined with xor
 		hash ^= byte;
 		hash = Math.imul(hash, FNV_PRIME);
 	}
-	// biome-ignore lint/suspicious/noBitwiseOperators: coerce to unsigned 32-bit
 	return hash >>> 0;
 };

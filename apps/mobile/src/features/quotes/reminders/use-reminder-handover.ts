@@ -26,6 +26,7 @@ const useHandoverMemory = create<HandoverMemory>()(
 async function cancelLegacyReminders(): Promise<void> {
 	const scheduled = await getAllScheduledNotificationsAsync();
 	for (const id of legacyReminderIds(scheduled)) {
+		// biome-ignore lint/performance/noAwaitInLoops: one cancel at a time, so a failed cancel stops the rest and skips the handover as before
 		await cancelScheduledNotificationAsync(id);
 	}
 }

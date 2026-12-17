@@ -53,7 +53,7 @@ vi.mock("../ai/letters/run", () => ({
 	classifyLetter: async () => null,
 	letterCheckDeps: {
 		classify: () => {
-			stub.classify++;
+			stub.classify += 1;
 			return Promise.resolve(stub.verdict);
 		},
 		safety: async () => stub.safety,

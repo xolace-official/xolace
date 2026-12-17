@@ -123,6 +123,7 @@ export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 				id === NONE ? null : (
 					<Layer
 						front={k === layers.front}
+						// biome-ignore lint/suspicious/noArrayIndexKey: three fixed layer slots; a slot keeps its card and measured height while the front moves round
 						key={k}
 						onMeasure={(h) => {
 							measured.current[k] = h;

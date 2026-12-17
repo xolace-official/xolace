@@ -174,7 +174,7 @@ function longestAt(
 			!used[j + len] &&
 			theirs[i + len].word === mine[j + len].word
 		) {
-			len++;
+			len += 1;
 		}
 		if (len > best.len) {
 			best = { at: j, len };
@@ -226,10 +226,10 @@ export function pairPhrases(
 					b: [theirs[i].start, theirs[i + len - 1].end],
 					pair,
 				});
-				pair++;
+				pair += 1;
 				i += len;
 			} else {
-				i++;
+				i += 1;
 			}
 		}
 	});

@@ -185,11 +185,7 @@ export const finalizeIfIdle = internalMutation({
 	args: { sessionId: v.id("sessions"), talkKey: v.optional(v.string()) },
 	handler: async (ctx, { sessionId, talkKey }) => {
 		const session = await ctx.db.get("sessions", sessionId);
-		if (
-			!session ||
-			session.entryType !== "talk" ||
-			session.state !== "initiated"
-		) {
+		if (session?.entryType !== "talk" || session.state !== "initiated") {
 			return null;
 		}
 		if (talkKey && talkKey !== session.talkKey) {

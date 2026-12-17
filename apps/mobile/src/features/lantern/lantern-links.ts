@@ -7,7 +7,7 @@ import type { Href } from "expo-router";
 import type { Kind } from "@/features/lantern/lantern-model";
 import type { ReaderFrom } from "@/lib/library-analytics";
 
-export type { ReaderFrom };
+export type { ReaderFrom } from "@/lib/library-analytics";
 
 export const readerHref = (slug: string, from: ReaderFrom, hub?: string) =>
 	({

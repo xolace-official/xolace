@@ -62,7 +62,8 @@ export function useScriptedTalk(seed: Seed | undefined, credits: number) {
 			return;
 		}
 		nextLine.current = i + 1;
-		const id = nextId.current++;
+		const id = nextId.current;
+		nextId.current += 1;
 		const words = line.text.split(" ");
 		if (line.speaker === "person") {
 			presence("Listening");
@@ -144,10 +145,11 @@ export function useScriptedTalk(seed: Seed | undefined, credits: number) {
 				return;
 			}
 			clear();
-			setTurns((ts) => [
-				...ts,
-				{ id: nextId.current++, speaker: "person", text: line, via: "text" },
-			]);
+			setTurns((ts) => {
+				const id = nextId.current;
+				nextId.current += 1;
+				return [...ts, { id, speaker: "person", text: line, via: "text" }];
+			});
 			presence("Thinking…");
 			const k = SCRIPT.findIndex(
 				(l, i) => i >= nextLine.current && l.speaker === "companion"

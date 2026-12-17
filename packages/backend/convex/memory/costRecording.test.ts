@@ -38,7 +38,7 @@ vi.mock("../rag", async () => {
 			...fake.rag,
 			add: async (ctx: unknown, args: Parameters<typeof fake.rag.add>[1]) => {
 				await fake.rag.add(ctx, args);
-				provider.embeds++;
+				provider.embeds += 1;
 				return { entryId: `entry_${provider.embeds}`, usage: { tokens: 42 } };
 			},
 			// Recall embeds a text query itself, once for every lane (#1078).
@@ -71,7 +71,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	getAnthropicClient: () => ({
 		messages: {
 			create: () => {
-				provider.messages++;
+				provider.messages += 1;
 				return Promise.resolve({
 					content: [{ text: "{}", type: "text" }],
 					id: `msg_${provider.messages}`,

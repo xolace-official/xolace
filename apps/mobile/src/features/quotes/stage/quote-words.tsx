@@ -101,6 +101,7 @@ export function QuoteWords({
 			{numberWords(lines).map((line, li) => (
 				<View
 					className="flex-row justify-center"
+					// biome-ignore lint/suspicious/noArrayIndexKey: the lines of one fixed quote, in order
 					key={`${li}-${lines[li]}`}
 					style={{ gap: size * WORD_GAP }}
 				>

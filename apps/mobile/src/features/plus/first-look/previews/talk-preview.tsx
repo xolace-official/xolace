@@ -106,6 +106,7 @@ export function TalkPreview({ onTry, open, reduced }: Props) {
 			</View>
 			<View className="h-7 flex-1 flex-row items-center gap-[2.5px]">
 				{BARS.map((h, i) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: BARS is a fixed list; each bar is its place
 					<Bar act={act} h={h} i={i} key={i} />
 				))}
 			</View>

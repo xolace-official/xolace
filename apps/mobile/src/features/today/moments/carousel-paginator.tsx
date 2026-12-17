@@ -72,6 +72,7 @@ export function CarouselPaginator({
 						dotColor={dotColor}
 						dotSize={dotSize}
 						index={index}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a dot is a place in the paginator, not an item
 						key={index}
 						spacing={spacing}
 						visibleDotsIndices={visibleDotsIndices}

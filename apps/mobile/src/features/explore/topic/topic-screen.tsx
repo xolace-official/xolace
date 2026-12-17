@@ -79,7 +79,7 @@ export function TopicScreen() {
 			swap.run(() => setPicked(v));
 		}
 	};
-	const onCover = UNDER_BAR && topic != null && !pinned;
+	const onCover = UNDER_BAR && topic !== null && topic !== undefined && !pinned;
 
 	return (
 		<>

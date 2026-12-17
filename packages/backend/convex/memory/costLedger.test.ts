@@ -50,7 +50,7 @@ const admin = (user: SeededUser) => asAdmin(ADMIN, user.root);
 let events = 0;
 /** One memory call, recorded the way a call site records it. */
 const record = (user: SeededUser, event: Partial<MemoryCostEvent> = {}) => {
-	events++;
+	events += 1;
 	return user.root.mutation(internal.memory.costLedger.record, {
 		eventKey: `msg_${events}`,
 		feature: "memory_profile",

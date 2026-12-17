@@ -30,7 +30,7 @@ function tokenErrorText(error: unknown): string {
 }
 
 export function requestConvexReauth() {
-	reauthEpoch++;
+	reauthEpoch += 1;
 	for (const listener of epochListeners) {
 		listener();
 	}
@@ -61,8 +61,9 @@ export function useResilientClerkAuth() {
 		let lastError: unknown = null;
 
 		for (;;) {
-			attempt++;
+			attempt += 1;
 			try {
+				// biome-ignore lint/performance/noAwaitInLoops: retries: each attempt waits for the last one to fail
 				const token = await getTokenRef.current(options);
 				if (token) {
 					return token;

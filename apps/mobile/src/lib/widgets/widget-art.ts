@@ -57,6 +57,7 @@ async function copyArt(): Promise<string> {
 	folder.create({ idempotent: true, intermediates: true });
 	const art = Platform.OS === "android" ? { ...ART, ...ANDROID_ART } : ART;
 	for (const [name, module] of Object.entries(art)) {
+		// biome-ignore lint/performance/noAwaitInLoops: stops at the first asset that fails to load, before copying the rest
 		const [asset] = await Asset.loadAsync(module);
 		if (!asset?.localUri) {
 			return "";

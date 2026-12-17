@@ -335,7 +335,7 @@ describe("gift codes (#1024)", () => {
 		// The first three draws are identical: the second gift's first code clashes.
 		let draws = 0;
 		vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
-			draws++;
+			draws += 1;
 			if (draws <= 3 && array instanceof Uint8Array) {
 				return array.fill(7) as never;
 			}

@@ -1,11 +1,11 @@
 import { type Infer, v } from "convex/values";
-import {
+
+// biome-ignore lint/performance/noBarrelFile: the streak milestones moved to lib/shared and stay importable here under their old names (packages/backend/AGENTS.md, Public surface).
+export {
 	isStreakMilestone,
 	STREAK_MILESTONE_EVERY,
 	STREAK_MILESTONES,
 } from "../lib/shared";
-
-export { isStreakMilestone, STREAK_MILESTONE_EVERY, STREAK_MILESTONES };
 
 /**
  * Template-only copy for a streak milestone (#439) — no model call. The streak

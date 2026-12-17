@@ -229,7 +229,7 @@ export const retireEarlierRuns = internalMutation({
 				accountStatus: "deleted",
 				deletionRequestedAt: now,
 			});
-			retired++;
+			retired += 1;
 		}
 		if (retired > 0) {
 			await ctx.scheduler.runAfter(0, internal.jobs.accountDeletion.purge, {});

@@ -139,6 +139,6 @@ export function lookOf(spec: LookSpec): VolumeLook {
 		c.lookCount = 0;
 	}
 	c.looks[spec.key] = look;
-	c.lookCount++;
+	c.lookCount += 1;
 	return look;
 }

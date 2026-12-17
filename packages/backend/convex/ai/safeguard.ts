@@ -32,7 +32,7 @@ type ActionTaken =
 	| "crisis_line_presented"
 	| "session_redirected";
 
-export type { Resource };
+export type { Resource } from "../lib/crisisResources";
 
 interface SafeguardBase {
 	actionTaken: ActionTaken;

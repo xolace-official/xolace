@@ -57,6 +57,7 @@ export function TickFan({ lit }: { lit: number }) {
 					angle={START + (i * SWEEP) / (TICKS - 1)}
 					filled={filled}
 					index={i}
+					// biome-ignore lint/suspicious/noArrayIndexKey: a fixed number of ticks, each a place on the fan
 					key={i}
 					off={separator}
 					on={accent}

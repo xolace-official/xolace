@@ -25,9 +25,9 @@ function wrapped(source: string): [number, number][] {
 		let depth = 0;
 		for (let i = at + WRAP.length - 1; i < source.length; i++) {
 			if (source[i] === "(") {
-				depth++;
+				depth += 1;
 			} else if (source[i] === ")") {
-				depth--;
+				depth -= 1;
 			}
 			if (depth === 0) {
 				spans.push([at, i]);

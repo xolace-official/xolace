@@ -148,7 +148,7 @@ async function main() {
 		try {
 			console.log(`${entry.artKey}: ${await uploadOne(entry, liveSha)}`);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			console.error(`${entry.artKey}: FAILED — ${messageOf(err)}`);
 		}
 	}

@@ -95,7 +95,10 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_${++n}` as never;
+		start = () => {
+			n += 1;
+			return Promise.resolve(`wf_${n}` as never);
+		};
 		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };

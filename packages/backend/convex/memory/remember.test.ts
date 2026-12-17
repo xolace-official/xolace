@@ -47,7 +47,10 @@ const flows = vi.hoisted(() => ({ cancelled: [] as string[], started: 0 }));
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_${++flows.started}` as never;
+		start = () => {
+			flows.started += 1;
+			return Promise.resolve(`wf_${flows.started}` as never);
+		};
 		cancel = (_ctx: unknown, id: string) => {
 			flows.cancelled.push(id);
 			return Promise.resolve();

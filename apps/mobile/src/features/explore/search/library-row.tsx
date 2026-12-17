@@ -145,6 +145,7 @@ export function RowsSkeleton({ count = 6 }: { count?: number }) {
 	return (
 		<SkeletonBreath label={SEARCH.loading}>
 			{Array.from({ length: count }, (_, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows: a fixed count that never reorders
 				<View className="flex-row items-center gap-4 px-4 py-3" key={i}>
 					<Bone h={THUMB.height} r={14} w={THUMB.width} />
 					<View className="flex-1">

@@ -17,6 +17,10 @@ it can't check.
 - The husky pre-commit hook runs `ultracite fix` on staged files; fix what it reports.
 - Repo-specific checks are Biome Grit plugins in `tools/biome/`, wired up in
   `biome.json`'s `overrides`.
+- Three preset rules are relaxed on purpose (December 2026; why: `docs/plan/lint-debt.md`):
+  bitwise operators are allowed (`noBitwiseOperators` off), `i++` only in a `for` header
+  (`noIncrementDecrement` with `allowForLoopAfterthoughts`; elsewhere `+= 1`), and
+  `packages/backend` may `await` inside a loop (`noAwaitInLoops` off there).
 
 Write code that is accessible, performant, type-safe and maintainable. Prefer clarity
 and explicit intent over brevity.

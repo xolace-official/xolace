@@ -95,6 +95,7 @@ export function InkPhrase({ segs, pair, e, at }: InkProps) {
 				{segs.map(([s, p], i) => (
 					<AppText
 						className={p === pair ? undefined : "text-clear"}
+						// biome-ignore lint/suspicious/noArrayIndexKey: the segments of one fixed quote, in order
 						key={i}
 						style={QUOTE_TEXT}
 						variant="callout"

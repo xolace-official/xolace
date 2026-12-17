@@ -92,7 +92,7 @@ export class PeakMeter {
 				square += sample * sample;
 			}
 			this.#energy += square / channels;
-			this.#inBlock++;
+			this.#inBlock += 1;
 			if (this.#inBlock === BLOCK_FRAMES) {
 				this.#closeBlock();
 			}
@@ -109,7 +109,7 @@ export class PeakMeter {
 		if (page) {
 			page[at] = this.#energy;
 		}
-		this.#blocks++;
+		this.#blocks += 1;
 		this.#energy = 0;
 		this.#inBlock = 0;
 	}
@@ -145,7 +145,7 @@ function sliceRms(
 	const energyBefore = (x: number) => {
 		while (j < blocks - 1 && (j + 1) * BLOCK_FRAMES <= x) {
 			before += block(j);
-			j++;
+			j += 1;
 		}
 		const start = j * BLOCK_FRAMES;
 		const length = Math.min(BLOCK_FRAMES, frames - start);

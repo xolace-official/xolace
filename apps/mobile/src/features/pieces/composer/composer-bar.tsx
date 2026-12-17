@@ -1,3 +1,4 @@
+import { PIECE_DESCRIPTION_MAX_CHARS } from "@xolace/backend/shared";
 import { TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -5,7 +6,7 @@ import { GlassSurface } from "@/components/shared/glass-surface";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
 import { usePiecesScreen } from "../pieces-data";
-import { canMake, isBusy, PIECE_DESCRIPTION_MAX_CHARS } from "../pieces-model";
+import { canMake, isBusy } from "../pieces-model";
 import { sungWords } from "../words-model";
 import { ComposerChips } from "./composer-chips";
 import { LengthMenu } from "./length-menu";

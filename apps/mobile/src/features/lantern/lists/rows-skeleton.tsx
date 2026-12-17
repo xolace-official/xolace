@@ -22,6 +22,7 @@ export function RowsSkeleton({
 			{Array.from({ length: count }, (_, i) => (
 				<View
 					className="flex-row items-center"
+					// biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows: a fixed count that never reorders
 					key={i}
 					style={{
 						gap: R.gap,

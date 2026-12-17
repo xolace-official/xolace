@@ -17,10 +17,6 @@ import { reflectionRank } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
 import { INTAKE_VERSION, intakeAnswerValidators } from "./lib/validators";
 
-// Lives in `lib/validators` so the client can read it for the `intake_version`
-// person property (T7) without importing a server module.
-export { INTAKE_VERSION };
-
 /**
  * Terminal mutation of the intake flow (T3, issue #234).
  *

@@ -50,6 +50,7 @@ export async function requestPushToken(): Promise<string | null> {
 		// One channel per sound: on Android the sound belongs to the channel, not the payload.
 		// A channel's sound is fixed once created on a device; replacing a sound needs a new id.
 		for (const channel of SOUND_CHANNELS) {
+			// biome-ignore lint/performance/noAwaitInLoops: channels are created one at a time, so a failed create stops the rest and reaches the caller as before
 			await setNotificationChannelAsync(channel.id, {
 				importance: AndroidImportance.MAX,
 				lightColor: "#6C63FF",

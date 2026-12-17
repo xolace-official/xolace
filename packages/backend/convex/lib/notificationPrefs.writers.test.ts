@@ -47,9 +47,9 @@ function preferencesWrites(src: string) {
 		let close = open;
 		for (; close < src.length; close++) {
 			if (src[close] === "(") {
-				depth++;
+				depth += 1;
 			} else if (src[close] === ")") {
-				depth--;
+				depth -= 1;
 				if (depth === 0) {
 					break;
 				}

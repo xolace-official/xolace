@@ -120,7 +120,8 @@ export async function pool<T, R>(
 	let failure: { error: unknown } | undefined;
 	const lane = async () => {
 		while (!failure && next < items.length) {
-			const i = next++;
+			const i = next;
+			next += 1;
 			try {
 				out[i] = await work(items[i] as T);
 			} catch (error) {

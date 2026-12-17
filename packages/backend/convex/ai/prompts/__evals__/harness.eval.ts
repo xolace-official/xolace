@@ -70,7 +70,7 @@ export function runLabeledEval<E, C extends LabeledCase<E>>(
 				async () => {
 					const got = await run(c);
 					if (got === c.expected) {
-						correct++;
+						correct += 1;
 					} else {
 						missed.push(`${label}: ${String(got)}`);
 					}

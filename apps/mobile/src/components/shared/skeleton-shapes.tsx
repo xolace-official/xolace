@@ -32,6 +32,7 @@ export function SkeletonRows({
 	return (
 		<>
 			{Array.from({ length: rows }, (_, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows: a fixed count that never reorders
 				<View key={i}>
 					<View className="min-h-18 flex-row items-center gap-3 px-4 py-3">
 						<RowLead lead={lead} />
@@ -61,6 +62,7 @@ export function DiscoverySkeleton({
 			{Array.from({ length: cards }, (_, i) => (
 				<View
 					className="gap-2.5 rounded-[26px] border-continuous bg-surface p-4"
+					// biome-ignore lint/suspicious/noArrayIndexKey: placeholder cards: a fixed count that never reorders
 					key={i}
 				>
 					<View className="flex-row items-center gap-3">
@@ -147,6 +149,7 @@ export function ReaderSkeleton({ label = LOADING }: { label?: string }) {
 				{[0, 1].map((p) => (
 					<View className="mb-4" key={p}>
 						{PARA.slice(p * 2).map((w, i) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: placeholder lines from a fixed list that never reorders
 							<Line h={14} key={`${p}-${w}-${i}`} lh={31} w={w} />
 						))}
 					</View>
