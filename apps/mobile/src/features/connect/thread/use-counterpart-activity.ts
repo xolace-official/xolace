@@ -54,7 +54,11 @@ export function useCounterpartActivity(
 				}
 			}),
 		];
-		return () => subs.forEach((sub) => sub.unsubscribe());
+		return () => {
+			for (const sub of subs) {
+				sub.unsubscribe();
+			}
+		};
 	}, [channel, counterpartUserId]);
 
 	return channel ? activity : IDLE;

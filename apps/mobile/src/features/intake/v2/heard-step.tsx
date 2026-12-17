@@ -11,8 +11,8 @@ import {
 	isOn,
 } from "@/features/intake/v2/heard";
 import type { HeardSource } from "@/features/intake/v2/machine";
+import { cn } from "@/lib/cn";
 import { playSoftPress } from "@/lib/haptics";
-import { cn } from "@/lib/utils";
 
 const FLUX_SIZE = 80;
 

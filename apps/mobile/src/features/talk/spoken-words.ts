@@ -41,7 +41,10 @@ export function spokenWords(
 		if (startsWord) {
 			words.push({ at: base + a.char_start_times_ms[i], text: ch });
 		} else {
-			words[words.length - 1].text += ch;
+			const last = words.at(-1);
+			if (last) {
+				last.text += ch;
+			}
 		}
 	});
 	const last = a.chars.length - 1;

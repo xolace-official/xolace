@@ -61,7 +61,7 @@ Cheapest first, one PR per batch and package:
 `style/noNestedTernary` is not debt here: it is a warning repo-wide (100 in
 mobile, 18 in backend).
 
-## `apps/mobile` (2188 errors, 38 rules)
+## `apps/mobile` (2124 errors, 20 rules)
 
 Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 
@@ -87,24 +87,6 @@ Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 | `style/noExportedImports` | 20 | 16 | `src/app/(protected)` 11, `src/features/pieces` 5 |
 | `suspicious/useAwait` | 15 | 7 | `src/features/app-lock` 6, `src/features/purchases` 3 |
 | `performance/noAwaitInLoops` | 12 | 12 | `src/features/gifts` 2, `src/features/quotes` 2 |
-| `style/useTemplate` | 9 | 2 | `src/components/shared` 9 |
-| `performance/noBarrelFile` | 6 | 6 | `src/app/_layout.tsx` 1, `src/components/ui` 1 |
-| `suspicious/noExplicitAny` | 6 | 4 | `src/lib/notification-tap.ts` 2, `src/lib/test` 2 |
-| `suspicious/noNestedPromises` | 6 | 6 | `src/features/connect` 2, `src/features/achievements` 1 |
-| `suspicious/useIterableCallbackReturn` | 5 | 5 | `src/features/connect` 1, `src/features/first-run` 1 |
-| `complexity/noForEach` | 4 | 4 | `src/features/connect` 1, `src/features/reflect` 1 |
-| `style/useAtIndex` | 4 | 4 | `src/components/xolace-face` 1, `src/features/reflect` 1 |
-| `style/useDefaultSwitchClause` | 4 | 4 | `src/lib/haptics` 2, `src/features/intake` 1 |
-| `suspicious/noConfusingVoidType` | 4 | 4 | `src/features/gifts` 1, `src/features/plus` 1 |
-| `suspicious/noShadowRestrictedNames` | 4 | 3 | `src/components/ui` 2, `src/features/reflect` 2 |
-| `correctness/noUnusedVariables` | 3 | 3 | `src/features/connect` 1, `src/features/peer-reflection` 1 |
-| `suspicious/noAssignInExpressions` | 2 | 2 | `src/features/talk` 1, `src/lib/native-appearance.ts` 1 |
-| `suspicious/noReturnAssign` | 2 | 2 | `src/features/talk` 2 |
-| `complexity/useOptionalChain` | 1 | 1 | `src/features/achievements` 1 |
-| `correctness/noVoidTypeReturn` | 1 | 1 | `src/lib/haptics` 1 |
-| `style/useConsistentMethodSignatures` | 1 | 1 | `src/features/lantern` 1 |
-| `style/useNodejsImportProtocol` | 1 | 1 | `metro.config.js` 1 |
-| `style/useShorthandAssign` | 1 | 1 | `src/features/vent` 1 |
 
 ## `packages/backend` (2309 errors, 35 rules)
 

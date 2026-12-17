@@ -82,6 +82,7 @@ Settings.preloadPresets([
 
 // Expo Router's boundary swallows render crashes, so RouteError reports to
 // Sentry and Observe itself before showing a themed screen.
+// biome-ignore lint/performance/noBarrelFile: Expo Router reads ErrorBoundary as a named export of the layout.
 export { RouteError as ErrorBoundary } from "@/components/shared/route-error";
 
 const NO_HEADER = { headerShown: false };

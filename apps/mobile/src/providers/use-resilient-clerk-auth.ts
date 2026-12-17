@@ -23,7 +23,9 @@ export const getReauthEpoch = () => reauthEpoch;
 
 export function requestConvexReauth() {
 	reauthEpoch++;
-	epochListeners.forEach((listener) => listener());
+	for (const listener of epochListeners) {
+		listener();
+	}
 }
 
 export const sessionIdWithEpoch = (

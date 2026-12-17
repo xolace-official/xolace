@@ -79,7 +79,7 @@ function plan(s: Stroke): Plan {
 	return {
 		caps: pad(s.hw[0] * 1.2),
 		dry: [s.dry, ...new Array<number>(MAX_STROKES - 1).fill(0)],
-		ends: pad(s.hw[s.hw.length - 1] * 1.2),
+		ends: pad((s.hw.at(-1) ?? s.hw[0]) * 1.2),
 		length: L,
 		lengths: pad(L),
 		starts: [0, ...new Array<number>(MAX_STROKES - 1).fill(1e6)],

@@ -38,6 +38,11 @@ export function useAskFlow({
 	const openThread = (conversationId: string) =>
 		router.replace(`/chat/${conversationId}`);
 
+	// Fire and forget: a step that fails to complete doesn't block the thread.
+	const completeStepQuietly = (id: NonNullable<typeof stepId>) => {
+		completeStep({ stepId: id }).catch(() => undefined);
+	};
+
 	const sendRequest = (fromGate: boolean) => {
 		void sending.run(() =>
 			requestConversation({ clientVersion: CLIENT_VERSION, xolacerProfileId })
@@ -48,7 +53,7 @@ export function useAskFlow({
 					}
 					setPrimerMode(null);
 					if (stepId) {
-						completeStep({ stepId }).catch(() => {});
+						completeStepQuietly(stepId);
 					}
 					openThread(conversationId);
 				})

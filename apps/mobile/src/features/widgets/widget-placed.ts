@@ -30,13 +30,12 @@ export function useRecordWidgetPlaced(
 			}
 			checking = true;
 			isPlaced()
-				.then((placed) => {
+				.then(async (placed) => {
 					if (!(placed && live)) {
 						return;
 					}
-					return record({ event: "placed" }).then(() => {
-						reported = true;
-					});
+					await record({ event: "placed" });
+					reported = true;
 				})
 				.catch(() => undefined)
 				.finally(() => {

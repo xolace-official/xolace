@@ -61,7 +61,11 @@ type Return = {
 let preview: Return | null = null;
 let attempt = 0;
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
+const emit = () => {
+	for (const l of listeners) {
+		l();
+	}
+};
 
 function subscribe(listener: () => void) {
 	listeners.add(listener);

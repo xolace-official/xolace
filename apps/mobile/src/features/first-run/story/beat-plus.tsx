@@ -56,7 +56,13 @@ export function BeatPlus({ eng }: { eng: SharedValue<SEng> }) {
 	const [fill1, fill2, lineInk, dotInk] = useTokenColors(PANEL_TOKENS);
 	const bg = [fill1, fill2].map((k) => Skia.Color(k));
 	const lb = Skia.PathBuilder.Make();
-	SIG.forEach((p, i) => (i ? lb.lineTo(p.x, p.y) : lb.moveTo(p.x, p.y)));
+	for (const [i, p] of SIG.entries()) {
+		if (i) {
+			lb.lineTo(p.x, p.y);
+		} else {
+			lb.moveTo(p.x, p.y);
+		}
+	}
 	const line = lb.build();
 	const kick = useCanvasKick();
 	const picture = useDerivedValue(() => {

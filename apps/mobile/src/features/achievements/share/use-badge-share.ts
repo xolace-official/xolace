@@ -47,13 +47,12 @@ export function useBadgeShare(achievementId: string): BadgeShare {
 		flight.run(() =>
 			shareBadgeCard(card.message)
 				.then(() => shared("image"))
-				.catch((e: unknown) => {
+				.catch(async (e: unknown) => {
 					console.error("[achievements] badge card share failed", e);
-					return Share.share({ message: card.message }).then((r) => {
-						if (r.action === Share.sharedAction) {
-							shared("text");
-						}
-					});
+					const r = await Share.share({ message: card.message });
+					if (r.action === Share.sharedAction) {
+						shared("text");
+					}
 				})
 				.catch(() => toast(COPY.card.cantMake, { variant: "warning" }))
 		);

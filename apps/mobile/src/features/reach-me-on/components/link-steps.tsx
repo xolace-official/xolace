@@ -8,8 +8,8 @@ import {
 	type LinkStep,
 } from "@/features/reach-me-on/link-flow";
 import { announce } from "@/lib/announce";
+import { cn } from "@/lib/cn";
 import { playSoftPress } from "@/lib/haptics";
-import { cn } from "@/lib/utils";
 
 const STEP_NUMBER: Record<Exclude<LinkStep, "idle">, number> = {
 	disclose: 1,

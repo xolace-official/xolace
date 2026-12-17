@@ -70,7 +70,7 @@ describe("useGive", () => {
 	});
 
 	it("buys nothing while the last gift is signing, then buys again once it settles", async () => {
-		let finishSigning = (_: string) => undefined as void;
+		let finishSigning: (_: string) => void = () => undefined;
 		backend.check.mockResolvedValue({ ok: true });
 		backend.buyGift.mockResolvedValue("bought");
 		backend.signGift.mockReturnValue(

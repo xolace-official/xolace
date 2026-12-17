@@ -64,6 +64,9 @@ export function projectScreen(
 		case "completed":
 		case "abandoned":
 			return null;
+		default:
+			// A state newer than this build (the backend ships first): stay put.
+			return null;
 	}
 }
 

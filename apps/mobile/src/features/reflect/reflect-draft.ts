@@ -45,7 +45,9 @@ export function clearReflectDraft(): Promise<void> {
 
 export function wipeReflectDraft(): Promise<void> {
 	const cleared = clearReflectDraft();
-	wipeListeners.forEach((listener) => listener());
+	for (const listener of wipeListeners) {
+		listener();
+	}
 	return cleared;
 }
 

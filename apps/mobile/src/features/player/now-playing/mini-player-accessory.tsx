@@ -18,9 +18,9 @@ import {
 	useMiniPlayer,
 } from "@/features/player/now-playing/use-mini-player";
 import { useAccessibilityInfo } from "@/helpers/hooks/use-accessability-info";
+import { cn } from "@/lib/cn";
 import { imageSource } from "@/lib/image-source";
 import { coverColors } from "@/lib/piece-cover";
-import { cn } from "@/lib/utils";
 
 // Object form: a bare SF name renders nothing on Android.
 const PLAY = {

@@ -122,6 +122,8 @@ export function playBreathPhase(phase: BreathPhase, _durationMs: number): void {
 			case "exhale":
 				Presets.wave();
 				return;
+			default:
+				throw new Error(`Unknown breath phase: ${phase satisfies never}`);
 		}
 	});
 }

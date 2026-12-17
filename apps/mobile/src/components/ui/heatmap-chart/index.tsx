@@ -6,6 +6,7 @@ import { HeatmapChartRoot } from "./root";
 import { HeatmapTooltip } from "./tooltip";
 
 export type { HeatmapXAxisProps, HeatmapYAxisProps } from "./axes";
+// biome-ignore lint/performance/noBarrelFile: the chart's one public entry; its parts stay private.
 export { buildHeatmapCalendar } from "./calendar";
 export type {
 	HeatmapCellStyle,

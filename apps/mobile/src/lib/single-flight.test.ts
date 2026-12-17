@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createSingleFlight } from "./single-flight";
 
 const deferred = () => {
-	let resolve = () => undefined as void;
+	let resolve: () => void = () => undefined;
 	let reject: (e: Error) => void = () => undefined;
 	const promise = new Promise<void>((res, rej) => {
 		resolve = res;

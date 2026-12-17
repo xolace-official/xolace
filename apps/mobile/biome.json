@@ -63,21 +63,6 @@
     },
     {
       "includes": [
-        "src/features/connect/thread/use-counterpart-activity.ts",
-        "src/features/reflect/reflect-draft.ts",
-        "src/lib/now-playing/now-playing-store.ts",
-        "src/providers/use-resilient-clerk-auth.ts"
-      ],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "noForEach": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
         "src/features/connect/**",
         "src/features/intake/**",
         "src/features/lantern/**",
@@ -102,16 +87,6 @@
       }
     },
     {
-      "includes": ["src/features/achievements/badges/held/badge-engine.ts"],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "useOptionalChain": "off"
-          }
-        }
-      }
-    },
-    {
       "includes": [
         "src/components/app-tabs.web.tsx",
         "src/components/settings-kit/**",
@@ -130,30 +105,6 @@
         "rules": {
           "correctness": {
             "noUnusedImports": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/features/connect/chat-rules.test.ts",
-        "src/features/peer-reflection/peers-colors.ts",
-        "src/features/quotes/kept/kept-stack.tsx"
-      ],
-      "linter": {
-        "rules": {
-          "correctness": {
-            "noUnusedVariables": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["src/lib/haptics/haptics.ios.ts"],
-      "linter": {
-        "rules": {
-          "correctness": {
-            "noVoidTypeReturn": "off"
           }
         }
       }
@@ -214,23 +165,6 @@
         "rules": {
           "performance": {
             "noAwaitInLoops": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/app/_layout.tsx",
-        "src/components/ui/heatmap-chart/index.tsx",
-        "src/design/ease.ts",
-        "src/dev/letters-slots.ts",
-        "src/lib/haptics/index.ts",
-        "src/lib/utils.ts"
-      ],
-      "linter": {
-        "rules": {
-          "performance": {
-            "noBarrelFile": "off"
           }
         }
       }
@@ -405,31 +339,6 @@
     },
     {
       "includes": [
-        "src/components/xolace-face/volume/paint-volume.ts",
-        "src/features/reflect/wait/enso-art.ts",
-        "src/features/session-end/moment-two/point-of-light.tsx",
-        "src/features/talk/spoken-words.ts"
-      ],
-      "linter": {
-        "rules": {
-          "style": {
-            "useAtIndex": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["src/features/lantern/reader/use-read-signals.ts"],
-      "linter": {
-        "rules": {
-          "style": {
-            "useConsistentMethodSignatures": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
         "src/app/(protected)/**",
         "src/components/settings-kit/**",
         "src/components/shared/**",
@@ -523,21 +432,6 @@
     },
     {
       "includes": [
-        "src/features/intake/founder-message/clip-paths.ts",
-        "src/features/reflect/session/session-service.ts",
-        "src/lib/haptics/haptics.ios.ts",
-        "src/lib/haptics/haptics.ts"
-      ],
-      "linter": {
-        "rules": {
-          "style": {
-            "useDefaultSwitchClause": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
         "src/components/shared/**",
         "src/design/keyframes.ts",
         "src/features/achievements/**",
@@ -580,39 +474,6 @@
       }
     },
     {
-      "includes": ["metro.config.js"],
-      "linter": {
-        "rules": {
-          "style": {
-            "useNodejsImportProtocol": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["src/features/vent/field/particle-config.ts"],
-      "linter": {
-        "rules": {
-          "style": {
-            "useShorthandAssign": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/components/shared/aurora-arc.tsx",
-        "src/components/shared/glass-surface.tsx"
-      ],
-      "linter": {
-        "rules": {
-          "style": {
-            "useTemplate": "off"
-          }
-        }
-      }
-    },
-    {
       "includes": [
         "src/components/shared/**",
         "src/components/ui/**",
@@ -647,19 +508,6 @@
     },
     {
       "includes": [
-        "src/features/talk/use-talk.ts",
-        "src/lib/native-appearance.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noAssignInExpressions": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
         "src/components/shared/band-blur.tsx",
         "src/components/xolace-face/volume/volume-pose.ts",
         "src/design/clear-of.ts",
@@ -676,21 +524,6 @@
         "rules": {
           "suspicious": {
             "noBitwiseOperators": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/features/gifts/give/use-give.test.ts",
-        "src/features/plus/paywall/use-paywall-screen.ts",
-        "src/lib/path-session/path-flight.test.ts",
-        "src/lib/single-flight.test.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noConfusingVoidType": "off"
           }
         }
       }
@@ -756,21 +589,6 @@
     },
     {
       "includes": [
-        "src/features/purchases/revenuecat-context.tsx",
-        "src/lib/notification-tap.test.ts",
-        "src/lib/notification-tap.ts",
-        "src/lib/test/mount-hook.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noExplicitAny": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
         "src/components/app-tabs.tsx",
         "src/components/shared/**",
         "src/features/connect/**",
@@ -786,36 +604,6 @@
         "rules": {
           "suspicious": {
             "noLeakedRender": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/features/achievements/share/use-badge-share.ts",
-        "src/features/connect/use-chat-warmup.ts",
-        "src/features/connect/xolacer/use-ask-flow.ts",
-        "src/features/plus/paywall/use-paywall-screen.ts",
-        "src/features/quotes/offer/use-daily-quote-offer.ts",
-        "src/features/widgets/widget-placed.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noNestedPromises": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/features/talk/use-talk.ts",
-        "src/features/talk/use-thread.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noReturnAssign": "off"
           }
         }
       }
@@ -845,20 +633,6 @@
         "rules": {
           "suspicious": {
             "noShadow": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/components/ui/chart-accessibility.ts",
-        "src/features/reflect/dev/use-fixture-reflect.ts",
-        "src/features/reflect/use-reflect.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noShadowRestrictedNames": "off"
           }
         }
       }
@@ -924,22 +698,6 @@
         "rules": {
           "suspicious": {
             "useAwait": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/features/connect/thread/use-counterpart-activity.ts",
-        "src/features/first-run/story/beat-plus.tsx",
-        "src/features/reflect/reflect-draft.ts",
-        "src/lib/now-playing/now-playing-store.ts",
-        "src/providers/use-resilient-clerk-auth.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "useIterableCallbackReturn": "off"
           }
         }
       }

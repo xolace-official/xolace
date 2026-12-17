@@ -156,7 +156,8 @@ export function useTalk(
 		onMessage: ({ message, role }) => {
 			if (role === "user") {
 				if (message === lastTyped.current) {
-					return void (lastTyped.current = null);
+					lastTyped.current = null;
+					return;
 				}
 				if (!hasSpokenContent(message)) {
 					return;

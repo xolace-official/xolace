@@ -18,7 +18,7 @@ import { COPY } from "./copy";
 import { useMirrorAudio } from "./mirror/use-mirror-audio";
 import { useTalkSayMore } from "./mirror/use-talk-say-more";
 import { NUDGE } from "./motion";
-import type { Reflect, ReflectUi } from "./reflect-data";
+import type { ReflectUi, Reflect as ReflectValue } from "./reflect-data";
 import {
 	holdsArrivals,
 	mirrorSentences,
@@ -49,7 +49,7 @@ const FRESH_UI: ReflectUi = {
 	sel: -1,
 };
 
-export function useReflectData(): Reflect {
+export function useReflectData(): ReflectValue {
 	const m = useReflectionMachine();
 	const { state: s, dispatch } = m;
 	const { isNight: late } = useSessionMode();

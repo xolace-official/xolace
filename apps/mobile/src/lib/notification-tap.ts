@@ -11,7 +11,7 @@ export type TapResponse = {
 	notification: {
 		request: {
 			identifier: string;
-			content: { body?: string | null; data?: Record<string, any> | null };
+			content: { body?: string | null; data?: Record<string, unknown> | null };
 		};
 	};
 };
@@ -113,7 +113,7 @@ const GIFT_CLAIMED = "gift_claimed";
 const REFLECT = "/reflect";
 
 export function notificationTapPlan(
-	data: Record<string, any> | null | undefined,
+	data: Record<string, unknown> | null | undefined,
 	body: string | null | undefined,
 	tappedAt: number,
 	pathname: string
