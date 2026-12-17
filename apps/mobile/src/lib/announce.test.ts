@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SRC } from "@/features/import-graph";
-import { announce, quietAnnouncements } from "./announce";
+import { announce, announceAboveLock, quietAnnouncements } from "./announce";
 
 const spoken = vi.hoisted(() => ({ plain: vi.fn(), queued: vi.fn() }));
 
@@ -50,5 +50,26 @@ describe("announce", () => {
 				)
 			);
 		expect(callers).toEqual([path.join("lib", "announce.ts")]);
+	});
+
+	it("still speaks for crisis help drawn above the lock, the one thing on screen then", () => {
+		quietAnnouncements(true);
+		announceAboveLock("Unable to open dialer. Please dial manually.");
+		expect(spoken.plain).toHaveBeenCalledWith(
+			"Unable to open dialer. Please dial manually."
+		);
+	});
+
+	it("lets only crisis help's data hook speak above the lock", () => {
+		const callers = fs
+			.readdirSync(SRC, { encoding: "utf8", recursive: true })
+			.filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+			.filter((file) => file !== path.join("lib", "announce.ts"))
+			.filter((file) =>
+				/announceAboveLock/.test(fs.readFileSync(path.join(SRC, file), "utf8"))
+			);
+		expect(callers).toEqual([
+			path.join("features", "care", "help", "use-help.ts"),
+		]);
 	});
 });

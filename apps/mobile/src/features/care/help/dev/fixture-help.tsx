@@ -21,6 +21,7 @@ export function FixtureHelp({ choice: start }: { choice: HelpChoice }) {
 		state: {
 			choice,
 			lastUpdated: FIXTURE_LAST_UPDATED,
+			notice: null,
 			view: helpView(choice),
 		},
 	};

@@ -25,3 +25,12 @@ export function announce(message: string, options?: { queue: boolean }) {
 export function quietAnnouncements(next: boolean) {
 	quiet = next;
 }
+
+/**
+ * The one exception to the quiet: crisis help opened from the lock screen draws above the
+ * cover, so what it says (a line that couldn't open) is about the screen in front of them.
+ * Only crisis help's data hook calls it (`announce.test.ts`).
+ */
+export function announceAboveLock(message: string) {
+	AccessibilityInfo.announceForAccessibility(message);
+}
