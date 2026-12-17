@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { type ReactNode, useCallback, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
 	AppState,
 	BackHandler,
@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { FullWindowOverlay } from "react-native-screens";
+import { createLayerBack } from "@/components/shared/layer-back";
 import { LayerPortal } from "@/components/shared/layer-portal";
 import { useAppTheme } from "@/context/app-theme-context";
 import { useAppLock } from "@/features/app-lock/app-lock-data";
@@ -83,7 +84,8 @@ export function AppLockCover({
  * draw over, so it's a Modal: its own window above the app's, which takes the back button.
  * Anything meant to show while locked (crisis help) goes inside this layer, never as a route.
  * It brings what a window of its own lacks: a gesture-handler root, and a portal host, so
- * a HeroUI menu opened inside (help's country menu on Android) draws here, not beneath.
+ * a HeroUI menu opened inside (help's country menu on Android) draws here, not beneath,
+ * and takes back before the layer does.
  */
 function CoverLayer({
 	children,
@@ -96,9 +98,10 @@ function CoverLayer({
 	// Android copies the app's status-bar icons into the Modal's window only when it opens;
 	// RN's StatusBar also sets them on that window, so the lock's icons follow the app theme.
 	const bar = <StatusBar style={isDark ? "light" : "dark"} />;
+	const [back] = useState(createLayerBack);
 	const layer = (
 		<GestureHandlerRootView style={FLEX_1}>
-			<LayerPortal name={LOCK_PORTAL}>
+			<LayerPortal back={back} name={LOCK_PORTAL}>
 				<View className="flex-1">{children}</View>
 			</LayerPortal>
 		</GestureHandlerRootView>
@@ -115,7 +118,11 @@ function CoverLayer({
 		<Modal
 			animationType="none"
 			navigationBarTranslucent
-			onRequestClose={onBack}
+			onRequestClose={() => {
+				if (!back.takeBack()) {
+					onBack();
+				}
+			}}
 			statusBarTranslucent
 			visible
 		>

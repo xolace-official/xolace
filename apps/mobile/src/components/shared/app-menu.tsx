@@ -1,8 +1,17 @@
 import { Menu, Separator } from "heroui-native";
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import {
+	Fragment,
+	type ReactElement,
+	type ReactNode,
+	useCallback,
+	useState,
+} from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { ScopedTheme, useUniwind } from "uniwind";
-import { useLayerPortal } from "@/components/shared/layer-portal";
+import {
+	useCloseOnLayerBack,
+	useLayerPortal,
+} from "@/components/shared/layer-portal";
 import { findVariant, themeVariant } from "@/design/themes";
 
 /** One row of an `AppMenu`. */
@@ -63,8 +72,13 @@ export function AppMenu<K extends string>({
 	const { height } = useWindowDimensions();
 	// Inside a layer above the app (the lock's cover), drawn in its host, not on a window.
 	const layer = useLayerPortal();
+	// Held here so a layer's back can close it: inside a Modal, back never reaches the
+	// BackHandler HeroUI's menu listens on.
+	const [open, setOpen] = useState(false);
+	const close = useCallback(() => setOpen(false), []);
+	useCloseOnLayerBack(open, close);
 	return (
-		<Menu isDisabled={isDisabled}>
+		<Menu isDisabled={isDisabled} isOpen={open} onOpenChange={setOpen}>
 			{/* The trigger's own `aria-disabled` outranks the child's accessibilityState. */}
 			<Menu.Trigger asChild isDisabled={isDisabled}>
 				{children}
