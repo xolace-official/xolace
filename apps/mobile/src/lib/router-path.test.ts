@@ -12,6 +12,16 @@ describe("routerPath", () => {
 		["/library/rain?from=share", "/library/rain?from=share"],
 		["library/rain", "/library/rain"],
 		["xolace://", "/"],
+		[
+			"exp+xolace://expo-development-client/?url=http%3A%2F%2Flocalhost%3A9041",
+			"/",
+		],
+		["exp+xolace://expo-development-client/", "/"],
+		[
+			"xolace://gift-code?__expo_disable_fab=1&from=widget",
+			"/gift-code?from=widget",
+		],
+		["xolace://quotes?__expo_url=xolace%3A%2F%2Fvent", "/vent"],
 	])("%s opens %s", (link, path) => {
 		expect(routerPath(link)).toBe(path);
 	});
