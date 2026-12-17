@@ -35,9 +35,9 @@ export function useHome(): Home {
 	const posthog = usePostHog();
 	const arrival = useArrival();
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: tracked once per open of the screen.
 	useEffect(() => {
 		trackLibrary(posthog, "library_home_opened");
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
 	const save = (audiences: readonly string[]) =>
@@ -69,11 +69,11 @@ function useArrival() {
 	const introSeen = useAppStore((s) => s.libraryIntroSeen);
 	const [arrival, setArrival] = useState(0);
 	const was = useRef(introSeen);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: checked once on open: the welcome shows only on a first visit.
 	useEffect(() => {
 		if (!introSeen) {
 			router.push(WELCOME_HREF);
 		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 	useEffect(() => {
 		if (!was.current && introSeen) {

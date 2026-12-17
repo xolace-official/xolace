@@ -53,7 +53,7 @@ export const LegalBottomSheet = ({ document, onClose }: Props) => {
 						contentContainerStyle={styles.scrollContent}
 						showsVerticalScrollIndicator={false}
 					>
-						{document && (
+						{document ? (
 							<>
 								<AppText className="mb-6 text-[22px]" style={styles.fontMedium}>
 									{document.title}
@@ -89,7 +89,7 @@ export const LegalBottomSheet = ({ document, onClose }: Props) => {
 									</AppText>
 								</View>
 							</>
-						)}
+						) : null}
 					</BottomSheetScrollView>
 				</BottomSheet.Content>
 			</BottomSheet.Portal>

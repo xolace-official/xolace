@@ -84,12 +84,18 @@ export function MirrorStage() {
 			}
 		}, tl.writeEnd * MS_PER_S);
 	});
+	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
 	useEffect(() => {
 		const id = arrive();
 		return () => clearTimeout(id);
 	}, [landN]);
 
-	const chosen = sel >= 0 ? sel : sayMore ? tl.lines.length - 1 : -1;
+	let chosen = -1;
+	if (sel >= 0) {
+		chosen = sel;
+	} else if (sayMore) {
+		chosen = tl.lines.length - 1;
+	}
 	const chosenText = tl.lines[chosen]?.words.map((w) => w.text).join(" ") ?? "";
 	const flashPairs = tl.lines[flash.line]?.pairs ?? [];
 
@@ -106,7 +112,7 @@ export function MirrorStage() {
 							segs={yourWords}
 							tl={tl}
 						/>
-					) : undefined}
+					) : null}
 				</YourWords>
 				<MirrorLabel face={face} />
 				{facesReady ? (

@@ -6,8 +6,6 @@ import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { BlurView } from "@/components/shared/styled";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
-import { cn } from "@/lib/cn";
-import { QuoteIcon } from "../chrome/quote-icons";
 import { useQuoteInk } from "../chrome/quote-ink";
 import { QUOTE_COPY } from "../copy";
 import { T } from "../motion/quote-motion";
@@ -108,7 +106,7 @@ export function KeptStack(p: Props) {
 						className="absolute right-6 left-6 gap-3.5"
 						style={{ top: stackTop + CARD_IN_STACK + CARD.h + BELOW_CARD }}
 					>
-						{card.reply && (
+						{card.reply ? (
 							<View className="overflow-hidden rounded-[20px] border-continuous">
 								<BlurView
 									className="absolute inset-0"
@@ -134,7 +132,7 @@ export function KeptStack(p: Props) {
 									</AppText>
 								</View>
 							</View>
-						)}
+						) : null}
 						<View className="flex-row items-center gap-3">
 							<KeptNav
 								disabled={index === 0}

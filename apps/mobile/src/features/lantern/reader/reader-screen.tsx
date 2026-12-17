@@ -138,6 +138,7 @@ function ReaderView({ startAt }: { startAt?: number }) {
 						styles.largeTitle,
 					]}
 				>
+					{/* biome-ignore lint/suspicious/noLeakedRender: title is a JSX element, not a bare value. */}
 					{f.ax ? null : title}
 				</Animated.View>
 				<View

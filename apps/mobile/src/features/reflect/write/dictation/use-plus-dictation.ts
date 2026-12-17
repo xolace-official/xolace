@@ -97,7 +97,9 @@ export function usePlusDictation(onTranscript: (text: string) => void) {
 		}
 		playAffirmativePress();
 		const consent = ensureConsent();
-		consent.catch(() => {});
+		consent.catch(() => {
+			// Handled at stop: the upload retries consent with ensureConsent.
+		});
 		consentRef.current = consent;
 		setPhaseSynced("listening");
 		return true;

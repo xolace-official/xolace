@@ -50,7 +50,7 @@ export function Breathe({ onBack }: { onBack: () => void }) {
 	]);
 	const s = useSharedValue(0);
 	const holding = useSharedValue(0);
-	const hand = useRef(false);
+	const hand = useRef<boolean>(false);
 	const [phase, setPhase] = useState<Phase>("idle");
 
 	const pressIn = () => {

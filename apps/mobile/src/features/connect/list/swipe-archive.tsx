@@ -56,11 +56,11 @@ export function SwipeArchive({
 	openRow: OpenRow;
 	children: ReactNode;
 }) {
-	const swipeable = useRef<SwipeableMethods>(null);
+	const swipeable = useRef<SwipeableMethods | null>(null);
 
 	// One call per tap: a second tap while the first is in flight does nothing. A row that
 	// survives it (a failure, or activity keeping it listed) slides shut.
-	const committed = useRef(false);
+	const committed = useRef<boolean>(false);
 	const commit = () => {
 		if (committed.current) {
 			return;

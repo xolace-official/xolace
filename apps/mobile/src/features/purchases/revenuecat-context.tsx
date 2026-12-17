@@ -29,6 +29,9 @@ import {
 import { logInIfNeeded } from "./revenuecat-identity";
 import { startRevenueCat } from "./revenuecat-start";
 
+/** A switch flipped by hand: read as the boolean it is, not today's `true`. */
+const PAYMENTS: boolean = appConfig.features.payments;
+
 function hasActiveEntitlement(customerInfo: CustomerInfo | null): boolean {
 	if (!customerInfo) {
 		return false;
@@ -108,17 +111,15 @@ export function RevenueCatProvider({
 
 	const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
 	const [offerings, setOfferings] = useState<PurchasesOfferings | null>(null);
-	const [isLoading, setIsLoading] = useState(
-		appConfig.features.payments && getApiKey() !== ""
-	);
+	const [isLoading, setIsLoading] = useState(PAYMENTS && getApiKey() !== "");
 	const [configured, setConfigured] = useState(false);
 
-	const isProUser = appConfig.features.payments
+	const isProUser = PAYMENTS
 		? hasActiveEntitlement(customerInfo)
 		: appConfig.devIsPlus;
 
 	useEffect(() => {
-		if (!appConfig.features.payments) {
+		if (!PAYMENTS) {
 			return;
 		}
 
@@ -283,7 +284,7 @@ export function RevenueCatProvider({
 	);
 
 	const refreshOfferings = useCallback(async (): Promise<boolean> => {
-		if (!(appConfig.features.payments && getApiKey())) {
+		if (!(PAYMENTS && getApiKey())) {
 			return false;
 		}
 		try {

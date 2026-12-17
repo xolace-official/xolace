@@ -9,7 +9,10 @@ import {
 } from "./use-resilient-clerk-auth";
 
 vi.mock("@clerk/expo", () => ({ useAuth: () => ({}) }));
-vi.mock("@sentry/react-native", () => ({ captureMessage: () => {} }));
+vi.mock("@sentry/react-native", () => ({
+	captureException: () => undefined,
+	captureMessage: () => undefined,
+}));
 vi.mock("convex/react", () => ({ useConvexAuth: () => ({}) }));
 
 describe("desyncRecovery", () => {

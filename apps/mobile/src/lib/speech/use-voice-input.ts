@@ -23,8 +23,8 @@ export function useVoiceInput(onPartial?: (transcript: string) => void) {
 	});
 	const grantConsent = useMutation(api.consent.grant);
 
-	const isRecordingRef = useRef(false);
-	const isFocusedRef = useRef(false);
+	const isRecordingRef = useRef<boolean>(false);
+	const isFocusedRef = useRef<boolean>(false);
 	const finalisedRef = useRef("");
 
 	useSpeechRecognitionEvent("start", () => {

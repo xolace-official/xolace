@@ -60,7 +60,7 @@ export function useEntryAudio(
 		(t) => ({ artist: "Lantern", artworkUrl: t.coverUrl, title: t.title })
 	);
 	const [started, setStarted] = useState(false);
-	const played = useRef(false);
+	const played = useRef<boolean>(false);
 
 	const [endedUrl, setEndedUrl] = useState<string>();
 	if (p.didJustFinish && p.track?.preview && endedUrl !== p.track.url) {
@@ -89,7 +89,7 @@ export function useEntryAudio(
 		}
 	}, [listened, posthog, slug]);
 	const { isAuthenticated } = useConvexAuth();
-	const sentFinish = useRef(false);
+	const sentFinish = useRef<boolean>(false);
 	useEffect(() => {
 		if (!listened || sentFinish.current || !isAuthenticated) {
 			return;

@@ -38,6 +38,7 @@ export function useReaderOpen({
 		}
 		focus.current = null;
 	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; stopFocus reads nothing but the focus ref.
 	useEffect(() => stopFocus, []);
 
 	const open = () => {

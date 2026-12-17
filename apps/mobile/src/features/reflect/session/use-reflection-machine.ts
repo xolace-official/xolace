@@ -62,7 +62,7 @@ export function useReflectionMachine() {
 		dispatch({ entryText: readReflectDraft(userId), type: "ACCOUNT_SWITCHED" });
 	}
 	const posthog = usePostHog();
-	const voicePrefixRef = useRef("");
+	const voicePrefixRef = useRef<string>("");
 	const {
 		isRecording,
 		plusDictation,
@@ -81,7 +81,7 @@ export function useReflectionMachine() {
 	usePersistReflectDraft(userId, state.entryText, state.screen);
 	useEffect(
 		() => onReflectDraftWiped(() => dispatch({ type: "DISCARD_DRAFT" })),
-		[]
+		[dispatch]
 	);
 	const {
 		sessionId,
@@ -106,7 +106,7 @@ export function useReflectionMachine() {
 	const prevServerStateRef = useRef<string | null>(null);
 	const shownSessionRef = useRef<typeof sessionId>(null);
 	const submitTimestampRef = useRef<number | null>(null);
-	const busyRef = useRef(false);
+	const busyRef = useRef<boolean>(false);
 
 	const clearRefs = useCallback(() => {
 		prevServerStateRef.current = null;
@@ -120,7 +120,7 @@ export function useReflectionMachine() {
 			dispatch({ code, message, type: "SESSION_ERROR" });
 			posthog.capture("ai_error", { reason: message });
 		},
-		[posthog]
+		[dispatch, posthog]
 	);
 
 	const projectServerState = useEffectEvent(() => {
@@ -179,6 +179,7 @@ export function useReflectionMachine() {
 			dispatch({ screen: next, type: "SESSION_RESUMED" });
 		}
 	});
+	// biome-ignore lint/correctness/useExhaustiveDependencies: serverState and mirrorText are the triggers; the effect event reads the rest fresh.
 	useEffect(() => {
 		projectServerState();
 	}, [serverState, mirrorText]);
@@ -208,7 +209,7 @@ export function useReflectionMachine() {
 		busyRef.current = true;
 		abortRecording();
 		dispatch({ type: "SUBMIT" });
-		const { typing } = state;
+		const typing = state.typing;
 		const duration =
 			typing.startedAt === null ? undefined : Date.now() - typing.startedAt;
 		try {
@@ -240,6 +241,7 @@ export function useReflectionMachine() {
 		state.selectedTextures,
 		initiateAndSubmit,
 		posthog,
+		dispatch,
 		dispatchError,
 		abortRecording,
 	]);
@@ -271,7 +273,13 @@ export function useReflectionMachine() {
 		} finally {
 			busyRef.current = false;
 		}
-	}, [state.selectedTextures, initiateAndSubmit, posthog, dispatchError]);
+	}, [
+		state.selectedTextures,
+		initiateAndSubmit,
+		posthog,
+		dispatch,
+		dispatchError,
+	]);
 
 	const submitClarification = useCallback(async () => {
 		if (busyRef.current) {
@@ -296,6 +304,7 @@ export function useReflectionMachine() {
 		state.clarifyText,
 		state.lastFeedbackType,
 		submitRefinement,
+		dispatch,
 		dispatchError,
 		abortRecording,
 	]);
@@ -315,7 +324,7 @@ export function useReflectionMachine() {
 		} finally {
 			busyRef.current = false;
 		}
-	}, [turnsCount, confirmMirror, posthog, dispatchError]);
+	}, [turnsCount, confirmMirror, posthog, dispatch, dispatchError]);
 
 	const handleNotQuite = useCallback((): boolean => {
 		if (state.screen !== "mirror") {
@@ -332,7 +341,14 @@ export function useReflectionMachine() {
 		});
 		dispatch({ type: "NOT_QUITE" });
 		return true;
-	}, [state.screen, turnsCount, posthog, sessionId, session?.claimStrength]);
+	}, [
+		state.screen,
+		turnsCount,
+		posthog,
+		sessionId,
+		session?.claimStrength,
+		dispatch,
+	]);
 
 	const handleSayMore = useCallback((): boolean => {
 		if (state.screen !== "mirror") {
@@ -349,7 +365,14 @@ export function useReflectionMachine() {
 		});
 		dispatch({ type: "SAY_MORE" });
 		return true;
-	}, [state.screen, turnsCount, posthog, sessionId, session?.claimStrength]);
+	}, [
+		state.screen,
+		turnsCount,
+		posthog,
+		sessionId,
+		session?.claimStrength,
+		dispatch,
+	]);
 
 	const handleGaveUpPathSelection = useCallback(async () => {
 		if (busyRef.current) {
@@ -364,7 +387,7 @@ export function useReflectionMachine() {
 		} finally {
 			busyRef.current = false;
 		}
-	}, [confirmMirror, dispatchError]);
+	}, [confirmMirror, dispatch, dispatchError]);
 
 	const handleSelectExit = useCallback(async () => {
 		if (busyRef.current) {
@@ -445,7 +468,7 @@ export function useReflectionMachine() {
 		} finally {
 			busyRef.current = false;
 		}
-	}, [turnsCount, confirmMirror, dispatchError]);
+	}, [turnsCount, confirmMirror, dispatch, dispatchError]);
 
 	const handleEscalationDismiss = useCallback(async () => {
 		if (busyRef.current) {
@@ -462,7 +485,13 @@ export function useReflectionMachine() {
 		} finally {
 			busyRef.current = false;
 		}
-	}, [recordEscalationResponse, confirmMirror, turnsCount, dispatchError]);
+	}, [
+		recordEscalationResponse,
+		confirmMirror,
+		turnsCount,
+		dispatch,
+		dispatchError,
+	]);
 
 	const startVoiceFromIdle = async () => {
 		if (isRecording) {
@@ -501,7 +530,7 @@ export function useReflectionMachine() {
 			dispatch({ type: "RESET" });
 			busyRef.current = false;
 		}
-	}, [abandon, resetSession, clearRefs, abortRecording]);
+	}, [abandon, resetSession, clearRefs, abortRecording, dispatch]);
 
 	const dispatchAction = (action: ReflectionAction) => {
 		if (action.type === "DISCARD_DRAFT") {

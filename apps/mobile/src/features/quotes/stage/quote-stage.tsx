@@ -1,10 +1,4 @@
-import {
-	Pressable,
-	type StyleProp,
-	type TextStyle,
-	useWindowDimensions,
-	View,
-} from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import {
 	GestureDetector,
 	useExclusiveGestures,

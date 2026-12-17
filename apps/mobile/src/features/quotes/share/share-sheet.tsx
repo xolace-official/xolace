@@ -100,14 +100,14 @@ export function ShareSheet(p: Props) {
 					/>
 				</Animated.View>
 				<View className="flex-1 gap-2.5">
-					{p.canVideo && (
+					{p.canVideo ? (
 						<Segments
 							ink={p.ink}
 							items={KINDS}
 							onChange={p.onKind}
 							value={p.kind}
 						/>
-					)}
+					) : null}
 					<Segments
 						column
 						ink={p.ink}
@@ -127,9 +127,9 @@ export function ShareSheet(p: Props) {
 					label={p.making ? QUOTE_COPY.making : saveLabel}
 					onPress={p.onSave}
 				>
-					{p.making && (
+					{p.making ? (
 						<ActivityIndicator color={p.ink.sheetText} size="small" />
-					)}
+					) : null}
 				</SheetButton>
 				<SheetButton
 					className="flex-1"

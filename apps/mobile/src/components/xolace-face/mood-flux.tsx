@@ -56,6 +56,7 @@ export function MoodFlux({ mood, palette, size }: Props) {
 			face.nod();
 		}
 	});
+	// biome-ignore lint/correctness/useExhaustiveDependencies: mood is the trigger: each new mood plays its arrival gesture; the effect event reads it fresh.
 	useEffect(() => arrive(), [mood]);
 
 	return (

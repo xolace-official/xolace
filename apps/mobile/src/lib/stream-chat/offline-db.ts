@@ -34,7 +34,9 @@ export function resetChatLocalData() {
 	const offlineDb = client?.offlineDb;
 	offlineDb?.state.partialNext({ initialized: false, userId: undefined });
 	settled = settled
-		.catch(() => {})
+		.catch(() => {
+			// The last reset's caller already logged its failure; this one runs regardless.
+		})
 		.then(async () => {
 			// `resetDB` only drops tables through an open handle; a switch that
 			// happened while the app was closed arrives here with none.

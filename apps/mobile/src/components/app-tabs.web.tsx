@@ -8,7 +8,6 @@ import {
 } from "expo-router/ui";
 import { SymbolView } from "expo-symbols";
 import { useThemeColor } from "heroui-native";
-import React from "react";
 import { Pressable, type PressableProps, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { MaxContentWidth } from "@/lib/theme";

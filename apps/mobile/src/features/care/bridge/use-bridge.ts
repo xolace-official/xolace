@@ -1,7 +1,6 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useRef, useState } from "react";
 import { Share } from "react-native";

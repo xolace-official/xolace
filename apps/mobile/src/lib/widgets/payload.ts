@@ -167,7 +167,9 @@ export type WidgetColors = Record<(typeof WIDGET_PALETTE_KEYS)[number], string>;
 
 /** The widget's colours, from the Default theme (a widget can't read CSS variables). */
 function colorsFor(mode: "light" | "dark"): WidgetColors {
-	const theme = THEME_BY_ID.default?.[mode] ?? {};
+	// A record lookup: missing if the Default theme were ever renamed.
+	const entry: (typeof THEME_BY_ID)[string] | undefined = THEME_BY_ID.default;
+	const theme = entry?.[mode] ?? {};
 	const pick = (name: string) => {
 		const value = theme[name];
 		if (!value) {

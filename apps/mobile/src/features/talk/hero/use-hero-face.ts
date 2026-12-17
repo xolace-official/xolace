@@ -35,7 +35,7 @@ export function useHeroFace({
 	}
 	const heardBefore = useRef(heard);
 	const glad = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const smiling = useRef(false);
+	const smiling = useRef<boolean>(false);
 
 	useEffect(() => {
 		clearTimeout(glad.current);

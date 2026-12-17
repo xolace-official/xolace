@@ -26,8 +26,8 @@ export default function IntakeIndex() {
 	const context = useFullContext();
 
 	const posthog = usePostHog();
-	const started = useRef(false);
-	const leaving = useRef(false);
+	const started = useRef<boolean>(false);
+	const leaving = useRef<boolean>(false);
 	useFocusEffect(
 		useCallback(() => {
 			leaving.current = false;

@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/expo";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useAction, useQuery } from "convex/react";
 import {
@@ -40,7 +41,7 @@ type StreamStatusValue = {
 	activate: () => void;
 };
 
-const NOOP = () => {};
+const NOOP = () => undefined;
 const DISCONNECTED: StreamStatusValue = {
 	activate: NOOP,
 	client: null,
@@ -131,6 +132,7 @@ export function StreamChatProvider({
 
 	const activate = useCallback(() => setActivated(true), []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the trigger: retry asks for a fresh token even when nothing else changed.
 	useEffect(() => {
 		if (!(active && clerkUserId) || credential) {
 			return;
@@ -184,7 +186,10 @@ export function StreamChatProvider({
 		};
 
 		const opening = streamOp.current
-			.catch(() => {})
+			.catch((err) => {
+				// Waited on for order only: the open goes ahead after a failed teardown.
+				captureException(err);
+			})
 			.then(async () => {
 				const generation = await chatLocalDataSettled();
 				await client.offlineDb?.init(credential.userId);
@@ -213,6 +218,15 @@ export function StreamChatProvider({
 					});
 				setReady(true);
 				return handshake;
+			})
+			.catch((err: unknown) => {
+				// A failed local-data reset or database open: the old account's cached
+				// chats may still be on disk, so the client is not handed out.
+				captureException(err);
+				if (alive) {
+					setReady(false);
+					setError(true);
+				}
 			});
 		streamOp.current = opening;
 
@@ -220,25 +234,26 @@ export function StreamChatProvider({
 			alive = false;
 			setReady(false);
 			setOfflineReady(false);
-			streamOp.current = opening
-				.catch(() => {})
-				.then(() => client.disconnectUser());
+			// `opening` never rejects (its failure is reported where it happens), so
+			// the teardown runs whether or not the open got that far.
+			streamOp.current = opening.then(() => client.disconnectUser());
 		};
 	}, [client, active, credential, keyMismatch, getStreamToken]);
 
-	const value = useMemo(
-		() => ({
+	const value = useMemo(() => {
+		let status: StreamStatus = "connecting";
+		if (ready && !killed) {
+			status = "ready";
+		} else if (error || killed || keyMismatch || !client) {
+			status = "unavailable";
+		}
+		return {
 			activate,
 			client: ready && !killed ? client : null,
 			retry,
-			status: (ready && !killed
-				? "ready"
-				: error || killed || keyMismatch || !client
-					? "unavailable"
-					: "connecting") as StreamStatus,
-		}),
-		[ready, killed, error, keyMismatch, client, retry, activate]
-	);
+			status,
+		};
+	}, [ready, killed, error, keyMismatch, client, retry, activate]);
 
 	if (!client) {
 		return <StreamStatusContext value={value}>{children}</StreamStatusContext>;

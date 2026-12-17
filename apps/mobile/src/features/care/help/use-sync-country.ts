@@ -33,6 +33,7 @@ export function useSyncCountry(
 	const loaded = preferences != null;
 	const stored = preferences?.country;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retry is the trigger: the timer bumps it to try a failed report again.
 	useEffect(() => {
 		if (!loaded) {
 			return;

@@ -106,12 +106,17 @@ function XolaceWidget(
 	"use no memo";
 	"widget";
 
-	const show = environment.configuration?.show;
-	const pin = show && show !== "xolace" ? props.pinned?.[show] : undefined;
+	// Written by whichever app version last ran: a field added since may be missing.
+	const stored: Partial<WidgetPayload> = props;
+	// A widget placed before its settings existed comes without them.
+	const configuration: Partial<XolaceWidgetConfiguration> | undefined =
+		environment.configuration;
+	const show = configuration?.show;
+	const pin = show && show !== "xolace" ? stored.pinned?.[show] : undefined;
 	const action = pin
 		? // "vent" is the setting's default (widget-configuration.ts), repeated
 			// here because this function can't import it.
-			props.quickActions?.[environment.configuration?.quickAction ?? "vent"]
+			stored.quickActions?.[configuration?.quickAction ?? "vent"]
 		: undefined;
 	const view =
 		pin && action
@@ -135,13 +140,14 @@ function XolaceWidget(
 	});
 
 	// "" until the app has copied the art; an old payload has no field at all.
-	const artDirectory = props.artDirectory ?? "";
+	const artDirectory = stored.artDirectory ?? "";
 
 	// ---- The lock screen (#955): one tint, so only the primary and secondary styles ----
 	// A payload from before these fields has none: it draws without the symbol
 	// and the ring, as a count-less widget would.
-	const lockCountKind = view.lockCountKind ?? "";
-	const lockTitle = view.lockTitle ?? "";
+	const storedView: Partial<WidgetPayload> = view;
+	const lockCountKind = storedView.lockCountKind ?? "";
+	const lockTitle = storedView.lockTitle ?? "";
 	const countSymbols = {
 		days: "sun.max.fill",
 		sparks: "sparkle",
@@ -449,7 +455,7 @@ function XolaceWidget(
 	} as const;
 	const look = looks[view.kind] ?? looks.neutral;
 	const actionSymbol = pin
-		? pinnedActionSymbols[environment.configuration?.quickAction ?? "vent"]
+		? pinnedActionSymbols[configuration?.quickAction ?? "vent"]
 		: look.action;
 	const [glowA, glowB, glowC] = dark ? look.tone.dark : look.tone.light;
 	const ink = dark ? "#FFFFFF" : "#1D1830";
@@ -463,7 +469,7 @@ function XolaceWidget(
 	const isMedium = family === "systemMedium";
 	const art = look.art;
 	const lockedLarge =
-		family === "systemLarge" && props.week?.state === "locked";
+		family === "systemLarge" && stored.week?.state === "locked";
 	const withFlux =
 		art !== null &&
 		artDirectory !== "" &&
@@ -473,7 +479,7 @@ function XolaceWidget(
 	// names Xolace, never the headline's kind.
 	const eyebrow = lockedLarge ? "Xolace" : view.eyebrow || "Xolace";
 	const eyebrowSymbol: SymbolName = lockedLarge ? "sparkles" : look.symbol;
-	const streak = props.streak ?? "";
+	const streak = stored.streak ?? "";
 
 	const margins = environment.widgetContentMargins ?? {
 		bottom: 16,
@@ -732,7 +738,7 @@ function XolaceWidget(
 	const textSize = dynamicTypeSize({ max: "accessibility1" });
 
 	if (family === "systemLarge") {
-		const week = props.week;
+		const week = stored.week;
 		if (week?.state === "locked") {
 			return (
 				<ZStack

@@ -66,8 +66,8 @@ export function useCheckInData(): CheckIn {
 	const episode =
 		fromParams || linkedId || answeredId ? null : useEpisode.getState;
 	// It got moved lays the anchor it returns over the card (#1111).
-	const moving = useEventMove(fromParams ? own : notOwn, (cardId, anchor) =>
-		episode?.().moveCard(cardId, anchor)
+	const moving = useEventMove(fromParams ? own : notOwn, (cardId, movedTo) =>
+		episode?.().moveCard(cardId, movedTo)
 	);
 	const card = moving.card;
 	const reduced = useEffectiveReducedMotion();
@@ -84,8 +84,8 @@ export function useCheckInData(): CheckIn {
 	const [note, setNote] = useState("");
 	const [shareChoice, setShareChoice] = useState<boolean | null>(null);
 	const [saving, setSaving] = useState(false);
-	const left = useRef(false);
-	const answered = useRef(false);
+	const left = useRef<boolean>(false);
+	const answered = useRef<boolean>(false);
 	// Answered elsewhere: open on that answer's step, once it has loaded, once
 	// per card. A second link while open swaps the card under the same screen.
 	const [shownFor, setShownFor] = useState<string | null>(null);

@@ -1,6 +1,6 @@
 import { GlassView } from "expo-glass-effect";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, TextInput } from "react-native";
 import Animated, {
 	type SharedValue,
 	useSharedValue,

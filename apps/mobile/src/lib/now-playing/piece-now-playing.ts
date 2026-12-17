@@ -16,8 +16,8 @@ export type NowPlayingPiece = {
 
 export type PiecePlayback = PlaybackReturn<Playable>;
 
-const noop = () => {};
-const noopAsync = async () => {};
+const noop = () => undefined;
+const noopAsync = () => Promise.resolve();
 /** Nothing loaded: what a player reads while its sound isn't there. */
 export const IDLE_PLAYBACK: PlaybackReturn<never> = {
 	currentTime: 0,

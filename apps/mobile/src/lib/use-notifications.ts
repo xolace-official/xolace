@@ -17,14 +17,15 @@ import { requestPushToken } from "@/lib/push-token";
 import { useAppStore } from "@/store/store";
 
 Notifications.setNotificationHandler({
-	handleNotification: async (notification) => {
+	// Called inside expo's try/await, so a throw here lands as a rejection would.
+	handleNotification: (notification) => {
 		const show = !suppressedInForeground(notification.request.content.data);
-		return {
+		return Promise.resolve({
 			shouldPlaySound: show,
 			shouldSetBadge: show,
 			shouldShowBanner: show,
 			shouldShowList: show,
-		};
+		});
 	},
 });
 
@@ -67,7 +68,9 @@ export function useNotifications() {
 					if (timezone) {
 						await updatePreferences({ notificationTimezone: timezone });
 					}
-				} catch {}
+				} catch {
+					// Best effort: the next launch registers again and resends the zone.
+				}
 			}
 		}
 
@@ -95,7 +98,9 @@ export function useNotifications() {
 
 		return subscribeToNotificationTaps(
 			{
-				clear: native ? Notifications.clearLastNotificationResponse : () => {},
+				clear: native
+					? Notifications.clearLastNotificationResponse
+					: () => undefined,
 				getLast: native
 					? Notifications.getLastNotificationResponse
 					: () => null,

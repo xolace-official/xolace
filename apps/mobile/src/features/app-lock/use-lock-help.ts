@@ -20,7 +20,7 @@ export function useLockHelp(status: AppLockStatus) {
 		setHelp(lockHelpStep(help, { status, type: "status" }));
 	}
 	const send = (event: LockHelpEvent) =>
-		setHelp((current) => lockHelpStep(current, event));
+		setHelp((last) => lockHelpStep(last, event));
 	const current = help.status === status;
 	return {
 		backFromHelp: current && help.backFromHelp,

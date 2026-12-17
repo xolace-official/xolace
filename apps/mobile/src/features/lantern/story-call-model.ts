@@ -36,7 +36,9 @@ export async function openOrCopy(
 	try {
 		await io.openURL(mailtoOf(mail));
 		return "opened";
-	} catch {}
+	} catch {
+		// No mail app: fall through to copying the address.
+	}
 	try {
 		await io.copy(mail.to);
 		io.say(COPY.storyCall.copied, mail.to);

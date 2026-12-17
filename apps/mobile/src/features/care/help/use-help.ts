@@ -53,11 +53,13 @@ export function useHelp({ from, says }: HelpOptions): HelpScreenData {
 	const capture = (event: string, props: Record<string, string | null>) => {
 		try {
 			posthog.capture(event, props);
-		} catch {}
+		} catch {
+			// Analytics never stands between someone and a crisis line.
+		}
 	};
 	const country = countryOf(choice);
 
-	const counted = useRef(false);
+	const counted = useRef<boolean>(false);
 	useEffect(() => {
 		if (counted.current) {
 			return;

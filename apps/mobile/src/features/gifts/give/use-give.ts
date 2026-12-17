@@ -81,6 +81,7 @@ export function useGive(): Give {
 	}, []);
 
 	// Also on the step: the gift may have landed while the store sheet was up.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: purchase.step is a trigger: it re-reads `given` after the store sheet closes.
 	useEffect(() => {
 		if (given) {
 			dispatch({ gifts: given, type: "given" });

@@ -75,6 +75,7 @@ export function useHoldBeneath(
 		}
 	}, [status]);
 	// One account's waiting toast and route never show for the next (A, signed out, B in place).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: userId is the trigger: the cleanup drops the held toast and route each time the account changes.
 	useLayoutEffect(
 		() => () => {
 			dropHeldToast();

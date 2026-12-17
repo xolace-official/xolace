@@ -230,11 +230,21 @@ function makeNote(make: TwigMake): string | null {
 	return make.kind === "making" ? COPY.make.making : null;
 }
 
+type CardText = {
+	ai: boolean;
+	eyebrow: string;
+	note: string | null;
+	row: CardRow;
+	title: string;
+	tone: CardTone;
+	why: string;
+};
+
 export function cardText(
 	twigs: readonly TrailTwig[],
 	states: readonly TwigState[],
 	id: number
-) {
+): CardText {
 	const twig = twigs[id];
 	const state = states[id];
 	if (!(twig && state)) {

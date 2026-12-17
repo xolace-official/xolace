@@ -24,41 +24,44 @@ export function PieceHeading({ piece }: { piece: Piece }) {
 	const ready = piece.state === "ready";
 	const title = piece.title ?? piece.description;
 	const cover = <PieceCover id={piece._id} making={!ready} size={COVER} />;
-	const body = (zoom: boolean) => (
-		<View className="flex-row items-center gap-3">
-			{zoom ? <Link.AppleZoom>{cover}</Link.AppleZoom> : cover}
-			<View className="flex-1 gap-0.5">
-				<View className="flex-row items-baseline gap-2">
-					<AppText
-						className="shrink"
-						numberOfLines={1}
-						testID="piece-title"
-						variant="body"
-						weight="semibold"
-					>
-						{title}
-					</AppText>
-					{piece.isNew ? (
+	const body = (zoom: boolean) => {
+		const shownCover = zoom ? <Link.AppleZoom>{cover}</Link.AppleZoom> : cover;
+		return (
+			<View className="flex-row items-center gap-3">
+				{shownCover}
+				<View className="flex-1 gap-0.5">
+					<View className="flex-row items-baseline gap-2">
 						<AppText
-							color="accentInk"
-							testID="piece-new"
-							variant="caption"
+							className="shrink"
+							numberOfLines={1}
+							testID="piece-title"
+							variant="body"
 							weight="semibold"
 						>
-							{C.new}
+							{title}
 						</AppText>
-					) : null}
+						{piece.isNew ? (
+							<AppText
+								color="accentInk"
+								testID="piece-new"
+								variant="caption"
+								weight="semibold"
+							>
+								{C.new}
+							</AppText>
+						) : null}
+					</View>
+					<AppText
+						color="subtle"
+						testID={ready ? "piece-status-ready" : "piece-status-wait"}
+						variant="caption"
+					>
+						{statusLine(piece)}
+					</AppText>
 				</View>
-				<AppText
-					color="subtle"
-					testID={ready ? "piece-status-ready" : "piece-status-wait"}
-					variant="caption"
-				>
-					{statusLine(piece)}
-				</AppText>
 			</View>
-		</View>
-	);
+		);
+	};
 	if (!ready) {
 		return body(false);
 	}

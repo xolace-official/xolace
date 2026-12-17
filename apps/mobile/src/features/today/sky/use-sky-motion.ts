@@ -33,6 +33,13 @@ export type SkyMotion = {
 	embers: SharedValue<number>;
 };
 
+const firstStarLevel = (phase: TodayPhase) => {
+	if (phase === "evening") {
+		return 0.85;
+	}
+	return phase === "late" ? 1 : 0;
+};
+
 export function useSkyMotion(
 	phase: TodayPhase,
 	reduced: boolean,
@@ -48,7 +55,7 @@ export function useSkyMotion(
 		day: useSharedValue(phase === "day" ? 1 : 0),
 		embers: useSharedValue(late ? 1 : 0),
 		evening: useSharedValue(phase === "evening" || late ? 1 : 0),
-		firstStar: useSharedValue(phase === "evening" ? 0.85 : late ? 1 : 0),
+		firstStar: useSharedValue(firstStarLevel(phase)),
 		moon: useSharedValue(late ? 1 : 0),
 		moonRise: useSharedValue(late ? 1 : 0),
 		night: useSharedValue(late ? 1 : -NIGHT_FEATHER),
@@ -65,6 +72,7 @@ export function useSkyMotion(
 		sunY: useSharedValue(sun.y),
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: m's fields are shared values (stable), but m is a new object each render; phase, reduced and dark are the triggers.
 	useEffect(() => {
 		const r = reduced;
 		const t = (ms: number, easing = EASE_CSS) =>
@@ -79,7 +87,6 @@ export function useSkyMotion(
 						withTiming(to, { duration: ms, easing, ...PLAY_AS_CHOSEN }),
 						PLAY_AS_CHOSEN.reduceMotion
 					);
-		const late = phase === "late";
 		const { sun: suns, ridges, clouds } = skyLook(dark);
 		const target = suns[phase];
 		const snap = shownPhase.current === phase;
@@ -114,9 +121,7 @@ export function useSkyMotion(
 
 		m.clouds.set(snap ? clouds[phase] : withTiming(clouds[phase], t(900)));
 		m.stars.set(later(late ? 1100 : 0, late ? 1 : 0, 1200));
-		m.firstStar.set(
-			later(late ? 1100 : 400, phase === "evening" ? 0.85 : late ? 1 : 0, 1200)
-		);
+		m.firstStar.set(later(late ? 1100 : 400, firstStarLevel(phase), 1200));
 		m.moon.set(later(late ? 700 : 0, late ? 1 : 0, 1000));
 		m.moonRise.set(later(late ? 500 : 0, late ? 1 : 0, 1700, EASE_GLIDE));
 		m.embers.set(later(late ? 1300 : 0, late ? 1 : 0, 1000));

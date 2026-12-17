@@ -1,3 +1,4 @@
+import { captureMessage } from "@sentry/react-native";
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
@@ -50,6 +51,9 @@ export function useRecordDeferredAnswer() {
 			if (recorded) {
 				trackAnswer(posthog, answer);
 			}
-		} catch {}
+		} catch {
+			// The error is not reported: `trackAnswer`'s message can carry the answer.
+			captureMessage("[intake] deferred answer not recorded", "warning");
+		}
 	};
 }

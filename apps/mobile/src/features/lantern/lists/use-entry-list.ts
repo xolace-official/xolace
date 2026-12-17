@@ -89,11 +89,19 @@ function usePastEmptyPages(
 	};
 }
 
+function listKey(of: ListOf) {
+	if ("kind" in of) {
+		return of.kind;
+	}
+	return "subject" in of ? of.subject : "saved";
+}
+
 function useOpened(of: ListOf) {
 	const posthog = usePostHog();
 	const isPreview = useIsPreview();
-	const key = "kind" in of ? of.kind : "subject" in of ? of.subject : "saved";
+	const key = listKey(of);
 	const trackedFor = useRef<string | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: key is the identity of `of`, a new object each render; tracked once per list.
 	useEffect(() => {
 		if (isPreview || trackedFor.current === key) {
 			return;
@@ -106,6 +114,5 @@ function useOpened(of: ListOf) {
 		} else {
 			trackLibrary(posthog, "library_saved_opened");
 		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [key, isPreview, posthog]);
 }

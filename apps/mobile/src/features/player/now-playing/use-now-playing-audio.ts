@@ -28,6 +28,7 @@ export function useNowPlayingAudio(
 	useEffect(() => () => publishPlayback(null), []);
 
 	const startAt = useRef<{ at: number; play: boolean } | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once per loaded track; p and posthog are read as they are then.
 	useEffect(() => {
 		if (!p.track) {
 			return;
@@ -41,8 +42,8 @@ export function useNowPlayingAudio(
 			return;
 		}
 		togglePlayback(p, posthog);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [p.track, slug]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once the restored track loads.
 	useEffect(() => {
 		const start = startAt.current;
 		if (start === null || !p.isLoaded) {
@@ -56,7 +57,6 @@ export function useNowPlayingAudio(
 				}
 			})
 			.catch((e) => console.error("[useNowPlayingAudio] resume failed:", e));
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [p.isLoaded]);
 
 	useSleepCountdown(p, nowPlayingPlayback);

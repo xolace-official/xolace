@@ -24,8 +24,9 @@ async function getInfoFromAppStore(
 			{ cache: "no-store" }
 		);
 
+		// The store's JSON: a result may come without either field.
 		const data = (await response.json()) as {
-			results: { trackViewUrl: string; version: string }[];
+			results: { trackViewUrl?: string; version?: string }[];
 		};
 
 		const firstResult = data.results[0];
@@ -64,7 +65,7 @@ async function getInfoFromPlayStore(
 	}
 }
 
-export async function getAppInfoFromTheStore(
+export function getAppInfoFromTheStore(
 	country = ""
 ): Promise<AppInfoFromStore | null> {
 	const selectedFunction = Platform.select({
@@ -76,7 +77,7 @@ export async function getAppInfoFromTheStore(
 		return selectedFunction(country);
 	}
 
-	return null;
+	return Promise.resolve(null);
 }
 
 export function shouldUpdateApp(

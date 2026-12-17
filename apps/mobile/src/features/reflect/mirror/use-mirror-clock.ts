@@ -32,11 +32,13 @@ export function useMirrorClock(
 	}, false);
 	const { setActive } = frame;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
 	useEffect(() => {
 		e.set(reduced ? cap : 0);
 		done.set(reduced);
 	}, [landN, cap, reduced, e, done]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
 	useEffect(() => {
 		setActive(running && !reduced);
 		return () => setActive(false);

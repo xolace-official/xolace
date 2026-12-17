@@ -62,7 +62,7 @@ export function ChimeTile({
 				accessibilityRole="button"
 				className="gap-2"
 				delayLongPress={TILE.previewMs}
-				onLongPress={() => {}}
+				onLongPress={() => undefined}
 				onPress={onPlay}
 				onPressIn={() => setPreview(true)}
 				onPressOut={() => setPreview(false)}

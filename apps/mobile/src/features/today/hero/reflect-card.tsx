@@ -154,9 +154,8 @@ export function ReflectCard() {
 				pointerEvents="box-none"
 				style={scaleStyle}
 			>
-				{chosen ? (
-					<Choices onBack={writeInstead} />
-				) : size && (!idle || (input && mic)) ? (
+				{chosen ? <Choices onBack={writeInstead} /> : null}
+				{!chosen && size && (!idle || (input && mic)) ? (
 					<CardA11y
 						card={{ height: size.h, width: size.w, x: 0, y: 0 }}
 						cardRef={cardRef}
@@ -165,7 +164,7 @@ export function ReflectCard() {
 							idle && input && mic
 								? {
 										input,
-										label: (placeholders[0] ?? "").replace("…", ""),
+										label: placeholders[0].replace("…", ""),
 										mic: { ...mic, x: input.x + mic.x, y: input.y + mic.y },
 									}
 								: undefined

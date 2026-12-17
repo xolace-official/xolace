@@ -12,9 +12,12 @@ const totals = new WeakMap<
 
 function seed(client: StreamChat): number | null {
 	const me = client.user;
-	return me && "total_unread_count" in me
-		? (me.total_unread_count ?? null)
-		: null;
+	if (!(me && "total_unread_count" in me)) {
+		return null;
+	}
+	// Server data: typed as a number, but nothing stops it arriving empty.
+	const total: number | null | undefined = me.total_unread_count;
+	return total ?? null;
 }
 
 function totalFor(client: StreamChat): number | null {
@@ -34,7 +37,7 @@ export function useUnreadBadge(): number | null {
 	const subscribe = useCallback(
 		(onStoreChange: () => void) => {
 			if (!connected) {
-				return () => {};
+				return () => undefined;
 			}
 			totalFor(connected);
 			const { unsubscribe } = connected.on((event) => {

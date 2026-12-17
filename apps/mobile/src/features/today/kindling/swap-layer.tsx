@@ -21,8 +21,8 @@ type Props = {
 export function SwapLayer({ out, fadeIn, reduced, children }: Props) {
 	const opacity = useSharedValue(fadeIn ? 0 : 1);
 	const leaving = out !== null;
-	const fade = useEffectEvent((out: boolean) => {
-		if (out) {
+	const fade = useEffectEvent((fadeOut: boolean) => {
+		if (fadeOut) {
 			opacity.set(
 				withTiming(0, {
 					duration: reduced ? REDUCED_FADE_MS : SWAP.outMs,
@@ -35,12 +35,12 @@ export function SwapLayer({ out, fadeIn, reduced, children }: Props) {
 		if (opacity.get() === 1) {
 			return;
 		}
-		const fadeIn = withTiming(1, {
+		const rise = withTiming(1, {
 			duration: reduced ? REDUCED_FADE_MS : SWAP.inMs,
 			easing: EASE_OUT,
 			...PLAY_AS_CHOSEN,
 		});
-		opacity.set(reduced ? fadeIn : withDelay(SWAP.inAt, fadeIn));
+		opacity.set(reduced ? rise : withDelay(SWAP.inAt, rise));
 	});
 	useEffect(() => {
 		fade(leaving);

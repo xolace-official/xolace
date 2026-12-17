@@ -5,7 +5,6 @@ import { LABEL, S } from "@/components/settings-kit/settings-layout";
 import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
 import { useHeaderOptions } from "@/lib/header-options";
-import { a11yHidden } from "@/lib/utils";
 
 /**
  * @public The redesign's shared kit (F5), for the screen PRs.

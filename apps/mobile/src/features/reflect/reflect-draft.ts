@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/expo";
+import { captureException } from "@sentry/react-native";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import type { ReflectionStateName } from "@/features/reflect/session/types";
@@ -40,7 +41,11 @@ export function clearReflectDraft(): Promise<void> {
 	clearTimeout(pendingWrite);
 	pendingWrite = undefined;
 	pendingSave = undefined;
-	return zustandJSONStorage.removeItem(KEY).catch(() => {});
+	// A failed remove leaves the text on disk until it expires (MAX_AGE_MS), so a
+	// wipe or a sent reflection could come back: reported, without the draft.
+	return zustandJSONStorage.removeItem(KEY).catch((error: unknown) => {
+		captureException(error);
+	});
 }
 
 export function wipeReflectDraft(): Promise<void> {
@@ -78,9 +83,9 @@ export function usePersistReflectDraft(
 			pendingWrite = undefined;
 			pendingSave = undefined;
 			const draft: StoredDraft = { savedAt: Date.now(), text, userId };
-			void zustandJSONStorage
-				.setItem(KEY, JSON.stringify(draft))
-				.catch(() => {});
+			void zustandJSONStorage.setItem(KEY, JSON.stringify(draft)).catch(() => {
+				// Best effort: an unsaved draft only loses the restore after a kill.
+			});
 		};
 		const timer = setTimeout(save, WRITE_DEBOUNCE_MS);
 		pendingWrite = timer;

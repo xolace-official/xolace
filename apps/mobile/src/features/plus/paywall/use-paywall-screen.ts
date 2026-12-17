@@ -69,7 +69,7 @@ export function usePaywallScreen({
 	const [selected, setSelected] = useState<PlanId>("annual");
 	const [busy, setBusy] = useState(false);
 	const [retrying, setRetrying] = useState(false);
-	const exiting = useRef(false);
+	const exiting = useRef<boolean>(false);
 	const [isExiting, setIsExiting] = useState(false);
 
 	const annualPkg = offerings?.current?.annual ?? null;
@@ -85,6 +85,7 @@ export function usePaywallScreen({
 	// Payments live but nothing to sell. Never show a purchasable-looking CTA here
 	// (App Review 2.1 "unresponsive button").
 	const plansUnavailable =
+		// biome-ignore lint/suspicious/noUnnecessaryConditions: payments is a feature flag (appConfig); the check keeps the payments-off build right.
 		appConfig.features.payments && !annualPkg && !monthlyPkg;
 
 	useEffect(() => {
@@ -99,13 +100,12 @@ export function usePaywallScreen({
 		refreshOfferings().finally(() => setRetrying(false));
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: fire once on mount; summary is attribution detail, not a re-fire trigger.
 	useEffect(() => {
 		posthog.capture("paywall_opened", {
 			session_count: summary?.sessionCount ?? null,
 			surface: surface ?? null,
 		});
-		// Fire once on mount; summary is attribution detail, not a re-fire trigger.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
 	const selectedPkg = selected === "annual" ? annualPkg : monthlyPkg;
@@ -176,7 +176,10 @@ export function usePaywallScreen({
 			annual: priceOf(annualPkg, "annual"),
 			busy,
 			buyDisabled:
-				busy || isPlus || (appConfig.features.payments && !selectedPkg),
+				busy ||
+				isPlus ||
+				// biome-ignore lint/suspicious/noUnnecessaryConditions: payments is a feature flag (appConfig); the check keeps the payments-off build right.
+				(appConfig.features.payments && !selectedPkg),
 			highlighted: surface ? PAYWALL_SURFACE_FEATURE[surface] : null,
 			isExiting,
 			line: surface

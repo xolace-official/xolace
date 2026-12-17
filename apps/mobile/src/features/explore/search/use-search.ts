@@ -1,3 +1,4 @@
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { router } from "expo-router";
@@ -68,7 +69,9 @@ function useSearchRows(from: "results" | "see_all"): SearchRowActions & {
 				if (action === Share.sharedAction) {
 					trackLibrary(posthog, "library_entry_shared", { slug: entry.slug });
 				}
-			} catch {}
+			} catch (error) {
+				captureException(error);
+			}
 		},
 		tap: (section, position) =>
 			posthog.capture("browse_search_result_tapped", {

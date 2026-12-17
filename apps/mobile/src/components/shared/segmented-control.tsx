@@ -28,8 +28,8 @@ type ContextValue = {
 
 const SegmentedControlContext = createContext<ContextValue>({
 	measurements: {},
-	onValueChange: () => {},
-	setMeasurements: () => {},
+	onValueChange: () => undefined,
+	setMeasurements: () => undefined,
 	value: "",
 });
 

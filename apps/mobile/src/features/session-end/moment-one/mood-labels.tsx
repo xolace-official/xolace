@@ -1,4 +1,3 @@
-import { View } from "react-native";
 import Animated, { type useAnimatedStyle } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";

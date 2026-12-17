@@ -43,7 +43,7 @@ function useOpenAt(
 	maxScroll: number,
 	scroll: Scroll
 ) {
-	const done = useRef(false);
+	const done = useRef<boolean>(false);
 	useEffect(() => {
 		if (done.current || share === null || !fontsReady || maxScroll <= 0) {
 			return;
@@ -55,7 +55,7 @@ function useOpenAt(
 
 const SETTLE_MS = 450;
 function useStartAt(at: number | undefined, maxScroll: number, scroll: Scroll) {
-	const done = useRef(false);
+	const done = useRef<boolean>(false);
 	useEffect(() => {
 		if (done.current || at === undefined || maxScroll <= 0) {
 			return;

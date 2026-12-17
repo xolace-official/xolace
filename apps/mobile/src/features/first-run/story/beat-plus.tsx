@@ -107,8 +107,8 @@ export function BeatPlus({ eng }: { eng: SharedValue<SEng> }) {
 		}
 		const d = Skia.Paint();
 		d.setColor(Skia.Color(dotInk));
-		for (const s of SIG) {
-			c.drawCircle(s.x, s.y, DOT / 2, d);
+		for (const sig of SIG) {
+			c.drawCircle(sig.x, sig.y, DOT / 2, d);
 		}
 		c.restore();
 		return rec.finishRecordingAsPicture();

@@ -18,9 +18,9 @@ describe("the lock", () => {
 	});
 
 	it("counts New's tracks, which carry no `plus`, as Xolace+", () => {
-		const it = fromTrack(FRESH[0]);
-		expect(it.plus).toBe(true);
-		expect(itemLabel(it, itemMeta(it), true)).toMatch(/Xolace\+, locked$/);
+		const item = fromTrack(FRESH[0]);
+		expect(item.plus).toBe(true);
+		expect(itemLabel(item, itemMeta(item), true)).toMatch(/Xolace\+, locked$/);
 	});
 });
 

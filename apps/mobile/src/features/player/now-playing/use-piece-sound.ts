@@ -97,6 +97,7 @@ export function usePieceSound(
 			p.toggle();
 		}
 	}, [p.track, p.toggle, attempt, pieceId]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once the restored sound loads.
 	useEffect(() => {
 		const back = resume.current;
 		if (!(back && p.isLoaded)) {
@@ -110,7 +111,6 @@ export function usePieceSound(
 				}
 			})
 			.catch((e: unknown) => console.error("[piece player] resume failed:", e));
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the restored sound loads
 	}, [p.isLoaded]);
 }
 
@@ -165,10 +165,10 @@ function useTendOnFinish(
 	const tended = useRef(false);
 	const armedLaps = useRef(playback.laps);
 	// The sound outlives an opening: a finish heard before this twig isn't its.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-arm on the twig only, never on the finish itself.
 	useEffect(() => {
 		tended.current = playback.didJustFinish;
 		armedLaps.current = playback.laps;
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm on the twig only, never on the finish itself
 	}, [stepId]);
 	useEffect(() => {
 		const finished =

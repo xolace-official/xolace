@@ -93,7 +93,7 @@ describe("runSignIn", () => {
 
 	it("keeps the root readers waiting while getOrCreate is slow", async () => {
 		const store = fakeStore();
-		let land = () => {};
+		let land: () => void = () => undefined;
 		const slow = new Promise<void>((resolve) => {
 			land = resolve;
 		});
@@ -113,7 +113,10 @@ describe("runSignIn", () => {
 		runSignIn(
 			"apple",
 			deps(store, holdOn(store), {
-				getOrCreate: () => new Promise(() => {}),
+				getOrCreate: () =>
+					new Promise(() => {
+						// Never answers.
+					}),
 			})
 		);
 		await vi.advanceTimersByTimeAsync(HOLD_MS - 1);

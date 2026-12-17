@@ -13,6 +13,7 @@ function localDay(): string {
 /** The device's local day ("YYYY-MM-DD"), turning over at its midnight. */
 function useLocalDay(): string {
 	const [day, setDay] = useState(localDay);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: day is the trigger: each new day schedules the next midnight's timer.
 	useEffect(() => {
 		const next = new Date();
 		next.setHours(24, 0, 1, 0);

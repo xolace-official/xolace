@@ -23,7 +23,7 @@ export function FreezeTip() {
 	const { tip, closeTip } = useYouUi();
 	const { streak, freeze, buying } = state;
 	const shown = Boolean(tip.open && tip.top > 0 && streak && freeze);
-	const explanation = useRef<ViewInstance>(null);
+	const explanation = useRef<ViewInstance | null>(null);
 
 	useEffect(() => {
 		if (!shown) {

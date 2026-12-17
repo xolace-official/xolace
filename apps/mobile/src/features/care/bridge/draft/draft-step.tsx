@@ -8,7 +8,6 @@ import { AppText } from "@/components/shared/app-text";
 import { BackButton } from "@/components/shared/back-button";
 import { CtaButton } from "@/components/shared/cta-button";
 import { FluxFace } from "@/components/shared/flux-face";
-import type { IconName } from "@/components/shared/icon";
 import { useBridgeScreen } from "@/features/care/bridge/bridge-data";
 import { recipientOf } from "@/features/care/bridge/bridge-model";
 import { QuietButton } from "@/features/care/bridge/chrome/buttons";

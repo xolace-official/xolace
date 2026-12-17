@@ -71,7 +71,7 @@ export function renderTree(node: ReactNode): RenderedTree {
 	};
 }
 
-const noop = () => {};
+const noop = () => undefined;
 let currentUpdatePriority: number = NoEventPriority;
 const reconciler = Reconciler({
 	afterActiveInstanceBlur: noop,

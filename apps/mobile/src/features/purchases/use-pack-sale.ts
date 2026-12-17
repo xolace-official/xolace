@@ -50,6 +50,7 @@ export function usePackSale(surface?: PackSurface): PackSale {
 	const waiting = isWaiting(purchase);
 
 	// Also on the step: the credits may have landed while the store sheet was up.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: purchase.step is a trigger: it re-reads `granted` after the store sheet closes.
 	useEffect(() => {
 		if (granted !== undefined) {
 			dispatch({ total: granted, type: "granted" });

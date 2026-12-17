@@ -1,11 +1,6 @@
-import { type ReactNode, useRef } from "react";
-import { ScrollView, type ScrollViewInstance, View } from "react-native";
-import {
-	Footnote,
-	Rows,
-	SectionTitle,
-	SettingsCard,
-} from "@/components/settings-kit/parts";
+import { useRef } from "react";
+import { ScrollView, type ScrollViewInstance } from "react-native";
+import { Rows, SettingsCard } from "@/components/settings-kit/parts";
 import { TileRow } from "@/components/settings-kit/tile-row";
 import { LegalBottomSheet } from "@/components/shared/legal-bottom-sheet";
 import { PRIVACY_POLICY } from "@/components/shared/legal-content";

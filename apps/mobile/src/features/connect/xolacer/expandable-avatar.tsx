@@ -40,7 +40,7 @@ export function ExpandableAvatar({
 	name: string;
 	children: ReactNode;
 }) {
-	const anchor = useRef<ViewInstance>(null);
+	const anchor = useRef<ViewInstance | null>(null);
 	const [open, setOpen] = useState(false);
 	const { width, height } = useWindowDimensions();
 	const { isDark } = useAppTheme();

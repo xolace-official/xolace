@@ -23,7 +23,7 @@ export function useWhatsNew(): WhatsNew {
 			next: next ?? "close",
 			release: entry.id,
 		});
-	}, [posthog, next, entry.id]);
+	}, [posthog, next]);
 
 	return {
 		actions: {

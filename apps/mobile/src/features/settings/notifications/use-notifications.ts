@@ -1,10 +1,10 @@
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { chatNotificationsAllowed } from "@xolace/backend/convex/lib/chatNotifications";
 import { useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { AppState, Linking } from "react-native";
-import { NOTIFY_COPY } from "@/features/settings/notifications/copy";
 import type {
 	Notifications,
 	ReachMeOn,
@@ -77,7 +77,10 @@ export function useNotifications(
 		}
 		try {
 			await updatePreferences({ notificationTimezone: timezone });
-		} catch {}
+		} catch {
+			// Best effort: the next sync (each time notifications are turned on or the
+			// app registers) sends the device's zone again.
+		}
 	};
 
 	const readyToDeliver = async (autoEnable = true) => {
@@ -102,7 +105,10 @@ export function useNotifications(
 			if (token) {
 				await removeToken({ pushToken: token });
 			}
-		} catch {}
+		} catch (error) {
+			// A token left on the server keeps sending pushes; worth knowing about.
+			captureException(error);
+		}
 	};
 
 	const applyToggles = async (next: { gentle: boolean; chat: boolean }) => {

@@ -53,7 +53,7 @@ export function YouUiProvider({
 		const target = startTarget(start);
 		return target ? { key: 1, target } : null;
 	});
-	const tabs = useRef<CollapsingTabsRef>(null);
+	const tabs = useRef<CollapsingTabsRef | null>(null);
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	useEffect(() => () => clearTimeout(timer.current), []);
 

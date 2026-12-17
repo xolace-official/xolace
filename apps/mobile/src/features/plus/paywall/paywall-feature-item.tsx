@@ -44,17 +44,17 @@ export function PaywallFeatureItem({
 					>
 						{title}
 					</AppText>
-					{isHighlighted && (
+					{isHighlighted ? (
 						<Chip className="shrink-0" color="accent" size="sm">
 							<Chip.Label>This unlocks it</Chip.Label>
 						</Chip>
-					)}
+					) : null}
 				</View>
-				{description && (
+				{description ? (
 					<AppText className="text-[13px] text-muted leading-5">
 						{description}
 					</AppText>
-				)}
+				) : null}
 			</View>
 		</View>
 	);
