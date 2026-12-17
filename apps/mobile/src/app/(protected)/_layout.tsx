@@ -15,7 +15,6 @@ import { ROOT_HOSTS } from "@/features/navigation/hosts";
 import { ROOT_SCREENS } from "@/features/navigation/root-screens";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { NO_GESTURE, screenOptions } from "@/lib/root-screen";
-import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 import {
 	StreamChatProvider,
 	StreamOverlayProvider,
@@ -46,12 +45,6 @@ function AppLockLaunchHold() {
 	return null;
 }
 
-/** The blocked screens on show, for the app lock's screen privacy (#1141). */
-function PrivateScreens() {
-	usePrivateScreens(ROOT_SCREENS);
-	return null;
-}
-
 export default function ProtectedLayout() {
 	useNotifications();
 	useClaimLegacyAccountFlags();
@@ -70,7 +63,6 @@ export default function ProtectedLayout() {
 	return (
 		<AppLockData userId={userId}>
 			<AppLockLaunchHold />
-			<PrivateScreens />
 			<AppLockCover help={lockHelp} launchCoverUp={launchCoverUp}>
 				<StreamOverlayProvider>
 					<StreamChatProvider>
