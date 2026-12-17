@@ -6,6 +6,9 @@ import { type ScreenContext, screenOptions } from "@/lib/root-screen";
 
 const PROTECTED = path.resolve(import.meta.dirname, "../../app/(protected)");
 
+/** A route file: `.js`, `.jsx`, `.ts` or `.tsx`, with or without a platform suffix. */
+const ROUTE_FILE = /^([^_+].*?)(\.(ios|android|native|web))?\.[jt]sx?$/;
+
 const ROUTE_FILES = [".tsx", ".ios.tsx", ".android.tsx", ".native.tsx"];
 
 const routeExists = (name: string) =>
@@ -32,7 +35,11 @@ describe("ROOT_SCREENS", () => {
 	});
 });
 
-/** Each route's name in the (protected) stack: a folder with a layout is one route. */
+/**
+ * Each route's name in the (protected) stack. A folder with a layout is one route, its own
+ * stack: the screens inside it (settings' pages, each tab's, crisis resources') are never
+ * listed here and can't be blocked, since screen privacy walks only this stack.
+ */
 function routeNames(dir: string, prefix = ""): string[] {
 	return readdirSync(dir).flatMap((entry) => {
 		const full = path.join(dir, entry);
@@ -40,23 +47,16 @@ function routeNames(dir: string, prefix = ""): string[] {
 			const nested = readdirSync(full).some((f) => f.startsWith("_layout."));
 			return nested ? [prefix + entry] : routeNames(full, `${prefix}${entry}/`);
 		}
-		const route = entry.match(/^([^_+].*?)(\.(ios|android|native))?\.tsx$/);
+		const route = entry.match(ROUTE_FILE);
 		return route ? [prefix + route[1]] : [];
 	});
 }
 
 /**
- * Routes with no entry, which block nothing: the layout lists the first three itself, and
- * the rest are full screens on the stack's defaults, which hide whatever is beneath.
+ * Routes with no entry, which block nothing: the layout lists `(tabs)`, `dev` and `index`
+ * itself, and `settings` is a nested stack on the stack's defaults (a full screen).
  */
-const UNLISTED = [
-	"(tabs)",
-	"achievements/[achievementId]",
-	"achievements/index",
-	"dev",
-	"index",
-	"settings",
-];
+const UNLISTED = ["(tabs)", "dev", "index", "settings"];
 
 /** The screens whose words are the user's own (spec #1135, story 26). */
 const BLOCKED = [
@@ -74,8 +74,12 @@ const BLOCKED = [
 	"voice-vent", // venting
 ];
 
-/** Never blocked, even over a blocked screen: crisis help and every share screen (stories 27, 28). */
-const ALWAYS_ALLOWED = [
+/**
+ * Never blocked, even over a blocked screen: crisis help and every share screen (stories
+ * 27, 28). An allowed screen ends the walk, so it lets go of the screen beneath: pinned
+ * exactly, so no sheet over Talk turns allowed by accident.
+ */
+const ALLOWED = [
 	"badge-share", // badges
 	"crisis-resources",
 	"library/[slug]", // Lantern
@@ -91,12 +95,11 @@ describe("ROOT_SCREENS capture while the app lock is on", () => {
 		expect(blocked.sort()).toEqual(BLOCKED);
 	});
 
-	it("always allows crisis resources and every share screen", () => {
-		for (const name of ALWAYS_ALLOWED) {
-			expect(ROOT_SCREENS.find((s) => s.name === name)?.capture).toBe(
-				"allowed"
-			);
-		}
+	it("allows exactly crisis resources and every share screen", () => {
+		const allowed = ROOT_SCREENS.filter((s) => s.capture === "allowed").map(
+			(s) => s.name
+		);
+		expect(allowed.sort()).toEqual(ALLOWED);
 	});
 
 	// Screen privacy reads presentations with a stand-in context (`private-screens.ts`).
@@ -121,7 +124,7 @@ describe("ROOT_SCREENS capture while the app lock is on", () => {
 		expect(changes).toEqual([]);
 	});
 
-	it("gives every route a choice, so a new one can't skip it", () => {
+	it("gives every route of the stack a choice, so a new one can't skip it", () => {
 		const listed = new Set(ROOT_SCREENS.map((s) => s.name));
 		const unlisted = [...new Set(routeNames(PROTECTED))].filter(
 			(name) => !listed.has(name)
