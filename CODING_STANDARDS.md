@@ -47,8 +47,8 @@ and explicit intent over brevity.
 
 ## React
 
-**React Compiler is on** (web, admin, mobile): write plain components and let it
-memoize. Add `useMemo`, `useCallback` or `memo()` only for:
+**React Compiler is on** (web, admin, mobile, and `packages/ui` through web and
+admin's builds): write plain components and let it memoize. Add `useMemo`, `useCallback` or `memo()` only for:
 
 - a Context Provider `value` object;
 - functions in `useEffect` dependency arrays (removing them loops the effect);
@@ -57,15 +57,16 @@ memoize. Add `useMemo`, `useCallback` or `memo()` only for:
 - `memo()` on a component that opts out with `"use no memo"`.
 
 The `no-manual-memo` Grit plugin reports every `useMemo`, `useCallback` and `memo()`
-in web, admin and mobile (tests excepted). One that stays names its case on the line
-above: `// biome-ignore lint/plugin/no-manual-memo: Provider value object`.
-`packages/ui` is left out: its vendored shadcn components may not go through the
-compiler. Mobile code from before the rule is listed as debt in
-`apps/mobile/biome.json` (`docs/plan/lint-debt.md`).
+in web, admin, `packages/ui` and mobile (tests excepted). One that stays names its
+case on the line above: `// biome-ignore lint/plugin/no-manual-memo: Provider value
+object`. Code from before the rule is listed as debt: mobile's in
+`apps/mobile/biome.json`, four `packages/ui` files in the root `biome.json`
+(`docs/plan/lint-debt.md`).
 
 The compiler skips a function it can't handle without a word, and that function then
-re-renders unmemoized. `apps/mobile/src/react-compiler-coverage.test.ts` compiles
-every mobile source file as a release build does and fails on a skip it doesn't list.
+re-renders unmemoized. A `react-compiler-coverage.test.ts` in mobile, web and admin
+(admin's also covers `packages/ui`) compiles every source file as a release build
+does and fails on a skip it doesn't list.
 When it fails, change the code (the usual causes: reading `ref.current` during
 render, `try/finally`, a conditional inside `try`); never add to its list. A file on
 the list is the one place a manual memo can still pay off.

@@ -250,6 +250,7 @@
         "@xolace/config": "workspace:*",
         "tailwindcss": "catalog:",
         "typescript": "catalog:",
+        "vitest": "catalog:",
       },
     },
     "packages/backend": {
