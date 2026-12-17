@@ -22,11 +22,23 @@ const REGISTRY: readonly RootScreen[] = [
 
 type Route = { key: string; name: string };
 
-/** The root navigator's state with these routes in the (protected) stack, last on top. */
-const shown = (routes: Route[], index = routes.length - 1) => ({
+type Group = { key: string; name: string; state?: unknown };
+
+/** The root navigation state as expo-router 58 gives it: the app's stack inside `__root`. */
+const rooted = (group: Group) => ({
 	index: 0,
-	routes: [{ key: "protected", name: "(protected)", state: { index, routes } }],
+	routes: [
+		{
+			key: "root",
+			name: "__root",
+			state: { index: 0, routes: [group] },
+		},
+	],
 });
+
+/** These routes in the (protected) stack, last on top. */
+const shown = (routes: Route[], index = routes.length - 1) =>
+	rooted({ key: "protected", name: "(protected)", state: { index, routes } });
 
 const r = (name: string, key = `${name}-1`): Route => ({ key, name });
 
@@ -85,30 +97,19 @@ describe("privateScreensShown", () => {
 		expect(
 			privateScreensShown(shown([r("talk"), r("quotes/index")], 0), REGISTRY)
 		).toEqual(["talk-1"]);
-		const partial = {
-			index: 0,
-			routes: [
-				{
-					key: "protected",
-					name: "(protected)",
-					state: { routes: [r("(tabs)"), r("talk")] },
-				},
-			],
-		};
+		const partial = rooted({
+			key: "protected",
+			name: "(protected)",
+			state: { routes: [r("(tabs)"), r("talk")] },
+		});
 		expect(privateScreensShown(partial, REGISTRY)).toEqual(["talk-1"]);
 	});
 
 	it("gives nothing outside the signed-in app, or before its stack exists", () => {
-		const firstRun = {
-			index: 0,
-			routes: [{ key: "first-run", name: "(first-run)" }],
-		};
+		const firstRun = rooted({ key: "first-run", name: "(first-run)" });
 		expect(privateScreensShown(firstRun, REGISTRY)).toEqual([]);
 		expect(
-			privateScreensShown(
-				{ index: 0, routes: [{ key: "p", name: "(protected)" }] },
-				REGISTRY
-			)
+			privateScreensShown(rooted({ key: "p", name: "(protected)" }), REGISTRY)
 		).toEqual([]);
 		expect(privateScreensShown(undefined, REGISTRY)).toEqual([]);
 	});

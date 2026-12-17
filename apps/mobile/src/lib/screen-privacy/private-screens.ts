@@ -33,6 +33,17 @@ const ANY_CONTEXT: ScreenContext = {
 const seesThrough = (screen: RootScreen) =>
 	SEE_THROUGH.has(screenOptions(screen, ANY_CONTEXT)?.presentation ?? "card");
 
+/** The (protected) stack, wherever it sits: expo-router 58 nests the app's root in `__root`. */
+function signedInStack(stack: Stack | undefined): Stack | undefined {
+	for (const route of stack?.routes ?? []) {
+		const found =
+			route.name === "(protected)" ? route.state : signedInStack(route.state);
+		if (found) {
+			return found;
+		}
+	}
+}
+
 /**
  * The route keys of the `blocked` screens on show in the signed-in app, top first: the
  * top screen, then each one beneath a see-through screen (a sheet), down to the first that
@@ -43,7 +54,7 @@ export function privateScreensShown(
 	root: Stack | undefined,
 	registry: readonly RootScreen[]
 ): string[] {
-	const stack = root?.routes.find((r) => r.name === "(protected)")?.state;
+	const stack = signedInStack(root);
 	if (!stack) {
 		return [];
 	}
