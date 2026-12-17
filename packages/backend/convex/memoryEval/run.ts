@@ -497,7 +497,10 @@ async function answer(context: string, ask: string, today: string) {
 	return text(res);
 }
 
-type Verdict = { pass: boolean; why: string };
+interface Verdict {
+	pass: boolean;
+	why: string;
+}
 
 /** The judge's verdict in its reply, or null when the reply holds none. */
 export function parseVerdict(raw: string): Verdict | null {

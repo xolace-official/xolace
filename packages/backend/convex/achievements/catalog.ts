@@ -45,16 +45,16 @@ export type GoalCounter =
 	| "pieces_read"
 	| "areas_unlocked";
 
-export type Achievement = {
+export interface Achievement {
 	achievementId: string;
 	artKey: string;
 	category: AchievementCategory;
-	title: string;
 	copy: string;
-	sparks: Sparks;
 	/** Absent on one-offs with nothing to count toward (Joined, First talk, …). */
 	goal?: { counter: GoalCounter; target: number };
-};
+	sparks: Sparks;
+	title: string;
+}
 
 const showingUp = (days: number, sparks: Sparks) =>
 	({

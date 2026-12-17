@@ -33,6 +33,8 @@ import {
 } from "../test/mocks.helpers";
 import { SETTING_UP_MAX_MS } from "./settingUp";
 
+const NOT_AUTHENTICATED = /Not authenticated/;
+
 const WHY =
 	"You said the mornings are the hardest, so this is one slow minute before the day starts.";
 const twig = (actionType: string, order: number) => ({
@@ -150,6 +152,7 @@ async function complete(user: SeededUser, sessionId: Id<"sessions">) {
 	await user.t.mutation(api.sessions.completeSession, { sessionId });
 }
 
+// biome-ignore lint/style/useConsistentTypeDefinitions: cast from a scheduled call's args (a Record), which needs the index signature an interface lacks.
 type RunArgs = {
 	emotionalProfileId: Id<"emotional_profiles">;
 	sessionId: Id<"sessions">;
@@ -221,7 +224,7 @@ describe("paths.settingUp.get", () => {
 	it("rejects an unauthenticated caller", async () => {
 		await expect(
 			asUnauthed().query(api.paths.settingUp.get, {})
-		).rejects.toThrow(/Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED);
 	});
 
 	it("returns the session from the moment a qualifying session ends", async () => {

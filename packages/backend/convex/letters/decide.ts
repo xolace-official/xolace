@@ -37,7 +37,12 @@ export type LetterCheck =
 	/** Stored waiting, and may be placed. */
 	| { kind: "pass" };
 
-export type LetterCheckDeps = {
+export interface LetterCheckDeps {
+	/**
+	 * The letters classifier; `null` when it couldn't answer. Shouldn't reject;
+	 * if it does, `checkLetterText` reads that as `null`.
+	 */
+	classify: (text: string) => Promise<LetterVerdict | null>;
 	/**
 	 * The sender's safety: intake's `checkWordsSafety` with the letters phrase
 	 * floor. Moderation down (`moderationUnavailable`) makes this half
@@ -46,12 +51,7 @@ export type LetterCheckDeps = {
 	 * unavailable.
 	 */
 	safety: (text: string) => Promise<WordsVerdict>;
-	/**
-	 * The letters classifier; `null` when it couldn't answer. Shouldn't reject;
-	 * if it does, `checkLetterText` reads that as `null`.
-	 */
-	classify: (text: string) => Promise<LetterVerdict | null>;
-};
+}
 
 /** Contact details or a link, found without a model. */
 export function patternCategory(text: string): FixableCategory | null {

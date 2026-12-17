@@ -27,6 +27,8 @@ import {
 import { aggregatesMock } from "../test/mocks.helpers";
 import { countryOf } from "./country";
 
+const GHANA = /Ghana/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 const stored = (user: SeededUser) =>
@@ -98,7 +100,7 @@ describe("ai/safeguard.resourcesFor", () => {
 			label: "Emergency (United Kingdom)",
 			value: "999",
 		});
-		expect(JSON.stringify(crisis)).not.toMatch(/Ghana/);
+		expect(JSON.stringify(crisis)).not.toMatch(GHANA);
 	});
 
 	it("leaves the emergency number off the support and trauma cards", () => {

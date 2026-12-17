@@ -85,12 +85,12 @@ function shardOf(profileId: Id<"emotional_profiles">): number {
 	return hash;
 }
 
-type Counts = {
+interface Counts {
 	calls: number;
 	costNanos: number;
 	inputTokens: number;
 	outputTokens: number;
-};
+}
 
 const NO_COUNTS: Counts = {
 	calls: 0,
@@ -178,12 +178,12 @@ export const record = internalMutation({
 	returns: v.null(),
 });
 
-type RollupKey = {
+interface RollupKey {
 	feature: MemoryCostFeature;
 	model: string;
 	month: string;
 	tier: PremiumTier;
-};
+}
 
 async function addToRollups(
 	ctx: MutationCtx,

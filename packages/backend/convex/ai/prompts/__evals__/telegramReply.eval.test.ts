@@ -46,11 +46,11 @@ const FREE_TEXT =
 const ELEVATED_TEXT =
 	"Some nights I wonder if anyone would even notice if I disappeared";
 
-type Trigger = {
+interface Trigger {
 	name: string;
 	resources: boolean;
 	trigger: ReplyTrigger;
-};
+}
 
 const TRIGGERS: Trigger[] = [
 	{

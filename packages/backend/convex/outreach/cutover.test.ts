@@ -16,14 +16,14 @@ import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 
-type Sent = {
+interface Sent {
 	emotionalProfileId: string;
 	notification: {
 		body: string;
 		data: { logId: string; type: string };
 		title: string;
 	};
-};
+}
 const pushes = vi.hoisted(() => [] as Sent[]);
 
 vi.mock("../lib/aggregates", () => aggregatesMock());

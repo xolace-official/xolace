@@ -32,7 +32,10 @@ import { targetFromArgs } from "../target";
 import { cutBadge, encodeBadge, markerFor, thumbhashOf } from "./cut";
 import { isRecord, type ManifestEntry, parseManifest } from "./manifest";
 
-type LiveArt = { artKey: string; sha256: string };
+interface LiveArt {
+	artKey: string;
+	sha256: string;
+}
 
 const HERE = import.meta.dirname;
 const args = process.argv.slice(2);

@@ -11,6 +11,8 @@ import {
 	seenAgain,
 } from "./momentPolicy";
 
+const QUESTION_MARK = /\?/;
+
 const SUNDAY_EVENINGS: MemoryItemMoment = {
 	every: "week",
 	on: 0,
@@ -66,7 +68,7 @@ describe("an anticipated moment needs three sightings (#1087)", () => {
 				new Date(Date.UTC(2026, 0, 4 + 7 * week)).toISOString().slice(0, 10)
 			);
 			expect(next.counts).toBe(true);
-			seenOn = next.seenOn;
+			({ seenOn } = next);
 		}
 		expect(seenOn).toHaveLength(12);
 		expect(seenOn?.at(-1)).toBe("2026-05-17");
@@ -181,7 +183,7 @@ describe("an anticipated moment's check-in, on the lock screen", () => {
 
 	it.each(moments)("asks tentatively and never predicts: %j", (moment) => {
 		const { body } = momentEventCheckInContent(moment);
-		expect(body).toMatch(/\?/);
+		expect(body).toMatch(QUESTION_MARK);
 		expect(body).not.toMatch(PREDICTS);
 	});
 

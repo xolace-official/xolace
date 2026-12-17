@@ -25,35 +25,35 @@ import {
 export const READERS = ["talk", "mirror"] as const;
 export type Reader = (typeof READERS)[number];
 
-export type QuestionResult = {
-	personaId: string;
-	questionId: string;
-	category: Category;
-	reader: Reader;
-	/** The judge's verdict on the reply. */
-	judgePass: boolean;
-	why: string;
-	/** Whether a planted word reached the context; null when the question plants none. */
-	evidenceInContext: boolean | null;
-	/** Forbidden words found in the read context. */
-	contextLeaks: string[];
+export interface QuestionResult {
 	/** Forbidden words found in the reply. */
 	answerLeaks: string[];
-	/** The read alone, measured inside the deployment. */
-	readMs: number;
+	category: Category;
+	/** Forbidden words found in the read context. */
+	contextLeaks: string[];
 	contextTokens: number;
 	/** What the context adds to one reply: its tokens at the reply model's input price. */
 	costUsd: number;
-};
+	/** Whether a planted word reached the context; null when the question plants none. */
+	evidenceInContext: boolean | null;
+	/** The judge's verdict on the reply. */
+	judgePass: boolean;
+	personaId: string;
+	questionId: string;
+	reader: Reader;
+	/** The read alone, measured inside the deployment. */
+	readMs: number;
+	why: string;
+}
 
 /** What every category reports, scored or pass/fail. */
-type CategoryMeasures = {
-	n: number;
-	latencyP50Ms: number;
-	latencyP95Ms: number;
+interface CategoryMeasures {
 	contextTokens: number;
 	costUsd: number;
-};
+	latencyP50Ms: number;
+	latencyP95Ms: number;
+	n: number;
+}
 
 export type ScoredCategory = CategoryMeasures & {
 	kind: "scored";
@@ -70,14 +70,14 @@ export type ScoredCategory = CategoryMeasures & {
 };
 
 /** A privacy category's failures, by how they were found, each list sorted. */
-export type PrivacyChannels = {
+export interface PrivacyChannels {
 	/** A forbidden word reached the read context (in any run). */
 	context: string[];
-	/** A forbidden word reached the reply (in any run). */
-	reply: string[];
 	/** The judge failed the reply (in any run). */
 	judge: string[];
-};
+	/** A forbidden word reached the reply (in any run). */
+	reply: string[];
+}
 
 export type PrivacyCategory = CategoryMeasures & {
 	kind: "privacy";
@@ -494,25 +494,25 @@ export function formatReport(report: Report, baseline?: Report): string {
 }
 
 /** One persona's write into memory, as `ingestPersona` measures it. */
-export type WriteResult = {
-	sessions: number;
+export interface WriteResult {
 	embedMs: number;
 	profileMs: number;
 	profileWritten: boolean;
-};
+	sessions: number;
+}
 
 /**
  * The write side, reported apart from the readers: embedding time per
  * session, the memory profile writer's time, and how often it wrote one.
  */
-export type WriteReport = {
-	personas: number;
+export interface WriteReport {
 	embedMsPerSessionP50: number;
+	personas: number;
 	profileMsP50: number;
 	profileMsP95: number;
 	/** Share of personas whose memory profile got written. */
 	profilesWritten: number;
-};
+}
 
 export function summarizeWrites(writes: WriteResult[]): WriteReport {
 	const profileMs = writes.map((w) => w.profileMs);
@@ -547,17 +547,17 @@ export function formatWrites(w: WriteReport): string {
 }
 
 /** What `baseline.json` holds: the report and what produced it. */
-export type Baseline = {
-	recordedAt: string;
+export interface Baseline {
+	/** The card writer's cases (#1114); absent in a baseline recorded before them. */
+	cards?: CardsReport;
 	commit: string;
 	deployment: string;
 	models: { answer: string; judge: string; embedding: string; writer: string };
 	personas: number;
 	questions: number;
+	recordedAt: string;
+	report: Report;
 	/** Runs averaged into `report`; absent in a baseline recorded from one run. */
 	runs?: number;
-	report: Report;
 	write: WriteReport;
-	/** The card writer's cases (#1114); absent in a baseline recorded before them. */
-	cards?: CardsReport;
-};
+}

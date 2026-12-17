@@ -28,6 +28,8 @@ import {
 import { yourPieces } from "../test/pieces.helpers";
 import { PIECE_TAP_MAX_AGE_MS } from "./make";
 
+const INVALID_PIECE = /invalid_piece/;
+
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
@@ -124,10 +126,10 @@ const PLAN = {
 	],
 };
 
-type Body = {
-	music_length_ms?: number;
+interface Body {
 	composition_plan?: { chunks: { duration_ms: number }[] };
-};
+	music_length_ms?: number;
+}
 
 /**
  * ElevenLabs: a plan, then a piece as long as asked, less `shortMs`. The
@@ -366,7 +368,7 @@ describe("generating a piece (#997)", () => {
 		expect(await total(user)).toBe(FREE);
 		expect(await mine(user)).toEqual([]);
 		await expect(generate(user, { lengthS: 45, price: 75 })).rejects.toThrow(
-			/invalid_piece/
+			INVALID_PIECE
 		);
 	});
 

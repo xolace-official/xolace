@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { styleOk } from "../../pieces/sections";
 import { DRAFT_STARTS, pickDraftStart } from "./starts";
 
+const VOCAL_WORDS = /voice|vocal|choir|sing|hum/;
+
 describe("the starting points", () => {
 	it("picks every one across the random range, ends included", () => {
 		const n = DRAFT_STARTS.length;
@@ -30,7 +32,7 @@ describe("the starting points", () => {
 
 	it("name no voice, so an instrumental's draft doesn't promise one", () => {
 		for (const start of DRAFT_STARTS) {
-			expect(start).not.toMatch(/voice|vocal|choir|sing|hum/);
+			expect(start).not.toMatch(VOCAL_WORDS);
 		}
 	});
 });

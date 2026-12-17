@@ -20,12 +20,12 @@ const CHUNK_HEADER_BYTES = 8;
 const MAX_FMT_BYTES = 1024;
 const EMPTY: DecodedChunk = { channelData: [], samplesDecoded: 0 };
 
-type Format = {
+interface Format {
 	bits: number;
 	channels: number;
 	float: boolean;
 	sampleRate: number;
-};
+}
 
 /** Where the reader is: what the next bytes are. */
 type State =
@@ -94,12 +94,14 @@ export class WavDecoder {
 				this.#state = { kind: "chunk" };
 				continue;
 			}
-			const need =
-				state.kind === "riff"
-					? RIFF_HEADER_BYTES
-					: state.kind === "chunk"
-						? CHUNK_HEADER_BYTES
-						: padded(state.size);
+			let need: number;
+			if (state.kind === "riff") {
+				need = RIFF_HEADER_BYTES;
+			} else if (state.kind === "chunk") {
+				need = CHUNK_HEADER_BYTES;
+			} else {
+				need = padded(state.size);
+			}
 			if (input.length - at < need) {
 				// Only headers and the small fmt chunk ever wait here.
 				this.#pending = input.slice(at);

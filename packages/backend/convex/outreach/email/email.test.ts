@@ -32,7 +32,7 @@ import {
 	revenuecatMock,
 } from "../../test/mocks.helpers";
 
-type Queued = {
+interface Queued {
 	from: string;
 	html: string;
 	idempotencyKey: string;
@@ -40,7 +40,7 @@ type Queued = {
 	subject: string;
 	text: string;
 	to: string;
-};
+}
 
 const h = vi.hoisted(() => ({
 	/** Clerk's answers to the next user lookups, one each, in order. */
@@ -127,7 +127,7 @@ beforeEach(() => {
 			throw new Error(`unexpected fetch: ${url}`);
 		}
 		h.clerkCalls.push(url);
-		const onClerk = h.onClerk;
+		const { onClerk } = h;
 		h.onClerk = undefined;
 		await onClerk?.();
 		return h.clerk.shift() ?? clerkUser();

@@ -20,7 +20,9 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 
-type Queued = {
+const SKIP_IN_TEXT_LABEL = /data-skip-in-text="true">([^<]*)/;
+
+interface Queued {
 	from: string;
 	html: string;
 	idempotencyKey: string;
@@ -28,7 +30,7 @@ type Queued = {
 	subject: string;
 	text: string;
 	to: string;
-};
+}
 
 const h = vi.hoisted(() => ({
 	clerkCalls: [] as string[],
@@ -188,7 +190,7 @@ describe("the welcome after sign-up", () => {
 		expect(email?.html).toContain(`src="${SITE}/email/logo.png"`);
 		expect(email?.html.match(/<img /g)).toHaveLength(1);
 		const preview = email?.html
-			.match(/data-skip-in-text="true">([^<]*)/)?.[1]
+			.match(SKIP_IN_TEXT_LABEL)?.[1]
 			?.replaceAll("&#x27;", "'");
 		expect(preview).toBe("A few places to start, whenever you're ready.");
 	});

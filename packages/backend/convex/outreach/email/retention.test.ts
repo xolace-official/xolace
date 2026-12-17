@@ -11,6 +11,9 @@ import crons from "../../crons";
 import { allScheduledCalls } from "../../test/fixtures.helpers";
 import { asUnauthed } from "../../test/harness.helpers";
 
+const CLEANUP_OLD_EMAILS = /cleanupOldEmails$/;
+const CLEANUP_ABANDONED_EMAILS = /cleanupAbandonedEmails$/;
+
 const DAY = 24 * 3_600_000;
 const CLEANUP = "outreach/email/retention:cleanup";
 
@@ -35,11 +38,11 @@ describe("the daily email cleanup", () => {
 			expect.arrayContaining([
 				{
 					args: { olderThan: 7 * DAY },
-					name: expect.stringMatching(/cleanupOldEmails$/),
+					name: expect.stringMatching(CLEANUP_OLD_EMAILS),
 				},
 				{
 					args: { olderThan: 28 * DAY },
-					name: expect.stringMatching(/cleanupAbandonedEmails$/),
+					name: expect.stringMatching(CLEANUP_ABANDONED_EMAILS),
 				},
 			])
 		);

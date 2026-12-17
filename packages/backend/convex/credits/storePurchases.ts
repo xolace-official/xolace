@@ -24,17 +24,17 @@ const MAX_PAGES = 5;
 const NOT_FOUND = 404;
 
 /** One one-time purchase, with only what a grant needs. */
-export type StorePurchase = {
-	/** The store product identifier, e.g. "xolace_credits_240". */
-	productId: string;
-	transactionId: string;
+export interface StorePurchase {
 	/** Lowercase, as v2 sends them: "production" | "sandbox". */
 	environment: string;
-	/** Lowercase, as v2 sends them: "app_store", "play_store", "test_store"… */
-	store: string;
+	/** The store product identifier, e.g. "xolace_credits_240". */
+	productId: string;
 	/** "owned" | "refunded". */
 	status: string;
-};
+	/** Lowercase, as v2 sends them: "app_store", "play_store", "test_store"… */
+	store: string;
+	transactionId: string;
+}
 
 /** RevenueCat couldn't answer, or this deployment can't ask: worth a retry later. */
 export class StoreUnavailable extends Error {}

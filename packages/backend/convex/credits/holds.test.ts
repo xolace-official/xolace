@@ -30,6 +30,9 @@ import {
 	releaseHold,
 } from "./credits";
 
+const ALREADY_HELD = /already held/;
+const TALK_TIME_USED = /talk_time_used/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../rag", () => ragMock());
@@ -159,7 +162,7 @@ describe("a fixed-price hold (#996)", () => {
 			const before = await credits(user);
 
 			await expect(holdPiece(user, "piece_a", 100)).rejects.toThrow(
-				/already held/
+				ALREADY_HELD
 			);
 			expect(await credits(user)).toEqual(before);
 		}
@@ -208,7 +211,7 @@ describe("holds of every kind add up against the one balance (#996)", () => {
 				secret: crypto.randomUUID(),
 				startedAt: Date.now(),
 			})
-		).rejects.toThrow(/talk_time_used/);
+		).rejects.toThrow(TALK_TIME_USED);
 	});
 
 	it("Plus starting counts a piece's allotted hold toward the Plus allotment", async () => {

@@ -24,6 +24,11 @@ import {
 	GIFT_OFFER_PASSED_AFTER_MS,
 } from "./offer";
 
+const GIFT = /gift/i;
+const GIFT_OFFER_REFERENCE = /gift_offers|gifts\/offer|giftOffer/;
+const OUTREACH_INTENT = /outreach|notifications|push|telegram|email|scheduler/i;
+const CTX_SCHEDULER = /ctx\.scheduler/;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
@@ -526,7 +531,7 @@ describe("recording shows and dismissals", () => {
 describe("never outreach", () => {
 	it("has no outreach intent", () => {
 		const intents = outreachIntentValidator.members.map((m) => m.value);
-		expect(intents.filter((i) => /gift/i.test(i))).toEqual([]);
+		expect(intents.filter((i) => GIFT.test(i))).toEqual([]);
 	});
 
 	it("is named by no outreach, notification or channel code", () => {
@@ -550,7 +555,7 @@ describe("never outreach", () => {
 			);
 		expect(senders.length).toBeGreaterThan(10);
 		const naming = senders.filter((f) =>
-			/gift_offers|gifts\/offer|giftOffer/.test(fs.readFileSync(f, "utf8"))
+			GIFT_OFFER_REFERENCE.test(fs.readFileSync(f, "utf8"))
 		);
 		expect(naming).toEqual([]);
 	});
@@ -561,11 +566,7 @@ describe("never outreach", () => {
 			"utf8"
 		);
 		const imports = [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-		expect(
-			imports.filter((i) =>
-				/outreach|notifications|push|telegram|email|scheduler/i.test(i)
-			)
-		).toEqual([]);
-		expect(source).not.toMatch(/ctx\.scheduler/);
+		expect(imports.filter((i) => OUTREACH_INTENT.test(i))).toEqual([]);
+		expect(source).not.toMatch(CTX_SCHEDULER);
 	});
 });

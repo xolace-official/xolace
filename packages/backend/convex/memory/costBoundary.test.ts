@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+const TOP_LEVEL_DECLARATION = /^(export |async |function |const |let )/;
+const DECLARED_NAME = /(?:function|const|let)\s+(\w+)/;
+
 /**
  * Every memory model or embedding call is counted in the cost ledger (#1076):
  * the function that makes it records it through `recordMemoryCost` (or
@@ -62,12 +65,12 @@ function sources(dir = path.join(ROOT, "memory")): string[] {
 function declarations(src: string) {
 	const lines = src.split("\n");
 	const starts = lines.flatMap((line, i) =>
-		/^(export |async |function |const |let )/.test(line) ? [i] : []
+		TOP_LEVEL_DECLARATION.test(line) ? [i] : []
 	);
 	return starts.map((start, n) => ({
 		body: lines.slice(start, starts[n + 1] ?? lines.length).join("\n"),
 		line: start + 1,
-		name: lines[start]?.match(/(?:function|const|let)\s+(\w+)/)?.[1] ?? "",
+		name: lines[start]?.match(DECLARED_NAME)?.[1] ?? "",
 	}));
 }
 

@@ -4,6 +4,7 @@
  * permissions/grants/commands elided — the plan never touches them).
  */
 import { describe, expect, it } from "vitest";
+import { must } from "../test/must.helpers";
 import {
 	CONTACT_LEAK_BLOCKLIST,
 	DESIRED_BLOCK_LIST_POLICY,
@@ -115,9 +116,12 @@ describe("planModerationPolicy", () => {
 				],
 			},
 		};
-		const plan = planModerationPolicy(drifted, DESIRED_BLOCK_LIST_POLICY);
-		expect(plan!.from).toEqual(drifted.block_list_config);
-		expect(plan!.body.block_list_config).toEqual(DESIRED_BLOCK_LIST_POLICY);
+		const plan = must(
+			planModerationPolicy(drifted, DESIRED_BLOCK_LIST_POLICY),
+			"a moderation plan"
+		);
+		expect(plan.from).toEqual(drifted.block_list_config);
+		expect(plan.body.block_list_config).toEqual(DESIRED_BLOCK_LIST_POLICY);
 	});
 });
 

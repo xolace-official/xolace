@@ -97,7 +97,7 @@ export function videoArgs(opts: {
 	];
 }
 
-export type AudioPlan = {
+export interface AudioPlan {
 	/** Crossfade between copies, and at the final seam. */
 	crossfade: number;
 	/** Seconds the finished track runs. */
@@ -106,7 +106,7 @@ export type AudioPlan = {
 	rotations: number[];
 	/** The base's own seam: its end crossfaded into its start. */
 	seam: number;
-};
+}
 
 /** Golden-ratio steps spread the copies' start points without a pattern. */
 const PHI = 0.618_034;

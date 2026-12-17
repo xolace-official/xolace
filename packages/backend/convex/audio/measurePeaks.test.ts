@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { TONE_MP3_BASE64 } from "./fixtures.helpers";
 import { lengthMismatch, measureStream } from "./measurePeaks";
 
+const DAMAGED_TRACK_MESSAGE =
+	/^decoded 1\.0 s of a 3 s track \(damaged or cut short\)$/;
+
 /** `bytes` as a stream of `size`-byte chunks, as a fetch body arrives. */
 function streamOf(bytes: Uint8Array, size: number) {
 	let at = 0;
@@ -69,7 +72,7 @@ describe("measureStream", () => {
 		);
 		expect(badly.peaks).toHaveLength(60);
 		expect(lengthMismatch(badly.seconds, TONE_SEC)).toMatch(
-			/^decoded 1\.0 s of a 3 s track \(damaged or cut short\)$/
+			DAMAGED_TRACK_MESSAGE
 		);
 	});
 });

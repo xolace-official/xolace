@@ -37,10 +37,10 @@ export function isChatNotificationType(
 	return TYPES.includes(value as ChatNotificationType);
 }
 
-export type ChatNotificationContent = {
-	title: string;
+export interface ChatNotificationContent {
 	body: string;
-};
+	title: string;
+}
 
 /**
  * The chats list already says this for a pending request. Both surfaces read

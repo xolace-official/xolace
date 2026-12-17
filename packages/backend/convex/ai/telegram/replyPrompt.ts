@@ -24,17 +24,20 @@ export type ReplyTrigger =
 	| { kind: "text"; level: SafeguardLevel; text: string };
 
 /** The follow-up the reply knows about: the open one, else the latest. */
-export type ReplyCard = {
+export interface ReplyCard {
 	/** The answer it has, from the app or a tap; only Telegram's three are named. */
 	answer?: TapAnswer;
 	domain?: Domain;
 	text: string;
-};
+}
 
 /** One earlier message in this chat, oldest first. */
-export type ReplyTurn = { role: "person" | "xolace"; text: string };
+export interface ReplyTurn {
+	role: "person" | "xolace";
+	text: string;
+}
 
-export type ReplyInput = {
+export interface ReplyInput {
 	card: ReplyCard | null;
 	/** Talk's memory preload, read-only (rules included; memory off says so). */
 	memory: string;
@@ -45,9 +48,12 @@ export type ReplyInput = {
 	resources: boolean;
 	trigger: ReplyTrigger;
 	turns: ReplyTurn[];
-};
+}
 
-export type ReplyPrompt = { system: string; user: string };
+export interface ReplyPrompt {
+	system: string;
+	user: string;
+}
 
 /**
  * The only first lines a reply may open with. Telegram shows the first line
@@ -186,12 +192,10 @@ export function buildReplyPrompt(input: ReplyInput): ReplyPrompt {
 
 const WRAPPING_QUOTES = /^["'“”‘’]+|["'“”‘’]+$/g;
 
+const TRAILING_STOPS = /[.!…]+$/;
+
 const normalize = (line: string) =>
-	line
-		.toLowerCase()
-		.replace(/[’‘]/g, "'")
-		.replace(/[.!…]+$/, "")
-		.trim();
+	line.toLowerCase().replace(/[’‘]/g, "'").replace(TRAILING_STOPS, "").trim();
 
 const APPROVED = new Set(FIRST_LINES.map(normalize));
 

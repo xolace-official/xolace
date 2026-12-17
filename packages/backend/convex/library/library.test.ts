@@ -13,6 +13,12 @@ import {
 	type SeededUser,
 } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
+
+const VERBATIM_EXACTLY_ONE = /verbatim.*exactly 1/;
+const ADAPTED_AT_LEAST_ONE = /adapted.*at least 1/;
+const ORIGINAL_NHS = /original.*NHS/;
+const GHOST_SOURCE = /source "ghost"/;
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock());
@@ -238,7 +244,10 @@ describe("library hubs", () => {
 				sha256: "h1",
 			});
 			const [listed] = await user.t.query(api.library.hubs.listHubs, {});
-			const one = (await user.t.query(api.library.hubs.getHub, { slug: "h" }))!;
+			const one = must(
+				await user.t.query(api.library.hubs.getHub, { slug: "h" }),
+				"hub h"
+			);
 			const [home] = (await user.t.query(api.library.home.getHome, {})).hubs;
 			return [listed, one, home].map((h) => ({
 				coverThumbhash: h.coverThumbhash,
@@ -360,7 +369,7 @@ describe("library sources: manifest ingest → getEntry", () => {
 		const { ingest, read } = await setup();
 		await expect(
 			ingest(record({ reuse: "verbatim", sources: [] }))
-		).rejects.toThrow(/verbatim.*exactly 1/);
+		).rejects.toThrow(VERBATIM_EXACTLY_ONE);
 		await expect(
 			ingest(
 				record({
@@ -368,16 +377,16 @@ describe("library sources: manifest ingest → getEntry", () => {
 					sources: [page("nhs", 1), page("mind", 1)],
 				})
 			)
-		).rejects.toThrow(/verbatim.*exactly 1/);
+		).rejects.toThrow(VERBATIM_EXACTLY_ONE);
 		await expect(
 			ingest(record({ reuse: "adapted", sources: [] }))
-		).rejects.toThrow(/adapted.*at least 1/);
+		).rejects.toThrow(ADAPTED_AT_LEAST_ONE);
 		await expect(
 			ingest(record({ reuse: "original", sources: [page("nhs", 1)] }))
-		).rejects.toThrow(/original.*NHS/);
+		).rejects.toThrow(ORIGINAL_NHS);
 		await expect(
 			ingest(record({ sources: [page("nhs", 1), page("ghost", 1)] }))
-		).rejects.toThrow(/source "ghost"/);
+		).rejects.toThrow(GHOST_SOURCE);
 		expect(await read()).toBeUndefined();
 
 		expect(await ingest(record({ reuse: "original", sources: [] }))).toEqual({
@@ -418,9 +427,12 @@ describe("library sources: manifest ingest → getEntry", () => {
 		async function views() {
 			const { user, ingest } = await setup();
 			const viewsOf = async () => {
-				const e = (await user.t.query(api.library.entries.getEntry, {
-					slug: "e",
-				}))!;
+				const e = must(
+					await user.t.query(api.library.entries.getEntry, {
+						slug: "e",
+					}),
+					"entry e"
+				);
 				const [item] = await user.t.query(api.library.entries.listEntries, {});
 				await user.root.run(async (ctx) => {
 					if (!(await ctx.db.query("library_entry_audio").first())) {
@@ -434,9 +446,12 @@ describe("library sources: manifest ingest → getEntry", () => {
 						});
 					}
 				});
-				const audio = (await user.t.query(api.library.audio.getEntryAudio, {
-					entryId: e._id,
-				}))!;
+				const audio = must(
+					await user.t.query(api.library.audio.getEntryAudio, {
+						entryId: e._id,
+					}),
+					"the entry audio"
+				);
 				return [e, item, audio].map((v) => ({
 					coverThumbhash: v.coverThumbhash,
 					coverThumbUrl: v.coverThumbUrl,

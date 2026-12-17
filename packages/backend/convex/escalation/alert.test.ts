@@ -16,14 +16,14 @@ import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
-type Queued = {
+interface Queued {
 	from: string;
 	html: string;
 	idempotencyKey?: string;
 	subject: string;
 	text: string;
 	to: string;
-};
+}
 
 const h = vi.hoisted(() => ({ queued: [] as Queued[] }));
 
@@ -106,7 +106,7 @@ describe("escalation/alert", () => {
 
 		expect(await runAlerts(user.root)).toBe(1);
 		expect(h.queued).toHaveLength(1);
-		const email = h.queued[0];
+		const [email] = h.queued;
 		expect(email?.to).toBe(INBOX);
 		expect(email?.idempotencyKey).toBe(`escalation_event:${eventId}`);
 		expect(email?.subject).toBe(

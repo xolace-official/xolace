@@ -29,8 +29,14 @@ const ANCHOR_CAP_MS = 90 * DAY_MS;
 const SILENCE_MS = QUIET_AFTER_DAYS * DAY_MS; // the same silence that marks a score quiet
 const SHARE_LONG_MS = 90 * DAY_MS;
 
-type Clock = { now: number; timezone: string };
-export type OpenStretch = { startedAt: number; anchorBaseline: number };
+interface Clock {
+	now: number;
+	timezone: string;
+}
+export interface OpenStretch {
+	anchorBaseline: number;
+	startedAt: number;
+}
 export type Judged =
 	| {
 			state: "compounding" | "easing";
@@ -70,7 +76,7 @@ export function opens(d: DomainSteadiness, { now, timezone }: Clock): boolean {
 	if (d.state !== "settled") {
 		return false;
 	}
-	const baseline = d.raw.baseline;
+	const { baseline } = d.raw;
 	if (baseline - d.raw.steadiness <= bandOf(d, now)) {
 		return false;
 	}

@@ -196,18 +196,18 @@ export function calibratedScore(signals: {
 // --- Variety ---
 
 /** What recall knows of an episode, to tell near-duplicates apart. */
-export type EpisodeTraits = {
+export interface EpisodeTraits {
+	createdAt?: number;
 	key: string;
 	/** Absent for a daily-quote reply: no mirror ran on it. */
 	primaryEmotion?: string;
-	createdAt?: number;
 	/**
 	 * What the person wrote (`contentTerms` of it) and the Understanding's
 	 * tags and themes, lower-cased. Their own words lead: two days of one
 	 * feeling and theme are versions of one only when they read alike.
 	 */
 	words: string[];
-};
+}
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Shared words and themes that make two same-feeling episodes of one week one. */

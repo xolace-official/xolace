@@ -8,14 +8,14 @@
 
 import type { DayShape } from "../memory/gate";
 
-export type QuoteSession = {
-	sessionId: string;
-	sessionCreatedAt: number;
-	primaryEmotion: string;
+export interface QuoteSession {
 	granularLabel?: string;
-	thematicTags: string[];
 	intensity: number;
-};
+	primaryEmotion: string;
+	sessionCreatedAt: number;
+	sessionId: string;
+	thematicTags: string[];
+}
 
 /**
  * A reply the user wrote back to one of their quotes. Raw user text — the one
@@ -23,11 +23,11 @@ export type QuoteSession = {
  * the NEVER line plus `validateQuote`'s overlap check
  * (docs/adr/0006-replies-cross-the-quote-metadata-boundary.md).
  */
-export type QuoteReply = {
-	text: string;
-	repliedAt: number;
+export interface QuoteReply {
 	flagged: boolean;
-};
+	repliedAt: number;
+	text: string;
+}
 
 /** Tunable aperture. The query and the block are identical at 1. */
 export const REPLY_CONTEXT_COUNT = 3;

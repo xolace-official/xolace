@@ -30,6 +30,8 @@ import {
 import { openMemory, rememberedItems } from "./gate";
 import { momentEventCheckInContent } from "./momentPolicy";
 
+const WORK_DETAIL = /manager|dread|work/i;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -377,7 +379,7 @@ describe("an anticipated moment's check-in (#1087)", () => {
 			})
 		);
 		expect(pushes.map((p) => p.notification.body)).toEqual([content.body]);
-		expect(content.body).not.toMatch(/manager|dread|work/i);
+		expect(content.body).not.toMatch(WORK_DETAIL);
 	});
 
 	it("never goes the morning after, when their hours kept it from its evening", async () => {

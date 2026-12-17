@@ -73,7 +73,10 @@ async function awardBackfilled(
 	}
 }
 
-type Award = { achievementId: AchievementId; earnedAt: number };
+interface Award {
+	achievementId: AchievementId;
+	earnedAt: number;
+}
 
 /** The earliest of some timestamps, skipping the missing ones. */
 function earliest(times: readonly (number | undefined)[]): number | undefined {

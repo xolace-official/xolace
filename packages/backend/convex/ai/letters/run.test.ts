@@ -75,7 +75,7 @@ describe("classifyLetter", () => {
 		vi.useFakeTimers();
 		let signal: AbortSignal | undefined;
 		client.create = (_body, options) => {
-			signal = options.signal;
+			({ signal } = options);
 			return new Promise(() => undefined);
 		};
 		const result = classifyLetter("You are not alone.");

@@ -19,6 +19,8 @@ import { coverOf, toListItem } from "./entries";
 import { withCardSignals } from "./reads";
 import { asWords } from "./searchText";
 
+const WHITESPACE_RUN = /\s+/;
+
 /**
  * Browse search (#549, #550, CONTEXT.md "Browse search"). Lantern entries and
  * tracks match the `searchText` ingest writes (the `migrations:backfill*SearchText`
@@ -34,7 +36,7 @@ const queryWords = (asked: string) => asWords(asked.slice(0, MAX_QUERY));
 const titleWords = (s: string) =>
 	asWords(s)
 		.replace(/[^\p{L}\p{N}\s]+/gu, " ")
-		.split(/\s+/)
+		.split(WHITESPACE_RUN)
 		.filter(Boolean);
 
 export const searchEntries = query({

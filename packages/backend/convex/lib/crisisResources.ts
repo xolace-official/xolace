@@ -3,6 +3,7 @@
 // and a channel's crisis reply never give a user two different numbers. The
 // safeguard's cards (`ai/safeguard.ts`, `resourcesFor`) are built from it too.
 
+// biome-ignore lint/style/useConsistentTypeDefinitions: stored as a Convex Value, which needs an index signature an interface lacks.
 export type Resource = {
 	type: "phone" | "url" | "text" | "email";
 	source:
@@ -29,12 +30,12 @@ export type CountryCode =
 	| "FR"
 	| "ZA";
 
-export type CountryData = {
-	name: string;
-	flag: string;
+export interface CountryData {
 	emergencyNumber: string;
+	flag: string;
+	name: string;
 	resources: Resource[];
-};
+}
 
 export const LAST_UPDATED = "2026-12-16";
 
@@ -750,11 +751,11 @@ export function isCountryCode(
 /** Helplines at this priority are the ones to name first in a crisis. */
 const FIRST_LINE_PRIORITY = 1;
 
-export type CrisisContacts = {
+export interface CrisisContacts {
 	emergencyNumber: string;
 	/** The country's priority-1 helplines, in display order. */
 	helplines: Resource[];
-};
+}
 
 /**
  * The emergency number and priority-1 helplines for an ISO country code, or null

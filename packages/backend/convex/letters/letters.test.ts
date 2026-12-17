@@ -21,8 +21,11 @@ import {
 	posthogMock,
 	rateLimiterMock,
 } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import { FIXABLE_LINES } from "./lines";
 import { DAY_MS } from "./rules";
+
+const VALIDATOR_ERROR = /Validator error/;
 
 const stub = vi.hoisted(() => ({
 	classify: 0,
@@ -727,14 +730,14 @@ describe("letters.optIn", () => {
 				// @ts-expect-error: the generic mutations don't take letters_receive.
 				consentType: "letters_receive",
 			})
-		).rejects.toThrow(/Validator error/);
+		).rejects.toThrow(VALIDATOR_ERROR);
 		await optIn(user, "yes");
 		await expect(
 			user.t.mutation(api.consent.revoke, {
 				// @ts-expect-error: the generic mutations don't take letters_receive.
 				consentType: "letters_receive",
 			})
-		).rejects.toThrow(/Validator error/);
+		).rejects.toThrow(VALIDATOR_ERROR);
 		expect((await consents(user)).map((c) => c.status)).toEqual(["granted"]);
 		expect((await user.t.query(api.letters.status.get, {})).optIn).toBe("yes");
 	});
@@ -936,7 +939,7 @@ describe("the First letter achievement", () => {
 
 	it("isn't earned by a held or an unchecked letter", async () => {
 		const held = await writer(1);
-		stub.verdict = { ...stub.verdict!, hostile: true };
+		stub.verdict = { ...must(stub.verdict, "the stub verdict"), hostile: true };
 		await send(held);
 		expect((await firstLetter(held)).awards).toEqual([]);
 
@@ -953,7 +956,7 @@ describe("the First letter achievement", () => {
 		const [letter] = await lettersOf(user);
 		vi.setSystemTime(NOW + 1000);
 		await user.root.mutation(internal.letters.check.apply, {
-			letterId: letter!._id,
+			letterId: must(letter, "the letter")._id,
 			outcome: { kind: "pass" },
 		});
 		expect((await firstLetter(user)).awards).toMatchObject([

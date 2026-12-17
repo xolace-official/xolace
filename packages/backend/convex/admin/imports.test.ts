@@ -13,6 +13,14 @@ import { r2 } from "../ai/paths/audioTracks";
 import { type ItemSteps, runItem, workflow } from "../imports/apply";
 import { asAdmin, asUnauthed } from "../test/harness.helpers";
 
+const CHART_ALT_TEXT_ERROR = /chart\.png.*alt text/;
+const NARRATION_ERROR = /narration still goes through/i;
+const NEEDS_REVIEW = /Needs review/;
+const CHANGED_AFTER_COMPARE = /Changed after this import was compared/;
+const NEVER_FINISHED_UPLOADING = /never finished uploading/;
+const CALM_ONE_AUDIO_KEY = /^support\/calm-one\/[0-9a-f-]{36}\.mp3$/;
+const NOT_IN_IMPORT_OR_ENTRY = /isn't part of a audio import|entry/;
+
 const SHA = (c: string) => c.repeat(64);
 const THUMBHASH = "1QcSHQRnh493V4dIh4eXh1h4kJUI";
 
@@ -291,14 +299,12 @@ describe("admin/imports compare", () => {
 		const rejection = (slug: string) =>
 			r.items.find((i) => i.slug === slug && i.action === "rejected")
 				?.rejection;
-		expect(rejection("no-consent")).toMatch(/consentRecordedAt/);
-		expect(rejection("no-alt")).toMatch(/chart\.png.*alt text/);
-		expect(rejection("ghost-credit")).toMatch(/unknown source "hesa"/);
-		expect(rejection("no-body")).toMatch(
-			/bodies\/no-body\.md isn't in the drop/
-		);
-		expect(rejection("stored")).toMatch(/narration still goes through/i);
-		expect(rejection("mind")).toMatch(/in the drop twice/);
+		expect(rejection("no-consent")).toMatch("consentRecordedAt");
+		expect(rejection("no-alt")).toMatch(CHART_ALT_TEXT_ERROR);
+		expect(rejection("ghost-credit")).toMatch('unknown source "hesa"');
+		expect(rejection("no-body")).toMatch("bodies/no-body.md isn't in the drop");
+		expect(rejection("stored")).toMatch(NARRATION_ERROR);
+		expect(rejection("mind")).toMatch("in the drop twice");
 
 		// Compare writes nothing but the run.
 		const sources = await t.query(api.admin.sources.list, {});
@@ -314,7 +320,7 @@ describe("admin/imports compare", () => {
 		const nhsItem = item(await run(t, number), "nhs");
 		expect(nhsItem.action).toBe("changed");
 		expect(nhsItem.skipped).toBe(true);
-		expect(nhsItem.warnings?.[0]).toMatch(/Last edited in the admin/);
+		expect(nhsItem.warnings?.[0]).toMatch("Last edited in the admin");
 	});
 
 	it("rejects a live explainer whose body change would clear its review", async () => {
@@ -346,9 +352,9 @@ describe("admin/imports compare", () => {
 			},
 		]);
 		const r = await run(t, number);
-		expect(item(r, "panic").rejection).toMatch(/clears the safety review/);
+		expect(item(r, "panic").rejection).toMatch("clears the safety review");
 		expect(item(r, "panic-draft").warnings).toEqual([
-			expect.stringMatching(/Needs review/),
+			expect.stringMatching(NEEDS_REVIEW),
 		]);
 	});
 });
@@ -419,9 +425,7 @@ describe("admin/imports apply", () => {
 		let r = await run(t, number);
 		expect(item(r, "nhs")).toMatchObject({
 			failure: {
-				message: expect.stringMatching(
-					/Changed after this import was compared/
-				),
+				message: expect.stringMatching(CHANGED_AFTER_COMPARE),
 				step: "Upsert source",
 			},
 			status: "failed",
@@ -480,7 +484,7 @@ describe("admin/imports audio", () => {
 		expect((await run(t, number)).state).toBe("uploading");
 		await expect(
 			t.mutation(api.admin.imports.apply, { number })
-		).rejects.toThrow(/uploading/);
+		).rejects.toThrow("uploading");
 
 		// The browser PUTs the thumbnail but its audio never lands.
 		uploaded.set(`thumb/${SHA("b")}.webp`, 200);
@@ -490,7 +494,7 @@ describe("admin/imports audio", () => {
 		let r = await run(t, number);
 		expect(item(r, "calm-one")).toMatchObject({
 			failure: {
-				message: expect.stringMatching(/never finished uploading/),
+				message: expect.stringMatching(NEVER_FINISHED_UPLOADING),
 				step: "Check uploads",
 			},
 			status: "failed",
@@ -498,7 +502,7 @@ describe("admin/imports audio", () => {
 
 		// It arrives; Retry runs the item again.
 		const audioKey = uploads[0]?.url.replace("https://r2.test/put/", "") ?? "";
-		expect(audioKey).toMatch(/^support\/calm-one\/[0-9a-f-]{36}\.mp3$/);
+		expect(audioKey).toMatch(CALM_ONE_AUDIO_KEY);
 		uploaded.set(audioKey, 1000);
 		await t.mutation(api.admin.imports.retry, {
 			itemId: item(r, "calm-one").id,
@@ -634,16 +638,14 @@ describe("admin/imports audio", () => {
 			{ record: track("wrong-target"), role: "entries" },
 		]);
 		const r = await run(t, number);
-		expect(item(r, "calm").rejection).toMatch(/audio changed/);
+		expect(item(r, "calm").rejection).toMatch("audio changed");
 		expect(item(r, "new-no-files").rejection).toMatch(
-			/new-no-files\.mp3 isn't in the drop/
+			"new-no-files.mp3 isn't in the drop"
 		);
-		expect(item(r, "acute").rejection).toMatch(/tier 3 needs a safety review/);
+		expect(item(r, "acute").rejection).toMatch("tier 3 needs a safety review");
 		expect(item(r, "not_a_topic").rejection).toMatch(
-			/isn't a catalogued topic/
+			"isn't a catalogued topic"
 		);
-		expect(item(r, "wrong-target").rejection).toMatch(
-			/isn't part of a audio import|entry/
-		);
+		expect(item(r, "wrong-target").rejection).toMatch(NOT_IN_IMPORT_OR_ENTRY);
 	});
 });

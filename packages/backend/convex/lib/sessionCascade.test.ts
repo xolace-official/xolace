@@ -5,6 +5,13 @@ import { EPISODIC_PURGE_HELPERS } from "../episodicMemory";
 import schema from "../schema";
 import { SESSION_CASCADE_TABLES, SESSION_ID_EXEMPT } from "./sessionCascade";
 
+const DRAIN_MEMORY_COST_CALL = /\bdrainMemoryCost[(,]/;
+const DRAIN_MEMORY_ITEMS_CALL = /\bdrainMemoryItems[(,]/;
+const PURGE_SESSION_ITEMS_CALL = /\bpurgeSessionItems\(/;
+const COMPOUNDING = /compounding/i;
+const SAFEGUARD_REFERENCE =
+	/\.riskFlag|\.safeguardLevel|evaluateSafeguard|escalation_events/;
+
 /**
  * The guard that makes lib/sessionCascade the single owner of the session
  * reference graph: every table carrying a `sessionId` must be either purged
@@ -145,7 +152,7 @@ describe("episodic key classes", () => {
 		["account deletion", "accountDeletion.ts"],
 	])("%s drains the memory cost ledger", (_job, file) => {
 		// Called (or listed as a step), not just imported.
-		expect(job(file)).toMatch(/\bdrainMemoryCost[(,]/);
+		expect(job(file)).toMatch(DRAIN_MEMORY_COST_CALL);
 	});
 
 	// Memory items (#1078): those resting on a session die with it in
@@ -156,7 +163,7 @@ describe("episodic key classes", () => {
 		["data wipe", "dataWipe.ts"],
 		["account deletion", "accountDeletion.ts"],
 	])("%s drains memory items", (_job, file) => {
-		expect(job(file)).toMatch(/\bdrainMemoryItems[(,]/);
+		expect(job(file)).toMatch(DRAIN_MEMORY_ITEMS_CALL);
 	});
 
 	it("purgeSessions purges the memory items resting on them", () => {
@@ -164,7 +171,7 @@ describe("episodic key classes", () => {
 			path.resolve(process.cwd(), "convex/lib/sessionCascade.ts"),
 			"utf8"
 		);
-		expect(src).toMatch(/\bpurgeSessionItems\(/);
+		expect(src).toMatch(PURGE_SESSION_ITEMS_CALL);
 	});
 
 	it("turning personal memory off drops memory items", () => {
@@ -203,7 +210,7 @@ describe("compounding ⟂ safeguard", () => {
 		fs.readFileSync(path.resolve(process.cwd(), "convex", file), "utf8");
 
 	it("safeguard never reads compounding", () => {
-		expect(src("ai/safeguard.ts")).not.toMatch(/compounding/i);
+		expect(src("ai/safeguard.ts")).not.toMatch(COMPOUNDING);
 	});
 
 	it.each([
@@ -211,8 +218,6 @@ describe("compounding ⟂ safeguard", () => {
 		"compounding/stretches.ts",
 		"compounding/readings.ts",
 	])("%s never reads or writes safeguard state", (file) => {
-		expect(src(file)).not.toMatch(
-			/\.riskFlag|\.safeguardLevel|evaluateSafeguard|escalation_events/
-		);
+		expect(src(file)).not.toMatch(SAFEGUARD_REFERENCE);
 	});
 });

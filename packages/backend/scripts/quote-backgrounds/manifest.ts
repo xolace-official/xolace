@@ -12,14 +12,14 @@
 export type Kind = "still" | "loop";
 export type Ink = "light" | "dark";
 
-export type ManifestEntry = {
+export interface ManifestEntry {
 	ink: Ink;
 	key: string;
 	kind: Kind;
 	name: string;
 	/** Xolace+ only. The tier can change here without an app release. */
 	plus: boolean;
-};
+}
 
 export const LOOP_FILES = {
 	audio: { contentType: "audio/mp4", ext: "m4a" },

@@ -39,6 +39,8 @@ import {
 } from "../outreach/email/config";
 import { resendClient } from "../outreach/email/resend";
 
+const TRAILING_SLASHES = /\/+$/;
+
 type Kind = Doc<"product_feedback">["kind"];
 type AlertKind = Exclude<Kind, "flag">;
 
@@ -140,7 +142,7 @@ const formatTime = (ms: number) =>
 
 /** The item's page in admin, or null when `ADMIN_APP_URL` is unset. */
 function adminLink(feedbackId: Id<"product_feedback">): string | null {
-	const base = process.env.ADMIN_APP_URL?.trim().replace(/\/+$/, "");
+	const base = process.env.ADMIN_APP_URL?.trim().replace(TRAILING_SLASHES, "");
 	return base ? `${base}/feedback/${feedbackId}` : null;
 }
 

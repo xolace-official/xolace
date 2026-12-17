@@ -16,6 +16,9 @@ import { asAdmin, asUnauthed } from "../test/harness.helpers";
 import { makeWav } from "./fixtures.helpers";
 import { PEAK_BARS } from "./peaks";
 
+const NOT_MP3_OR_WAV = /isn't an MP3 or WAV/;
+const SIXTY_PEAKS_IN_RANGE = /60 numbers from 0 to 1/;
+
 // `migrations.ts` imports the aggregate, so the mock loads before the helpers would.
 vi.mock("../lib/aggregates", async () =>
 	(await import("../test/mocks.helpers")).aggregatesMock()
@@ -105,7 +108,10 @@ function insertTrack(
 const track = (t: Root, id: Id<"audio_tracks">) =>
 	t.run((ctx) => ctx.db.get("audio_tracks", id));
 
-type MeasureArgs = { retry?: boolean; trackId: Id<"audio_tracks"> };
+interface MeasureArgs {
+	retry?: boolean;
+	trackId: Id<"audio_tracks">;
+}
 
 /** The measures scheduled so far, in order, with their args. */
 async function scheduledMeasureArgs(t: Root) {
@@ -240,7 +246,7 @@ describe("the upload paths", () => {
 		};
 		const upsert = (r: typeof record) =>
 			t.mutation(internal.ai.paths.audioTracks.upsertTrack, { track: r });
-		await expect(upsert(record)).rejects.toThrow(/isn't an MP3 or WAV/);
+		await expect(upsert(record)).rejects.toThrow(NOT_MP3_OR_WAV);
 		expect(r2.deleteObject).toHaveBeenCalledWith(
 			expect.anything(),
 			"support/old/1.m4a"
@@ -342,7 +348,7 @@ describe("audio/measurePeaks:measure", () => {
 				sha256: OTHER_SHA,
 				trackId: id,
 			})
-		).rejects.toThrow(/60 numbers from 0 to 1/);
+		).rejects.toThrow(SIXTY_PEAKS_IN_RANGE);
 	});
 });
 

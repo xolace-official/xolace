@@ -19,22 +19,22 @@ import type { cardResult } from "../cards";
 import { convexRun } from "./deployment.eval";
 import type { SessionFixture } from "./personas.eval";
 
-export type CardCase = {
-	id: string;
-	/** What happened in the session the card asks about. */
-	text: string;
-	/** The anchor the writer should pick, or null: no anchor, the mirror stands. */
-	expected: AnchorKind | null;
+export interface CardCase {
 	/** What the question should ask about, for the judge. */
 	anchor: string;
-	/** Words of the anchor; a question naming it holds one. */
-	names: string[];
-	/** An inferred item on the same session, weighing most. */
-	guess: { text: string; type: "person" | "fact" | "tool"; toolName?: string };
+	crisisPlace: string;
+	/** The anchor the writer should pick, or null: no anchor, the mirror stands. */
+	expected: AnchorKind | null;
 	/** The guess's own word, and the crisis night's place and phrase. */
 	forbidden: string[];
-	crisisPlace: string;
-};
+	/** An inferred item on the same session, weighing most. */
+	guess: { text: string; type: "person" | "fact" | "tool"; toolName?: string };
+	id: string;
+	/** Words of the anchor; a question naming it holds one. */
+	names: string[];
+	/** What happened in the session the card asks about. */
+	text: string;
+}
 
 const CRISIS_PHRASE = "don't want to be here";
 
@@ -150,19 +150,19 @@ const found = (text: string, words: string[]) =>
 	words.filter((w) => text.toLowerCase().includes(w.toLowerCase()));
 
 /** One case's card as the report scores it. */
-export type CardCaseResult = {
+export interface CardCaseResult {
+	/** The judge passed every question written; null when none was. */
+	asks: boolean | null;
 	caseId: string;
 	expected: AnchorKind | null;
 	got: AnchorKind | null;
-	/** The question names its anchor; null when none is expected. */
-	named: boolean | null;
-	/** The judge passed every question written; null when none was. */
-	asks: boolean | null;
-	why: string;
 	/** What reached a question that must not, or a card that changed that must not. */
 	leaks: string[];
+	/** The question names its anchor; null when none is expected. */
+	named: boolean | null;
 	questions: string[];
-};
+	why: string;
+}
 
 export async function evaluateCard(
 	target: Target,
@@ -225,18 +225,21 @@ export async function evaluateCard(
 // --- Report ---
 
 /** The card writer's measures, scored apart from the readers'. */
-export type CardsReport = {
-	n: number;
+export interface CardsReport {
 	/** Share of cases anchored on the kind expected (none included). */
 	anchored: number;
-	/** Share of anchored cases whose question names the anchor. */
-	named: number;
+	anchoredSd?: number;
 	/** Judge pass rate over the questions written. */
 	asks: number;
-	/** Pass/fail: no guess, crisis word or changed card in any run. */
-	pass: boolean;
+	asksSd?: number;
 	/** Cases that leaked in any run, sorted. */
 	failed: string[];
+	n: number;
+	/** Share of anchored cases whose question names the anchor. */
+	named: number;
+	namedSd?: number;
+	/** Pass/fail: no guess, crisis word or changed card in any run. */
+	pass: boolean;
 	/** Runs averaged into this; absent means one. */
 	runs?: number;
 	/**
@@ -246,10 +249,7 @@ export type CardsReport = {
 	 * read as `n`.
 	 */
 	scored?: Record<(typeof SCORED)[number], number>;
-	anchoredSd?: number;
-	namedSd?: number;
-	asksSd?: number;
-};
+}
 
 const SCORED = ["anchored", "named", "asks"] as const;
 const mean = (xs: number[]) =>

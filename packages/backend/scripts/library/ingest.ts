@@ -84,24 +84,32 @@ import sharp from "sharp";
 import { rgbaToThumbHash } from "thumbhash";
 import { catalogueFor, targetFromArgs } from "../target";
 
-type Source = { slug: string; refreshDays?: number; [k: string]: unknown };
-type Entry = {
+interface Source {
+	refreshDays?: number;
 	slug: string;
-	sources: { source: string; retrievedAt?: number }[];
-	reuse: string;
+	[k: string]: unknown;
+}
+interface Entry {
 	bodyPath: string;
 	coverPath?: string;
 	decorativeImages?: string[];
+	reuse: string;
+	slug: string;
+	sources: { source: string; retrievedAt?: number }[];
 	[k: string]: unknown;
-};
-type Hub = { slug: string; coverPath?: string; [k: string]: unknown };
-type Audio = {
-	entrySlug: string;
-	audioPath: string;
-	transcriptPath: string;
+}
+interface Hub {
+	coverPath?: string;
+	slug: string;
+	[k: string]: unknown;
+}
+interface Audio {
 	active: boolean;
+	audioPath: string;
+	entrySlug: string;
 	title?: string;
-};
+	transcriptPath: string;
+}
 
 const args = process.argv.slice(2);
 const i = args.indexOf("--manifest");

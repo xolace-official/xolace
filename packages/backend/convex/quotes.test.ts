@@ -11,10 +11,14 @@ import type { Id } from "./_generated/dataModel";
 import { addQuoteThemes } from "./quotes";
 import { asNewUser, type SeededUser } from "./test/harness.helpers";
 import { aggregatesMock } from "./test/mocks.helpers";
+import { must } from "./test/must.helpers";
 
 vi.mock("./lib/aggregates", () => aggregatesMock());
 
-type QuoteIn = { text: string; themes: string[] };
+interface QuoteIn {
+	text: string;
+	themes: string[];
+}
 
 const seedQuotes = (user: SeededUser, quotes: QuoteIn[], force?: boolean) =>
 	user.root.mutation(internal.quotes.seed, { force, quotes });
@@ -97,7 +101,7 @@ describe("quotes.pickCuratedQuote", () => {
 			const user = await asNewUser();
 			await insertBare(user, [{ text: "a", themes: ["hope", "growth"] }]);
 			const themes = await user.root.run(async (ctx) => {
-				const quote = (await ctx.db.query("quotes").first())!;
+				const quote = must(await ctx.db.query("quotes").first(), "the quote");
 				await addQuoteThemes(ctx, quote);
 				await addQuoteThemes(ctx, quote);
 				return (await ctx.db.query("quote_themes").take(100))

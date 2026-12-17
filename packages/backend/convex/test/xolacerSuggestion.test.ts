@@ -13,6 +13,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, ragMock, rateLimiterMock } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const RAW_TEXT = "Work has eaten every evening this month";
 
@@ -147,9 +148,9 @@ describe("xolacer suggestion on meaning", () => {
 		const { seeker, sessionId } = await seekerSession();
 		const a = await seedXolacer(seeker);
 		const b = await seedXolacer(seeker);
-		const ranked = await oldPick(seeker, sessionId);
+		const ranked = must(await oldPick(seeker, sessionId), "the old pick");
 		const other = ranked === a ? b : a;
-		stub.hits = { [ranked!]: 0.31, [other]: 0.62 };
+		stub.hits = { [ranked]: 0.31, [other]: 0.62 };
 
 		expect(await suggest(seeker, sessionId)).toMatchObject({
 			specialty: "burnout",
@@ -225,11 +226,14 @@ describe("xolacer meaning index", () => {
 		expect(stub.added.map((r) => r.key)).toEqual([a]);
 
 		await seeker.root.run(async (ctx) => {
-			const row = await ctx.db
-				.query("xolacer_profiles")
-				.withIndex("by_profile", (q) => q.eq("emotionalProfileId", a))
-				.unique();
-			await ctx.db.patch("xolacer_profiles", row!._id, { active: false });
+			const row = must(
+				await ctx.db
+					.query("xolacer_profiles")
+					.withIndex("by_profile", (q) => q.eq("emotionalProfileId", a))
+					.unique(),
+				"the xolacer profile"
+			);
+			await ctx.db.patch("xolacer_profiles", row._id, { active: false });
 		});
 		await seeker.root.action(internal.ai.xolacers.embed.indexXolacer, {
 			emotionalProfileId: a,

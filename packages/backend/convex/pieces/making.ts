@@ -41,6 +41,8 @@ import {
 	wordTimestampValidator,
 } from "./validators";
 
+const WHITESPACE_RUN = /\s+/;
+
 /** How short of its length a piece may come back and still cost its price. */
 const SHORT_GRACE_MS = 1000;
 const MS_PER_S = 1000;
@@ -68,7 +70,7 @@ const TITLE_MAX_CHARS = 60;
 
 export const titleFrom = (description: string) =>
 	description
-		.split(/\s+/)
+		.split(WHITESPACE_RUN)
 		.filter(Boolean)
 		.slice(0, FALLBACK_TITLE_WORDS)
 		.join(" ")

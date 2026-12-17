@@ -666,11 +666,11 @@ const EVENTS_READ = 50;
  * An upcoming event a reader may see, how near it is, and how they said it
  * went when a follow-up asked after it, this time round (#1107).
  */
-export type UpcomingEvent = {
+export interface UpcomingEvent {
 	asked?: EventAsked;
 	item: RememberedItem;
 	near: NearOccurrence;
-};
+}
 
 /**
  * Their upcoming events a reader may see (`itemInReach`) that fall near
@@ -719,11 +719,11 @@ export async function upcomingEvents(
  * A told event whose day has passed, as a reader may hold it (#1113): its
  * day and how many days ago that was where they are.
  */
-export type PassedEvent = {
+export interface PassedEvent {
 	date: string;
 	daysAgo: number;
 	item: Doc<"memory_items">;
-};
+}
 
 /**
  * Their told one-off events whose day passed in the last
@@ -758,7 +758,7 @@ export async function passedEvents(
 		.take(EVENTS_READ);
 	const passed: PassedEvent[] = [];
 	for (const item of events) {
-		const event = item.event;
+		const { event } = item;
 		if (!event || event.recurs === "yearly" || !isTold(item)) {
 			continue;
 		}
@@ -844,10 +844,10 @@ const TOOLS_READ = 50;
  * An anticipated moment around now, and what helped them before: the tool
  * that fits it (`fits`), else the one their answers weigh highest.
  */
-export type MomentNow = {
-	item: RememberedItem;
+export interface MomentNow {
 	helped: { tool: RememberedItem; fits: boolean } | null;
-};
+	item: RememberedItem;
+}
 
 /**
  * Their anticipated moments a reader may see (`itemInReach`: three
@@ -949,11 +949,11 @@ const ANSWERS_READ = 20;
 const DAYS_AROUND = 1;
 
 /** A told event near the quote's day, as a day-shape reads it. */
-type EventNearDay = {
+interface EventNearDay {
 	answer?: EventAsked["answer"];
 	care: boolean;
 	days: number;
-};
+}
 
 /**
  * The shape of a daily quote's day for them, or null for none (#1105): the
@@ -2586,17 +2586,20 @@ export const screenRecall = internalQuery({
 const ADMIN_ITEMS = 500;
 
 /** A memory item as the admin reader sees it. */
-export type AdminItem = { item: Doc<"memory_items">; inReach: boolean };
+export interface AdminItem {
+	inReach: boolean;
+	item: Doc<"memory_items">;
+}
 
 /** A memory profile line whose evidence memory still keeps. */
-type AdminLine = {
+interface AdminLine {
 	line: Doc<"memory_profiles">["lines"][number];
 	/**
 	 * Every item it cites is in reach and citable: readers may see it,
 	 * though the profile's token cap can still trim it.
 	 */
 	shown: boolean;
-};
+}
 
 /**
  * One follow-up as the admin reader sees it (#1114): what it asked and how
@@ -2604,19 +2607,13 @@ type AdminLine = {
  * it names is read as `keptItem` keeps it: null for one forgotten or purged
  * since, and then the anchor's questions, which name it, are left out.
  */
-export type AdminFollowUp = {
+export interface AdminFollowUp {
+	/** The anchored item, or null: none stored, or no longer kept. */
+	anchorItem: AdminItem | null;
 	card: Omit<
 		Doc<"follow_up_cards">,
 		"anchorQuestion" | "anchorQuestionAfter" | "cardText"
 	>;
-	/** The anchored item, or null: none stored, or no longer kept. */
-	anchorItem: AdminItem | null;
-	/** The anchor's questions, only while memory keeps its item. */
-	questions: { after?: string; before: string } | null;
-	/** The tool picked under What helped?, the one undone, the one started. */
-	picked: AdminItem | null;
-	undone: AdminItem | null;
-	started: AdminItem | null;
 	/** Its answer's credit: at most one a card (`memory/tools.ts`). */
 	outcomes: {
 		event: Doc<"memory_outcome_events">;
@@ -2625,10 +2622,16 @@ export type AdminFollowUp = {
 		/** The guess a pick's credit replaced, or null. */
 		replaced: AdminItem | null;
 	}[];
-};
+	/** The tool picked under What helped?, the one undone, the one started. */
+	picked: AdminItem | null;
+	/** The anchor's questions, only while memory keeps its item. */
+	questions: { after?: string; before: string } | null;
+	started: AdminItem | null;
+	undone: AdminItem | null;
+}
 
 /** What memory keeps for one user, as the admin reader sees it. */
-export type AdminMemory = {
+export interface AdminMemory {
 	/** Their follow-ups, newest first (`ADMIN_FOLLOW_UPS`). */
 	followUps: AdminFollowUp[];
 	/** They have more follow-ups than the admin reader reads. */
@@ -2642,7 +2645,7 @@ export type AdminMemory = {
 	 * readers see them (Xolace Plus, among the newest they read).
 	 */
 	signatures: { signature: Doc<"signature_insights">; shown: boolean }[];
-};
+}
 
 /**
  * Everything memory keeps for one user, for the admin memory view: every

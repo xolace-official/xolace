@@ -29,10 +29,10 @@ vi.mock("../revenuecat", () => ({
 		registerRoutes: () => undefined,
 	},
 }));
-type Pushed = {
+interface Pushed {
 	emotionalProfileId: string;
 	notification: { title?: string; body?: string; data?: unknown };
-};
+}
 const pushes = vi.hoisted(() => ({ sent: [] as Pushed[] }));
 // What leaves for a device; account deletion's push teardown does nothing,
 // since the component isn't registered in tests.

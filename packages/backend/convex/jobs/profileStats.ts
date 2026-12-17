@@ -93,7 +93,7 @@ export const updateAfterSession = internalMutation({
 			.map(([word, count]) => ({ count, word }));
 
 		// Compute typicalUsagePattern after 5+ sessions
-		let typicalUsagePattern = profile.typicalUsagePattern;
+		let { typicalUsagePattern } = profile;
 		if (newSessionCount >= 5) {
 			const allRecent = await ctx.db
 				.query("sessions")
@@ -128,12 +128,10 @@ export const updateAfterSession = internalMutation({
 				}
 			}
 
-			const modeDay = Object.entries(dayCounts).sort(
+			const [modeDay] = Object.entries(dayCounts).sort(([, a], [, b]) => b - a);
+			const [modeHour] = Object.entries(hourCounts).sort(
 				([, a], [, b]) => b - a
-			)[0];
-			const modeHour = Object.entries(hourCounts).sort(
-				([, a], [, b]) => b - a
-			)[0];
+			);
 			if (modeDay && modeHour) {
 				typicalUsagePattern = {
 					dayOfWeek: Number(modeDay[0]),

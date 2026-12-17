@@ -12,6 +12,7 @@ import type { Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 let plus = false;
@@ -130,7 +131,7 @@ describe("compounding/insights.plusView", () => {
 		}
 		await seed(user, 0, ["family"]);
 		plus = true;
-		const out = (await readPlus(user))!;
+		const out = must(await readPlus(user), "the Plus view");
 		const [work, health, family] = out.domains;
 
 		expect(work).toMatchObject({ domain: "work", state: "settled" });
@@ -198,7 +199,7 @@ describe("compounding/insights.plusView", () => {
 		}
 		await compoundingWork(user);
 		plus = true;
-		const out = (await readPlus(user))!;
+		const out = must(await readPlus(user), "the Plus view");
 		expect(out.domains.map((d) => [d.domain, d.compounding])).toEqual([
 			["work", "compounding"],
 			["self", null],
@@ -218,7 +219,10 @@ describe("compounding/insights.plusView", () => {
 
 		await activeKindling(user, await seed(user, 0.1, ["sleep"], 4));
 		expect(
-			(await readPlus(user))!.domains.map((d) => [d.domain, d.kindling])
+			must(await readPlus(user), "the Plus view").domains.map((d) => [
+				d.domain,
+				d.kindling,
+			])
 		).toEqual([
 			["work", false],
 			["health", false],
@@ -231,7 +235,10 @@ describe("compounding/insights.plusView", () => {
 		});
 		await activeKindling(user, await seed(user, 0.1, ["burnout", "sleep"], 4));
 		expect(
-			(await readPlus(user))!.domains.map((d) => [d.domain, d.kindling])
+			must(await readPlus(user), "the Plus view").domains.map((d) => [
+				d.domain,
+				d.kindling,
+			])
 		).toEqual([
 			["work", true],
 			["health", false],
@@ -243,7 +250,9 @@ describe("compounding/insights.plusView", () => {
 		await compoundingWork(user); // the stretch started 5 days ago
 		plus = true;
 		await activeKindling(user, await seed(user, 6, ["work"], 4), NOW - 6 * DAY);
-		expect((await readPlus(user))!.domains[0]).toMatchObject({
+		expect(
+			must(await readPlus(user), "the Plus view").domains[0]
+		).toMatchObject({
 			domain: "work",
 			kindling: false,
 		});

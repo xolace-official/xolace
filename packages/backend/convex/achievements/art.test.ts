@@ -12,6 +12,8 @@ import { asUnauthed } from "../test/harness.helpers";
 import { badgeArt } from "./art";
 import { BADGE_ART_FALLBACK } from "./catalog";
 
+const ART_KEY = /artKey/;
+
 const THUMBHASH = "1QcSHQRnh493V4dIh4eXh1h4kJUI";
 const SHA_A = "a".repeat(64);
 const SHA_B = "b".repeat(64);
@@ -49,7 +51,7 @@ describe("upsertArt", () => {
 
 	it("rejects an artKey the catalog never shows", async () => {
 		const t = asUnauthed();
-		await expect(upload(t, "streak-year-6")).rejects.toThrow(/artKey/);
+		await expect(upload(t, "streak-year-6")).rejects.toThrow(ART_KEY);
 		expect(await t.query(internal.achievements.art.listArt, {})).toEqual([]);
 	});
 });

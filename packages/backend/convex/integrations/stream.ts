@@ -21,6 +21,10 @@
 
 import { timingSafeEqual } from "../lib/timingSafeEqual";
 
+const TRAILING_BASE64_PADDING = /[=]+$/;
+const ALREADY_EXISTS_400 = /\(400\).*already exists/i;
+const NOT_FOUND_404 = /\(404\)/;
+
 const BASE_URL = "https://chat.stream-io-api.com";
 
 function getStreamEnv() {
@@ -40,7 +44,7 @@ function base64url(bytes: Uint8Array): string {
 	return btoa(binary)
 		.replace(/\+/g, "-")
 		.replace(/\//g, "_")
-		.replace(/[=]+$/, "");
+		.replace(TRAILING_BASE64_PADDING, "");
 }
 
 /** The one HMAC-SHA256 key import — shared by JWT signing and webhook verification. */
@@ -153,7 +157,11 @@ async function streamRequest(
 	return (await response.json()) as Record<string, unknown>;
 }
 
-export type StreamUser = { id: string; name?: string; image?: string };
+export interface StreamUser {
+	id: string;
+	image?: string;
+	name?: string;
+}
 
 /**
  * Batch upsert Stream users (id = emotionalProfileId, display data only).
@@ -256,13 +264,13 @@ export async function freezeStreamChannel(channelId: string): Promise<void> {
  * read or write — Stream returns more, and every one of them has to survive a
  * round trip untouched, so hooks we did not create are passed back verbatim.
  */
-export type StreamEventHook = {
-	hook_type?: string;
+export interface StreamEventHook {
 	enabled?: boolean;
-	webhook_url?: string;
 	event_types?: string[];
+	hook_type?: string;
+	webhook_url?: string;
 	[key: string]: unknown;
-};
+}
 
 /** Every event hook currently registered on this Stream app. */
 export async function listStreamEventHooks(): Promise<StreamEventHook[]> {
@@ -326,7 +334,7 @@ export async function firstStreamMessageAt(
 			}),
 		},
 	});
-	const results = response.results;
+	const { results } = response;
 	if (!Array.isArray(results)) {
 		throw new Error("Stream /search returned no results");
 	}
@@ -438,9 +446,7 @@ export async function sendStreamSystemMessage(
 }
 
 function isStreamDuplicateMessage(error: unknown): boolean {
-	return (
-		error instanceof Error && /\(400\).*already exists/i.test(error.message)
-	);
+	return error instanceof Error && ALREADY_EXISTS_400.test(error.message);
 }
 
 /** The `messaging` channel type as Stream holds it, every field. */
@@ -471,7 +477,7 @@ export async function tryGetStreamChannelType(
 	try {
 		return await getStreamChannelType(name);
 	} catch (error) {
-		if (error instanceof Error && /\(404\)/.test(error.message)) {
+		if (error instanceof Error && NOT_FOUND_404.test(error.message)) {
 			return null;
 		}
 		throw error;
@@ -573,7 +579,11 @@ export async function assignStreamChannelRole(
 	);
 }
 
-export type StreamBlockList = { name: string; type?: string; words: string[] };
+export interface StreamBlockList {
+	name: string;
+	type?: string;
+	words: string[];
+}
 
 export async function listStreamBlockLists(): Promise<StreamBlockList[]> {
 	const response = await streamRequest("GET", "/blocklists");
@@ -612,7 +622,7 @@ export async function getStreamModerationPolicy(
 		);
 		return response.config as Record<string, unknown>;
 	} catch (error) {
-		if (error instanceof Error && /\(404\)/.test(error.message)) {
+		if (error instanceof Error && NOT_FOUND_404.test(error.message)) {
 			return { key };
 		}
 		throw error;

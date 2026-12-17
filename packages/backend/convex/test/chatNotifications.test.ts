@@ -9,6 +9,7 @@ import { internal } from "../_generated/api";
 import { seedConversation } from "./fixtures.helpers";
 import { asNewUser } from "./harness.helpers";
 import { aggregatesMock } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
@@ -23,7 +24,9 @@ vi.mock("../integrations/stream", async (orig) => ({
 	},
 }));
 
-type Sent = { notification: { badge?: number; title?: string; body?: string } };
+interface Sent {
+	notification: { badge?: number; title?: string; body?: string };
+}
 const sent = vi.hoisted(() => [] as Sent[]);
 vi.mock("../lib/pushNotifications", () => ({
 	sendPushToProfile: (_ctx: unknown, args: Sent) => {
@@ -35,14 +38,17 @@ vi.mock("../lib/pushNotifications", () => ({
 async function recipient() {
 	const user = await asNewUser();
 	await user.root.run(async (ctx) => {
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		await ctx.db.patch("preferences", prefs!._id, {
-			notifications: { ...prefs!.notifications, enabled: true },
+		const prefs = must(
+			await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique(),
+			"preferences"
+		);
+		await ctx.db.patch("preferences", prefs._id, {
+			notifications: { ...prefs.notifications, enabled: true },
 		});
 	});
 	const conversationId = await seedConversation(user.root, user.profileId);

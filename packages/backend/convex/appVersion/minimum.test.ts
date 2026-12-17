@@ -14,6 +14,8 @@ import {
 	makeIdentity,
 } from "../test/harness.helpers";
 
+const NUMBERS_AND_DOTS = /numbers and dots/;
+
 const NOW = Date.UTC(2026, 11, 16, 12);
 const FORBIDDEN = /forbidden|Admin role required/;
 
@@ -72,7 +74,7 @@ describe("minimum app version (required update)", () => {
 					minimum,
 					platform: "android",
 				})
-			).rejects.toThrow(/numbers and dots/);
+			).rejects.toThrow(NUMBERS_AND_DOTS);
 		}
 	});
 

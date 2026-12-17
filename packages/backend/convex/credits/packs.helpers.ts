@@ -14,16 +14,16 @@ const SECRET_KEY = "sk_test_v2";
 const PROJECT = "proj_test";
 
 /** One purchase as v2 lists it (trimmed to the fields a grant reads). */
-type Listed = {
-	object: "purchase";
+interface Listed {
+	environment: string;
 	id: string;
+	object: "purchase";
 	/** RevenueCat's own product id ("prod…"), not the store identifier. */
 	product_id: string;
-	store_purchase_identifier: string;
-	environment: string;
-	store: string;
 	status: string;
-};
+	store: string;
+	store_purchase_identifier: string;
+}
 
 /** RevenueCat's product id for a store identifier, as the stub hands them out. */
 export const rcProductId = (storeIdentifier: string) =>
@@ -35,7 +35,11 @@ const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 export const PLUS_ENTITLEMENT_RC_ID = "entl_plus";
 
 /** A promotional entitlement grant, as RevenueCat was asked for it. */
-type Grant = { customer: string; entitlementId: string; expiresAt: number };
+interface Grant {
+	customer: string;
+	entitlementId: string;
+	expiresAt: number;
+}
 
 /**
  * Stubs `fetch` with RevenueCat's v2 shapes: the customer purchases list

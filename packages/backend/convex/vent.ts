@@ -160,14 +160,14 @@ async function confirmCrisisWithModeration(
 // Vent pipeline — Approach B (expo-audio + Scribe STT + Claude + ElevenLabs)
 // ---------------------------------------------------------------------------
 
-type VentResult = {
-	words: string | null;
+interface VentResult {
 	audioUrl: string | null;
-	isCrisis: boolean;
 	// True only when the daily cap blocked the pipeline — lets the client
 	// distinguish "limit reached" from a genuine (silent) pipeline failure.
 	capReached: boolean;
-};
+	isCrisis: boolean;
+	words: string | null;
+}
 
 /**
  * Core pipeline: Scribe v2 STT → safety check → Claude acknowledgement → TTS.

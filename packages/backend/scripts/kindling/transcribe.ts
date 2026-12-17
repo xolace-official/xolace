@@ -24,13 +24,13 @@ if (!key) {
 	);
 }
 
-type Track = {
-	slug: string;
-	family: string;
+interface Track {
 	active?: boolean;
 	audioPath: string;
+	family: string;
+	slug: string;
 	transcript?: string;
-};
+}
 const manifest: Track[] = JSON.parse(readFileSync(manifestPath, "utf8"));
 const todo = manifest.filter(
 	(t) => t.family === "support" && t.active !== false && !t.transcript

@@ -55,23 +55,23 @@ export async function earnFreeze(
 		: freezes;
 }
 
-export type StreakState = {
-	/** Streak to show: the stored count, or 0 once the gap outruns the freezes. */
-	streak: number;
+export interface StreakState {
+	/** Missed days a freeze covers on settle, oldest first. */
+	bridge: string[];
 	/** Freezes left after bridging `bridge`. */
 	freezes: number;
 	/** Last qualifying or frozen local day — the day the gap check runs from. */
 	lastCoveredDay: string | undefined;
-	/** Missed days a freeze covers on settle, oldest first. */
-	bridge: string[];
-	timezone: string;
 	/**
 	 * A break a streak saver can undo right now (#435): the count a revive
 	 * restores and the missed day it covers. Only once freeze couldn't — freeze
 	 * is first-in-line because `streak` resolves before this is ever set.
 	 */
 	revive?: { streak: number; gapDay: string };
-};
+	/** Streak to show: the stored count, or 0 once the gap outruns the freezes. */
+	streak: number;
+	timezone: string;
+}
 
 /** The user's stored IANA timezone — the one clock every local day key uses. */
 export async function profileTimezone(

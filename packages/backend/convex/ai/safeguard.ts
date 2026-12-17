@@ -343,14 +343,14 @@ export const levelAbove = (level: SafeguardLevel, than: SafeguardLevel) =>
 	RANK[level] > RANK[than];
 
 /** The highest a live talk reached (#599): stored on the session as `talkSafety`. */
-export type TalkPeak = {
-	level: "elevated" | "crisis";
-	triggerType: TriggerType;
-	triggerConfidence: number;
-	triggerEvidence: string;
+export interface TalkPeak {
 	/** Opened elevated on pattern history alone: a precaution, not a verdict. */
 	fromHistory?: boolean;
-};
+	level: "elevated" | "crisis";
+	triggerConfidence: number;
+	triggerEvidence: string;
+	triggerType: TriggerType;
+}
 
 /**
  * A talk's session level is the higher of its live peak and the end-of-talk

@@ -75,21 +75,21 @@ import sharp from "sharp";
 import { rgbaToThumbHash } from "thumbhash";
 import { catalogueFor, type Target, targetFromArgs } from "../target";
 
-type SharedFields = {
-	slug: string;
-	title: string;
-	topic: string;
-	tags: string[];
+interface SharedFields {
 	audioPath: string;
-	thumbPath: string;
-	durationSec: number;
-	sha256: string;
-	newUntil?: number;
 	// Explore's "For the hour" (B6): the times of day it suits. Leave out to keep what's stored.
 	bestAt?: ("dawn" | "day" | "evening" | "late")[];
+	durationSec: number;
 	// measure-loudness.ts; sent only while it was measured on this audio
 	loudness?: { lufs: number; sha256: string; truePeak: number };
-};
+	newUntil?: number;
+	sha256: string;
+	slug: string;
+	tags: string[];
+	thumbPath: string;
+	title: string;
+	topic: string;
+}
 type SupportTrack = SharedFields & {
 	family: "support";
 	narrators?: string[];
@@ -108,7 +108,11 @@ type MusicTrack = SharedFields & {
 	whatItsFor?: string; // one line, embedded with title + tags (#572)
 };
 type ManifestTrack = SupportTrack | MusicTrack;
-type ManifestTopic = { slug: string; title?: string; thumbPath: string };
+interface ManifestTopic {
+	slug: string;
+	thumbPath: string;
+	title?: string;
+}
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: string) => {
@@ -163,7 +167,10 @@ const deployment = () => {
 	return target;
 };
 
-type Upload = { key: string; url: string };
+interface Upload {
+	key: string;
+	url: string;
+}
 
 /** `T` is what the function returns; `convex run` prints it as JSON. */
 function convexRun<T = unknown>(fn: string, jsonArgs: unknown): T {
@@ -180,7 +187,12 @@ function ext(filePath: string): string {
 	return path.extname(filePath).slice(1);
 }
 
-type Thumb = { key: string; sha256: string; thumbhash: string; file: Buffer };
+interface Thumb {
+	file: Buffer;
+	key: string;
+	sha256: string;
+	thumbhash: string;
+}
 
 // Resized WebP + ThumbHash of a source thumb, memoised by path: shared art
 // is processed once and every entry using it gets the same key.
@@ -471,7 +483,7 @@ async function main() {
 	for (const entry of [...manifest, ...topics]) {
 		let key: string;
 		try {
-			key = (await thumbOf(entry.thumbPath)).key;
+			({ key } = await thumbOf(entry.thumbPath));
 		} catch {
 			// Missing/unreadable thumb: the memoised rejection fails just this
 			// entry in ingestOne/ingestTopic, before anything is uploaded.

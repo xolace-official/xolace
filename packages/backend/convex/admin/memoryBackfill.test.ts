@@ -26,6 +26,8 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
+const FORBIDDEN = /forbidden|Admin role required/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -95,10 +97,10 @@ describe("the admin memory backfill: who may run it", () => {
 			asUser(2, user.root).mutation(api.admin.memoryBackfill.planBackfill, {
 				clerkUserIds: [clerkIdOf(1)],
 			})
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 		await expect(
 			user.t.query(api.admin.memoryBackfill.recentBackfills, {})
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 
 		const runs = await user.root.run((ctx) =>
 			ctx.db.query("memory_backfills").collect()

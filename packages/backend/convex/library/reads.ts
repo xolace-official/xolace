@@ -67,7 +67,7 @@ async function bumpTotals(
 	}
 }
 
-type CardSignals = {
+interface CardSignals {
 	// Optional in the type, as in `cardItemValidator`, so client types built on
 	// a card still accept the list items that carry no read mark (`getNext`).
 	finished?: boolean;
@@ -75,7 +75,7 @@ type CardSignals = {
 	position?: number | undefined;
 	saved: boolean;
 	views: number;
-};
+}
 
 /**
  * Views, listen time (#411), and this reader's saved state and read mark, for
@@ -116,6 +116,18 @@ export const withCardSignals = <T extends { _id: EntryId }>(
 		}))
 	);
 
+/** An entry the caller already checked is in `active`; throws if it is not. */
+export function activeEntry(
+	active: Map<EntryId, Doc<"library_entries">>,
+	id: EntryId
+): Doc<"library_entries"> {
+	const entry = active.get(id);
+	if (!entry) {
+		throw new Error(`Library entry ${id} is not in the active map`);
+	}
+	return entry;
+}
+
 /**
  * Continue reading (#419): the most recently read entry that's in progress
  * and still listed. Drops out on finish; rows from before `lastReadAt` wait
@@ -140,13 +152,14 @@ export async function continueReading(
 	const r = reads.find(
 		(read) => (read.position ?? 0) > 0 && active.has(read.entryId)
 	);
-	if (!r) {
+	// The find above took only a read with a position and a live entry.
+	if (r?.position === undefined) {
 		return null;
 	}
 	return {
-		...(await toListItem(active.get(r.entryId)!)),
+		...(await toListItem(activeEntry(active, r.entryId))),
 		...(await cardSignals(ctx, profileId, r.entryId)),
-		position: r.position!,
+		position: r.position,
 	};
 }
 
@@ -256,7 +269,10 @@ export const record = mutation({
 				helped: false,
 				saved: false,
 			});
-			row = (await ctx.db.get("library_reads", id))!;
+			row = await ctx.db.get("library_reads", id);
+			if (!row) {
+				throw new Error("Library read missing right after its insert");
+			}
 		}
 
 		// Read-only once retracted (#404): no new view, save or helped — only the

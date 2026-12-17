@@ -34,10 +34,16 @@ export const twigPieceValidator = v.object({
 	state: v.union(v.literal("waiting"), v.literal("making"), v.literal("ready")),
 });
 
-type TwigPiece = { _id: Id<"pieces">; state: "waiting" | "making" | "ready" };
+interface TwigPiece {
+	_id: Id<"pieces">;
+	state: "waiting" | "making" | "ready";
+}
 
 /** What a twig's card shows of Make: the offer, its piece, or nothing. */
-export type TwigMake = { offer?: true; piece?: TwigPiece };
+export interface TwigMake {
+	offer?: true;
+	piece?: TwigPiece;
+}
 
 export const isMusicTwig = (actionType: string) =>
 	actionType.startsWith("music_topic_");

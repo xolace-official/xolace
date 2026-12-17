@@ -25,14 +25,14 @@ import {
 } from "../test/mocks.helpers";
 import { DAILY_QUOTE_COPY, openingWords } from "./copy";
 
-type Sent = {
+interface Sent {
 	emotionalProfileId: string;
 	notification: {
 		body: string;
 		data: Record<string, unknown>;
 		title: string;
 	};
-};
+}
 
 const h = vi.hoisted(() => ({
 	plus: false,
@@ -63,7 +63,7 @@ vi.mock("../streamSetup", async (orig) => ({
 // under test here; the real adapter's message is checked on its own below.
 vi.mock("../outreach/adapters", async (orig) => {
 	const real = await orig<typeof import("../outreach/adapters")>();
-	const push = real.ADAPTERS.push;
+	const { push } = real.ADAPTERS;
 	if (!push) {
 		throw new Error("push adapter missing");
 	}

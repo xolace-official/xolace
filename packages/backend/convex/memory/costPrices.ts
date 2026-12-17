@@ -72,12 +72,12 @@ export const tokenUsageValidator = v.object({
 });
 export type TokenUsage = Infer<typeof tokenUsageValidator>;
 
-type Rates = {
-	input: number;
-	output: number;
+interface Rates {
 	cacheRead: number;
 	cacheWrite: number;
-};
+	input: number;
+	output: number;
+}
 
 type ModelPrice = Rates & {
 	/** A prompt (input and cache tokens) over `above` tokens is priced at `rates`. */

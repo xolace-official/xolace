@@ -91,13 +91,13 @@ export const INSIGHT_TOOLS: Anthropic.Tool[] = [
 ];
 
 // Spelled out: FunctionReturnType of the query here makes `internal` circular.
-type Evidence = {
-	today: string;
-	timezone: string;
+interface Evidence {
 	domains: unknown[];
-	sessions: unknown[];
 	raw: FactSession[];
-};
+	sessions: unknown[];
+	timezone: string;
+	today: string;
+}
 
 /** What get_domain_steadiness returns: the evidence plus its raw material, minus the search text. */
 export async function steadinessView(

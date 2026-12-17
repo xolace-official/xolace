@@ -27,6 +27,8 @@ import {
 } from "../test/mocks.helpers";
 import { yourPieces } from "../test/pieces.helpers";
 
+const INVALID_PIECE_OR_LENGTHS = /invalid_piece|offered lengths/;
+
 const check = vi.hoisted(() => ({
 	result: { kind: "pass" } as PieceWordsCheck,
 	seen: [] as string[][],
@@ -219,7 +221,7 @@ describe("making a piece with lyrics (#1000)", () => {
 		const user = await maker();
 		await expect(
 			generate(user, "a".repeat(PIECE_LYRICS_MAX_CHARS + 1))
-		).rejects.toThrow(/invalid_piece|offered lengths/);
+		).rejects.toThrow(INVALID_PIECE_OR_LENGTHS);
 		expect(check.seen).toEqual([]);
 	});
 });

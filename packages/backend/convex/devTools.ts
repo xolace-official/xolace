@@ -261,7 +261,7 @@ export const seedXolacer = internalMutation({
 		}
 		await ctx.db.patch("users", user._id, { isXolacer: true });
 
-		const emotionalProfileId = user.emotionalProfileId;
+		const { emotionalProfileId } = user;
 		const existing = await ctx.db
 			.query("xolacer_profiles")
 			.withIndex("by_profile", (q) =>
@@ -458,7 +458,7 @@ export const seedKindling = internalMutation({
 		if (!session) {
 			throw new Error("No such session");
 		}
-		const emotionalProfileId = session.emotionalProfileId;
+		const { emotionalProfileId } = session;
 
 		const previous = await ctx.db
 			.query("paths")

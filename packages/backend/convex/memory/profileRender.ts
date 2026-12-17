@@ -39,7 +39,7 @@ export const mayCite = (
 ) => isTold(item) || item.sightings >= SECOND_SIGHTING;
 
 /** A line as the gate lets a reader see it. */
-export type ShownLine = {
+export interface ShownLine {
 	at: number;
 	section: ProfileSection;
 	text: string;
@@ -48,7 +48,7 @@ export type ShownLine = {
 	 * inference is marked a guess: it steers, it is never voiced as theirs.
 	 */
 	told: boolean;
-};
+}
 
 const HEADINGS: Record<ProfileSection, string> = {
 	coming_up: "Coming up:",

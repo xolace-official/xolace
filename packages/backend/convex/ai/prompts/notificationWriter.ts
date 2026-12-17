@@ -1,29 +1,29 @@
 export type NotificationReach = "warm" | "direct" | "quiet";
 
-export type NotificationContext = {
-	notificationType: "gentle_return" | "pattern_nudge" | "affirmation";
-	reach: NotificationReach;
-	sessionCount: number;
+export interface NotificationContext {
 	currentStreak: number;
-	hoursSinceLastSession: number;
 	dominantEmotionTags: string[];
-	userLanguageTags: string[];
-	typicalUsagePattern: { dayOfWeek: number; hourOfDay: number } | null;
-	lastSessionMood: "lighter" | "same" | "heavier" | "unsure" | null;
+	hoursSinceLastSession: number;
 	lastMirrorConfirmation:
 		| "confirmed"
 		| "refined"
 		| "gave_up"
 		| "abandoned"
 		| null;
-	/** Rendered semantic profile (Cognition Layer). Null pre-v1 / cold-start. */
-	semanticProfile: string | null;
+	lastSessionMood: "lighter" | "same" | "heavier" | "unsure" | null;
+	notificationType: "gentle_return" | "pattern_nudge" | "affirmation";
 	/**
 	 * A gentle return's told event that passed (#1113): what the push may
 	 * call it and how many days ago its day was. The one question allowed.
 	 */
 	passedEvent?: { daysAgo: number; name: string } | null;
-};
+	reach: NotificationReach;
+	/** Rendered semantic profile (Cognition Layer). Null pre-v1 / cold-start. */
+	semanticProfile: string | null;
+	sessionCount: number;
+	typicalUsagePattern: { dayOfWeek: number; hourOfDay: number } | null;
+	userLanguageTags: string[];
+}
 
 /** What each notification is, as the writer is told. */
 const TYPE_DESCRIPTIONS: Record<

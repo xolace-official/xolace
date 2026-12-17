@@ -20,11 +20,11 @@ import {
 } from "../test/mocks.helpers";
 import { capturePiece, PIECE_EVENT_KEYS } from "./analytics";
 
-type Captured = {
+interface Captured {
 	distinctId?: string;
 	event: string;
 	properties?: Record<string, unknown>;
-};
+}
 
 const h = vi.hoisted(() => ({
 	captured: [] as Captured[],

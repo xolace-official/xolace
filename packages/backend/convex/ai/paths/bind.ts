@@ -125,7 +125,10 @@ export function bindTwig(
  * make a piece for such a twig. A close match, and every other twig type,
  * carries no `loose`.
  */
-export type BoundFit = { params: BoundParams; loose?: true };
+export interface BoundFit {
+	loose?: true;
+	params: BoundParams;
+}
 
 export function bindTwigFit(
 	actionType: string,
@@ -197,14 +200,15 @@ function bindTrack(
 
 	// Closest in meaning first (#572); with nothing above the floor, tag overlap.
 	const close = candidates.filter(
-		(t) => (t.similarity ?? -1) >= SIMILARITY_FLOOR.track
+		(t): t is BindTrack & { similarity: number } =>
+			t.similarity !== undefined && t.similarity >= SIMILARITY_FLOOR.track
 	);
 	if (close.length > 0) {
 		return {
 			params: pickSeeded(
 				actionType,
 				close,
-				(t) => similarityBand(t.similarity!),
+				(t) => similarityBand(t.similarity),
 				u
 			),
 		};
@@ -235,10 +239,11 @@ function bindEntry(
 	entries: readonly BindEntry[]
 ): { slug: string } | null {
 	const close = entries.filter(
-		(e) => (e.similarity ?? -1) >= SIMILARITY_FLOOR.read
+		(e): e is BindEntry & { similarity: number } =>
+			e.similarity !== undefined && e.similarity >= SIMILARITY_FLOOR.read
 	);
 	if (close.length > 0) {
-		return pickSeeded("read", close, (e) => similarityBand(e.similarity!), u);
+		return pickSeeded("read", close, (e) => similarityBand(e.similarity), u);
 	}
 	const emotions = new Set(understoodEmotions(u));
 	const areas = new Set(u.thematicTags);
@@ -268,6 +273,17 @@ export function understoodEmotions(
 	];
 }
 
+/** Plain code-unit order (not locale order), so the sort is stable everywhere. */
+function compareCodeUnits(a: string, b: string): number {
+	if (a < b) {
+		return -1;
+	}
+	if (a > b) {
+		return 1;
+	}
+	return 0;
+}
+
 function pickSeeded<T extends { slug: string }>(
 	actionType: string,
 	candidates: readonly T[],
@@ -277,8 +293,7 @@ function pickSeeded<T extends { slug: string }>(
 	// Sort first so the tied set (and its order) is independent of input order,
 	// then spread ties deterministically across sessions via a seeded hash.
 	const sorted = [...candidates].sort(
-		(a, b) =>
-			score(b) - score(a) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)
+		(a, b) => score(b) - score(a) || compareCodeUnits(a.slug, b.slug)
 	);
 	const topScore = score(sorted[0]);
 	// Within the top band, in order (#566): the returning stretch's re-offer,

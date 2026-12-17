@@ -33,10 +33,10 @@ import { markEmailState } from "./state";
 const HARD_BOUNCE = "Permanent";
 
 /** A verified event that closes email: whose, by Resend's id, and how. */
-export type ClosingEvent = {
+export interface ClosingEvent {
 	resendEmailId: string;
 	status: ClosedEmailStatus;
-};
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null;
@@ -57,7 +57,7 @@ export function closingEvent(payload: unknown): ClosingEvent | null {
 	if (payload.type === "email.complained") {
 		return { resendEmailId, status: "complained" };
 	}
-	const bounce = payload.data.bounce;
+	const { bounce } = payload.data;
 	if (
 		payload.type === "email.bounced" &&
 		isRecord(bounce) &&

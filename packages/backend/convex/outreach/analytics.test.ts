@@ -39,11 +39,11 @@ import {
 	stubTelegramEachTest,
 } from "./telegram/telegram.helpers";
 
-type Captured = {
+interface Captured {
 	distinctId?: string;
 	event: string;
 	properties?: Record<string, unknown>;
-};
+}
 
 /** What the mocks record and return. */
 const h = vi.hoisted(() => ({

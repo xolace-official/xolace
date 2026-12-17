@@ -1,5 +1,7 @@
 export const SPACE_NAME_MAX_LENGTH = 20;
 export const SPACE_NAME_VALID_RE = /^[A-Za-z0-9-]+$/;
+const NAME_PART_BREAK = /[-0-9]+|(?=[A-Z][a-z])/;
+const WHITESPACE = /\s/;
 
 export const SPACE_NAME_CRISIS_BLOCKLIST = [
 	"kill",
@@ -58,9 +60,7 @@ export const SPACE_NAME_DENYLIST = new Set([
 ]);
 
 function deniedName(name: string): boolean {
-	const parts = name
-		.split(/[-0-9]+|(?=[A-Z][a-z])/)
-		.map((p) => p.toLowerCase());
+	const parts = name.split(NAME_PART_BREAK).map((p) => p.toLowerCase());
 	return [name.toLowerCase().replace(/[^a-z]/g, ""), ...parts].some((p) =>
 		SPACE_NAME_DENYLIST.has(p)
 	);
@@ -78,7 +78,7 @@ export function validateSpaceName(name: string): SpaceNameValidation {
 	if (trimmed.length > SPACE_NAME_MAX_LENGTH) {
 		return { message: `${SPACE_NAME_MAX_LENGTH} characters max`, ok: false };
 	}
-	if (/\s/.test(trimmed)) {
+	if (WHITESPACE.test(trimmed)) {
 		return { message: "No spaces allowed", ok: false };
 	}
 	if (!SPACE_NAME_VALID_RE.test(trimmed)) {

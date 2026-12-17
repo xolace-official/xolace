@@ -84,7 +84,7 @@ describe("productFeedback.flagMessage", () => {
 				conversationId,
 				messageId: "msg_1",
 			})
-		).rejects.toThrow(/does not belong/);
+		).rejects.toThrow("does not belong");
 	});
 });
 

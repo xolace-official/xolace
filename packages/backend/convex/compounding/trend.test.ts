@@ -20,6 +20,7 @@
  *     ago, or "vs last week" when every moving domain was quiet then.
  */
 import { describe, expect, it } from "vitest";
+import { must } from "../test/must.helpers";
 import type { Reading } from "./steadiness";
 import { trendFor } from "./trend";
 
@@ -68,12 +69,11 @@ describe("compounding/trendFor", () => {
 			r("family", 2, 0),
 		];
 		const out = trend(readings);
-		const work = out.domains.get("work")!;
-		const health = out.domains.get("health")!;
+		const work = must(out.domains.get("work"), "a work trend");
+		const health = must(out.domains.get("health"), "a health trend");
 		expect(out.domains.has("family")).toBe(false);
-		expect(Math.abs(out.overall! - (work + health) / 2)).toBeLessThanOrEqual(
-			0.5
-		);
+		const overall = must(out.overall, "an overall trend");
+		expect(Math.abs(overall - (work + health) / 2)).toBeLessThanOrEqual(0.5);
 	});
 
 	it("hides the overall chip under 2 domains unlocked then", () => {

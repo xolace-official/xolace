@@ -81,14 +81,14 @@ export async function countFailure(
 	}
 }
 
-export type DayUsage = {
+export interface DayUsage {
 	credits: number;
 	day: string;
 	madeMs: number;
 	pieces: number;
 	requestedSeconds: number;
 	tier: PremiumTier;
-};
+}
 
 /**
  * Pieces made on each of `days` (newest first), free then Plus for each,

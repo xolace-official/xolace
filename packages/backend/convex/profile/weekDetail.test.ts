@@ -52,13 +52,13 @@ function on(index: number, hours = 12, minutes = 0, seconds = 0, ms = 0) {
 	return d.getTime();
 }
 
-type Moment = {
+interface Moment {
 	createdAt: number;
 	intensity?: number;
 	mood?: Doc<"sessions">["postSessionMood"];
 	primaryEmotion?: string;
 	thematicTags?: string[];
-};
+}
 
 async function seed(user: SeededUser, moments: Moment[]) {
 	for (const { mood, ...m } of moments) {

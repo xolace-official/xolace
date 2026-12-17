@@ -15,6 +15,7 @@ import {
 	type SeededUser,
 } from "../test/harness.helpers";
 import { aggregatesMock, posthogMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import { DAY_MS, PAUSE_DAYS, STRIKE_WINDOW_DAYS } from "./rules";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -334,14 +335,14 @@ describe("api.admin.letters", () => {
 		const admin = asAdmin(9, root);
 		await admin.mutation(api.admin.letters.decide, {
 			decision: "confirm",
-			reviewId: report!._id,
+			reviewId: must(report, "the report review")._id,
 		});
 		expect(await pauseOf(root, sender)).toBe(NOW + PAUSE_DAYS * DAY_MS);
 		await expectCode(
 			() =>
 				admin.mutation(api.admin.letters.decide, {
 					decision: "dismiss",
-					reviewId: report!._id,
+					reviewId: must(report, "the report review")._id,
 				}),
 			"review_decided"
 		);
@@ -357,7 +358,7 @@ describe("api.admin.letters", () => {
 		const [report] = (await reviews(root)).filter((r) => r.kind === "report");
 		await asAdmin(9, root).mutation(api.admin.letters.decide, {
 			decision: "confirm",
-			reviewId: report!._id,
+			reviewId: must(report, "the report review")._id,
 		});
 		expect(await pauseOf(root, sender)).toBeUndefined();
 	});
@@ -390,7 +391,10 @@ describe("api.admin.letters", () => {
 		const heldReview = await root.run((ctx) =>
 			ctx.db.get("letter_reviews", heldId)
 		);
-		const heldLetter = await letterRow(root, heldReview!.letterId);
+		const heldLetter = await letterRow(
+			root,
+			must(heldReview, "the held review").letterId
+		);
 		expect(heldLetter?.status).toBe("held");
 	});
 
@@ -411,7 +415,7 @@ describe("api.admin.letters", () => {
 		expect(JSON.stringify(pauses)).not.toContain(sender.profileId);
 
 		await admin.mutation(api.admin.letters.liftPause, {
-			pauseRef: pauses[0]!.pauseRef,
+			pauseRef: must(pauses[0], "the pause").pauseRef,
 		});
 		expect(await admin.query(api.admin.letters.listPauses, {})).toEqual([]);
 		expect(await pauseOf(root, sender)).toBeUndefined();

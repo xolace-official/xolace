@@ -10,15 +10,17 @@
  */
 import type { SafeguardLevel } from "../safeguard";
 
+const ANY_LETTER = /\p{L}/u;
+
 export const CHAT_MODERATION_VERSION = "chat-moderation-v2-haiku-5.5";
 
-export type ChatModerationVerdict = {
+export interface ChatModerationVerdict {
+	confidence: number;
+	contact: boolean;
 	crisis: SafeguardLevel;
 	harassment: boolean;
 	spam: boolean;
-	contact: boolean;
-	confidence: number;
-};
+}
 
 export const QUIET_VERDICT: ChatModerationVerdict = {
 	confidence: 0,
@@ -56,7 +58,7 @@ export function shouldModerateChatMessage(text: string): boolean {
 	if (words < MIN_WORDS) {
 		return false;
 	}
-	return /\p{L}/u.test(text);
+	return ANY_LETTER.test(text);
 }
 
 export function buildChatModerationPrompt(

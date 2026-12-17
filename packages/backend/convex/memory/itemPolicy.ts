@@ -10,6 +10,9 @@ import type {
 import { momentOf } from "./momentPolicy";
 import { isStopWord } from "./recallRank";
 
+const WHITESPACE_RUN = /\s+/;
+const POSSESSIVE_SUFFIX = /['’]s$/u;
+
 // =============================================================
 // THE EXTRACTION POLICY (#1078, spec #1073): what one session may teach
 // memory, whatever the model proposed. Pure: the model is asked to follow
@@ -35,41 +38,41 @@ import { isStopWord } from "./recallRank";
 // =============================================================
 
 /** A memory item as the model proposed it, before it is kept. */
-export type ProposedItem = {
-	type: Infer<typeof memoryItemTypeValidator>;
-	/** One sentence about the user, in Xolace's words. */
-	text: string;
-	/** The user's own words it rests on, when they said it. */
-	quote?: string;
-	origin: Infer<typeof memoryItemOriginValidator>;
-	/** 0 to 1: how much it matters to who they are. */
-	importance: number;
-	/** The ref of a kept item this is another sighting of. */
-	sameAs?: string;
-	/** The ref of a kept item this replaces (a new version). */
-	updates?: string;
-	/** A tool's details (#1079): when to use it, the steps, how to tell. */
-	tool?: MemoryItemTool;
+export interface ProposedItem {
 	/** An upcoming event's day, and whether it comes every year (#1084). */
 	event?: MemoryItemEvent;
+	/** 0 to 1: how much it matters to who they are. */
+	importance: number;
 	/** When an anticipated moment comes round (#1087). */
 	moment?: MemoryItemMoment;
-};
+	origin: Infer<typeof memoryItemOriginValidator>;
+	/** The user's own words it rests on, when they said it. */
+	quote?: string;
+	/** The ref of a kept item this is another sighting of. */
+	sameAs?: string;
+	/** One sentence about the user, in Xolace's words. */
+	text: string;
+	/** A tool's details (#1079): when to use it, the steps, how to tell. */
+	tool?: MemoryItemTool;
+	type: Infer<typeof memoryItemTypeValidator>;
+	/** The ref of a kept item this replaces (a new version). */
+	updates?: string;
+}
 
 /** What the policy knows of the session an item came from. */
-export type SessionSource = {
-	/** What the user said in it, the words a quote must be found in. */
-	text: string;
+export interface SessionSource {
 	/** A crisis session: it teaches memory nothing. */
 	crisis: boolean;
+	/** The session's calendar day, "YYYY-MM-DD", where they are. */
+	day?: string;
 	/**
 	 * An elevated Talk: it teaches memory only who is in their life and what
 	 * is coming up for them (#1084), never their words.
 	 */
 	peopleOnly: boolean;
-	/** The session's calendar day, "YYYY-MM-DD", where they are. */
-	day?: string;
-};
+	/** What the user said in it, the words a quote must be found in. */
+	text: string;
+}
 
 /** A quote longer than this is cut to its start: evidence, not a transcript. */
 export const MAX_QUOTE_CHARS = 240;
@@ -197,7 +200,7 @@ const asMoment = (item: ProposedItem): ProposedItem =>
  * on `day`, the day they told it: a yearly one always comes round again.
  */
 function isDated(item: ProposedItem, day: string | undefined): boolean {
-	const event = item.event;
+	const { event } = item;
 	if (!(event && isEventDate(event.date))) {
 		return false;
 	}
@@ -336,7 +339,7 @@ function namesSomeoneInFull(item: ProposedItem): boolean {
 			const before = text
 				.slice(0, m.index)
 				.trim()
-				.split(/\s+/)
+				.split(WHITESPACE_RUN)
 				.at(-1)
 				?.toLowerCase()
 				.replace(/[^\p{L}]/gu, "");
@@ -396,7 +399,7 @@ export const tokensOf = (text: string): string[] =>
 export function wordsOf(text: string): Set<string> {
 	return new Set(
 		tokensOf(text)
-			.map((w) => w.replace(/['’]s$/u, ""))
+			.map((w) => w.replace(POSSESSIVE_SUFFIX, ""))
 			.filter((w) => w.length >= 2 && !isStopWord(w))
 			.map(singular)
 	);

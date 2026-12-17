@@ -29,6 +29,13 @@ import {
 } from "../test/mocks.helpers";
 import { openMemory, rememberedItems } from "./gate";
 
+const INTERVIEW_WORD = /interview/i;
+const JOB_INTERVIEW_YESTERDAY = /job interview.*\(yesterday\)/;
+const HOW_IT_WENT = /how it went/;
+const ASK_HOW_IT_WENT = /ask how it went/;
+const PASSED_ASK_HOW_IT_WENT =
+	/has passed: .*ask how it went near the start of your reply/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -530,7 +537,7 @@ describe("an event check-in (#1084)", () => {
 		]);
 		expect(pushes).toHaveLength(1);
 		// Lock-screen safe: what the event was never leaves the app.
-		expect(pushes[0]?.notification.body).not.toMatch(/interview/i);
+		expect(pushes[0]?.notification.body).not.toMatch(INTERVIEW_WORD);
 		// The morning after's is still to come.
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ kind: "day_after" }),
@@ -1086,9 +1093,9 @@ describe("the mirror and Talk (#1084)", () => {
 		}
 		vi.setSystemTime(Date.UTC(2026, 11, 18, 12));
 		expect((await turnMemory("mirror")).profile).toMatch(
-			/job interview.*\(yesterday\)/
+			JOB_INTERVIEW_YESTERDAY
 		);
-		expect((await turnMemory("mirror")).profile).toMatch(/how it went/);
+		expect((await turnMemory("mirror")).profile).toMatch(HOW_IT_WENT);
 	});
 
 	it("are told to ask how it went once it has passed, not before", async () => {
@@ -1096,11 +1103,11 @@ describe("the mirror and Talk (#1084)", () => {
 		await told(VENT);
 		const before = (await turnMemory("talk")).profile ?? "";
 		expect(before).toContain("job interview");
-		expect(before).not.toMatch(/ask how it went/);
+		expect(before).not.toMatch(ASK_HOW_IT_WENT);
 		vi.setSystemTime(Date.UTC(2026, 11, 18, 12));
 		for (const reader of ["mirror", "talk"] as const) {
 			expect((await turnMemory(reader)).profile).toMatch(
-				/has passed: .*ask how it went near the start of your reply/
+				PASSED_ASK_HOW_IT_WENT
 			);
 		}
 	});

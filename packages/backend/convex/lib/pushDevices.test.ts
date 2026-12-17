@@ -208,11 +208,11 @@ describe("decidePushHistoryPrune", () => {
 			{ _creationTime: NOW - DAY, state: "in_progress" },
 		];
 		// Last registration saw the send still running.
-		const watch = decidePushHistoryPrune({
+		const { watch } = decidePushHistoryPrune({
 			now: NOW - DAY + 1000,
 			rows: stale,
 			watch: undefined,
-		}).watch;
+		});
 		expect(
 			decidePushHistoryPrune({
 				now: NOW,
@@ -228,11 +228,11 @@ describe("decidePushHistoryPrune", () => {
 		const before: PushHistoryRow[] = [
 			{ _creationTime: queued, state: "delivered" },
 		];
-		const watch = decidePushHistoryPrune({
+		const { watch } = decidePushHistoryPrune({
 			now: NOW - PUSH_SEND_SETTLE_MS,
 			rows: before,
 			watch: undefined,
-		}).watch;
+		});
 		expect(
 			decidePushHistoryPrune({
 				now: NOW,
@@ -249,11 +249,11 @@ describe("decidePushHistoryPrune", () => {
 		const before: PushHistoryRow[] = [
 			{ _creationTime: queued, state: "delivered" },
 		];
-		const watch = decidePushHistoryPrune({
+		const { watch } = decidePushHistoryPrune({
 			now: NOW - PUSH_HISTORY_PRUNE_GRACE_MS,
 			rows: before,
 			watch: undefined,
-		}).watch;
+		});
 		const after: PushHistoryRow[] = [
 			{ _creationTime: queued, state: "maybe_delivered" },
 		];

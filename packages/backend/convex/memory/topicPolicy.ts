@@ -6,6 +6,8 @@ import {
 	writingOf,
 } from "./itemPolicy";
 
+const TRAILING_PUNCTUATION = /[.!?]+$/u;
+
 // =============================================================
 // FORGET A TOPIC (#1081, ADR 0012). Pure.
 //
@@ -33,7 +35,7 @@ const ASKING =
 
 /** What they asked Xolace to forget, in their words, without the asking. */
 export function topicPhrase(text: string): string {
-	let phrase = text.trim().replace(/[.!?]+$/u, "");
+	let phrase = text.trim().replace(TRAILING_PUNCTUATION, "");
 	for (let next = phrase.replace(ASKING, ""); next !== phrase; ) {
 		phrase = next;
 		next = phrase.replace(ASKING, "");

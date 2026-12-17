@@ -11,6 +11,8 @@ import type schema from "../schema";
 import { describeInvalid, type FieldChange } from "./diff";
 import type { ItemPayload, RecordType, SourceRecord } from "./records";
 
+const TRAILING_ARRAY_INDEX = /\[\d+\]$/;
+
 /**
  * What compare decides for one record, before it's stored as an
  * `import_items` row, and the shared pieces each record type's compare uses.
@@ -93,7 +95,7 @@ export function parseRecord<V extends Validator<unknown, "required", string>>(
 function literalsAt(validator: GenericValidator, path: string) {
 	let field: GenericValidator | undefined = validator;
 	for (const part of path.split(".")) {
-		const name = part.replace(/\[\d+\]$/, "");
+		const name = part.replace(TRAILING_ARRAY_INDEX, "");
 		if (field?.kind !== "object") {
 			return;
 		}

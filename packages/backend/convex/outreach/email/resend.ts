@@ -10,7 +10,7 @@ import { emailTestMode } from "./config";
  * Resend has no per-email switch.
  */
 
-export type OutgoingEmail = {
+export interface OutgoingEmail {
 	from: string;
 	html: string;
 	/** The delivery id: a retried handover never queues a second email. */
@@ -19,7 +19,7 @@ export type OutgoingEmail = {
 	subject: string;
 	text: string;
 	to: string;
-};
+}
 
 /**
  * Built per call: the env (test mode, `RESEND_WEBHOOK_SECRET`) is read when

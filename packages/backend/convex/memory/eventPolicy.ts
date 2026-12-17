@@ -1,5 +1,7 @@
 import type { MemoryItemEvent } from "./itemValidators";
 
+const TRAILING_PUNCTUATION = /[.!\s]+$/;
+
 // =============================================================
 // UPCOMING EVENTS IN TIME (#1084, spec #1073): when an upcoming event
 // expires, when it recurs, the day its event check-in is for and when that
@@ -215,7 +217,10 @@ export function checkInDueAt(
 }
 
 /** An event's day near today, and how many days from today it is. */
-export type NearOccurrence = { date: string; days: number };
+export interface NearOccurrence {
+	date: string;
+	days: number;
+}
 
 /**
  * The event's day nearest today, while it is near: from the days it is still
@@ -272,4 +277,4 @@ const MOVED_NOTE = /\s*\(moved to [^)]*\)\.?$/;
  * the old day for the new. Moved again, the last note gives way.
  */
 export const movedEventText = (text: string, date: string) =>
-	`${text.replace(MOVED_NOTE, "").replace(/[.!\s]+$/, "")} (moved to ${dayInWords(date)}).`;
+	`${text.replace(MOVED_NOTE, "").replace(TRAILING_PUNCTUATION, "")} (moved to ${dayInWords(date)}).`;

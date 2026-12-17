@@ -27,10 +27,13 @@ import {
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 import { ChannelError } from "./channelError";
 
-type Sent = {
+const SAFETY_GATE_REFERENCE =
+	/quietWindow|inQuietWindow|escalation_events|by_profile_escalation_status|INACTIVE_THRESHOLD_MS/;
+
+interface Sent {
 	emotionalProfileId: string;
 	notification: Record<string, unknown> & { data?: Record<string, unknown> };
-};
+}
 
 const h = vi.hoisted(() => ({
 	plus: false,
@@ -65,7 +68,7 @@ vi.mock("../streamSetup", async (orig) => ({
 // Telegram itself has no adapter until rollout stage 3.
 vi.mock("./adapters", async (orig) => {
 	const real = await orig<typeof import("./adapters")>();
-	const push = real.ADAPTERS.push;
+	const { push } = real.ADAPTERS;
 	if (!push) {
 		throw new Error("push adapter missing");
 	}
@@ -1053,8 +1056,7 @@ describe("rollout stage 2: the push cutover (#764)", () => {
 		// The seven `schedule` call sites, the crons and the deprecated wrapper.
 		expect(callers.length).toBeGreaterThanOrEqual(8);
 		// What each of them used to read to gate itself.
-		const gate =
-			/quietWindow|inQuietWindow|escalation_events|by_profile_escalation_status|INACTIVE_THRESHOLD_MS/;
+		const gate = SAFETY_GATE_REFERENCE;
 		const gating = callers
 			.filter(([, text]) => gate.test(text))
 			.map(([path]) => path);

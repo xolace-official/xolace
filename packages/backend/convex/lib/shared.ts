@@ -166,7 +166,10 @@ export function normalizeGiftCode(typed: string): string | undefined {
 export const GIFT_NAME_MAX_CHARS = 40;
 export const GIFT_NOTE_MAX_CHARS = 200;
 /** The name and note a giver signs a gift with (#1026); either may be absent. */
-export type GiftSignature = { name?: string; note?: string };
+export interface GiftSignature {
+	name?: string;
+	note?: string;
+}
 /**
  * A gift's signature as typed, trimmed, with an empty name or note left
  * out; undefined when a part is longer than its limit.

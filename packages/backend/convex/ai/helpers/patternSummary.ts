@@ -183,7 +183,6 @@ export function collectRecentMirrors(
 	recentSessions: RecentSessionEntry[]
 ): string[] {
 	return recentSessions
-		.filter((s) => s.mirrorText)
-		.map((s) => s.mirrorText!)
+		.flatMap((s) => (s.mirrorText ? [s.mirrorText] : []))
 		.slice(0, 3);
 }

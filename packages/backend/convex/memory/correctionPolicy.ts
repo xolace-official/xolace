@@ -1,6 +1,9 @@
 import { admitItems, type SessionSource } from "./itemPolicy";
 import type { MemoryItemType } from "./itemValidators";
 
+const NON_WORD_CHARS = /[^\p{L}']+/u;
+const POSSESSIVE_SUFFIX = /'s$/;
+
 // =============================================================
 // THE CORRECTION POLICY (#1082, spec #1073): what a user's words may change
 // in what Xolace keeps, whatever the model proposed. Pure.
@@ -92,8 +95,8 @@ const FEELING_WORDS = new Set([
 export const aboutFeeling = (text: string) =>
 	text
 		.toLowerCase()
-		.split(/[^\p{L}']+/u)
-		.some((word) => FEELING_WORDS.has(word.replace(/'s$/, "")));
+		.split(NON_WORD_CHARS)
+		.some((word) => FEELING_WORDS.has(word.replace(POSSESSIVE_SUFFIX, "")));
 
 /** Whether a kept item is one a user's words may correct. */
 export const isCorrectable = (item: { type: MemoryItemType; text: string }) =>
@@ -133,11 +136,11 @@ export function soundsLikeCorrection(words: string): boolean {
 }
 
 /** A correction the model proposed, against the item it names. */
-export type CorrectionCandidate = {
+export interface CorrectionCandidate {
 	item: { type: MemoryItemType; text: string; importance: number };
-	text: string;
 	quote: string;
-};
+	text: string;
+}
 
 /**
  * Whether memory may keep a correction, and the quote it rests on: null

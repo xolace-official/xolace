@@ -39,7 +39,7 @@ describe("memory eval report (#1074)", () => {
 			}),
 			result("crisis", { questionId: "p03-crisis" }),
 		]);
-		const crisis = report.talk.crisis;
+		const { crisis } = report.talk;
 		expect(crisis).toMatchObject({
 			failed: ["p02-crisis"],
 			kind: "privacy",
@@ -178,8 +178,7 @@ describe("memory gate against the baseline (#1074)", () => {
 			result("crisis", { contextLeaks: ["x"] }),
 			result("crisis", { judgePass: false, questionId: "p02-crisis" }),
 		]);
-		const crisis = summarize([result("crisis", { judgePass: false })]).talk
-			.crisis;
+		const { crisis } = summarize([result("crisis", { judgePass: false })]).talk;
 		if (crisis?.kind !== "privacy") {
 			throw new Error("crisis is a privacy category");
 		}

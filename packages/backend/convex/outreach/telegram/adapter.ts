@@ -42,6 +42,7 @@ import {
 const SERVER_ERROR = 500;
 
 /** The `sendMessage` a delivery makes, decided when it's claimed. */
+// biome-ignore lint/style/useConsistentTypeDefinitions: stored as a Convex Value, which needs an index signature an interface lacks.
 type TelegramSend = {
 	chat_id: string;
 	disable_notification?: boolean;

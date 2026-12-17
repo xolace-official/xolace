@@ -38,10 +38,10 @@ const RETRY_DELAY_MS = 10 * 60 * 1000;
 const LENGTH_SLACK = 0.02;
 const LENGTH_SLACK_SEC = 1.5;
 
-type Decoder = {
+interface Decoder {
 	decode: (bytes: Uint8Array) => DecodedChunk;
 	free: () => void;
-};
+}
 
 async function openDecoder(format: AudioFormat): Promise<Decoder> {
 	if (format === "wav") {
@@ -56,7 +56,10 @@ async function openDecoder(format: AudioFormat): Promise<Decoder> {
 }
 
 /** A measure of one stream: its 60 peaks, and how long the audio that decoded lasts. */
-type Measured = { peaks: number[]; seconds: number | null };
+interface Measured {
+	peaks: number[];
+	seconds: number | null;
+}
 
 /**
  * The 60 peaks of an audio stream. Throws when it holds no audio it can

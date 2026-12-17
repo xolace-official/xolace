@@ -43,10 +43,10 @@ vi.mock("../ai/paths/audioTracks", async (orig) => ({
 vi.mock("../ai/pieces/check", () => ({
 	checkPieceWords: async () => ({ kind: "pass" }),
 }));
-type Pushed = {
+interface Pushed {
 	emotionalProfileId: string;
 	notification: { title?: string; body?: string; data?: unknown };
-};
+}
 const pushes = vi.hoisted(() => ({ sent: [] as Pushed[] }));
 vi.mock("../lib/pushNotifications", () => ({
 	sendPushToProfile: (_ctx: unknown, args: Pushed) => {
@@ -103,10 +103,10 @@ const titled = (title: string | undefined) => ({
 	}),
 });
 
-type Body = {
-	music_length_ms?: number;
+interface Body {
 	composition_plan?: { chunks: { duration_ms: number }[] };
-};
+	music_length_ms?: number;
+}
 
 /** ElevenLabs as the test sets it: a piece with this title, or an answer. */
 const elevenlabs = vi.hoisted(() => ({

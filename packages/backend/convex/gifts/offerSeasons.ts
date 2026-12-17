@@ -33,13 +33,13 @@ export const giftingSeasonValidator = v.union(
 );
 export type GiftingSeason = Infer<typeof giftingSeasonValidator>;
 
-export type SeasonOn = {
+export interface SeasonOn {
 	/** The December holidays: the window where two dismissals don't stop the offer. */
 	holiday: boolean;
 	/** One season in one year, so it shows once per season. */
 	key: string;
 	season: GiftingSeason;
-};
+}
 
 /** A season tied to one day runs the week up to it, the day included. */
 const WEEK_BEFORE = 6;
@@ -52,13 +52,16 @@ const DAYS_IN_WEEK = 7;
 const WMHD_DAY = 10;
 const DECEMBER_LAST = 31;
 
-type Window = { first: string; last: string };
+interface Window {
+	first: string;
+	last: string;
+}
 
-type SeasonRule = {
+interface SeasonRule {
 	holiday: boolean;
 	season: GiftingSeason;
 	window: (year: number) => Window;
-};
+}
 
 const day = (year: number, month: number, date: number): string =>
 	new Date(Date.UTC(year, month - 1, date)).toISOString().slice(0, 10);

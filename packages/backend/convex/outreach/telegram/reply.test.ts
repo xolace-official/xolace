@@ -60,6 +60,9 @@ import {
 	stubTelegramEachTest,
 } from "./telegram.helpers";
 
+const MEMORY_INTENT =
+	/episodic|understanding|reflectionAgent|semantic|session/i;
+
 /** The model and moderation, as the code under test sees them. */
 const stub = vi.hoisted(() => ({
 	/** Every reply-writer call: its system prompt and turn. */
@@ -730,11 +733,7 @@ describe("what a reply writes", () => {
 					await ctx.db.system.query("_scheduled_functions").take(500)
 				)
 					.map((f) => f.name)
-					.filter((name) =>
-						/episodic|understanding|reflectionAgent|semantic|session/i.test(
-							name
-						)
-					),
+					.filter((name) => MEMORY_INTENT.test(name)),
 				semantic: await ctx.db.query("semantic_profiles").take(50),
 				sessions: await ctx.db.query("sessions").take(50),
 				understanding: await ctx.db.query("emotional_metadata").take(50),

@@ -3,7 +3,11 @@
  * Convex from bundling this as a function module.
  */
 
-type Encoding = { bits: number; float?: boolean; extensible?: boolean };
+interface Encoding {
+	bits: number;
+	extensible?: boolean;
+	float?: boolean;
+}
 
 /** A WAV file (8 kHz) holding `frames` (each a sample per channel, −1 to 1). */
 export function makeWav(

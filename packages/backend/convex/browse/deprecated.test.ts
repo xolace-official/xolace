@@ -16,6 +16,8 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
+const NOT_AUTHENTICATED = /not_authenticated/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../ai/paths/audioTracks", () => ({
 	r2: { getUrl: async (key: string) => `https://r2.test/${key}` },
@@ -144,7 +146,7 @@ describe("the old browse paths", () => {
 				const next = await user.t.query(api.browse.family.listByFamily, args);
 				expect(next).toEqual(old);
 				cursor = old.continueCursor;
-				isDone = old.isDone;
+				({ isDone } = old);
 			}
 		}
 	});
@@ -209,7 +211,7 @@ describe("the old browse paths", () => {
 			() => t.query(api.browse.topics.getTopic, slug),
 			() => t.query(api.browse.getTopicTitle, slug),
 		]) {
-			await expect(call()).rejects.toThrow(/not_authenticated/);
+			await expect(call()).rejects.toThrow(NOT_AUTHENTICATED);
 		}
 	});
 });

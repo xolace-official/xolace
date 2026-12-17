@@ -36,8 +36,11 @@ export const talkModel = (id: string | undefined) =>
 // Bump N on any change the talk eval (#605) gates: the companion prompt, the
 // safety skill or crisis line, turn assembly, or the ElevenLabs agent's own prompt.
 const COMPANION_VERSION = "companion-v2";
+const CLAUDE_PREFIX = /^claude-/;
+/** A model id's trailing "-5-5", rewritten as "-5.5". */
+const VERSION_SUFFIX = /-(\d+)-(\d+)$/;
 export const companionVersion = (model: (typeof TALK_MODELS)[number]) =>
-	`${COMPANION_VERSION}-${model.replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, "-$1.$2")}`;
+	`${COMPANION_VERSION}-${model.replace(CLAUDE_PREFIX, "").replace(VERSION_SUFFIX, "-$1.$2")}`;
 
 // Digests first so the compare is fixed-length and leaks nothing of the secret.
 async function sha256Hex(s: string): Promise<string> {
@@ -50,12 +53,12 @@ async function sha256Hex(s: string): Promise<string> {
 	).join("");
 }
 
-export type TurnBody = {
-	model?: string;
-	messages: OpenAIMessage[];
-	tools?: OpenAITool[];
+export interface TurnBody {
 	elevenlabs_extra_body?: unknown;
-};
+	messages: OpenAIMessage[];
+	model?: string;
+	tools?: OpenAITool[];
+}
 
 /** The authorized, bound turn, or the response that refuses it. */
 export async function readTurn(
@@ -142,16 +145,16 @@ export const streamTurn = (
 	);
 
 export type TalkStream = ReturnType<typeof streamTurn>;
-type Usage = {
-	input_tokens: number;
-	cache_read_input_tokens?: number | null;
+interface Usage {
 	cache_creation_input_tokens?: number | null;
-};
-export type RelaySink = {
+	cache_read_input_tokens?: number | null;
+	input_tokens: number;
+}
+export interface RelaySink {
 	emit: (delta: OpenAIDelta) => void;
 	toolCalls: string[];
 	usage: Usage | null;
-};
+}
 
 /** Relays one model call; a call to one of our tools is held back and returned. */
 export async function relayTurn(events: TalkStream, sink: RelaySink) {
@@ -197,7 +200,7 @@ export async function relayTurn(events: TalkStream, sink: RelaySink) {
 			continue;
 		}
 		if ("finish" in out) {
-			finish = out.finish;
+			({ finish } = out);
 			continue;
 		}
 		const { content, ...rest } = out.delta;

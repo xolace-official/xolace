@@ -10,7 +10,10 @@ import { type BindEntry, SIMILARITY_FLOOR } from "./bind";
 /** Chunks, not entries: a long entry can fill several slots with its own chunks. */
 const SEARCH_LIMIT = 30;
 
-export type ReadHit = { entryId: Id<"library_entries">; similarity: number };
+export interface ReadHit {
+	entryId: Id<"library_entries">;
+	similarity: number;
+}
 
 /**
  * The Library entries closest in meaning to tonight's text (#568, ADR 0021),
@@ -131,8 +134,12 @@ export async function readCandidates(
 			similarity: e.similarity,
 		});
 	}
+	// resolveHits sets a similarity on every entry it returns.
+	const closeScores = close.flatMap((e) =>
+		e.similarity === undefined ? [] : [e.similarity]
+	);
 	const topScore =
-		close.length > 0 ? Math.max(...close.map((e) => e.similarity!)) : undefined;
+		closeScores.length > 0 ? Math.max(...closeScores) : undefined;
 	return {
 		entries: [...bySlug.values()],
 		fallback: topScore === undefined || topScore < SIMILARITY_FLOOR.read,

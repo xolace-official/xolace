@@ -10,6 +10,8 @@ import { asNewUser, asUnauthed } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { evalRunId } from "./seed";
 
+const MEMORY_EVAL_IS_OFF = /memory eval is off/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 const MINUTE = 60 * 1000;
@@ -42,10 +44,10 @@ afterEach(() => {
 describe("memory eval switch (#1074)", () => {
 	it("refuses to seed, retire or read unless MEMORY_EVAL_ENABLED=1", async () => {
 		const t = asUnauthed();
-		await expect(seed(t, "r1")).rejects.toThrow(/memory eval is off/);
+		await expect(seed(t, "r1")).rejects.toThrow(MEMORY_EVAL_IS_OFF);
 		await expect(
 			t.mutation(internal.memoryEval.seed.retireEarlierRuns, { run: "r1" })
-		).rejects.toThrow(/memory eval is off/);
+		).rejects.toThrow(MEMORY_EVAL_IS_OFF);
 
 		vi.stubEnv("MEMORY_EVAL_ENABLED", "1");
 		const { profileId } = await seed(t, "r1");
@@ -55,7 +57,7 @@ describe("memory eval switch (#1074)", () => {
 				now: Date.now(),
 				profileId,
 			})
-		).rejects.toThrow(/memory eval is off/);
+		).rejects.toThrow(MEMORY_EVAL_IS_OFF);
 	});
 
 	it("leaves a run that may still be going alone", async () => {

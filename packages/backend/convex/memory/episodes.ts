@@ -26,8 +26,18 @@ export const ITEM_KEY_PREFIX = "item:";
  * One episode that informed a reader: composite text for the prompt, RAG key
  * (a sessionId, or `reply:<quoteId>` for a daily-quote reply) for provenance.
  */
-export type EpisodicMatch = {
-	text: string;
+export interface EpisodicMatch {
+	/**
+	 * What they set right since about what this episode taught (#1082): the
+	 * episode still says the old claim, so a reader hears this with it.
+	 */
+	corrected?: string[];
+	/**
+	 * The memory item of this episode that matched best (#1078), when the
+	 * item lane found one. `told`: they said it or confirmed it, so a reader
+	 * may voice it; an inferred item only steered the ranking.
+	 */
+	item?: MatchedItem;
 	key: string;
 	/**
 	 * How well it connects, calibrated from 0 to 1 (`memory/recallRank.ts`):
@@ -35,23 +45,16 @@ export type EpisodicMatch = {
 	 * on matches it read before #1077.
 	 */
 	score?: number;
+	text: string;
 	/** Weak (`isWeak`): a distant match, flagged for the reader, not dropped. */
 	weak?: boolean;
-	/**
-	 * The memory item of this episode that matched best (#1078), when the
-	 * item lane found one. `told`: they said it or confirmed it, so a reader
-	 * may voice it; an inferred item only steered the ranking.
-	 */
-	item?: MatchedItem;
-	/**
-	 * What they set right since about what this episode taught (#1082): the
-	 * episode still says the old claim, so a reader hears this with it.
-	 */
-	corrected?: string[];
-};
+}
 
 /** The memory item an episode was found by (#1078). */
-export type MatchedItem = { text: string; told: boolean };
+export interface MatchedItem {
+	text: string;
+	told: boolean;
+}
 
 /** `MatchedItem`, for the functions a recalled match is passed to. */
 export const matchedItemValidator = v.object({
@@ -71,17 +74,17 @@ export const matchedItemValidator = v.object({
  * the episodic provenance of the row, so an outage must not be allowed to read
  * as "nothing matched" and wipe the keys the initial pass retrieved.
  */
-export type EpisodicSearch = {
+export interface EpisodicSearch {
+	failed?: boolean;
 	matches: EpisodicMatch[];
 	score?: number;
-	topScore?: number;
-	failed?: boolean;
 	/**
 	 * The tool items that fit (#1079), best first, when the reader asked for
 	 * them: absent otherwise, so a reader that never asks sees no change.
 	 */
 	tools?: RecalledTool[];
-};
+	topScore?: number;
+}
 
 /**
  * A tool item recall found (#1079): something that helps them, with when to
@@ -89,14 +92,14 @@ export type EpisodicSearch = {
  * or chose it (a kit's), so a reader may say so. Ranked by fit and by how
  * well it has helped them; `score` is its calibrated fit alone.
  */
-export type RecalledTool = {
+export interface RecalledTool {
 	id: Id<"memory_items">;
-	text: string;
-	tool: MemoryItemTool;
-	told: boolean;
 	score: number;
+	text: string;
+	told: boolean;
+	tool: MemoryItemTool;
 	weak: boolean;
-};
+}
 
 /**
  * One episode out of the two lanes of recall. `cosine` is the similarity the
@@ -215,7 +218,10 @@ export async function searchEpisodes(
 export const RRF_K = 60;
 
 /** One memory item the item lane found, with its similarity. */
-export type ItemHit = { key: string; cosine: number };
+export interface ItemHit {
+	cosine: number;
+	key: string;
+}
 
 /**
  * The item lane of recall (#1078): the memory items of a user's namespace

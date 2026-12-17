@@ -13,6 +13,8 @@ import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { awardAchievement } from "./award";
 import type { AchievementId } from "./catalog";
 
+const NOT_AUTHENTICATED_EITHER_CASE = /not_authenticated|Not authenticated/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
@@ -158,6 +160,6 @@ describe("access", () => {
 		const user = await asNewUser();
 		await expect(
 			user.root.query(api.achievements.display.overview, {})
-		).rejects.toThrow(/not_authenticated|Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED_EITHER_CASE);
 	});
 });

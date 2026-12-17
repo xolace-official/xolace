@@ -633,7 +633,7 @@ export const nextWork = internalQuery({
 			? await sessionsOf(ctx, run, user).take(STEP_SCAN)
 			: [];
 		const sessionIds: Id<"sessions">[] = [];
-		let after = user.after;
+		let { after } = user;
 		for (const session of page) {
 			if (sessionIds.length === SESSIONS_PER_CALL) {
 				break;

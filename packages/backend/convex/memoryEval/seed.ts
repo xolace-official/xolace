@@ -14,6 +14,8 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 
+const RUN_ID = /^r(\d+)$/;
+
 export function assertMemoryEvalEnabled(): void {
 	if (process.env.MEMORY_EVAL_ENABLED !== "1") {
 		throw new Error(
@@ -41,7 +43,7 @@ export const evalRunId = (startedAt: number) => `r${startedAt}`;
 
 /** When a run started, from its id; null for an id that says nothing about it. */
 export function runStartedAt(run: string): number | null {
-	const match = /^r(\d+)$/.exec(run);
+	const match = RUN_ID.exec(run);
 	return match ? Number(match[1]) : null;
 }
 

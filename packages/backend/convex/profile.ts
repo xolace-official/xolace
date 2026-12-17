@@ -489,7 +489,7 @@ export const updateDisplayName = mutation({
 		if (!validated.ok) {
 			throw new Error(validated.message);
 		}
-		const trimmed = validated.trimmed;
+		const { trimmed } = validated;
 
 		const prefs = await ctx.db
 			.query("preferences")

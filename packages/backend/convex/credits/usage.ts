@@ -45,12 +45,12 @@ function shardOf(profileId: Id<"emotional_profiles">) {
 	return hash;
 }
 
-type UsageCounts = {
+interface UsageCounts {
 	seconds: number;
 	talks: number;
 	unchargedTalks: number;
 	unreportedTalks: number;
-};
+}
 
 /** Adds `counts` to the profile's shard of `at`'s UTC month and its tier now. */
 async function addUsage(
@@ -118,14 +118,14 @@ export async function recordUnreportedTalk(
 	});
 }
 
-export type MonthUsage = {
-	unchargedTalks: number;
-	unreportedTalks: number;
+export interface MonthUsage {
 	month: string;
 	seconds: number;
 	talks: number;
 	tier: PremiumTier;
-};
+	unchargedTalks: number;
+	unreportedTalks: number;
+}
 
 /**
  * Usage for each of `months` (newest first), free then Plus for each, zero

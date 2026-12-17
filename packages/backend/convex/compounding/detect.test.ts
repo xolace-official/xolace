@@ -20,6 +20,7 @@
  *     drop never clears the band (#527).
  */
 import { describe, expect, it } from "vitest";
+import { must } from "../test/must.helpers";
 import { bandOf, isEasing, judgeOpen, opens, shareTrend } from "./detect";
 import {
 	computeSteadiness,
@@ -129,7 +130,7 @@ describe("the usual excludes lately (11)", () => {
 	it("a long usual dropping 20 opens within ~3 weeks (#528)", () => {
 		const day = firstOpenDay(120, 70, -20);
 		expect(day).not.toBeNull();
-		expect(day!).toBeLessThanOrEqual(21);
+		expect(must(day, "an opening day")).toBeLessThanOrEqual(21);
 	});
 });
 

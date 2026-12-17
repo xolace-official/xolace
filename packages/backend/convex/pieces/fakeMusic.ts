@@ -9,6 +9,8 @@ import { FIXTURE_MP3_BASE64 } from "./fakeMusic.fixture";
 import { composeBody, sectionsLyrics } from "./prompt";
 import { PieceRefused } from "./refusal";
 
+const WHITESPACE_RUN = /\s+/;
+
 /** Long enough to see "Being made" on the card, short enough for E2E. */
 const FAKE_DELAY_MS = 6000;
 const MS_PER_S = 1000;
@@ -47,7 +49,7 @@ const LINE_GAP_MS = 600;
 function fakeTimings(lyrics: string | undefined) {
 	const lines = (lyrics ?? "")
 		.split("\n")
-		.map((line) => line.split(/\s+/).filter(Boolean))
+		.map((line) => line.split(WHITESPACE_RUN).filter(Boolean))
 		.filter((line) => line.length > 0);
 	if (lines.length === 0) {
 		return;
