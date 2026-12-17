@@ -272,6 +272,23 @@ describe("saves that land late", () => {
 		hook.unmount();
 	});
 
+	it("a failed pick behind a tighter one that saved goes back to the tighter one", async () => {
+		const { hook } = await unlockedApp(900_000);
+		const saves = savesAnsweredByHand();
+		const tightening = await start(() =>
+			hook.result().actions.pickTimeout("5_minutes")
+		);
+		const loosening = await start(() =>
+			hook.result().actions.pickTimeout("1_hour")
+		);
+		await act(async () => saves[0]?.done());
+		await act(async () => saves[1]?.fail());
+		await act(() => Promise.all([tightening(), loosening()]));
+		expect(hook.result().state.timeout).toBe("5_minutes");
+		expect(phone.toast).toHaveBeenCalledTimes(1);
+		hook.unmount();
+	});
+
 	it("a pick wins over a read of the setting that was already under way", async () => {
 		// The read at launch fails, and so does the one after the unlock.
 		phone.readSetting
@@ -506,6 +523,46 @@ describe("a save that fails after the account changed", () => {
 			enabled: true,
 			timeoutMs: 3_600_000,
 		});
+		hook.unmount();
+	});
+});
+
+describe("a read for an account that comes back while its save runs", () => {
+	it("waits for the save, so a late turn-on reads as on", async () => {
+		const answers = promptsAnsweredByHand();
+		phone.canAuthenticate.mockResolvedValue(true);
+		const held: Record<string, { enabled: boolean; timeoutMs: number }> = {
+			user_a: { enabled: false, timeoutMs: 60_000 },
+			user_b: { enabled: true, timeoutMs: 60_000 },
+		};
+		phone.readSetting.mockImplementation((userId: string) =>
+			Promise.resolve(held[userId])
+		);
+		const lands: Array<() => void> = [];
+		phone.saveSetting.mockImplementation(
+			(userId: string, setting: { enabled: boolean; timeoutMs: number }) =>
+				new Promise<void>((resolve) => {
+					lands.push(() => {
+						held[userId] = setting;
+						resolve();
+					});
+				})
+		);
+		const hook = renderHook(
+			(p: { userId: string }) => useAppLockData(p.userId),
+			{ userId: "user_a" }
+		);
+		await settle();
+		const enabling = await start(() => hook.result().actions.enable());
+		await act(async () => hook.rerender({ userId: "user_b" }));
+		await settle();
+		await act(async () => answers.at(-1)?.("success"));
+		await act(async () => hook.rerender({ userId: "user_a" }));
+		await settle();
+		await act(async () => lands[0]?.());
+		await act(() => enabling());
+		await settle();
+		expect(hook.result().state.on).toBe(true);
 		hook.unmount();
 	});
 });

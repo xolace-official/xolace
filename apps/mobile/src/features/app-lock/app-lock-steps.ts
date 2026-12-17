@@ -92,8 +92,9 @@ export function appStateStep(
 }
 
 /**
- * Off, the clock still runs until its turn-off is saved (`turnOffFailed`): an absence is
- * kept only if it reached the timeout. Turning on (`settled`) clears it.
+ * Off, the clock still runs, for a turn-off whose save may yet fail (`turnOffFailed`, the
+ * only reader): an absence is kept only if it reached the timeout. Nothing says the save
+ * landed, so a kept one stays until the next turn-on (`settled`) or a new account's model.
  */
 function offStep(
 	state: AppLockState,

@@ -38,11 +38,18 @@ export function useAppLockData(userId: string | null): AppLock {
 		setAvailable(await canAuthenticate().catch(() => false));
 	}, []);
 
-	/** Reads this account's setting; a read for an account that's gone is dropped. */
+	const settings = useLockSettings(userId, { owner, read, send }, setAvailable);
+	const { afterSaves, saveOff } = settings;
+
+	/**
+	 * Reads this account's setting once the saves under way have landed (an account that
+	 * comes back mid-save reads what it chose); a read for an account that's gone is dropped.
+	 */
 	const loadSetting = useCallback(async () => {
 		if (!userId) {
 			return;
 		}
+		await afterSaves(userId);
 		const setting = await readSetting(userId).catch(() => null);
 		if (owner() === userId) {
 			send(
@@ -51,7 +58,7 @@ export function useAppLockData(userId: string | null): AppLock {
 					: { type: "setting-failed" }
 			);
 		}
-	}, [owner, send, userId]);
+	}, [afterSaves, owner, send, userId]);
 
 	/** After a failed read: locked, and read again at the next return or unlock. */
 	const retryUnknownSetting = useCallback(() => {
@@ -100,9 +107,6 @@ export function useAppLockData(userId: string | null): AppLock {
 	}, [read, refreshAvailable, retryUnknownSetting, send]);
 
 	useHoldBeneath(view, userId);
-
-	const settings = useLockSettings(userId, { owner, read, send }, setAvailable);
-	const { saveOff } = settings;
 
 	useEffect(() => {
 		const purpose = view.prompt;

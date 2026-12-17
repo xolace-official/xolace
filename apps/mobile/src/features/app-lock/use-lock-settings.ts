@@ -44,6 +44,8 @@ export function useLockSettings(
 	const posthog = usePostHog();
 	const queue = useRef<Promise<unknown>>(Promise.resolve());
 	const saves = useRef(0);
+	/** Each account's last save under way, settled either way. */
+	const lastSave = useRef(new Map<string, Promise<unknown>>());
 	/** The timeout the phone holds for an account, once a save this session has landed. */
 	const stored = useRef<Timeout | null>(null);
 	/** The last timeout tapped while its save runs: a looser one isn't shown until saved. */
@@ -61,9 +63,18 @@ export function useLockSettings(
 				}
 			});
 			queue.current = run.catch(() => undefined);
+			if (userId) {
+				lastSave.current.set(userId, queue.current);
+			}
 			return { isLatest: () => id === saves.current, run };
 		},
 		[read, userId]
+	);
+
+	/** Settles once the account's saves queued so far have, so its read can't miss one. */
+	const afterSaves = useCallback(
+		(account: string) => lastSave.current.get(account) ?? Promise.resolve(),
+		[]
 	);
 
 	/** The model has gone off, so its prompt counted; now the phone follows. */
@@ -146,7 +157,6 @@ export function useLockSettings(
 			if (stored.current?.account !== userId) {
 				stored.current = { account: userId, timeoutMs: was };
 			}
-			const undo = stored.current;
 			const pick = { timeoutMs, type: "pick-timeout" } as const;
 			const tightens = timeoutMs < was;
 			if (tightens) {
@@ -164,7 +174,11 @@ export function useLockSettings(
 				trackAppLockTimeoutChanged(posthog, timeoutMs);
 			} catch {
 				if (save.isLatest() && current()) {
-					send({ timeoutMs: undo.timeoutMs, type: "pick-timeout" });
+					// What the phone holds now: a save queued before this one may have landed.
+					const held = stored.current;
+					if (held?.account === userId) {
+						send({ timeoutMs: held.timeoutMs, type: "pick-timeout" });
+					}
 					toast(C.timeoutFailed, { variant: "danger" });
 				}
 			} finally {
@@ -176,5 +190,5 @@ export function useLockSettings(
 		[current, persist, posthog, read, send, userId]
 	);
 
-	return { disable, enable, pickTimeout, saveOff };
+	return { afterSaves, disable, enable, pickTimeout, saveOff };
 }
