@@ -17,12 +17,12 @@ const FLAME =
 const RING_FADE_MS = 250;
 const NAME_MAX_SCALE = 1.15;
 
-type VoiceProps = {
+interface VoiceProps {
 	id: VoiceId;
 	name: string;
 	on: boolean;
 	onPick: (voice: VoiceId) => void;
-};
+}
 
 function Voice({ id, name, on, onPick }: VoiceProps) {
 	const g = PALETTES[VOICE_PALETTE[id]];
@@ -78,7 +78,10 @@ function Voice({ id, name, on, onPick }: VoiceProps) {
 	);
 }
 
-type Props = { onPick: (voice: VoiceId) => void; voice: VoiceId };
+interface Props {
+	onPick: (voice: VoiceId) => void;
+	voice: VoiceId;
+}
 
 export function VoicesPreview({ onPick, voice }: Props) {
 	return (

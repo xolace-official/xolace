@@ -23,15 +23,20 @@ export type WayOut = (typeof SEARCH.wayOuts)[number]["href"];
 type Catalogue = FunctionReturnType<typeof api.library.search.searchCatalogue>;
 
 /** What every result row can do, on the results and on a see-all screen. */
-export type SearchRowActions = {
-	tap: (section: SearchSection, position: number) => void;
-	openTrack: (track: TrackItem) => void;
+export interface SearchRowActions {
 	openPlace: (place: Place) => void;
-	toggleSaved: (entry: EntryItem, saved: boolean) => Promise<unknown>;
+	openTrack: (track: TrackItem) => void;
 	shareEntry: (entry: EntryItem) => void;
-};
+	tap: (section: SearchSection, position: number) => void;
+	toggleSaved: (entry: EntryItem, saved: boolean) => Promise<unknown>;
+}
 
-export type SearchResults = {
+export interface SearchResults {
+	actions: SearchRowActions & {
+		seeAll: (section: SearchSection) => void;
+		reachSomeone: () => void;
+		wayOut: (href: WayOut) => void;
+	};
 	state: {
 		query: string;
 		/** Held across queries, so the list doesn't blank while the next loads. */
@@ -42,28 +47,23 @@ export type SearchResults = {
 		needSomeone: boolean;
 		locked: boolean;
 	};
-	actions: SearchRowActions & {
-		seeAll: (section: SearchSection) => void;
-		reachSomeone: () => void;
-		wayOut: (href: WayOut) => void;
-	};
-};
+}
 
-export type SectionPage<T> = {
-	results: T[];
-	status: PaginationStatus;
+export interface SectionPage<T> {
 	isLoading: boolean;
 	loadMore: (n: number) => void;
-};
+	results: T[];
+	status: PaginationStatus;
+}
 
-export type SearchSectionView = {
+export interface SearchSectionView {
+	actions: SearchRowActions;
 	state: { locked: boolean } & (
 		| { section: "lantern"; page: SectionPage<EntryItem> }
 		| { section: "support" | "music"; page: SectionPage<TrackItem> }
 		| { section: "places"; places: Place[] | undefined }
 	);
-	actions: SearchRowActions;
-};
+}
 
 const ResultsContext = createContext<SearchResults | null>(null);
 const SectionContext = createContext<SearchSectionView | null>(null);

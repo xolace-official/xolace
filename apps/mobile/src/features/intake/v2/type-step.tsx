@@ -17,13 +17,13 @@ const FAILURE_LINES: Record<ListenFailure, string> = {
 	unavailable: "Talking isn't working right now, so let's type it.",
 };
 
-type Props = {
+interface Props {
 	draft: string;
 	listenFailed: ListenFailure | null;
 	onChange: (text: string) => void;
 	onSend: () => void;
 	onTalk: (() => void) | null;
-};
+}
 
 export function TypeStep({
 	draft,

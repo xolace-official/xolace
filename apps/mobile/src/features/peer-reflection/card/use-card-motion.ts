@@ -35,14 +35,14 @@ const timed = (
 	...PLAY_AS_CHOSEN,
 });
 
-type Args = {
+interface Args {
 	arrive: SharedValue<number>;
-	start: number;
-	on: boolean;
 	gone: boolean;
-	reduced: boolean;
 	h: SharedValue<number>;
-};
+	on: boolean;
+	reduced: boolean;
+	start: number;
+}
 
 export function useCardMotion({ arrive, start, on, gone, reduced, h }: Args) {
 	const leave = useSharedValue(gone ? 1 : 0);

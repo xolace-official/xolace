@@ -25,14 +25,14 @@ const BUSY_EVERY_MS = 50;
 const MS = 1000;
 const fmt = (n: number, d = 2) => n.toFixed(d);
 
-type FaceProps = {
+interface FaceProps {
 	act: Act;
 	body: BodyName;
 	full: boolean;
 	size: number;
-	still: boolean;
 	stats?: ReturnType<typeof useSharedValue<number[]>>;
-};
+	still: boolean;
+}
 
 function BenchFace({ full, ...props }: FaceProps) {
 	const face = useFace(full ? MOOD_POSES.happy : undefined);

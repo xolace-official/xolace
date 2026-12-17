@@ -10,10 +10,10 @@ import { GIFT_OFFER_COPY } from "./copy";
 export type GiftOfferContext = GiftOfferFacts;
 export type GiftingSeason = NonNullable<GiftOfferContext["season"]>;
 
-export type DueGiftOffer = {
+export interface DueGiftOffer {
 	moment: GiftOfferMoment;
 	season: GiftingSeason | null;
-};
+}
 
 /**
  * The gift offer due now, or null. `plusShownSessionId` is the session the

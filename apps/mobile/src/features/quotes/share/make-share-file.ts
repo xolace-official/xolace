@@ -17,7 +17,10 @@ const IMAGE_W = 1080;
 const VIDEO_W = 720;
 const STORY = 16 / 9;
 
-export type ShareFile = { uri: string; kind: ShareKind };
+export interface ShareFile {
+	kind: ShareKind;
+	uri: string;
+}
 
 /** The off-screen capture cards: the whole card for a still, the words alone for a video. */
 export const CARD_REF = createRef<ComponentRef<typeof View>>();

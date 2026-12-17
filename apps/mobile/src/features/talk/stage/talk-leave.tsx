@@ -18,12 +18,12 @@ const IN = FadeIn.duration(FADE_MS).reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
 const OUT = FadeOut.duration(FADE_MS).reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
 const BUTTON = "h-11.5 items-center justify-center rounded-full";
 
-type Props = {
-	reduced: boolean;
-	onMirror: () => void;
+interface Props {
 	onJustEnd: () => void;
 	onKeep: () => void;
-};
+	onMirror: () => void;
+	reduced: boolean;
+}
 
 export function TalkLeave({ reduced, onMirror, onJustEnd, onKeep }: Props) {
 	const scheme = useScheme();

@@ -20,7 +20,10 @@ import { announce } from "@/lib/announce";
 import { cn } from "@/lib/cn";
 import { playErrorNotice } from "@/lib/haptics";
 
-type Presenter = { manager: ToastManager; reduced: boolean };
+interface Presenter {
+	manager: ToastManager;
+	reduced: boolean;
+}
 export const toastChannel = createToastChannel<Presenter>({
 	onHold: ({ manager }) => manager.hide("all"),
 });

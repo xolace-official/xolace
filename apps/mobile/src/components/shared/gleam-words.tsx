@@ -31,18 +31,18 @@ const smoothstep = (a: number, b: number, x: number) => {
 
 export type GleamFace = "font-display" | "font-mirror";
 
-type Props = {
-	rows: readonly string[];
-	clock: SharedValue<number>;
+interface Props {
 	at: number;
-	step: number;
-	size: number;
-	line: number;
-	tracking: number;
-	reduced: boolean;
+	clock: SharedValue<number>;
 	face: GleamFace;
 	gap: number;
-};
+	line: number;
+	reduced: boolean;
+	rows: readonly string[];
+	size: number;
+	step: number;
+	tracking: number;
+}
 
 export function GleamWords({
 	rows,
@@ -83,17 +83,17 @@ export function GleamWords({
 	));
 }
 
-type WordProps = {
-	text: string;
-	face: GleamFace;
-	start: number;
-	gap: number;
+interface WordProps {
 	clock: SharedValue<number>;
-	reduced: boolean;
-	ink: string;
+	face: GleamFace;
+	gap: number;
 	glow: string;
+	ink: string;
+	reduced: boolean;
+	start: number;
 	style: { fontSize: number; lineHeight: number; letterSpacing: number };
-};
+	text: string;
+}
 
 function Word({
 	text,

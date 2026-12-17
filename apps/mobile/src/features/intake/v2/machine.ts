@@ -34,7 +34,7 @@ export type PlusOutcome = "purchased" | "dismissed" | "entitled";
 
 export type ListenFailure = MicFailure | "nothing_heard";
 
-export type IntakeV2State = {
+export interface IntakeV2State {
 	answer: string;
 	draft: string;
 	followUp: FollowUp | null;
@@ -49,12 +49,12 @@ export type IntakeV2State = {
 	plusShown: boolean;
 	read: HeardSource | null;
 	readAs: Heard;
-	suggested: Heard;
 	resources: SafetyResource[];
 	safetyRouted: boolean;
 	step: IntakeV2Step;
 	storeCalls: number;
-};
+	suggested: Heard;
+}
 
 export type IntakeV2Action =
 	| { type: "START_TYPING" }

@@ -31,14 +31,14 @@ const CHEVRON = { android: "expand_more", ios: "chevron.down" } as const;
 const CHEVRON_MS = 250;
 const CHEVRON_EASE = Easing.bezier(0.23, 1, 0.32, 1);
 
-export type RowProps = {
-	plus: boolean;
+export interface RowProps {
 	doors: boolean;
 	now: Date;
-	open: Domain | null;
-	onTap: (part: PartView) => void;
 	onKindling: () => void;
-};
+	onTap: (part: PartView) => void;
+	open: Domain | null;
+	plus: boolean;
+}
 
 export function Row({
 	part,

@@ -16,15 +16,15 @@ import type { Playhead } from "./use-playhead";
 const GROW = { duration: MOTION.grow, easing: OUT, ...PLAY_AS_CHOSEN };
 const selection = () => Presets.System.selection();
 
-type Options = {
-	head: Playhead;
+interface Options {
+	bars: number;
 	boxW: SharedValue<number>;
 	duration: number;
-	bars: number;
-	reduced: boolean;
-	onRelease: (seconds: number) => void;
 	enabled?: boolean;
-};
+	head: Playhead;
+	onRelease: (seconds: number) => void;
+	reduced: boolean;
+}
 
 export function useScrub({
 	head,

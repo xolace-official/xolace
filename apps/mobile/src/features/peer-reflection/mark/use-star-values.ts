@@ -10,13 +10,13 @@ import { EASE } from "../peers-ease";
 import { TIMING } from "../peers-look";
 import { waveDelay } from "./mark-geo";
 
-export type StarValues = {
+export interface StarValues {
+	blink: SharedValue<number>[];
+	gone: SharedValue<number>[];
 	hot: SharedValue<number>[];
 	hotS: SharedValue<number>[];
-	gone: SharedValue<number>[];
-	blink: SharedValue<number>[];
 	pl: SharedValue<number>[];
-};
+}
 
 function useFour(initial = 0) {
 	const a = useSharedValue(initial);

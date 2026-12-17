@@ -19,14 +19,17 @@ import { APP_LOCK_COPY as C } from "@/features/app-lock/copy";
 import { canAuthenticate, saveSetting } from "@/features/app-lock/device-lock";
 import type { LockTimeout } from "@/lib/lock-timeouts";
 
-type Timeout = { readonly account: string; readonly timeoutMs: number };
+interface Timeout {
+	readonly account: string;
+	readonly timeoutMs: number;
+}
 
-type Machine = {
+interface Machine {
 	/** The account the model is for now: a change that finishes for one that's gone is dropped. */
 	owner: () => string | null;
 	read: () => AppLockState;
 	send: (event: AppLockEvent) => AppLockState;
-};
+}
 
 /**
  * The App lock settings (switch and timeout) for `useAppLockData`: each change is saved

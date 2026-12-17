@@ -13,12 +13,12 @@ import type { SessionClocks } from "../use-session-clocks";
 export type Share = "" | "yes" | "no";
 export type Hold = 0 | 1 | 2;
 
-type Args = {
-	face: SessionFace;
+interface Args {
 	clocks: SessionClocks;
-	reduced: boolean;
+	face: SessionFace;
 	onShare: (contributed: boolean) => void;
-};
+	reduced: boolean;
+}
 
 const WARM_MS = 400;
 

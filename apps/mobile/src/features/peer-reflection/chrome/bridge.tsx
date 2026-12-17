@@ -13,13 +13,13 @@ import { LAYOUT, T } from "../peers-look";
 const B = LAYOUT.bridge;
 const FADE_MS = 600;
 
-type Props = {
-	text: string;
-	none: boolean;
-	colors: PeersColors;
+interface Props {
 	arrive: SharedValue<number>;
+	colors: PeersColors;
+	none: boolean;
 	reduced: boolean;
-};
+	text: string;
+}
 
 export function Bridge({ text, none, colors, arrive, reduced }: Props) {
 	const [c0, c1, c2] = colors.ember;

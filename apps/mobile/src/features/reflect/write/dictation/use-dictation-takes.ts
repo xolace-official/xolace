@@ -31,7 +31,7 @@ export function useDictationTakes(m: Machine, text: string) {
 		starting.current = false;
 		if (stopOnStart.current) {
 			stopOnStart.current = false;
-			void m.startVoiceFromTyping();
+			m.startVoiceFromTyping();
 		}
 	});
 	const { isRecording } = m;
@@ -65,7 +65,7 @@ export function useDictationTakes(m: Machine, text: string) {
 		},
 		stop: () => {
 			if (m.isRecording) {
-				void m.startVoiceFromTyping();
+				m.startVoiceFromTyping();
 			} else if (starting.current) {
 				stopOnStart.current = true;
 			}

@@ -33,15 +33,15 @@ export function breathProps(
 
 const MIN_LEAD_MS = 20;
 
-type PhasedBreath = {
+interface PhasedBreath {
 	from: AnimateProps;
-	to: AnimateProps;
+	mix: (k: number) => AnimateProps;
 	periodMs: number;
 	phaseMs: number;
-	running: boolean;
 	reduced: boolean;
-	mix: (k: number) => AnimateProps;
-};
+	running: boolean;
+	to: AnimateProps;
+}
 
 function breathPhase(periodMs: number, phaseMs: number) {
 	const half = periodMs / 2;

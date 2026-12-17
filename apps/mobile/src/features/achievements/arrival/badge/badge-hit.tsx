@@ -81,7 +81,8 @@ export function BadgeHit({
 			let rm = false;
 			eng.modify((e) => {
 				"worklet";
-				rm = e.rm;
+				const { rm: nextRm } = e;
+				rm = nextRm;
 				if (e.rm) {
 					e.spin += Math.PI;
 					e.turned = true;

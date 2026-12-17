@@ -6,7 +6,14 @@ import type {
 } from "@/features/you/steadiness/steadiness-model";
 import { useSteadiness } from "@/features/you/steadiness/use-steadiness";
 
-export type SteadinessScreenData = {
+export interface SteadinessScreenData {
+	actions: {
+		faceInfo: () => void;
+		kindling: () => void;
+		numbers: () => void;
+		upsell: () => void;
+		upsellSeen: () => void;
+	};
 	state:
 		| {
 				plus: boolean;
@@ -17,14 +24,7 @@ export type SteadinessScreenData = {
 				upsell: { domain: Domain } | null;
 		  }
 		| undefined;
-	actions: {
-		faceInfo: () => void;
-		kindling: () => void;
-		numbers: () => void;
-		upsell: () => void;
-		upsellSeen: () => void;
-	};
-};
+}
 
 const Context = createContext<SteadinessScreenData | null>(null);
 

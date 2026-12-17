@@ -26,7 +26,7 @@ export type DemoPhase =
 
 export type Refusal = "used" | "expired" | "error";
 
-export type DemoState = {
+export interface DemoState {
 	audioUrl: string | null;
 	draft: string;
 	line: string;
@@ -36,7 +36,7 @@ export type DemoState = {
 	reply: string | null;
 	resources: readonly SafetyResource[];
 	voice: VoiceSlug;
-};
+}
 
 export type DemoAction =
 	| { type: "OPENED" }

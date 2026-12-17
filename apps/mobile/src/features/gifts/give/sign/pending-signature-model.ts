@@ -10,12 +10,12 @@ import type { GiftPurchase } from "../gift-purchase-model";
  * A bought gift still to be signed, as the device keeps it: enough to tell
  * the gift apart when it is recorded, and the words that passed the check.
  */
-export type PendingSignature = {
-	productId: string;
-	known: readonly string[];
-	signature: GiftSignature;
+export interface PendingSignature {
 	keptAt: number;
-};
+	known: readonly string[];
+	productId: string;
+	signature: GiftSignature;
+}
 
 /** As long as the server vouches for checked words (`SIGNATURE_CHECK_TTL_MS`). */
 export const PENDING_SIGNATURE_TTL_MS = 24 * 60 * 60 * 1000;

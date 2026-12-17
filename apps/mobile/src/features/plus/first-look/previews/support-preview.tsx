@@ -55,12 +55,12 @@ function Branch({
 	);
 }
 
-type ItemProps = {
+interface ItemProps {
 	act: SharedValue<number>;
 	i: number;
 	icon: LineIconName;
 	label: string;
-};
+}
 
 function SupportItem({ act, i, icon, label }: ItemProps) {
 	const foreground = useTokenColor("foreground");
@@ -84,7 +84,10 @@ function SupportItem({ act, i, icon, label }: ItemProps) {
 	);
 }
 
-type Props = { open: boolean; reduced: boolean };
+interface Props {
+	open: boolean;
+	reduced: boolean;
+}
 
 export function SupportPreview({ open, reduced }: Props) {
 	const ember = useTokenColor("ember");

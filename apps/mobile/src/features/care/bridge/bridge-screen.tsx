@@ -21,7 +21,7 @@ export function BridgeScreen() {
 	}, [navigation, state.step]);
 
 	const onDraft = state.step === "draft";
-	const back = actions.back;
+	const { back } = actions;
 	useEffect(() => {
 		if (!onDraft) {
 			return;

@@ -19,16 +19,19 @@ import {
 
 const TAP_SLACK_MS = 2000;
 
-type Open = { at: number; firstRun: boolean };
+interface Open {
+	at: number;
+	firstRun: boolean;
+}
 
-export type OpenAskProps = {
+export interface OpenAskProps {
 	firstRun: boolean;
 	/**
 	 * Nothing covers the app. While the app lock covers it nothing is asked; the open's
 	 * ask waits and runs after unlock, after the usual settle delay.
 	 */
 	uncovered: boolean;
-};
+}
 
 export function useOpenAsk({ firstRun, uncovered }: OpenAskProps): void {
 	const pathname = usePathname();

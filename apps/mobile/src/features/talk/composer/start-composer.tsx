@@ -24,13 +24,13 @@ import { HAS_GLASS, ROUND, useComposerMorph } from "./use-composer-morph";
 
 const START_PRESS = 0.97;
 
-type Props = {
+interface Props {
+	before: boolean;
 	geo: TalkGeometry;
+	lift: SharedValue<number>;
 	motion: TalkMotion;
 	startTop: SharedValue<number>;
-	lift: SharedValue<number>;
-	before: boolean;
-};
+}
 
 export function StartComposer({ geo, motion, startTop, lift, before }: Props) {
 	const { state, actions } = useTalkScreen();

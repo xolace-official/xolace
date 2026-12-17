@@ -1,3 +1,5 @@
+const LEADING_THIS = /^This/;
+
 const MONTHS = [
 	"January",
 	"February",
@@ -323,7 +325,8 @@ export const COPY = {
 			`Heaviest on ${day}, ${relation} your usual.`,
 		infoFree:
 			"Each bar is how heavy your moments felt that day; averaged from the intensity (1-10) of what you brought. Only this week shows in full; browsing earlier weeks is part of Xolace+.",
-		infoLabel: (label: string) => `About ${label.replace(/^This/, "this")}`,
+		infoLabel: (label: string) =>
+			`About ${label.replace(LEADING_THIS, "this")}`,
 		infoPlus:
 			"Each bar is how heavy your moments felt that day; averaged from the intensity (1-10) of what you brought. Use the arrows above to browse earlier weeks.",
 		level: (v: number) => `${intensityLevel(v)} intensity`,

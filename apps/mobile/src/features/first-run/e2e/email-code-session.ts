@@ -8,31 +8,31 @@ import { CLERK_TEST_CODE } from "./e2e-access";
 
 type Attempt = Promise<{ error: unknown }>;
 
-export type EmailCodeSignIn = {
+export interface EmailCodeSignIn {
 	readonly createdSessionId: string | null;
-	readonly status: string | null;
 	emailCode: {
 		sendCode: (params: { emailAddress: string }) => Attempt;
 		verifyCode: (params: { code: string }) => Attempt;
 	};
-};
-
-export type EmailCodeSignUp = {
-	readonly createdSessionId: string | null;
 	readonly status: string | null;
+}
+
+export interface EmailCodeSignUp {
+	readonly createdSessionId: string | null;
 	password: (params: { emailAddress: string; password: string }) => Attempt;
+	readonly status: string | null;
 	verifications: {
 		sendEmailCode: () => Attempt;
 		verifyEmailCode: (params: { code: string }) => Attempt;
 	};
-};
+}
 
-export type EmailCodeDeps = {
-	signIn: EmailCodeSignIn;
-	signUp: EmailCodeSignUp;
+export interface EmailCodeDeps {
 	/** Called only when the address has no Clerk user yet. */
 	newPassword: () => string;
-};
+	signIn: EmailCodeSignIn;
+	signUp: EmailCodeSignUp;
+}
 
 const NOT_FOUND = "form_identifier_not_found";
 

@@ -27,48 +27,7 @@ export type RefusedPiece = Extract<ThreadItem, { state: "refused" }>;
 /** A card the maker can clear: failed (#998) or refused (#999). */
 type ClearedPiece = FailedPiece | RefusedPiece;
 
-export type Pieces = {
-	state: {
-		/**
-		 * Newest first, one still being made included; undefined while
-		 * loading. "Your pieces" holds what has loaded so far; the composer's
-		 * thread also has failed (#998) and refused (#999) cards; the player
-		 * has only its own piece.
-		 */
-		pieces: readonly (Piece | ClearedPiece)[] | undefined;
-		/** "Your pieces" has older pieces it hasn't asked for yet. */
-		canLoadMore: boolean;
-		/** Older pieces are on their way. */
-		loadingMore: boolean;
-		/** What the composer holds, until a piece starts. */
-		words: Words;
-		/** The credit balance; undefined while loading. */
-		total: number | undefined;
-		sending: boolean;
-		/** Draft for me is on its way (#1000): the fields wait for it. */
-		drafting: boolean;
-		/**
-		 * What's on its way is lyrics (with a description, if there was none),
-		 * not a description polished.
-		 */
-		draftingLyrics: boolean;
-		/** Why the last tap didn't start a piece, or didn't draft. */
-		notice: string | null;
-		/** The words read as a crisis: the care sheet is open (#999). */
-		care: boolean;
-		/** The server's price for a length, after it quoted one back. */
-		quoted: Quote | null;
-		/**
-		 * Staff paused Make, by the switch or the monthly ceiling (#1003);
-		 * undefined while loading or outside the composer.
-		 */
-		paused: boolean | undefined;
-		/**
-		 * Whether Xolace can be reached (#1009). Without it, generate,
-		 * drafting, Rename and Delete wait, and play buttons dim offline.
-		 */
-		reach: Reach;
-	};
+export interface Pieces {
 	actions: {
 		/** Asks for a piece from the composer's words; true when it started. */
 		make: () => Promise<boolean>;
@@ -123,7 +82,48 @@ export type Pieces = {
 			firstPlay: boolean
 		) => void;
 	};
-};
+	state: {
+		/**
+		 * Newest first, one still being made included; undefined while
+		 * loading. "Your pieces" holds what has loaded so far; the composer's
+		 * thread also has failed (#998) and refused (#999) cards; the player
+		 * has only its own piece.
+		 */
+		pieces: readonly (Piece | ClearedPiece)[] | undefined;
+		/** "Your pieces" has older pieces it hasn't asked for yet. */
+		canLoadMore: boolean;
+		/** Older pieces are on their way. */
+		loadingMore: boolean;
+		/** What the composer holds, until a piece starts. */
+		words: Words;
+		/** The credit balance; undefined while loading. */
+		total: number | undefined;
+		sending: boolean;
+		/** Draft for me is on its way (#1000): the fields wait for it. */
+		drafting: boolean;
+		/**
+		 * What's on its way is lyrics (with a description, if there was none),
+		 * not a description polished.
+		 */
+		draftingLyrics: boolean;
+		/** Why the last tap didn't start a piece, or didn't draft. */
+		notice: string | null;
+		/** The words read as a crisis: the care sheet is open (#999). */
+		care: boolean;
+		/** The server's price for a length, after it quoted one back. */
+		quoted: Quote | null;
+		/**
+		 * Staff paused Make, by the switch or the monthly ceiling (#1003);
+		 * undefined while loading or outside the composer.
+		 */
+		paused: boolean | undefined;
+		/**
+		 * Whether Xolace can be reached (#1009). Without it, generate,
+		 * drafting, Rename and Delete wait, and play buttons dim offline.
+		 */
+		reach: Reach;
+	};
+}
 
 const PiecesContext = createContext<Pieces | null>(null);
 

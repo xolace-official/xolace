@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { opensOnlyTheApp, routerPath } from "./router-path";
 
+const SCHEME_SEPARATOR = /:\/\//;
+
 describe("routerPath", () => {
 	it.each([
 		["xolace://gift-code", "/gift-code"],
@@ -27,7 +29,7 @@ describe("routerPath", () => {
 	});
 
 	it("never leaves a scheme the router would hand to the OS", () => {
-		expect(routerPath("xolace://talk-style")).not.toMatch(/:\/\//);
+		expect(routerPath("xolace://talk-style")).not.toMatch(SCHEME_SEPARATOR);
 	});
 });
 

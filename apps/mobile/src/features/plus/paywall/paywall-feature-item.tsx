@@ -5,13 +5,13 @@ import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
 import type { PaywallFeatureId } from "./paywall-surface-map";
 
-type Props = {
-	id: PaywallFeatureId;
-	icon: SymbolViewProps["name"];
-	title: string;
+interface Props {
 	description?: string;
+	icon: SymbolViewProps["name"];
+	id: PaywallFeatureId;
 	isHighlighted: boolean;
-};
+	title: string;
+}
 
 export function PaywallFeatureItem({
 	icon,

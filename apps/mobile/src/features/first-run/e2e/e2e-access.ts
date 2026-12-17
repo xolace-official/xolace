@@ -19,17 +19,17 @@ export type E2EAccess =
 	| { state: "off" }
 	| { state: "misconfigured"; reason: string };
 
-export type E2EAccessInput = {
+export interface E2EAccessInput {
+	/** `EXPO_PUBLIC_E2E_EMAIL`, the build's default test address. */
+	defaultEmail: string | undefined;
 	/** `__DEV__`: a local dev client. */
 	dev: boolean;
 	/** `EXPO_PUBLIC_E2E`: the `e2e` EAS build profile. */
 	e2eFlag: string | undefined;
 	publishableKey: string | undefined;
-	/** `EXPO_PUBLIC_E2E_EMAIL`, the build's default test address. */
-	defaultEmail: string | undefined;
 	/** An address from the deep link (`?email=`), which wins over the build's default. */
 	requestedEmail: string | undefined;
-};
+}
 
 export function isTestAddress(email: string): boolean {
 	return TEST_ADDRESS.test(email);

@@ -28,7 +28,11 @@ const FIELD = {
 } as const;
 const LOCK_ICON = { android: "lock", ios: "lock" } as const;
 
-type Props = { question: string; y: (v: number) => number; onDone: () => void };
+interface Props {
+	onDone: () => void;
+	question: string;
+	y: (v: number) => number;
+}
 
 export function WriteBeat({ question, y, onDone }: Props) {
 	const muted = useTokenColor("muted");

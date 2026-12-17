@@ -40,14 +40,14 @@ function liftSpring(age: number) {
 	);
 }
 
-type Props = {
-	index: number;
-	title: string;
-	sub: string;
+interface Props {
 	chosen: boolean;
+	index: number;
 	onPress: () => void;
 	reduced: boolean;
-};
+	sub: string;
+	title: string;
+}
 
 export function PathTile({
 	index,

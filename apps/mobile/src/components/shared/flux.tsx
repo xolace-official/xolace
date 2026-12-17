@@ -33,16 +33,16 @@ const REST: AnimateProps = { scale: 1, translateY: 0 };
 const LIFT: AnimateProps = { scale: BREATH.scale, translateY: -BREATH.rise };
 const FILL = { height: "100%", width: "100%" } as const;
 
-type Props = {
-	pose: FluxPose;
-	width: number;
-	height?: number;
+interface Props {
 	breathe?: boolean;
-	periodMs?: number;
-	style?: StyleProp<ViewStyle>;
+	height?: number;
 	imageStyle?: StyleProp<ImageStyle>;
 	label?: string;
-};
+	periodMs?: number;
+	pose: FluxPose;
+	style?: StyleProp<ViewStyle>;
+	width: number;
+}
 
 export function Flux({
 	pose,

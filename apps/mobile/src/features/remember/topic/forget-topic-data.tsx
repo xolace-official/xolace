@@ -5,7 +5,13 @@ import type {
 } from "@/features/remember/remember-model";
 import { useForgetTopic } from "@/features/remember/topic/use-forget-topic";
 
-export type ForgetTopicScreenData = {
+export interface ForgetTopicScreenData {
+	actions: {
+		setDraft: (text: string) => void;
+		showPreview: () => void;
+		toggle: (id: ItemId) => void;
+		confirm: () => void;
+	};
 	state: {
 		/** What they are typing. */
 		draft: string;
@@ -17,13 +23,7 @@ export type ForgetTopicScreenData = {
 		/** Why confirm waits: offline, or Xolace can't be reached. Null while it can be. */
 		reachNote: string | null;
 	};
-	actions: {
-		setDraft: (text: string) => void;
-		showPreview: () => void;
-		toggle: (id: ItemId) => void;
-		confirm: () => void;
-	};
-};
+}
 
 const Context = createContext<ForgetTopicScreenData | null>(null);
 

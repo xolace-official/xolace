@@ -44,11 +44,11 @@ type Timer = ReturnType<typeof setTimeout>;
 const sameStates = (a: readonly TwigState[], b: readonly TwigState[]) =>
 	a.length === b.length && a.every((s, i) => s === b[i]);
 
-type Args = {
-	trail: Trail;
-	reduced: boolean;
+interface Args {
 	live: boolean;
-};
+	reduced: boolean;
+	trail: Trail;
+}
 
 export function useTrail(
 	view: TrailView,

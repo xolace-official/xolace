@@ -19,14 +19,14 @@ const SOFT = { glyphs: 0.19, halo: 0.63 } as const;
 const RISE = 7;
 const WORD_GAP = "mr-2";
 
-type Props = {
-	text: string;
+interface Props {
 	intro: boolean;
 	/** Late, the sky is night whatever the theme, so the words take the night's ink. */
 	night: boolean;
 	reduced: boolean;
+	text: string;
 	waiting: boolean;
-};
+}
 
 export function Greeting({ text, intro, night, reduced, waiting }: Props) {
 	const words = text.split(" ");

@@ -17,6 +17,10 @@ import {
 } from "@/features/settings/privacy/privacy-model";
 import type { LockTimeout } from "@/lib/lock-timeouts";
 
+const ENDS_EACH_TIME_BACK = /each time you come back to it\.$/;
+const ENDS_AFTER_AN_HOUR = /after an hour away\.$/;
+const ENDS_AFTER_A_MINUTE = /after a minute away\.$/;
+
 describe("memoryOn", () => {
 	it("is on unless turned off, as production reads it", () => {
 		expect(memoryOn(undefined)).toBe(true);
@@ -135,15 +139,15 @@ describe("appLockSection (#1138)", () => {
 	it("says when it locks again, by the timeout", () => {
 		const note = (timeout: "immediately" | "1_hour") =>
 			appLockSection({ available: true, on: true, timeout }).note;
-		expect(note("immediately")).toMatch(/each time you come back to it\.$/);
-		expect(note("1_hour")).toMatch(/after an hour away\.$/);
+		expect(note("immediately")).toMatch(ENDS_EACH_TIME_BACK);
+		expect(note("1_hour")).toMatch(ENDS_AFTER_AN_HOUR);
 	});
 
 	it("reads a timeout it doesn't know as the minute, never as a blank", () => {
 		const unknown = "2_hours" as LockTimeout;
 		expect(
 			appLockSection({ available: true, on: true, timeout: unknown }).note
-		).toMatch(/after a minute away\.$/);
+		).toMatch(ENDS_AFTER_A_MINUTE);
 	});
 
 	it("can't be turned on without a phone passcode, and says why", () => {

@@ -12,11 +12,11 @@ type Suggestion = FunctionReturnType<
 	typeof api.ai.xolacers.suggest.sessionSuggestion
 >;
 
-export type ListenerMatch = {
-	status: "pending" | "found" | "none";
+export interface ListenerMatch {
 	card: ListenerCard | null;
 	profile: { profileId: string; specialty: string } | null;
-};
+	status: "pending" | "found" | "none";
+}
 
 export function useListenerMatch(
 	sessionId: Id<"sessions"> | null

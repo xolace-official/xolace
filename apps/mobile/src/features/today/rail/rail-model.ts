@@ -4,15 +4,15 @@ import { COPY } from "../copy";
 
 type ShelfItem = FunctionReturnType<typeof api.browse.hub.getNewShelf>[number];
 
-export type RailTile = {
+export interface RailTile {
+	cover: string;
+	family: ShelfItem["family"];
 	id: string;
 	slug: string;
-	family: ShelfItem["family"];
-	title: string;
 	sub: string;
-	cover: string;
 	thumbhash?: string;
-};
+	title: string;
+}
 
 const RAIL_MAX = 4;
 

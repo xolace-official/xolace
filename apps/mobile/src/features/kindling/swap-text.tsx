@@ -13,18 +13,23 @@ import { KMOTION } from "./kindling-motion";
 
 const SHRINK = 0.04;
 
-type Props = {
-	text: string;
-	color: string;
-	variant: TypeVariant;
+interface Props {
 	className: string;
-	weight?: Weight;
-	reduced: boolean;
+	color: string;
 	mode: "lift" | "fade";
 	numberOfLines?: number;
-};
+	reduced: boolean;
+	text: string;
+	variant: TypeVariant;
+	weight?: Weight;
+}
 
-type Lines = { now: string; nowColor: string; was: string; wasColor: string };
+interface Lines {
+	now: string;
+	nowColor: string;
+	was: string;
+	wasColor: string;
+}
 
 export function SwapText({
 	text,

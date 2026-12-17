@@ -1,4 +1,4 @@
-import * as Notifications from "expo-notifications";
+import { setBadgeCountAsync } from "expo-notifications";
 import { useEffect } from "react";
 import { useUnreadBadge } from "@/lib/stream-chat/use-unread-badge";
 
@@ -8,10 +8,12 @@ export function UnreadIconBadge() {
 		if (count === null) {
 			return;
 		}
-		Notifications.setBadgeCountAsync(count).catch(warn);
+		setBadgeCountAsync(count).catch(warn);
 	}, [count]);
 	useEffect(
-		() => () => void Notifications.setBadgeCountAsync(0).catch(warn),
+		() => () => {
+			setBadgeCountAsync(0).catch(warn);
+		},
 		[]
 	);
 	return null;

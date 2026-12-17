@@ -2,12 +2,12 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 
-type Props = {
-	title: string;
+interface Props {
 	action?: string;
 	actionLabel?: string;
 	onAction?: () => void;
-};
+	title: string;
+}
 
 const HIT = 10;
 

@@ -7,7 +7,8 @@ import {
 } from "@/features/lantern/lists/use-entry-list";
 import type { EntryActions } from "@/features/lantern/use-entry-actions";
 
-export type EntryList = {
+export interface EntryList {
+	actions: EntryActions & { loadMore: () => void; writeStory: () => void };
 	state: {
 		title: string;
 		from: ReaderFrom;
@@ -18,8 +19,7 @@ export type EntryList = {
 		/** The Stories list ends with the call for stories. */
 		storyCall: boolean;
 	};
-	actions: EntryActions & { loadMore: () => void; writeStory: () => void };
-};
+}
 
 const ListContext = createContext<EntryList | null>(null);
 

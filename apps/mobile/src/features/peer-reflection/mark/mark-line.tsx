@@ -22,19 +22,19 @@ const PAD = 12;
 const REVEAL_W = 26;
 const DOT_FADE_MS = 600;
 
-type Props = {
+interface Props {
+	arrive: SharedValue<number>;
+	colors: PeersColors;
+	dotted: boolean;
+	gone: SharedValue<number>;
+	hot: SharedValue<number>;
 	k: number;
 	line: Line;
+	n: number;
 	ox: number;
 	oy: number;
-	n: number;
-	dotted: boolean;
 	reduced: boolean;
-	colors: PeersColors;
-	arrive: SharedValue<number>;
-	hot: SharedValue<number>;
-	gone: SharedValue<number>;
-};
+}
 
 function boxOf(k: number) {
 	const xs = [YOU.x, STAR[k][0]];

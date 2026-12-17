@@ -16,21 +16,21 @@ const UNDER = 6;
 
 export const END = { catch: 2, fire: 1, stop: 0 } as const;
 
-export type BurnTrail = {
+export interface BurnTrail {
+	flame: Pt;
 	runs: readonly LegRun[];
 	stops: readonly Pt[];
-	flame: Pt;
-};
+}
 
-export type Burn = {
-	t0: number;
-	leg: number;
+export interface Burn {
 	d: number;
-	ride: number[];
-	rideLen: number;
-	rideD: number;
 	end: (typeof END)[keyof typeof END];
-};
+	leg: number;
+	ride: number[];
+	rideD: number;
+	rideLen: number;
+	t0: number;
+}
 
 function clamp01(x: number) {
 	"worklet";
@@ -125,7 +125,7 @@ export function sparkAt(
 	if (!own) {
 		return [0, 0, 0, -1, -1, 0];
 	}
-	let leg = b.leg;
+	let { leg } = b;
 	let u =
 		own.u0 + (own.u1 - own.u0) * easeInOut2(seg(tau, BURN_AT, BURN_AT + b.d));
 	const sigma = tau - BURN_AT - b.d;

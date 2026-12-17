@@ -2,7 +2,10 @@ import { cycleMs } from "./clock/breath";
 import { COPY } from "./copy";
 import type { Beat, Exercise } from "./sit-model";
 
-export const words = (t: string) => t.split(/\s+/).filter(Boolean);
+const WHITESPACE = /\s+/;
+const TRAILING_PERIOD = /\.$/;
+
+export const words = (t: string) => t.split(WHITESPACE).filter(Boolean);
 
 const SHORT_LINE = 8;
 const MID_LINE = 16;
@@ -69,4 +72,4 @@ export const lengthLabel = (ex: Exercise) =>
 	`${lengthOf(ex)} ${COPY.length.stay}`;
 
 export const shortLength = (ex: Exercise) =>
-	lengthOf(ex).replace(/\.$/, "").replace("About ", "about ");
+	lengthOf(ex).replace(TRAILING_PERIOD, "").replace("About ", "about ");

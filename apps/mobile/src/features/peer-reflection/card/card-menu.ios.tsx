@@ -3,11 +3,11 @@ import type { ReactElement } from "react";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { COPY } from "../copy";
 
-type Props = {
-	onReport: () => void;
-	onHide: () => void;
+interface Props {
 	children: ReactElement;
-};
+	onHide: () => void;
+	onReport: () => void;
+}
 
 export function CardMenu({ onReport, onHide, children }: Props) {
 	return (

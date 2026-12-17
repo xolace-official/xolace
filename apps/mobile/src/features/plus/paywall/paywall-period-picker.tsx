@@ -6,16 +6,19 @@ import type { IntroOffer } from "@/features/purchases/intro-offer";
 import type { PlanId } from "@/features/purchases/plans";
 import { cn } from "@/lib/cn";
 
-type PlanPrice = { price: string; detail: string };
+interface PlanPrice {
+	detail: string;
+	price: string;
+}
 
-type Props = {
+interface Props {
 	annual: PlanPrice;
-	monthly: PlanPrice;
 	hasFreeTrial: boolean;
+	monthly: PlanPrice;
 	monthlyIntro: IntroOffer | null;
-	selected: PlanId;
 	onSelect: (plan: PlanId) => void;
-};
+	selected: PlanId;
+}
 
 export function PaywallPeriodPicker({
 	annual,

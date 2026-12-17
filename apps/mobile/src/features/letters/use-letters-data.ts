@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -53,19 +53,19 @@ export function useReceivedLetter(
 	return useQuery(api.letters.received.get, { id });
 }
 
-export type LettersCalls = {
-	send: (draft: Draft) => Promise<SendOutcome>;
-	withdraw: (id: string) => Promise<"ok" | "received">;
-	dismiss: (id: string) => Promise<void>;
-	markSeen: (ids: readonly string[]) => Promise<void>;
-	setOptIn: (optIn: Exclude<OptIn, "unset">) => Promise<void>;
-	open: (id: string) => Promise<void>;
+export interface LettersCalls {
 	acknowledge: (id: string) => Promise<void>;
+	dismiss: (id: string) => Promise<void>;
 	hide: (id: string) => Promise<void>;
-	unhide: (id: string) => Promise<void>;
-	report: (id: string, reason: ReportReason) => Promise<void>;
 	lateRiskShown: (shown: LateRisk) => Promise<void>;
-};
+	markSeen: (ids: readonly string[]) => Promise<void>;
+	open: (id: string) => Promise<void>;
+	report: (id: string, reason: ReportReason) => Promise<void>;
+	send: (draft: Draft) => Promise<SendOutcome>;
+	setOptIn: (optIn: Exclude<OptIn, "unset">) => Promise<void>;
+	unhide: (id: string) => Promise<void>;
+	withdraw: (id: string) => Promise<"ok" | "received">;
+}
 
 const unlessGone = (error: unknown) => {
 	if (!isLetterGone(error)) {
@@ -100,7 +100,7 @@ export function useLettersCalls(): LettersCalls {
 			askAge({
 				error,
 				retry: () => {
-					answer(optIn).catch((e: unknown) => Sentry.captureException(e));
+					answer(optIn).catch((e: unknown) => captureException(e));
 				},
 				surface: "letters",
 			});

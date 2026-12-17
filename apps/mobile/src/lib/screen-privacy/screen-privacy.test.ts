@@ -97,10 +97,10 @@ describe("screen privacy with the lock on", () => {
 		show("talk-1");
 		show("chat-a");
 		vi.runAllTimers();
-		const blockChat =
-			capture.preventScreenCaptureAsync.mock.invocationCallOrder[1];
-		const releaseTalk =
-			capture.allowScreenCaptureAsync.mock.invocationCallOrder[0];
+		const [, blockChat] =
+			capture.preventScreenCaptureAsync.mock.invocationCallOrder;
+		const [releaseTalk] =
+			capture.allowScreenCaptureAsync.mock.invocationCallOrder;
 		expect(blockChat).toBeLessThan(releaseTalk ?? 0);
 	});
 

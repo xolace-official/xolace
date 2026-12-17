@@ -12,12 +12,12 @@ import {
 	usePendingGiftState,
 } from "./pending-gift";
 
-type Props = {
+interface Props {
 	/** Is a sheet or modal up? The claim sheet waits for it to close. */
 	isPresented: (pathname: string) => boolean;
 	/** Nothing covers the app: the launch cover has gone and the app lock is open. */
 	uncovered: boolean;
-};
+}
 
 /**
  * Mounted while someone signed in and onboarded can claim (#1027). While it

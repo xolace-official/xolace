@@ -24,24 +24,24 @@ const GAP = SIZE * 0.26;
 const HALO_R = 14;
 const GLOW_R = 12;
 
-export type MirrorInk = {
-	halo: string;
-	lit: string;
+export interface MirrorInk {
+	ember: string;
 	flash: string;
 	glow: string;
-	ember: string;
-};
+	halo: string;
+	lit: string;
+}
 
-type Props = {
-	text: string;
-	order: number;
-	pair: number;
+interface Props {
 	e: SharedValue<number>;
-	tl: Timeline;
+	flashN: number;
 	heavy: boolean;
 	ink: MirrorInk;
-	flashN: number;
-};
+	order: number;
+	pair: number;
+	text: string;
+	tl: Timeline;
+}
 
 export function MirrorWord(p: Props) {
 	const { text, order, pair, e, tl, heavy, ink, flashN } = p;

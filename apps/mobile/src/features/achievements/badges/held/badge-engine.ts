@@ -99,16 +99,16 @@ function fresh(
 	};
 }
 
-type Args = {
-	out: Out | null;
+interface Args {
 	badge: BadgeView | undefined;
 	open: boolean;
+	out: Out | null;
 	pose: SharedValue<Pose>;
-	top: number;
-	width: number;
 	reduced: boolean;
 	title: RefObject<TextInstance | null>;
-};
+	top: number;
+	width: number;
+}
 
 export function useBadgeEngine({
 	out,
@@ -166,7 +166,8 @@ export function useBadgeEngine({
 			}
 			const r = step(e, dt);
 			pose.set(r.pose);
-			ev = r.ev;
+			const { ev: nextEv } = r;
+			ev = nextEv;
 			return e;
 		});
 		if (ev !== EV.none) {

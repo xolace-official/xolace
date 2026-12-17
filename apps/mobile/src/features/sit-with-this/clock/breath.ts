@@ -76,17 +76,17 @@ const exhaleEase = (u: number) => {
 	return bezier(0.2, 0, 0.1, 1, u);
 };
 
-export type BreathAt = {
-	p: number;
-	wob: number;
-	step: number;
-	kind: PhaseKind;
+export interface BreathAt {
 	cycle: number;
-	u: number;
-	ms: number;
 	d: number;
 	done: boolean;
-};
+	kind: PhaseKind;
+	ms: number;
+	p: number;
+	step: number;
+	u: number;
+	wob: number;
+}
 
 function topWobble(u: number, ms: number): number {
 	"worklet";
@@ -103,8 +103,7 @@ export function breathAt(
 	let at = 0;
 	for (let c = 0; c < cycles; c++) {
 		for (let i = 0; i < steps.length; i++) {
-			const kind = steps[i][0];
-			const d = steps[i][1];
+			const [kind, d] = steps[i];
 			if (t < at + d) {
 				const u = clamp01((t - at) / d);
 				let p = 1;

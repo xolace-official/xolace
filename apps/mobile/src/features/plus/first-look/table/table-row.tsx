@@ -22,7 +22,7 @@ import { useRowOpen } from "./use-row-open";
 const TITLE_MAX_SCALE = 1.3;
 const CHECK_FROM = 0.4;
 
-export type RowProps = {
+export interface RowProps {
 	clock: SharedValue<number>;
 	focus: boolean;
 	index: number;
@@ -34,7 +34,7 @@ export type RowProps = {
 	reduced: boolean;
 	row: (typeof FIRST_LOOK.rows)[number];
 	voice: VoiceId;
-};
+}
 
 export function TableRow(props: RowProps) {
 	const { clock, index, mounted, onHeight, onToggle, open, reduced, row } =

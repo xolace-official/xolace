@@ -49,17 +49,17 @@ export function readsDirectory(
 	return status?.enabled === true && segment === "xolacers";
 }
 
-export type ConnectInputs = {
-	status: ChatStatus | undefined;
+export interface ConnectInputs {
+	clock?: Clock;
 	conversations: readonly ConversationRow[] | undefined;
 	directory: readonly DirectoryRow[] | undefined;
-	stream: StreamSnapshot;
-	picked: Segment | null;
 	filter: string | null;
-	presentSnapshot: ReadonlySet<string> | null;
 	now: number;
-	clock?: Clock;
-};
+	picked: Segment | null;
+	presentSnapshot: ReadonlySet<string> | null;
+	status: ChatStatus | undefined;
+	stream: StreamSnapshot;
+}
 
 export function connectState(i: ConnectInputs): ConnectState {
 	if (i.status === undefined || i.conversations === undefined) {

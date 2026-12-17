@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useAction } from "convex/react";
 import { type Href, useFocusEffect } from "expo-router";
@@ -17,7 +17,7 @@ export function useXolacerMatch() {
 		const roster = twigHref(twig, sessionId);
 		setPendingId(twig._id);
 		const person = await suggest({ sessionId }).catch((e: unknown) => {
-			Sentry.captureException(e);
+			captureException(e);
 			return null;
 		});
 		if (!person) {

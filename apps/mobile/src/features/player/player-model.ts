@@ -5,34 +5,34 @@ import { PLAYER_COPY } from "./copy";
 import type { SungWord } from "./lyrics/lyrics-model";
 import { fmtVo } from "./player-format";
 
-export type BoundTrackFields = {
-	title: string;
+export interface BoundTrackFields {
+	attributionText?: string;
+	durationSec: number;
 	family: "support" | "music";
 	narrators?: string[];
 	peaks?: number[];
-	durationSec: number;
-	attributionText?: string;
 	showCrisisLine: boolean;
 	thumbUrl: string;
-};
-
-export type PlayerTrack = {
 	title: string;
-	label: string;
+}
+
+export interface PlayerTrack {
+	attribution?: string;
 	coverUrl?: string;
-	peaks: readonly number[] | null;
+	crisis: boolean;
 	durationSec: number;
 	isMusic: boolean;
-	attribution?: string;
-	crisis: boolean;
-	/** A piece's default cover (#1006), where there is no art: its two stops. */
-	tint?: readonly [string, string];
+	label: string;
 	/**
 	 * A sung piece's timed words (#1006), which the lyrics shape into rows at
 	 * the reader's text size; an instrumental has none.
 	 */
 	lyrics?: readonly SungWord[];
-};
+	peaks: readonly number[] | null;
+	/** A piece's default cover (#1006), where there is no art: its two stops. */
+	tint?: readonly [string, string];
+	title: string;
+}
 
 function trackLabel(
 	family: BoundTrackFields["family"],
@@ -95,7 +95,10 @@ export function snapToBar(f: number, bars: number): number {
 const SEEK_SETTLE_MS = 3000;
 const SEEK_LANDED_S = 1;
 
-export type Seek = { to: number; at: number };
+export interface Seek {
+	at: number;
+	to: number;
+}
 
 export function settledPosition(
 	position: number,

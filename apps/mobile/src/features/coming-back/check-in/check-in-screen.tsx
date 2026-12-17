@@ -43,9 +43,9 @@ const SHEET_SHADOW = {
 	shadowRadius: 15,
 } as const;
 
-type Props = {
+interface Props {
 	offer?: (answer: CheckInPick, card: WaitingCard) => ReactNode;
-};
+}
 
 export function CheckInScreen({ offer }: Props) {
 	const { state, actions } = useCheckIn();
@@ -93,7 +93,7 @@ export function CheckInScreen({ offer }: Props) {
 
 	const flow =
 		step !== null && stepH !== null && pageH > 0 && headH + stepH > pageH;
-	const card = state.card;
+	const { card } = state;
 	let content: ReactNode = null;
 	if (card && step) {
 		const slot = offer?.(step, card);

@@ -10,10 +10,10 @@ import { useDemoListen } from "./use-demo-listen";
 const STOP_ICON = { android: "stop", ios: "stop.fill", web: "stop" } as const;
 const STOP_ICON_SIZE = 22;
 
-type Props = {
+interface Props {
 	onDone: (transcript: string) => void;
 	onUnavailable: () => void;
-};
+}
 
 export function DemoListen({ onDone, onUnavailable }: Props) {
 	const take = useDemoListen({ onDone, onUnavailable });

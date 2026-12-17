@@ -2,19 +2,19 @@ import { createContext, type ReactNode, use } from "react";
 import type { NextStep } from "../use-next-step";
 import { useToolSheetData } from "./use-tool-sheet";
 
-export type ToolSheet = {
+export interface ToolSheet {
+	actions: {
+		/** I'll do it: kept as used now, so the next check-in can credit it. */
+		start: () => void;
+		notNow: () => void;
+	};
 	state: {
 		/** The tool, as the check-in offered it; null once it can't be read. */
 		tool: NonNullable<NextStep>["tool"] | null;
 		loading: boolean;
 		starting: boolean;
 	};
-	actions: {
-		/** I'll do it: kept as used now, so the next check-in can credit it. */
-		start: () => void;
-		notNow: () => void;
-	};
-};
+}
 
 const ToolSheetContext = createContext<ToolSheet | null>(null);
 

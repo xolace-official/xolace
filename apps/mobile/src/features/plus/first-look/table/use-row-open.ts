@@ -14,13 +14,13 @@ import {
 	unit,
 } from "../first-look-motion";
 
-type Options = {
+interface Options {
 	focus: boolean;
 	free: boolean;
 	height: number;
 	open: boolean;
 	reduced: boolean;
-};
+}
 
 export function useRowOpen({ focus, free, height, open, reduced }: Options) {
 	const bodyRef = useRef<ComponentRef<typeof View>>(null);
@@ -53,7 +53,7 @@ export function useRowOpen({ focus, free, height, open, reduced }: Options) {
 			return;
 		}
 		let alive = true;
-		void AccessibilityInfo.isScreenReaderEnabled().then((on) => {
+		AccessibilityInfo.isScreenReaderEnabled().then((on) => {
 			const node = bodyRef.current ? findNodeHandle(bodyRef.current) : null;
 			if (alive && on && node) {
 				AccessibilityInfo.setAccessibilityFocus(node);

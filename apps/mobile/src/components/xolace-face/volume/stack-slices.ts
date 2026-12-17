@@ -3,18 +3,18 @@
 // The rules are the engine's (render.ts: drawnSlices, sliceDetail), applied here once.
 import type { VolumeSlice } from "./engine/volume.ts";
 
-export type StackSlices = {
+export interface StackSlices {
 	/** Per slice, in part order: its plane's offset, its inset (z only), its path and part. */
 	at: number[];
-	inset: number[];
-	path: number[];
-	part: number[];
 	/** 1 for a slice every size keeps: the core and each part's first and last. */
 	essential: number[];
+	falling: number[];
+	inset: number[];
+	part: number[];
+	path: number[];
 	/** Slice indices by `at`, rising and falling (each stable), for painting back to front. */
 	rising: number[];
-	falling: number[];
-};
+}
 
 /** Flatten a stack's slices, part by part; `add` stores a slice's path and returns its index. */
 export function stackSlices(

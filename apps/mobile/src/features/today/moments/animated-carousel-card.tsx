@@ -6,17 +6,17 @@ import Animated, {
 	useAnimatedStyle,
 } from "react-native-reanimated";
 
-type Props = {
+interface Props {
+	cardBackground: string;
+	cardHeight: number;
+	cardWidth: number;
+	children: React.ReactNode;
+	hairline: string;
 	index: number;
 	scrollX: SharedValue<number>;
-	cardWidth: number;
-	cardHeight: number;
-	totalCards: number;
-	cardBackground: string;
 	shadowColor: string;
-	hairline: string;
-	children: React.ReactNode;
-};
+	totalCards: number;
+}
 
 export function AnimatedCarouselCard({
 	index,

@@ -20,12 +20,12 @@ const FLUX_SIZE = 190;
 const MIC_ICON = { android: "mic", ios: "mic.fill", web: "mic" } as const;
 const MIC_ICON_SIZE = 22;
 
-type Props = {
+interface Props {
 	onQuickReply: (text: string) => void;
 	onSkip: () => void;
 	onTalk: () => void;
 	onType: () => void;
-};
+}
 
 export function AskStep({ onQuickReply, onSkip, onTalk, onType }: Props) {
 	const typed = useTypedLine(ASK_LINE);

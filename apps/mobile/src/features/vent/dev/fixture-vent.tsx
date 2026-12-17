@@ -27,12 +27,12 @@ const FLICK = { x: 0.18, y: -0.98 } as const;
 
 type Steps = ReturnType<typeof useVentFlow>["steps"] & { tapMic: () => void };
 
-type Props = {
+interface Props {
 	fixture: VentFixture;
-	seed?: VentSeed;
 	play?: Play;
 	reduced?: boolean;
-};
+	seed?: VentSeed;
+}
 
 export function FixtureVent({ fixture, seed, play = "none", reduced }: Props) {
 	const deviceReduced = useEffectiveReducedMotion();

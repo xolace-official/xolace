@@ -84,9 +84,12 @@ export function monthPromptOnCard(
 	return prompt ? prompt : null;
 }
 
-export type TodayFold = {
+export interface TodayFold {
+	campfireSettled: boolean;
+	kindling: KindlingView | null | undefined;
+	kindlingEmpty: KindlingEmptyMode | undefined;
 	phase: TodayPhase;
-	summary: Pick<ProfileSummary, "displayName" | "currentStreak"> | undefined;
+	rail: RailTile[] | undefined;
 	session:
 		| Pick<
 				NonNullable<FunctionReturnType<typeof api.sessions.getActive>>,
@@ -94,11 +97,8 @@ export type TodayFold = {
 		  >
 		| null
 		| undefined;
-	kindling: KindlingView | null | undefined;
-	kindlingEmpty: KindlingEmptyMode | undefined;
-	campfireSettled: boolean;
-	rail: RailTile[] | undefined;
-};
+	summary: Pick<ProfileSummary, "displayName" | "currentStreak"> | undefined;
+}
 
 export function todayReady(fold: TodayFold): boolean {
 	if (fold.summary === undefined || fold.session === undefined) {
@@ -140,10 +140,10 @@ export function campfireSettled(
 export const introDue = (playedDay: string | null, today: string): boolean =>
 	playedDay !== today;
 
-export type SeenStreak = {
+export interface SeenStreak {
 	count: number;
 	ignitedDay: string | null;
-};
+}
 
 export function streakStep(
 	seen: SeenStreak | null,
@@ -160,7 +160,11 @@ export function streakStep(
 	};
 }
 
-export type StreakShown = { count: number; day: string; igniteKey: number };
+export interface StreakShown {
+	count: number;
+	day: string;
+	igniteKey: number;
+}
 
 export function nextStreakShown(
 	shown: StreakShown | null,

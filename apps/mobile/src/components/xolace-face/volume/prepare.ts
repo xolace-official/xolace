@@ -13,20 +13,20 @@ import type { StackSlices } from "./stack-slices";
 
 export type { Point } from "./built-volume";
 
-export type PreparedVolume = {
-	/** Names the body's paths in the UI thread's cache. */
-	key: BodyName;
+export interface PreparedVolume {
+	base: Point;
+	beak: boolean;
 	d: string[];
 	evenOdd: number[];
-	z: StackSlices;
-	x: StackSlices;
-	pivot: Point;
-	base: Point;
 	eyes: BuiltEyes;
 	/** The full face's kit units to face units. */
 	faceScale: number;
-	beak: boolean;
-};
+	/** Names the body's paths in the UI thread's cache. */
+	key: BodyName;
+	pivot: Point;
+	x: StackSlices;
+	z: StackSlices;
+}
 
 // Required on first use, so a body nobody shows costs nothing at launch.
 const BUILT: Record<BodyName, () => BuiltVolume> = {

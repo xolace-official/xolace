@@ -15,13 +15,13 @@ import { checkInPose, SESSION_FACE } from "./session-face";
 const TAU = Math.PI * 2;
 const MS_PER_S = 1000;
 
-type Args = {
-	running: boolean;
-	late: boolean;
-	reduced: boolean;
-	pos: SharedValue<number>;
+interface Args {
 	driving: SharedValue<number>;
-};
+	late: boolean;
+	pos: SharedValue<number>;
+	reduced: boolean;
+	running: boolean;
+}
 
 export function useSessionFace({ running, late, reduced, pos, driving }: Args) {
 	const face = useFace(late ? SESSION_FACE.rest : SESSION_FACE.heard, running);

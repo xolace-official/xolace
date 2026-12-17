@@ -26,12 +26,12 @@ export type Beat =
 	| { k: "prompt"; t: string };
 export type BeatKind = Beat["k"];
 
-export type Exercise = {
-	key: string;
-	id: string;
-	name: string;
+export interface Exercise {
 	beats: readonly Beat[];
-};
+	id: string;
+	key: string;
+	name: string;
+}
 
 export type Stage = "pre" | "play" | "close";
 /**
@@ -129,14 +129,14 @@ export function closeLabel(from: SitFrom, stage: Stage): string {
 	return COPY.leave;
 }
 
-type SwapLink = {
+interface SwapLink {
 	from: SitFrom;
-	swaps: number;
-	stage: Stage;
 	kind: BeatKind;
 	linkOn: boolean;
 	sheetOpen: boolean;
-};
+	stage: Stage;
+	swaps: number;
+}
 
 export function canSwap(s: SwapLink): boolean {
 	if (s.from !== "reflect" || s.swaps >= EXERCISE_MAX_SWAPS || s.sheetOpen) {
@@ -148,7 +148,11 @@ export function canSwap(s: SwapLink): boolean {
 	return s.stage === "play" && s.kind !== "prompt" && s.linkOn;
 }
 
-export type SwapChoice = { id: string; title: string; sub: string };
+export interface SwapChoice {
+	id: string;
+	sub: string;
+	title: string;
+}
 
 export function swapChoices(
 	options: { reset: Exercise | null; nextBest: Exercise | null },

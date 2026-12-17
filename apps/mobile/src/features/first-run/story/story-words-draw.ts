@@ -40,10 +40,10 @@ export function drawSentence(
 	lift: number
 ) {
 	"worklet";
-	const words = BEATS[i].words;
+	const { words } = BEATS[i];
 	const we = WE[i];
 	for (let j = 0; j < runs.length; j++) {
-		const k = words[j].k;
+		const { k } = words[j];
 		if (e.rm) {
 			drawRun(
 				c,
@@ -103,12 +103,15 @@ export function drawCount(
 	"worklet";
 	const n = STORY.count;
 	const done = COUNT_FROM + n * COUNT_STEP;
-	const lit = e.rm
-		? n
-		: b < COUNT_FROM
-			? 0
-			: Math.min(n, Math.floor((b - COUNT_FROM) / COUNT_STEP) + 1);
-	const pop = e.rm ? 0 : b >= done ? Math.exp(-Math.max(0, b - done) / 220) : 0;
+	let lit: number = n;
+	let pop = 0;
+	if (!e.rm) {
+		lit =
+			b < COUNT_FROM
+				? 0
+				: Math.min(n, Math.floor((b - COUNT_FROM) / COUNT_STEP) + 1);
+		pop = b >= done ? Math.exp(-Math.max(0, b - done) / 220) : 0;
+	}
 	const op = e.rm ? 1 : ease(seg(b, 380, 700));
 	const r = nums[lit];
 	const oy = BIG.top + BIG.lineH * BIG.originY + lift;

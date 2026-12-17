@@ -4,19 +4,19 @@ import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
 import { cn } from "@/lib/cn";
 
-type Props = {
-	open: boolean;
-	title: string;
-	desc: string;
-	children: ReactNode;
+interface Props {
 	cancel: string;
+	children: ReactNode;
+	desc: string;
+	gap?: number;
 	ok: string;
 	okDisabled?: boolean;
-	gap?: number;
-	top?: number;
 	onCancel: () => void;
 	onOk: () => void;
-};
+	open: boolean;
+	title: string;
+	top?: number;
+}
 
 const BUTTON =
 	"h-11.5 flex-1 items-center justify-center rounded-[14px] border-continuous";

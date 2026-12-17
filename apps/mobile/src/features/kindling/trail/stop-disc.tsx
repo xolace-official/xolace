@@ -49,14 +49,14 @@ function saturate(s: number): number[] {
 	];
 }
 
-type Props = {
-	kind: string;
-	tint: string;
-	page: string;
-	tone: SharedValue<number>;
+interface Props {
 	alpha: SharedValue<number>;
+	kind: string;
+	page: string;
+	tint: string;
+	tone: SharedValue<number>;
 	veil: SharedValue<number>;
-};
+}
 
 export function StopDisc({ kind, tint, page, tone, alpha, veil }: Props) {
 	const image = useImage(poseOf(kind));

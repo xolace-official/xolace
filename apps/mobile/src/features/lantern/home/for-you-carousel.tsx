@@ -54,15 +54,15 @@ export function ForYouCarousel() {
 	);
 }
 
-type CardProps = {
+interface CardProps {
 	entry: CardItem;
-	kicker: string;
 	index: number;
 	itemW: number;
-	scrollX: SharedValue<number>;
-	reduced: boolean;
+	kicker: string;
 	onShare: (entry: PhotoEntry) => void;
-};
+	reduced: boolean;
+	scrollX: SharedValue<number>;
+}
 
 function Card({
 	entry,

@@ -34,7 +34,12 @@ import {
 	toPlayerTrack,
 } from "./player-model";
 
-type Params = { slug: string; from?: BrowseFrom; stepId?: Id<"path_steps"> };
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
+type Params = {
+	slug: string;
+	from?: BrowseFrom;
+	stepId?: Id<"path_steps">;
+};
 
 export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const { slug, from, stepId } = useLocalSearchParams<Params>();

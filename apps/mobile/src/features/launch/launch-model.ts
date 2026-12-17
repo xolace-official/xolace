@@ -34,12 +34,12 @@ export const CANT_REACH_HELP_PATH = "/need-help";
 
 export type HoldReason = "fonts" | "gate" | "bootstrap" | "today" | "app-lock";
 
-export type LaunchState = {
-	phase: LaunchPhase;
+export interface LaunchState {
 	holds: readonly HoldReason[];
+	phase: LaunchPhase;
 	run: number;
 	scheme: LaunchScheme;
-};
+}
 
 export type LaunchEvent =
 	| { type: "hold"; reason: HoldReason }

@@ -7,7 +7,18 @@ import type {
 } from "./give-model";
 import { useGive } from "./use-give";
 
-export type Give = {
+export interface Give {
+	actions: {
+		buy: (productId: string) => void;
+		/** Opens a gift in the list with its link, or closes it if it was open. */
+		show: (giftId: string) => void;
+		/** Opens the share sheet with a given gift's link and code. */
+		share: (giftId: string) => void;
+		copyCode: (giftId: string) => void;
+		setName: (name: string) => void;
+		setNote: (note: string) => void;
+		closeCare: () => void;
+	};
 	state: {
 		/** Null while no gift is for sale. */
 		offers: OffersView | null;
@@ -24,18 +35,7 @@ export type Give = {
 		/** A note read as a crisis: the care sheet is up. */
 		care: boolean;
 	};
-	actions: {
-		buy: (productId: string) => void;
-		/** Opens a gift in the list with its link, or closes it if it was open. */
-		show: (giftId: string) => void;
-		/** Opens the share sheet with a given gift's link and code. */
-		share: (giftId: string) => void;
-		copyCode: (giftId: string) => void;
-		setName: (name: string) => void;
-		setNote: (note: string) => void;
-		closeCare: () => void;
-	};
-};
+}
 
 const GiveContext = createContext<Give | null>(null);
 

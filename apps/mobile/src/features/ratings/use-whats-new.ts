@@ -6,7 +6,10 @@ import { useAppStore } from "@/store/store";
 import { markSeen } from "./ratings-model";
 import type { WhatsNew } from "./whats-new-data";
 
-type Params = { next?: "rate" | "close" };
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
+type Params = {
+	next?: "rate" | "close";
+};
 
 export function useWhatsNew(): WhatsNew {
 	const { next } = useLocalSearchParams<Params>();

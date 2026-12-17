@@ -13,18 +13,18 @@ import { Wisp } from "./kindling-wisp";
 
 const SHIFT = [{ translateX: PAD }, { translateY: PAD }];
 
-type Props = {
-	geo: PathGeometry;
-	width: number;
-	done: readonly boolean[];
-	current: number;
-	justDone: number;
+interface Props {
 	beat: SharedValue<number>;
 	clock: SharedValue<number>;
-	dash: string;
 	colours: NodeColours;
+	current: number;
+	dash: string;
+	done: readonly boolean[];
+	geo: PathGeometry;
+	justDone: number;
 	low: boolean;
-};
+	width: number;
+}
 
 function nodeState(
 	isDone: boolean | undefined,

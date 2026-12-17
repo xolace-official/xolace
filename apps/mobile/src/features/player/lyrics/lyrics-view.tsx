@@ -30,7 +30,10 @@ const MASK = [
 ] as const;
 const MASK_AT = [0, FADE, 1 - FADE, 1] as const;
 
-type Spot = { y: number; h: number };
+interface Spot {
+	h: number;
+	y: number;
+}
 
 /**
  * A sung piece's lyrics (#1006): phrase rows that follow the music with the

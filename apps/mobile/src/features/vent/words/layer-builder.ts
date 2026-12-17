@@ -1,8 +1,8 @@
-export type LayerBuilder<L, F> = {
-	laidOut: (layout: L) => void;
-	faceLoaded: (face: F) => void;
+export interface LayerBuilder<L, F> {
 	burning: () => void;
-};
+	faceLoaded: (face: F) => void;
+	laidOut: (layout: L) => void;
+}
 
 export function layerBuilder<L, F>(
 	build: (layout: L, face: F | null) => void

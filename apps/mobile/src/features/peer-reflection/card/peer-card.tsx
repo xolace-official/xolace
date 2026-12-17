@@ -18,22 +18,22 @@ import { useCardWrite } from "./use-card-write";
 
 const C = LAYOUT.card;
 
-type Props = {
-	card: Card;
-	index: number;
-	late: boolean;
-	reduced: boolean;
-	colors: PeersColors;
+interface Props {
 	arrive: SharedValue<number>;
 	arriveEnd: number;
+	breath: SharedValue<number>;
+	card: Card;
+	colors: PeersColors;
+	index: number;
+	late: boolean;
+	listTop: SharedValue<number>;
+	onHide: () => void;
+	onReport: () => void;
+	onToggle: () => void;
+	reduced: boolean;
 	scrollY: SharedValue<number>;
 	viewH: number;
-	listTop: SharedValue<number>;
-	breath: SharedValue<number>;
-	onToggle: () => void;
-	onReport: () => void;
-	onHide: () => void;
-};
+}
 
 export function PeerCard({
 	card,

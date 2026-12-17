@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useAction } from "convex/react";
 import { ConvexError } from "convex/values";
@@ -35,7 +35,7 @@ export async function settleRead(
 			: { reading };
 	} catch (error) {
 		if (!(error instanceof ConvexError)) {
-			Sentry.captureException(error);
+			captureException(error);
 		}
 		return { fallback: "error" };
 	} finally {

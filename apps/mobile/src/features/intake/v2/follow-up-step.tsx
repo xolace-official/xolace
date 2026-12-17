@@ -8,13 +8,13 @@ import { playSoftPress } from "@/lib/haptics";
 const FLUX_SIZE = 64;
 const MAX_REPLY_CHARS = 300;
 
-type Props = {
+interface Props {
 	draft: string;
 	onChange: (text: string) => void;
 	onSend: () => void;
 	onSkip: () => void;
 	question: string;
-};
+}
 
 export function FollowUpStep({
 	draft,

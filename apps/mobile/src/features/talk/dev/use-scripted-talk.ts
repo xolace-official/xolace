@@ -9,12 +9,12 @@ import { useSimulatedLevel } from "./use-simulated-level";
 const BURSTS = [3, 2, 4] as const;
 const S = 1000;
 
-export type Seed = {
-	shown: number;
-	presence?: Presence;
+export interface Seed {
 	holdMs?: number;
 	late?: boolean;
-};
+	presence?: Presence;
+	shown: number;
+}
 
 const IDLE: TalkStatus = {
 	connected: false,

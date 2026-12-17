@@ -1,8 +1,10 @@
+const ENDS_IN_PUNCTUATION = /[.!?]$/u;
+
 /** Every word on the What Xolace remembers screen (#1080) and its topic forget (#1081). */
 export const REMEMBER_COPY = {
 	a11y: {
 		chosen: (text: string, chosen: boolean) =>
-			`${text.replace(/[.!?]$/u, "")}. ${chosen ? "Will be forgotten" : "Will stay"}`,
+			`${text.replace(ENDS_IN_PUNCTUATION, "")}. ${chosen ? "Will be forgotten" : "Will stay"}`,
 		clearDoNotRecord: (text: string) => `Let Xolace learn ${text} again`,
 		correctField: "Say it the right way",
 		forgotten: (text: string, days: string) => `Forgotten: ${text}. ${days}`,

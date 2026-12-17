@@ -1,18 +1,18 @@
 import type { IconName } from "@/components/shared/icon";
 
-export type ReleaseNote = {
-	icon: IconName;
-	tone?: "ember";
-	title: string;
+export interface ReleaseNote {
 	body: string;
-};
+	icon: IconName;
+	title: string;
+	tone?: "ember";
+}
 
-export type Release = {
-	id: string;
-	label: string;
+export interface Release {
 	date: string;
 	highlights: readonly ReleaseNote[];
-};
+	id: string;
+	label: string;
+}
 
 const RELEASES: readonly [Release, ...Release[]] = [
 	{
@@ -577,4 +577,4 @@ const RELEASES: readonly [Release, ...Release[]] = [
 	},
 ];
 
-export const LATEST_RELEASE = RELEASES[0];
+export const [LATEST_RELEASE] = RELEASES;

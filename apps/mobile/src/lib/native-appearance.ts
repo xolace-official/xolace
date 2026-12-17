@@ -14,12 +14,12 @@ type NativeScheme = "light" | "dark" | "system";
 
 const ADAPTIVE: readonly string[] = ["light", "dark", "system"];
 
-type Held = {
+interface Held {
+	held: boolean;
 	phone: "light" | "dark";
 	setOnWindow: (scheme: SchemeOverride) => void;
-	held: boolean;
 	wish: SchemeOverride | null;
-};
+}
 const appGlobal = globalThis as { __xolaceNativeAppearance?: Held };
 appGlobal.__xolaceNativeAppearance ??= {
 	held: true,

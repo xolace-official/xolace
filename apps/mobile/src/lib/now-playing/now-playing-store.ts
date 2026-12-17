@@ -37,12 +37,12 @@ export type BrowseFrom =
 	| "explore-short"
 	| "explore-pick";
 
-export type NowPlaying = {
-	slug: string;
-	stepId?: Id<"path_steps">;
+export interface NowPlaying {
 	from?: BrowseFrom;
 	preview?: true;
-};
+	slug: string;
+	stepId?: Id<"path_steps">;
+}
 type Playback = PlaybackReturn<BoundTrack>;
 
 let current: NowPlaying | null = null;
@@ -50,14 +50,14 @@ let playback: Playback | null = null;
 let played = false;
 let attention = 0;
 let attentionPending = false;
-type Return = {
-	track: NowPlaying | null;
+interface Return {
 	at: number;
-	playing: boolean;
-	played: boolean;
 	/** The piece that played instead of a track, if one did. */
 	piece: NowPlayingPiece | null;
-};
+	played: boolean;
+	playing: boolean;
+	track: NowPlaying | null;
+}
 let preview: Return | null = null;
 let attempt = 0;
 const listeners = new Set<() => void>();
@@ -225,7 +225,7 @@ export function endPreview() {
 		return;
 	}
 	setNowPlaying(back.track, { at: back.at, play: back.playing });
-	played = back.played;
+	({ played } = back);
 	attentionPending = false;
 }
 

@@ -12,7 +12,54 @@ import type {
 import type { TextureSetId } from "./texture-sets";
 import { useReflectData } from "./use-reflect";
 
-export type Reflect = {
+export interface Reflect {
+	actions: {
+		patch: (p: Partial<ReflectUi>) => void;
+		setText: (text: string) => void;
+		setSet: (set: TextureSetId) => void;
+		togglePick: (word: string) => void;
+		send: () => boolean;
+
+		startSpeaking: () => void;
+		stopSpeaking: () => void;
+		cancelSpeaking: () => void;
+		upgradeDictation: () => void;
+		dismissUpsell: () => void;
+
+		close: () => void;
+		stepAway: () => void;
+		openHelp: () => void;
+		seePlus: () => void;
+		retry: () => void;
+		startOver: () => void;
+
+		tapLine: (line: number, borrowed: boolean) => void;
+		thatsIt: () => void;
+		notQuite: (line?: number) => void;
+		sayMore: () => void;
+		/** Opens the "More talk time" sheet. */
+		moreTalkTime: () => void;
+		pickReason: (reason: NotQuiteReason) => void;
+		setNqText: (text: string) => void;
+		submitNotQuite: () => void;
+		closeNotQuite: () => void;
+		leaveIt: () => void;
+		answerWhatHappened: (option: string) => void;
+		setVersion: (mv: 1 | 2) => void;
+		toggleAudio: () => void;
+
+		showResources: () => void;
+		resourcesSeen: () => void;
+		notNow: () => void;
+		openResource: (row: ResourceRow) => void;
+
+		choosePath: (path: PathId) => void;
+		goPath: (path: PathId) => void;
+		saveSpaceName: (name: string) => Promise<string | null>;
+		dismissSpaceName: () => void;
+
+		finish: () => void;
+	};
 	state: {
 		stage: ReflectStage;
 		late: boolean;
@@ -73,54 +120,7 @@ export type Reflect = {
 
 		streak: number | null;
 	};
-	actions: {
-		patch: (p: Partial<ReflectUi>) => void;
-		setText: (text: string) => void;
-		setSet: (set: TextureSetId) => void;
-		togglePick: (word: string) => void;
-		send: () => boolean;
-
-		startSpeaking: () => void;
-		stopSpeaking: () => void;
-		cancelSpeaking: () => void;
-		upgradeDictation: () => void;
-		dismissUpsell: () => void;
-
-		close: () => void;
-		stepAway: () => void;
-		openHelp: () => void;
-		seePlus: () => void;
-		retry: () => void;
-		startOver: () => void;
-
-		tapLine: (line: number, borrowed: boolean) => void;
-		thatsIt: () => void;
-		notQuite: (line?: number) => void;
-		sayMore: () => void;
-		/** Opens the "More talk time" sheet. */
-		moreTalkTime: () => void;
-		pickReason: (reason: NotQuiteReason) => void;
-		setNqText: (text: string) => void;
-		submitNotQuite: () => void;
-		closeNotQuite: () => void;
-		leaveIt: () => void;
-		answerWhatHappened: (option: string) => void;
-		setVersion: (mv: 1 | 2) => void;
-		toggleAudio: () => void;
-
-		showResources: () => void;
-		resourcesSeen: () => void;
-		notNow: () => void;
-		openResource: (row: ResourceRow) => void;
-
-		choosePath: (path: PathId) => void;
-		goPath: (path: PathId) => void;
-		saveSpaceName: (name: string) => Promise<string | null>;
-		dismissSpaceName: () => void;
-
-		finish: () => void;
-	};
-};
+}
 
 export type ReflectUi = Pick<
 	Reflect["state"],

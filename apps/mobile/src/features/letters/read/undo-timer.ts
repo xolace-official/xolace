@@ -1,10 +1,10 @@
 import type { Undo } from "../letters-model";
 
-type Commit = {
-	commit: () => void;
+interface Commit {
 	after?: () => void;
+	commit: () => void;
 	hold?: boolean;
-};
+}
 
 export function createUndoTimer(
 	ms: number,

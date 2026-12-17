@@ -19,14 +19,14 @@ const BOTTOM = { extra: 8, least: 16 };
 const TITLE = { fontSize: 24, letterSpacing: -0.48, lineHeight: 28 } as const;
 
 /** What a care sheet says; each feature words its own body. */
-export type CareCopy = {
-	title: string;
+export interface CareCopy {
 	body: string;
-	show: string;
 	breathe: string;
-	talk: string;
 	notNow: string;
-};
+	show: string;
+	talk: string;
+	title: string;
+}
 
 /**
  * Words that read as a crisis (letters, pieces #999, a gift's note #1026): "I hear you.", who

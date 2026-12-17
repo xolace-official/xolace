@@ -5,13 +5,16 @@ import {
 } from "@/lib/root-screen";
 
 /** The bits of a navigation state this walk reads (expo-router's `NavigationState`). */
-type Route = {
+interface Route {
 	/** Missing only in a partial state, before its navigator has mounted. */
 	readonly key?: string;
 	readonly name: string;
 	readonly state?: Stack;
-};
-type Stack = { readonly index?: number; readonly routes: readonly Route[] };
+}
+interface Stack {
+	readonly index?: number;
+	readonly routes: readonly Route[];
+}
 
 /** Presentations that leave the screen beneath on show, at an edge or through a gap. */
 const SEE_THROUGH = new Set([
@@ -45,12 +48,12 @@ function signedInStack(stack: Stack | undefined): Stack | undefined {
 }
 
 /** What the signed-in app has on show, as screen privacy needs it. */
-export type OnShow = {
-	/** The route keys of the `blocked` screens on show, top first. */
-	readonly keys: readonly string[];
+export interface OnShow {
 	/** An `allowed` screen is on show: what it opened over lets go at once. */
 	readonly allowedOnShow: boolean;
-};
+	/** The route keys of the `blocked` screens on show, top first. */
+	readonly keys: readonly string[];
+}
 
 const NOTHING: OnShow = { allowedOnShow: false, keys: [] };
 

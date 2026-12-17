@@ -17,16 +17,16 @@ export const BLEED = 80;
 const PR = PixelRatio.get();
 const CLEAR = "rgba(0,0,0,0)";
 
-type Sizes = {
-	w: number;
+interface Sizes {
+	edgeColors: string[];
+	edgeH: number;
+	edgeW: number;
 	h: number;
+	innerColors: string[];
 	late: boolean;
 	pillW: number;
-	edgeW: number;
-	edgeH: number;
-	edgeColors: string[];
-	innerColors: string[];
-};
+	w: number;
+}
 
 export function useCardTextures({
 	w,

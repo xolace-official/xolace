@@ -3,10 +3,10 @@ import type { SendAnswer } from "./letters-model";
 
 export const CHECK_CEILING_MS = 30_000;
 
-type CheckState = {
+interface CheckState {
 	running: boolean;
 	unplayed: SendAnswer | null;
-};
+}
 
 export type CheckResult = SendAnswer | null | "busy" | "ceiling";
 

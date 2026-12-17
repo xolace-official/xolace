@@ -7,18 +7,22 @@ import { loopOrSettle, useLoopRun } from "@/design/ease-loops";
 import { useLoopScale } from "@/design/motion";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 
-export type AuraStop = { color: string; opacity: number; offset: number };
+export interface AuraStop {
+	color: string;
+	offset: number;
+	opacity: number;
+}
 
-type Props = {
-	width: number;
-	height: number;
-	stops: readonly AuraStop[];
+interface Props {
 	driftMs?: number;
+	driftScale?: number;
 	driftX?: number;
 	driftY?: number;
-	driftScale?: number;
+	height: number;
+	stops: readonly AuraStop[];
 	style?: StyleProp<ViewStyle>;
-};
+	width: number;
+}
 
 const REST = { scale: 1, translateX: 0, translateY: 0 };
 const DRIFT = { ms: 12_000, scale: 1.07, x: 16, y: -12 } as const;

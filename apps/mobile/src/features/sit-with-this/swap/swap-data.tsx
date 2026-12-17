@@ -2,18 +2,18 @@ import { createContext, type ReactNode, use } from "react";
 import type { SwapChoice } from "../sit-model";
 import { useSwapSheetData } from "./use-swap-sheet";
 
-export type SwapSheet = {
+export interface SwapSheet {
+	actions: {
+		pick: (id: string) => void;
+		keepGoing: () => void;
+	};
 	state: {
 		choices: SwapChoice[];
 		swaps: number;
 		busy: boolean;
 		loading: boolean;
 	};
-	actions: {
-		pick: (id: string) => void;
-		keepGoing: () => void;
-	};
-};
+}
 
 const SwapSheetContext = createContext<SwapSheet | null>(null);
 

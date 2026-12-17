@@ -27,21 +27,21 @@ const STAGE = { bottom: 220, gap: 18, side: 30, top: 120 } as const;
 const TYPING = { shrink: 0.24, y: 62 } as const;
 const TITLE_TRACKING = 2.4;
 
-type Props = {
-	title?: string;
-	text: string;
-	size: number;
-	lineHeight: number;
+interface Props {
 	ink: InkPalette;
-	shadowColor: string;
-	reason: Reason;
-	status: "ready" | "loading" | "error";
+	lineHeight: number;
 	onDouble: () => void;
-	onHold: () => void;
-	onTap: () => void;
 	onGate: () => void;
+	onHold: () => void;
 	onRetry: () => void;
-};
+	onTap: () => void;
+	reason: Reason;
+	shadowColor: string;
+	size: number;
+	status: "ready" | "loading" | "error";
+	text: string;
+	title?: string;
+}
 
 export function QuoteStage(p: Props) {
 	const m = useQuoteMotion();

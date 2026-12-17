@@ -1,3 +1,6 @@
+const URL_SCHEME_PREFIX = /^(https?:\/\/|mailto:)(www\.)?/;
+const TRAILING_SLASH = /\/$/;
+
 export const CHANNEL = {
 	add: "Add a reaction",
 	edited: "Edited",
@@ -12,7 +15,7 @@ export const CHANNEL = {
 	more: "Reactions and more",
 	notSent: "This post didn't send.",
 	openLink: (words: string, nth: number) =>
-		`Open ${words.replace(/^(https?:\/\/|mailto:)(www\.)?/, "").replace(/\/$/, "")}${nth > 1 ? `, ${nth}` : ""}`,
+		`Open ${words.replace(URL_SCHEME_PREFIX, "").replace(TRAILING_SLASH, "")}${nth > 1 ? `, ${nth}` : ""}`,
 	placeholder: "Post to the whole camp",
 	reaction: (name: string, count: number) => `${name}, ${count}`,
 	reactionHint: {

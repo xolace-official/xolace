@@ -1,7 +1,10 @@
 import { createContext, type ReactNode, use } from "react";
 import { useReturnPill as useReturnPillData } from "./use-coming-back";
 
-export type ReturnPill = {
+export interface ReturnPill {
+	actions: {
+		open: () => void;
+	};
 	state: {
 		label: string | null;
 		ck: boolean;
@@ -9,10 +12,7 @@ export type ReturnPill = {
 		closeKey: number;
 		reduced: boolean;
 	};
-	actions: {
-		open: () => void;
-	};
-};
+}
 
 const ReturnPillContext = createContext<ReturnPill | null>(null);
 

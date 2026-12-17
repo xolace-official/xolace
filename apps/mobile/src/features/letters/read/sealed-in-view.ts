@@ -2,7 +2,10 @@ import { type ComponentRef, useEffect, useEffectEvent, useRef } from "react";
 import type { LayoutChangeEvent, ScrollView } from "react-native";
 
 const BELOW_FOLD = 72;
-type Frame = { y: number; height: number };
+interface Frame {
+	height: number;
+	y: number;
+}
 
 export function useSealedInView(sealed: boolean, top: number) {
 	const ref = useRef<ComponentRef<typeof ScrollView>>(null);

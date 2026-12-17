@@ -15,7 +15,10 @@ export type AppLockMessage = "failed" | "no_passcode";
  * When something happened: the wall clock, and a steady one (`performance.now()`) that
  * never goes back, so a clock set back can't shorten an absence (`away-clock.ts`).
  */
-export type Moment = { readonly at: number; readonly steady: number };
+export interface Moment {
+	readonly at: number;
+	readonly steady: number;
+}
 
 /**
  * An absence from the app. `prompt`: it began on our own prompt's passcode screen
@@ -24,10 +27,7 @@ export type Moment = { readonly at: number; readonly steady: number };
  */
 export type Away = Moment & { readonly kind: "plain" | "prompt" | "settle" };
 
-export type AppLockState = {
-	readonly status: AppLockStatus;
-	/** `null` until a read or the user sets it: the lock comes back at once meanwhile. */
-	readonly timeoutMs: number | null;
+export interface AppLockState {
 	/** The app is in the foreground: a prompt can only start then. */
 	readonly active: boolean;
 	/**
@@ -37,6 +37,22 @@ export type AppLockState = {
 	readonly away: Away | null;
 	/** A prompt the view should ask for once the app is active. */
 	readonly due: UnlockPurpose | null;
+	/** Bumped by every background transition, so a result from before it is stale. */
+	readonly generation: number;
+	/**
+	 * Crisis help is open on the lock (the cover's `lock-help.ts` draws it): while it is,
+	 * nothing prompts by itself, and it closes onto the lock screen, not a prompt.
+	 */
+	readonly helpOpen: boolean;
+	readonly message: AppLockMessage | null;
+	/** The phone's facts the rules depend on (`AppLockOptions`). */
+	readonly promptLeavesApp: boolean;
+	/** The stored setting couldn't be read, so it's locked and the read is tried again. */
+	readonly settingUnknown: boolean;
+	readonly signedInNow: boolean;
+	readonly status: AppLockStatus;
+	/** `null` until a read or the user sets it: the lock comes back at once meanwhile. */
+	readonly timeoutMs: number | null;
 	/**
 	 * The prompt running now, and the generation its result must match. `left`: its
 	 * passcode screen has sent the app away once (`promptLeavesApp`); a second absence
@@ -47,27 +63,9 @@ export type AppLockState = {
 		readonly generation: number;
 		readonly left: boolean;
 	} | null;
-	/** Bumped by every background transition, so a result from before it is stale. */
-	readonly generation: number;
-	readonly message: AppLockMessage | null;
-	/** The stored setting couldn't be read, so it's locked and the read is tried again. */
-	readonly settingUnknown: boolean;
-	/**
-	 * Crisis help is open on the lock (the cover's `lock-help.ts` draws it): while it is,
-	 * nothing prompts by itself, and it closes onto the lock screen, not a prompt.
-	 */
-	readonly helpOpen: boolean;
-	/** The phone's facts the rules depend on (`AppLockOptions`). */
-	readonly promptLeavesApp: boolean;
-	readonly signedInNow: boolean;
-};
+}
 
-export type AppLockOptions = {
-	/**
-	 * The session was created by a sign-in moments ago, not restored at launch: whoever
-	 * holds the phone just proved who they are, so the lock starts unlocked (story 35).
-	 */
-	readonly signedInNow?: boolean;
+export interface AppLockOptions {
 	/**
 	 * The system prompt's passcode screen is a separate screen that sends the app to the
 	 * background (Android 7–10, API 24–29). A background that starts during our own prompt
@@ -75,7 +73,12 @@ export type AppLockOptions = {
 	 * up to a grace (`away-clock.ts`). Once the result is in, the chosen timeout runs.
 	 */
 	readonly promptLeavesApp?: boolean;
-};
+	/**
+	 * The session was created by a sign-in moments ago, not restored at launch: whoever
+	 * holds the phone just proved who they are, so the lock starts unlocked (story 35).
+	 */
+	readonly signedInNow?: boolean;
+}
 
 export type AppLockEvent =
 	| { type: "setting-loaded"; enabled: boolean; timeoutMs: number }
@@ -102,17 +105,7 @@ export type AppLockEvent =
 	 */
 	| { type: "disable"; phoneCanConfirm: boolean };
 
-export type AppLockView = {
-	readonly status: AppLockStatus;
-	/** The cover is up: the app beneath is hidden, from screen readers too. */
-	readonly covered: boolean;
-	/**
-	 * Nothing the app starts by itself opens: the cover is up, or the app is away with the
-	 * lock on, where a link or a notification tap can reach JS before the return locks.
-	 */
-	readonly holdsNavigation: boolean;
-	/** The lock is turned on (locked or not). */
-	readonly on: boolean;
+export interface AppLockView {
 	/**
 	 * The private screens may block screenshots and recording: on and unlocked, at home or
 	 * away. Never while covered, so crisis help in the cover can be kept (#1141).
@@ -120,8 +113,18 @@ export type AppLockView = {
 	readonly blocksCapture: boolean;
 	/** iOS blurs the app switcher's preview: whenever the lock is on. */
 	readonly blursSwitcher: boolean;
+	/** The cover is up: the app beneath is hidden, from screen readers too. */
+	readonly covered: boolean;
+	/**
+	 * Nothing the app starts by itself opens: the cover is up, or the app is away with the
+	 * lock on, where a link or a notification tap can reach JS before the return locks.
+	 */
+	readonly holdsNavigation: boolean;
+	readonly message: AppLockMessage | null;
+	/** The lock is turned on (locked or not). */
+	readonly on: boolean;
 	/** Start the system prompt now, for this purpose. */
 	readonly prompt: UnlockPurpose | null;
+	readonly status: AppLockStatus;
 	readonly unlocking: boolean;
-	readonly message: AppLockMessage | null;
-};
+}

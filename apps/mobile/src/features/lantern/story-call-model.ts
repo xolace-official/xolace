@@ -5,7 +5,11 @@
  */
 import { COPY } from "@/features/lantern/copy";
 
-export type Mail = { to: string; subject: string; body: string };
+export interface Mail {
+	body: string;
+	subject: string;
+	to: string;
+}
 
 export const STORY_MAIL: Mail = {
 	body: COPY.storyCall.mail.body,

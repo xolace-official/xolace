@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SRC } from "@/features/import-graph";
 import { announce, announceAboveLock, quietAnnouncements } from "./announce";
 
+const TEST_FILE = /\.test\.tsx?$/;
+const TS_FILE = /\.tsx?$/;
+const ANNOUNCE_FOR_ACCESSIBILITY = /\.announceForAccessibility/;
+const ANNOUNCE_ABOVE_LOCK = /announceAboveLock/;
+
 const spoken = vi.hoisted(() => ({ plain: vi.fn(), queued: vi.fn() }));
 
 vi.mock("react-native", () => ({
@@ -43,9 +48,9 @@ describe("announce", () => {
 	it("is the only caller of AccessibilityInfo's announcements, so the lock can quiet them all", () => {
 		const callers = fs
 			.readdirSync(SRC, { encoding: "utf8", recursive: true })
-			.filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+			.filter((file) => TS_FILE.test(file) && !TEST_FILE.test(file))
 			.filter((file) =>
-				/\.announceForAccessibility/.test(
+				ANNOUNCE_FOR_ACCESSIBILITY.test(
 					fs.readFileSync(path.join(SRC, file), "utf8")
 				)
 			);
@@ -63,10 +68,10 @@ describe("announce", () => {
 	it("lets only crisis help's data hook speak above the lock", () => {
 		const callers = fs
 			.readdirSync(SRC, { encoding: "utf8", recursive: true })
-			.filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+			.filter((file) => TS_FILE.test(file) && !TEST_FILE.test(file))
 			.filter((file) => file !== path.join("lib", "announce.ts"))
 			.filter((file) =>
-				/announceAboveLock/.test(fs.readFileSync(path.join(SRC, file), "utf8"))
+				ANNOUNCE_ABOVE_LOCK.test(fs.readFileSync(path.join(SRC, file), "utf8"))
 			);
 		expect(callers).toEqual([
 			path.join("features", "care", "help", "use-help.ts"),

@@ -9,7 +9,7 @@
 
 export type AdoptedQuote = { enabled: boolean } | null;
 
-export type HandoverDeps = {
+export interface HandoverDeps {
 	/** Copies the old setting over; returns the daily quote setting it left. */
 	adopt: () => Promise<AdoptedQuote>;
 	handedOver: (accountId: string) => boolean;
@@ -22,7 +22,7 @@ export type HandoverDeps = {
 	register: (pushToken: string) => Promise<unknown>;
 	saveTimezone: (timezone: string) => Promise<unknown>;
 	timezone: () => string | null;
-};
+}
 
 export type HandoverOutcome =
 	| "already"
@@ -71,7 +71,9 @@ async function registerForAdoptedQuote(
 	return "registered";
 }
 
-export type HandoverMemory = { handedOver: string[] };
+export interface HandoverMemory {
+	handedOver: string[];
+}
 
 /**
  * What the phone remembers, by account. Anything else reads as nobody handed

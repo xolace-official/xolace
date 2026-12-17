@@ -7,18 +7,18 @@ import type { EntryActions } from "@/features/lantern/use-entry-actions";
 
 export type HomeView = FunctionReturnType<typeof api.library.home.getHome>;
 
-export type Home = {
-	state: {
-		home: HomeView | undefined;
-		subjects: readonly Subject[] | undefined;
-		arrival: number;
-	};
+export interface Home {
 	actions: Pick<EntryActions, "share"> & {
 		answerReadingAs: (audiences: readonly string[]) => void;
 		flipAudience: (slug: string) => void;
 		writeStory: () => void;
 	};
-};
+	state: {
+		home: HomeView | undefined;
+		subjects: readonly Subject[] | undefined;
+		arrival: number;
+	};
+}
 
 const HomeContext = createContext<Home | null>(null);
 

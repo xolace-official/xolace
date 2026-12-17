@@ -1,6 +1,8 @@
 import type { PaletteName } from "@/components/xolace-face/face-palette";
 import { FIRST_LOOK, type RowId, type VoiceId } from "./copy";
 
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
 const SAID_MAX = 48;
 const ELLIPSIS = "…";
 const TRAILING = /[\s.,;:!?…]+$/u;
@@ -26,7 +28,7 @@ const midSentence = (words: string) =>
 
 export function saidWords(answer: string): string | null {
 	const words = answer.replace(/\s+/gu, " ").replace(TRAILING, "").trim();
-	if (!/[\p{L}\p{N}]/u.test(words)) {
+	if (!LETTER_OR_DIGIT.test(words)) {
 		return null;
 	}
 	const chars = graphemes(words);

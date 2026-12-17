@@ -52,10 +52,10 @@ const ACTION = [
 ] as const satisfies readonly { name: string; value: WidgetQuickAction }[];
 
 /** What the layout reads from `environment.configuration`. */
-export type XolaceWidgetConfiguration = {
-	show: WidgetShow;
+export interface XolaceWidgetConfiguration {
 	quickAction: WidgetQuickAction;
-};
+	show: WidgetShow;
+}
 
 /** The `ios.configuration` block `app.config.ts` gives `expo-widgets`. */
 export const XOLACE_WIDGET_CONFIGURATION = {
@@ -77,7 +77,9 @@ export const XOLACE_WIDGET_CONFIGURATION = {
 };
 
 /** What the quick-action widget's layout reads from `environment.configuration`. */
-export type QuickActionWidgetConfiguration = { action: WidgetQuickAction };
+export interface QuickActionWidgetConfiguration {
+	action: WidgetQuickAction;
+}
 
 /** The quick-action widget's `ios.configuration` for `expo-widgets`. */
 export const QUICK_ACTION_WIDGET_CONFIGURATION = {

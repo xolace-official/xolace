@@ -14,12 +14,15 @@ export type ThreadConversation = Omit<
 
 export type StreamStatus = "connecting" | "ready" | "unavailable";
 
-export type Activity = {
-	typing: boolean;
+export interface Activity {
 	presence: { online: boolean; lastActive?: number | null } | null;
-};
+	typing: boolean;
+}
 
-export type Run = { text: string; bold?: boolean };
+export interface Run {
+	bold?: boolean;
+	text: string;
+}
 
 const DAY_MS = 86_400_000;
 const WEEK_DAYS = 7;
@@ -179,12 +182,12 @@ export function statusBar(c: ThreadConversation): StatusBar {
 	};
 }
 
-type Resource = {
-	type: "phone" | "url" | "text" | "email";
-	label: string;
-	value: string;
+interface Resource {
 	description?: string;
-};
+	label: string;
+	type: "phone" | "url" | "text" | "email";
+	value: string;
+}
 
 export function resourceRow(r: Resource): {
 	title: string;
@@ -235,13 +238,13 @@ export function resourceRow(r: Resource): {
 	};
 }
 
-export type ThreadInputs = {
+export interface ThreadInputs {
+	answering: boolean;
+	blocking: { open: boolean; pending: boolean };
+	channel: Channel | null;
 	conversation: ThreadConversation | null | undefined;
 	stream: StreamStatus;
-	channel: Channel | null;
-	blocking: { open: boolean; pending: boolean };
-	answering: boolean;
-};
+}
 
 export function threadState(input: ThreadInputs): ThreadState {
 	const c = input.conversation;

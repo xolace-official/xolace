@@ -26,16 +26,16 @@ const ENTER_MS = 350;
 const REPLY_BLUR = 20;
 const A11Y = QUOTE_COPY.accessibility;
 
-type Props = {
-	cards: readonly Card[];
-	total: number;
-	index: number;
+interface Props {
 	backgrounds: readonly QuoteBackground[];
-	reduced: boolean;
-	onIndex: (i: number) => void;
+	cards: readonly Card[];
+	index: number;
 	onBack: () => void;
+	onIndex: (i: number) => void;
 	onReflect: (c: Card) => void;
-};
+	reduced: boolean;
+	total: number;
+}
 
 export function KeptStack(p: Props) {
 	const insets = useSafeAreaInsets();

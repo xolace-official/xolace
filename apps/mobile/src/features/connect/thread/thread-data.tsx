@@ -5,11 +5,11 @@ import type { StatusBar, ThreadBody, ThreadConversation } from "./thread-model";
 import type { FeedbackContext } from "./use-flag-message";
 import { useThread } from "./use-thread";
 
-export type ReportSubject = {
+export interface ReportSubject {
+	conversationId?: Id<"xolacer_conversations">;
 	name: string;
 	profileId: Id<"emotional_profiles">;
-	conversationId?: Id<"xolacer_conversations">;
-};
+}
 
 export type ReportTo = (subject: ReportSubject) => void;
 
@@ -28,8 +28,7 @@ export type ThreadState =
 			answering: boolean;
 	  };
 
-export type ThreadScreenData = {
-	state: ThreadState;
+export interface ThreadScreenData {
 	actions: {
 		retry: () => void;
 		openProfile: () => void;
@@ -46,7 +45,8 @@ export type ThreadScreenData = {
 		flag: (message: LocalMessage) => void;
 		openResource: (url: string, failure: string) => void;
 	};
-};
+	state: ThreadState;
+}
 
 const Context = createContext<ThreadScreenData | null>(null);
 

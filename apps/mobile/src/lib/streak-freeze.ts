@@ -1,10 +1,10 @@
-type FreezeShelf = {
+interface FreezeShelf {
 	balance: number;
 	freezeCap: number;
 	freezePrice: number;
 	freezes: number;
 	streakLapsed: boolean;
-};
+}
 
 const plural = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`;

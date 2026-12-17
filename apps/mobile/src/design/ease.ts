@@ -59,11 +59,11 @@ export function fadeTiming(duration = REDUCED_FADE_MS): TimingTransition {
 	return { duration, easing: EASING.outQuad, type: "timing" };
 }
 
-export type EaseProps = {
-	initialAnimate?: AnimateProps;
+export interface EaseProps {
 	animate: AnimateProps;
+	initialAnimate?: AnimateProps;
 	transition: Transition;
-};
+}
 
 export function delayed<T extends SingleTransition>(t: T, delay: number): T {
 	return t.type === "none" || delay === 0 ? t : { ...t, delay };

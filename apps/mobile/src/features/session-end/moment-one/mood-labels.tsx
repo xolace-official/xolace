@@ -9,7 +9,9 @@ const L = LAYOUT;
 const LABEL_MAX = 1.25;
 export const LINE = 18;
 
-type Styled = { style: ReturnType<typeof useAnimatedStyle> };
+interface Styled {
+	style: ReturnType<typeof useAnimatedStyle>;
+}
 
 export function NotSureLine({ style }: Styled) {
 	return (

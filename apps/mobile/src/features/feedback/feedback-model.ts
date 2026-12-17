@@ -6,11 +6,11 @@ import { FEEDBACK_COPY } from "./copy";
 export type FeedbackKind = "bug" | "idea" | "concern";
 export type FeedbackStep = "menu" | "report";
 
-export type ConcernSubject = {
+export interface ConcernSubject {
+	conversationId?: Id<"xolacer_conversations">;
 	name: string;
 	profileId: Id<"emotional_profiles">;
-	conversationId?: Id<"xolacer_conversations">;
-};
+}
 
 export type FeedbackStart =
 	| { step: "menu" }

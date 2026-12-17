@@ -57,7 +57,11 @@ function Bar({
 	);
 }
 
-type Props = { onTry?: () => void; open: boolean; reduced: boolean };
+interface Props {
+	onTry?: () => void;
+	open: boolean;
+	reduced: boolean;
+}
 
 export function TalkPreview({ onTry, open, reduced }: Props) {
 	const act = useAct(open, reduced, ACT_MS);

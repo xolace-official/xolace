@@ -1,9 +1,9 @@
-export type OfflineClaims = {
+export interface OfflineClaims {
 	/** Takes a claim; call the returned function to let it go. */
 	claim: () => () => void;
 	claimed: () => boolean;
 	subscribe: (listener: () => void) => () => void;
-};
+}
 
 /**
  * Screens that show their own connection message claim the offline message, and the root

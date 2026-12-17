@@ -4,10 +4,10 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import type { PaywallFeatureId } from "./paywall-surface-map";
 
-type Props = {
-	title: string;
+interface Props {
 	children: ReactElement<{ id: PaywallFeatureId }>[];
-};
+	title: string;
+}
 
 export function PaywallFeatureSection({ title, children }: Props) {
 	return (

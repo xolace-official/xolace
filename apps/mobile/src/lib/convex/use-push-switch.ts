@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 
@@ -12,7 +12,7 @@ const SETTINGS = {
 	pieces: api.pieces.settings,
 } as const;
 
-const report = (error: unknown) => Sentry.captureException(error);
+const report = (error: unknown) => captureException(error);
 
 /**
  * A feature's push switch in Settings › Notifications: on until the person

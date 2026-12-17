@@ -26,9 +26,9 @@ import {
 const AUTO_SPEED = 16;
 const ROTATIONS = [-4, 3, -2, 4, -3];
 
-type Props = {
+interface Props {
 	viewport: number;
-};
+}
 
 const FounderMarqueeComponent = ({ viewport }: Props) => {
 	"use no memo";
@@ -77,12 +77,12 @@ const FounderMarqueeComponent = ({ viewport }: Props) => {
 
 export const FounderMarquee = memo(FounderMarqueeComponent);
 
-type BeltCardProps = {
-	index: number;
-	viewport: number;
+interface BeltCardProps {
 	beltWidth: number;
+	index: number;
 	offset: SharedValue<number>;
-};
+	viewport: number;
+}
 
 const BeltCard = ({ index, viewport, beltWidth, offset }: BeltCardProps) => {
 	const card = FOUNDER_MARQUEE_CARDS[index % FOUNDER_MARQUEE_CARDS.length];

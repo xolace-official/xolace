@@ -74,7 +74,7 @@ export function appStateStep(
 	if (!active || state.away === null) {
 		return { ...state, active };
 	}
-	const away = state.away;
+	const { away } = state;
 	const back = { ...state, active, away: null };
 	const expired = awayExpired(away, event, state.timeoutMs ?? 0);
 	if (pending && away.kind === "prompt" && promptAbandoned(away, event)) {

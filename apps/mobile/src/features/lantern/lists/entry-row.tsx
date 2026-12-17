@@ -27,13 +27,13 @@ const SAVE = { android: "bookmark_border", ios: "bookmark" } as const;
 const SAVED = { android: "bookmark", ios: "bookmark.fill" } as const;
 const SHARE = "square.and.arrow.up";
 
-type Props = {
+interface Props {
+	actions: EntryActions;
 	entry: CardItem;
 	from: ReaderFrom;
-	actions: EntryActions;
-	index?: number;
 	hub?: string;
-};
+	index?: number;
+}
 
 export function EntryRow({ entry, from, actions, index, hub }: Props) {
 	const [accent, foreground] = useTokenColors(["accent", "foreground"]);

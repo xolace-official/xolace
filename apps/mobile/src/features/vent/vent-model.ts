@@ -56,10 +56,10 @@ export function afterBurn(result: VentResult): AfterBurn {
 export const replyWords = (words: string): string[] =>
 	words.split(" ").filter((w) => w.length > 0);
 
-export type ReplyPace = {
-	starts: number[];
+export interface ReplyPace {
 	ashAt: number;
-};
+	starts: number[];
+}
 
 export function replyPace(words: string[], voiceMs: number | null): ReplyPace {
 	const lengths = words.map((w) => w.length + 1);
@@ -78,11 +78,11 @@ export function replyPace(words: string[], voiceMs: number | null): ReplyPace {
 	return { ashAt, starts };
 }
 
-export type CeilingPlan = {
-	soonNow: boolean;
-	soonIn: number | null;
+export interface CeilingPlan {
 	releaseIn: number;
-};
+	soonIn: number | null;
+	soonNow: boolean;
+}
 
 export function ceilingPlan(ceiling: number, recordedMs: number): CeilingPlan {
 	const left = Math.max(0, ceiling - recordedMs);
@@ -90,10 +90,10 @@ export function ceilingPlan(ceiling: number, recordedMs: number): CeilingPlan {
 	return { releaseIn: left, soonIn: soonNow ? null : left - SOON_MS, soonNow };
 }
 
-export type UnderMic = {
-	text: "recording" | "soon" | "capBefore";
+export interface UnderMic {
 	amber: boolean;
-};
+	text: "recording" | "soon" | "capBefore";
+}
 
 export function underMic(
 	phase: "idle" | "rec" | "other",

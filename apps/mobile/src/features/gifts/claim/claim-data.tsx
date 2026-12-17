@@ -2,15 +2,15 @@ import { createContext, type ReactNode, use } from "react";
 import type { ClaimView } from "./claim-model";
 import { useClaim } from "./use-claim";
 
-export type Claim = {
-	state: { view: ClaimView };
+export interface Claim {
 	actions: {
 		claim: () => void;
 		/** Looks the code up again after something went wrong. */
 		retry: () => void;
 		close: () => void;
 	};
-};
+	state: { view: ClaimView };
+}
 
 const ClaimContext = createContext<Claim | null>(null);
 

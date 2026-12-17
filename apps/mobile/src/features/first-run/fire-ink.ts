@@ -1,6 +1,6 @@
 import { useTokenColors } from "@/lib/use-token-color";
 
-export type FireInk = {
+export interface FireInk {
 	coal: readonly string[];
 	emberFlare: string;
 	ground: string;
@@ -8,7 +8,7 @@ export type FireInk = {
 	seatGlow: readonly string[];
 	spark: string;
 	sparkGlow: string;
-};
+}
 
 const TOKENS = [
 	"first-run-coal-1",

@@ -14,15 +14,15 @@ const MASK = [
 ] as const;
 const OVERFLOW_SLACK = 1;
 
-type Props = {
-	/** Where the first line starts, from the top of the screen. */
-	top: number;
+interface Props {
 	/** Where the text must stop, from the bottom of the screen (above the actions). */
 	bottom: number;
-	side: number;
-	gap: number;
 	children: ReactNode;
-};
+	gap: number;
+	side: number;
+	/** Where the first line starts, from the top of the screen. */
+	top: number;
+}
 
 /**
  * The mirror's column. A short mirror sits still where it always has; a long

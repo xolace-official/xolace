@@ -16,12 +16,12 @@ import {
 
 const PARAGRAPH_GAP = 8;
 
-type SheetProps = {
-	size: "write" | "read";
-	text?: string;
+interface SheetProps {
 	children?: ReactNode;
+	size: "write" | "read";
 	style?: StyleProp<ViewStyle>;
-};
+	text?: string;
+}
 
 export function LetterSheet({ size, text, children, style }: SheetProps) {
 	const ink = useLetterInk();

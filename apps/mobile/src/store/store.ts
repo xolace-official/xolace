@@ -20,88 +20,89 @@ import {
 	ratingsPersistedKeys,
 } from "./ratings-slice";
 
-type ThemeSlice = {
-	theme: "system" | "light" | "dark";
-	setTheme: (t: "system" | "light" | "dark") => void;
+interface ThemeSlice {
 	colorThemeId: string;
-	setColorThemeId: (id: string) => void;
 	previousTheme: string | null;
+	setColorThemeId: (id: string) => void;
 	setPreviousTheme: (t: string | null) => void;
-};
+	setTheme: (t: "system" | "light" | "dark") => void;
+	theme: "system" | "light" | "dark";
+}
 
-type OnboardingSlice = {
-	introSeen: boolean;
-	setIntroSeen: (v: boolean) => void;
-	seatHeld: boolean;
-	setSeatHeld: (v: boolean) => void;
+interface OnboardingSlice {
 	accountPending: boolean;
-	setAccountPending: (v: boolean) => void;
 	homeComposing: boolean;
-	setHomeComposing: (v: boolean) => void;
 	homeSheetBlocking: boolean;
-	setHomeSheetBlocking: (v: boolean) => void;
 	homeSheetOpen: boolean;
+	introSeen: boolean;
+	seatHeld: boolean;
+	setAccountPending: (v: boolean) => void;
+	setHomeComposing: (v: boolean) => void;
+	setHomeSheetBlocking: (v: boolean) => void;
 	setHomeSheetOpen: (v: boolean) => void;
-};
+	setIntroSeen: (v: boolean) => void;
+	setSeatHeld: (v: boolean) => void;
+}
 
-type PendingEventPrompt = {
-	text: string;
-	label?: string;
+interface PendingEventPrompt {
 	expiresAt: number;
 	fromEntryId?: Id<"library_entries">;
-};
+	label?: string;
+	text: string;
+}
 
-type TogglesSlice = {
-	nightModeEnabled: boolean;
-	setNightModeEnabled: (v: boolean) => void;
+interface TogglesSlice {
 	bridgeIntroSeen: boolean;
-	setBridgeIntroSeen: (v: boolean) => void;
-	dictationUpsellSeen: boolean;
-	setDictationUpsellSeen: (v: boolean) => void;
-	ventIntroSeen: boolean;
-	setVentIntroSeen: (v: boolean) => void;
-	xolacerPrimerSeen: boolean;
-	setXolacerPrimerSeen: (v: boolean) => void;
-	musicIntroSeen: boolean;
-	setMusicIntroSeen: (v: boolean) => void;
-	supportAudioIntroSeen: boolean;
-	setSupportAudioIntroSeen: (v: boolean) => void;
-	libraryIntroSeen: boolean;
-	setLibraryIntroSeen: (v: boolean) => void;
 	chatEnabledCached: boolean;
-	setChatEnabledCached: (v: boolean) => void;
-	shakeHintSeen: boolean;
-	setShakeHintSeen: (v: boolean) => void;
-	seenEventIds: { slug: string; seenAt: number }[];
+	dictationUpsellSeen: boolean;
+	libraryIntroSeen: boolean;
+	musicIntroSeen: boolean;
+	nightModeEnabled: boolean;
 	pendingEventPrompt: PendingEventPrompt | null;
+	seenEventIds: { slug: string; seenAt: number }[];
+	setBridgeIntroSeen: (v: boolean) => void;
+	setChatEnabledCached: (v: boolean) => void;
+	setDictationUpsellSeen: (v: boolean) => void;
+	setLibraryIntroSeen: (v: boolean) => void;
+	setMusicIntroSeen: (v: boolean) => void;
+	setNightModeEnabled: (v: boolean) => void;
 	setPendingEventPrompt: (prompt: PendingEventPrompt | null) => void;
-};
+	setShakeHintSeen: (v: boolean) => void;
+	setSupportAudioIntroSeen: (v: boolean) => void;
+	setVentIntroSeen: (v: boolean) => void;
+	setXolacerPrimerSeen: (v: boolean) => void;
+	shakeHintSeen: boolean;
+	supportAudioIntroSeen: boolean;
+	ventIntroSeen: boolean;
+	xolacerPrimerSeen: boolean;
+}
 
-type PreferencesSlice = {
-	textureSetId: TextureSetId;
-	setTextureSetId: (id: TextureSetId) => void;
-	readingMode: ReadingModeKey;
-	setReadingMode: (m: ReadingModeKey) => void;
-	readerTextSize: number;
-	setReaderTextSize: (n: number) => void;
-	readByFire: boolean;
-	setReadByFire: (on: boolean) => void;
+interface PreferencesSlice {
 	hiddenProfileCards: ProfileCardId[];
+	readByFire: boolean;
+	readerTextSize: number;
+	readingMode: ReadingModeKey;
+	setReadByFire: (on: boolean) => void;
+	setReaderTextSize: (n: number) => void;
+	setReadingMode: (m: ReadingModeKey) => void;
+	setTextureSetId: (id: TextureSetId) => void;
+	textureSetId: TextureSetId;
 	toggleProfileCard: (id: ProfileCardId) => void;
-};
+}
 
 export type ReadingModeKey = "classic" | "clear" | "fire";
 
 export type ProfileCardId = "calendar" | "rank" | "week";
 
-type UpdateCheckSlice = {
-	isVersionChecked: boolean;
-	setIsVersionChecked: (v: boolean) => void;
+interface UpdateCheckSlice {
 	isNewVersionAvailable: boolean;
+	isVersionChecked: boolean;
 	setIsNewVersionAvailable: (v: boolean) => void;
-};
+	setIsVersionChecked: (v: boolean) => void;
+}
 
-type LastNotificationSlice = {
+interface LastNotificationSlice {
+	clearLastNotification: () => void;
 	lastNotification: {
 		content: string;
 		notificationId: Id<"notification_log">;
@@ -109,14 +110,13 @@ type LastNotificationSlice = {
 	setLastNotification: (
 		n: { content: string; notificationId: Id<"notification_log"> } | null
 	) => void;
-	clearLastNotification: () => void;
-};
+}
 
-type ReplySeedSlice = {
+interface ReplySeedSlice {
+	clearReplySeed: () => void;
 	replySeed: string | null;
 	setReplySeed: (reply: string) => void;
-	clearReplySeed: () => void;
-};
+}
 
 export type AppState = ThemeSlice &
 	OnboardingSlice &

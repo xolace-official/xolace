@@ -43,7 +43,7 @@ describe("the composer's words kept on the device (#1008)", () => {
 
 	it("starts empty on anything malformed", () => {
 		const empty = nothingKept(null);
-		const words = A_WORDS.words;
+		const { words } = A_WORDS;
 		for (const stored of [
 			null,
 			"words",

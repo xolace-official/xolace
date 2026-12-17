@@ -1,11 +1,11 @@
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
-export type StreamCredential = {
-	clerkUserId: string;
+export interface StreamCredential {
 	apiKey: string;
+	clerkUserId: string;
 	token: string;
 	userId: string;
-};
+}
 
 const KEY = "xolace-stream-credential";
 
@@ -19,9 +19,9 @@ export function readStreamCredential(): StreamCredential | null {
 }
 
 export function writeStreamCredential(credential: StreamCredential) {
-	void zustandJSONStorage.setItem(KEY, JSON.stringify(credential));
+	zustandJSONStorage.setItem(KEY, JSON.stringify(credential));
 }
 
 export function clearStreamCredential() {
-	void zustandJSONStorage.removeItem(KEY);
+	zustandJSONStorage.removeItem(KEY);
 }

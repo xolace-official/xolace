@@ -1,18 +1,24 @@
 import type { DevState } from "@/dev/dev-state";
 
-export type DevFeature = {
+export interface DevFeature {
 	readonly feature: string;
 	readonly states: readonly DevState[];
-};
+}
 
-export type StatesFile = { readonly path: string; readonly exports: unknown };
+export interface StatesFile {
+	readonly exports: unknown;
+	readonly path: string;
+}
 
-export type DevProblem = { readonly path: string; readonly message: string };
+export interface DevProblem {
+	readonly message: string;
+	readonly path: string;
+}
 
-export type DevRegistry = {
+export interface DevRegistry {
 	readonly features: readonly DevFeature[];
 	readonly problems: readonly DevProblem[];
-};
+}
 
 const STATES_FILE = /^(?:\.\/)?([^/]+)\/(?:[^/]+\/)*dev\/states\.tsx$/;
 const SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

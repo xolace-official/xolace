@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { useObserve } from "expo-observe";
-import * as SplashScreen from "expo-splash-screen";
+import { hideAsync } from "expo-splash-screen";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Platform, View } from "react-native";
 import Animated, {
@@ -54,7 +54,7 @@ function hideNativeSplash() {
 		return;
 	}
 	nativeHidden = true;
-	SplashScreen.hideAsync().catch(() => undefined);
+	hideAsync().catch(() => undefined);
 }
 
 function CoverClock() {

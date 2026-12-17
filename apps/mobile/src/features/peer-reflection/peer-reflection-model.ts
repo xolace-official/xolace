@@ -1,21 +1,21 @@
 import { COPY, type PeersSet } from "./copy";
 import { MAX_CARDS } from "./peers-look";
 
-export type ReflectionRow = {
+export interface ReflectionRow {
 	_id: string;
 	displayText: string;
 	resonanceCount: number;
-};
+}
 
 export type Gone = "reported" | "hidden";
 
-export type PeerCard = {
-	id: string;
-	text: string;
-	others: number;
-	on: boolean;
+export interface PeerCard {
 	gone: Gone | null;
-};
+	id: string;
+	on: boolean;
+	others: number;
+	text: string;
+}
 
 export type Results =
 	| { status: "loading" }

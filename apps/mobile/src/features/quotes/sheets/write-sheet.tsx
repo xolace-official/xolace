@@ -10,20 +10,20 @@ import { SheetButton, SheetNote } from "./sheet-parts";
 const A11Y = QUOTE_COPY.accessibility;
 const SAID = "text-[17px] leading-[24.5px]";
 
-type Props = {
-	ink: InkPalette;
+interface Props {
 	dark: boolean;
-	step: "writing" | "sent" | "flagged";
 	draft: string;
-	sending: boolean;
-	reaches: boolean;
+	ink: InkPalette;
+	onClose: () => void;
 	onDraft: (s: string) => void;
-	onSend: () => void;
 	onEdit: () => void;
 	onReflect: () => void;
+	onSend: () => void;
 	onTalk: () => void;
-	onClose: () => void;
-};
+	reaches: boolean;
+	sending: boolean;
+	step: "writing" | "sent" | "flagged";
+}
 
 export function WriteSheet(p: Props) {
 	const { ink } = p;

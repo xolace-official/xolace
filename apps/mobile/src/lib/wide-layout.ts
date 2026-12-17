@@ -16,7 +16,10 @@ const READING_WIDTH = 640;
 /** How many tiles a horizontal row shows across on wide screens: the half is the peek that says it scrolls. */
 const ROW_SLOTS = 4.5;
 
-export type Screen = { width: number; height: number };
+export interface Screen {
+	height: number;
+	width: number;
+}
 
 export function isWide({ width, height }: Screen): boolean {
 	return Math.min(width, height) >= WIDE_MIN_SIDE;

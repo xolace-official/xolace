@@ -1,7 +1,11 @@
 import { useEffect, useRef } from "react";
 
 /** What a player says about how far a play got. */
-type Heard = { didJustFinish: boolean; isPlaying: boolean; laps: number };
+interface Heard {
+	didJustFinish: boolean;
+	isPlaying: boolean;
+	laps: number;
+}
 
 /**
  * A piece's plays and finishes (#1011), from a player's status: `played`

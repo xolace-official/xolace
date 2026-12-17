@@ -16,17 +16,22 @@ const SLICES = 3;
 const PAD = 12;
 const GLEAM_R = 10;
 
-type Line = { x: number; y: number; width: number; height: number };
+interface Line {
+	height: number;
+	width: number;
+	x: number;
+	y: number;
+}
 
-type Props = {
-	text: string;
+interface Props {
 	c2: SharedValue<number>;
 	cs: SharedValue<number>;
-	lineCount: SharedValue<number>;
-	lastFrac: SharedValue<number>;
 	gleam: string;
+	lastFrac: SharedValue<number>;
+	lineCount: SharedValue<number>;
 	reduced: boolean;
-};
+	text: string;
+}
 
 export function ShareQuote({
 	text,
@@ -111,16 +116,16 @@ export function ShareQuote({
 	);
 }
 
-type SliceProps = {
-	index: number;
-	slice: number;
-	line: Line;
-	widest: number;
-	fullW: number;
-	quote: string;
+interface SliceProps {
 	cs: SharedValue<number>;
+	fullW: number;
 	glow: string;
-};
+	index: number;
+	line: Line;
+	quote: string;
+	slice: number;
+	widest: number;
+}
 
 function GleamSlice({
 	index,

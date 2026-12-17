@@ -14,11 +14,11 @@ import { PLAY_AS_CHOSEN } from "@/design/springs";
 const ROLL = { delay: 150, from: 18, ms: 420, startA: 0.2 } as const;
 const EASE_RISE = Easing.bezier(0.2, 0.8, 0.2, 1);
 
-type Props = {
-	value: number;
+interface Props {
 	play: boolean;
 	style: StyleProp<TextStyle>;
-};
+	value: number;
+}
 
 export function RollingDigits({ value, play, style }: Props) {
 	const p = useSharedValue(play ? 0 : 1);

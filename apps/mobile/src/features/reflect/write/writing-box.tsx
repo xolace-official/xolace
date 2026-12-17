@@ -12,6 +12,8 @@ import { LineEndMeter } from "./line-end-meter";
 import { useTakeDrop } from "./use-take-drop";
 import { WarmText, type Warmth } from "./warm-text";
 
+const WHITESPACE = /\s+/;
+
 const FOCUS_AFTER_MS = 440;
 const ENDS_WORD = /[\s.,!?]$/;
 // `includeFontPadding: false` (Android only) matches AppText, so the input's
@@ -25,12 +27,12 @@ const FIELD_STYLE = [
 	},
 ];
 
-type Props = {
-	running: boolean;
-	reduced: boolean;
-	onWriting: (w: Writing) => void;
+interface Props {
 	inputRef: RefObject<TextInputInstance | null>;
-};
+	onWriting: (w: Writing) => void;
+	reduced: boolean;
+	running: boolean;
+}
 
 export function WritingBox({ running, reduced, onWriting, inputRef }: Props) {
 	const { state, actions } = useReflect();
@@ -58,7 +60,7 @@ export function WritingBox({ running, reduced, onWriting, inputRef }: Props) {
 			stamp.current += 1;
 			setWarm({
 				stamp: stamp.current,
-				word: next.trim().split(/\s+/).length - 1,
+				word: next.trim().split(WHITESPACE).length - 1,
 			});
 		}
 		drop.settle();

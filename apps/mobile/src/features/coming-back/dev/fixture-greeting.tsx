@@ -17,15 +17,15 @@ import { WelcomeBackScreen } from "@/features/coming-back/welcome-back-screen";
 const TICK_AFTER_MS = 600;
 const noop = () => undefined;
 
-type Props = {
+interface Props {
 	away?: Away;
-	mode?: GreetMode;
+	enter?: boolean;
 	items?: Items;
+	mode?: GreetMode;
 	outcomes?: Outcomes;
 	page?: "list" | "prompt";
-	enter?: boolean;
 	tick?: Row;
-};
+}
 
 export function FixtureGreeting({
 	away = "recent",

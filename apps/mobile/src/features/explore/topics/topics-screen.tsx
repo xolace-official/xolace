@@ -22,7 +22,7 @@ export function TopicsScreen() {
 	const { width } = useWindowDimensions();
 	const tile = (width - GRID.gutter * 2 - GRID.gap) / 2;
 	const fold = useSmallBarFold(insets.top);
-	const topics = state.topics;
+	const { topics } = state;
 
 	return (
 		<>

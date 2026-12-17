@@ -32,10 +32,10 @@ export const lockTimeoutOf = (ms: number): LockTimeout =>
 export const timeoutMsOf = (id: LockTimeout): number =>
 	TIMEOUT_MS[id] ?? DEFAULT_TIMEOUT_MS;
 
-export type AppLockSetting = {
+export interface AppLockSetting {
 	readonly enabled: boolean;
 	readonly timeoutMs: number;
-};
+}
 
 const OFF: AppLockSetting = {
 	enabled: false,

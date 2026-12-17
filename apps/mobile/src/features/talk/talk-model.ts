@@ -11,15 +11,17 @@ import { TALK_COPY } from "./copy";
 import type { Presence } from "./use-talk";
 import type { Turn } from "./use-thread";
 
+const TRAILING_PERIOD = /\.$/;
+
 export type Phase = "start" | "connecting" | "talk" | "ending";
 
-export type TalkStatus = {
-	error?: string | null;
-	started: boolean;
+export interface TalkStatus {
 	connected: boolean;
-	wasLive: boolean;
+	error?: string | null;
 	presence: Presence;
-};
+	started: boolean;
+	wasLive: boolean;
+}
 
 export function phaseOf(talk: TalkStatus, reopened: boolean): Phase {
 	const goingIn = reopened && !talk.error;
@@ -89,10 +91,14 @@ export const heardCount = (turns: readonly Turn[]): number =>
 export const streams = (turn: Turn): boolean =>
 	turn.live === true || (turn.speaker === "person" && turn.via === "voice");
 
-export type CastVoice = { id: VoiceSlug; name: string; trait: string };
+export interface CastVoice {
+	id: VoiceSlug;
+	name: string;
+	trait: string;
+}
 
 const traitOf = (description: string): string =>
-	(description.split(". ")[0] ?? description).replace(/\.$/, "");
+	(description.split(". ")[0] ?? description).replace(TRAILING_PERIOD, "");
 
 export const CAST: readonly CastVoice[] = TALK_CAST.map((o) => ({
 	id: o.value,

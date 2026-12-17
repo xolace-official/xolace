@@ -8,15 +8,15 @@ import { COPY } from "@/features/explore/copy";
 import { HOME_S, HOME_TIMING } from "@/features/explore/explore-style";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 
-type Props = {
-	title?: string;
-	why?: string;
+interface Props {
+	children: ReactNode;
 	headerWrap?: (header: ReactNode) => ReactNode;
-	top?: number;
 	loading?: boolean;
 	skeleton?: ReactNode;
-	children: ReactNode;
-};
+	title?: string;
+	top?: number;
+	why?: string;
+}
 
 export function HomeSection({
 	title,

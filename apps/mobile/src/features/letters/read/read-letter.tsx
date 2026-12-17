@@ -27,18 +27,18 @@ const PARAGRAPH_GAP = 10;
 const WORDS_AT = O.flapMs + O.bottomMs;
 const FILL = { inset: 0, position: "absolute" } as const;
 
-type Props = {
-	text: string;
-	sealed: boolean;
-	onCommit: () => void;
-	stamped: boolean;
-	hiding: boolean;
-	reduced: boolean;
-	wordsRef: Ref<ComponentRef<typeof View>>;
+interface Props {
 	actions: AccessibilityActionInfo[];
+	hiding: boolean;
 	onAction: (e: AccessibilityActionEvent) => void;
+	onCommit: () => void;
 	onLayout: (e: LayoutChangeEvent) => void;
-};
+	reduced: boolean;
+	sealed: boolean;
+	stamped: boolean;
+	text: string;
+	wordsRef: Ref<ComponentRef<typeof View>>;
+}
 
 export function ReadLetter(props: Props) {
 	const { text, sealed, stamped, hiding, reduced } = props;

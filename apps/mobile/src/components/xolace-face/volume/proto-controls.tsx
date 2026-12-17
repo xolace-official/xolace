@@ -3,12 +3,12 @@ import { Pressable, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
 
-type ChipsProps<T extends string | number> = {
+interface ChipsProps<T extends string | number> {
 	label: string;
+	onChange: (value: T) => void;
 	options: readonly T[];
 	value: T;
-	onChange: (value: T) => void;
-};
+}
 
 export function Chips<T extends string | number>({
 	label,
@@ -35,7 +35,11 @@ export function Chips<T extends string | number>({
 	);
 }
 
-type ChipProps = { label: string; on: boolean; onPress: () => void };
+interface ChipProps {
+	label: string;
+	on: boolean;
+	onPress: () => void;
+}
 
 function Chip({ label, on, onPress }: ChipProps) {
 	return (

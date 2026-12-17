@@ -16,7 +16,7 @@ import {
 import { openOrSay } from "@/features/care/help/open-line";
 import { announceAboveLock } from "@/lib/announce";
 
-export type HelpOptions = {
+export interface HelpOptions {
 	/** Where it was opened from, for `crisis_resources_opened` (a route's `from` param). */
 	from: string | undefined;
 	/**
@@ -24,7 +24,7 @@ export type HelpOptions = {
 	 * unlock and announcements are quiet, so it's said inline and aloud instead.
 	 */
 	says: "toast" | "inline";
-};
+}
 
 export function useHelp({ from, says }: HelpOptions): HelpScreenData {
 	const posthog = usePostHog();

@@ -12,12 +12,14 @@ import {
 } from "@/features/feature-shape";
 import { type Import, type ImportGraph, SRC } from "@/features/import-graph";
 
+const TS_EXTENSION = /\.tsx?$/;
+
 const file = (rel: string) => path.join(SRC, rel);
 
 const local = (rel: string, typeOnly = false): Import => ({
 	devOnly: false,
 	names: [],
-	specifier: `@/${rel.replace(/\.tsx?$/, "")}`,
+	specifier: `@/${rel.replace(TS_EXTENSION, "")}`,
 	targets: [file(rel)],
 	typeOnly,
 });

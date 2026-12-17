@@ -2,7 +2,11 @@ import { createContext, type ReactNode, use } from "react";
 import type { BadgeCard } from "@/features/achievements/share/badge-card-model";
 import { useBadgeShare } from "@/features/achievements/share/use-badge-share";
 
-export type BadgeShare = {
+export interface BadgeShare {
+	actions: {
+		setIncludeName: (on: boolean) => void;
+		share: () => void;
+	};
 	state: {
 		/** undefined while it loads, null for a locked or missing badge. */
 		card: BadgeCard | null | undefined;
@@ -11,11 +15,7 @@ export type BadgeShare = {
 		includeName: boolean;
 		sharing: boolean;
 	};
-	actions: {
-		setIncludeName: (on: boolean) => void;
-		share: () => void;
-	};
-};
+}
 
 const BadgeShareContext = createContext<BadgeShare | null>(null);
 

@@ -34,7 +34,7 @@ const PAD = { bottom: 12, horizontal: 20, top: 30 } as const;
  */
 export function MoveDaySheet() {
 	const { state, actions } = useCheckIn();
-	const move = state.move;
+	const { move } = state;
 	// A native sheet stays up over a screen pushed on top: only while focused.
 	const focused = useIsFocused();
 	const open = Boolean(move?.open) && state.picked === null && focused;

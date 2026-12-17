@@ -33,12 +33,12 @@ const ICONS = {
 
 export type LineIconName = keyof typeof ICONS;
 
-type Props = {
+interface Props {
 	color: string;
 	name: LineIconName;
 	size: number;
 	weight: number;
-};
+}
 
 export function LineIcon({ color, name, size, weight }: Props) {
 	return (

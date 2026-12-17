@@ -2,12 +2,12 @@ import { createContext, type ReactNode, use } from "react";
 import type { TopicTile } from "@/features/explore/explore-model";
 import { useTopics } from "@/features/explore/topics/use-topics";
 
-export type Topics = {
+export interface Topics {
+	actions: Record<string, never>;
 	state: {
 		topics: readonly TopicTile[] | undefined;
 	};
-	actions: Record<string, never>;
-};
+}
 
 const TopicsContext = createContext<Topics | null>(null);
 

@@ -10,17 +10,17 @@ import {
 } from "@shopify/react-native-skia";
 
 /** One eye this frame, face units: neutral centre and size, gaze, lids and look. */
-export type EyeSpot = {
-	x: number;
-	y: number;
-	w: number;
+export interface EyeSpot {
+	/** 0 the pill, 1 the happy arc. */
+	arc: number;
 	h: number;
 	/** Pill height after blink and squint, and how far that moves it down. */
 	open: number;
 	shift: number;
-	/** 0 the pill, 1 the happy arc. */
-	arc: number;
-};
+	w: number;
+	x: number;
+	y: number;
+}
 
 const ARC_HALF_WIDTH = 0.72;
 const ARC_BASE = 0.1;

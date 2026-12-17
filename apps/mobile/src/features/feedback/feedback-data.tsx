@@ -6,31 +6,34 @@ import type {
 } from "./feedback-model";
 import { useFeedback } from "./use-feedback";
 
-export type FeedbackState = {
-	step: FeedbackStep;
+export interface FeedbackState {
 	canGoBack: boolean;
+	error: string | null;
 	kind: FeedbackKind;
-	subjectName: string | null;
-	text: string;
+	limited: boolean;
 	/** The answer to "May we email you about this?"; starts at no. */
 	mayContact: boolean;
 	saving: boolean;
-	error: string | null;
-	limited: boolean;
+	step: FeedbackStep;
+	subjectName: string | null;
+	text: string;
 	whatsNewUnseen: boolean;
-};
+}
 
-export type FeedbackActions = {
+export interface FeedbackActions {
+	back: () => void;
 	openReport: (kind: "bug" | "idea") => void;
 	openWhatsNew: () => void;
-	back: () => void;
-	setKind: (kind: "bug" | "idea") => void;
-	setText: (text: string) => void;
-	setMayContact: (mayContact: boolean) => void;
 	send: () => void;
-};
+	setKind: (kind: "bug" | "idea") => void;
+	setMayContact: (mayContact: boolean) => void;
+	setText: (text: string) => void;
+}
 
-export type FeedbackScreen = { state: FeedbackState; actions: FeedbackActions };
+export interface FeedbackScreen {
+	actions: FeedbackActions;
+	state: FeedbackState;
+}
 
 const FeedbackContext = createContext<FeedbackScreen | null>(null);
 

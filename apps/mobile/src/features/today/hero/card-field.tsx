@@ -6,13 +6,13 @@ import type { Frame } from "./card-a11y";
 
 const MIC = 19;
 
-type Props = {
-	placeholders: readonly string[];
-	running: boolean;
-	reduced: boolean;
+interface Props {
 	onInput: (frame: Frame) => void;
 	onMic: (frame: Frame) => void;
-};
+	placeholders: readonly string[];
+	reduced: boolean;
+	running: boolean;
+}
 
 export function CardField({
 	placeholders,

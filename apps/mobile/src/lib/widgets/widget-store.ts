@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import type { Widget } from "expo-widgets";
 import { Platform } from "react-native";
 import { neutralPayload, type WidgetPayload } from "./payload";
@@ -12,15 +12,21 @@ import {
  * there the 18:00 and midnight flips wait for the next write, and the widget's dark mode
  * follows the system theme only when it redraws.
  */
-export type WidgetTimelineEntry = { date: Date; payload: WidgetPayload };
+export interface WidgetTimelineEntry {
+	date: Date;
+	payload: WidgetPayload;
+}
 
-type Dated<P> = { date: Date; payload: P };
+interface Dated<P> {
+	date: Date;
+	payload: P;
+}
 
 /** Every widget kind the app writes; a kind this build or platform lacks is null. */
-type Widgets = {
+interface Widgets {
 	quickAction: Widget<QuickActionPayload> | null;
 	xolace: Widget<WidgetPayload> | null;
-};
+}
 
 let loading: Promise<Widgets> | null = null;
 /** Bumped by every write and by sign-out: an older write that finishes late is dropped. */
@@ -101,7 +107,7 @@ function draw<P extends object>(
 			widget.updateSnapshot(first.payload);
 		}
 	} catch (error) {
-		Sentry.captureException(error, { tags: { area: "widgets", op: "draw" } });
+		captureException(error, { tags: { area: "widgets", op: "draw" } });
 	}
 }
 

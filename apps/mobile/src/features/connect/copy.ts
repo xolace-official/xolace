@@ -1,3 +1,5 @@
+const TRAILING_DOTS_AND_SPACE = /[.\s]+$/;
+
 export const COPY = {
 	archived: {
 		emptyBody:
@@ -126,7 +128,7 @@ export const COPY = {
 				[row.name, row.status, row.present ? "here right now" : null]
 					.filter(Boolean)
 					.join(", "),
-				row.line?.replace(/[.\s]+$/, ""),
+				row.line?.replace(TRAILING_DOTS_AND_SPACE, ""),
 				row.unread,
 			]
 				.filter(Boolean)

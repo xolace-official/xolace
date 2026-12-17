@@ -25,13 +25,13 @@ const COUNTDOWN_TICK_MS = 1000;
 
 export type PlusDictationPhase = "idle" | "listening" | "writing";
 
-export type PlusDictationView = {
-	phase: PlusDictationPhase;
+export interface PlusDictationView {
 	metering: SharedValue<number>;
-	remainingMs: number;
 	note: string | null;
+	phase: PlusDictationPhase;
+	remainingMs: number;
 	stop: () => void;
-};
+}
 
 const deleteRecording = (uri: string | null) => {
 	if (!uri) {
@@ -180,7 +180,9 @@ export function usePlusDictation(onTranscript: (text: string) => void) {
 
 	// `stop` has a try/finally, which the React Compiler won't memoize, so the
 	// effects below reach it through an effect event rather than depending on it.
-	const endTake = useEffectEvent(() => void stop());
+	const endTake = useEffectEvent(() => {
+		stop();
+	});
 
 	// A full take stops itself and is transcribed. Timed from the start: durationMs
 	// still holds the last take's length just after the next one starts.
@@ -227,7 +229,9 @@ export function usePlusDictation(onTranscript: (text: string) => void) {
 		note,
 		phase,
 		remainingMs,
-		stop: () => void stop(),
+		stop: () => {
+			stop();
+		},
 	};
 
 	return { abort, isListening: phase === "listening", start, stop, view };

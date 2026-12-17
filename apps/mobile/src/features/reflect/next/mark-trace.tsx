@@ -30,12 +30,12 @@ function clamp01(x: number) {
 	return Math.min(1, Math.max(0, x));
 }
 
-type Props = {
-	mark: Mark;
+interface Props {
 	age: SharedValue<number>;
-	size: number;
 	left: number;
-};
+	mark: Mark;
+	size: number;
+}
 
 export function MarkTrace({ mark, age, size, left }: Props) {
 	const [ember, eink, glowColor, core] = useTokenColors([
@@ -44,7 +44,7 @@ export function MarkTrace({ mark, age, size, left }: Props) {
 		"reflect-trace-glow",
 		"reflect-trace-core",
 	]);
-	const lookup = mark.lookup;
+	const { lookup } = mark;
 	const progress = useDerivedValue(() =>
 		TRACE_EASE(clamp01(age.get() / TRACE_S))
 	);

@@ -22,7 +22,11 @@ const FILL_EASE = Easing.bezierFn(0.3, 0.7, 0.3, 1);
 const PERCENT = 100;
 const SHOWN_MIN = 0.01;
 
-type ValueProps = { act: SharedValue<number>; color: string; value: number };
+interface ValueProps {
+	act: SharedValue<number>;
+	color: string;
+	value: number;
+}
 
 function RingValue({ act, color, value }: ValueProps) {
 	const props = useAnimatedProps(() => {
@@ -46,7 +50,10 @@ function RingValue({ act, color, value }: ValueProps) {
 	);
 }
 
-type Props = { open: boolean; reduced: boolean };
+interface Props {
+	open: boolean;
+	reduced: boolean;
+}
 
 export function RingsPreview({ open, reduced }: Props) {
 	const ember = useTokenColor("ember");

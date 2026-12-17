@@ -1,11 +1,11 @@
 export type ToastVariant = "default" | "success" | "warning" | "danger";
 
-export type ToastOptions = {
-	variant?: ToastVariant;
+export interface ToastOptions {
+	action?: { label: string; onPress: () => void };
 	description?: string;
 	haptic?: (() => void) | false;
-	action?: { label: string; onPress: () => void };
-};
+	variant?: ToastVariant;
+}
 
 const TOAST_MS = { action: 5000, long: 4000, short: 2600 } as const;
 

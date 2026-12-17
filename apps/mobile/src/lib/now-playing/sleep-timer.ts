@@ -2,11 +2,11 @@ import { useSyncExternalStore } from "react";
 
 export type SleepChoice = "off" | "end" | 15 | 30 | 45 | 60;
 
-export type SleepTimer = {
+export interface SleepTimer {
 	choice: SleepChoice;
 	left: number;
 	slept: boolean;
-};
+}
 
 export const SLEEP_FADE_S = 30;
 const MINUTE = 60;

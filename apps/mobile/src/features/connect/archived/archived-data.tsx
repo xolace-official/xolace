@@ -3,11 +3,11 @@ import type { PairRowView } from "../list/chats-model";
 import type { DeleteConfirm, RowActions } from "../list/row-actions";
 import { useArchived } from "./use-archived";
 
-export type ArchivedScreenData = {
-	state: { rows: PairRowView[] | undefined };
-	deleting: DeleteConfirm;
+export interface ArchivedScreenData {
 	actions: RowActions;
-};
+	deleting: DeleteConfirm;
+	state: { rows: PairRowView[] | undefined };
+}
 
 const Context = createContext<ArchivedScreenData | null>(null);
 

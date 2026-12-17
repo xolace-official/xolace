@@ -26,12 +26,12 @@ const SHAPE = {
 	minWidth: LAYOUT.pillW,
 } as const;
 
-type Props = {
-	top: number;
+interface Props {
 	before: boolean;
 	motion: TalkMotion;
 	running: boolean;
-};
+	top: number;
+}
 
 export function TalkPill({ top, before, motion, running }: Props) {
 	const { state } = useTalkScreen();

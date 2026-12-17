@@ -21,13 +21,13 @@ const RELEASE = { damping: 19, stiffness: 380, ...PLAY_AS_CHOSEN };
 const SEAT_FROM = 0.94;
 const SEAT = { damping: 16, stiffness: 420, ...PLAY_AS_CHOSEN };
 
-export type Tip = {
+export interface Tip {
 	fx: SharedValue<number>;
 	fy: SharedValue<number>;
-	p: SharedValue<number>;
 	onPressIn: (e: GestureResponderEvent) => void;
 	onPressOut: () => void;
-};
+	p: SharedValue<number>;
+}
 
 const unit = (v: number) => Math.max(-1, Math.min(1, v));
 

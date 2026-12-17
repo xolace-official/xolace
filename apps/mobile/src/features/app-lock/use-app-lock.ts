@@ -118,7 +118,7 @@ export function useAppLockData(userId: string | null): AppLock {
 		if (started === before || !started.unlocking) {
 			return;
 		}
-		const generation = started.unlocking.generation;
+		const { generation } = started.unlocking;
 		const account = owner();
 		const finish = async () => {
 			const result = await authenticate(purpose);

@@ -3,15 +3,21 @@ import type { LetterFor } from "../copy";
 import type { Draft, SendAnswer, WriteLimit } from "../letters-model";
 import { useWrite } from "./use-write";
 
-export type WriteOpens = {
-	stage: "edit" | "wait" | "sent" | "rest";
-	line: string | null;
+export interface WriteOpens {
 	care: boolean;
 	focus: boolean;
+	line: string | null;
 	reduced: boolean | null;
-};
+	stage: "edit" | "wait" | "sent" | "rest";
+}
 
-export type LettersWrite = {
+export interface LettersWrite {
+	actions: {
+		setText: (text: string) => void;
+		setForWho: (forWho: LetterFor) => void;
+		send: (draft: Draft) => Promise<SendAnswer | null>;
+		played: () => void;
+	};
 	state: {
 		checking: boolean;
 		text: string;
@@ -21,13 +27,7 @@ export type LettersWrite = {
 		limit: WriteLimit | null | undefined;
 		opens: WriteOpens;
 	};
-	actions: {
-		setText: (text: string) => void;
-		setForWho: (forWho: LetterFor) => void;
-		send: (draft: Draft) => Promise<SendAnswer | null>;
-		played: () => void;
-	};
-};
+}
 
 const WriteContext = createContext<LettersWrite | null>(null);
 

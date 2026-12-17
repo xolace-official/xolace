@@ -92,7 +92,7 @@ export function Transport() {
 	const [page] = useTokenColors(["background"]);
 	const a = state.audio;
 	const { currentTime, duration } = useReaderClock();
-	const title = state.entry.title;
+	const { title } = state.entry;
 	const left = Math.max(duration - currentTime, 0);
 	return (
 		<>

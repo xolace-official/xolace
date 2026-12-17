@@ -38,7 +38,7 @@ export function useStageGestures() {
 			: undefined
 	);
 
-	const finish = actions.finish;
+	const { finish } = actions;
 	useEffect(() => {
 		if (!heard) {
 			return;

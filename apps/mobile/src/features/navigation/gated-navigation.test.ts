@@ -3,6 +3,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildGraph, featureOf, relative, SRC } from "@/features/import-graph";
 
+const IMPORT_ALIAS = /\s+as\s+/;
+const SEND_ROUTE_CALL = /\bsendRoute\(/;
+const LINK_THROUGH_GATE_CALL = /\blinkThroughGate\(/;
+
 /**
  * On iOS a screen opened while the app lock covers the app stacks above the cover (#1140),
  * so what can open one by itself goes through `lib/navigation-gate`. This scans the places
@@ -47,7 +51,7 @@ function routerNames(code: string): string[] {
 	const names = new Set<string>();
 	for (const [, list = ""] of code.matchAll(IMPORTED)) {
 		for (const entry of list.split(",")) {
-			const [name, alias] = entry.trim().split(/\s+as\s+/);
+			const [name, alias] = entry.trim().split(IMPORT_ALIAS);
 			if (name === "router") {
 				names.add(alias ?? name);
 			}
@@ -160,12 +164,12 @@ describe("screens the app opens by itself", () => {
 		(file, taps) => {
 			const code = read(path.join(SRC, file));
 			expect(directOpens(code)).toEqual([...taps].sort());
-			expect(code).toMatch(/\bsendRoute\(/);
+			expect(code).toMatch(SEND_ROUTE_CALL);
 		}
 	);
 
 	it("hands notification taps and deep links to the gate", () => {
-		expect(read(NOTIFICATIONS)).toMatch(/\bsendRoute\(/);
-		expect(read(NATIVE_INTENT)).toMatch(/\blinkThroughGate\(/);
+		expect(read(NOTIFICATIONS)).toMatch(SEND_ROUTE_CALL);
+		expect(read(NATIVE_INTENT)).toMatch(LINK_THROUGH_GATE_CALL);
 	});
 });

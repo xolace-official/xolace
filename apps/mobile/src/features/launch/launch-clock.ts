@@ -5,18 +5,18 @@ import {
 	type LaunchState,
 } from "./launch-model";
 
-type LaunchStore = {
+interface LaunchStore {
 	getState: () => LaunchState;
 	subscribe: (listener: (state: LaunchState) => void) => () => void;
-};
+}
 
-type CoverEffects = {
+interface CoverEffects {
 	hideNativeSplash: () => void;
-	releaseNativeAppearance: () => void;
-	leave: () => void;
-	timedOut: (holds: readonly HoldReason[]) => void;
 	interactive: (coverTimedOut: boolean) => void;
-};
+	leave: () => void;
+	releaseNativeAppearance: () => void;
+	timedOut: (holds: readonly HoldReason[]) => void;
+}
 
 export function runCoverClock(
 	store: LaunchStore,

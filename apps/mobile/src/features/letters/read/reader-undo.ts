@@ -25,7 +25,7 @@ export function useReaderUndo({ state, actions }: LetterReader) {
 		}
 	};
 
-	const letter = state.letter;
+	const { letter } = state;
 	const acknowledged = readerAcknowledged(letter, acknowledgedHere, undo);
 	return {
 		acknowledge: () => {

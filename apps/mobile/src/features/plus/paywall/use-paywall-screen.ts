@@ -28,15 +28,15 @@ import {
 
 export type PaywallExitReason = "purchased" | "dismissed";
 
-export type PaywallProps = {
-	surface?: PaywallSurface;
+export interface PaywallProps {
 	companionName: string;
-	sessionId?: Id<"sessions">;
 	/** May resolve `false` when the exit wasn't written, to keep the paywall open. */
 	onExit?:
 		| ((reason: PaywallExitReason) => void)
 		| ((reason: PaywallExitReason) => Promise<boolean>);
-};
+	sessionId?: Id<"sessions">;
+	surface?: PaywallSurface;
+}
 
 const priceOf = (pkg: PurchasesPackage | null, plan: PlanId) =>
 	pkg

@@ -4,38 +4,38 @@
 import type { Pose } from "../pose";
 import { ACT_COUNT, type ActMotion, actMotion } from "./acts";
 
-export type VolumePose = {
-	/** View rotation, radians. */
-	yaw: number;
-	pitch: number;
-	/** In-plane rotation, degrees. */
-	roll: number;
-	/** Up is negative, face units. */
-	lift: number;
-	sx: number;
-	sy: number;
+export interface VolumePose {
+	/** 0 the plain pill eyes, 1 the happy arcs. */
+	arc: number;
 	/** Where the eyes look, -1..1 each way (x right, y down). */
 	gazeX: number;
 	gazeY: number;
+	/** Up is negative, face units. */
+	lift: number;
 	/** 0 shut .. 1 open. */
 	open: number;
-	/** 0 the plain pill eyes, 1 the happy arcs. */
-	arc: number;
-};
+	pitch: number;
+	/** In-plane rotation, degrees. */
+	roll: number;
+	sx: number;
+	sy: number;
+	/** View rotation, radians. */
+	yaw: number;
+}
 
-export type MotionInput = {
-	pose: Pose;
-	/** Seconds on the shared clock (frozen under reduced motion). */
-	clock: number;
-	nod: number;
-	hop: number;
+export interface MotionInput {
 	/** Talk's state now, the one before it, and how far the change is (0..1). */
 	act: number;
 	actFrom: number;
 	actT: number;
-	seed: number;
+	/** Seconds on the shared clock (frozen under reduced motion). */
+	clock: number;
+	hop: number;
+	nod: number;
+	pose: Pose;
 	reduced: boolean;
-};
+	seed: number;
+}
 
 const TAU = Math.PI * 2;
 /** The engine's resting view: turned a little and seen a little from above. */

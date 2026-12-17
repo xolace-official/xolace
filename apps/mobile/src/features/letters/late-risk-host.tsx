@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { usePathname } from "expo-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -44,7 +44,7 @@ export function LateRiskHost({
 		heard.current = true;
 		calls
 			.lateRiskShown(shown)
-			.catch((error: unknown) => Sentry.captureException(error));
+			.catch((error: unknown) => captureException(error));
 	});
 
 	useEffect(() => {

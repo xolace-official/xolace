@@ -95,7 +95,7 @@ export function useWriteStage({
 				announce(moves.announce);
 			}
 		};
-		const next = moves.next;
+		const { next } = moves;
 		if (!next) {
 			say();
 			return;

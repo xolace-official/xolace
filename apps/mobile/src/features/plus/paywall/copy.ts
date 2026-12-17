@@ -5,7 +5,11 @@ import {
 } from "@/lib/credits/credits-buy";
 import type { PaywallFeatureId } from "./paywall-surface-map";
 
-type Feature = { id: PaywallFeatureId; title: string; description: string };
+interface Feature {
+	description: string;
+	id: PaywallFeatureId;
+	title: string;
+}
 
 export const PAYWALL = {
 	close: "Close",

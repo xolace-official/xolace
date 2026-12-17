@@ -1,4 +1,7 @@
-import * as Notifications from "expo-notifications";
+import {
+	dismissNotificationAsync,
+	getPresentedNotificationsAsync,
+} from "expo-notifications";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -19,11 +22,11 @@ export function useDismissThreadNotifications(conversationId: string) {
 		setActiveNotificationConversation(conversationId);
 
 		const dismissPresented = () => {
-			Notifications.getPresentedNotificationsAsync()
+			getPresentedNotificationsAsync()
 				.then((presented) =>
 					Promise.all(
 						conversationNotificationIds(presented, conversationId).map((id) =>
-							Notifications.dismissNotificationAsync(id)
+							dismissNotificationAsync(id)
 						)
 					)
 				)

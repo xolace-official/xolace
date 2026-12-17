@@ -12,22 +12,22 @@ export type HubTrack = Extract<
 	{ kind: "audio" }
 >["track"];
 
-export type HubListen = {
+export interface HubListen {
 	locked: boolean;
 	nowPlaying: string | null;
-	playing: boolean;
-	play: (track: HubTrack) => void;
-	toggle: () => void;
 	open: (track: HubTrack) => void;
-};
+	play: (track: HubTrack) => void;
+	playing: boolean;
+	toggle: () => void;
+}
 
-export type Hub = {
+export interface Hub {
+	actions: EntryActions & Pick<HubListen, "play" | "toggle" | "open">;
 	state: {
 		hub: HubView | null | undefined;
 		listen: Omit<HubListen, "play" | "toggle" | "open">;
 	};
-	actions: EntryActions & Pick<HubListen, "play" | "toggle" | "open">;
-};
+}
 
 const HubContext = createContext<Hub | null>(null);
 

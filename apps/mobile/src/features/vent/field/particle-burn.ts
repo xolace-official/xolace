@@ -25,16 +25,16 @@ import {
 } from "@/features/vent/field/particle-render";
 import { VENT_COLORS } from "@/features/vent/vent-palette";
 
-export type BurnOpts = {
-	t: number;
+export interface BurnOpts {
 	bt: number;
-	r0: number;
-	w0: number;
-	skip: number;
 	flx: number;
 	fly: number;
+	r0: number;
 	rm: boolean;
-};
+	skip: number;
+	t: number;
+	w0: number;
+}
 
 const FLASH_COLOR = VENT_COLORS.flash;
 const RING_COLOR = VENT_COLORS.ring;

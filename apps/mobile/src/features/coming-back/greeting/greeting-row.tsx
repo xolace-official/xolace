@@ -26,20 +26,24 @@ const T = {
 	sub: { delay: 100, ms: 400, rise: 5 },
 } as const;
 
-export type RowLook = { icon: IconName; bg: string; fg: string };
+export interface RowLook {
+	bg: string;
+	fg: string;
+	icon: IconName;
+}
 
-type Props = {
-	title: string;
-	sub: string;
-	look: RowLook;
+interface Props {
 	done: boolean;
-	tick: number;
 	label: string;
-	reduced: boolean;
+	look: RowLook;
 	onPress?: () => void;
+	reduced: boolean;
 	ref?: Ref<ComponentRef<typeof View>>;
+	sub: string;
 	testID?: string;
-};
+	tick: number;
+	title: string;
+}
 
 export function GreetingRow({
 	title,

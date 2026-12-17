@@ -21,12 +21,12 @@ import { TexturePicker } from "./texture-picker";
 const BAND_ABOVE_BAR = LAYOUT.texture.bottom - 34;
 const DOWN = 0.01;
 
-type Props = {
-	lift: KeyboardLift;
-	boxTop: SharedValue<number>;
+interface Props {
 	away: boolean;
 	blur: () => void;
-};
+	boxTop: SharedValue<number>;
+	lift: KeyboardLift;
+}
 
 export function TextureBand({ lift, boxTop, away, blur }: Props) {
 	const { reduced } = useReflectDraw();

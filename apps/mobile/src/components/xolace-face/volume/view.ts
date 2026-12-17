@@ -5,14 +5,14 @@ import type { EyePlane } from "./engine/volume.ts";
 
 export type Mat = [number, number, number, number, number, number];
 
-export type View = {
-	cY: number;
-	sY: number;
+export interface View {
 	cP: number;
-	sP: number;
+	cY: number;
 	/** cos(yaw)·cos(pitch): > 0 while the front faces the viewer. */
 	facing: number;
-};
+	sP: number;
+	sY: number;
+}
 
 export function viewOf(yaw: number, pitch: number): View {
 	"worklet";

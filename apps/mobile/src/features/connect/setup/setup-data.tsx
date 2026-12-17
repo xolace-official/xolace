@@ -15,8 +15,7 @@ export type SetupState =
 			active: boolean;
 	  };
 
-export type SetupScreenData = {
-	state: SetupState;
+export interface SetupScreenData {
 	actions: {
 		setName: (next: string) => void;
 		setBio: (next: string) => void;
@@ -28,7 +27,8 @@ export type SetupScreenData = {
 		close: () => void;
 		setActive: (next: boolean) => void;
 	};
-};
+	state: SetupState;
+}
 
 const Context = createContext<SetupScreenData | null>(null);
 

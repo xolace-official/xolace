@@ -22,12 +22,12 @@ const SIZES = {
 } as const;
 export type FoldedSize = keyof typeof SIZES;
 
-type Props = {
-	size: FoldedSize;
+interface Props {
 	sealed?: boolean;
+	size: FoldedSize;
 	split?: boolean;
 	style?: StyleProp<ViewStyle>;
-};
+}
 
 export function FoldedLetter({ size, sealed, split = false, style }: Props) {
 	const ink = useLetterInk();

@@ -4,15 +4,15 @@ export const LEG_SAMPLES = 240;
 const FINE = 1200;
 const EDGE = RADIUS + 2;
 
-export type LegRun = {
-	xs: number[];
-	ys: number[];
+export interface LegRun {
+	length: number;
 	nx: number[];
 	ny: number[];
-	length: number;
 	u0: number;
 	u1: number;
-};
+	xs: number[];
+	ys: number[];
+}
 
 const bez = (a: number, b: number, c: number, d: number, t: number) => {
 	const s = 1 - t;

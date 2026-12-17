@@ -1,7 +1,7 @@
-export type SingleFlight = {
-	run: (task: () => Promise<void>) => Promise<boolean>;
+export interface SingleFlight {
 	readonly busy: boolean;
-};
+	run: (task: () => Promise<void>) => Promise<boolean>;
+}
 
 export function createSingleFlight(
 	onBusy?: (busy: boolean) => void

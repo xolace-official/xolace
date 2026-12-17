@@ -20,12 +20,12 @@ const H = LAYOUT.header;
 const F = LAYOUT.footer;
 const FACE_BREATH = { rise: 1.5, sx: 0.03, sy: 0.06 } as const;
 
-type HeaderProps = {
-	top: number;
+interface HeaderProps {
+	breath: SharedValue<number>;
 	face: FaceHandle;
 	late: boolean;
-	breath: SharedValue<number>;
-};
+	top: number;
+}
 
 export function PeersHeader({ top, face, late, breath }: HeaderProps) {
 	const breathe = useAnimatedStyle(() => {
@@ -62,13 +62,13 @@ export function PeersHeader({ top, face, late, breath }: HeaderProps) {
 	);
 }
 
-type FooterProps = {
+interface FooterProps {
 	arrive: SharedValue<number>;
-	ui: boolean;
 	hint: boolean;
-	reduced: boolean;
 	onDone: () => void;
-};
+	reduced: boolean;
+	ui: boolean;
+}
 
 export function PeersFooter({
 	arrive,

@@ -22,12 +22,12 @@ const RHYTHM_FROM = 5;
 const CHIPS_SHOWN = 3;
 const MEDALS_SHOWN = 3;
 
-export type Hero = {
-	name: string;
+export interface Hero {
 	greeting: string;
-	since: string | null;
 	isNew: boolean;
-};
+	name: string;
+	since: string | null;
+}
 
 export function heroView(summary: ProfileSummary, now: Date): Hero {
 	const isNew = summary.sessionCount === 0;
@@ -47,15 +47,15 @@ export function heroView(summary: ProfileSummary, now: Date): Hero {
 	};
 }
 
-export type Streak = {
-	streak: number;
+export interface Streak {
 	best: number | null;
-	moments: number;
-	momentsLabel: string;
-	usualDay: string;
 	freezes: number;
 	label: string;
-};
+	moments: number;
+	momentsLabel: string;
+	streak: number;
+	usualDay: string;
+}
 
 export function streakView(summary: ProfileSummary): Streak | null {
 	const {
@@ -103,22 +103,22 @@ export function freezeCopy(
 	return { hint, label };
 }
 
-export type Medal = {
+export interface Medal {
 	id: string;
+	lit: boolean;
+	thumbhash: string | null;
 	title: string;
 	url: string | null;
-	thumbhash: string | null;
-	lit: boolean;
-};
+}
 
-export type BadgesRow = {
+export interface BadgesRow {
 	count: number;
-	title: string;
-	sub: string;
 	label: string;
-	star: boolean;
 	medals: Medal[];
-};
+	star: boolean;
+	sub: string;
+	title: string;
+}
 
 export function badgesRowView(shelf: Shelf): BadgesRow {
 	const count = shelf.badgeCount;
@@ -143,7 +143,10 @@ export function badgesRowView(shelf: Shelf): BadgesRow {
 }
 
 type Pattern = NonNullable<ProfileSummary["typicalUsagePattern"]>;
-export type PatternRow = { icon: IconName; text: string };
+export interface PatternRow {
+	icon: IconName;
+	text: string;
+}
 
 const DAYS = [
 	"Sunday",
@@ -220,11 +223,11 @@ export function chipsView(summary: ProfileSummary): string[] {
 	return summary.dominantEmotionTags.slice(0, CHIPS_SHOWN);
 }
 
-export type RankCard = {
-	pct: string | null;
-	line: string;
+export interface RankCard {
 	foot: string;
-};
+	line: string;
+	pct: string | null;
+}
 
 export function rankView(rank: NonNullable<Rank>): RankCard {
 	if (rank.status === "ranked") {

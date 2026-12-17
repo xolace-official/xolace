@@ -8,7 +8,20 @@ import type {
 } from "@/features/care/bridge/bridge-model";
 import { useBridge } from "@/features/care/bridge/use-bridge";
 
-export type BridgeScreenData = {
+export interface BridgeScreenData {
+	actions: {
+		begin: () => void;
+		setName: (name: string) => void;
+		selectRelationship: (relationship: Relationship) => void;
+		setAddressTerm: (term: string | null) => void;
+		write: () => void;
+		back: () => void;
+		setDraft: (text: string) => void;
+		share: () => void;
+		complete: () => void;
+		dismiss: () => void;
+		getPlus: () => void;
+	};
 	state: {
 		step: BridgeStep;
 		recipient: {
@@ -24,20 +37,7 @@ export type BridgeScreenData = {
 		};
 		quota: QuotaHint | null;
 	};
-	actions: {
-		begin: () => void;
-		setName: (name: string) => void;
-		selectRelationship: (relationship: Relationship) => void;
-		setAddressTerm: (term: string | null) => void;
-		write: () => void;
-		back: () => void;
-		setDraft: (text: string) => void;
-		share: () => void;
-		complete: () => void;
-		dismiss: () => void;
-		getPlus: () => void;
-	};
-};
+}
 
 const Context = createContext<BridgeScreenData | null>(null);
 

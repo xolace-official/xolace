@@ -23,14 +23,14 @@ const GLOW = [0.9, 0.65, 0] as const;
 const REDUCED_IN_MS = 300;
 const NO_OFFSET = { height: 0, width: 0 } as const;
 
-type Props = {
-	word: string;
-	startMs: number | null;
-	reduced: boolean;
+interface Props {
 	fontSize: number;
 	lineHeight: number;
 	onLayout: (b: LayoutRectangle) => void;
-};
+	reduced: boolean;
+	startMs: number | null;
+	word: string;
+}
 
 export function LitWord({
 	word,

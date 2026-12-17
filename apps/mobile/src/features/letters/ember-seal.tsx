@@ -19,10 +19,10 @@ const SPLIT_FADE_DELAY = 120;
 const ROLL = Easing.bezier(...LETTER_MOTION.curves.roll);
 const OUT_QUAD = Easing.out(Easing.quad);
 
-type Props = {
+interface Props {
 	size?: number;
 	split?: boolean;
-};
+}
 
 export function EmberSeal({ size = 34, split = false }: Props) {
 	const ink = useLetterInk();

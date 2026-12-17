@@ -9,7 +9,24 @@ import type { RailTile } from "./rail/rail-model";
 import type { CardMode, Door, TodayPhase } from "./today-model";
 import { useTodayData } from "./use-today";
 
-export type Today = {
+export interface Today {
+	actions: {
+		openHelp: () => void;
+		openStreak: () => void;
+		rekindle: () => void;
+		pressReflect: () => void;
+		answerFinding: (answer: FindingAnswer) => void;
+		dismissFinding: () => void;
+		openDoor: (door: Door) => void;
+		openKindling: () => void;
+		talkForKindling: () => void;
+		seeKindlingPlus: () => void;
+		openTrack: (tile: RailTile) => void;
+		openExplore: () => void;
+		openMoment: (id: string) => void;
+		openMoments: () => void;
+		openQuotes: () => void;
+	};
 	state: {
 		phase: TodayPhase;
 		eyebrow: string;
@@ -37,24 +54,7 @@ export type Today = {
 		moments: MomentView[] | undefined;
 		word: string | null | undefined;
 	};
-	actions: {
-		openHelp: () => void;
-		openStreak: () => void;
-		rekindle: () => void;
-		pressReflect: () => void;
-		answerFinding: (answer: FindingAnswer) => void;
-		dismissFinding: () => void;
-		openDoor: (door: Door) => void;
-		openKindling: () => void;
-		talkForKindling: () => void;
-		seeKindlingPlus: () => void;
-		openTrack: (tile: RailTile) => void;
-		openExplore: () => void;
-		openMoment: (id: string) => void;
-		openMoments: () => void;
-		openQuotes: () => void;
-	};
-};
+}
 
 const TodayContext = createContext<Today | null>(null);
 

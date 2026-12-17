@@ -22,12 +22,12 @@ const DROP_S = 0.1;
 const LIFT = { ms: 700, rise: 0.4, spring: 0.6, to: 1.06 } as const;
 const MARCH_FPS = 30;
 
-type Args = {
-	trail: Trail;
+interface Args {
 	live: boolean;
 	reduced: boolean;
+	trail: Trail;
 	waiting: boolean;
-};
+}
 
 export function useTend({ trail, live, reduced, waiting }: Args) {
 	const burns = useSharedValue<Burn[]>([]);

@@ -5,13 +5,13 @@ import { EaseView } from "react-native-ease/uniwind";
 import { AppText } from "@/components/shared/app-text";
 import { playSoftPress } from "@/lib/haptics";
 
-type Props = {
-	resource: Resource;
+interface Props {
 	index: number;
-	onTap?: (resource: Resource) => void;
 	/** Says why a line couldn't open (no dialer, no mail app); the caller owns the toast. */
 	onOpenFailed: (message: string) => void;
-};
+	onTap?: (resource: Resource) => void;
+	resource: Resource;
+}
 
 async function openResourceUrl(
 	resource: Resource,

@@ -13,6 +13,12 @@ import { WIDGET_COPY as C } from "./copy";
 import type { WidgetSnapshot } from "./widget-headline";
 import { widgetTimeline } from "./widget-model";
 
+const FROM_WIDGET_PARAM = /[?&]from=widget$/;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const ISO_DATE = /\d{4}-\d{2}-\d{2}/;
+const BARE_ZERO = /\b0\b/;
+const XOLACE_LINK_FROM_WIDGET = /^xolace:\/\/[^?]*\?(.+&)?from=widget$/;
+
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 /** Monday 5 January 2026, noon UTC. */
@@ -473,7 +479,7 @@ describe("the priority order (#950)", () => {
 			["fact", VENT],
 		]);
 		for (const payload of everyKind) {
-			expect(payload.actionUrl).toMatch(/[?&]from=widget$/);
+			expect(payload.actionUrl).toMatch(FROM_WIDGET_PARAM);
 			expect(payload.url).toBe(payload.actionUrl);
 		}
 	});
@@ -740,7 +746,7 @@ describe("the payload allowlist", () => {
 				...Object.values(palette.light),
 				...Object.values(palette.dark),
 			]) {
-				expect(value).toMatch(/^#[0-9a-f]{6}$/i);
+				expect(value).toMatch(HEX_COLOR);
 			}
 		}
 	});
@@ -762,7 +768,7 @@ describe("the payload allowlist", () => {
 			for (const day of payload.week.days) {
 				expect(Object.keys(day).sort()).toEqual(["label", "showedUp", "today"]);
 			}
-			expect(JSON.stringify(payload.week)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+			expect(JSON.stringify(payload.week)).not.toMatch(ISO_DATE);
 		}
 	});
 });
@@ -972,7 +978,7 @@ describe("what each pinned widget shows (#956)", () => {
 	it("pinned to the streak with none going, offers a start, never a 0", () => {
 		const view = nowEntry(snapshot({ daysShowedUp: 9 })).pinned.streak;
 		expect(view.lockCount).toBe("");
-		expect(JSON.stringify(view)).not.toMatch(/\b0\b/);
+		expect(JSON.stringify(view)).not.toMatch(BARE_ZERO);
 	});
 
 	it("pinned to sparks, shows the balance and the latest badge", () => {
@@ -1072,7 +1078,7 @@ describe("a pinned widget's quick action (#956)", () => {
 		const s = snapshot({ current: 3 }, waiting(), { letter: LETTER });
 		for (const { payload } of widgetTimeline(s, NOON_UTC)) {
 			for (const action of Object.values(payload.quickActions)) {
-				expect(action.url).toMatch(/^xolace:\/\/[^?]*\?(.+&)?from=widget$/);
+				expect(action.url).toMatch(XOLACE_LINK_FROM_WIDGET);
 			}
 		}
 	});

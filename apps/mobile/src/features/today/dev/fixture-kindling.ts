@@ -8,13 +8,13 @@ import { FIXTURE_KINDLING } from "./fixtures";
 const TEND_AFTER_MS = 900;
 const ARRIVE_AFTER_MS = 3000;
 
-export type FixtureKindling = {
-	kindling?: keyof typeof FIXTURE_KINDLING | "none" | "loading";
-	empty?: KindlingEmptyMode;
+export interface FixtureKindling {
 	arrives?: boolean;
-	tend?: boolean;
+	empty?: KindlingEmptyMode;
+	kindling?: keyof typeof FIXTURE_KINDLING | "none" | "loading";
 	putOut?: boolean;
-};
+	tend?: boolean;
+}
 
 function useAfter(on: boolean, ms: number): boolean {
 	const [done, setDone] = useState(false);
@@ -38,7 +38,7 @@ export function useFixtureKindling({
 	const tended = useAfter(tend, TEND_AFTER_MS);
 	const arrived = useAfter(arrives, ARRIVE_AFTER_MS);
 	let server: Today["state"]["kindling"] = null;
-	const last = FIXTURE_KINDLING.last;
+	const { last } = FIXTURE_KINDLING;
 	if (arrives) {
 		server = arrived ? FIXTURE_KINDLING.board : null;
 	} else if (kindling === "loading") {

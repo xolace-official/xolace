@@ -6,10 +6,10 @@ export type CounterpartPresence =
 	| { online: true }
 	| { online: false; lastActive: number | null };
 
-type CounterpartActivity = {
-	typing: boolean;
+interface CounterpartActivity {
 	presence: CounterpartPresence | null;
-};
+	typing: boolean;
+}
 
 const IDLE: CounterpartActivity = { presence: null, typing: false };
 

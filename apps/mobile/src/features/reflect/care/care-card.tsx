@@ -51,7 +51,7 @@ export function CareCard({ onHeight }: { onHeight?: (h: number) => void }) {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
 	useEffect(() => {
-		const tide = light.tide;
+		const { tide } = light;
 		tide.set(
 			withTiming(TIDE.rest, {
 				duration: reduced ? REDUCED_FADE_MS : TIDE.riseMs,

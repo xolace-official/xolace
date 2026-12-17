@@ -24,7 +24,10 @@ import { isLow, phaseOf, resourceUrl } from "./talk-model";
 import { useTalk } from "./use-talk";
 import type { ThreadLine } from "./use-thread";
 
-type Reopen = { sessionId: Id<"sessions">; thread: ThreadLine[] };
+interface Reopen {
+	sessionId: Id<"sessions">;
+	thread: ThreadLine[];
+}
 
 export function useReopenedThread(): Reopen | "loading" | undefined {
 	const { reopen } = useLocalSearchParams<{ reopen?: string }>();
@@ -74,7 +77,7 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	}, []);
 	const startReopened = useEffectEvent(() => {
 		if (reopen) {
-			void talk.start();
+			talk.start();
 		}
 	});
 	useEffect(() => startReopened(), []);
@@ -98,8 +101,8 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 
 	return {
 		actions: {
-			begin: () =>
-				void runStart(async () => {
+			begin() {
+				runStart(async () => {
 					justEnded.current = false;
 					setStartError(null);
 					preview.stop();
@@ -117,14 +120,17 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 						toast(TALK_COPY.start.micOff, {
 							action: {
 								label: TALK_COPY.start.openSettings,
-								onPress: () => void Linking.openSettings(),
+								onPress: () => {
+									Linking.openSettings();
+								},
 							},
 							variant: "warning",
 						});
 						return;
 					}
 					await talk.start();
-				}).catch(() => setStartError(TALK_COPY.start.couldNotStart)),
+				}).catch(() => setStartError(TALK_COPY.start.couldNotStart));
+			},
 			end() {
 				justEnded.current = false;
 				talk.end();

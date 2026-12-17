@@ -14,12 +14,12 @@ import { CARD_STAR } from "../peers-look";
 import { wordsIn } from "./arrival-time";
 import { useArrival } from "./use-arrival";
 
-export type PeersScene = {
+export interface PeersScene {
 	hold?: number;
 	reduced?: boolean;
-	tap?: number;
 	scrollEnd?: boolean;
-};
+	tap?: number;
+}
 
 const SCENE_MS = 120;
 

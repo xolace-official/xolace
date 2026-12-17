@@ -16,7 +16,11 @@ import { RollingDigits } from "./rolling-digits";
 const L = LAYOUT.chip;
 const LABEL = { fontSize: L.label, lineHeight: L.labelLine } as const;
 
-type Props = { on: boolean; others: number; reduced: boolean };
+interface Props {
+	on: boolean;
+	others: number;
+	reduced: boolean;
+}
 
 export function FeltLabel({ on, others, reduced }: Props) {
 	const lab = useSharedValue(on ? 1 : 0);

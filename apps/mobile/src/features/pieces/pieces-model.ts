@@ -115,29 +115,29 @@ export function priceLine(
 	};
 }
 
-export type Draft = {
-	description: string;
-	lengthS: number;
-	total: number | undefined;
+export interface Draft {
 	/** A piece of this maker's is waiting or being made. */
 	busy: boolean;
-	/** A generate tap is on its way to the server. */
-	sending: boolean;
-	/** The server's price for a length, when it quoted one back. */
-	quoted?: Quote | null;
-	/** Staff paused Make (#1003). */
-	paused?: boolean;
+	description: string;
+	/** Draft for me is writing into the fields (#1000). */
+	drafting?: boolean;
+	lengthS: number;
 	/** The maker's lyrics, sent only with Lyrics on (#1000). */
 	lyrics?: string;
 	lyricsOn?: boolean;
-	/** Draft for me is writing into the fields (#1000). */
-	drafting?: boolean;
+	/** Staff paused Make (#1003). */
+	paused?: boolean;
+	/** The server's price for a length, when it quoted one back. */
+	quoted?: Quote | null;
 	/**
 	 * Whether Xolace can be reached (#1009). Convex would queue a tap made
 	 * without it and send it on reconnect, so generate waits for it.
 	 */
 	reach?: Reach;
-};
+	/** A generate tap is on its way to the server. */
+	sending: boolean;
+	total: number | undefined;
+}
 
 export function canMake({
 	description,
@@ -241,7 +241,10 @@ export type GenerateOutcome =
 	| { outcome: "stale" };
 
 /** A price the server quoted back for one length (`priceChanged`). */
-export type Quote = { lengthS: number; price: number };
+export interface Quote {
+	lengthS: number;
+	price: number;
+}
 
 /**
  * The price a tap offers: the app's own, or the server's quote on a retry at

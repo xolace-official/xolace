@@ -35,16 +35,16 @@ import {
 } from "@/features/you/home/you-model";
 import { freezeReason } from "@/lib/streak-freeze";
 
-export type YouFixture = {
-	kind?: HistoryKind;
+export interface YouFixture {
 	badges?: BadgeCount;
-	plus?: boolean;
+	earlierWeek?: boolean;
 	freezes?: number;
 	hidden?: readonly ("calendar" | "rank" | "week")[];
-	earlierWeek?: boolean;
-	week?: WeekFixture;
+	kind?: HistoryKind;
 	noFollowUps?: boolean;
-};
+	plus?: boolean;
+	week?: WeekFixture;
+}
 
 const noop = () => undefined;
 

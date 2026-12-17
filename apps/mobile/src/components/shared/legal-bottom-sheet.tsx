@@ -9,10 +9,10 @@ import { BottomSheetBlurOverlay } from "@/components/bottom-sheet-blur-overlay";
 import { AppText } from "@/components/shared/app-text";
 import type { LegalDocument } from "./legal-content";
 
-type Props = {
+interface Props {
 	document: LegalDocument | null;
 	onClose: () => void;
-};
+}
 
 const SNAP_POINTS = ["90%"];
 

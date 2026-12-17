@@ -13,15 +13,15 @@ export type TopicHeader = NonNullable<
 	FunctionReturnType<typeof api.browse.topics.getTopicHeader>
 >;
 
-export type Listen = {
+export interface Listen {
 	locked: boolean;
 	nowPlaying: string | null;
-	playing: boolean;
 	open: (
 		track: Pick<ExploreTrack, "family" | "slug">,
 		from?: BrowseFrom
 	) => void;
-};
+	playing: boolean;
+}
 
 const SECONDS = 60;
 

@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/expo";
-import * as Sentry from "@sentry/react-native";
+import { captureException, captureMessage } from "@sentry/react-native";
 import { useConvexAuth } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { clearingWidget } from "@/lib/widgets/widget-store";
@@ -75,15 +75,15 @@ export function AuthSyncGuard() {
 				token,
 			});
 			if (action === "reauth") {
-				Sentry.captureMessage(reason, "warning");
+				captureMessage(reason, "warning");
 				requestConvexReauth();
 				attemptRef.current += 1;
 				setReauthTick((t) => t + 1);
 				return;
 			}
-			Sentry.captureMessage(reason, "error");
+			captureMessage(reason, "error");
 			signOutRef.current().catch((err: unknown) => {
-				Sentry.captureException(err);
+				captureException(err);
 			});
 		}, DESYNC_GRACE_MS);
 

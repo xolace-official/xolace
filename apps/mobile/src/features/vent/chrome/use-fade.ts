@@ -8,13 +8,13 @@ import {
 } from "react-native-reanimated";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
 
-export type Fade = {
-	inMs: number;
+export interface Fade {
 	delayMs?: number;
-	outMs: number;
 	easing?: EasingFunction;
+	inMs: number;
+	outMs: number;
 	to?: number;
-};
+}
 
 export function useFade(on: boolean, fade: Fade) {
 	const o = useSharedValue(0);

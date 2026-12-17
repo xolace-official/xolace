@@ -9,19 +9,19 @@ import { BandStar, YouStar } from "./band-stars";
 const PAD = 24;
 const BAND_H = 90;
 
-type Props = {
+interface Props {
+	breath: SharedValue<number>;
+	c2: SharedValue<number>;
+	colors: SessionColors;
+	cs: SharedValue<number>;
+	gone: SharedValue<number>;
+	ink3: string;
 	ox: number;
+	reduced: boolean;
 	top: number;
 	W: number;
-	colors: SessionColors;
-	ink3: string;
-	reduced: boolean;
-	c2: SharedValue<number>;
-	cs: SharedValue<number>;
 	warm: SharedValue<number>;
-	gone: SharedValue<number>;
-	breath: SharedValue<number>;
-};
+}
 
 export function Band({
 	ox,

@@ -2,15 +2,15 @@ import type { Id } from "@xolace/backend/dataModel";
 import { photo } from "@/features/lantern/dev/covers";
 import type { CardItem, Kind } from "@/features/lantern/lantern-model";
 
-type Seed = {
-	title: string;
-	kind: Kind;
-	subject: string;
-	read: number;
-	listen?: number;
-	views: number;
+interface Seed {
 	cover: string;
-};
+	kind: Kind;
+	listen?: number;
+	read: number;
+	subject: string;
+	title: string;
+	views: number;
+}
 
 const SEEDS = {
 	burnout: {

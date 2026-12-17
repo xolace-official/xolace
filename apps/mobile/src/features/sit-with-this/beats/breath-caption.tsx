@@ -23,13 +23,13 @@ const SYNC = {
 } as const;
 const LEAVE_RISE = 6;
 
-type Props = {
-	text: string | readonly [string, string];
-	sync: boolean;
-	serial: number;
+interface Props {
 	clock: SitClock;
 	reduced: boolean;
-};
+	serial: number;
+	sync: boolean;
+	text: string | readonly [string, string];
+}
 
 export function BreathCaption({ text, sync, serial, clock, reduced }: Props) {
 	const lines = typeof text === "string" ? [text] : [...text];
@@ -79,15 +79,15 @@ export function BreathCaption({ text, sync, serial, clock, reduced }: Props) {
 	);
 }
 
-type LineProps = {
-	text: string;
+interface LineProps {
+	clock: SitClock;
 	hidden: boolean;
 	index: number;
-	serial: number;
-	clock: SitClock;
 	reduced: boolean;
+	serial: number;
 	sync: boolean;
-};
+	text: string;
+}
 
 function CaptionLine({
 	text,

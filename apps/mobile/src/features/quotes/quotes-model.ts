@@ -6,6 +6,7 @@ export type Ink = "light" | "dark";
 export type BackgroundKind = "still" | "loop";
 export type ImageRef = number | { uri: string };
 
+// biome-ignore lint/style/useConsistentTypeDefinitions: read from storage as a Record and cast after its checks; an interface has no index signature to cast from.
 export type CatalogueRow = {
 	key: string;
 	name: string;
@@ -17,18 +18,18 @@ export type CatalogueRow = {
 	audioUrl?: string;
 };
 
-export type QuoteBackground = {
-	key: string;
-	name: string;
-	kind: BackgroundKind;
-	ink: Ink;
-	plus: boolean;
-	drawn?: "poster" | "night";
-	image?: ImageRef;
-	videoUrl?: string;
+export interface QuoteBackground {
 	audioUrl?: string;
+	drawn?: "poster" | "night";
 	focus?: { x: number; y: number };
-};
+	image?: ImageRef;
+	ink: Ink;
+	key: string;
+	kind: BackgroundKind;
+	name: string;
+	plus: boolean;
+	videoUrl?: string;
+}
 
 const POSTER: QuoteBackground = {
 	drawn: "poster",
@@ -230,7 +231,10 @@ export function quoteType(
 
 export const plainQuote = removeEmDash;
 
-export type Reason = { text: string; gate: boolean };
+export interface Reason {
+	gate: boolean;
+	text: string;
+}
 
 export function reasonLine(o: {
 	type: "session" | "curated";
@@ -278,23 +282,23 @@ export function reflectSeed(o: {
 	return reply;
 }
 
-export type KeptCard = {
-	id: string;
-	day: string;
-	text: string;
-	reply?: string;
-	flagged: boolean;
+export interface KeptCard {
 	background?: string;
-};
+	day: string;
+	flagged: boolean;
+	id: string;
+	reply?: string;
+	text: string;
+}
 
-export type SavedRow = {
+export interface SavedRow {
 	_id: string;
 	date: string;
-	text: string;
+	keptBackground?: string;
 	reply?: string;
 	replyModeration?: { flagged: boolean };
-	keptBackground?: string;
-};
+	text: string;
+}
 
 export const keptCard = (row: SavedRow): KeptCard => ({
 	background: row.keptBackground,

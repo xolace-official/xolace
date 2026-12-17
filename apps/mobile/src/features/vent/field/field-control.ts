@@ -11,28 +11,28 @@ export const PHASE = {
 } as const;
 export type FieldPhase = keyof typeof PHASE;
 
-export type FieldCmd = {
-	seq: number;
-	phase: number;
-	settled: boolean;
-	recOff: number;
+export interface FieldCmd {
 	ceilMs: number;
-	skip: number;
 	flx: number;
 	fly: number;
-};
+	phase: number;
+	recOff: number;
+	seq: number;
+	settled: boolean;
+	skip: number;
+}
 
-export type FieldControl = {
+export interface FieldControl {
 	cmd: SharedValue<FieldCmd>;
-	level: SharedValue<number>;
-	pinch: SharedValue<number>;
-	layer: SharedValue<WordLayer | null>;
-	wordsShown: SharedValue<number>;
 	go: (
 		phase: FieldPhase,
 		opts?: Partial<Omit<FieldCmd, "seq" | "phase">>
 	) => void;
-};
+	layer: SharedValue<WordLayer | null>;
+	level: SharedValue<number>;
+	pinch: SharedValue<number>;
+	wordsShown: SharedValue<number>;
+}
 
 const FREE_CEILING_MS = 120_000;
 const REST: Omit<FieldCmd, "seq" | "phase"> = {

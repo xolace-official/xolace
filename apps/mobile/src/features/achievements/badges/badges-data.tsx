@@ -6,12 +6,7 @@ import type {
 } from "@/features/achievements/badges/badges-model";
 import { useBadges } from "@/features/achievements/badges/use-badges";
 
-export type Badges = {
-	state: {
-		view: BadgesView | undefined;
-		freeze: FreezeView | undefined;
-		buying: boolean;
-	};
+export interface Badges {
 	actions: {
 		togglePin: (badge: BadgeView) => void;
 		share: (badge: BadgeView) => void;
@@ -20,7 +15,12 @@ export type Badges = {
 		/** A locked "Within reach": the Widget page in Settings. */
 		addWidget: () => void;
 	};
-};
+	state: {
+		view: BadgesView | undefined;
+		freeze: FreezeView | undefined;
+		buying: boolean;
+	};
+}
 
 const BadgesContext = createContext<Badges | null>(null);
 

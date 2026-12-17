@@ -7,11 +7,11 @@ const MAX_TAKE_SECONDS = 120;
 const STOP_GRACE_MS = 2000;
 const SECOND_MS = 1000;
 
-type Handlers = {
+interface Handlers {
+	maxSeconds?: number;
 	onDone: (transcript: string) => void;
 	onUnavailable: (reason: MicFailure) => void;
-	maxSeconds?: number;
-};
+}
 
 export function useListenTake({
 	onDone,
@@ -71,7 +71,7 @@ export function useListenTake({
 				onStartOutcome(outcome);
 			}
 		};
-		void run();
+		run();
 		return () => {
 			live = false;
 			abort();

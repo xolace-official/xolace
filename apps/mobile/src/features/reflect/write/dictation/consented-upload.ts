@@ -1,8 +1,8 @@
-export type ConsentedUploadSteps = {
+export interface ConsentedUploadSteps {
 	consent: () => Promise<void>;
 	readBytes: (uri: string) => Promise<Uint8Array<ArrayBuffer>>;
 	send: (audioBytes: ArrayBuffer) => Promise<string | null>;
-};
+}
 
 export async function uploadWithConsent(
 	uri: string | null,

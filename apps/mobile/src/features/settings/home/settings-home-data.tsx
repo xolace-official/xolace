@@ -14,7 +14,12 @@ export type SettingsPage =
 	| "gifts"
 	| "claim-gift";
 
-export type SettingsHome = {
+export interface SettingsHome {
+	actions: {
+		open: (page: SettingsPage) => void;
+		openWhatsNew: () => void;
+		checkForUpdates: () => void;
+	};
 	state: {
 		plus: PlusCard;
 		mode: string;
@@ -26,12 +31,7 @@ export type SettingsHome = {
 		update: { label: string; value: string };
 		version: string;
 	};
-	actions: {
-		open: (page: SettingsPage) => void;
-		openWhatsNew: () => void;
-		checkForUpdates: () => void;
-	};
-};
+}
 
 const SettingsHomeContext = createContext<SettingsHome | null>(null);
 

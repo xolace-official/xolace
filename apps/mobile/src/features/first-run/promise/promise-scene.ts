@@ -57,33 +57,33 @@ export const SPARKS = Array.from({ length: 12 }, (_, i) => ({
 	sz: 3 + (i % 3),
 }));
 
-export type PEng = {
-	now: number;
-	t0: number;
-	hold: number;
-	tx: number;
-	xHold: number;
+export interface PEng {
 	acct: boolean;
-	rm: boolean;
-	off: number;
-	v: number;
-	vd: number;
-	lean: number;
-	ld: number;
-	str: number;
-	sq: number;
-	sqd: number;
 	down: boolean;
 	dragging: boolean;
 	dragVel: number;
-	startX: number;
-	lastX: number;
-	lastAt: number;
-	ni: number;
-	tn: number;
-	nHold: number;
 	fired: number;
-};
+	hold: number;
+	lastAt: number;
+	lastX: number;
+	ld: number;
+	lean: number;
+	nHold: number;
+	ni: number;
+	now: number;
+	off: number;
+	rm: boolean;
+	sq: number;
+	sqd: number;
+	startX: number;
+	str: number;
+	t0: number;
+	tn: number;
+	tx: number;
+	v: number;
+	vd: number;
+	xHold: number;
+}
 
 export const FIRE = { catch: 1, swap: 2 } as const;
 
@@ -195,16 +195,16 @@ export function cardLeft(e: PEng, i: number, cw: number) {
 	return mod(i * cw - e.off + cw, N * cw) - cw;
 }
 
-export type CardPose = {
+export interface CardPose {
+	lift: number;
 	op: number;
-	x: number;
-	ty: number;
 	rot: number;
 	sc: number;
 	skew: number;
 	st: number;
-	lift: number;
-};
+	ty: number;
+	x: number;
+}
 
 export function cardPose(e: PEng, i: number, cw: number, sw: number): CardPose {
 	"worklet";
@@ -278,13 +278,19 @@ export function namePose(e: PEng, i: number) {
 export function leaveOf(e: PEng) {
 	"worklet";
 	const x = ageX(e);
-	return x < 0 ? 0 : e.rm ? clamp(x / 200) : ease(seg(x, 60, 380));
+	if (x < 0) {
+		return 0;
+	}
+	return e.rm ? clamp(x / 200) : ease(seg(x, 60, 380));
 }
 
 export function darkOf(e: PEng) {
 	"worklet";
 	const x = ageX(e);
-	return x < 0 ? 0 : e.rm ? clamp(x / 300) : ease(seg(x, 100, 600));
+	if (x < 0) {
+		return 0;
+	}
+	return e.rm ? clamp(x / 300) : ease(seg(x, 100, 600));
 }
 
 export function underglow(e: PEng) {
@@ -293,13 +299,19 @@ export function underglow(e: PEng) {
 	const x = ageX(e);
 	const on = e.rm ? 1 : ease(seg(t, OPEN.glow, OPEN.glow + 1200));
 	const ph = mod(t - OPEN.glow, 5300);
-	const br = e.rm
-		? 0.5
-		: ph < 2000
-			? easeIO(ph / 2000)
-			: 1 - easeIO((ph - 2000) / 3300);
+	let br: number;
+	if (e.rm) {
+		br = 0.5;
+	} else if (ph < 2000) {
+		br = easeIO(ph / 2000);
+	} else {
+		br = 1 - easeIO((ph - 2000) / 3300);
+	}
 	const grow = x >= 0 && !e.rm ? ease(seg(x, 0, 520)) : 0;
-	const gone = x >= 0 ? (e.rm ? clamp(x / 300) : seg(x, 600, 900)) : 0;
+	let gone = 0;
+	if (x >= 0) {
+		gone = e.rm ? clamp(x / 300) : seg(x, 600, 900);
+	}
 	return {
 		op: on * (0.72 + 0.28 * br) * (1 + 0.5 * grow) * (1 - gone),
 		sc: 1 + 0.06 * br + 0.5 * grow,

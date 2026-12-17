@@ -34,7 +34,11 @@ const DISC_REACH = Math.hypot(
 const ORIGIN = vec(0, 0);
 const TAU = Math.PI * 2;
 
-type Body = { motion: SkyMotion; clock: SharedValue<number>; sx: number };
+interface Body {
+	clock: SharedValue<number>;
+	motion: SkyMotion;
+	sx: number;
+}
 
 export function SkySun({ motion: m, clock, sx }: Body) {
 	const transform = useDerivedValue(() => [

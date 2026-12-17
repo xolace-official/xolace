@@ -21,11 +21,11 @@ const SWAP_A2: CubicBezier = [0.23, 0.138, 0.074, 1.046];
 const SWAP_SOFT: CubicBezier = [0.134, 0.999, 0.206, 0.985];
 const RISE_EASE: CubicBezier = EASING.easeOut;
 
-type Props = {
+interface Props {
 	items: readonly string[];
-	running: boolean;
 	reduced: boolean;
-};
+	running: boolean;
+}
 
 export function RotatingPlaceholder({ items, running, reduced }: Props) {
 	const subtle = useTokenColor("subtle");
@@ -58,14 +58,14 @@ export function RotatingPlaceholder({ items, running, reduced }: Props) {
 	);
 }
 
-type LineProps = {
-	text: string;
-	first: boolean;
-	up: boolean;
+interface LineProps {
 	arrive: boolean;
-	reduced: boolean;
+	first: boolean;
 	ink: string;
-};
+	reduced: boolean;
+	text: string;
+	up: boolean;
+}
 
 const SHOWN = { opacity: 1, translateY: 0 };
 const HIDDEN = { opacity: 0, translateY: 0 };

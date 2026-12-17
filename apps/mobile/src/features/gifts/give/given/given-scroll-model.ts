@@ -1,14 +1,14 @@
 /** What the Give screen knows of its own layout once it's drawn. */
-export type GivenLayout = {
-	/** Where "Gifts you've given" starts in the scroll content. */
-	sectionY: number;
-	/** The header drawn over the content's top (iOS); 0 where content starts below it. */
-	headerHeight: number;
+export interface GivenLayout {
 	/** The room iOS leaves under the content (the home indicator); 0 on Android. */
 	bottomInset: number;
 	contentHeight: number;
+	/** The header drawn over the content's top (iOS); 0 where content starts below it. */
+	headerHeight: number;
+	/** Where "Gifts you've given" starts in the scroll content. */
+	sectionY: number;
 	viewportHeight: number;
-};
+}
 
 /**
  * The offset that puts "Gifts you've given" just under the header, for a tap

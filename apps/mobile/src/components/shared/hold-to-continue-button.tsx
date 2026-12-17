@@ -22,12 +22,12 @@ const PRESS_SCALE = 0.96;
 const PRESS_SCALE_IN = 250;
 const PRESS_SCALE_OUT = 200;
 
-type Props = {
+interface Props {
+	className?: string;
+	holdDurationMs?: number;
 	label: string;
 	onComplete: () => void;
-	holdDurationMs?: number;
-	className?: string;
-};
+}
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const AnimatedAppText = Animated.createAnimatedComponent(AppText);

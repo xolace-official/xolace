@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { Asset } from "expo-asset";
 import { Directory, File } from "expo-file-system";
 import { Platform } from "react-native";
@@ -78,7 +78,7 @@ async function copyArt(): Promise<string> {
  */
 export function widgetArtDirectory(): Promise<string> {
 	copying ??= copyArt().catch((error: unknown) => {
-		Sentry.captureException(error, { tags: { area: "widgets", op: "art" } });
+		captureException(error, { tags: { area: "widgets", op: "art" } });
 		return "";
 	});
 	return copying;

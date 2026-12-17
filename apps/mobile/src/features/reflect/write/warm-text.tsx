@@ -16,9 +16,19 @@ import { a11yHidden } from "@/lib/utils";
 import { SPEAK, WARM } from "../motion";
 import { FIELD_TEXT } from "./field-type";
 
-export type Warmth = { word: number; stamp: number };
+const WHITESPACE_RUN = /(\s+)/;
+const ONLY_WHITESPACE = /^\s+$/;
 
-type Drop = { at: number; n: number; waiting: boolean };
+export interface Warmth {
+	stamp: number;
+	word: number;
+}
+
+interface Drop {
+	at: number;
+	n: number;
+	waiting: boolean;
+}
 
 const fade = (ms: number) => ({
 	duration: ms,
@@ -29,8 +39,8 @@ const fade = (ms: number) => ({
 function tokens(text: string) {
 	let n = -1;
 	let at = 0;
-	return text.split(/(\s+)/).map((t) => {
-		const word = t.length > 0 && !/^\s+$/.test(t);
+	return text.split(WHITESPACE_RUN).map((t) => {
+		const word = t.length > 0 && !ONLY_WHITESPACE.test(t);
 		if (word) {
 			n += 1;
 		}

@@ -4,16 +4,16 @@ import { DialogBlurBackdrop } from "@/components/dialog-blur-backdrop";
 import { AppText } from "@/components/shared/app-text";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
 
-type Props = {
-	isOpen: boolean;
-	onOpenChange: (open: boolean) => void;
-	title: string;
-	description: string;
+interface Props {
 	confirmLabel: string;
-	onConfirm: () => void;
+	description: string;
 	isDestructive?: boolean;
 	isLoading?: boolean;
-};
+	isOpen: boolean;
+	onConfirm: () => void;
+	onOpenChange: (open: boolean) => void;
+	title: string;
+}
 
 export const ConfirmationDialog = ({
 	isOpen,

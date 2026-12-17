@@ -5,16 +5,16 @@ const AHEAD_DAYS = 364;
 const DAY = "YYYY-MM-DD".length;
 
 /** What It got moved offers (#1111): the day the picker opens on, and its range. */
-export type EventMove = {
-	/** The answer's label, as the server sent it. */
-	label: string;
+export interface EventMove {
 	/** The event's day now: picking it again changes nothing. */
 	current: string;
 	/** Where the picker starts: the event's day, held inside the range. */
 	day: string;
 	from: string;
+	/** The answer's label, as the server sent it. */
+	label: string;
 	to: string;
-};
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

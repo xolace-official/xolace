@@ -1,13 +1,13 @@
 export type TintKey = "sit" | "hear" | "tell" | "try";
 
-export type KindCopy = {
-	trail: string;
-	card: string;
-	title: string;
+export interface KindCopy {
 	action: string;
 	again: string | null;
+	card: string;
 	tint: TintKey;
-};
+	title: string;
+	trail: string;
+}
 
 const HEAR = {
 	action: "Play",

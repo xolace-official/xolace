@@ -24,7 +24,10 @@ vi.mock("expo-localization", () => ({
 	useLocales: () => [{ regionCode: device.region }],
 }));
 
-type Props = { accountId: string; country?: string };
+interface Props {
+	accountId: string;
+	country?: string;
+}
 
 const mount = (props: Props) =>
 	renderHook(

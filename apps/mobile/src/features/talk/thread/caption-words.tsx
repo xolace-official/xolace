@@ -30,8 +30,17 @@ const TRAIL: CSSAnimationProperties = {
 	animationTimingFunction: "ease-in-out",
 };
 
-type Run = { from: number; at: number; start: number; interval: number };
-type Pace = { scheduled: number; end: number; runs: Run[] };
+interface Run {
+	at: number;
+	from: number;
+	interval: number;
+	start: number;
+}
+interface Pace {
+	end: number;
+	runs: Run[];
+	scheduled: number;
+}
 const NO_PACE: Pace = { end: 0, runs: [], scheduled: 0 };
 
 function pace(p: Pace, available: number, stepMs: number, at: number): Pace {
@@ -101,12 +110,12 @@ function Word({
 	);
 }
 
-type Props = {
-	text: string;
-	stepMs: number;
-	trail: boolean;
+interface Props {
 	reduced: boolean;
-};
+	stepMs: number;
+	text: string;
+	trail: boolean;
+}
 
 export function CaptionWords({ text, stepMs, trail, reduced }: Props) {
 	const { fontScale } = useWindowDimensions();

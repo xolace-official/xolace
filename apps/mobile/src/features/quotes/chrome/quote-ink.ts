@@ -33,35 +33,35 @@ const NAMES = [
 	...SHARED.map((s) => `quote-${s}`),
 ];
 
-export type InkPalette = {
-	text: string;
-	text2: string;
+export interface InkPalette {
+	button: string;
+	buttonText: string;
+	fill: string;
 	glass: string;
-	glassLine: string;
 	glassIcon: string;
+	glassLine: string;
+	line: string;
 	shadow: boolean;
 	sheet: string;
 	sheetText: string;
 	sheetText2: string;
-	fill: string;
-	line: string;
-	button: string;
-	buttonText: string;
-};
+	text: string;
+	text2: string;
+}
 
-export type QuoteInk = {
-	inks: Record<Ink, InkPalette>;
-	night: string;
-	resonate: string;
-	plus: string;
-	plusInk: string;
-	shadowColor: string;
+export interface QuoteInk {
 	drop: string;
-	keptVeil: string;
+	inks: Record<Ink, InkPalette>;
 	keptInk: string;
 	keptPillInk: string;
 	keptSoft: string;
-};
+	keptVeil: string;
+	night: string;
+	plus: string;
+	plusInk: string;
+	resonate: string;
+	shadowColor: string;
+}
 
 export function useQuoteInk(): QuoteInk {
 	const values = useCSSVariable(NAMES.map((n) => `--color-${n}`));

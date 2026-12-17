@@ -12,15 +12,15 @@ export const LABEL_W = 148;
 const TITLE_HALO = 10;
 const CHECK = 11;
 
-type Props = {
-	title: string;
+interface Props {
 	eyebrow: string;
 	eyebrowColor: string;
-	right: boolean;
-	reduced: boolean;
 	label: SharedValue<number>;
 	page: string;
-};
+	reduced: boolean;
+	right: boolean;
+	title: string;
+}
 
 export function StopLabel({
 	title,
@@ -61,11 +61,11 @@ export function StopLabel({
 	);
 }
 
-type BadgeProps = {
+interface BadgeProps {
+	onEmber: string;
 	right: boolean;
 	scale: SharedValue<number>;
-	onEmber: string;
-};
+}
 
 export function CheckBadge({ right, scale, onEmber }: BadgeProps) {
 	const style = useAnimatedStyle(() => ({

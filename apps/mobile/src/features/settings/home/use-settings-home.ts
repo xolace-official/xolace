@@ -3,7 +3,12 @@ import { api } from "@xolace/backend/api";
 import { useQuery } from "convex/react";
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import * as Updates from "expo-updates";
+import {
+	checkForUpdateAsync,
+	isEnabled,
+	channel as updatesChannel,
+	useUpdates,
+} from "expo-updates";
 import { useState } from "react";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { HOME_COPY } from "@/features/settings/home/copy";
@@ -23,7 +28,7 @@ import { widgetRowValue } from "@/features/settings/widget/widget-setup-model";
 import { useCredits } from "@/lib/credits/use-credits";
 import { useAppStore } from "@/store/store";
 
-const UPDATES_ENABLED = Updates.isEnabled && !__DEV__;
+const UPDATES_ENABLED = isEnabled && !__DEV__;
 
 function useUpdateCheck() {
 	const {
@@ -32,7 +37,7 @@ function useUpdateCheck() {
 		isDownloading,
 		isUpdateAvailable,
 		isUpdatePending,
-	} = Updates.useUpdates();
+	} = useUpdates();
 	const [result, setResult] = useState<"up-to-date" | "failed" | null>(null);
 
 	const check = async () => {
@@ -41,7 +46,7 @@ function useUpdateCheck() {
 		}
 		setResult(null);
 		try {
-			const found = await Updates.checkForUpdateAsync();
+			const found = await checkForUpdateAsync();
 			if (!found.isAvailable) {
 				setResult("up-to-date");
 			}
@@ -70,7 +75,7 @@ function useUpdateCheck() {
 			result,
 		}),
 		version: versionLabel({
-			channel: currentlyRunning.channel ?? Updates.channel,
+			channel: currentlyRunning.channel ?? updatesChannel,
 			updateDate: updatedAt,
 			version: Constants.expoConfig?.version,
 		}),

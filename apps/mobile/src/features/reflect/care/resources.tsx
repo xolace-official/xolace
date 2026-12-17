@@ -11,11 +11,11 @@ import type { ResourceRow } from "../reflect-model";
 const RISE_EASE = Easing.bezier(0.23, 1, 0.32, 1);
 const PILL_HIT_SLOP = { bottom: 5, top: 5 };
 
-type Props = {
-	rows: readonly ResourceRow[];
+interface Props {
 	onOpen: (row: ResourceRow) => void;
 	reduced: boolean;
-};
+	rows: readonly ResourceRow[];
+}
 
 export function Resources({ rows, onOpen, reduced }: Props) {
 	return (

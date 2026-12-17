@@ -1,8 +1,15 @@
 import { Skia, type SkPath } from "@shopify/react-native-skia";
 import { ARC, arcsAt, type Box, type Corners } from "@/design/breath-arc";
 
-export type Point = { x: number; y: number };
-export type Mark = { path: SkPath; lookup: Point[]; svg: string };
+export interface Point {
+	x: number;
+	y: number;
+}
+export interface Mark {
+	lookup: Point[];
+	path: SkPath;
+	svg: string;
+}
 
 const SAMPLES = 24;
 const TABLE = 128;

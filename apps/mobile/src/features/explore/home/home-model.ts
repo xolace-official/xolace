@@ -149,12 +149,12 @@ export function continueLabel(
 }
 
 /** Shelves that draw a skeleton until their query answers; continue and for-you just appear. */
-type LoadingShelves = {
+interface LoadingShelves {
 	featured: ShelfTrack | null | undefined;
-	hour: HomeTrack[] | undefined;
 	fresh: ShelfTrack[] | undefined;
+	hour: HomeTrack[] | undefined;
 	short: ShortItem[] | undefined;
-};
+}
 
 /** True while any skeleton shelf is still waiting on its first answer. */
 export const shelvesLoading = (home: LoadingShelves): boolean =>

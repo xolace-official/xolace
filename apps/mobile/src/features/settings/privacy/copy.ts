@@ -117,15 +117,15 @@ export const RETENTION: readonly {
 
 export type SheetKind = "data" | "account";
 
-export type DeleteSheetCopy = {
-	title: string;
-	lead: string;
-	goes: readonly string[];
-	stays: readonly string[];
+export interface DeleteSheetCopy {
 	confirm: string;
-	keep: string;
 	done: string;
-};
+	goes: readonly string[];
+	keep: string;
+	lead: string;
+	stays: readonly string[];
+	title: string;
+}
 
 export const DELETE_COPY = {
 	confirmHint: "Can't be undone.",

@@ -6,11 +6,11 @@ import type { QuoteBackground } from "../quotes-model";
  * covered, never by drawing the revealed background again underneath (#910 follow-up).
  * `revealed` layers grew in over another and stay in their reveal's clip, opened.
  */
-export type Layer = {
-	id: number;
+export interface Layer {
 	background: QuoteBackground;
+	id: number;
 	revealed: boolean;
-};
+}
 
 export const firstLayers = (background: QuoteBackground): readonly Layer[] => [
 	{ background, id: 0, revealed: false },

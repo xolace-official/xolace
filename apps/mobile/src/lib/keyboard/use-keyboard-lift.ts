@@ -11,12 +11,12 @@ import {
 	restFor,
 } from "@/lib/keyboard/keyboard-lift-math";
 
-export type KeyboardLift = {
+export interface KeyboardLift {
 	bottom: SharedValue<number>;
-	rest: number;
 	keyboard: SharedValue<number>;
 	progress: SharedValue<number>;
-};
+	rest: number;
+}
 
 export function useKeyboardLift(): KeyboardLift {
 	const insets = useSafeAreaInsets();

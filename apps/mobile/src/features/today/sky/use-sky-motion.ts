@@ -10,28 +10,28 @@ import type { TodayPhase } from "../today-model";
 import { EASE_CSS, EASE_GLIDE, EASE_NIGHT, TIMING } from "../today-motion";
 import { NIGHT_FEATHER, type Sun, skyLook } from "./sky-model";
 
-export type SkyMotion = {
+export interface SkyMotion {
+	clouds: SharedValue<number>;
 	dawn: SharedValue<number>;
 	day: SharedValue<number>;
+	embers: SharedValue<number>;
 	evening: SharedValue<number>;
-	night: SharedValue<number>;
-	sunX: SharedValue<number>;
-	sunY: SharedValue<number>;
-	sunScale: SharedValue<number>;
-	sunOpacity: SharedValue<number>;
-	sunFrom: SharedValue<Sun>;
-	sunTo: SharedValue<Sun>;
-	palette: SharedValue<number>;
-	ridgeFrom: SharedValue<[string, string]>;
-	ridgeTo: SharedValue<[string, string]>;
-	ridgeMix: SharedValue<number>;
-	clouds: SharedValue<number>;
-	stars: SharedValue<number>;
 	firstStar: SharedValue<number>;
 	moon: SharedValue<number>;
 	moonRise: SharedValue<number>;
-	embers: SharedValue<number>;
-};
+	night: SharedValue<number>;
+	palette: SharedValue<number>;
+	ridgeFrom: SharedValue<[string, string]>;
+	ridgeMix: SharedValue<number>;
+	ridgeTo: SharedValue<[string, string]>;
+	stars: SharedValue<number>;
+	sunFrom: SharedValue<Sun>;
+	sunOpacity: SharedValue<number>;
+	sunScale: SharedValue<number>;
+	sunTo: SharedValue<Sun>;
+	sunX: SharedValue<number>;
+	sunY: SharedValue<number>;
+}
 
 const firstStarLevel = (phase: TodayPhase) => {
 	if (phase === "evening") {

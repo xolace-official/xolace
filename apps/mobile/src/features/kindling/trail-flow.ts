@@ -15,12 +15,12 @@ export const NO_LOCAL: LocalStates = {
 
 export type CommitCause = "closed" | "chose" | "left";
 
-export type FlowStep = {
+export interface FlowStep {
 	local: LocalStates;
+	moveOn?: boolean;
 	skip?: string;
 	tend?: string;
-	moveOn?: boolean;
-};
+}
 
 const plus = (set: ReadonlySet<string>, id: string) => new Set([...set, id]);
 const minus = (set: ReadonlySet<string>, id: string) =>
@@ -87,7 +87,10 @@ export function tendRun(
 	return { after, hold, toFire };
 }
 
-export type Held = { hold: number; heading: number };
+export interface Held {
+	heading: number;
+	hold: number;
+}
 export const NOT_HELD: Held = { heading: NO_HOLD, hold: NO_HOLD };
 
 export const holdFor = (

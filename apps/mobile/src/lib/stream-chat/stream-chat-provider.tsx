@@ -34,12 +34,12 @@ registerStreamHaptics();
 
 export type StreamStatus = "connecting" | "ready" | "unavailable";
 
-type StreamStatusValue = {
-	status: StreamStatus;
+interface StreamStatusValue {
+	activate: () => void;
 	client: StreamChat | null;
 	retry: () => void;
-	activate: () => void;
-};
+	status: StreamStatus;
+}
 
 const NOOP = () => undefined;
 const DISCONNECTED: StreamStatusValue = {

@@ -4,7 +4,7 @@ import type { RowId } from "./copy";
 import { TalkDemo } from "./talk-demo/talk-demo";
 import { type FirstLookStepProps, useFirstLook } from "./use-first-look";
 
-export type FirstLookValue = {
+export interface FirstLookValue {
 	actions: {
 		buy: () => void;
 		continueFree: () => void;
@@ -25,7 +25,7 @@ export type FirstLookValue = {
 		said: string | null;
 		unavailable: boolean;
 	};
-};
+}
 
 const FirstLookContext = createContext<FirstLookValue | null>(null);
 

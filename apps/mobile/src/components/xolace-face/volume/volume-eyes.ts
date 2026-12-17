@@ -21,13 +21,13 @@ const FACE_GAZE_X = 2;
 const FACE_GAZE_Y = 1.6;
 
 /** One visible eye this frame: its mark, its depth for ordering, and its gaze offset. */
-export type EyeAt = {
-	spot: EyeSpot;
+export interface EyeAt {
 	depth: number;
-	idx: number;
 	dx: number;
 	dy: number;
-};
+	idx: number;
+	spot: EyeSpot;
+}
 
 /** The eyes that face the viewer, back one first. */
 export function eyesOf(

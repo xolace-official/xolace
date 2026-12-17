@@ -1,11 +1,11 @@
 import type { PurchasesPackage } from "react-native-purchases";
 import { logInIfNeeded } from "./revenuecat-identity";
 
-type PackSdk = {
+interface PackSdk {
 	getAppUserID: () => Promise<string>;
 	logIn: (appUserId: string) => Promise<unknown>;
 	purchasePackage: (pkg: PurchasesPackage) => Promise<unknown>;
-};
+}
 
 /**
  * `pending`: the store took the purchase and hasn't charged yet (iOS Ask to

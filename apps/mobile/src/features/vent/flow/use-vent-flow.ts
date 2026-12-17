@@ -35,13 +35,17 @@ const GONE_HOLD_MS = 3400;
 const GONE_CAP_HOLD_MS = 5000;
 const FRAME_LAG_MS = 100;
 
-export type VentSeed = {
-	phase?: "intro" | "idle";
+export interface VentSeed {
 	field?: FieldPhase;
+	phase?: "intro" | "idle";
 	settled?: boolean;
-};
+}
 
-type WordLayout = { rects: WordRect[]; fontSize: number; lineH: number };
+interface WordLayout {
+	fontSize: number;
+	lineH: number;
+	rects: WordRect[];
+}
 
 const say = (s: string) => announce(s);
 
@@ -94,7 +98,7 @@ export function useVentFlow(
 		return () => clock.stop();
 	}, [clock]);
 	const releasedAt = useRef(0);
-	const reply = backend.state.reply;
+	const { reply } = backend.state;
 	const words = reply ? replyWords(reply.words) : [];
 	const crackle = useCrackle();
 
@@ -200,7 +204,7 @@ export function useVentFlow(
 		});
 	};
 
-	const stage = backend.state.stage;
+	const { stage } = backend.state;
 	const onStage = useEffectEvent((next: typeof stage) => {
 		if (phaseRef.current !== "burn") {
 			return;

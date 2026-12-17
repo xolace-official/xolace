@@ -1,5 +1,7 @@
 import { useCSSVariable } from "uniwind";
 
+const HEX_COLOR = /^#([0-9a-f]{6})$/i;
+
 const NAMES = {
 	day: {
 		chip: ["peers-chip", "peers-chip-edge", "peers-chip-shadow"],
@@ -69,7 +71,7 @@ export function usePeersColors(late: boolean, dark: boolean): PeersColors {
 }
 
 export function withAlpha(color: string, alpha: number): string {
-	const hex = color.match(/^#([0-9a-f]{6})$/i);
+	const hex = color.match(HEX_COLOR);
 	if (!hex) {
 		return color;
 	}

@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { useEffect, useMemo, useState } from "react";
@@ -59,7 +59,7 @@ function useTouchOnSend(
 				return;
 			}
 			touch({ conversationId: id }).catch((error: unknown) =>
-				Sentry.captureException(error, { tags: { action: "touch" } })
+				captureException(error, { tags: { action: "touch" } })
 			);
 		});
 		return unsubscribe;

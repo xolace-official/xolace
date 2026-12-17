@@ -2,15 +2,15 @@ import { createContext, type ReactNode, use } from "react";
 import type { COPY } from "../copy";
 import { useFollowUp } from "./use-follow-up";
 
-export type FollowUpSheet = {
+export interface FollowUpSheet {
+	actions: {
+		answer: (key: string | null) => void;
+	};
 	state: {
 		open: boolean;
 		question: (typeof COPY.followUp)["mid" | "high"];
 	};
-	actions: {
-		answer: (key: string | null) => void;
-	};
-};
+}
 
 const FollowUpContext = createContext<FollowUpSheet | null>(null);
 

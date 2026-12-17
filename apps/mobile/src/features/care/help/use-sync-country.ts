@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
-import * as Localization from "expo-localization";
+import { useLocales } from "expo-localization";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -25,7 +25,7 @@ export function useSyncCountry(
 	accountId: string | null | undefined
 ) {
 	const setCountry = useMutation(api.preferences.country.setCountry);
-	const region = Localization.useLocales()[0]?.regionCode;
+	const region = useLocales()[0]?.regionCode;
 	const reported = useRef<string | null>(null);
 	const failed = useRef({ count: 0, key: "" });
 	const [retry, setRetry] = useState(0);

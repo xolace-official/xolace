@@ -11,13 +11,15 @@ import { LOCK_TIMEOUT_IDS, type LockTimeout } from "@/lib/lock-timeouts";
  * `.agents/rules/analytics.md`; events: `docs/analytics/app-lock.md`.
  */
 
-type Timeout = { timeout: LockTimeout };
+interface Timeout {
+	timeout: LockTimeout;
+}
 
-type AppLockEvents = {
+interface AppLockEvents {
 	app_lock_disabled: Record<string, never>;
 	app_lock_enabled: Timeout;
 	app_lock_timeout_changed: Timeout;
-};
+}
 type AppLockEvent = keyof AppLockEvents;
 
 const isTimeout = (value: unknown): value is LockTimeout =>

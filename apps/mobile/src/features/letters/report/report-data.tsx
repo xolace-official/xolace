@@ -2,12 +2,12 @@ import { createContext, type ReactNode, use } from "react";
 import type { ReportReason } from "../copy";
 import { useReport } from "./use-report";
 
-export type LetterReport = {
-	state: { reason: ReportReason | null };
+export interface LetterReport {
 	actions: {
 		report: (reason: ReportReason) => void;
 	};
-};
+	state: { reason: ReportReason | null };
+}
 
 const ReportContext = createContext<LetterReport | null>(null);
 

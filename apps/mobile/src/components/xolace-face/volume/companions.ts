@@ -41,18 +41,18 @@ export const HIDDEN_BODIES = [
 
 type FixedPalette = Exclude<PaletteName, "theme" | "muted">;
 
-type Spec = {
-	path: string;
-	/** Eyes-only: the engine's close-set pills. */
-	eyes: AvatarEyes;
-	/** The full face wants its eyes further apart. */
-	faceSpacing: number;
-	/** Kit units to face units for the full face's features. */
-	faceScale: number;
-	palette: FixedPalette;
+interface Spec {
 	/** A beak on the face plane (the owl's). */
 	beak?: true;
-};
+	/** Eyes-only: the engine's close-set pills. */
+	eyes: AvatarEyes;
+	/** Kit units to face units for the full face's features. */
+	faceScale: number;
+	/** The full face wants its eyes further apart. */
+	faceSpacing: number;
+	palette: FixedPalette;
+	path: string;
+}
 
 /** The face kit's eye row on a body it shares with the flat kit, moved as the outline was. */
 const kitEyes = (y: number, spread: number): AvatarEyes => ({

@@ -64,9 +64,7 @@ export function XoCard({ eng, j }: { eng: SharedValue<SEng>; j: number }) {
 		const fa = ageOf(e, e.flyAt);
 		let px = S.x;
 		let py = S.y;
-		let r = S.r;
-		let s = S.s;
-		let o = S.o;
+		let { r, s, o } = S;
 		let z = 3 - slot;
 		if (fa >= 0 && j === e.flyFrom && fa < 420) {
 			const q = ease(fa / 420);

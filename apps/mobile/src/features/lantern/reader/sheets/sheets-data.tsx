@@ -11,22 +11,25 @@ import type {
 	ReadingPrefsActions,
 } from "@/features/lantern/reader/use-reading-prefs";
 
-export type Appearance = { state: ReadingPrefs; actions: ReadingPrefsActions };
+export interface Appearance {
+	actions: ReadingPrefsActions;
+	state: ReadingPrefs;
+}
 
-export type Sources = {
+export interface Sources {
+	actions: { openLink: (url: string) => void };
 	state: {
 		page: ReaderPage;
 		sources: ReaderEntry["sources"] | undefined;
 	};
-	actions: { openLink: (url: string) => void };
-};
+}
 
-export type Transcript = {
+export interface Transcript {
 	state: {
 		page: ReaderPage;
 		text: string | null | undefined;
 	};
-};
+}
 
 function sheetContext<T>(name: string) {
 	const Context = createContext<T | null>(null);

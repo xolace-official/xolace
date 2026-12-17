@@ -3,16 +3,16 @@ import type { PlusStatus } from "@/features/purchases/plus-status";
 import { useAvatarSheet } from "@/features/you/avatar/use-avatar-sheet";
 import type { AvatarOption } from "@/features/you/avatar-model";
 
-export type AvatarSheetData = {
+export interface AvatarSheetData {
+	actions: {
+		pick: (avatar: AvatarOption) => boolean;
+	};
 	state: {
 		avatars: readonly AvatarOption[] | undefined;
 		current: AvatarOption | null;
 		plus: PlusStatus;
 	};
-	actions: {
-		pick: (avatar: AvatarOption) => boolean;
-	};
-};
+}
 
 const AvatarContext = createContext<AvatarSheetData | null>(null);
 

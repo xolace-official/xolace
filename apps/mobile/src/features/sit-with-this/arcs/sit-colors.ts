@@ -23,18 +23,18 @@ const LIGHTS = {
 	},
 } as const;
 
-export type SitColors = {
+export interface SitColors {
 	bottom: string;
-	wash: [string, string];
+	core: [string, string, string, string];
+	edge: string[];
+	edgeRange: readonly [number, number];
 	floor: [string, string, string];
 	rim: [string, string, string];
 	seam: string[];
 	seamStops: readonly number[];
-	core: [string, string, string, string];
-	edge: string[];
-	edgeRange: readonly [number, number];
 	thread: [string, string, ...string[]];
-};
+	wash: [string, string];
+}
 
 const FALLBACK = "transparent";
 

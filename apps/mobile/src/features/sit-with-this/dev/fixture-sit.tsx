@@ -15,16 +15,16 @@ const ACTIONS: Sit["actions"] = {
 	openSwap: () => router.push("/dev/sit-with-this/swap-sheet"),
 };
 
-type Props = {
+interface Props {
 	exercise?: CatalogueExercise;
-	slots?: Slots;
 	from?: SitFrom;
-	swaps?: number;
 	late?: boolean;
-	status?: Sit["state"]["status"];
 	scene?: SitScene;
+	slots?: Slots;
+	status?: Sit["state"]["status"];
+	swaps?: number;
 	theme?: ThemeMode;
-};
+}
 
 function FixtureSit({
 	exercise = LET_IT_LAND,
@@ -68,13 +68,13 @@ const state = (props: Props) => ({
 	Screen: () => <FixtureSit {...props} />,
 });
 
-type Still = {
-	late?: boolean;
+interface Still {
 	exercise?: CatalogueExercise;
-	theme?: ThemeMode;
+	late?: boolean;
 	paused?: boolean;
 	reduced?: boolean;
-};
+	theme?: ThemeMode;
+}
 
 const look = ({ late = false, exercise, theme }: Still): Props => ({
 	exercise,

@@ -9,15 +9,15 @@ import type { AppLockStatus } from "@/features/app-lock/app-lock-types";
  * account change because each one restarts the machine at `loading` (`startFor`) before
  * the new account's setting is read: keep it so, or key help on the user too.
  */
-export type LockHelp = {
-	readonly status: AppLockStatus;
-	readonly readingHelp: boolean;
+export interface LockHelp {
 	/**
 	 * The lock screen shows because help just closed: a screen reader goes back to Need
 	 * help now, where it left, not to the top as when the lock first shows.
 	 */
 	readonly backFromHelp: boolean;
-};
+	readonly readingHelp: boolean;
+	readonly status: AppLockStatus;
+}
 
 export type LockHelpEvent =
 	| { type: "status"; status: AppLockStatus }

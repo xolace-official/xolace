@@ -1,4 +1,4 @@
-import * as Linking from "expo-linking";
+import { openURL } from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { updateModeOf } from "@/features/app-update/update-model";
 import { UpdateSheet } from "@/features/app-update/update-sheet";
@@ -16,7 +16,7 @@ export default function UpdateRoute() {
 			onPrimary={() => {
 				if (mode === "new-version") {
 					if (STORE_URL) {
-						Linking.openURL(STORE_URL);
+						openURL(STORE_URL);
 					}
 					return;
 				}

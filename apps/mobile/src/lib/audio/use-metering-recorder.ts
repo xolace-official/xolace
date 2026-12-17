@@ -11,13 +11,13 @@ import { AUDIO_SESSION, yieldAudioFocus } from "@/lib/audio/session";
 
 const METERING_POLL_MS = 50;
 
-export type UseMeteringRecorderReturn = {
-	startRecording: () => Promise<boolean>;
-	stopRecording: () => Promise<string | null>;
-	metering: SharedValue<number>;
+export interface UseMeteringRecorderReturn {
 	getDurationMs: () => number;
 	getUri: () => string | null;
-};
+	metering: SharedValue<number>;
+	startRecording: () => Promise<boolean>;
+	stopRecording: () => Promise<string | null>;
+}
 
 export function useMeteringRecorder(
 	bitRate = 48_000

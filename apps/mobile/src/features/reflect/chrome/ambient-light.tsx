@@ -51,12 +51,12 @@ const SURGE_STRETCH = 0.25;
 const BREATH_NARROW = 0.96;
 const TIDE_MIN = 0.5;
 
-export type LightValues = {
+export interface LightValues {
 	breath: SharedValue<number>;
 	dim: SharedValue<number>;
 	surge: SharedValue<number>;
 	tide: SharedValue<number>;
-};
+}
 
 export function AmbientLight({
 	late,

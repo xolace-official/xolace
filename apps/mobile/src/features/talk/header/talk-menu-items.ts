@@ -2,25 +2,25 @@ import type { SFSymbol } from "expo-symbols";
 import { TALK_COPY } from "../copy";
 import { menuTitle } from "../talk-model";
 
-export type TalkMenuItem = {
+export interface TalkMenuItem {
+	enabled: boolean;
 	key: string;
 	label: string;
+	onPress: () => void;
 	subtitle?: string;
 	symbol: SFSymbol;
-	enabled: boolean;
-	onPress: () => void;
-};
+}
 
-export type TalkMenuProps = {
-	top: number;
-	minutesLeft: number | null;
+export interface TalkMenuProps {
 	live: boolean;
+	minutesLeft: number | null;
 	muted: boolean;
-	onMute: () => void;
-	onHelp: () => void;
 	onEnd: () => void;
+	onHelp: () => void;
 	onJustEnd: () => void;
-};
+	onMute: () => void;
+	top: number;
+}
 
 export function talkMenu(p: TalkMenuProps): {
 	title: string;

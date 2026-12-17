@@ -1,18 +1,21 @@
-export type ReleaseRan = { id: string; at: number };
+export interface ReleaseRan {
+	at: number;
+	id: string;
+}
 
-export type RatingsRecord = {
-	seen: string[] | null;
-	firstRan: ReleaseRan | null;
-	lightSession: boolean;
+export interface RatingsRecord {
 	firstAsked: boolean;
-	shownAt: number | null;
-	ratedAt: number | null;
-	wroteAt: number | null;
-	noteAt: number | null;
-	heavyAt: number | null;
+	firstRan: ReleaseRan | null;
 	heavierFollowUp: boolean;
+	heavyAt: number | null;
 	helpAt: number | null;
-};
+	lightSession: boolean;
+	noteAt: number | null;
+	ratedAt: number | null;
+	seen: string[] | null;
+	shownAt: number | null;
+	wroteAt: number | null;
+}
 
 export const RATINGS_FRESH: RatingsRecord = {
 	firstAsked: false,
@@ -36,12 +39,12 @@ export type RatingsSignal =
 	| "check-in-heavier"
 	| "help";
 
-export type RatingsSlice = {
-	ratings: RatingsRecord;
-	setRatings: (patch: Partial<RatingsRecord>) => void;
+export interface RatingsSlice {
 	noteRatingsSignal: (signal: RatingsSignal) => void;
 	noteReleaseRan: (id: string) => void;
-};
+	ratings: RatingsRecord;
+	setRatings: (patch: Partial<RatingsRecord>) => void;
+}
 
 type SetState = (partial: (s: RatingsSlice) => Partial<RatingsSlice>) => void;
 

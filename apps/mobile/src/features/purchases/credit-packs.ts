@@ -8,14 +8,14 @@ import type {
 const CREDITS_OFFERING = "credits";
 
 /** A credit pack for sale: its credits, the talk minutes they buy, the store's price. */
-export type CreditPack = {
-	id: string;
+export interface CreditPack {
 	credits: number;
+	id: string;
 	minutes: number;
+	pkg: PurchasesPackage;
 	/** Localized by the store, e.g. "$0.99". */
 	price: string;
-	pkg: PurchasesPackage;
-};
+}
 
 /** A credit pack as a seller shows it: no store package. */
 export type PackForSale = Omit<CreditPack, "pkg">;

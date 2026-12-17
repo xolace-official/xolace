@@ -1,11 +1,11 @@
 import type { ProfileCard } from "@/features/you/home/you-model";
 
-export type HiddenCardsUpload = {
+export interface HiddenCardsUpload {
+	forget: (card: ProfileCard) => void;
+	onDevice: (card: ProfileCard) => boolean;
 	sending: Set<ProfileCard>;
 	upload: (card: ProfileCard) => Promise<unknown>;
-	onDevice: (card: ProfileCard) => boolean;
-	forget: (card: ProfileCard) => void;
-};
+}
 
 export function uploadDeviceCards(
 	cards: readonly ProfileCard[],

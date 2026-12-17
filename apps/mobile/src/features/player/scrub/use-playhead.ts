@@ -4,15 +4,15 @@ import {
 	useSharedValue,
 } from "react-native-reanimated";
 
-export type Playhead = {
+export interface Playhead {
+	fingerX: SharedValue<number>;
+	grow: SharedValue<number>;
+	held: SharedValue<number>;
 	progress: SharedValue<number>;
 	scrubF: SharedValue<number>;
-	held: SharedValue<number>;
-	touch: SharedValue<number>;
-	grow: SharedValue<number>;
-	fingerX: SharedValue<number>;
 	shown: SharedValue<number>;
-};
+	touch: SharedValue<number>;
+}
 
 export function usePlayhead(): Playhead {
 	const progress = useSharedValue(0);

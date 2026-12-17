@@ -26,21 +26,21 @@ export type ProfileCta =
 	| { kind: "unavailable"; label: string; note: string }
 	| { kind: "ask"; label: string; note: string };
 
-export type ProfileView = {
+export interface ProfileView {
+	cta: ProfileCta;
 	name: string;
 	nameA11y: string;
-	ratedLine: string;
-	ratedA11y: string;
-	sinceLine: string;
-	quote: string;
-	tags: string[];
 	note: { title: string; body: string } | null;
-	cta: ProfileCta;
+	quote: string;
 	rate:
 		| { kind: "hidden" }
 		| { kind: "prompt" }
 		| { kind: "rated"; stars: number };
-};
+	ratedA11y: string;
+	ratedLine: string;
+	sinceLine: string;
+	tags: string[];
+}
 
 function monthYear(timestamp: number, now: number, locale?: string): string {
 	const date = new Date(timestamp);
@@ -136,15 +136,15 @@ export function profileView(
 	};
 }
 
-export type XolacerInputs = {
-	profile: Profile | null | undefined;
-	now: number;
-	locale?: string;
-	specialty: string | undefined;
+export interface XolacerInputs {
 	blocking: { open: boolean; pending: boolean };
+	locale?: string;
+	now: number;
 	primer: "gate" | "reference" | null;
+	profile: Profile | null | undefined;
 	sending: boolean;
-};
+	specialty: string | undefined;
+}
 
 export function xolacerState(input: XolacerInputs): XolacerState {
 	const p = input.profile;

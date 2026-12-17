@@ -47,12 +47,12 @@ export type RowId = "fz" | Row;
 export type PromptState = "waiting" | "read" | "passed" | "written";
 export type GreetMode = "greet" | "left";
 
-export type Items = {
-	freeze: { days: number; streak: number } | null;
+export interface Items {
 	card: WaitingCard | null;
-	event: MonthEvent | null;
 	day: string;
-};
+	event: MonthEvent | null;
+	freeze: { days: number; streak: number } | null;
+}
 
 export const NO_ITEMS: Items = {
 	card: null,
@@ -61,11 +61,11 @@ export const NO_ITEMS: Items = {
 	freeze: null,
 };
 
-export type Outcomes = {
+export interface Outcomes {
 	answer: Answer | null;
 	ckDone: boolean;
 	prompt: PromptState;
-};
+}
 
 export const NO_OUTCOMES: Outcomes = {
 	answer: null,
@@ -93,7 +93,10 @@ function localDaysBetween(from: number, to: number): number {
 	return Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS);
 }
 
-type Profile = { lastSessionAt?: number; firstSessionAt?: number };
+interface Profile {
+	firstSessionAt?: number;
+	lastSessionAt?: number;
+}
 
 export function awayOf(profile: Profile, now: number): Away {
 	const last = profile.lastSessionAt;
@@ -242,11 +245,11 @@ type Anchor = NonNullable<WaitingCard["anchor"]>;
 type AnchorAnswer = Anchor["answers"][number]["answer"];
 
 /** One answer the check-in offers: what it's called, and the response it reads as. */
-export type CheckInAnswer = {
+export interface CheckInAnswer {
 	answer: AnchorAnswer;
 	label: string;
 	response: CheckInPick;
-};
+}
 
 /**
  * The anchor's answers, as the server sent them. Without them (a card from a
@@ -316,6 +319,7 @@ export function promptRow(state: PromptState) {
 	return { done: true, label: c.readA11y, sub: c.read, title: c.doneTitle };
 }
 
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
 export type CheckInParams = {
 	/** "1": the card was answered elsewhere; open on its next step (#1112). */
 	answered?: string;

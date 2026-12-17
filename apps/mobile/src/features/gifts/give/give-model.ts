@@ -53,13 +53,13 @@ export function giftOffersFrom(
 		.sort((a, b) => order(a) - order(b));
 }
 
-export type OffersView = {
-	offers: readonly { id: string; title: string; line: string; price: string }[];
+export interface OffersView {
 	/** A purchase under way: no gift can be bought. */
 	busy: boolean;
 	/** Names the month of Xolace+ only while one is for sale. */
 	footnote: string;
-};
+	offers: readonly { id: string; title: string; line: string; price: string }[];
+}
 
 /**
  * Each size for sale, with "Checking…" in place of the price while its
@@ -102,19 +102,19 @@ export function offersView(
 	};
 }
 
-export type SignView = {
+export interface SignView {
+	/**
+	 * True while the words are being checked, the gift bought or signed:
+	 * the fields can't change under a check or a signing in flight.
+	 */
+	locked: boolean;
 	name: string;
 	note: string;
 	/** "120/200" once a note is typed; "" before. */
 	noteCount: string;
 	/** Why the name or note can't go with the gift, until either is edited. */
 	refusal: string | null;
-	/**
-	 * True while the words are being checked, the gift bought or signed:
-	 * the fields can't change under a check or a signing in flight.
-	 */
-	locked: boolean;
-};
+}
 
 /** The name and note fields as typed, with the note's count and why they were refused. */
 export function signView({
@@ -146,15 +146,15 @@ export function statusLine(purchase: GiftPurchase): string | null {
 const giftTitle = (g: Pick<GivenGift, "kind" | "credits">) =>
 	g.kind === "plus_month" ? C.what.plusMonth : C.what.credits(g.credits ?? 0);
 
-export type GiftCardView = {
-	id: string;
-	title: string;
-	line: string;
+export interface GiftCardView {
 	code: string;
+	id: string;
+	line: string;
+	link: string;
 	/** The code as a screen reader should say it. */
 	spokenCode: string;
-	link: string;
-};
+	title: string;
+}
 
 /**
  * The gift the card at the top shows, with its code and link to send: the
@@ -186,14 +186,14 @@ export function giftCard(
 	};
 }
 
-export type GivenRow = {
+export interface GivenRow {
 	id: string;
-	title: string;
 	/** "6 Dec 2026 · K7QX-29PM" */
 	line: string;
-	status: string;
 	spoken: string;
-};
+	status: string;
+	title: string;
+}
 
 /** "Gifts you've given", newest first as the server lists them. */
 export function givenView(

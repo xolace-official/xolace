@@ -1,5 +1,8 @@
 import { unwrapDevLaunchURL } from "expo-linking";
 
+const LEADING_SLASHES = /^\/+/;
+const QUERY_OR_HASH = /[?#]/;
+
 const LINK = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(.*)$/i;
 const WEB = /^https?$/i;
 
@@ -22,9 +25,9 @@ export function routerPath(raw: string): string {
 	}
 	const [, scheme = "", host = "", path = "", rest = ""] = parts;
 	const route = WEB.test(scheme) ? path : `${host}${path}`;
-	return `/${route.replace(/^\/+/, "")}${rest}`;
+	return `/${route.replace(LEADING_SLASHES, "")}${rest}`;
 }
 
 /** A path that only opens the app: the landing, whatever its query. */
 export const opensOnlyTheApp = (route: string) =>
-	route.split(/[?#]/)[0] === "/";
+	route.split(QUERY_OR_HASH)[0] === "/";

@@ -1,4 +1,4 @@
-import * as Notifications from "expo-notifications";
+import { clearLastNotificationResponse } from "expo-notifications";
 import { Stack } from "expo-router";
 import { useEffect } from "react";
 import { Platform } from "react-native";
@@ -17,7 +17,7 @@ export default function IntakeLayout() {
 		if (Platform.OS === "web") {
 			return;
 		}
-		Notifications.clearLastNotificationResponse();
+		clearLastNotificationResponse();
 	}, []);
 
 	return (

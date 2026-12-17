@@ -1,8 +1,15 @@
 import { type Pose, PRESETS } from "@/components/xolace-face/pose";
 
-export type Writing = { text: string; x: number; y: number };
+export interface Writing {
+	text: string;
+	x: number;
+	y: number;
+}
 
-type Gaze = { x: number; y: number };
+interface Gaze {
+	x: number;
+	y: number;
+}
 
 export const GAZE_AT_YOU: Gaze = { x: 0, y: -0.2 };
 const GAZE_AT_PROMPT: Gaze = { x: 0.6, y: -0.1 };
@@ -26,8 +33,15 @@ export function gazeAtWriting({ text, x, y }: Writing): Gaze {
 	};
 }
 
-export type Line = { height: number; width: number; y: number };
-type Box = { height: number; width: number };
+export interface Line {
+	height: number;
+	width: number;
+	y: number;
+}
+interface Box {
+	height: number;
+	width: number;
+}
 
 export function lineEnd(last: Line | undefined, box: Box) {
 	if (!last || box.width <= 0) {

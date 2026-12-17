@@ -28,7 +28,7 @@ const at = (
 
 /** Starts whatever prompt the view asks for, as the data hook does. */
 function startPrompt(state: AppLockState): AppLockState {
-	const prompt = appLockView(state).prompt;
+	const { prompt } = appLockView(state);
 	if (!prompt) {
 		throw new Error("no prompt was asked for");
 	}

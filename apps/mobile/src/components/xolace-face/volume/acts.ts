@@ -14,17 +14,17 @@ export const ACT_COUNT = ACTS.length;
 export const actIndex = (act: Act) => ACTS.indexOf(act);
 
 /** Offsets to the resting pose; `sx`, `sy` and `gaze` multiply. */
-export type ActMotion = {
-	yaw: number;
-	pitch: number;
-	roll: number;
-	lift: number;
-	sx: number;
-	sy: number;
+export interface ActMotion {
 	/** How much of the face pose's gaze is kept, and how far down the eyes go besides. */
 	gaze: number;
 	gazeY: number;
-};
+	lift: number;
+	pitch: number;
+	roll: number;
+	sx: number;
+	sy: number;
+	yaw: number;
+}
 
 const TAU = Math.PI * 2;
 const NOD_EVERY_S = 2.8;

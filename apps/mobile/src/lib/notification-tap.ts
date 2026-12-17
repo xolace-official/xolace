@@ -7,20 +7,20 @@ import {
 import { isHeldRoute } from "@/lib/held-routes";
 import { isPieceNotice } from "@/lib/notification-suppression";
 
-export type TapResponse = {
+export interface TapResponse {
 	notification: {
 		request: {
 			identifier: string;
 			content: { body?: string | null; data?: Record<string, unknown> | null };
 		};
 	};
-};
+}
 
-export type TapSource<R extends TapResponse = TapResponse> = {
+export interface TapSource<R extends TapResponse = TapResponse> {
+	clear: () => void;
 	getLast: () => R | null;
 	subscribe: (listener: (response: R) => void) => { remove: () => void };
-	clear: () => void;
-};
+}
 
 export function subscribeToNotificationTaps<R extends TapResponse>(
 	source: TapSource<R>,
@@ -54,6 +54,7 @@ export function subscribeToNotificationTaps<R extends TapResponse>(
  * A piece's notice, opened (#1011): `from` and `notice` let the composer
  * count it; `piece` opens the thread at it (#1005).
  */
+// biome-ignore lint/style/useConsistentTypeDefinitions: goes into an Href's params, which need an index signature an interface lacks.
 type PieceNoticeParams = {
 	from: "push";
 	notice: "ready" | "failed";
@@ -93,11 +94,11 @@ export type TapNavigation =
 				  };
 	  };
 
-export type NotificationTapPlan = {
-	logId?: string;
+export interface NotificationTapPlan {
 	banner?: { content: string; notificationId: string };
+	logId?: string;
 	navigation?: TapNavigation;
-};
+}
 
 const HOME: TapNavigation = { action: "home" };
 
@@ -125,15 +126,15 @@ export function notificationTapPlan(
 		plan.logId = logId;
 	}
 
-	if (isChatNotificationType(data?.type)) {
+	const type = data?.type;
+	if (isChatNotificationType(type)) {
 		const conversationId =
 			typeof data?.conversationId === "string" ? data.conversationId : "";
-		const opensThread =
-			data!.type === "chat_accepted" || data!.type === "chat_message";
+		const opensThread = type === "chat_accepted" || type === "chat_message";
 		if (conversationId || !opensThread) {
 			plan.navigation = {
 				action: "navigate",
-				href: chatNotificationRoute(data!.type, conversationId, tappedAt),
+				href: chatNotificationRoute(type, conversationId, tappedAt),
 			};
 		}
 	} else if (data?.screen === "quotes") {

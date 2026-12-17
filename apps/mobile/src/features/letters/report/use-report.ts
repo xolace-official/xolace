@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 import { useLettersCalls, useReceivedLetter } from "../use-letters-data";
@@ -36,7 +36,7 @@ export function useReport(id: string): LetterReport {
 				setTimeout(() => {
 					calls
 						.report(id, reason)
-						.catch((error: unknown) => Sentry.captureException(error));
+						.catch((error: unknown) => captureException(error));
 				}, AFTER_SHEET_MS);
 			},
 		},

@@ -1,28 +1,30 @@
+const WHITESPACE_CHAR = /\s/;
+
 function dropStart(before: string, text: string): number {
 	if (!text.startsWith(before)) {
 		return -1;
 	}
 	let i = before.length;
-	while (i < text.length && /\s/.test(text.charAt(i))) {
+	while (i < text.length && WHITESPACE_CHAR.test(text.charAt(i))) {
 		i += 1;
 	}
 	return i;
 }
 
-export type Take = {
+export interface Take {
 	before: string;
 	dropping: boolean;
 	listening: boolean;
 	live: boolean;
 	n: number;
-};
+}
 
-export type TakeInput = {
-	text: string;
+export interface TakeInput {
 	listening: boolean;
-	takeN: number;
 	live: boolean;
-};
+	takeN: number;
+	text: string;
+}
 
 export const firstTake = ({
 	text,

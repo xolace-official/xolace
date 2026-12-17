@@ -26,7 +26,11 @@ export const DAILY_QUOTE_SLOTS: readonly DailyQuoteSlot[] = [
 ];
 export const DAILY_QUOTE_DEFAULT_SLOT: DailyQuoteSlot = "morning";
 
-export type DailyQuote = { on: boolean; slot: DailyQuoteSlot; paused: boolean };
+export interface DailyQuote {
+	on: boolean;
+	paused: boolean;
+	slot: DailyQuoteSlot;
+}
 
 export const dailyQuoteChoice = (prefs: NotificationPrefs | undefined) =>
 	prefs?.dailyQuote?.enabled === true;
@@ -54,8 +58,14 @@ export const nextNotificationPrefs = (next: {
 export const reachOf = (reach: Reach | undefined) =>
 	REACH.find((r) => r.id === reach) ?? REACH[0];
 
-export type QuietWindow = { dontReachBefore: number; dontReachAfter: number };
-export type Quiet = { after: number; before: number };
+export interface QuietWindow {
+	dontReachAfter: number;
+	dontReachBefore: number;
+}
+export interface Quiet {
+	after: number;
+	before: number;
+}
 
 export const AFTER_HOURS = [19, 20, 21, 22, 23] as const;
 export const BEFORE_HOURS = [5, 6, 7, 8, 9, 10] as const;
@@ -115,13 +125,13 @@ export function daySpan(quiet: Quiet): { left: number; width: number } {
 	return { left, width: (dayPercent(quiet.before) - left + 100) % 100 };
 }
 
-export type LockSample = {
-	show: boolean;
+export interface LockSample {
+	a11y: string;
 	held: boolean;
 	line: string;
 	pill: { text: string; moon: boolean } | null;
-	a11y: string;
-};
+	show: boolean;
+}
 
 export function lockSample(s: {
 	loading: boolean;

@@ -4,16 +4,16 @@ import { ARC, type Arcs, arcsAt } from "@/design/breath-arc";
 import { type ClockCfg, IDLE_CFG } from "./clock-config";
 import { G } from "./phases";
 
-export type Memo = {
-	serial: number;
-	playRun: number;
-	phase: number;
-	pulse: number;
+export interface Memo {
+	capStart: number;
+	done: boolean;
 	ended: boolean;
 	link: boolean;
-	done: boolean;
-	capStart: number;
-};
+	phase: number;
+	playRun: number;
+	pulse: number;
+	serial: number;
+}
 
 export function useClockValues(W: number, H: number) {
 	const cfg = useSharedValue<ClockCfg>(IDLE_CFG);

@@ -1,17 +1,17 @@
 import { createContext, type ReactNode, use } from "react";
 import { useRate } from "./use-rate";
 
-export type Rate = {
-	state: {
-		rated: boolean;
-	};
+export interface Rate {
 	actions: {
 		rate: () => void;
 		write: () => void;
 		tellUs: () => void;
 		close: () => void;
 	};
-};
+	state: {
+		rated: boolean;
+	};
+}
 
 const RateContext = createContext<Rate | null>(null);
 

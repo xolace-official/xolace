@@ -9,13 +9,13 @@ const MOVE_ON_MS = 450;
 export const SKIP_MOVE_ON_MS = 500;
 export const UNDO_MS = 4000;
 
-export type ScheduleDeps = {
-	setTimeout: (fn: () => void, ms: number) => Handle;
+export interface ScheduleDeps {
 	clearTimeout: (id: Handle) => void;
 	moveCard: () => void;
 	play: (i: number, last: boolean, landed: () => void) => void;
 	resetTend: () => void;
-};
+	setTimeout: (fn: () => void, ms: number) => Handle;
+}
 
 export function trailSchedule(deps: ScheduleDeps) {
 	let timers: Handle[] = [];

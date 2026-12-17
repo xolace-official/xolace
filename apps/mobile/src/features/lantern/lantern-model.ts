@@ -3,6 +3,8 @@ import type { Doc } from "@xolace/backend/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { COPY } from "@/features/lantern/copy";
 
+const TRAILING_POINT_ZERO = /\.0$/;
+
 export type Kind = Doc<"library_entries">["kind"];
 export type CardItem = FunctionReturnType<
 	typeof api.library.entries.listEntries
@@ -10,7 +12,10 @@ export type CardItem = FunctionReturnType<
 type Home = FunctionReturnType<typeof api.library.home.getHome>;
 export type HomeHub = Home["hubs"][number];
 export type Reason = Home["forYou"][number]["reason"];
-export type Subject = { slug: string; count: number };
+export interface Subject {
+	count: number;
+	slug: string;
+}
 
 export const KINDS: readonly Kind[] = ["explainer", "advice", "story"];
 export const isKind = (k: string | undefined): k is Kind =>
@@ -24,7 +29,9 @@ export const facetLabel = (slug: string) => capitalise(words(slug));
 const THOUSAND = 1000;
 // Hand-rolled: Hermes' Intl lacks `notation: 'compact'` on some Android builds.
 const compact = (n: number) =>
-	n < THOUSAND ? `${n}` : `${(n / THOUSAND).toFixed(1).replace(/\.0$/, "")}k`;
+	n < THOUSAND
+		? `${n}`
+		: `${(n / THOUSAND).toFixed(1).replace(TRAILING_POINT_ZERO, "")}k`;
 
 export const readTimeLine = (readMin: number, views = 0, listenMin?: number) =>
 	[

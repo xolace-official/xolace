@@ -72,7 +72,10 @@ export function afterRelease(phase: MicPhase): MicPhase {
 }
 
 /** How far a held press has gone toward each target, 0 at rest and 1 at its threshold. */
-export type MicReach = { cancel: number; lock: number };
+export interface MicReach {
+	cancel: number;
+	lock: number;
+}
 
 export const NO_REACH: MicReach = { cancel: 0, lock: 0 };
 

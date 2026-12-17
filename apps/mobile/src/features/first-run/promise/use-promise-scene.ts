@@ -2,12 +2,12 @@ import { useEffect } from "react";
 import type { SharedValue } from "react-native-reanimated";
 import { DRIFT, type PEng } from "./promise-scene";
 
-export type PromiseScene = {
+export interface PromiseScene {
+	account?: boolean;
 	at?: number;
 	handoffAt?: number;
-	account?: boolean;
 	namedAt?: number;
-};
+}
 
 const HELD_DRIFT_MS = 6000;
 const MS = 1000;

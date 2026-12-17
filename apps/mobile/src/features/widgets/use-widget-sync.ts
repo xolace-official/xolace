@@ -10,7 +10,10 @@ import {
 import type { WidgetSnapshot } from "./widget-headline";
 import { widgetTimeline } from "./widget-model";
 
-type Received = { snapshot: WidgetSnapshot; at: number };
+interface Received {
+	at: number;
+	snapshot: WidgetSnapshot;
+}
 
 /**
  * Keeps the home-screen widget on the signed-in user's snapshot: writes when

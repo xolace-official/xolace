@@ -2,19 +2,13 @@ import { createContext, type ReactNode, use } from "react";
 import type { NameKind, SignIn } from "@/features/settings/account/copy";
 import { useAccount } from "@/features/settings/account/use-account";
 
-export type NameDraft = { kind: NameKind; draft: string; error: string };
+export interface NameDraft {
+	draft: string;
+	error: string;
+	kind: NameKind;
+}
 
-export type Account = {
-	state: {
-		signIn: SignIn | undefined;
-		name: string | undefined;
-		space: string | null | undefined;
-		companion: string;
-		plus: boolean | undefined;
-		restoring: boolean;
-		dialog: NameDraft | null;
-		logOutOpen: boolean;
-	};
+export interface Account {
 	actions: {
 		edit: (kind: NameKind) => void;
 		setDraft: (draft: string) => void;
@@ -28,7 +22,17 @@ export type Account = {
 		logOut: () => void;
 		openPrivacy: () => void;
 	};
-};
+	state: {
+		signIn: SignIn | undefined;
+		name: string | undefined;
+		space: string | null | undefined;
+		companion: string;
+		plus: boolean | undefined;
+		restoring: boolean;
+		dialog: NameDraft | null;
+		logOutOpen: boolean;
+	};
+}
 
 const AccountContext = createContext<Account | null>(null);
 

@@ -1,10 +1,10 @@
 const HOME = "/today";
 
-type Navigator = {
-	canGoBack: () => boolean;
+interface Navigator {
 	back: () => void;
+	canGoBack: () => boolean;
 	dismissTo: (href: typeof HOME) => void;
-};
+}
 
 export function exitVent(router: Navigator): void {
 	if (router.canGoBack()) {

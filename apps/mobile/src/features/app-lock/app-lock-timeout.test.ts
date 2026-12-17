@@ -30,7 +30,7 @@ const pick = (timeoutMs: number): AppLockEvent => ({
 const DISABLE: AppLockEvent = { phoneCanConfirm: true, type: "disable" };
 
 function startPrompt(state: AppLockState): AppLockState {
-	const prompt = appLockView(state).prompt;
+	const { prompt } = appLockView(state);
 	if (!prompt) {
 		throw new Error("no prompt was asked for");
 	}

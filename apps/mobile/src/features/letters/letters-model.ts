@@ -2,6 +2,8 @@ import { LETTER_MAX_CHARS, LETTER_MIN_CHARS } from "@xolace/backend/shared";
 import { COUNT_FROM, LETTERS, type LetterFor } from "./copy";
 import type { LETTER_MOTION } from "./letter-motion";
 
+const TRAILING_SPACE = /\s*$/;
+
 export type OptIn = "unset" | "yes" | "no";
 export type WriteLimit = "today" | "three";
 export type SentStatus =
@@ -17,29 +19,32 @@ export const sentLit = (status: SentStatus): boolean =>
 export const sentDismissable = (status: SentStatus): boolean =>
 	status === "returned" || status === "held";
 
-export type SentLetter = {
+export interface SentLetter {
 	id: string;
 	line: string;
-	status: SentStatus;
 	seen: boolean;
-};
+	status: SentStatus;
+}
 
-export type ReceivedLetter = {
-	id: string;
-	text: string;
-	opened: boolean;
+export interface ReceivedLetter {
 	acknowledged: boolean;
 	hidden: boolean;
-};
+	id: string;
+	opened: boolean;
+	text: string;
+}
 
-export type LettersStatus = {
-	optIn: OptIn;
-	writeLimit: WriteLimit | null;
-	unopenedId: string | null;
+export interface LettersStatus {
 	invite: boolean;
-};
+	optIn: OptIn;
+	unopenedId: string | null;
+	writeLimit: WriteLimit | null;
+}
 
-export type Draft = { text: string; forWho: LetterFor };
+export interface Draft {
+	forWho: LetterFor;
+	text: string;
+}
 
 export type SendOutcome =
 	| { kind: "pass" }
@@ -115,7 +120,7 @@ export function canSend(text: string, held: string): boolean {
 }
 
 export const withStarter = (text: string, starter: string): string =>
-	`${text ? text.replace(/\s*$/, " ") : ""}${starter} `.slice(
+	`${text ? text.replace(TRAILING_SPACE, " ") : ""}${starter} `.slice(
 		0,
 		LETTER_MAX_CHARS
 	);
@@ -147,18 +152,21 @@ const WRITE_EVERY_DAYS = 7;
 const PASS_OVER_LIMIT = 3;
 const OFF_DAYS = 30;
 
-export type EndCardMemory = {
-	shownAt: number | null;
-	passes: number;
+export interface EndCardMemory {
 	offUntil: number;
-};
+	passes: number;
+	shownAt: number | null;
+}
 export const END_CARD_FRESH: EndCardMemory = {
 	offUntil: 0,
 	passes: 0,
 	shownAt: null,
 };
 
-export type EndCardOffer = { waiting: boolean; write: boolean };
+export interface EndCardOffer {
+	waiting: boolean;
+	write: boolean;
+}
 
 export function endCardOffer(
 	status: LettersStatus,
@@ -265,12 +273,12 @@ export const PHASE_OF: Record<WriteStage, LetterPhase> = {
 	wait: "wait",
 };
 
-export type FoldMoves = {
+export interface FoldMoves {
 	bands: "flat" | "fold" | "unfold" | "stay";
 	glow: "off" | "ignite" | "still" | "drain" | "stay";
 	reset: boolean;
 	rise: boolean;
-};
+}
 
 export function foldMoves(phase: LetterPhase, reduced: boolean): FoldMoves {
 	const still = {
@@ -302,8 +310,8 @@ const MIN_WAIT = { full: 1400, reduced: 400 } as const;
 export const waitLeft = (elapsedMs: number, reduced: boolean): number =>
 	Math.max(0, (reduced ? MIN_WAIT.reduced : MIN_WAIT.full) - elapsedMs);
 
-export type AnswerMoves = {
-	stage: WriteStage;
+export interface AnswerMoves {
+	announce: string | null;
 	hapticMs: number | null;
 	limit: WriteLimit | null;
 	next: {
@@ -312,8 +320,8 @@ export type AnswerMoves = {
 		care: boolean;
 		line: string | null;
 	} | null;
-	announce: string | null;
-};
+	stage: WriteStage;
+}
 
 export function afterAnswer(
 	answer: SendAnswer,
@@ -384,12 +392,12 @@ export function draftAfter(
 	return null;
 }
 
-export type LateMoves = {
-	stage: "edit" | "rest";
-	line: string | null;
-	care: boolean;
+export interface LateMoves {
 	announce: string | null;
-};
+	care: boolean;
+	line: string | null;
+	stage: "edit" | "rest";
+}
 
 export function lateMoves(answer: SendAnswer): LateMoves | null {
 	if (answer.next === "care") {

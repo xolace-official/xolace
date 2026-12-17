@@ -5,12 +5,7 @@ import {
 	useTelegramOffer,
 } from "@/features/reach-me-on/use-telegram-offer";
 
-export type TelegramOffer = {
-	state: {
-		visible: boolean;
-		cantReach: boolean;
-		link: { step: LinkStep; minting: boolean };
-	};
+export interface TelegramOffer {
 	actions: {
 		notNow: () => void;
 		link: {
@@ -21,7 +16,12 @@ export type TelegramOffer = {
 			dismiss: () => void;
 		};
 	};
-};
+	state: {
+		visible: boolean;
+		cantReach: boolean;
+		link: { step: LinkStep; minting: boolean };
+	};
+}
 
 const TelegramOfferContext = createContext<TelegramOffer | null>(null);
 

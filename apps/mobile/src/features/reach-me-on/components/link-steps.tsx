@@ -27,15 +27,15 @@ const ANNOUNCE: Partial<Record<LinkStep, string>> = {
 	linked: "Linked. Check-ins come to Telegram first now.",
 };
 
-type Props = {
-	step: Exclude<LinkStep, "idle">;
-	minting: boolean;
+interface Props {
 	disabled: boolean;
-	onOpenTelegram: () => void;
-	onCopyLink: () => void;
+	minting: boolean;
 	onCancel: () => void;
+	onCopyLink: () => void;
 	onDismiss: () => void;
-};
+	onOpenTelegram: () => void;
+	step: Exclude<LinkStep, "idle">;
+}
 
 export const LinkSteps = ({
 	step,

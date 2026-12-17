@@ -35,10 +35,10 @@ const BOTTOM_ROOM = 150;
 const PAGE_X = 16;
 const INTRO_WINDOW_MS = 3200;
 
-type Props = {
-	revealed?: boolean;
+interface Props {
 	pill?: (fallback: ReactNode) => ReactNode;
-};
+	revealed?: boolean;
+}
 
 export function TodayScreen({ pill, revealed = true }: Props) {
 	const insets = useSafeAreaInsets();

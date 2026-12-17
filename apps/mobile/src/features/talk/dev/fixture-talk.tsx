@@ -24,19 +24,19 @@ import { type Seed, useScriptedTalk } from "./use-scripted-talk";
 type Step = "sample" | "begin" | "leave";
 const STEP_AT_MS = 600;
 
-export type FixtureTalkProps = {
-	seed?: Seed;
-	look?: TalkLook;
-	voice?: VoiceSlug;
-	view?: TalkView;
-	pace?: TalkPace;
-	directness?: Directness;
+export interface FixtureTalkProps {
 	credits?: number;
-	micAsk?: boolean;
-	help?: TalkHelp;
+	directness?: Directness;
 	error?: string;
+	help?: TalkHelp;
+	look?: TalkLook;
+	micAsk?: boolean;
+	pace?: TalkPace;
+	seed?: Seed;
 	step?: Step;
-};
+	view?: TalkView;
+	voice?: VoiceSlug;
+}
 
 export function FixtureTalk(p: FixtureTalkProps) {
 	const credits = p.credits ?? CREDITS.full;
@@ -77,7 +77,9 @@ export function FixtureTalk(p: FixtureTalkProps) {
 		});
 	const value: TalkScreen = {
 		actions: {
-			begin: () => void begin(),
+			begin: () => {
+				begin();
+			},
 			end: talk.end,
 			justEnd: talk.end,
 			openHelp: () => undefined,

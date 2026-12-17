@@ -3,6 +3,8 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sourceFiles } from "../../../scripts/themes/test-files";
 
+const TEST_FILE = /\.test\.tsx?$/;
+
 const root = join(import.meta.dirname, "../../..");
 const WRAP = "clearingWidget(";
 const IMPORTS_CLERK = /from "@clerk\//;
@@ -69,7 +71,7 @@ function unwrapped(source: string): number[] {
 describe("signing out", () => {
 	it("goes through clearingWidget everywhere Clerk's signOut is read, so the widget never keeps the last account", () => {
 		const offenders = sourceFiles()
-			.filter((file) => !/\.test\.tsx?$/.test(file))
+			.filter((file) => !TEST_FILE.test(file))
 			.map((file) => ({ file, source: readFileSync(file, "utf8") }))
 			.filter(({ source }) => IMPORTS_CLERK.test(source))
 			.flatMap(({ file, source }) =>

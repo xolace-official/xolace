@@ -2,17 +2,22 @@ import type { ComponentRef, Ref } from "react";
 import { View } from "react-native";
 import { COPY } from "../copy";
 
-export type Frame = { x: number; y: number; width: number; height: number };
+export interface Frame {
+	height: number;
+	width: number;
+	x: number;
+	y: number;
+}
 
-type Props = {
+interface Props {
 	card: Frame;
-	field?: { input: Frame; mic: Frame; label: string };
-	prompt: string;
-	hint: string;
-	doorsAction: string;
-	onDoors?: () => void;
 	cardRef?: Ref<ComponentRef<typeof View>>;
-};
+	doorsAction: string;
+	field?: { input: Frame; mic: Frame; label: string };
+	hint: string;
+	onDoors?: () => void;
+	prompt: string;
+}
 
 /**
  * What VoiceOver reads on the Reflect card. Its touch surface is hidden from VoiceOver,

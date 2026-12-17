@@ -14,21 +14,21 @@ import { type GiftSignature, giftProductOf } from "@xolace/backend/shared";
  */
 
 /** A gift as "Gifts you've given" lists it, for telling a new one apart. */
-export type ListedGift = {
+export interface ListedGift {
+	credits?: number;
 	id: string;
 	kind: "credits" | "plus_month";
-	credits?: number;
-};
+}
 
 /** A name and note that passed the check, to sign the gift with. */
 type Signature = GiftSignature;
 
 /** A purchase under way: the size bought, the gifts given before it, and its signature. */
-type Bought = {
-	productId: string;
+interface Bought {
 	known: readonly string[];
+	productId: string;
 	signature?: Signature;
-};
+}
 
 export type GiftPurchase =
 	| { step: "idle" }

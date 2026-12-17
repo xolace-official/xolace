@@ -1,10 +1,16 @@
-export type Alignment = {
-	chars: string[];
-	char_start_times_ms: number[];
+export interface Alignment {
 	char_durations_ms: number[];
-};
-export type SpokenWord = { text: string; at: number };
-export type TagState = { inTag: boolean; space: boolean };
+	char_start_times_ms: number[];
+	chars: string[];
+}
+export interface SpokenWord {
+	at: number;
+	text: string;
+}
+export interface TagState {
+	inTag: boolean;
+	space: boolean;
+}
 
 export function withoutTags(a: Alignment, state: TagState): Alignment {
 	const out: Alignment = {

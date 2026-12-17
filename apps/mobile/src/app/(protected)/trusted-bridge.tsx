@@ -4,6 +4,7 @@ import { BridgeData } from "@/features/care/bridge/bridge-data";
 import { BridgeScreen } from "@/features/care/bridge/bridge-screen";
 import { ReturnTo } from "@/lib/return-to";
 
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
 type Params = {
 	sessionId: string;
 	stepId?: string;

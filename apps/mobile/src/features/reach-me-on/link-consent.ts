@@ -1,4 +1,4 @@
-import * as Localization from "expo-localization";
+import { getLocales } from "expo-localization";
 
 export const LINK_DISCLOSURE = [
 	"Check-ins arrive as a Telegram message you can answer with a tap or by writing back.",
@@ -10,5 +10,5 @@ export const LINK_DISCLOSURE = [
 export const TELEGRAM_OUTREACH_CONSENT_VERSION = "1.0";
 
 export function deviceRegion(): string | undefined {
-	return Localization.getLocales()[0]?.regionCode ?? undefined;
+	return getLocales()[0]?.regionCode ?? undefined;
 }

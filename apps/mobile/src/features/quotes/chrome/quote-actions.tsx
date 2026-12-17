@@ -15,18 +15,18 @@ const HIDE_DROP = 24;
 const PRESSED = 0.92;
 const A11Y = QUOTE_COPY.accessibility;
 
-type Props = {
-	ink: InkPalette;
-	hidden: boolean;
+interface Props {
 	arriveAt: number;
-	writeLabel: string;
-	res: boolean;
+	hidden: boolean;
+	ink: InkPalette;
 	keptCount: number;
-	onWrite: () => void;
 	onHeart: () => void;
-	onShare: () => void;
 	onKept: () => void;
-};
+	onShare: () => void;
+	onWrite: () => void;
+	res: boolean;
+	writeLabel: string;
+}
 
 export function QuoteActions(p: Props) {
 	const m = useQuoteMotion();

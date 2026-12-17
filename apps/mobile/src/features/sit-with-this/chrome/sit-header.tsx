@@ -16,17 +16,17 @@ const CLOSE_ICON = { android: "close", ios: "xmark" } as const;
 const PAUSE_ICON = { android: "pause", ios: "pause.fill" } as const;
 const PLAY_ICON = { android: "play_arrow", ios: "play.fill" } as const;
 
-type Props = {
-	top: number;
-	closeLabel: string;
-	onClose: () => void;
+interface Props {
 	canPause: boolean;
-	paused: boolean;
-	onPause: () => void;
+	clock: SitClock;
+	closeLabel: string;
 	face: FaceHandle;
 	late: boolean;
-	clock: SitClock;
-};
+	onClose: () => void;
+	onPause: () => void;
+	paused: boolean;
+	top: number;
+}
 
 /**
  * Close (left) and pause / play (right) as 44 pt glass buttons, the face

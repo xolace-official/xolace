@@ -56,14 +56,14 @@ function useArrivalPose(
 	});
 }
 
-type One = {
+interface One {
+	b: ArrivingBadge;
+	dark: boolean;
 	eng: SharedValue<Eng>;
 	fa: SharedValue<number>;
 	geo: Geo;
 	i: number;
-	b: ArrivingBadge;
-	dark: boolean;
-};
+}
 
 export function BadgeGlow({
 	reach,

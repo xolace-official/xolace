@@ -13,11 +13,11 @@ const TYPING_TICK_MS = 1000;
 const TYPING_ON = 4;
 const TYPING_CYCLE = 7;
 
-export type DevChannelKind = {
-	type?: string;
-	canSend?: boolean;
+export interface DevChannelKind {
 	author?: { id: string; name: string; online?: boolean; last_active?: string };
-};
+	canSend?: boolean;
+	type?: string;
+}
 
 function makeClient(
 	messages: readonly DevMessage[],

@@ -22,7 +22,7 @@ const FAN_SPRING = { damping: 18, stiffness: 320 };
 export function BadgesRow() {
 	const { state, actions } = useYouHome();
 	const [ember = "", subtle = ""] = useTokenColors(["ember", "subtle"]);
-	const badges = state.badges;
+	const { badges } = state;
 	if (!badges) {
 		return null;
 	}

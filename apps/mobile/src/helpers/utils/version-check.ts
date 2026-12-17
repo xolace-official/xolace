@@ -1,6 +1,9 @@
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
+const PLAY_STORE_VERSION_LABEL = /Current Version.+?>([\d.-]+)<\/span>/;
+const PLAY_STORE_VERSION_ARRAY = /\[\[\["([\d-.]+?)"\]\]/;
+
 const bundleInfo = Platform.select({
 	android: {
 		id: Constants.expoConfig?.android?.package ?? "com.your-app-name.android",
@@ -29,7 +32,7 @@ async function getInfoFromAppStore(
 			results: { trackViewUrl?: string; version?: string }[];
 		};
 
-		const firstResult = data.results[0];
+		const [firstResult] = data.results;
 		if (!firstResult) {
 			return null;
 		}
@@ -52,8 +55,8 @@ async function getInfoFromPlayStore(
 		const html = await response.text();
 
 		const match =
-			html.match(/Current Version.+?>([\d.-]+)<\/span>/) ??
-			html.match(/\[\[\["([\d-.]+?)"\]\]/);
+			html.match(PLAY_STORE_VERSION_LABEL) ??
+			html.match(PLAY_STORE_VERSION_ARRAY);
 
 		if (match) {
 			return { storeUrl, version: match[1].trim() };

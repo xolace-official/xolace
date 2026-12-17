@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { useEffect } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import { clearWidget } from "@/lib/widgets/widget-store";
@@ -22,7 +22,7 @@ function WidgetUsage() {
 }
 
 const report = (error: unknown) =>
-	Sentry.captureException(error, { tags: { area: "widgets", op: "sync" } });
+	captureException(error, { tags: { area: "widgets", op: "sync" } });
 
 /**
  * Keeps the home-screen widget in step with the signed-in user (a root host),

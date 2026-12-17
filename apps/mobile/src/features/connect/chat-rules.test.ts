@@ -91,11 +91,11 @@ describe("resolveMessageIdentity", () => {
 
 	const SOMEONE_ELSE = "profile_system";
 
-	type Conversation = {
-		counterpartProfileId: string;
+	interface Conversation {
 		counterpartName: string;
 		counterpartPhotoUrl?: string;
-	};
+		counterpartProfileId: string;
+	}
 
 	const asSeeker: Conversation = {
 		counterpartName: "Maya",

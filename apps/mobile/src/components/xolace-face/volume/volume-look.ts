@@ -4,36 +4,36 @@
 import type { EyeStyle } from "../face-geo";
 import { PALETTES, type PaletteName } from "../face-palette";
 
-export type LookColors = {
-	palette: PaletteName;
+export interface LookColors {
 	/** Token colours, as strings. */
 	accent: string;
-	muted: string;
-	ink: string;
-	glint: string;
 	blush: string;
 	brow: string;
+	glint: string;
 	highlight: string;
+	ink: string;
+	muted: string;
+	palette: PaletteName;
 	sclera: string;
-};
+}
 
-export type LookSpec = {
+export interface LookSpec {
+	beak: boolean;
+	blush: string;
+	brow: string;
+	eyes: EyeStyle;
+	full: boolean;
+	glint: string;
+	highlight: string;
+	ink: string;
 	key: string;
+	mouth: string;
+	positions: number[] | null;
+	sclera: string;
+	solid: string;
 	/** A gradient top-left to bottom-right, or null for `solid`. */
 	stops: string[] | null;
-	positions: number[] | null;
-	solid: string;
-	mouth: string;
-	ink: string;
-	glint: string;
-	blush: string;
-	brow: string;
-	highlight: string;
-	sclera: string;
-	full: boolean;
-	eyes: EyeStyle;
-	beak: boolean;
-};
+}
 
 export function lookSpec(
 	c: LookColors,

@@ -16,7 +16,7 @@ import { playSoftPress } from "@/lib/haptics";
 
 const FLUX_SIZE = 80;
 
-type Props = {
+interface Props {
 	answer: string;
 	heard: Heard;
 	onConfirm: () => void;
@@ -25,7 +25,7 @@ type Props = {
 	read: HeardSource | null;
 	readAs: Heard;
 	suggested: Heard;
-};
+}
 
 export function HeardStep({
 	answer,

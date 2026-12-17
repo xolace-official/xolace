@@ -27,21 +27,21 @@ const SLOW_TICK_MS = 250;
 const MS_PER_S = 1000;
 const VOLUME = 0.78;
 
-export type FixtureProps = {
-	track?: BoundTrackFields;
-	/** One of the maker's pieces, in its own player (#1006), in place of `track`. */
-	piece?: ListenedPiece;
-	status?: PlayerStatus;
+export interface FixtureProps {
 	at?: number;
 	paused?: boolean;
-	repeat?: boolean;
-	sleep?: SleepTimer;
 	/** Ran out of what it had loaded offline (#1009). */
 	pausedOffline?: boolean;
-	still?: boolean;
+	/** One of the maker's pieces, in its own player (#1006), in place of `track`. */
+	piece?: ListenedPiece;
+	repeat?: boolean;
 	seekLatencyMs?: number;
+	sleep?: SleepTimer;
+	status?: PlayerStatus;
+	still?: boolean;
+	track?: BoundTrackFields;
 	unguarded?: boolean;
-};
+}
 
 const fixtureTrack = (track?: BoundTrackFields, piece?: ListenedPiece) => {
 	if (piece) {

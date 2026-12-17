@@ -12,24 +12,29 @@ import type { EyeStyle } from "../face-geo";
 import type { Pose } from "../pose";
 
 /** Colours as Skia colours. */
-export type FaceInks = {
+export interface FaceInks {
 	blush: Float32Array;
 	brow: Float32Array;
 	highlight: Float32Array;
 	mouth: Float32Array;
 	pupil: Float32Array;
 	sclera: Float32Array;
-};
+}
 
-export type FullFace = {
-	inks: FaceInks;
+export interface FullFace {
 	eyes: EyeStyle;
 	fill: SkPaint;
+	inks: FaceInks;
 	stroke: SkPaint;
-};
+}
 
 /** What one eye shows this frame. */
-export type FaceGeo = { gx: number; gy: number; open: number; shape: number };
+export interface FaceGeo {
+	gx: number;
+	gy: number;
+	open: number;
+	shape: number;
+}
 
 const EYE_RX = 8.5;
 const EYE_RY = 9.5;

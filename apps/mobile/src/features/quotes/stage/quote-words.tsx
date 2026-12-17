@@ -13,14 +13,14 @@ const TRACKING = -0.02;
 const WORD_GAP = 0.24;
 const BALANCE_SLACK = 1.06;
 
-type Props = {
-	text: string;
-	size: number;
-	lineHeight: number;
-	width: number;
+interface Props {
 	ink: InkPalette;
+	lineHeight: number;
 	shadowColor: string;
-};
+	size: number;
+	text: string;
+	width: number;
+}
 
 export function QuoteWords({
 	text,

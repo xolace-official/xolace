@@ -20,7 +20,7 @@ type Response = "still_here" | "heavier";
 type GoodResponse = "lighter" | "processed";
 type Tier = "acute" | "elevated" | "standard";
 
-type CheckInEvents = {
+interface CheckInEvents {
 	check_in_talk_opened: {
 		anchor_kind: AnchorKind;
 		escalation_derived: boolean;
@@ -43,7 +43,7 @@ type CheckInEvents = {
 		response: GoodResponse;
 		tier: Tier;
 	};
-};
+}
 type CheckInEvent = keyof CheckInEvents;
 
 /**

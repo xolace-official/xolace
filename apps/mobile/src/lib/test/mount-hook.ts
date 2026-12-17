@@ -9,11 +9,11 @@ export function mountHook(hook: () => unknown): void {
 	renderHook(hook, undefined).unmount();
 }
 
-export type RenderedHook<P, R> = {
-	result: () => R;
+export interface RenderedHook<P, R> {
 	rerender: (props: P) => void;
+	result: () => R;
 	unmount: () => void;
-};
+}
 
 /** Keeps the hook mounted, so a test can re-render it with new props. */
 export function renderHook<P, R>(
@@ -38,10 +38,10 @@ export function renderHook<P, R>(
 	};
 }
 
-export type RenderedTree = {
+export interface RenderedTree {
 	rerender: (node: ReactNode) => void;
 	unmount: () => void;
-};
+}
 
 /** Mounts components that render no host elements, so a test can see what mounts and remounts. */
 export function renderTree(node: ReactNode): RenderedTree {

@@ -11,7 +11,11 @@ export type BalanceInput =
 	  }
 	| undefined;
 
-export type Bucket = { credits: string; line: string; a11y: string };
+export interface Bucket {
+	a11y: string;
+	credits: string;
+	line: string;
+}
 
 export type BalanceView =
 	| { kind: "loading" }

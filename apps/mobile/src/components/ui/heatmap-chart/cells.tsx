@@ -37,7 +37,7 @@ export function HeatmapCells({ cornerRadius, cellStyle }: HeatmapCellsProps) {
 						level,
 						row,
 					});
-					const opacity = override?.fillOpacity ?? opacities[level]!;
+					const opacity = override?.fillOpacity ?? opacities[level];
 					const paint = (fillOpacity: number) => (
 						<Rect
 							fill={override?.fill ?? ramp[level]}

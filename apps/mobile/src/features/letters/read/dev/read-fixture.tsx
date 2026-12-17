@@ -12,11 +12,11 @@ const THEME: Record<Light, ThemeName> = {
 	night: NIGHT_VARIANT,
 };
 
-export type ReadFixture = {
+export interface ReadFixture {
 	letter: ReceivedLetter;
-	undo?: Undo;
 	light?: Light;
-};
+	undo?: Undo;
+}
 
 export function ReadFixtureScreen({ fixture }: { fixture: ReadFixture }) {
 	const [letter, setLetter] = useState(fixture.letter);
