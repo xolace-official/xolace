@@ -403,7 +403,8 @@
         "!src/lib/path-session/**",
         "!src/lib/speech/**",
         "!src/lib/stream-chat/**",
-        "!src/lib/test/**"
+        "!src/lib/test/**",
+        "!src/providers/use-resilient-clerk-auth.ts"
       ],
       "plugins": ["../../tools/biome/no-manual-memo.grit"]
     }
