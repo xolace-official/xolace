@@ -91,7 +91,13 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 			if (outcome.reading.route === "safety") {
 				trackSafetyRouted(posthog, outcome.reading.safeguardLevel);
 			}
-			dispatch({ reading: outcome.reading, type: "READ_DONE" });
+			const action = { reading: outcome.reading, type: "READ_DONE" } as const;
+			// READ_DONE is the only way into `followUp`, so the impression is tracked here.
+			const next = intakeV2Reducer(state, action);
+			if (next.step === "followUp" && next.followUp) {
+				trackFollowUpShown(posthog, next.followUp.field);
+			}
+			dispatch(action);
 		}
 	);
 	// Reads the first answer on arrival at `interpret`, from the state it arrived with.
@@ -110,14 +116,6 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 			live = false;
 		};
 	}, [state.step]);
-
-	// `followUp` is set only together with the step (FRESH_READ), so this fires once per arrival.
-	// biome-ignore lint/plugin/no-unreasoned-effect: tracks the follow-up impression in PostHog when it is shown.
-	useEffect(() => {
-		if (state.step === "followUp" && state.followUp) {
-			trackFollowUpShown(posthog, state.followUp.field);
-		}
-	}, [posthog, state.step, state.followUp]);
 
 	const writing = useRef(false);
 	const write = useEffectEvent(async () => {
