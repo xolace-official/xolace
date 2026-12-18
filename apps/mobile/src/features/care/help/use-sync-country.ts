@@ -30,6 +30,8 @@ export function useSyncCountry(
 	const failed = useRef({ count: 0, key: "" });
 	const [retry, setRetry] = useState(0);
 	const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	// A write can fail after unmount; its retry is then dropped, not left running.
+	const mounted = useRef(true);
 	const loaded = preferences !== null && preferences !== undefined;
 	const stored = preferences?.country;
 
@@ -64,19 +66,23 @@ export function useSyncCountry(
 				const count = failed.current.key === key ? failed.current.count + 1 : 1;
 				failed.current = { count, key };
 				const wait = countryRetryIn(count);
-				if (wait !== null) {
+				if (wait !== null && mounted.current) {
+					if (retryTimer.current) {
+						clearTimeout(retryTimer.current);
+					}
 					retryTimer.current = setTimeout(() => setRetry((n) => n + 1), wait);
 				}
 			});
 	}, [loaded, stored, accountId, region, retry, setCountry]);
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: clears the retry timer on unmount.
-	useEffect(
-		() => () => {
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the retry timer on unmount, and stops a late failure from setting one.
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
 			if (retryTimer.current) {
 				clearTimeout(retryTimer.current);
 			}
-		},
-		[]
-	);
+		};
+	}, []);
 }
