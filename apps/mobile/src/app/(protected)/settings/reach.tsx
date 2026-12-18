@@ -10,6 +10,7 @@ export default function ReachRoute() {
 	const enabled = useReachMeOnFlag();
 	const router = useRouter();
 	const canGoBack = router.canGoBack();
+	// biome-ignore lint/plugin/no-unreasoned-effect: leaves through the navigator once the flag says this screen is off.
 	useEffect(() => {
 		if (enabled === false && canGoBack) {
 			router.back();

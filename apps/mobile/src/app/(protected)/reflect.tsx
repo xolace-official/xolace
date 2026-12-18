@@ -29,6 +29,7 @@ function ReflectReady() {
 	const fullContext = useFullContext();
 	const { markInteractive } = useObserve();
 	const profileLoaded = Boolean(fullContext?.profile);
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the screen interactive for the observability timer once the profile has loaded.
 	useEffect(() => {
 		if (profileLoaded) {
 			markInteractive();

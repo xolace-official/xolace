@@ -1,17 +1,11 @@
 import { useEffect, useState } from "react";
-import { useAppActive } from "@/components/shared/use-app-active";
+import { AppState } from "react-native";
 import { useSessionMode } from "@/context/session-mode-context";
 import { type DayPhase, nextWakeHour, todayPhase } from "@/lib/day-phase";
 
 export function useLocalNow(): Date {
-	const active = useAppActive();
 	const [now, setNow] = useState(() => new Date());
-	useEffect(() => {
-		if (!active) {
-			return;
-		}
-		setNow(new Date());
-	}, [active]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer for the next wake hour, and an AppState listener that rereads the clock on return (timers don't fire in the background).
 	useEffect(() => {
 		const next = new Date(now);
 		next.setHours(nextWakeHour(now.getHours()), 0, 1, 0);
@@ -19,7 +13,15 @@ export function useLocalNow(): Date {
 			() => setNow(new Date()),
 			next.getTime() - now.getTime()
 		);
-		return () => clearTimeout(id);
+		const sub = AppState.addEventListener("change", (state) => {
+			if (state === "active") {
+				setNow(new Date());
+			}
+		});
+		return () => {
+			clearTimeout(id);
+			sub.remove();
+		};
 	}, [now]);
 	return now;
 }

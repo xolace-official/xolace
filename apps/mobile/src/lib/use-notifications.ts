@@ -10,7 +10,7 @@ import {
 	setNotificationHandler,
 } from "expo-notifications";
 import { usePathname } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Platform } from "react-native";
 import { markNotificationTap } from "@/lib/last-notification-tap";
 import { sendRoute } from "@/lib/navigation-gate";
@@ -47,6 +47,7 @@ export function useNotifications() {
 	const preferences = useQuery(api.preferences.get);
 	const notificationsEnabled = preferences?.notifications.enabled;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: registers this device's push token while signed in with notifications on.
 	useEffect(() => {
 		if (!isSignedIn) {
 			return;
@@ -88,11 +89,9 @@ export function useNotifications() {
 	}, [isSignedIn, notificationsEnabled, registerToken, updatePreferences]);
 
 	const pathname = usePathname();
-	const where = useRef(pathname);
-	useEffect(() => {
-		where.current = pathname;
-	}, [pathname]);
+	const pathnameNow = useEffectEvent(() => pathname);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: subscribes to notification taps while signed in.
 	useEffect(() => {
 		if (!isSignedIn) {
 			return;
@@ -115,7 +114,7 @@ export function useNotifications() {
 					content.data,
 					content.body,
 					Date.now(),
-					where.current
+					pathnameNow()
 				);
 
 				if (plan.logId) {

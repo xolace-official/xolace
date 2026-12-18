@@ -40,6 +40,7 @@ export function useUpdatePrompt({
 		onUpdateReady: () => setPending("ota-update"),
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sends the update notice through the navigation gate once it may present.
 	useEffect(() => {
 		const ready = {
 			gateLoading,

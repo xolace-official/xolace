@@ -43,6 +43,7 @@ export function useRequiredUpdate(): boolean {
 		store: string | null;
 	} | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks the store which version it has while this app is below the minimum.
 	useEffect(() => {
 		if (!(below && minimum)) {
 			return;

@@ -91,10 +91,17 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 			if (outcome.reading.route === "safety") {
 				trackSafetyRouted(posthog, outcome.reading.safeguardLevel);
 			}
-			dispatch({ reading: outcome.reading, type: "READ_DONE" });
+			const action = { reading: outcome.reading, type: "READ_DONE" } as const;
+			// READ_DONE is the only way into `followUp`, so the impression is tracked here.
+			const next = intakeV2Reducer(state, action);
+			if (next.step === "followUp" && next.followUp) {
+				trackFollowUpShown(posthog, next.followUp.field);
+			}
+			dispatch(action);
 		}
 	);
 	// Reads the first answer on arrival at `interpret`, from the state it arrived with.
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the async first read when the reducer reaches interpret.
 	useEffect(() => {
 		if (state.step !== "interpret") {
 			return;
@@ -110,13 +117,6 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 		};
 	}, [state.step]);
 
-	// `followUp` is set only together with the step (FRESH_READ), so this fires once per arrival.
-	useEffect(() => {
-		if (state.step === "followUp" && state.followUp) {
-			trackFollowUpShown(posthog, state.followUp.field);
-		}
-	}, [posthog, state.step, state.followUp]);
-
 	const writing = useRef(false);
 	const write = useEffectEvent(async () => {
 		const written = await complete(state);
@@ -126,6 +126,7 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 		}
 	});
 	// Saves on arrival at `done`; `writing` keeps a re-render from saving twice.
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the async save when the reducer reaches done.
 	useEffect(() => {
 		if (state.step !== "done" || writing.current) {
 			return;

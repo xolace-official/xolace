@@ -23,6 +23,7 @@ export function OfflineBannerHost({
 	const reduced = useEffectiveReducedMotion();
 	const bannerState = useRef(bannerStart);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces banner changes to the screen reader (AccessibilityInfo).
 	useEffect(() => {
 		const step = nextBanner(bannerState.current, {
 			active,

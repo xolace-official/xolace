@@ -21,12 +21,14 @@ export function usePrivateScreens(registry: readonly RootScreen[]) {
 		registry
 	);
 	const shown = keys.join(SEPARATOR);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the native screen-privacy module which private screens are shown, before paint.
 	useLayoutEffect(() => {
 		showPrivateScreens({
 			allowedOnShow,
 			keys: shown ? shown.split(SEPARATOR) : [],
 		});
 	}, [allowedOnShow, shown]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the native screen privacy on unmount.
 	useLayoutEffect(
 		() => () => showPrivateScreens({ allowedOnShow: false, keys: [] }),
 		[]
