@@ -15,6 +15,7 @@ export function FixtureFollow({
 	theme?: ThemeName;
 }) {
 	const scroll = useRef<ScrollViewInstance>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that scrolls the fixture to its end once layout settles.
 	useEffect(() => {
 		if (!atEnd) {
 			return;

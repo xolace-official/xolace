@@ -25,6 +25,7 @@ const CANT_REACH = { android: "cloud_off", ios: "icloud.slash" } as const;
 /** Whether `down` has held for the app's connection grace without a break. */
 function useHeldDown(down: boolean): boolean {
 	const [held, setHeld] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a grace timer before the strip shows a dropped connection.
 	useEffect(() => {
 		setHeld(false);
 		if (!down) {
@@ -43,6 +44,7 @@ function useHeldDown(down: boolean): boolean {
 function useSpokenOnIos(line: string | null): void {
 	const focused = useIsFocused();
 	const heard = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces connection changes to VoiceOver (iOS) while the thread is focused.
 	useEffect(() => {
 		if (Platform.OS !== "ios" || !focused) {
 			return;

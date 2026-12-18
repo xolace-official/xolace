@@ -38,6 +38,7 @@ export function useSignIn() {
 	const setAccountPending = useAppStore((s) => s.setAccountPending);
 	const hold = useRef<SeatHold | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: creates the sign-in seat hold and feeds it AppState changes, disposing it on unmount.
 	useEffect(() => {
 		const seat = createSeatHold({ schedule, setAccountPending, setSeatHeld });
 		hold.current = seat;

@@ -12,6 +12,7 @@ export function useStage(): Stage {
 const KICKS_MS = [16, 300, 1000] as const;
 export function useCanvasKick() {
 	const [gen, setGen] = useState(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: timers that redraw the canvas at its kick times after mount.
 	useEffect(() => {
 		const ids = KICKS_MS.map((ms, i) => setTimeout(() => setGen(i + 1), ms));
 		return () => {

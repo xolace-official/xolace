@@ -5,6 +5,7 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 export function useTypedLine(line: string) {
 	const reduced = useEffectiveReducedMotion();
 	const [shown, setShown] = useState(reduced ? line.length : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that types the line out one character at a time.
 	useEffect(() => {
 		if (reduced) {
 			setShown(line.length);

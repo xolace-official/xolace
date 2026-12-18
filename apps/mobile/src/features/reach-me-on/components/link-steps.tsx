@@ -47,6 +47,7 @@ export const LinkSteps = ({
 	onDismiss,
 }: Props) => {
 	const current = STEP_NUMBER[step];
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces each link step to VoiceOver (iOS).
 	useEffect(() => {
 		const message = ANNOUNCE[step];
 		if (message && Platform.OS === "ios") {

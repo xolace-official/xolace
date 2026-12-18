@@ -41,12 +41,14 @@ export function useAppLockMachine(account: string | null) {
 	if (machine.account !== account) {
 		setMachine(startFor(account));
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: points the event ref at a new account's machine before paint; send also writes it, so no effect event.
 	useLayoutEffect(() => {
 		if (ref.current.account !== machine.account) {
 			ref.current = machine;
 		}
 	}, [machine]);
 	// The sign-in has been counted; a later account (no new sign-in) locks as usual.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the fresh-sign-in flag (module state) once an account has started.
 	useEffect(() => {
 		if (account) {
 			clearFreshSignIn();

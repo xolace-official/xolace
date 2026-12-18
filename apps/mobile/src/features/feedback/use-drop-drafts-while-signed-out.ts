@@ -7,6 +7,7 @@ import { dropAllDrafts } from "./feedback-draft";
  * alike. Offline, Clerk never loads, so the drafts wait.
  */
 export function useDropDraftsWhileSignedOut(signedOut: boolean) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops every held feedback draft (module store) once Clerk reports no session.
 	useEffect(() => {
 		if (signedOut) {
 			dropAllDrafts();

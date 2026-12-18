@@ -88,6 +88,7 @@ export function useDevTyping(
 	channel: Channel,
 	live: boolean
 ) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that sends fake typing events to the Stream client.
 	useEffect(() => {
 		if (!live) {
 			return;
@@ -136,6 +137,7 @@ export function DevChat({
 	const [connection] = useState(() =>
 		reach === undefined ? null : heldConnection(reach)
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that sends the fake connection state to the Stream client.
 	useEffect(() => {
 		const id = setTimeout(() => {
 			client.dispatchEvent({ online, type: "connection.changed" });

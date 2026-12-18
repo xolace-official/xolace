@@ -22,6 +22,7 @@ export function FixtureAppearance({
 }) {
 	const scroll = useRef<ScrollViewInstance>(null);
 	const osDark = useColorScheme() === "dark";
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that scrolls the fixture to its end once layout settles.
 	useEffect(() => {
 		if (!atEnd) {
 			return;

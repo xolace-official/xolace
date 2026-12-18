@@ -1,5 +1,5 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useIsFocused } from "expo-router/react-navigation";
+import { useState } from "react";
 import { type DirectoryRow, presentIds, settleSnapshot } from "./roster-model";
 
 export function usePresenceSnapshot(
@@ -11,19 +11,16 @@ export function usePresenceSnapshot(
 		setSnapshot(settled);
 	}
 
-	const latest = useRef(directory);
-	useEffect(() => {
-		latest.current = directory;
-	}, [directory]);
-
-	useFocusEffect(
-		// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
-		useCallback(() => {
-			if (latest.current) {
-				setSnapshot(presentIds(latest.current));
-			}
-		}, [])
-	);
+	// Coming back to the screen retakes it, in the same render as the focus (the first
+	// load is the settle above).
+	const focused = useIsFocused();
+	const [seenFocused, setSeenFocused] = useState(focused);
+	if (focused !== seenFocused) {
+		setSeenFocused(focused);
+		if (focused && directory) {
+			setSnapshot(presentIds(directory));
+		}
+	}
 
 	return settled;
 }

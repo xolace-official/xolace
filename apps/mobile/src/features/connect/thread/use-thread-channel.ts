@@ -9,6 +9,7 @@ import type { ThreadConversation } from "./thread-model";
 export function useLocalChannelState(channel: Channel | null) {
 	const [settledCid, setSettledCid] = useState<string | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: loads and watches the thread's Stream channel.
 	useEffect(() => {
 		if (!channel || channel.initialized || channel.offlineMode) {
 			return;
@@ -50,6 +51,7 @@ function useTouchOnSend(
 	const id = conversation?.id;
 	const open = conversation?.status === "open";
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: listens for my own new Stream messages and touches the conversation in Convex.
 	useEffect(() => {
 		if (!(channel && id && open)) {
 			return;

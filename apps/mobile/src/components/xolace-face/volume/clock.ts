@@ -56,5 +56,6 @@ function hold(): () => void {
 
 /** Keep the shared clock running while `active`. */
 export function useHoldClock(active: boolean) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: holds the shared face clock (a Reanimated animation) running while active.
 	useEffect(() => (active ? hold() : undefined), [active]);
 }

@@ -147,6 +147,7 @@ function CoverLayer({
 
 /** The in-tree view has no window of its own to take Android back, so it takes it here. */
 function useBackWhile(active: boolean, onBack: () => void) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: takes Android's hardware back while the cover shows.
 	useEffect(() => {
 		if (!active) {
 			return;

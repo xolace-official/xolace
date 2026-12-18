@@ -71,7 +71,7 @@ Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
 |---|---:|---:|---|
 | `complexity/noExcessiveCognitiveComplexity` | 54 | 48 | `src/features/first-run` 8, `src/features/today` 5 |
 
-## Effects in `apps/mobile` (597 effects, 345 files, 28 entries)
+## Effects in `apps/mobile` (525 effects, 299 files, 21 entries)
 
 The `no-unreasoned-effect` Grit plugin (`CODING_STANDARDS.md`, "Effects") is on
 for all of web, admin and `packages/ui`. In mobile it is one override in

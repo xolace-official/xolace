@@ -61,6 +61,7 @@ export function CardLine({
 	// A new tone's line is read out: a live region on Android, an announcement on iOS
 	// (VoiceOver has no live regions). Not on first draw, only when the tone changes.
 	const drawn = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces a changed tone's line to VoiceOver (iOS), skipping the first draw.
 	useEffect(() => {
 		if (!drawn.current) {
 			drawn.current = true;

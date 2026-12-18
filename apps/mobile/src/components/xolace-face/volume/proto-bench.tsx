@@ -57,6 +57,7 @@ export function ProtoBench() {
 		const [n, worst] = ui.get();
 		ui.set([n + 1, Math.max(worst, f.timeSincePreviousFrame ?? 0)]);
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that reports frame rates from the UI-thread counters.
 	useEffect(() => {
 		let from = performance.now();
 		const id = setInterval(() => {
@@ -75,6 +76,7 @@ export function ProtoBench() {
 	}, [stats, ui]);
 
 	// Keeps the JS thread busy most of the time, like a heavy screen would.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that keeps the JS thread busy, to test the face under load.
 	useEffect(() => {
 		if (busy !== "js busy") {
 			return;

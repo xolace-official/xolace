@@ -32,6 +32,7 @@ export function useCounterpartActivity(
 ): CounterpartActivity {
 	const [activity, setActivity] = useState<CounterpartActivity>(IDLE);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: subscribes to the counterpart's typing and presence on the Stream channel.
 	useEffect(() => {
 		if (!channel) {
 			return;
