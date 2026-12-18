@@ -122,7 +122,9 @@ several callers, test the helper or one caller, not each.
   or pass a fixed `now`, and move time with `vi.advanceTimersByTime(...)`; await the
   promise or event that marks a step rather than sleeping. Lint enforces both
   (`tools/biome/no-wall-clock-in-tests.grit`, `no-real-time-wait-in-tests.grit`); a
-  file that calls `vi.useFakeTimers()` is exempt, and `setTimeout(fn, 0)` is allowed.
+  file that calls `vi.useFakeTimers()` (or `stubTelegramEachTest()`, which does) is
+  exempt, and `setTimeout(fn, 0)` is allowed. A live eval (`*.eval.test.ts`) reads the
+  real clock to time the model and stamp its run.
 - Before writing a component in isolation, list the ways it can fail; test those.
 - Test behavior through public interfaces, not internals. Test code style:
   `CODING_STANDARDS.md`, "Tests".

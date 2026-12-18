@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import { seedSession } from "./test/fixtures.helpers";
 import { asNewUser } from "./test/harness.helpers";
@@ -22,6 +22,15 @@ async function freeUserWithHistory() {
 	});
 	return { now, old, recent, user };
 }
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("free timeline window", () => {
 	it("shows the window's sessions to a client sending its UTC day", async () => {

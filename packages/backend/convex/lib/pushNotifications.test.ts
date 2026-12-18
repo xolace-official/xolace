@@ -6,7 +6,7 @@
  * from push (outreach-layer.md §3, `no_device`).
  */
 import pushNotificationsTest from "@convex-dev/expo-push-notifications/test";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
@@ -45,6 +45,15 @@ const send = (u: SeededUser) =>
 			notification,
 		})
 	);
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("sendPushToProfile", () => {
 	it("reaches nobody when the profile has no token at all", async () => {

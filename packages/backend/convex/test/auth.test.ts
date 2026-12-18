@@ -10,7 +10,7 @@
  * reaches production clients redacted to "Server Error", so the code is the
  * only thing a client can branch on (see `src/providers/bootstrap-error.ts`).
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { expectCode, seedSession } from "./fixtures.helpers";
 import {
@@ -24,6 +24,15 @@ import { aggregatesMock } from "./mocks.helpers";
 // `users.getOrCreate` calls `rankInsert`; the @convex-dev/aggregate component
 // is not registered in the test backend.
 vi.mock("../lib/aggregates", () => aggregatesMock());
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("requireAuth", () => {
 	it("throws not_authenticated with no identity", async () => {

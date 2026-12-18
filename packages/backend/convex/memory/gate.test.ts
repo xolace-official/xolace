@@ -5,7 +5,7 @@
  * whose session is gone. Episodes are written by the real ingestion into an
  * in-memory RAG fake, so recall searches what production would have stored.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
@@ -121,9 +121,15 @@ const moments = async (who: SeededUser) => {
 
 let user: SeededUser;
 beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	store.clear();
 	keywordLane.fails = false;
 	user = await asNewUser();
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 describe("personal memory on", () => {

@@ -5,7 +5,7 @@
  * logs the wrong action type, or a non-qualifying completion (a non-breathing
  * twig, a re-finish) sneaks a row in.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { seedSession } from "../test/fixtures.helpers";
@@ -74,6 +74,15 @@ async function seedTwigs(user: SeededUser, kinds: string[]) {
 		);
 	});
 }
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("recordActivity wiring (#433)", () => {
 	it("completePath logs reflect and moves the mirrored streak + lastSessionAt", async () => {

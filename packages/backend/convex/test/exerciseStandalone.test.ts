@@ -5,7 +5,7 @@
  * finishing it. Active only, by its stable title, signed in.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, posthogMock, revenuecatMock } from "./mocks.helpers";
@@ -30,6 +30,15 @@ async function seedReset(user: SeededUser, active: boolean) {
 		})
 	);
 }
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("exercises.getStandalone", () => {
 	it("returns Three breaths when it's active, for a free user too", async () => {

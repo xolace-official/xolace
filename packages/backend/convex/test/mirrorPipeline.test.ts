@@ -21,7 +21,7 @@
  * `reflectionDistiller.distill` is executed for real in its own file
  * (`reflectionDistiller.test.ts`), which is why it cannot also be real here.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import {
@@ -100,12 +100,18 @@ vi.mock("../episodicMemory", async (orig) => ({
 vi.mock("../jobs/reflectionDistiller", () => ({ distill: noopJob() }));
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.cache = {
 		classification: classificationResult(),
 		moderation: moderationResult(),
 	};
 	stub.limit = { ok: true };
 	stub.articulator = MIRROR;
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 const readSession = (user: SeededUser, sessionId: Id<"sessions">) =>

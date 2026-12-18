@@ -7,7 +7,7 @@
  * recalled moment that taught the old claim carries its correction; the
  * memory profile writer reads them. Facts only, told only.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { buildMemoryContext } from "../ai/prompts/articulator";
@@ -41,6 +41,8 @@ let dadSession: Id<"sessions">;
 let laterSession: Id<"sessions">;
 
 beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	store.clear();
 	user = await asNewUser();
 	dadSession = await remembered(DAD_SAID);
@@ -51,6 +53,10 @@ beforeEach(async () => {
 		{ sessionId: dadSession, text: DAD },
 		{ sessionId: laterSession, text: BROTHER }
 	);
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 /** A classified, embedded session, as the mirror pipeline leaves it. */

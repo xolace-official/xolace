@@ -7,7 +7,7 @@
  */
 
 import { MockEmbeddingModelV3 } from "ai/test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "./fixtures.helpers";
@@ -88,12 +88,18 @@ vi.mock("../rag", () => {
 });
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	process.env.XOLACER_CHAT_ENABLED = "true";
 	stub.hits = {};
 	stub.present = new Set();
 	stub.added = [];
 	stub.deleted = [];
 	stub.captured = [];
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 let nextUser = 2;

@@ -5,7 +5,7 @@
  * activity_log row, never gets earned or earns past the cap, or the display
  * still lapses a non-reflect streak off lastSessionAt.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -78,6 +78,15 @@ const settleAt = (user: SeededUser, day: number) =>
 			at(day)
 		);
 	});
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("streak freeze (#434)", () => {
 	it("one missed day with a freeze: streak holds, frozen day written, freeze spent", async () => {

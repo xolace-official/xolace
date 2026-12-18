@@ -5,7 +5,7 @@
  * an unread count and the moderation job would call the model — so the
  * assertions read the scheduler at the enqueue boundary.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { XOLACE_CHANNEL_ID } from "../lib/streamSetup";
 import { scheduledCalls, seedConversation } from "./fixtures.helpers";
 import { asNewUser } from "./harness.helpers";
@@ -47,9 +47,15 @@ async function sign(body: string) {
 }
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	process.env.STREAM_API_KEY = "test-key";
 	process.env.STREAM_API_SECRET = SECRET;
 	process.env.XOLACER_CHAT_ENABLED = "true";
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 async function setup() {
