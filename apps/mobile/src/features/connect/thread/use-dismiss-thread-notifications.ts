@@ -14,6 +14,7 @@ import {
 export function useDismissThreadNotifications(conversationId: string) {
 	const isFocused = useIsFocused();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears this thread's notifications from the tray and marks it the active conversation while focused.
 	useEffect(() => {
 		if (!isFocused) {
 			return;

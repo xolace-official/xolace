@@ -1,7 +1,7 @@
 import { useConvexAuth } from "convex/react";
 import { usePathname } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { DevSettings, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useFullContext } from "@/lib/convex/use-full-context";
@@ -45,6 +45,7 @@ export function useShakeHint(eligible: boolean) {
 		}
 	);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: shows the one-time shake tip toast once it's due, and records it in the app store.
 	useEffect(() => {
 		if (!(eligible && due) || shakeHintSeen) {
 			return;
@@ -58,15 +59,13 @@ export function useShakeHint(eligible: boolean) {
  * item, so it is added once, the first time the app mounts, and reads the latest `open`. */
 export function useDevMenuTrigger() {
 	const open = useOpenFeedback();
-	const latest = useRef(open);
-	latest.current = open;
+	const openFromMenu = useEffectEvent(() => open("dev_menu"));
 	const added = useRef(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: adds the dev menu's Send Feedback item (DevSettings) once.
 	useEffect(() => {
 		if (__DEV__ && !added.current && Platform.OS !== "web") {
 			added.current = true;
-			DevSettings.addMenuItem("💬 Send Feedback", () =>
-				latest.current("dev_menu")
-			);
+			DevSettings.addMenuItem("💬 Send Feedback", () => openFromMenu());
 		}
 	}, []);
 }

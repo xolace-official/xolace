@@ -31,8 +31,6 @@ const KNOWN_BAILOUTS: Record<string, string> = {
 	"src/features/coming-back/use-what-helped.ts": "try/finally",
 	"src/features/connect/use-stream-snapshot.ts":
 		"this value cannot be modified",
-	"src/features/feedback/shake/use-feedback-shake.ts":
-		"reads a ref during render",
 	"src/features/feedback/use-feedback.ts": "try/finally",
 	"src/features/first-run/skia-words.ts": "this value cannot be modified",
 	"src/features/gifts/give/sign/use-signature.ts": "try/finally",

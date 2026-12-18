@@ -14,6 +14,7 @@ export function usePlacedWidget(): Placed {
 	const [placed, setPlaced] = useState<Placed>(undefined);
 	const active = useAppActive();
 	const focused = useIsFocused();
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks the native widget store whether a widget is placed, while active and focused.
 	useEffect(() => {
 		if (!(active && focused)) {
 			return;

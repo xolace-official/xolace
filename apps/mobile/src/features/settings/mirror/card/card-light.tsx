@@ -27,6 +27,7 @@ function Layer(p: {
 }) {
 	const { on, reduced } = p;
 	const o = useSharedValue(on ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the light (a Reanimated shared value) on and off.
 	useEffect(() => {
 		const to = on ? 1 : 0;
 		o.set(reduced ? to : withTiming(to, FADE));

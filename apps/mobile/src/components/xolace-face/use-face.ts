@@ -61,11 +61,13 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 	// load or change after that.
 	const { setActive } = frame;
 	const animating = running && !reduced;
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts and stops the face's Reanimated frame callback with motion.
 	useEffect(() => {
 		setActive(animating);
 		return () => setActive(false);
 	}, [animating, setActive]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that blinks the face at random gaps.
 	useEffect(() => {
 		if (!running) {
 			return;

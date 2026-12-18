@@ -66,9 +66,11 @@ export function useHoldBeneath(
 	}: AppLockView,
 	userId: string | null
 ) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the native screen guard what to hold (capture, switcher blur, navigation) before paint.
 	useLayoutEffect(() => {
 		holdBeneath({ blocksCapture, blursSwitcher, covered, holdsNavigation });
 	}, [blocksCapture, blursSwitcher, covered, holdsNavigation]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: saves whether the lock is on, for the next launch's navigation gate (storage).
 	useEffect(() => {
 		if (status !== "loading") {
 			rememberLockAtLaunch(status !== "off");
@@ -76,6 +78,7 @@ export function useHoldBeneath(
 	}, [status]);
 	// One account's waiting toast and route never show for the next (A, signed out, B in place).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: userId is the trigger: the cleanup drops the held toast and route each time the account changes.
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the held toast and route (module state) when the account changes.
 	useLayoutEffect(
 		() => () => {
 			dropHeldToast();
@@ -83,6 +86,7 @@ export function useHoldBeneath(
 		},
 		[userId]
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: releases every native hold when the lock unmounts.
 	useLayoutEffect(
 		() => () => {
 			holdBeneath(NOTHING_HELD);

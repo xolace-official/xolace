@@ -70,10 +70,12 @@ export function useAppLockData(userId: string | null): AppLock {
 		}
 	}, [loadSetting, read]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: loads this account's lock setting from the secure store.
 	useEffect(() => {
 		loadSetting();
 	}, [loadSetting]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: feeds AppState changes into the lock machine and native holds, and rechecks device-lock support.
 	useEffect(() => {
 		refreshAvailable();
 		const onChange = (next: string | null | undefined) => {
@@ -111,6 +113,7 @@ export function useAppLockData(userId: string | null): AppLock {
 
 	useHoldBeneath(view, userId);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the device's biometric prompt when the lock asks for one, and applies its result.
 	useEffect(() => {
 		const purpose = view.prompt;
 		if (!purpose) {

@@ -59,6 +59,7 @@ export function useE2ESignIn(
 	// One sign-in per attempt, even when an effect runs twice (Strict Mode).
 	const started = useRef<string | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: creates the e2e sign-in's seat hold and disposes it on unmount.
 	useEffect(() => {
 		const seat = createTestHold({ setAccountPending, setSeatHeld });
 		hold.current = seat;
@@ -67,6 +68,7 @@ export function useE2ESignIn(
 
 	// Runs once per attempt: `started` skips a re-run with the same key.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in per attempt; the Clerk and Convex callables are read as they are when it starts, not re-run on each new identity.
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the e2e sign-in (Clerk, Convex) once per attempt.
 	useEffect(() => {
 		const seat = hold.current;
 		const key = `${attempt}:${email}:${reset}:${onboarded}`;

@@ -11,13 +11,9 @@ export function useStoryScene(
 	const aa = scene?.aa ?? 0;
 	const zoom = scene?.zoom ?? -1;
 	const at = scene?.at ?? -1;
+	// biome-ignore lint/plugin/no-unreasoned-effect: feeds a scene's auth, bar and zoom overrides into the story engine (a UI-thread shared value).
 	useEffect(() => {
-		const prov =
-			auth === "google"
-				? PROV.google
-				: auth === "apple"
-					? PROV.apple
-					: PROV.none;
+		const prov = auth ? PROV[auth] : PROV.none;
 		eng.modify((e) => {
 			"worklet";
 			if (prov !== PROV.none) {

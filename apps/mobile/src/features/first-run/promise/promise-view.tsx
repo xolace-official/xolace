@@ -77,6 +77,7 @@ export function PromiseView({
 	const thud = () => Presets.thud();
 	usePromiseScene(eng, scene);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the entrance haptic on mount, and prefetches the next assets on a timer.
 	useEffect(() => {
 		playOnboardingEntrance();
 		const id = setTimeout(() => Asset.loadAsync(PREFETCH), PREFETCH_AFTER_MS);

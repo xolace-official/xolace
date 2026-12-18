@@ -100,6 +100,7 @@ export function useVolumePicture({
 	const actNow = useSharedValue(actIndex(act));
 	const actFrom = useSharedValue(actIndex(act));
 	const actT = useSharedValue(1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: animates the face to a new act (Reanimated shared values).
 	useEffect(() => {
 		const next = actIndex(act);
 		if (next === actNow.get()) {

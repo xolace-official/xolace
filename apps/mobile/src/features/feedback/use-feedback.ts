@@ -48,6 +48,7 @@ export function useFeedback(
 	const key = draftKey(userId, from, subject?.profileId);
 	// Words an Android swipe closed the sheet on come back here (#1067).
 	const [draft] = useState(() => draftFor(key));
+	// biome-ignore lint/plugin/no-unreasoned-effect: removes this sheet's draft, and other accounts' drafts, from the module draft store once read.
 	useEffect(() => {
 		dropDraft(key);
 		forgetOtherAccounts(key);
@@ -67,6 +68,7 @@ export function useFeedback(
 		holdDraft(key, { kind, mayContact, text })
 	);
 	// Closes once the discard check has let go of what was sent.
+	// biome-ignore lint/plugin/no-unreasoned-effect: navigates back (expo-router) once the commit that lifts the discard guard has landed.
 	useEffect(() => {
 		if (sent) {
 			goBack();

@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import { useAction } from "convex/react";
 import { setStringAsync } from "expo-clipboard";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
 import {
@@ -12,7 +12,6 @@ import {
 import {
 	canReuseLink,
 	isLinking,
-	type LinkStep,
 	linkFlow,
 	linkMsLeft,
 	shareInFlight,
@@ -51,16 +50,17 @@ export function useTelegramLink(
 	const inFlight = useRef<Promise<Minted | null>>(null);
 	const [handedOffAt, setHandedOffAt] = useState<number | null>(null);
 	const attempt = useRef(0);
-	const stepRef = useRef<LinkStep>(step);
-	useEffect(() => {
-		stepRef.current = step;
-	}, [step]);
 
+	// Convex reporting the channel linked finishes a link under way. Adjusted while
+	// rendering, so the confirmation draws in the same pass as the new flag.
 	const linked = telegram?.linked ?? false;
-	useEffect(() => {
+	const [seenLinked, setSeenLinked] = useState(linked);
+	if (linked !== seenLinked) {
+		setSeenLinked(linked);
 		dispatch({ linked, type: "channel_changed" });
-	}, [linked]);
+	}
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that dismisses the linked confirmation after a few seconds.
 	useEffect(() => {
 		if (step !== "linked") {
 			return;
@@ -73,6 +73,7 @@ export function useTelegramLink(
 		return () => clearTimeout(timer);
 	}, [step]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that expires the Telegram link when its lifetime runs out.
 	useEffect(() => {
 		if (step !== "waiting" || handedOffAt === null) {
 			return;
@@ -84,18 +85,13 @@ export function useTelegramLink(
 		return () => clearTimeout(timer);
 	}, [step, handedOffAt]);
 
-	useEffect(
-		() => () => {
-			const left = stepRef.current;
-			if (isLinking(left)) {
-				posthog.capture("channel_link_abandoned", {
-					channel: "telegram",
-					step: left,
-				});
-			}
-		},
-		[posthog]
-	);
+	const reportAbandoned = useEffectEvent(() => {
+		if (isLinking(step)) {
+			posthog.capture("channel_link_abandoned", { channel: "telegram", step });
+		}
+	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog a link was left unfinished when the sheet unmounts.
+	useEffect(() => () => reportAbandoned(), []);
 
 	const mintFresh = async (): Promise<Minted | null> => {
 		setMinting(true);

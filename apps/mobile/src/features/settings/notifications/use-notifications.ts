@@ -28,6 +28,7 @@ import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 function useOsBlocked() {
 	const [osBlocked, setOsBlocked] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: reads the OS push permission on mount and on each return to the foreground.
 	useEffect(() => {
 		let cancelled = false;
 		const check = async () => {

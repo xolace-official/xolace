@@ -19,6 +19,7 @@ export function usePromiseScene(
 	const handoffAt = scene?.handoffAt ?? -1;
 	const account = scene?.account ?? false;
 	const namedAt = scene?.namedAt ?? -1;
+	// biome-ignore lint/plugin/no-unreasoned-effect: feeds the hold, handoff and name times into the scene engine (a UI-thread shared value).
 	useEffect(() => {
 		eng.modify((e) => {
 			"worklet";

@@ -24,6 +24,7 @@ export function useChatWarmup(
 		.map((conversation) => conversation.streamChannelId as string)
 		.join(",");
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: prefetches the Stream channels into the chat cache, again on each reconnect.
 	useEffect(() => {
 		if (!(enabled && client && channelIds)) {
 			return;

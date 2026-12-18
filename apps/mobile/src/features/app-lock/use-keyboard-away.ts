@@ -14,6 +14,7 @@ export function useKeyboardAway({
 	covered: boolean;
 	on: boolean;
 }) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: dismisses the keyboard while the lock covers the app, and on iOS when it goes inactive (AppState).
 	useEffect(() => {
 		const awayOnInactive = on && Platform.OS === "ios";
 		if (!(covered || awayOnInactive)) {
