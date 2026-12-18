@@ -42,7 +42,7 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 		},
 		ref
 	) {
-		const parts = useMemo(() => splitParts(children), [children]);
+		const parts = splitParts(children);
 		const axisWidth = parts.y ? (parts.y.props.width ?? DEFAULT_AXIS_WIDTH) : 0;
 
 		const {
@@ -77,6 +77,7 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 			props.onLayout?.(event);
 		};
 
+		// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 		const context = useMemo<HeatmapContextValue>(
 			() => ({
 				activeCell,

@@ -34,6 +34,7 @@ export function useAppLockData(userId: string | null): AppLock {
 	const view = appLockView(state);
 	const [available, setAvailable] = useState<boolean | null>(null);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the app-state effect's deps.
 	const refreshAvailable = useCallback(async () => {
 		setAvailable(await canAuthenticate().catch(() => false));
 	}, []);
@@ -45,6 +46,7 @@ export function useAppLockData(userId: string | null): AppLock {
 	 * Reads this account's setting once the saves under way have landed (an account that
 	 * comes back mid-save reads what it chose); a read for an account that's gone is dropped.
 	 */
+	// biome-ignore lint/plugin/no-manual-memo: in the load effect's deps.
 	const loadSetting = useCallback(async () => {
 		if (!userId) {
 			return;
@@ -61,6 +63,7 @@ export function useAppLockData(userId: string | null): AppLock {
 	}, [afterSaves, owner, send, userId]);
 
 	/** After a failed read: locked, and read again at the next return or unlock. */
+	// biome-ignore lint/plugin/no-manual-memo: in the app-state and unlock effects' deps.
 	const retryUnknownSetting = useCallback(() => {
 		if (read().settingUnknown) {
 			loadSetting();

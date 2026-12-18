@@ -25,6 +25,7 @@ export function useOtaUpdate({
 	// the app to clear it, so without this the sheet reopens on every foreground.
 	const hasNotified = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the update effects' deps.
 	const handleUpdate = useCallback(async () => {
 		if (!(isUpdateAvailable && isVersionChecked) || isNewVersionAvailable) {
 			return;

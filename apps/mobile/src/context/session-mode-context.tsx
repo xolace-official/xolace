@@ -63,6 +63,7 @@ export function SessionModeProvider({
 
 	const nightAppliedRef = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the mode effect's deps.
 	const applyNightTheme = useCallback(() => {
 		if (nightAppliedRef.current) {
 			return;
@@ -73,6 +74,7 @@ export function SessionModeProvider({
 		setThemeWithFonts(NIGHT_VARIANT);
 	}, [setPreviousTheme]);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the mode effect's deps.
 	const restoreDayTheme = useCallback(() => {
 		if (!nightAppliedRef.current) {
 			return;
@@ -124,6 +126,7 @@ export function SessionModeProvider({
 		return () => clearTimeout(id);
 	}, [active, mode]);
 
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const value = useMemo(
 		() => ({ isNight: nightModeEnabled && mode === "night", mode }),
 		[mode, nightModeEnabled]

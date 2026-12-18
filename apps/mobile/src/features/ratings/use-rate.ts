@@ -31,6 +31,7 @@ export function useRate(): Rate {
 		posthog.capture("rating_ask_shown", { from: from ?? "open" });
 	}, [posthog, from]);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the close-on-blur effect's deps.
 	const close = useCallback(() => {
 		if (closed.current) {
 			return;

@@ -52,6 +52,7 @@ export function useAppLockMachine(account: string | null) {
 			clearFreshSignIn();
 		}
 	}, [account]);
+	// biome-ignore lint/plugin/no-manual-memo: in use-app-lock's and use-lock-settings' effect deps.
 	const send = useCallback((event: AppLockEvent) => {
 		ref.current = {
 			account: ref.current.account,
@@ -60,8 +61,10 @@ export function useAppLockMachine(account: string | null) {
 		setMachine(ref.current);
 		return ref.current.lock;
 	}, []);
+	// biome-ignore lint/plugin/no-manual-memo: in use-app-lock's and use-lock-settings' effect deps.
 	const read = useCallback(() => ref.current.lock, []);
 	/** The account the model is for now, to drop a late answer for one that's gone. */
+	// biome-ignore lint/plugin/no-manual-memo: in use-app-lock's and use-lock-settings' effect deps.
 	const owner = useCallback(() => ref.current.account, []);
 	return { owner, read, send, state: machine.lock };
 }

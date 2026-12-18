@@ -17,8 +17,7 @@ const ROUND = {
 
 export function useThreadStreamStyle() {
 	const [well, ink] = useTokenColors(["surface-secondary", "foreground"]);
-	// Kept despite the React Compiler: this feeds a context (Stream's ThemeProvider), and a new
-	// object re-merges the whole theme and re-renders every bubble.
+	// biome-ignore lint/plugin/no-manual-memo: Stream ThemeProvider value: a new object re-merges the theme and re-renders every bubble.
 	return useMemo(
 		() => ({
 			messageComposer: {

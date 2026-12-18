@@ -29,6 +29,7 @@ export function ConversationIdentityProvider({
 }) {
 	const { role, counterpartProfileId, counterpartName, counterpartPhotoUrl } =
 		conversation;
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const value = useMemo(
 		() => ({
 			counterpartName,

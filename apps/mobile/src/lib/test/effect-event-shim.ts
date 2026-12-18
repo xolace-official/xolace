@@ -19,6 +19,7 @@ export function withEffectEventShim(react: React): React {
 		react.useInsertionEffect(() => {
 			latest.current = callback;
 		});
+		// biome-ignore lint/plugin/no-manual-memo: the shim stands in for useEffectEvent, whose whole point is one stable function.
 		return react.useCallback(
 			(...args: Parameters<T>) => latest.current(...args),
 			[]

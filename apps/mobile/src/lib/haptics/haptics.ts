@@ -44,6 +44,7 @@ export function useProcessingBreathHaptic(): () => void {
 	const { play } = usePatternComposer(
 		isWeb ? undefined : PROCESSING_BREATH_PATTERN
 	);
+	// biome-ignore lint/plugin/no-manual-memo: callers put the returned function in effect deps (wait-stage).
 	return useCallback(() => run(() => play()), [play]);
 }
 

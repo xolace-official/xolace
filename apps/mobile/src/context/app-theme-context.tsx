@@ -21,6 +21,7 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
 	const { theme } = useUniwind();
 
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const value = useMemo(() => {
 		const isDark = findVariant(theme)?.base === "dark";
 

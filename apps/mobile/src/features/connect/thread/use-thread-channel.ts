@@ -71,8 +71,7 @@ export function useThreadChannel(
 	conversation: ThreadConversation | null | undefined
 ) {
 	const channelId = conversation?.streamChannelId;
-	// Stable identity is correctness, not speed: `<Channel>` treats a new instance as a new
-	// conversation, so this memo stays despite the React Compiler.
+	// biome-ignore lint/plugin/no-manual-memo: identity is correctness: `<Channel>` treats a new instance as a new conversation.
 	const channel = useMemo(
 		() => (client && channelId ? client.channel("messaging", channelId) : null),
 		[client, channelId]

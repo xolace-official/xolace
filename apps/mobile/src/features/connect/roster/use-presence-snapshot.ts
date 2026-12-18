@@ -17,6 +17,7 @@ export function usePresenceSnapshot(
 	}, [directory]);
 
 	useFocusEffect(
+		// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
 		useCallback(() => {
 			if (latest.current) {
 				setSnapshot(presentIds(latest.current));

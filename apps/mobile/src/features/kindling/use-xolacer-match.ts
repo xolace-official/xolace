@@ -9,6 +9,7 @@ import { twigHref } from "./twig-links";
 export function useXolacerMatch() {
 	const suggest = useAction(api.ai.xolacers.suggest.sessionSuggestion);
 	const [pendingId, setPendingId] = useState<string | null>(null);
+	// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
 	useFocusEffect(useCallback(() => setPendingId(null), []));
 	const resolve = async (
 		twig: ServerTwig,
