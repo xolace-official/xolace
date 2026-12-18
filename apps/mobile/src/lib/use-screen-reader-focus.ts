@@ -19,6 +19,7 @@ export function useScreenReaderFocus<T extends ViewInstance | TextInstance>(
 	when: boolean
 ) {
 	const ref = useRef<T | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves VoiceOver/TalkBack focus after the view settles (AccessibilityInfo).
 	useEffect(() => {
 		if (!when) {
 			return;

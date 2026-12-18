@@ -61,6 +61,7 @@ export interface ChartAccessibilityDataProps<Datum>
 
 function useScreenReaderEnabled(): boolean {
 	const [enabled, setEnabled] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a screenReaderChanged listener, plus the first reading.
 	useEffect(() => {
 		const { AccessibilityInfo } =
 			require("react-native") as typeof import("react-native");

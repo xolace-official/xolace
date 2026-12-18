@@ -3,6 +3,7 @@ import { Keyboard } from "react-native";
 
 export function useKeyboardShown(): boolean {
 	const [shown, setShown] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: Keyboard show and hide listeners.
 	useEffect(() => {
 		const ios = process.env.EXPO_OS === "ios";
 		const show = Keyboard.addListener(

@@ -18,6 +18,7 @@ export function useCredits(enabled = true) {
 		enabled ? { now } : "skip"
 	);
 	const refilled = useTimeLeft(credits?.refillsAt ?? null, HOUR_MS) === 0;
+	// biome-ignore lint/plugin/no-unreasoned-effect: once the refill time passes, bumps the query's `now` so Convex refetches the balance.
 	useEffect(() => {
 		if (!refilled) {
 			return;

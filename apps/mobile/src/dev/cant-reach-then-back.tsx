@@ -43,6 +43,7 @@ export function CantReachThenBack({
 }) {
 	const [connection] = useState(scriptedConnection);
 	const [back, setBack] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that brings the scripted connection back.
 	useEffect(() => {
 		const id = setTimeout(() => {
 			connection.back();

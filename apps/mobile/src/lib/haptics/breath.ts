@@ -108,6 +108,7 @@ export function useBreathHaptics() {
 		top: usePatternComposer(TOP),
 	};
 	const latest = useRef(composers);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the latest composers to the breath player, which plays outside React.
 	useEffect(() => {
 		latest.current = composers;
 	});

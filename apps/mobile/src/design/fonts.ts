@@ -92,6 +92,7 @@ export function useFontPair(): FontPairId {
 
 export function useAllFontPairs(): boolean {
 	const [loaded, setLoaded] = useState(() => FONT_PAIR_IDS.every(isPairLoaded));
+	// biome-ignore lint/plugin/no-unreasoned-effect: loads every theme's font pair through expo-font while unloaded.
 	useEffect(() => {
 		if (loaded) {
 			return;
