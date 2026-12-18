@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/expo";
 import { captureException, captureMessage } from "@sentry/react-native";
 import { useConvexAuth } from "convex/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { clearingWidget } from "@/lib/widgets/widget-store";
 import { requestConvexReauth } from "./use-resilient-clerk-auth";
 
@@ -40,17 +40,14 @@ export function AuthSyncGuard() {
 	const signOut = clearingWidget(auth.signOut);
 	const { isAuthenticated, isLoading } = useConvexAuth();
 
-	const getTokenRef = useRef(getToken);
-	const signOutRef = useRef(signOut);
-	useEffect(() => {
-		getTokenRef.current = getToken;
-		signOutRef.current = signOut;
-	}, [getToken, signOut]);
+	const getTokenNow = useEffectEvent(() => getToken());
+	const signOutNow = useEffectEvent(() => signOut());
 
 	const attemptRef = useRef(0);
 	const [reauthTick, setReauthTick] = useState(0);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reauthTick is the trigger: each forced re-auth starts a fresh grace period.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a grace timer that re-auths Convex, or signs out, when Clerk and Convex disagree.
 	useEffect(() => {
 		if (!isSignedIn || isAuthenticated) {
 			attemptRef.current = 0;
@@ -64,7 +61,7 @@ export function AuthSyncGuard() {
 			let token: string | null = null;
 			let threw = false;
 			try {
-				token = await getTokenRef.current();
+				token = await getTokenNow();
 			} catch {
 				threw = true;
 			}
@@ -82,7 +79,7 @@ export function AuthSyncGuard() {
 				return;
 			}
 			captureMessage(reason, "error");
-			signOutRef.current().catch((err: unknown) => {
+			signOutNow().catch((err: unknown) => {
 				captureException(err);
 			});
 		}, DESYNC_GRACE_MS);

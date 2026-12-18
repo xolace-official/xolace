@@ -57,6 +57,7 @@ export function useQualityGate(run: boolean): boolean {
 		scheduleOnRN(stop);
 	}, false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the frame-rate probe's frame callback once started.
 	useEffect(() => {
 		gateRef.current = gate;
 		if (!started) {

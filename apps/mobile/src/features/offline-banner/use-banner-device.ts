@@ -9,6 +9,7 @@ export function useAppActive(): boolean {
 	const [active, setActive] = useState(
 		() => AppState.currentState !== "background"
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: an AppState listener.
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state === "background") {
@@ -25,6 +26,7 @@ export function useAppActive(): boolean {
 /** Whether VoiceOver or TalkBack is on, so an announcement is heard. */
 export function useScreenReaderOn(): boolean {
 	const [on, setOn] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a screenReaderChanged listener, plus the first reading.
 	useEffect(() => {
 		let changed = false;
 		const sub = AccessibilityInfo.addEventListener(

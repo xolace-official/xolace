@@ -44,6 +44,7 @@ export function useClock(
 		pending.set(0);
 		time.set(time.get() + held);
 	}, false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the Reanimated frame callback only while running.
 	useEffect(() => {
 		callback.setActive(running);
 		return () => callback.setActive(false);

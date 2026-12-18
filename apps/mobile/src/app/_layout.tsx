@@ -147,6 +147,7 @@ const AppContent = () => {
 		isClerkLoaded && !isSignedIn
 	);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: mirrors the auth guard's inputs into Sentry's user and breadcrumbs.
 	useEffect(() => {
 		setUser(userId ? { id: userId } : null);
 		addBreadcrumb({
@@ -182,6 +183,7 @@ const AppContent = () => {
 	const params = useGlobalSearchParams();
 	const previousPathname = useRef<string | undefined>(undefined);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: reports each new screen to PostHog.
 	useEffect(() => {
 		const screen = screenName(pathname);
 		if (previousPathname.current !== screen) {

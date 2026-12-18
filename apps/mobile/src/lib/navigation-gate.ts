@@ -87,12 +87,14 @@ export function linkThroughGate(path: string, initial: boolean): string | null {
  * the link it held. Only a sign-out forgets that the lock was on.
  */
 export function useLetGoOutsideApp(outside: boolean, signedOut: boolean) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: releases the module-level navigation gate outside the signed-in app.
 	useEffect(() => {
 		if (outside) {
 			gate.drop();
 			gate.hold(false);
 		}
 	}, [outside]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: forgets the launch lock in storage on sign-out.
 	useEffect(() => {
 		if (signedOut) {
 			rememberLockAtLaunch(false);

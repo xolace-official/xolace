@@ -6,12 +6,14 @@ import { type DayPhase, nextWakeHour, todayPhase } from "@/lib/day-phase";
 export function useLocalNow(): Date {
 	const active = useAppActive();
 	const [now, setNow] = useState(() => new Date());
+	// biome-ignore lint/plugin/no-unreasoned-effect: rereads the clock when AppState brings the app back.
 	useEffect(() => {
 		if (!active) {
 			return;
 		}
 		setNow(new Date());
 	}, [active]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer for the next wake hour.
 	useEffect(() => {
 		const next = new Date(now);
 		next.setHours(nextWakeHour(now.getHours()), 0, 1, 0);

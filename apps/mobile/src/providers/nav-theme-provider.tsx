@@ -43,6 +43,7 @@ export function NavThemeProvider({ children }: { children: ReactNode }) {
 		},
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native root background (expo-system-ui).
 	useEffect(() => {
 		setBackgroundColorAsync(background);
 	}, [background]);
@@ -50,6 +51,7 @@ export function NavThemeProvider({ children }: { children: ReactNode }) {
 	const mode = useAppStore((s) => s.theme);
 	const colorThemeId = useAppStore((s) => s.colorThemeId);
 	const followsOS = mode === "system" && colorThemeId === "default";
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native appearance (light, dark or system).
 	useEffect(() => {
 		if (followsOS) {
 			setNativeAppearance("system");

@@ -95,6 +95,7 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 		}
 	);
 	// Reads the first answer on arrival at `interpret`, from the state it arrived with.
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the async first read when the reducer reaches interpret.
 	useEffect(() => {
 		if (state.step !== "interpret") {
 			return;
@@ -111,6 +112,7 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 	}, [state.step]);
 
 	// `followUp` is set only together with the step (FRESH_READ), so this fires once per arrival.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tracks the follow-up impression in PostHog when it is shown.
 	useEffect(() => {
 		if (state.step === "followUp" && state.followUp) {
 			trackFollowUpShown(posthog, state.followUp.field);
@@ -126,6 +128,7 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 		}
 	});
 	// Saves on arrival at `done`; `writing` keeps a re-render from saving twice.
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the async save when the reducer reaches done.
 	useEffect(() => {
 		if (state.step !== "done" || writing.current) {
 			return;

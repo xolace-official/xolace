@@ -97,6 +97,7 @@ export function SessionModeProvider({
 		setThemeWithFonts(themeVariant(colorThemeId, dayMode));
 	}, [setPreviousTheme]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: applies or restores the night theme (Uniwind and the stored theme) as the mode changes.
 	useEffect(() => {
 		if (nightModeEnabled && mode === "night") {
 			applyNightTheme();
@@ -106,6 +107,7 @@ export function SessionModeProvider({
 	}, [mode, nightModeEnabled, applyNightTheme, restoreDayTheme]);
 
 	const [active, setActive] = useState(AppState.currentState === "active");
+	// biome-ignore lint/plugin/no-unreasoned-effect: an AppState listener that refreshes the mode on return.
 	useEffect(() => {
 		const handler = (state: AppStateStatus) => {
 			setActive(state === "active");
@@ -118,6 +120,7 @@ export function SessionModeProvider({
 	}, []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: mode retriggers this so the timer is rescheduled for the next boundary after each crossing.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer for the next day/night boundary while the app is active.
 	useEffect(() => {
 		if (!active) {
 			return;
