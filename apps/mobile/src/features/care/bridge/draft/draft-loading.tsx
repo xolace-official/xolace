@@ -14,6 +14,7 @@ export function DraftLoading() {
 	const { state } = useBridgeScreen();
 	const title = COPY.loading.title(recipientOf(state.recipient.name));
 	// The live region below is Android's; VoiceOver hears it as an announcement.
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces the loading title to VoiceOver (AccessibilityInfo).
 	useEffect(() => {
 		if (Platform.OS === "ios") {
 			announce(title);

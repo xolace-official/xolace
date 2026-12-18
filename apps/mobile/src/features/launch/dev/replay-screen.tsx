@@ -10,6 +10,7 @@ export function ReplayScreen({
 	children?: ReactNode;
 }) {
 	const [replayed, setReplayed] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: replays the launch in the launch store before showing the dev screen.
 	useEffect(() => {
 		replayLaunch(replay);
 		setReplayed(true);

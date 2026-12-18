@@ -24,6 +24,7 @@ export function usePlans() {
 	// Payments live but nothing to sell: never a purchasable-looking button (App Review 2.1).
 	const unavailable = PAYMENTS && !annual && !monthly;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: refetches RevenueCat offerings when none came back.
 	useEffect(() => {
 		if (unavailable && !isLoading) {
 			refreshOfferings();

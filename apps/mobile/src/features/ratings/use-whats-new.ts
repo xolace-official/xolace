@@ -16,6 +16,7 @@ export function useWhatsNew(): WhatsNew {
 	const posthog = usePostHog();
 	const entry = LATEST_RELEASE;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the release seen in the store and tracks whats_new_shown in PostHog.
 	useEffect(() => {
 		const s = useAppStore.getState();
 		const seen = markSeen(s.ratings.seen, entry.id);

@@ -27,6 +27,7 @@ export function useRate(): Rate {
 	const [openedAt] = useState(Date.now);
 	const closed = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tracks rating_ask_shown in PostHog.
 	useEffect(() => {
 		posthog.capture("rating_ask_shown", { from: from ?? "open" });
 	}, [posthog, from]);
@@ -41,6 +42,7 @@ export function useRate(): Rate {
 	}, [from]);
 
 	const sentHere = noteAt !== null && noteAt >= openedAt;
+	// biome-ignore lint/plugin/no-unreasoned-effect: dismisses the sheet through the router once a note sent from it arrives while focused.
 	useEffect(() => {
 		if (focused && sentHere) {
 			close();

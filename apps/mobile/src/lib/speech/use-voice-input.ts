@@ -74,6 +74,7 @@ export function useVoiceInput(onPartial?: (transcript: string) => void) {
 		}, [])
 	);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: aborts native speech recognition when AppState leaves active.
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state !== "active" && isRecordingRef.current) {

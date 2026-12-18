@@ -94,6 +94,7 @@ export function ReviewNotes({
 }) {
 	const faces = useFixedFaces("letter");
 	const x = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs or cancels the Reanimated drift loop.
 	useEffect(() => {
 		if (!running) {
 			cancelAnimation(x);

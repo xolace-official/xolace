@@ -7,6 +7,7 @@ export const useAccessibilityInfo = () => {
 		useState(false);
 	const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: AccessibilityInfo listeners, plus the first readings.
 	useEffect(() => {
 		if (Platform.OS === "web") {
 			return;

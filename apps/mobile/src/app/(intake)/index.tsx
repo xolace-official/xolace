@@ -7,6 +7,7 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { GateFade } from "@/components/shared/gate-fade";
+import { notePromptDue } from "@/features/gifts/link/pending-gift";
 import { trackIntakeStarted } from "@/features/intake/analytics";
 import { FounderMarquee } from "@/features/intake/founder-message/founder-marquee";
 import { LetterBody } from "@/features/intake/founder-message/letter-body";
@@ -34,6 +35,7 @@ export default function IntakeIndex() {
 			leaving.current = false;
 		}, [])
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tracks intake_started in PostHog once the context arrives.
 	useEffect(() => {
 		if (started.current || context === undefined) {
 			return;
@@ -53,6 +55,8 @@ export default function IntakeIndex() {
 			return;
 		}
 		leaving.current = true;
+		// Onboarding is under way: ask "Have a gift code?" once it finishes (#1027).
+		notePromptDue();
 		router.push("/(intake)/flux");
 	};
 

@@ -27,10 +27,12 @@ export function useWidgetSync() {
 	const snapshot = useQuery(api.widgets.snapshot.get, { now });
 	const received = useRef<Received | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens a widget-store session (module state) for this signed-in mount.
 	useEffect(() => {
 		beginWidgetSession();
 	}, []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: writes the widget timeline when a new snapshot arrives.
 	useEffect(() => {
 		if (!snapshot) {
 			return;
@@ -45,6 +47,7 @@ export function useWidgetSync() {
 		);
 	}, [snapshot, now]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: rewrites the widget timeline when the app leaves the foreground (AppState).
 	useEffect(() => {
 		const subscription = AppState.addEventListener("change", (state) => {
 			const last = received.current;

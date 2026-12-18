@@ -66,6 +66,7 @@ function CoverClock() {
 	const interactive = useEffectEvent((coverTimedOut: boolean) =>
 		markInteractive({ params: { coverTimedOut } })
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the launch cover's clock (native splash, timers, store) for this launch (a dev replay remounts it).
 	useEffect(
 		() =>
 			runCoverClock(useLaunch, {
@@ -94,6 +95,7 @@ function Cover() {
 	const opacity = useSharedValue(1);
 	const lift = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the cover's Reanimated exit when the store says it is leaving.
 	useEffect(() => {
 		if (!leaving) {
 			return;
