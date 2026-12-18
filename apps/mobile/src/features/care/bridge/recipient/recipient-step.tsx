@@ -2,7 +2,7 @@ import {
 	BRIDGE_ADDRESS_TERM_MAX_CHARS,
 	BRIDGE_NAME_MAX_CHARS,
 } from "@xolace/backend/shared";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { type TextInputInstance, View } from "react-native";
 import {
 	KeyboardAwareScrollView,
@@ -51,14 +51,14 @@ export function RecipientStep() {
 	const addressRef = useRef<TextInputInstance | null>(null);
 	const insets = useSafeAreaInsets();
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that focuses the address field once a relationship is picked.
-	useEffect(() => {
-		if (!relationship) {
-			return;
+	// Picking a relationship (not un-picking it) moves on to the address field, which
+	// mounts with the pick: hence the beat before focusing it.
+	const pickRelationship = (next: Relationship) => {
+		actions.selectRelationship(next);
+		if (next !== relationship) {
+			setTimeout(() => addressRef.current?.focus(), FOCUS_DELAY_MS);
 		}
-		const t = setTimeout(() => addressRef.current?.focus(), FOCUS_DELAY_MS);
-		return () => clearTimeout(t);
-	}, [relationship]);
+	};
 
 	return (
 		<View className="flex-1">
@@ -101,7 +101,7 @@ export function RecipientStep() {
 					/>
 					<Chips
 						label={COPY.recipient.relationship}
-						onPress={(r) => isRelationship(r) && actions.selectRelationship(r)}
+						onPress={(r) => isRelationship(r) && pickRelationship(r)}
 						options={RELATIONSHIPS}
 						value={relationship}
 					/>

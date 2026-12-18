@@ -56,7 +56,7 @@ export const useStreamStatus = () => use(StreamStatusContext);
 export function useStreamConnection(enabled = true) {
 	const value = use(StreamStatusContext);
 	const { activate } = value;
-	// biome-ignore lint/plugin/no-unreasoned-effect: activates the chat connection while a screen that needs it is mounted.
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks chat active in the provider (it stays on) once a screen that needs it mounts.
 	useEffect(() => {
 		if (enabled) {
 			activate();

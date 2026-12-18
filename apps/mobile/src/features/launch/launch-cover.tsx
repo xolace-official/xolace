@@ -66,7 +66,7 @@ function CoverClock() {
 	const interactive = useEffectEvent((coverTimedOut: boolean) =>
 		markInteractive({ params: { coverTimedOut } })
 	);
-	// biome-ignore lint/plugin/no-unreasoned-effect: runs the launch cover's clock (native splash, timers, store) for the app's life.
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the launch cover's clock (native splash, timers, store) for this launch (a dev replay remounts it).
 	useEffect(
 		() =>
 			runCoverClock(useLaunch, {

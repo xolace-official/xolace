@@ -48,7 +48,7 @@ export function useOtaUpdate({
 		onUpdateReady,
 	]);
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: checks for an OTA update at launch (expo-updates).
+	// biome-ignore lint/plugin/no-unreasoned-effect: downloads the OTA update expo-updates reports, once the store-version check is done.
 	useEffect(() => {
 		if (__DEV__) {
 			return;
