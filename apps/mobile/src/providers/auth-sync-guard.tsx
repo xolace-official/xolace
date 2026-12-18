@@ -57,6 +57,9 @@ export function AuthSyncGuard() {
 			return;
 		}
 
+		// The cleanup can't stop a timer that has already fired, so a callback still awaiting
+		// the token checks this: by then Convex may have caught up, or Clerk signed out.
+		let cancelled = false;
 		const timer = setTimeout(async () => {
 			let token: string | null = null;
 			let threw = false;
@@ -64,6 +67,9 @@ export function AuthSyncGuard() {
 				token = await getTokenNow();
 			} catch {
 				threw = true;
+			}
+			if (cancelled) {
+				return;
 			}
 
 			const { action, reason } = desyncRecovery({
@@ -84,7 +90,10 @@ export function AuthSyncGuard() {
 			});
 		}, DESYNC_GRACE_MS);
 
-		return () => clearTimeout(timer);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
 	}, [isLoading, isSignedIn, isAuthenticated, reauthTick]);
 
 	return null;
