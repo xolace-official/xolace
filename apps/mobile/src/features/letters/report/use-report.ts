@@ -14,6 +14,7 @@ export function useReport(id: string): LetterReport {
 	const calls = useLettersCalls();
 	const letter = useReceivedLetter(id);
 	const closed = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-manual-memo: in the leave-when-gone effect's deps.
 	const leave = useCallback(() => {
 		if (!closed.current) {
 			closed.current = true;

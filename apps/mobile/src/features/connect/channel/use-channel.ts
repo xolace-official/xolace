@@ -14,8 +14,7 @@ import { channelState } from "./channel-model";
 export function useChannel(): ChannelScreenData {
 	const stream = useStreamConnection();
 	const router = useRouter();
-	// Stable identity is correctness, not speed: `<Channel>` treats a new instance as a new
-	// channel, so this memo stays despite the React Compiler.
+	// biome-ignore lint/plugin/no-manual-memo: identity is correctness: `<Channel>` treats a new instance as a new channel.
 	const channel = useMemo(
 		() =>
 			stream.client

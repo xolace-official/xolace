@@ -108,6 +108,7 @@ function AudioHost({
 	const { failed, playing, preview, previewEnded, started, transcript } =
 		audio.state;
 	const { currentTime, duration } = audio.clock;
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const value = useMemo(
 		() => ({
 			actions,
@@ -115,6 +116,7 @@ function AudioHost({
 		}),
 		[actions, failed, playing, preview, previewEnded, started, transcript]
 	);
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const clock = useMemo(
 		() => ({ currentTime, duration }),
 		[currentTime, duration]

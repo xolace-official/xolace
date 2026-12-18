@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { G, Rect, Line as SvgLine } from "react-native-svg";
 import { useCSSVariable } from "uniwind";
 import { type HeatmapCell, type Slot, useHeatmap } from "./context";
@@ -23,55 +22,41 @@ export function HeatmapCells({ cornerRadius, cellStyle }: HeatmapCellsProps) {
 	const radius = cornerRadius ?? chart.cornerRadius;
 	const step = grid.size + grid.gap;
 
-	const cells = useMemo(
-		() =>
-			data.flatMap((column, columnIndex) =>
-				Array.from({ length: grid.rows }, (_unused, row) => {
-					const bin = column.bins.find((candidate) => candidate.bin === row);
-					const count = bin?.count ?? 0;
-					const level = levelOf(count);
-					const override = cellStyle?.({
-						column: columnIndex,
-						count,
-						date: bin?.date,
-						level,
-						row,
-					});
-					const opacity = override?.fillOpacity ?? opacities[level];
-					const paint = (fillOpacity: number) => (
-						<Rect
-							fill={override?.fill ?? ramp[level]}
-							fillOpacity={fillOpacity}
-							height={grid.size}
-							// biome-ignore lint/suspicious/noArrayIndexKey: a cell's row is its fixed place in the grid column
-							key={`${column.bin}-${row}`}
-							rx={radius}
-							ry={radius}
-							stroke={override?.stroke}
-							strokeDasharray={override?.strokeDasharray}
-							strokeWidth={override?.strokeWidth}
-							width={grid.size}
-							x={columnIndex * step}
-							y={row * step}
-						/>
-					);
-					const lit = paint(opacity);
-					const dim =
-						inactiveOpacity === 1 ? lit : paint(opacity * inactiveOpacity);
-					return { column: columnIndex, dim, lit, row };
-				})
-			),
-		[
-			data,
-			grid,
-			step,
-			levelOf,
-			opacities,
-			ramp,
-			radius,
-			cellStyle,
-			inactiveOpacity,
-		]
+	const cells = data.flatMap((column, columnIndex) =>
+		Array.from({ length: grid.rows }, (_unused, row) => {
+			const bin = column.bins.find((candidate) => candidate.bin === row);
+			const count = bin?.count ?? 0;
+			const level = levelOf(count);
+			const override = cellStyle?.({
+				column: columnIndex,
+				count,
+				date: bin?.date,
+				level,
+				row,
+			});
+			const opacity = override?.fillOpacity ?? opacities[level];
+			const paint = (fillOpacity: number) => (
+				<Rect
+					fill={override?.fill ?? ramp[level]}
+					fillOpacity={fillOpacity}
+					height={grid.size}
+					// biome-ignore lint/suspicious/noArrayIndexKey: a cell's row is its fixed place in the grid column
+					key={`${column.bin}-${row}`}
+					rx={radius}
+					ry={radius}
+					stroke={override?.stroke}
+					strokeDasharray={override?.strokeDasharray}
+					strokeWidth={override?.strokeWidth}
+					width={grid.size}
+					x={columnIndex * step}
+					y={row * step}
+				/>
+			);
+			const lit = paint(opacity);
+			const dim =
+				inactiveOpacity === 1 ? lit : paint(opacity * inactiveOpacity);
+			return { column: columnIndex, dim, lit, row };
+		})
 	);
 
 	return (

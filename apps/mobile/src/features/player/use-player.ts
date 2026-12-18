@@ -101,6 +101,7 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const { track, isPlaying, loop, volume, pausedOffline } = p;
 	const lastSeek = useRef<Seek | null>(null);
 
+	// biome-ignore lint/plugin/no-manual-memo: PlayerProvider's Context value.
 	const player = useMemo((): Player => {
 		const live = () =>
 			nowPlaying()?.slug === slug ? nowPlayingPlayback() : null;

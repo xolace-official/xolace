@@ -91,32 +91,31 @@ give each one that stays its reasoned `biome-ignore`.
 
 Never add a `!` line: new code takes the rule.
 
-## Manual memoization in `apps/mobile` (111 calls, 43 files, 23 entries)
+## Manual memoization in `apps/mobile` (49 calls, 9 files, 9 entries)
 
 The `no-manual-memo` Grit plugin (`CODING_STANDARDS.md`, "React") is on for all of
-web and admin, which had no `useMemo`, `useCallback` or `memo()`. In mobile it is
-one override in `apps/mobile/biome.json`, built like the effects one above: `src/**`
-minus a `!` line for each folder or file that had a call when the rule landed
-(December 2026).
+mobile's `src/**` minus a `!` line, in the rule's override in `apps/mobile/biome.json`,
+for each file the React Compiler skips (`src/react-compiler-coverage.test.ts` says
+why). Their memos are the only memoization those files get, so they stay until the
+file compiles: `reflect/session/use-reflection-machine.ts` (18), `use-session.ts` (11),
+`purchases/revenuecat-context.tsx` (7), `app-lock/use-lock-settings.ts` (7),
+`heatmap-chart/tooltip.tsx` (2), and one each in `connect/use-stream-snapshot.ts`,
+`intake/founder-message/founder-marquee.tsx`, `kindling/use-trail.ts` and
+`providers/use-resilient-clerk-auth.ts`.
 
-To pay a folder off, delete its `!` line and lint it, from `apps/mobile`:
-
-```sh
-bunx biome lint src/features/app-lock
-```
-
-Drop each call it reports, unless it is one of the five cases `CODING_STANDARDS.md`
-allows; then name that case in a reasoned `biome-ignore`. Most of mobile's calls are
-in `features/reflect/session` (29), so start with the small folders.
+To pay one off, fix what its coverage entry names, delete that entry and the file's `!`
+line, then from `apps/mobile` run `bunx biome lint <file>`. Drop each call it reports,
+unless it is one of the five cases `CODING_STANDARDS.md` allows; then name that case in
+a reasoned `biome-ignore`.
 
 Never add a `!` line: new code takes the rule.
 
-## Manual memoization in `packages/ui` (48 calls, 4 files, 4 entries)
+## Manual memoization in `packages/ui` (58 calls, 4 files, 4 entries)
 
 `packages/ui` took the `no-manual-memo` rule once admin's coverage test showed web and
 admin's builds compile it. Four vendored components had calls, each a `!` line in the
-rule's override in the root `biome.json`: `file-upload.tsx` (18), `stepper.tsx` (17),
-`sortable.tsx` (11) and `sidebar.tsx` (2). The compiler skips the first three
+rule's override in the root `biome.json`: `file-upload.tsx` (20), `stepper.tsx` (21),
+`sortable.tsx` (13) and `sidebar.tsx` (4). The compiler skips the first three
 (`apps/admin/src/react-compiler-coverage.test.ts` lists why), so fix what it names
 before dropping their memos; in `stepper.tsx` and `sortable.tsx` the memos themselves
 are part of why it skips. Pay one off as for mobile: delete its `!` line, then

@@ -1,5 +1,4 @@
 import { useThemeColor } from "heroui-native";
-import { useCallback } from "react";
 import { Pressable } from "react-native";
 import Animated, {
 	cancelAnimation,
@@ -71,7 +70,7 @@ export function HoldToContinueButton({
 			: 0;
 	});
 
-	const handlePressIn = useCallback(() => {
+	const handlePressIn = () => {
 		playSoftPress();
 		// The fill is the hold timer, not decoration: under reduce motion a plain
 		// withTiming completes instantly and a single tap would pass the gate.
@@ -82,9 +81,9 @@ export function HoldToContinueButton({
 			})
 		);
 		pressScale.set(withTiming(PRESS_SCALE, { duration: PRESS_SCALE_IN }));
-	}, [fillProgress, pressScale, holdDurationMs]);
+	};
 
-	const handlePressOut = useCallback(() => {
+	const handlePressOut = () => {
 		if (fillProgress.get() === 1) {
 			pressScale.set(
 				withTiming(1, { duration: PRESS_SCALE_OUT }, () => {
@@ -96,22 +95,20 @@ export function HoldToContinueButton({
 			fillProgress.set(withTiming(0, { duration: PRESS_SCALE_OUT }));
 			pressScale.set(withTiming(1, { duration: PRESS_SCALE_IN }));
 		}
-	}, [fillProgress, pressScale, onComplete]);
+	};
 
-	const handleButtonLayout = useCallback(
-		(event: { nativeEvent: { layout: { width: number } } }) => {
-			buttonWidthShared.set(event.nativeEvent.layout.width);
-		},
-		[buttonWidthShared]
-	);
+	const handleButtonLayout = (event: {
+		nativeEvent: { layout: { width: number } };
+	}) => {
+		buttonWidthShared.set(event.nativeEvent.layout.width);
+	};
 
-	const handleTextLayout = useCallback(
-		(event: { nativeEvent: { layout: { width: number; x: number } } }) => {
-			textXShared.set(event.nativeEvent.layout.x);
-			textWidthShared.set(event.nativeEvent.layout.width);
-		},
-		[textXShared, textWidthShared]
-	);
+	const handleTextLayout = (event: {
+		nativeEvent: { layout: { width: number; x: number } };
+	}) => {
+		textXShared.set(event.nativeEvent.layout.x);
+		textWidthShared.set(event.nativeEvent.layout.width);
+	};
 
 	const containerAnimatedStyle = useAnimatedStyle(() => ({
 		transform: [{ scale: pressScale.get() }],

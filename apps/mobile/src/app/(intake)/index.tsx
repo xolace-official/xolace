@@ -29,6 +29,7 @@ export default function IntakeIndex() {
 	const started = useRef<boolean>(false);
 	const leaving = useRef<boolean>(false);
 	useFocusEffect(
+		// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
 		useCallback(() => {
 			leaving.current = false;
 		}, [])

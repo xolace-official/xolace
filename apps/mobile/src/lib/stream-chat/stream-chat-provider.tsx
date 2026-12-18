@@ -123,6 +123,7 @@ export function StreamChatProvider({
 	const killed = liveStatus?.enabled === false;
 	const active = !killed && (activated || plan.activateNow);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the Context Provider value's deps.
 	const retry = useCallback(() => {
 		setError(false);
 		setCredential(null);
@@ -130,6 +131,7 @@ export function StreamChatProvider({
 		setAttempt((n) => n + 1);
 	}, []);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the activation effect's deps and the Provider value.
 	const activate = useCallback(() => setActivated(true), []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the trigger: retry asks for a fresh token even when nothing else changed.
@@ -240,6 +242,7 @@ export function StreamChatProvider({
 		};
 	}, [client, active, credential, keyMismatch, getStreamToken]);
 
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const value = useMemo(() => {
 		let status: StreamStatus = "connecting";
 		if (ready && !killed) {

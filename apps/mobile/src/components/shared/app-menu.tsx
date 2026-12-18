@@ -75,6 +75,7 @@ export function AppMenu<K extends string>({
 	// Held here so a layer's back can close it: inside a Modal, back never reaches the
 	// BackHandler HeroUI's menu listens on.
 	const [open, setOpen] = useState(false);
+	// biome-ignore lint/plugin/no-manual-memo: in useCloseOnLayerBack's effect deps.
 	const close = useCallback(() => setOpen(false), []);
 	useCloseOnLayerBack(open, close);
 	return (

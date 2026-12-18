@@ -33,6 +33,7 @@ export function useDiscardCheck(holdsWords: boolean, onLost: () => void) {
 	// Only while the sheet is focused: a screen opened over it (What's new)
 	// keeps its own Back.
 	useFocusEffect(
+		// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
 		useCallback(() => {
 			if (!(ANDROID && guarded)) {
 				return;

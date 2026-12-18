@@ -34,6 +34,7 @@ export function useUnreadBadge(): number | null {
 	const { client, status } = useStreamStatus();
 	const connected = status === "ready" ? client : null;
 
+	// biome-ignore lint/plugin/no-manual-memo: useSyncExternalStore subscribe: a new function resubscribes every render.
 	const subscribe = useCallback(
 		(onStoreChange: () => void) => {
 			if (!connected) {

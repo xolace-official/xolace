@@ -71,6 +71,7 @@ export const usePlayerClock = (): PlayerClock => use(ClockContext);
 export function PlayerData({ children }: { children: ReactNode }) {
 	const { player, clock } = usePlayerData();
 	const { position, duration } = clock;
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const clockValue = useMemo(
 		() => ({ duration, position }),
 		[duration, position]
