@@ -53,12 +53,18 @@ exists, say in the PR that the tier was not run.
 
 | When | Run |
 |---|---|
-| Iterating | `bun run check:changed` (below). `--quick` for sibling tests only, `--base <ref>` to compare elsewhere, `--list` to dry-run |
+| Iterating | `bun run check:changed` (below). `--quick` for sibling tests only, `--base <ref>` to compare elsewhere, `--list` to dry-run, `--full` / `--compact` for the output, `--no-cache` to rerun a pass |
 | One test file | `bunx vitest run <file>` inside the package, or `bunx turbo run test -F <pkg> -- <file>`; root scripts: `bun test scripts/` |
 | Before a PR | `bunx turbo run check-types lint test`, `bun run check` and `bun run knip` (unused files, exports and dependencies; mobile only for now) |
 
 ## How `check:changed` decides
 
+- Output: compact when stdout is not a terminal (an agent's shell): one plan line,
+  then only failing steps' output and the summary. A terminal gets everything.
+- Cache: a pass is saved in `.xolace/check-changed-pass.json`, keyed by the base,
+  the diff, untracked files and the options; rerunning on the same diff answers
+  from it at once. It can't see `node_modules`, `.env` files or deployment state:
+  after changing those, pass `--no-cache`.
 - Base: merge-base of `HEAD` with the ref in `.xolace/base` (written by
   `setup:worktree --base`), else `origin/dev` (else `dev`, else `main`);
   `--base <ref>` overrides. Files = committed since base + staged + unstaged
