@@ -10,6 +10,7 @@ export function LaunchHold({ reason }: { reason: HoldReason }) {
 	useLaunchHold(true, reason);
 	const revealed = useLaunchRevealed();
 	const [spinnerDue, setSpinnerDue] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer before the hold may show its spinner.
 	useEffect(() => {
 		if (revealed) {
 			return waitForQuietSpinner(() => setSpinnerDue(true));

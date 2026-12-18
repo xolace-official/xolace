@@ -56,6 +56,7 @@ export const useStreamStatus = () => use(StreamStatusContext);
 export function useStreamConnection(enabled = true) {
 	const value = use(StreamStatusContext);
 	const { activate } = value;
+	// biome-ignore lint/plugin/no-unreasoned-effect: activates the chat connection while a screen that needs it is mounted.
 	useEffect(() => {
 		if (enabled) {
 			activate();
@@ -108,6 +109,7 @@ export function StreamChatProvider({
 		api.xolacerChat.status,
 		activated || cachedEnabled ? {} : "skip"
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: caches chat's enabled flag in device storage when Convex answers.
 	useEffect(() => {
 		if (liveStatus) {
 			setChatEnabledCached(liveStatus.enabled);
@@ -135,6 +137,7 @@ export function StreamChatProvider({
 	const activate = useCallback(() => setActivated(true), []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the trigger: retry asks for a fresh token even when nothing else changed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: fetches a Stream token (and writes it to storage) when one is needed.
 	useEffect(() => {
 		if (!(active && clerkUserId) || credential) {
 			return;
@@ -160,6 +163,7 @@ export function StreamChatProvider({
 	}, [getStreamToken, clerkUserId, credential, attempt, active]);
 
 	const keyMismatch = !!credential && credential.apiKey !== STREAM_API_KEY;
+	// biome-ignore lint/plugin/no-unreasoned-effect: logs a Stream key mismatch to the console.
 	useEffect(() => {
 		if (!keyMismatch) {
 			return;
@@ -169,6 +173,7 @@ export function StreamChatProvider({
 		);
 	}, [keyMismatch]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: connects the Stream client while active, and disconnects it.
 	useEffect(() => {
 		if (!(client && active && credential) || keyMismatch) {
 			return;

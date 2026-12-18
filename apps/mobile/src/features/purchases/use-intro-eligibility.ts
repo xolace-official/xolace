@@ -10,6 +10,7 @@ type Status = "pending" | "eligible" | "ineligible";
 export function useIntroEligibility(productId: string | null): boolean {
 	const [status, setStatus] = useState<Status>("pending");
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks the App Store whether this product's intro offer applies.
 	useEffect(() => {
 		if (Platform.OS !== "ios" || !productId) {
 			return;

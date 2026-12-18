@@ -7,6 +7,7 @@ import { readStreamCredential } from "@/lib/stream-chat/stream-credential";
 export function ChatLocalDataGuard() {
 	const { isLoaded, userId } = useAuth();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: resets Stream's on-device chat data when the signed-in account changes.
 	useEffect(() => {
 		if (!isLoaded) {
 			return;

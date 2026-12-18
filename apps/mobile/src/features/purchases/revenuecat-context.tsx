@@ -118,6 +118,7 @@ export function RevenueCatProvider({
 		? hasActiveEntitlement(customerInfo)
 		: appConfig.devIsPlus;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: configures the RevenueCat SDK and its customer-info listener.
 	useEffect(() => {
 		if (!PAYMENTS) {
 			return;
@@ -167,6 +168,7 @@ export function RevenueCatProvider({
 		};
 	}, []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: logs the Convex account into RevenueCat.
 	useEffect(() => {
 		if (!(configured && appUserId)) {
 			return;
@@ -184,6 +186,7 @@ export function RevenueCatProvider({
 		};
 	}, [configured, appUserId]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: logs RevenueCat out when the account signs out.
 	useEffect(() => {
 		if (!configured || isAuthLoading || isAuthenticated) {
 			return;

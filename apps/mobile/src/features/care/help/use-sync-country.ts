@@ -34,6 +34,7 @@ export function useSyncCountry(
 	const stored = preferences?.country;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: retry is the trigger: the timer bumps it to try a failed report again.
+	// biome-ignore lint/plugin/no-unreasoned-effect: reports the device region to Convex, retrying on a timer.
 	useEffect(() => {
 		if (!loaded) {
 			return;
@@ -69,6 +70,7 @@ export function useSyncCountry(
 			});
 	}, [loaded, stored, accountId, region, retry, setCountry]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the retry timer on unmount.
 	useEffect(
 		() => () => {
 			if (retryTimer.current) {

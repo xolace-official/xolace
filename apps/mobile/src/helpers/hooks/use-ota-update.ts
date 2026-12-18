@@ -48,6 +48,7 @@ export function useOtaUpdate({
 		onUpdateReady,
 	]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: checks for an OTA update at launch (expo-updates).
 	useEffect(() => {
 		if (__DEV__) {
 			return;
@@ -55,6 +56,7 @@ export function useOtaUpdate({
 		handleUpdate();
 	}, [handleUpdate]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: rechecks for an OTA update when AppState brings the app back.
 	useEffect(() => {
 		if (__DEV__) {
 			return;

@@ -1,5 +1,5 @@
 import { usePathname } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import { tappedSince } from "@/lib/last-notification-tap";
@@ -36,19 +36,20 @@ export interface OpenAskProps {
 export function useOpenAsk({ firstRun, uncovered }: OpenAskProps): void {
 	const pathname = usePathname();
 	const ctx = useFullContext();
-	const path = useRef(pathname);
+	const pathnameNow = useEffectEvent(() => pathname);
 	const linked = useRef<boolean>(false);
 	const [urlRead, setUrlRead] = useState(false);
 	const [open, setOpen] = useState<Open | null>(() => ({ at: 0, firstRun }));
 	const noteRatingsSignal = useAppStore((s) => s.noteRatingsSignal);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: notes a help-route visit in the ratings store as navigation reaches one.
 	useEffect(() => {
-		path.current = pathname;
 		if (isHelpRoute(pathname)) {
 			noteRatingsSignal("help");
 		}
 	}, [pathname, noteRatingsSignal]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: reads the launch URL and listens for links (Linking) and AppState.
 	useEffect(() => {
 		let alive = true;
 		Linking.getInitialURL()
@@ -83,6 +84,7 @@ export function useOpenAsk({ firstRun, uncovered }: OpenAskProps): void {
 
 	const createdAt = ctx?.user.createdAt;
 	const cardWaiting = ctx?.hasPendingFollowUp ?? false;
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that decides whether to open the rating ask once the app is uncovered.
 	useEffect(() => {
 		if (!(open && uncovered && urlRead) || createdAt === undefined) {
 			return;
@@ -99,7 +101,7 @@ export function useOpenAsk({ firstRun, uncovered }: OpenAskProps): void {
 			const moment = {
 				blocked: store.homeSheetBlocking,
 				linked: linked.current || tappedSince(open.at),
-				pathname: path.current,
+				pathname: pathnameNow(),
 			};
 			linked.current = false;
 			const now = Date.now();

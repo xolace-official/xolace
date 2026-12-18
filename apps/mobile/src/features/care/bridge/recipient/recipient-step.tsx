@@ -51,6 +51,7 @@ export function RecipientStep() {
 	const addressRef = useRef<TextInputInstance | null>(null);
 	const insets = useSafeAreaInsets();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that focuses the address field once a relationship is picked.
 	useEffect(() => {
 		if (!relationship) {
 			return;

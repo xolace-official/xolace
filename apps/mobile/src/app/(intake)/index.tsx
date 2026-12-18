@@ -34,6 +34,7 @@ export default function IntakeIndex() {
 			leaving.current = false;
 		}, [])
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tracks intake_started in PostHog once the context arrives.
 	useEffect(() => {
 		if (started.current || context === undefined) {
 			return;

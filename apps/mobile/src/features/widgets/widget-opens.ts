@@ -42,6 +42,7 @@ export function noteWidgetOpen(path: string) {
 export function useRecordWidgetOpens(
 	record: (args: { event: "opened" }) => Promise<unknown>
 ) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: flushes recorded widget opens to Convex on mount and whenever a new open is noted.
 	useEffect(() => {
 		let live = true;
 		let inFlight = false;

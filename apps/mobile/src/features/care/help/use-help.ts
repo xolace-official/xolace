@@ -60,6 +60,7 @@ export function useHelp({ from, says }: HelpOptions): HelpScreenData {
 	const country = countryOf(choice);
 
 	const counted = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tracks crisis_resources_opened in PostHog once per open.
 	useEffect(() => {
 		if (counted.current) {
 			return;

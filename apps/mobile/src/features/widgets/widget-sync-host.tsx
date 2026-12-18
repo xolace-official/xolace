@@ -55,6 +55,7 @@ export function WidgetSyncHost() {
  * Clerk never loads, so it waits: nothing says the session is gone yet.
  */
 export function useClearWidgetWhileSignedOut(signedOut: boolean) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the native widget while signed out.
 	useEffect(() => {
 		if (signedOut) {
 			clearWidget().catch(() => undefined);
