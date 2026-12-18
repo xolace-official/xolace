@@ -1,32 +1,40 @@
 export const HELD_R = 125;
 export const COIN_D = HELD_R * 2;
 
-export type Pt = { x: number; y: number; r: number };
-export type NamePt = { x: number; y: number; s: number };
+export interface Pt {
+	r: number;
+	x: number;
+	y: number;
+}
+export interface NamePt {
+	s: number;
+	x: number;
+	y: number;
+}
 
-export type Pose = {
+export interface Pose {
+	alpha: number;
+	band: number;
+	bloom: number;
 	cx: number;
 	cy: number;
-	r: number;
-	spin: number;
-	tiltX: number;
-	tiltY: number;
-	roll: number;
-	recede: number;
-	spread: number;
-	power: number;
+	dim: number;
+	mt: number;
 	nameA: number;
-	bloom: number;
-	band: number;
+	ns: number;
 	nx: number;
 	ny: number;
-	ns: number;
-	alpha: number;
-	dim: number;
+	power: number;
+	r: number;
+	recede: number;
+	roll: number;
 	rvA: number[];
 	rvY: number[];
-	mt: number;
-};
+	spin: number;
+	spread: number;
+	tiltX: number;
+	tiltY: number;
+}
 
 export const RV = {
 	chrome: 5,

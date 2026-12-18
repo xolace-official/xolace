@@ -23,6 +23,7 @@ import type { AuthProvider } from "../use-sign-in";
 import { SeatButton } from "./seat-button";
 import { SeatGiftLink } from "./seat-gift-link";
 import { useSeatIn } from "./seat-in";
+import { seatProviders } from "./seat-providers";
 import { SeatTerms } from "./seat-terms";
 import { SeatWords } from "./seat-words";
 
@@ -35,17 +36,18 @@ const BACK_H = 38;
 const BACK_GAP = 8;
 const BACK_TEXT_MAX = 2;
 const BOTTOM_GAP = 20;
+const PROVIDERS = seatProviders();
 
-type Props = {
+interface Props {
 	eng: SharedValue<SEng>;
-	stage: Stage;
-	open: boolean;
-	reduced: boolean;
-	signing: AuthProvider | null;
-	seated: boolean;
 	onBack: () => void;
 	onSignIn: (provider: AuthProvider) => void;
-};
+	open: boolean;
+	reduced: boolean;
+	seated: boolean;
+	signing: AuthProvider | null;
+	stage: Stage;
+}
 
 const LOG_TOKENS = ["first-run-log-1", "first-run-log-2"] as const;
 
@@ -158,20 +160,16 @@ export function SeatSheet({
 				<View className="mb-3 px-1">
 					<SeatWords eng={eng} seated={seated} />
 				</View>
-				<SeatButton
-					busy={signing === "apple"}
-					disabled={signing !== null}
-					eng={eng}
-					onPress={() => onSignIn("apple")}
-					provider="apple"
-				/>
-				<SeatButton
-					busy={signing === "google"}
-					disabled={signing !== null}
-					eng={eng}
-					onPress={() => onSignIn("google")}
-					provider="google"
-				/>
+				{PROVIDERS.map((provider) => (
+					<SeatButton
+						busy={signing === provider}
+						disabled={signing !== null}
+						eng={eng}
+						key={provider}
+						onPress={() => onSignIn(provider)}
+						provider={provider}
+					/>
+				))}
 				<View className="mt-1.5 gap-3.5 px-1">
 					<SeatGiftLink disabled={signing !== null} eng={eng} />
 					<SeatTerms eng={eng} />

@@ -1,3 +1,4 @@
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
@@ -8,16 +9,16 @@ import { COPY } from "@/features/lantern/copy";
 import { lanternShareUrl } from "@/lib/lantern-share-links";
 import { trackLibrary } from "@/lib/library-analytics";
 
-export type EntryRef = {
+export interface EntryRef {
 	_id: Id<"library_entries">;
 	slug: string;
 	title: string;
-};
+}
 
-export type EntryActions = {
+export interface EntryActions {
 	setSaved: (entry: EntryRef, saved: boolean) => Promise<void>;
 	share: (entry: EntryRef) => void;
-};
+}
 
 const logDropped = (e: unknown) => console.warn("[lantern] save dropped:", e);
 
@@ -38,7 +39,9 @@ export function useEntryActions(): EntryActions {
 				if (action === Share.sharedAction) {
 					trackLibrary(posthog, "library_entry_shared", { slug: entry.slug });
 				}
-			} catch {}
+			} catch (error) {
+				captureException(error);
+			}
 		},
 	};
 }

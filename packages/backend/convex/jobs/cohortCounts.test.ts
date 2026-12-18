@@ -19,7 +19,7 @@ function fakeCtx(rowCount: number) {
 				writes.push({ doc, table });
 				return Promise.resolve("id");
 			},
-			query: (table: string) => ({
+			query: (_table: string) => ({
 				withIndex: () => ({
 					take: (n: number) => Promise.resolve(rows.slice(0, n)),
 					unique: () => Promise.resolve(null),

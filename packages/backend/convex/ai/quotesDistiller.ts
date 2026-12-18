@@ -53,7 +53,7 @@ export const loadEmotionalContext = internalQuery({
 		}
 
 		// Load emotional metadata for each session (privacy-safe: no rawInput)
-		const contextItems = [];
+		const contextItems: NonNullable<EmotionalContext>["sessions"] = [];
 		for (const session of recentSessions) {
 			const metadata = await ctx.db
 				.query("emotional_metadata")
@@ -197,7 +197,7 @@ export async function distillQuoteForUser(
 	}
 ): Promise<string | null> {
 	try {
-		const refMs = new Date(args.date + "T00:00:00Z").getTime();
+		const refMs = new Date(`${args.date}T00:00:00Z`).getTime();
 
 		const [context, recentQuotes, memory, replies, dayShape] =
 			await Promise.all([

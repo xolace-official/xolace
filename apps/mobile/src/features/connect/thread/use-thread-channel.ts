@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { useEffect, useMemo, useState } from "react";
@@ -9,6 +9,7 @@ import type { ThreadConversation } from "./thread-model";
 export function useLocalChannelState(channel: Channel | null) {
 	const [settledCid, setSettledCid] = useState<string | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: loads and watches the thread's Stream channel.
 	useEffect(() => {
 		if (!channel || channel.initialized || channel.offlineMode) {
 			return;
@@ -50,6 +51,7 @@ function useTouchOnSend(
 	const id = conversation?.id;
 	const open = conversation?.status === "open";
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: listens for my own new Stream messages and touches the conversation in Convex.
 	useEffect(() => {
 		if (!(channel && id && open)) {
 			return;
@@ -59,7 +61,7 @@ function useTouchOnSend(
 				return;
 			}
 			touch({ conversationId: id }).catch((error: unknown) =>
-				Sentry.captureException(error, { tags: { action: "touch" } })
+				captureException(error, { tags: { action: "touch" } })
 			);
 		});
 		return unsubscribe;
@@ -71,8 +73,7 @@ export function useThreadChannel(
 	conversation: ThreadConversation | null | undefined
 ) {
 	const channelId = conversation?.streamChannelId;
-	// Stable identity is correctness, not speed: `<Channel>` treats a new instance as a new
-	// conversation, so this memo stays despite the React Compiler.
+	// biome-ignore lint/plugin/no-manual-memo: identity is correctness: `<Channel>` treats a new instance as a new conversation.
 	const channel = useMemo(
 		() => (client && channelId ? client.channel("messaging", channelId) : null),
 		[client, channelId]

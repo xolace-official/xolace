@@ -1,5 +1,8 @@
+const ENDS_IN_PUNCTUATION = /[.!?…]$/;
+
 export const COPY = {
 	draft: {
+		ai: "Drafted by AI",
 		back: "Back",
 		done: "Done",
 		doneHint: "Finish and return home",
@@ -17,7 +20,9 @@ export const COPY = {
 		share: (name: string) => `Share with ${name}`,
 		sub: "Shaped around what you felt. Edit it until it sounds like you, then share when you're ready.",
 		title: (name: string) =>
-			/[.!?…]$/.test(name) ? `A message for ${name}` : `A message for ${name}.`,
+			ENDS_IN_PUNCTUATION.test(name)
+				? `A message for ${name}`
+				: `A message for ${name}.`,
 	},
 	intro: {
 		begin: "Begin",

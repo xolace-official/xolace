@@ -91,6 +91,7 @@ export function Dots({
 			style={[{ bottom: insets.bottom + CTA_H + DOTS_ABOVE_CTA }, style]}
 		>
 			{Array.from({ length: total }, (_, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: one dot per place: a fixed count that never reorders
 				<Dot eng={eng} i={i} key={i} off={off} on={on} />
 			))}
 		</Animated.View>

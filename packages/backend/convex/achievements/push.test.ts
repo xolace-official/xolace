@@ -21,10 +21,15 @@ import type { Doc } from "../_generated/dataModel";
 import { HELD_RETRIES } from "../lib/missedBeat";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import { awardAchievement, FOLD_AFTER_MS } from "./award";
 import { type AchievementId, findAchievement } from "./catalog";
 
-type Sent = { notification: { title?: string; body?: string; data?: unknown } };
+const SPARK = /spark/i;
+
+interface Sent {
+	notification: { title?: string; body?: string; data?: unknown };
+}
 const sentPushes = vi.hoisted(() => [] as Sent[]);
 /** Holds the user in the app across retries without hourly heartbeats. */
 const presence = vi.hoisted(() => ({ stuckInApp: false }));
@@ -32,8 +37,9 @@ const presence = vi.hoisted(() => ({ stuckInApp: false }));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		sentPushes.push(args);
+		return Promise.resolve();
 	},
 }));
 vi.mock("../presence", async (orig) => {
@@ -71,12 +77,15 @@ const setPrefs = (
 	notifications: Partial<Doc<"preferences">["notifications"]>
 ) =>
 	user.root.run(async (ctx) => {
-		const p = (await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique())!;
+		const p = must(
+			await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique(),
+			"the preferences row"
+		);
 		await ctx.db.patch("preferences", p._id, {
 			notifications: { ...p.notifications, ...notifications },
 		});
@@ -278,7 +287,7 @@ describe("the missed-badge push (#700)", () => {
 		const user = await notifiable();
 		await earn(user, "first-session");
 		await nextDay(user);
-		expect(JSON.stringify(sentPushes)).not.toMatch(/spark/i);
+		expect(JSON.stringify(sentPushes)).not.toMatch(SPARK);
 	});
 
 	it("never pushes a backfilled badge", async () => {

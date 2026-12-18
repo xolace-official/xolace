@@ -12,10 +12,10 @@ const FLUX_SIZE = 150;
 const STOP_ICON = { android: "stop", ios: "stop.fill", web: "stop" } as const;
 const STOP_ICON_SIZE = 24;
 
-type Props = {
+interface Props {
 	onDone: (transcript: string) => void;
 	onUnavailable: (reason: MicFailure) => void;
-};
+}
 
 export function ListenStep({ onDone, onUnavailable }: Props) {
 	const take = useListenTake({ onDone, onUnavailable });

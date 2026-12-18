@@ -4,7 +4,7 @@
  * backfilled badge pops up as if just earned, a dismissed badge comes back,
  * or one user stamps another's badges as seen.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
@@ -25,6 +25,15 @@ const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 			await awardAchievement(ctx, user.profileId, id, at);
 		}
 	});
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("unseen", () => {
 	it("never lists a backfilled badge", async () => {

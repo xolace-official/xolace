@@ -1,4 +1,6 @@
+import { Platform } from "react-native";
 import type { IconName } from "@/components/shared/icon";
+import { LOCK_TIMEOUT_IDS, type LockTimeout } from "@/lib/lock-timeouts";
 
 export const PRIVACY_COPY = {
 	a11y: (line: string, memory: boolean, share: boolean) =>
@@ -19,6 +21,17 @@ export const PRIVACY_COPY = {
 		ok: "Delete them",
 		title: (ago: string) => `Delete sessions older than ${ago}?`,
 	},
+	appLock: "This phone",
+	appLockNote: (away: string) =>
+		`Xolace asks for ${
+			Platform.OS === "ios"
+				? "Face ID, Touch ID or your phone’s passcode"
+				: "your fingerprint, face or your phone’s PIN"
+		} when it opens, and ${away}.`,
+	appLockRow: "App lock",
+	appLockTimeout: "Lock after",
+	appLockUnavailable:
+		"Set a passcode on your phone to use the app lock. Xolace uses your phone’s own lock.",
 	copy: "Get a copy of my data",
 	copyUrl: "mailto:privacy@xolaceinc.com?subject=A%20copy%20of%20my%20data",
 	copyValue: "Email",
@@ -56,6 +69,20 @@ export const PRIVACY_COPY = {
 	yourData: "Your data",
 } as const;
 
+const TIMEOUT_WORDS: Record<LockTimeout, { away: string; label: string }> = {
+	"1_hour": { away: "after an hour away", label: "1 hour" },
+	"1_minute": { away: "after a minute away", label: "1 minute" },
+	"5_minutes": { away: "after 5 minutes away", label: "5 minutes" },
+	"15_minutes": { away: "after 15 minutes away", label: "15 minutes" },
+	immediately: { away: "each time you come back to it", label: "Immediately" },
+};
+
+/** How long Xolace may stay in the background before the app lock comes back (#1138). */
+export const APP_LOCK_TIMEOUTS = LOCK_TIMEOUT_IDS.map((id) => ({
+	id,
+	...TIMEOUT_WORDS[id],
+}));
+
 export type Retention = "indefinite" | "1_year" | "6_months";
 
 export const RETENTION: readonly {
@@ -90,15 +117,15 @@ export const RETENTION: readonly {
 
 export type SheetKind = "data" | "account";
 
-export type DeleteSheetCopy = {
-	title: string;
-	lead: string;
-	goes: readonly string[];
-	stays: readonly string[];
+export interface DeleteSheetCopy {
 	confirm: string;
-	keep: string;
 	done: string;
-};
+	goes: readonly string[];
+	keep: string;
+	lead: string;
+	stays: readonly string[];
+	title: string;
+}
 
 export const DELETE_COPY = {
 	confirmHint: "Can't be undone.",

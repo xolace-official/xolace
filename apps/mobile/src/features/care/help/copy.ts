@@ -1,5 +1,6 @@
 export const COPY = {
 	actions: { call: "Call", email: "Email", open: "Open" },
+	close: "Close",
 	directory: {
 		sub: "IASP's worldwide directory of crisis centres",
 		title: "Find a crisis centre",

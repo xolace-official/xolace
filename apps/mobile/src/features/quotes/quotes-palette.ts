@@ -33,7 +33,10 @@ const TILE_VEIL = {
 	light: "rgba(0,0,0,0.18)",
 } as const;
 
-type Scrimmed = { ink: "light" | "dark"; drawn?: "poster" | "night" };
+interface Scrimmed {
+	drawn?: "poster" | "night";
+	ink: "light" | "dark";
+}
 
 const bare = (b: Scrimmed) => b.ink === "dark" && b.drawn === "poster";
 

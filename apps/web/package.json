@@ -8,7 +8,8 @@
     "codegen": "varlock codegen",
     "dev": "next dev --port 3001",
     "lint": "biome check .",
-    "start": "next start"
+    "start": "next start",
+    "test": "vitest run"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.15",
@@ -34,6 +35,7 @@
     "@types/react-dom": "catalog:",
     "@xolace/config": "workspace:*",
     "tailwindcss": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

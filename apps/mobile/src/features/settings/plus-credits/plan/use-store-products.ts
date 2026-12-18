@@ -15,6 +15,7 @@ export function useStoreProducts(productId: string | null) {
 		products: PurchasesStoreProduct[];
 	} | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: fetches this product's store details from RevenueCat.
 	useEffect(() => {
 		if (!productId) {
 			return;

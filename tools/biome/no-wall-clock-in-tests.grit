@@ -1,0 +1,24 @@
+// A test that reads the real clock passes or fails with the time it runs at, and
+// can pass only because two readings landed together. A file that turns on fake
+// timers is exempt: there Date.now() reads the time the test set. So is one that
+// calls stubTelegramEachTest(), which turns them on around each test.
+language js
+
+or {
+	`Date.now()`,
+	`performance.now()`,
+	`new Date()`
+} as $read where {
+	$program <: not contains or {
+		`vi.useFakeTimers($...)`,
+		`stubTelegramEachTest()`
+	},
+	$read <: not within or {
+		`vi.setSystemTime($...)`,
+		`$_.mockReturnValue($...)`,
+		`$_.mockReturnValueOnce($...)`,
+		`$_.mockImplementation($...)`,
+		`$_.mockImplementationOnce($...)`
+	},
+	register_diagnostic(span=$read, message="This test reads the real clock, so it can pass or fail with the time it runs at. Call vi.useFakeTimers() and set the time with vi.setSystemTime(...), or use a fixed timestamp (.agents/rules/testing.md, Writing tests).")
+}

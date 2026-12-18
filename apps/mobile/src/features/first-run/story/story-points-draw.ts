@@ -185,7 +185,7 @@ export function embers(c: SkCanvas, e: SEng, a: number, ink: FireInk) {
 		let o: number;
 		let s = band.s * 1.5;
 		if (e.rm) {
-			o = band.o;
+			({ o } = band);
 		} else {
 			const at = 450 + p.rank * 62;
 			const q = seg(bb, at, at + 260);
@@ -220,12 +220,10 @@ export function seat(c: SkCanvas, e: SEng, so: number, ink: FireInk) {
 		return;
 	}
 	const aa = ageAuth(e);
-	const seated =
-		aa >= AUTH.seated
-			? e.rm
-				? 1
-				: ease(seg(aa, AUTH.seated, AUTH.seated + 600))
-			: 0;
+	let seated = 0;
+	if (aa >= AUTH.seated) {
+		seated = e.rm ? 1 : ease(seg(aa, AUTH.seated, AUTH.seated + 600));
+	}
 	const logIn = e.rm ? 1 : ease(seg(sa, 420, 870));
 	const br =
 		0.35 *

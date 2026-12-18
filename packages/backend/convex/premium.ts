@@ -132,16 +132,17 @@ export const onEntitlementActivated = internalMutation({
 		}
 		// Steadiness insights never ran while free (#525): one run now. This hook
 		// fires only on inactive → active (an upgrade or a return), never on a renewal.
-		if (profile?.firstSessionAt !== undefined) {
-			if (!(await hasInsights(ctx, profile._id))) {
-				await ctx.scheduler.runAfter(
-					0,
-					internal.ai.reflectionAgent.trigger.runOnUpgrade,
-					{
-						emotionalProfileId: profile._id,
-					}
-				);
-			}
+		if (
+			profile?.firstSessionAt !== undefined &&
+			!(await hasInsights(ctx, profile._id))
+		) {
+			await ctx.scheduler.runAfter(
+				0,
+				internal.ai.reflectionAgent.trigger.runOnUpgrade,
+				{
+					emotionalProfileId: profile._id,
+				}
+			);
 		}
 		if (!profile?.pendingKindlingSessionId) {
 			return;

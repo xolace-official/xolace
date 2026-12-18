@@ -42,20 +42,26 @@ const MOOD_ACTS: Record<Mood, Act> = {
 	warm: "rest",
 };
 
-type Props = { mood: Mood; palette?: PaletteName; size: number };
+interface Props {
+	mood: Mood;
+	palette?: PaletteName;
+	size: number;
+}
 
 export function MoodFlux({ mood, palette, size }: Props) {
 	const reduced = useEffectiveReducedMotion();
 	const face = useFace(MOOD_POSES[mood]);
 
-	useEffect(() => face.to(MOOD_POSES[mood]), [face.to, mood]);
 	const arrive = useEffectEvent(() => {
+		face.to(MOOD_POSES[mood]);
 		if (mood === "happy") {
 			face.hop();
 		} else if (mood === "warm") {
 			face.nod();
 		}
 	});
+	// biome-ignore lint/correctness/useExhaustiveDependencies: mood is the trigger: each new mood plays its pose and arrival gesture; the effect event reads it fresh.
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the face (Reanimated shared values) to each new mood's pose and gesture.
 	useEffect(() => arrive(), [mood]);
 
 	return (
@@ -100,6 +106,7 @@ export function MoodFlux({ mood, palette, size }: Props) {
 export function useSaying(line: string) {
 	const reduced = useEffectiveReducedMotion();
 	const [saying, setSaying] = useState(true);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that keeps the mouth talking for as long as the line takes to type.
 	useEffect(() => {
 		if (reduced) {
 			setSaying(false);
@@ -115,10 +122,15 @@ export function useSaying(line: string) {
 	return saying;
 }
 
-type RingProps = { delay: number; inset: number; reduced: boolean };
+interface RingProps {
+	delay: number;
+	inset: number;
+	reduced: boolean;
+}
 
 function SoundRing({ delay, inset, reduced }: RingProps) {
 	const progress = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the ring's repeating Reanimated animation.
 	useEffect(() => {
 		if (reduced) {
 			cancelAnimation(progress);
@@ -152,14 +164,15 @@ function SoundRing({ delay, inset, reduced }: RingProps) {
 	);
 }
 
-type DotProps = {
+interface DotProps {
 	delay: number;
 	reduced: boolean;
 	style: { height: number; left: number; top: number; width: number };
-};
+}
 
 function ThoughtDot({ delay, reduced, style }: DotProps) {
 	const opacity = useSharedValue(DOT_DIM);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the dot's repeating Reanimated pulse.
 	useEffect(() => {
 		if (reduced) {
 			cancelAnimation(opacity);

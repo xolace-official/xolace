@@ -105,12 +105,12 @@ export function KindlingCard({ width }: { width: number }) {
 	);
 }
 
-type BodyProps = {
-	layer: Layer;
+interface BodyProps {
 	kindling: KindlingView | null | undefined;
-	width: number;
+	layer: Layer;
 	onScreen: SharedValue<boolean>;
-};
+	width: number;
+}
 
 function Body({ layer, kindling, width, onScreen }: BodyProps) {
 	if (layer === SKELETON) {

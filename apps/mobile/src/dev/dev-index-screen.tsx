@@ -8,6 +8,8 @@ import { DEV_REGISTRY } from "@/dev/discovered";
 import type { DevProblem } from "@/dev/registry";
 import { cn } from "@/lib/cn";
 
+const LEADING_DOT_SLASH = /^\.\//;
+
 function StateRow({
 	feature,
 	state,
@@ -43,7 +45,7 @@ function ProblemRow({ problem, last }: { problem: DevProblem; last: boolean }) {
 			className={cn("gap-0.5 px-4 py-3", !last && "border-separator border-b")}
 		>
 			<AppText color="dangerInk" variant="callout" weight="semibold">
-				src/features/{problem.path.replace(/^\.\//, "")}
+				src/features/{problem.path.replace(LEADING_DOT_SLASH, "")}
 			</AppText>
 			<AppText variant="footnote">{problem.message}</AppText>
 		</View>

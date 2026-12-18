@@ -237,7 +237,7 @@ export async function compareTrack(
 	const dropped = thumbOf(await unlessSameSource(scope, d, stored?.thumbKey));
 	let thumb: Pick<TrackUpsert, "thumbhash" | "thumbKey" | "thumbSha256">;
 	if (dropped) {
-		thumb = dropped.thumb;
+		({ thumb } = dropped);
 	} else if (stored) {
 		thumb = {
 			thumbhash: stored.thumbhash,
@@ -253,12 +253,14 @@ export async function compareTrack(
 
 	// Loudness counts only when it was measured on the audio the track ends up
 	// with. Without a fresh one, the upsert keeps the stored one for unchanged audio.
-	const loudness =
-		measured?.sha256 === audio.sha256
-			? { lufs: measured.lufs, truePeak: measured.truePeak }
-			: stored?.sha256 === audio.sha256
-				? stored.loudness
-				: undefined;
+	let loudness: TrackUpsert["loudness"];
+	if (measured?.sha256 === audio.sha256) {
+		loudness = { lufs: measured.lufs, truePeak: measured.truePeak };
+	} else if (stored?.sha256 === audio.sha256) {
+		({ loudness } = stored);
+	} else {
+		loudness = undefined;
+	}
 	const track: TrackUpsert =
 		fields.family === "music"
 			? {

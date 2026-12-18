@@ -7,8 +7,7 @@ import {
 	pendingTargetsFrom,
 } from "./pack-purchase-model";
 
-type PendingPacks = {
-	targets: PendingTargets;
+interface PendingPacks {
 	/** Keeps `target` for `userId` once a pack is bought. */
 	keep: (userId: string, target: number) => void;
 	/**
@@ -16,7 +15,8 @@ type PendingPacks = {
 	 * granted or expired.
 	 */
 	outstanding: (userId: string, granted: number) => number | undefined;
-};
+	targets: PendingTargets;
+}
 
 /**
  * A bought pack's target, per signed-in user, until its credits land

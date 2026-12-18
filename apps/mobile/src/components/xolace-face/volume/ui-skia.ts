@@ -16,12 +16,12 @@ import type { VolumeLook } from "./paint-volume";
 import type { PreparedVolume } from "./prepare";
 import type { LookSpec } from "./volume-look";
 
-type UiCache = {
-	paths: Record<string, SkPath[]>;
-	looks: Record<string, VolumeLook>;
+interface UiCache {
 	lookCount: number;
+	looks: Record<string, VolumeLook>;
+	paths: Record<string, SkPath[]>;
 	shades: SkColorFilter[] | null;
-};
+}
 
 const SHADE_LEVELS = 24;
 const BACK_DARK = 0.32;
@@ -139,6 +139,6 @@ export function lookOf(spec: LookSpec): VolumeLook {
 		c.lookCount = 0;
 	}
 	c.looks[spec.key] = look;
-	c.lookCount++;
+	c.lookCount += 1;
 	return look;
 }

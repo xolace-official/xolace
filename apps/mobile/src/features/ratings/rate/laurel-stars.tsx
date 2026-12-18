@@ -15,7 +15,10 @@ const SPRIG = { h: 66, w: 40 } as const;
 const STEM_WIDTH = 1.3;
 const FLIP = { transform: [{ scaleX: -1 }] };
 
-type Lit = { ember: Ember; reduced: boolean };
+interface Lit {
+	ember: Ember;
+	reduced: boolean;
+}
 
 function Sprig({ flip, ember, reduced }: Lit & { flip?: boolean }) {
 	const timing = {

@@ -11,7 +11,10 @@
 import type { WorkflowId } from "@convex-dev/workflow";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
+
+const RUN_ID = /^r(\d+)$/;
 
 export function assertMemoryEvalEnabled(): void {
 	if (process.env.MEMORY_EVAL_ENABLED !== "1") {
@@ -40,7 +43,7 @@ export const evalRunId = (startedAt: number) => `r${startedAt}`;
 
 /** When a run started, from its id; null for an id that says nothing about it. */
 export function runStartedAt(run: string): number | null {
-	const match = /^r(\d+)$/.exec(run);
+	const match = RUN_ID.exec(run);
 	return match ? Number(match[1]) : null;
 }
 
@@ -121,7 +124,7 @@ export const seedPersona = internalMutation({
 			updatedAt: now,
 		});
 
-		const sessionIds = [];
+		const sessionIds: Id<"sessions">[] = [];
 		for (const s of args.sessions) {
 			const createdAt = now - s.daysAgo * DAY;
 			const sessionId = await ctx.db.insert("sessions", {
@@ -226,9 +229,9 @@ export const retireEarlierRuns = internalMutation({
 				accountStatus: "deleted",
 				deletionRequestedAt: now,
 			});
-			retired++;
+			retired += 1;
 		}
-		if (retired) {
+		if (retired > 0) {
 			await ctx.scheduler.runAfter(0, internal.jobs.accountDeletion.purge, {});
 		}
 		return retired;

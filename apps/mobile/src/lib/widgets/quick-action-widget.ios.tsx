@@ -60,8 +60,13 @@ function QuickActionWidget(
 	"use no memo";
 	"widget";
 
-	const choice = environment.configuration?.action ?? "talk";
-	const tile = props.actions?.[choice] ?? props.actions?.talk;
+	// Written by whichever app version last ran: a field added since may be missing.
+	const stored: Partial<QuickActionPayload> = props;
+	// A widget placed before its settings existed comes without them.
+	const configuration: Partial<QuickActionWidgetConfiguration> | undefined =
+		environment.configuration;
+	const choice = configuration?.action ?? "talk";
+	const tile = stored.actions?.[choice] ?? stored.actions?.talk;
 	const label = tile?.label ?? "";
 	const line = tile?.line ?? "";
 	const url = tile?.url ?? "";
@@ -181,7 +186,7 @@ function QuickActionWidget(
 	const glassFill = dark ? "#FFFFFF29" : "#FFFFFF8C";
 	const glassEdge = dark ? "#FFFFFF4D" : "#FFFFFFF2";
 	const glassShadow = dark ? "#0000002E" : "#3C285A1F";
-	const artDirectory = props.artDirectory ?? "";
+	const artDirectory = stored.artDirectory ?? "";
 	const margins = environment.widgetContentMargins ?? {
 		bottom: 16,
 		leading: 16,

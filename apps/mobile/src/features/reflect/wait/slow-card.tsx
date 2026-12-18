@@ -4,7 +4,10 @@ import { GlassButton } from "@/components/shared/glass-button";
 
 const PILL = 40;
 
-export type CardAction = { label: string; go: () => void };
+export interface CardAction {
+	go: () => void;
+	label: string;
+}
 
 function Pill({ action, primary }: { action: CardAction; primary: boolean }) {
 	return (

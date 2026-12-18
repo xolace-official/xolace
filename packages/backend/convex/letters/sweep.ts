@@ -88,7 +88,7 @@ export const placeWaiting = internalMutation({
 	handler: async (ctx, args) => {
 		const now = Date.now();
 		const skip = new Set(args.skip);
-		const after = args.after;
+		const { after } = args;
 		const letters = ctx.db
 			.query("letters")
 			.withIndex("by_status_checked", (q) =>
@@ -238,13 +238,13 @@ export const invite = internalMutation({
 			.query("letters")
 			.withIndex("by_status_checked", (q) => q.eq("status", "waiting"))
 			.take(placed.length + 1);
-		const invite = waiting.length <= placed.length;
+		const inviting = waiting.length <= placed.length;
 		const existing = await ctx.db.query("letter_stats").first();
 		if (!existing) {
-			await ctx.db.insert("letter_stats", { invite, updatedAt: now });
-		} else if (existing.invite !== invite) {
+			await ctx.db.insert("letter_stats", { invite: inviting, updatedAt: now });
+		} else if (existing.invite !== inviting) {
 			await ctx.db.patch("letter_stats", existing._id, {
-				invite,
+				invite: inviting,
 				updatedAt: now,
 			});
 		}

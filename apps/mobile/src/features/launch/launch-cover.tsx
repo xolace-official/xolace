@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { useObserve } from "expo-observe";
-import * as SplashScreen from "expo-splash-screen";
+import { hideAsync } from "expo-splash-screen";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Platform, View } from "react-native";
 import Animated, {
@@ -54,7 +54,7 @@ function hideNativeSplash() {
 		return;
 	}
 	nativeHidden = true;
-	SplashScreen.hideAsync().catch(() => undefined);
+	hideAsync().catch(() => undefined);
 }
 
 function CoverClock() {
@@ -66,6 +66,7 @@ function CoverClock() {
 	const interactive = useEffectEvent((coverTimedOut: boolean) =>
 		markInteractive({ params: { coverTimedOut } })
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the launch cover's clock (native splash, timers, store) for this launch (a dev replay remounts it).
 	useEffect(
 		() =>
 			runCoverClock(useLaunch, {
@@ -94,6 +95,7 @@ function Cover() {
 	const opacity = useSharedValue(1);
 	const lift = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the cover's Reanimated exit when the store says it is leaving.
 	useEffect(() => {
 		if (!leaving) {
 			return;

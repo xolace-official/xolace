@@ -58,14 +58,17 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
 	pushNotifications: { removeToken: async () => null },
-	sendPushToProfile: async () => {},
+	sendPushToProfile: () => Promise.resolve(),
 }));
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_started_${++n}` as never;
-		cancel = async () => {};
+		start = () => {
+			n += 1;
+			return Promise.resolve(`wf_started_${n}` as never);
+		};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });

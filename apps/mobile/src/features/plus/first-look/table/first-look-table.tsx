@@ -7,7 +7,7 @@ import { TableRow } from "./table-row";
 
 const HEAD_MAX_SCALE = 1.3;
 
-type Props = {
+interface Props {
 	clock: SharedValue<number>;
 	focused: RowId | null;
 	mounted: readonly RowId[];
@@ -17,7 +17,7 @@ type Props = {
 	open: RowId | null;
 	reduced: boolean;
 	voice: VoiceId;
-};
+}
 
 export function FirstLookTable({ focused, mounted, open, ...rest }: Props) {
 	return (

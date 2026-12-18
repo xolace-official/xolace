@@ -12,12 +12,12 @@ import { LAYOUT, MOTION, T } from "../peers-look";
 
 const L = LAYOUT.title;
 
-type Props = {
-	rows: readonly string[];
-	sub: string;
+interface Props {
 	arrive: SharedValue<number>;
 	reduced: boolean;
-};
+	rows: readonly string[];
+	sub: string;
+}
 
 export function PeersTitle({ rows, sub, arrive, reduced }: Props) {
 	const subStyle = useAnimatedStyle(() => {

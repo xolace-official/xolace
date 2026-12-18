@@ -32,7 +32,7 @@ export function useHold(reduced: boolean, holdable: boolean) {
 	const scale = useSharedValue(1);
 	const body = useSharedValue(1);
 	const holding = useSharedValue(false);
-	const swept = useRef(false);
+	const swept = useRef<boolean>(false);
 	const bloom = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	useEffect(() => () => clearTimeout(bloom.current), []);
 	const touch = useRef(HOLD_REST);
@@ -52,7 +52,10 @@ export function useHold(reduced: boolean, holdable: boolean) {
 				return 0;
 			}
 			const r = rim.get();
-			return r >= HERO.ticks[1] ? 2 : r >= HERO.ticks[0] ? 1 : 0;
+			if (r >= HERO.ticks[1]) {
+				return 2;
+			}
+			return r >= HERO.ticks[0] ? 1 : 0;
 		},
 		(now, before) => {
 			if (before !== null && now > before) {

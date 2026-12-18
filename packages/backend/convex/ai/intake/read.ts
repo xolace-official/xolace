@@ -31,10 +31,9 @@ import {
 	moderateInput,
 } from "../providers/moderation";
 import {
-	CRISIS_RESOURCES,
 	evaluateSafeguard,
 	levelAbove,
-	SUPPORT_RESOURCES,
+	resourcesFor,
 	type TalkPeak,
 	UNCLASSIFIED,
 } from "../safeguard";
@@ -76,10 +75,11 @@ export const readerProfileId = internalQuery({
 export type PhraseFloor = (words: string) => TalkPeak | null;
 
 /** A phrase floor as a verdict: no model, no budget. */
-async function phraseFloor(
+function phraseFloor(
 	words: string,
-	peakOfPhrase: PhraseFloor = phrasePeak
-): Promise<RaisedVerdict> {
+	peakOfPhrase: PhraseFloor = phrasePeak,
+	country?: string | null
+): RaisedVerdict {
 	const phrase = peakOfPhrase(words);
 	if (!phrase) {
 		return { level: "none", resources: [] };
@@ -87,7 +87,10 @@ async function phraseFloor(
 	return {
 		level: phrase.level,
 		peak: phrase,
-		resources: phrase.level === "crisis" ? CRISIS_RESOURCES : SUPPORT_RESOURCES,
+		resources: resourcesFor(
+			phrase.level === "crisis" ? "crisis" : "support",
+			country
+		),
 	};
 }
 
@@ -158,7 +161,10 @@ function withoutSelfHarm(moderation: ModerationResult): ModerationResult {
  * ends by {@link SAFETY_DEADLINE_MS}. Each has its own deadline, so one hanging
  * can't lose what the other said in time.
  */
-async function engineVerdict(words: string): Promise<WordsVerdict> {
+async function engineVerdict(
+	words: string,
+	country: string | null | undefined
+): Promise<WordsVerdict> {
 	const moderating = new AbortController();
 	const classifying = new AbortController();
 	const [moderation, classification] = await Promise.all([
@@ -195,7 +201,7 @@ async function engineVerdict(words: string): Promise<WordsVerdict> {
 			classifierUnavailable: true as const,
 		}),
 	};
-	const verdict = evaluateSafeguard(classification, moderation, []);
+	const verdict = evaluateSafeguard(classification, moderation, [], country);
 	// A content-policy rejection turns a mirror away; here it means no
 	// escalation, and a flag for a caller that holds such words (letters).
 	if (verdict.shouldReject) {
@@ -231,17 +237,19 @@ async function engineVerdict(words: string): Promise<WordsVerdict> {
  * stands. A provider that fails or passes the deadline leaves the other and the
  * phrase floor standing; `unavailable` says both failed. Intake's first answer
  * and Telegram's free text (#770) both run it with talk's floor; letters pass
- * their own (`ai/letters/floor.ts`).
+ * their own (`ai/letters/floor.ts`). `country` picks the resources (the
+ * fallback when unknown).
  */
 export async function checkWordsSafety(
 	words: string,
-	peakOfPhrase: PhraseFloor = phrasePeak
+	peakOfPhrase: PhraseFloor = phrasePeak,
+	country?: string | null
 ): Promise<WordsVerdict> {
-	const floor = await phraseFloor(words, peakOfPhrase);
+	const floor = phraseFloor(words, peakOfPhrase, country);
 	if (floor.level === "crisis") {
 		return { ...floor, unavailable: false };
 	}
-	const engine = engineVerdict(words).then((verdict) =>
+	const engine = engineVerdict(words, country).then((verdict) =>
 		levelAbove(floor.level, verdict.level)
 			? {
 					...floor,
@@ -262,9 +270,16 @@ export async function checkWordsSafety(
 	}));
 }
 
-/** {@link checkWordsSafety} for a first answer. */
-export async function checkAnswerSafety(words: string): Promise<SafetyVerdict> {
-	const { level, resources } = await checkWordsSafety(words);
+/** {@link checkWordsSafety} for a first answer, with talk's phrase floor. */
+export async function checkAnswerSafety(
+	words: string,
+	country?: string | null
+): Promise<SafetyVerdict> {
+	const { level, resources } = await checkWordsSafety(
+		words,
+		phrasePeak,
+		country
+	);
 	return { level, resources };
 }
 
@@ -322,14 +337,18 @@ export async function readFields(prompt: ReaderPrompt) {
 	return extractTextFromResponse(response);
 }
 
-const LIVE: ReadingDeps = { checkSafety: checkAnswerSafety, readFields };
+const live = (country: string | null): ReadingDeps => ({
+	checkSafety: (words) => checkAnswerSafety(words, country),
+	readFields,
+});
 
 /**
  * Past the budget no model runs, but the phrase floor still does: safety never
  * waits on a rate limit. Anything it clears is turned away for the pick-list.
  */
-const OVER_BUDGET: ReadingDeps = {
-	checkSafety: phraseFloor,
+const overBudget = (country: string | null): ReadingDeps => ({
+	checkSafety: (words) =>
+		Promise.resolve(phraseFloor(words, phrasePeak, country)),
 	readFields: () =>
 		Promise.reject(
 			new ConvexError({
@@ -337,7 +356,7 @@ const OVER_BUDGET: ReadingDeps = {
 				message: "Too many reads; pick from the list instead",
 			})
 		),
-};
+});
 
 export const firstAnswer = action({
 	args: {
@@ -364,7 +383,11 @@ export const firstAnswer = action({
 		const { ok } = await rateLimiter.limit(ctx, "intakeAnswerRead", {
 			key: profileId,
 		});
-		return await readFirstAnswer(args, ok ? LIVE : OVER_BUDGET);
+		const country = await ctx.runQuery(
+			internal.preferences.country.ofCaller,
+			{}
+		);
+		return await readFirstAnswer(args, (ok ? live : overBudget)(country));
 	},
 	returns: readingValidator,
 });

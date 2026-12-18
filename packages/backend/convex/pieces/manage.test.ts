@@ -24,29 +24,32 @@ import {
 } from "../test/mocks.helpers";
 import { yourPieces } from "../test/pieces.helpers";
 
+const UP_TO_60_CHARACTERS = /up to 60 characters/;
+
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async (_ctx: unknown, key: string) => {
+		deleteObject: (_ctx: unknown, key: string) => {
 			bucket.delete(key);
+			return Promise.resolve();
 		},
 		getUrl: async (key: string) => `https://r2.test/${key}`,
-		store: async (
+		store: (
 			_ctx: unknown,
 			bytes: Uint8Array,
 			opts: { key: string; type: string }
 		) => {
 			bucket.set(opts.key, new Uint8Array(bytes));
-			return opts.key;
+			return Promise.resolve(opts.key);
 		},
 	},
 }));
 const check = vi.hoisted(() => ({ seen: [] as string[][] }));
 vi.mock("../ai/pieces/check", () => ({
-	checkPieceWords: async (parts: string[]) => {
+	checkPieceWords: (parts: string[]) => {
 		check.seen.push(parts);
-		return { kind: "pass" };
+		return Promise.resolve({ kind: "pass" });
 	},
 }));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -98,10 +101,10 @@ const RETURNED = {
 	},
 };
 
-type Body = {
-	music_length_ms?: number;
+interface Body {
 	composition_plan?: { chunks: { duration_ms: number }[] };
-};
+	music_length_ms?: number;
+}
 
 beforeEach(() => {
 	bucket.clear();
@@ -111,16 +114,16 @@ beforeEach(() => {
 	vi.stubEnv("ELEVENLABS_MUSIC_API_KEY", "key");
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async (url: string, init: RequestInit) => {
+		vi.fn((url: string, init: RequestInit) => {
 			if (url.includes("/v1/music/plan")) {
-				return new Response(JSON.stringify({ chunks: [] }));
+				return Promise.resolve(Response.json({ chunks: [] }));
 			}
 			const body = JSON.parse(String(init.body)) as Body;
 			const asked =
 				body.composition_plan?.chunks.reduce((s, c) => s + c.duration_ms, 0) ??
 				body.music_length_ms ??
 				0;
-			return detailed(RETURNED, asked);
+			return Promise.resolve(detailed(RETURNED, asked));
 		})
 	);
 });
@@ -180,7 +183,7 @@ describe("renaming a piece (#1007)", () => {
 		for (const title of ["a".repeat(61), "   "]) {
 			await expect(
 				user.t.mutation(api.pieces.pieces.rename, { pieceId, title })
-			).rejects.toThrow(/up to 60 characters/);
+			).rejects.toThrow(UP_TO_60_CHARACTERS);
 		}
 
 		expect((await mine(user))[0]?.title).toBe(sixty);

@@ -1,11 +1,5 @@
 import { useEffect } from "react";
-import {
-	AccessibilityInfo,
-	ActivityIndicator,
-	Platform,
-	ScrollView,
-	View,
-} from "react-native";
+import { ActivityIndicator, Platform, ScrollView, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { ChannelCard } from "@/features/reach-me-on/components/channel-card";
@@ -15,6 +9,7 @@ import {
 	orderMark,
 	unreachableNotice,
 } from "@/features/reach-me-on/reach-view";
+import { announce } from "@/lib/announce";
 import { useTokenColor } from "@/lib/use-token-color";
 
 export const ReachMeOnSheet = () => {
@@ -26,9 +21,10 @@ export const ReachMeOnSheet = () => {
 	const notice = reach === "reachable" ? null : unreachableNotice(reach);
 	const line = notice?.line;
 	// The banner is read out when it appears: a live region on Android, an announcement on iOS.
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces the banner line to VoiceOver when it appears (iOS).
 	useEffect(() => {
 		if (line && Platform.OS === "ios") {
-			AccessibilityInfo.announceForAccessibility(line);
+			announce(line);
 		}
 	}, [line]);
 

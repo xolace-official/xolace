@@ -8,13 +8,13 @@ import type { ColorValue, StyleProp, ViewStyle } from "react-native";
  */
 export type IconName = ComponentProps<typeof SymbolView>["name"];
 
-type Props = {
+interface Props {
+	color: ColorValue;
 	name: IconName;
 	size?: number;
-	color: ColorValue;
-	weight?: SymbolWeight;
 	style?: StyleProp<ViewStyle>;
-};
+	weight?: SymbolWeight;
+}
 
 const DEFAULT_SIZE = 20;
 

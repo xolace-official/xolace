@@ -7,11 +7,11 @@ const MAX_TAKE_SECONDS = 120;
 const STOP_GRACE_MS = 2000;
 const SECOND_MS = 1000;
 
-type Handlers = {
+interface Handlers {
+	maxSeconds?: number;
 	onDone: (transcript: string) => void;
 	onUnavailable: (reason: MicFailure) => void;
-	maxSeconds?: number;
-};
+}
 
 export function useListenTake({
 	onDone,
@@ -21,9 +21,9 @@ export function useListenTake({
 	const voice = useVoiceInput();
 	const [seconds, setSeconds] = useState(0);
 	const [stopping, setStopping] = useState(false);
-	const startSent = useRef(false);
-	const recognizing = useRef(false);
-	const finished = useRef(false);
+	const startSent = useRef<boolean>(false);
+	const recognizing = useRef<boolean>(false);
+	const finished = useRef<boolean>(false);
 
 	const finish = (words: string) => {
 		if (!finished.current) {
@@ -63,6 +63,7 @@ export function useListenTake({
 		}
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts speech recognition on mount and aborts it on unmount.
 	useEffect(() => {
 		let live = true;
 		const run = async () => {
@@ -71,7 +72,7 @@ export function useListenTake({
 				onStartOutcome(outcome);
 			}
 		};
-		void run();
+		run();
 		return () => {
 			live = false;
 			abort();
@@ -96,6 +97,7 @@ export function useListenTake({
 			}
 		}
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: reacts to the native recognizer's recording state and errors.
 	useEffect(() => {
 		onRecognizer(voice.isRecording, voice.error);
 	}, [voice.isRecording, voice.error]);
@@ -104,6 +106,7 @@ export function useListenTake({
 		voice.abortRecording();
 		finish(voice.partialTranscript);
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: a grace timer after stop, before the take is finished.
 	useEffect(() => {
 		if (!stopping) {
 			return;
@@ -119,6 +122,7 @@ export function useListenTake({
 			stop();
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: a one-second interval while recording, up to the take's limit.
 	useEffect(() => {
 		if (!voice.isRecording) {
 			return;

@@ -1,4 +1,4 @@
-export type BannerInput = {
+export interface BannerInput {
 	/** The app is in the foreground. */
 	active: boolean;
 	/** The focused screen shows its own connection message. */
@@ -9,17 +9,19 @@ export type BannerInput = {
 	listening: boolean;
 	/** The connection model's offline flag. */
 	offline: boolean;
-};
+}
 
 export type BannerAnnouncement = "offline" | "back_online";
 
-export type BannerState = { announced: boolean };
+export interface BannerState {
+	announced: boolean;
+}
 
-export type BannerStep = {
+export interface BannerStep {
 	announce: BannerAnnouncement | null;
 	state: BannerState;
 	visible: boolean;
-};
+}
 
 export const bannerStart: BannerState = { announced: false };
 

@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
-type Args = {
-	tickKey: number;
+interface Args {
 	glad: () => void;
-	rest: () => void;
 	gladMs: number;
-};
+	rest: () => void;
+	tickKey: number;
+}
 
 /**
  * A ticked row makes the face glad, then it settles back to rest. Only a new tick restarts that:

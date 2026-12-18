@@ -1,6 +1,6 @@
 import type { SkTypeface } from "@shopify/react-native-skia";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { AccessibilityInfo, PixelRatio } from "react-native";
+import { PixelRatio } from "react-native";
 import { withTiming } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
 import { useSkiaBodyFace } from "@/design/skia-face";
@@ -26,6 +26,7 @@ import {
 	buildWordLayer,
 	type WordRect,
 } from "@/features/vent/words/word-layer";
+import { announce } from "@/lib/announce";
 
 const GONE_AFTER_MS = WORD_BURN_MS + 500;
 const GONE_AFTER_REDUCED_MS = 500;
@@ -34,15 +35,19 @@ const GONE_HOLD_MS = 3400;
 const GONE_CAP_HOLD_MS = 5000;
 const FRAME_LAG_MS = 100;
 
-export type VentSeed = {
-	phase?: "intro" | "idle";
+export interface VentSeed {
 	field?: FieldPhase;
+	phase?: "intro" | "idle";
 	settled?: boolean;
-};
+}
 
-type WordLayout = { rects: WordRect[]; fontSize: number; lineH: number };
+interface WordLayout {
+	fontSize: number;
+	lineH: number;
+	rects: WordRect[];
+}
 
-const say = (s: string) => AccessibilityInfo.announceForAccessibility(s);
+const say = (s: string) => announce(s);
 
 export function useVentFlow(
 	backend: VentBackend,
@@ -93,7 +98,7 @@ export function useVentFlow(
 		return () => clock.stop();
 	}, [clock]);
 	const releasedAt = useRef(0);
-	const reply = backend.state.reply;
+	const { reply } = backend.state;
 	const words = reply ? replyWords(reply.words) : [];
 	const crackle = useCrackle();
 
@@ -188,9 +193,9 @@ export function useVentFlow(
 		setPhase("heard");
 		const crisis = latest.current.state.reply?.crisis ?? false;
 		await playReply(words, {
-			begin: (starts) => {
+			begin: (wordStarts) => {
 				field.go("none");
-				setStarts(starts);
+				setStarts(wordStarts);
 			},
 			clock,
 			end: crisis ? () => act().finish() : toAsh,
@@ -199,7 +204,7 @@ export function useVentFlow(
 		});
 	};
 
-	const stage = backend.state.stage;
+	const { stage } = backend.state;
 	const onStage = useEffectEvent((next: typeof stage) => {
 		if (phaseRef.current !== "burn") {
 			return;

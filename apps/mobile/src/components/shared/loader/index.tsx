@@ -71,6 +71,7 @@ const LoaderRoot = React.forwardRef<ViewInstance, LoaderProps>(
 			}
 		);
 
+		// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 		const contextValue: LoaderContextValue = useMemo(
 			() => ({ progress: activeProgress }),
 			[activeProgress]

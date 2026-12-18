@@ -212,10 +212,10 @@ export const isCarefulCheckIn = (
 ): boolean => tier === "acute" || card.escalationDerived;
 
 /** What a revealed check-in asks, with the answers designed for it (#1112). */
-export type RevealedAnchor = {
+export interface RevealedAnchor {
 	answers: { answer: AnchorAnswer; label: string }[];
 	question: string;
-};
+}
 
 /**
  * What a check-in revealed at `now` asks, when memory anchored it: the
@@ -616,27 +616,27 @@ export async function collapseChat(
  * What a tap needs sent: edits to its messages, its toast if any, and the
  * card it answered, when it did (an AI reply follows, #770).
  */
-export type TapReply = {
+export interface TapReply {
 	answered?: { cardId: Id<"follow_up_cards">; response: AnswerAction };
 	edits: Edit[];
 	toast?: string;
-};
+}
 
 export const NO_REPLY: TapReply = { edits: [] };
 
 /** What a tap names, from which chat, linked to which profile. */
-export type TapTarget = {
+export interface TapTarget {
 	chatId: string;
 	deliveryId: string;
 	profileId: Id<"emotional_profiles">;
-};
+}
 
 /** A tapped check-in, everything in the tap checked against the database. */
-export type TappedCheckIn = {
+export interface TappedCheckIn {
 	card: Doc<"follow_up_cards"> | null;
 	delivery: Doc<"outreach_deliveries"> & { providerMessageId: string };
 	outreach: Doc<"outreach">;
-};
+}
 
 /**
  * The check-in a tap from `chatId`, linked to `profileId`, names. Everything
@@ -664,8 +664,7 @@ export async function tappedCheckIn(
 	}
 	const outreach = await ctx.db.get("outreach", delivery.outreachId);
 	if (
-		!outreach ||
-		outreach.intent !== "nudge" ||
+		outreach?.intent !== "nudge" ||
 		outreach.emotionalProfileId !== args.profileId
 	) {
 		return null;

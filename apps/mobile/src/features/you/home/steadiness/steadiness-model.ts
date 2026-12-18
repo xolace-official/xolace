@@ -18,12 +18,12 @@ const PARTS_SHOWN = 3;
 const PARTS_TO_LIGHT = 2;
 
 export type PartTone = "accent" | "ember" | "muted";
-export type Part = {
+export interface Part {
 	domain: Domain;
 	name: string;
-	word: string;
 	tone: PartTone;
-};
+	word: string;
+}
 
 export type Trend = { kind: "shown"; text: string } | { kind: "locked" } | null;
 
@@ -34,7 +34,7 @@ export type SteadinessCard =
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long" });
 
 function basis(since: number | null | undefined, now: Date): string {
-	if (since == null) {
+	if (since === null || since === undefined) {
 		return COPY.steadiness.trendBasis;
 	}
 	const d = new Date(since);
@@ -85,7 +85,7 @@ export function steadinessCard(
 	let trend: Trend = { kind: "locked" };
 	if (isPlus) {
 		trend =
-			view.overallTrend == null
+			view.overallTrend === null || view.overallTrend === undefined
 				? null
 				: {
 						kind: "shown",

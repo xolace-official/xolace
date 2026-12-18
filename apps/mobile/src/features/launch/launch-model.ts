@@ -32,14 +32,14 @@ export type LaunchPhase = "cover" | "exiting" | "gone";
 /** Crisis resources inside the root's `(cant-reach)` group: bundled, so they open offline. */
 export const CANT_REACH_HELP_PATH = "/need-help";
 
-export type HoldReason = "fonts" | "gate" | "bootstrap" | "today";
+export type HoldReason = "fonts" | "gate" | "bootstrap" | "today" | "app-lock";
 
-export type LaunchState = {
-	phase: LaunchPhase;
+export interface LaunchState {
 	holds: readonly HoldReason[];
+	phase: LaunchPhase;
 	run: number;
 	scheme: LaunchScheme;
-};
+}
 
 export type LaunchEvent =
 	| { type: "hold"; reason: HoldReason }

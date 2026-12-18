@@ -11,6 +11,7 @@ export function Wave({ running }: { running: boolean }) {
 			pointerEvents="none"
 		>
 			{BARS.map(([h, d], i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: BARS is a fixed list; each bar is its place
 				<Bar d={d} h={h} key={i} low={0.35} period={0.8} running={running} />
 			))}
 		</View>

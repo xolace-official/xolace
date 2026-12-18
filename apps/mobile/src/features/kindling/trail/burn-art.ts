@@ -44,7 +44,7 @@ function addEmber(e: Builder, trail: BurnTrail, b: Burn, tau: number) {
 	if (!l || tau < BURN_AT || tau > BURN_AT + b.d) {
 		return;
 	}
-	const u = sparkAt(trail, b, tau)[5];
+	const [, , , , , u] = sparkAt(trail, b, tau);
 	const i1 = Math.round(u * (LEG_SAMPLES - 1));
 	const i0 = Math.max(
 		0,
@@ -176,14 +176,14 @@ function addFireEmbers(e: Builder, [fx, fy]: Pt, since: number) {
 	}
 }
 
-export type FxPaths = {
-	hot: SkPath;
-	warm: SkPath;
+export interface FxPaths {
 	ember: SkPath;
-	smoke: SkPath;
-	embers: SkPath;
 	emberLevel: number;
-};
+	embers: SkPath;
+	hot: SkPath;
+	smoke: SkPath;
+	warm: SkPath;
+}
 
 export function fxPaths(
 	trail: BurnTrail,

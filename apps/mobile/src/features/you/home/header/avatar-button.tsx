@@ -11,7 +11,7 @@ export function AvatarButton() {
 	const { state, actions } = useYouHome();
 	const foreground = useTokenColor("foreground");
 	const ember = useTokenColor("ember");
-	const avatar = state.avatar;
+	const { avatar } = state;
 	return (
 		<PressScale
 			accessibilityLabel={COPY.avatar.button(avatar?.label)}

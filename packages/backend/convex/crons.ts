@@ -6,7 +6,7 @@ import { retentionRunIntervalHours } from "./privacy/retentionCutoff";
 
 // Set CONVEX_ENV=production on the prod deployment, leave unset (or "development") on dev.
 // Dev gets much longer intervals to avoid burning resources during development.
-const CONVEX_ENV = process.env.CONVEX_ENV;
+const { CONVEX_ENV } = process.env;
 const VALID_ENVS = ["production", "development"] as const;
 if (
 	CONVEX_ENV !== undefined &&

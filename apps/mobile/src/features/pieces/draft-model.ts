@@ -67,7 +67,10 @@ export const lyricsForDraft = (
  * A draft Xolace handed back (#1000): the text for the field drafted, and
  * a description too when lyrics were drafted with none to write them for.
  */
-export type Drafted = { text: string; description?: string };
+export interface Drafted {
+	description?: string;
+	text: string;
+}
 
 /** The composer's words with a draft in its field, and the description it came with. */
 export const withDraft = (

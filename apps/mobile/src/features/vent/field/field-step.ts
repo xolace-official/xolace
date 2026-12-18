@@ -10,29 +10,29 @@ import {
 } from "@/features/vent/field/particle-config";
 import { clamp01 } from "@/features/vent/field/particle-render";
 
-export type FieldState = {
-	now: number;
-	spin: number;
-	sm: number;
-	r: number;
-	w: number;
-	end: number;
-	seq: number;
-	phase: number;
-	start: number;
-	enter0: number;
-	fromSparse: boolean;
-	rec0: number;
-	recOff: number;
+export interface FieldState {
+	ash0: number;
 	ceilMs: number;
-	r0: number;
-	w0: number;
-	skip: number;
+	end: number;
+	enter0: number;
 	flx: number;
 	fly: number;
+	fromSparse: boolean;
 	notified: boolean;
-	ash0: number;
-};
+	now: number;
+	phase: number;
+	r: number;
+	r0: number;
+	rec0: number;
+	recOff: number;
+	seq: number;
+	skip: number;
+	sm: number;
+	spin: number;
+	start: number;
+	w: number;
+	w0: number;
+}
 
 export const FIELD_START: FieldState = {
 	ash0: -1,
@@ -62,13 +62,13 @@ const SETTLED_MS = 6000;
 const RISE = 0.14;
 const FALL = 0.05;
 
-export type StepIn = {
-	dt: number;
+export interface StepIn {
 	cmd: FieldCmd;
+	dt: number;
 	level: number;
 	pinch: number;
 	rm: boolean;
-};
+}
 
 export const burnEnd = (s: FieldState, rm: boolean) => {
 	"worklet";

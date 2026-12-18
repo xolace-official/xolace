@@ -9,22 +9,13 @@ import { useMirrorSettings } from "@/features/settings/mirror/use-mirror-setting
 import type { Directness } from "@/lib/talk/use-talk-style";
 import type { VoiceValue } from "@/lib/talk/voice-options";
 
-export type TalkStyle = {
-	voice: VoiceSlug;
-	pace: TalkPace;
+export interface TalkStyle {
 	directness: Directness;
-};
+	pace: TalkPace;
+	voice: VoiceSlug;
+}
 
-export type MirrorSettings = {
-	state: {
-		plus: PlusStatus;
-		tone: MirrorTone;
-		voice: VoiceValue;
-		saved: { tone: MirrorTone; voice: VoiceValue };
-		playing: VoiceSlug | null;
-		talk: TalkStyle | null;
-		companion: string;
-	};
+export interface MirrorSettings {
 	actions: {
 		setTone: (tone: MirrorTone) => void;
 		reachForTone: () => void;
@@ -36,7 +27,16 @@ export type MirrorSettings = {
 		setDirectness: (directness: Directness) => void;
 		openPlus: (surface: "mirror_tone" | "mirror_voice") => void;
 	};
-};
+	state: {
+		plus: PlusStatus;
+		tone: MirrorTone;
+		voice: VoiceValue;
+		saved: { tone: MirrorTone; voice: VoiceValue };
+		playing: VoiceSlug | null;
+		talk: TalkStyle | null;
+		companion: string;
+	};
+}
 
 const MirrorContext = createContext<MirrorSettings | null>(null);
 

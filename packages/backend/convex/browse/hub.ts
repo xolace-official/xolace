@@ -37,8 +37,11 @@ const DAY_MS = 24 * HOUR_MS;
 export function newPool(tracks: Doc<"audio_tracks">[], now: number) {
 	const active = tracks.filter((t) => t.active);
 	const fresh = active
-		.filter((t) => t.newUntil !== undefined && t.newUntil > now)
-		.sort((a, b) => b.newUntil! - a.newUntil!);
+		.filter(
+			(t): t is Doc<"audio_tracks"> & { newUntil: number } =>
+				t.newUntil !== undefined && t.newUntil > now
+		)
+		.sort((a, b) => b.newUntil - a.newUntil);
 	const freshIds = new Set(fresh.map((t) => t._id));
 	const recent = active
 		.filter((t) => !freshIds.has(t._id))

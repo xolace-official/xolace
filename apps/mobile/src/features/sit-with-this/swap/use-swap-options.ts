@@ -2,11 +2,11 @@ import { api } from "@xolace/backend/api";
 import type { Doc, Id } from "@xolace/backend/dataModel";
 import { useQuery } from "convex/react";
 
-export type SwapOptions = {
-	reset: Doc<"exercises"> | null;
+export interface SwapOptions {
 	nextBest: Doc<"exercises"> | null;
 	ready: boolean;
-};
+	reset: Doc<"exercises"> | null;
+}
 
 export function useSwapOptions(sessionId: Id<"sessions"> | null): SwapOptions {
 	const options = useQuery(

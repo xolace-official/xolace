@@ -62,7 +62,10 @@ function at(offset: number, hours = 12, minutes = 0, seconds = 0, ms = 0) {
 	return d.getTime();
 }
 
-type Moment = { createdAt: number; intensity: number };
+interface Moment {
+	createdAt: number;
+	intensity: number;
+}
 
 /** One moment a day at noon, `values[0]` today, `values[1]` yesterday, … */
 const daily = (values: number[]): Moment[] =>
@@ -183,8 +186,8 @@ describe("profile.intensity.getUsualBand", () => {
 		// into that day: averaged as read it would be a 10 its rows don't give.
 		const perDay = (USUAL_MAX_MOMENTS - 8) / 8;
 		const steady = Array.from({ length: 8 }, (_, day) =>
-			Array.from({ length: perDay }, (_, i) => ({
-				createdAt: at(-day, 1, 0, i),
+			Array.from({ length: perDay }, (_moment, n) => ({
+				createdAt: at(-day, 1, 0, n),
 				intensity: 5,
 			}))
 		).flat();

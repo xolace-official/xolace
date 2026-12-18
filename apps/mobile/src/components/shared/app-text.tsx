@@ -14,7 +14,7 @@ import {
 	type Weight,
 } from "@/design/type";
 import { TYPE_CLASS } from "@/design/type-classes.generated";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 import {
 	bodyRole,
 	ROLE_CLASS,

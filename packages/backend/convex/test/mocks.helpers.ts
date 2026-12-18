@@ -24,9 +24,9 @@ import { internalAction } from "../_generated/server";
 
 /** `convex/lib/aggregates` — writes are no-ops; nothing reads ranks back. */
 export const aggregatesMock = () => ({
-	rankDelete: async () => {},
-	rankInsert: async () => {},
-	rankReplace: async () => {},
+	rankDelete: () => Promise.resolve(),
+	rankInsert: () => Promise.resolve(),
+	rankReplace: () => Promise.resolve(),
 	reflectionRank: {},
 });
 
@@ -50,7 +50,7 @@ export const rateLimiterMock = (
 	rateLimiter: {
 		check: async () => unwrap(limit),
 		limit: async () => unwrap(limit),
-		reset: async () => {},
+		reset: () => Promise.resolve(),
 	},
 });
 
@@ -71,7 +71,7 @@ export const noopJob = () => internalAction({ handler: async () => null });
 
 /** `convex/posthog` — analytics capture is fire-and-forget. */
 export const posthogMock = () => ({
-	posthog: { capture: async () => {} },
+	posthog: { capture: () => Promise.resolve() },
 });
 
 /** `convex/revenuecat` — entitlement state. `hasPremium` stays real. */
@@ -79,7 +79,7 @@ export const revenuecatMock = (hasEntitlement: Lazy<boolean> = false) => ({
 	// registerRoutes: http.ts runs it when a test fetches a route.
 	revenuecat: {
 		hasEntitlement: async () => unwrap(hasEntitlement),
-		registerRoutes: () => {},
+		registerRoutes: () => undefined,
 	},
 });
 
@@ -111,7 +111,7 @@ export const ragMock = (
 	REPLY_STATUS: "reply",
 	rag: {
 		// Shaped like the real return; an embed that cost nothing.
-		add: async (
+		add: (
 			_ctx: unknown,
 			args: { namespace: string; key: string; text: string }
 		) => {
@@ -120,13 +120,18 @@ export const ragMock = (
 				namespace: args.namespace,
 				text: args.text,
 			});
-			return { entryId: `entry_${args.key}`, usage: { tokens: 0 } };
+			return Promise.resolve({
+				entryId: `entry_${args.key}`,
+				usage: { tokens: 0 },
+			});
 		},
-		deleteByKey: async (_ctx: unknown, args: { key: string }) => {
+		deleteByKey: (_ctx: unknown, args: { key: string }) => {
 			deletedKeys?.push(args.key);
+			return Promise.resolve();
 		},
-		deleteByKeyAsync: async (_ctx: unknown, args: { key: string }) => {
+		deleteByKeyAsync: (_ctx: unknown, args: { key: string }) => {
 			deletedKeys?.push(args.key);
+			return Promise.resolve();
 		},
 		getNamespace: async () => ({ namespaceId: "ns_test" }),
 		options: {
@@ -138,28 +143,28 @@ export const ragMock = (
 				}),
 			}),
 		},
-		search: async (
+		search: (
 			_ctx: unknown,
 			args: { query: string | number[]; searchType?: string }
 		) => {
 			searched?.push({ query: args.query, searchType: args.searchType });
-			return {
+			return Promise.resolve({
 				entries: result.entries ?? [],
 				results: result.results ?? [],
 				usage: { tokens: 0 },
-			};
+			});
 		},
 	},
 	TOOL_LABEL: "tool",
 });
 
 /** One entry the in-memory RAG fake holds. */
-export type FakeRagEntry = {
-	namespace: string;
-	key: string;
-	text: string;
+export interface FakeRagEntry {
 	filterValues: { name: string; value: string }[];
-};
+	key: string;
+	namespace: string;
+	text: string;
+}
 
 /** Lower-cased words of a text, for the fake's searches. */
 const wordsOf = (text: string) =>
@@ -204,11 +209,12 @@ const cosine = (a: number[], b: number[]) =>
  * the namespace itself.
  */
 export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
-	const remove = async (
+	const remove = (
 		_ctx: unknown,
 		args: { key: string; namespaceId: string }
 	) => {
 		store.delete(`${args.namespaceId}|${args.key}`);
+		return Promise.resolve();
 	};
 	const byKeyword = (entries: FakeRagEntry[], query: string) => {
 		const asked = wordsOf(query);
@@ -230,7 +236,7 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 		...ragMock(),
 		rag: {
 			...ragMock().rag,
-			add: async (
+			add: (
 				_ctx: unknown,
 				args: Omit<FakeRagEntry, "filterValues"> & {
 					filterValues?: FakeRagEntry["filterValues"];
@@ -242,7 +248,7 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 					namespace: args.namespace,
 					text: args.text,
 				});
-				return { entryId: args.key, usage: { tokens: 0 } };
+				return Promise.resolve({ entryId: args.key, usage: { tokens: 0 } });
 			},
 			deleteByKey: remove,
 			deleteByKeyAsync: remove,
@@ -259,7 +265,7 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 					}),
 				}),
 			},
-			search: async (
+			search: (
 				_ctx: unknown,
 				args: {
 					namespace: string;
@@ -285,7 +291,9 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 				let scored: { e: FakeRagEntry; score: number }[];
 				if (args.searchType === "text") {
 					if (typeof args.query !== "string") {
-						throw new Error('searchType "text" requires a string query.');
+						return Promise.reject(
+							new Error('searchType "text" requires a string query.')
+						);
 					}
 					const found = byKeyword(inReach, args.query).slice(0, limit);
 					scored = found.map((e, i) => ({
@@ -308,7 +316,7 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 						.sort((a, b) => b.score - a.score)
 						.slice(0, limit);
 				}
-				return {
+				return Promise.resolve({
 					entries: scored.map(({ e }) => ({
 						entryId: e.key,
 						key: e.key,
@@ -316,7 +324,7 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 					})),
 					results: scored.map(({ e, score }) => ({ entryId: e.key, score })),
 					usage: { tokens: 0 },
-				};
+				});
 			},
 		},
 	};
@@ -337,12 +345,17 @@ export const actionCacheMock = (
 	}>
 ) => {
 	const fetcher = (pick: (r: Record<string, unknown>) => unknown) => ({
-		fetch: async () => {
-			const value = pick(unwrap(results) as Record<string, unknown>);
-			if (value instanceof Error) {
-				throw value;
+		fetch: () => {
+			// Kept async in shape: a lazy that throws rejects, as the real cache would.
+			try {
+				const value = pick(unwrap(results) as Record<string, unknown>);
+				if (value instanceof Error) {
+					return Promise.reject(value);
+				}
+				return Promise.resolve(value);
+			} catch (error) {
+				return Promise.reject(error);
 			}
-			return value;
 		},
 	});
 	return {
@@ -362,16 +375,16 @@ export const actionCacheMock = (
 export const anthropicMock = (reply: Lazy<string | Error>) => ({
 	getAnthropicClient: () => ({
 		messages: {
-			create: async () => {
+			create: () => {
 				const value = unwrap(reply);
 				if (value instanceof Error) {
-					throw value;
+					return Promise.reject(value);
 				}
-				return {
+				return Promise.resolve({
 					content: [{ text: value, type: "text" }],
 					id: "msg_test",
 					usage: { input_tokens: 0, output_tokens: 0 },
-				};
+				});
 			},
 		},
 	}),

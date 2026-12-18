@@ -19,13 +19,14 @@ import {
 import { awardAchievement } from "../achievements/award";
 import { requireAdult } from "../age/gate";
 import { letterCheckDeps } from "../ai/letters/run";
-import { CRISIS_RESOURCES, SUPPORT_RESOURCES } from "../ai/safeguard";
+import { resourcesFor } from "../ai/safeguard";
 import { raiseEscalation } from "../escalation/events";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { rateLimiter } from "../lib/rateLimits";
 import { talkPeakValidator } from "../lib/validators";
 import { posthog } from "../posthog";
+import { countryOf } from "../preferences/country";
 import { checkLetterText, LETTER_LANGUAGES } from "./decide";
 import { FIXABLE_LINES } from "./lines";
 import {
@@ -217,7 +218,10 @@ export async function raiseLetterRisk(
 	await raiseEscalation(ctx, {
 		actionTaken: crisis ? "crisis_line_presented" : "resources_shown",
 		emotionalProfileId: args.profileId,
-		resourcesPresented: crisis ? CRISIS_RESOURCES : SUPPORT_RESOURCES,
+		resourcesPresented: resourcesFor(
+			crisis ? "crisis" : "support",
+			await countryOf(ctx, args.profileId)
+		),
 		source: "letter",
 		triggerConfidence: args.peak?.triggerConfidence ?? 0,
 		triggerEvidence:
@@ -347,7 +351,7 @@ async function outcomeOf(
 	const check = await checkLetterText(letter.text, letterCheckDeps);
 	// A stored letter passed the language check, or (unchecked, held) was
 	// never returned for its language: the launch language.
-	const store = async (status: "waiting" | "unchecked" | "held") =>
+	const storeAs = async (status: "waiting" | "unchecked" | "held") =>
 		await ctx.runMutation(internal.letters.send.store, {
 			...letter,
 			language: LETTER_LANGUAGES[0] ?? "en",
@@ -363,7 +367,7 @@ async function outcomeOf(
 			});
 			return { kind: "risk" };
 		case "held": {
-			const limit = await store("held");
+			const limit = await storeAs("held");
 			return limit ? { kind: "limit", reason: limit } : { kind: "held" };
 		}
 		case "lang":
@@ -371,11 +375,11 @@ async function outcomeOf(
 		case "fixable":
 			return { kind: "fixable", line: FIXABLE_LINES[check.category] };
 		case "unavailable": {
-			const limit = await store("unchecked");
+			const limit = await storeAs("unchecked");
 			return limit ? { kind: "limit", reason: limit } : { kind: "unavailable" };
 		}
 		case "pass": {
-			const limit = await store("waiting");
+			const limit = await storeAs("waiting");
 			return limit ? { kind: "limit", reason: limit } : { kind: "pass" };
 		}
 		default:

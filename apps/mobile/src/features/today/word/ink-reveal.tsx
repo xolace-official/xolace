@@ -17,13 +17,13 @@ const DELAY_MS = 450;
 const MS = 2400;
 const PREMUL = 1;
 
-type Props = {
-	w: number;
-	h: number;
+interface Props {
 	cover: string;
+	h: number;
 	onCovered: () => void;
 	onDone: () => void;
-};
+	w: number;
+}
 
 export function InkReveal({ w, h, cover, onCovered, onDone }: Props) {
 	const r = useSharedValue(0);

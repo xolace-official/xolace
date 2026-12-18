@@ -26,15 +26,15 @@ const BAND_END = { x: 0.95, y: 0.71 };
 export const GREY_AFTER = { offScreen: 640, onScreen: 60 } as const;
 const SHADOW = { day: "0px 26px 50px -20px", dusk: "0px 26px 50px -18px" };
 
-type Props = {
-	pose: SharedValue<Pose>;
+interface Props {
 	art: Art;
-	lit: boolean;
 	back: { title: string; date: string; sparks: number };
-	n: number;
-	greyAfterMs: number;
 	dark: boolean;
-};
+	greyAfterMs: number;
+	lit: boolean;
+	n: number;
+	pose: SharedValue<Pose>;
+}
 
 export function Coin({ pose, art, lit, back, n, greyAfterMs, dark }: Props) {
 	const shadowColor = useTokenColor(
@@ -136,7 +136,7 @@ function Band({ pose }: { pose: SharedValue<Pose> }) {
 	const light = useTokenColor("badge-band");
 	const clear = useTokenColor("badge-band-clear");
 	const style = useAnimatedStyle(() => {
-		const band = pose.get().band;
+		const { band } = pose.get();
 		const on = band >= 0 && band <= 1;
 		const off = BAND_FROM * (1 - Math.min(1, Math.max(0, band)));
 		return {

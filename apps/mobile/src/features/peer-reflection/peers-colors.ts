@@ -1,6 +1,6 @@
 import { useCSSVariable } from "uniwind";
 
-type Tone = "day" | "late";
+const HEX_COLOR = /^#([0-9a-f]{6})$/i;
 
 const NAMES = {
 	day: {
@@ -64,14 +64,18 @@ export function usePeersColors(late: boolean, dark: boolean): PeersColors {
 	let i = 0;
 	for (const k of keys) {
 		const v: string | readonly string[] = table[k];
-		const take = () => String(values[i++] ?? FALLBACK);
+		const take = () => {
+			const value = values[i];
+			i += 1;
+			return String(value ?? FALLBACK);
+		};
 		out[k] = typeof v === "string" ? take() : v.map(take);
 	}
 	return out as PeersColors;
 }
 
 export function withAlpha(color: string, alpha: number): string {
-	const hex = color.match(/^#([0-9a-f]{6})$/i);
+	const hex = color.match(HEX_COLOR);
 	if (!hex) {
 		return color;
 	}

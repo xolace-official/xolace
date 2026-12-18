@@ -19,13 +19,13 @@ import { KMOTION } from "../kindling-motion";
 const LAYERS = 3;
 const NONE = -1;
 
-type Props = {
+interface Props {
+	bottom: number;
+	onHeight: (h: number) => void;
 	open: number;
 	reduced: boolean;
-	bottom: number;
 	render: (id: number) => ReactNode;
-	onHeight: (h: number) => void;
-};
+}
 
 export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 	const [layers, setLayers] = useState({ front: 0, ids: [open, NONE, NONE] });
@@ -40,7 +40,7 @@ export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 	const rise = [useSharedValue(0), useSharedValue(0), useSharedValue(0)];
 	const height = useSharedValue(0);
 	const measured = useRef([0, 0, 0]);
-	const first = useRef(true);
+	const first = useRef<boolean>(true);
 
 	const grow = (h: number) => {
 		onHeight(h);
@@ -123,6 +123,7 @@ export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 				id === NONE ? null : (
 					<Layer
 						front={k === layers.front}
+						// biome-ignore lint/suspicious/noArrayIndexKey: three fixed layer slots; a slot keeps its card and measured height while the front moves round
 						key={k}
 						onMeasure={(h) => {
 							measured.current[k] = h;
@@ -141,13 +142,13 @@ export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 	);
 }
 
-type LayerProps = {
+interface LayerProps {
+	children: ReactNode;
 	front: boolean;
+	onMeasure: (h: number) => void;
 	opacity: SharedValue<number>;
 	rise: SharedValue<number>;
-	onMeasure: (h: number) => void;
-	children: ReactNode;
-};
+}
 
 function Layer({ front, opacity, rise, onMeasure, children }: LayerProps) {
 	const style = useAnimatedStyle(() => ({

@@ -23,8 +23,8 @@ export function useVoiceInput(onPartial?: (transcript: string) => void) {
 	});
 	const grantConsent = useMutation(api.consent.grant);
 
-	const isRecordingRef = useRef(false);
-	const isFocusedRef = useRef(false);
+	const isRecordingRef = useRef<boolean>(false);
+	const isFocusedRef = useRef<boolean>(false);
 	const finalisedRef = useRef("");
 
 	useSpeechRecognitionEvent("start", () => {
@@ -62,6 +62,7 @@ export function useVoiceInput(onPartial?: (transcript: string) => void) {
 	});
 
 	useFocusEffect(
+		// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
 		useCallback(() => {
 			isFocusedRef.current = true;
 			return () => {
@@ -73,6 +74,7 @@ export function useVoiceInput(onPartial?: (transcript: string) => void) {
 		}, [])
 	);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: aborts native speech recognition when AppState leaves active.
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state !== "active" && isRecordingRef.current) {

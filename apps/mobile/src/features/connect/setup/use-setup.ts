@@ -3,7 +3,10 @@ import type { Specialty } from "@xolace/backend/convex/lib/specialties";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import { File, UploadType } from "expo-file-system";
-import * as ImagePicker from "expo-image-picker";
+import {
+	type ImagePickerOptions,
+	launchImageLibraryAsync,
+} from "expo-image-picker";
 import { useState } from "react";
 import { Keyboard } from "react-native";
 import { goBack } from "@/components/shared/back-button";
@@ -22,7 +25,7 @@ import {
 
 type TextEdits = Partial<Pick<SetupDraft, "displayName" | "bio">>;
 
-const PICK: ImagePicker.ImagePickerOptions = {
+const PICK: ImagePickerOptions = {
 	allowsEditing: true,
 	aspect: [1, 1],
 	mediaTypes: ["images"],
@@ -64,9 +67,7 @@ export function useSetup(): SetupScreenData {
 
 	const pickPhoto = () =>
 		photo.run(async () => {
-			const result = await ImagePicker.launchImageLibraryAsync(PICK).catch(
-				() => null
-			);
+			const result = await launchImageLibraryAsync(PICK).catch(() => null);
 			const asset = result?.canceled ? undefined : result?.assets[0];
 			if (!result) {
 				toast(SETUP.failed.photo, { variant: "danger" });

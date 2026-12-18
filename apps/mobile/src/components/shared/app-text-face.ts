@@ -53,7 +53,7 @@ function weightOf(w: TextStyle["fontWeight"]): Weight {
 	let n = REGULAR;
 	if (w === "bold") {
 		n = BOLD;
-	} else if (w !== "normal" && w != null) {
+	} else if (w !== "normal" && w !== undefined) {
 		n = Number(w) || REGULAR;
 	}
 	if (n >= BOLD) {
@@ -82,11 +82,11 @@ export function bodyRole(
 	return weight ? WEIGHT_ROLE[weight] : "normal";
 }
 
-export type Face = {
+export interface Face {
+	capped?: boolean;
 	roleClass?: string;
 	style?: TextStyle;
-	capped?: boolean;
-};
+}
 
 export function resolveFace(
 	variant: TypeVariant,

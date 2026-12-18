@@ -1,19 +1,15 @@
 import { Button } from "heroui-native";
 import { useEffect } from "react";
-import {
-	AccessibilityInfo,
-	ActivityIndicator,
-	Platform,
-	View,
-} from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { LINK_DISCLOSURE } from "@/features/reach-me-on/link-consent";
 import {
 	LINK_LIFETIME_MINUTES,
 	type LinkStep,
 } from "@/features/reach-me-on/link-flow";
+import { announce } from "@/lib/announce";
+import { cn } from "@/lib/cn";
 import { playSoftPress } from "@/lib/haptics";
-import { cn } from "@/lib/utils";
 
 const STEP_NUMBER: Record<Exclude<LinkStep, "idle">, number> = {
 	disclose: 1,
@@ -31,15 +27,15 @@ const ANNOUNCE: Partial<Record<LinkStep, string>> = {
 	linked: "Linked. Check-ins come to Telegram first now.",
 };
 
-type Props = {
-	step: Exclude<LinkStep, "idle">;
-	minting: boolean;
+interface Props {
 	disabled: boolean;
-	onOpenTelegram: () => void;
-	onCopyLink: () => void;
+	minting: boolean;
 	onCancel: () => void;
+	onCopyLink: () => void;
 	onDismiss: () => void;
-};
+	onOpenTelegram: () => void;
+	step: Exclude<LinkStep, "idle">;
+}
 
 export const LinkSteps = ({
 	step,
@@ -51,10 +47,11 @@ export const LinkSteps = ({
 	onDismiss,
 }: Props) => {
 	const current = STEP_NUMBER[step];
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces each link step to VoiceOver (iOS).
 	useEffect(() => {
 		const message = ANNOUNCE[step];
 		if (message && Platform.OS === "ios") {
-			AccessibilityInfo.announceForAccessibilityWithOptions(message, {
+			announce(message, {
 				queue: true,
 			});
 		}

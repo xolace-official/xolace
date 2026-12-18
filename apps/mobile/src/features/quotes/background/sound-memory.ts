@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
-type SoundMemory = { soundOn: boolean };
+interface SoundMemory {
+	soundOn: boolean;
+}
 
 const validSound = (stored: unknown): SoundMemory => ({
 	soundOn:

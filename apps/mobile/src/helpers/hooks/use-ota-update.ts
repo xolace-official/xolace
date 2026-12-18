@@ -1,24 +1,31 @@
-import * as Updates from "expo-updates";
+import {
+	checkForUpdateAsync,
+	fetchUpdateAsync,
+	useUpdates,
+} from "expo-updates";
 import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
-type UseOtaUpdateOptions = {
-	isVersionChecked: boolean;
+const INACTIVE_OR_BACKGROUND = /inactive|background/;
+
+interface UseOtaUpdateOptions {
 	isNewVersionAvailable: boolean;
+	isVersionChecked: boolean;
 	onUpdateReady: () => void;
-};
+}
 
 export function useOtaUpdate({
 	isVersionChecked,
 	isNewVersionAvailable,
 	onUpdateReady,
 }: UseOtaUpdateOptions) {
-	const { isUpdateAvailable } = Updates.useUpdates();
+	const { isUpdateAvailable } = useUpdates();
 	const appState = useRef(AppState.currentState);
 	// isUpdateAvailable stays true once an update is downloaded, and nothing relaunches
 	// the app to clear it, so without this the sheet reopens on every foreground.
-	const hasNotified = useRef(false);
+	const hasNotified = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the update effects' deps.
 	const handleUpdate = useCallback(async () => {
 		if (!(isUpdateAvailable && isVersionChecked) || isNewVersionAvailable) {
 			return;
@@ -28,7 +35,7 @@ export function useOtaUpdate({
 		}
 
 		try {
-			await Updates.fetchUpdateAsync();
+			await fetchUpdateAsync();
 			hasNotified.current = true;
 			onUpdateReady();
 		} catch (error) {
@@ -41,6 +48,7 @@ export function useOtaUpdate({
 		onUpdateReady,
 	]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: downloads the OTA update expo-updates reports, once the store-version check is done.
 	useEffect(() => {
 		if (__DEV__) {
 			return;
@@ -48,6 +56,7 @@ export function useOtaUpdate({
 		handleUpdate();
 	}, [handleUpdate]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: rechecks for an OTA update when AppState brings the app back.
 	useEffect(() => {
 		if (__DEV__) {
 			return;
@@ -55,10 +64,10 @@ export function useOtaUpdate({
 
 		const subscription = AppState.addEventListener("change", (nextAppState) => {
 			if (
-				appState.current?.match(/inactive|background/) &&
+				appState.current?.match(INACTIVE_OR_BACKGROUND) &&
 				nextAppState === "active"
 			) {
-				Updates.checkForUpdateAsync()
+				checkForUpdateAsync()
 					.then(() => handleUpdate())
 					.catch((error) => {
 						console.log(

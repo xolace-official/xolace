@@ -16,15 +16,15 @@ import { FeltLabel } from "./felt-label";
 
 const L = LAYOUT.chip;
 
-type Props = {
-	on: boolean;
-	presses: number;
-	others: number;
-	reduced: boolean;
+interface Props {
 	colors: PeersColors;
-	rowOpacity: SharedValue<number>;
+	on: boolean;
 	onPress: () => void;
-};
+	others: number;
+	presses: number;
+	reduced: boolean;
+	rowOpacity: SharedValue<number>;
+}
 
 export function FeltChip({
 	on,

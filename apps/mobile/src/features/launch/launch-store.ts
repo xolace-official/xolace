@@ -10,12 +10,12 @@ import {
 	launchStep,
 } from "./launch-model";
 
-type Actions = {
+interface Actions {
+	done: () => void;
 	hold: (reason: HoldReason) => () => void;
 	leave: () => void;
-	done: () => void;
 	replay: (scheme: LaunchScheme) => void;
-};
+}
 
 /**
  * Set once the cover has left, on the JS global so it outlives this module: a dev fast refresh of
@@ -47,6 +47,7 @@ export const useLaunch = create<LaunchState & Actions>()((set) => ({
 }));
 
 export function useLaunchHold(active: boolean, reason: HoldReason): void {
+	// biome-ignore lint/plugin/no-unreasoned-effect: holds the launch cover in its store while active, before paint.
 	useLayoutEffect(() => {
 		if (!active) {
 			return;

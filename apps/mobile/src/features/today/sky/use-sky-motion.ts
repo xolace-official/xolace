@@ -10,27 +10,34 @@ import type { TodayPhase } from "../today-model";
 import { EASE_CSS, EASE_GLIDE, EASE_NIGHT, TIMING } from "../today-motion";
 import { NIGHT_FEATHER, type Sun, skyLook } from "./sky-model";
 
-export type SkyMotion = {
+export interface SkyMotion {
+	clouds: SharedValue<number>;
 	dawn: SharedValue<number>;
 	day: SharedValue<number>;
+	embers: SharedValue<number>;
 	evening: SharedValue<number>;
-	night: SharedValue<number>;
-	sunX: SharedValue<number>;
-	sunY: SharedValue<number>;
-	sunScale: SharedValue<number>;
-	sunOpacity: SharedValue<number>;
-	sunFrom: SharedValue<Sun>;
-	sunTo: SharedValue<Sun>;
-	palette: SharedValue<number>;
-	ridgeFrom: SharedValue<[string, string]>;
-	ridgeTo: SharedValue<[string, string]>;
-	ridgeMix: SharedValue<number>;
-	clouds: SharedValue<number>;
-	stars: SharedValue<number>;
 	firstStar: SharedValue<number>;
 	moon: SharedValue<number>;
 	moonRise: SharedValue<number>;
-	embers: SharedValue<number>;
+	night: SharedValue<number>;
+	palette: SharedValue<number>;
+	ridgeFrom: SharedValue<[string, string]>;
+	ridgeMix: SharedValue<number>;
+	ridgeTo: SharedValue<[string, string]>;
+	stars: SharedValue<number>;
+	sunFrom: SharedValue<Sun>;
+	sunOpacity: SharedValue<number>;
+	sunScale: SharedValue<number>;
+	sunTo: SharedValue<Sun>;
+	sunX: SharedValue<number>;
+	sunY: SharedValue<number>;
+}
+
+const firstStarLevel = (phase: TodayPhase) => {
+	if (phase === "evening") {
+		return 0.85;
+	}
+	return phase === "late" ? 1 : 0;
 };
 
 export function useSkyMotion(
@@ -48,7 +55,7 @@ export function useSkyMotion(
 		day: useSharedValue(phase === "day" ? 1 : 0),
 		embers: useSharedValue(late ? 1 : 0),
 		evening: useSharedValue(phase === "evening" || late ? 1 : 0),
-		firstStar: useSharedValue(phase === "evening" ? 0.85 : late ? 1 : 0),
+		firstStar: useSharedValue(firstStarLevel(phase)),
 		moon: useSharedValue(late ? 1 : 0),
 		moonRise: useSharedValue(late ? 1 : 0),
 		night: useSharedValue(late ? 1 : -NIGHT_FEATHER),
@@ -65,6 +72,7 @@ export function useSkyMotion(
 		sunY: useSharedValue(sun.y),
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: m's fields are shared values (stable), but m is a new object each render; phase, reduced and dark are the triggers.
 	useEffect(() => {
 		const r = reduced;
 		const t = (ms: number, easing = EASE_CSS) =>
@@ -79,7 +87,6 @@ export function useSkyMotion(
 						withTiming(to, { duration: ms, easing, ...PLAY_AS_CHOSEN }),
 						PLAY_AS_CHOSEN.reduceMotion
 					);
-		const late = phase === "late";
 		const { sun: suns, ridges, clouds } = skyLook(dark);
 		const target = suns[phase];
 		const snap = shownPhase.current === phase;
@@ -114,9 +121,7 @@ export function useSkyMotion(
 
 		m.clouds.set(snap ? clouds[phase] : withTiming(clouds[phase], t(900)));
 		m.stars.set(later(late ? 1100 : 0, late ? 1 : 0, 1200));
-		m.firstStar.set(
-			later(late ? 1100 : 400, phase === "evening" ? 0.85 : late ? 1 : 0, 1200)
-		);
+		m.firstStar.set(later(late ? 1100 : 400, firstStarLevel(phase), 1200));
 		m.moon.set(later(late ? 700 : 0, late ? 1 : 0, 1000));
 		m.moonRise.set(later(late ? 500 : 0, late ? 1 : 0, 1700, EASE_GLIDE));
 		m.embers.set(later(late ? 1300 : 0, late ? 1 : 0, 1000));

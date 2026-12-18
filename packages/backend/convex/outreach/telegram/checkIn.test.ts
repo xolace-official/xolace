@@ -57,6 +57,10 @@ import {
 	stubTelegramEachTest,
 } from "./telegram.helpers";
 
+const CHECK_IN_CALLBACK_DATA = /^[lshr]:[A-Za-z0-9_-]{1,62}$/;
+const SPECIFIC_DETAIL = /work|monday|tuesday|\d/i;
+const INTERVIEW_WORD = /interview/i;
+
 const h = vi.hoisted(() => ({ pushes: [] as unknown[] }));
 
 vi.mock("../../lib/aggregates", () => aggregatesMock());
@@ -64,8 +68,9 @@ vi.mock("../../revenuecat", () => revenuecatMock(() => false));
 // Data retention purges episodic entries with a session.
 vi.mock("../../rag", () => ragMock());
 vi.mock("../../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: unknown) => {
+	sendPushToProfile: (_ctx: unknown, args: unknown) => {
 		h.pushes.push(args);
+		return Promise.resolve();
 	},
 }));
 // Supersession starts a workflow; only start and cancel are faked.
@@ -73,8 +78,11 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_started_${++n}` as never;
-		cancel = async () => {};
+		start = () => {
+			n += 1;
+			return Promise.resolve(`wf_started_${n}` as never);
+		};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -227,7 +235,7 @@ describe("a follow-up nudge on a linked chat", () => {
 			[REVEAL_BUTTON],
 		]);
 		for (const button of rows.flat()) {
-			expect(button.callback_data).toMatch(/^[lshr]:[A-Za-z0-9_-]{1,62}$/);
+			expect(button.callback_data).toMatch(CHECK_IN_CALLBACK_DATA);
 		}
 		expect(h.pushes).toHaveLength(0);
 		const [delivery] = await deliveries(user);
@@ -252,7 +260,7 @@ describe("a follow-up nudge on a linked chat", () => {
 
 		const text = String(theCheckIn().call?.params.text);
 		expect(text).toBe(fallbackFollowUpCard("elevated"));
-		expect(text).not.toMatch(/work|monday|tuesday|\d/i);
+		expect(text).not.toMatch(SPECIFIC_DETAIL);
 	});
 
 	it("offers no Heavier on an acute check-in, and adds Support resources when escalation-derived", async () => {
@@ -388,7 +396,7 @@ describe("What was this about?", () => {
 		expect(edit?.params.text).toBe(
 			`${fallbackFollowUpCard("standard")}\n\n${EVENT_AFTER_CARD_TEXT}`
 		);
-		expect(edit?.params.text).not.toMatch(/interview/i);
+		expect(edit?.params.text).not.toMatch(INTERVIEW_WORD);
 	});
 
 	it("quotes the card as written once its event is forgotten, never that it is behind them", async () => {
@@ -552,7 +560,9 @@ describe("collapse", () => {
 
 	it("counts Telegram's 'message is not modified' as done", async () => {
 		const { user, workflowId } = await sentCheckIn();
-		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const logged = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 		failNext("editMessageText", {
 			description:
 				"Bad Request: message is not modified: specified new message content and reply markup are exactly the same",
@@ -780,13 +790,13 @@ describe("answering by tap", () => {
 		expect(await appCard(user, cardId)).toMatchObject({ status: "pending" });
 		expect(sent("editMessageText")).toHaveLength(0);
 		// Every tap is still answered, so no button keeps spinning.
-		expect(toasts()).toEqual(Array(forged.length + 1).fill(undefined));
+		expect(toasts()).toEqual(new Array(forged.length + 1).fill(undefined));
 		// Tap updates are numbered from 50 000; the link's /start is below.
 		const taps = (await events(user.root)).filter(
 			(e) => Number(e.providerEventId) > 50_000
 		);
 		expect(taps.map((e) => e.status)).toEqual(
-			Array(forged.length + 1).fill("ignored")
+			new Array(forged.length + 1).fill("ignored")
 		);
 	});
 

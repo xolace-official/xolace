@@ -23,7 +23,7 @@ export function useSwapSheetData(): SwapSheet {
 	const { reset, nextBest, ready } = useSwapOptions(sessionId);
 	const recordSwap = useMutation(api.exercises.recordSwap);
 	const [busy, setBusy] = useState(false);
-	const closed = useRef(false);
+	const closed = useRef<boolean>(false);
 	const slots = current?.slots ?? {};
 
 	const close = () => {

@@ -31,7 +31,7 @@ export function SeriesRow({
 	const mark = playingMark(listen, track.slug);
 	const n = track.episodeNumber ?? 0;
 	const min = minutesOf(track.durationSec);
-	const locked = listen.locked;
+	const { locked } = listen;
 	const label = COPY.episode(n, track.title, min);
 
 	return (

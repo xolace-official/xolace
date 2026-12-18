@@ -1,22 +1,25 @@
 const PROGRESS_EVERY_MS = 15_000;
 
-export type ProgressTracker = {
-	lastAt?: number;
-	wasPlaying: boolean;
+export interface ProgressTracker {
 	finished: boolean;
+	lastAt?: number;
 	positionSec: number;
-};
+	wasPlaying: boolean;
+}
 
-export type ProgressTick = {
+export interface ProgressTick {
 	currentTime: number;
-	durationSec: number;
-	playing: boolean;
 	didJustFinish: boolean;
+	durationSec: number;
 	family: "support" | "music";
 	now: number;
-};
+	playing: boolean;
+}
 
-export type ProgressWrite = { positionSec: number; finished?: true };
+export interface ProgressWrite {
+	finished?: true;
+	positionSec: number;
+}
 
 export const startProgress = (): ProgressTracker => ({
 	finished: false,

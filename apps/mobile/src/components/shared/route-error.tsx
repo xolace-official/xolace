@@ -1,7 +1,7 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { Observe } from "expo-observe";
 import type { ErrorBoundaryProps } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
+import { hideAsync } from "expo-splash-screen";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,9 +14,9 @@ export function RouteError({ error, retry }: ErrorBoundaryProps) {
 	const insets = useSafeAreaInsets();
 
 	useEffect(() => {
-		Sentry.captureException(error);
+		captureException(error);
 		Observe.reportError(error);
-		SplashScreen.hideAsync().catch(() => undefined);
+		hideAsync().catch(() => undefined);
 		releaseNativeAppearance();
 	}, [error]);
 

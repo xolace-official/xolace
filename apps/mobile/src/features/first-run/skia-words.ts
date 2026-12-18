@@ -21,12 +21,12 @@ function useFace(name: string): SkTypeface | null {
 	return cache[name] ?? null;
 }
 
-export type FirstRunFaces = {
-	heavy: SkTypeface | null;
-	bold: SkTypeface | null;
+export interface FirstRunFaces {
 	body: SkTypeface | null;
 	bodySemi: SkTypeface | null;
-};
+	bold: SkTypeface | null;
+	heavy: SkTypeface | null;
+}
 
 export function useFirstRunFaces(): FirstRunFaces {
 	return {
@@ -37,16 +37,19 @@ export function useFirstRunFaces(): FirstRunFaces {
 	};
 }
 
-export type Run = {
+export interface Run {
+	font: SkFont;
 	glyphs: number[];
 	pos: { x: number; y: number }[];
+	w: number;
 	x: number;
 	y: number;
-	w: number;
-	font: SkFont;
-};
+}
 
-type LayoutWord = { t: string; br?: boolean };
+interface LayoutWord {
+	br?: boolean;
+	t: string;
+}
 
 export function layoutWords(
 	font: SkFont,
@@ -77,7 +80,7 @@ export function layoutWords(
 		x += gx - o.track + o.gap;
 		if (wd.br) {
 			x = o.left;
-			line++;
+			line += 1;
 		}
 		return run;
 	});
@@ -88,14 +91,14 @@ export function textWidth(font: SkFont, t: string, track = 0) {
 	return font.getGlyphWidths(g).reduce((a, b) => a + b + track, -track);
 }
 
-export type WordPose = {
-	op: number;
-	dy: number;
+export interface WordPose {
 	blur: number;
 	color: string;
-	glowR: number;
+	dy: number;
 	glow: string;
-};
+	glowR: number;
+	op: number;
+}
 
 export function drawRun(c: SkCanvas, run: Run, p: WordPose, alpha = 1) {
 	"worklet";

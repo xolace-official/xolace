@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/expo";
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { router } from "expo-router";
@@ -140,6 +140,6 @@ export function useDevTools() {
 					)
 					.catch(failed("Seed failed"))
 			),
-		sentryTest: () => Sentry.captureException(new Error("Sentry test error")),
+		sentryTest: () => captureException(new Error("Sentry test error")),
 	};
 }

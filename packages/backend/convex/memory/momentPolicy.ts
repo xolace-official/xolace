@@ -168,7 +168,7 @@ export function momentOf(value: unknown): MemoryItemMoment | null {
 		return null;
 	}
 	const every = m.every as MemoryItemMoment["every"];
-	const on = m.on;
+	const { on } = m;
 	if (
 		!(typeof on === "number" && Number.isInteger(on)) ||
 		on < ON_MIN[every] ||

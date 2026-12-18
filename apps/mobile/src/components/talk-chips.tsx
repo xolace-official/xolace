@@ -1,14 +1,14 @@
 import { PressableFeedback } from "heroui-native";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 
-export type Chip<T extends string> = {
-	value: T;
-	label: string;
+export interface Chip<T extends string> {
 	accessory?: React.ReactNode;
 	hint?: string;
-};
+	label: string;
+	value: T;
+}
 
 export function TalkChips<T extends string>({
 	options,

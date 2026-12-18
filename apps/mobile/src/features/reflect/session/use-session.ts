@@ -35,13 +35,13 @@ export function useSession() {
 	);
 
 	const shouldQueryTurns =
-		sessionId != null &&
-		session?.state != null &&
+		sessionId !== null &&
+		session?.state !== undefined &&
 		TURN_RELEVANT_STATES.has(session.state);
 
 	const turns = useQuery(
 		api.sessionTurns.listBySession,
-		shouldQueryTurns ? { sessionId: sessionId! } : "skip"
+		shouldQueryTurns && sessionId !== null ? { sessionId } : "skip"
 	);
 
 	const initiateMutation = useMutation(api.sessions.initiate);
@@ -105,7 +105,9 @@ export function useSession() {
 			} catch (error) {
 				try {
 					await abandonMutation({ sessionId: newSessionId });
-				} catch {}
+				} catch {
+					// The submit error below is the one the caller shows; this is cleanup.
+				}
 				setLocalSessionId(null);
 				throw error;
 			}
@@ -187,7 +189,10 @@ export function useSession() {
 		}
 		try {
 			await abandonMutation({ sessionId });
-		} catch {}
+		} catch {
+			// Best effort: a session the server already closed refuses the abandon,
+			// and the reset goes ahead either way.
+		}
 	}, [sessionId, abandonMutation]);
 
 	const retry = useCallback(async () => {

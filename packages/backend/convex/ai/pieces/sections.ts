@@ -27,20 +27,23 @@ import { styleOk } from "../../pieces/sections";
 import type { PieceSections } from "../../pieces/validators";
 import { DRAFT_RULES, SECONDS_PER_LINE, tagged } from "./draft";
 
-type Prompt = { system: string; user: string };
+interface Prompt {
+	system: string;
+	user: string;
+}
 
 /** About one part every 25 s, and never fewer than two: 2 for 30 s, 7 for 3 min. */
 const SECONDS_PER_PART = 25;
 const FEWEST_PARTS = 2;
 
-export type SectionsAsk = {
+export interface SectionsAsk {
 	description: string;
 	lengthS: number;
-	/** Lyrics on: the sung parts get lines. */
-	sung: boolean;
 	/** Lyrics the maker already wrote, laid into the parts as written. */
 	lyrics?: string;
-};
+	/** Lyrics on: the sung parts get lines. */
+	sung: boolean;
+}
 
 /** What the parts' lines are: none, the maker's laid in, or drafted to about `lines`. */
 function wordsRule(ask: SectionsAsk, lines: number): string {

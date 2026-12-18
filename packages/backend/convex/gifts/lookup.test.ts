@@ -141,7 +141,7 @@ describe("a code that finds no gift (#1037)", () => {
 		const giver = await aGiver();
 		await aGift(giver, "K7QX-29PM");
 
-		const answers = [];
+		const answers: { body: unknown; status: number }[] = [];
 		for (const code of ["K7QX-29PN", "not a code", "K7QX-29PM-K7QX", ""]) {
 			const res = await lookup(giver, code);
 			answers.push({ body: await res.json(), status: res.status });

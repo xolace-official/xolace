@@ -15,17 +15,17 @@ import { ArcLabel } from "./arc-label";
 import { ArcsCanvas } from "./arcs-canvas";
 import type { SitColors } from "./sit-colors";
 
-type Props = {
-	W: number;
-	H: number;
-	top: number;
-	size: ArcSize;
-	colors: SitColors;
+interface Props {
 	clock: SitClock;
+	colors: SitColors;
+	H: number;
 	labelShown: boolean;
 	paused: boolean;
 	reduced: boolean;
-};
+	size: ArcSize;
+	top: number;
+	W: number;
+}
 
 export function ArcsStage({
 	W,

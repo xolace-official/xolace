@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
+import { View } from "react-native";
+import { announce } from "@/lib/announce";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { readerGoneLine } from "../letters-model";
@@ -22,7 +23,7 @@ export function ReadScreen({ fromPush = false }: { fromPush?: boolean }) {
 	const hadIt = kept !== null;
 	useEffect(() => {
 		if (gone) {
-			AccessibilityInfo.announceForAccessibility(readerGoneLine(hadIt));
+			announce(readerGoneLine(hadIt));
 			leaveReader(fromPush);
 		}
 	}, [gone, hadIt, fromPush]);

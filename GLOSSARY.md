@@ -295,6 +295,13 @@ A widget the user set to always show one thing (a showing-up fact or today's quo
 with a quick action they pick, instead of letting Xolace choose its headline. Not a
 pinned badge, which is a badge the user put on their profile row.
 
+**app lock**:
+An optional lock on the mobile app, set per account on one phone: Face ID, Touch ID,
+a fingerprint or the phone's own passcode opens Xolace when it starts and after time
+in the background. It covers the app, never a **public surface**, and guards against
+someone holding an unlocked phone, not someone who knows its passcode. Not the phone's
+lock screen.
+
 **public surface**:
 Anywhere someone other than the user may see what Xolace shows: widgets, the lock
 screen, notification previews. Telegram counts too, at a stricter bar, since its

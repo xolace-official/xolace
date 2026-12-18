@@ -11,9 +11,8 @@
  * Pure and client-safe: no Stream types, no Convex imports.
  */
 
-export type ContactPattern = {
+export interface ContactPattern {
 	flags: string;
-	source: string;
 	/**
 	 * Fewer digits than this in a match is not a hit here (`2019-2023` is a
 	 * range, not a phone). Stream can't count, so its list leaves this out.
@@ -25,7 +24,8 @@ export type ContactPattern = {
 	 * `minDigits`.
 	 */
 	minDigitsPerGroup?: number;
-};
+	source: string;
+}
 
 /** The digits a phone number needs before it's one. */
 const PHONE_MIN_DIGITS = 9;

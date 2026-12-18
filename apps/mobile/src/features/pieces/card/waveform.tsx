@@ -43,6 +43,7 @@ export function Waveform({
 					const played = (i + 1) / BARS <= progress;
 					return (
 						<View
+							// biome-ignore lint/suspicious/noArrayIndexKey: a fixed number of bars, each a place on the waveform
 							key={i}
 							style={{
 								backgroundColor: played ? lit : dim,

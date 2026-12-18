@@ -8,19 +8,19 @@ export type ActivityEntry = FunctionReturnType<
 	typeof api.credits.activity.mine
 >[number];
 
-export type ActivityRow = {
-	id: string;
-	label: string;
+export interface ActivityRow {
+	a11y: string;
 	/**
 	 * A talk's length, or what the credits it added buy; null for a talk in
 	 * progress, a refill down or a piece (its label has its credits).
 	 */
 	detail: string | null;
+	id: string;
+	label: string;
 	/** The piece a "Made a piece" row opens (#997). */
 	pieceId?: string;
 	when: string;
-	a11y: string;
-};
+}
 
 export type ActivityView =
 	| { kind: "loading" }

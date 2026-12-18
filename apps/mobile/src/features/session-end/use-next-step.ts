@@ -15,18 +15,24 @@ import {
 } from "./session-end-model";
 import { type ListenerMatch, useListenerMatch } from "./use-listener-match";
 
-export type EndUpsell = { domain: Domain; stretchStartedAt: number };
+export interface EndUpsell {
+	domain: Domain;
+	stretchStartedAt: number;
+}
 
-export type NextStep = {
-	slot: Omit<NextInput, "late" | "step">;
+export interface NextStep {
 	listener: ListenerMatch;
+	slot: Omit<NextInput, "late" | "step">;
 	unlock: readonly Domain[] | null;
 	upsell: EndUpsell | null;
-};
+}
 
 const SLOT_WAIT_MS = 2000;
 
-type SessionUnlock = { domains: Domain[]; seenAt?: number };
+interface SessionUnlock {
+	domains: Domain[];
+	seenAt?: number;
+}
 
 function useHeld<T>(live: T | null | undefined): T | null | undefined {
 	const [held, setHeld] = useState<{ value: T | null } | null>(null);
@@ -80,7 +86,8 @@ export function useNextStep(
 	const unlock = useHeld(session === undefined ? undefined : unseenUnlock);
 
 	const allowed =
-		context != null &&
+		context !== null &&
+		context !== undefined &&
 		pitchAllowed({
 			dismissalCount,
 			fullStopSince,
@@ -96,7 +103,10 @@ export function useNextStep(
 	return {
 		listener,
 		slot: {
-			kindlingReady: active != null && active.sessionId === sessionId,
+			kindlingReady:
+				active !== null &&
+				active !== undefined &&
+				active.sessionId === sessionId,
 			letters: endLetterOffer(session, context, letters.offer),
 			listen: false,
 			listener: listener.status,

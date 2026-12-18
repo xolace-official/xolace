@@ -16,6 +16,8 @@ import {
 	topicPreviewOf,
 } from "@/features/remember/remember-model";
 
+const OFFLINE = /offline/;
+
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 12, 12);
 
@@ -187,8 +189,8 @@ describe("topicNoteOf", () => {
 describe("reachNoteOf", () => {
 	it("says offline only when the device is, and nothing while Xolace can be reached", () => {
 		expect(reachNoteOf("reachable")).toBeNull();
-		expect(reachNoteOf("offline")).toMatch(/offline/);
-		expect(reachNoteOf("cant_reach")).not.toMatch(/offline/);
+		expect(reachNoteOf("offline")).toMatch(OFFLINE);
+		expect(reachNoteOf("cant_reach")).not.toMatch(OFFLINE);
 		expect(reachNoteOf("cant_reach")).toBeTruthy();
 	});
 });

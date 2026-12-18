@@ -1,12 +1,12 @@
-import { router } from "expo-router";
 import { create } from "zustand";
+import { sendRoute } from "@/lib/navigation-gate";
 import type { AgeGateStep, AgeGateSurface } from "./age-gate-step";
 
-export type AgeGateRequest = {
+export interface AgeGateRequest {
+	proceed: () => void;
 	step: AgeGateStep;
 	surface: AgeGateSurface;
-	proceed: () => void;
-};
+}
 
 export const useAgeGateRequest = create<{ request: AgeGateRequest | null }>(
 	() => ({ request: null })
@@ -14,7 +14,8 @@ export const useAgeGateRequest = create<{ request: AgeGateRequest | null }>(
 
 export function openAgeGate(request: AgeGateRequest): void {
 	useAgeGateRequest.setState({ request });
-	router.push("/age-gate");
+	// Through the gate: a refusal that lands while the app lock covers opens after unlock.
+	sendRoute({ action: "push", href: "/age-gate" });
 }
 
 export function clearAgeGate(): void {

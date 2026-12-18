@@ -62,7 +62,9 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 					return;
 				}
 				if (isSettling(error)) {
-					retry = setTimeout(() => void run(), SETTLE_RETRY_MS);
+					retry = setTimeout(() => {
+						run();
+					}, SETTLE_RETRY_MS);
 					return;
 				}
 				const refused = openRefused(error);
@@ -72,7 +74,7 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 				}
 			}
 		};
-		void run();
+		run();
 		return () => {
 			live = false;
 			clearTimeout(retry);
@@ -101,7 +103,7 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 	});
 	useEffect(() => {
 		if (state.phase === "thinking") {
-			void send();
+			send();
 		}
 	}, [state.phase]);
 
@@ -123,7 +125,7 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 			return;
 		}
 		if (state.audioUrl) {
-			void speak(state.audioUrl);
+			speak(state.audioUrl);
 		} else {
 			setHeard(true);
 		}

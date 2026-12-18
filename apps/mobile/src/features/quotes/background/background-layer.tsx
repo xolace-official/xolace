@@ -76,9 +76,9 @@ export function BackgroundLayer({
 					transition={0}
 				/>
 			)}
-			{loop && b.videoUrl && (
+			{loop && b.videoUrl ? (
 				<LoopVideo key={b.key} onReady={onReady} url={b.videoUrl} />
-			)}
+			) : null}
 		</View>
 	);
 }

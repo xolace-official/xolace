@@ -820,7 +820,7 @@ export const getActive = query({
 			"error",
 		] as const;
 
-		let latest = null;
+		let latest: Doc<"sessions"> | null = null;
 		for (const state of nonTerminalStates) {
 			const session = await ctx.db
 				.query("sessions")
@@ -971,7 +971,10 @@ export const listForTimeline = query({
 
 		const enrichedPage = await Promise.all(
 			result.page
-				.filter((s) => s.mirrorText != null)
+				.filter(
+					(s): s is Doc<"sessions"> & { mirrorText: string } =>
+						s.mirrorText !== null && s.mirrorText !== undefined
+				)
 				.map(async (session) => {
 					const metadata = await ctx.db
 						.query("emotional_metadata")
@@ -984,8 +987,10 @@ export const listForTimeline = query({
 						createdAt: session.createdAt,
 						entryType: session.entryType,
 						granularLabel: metadata?.granularLabel ?? null,
-						hasMirrorAudio: session.mirrorAudioStorageId != null,
-						mirrorText: session.mirrorText!,
+						hasMirrorAudio:
+							session.mirrorAudioStorageId !== null &&
+							session.mirrorAudioStorageId !== undefined,
+						mirrorText: session.mirrorText,
 						pathChosen: session.pathChosen ?? null,
 						primaryEmotion: metadata?.primaryEmotion ?? null,
 						toneUsed: session.toneUsed ?? null,

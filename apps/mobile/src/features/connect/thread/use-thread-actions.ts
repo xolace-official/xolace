@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useAction, useMutation } from "convex/react";
 import { useRouter } from "expo-router";
@@ -34,7 +34,7 @@ export function useThreadActions(
 	const answering = useSingleFlight();
 	const resuming = useSingleFlight();
 	const answer = (call: () => Promise<unknown>) => {
-		void answering.run(async () => {
+		answering.run(async () => {
 			await call();
 		});
 	};
@@ -44,7 +44,7 @@ export function useThreadActions(
 		if (!c) {
 			return;
 		}
-		void resuming.run(() =>
+		resuming.run(() =>
 			resume({ clientVersion: CLIENT_VERSION, conversationId: c.id })
 				.then((result) => {
 					if (!result.resumed) {
@@ -91,14 +91,14 @@ export function useThreadActions(
 			if (!c) {
 				return;
 			}
-			void blocking.run(() =>
+			blocking.run(() =>
 				block({ conversationId: c.id })
 					.then(() => {
 						setConfirming(false);
 						router.back();
 					})
 					.catch((error: unknown) => {
-						Sentry.captureException(error, { tags: { action: "block" } });
+						captureException(error, { tags: { action: "block" } });
 						setConfirming(false);
 						toast(THREAD.toast.blockFailed, {
 							description: THREAD.toast.tryAgain,

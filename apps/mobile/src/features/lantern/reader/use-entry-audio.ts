@@ -14,24 +14,27 @@ import { usePushOnce } from "@/lib/use-push-once";
 
 const SKIP_S = 15;
 
-export type ReaderAudio = {
-	started: boolean;
+export interface ReaderAudio {
+	failed: boolean;
 	playing: boolean;
 	preview: boolean;
 	previewEnded: boolean;
-	failed: boolean;
+	started: boolean;
 	transcript: boolean;
-};
+}
 
-export type ReaderClock = { currentTime: number; duration: number };
+export interface ReaderClock {
+	currentTime: number;
+	duration: number;
+}
 
-export type ReaderAudioActions = {
-	toggle: () => void;
-	skip: (seconds: number) => void;
+export interface ReaderAudioActions {
 	close: () => void;
 	keepListening: () => void;
 	openTranscript: () => void;
-};
+	skip: (seconds: number) => void;
+	toggle: () => void;
+}
 
 export function useEntryAudio(
 	entryId: Id<"library_entries">,
@@ -60,7 +63,7 @@ export function useEntryAudio(
 		(t) => ({ artist: "Lantern", artworkUrl: t.coverUrl, title: t.title })
 	);
 	const [started, setStarted] = useState(false);
-	const played = useRef(false);
+	const played = useRef<boolean>(false);
 
 	const [endedUrl, setEndedUrl] = useState<string>();
 	if (p.didJustFinish && p.track?.preview && endedUrl !== p.track.url) {
@@ -89,7 +92,7 @@ export function useEntryAudio(
 		}
 	}, [listened, posthog, slug]);
 	const { isAuthenticated } = useConvexAuth();
-	const sentFinish = useRef(false);
+	const sentFinish = useRef<boolean>(false);
 	useEffect(() => {
 		if (!listened || sentFinish.current || !isAuthenticated) {
 			return;

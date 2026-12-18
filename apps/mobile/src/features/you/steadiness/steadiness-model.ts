@@ -23,36 +23,43 @@ export type DomainItem = FreeView["domains"][number] &
 			| "trendSince"
 		>
 	>;
-export type StView = {
+export interface StView {
 	domains: DomainItem[];
+	insights?: Insight[];
 	overall: number | null;
 	overallTrend?: number | null;
 	overallTrendSince?: number | null;
-	insights?: Insight[];
 	upsell?: Upsell | null;
-};
+}
 
 export type Tone = "accent" | "ember" | "muted";
-export type Noticed = { eyebrow: string; text: string; date: string };
-export type Trend = { delta: number; since: number | null };
+export interface Noticed {
+	date: string;
+	eyebrow: string;
+	text: string;
+}
+export interface Trend {
+	delta: number;
+	since: number | null;
+}
 
-export type PartView = {
+export interface PartView {
 	domain: Domain;
-	name: string;
-	warming: boolean;
-	tone: Tone;
-	value: number | null;
-	usual: number | null;
-	trend: Trend | null;
-	sub: string;
-	word: string;
-	gridSub: string | null;
 	emberSub: boolean;
-	label: string;
-	peek: string;
+	gridSub: string | null;
 	kindling: boolean;
+	label: string;
+	name: string;
 	noticed: Noticed[];
-};
+	peek: string;
+	sub: string;
+	tone: Tone;
+	trend: Trend | null;
+	usual: number | null;
+	value: number | null;
+	warming: boolean;
+	word: string;
+}
 
 export type DialView =
 	| {
@@ -151,22 +158,30 @@ function partOf(
 	const name = COPY.steadiness.domains[d.domain];
 	const warming = d.state === "warming";
 	const quiet = d.lastSeenAt !== null;
-	const lately = isPlus
-		? (d.compounding ?? null)
-		: view.upsell?.domain === d.domain
-			? "compounding"
-			: null;
-	const tone: Tone = quiet ? "muted" : lately ? "ember" : "accent";
-	const sub =
-		d.lastSeenAt === null
-			? lately
-				? LATELY[lately]
-				: STAGE[d.state]
-			: S.quietSince(shortDay(d.lastSeenAt));
+	let lately: NonNullable<DomainItem["compounding"]> | null = null;
+	if (isPlus) {
+		lately = d.compounding ?? null;
+	} else if (view.upsell?.domain === d.domain) {
+		lately = "compounding";
+	}
+	let tone: Tone = "accent";
+	if (quiet) {
+		tone = "muted";
+	} else if (lately) {
+		tone = "ember";
+	}
+	let sub: string;
+	if (d.lastSeenAt !== null) {
+		sub = S.quietSince(shortDay(d.lastSeenAt));
+	} else if (lately) {
+		sub = LATELY[lately];
+	} else {
+		sub = STAGE[d.state];
+	}
 	const value = isPlus ? (d.steadiness ?? null) : null;
 	const usual = value === null ? null : (d.baseline ?? null);
 	const trend =
-		value !== null && d.trend != null
+		value !== null && d.trend !== null && d.trend !== undefined
 			? { delta: d.trend, since: d.trendSince ?? null }
 			: null;
 	const said = warming ? S.warming : sub.charAt(0).toLowerCase() + sub.slice(1);
@@ -174,17 +189,22 @@ function partOf(
 		value === null
 			? `${name}, ${said}`
 			: `${name}, ${said}, ${value} out of 100${usual === null ? "" : `, ${S.usually(usual)}`}${trend ? `, ${trendSay(trend, now)}` : ""}`;
+	let gridSub: string | null = null;
+	if (d.lastSeenAt !== null) {
+		gridSub = S.seen(shortDay(d.lastSeenAt));
+	} else if (isPlus && lately !== null) {
+		gridSub = lately === "compounding" ? S.heavier : LATELY.easing;
+	}
+	let word = sub;
+	if (warming) {
+		word = S.warming;
+	} else if (quiet) {
+		word = COPY.steadiness.quiet;
+	}
 	return {
 		domain: d.domain,
 		emberSub: !quiet && lately !== null,
-		gridSub:
-			d.lastSeenAt === null
-				? !isPlus || lately === null
-					? null
-					: lately === "compounding"
-						? S.heavier
-						: LATELY.easing
-				: S.seen(shortDay(d.lastSeenAt)),
+		gridSub,
 		kindling: isPlus && d.kindling === true,
 		label,
 		name,
@@ -196,7 +216,7 @@ function partOf(
 		usual,
 		value,
 		warming,
-		word: warming ? S.warming : quiet ? COPY.steadiness.quiet : sub,
+		word,
 	};
 }
 
@@ -210,7 +230,7 @@ export function dialOf(view: StView, isPlus: boolean, now: Date): DialView {
 		};
 	}
 	const trend =
-		isPlus && view.overallTrend != null
+		isPlus && view.overallTrend !== null && view.overallTrend !== undefined
 			? { delta: view.overallTrend, since: view.overallTrendSince ?? null }
 			: null;
 	return {

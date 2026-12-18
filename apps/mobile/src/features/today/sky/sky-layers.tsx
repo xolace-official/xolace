@@ -1,24 +1,15 @@
 import {
 	Group,
 	Image,
-	interpolateColors,
 	LinearGradient,
 	Mask,
-	Path,
 	Rect,
 	type SkImage,
 	type SkPoint,
 	vec,
 } from "@shopify/react-native-skia";
-import type { ComponentProps, ReactNode } from "react";
 import { type SharedValue, useDerivedValue } from "react-native-reanimated";
-import {
-	LATE_GRADIENT,
-	NIGHT_FEATHER,
-	RIDGES,
-	SKY,
-	type SkyLook,
-} from "./sky-model";
+import { LATE_GRADIENT, NIGHT_FEATHER, SKY, type SkyLook } from "./sky-model";
 import type { SkyMotion } from "./use-sky-motion";
 
 const TOP = vec(0, 0);

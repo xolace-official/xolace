@@ -157,7 +157,7 @@ export const GIFTS_COPY = {
 			past: (day: string, claimed: string) => `Bought ${day} · ${claimed}`,
 			share: "Share link",
 			spokenCode,
-			title: (what: string) => `${what}, ready to give`,
+			title: (gift: string) => `${gift}, ready to give`,
 		},
 		/** What the share sheet sends: the link, with the code as the fallback. */
 		share: (link: string, code: string) =>

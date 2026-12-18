@@ -52,7 +52,10 @@ const indexOf = (key: IntakeStepKey) =>
 
 function stepViewedProps(stepKey: IntakeStepKey) {
 	const index = indexOf(stepKey);
-	const step = STEPS[index]!;
+	const step = STEPS[index];
+	if (!step) {
+		throw new Error(`Unknown intake step: ${stepKey}`);
+	}
 	return {
 		section: step.section,
 		step_index: index,

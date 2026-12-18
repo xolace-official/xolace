@@ -64,6 +64,7 @@ export function useReadSignals(n: {
 	const convex = useConvex();
 
 	const trackedFor = useRef<EntryId | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: tracked once per entry; from and slug are read as they were on open.
 	useEffect(() => {
 		if (isPreview || trackedFor.current === entryId) {
 			return;
@@ -73,7 +74,6 @@ export function useReadSignals(n: {
 			from: from ?? "unknown",
 			slug,
 		});
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [entryId, isPreview]);
 
 	const openedFor = useRef<EntryId | null>(null);
@@ -145,7 +145,9 @@ export function useReadSignals(n: {
 		leaveAt: (share: number | null) => {
 			// Losing auth unmounts the reader before it re-renders, so `isAuthenticated` is stale
 			// here; `sync` is @internal to convex/react (1.45).
-			const { sync } = convex as unknown as { sync: { hasAuth(): boolean } };
+			const { sync } = convex as unknown as {
+				sync: { hasAuth: () => boolean };
+			};
 			if (isPreview || share === null || !sync.hasAuth()) {
 				return;
 			}

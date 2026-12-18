@@ -8,15 +8,15 @@ import type { Presence } from "../use-talk";
 
 const GLAD_HOLD_MS = 1600;
 
-type Args = {
-	running: boolean;
+interface Args {
 	before: boolean;
-	sampling: boolean;
-	presence: Presence;
 	heard: number;
 	level: SharedValue<number>;
 	listening: boolean;
-};
+	presence: Presence;
+	running: boolean;
+	sampling: boolean;
+}
 
 export function useHeroFace({
 	running,
@@ -35,7 +35,7 @@ export function useHeroFace({
 	}
 	const heardBefore = useRef(heard);
 	const glad = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const smiling = useRef(false);
+	const smiling = useRef<boolean>(false);
 
 	useEffect(() => {
 		clearTimeout(glad.current);

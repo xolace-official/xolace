@@ -2,16 +2,16 @@ import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { Chip, useThemeColor } from "heroui-native";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 import type { PaywallFeatureId } from "./paywall-surface-map";
 
-type Props = {
-	id: PaywallFeatureId;
-	icon: SymbolViewProps["name"];
-	title: string;
+interface Props {
 	description?: string;
+	icon: SymbolViewProps["name"];
+	id: PaywallFeatureId;
 	isHighlighted: boolean;
-};
+	title: string;
+}
 
 export function PaywallFeatureItem({
 	icon,
@@ -44,17 +44,17 @@ export function PaywallFeatureItem({
 					>
 						{title}
 					</AppText>
-					{isHighlighted && (
+					{isHighlighted ? (
 						<Chip className="shrink-0" color="accent" size="sm">
 							<Chip.Label>This unlocks it</Chip.Label>
 						</Chip>
-					)}
+					) : null}
 				</View>
-				{description && (
+				{description ? (
 					<AppText className="text-[13px] text-muted leading-5">
 						{description}
 					</AppText>
-				)}
+				) : null}
 			</View>
 		</View>
 	);

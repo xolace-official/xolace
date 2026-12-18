@@ -522,7 +522,7 @@ export const extractionInput = internalQuery({
 		}
 		// Each session's day where they are, so "Thursday" has a date (#1084).
 		const timezone = await timezoneOf(ctx, profileId);
-		const sessions = [];
+		const sessions: Infer<typeof extractionSessionValidator>[] = [];
 		for (const sessionId of sessionIds) {
 			const session = await ctx.db.get("sessions", sessionId);
 			if (
@@ -793,12 +793,12 @@ export async function embedKept(
 }
 
 /** An item as the item lane takes it. */
-type LaneItem = {
+interface LaneItem {
 	id: Id<"memory_items">;
 	importance: number;
 	label?: string;
 	text: string;
-};
+}
 
 /** The item lane's entries, as a save returns them to embed. */
 export const laneItemsValidator = v.array(
@@ -833,15 +833,15 @@ export const savedItemValidator = v.object({
  * What extraction proposes, through its policies: items, and corrections of
  * known items (#1082) through the correction policy.
  */
-export type Proposal = {
-	items: { sessionId: Id<"sessions">; item: SavedItem; day?: string }[];
+export interface Proposal {
 	corrections: {
 		sessionId: Id<"sessions">;
 		id: Id<"memory_items">;
 		quote: string;
 		text: string;
 	}[];
-};
+	items: { sessionId: Id<"sessions">; item: SavedItem; day?: string }[];
+}
 
 /** A correction's weight when a known item from an older read carries none. */
 const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
@@ -1220,8 +1220,7 @@ async function latestItem(
 	id: Id<"memory_items"> | undefined
 ): Promise<Doc<"memory_items"> | null> {
 	const item = id ? await ctx.db.get("memory_items", id) : null;
-	return item &&
-		item.latest &&
+	return item?.latest &&
 		item.emotionalProfileId === profileId &&
 		// Forgotten (#1080): never sighted, changed or corrected again.
 		item.forgetId === undefined
@@ -1763,7 +1762,11 @@ export const applyCorrections = internalMutation({
  * A correction, naming the item it changes: from a session, with the quote
  * it rests on, or from the What Xolace remembers screen, without (#1080).
  */
-type ItemCorrection = { id: Id<"memory_items">; quote?: string; text: string };
+interface ItemCorrection {
+	id: Id<"memory_items">;
+	quote?: string;
+	text: string;
+}
 
 /**
  * Keep corrections as new versions of the items they name (#1082): stated

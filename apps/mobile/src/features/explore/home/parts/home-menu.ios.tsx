@@ -2,13 +2,13 @@ import { Button, ContextMenu, RNHostView } from "@expo/ui/swift-ui";
 import type { ComponentProps, ReactElement } from "react";
 import { ThemedHost } from "@/components/shared/themed-host";
 
-type Props = {
-	label: string;
-	icon: ComponentProps<typeof Button>["systemImage"];
-	onPress: () => void;
+interface Props {
 	children: ReactElement;
+	icon: ComponentProps<typeof Button>["systemImage"];
+	label: string;
+	onPress: () => void;
 	width?: number;
-};
+}
 
 export function HomeMenu({ label, icon, onPress, children, width }: Props) {
 	return (

@@ -1,4 +1,4 @@
-import * as Linking from "expo-linking";
+import { openURL } from "expo-linking";
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,7 +36,7 @@ export function RequiredUpdateScreen() {
 					label={COPY.primaryLabel}
 					onPress={() => {
 						if (STORE_URL) {
-							Linking.openURL(STORE_URL);
+							openURL(STORE_URL);
 						}
 					}}
 					primary

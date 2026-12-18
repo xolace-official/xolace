@@ -88,7 +88,7 @@ describe("signing in", () => {
 			e.now += FRAME;
 			stepStory(e, FRAME);
 			if (e.ev & EV.intake) {
-				count++;
+				count += 1;
 			}
 			e.ev = 0;
 		}

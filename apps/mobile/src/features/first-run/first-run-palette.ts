@@ -35,7 +35,12 @@ export const MOOD_COLORS = {
 	},
 } as const;
 
-type BeatGlow = { hot: RGB; rim: RGB; tint: RGB; lit: RGB };
+interface BeatGlow {
+	hot: RGB;
+	lit: RGB;
+	rim: RGB;
+	tint: RGB;
+}
 
 export const BEAT_COLORS: Record<BeatId, BeatGlow> = {
 	dusk: {

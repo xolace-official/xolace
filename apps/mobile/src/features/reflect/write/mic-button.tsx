@@ -38,13 +38,13 @@ const STOP_ICON = 18;
 const MIC_ICON = { android: "mic", ios: "mic" } as const;
 const STOP = { android: "stop", ios: "stop.fill" } as const;
 
-type Props = {
-	phase: MicPhase;
+interface Props {
 	onPhase: (phase: MicPhase) => void;
 	onRelease: (kind: MicRelease) => void;
+	phase: MicPhase;
 	/** Written as the finger moves, for the cancel and lock hints. */
 	reach: SharedValue<MicReach>;
-};
+}
 
 export function MicButton({ phase, onPhase, onRelease, reach }: Props) {
 	const { state, actions } = useReflect();

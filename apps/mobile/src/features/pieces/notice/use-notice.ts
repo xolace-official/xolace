@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
@@ -7,7 +7,7 @@ import { useAppActive } from "@/components/shared/use-app-active";
 import { trackNoticeOpened, trackNoticeShown } from "@/lib/piece-analytics";
 import type { Unseen } from "./notice-model";
 
-const report = (error: unknown) => Sentry.captureException(error);
+const report = (error: unknown) => captureException(error);
 
 /** The maker's settled pieces they haven't seen yet, newest first (#1005); undefined while loading. */
 export function useUnseenPieces(): readonly Unseen[] | undefined {

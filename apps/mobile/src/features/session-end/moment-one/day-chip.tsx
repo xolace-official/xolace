@@ -10,17 +10,19 @@ import { COPY } from "../copy";
 import { EASE, LAYOUT, REDUCED_MS, T1 } from "../session-look";
 import { clamp01 } from "../timeline";
 
+const TRAILING_NUMBER = /\d+$/;
+
 const C = LAYOUT.chip;
 const CHIP_MAX = 1.25;
 const FLAME = { android: "local_fire_department", ios: "flame.fill" } as const;
 
-type Props = {
-	top: number;
-	from: number;
-	to: number;
+interface Props {
 	clock: SharedValue<number>;
+	from: number;
 	reduced: boolean;
-};
+	to: number;
+	top: number;
+}
 
 export function DayChip({ top, from, to, clock, reduced }: Props) {
 	const ember = useTokenColor("ember");
@@ -88,7 +90,7 @@ export function DayChip({ top, from, to, clock, reduced }: Props) {
 						variant="footnote"
 						weight="bold"
 					>
-						{COPY.chip(to).replace(/\d+$/, "")}
+						{COPY.chip(to).replace(TRAILING_NUMBER, "")}
 					</AppText>
 					<View className="overflow-hidden" style={{ height: win }}>
 						{digits(Math.max(from, to), "opacity-0 tabular-nums")}

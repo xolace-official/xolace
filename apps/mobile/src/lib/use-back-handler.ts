@@ -1,12 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { BackHandler, Platform } from "react-native";
 
 export function useBackHandler(enabled: boolean, onBack: () => void): void {
-	const onBackRef = useRef(onBack);
-	useEffect(() => {
-		onBackRef.current = onBack;
-	});
+	const back = useEffectEvent(onBack);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: Android's hardwareBackPress listener while enabled.
 	useEffect(() => {
 		if (Platform.OS !== "android" || !enabled) {
 			return;
@@ -15,7 +13,7 @@ export function useBackHandler(enabled: boolean, onBack: () => void): void {
 		const subscription = BackHandler.addEventListener(
 			"hardwareBackPress",
 			() => {
-				onBackRef.current();
+				back();
 				return true;
 			}
 		);

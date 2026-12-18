@@ -4,10 +4,10 @@ import { a11yHidden } from "@/lib/utils";
 import { type Line, lineEnd, type Writing } from "./compose-face-gaze";
 import { FIELD_TEXT } from "./field-type";
 
-type Props = {
-	text: string;
+interface Props {
 	onWriting: (writing: Writing) => void;
-};
+	text: string;
+}
 
 export function LineEndMeter({ text, onWriting }: Props) {
 	const box = useRef<{ height: number; width: number } | null>(null);

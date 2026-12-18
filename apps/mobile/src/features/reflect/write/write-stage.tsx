@@ -46,8 +46,8 @@ export function WriteStage() {
 	const focused = useIsFocused();
 	const lift = useKeyboardLift();
 	const liftStyle = useLiftStyle(lift);
-	const input = useRef<TextInputInstance>(null);
-	const boxRef = useRef<ViewInstance>(null);
+	const input = useRef<TextInputInstance | null>(null);
+	const boxRef = useRef<ViewInstance | null>(null);
 	const boxTop = useSharedValue(0);
 	const { face, onWriting } = useComposeFace(focused, text, listening, late);
 

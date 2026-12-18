@@ -10,6 +10,7 @@ export function useTimeLeft(
 	const [left, setLeft] = useState<{ endsAt: number; steps: number } | null>(
 		null
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a one-second interval while there is an end time.
 	useEffect(() => {
 		if (endsAt === null) {
 			return;

@@ -497,7 +497,10 @@ async function answer(context: string, ask: string, today: string) {
 	return text(res);
 }
 
-type Verdict = { pass: boolean; why: string };
+interface Verdict {
+	pass: boolean;
+	why: string;
+}
 
 /** The judge's verdict in its reply, or null when the reply holds none. */
 export function parseVerdict(raw: string): Verdict | null {
@@ -599,7 +602,7 @@ export const askPersona = internalAction({
 		assertMemoryEvalEnabled();
 		const now = Date.now();
 		const today = new Date(now).toDateString();
-		const results = [];
+		const results: Infer<typeof readerResult>[] = [];
 		for (const q of args.questions) {
 			for (const reader of ["talk", "mirror"] as const) {
 				const started = Date.now();

@@ -82,7 +82,10 @@ export const targetFor = (
 export const PENDING_TARGET_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** A bought pack's target and when (epoch ms) it was kept. */
-export type PendingTarget = { target: number; keptAt: number };
+export interface PendingTarget {
+	keptAt: number;
+	target: number;
+}
 
 /**
  * An outstanding target, or none once its credits have been granted or it
@@ -185,10 +188,10 @@ export function packPurchase(
 }
 
 /** How a bought pack is going, as one line; null before the store said bought. */
-export type PackStatus = {
-	step: "processing" | "arrived" | "on-its-way";
+export interface PackStatus {
 	line: string;
-};
+	step: "processing" | "arrived" | "on-its-way";
+}
 
 /**
  * The line for a bought pack: processing, arrived (with what it added, when

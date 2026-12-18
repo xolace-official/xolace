@@ -5,7 +5,7 @@ import {
 	MODERATION_UNAVAILABLE,
 	type ModerationResult,
 } from "../ai/providers/moderation";
-import { CRISIS_RESOURCES } from "../ai/safeguard";
+import { CRISIS_RESOURCES, resourcesFor } from "../ai/safeguard";
 import { expectCode } from "../test/fixtures.helpers";
 import { asNewUser, asUnauthed } from "../test/harness.helpers";
 import {
@@ -190,6 +190,25 @@ describe("talkDemo", () => {
 			user.t.mutation(api.talkDemo.demo.open, {})
 		).rejects.toMatchObject({
 			data: { code: "demo_safety", resources: CRISIS_RESOURCES },
+		});
+	});
+
+	it("names the person's own country's lines once it knows the country", async () => {
+		const user = await asNewUser();
+		await user.t.mutation(api.preferences.country.setCountry, {
+			regionCode: "GB",
+		});
+		await user.t.mutation(api.talkDemo.demo.open, {});
+		const reply = await user.t.action(api.ai.talkDemo.reply.reply, {
+			line: CRISIS,
+			voice: "wren",
+		});
+		const resources = reply.route === "safety" ? reply.resources : [];
+		expect(resources).toEqual(resourcesFor("crisis", "GB"));
+		await expect(
+			user.t.mutation(api.talkDemo.demo.open, {})
+		).rejects.toMatchObject({
+			data: { code: "demo_safety", resources: resourcesFor("crisis", "GB") },
 		});
 	});
 

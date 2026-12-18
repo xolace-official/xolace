@@ -60,6 +60,9 @@ import {
 	stubTelegramEachTest,
 } from "./telegram.helpers";
 
+const MEMORY_INTENT =
+	/episodic|understanding|reflectionAgent|semantic|session/i;
+
 /** The model and moderation, as the code under test sees them. */
 const stub = vi.hoisted(() => ({
 	/** Every reply-writer call: its system prompt and turn. */
@@ -90,8 +93,11 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_started_${++n}` as never;
-		cancel = async () => {};
+		start = () => {
+			n += 1;
+			return Promise.resolve(`wf_started_${n}` as never);
+		};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -730,11 +736,7 @@ describe("what a reply writes", () => {
 					await ctx.db.system.query("_scheduled_functions").take(500)
 				)
 					.map((f) => f.name)
-					.filter((name) =>
-						/episodic|understanding|reflectionAgent|semantic|session/i.test(
-							name
-						)
-					),
+					.filter((name) => MEMORY_INTENT.test(name)),
 				semantic: await ctx.db.query("semantic_profiles").take(50),
 				sessions: await ctx.db.query("sessions").take(50),
 				understanding: await ctx.db.query("emotional_metadata").take(50),
@@ -910,8 +912,9 @@ describe("the daily reply cap", () => {
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		stub.moderation = ELEVATED;
 		// The reply's buttons can't be made once it's written.
-		stub.duringReply = async () => {
+		stub.duringReply = () => {
 			Reflect.deleteProperty(process.env, "CONVEX_SITE_URL");
+			return Promise.resolve();
 		};
 		await write("Some days I don't see the point");
 		expect(lastReply()?.params.text).toBe(REPLY_FAILED);

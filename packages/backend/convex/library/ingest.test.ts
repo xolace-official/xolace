@@ -7,6 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asUnauthed } from "../test/harness.helpers";
 import { ragMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
+
+const CONSENT_RECORDED_AT = /consentRecordedAt/;
+const SAFETY_REVIEWED_AT = /safetyReviewedAt/;
+const GHOST_ENTRY = /entry "ghost"/;
+const GHOST = /ghost/;
 
 const index = vi.hoisted(() => ({
 	added: [] as { namespace: string; key: string; text: string }[],
@@ -137,7 +143,7 @@ describe("upsertEntry", () => {
 			reuse: "original",
 			sources: [],
 		});
-		await expect(ingest(t, story)).rejects.toThrow(/consentRecordedAt/);
+		await expect(ingest(t, story)).rejects.toThrow(CONSENT_RECORDED_AT);
 		expect(await row(t, "s")).toBeNull();
 		expect(await ingest(t, { ...story, consentRecordedAt: 5 })).toEqual({
 			action: "inserted",
@@ -149,7 +155,7 @@ describe("upsertEntry", () => {
 		const draft = entry("x", { active: false, kind: "explainer" });
 		const live = { ...draft, active: true };
 
-		await expect(ingest(t, live)).rejects.toThrow(/safetyReviewedAt/);
+		await expect(ingest(t, live)).rejects.toThrow(SAFETY_REVIEWED_AT);
 		expect(await ingest(t, draft)).toEqual({ action: "inserted" });
 		await t.mutation(internal.library.admin.markSafetyReviewed, { slug: "x" });
 		expect(await ingest(t, live, "one two three", "h2")).toEqual({
@@ -158,7 +164,7 @@ describe("upsertEntry", () => {
 
 		// A body edit can't go live unreviewed: the live row keeps the reviewed body.
 		await expect(ingest(t, live, "edited", "h3")).rejects.toThrow(
-			/safetyReviewedAt/
+			SAFETY_REVIEWED_AT
 		);
 		expect((await row(t, "x"))?.body?.markdown).toBe("one two three");
 
@@ -186,7 +192,7 @@ describe("upsertHub", () => {
 				hub: hub(["a", "ghost"]),
 				sha256: "1",
 			})
-		).rejects.toThrow(/entry "ghost"/);
+		).rejects.toThrow(GHOST_ENTRY);
 		expect(
 			await t.mutation(internal.library.ingest.upsertHub, {
 				hub: hub(["b", "a"]),
@@ -201,7 +207,7 @@ describe("upsertHub", () => {
 				.withIndex("by_slug", (q) => q.eq("slug", "uni"))
 				.unique();
 			return Promise.all(
-				h!.items.map(async (i) =>
+				must(h, "the hub").items.map(async (i) =>
 					i.kind === "entry"
 						? (await ctx.db.get("library_entries", i.entryId))?.slug
 						: null
@@ -233,13 +239,13 @@ describe("setActive", () => {
 		expect((await row(t, "a"))?.e.active).toBe(false);
 		await expect(
 			t.mutation(internal.library.admin.setActive, { active: true, slug: "x" })
-		).rejects.toThrow(/safetyReviewedAt/);
+		).rejects.toThrow(SAFETY_REVIEWED_AT);
 		await expect(
 			t.mutation(internal.library.admin.setActive, {
 				active: true,
 				slug: "ghost",
 			})
-		).rejects.toThrow(/ghost/);
+		).rejects.toThrow(GHOST);
 	});
 });
 
@@ -248,7 +254,7 @@ describe("library index (#568)", () => {
 		const t = await withSource();
 		await ingest(t, entry("a"), "the body words");
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
-		const id = (await row(t, "a"))!.e._id;
+		const id = must(await row(t, "a"), "entry a").e._id;
 		expect(index.added).toEqual([
 			{
 				key: id,

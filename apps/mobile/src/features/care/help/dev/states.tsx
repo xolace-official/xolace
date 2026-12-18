@@ -24,6 +24,14 @@ export const devStates: readonly DevState[] = [
 		title: "Get help now: the US, with pages and an SMS line",
 	},
 	{
+		id: "help-from-lock",
+		options: { headerShown: false },
+		Screen: () => (
+			<FixtureHelp choice={GHANA} notice={COPY.toast.noDialer} panel />
+		),
+		title: "Get help now from the lock screen: a call that couldn't start",
+	},
+	{
 		id: "help-elsewhere",
 		options: OPTIONS,
 		Screen: () => <FixtureHelp choice={ELSEWHERE} />,

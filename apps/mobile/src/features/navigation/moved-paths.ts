@@ -1,8 +1,8 @@
-type Moved = {
-	readonly to: string;
-	readonly subtree?: true;
+interface Moved {
 	readonly paths?: Readonly<Record<string, string>>;
-};
+	readonly subtree?: true;
+	readonly to: string;
+}
 
 const MOVED: Readonly<Record<string, Moved>> = {
 	browse: { subtree: true, to: "/explore" },

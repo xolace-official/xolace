@@ -9,7 +9,10 @@ import { useFirstLookData } from "../first-look-data";
 const FACE_SIZE = 78;
 const HEADLINE_MAX_SCALE = 1.25;
 
-type Props = { face: FaceHandle; palette: PaletteName };
+interface Props {
+	face: FaceHandle;
+	palette: PaletteName;
+}
 
 export function FirstLookHeader({ face, palette }: Props) {
 	const { said } = useFirstLookData().state;

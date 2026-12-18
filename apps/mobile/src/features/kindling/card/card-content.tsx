@@ -1,7 +1,9 @@
 import { Image } from "expo-image";
 import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
+import { AiLabel } from "@/components/shared/ai-label";
 import { AppText } from "@/components/shared/app-text";
+import { COPY } from "../copy";
 import {
 	type CardRow,
 	cardText,
@@ -23,15 +25,15 @@ import { RowSwap } from "./row-swap";
 const THUMB = 50;
 const CLEAN = { top: 5, width: 40 };
 
-type Props = {
-	id: number;
-	twigs: readonly TrailTwig[];
-	states: readonly TwigState[];
-	matching: string | null;
-	reduced: boolean;
+interface Props {
 	c: KindlingColours;
 	h: CardHandlers;
-};
+	id: number;
+	matching: string | null;
+	reduced: boolean;
+	states: readonly TwigState[];
+	twigs: readonly TrailTwig[];
+}
 
 export function CardContent({
 	id,
@@ -101,6 +103,7 @@ export function CardContent({
 					{text.note}
 				</AppText>
 			) : null}
+			{text.ai ? <AiLabel className="mt-2" text={COPY.aiLabel} /> : null}
 			{twig && WAITING.includes(text.row) ? (
 				<CardLinks
 					browse={twig.browsable ? () => h.onBrowse(id) : null}

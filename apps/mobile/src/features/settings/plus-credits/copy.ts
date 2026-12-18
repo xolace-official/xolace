@@ -90,11 +90,13 @@ export const PLUS_CREDITS_COPY = {
 		/** Gifted months of Xolace+ waiting for this one to end (#1029). */
 		waiting: {
 			after: (day: string) => `after ${day}`,
-			line: (count: number, when: string) =>
-				count > 1 ? `The first starts ${when}` : `Starts ${when}`,
+			line: (months: number, when: string) =>
+				months > 1 ? `The first starts ${when}` : `Starts ${when}`,
 			soon: "soon",
-			title: (count: number) =>
-				count > 1 ? `${count} Xolace+ months waiting` : "Xolace+ month waiting",
+			title: (months: number) =>
+				months > 1
+					? `${months} Xolace+ months waiting`
+					: "Xolace+ month waiting",
 			whenEnds: "when your current Xolace+ ends",
 		},
 	},

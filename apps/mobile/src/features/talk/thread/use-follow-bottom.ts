@@ -14,11 +14,11 @@ const GLIDE_MS = 200;
 const MAX_SPEED = 2000;
 const TAIL_MS = 600;
 
-type Options = {
+interface Options {
+	inset: DerivedValue<number>;
 	live: boolean;
 	reduced: boolean;
-	inset: DerivedValue<number>;
-};
+}
 
 export function useFollowBottom({ live, reduced, inset }: Options) {
 	const scrollRef = useAnimatedRef<Animated.ScrollView>();

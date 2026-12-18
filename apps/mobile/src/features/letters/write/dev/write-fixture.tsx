@@ -12,15 +12,15 @@ import {
 } from "../write-data";
 import { WriteScreen } from "../write-screen";
 
-export type WriteFixture = {
-	text?: string;
+export interface WriteFixture {
+	checkMs?: number;
 	held?: string;
+	late?: SendOutcome;
 	limit?: WriteLimit;
 	opens?: Partial<WriteOpens>;
 	outcome?: SendOutcome;
-	checkMs?: number;
-	late?: SendOutcome;
-};
+	text?: string;
+}
 
 const WRITING: WriteOpens = {
 	care: false,

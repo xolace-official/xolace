@@ -47,10 +47,10 @@ const CLASSIFIER_NO = {
 	noFollowUpReason: "Vented and already feels lighter.",
 } as const;
 
-type Setup = {
-	session?: Partial<Doc<"sessions">>;
+interface Setup {
 	metadata?: Partial<Doc<"emotional_metadata">>;
-};
+	session?: Partial<Doc<"sessions">>;
+}
 
 async function seeded(user: SeededUser, setup: Setup) {
 	const sessionId = await seedSession(user.root, user.profileId, {

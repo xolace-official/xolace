@@ -13,16 +13,16 @@ import { useTokenColor } from "@/lib/use-token-color";
 
 export type PlayingMark = "playing" | "paused" | null;
 
-type Props = {
-	uri?: string;
-	thumbhash?: string;
-	recyclingKey: string;
-	size: number;
-	radius: number;
+interface Props {
+	hearing?: boolean;
 	locked: boolean;
 	playing: PlayingMark;
-	hearing?: boolean;
-};
+	radius: number;
+	recyclingKey: string;
+	size: number;
+	thumbhash?: string;
+	uri?: string;
+}
 
 export function TrackCover({
 	uri,

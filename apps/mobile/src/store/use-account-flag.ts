@@ -18,6 +18,7 @@ export function useAccountFlag(flag: AccountFlag) {
 export function useClaimLegacyAccountFlags() {
 	const { userId } = useAuth();
 	const claim = useAppStore((s) => s.claimLegacyAccountFlags);
+	// biome-ignore lint/plugin/no-unreasoned-effect: claims the pre-account device flags for whoever Clerk signs in.
 	useEffect(() => {
 		if (userId) {
 			claim(userId);

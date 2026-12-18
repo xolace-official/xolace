@@ -1,0 +1,15 @@
+// Every React effect is reported, so each one that stays is a decision with its reason
+// beside it (CODING_STANDARDS.md, "Effects"). Biome refuses a suppression with an empty
+// reason. The message is for agents: it walks the alternatives before the way out.
+language js
+
+or {
+	`useEffect($...)`,
+	`useLayoutEffect($...)`,
+	`useInsertionEffect($...)`,
+	`$_.useEffect($...)`,
+	`$_.useLayoutEffect($...)`,
+	`$_.useInsertionEffect($...)`
+} as $call where {
+	register_diagnostic(span=$call, message="Stop and reconsider this effect. Computable from props or state? Compute it during render; React Compiler memoizes it. Answers a user action? Do it in that handler. Resets state when a prop changes? Key the component on that prop. Tells a parent or store a value changed? Do it where the change happens. Loads app data? Read it from Convex or the store. Pushes a value into a shared value? Use useDerivedValue or useAnimatedReaction. Two effects where one sets state the other reads are one handler or one derivation. An effect is right only when it keeps something outside React in step while mounted: a listener, timer, subscription, native module, imperative API, or a resource held until unmount. Moving the logic into a ref or a custom hook to dodge this rule is not a fix. If it does that, say what on the line above: `// biome-ignore lint/plugin/no-unreasoned-effect: <what it keeps in step, and why>`.")
+}

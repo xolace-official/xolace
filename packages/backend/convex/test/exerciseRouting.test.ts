@@ -8,7 +8,7 @@
  */
 
 import { MockEmbeddingModelV3 } from "ai/test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { ExerciseTitle } from "../exercises/match";
@@ -29,6 +29,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const RAW_TEXT = "I keep replaying what he said at dinner";
 const TITLES: ExerciseTitle[] = [
@@ -63,20 +64,23 @@ vi.mock("../rag", () => {
 			options: {
 				...base.rag.options,
 				textEmbeddingModel: new MockEmbeddingModelV3({
-					doEmbed: async ({ values }) => {
+					doEmbed: ({ values }) => {
 						if (stub.embedFails) {
-							throw new Error("embeddings down");
+							return Promise.reject(new Error("embeddings down"));
 						}
-						return { embeddings: values.map(() => [0]), warnings: [] };
+						return Promise.resolve({
+							embeddings: values.map(() => [0]),
+							warnings: [],
+						});
 					},
 				}),
 			},
-			search: async (_ctx: unknown, args: { namespace: string }) => {
+			search: (_ctx: unknown, args: { namespace: string }) => {
 				stub.searched.push(args.namespace);
 				if (args.namespace !== "exercises") {
-					return { entries: [], results: [] };
+					return Promise.resolve({ entries: [], results: [] });
 				}
-				return {
+				return Promise.resolve({
 					entries: stub.exerciseHits.map((h) => ({
 						entryId: `e_${h.title}`,
 						key: h.title,
@@ -86,7 +90,7 @@ vi.mock("../rag", () => {
 						entryId: `e_${h.title}`,
 						score: h.score,
 					})),
-				};
+				});
 			},
 		},
 	};
@@ -117,6 +121,8 @@ const CATCH_ALL = {
 };
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.cache = {
 		classification: classificationResult(CATCH_ALL),
 		moderation: moderationResult(),
@@ -127,6 +133,10 @@ beforeEach(() => {
 	];
 	stub.embedFails = false;
 	stub.searched = [];
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 async function seedExercises(
@@ -177,11 +187,14 @@ async function runMirror({ firstSession = false, flagged = false } = {}) {
 
 	if (flagged) {
 		await user.root.run(async (ctx) => {
-			const metadata = await ctx.db
-				.query("emotional_metadata")
-				.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-				.unique();
-			await ctx.db.patch("emotional_metadata", metadata!._id, {
+			const metadata = must(
+				await ctx.db
+					.query("emotional_metadata")
+					.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+					.unique(),
+				"the session's metadata"
+			);
+			await ctx.db.patch("emotional_metadata", metadata._id, {
 				riskFlag: true,
 			});
 		});
@@ -194,12 +207,13 @@ async function mirror(
 	options: { firstSession?: boolean; flagged?: boolean } = {}
 ) {
 	const { sessionId, titleOf, user } = await runMirror(options);
-	const session = await user.root.run((ctx) =>
-		ctx.db.get("sessions", sessionId)
+	const session = must(
+		await user.root.run((ctx) => ctx.db.get("sessions", sessionId)),
+		"the session"
 	);
 	const swap = await user.t.query(api.exercises.getSwapOptions, { sessionId });
 	return {
-		matched: titleOf.get(session!.matchedExerciseId!),
+		matched: titleOf.get(must(session.matchedExerciseId, "a matched exercise")),
 		nextBest: swap.nextBestId && titleOf.get(swap.nextBestId),
 	};
 }
@@ -265,7 +279,10 @@ describe("exercise routing on meaning", () => {
 			primaryEmotion: "shame",
 		});
 		const { sessionId, titleOf, user } = await runMirror({ flagged: true });
-		const edges = [...titleOf].find(([, t]) => t === "find_your_edges")![0];
+		const [edges] = must(
+			[...titleOf].find(([, t]) => t === "find_your_edges"),
+			"find_your_edges"
+		);
 		await user.root.run((ctx) =>
 			ctx.db.patch("sessions", sessionId, { swappedExerciseIds: [edges] })
 		);

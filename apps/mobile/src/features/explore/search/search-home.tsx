@@ -2,8 +2,8 @@ import { Stack } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { SEARCH } from "@/features/explore/copy";
+import { cn } from "@/lib/cn";
 import { useDebounce } from "@/lib/use-debounce";
-import { cn } from "@/lib/utils";
 
 const DEBOUNCE_MS = 250;
 

@@ -38,11 +38,11 @@ export function toneTap(
 	return plus === "free" ? "peek" : "wait";
 }
 
-export type OrbTap = {
+export interface OrbTap {
 	choose: VoiceValue | null;
-	preview: { play: VoiceSlug } | "stop";
 	focus: VoiceValue | null;
-};
+	preview: { play: VoiceSlug } | "stop";
+}
 
 export function orbTap(
 	id: VoiceValue,
@@ -115,11 +115,11 @@ export const orbA11y = (id: VoiceValue, plus: PlusStatus) =>
 		? `${voiceById(id).label}, ${C.plusSpoken}`
 		: voiceById(id).label;
 
-export type CardInk = {
-	ink: string;
+export interface CardInk {
 	chip: "on-light" | "on-dark" | "on-direct-dark";
 	edge: "on-light" | "on-dark" | null;
-};
+	ink: string;
+}
 
 export function cardInk(tone: MirrorTone, dark: boolean): CardInk {
 	if (tone === "gentle") {

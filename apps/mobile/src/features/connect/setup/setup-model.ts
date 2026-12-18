@@ -6,23 +6,22 @@ import { XOLACER_BIO_MAX_CHARS } from "@xolace/backend/shared";
 import { SETUP } from "./copy";
 
 export const BIO_WARN_AT = 20;
-export { MAX_SPECIALTIES };
 
-export type SetupDraft = {
-	photoUrl?: string;
-	displayName: string;
+export interface SetupDraft {
 	bio: string;
+	displayName: string;
+	photoUrl?: string;
 	specialties: readonly string[];
-};
+}
 
 export type StepId = "photo" | "name" | "bio" | "specialties" | "review";
 
-type Step = {
-	id: StepId;
-	title: string;
+interface Step {
 	description: string;
+	id: StepId;
 	missing: string;
-};
+	title: string;
+}
 
 export const SETUP_STEPS: readonly Step[] = [
 	{

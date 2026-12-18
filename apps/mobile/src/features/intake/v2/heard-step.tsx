@@ -11,12 +11,12 @@ import {
 	isOn,
 } from "@/features/intake/v2/heard";
 import type { HeardSource } from "@/features/intake/v2/machine";
+import { cn } from "@/lib/cn";
 import { playSoftPress } from "@/lib/haptics";
-import { cn } from "@/lib/utils";
 
 const FLUX_SIZE = 80;
 
-type Props = {
+interface Props {
 	answer: string;
 	heard: Heard;
 	onConfirm: () => void;
@@ -25,7 +25,7 @@ type Props = {
 	read: HeardSource | null;
 	readAs: Heard;
 	suggested: Heard;
-};
+}
 
 export function HeardStep({
 	answer,

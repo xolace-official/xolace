@@ -2,7 +2,11 @@ import { isWide } from "@/lib/wide-layout";
 import { BOARD, type Stage } from "./first-run-motion";
 
 export const BOARD_TEXT_MAX = 1.15;
-type Control = { h: number; line: number; pad: number };
+interface Control {
+	h: number;
+	line: number;
+	pad: number;
+}
 
 export function controlStack(
 	top: number,

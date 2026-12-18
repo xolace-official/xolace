@@ -110,7 +110,7 @@ export const getTopicHeader = query({
 	handler: async (ctx, args) => {
 		await requireSignedIn(ctx);
 		const tracks = await topicTracks(ctx, args.slug);
-		const first = tracks[0];
+		const [first] = tracks;
 		if (!first) {
 			return null;
 		}

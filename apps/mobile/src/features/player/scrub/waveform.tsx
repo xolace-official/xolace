@@ -12,14 +12,14 @@ import { ScrubPill } from "./scrub-pill";
 import type { Playhead } from "./use-playhead";
 import { useScrub } from "./use-scrub";
 
-type BarProps = {
-	i: number;
-	v: number;
+interface BarProps {
 	bars: number;
-	head: Playhead;
 	boxW: SharedValue<number>;
+	head: Playhead;
+	i: number;
 	reduced: boolean;
-};
+	v: number;
+}
 
 function Bar({ i, v, bars, head, boxW, reduced }: BarProps) {
 	const style = useAnimatedStyle(() => {

@@ -20,33 +20,33 @@ export type Direction = (typeof DIRECTIONS)[number];
 export const isOverall = (kind: string) =>
 	(OVERALL_KINDS as readonly string[]).includes(kind);
 
-export type InsightDraft = {
-	kind: InsightKind;
-	/** One domain; an overall insight names every domain it spans, the lead one first. */
-	domains: Domain[];
-	text: string;
+export interface InsightDraft {
 	citedSessionIds: string[];
 	/** What the text says about its first domain now against its usual. */
 	direction: Direction;
-};
+	/** One domain; an overall insight names every domain it spans, the lead one first. */
+	domains: Domain[];
+	kind: InsightKind;
+	text: string;
+}
 
 /** A session this person may be shown a citation of: theirs, kept, still here. */
-export type CitableSession = {
-	id: string;
+export interface CitableSession {
 	at: number;
-	domains: Domain[];
-	lighter: boolean;
 	checkedIn: boolean;
-};
+	domains: Domain[];
+	id: string;
+	lighter: boolean;
+}
 
-export type GateEvidence = {
-	sessions: Map<string, CitableSession>;
+export interface GateEvidence {
 	/** Raw (ungated) steadiness and baseline per domain; warming ones can't be named (shownNow would hide them). */
 	domains: Map<
 		Domain,
 		{ steadiness: number; baseline: number; warming?: boolean }
 	>;
-};
+	sessions: Map<string, CitableSession>;
+}
 
 const DAY = 86_400_000;
 /** Something only seen from a distance: its sessions span at least this, never one week. */
@@ -114,6 +114,20 @@ const TEMPLATE_WORDS = new Set(
 
 type Result = { ok: true } | { ok: false; reason: string };
 const no = (reason: string): Result => ({ ok: false, reason });
+
+/** Where a score stands against its usual. */
+function sideOf(
+	steadiness: number,
+	baseline: number
+): "lower" | "higher" | "at" {
+	if (steadiness < baseline) {
+		return "lower";
+	}
+	if (steadiness > baseline) {
+		return "higher";
+	}
+	return "at";
+}
 
 export function gateInsight(
 	draft: InsightDraft,
@@ -194,12 +208,7 @@ export function gateInsight(
 
 	const lead = evidence.domains.get(domains[0]);
 	if (lead && draft.direction !== "none") {
-		const actual =
-			lead.steadiness < lead.baseline
-				? "lower"
-				: lead.steadiness > lead.baseline
-					? "higher"
-					: "at";
+		const actual = sideOf(lead.steadiness, lead.baseline);
 		if (actual !== draft.direction) {
 			return no(
 				`Wrong direction: ${domains[0]} is ${actual === "at" ? "at" : `${actual} than`} its usual right now.`
@@ -277,11 +286,11 @@ function textCheck(
 }
 
 /** A domain as it stands now: its state, raw steadiness and reliable-change band. */
-export type LiveDomain = {
+export interface LiveDomain {
+	band: number;
 	state: "warming" | "unlocked" | "settled";
 	steadiness: number;
-	band: number;
-};
+}
 
 /**
  * Read time: shown only once every named domain is unlocked, and its lead
@@ -292,17 +301,20 @@ export function shownNow(
 	row: { domains: Domain[]; direction?: Direction; scoresAt?: number[] },
 	live: Map<Domain, LiveDomain>
 ): boolean {
-	if (!(row.scoresAt && row.direction)) {
+	const { direction, scoresAt } = row;
+	if (!(scoresAt && direction)) {
 		return false;
 	}
-	const now = row.domains.map((d) => live.get(d));
-	if (now.some((d) => !d || d.state === "warming")) {
+	const now: LiveDomain[] = [];
+	for (const domain of row.domains) {
+		const d = live.get(domain);
+		if (!d || d.state === "warming") {
+			return false;
+		}
+		now.push(d);
+	}
+	if (direction !== "none" && now[0]?.state !== "settled") {
 		return false;
 	}
-	if (row.direction !== "none" && now[0]?.state !== "settled") {
-		return false;
-	}
-	return now.every(
-		(d, i) => Math.abs(d!.steadiness - row.scoresAt![i]) <= d!.band
-	);
+	return now.every((d, i) => Math.abs(d.steadiness - scoresAt[i]) <= d.band);
 }

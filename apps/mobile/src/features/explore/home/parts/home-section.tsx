@@ -8,15 +8,15 @@ import { COPY } from "@/features/explore/copy";
 import { HOME_S, HOME_TIMING } from "@/features/explore/explore-style";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 
-type Props = {
-	title?: string;
-	why?: string;
+interface Props {
+	children: ReactNode;
 	headerWrap?: (header: ReactNode) => ReactNode;
-	top?: number;
 	loading?: boolean;
 	skeleton?: ReactNode;
-	children: ReactNode;
-};
+	title?: string;
+	top?: number;
+	why?: string;
+}
 
 export function HomeSection({
 	title,
@@ -33,9 +33,10 @@ export function HomeSection({
 		return null;
 	}
 	const header = title ? <SectionHeader title={title} why={why} /> : null;
+	const wrapped = header && headerWrap ? headerWrap(header) : header;
 	return (
 		<View style={{ gap: HOME_S.headerGap, paddingTop: top }}>
-			{header && headerWrap ? headerWrap(header) : header}
+			{wrapped}
 			<SectionBody
 				label={title ? `${COPY.loading}, ${title}` : COPY.loading}
 				loading={loading}

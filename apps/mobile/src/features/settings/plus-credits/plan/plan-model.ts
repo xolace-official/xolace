@@ -13,30 +13,30 @@ const localDate = (iso: string, timeZone?: string) =>
 	}).format(new Date(iso));
 
 /** The active Plus entitlement, as RevenueCat's customer info has it. */
-type PlusEntitlement = {
-	productIdentifier: string;
+interface PlusEntitlement {
 	expirationDate: string | null;
+	productIdentifier: string;
 	willRenew: boolean;
-};
+}
 
 /** A package of the Plus offering, as RevenueCat has it. */
-type PlusPackage = {
+interface PlusPackage {
 	packageType: string;
 	product: {
 		identifier: string;
 		priceString: string;
 		subscriptionPeriod?: string | null;
 	};
-};
+}
 
-export type PlusPlan = {
+export interface PlusPlan {
 	period: "annual" | "monthly" | null;
 	/** The store's localized price, e.g. "$39.99". */
 	price: string | null;
 	/** The local date it renews, or ends when it won't renew. */
 	renewsOn: string | null;
 	willRenew: boolean;
-};
+}
 
 /** Google ids carry the base plan ("product:base-plan"); Apple's don't. */
 const productOf = (id: string) => id.split(":")[0];

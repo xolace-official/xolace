@@ -28,20 +28,20 @@ import { lookOf, pathsOf } from "./ui-skia";
 import { lookSpec } from "./volume-look";
 import { volumePose } from "./volume-pose";
 
-export type VolumeProps = {
+export interface VolumeProps {
+	act?: Act;
 	body?: BodyName;
+	eyes?: EyeStyle;
 	face: FaceHandle;
-	size: number;
 	/** Eyes only (everywhere) or the full face (the mood check-in). */
 	full?: boolean;
-	eyes?: EyeStyle;
 	palette?: PaletteName;
-	act?: Act;
-	/** Holds one still frame (a companion not picked in the carousel): no clock, no motion. */
-	still?: boolean;
+	size: number;
 	/** Dev only: [frames, total ms, worst ms] recorded on the UI thread. */
 	stats?: SharedValue<number[]>;
-};
+	/** Holds one still frame (a companion not picked in the carousel): no clock, no motion. */
+	still?: boolean;
+}
 
 const ACT_MS = 450;
 const SEED_RANGE = 2 ** 31;
@@ -100,6 +100,7 @@ export function useVolumePicture({
 	const actNow = useSharedValue(actIndex(act));
 	const actFrom = useSharedValue(actIndex(act));
 	const actT = useSharedValue(1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: animates the face to a new act (Reanimated shared values).
 	useEffect(() => {
 		const next = actIndex(act);
 		if (next === actNow.get()) {

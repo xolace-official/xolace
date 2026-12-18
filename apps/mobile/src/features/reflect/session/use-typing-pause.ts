@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 export function useTypingPause(onPause: () => void, delay = 8000) {
 	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the unmount cleanup effect's deps.
 	const clearTimer = useCallback(() => {
 		if (timerRef.current) {
 			clearTimeout(timerRef.current);
@@ -10,10 +11,10 @@ export function useTypingPause(onPause: () => void, delay = 8000) {
 		}
 	}, []);
 
-	const resetTimer = useCallback(() => {
+	const resetTimer = () => {
 		clearTimer();
 		timerRef.current = setTimeout(onPause, delay);
-	}, [onPause, delay, clearTimer]);
+	};
 
 	useEffect(() => clearTimer, [clearTimer]);
 

@@ -11,7 +11,10 @@ export type AllowedValues = Record<
 	readonly string[]
 >;
 
-export type ReaderPrompt = { system: string; user: string };
+export interface ReaderPrompt {
+	system: string;
+	user: string;
+}
 
 const quoted = (values: readonly string[]) =>
 	values.map((value) => `"${value}"`).join(", ");

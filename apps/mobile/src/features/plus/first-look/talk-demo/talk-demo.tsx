@@ -21,13 +21,13 @@ const CLOSE_ICON_SIZE = 16;
 const MIN_BOTTOM_PADDING = 16;
 const FLEX_1 = { flex: 1 };
 
-export type TalkDemoProps = {
+export interface TalkDemoProps {
 	keepTalkingLabel: string;
 	onClose: () => void;
 	onKeepTalking: () => void;
 	onSafety: () => void;
 	visible: boolean;
-};
+}
 
 export function TalkDemo({ visible, ...props }: TalkDemoProps) {
 	return (

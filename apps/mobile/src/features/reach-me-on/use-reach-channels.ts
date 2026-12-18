@@ -21,6 +21,7 @@ export function useReachChannels() {
 	const unlinkChannel = useMutation(api.outreach.reachMe.unlinkChannel);
 	const posthog = usePostHog();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the reach screen opened and sends Convex the device region, on mount.
 	useEffect(() => {
 		posthog.capture("reach_screen_opened");
 		const regionCode = deviceRegion();

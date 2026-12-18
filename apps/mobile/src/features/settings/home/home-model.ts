@@ -87,14 +87,14 @@ export function plusCard(plus: PlusStatus, credits: CardCredits): PlusCard {
 	};
 }
 
-export type UpdateStatus = {
-	enabled: boolean;
+export interface UpdateStatus {
+	available: boolean;
 	checking: boolean;
 	downloading: boolean;
-	available: boolean;
+	enabled: boolean;
 	pending: boolean;
 	result: "up-to-date" | "failed" | null;
-};
+}
 
 export function updateRow(s: UpdateStatus): { label: string; value: string } {
 	const label = s.pending ? C.rows.updateReady : C.rows.updates;

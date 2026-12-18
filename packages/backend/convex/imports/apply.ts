@@ -37,6 +37,10 @@ import {
 	type RecordType,
 } from "./records";
 
+const ERROR_NAME_PREFIX = /^(?:Uncaught )?(?:ConvexError|Error):\s*/;
+const REQUEST_ID_PREFIX = /^\[Request ID: [^\]]+\]\s*/;
+const SERVER_ERROR_PREFIX = /^Server Error\s*/;
+
 /**
  * Apply (admin v1 step 6c): one durable workflow per item, started a phase
  * at a time (sources, then entries, then hubs) so references inside a drop
@@ -115,8 +119,8 @@ export const checkUploads = internalAction({
 			);
 			try {
 				await r2.syncMetadata(ctx, key);
-			} catch {
-				throw missing;
+			} catch (error) {
+				throw new Error(missing.message, { cause: error });
 			}
 			const meta = await r2.getMetadata(ctx, key);
 			if (!meta) {
@@ -369,9 +373,9 @@ export function failureMessage(error: string) {
 	const [line = error] = error.split("\n");
 	return (
 		line
-			.replace(/^(?:Uncaught )?(?:ConvexError|Error):\s*/, "")
-			.replace(/^\[Request ID: [^\]]+\]\s*/, "")
-			.replace(/^Server Error\s*/, "")
+			.replace(ERROR_NAME_PREFIX, "")
+			.replace(REQUEST_ID_PREFIX, "")
+			.replace(SERVER_ERROR_PREFIX, "")
 			.trim() || "Something went wrong"
 	);
 }

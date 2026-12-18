@@ -93,14 +93,14 @@ export const spend = internalMutation({
 export const description = action({
 	args: { description: v.string() },
 	handler: async (ctx, args) => {
-		const description = args.description.trim();
-		if (description.length > PIECE_DESCRIPTION_MAX_CHARS) {
+		const described = args.description.trim();
+		if (described.length > PIECE_DESCRIPTION_MAX_CHARS) {
 			invalid();
 		}
 		if (!(await ctx.runMutation(internal.pieces.draft.spend, {}))) {
 			return SPENT;
 		}
-		const text = await draftDescription({ description });
+		const text = await draftDescription({ description: described });
 		return text ? { outcome: "drafted" as const, text } : KEPT;
 	},
 	returns: descriptionResult,
@@ -120,11 +120,11 @@ export const lyrics = action({
 		lyrics: v.optional(v.string()),
 	},
 	handler: async (ctx, args) => {
-		const description = args.description.trim();
-		const lyrics = args.lyrics?.trim() || undefined;
+		const described = args.description.trim();
+		const ownLines = args.lyrics?.trim() || undefined;
 		if (
-			description.length > PIECE_DESCRIPTION_MAX_CHARS ||
-			(lyrics?.length ?? 0) > PIECE_LYRICS_MAX_CHARS ||
+			described.length > PIECE_DESCRIPTION_MAX_CHARS ||
+			(ownLines?.length ?? 0) > PIECE_LYRICS_MAX_CHARS ||
 			!(PIECE_LENGTHS_S as readonly number[]).includes(args.lengthS)
 		) {
 			invalid();
@@ -132,7 +132,7 @@ export const lyrics = action({
 		if (!(await ctx.runMutation(internal.pieces.draft.spend, {}))) {
 			return SPENT;
 		}
-		const words = [description, lyrics].filter((w): w is string => !!w);
+		const words = [described, ownLines].filter((w): w is string => !!w);
 		if (words.length > 0) {
 			const check = await checkPieceWords(words);
 			if (check.kind !== "pass") {
@@ -143,10 +143,10 @@ export const lyrics = action({
 				return TURNED_AWAY[check.kind];
 			}
 		}
-		if (!description) {
+		if (!described) {
 			const drafts = await draftLyricsWithDescription({
 				lengthS: args.lengthS,
-				...(lyrics && { lyrics }),
+				...(ownLines && { lyrics: ownLines }),
 			});
 			return drafts
 				? {
@@ -157,9 +157,9 @@ export const lyrics = action({
 				: KEPT;
 		}
 		const text = await draftLyrics({
-			description,
+			description: described,
 			lengthS: args.lengthS,
-			...(lyrics && { lyrics }),
+			...(ownLines && { lyrics: ownLines }),
 		});
 		return text ? { outcome: "drafted" as const, text } : KEPT;
 	},
@@ -181,16 +181,16 @@ export const sections = action({
 		sung: v.boolean(),
 	},
 	handler: async (ctx, args) => {
-		const description = args.description.trim();
-		const lyrics = (args.sung && args.lyrics?.trim()) || undefined;
+		const described = args.description.trim();
+		const ownLines = (args.sung && args.lyrics?.trim()) || undefined;
 		if (
-			description.length > PIECE_DESCRIPTION_MAX_CHARS ||
+			described.length > PIECE_DESCRIPTION_MAX_CHARS ||
 			(args.lyrics?.trim().length ?? 0) > PIECE_LYRICS_MAX_CHARS ||
 			!(PIECE_LENGTHS_S as readonly number[]).includes(args.lengthS)
 		) {
 			invalid();
 		}
-		if (!description) {
+		if (!described) {
 			return KEPT;
 		}
 		if (!(await ctx.runMutation(internal.pieces.draft.spend, {}))) {
@@ -198,7 +198,7 @@ export const sections = action({
 		}
 		if (args.sung) {
 			const check = await checkPieceWords(
-				lyrics ? [description, lyrics] : [description]
+				ownLines ? [described, ownLines] : [described]
 			);
 			if (check.kind !== "pass") {
 				await ctx.runMutation(internal.pieces.make.turnAway, {
@@ -209,10 +209,10 @@ export const sections = action({
 			}
 		}
 		const plan = await draftSections({
-			description,
+			description: described,
 			lengthS: args.lengthS,
 			sung: args.sung,
-			...(lyrics && { lyrics }),
+			...(ownLines && { lyrics: ownLines }),
 		});
 		return plan ? { outcome: "drafted" as const, sections: plan } : KEPT;
 	},

@@ -1,4 +1,5 @@
-import { AccessibilityInfo, Pressable } from "react-native";
+import { Pressable } from "react-native";
+import { announce } from "@/lib/announce";
 import { COPY } from "../copy";
 import { PATH_H, type TwigView } from "./kindling-model";
 
@@ -21,13 +22,13 @@ function stepState(
 	return current ? COPY.kindling.a11y.next : COPY.kindling.a11y.later;
 }
 
-type Props = {
-	nodes: readonly (readonly [number, number])[];
-	twigs: readonly TwigView[];
-	shown: readonly TwigView["state"][];
+interface Props {
 	current: number;
+	nodes: readonly (readonly [number, number])[];
 	onPeek: (i: number) => void;
-};
+	shown: readonly TwigView["state"][];
+	twigs: readonly TwigView[];
+}
 
 export function StepTargets({ nodes, twigs, shown, current, onPeek }: Props) {
 	const peekAt = (i: number) => {
@@ -37,9 +38,7 @@ export function StepTargets({ nodes, twigs, shown, current, onPeek }: Props) {
 		onPeek(i);
 		const twig = twigs[i];
 		if (twig) {
-			AccessibilityInfo.announceForAccessibility(
-				`${twig.title}, ${stepState(shown[i], false)}`
-			);
+			announce(`${twig.title}, ${stepState(shown[i], false)}`);
 		}
 	};
 

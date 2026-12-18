@@ -20,6 +20,8 @@ const HOUR = 60 * 60 * 1000;
 let elevenlabs: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
 	vi.stubEnv("ELEVENLABS_WEBHOOK_SECRET", SECRET);
 	elevenlabs = vi.fn(async () => new Response(null, { status: 200 }));
@@ -27,6 +29,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 });
@@ -50,7 +53,7 @@ async function sign(body: string, t = Math.floor(Date.now() / 1000)) {
 	return `t=${t},v0=${hex}`;
 }
 
-async function seedTalk(
+function seedTalk(
 	user: SeededUser,
 	conversationId: string,
 	createdAt = Date.now()

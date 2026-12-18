@@ -18,15 +18,15 @@ const CHANNEL_ICON: Record<Channel, IconName> = {
 	telegram: { android: "send", ios: "paperplane.fill" },
 };
 
-type Props = {
+interface Props {
 	channel: Channel;
-	statusLine?: string;
+	children: ReactNode;
+	disabled?: boolean;
 	mark: OrderMark;
 	onTryFirst: () => void;
 	plusTag?: boolean;
-	children: ReactNode;
-	disabled?: boolean;
-};
+	statusLine?: string;
+}
 
 export const ChannelCard = ({
 	channel,

@@ -24,14 +24,14 @@ const R = {
 const WRAP_AT = 1.35;
 const CHEVRON: IconName = { android: "chevron_right", ios: "chevron.right" };
 
-type Props = {
-	label: string;
-	icon: IconName;
-	value?: string;
+interface Props {
 	chevron?: boolean;
+	icon: IconName;
+	label: string;
 	last?: boolean;
 	onPress: () => void;
-};
+	value?: string;
+}
 
 export function OpenRow({
 	label,

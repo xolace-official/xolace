@@ -1,7 +1,7 @@
 import type { PurchasesPackage } from "react-native-purchases";
 import type { Plans } from "@/features/purchases/plans";
 
-type SampleProduct = {
+interface SampleProduct {
 	identifier: string;
 	introPrice: {
 		cycles: number;
@@ -12,7 +12,7 @@ type SampleProduct = {
 	price: number;
 	pricePerMonthString: string | null;
 	priceString: string;
-};
+}
 
 const samplePackage = (product: SampleProduct) =>
 	({

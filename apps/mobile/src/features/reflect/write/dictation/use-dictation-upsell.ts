@@ -5,12 +5,12 @@ import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useAppStore } from "@/store/store";
 
-export type DictationUpsell = {
+export interface DictationUpsell {
 	isOpen: boolean;
+	onDismiss: () => void;
 	onNotNow: () => void;
 	onUpgrade: () => void;
-	onDismiss: () => void;
-};
+}
 
 type PaywallTrip = "none" | "opened" | "left";
 
@@ -29,7 +29,7 @@ export function useDictationUpsell(
 
 	const returnFromPaywall = useEffectEvent(() => {
 		if (isPlus) {
-			void start(openComposerRef.current);
+			start(openComposerRef.current);
 		}
 	});
 
@@ -60,7 +60,7 @@ export function useDictationUpsell(
 		onDismiss: () => setIsOpen(false),
 		onNotNow: () => {
 			setIsOpen(false);
-			void start(openComposerRef.current);
+			start(openComposerRef.current);
 		},
 		onUpgrade: () => {
 			setIsOpen(false);

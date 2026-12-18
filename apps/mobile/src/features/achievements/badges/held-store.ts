@@ -2,28 +2,28 @@ import type { ViewInstance } from "react-native";
 import { create } from "zustand";
 import type { NamePt, Pt } from "@/features/achievements/coin/pose";
 
-export type OpenOpts = {
-	latest?: boolean;
+export interface OpenOpts {
 	below?: boolean;
-	still?: boolean;
-	spin?: number;
 	dragY?: number;
-};
+	latest?: boolean;
+	spin?: number;
+	still?: boolean;
+}
 
-export type Out = {
+export interface Out {
 	id: string;
-	o: Pt;
+	n: number;
 	no: NamePt;
+	o: Pt;
 	opts: OpenOpts;
 	slot: boolean;
-	n: number;
-};
+}
 
-type State = {
+interface State {
 	out: Out | null;
-	shown: Out | null;
 	seat: { id: string | null; slot: string; n: number };
-};
+	shown: Out | null;
+}
 
 const FRESH: State = {
 	out: null,
@@ -76,15 +76,17 @@ export function openBadge(
 	}
 	const { width: W, height: H } = window;
 	const put = (out: Out) => useHeld.setState({ out, shown: out });
-	const below = () =>
+	const below = () => {
+		opened += 1;
 		put({
 			id,
-			n: ++opened,
+			n: opened,
 			no: { s: BELOW.ns, x: W / 2, y: H + BELOW.ny },
 			o: { r: BELOW.r, x: W / 2, y: H + BELOW.dy },
 			opts,
 			slot: false,
 		});
+	};
 	const view = opts.below
 		? undefined
 		: SLOTS.get(opts.latest ? LATEST_SLOT : id);
@@ -102,9 +104,10 @@ export function openBadge(
 		const no = opts.latest
 			? { s: LATEST_NAME, x: cx + LATEST_NAME_D.x, y: cy + LATEST_NAME_D.y }
 			: { s: ROW_NAME, x: cx, y: y + h + LABEL_GAP + LABEL_LINE / 2 };
+		opened += 1;
 		put({
 			id,
-			n: ++opened,
+			n: opened,
 			no,
 			o: { r: w / 2, x: cx, y: cy },
 			opts,

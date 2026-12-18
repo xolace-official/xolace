@@ -11,15 +11,15 @@ import { freeEmotionFamily } from "./understandingVocab";
 
 export type FollowUpTier = "acute" | "elevated" | "standard";
 
-export type Cadence = {
-	tier: FollowUpTier;
+export interface Cadence {
+	/** Additional delay after stage 2 before the card expires. */
+	expiryMs: number;
 	/** Delay from workflow start to the first check-in / nudge #1. */
 	stage1Ms: number;
 	/** Additional delay after stage 1 to nudge #2. */
 	stage2Ms: number;
-	/** Additional delay after stage 2 before the card expires. */
-	expiryMs: number;
-};
+	tier: FollowUpTier;
+}
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -47,13 +47,13 @@ const GRIEF_SHAME = new Set([
 	"heartbreak",
 ]);
 
-export type CadenceSignals = {
-	safeguardLevel?: "none" | "gentle" | "elevated" | "crisis" | null;
+export interface CadenceSignals {
+	confirmationState?: string | null;
+	granularLabel?: string | null;
 	intensity?: number | null;
 	primaryEmotion?: string | null;
-	granularLabel?: string | null;
-	confirmationState?: string | null;
-};
+	safeguardLevel?: "none" | "gentle" | "elevated" | "crisis" | null;
+}
 
 /**
  * Map a session's weight signals to a follow-up tier.
@@ -235,12 +235,12 @@ export function parseFollowUpReasonCode(
 }
 
 /** The classifier's part of the follow-up read, as stored on emotional_metadata. */
-export type FollowUpRead = {
+export interface FollowUpRead {
 	aiRequiresFollowUp?: boolean;
 	followUpReason?: string;
 	followUpReasonCode?: FollowUpReasonCode;
 	noFollowUpReason?: string;
-};
+}
 
 /**
  * Did the classifier ask for a follow-up? Rows written before
@@ -375,7 +375,7 @@ export function shouldReshowShownCard(args: {
 	shownAt: number | null | undefined;
 	now: number;
 }): boolean {
-	if (args.shownAt == null) {
+	if (args.shownAt === null || args.shownAt === undefined) {
 		return false;
 	}
 	return args.now - args.shownAt >= RESHOW_COOLDOWN_MS;

@@ -28,10 +28,10 @@ export function wordsToShare(
 }
 
 export type PostSessionMood = "heavier" | "same" | "lighter" | "unsure";
-export type SavedMood = {
-	postSessionMood: PostSessionMood;
+export interface SavedMood {
 	moodPosition?: number;
-};
+	postSessionMood: PostSessionMood;
+}
 
 export function savedMood({
 	step,
@@ -188,27 +188,30 @@ export type NextKey =
 	| "loading"
 	| "none";
 
-export type LetterOffer = { waiting: boolean; write: boolean };
+export interface LetterOffer {
+	waiting: boolean;
+	write: boolean;
+}
 
-export type NextInput = {
+export interface NextInput {
+	kindlingReady: boolean;
+	late: boolean;
+	letters: LetterOffer | undefined;
+	listen: boolean;
 	listener: "pending" | "found" | "none";
+	pitchAllowed: boolean;
 	plus: boolean;
 	qualifies: boolean | undefined;
-	kindlingReady: boolean;
-	listen: boolean;
-	letters: LetterOffer | undefined;
+	step: number | null;
 	unlock: boolean | undefined;
 	upsell: boolean | undefined;
-	late: boolean;
-	step: number | null;
-	pitchAllowed: boolean;
 	waitedOut: boolean;
-};
+}
 
-export type SafeguardFields = {
+export interface SafeguardFields {
 	escalationTriggered?: boolean;
 	safeguardLevel?: "none" | "gentle" | "elevated" | "crisis";
-};
+}
 
 const sessionSafeguard = (s: SafeguardFields): boolean =>
 	s.escalationTriggered === true ||
@@ -283,18 +286,18 @@ export function nextKey(input: NextInput): NextKey {
 export const isPitch = (key: NextKey | null): boolean =>
 	key === "kfree" || key === "upsell";
 
-export type PitchContext = {
-	safeguardActive: boolean;
-	sessionId: string | null;
-	previousSessionId: string | null;
-	shownSessionId: string | null;
+export interface PitchContext {
+	dismissalCount: number;
+	fullStopSince: number | null;
 	/** The session a gift offer last showed in (#1035): one budget for both offers. */
 	giftShownSessionId?: string | null;
 	lastDismissedAt: number | undefined;
-	dismissalCount: number;
-	fullStopSince: number | null;
 	now: number;
-};
+	previousSessionId: string | null;
+	safeguardActive: boolean;
+	sessionId: string | null;
+	shownSessionId: string | null;
+}
 
 export function pitchAllowed(c: PitchContext): boolean {
 	if (c.safeguardActive) {

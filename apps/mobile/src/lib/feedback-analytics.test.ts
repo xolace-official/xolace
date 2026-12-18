@@ -60,7 +60,9 @@ describe("feedback events (#1067)", () => {
 				throw new Error("down");
 			}),
 		};
-		const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+		const quiet = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 		expect(() => trackTrayOpened(posthog, "/today", "shake")).not.toThrow();
 		quiet.mockRestore();
 	});

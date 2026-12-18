@@ -12,20 +12,23 @@ import {
 import type { Resource, SafeguardLevel } from "../safeguard";
 import { buildReaderPrompt, type ReaderPrompt } from "./prompt";
 
-export type SafetyVerdict = { level: SafeguardLevel; resources: Resource[] };
+export interface SafetyVerdict {
+	level: SafeguardLevel;
+	resources: Resource[];
+}
 
-export type FirstAnswerInput = {
+export interface FirstAnswerInput {
 	answer: string;
 	/** The one follow-up, once answered. Its presence means no second is asked. */
 	followUp?: { question: string; reply: string };
-};
+}
 
-export type ReadingDeps = {
+export interface ReadingDeps {
 	/** The safeguard over everything the person said. Never rejects. */
 	checkSafety: (text: string) => Promise<SafetyVerdict>;
 	/** The reader model's raw text for this prompt. May reject. */
 	readFields: (prompt: ReaderPrompt) => Promise<string>;
-};
+}
 
 /** The fields worth one follow-up when the answer left them unclear, most worth asking first. */
 const KEY_FIELDS = ["weighingOn", "intent"] as const;

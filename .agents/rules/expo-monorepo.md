@@ -15,6 +15,10 @@
   `extraNodeModules` or `disableHierarchicalLookup` by hand; Expo's
   `getDefaultConfig` already handles workspaces. Metro config only composes plugins
   (Sentry → purchases stub resolver → Uniwind themes, after Phase 2).
+- **Bun 1.4.4 or later**, pinned in the root `packageManager` (CI reads it) and in each
+  `apps/mobile/eas.json` build profile's `bun` key (EAS reads only that). Older bun
+  splits Expo's peer cycle (`expo` → `@expo/cli` → `expo-router` → `expo`) into
+  same-version copies, and `expo-doctor`'s duplicate check fails. Bump both together.
 - Native deps belong in `apps/mobile/package.json`, not the root.
 - Patches (`patchedDependencies`) and `trustedDependencies` live in the root
   `package.json` and apply from the root.
@@ -27,6 +31,10 @@ bunx expo install --check      # versions match SDK 58
 bunx expo-doctor               # config, duplicates, peer deps
 bun why react-native           # one version only (repeat for react, expo-modules-core)
 ```
+
+`--check` skips any package in `expo.install.exclude` (`apps/mobile/package.json`;
+expo-router today, and the reason is beside it), so a clean check says nothing about
+that package's version.
 
 Then build a dev client (`bun run ios` / `bun run android`) and boot it. A JS-only
 check doesn't prove native linking; say so in the PR if you couldn't build.

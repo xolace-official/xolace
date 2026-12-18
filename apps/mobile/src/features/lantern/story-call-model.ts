@@ -5,7 +5,11 @@
  */
 import { COPY } from "@/features/lantern/copy";
 
-export type Mail = { to: string; subject: string; body: string };
+export interface Mail {
+	body: string;
+	subject: string;
+	to: string;
+}
 
 export const STORY_MAIL: Mail = {
 	body: COPY.storyCall.mail.body,
@@ -36,7 +40,9 @@ export async function openOrCopy(
 	try {
 		await io.openURL(mailtoOf(mail));
 		return "opened";
-	} catch {}
+	} catch {
+		// No mail app: fall through to copying the address.
+	}
 	try {
 		await io.copy(mail.to);
 		io.say(COPY.storyCall.copied, mail.to);

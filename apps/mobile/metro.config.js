@@ -1,4 +1,4 @@
-const path = require("path");
+const path = require("node:path");
 const { withUniwindConfig } = require("uniwind/metro");
 const { getSentryExpoConfig } = require("@sentry/react-native/metro");
 

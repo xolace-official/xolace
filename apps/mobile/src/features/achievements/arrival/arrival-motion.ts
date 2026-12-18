@@ -72,16 +72,16 @@ const BREATH = { rest: 0.85, swing: 0.15 } as const;
 const REVEAL_MS = 380;
 const REDUCED_FADE_MS = 200;
 
-export type Geo = {
-	W: number;
-	H: number;
-	dy: number;
+export interface Geo {
 	cx: number;
-	hy: number;
+	cy: number;
+	dy: number;
 	fx: number;
 	fy: number;
-	cy: number;
-};
+	H: number;
+	hy: number;
+	W: number;
+}
 
 export function geoFor(W: number, H: number, top: number): Geo {
 	const dy = top - BOARD.status;
@@ -97,23 +97,23 @@ export function geoFor(W: number, H: number, top: number): Geo {
 	};
 }
 
-export type Piece = {
-	burst: boolean;
-	i: number;
+export interface Piece {
 	ang: number;
-	rad: number;
-	x0: number;
-	dur: number;
-	delay: number;
-	sway: number;
-	round: boolean;
-	w: number;
-	h: number;
+	burst: boolean;
 	col: string;
-	spin: number;
+	delay: number;
+	dur: number;
 	flut: number;
 	front: boolean;
-};
+	h: number;
+	i: number;
+	rad: number;
+	round: boolean;
+	spin: number;
+	sway: number;
+	w: number;
+	x0: number;
+}
 const NB = 26;
 const NR = 34;
 const BURST_SPREAD = 0.4;
@@ -202,31 +202,31 @@ export const EV = {
 } as const;
 export const MODE = { free: 1, none: 0, snap: 2 } as const;
 
-export type Eng = {
-	now: number;
-	phase: number;
-	step: number;
-	tm: number;
-	to: number;
-	ta: number;
-	tu: number;
-	tx: number;
-	tp: number;
-	tc: number;
-	rain: boolean;
-	spin: number;
-	v: number;
-	mode: number;
-	from: number;
-	goal: number;
+export interface Eng {
 	at: number;
 	drag: boolean;
 	dragFrom: number;
-	turned: boolean;
-	rm: boolean;
-	lm: number;
+	from: number;
+	goal: number;
 	la: number;
-};
+	lm: number;
+	mode: number;
+	now: number;
+	phase: number;
+	rain: boolean;
+	rm: boolean;
+	spin: number;
+	step: number;
+	ta: number;
+	tc: number;
+	tm: number;
+	to: number;
+	tp: number;
+	tu: number;
+	turned: boolean;
+	tx: number;
+	v: number;
+}
 
 export const CLOCK_START = 100_000;
 
@@ -297,7 +297,7 @@ export function busy(e: Eng) {
 export function coinAt(e: Eng, g: Geo) {
 	"worklet";
 	const a = age(e, e.ta);
-	const rm = e.rm;
+	const { rm } = e;
 	const yp = rm ? 1 : fs(a / 1000, DROP.w, DROP.z);
 	let cy = lerp(DROP.from + g.dy, g.hy, yp);
 	let scale = rm

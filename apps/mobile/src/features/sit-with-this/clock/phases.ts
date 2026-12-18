@@ -41,11 +41,11 @@ export function captionFor(
 const PULSE_MS = 2800;
 const PULSE_SHOW_MS = 800;
 
-export type HandPulse = {
+export interface HandPulse {
+	env: number;
 	k: number;
 	live: boolean;
-	env: number;
-};
+}
 
 export function handPulse(t: number, d: number): HandPulse {
 	"worklet";

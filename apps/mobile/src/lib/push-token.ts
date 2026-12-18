@@ -3,9 +3,14 @@ import {
 	SOUND_CHANNELS,
 } from "@xolace/backend/convex/lib/notificationSounds";
 import Constants from "expo-constants";
-import * as Device from "expo-device";
-import * as Notifications from "expo-notifications";
-import { AndroidImportance } from "expo-notifications";
+import { isDevice } from "expo-device";
+import {
+	AndroidImportance,
+	getExpoPushTokenAsync,
+	getPermissionsAsync,
+	requestPermissionsAsync,
+	setNotificationChannelAsync,
+} from "expo-notifications";
 import { Platform } from "react-native";
 
 export type PushPermissionState = "granted" | "undetermined" | "blocked";
@@ -13,7 +18,7 @@ export type PushPermissionState = "granted" | "undetermined" | "blocked";
 /** Permission state. `blocked`: iOS allows one ask and Android hard-denies after two, so only
  * device settings restore it. */
 export async function getPushPermissionState(): Promise<PushPermissionState> {
-	const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+	const { status, canAskAgain } = await getPermissionsAsync();
 	if (status === "granted") {
 		return "granted";
 	}
@@ -21,7 +26,7 @@ export async function getPushPermissionState(): Promise<PushPermissionState> {
 }
 
 export async function getGrantedPushToken(): Promise<string | null> {
-	const { status } = await Notifications.getPermissionsAsync();
+	const { status } = await getPermissionsAsync();
 	if (status !== "granted") {
 		return null;
 	}
@@ -29,13 +34,13 @@ export async function getGrantedPushToken(): Promise<string | null> {
 }
 
 export async function requestPushToken(): Promise<string | null> {
-	if (!Device.isDevice) {
+	if (!isDevice) {
 		console.log("Push notifications require a physical device");
 		return null;
 	}
 
 	if (Platform.OS === "android") {
-		await Notifications.setNotificationChannelAsync(DEFAULT_CHANNEL_ID, {
+		await setNotificationChannelAsync(DEFAULT_CHANNEL_ID, {
 			importance: AndroidImportance.MAX,
 			lightColor: "#6C63FF",
 			name: "default",
@@ -45,7 +50,8 @@ export async function requestPushToken(): Promise<string | null> {
 		// One channel per sound: on Android the sound belongs to the channel, not the payload.
 		// A channel's sound is fixed once created on a device; replacing a sound needs a new id.
 		for (const channel of SOUND_CHANNELS) {
-			await Notifications.setNotificationChannelAsync(channel.id, {
+			// biome-ignore lint/performance/noAwaitInLoops: channels are created one at a time, so a failed create stops the rest and reaches the caller as before
+			await setNotificationChannelAsync(channel.id, {
 				importance: AndroidImportance.MAX,
 				lightColor: "#6C63FF",
 				name: channel.name,
@@ -55,12 +61,12 @@ export async function requestPushToken(): Promise<string | null> {
 		}
 	}
 
-	const { status: existingStatus } = await Notifications.getPermissionsAsync();
+	const { status: existingStatus } = await getPermissionsAsync();
 
 	let finalStatus = existingStatus;
 
 	if (existingStatus !== "granted") {
-		const { status } = await Notifications.requestPermissionsAsync();
+		const { status } = await requestPermissionsAsync();
 		finalStatus = status;
 	}
 
@@ -79,7 +85,7 @@ export async function requestPushToken(): Promise<string | null> {
 	}
 
 	try {
-		const { data: token } = await Notifications.getExpoPushTokenAsync({
+		const { data: token } = await getExpoPushTokenAsync({
 			projectId,
 		});
 		return token;

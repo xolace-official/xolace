@@ -1,5 +1,5 @@
 import { router, useFocusEffect, usePreventRemove } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { Alert, BackHandler } from "react-native";
 import { FEEDBACK_COPY } from "./copy";
 
@@ -33,6 +33,7 @@ export function useDiscardCheck(holdsWords: boolean, onLost: () => void) {
 	// Only while the sheet is focused: a screen opened over it (What's new)
 	// keeps its own Back.
 	useFocusEffect(
+		// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
 		useCallback(() => {
 			if (!(ANDROID && guarded)) {
 				return;
@@ -50,18 +51,13 @@ export function useDiscardCheck(holdsWords: boolean, onLost: () => void) {
 	);
 
 	// Read at unmount: whatever the sheet held when Android closed it.
-	const lost = useRef({ guarded, onLost });
-	useEffect(() => {
-		lost.current = { guarded, onLost };
+	const keepIfLost = useEffectEvent(() => {
+		if (ANDROID && guarded) {
+			onLost();
+		}
 	});
-	useEffect(
-		() => () => {
-			if (ANDROID && lost.current.guarded) {
-				lost.current.onLost();
-			}
-		},
-		[]
-	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: on unmount, keeps the words an Android native close took with the sheet.
+	useEffect(() => () => keepIfLost(), []);
 }
 
 function askToDiscard(onDiscard: () => void) {

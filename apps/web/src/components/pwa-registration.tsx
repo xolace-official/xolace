@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 export default function PwaRegistration() {
+	// biome-ignore lint/plugin/no-unreasoned-effect: registers the service worker with the browser once on mount
 	useEffect(() => {
 		if (!("serviceWorker" in navigator)) {
 			return;

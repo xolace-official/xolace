@@ -8,9 +8,9 @@ export const ROOT_GROUPS = [
 
 export type RootGroup = (typeof ROOT_GROUPS)[number];
 
-export type RootGateInput = {
-	authLoading: boolean;
+export interface RootGateInput {
 	authenticated: boolean;
+	authLoading: boolean;
 	/** The connection model's `cantReachXolace` flag. */
 	cantReachXolace: boolean;
 	onboardingComplete: boolean | undefined;
@@ -21,7 +21,7 @@ export type RootGateInput = {
 	seatHeld: boolean;
 	/** This app is below its store's minimum supported version (`useRequiredUpdate`). */
 	updateRequired: boolean;
-};
+}
 
 export type RootGate = "loading" | RootGroup;
 

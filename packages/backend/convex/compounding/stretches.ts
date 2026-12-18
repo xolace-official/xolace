@@ -29,28 +29,28 @@ import { recordUnlock } from "./unlocks";
 const RETURNING_MS = 30 * 86_400_000;
 const LINK_MIN_SESSIONS = 2;
 
-export type Compounding = {
-	domain: Domain;
-	state: "compounding" | "easing";
-	/** Points below the (anchored) baseline. */
-	gap: number;
+export interface Compounding {
+	band: number;
 	/** The usual it's judged against: the anchor for 90 days, then the live baseline. */
 	baseline: number;
-	band: number;
+	/** Linked domains, in the order their stretches started. */
+	coDomains: { domain: Domain; firstBelowAt: number }[];
+	domain: Domain;
+	/** This stretch's one compounding follow-up has started (#522). */
+	followUpUsed: boolean;
+	/** Points below the (anchored) baseline. */
+	gap: number;
 	/** Started within 30 days of this domain's previous stretch ending. */
 	returning: boolean;
 	/** 21-day share of sessions minus 90-day share; ranking only. */
 	shareTrend: number;
+	startedAt: number;
+	state: "compounding" | "easing";
 	/** domain:startedAt — stable for the life of the stretch. */
 	stretchId: string;
-	startedAt: number;
-	/** This stretch's one compounding follow-up has started (#522). */
-	followUpUsed: boolean;
 	/** This stretch's one free-user upsell has shown (#524). */
 	upsellShown: boolean;
-	/** Linked domains, in the order their stretches started. */
-	coDomains: { domain: Domain; firstBelowAt: number }[];
-};
+}
 
 /** This domain's newest stretch and the one before it. */
 const newestStretches = (
@@ -209,7 +209,10 @@ export async function compoundingFor(
 }
 
 /** One stretch, by its natural key. */
-export type StretchRef = { domain: Domain; stretchStartedAt: number };
+export interface StretchRef {
+	domain: Domain;
+	stretchStartedAt: number;
+}
 
 /**
  * Spend one of a stretch's once-only events: its compounding follow-up (#522),

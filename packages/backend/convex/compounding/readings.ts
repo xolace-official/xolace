@@ -66,18 +66,18 @@ const FOLLOW_UP_STEP: Partial<
 };
 
 /** The fields of one session (and its answered follow-ups) a reading needs. */
-export type SessionEvidence = {
+export interface SessionEvidence {
 	at: number;
+	confirmationState?: Doc<"sessions">["confirmationState"];
+	followUps: { response: string; at: number }[];
 	intensity: number;
 	/** INTENSITY_OFFSET for the version that scored `intensity`. */
 	intensityOffset?: number;
+	postSessionMood?: Doc<"sessions">["postSessionMood"];
 	primaryEmotion: string;
 	secondaryEmotion?: string;
 	thematicTags: string[];
-	confirmationState?: Doc<"sessions">["confirmationState"];
-	postSessionMood?: Doc<"sessions">["postSessionMood"];
-	followUps: { response: string; at: number }[];
-};
+}
 
 const clamp = (n: number) => Math.min(100, Math.max(0, n));
 

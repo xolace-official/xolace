@@ -26,8 +26,7 @@ export type XolacerState =
 			primer: "gate" | "reference" | null;
 	  };
 
-export type XolacerScreenData = {
-	state: XolacerState;
+export interface XolacerScreenData {
 	actions: {
 		ask: () => void;
 		openChat: () => void;
@@ -42,13 +41,14 @@ export type XolacerScreenData = {
 		closePrimer: () => void;
 		confirmPrimer: () => void;
 	};
-};
+	state: XolacerState;
+}
 
-export type XolacerRoute = {
+export interface XolacerRoute {
 	profileId: string;
 	specialty?: string;
 	stepId?: string;
-};
+}
 
 const Context = createContext<XolacerScreenData | null>(null);
 

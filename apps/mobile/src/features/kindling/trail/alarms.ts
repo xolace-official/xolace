@@ -1,8 +1,8 @@
-export type Alarm = {
+export interface Alarm {
 	at: number;
 	leg?: number;
 	ring: () => void;
-};
+}
 
 export const NEVER = Number.POSITIVE_INFINITY;
 

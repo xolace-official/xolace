@@ -2,7 +2,7 @@ import { createContext, type ReactNode, use } from "react";
 import type { SocialId } from "@/features/settings/follow/copy";
 import { useFollow } from "@/features/settings/follow/use-follow";
 
-export type Follow = {
+export interface Follow {
 	actions: {
 		openFeedback: () => void;
 		emailUs: () => void;
@@ -10,7 +10,7 @@ export type Follow = {
 		review: () => void;
 		openSocial: (id: SocialId) => void;
 	};
-};
+}
 
 const FollowContext = createContext<Follow | null>(null);
 

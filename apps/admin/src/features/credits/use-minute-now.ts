@@ -26,6 +26,7 @@ export const utcDayStart = (ms: number) => ms - (ms % DAY_MS);
  */
 export function useMinuteNow() {
 	const [now, setNow] = useState(() => minuteOf(Date.now()));
+	// biome-ignore lint/plugin/no-unreasoned-effect: a minute timer plus visibility and focus listeners that move the clock while the page is open
 	useEffect(() => {
 		const tick = () => setNow(minuteOf(Date.now()));
 		const timer = setInterval(tick, MINUTE_MS);

@@ -28,6 +28,8 @@ import {
 import { yourPieces } from "../test/pieces.helpers";
 import { FAKE_FAIL_MARKER } from "./fakeMusic";
 
+const INVALID_PIECE = /invalid_piece/;
+
 const stub = vi.hoisted(() => ({
 	asks: [] as unknown[],
 	draft: "A slow, warm piano over a soft pad, unhurried and steady." as
@@ -38,7 +40,7 @@ const stub = vi.hoisted(() => ({
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async () => {},
+		deleteObject: () => Promise.resolve(),
 		getUrl: async (key: string) => `https://r2.test/${key}`,
 		store: async (_ctx: unknown, _bytes: Uint8Array, opts: { key: string }) =>
 			opts.key,
@@ -48,9 +50,9 @@ vi.mock("../ai/pieces/check", () => ({
 	checkPieceWords: async () => ({ kind: "pass" }),
 }));
 vi.mock("../ai/pieces/drafting", () => ({
-	draftKindlingDescription: async (ask: unknown) => {
+	draftKindlingDescription: (ask: unknown) => {
 		stub.asks.push(ask);
-		return stub.draft;
+		return Promise.resolve(stub.draft);
 	},
 }));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -85,10 +87,10 @@ async function maker(n = 1, root?: SeededUser["root"]) {
 	return user;
 }
 
-type Seed = {
+interface Seed {
 	looseMatch?: boolean;
 	safeguardLevel?: Doc<"emotional_metadata">["safeguardLevel"];
-};
+}
 
 /** An active kindling: a music twig (loose unless told), a support twig and breathing. */
 async function seedKindling(user: SeededUser, seed: Seed = {}) {
@@ -287,20 +289,18 @@ describe("making the twig's piece (#1010)", () => {
 		const { music: closeTwig } = await seedKindling(close, {
 			looseMatch: false,
 		});
-		await expect(generate(close, closeTwig)).rejects.toThrow(/invalid_piece/);
+		await expect(generate(close, closeTwig)).rejects.toThrow(INVALID_PIECE);
 
 		const flagged = await maker(2, close.root);
 		const { music: flaggedTwig } = await seedKindling(flagged, {
 			safeguardLevel: "gentle",
 		});
-		await expect(generate(flagged, flaggedTwig)).rejects.toThrow(
-			/invalid_piece/
-		);
+		await expect(generate(flagged, flaggedTwig)).rejects.toThrow(INVALID_PIECE);
 
 		const tended = await maker(3, close.root);
 		const { music: tendedTwig } = await seedKindling(tended);
 		await tended.t.mutation(api.paths.completeStep, { stepId: tendedTwig });
-		await expect(generate(tended, tendedTwig)).rejects.toThrow(/invalid_piece/);
+		await expect(generate(tended, tendedTwig)).rejects.toThrow(INVALID_PIECE);
 		expect(
 			await tended.t.action(api.pieces.kindling.draft, { stepId: tendedTwig })
 		).toEqual({ outcome: "kept" });
@@ -310,7 +310,7 @@ describe("making the twig's piece (#1010)", () => {
 		const owner = await maker(1);
 		const other = await maker(2, owner.root);
 		const { music } = await seedKindling(owner);
-		await expect(generate(other, music)).rejects.toThrow(/invalid_piece/);
+		await expect(generate(other, music)).rejects.toThrow(INVALID_PIECE);
 	});
 
 	it("after a failure the card offers again, with the maker's words", async () => {
@@ -355,7 +355,7 @@ describe("making the twig's piece (#1010)", () => {
 		expect(twig?.piece).toBeUndefined();
 		expect(twig?.params).toEqual({ slug: "quiet-keys" });
 		// Nor will the server make it another, from a composer left open.
-		await expect(generate(user, music)).rejects.toThrow(/invalid_piece/);
+		await expect(generate(user, music)).rejects.toThrow(INVALID_PIECE);
 	});
 
 	it("the piece outlives the kindling and its session", async () => {

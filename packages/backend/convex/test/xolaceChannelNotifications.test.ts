@@ -8,25 +8,29 @@ import { describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asNewUser } from "./harness.helpers";
 import { aggregatesMock } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 const unread = vi.hoisted(() => ({ value: 0 as number | Error }));
 vi.mock("../integrations/stream", async (orig) => ({
 	...(await orig<typeof import("../integrations/stream")>()),
-	getStreamUnreadCount: async () => {
+	getStreamUnreadCount: () => {
 		if (unread.value instanceof Error) {
-			throw unread.value;
+			return Promise.reject(unread.value);
 		}
-		return unread.value;
+		return Promise.resolve(unread.value);
 	},
 }));
 
-type Sent = { notification: { badge?: number; title?: string; body?: string } };
+interface Sent {
+	notification: { badge?: number; title?: string; body?: string };
+}
 const sent = vi.hoisted(() => [] as Sent[]);
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		sent.push(args);
+		return Promise.resolve();
 	},
 }));
 
@@ -34,14 +38,17 @@ async function enableChatNotifications(
 	user: Awaited<ReturnType<typeof asNewUser>>
 ) {
 	await user.root.run(async (ctx) => {
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		await ctx.db.patch("preferences", prefs!._id, {
-			notifications: { ...prefs!.notifications, enabled: true },
+		const prefs = must(
+			await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique(),
+			"preferences"
+		);
+		await ctx.db.patch("preferences", prefs._id, {
+			notifications: { ...prefs.notifications, enabled: true },
 		});
 	});
 }

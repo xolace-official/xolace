@@ -36,7 +36,7 @@ export async function takeKept(
 				break;
 			}
 		} else {
-			skipped++;
+			skipped += 1;
 			if (skipped >= OWN_ROWS_SKIPPED_MAX) {
 				break;
 			}

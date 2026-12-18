@@ -2,6 +2,8 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { capitalise, RESUME_CEILING } from "@/features/lantern/lantern-model";
 
+const ALPHANUMERIC = /[A-Za-z0-9]/;
+
 export type ReaderEntry = NonNullable<
 	FunctionReturnType<typeof api.library.entries.getEntry>
 >;
@@ -17,7 +19,10 @@ type Credited = Pick<ReaderEntry, "reuse" | "sources">;
 export const READ_OPENS_AT: "place" | "top" = "place";
 
 const usable = (position: number | null | undefined) =>
-	position != null && position > 0 && position < RESUME_CEILING
+	position !== null &&
+	position !== undefined &&
+	position > 0 &&
+	position < RESUME_CEILING
 		? position
 		: null;
 
@@ -126,7 +131,7 @@ export function creditMark(credit: { name: string; xolace: boolean }) {
 	if (credit.xolace) {
 		return "x";
 	}
-	return (credit.name.match(/[A-Za-z0-9]/)?.[0] ?? "").toUpperCase();
+	return (credit.name.match(ALPHANUMERIC)?.[0] ?? "").toUpperCase();
 }
 
 export const attributionLines = (sources: readonly Source[]) =>

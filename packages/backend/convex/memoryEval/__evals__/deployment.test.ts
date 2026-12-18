@@ -1,16 +1,31 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Target } from "../../../scripts/target";
 import { finish, pool, resumable } from "./deployment.eval";
+
+const STILL_ON_REMOVE_HINT =
+	/still be on.*npx convex env remove MEMORY_EVAL_ENABLED/s;
+const COMMIT_MISMATCH = /saved at abc1234, not def5678/;
+const PERSONA_COUNT_MISMATCH = /covers 30 personas, not 3/;
+const NOTHING_TO_RESUME = /nothing to resume/;
 
 const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("memory eval persona pool (#1074)", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it("keeps each result at its item's index", async () => {
-		const out = await pool([30, 0, 10, 0], 2, async (ms) => {
+		const out = pool([30, 0, 10, 0], 2, async (ms) => {
 			await tick(ms);
 			return ms * 2;
 		});
-		expect(out).toEqual([60, 0, 20, 0]);
+		await vi.runAllTimersAsync();
+		expect(await out).toEqual([60, 0, 20, 0]);
 	});
 
 	it("stops taking items on the first failure and waits for the lanes in flight", async () => {
@@ -27,7 +42,9 @@ describe("memory eval persona pool (#1074)", () => {
 			}
 			return i;
 		});
-		await expect(run).rejects.toThrow("persona 0 failed");
+		const failed = expect(run).rejects.toThrow("persona 0 failed");
+		await vi.runAllTimersAsync();
+		await failed;
 		expect(inFlightDone).toBe(true);
 		expect(started).toEqual([0, 1]);
 	});
@@ -67,7 +84,7 @@ describe("switching the memory eval off (#1074)", () => {
 			"npx convex env remove MEMORY_EVAL_ENABLED --url http://127.0.0.1:3210"
 		);
 		expect(() => finish(target, cli({ get: refuse, remove: refuse }))).toThrow(
-			/still be on.*npx convex env remove MEMORY_EVAL_ENABLED/s
+			STILL_ON_REMOVE_HINT
 		);
 	});
 });
@@ -88,12 +105,12 @@ describe("resuming a memory eval recording (#1074)", () => {
 	it("refuses runs from another commit, another persona set, or already complete", () => {
 		expect(() =>
 			resumable(saved, { commit: "def5678", personas: 30, runs: 3 })
-		).toThrow(/saved at abc1234, not def5678/);
+		).toThrow(COMMIT_MISMATCH);
 		expect(() =>
 			resumable(saved, { commit: "abc1234", personas: 3, runs: 3 })
-		).toThrow(/covers 30 personas, not 3/);
+		).toThrow(PERSONA_COUNT_MISMATCH);
 		expect(() =>
 			resumable(saved, { commit: "abc1234", personas: 30, runs: 1 })
-		).toThrow(/nothing to resume/);
+		).toThrow(NOTHING_TO_RESUME);
 	});
 });

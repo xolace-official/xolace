@@ -64,6 +64,9 @@ export const seedCompounding = internalMutation({
 				userLanguageTags: [],
 			});
 		}
+		if (!sessionId) {
+			throw new Error("seedCompounding: seeded no session (days is empty)");
+		}
 		await evaluateCompounding(ctx, profileId, { sessionId });
 		const open = await ctx.db
 			.query("compounding_stretches")
@@ -97,7 +100,7 @@ export const seedCompounding = internalMutation({
 			generatedAt: Date.now(), // after the stretch, as generation runs after completion
 			model: "seed-compounding",
 			modelVersion: "seed-compounding",
-			sessionId: sessionId!, // days is never empty
+			sessionId,
 			status: "active",
 		});
 		await ctx.db.insert("path_steps", {

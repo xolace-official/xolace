@@ -17,6 +17,10 @@ it can't check.
 - The husky pre-commit hook runs `ultracite fix` on staged files; fix what it reports.
 - Repo-specific checks are Biome Grit plugins in `tools/biome/`, wired up in
   `biome.json`'s `overrides`.
+- Three preset rules are relaxed on purpose (December 2026; why: `docs/plan/lint-debt.md`):
+  bitwise operators are allowed (`noBitwiseOperators` off), `i++` only in a `for` header
+  (`noIncrementDecrement` with `allowForLoopAfterthoughts`; elsewhere `+= 1`), and
+  `packages/backend` may `await` inside a loop (`noAwaitInLoops` off there).
 
 Write code that is accessible, performant, type-safe and maintainable. Prefer clarity
 and explicit intent over brevity.
@@ -43,8 +47,8 @@ and explicit intent over brevity.
 
 ## React
 
-**React Compiler is on** (web, admin, mobile): write plain components and let it
-memoize. Add `useMemo`, `useCallback` or `memo()` only for:
+**React Compiler is on** (web, admin, mobile, and `packages/ui` through web and
+admin's builds): write plain components and let it memoize. Add `useMemo`, `useCallback` or `memo()` only for:
 
 - a Context Provider `value` object;
 - functions in `useEffect` dependency arrays (removing them loops the effect);
@@ -52,12 +56,52 @@ memoize. Add `useMemo`, `useCallback` or `memo()` only for:
 - bodies containing `try/finally` (the compiler skips them);
 - `memo()` on a component that opts out with `"use no memo"`.
 
+The `no-manual-memo` Grit plugin reports every `useMemo`, `useCallback` and `memo()`
+in web, admin, `packages/ui` and mobile (tests excepted). One that stays names its
+case on the line above: `// biome-ignore lint/plugin/no-manual-memo: Provider value
+object`. Code from before the rule is listed as debt: mobile's in
+`apps/mobile/biome.json`, four `packages/ui` files in the root `biome.json`
+(`docs/plan/lint-debt.md`).
+
+The compiler skips a function it can't handle without a word, and that function then
+re-renders unmemoized. A `react-compiler-coverage.test.ts` in mobile, web and admin
+(admin's also covers `packages/ui`) compiles every source file as a release build
+does and fails on a skip it doesn't list.
+When it fails, change the code (the usual causes: reading `ref.current` during
+render, `try/finally`, a conditional inside `try`); never add to its list. A file on
+the list is the one place a manual memo can still pay off.
+
 The `vercel-react-best-practices` skill is advice; this file wins where they differ.
 Skip its `rerender-memo`, `rerender-simple-expression-in-memo` and other
 `memo`/`useMemo`/`useCallback` advice (React Compiler handles it), and
 `client-swr-dedup` (client data comes from Convex hooks, which already dedupe).
 
 Next.js: fetch server data in Server Components.
+
+### Effects
+
+An effect is for keeping something outside React in step with a component while it
+is mounted: a listener, timer, subscription, native module, imperative API, or a
+resource held until unmount. Anything else has a better home: derive it during
+render, do it in the event handler, key the component to reset state, read data
+from Convex or the store, or drive a shared value with `useDerivedValue` /
+`useAnimatedReaction`.
+
+The `no-unreasoned-effect` Grit plugin reports every `useEffect`,
+`useLayoutEffect` and `useInsertionEffect` in web, admin, `packages/ui` and mobile
+(tests excepted). An effect that stays says what it keeps in step, on the line
+above:
+
+```tsx
+// biome-ignore lint/plugin/no-unreasoned-effect: a window keydown listener for Cmd/Ctrl+B
+useEffect(() => { … }, [toggleSidebar]);
+```
+
+Each suppression names one rule on one line. `scripts/check-suppressions.ts`
+(in `check:changed` and CI) rejects `biome-ignore lint:`, `biome-ignore
+lint/plugin:` and file-wide or range suppressions of a plugin. Mobile code from
+before the rule is listed as debt in `apps/mobile/biome.json`
+(`docs/plan/lint-debt.md`).
 
 ## Organization
 
@@ -67,6 +111,11 @@ Next.js: fetch server data in Server Components.
   `interfaces/`) take no new files; the exceptions are design-system primitives,
   cross-cutting infra (`providers/`, `store/`, `lib/`) and themes.
 - Import from the module that defines a thing: no barrel files (index re-exports).
+- Cross a package line by name (`@xolace/...`), never by a relative path out of the
+  package. Biome's `noRestrictedImports` refuses another app, a relative path into
+  another package, `@xolace/backend/convex/*` outside mobile and `@xolace/ui` outside
+  web, admin and docs: patterns in the root `biome.json`, repeated in each of
+  `apps/mobile/biome.json`'s import overrides, since an override there replaces them.
 - **Small files.** `.tsx` files anywhere and `.ts` files in `apps/` stay under ~200
   lines; `bun run check:changed` warns past it. Split a component by screen area
   (`apps/mobile/AGENTS.md`, "Feature shape").
@@ -82,7 +131,8 @@ backend (`.agents/rules/convex.md`).
 
 - Assertions inside `it()` / `test()`; `async/await`, not done callbacks.
 - Commit tests without `.only` / `.skip`. Keep `describe` nesting shallow.
-- What to test and which tier to run: `.agents/rules/testing.md`.
+- What to test, when a test is worth committing (the keep bar) and which tier to run:
+  `.agents/rules/testing.md`.
 
 ## Bugs review keeps catching
 

@@ -1,11 +1,15 @@
 import { tokenCache as clerkTokenCache } from "@clerk/expo/token-cache";
-import * as Sentry from "@sentry/react-native";
+import {
+	addBreadcrumb,
+	captureException,
+	captureMessage,
+} from "@sentry/react-native";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
 type TokenCache = NonNullable<typeof clerkTokenCache>;
 
 function breadcrumb(message: string, data?: Record<string, unknown>) {
-	Sentry.addBreadcrumb({
+	addBreadcrumb({
 		category: "clerk.tokenCache",
 		data,
 		level: "info",
@@ -31,14 +35,19 @@ const markSaved = (key: string) => {
 		return;
 	}
 	markedThisProcess.add(key);
-	void zustandJSONStorage.setItem(markerKey(key), "1").catch(() => {});
+	zustandJSONStorage.setItem(markerKey(key), "1").catch(() => {
+		// The marker only sharpens a later MISS report; a lost write loses nothing else.
+	});
 };
 const markCleared = (key: string) => {
 	markedThisProcess.delete(key);
-	void zustandJSONStorage.removeItem(markerKey(key)).catch(() => {});
+	zustandJSONStorage.removeItem(markerKey(key)).catch(() => {
+		// As above: diagnostics only.
+	});
 };
 
 function wrap(cache: TokenCache): TokenCache {
+	const { clearToken: clearInner } = cache;
 	return {
 		async getToken(key: string): Promise<string | null> {
 			try {
@@ -49,7 +58,7 @@ function wrap(cache: TokenCache): TokenCache {
 					length: token?.length ?? 0,
 				});
 				if (!token && wasEverSaved(key)) {
-					Sentry.captureMessage(
+					captureMessage(
 						`Clerk tokenCache MISS for "${key}" (previously saved)`,
 						"warning"
 					);
@@ -57,7 +66,7 @@ function wrap(cache: TokenCache): TokenCache {
 				return token ?? null;
 			} catch (error) {
 				breadcrumb("getToken THREW", { error: stringifyError(error), key });
-				Sentry.captureException(error, {
+				captureException(error, {
 					tags: { area: "clerk.tokenCache", op: "getToken" },
 				});
 				throw error;
@@ -68,22 +77,23 @@ function wrap(cache: TokenCache): TokenCache {
 			try {
 				await cache.saveToken(key, token);
 				markSaved(key);
+				// biome-ignore lint/suspicious/noUnnecessaryConditions: Clerk's caller isn't type-checked, and a throw here would fail the save it only reports on.
 				breadcrumb("saveToken", { key, length: token?.length ?? 0 });
 			} catch (error) {
 				breadcrumb("saveToken THREW", { error: stringifyError(error), key });
-				Sentry.captureException(error, {
+				captureException(error, {
 					tags: { area: "clerk.tokenCache", op: "saveToken" },
 				});
 				throw error;
 			}
 		},
 
-		...(cache.clearToken
+		...(clearInner
 			? {
 					async clearToken(key: string): Promise<void> {
 						breadcrumb("clearToken", { key });
 						markCleared(key);
-						await cache.clearToken!(key);
+						await clearInner.call(cache, key);
 					},
 				}
 			: {}),

@@ -10,13 +10,13 @@ const steps = (consent: () => Promise<void>) => {
 				await consent();
 				calls.push("consent");
 			},
-			readBytes: vi.fn(async () => {
+			readBytes: vi.fn(() => {
 				calls.push("read");
-				return new Uint8Array([1, 2, 3]);
+				return Promise.resolve(new Uint8Array([1, 2, 3]));
 			}),
-			send: vi.fn(async () => {
+			send: vi.fn(() => {
 				calls.push("send");
-				return "words";
+				return Promise.resolve("words");
 			}),
 		},
 	};
@@ -32,9 +32,7 @@ describe("uploadWithConsent", () => {
 	});
 
 	it("sends nothing when consent can't be recorded", async () => {
-		const { steps: s } = steps(async () => {
-			throw new Error("offline");
-		});
+		const { steps: s } = steps(() => Promise.reject(new Error("offline")));
 		await expect(uploadWithConsent("file://take.m4a", s)).rejects.toThrow(
 			"offline"
 		);

@@ -22,16 +22,21 @@ const BLOCK_PAST_FIRE = 269;
 
 export type Pt = readonly [number, number];
 export type Cubic = readonly [Pt, Pt, Pt, Pt];
-export type FireBox = { x: number; y: number; w: number; h: number };
+export interface FireBox {
+	h: number;
+	w: number;
+	x: number;
+	y: number;
+}
 
-export type TrailPoints = {
-	stops: Pt[];
-	legs: Cubic[];
+export interface TrailPoints {
+	blockH: number;
+	drawH: number;
 	fire: FireBox;
 	flame: Pt;
-	drawH: number;
-	blockH: number;
-};
+	legs: Cubic[];
+	stops: Pt[];
+}
 
 export const isRight = (i: number) => i % 2 === 0;
 

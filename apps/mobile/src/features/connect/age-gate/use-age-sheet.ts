@@ -25,6 +25,7 @@ export function useAgeSheet(): AgeSheetScreenData {
 	const [saving, setSaving] = useState(false);
 	const surface = request?.surface ?? "xolacer_chat";
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the age-gate request (zustand store) when the sheet unmounts.
 	useEffect(() => clearAgeGate, []);
 
 	const submit = () => {

@@ -14,15 +14,15 @@ import { usePretendVoice } from "@/features/vent/dev/use-pretend-voice";
 import { exitVent } from "@/features/vent/exit-vent";
 import type { VentBackend, VentStage } from "@/features/vent/vent-backend";
 
-export type VentFixture = {
-	introSeen: boolean;
+export interface VentFixture {
 	answer: FixtureAnswer;
-	voice: Loudness;
-	micOff?: boolean;
 	capBefore?: boolean;
+	introSeen: boolean;
+	micOff?: boolean;
 	recordedFrom?: number;
 	stage?: VentStage;
-};
+	voice: Loudness;
+}
 
 const ignore = () => undefined;
 
@@ -40,7 +40,10 @@ export function useFixtureBackend(
 	};
 	const [micOff, setMicOff] = useState(false);
 	const startedAt = useRef(0);
-	const gate = useRef({ answered: false, burnt: false });
+	const gate = useRef<{ answered: boolean; burnt: boolean }>({
+		answered: false,
+		burnt: false,
+	});
 	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(
 		() => () => {

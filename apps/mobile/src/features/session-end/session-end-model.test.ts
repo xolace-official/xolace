@@ -29,6 +29,8 @@ import {
 	wordsToShare,
 } from "./session-end-model";
 
+const LETTER = /letter/;
+
 const DAY = { late: false, step: 2 };
 const input = (
 	slot: Omit<NextInput, "late" | "step">,
@@ -138,8 +140,8 @@ describe("nextKey with letters", () => {
 
 	it("never follows a heavier answer, no answer, or a late session", () => {
 		for (const extra of [{ step: -1 }, { step: null }, { late: true }]) {
-			expect(nextKey(input(LETTER_WAITING.slot, extra))).not.toMatch(/letter/);
-			expect(nextKey(input(LETTER_WRITE.slot, extra))).not.toMatch(/letter/);
+			expect(nextKey(input(LETTER_WAITING.slot, extra))).not.toMatch(LETTER);
+			expect(nextKey(input(LETTER_WRITE.slot, extra))).not.toMatch(LETTER);
 		}
 		expect(nextKey(input(LETTER_WRITE.slot, { step: 0 }))).toBe("letterWrite");
 		expect(nextKey(input(LETTER_WRITE.slot, { step: -1 }))).toBe("kfree");

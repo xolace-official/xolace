@@ -2,14 +2,14 @@ import { createContext, use } from "react";
 import type { SharedValue } from "react-native-reanimated";
 import type { LightValues } from "./chrome/ambient-light";
 
-export type ReflectDraw = {
+export interface ReflectDraw {
 	late: boolean;
-	reduced: boolean;
-	live: boolean;
-	light: LightValues;
 	liftFrom: SharedValue<{ x: number; y: number }>;
+	light: LightValues;
+	live: boolean;
 	low: boolean;
-};
+	reduced: boolean;
+}
 
 export const ReflectDrawContext = createContext<ReflectDraw | null>(null);
 

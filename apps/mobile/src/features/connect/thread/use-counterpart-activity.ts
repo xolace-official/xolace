@@ -6,10 +6,10 @@ export type CounterpartPresence =
 	| { online: true }
 	| { online: false; lastActive: number | null };
 
-type CounterpartActivity = {
-	typing: boolean;
+interface CounterpartActivity {
 	presence: CounterpartPresence | null;
-};
+	typing: boolean;
+}
 
 const IDLE: CounterpartActivity = { presence: null, typing: false };
 
@@ -32,6 +32,7 @@ export function useCounterpartActivity(
 ): CounterpartActivity {
 	const [activity, setActivity] = useState<CounterpartActivity>(IDLE);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: subscribes to the counterpart's typing and presence on the Stream channel.
 	useEffect(() => {
 		if (!channel) {
 			return;
@@ -54,7 +55,11 @@ export function useCounterpartActivity(
 				}
 			}),
 		];
-		return () => subs.forEach((sub) => sub.unsubscribe());
+		return () => {
+			for (const sub of subs) {
+				sub.unsubscribe();
+			}
+		};
 	}, [channel, counterpartUserId]);
 
 	return channel ? activity : IDLE;

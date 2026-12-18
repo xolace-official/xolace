@@ -10,9 +10,9 @@ name: Preview update (OTA to staging)
 #
 #   bunx eas-cli workflow:run preview-update.yml
 #
-# Same environment and APP_VARIANT as the `preview` build profile. Preview
-# keeps runtimeVersion "appVersion", so the update reaches preview builds of
-# the same app version only.
+# Same environment and APP_VARIANT as the `preview` build profile. The
+# runtimeVersion is the fingerprint, so the update reaches only preview builds
+# with the same native code.
 
 on:
   workflow_dispatch:

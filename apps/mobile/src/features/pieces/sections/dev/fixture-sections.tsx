@@ -55,10 +55,10 @@ export function FixtureSections({
 		closeCare: ignore,
 		closeHint: () => setHint((h) => ({ ...h, open: false })),
 		draft: (choice) => {
-			const plan = choice === "new" ? PLAN_NEW_LINES : PLAN_SUNG;
+			const sungPlan = choice === "new" ? PLAN_NEW_LINES : PLAN_SUNG;
 			// New keys, as a real draft's: the cards take the new lines.
 			drafts.current += 1;
-			setSheet(toSheet(sung ? plan : PLAN_INSTRUMENTAL, drafts.current));
+			setSheet(toSheet(sung ? sungPlan : PLAN_INSTRUMENTAL, drafts.current));
 			return Promise.resolve();
 		},
 		edit: (change) => setSheet((s) => s && change(s)),

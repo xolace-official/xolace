@@ -17,7 +17,7 @@ const LABEL = { fontSize: 14 } as const;
 export function MovePill() {
 	const { state, actions } = useCheckIn();
 	const [muted] = useTokenColors(["muted"]);
-	const move = state.move;
+	const { move } = state;
 	if (!move) {
 		return null;
 	}

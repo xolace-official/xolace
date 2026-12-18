@@ -20,7 +20,7 @@ import {
 	rateLimiterMock,
 } from "../test/mocks.helpers";
 
-type Queued = {
+interface Queued {
 	from: string;
 	html: string;
 	idempotencyKey?: string;
@@ -28,7 +28,7 @@ type Queued = {
 	subject: string;
 	text: string;
 	to: string;
-};
+}
 
 const h = vi.hoisted(() => ({
 	failure: undefined as Error | undefined,
@@ -48,12 +48,12 @@ vi.mock("../productFeedbackFlags", async (orig) => ({
 vi.mock("../outreach/email/resend", async (orig) => ({
 	...(await orig<typeof import("../outreach/email/resend")>()),
 	resendClient: () => ({
-		sendEmail: async (_ctx: unknown, email: Queued) => {
+		sendEmail: (_ctx: unknown, email: Queued) => {
 			if (h.failure) {
-				throw h.failure;
+				return Promise.reject(h.failure);
 			}
 			h.queued.push(email);
-			return `email_${h.queued.length}`;
+			return Promise.resolve(`email_${h.queued.length}`);
 		},
 	}),
 }));

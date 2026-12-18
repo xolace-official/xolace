@@ -30,7 +30,12 @@ import { useAppStore } from "@/store/store";
 
 const DAY_MS = 86_400_000;
 
-type Params = { from?: ReaderFrom; hub?: string; stepId?: Id<"path_steps"> };
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
+type Params = {
+	from?: ReaderFrom;
+	hub?: string;
+	stepId?: Id<"path_steps">;
+};
 
 export const useReaderEntry = (slug: string) =>
 	useQuery(api.library.entries.getEntry, { slug });
@@ -64,7 +69,7 @@ export function useReader(
 	const { share } = useEntryActions();
 	const setPrompt = useAppStore((s) => s.setPendingEventPrompt);
 	const once = usePushOnce();
-	const state = signals.state;
+	const { state } = signals;
 
 	return {
 		actions: {

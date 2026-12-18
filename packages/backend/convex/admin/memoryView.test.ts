@@ -29,6 +29,10 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
+const FORBIDDEN = /forbidden|Admin role required/;
+const HIDDEN_PET_NAMES = /Rex|Max/;
+const PRIVATE_DETAILS = /Ama|canal|Kilnhouse|12-17/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -197,12 +201,12 @@ describe("viewUserMemory: who may look", () => {
 			asUser(2, user.root).mutation(api.admin.memoryView.viewUserMemory, {
 				clerkUserId: clerkIdOf(1),
 			})
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 		await expect(
 			user.t.mutation(api.admin.memoryView.viewUserMemory, {
 				clerkUserId: clerkIdOf(1),
 			})
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 
 		const rows = await user.root.run((ctx) =>
 			ctx.db.query("admin_audit_log").take(5)
@@ -477,7 +481,7 @@ describe("viewUserMemory: what it never shows", () => {
 		expect(hidden?.profile?.lines.map((l) => l.text)).toEqual([
 			"Night shifts.",
 		]);
-		expect(JSON.stringify(hidden)).not.toMatch(/Rex|Max/);
+		expect(JSON.stringify(hidden)).not.toMatch(HIDDEN_PET_NAMES);
 
 		// Undone inside the window, it is theirs again.
 		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
@@ -788,7 +792,7 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 			questions: null,
 			touchesCare: false,
 		});
-		expect(JSON.stringify(result)).not.toMatch(/Ama|canal|Kilnhouse|12-17/);
+		expect(JSON.stringify(result)).not.toMatch(PRIVATE_DETAILS);
 	});
 
 	it("shows an anchor that touches their care, marked so: staff see items here", async () => {
@@ -973,7 +977,7 @@ describe("the gate's admin exception", () => {
 		await expect(asReader("admin")).resolves.toMatchObject({
 			items: [expect.objectContaining({ inReach: true })],
 		});
-		await expect(asReader("mirror")).rejects.toThrow(/admin reader/);
-		await expect(asReader("rememberScreen")).rejects.toThrow(/admin reader/);
+		await expect(asReader("mirror")).rejects.toThrow("admin reader");
+		await expect(asReader("rememberScreen")).rejects.toThrow("admin reader");
 	});
 });

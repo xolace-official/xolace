@@ -7,20 +7,24 @@
  */
 import { fitSectionMs } from "../lib/shared";
 
+const SECTION_TAG = /^\s*(\[[^\]\n]+\])/;
+
 /** What an instrumental's section says when the plan gave it no name. */
 const NO_NAME = "[Instrumental]";
 /** What a wordless section avoids: ElevenLabs sings only the maker's lines. */
 export const NO_VOCALS = "vocals";
 
-export type PlanChunk = {
-	text: string;
+export interface PlanChunk {
 	duration_ms: number;
-	positive_styles: string[];
 	negative_styles?: string[];
+	positive_styles: string[];
+	text: string;
 	[key: string]: unknown;
-};
+}
 
-export type Plan = { chunks: PlanChunk[] };
+export interface Plan {
+	chunks: PlanChunk[];
+}
 
 const isStrings = (value: unknown): value is string[] =>
 	Array.isArray(value) && value.every((s) => typeof s === "string");
@@ -41,7 +45,7 @@ function isChunk(value: unknown): value is PlanChunk {
 
 /** An instrumental keeps a section's `[name]` only: no words to sing. */
 function instrumentalChunk(chunk: PlanChunk): PlanChunk {
-	const name = /^\s*(\[[^\]\n]+\])/.exec(chunk.text)?.[1] ?? NO_NAME;
+	const name = SECTION_TAG.exec(chunk.text)?.[1] ?? NO_NAME;
 	const negative = chunk.negative_styles ?? [];
 	return {
 		...chunk,

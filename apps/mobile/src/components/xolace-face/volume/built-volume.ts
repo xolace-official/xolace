@@ -13,32 +13,32 @@ import { type StackSlices, stackSlices } from "./stack-slices";
 
 export type Point = [number, number];
 
-export type BuiltEyes = {
+export interface BuiltEyes {
 	centers: [Point, Point];
-	planes: [EyePlane, EyePlane];
-	/** Drawn eye size at rest, face units. */
-	w: number;
+	down: number;
 	h: number;
 	/** How far each eye may travel, as shares of the engine's gaze reach. */
 	left: number;
+	planes: [EyePlane, EyePlane];
 	right: number;
 	up: number;
-	down: number;
-};
+	/** Drawn eye size at rest, face units. */
+	w: number;
+}
 
-export type BuiltVolume = {
+export interface BuiltVolume {
+	base: Point;
 	body: BodyName;
 	/** Distinct cross-section outlines; a stack's `path` indexes them. */
 	d: string[];
 	/** 1 where an outline fills even-odd (it has holes). */
 	evenOdd: number[];
-	z: StackSlices;
-	x: StackSlices;
+	eyes: Record<FaceMode, BuiltEyes>;
 	/** Body box: the centre the view turns about, and the base it hops and rolls on. */
 	pivot: Point;
-	base: Point;
-	eyes: Record<FaceMode, BuiltEyes>;
-};
+	x: StackSlices;
+	z: StackSlices;
+}
 
 const EYE_W = 4;
 const EYE_H = 11;

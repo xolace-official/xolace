@@ -35,6 +35,7 @@ import {
 	REST_POSE,
 } from "@/features/achievements/coin/pose";
 import { COPY } from "@/features/achievements/copy";
+import { announce } from "@/lib/announce";
 import { playAffirmativePress, playErrorNotice, tap } from "@/lib/haptics";
 import { useLater } from "@/lib/use-later";
 
@@ -98,16 +99,16 @@ function fresh(
 	};
 }
 
-type Args = {
-	out: Out | null;
+interface Args {
 	badge: BadgeView | undefined;
 	open: boolean;
+	out: Out | null;
 	pose: SharedValue<Pose>;
-	top: number;
-	width: number;
 	reduced: boolean;
 	title: RefObject<TextInstance | null>;
-};
+	top: number;
+	width: number;
+}
 
 export function useBadgeEngine({
 	out,
@@ -138,7 +139,7 @@ export function useBadgeEngine({
 		}
 		if (ev === EV.landed && b?.earnedAt !== undefined) {
 			playAffirmativePress();
-			AccessibilityInfo.announceForAccessibility(
+			announce(
 				COPY.badge.landed(b.title, b.copy, longDate(b.earnedAt), b.sparks)
 			);
 		} else if (ev === EV.faced) {
@@ -165,7 +166,8 @@ export function useBadgeEngine({
 			}
 			const r = step(e, dt);
 			pose.set(r.pose);
-			ev = r.ev;
+			const { ev: nextEv } = r;
+			ev = nextEv;
 			return e;
 		});
 		if (ev !== EV.none) {
@@ -261,7 +263,7 @@ function useGestures(eng: SharedValue<Engine | null>, wake: () => void) {
 			let rattled = false;
 			eng.modify((e) => {
 				"worklet";
-				if (!e || e.phase !== "open") {
+				if (e?.phase !== "open") {
 					axis.set(AXIS.none);
 					return e;
 				}

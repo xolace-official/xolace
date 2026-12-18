@@ -40,13 +40,13 @@ const STARS: readonly (readonly [number, number, number, number])[] = [
 	[0.06, 0.44, 1, 0.6],
 ];
 
-type ArtProps = {
+interface ArtProps {
+	c: Palette;
+	dark: boolean;
+	h: number;
 	tone: MirrorTone;
 	w: number;
-	h: number;
-	dark: boolean;
-	c: Palette;
-};
+}
 
 export function ToneArt({ tone, w, h, dark, c }: ArtProps) {
 	if (tone === "direct") {

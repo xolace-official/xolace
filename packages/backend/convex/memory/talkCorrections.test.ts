@@ -90,8 +90,8 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-const replyWith = (items: Record<string, unknown>[]) => {
-	model.reply = JSON.stringify({ items });
+const replyWith = (extracted: Record<string, unknown>[]) => {
+	model.reply = JSON.stringify({ items: extracted });
 };
 
 /** An item kept from an earlier vent, as extraction leaves it. */

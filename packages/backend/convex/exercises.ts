@@ -65,7 +65,7 @@ async function computeSwapOptions(
 		.query("exercises")
 		.withIndex("by_title", (q) => q.eq("title", "reset"))
 		.unique();
-	const resetId = resetDoc && resetDoc.active ? resetDoc._id : null;
+	const resetId = resetDoc?.active ? resetDoc._id : null;
 
 	const metadata = await ctx.db
 		.query("emotional_metadata")
@@ -82,7 +82,7 @@ async function computeSwapOptions(
 	);
 
 	const currentId = session.swappedExerciseIds?.length
-		? session.swappedExerciseIds[session.swappedExerciseIds.length - 1]
+		? session.swappedExerciseIds.at(-1)
 		: (session.matchedExerciseId ?? null);
 
 	let nextBestId: Id<"exercises"> | null = null;
@@ -94,7 +94,7 @@ async function computeSwapOptions(
 			.query("exercises")
 			.withIndex("by_title", (q) => q.eq("title", title))
 			.unique();
-		if (doc && doc.active && doc._id !== currentId) {
+		if (doc?.active && doc._id !== currentId) {
 			nextBestId = doc._id;
 			break;
 		}
@@ -168,7 +168,7 @@ export const getForSession = query({
 		const swapped = session.swappedExerciseIds;
 		const exerciseId =
 			swapped && swapped.length > 0
-				? swapped[swapped.length - 1]
+				? swapped.at(-1)
 				: (session.matchedExerciseId ?? null);
 
 		const metadata = await ctx.db

@@ -6,22 +6,26 @@ import type { ClaimStep, GiftView, Refusal } from "./claim-step";
 const C = GIFTS_COPY.claim;
 
 type Action = "claim" | "close" | "retry";
-type Button = { action: Action; label: string; disabled?: boolean };
+interface Button {
+	action: Action;
+	disabled?: boolean;
+	label: string;
+}
 
 /** What the claim sheet draws: a title and line, its buttons, and whether it's waiting. */
-export type ClaimView = {
-	title: string;
-	line: string;
-	primary: Button | null;
-	secondary: Button | null;
+export interface ClaimView {
 	/** Waiting on the claim or on the month it starts: the claim button spins. */
 	busy: boolean;
+	line: string;
 	/** Looking the code up: nothing to show yet. */
 	loading: boolean;
 	/** The giver's note, when they wrote one (#1026), and how a screen reader introduces it. */
 	note: string | null;
+	primary: Button | null;
+	secondary: Button | null;
 	spokenNote: string | null;
-};
+	title: string;
+}
 
 const B = C.buttons;
 const close = (label: string = B.close): Button => ({ action: "close", label });

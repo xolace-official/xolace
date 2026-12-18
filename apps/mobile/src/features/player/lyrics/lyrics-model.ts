@@ -4,15 +4,19 @@
  * word timings, never an estimate.
  */
 
-export type SungWord = { word: string; startMs: number; endMs: number };
+export interface SungWord {
+	endMs: number;
+	startMs: number;
+	word: string;
+}
 
-export type LyricRow = {
+export interface LyricRow {
+	endMs: number;
 	/** The index of its first word: stable while the words don't change. */
 	key: string;
-	text: string;
 	startMs: number;
-	endMs: number;
-};
+	text: string;
+}
 
 /** A pause this long between two words starts a new phrase. */
 const PHRASE_GAP_MS = 500;
@@ -33,7 +37,12 @@ const ROW_GAP = 14;
 /** The lyrics are display type, so they stop growing here (`DISPLAY_MAX_SCALE`). */
 const LYRICS_MAX_SCALE = 1.25;
 
-type Word = { i: number; text: string; startMs: number; endMs: number };
+interface Word {
+	endMs: number;
+	i: number;
+	startMs: number;
+	text: string;
+}
 
 /**
  * How long a row may be and how far apart rows sit at the reader's text
@@ -137,7 +146,7 @@ export function lyricRows(
 	return phrases(words)
 		.flatMap((phrase) => balancedRows(phrase, maxChars))
 		.flatMap((row) => {
-			const first = row[0];
+			const [first] = row;
 			const last = row.at(-1);
 			if (!(first && last)) {
 				return [];

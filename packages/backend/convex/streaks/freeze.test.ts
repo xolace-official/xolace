@@ -5,11 +5,12 @@
  * activity_log row, never gets earned or earns past the cap, or the display
  * still lapses a non-reflect streak off lastSessionAt.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import type { ActivityActionType } from "./activityLog";
 import {
 	acknowledgeFrozenDays,
@@ -59,7 +60,10 @@ const stateAt = (user: SeededUser, day: number) =>
 	user.root.run(async (ctx) =>
 		streakState(
 			ctx,
-			(await ctx.db.get("emotional_profiles", user.profileId))!,
+			must(
+				await ctx.db.get("emotional_profiles", user.profileId),
+				"the profile"
+			),
 			at(day)
 		)
 	);
@@ -67,10 +71,22 @@ const settleAt = (user: SeededUser, day: number) =>
 	user.root.run(async (ctx) => {
 		await settleStreak(
 			ctx,
-			(await ctx.db.get("emotional_profiles", user.profileId))!,
+			must(
+				await ctx.db.get("emotional_profiles", user.profileId),
+				"the profile"
+			),
 			at(day)
 		);
 	});
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("streak freeze (#434)", () => {
 	it("one missed day with a freeze: streak holds, frozen day written, freeze spent", async () => {
@@ -247,7 +263,10 @@ describe("streak freeze (#434)", () => {
 			user.root.run(async (ctx) =>
 				settleOnOpen(
 					ctx,
-					(await ctx.db.get("emotional_profiles", user.profileId))!,
+					must(
+						await ctx.db.get("emotional_profiles", user.profileId),
+						"the profile"
+					),
 					at(day)
 				)
 			);
@@ -255,7 +274,10 @@ describe("streak freeze (#434)", () => {
 			user.root.run(async (ctx) =>
 				acknowledgeFrozenDays(
 					ctx,
-					(await ctx.db.get("emotional_profiles", user.profileId))!
+					must(
+						await ctx.db.get("emotional_profiles", user.profileId),
+						"the profile"
+					)
 				)
 			);
 		await record(user, 0);

@@ -65,9 +65,9 @@ export function QuoteChrome({
 				soundOn={state.soundOn}
 				starKey={ui.starKey}
 			/>
-			{ui.clear && (
+			{ui.clear ? (
 				<ClearHint ink={ink} reduced={reduced} text={QUOTE_COPY.clearHint} />
-			)}
+			) : null}
 			<HeartBurst burstKey={ui.burstKey} reduced={reduced} />
 			<QuoteToast ink={ink} reduced={reduced} toast={ui.toast} />
 		</>

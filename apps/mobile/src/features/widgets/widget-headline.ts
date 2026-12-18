@@ -160,18 +160,18 @@ function chosenFor(snapshot: WidgetSnapshot, evening: boolean): XolaceChoice {
 }
 
 /** The showing-up fact, in every form the widget draws it. */
-type ShowingUpFact = {
+interface ShowingUpFact {
 	/** The number on its own, for the lock screen's circle. */
 	count: string;
-	/** The caption over that number. */
-	countLabel: string;
 	/** Which count it is, for its symbol on the lock screen. */
 	countKind: "streak" | "days";
+	/** The caption over that number. */
+	countLabel: string;
 	/** The label over the headline: a streak, or days showed up. */
 	eyebrow: string;
 	headline: string;
 	short: string;
-};
+}
 
 /**
  * The streak while one is lit, else days showed up (which never resets, so

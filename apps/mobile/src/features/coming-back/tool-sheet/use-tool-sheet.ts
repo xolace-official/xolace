@@ -32,7 +32,7 @@ export function useToolSheetData(): ToolSheet {
 	const tool = next?.tool ?? null;
 	// Not now, or a swipe down, while I'll do it saves: the write still lands,
 	// but nothing it brings back moves or speaks over the screen now showing.
-	const open = useRef(true);
+	const open = useRef<boolean>(true);
 	useEffect(() => {
 		open.current = true;
 		return () => {

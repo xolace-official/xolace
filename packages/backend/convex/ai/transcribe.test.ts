@@ -6,7 +6,7 @@ const AUDIO = new ArrayBuffer(8);
 function mockFetch(impl: () => Promise<Response>) {
 	const spy = vi.fn(impl);
 	vi.stubGlobal("fetch", spy);
-	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
 	return spy;
 }
 
@@ -28,9 +28,11 @@ describe("transcribeAudio", () => {
 	);
 
 	it("returns null when the request fails or times out", async () => {
-		mockFetch(async () => {
-			throw Object.assign(new Error("aborted"), { name: "AbortError" });
-		});
+		mockFetch(() =>
+			Promise.reject(
+				Object.assign(new Error("aborted"), { name: "AbortError" })
+			)
+		);
 		expect(await transcribeAudio("key", AUDIO)).toBeNull();
 	});
 });

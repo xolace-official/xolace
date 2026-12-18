@@ -6,6 +6,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import Svg from "react-native-svg";
 import { ChartAccessibilityData } from "@/components/ui/chart-accessibility";
 import { cn } from "@/lib/cn";
+import { normalizeWeekStart } from "@/lib/date";
 import { DAYS_IN_WEEK, DEFAULT_AXIS_WIDTH } from "./constants";
 import { HeatmapContext, type HeatmapContextValue } from "./context";
 import { splitParts } from "./parts";
@@ -13,7 +14,7 @@ import type { HeatmapChartProps } from "./props";
 import { useHeatmapModel } from "./use-heatmap-model";
 
 export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
-	function HeatmapChartRoot(
+	function HeatmapChartRootView(
 		{
 			className,
 			data,
@@ -41,7 +42,7 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 		},
 		ref
 	) {
-		const parts = useMemo(() => splitParts(children), [children]);
+		const parts = splitParts(children);
 		const axisWidth = parts.y ? (parts.y.props.width ?? DEFAULT_AXIS_WIDTH) : 0;
 
 		const {
@@ -76,6 +77,7 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 			props.onLayout?.(event);
 		};
 
+		// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 		const context = useMemo<HeatmapContextValue>(
 			() => ({
 				activeCell,
@@ -88,7 +90,8 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 				opacities,
 				ramp,
 				setActiveCell,
-				weekStartDay,
+				// Normalized as the calendar does, so the axis labels match its rows.
+				weekStartDay: normalizeWeekStart(weekStartDay),
 			}),
 			[
 				data,
@@ -122,13 +125,13 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 						chart="Heatmap chart"
 						data={accessibilityCells}
 						disabled={accessible === false}
-						onAccessibilityDatumPress={onAccessibilityDatumPress}
-						valueOf={(cell) => [
+						entriesOf={(cell) => [
 							["date", cell.date],
 							["column", cell.column],
 							["row", cell.row],
 							["count", cell.count],
 						]}
+						onAccessibilityDatumPress={onAccessibilityDatumPress}
 					/>
 
 					{parts.x ? (
@@ -178,3 +181,5 @@ export const HeatmapChartRoot = forwardRef<ViewInstance, HeatmapChartProps>(
 		);
 	}
 );
+// The render function is named apart (noShadow); DevTools and Sentry keep the old name.
+HeatmapChartRoot.displayName = "HeatmapChartRoot";

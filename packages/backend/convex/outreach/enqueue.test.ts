@@ -27,10 +27,13 @@ import {
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 import { ChannelError } from "./channelError";
 
-type Sent = {
+const SAFETY_GATE_REFERENCE =
+	/quietWindow|inQuietWindow|escalation_events|by_profile_escalation_status|INACTIVE_THRESHOLD_MS/;
+
+interface Sent {
 	emotionalProfileId: string;
 	notification: Record<string, unknown> & { data?: Record<string, unknown> };
-};
+}
 
 const h = vi.hoisted(() => ({
 	plus: false,
@@ -48,13 +51,13 @@ const h = vi.hoisted(() => ({
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(() => h.plus));
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		const failure = h.pushFailures.shift();
 		if (failure) {
-			throw failure;
+			return Promise.reject(failure);
 		}
 		h.pushes.push(args);
-		return h.pushReach;
+		return Promise.resolve(h.pushReach);
 	},
 }));
 vi.mock("../streamSetup", async (orig) => ({
@@ -65,7 +68,7 @@ vi.mock("../streamSetup", async (orig) => ({
 // Telegram itself has no adapter until rollout stage 3.
 vi.mock("./adapters", async (orig) => {
 	const real = await orig<typeof import("./adapters")>();
-	const push = real.ADAPTERS.push;
+	const { push } = real.ADAPTERS;
 	if (!push) {
 		throw new Error("push adapter missing");
 	}
@@ -78,17 +81,20 @@ vi.mock("./adapters", async (orig) => {
 				configured: () => h.telegram.configured,
 				deliveryMode: "push",
 				pool: push.pool,
-				send: async (
+				send: (
 					_ctx: unknown,
 					_delivery: unknown,
 					outreach: Doc<"outreach">
 				) => {
 					const failure = h.telegram.failures.shift();
 					if (failure) {
-						throw failure;
+						return Promise.reject(failure);
 					}
 					h.telegram.sends.push(outreach.content.body);
-					return { providerChatId: "1", providerMessageId: "2" };
+					return Promise.resolve({
+						providerChatId: "1",
+						providerMessageId: "2",
+					});
 				},
 			},
 		},
@@ -1050,8 +1056,7 @@ describe("rollout stage 2: the push cutover (#764)", () => {
 		// The seven `schedule` call sites, the crons and the deprecated wrapper.
 		expect(callers.length).toBeGreaterThanOrEqual(8);
 		// What each of them used to read to gate itself.
-		const gate =
-			/quietWindow|inQuietWindow|escalation_events|by_profile_escalation_status|INACTIVE_THRESHOLD_MS/;
+		const gate = SAFETY_GATE_REFERENCE;
 		const gating = callers
 			.filter(([, text]) => gate.test(text))
 			.map(([path]) => path);

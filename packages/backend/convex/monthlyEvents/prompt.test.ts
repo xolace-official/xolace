@@ -24,6 +24,11 @@ import {
 import { aggregatesMock } from "../test/mocks.helpers";
 import { CARRY_MS } from "./prompt";
 
+const NOT_AUTHENTICATED_EITHER_CASE = /not_authenticated|Not authenticated/;
+const NOT_AUTHENTICATED = /Not authenticated/;
+const USER_NOT_FOUND = /User not found/;
+const EVENT_NOT_ACTIVE = /event_not_active/;
+
 vi.mock("../lib/aggregates", () => aggregatesMock());
 // Account deletion's push teardown: the component isn't registered in tests.
 vi.mock("../lib/pushNotifications", async (orig) => ({
@@ -44,13 +49,13 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-type EventFields = {
+interface EventFields {
 	endDate?: string;
 	priority?: number;
 	sessionPrompt?: string | null;
 	slug?: string;
 	startDate?: string;
-};
+}
 
 function addEvent(
 	user: SeededUser,
@@ -270,25 +275,25 @@ describe("auth", () => {
 		const anon = user.root;
 		await expect(
 			anon.query(api.monthlyEvents.prompt.getWaiting, { today: TODAY })
-		).rejects.toThrow(/not_authenticated|Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED_EITHER_CASE);
 		await expect(
 			anon.query(api.monthlyEvents.prompt.getCarried, {})
-		).rejects.toThrow(/Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED);
 		await expect(
 			anon.mutation(api.monthlyEvents.prompt.choose, {
 				choice: "read",
 				eventId,
 			})
-		).rejects.toThrow(/Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED);
 		await expect(
 			anon.mutation(api.monthlyEvents.prompt.clearCarried, { eventId })
-		).rejects.toThrow(/Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED);
 	});
 
 	it("needs a users row, not just a token", async () => {
 		await expect(
 			asUser(9, asUnauthed()).query(api.monthlyEvents.prompt.getCarried, {})
-		).rejects.toThrow(/User not found/);
+		).rejects.toThrow(USER_NOT_FOUND);
 	});
 
 	it("keeps one user's choice from another", async () => {
@@ -324,10 +329,10 @@ describe("auth", () => {
 			startDate: "2026-06-11",
 		});
 		await expect(choose(user, ended, "passed")).rejects.toThrow(
-			/event_not_active/
+			EVENT_NOT_ACTIVE
 		);
 		await expect(choose(user, future, "read")).rejects.toThrow(
-			/event_not_active/
+			EVENT_NOT_ACTIVE
 		);
 		expect(await choose(user, tomorrow, "passed")).toEqual({
 			choice: "passed",

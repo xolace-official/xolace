@@ -25,6 +25,7 @@ import {
 } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { actionCacheMock, aggregatesMock } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const stub = vi.hoisted(() => ({
 	distilled: undefined as unknown,
@@ -104,7 +105,7 @@ async function responseId(user: SeededUser, cardId: Id<"follow_up_cards">) {
 			.withIndex("by_card", (q) => q.eq("cardId", cardId))
 			.first()
 	);
-	return row!._id;
+	return must(row, "a follow-up response")._id;
 }
 
 const runShare = async (user: SeededUser, cardId: Id<"follow_up_cards">) =>

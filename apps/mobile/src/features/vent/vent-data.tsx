@@ -14,19 +14,7 @@ export type VentPhase =
 	| "ash"
 	| "gone";
 
-export type Vent = {
-	state: {
-		phase: VentPhase;
-		reduced: boolean;
-		soon: boolean;
-		micOff: boolean;
-		capBefore: boolean;
-		capAfter: boolean;
-		crisis: boolean;
-		reply: { words: string[]; starts: number[] | null };
-		running: boolean;
-		field: FieldControl;
-	};
+export interface Vent {
 	actions: {
 		understand: () => void;
 		tapMic: () => void;
@@ -42,7 +30,19 @@ export type Vent = {
 			lineH: number
 		) => void;
 	};
-};
+	state: {
+		phase: VentPhase;
+		reduced: boolean;
+		soon: boolean;
+		micOff: boolean;
+		capBefore: boolean;
+		capAfter: boolean;
+		crisis: boolean;
+		reply: { words: string[]; starts: number[] | null };
+		running: boolean;
+		field: FieldControl;
+	};
+}
 
 const VentContext = createContext<Vent | null>(null);
 

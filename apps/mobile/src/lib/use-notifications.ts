@@ -2,12 +2,18 @@ import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
-import * as Notifications from "expo-notifications";
-import { usePathname, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import {
+	addNotificationResponseReceivedListener,
+	clearLastNotificationResponse,
+	getLastNotificationResponse,
+	getPermissionsAsync,
+	setNotificationHandler,
+} from "expo-notifications";
+import { usePathname } from "expo-router";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Platform } from "react-native";
-import { goHome } from "@/lib/landing";
 import { markNotificationTap } from "@/lib/last-notification-tap";
+import { sendRoute } from "@/lib/navigation-gate";
 import { suppressedInForeground } from "@/lib/notification-suppression";
 import {
 	notificationTapPlan,
@@ -16,15 +22,16 @@ import {
 import { requestPushToken } from "@/lib/push-token";
 import { useAppStore } from "@/store/store";
 
-Notifications.setNotificationHandler({
-	handleNotification: async (notification) => {
+setNotificationHandler({
+	// Called inside expo's try/await, so a throw here lands as a rejection would.
+	handleNotification: (notification) => {
 		const show = !suppressedInForeground(notification.request.content.data);
-		return {
+		return Promise.resolve({
 			shouldPlaySound: show,
 			shouldSetBadge: show,
 			shouldShowBanner: show,
 			shouldShowList: show,
-		};
+		});
 	},
 });
 
@@ -35,12 +42,12 @@ export function useNotifications() {
 		api.notifications.markResultedInSession
 	);
 	const updatePreferences = useMutation(api.preferences.update);
-	const router = useRouter();
 	const setLastNotification = useAppStore((s) => s.setLastNotification);
 	const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
 	const preferences = useQuery(api.preferences.get);
 	const notificationsEnabled = preferences?.notifications.enabled;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: registers this device's push token while signed in with notifications on.
 	useEffect(() => {
 		if (!isSignedIn) {
 			return;
@@ -53,7 +60,7 @@ export function useNotifications() {
 				return;
 			}
 
-			const { status } = await Notifications.getPermissionsAsync();
+			const { status } = await getPermissionsAsync();
 			if (status !== "granted") {
 				return;
 			}
@@ -68,7 +75,9 @@ export function useNotifications() {
 					if (timezone) {
 						await updatePreferences({ notificationTimezone: timezone });
 					}
-				} catch {}
+				} catch {
+					// Best effort: the next launch registers again and resends the zone.
+				}
 			}
 		}
 
@@ -80,11 +89,9 @@ export function useNotifications() {
 	}, [isSignedIn, notificationsEnabled, registerToken, updatePreferences]);
 
 	const pathname = usePathname();
-	const where = useRef(pathname);
-	useEffect(() => {
-		where.current = pathname;
-	}, [pathname]);
+	const pathnameNow = useEffectEvent(() => pathname);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: subscribes to notification taps while signed in.
 	useEffect(() => {
 		if (!isSignedIn) {
 			return;
@@ -96,11 +103,9 @@ export function useNotifications() {
 
 		return subscribeToNotificationTaps(
 			{
-				clear: native ? Notifications.clearLastNotificationResponse : () => {},
-				getLast: native
-					? Notifications.getLastNotificationResponse
-					: () => null,
-				subscribe: Notifications.addNotificationResponseReceivedListener,
+				clear: native ? clearLastNotificationResponse : () => undefined,
+				getLast: native ? getLastNotificationResponse : () => null,
+				subscribe: addNotificationResponseReceivedListener,
 			},
 			(response) => {
 				markNotificationTap();
@@ -109,7 +114,7 @@ export function useNotifications() {
 					content.data,
 					content.body,
 					Date.now(),
-					where.current
+					pathnameNow()
 				);
 
 				if (plan.logId) {
@@ -124,17 +129,13 @@ export function useNotifications() {
 							.notificationId as Id<"notification_log">,
 					});
 				}
-				const navigation = plan.navigation;
-				if (navigation?.action === "navigate") {
-					router.navigate(navigation.href);
-				} else if (navigation?.action === "home") {
-					goHome();
-				} else if (navigation) {
-					router.push(navigation.href);
+				// Through the gate: a tap that lands while the app lock covers opens after unlock.
+				if (plan.navigation) {
+					sendRoute(plan.navigation);
 				}
 			}
 		);
-	}, [isSignedIn, markResultedInSession, router, setLastNotification]);
+	}, [isSignedIn, markResultedInSession, setLastNotification]);
 
 	return { expoPushToken };
 }

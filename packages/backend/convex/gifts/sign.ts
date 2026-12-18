@@ -25,7 +25,7 @@ import {
 	mutation,
 } from "../_generated/server";
 import { letterCheckDeps } from "../ai/letters/run";
-import { CRISIS_RESOURCES, SUPPORT_RESOURCES } from "../ai/safeguard";
+import { resourcesFor } from "../ai/safeguard";
 import { raiseEscalation } from "../escalation/events";
 import { checkLetterText, type LetterCheck } from "../letters/decide";
 import type { FixableCategory } from "../letters/lines";
@@ -39,6 +39,7 @@ import {
 	isSigned,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
+import { countryOf } from "../preferences/country";
 
 /** How long words that passed `check` may sign a gift: the purchase, with room for the webhook. */
 export const SIGNATURE_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -96,8 +97,8 @@ const isRefusedFixable = (c: FixableCategory): c is RefusedFixable =>
 	(REFUSED_FIXABLE as readonly FixableCategory[]).includes(c);
 
 /** What the letters check's decision means for a gift's signature: null when it may go. */
-function signatureRefusal(check: LetterCheck): SignatureRefusal | null {
-	switch (check.kind) {
+function signatureRefusal(verdict: LetterCheck): SignatureRefusal | null {
+	switch (verdict.kind) {
 		case "risk":
 			return "risk";
 		case "held":
@@ -109,7 +110,9 @@ function signatureRefusal(check: LetterCheck): SignatureRefusal | null {
 		case "fixable":
 			// The check returns only refused categories (`REFUSED_FIXABLE`
 			// is passed in); anything else fails closed, never a pass.
-			return isRefusedFixable(check.category) ? check.category : "unavailable";
+			return isRefusedFixable(verdict.category)
+				? verdict.category
+				: "unavailable";
 		default:
 			return null;
 	}
@@ -228,7 +231,10 @@ export const raiseRisk = internalMutation({
 		await raiseEscalation(ctx, {
 			actionTaken: crisis ? "crisis_line_presented" : "resources_shown",
 			emotionalProfileId: profileId,
-			resourcesPresented: crisis ? CRISIS_RESOURCES : SUPPORT_RESOURCES,
+			resourcesPresented: resourcesFor(
+				crisis ? "crisis" : "support",
+				await countryOf(ctx, profileId)
+			),
 			source: "gift",
 			triggerConfidence: peak?.triggerConfidence ?? 0,
 			triggerEvidence: peak?.triggerEvidence ?? `gift check: ${level}`,

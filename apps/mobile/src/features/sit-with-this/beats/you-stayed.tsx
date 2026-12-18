@@ -33,7 +33,11 @@ export function StayedText() {
 	);
 }
 
-type DoneProps = { clock: SitClock; ready: boolean; onPress: () => void };
+interface DoneProps {
+	clock: SitClock;
+	onPress: () => void;
+	ready: boolean;
+}
 
 export function StayedDone({ clock, ready, onPress }: DoneProps) {
 	const drain = useAnimatedStyle(() => ({

@@ -1,5 +1,7 @@
 import { bareLinks, type FoundLink } from "./bare-links";
 
+const BLANK_LINE = /\n\s*\n/;
+
 const TITLE_MAX = 80;
 
 const MARKDOWN_LINK = /(!?)\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g;
@@ -57,7 +59,7 @@ export function splitPost(text: string): {
 } {
 	const paragraphs = text
 		.trim()
-		.split(/\n\s*\n/)
+		.split(BLANK_LINE)
 		.map((p) => p.trim())
 		.filter(Boolean);
 	const [first, ...rest] = paragraphs;

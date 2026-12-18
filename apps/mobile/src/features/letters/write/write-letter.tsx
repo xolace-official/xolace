@@ -17,12 +17,12 @@ const SPARK_XS = [-14, 10, -4];
 const BREATHE_AFTER = M.fold.stepMs * 2 + M.mark.igniteMs;
 const FILL = { inset: 0, position: "absolute" } as const;
 
-type Props = {
+interface Props {
+	children: ReactNode;
 	phase: LetterPhase;
 	reduced: boolean;
 	text: string;
-	children: ReactNode;
-};
+}
 
 export function WriteLetter({ phase, reduced, text, children }: Props) {
 	const ink = useLetterInk();

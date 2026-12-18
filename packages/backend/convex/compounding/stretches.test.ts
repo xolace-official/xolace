@@ -36,6 +36,7 @@ import {
 	posthogMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import { compoundingFor, evaluateCompounding } from "./stretches";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -56,19 +57,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-type Seed = {
+interface Seed {
 	daysAgo: number;
 	intensity: number;
-	tags?: string[];
 	session?: Partial<Doc<"sessions">>;
-};
+	tags?: string[];
+}
 
 async function seed(
 	user: SeededUser,
 	seeds: Seed[]
 ): Promise<Id<"sessions">[]> {
 	return await user.root.run(async (ctx) => {
-		const ids = [];
+		const ids: Id<"sessions">[] = [];
 		for (const s of seeds) {
 			const at = NOW - s.daysAgo * DAY;
 			const sessionId = await ctx.db.insert("sessions", {
@@ -158,7 +159,7 @@ describe("evaluateCompounding at session completion", () => {
 	it("opens one stretch, anchored at the live baseline; a re-run adds none (1)", async () => {
 		const user = await asNewUser();
 		const ids = await seed(user, [...usual(), ...heavy(7), tonight()]);
-		await exit(user, ids.at(-1)!);
+		await exit(user, must(ids.at(-1), "the last seeded session"));
 
 		const [row] = await rows(user);
 		expect(row).toMatchObject({ domain: "work", startedAt: NOW });
@@ -167,7 +168,9 @@ describe("evaluateCompounding at session completion", () => {
 		expect(row.anchorBaseline).toBeLessThan(67);
 
 		await user.root.run((ctx) =>
-			evaluateCompounding(ctx, user.profileId, { sessionId: ids.at(-1)! })
+			evaluateCompounding(ctx, user.profileId, {
+				sessionId: must(ids.at(-1), "the last seeded session"),
+			})
 		);
 		expect(await rows(user)).toHaveLength(1);
 	});
@@ -179,7 +182,7 @@ describe("evaluateCompounding at session completion", () => {
 			...heavy(7),
 			tonight({ session: { state: "completed" } }),
 		]);
-		const sessionId = ids.at(-1)!;
+		const sessionId = must(ids.at(-1), "the last seeded session");
 		await user.t.mutation(api.sessions.recordPostSessionFeedback, {
 			postSessionMood: "heavier",
 			sessionId,
@@ -190,7 +193,7 @@ describe("evaluateCompounding at session completion", () => {
 				createdAt: NOW - DAY,
 				emotionalProfileId: user.profileId,
 				escalationDerived: false,
-				sessionId: ids.at(-2)!,
+				sessionId: must(ids.at(-2), "the second-last seeded session"),
 				status: "shown",
 				tier: "standard",
 				workflowId: "wf1" as WorkflowId,
@@ -219,7 +222,7 @@ describe("evaluateCompounding at session completion", () => {
 		await insertRow(user, { anchorBaseline: 70 });
 		await user.t.mutation(api.sessions.recordPostSessionFeedback, {
 			postSessionMood: "same",
-			sessionId: ids.at(-1)!,
+			sessionId: must(ids.at(-1), "the last seeded session"),
 		});
 		await runEvaluations(user.root);
 		expect(await rows(user)).toMatchObject([{ endedAt: NOW }]);
@@ -235,7 +238,7 @@ describe("evaluateCompounding at session completion", () => {
 			tonight(),
 		]);
 		await insertRow(user, { anchorBaseline: 67, startedAt });
-		await exit(user, ids.at(-1)!);
+		await exit(user, must(ids.at(-1), "the last seeded session"));
 
 		const [old, next] = (await rows(user)).sort(
 			(a, b) => a.startedAt - b.startedAt
@@ -259,7 +262,7 @@ describe("evaluateCompounding at session completion", () => {
 		};
 		const closedId = await insertRow(user, march);
 		const ids = await seed(user, [...usual(), ...heavy(7), tonight()]);
-		await exit(user, ids.at(-1)!);
+		await exit(user, must(ids.at(-1), "the last seeded session"));
 
 		const closed = await user.root.run((ctx) =>
 			ctx.db.get("compounding_stretches", closedId)
@@ -275,11 +278,11 @@ describe("evaluateCompounding at session completion", () => {
 			...heavy(7),
 			tonight({ session: { safeguardLevel: "crisis" } }),
 		]);
-		await exit(user, ids.at(-1)!);
+		await exit(user, must(ids.at(-1), "the last seeded session"));
 
 		expect(await rows(user)).toHaveLength(1);
 		const session = await user.root.run((ctx) =>
-			ctx.db.get("sessions", ids.at(-1)!)
+			ctx.db.get("sessions", must(ids.at(-1), "the last seeded session"))
 		);
 		expect(session?.safeguardLevel).toBe("crisis");
 	});
@@ -295,7 +298,7 @@ describe("compoundingFor", () => {
 			...heavy(7, 1.5, both),
 			tonight({ tags: both }),
 		]);
-		await exit(user, ids.at(-1)!);
+		await exit(user, must(ids.at(-1), "the last seeded session"));
 
 		const out = await read(user);
 		expect(out.map((c) => c.domain)).toEqual(["work", "family"]);
@@ -313,7 +316,7 @@ describe("compoundingFor", () => {
 	it("reads a stretch quiet for 30 days as ended before anything writes it (3)", async () => {
 		const user = await asNewUser();
 		const ids = await seed(user, [...usual(), ...heavy(7), tonight()]);
-		await exit(user, ids.at(-1)!);
+		await exit(user, must(ids.at(-1), "the last seeded session"));
 		vi.setSystemTime(NOW + 31 * DAY);
 
 		expect(await read(user)).toEqual([]);
@@ -331,7 +334,7 @@ describe("retention, wipe and account deletion (6)", () => {
 					q.eq("emotionalProfileId", user.profileId)
 				)
 				.unique();
-			await ctx.db.patch("preferences", prefs!._id, {
+			await ctx.db.patch("preferences", must(prefs, "preferences")._id, {
 				dataRetentionPreference: "6_months",
 			});
 		});

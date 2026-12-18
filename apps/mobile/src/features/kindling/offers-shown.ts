@@ -5,7 +5,9 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 /** Enough to cover every live path's offers, without growing forever. */
 const KEEP = 200;
 
-type OffersShown = { ids: readonly string[] };
+interface OffersShown {
+	ids: readonly string[];
+}
 
 const validIds = (stored: unknown): OffersShown => {
 	const ids =

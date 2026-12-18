@@ -1,9 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import {
-	type FrameCallback,
-	useFrameCallback,
-	useSharedValue,
-} from "react-native-reanimated";
+import { useEffect, useState } from "react";
+import { useFrameCallback, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 const QUALITY = {
@@ -20,6 +16,7 @@ const QUALITY = {
  */
 export function useQualityGate(run: boolean): boolean {
 	const [low, setLow] = useState(false);
+	const [measured, setMeasured] = useState(false);
 	const [started, setStarted] = useState(run);
 	if (run && !started) {
 		setStarted(true);
@@ -28,9 +25,6 @@ export function useQualityGate(run: boolean): boolean {
 	const startedAt = useSharedValue(-1);
 	const slow = useSharedValue(0);
 	const done = useSharedValue(false);
-	const gateRef = useRef<FrameCallback | null>(null);
-	const stop = () => gateRef.current?.setActive(false);
-
 	const gate = useFrameCallback((frame) => {
 		if (done.get()) {
 			return;
@@ -54,17 +48,18 @@ export function useQualityGate(run: boolean): boolean {
 		if (slow.get() > QUALITY.allowed) {
 			scheduleOnRN(setLow, true);
 		}
-		scheduleOnRN(stop);
+		scheduleOnRN(setMeasured, true);
 	}, false);
 
+	const measuring = started && !measured;
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the frame-rate probe's frame callback from the start until its verdict.
 	useEffect(() => {
-		gateRef.current = gate;
-		if (!started) {
+		if (!measuring) {
 			return;
 		}
 		gate.setActive(true);
 		return () => gate.setActive(false);
-	}, [gate, started]);
+	}, [gate, measuring]);
 
 	return low;
 }

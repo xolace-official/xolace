@@ -20,6 +20,7 @@ export function useRecordWidgetPlaced(
 	record: (args: { event: "placed" }) => Promise<unknown>,
 	isPlaced: () => Promise<boolean>
 ) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: checks the native widget placement on mount and on each return to the foreground, and reports it to Convex.
 	useEffect(() => {
 		let live = true;
 		let reported = false;
@@ -30,13 +31,12 @@ export function useRecordWidgetPlaced(
 			}
 			checking = true;
 			isPlaced()
-				.then((placed) => {
+				.then(async (placed) => {
 					if (!(placed && live)) {
 						return;
 					}
-					return record({ event: "placed" }).then(() => {
-						reported = true;
-					});
+					await record({ event: "placed" });
+					reported = true;
 				})
 				.catch(() => undefined)
 				.finally(() => {

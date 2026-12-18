@@ -85,7 +85,7 @@ function readyCandidates(
 	band: (typeof BANDS)[number],
 	inAimWindow: boolean
 ) {
-	const aim = letter.aim;
+	const { aim } = letter;
 	if (aim && inAimWindow) {
 		return ctx.db
 			.query("letter_profiles")

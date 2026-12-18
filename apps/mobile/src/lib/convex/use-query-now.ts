@@ -47,6 +47,7 @@ export function nextQueryNow(stepMs: number, at = Date.now()): number {
  */
 export function useQueryNow(stepMs: number): number {
 	const [now, setNow] = useState(() => queryNow(stepMs));
+	// biome-ignore lint/plugin/no-unreasoned-effect: a self-rearming timer for the next query-time boundary.
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout>;
 		// Re-armed on every fire, even when the value hasn't moved (a timer that

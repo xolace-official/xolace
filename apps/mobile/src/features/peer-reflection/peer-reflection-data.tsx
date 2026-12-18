@@ -3,7 +3,13 @@ import type { PeersSet } from "./copy";
 import type { PeerCard } from "./peer-reflection-model";
 import { usePeerReflectionData } from "./use-peer-reflection";
 
-export type PeerReflection = {
+export interface PeerReflection {
+	actions: {
+		toggle: (id: string) => void;
+		report: (id: string) => void;
+		hide: (id: string) => void;
+		done: () => void;
+	};
 	state: {
 		status: "loading" | "ready";
 		set: PeersSet;
@@ -11,13 +17,7 @@ export type PeerReflection = {
 		bridge: boolean;
 		late: boolean;
 	};
-	actions: {
-		toggle: (id: string) => void;
-		report: (id: string) => void;
-		hide: (id: string) => void;
-		done: () => void;
-	};
-};
+}
 
 const PeerReflectionContext = createContext<PeerReflection | null>(null);
 

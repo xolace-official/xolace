@@ -74,7 +74,16 @@
         "useNumberNamespace": "error",
         "noInferrableTypes": "error",
         "noUselessElse": "error",
-        "noNestedTernary": "warn"
+        "noNestedTernary": "warn",
+        "noIncrementDecrement": {
+          "level": "error",
+          "options": {
+            "allowForLoopAfterthoughts": true
+          }
+        }
+      },
+      "suspicious": {
+        "noBitwiseOperators": "off"
       }
     }
   },
@@ -89,6 +98,165 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["apps/web/**", "apps/admin/**", "apps/docs/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@xolace/web",
+                      "@xolace/admin",
+                      "@xolace/mobile",
+                      "@xolace/cli",
+                      "@xolace/desktop",
+                      "@xolace/docs",
+                      "@xolace/web/**",
+                      "@xolace/admin/**",
+                      "@xolace/mobile/**",
+                      "@xolace/cli/**",
+                      "@xolace/desktop/**",
+                      "@xolace/docs/**"
+                    ],
+                    "message": "An app imports no other app: move what two apps share into a package (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": [
+                      "../**/apps/**",
+                      "../**/packages/**",
+                      "../**/web/src/**",
+                      "../**/admin/src/**",
+                      "../**/mobile/src/**",
+                      "../**/cli/src/**",
+                      "../**/docs/src/**",
+                      "../**/backend/convex/**",
+                      "../**/ui/src/**"
+                    ],
+                    "message": "Import other packages by name (@xolace/...), never by a relative path out of this one (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": [
+                      "@xolace/backend/convex",
+                      "@xolace/backend/convex/**"
+                    ],
+                    "message": "Clients import only @xolace/backend/api, /dataModel and /shared (.agents/rules/convex.md, Client imports)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/cli/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@xolace/web",
+                      "@xolace/admin",
+                      "@xolace/mobile",
+                      "@xolace/cli",
+                      "@xolace/desktop",
+                      "@xolace/docs",
+                      "@xolace/web/**",
+                      "@xolace/admin/**",
+                      "@xolace/mobile/**",
+                      "@xolace/cli/**",
+                      "@xolace/desktop/**",
+                      "@xolace/docs/**"
+                    ],
+                    "message": "An app imports no other app: move what two apps share into a package (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": [
+                      "../**/apps/**",
+                      "../**/packages/**",
+                      "../**/web/src/**",
+                      "../**/admin/src/**",
+                      "../**/mobile/src/**",
+                      "../**/cli/src/**",
+                      "../**/docs/src/**",
+                      "../**/backend/convex/**",
+                      "../**/ui/src/**"
+                    ],
+                    "message": "Import other packages by name (@xolace/...), never by a relative path out of this one (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": [
+                      "@xolace/backend/convex",
+                      "@xolace/backend/convex/**"
+                    ],
+                    "message": "Clients import only @xolace/backend/api, /dataModel and /shared (.agents/rules/convex.md, Client imports)."
+                  },
+                  {
+                    "group": ["@xolace/ui", "@xolace/ui/**"],
+                    "message": "@xolace/ui is web-only, for web and admin (AGENTS.md, Repo map)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@xolace/web",
+                      "@xolace/admin",
+                      "@xolace/mobile",
+                      "@xolace/cli",
+                      "@xolace/desktop",
+                      "@xolace/docs",
+                      "@xolace/web/**",
+                      "@xolace/admin/**",
+                      "@xolace/mobile/**",
+                      "@xolace/cli/**",
+                      "@xolace/desktop/**",
+                      "@xolace/docs/**"
+                    ],
+                    "message": "An app imports no other app: move what two apps share into a package (AGENTS.md, Repo map)."
+                  },
+                  {
+                    "group": [
+                      "../**/apps/**",
+                      "../**/packages/**",
+                      "../**/web/src/**",
+                      "../**/admin/src/**",
+                      "../**/mobile/src/**",
+                      "../**/cli/src/**",
+                      "../**/docs/src/**",
+                      "../**/backend/convex/**",
+                      "../**/ui/src/**"
+                    ],
+                    "message": "Import other packages by name (@xolace/...), never by a relative path out of this one (AGENTS.md, Repo map)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "includes": ["apps/web/**", "apps/admin/**", "apps/docs/**"],
       "linter": {
@@ -146,6 +314,28 @@
       "plugins": ["./tools/biome/no-admin-api.grit"]
     },
     {
+      "includes": [
+        "apps/web/**",
+        "apps/admin/**",
+        "packages/ui/**",
+        "!**/*.test.*"
+      ],
+      "plugins": ["./tools/biome/no-unreasoned-effect.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/**",
+        "apps/admin/**",
+        "packages/ui/**",
+        "!packages/ui/src/components/file-upload.tsx",
+        "!packages/ui/src/components/sidebar.tsx",
+        "!packages/ui/src/components/sortable.tsx",
+        "!packages/ui/src/components/stepper.tsx",
+        "!**/*.test.*"
+      ],
+      "plugins": ["./tools/biome/no-manual-memo.grit"]
+    },
+    {
       "includes": ["apps/cli/**"],
       "linter": {
         "rules": {
@@ -158,6 +348,16 @@
     {
       "includes": ["packages/backend/convex/**"],
       "plugins": ["./tools/biome/no-date-now-in-query.grit"]
+    },
+    {
+      "includes": ["packages/backend/**"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noAwaitInLoops": "off"
+          }
+        }
+      }
     },
     {
       "includes": ["packages/backend/convex/**"],
@@ -175,55 +375,33 @@
       }
     },
     {
-      "includes": ["packages/backend/convex/**", "packages/backend/scripts/**"],
+      "includes": [
+        "packages/backend/convex/achievements/**",
+        "packages/backend/convex/ai/**",
+        "packages/backend/convex/compounding/**",
+        "packages/backend/convex/credits/**",
+        "packages/backend/convex/feedback.ts",
+        "packages/backend/convex/imports/**",
+        "packages/backend/convex/jobs/**",
+        "packages/backend/convex/letters/**",
+        "packages/backend/convex/lib/**",
+        "packages/backend/convex/library/**",
+        "packages/backend/convex/memory/**",
+        "packages/backend/convex/memoryEval/**",
+        "packages/backend/convex/outreach/**",
+        "packages/backend/convex/preferences.ts",
+        "packages/backend/convex/streaks/**",
+        "packages/backend/convex/streamSetup.ts",
+        "packages/backend/convex/talk/**",
+        "packages/backend/convex/vent.ts",
+        "packages/backend/convex/xolacerChat.ts",
+        "packages/backend/scripts/kindling/**",
+        "packages/backend/scripts/quote-backgrounds/**"
+      ],
       "linter": {
         "rules": {
           "complexity": {
-            "noCommaOperator": "off",
-            "noExcessiveCognitiveComplexity": "off",
-            "noUselessSwitchCase": "off",
-            "noVoid": "off",
-            "useLiteralKeys": "off",
-            "useOptionalChain": "off"
-          },
-          "correctness": {
-            "noUnsafeOptionalChaining": "off",
-            "noUnusedFunctionParameters": "off",
-            "noUnusedInstantiation": "off",
-            "noUnusedVariables": "off"
-          },
-          "performance": {
-            "noAwaitInLoops": "off",
-            "useTopLevelRegex": "off"
-          },
-          "style": {
-            "noExportedImports": "off",
-            "noIncrementDecrement": "off",
-            "noNestedTernary": "warn",
-            "noNonNullAssertion": "off",
-            "noParameterAssign": "off",
-            "useAtIndex": "off",
-            "useCollapsedIf": "off",
-            "useConsistentBuiltinInstantiation": "off",
-            "useConsistentTypeDefinitions": "off",
-            "useDefaultSwitchClause": "off",
-            "useDestructuring": "off",
-            "useErrorCause": "off",
-            "useTemplate": "off"
-          },
-          "suspicious": {
-            "noAssignInExpressions": "off",
-            "noBitwiseOperators": "off",
-            "noEmptyBlockStatements": "off",
-            "noEqualsToNull": "off",
-            "noEvolvingTypes": "off",
-            "noExplicitAny": "off",
-            "noImplicitAnyLet": "off",
-            "noReturnAssign": "off",
-            "noShadow": "off",
-            "noUnnecessaryConditions": "off",
-            "useAwait": "off",
-            "useStaticResponseMethods": "off"
+            "noExcessiveCognitiveComplexity": "off"
           }
         }
       }
@@ -242,20 +420,26 @@
             "noNamespaceImport": "off"
           },
           "style": {
-            "noIncrementDecrement": "off",
             "noNestedTernary": "off",
             "useConsistentTypeDefinitions": "off",
             "useDestructuring": "off",
             "useForOf": "off"
           },
           "suspicious": {
-            "noBitwiseOperators": "off",
             "noShadow": "off",
             "noUnnecessaryConditions": "off",
             "useAwait": "off"
           }
         }
       }
+    },
+    {
+      "includes": ["**/*.test.*", "**/*.spec.*", "!**/*.eval.test.ts"],
+      "plugins": ["./tools/biome/no-wall-clock-in-tests.grit"]
+    },
+    {
+      "includes": ["**/*.test.*", "**/*.spec.*"],
+      "plugins": ["./tools/biome/no-real-time-wait-in-tests.grit"]
     }
   ]
 }

@@ -5,13 +5,15 @@
  * hides the next rung among the locked ones, a badge with no art breaks the
  * row, or one user sees another's badges.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { localDayKey } from "../streaks/activityLog";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { awardAchievement } from "./award";
 import type { AchievementId } from "./catalog";
+
+const NOT_AUTHENTICATED_EITHER_CASE = /not_authenticated|Not authenticated/;
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
@@ -89,6 +91,15 @@ const row = (shelf: Shelf, category: string) =>
 			...(a.progress && { progress: a.progress }),
 		})) ?? [];
 
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
 describe("overview", () => {
 	it("puts progress on each ladder's next rung only, between earned and locked", async () => {
 		const shelf = await overviewOf(await midLadderUser());
@@ -158,6 +169,6 @@ describe("access", () => {
 		const user = await asNewUser();
 		await expect(
 			user.root.query(api.achievements.display.overview, {})
-		).rejects.toThrow(/not_authenticated|Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED_EITHER_CASE);
 	});
 });

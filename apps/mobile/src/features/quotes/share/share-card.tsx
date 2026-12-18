@@ -17,18 +17,18 @@ const LOCKUP = require("@/assets/images/brand/logo-lockup.webp");
 const LOCKUP_RATIO = 536 / 200;
 const MARK = { bottom: 9, height: 7.5, opacity: 0.86 } as const;
 
-type Props = {
+interface Props {
 	background: QuoteBackground;
-	text: string;
-	scale: number;
-	fmt: ShareFmt;
 	fill?: boolean;
-	/** The video's overlay: no background, just the scrim, the words and the wordmark. */
-	transparent?: boolean;
+	fmt: ShareFmt;
 	/** The preview of a video plays its loop (the screen's own loop rests while Share is open). */
 	playing?: boolean;
 	ref?: Ref<ComponentRef<typeof View>>;
-};
+	scale: number;
+	text: string;
+	/** The video's overlay: no background, just the scrim, the words and the wordmark. */
+	transparent?: boolean;
+}
 
 export function ShareCard({
 	background,

@@ -10,6 +10,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
@@ -45,12 +46,15 @@ const setPrefs = (
 	notifications: Partial<Doc<"preferences">["notifications"]>
 ) =>
 	user.root.run(async (ctx) => {
-		const p = (await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique())!;
+		const p = must(
+			await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique(),
+			"the preferences row"
+		);
 		await ctx.db.patch("preferences", p._id, {
 			notifications: { ...p.notifications, ...notifications },
 		});

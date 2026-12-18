@@ -1,7 +1,8 @@
 import { getInstallReferrerAsync } from "expo-application";
-import { usePathname, useRouter } from "expo-router";
+import { usePathname } from "expo-router";
 import { useEffect } from "react";
 import { Platform } from "react-native";
+import { sendRoute } from "@/lib/navigation-gate";
 import {
 	awaitsReferrer,
 	keepReferrerGift,
@@ -11,12 +12,12 @@ import {
 	usePendingGiftState,
 } from "./pending-gift";
 
-type Props = {
+interface Props {
 	/** Is a sheet or modal up? The claim sheet waits for it to close. */
 	isPresented: (pathname: string) => boolean;
-	/** The launch cover has gone. */
-	revealed: boolean;
-};
+	/** Nothing covers the app: the launch cover has gone and the app lock is open. */
+	uncovered: boolean;
+}
 
 /**
  * Mounted while someone signed in and onboarded can claim (#1027). While it
@@ -26,8 +27,7 @@ type Props = {
  * after onboarding. On Android it first reads Play's install referrer, once
  * per install, for a gift page's `gift_<code>`.
  */
-export function GiftLinkHost({ isPresented, revealed }: Props) {
-	const router = useRouter();
+export function GiftLinkHost({ isPresented, uncovered }: Props) {
 	const pathname = usePathname();
 	const { code, promptDue, referrerRead } = usePendingGiftState();
 
@@ -51,10 +51,11 @@ export function GiftLinkHost({ isPresented, revealed }: Props) {
 		read();
 	}, []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: code, promptDue and referrerRead are triggers: the store's fields re-run this once the referrer is read, or a code kept.
 	useEffect(() => {
 		// "/" is the landing hand-off to Today: open over Today, not under it.
 		if (
-			!revealed ||
+			!uncovered ||
 			pathname === "/" ||
 			isPresented(pathname) ||
 			awaitsReferrer(Platform.OS)
@@ -63,12 +64,15 @@ export function GiftLinkHost({ isPresented, revealed }: Props) {
 		}
 		const open = takePendingGift();
 		if (open?.kind === "claim") {
-			router.push({ params: { code: open.code }, pathname: "/gift/[code]" });
+			sendRoute({
+				action: "push",
+				href: { params: { code: open.code }, pathname: "/gift/[code]" },
+			});
 		} else if (open?.kind === "prompt") {
-			router.push("/gift-code");
+			sendRoute({ action: "push", href: "/gift-code" });
 		}
 		// The store's fields re-run this once the referrer is read, or a code kept.
-	}, [code, promptDue, referrerRead, revealed, pathname, isPresented, router]);
+	}, [code, promptDue, referrerRead, uncovered, pathname, isPresented]);
 
 	return null;
 }

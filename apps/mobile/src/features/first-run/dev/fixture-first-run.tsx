@@ -6,14 +6,14 @@ import type { SignInOutcome } from "../use-sign-in";
 
 const noop = () => undefined;
 
-type Props = {
-	start?: FirstRun["state"]["start"];
+interface Props {
+	after?: number;
 	day?: boolean;
+	outcome?: SignInOutcome;
 	reduced?: boolean;
 	scene?: FirstRun["state"]["scene"];
-	outcome?: SignInOutcome;
-	after?: number;
-};
+	start?: FirstRun["state"]["start"];
+}
 
 export function FixtureFirstRun({
 	start = "promise",

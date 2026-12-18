@@ -9,19 +9,19 @@ import { BandStar, YouStar } from "./band-stars";
 const PAD = 24;
 const BAND_H = 90;
 
-type Props = {
+interface Props {
+	breath: SharedValue<number>;
+	c2: SharedValue<number>;
+	colors: SessionColors;
+	cs: SharedValue<number>;
+	gone: SharedValue<number>;
+	ink3: string;
 	ox: number;
+	reduced: boolean;
 	top: number;
 	W: number;
-	colors: SessionColors;
-	ink3: string;
-	reduced: boolean;
-	c2: SharedValue<number>;
-	cs: SharedValue<number>;
 	warm: SharedValue<number>;
-	gone: SharedValue<number>;
-	breath: SharedValue<number>;
-};
+}
 
 export function Band({
 	ox,
@@ -56,6 +56,7 @@ export function Band({
 			>
 				<Group transform={[{ translateX: ox }, { translateY: PAD }]}>
 					{LINES.map((_, k) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: LINES is a fixed list; k is each line's place
 						<BandLine color={col[k]} cs={cs} k={k} key={k} reduced={reduced} />
 					))}
 					<BandSlot
@@ -74,6 +75,7 @@ export function Band({
 					color={col[k]}
 					cs={cs}
 					k={k}
+					// biome-ignore lint/suspicious/noArrayIndexKey: STAR is a fixed list; k is each point's place
 					key={k}
 					reduced={reduced}
 					x={ox + x}

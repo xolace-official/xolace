@@ -52,23 +52,23 @@ export type VerifiedPurchase = ObjectType<typeof verifiedPurchaseValidator>;
  * run in an action (the webhook, the claim); `isRecorded` and `record` run
  * inside the family's own mutation, through `recordPurchaseOnce`.
  */
-export type OneTimeProducts<Entry, Result> = {
+export interface OneTimeProducts<Entry, Result> {
 	/** The family's entry for one of its store product ids; undefined for any other. */
 	catalogue: (productId: string) => Entry | undefined;
+	/** True once the family has recorded this store transaction, for anyone. */
+	isRecorded: (ctx: QueryCtx, transactionId: string) => Promise<boolean>;
 	/**
 	 * Hands a verified purchase to the family's mutation, which records it
 	 * with `recordPurchaseOnce`. Resolves to what that call recorded.
 	 */
 	onVerified: (ctx: ActionCtx, purchase: VerifiedPurchase) => Promise<Result>;
-	/** True once the family has recorded this store transaction, for anyone. */
-	isRecorded: (ctx: QueryCtx, transactionId: string) => Promise<boolean>;
 	/** Records a fresh transaction: the family's grant and its own row. */
 	record: (
 		ctx: MutationCtx,
 		purchase: VerifiedPurchase,
 		entry: Entry
 	) => Promise<void>;
-};
+}
 
 /** What the webhook and the claim need of a family. */
 type Verifiable<Result> = Pick<

@@ -7,28 +7,28 @@ import { visibleLength } from "@/components/settings-kit/settings-layout";
 import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
 
-export type NameDialogCopy = {
-	title: string;
+export interface NameDialogCopy {
+	cancel: string;
 	desc: string;
 	field: string;
-	cancel: string;
-	save: string;
 	reset?: string;
-};
+	save: string;
+	title: string;
+}
 
-type Props = {
-	open: boolean;
-	copy: NameDialogCopy;
-	max: number;
-	draft: string;
-	onDraft: (v: string) => void;
-	error: string;
-	canSave?: boolean;
-	onCancel: () => void;
-	onSave: (trimmed: string) => void;
-	onReset?: () => void;
+interface Props {
 	autoCapitalize?: "none" | "words";
-};
+	canSave?: boolean;
+	copy: NameDialogCopy;
+	draft: string;
+	error: string;
+	max: number;
+	onCancel: () => void;
+	onDraft: (v: string) => void;
+	onReset?: () => void;
+	onSave: (trimmed: string) => void;
+	open: boolean;
+}
 
 export function NameDialog({
 	open,

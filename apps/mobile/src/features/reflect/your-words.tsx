@@ -21,17 +21,17 @@ const LIFT_OFF_MS = 20;
 const DEFAULT_DROP = 64;
 const FROM_OPACITY = 0.4;
 
-type Props = {
-	lift?: boolean;
+interface Props {
 	at: { x: number; y: number };
 	children?: ReactNode;
-};
+	lift?: boolean;
+}
 
 export function YourWords({ lift, at, children }: Props) {
 	const { liftFrom, reduced } = useReflectDraw();
 	const { state } = useReflect();
 	const sent = state.yourWords.map(([t]) => t).join("");
-	const laidOut = useRef(false);
+	const laidOut = useRef<boolean>(false);
 	const flying = lift && !reduced;
 	const p = useSharedValue(flying ? 0 : 1);
 	const from = useSharedValue({ dx: 0, dy: DEFAULT_DROP });

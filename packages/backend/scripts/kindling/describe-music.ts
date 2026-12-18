@@ -49,6 +49,12 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { CATALOG, topicSlug } from "../../convex/ai/paths/catalog";
 
+const TRAILING_NUMBER = /-\d+$/;
+const RETRY_IN_SECONDS = /retry in ([\d.]+)s/i;
+const DAILY_LIMIT = /per[ -]day|daily/i;
+const MUSIC_TOPIC_PREFIX = /^music_topic_/;
+const TRAILING_PERIOD = /\.$/;
+
 const run = promisify(execFile);
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
@@ -65,15 +71,19 @@ const mediaDir = path.join(dir, "media");
 const out = option("--out") ?? "what-its-for.review";
 const reviewPath = path.join(dir, `${out}.json`);
 const reportPath = path.join(dir, `${out}.md`);
-const MODEL = option("--model") ?? "gemini-3.8-flash";
 /** OpenRouter model ids are `vendor/model`; OpenAI's start `gpt-`; the rest are Gemini. */
-const PROVIDER = flag("--vertex")
-	? "vertex"
-	: MODEL.includes("/")
-		? "openrouter"
-		: MODEL.startsWith("gpt-")
-			? "openai"
-			: "gemini";
+function providerFor(model: string, vertex: boolean) {
+	if (vertex) {
+		return "vertex";
+	}
+	if (model.includes("/")) {
+		return "openrouter";
+	}
+	return model.startsWith("gpt-") ? "openai" : "gemini";
+}
+
+const MODEL = option("--model") ?? "gemini-3.8-flash";
+const PROVIDER = providerFor(MODEL, flag("--vertex"));
 const LIMIT = Number(option("--limit") ?? Number.POSITIVE_INFINITY);
 const ONLY = option("--slug")?.split(",");
 
@@ -85,7 +95,11 @@ const AUDIO_TOKENS_PER_SEC = 32;
  * USD per 1M tokens (ai.google.dev and OpenAI pricing, 2026-10-26). Thinking
  * bills as output; `audio` is the input price for audio tokens when it differs.
  */
-type Price = { audio?: number; input: number; output: number };
+interface Price {
+	audio?: number;
+	input: number;
+	output: number;
+}
 const PRICES: Record<string, Price> = {
 	"gemini-3.8-flash": { input: 0.75, output: 3.75 },
 	"gpt-audio": { audio: 32, input: 2.5, output: 10 },
@@ -105,19 +119,19 @@ const CONCURRENCY = Number(option("--concurrency") ?? 4);
 const RETRIES = 5;
 const RATE_LIMIT_RETRIES = 8;
 
-type Track = {
-	slug: string;
-	family: string;
-	title: string;
-	topic: string;
-	tags: string[];
+interface Track {
+	active?: boolean;
 	audioPath: string;
 	durationSec: number;
-	active?: boolean;
+	family: string;
 	secondaryTopic?: string;
+	slug: string;
 	sound?: Sound;
+	tags: string[];
+	title: string;
+	topic: string;
 	whatItsFor?: string;
-};
+}
 
 type Fit = "good" | "weak" | "wrong";
 
@@ -138,20 +152,20 @@ type Answer = {
  * What a track is made of, kept for features to come (filters, a mood map,
  * safer sleep picks). Asked from music-self-love-11 on; earlier reviews lack it.
  */
-type Facts = {
-	instruments: string[];
-	natureSounds: string[];
-	beat: (typeof BEATS)[number];
-	/** 1 dark or heavy to 5 bright. */
-	valence: number;
-	arc: (typeof ARCS)[number];
-	/** Any sudden loud hit or startling moment. */
-	jolts: boolean;
+interface Facts {
 	/** Other topics it also serves, beyond its filed or better one. */
 	alsoFits: string[];
+	arc: (typeof ARCS)[number];
+	beat: (typeof BEATS)[number];
+	instruments: string[];
+	/** Any sudden loud hit or startling moment. */
+	jolts: boolean;
 	/** Language and theme in a few words, or "none". */
 	lyrics: string;
-};
+	natureSounds: string[];
+	/** 1 dark or heavy to 5 bright. */
+	valence: number;
+}
 
 /** What the manifest keeps of a review: `trackSoundValidator` in convex/lib/validators.ts. */
 type Sound = Pick<Answer, "heard" | "vocals" | "energy"> &
@@ -160,7 +174,12 @@ type Sound = Pick<Answer, "heard" | "vocals" | "energy"> &
 	};
 
 /** `audio`: the part of `input` that was audio, when the API says. */
-type Usage = { audio?: number; input: number; output: number; thought: number };
+interface Usage {
+	audio?: number;
+	input: number;
+	output: number;
+	thought: number;
+}
 
 type Review = Answer & {
 	slug: string;
@@ -196,7 +215,7 @@ const topicLines = TOPICS.map(
 const fileWords = (audioPath: string) =>
 	path
 		.basename(audioPath, path.extname(audioPath))
-		.replace(/-\d+$/, "")
+		.replace(TRAILING_NUMBER, "")
 		.replace(/-/g, " ");
 
 const VOCALS = ["none", "wordless", "lyrics"] as const;
@@ -340,7 +359,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The wait a 429 asks for ("Please retry in 52s", or Retry-After), plus a little, else a minute. */
 function retryAfterMs(res: Response, body: string) {
 	const header = Number(res.headers.get("retry-after"));
-	const said = Number(/retry in ([\d.]+)s/i.exec(body)?.[1]);
+	const said = Number(RETRY_IN_SECONDS.exec(body)?.[1]);
 	const seconds = header || said || 60;
 	return (seconds + 2 + Math.random() * 3) * 1000;
 }
@@ -383,7 +402,7 @@ async function post(
 		}
 		const limited = status === 429;
 		// A daily quota won't clear by waiting a minute.
-		const daily = limited && /per[ -]day|daily/i.test(text);
+		const daily = limited && DAILY_LIMIT.test(text);
 		const tries = limited ? RATE_LIMIT_RETRIES : RETRIES;
 		if (!(limited || status >= 500) || daily || attempt >= tries) {
 			throw new Error(`${t.slug}: ${status} ${text.slice(0, 2000)}`);
@@ -396,7 +415,7 @@ async function post(
 	}
 }
 
-type Interaction = {
+interface Interaction {
 	status: string;
 	steps?: { type: string; content?: { type: string; text?: string }[] }[];
 	usage?: {
@@ -404,19 +423,19 @@ type Interaction = {
 		total_output_tokens?: number;
 		total_thought_tokens?: number;
 	};
-};
+}
 
 /** Gemini API and Vertex AI take the same Interactions request. */
-async function askGemini(key: string, t: Track, audio: string) {
+async function askGemini(credential: string, t: Track, audio: string) {
 	const vertex = PROVIDER === "vertex";
 	const reply = (await post(
 		t,
 		vertex
-			? `https://aiplatform.googleapis.com/v1beta1/projects/${key}/locations/global/interactions`
+			? `https://aiplatform.googleapis.com/v1beta1/projects/${credential}/locations/global/interactions`
 			: "https://generativelanguage.googleapis.com/v1beta/interactions",
 		vertex
 			? { Authorization: `Bearer ${await vertexToken()}` }
-			: { "x-goog-api-key": key },
+			: { "x-goog-api-key": credential },
 		{
 			generation_config: { thinking_level: "low" },
 			input: [
@@ -451,7 +470,7 @@ async function askGemini(key: string, t: Track, audio: string) {
 	};
 }
 
-type Completion = {
+interface Completion {
 	choices?: { finish_reason?: string; message?: { content?: string | null } }[];
 	usage?: {
 		prompt_tokens?: number;
@@ -459,10 +478,10 @@ type Completion = {
 		completion_tokens_details?: { reasoning_tokens?: number };
 		prompt_tokens_details?: { audio_tokens?: number };
 	};
-};
+}
 
 /** OpenAI and OpenRouter share the chat completions shape. */
-async function askChat(key: string, t: Track, audio: string) {
+async function askChat(credential: string, t: Track, audio: string) {
 	const openai = PROVIDER === "openai";
 	const reply = (await post(
 		t,
@@ -470,8 +489,11 @@ async function askChat(key: string, t: Track, audio: string) {
 			? "https://api.openai.com/v1/chat/completions"
 			: "https://openrouter.ai/api/v1/chat/completions",
 		openai
-			? { Authorization: `Bearer ${key}` }
-			: { Authorization: `Bearer ${key}`, "X-Title": "Xolace music curation" },
+			? { Authorization: `Bearer ${credential}` }
+			: {
+					Authorization: `Bearer ${credential}`,
+					"X-Title": "Xolace music curation",
+				},
 		{
 			...(openai
 				? { max_completion_tokens: MAX_TOKENS, modalities: ["text"] }
@@ -518,21 +540,21 @@ function answerOf(text: string): Answer {
 	let raw: Record<string, unknown>;
 	try {
 		raw = JSON.parse(text.slice(start, end + 1));
-	} catch {
-		throw new BadAnswer(`not JSON: ${text.slice(0, 500)}`);
+	} catch (error) {
+		throw new BadAnswer(`not JSON: ${text.slice(0, 500)}`, { cause: error });
 	}
 	const str = (k: string) => {
 		const value = raw[k];
 		return typeof value === "string" ? value.trim() : "";
 	};
 	const answer = {
-		betterTopic: str("betterTopic").replace(/^music_topic_/, "") || "none",
+		betterTopic: str("betterTopic").replace(MUSIC_TOPIC_PREFIX, "") || "none",
 		energy: Number(raw.energy),
 		fit: str("fit").toLowerCase(),
 		heard: str("heard"),
 		suggestedTitle: str("suggestedTitle") || undefined,
 		vocals: str("vocals").toLowerCase(),
-		whatItsFor: str("whatItsFor").replace(/\.$/, ""),
+		whatItsFor: str("whatItsFor").replace(TRAILING_PERIOD, ""),
 		why: str("why"),
 	};
 	const list = (k: string) => {
@@ -544,7 +566,7 @@ function answerOf(text: string): Answer {
 			: undefined;
 	};
 	const facts = {
-		alsoFits: list("alsoFits")?.map((x) => x.replace(/^music_topic_/, "")),
+		alsoFits: list("alsoFits")?.map((x) => x.replace(MUSIC_TOPIC_PREFIX, "")),
 		arc: str("arc").toLowerCase() || undefined,
 		beat: str("beat").toLowerCase() || undefined,
 		instruments: list("instruments"),
@@ -684,16 +706,16 @@ function applyReviews() {
 		const line = r.whatItsFor.trim();
 		if (line && line !== t.whatItsFor) {
 			t.whatItsFor = line;
-			changed++;
+			changed += 1;
 		}
 		if (r.pickedTitle && r.pickedTitle !== t.title) {
 			t.title = r.pickedTitle;
-			changed++;
+			changed += 1;
 		}
 		const sound = soundOf(r);
 		if (JSON.stringify(sound) !== JSON.stringify(t.sound)) {
 			t.sound = sound;
-			changed++;
+			changed += 1;
 		}
 		// The owner's secondary topic, decided at the moves; none on a reviewed track clears it.
 		const secondaryTopic = r.secondaryTopic
@@ -710,7 +732,7 @@ function applyReviews() {
 		}
 		if (secondaryTopic !== t.secondaryTopic) {
 			t.secondaryTopic = secondaryTopic;
-			changed++;
+			changed += 1;
 		}
 	}
 	writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

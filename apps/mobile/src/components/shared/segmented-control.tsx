@@ -15,21 +15,25 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 import type { WithSpringConfig } from "react-native-reanimated/lib/typescript/animation/spring";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 
-type ItemMeasurements = { width: number; height: number; x: number };
+interface ItemMeasurements {
+	height: number;
+	width: number;
+	x: number;
+}
 
-type ContextValue = {
-	value: string;
-	onValueChange: (value: string) => void;
+interface ContextValue {
 	measurements: Record<string, ItemMeasurements>;
+	onValueChange: (value: string) => void;
 	setMeasurements: (key: string, measurements: ItemMeasurements) => void;
-};
+	value: string;
+}
 
 const SegmentedControlContext = createContext<ContextValue>({
 	measurements: {},
-	onValueChange: () => {},
-	setMeasurements: () => {},
+	onValueChange: () => undefined,
+	setMeasurements: () => undefined,
 	value: "",
 });
 
@@ -50,10 +54,12 @@ function SegmentedControlRoot({
 		Record<string, ItemMeasurements>
 	>({});
 
+	// biome-ignore lint/plugin/no-manual-memo: in the Context Provider value's deps.
 	const setMeasurements = useCallback((key: string, next: ItemMeasurements) => {
 		setMeasurementsState((prev) => ({ ...prev, [key]: next }));
 	}, []);
 
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const contextValue = useMemo(
 		() => ({ measurements, onValueChange, setMeasurements, value }),
 		[value, onValueChange, measurements, setMeasurements]
@@ -88,23 +94,17 @@ function SegmentedControlItem({
 	} = use(SegmentedControlContext);
 	const isActive = activeValue === value;
 
-	const handleLayout = useCallback(
-		(event: LayoutChangeEvent) => {
-			const { width, height, x } = event.nativeEvent.layout;
-			setMeasurements(value, { height, width, x });
-		},
-		[value, setMeasurements]
-	);
+	const handleLayout = (event: LayoutChangeEvent) => {
+		const { width, height, x } = event.nativeEvent.layout;
+		setMeasurements(value, { height, width, x });
+	};
 
-	const handlePress: PressableProps["onPress"] = useCallback(
-		(event) => {
-			onValueChange(value);
-			// AnimatedProps<PressableProps>["onPress"] also allows a SharedValue,
-			// but callers only ever pass a plain function here.
-			(onPress as PressableProps["onPress"])?.(event);
-		},
-		[value, onValueChange, onPress]
-	);
+	const handlePress: PressableProps["onPress"] = (event) => {
+		onValueChange(value);
+		// AnimatedProps<PressableProps>["onPress"] also allows a SharedValue,
+		// but callers only ever pass a plain function here.
+		(onPress as PressableProps["onPress"])?.(event);
+	};
 
 	return (
 		<AnimatedPressable

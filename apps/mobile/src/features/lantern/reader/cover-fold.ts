@@ -21,16 +21,16 @@ export const FOLD = {
 	titleTo: 30,
 } as const;
 
-export type Fold = {
+export interface Fold {
+	ax: boolean;
 	barH: number;
 	coverH: number;
+	drift: number;
 	fold: number;
 	imageStop: number;
-	drift: number;
-	ax: boolean;
 	screenH: number;
 	width: number;
-};
+}
 
 export function useFold(): Fold {
 	const insets = useSafeAreaInsets();

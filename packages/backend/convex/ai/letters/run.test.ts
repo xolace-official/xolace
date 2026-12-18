@@ -67,9 +67,7 @@ describe("classifyLetter", () => {
 	});
 
 	it("is null when the call fails", async () => {
-		client.create = async () => {
-			throw new Error("overloaded");
-		};
+		client.create = () => Promise.reject(new Error("overloaded"));
 		expect(await classifyLetter("You are not alone.")).toBeNull();
 	});
 
@@ -77,7 +75,7 @@ describe("classifyLetter", () => {
 		vi.useFakeTimers();
 		let signal: AbortSignal | undefined;
 		client.create = (_body, options) => {
-			signal = options.signal;
+			({ signal } = options);
 			return new Promise(() => undefined);
 		};
 		const result = classifyLetter("You are not alone.");

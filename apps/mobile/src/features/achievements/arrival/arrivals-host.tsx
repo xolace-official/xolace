@@ -40,7 +40,7 @@ export function ArrivalOverlay({ still }: { still?: Still }) {
 	const { plan, open } = state;
 	const reduced = useEffectiveReducedMotion();
 	const shown = useSharedValue(0);
-	const arrival = useRef<ArrivalHandle>(null);
+	const arrival = useRef<ArrivalHandle | null>(null);
 	const fade = {
 		duration: reduced ? REDUCED_FADE_MS : FADE_MS,
 		easing: Easing.inOut(Easing.ease),

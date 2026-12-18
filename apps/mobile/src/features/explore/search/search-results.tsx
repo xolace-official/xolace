@@ -66,12 +66,14 @@ export function SearchResults() {
 			keyboardDismissMode="on-drag"
 			keyboardShouldPersistTaps="handled"
 		>
-			{state.needSomeone && <NeedSomeoneRow onPress={actions.reachSomeone} />}
-			{loading ? (
-				<RowsSkeleton count={3} />
-			) : empty ? (
+			{state.needSomeone ? (
+				<NeedSomeoneRow onPress={actions.reachSomeone} />
+			) : null}
+			{loading ? <RowsSkeleton count={3} /> : null}
+			{empty ? (
 				<NoResults onWayOut={actions.wayOut} query={state.query} />
-			) : (
+			) : null}
+			{loading || empty ? null : (
 				<>
 					<Section
 						fresh={fresh.lantern}

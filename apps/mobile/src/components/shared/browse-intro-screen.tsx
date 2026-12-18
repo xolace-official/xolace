@@ -7,13 +7,13 @@ import Svg, { Path } from "react-native-svg";
 import { AppText } from "@/components/shared/app-text";
 import { HoldToContinueButton } from "@/components/shared/hold-to-continue-button";
 
-type Props = {
-	heroImage: ImageSource;
-	title: string;
-	subtitle: string;
+interface Props {
 	ctaLabel: string;
+	heroImage: ImageSource;
 	onContinue: () => void;
-};
+	subtitle: string;
+	title: string;
+}
 
 const enter = (i: number) => FadeInDown.delay(250 + i * 90).duration(500);
 

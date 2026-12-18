@@ -25,21 +25,21 @@ const half = (ms: number) => ({
 	...PLAY_AS_CHOSEN,
 });
 
-type Props = {
-	W: number;
-	top: number;
-	face: FaceHandle;
-	eyes: EyeStyle;
-	late: boolean;
+interface Props {
+	bobbing: boolean;
+	breath: SharedValue<number>;
 	c1: SharedValue<number>;
 	c2: SharedValue<number>;
-	pos: SharedValue<number>;
-	breath: SharedValue<number>;
-	bobbing: boolean;
 	dy: number;
+	eyes: EyeStyle;
+	face: FaceHandle;
 	fit: number;
+	late: boolean;
+	pos: SharedValue<number>;
 	reduced: boolean;
-};
+	top: number;
+	W: number;
+}
 
 export function FaceStage(p: Props) {
 	const { W, top, face, eyes, late, c1, c2, pos, breath, dy, fit, reduced } = p;

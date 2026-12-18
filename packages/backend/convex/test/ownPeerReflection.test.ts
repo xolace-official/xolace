@@ -23,6 +23,7 @@ import {
 } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { actionCacheMock, aggregatesMock, ragMock } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const stub = vi.hoisted(() => ({
 	distilled: undefined as unknown,
@@ -44,7 +45,7 @@ vi.mock("../ai/cached", () =>
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.stubEnv("REFLECTION_AUTHOR_KEY", "test-author-key");
-	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
 	stub.moderation = moderationResult();
 	stub.distilled = "a long walk helped more than I expected";
 	stub.rag.entries = [];
@@ -124,7 +125,7 @@ async function shareFollowUp(user: SeededUser) {
 			.first()
 	);
 	await user.root.action(internal.jobs.followUpShare.share, {
-		responseId: response!._id,
+		responseId: must(response, "the follow-up response")._id,
 	});
 }
 
@@ -138,7 +139,8 @@ const ragEntry = async (root: SeededUser["root"], text: string) => {
 			)
 			.first()
 	);
-	return { entryId: `e-${row!._id}`, key: row!._id, text };
+	const { _id } = must(row, `a pool row for "${text}"`);
+	return { entryId: `e-${_id}`, key: _id, text };
 };
 
 const shownTo = async (user: SeededUser, sessionId: Id<"sessions">) =>
@@ -378,8 +380,8 @@ describe("migrations:tagReflectionAuthors", () => {
 					)
 					.collect()
 			);
-		const first = (await copies())[0]!;
-		const { _id, _creationTime, ...row } = first;
+		const [first] = await copies();
+		const { _id, _creationTime, ...row } = must(first, "a pooled copy");
 		// More than one batch (10), so a single take() can't reach them all.
 		const extra = 15;
 		for (let i = 0; i < extra; i++) {
@@ -402,7 +404,7 @@ describe("migrations:tagReflectionAuthors", () => {
 	});
 
 	it("leaves text two profiles both wrote untagged, and still tags the rest", async () => {
-		vi.spyOn(console, "warn").mockImplementation(() => {});
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		const a = await asNewUser(1);
 		const b = await asNewUser(2, a.root);
 		const shared = "I just needed someone to listen";

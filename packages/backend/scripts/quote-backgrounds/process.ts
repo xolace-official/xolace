@@ -45,6 +45,9 @@ import {
 	videoArgs,
 } from "./plan";
 
+const INTEGRATED_LOUDNESS = /I:\s+(-?[\d.]+) LUFS/;
+const TRUE_PEAK = /Peak:\s+(-?[\d.]+) dBFS/;
+
 const HERE = import.meta.dirname;
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -230,8 +233,8 @@ function loudnessOf(file: string): { loudness: number; truePeak: number } {
 		{ encoding: "utf8" }
 	);
 	const summary = stderr.slice(stderr.lastIndexOf("Summary:"));
-	const loudness = Number(summary.match(/I:\s+(-?[\d.]+) LUFS/)?.[1]);
-	const truePeak = Number(summary.match(/Peak:\s+(-?[\d.]+) dBFS/)?.[1]);
+	const loudness = Number(summary.match(INTEGRATED_LOUDNESS)?.[1]);
+	const truePeak = Number(summary.match(TRUE_PEAK)?.[1]);
 	if (status !== 0 || Number.isNaN(loudness) || Number.isNaN(truePeak)) {
 		throw new Error("couldn't measure the sound's loudness");
 	}
@@ -314,7 +317,7 @@ async function main() {
 		try {
 			console.log(`${entry.key}: ${await processOne(entry)}`);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			console.error(`${entry.key}: FAILED — ${lastLines(err)}`);
 		}
 	}

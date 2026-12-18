@@ -75,7 +75,7 @@ export const generate = internalAction({
 			context;
 
 		const reach = preferences?.notifications?.reach ?? "warm";
-		const sessionCount = profile.sessionCount;
+		const { sessionCount } = profile;
 
 		// A told event that passed: a gentle return asks how it went, and no
 		// affirmation is swapped in for it.
@@ -174,9 +174,9 @@ async function askAboutEvent(
 		| "template_fallback"
 		| undefined;
 	let patternUsed = false;
-	const name = event.name;
+	const { name } = event;
 	if (name && context.profile.sessionCount < COLD_START_THRESHOLD) {
-		body = namedPassedEventContent(name).body;
+		({ body } = namedPassedEventContent(name));
 		generatedBy = "template_cold_start";
 	} else if (name) {
 		const written = await writeLine(args, {
@@ -313,10 +313,8 @@ async function writeLine(
 		return null;
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		const status =
-			err != null && typeof err === "object" && "status" in err
-				? (err as { status: unknown }).status
-				: undefined;
+		// The SDK's API errors carry an HTTP status; anything else reads undefined.
+		const status = (err as { status?: unknown } | null | undefined)?.status;
 		console.error(
 			"[generateNotification] Anthropic call failed; using template fallback",
 			{

@@ -45,7 +45,7 @@ export const STREAK_MILESTONES = [7, 30, 100] as const;
 export const STREAK_MILESTONE_EVERY = 100;
 
 export function isStreakMilestone(streak: number): boolean {
-	const last = STREAK_MILESTONES[STREAK_MILESTONES.length - 1];
+	const last = Math.max(...STREAK_MILESTONES);
 	return (
 		(STREAK_MILESTONES as readonly number[]).includes(streak) ||
 		(streak > last && streak % STREAK_MILESTONE_EVERY === 0)
@@ -166,7 +166,10 @@ export function normalizeGiftCode(typed: string): string | undefined {
 export const GIFT_NAME_MAX_CHARS = 40;
 export const GIFT_NOTE_MAX_CHARS = 200;
 /** The name and note a giver signs a gift with (#1026); either may be absent. */
-export type GiftSignature = { name?: string; note?: string };
+export interface GiftSignature {
+	name?: string;
+	note?: string;
+}
 /**
  * A gift's signature as typed, trimmed, with an empty name or note left
  * out; undefined when a part is longer than its limit.
@@ -387,6 +390,41 @@ export const PRODUCT_FEEDBACK_KIND_LABELS = {
 	idea: "Idea",
 } as const;
 export type ProductFeedbackKind = keyof typeof PRODUCT_FEEDBACK_KIND_LABELS;
+
+/**
+ * What staff and the escalation alert call where an escalation event was
+ * raised (#992). Rows from before #772 have no source and read as Session.
+ */
+export const ESCALATION_SOURCE_LABELS = {
+	gift: "Gift",
+	letter: "Letter",
+	piece: "Piece",
+	session: "Session",
+	telegram: "Telegram",
+} as const;
+export type EscalationSource = keyof typeof ESCALATION_SOURCE_LABELS;
+
+/** What staff and the escalation alert call each trigger type (#992). */
+export const ESCALATION_TRIGGER_LABELS = {
+	crisis_keywords: "Crisis keywords",
+	explicit_crisis_language: "Explicit crisis language",
+	implicit_risk_language: "Implicit risk language",
+	pattern_escalation: "Pattern across sessions",
+	user_requested: "Asked for help",
+} as const;
+export type EscalationTrigger = keyof typeof ESCALATION_TRIGGER_LABELS;
+
+/** What staff and the escalation alert call each action taken (#992). */
+export const ESCALATION_ACTION_LABELS = {
+	crisis_line_presented: "Crisis line shown",
+	resources_shown: "Support resources shown",
+	session_redirected: "Session redirected",
+	warm_handoff_offered: "Warm handoff offered",
+} as const;
+export type EscalationAction = keyof typeof ESCALATION_ACTION_LABELS;
+
+/** The most a reviewer's notes on an escalation event may hold (#992). */
+export const ESCALATION_NOTES_MAX = 2000;
 
 /** The stores a minimum supported version is set for, one each. */
 export type AppPlatform = "ios" | "android";

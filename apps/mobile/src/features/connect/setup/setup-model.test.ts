@@ -1,3 +1,4 @@
+import { MAX_SPECIALTIES } from "@xolace/backend/convex/lib/specialties";
 import { XOLACER_BIO_MAX_CHARS } from "@xolace/backend/shared";
 import { describe, expect, it } from "vitest";
 import { EMPTY_DRAFT, FULL_DRAFT } from "./dev/setup-fixtures";
@@ -6,7 +7,6 @@ import {
 	blockingStep,
 	isStepComplete,
 	LAST_STEP,
-	MAX_SPECIALTIES,
 	progressLine,
 	resumeStep,
 	toggleSpecialty,

@@ -43,15 +43,15 @@ function put(sv: SharedValue<number>, v: number) {
 
 export type SitClock = ReturnType<typeof useSitClock>;
 
-type Options = {
-	W: number;
-	H: number;
-	running: boolean;
-	frozen: boolean;
-	settle?: boolean;
-	reduced: boolean;
+interface Options {
 	events: ClockEvents;
-};
+	frozen: boolean;
+	H: number;
+	reduced: boolean;
+	running: boolean;
+	settle?: boolean;
+	W: number;
+}
 
 export function useSitClock({
 	W,
@@ -120,7 +120,7 @@ export function useSitClock({
 		if (breathing) {
 			const br = breathAt(c.steps, c.cyc, t);
 			pNow = br.p;
-			wob = br.wob;
+			({ wob } = br);
 			light = br.p;
 			gTarget = breathSeam(br.kind, br.p, br.u);
 			if (!br.done) {

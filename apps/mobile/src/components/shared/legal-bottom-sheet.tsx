@@ -9,10 +9,10 @@ import { BottomSheetBlurOverlay } from "@/components/bottom-sheet-blur-overlay";
 import { AppText } from "@/components/shared/app-text";
 import type { LegalDocument } from "./legal-content";
 
-type Props = {
+interface Props {
 	document: LegalDocument | null;
 	onClose: () => void;
-};
+}
 
 const SNAP_POINTS = ["90%"];
 
@@ -53,7 +53,7 @@ export const LegalBottomSheet = ({ document, onClose }: Props) => {
 						contentContainerStyle={styles.scrollContent}
 						showsVerticalScrollIndicator={false}
 					>
-						{document && (
+						{document ? (
 							<>
 								<AppText className="mb-6 text-[22px]" style={styles.fontMedium}>
 									{document.title}
@@ -89,7 +89,7 @@ export const LegalBottomSheet = ({ document, onClose }: Props) => {
 									</AppText>
 								</View>
 							</>
-						)}
+						) : null}
 					</BottomSheetScrollView>
 				</BottomSheet.Content>
 			</BottomSheet.Portal>

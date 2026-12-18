@@ -61,11 +61,13 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 	// load or change after that.
 	const { setActive } = frame;
 	const animating = running && !reduced;
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts and stops the face's Reanimated frame callback with motion.
 	useEffect(() => {
 		setActive(animating);
 		return () => setActive(false);
 	}, [animating, setActive]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that blinks the face at random gaps.
 	useEffect(() => {
 		if (!running) {
 			return;
@@ -105,6 +107,7 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 
 	// Reads where the face is now, so it runs on the UI thread: from JS each read mid-spring
 	// would block on a sync hop, and the writes would land frames after that snapshot.
+	// biome-ignore lint/plugin/no-manual-memo: worklet in `to`'s deps, which callers put in effect deps.
 	const move = useCallback(
 		(next: Pose) => {
 			"worklet";
@@ -124,6 +127,7 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 		[from, reduced, t, target]
 	);
 
+	// biome-ignore lint/plugin/no-manual-memo: callers put the face actions in effect deps.
 	const to = useCallback(
 		(next: Pose) => {
 			"worklet";
@@ -136,6 +140,7 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 		[move]
 	);
 
+	// biome-ignore lint/plugin/no-manual-memo: callers put the face actions in effect deps.
 	const hold = useCallback(
 		(next: Pose) => {
 			"worklet";
@@ -146,6 +151,7 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 		[from, t, target]
 	);
 
+	// biome-ignore lint/plugin/no-manual-memo: callers put the face actions in effect deps.
 	const look = useCallback(
 		(x: number, y: number) => {
 			"worklet";
@@ -155,6 +161,7 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 		[lookX, lookY]
 	);
 
+	// biome-ignore lint/plugin/no-manual-memo: callers put the face actions in effect deps.
 	const lookNow = useCallback(
 		(x: number, y: number) => {
 			"worklet";
@@ -164,6 +171,7 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 		[lookX, lookY]
 	);
 
+	// biome-ignore lint/plugin/no-manual-memo: callers put the face actions in effect deps.
 	const nod = useCallback(() => {
 		"worklet";
 		if (reduced) {
@@ -172,6 +180,7 @@ export function useFace(initial: Pose = NEUTRAL, running = true) {
 		nodAmount.set(pulse(NOD_DOWN_MS));
 	}, [nodAmount, reduced]);
 
+	// biome-ignore lint/plugin/no-manual-memo: callers put the face actions in effect deps.
 	const hop = useCallback(() => {
 		"worklet";
 		if (!reduced) {

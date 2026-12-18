@@ -5,7 +5,7 @@
  * logs the wrong action type, or a non-qualifying completion (a non-breathing
  * twig, a re-finish) sneaks a row in.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { seedSession } from "../test/fixtures.helpers";
@@ -75,6 +75,15 @@ async function seedTwigs(user: SeededUser, kinds: string[]) {
 	});
 }
 
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
 describe("recordActivity wiring (#433)", () => {
 	it("completePath logs reflect and moves the mirrored streak + lastSessionAt", async () => {
 		const user = await asNewUser();
@@ -123,7 +132,7 @@ describe("recordActivity wiring (#433)", () => {
 				permission: "not_required",
 				slug: "nhs",
 			});
-			const entryId = await ctx.db.insert("library_entries", {
+			const insertedId = await ctx.db.insert("library_entries", {
 				active: true,
 				dek: "d",
 				kind: "advice",
@@ -135,12 +144,12 @@ describe("recordActivity wiring (#433)", () => {
 				title: "t",
 			});
 			await ctx.db.insert("library_entry_sources", {
-				entryId,
+				entryId: insertedId,
 				order: 0,
 				pageTitle: "Worry",
 				sourceId,
 			});
-			return entryId;
+			return insertedId;
 		});
 		await user.t.mutation(api.library.reads.record, { entryId, opened: true });
 		expect(await actions(user)).toEqual([]);

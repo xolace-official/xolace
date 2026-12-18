@@ -28,6 +28,10 @@ import {
 } from "../test/mocks.helpers";
 import { EVENT_AFTER_CARD_TEXT } from "./anchors";
 
+const EVENT_CHECK_IN_DEC_22_KEY = /^event_check_in:[^:]+:2026-12-22$/;
+const DAY_AFTER_JAN_4_KEY = /^event_check_in:day_after:[^:]+:2027-01-04$/;
+const EVENT_MOVE_DAY_OUT_OF_RANGE = /event_move_day_out_of_range/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -41,11 +45,12 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (
+		capture: (
 			_ctx: unknown,
 			args: { event: string; properties: Record<string, unknown> }
 		) => {
 			h.captured.push(args);
+			return Promise.resolve();
 		},
 	},
 }));
@@ -63,10 +68,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (req: {
-				messages: { content: string }[];
-				system?: unknown;
-			}) => {
+			create: (req: { messages: { content: string }[]; system?: unknown }) => {
 				const user = req.messages[0].content;
 				let text = model.items;
 				if (user.startsWith("Write the question")) {
@@ -75,11 +77,11 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 				} else if (user.startsWith("Write the check-in")) {
 					text = CARD_TEXT;
 				}
-				return {
+				return Promise.resolve({
 					content: [{ text, type: "text" }],
 					id: "msg_1",
 					usage: { input_tokens: 900, output_tokens: 40 },
-				};
+				});
 			},
 		},
 	}),
@@ -88,8 +90,11 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_${++n}` as never;
-		cancel = async () => {};
+		start = () => {
+			n += 1;
+			return Promise.resolve(`wf_${n}` as never);
+		};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -366,7 +371,7 @@ describe("It got moved corrects the event (#1111)", () => {
 		expect(await sweptAt(Date.UTC(2026, 11, 18, 9))).toEqual([]);
 		// Tuesday 22nd: today's the day.
 		const [day] = await sweptAt(Date.UTC(2026, 11, 22, 9));
-		expect(day).toMatch(/^event_check_in:[^:]+:2026-12-22$/);
+		expect(day).toMatch(EVENT_CHECK_IN_DEC_22_KEY);
 		// Wednesday 23rd at 09:00: the follow-up asks at 10:00, so not this.
 		expect(await sweptAt(Date.UTC(2026, 11, 23, 9))).toEqual([]);
 	});
@@ -457,7 +462,7 @@ describe("the follow-up after It got moved (#1111)", () => {
 		// A card no longer pending holds back no push: both go.
 		expect(await sweptAt(Date.UTC(2027, 0, 4, 9))).toHaveLength(1);
 		const [dayAfter] = await sweptAt(Date.UTC(2027, 0, 5, 9));
-		expect(dayAfter).toMatch(/^event_check_in:day_after:[^:]+:2027-01-04$/);
+		expect(dayAfter).toMatch(DAY_AFTER_JAN_4_KEY);
 	});
 
 	it("says it moved in analytics, without the event or its day", async () => {
@@ -545,13 +550,13 @@ describe("what It got moved won't move (#1111)", () => {
 	it("refuses a day before yesterday or past a year ahead", async () => {
 		const card = await anchoredOn();
 		await expect(move(card, "2026-12-12")).rejects.toThrow(
-			/event_move_day_out_of_range/
+			EVENT_MOVE_DAY_OUT_OF_RANGE
 		);
 		await expect(move(card, "2027-12-16")).rejects.toThrow(
-			/event_move_day_out_of_range/
+			EVENT_MOVE_DAY_OUT_OF_RANGE
 		);
 		await expect(move(card, "Thursday")).rejects.toThrow(
-			/event_move_day_out_of_range/
+			EVENT_MOVE_DAY_OUT_OF_RANGE
 		);
 		expect(await eventVersions()).toHaveLength(1);
 	});

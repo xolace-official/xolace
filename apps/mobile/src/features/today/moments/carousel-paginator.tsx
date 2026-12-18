@@ -8,14 +8,14 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 
-type CarouselPaginatorProps = {
-	pagesAmount: number;
+interface CarouselPaginatorProps {
 	currentPageIndex: SharedValue<number>;
-	visibleDots: number;
-	dotSize?: number;
-	spacing?: number;
 	dotColor: string;
-};
+	dotSize?: number;
+	pagesAmount: number;
+	spacing?: number;
+	visibleDots: number;
+}
 
 const SpringConfig = {
 	damping: 15,
@@ -72,6 +72,7 @@ export function CarouselPaginator({
 						dotColor={dotColor}
 						dotSize={dotSize}
 						index={index}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a dot is a place in the paginator, not an item
 						key={index}
 						spacing={spacing}
 						visibleDotsIndices={visibleDotsIndices}
@@ -82,17 +83,17 @@ export function CarouselPaginator({
 	);
 }
 
-type AnimatedDotProps = {
+interface AnimatedDotProps {
+	dotColor: string;
+	dotSize: number;
 	index: number;
+	spacing: number;
 	visibleDotsIndices: SharedValue<{
 		start: number;
 		end: number;
 		currentIndex: number;
 	}>;
-	spacing: number;
-	dotSize: number;
-	dotColor: string;
-};
+}
 
 const DOT_ALPHA = 0.34;
 
@@ -111,7 +112,12 @@ function AnimatedDot({
 
 	const visibility = useDerivedValue(() => {
 		const isActive = visibleDotsIndices.get().currentIndex === index;
-		const opacity = isActive ? 1 : isVisible.get() ? 0.75 : 0;
+		let opacity: 0 | 0.75 | 1 = 0;
+		if (isActive) {
+			opacity = 1;
+		} else if (isVisible.get()) {
+			opacity = 0.75;
+		}
 
 		return withTiming(opacity, {
 			duration: 500,

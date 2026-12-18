@@ -48,6 +48,7 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 	const handedOff = useRef(false);
 	const breath = useProcessingBreathHaptic();
 	const [ready, setReady] = useState(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that mounts the story's beats one at a time.
 	useEffect(() => {
 		if (ready === 0 || ready >= NB) {
 			return;
@@ -56,6 +57,7 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 		return () => clearTimeout(id);
 	}, [ready]);
 	useStoryScene(eng, scene);
+	// biome-ignore lint/plugin/no-unreasoned-effect: feeds the screen reader setting (AccessibilityInfo) into the story engine.
 	useEffect(() => {
 		let alive = true;
 		const setSr = (sr: boolean) => {
@@ -132,7 +134,8 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 				}
 			}
 			stepStory(e, f.timeSincePreviousFrame ?? 16);
-			ev = e.ev;
+			const { ev: nextEv } = e;
+			ev = nextEv;
 			e.ev = 0;
 			b = e.beat;
 			return e;
@@ -146,6 +149,7 @@ export function useStoryEngine(seat: boolean, gate: SharedValue<number>) {
 	});
 
 	const lost = succeeded && !state.sessionHeld;
+	// biome-ignore lint/plugin/no-unreasoned-effect: rewinds the story engine (a UI-thread shared value) to sign-in when a seat is lost before handoff.
 	useEffect(() => {
 		if (!lost || handedOff.current) {
 			return;

@@ -2,13 +2,13 @@ import { LIT_MS, replyPace } from "@/features/vent/vent-model";
 
 type Timer = ReturnType<typeof setTimeout>;
 
-export type VentClock = {
+export interface VentClock {
 	at: (ms: number, fn: () => void) => void;
 	clear: () => void;
+	readonly live: boolean;
 	start: () => void;
 	stop: () => void;
-	readonly live: boolean;
-};
+}
 
 export function ventClock(
 	schedule: (fn: () => void, ms: number) => Timer = setTimeout,
@@ -42,13 +42,13 @@ export function ventClock(
 	};
 }
 
-export type ReplySteps = {
-	clock: VentClock;
-	speak: () => Promise<number | null>;
+export interface ReplySteps {
 	begin: (starts: number[]) => void;
-	say: (text: string) => void;
+	clock: VentClock;
 	end: () => void;
-};
+	say: (text: string) => void;
+	speak: () => Promise<number | null>;
+}
 
 export async function playReply(
 	words: string[],

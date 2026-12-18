@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { toast } from "@/components/shared/toast";
 import { check, useCheckRunning, useUnplayedAnswer } from "../check-store";
 import { LETTERS } from "../copy";
@@ -45,7 +45,7 @@ export function useWrite(): LettersWrite {
 								toast(LETTERS.write.noSession);
 								return null;
 							}
-							Sentry.captureException(error);
+							captureException(error);
 							toast(LETTERS.write.failed);
 							return null;
 						}

@@ -39,7 +39,10 @@ const pitchEvent = (key: NextKey | null) => ({
 	variant: "default",
 });
 
-type Saved = { mood: SavedMood | null; contributed: boolean | null };
+interface Saved {
+	contributed: boolean | null;
+	mood: SavedMood | null;
+}
 
 export function useSessionEndData({
 	path,
@@ -74,7 +77,7 @@ export function useSessionEndData({
 		(s) => s.recordPlusOfferDismissal
 	);
 	const saved = useRef<Saved>({ contributed: null, mood: null });
-	const left = useRef(false);
+	const left = useRef<boolean>(false);
 
 	const missing = sessionId === null || session === null;
 	useEffect(() => {
@@ -103,7 +106,7 @@ export function useSessionEndData({
 		}
 	};
 
-	const completed = useRef(false);
+	const completed = useRef<boolean>(false);
 	const complete = (exit: SessionExit) => {
 		if (completed.current) {
 			return;
@@ -163,7 +166,7 @@ export function useSessionEndData({
 
 	const openNext = (key: NextKey) => {
 		shown.current.taken = true;
-		const profile = next.listener.profile;
+		const { profile } = next.listener;
 		if (key === "listener" && profile) {
 			posthog.capture("xolacer_suggestion_opened", { variant });
 			complete({ action: "open_listener" });

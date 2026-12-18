@@ -29,6 +29,7 @@ export function SwitchRow({
 			<View className={disabled ? "opacity-45" : "opacity-100"}>
 				<Switch
 					accessibilityLabel={a11y ?? label}
+					disabled={disabled}
 					ios_backgroundColorClassName="accent-foreground/16"
 					onValueChange={onChange}
 					trackColorOffClassName="accent-foreground/16"

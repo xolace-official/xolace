@@ -12,6 +12,7 @@ import { toast } from "@/components/shared/toast";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useCredits } from "@/lib/credits/use-credits";
 import { playAffirmativePress } from "@/lib/haptics";
+import { sendRoute } from "@/lib/navigation-gate";
 import { talkCredits } from "@/lib/talk/talk-time";
 import { useCompanionName } from "@/lib/talk/use-companion-name";
 import { useTalkStyle } from "@/lib/talk/use-talk-style";
@@ -23,13 +24,18 @@ import { isLow, phaseOf, resourceUrl } from "./talk-model";
 import { useTalk } from "./use-talk";
 import type { ThreadLine } from "./use-thread";
 
-type Reopen = { sessionId: Id<"sessions">; thread: ThreadLine[] };
+interface Reopen {
+	sessionId: Id<"sessions">;
+	thread: ThreadLine[];
+}
 
 export function useReopenedThread(): Reopen | "loading" | undefined {
 	const { reopen } = useLocalSearchParams<{ reopen?: string }>();
 	const sessionId = reopen as Id<"sessions"> | undefined;
 	const convex = useConvex();
-	const [thread, setThread] = useState<ThreadLine[] | Error>();
+	const [thread, setThread] = useState<ThreadLine[] | Error | undefined>(
+		undefined
+	);
 	useEffect(() => {
 		if (sessionId) {
 			convex
@@ -62,7 +68,7 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	const [micAsk, setMicAsk] = useState(false);
 	const { busy: starting, run: runStart } = useSingleFlight();
 	const [startError, setStartError] = useState<string | null>(null);
-	const justEnded = useRef(false);
+	const justEnded = useRef<boolean>(false);
 
 	useEffect(() => {
 		getRecordingPermissionsAsync()
@@ -71,15 +77,16 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	}, []);
 	const startReopened = useEffectEvent(() => {
 		if (reopen) {
-			void talk.start();
+			talk.start();
 		}
 	});
 	useEffect(() => startReopened(), []);
 	// The server's refusal, when the app couldn't tell first (credits still
 	// loading, or spent elsewhere): offer the way to more, as a low start does.
+	// It can land after the app lock locks, so it waits for unlock (#1140).
 	useEffect(() => {
 		if (talk.error === TALK_COPY.start.timeUsed) {
-			router.push("/more-talk-time");
+			sendRoute({ action: "push", href: "/more-talk-time" });
 		}
 	}, [talk.error]);
 	// Only an error that arrives after "Just end" cancels the toast: one from earlier in the
@@ -94,8 +101,8 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 
 	return {
 		actions: {
-			begin: () =>
-				void runStart(async () => {
+			begin() {
+				runStart(async () => {
 					justEnded.current = false;
 					setStartError(null);
 					preview.stop();
@@ -113,14 +120,17 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 						toast(TALK_COPY.start.micOff, {
 							action: {
 								label: TALK_COPY.start.openSettings,
-								onPress: () => void Linking.openSettings(),
+								onPress: () => {
+									Linking.openSettings();
+								},
 							},
 							variant: "warning",
 						});
 						return;
 					}
 					await talk.start();
-				}).catch(() => setStartError(TALK_COPY.start.couldNotStart)),
+				}).catch(() => setStartError(TALK_COPY.start.couldNotStart));
+			},
 			end() {
 				justEnded.current = false;
 				talk.end();

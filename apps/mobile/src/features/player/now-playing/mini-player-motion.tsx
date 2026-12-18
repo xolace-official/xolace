@@ -78,6 +78,7 @@ export function MarqueeTitle({
 		shown && active && !reduced && viewport > 0 && textWidth > viewport + 1;
 	const x = useSharedValue(0);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new title restarts the marquee from the left even at the same width.
 	useEffect(() => {
 		cancelAnimation(x);
 		x.set(0);

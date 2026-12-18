@@ -22,20 +22,20 @@ export function drawAfter(b: Batch, st: Stage, wt: number) {
 	}
 }
 
-export type WordAsh = {
-	n: number;
-	x: number[];
-	y: number[];
+export interface WordAsh {
+	amp: number[];
 	born: number[];
+	die: number[];
+	f: number[];
+	lift: number[];
+	n: number;
+	ph: number[];
+	s: number[];
 	vx: number[];
 	vy: number[];
-	lift: number[];
-	ph: number[];
-	f: number[];
-	amp: number[];
-	die: number[];
-	s: number[];
-};
+	x: number[];
+	y: number[];
+}
 
 export const ASH_RUN_MS = 2600;
 const GLINT_S = 0.2;

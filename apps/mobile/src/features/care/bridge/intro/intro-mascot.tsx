@@ -23,6 +23,7 @@ export function IntroMascot() {
 	const reduced = useEffectiveReducedMotion();
 	const released = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the Reanimated release animation on mount, and again if reduced motion changes.
 	useEffect(() => {
 		released.set(
 			withDelay(

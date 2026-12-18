@@ -4,7 +4,7 @@ import {
 	type Theme,
 	ThemeProvider,
 } from "expo-router/react-navigation";
-import * as SystemUI from "expo-system-ui";
+import { setBackgroundColorAsync } from "expo-system-ui";
 import { useThemeColor } from "heroui-native";
 import { type ReactNode, useEffect } from "react";
 import { useUniwind } from "uniwind";
@@ -43,15 +43,21 @@ export function NavThemeProvider({ children }: { children: ReactNode }) {
 		},
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native root background (expo-system-ui).
 	useEffect(() => {
-		SystemUI.setBackgroundColorAsync(background);
+		setBackgroundColorAsync(background);
 	}, [background]);
 
 	const mode = useAppStore((s) => s.theme);
 	const colorThemeId = useAppStore((s) => s.colorThemeId);
 	const followsOS = mode === "system" && colorThemeId === "default";
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native appearance (light, dark or system).
 	useEffect(() => {
-		setNativeAppearance(followsOS ? "system" : isDark ? "dark" : "light");
+		if (followsOS) {
+			setNativeAppearance("system");
+		} else {
+			setNativeAppearance(isDark ? "dark" : "light");
+		}
 	}, [followsOS, isDark]);
 
 	return <ThemeProvider value={navTheme}>{children}</ThemeProvider>;

@@ -50,12 +50,14 @@ function phone(
 
 describe("handOver", () => {
 	it("registers nothing when the daily quote wasn't adopted on", async () => {
-		for (const adopted of [null, { enabled: false }]) {
-			const { calls, deps, memory } = phone({ adopted });
-			expect(await handOver("user_a", deps)).toBe("off");
-			expect(calls).toEqual(["adopt"]);
-			expect(memory.handedOver).toEqual(["user_a"]);
-		}
+		await Promise.all(
+			[null, { enabled: false }].map(async (adopted) => {
+				const { calls, deps, memory } = phone({ adopted });
+				expect(await handOver("user_a", deps)).toBe("off");
+				expect(calls).toEqual(["adopt"]);
+				expect(memory.handedOver).toEqual(["user_a"]);
+			})
+		);
 	});
 
 	it("is done without permission, and never fetches a token for it", async () => {

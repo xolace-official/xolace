@@ -44,16 +44,16 @@ const PREFETCH = [
 const PREFETCH_AFTER_MS = 400;
 const SETTLE_MS = 450;
 
-type Props = {
-	stage: Stage;
+interface Props {
 	day: boolean;
-	reduced: boolean;
 	faces: FirstRunFaces;
 	gate: SharedValue<number>;
-	scene?: PromiseScene;
 	onBegin: (toSeat: boolean) => void;
 	onSwap: () => void;
-};
+	reduced: boolean;
+	scene?: PromiseScene;
+	stage: Stage;
+}
 
 const DRIFT_TOKENS = [
 	"first-run-drift-1",
@@ -77,6 +77,7 @@ export function PromiseView({
 	const thud = () => Presets.thud();
 	usePromiseScene(eng, scene);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the entrance haptic on mount, and prefetches the next assets on a timer.
 	useEffect(() => {
 		playOnboardingEntrance();
 		const id = setTimeout(() => Asset.loadAsync(PREFETCH), PREFETCH_AFTER_MS);

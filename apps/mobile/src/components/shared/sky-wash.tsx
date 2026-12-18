@@ -8,10 +8,10 @@ const HEIGHT = 300;
 const DAY_OPACITY = 0.6;
 const DARK_OPACITY = 0.14;
 
-type Props = {
+interface Props {
 	late: boolean;
 	scale?: number;
-};
+}
 
 export function SkyWash({ late, scale = 1 }: Props) {
 	const y = useBoardY();

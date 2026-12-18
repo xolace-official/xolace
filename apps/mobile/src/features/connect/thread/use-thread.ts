@@ -15,7 +15,9 @@ export function useThread(
 ): ThreadScreenData {
 	const conversation = useThreadConversation(conversationId);
 	useDismissThreadNotifications(conversationId);
-	const stream = useStreamConnection(conversation != null);
+	const stream = useStreamConnection(
+		conversation !== null && conversation !== undefined
+	);
 	const channel = useThreadChannel(stream.client, conversation);
 	const { actions, answering, blocking } = useThreadActions(
 		conversation,

@@ -17,12 +17,12 @@ export type E2ESignInState =
 const describe = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
-export type E2ESignInOptions = {
-	/** Start the account over first (`testing.reset.resetMe`). */
-	reset: boolean;
+export interface E2ESignInOptions {
 	/** Finish intake with canned answers, through the real `intake.v2.complete`. */
 	onboarded: boolean;
-};
+	/** Start the account over first (`testing.reset.resetMe`). */
+	reset: boolean;
+}
 
 /** The name a test account gets when `onboarded` finishes its intake. */
 const E2E_DISPLAY_NAME = "Agent";
@@ -59,6 +59,7 @@ export function useE2ESignIn(
 	// One sign-in per attempt, even when an effect runs twice (Strict Mode).
 	const started = useRef<string | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: creates the e2e sign-in's seat hold and disposes it on unmount.
 	useEffect(() => {
 		const seat = createTestHold({ setAccountPending, setSeatHeld });
 		hold.current = seat;
@@ -66,6 +67,8 @@ export function useE2ESignIn(
 	}, [setAccountPending, setSeatHeld]);
 
 	// Runs once per attempt: `started` skips a re-run with the same key.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in per attempt; the Clerk and Convex callables are read as they are when it starts, not re-run on each new identity.
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the e2e sign-in (Clerk, Convex) once per attempt.
 	useEffect(() => {
 		const seat = hold.current;
 		const key = `${attempt}:${email}:${reset}:${onboarded}`;

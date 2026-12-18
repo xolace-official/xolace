@@ -1,4 +1,7 @@
-import { SPECIALTIES } from "@xolace/backend/convex/lib/specialties";
+import {
+	MAX_SPECIALTIES,
+	SPECIALTIES,
+} from "@xolace/backend/convex/lib/specialties";
 import { View } from "react-native";
 import { Presets } from "react-native-pulsar";
 import { AppText } from "@/components/shared/app-text";
@@ -7,7 +10,6 @@ import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { SETUP } from "./copy";
-import { MAX_SPECIALTIES } from "./setup-model";
 
 const CHECK = { android: "check", ios: "checkmark" } as const;
 

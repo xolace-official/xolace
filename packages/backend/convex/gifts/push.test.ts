@@ -26,13 +26,13 @@ vi.mock("../revenuecat", () => ({
 			_ctx: unknown,
 			{ appUserId }: { appUserId: string }
 		) => plus.holders.has(appUserId),
-		registerRoutes: () => {},
+		registerRoutes: () => undefined,
 	},
 }));
-type Pushed = {
+interface Pushed {
 	emotionalProfileId: string;
 	notification: { title?: string; body?: string; data?: unknown };
-};
+}
 const pushes = vi.hoisted(() => ({ sent: [] as Pushed[] }));
 // What leaves for a device; account deletion's push teardown does nothing,
 // since the component isn't registered in tests.
@@ -40,9 +40,9 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
 	pushNotifications: { removeToken: async () => null },
-	sendPushToProfile: async (_ctx: unknown, args: Pushed) => {
+	sendPushToProfile: (_ctx: unknown, args: Pushed) => {
 		pushes.sent.push(args);
-		return 1;
+		return Promise.resolve(1);
 	},
 }));
 

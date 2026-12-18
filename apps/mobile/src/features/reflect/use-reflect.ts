@@ -18,7 +18,7 @@ import { COPY } from "./copy";
 import { useMirrorAudio } from "./mirror/use-mirror-audio";
 import { useTalkSayMore } from "./mirror/use-talk-say-more";
 import { NUDGE } from "./motion";
-import type { Reflect, ReflectUi } from "./reflect-data";
+import type { ReflectUi, Reflect as ReflectValue } from "./reflect-data";
 import {
 	holdsArrivals,
 	mirrorSentences,
@@ -49,7 +49,7 @@ const FRESH_UI: ReflectUi = {
 	sel: -1,
 };
 
-export function useReflectData(): Reflect {
+export function useReflectData(): ReflectValue {
 	const m = useReflectionMachine();
 	const { state: s, dispatch } = m;
 	const { isNight: late } = useSessionMode();
@@ -152,10 +152,12 @@ export function useReflectData(): Reflect {
 			goPath: next.goPath,
 			leaveIt: () => {
 				setAsked(asked ?? "asking");
-				void m.handleGaveUpPathSelection();
+				m.handleGaveUpPathSelection();
 			},
 			moreTalkTime: () => talk?.openMore(),
-			notNow: () => void m.handleEscalationDismiss(),
+			notNow: () => {
+				m.handleEscalationDismiss();
+			},
 			notQuite: (line) => {
 				if (line === undefined) {
 					setUi((u) => ({ ...u, pickMode: true }));
@@ -183,8 +185,12 @@ export function useReflectData(): Reflect {
 					type: "mirror_miss",
 				}).catch(reportFailure);
 			},
-			resourcesSeen: () => void m.handleEscalationContinue(),
-			retry: () => void m.handleRetry(),
+			resourcesSeen: () => {
+				m.handleEscalationContinue();
+			},
+			retry: () => {
+				m.handleRetry();
+			},
 			saveSpaceName: next.saveSpaceName,
 			sayMore: () => {
 				if (talk) {
@@ -202,7 +208,11 @@ export function useReflectData(): Reflect {
 				}
 				typingPause.clearTimer();
 				setLiftN((n) => n + 1);
-				void (words ? m.submitReflection() : m.submitScaffold());
+				if (words) {
+					m.submitReflection();
+				} else {
+					m.submitScaffold();
+				}
 				return true;
 			},
 			setNqText: (text) => dispatch({ text, type: "CLARIFY_TEXT_CHANGE" }),
@@ -224,9 +234,11 @@ export function useReflectData(): Reflect {
 			setVersion: versions.setVersion,
 			showResources: () => {
 				setUi((u) => ({ ...u, care: "res" }));
-				void m.handleEscalationEngage();
+				m.handleEscalationEngage();
 			},
-			startOver: () => void m.handleReset(),
+			startOver: () => {
+				m.handleReset();
+			},
 			startSpeaking: takes.start,
 			stepAway: next.stepAway,
 			stopSpeaking: takes.stop,
@@ -235,10 +247,12 @@ export function useReflectData(): Reflect {
 					return;
 				}
 				setUi((u) => ({ ...u, sel: -1 }));
-				void m.submitClarification();
+				m.submitClarification();
 			},
 			tapLine: (line) => setFlash((f) => ({ line, n: f.n + 1 })),
-			thatsIt: () => void m.handleThatsIt(),
+			thatsIt: () => {
+				m.handleThatsIt();
+			},
 			toggleAudio: audio.toggle,
 			togglePick: (word) => {
 				const picked = s.selectedTextures.includes(word);

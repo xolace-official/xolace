@@ -1,7 +1,11 @@
 import { isNewCode } from "@/features/feature-shape";
 import { type ImportGraph, relative } from "@/features/import-graph";
 
-type Replaced = { name: string; from: string; use: string };
+interface Replaced {
+	from: string;
+	name: string;
+	use: string;
+}
 
 const REPLACED: readonly Replaced[] = [
 	{ from: "heroui-native", name: "PressableFeedback", use: "PressScale" },

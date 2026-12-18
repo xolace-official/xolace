@@ -32,7 +32,7 @@ import {
 	revenuecatMock,
 } from "../../test/mocks.helpers";
 
-type Queued = {
+interface Queued {
 	from: string;
 	html: string;
 	idempotencyKey: string;
@@ -40,7 +40,7 @@ type Queued = {
 	subject: string;
 	text: string;
 	to: string;
-};
+}
 
 const h = vi.hoisted(() => ({
 	/** Clerk's answers to the next user lookups, one each, in order. */
@@ -56,9 +56,9 @@ const h = vi.hoisted(() => ({
 vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../revenuecat", () => revenuecatMock(false));
 vi.mock("../../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: unknown) => {
+	sendPushToProfile: (_ctx: unknown, args: unknown) => {
 		h.pushes.push(args);
-		return 1;
+		return Promise.resolve(1);
 	},
 }));
 vi.mock("../../streamSetup", async (orig) => ({
@@ -67,13 +67,13 @@ vi.mock("../../streamSetup", async (orig) => ({
 }));
 vi.mock("./resend", async (orig) => ({
 	...(await orig<typeof import("./resend")>()),
-	queueEmail: async (_ctx: unknown, email: Queued) => {
+	queueEmail: (_ctx: unknown, email: Queued) => {
 		const failure = h.resendFailures.shift();
 		if (failure) {
-			throw failure;
+			return Promise.reject(failure);
 		}
 		h.queued.push(email);
-		return `email_${h.queued.length}`;
+		return Promise.resolve(`email_${h.queued.length}`);
 	},
 }));
 
@@ -127,7 +127,7 @@ beforeEach(() => {
 			throw new Error(`unexpected fetch: ${url}`);
 		}
 		h.clerkCalls.push(url);
-		const onClerk = h.onClerk;
+		const { onClerk } = h;
 		h.onClerk = undefined;
 		await onClerk?.();
 		return h.clerk.shift() ?? clerkUser();

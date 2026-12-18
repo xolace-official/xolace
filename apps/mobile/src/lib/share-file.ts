@@ -1,4 +1,8 @@
-import * as Sharing from "expo-sharing";
+import {
+	isAvailableAsync,
+	type SharingOptions,
+	shareAsync,
+} from "expo-sharing";
 import type { ComponentRef } from "react";
 import { PixelRatio, Platform, type View } from "react-native";
 import { captureRef } from "react-native-view-shot";
@@ -15,7 +19,7 @@ export type ShareMedia = "image" | "video";
 const TYPES = {
 	image: { mimeType: "image/png", UTI: "public.png" },
 	video: { mimeType: "video/mp4", UTI: "public.mpeg-4" },
-} as const satisfies Record<ShareMedia, Sharing.SharingOptions>;
+} as const satisfies Record<ShareMedia, SharingOptions>;
 
 /** view-shot sizes are points on iOS (it multiplies by the screen scale), pixels on Android. */
 const captureUnits = (px: number) =>
@@ -45,8 +49,8 @@ export async function shareLocalFile(
 	unavailable: string,
 	dialogTitle?: string
 ): Promise<void> {
-	if (!(await Sharing.isAvailableAsync())) {
+	if (!(await isAvailableAsync())) {
 		throw new Error(unavailable);
 	}
-	await Sharing.shareAsync(uri, { ...TYPES[media], dialogTitle });
+	await shareAsync(uri, { ...TYPES[media], dialogTitle });
 }

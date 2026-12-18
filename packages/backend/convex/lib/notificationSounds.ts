@@ -70,12 +70,12 @@ export const NUDGE_CHANNEL_ID = "nudge";
  */
 export const DEFAULT_CHANNEL_ID = "default";
 
-export type AndroidChannel = {
+export interface AndroidChannel {
 	id: string;
 	/** Shown to the user in Android system settings. */
 	name: string;
 	sound: string;
-};
+}
 
 /**
  * Every channel that carries one of our sounds, so the client creates exactly
@@ -88,10 +88,10 @@ export const SOUND_CHANNELS: AndroidChannel[] = [
 	{ id: NUDGE_CHANNEL_ID, name: "Reflections", sound: NUDGE_SOUND },
 ];
 
-export type NotificationSound = {
-	sound: string;
+export interface NotificationSound {
 	channelId: string;
-};
+	sound: string;
+}
 
 /**
  * What the AI's own reaching out sounds like — gentle returns, pattern nudges,
@@ -125,5 +125,7 @@ export function chatNotificationSound(
 		case "chat_expired":
 		case "xolace_message":
 			return { channelId: MESSAGE_CHANNEL_ID, sound: MESSAGE_SOUND };
+		default:
+			return type satisfies never;
 	}
 }

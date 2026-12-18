@@ -31,8 +31,13 @@ const DARK = STORY_COLORS.emberInk;
 function Bar({ eng, i }: { eng: SharedValue<SEng>; i: number }) {
 	const fill = useAnimatedStyle(() => {
 		const e = eng.get();
-		const fill = i < e.beat ? 1 : i === e.beat ? clamp(e.bar / DUR[i]) : 0;
-		return { transform: [{ scaleX: fill }] };
+		let progress = 0;
+		if (i < e.beat) {
+			progress = 1;
+		} else if (i === e.beat) {
+			progress = clamp(e.bar / DUR[i]);
+		}
+		return { transform: [{ scaleX: progress }] };
 	});
 	return (
 		<View

@@ -53,7 +53,7 @@ export const ingestReflection = internalAction({
 		const r = await ctx.runQuery(internal.reflectionsRag.getReflectionForRag, {
 			reflectionId: args.reflectionId,
 		});
-		if (!r || r.status !== "active") {
+		if (r?.status !== "active") {
 			const namespace = await rag.getNamespace(ctx, {
 				namespace: REFLECTION_POOL_NAMESPACE,
 			});
@@ -174,7 +174,7 @@ export const finalizeSemanticMatches = internalMutation({
 				continue;
 			}
 			const r = await ctx.db.get("reflections", id);
-			if (!r || r.status !== "active" || !notOwn(r)) {
+			if (r?.status !== "active" || !notOwn(r)) {
 				continue;
 			}
 			if (

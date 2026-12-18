@@ -28,9 +28,9 @@ describe("rateCtaState", () => {
 	}
 });
 
-describe("declineCooldownActive", () => {
-	const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 0, 15, 12);
 
+describe("declineCooldownActive", () => {
 	const cases: { inMs?: number; expected: boolean; label: string }[] = [
 		{ expected: false, label: "no cooldown on the row" },
 		{ expected: true, inMs: 1000, label: "a second left" },
@@ -41,7 +41,8 @@ describe("declineCooldownActive", () => {
 		it(`${c.label} → ${c.expected}`, () => {
 			expect(
 				declineCooldownActive(
-					c.inMs === undefined ? undefined : Date.now() + c.inMs
+					c.inMs === undefined ? undefined : NOW + c.inMs,
+					NOW
 				)
 			).toBe(c.expected);
 		});
@@ -51,7 +52,7 @@ describe("declineCooldownActive", () => {
 describe("daysUntil", () => {
 	it("part-days round up, never down", () => {
 		const DAY = 86_400_000;
-		expect(daysUntil(Date.now() + 6.5 * DAY)).toBe(7);
+		expect(daysUntil(NOW + 6.5 * DAY, NOW)).toBe(7);
 	});
 });
 
@@ -93,11 +94,11 @@ describe("resolveMessageIdentity", () => {
 
 	const SOMEONE_ELSE = "profile_system";
 
-	type Conversation = {
-		counterpartProfileId: string;
+	interface Conversation {
 		counterpartName: string;
 		counterpartPhotoUrl?: string;
-	};
+		counterpartProfileId: string;
+	}
 
 	const asSeeker: Conversation = {
 		counterpartName: "Maya",

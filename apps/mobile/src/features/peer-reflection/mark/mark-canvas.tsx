@@ -42,20 +42,20 @@ const SRC = [
 const HALO_A = 0.75;
 const WHITE = [1, 1, 1] as const;
 
-export type MarkProps = {
-	ox: number;
-	oy: number;
+export interface MarkProps {
+	arrive: SharedValue<number>;
+	colors: PeersColors;
+	dotted: boolean;
+	ink3: string;
+	ld: SharedValue<number>;
+	loading: boolean;
 	n: number;
 	none: boolean;
-	dotted: boolean;
-	loading: boolean;
+	ox: number;
+	oy: number;
 	reduced: boolean;
-	colors: PeersColors;
-	ink3: string;
-	arrive: SharedValue<number>;
-	ld: SharedValue<number>;
 	stars: StarValues;
-};
+}
 
 export function MarkCanvas({
 	W,
@@ -123,6 +123,7 @@ export function MarkCanvas({
 					gone={gone[k]}
 					hot={stars.hot[k]}
 					k={k}
+					// biome-ignore lint/suspicious/noArrayIndexKey: LINES is a fixed list; k is each line's place
 					key={k}
 					line={line}
 					n={n}

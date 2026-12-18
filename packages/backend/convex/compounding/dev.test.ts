@@ -105,6 +105,6 @@ describe("compounding/dev.steadiness", () => {
 	it("refuses without dev tools", async () => {
 		vi.stubEnv("DEV_TOOLS_ENABLED", "false");
 		const user = await asNewUser();
-		await expect(read(user)).rejects.toThrow(/Dev tools are disabled/);
+		await expect(read(user)).rejects.toThrow("Dev tools are disabled");
 	});
 });

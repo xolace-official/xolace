@@ -40,6 +40,7 @@ const TEMPLATES: Partial<Record<OutreachIntent, EmailTemplate>> = {
 };
 
 /** The email a delivery sends, decided when it's claimed: no address. */
+// biome-ignore lint/style/useConsistentTypeDefinitions: stored as a Convex Value, which needs an index signature an interface lacks.
 type EmailSend = {
 	clerkUserId: string;
 	deliveryId: Id<"outreach_deliveries">;
@@ -145,6 +146,7 @@ export const emailAdapter: Omit<ActionAdapter<EmailSend>, "pool"> = {
 				"[email] handover to Resend failed",
 				error instanceof Error ? error.name : typeof error
 			);
+			// biome-ignore lint/style/useErrorCause: the cause may carry the email's fields, so only its name is logged.
 			throw new ChannelError("retry", { code: "resend_handover" });
 		}
 		if (emailId === null) {

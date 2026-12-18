@@ -8,7 +8,7 @@
  * check-in rendering as a fake answer instead of null.
  */
 import type { WorkflowId } from "@convex-dev/workflow";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { seedSession } from "./fixtures.helpers";
@@ -52,6 +52,15 @@ const recentSessions = (user: SeededUser) =>
 	user.root.query(internal.ai.reflectionAgent.toolQueries.getRecentSessions, {
 		emotionalProfileId: user.profileId,
 	});
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("consolidation reads follow-up responses", () => {
 	it("attaches the check-in answer and response to its session", async () => {

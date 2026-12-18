@@ -360,7 +360,7 @@ export async function purgeSessionOutcomes(
 			.query("memory_items")
 			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
 			.collect();
-		const credited = [];
+		const credited: Doc<"memory_outcome_events">[] = [];
 		for (const item of taught) {
 			credited.push(
 				...(await ctx.db

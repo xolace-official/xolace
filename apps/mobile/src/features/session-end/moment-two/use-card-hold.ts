@@ -14,16 +14,16 @@ import type { Hold } from "./use-send";
 
 const EDGE_AT = [0, HOLD.edge.held, HOLD.edge.ready] as const;
 
-type Args = {
-	hold: Hold;
-	holdSv: SharedValue<number>;
-	holdable: boolean;
-	reduced: boolean;
+interface Args {
 	cs: SharedValue<number>;
-	rowTop: SharedValue<number>;
+	hold: Hold;
+	holdable: boolean;
+	holdSv: SharedValue<number>;
 	onHold: (h: Hold) => void;
 	onLeave: (how: "tap" | "hold") => void;
-};
+	reduced: boolean;
+	rowTop: SharedValue<number>;
+}
 
 export function useCardHold(a: Args) {
 	const { hold, holdSv, reduced, cs, rowTop, onHold, onLeave } = a;

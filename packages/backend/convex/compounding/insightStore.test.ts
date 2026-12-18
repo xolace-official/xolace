@@ -74,7 +74,7 @@ describe("compounding/insightStore.endRun", () => {
 				text: "a2",
 			}
 		);
-		expect(late).toMatch(/newer run/);
+		expect(late).toMatch("newer run");
 		await save(user, A, "a2"); // a write that raced past the check
 		await endRun(user, A);
 		expect(await texts(user)).toEqual(["b"]);
@@ -138,6 +138,6 @@ describe("compounding/insightStore with personal memory off", () => {
 				text: "b",
 			}
 		);
-		expect(late).toMatch(/personal memory is off/);
+		expect(late).toMatch("personal memory is off");
 	});
 });

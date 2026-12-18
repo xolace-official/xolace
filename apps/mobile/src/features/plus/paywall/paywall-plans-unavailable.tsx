@@ -1,10 +1,10 @@
 import { ErrorRetry } from "@/components/shared/error-retry";
 import { PAYWALL } from "./copy";
 
-type Props = {
+interface Props {
 	isRetrying: boolean;
 	onRetry: () => void;
-};
+}
 
 /** Replaces the picker and CTA when the store returned no packages; a dead purchase button
  * fails App Review 2.1. The error pattern: the line, then Try again in glass. */

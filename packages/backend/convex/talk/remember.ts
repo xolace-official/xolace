@@ -304,7 +304,7 @@ export const storeRecall = internalMutation({
 			return null;
 		}
 		const surfaced = new Set(session.talkRecall.surfaced);
-		const lines = [];
+		const lines: string[] = [];
 		for (const m of matches) {
 			// A concurrent recall surfaced it first.
 			if (surfaced.has(m.key)) {

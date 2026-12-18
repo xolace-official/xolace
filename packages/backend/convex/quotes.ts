@@ -190,9 +190,11 @@ async function pickFromLibrary(
 						q.themes.some((t) => args.themes.includes(t))
 				)
 			: [];
+	if (themed.length > 0) {
+		return randomOf(themed);
+	}
 	const unseen = allQuotes.filter((q) => !shownSet.has(q._id));
-	const pool =
-		themed.length > 0 ? themed : unseen.length > 0 ? unseen : allQuotes;
+	const pool = unseen.length > 0 ? unseen : allQuotes;
 	return pool.length > 0 ? randomOf(pool) : null;
 }
 
@@ -254,7 +256,7 @@ export const seed = internalMutation({
 			});
 			await addQuoteThemes(ctx, { _id: quoteId, themes: q.themes });
 			existingTexts.add(q.text);
-			inserted++;
+			inserted += 1;
 		}
 		console.log(`[quotes:seed] Inserted ${inserted} quotes.`);
 		return { inserted };

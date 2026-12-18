@@ -17,6 +17,9 @@ import {
 	TEST_ISSUER,
 } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
+
+const ACCOUNT_DELETING = /account_deleting/;
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 // Account deletion's push teardown: the component isn't registered in tests.
@@ -38,7 +41,7 @@ beforeEach(() => {
 	vi.stubEnv("CLERK_SECRET_KEY", "sk_test_key");
 	clerk = vi.fn(async () => new Response(null, { status: 200 }));
 	vi.stubGlobal("fetch", clerk);
-	vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -114,11 +117,11 @@ describe("attempt", () => {
 				authProvider: "google",
 			});
 			// The rejection is asserted below, once the request has returned.
-			signIn.catch(() => {});
+			signIn.catch(() => undefined);
 			return Promise.resolve(new Response(null, { status: 200 }));
 		});
 		await attempt(user, row._id);
-		await expect(signIn).rejects.toThrow(/account_deleting/);
+		await expect(signIn).rejects.toThrow(ACCOUNT_DELETING);
 		expect(await queued(user)).toEqual([]);
 	});
 
@@ -140,7 +143,7 @@ describe("attempt", () => {
 		);
 		await expect(
 			user.t.mutation(api.users.getOrCreate, { authProvider: "google" })
-		).rejects.toThrow(/account_deleting/);
+		).rejects.toThrow(ACCOUNT_DELETING);
 		vi.setSystemTime(NOW + HOUR);
 		await expect(
 			user.t.mutation(api.users.getOrCreate, { authProvider: "google" })
@@ -156,7 +159,7 @@ describe("attempt", () => {
 		);
 		await purge(user);
 		const [row] = await queued(user);
-		await attempt(user, row!._id);
+		await attempt(user, must(row, "the queued deletion")._id);
 		expect(clerk.mock.calls[0]?.[0]).toBe(
 			`https://api.clerk.com/v1/users/${makeIdentity().subject}`
 		);

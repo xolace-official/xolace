@@ -7,12 +7,13 @@
  */
 
 import { MockEmbeddingModelV3 } from "ai/test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, ragMock, rateLimiterMock } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const RAW_TEXT = "Work has eaten every evening this month";
 
@@ -31,8 +32,10 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (_ctx: unknown, e: (typeof stub.captured)[number]) =>
-			void stub.captured.push(e),
+		capture: (_ctx: unknown, e: (typeof stub.captured)[number]) => {
+			stub.captured.push(e);
+			return Promise.resolve();
+		},
 	},
 }));
 vi.mock("../presence", async (orig) => ({
@@ -45,16 +48,18 @@ vi.mock("../rag", () => {
 		...base,
 		rag: {
 			...base.rag,
-			add: async (
+			add: (
 				_ctx: unknown,
 				args: { namespace: string; key: string; text: string }
 			) => {
 				if (args.namespace === "xolacer") {
 					stub.added.push({ key: args.key, text: args.text });
 				}
+				return Promise.resolve();
 			},
-			deleteByKey: async (_ctx: unknown, args: { key: string }) => {
+			deleteByKey: (_ctx: unknown, args: { key: string }) => {
 				stub.deleted.push(args.key);
+				return Promise.resolve();
 			},
 			options: {
 				...base.rag.options,
@@ -65,24 +70,26 @@ vi.mock("../rag", () => {
 					}),
 				}),
 			},
-			search: async (_ctx: unknown, args: { namespace: string }) => {
+			search: (_ctx: unknown, args: { namespace: string }) => {
 				if (args.namespace !== "xolacer") {
-					return { entries: [], results: [] };
+					return Promise.resolve({ entries: [], results: [] });
 				}
 				const keys = Object.keys(stub.hits);
-				return {
+				return Promise.resolve({
 					entries: keys.map((key) => ({ entryId: `e_${key}`, key, text: "" })),
 					results: keys.map((key) => ({
 						entryId: `e_${key}`,
 						score: stub.hits[key],
 					})),
-				};
+				});
 			},
 		},
 	};
 });
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	process.env.XOLACER_CHAT_ENABLED = "true";
 	stub.hits = {};
 	stub.present = new Set();
@@ -91,12 +98,18 @@ beforeEach(() => {
 	stub.captured = [];
 });
 
+afterEach(() => {
+	vi.useRealTimers();
+});
+
 let nextUser = 2;
 async function seedXolacer(
 	seeker: SeededUser,
 	fields: Partial<Doc<"xolacer_profiles">> = {}
 ): Promise<Id<"emotional_profiles">> {
-	const { profileId } = await asNewUser(nextUser++, seeker.root);
+	const user = nextUser;
+	nextUser += 1;
+	const { profileId } = await asNewUser(user, seeker.root);
 	await seeker.root.run((ctx) =>
 		ctx.db.insert("xolacer_profiles", {
 			active: true,
@@ -143,9 +156,9 @@ describe("xolacer suggestion on meaning", () => {
 		const { seeker, sessionId } = await seekerSession();
 		const a = await seedXolacer(seeker);
 		const b = await seedXolacer(seeker);
-		const ranked = await oldPick(seeker, sessionId);
+		const ranked = must(await oldPick(seeker, sessionId), "the old pick");
 		const other = ranked === a ? b : a;
-		stub.hits = { [ranked!]: 0.31, [other]: 0.62 };
+		stub.hits = { [ranked]: 0.31, [other]: 0.62 };
 
 		expect(await suggest(seeker, sessionId)).toMatchObject({
 			specialty: "burnout",
@@ -221,11 +234,14 @@ describe("xolacer meaning index", () => {
 		expect(stub.added.map((r) => r.key)).toEqual([a]);
 
 		await seeker.root.run(async (ctx) => {
-			const row = await ctx.db
-				.query("xolacer_profiles")
-				.withIndex("by_profile", (q) => q.eq("emotionalProfileId", a))
-				.unique();
-			await ctx.db.patch("xolacer_profiles", row!._id, { active: false });
+			const row = must(
+				await ctx.db
+					.query("xolacer_profiles")
+					.withIndex("by_profile", (q) => q.eq("emotionalProfileId", a))
+					.unique(),
+				"the xolacer profile"
+			);
+			await ctx.db.patch("xolacer_profiles", row._id, { active: false });
 		});
 		await seeker.root.action(internal.ai.xolacers.embed.indexXolacer, {
 			emotionalProfileId: a,

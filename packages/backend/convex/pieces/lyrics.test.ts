@@ -27,14 +27,16 @@ import {
 } from "../test/mocks.helpers";
 import { yourPieces } from "../test/pieces.helpers";
 
+const INVALID_PIECE_OR_LENGTHS = /invalid_piece|offered lengths/;
+
 const check = vi.hoisted(() => ({
 	result: { kind: "pass" } as PieceWordsCheck,
 	seen: [] as string[][],
 }));
 vi.mock("../ai/pieces/check", () => ({
-	checkPieceWords: async (parts: string[]) => {
+	checkPieceWords: (parts: string[]) => {
 		check.seen.push(parts);
-		return check.result;
+		return Promise.resolve(check.result);
 	},
 }));
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
@@ -111,7 +113,7 @@ beforeEach(() => {
 	vi.stubEnv("ELEVENLABS_MUSIC_API_KEY", "key");
 	elevenlabs = vi.fn(async (url: string) =>
 		url.includes("/v1/music/plan")
-			? new Response(JSON.stringify(SONG_PLAN))
+			? Response.json(SONG_PLAN)
 			: detailed(SONG_JSON, 120_000)
 	);
 	vi.stubGlobal("fetch", elevenlabs);
@@ -219,7 +221,7 @@ describe("making a piece with lyrics (#1000)", () => {
 		const user = await maker();
 		await expect(
 			generate(user, "a".repeat(PIECE_LYRICS_MAX_CHARS + 1))
-		).rejects.toThrow(/invalid_piece|offered lengths/);
+		).rejects.toThrow(INVALID_PIECE_OR_LENGTHS);
 		expect(check.seen).toEqual([]);
 	});
 });

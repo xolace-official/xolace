@@ -44,15 +44,18 @@ import { useReadFirstAnswer } from "@/features/intake/v2/use-read-first-answer";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 
 /** The Xolace+ step, which lives in `plus`; the `(intake)/flux` route passes it in. */
-export type PlusOfferProps = {
+export interface PlusOfferProps {
 	answer: string;
 	busy: boolean;
 	onExit: (outcome: PlusOutcome) => void;
 	onSafetyExit: (outcome?: "purchased") => void;
 	onStoreCall: (active: boolean) => void;
-};
+}
 
-type Props = { initialName: string; PlusOffer: ComponentType<PlusOfferProps> };
+interface Props {
+	initialName: string;
+	PlusOffer: ComponentType<PlusOfferProps>;
+}
 
 export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 	const [state, dispatch] = useReducer(
@@ -81,23 +84,30 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 				trackReadFallback(posthog, outcome.fallback);
 				dispatch({ type: "READ_FAILED" });
 				if ("late" in outcome) {
-					void outcome.late.then((reading) => onLateRead(reading));
+					outcome.late.then((reading) => onLateRead(reading));
 				}
 				return;
 			}
 			if (outcome.reading.route === "safety") {
 				trackSafetyRouted(posthog, outcome.reading.safeguardLevel);
 			}
-			dispatch({ reading: outcome.reading, type: "READ_DONE" });
+			const action = { reading: outcome.reading, type: "READ_DONE" } as const;
+			// READ_DONE is the only way into `followUp`, so the impression is tracked here.
+			const next = intakeV2Reducer(state, action);
+			if (next.step === "followUp" && next.followUp) {
+				trackFollowUpShown(posthog, next.followUp.field);
+			}
+			dispatch(action);
 		}
 	);
 	// Reads the first answer on arrival at `interpret`, from the state it arrived with.
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the async first read when the reducer reaches interpret.
 	useEffect(() => {
 		if (state.step !== "interpret") {
 			return;
 		}
 		let live = true;
-		void startRead().then((outcome) => {
+		startRead().then((outcome) => {
 			if (live) {
 				onRead(outcome);
 			}
@@ -106,13 +116,6 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 			live = false;
 		};
 	}, [state.step]);
-
-	// `followUp` is set only together with the step (FRESH_READ), so this fires once per arrival.
-	useEffect(() => {
-		if (state.step === "followUp" && state.followUp) {
-			trackFollowUpShown(posthog, state.followUp.field);
-		}
-	}, [posthog, state.step, state.followUp]);
 
 	const writing = useRef(false);
 	const write = useEffectEvent(async () => {
@@ -123,12 +126,13 @@ export function IntakeV2Flow({ initialName, PlusOffer }: Props) {
 		}
 	});
 	// Saves on arrival at `done`; `writing` keeps a re-render from saving twice.
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the async save when the reducer reaches done.
 	useEffect(() => {
 		if (state.step !== "done" || writing.current) {
 			return;
 		}
 		writing.current = true;
-		void write();
+		write();
 	}, [state.step]);
 
 	const offering =

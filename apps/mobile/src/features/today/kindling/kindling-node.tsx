@@ -7,7 +7,7 @@ import {
 } from "@shopify/react-native-skia";
 import { type SharedValue, useDerivedValue } from "react-native-reanimated";
 import { keyframes } from "@/design/keyframes";
-import { easeCssFn, easeOutFn, popFn, seg, sparkFn } from "../today-motion";
+import { easeCssFn, easeOutFn, popFn, seg } from "../today-motion";
 import { BEAT, NODE } from "./kindling-model";
 import { Ping, Spark } from "./node-effects";
 
@@ -20,25 +20,25 @@ const POP = [
 const TAU = Math.PI * 2;
 const WAIT = NODE.waitAlpha;
 
-export type NodeColours = {
-	surface: string;
-	well: string;
-	waitStroke: string;
-	violet: string;
-	ember: string;
+export interface NodeColours {
 	check: string;
-};
+	ember: string;
+	surface: string;
+	violet: string;
+	waitStroke: string;
+	well: string;
+}
 
-type Props = {
-	x: number;
-	y: number;
-	state: "done" | "current" | "waiting";
-	popping: boolean;
+interface Props {
 	arriving: boolean;
 	beat: SharedValue<number>;
-	clock: SharedValue<number>;
 	c: NodeColours;
-};
+	clock: SharedValue<number>;
+	popping: boolean;
+	state: "done" | "current" | "waiting";
+	x: number;
+	y: number;
+}
 
 export function KindlingNode({
 	x,
@@ -74,25 +74,35 @@ export function KindlingNode({
 			? easeCssFn(seg(beat.get(), BEAT.arriveAt, BEAT.arriveAt + BEAT.colourIn))
 			: 1
 	);
-	const fill = useDerivedValue(() =>
-		done
-			? c.ember
-			: current
-				? interpolateColors(turn.get(), [0, 1], [c.well, c.surface])
-				: c.well
-	);
-	const stroke = useDerivedValue(() =>
-		done
-			? c.ember
-			: current
-				? interpolateColors(turn.get(), [0, 1], [c.waitStroke, c.violet])
-				: c.waitStroke
-	);
-	const lit = useDerivedValue(() => (done ? 1 : current ? turn.get() : 0));
+	const fill = useDerivedValue(() => {
+		if (done) {
+			return c.ember;
+		}
+		return current
+			? interpolateColors(turn.get(), [0, 1], [c.well, c.surface])
+			: c.well;
+	});
+	const stroke = useDerivedValue(() => {
+		if (done) {
+			return c.ember;
+		}
+		return current
+			? interpolateColors(turn.get(), [0, 1], [c.waitStroke, c.violet])
+			: c.waitStroke;
+	});
+	const lit = useDerivedValue(() => {
+		if (done) {
+			return 1;
+		}
+		return current ? turn.get() : 0;
+	});
 	const strokeOpacity = useDerivedValue(() => WAIT + (1 - WAIT) * lit.get());
-	const strokeW = useDerivedValue(() =>
-		done ? 1 : current ? 1.5 + 1.5 * turn.get() : 1.5
-	);
+	const strokeW = useDerivedValue(() => {
+		if (done) {
+			return 1;
+		}
+		return current ? 1.5 + 1.5 * turn.get() : 1.5;
+	});
 
 	const breath = useDerivedValue(
 		() => 0.5 - 0.5 * Math.cos((TAU * clock.get()) / NODE.breathS)

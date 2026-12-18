@@ -7,7 +7,7 @@
  * index range is what excludes them, not a filter), and one user reaching
  * another's quote.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, revenuecatMock } from "./mocks.helpers";
@@ -19,7 +19,13 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 let isPlus = true;
 vi.mock("../revenuecat", () => revenuecatMock(() => isPlus));
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	isPlus = true;
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 async function seedQuote(user: SeededUser, date: string) {
@@ -91,7 +97,7 @@ describe("saved quotes", () => {
 		isPlus = false;
 		await expect(
 			user.t.mutation(api.dailyQuotes.save, { quoteId })
-		).rejects.toThrow(/Xolace\+ required/);
+		).rejects.toThrow("Xolace+ required");
 		expect(await savedCount(user)).toBe(0);
 
 		// Kept while subscribed, then lapsed: letting go must never be gated.
@@ -109,7 +115,7 @@ describe("saved quotes", () => {
 
 		await expect(
 			other.t.mutation(api.dailyQuotes.save, { quoteId })
-		).rejects.toThrow(/Not your quote/);
+		).rejects.toThrow("Not your quote");
 		expect(await savedCount(owner)).toBe(0);
 	});
 

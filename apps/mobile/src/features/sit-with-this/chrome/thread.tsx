@@ -8,13 +8,13 @@ import { threadWeights } from "../sit-timing";
 
 const T = LAYOUT.thread;
 
-type Props = {
+interface Props {
 	beats: readonly Beat[];
+	clock: SitClock;
+	colors: readonly [string, string, ...string[]];
 	current: number;
 	serial: number;
-	colors: readonly [string, string, ...string[]];
-	clock: SitClock;
-};
+}
 
 export function Thread({ beats, current, serial, colors, clock }: Props) {
 	const weights = threadWeights(beats);
@@ -23,6 +23,7 @@ export function Thread({ beats, current, serial, colors, clock }: Props) {
 			{weights.map((flex, i) => (
 				<View
 					className="overflow-hidden rounded-[2px] bg-separator"
+					// biome-ignore lint/suspicious/noArrayIndexKey: one segment per beat of a fixed sequence, in order
 					key={i}
 					style={{ flex, height: T.height }}
 				>
@@ -36,7 +37,11 @@ export function Thread({ beats, current, serial, colors, clock }: Props) {
 	);
 }
 
-type FillProps = { colors: Props["colors"]; clock?: SitClock; serial?: number };
+interface FillProps {
+	clock?: SitClock;
+	colors: Props["colors"];
+	serial?: number;
+}
 
 function Fill({ colors, clock, serial }: FillProps) {
 	const grow = useAnimatedStyle(() => {

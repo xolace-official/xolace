@@ -14,17 +14,17 @@ const GREY_ROW = [...LUMA.map((c) => c * CONTRAST), 0, LIFT];
 const LOCKED_MATRIX = [...GREY_ROW, ...GREY_ROW, ...GREY_ROW, 0, 0, 0, 1, 0];
 const FADE_IN_MS = 150;
 
-type Props = {
-	source: string | number | null;
-	thumbhash?: string | null;
-	lit: boolean;
-	size: number;
+interface Props {
 	accessibilityLabel?: string;
-	/** Fires once the lit art has drawn (a capture waits for it). */
-	onLoad?: () => void;
 	/** No fade-in, for a capture that must not catch it half-drawn. */
 	instant?: boolean;
-};
+	lit: boolean;
+	/** Fires once the lit art has drawn (a capture waits for it). */
+	onLoad?: () => void;
+	size: number;
+	source: string | number | null;
+	thumbhash?: string | null;
+}
 
 export function BadgeArt({
 	source,

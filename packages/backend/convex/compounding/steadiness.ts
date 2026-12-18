@@ -21,13 +21,13 @@ export const USUAL_AFTER_MS = SETTLE_SPAN_DAYS * DAY_MS;
 const OVERALL_MIN_UNLOCKED = 2;
 
 /** One dated piece of evidence about a domain, 0–100, higher = steadier. */
-export type Reading = {
+export interface Reading {
+	at: number;
 	domain: Domain;
+	source: "session" | "mood" | "follow_up";
 	value: number;
 	weight: number;
-	at: number;
-	source: "session" | "mood" | "follow_up";
-};
+}
 
 export type DomainState = "warming" | "unlocked" | "settled";
 
@@ -37,33 +37,36 @@ export type DomainState = "warming" | "unlocked" | "settled";
  * timezone) or retention leaves it fewer days, because silence never
  * re-locks. Dropped when a domain is left no readings (CONTEXT.md).
  */
-export type UnlockStamp = { domain: Domain; at: number };
+export interface UnlockStamp {
+	at: number;
+	domain: Domain;
+}
 
 /** The moment to compute at, the timezone days are cut in, and the recorded unlocks. */
-export type SteadinessClock = {
+export interface SteadinessClock {
 	now: number;
 	timezone: string;
 	unlocked?: UnlockStamp[];
-};
+}
 
-export type DomainSteadiness = {
-	domain: Domain;
-	state: DomainState;
-	/** Shown steadiness: null while warming. */
-	steadiness: number | null;
+export interface DomainSteadiness {
 	/** "Your usual", from readings older than USUAL_AFTER_MS: null until settled. */
 	baseline: number | null;
-	/** Ungated means, for replay and debugging — never put these on a screen. */
-	raw: { steadiness: number; baseline: number };
+	domain: Domain;
+	/** Sum of decayed weights at the steadiness half-life. */
+	evidenceWeight: number;
 	lastReadingAt: number;
 	/** No reading for 30 days: the value holds, marked "last seen". */
 	quiet: boolean;
-	/** Sum of decayed weights at the steadiness half-life. */
-	evidenceWeight: number;
+	/** Ungated means, for replay and debugging — never put these on a screen. */
+	raw: { steadiness: number; baseline: number };
+	readings: Reading[];
 	/** Distinct local days with a session reading. */
 	sessionDays: number;
-	readings: Reading[];
-};
+	state: DomainState;
+	/** Shown steadiness: null while warming. */
+	steadiness: number | null;
+}
 
 export function computeSteadiness(
 	allReadings: Reading[],
@@ -116,13 +119,17 @@ function domainSteadiness(
 	const firstSessionAt = Math.min(...sessions.map((r) => r.at));
 	const lastReadingAt = Math.max(...readings.map((r) => r.at));
 
-	const state: DomainState =
+	let state: DomainState;
+	if (
 		sessionDays >= SETTLE_DAYS &&
 		now - firstSessionAt >= SETTLE_SPAN_DAYS * DAY_MS
-			? "settled"
-			: sessionDays >= UNLOCK_DAYS || recordedUnlocked
-				? "unlocked"
-				: "warming";
+	) {
+		state = "settled";
+	} else if (sessionDays >= UNLOCK_DAYS || recordedUnlocked) {
+		state = "unlocked";
+	} else {
+		state = "warming";
+	}
 
 	const short = decayedMean(readings, now, STEADINESS_HALF_LIFE_DAYS);
 	// A settled domain always has a usual; the fallback only feeds raw for unsettled ones.

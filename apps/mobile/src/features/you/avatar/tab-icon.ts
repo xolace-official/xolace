@@ -13,12 +13,12 @@ const RINGED_INSET = 3;
 const RING = 1.5;
 const PNG_QUALITY = 100;
 
-export type TabIconSource = {
-	uri: string;
-	width: number;
+export interface TabIconSource {
 	height: number;
 	scale: number;
-};
+	uri: string;
+	width: number;
+}
 
 function draw(art: SkImage, ring: string | null): string | null {
 	const px = ICON * SCALE;

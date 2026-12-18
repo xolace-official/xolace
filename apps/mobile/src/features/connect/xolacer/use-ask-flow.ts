@@ -15,6 +15,27 @@ import { PROFILE } from "./copy";
 const PENDING_CAP = 2;
 const SEEKER_OPEN_CAP = 3;
 
+/** The toast for a refused request: the limit it hit, else "not taking". */
+function limitNote(
+	data: ReturnType<typeof chatLimitError>,
+	displayName: string
+): string {
+	switch (data?.code) {
+		case "decline_cooldown":
+			if (data.until) {
+				return declineCooldownNote(displayName, data.until);
+			}
+			break;
+		case "pending_request_limit":
+			return PROFILE.toast.pendingLimit(data.max ?? PENDING_CAP);
+		case "open_conversation_limit":
+			return PROFILE.toast.openLimit(data.max ?? SEEKER_OPEN_CAP);
+		default:
+			break;
+	}
+	return PROFILE.toast.notTaking(displayName);
+}
+
 export type PrimerMode = "gate" | "reference" | null;
 
 export function useAskFlow({
@@ -38,8 +59,13 @@ export function useAskFlow({
 	const openThread = (conversationId: string) =>
 		router.replace(`/chat/${conversationId}`);
 
+	// Fire and forget: a step that fails to complete doesn't block the thread.
+	const completeStepQuietly = (id: NonNullable<typeof stepId>) => {
+		completeStep({ stepId: id }).catch(() => undefined);
+	};
+
 	const sendRequest = (fromGate: boolean) => {
-		void sending.run(() =>
+		sending.run(() =>
 			requestConversation({ clientVersion: CLIENT_VERSION, xolacerProfileId })
 				.then((conversationId) => {
 					if (fromGate) {
@@ -48,7 +74,7 @@ export function useAskFlow({
 					}
 					setPrimerMode(null);
 					if (stepId) {
-						completeStep({ stepId }).catch(() => {});
+						completeStepQuietly(stepId);
 					}
 					openThread(conversationId);
 				})
@@ -57,17 +83,9 @@ export function useAskFlow({
 						setPrimerMode(null);
 						return;
 					}
-					const data = chatLimitError(error);
-					toast(
-						data?.code === "decline_cooldown" && data.until
-							? declineCooldownNote(displayName, data.until)
-							: data?.code === "pending_request_limit"
-								? PROFILE.toast.pendingLimit(data.max ?? PENDING_CAP)
-								: data?.code === "open_conversation_limit"
-									? PROFILE.toast.openLimit(data.max ?? SEEKER_OPEN_CAP)
-									: PROFILE.toast.notTaking(displayName),
-						{ variant: "warning" }
-					);
+					toast(limitNote(chatLimitError(error), displayName), {
+						variant: "warning",
+					});
 				})
 		);
 	};

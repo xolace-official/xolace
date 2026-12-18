@@ -45,17 +45,17 @@ export const SOFT = { blur: 55, dim: 0.22, scale: 1.1 } as const;
 
 export const wordsEnd = (n: number) => T.word.at + n * T.word.gap + T.wordsTail;
 
-export type QuoteMotion = {
-	clock: SharedValue<number>;
-	sheet: SharedValue<number>;
-	liftY: SharedValue<number>;
-	liftScale: SharedValue<number>;
-	soft: SharedValue<number>;
-	chrome: SharedValue<number>;
-	stage: SharedValue<number>;
+export interface QuoteMotion {
 	acts: SharedValue<number>;
+	chrome: SharedValue<number>;
+	clock: SharedValue<number>;
+	liftScale: SharedValue<number>;
+	liftY: SharedValue<number>;
 	reduced: boolean;
-};
+	sheet: SharedValue<number>;
+	soft: SharedValue<number>;
+	stage: SharedValue<number>;
+}
 
 export const SETTLED = 1e6;
 

@@ -36,7 +36,7 @@ const PASS = { fontSize: 15 } as const;
 
 export function PromptPage() {
 	const { state, actions } = useWelcomeBack();
-	const event = state.items.event;
+	const { event } = state.items;
 	const close = useSheetClose();
 	const mirror = useFixedFaces("mirror");
 	const dark = useScheme() === "dark";

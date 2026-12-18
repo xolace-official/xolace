@@ -9,16 +9,16 @@ import {
 	PRIVACY_POLICY,
 	TERMS_OF_SERVICE,
 } from "@/components/shared/legal-content";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 
 const SPINNER_ENTERING = FadeIn.delay(50);
 
-type Props = {
-	label: string;
-	onPress: () => void;
+interface Props {
 	isBusy: boolean;
 	isDisabled: boolean;
-};
+	label: string;
+	onPress: () => void;
+}
 
 export function PaywallCta({ label, onPress, isBusy, isDisabled }: Props) {
 	const [activeDocument, setActiveDocument] = useState<LegalDocument | null>(

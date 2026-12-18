@@ -135,11 +135,11 @@ export const DAY_AFTER_CONTENT = {
  * An event an event check-in may name: its sentence and name, and whether
  * they have Xolace Plus, the only tier whose pushes name events.
  */
-export type NamedEvent = {
+export interface NamedEvent {
 	event: MemoryItemEvent;
 	plus: boolean;
 	text: string;
-};
+}
 
 /**
  * The name an event check-in may say: never one about a loss, a breakup,
@@ -151,7 +151,7 @@ export function sayableName({
 	plus,
 	text,
 }: NamedEvent): string | undefined {
-	const name = event.name;
+	const { name } = event;
 	if (!(plus && name)) {
 		return;
 	}
@@ -259,7 +259,7 @@ export async function planMomentEventCheckIn(
 	now: number,
 	lastCheckIn?: string
 ): Promise<void> {
-	const moment = item.moment;
+	const { moment } = item;
 	if (
 		!moment ||
 		item.type !== "anticipated_moment" ||

@@ -5,11 +5,12 @@
  * an unread count and the moderation job would call the model — so the
  * assertions read the scheduler at the enqueue boundary.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { XOLACE_CHANNEL_ID } from "../lib/streamSetup";
 import { scheduledCalls, seedConversation } from "./fixtures.helpers";
 import { asNewUser } from "./harness.helpers";
 import { aggregatesMock, noopJob } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../chatNotifications", () => ({
@@ -46,9 +47,15 @@ async function sign(body: string) {
 }
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	process.env.STREAM_API_KEY = "test-key";
 	process.env.STREAM_API_SECRET = SECRET;
 	process.env.XOLACER_CHAT_ENABLED = "true";
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 async function setup() {
@@ -56,14 +63,17 @@ async function setup() {
 	// Both seats are this user — the row is the seam, identity is not under test.
 	const conversationId = await seedConversation(user.root, user.profileId);
 	await user.root.run(async (ctx) => {
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		await ctx.db.patch("preferences", prefs!._id, {
-			notifications: { ...prefs!.notifications, enabled: true },
+		const prefs = must(
+			await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique(),
+			"preferences"
+		);
+		await ctx.db.patch("preferences", prefs._id, {
+			notifications: { ...prefs.notifications, enabled: true },
 		});
 	});
 	const deliver = async (
@@ -176,15 +186,18 @@ describe("Xolace channel cache (#376)", () => {
 		});
 		expect(response.status).toBe(200);
 
-		const cache = await user.root.run((ctx) =>
-			ctx.db.query("xolace_channel_cache").first()
+		const cache = must(
+			await user.root.run((ctx) =>
+				ctx.db.query("xolace_channel_cache").first()
+			),
+			"the channel cache"
 		);
 		expect(cache).toMatchObject({
 			senderId: user.profileId,
 			text: "New this week",
 		});
-		expect(cache!.sentAt).toBeGreaterThanOrEqual(before);
-		expect(cache!.lastNotifiedAt).toBe(cache!.sentAt);
+		expect(cache.sentAt).toBeGreaterThanOrEqual(before);
+		expect(cache.lastNotifiedAt).toBe(cache.sentAt);
 
 		expect(await scheduledCalls(user.root)).toEqual([
 			{

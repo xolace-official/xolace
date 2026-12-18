@@ -4,21 +4,23 @@ import type {
 	HelpView,
 	LineView,
 } from "@/features/care/help/help-model";
-import { useHelp } from "@/features/care/help/use-help";
+import { type HelpOptions, useHelp } from "@/features/care/help/use-help";
 
-export type HelpScreenData = {
-	state: {
-		choice: HelpChoice;
-		view: HelpView;
-		lastUpdated: string;
-	};
+export interface HelpScreenData {
 	actions: {
 		choose: (choice: HelpChoice) => void;
 		callEmergency: () => void;
 		openLine: (line: LineView) => void;
 		reportError: () => void;
 	};
-};
+	state: {
+		choice: HelpChoice;
+		view: HelpView;
+		lastUpdated: string;
+		/** A line that couldn't open, said inline (help above the app lock); else null. */
+		notice: string | null;
+	};
+}
 
 const Context = createContext<HelpScreenData | null>(null);
 
@@ -32,8 +34,11 @@ export function HelpProvider({
 	return <Context value={value}>{children}</Context>;
 }
 
-export function HelpData({ children }: { children: ReactNode }) {
-	return <HelpProvider value={useHelp()}>{children}</HelpProvider>;
+export function HelpData({
+	children,
+	...options
+}: HelpOptions & { children: ReactNode }) {
+	return <HelpProvider value={useHelp(options)}>{children}</HelpProvider>;
 }
 
 export function useHelpScreen(): HelpScreenData {

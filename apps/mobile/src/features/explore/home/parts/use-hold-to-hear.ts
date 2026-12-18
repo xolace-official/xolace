@@ -8,15 +8,15 @@ import { useHome } from "@/features/explore/home/home-data";
 import { tap } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 
-export type Hold = {
+export interface Hold {
+	a11y: Pick<PressableProps, "accessibilityActions" | "onAccessibilityAction">;
 	hearing: boolean;
-	pressed: SharedValue<number>;
 	press: Pick<
 		PressableProps,
 		"onPress" | "onPressIn" | "onPressOut" | "onLongPress" | "delayLongPress"
 	>;
-	a11y: Pick<PressableProps, "accessibilityActions" | "onAccessibilityAction">;
-};
+	pressed: SharedValue<number>;
+}
 
 export function useHoldToHear(
 	key: string,

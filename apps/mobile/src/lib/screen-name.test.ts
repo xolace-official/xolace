@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { OBSERVE_FILTERED_PARAMS, screenName } from "./screen-name";
 
+const DYNAMIC_SEGMENT = /^\[(?:\.\.\.)?([^\]]+)\]/;
+
 const LETTER_ID = "k57ah2mk2gpx4bh4x7zm8j3c9h7v2yq1";
 
 const LETTERS_ROUTES = join(
@@ -15,7 +17,7 @@ const LETTERS_ROUTES = join(
 
 function letterRouteParams(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-		const param = /^\[(?:\.\.\.)?([^\]]+)\]/.exec(entry.name)?.[1];
+		const param = DYNAMIC_SEGMENT.exec(entry.name)?.[1];
 		const own = param ? [param] : [];
 		return entry.isDirectory()
 			? [...own, ...letterRouteParams(join(dir, entry.name))]

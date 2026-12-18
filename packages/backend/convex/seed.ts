@@ -4780,11 +4780,11 @@ export const backfillQuoteTitles = internalMutation({
 			}
 			const title = titleByText.get(row.text);
 			if (!title) {
-				unmatched++;
+				unmatched += 1;
 				continue;
 			}
 			await ctx.db.patch("quotes", row._id, { title });
-			patched++;
+			patched += 1;
 		}
 
 		console.log(

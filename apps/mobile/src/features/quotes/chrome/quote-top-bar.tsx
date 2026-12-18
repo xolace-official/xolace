@@ -21,22 +21,22 @@ const STAR_DIP = 0.78;
 const STAR_DIP_AT = 0.35;
 const A11Y = QUOTE_COPY.accessibility;
 
-type Props = {
-	ink: InkPalette;
+interface Props {
 	hidden: boolean;
-	showPause: boolean;
-	showSound: boolean;
-	paused: boolean;
-	soundOn: boolean;
-	saved: boolean;
-	starKey: number;
+	ink: InkPalette;
 	locked: boolean;
 	onClose: () => void;
 	onPause: () => void;
 	onSound: () => void;
-	onThemes: () => void;
 	onStar: () => void;
-};
+	onThemes: () => void;
+	paused: boolean;
+	saved: boolean;
+	showPause: boolean;
+	showSound: boolean;
+	soundOn: boolean;
+	starKey: number;
+}
 
 export function QuoteTopBar(p: Props) {
 	const m = useQuoteMotion();
@@ -95,7 +95,7 @@ export function QuoteTopBar(p: Props) {
 				size={18}
 			/>
 			<View className="flex-1" />
-			{p.showSound && (
+			{p.showSound ? (
 				<Round
 					icon={p.soundOn ? "soundOn" : "soundOff"}
 					ink={p.ink}
@@ -104,8 +104,8 @@ export function QuoteTopBar(p: Props) {
 					selected={p.soundOn}
 					size={20}
 				/>
-			)}
-			{p.showPause && (
+			) : null}
+			{p.showPause ? (
 				<Round
 					icon={p.paused ? "play" : "pause"}
 					ink={p.ink}
@@ -113,7 +113,7 @@ export function QuoteTopBar(p: Props) {
 					onPress={p.onPause}
 					size={16}
 				/>
-			)}
+			) : null}
 			<Round
 				icon="palette"
 				ink={p.ink}
@@ -131,7 +131,7 @@ export function QuoteTopBar(p: Props) {
 					selected={p.saved}
 					size={20}
 				/>
-				{p.locked && (
+				{p.locked ? (
 					<View
 						className="absolute -right-[3px] -bottom-[3px] h-[17px] min-w-[17px] items-center justify-center rounded-[9px] px-1"
 						pointerEvents="none"
@@ -146,7 +146,7 @@ export function QuoteTopBar(p: Props) {
 							+
 						</AppText>
 					</View>
-				)}
+				) : null}
 			</Animated.View>
 		</Animated.View>
 	);

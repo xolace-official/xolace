@@ -8,16 +8,16 @@ import type { Playable, PlaybackReturn } from "@/lib/audio/use-playback";
  * on the lock screen, like a library track. Only one of the two plays:
  * `playPiece` and `setNowPlaying` (now-playing-store) each clear the other.
  */
-export type NowPlayingPiece = {
+export interface NowPlayingPiece {
 	pieceId: Id<"pieces">;
 	/** The Kindling twig it was opened from (#1010): playing it to the end tends it. */
 	stepId?: Id<"path_steps">;
-};
+}
 
 export type PiecePlayback = PlaybackReturn<Playable>;
 
-const noop = () => {};
-const noopAsync = async () => {};
+const noop = () => undefined;
+const noopAsync = () => Promise.resolve();
 /** Nothing loaded: what a player reads while its sound isn't there. */
 export const IDLE_PLAYBACK: PlaybackReturn<never> = {
 	currentTime: 0,
@@ -113,7 +113,7 @@ export function retryNowPlayingPiece() {
 	if (!current) {
 		return;
 	}
-	attempt++;
+	attempt += 1;
 	emit();
 }
 

@@ -10,15 +10,15 @@ import type { AnthropicTurn } from "../ai/talk/openaiCompat";
 import { correctedLine, FAINT_LINK, toldLine } from "../memory/recallRank";
 import { type TalkCue, withCue } from "./clock";
 
-export type PastMoment = {
+export interface PastMoment {
 	createdAt: number;
 	entryType: string;
-	primaryEmotion: string;
 	granularLabel?: string;
+	primaryEmotion: string;
+	temporalContext?: string;
 	thematicTags: string[];
 	userLanguageTags: string[];
-	temporalContext?: string;
-};
+}
 
 // The companion's standing rule (#580): overrides the mirror articulator's
 // rules for its own spoken turns only.

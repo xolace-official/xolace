@@ -14,13 +14,17 @@ import {
  * Flux's art in the App Group, "" until copied (`widget-art.ts`).
  * `quick-action-payload.test.ts` pins the keys; add one there too.
  */
-export type QuickActionPayload = {
+export interface QuickActionPayload {
 	actions: Record<WidgetQuickAction, QuickActionTile>;
 	artDirectory: string;
-};
+}
 
 /** One action as the widget draws it: its name, a line under it, and its link. */
-export type QuickActionTile = { label: string; line: string; url: string };
+export interface QuickActionTile {
+	label: string;
+	line: string;
+	url: string;
+}
 
 export const QUICK_ACTION_PAYLOAD_KEYS = [
 	"actions",

@@ -2,7 +2,7 @@ import { REFINEMENT_MAX_TURNS } from "@xolace/backend/shared";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { COPY } from "../copy";
-import type { Reflect, ReflectUi } from "../reflect-data";
+import type { ReflectUi, Reflect as ReflectValue } from "../reflect-data";
 import {
 	LAND_MS,
 	mirrorSentences,
@@ -21,7 +21,7 @@ import {
 	TIMES,
 } from "./fixtures";
 
-type S = Reflect["state"];
+type S = ReflectValue["state"];
 export type FixtureState = Omit<S, "yourWords" | "mirror" | "resources"> & {
 	answer: Answer;
 	sent: string;
@@ -81,7 +81,9 @@ const FIXTURE_DEFAULTS: FixtureState = {
 const S_MS = 1000;
 const REWRITE_MS = 1100;
 
-export function useFixtureReflect(initial: Partial<FixtureState>): Reflect {
+export function useFixtureReflect(
+	initial: Partial<FixtureState>
+): ReflectValue {
 	const [f, setF] = useState<FixtureState>({ ...FIXTURE_DEFAULTS, ...initial });
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 	const patch = (p: Partial<FixtureState>) => setF((s) => ({ ...s, ...p }));
@@ -94,13 +96,14 @@ export function useFixtureReflect(initial: Partial<FixtureState>): Reflect {
 		}
 		timers.current = [];
 	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; clear reads only the timers ref.
 	useEffect(() => clear, []);
 
-	const runWait = (answer: Answer) => {
-		if (answer === "offline") {
+	const runWait = (waitAnswer: Answer) => {
+		if (waitAnswer === "offline") {
 			return;
 		}
-		const t = TIMES[answer];
+		const t = TIMES[waitAnswer];
 		if (t.s1 >= 0) {
 			after(t.s1 * S_MS, () => ({ waitStage: 1 }));
 		}
@@ -118,7 +121,7 @@ export function useFixtureReflect(initial: Partial<FixtureState>): Reflect {
 	const lines = mirrorSentences(f.mirrorText);
 	const revised = f.revisedText ? mirrorSentences(f.revisedText) : null;
 	const shown = f.mv === 2 && revised ? revised : lines;
-	const words = pairPhrases(f.sent, shown).words;
+	const { words } = pairPhrases(f.sent, shown);
 	const { answer, sent, mirrorText, revisedText, ...state } = f;
 
 	const refine = () => {

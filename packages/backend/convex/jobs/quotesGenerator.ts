@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
@@ -190,7 +191,9 @@ export const processUser = internalAction({
 		}
 
 		const themes = prefs?.quotes?.themes ?? [];
-		const shownQuoteIds = (prefs?.quotes?.shownQuoteIds ?? []) as any[];
+		// Stored as strings on preferences; each is a quotes id.
+		const shownQuoteIds = (prefs?.quotes?.shownQuoteIds ??
+			[]) as Id<"quotes">[];
 
 		// 1. Session-derived (personalized) quote — Xolace+ only. Skipping the LLM
 		// call for free users avoids paying for a quote they'll never see.
@@ -207,12 +210,15 @@ export const processUser = internalAction({
 		}
 
 		// 2. Curated quote
-		const curatedQuote: { _id: string; text: string; title?: string } | null =
-			await ctx.runQuery(internal.quotes.pickCuratedQuote, {
-				emotionalProfileId: args.emotionalProfileId,
-				shownQuoteIds,
-				themes,
-			});
+		const curatedQuote: {
+			_id: Id<"quotes">;
+			text: string;
+			title?: string;
+		} | null = await ctx.runQuery(internal.quotes.pickCuratedQuote, {
+			emotionalProfileId: args.emotionalProfileId,
+			shownQuoteIds,
+			themes,
+		});
 
 		if (curatedQuote) {
 			// Single mutation: store + mark shown atomically
@@ -221,7 +227,7 @@ export const processUser = internalAction({
 				{
 					date,
 					emotionalProfileId: args.emotionalProfileId,
-					quoteId: curatedQuote._id as any,
+					quoteId: curatedQuote._id,
 					text: curatedQuote.text,
 					title: curatedQuote.title,
 				}
@@ -250,7 +256,7 @@ export const generateForNextBatch = internalAction({
 			isDone,
 			continueCursor,
 		}: {
-			page: string[];
+			page: Id<"emotional_profiles">[];
 			isDone: boolean;
 			continueCursor: string;
 		} = await ctx.runQuery(internal.jobs.quotesGenerator.getNextBatch, {
@@ -261,7 +267,7 @@ export const generateForNextBatch = internalAction({
 			await ctx.scheduler.runAfter(
 				0,
 				internal.jobs.quotesGenerator.processUser,
-				{ emotionalProfileId: profileId as any }
+				{ emotionalProfileId: profileId }
 			);
 		}
 

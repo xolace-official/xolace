@@ -38,7 +38,7 @@ vi.mock("../rag", async () => {
 			...fake.rag,
 			add: async (ctx: unknown, args: Parameters<typeof fake.rag.add>[1]) => {
 				await fake.rag.add(ctx, args);
-				provider.embeds++;
+				provider.embeds += 1;
 				return { entryId: `entry_${provider.embeds}`, usage: { tokens: 42 } };
 			},
 			// Recall embeds a text query itself, once for every lane (#1078).
@@ -70,9 +70,9 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async () => {
-				provider.messages++;
-				return {
+			create: () => {
+				provider.messages += 1;
+				return Promise.resolve({
 					content: [{ text: "{}", type: "text" }],
 					id: `msg_${provider.messages}`,
 					stop_reason: "end_turn",
@@ -82,7 +82,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 						input_tokens: 1000,
 						output_tokens: 100,
 					},
-				};
+				});
 			},
 		},
 	}),
@@ -198,7 +198,9 @@ describe("memory calls reach the ledger", () => {
 			openMemory(ctx, user.profileId, "followUp", Date.now())
 		);
 		provider.failSearch = true;
-		const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+		const errors = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 
 		const ids = await user.root.action((ctx) =>
 			fittingTools(ctx, access, "Did your walk help?")

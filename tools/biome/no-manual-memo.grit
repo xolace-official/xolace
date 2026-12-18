@@ -1,0 +1,19 @@
+// React Compiler memoizes web, admin and mobile (CODING_STANDARDS.md, "React"), so
+// manual memoization is noise unless it is one of the five cases that file allows.
+// One that stays names its case in the suppression's reason.
+language js
+
+or {
+	`useMemo($...)`,
+	`useCallback($...)`,
+	`memo($...)`,
+	`$_.useMemo($...)`,
+	`$_.useCallback($...)`,
+	`$_.memo($...)`,
+	`useMemo<$_>($...)`,
+	`useCallback<$_>($...)`,
+	`$_.useMemo<$_>($...)`,
+	`$_.useCallback<$_>($...)`
+} as $call where {
+	register_diagnostic(span=$call, message="Drop this: React Compiler memoizes this file. Write the plain value, function or component. Manual memoization stays only for the cases in CODING_STANDARDS.md, React: a Context Provider value object; a function in a useEffect dependency array; a useSyncExternalStore subscribe function; a body with try/finally, which the compiler skips; memo() on a component that opts out with 'use no memo'. If this is one, name it on the line above: `// biome-ignore lint/plugin/no-manual-memo: <which case, and why>`.")
+}

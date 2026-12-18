@@ -22,21 +22,21 @@ import { saidWords } from "./first-look-model";
 /** How someone left the first look: bought Plus, went on free, or already had it. */
 export type FirstLookOutcome = "purchased" | "dismissed" | "entitled";
 
-export type FirstLookStepProps = {
+export interface FirstLookStepProps {
 	answer: string;
 	busy: boolean;
 	onExit: (outcome: FirstLookOutcome) => void;
 	onSafetyExit: (outcome?: "purchased") => void;
 	onStoreCall: (active: boolean) => void;
-};
+}
 
-type Demo = {
+interface Demo {
 	label: string;
 	onClose: () => void;
 	onKeepTalking: () => void;
 	onSafety: () => void;
 	open: boolean;
-};
+}
 
 export function useFirstLook({
 	answer,
@@ -57,10 +57,10 @@ export function useFirstLook({
 	const [retrying, setRetrying] = useState(false);
 	const [demoOpen, setDemoOpen] = useState(false);
 	const plan = picked ?? defaultPlan(plans);
-	const demoSafety = useRef(false);
-	const settled = useRef(false);
-	const purchased = useRef(false);
-	const shown = useRef(false);
+	const demoSafety = useRef<boolean>(false);
+	const settled = useRef<boolean>(false);
+	const purchased = useRef<boolean>(false);
+	const shown = useRef<boolean>(false);
 
 	useEffect(() => {
 		if (status === "loading") {
@@ -78,7 +78,7 @@ export function useFirstLook({
 	}, [buying, demoOpen, isPlus, status, onExit, posthog]);
 
 	const buy = async () => {
-		const pkg = plans[plan].pkg;
+		const { pkg } = plans[plan];
 		if (!pkg || isPlus) {
 			return;
 		}
@@ -133,7 +133,9 @@ export function useFirstLook({
 
 	return {
 		actions: {
-			buy: () => void buy(),
+			buy: () => {
+				buy();
+			},
 			continueFree: () => {
 				settled.current = true;
 				trackPlusContinuedFree(posthog, shown.current);
@@ -145,8 +147,12 @@ export function useFirstLook({
 				}
 				setPicked(next);
 			},
-			restore: () => void restore(),
-			retry: () => void retry(),
+			restore: () => {
+				restore();
+			},
+			retry: () => {
+				retry();
+			},
 			rowOpened: (row: RowId) => trackPlusRowOpened(posthog, row),
 			tryTalk: busy
 				? undefined
@@ -166,7 +172,7 @@ export function useFirstLook({
 			},
 			onKeepTalking: () => {
 				setDemoOpen(false);
-				void buy();
+				buy();
 			},
 			onSafety: () => {
 				demoSafety.current = true;

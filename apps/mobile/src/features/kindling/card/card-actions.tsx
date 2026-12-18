@@ -12,30 +12,30 @@ import {
 	WaitingRow,
 } from "./card-row";
 
-export type CardHandlers = {
+export interface CardHandlers {
 	onAct: (i: number) => void;
-	onSkip: (i: number) => void;
-	onUndo: () => void;
 	onAgain: (i: number) => void;
-	onBrowse: (i: number) => void;
 	onBack: () => void;
+	onBrowse: (i: number) => void;
 	/** Make one for this (#1010): the composer, prefilled for the twig. */
 	onMake: (i: number) => void;
 	/** The card shows Make one for this (#1011), by the twig's id. */
 	onOfferShown: (twigId: string) => void;
 	/** The twig's own piece, once it's ready (#1010). */
 	onPlayPiece: (i: number, again: boolean) => void;
-};
+	onSkip: (i: number) => void;
+	onUndo: () => void;
+}
 
 /** Rows a waiting twig shows, with its links above them. */
 export const WAITING: readonly CardRow[] = ["wait", "offer", "yours"];
 
-type At = {
-	twig: TrailTwig | undefined;
+interface At {
+	h: CardHandlers;
 	id: number;
 	matching: string | null;
-	h: CardHandlers;
-};
+	twig: TrailTwig | undefined;
+}
 
 /** The card's buttons for a row: a waiting twig's, Make's (#1010), tended, passed or the end. */
 export function rowFor(r: CardRow, { twig, id, matching, h }: At): ReactNode {
@@ -84,7 +84,10 @@ export function rowFor(r: CardRow, { twig, id, matching, h }: At): ReactNode {
 	return <PassedRow onUndo={r === "undo" ? h.onUndo : undefined} />;
 }
 
-type Link = { label: string; onPress: () => void };
+interface Link {
+	label: string;
+	onPress: () => void;
+}
 
 /** Not for me beside a loose match's two buttons; the track beside its piece (#1010). */
 export function otherLink(

@@ -247,7 +247,7 @@ describe("the letters check with its floor", () => {
 	// moderation alone being down is reported (decision 2).
 	it("is unavailable when moderation can't answer, even with the classifier's verdict", async () => {
 		stub.moderation = MODERATION_UNAVAILABLE;
-		expect(await check(MENTIONS[0] ?? "")).toEqual({ kind: "unavailable" });
+		expect(await check(MENTIONS[0])).toEqual({ kind: "unavailable" });
 	});
 
 	it("still answers risk on a crisis phrase while moderation is down", async () => {
@@ -285,7 +285,7 @@ describe("the letters check with its floor", () => {
 	});
 
 	describe("a past mention moderation's self-harm scores flag (owner)", () => {
-		const USED_TO = MENTIONS[2] ?? "";
+		const [, , USED_TO] = MENTIONS;
 
 		beforeEach(() => {
 			stub.moderation = PAST_SELF_HARM;

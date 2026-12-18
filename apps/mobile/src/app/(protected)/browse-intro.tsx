@@ -49,7 +49,7 @@ export default function BrowseIntroRoute() {
 	const { title, subtitle, event } = CONTENT[family];
 	// gestureEnabled:false does not cover Android back; swallow it so the hold
 	// stays the only way out.
-	useBackHandler(true, () => {});
+	useBackHandler(true, () => undefined);
 
 	return (
 		<BrowseIntroScreen

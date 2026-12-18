@@ -14,13 +14,13 @@ const VOICE_PREVIEWS: Record<VoiceSlug, number> = {
 	wren: require("@/assets/sounds/voice-previews/wren.mp3"),
 };
 
-type UseVoicePreviewReturn = {
+interface UseVoicePreviewReturn {
+	play: (slug: VoiceSlug) => Promise<void>;
 	player: AudioPlayer;
 	playingSlug: VoiceSlug | null;
-	play: (slug: VoiceSlug) => Promise<void>;
-	toggle: (slug: VoiceSlug) => void;
 	stop: () => void;
-};
+	toggle: (slug: VoiceSlug) => void;
+}
 
 export function useVoicePreview(): UseVoicePreviewReturn {
 	const player = useAudioPlayer(null);
@@ -61,7 +61,7 @@ export function useVoicePreview(): UseVoicePreviewReturn {
 			stop();
 			return;
 		}
-		void play(slug);
+		play(slug);
 	};
 
 	return { play, player, playingSlug, stop, toggle };

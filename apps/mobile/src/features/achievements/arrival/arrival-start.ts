@@ -7,12 +7,12 @@ import {
 	PH,
 } from "@/features/achievements/arrival/arrival-motion";
 
-export type Still = {
+export interface Still {
 	at: number;
 	next?: boolean;
 	step?: number;
 	turned?: boolean;
-};
+}
 
 export function startEng(
 	hasMilestone: boolean,

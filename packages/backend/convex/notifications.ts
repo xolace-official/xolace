@@ -551,7 +551,7 @@ export const lastDelivered = query({
 			.order("desc")
 			.first();
 
-		if (!(latest && latest.sentAt)) {
+		if (!latest?.sentAt) {
 			return null;
 		}
 		return latest;

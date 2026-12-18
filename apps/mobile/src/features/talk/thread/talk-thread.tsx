@@ -98,14 +98,14 @@ function Bubble({
 	);
 }
 
-type Props = {
-	top: number;
+interface Props {
 	bottom: number;
-	offset: number;
-	inset: DerivedValue<number>;
 	focused: boolean;
+	inset: DerivedValue<number>;
+	offset: number;
 	reduced: boolean;
-};
+	top: number;
+}
 
 export function TalkThread({
 	top,

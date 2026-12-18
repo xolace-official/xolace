@@ -22,8 +22,8 @@ vi.mock("../streamSetup", async (orig) => ({
 }));
 vi.mock("../integrations/stream", async (orig) => ({
 	...(await orig<typeof import("../integrations/stream")>()),
-	createXolacerChannel: async () => {},
-	upsertStreamUsers: async () => {},
+	createXolacerChannel: () => Promise.resolve(),
+	upsertStreamUsers: () => Promise.resolve(),
 }));
 
 // 2026-11-04 12:00 UTC.

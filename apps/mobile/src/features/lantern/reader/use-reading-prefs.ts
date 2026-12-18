@@ -5,17 +5,17 @@ import {
 } from "@/features/lantern/reader/reading-modes";
 import { useAppStore } from "@/store/store";
 
-export type ReadingPrefs = {
+export interface ReadingPrefs {
+	fire: boolean;
 	mode: ReadingModeKey;
 	size: number;
-	fire: boolean;
-};
+}
 
-export type ReadingPrefsActions = {
+export interface ReadingPrefsActions {
+	setFire: (on: boolean) => void;
 	setMode: (mode: ReadingModeKey) => void;
 	stepSize: (by: 1 | -1) => void;
-	setFire: (on: boolean) => void;
-};
+}
 
 export function useReadingPrefs(): {
 	state: ReadingPrefs;

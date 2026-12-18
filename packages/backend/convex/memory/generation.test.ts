@@ -14,6 +14,10 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import { openMemory } from "./gate";
 
+const NOT_SAVED_MEMORY_TOGGLED =
+	/^Not saved: personal memory was turned off or on/;
+const TOBI_OR_HEAVY = /Tobi|That sounds heavy/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 // Run once, mid-call, then cleared: what happens while the call is out.
 const during = vi.hoisted(() => ({
@@ -48,7 +52,7 @@ vi.mock("../rag", async () => {
 				args: Parameters<typeof fake.rag.deleteByKey>[1]
 			) => {
 				if (during.deleteFails > 0) {
-					during.deleteFails--;
+					during.deleteFails -= 1;
 					throw new Error("delete failed");
 				}
 				return await fake.rag.deleteByKey(ctx, args);
@@ -234,7 +238,7 @@ describe("an insight run that read before memory went off", () => {
 			)
 		);
 
-		expect(saved).toMatch(/^Not saved: personal memory was turned off or on/);
+		expect(saved).toMatch(NOT_SAVED_MEMORY_TOGGLED);
 		const insights = await user.root.run((ctx) =>
 			ctx.db
 				.query("steadiness_insights")
@@ -260,7 +264,7 @@ describe("an episode embed that read their words before memory went off", () => 
 
 		const texts = [...store.values()].map((e) => e.text).join("\n");
 		expect(texts).toContain("emotion:");
-		expect(texts).not.toMatch(/Tobi|That sounds heavy/);
+		expect(texts).not.toMatch(TOBI_OR_HEAVY);
 	});
 });
 
@@ -281,7 +285,7 @@ describe("an episode embed whose redo fails after a late add", () => {
 		expect(during.deleteFails).toBe(0);
 		const texts = [...store.values()].map((e) => e.text).join("\n");
 		expect(texts).toContain("emotion:");
-		expect(texts).not.toMatch(/Tobi|That sounds heavy/);
+		expect(texts).not.toMatch(TOBI_OR_HEAVY);
 	});
 });
 

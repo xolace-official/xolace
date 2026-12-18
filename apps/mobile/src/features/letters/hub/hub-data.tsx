@@ -7,13 +7,7 @@ import type {
 } from "../letters-model";
 import { useLettersHub } from "./use-letters-hub";
 
-export type LettersHub = {
-	state: {
-		status: LettersStatus;
-		sent: readonly SentLetter[];
-		received: readonly ReceivedLetter[];
-		opens: { hidden: boolean; withdraw: string | null };
-	};
+export interface LettersHub {
 	actions: {
 		answerOffer: (optIn: Exclude<OptIn, "unset">) => void;
 		turnOn: () => void;
@@ -21,7 +15,13 @@ export type LettersHub = {
 		dismiss: (id: string) => void;
 		markSeen: (ids: readonly string[]) => void;
 	};
-};
+	state: {
+		status: LettersStatus;
+		sent: readonly SentLetter[];
+		received: readonly ReceivedLetter[];
+		opens: { hidden: boolean; withdraw: string | null };
+	};
+}
 
 const HubContext = createContext<LettersHub | null>(null);
 

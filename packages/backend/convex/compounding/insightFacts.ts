@@ -10,30 +10,30 @@
  */
 import type { Domain } from "../lib/understandingVocab";
 
-export type FactSession = {
-	id: string;
-	at: number;
-	domains: Domain[];
-	intensity: number;
-	/** A joy- or love-family emotion. */
-	good: boolean;
-	/** How it sat at the end: lighter, same, heavier, unsure. */
-	moodAfter: string | null;
-	/** The later check-in's answer. */
-	checkIn: string | null;
+export interface FactSession {
 	/** Texture life areas (people, places) beside its domains. */
 	alsoAbout: string[];
-	theirWords: string[];
+	at: number;
+	/** The later check-in's answer. */
+	checkIn: string | null;
+	domains: Domain[];
+	/** A joy- or love-family emotion. */
+	good: boolean;
+	id: string;
+	intensity: number;
+	/** How it sat at the end: lighter, same, heavier, unsure. */
+	moodAfter: string | null;
 	/** What to search with; null for a crisis session (metadata only). */
 	text: string | null;
-};
+	theirWords: string[];
+}
 
-type Opts = {
+interface Opts {
 	now: number;
-	when: (at: number) => string;
 	/** Ids of the sessions most like this text, in the person's own namespace. */
 	search: (text: string) => Promise<string[]>;
-};
+	when: (at: number) => string;
+}
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 21;
@@ -75,15 +75,15 @@ export async function rawMaterial(
 		if (!s.text) {
 			return []; // a crisis session's words never leave as a query
 		}
-		if (!asked.has(s.id)) {
-			asked.set(
-				s.id,
-				search(s.text).catch(() => [])
-			);
+		let pending = asked.get(s.id);
+		if (!pending) {
+			pending = search(s.text).catch(() => []);
+			asked.set(s.id, pending);
 		}
-		return (await asked.get(s.id)!).flatMap((id) =>
-			id !== s.id && byId.has(id) ? [byId.get(id)!] : []
-		);
+		return (await pending).flatMap((id) => {
+			const hit = id === s.id ? undefined : byId.get(id);
+			return hit ? [hit] : [];
+		});
 	};
 
 	const heavy = [...sessions]
@@ -91,7 +91,11 @@ export async function rawMaterial(
 		.sort((a, b) => b.intensity - a.intensity || b.at - a.at)
 		.slice(0, HEAVY_SEEDS);
 	const seen = new Set<string>();
-	const threadCandidates = [];
+	const threadCandidates: {
+		domains: Domain[];
+		sessions: string[];
+		sharedWords: string[];
+	}[] = [];
 	for (const seed of heavy) {
 		const other = (await neighbours(seed)).filter((n) =>
 			n.domains.some((d) => !seed.domains.includes(d))
@@ -113,11 +117,22 @@ export async function rawMaterial(
 		});
 	}
 
+	const checkInScore = (checkIn: string | null) => {
+		if (checkIn === "processed") {
+			return 3;
+		}
+		return checkIn === "lighter" ? 2 : 0;
+	};
 	const reliefScore = (s: FactSession) =>
-		(s.checkIn === "processed" ? 3 : s.checkIn === "lighter" ? 2 : 0) +
+		checkInScore(s.checkIn) +
 		(s.moodAfter === "lighter" ? 1 : 0) +
 		(s.good ? 1 : 0);
-	const reliefSources = [];
+	const reliefSources: {
+		about: Domain[];
+		alike: { domains: Domain[]; endedLighter: boolean; sessionId: string }[];
+		alsoAbout: string[];
+		sessionId: string;
+	}[] = [];
 	for (const s of sessions
 		.filter(endedLighter)
 		.sort(
@@ -180,7 +195,7 @@ function crowdingOut(oldest: FactSession[], now: number, when: Opts["when"]) {
 		list.filter((s) => touched(s, d)).length / list.length;
 	return parts.flatMap((part) => {
 		const mine = oldest.filter((s) => has(s, part));
-		const lastAt = mine[mine.length - 1].at;
+		const lastAt = (mine.at(-1) ?? mine[0]).at;
 		const before = oldest.filter((s) => s.at <= lastAt);
 		const since = oldest.filter((s) => s.at > lastAt);
 		if (
@@ -221,7 +236,7 @@ function absences(
 		const mine = oldest.filter((s) => touched(s, domain));
 		if (
 			mine.length < ABSENCE_MIN ||
-			mine[mine.length - 1].at - mine[0].at < ABSENCE_SPAN_DAYS * DAY
+			(mine.at(-1) ?? mine[0]).at - mine[0].at < ABSENCE_SPAN_DAYS * DAY
 		) {
 			return [];
 		}

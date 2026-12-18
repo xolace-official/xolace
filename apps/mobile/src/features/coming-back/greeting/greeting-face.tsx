@@ -63,7 +63,7 @@ export function GreetingFace({ running }: { running: boolean }) {
 						)
 			)
 		);
-	}, [enter, reduced, acute, y, opacity, rise, fade]);
+	}, [enter, reduced, acute, y, opacity]);
 
 	const { to, nod } = face;
 	useEffect(() => {
@@ -95,7 +95,7 @@ export function GreetingFace({ running }: { running: boolean }) {
 						...PLAY_AS_CHOSEN,
 					})
 		);
-	}, [page, reduced, sunk, sink]);
+	}, [page, reduced, sunk]);
 
 	const style = useAnimatedStyle(() => ({
 		opacity: opacity.get(),

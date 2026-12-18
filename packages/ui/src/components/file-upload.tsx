@@ -428,6 +428,7 @@ function FileUpload(props: FileUploadProps) {
 		};
 	}).current;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: copies the controlled value, or the first default, into the component's external store
 	React.useEffect(() => {
 		if (isControlled) {
 			store.dispatch({ files: value, type: "SET_FILES" });
@@ -440,6 +441,7 @@ function FileUpload(props: FileUploadProps) {
 		}
 	}, [value, defaultValue, isControlled, store]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: revokes the object URLs it created when the files change or it unmounts
 	React.useEffect(
 		() => () => {
 			for (const file of files.keys()) {

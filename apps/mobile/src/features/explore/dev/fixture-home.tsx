@@ -16,16 +16,16 @@ import {
 import { HomeScreen } from "@/features/explore/home/home-screen";
 import type { DayPhase } from "@/lib/day-phase";
 
-type Options = {
-	phase?: DayPhase;
-	locked?: boolean;
+interface Options {
 	fresh?: boolean;
-	noSessions?: boolean;
+	hearing?: string;
 	loading?: boolean;
+	locked?: boolean;
+	noSessions?: boolean;
+	phase?: DayPhase;
 	playing?: string;
 	startPicked?: boolean;
-	hearing?: string;
-};
+}
 
 export function FixtureHome({
 	phase = "day",
@@ -53,11 +53,19 @@ export function FixtureHome({
 		setNow(slug);
 		setIsPlaying(true);
 	};
+	let forYou: HomeState["forYou"];
+	if (loading) {
+		forYou = undefined;
+	} else if (named) {
+		forYou = FOR_YOU;
+	} else {
+		forYou = null;
+	}
 	const state: HomeState = {
 		canPreview: hearing !== undefined,
 		cont: loading ? undefined : cont,
 		featured: loading ? undefined : FEATURED,
-		forYou: loading ? undefined : named ? FOR_YOU : null,
+		forYou,
 		fresh: loading ? undefined : FRESH,
 		hearing: heard,
 		hour: loading ? undefined : HOUR[phase],

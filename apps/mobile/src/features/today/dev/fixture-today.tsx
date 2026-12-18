@@ -1,4 +1,3 @@
-import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScopedTheme } from "uniwind";
 import { NIGHT_VARIANT, type ThemeMode, themeVariant } from "@/design/themes";

@@ -116,6 +116,8 @@ export function playBreathPhase(phase: BreathPhase, durationMs: number): void {
 		case "exhale":
 			play(breathExhalePattern(seconds));
 			return;
+		default:
+			throw new Error(`Unknown breath phase: ${phase satisfies never}`);
 	}
 }
 
@@ -143,7 +145,8 @@ const patternMap: Record<
 /** @public Not wired yet: kept in step with haptics.ts for the PacedOrb runner. */
 export function playHaptic(name: HapticName): void {
 	if (name === "followUpEntrance") {
-		return playFollowUpEntrance();
+		playFollowUpEntrance();
+		return;
 	}
 	play(patternMap[name]);
 }

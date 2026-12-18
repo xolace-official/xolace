@@ -2,7 +2,12 @@ import { createContext, type ReactNode, use } from "react";
 import type { ListItem } from "@/features/you/moments/moments-model";
 import { useMoments } from "@/features/you/moments/use-moments";
 
-export type MomentsScreenData = {
+export interface MomentsScreenData {
+	actions: {
+		loadMore: () => void;
+		seeAll: () => void;
+		doorSeen: () => void;
+	};
 	state:
 		| {
 				items: ListItem[];
@@ -11,12 +16,7 @@ export type MomentsScreenData = {
 				windowDays: number | null;
 		  }
 		| undefined;
-	actions: {
-		loadMore: () => void;
-		seeAll: () => void;
-		doorSeen: () => void;
-	};
-};
+}
 
 const Context = createContext<MomentsScreenData | null>(null);
 

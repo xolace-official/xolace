@@ -7,15 +7,15 @@ import {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-export type TodayFrameValue = {
+export interface TodayFrameValue {
+	intro: boolean;
+	live: boolean;
+	low: boolean;
+	reduced: boolean;
 	scrollY: SharedValue<number>;
 	viewH: number;
-	live: boolean;
-	reduced: boolean;
-	intro: boolean;
 	waiting: boolean;
-	low: boolean;
-};
+}
 
 export const TodayFrame = createContext<TodayFrameValue | null>(null);
 

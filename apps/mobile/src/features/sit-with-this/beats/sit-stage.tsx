@@ -21,20 +21,20 @@ const HAND = {
 } as const;
 const C = LAYOUT.cta;
 
-type Props = {
-	stage: Stage;
+interface Props {
 	beat: Beat;
-	serial: number;
-	name: string;
-	length: string;
-	doneOn: boolean;
 	clock: SitClock;
-	reduced: boolean;
-	y: (v: number) => number;
+	doneOn: boolean;
+	length: string;
+	name: string;
 	onBegin: () => void;
-	onPromptDone: () => void;
 	onFinish: () => void;
-};
+	onPromptDone: () => void;
+	reduced: boolean;
+	serial: number;
+	stage: Stage;
+	y: (v: number) => number;
+}
 
 export function SitStage({
 	stage,

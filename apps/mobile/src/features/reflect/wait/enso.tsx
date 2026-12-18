@@ -23,19 +23,19 @@ const PAD = 16;
 const DRY = { dash: [5, 10.8], out: 3.5, width: 2.2 };
 const BLOT = { opacity: 0.95, r: 8.5 };
 
-type Props = {
-	size: number;
-	mode: EnsoMode;
-	landed: boolean;
-	running: boolean;
-	reduced: boolean;
-	low: boolean;
-	late: boolean;
+interface Props {
+	bleedOnce?: { delayMs: number; ms: number };
 	face: FaceHandle;
 	faceSize: number;
 	follow: boolean;
-	bleedOnce?: { delayMs: number; ms: number };
-};
+	landed: boolean;
+	late: boolean;
+	low: boolean;
+	mode: EnsoMode;
+	reduced: boolean;
+	running: boolean;
+	size: number;
+}
 
 function rgbOf(color: string): number[] {
 	const c = Skia.Color(color);
@@ -57,7 +57,7 @@ export function Enso({
 }: Props) {
 	const ink = useTokenColor(late ? "reflect-ink-late" : "reflect-ink");
 	const { plan, mesh, start } = buildEnso(size);
-	const length = plan.length;
+	const { length } = plan;
 	const full = length + plan.ends[0];
 	const box = size + PAD * 2;
 	const { blot, bleed, dry, head } = useEnsoInk({

@@ -21,13 +21,17 @@ type GiftPurchaseStep =
 	| "pending"
 	| "cancelled"
 	| "failed";
-type Purchase = { product: string };
+interface Purchase {
+	product: string;
+}
 type GiftOfferMoment = FunctionReturnType<
 	typeof api.gifts.offer.context
 >["candidates"][number];
-type Offer = { moment: GiftOfferMoment };
+interface Offer {
+	moment: GiftOfferMoment;
+}
 
-type GiftClientEvents = {
+interface GiftClientEvents {
 	gift_link_shared: { kind: "credits" | "plus_month" };
 	gift_offer_dismissed: Offer;
 	gift_offer_opened: Offer;
@@ -36,7 +40,7 @@ type GiftClientEvents = {
 	gift_purchase_failed: Purchase;
 	gift_purchase_pending: Purchase;
 	gift_purchase_started: Purchase;
-};
+}
 type GiftClientEvent = keyof GiftClientEvents;
 
 const PURCHASE_KEYS = ["product"] as const;

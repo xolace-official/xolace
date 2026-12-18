@@ -1,9 +1,12 @@
 import { MOMENTS_COPY, MONTHS, WEEKDAYS } from "@/features/you/moments/copy";
 import { convexErrorCode } from "@/lib/convex-error-code";
 
+const SENTENCE_BREAK = /(?<=[.!?])\s/;
+const WHITESPACE = /\s+/;
+
 export type Tone = keyof typeof MOMENTS_COPY.tones;
 
-export type MomentRow = {
+export interface MomentRow {
 	_id: string;
 	createdAt: number;
 	entryType: string;
@@ -12,41 +15,41 @@ export type MomentRow = {
 	pathChosen: string | null;
 	primaryEmotion: string | null;
 	toneUsed: string | null;
-};
+}
 
-export type MomentSession = {
+export interface MomentSession {
+	companionName?: string | null;
 	createdAt: number;
 	entryType: string;
 	granularLabel: string | null;
-	primaryEmotion: string | null;
-	pathChosen?: string | null;
-	toneUsed?: string | null;
 	mirrorText?: string | null;
+	pathChosen?: string | null;
+	primaryEmotion: string | null;
 	rawInput?: string | null;
-	companionName?: string | null;
-};
+	toneUsed?: string | null;
+}
 
-export type MomentCard = {
+export interface MomentCard {
 	id: string;
-	quote: string;
 	line: string;
+	quote: string;
 	tone: Tone | null;
-};
+}
 
 export type ListItem =
 	| { kind: "when"; id: string; when: string }
 	| { kind: "moment"; id: string; moment: MomentCard; index: number };
 
-export type MomentView = {
+export interface MomentView {
+	companionName: string | null;
 	date: string;
 	meta: string;
-	said: string | null;
 	mirror: string | null;
+	said: string | null;
+	talk: boolean;
 	tone: Tone | null;
 	words: string[];
-	talk: boolean;
-	companionName: string | null;
-};
+}
 
 const DAY_MS = 86_400_000;
 const WEEK_DAYS = 7;
@@ -180,8 +183,8 @@ export function reflectSeed(said: string | null): string | null {
 	if (!text) {
 		return null;
 	}
-	const sentence = text.split(/(?<=[.!?])\s/)[0]?.trim() ?? "";
-	const words = sentence.split(/\s+/).length;
+	const sentence = text.split(SENTENCE_BREAK)[0]?.trim() ?? "";
+	const words = sentence.split(WHITESPACE).length;
 	if (words >= SEED_MIN_WORDS && sentence.length >= SEED_MIN_CHARS) {
 		return sentence;
 	}

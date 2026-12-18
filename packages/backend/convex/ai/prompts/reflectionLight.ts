@@ -13,6 +13,9 @@
  * to fixate and mode-collapse toward them.
  */
 
+const OPENING_FENCE = /^```[a-z]*\s*/i;
+const CLOSING_FENCE = /\s*```$/i;
+
 /** One recent session's Understanding, newest-first in the caller's window. */
 export interface LightPassMetadataRow {
 	createdAt: number;
@@ -104,8 +107,8 @@ export function parseLightPassResponse(
 	raw: string
 ): { trajectory: string } | null {
 	const cleaned = raw
-		.replace(/^```[a-z]*\s*/i, "")
-		.replace(/\s*```$/i, "")
+		.replace(OPENING_FENCE, "")
+		.replace(CLOSING_FENCE, "")
 		.trim()
 		.replace(/^["']|["']$/g, "")
 		.trim();

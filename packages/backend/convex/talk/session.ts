@@ -185,11 +185,7 @@ export const finalizeIfIdle = internalMutation({
 	args: { sessionId: v.id("sessions"), talkKey: v.optional(v.string()) },
 	handler: async (ctx, { sessionId, talkKey }) => {
 		const session = await ctx.db.get("sessions", sessionId);
-		if (
-			!session ||
-			session.entryType !== "talk" ||
-			session.state !== "initiated"
-		) {
+		if (session?.entryType !== "talk" || session.state !== "initiated") {
 			return null;
 		}
 		if (talkKey && talkKey !== session.talkKey) {
@@ -328,8 +324,9 @@ export async function finalizeTalk(
 	const now = Date.now();
 	await markEnded(ctx, session._id, now);
 
-	if (session.talkFromSeq !== undefined) {
-		const reopened = lines.filter((l) => l.seq >= session.talkFromSeq!);
+	const { talkFromSeq } = session;
+	if (talkFromSeq !== undefined) {
+		const reopened = lines.filter((l) => l.seq >= talkFromSeq);
 		if (!personText(reopened)) {
 			// Nothing was added: the thread stays as its mirror saw it.
 			for (const l of reopened) {

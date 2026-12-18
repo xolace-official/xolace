@@ -23,19 +23,22 @@ import {
 import { type EyeAt, eyesOf, paintFace } from "./volume-eyes";
 import type { VolumePose } from "./volume-pose";
 
-export type VolumeLook = {
-	body: SkPaint;
-	/** Washes from dark (back) to light (front), one per shade level. */
-	shades: SkColorFilter[];
-	ink: SkPaint;
-	glint: SkPaint | null;
+export interface VolumeLook {
 	beak: SkPaint | null;
+	body: SkPaint;
 	/** The full face in place of the engine's eyes, with the face kit's pose. */
 	face: FullFace | null;
-};
+	glint: SkPaint | null;
+	ink: SkPaint;
+	/** Washes from dark (back) to light (front), one per shade level. */
+	shades: SkColorFilter[];
+}
 
 /** Which slices a size keeps, per stack (see keptAt). */
-export type Kept = { z: number[]; x: number[] };
+export interface Kept {
+	x: number[];
+	z: number[];
+}
 
 const BOX = 100;
 const SLICE_SCREEN_GAP = 0.55;
@@ -97,7 +100,7 @@ export function paintVolume(
 			lastAt = at;
 		}
 		drawn[i] = 1;
-		count++;
+		count += 1;
 	}
 
 	const k = zStack ? v.facing : -v.sY * v.cP;
@@ -119,9 +122,16 @@ export function paintVolume(
 		}
 		const depth = k * st.at[i];
 		while (inline && next < eyes.length && eyes[next].depth < depth) {
-			paintEyeAt(eyes[next++]);
+			paintEyeAt(eyes[next]);
+			next += 1;
 		}
-		const t = count < 2 ? 0.5 : rank++ / (count - 1);
+		let t: number;
+		if (count < 2) {
+			t = 0.5;
+		} else {
+			t = rank / (count - 1);
+			rank += 1;
+		}
 		look.body.setColorFilter(look.shades[Math.round(t * levels)]);
 		canvas.save();
 		canvas.concat(
@@ -135,11 +145,12 @@ export function paintVolume(
 		canvas.restore();
 	}
 	while (inline && next < eyes.length) {
-		paintEyeAt(eyes[next++]);
+		paintEyeAt(eyes[next]);
+		next += 1;
 	}
 	// The full face goes over the whole body, on each eye's plane, so it turns with the body;
 	// the mouth (or the beak) rides the front eye.
-	const front = eyes.length > 0 ? eyes[eyes.length - 1] : null;
+	const front = eyes.length > 0 ? eyes.at(-1) : null;
 	for (const eye of eyes) {
 		if (look.face === null && !(look.beak && eye === front)) {
 			continue;

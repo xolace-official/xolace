@@ -13,17 +13,17 @@ import { Meter, Wave } from "./rail-eq";
 import { type RailTile, TILE } from "./rail-model";
 import { TileLock } from "./tile-lock";
 
-type Props = {
+interface Props {
+	angle: SharedValue<number>;
+	live: boolean;
+	locked: boolean;
+	onPlay: () => void;
+	playing: boolean;
+	reduced: boolean;
 	tile: RailTile;
 	/** The tile's edge: the phone size, or larger on wide screens. */
 	w: number;
-	angle: SharedValue<number>;
-	playing: boolean;
-	locked: boolean;
-	live: boolean;
-	reduced: boolean;
-	onPlay: () => void;
-};
+}
 
 export function ChimeTile({
 	tile,
@@ -62,7 +62,7 @@ export function ChimeTile({
 				accessibilityRole="button"
 				className="gap-2"
 				delayLongPress={TILE.previewMs}
-				onLongPress={() => {}}
+				onLongPress={() => undefined}
 				onPress={onPlay}
 				onPressIn={() => setPreview(true)}
 				onPressOut={() => setPreview(false)}

@@ -22,12 +22,12 @@ const GLIDE = {
 };
 const PLACE = { dampingRatio: 1, duration: 300, ...PLAY_AS_CHOSEN };
 
-export type SliderHandlers = {
-	onTouch: () => void;
-	onStep: (step: number) => void;
+export interface SliderHandlers {
 	onEdge: () => void;
 	onRelease: (position: number) => void;
-};
+	onStep: (step: number) => void;
+	onTouch: () => void;
+}
 
 const IGNORE: SliderHandlers = {
 	onEdge: () => undefined,
@@ -65,7 +65,12 @@ export function useMoodSlider(
 			step.set(s);
 			scheduleOnRN(fireStep, s);
 		}
-		const e = v <= 0 ? -1 : v >= 1 ? 1 : 0;
+		let e: -1 | 0 | 1 = 0;
+		if (v <= 0) {
+			e = -1;
+		} else if (v >= 1) {
+			e = 1;
+		}
 		if (e !== 0 && e !== edge.get()) {
 			scheduleOnRN(fireEdge);
 		}

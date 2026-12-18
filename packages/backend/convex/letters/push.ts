@@ -43,7 +43,7 @@ function stillApplies(
 	type: LetterPushType,
 	to: Id<"emotional_profiles">
 ): boolean {
-	if (!letter || letter.status !== "received" || letter.reportedAt) {
+	if (letter?.status !== "received" || letter.reportedAt) {
 		return false;
 	}
 	switch (type) {

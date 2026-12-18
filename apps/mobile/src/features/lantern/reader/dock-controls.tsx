@@ -24,6 +24,7 @@ import {
 	useReaderScreen,
 } from "@/features/lantern/reader/reader-data";
 import { mmss } from "@/features/lantern/reader/reader-model";
+import { announce } from "@/lib/announce";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useTokenColors } from "@/lib/use-token-color";
 
@@ -91,7 +92,7 @@ export function Transport() {
 	const [page] = useTokenColors(["background"]);
 	const a = state.audio;
 	const { currentTime, duration } = useReaderClock();
-	const title = state.entry.title;
+	const { title } = state.entry;
 	const left = Math.max(duration - currentTime, 0);
 	return (
 		<>
@@ -148,10 +149,7 @@ export function KeepListening({ onPress }: { onPress: () => void }) {
 			if (node) {
 				AccessibilityInfo.setAccessibilityFocus(node);
 			}
-			AccessibilityInfo.announceForAccessibilityWithOptions(
-				COPY.reader.dock.previewEndedAnnouncement,
-				{ queue: true }
-			);
+			announce(COPY.reader.dock.previewEndedAnnouncement, { queue: true });
 		}, FOCUS_MS);
 		return () => clearTimeout(t);
 	}, []);

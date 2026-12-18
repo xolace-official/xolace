@@ -5,7 +5,7 @@
  * whose session is gone. Episodes are written by the real ingestion into an
  * in-memory RAG fake, so recall searches what production would have stored.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
@@ -49,13 +49,11 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 
 const PROFILE = "Keeps coming back to the deadline at work.";
 
-async function setMemory(user: SeededUser, on: boolean) {
-	await user.root.run(async (ctx) => {
+async function setMemory(who: SeededUser, on: boolean) {
+	await who.root.run(async (ctx) => {
 		const prefs = await ctx.db
 			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
+			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", who.profileId))
 			.unique();
 		if (!prefs) {
 			throw new Error("no preferences row");
@@ -66,16 +64,16 @@ async function setMemory(user: SeededUser, on: boolean) {
 	});
 }
 
-async function writeProfile(user: SeededUser) {
-	await user.root.run(async (ctx) => {
+async function writeProfile(who: SeededUser) {
+	await who.root.run(async (ctx) => {
 		const id = await ctx.db.insert("semantic_profiles", {
 			createdAt: Date.now(),
-			emotionalProfileId: user.profileId,
+			emotionalProfileId: who.profileId,
 			recurringThemes: PROFILE,
 			version: 1,
 			writerVersion: "test",
 		});
-		await ctx.db.patch("emotional_profiles", user.profileId, {
+		await ctx.db.patch("emotional_profiles", who.profileId, {
 			currentSemanticProfileId: id,
 		});
 	});
@@ -83,49 +81,55 @@ async function writeProfile(user: SeededUser) {
 
 /** A classified, embedded session, as the mirror pipeline leaves it. */
 async function remembered(
-	user: SeededUser,
+	who: SeededUser,
 	rawInput: string,
 	words: string[],
 	session: Partial<Doc<"sessions">> = {},
 	understood: Partial<Doc<"emotional_metadata">> = {}
 ): Promise<Id<"sessions">> {
-	const sessionId = await seedSession(user.root, user.profileId, {
+	const sessionId = await seedSession(who.root, who.profileId, {
 		mirrorText: "That sounds heavy.",
 		rawInput,
 		state: "completed",
 		...session,
 	});
-	await seedMetadata(user.root, sessionId, user.profileId, {
+	await seedMetadata(who.root, sessionId, who.profileId, {
 		riskFlag: session.safeguardLevel === "crisis",
 		userLanguageTags: words,
 		...understood,
 	});
-	await user.root.action(internal.episodicMemory.ingestSession, { sessionId });
+	await who.root.action(internal.episodicMemory.ingestSession, { sessionId });
 	return sessionId;
 }
 
-const read = (user: SeededUser, reader: MemoryReader = "talk") =>
-	user.root.run((ctx) => openMemory(ctx, user.profileId, reader, Date.now()));
+const read = (who: SeededUser, reader: MemoryReader = "talk") =>
+	who.root.run((ctx) => openMemory(ctx, who.profileId, reader, Date.now()));
 
 const recalled = async (
-	user: SeededUser,
+	who: SeededUser,
 	query: string,
 	reader: MemoryReader = "talk"
 ) => {
-	const { access } = await read(user, reader);
-	return await user.root.action((ctx) => recall(ctx, access, { query }));
+	const { access } = await read(who, reader);
+	return await who.root.action((ctx) => recall(ctx, access, { query }));
 };
 
-const moments = async (user: SeededUser) => {
-	const { access } = await read(user);
-	return await user.root.run((ctx) => recentMoments(ctx, access, { limit: 5 }));
+const moments = async (who: SeededUser) => {
+	const { access } = await read(who);
+	return await who.root.run((ctx) => recentMoments(ctx, access, { limit: 5 }));
 };
 
 let user: SeededUser;
 beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	store.clear();
 	keywordLane.fails = false;
 	user = await asNewUser();
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 describe("personal memory on", () => {

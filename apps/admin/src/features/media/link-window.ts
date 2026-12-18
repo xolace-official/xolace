@@ -14,6 +14,7 @@ const windowAt = (now: number) => Math.floor(now / LINK_WINDOW_MS);
  */
 export function useLinkWindow() {
 	const [current, setCurrent] = useState(() => windowAt(Date.now()));
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves to the next link window at its boundary
 	useEffect(() => {
 		const timer = setTimeout(
 			() => setCurrent(windowAt(Date.now())),

@@ -31,7 +31,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 export function WeekRow() {
 	const { state } = useYouHome();
 	const { tapWeek } = useYouUi();
-	const week = state.week;
+	const { week } = state;
 	if (!week) {
 		return <View className="mt-3.5 h-[52px]" />;
 	}

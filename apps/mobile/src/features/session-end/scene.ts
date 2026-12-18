@@ -7,22 +7,22 @@ import { T1, T2, TS } from "./session-look";
 import type { MomentFlow } from "./use-moment-flow";
 import type { Clock, SessionClocks } from "./use-session-clocks";
 
-export type Scene = {
-	position?: number;
-	unsure?: boolean;
+export interface Scene {
+	at?: { clock: Clock; ms: number };
 	grab?: true;
 	moment?: 2;
+	position?: number;
 	share?: "hold" | "sent" | "kept";
-	at?: { clock: Clock; ms: number };
-};
+	unsure?: boolean;
+}
 
-type Parts = {
-	flow: MomentFlow;
-	slider: MoodSlider;
+interface Parts {
 	clocks: SessionClocks;
-	send: Send;
 	face: SessionFace;
-};
+	flow: MomentFlow;
+	send: Send;
+	slider: MoodSlider;
+}
 
 export function applyScene(
 	scene: Scene,

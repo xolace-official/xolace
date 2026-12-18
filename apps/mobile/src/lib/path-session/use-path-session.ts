@@ -14,6 +14,7 @@ export function usePathSession() {
 	const session = activeSession;
 	const isLoading = activeSession === undefined;
 
+	// biome-ignore lint/plugin/no-manual-memo: callers put startPath in effect deps (use-peer-reflection, use-sit).
 	const startPath = useCallback(
 		(exerciseId?: Id<"exercises">): Promise<boolean> => {
 			if (!sessionId || session?.state !== "path_selected") {
@@ -24,21 +25,18 @@ export function usePathSession() {
 		[flight, sessionId, session?.state, startPathMutation]
 	);
 
-	const completePath = useCallback(
-		(pathCompleted: boolean): Promise<boolean> => {
-			const s = session?.state;
-			if (
-				!sessionId ||
-				(s !== "path_in_progress" && s !== "path_selected" && s !== "confirmed")
-			) {
-				return Promise.resolve(false);
-			}
-			return flight.complete(() =>
-				completePathMutation({ pathCompleted, sessionId })
-			);
-		},
-		[flight, sessionId, session?.state, completePathMutation]
-	);
+	const completePath = (pathCompleted: boolean): Promise<boolean> => {
+		const s = session?.state;
+		if (
+			!sessionId ||
+			(s !== "path_in_progress" && s !== "path_selected" && s !== "confirmed")
+		) {
+			return Promise.resolve(false);
+		}
+		return flight.complete(() =>
+			completePathMutation({ pathCompleted, sessionId })
+		);
+	};
 
 	return {
 		completePath,

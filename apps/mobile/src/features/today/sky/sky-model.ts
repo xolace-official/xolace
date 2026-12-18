@@ -3,7 +3,10 @@ import type { TodayPhase } from "../today-model";
 export const SKY = { h: 420, w: 390 } as const;
 
 type Day = Exclude<TodayPhase, "late">;
-type Gradient = { colors: string[]; positions: number[] };
+interface Gradient {
+	colors: string[];
+	positions: number[];
+}
 const GRADIENTS: Record<Day, Gradient> = {
 	dawn: {
 		colors: ["#FFD3BE", "#FFE4D6", "#FCEDEF"],
@@ -38,15 +41,15 @@ export const LATE_GRADIENT = {
 };
 export const NIGHT_FEATHER = 0.45;
 
-export type Sun = {
+export interface Sun {
+	halo: string;
+	inner: string;
+	opacity: number;
+	outer: string;
+	scale: number;
 	x: number;
 	y: number;
-	scale: number;
-	inner: string;
-	outer: string;
-	halo: string;
-	opacity: number;
-};
+}
 export const SUN_R = 38;
 export const HALO_R = SUN_R + 48;
 const SUN: Record<TodayPhase, Sun> = {
@@ -156,12 +159,12 @@ const CLOUD_OPACITY_DARK: Record<TodayPhase, number> = {
 	late: 0,
 };
 
-export type SkyLook = {
-	gradients: Record<Day, Gradient>;
-	sun: Record<TodayPhase, Sun>;
-	ridges: Record<TodayPhase, [string, string]>;
+export interface SkyLook {
 	clouds: Record<TodayPhase, number>;
-};
+	gradients: Record<Day, Gradient>;
+	ridges: Record<TodayPhase, [string, string]>;
+	sun: Record<TodayPhase, Sun>;
+}
 const LIGHT_LOOK: SkyLook = {
 	clouds: CLOUD_OPACITY,
 	gradients: GRADIENTS,
@@ -240,6 +243,7 @@ export const MOON = {
 
 export function skyTop(phase: TodayPhase, dark: boolean): string {
 	if (phase === "late") {
+		// biome-ignore lint/suspicious/noUnnecessaryConditions: colors is a string[]; noUncheckedIndexedAccess types [0] as possibly undefined.
 		return LATE_GRADIENT.colors[0] ?? "";
 	}
 	return skyLook(dark).gradients[phase].colors[0] ?? "";

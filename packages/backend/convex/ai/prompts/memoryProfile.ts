@@ -20,26 +20,29 @@ import {
 } from "../../memory/profileValidators";
 
 /** An item a line may rest on, as the model sees it. */
-type ProfileItem = {
+interface ProfileItem {
+	/** "2026-10-02": when it was last seen. */
+	lastSeen: string;
 	ref: string;
-	type: MemoryItemType;
+	sightings: number;
 	text: string;
 	/** They said or confirmed it; otherwise Xolace's guess, seen twice or more. */
 	told: boolean;
-	sightings: number;
-	/** "2026-10-02": when it was last seen. */
-	lastSeen: string;
-};
+	type: MemoryItemType;
+}
 
 /** A line of the current memory profile, its citations as refs. */
-type CurrentLine = {
-	section: ProfileSection;
-	text: string;
+interface CurrentLine {
 	cites: string[];
+	section: ProfileSection;
 	summary: boolean;
-};
+	text: string;
+}
 
-export type ProfilePrompt = { system: string; user: string };
+export interface ProfilePrompt {
+	system: string;
+	user: string;
+}
 
 const SYSTEM = `You keep the memory profile of one person who uses Xolace, a private app where they say how they feel. The profile is a short summary Xolace carries into every conversation with them. You write it only from the memory items you are given: each is one sentence about them, with a ref.
 
@@ -93,12 +96,12 @@ export function buildProfilePrompt(input: {
 }
 
 /** A line the model wrote, its citations still refs. */
-export type ParsedLine = {
-	section: ProfileSection;
-	text: string;
+export interface ParsedLine {
 	cites: string[];
+	section: ProfileSection;
 	summary: boolean;
-};
+	text: string;
+}
 
 /** Longest line kept, in characters: a line is a few words, not a paragraph. */
 const MAX_LINE_CHARS = 240;
@@ -123,8 +126,7 @@ export function parseProfileReply(
 	}
 	let lines: unknown;
 	try {
-		lines = (JSON.parse(raw.slice(start, end + 1)) as { lines?: unknown })
-			.lines;
+		({ lines } = JSON.parse(raw.slice(start, end + 1)) as { lines?: unknown });
 	} catch {
 		return null;
 	}

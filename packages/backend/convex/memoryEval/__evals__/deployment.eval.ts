@@ -78,12 +78,14 @@ export function finish(target: Target, cli: ConvexCli = convexCli): void {
 			value = cli(["env", "get", name, ...target.convexArgs]).trim();
 		} catch (getError) {
 			throw new Error(
-				`${name} may still be on ${target.label}: removing it failed (${errorText(removeError)}) and so did reading it back (${errorText(getError)}). ${byHand}.`
+				`${name} may still be on ${target.label}: removing it failed (${errorText(removeError)}) and so did reading it back (${errorText(getError)}). ${byHand}.`,
+				{ cause: getError }
 			);
 		}
 		if (value) {
 			throw new Error(
-				`${name} is still on ${target.label}: removing it failed (${errorText(removeError)}). ${byHand}.`
+				`${name} is still on ${target.label}: removing it failed (${errorText(removeError)}). ${byHand}.`,
+				{ cause: removeError }
 			);
 		}
 	}
@@ -118,7 +120,8 @@ export async function pool<T, R>(
 	let failure: { error: unknown } | undefined;
 	const lane = async () => {
 		while (!failure && next < items.length) {
-			const i = next++;
+			const i = next;
+			next += 1;
 			try {
 				out[i] = await work(items[i] as T);
 			} catch (error) {
@@ -150,11 +153,11 @@ export function commit(): string {
  * A recording's finished runs, saved after each one so a later failure loses
  * none: each run's personas and its card writer cases (#1114).
  */
-export type SavedRuns<T, C = unknown> = {
+export interface SavedRuns<T, C = unknown> {
 	commit: string;
 	personas: number;
 	runs: { cards?: C[]; personas: T[]; run: string }[];
-};
+}
 
 /**
  * The finished runs a recording resumes from (`MEMORY_EVAL_RESUME`). Only runs

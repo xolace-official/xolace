@@ -11,6 +11,7 @@ export function usePremiumThemeReconciler() {
 	const colorThemeId = useAppStore((s) => s.colorThemeId);
 	const updatePreferences = usePreferenceMutation();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: resets a premium theme the account can no longer use: app store, native theme and Convex preferences.
 	useEffect(() => {
 		const {
 			theme: storedTheme,

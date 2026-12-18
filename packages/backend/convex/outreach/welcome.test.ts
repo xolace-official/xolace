@@ -20,7 +20,9 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 
-type Queued = {
+const SKIP_IN_TEXT_LABEL = /data-skip-in-text="true">([^<]*)/;
+
+interface Queued {
 	from: string;
 	html: string;
 	idempotencyKey: string;
@@ -28,7 +30,7 @@ type Queued = {
 	subject: string;
 	text: string;
 	to: string;
-};
+}
 
 const h = vi.hoisted(() => ({
 	clerkCalls: [] as string[],
@@ -42,9 +44,9 @@ vi.mock("../streamSetup", async (orig) => ({
 	addToXolaceChannel: noopJob(),
 }));
 vi.mock("./email/resend", () => ({
-	queueEmail: async (_ctx: unknown, email: Queued) => {
+	queueEmail: (_ctx: unknown, email: Queued) => {
 		h.queued.push(email);
-		return `email_${h.queued.length}`;
+		return Promise.resolve(`email_${h.queued.length}`);
 	},
 }));
 
@@ -75,13 +77,13 @@ beforeEach(() => {
 	vi.stubEnv("RESEND_API_KEY", "re_test_key");
 	vi.stubEnv("EMAIL_TEST_MODE", "false");
 	vi.stubEnv("CONVEX_SITE_URL", SITE);
-	vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+	vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
 		const url = String(input);
 		if (!url.startsWith("https://api.clerk.com/")) {
-			throw new Error(`unexpected fetch: ${url}`);
+			return Promise.reject(new Error(`unexpected fetch: ${url}`));
 		}
 		h.clerkCalls.push(url);
-		return clerkUser();
+		return Promise.resolve(clerkUser());
 	});
 });
 afterEach(() => {
@@ -188,7 +190,7 @@ describe("the welcome after sign-up", () => {
 		expect(email?.html).toContain(`src="${SITE}/email/logo.png"`);
 		expect(email?.html.match(/<img /g)).toHaveLength(1);
 		const preview = email?.html
-			.match(/data-skip-in-text="true">([^<]*)/)?.[1]
+			.match(SKIP_IN_TEXT_LABEL)?.[1]
 			?.replaceAll("&#x27;", "'");
 		expect(preview).toBe("A few places to start, whenever you're ready.");
 	});

@@ -4,11 +4,11 @@ import { findVariant } from "@/design/themes";
 import type { HoldReason } from "@/features/launch/launch-model";
 import { useLaunch } from "@/features/launch/launch-store";
 
-export type LaunchReplay = {
-	reason: HoldReason;
+export interface LaunchReplay {
 	holdMs: number;
+	reason: HoldReason;
 	under?: { dismissTo: Href } | { replace: Href };
-};
+}
 
 export function replayLaunch({ reason, holdMs, under }: LaunchReplay): void {
 	const launch = useLaunch.getState();

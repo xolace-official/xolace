@@ -2,12 +2,12 @@ import { createContext, type ReactNode, use } from "react";
 import type { Release } from "@/lib/release-notes";
 import { useWhatsNew } from "./use-whats-new";
 
-export type WhatsNew = {
-	state: { entry: Release };
+export interface WhatsNew {
 	actions: {
 		continue: () => void;
 	};
-};
+	state: { entry: Release };
+}
 
 const WhatsNewContext = createContext<WhatsNew | null>(null);
 

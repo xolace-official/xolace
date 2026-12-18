@@ -27,15 +27,15 @@ export function useSkySettled(phase: TodayPhase, reduced: boolean): boolean {
 	return settledPhase === phase;
 }
 
-export type BakeLayer = {
+export interface BakeLayer {
 	element: ReactElement;
-	width: number;
 	height: number;
-};
-export type Baked = {
+	width: number;
+}
+export interface Baked {
 	backdrop: SharedValue<SkImage | null>;
 	ridges: SharedValue<SkImage | null>;
-};
+}
 
 function rasterise(
 	picture: SkPicture,
@@ -69,7 +69,7 @@ export function useSkyBake(
 	const layers = useEffectEvent(() => ({ backdrop, ridges }));
 	useEffect(() => {
 		let alive = true;
-		const { backdrop, ridges } = layers();
+		const layer = layers();
 		const scale = PixelRatio.get();
 		const draw = (l: BakeLayer) =>
 			drawAsPicture(l.element, {
@@ -78,9 +78,9 @@ export function useSkyBake(
 				x: 0,
 				y: 0,
 			});
-		const b = { h: backdrop.height, w: backdrop.width };
-		const r = { h: ridges.height, w: ridges.width };
-		Promise.all([draw(backdrop), draw(ridges)])
+		const b = { h: layer.backdrop.height, w: layer.backdrop.width };
+		const r = { h: layer.ridges.height, w: layer.ridges.width };
+		Promise.all([draw(layer.backdrop), draw(layer.ridges)])
 			.then(([bp, rp]) => {
 				if (!alive) {
 					return;
@@ -97,7 +97,7 @@ export function useSkyBake(
 		return () => {
 			alive = false;
 		};
-	}, [key]);
+	}, [key, backdropImage, ridgesImage]);
 	return readyKey === key
 		? { backdrop: backdropImage, ridges: ridgesImage }
 		: null;

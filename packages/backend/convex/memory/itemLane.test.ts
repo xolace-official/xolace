@@ -6,7 +6,7 @@
  * an inferred one only steers. Episodes are ingested for real; RAG is the
  * in-memory fake, whose "meaning" is shared words.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { buildMemoryContext } from "../ai/prompts/articulator";
@@ -31,9 +31,18 @@ const ASK = "Ama is visiting next month";
 
 let user: SeededUser;
 
+// The fake clock's time, so the table below and the tests agree on what is past.
+const NOW = Date.UTC(2026, 11, 10, 12);
+
 beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(NOW);
 	store.clear();
 	user = await asNewUser();
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 /** A finished session; embedded as an episode unless `embedded` is false. */
@@ -161,7 +170,7 @@ describe("the item lane", () => {
 	it.each([
 		["declined", { status: "declined" as const }],
 		["replaced by a newer version", { latest: false }],
-		["expired", { expiresAt: Date.now() - 1 }],
+		["expired", { expiresAt: NOW - 1 }],
 	])("reads no item that is %s", async (_case, item) => {
 		const office = await moment("Long week. The office was loud.");
 		await taught(office, AMA, item);

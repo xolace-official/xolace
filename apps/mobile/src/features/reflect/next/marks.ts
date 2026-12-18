@@ -1,8 +1,15 @@
 import { Skia, type SkPath } from "@shopify/react-native-skia";
 import { ARC, arcsAt, type Box, type Corners } from "@/design/breath-arc";
 
-export type Point = { x: number; y: number };
-export type Mark = { path: SkPath; lookup: Point[]; svg: string };
+export interface Point {
+	x: number;
+	y: number;
+}
+export interface Mark {
+	lookup: Point[];
+	path: SkPath;
+	svg: string;
+}
 
 const SAMPLES = 24;
 const TABLE = 128;
@@ -102,7 +109,7 @@ function markBuilder() {
 		for (let step = 0; step < TABLE; step++) {
 			const wanted = (step / (TABLE - 1)) * length;
 			while (cursor < distances.length - 1 && distances[cursor] < wanted) {
-				cursor++;
+				cursor += 1;
 			}
 			const previous = Math.max(0, cursor - 1);
 			const span = distances[cursor] - distances[previous];

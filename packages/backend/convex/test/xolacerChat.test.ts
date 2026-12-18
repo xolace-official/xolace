@@ -3,7 +3,7 @@
  * `myConversations` (#377): the discriminated union that adds the synthetic
  * Xolace-channel row alongside ordinary `xolacer_conversations` rows.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {
 	XOLACE_BROADCAST_CHANNEL_TYPE,
@@ -16,7 +16,13 @@ import { aggregatesMock } from "./mocks.helpers";
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	process.env.XOLACER_CHAT_ENABLED = "true";
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 describe("myConversations (#377)", () => {

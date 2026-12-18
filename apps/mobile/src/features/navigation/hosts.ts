@@ -8,6 +8,7 @@ import { GiftOfferHost } from "@/features/gifts/offer/gift-offer-host";
 import { useLaunch, useLaunchRevealed } from "@/features/launch/launch-store";
 import { LateRiskHost } from "@/features/letters/late-risk-host";
 import { isPresentedRoute } from "@/features/navigation/presented-routes";
+import { ROOT_SCREENS } from "@/features/navigation/root-screens";
 import { OfflineBannerHost } from "@/features/offline-banner/offline-banner-host";
 import { GoneHost } from "@/features/peer-reflection/gone-host";
 import { PieceNoticeHost } from "@/features/pieces/notice/notice-host";
@@ -16,11 +17,13 @@ import { NowPlayingHost } from "@/features/player/now-playing/now-playing-host";
 import { ReminderHandoverHost } from "@/features/quotes/reminders/reminder-handover-host";
 import { OpenAskHost } from "@/features/ratings/open-ask-host";
 import { WidgetSyncHost } from "@/features/widgets/widget-sync-host";
+import { useNavigationHeld } from "@/lib/navigation-gate";
+import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 
-export type RootHost = {
-	readonly name: string;
+export interface RootHost {
 	readonly Host: ComponentType;
-};
+	readonly name: string;
+}
 
 function Arrivals() {
 	return createElement(ArrivalsHost, { isPresented: isPresentedRoute });
@@ -38,17 +41,24 @@ function PieceNotice() {
 	return createElement(PieceNoticeHost, { isPresented: isPresentedRoute });
 }
 
+/** A host may open a screen: the launch cover has gone and the app lock is open. */
+function useUncovered() {
+	const revealed = useLaunchRevealed();
+	const held = useNavigationHeld();
+	return revealed && !held;
+}
+
 function GiftLinks() {
 	return createElement(GiftLinkHost, {
 		isPresented: isPresentedRoute,
-		revealed: useLaunchRevealed(),
+		uncovered: useUncovered(),
 	});
 }
 
 function GiftOffer() {
 	return createElement(GiftOfferHost, {
 		isPresented: isPresentedRoute,
-		revealed: useLaunchRevealed(),
+		uncovered: useUncovered(),
 	});
 }
 
@@ -56,8 +66,14 @@ function OpenAsk() {
 	const [firstRun] = useState(() => useLaunch.getState().phase === "gone");
 	return createElement(OpenAskHost, {
 		firstRun,
-		revealed: useLaunchRevealed(),
+		uncovered: useUncovered(),
 	});
+}
+
+/** The blocked screens on show, for the app lock's screen privacy (#1141). */
+function PrivateScreens() {
+	usePrivateScreens(ROOT_SCREENS);
+	return null;
 }
 
 export const ROOT_HOSTS: readonly RootHost[] = [
@@ -77,4 +93,5 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: GiftLinks, name: "gift-links" },
 	{ Host: GiftOffer, name: "gift-offer" },
 	{ Host: GiftSignatureHost, name: "gift-signature" },
+	{ Host: PrivateScreens, name: "private-screens" },
 ];

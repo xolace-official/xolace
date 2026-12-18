@@ -31,26 +31,26 @@ const ARROW: IconName = {
 const ARROW_SIZE = 11;
 const MISSED = "missed";
 
-type Props = {
-	index: number;
-	line: Line;
-	e: SharedValue<number>;
-	tl: Timeline;
-	heavy: boolean;
-	ink: MirrorInk;
-	wash: string;
-	flashN: number;
-	rewriting: boolean;
-	selected: boolean;
-	soft: boolean;
-	pickMode: boolean;
+interface Props {
 	canDrag: boolean;
-	reduced: boolean;
+	e: SharedValue<number>;
+	flashN: number;
+	heavy: boolean;
+	index: number;
+	ink: MirrorInk;
+	line: Line;
 	onArm: () => void;
 	onChoose: (i: number) => void;
 	onTap: (i: number) => void;
+	pickMode: boolean;
+	reduced: boolean;
 	ref?: Ref<ComponentRef<typeof View>>;
-};
+	rewriting: boolean;
+	selected: boolean;
+	soft: boolean;
+	tl: Timeline;
+	wash: string;
+}
 
 export function MirrorLine(props: Props) {
 	const { index, line, e, tl, heavy, ink, wash, flashN, reduced } = props;

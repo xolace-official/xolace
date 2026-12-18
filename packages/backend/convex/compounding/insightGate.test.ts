@@ -26,18 +26,23 @@ import {
 	shownNow,
 } from "./insightGate";
 
+const NO_SCORE = /no score/i;
+const WARMING = /warming/i;
+const WORK = /work/;
+const SENSITIVE_OR_CLINICAL = /sensitive|clinical/;
+
 const DAY = 86_400_000;
 const T = Date.UTC(2026, 9, 1);
 
 const s = (
 	id: string,
 	daysAgo: number,
-	domains: CitableSession["domains"],
+	sessionDomains: CitableSession["domains"],
 	over: Partial<CitableSession> = {}
 ): CitableSession => ({
 	at: T - daysAgo * DAY,
 	checkedIn: false,
-	domains,
+	domains: sessionDomains,
 	id,
 	lighter: false,
 	...over,
@@ -123,18 +128,18 @@ describe("gateInsight", () => {
 	});
 
 	it("needs two distinct cited sessions", () => {
-		expect(reason(absence({ citedSessionIds: ["a", "a"] }))).toMatch(/two/);
+		expect(reason(absence({ citedSessionIds: ["a", "a"] }))).toMatch("two");
 	});
 
 	it("refuses a session that isn't citable (burned, missing, someone else's)", () => {
 		expect(reason(draft({ citedSessionIds: ["a", "b", "zzz"] }))).toMatch(
-			/can't be cited/
+			"can't be cited"
 		);
 	});
 
 	it("refuses a cited session that touched none of its domains", () => {
 		expect(reason(absence({ citedSessionIds: ["a", "e", "c"] }))).toMatch(
-			/touch/
+			"touch"
 		);
 	});
 
@@ -151,7 +156,7 @@ describe("gateInsight", () => {
 		it("name at least two domains", () => {
 			expect(
 				reason(draft({ citedSessionIds: ["a", "d", "f"], domains: ["work"] }))
-			).toMatch(/two domains/);
+			).toMatch("two domains");
 		});
 
 		it("rest on at least three sessions", () => {
@@ -159,7 +164,7 @@ describe("gateInsight", () => {
 				reason(
 					draft({ citedSessionIds: ["a", "b"], domains: ["work", "health"] })
 				)
-			).toMatch(/three/);
+			).toMatch("three");
 		});
 
 		it("check direction against the domain they lead with", () => {
@@ -169,12 +174,12 @@ describe("gateInsight", () => {
 				kind: "crowding",
 				text: CROWDING,
 			});
-			expect(reason({ ...crowding, direction: "higher" })).toMatch(/direction/);
+			expect(reason({ ...crowding, direction: "higher" })).toMatch("direction");
 			expect(reason({ ...crowding, direction: "lower" })).toBeNull();
 			// Love sits exactly at its usual: neither lower nor higher.
 			expect(
 				reason({ ...crowding, direction: "higher", domains: ["love", "work"] })
-			).toMatch(/direction/);
+			).toMatch("direction");
 		});
 	});
 
@@ -184,7 +189,7 @@ describe("gateInsight", () => {
 			sessions,
 		};
 		const r = gateInsight(absence(), noScore);
-		expect(r.ok ? null : r.reason).toMatch(/no score/i);
+		expect(r.ok ? null : r.reason).toMatch(NO_SCORE);
 	});
 
 	it("refuses a warming domain: shownNow would hide the insight until it unlocks", () => {
@@ -199,7 +204,7 @@ describe("gateInsight", () => {
 			sessions,
 		};
 		const r = gateInsight(absence(), warming);
-		expect(r.ok ? null : r.reason).toMatch(/warming/i);
+		expect(r.ok ? null : r.reason).toMatch(WARMING);
 	});
 
 	it("a per-domain insight names one domain", () => {
@@ -210,12 +215,12 @@ describe("gateInsight", () => {
 					domains: ["work", "health"],
 				})
 			)
-		).toMatch(/one domain/);
+		).toMatch("one domain");
 	});
 
 	it("refuses a reframe of one moment: sessions bunched in under two weeks", () => {
 		expect(reason(absence({ citedSessionIds: ["e", "h", "f"] }))).toMatch(
-			/spread/
+			"spread"
 		);
 		expect(
 			reason(
@@ -226,11 +231,11 @@ describe("gateInsight", () => {
 					text: SAY_AFTER,
 				})
 			)
-		).toMatch(/spread/);
+		).toMatch("spread");
 	});
 
 	it("refuses an absence resting on under three sessions", () => {
-		expect(reason(absence({ citedSessionIds: ["a", "f"] }))).toMatch(/three/);
+		expect(reason(absence({ citedSessionIds: ["a", "f"] }))).toMatch("three");
 	});
 
 	it("refuses 'where relief came from' when nothing cited ended lighter", () => {
@@ -241,7 +246,7 @@ describe("gateInsight", () => {
 			kind: "relief",
 			text,
 		});
-		expect(reason(relief)).toMatch(/lighter/);
+		expect(reason(relief)).toMatch("lighter");
 		expect(reason({ ...relief, citedSessionIds: ["a", "d"] })).toBeNull();
 	});
 
@@ -266,7 +271,7 @@ describe("gateInsight", () => {
 				{ domains, sessions: wedding }
 			)
 		).toMatchObject({
-			reason: expect.stringMatching(/work/),
+			reason: expect.stringMatching(WORK),
 		});
 	});
 
@@ -277,20 +282,20 @@ describe("gateInsight", () => {
 			kind: "say_vs_after",
 			text: SAY_AFTER,
 		});
-		expect(reason(d)).toMatch(/check-in/);
+		expect(reason(d)).toMatch("check-in");
 	});
 
 	describe("log recaps", () => {
 		it.each([
 			"Money & Home worry has arrived on Sunday evenings across nine weeks (Aug 9, Aug 30, Sept 20, Oct 4), each after rent.",
 		])("refuses a list of dates: %s", (text) => {
-			expect(reason(absence({ text }))).toMatch(/dates/);
+			expect(reason(absence({ text }))).toMatch("dates");
 		});
 
 		it.each([
 			"Work came up heavy in 6 of your last 10 conversations, and every one of them happened before a deadline landed.",
 		])("refuses a restated count: %s", (text) => {
-			expect(reason(absence({ text }))).toMatch(/count/);
+			expect(reason(absence({ text }))).toMatch("count");
 		});
 
 		it.each([
@@ -302,21 +307,21 @@ describe("gateInsight", () => {
 		it("refuses a string of their own quotes", () => {
 			const text =
 				"Over the summer you went from 'drowning' to 'stretched' to 'behind but managing' and now 'okay' about work.";
-			expect(reason(absence({ text }))).toMatch(/quotes/);
+			expect(reason(absence({ text }))).toMatch("quotes");
 		});
 	});
 
 	it("refuses internal numbers the person never sees", () => {
 		const text =
 			"In four months work has never once come in under intensity 6 for you, not even on the quiet weeks.";
-		expect(reason(absence({ text }))).toMatch(/internal/);
+		expect(reason(absence({ text }))).toMatch("internal");
 	});
 
 	it.each([
 		"Work, sleep and money all got heavier right after the nights the addiction came back up this autumn.",
 		"Your sleep symptoms show up in work and money sessions too, which looks like one disorder, not three.",
 	])("refuses sensitive or clinical words: %s", (text) => {
-		expect(reason(draft({ text }))).toMatch(/sensitive|clinical/);
+		expect(reason(draft({ text }))).toMatch(SENSITIVE_OR_CLINICAL);
 	});
 });
 

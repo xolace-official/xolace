@@ -61,8 +61,9 @@ export function SessionModeProvider({
 	const [, forceRefresh] = useReducer((n: number) => n + 1, 0);
 	const mode: SessionMode = computeMode();
 
-	const nightAppliedRef = useRef(false);
+	const nightAppliedRef = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the mode effect's deps.
 	const applyNightTheme = useCallback(() => {
 		if (nightAppliedRef.current) {
 			return;
@@ -73,6 +74,7 @@ export function SessionModeProvider({
 		setThemeWithFonts(NIGHT_VARIANT);
 	}, [setPreviousTheme]);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the mode effect's deps.
 	const restoreDayTheme = useCallback(() => {
 		if (!nightAppliedRef.current) {
 			return;
@@ -91,10 +93,11 @@ export function SessionModeProvider({
 			return;
 		}
 
-		const mode = storedTheme === "system" ? "dark" : storedTheme;
-		setThemeWithFonts(themeVariant(colorThemeId, mode));
+		const dayMode = storedTheme === "system" ? "dark" : storedTheme;
+		setThemeWithFonts(themeVariant(colorThemeId, dayMode));
 	}, [setPreviousTheme]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: applies or restores the night theme (Uniwind and the stored theme) as the mode changes.
 	useEffect(() => {
 		if (nightModeEnabled && mode === "night") {
 			applyNightTheme();
@@ -104,6 +107,7 @@ export function SessionModeProvider({
 	}, [mode, nightModeEnabled, applyNightTheme, restoreDayTheme]);
 
 	const [active, setActive] = useState(AppState.currentState === "active");
+	// biome-ignore lint/plugin/no-unreasoned-effect: an AppState listener that refreshes the mode on return.
 	useEffect(() => {
 		const handler = (state: AppStateStatus) => {
 			setActive(state === "active");
@@ -115,6 +119,8 @@ export function SessionModeProvider({
 		return () => sub.remove();
 	}, []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: mode retriggers this so the timer is rescheduled for the next boundary after each crossing.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer for the next day/night boundary while the app is active.
 	useEffect(() => {
 		if (!active) {
 			return;
@@ -123,6 +129,7 @@ export function SessionModeProvider({
 		return () => clearTimeout(id);
 	}, [active, mode]);
 
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
 	const value = useMemo(
 		() => ({ isNight: nightModeEnabled && mode === "night", mode }),
 		[mode, nightModeEnabled]

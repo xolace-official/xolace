@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { isSpecialty } from "@xolace/backend/convex/lib/specialties";
 import type { Id } from "@xolace/backend/dataModel";
@@ -60,7 +60,7 @@ export function useXolacer(
 					router.back();
 				})
 				.catch((error: unknown) => {
-					Sentry.captureException(error, { tags: { action: "block" } });
+					captureException(error, { tags: { action: "block" } });
 					setConfirming(false);
 					toast(THREAD.toast.blockFailed, {
 						description: THREAD.toast.tryAgain,

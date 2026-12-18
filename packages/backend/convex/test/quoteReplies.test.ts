@@ -9,10 +9,11 @@
  * ruled to have no verdict to record — and the wipe/deletion parity that is
  * supposed to be free, which is exactly the kind of freeness worth asserting.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, ragMock, rateLimiterMock } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const stub = vi.hoisted(() => ({ flagged: false, unavailable: false }));
 /** Keys handed to `rag.deleteByKeyAsync` — the reply purge's only evidence. */
@@ -61,9 +62,15 @@ const readQuote = (
 ) => user.root.run(async (ctx) => ctx.db.get("daily_quotes", quoteId));
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.flagged = false;
 	stub.unavailable = false;
 	ragDeletes.length = 0;
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 describe("replying to a quote", () => {
@@ -176,7 +183,7 @@ describe("loadRecentReplies (#314)", () => {
 								reply,
 								replyModeration: {
 									categories: [],
-									checkedAt: repliedAt!,
+									checkedAt: must(repliedAt, "repliedAt for a reply"),
 									flagged,
 								},
 							}),
@@ -225,15 +232,15 @@ describe("loadRecentReplies (#314)", () => {
 			text: "unchecked words",
 		});
 
-		const quote = await readQuote(user, quoteId);
-		expect(quote?.reply).toBe("unchecked words");
-		expect(quote?.replyModeration?.unavailable).toBe(true);
+		const quote = must(await readQuote(user, quoteId), "the quote");
+		expect(quote.reply).toBe("unchecked words");
+		expect(quote.replyModeration?.unavailable).toBe(true);
 
 		const replies = await user.root.query(
 			internal.ai.quotesDistiller.loadRecentReplies,
 			{
 				emotionalProfileId: user.profileId,
-				referenceDate: quote!.repliedAt!,
+				referenceDate: must(quote.repliedAt, "the quote's repliedAt"),
 			}
 		);
 		expect(replies).toEqual([]);

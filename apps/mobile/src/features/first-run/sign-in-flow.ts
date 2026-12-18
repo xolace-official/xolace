@@ -1,3 +1,4 @@
+import { noteFreshSignIn } from "@/lib/fresh-sign-in";
 import { isCancellation } from "./sign-in-errors";
 
 export type AuthProvider = "apple" | "google";
@@ -10,19 +11,19 @@ const HOLD_MS = 8000;
 
 type Cancel = () => void;
 
-export type HoldDeps = {
+export interface HoldDeps {
+	schedule: (run: () => void, ms: number) => Cancel;
 	setAccountPending: (pending: boolean) => void;
 	setSeatHeld: (held: boolean) => void;
-	schedule: (run: () => void, ms: number) => Cancel;
-};
+}
 
-export type SeatHold = {
-	begin: () => void;
+export interface SeatHold {
 	accountSettled: () => void;
-	release: () => void;
 	appState: (state: string) => void;
+	begin: () => void;
 	dispose: () => void;
-};
+	release: () => void;
+}
 
 let latestAttempt = 0;
 
@@ -79,24 +80,24 @@ export function createSeatHold(deps: HoldDeps): SeatHold {
 	};
 }
 
-type ClerkFlow = {
+interface ClerkFlow {
 	createdSessionId?: string | null;
 	setActive?: ((params: { session: string }) => Promise<void>) | null;
 	signUp?: { createdUserId?: string | null } | null;
-};
+}
 
-export type SignInDeps<P extends SignInProvider = AuthProvider> = {
-	hold: SeatHold;
-	isSignedIn: () => boolean;
-	signOut: () => Promise<unknown>;
-	start: (provider: P) => Promise<ClerkFlow>;
+export interface SignInDeps<P extends SignInProvider = AuthProvider> {
+	failed: (provider: P, error: unknown) => void;
 	getOrCreate: (args: {
 		authProvider: P;
 		authProviderAccountId: string;
 	}) => Promise<unknown>;
+	hold: SeatHold;
+	isSignedIn: () => boolean;
 	signedIn: (provider: P, isNewUser: boolean) => void;
-	failed: (provider: P, error: unknown) => void;
-};
+	signOut: () => Promise<unknown>;
+	start: (provider: P) => Promise<ClerkFlow>;
+}
 
 export async function runSignIn<P extends SignInProvider>(
 	provider: P,
@@ -114,6 +115,7 @@ export async function runSignIn<P extends SignInProvider>(
 		}
 		deps.hold.begin();
 		await setActive({ session: createdSessionId });
+		noteFreshSignIn();
 		try {
 			await deps.getOrCreate({
 				authProvider: provider,

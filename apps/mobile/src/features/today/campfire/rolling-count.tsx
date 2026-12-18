@@ -11,14 +11,14 @@ const ROLL_DELAY = 150;
 const FROM_OPACITY = 0.2;
 const SHOWN = { opacity: 1, translateY: 0 };
 
-type Props = {
-	value: number | null;
+interface Props {
 	play: boolean;
-	waiting: boolean;
 	reduced: boolean;
 	rest: string;
 	tail: string;
-};
+	value: number | null;
+	waiting: boolean;
+}
 
 export function RollingCount({
 	value,

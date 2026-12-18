@@ -42,6 +42,7 @@ import {
 	CLASSIFIER_VERSION,
 } from "../ai/providers/anthropic";
 import { domainOf } from "../lib/understandingVocab";
+import { must } from "../test/must.helpers";
 import {
 	INTENSITY_OFFSET,
 	readingsFromSession,
@@ -49,6 +50,8 @@ import {
 } from "./readings";
 import { computeSteadiness, type Reading } from "./steadiness";
 
+// claude-haiku-5-5 → haiku-5.5; a dated id (claude-haiku-5-5-20260101) maps the same
+const CLAUDE_MODEL_ID = /^claude-([a-z]+)-(\d+)-(\d+)/;
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 9, 8, 12);
 
@@ -164,13 +167,14 @@ describe("readingsFromSession", () => {
 	});
 
 	it("the classifier version names its model, so a model swap can't skip the version bump (#533)", () => {
-		// claude-haiku-5-5 → haiku-5.5; a dated id (claude-haiku-5-5-20260101) maps the same
-		const id = /^claude-([a-z]+)-(\d+)-(\d+)/;
 		expect(
 			CLASSIFIER_MODEL,
 			"model id format changed; update this check"
-		).toMatch(id);
-		const [, family, major, minor] = CLASSIFIER_MODEL.match(id)!;
+		).toMatch(CLAUDE_MODEL_ID);
+		const [, family, major, minor] = must(
+			CLASSIFIER_MODEL.match(CLAUDE_MODEL_ID),
+			"a Claude model id"
+		);
 		expect(CLASSIFIER_VERSION).toMatch(
 			new RegExp(`^classifier-v\\d+-${family}-${major}\\.${minor}$`)
 		);
@@ -248,10 +252,9 @@ describe("computeSteadiness", () => {
 		const days = [0, 1, 2, 3, 4].map((d) => NOW - (21 + d) * DAY);
 		const old = days.map((at) => r({ at, value: 0 }));
 		const recent = [r({ at: NOW, value: 100 })];
-		const work = compute([...old, ...recent]).domains[0];
+		const [work] = compute([...old, ...recent]).domains;
 		// old weights ≈ 2^-1…2^-(25/21); recent weight 1.
 		const w21 = days.reduce((s, at) => s + 2 ** (-(NOW - at) / (21 * DAY)), 0);
-		const w90 = days.reduce((s, at) => s + 2 ** (-(NOW - at) / (90 * DAY)), 0);
 		expect(work.state).toBe("settled");
 		expect(work.steadiness).toBeCloseTo(100 / (1 + w21), 6);
 		expect(work.baseline).toBe(0); // today's 100 is lately, not the usual
@@ -270,7 +273,7 @@ describe("computeSteadiness", () => {
 
 	it("warming: no number, until session readings land on 3 distinct days", () => {
 		const sameNight = [0, 1, 2, 3].map((h) => r({ at: NOW - h * 3_600_000 }));
-		const work = compute(sameNight).domains[0];
+		const [work] = compute(sameNight).domains;
 		expect(work).toMatchObject({
 			baseline: null,
 			sessionDays: 1,
@@ -292,8 +295,9 @@ describe("computeSteadiness", () => {
 	});
 
 	it("unlocked at 3 distinct days: steadiness shows, baseline does not", () => {
-		const work = compute([0, 1, 2].map((d) => r({ at: NOW - d * DAY })))
-			.domains[0];
+		const [work] = compute(
+			[0, 1, 2].map((d) => r({ at: NOW - d * DAY }))
+		).domains;
 		expect(work.state).toBe("unlocked");
 		expect(work.steadiness).toBeCloseTo(50, 9);
 		expect(work.baseline).toBeNull();
@@ -327,15 +331,18 @@ describe("computeSteadiness", () => {
 		const readings = [0, 1, 2].map((d) =>
 			r({ at: NOW - (40 + d) * DAY, value: 30 + d * 10 })
 		);
-		const later = computeSteadiness(readings, {
+		const [later] = computeSteadiness(readings, {
 			now: NOW + 200 * DAY,
 			timezone: "UTC",
-		}).domains[0];
-		const then = computeSteadiness(readings, {
+		}).domains;
+		const [then] = computeSteadiness(readings, {
 			now: NOW - 39 * DAY,
 			timezone: "UTC",
-		}).domains[0];
-		expect(later.steadiness).toBeCloseTo(then.steadiness!, 9);
+		}).domains;
+		expect(later.steadiness).toBeCloseTo(
+			must(then.steadiness, "the earlier steadiness"),
+			9
+		);
 		expect(later.state).toBe("unlocked");
 		expect(later.quiet).toBe(true);
 		expect(then.quiet).toBe(false);
@@ -347,7 +354,7 @@ describe("computeSteadiness", () => {
 			r({ at: NOW - 10 * DAY }),
 			r({ at: NOW + DAY, value: 0 }),
 		];
-		const work = compute(readings).domains[0];
+		const [work] = compute(readings).domains;
 		expect(work.readings).toHaveLength(1);
 		expect(work.raw.steadiness).toBeCloseTo(50, 9);
 	});
@@ -391,11 +398,11 @@ describe("computeSteadiness", () => {
 		const twoDays = [r({ at: NOW - 40 * DAY }), r({ at: NOW - DAY })];
 		const unlocked = [{ at: NOW - 50 * DAY, domain: "work" as const }];
 		expect(compute(twoDays).domains[0].state).toBe("warming");
-		const held = computeSteadiness(twoDays, {
+		const [held] = computeSteadiness(twoDays, {
 			now: NOW,
 			timezone: "UTC",
 			unlocked,
-		}).domains[0];
+		}).domains;
 		expect(held).toMatchObject({ state: "unlocked", steadiness: 50 });
 		expect(
 			computeSteadiness(twoDays, {

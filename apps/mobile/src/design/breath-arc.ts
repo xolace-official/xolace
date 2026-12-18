@@ -33,8 +33,18 @@ const lerp = (a: number, b: number, t: number) => {
 	return a + (b - a) * t;
 };
 
-export type Box = { x: number; y: number; w: number; h: number; r: number };
-export type Arcs = { top: Box; bot: Box; seamY: number };
+export interface Box {
+	h: number;
+	r: number;
+	w: number;
+	x: number;
+	y: number;
+}
+export interface Arcs {
+	bot: Box;
+	seamY: number;
+	top: Box;
+}
 
 export function arcsAt(
 	W: number,

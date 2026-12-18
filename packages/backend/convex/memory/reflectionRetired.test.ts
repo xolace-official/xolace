@@ -22,6 +22,9 @@ import {
 } from "../test/mocks.helpers";
 import { openMemory } from "./gate";
 
+const PROFILE_WRITE_PROMPT =
+	/profile rules above|profile write|update_profile_section/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -46,20 +49,20 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (args: { system: string; tools?: { name: string }[] }) => {
+			create: (args: { system: string; tools?: { name: string }[] }) => {
 				model.calls.push({
 					system: args.system,
 					tools: (args.tools ?? []).map((t) => t.name),
 				});
 				const turn = args.tools ? model.agent.shift() : undefined;
-				return {
+				return Promise.resolve({
 					content: turn
 						? turn.map((t, i) => ({ id: `tool_${i}`, type: "tool_use", ...t }))
 						: [{ text: "Heading somewhere lighter.", type: "text" }],
 					id: `msg_${model.calls.length}`,
 					stop_reason: turn ? "tool_use" : "end_turn",
 					usage: { input_tokens: 900, output_tokens: 200 },
-				};
+				});
 			},
 		},
 	}),
@@ -201,9 +204,7 @@ describe("the consolidation pass", () => {
 		expect(model.calls[0]?.tools).toContain("write_signature");
 		expect(model.calls[0]?.tools).not.toContain("update_profile_section");
 		expect(model.calls[0]?.system).not.toContain("update_profile_section");
-		expect(model.calls[0]?.system).not.toMatch(
-			/profile rules above|profile write|update_profile_section/
-		);
+		expect(model.calls[0]?.system).not.toMatch(PROFILE_WRITE_PROMPT);
 		expect(await semanticVersions()).toEqual([]);
 		expect(anchored).toBe(true);
 		const memory = await user.root.run((ctx) =>

@@ -20,25 +20,35 @@ import { CONTACT_PATTERNS, streamRegexOf } from "./contactPatterns";
 
 /** The fields of a channel type this plan reads or writes. Stream returns many
  * more; they are passed through untouched because the PUT only carries these. */
-export type ChannelTypeConfig = {
+export interface ChannelTypeConfig {
 	automod?: string;
 	automod_behavior?: string;
 	max_message_length?: number;
 	skip_last_msg_update_for_system_msgs?: boolean;
 	[key: string]: unknown;
-};
+}
 
-export type BlockListRule = { name: string; action: string };
-export type BlockListPolicy = { enabled: boolean; rules: BlockListRule[] };
+export interface BlockListRule {
+	action: string;
+	name: string;
+}
+export interface BlockListPolicy {
+	enabled: boolean;
+	rules: BlockListRule[];
+}
 
 /** The v2 moderation policy fields this plan reads or writes. */
-export type ModerationPolicy = {
-	key: string;
+export interface ModerationPolicy {
 	block_list_config?: BlockListPolicy | null;
+	key: string;
 	[key: string]: unknown;
-};
+}
 
-export type BlockListConfig = { name: string; type: string; words: string[] };
+export interface BlockListConfig {
+	name: string;
+	type: string;
+	words: string[];
+}
 
 /**
  * Regex rules, RE2 syntax (Stream's matcher — no lookaround). Each is one
@@ -71,11 +81,11 @@ export const DESIRED_BLOCK_LIST_POLICY: BlockListPolicy = {
 	],
 };
 
-export type ChannelTypePlan = {
-	changes: Record<string, { from: unknown; to: unknown }>;
+export interface ChannelTypePlan {
 	/** The PUT body; the three fields the API marks required ride along. */
 	body: ChannelTypeConfig;
-};
+	changes: Record<string, { from: unknown; to: unknown }>;
+}
 
 export function planChannelTypeUpdate(
 	current: ChannelTypeConfig,
@@ -125,7 +135,12 @@ export function planModerationPolicy(
 		key: current.key,
 	};
 	for (const [k, val] of Object.entries(current)) {
-		if (k.endsWith("_config") && k !== "block_list_config" && val != null) {
+		if (
+			k.endsWith("_config") &&
+			k !== "block_list_config" &&
+			val !== null &&
+			val !== undefined
+		) {
 			body[k] = val;
 		}
 	}
@@ -190,16 +205,16 @@ export const DESIRED_XOLACE_BROADCAST: {
 
 export type DesiredXolaceBroadcast = typeof DESIRED_XOLACE_BROADCAST;
 
-export type XolaceBroadcastConfig = {
+export interface XolaceBroadcastConfig {
 	automod?: string;
 	automod_behavior?: string;
+	grants?: Record<string, string[]>;
 	max_message_length?: number;
 	read_events?: boolean;
-	typing_events?: boolean;
 	replies?: boolean;
-	grants?: Record<string, string[]>;
+	typing_events?: boolean;
 	[key: string]: unknown;
-};
+}
 
 export type XolaceBroadcastPlan =
 	| { op: "create"; body: Record<string, unknown> }

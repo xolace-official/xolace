@@ -20,6 +20,9 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
+const SESSION_HEADER = /^Session (\d+)/m;
+const NOT_A_WHOLE_ANSWER = /not a whole answer/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -48,11 +51,11 @@ const model = vi.hoisted(() => ({
 	prompts: [] as string[],
 }));
 
-/** The number of the session in an extraction prompt whose words hold `said`. */
-const sessionHolding = (prompt: string, said: string) => {
-	const parts = prompt.split(/^Session (\d+)/m);
+/** The number of the session in an extraction prompt whose words hold `words`. */
+const sessionHolding = (prompt: string, words: string) => {
+	const parts = prompt.split(SESSION_HEADER);
 	for (let i = 1; i < parts.length; i += 2) {
-		if (parts[i + 1]?.includes(said)) {
+		if (parts[i + 1]?.includes(words)) {
 			return Number(parts[i]);
 		}
 	}
@@ -64,10 +67,10 @@ function reply(system: string, prompt: string): string {
 		model.calls.push("extract");
 		model.prompts.push(prompt);
 		if (model.badExtractions > 0) {
-			model.badExtractions--;
+			model.badExtractions -= 1;
 			return '{"items":[{"session":1,"type":"fa';
 		}
-		const items = [];
+		const items: Record<string, string | number>[] = [];
 		const manager = sessionHolding(prompt, ALASTAIR_SAID);
 		if (manager) {
 			items.push({
@@ -117,7 +120,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	getAnthropicClient: () => ({
 		messages: {
 			create: async (args: {
-				system: string;
+				system?: string;
 				messages: { content: string }[];
 			}) => ({
 				content: [
@@ -334,7 +337,7 @@ describe("the memory eval's write", () => {
 					sessionIds,
 				})
 			)
-		).rejects.toThrow(/not a whole answer/);
+		).rejects.toThrow(NOT_A_WHOLE_ANSWER);
 		expect(model.calls.filter((c) => c === "extract")).toHaveLength(5);
 	});
 });

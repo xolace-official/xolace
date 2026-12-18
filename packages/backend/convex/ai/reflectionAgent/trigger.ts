@@ -67,7 +67,7 @@ export const onSessionComplete = internalAction({
 				internal.memory.profile.hasMemoryProfile,
 				{ profileId: args.emotionalProfileId }
 			);
-			const { ok } = retired
+			const { ok }: { ok: boolean } = retired
 				? { ok: false }
 				: await rateLimiter.limit(ctx, "reflectionLightPass", { key });
 			if (ok) {

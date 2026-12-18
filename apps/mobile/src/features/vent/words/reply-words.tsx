@@ -19,7 +19,7 @@ export function ReplyWords() {
 	const k = Math.min(PixelRatio.getFontScale(), BODY_MAX_SCALE);
 	const wrap = useRef<LayoutRectangle | null>(null);
 	const boxes = useRef<(LayoutRectangle | null)[]>(words.map(() => null));
-	const sent = useRef(false);
+	const sent = useRef<boolean>(false);
 	const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
 
 	const report = () => {
@@ -58,6 +58,7 @@ export function ReplyWords() {
 				{words.map((word, i) => (
 					<LitWord
 						fontSize={FONT}
+						// biome-ignore lint/suspicious/noArrayIndexKey: the words of one reply only grow at the end, never reorder
 						key={`${i}-${word}`}
 						lineHeight={LINE}
 						onLayout={(b) => {

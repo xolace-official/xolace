@@ -25,32 +25,33 @@ const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async (_ctx: unknown, key: string) => {
+		deleteObject: (_ctx: unknown, key: string) => {
 			bucket.delete(key);
+			return Promise.resolve();
 		},
 		getUrl: async (key: string) => `https://r2.test/${key}`,
-		store: async (
+		store: (
 			_ctx: unknown,
 			bytes: Uint8Array,
 			opts: { key: string; type: string }
 		) => {
 			bucket.set(opts.key, new Uint8Array(bytes));
-			return opts.key;
+			return Promise.resolve(opts.key);
 		},
 	},
 }));
 vi.mock("../ai/pieces/check", () => ({
 	checkPieceWords: async () => ({ kind: "pass" }),
 }));
-type Pushed = {
+interface Pushed {
 	emotionalProfileId: string;
 	notification: { title?: string; body?: string; data?: unknown };
-};
+}
 const pushes = vi.hoisted(() => ({ sent: [] as Pushed[] }));
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Pushed) => {
+	sendPushToProfile: (_ctx: unknown, args: Pushed) => {
 		pushes.sent.push(args);
-		return 1;
+		return Promise.resolve(1);
 	},
 }));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -102,10 +103,10 @@ const titled = (title: string | undefined) => ({
 	}),
 });
 
-type Body = {
-	music_length_ms?: number;
+interface Body {
 	composition_plan?: { chunks: { duration_ms: number }[] };
-};
+	music_length_ms?: number;
+}
 
 /** ElevenLabs as the test sets it: a piece with this title, or an answer. */
 const elevenlabs = vi.hoisted(() => ({
@@ -123,19 +124,19 @@ beforeEach(() => {
 	vi.stubEnv("ELEVENLABS_MUSIC_API_KEY", "key");
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async (url: string, init: RequestInit) => {
+		vi.fn((url: string, init: RequestInit) => {
 			if (elevenlabs.answer) {
-				return elevenlabs.answer();
+				return Promise.resolve(elevenlabs.answer());
 			}
 			if (url.includes("/v1/music/plan")) {
-				return new Response(JSON.stringify({ chunks: [] }));
+				return Promise.resolve(Response.json({ chunks: [] }));
 			}
 			const body = JSON.parse(String(init.body)) as Body;
 			const asked =
 				body.composition_plan?.chunks.reduce((s, c) => s + c.duration_ms, 0) ??
 				body.music_length_ms ??
 				0;
-			return detailed(titled(elevenlabs.title), asked);
+			return Promise.resolve(detailed(titled(elevenlabs.title), asked));
 		})
 	);
 });

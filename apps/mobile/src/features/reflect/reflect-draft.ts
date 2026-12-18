@@ -1,10 +1,15 @@
 import { useAuth } from "@clerk/expo";
+import { captureException } from "@sentry/react-native";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import type { ReflectionStateName } from "@/features/reflect/session/types";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 
-type StoredDraft = { userId: string; text: string; savedAt: number };
+interface StoredDraft {
+	savedAt: number;
+	text: string;
+	userId: string;
+}
 
 const KEY = "xolace-reflect-draft";
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -40,12 +45,18 @@ export function clearReflectDraft(): Promise<void> {
 	clearTimeout(pendingWrite);
 	pendingWrite = undefined;
 	pendingSave = undefined;
-	return zustandJSONStorage.removeItem(KEY).catch(() => {});
+	// A failed remove leaves the text on disk until it expires (MAX_AGE_MS), so a
+	// wipe or a sent reflection could come back: reported, without the draft.
+	return zustandJSONStorage.removeItem(KEY).catch((error: unknown) => {
+		captureException(error);
+	});
 }
 
 export function wipeReflectDraft(): Promise<void> {
 	const cleared = clearReflectDraft();
-	wipeListeners.forEach((listener) => listener());
+	for (const listener of wipeListeners) {
+		listener();
+	}
 	return cleared;
 }
 
@@ -68,7 +79,7 @@ export function usePersistReflectDraft(
 			return;
 		}
 		if (!text.trim()) {
-			void clearReflectDraft();
+			clearReflectDraft();
 			return;
 		}
 		const save = () => {
@@ -76,9 +87,9 @@ export function usePersistReflectDraft(
 			pendingWrite = undefined;
 			pendingSave = undefined;
 			const draft: StoredDraft = { savedAt: Date.now(), text, userId };
-			void zustandJSONStorage
-				.setItem(KEY, JSON.stringify(draft))
-				.catch(() => {});
+			zustandJSONStorage.setItem(KEY, JSON.stringify(draft)).catch(() => {
+				// Best effort: an unsaved draft only loses the restore after a kill.
+			});
 		};
 		const timer = setTimeout(save, WRITE_DEBOUNCE_MS);
 		pendingWrite = timer;

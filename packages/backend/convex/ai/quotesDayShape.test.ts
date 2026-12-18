@@ -26,15 +26,12 @@ vi.mock("./providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("./providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (req: {
-				messages: { content: string }[];
-				system?: unknown;
-			}) => {
+			create: (req: { messages: { content: string }[]; system?: unknown }) => {
 				model.prompts.push({
 					system: typeof req.system === "string" ? req.system : "",
 					user: req.messages[0].content,
 				});
-				return {
+				return Promise.resolve({
 					content: [
 						{
 							text: '{"seeds":["a"],"title":"Quiet Ground","quote":"You can stand in the weather and still be the one who stays."}',
@@ -43,7 +40,7 @@ vi.mock("./providers/anthropic", async (orig) => ({
 					],
 					id: "msg_1",
 					usage: { input_tokens: 900, output_tokens: 40 },
-				};
+				});
 			},
 		},
 	}),

@@ -37,15 +37,15 @@ function useFixtureRows() {
 	return { actions, deleting };
 }
 
-export type ConnectFixture = {
+export interface ConnectFixture {
 	conversations?: ConversationRow[];
-	stream?: StreamSnapshot;
 	directory?: DirectoryRow[] | null;
-	segment?: Segment;
 	filter?: string | null;
-	status?: ChatStatus;
 	loading?: boolean;
-};
+	segment?: Segment;
+	status?: ChatStatus;
+	stream?: StreamSnapshot;
+}
 
 export function FixtureConnect({
 	conversations = CONVERSATIONS,

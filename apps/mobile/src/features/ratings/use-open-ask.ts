@@ -1,8 +1,9 @@
-import { router, usePathname } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { usePathname } from "expo-router";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import { tappedSince } from "@/lib/last-notification-tap";
+import { sendRoute } from "@/lib/navigation-gate";
 import { LATEST_RELEASE } from "@/lib/release-notes";
 import { ratingsOf } from "@/store/ratings-slice";
 import { useAppStore } from "@/store/store";
@@ -18,29 +19,37 @@ import {
 
 const TAP_SLACK_MS = 2000;
 
-type Open = { at: number; firstRun: boolean };
-
-export type OpenAskProps = {
+interface Open {
+	at: number;
 	firstRun: boolean;
-	revealed: boolean;
-};
+}
 
-export function useOpenAsk({ firstRun, revealed }: OpenAskProps): void {
+export interface OpenAskProps {
+	firstRun: boolean;
+	/**
+	 * Nothing covers the app. While the app lock covers it nothing is asked; the open's
+	 * ask waits and runs after unlock, after the usual settle delay.
+	 */
+	uncovered: boolean;
+}
+
+export function useOpenAsk({ firstRun, uncovered }: OpenAskProps): void {
 	const pathname = usePathname();
 	const ctx = useFullContext();
-	const path = useRef(pathname);
-	const linked = useRef(false);
+	const pathnameNow = useEffectEvent(() => pathname);
+	const linked = useRef<boolean>(false);
 	const [urlRead, setUrlRead] = useState(false);
 	const [open, setOpen] = useState<Open | null>(() => ({ at: 0, firstRun }));
 	const noteRatingsSignal = useAppStore((s) => s.noteRatingsSignal);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: notes a help-route visit in the ratings store as navigation reaches one.
 	useEffect(() => {
-		path.current = pathname;
 		if (isHelpRoute(pathname)) {
 			noteRatingsSignal("help");
 		}
 	}, [pathname, noteRatingsSignal]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: reads the launch URL and listens for links (Linking) and AppState.
 	useEffect(() => {
 		let alive = true;
 		Linking.getInitialURL()
@@ -75,8 +84,9 @@ export function useOpenAsk({ firstRun, revealed }: OpenAskProps): void {
 
 	const createdAt = ctx?.user.createdAt;
 	const cardWaiting = ctx?.hasPendingFollowUp ?? false;
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that decides whether to open the rating ask once the app is uncovered.
 	useEffect(() => {
-		if (!(open && revealed && urlRead) || createdAt === undefined) {
+		if (!(open && uncovered && urlRead) || createdAt === undefined) {
 			return;
 		}
 		const timer = setTimeout(() => {
@@ -91,7 +101,7 @@ export function useOpenAsk({ firstRun, revealed }: OpenAskProps): void {
 			const moment = {
 				blocked: store.homeSheetBlocking,
 				linked: linked.current || tappedSince(open.at),
-				pathname: path.current,
+				pathname: pathnameNow(),
 			};
 			linked.current = false;
 			const now = Date.now();
@@ -112,14 +122,20 @@ export function useOpenAsk({ firstRun, revealed }: OpenAskProps): void {
 				store.setRatings(patch);
 			}
 			if (plan?.whatsNew) {
-				router.push({
-					params: { next: plan.rate ? "rate" : "close" },
-					pathname: "/ratings/whats-new",
+				sendRoute({
+					action: "push",
+					href: {
+						params: { next: plan.rate ? "rate" : "close" },
+						pathname: "/ratings/whats-new",
+					},
 				});
 			} else if (plan?.rate) {
-				router.push({ params: { from: "open" }, pathname: "/ratings/rate" });
+				sendRoute({
+					action: "push",
+					href: { params: { from: "open" }, pathname: "/ratings/rate" },
+				});
 			}
 		}, RATING_RULES.openSettleMs);
 		return () => clearTimeout(timer);
-	}, [open, revealed, urlRead, createdAt, cardWaiting]);
+	}, [open, uncovered, urlRead, createdAt, cardWaiting]);
 }

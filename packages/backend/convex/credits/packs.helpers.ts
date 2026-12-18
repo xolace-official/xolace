@@ -14,16 +14,16 @@ const SECRET_KEY = "sk_test_v2";
 const PROJECT = "proj_test";
 
 /** One purchase as v2 lists it (trimmed to the fields a grant reads). */
-type Listed = {
-	object: "purchase";
+interface Listed {
+	environment: string;
 	id: string;
+	object: "purchase";
 	/** RevenueCat's own product id ("prod…"), not the store identifier. */
 	product_id: string;
-	store_purchase_identifier: string;
-	environment: string;
-	store: string;
 	status: string;
-};
+	store: string;
+	store_purchase_identifier: string;
+}
 
 /** RevenueCat's product id for a store identifier, as the stub hands them out. */
 export const rcProductId = (storeIdentifier: string) =>
@@ -35,7 +35,11 @@ const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 export const PLUS_ENTITLEMENT_RC_ID = "entl_plus";
 
 /** A promotional entitlement grant, as RevenueCat was asked for it. */
-type Grant = { customer: string; entitlementId: string; expiresAt: number };
+interface Grant {
+	customer: string;
+	entitlementId: string;
+	expiresAt: number;
+}
 
 /**
  * Stubs `fetch` with RevenueCat's v2 shapes: the customer purchases list
@@ -117,8 +121,8 @@ export function stubRevenueCat() {
 			entitlement_id: string;
 			expires_at: number;
 		};
-		const asked: Grant = { customer, entitlementId, expiresAt };
-		grantRequests.push(asked);
+		const request: Grant = { customer, entitlementId, expiresAt };
+		grantRequests.push(request);
 		const fails = state.grantFails;
 		const failing = fails.count > 0;
 		if (failing) {
@@ -134,7 +138,7 @@ export function stubRevenueCat() {
 				Math.abs(g.expiresAt - expiresAt) <= TWO_HOURS_MS
 		);
 		if (!duplicate) {
-			grants.push(asked);
+			grants.push(request);
 		}
 		return failing
 			? new Response(null, { status: fails.status })
@@ -176,17 +180,17 @@ export function stubRevenueCat() {
 
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+		vi.fn((input: string | URL | Request, init?: RequestInit) => {
 			const raw = String(input instanceof Request ? input.url : input);
 			if (!raw.startsWith(`${api}${base}/`)) {
-				return new Response(null, { status: 200 });
+				return Promise.resolve(new Response(null, { status: 200 }));
 			}
 			const auth = new Headers(init?.headers).get("Authorization");
 			if (auth !== `Bearer ${SECRET_KEY}`) {
-				return new Response(null, { status: 401 });
+				return Promise.resolve(new Response(null, { status: 401 }));
 			}
 			if (state.down > 0) {
-				return new Response(null, { status: state.down });
+				return Promise.resolve(new Response(null, { status: state.down }));
 			}
 			const url = new URL(raw);
 			const [kind, id, sub, action] = url.pathname
@@ -194,7 +198,7 @@ export function stubRevenueCat() {
 				.split("/")
 				.map(decodeURIComponent);
 			if (kind === "customers" && id && sub === "purchases") {
-				return listPage(id, url);
+				return Promise.resolve(listPage(id, url));
 			}
 			if (
 				kind === "customers" &&
@@ -216,45 +220,49 @@ export function stubRevenueCat() {
 			}
 			if (kind === "customers" && id && sub === "subscriptions") {
 				// Promotional grants, over or not, as the subscriptions they are.
-				return Response.json({
-					items: grants
-						.filter((g) => g.customer === id)
-						.map((g, i) => ({
-							current_period_ends_at: g.expiresAt,
-							ends_at: g.expiresAt,
-							entitlements: {
-								items: [{ id: g.entitlementId, object: "entitlement" }],
-								object: "list",
-							},
-							id: `sub${i}`,
-							object: "subscription",
-							product_id: null,
-							store: "promotional",
-						})),
-					object: "list",
-				});
+				return Promise.resolve(
+					Response.json({
+						items: grants
+							.filter((g) => g.customer === id)
+							.map((g, i) => ({
+								current_period_ends_at: g.expiresAt,
+								ends_at: g.expiresAt,
+								entitlements: {
+									items: [{ id: g.entitlementId, object: "entitlement" }],
+									object: "list",
+								},
+								id: `sub${i}`,
+								object: "subscription",
+								product_id: null,
+								store: "promotional",
+							})),
+						object: "list",
+					})
+				);
 			}
 			if (kind === "entitlements" && !id) {
-				return Response.json({
-					items: [
-						{
-							id: "entl_other",
-							lookup_key: "Xolace Pro",
-							object: "entitlement",
-						},
-						{
-							id: PLUS_ENTITLEMENT_RC_ID,
-							lookup_key: "xolace-plus",
-							object: "entitlement",
-						},
-					],
-					object: "list",
-				});
+				return Promise.resolve(
+					Response.json({
+						items: [
+							{
+								id: "entl_other",
+								lookup_key: "Xolace Pro",
+								object: "entitlement",
+							},
+							{
+								id: PLUS_ENTITLEMENT_RC_ID,
+								lookup_key: "xolace-plus",
+								object: "entitlement",
+							},
+						],
+						object: "list",
+					})
+				);
 			}
 			if (kind === "products" && id && !sub) {
-				return product(id);
+				return Promise.resolve(product(id));
 			}
-			return new Response(null, { status: 404 });
+			return Promise.resolve(new Response(null, { status: 404 }));
 		})
 	);
 	return {

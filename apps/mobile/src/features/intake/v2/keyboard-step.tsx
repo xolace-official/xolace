@@ -4,10 +4,10 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 const FLEX_1 = { flex: 1 };
 
-type Props = {
+interface Props {
 	children: ReactNode;
 	footer: ReactNode;
-};
+}
 
 export function KeyboardStep({ children, footer }: Props) {
 	return (

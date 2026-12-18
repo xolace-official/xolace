@@ -16,12 +16,12 @@ import {
 
 const PARAGRAPH_GAP = 8;
 
-type SheetProps = {
-	size: "write" | "read";
-	text?: string;
+interface SheetProps {
 	children?: ReactNode;
+	size: "write" | "read";
 	style?: StyleProp<ViewStyle>;
-};
+	text?: string;
+}
 
 export function LetterSheet({ size, text, children, style }: SheetProps) {
 	const ink = useLetterInk();
@@ -42,7 +42,7 @@ export function LetterSheet({ size, text, children, style }: SheetProps) {
 				style,
 			]}
 		>
-			{text == null ? children : <LetterText size={size} text={text} />}
+			{text === undefined ? children : <LetterText size={size} text={text} />}
 		</View>
 	);
 }
@@ -58,17 +58,16 @@ function LetterText({
 	className?: string;
 	numberOfLines?: number;
 }) {
-	return text
-		.split("\n")
-		.map((para, i) => (
-			<LetterLine
-				className={className}
-				key={i}
-				numberOfLines={numberOfLines}
-				size={size}
-				text={para}
-			/>
-		));
+	return text.split("\n").map((para, i) => (
+		<LetterLine
+			className={className}
+			// biome-ignore lint/suspicious/noArrayIndexKey: the paragraphs of one letter's text, in order
+			key={i}
+			numberOfLines={numberOfLines}
+			size={size}
+			text={para}
+		/>
+	));
 }
 
 export function LetterLine({

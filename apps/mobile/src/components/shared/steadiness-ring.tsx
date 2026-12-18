@@ -25,17 +25,17 @@ const NOTCH_W = 2.2;
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-type Props = {
+interface Props {
+	children?: ReactNode;
+	dashed?: boolean;
+	fill?: SharedValue<number>;
+	icon: IconName;
 	size: number;
 	stroke?: number;
-	value: number | null;
 	tone: RingTone;
-	dashed?: boolean;
-	icon: IconName;
 	usual?: number | null;
-	fill?: SharedValue<number>;
-	children?: ReactNode;
-};
+	value: number | null;
+}
 
 export function SteadinessRing({
 	size,
@@ -74,7 +74,9 @@ export function SteadinessRing({
 		transform: rotate,
 	} as const;
 	const notch =
-		usual == null ? null : ((START + (SWEEP * usual) / 100) * Math.PI) / 180;
+		usual === null || usual === undefined
+			? null
+			: ((START + (SWEEP * usual) / 100) * Math.PI) / 180;
 
 	return (
 		<View

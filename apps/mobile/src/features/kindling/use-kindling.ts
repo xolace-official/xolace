@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigation, useRouter } from "expo-router";
@@ -23,7 +23,7 @@ import { firstOfferShown } from "./offers-shown";
 import { twigBrowseHref, twigHref, twigSlug } from "./twig-links";
 import { useXolacerMatch } from "./use-xolacer-match";
 
-const report = (error: unknown) => Sentry.captureException(error);
+const report = (error: unknown) => captureException(error);
 const tryAgain = (label: string) =>
 	toast(label, { description: COPY.toast.again, variant: "danger" });
 

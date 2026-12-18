@@ -4,14 +4,14 @@
  * timezone counts as UTC, as on the server.
  */
 
-type WallClock = {
-	year: number;
-	month: number;
+interface WallClock {
 	day: number;
 	hour: number;
 	minute: number;
+	month: number;
 	second: number;
-};
+	year: number;
+}
 
 function wallClock(at: number, timeZone: string): WallClock {
 	const parts = new Intl.DateTimeFormat("en-US", {

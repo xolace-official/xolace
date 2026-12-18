@@ -1,7 +1,10 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
-import * as Notifications from "expo-notifications";
+import {
+	cancelScheduledNotificationAsync,
+	getAllScheduledNotificationsAsync,
+} from "expo-notifications";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -21,9 +24,10 @@ const useHandoverMemory = create<HandoverMemory>()(
 );
 
 async function cancelLegacyReminders(): Promise<void> {
-	const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+	const scheduled = await getAllScheduledNotificationsAsync();
 	for (const id of legacyReminderIds(scheduled)) {
-		await Notifications.cancelScheduledNotificationAsync(id);
+		// biome-ignore lint/performance/noAwaitInLoops: one cancel at a time, so a failed cancel stops the rest and skips the handover as before
+		await cancelScheduledNotificationAsync(id);
 	}
 }
 

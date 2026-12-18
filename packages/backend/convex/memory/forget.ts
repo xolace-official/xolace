@@ -428,7 +428,7 @@ export const scanMentions = internalAction({
 				forgetId: args.forgetId,
 				sessionIds: page.sessionIds,
 			});
-			live = added.live;
+			({ live } = added);
 			if (added.rebuild.length > 0) {
 				await memoryPool.enqueueAction(
 					ctx,

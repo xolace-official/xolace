@@ -156,7 +156,7 @@ export async function purgeSessions(
 
 		// Server-capped at MAX_TURNS (sessionTurns.ts), but drain in batches
 		// anyway so a cap change can't silently strand rows.
-		let turns;
+		let turns: Doc<"session_turns">[];
 		do {
 			turns = await ctx.db
 				.query("session_turns")
@@ -169,7 +169,7 @@ export async function purgeSessions(
 
 		// A companion talk's transcript (#588): bounded by the talk ceiling, but
 		// drain in batches all the same.
-		let lines;
+		let lines: Doc<"talk_turns">[];
 		do {
 			lines = await ctx.db
 				.query("talk_turns")

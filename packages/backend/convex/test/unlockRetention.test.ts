@@ -25,6 +25,7 @@ import {
 	ragMock,
 	revenuecatMock,
 } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
@@ -97,16 +98,19 @@ const stamps = (user: SeededUser) =>
 
 /** Work unlocked tonight; six months and five days on, retention runs (and its prune). */
 async function unlockedThenRetained(
-	between: (user: SeededUser) => Promise<void> = async () => {}
+	between: (user: SeededUser) => Promise<void> = () => Promise.resolve()
 ) {
 	const user = await asNewUser();
 	await user.root.run(async (ctx) => {
-		const p = (await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique())!;
+		const p = must(
+			await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) =>
+					q.eq("emotionalProfileId", user.profileId)
+				)
+				.unique(),
+			"preferences"
+		);
 		await ctx.db.patch("preferences", p._id, {
 			dataRetentionPreference: "6_months",
 		});

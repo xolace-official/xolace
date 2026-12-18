@@ -29,27 +29,27 @@ function twigMake(t: ServerTwig): TwigMake {
 	return t.offer ? { kind: "offer" } : { kind: "none" };
 }
 
-export type TrailTwig = {
-	id: string;
-	kind: string;
-	title: string;
-	why: string;
-	detail: string | null;
-	trailEyebrow: string;
-	cardEyebrow: string;
+export interface TrailTwig {
 	action: string;
 	again: string | null;
-	tint: TintKey;
 	browsable: boolean;
-	make: TwigMake;
-};
-
-export type TrailView = {
+	cardEyebrow: string;
+	detail: string | null;
 	id: string;
+	kind: string;
+	make: TwigMake;
+	tint: TintKey;
+	title: string;
+	trailEyebrow: string;
+	why: string;
+}
+
+export interface TrailView {
 	generatedAt: number;
-	twigs: TrailTwig[];
+	id: string;
 	states: TwigState[];
-};
+	twigs: TrailTwig[];
+}
 
 const SERVER_STATE = {
 	done: "done",
@@ -124,11 +124,11 @@ export function keptView(
 	};
 }
 
-export type LocalStates = {
-	undo: string | null;
+export interface LocalStates {
 	skipped: ReadonlySet<string>;
 	tended: ReadonlySet<string>;
-};
+	undo: string | null;
+}
 
 export function effectiveStates(view: TrailView, local: LocalStates) {
 	return view.twigs.map((t, i): TwigState => {
@@ -230,11 +230,21 @@ function makeNote(make: TwigMake): string | null {
 	return make.kind === "making" ? COPY.make.making : null;
 }
 
+interface CardText {
+	ai: boolean;
+	eyebrow: string;
+	note: string | null;
+	row: CardRow;
+	title: string;
+	tone: CardTone;
+	why: string;
+}
+
 export function cardText(
 	twigs: readonly TrailTwig[],
 	states: readonly TwigState[],
 	id: number
-) {
+): CardText {
 	const twig = twigs[id];
 	const state = states[id];
 	if (!(twig && state)) {
@@ -247,6 +257,7 @@ export function cardText(
 			eyebrow = A.eyebrowSome;
 		}
 		return {
+			ai: false,
 			eyebrow,
 			note: null,
 			row: "all" as CardRow,
@@ -256,6 +267,7 @@ export function cardText(
 		};
 	}
 	const base = {
+		ai: true, // the twig's why (and a try's title) are the model's words
 		note: null as string | null,
 		row: state as CardRow,
 		title: twig.title,

@@ -1,17 +1,17 @@
 import type { CustomerInfo, PurchasesOfferings } from "react-native-purchases";
 
-type StartSdk = {
+interface StartSdk {
 	configure: () => void;
 	getCustomerInfo: () => Promise<CustomerInfo>;
 	getOfferings: () => Promise<PurchasesOfferings>;
-};
+}
 
-type RevenueCatStart = {
+interface RevenueCatStart {
 	configured: boolean;
 	customerInfo: CustomerInfo | null;
-	offerings: PurchasesOfferings | null;
 	errors: unknown[];
-};
+	offerings: PurchasesOfferings | null;
+}
 
 export async function startRevenueCat(sdk: StartSdk): Promise<RevenueCatStart> {
 	try {

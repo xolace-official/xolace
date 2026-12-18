@@ -8,13 +8,13 @@ import { NO_WORDS, type PlanSections, type Words } from "./words-model";
  * that wrote them, like letters' device memory, and stamped with when
  * (`Stamp`), so a wipe or deletion that began later drops them.
  */
-export type Composing = {
-	words: Words;
-	/** The maker picked a length: Lyrics no longer moves it (#1000). */
-	picked: boolean;
+export interface Composing {
 	/** The piece Make again put these words back from (#1007), until one starts. */
 	madeFrom: Id<"pieces"> | null;
-};
+	/** The maker picked a length: Lyrics no longer moves it (#1000). */
+	picked: boolean;
+	words: Words;
+}
 
 export type KeptWords = Composing & {
 	owner: string | null;
@@ -29,7 +29,10 @@ export type KeptWords = Composing & {
 };
 
 /** When words change: the phone's time, and Xolace's lead on it if known. */
-export type Stamp = { now: number; offset: number | null };
+export interface Stamp {
+	now: number;
+	offset: number | null;
+}
 
 const TWIG_LENGTH_S = 60;
 

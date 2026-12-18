@@ -22,14 +22,14 @@ const FILL = { duration: 300, ...PLAY_AS_CHOSEN };
 const LABEL_MAX = 1.4;
 const LABELS = [COPY.skip, COPY.continue, COPY.done] as const;
 
-type Props = {
-	label: 0 | 1 | 2;
+interface Props {
 	c1: SharedValue<number>;
 	c2: SharedValue<number>;
-	reduced: boolean;
-	onPress: () => void;
+	label: 0 | 1 | 2;
 	onAnother: () => void;
-};
+	onPress: () => void;
+	reduced: boolean;
+}
 
 export function SessionFooter({
 	label,
@@ -137,7 +137,12 @@ export function SessionFooter({
 	);
 }
 
-type LabelProps = { text: string; on: boolean; first: boolean; onInk: boolean };
+interface LabelProps {
+	first: boolean;
+	on: boolean;
+	onInk: boolean;
+	text: string;
+}
 
 function Label({ text, on, first, onInk }: LabelProps) {
 	const k = useSharedValue(on ? 1 : 0);

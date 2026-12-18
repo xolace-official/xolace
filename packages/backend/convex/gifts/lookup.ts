@@ -18,6 +18,8 @@ import { ERROR_CODES } from "../lib/shared";
 import { timingSafeEqual } from "../lib/timingSafeEqual";
 import { giftByCode, giftViewValidator, viewOf } from "./claim";
 
+const LEADING_ZEROS = /^0+(?=.)/;
+
 export const GIFT_LOOKUP_PATH = "/gifts/lookup";
 
 /** Where the website puts the visitor's address. */
@@ -141,14 +143,14 @@ function visitorOf(address: string) {
 	);
 	const groups = (
 		tail === undefined ? left : [...left, ...zeros, ...right]
-	).map((g) => g.replace(/^0+(?=.)/, ""));
+	).map((g) => g.replace(LEADING_ZEROS, ""));
 	const [high = "0", low = "0"] = groups.slice(MAPPED_PREFIX.length);
 	if (MAPPED_PREFIX.every((g, i) => groups[i] === g)) {
 		return dottedOf(high, low);
 	}
 	return `${groups
 		.slice(0, IPV6_NETWORK_GROUPS)
-		.map((g) => g.replace(/^0+(?=.)/, ""))
+		.map((g) => g.replace(LEADING_ZEROS, ""))
 		.join(":")}::/64`;
 }
 

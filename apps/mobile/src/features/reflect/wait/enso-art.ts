@@ -11,20 +11,25 @@ const DRY_END = 0.3;
 const DEG = Math.PI / 180;
 const N = 150;
 
-export type Stroke = { xs: number[]; ys: number[]; hw: number[]; dry: number };
-export type Mesh = {
-	vertices: SkPoint[];
-	textures: SkPoint[];
+export interface Stroke {
+	dry: number;
+	hw: number[];
+	xs: number[];
+	ys: number[];
+}
+export interface Mesh {
 	indices: number[];
-};
-export type Plan = {
-	starts: number[];
-	lengths: number[];
-	dry: number[];
+	textures: SkPoint[];
+	vertices: SkPoint[];
+}
+export interface Plan {
 	caps: number[];
+	dry: number[];
 	ends: number[];
 	length: number;
-};
+	lengths: number[];
+	starts: number[];
+}
 
 function ellipseAt(size: number, out: number, s: number) {
 	const a = (ENSO.startDeg + ENSO.sweepDeg * s) * DEG;
@@ -79,7 +84,7 @@ function plan(s: Stroke): Plan {
 	return {
 		caps: pad(s.hw[0] * 1.2),
 		dry: [s.dry, ...new Array<number>(MAX_STROKES - 1).fill(0)],
-		ends: pad(s.hw[s.hw.length - 1] * 1.2),
+		ends: pad((s.hw.at(-1) ?? s.hw[0]) * 1.2),
 		length: L,
 		lengths: pad(L),
 		starts: [0, ...new Array<number>(MAX_STROKES - 1).fill(1e6)],

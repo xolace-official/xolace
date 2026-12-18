@@ -26,7 +26,7 @@ export function StoryGlow({
 	stage: Stage;
 	gate?: SharedValue<number>;
 }) {
-	const ground = useFireInk().ground;
+	const { ground } = useFireInk();
 	const cols = useTokenColors(SEAT_FIRE).map((c) => Skia.Color(c));
 	const kick = useCanvasKick();
 	const picture = useDerivedValue(() => {
@@ -42,8 +42,10 @@ export function StoryGlow({
 		const so = seatOpen(e);
 		const from = e.prev >= 0 ? e.prev : e.beat;
 		const cross = e.rm ? 1 : ease(seg(b, 0, 800));
-		const surge =
-			e.rm || e.prev < 0 ? 0 : b < 180 ? b / 180 : 1 - ease(seg(b, 180, 900));
+		let surge = 0;
+		if (!(e.rm || e.prev < 0)) {
+			surge = b < 180 ? b / 180 : 1 - ease(seg(b, 180, 900));
+		}
 		drawGlow(
 			c,
 			stage,

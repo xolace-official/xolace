@@ -4,7 +4,7 @@
  * (`talk/remember.ts`, `storeRecall`), what they set right since included
  * (#1082): a correction question is scored on what the companion is told.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser } from "../test/harness.helpers";
@@ -12,7 +12,13 @@ import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
 afterEach(() => {
+	vi.useRealTimers();
 	vi.unstubAllEnvs();
 });
 

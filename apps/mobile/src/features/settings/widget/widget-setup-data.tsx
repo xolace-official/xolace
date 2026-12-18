@@ -2,13 +2,13 @@ import { createContext, type ReactNode, use } from "react";
 import { useWidgetSetup } from "@/features/settings/widget/use-widget-setup";
 import type { WidgetSetupView } from "@/features/settings/widget/widget-setup-model";
 
-export type WidgetSetup = {
-	state: { view: WidgetSetupView };
+export interface WidgetSetup {
 	actions: {
 		/** Android: opens the launcher's "Add to home screen" sheet. */
 		pin: () => void;
 	};
-};
+	state: { view: WidgetSetupView };
+}
 
 const WidgetSetupContext = createContext<WidgetSetup | null>(null);
 

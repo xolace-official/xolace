@@ -23,7 +23,7 @@ export const WEEK_MAX_MOMENTS = 300;
 /** How a day ended: how its last moment ended, by the after-session check. */
 export type DayEnded = "lighter" | "same" | "heavier";
 
-export type DayDetail = {
+export interface DayDetail {
 	/** How the day's last moment ended, or null when it wasn't answered (or "unsure"). */
 	ended: DayEnded | null;
 	/** Moments that day: one `emotional_metadata` row each (one per session). */
@@ -32,7 +32,7 @@ export type DayDetail = {
 	topDomain: Domain | null;
 	/** The day's most frequent primary emotion (the classifier's word), or null. */
 	topEmotion: string | null;
-};
+}
 
 export const dayDetailValidator = v.object({
 	ended: v.union(

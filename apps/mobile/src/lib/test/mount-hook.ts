@@ -9,11 +9,11 @@ export function mountHook(hook: () => unknown): void {
 	renderHook(hook, undefined).unmount();
 }
 
-export type RenderedHook<P, R> = {
-	result: () => R;
+export interface RenderedHook<P, R> {
 	rerender: (props: P) => void;
+	result: () => R;
 	unmount: () => void;
-};
+}
 
 /** Keeps the hook mounted, so a test can re-render it with new props. */
 export function renderHook<P, R>(
@@ -38,14 +38,16 @@ export function renderHook<P, R>(
 	};
 }
 
-export type RenderedTree = {
+export interface RenderedTree {
 	rerender: (node: ReactNode) => void;
 	unmount: () => void;
-};
+}
 
 /** Mounts components that render no host elements, so a test can see what mounts and remounts. */
 export function renderTree(node: ReactNode): RenderedTree {
-	(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+	(
+		globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+	).IS_REACT_ACT_ENVIRONMENT = true;
 	const container = { children: [] as unknown[] };
 	const root = reconciler.createContainer(
 		container,
@@ -69,7 +71,7 @@ export function renderTree(node: ReactNode): RenderedTree {
 	};
 }
 
-const noop = () => {};
+const noop = () => undefined;
 let currentUpdatePriority: number = NoEventPriority;
 const reconciler = Reconciler({
 	afterActiveInstanceBlur: noop,
@@ -137,4 +139,4 @@ const reconciler = Reconciler({
 	unhideInstance: noop,
 	unhideTextInstance: noop,
 	waitForCommitToBeReady: () => null,
-} as any);
+} as unknown as Parameters<typeof Reconciler>[0]);

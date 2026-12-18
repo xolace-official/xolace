@@ -16,13 +16,13 @@ import { TalkPill } from "./talk-pill";
 
 const MINUTE_MS = 60_000;
 
-type Props = {
-	geo: TalkGeometry;
-	motion: TalkMotion;
-	lift: SharedValue<number>;
+interface Props {
 	before: boolean;
 	focused: boolean;
-};
+	geo: TalkGeometry;
+	lift: SharedValue<number>;
+	motion: TalkMotion;
+}
 
 export function TalkChrome({ geo, motion, lift, before, focused }: Props) {
 	const { state, actions } = useTalkScreen();

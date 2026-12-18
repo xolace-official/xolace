@@ -38,7 +38,7 @@ export function SectionCard({
 	const fg = useTokenColor("foreground");
 	const muted = useTokenColor("muted");
 	const { key, name } = part;
-	const sheet = state.sheet;
+	const { sheet } = state;
 	return (
 		<View
 			className="gap-2.5 rounded-card border-continuous bg-accent-wash p-4"

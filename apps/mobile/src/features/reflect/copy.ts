@@ -52,6 +52,7 @@ export const COPY = {
 		title: { evening: "Heard.", late: "Heard. Rest if you can." },
 	},
 	mirror: {
+		aiLabel: "Written by AI",
 		capHint: "That’s two tries. You can leave it here.",
 		first: "First",
 		fromTalk: (companion: string) => `From your talk with ${companion}`,

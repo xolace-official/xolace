@@ -21,6 +21,9 @@ import {
 	asUser,
 } from "../test/harness.helpers";
 
+const NOT_AUTHENTICATED = /not_authenticated|Not authenticated/;
+const FORBIDDEN = /forbidden|Admin role required/;
+
 // `migrations.ts` imports the aggregate, so the mock loads before the helpers would.
 vi.mock("../lib/aggregates", async () =>
 	(await import("../test/mocks.helpers")).aggregatesMock()
@@ -204,10 +207,10 @@ describe("admin/searchIndex gate", () => {
 	it("rejects anyone without the admin role", async () => {
 		await expect(
 			asUnauthed().query(api.admin.searchIndex.status, {})
-		).rejects.toThrow(/not_authenticated|Not authenticated/);
+		).rejects.toThrow(NOT_AUTHENTICATED);
 		await expect(
 			asUser().mutation(api.admin.searchIndex.start, { index: "exercises" })
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 	});
 });
 
@@ -222,7 +225,7 @@ describe("admin/searchIndex start", () => {
 		});
 		await expect(
 			t.mutation(api.admin.searchIndex.start, { index: "tracks" })
-		).rejects.toThrow(/already backfilling/);
+		).rejects.toThrow("already backfilling");
 		expect(await scheduled(t)).toEqual([]);
 	});
 });
@@ -238,7 +241,7 @@ describe("admin/searchIndex stale keys", () => {
 		);
 		await expect(
 			t.mutation(api.admin.searchIndex.removeStale, { index: "library" })
-		).rejects.toThrow(/too large/);
+		).rejects.toThrow("too large");
 		expect(deleted).toEqual([]);
 	});
 });

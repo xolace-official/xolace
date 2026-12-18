@@ -11,13 +11,13 @@ import { PressScale } from "./press-scale";
 
 const FACE = 64;
 
-type Props = {
-	title: string;
-	body: string;
-	face?: boolean;
+interface Props {
 	action?: { label: string; onPress: () => void };
+	body: string;
 	className?: string;
-};
+	face?: boolean;
+	title: string;
+}
 
 export function EmptyState({ title, body, face, action, className }: Props) {
 	return (

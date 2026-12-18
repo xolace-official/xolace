@@ -8,8 +8,15 @@ const SAMPLES = 64;
 const TABLE = 128;
 const STARS = 4;
 
-export type Point = { x: number; y: number };
-export type Line = { path: SkPath; length: number; lookup: Point[] };
+export interface Point {
+	x: number;
+	y: number;
+}
+export interface Line {
+	length: number;
+	lookup: Point[];
+	path: SkPath;
+}
 
 function quad(u: number, c: readonly number[], to: readonly number[]): Point {
 	const v = 1 - u;
@@ -42,7 +49,7 @@ function makeLine(k: number): Line {
 	for (let s = 0; s < TABLE; s++) {
 		const want = (s / (TABLE - 1)) * len;
 		while (at < dist.length - 1 && dist[at] < want) {
-			at++;
+			at += 1;
 		}
 		const span = dist[at] - dist[at - 1];
 		const f = span > 0 ? (want - dist[at - 1]) / span : 1;
@@ -73,17 +80,17 @@ export const CARD_OF: readonly number[] = Array.from(
 	(_, k) => (CARD_STAR as readonly number[]).indexOf(k)
 );
 
-export type StarPose = {
+export interface StarPose {
 	draw: number;
+	halo: number;
+	inA: number;
 	lineA: number;
+	morph: number;
+	ring: number;
+	scale: number;
 	x: number;
 	y: number;
-	morph: number;
-	halo: number;
-	scale: number;
-	inA: number;
-	ring: number;
-};
+}
 
 function unlit(a: number, k: number, none: boolean): StarPose {
 	"worklet";

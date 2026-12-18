@@ -13,6 +13,8 @@ import {
 	type SignIn,
 } from "@/features/settings/account/copy";
 
+const UNCAUGHT_ERROR_LINE = /Uncaught Error: (.+?)(?:\n|$)/;
+
 export const NAME_MAX: Record<NameKind, number> = {
 	name: DISPLAY_NAME_MAX_LENGTH,
 	space: SPACE_NAME_MAX_LENGTH,
@@ -41,7 +43,7 @@ export function errorText(error: unknown): string {
 	if (!(error instanceof Error)) {
 		return "Something went wrong";
 	}
-	const match = error.message.match(/Uncaught Error: (.+?)(?:\n|$)/);
+	const match = error.message.match(UNCAUGHT_ERROR_LINE);
 	return match ? match[1] : error.message;
 }
 

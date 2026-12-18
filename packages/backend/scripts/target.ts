@@ -7,13 +7,13 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
 
-export type Target = {
+export interface Target {
 	/** Passed to every `convex` CLI call. */
 	convexArgs: string[];
 	label: string;
 	/** Push this checkout's functions first (`convex dev --once`): dev only. */
 	pushFunctions: boolean;
-};
+}
 
 type Env = Record<string, string | undefined>;
 

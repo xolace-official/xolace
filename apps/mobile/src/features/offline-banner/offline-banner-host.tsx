@@ -1,6 +1,6 @@
 import { usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo } from "react-native";
+import { announce } from "@/lib/announce";
 import { useOffline } from "@/lib/connection/use-connection";
 import { useOfflineMessageClaimed } from "@/lib/connection/use-offline-claim";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
@@ -23,6 +23,7 @@ export function OfflineBannerHost({
 	const reduced = useEffectiveReducedMotion();
 	const bannerState = useRef(bannerStart);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces banner changes to the screen reader (AccessibilityInfo).
 	useEffect(() => {
 		const step = nextBanner(bannerState.current, {
 			active,
@@ -33,10 +34,7 @@ export function OfflineBannerHost({
 		});
 		bannerState.current = step.state;
 		if (step.announce !== null) {
-			AccessibilityInfo.announceForAccessibilityWithOptions(
-				OFFLINE_BANNER.announce[step.announce],
-				{ queue: true }
-			);
+			announce(OFFLINE_BANNER.announce[step.announce], { queue: true });
 		}
 	}, [active, claimed, covered, listening, offline]);
 

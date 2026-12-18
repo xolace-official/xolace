@@ -22,12 +22,12 @@ const GLANCE = { holdMs: 370, y: 0.6 } as const;
 const TAU = Math.PI * 2;
 const MS_PER_S = 1000;
 
-type Args = {
-	running: boolean;
+interface Args {
 	loading: boolean;
-	waiting: boolean;
 	reduced: boolean;
-};
+	running: boolean;
+	waiting: boolean;
+}
 
 export function usePeersFace({ running, loading, waiting, reduced }: Args) {
 	const face = useFace(loading ? PRESETS.waiting : PRESETS.attentive, running);

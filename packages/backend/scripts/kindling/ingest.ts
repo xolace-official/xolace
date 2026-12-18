@@ -75,21 +75,21 @@ import sharp from "sharp";
 import { rgbaToThumbHash } from "thumbhash";
 import { catalogueFor, type Target, targetFromArgs } from "../target";
 
-type SharedFields = {
-	slug: string;
-	title: string;
-	topic: string;
-	tags: string[];
+interface SharedFields {
 	audioPath: string;
-	thumbPath: string;
-	durationSec: number;
-	sha256: string;
-	newUntil?: number;
 	// Explore's "For the hour" (B6): the times of day it suits. Leave out to keep what's stored.
 	bestAt?: ("dawn" | "day" | "evening" | "late")[];
+	durationSec: number;
 	// measure-loudness.ts; sent only while it was measured on this audio
 	loudness?: { lufs: number; sha256: string; truePeak: number };
-};
+	newUntil?: number;
+	sha256: string;
+	slug: string;
+	tags: string[];
+	thumbPath: string;
+	title: string;
+	topic: string;
+}
 type SupportTrack = SharedFields & {
 	family: "support";
 	narrators?: string[];
@@ -108,7 +108,11 @@ type MusicTrack = SharedFields & {
 	whatItsFor?: string; // one line, embedded with title + tags (#572)
 };
 type ManifestTrack = SupportTrack | MusicTrack;
-type ManifestTopic = { slug: string; title?: string; thumbPath: string };
+interface ManifestTopic {
+	slug: string;
+	thumbPath: string;
+	title?: string;
+}
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: string) => {
@@ -163,21 +167,32 @@ const deployment = () => {
 	return target;
 };
 
-function convexRun(fn: string, jsonArgs: unknown): any {
+interface Upload {
+	key: string;
+	url: string;
+}
+
+/** `T` is what the function returns; `convex run` prints it as JSON. */
+function convexRun<T = unknown>(fn: string, jsonArgs: unknown): T {
 	const out = execFileSync(
 		"npx",
 		["convex", "run", fn, JSON.stringify(jsonArgs), ...deployment().convexArgs],
 		{ encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }
 	);
 	// A `null` return prints nothing.
-	return out.trim() ? JSON.parse(out) : null;
+	return (out.trim() ? JSON.parse(out) : null) as T;
 }
 
 function ext(filePath: string): string {
 	return path.extname(filePath).slice(1);
 }
 
-type Thumb = { key: string; sha256: string; thumbhash: string; file: Buffer };
+interface Thumb {
+	file: Buffer;
+	key: string;
+	sha256: string;
+	thumbhash: string;
+}
 
 // Resized WebP + ThumbHash of a source thumb, memoised by path: shared art
 // is processed once and every entry using it gets the same key.
@@ -276,9 +291,12 @@ async function ingestOne(
 	const thumbKey = thumb.key;
 	const audioKey = `${track.family}/${track.slug}/${randomUUID()}.${ext(track.audioPath)}`;
 	try {
-		const thumbUpload = convexRun("ai/paths/audioTracks:mintUploadUrl", {
-			key: thumbKey,
-		});
+		const thumbUpload = convexRun<Upload>(
+			"ai/paths/audioTracks:mintUploadUrl",
+			{
+				key: thumbKey,
+			}
+		);
 		await putFile(thumbUpload.url, thumb.file);
 
 		if (thumbsOnly) {
@@ -294,9 +312,12 @@ async function ingestOne(
 			return;
 		}
 
-		const audioUpload = convexRun("ai/paths/audioTracks:mintUploadUrl", {
-			key: audioKey,
-		});
+		const audioUpload = convexRun<Upload>(
+			"ai/paths/audioTracks:mintUploadUrl",
+			{
+				key: audioKey,
+			}
+		);
 		await putFile(audioUpload.url, path.resolve(mediaDir, track.audioPath));
 
 		const {
@@ -305,18 +326,21 @@ async function ingestOne(
 			thumbPath: _thumbPath,
 			...rest
 		} = track;
-		const result = convexRun("ai/paths/audioTracks:upsertTrack", {
-			track: {
-				...rest,
-				key: audioUpload.key,
-				...(loudness?.sha256 === track.sha256 && {
-					loudness: { lufs: loudness.lufs, truePeak: loudness.truePeak },
-				}),
-				thumbhash: thumb.thumbhash,
-				thumbKey: thumbUpload.key,
-				thumbSha256: thumb.sha256,
-			},
-		});
+		const result = convexRun<{ action: string }>(
+			"ai/paths/audioTracks:upsertTrack",
+			{
+				track: {
+					...rest,
+					key: audioUpload.key,
+					...(loudness?.sha256 === track.sha256 && {
+						loudness: { lufs: loudness.lufs, truePeak: loudness.truePeak },
+					}),
+					thumbhash: thumb.thumbhash,
+					thumbKey: thumbUpload.key,
+					thumbSha256: thumb.sha256,
+				},
+			}
+		);
 		console.log(`${track.slug}: ${result.action}`);
 	} catch (err) {
 		// Blobs from this attempt are orphans; deleting a key that was never
@@ -348,20 +372,23 @@ async function ingestTopic(
 	const uploaded = liveThumbKeys[topic.slug] !== thumbKey;
 	try {
 		if (uploaded) {
-			const upload = convexRun("ai/paths/audioTracks:mintUploadUrl", {
+			const upload = convexRun<Upload>("ai/paths/audioTracks:mintUploadUrl", {
 				key: thumbKey,
 			});
 			await putFile(upload.url, thumb.file);
 		}
 		const { thumbPath: _thumbPath, ...rest } = topic;
-		const result = convexRun("ai/paths/audioTracks:upsertTopic", {
-			topic: {
-				...rest,
-				thumbhash: thumb.thumbhash,
-				thumbKey,
-				thumbSha256: thumb.sha256,
-			},
-		});
+		const result = convexRun<{ action: string }>(
+			"ai/paths/audioTracks:upsertTopic",
+			{
+				topic: {
+					...rest,
+					thumbhash: thumb.thumbhash,
+					thumbKey,
+					thumbSha256: thumb.sha256,
+				},
+			}
+		);
 		console.log(`topic ${topic.slug}: ${result.action}`);
 	} catch (err) {
 		if (!uploaded) {
@@ -390,8 +417,7 @@ async function pool<T>(
 	const queue = [...items];
 	await Promise.all(
 		Array.from({ length: limit }, async () => {
-			let item: T | undefined;
-			while ((item = queue.shift())) {
+			for (let item = queue.shift(); item; item = queue.shift()) {
 				await worker(item);
 			}
 		})
@@ -420,7 +446,7 @@ async function main() {
 		for (const track of manifest) {
 			track.sha256 = await sha256File(path.resolve(mediaDir, track.audioPath));
 		}
-		writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+		writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 		console.log(`Updated hashes for ${manifest.length} tracks`);
 		return;
 	}
@@ -457,7 +483,7 @@ async function main() {
 	for (const entry of [...manifest, ...topics]) {
 		let key: string;
 		try {
-			key = (await thumbOf(entry.thumbPath)).key;
+			({ key } = await thumbOf(entry.thumbPath));
 		} catch {
 			// Missing/unreadable thumb: the memoised rejection fails just this
 			// entry in ingestOne/ingestTopic, before anything is uploaded.
@@ -479,7 +505,7 @@ async function main() {
 	}
 
 	let failures = 0;
-	const liveThumbKeys = convexRun(
+	const liveThumbKeys = convexRun<Record<string, string>>(
 		"ai/paths/audioTracks:listTopicThumbKeys",
 		{}
 	);
@@ -488,7 +514,7 @@ async function main() {
 		try {
 			await ingestTopic(topic, liveThumbKeys, sharedThumbKeys);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			console.error(`topic ${topic.slug}: FAILED — ${(err as Error).message}`);
 		}
 	});
@@ -496,7 +522,7 @@ async function main() {
 		try {
 			await ingestOne(track, sharedThumbKeys);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			failedSlugs.push(track.slug);
 			console.error(`${track.slug}: FAILED — ${(err as Error).message}`);
 		}

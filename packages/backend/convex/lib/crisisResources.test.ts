@@ -5,6 +5,8 @@ import {
 	type Resource,
 } from "./crisisResources";
 
+const HTTP_URL = /^https?:\/\//;
+
 const VALID_TYPES = new Set<Resource["type"]>([
 	"phone",
 	"url",
@@ -90,7 +92,7 @@ describe("resource shape validation", () => {
 
 	it("url resources have values that start with http:// or https://", () => {
 		for (const r of resources.filter((x) => x.type === "url")) {
-			expect(r.value).toMatch(/^https?:\/\//);
+			expect(r.value).toMatch(HTTP_URL);
 		}
 	});
 });
@@ -100,6 +102,7 @@ describe("crisisContactsFor", () => {
 		const ghana = crisisContactsFor("GH");
 		expect(ghana?.emergencyNumber).toBe("112");
 		expect(ghana?.helplines.map((r) => r.value)).toEqual([
+			"0800-678-678",
 			"233-244-846-701",
 			"233-2-444-71279",
 		]);

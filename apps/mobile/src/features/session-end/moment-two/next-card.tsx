@@ -27,17 +27,17 @@ const CHEVRON = { android: "chevron_right", ios: "chevron.right" } as const;
 const CHEVRON_SCALE = 0.8;
 const LABEL_MAX = 1.4;
 
-type Props = {
-	k: NextKey;
-	cards: NextCards;
-	parts: NextParts;
-	letterTile: ReactNode;
+interface Props {
 	c2: SharedValue<number>;
+	cards: NextCards;
 	colors: SessionColors;
-	reduced: boolean;
+	k: NextKey;
+	letterTile: ReactNode;
 	noneTop: boolean;
 	onPress: () => void;
-};
+	parts: NextParts;
+	reduced: boolean;
+}
 
 export function NextCard({
 	k,
@@ -84,6 +84,39 @@ export function NextCard({
 		};
 	});
 	const text = nextText(k, cards, parts.partName);
+	let body: ReactNode;
+	if (k === "loading") {
+		body = (
+			<View className="flex-1 gap-[7px]">
+				<Shimmer reduced={reduced} width="100%" />
+				<Shimmer reduced={reduced} width="70%" />
+			</View>
+		);
+	} else if (k === "listener" && cards.listener && text) {
+		body = <XolacerBody listener={cards.listener} title={text.title} />;
+	} else if ((k === "unlock" || k === "upsell") && text) {
+		body = <InsightBody kind={k} text={text} />;
+	} else {
+		body = (
+			<View className="min-w-0 flex-1 gap-0.5">
+				<AppText
+					style={{ fontSize: N.title, lineHeight: N.titleLine }}
+					variant="subhead"
+					weight="semibold"
+				>
+					{text?.title}
+				</AppText>
+				<AppText
+					color={k === "kfree" ? "accentInk" : "muted"}
+					numberOfLines={1}
+					style={{ fontSize: N.sub, lineHeight: N.subLine }}
+					variant="detail"
+				>
+					{text?.sub}
+				</AppText>
+			</View>
+		);
+	}
 
 	return (
 		<View
@@ -135,34 +168,7 @@ export function NextCard({
 						parts={parts}
 						reduced={reduced}
 					/>
-					{k === "loading" ? (
-						<View className="flex-1 gap-[7px]">
-							<Shimmer reduced={reduced} width="100%" />
-							<Shimmer reduced={reduced} width="70%" />
-						</View>
-					) : k === "listener" && cards.listener && text ? (
-						<XolacerBody listener={cards.listener} title={text.title} />
-					) : (k === "unlock" || k === "upsell") && text ? (
-						<InsightBody kind={k} text={text} />
-					) : (
-						<View className="min-w-0 flex-1 gap-0.5">
-							<AppText
-								style={{ fontSize: N.title, lineHeight: N.titleLine }}
-								variant="subhead"
-								weight="semibold"
-							>
-								{text?.title}
-							</AppText>
-							<AppText
-								color={k === "kfree" ? "accentInk" : "muted"}
-								numberOfLines={1}
-								style={{ fontSize: N.sub, lineHeight: N.subLine }}
-								variant="detail"
-							>
-								{text?.sub}
-							</AppText>
-						</View>
-					)}
+					{body}
 					{k === "loading" ? null : (
 						<Icon
 							color={subtle}

@@ -19,12 +19,12 @@ const STOP_ICON = { android: "stop", ios: "stop.fill", web: "stop" } as const;
 const MIC_ICON_SIZE = 18;
 const CHIP_ICON_SIZE = 11;
 
-type Props = {
+interface Props {
 	demo: ReturnType<typeof useTalkDemo>;
 	keepTalkingLabel: string;
 	onClose: () => void;
 	onKeepTalking: () => void;
-};
+}
 
 export function DemoControls({ demo, ...props }: Props) {
 	const { dispatch, state } = demo;

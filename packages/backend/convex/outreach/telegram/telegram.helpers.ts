@@ -28,13 +28,16 @@ export const SITE_URL = "https://xolace-test.convex.site";
 export const WEBHOOK_URL = `${SITE_URL}${TELEGRAM_WEBHOOK_PATH}`;
 export const STRANGER_CHAT = 4_242_424_242;
 
-type BotCall = { method: string; params: Record<string, unknown> };
+interface BotCall {
+	method: string;
+	params: Record<string, unknown>;
+}
 const calls: BotCall[] = [];
-type Refusal = {
+interface Refusal {
 	description: string;
 	error_code: number;
 	parameters?: { retry_after: number };
-};
+}
 const live = {
 	/** Chats every call to which Telegram refuses with a 403 (blocked). */
 	blockedChats: new Set<string>(),
@@ -81,20 +84,21 @@ async function botApiStub(input: RequestInfo | URL, init?: RequestInit) {
 	}
 	const refusal = live.failures.get(method)?.shift();
 	if (refusal) {
-		return Promise.resolve(
-			new Response(JSON.stringify({ ok: false, ...refusal }))
-		);
+		return Promise.resolve(Response.json({ ok: false, ...refusal }));
 	}
 	if (live.blockedChats.has(String(params.chat_id))) {
 		return Promise.resolve(
-			new Response(
-				JSON.stringify({
-					description: "Forbidden: bot was blocked by the user",
-					error_code: 403,
-					ok: false,
-				})
-			)
+			Response.json({
+				description: "Forbidden: bot was blocked by the user",
+				error_code: 403,
+				ok: false,
+			})
 		);
+	}
+	let messageId = 0;
+	if (method === "sendMessage") {
+		messageId = live.nextMessageId;
+		live.nextMessageId += 1;
 	}
 	const results: Record<string, unknown> = {
 		getMe: {
@@ -107,11 +111,11 @@ async function botApiStub(input: RequestInfo | URL, init?: RequestInit) {
 		sendMessage: {
 			chat: { id: params.chat_id },
 			date: 0,
-			message_id: method === "sendMessage" ? live.nextMessageId++ : 0,
+			message_id: messageId,
 		},
 	};
 	return Promise.resolve(
-		new Response(JSON.stringify({ ok: true, result: results[method] ?? true }))
+		Response.json({ ok: true, result: results[method] ?? true })
 	);
 }
 

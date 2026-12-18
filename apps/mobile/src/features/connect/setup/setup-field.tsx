@@ -3,16 +3,16 @@ import { TextInput, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
 
-type Props = {
-	label: string;
-	value: string;
-	onChange: (next: string) => void;
-	max: number;
-	placeholder: string;
-	multiline?: boolean;
-	warnAt?: number;
+interface Props {
 	help?: string;
-};
+	label: string;
+	max: number;
+	multiline?: boolean;
+	onChange: (next: string) => void;
+	placeholder: string;
+	value: string;
+	warnAt?: number;
+}
 
 export function SetupField({
 	label,
@@ -37,6 +37,9 @@ export function SetupField({
 			{multiline ? `${n} / ${max}` : `${n}/${max}`}
 		</AppText>
 	);
+	// One line counts beside the field; many lines count beneath it.
+	const besideCount = multiline ? null : count;
+	const belowCount = multiline ? count : null;
 	return (
 		<View>
 			<AppText
@@ -72,7 +75,7 @@ export function SetupField({
 					textAlignVertical="top"
 					value={value}
 				/>
-				{multiline ? null : count}
+				{besideCount}
 			</View>
 			<View className="mt-1.5 flex-row justify-between gap-3">
 				{help ? (
@@ -82,7 +85,7 @@ export function SetupField({
 				) : (
 					<View className="flex-1" />
 				)}
-				{multiline ? count : null}
+				{belowCount}
 			</View>
 		</View>
 	);

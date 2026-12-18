@@ -1,134 +1,141 @@
 # Lint debt from the xolace_app move
 
-Code moved in from `xolace_app` (Phase 2) predates Ultracite. These Biome rules
-are turned **off** for the legacy paths so the pre-commit hook passes; formatting
-is handled separately (Commit D). Each later PR that fixes a rule removes it from
-the override and from this list.
+Code moved in from `xolace_app` (Phase 2) predates Ultracite, so some Biome rules
+are switched off where that code breaks them. Each later PR that fixes a rule
+deletes its switch-off and updates its count here.
 
-Counts are the errors left after `ultracite fix` (safe fixes applied) across the
-whole path, measured at Commit C.
+## How the switch-offs work
 
-## `apps/mobile` (1422 errors, 47 rules)
+Each debt rule has its own override, listing only the places that break it today:
 
-Override: `apps/mobile/biome.json`, paths `src/**`, `vitest.setup.ts`,
-`metro.config.js`. The root override list does not reach files under a nested
-config, so mobile's lives in its own `biome.json`.
+- a rule that breaks 15 files or fewer lists those files;
+- a bigger rule lists the folders that hold them (`src/features/<name>/**` in
+  mobile, `packages/backend/convex/<name>/**` in backend; a file directly under
+  `src/lib/` or `convex/` is listed as the file).
+
+Any other file, including every new file outside a listed folder, gets the full
+rules. Until December 2026 the switch-offs covered all of `src/**` and
+`convex/**`, so new code took on the old debt: from October to December mobile
+went from 1,422 to 2,188 and backend from 882 to 2,309.
+
+Mobile's overrides live in `apps/mobile/biome.json` (the root override list does
+not reach files under a nested config); backend's live in the root `biome.json`.
+
+## Paying a rule off
+
+1. Count what is left, from the package folder. `--only` runs a rule even where it
+   is switched off:
+
+   ```sh
+   bunx biome lint --only=style/useTemplate src            # apps/mobile
+   bunx biome lint --only=style/useTemplate convex scripts # packages/backend
+   ```
+
+2. Fix a folder or the whole rule, then delete that folder's line, or the rule's
+   whole override, from the config.
+3. Update the rule's row below; delete the row when it reaches zero.
+
+Never add a path to an override: fix the new code instead.
+
+## Order
+
+Cheapest first, one PR per batch and package:
+
+1. **Small rules** (10 or fewer), then **likely bugs** (`noLeakedRender`,
+   `useExhaustiveDependencies`, `noUnnecessaryConditions`, `noEmptyBlockStatements`,
+   `useAwait`, `noShadow`, `noEvolvingTypes`, `noUnusedImports`), then **big and
+   mechanical** (`useConsistentTypeDefinitions`, `useTopLevelRegex`,
+   `useDestructuring`, `noNamespaceImport`, `noVoid`, `noNonNullAssertion`), then the
+   rest (`noArrayIndexKey`, `noEqualsToNull`, `noExportedImports`, `useOptionalChain`,
+   mobile's `noAwaitInLoops`): done, December 2026.
+2. **Decided as policy** (December 2026), in the root `biome.json`, so these are not debt:
+   - `noAwaitInLoops` is off in `packages/backend`: awaiting writes in order inside a
+     mutation is usually intended, and `Promise.all` changes the behaviour. Mobile keeps
+     the rule; a loop whose order matters there says why in a `biome-ignore`.
+   - `noBitwiseOperators` is off everywhere: the uses are hashing, seeded random
+     numbers, colour maths and a timing-safe compare, all on purpose.
+   - `noIncrementDecrement` allows `i++` only as a `for` loop's update
+     (`allowForLoopAfterthoughts`); everywhere else it is `+= 1`.
+3. **`noExcessiveCognitiveComplexity`** stays at the preset's limit of 20 and is the one
+   debt left. Each fix is a refactor, so an old function is split when a PR changes it,
+   and its file or folder leaves the override once nothing in it is over the limit.
+
+`style/noNestedTernary` is not debt here: it is a warning repo-wide (48 in
+mobile, 5 in backend).
+
+## `apps/mobile` (54 errors, 1 rule)
+
+Paths: `src/**`, `vitest.setup.ts`, `metro.config.js`. Counts include tests.
+
+| Rule | Count | Files | Most in |
+|---|---:|---:|---|
+| `complexity/noExcessiveCognitiveComplexity` | 54 | 48 | `src/features/first-run` 8, `src/features/today` 5 |
+
+## Effects in `apps/mobile` (525 effects, 299 files, 21 entries)
+
+The `no-unreasoned-effect` Grit plugin (`CODING_STANDARDS.md`, "Effects") is on
+for all of web, admin and `packages/ui`. In mobile it is one override in
+`apps/mobile/biome.json` whose `includes` start with `src/**` and then exclude, with
+`!`, each folder or file that had an effect when the rule landed (December 2026).
+A plugin can't be switched off per path the way a rule can, so the debt is those
+`!` lines.
+
+To pay a folder off, delete its `!` line and lint it, from `apps/mobile`:
+
+```sh
+bunx biome lint src/features/reflect
+```
+
+Remove each effect it reports that a derivation, handler or `key` can replace, and
+give each one that stays its reasoned `biome-ignore`.
+
+Never add a `!` line: new code takes the rule.
+
+## Manual memoization in `apps/mobile` (49 calls, 9 files, 9 entries)
+
+The `no-manual-memo` Grit plugin (`CODING_STANDARDS.md`, "React") is on for all of
+mobile's `src/**` minus a `!` line, in the rule's override in `apps/mobile/biome.json`,
+for each file the React Compiler skips (`src/react-compiler-coverage.test.ts` says
+why). Their memos are the only memoization those files get, so they stay until the
+file compiles: `reflect/session/use-reflection-machine.ts` (18), `use-session.ts` (11),
+`purchases/revenuecat-context.tsx` (7), `app-lock/use-lock-settings.ts` (7),
+`heatmap-chart/tooltip.tsx` (2), and one each in `connect/use-stream-snapshot.ts`,
+`intake/founder-message/founder-marquee.tsx`, `kindling/use-trail.ts` and
+`providers/use-resilient-clerk-auth.ts`.
+
+To pay one off, fix what its coverage entry names, delete that entry and the file's `!`
+line, then from `apps/mobile` run `bunx biome lint <file>`. Drop each call it reports,
+unless it is one of the five cases `CODING_STANDARDS.md` allows; then name that case in
+a reasoned `biome-ignore`.
+
+Never add a `!` line: new code takes the rule.
+
+## Manual memoization in `packages/ui` (58 calls, 4 files, 4 entries)
+
+`packages/ui` took the `no-manual-memo` rule once admin's coverage test showed web and
+admin's builds compile it. Four vendored components had calls, each a `!` line in the
+rule's override in the root `biome.json`: `file-upload.tsx` (20), `stepper.tsx` (21),
+`sortable.tsx` (13) and `sidebar.tsx` (4). The compiler skips the first three
+(`apps/admin/src/react-compiler-coverage.test.ts` lists why), so fix what it names
+before dropping their memos; in `stepper.tsx` and `sortable.tsx` the memos themselves
+are part of why it skips. Pay one off as for mobile: delete its `!` line, then
+`bunx biome lint packages/ui`.
+
+## `packages/backend` (55 errors, 1 rule)
+
+Paths: `convex/**`, `scripts/**`.
+
+| Rule | Count | Files | Most in |
+|---|---:|---:|---|
+| `complexity/noExcessiveCognitiveComplexity` | 55 | 48 | `convex/ai` 13, `convex/memory` 7 |
+
+### ESLint
+
+`@convex-dev/eslint-plugin` v5 (`packages/backend/eslint.config.js`), all warnings:
 
 | Rule | Count |
 |---|---:|
-| `style/useConsistentTypeDefinitions` | 322 |
-| `suspicious/noLeakedRender` | 121 |
-| `style/noNestedTernary` | 107 |
-| `style/noNonNullAssertion` | 95 |
-| `suspicious/noUnnecessaryConditions` | 94 |
-| `correctness/useExhaustiveDependencies` | 87 |
-| `correctness/noUnusedVariables` | 60 |
-| `style/noIncrementDecrement` | 51 |
-| `style/useTemplate` | 49 |
-| `complexity/noVoid` | 47 |
-| `suspicious/noEmptyBlockStatements` | 42 |
-| `performance/useTopLevelRegex` | 31 |
-| `suspicious/noExplicitAny` | 31 |
-| `suspicious/noArrayIndexKey` | 30 |
-| `performance/noNamespaceImport` | 29 |
-| `suspicious/noEqualsToNull` | 28 |
-| `complexity/noForEach` | 26 |
-| `complexity/noExcessiveCognitiveComplexity` | 23 |
-| `suspicious/noShadow` | 16 |
-| `style/noExportedImports` | 15 |
-| `style/useDestructuring` | 14 |
-| `style/useFilenamingConvention` | 13 |
-| `suspicious/noBitwiseOperators` | 12 |
-| `correctness/noUnusedFunctionParameters` | 8 |
-| `style/useDefaultSwitchClause` | 8 |
-| `suspicious/useIterableCallbackReturn` | 8 |
-| `performance/noBarrelFile` | 7 |
-| `suspicious/noUnusedExpressions` | 7 |
-| `complexity/noUselessLoneBlockStatements` | 5 |
-| `performance/noAwaitInLoops` | 5 |
-| `correctness/noUnusedImports` | 3 |
-| `style/useAtIndex` | 3 |
-| `suspicious/noEvolvingTypes` | 3 |
-| `suspicious/noNestedPromises` | 3 |
-| `style/useConsistentMethodSignatures` | 2 |
-| `suspicious/noImplicitAnyLet` | 2 |
-| `suspicious/noRedeclare` | 2 |
-| `suspicious/noReturnAssign` | 2 |
-| `suspicious/noShadowRestrictedNames` | 2 |
-| `suspicious/useAwait` | 2 |
-| `complexity/useOptionalChain` | 1 |
-| `correctness/noVoidTypeReturn` | 1 |
-| `style/useNodejsImportProtocol` | 1 |
-| `style/useShorthandAssign` | 1 |
-| `suspicious/noAssignInExpressions` | 1 |
-| `suspicious/noConfusingVoidType` | 1 |
-| `suspicious/noGlobalAssign` | 1 |
-
-`__DEV__` is declared as a global in `apps/mobile/biome.json` rather than
-counted as debt.
-
-## `packages/backend` (882 errors, 37 rules)
-
-Override: root `biome.json`, paths `packages/backend/convex/**`,
-`packages/backend/scripts/**`.
-
-| Rule | Count |
-|---|---:|
-| `performance/noAwaitInLoops` | 222 |
-| `style/noNonNullAssertion` | 138 |
-| `performance/useTopLevelRegex` | 91 |
-| `style/useConsistentTypeDefinitions` | 90 |
-| `style/noIncrementDecrement` | 57 |
-| `suspicious/useAwait` | 39 |
-| `style/useDestructuring` | 34 |
-| `suspicious/noEmptyBlockStatements` | 28 |
-| `complexity/noExcessiveCognitiveComplexity` | 27 |
-| `style/noNestedTernary` | 27 |
-| `suspicious/noEvolvingTypes` | 17 |
-| `complexity/useOptionalChain` | 16 |
-| `suspicious/noShadow` | 13 |
-| `style/useTemplate` | 11 |
-| `style/useAtIndex` | 9 |
-| `suspicious/noBitwiseOperators` | 7 |
-| `suspicious/noEqualsToNull` | 7 |
-| `suspicious/noUnnecessaryConditions` | 6 |
-| `complexity/useLiteralKeys` | 5 |
-| `suspicious/noAssignInExpressions` | 5 |
-| `style/useDefaultSwitchClause` | 4 |
-| `suspicious/noExplicitAny` | 4 |
-| `suspicious/noImplicitAnyLet` | 3 |
-| `suspicious/noReturnAssign` | 3 |
-| `complexity/noVoid` | 2 |
-| `correctness/noUnsafeOptionalChaining` | 2 |
-| `correctness/noUnusedFunctionParameters` | 2 |
-| `correctness/noUnusedVariables` | 2 |
-| `style/useCollapsedIf` | 2 |
-| `style/useErrorCause` | 2 |
-| `complexity/noCommaOperator` | 1 |
-| `complexity/noUselessSwitchCase` | 1 |
-| `correctness/noUnusedInstantiation` | 1 |
-| `style/noExportedImports` | 1 |
-| `style/noParameterAssign` | 1 |
-| `style/useConsistentBuiltinInstantiation` | 1 |
-| `suspicious/useStaticResponseMethods` | 1 |
-
-ESLint (`@convex-dev/eslint-plugin` v5, new rules vs the app's v4), downgraded to
-`warn` in `packages/backend/eslint.config.js`:
-
-| Rule | Count |
-|---|---:|
-| `@convex-dev/no-duplicate-indexes` | 3 (`schema.ts`; dropping an index is a schema change) |
-| `@convex-dev/explicit-table-ids` | 1 |
-
-`@convex-dev/no-top-of-hour-crons` reports 3 warnings and is left as is.
-
-## Attribute sort turned off in five files
-
-`ultracite fix` corrupts JSX in five files under
-`apps/mobile/src/features/insights/` (`glass.tsx`, `detail-card.tsx`,
-`domain-list.tsx`, `trend-chip.tsx`, `overall-dial.tsx`): with several props per
-line, the attribute sort merges the tag name into the first prop
-(`<Tick key=... fill=...` becomes `<Tickfill=...`), leaving unparseable code.
-`apps/mobile/biome.json` turns `assist/source/useSortedAttributes` off for exactly
-these files. Remove the override once Biome fixes the bug (re-run `ultracite fix`
-on them and check they still parse).
+| `@convex-dev/no-duplicate-indexes` | 8 (`schema.ts`; dropping an index is a schema change, so it gets its own PR) |
+| `@convex-dev/no-top-of-hour-crons` | 3 (left as is) |
+| `@convex-dev/explicit-table-ids` | 2 (downgraded to `warn`) |
+| `@convex-dev/no-filter-in-query` | 1 |

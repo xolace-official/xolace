@@ -55,10 +55,10 @@ export function useTrackPlayback(
 	const completed = useRef(false);
 	const armedLaps = useRef(p.laps);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-arm on identity only, never on the finish itself.
 	useEffect(() => {
 		completed.current = p.didJustFinish;
 		armedLaps.current = p.laps;
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm on identity only, never on the finish itself
 	}, [slug, options.stepId]);
 
 	useEffect(() => {

@@ -16,12 +16,14 @@ export function BridgeScreen() {
 	const { state, actions } = useBridgeScreen();
 	const navigation = useNavigation();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native stack's swipe-back gesture per step.
 	useEffect(() => {
 		navigation.setOptions({ gestureEnabled: state.step !== "draft" });
 	}, [navigation, state.step]);
 
 	const onDraft = state.step === "draft";
-	const back = actions.back;
+	const { back } = actions;
+	// biome-ignore lint/plugin/no-unreasoned-effect: Android's hardwareBackPress listener on the draft step.
 	useEffect(() => {
 		if (!onDraft) {
 			return;

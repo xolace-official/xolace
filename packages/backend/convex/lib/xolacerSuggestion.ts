@@ -102,15 +102,15 @@ export const TAP_ONLY_ENTRY_TYPES: ReadonlySet<string> = new Set([
 	"body_scan",
 ]);
 
-export type SuggestionInput = {
-	thematicTags: string[];
-	primaryEmotion: string;
-	granularLabel?: string;
-	intensity: number;
-	safeguardLevel?: "none" | "gentle" | "elevated" | "crisis";
+export interface SuggestionInput {
 	/** How the session was entered — see TAP_ONLY_ENTRY_TYPES. */
 	entryType: string;
-};
+	granularLabel?: string;
+	intensity: number;
+	primaryEmotion: string;
+	safeguardLevel?: "none" | "gentle" | "elevated" | "crisis";
+	thematicTags: string[];
+}
 
 /**
  * The specialty this session should offer a listener for, or null.

@@ -105,6 +105,12 @@ function tally(stats: VersionStats, state: TerminalState): void {
 		case "abandoned":
 			stats.abandoned += 1;
 			break;
+		default: {
+			const unexpected: never = state;
+			console.warn(
+				`[evalMetrics] unknown terminal state: ${String(unexpected)}`
+			);
+		}
 	}
 }
 

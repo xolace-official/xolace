@@ -17,12 +17,12 @@ const LOCKUP = require("@/assets/images/brand/logo-lockup.webp");
 const LOCKUP_RATIO = 536 / 200;
 const HEADLINE_LINES = 4;
 
-type Props = {
+interface Props {
 	card: Card;
-	scale: number;
 	onArtLoad?: () => void;
 	ref?: Ref<ComponentRef<typeof View>>;
-};
+	scale: number;
+}
 
 export function BadgeCard({ card, scale: f, onArtLoad, ref }: Props) {
 	const ink = useTokenColor("badge-card-ink");

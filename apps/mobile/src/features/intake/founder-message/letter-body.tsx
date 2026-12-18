@@ -24,7 +24,9 @@ const renderSegments = (segments: Segment[]) =>
 		)
 	);
 
-type Props = { audience: AudienceKey };
+interface Props {
+	audience: AudienceKey;
+}
 
 export const LetterBody = ({ audience }: Props) => (
 	<View className="gap-4">

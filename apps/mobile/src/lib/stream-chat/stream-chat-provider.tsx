@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/expo";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useAction, useQuery } from "convex/react";
 import {
@@ -33,14 +34,14 @@ registerStreamHaptics();
 
 export type StreamStatus = "connecting" | "ready" | "unavailable";
 
-type StreamStatusValue = {
-	status: StreamStatus;
+interface StreamStatusValue {
+	activate: () => void;
 	client: StreamChat | null;
 	retry: () => void;
-	activate: () => void;
-};
+	status: StreamStatus;
+}
 
-const NOOP = () => {};
+const NOOP = () => undefined;
 const DISCONNECTED: StreamStatusValue = {
 	activate: NOOP,
 	client: null,
@@ -55,6 +56,7 @@ export const useStreamStatus = () => use(StreamStatusContext);
 export function useStreamConnection(enabled = true) {
 	const value = use(StreamStatusContext);
 	const { activate } = value;
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks chat active in the provider (it stays on) once a screen that needs it mounts.
 	useEffect(() => {
 		if (enabled) {
 			activate();
@@ -107,6 +109,7 @@ export function StreamChatProvider({
 		api.xolacerChat.status,
 		activated || cachedEnabled ? {} : "skip"
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: caches chat's enabled flag in device storage when Convex answers.
 	useEffect(() => {
 		if (liveStatus) {
 			setChatEnabledCached(liveStatus.enabled);
@@ -122,6 +125,7 @@ export function StreamChatProvider({
 	const killed = liveStatus?.enabled === false;
 	const active = !killed && (activated || plan.activateNow);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the Context Provider value's deps.
 	const retry = useCallback(() => {
 		setError(false);
 		setCredential(null);
@@ -129,8 +133,11 @@ export function StreamChatProvider({
 		setAttempt((n) => n + 1);
 	}, []);
 
+	// biome-ignore lint/plugin/no-manual-memo: in the activation effect's deps and the Provider value.
 	const activate = useCallback(() => setActivated(true), []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the trigger: retry asks for a fresh token even when nothing else changed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: fetches a Stream token (and writes it to storage) when one is needed.
 	useEffect(() => {
 		if (!(active && clerkUserId) || credential) {
 			return;
@@ -156,6 +163,7 @@ export function StreamChatProvider({
 	}, [getStreamToken, clerkUserId, credential, attempt, active]);
 
 	const keyMismatch = !!credential && credential.apiKey !== STREAM_API_KEY;
+	// biome-ignore lint/plugin/no-unreasoned-effect: logs a Stream key mismatch to the console.
 	useEffect(() => {
 		if (!keyMismatch) {
 			return;
@@ -165,6 +173,7 @@ export function StreamChatProvider({
 		);
 	}, [keyMismatch]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: connects the Stream client while active, and disconnects it.
 	useEffect(() => {
 		if (!(client && active && credential) || keyMismatch) {
 			return;
@@ -184,7 +193,10 @@ export function StreamChatProvider({
 		};
 
 		const opening = streamOp.current
-			.catch(() => {})
+			.catch((err) => {
+				// Waited on for order only: the open goes ahead after a failed teardown.
+				captureException(err);
+			})
 			.then(async () => {
 				const generation = await chatLocalDataSettled();
 				await client.offlineDb?.init(credential.userId);
@@ -213,6 +225,15 @@ export function StreamChatProvider({
 					});
 				setReady(true);
 				return handshake;
+			})
+			.catch((err: unknown) => {
+				// A failed local-data reset or database open: the old account's cached
+				// chats may still be on disk, so the client is not handed out.
+				captureException(err);
+				if (alive) {
+					setReady(false);
+					setError(true);
+				}
 			});
 		streamOp.current = opening;
 
@@ -220,25 +241,27 @@ export function StreamChatProvider({
 			alive = false;
 			setReady(false);
 			setOfflineReady(false);
-			streamOp.current = opening
-				.catch(() => {})
-				.then(() => client.disconnectUser());
+			// `opening` never rejects (its failure is reported where it happens), so
+			// the teardown runs whether or not the open got that far.
+			streamOp.current = opening.then(() => client.disconnectUser());
 		};
 	}, [client, active, credential, keyMismatch, getStreamToken]);
 
-	const value = useMemo(
-		() => ({
+	// biome-ignore lint/plugin/no-manual-memo: Context Provider value.
+	const value = useMemo(() => {
+		let status: StreamStatus = "connecting";
+		if (ready && !killed) {
+			status = "ready";
+		} else if (error || killed || keyMismatch || !client) {
+			status = "unavailable";
+		}
+		return {
 			activate,
 			client: ready && !killed ? client : null,
 			retry,
-			status: (ready && !killed
-				? "ready"
-				: error || killed || keyMismatch || !client
-					? "unavailable"
-					: "connecting") as StreamStatus,
-		}),
-		[ready, killed, error, keyMismatch, client, retry, activate]
-	);
+			status,
+		};
+	}, [ready, killed, error, keyMismatch, client, retry, activate]);
 
 	if (!client) {
 		return <StreamStatusContext value={value}>{children}</StreamStatusContext>;

@@ -1,6 +1,6 @@
 import MaskedView from "@react-native-masked-view/masked-view";
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
+import { View } from "react-native";
 import Animated, {
 	useAnimatedStyle,
 	useSharedValue,
@@ -11,6 +11,7 @@ import { LinearGradient } from "@/components/shared/styled";
 import { EaseView } from "@/design/ease";
 import { loopProps, useLoopRun } from "@/design/ease-loops";
 import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
+import { announce } from "@/lib/announce";
 import { useTokenColors } from "@/lib/use-token-color";
 import { STAGE_LINE } from "../motion";
 
@@ -49,7 +50,7 @@ export function StageLine({
 	const run = useLoopRun(sweeping);
 
 	useEffect(() => {
-		AccessibilityInfo.announceForAccessibility(text);
+		announce(text);
 		enter.set(0);
 		enter.set(
 			withTiming(1, {

@@ -22,22 +22,7 @@ import type { OutreachChannel } from "./validators";
  * runs as an action: `prepare` decides what to send inside the mutation that
  * claims the delivery, and `send` makes the call.
  */
-type AdapterBase = {
-	channel: OutreachChannel;
-	/** `pull` (the client fetches, e.g. a CLI) is reserved; none is built. */
-	deliveryMode: "push" | "pull";
-	/** Whether this deployment can use the channel at all (a bot token…). */
-	configured: (ctx: QueryCtx) => boolean | Promise<boolean>;
-	pool: Workpool;
-	/**
-	 * After the send is recorded, in the same transaction. `sentSince` is when
-	 * the send began, for an action adapter.
-	 */
-	afterSent?: (
-		ctx: MutationCtx,
-		deliveryId: Id<"outreach_deliveries">,
-		sentSince?: number
-	) => Promise<void>;
+interface AdapterBase {
 	/**
 	 * A send that went out after its delivery row was removed (a wipe or
 	 * account deletion drained it meanwhile): the message is still out there.
@@ -47,7 +32,22 @@ type AdapterBase = {
 		receipt: { providerChatId?: string; providerMessageId?: string },
 		sentSince: number
 	) => Promise<void>;
-};
+	/**
+	 * After the send is recorded, in the same transaction. `sentSince` is when
+	 * the send began, for an action adapter.
+	 */
+	afterSent?: (
+		ctx: MutationCtx,
+		deliveryId: Id<"outreach_deliveries">,
+		sentSince?: number
+	) => Promise<void>;
+	channel: OutreachChannel;
+	/** Whether this deployment can use the channel at all (a bot token…). */
+	configured: (ctx: QueryCtx) => boolean | Promise<boolean>;
+	/** `pull` (the client fetches, e.g. a CLI) is reserved; none is built. */
+	deliveryMode: "push" | "pull";
+	pool: Workpool;
+}
 
 export type MutationAdapter = AdapterBase & {
 	runtime?: "mutation";
@@ -84,11 +84,11 @@ function actionAdapter<Prepared extends Value>(
 }
 
 /** What a successful send leaves on the delivery row. */
-export type DeliveryReceipt = {
+export interface DeliveryReceipt {
 	notificationLogId?: Doc<"outreach_deliveries">["notificationLogId"];
 	providerChatId?: string;
 	providerMessageId?: string;
-};
+}
 
 /**
  * Channels with an adapter. A channel missing here is `not_configured`.

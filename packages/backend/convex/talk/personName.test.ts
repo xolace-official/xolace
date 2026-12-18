@@ -17,6 +17,7 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
@@ -61,7 +62,9 @@ const setDisplayName = (user: SeededUser, displayName: string) =>
 				q.eq("emotionalProfileId", user.profileId)
 			)
 			.unique();
-		await ctx.db.patch("preferences", p!._id, { displayName });
+		await ctx.db.patch("preferences", must(p, "the preferences row")._id, {
+			displayName,
+		});
 	});
 
 describe("the person's name in a talk", () => {

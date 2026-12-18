@@ -6,24 +6,24 @@ const MS_PER_SEC = 1000;
 const LISTEN_RETRIES = 3;
 const LISTEN_RETRY_MS = 5000;
 
-export type ListenTracker = {
-	heard: number;
-	logged: boolean;
-	lastTime: number;
-	lastAt?: number;
-	wasPlaying: boolean;
+export interface ListenTracker {
 	finished: boolean;
+	heard: number;
 	laps: number;
-};
+	lastAt?: number;
+	lastTime: number;
+	logged: boolean;
+	wasPlaying: boolean;
+}
 
-export type PlayerTick = {
+export interface PlayerTick {
 	currentTime: number;
-	durationSec: number;
-	playing: boolean;
 	didJustFinish: boolean;
+	durationSec: number;
 	laps: number;
 	now: number;
-};
+	playing: boolean;
+}
 
 export const startListen = (): ListenTracker => ({
 	finished: false,

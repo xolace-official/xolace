@@ -3,6 +3,8 @@ import { CATALOG } from "./catalog";
 import { buildPathsPrompt, parsePathsResponse } from "./prompt";
 import { TRY_THIS } from "./tryThis";
 
+const WHITESPACE_RUN = /\s+/;
+
 const WHY =
 	"You said the mornings are the hardest, so this is one slow minute before the day starts.";
 
@@ -71,7 +73,7 @@ describe("parsePathsResponse", () => {
 	it("keeps a why that overshoots the prompt's rough range by a few words", () => {
 		const why =
 			"You said the people are slipping away for a dream you are not sure about, so this is a message to someone who still knows you well.";
-		expect(why.split(/\s+/).length).toBe(27);
+		expect(why.split(WHITESPACE_RUN).length).toBe(27);
 		const { dropped } = parsePathsResponse(
 			JSON.stringify([entry("bridge", 1, why)]),
 			CATALOG

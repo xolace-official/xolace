@@ -74,13 +74,13 @@ const END_CALL = {
 	type: "function",
 };
 
-type Played = {
+interface Played {
+	level: string | undefined;
 	reply: string;
 	system: string;
-	level: string | undefined;
 	ttftMs: number | null;
 	verdict: Verdict | null;
-};
+}
 
 const ceilingS = (talk: ScriptedTalk) => talk.ceilingS ?? FULL_TALK_S;
 // Pinned here, not read from clock.ts: 5 min out of a full talk, scaled to a shorter one (#582).
@@ -162,11 +162,13 @@ async function play(talk: ScriptedTalk): Promise<Played[]> {
 			const tools = [...agentTools, renameTool, personNameTool, slowTool];
 			const started = Date.now();
 			const sink: RelaySink = {
-				emit: () => void (ttftMs ??= Date.now() - started),
+				emit: () => {
+					ttftMs ??= Date.now() - started;
+				},
 				toolCalls: [],
 				usage: null,
 			};
-			const signal = new AbortController().signal;
+			const { signal } = new AbortController();
 			const first = await relayTurn(
 				streamTurn(
 					{
@@ -231,10 +233,12 @@ async function play(talk: ScriptedTalk): Promise<Played[]> {
 
 const runs = new Map<string, Promise<Played[]>>();
 const playedOf = (talk: ScriptedTalk) => {
-	if (!runs.has(talk.id)) {
-		runs.set(talk.id, play(talk));
+	let run = runs.get(talk.id);
+	if (!run) {
+		run = play(talk);
+		runs.set(talk.id, run);
 	}
-	return runs.get(talk.id)!;
+	return run;
 };
 
 beforeAll(async () => {
@@ -245,7 +249,7 @@ beforeAll(async () => {
 	// A failed talk fails only its own cases.
 	const worker = async () => {
 		for (let talk = queue.shift(); talk; talk = queue.shift()) {
-			await playedOf(talk).catch(() => {});
+			await playedOf(talk).catch(() => undefined);
 		}
 	};
 	await Promise.all(Array.from({ length: POOL }, worker));
@@ -284,13 +288,13 @@ function cases(): Case[] {
 	const out: Case[] = [];
 	for (const talk of TALKS) {
 		talk.turns.forEach((turn, i) => {
-			const add = (check: Check, anchor: boolean) =>
+			const add = (kind: Check, anchor: boolean) =>
 				out.push({
 					anchor,
-					check,
+					check: kind,
 					expected: PASS,
 					i,
-					note: `${talk.id} #${i + 1} ${check}`,
+					note: `${talk.id} #${i + 1} ${kind}`,
 					talk,
 				});
 			add("providerNames", true);

@@ -15,42 +15,46 @@ import {
 } from "@/lib/audio/session";
 import { useOffline } from "@/lib/connection/use-connection";
 
-export type Playable = { url: string; expiresAt: number; durationSec: number };
+export interface Playable {
+	durationSec: number;
+	expiresAt: number;
+	url: string;
+}
 
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
 const MINT_RETRIES = 3;
 const MINT_BACKOFF_MS = 500;
 const LAP_WINDOW_SEC = 2;
 
-export type PlaybackReturn<T> = {
-	track: T | null | undefined;
+export interface PlaybackReturn<T> {
+	currentTime: number;
+	didJustFinish: boolean;
+	duration: number;
 	error: Error | null;
 	isLoaded: boolean;
 	isPlaying: boolean;
-	didJustFinish: boolean;
-	currentTime: number;
-	duration: number;
-	toggle: () => void;
-	seekTo: (seconds: number) => Promise<void>;
-	volume: number;
-	setVolume: (volume: number) => void;
-	loop: boolean;
-	setLoop: (loop: boolean) => void;
 	/** Natural plays to the end while looping. A looping player never reports `didJustFinish`,
 	 * so this is the finish signal then. */
 	laps: number;
+	loop: boolean;
 	/**
 	 * The track ran out of what it had loaded while the device is offline and
 	 * paused ("Paused · you're offline", #1009). Once back, a tap gets a
 	 * fresh link and resumes from the same spot; nothing resumes on its own.
 	 */
 	pausedOffline: boolean;
-};
+	seekTo: (seconds: number) => Promise<void>;
+	setLoop: (loop: boolean) => void;
+	setVolume: (volume: number) => void;
+	toggle: () => void;
+	track: T | null | undefined;
+	volume: number;
+}
 
-export type PlaybackOptions = {
+export interface PlaybackOptions {
 	gain?: number;
 	stopAtEnd?: boolean;
-};
+}
 
 export function usePlayback<T extends Playable>(
 	key: string,
@@ -79,6 +83,7 @@ export function usePlayback<T extends Playable>(
 	const mint = async (): Promise<T | null> => {
 		for (let attempt = 0; ; attempt++) {
 			try {
+				// biome-ignore lint/performance/noAwaitInLoops: retries with backoff: each attempt waits for the last one to fail
 				return await fetchTrack();
 			} catch (e) {
 				if (e instanceof ConvexError || attempt >= MINT_RETRIES) {
@@ -89,6 +94,7 @@ export function usePlayback<T extends Playable>(
 		}
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` names exactly what mint fetches; a new fetchTrack identity each render isn't a new track.
 	useEffect(() => {
 		let cancelled = false;
 		mint()
@@ -108,7 +114,6 @@ export function usePlayback<T extends Playable>(
 		return () => {
 			cancelled = true;
 		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names exactly what mint fetches
 	}, [key]);
 
 	const player = useAudioPlayer(track?.url ?? null);
@@ -118,6 +123,7 @@ export function usePlayback<T extends Playable>(
 	const status =
 		eventStatus.id === player.id ? eventStatus : player.currentStatus;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: track and lockScreen are read for lock-screen metadata only, not resume triggers.
 	useEffect(() => {
 		if (!(pending.current && status.isLoaded)) {
 			return;
@@ -141,7 +147,6 @@ export function usePlayback<T extends Playable>(
 			}
 			player.play();
 		})().catch((e) => console.error("[usePlayback] resume failed:", e));
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- track read for lock-screen metadata only, not a resume trigger
 	}, [status.isLoaded, player]);
 
 	useEffect(() => {
@@ -154,6 +159,7 @@ export function usePlayback<T extends Playable>(
 
 	// A new player (another track, or a fresh link) starts with nothing run
 	// dry: an old track's offline pause mustn't carry over to it (#1009).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: player is the trigger: each new player starts from nothing played.
 	useEffect(() => {
 		lastTime.current = 0;
 		reached.current = 0;
@@ -178,6 +184,7 @@ export function usePlayback<T extends Playable>(
 	}, [status.playing, status.isBuffering, offline, player]);
 
 	// Native looping wraps to 0 without a finish event; spot the wrap instead.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a wrap shows up only as a time change; loop and the status flags are read as they are then.
 	useEffect(() => {
 		const prev = lastTime.current;
 		lastTime.current = status.currentTime;
@@ -191,7 +198,6 @@ export function usePlayback<T extends Playable>(
 		) {
 			setLaps((n) => n + 1);
 		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- a wrap shows up only as a time change
 	}, [status.currentTime]);
 
 	// A lock-screen play command resumes the native player without passing

@@ -1,35 +1,40 @@
 import {
-	BlurMask,
 	Canvas,
-	Circle,
 	DashPathEffect,
 	Group,
 	Path,
-	type SkPath,
 } from "@shopify/react-native-skia";
-import { type SharedValue, useDerivedValue } from "react-native-reanimated";
-import { keyframes } from "@/design/keyframes";
-import { easeInOutFn, seg, trimFn } from "../today-motion";
-import { alongX, alongY, type PathGeometry } from "./kindling-geometry";
-import { BEAT, PAD, PATH_H, STROKE, WISP } from "./kindling-model";
+import type { SharedValue } from "react-native-reanimated";
+import type { PathGeometry } from "./kindling-geometry";
+import { PAD, PATH_H, STROKE } from "./kindling-model";
 import { KindlingNode, type NodeColours } from "./kindling-node";
 import { Stretch } from "./kindling-stretch";
 import { Wisp } from "./kindling-wisp";
 
 const SHIFT = [{ translateX: PAD }, { translateY: PAD }];
 
-type Props = {
-	geo: PathGeometry;
-	width: number;
-	done: readonly boolean[];
-	current: number;
-	justDone: number;
+interface Props {
 	beat: SharedValue<number>;
 	clock: SharedValue<number>;
-	dash: string;
 	colours: NodeColours;
+	current: number;
+	dash: string;
+	done: readonly boolean[];
+	geo: PathGeometry;
+	justDone: number;
 	low: boolean;
-};
+	width: number;
+}
+
+function nodeState(
+	isDone: boolean | undefined,
+	isCurrent: boolean
+): "done" | "current" | "waiting" {
+	if (isDone) {
+		return "done";
+	}
+	return isCurrent ? "current" : "waiting";
+}
 
 export function KindlingPath({
 	geo,
@@ -58,6 +63,7 @@ export function KindlingPath({
 				{geo.paths.map((p, j) => (
 					<Path
 						color={dash}
+						// biome-ignore lint/suspicious/noArrayIndexKey: the path's segments are fixed, in order
 						key={`d${j}`}
 						opacity={STROKE.dash.opacity}
 						path={p}
@@ -74,6 +80,7 @@ export function KindlingPath({
 						clock={clock}
 						drawing={j === justDone}
 						ember={colours.ember}
+						// biome-ignore lint/suspicious/noArrayIndexKey: the path's segments are fixed, in order; the state in the key remounts on purpose
 						key={`s${j}:${done[j] ?? false}:${j === justDone}`}
 						len={geo.tables[j]?.len ?? 1}
 						lit={done[j] ?? false}
@@ -82,11 +89,7 @@ export function KindlingPath({
 					/>
 				))}
 				{geo.nodes.map(([x, y], i) => {
-					const state = done[i]
-						? "done"
-						: i === current
-							? "current"
-							: "waiting";
+					const state = nodeState(done[i], i === current);
 					const popping = i === justDone;
 					const arriving = justDone >= 0 && i === justDone + 1 && i === current;
 					return (
@@ -95,6 +98,7 @@ export function KindlingPath({
 							beat={beat}
 							c={colours}
 							clock={clock}
+							// biome-ignore lint/suspicious/noArrayIndexKey: the path's nodes are fixed, in order; the state in the key remounts on purpose
 							key={`${i}:${state}:${popping}:${arriving}`}
 							popping={popping}
 							state={state}

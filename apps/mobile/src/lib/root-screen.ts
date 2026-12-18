@@ -1,18 +1,32 @@
 import type { NativeStackNavigationOptions } from "expo-router";
 
-export type ScreenContext = {
+export interface ScreenContext {
 	readonly background: string;
-	readonly surface: string;
 	readonly liquidGlass: boolean;
 	readonly reducedMotion: boolean;
-};
+	readonly surface: string;
+}
 
-export type RootScreen = {
+/**
+ * Screenshots and screen recording of a root screen while the app lock is on (#1141).
+ * - `blocked`: blocked while it shows, alone or beneath a sheet. The user's own words.
+ * - `follows`: blocks only what shows beneath it: a sheet over Talk is blocked, and so is
+ *   a full screen opened straight from Talk while it's open (Talk shows as it slides or is
+ *   swiped back). A second full screen above that isn't.
+ * - `allowed`: never blocked, even over a blocked screen: crisis help and share screens.
+ * With the lock off, nothing is ever blocked. Only routes of the (protected) stack choose:
+ * a screen inside a nested stack (settings' pages, a tab's, crisis resources') can't be
+ * blocked, since screen privacy walks only this stack.
+ */
+export type LockCapture = "blocked" | "follows" | "allowed";
+
+export interface RootScreen {
+	readonly capture: LockCapture;
 	readonly name: string;
 	readonly options?:
 		| NativeStackNavigationOptions
 		| ((context: ScreenContext) => NativeStackNavigationOptions);
-};
+}
 
 export const screenOptions = (
 	screen: RootScreen,

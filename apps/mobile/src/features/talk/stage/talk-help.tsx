@@ -19,13 +19,13 @@ const IN = FadeIn.duration(FADE_MS).reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
 const OUT = FadeOut.duration(FADE_MS).reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
 const CARD_GAP = 12;
 
-type Props = {
-	help: NonNullable<Help>;
+interface Props {
 	geo: TalkGeometry;
+	help: NonNullable<Help>;
 	lift: SharedValue<number>;
 	onOpen: () => void;
 	onResource: TalkScreen["actions"]["openResource"];
-};
+}
 
 export function TalkHelp({ help, geo, lift, onOpen, onResource }: Props) {
 	const ride = useAnimatedStyle(() => ({

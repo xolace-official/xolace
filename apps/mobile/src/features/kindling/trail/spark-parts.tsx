@@ -15,14 +15,14 @@ import { RADIUS } from "./trail-points";
 export const FLASH = { decay: 5, landed: 0.5, lit: 0.8 } as const;
 const SPARK = { coreR: 2.6, flareR: 34, glowR: 20, stops: [0, 0.18, 0.5, 1] };
 
-type FlashProps = {
+interface FlashProps {
+	burns: SharedValue<Burn[]>;
+	c: SparkColours;
 	s: number;
+	time: SharedValue<number>;
 	x: number;
 	y: number;
-	burns: SharedValue<Burn[]>;
-	time: SharedValue<number>;
-	c: SparkColours;
-};
+}
 
 export function StopFlash({ s, x, y, burns, time, c }: FlashProps) {
 	const opacity = useDerivedValue(() => {
@@ -45,14 +45,14 @@ export function StopFlash({ s, x, y, burns, time, c }: FlashProps) {
 	return <Circle color={c.flash} cx={x} cy={y} opacity={opacity} r={RADIUS} />;
 }
 
-type GlowProps = {
-	k: number;
-	trail: Trail;
-	burns: SharedValue<Burn[]>;
-	time: SharedValue<number>;
+interface GlowProps {
 	blend: "plus" | "srcOver";
+	burns: SharedValue<Burn[]>;
 	c: SparkColours;
-};
+	k: number;
+	time: SharedValue<number>;
+	trail: Trail;
+}
 
 export function SparkGlow({ k, trail, burns, time, blend, c }: GlowProps) {
 	const pose = useDerivedValue(() => {

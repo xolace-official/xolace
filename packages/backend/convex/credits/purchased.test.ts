@@ -62,7 +62,7 @@ const credits = async (user: SeededUser) => {
 
 /** Buys a pack through RevenueCat's webhook. */
 async function buy(user: SeededUser, productId = "xolace_credits_1200") {
-	bought++;
+	bought += 1;
 	const transactionId = `txn_${bought}`;
 	rc.buy(user.profileId, { productId, transactionId });
 	const res = await postPack(

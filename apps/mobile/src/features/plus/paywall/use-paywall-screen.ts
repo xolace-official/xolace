@@ -28,12 +28,15 @@ import {
 
 export type PaywallExitReason = "purchased" | "dismissed";
 
-export type PaywallProps = {
-	surface?: PaywallSurface;
+export interface PaywallProps {
 	companionName: string;
+	/** May resolve `false` when the exit wasn't written, to keep the paywall open. */
+	onExit?:
+		| ((reason: PaywallExitReason) => void)
+		| ((reason: PaywallExitReason) => Promise<boolean>);
 	sessionId?: Id<"sessions">;
-	onExit?: (reason: PaywallExitReason) => void | Promise<boolean>;
-};
+	surface?: PaywallSurface;
+}
 
 const priceOf = (pkg: PurchasesPackage | null, plan: PlanId) =>
 	pkg
@@ -66,7 +69,7 @@ export function usePaywallScreen({
 	const [selected, setSelected] = useState<PlanId>("annual");
 	const [busy, setBusy] = useState(false);
 	const [retrying, setRetrying] = useState(false);
-	const exiting = useRef(false);
+	const exiting = useRef<boolean>(false);
 	const [isExiting, setIsExiting] = useState(false);
 
 	const annualPkg = offerings?.current?.annual ?? null;
@@ -82,6 +85,7 @@ export function usePaywallScreen({
 	// Payments live but nothing to sell. Never show a purchasable-looking CTA here
 	// (App Review 2.1 "unresponsive button").
 	const plansUnavailable =
+		// biome-ignore lint/suspicious/noUnnecessaryConditions: payments is a feature flag (appConfig); the check keeps the payments-off build right.
 		appConfig.features.payments && !annualPkg && !monthlyPkg;
 
 	useEffect(() => {
@@ -96,13 +100,12 @@ export function usePaywallScreen({
 		refreshOfferings().finally(() => setRetrying(false));
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: fire once on mount; summary is attribution detail, not a re-fire trigger.
 	useEffect(() => {
 		posthog.capture("paywall_opened", {
 			session_count: summary?.sessionCount ?? null,
 			surface: surface ?? null,
 		});
-		// Fire once on mount; summary is attribution detail, not a re-fire trigger.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
 	const selectedPkg = selected === "annual" ? annualPkg : monthlyPkg;
@@ -113,13 +116,18 @@ export function usePaywallScreen({
 		}
 		exiting.current = true;
 		setIsExiting(true);
-		Promise.resolve(closePaywall(reason)).then((written) => {
+		Promise.resolve(closePaywall(reason)).then((written: unknown) => {
 			if (written !== false) {
 				return;
 			}
 			exiting.current = false;
 			setIsExiting(false);
 		});
+	};
+
+	// Fire and forget: Kindling is a bonus; a failed request doesn't undo the purchase.
+	const requestKindlingQuietly = (id: NonNullable<typeof sessionId>) => {
+		requestKindling({ sessionId: id }).catch(console.error);
 	};
 
 	const buy = () => {
@@ -133,7 +141,7 @@ export function usePaywallScreen({
 					return;
 				}
 				if (sessionId) {
-					requestKindling({ sessionId }).catch(console.error);
+					requestKindlingQuietly(sessionId);
 				}
 				exit("purchased");
 			})
@@ -168,7 +176,10 @@ export function usePaywallScreen({
 			annual: priceOf(annualPkg, "annual"),
 			busy,
 			buyDisabled:
-				busy || isPlus || (appConfig.features.payments && !selectedPkg),
+				busy ||
+				isPlus ||
+				// biome-ignore lint/suspicious/noUnnecessaryConditions: payments is a feature flag (appConfig); the check keeps the payments-off build right.
+				(appConfig.features.payments && !selectedPkg),
 			highlighted: surface ? PAYWALL_SURFACE_FEATURE[surface] : null,
 			isExiting,
 			line: surface

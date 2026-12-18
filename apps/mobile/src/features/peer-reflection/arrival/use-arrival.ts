@@ -11,19 +11,19 @@ import { T } from "../peers-look";
 import { arrivalEnd } from "./arrival-end";
 import { landedAt, readAt } from "./arrival-time";
 
-type Events = {
+interface Events {
 	onLand: (count: number) => void;
-	onUi: () => void;
 	onRead: () => void;
-};
+	onUi: () => void;
+}
 
-type Args = {
-	ready: boolean;
-	n: number;
-	words: number;
-	hold?: number;
+interface Args {
 	events: Events;
-};
+	hold?: number;
+	n: number;
+	ready: boolean;
+	words: number;
+}
 
 export function useArrival({ ready, n, words, hold, events }: Args) {
 	const end = arrivalEnd(words, n);

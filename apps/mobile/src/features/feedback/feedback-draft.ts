@@ -1,10 +1,10 @@
 import type { FeedbackKind } from "./feedback-model";
 
-export type FeedbackDraft = {
+export interface FeedbackDraft {
 	readonly kind: FeedbackKind;
 	readonly mayContact: boolean;
 	readonly text: string;
-};
+}
 
 // Words an Android sheet lost to a swipe down or a tap outside, which the
 // discard check can't stop there (#1067). One per sheet, so closing one sheet

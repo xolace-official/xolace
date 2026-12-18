@@ -13,30 +13,30 @@ const RING_MS = 2600;
 
 export type YouTab = "insights" | "follow-ups";
 
-export type YouUiStart = {
+export interface YouUiStart {
 	tab?: YouTab;
 	tip?: boolean;
-	weekRing?: boolean;
 	toDays?: boolean;
 	toTop?: boolean;
 	toWeek?: boolean;
 	weekHeld?: number;
-};
+	weekRing?: boolean;
+}
 
 export type ScrollTarget = "top" | "days" | "week";
 
-type YouUi = {
-	tip: { open: boolean; top: number };
-	toggleTip: (top: number) => void;
-	placeTip: (top: number) => void;
+interface YouUi {
 	closeTip: () => void;
-	weekRing: boolean;
-	tapWeek: () => void;
+	placeTip: (top: number) => void;
 	scrollTo: { target: ScrollTarget; key: number } | null;
-	weekHeld: number | null;
 	startTab: YouTab | undefined;
 	tabs: RefObject<CollapsingTabsRef | null>;
-};
+	tapWeek: () => void;
+	tip: { open: boolean; top: number };
+	toggleTip: (top: number) => void;
+	weekHeld: number | null;
+	weekRing: boolean;
+}
 
 const UiContext = createContext<YouUi | null>(null);
 
@@ -53,7 +53,7 @@ export function YouUiProvider({
 		const target = startTarget(start);
 		return target ? { key: 1, target } : null;
 	});
-	const tabs = useRef<CollapsingTabsRef>(null);
+	const tabs = useRef<CollapsingTabsRef | null>(null);
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	useEffect(() => () => clearTimeout(timer.current), []);
 

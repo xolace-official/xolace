@@ -33,7 +33,9 @@ export function SpaceName() {
 			max={SPACE_NAME_MAX_LENGTH}
 			onCancel={actions.dismissSpaceName}
 			onDraft={onDraft}
-			onSave={(name) => void onSave(name)}
+			onSave={(name) => {
+				onSave(name);
+			}}
 			open={state.spaceNameOpen}
 		/>
 	);

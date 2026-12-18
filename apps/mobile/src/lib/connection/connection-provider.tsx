@@ -24,6 +24,7 @@ export function ConnectionProvider({
 }) {
 	const [model, setModel] = useState<ConnectionModel | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: NetInfo, the Convex socket and AppState listeners feeding the connection model.
 	useEffect(() => {
 		let background = AppState.currentState === "background";
 		const next = createConnectionModel({

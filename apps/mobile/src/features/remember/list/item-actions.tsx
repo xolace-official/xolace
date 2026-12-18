@@ -1,6 +1,5 @@
 import { MEMORY_CORRECTION_MAX_CHARS } from "@xolace/backend/shared";
 import { TextInput, View } from "react-native";
-import { AppText } from "@/components/shared/app-text";
 import { REMEMBER_COPY as C } from "@/features/remember/copy";
 import { Action } from "@/features/remember/list/action";
 import { useRememberScreen } from "@/features/remember/remember-data";

@@ -3,18 +3,18 @@ import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { SheetKind } from "@/features/settings/privacy/copy";
 import { useDeleteSheet } from "@/features/settings/privacy/delete/use-delete-sheet";
 
-export type DeleteSheet = {
+export interface DeleteSheet {
+	actions: {
+		confirm: () => void;
+		keep: () => void;
+	};
 	state: {
 		kind: SheetKind;
 		plus: PlusStatus;
 		busy: boolean;
 		deleted: boolean;
 	};
-	actions: {
-		confirm: () => void;
-		keep: () => void;
-	};
-};
+}
 
 const DeleteSheetContext = createContext<DeleteSheet | null>(null);
 

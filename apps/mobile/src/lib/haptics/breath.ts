@@ -57,14 +57,17 @@ const OUT_SHORT = exhale(SHORT_OUT_MS);
 
 export type BreathStep = "in" | "top" | "out";
 
-type Composer = { play: () => void; stop: () => void };
-export type BreathComposers = {
+interface Composer {
+	play: () => void;
+	stop: () => void;
+}
+export interface BreathComposers {
 	inLong: Composer;
 	inShort: Composer;
 	outLong: Composer;
 	outShort: Composer;
 	top: Composer;
-};
+}
 
 function breathPlayer(get: () => BreathComposers) {
 	return {
@@ -78,7 +81,9 @@ function breathPlayer(get: () => BreathComposers) {
 				} else {
 					(ms <= SHORT_OUT_MS ? c.outShort : c.outLong).play();
 				}
-			} catch {}
+			} catch {
+				// A pattern the device can't play leaves the breath without its tap.
+			}
 		},
 		stop: () => {
 			const c = get();
@@ -87,7 +92,9 @@ function breathPlayer(get: () => BreathComposers) {
 					composer.stop();
 				}
 				Settings.stopHaptics();
-			} catch {}
+			} catch {
+				// Nothing playing, or nothing to stop on this device.
+			}
 		},
 	};
 }
@@ -101,6 +108,7 @@ export function useBreathHaptics() {
 		top: usePatternComposer(TOP),
 	};
 	const latest = useRef(composers);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the latest composers to the breath player, which plays outside React.
 	useEffect(() => {
 		latest.current = composers;
 	});

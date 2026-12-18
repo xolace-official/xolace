@@ -2,6 +2,13 @@
 
 Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex.
 
+Some folders have their own `AGENTS.md` for detail only work there needs (Claude Code
+loads it when you open a file there; other agents, read it first):
+`src/design/` (motion, fonts, themes), `src/dev/` (the dev-state registry),
+`src/features/launch/` (the launch cover), `src/features/navigation/` (root guard, tabs,
+hosts, moved paths), `src/lib/widgets/` (home-screen widget), and the `talk` and `vent`
+features.
+
 ## Commands
 
 - Dev server: `bun run dev:mobile` from the root (`expo start --clear`); in a worktree
@@ -34,9 +41,8 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
   `font-italic` …), the fixed faces (`font-mirror`, `font-letter`, `font-reader`,
   `font-poster` …) or `useThemeFaces()` for style-only props. Each weight is its own
   family: no bold or numeric `fontWeight`, no italic `fontStyle` (`tools/biome/no-faked-font-style.grit`).
-  `src/design/fonts.ts` loads them: the pairs at launch (`useLaunchFonts`), a fixed face
-  on the screen that draws it (`useFixedFaces`). Switch themes only through
-  `setThemeWithFonts`. A new face goes in `font-sources.ts`. `cn` (`src/lib/cn.ts`)
+  Switch themes only through `setThemeWithFonts`; loading and adding faces:
+  `src/design/AGENTS.md`. `cn` (`src/lib/cn.ts`)
   treats every `font-*` face as one group, so a later face class replaces an earlier one.
 - **Images:** `expo-image` only (same Biome rule).
 - **Styling:** Uniwind `className`; `cn()` to merge, `tv()` for variants.
@@ -51,8 +57,7 @@ Expo SDK 58 app (iOS + Android) on Expo Router, Clerk (`@clerk/expo`) and Convex
   Today's sky, the check-in's paper …), still as tokens in `global.css`; its file goes on
   that exempt list, which is the list of such surfaces.
 - **Themes:** one registry, `src/design/themes.ts`; never hand-write a theme name
-  list or `${id}-${mode}`. Adding a theme or a theme variable: the header of
-  `scripts/themes/build.ts`. Never rename a theme id or drop a variant: users have them
+  list or `${id}-${mode}`. Never rename a theme id or drop a variant: users have them
   saved (`preferences.colorTheme`, the store's `previousTheme`). Switch themes through
   `themeVariant(id, mode)`, `oppositeVariant`, `NIGHT_VARIANT`, `findVariant`.
 - **UI kit:** the shared kit ("Shared kit" below) first, then HeroUI Native; bottom
@@ -142,9 +147,9 @@ src/features/<feature>/
 ## Dev states
 
 A dev build opens any registered screen state on fixtures, with no backend and no data set
-up by hand: `xolace://dev/<feature>/<state>`, or Account › Dev tools › Dev states for the
-list. Dev builds only, signed in and past intake (the routes sit in `(protected)`). The
-worked example is `reach-me-on`: `reach-sheet-data.tsx` and `dev/`.
+up by hand: `xolace://dev/<feature>/<state>`, or Account › Dev tools › Dev states. The
+worked example is `reach-me-on`: `reach-sheet-data.tsx` and `dev/`. How the registry
+finds states and keeps them out of release builds: `src/dev/AGENTS.md`.
 
 - **Provider.** A screen and its parts read data and act only through the feature's
   provider (`<screen>-data.tsx`, `use(Context)`): no part calls a data hook, Convex,
@@ -155,31 +160,22 @@ worked example is `reach-me-on`: `reach-sheet-data.tsx` and `dev/`.
   tell, and a tap in a dev state never reaches the backend. A fixture's actions do
   nothing unless the state needs a tap.
 - **Add a state:** one entry in `devStates` in the feature's `dev/states.tsx`
-  (`DevState`, `src/dev/dev-state.ts`: `id`, `title`, `Screen`, optional header
-  `options`), with literal string ids. `src/dev/discovered.ts` finds every
-  `dev/states.tsx` with `require.context`, so nothing central changes. Fixtures sit
-  beside it in `dev/`; the tests import them too. A big feature's `dev/` per screen
-  folder all register under the feature, may share each other's fixtures, and keep ids
-  unique across the feature.
-- **Open one:** argent `open-url` or `xcrun simctl openurl <udid>
-  xolace://dev/<feature>/<state>`. A state with `headerShown: false` has no back
-  button: swipe back on iOS, system back on Android.
-- **Release builds** have none of it: route shims reach `src/dev` only through
-  `__DEV__ ? require(...) : null`, which Expo's transform removes, and a feature's `dev/`
-  is imported only from its own `dev/` folders and `src/dev`. `import-cycles.test.ts`
-  fails on anything else.
+  (`DevState`, `src/dev/dev-state.ts`), with a literal string id. Fixtures sit beside it
+  in `dev/`; the tests import them too.
 
-## The root guard
+## Navigation
 
-`src/app/_layout.tsx` shows one of five groups, decided by `rootGate`
-(`src/features/navigation/root-gate.ts`, a pure function with its tests): `(first-run)`
-(promise, story, sign-in) while signed out, `(intake)` until onboarding is complete, then
-`(protected)`, with `(cant-reach)` in place of the gate's spinner once Xolace can't be
-reached, and `(update-required)` over all of them while the app is below its store's
-minimum supported version. Change who sees what there and in its tests, never with a `<Redirect>` in a
-screen (`navigation/protected-navigation.test.ts`). `seatHeld` (the store) keeps `(first-run)` up for the seated moment after a sign-in;
-the sign-in hook releases it, and an onboarded account goes straight to `(protected)`.
-The launch cover and native splash sit before the guard and aren't first run's.
+- **Who sees which root group** (first run, intake, protected, can't reach, update
+  required) is `rootGate` (`src/features/navigation/root-gate.ts`) and its tests, never a
+  `<Redirect>` in a screen (`navigation/protected-navigation.test.ts`).
+- **Navigating to a route that may already be in the stack** (a tab, Reflect): use
+  `<ReturnTo href />` (`src/lib/return-to.tsx`) or `router.dismissTo`, never `<Redirect>`,
+  `router.replace` or `router.navigate`: those stack a second copy. Routes in
+  `(protected)` fail `navigation/protected-navigation.test.ts`; feature code isn't checked.
+  Home is `dismissTo("/today")` (`LANDING`, `src/lib/landing.ts`), and notification taps
+  follow the same rule.
+- **Adding to the shell** (a tab, a root screen, a host, a moved path) and how the guard
+  and the tabs work: `src/features/navigation/AGENTS.md`.
 
 ## Signing in as an agent
 
@@ -192,46 +188,10 @@ limits: `docs/testing/mobile-e2e.md`.
 
 ## The launch cover
 
-`src/features/launch/` draws the native splash again on the first JS frame and stays up while
-anything at launch is loading, then fades over the first screen. A step that loads at launch
-never draws a loader: it calls `useLaunchHold(active, reason)`, or renders
-`<LaunchHold reason />` in place of its content, which holds the cover at launch and after it
-shows a quiet spinner. Native appearance stays on the phone's setting until the cover leaves:
-`src/lib/native-appearance.ts` is the only writer of the theme and native appearance
-(`applyTheme`, behind `setThemeWithFonts`; `setNativeAppearance`), and
-`theme-switch.test.ts` fails if another file calls `Uniwind.setTheme` or
-`Appearance.setColorScheme`. Replay each launch path in a dev build:
-`xolace://dev/launch/<state>`.
-
-## Tabs and the root seams
-
-The tabs are Today · Explore · Connect · You (`TABS`, `src/features/navigation/tabs.ts`,
-drawn by `components/app-tabs.tsx`). Today is the landing: "/" (where sign-in, intake and
-old links arrive) hands over to `/today` at once (`(protected)/index.tsx`, `ReturnTo`), so
-the tabs are the bottom of the stack. Home is `dismissTo("/today")` (`LANDING`,
-`src/lib/landing.ts`); Reflect is `/reflect`, pushed over the tabs. What greets someone
-coming back is `features/coming-back/`, composed on Today's route; nothing opens the
-check-in on its own. Where a screen PR adds to the shell:
-
-- **A tab's content:** its route shim, `src/app/(protected)/(tabs)/<tab>/index.tsx`,
-  renders the tab's screen. The tab's label and icon are its `TABS` entry.
-- **A root screen:** an entry in the feature's `screens.ts` (see "Root screens").
-- **A host:** an entry in `ROOT_HOSTS` (`src/features/navigation/hosts.ts`). A host is a
-  component the `(protected)` layout keeps mounted above the stack while someone is
-  signed in: it listens and renders nothing, or draws over every screen (the arrivals
-  moment). It is not a route and has no options; a host that opens a screen navigates to
-  that screen's route. Hosts are siblings after the native stack, so they can't draw over
-  a natively presented screen (the player, a form sheet) and position themselves
-  absolutely. The layout maps the list; don't edit its lines.
-- **A path that moved:** an entry in `MOVED` (`src/features/navigation/moved-paths.ts`),
-  its `MovedRoute` shim at the old path (plus `[...rest]` for subpaths) and an entry in
-  `navigation/screens.ts`; `moved-paths.test.ts` checks all three.
-- **Navigating to a route that may already be in the stack** (a tab, Reflect): use
-  `<ReturnTo href />` (`src/lib/return-to.tsx`) or `router.dismissTo`, never `<Redirect>`,
-  `router.replace` or `router.navigate`: those stack a second copy. Routes in
-  `(protected)` fail `navigation/protected-navigation.test.ts`; feature code isn't checked.
-  Notification taps follow the same rule (`notificationTapPlan`: home is `dismissTo("/today")`,
-  except on a held screen in `src/lib/held-routes.ts`, where a tap tears nothing down).
+A step that loads at launch never draws a loader: it calls `useLaunchHold(active, reason)`,
+or renders `<LaunchHold reason />` in place of its content. `src/lib/native-appearance.ts`
+is the only writer of the theme and native appearance (`theme-switch.test.ts`). How the
+cover works: `src/features/launch/AGENTS.md`.
 
 ## Shared kit
 
@@ -274,38 +234,18 @@ older piece.
 
 ## Motion and haptics
 
-The redesign's motion lives in `src/design/`: `springs.ts` (the named springs, press and
-breath on Reanimated), `ease.ts` (their react-native-ease twins), `ease-loops.ts`,
-`ease-breath.ts`, `entering.ts` (`riseIn`, `fadeUp`) and `motion.ts` (loop timing for the
-hour). Why it is split this way: `docs/adr/0003-mobile-design-system-and-ease-for-loops.md`.
-Night timing follows `useSessionMode().isNight`, which is re-read when the app comes to
-the foreground.
+Motion lives in `src/design/` (`springs.ts`, `ease.ts`, `ease-loops.ts`, `ease-breath.ts`,
+`entering.ts`, `motion.ts`). Why, and Ease 0.9's gotchas: `src/design/AGENTS.md`.
 
-- **Ease for loops only.** An infinite loop goes on Ease (`loopProps`, `loopOrSettle` in
-  `ease-loops.ts`; `breathProps`, `usePhasedBreath` in `ease-breath.ts`): a Reanimated loop
-  writes props every frame, an Ease loop costs nothing at rest. Enters, fades, presses,
-  colour toggles, chips and swaps stay on Reanimated. `fadeUpProps` and `stateTransition` exist only for the prototype pieces
-  already on Ease; don't move another state-driven animation over.
-- **`src/design/ease.ts` is the only import of `react-native-ease`**, types included. The
-  legacy feature folders and two listed files predate it (`EASE_LEGACY_FILES` in
-  `src/features/motion-imports.ts`, which only shrinks); move them over when their screens
-  are redone.
-- **Reduced motion:** read `useEffectiveReducedMotion()` and pass it as `reduced`. It puts
-  the in-app setting first and follows the OS when that is "system", while signed out and
-  while preferences load. Never use Reanimated's `useReducedMotion` (the OS value at launch).
-  The OS value comes from one app-wide store (`src/lib/motion/os-reduced-motion.ts`), right
-  from the first render. Ease ignores Reduce Motion, so every Ease helper takes `reduced`:
-  enters become the 200 ms fade, loops rest at `from`. Reduced, `press()` applies its value
-  at once.
-- **Play as chosen.** Reanimated decides again for itself (`ReducedMotionConfig` in the
-  protected layout, the OS elsewhere), which would snap a fade the helpers chose, or snap
-  everything for someone who chose "full". So every animation the helpers start carries
-  `reduceMotion: ReduceMotion.Never` (`PLAY_AS_CHOSEN` in `springs.ts`). Do the same in any
-  animation you write that already took `reduced` into account.
-- **Ease 0.9 gotchas:** a loop restarts only on remount (key it with `useLoopRun(running,
-  periodMs)`); a view mounted `paused` never starts its loop, so stop by settling, not `paused`;
-  no `borderColor` (the border turns black: wrap a plain bordered `View`) and no `skewX`.
-  argent's recorder misses Ease-only motion; record with `xcrun simctl io recordVideo`.
+- **Ease for loops only.** An infinite loop goes on Ease (`ease-loops.ts`,
+  `ease-breath.ts`). Enters, fades, presses, colour toggles, chips and swaps stay on
+  Reanimated.
+- **`src/design/ease.ts` is the only import of `react-native-ease`**, types included
+  (`EASE_LEGACY_FILES` in `src/features/motion-imports.ts` only shrinks).
+- **Reduced motion:** read `useEffectiveReducedMotion()` and pass it as `reduced`; never
+  Reanimated's `useReducedMotion`. Any animation you write that already took `reduced`
+  into account carries `reduceMotion: ReduceMotion.Never` (`PLAY_AS_CHOSEN` in
+  `springs.ts`).
 - `src/features/import-cycles.test.ts` enforces the import and reduced-motion rules for
   `src/design`, `src/components/shared` and every non-legacy feature.
 - **Haptics:** `@/lib/haptics` only (iOS CoreHaptics patterns, Pulsar presets on Android),
@@ -315,40 +255,17 @@ the foreground.
 
 ## Home-screen widget
 
-Two kinds on `expo-widgets` (pinned exact) through `app.config.ts`: `"Xolace"`
-(`src/lib/widgets/widget-kind.ts`) and the iOS-only `"XolaceQuickAction"`. Spec: #950;
-what it may show: ADR 0005. How each part works is in its file's header
-(`src/lib/widgets/`, `src/features/widgets/`, `modules/widget-info/`).
-
-- **Layouts** (`src/lib/widgets/*-widget.{ios,android}.tsx`) are `'widget'` functions
-  that run in the widget's own runtime and start with `'use no memo'`. Anything they
-  import is bundled by a Metro config that resolves **relative imports only** (an `@/`
-  import becomes an empty module). `xolace-widget.tsx` is the web/type stub.
-- **What leaves the app** is `WidgetPayload` (`src/lib/widgets/payload.ts`): display-ready
-  strings and colours only. `widget-model.test.ts` pins the keys; a new key goes in both.
-- **Sign-out:** every Clerk sign-out goes through `clearingWidget(signOut)`, which draws
-  the neutral "Open Xolace" first (`widget-sign-out.test.ts`).
-- **Testing widget settings:** the iOS 26.5 simulator ignores every widget setting
-  (each AppEnum resolves to nil, so the layout gets the default), for both kinds. Our
-  code is not the cause. Test settings on an iOS 27.1 simulator or a device.
-- **Patch:** `patches/expo-widgets@<version>.patch` (root `patchedDependencies`) adds
-  the Android Button `url` (expo/expo#51766), passes Android's widget size to the
-  layout as `widgetSize` (#957), and resolves the project root through `realpath` for
-  the layout registry (bun's isolated linker symlinks). Bumping
-  `expo-widgets`: `bun patch expo-widgets`, re-apply, `bun patch --commit`, and drop
-  whatever upstream has merged.
-- **Verify:** native change, so a fresh dev build (`APP_VARIANT=development expo prebuild
-  -p ios` / `-p android`, then `expo run:*`). Add the widget from the home screen, sign in
-  with the agent link, check small, medium and large in light, dark and the largest text
-  size, tap the widget and Vent (`?from=widget` in the opened URL), sign out (neutral).
-  Simulators can't prove real-device refresh timing or link-on-tap on a real launcher.
+Every Clerk sign-out goes through `clearingWidget(signOut)`, which draws the neutral "Open
+Xolace" first (`widget-sign-out.test.ts`). Anything else about the widget (layouts, what
+leaves the app, the `expo-widgets` patch, how to verify): `src/lib/widgets/AGENTS.md`.
 
 ## Release
 
 What ships where: `.agents/rules/release.md`.
 
-- Production `runtimeVersion` is `{ policy: "fingerprint" }`; store builds from before
-  the switch (shipped `1.14.0`) get no fingerprint-runtime OTAs.
+- Every variant's `runtimeVersion` is `{ policy: "fingerprint" }`; store builds from
+  before the switch (shipped `1.14.0`) get no fingerprint-runtime OTAs, and nor do
+  `preview` builds made before preview switched (1.18.0).
 - `release/production-guard.ts` fails a production build or export on test config: fix
   the EAS `production` environment, never the guard, unless the rule itself is wrong.
 

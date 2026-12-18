@@ -4,7 +4,36 @@ All notable changes to Xolace are documented here.
 
 ---
 
-## [1.18.0] - Unreleased
+## [1.19.0] - Unreleased
+
+### Added
+
+- **App lock** — an App lock switch in Settings › Privacy & Data asks for Face ID, Touch ID or the phone's passcode (on Android, a fingerprint, face or PIN) before Xolace opens. **Lock after** waits Immediately, 1 minute (the default), 5 minutes, 15 minutes or an hour. Time away counts by both clocks, so setting the phone's clock back still locks. The lock covers whatever was open, sheets and modals too, and keeps drafts. Toasts, announcements, deep links and notification taps wait until unlock. **Need help now?** opens crisis lines for your country without unlocking. First run, intake and signed-out screens never lock. While the lock is on, screens that hold your own words, Moments and past sessions included, stay out of screenshots and recordings, and iOS blurs the app switcher. Crisis resources and share screens can always be captured (#1145).
+- **Crisis lines for your country** — every crisis card (the safeguard, Talk, intake, letters, gifts, Make, Xolacer chat) shows Xolace and the country's first-line helplines, plus its emergency number at crisis. It has lists for Australia, Canada, France, Germany, Ghana, Kenya, Nigeria, South Africa, the UK and the US. Anywhere else keeps the Ghana-first card with IASP's directory. The app saves the device's region whenever it changes. Ghana's list now starts with the Mental Health Authority's 24/7 line, 0800-678-678 (#1134).
+- **AI labels** — "Written by AI" under the mirror in Reflect and on a moment's page, and under a Kindling twig's reason; "Drafted by AI" beside a Trusted Bridge draft. Talk already said it was an AI. List previews that quote a mirror line carry no label. A bridge draft that fell back to the template carries none either (#1148).
+- **Admin: escalation events** — each new escalation event emails staff (`ESCALATION_ALERT_TO`) without the person's words, the evidence or who it was. `/escalations` lists events for review; one event's page shows who it was, so staff can reach them (#1134).
+
+### Changed
+
+- **Expo SDK 58.1** — Expo packages are on SDK 58.1 (React Native 0.88.2), so 1.19.0 ships as a store build. Preview and development builds now use the fingerprint runtime too, so an OTA reaches only builds with the same native code (#1142).
+- **Errors that were swallowed now reach Sentry** — a failed share, push-token removal, sign-out, chat teardown and reflection-draft wipe (#1155).
+
+### Fixed
+
+- **Need help now? buttons** — Call, the emergency number, Text, Mail and Open showed "Unable to open dialer. Please dial manually." on every phone, since 1.17.0. Lantern's "share your story" button copied the address instead of opening a mail app (#1144).
+- **First-run crash** — tapping a mood card on the Promise screen crashed the app (#1149).
+- **Today failing to load** — on phones whose locale doesn't give `YYYY-MM-DD` for `en-CA`, Coming back sent a bad day and Today failed on every launch (#1150).
+- **Sign in with Apple on Android** — first run offered "Continue with Apple" on Android, where it can only fail. It now shows only on iOS (#1151).
+- **Paywall crash** — a Plus feature with an empty description crashed the paywall (#1155).
+- **Connect stuck on "connecting"** — after a failed chat reset when switching accounts, Connect now says chat is unavailable (#1155).
+- **Signed out for nothing** — a sign-in check that had already fired could still force a re-auth or sign someone out after their session had caught up (#1173).
+- **Trial wording** — the paywall could briefly show the previous product's free-trial wording (#1175).
+- **Trusted Bridge recipient** — going back from the draft no longer jumps the keyboard to the address field (#1175).
+- **Heatmap** — an out-of-range week start crashed the heatmap's day labels (#1157).
+
+---
+
+## [1.18.0] - Released (2026-12-16)
 
 ### Added
 

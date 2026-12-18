@@ -18,21 +18,21 @@ const HALO = 10;
 const BREATH_FROM = { opacity: 0.12, scale: 0.94 };
 const BREATH_TO = { opacity: 0.26, scale: 1.06 };
 
-type Props = {
-	twig: TrailTwig;
+interface Props {
+	c: KindlingColours;
+	dim: boolean;
 	index: number;
+	live: boolean;
+	onPress: (i: number) => void;
+	open: boolean;
+	reduced: boolean;
+	state: TwigState;
+	suggested: boolean;
 	total: number;
+	twig: TrailTwig;
 	x: number;
 	y: number;
-	state: TwigState;
-	open: boolean;
-	dim: boolean;
-	suggested: boolean;
-	reduced: boolean;
-	live: boolean;
-	c: KindlingColours;
-	onPress: (i: number) => void;
-};
+}
 
 export function TrailStop({
 	twig,

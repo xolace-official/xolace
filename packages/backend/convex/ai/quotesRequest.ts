@@ -33,7 +33,7 @@ export async function requestQuoteText(args: {
 	const prompts = [args.userPrompt, `${args.userPrompt}\n\n${RETRY_NUDGE}`];
 
 	for (const prompt of prompts) {
-		let response;
+		let response: Parameters<typeof extractTextFromResponse>[0];
 		try {
 			response = await client.messages.create({
 				max_tokens: 400,
@@ -81,7 +81,7 @@ export async function requestQuoteText(args: {
 		if (parsed.title) {
 			const titleCheck = validateTitle(parsed.title, parsed.quote);
 			if (titleCheck.ok) {
-				title = parsed.title;
+				({ title } = parsed);
 			} else {
 				console.warn(
 					`[quotesDistiller] Title rejected for ${args.label} (quote kept): ${titleCheck.reason}`

@@ -1,8 +1,8 @@
 /** What `Loading` last drew, and whether it has spoken: one announcement per loading wait. */
-export type CantLoadSpeech = {
-	last: "none" | "placeholder" | "message";
+export interface CantLoadSpeech {
 	announced: boolean;
-};
+	last: "none" | "placeholder" | "message";
+}
 
 export const cantLoadStart: CantLoadSpeech = { announced: false, last: "none" };
 

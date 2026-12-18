@@ -31,16 +31,16 @@ const rowAt = (lines: number, lastFrac: number) => {
 	);
 };
 
-type Args = {
+interface Args {
 	arrive: SharedValue<number>;
 	arriveEnd: number;
-	start: number;
+	listTop: SharedValue<number>;
 	reduced: boolean;
 	scrollY: SharedValue<number>;
+	start: number;
 	viewH: number;
-	listTop: SharedValue<number>;
 	y: SharedValue<number>;
-};
+}
 
 export function useCardWrite({
 	arrive,

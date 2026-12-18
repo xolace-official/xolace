@@ -16,9 +16,11 @@ export function withEffectEventShim(react: React): React {
 		callback: T
 	): T => {
 		const latest = react.useRef(callback);
+		// biome-ignore lint/plugin/no-unreasoned-effect: the test shim of useEffectEvent, keeping its ref on the latest callback before effects run.
 		react.useInsertionEffect(() => {
 			latest.current = callback;
 		});
+		// biome-ignore lint/plugin/no-manual-memo: the shim stands in for useEffectEvent, whose whole point is one stable function.
 		return react.useCallback(
 			(...args: Parameters<T>) => latest.current(...args),
 			[]

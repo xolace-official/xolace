@@ -2,12 +2,16 @@ import { Skia, type SkPath } from "@shopify/react-native-skia";
 import { cubicBetween, nodesFor, PATH_W } from "./kindling-model";
 
 const SAMPLES = 48;
-export type Table = { xs: number[]; ys: number[]; len: number };
-export type PathGeometry = {
+export interface Table {
+	len: number;
+	xs: number[];
+	ys: number[];
+}
+export interface PathGeometry {
 	nodes: [number, number][];
 	paths: SkPath[];
 	tables: Table[];
-};
+}
 
 function flatten(path: SkPath): Table {
 	const contour = Skia.ContourMeasureIter(path, false, 1).next();

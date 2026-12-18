@@ -46,6 +46,7 @@ export function LevelBars({
 			)}
 		>
 			{BAR_SHAPE.map((shape, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: BAR_SHAPE is a fixed list, and its shapes repeat
 				<LevelBar key={`${shape}-${i}`} level={level} shape={shape} />
 			))}
 		</View>

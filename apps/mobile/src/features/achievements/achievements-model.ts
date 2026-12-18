@@ -12,11 +12,11 @@ export type AchievementProgress = NonNullable<AchievementView["progress"]>;
 export type Category = AchievementsOverview["categories"][number]["category"];
 type ServerArt = AchievementView["art"];
 
-export type Art = {
+export interface Art {
 	source: string | number | null;
 	thumbhash: string | null;
 	unlit: boolean;
-};
+}
 
 export const artOf = (art: ServerArt): Art => ({
 	source: art.url,

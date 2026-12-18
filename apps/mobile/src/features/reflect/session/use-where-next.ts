@@ -93,7 +93,9 @@ export function useWhereNext(m: Machine) {
 			);
 		},
 		finish: () => router.replace(endHref("exit")),
-		goPath: (path: PathId) => void goPath(path),
+		goPath: (path: PathId) => {
+			goPath(path);
+		},
 		heard,
 		openHelp: () => router.push("/crisis-resources?from=idle_button"),
 		openResource: (row: ResourceRow) => {

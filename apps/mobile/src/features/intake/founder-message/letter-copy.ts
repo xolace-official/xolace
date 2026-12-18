@@ -1,4 +1,7 @@
-export type Segment = { text: string; highlight?: true };
+export interface Segment {
+	highlight?: true;
+	text: string;
+}
 export type AudienceKey = "new" | "existing";
 
 export const FOUNDER_MESSAGE = {

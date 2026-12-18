@@ -17,7 +17,11 @@ import { LOOK_MS } from "./first-look-motion";
 
 const LOOK = { ...NEUTRAL, gazeX: -0.5, gazeY: 0.6, mouth: 0.5, tilt: -0.1 };
 
-export type SceneHold = { at?: number; open?: RowId | null; voice?: VoiceId };
+export interface SceneHold {
+	at?: number;
+	open?: RowId | null;
+	voice?: VoiceId;
+}
 
 export function useFirstLookScene(
 	hold: SceneHold | undefined,
@@ -43,7 +47,13 @@ export function useFirstLookScene(
 	const [focused, setFocused] = useState<RowId | null>(null);
 	const lit = settled || heldAt >= HAPPY_AT;
 	const face = useFace(lit ? MOOD_POSES.happy : MOOD_POSES.idle);
-	const clock = useSharedValue(heldAt >= 0 ? heldAt : settled ? SETTLED : 0);
+	let start = 0;
+	if (heldAt >= 0) {
+		start = heldAt;
+	} else if (settled) {
+		start = SETTLED;
+	}
+	const clock = useSharedValue(start);
 
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 	const later = (ms: number, fn: () => void) => {

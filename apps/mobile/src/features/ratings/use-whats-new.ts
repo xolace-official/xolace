@@ -6,13 +6,17 @@ import { useAppStore } from "@/store/store";
 import { markSeen } from "./ratings-model";
 import type { WhatsNew } from "./whats-new-data";
 
-type Params = { next?: "rate" | "close" };
+// biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
+type Params = {
+	next?: "rate" | "close";
+};
 
 export function useWhatsNew(): WhatsNew {
 	const { next } = useLocalSearchParams<Params>();
 	const posthog = usePostHog();
 	const entry = LATEST_RELEASE;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the release seen in the store and tracks whats_new_shown in PostHog.
 	useEffect(() => {
 		const s = useAppStore.getState();
 		const seen = markSeen(s.ratings.seen, entry.id);
@@ -23,7 +27,7 @@ export function useWhatsNew(): WhatsNew {
 			next: next ?? "close",
 			release: entry.id,
 		});
-	}, [posthog, next, entry.id]);
+	}, [posthog, next]);
 
 	return {
 		actions: {

@@ -17,12 +17,12 @@ import type { PostHog } from "posthog-react-native";
 
 type FeedbackKind = "bug" | "idea" | "concern";
 
-type FeedbackClientEvents = {
+interface FeedbackClientEvents {
 	feedback_help_opened: { from: string };
 	feedback_tray_opened: { route: string; source: "shake" | "dev_menu" };
 	product_feedback_submitted: { from?: string; kind: FeedbackKind };
 	whats_new_opened: Record<string, never>;
-};
+}
 type FeedbackClientEvent = keyof FeedbackClientEvents;
 
 /**

@@ -16,16 +16,16 @@ const CAPTION_IN = FadeIn.duration(CAPTION_FADE_MS).reduceMotion(
 	PLAY_AS_CHOSEN.reduceMotion
 );
 
-type Props = {
+interface Props {
+	frame: StageFrame;
 	geo: TalkGeometry;
 	motion: TalkMotion;
-	frame: StageFrame;
-	touchable: boolean;
-	reduced: boolean;
-	onSmile: () => void;
 	onRelax: () => void;
+	onSmile: () => void;
 	onSmileBack: () => void;
-};
+	reduced: boolean;
+	touchable: boolean;
+}
 
 export function TalkStage({
 	geo,

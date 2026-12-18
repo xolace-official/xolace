@@ -3,7 +3,10 @@ import type { Channel, StreamChat } from "stream-chat";
 import { useStreamStatus } from "@/lib/stream-chat/stream-chat-provider";
 import type { StreamSnapshot } from "./list/chats-model";
 
-export type ChannelRef = { type: string; id: string };
+export interface ChannelRef {
+	id: string;
+	type: string;
+}
 
 function lastText(channel: Channel): string | undefined {
 	const messages = channel.state.latestMessages;

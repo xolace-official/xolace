@@ -16,6 +16,9 @@ import { asAdmin, asUnauthed } from "../test/harness.helpers";
 import { makeWav } from "./fixtures.helpers";
 import { PEAK_BARS } from "./peaks";
 
+const NOT_MP3_OR_WAV = /isn't an MP3 or WAV/;
+const SIXTY_PEAKS_IN_RANGE = /60 numbers from 0 to 1/;
+
 // `migrations.ts` imports the aggregate, so the mock loads before the helpers would.
 vi.mock("../lib/aggregates", async () =>
 	(await import("../test/mocks.helpers")).aggregatesMock()
@@ -36,25 +39,27 @@ const STEP_WAV = makeWav(
 	]),
 	{ bits: 16 }
 );
-const STEP_PEAKS = [...Array(30).fill(1), ...Array(30).fill(0.5)];
+const STEP_PEAKS = [...new Array(30).fill(1), ...new Array(30).fill(0.5)];
 /** STEP_WAV lasts 1.2 s: a track stating 1 s is within the length check's slack. */
 const STEP_SEC = 1;
-const FLAT_PEAKS = Array(PEAK_BARS).fill(0.5);
+const FLAT_PEAKS = new Array(PEAK_BARS).fill(0.5);
 
 /** key → what R2 serves for it; anything else is a 404. */
 let files: Map<string, Uint8Array<ArrayBuffer>>;
 /** key → an HTTP status R2 answers with instead of the file. */
 let failing: Map<string, number>;
-const fetchSpy = vi.fn(async (url: string | URL | Request) => {
+const fetchSpy = vi.fn((url: string | URL | Request) => {
 	const key = String(url).replace("https://r2.test/", "");
 	const status = failing.get(key);
 	if (status) {
-		return new Response("<Error/>", { status });
+		return Promise.resolve(new Response("<Error/>", { status }));
 	}
 	const body = files.get(key);
-	return body
-		? new Response(body)
-		: new Response("<Error>NoSuchKey</Error>", { status: 404 });
+	return Promise.resolve(
+		body
+			? new Response(body)
+			: new Response("<Error>NoSuchKey</Error>", { status: 404 })
+	);
 });
 
 beforeEach(() => {
@@ -103,7 +108,10 @@ function insertTrack(
 const track = (t: Root, id: Id<"audio_tracks">) =>
 	t.run((ctx) => ctx.db.get("audio_tracks", id));
 
-type MeasureArgs = { retry?: boolean; trackId: Id<"audio_tracks"> };
+interface MeasureArgs {
+	retry?: boolean;
+	trackId: Id<"audio_tracks">;
+}
 
 /** The measures scheduled so far, in order, with their args. */
 async function scheduledMeasureArgs(t: Root) {
@@ -238,7 +246,7 @@ describe("the upload paths", () => {
 		};
 		const upsert = (r: typeof record) =>
 			t.mutation(internal.ai.paths.audioTracks.upsertTrack, { track: r });
-		await expect(upsert(record)).rejects.toThrow(/isn't an MP3 or WAV/);
+		await expect(upsert(record)).rejects.toThrow(NOT_MP3_OR_WAV);
 		expect(r2.deleteObject).toHaveBeenCalledWith(
 			expect.anything(),
 			"support/old/1.m4a"
@@ -340,7 +348,7 @@ describe("audio/measurePeaks:measure", () => {
 				sha256: OTHER_SHA,
 				trackId: id,
 			})
-		).rejects.toThrow(/60 numbers from 0 to 1/);
+		).rejects.toThrow(SIXTY_PEAKS_IN_RANGE);
 	});
 });
 

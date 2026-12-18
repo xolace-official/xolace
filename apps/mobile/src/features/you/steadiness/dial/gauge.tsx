@@ -79,7 +79,7 @@ export function Gauge({
 	const { end, opacity } = useSnappedEnd(progress, lit, DIAL_TICKS);
 	const face = useFace(PRESETS.waiting, running);
 	const { to, hold } = face;
-	const filled = useRef(false);
+	const filled = useRef<boolean>(false);
 
 	useEffect(() => {
 		if (score === null) {
@@ -185,13 +185,10 @@ export function Gauge({
 					className="absolute right-0 left-0 items-center"
 					style={{ top: GAP_TOP }}
 				>
-					{plus ? (
-						dial.lit && dial.trend ? (
-							<TrendChip arrow now={now} trend={dial.trend} />
-						) : null
-					) : doors ? (
-						<LockedTrendChip onPress={onLocked} />
+					{plus && dial.lit && dial.trend ? (
+						<TrendChip arrow now={now} trend={dial.trend} />
 					) : null}
+					{!plus && doors ? <LockedTrendChip onPress={onLocked} /> : null}
 				</View>
 			)}
 		</View>

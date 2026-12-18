@@ -81,14 +81,14 @@ import {
  */
 export function usePieces({
 	place,
-	pieceId,
+	pieceId: focusedId,
 }: {
 	place: MenuPlace;
 	pieceId?: Id<"pieces">;
 }): Pieces {
 	const thread = place === "thread";
 	const convex = useConvex();
-	const list = usePieceList(place, pieceId);
+	const list = usePieceList(place, focusedId);
 	// One state, whatever paused it (#1003); the server re-checks on every tap.
 	// Asked again when the UTC month turns, and kept while that answer loads.
 	const now = useUtcMonthNow();
@@ -159,12 +159,12 @@ export function usePieces({
 
 	const setWords: Pieces["actions"]["setWords"] = (next) => {
 		updateWords((s) => {
-			const words = { ...s.words, ...next };
+			const merged = { ...s.words, ...next };
 			return {
 				// A wiped description starts something new, not a remake.
-				madeFrom: words.description.trim() === "" ? null : s.madeFrom,
+				madeFrom: merged.description.trim() === "" ? null : s.madeFrom,
 				picked: s.picked || next.lengthS !== undefined,
-				words,
+				words: merged,
 			};
 		});
 		setLine(null);

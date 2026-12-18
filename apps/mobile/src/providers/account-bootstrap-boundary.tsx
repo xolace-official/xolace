@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/expo";
-import * as Sentry from "@sentry/react-native";
+import { captureException, captureMessage } from "@sentry/react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 
@@ -26,6 +26,8 @@ export function AccountBootstrapBoundary({
 	const [budget, setBudget] = useState({ attempt: 0, session: sessionId });
 	const attempt = attemptsFor(budget, sessionId);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: sessionId is the trigger: a new session drops the old one's pending retry.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the pending retry timer when the session changes or on unmount.
 	useEffect(
 		() => () => {
 			if (timer.current) {
@@ -40,11 +42,10 @@ export function AccountBootstrapBoundary({
 			return;
 		}
 		if (attempt >= MAX_RETRIES) {
-			Sentry.captureMessage(
-				"Account bootstrap never settled — signing out",
-				"error"
-			);
-			void clearingWidget(signOut)().catch(() => {});
+			captureMessage("Account bootstrap never settled — signing out", "error");
+			clearingWidget(signOut)().catch((err: unknown) => {
+				captureException(err);
+			});
 			return;
 		}
 		timer.current = setTimeout(

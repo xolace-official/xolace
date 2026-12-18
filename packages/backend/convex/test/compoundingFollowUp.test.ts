@@ -10,7 +10,7 @@
  * change to an ordinary follow-up.
  */
 import workpoolTest from "@convex-dev/workpool/test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,6 +31,9 @@ import {
 	ragMock,
 	revenuecatMock,
 } from "./mocks.helpers";
+import { must } from "./must.helpers";
+
+const WORK_DOMAIN = /work/i;
 
 const stub = vi.hoisted(() => ({ isPlus: true, prompts: [] as string[] }));
 
@@ -46,7 +49,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => {
 		...(await orig<typeof import("../ai/providers/anthropic")>()),
 		getAnthropicClient: () => ({
 			messages: {
-				create: async (req: { messages: { content: string }[] }) => {
+				create: (req: { messages: { content: string }[] }) => {
 					stub.prompts.push(req.messages[0].content);
 					return mock.getAnthropicClient().messages.create();
 				},
@@ -60,8 +63,11 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_${++n}` as never;
-		cancel = async () => {};
+		start = () => {
+			n += 1;
+			return Promise.resolve(`wf_${n}` as never);
+		};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -71,8 +77,14 @@ vi.mock("../ai/reflectionAgent/trigger", () => ({
 }));
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.isPlus = true;
 	stub.prompts = [];
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 const DAY = 86_400_000;
@@ -242,7 +254,7 @@ describe("the compounding follow-up trigger (#522)", () => {
 		user: SeededUser,
 		over: Partial<Doc<"sessions">> = {}
 	) {
-		const stretch = await workStretch(user);
+		const stretch = must(await workStretch(user), "the work stretch");
 		await tonight(user, ["work"]);
 		const sessionId = await seedSession(user.root, user.profileId, {
 			state: "completed",
@@ -256,7 +268,7 @@ describe("the compounding follow-up trigger (#522)", () => {
 		});
 		await user.root.mutation(internal.followUps.createAndStart, {
 			cardText: "Work and studies has been a lot lately.",
-			compounding: { domain: "work", stretchStartedAt: stretch!.startedAt },
+			compounding: { domain: "work", stretchStartedAt: stretch.startedAt },
 			emotionalProfileId: user.profileId,
 			escalationDerived: false,
 			sessionId,
@@ -351,33 +363,36 @@ describe("the compounding follow-up trigger (#522)", () => {
 		workpoolTest.register(user.root, "outreachPush");
 		await compoundingWork(user);
 		await user.root.run(async (ctx) => {
-			const prefs = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			await ctx.db.patch("preferences", prefs!._id, {
+			const prefs = must(
+				await ctx.db
+					.query("preferences")
+					.withIndex("by_profile", (q) =>
+						q.eq("emotionalProfileId", user.profileId)
+					)
+					.unique(),
+				"preferences"
+			);
+			await ctx.db.patch("preferences", prefs._id, {
 				notifications: {
-					...prefs!.notifications,
+					...prefs.notifications,
 					enabled: true,
 					gentleReturn: true,
 				},
 			});
 		});
-		const card = await tonight(user, ["work"]);
+		const card = must(await tonight(user, ["work"]), "tonight's card");
 		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: card!.workflowId,
+			workflowId: card.workflowId,
 		});
 		const outreach = await user.root.run((ctx) =>
 			ctx.db
 				.query("outreach")
-				.withIndex("by_follow_up", (q) => q.eq("followUpId", card!._id))
+				.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
 				.first()
 		);
 		expect(outreach?.content.body).toBeDefined();
-		expect(outreach?.content.body).not.toBe(card!.cardText);
-		expect(String(outreach?.content.body)).not.toMatch(/work/i);
+		expect(outreach?.content.body).not.toBe(card.cardText);
+		expect(String(outreach?.content.body)).not.toMatch(WORK_DOMAIN);
 	});
 	it("never fires for a domain tonight's session didn't touch", async () => {
 		const user = await asNewUser();
@@ -390,7 +405,7 @@ describe("the compounding follow-up trigger (#522)", () => {
 		await compoundingWork(user);
 		const card = await lateStart(user, { requiresFollowUp: true });
 		expect(card?.compoundingDomain).toBeUndefined();
-		expect(card?.cardText).not.toMatch(/work/i);
+		expect(card?.cardText).not.toMatch(WORK_DOMAIN);
 	});
 
 	it("leaves the stretch unspent when a heavier card blocks the start", async () => {

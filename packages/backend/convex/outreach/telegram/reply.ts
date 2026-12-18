@@ -1050,7 +1050,7 @@ async function answerCrisis(
 		if (!recorded) {
 			return;
 		}
-		country = recorded.country;
+		({ country } = recorded);
 	} catch (error) {
 		console.error("[telegram] recording a crisis failed", error);
 		recordFailed = true;
@@ -1320,7 +1320,10 @@ export async function respond(ctx: ActionCtx, job: ReplyJob): Promise<void> {
  * to its burst), and whether Support resources are already owed (Heavier,
  * elevated, no safeguard).
  */
-type Progress = { sent: boolean; support: boolean };
+interface Progress {
+	sent: boolean;
+	support: boolean;
+}
 
 /** Run `work`; if it throws before anything went out, send the failure line. */
 async function guarded(
@@ -1446,7 +1449,7 @@ async function receiveText(
 }
 
 /** One turn to answer: what the model hears, and what rides with it. */
-type Turn = {
+interface Turn {
 	cardId?: Id<"follow_up_cards">;
 	elevated: boolean;
 	heavier: boolean;
@@ -1454,7 +1457,7 @@ type Turn = {
 	person: string;
 	support: boolean;
 	trigger: ReplyTrigger;
-};
+}
 
 /** The cap line a capped reply gets, and its buttons. */
 function capLine(line: CapLine) {

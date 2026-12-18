@@ -8,6 +8,8 @@ import {
 	SOUND_CHANNELS,
 } from "./notificationSounds";
 
+const WAV_FILE_NAME = /^[a-z][a-z0-9_]*\.wav$/;
+
 describe("nudge sound", () => {
 	// The whole reason nudges moved off `default`: that channel exists without a
 	// sound on every device already running the app, and a channel's sound can
@@ -31,7 +33,7 @@ describe("SOUND_CHANNELS", () => {
 	// nudge.tight.wav could never have shipped under that name.
 	it("uses filenames Android can turn into raw resource names", () => {
 		for (const channel of SOUND_CHANNELS) {
-			expect(channel.sound).toMatch(/^[a-z][a-z0-9_]*\.wav$/);
+			expect(channel.sound).toMatch(WAV_FILE_NAME);
 		}
 	});
 });

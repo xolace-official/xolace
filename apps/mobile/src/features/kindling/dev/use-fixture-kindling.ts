@@ -8,14 +8,14 @@ const RETURN_MS = 700;
 const ARRIVE_MS = 400;
 const REFUSE_MS = 900;
 
-export type FixtureProps = {
-	view?: TrailView;
-	status?: Kindling["state"]["status"];
-	matching?: number;
+export interface FixtureProps {
 	arrive?: readonly number[];
 	loadsMs?: number;
+	matching?: number;
 	refuses?: boolean;
-};
+	status?: Kindling["state"]["status"];
+	view?: TrailView;
+}
 
 const set = (states: readonly TwigState[], i: number, s: TwigState) =>
 	states.map((x, j) => (j === i ? s : x));

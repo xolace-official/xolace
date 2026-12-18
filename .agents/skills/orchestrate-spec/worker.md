@@ -27,6 +27,9 @@ build on, what to leave for later, and the owner's latest decisions.
 - Commit on your branch: Conventional Commits, one logical change each. Keep the
   branch local until the orchestrator relays the owner's go-ahead for the PR.
 - Use only the simulator your brief names.
+- One native build and one device at a time: never run the iOS and Android builds
+  together, and never have the iOS simulator and the Android emulator booted together.
+  Finish with one and shut it down before starting the other.
 
 ## Report back
 

@@ -13,6 +13,8 @@ import {
 } from "./sign/pending-signature";
 import { useGive } from "./use-give";
 
+const ON_ITS_WAY = /on its way/;
+
 const backend = vi.hoisted(() => ({
 	buyGift: vi.fn<(pkg: unknown) => Promise<string>>(),
 	check: vi.fn<(args: unknown) => Promise<unknown>>(),
@@ -58,6 +60,7 @@ const aGift = (id: string) => ({
 const settle = () =>
 	act(async () => {
 		for (let i = 0; i < 5; i += 1) {
+			// biome-ignore lint/performance/noAwaitInLoops: flushes the microtask queue one turn per iteration
 			await Promise.resolve();
 		}
 	});
@@ -70,7 +73,7 @@ describe("useGive", () => {
 	});
 
 	it("buys nothing while the last gift is signing, then buys again once it settles", async () => {
-		let finishSigning = (_: string) => undefined as void;
+		let finishSigning: (_: string) => void = () => undefined;
 		backend.check.mockResolvedValue({ ok: true });
 		backend.buyGift.mockResolvedValue("bought");
 		backend.signGift.mockReturnValue(
@@ -150,7 +153,7 @@ describe("useGive", () => {
 		act(() => hook.result().actions.setName("Kofi"));
 		act(() => hook.result().actions.buy(PRODUCT));
 		await settle();
-		expect(hook.result().state.status).toMatch(/on its way/);
+		expect(hook.result().state.status).toMatch(ON_ITS_WAY);
 		expect(pendingSignatureOf("user_1")?.signature).toEqual({ name: "Kofi" });
 		act(() => hook.result().actions.buy(PRODUCT));
 		await settle();

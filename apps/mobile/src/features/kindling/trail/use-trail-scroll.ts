@@ -12,14 +12,14 @@ import { CIRCLE, type Pt } from "./trail-points";
 const VIEW_MIN = 150;
 const VIEW_MAX = 540;
 
-type Args = {
-	stops: readonly Pt[];
-	open: number;
-	caught: boolean;
-	reduced: boolean;
+interface Args {
 	bottom: number;
 	cardH: number;
-};
+	caught: boolean;
+	open: number;
+	reduced: boolean;
+	stops: readonly Pt[];
+}
 
 export function useTrailScroll({
 	stops,

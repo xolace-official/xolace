@@ -20,32 +20,35 @@ export type ReaderFrom =
 	| "explore"
 	| "unknown";
 
-type Entry = { slug: string };
+// biome-ignore lint/style/useConsistentTypeDefinitions: PostHog event properties need an index signature, which an interface lacks.
+type Entry = {
+	slug: string;
+};
 
 type TwigState = NonNullable<
 	FunctionReturnType<typeof api.paths.getActive>
 >["twigs"][number]["state"];
 
-type LibraryEvents = {
+interface LibraryEvents {
+	library_audio_completed: Entry;
+	library_audio_played: Entry & { preview: boolean };
+	library_audio_preview_ended: Entry;
+	library_entry_finished: Entry;
+	library_entry_helped: Entry & { helped: boolean };
+	library_entry_opened: Entry & { from: ReaderFrom };
+	library_entry_shared: Entry;
 	library_home_opened: undefined;
 	library_hub_opened: { hub: string };
 	library_kind_opened: { kind: Kind };
-	library_subject_opened: { subject: string };
-	library_subjects_opened: { letter: string | null };
-	library_saved_opened: undefined;
-	library_entry_opened: Entry & { from: ReaderFrom };
-	library_entry_finished: Entry;
-	library_entry_helped: Entry & { helped: boolean };
-	library_resume_tapped: Entry;
-	library_entry_shared: Entry;
-	library_reflect_started: Entry & { curated: boolean };
-	library_audio_played: Entry & { preview: boolean };
-	library_audio_preview_ended: Entry;
-	library_audio_completed: Entry;
 	library_paywall_shown: Entry & { trigger: "audio_preview" };
 	library_paywall_tapped: Entry & { trigger: "audio_preview" };
+	library_reflect_started: Entry & { curated: boolean };
+	library_resume_tapped: Entry;
+	library_saved_opened: undefined;
+	library_subject_opened: { subject: string };
+	library_subjects_opened: { letter: string | null };
 	library_twig_shown: Entry & { state: TwigState };
-};
+}
 
 export function trackLibrary<E extends keyof LibraryEvents>(
 	posthog: PostHog,

@@ -80,7 +80,10 @@ const within = <T>(p: Promise<T>, ms: number) =>
 export const chatCompletions = httpAction(async (ctx, request) => {
 	const startedAt = Date.now();
 	const t: Record<string, number> = {};
-	const mark = (k: string) => (t[k] ??= Date.now() - startedAt);
+	const mark = (k: string) => {
+		t[k] ??= Date.now() - startedAt;
+		return t[k];
+	};
 	const read = await readTurn(request, startedAt, mark);
 	if (read instanceof Response) {
 		return read;
@@ -92,9 +95,10 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 	// A loose phrase floors at elevated; moderation can still raise it to crisis.
 	const moderation =
 		words && phrase?.level !== "crisis"
-			? moderateInput(words).then(
-					(r) => (mark("moderationDone"), moderationPeak(r))
-				)
+			? moderateInput(words).then((r) => {
+					mark("moderationDone");
+					return moderationPeak(r);
+				})
 			: null;
 	// Started before the memory read, awaited once the model call is in flight:
 	// costs no TTFT. A failed write fails closed: no turn the transcript can't hold.
@@ -114,10 +118,10 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 	// flagged words are moderated only this turn. Idempotent with the early raise.
 	const late = moderation
 		? Promise.all([moderation, bound])
-				.then(([peak, ok]) =>
-					ok && peak
+				.then(([latePeak, ok]) =>
+					ok && latePeak
 						? ctx.runMutation(internal.talk.safety.raise, {
-								peak,
+								peak: latePeak,
 								sessionId: talk.sessionId,
 							})
 						: null
@@ -174,7 +178,7 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 	const audioTags: string[] = [];
 	let reply = "";
 	const toolCalls: string[] = [];
-	const sink: RelaySink = { emit: () => {}, toolCalls, usage: null };
+	const sink: RelaySink = { emit: () => undefined, toolCalls, usage: null };
 
 	const log = () => {
 		console.log("[talk] turn", {
@@ -231,7 +235,7 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 				mark("streamCalled");
 				anthropic?.on("connect", () => mark("headers"));
 				// We abort it ourselves (unbound, or a crisis caught in time); not an error.
-				anthropic?.on("abort", () => {});
+				anthropic?.on("abort", () => undefined);
 				// Not this talk's turn (wrong key, or the talk has closed): serve nothing.
 				// The clock read from the key is trusted only past this check.
 				if (!(await bound)) {
@@ -328,7 +332,7 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 				}
 				// Never hang up on the crisis line (#581).
 				if (closing && !crisisLine) {
-					const call = {
+					const endCall = {
 						id: `call_${crypto.randomUUID()}`,
 						index: 0,
 						type: "function" as const,
@@ -337,7 +341,7 @@ export const chatCompletions = httpAction(async (ctx, request) => {
 						sseChunk(meta, {
 							tool_calls: [
 								{
-									...call,
+									...endCall,
 									function: {
 										arguments: '{"reason":"talk ended"}',
 										name: END_CALL,

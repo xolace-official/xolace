@@ -552,7 +552,7 @@ describe("a correction's session, deleted", () => {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-async function keepFor(tier: "6_months") {
+async function keepFor(retention: "6_months") {
 	await user.root.run(async (ctx) => {
 		const prefs = await ctx.db
 			.query("preferences")
@@ -562,7 +562,7 @@ async function keepFor(tier: "6_months") {
 			.unique();
 		if (prefs) {
 			await ctx.db.patch("preferences", prefs._id, {
-				dataRetentionPreference: tier,
+				dataRetentionPreference: retention,
 			});
 		}
 	});

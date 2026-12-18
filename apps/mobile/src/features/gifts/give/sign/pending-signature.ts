@@ -8,12 +8,12 @@ import {
 	pendingSignaturesFrom,
 } from "./pending-signature-model";
 
-type Stored = {
-	/** Per signed-in user: the gift they bought that is still to be signed. */
-	pending: Record<string, PendingSignature>;
+interface Stored {
 	/** The Give screen is up and signs its own gift. Not stored. */
 	giving: boolean;
-};
+	/** Per signed-in user: the gift they bought that is still to be signed. */
+	pending: Record<string, PendingSignature>;
+}
 
 /**
  * The name and note of a gift bought and not yet signed (#1026), kept on the

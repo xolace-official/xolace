@@ -49,6 +49,7 @@ export const MOMENTS_COPY = {
 	},
 	moment: {
 		again: "Reflect on this again",
+		aiLabel: "Written by AI",
 		gone: "This moment isn't here any more.",
 		pause: "Pause the mirror",
 		play: "Play the mirror",

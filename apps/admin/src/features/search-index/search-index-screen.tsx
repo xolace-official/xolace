@@ -27,6 +27,7 @@ const CLOCK_TICK_MS = 15_000;
 
 function useNow() {
 	const [now, setNow] = useState(Date.now);
+	// biome-ignore lint/plugin/no-unreasoned-effect: an interval timer that ticks the clock while the screen is open
 	useEffect(() => {
 		const id = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
 		return () => clearInterval(id);

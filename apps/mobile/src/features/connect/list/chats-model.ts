@@ -20,33 +20,36 @@ export type StreamSnapshot = Readonly<
 
 export type ChipTone = "talking" | "waiting" | "neutral";
 
-export type Badge = { label: string; a11y: string };
-
-export type ChannelRowView = {
-	kind: "broadcast";
-	id: string;
-	line: string;
-	when: string | null;
-	unread: Badge | null;
+export interface Badge {
 	a11y: string;
-};
+	label: string;
+}
 
-export type PairRowView = {
-	kind: "pair";
-	id: PairConversation["id"];
+export interface ChannelRowView {
+	a11y: string;
+	id: string;
+	kind: "broadcast";
+	line: string;
+	unread: Badge | null;
+	when: string | null;
+}
+
+export interface PairRowView {
+	a11y: string;
+	chip: { label: string; tone: ChipTone } | null;
 	conversation: PairConversation;
+	id: PairConversation["id"];
+	kind: "pair";
+	line: string | null;
+	menu: { archived: boolean; canClose: boolean; canDelete: boolean };
+	muted: boolean;
 	name: string;
 	photoUrl?: string;
 	present: boolean;
-	chip: { label: string; tone: ChipTone } | null;
-	line: string | null;
-	when: string;
-	unread: Badge | null;
 	requestDot: boolean;
-	muted: boolean;
-	a11y: string;
-	menu: { archived: boolean; canClose: boolean; canDelete: boolean };
-};
+	unread: Badge | null;
+	when: string;
+}
 
 export type ChatRowView = ChannelRowView | PairRowView;
 
@@ -74,7 +77,10 @@ const startOfDay = (t: number) => {
 	return d.getTime();
 };
 
-export type Clock = { locale?: string; hour12?: boolean };
+export interface Clock {
+	hour12?: boolean;
+	locale?: string;
+}
 
 export function whenLabel(
 	timestamp: number,
@@ -116,6 +122,28 @@ function closedLine(c: PairConversation): string {
 	return COPY.line.stillHere;
 }
 
+function requestedLine(c: PairConversation, xolacer: boolean): string {
+	if (!xolacer) {
+		return COPY.line.requestSent(c.counterpartName);
+	}
+	return c.origin === "suggestion"
+		? COPY.line.afterSession
+		: CHAT_REQUEST_SUBTITLE;
+}
+
+function restingLine(
+	c: PairConversation,
+	xolacer: boolean,
+	manual: boolean
+): string {
+	if (!manual) {
+		return COPY.line.quiet;
+	}
+	return xolacer
+		? COPY.line.youWrappedUp
+		: COPY.line.theyWrappedUp(c.counterpartName);
+}
+
 function statusOf(
 	c: PairConversation,
 	lastText: string | undefined
@@ -135,11 +163,7 @@ function statusOf(
 					label: xolacer ? COPY.chip.newRequest : COPY.chip.waiting,
 					tone: "waiting",
 				},
-				line: xolacer
-					? c.origin === "suggestion"
-						? COPY.line.afterSession
-						: CHAT_REQUEST_SUBTITLE
-					: COPY.line.requestSent(c.counterpartName),
+				line: requestedLine(c, xolacer),
 				muted: false,
 				requestDot: xolacer,
 			};
@@ -150,11 +174,7 @@ function statusOf(
 					label: manual ? COPY.chip.wrappedUp : COPY.chip.resting,
 					tone: "neutral",
 				},
-				line: manual
-					? xolacer
-						? COPY.line.youWrappedUp
-						: COPY.line.theyWrappedUp(c.counterpartName)
-					: COPY.line.quiet,
+				line: restingLine(c, xolacer, manual),
 				muted: false,
 				requestDot: false,
 			};

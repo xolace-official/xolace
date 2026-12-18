@@ -20,10 +20,10 @@ const UNARCHIVE = { android: "unarchive", ios: "tray.and.arrow.up" } as const;
 const ACTION_WIDTH = 88;
 
 /** The list's one open row: opening another, or scrolling, slides it shut. */
-export type OpenRow = {
-	opened: (row: SwipeableMethods) => void;
+export interface OpenRow {
 	closeOpen: () => void;
-};
+	opened: (row: SwipeableMethods) => void;
+}
 
 export function useOpenRow(): OpenRow {
 	const open = useRef<SwipeableMethods | null>(null);
@@ -56,11 +56,11 @@ export function SwipeArchive({
 	openRow: OpenRow;
 	children: ReactNode;
 }) {
-	const swipeable = useRef<SwipeableMethods>(null);
+	const swipeable = useRef<SwipeableMethods | null>(null);
 
 	// One call per tap: a second tap while the first is in flight does nothing. A row that
 	// survives it (a failure, or activity keeping it listed) slides shut.
-	const committed = useRef(false);
+	const committed = useRef<boolean>(false);
 	const commit = () => {
 		if (committed.current) {
 			return;

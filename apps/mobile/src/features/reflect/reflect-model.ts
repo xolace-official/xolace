@@ -6,6 +6,9 @@ import { COPY } from "./copy";
 import { isRateLimitMessage } from "./session/session-service";
 import type { ReflectionStateName } from "./session/types";
 
+const WHITESPACE = /\s+/;
+const ENDS_IN_SPACE = /\s$/;
+
 export type ReflectStage =
 	| "write"
 	| "wait"
@@ -128,7 +131,11 @@ const SMALL = new Set([
 	"your",
 ]);
 
-type Token = { word: string; start: number; end: number };
+interface Token {
+	end: number;
+	start: number;
+	word: string;
+}
 
 function tokens(text: string): Token[] {
 	const out: Token[] = [];
@@ -146,7 +153,11 @@ function tokens(text: string): Token[] {
 const hasContent = (run: Token[]) =>
 	run.some((t) => t.word.length >= MIN_CONTENT_CHARS && !SMALL.has(t.word));
 
-type Match = { pair: number; a: [number, number]; b: [number, number] };
+interface Match {
+	a: [number, number];
+	b: [number, number];
+	pair: number;
+}
 
 function longestAt(
 	mine: Token[],
@@ -163,7 +174,7 @@ function longestAt(
 			!used[j + len] &&
 			theirs[i + len].word === mine[j + len].word
 		) {
-			len++;
+			len += 1;
 		}
 		if (len > best.len) {
 			best = { at: j, len };
@@ -215,10 +226,10 @@ export function pairPhrases(
 					b: [theirs[i].start, theirs[i + len - 1].end],
 					pair,
 				});
-				pair++;
+				pair += 1;
 				i += len;
 			} else {
-				i++;
+				i += 1;
 			}
 		}
 	});
@@ -248,8 +259,15 @@ const WRITE_IN = {
 } as const;
 const ACTIONS_AFTER = { lit: 1.2, plain: 0.2 } as const;
 
-export type MirrorWord = { text: string; order: number; pair: number };
-export type MirrorLine = { words: MirrorWord[]; pairs: number[] };
+export interface MirrorWord {
+	order: number;
+	pair: number;
+	text: string;
+}
+export interface MirrorLine {
+	pairs: number[];
+	words: MirrorWord[];
+}
 
 const PUNCTUATION_ONLY = /^[^\p{L}\p{N}]+$/u;
 
@@ -259,7 +277,7 @@ function mirrorWords(lines: MirrorLines): MirrorLine[] {
 		const words: MirrorWord[] = [];
 		let joined = false;
 		for (const [text, pair] of line) {
-			const parts = text.split(/\s+/);
+			const parts = text.split(WHITESPACE);
 			for (const [k, w] of parts.entries()) {
 				const last = words.at(-1);
 				if (!w) {
@@ -275,7 +293,7 @@ function mirrorWords(lines: MirrorLines): MirrorLine[] {
 					order += 1;
 				}
 			}
-			joined = !/\s$/.test(text);
+			joined = !ENDS_IN_SPACE.test(text);
 		}
 		return { pairs: line.map((s) => s[1]).filter((p) => p >= 0), words };
 	});
@@ -354,14 +372,14 @@ export function promptFor({
 export const canSend = (text: string, picks: readonly string[]) =>
 	text.trim().length > 0 || picks.length > 0;
 
-export type ResourceRow = {
+export interface ResourceRow {
+	a11y: string;
+	href: string | null;
 	key: string;
+	kind: Resource["type"];
 	name: string;
 	sub: string;
-	kind: Resource["type"];
-	href: string | null;
-	a11y: string;
-};
+}
 
 function hrefOf(r: Resource): string | null {
 	switch (r.type) {
@@ -409,7 +427,10 @@ export function resourceRows(
 export const unreachableLine = (reach: Exclude<Reach, "reachable">): string =>
 	reach === "offline" ? COPY.wait.offline : COPY.wait.cantReach;
 
-export type WaitError = { kind: "rejected" | "limit" | "failed"; body: string };
+export interface WaitError {
+	body: string;
+	kind: "rejected" | "limit" | "failed";
+}
 
 export function waitError(
 	message: string,

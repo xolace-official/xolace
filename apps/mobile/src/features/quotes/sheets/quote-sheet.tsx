@@ -8,7 +8,6 @@ import Animated, {
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { BlurView } from "@/components/shared/styled";
-import { cn } from "@/lib/cn";
 import { QuoteIcon } from "../chrome/quote-icons";
 import { type InkPalette, useQuoteInk } from "../chrome/quote-ink";
 import { EASE, T, useQuoteMotion } from "../motion/quote-motion";
@@ -21,15 +20,15 @@ const SHEET_BLUR = 30;
 const FIRST_HEIGHT = 600;
 const OVERSHOOT = 1.1;
 
-type Props = {
-	ink: InkPalette;
-	title: string;
-	label: string;
-	closeLabel: string;
-	closeIcon?: "close" | "check";
-	onClose: () => void;
+interface Props {
 	children: ReactNode;
-};
+	closeIcon?: "close" | "check";
+	closeLabel: string;
+	ink: InkPalette;
+	label: string;
+	onClose: () => void;
+	title: string;
+}
 
 export function QuoteSheet({
 	ink,

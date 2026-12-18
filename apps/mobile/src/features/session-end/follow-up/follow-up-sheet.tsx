@@ -24,7 +24,7 @@ const SH = {
 export function FollowUpSheet() {
 	const insets = useSafeAreaInsets();
 	const { state, actions } = useFollowUpSheet();
-	const answered = useRef(false);
+	const answered = useRef<boolean>(false);
 	const { open } = state;
 
 	const dismissed = useEffectEvent(() => {

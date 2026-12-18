@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { router } from "expo-router";
 import { openLetter, openWrite } from "../letters-routes";
 import { useLettersCalls, useLettersStatus } from "../use-letters-data";
@@ -13,7 +13,7 @@ export function useConnectCardData(): ConnectCard | undefined {
 	return {
 		actions: {
 			answerOffer: (optIn) => {
-				calls.setOptIn(optIn).catch((e) => Sentry.captureException(e));
+				calls.setOptIn(optIn).catch((e) => captureException(e));
 			},
 			openLetter,
 			openLetters: () => router.push("/letters"),

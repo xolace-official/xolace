@@ -6,25 +6,28 @@ import {
 	withoutTags,
 } from "@/features/talk/spoken-words";
 
-export type Turn = {
+export interface Turn {
 	id: number;
-	speaker: "companion" | "person";
-	via: "voice" | "text";
-	text: string;
 	live?: boolean;
-};
+	speaker: "companion" | "person";
+	text: string;
+	via: "voice" | "text";
+}
 
-export type ThreadLine = { role: "person" | "companion"; text: string };
+export interface ThreadLine {
+	role: "person" | "companion";
+	text: string;
+}
 
 type Timer = ReturnType<typeof setTimeout>;
-type LiveTurn = {
-	id: number;
-	timers: Timer[];
-	playhead: number;
+interface LiveTurn {
 	final: string | null;
-	whole: boolean;
+	id: number;
+	playhead: number;
 	tags: TagState;
-};
+	timers: Timer[];
+	whole: boolean;
+}
 
 const NO_ALIGNMENT_MS = 1500;
 const SETTLE_MS = 800;
@@ -44,7 +47,8 @@ export function useThread(earlier: ThreadLine[] = []) {
 	const interruptedAt = useRef(0);
 
 	const add = (turn: Omit<Turn, "id">) => {
-		const id = nextId.current++;
+		const id = nextId.current;
+		nextId.current += 1;
 		setTurns((ts) => [...ts, { ...turn, id }]);
 		return id;
 	};
@@ -66,15 +70,17 @@ export function useThread(earlier: ThreadLine[] = []) {
 				.filter((t) => t.text.trim() !== "")
 		);
 	};
-	const open = () =>
-		(live.current ??= {
+	const open = () => {
+		live.current ??= {
 			final: null,
 			id: add({ live: true, speaker: "companion", text: "", via: "voice" }),
 			playhead: 0,
 			tags: { inTag: false, space: true },
 			timers: [],
 			whole: false,
-		});
+		};
+		return live.current;
+	};
 	const settleLater = (l: LiveTurn) => {
 		const at = Math.max(Date.now(), l.playhead) + SETTLE_MS;
 		l.timers.push(
@@ -93,14 +99,15 @@ export function useThread(earlier: ThreadLine[] = []) {
 	useEffect(() => () => live.current?.timers.forEach(clearTimeout), []);
 
 	return {
-		heard: (text: string) =>
-			void add({ speaker: "person", text, via: "voice" }),
+		heard: (text: string) => {
+			add({ speaker: "person", text, via: "voice" });
+		},
 		interrupted() {
 			interruptedAt.current = Date.now();
 			close();
 		},
 		said(text: string) {
-			if (live.current?.final != null) {
+			if (live.current?.final !== null && live.current?.final !== undefined) {
 				close(live.current.final);
 			}
 			if (
@@ -145,6 +152,8 @@ export function useThread(earlier: ThreadLine[] = []) {
 			settleLater(l);
 		},
 		turns,
-		typed: (text: string) => void add({ speaker: "person", text, via: "text" }),
+		typed: (text: string) => {
+			add({ speaker: "person", text, via: "text" });
+		},
 	};
 }

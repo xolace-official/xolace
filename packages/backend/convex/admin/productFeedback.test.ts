@@ -65,23 +65,25 @@ beforeEach(() => {
 	vi.setSystemTime(DEC_10);
 	clerk.calls.length = 0;
 	vi.stubEnv("CLERK_SECRET_KEY", "sk_test_key");
-	vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+	vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
 		const url = String(input);
 		if (!url.startsWith("https://api.clerk.com/")) {
-			throw new Error(`unexpected fetch: ${url}`);
+			return Promise.reject(new Error(`unexpected fetch: ${url}`));
 		}
 		clerk.calls.push(url);
-		return Response.json({
-			email_addresses: [
-				{
-					email_address: ADDRESS,
-					id: "idn_primary",
-					verification: { status: "verified" },
-				},
-			],
-			id: makeIdentity().subject,
-			primary_email_address_id: "idn_primary",
-		});
+		return Promise.resolve(
+			Response.json({
+				email_addresses: [
+					{
+						email_address: ADDRESS,
+						id: "idn_primary",
+						verification: { status: "verified" },
+					},
+				],
+				id: makeIdentity().subject,
+				primary_email_address_id: "idn_primary",
+			})
+		);
 	});
 });
 

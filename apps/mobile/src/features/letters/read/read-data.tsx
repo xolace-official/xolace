@@ -2,18 +2,18 @@ import { createContext, type ReactNode, use } from "react";
 import type { ReceivedLetter, Undo } from "../letters-model";
 import { useReader } from "./use-reader";
 
-export type LetterReader = {
-	state: {
-		letter: ReceivedLetter | null | undefined;
-		opens: { undo: Undo | null };
-	};
+export interface LetterReader {
 	actions: {
 		open: () => Promise<boolean>;
 		acknowledge: () => void;
 		hide: () => void;
 		unhide: () => void;
 	};
-};
+	state: {
+		letter: ReceivedLetter | null | undefined;
+		opens: { undo: Undo | null };
+	};
+}
 
 const ReaderContext = createContext<LetterReader | null>(null);
 

@@ -18,8 +18,9 @@ import {
 	type MutationCtx,
 	mutation,
 } from "../_generated/server";
-import { CRISIS_RESOURCES } from "../ai/safeguard";
+import { resourcesFor } from "../ai/safeguard";
 import { requireAuth } from "../lib/auth";
+import { countryOf } from "../preferences/country";
 
 export const DEMO_OPENING =
 	"Before the Mirror names it, talk it through with me. I'll ask, you answer, and we get underneath it together. Try me.";
@@ -64,7 +65,7 @@ export const open = mutation({
 				throw new ConvexError({
 					code: "demo_safety",
 					message: "The Talk demo ended on crisis support",
-					resources: CRISIS_RESOURCES,
+					resources: resourcesFor("crisis", await countryOf(ctx, profile._id)),
 				});
 			}
 			if (

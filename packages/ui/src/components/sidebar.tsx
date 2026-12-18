@@ -106,6 +106,7 @@ function SidebarProvider({
 	}, [isMobile, open, setOpen]);
 
 	// ⌘B / Ctrl+B toggles the sidebar.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a window keydown listener for the Cmd/Ctrl+B shortcut
 	useEffect(() => {
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (

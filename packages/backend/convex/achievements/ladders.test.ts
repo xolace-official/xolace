@@ -13,6 +13,7 @@ import type { ActivityActionType } from "../streaks/activityLog";
 import { reviveStreak } from "../streaks/revive";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import { findAchievement } from "./catalog";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -97,7 +98,10 @@ describe("Streak ladder", () => {
 		await user.root.run(async (ctx) =>
 			reviveStreak(
 				ctx,
-				(await ctx.db.get("emotional_profiles", user.profileId))!,
+				must(
+					await ctx.db.get("emotional_profiles", user.profileId),
+					"the profile"
+				),
 				at(7)
 			)
 		);

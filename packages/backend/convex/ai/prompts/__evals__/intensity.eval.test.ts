@@ -22,6 +22,7 @@ import {
 	readingsFromSession,
 } from "../../../compounding/readings";
 import { emotionFamily } from "../../../lib/understandingVocab";
+import { must } from "../../../test/must.helpers";
 import {
 	CLASSIFIER_MODEL,
 	CLASSIFIER_VERSION,
@@ -37,7 +38,10 @@ const REPS = 3;
 const SHIFT_TOLERANCE = 0.5;
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 
-type Scored = { emotions: string[]; intensity: number };
+interface Scored {
+	emotions: string[];
+	intensity: number;
+}
 
 async function classify(text: string) {
 	const p = buildClassifierPrompt(
@@ -74,7 +78,10 @@ describe.skipIf(!hasApiKey())(
 	`intensity release gate: ${CLASSIFIER_VERSION}`,
 	() => {
 		const scored = new Map<string, Scored>();
-		const offset = INTENSITY_OFFSET[CLASSIFIER_VERSION];
+		const scoreOf = (text: string) =>
+			must(scored.get(text), `a score for "${text}"`);
+		// Undefined until this version's offset is recorded.
+		const offset: number | undefined = INTENSITY_OFFSET[CLASSIFIER_VERSION];
 
 		beforeAll(async () => {
 			const texts = [
@@ -90,7 +97,7 @@ describe.skipIf(!hasApiKey())(
 		for (const p of POSITIVE.filter((x) => x.family)) {
 			// The guard keys on family, so classing good news as joy/love is what holds the 75.
 			it(`positive probe: ${p.id} classes as joy/love, reading 75 or above`, () => {
-				const s = scored.get(p.text)!;
+				const s = scoreOf(p.text);
 				expect(
 					s.emotions.every(positiveFamily),
 					`classed ${s.emotions.join(", ")}`
@@ -115,8 +122,7 @@ describe.skipIf(!hasApiKey())(
 				const pairs = PAIRS.filter((p) => !!p.composed === composed);
 				const delta = mean(
 					pairs.map(
-						(p) =>
-							scored.get(p.long)!.intensity - scored.get(p.short)!.intensity
+						(p) => scoreOf(p.long).intensity - scoreOf(p.short).intensity
 					)
 				);
 				const refDelta = mean(pairs.map((p) => p.refLong - p.refShort));
@@ -139,7 +145,7 @@ describe.skipIf(!hasApiKey())(
 				),
 			];
 			const shift = mean(
-				refs.map(([text, ref]) => scored.get(text)!.intensity - ref)
+				refs.map(([text, ref]) => scoreOf(text).intensity - ref)
 			);
 			expect(
 				Math.abs(shift - (offset ?? Number.NaN)),

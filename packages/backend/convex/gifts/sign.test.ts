@@ -42,9 +42,9 @@ const check = vi.hoisted(() => ({
 vi.mock("../ai/letters/run", () => ({
 	classifyLetter: async () => null,
 	letterCheckDeps: {
-		classify: async (text: string) => {
+		classify: (text: string) => {
 			check.seen.push(text);
-			return check.verdict;
+			return Promise.resolve(check.verdict);
 		},
 		safety: async () => check.safety,
 	},

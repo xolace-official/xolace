@@ -775,6 +775,7 @@ function StepperTrigger(props: ButtonProps) {
 	const isArrowKeyPressedRef = React.useRef(false);
 	const isMouseClickRef = React.useRef(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: document keydown and keyup listeners that track whether focus moved by arrow key
 	React.useEffect(() => {
 		function onKeyDown(event: KeyboardEvent) {
 			if (ARROW_KEYS.includes(event.key)) {

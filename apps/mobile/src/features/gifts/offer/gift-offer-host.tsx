@@ -1,5 +1,6 @@
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { sendRoute } from "@/lib/navigation-gate";
 import { GiftOfferCard } from "./gift-offer-card";
 import { offerMayStay, offerPathOpen } from "./gift-offer-model";
 import { type ShownGiftOffer, useGiftOffer } from "./use-gift-offer";
@@ -17,18 +18,18 @@ import { type ShownGiftOffer, useGiftOffer } from "./use-gift-offer";
  */
 export function GiftOfferHost({
 	isPresented,
-	revealed,
+	uncovered,
 }: {
 	isPresented: (pathname: string) => boolean;
-	/** The launch cover has gone. */
-	revealed: boolean;
+	/** Nothing covers the app: the launch cover has gone and the app lock is open. */
+	uncovered: boolean;
 }) {
 	const pathname = usePathname();
 	const { state, actions } = useGiftOffer();
 	const [showing, setShowing] = useState<ShownGiftOffer | null>(null);
 	const [offered, setOffered] = useState(false);
-	const tapped = useRef(false);
-	const open = revealed && offerPathOpen(pathname, isPresented(pathname));
+	const tapped = useRef<boolean>(false);
+	const open = uncovered && offerPathOpen(pathname, isPresented(pathname));
 	const { due, safeguardActive } = state;
 	const mayStay = offerMayStay(open, safeguardActive);
 	/** Read when the record lands, which may be after they left. */
@@ -76,7 +77,7 @@ export function GiftOfferHost({
 			onOpen={() => {
 				tapped.current = true;
 				actions.open(showing);
-				router.push("/settings/gifts");
+				sendRoute({ action: "push", href: "/settings/gifts" });
 			}}
 		/>
 	);

@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import {
+	chmod,
+	mkdtemp,
+	readFile,
+	rm,
+	stat,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createTokenStore, type Keyring } from "./token-store";
@@ -69,7 +76,6 @@ describe("createTokenStore", () => {
 		});
 		await store.save(SESSION);
 		expect(await store.load()).toEqual(SESSION);
-		// biome-ignore lint/suspicious/noBitwiseOperators: masking file mode bits
 		expect((await stat(filePath)).mode & PERMISSION_BITS).toBe(OWNER_ONLY);
 		await store.clear();
 		expect(await store.load()).toBeNull();
@@ -209,7 +215,8 @@ describe("createTokenStore", () => {
 		const events: string[] = [];
 		const hold = (name: string) => async () => {
 			events.push(`${name}:start`);
-			await new Promise((resolve) => setTimeout(resolve, 30));
+			// Writing a file is what the lock guards, and it yields to the other store.
+			await writeFile(`${filePath}.guarded`, name);
 			events.push(`${name}:end`);
 		};
 		// Two stores on one file stand in for two `xolace` processes.

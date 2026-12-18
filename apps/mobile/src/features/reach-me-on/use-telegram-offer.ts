@@ -37,6 +37,7 @@ export function useTelegramOffer(moment: OfferMoment) {
 		flagOn,
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the Telegram offer was shown, once.
 	useEffect(() => {
 		if (offered && !shownLogged.current) {
 			shownLogged.current = true;

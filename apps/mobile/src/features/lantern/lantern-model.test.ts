@@ -54,7 +54,7 @@ describe("A–Z", () => {
 
 	it("opens at a letter, or the top for none or an unknown one", () => {
 		const l = list.items.findIndex(
-			(it) => it.kind === "letter" && it.letter === "L"
+			(item) => item.kind === "letter" && item.letter === "L"
 		);
 		expect(letterOffset(list, "L")).toBe(list.offsets[l]);
 		expect(letterOffset(list, undefined)).toBe(0);

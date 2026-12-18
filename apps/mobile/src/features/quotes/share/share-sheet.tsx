@@ -27,24 +27,24 @@ const FMTS = [
 ] as const;
 const PREVIEW_DROP = 0.45;
 
-type Props = {
-	ink: InkPalette;
-	drop: string;
+interface Props {
 	background: QuoteBackground;
-	text: string;
-	fmt: ShareFmt;
 	/** The background is a loop and this build can make a video of it. */
 	canVideo: boolean;
+	drop: string;
+	fmt: ShareFmt;
+	ink: InkPalette;
 	kind: ShareKind;
+	making: boolean;
 	/** Loops may move (not in Low Power Mode or with Reduce Motion). */
 	moving: boolean;
-	making: boolean;
-	onKind: (k: ShareKind) => void;
+	onClose: () => void;
 	onFmt: (f: ShareFmt) => void;
+	onKind: (k: ShareKind) => void;
 	onSave: () => void;
 	onShare: () => void;
-	onClose: () => void;
-};
+	text: string;
+}
 
 export function ShareSheet(p: Props) {
 	const m = useQuoteMotion();
@@ -100,14 +100,14 @@ export function ShareSheet(p: Props) {
 					/>
 				</Animated.View>
 				<View className="flex-1 gap-2.5">
-					{p.canVideo && (
+					{p.canVideo ? (
 						<Segments
 							ink={p.ink}
 							items={KINDS}
 							onChange={p.onKind}
 							value={p.kind}
 						/>
-					)}
+					) : null}
 					<Segments
 						column
 						ink={p.ink}
@@ -127,9 +127,9 @@ export function ShareSheet(p: Props) {
 					label={p.making ? QUOTE_COPY.making : saveLabel}
 					onPress={p.onSave}
 				>
-					{p.making && (
+					{p.making ? (
 						<ActivityIndicator color={p.ink.sheetText} size="small" />
-					)}
+					) : null}
 				</SheetButton>
 				<SheetButton
 					className="flex-1"

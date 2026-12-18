@@ -11,18 +11,18 @@ import { EASE_OUT, PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 export const SWAP = { inAt: 80, inMs: 320, outMs: 220 } as const;
 const EASE_IN = Easing.bezier(0.4, 0, 1, 1);
 
-type Props = {
-	out: { left: number; right: number; top: number } | null;
-	fadeIn: boolean;
-	reduced: boolean;
+interface Props {
 	children: ReactNode;
-};
+	fadeIn: boolean;
+	out: { left: number; right: number; top: number } | null;
+	reduced: boolean;
+}
 
 export function SwapLayer({ out, fadeIn, reduced, children }: Props) {
 	const opacity = useSharedValue(fadeIn ? 0 : 1);
 	const leaving = out !== null;
-	const fade = useEffectEvent((out: boolean) => {
-		if (out) {
+	const fade = useEffectEvent((fadeOut: boolean) => {
+		if (fadeOut) {
 			opacity.set(
 				withTiming(0, {
 					duration: reduced ? REDUCED_FADE_MS : SWAP.outMs,
@@ -35,12 +35,12 @@ export function SwapLayer({ out, fadeIn, reduced, children }: Props) {
 		if (opacity.get() === 1) {
 			return;
 		}
-		const fadeIn = withTiming(1, {
+		const rise = withTiming(1, {
 			duration: reduced ? REDUCED_FADE_MS : SWAP.inMs,
 			easing: EASE_OUT,
 			...PLAY_AS_CHOSEN,
 		});
-		opacity.set(reduced ? fadeIn : withDelay(SWAP.inAt, fadeIn));
+		opacity.set(reduced ? rise : withDelay(SWAP.inAt, rise));
 	});
 	useEffect(() => {
 		fade(leaving);

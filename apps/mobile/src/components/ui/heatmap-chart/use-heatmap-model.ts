@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useCSSVariable } from "uniwind";
 import { deriveLevels } from "./calendar";
 import { isToken, LEVEL_OPACITY } from "./constants";
@@ -19,6 +19,38 @@ type ModelOptions = Required<
 	> & {
 		axisWidth: number;
 	};
+
+/** Cell size and grid measures: `fill` stretches the cells across the width left of the axis. */
+function gridFor(
+	count: number,
+	width: number,
+	{
+		axisWidth,
+		binSize,
+		gap,
+		layout,
+		rows,
+	}: Pick<ModelOptions, "axisWidth" | "binSize" | "gap" | "layout" | "rows">
+): Grid {
+	if (!count) {
+		return { columns: 0, gap, height: 0, rows, size: 0, width: 0 };
+	}
+
+	const available = Math.max(width - axisWidth, 0);
+	const size =
+		layout === "fill" && available > 0
+			? Math.max((available - (count - 1) * gap) / count, 1)
+			: binSize;
+
+	return {
+		columns: count,
+		gap,
+		height: rows * size + (rows - 1) * gap,
+		rows,
+		size,
+		width: count * size + (count - 1) * gap,
+	};
+}
 
 export function useHeatmapModel({
 	data,
@@ -48,99 +80,64 @@ export function useHeatmapModel({
 		(isToken(emptyColor) ? undefined : emptyColor) ??
 		(typeof emptyToken === "string" ? emptyToken : "rgba(128,128,128,0.16)");
 
-	const grid = useMemo<Grid>(() => {
-		const count = data.length;
-		if (!count) {
-			return { columns: 0, gap, height: 0, rows, size: 0, width: 0 };
+	const grid = gridFor(data.length, width, {
+		axisWidth,
+		binSize,
+		gap,
+		layout,
+		rows,
+	});
+
+	const thresholds = levels ?? deriveLevels(data);
+
+	const { ramp, opacities } = levelColors
+		? { opacities: levelColors.map(() => 1), ramp: levelColors }
+		: {
+				opacities: levelOpacity ?? [...LEVEL_OPACITY],
+				ramp: [empty, base, base, base, base],
+			};
+
+	const levelOf = (count: number) => {
+		if (count <= 0) {
+			return 0;
 		}
+		let level = 1;
+		for (let i = 1; i < thresholds.length; i++) {
+			if (count >= thresholds[i]) {
+				level = i + 1;
+			}
+		}
+		return Math.min(level, 4);
+	};
 
-		const available = Math.max(width - axisWidth, 0);
-		const size =
-			layout === "fill" && available > 0
-				? Math.max((available - (count - 1) * gap) / count, 1)
-				: binSize;
-
+	const cellAt = (columnIndex: number, row: number): HeatmapCell => {
+		const bin = data[columnIndex]?.bins.find(
+			(candidate) => candidate.bin === row
+		);
+		const count = bin?.count ?? 0;
 		return {
-			columns: count,
-			gap,
-			height: rows * size + (rows - 1) * gap,
-			rows,
-			size,
-			width: count * size + (count - 1) * gap,
+			column: columnIndex,
+			count,
+			date: bin?.date,
+			level: levelOf(count),
+			row,
 		};
-	}, [data.length, width, axisWidth, layout, binSize, gap, rows]);
+	};
 
-	const thresholds = useMemo(
-		() => levels ?? deriveLevels(data),
-		[levels, data]
+	const accessibilityCells = data.flatMap((column) =>
+		column.bins.map((bin) => ({
+			column: column.bin,
+			count: bin.count,
+			date: bin.date,
+			level: levelOf(bin.count),
+			row: bin.bin,
+		}))
 	);
 
-	const { ramp, opacities } = useMemo(
-		() =>
-			levelColors
-				? { opacities: levelColors.map(() => 1), ramp: levelColors }
-				: {
-						opacities: levelOpacity ?? [...LEVEL_OPACITY],
-						ramp: [empty, base, base, base, base],
-					},
-		[levelColors, levelOpacity, empty, base]
-	);
-
-	const levelOf = useMemo(
-		() => (count: number) => {
-			if (count <= 0) {
-				return 0;
-			}
-			let level = 1;
-			for (let i = 1; i < thresholds.length; i++) {
-				if (count >= thresholds[i]!) {
-					level = i + 1;
-				}
-			}
-			return Math.min(level, 4);
-		},
-		[thresholds]
-	);
-
-	const cellAt = useMemo(
-		() =>
-			(columnIndex: number, row: number): HeatmapCell => {
-				const bin = data[columnIndex]?.bins.find(
-					(candidate) => candidate.bin === row
-				);
-				const count = bin?.count ?? 0;
-				return {
-					column: columnIndex,
-					count,
-					date: bin?.date,
-					level: levelOf(count),
-					row,
-				};
-			},
-		[data, levelOf]
-	);
-
-	const accessibilityCells = useMemo(
-		() =>
-			data.flatMap((column) =>
-				column.bins.map((bin) => ({
-					column: column.bin,
-					count: bin.count,
-					date: bin.date,
-					level: levelOf(bin.count),
-					row: bin.bin,
-				}))
-			),
-		[data, levelOf]
-	);
-
-	const setActiveCell = useMemo(
-		() => (cell: HeatmapCell | null) => {
-			setActiveCellState(cell);
-			onActiveCellChange?.(cell);
-		},
-		[onActiveCellChange]
-	);
+	const setActiveCell = (cell: HeatmapCell | null) => {
+		setActiveCellState(cell);
+		onActiveCellChange?.(cell);
+	};
 
 	return {
 		accessibilityCells,

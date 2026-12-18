@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import {
 	useLettersCalls,
 	useLettersStatus,
@@ -14,7 +14,7 @@ export function useLettersHub(): LettersHub | undefined {
 	const sent = useSentLetters();
 	const received = useReceivedLetters();
 	const calls = useLettersCalls();
-	const report = (error: unknown) => Sentry.captureException(error);
+	const report = (error: unknown) => captureException(error);
 	if (status === undefined || sent === undefined || received === undefined) {
 		return;
 	}

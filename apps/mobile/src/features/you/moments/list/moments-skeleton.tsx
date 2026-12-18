@@ -14,6 +14,7 @@ export function MomentsSkeleton() {
 			{Array.from({ length: CARDS }, (_, i) => (
 				<View
 					className="gap-2 rounded-[24px] border border-continuous border-separator bg-surface p-4"
+					// biome-ignore lint/suspicious/noArrayIndexKey: placeholder cards: a fixed count that never reorders
 					key={i}
 				>
 					<View>

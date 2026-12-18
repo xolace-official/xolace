@@ -26,14 +26,16 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
+const INVALID_PIECE_OR_WORDS = /invalid_piece|words/;
+
 const check = vi.hoisted(() => ({
 	result: { kind: "pass" } as PieceWordsCheck,
 	seen: [] as string[][],
 }));
 vi.mock("../ai/pieces/check", () => ({
-	checkPieceWords: async (parts: string[]) => {
+	checkPieceWords: (parts: string[]) => {
 		check.seen.push(parts);
-		return check.result;
+		return Promise.resolve(check.result);
 	},
 }));
 const model = vi.hoisted(() => ({
@@ -41,9 +43,9 @@ const model = vi.hoisted(() => ({
 	reply: null as unknown,
 }));
 vi.mock("../ai/pieces/drafting", () => ({
-	draftSections: async (ask: unknown) => {
+	draftSections: (ask: unknown) => {
 		model.asked.push(ask);
-		return model.reply;
+		return Promise.resolve(model.reply);
 	},
 }));
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
@@ -206,8 +208,7 @@ describe("making a piece from a section plan", () => {
 		const [url] = elevenlabs.mock.calls[0] as [string];
 		expect(url).toContain("/v1/music/detailed");
 		const sent = bodyOf(elevenlabs.mock.calls[0]);
-		const chunks = (sent.composition_plan as { chunks: { text: string }[] })
-			.chunks;
+		const { chunks } = sent.composition_plan as { chunks: { text: string }[] };
 		expect(chunks.map((c) => c.text)).toEqual([
 			"[Intro]",
 			"[Verse]\nMorning finds the window first\nLight comes in",
@@ -244,7 +245,9 @@ describe("making a piece from a section plan", () => {
 				sections: [{ ...PLAN.sections[1], lines: "y".repeat(201) }],
 			},
 		]) {
-			await expect(generate(user, plan)).rejects.toThrow(/invalid_piece|words/);
+			await expect(generate(user, plan)).rejects.toThrow(
+				INVALID_PIECE_OR_WORDS
+			);
 		}
 		expect(check.seen).toEqual([]);
 	});

@@ -29,7 +29,7 @@ export function useMoments(): MomentsScreenData {
 	const posthog = usePostHog();
 	const openPaywall = usePaywall((s) => s.open);
 	const { markInteractive } = useObserve();
-	const seen = useRef(false);
+	const seen = useRef<boolean>(false);
 	const loading = status === "LoadingFirstPage";
 
 	useEffect(() => {

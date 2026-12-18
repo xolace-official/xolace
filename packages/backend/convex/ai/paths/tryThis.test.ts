@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PRIMARY_EMOTIONS, THEMATIC_TAGS } from "../../lib/understandingVocab";
+import { must } from "../../test/must.helpers";
 import { buildClassifierPrompt } from "../prompts/classifier";
 import { CATALOG } from "./catalog";
 import { withhold } from "./history";
 import { isTryThis, TRY_THIS } from "./tryThis";
+
+const TRY_THIS_ACTION_TYPE = /^try_[a-z0-9_]+$/;
 
 /**
  * Safety wording (#567): a try-this card may never point at medication, diet,
@@ -38,14 +41,14 @@ describe("try-this catalog (#571)", () => {
 	it.each(TRY_THIS.map((t) => [t.actionType, t] as const))(
 		"%s passes the curation limits",
 		(_, t) => {
-			expect(t.actionType).toMatch(/^try_[a-z0-9_]+$/);
+			expect(t.actionType).toMatch(TRY_THIS_ACTION_TYPE);
 			expect(t.emotions.length).toBeGreaterThan(0);
 			for (const e of t.emotions) {
 				expect(PRIMARY_EMOTIONS).toContain(e);
 			}
 			expect(t.themes.length).toBeGreaterThan(0);
-			expect(t.title!.length).toBeLessThanOrEqual(32);
-			expect(t.detail!.length).toBeLessThanOrEqual(200);
+			expect(must(t.title, "a title").length).toBeLessThanOrEqual(32);
+			expect(must(t.detail, "a detail").length).toBeLessThanOrEqual(200);
 			expect(t.title).not.toMatch(FORBIDDEN);
 			expect(t.detail).not.toMatch(FORBIDDEN);
 			expect(t.humanContact).toBe(false);

@@ -2,13 +2,13 @@ import type { Reach } from "@/lib/connection/connection-model";
 import { PIECES_COPY as C } from "../copy";
 
 /** What a ready piece's ⋯ menu offers (#1007), in order, on both platforms. */
-export type PieceMenuItem = {
+export interface PieceMenuItem {
+	destructive: boolean;
 	key: "rename" | "makeAgain" | "delete";
 	label: string;
 	/** SF Symbol, shown in the iOS menu. */
 	symbol: "pencil" | "arrow.clockwise" | "trash";
-	destructive: boolean;
-};
+}
 
 const PIECE_MENU: readonly PieceMenuItem[] = [
 	{ destructive: false, key: "rename", label: C.menu.rename, symbol: "pencil" },

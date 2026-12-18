@@ -2,7 +2,12 @@ import { useTokenColors } from "@/lib/use-token-color";
 
 const SIZE = 200;
 
-type Blot = { color: string; x: number; y: number; r: number };
+interface Blot {
+	color: string;
+	r: number;
+	x: number;
+	y: number;
+}
 
 function art(base: string, a: Blot, b: Blot) {
 	const radial = (id: string, blot: Blot) =>
@@ -18,7 +23,11 @@ function art(base: string, a: Blot, b: Blot) {
 	return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-export type Covers = { a1: string; a2: string; a3: string };
+export interface Covers {
+	a1: string;
+	a2: string;
+	a3: string;
+}
 
 export function useFixtureCovers(): Covers {
 	const [peach, rose, lilac, sky, light] = useTokenColors([

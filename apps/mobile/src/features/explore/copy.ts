@@ -1,3 +1,5 @@
+const TRAILING_POINT_ZERO = /\.0$/;
+
 export const COPY = {
 	chips: [
 		{ id: "all", label: "All" },
@@ -84,7 +86,9 @@ export type DoorId = (typeof HOME.doors)[number]["id"];
 
 const THOUSAND = 1000;
 const compact = (n: number) =>
-	n < THOUSAND ? `${n}` : `${(n / THOUSAND).toFixed(1).replace(/\.0$/, "")}k`;
+	n < THOUSAND
+		? `${n}`
+		: `${(n / THOUSAND).toFixed(1).replace(TRAILING_POINT_ZERO, "")}k`;
 
 export const SEARCH = {
 	episode: (n: number) => `Episode ${n}`,

@@ -29,6 +29,9 @@ import {
 import { logInIfNeeded } from "./revenuecat-identity";
 import { startRevenueCat } from "./revenuecat-start";
 
+/** A switch flipped by hand: read as the boolean it is, not today's `true`. */
+const PAYMENTS: boolean = appConfig.features.payments;
+
 function hasActiveEntitlement(customerInfo: CustomerInfo | null): boolean {
 	if (!customerInfo) {
 		return false;
@@ -45,12 +48,13 @@ function getApiKey(): string {
 	return Platform.OS === "ios" ? keys.ios : keys.android;
 }
 
-type RevenueCatContextType = {
-	customerInfo: CustomerInfo | null;
-	offerings: PurchasesOfferings | null;
-	isProUser: boolean;
-	isLoading: boolean;
-	purchase: (pkg: PurchasesPackage, surface?: string) => Promise<boolean>;
+interface RevenueCatContextType {
+	/**
+	 * Buys a gift for someone else (#1024): a one-time purchase like a pack,
+	 * which the server records as a gift, never as the buyer's credits. Says
+	 * nothing itself: the caller shows the outcome.
+	 */
+	buyGift: (pkg: PurchasesPackage) => Promise<PackPurchaseResult>;
 	/**
 	 * Buys a credit pack (#968). Says nothing itself: the caller shows the
 	 * outcome. `surface`: where it was sold from, when that's a piece (#1011).
@@ -59,21 +63,20 @@ type RevenueCatContextType = {
 		pkg: PurchasesPackage,
 		surface?: PackSurface
 	) => Promise<PackPurchaseResult>;
-	/**
-	 * Buys a gift for someone else (#1024): a one-time purchase like a pack,
-	 * which the server records as a gift, never as the buyer's credits. Says
-	 * nothing itself: the caller shows the outcome.
-	 */
-	buyGift: (pkg: PurchasesPackage) => Promise<PackPurchaseResult>;
-	restorePurchases: () => Promise<boolean>;
-	refreshOfferings: () => Promise<boolean>;
+	customerInfo: CustomerInfo | null;
+	isLoading: boolean;
+	isProUser: boolean;
+	offerings: PurchasesOfferings | null;
+	purchase: (pkg: PurchasesPackage, surface?: string) => Promise<boolean>;
 	/**
 	 * Reads the customer from RevenueCat again, past the SDK's cache: for
 	 * Plus the server granted (a claimed month of Plus, #1028), which no
 	 * store purchase on this device announces.
 	 */
 	refreshCustomerInfo: () => Promise<void>;
-};
+	refreshOfferings: () => Promise<boolean>;
+	restorePurchases: () => Promise<boolean>;
+}
 
 const RevenueCatContext = createContext<RevenueCatContextType>({
 	buyGift: () => Promise.resolve("failed"),
@@ -108,17 +111,16 @@ export function RevenueCatProvider({
 
 	const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
 	const [offerings, setOfferings] = useState<PurchasesOfferings | null>(null);
-	const [isLoading, setIsLoading] = useState(
-		appConfig.features.payments && getApiKey() !== ""
-	);
+	const [isLoading, setIsLoading] = useState(PAYMENTS && getApiKey() !== "");
 	const [configured, setConfigured] = useState(false);
 
-	const isProUser = appConfig.features.payments
+	const isProUser = PAYMENTS
 		? hasActiveEntitlement(customerInfo)
 		: appConfig.devIsPlus;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: configures the RevenueCat SDK and its customer-info listener.
 	useEffect(() => {
-		if (!appConfig.features.payments) {
+		if (!PAYMENTS) {
 			return;
 		}
 
@@ -166,6 +168,7 @@ export function RevenueCatProvider({
 		};
 	}, []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: logs the Convex account into RevenueCat.
 	useEffect(() => {
 		if (!(configured && appUserId)) {
 			return;
@@ -183,6 +186,7 @@ export function RevenueCatProvider({
 		};
 	}, [configured, appUserId]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: logs RevenueCat out when the account signs out.
 	useEffect(() => {
 		if (!configured || isAuthLoading || isAuthenticated) {
 			return;
@@ -225,7 +229,11 @@ export function RevenueCatProvider({
 					return true;
 				}
 				return false;
-			} catch (error: any) {
+			} catch (caught) {
+				const error = caught as {
+					userCancelled?: boolean;
+					code?: string;
+				} | null;
 				if (error?.userCancelled) {
 					posthog.capture("purchase_failed", {
 						package: pkg.identifier,
@@ -279,7 +287,7 @@ export function RevenueCatProvider({
 	);
 
 	const refreshOfferings = useCallback(async (): Promise<boolean> => {
-		if (!(appConfig.features.payments && getApiKey())) {
+		if (!(PAYMENTS && getApiKey())) {
 			return false;
 		}
 		try {

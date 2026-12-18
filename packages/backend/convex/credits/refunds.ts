@@ -51,7 +51,7 @@ const refundArgs = {
  * What one refund took, as its row in `credit_pack_refunds` keeps it, and
  * who asked the store for it: the flag counts it on them.
  */
-type Taken = {
+interface Taken {
 	askedBy: ProfileId | undefined;
 	/** Whose purchased credits it took back. */
 	from: ProfileId | undefined;
@@ -60,7 +60,7 @@ type Taken = {
 	productId: string;
 	requested: number;
 	takenBack: number;
-};
+}
 
 /**
  * Refunds that flag a profile for admin: their own packs, each once

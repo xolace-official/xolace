@@ -75,14 +75,14 @@ export function targetTheme(): string {
 export function useLaunchFonts(): boolean {
 	const [pair] = useState(() => variantFonts(Uniwind.currentTheme));
 	const [loaded, error] = useFonts(sourcesFor(launchFaces(pair)));
-	return loaded || error != null;
+	return loaded || (error !== null && error !== undefined);
 }
 
 export function useFixedFaces(...faces: FixedFace[]): boolean {
 	const [loaded, error] = useFonts(
 		sourcesFor(faces.map((face) => FIXED_FACES[face]))
 	);
-	return loaded || error != null;
+	return loaded || (error !== null && error !== undefined);
 }
 
 export function useFontPair(): FontPairId {
@@ -92,6 +92,7 @@ export function useFontPair(): FontPairId {
 
 export function useAllFontPairs(): boolean {
 	const [loaded, setLoaded] = useState(() => FONT_PAIR_IDS.every(isPairLoaded));
+	// biome-ignore lint/plugin/no-unreasoned-effect: loads every theme's font pair through expo-font while unloaded.
 	useEffect(() => {
 		if (loaded) {
 			return;

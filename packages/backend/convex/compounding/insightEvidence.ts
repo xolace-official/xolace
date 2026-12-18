@@ -10,7 +10,7 @@
  * pattern.
  */
 
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { readFollowUp } from "../ai/reflectionAgent/toolQueries";
@@ -250,7 +250,7 @@ async function citableSessions(
 		)
 		.order("desc")
 		.take(SESSIONS);
-	const sessions = [];
+	const sessions: Infer<typeof domainSteadinessValidator>["sessions"] = [];
 	const raw: FactSession[] = [];
 	for (const m of metas) {
 		const s = await ctx.db.get("sessions", m.sessionId);

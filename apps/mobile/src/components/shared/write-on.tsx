@@ -22,18 +22,18 @@ import { useTokenColor } from "@/lib/use-token-color";
 
 const OPAQUE = "black";
 
-type Props = {
-	text: string;
-	write: SharedValue<number>;
-	lineCount: SharedValue<number>;
+interface Props {
+	accessibilityActions?: AccessibilityActionInfo[];
 	lastFrac: SharedValue<number>;
+	lineCount: SharedValue<number>;
+	numberOfLines?: number;
+	onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
+	onLines?: (lines: TextLayoutEvent["nativeEvent"]["lines"]) => void;
 	reduced: boolean;
 	style: StyleProp<TextStyle>;
-	numberOfLines?: number;
-	onLines?: (lines: TextLayoutEvent["nativeEvent"]["lines"]) => void;
-	accessibilityActions?: AccessibilityActionInfo[];
-	onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
-};
+	text: string;
+	write: SharedValue<number>;
+}
 
 export function WriteOn({
 	text,
@@ -65,7 +65,8 @@ export function WriteOn({
 		);
 		lineCount.set(ls.length);
 		const widest = Math.max(...ls.map((l) => l.width));
-		lastFrac.set(widest > 0 ? ls.at(-1)!.width / widest : 1);
+		const last = ls.at(-1);
+		lastFrac.set(last && widest > 0 ? last.width / widest : 1);
 	};
 
 	useAnimatedReaction(

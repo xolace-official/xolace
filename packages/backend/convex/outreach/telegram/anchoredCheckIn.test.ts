@@ -55,18 +55,26 @@ import {
 	stubTelegramEachTest,
 } from "./telegram.helpers";
 
+const WALK_OR_BLOCK = /walk|block/i;
+const ANCHORED_CALLBACK_DATA = /^a:[a-z_]+:[A-Za-z0-9_-]+$/;
+const HELPED_CALLBACK_DATA = /^h:[A-Za-z0-9_-]+$/;
+const WALK_ROUND_THE_BLOCK = /walk|round the block/i;
+const SURGERY_DETAIL = /surgery|knee|Friday/i;
+const JADE_DETAIL = /Jade|broke/i;
+const WALK_OR_BREATHING = /walk|breathing/i;
+
 vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../revenuecat", () => revenuecatMock(() => false));
 vi.mock("../../rag", () => ragMock());
 vi.mock("../../lib/pushNotifications", () => ({
-	sendPushToProfile: async () => {},
+	sendPushToProfile: () => Promise.resolve(),
 }));
 // Supersession starts a workflow; only start and cancel are faked.
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
 		start = async () => "wf_started" as never;
-		cancel = async () => {};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });
@@ -210,7 +218,11 @@ async function nudge(user: SeededUser, workflowId: WorkflowId) {
 	await processSoon(user.root);
 }
 
-type Button = { callback_data?: string; text: string; url?: string };
+interface Button {
+	callback_data?: string;
+	text: string;
+	url?: string;
+}
 const buttonsOf = (call: { params: Record<string, unknown> } | undefined) =>
 	(
 		call?.params.reply_markup as { inline_keyboard: Button[][] } | undefined
@@ -294,7 +306,7 @@ describe("an anchored check-in on Telegram", () => {
 			ANSWER_BUTTONS.heavier,
 			REVEAL_BUTTON,
 		]);
-		expect(JSON.stringify(call?.params)).not.toMatch(/walk|block/i);
+		expect(JSON.stringify(call?.params)).not.toMatch(WALK_OR_BLOCK);
 		expect(secret).toBeTruthy();
 	});
 
@@ -324,7 +336,7 @@ describe("an anchored check-in on Telegram", () => {
 		]);
 		// Small and validated: the answer's key and the delivery, within 64 bytes.
 		for (const button of buttonsOf(edit)) {
-			expect(button.callback_data).toMatch(/^a:[a-z_]+:[A-Za-z0-9_-]+$/);
+			expect(button.callback_data).toMatch(ANCHORED_CALLBACK_DATA);
 			expect(new TextEncoder().encode(button.callback_data).length).toBe(
 				button.callback_data?.length
 			);
@@ -390,7 +402,7 @@ describe("an anchored check-in on Telegram", () => {
 
 		// The format every check-in sent before #1112: a letter and the delivery.
 		const old = dataOf(call)(ANSWER_BUTTONS.heavier);
-		expect(old).toMatch(/^h:[A-Za-z0-9_-]+$/);
+		expect(old).toMatch(HELPED_CALLBACK_DATA);
 		await tap(user, secret, old);
 
 		const card = await cardOf(user, cardId);
@@ -426,13 +438,13 @@ describe("an anchored check-in on Telegram", () => {
 
 		expect(await cardOf(user, cardId)).toMatchObject({ status: "pending" });
 		expect(sent("editMessageText")).toHaveLength(0);
-		expect(toasts()).toEqual(Array(forged.length + 1).fill(undefined));
+		expect(toasts()).toEqual(new Array(forged.length + 1).fill(undefined));
 		// The reveal took the first tap update; the forged ones follow.
 		const taps = (await events(user.root))
 			.filter((e) => Number(e.providerEventId) > 70_000)
 			.slice(1);
 		expect(taps.map((e) => e.status)).toEqual(
-			Array(forged.length + 1).fill("ignored")
+			new Array(forged.length + 1).fill("ignored")
 		);
 	});
 
@@ -534,9 +546,7 @@ describe("an anchored check-in on Telegram", () => {
 				ANSWER_BUTTONS.still_here,
 				ANSWER_BUTTONS.heavier,
 			]);
-			expect(JSON.stringify(retried?.params)).not.toMatch(
-				/walk|round the block/i
-			);
+			expect(JSON.stringify(retried?.params)).not.toMatch(WALK_ROUND_THE_BLOCK);
 		}
 	);
 });
@@ -580,7 +590,7 @@ describe("an anchor about a loss, a breakup, their health or their care", () => 
 
 		// Its day is over: the feeling question that names no event (#1107).
 		expectCardTextReveal(edit, EVENT_AFTER_CARD_TEXT);
-		expect(JSON.stringify(edit?.params)).not.toMatch(/surgery|knee|Friday/i);
+		expect(JSON.stringify(edit?.params)).not.toMatch(SURGERY_DETAIL);
 		// An anchor answer that arrives anyway still answers, as it always has.
 		const deliveryId = dataOf(sentCall)(REVEAL_BUTTON).slice(2);
 		await tap(user, secret, `a:went_well:${deliveryId}`);
@@ -609,7 +619,7 @@ describe("an anchor about a loss, a breakup, their health or their care", () => 
 		const { edit } = await revealed(user, secret, workflowId);
 
 		expectCardTextReveal(edit);
-		expect(JSON.stringify(edit?.params)).not.toMatch(/Jade|broke/i);
+		expect(JSON.stringify(edit?.params)).not.toMatch(JADE_DETAIL);
 	});
 
 	it("an event about nothing sensitive still reveals its question and its answers", async () => {
@@ -686,7 +696,7 @@ describe("the next step after a not-good answer", () => {
 		expect(nextStepLink(cardId)).toBe(
 			`${SITE_URL}/telegram/open/check-in/${cardId}`
 		);
-		expect(JSON.stringify(buttons)).not.toMatch(/walk|breathing/i);
+		expect(JSON.stringify(buttons)).not.toMatch(WALK_OR_BREATHING);
 
 		// The app opens it on that step, never the question again.
 		const answered = await user.t.query(api.followUps.waiting.getAnswered, {

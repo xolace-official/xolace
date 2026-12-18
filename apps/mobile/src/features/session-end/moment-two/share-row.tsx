@@ -20,15 +20,15 @@ import type { Hold, Share } from "./use-send";
 const C = LAYOUT.card;
 const LABEL_MAX = 1.4;
 
-type Props = {
-	hold: Hold;
-	share: Share;
-	cs: SharedValue<number>;
+interface Props {
 	colors: SessionColors;
-	reduced: boolean;
-	onLeave: () => void;
+	cs: SharedValue<number>;
+	hold: Hold;
 	onKeep: () => void;
-};
+	onLeave: () => void;
+	reduced: boolean;
+	share: Share;
+}
 
 export function ShareRow({
 	hold,

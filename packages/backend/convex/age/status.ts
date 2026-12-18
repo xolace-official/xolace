@@ -5,10 +5,10 @@ import { profileTimezone } from "../streaks/state";
 import { type AgeStatus, ageStatusOn } from "./ageStatus";
 
 /** Who an age is read for: the user row holds the declarations, the profile the timezone. */
-export type AgeSubject = {
+export interface AgeSubject {
 	profile: Doc<"emotional_profiles">;
 	user: Doc<"users">;
-};
+}
 
 /** The user's latest age declaration, if they've made one. */
 export function latestDeclaration(ctx: QueryCtx, userId: Doc<"users">["_id"]) {

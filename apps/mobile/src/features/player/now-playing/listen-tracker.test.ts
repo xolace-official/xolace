@@ -21,7 +21,7 @@ function player(durationSec: number) {
 			now,
 			playing,
 		});
-		tracker = next.tracker;
+		({ tracker } = next);
 		listens += next.logNow ? 1 : 0;
 	};
 	return {

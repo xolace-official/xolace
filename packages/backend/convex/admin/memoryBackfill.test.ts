@@ -26,6 +26,8 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
+const FORBIDDEN = /forbidden|Admin role required/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -38,13 +40,13 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async () => {
+			create: () => {
 				model.calls += 1;
-				return {
+				return Promise.resolve({
 					content: [{ text: '{"items":[],"lines":[]}', type: "text" }],
 					id: `msg_${model.calls}`,
 					usage: { input_tokens: 1000, output_tokens: 100 },
-				};
+				});
 			},
 		},
 	}),
@@ -95,10 +97,10 @@ describe("the admin memory backfill: who may run it", () => {
 			asUser(2, user.root).mutation(api.admin.memoryBackfill.planBackfill, {
 				clerkUserIds: [clerkIdOf(1)],
 			})
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 		await expect(
 			user.t.query(api.admin.memoryBackfill.recentBackfills, {})
-		).rejects.toThrow(/forbidden|Admin role required/);
+		).rejects.toThrow(FORBIDDEN);
 
 		const runs = await user.root.run((ctx) =>
 			ctx.db.query("memory_backfills").collect()

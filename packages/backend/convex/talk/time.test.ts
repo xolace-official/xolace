@@ -23,7 +23,11 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
-const stub = vi.hoisted(() => ({ capture: vi.fn(async () => {}) }));
+const TALK_KEY_900 = /^\d+\.900\./;
+const TALK_KEY_600 = /^\d+\.600\./;
+const TALK_TIME_USED = /talk_time_used/;
+
+const stub = vi.hoisted(() => ({ capture: vi.fn(() => Promise.resolve()) }));
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => ({
@@ -153,7 +157,7 @@ describe("talk time (#596, monthly since #966)", () => {
 		const user = await asNewUser();
 		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 		const { talkKey } = await startTalk(user);
-		expect(talkKey).toMatch(/^\d+\.900\./);
+		expect(talkKey).toMatch(TALK_KEY_900);
 		expect(await left(user)).toEqual({ secondsLeft: 900 });
 	});
 
@@ -191,11 +195,11 @@ describe("talk time (#596, monthly since #966)", () => {
 			await webhook(user, id, durationS);
 		}
 		const b = await startTalk(user);
-		expect(b.talkKey).toMatch(/^\d+\.600\./);
+		expect(b.talkKey).toMatch(TALK_KEY_600);
 		await attach(user, b.sessionId, "conv_b");
 		await webhook(user, "conv_b", 481);
 		expect(await left(user)).toEqual({ secondsLeft: 119 });
-		await expect(startTalk(user)).rejects.toThrow(/talk_time_used/);
+		await expect(startTalk(user)).rejects.toThrow(TALK_TIME_USED);
 	});
 
 	it("tops up to the allotment on the local 1st; last month's open talk neither counts nor refunds", async () => {
@@ -250,7 +254,7 @@ describe("talk time (#596, monthly since #966)", () => {
 		);
 		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 		const retry = await startTalk(user);
-		expect(retry.talkKey).toMatch(/^\d+\.900\./);
+		expect(retry.talkKey).toMatch(TALK_KEY_900);
 	});
 
 	it("charges a talk the client never attached, from the echoed extra body", async () => {

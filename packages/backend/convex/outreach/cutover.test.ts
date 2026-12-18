@@ -16,21 +16,22 @@ import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 
-type Sent = {
+interface Sent {
 	emotionalProfileId: string;
 	notification: {
 		body: string;
 		data: { logId: string; type: string };
 		title: string;
 	};
-};
+}
 const pushes = vi.hoisted(() => [] as Sent[]);
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (_ctx: unknown, args: Sent) => {
+	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		pushes.push(args);
+		return Promise.resolve();
 	},
 }));
 vi.mock("../streamSetup", async (orig) => ({

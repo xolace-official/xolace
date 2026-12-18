@@ -15,14 +15,14 @@ export type Composed = NonNullable<
  * the lyrics are a draft, and whether a failed or refused piece's words
  * were reused. In memory only: after a restart nothing reads as edited.
  */
-export type Provenance = {
+export interface Provenance {
 	description?: string;
 	lyrics?: string;
+	lyricsDrafted: boolean;
 	/** The plan as JSON, compared whole. */
 	sections?: string;
-	lyricsDrafted: boolean;
 	wordsReused: boolean;
-};
+}
 
 export const NO_PROVENANCE: Provenance = {
 	lyricsDrafted: false,

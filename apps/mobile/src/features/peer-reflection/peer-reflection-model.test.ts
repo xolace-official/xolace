@@ -11,6 +11,15 @@ import {
 	wantsRecent,
 } from "./peer-reflection-model";
 
+/** The first cards shown for `results`, failing the test when there are none. */
+function shownFirst(results: ReturnType<typeof resultsOf>) {
+	const shown = firstOf(results, {});
+	if (!shown) {
+		throw new Error("Expected the first cards to show");
+	}
+	return shown;
+}
+
 describe("resultsOf", () => {
 	it("shows the session's matches first", () => {
 		expect(resultsOf(MATCH, undefined)).toEqual({
@@ -48,7 +57,7 @@ describe("firstOf", () => {
 });
 
 describe("liveCounts", () => {
-	const first = firstOf(resultsOf(MATCH, undefined), {})!;
+	const first = shownFirst(resultsOf(MATCH, undefined));
 
 	it("never reshuffles: a new match or a reflection leaving keeps the cards in place", () => {
 		const shown = liveCounts(first, [MATCH[2], RECENT[0], MATCH[0]]);
@@ -57,7 +66,7 @@ describe("liveCounts", () => {
 	});
 
 	it("keeps a recent visit's counts live once a close match turns up", () => {
-		const kept = firstOf(resultsOf([], RECENT), {})!;
+		const kept = shownFirst(resultsOf([], RECENT));
 		const later = recount(RECENT, RECENT[1]._id, true);
 		const shown = liveCounts(kept, MATCH, later);
 		expect(shown.set).toBe("recent");

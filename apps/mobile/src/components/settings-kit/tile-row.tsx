@@ -24,22 +24,22 @@ const OUT: IconName = { android: "arrow_outward", ios: "arrow.up.right" };
 const OUT_GLYPH = 9.5;
 const TILE_GLYPH = 16;
 
-type Props = {
-	label: string;
-	sub?: string;
-	value?: string;
-	icon?: IconName;
-	mark?: ReactNode;
-	tile?: Tile;
-	trail?: Trail;
-	danger?: boolean;
-	last?: boolean;
-	shrinkValue?: boolean;
-	onPress?: () => void;
+interface Props {
 	a11y?: string;
+	danger?: boolean;
+	icon?: IconName;
+	label: string;
+	last?: boolean;
+	mark?: ReactNode;
+	onPress?: () => void;
+	shrinkValue?: boolean;
+	sub?: string;
 	/** For E2E flows (Argent selects by it). */
 	testID?: string;
-};
+	tile?: Tile;
+	trail?: Trail;
+	value?: string;
+}
 
 export function TileRow({
 	label,

@@ -16,6 +16,9 @@ import {
 	makeIdentity,
 } from "../test/harness.helpers";
 
+const LEADING_DOT_SLASH = /^\.\//;
+const TS_EXTENSION = /\.ts$/;
+
 // Writes schedule index jobs; on fake timers they never run. R2 is faked at
 // the `r2` seam: signing needs credentials and deletes run in a component.
 beforeEach(() => {
@@ -99,6 +102,11 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	},
 	"admin/credits:talkUsage": { now: 0 },
 	"admin/credits:userCredits": { lookup: "user_x", now: 0 },
+	"admin/escalations:get": { eventId: "1escalation_events" },
+	"admin/escalations:list": {
+		paginationOpts: { cursor: null, numItems: 1 },
+	},
+	"admin/escalations:markReviewed": { eventId: "1escalation_events" },
 	"admin/gifts:byCode": { code: "K7QX-29PM" },
 	"admin/gifts:cancel": { giftId: "1gifts" },
 	"admin/gifts:ofProfile": { profileId: "1emotional_profiles" },
@@ -210,9 +218,12 @@ function publicAdminFunctions() {
 		if (file.includes(".test.")) {
 			continue;
 		}
-		const module = file.replace(/^\.\//, "admin/").replace(/\.ts$/, "");
+		const module = file
+			.replace(LEADING_DOT_SLASH, "admin/")
+			.replace(TS_EXTENSION, "");
 		for (const [name, fn] of Object.entries(exports)) {
-			const f = fn as Registered;
+			// A module exports values too, not only registered functions.
+			const f = fn as Registered | null | undefined;
 			if (!f?.isPublic) {
 				continue;
 			}
@@ -329,14 +340,14 @@ describe("admin/library", () => {
 		});
 		await expect(
 			t.mutation(api.admin.library.publish, { slug: "blank" })
-		).rejects.toThrow(/needs a body/);
+		).rejects.toThrow("needs a body");
 	});
 
 	it("keeps an explainer down until its body is safety-reviewed", async () => {
 		const t = await withExplainer();
 		await expect(
 			t.mutation(api.admin.library.publish, { slug: "what-is-panic" })
-		).rejects.toThrow(/safetyReviewedAt/);
+		).rejects.toThrow("safetyReviewedAt");
 
 		await t.mutation(api.admin.library.markSafetyReviewed, {
 			slug: "what-is-panic",
@@ -368,7 +379,7 @@ describe("admin/library", () => {
 
 		await save("Panic is a rush of fear."); // same body: the review stands
 		expect((await entryRow(t, "what-is-panic")).dek).toBe("A new dek");
-		await expect(save("A rewritten body.")).rejects.toThrow(/safetyReviewedAt/);
+		await expect(save("A rewritten body.")).rejects.toThrow("safetyReviewedAt");
 	});
 
 	it("publishes a first-hand story only once consent is recorded", async () => {
@@ -396,7 +407,7 @@ describe("admin/library", () => {
 		});
 		await expect(
 			t.mutation(api.admin.library.publish, { slug: "first-term" })
-		).rejects.toThrow(/consentRecordedAt/);
+		).rejects.toThrow("consentRecordedAt");
 
 		await t.mutation(api.admin.library.recordConsent, { slug: "first-term" });
 		await t.mutation(api.admin.library.publish, { slug: "first-term" });
@@ -415,7 +426,7 @@ describe("admin/library", () => {
 				markdown: "It was quiet.",
 				slug: "first-term",
 			})
-		).rejects.toThrow(/needs at least 1 source/);
+		).rejects.toThrow("needs at least 1 source");
 	});
 });
 
@@ -497,7 +508,7 @@ describe("admin/audio", () => {
 		const t = await withTrack();
 		await expect(
 			t.mutation(api.admin.audio.publish, { slug: "grounding" })
-		).rejects.toThrow(/needs a safety review/);
+		).rejects.toThrow("needs a safety review");
 		await t.mutation(api.admin.audio.markSafetyReviewed, { slug: "grounding" });
 		await t.mutation(api.admin.audio.publish, { slug: "grounding" });
 		await t.mutation(api.admin.audio.retire, { slug: "grounding" });
@@ -542,14 +553,14 @@ describe("admin media", () => {
 				sha256: "../../etc",
 				use: "thumb",
 			})
-		).rejects.toThrow(/not a hex SHA-256/);
+		).rejects.toThrow("not a hex SHA-256");
 		await expect(
 			t.mutation(api.admin.uploads.audioUploadUrl, {
 				ext: "mp3",
 				family: "music",
 				slug: "../rain",
 			})
-		).rejects.toThrow(/not a valid slug/);
+		).rejects.toThrow("not a valid slug");
 	});
 
 	it("creates a music draft without its licence, but won't publish it", async () => {
@@ -564,7 +575,7 @@ describe("admin media", () => {
 				topic: "music_topic_sleep_rest",
 			});
 		await expect(create("support/rain/a.mp3")).rejects.toThrow(
-			/wasn't uploaded for music\/rain/
+			"wasn't uploaded for music/rain"
 		);
 		await create("music/rain/a.mp3");
 		expect(await stored(t)).toMatchObject({
@@ -576,14 +587,14 @@ describe("admin media", () => {
 			thumbKey: `thumb/${SHA}.webp`,
 			thumbSha256: SHA,
 		});
-		await expect(create("music/rain/b.mp3")).rejects.toThrow(/already exists/);
+		await expect(create("music/rain/b.mp3")).rejects.toThrow("already exists");
 		// Only audio its waveform can be measured from.
 		await expect(create("music/rain/c.m4a")).rejects.toThrow(
-			/isn't an MP3 or WAV/
+			"isn't an MP3 or WAV"
 		);
 		await expect(
 			t.mutation(api.admin.audio.publish, { slug: "rain" })
-		).rejects.toThrow(/music needs a licence/);
+		).rejects.toThrow("music needs a licence");
 	});
 
 	it("swaps in new audio, dropping the old file, the safety review and the old loudness", async () => {
@@ -643,7 +654,7 @@ describe("admin media", () => {
 				sha256: SHA,
 				slug: "grounding",
 			})
-		).rejects.toThrow(/needs a safety review/);
+		).rejects.toThrow("needs a safety review");
 		expect((await stored(t))?.key).toBe("support/grounding/old.mp3");
 	});
 
@@ -669,10 +680,10 @@ describe("admin media", () => {
 		await discard(`support/grounding/${uuid}.m4a`);
 		expect(r2.deleteObject).not.toHaveBeenCalled();
 		await expect(discard(`thumb/${SHA}.webp`)).rejects.toThrow(
-			/isn't an admin audio upload/
+			"isn't an admin audio upload"
 		);
 		await expect(discard("support/grounding/old.mp3")).rejects.toThrow(
-			/isn't an admin audio upload/
+			"isn't an admin audio upload"
 		);
 	});
 });

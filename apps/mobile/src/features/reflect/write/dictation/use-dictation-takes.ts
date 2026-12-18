@@ -7,10 +7,10 @@ import type { useReflectionMachine } from "../../session/use-reflection-machine"
 type Machine = ReturnType<typeof useReflectionMachine>;
 
 export function useDictationTakes(m: Machine, text: string) {
-	const before = useRef("");
-	const cancelled = useRef(false);
-	const starting = useRef(false);
-	const stopOnStart = useRef(false);
+	const before = useRef<string>("");
+	const cancelled = useRef<boolean>(false);
+	const starting = useRef<boolean>(false);
+	const stopOnStart = useRef<boolean>(false);
 	const [takeN, setTakeN] = useState(0);
 	const [wasListening, setWasListening] = useState(m.isRecording);
 	if (m.isRecording !== wasListening) {
@@ -31,7 +31,7 @@ export function useDictationTakes(m: Machine, text: string) {
 		starting.current = false;
 		if (stopOnStart.current) {
 			stopOnStart.current = false;
-			void m.startVoiceFromTyping();
+			m.startVoiceFromTyping();
 		}
 	});
 	const { isRecording } = m;
@@ -65,7 +65,7 @@ export function useDictationTakes(m: Machine, text: string) {
 		},
 		stop: () => {
 			if (m.isRecording) {
-				void m.startVoiceFromTyping();
+				m.startVoiceFromTyping();
 			} else if (starting.current) {
 				stopOnStart.current = true;
 			}

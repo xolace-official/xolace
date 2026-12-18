@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { AiLabel } from "@/components/shared/ai-label";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
@@ -77,6 +78,7 @@ export function MirrorBlock({
 			<AppText selectable variant="mirror">
 				{moment.mirror}
 			</AppText>
+			<AiLabel text={M.aiLabel} />
 		</View>
 	);
 }

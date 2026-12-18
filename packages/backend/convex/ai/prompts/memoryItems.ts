@@ -23,40 +23,40 @@ import type {
 import { momentOf } from "../../memory/momentPolicy";
 
 /** One session's words to extract from, numbered from 1 in the prompt. */
-export type ExtractionSession = {
-	text: string;
-	/**
-	 * An elevated Talk: only who is in their life and what is coming up for
-	 * them (#1084) may be kept.
-	 */
-	peopleOnly: boolean;
-	/** The session's calendar day, "YYYY-MM-DD", where they are. */
-	day?: string;
+export interface ExtractionSession {
 	/**
 	 * Their answer to a check-in's question (#1109: "What helped?"): the
 	 * words are theirs alone, read as an answer to it.
 	 */
 	asked?: string;
-};
+	/** The session's calendar day, "YYYY-MM-DD", where they are. */
+	day?: string;
+	/**
+	 * An elevated Talk: only who is in their life and what is coming up for
+	 * them (#1084) may be kept.
+	 */
+	peopleOnly: boolean;
+	text: string;
+}
 
 /** An item already kept, shown so a repeat is a sighting and a change a version. */
-export type KnownItem = {
-	ref: string;
-	type: MemoryItemType;
-	text: string;
-	origin: MemoryItemOrigin;
-	status: MemoryItemStatus;
+export interface KnownItem {
 	/** An upcoming event's day (#1084), so a change of day is a new version. */
 	event?: MemoryItemEvent;
 	/** When an anticipated moment comes round (#1087), so a repeat is a sighting. */
 	moment?: MemoryItemMoment;
-};
+	origin: MemoryItemOrigin;
+	ref: string;
+	status: MemoryItemStatus;
+	text: string;
+	type: MemoryItemType;
+}
 
-export type ExtractionInput = {
-	sessions: ExtractionSession[];
-	known: KnownItem[];
+export interface ExtractionInput {
 	doNotRecord: string[];
-};
+	known: KnownItem[];
+	sessions: ExtractionSession[];
+}
 
 /** The item types extraction may write; later tickets add theirs. */
 const EXTRACTED_TYPES = [
@@ -113,7 +113,10 @@ Leave out same_as, updates, corrects and quote when they don't apply, tool on an
 
 /** Build the system and user prompt for one extraction call. */
 /** One extraction call's prompt. */
-export type ExtractionPrompt = { system: string; user: string };
+export interface ExtractionPrompt {
+	system: string;
+	user: string;
+}
 
 export function buildExtractionPrompt(
 	input: ExtractionInput
@@ -154,7 +157,10 @@ const momentNote = (moment: MemoryItemMoment | undefined) =>
 		: "";
 
 /** One proposed item and the session (1-based) it came from. */
-export type ParsedItem = { session: number; item: ProposedItem };
+export interface ParsedItem {
+	item: ProposedItem;
+	session: number;
+}
 
 /**
  * The items a reply proposes, each checked against the shape: a type
@@ -221,12 +227,12 @@ export function parseExtractionReply(
 }
 
 /** A known item the person said is wrong (#1082), and what is true instead. */
-export type ParsedCorrection = {
-	session: number;
-	ref: string;
-	text: string;
+export interface ParsedCorrection {
 	quote: string;
-};
+	ref: string;
+	session: number;
+	text: string;
+}
 
 /**
  * The corrections a reply proposes (#1082): each names a known item by ref,
@@ -357,7 +363,7 @@ function jsonItems(raw: string): unknown[] {
 	}
 	try {
 		const parsed: unknown = JSON.parse(raw.slice(start, end + 1));
-		const items = (parsed as { items?: unknown }).items;
+		const { items } = parsed as { items?: unknown };
 		return Array.isArray(items) ? items : [];
 	} catch {
 		return [];

@@ -16,20 +16,20 @@ export type QuoteView =
 	| "offer";
 export type ShareFmt = "story" | "square";
 
-export type QuoteUi = {
-	view: QuoteView;
-	fmt: ShareFmt;
-	shareKind: ShareKind;
-	draft: string;
-	hist: number;
-	clear: boolean;
-	paused: boolean;
-	making: boolean;
-	cat: "still" | "loop";
+export interface QuoteUi {
 	burstKey: number;
+	cat: "still" | "loop";
+	clear: boolean;
+	draft: string;
+	fmt: ShareFmt;
+	hist: number;
+	making: boolean;
+	paused: boolean;
+	shareKind: ShareKind;
 	starKey: number;
 	toast: { text: string; key: number } | null;
-};
+	view: QuoteView;
+}
 
 const QUOTE_UI_DEFAULTS: QuoteUi = {
 	burstKey: 0,
@@ -46,12 +46,12 @@ const QUOTE_UI_DEFAULTS: QuoteUi = {
 	view: "today",
 };
 
-type Actions = {
-	set: (patch: Partial<QuoteUi>) => void;
-	showToast: (text: string) => void;
+interface Actions {
 	burst: () => void;
 	popStar: () => void;
-};
+	set: (patch: Partial<QuoteUi>) => void;
+	showToast: (text: string) => void;
+}
 
 export type QuoteUiState = QuoteUi & Actions;
 export type QuoteUiStore = StoreApi<QuoteUiState>;

@@ -19,11 +19,15 @@ const editOptions = (context: ScreenContext): NativeStackNavigationOptions => ({
 });
 
 export const connectScreens: readonly RootScreen[] = [
-	{ name: "chat/[conversationId]", options: THREAD_OPTIONS },
-	{ name: "xolace-channel", options: THREAD_OPTIONS },
-	{ name: "xolacer/[profileId]" },
-	{ name: "xolacer-setup" },
-	{ name: "xolacer-edit", options: editOptions },
-	{ name: "age-gate", options: fitSheet },
-	{ name: "rate/[conversationId]", options: fitSheet },
+	{
+		capture: "blocked",
+		name: "chat/[conversationId]",
+		options: THREAD_OPTIONS,
+	},
+	{ capture: "follows", name: "xolace-channel", options: THREAD_OPTIONS },
+	{ capture: "follows", name: "xolacer/[profileId]" },
+	{ capture: "follows", name: "xolacer-setup" },
+	{ capture: "follows", name: "xolacer-edit", options: editOptions },
+	{ capture: "follows", name: "age-gate", options: fitSheet },
+	{ capture: "follows", name: "rate/[conversationId]", options: fitSheet },
 ];

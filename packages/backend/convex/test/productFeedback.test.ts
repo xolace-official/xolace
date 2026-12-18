@@ -5,7 +5,7 @@
  * message flag is written here and flagged in Stream by the client; the person
  * report is written here and schedules the Stream flag.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {
 	scheduled,
@@ -40,6 +40,15 @@ const CONTEXT = {
 	route: "/chat/x",
 	themeName: "quiet",
 };
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("productFeedback.flagMessage", () => {
 	it("writes a flag row pointing at the message and the counterpart", async () => {
@@ -84,7 +93,7 @@ describe("productFeedback.flagMessage", () => {
 				conversationId,
 				messageId: "msg_1",
 			})
-		).rejects.toThrow(/does not belong/);
+		).rejects.toThrow("does not belong");
 	});
 });
 

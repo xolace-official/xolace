@@ -6,8 +6,6 @@ import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { BlurView } from "@/components/shared/styled";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
-import { cn } from "@/lib/cn";
-import { QuoteIcon } from "../chrome/quote-icons";
 import { useQuoteInk } from "../chrome/quote-ink";
 import { QUOTE_COPY } from "../copy";
 import { T } from "../motion/quote-motion";
@@ -28,16 +26,16 @@ const ENTER_MS = 350;
 const REPLY_BLUR = 20;
 const A11Y = QUOTE_COPY.accessibility;
 
-type Props = {
-	cards: readonly Card[];
-	total: number;
-	index: number;
+interface Props {
 	backgrounds: readonly QuoteBackground[];
-	reduced: boolean;
-	onIndex: (i: number) => void;
+	cards: readonly Card[];
+	index: number;
 	onBack: () => void;
+	onIndex: (i: number) => void;
 	onReflect: (c: Card) => void;
-};
+	reduced: boolean;
+	total: number;
+}
 
 export function KeptStack(p: Props) {
 	const insets = useSafeAreaInsets();
@@ -61,7 +59,6 @@ export function KeptStack(p: Props) {
 		},
 		runOnJS: true,
 	});
-	const soft = { backgroundColor: q.keptSoft };
 	const onKept = { color: q.keptInk };
 
 	return (
@@ -109,7 +106,7 @@ export function KeptStack(p: Props) {
 						className="absolute right-6 left-6 gap-3.5"
 						style={{ top: stackTop + CARD_IN_STACK + CARD.h + BELOW_CARD }}
 					>
-						{card.reply && (
+						{card.reply ? (
 							<View className="overflow-hidden rounded-[20px] border-continuous">
 								<BlurView
 									className="absolute inset-0"
@@ -135,7 +132,7 @@ export function KeptStack(p: Props) {
 									</AppText>
 								</View>
 							</View>
-						)}
+						) : null}
 						<View className="flex-row items-center gap-3">
 							<KeptNav
 								disabled={index === 0}

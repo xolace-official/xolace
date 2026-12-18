@@ -3,6 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import schema from "../schema";
 
+const NOT_ERASED_YET = /not erased yet/i;
+
 /**
  * The guard that account deletion reaches every profile-scoped table
  * (#1008): every table with a field pointing at `emotional_profiles` or
@@ -140,7 +142,7 @@ function holdsOwnerId(validator: unknown): boolean {
 		members?: unknown[];
 		element?: unknown;
 		value?: unknown;
-	};
+	} | null;
 	switch (v?.kind) {
 		case "id":
 			return OWNER_TABLES.has(v.tableName ?? "");
@@ -206,7 +208,7 @@ describe("account deletion's reach over profile-scoped tables (#1008)", () => {
 
 	it("keeps no table for want of erasing it", () => {
 		for (const reason of Object.values(KEPT)) {
-			expect(reason).not.toMatch(/not erased yet/i);
+			expect(reason).not.toMatch(NOT_ERASED_YET);
 		}
 	});
 

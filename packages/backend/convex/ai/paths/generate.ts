@@ -12,7 +12,7 @@ import {
 	PATHS_VERSION,
 	thinkingOff,
 } from "../providers/anthropic";
-import { bindTwig, bindTwigFit } from "./bind";
+import { type BoundParams, bindTwig, bindTwigFit } from "./bind";
 import { CATALOG } from "./catalog";
 import type { GenerateContext } from "./generateDb";
 import { withhold } from "./history";
@@ -20,6 +20,7 @@ import {
 	buildPathsPrompt,
 	type Dropped,
 	MIN_TWIGS,
+	type PickedTwig,
 	parsePathsResponse,
 } from "./prompt";
 import { readCandidates } from "./readSearch";
@@ -46,12 +47,12 @@ import { isTryThis } from "./tryThis";
 
 const MAX_TOKENS = 512;
 
-type Args = {
-	sessionId: Id<"sessions">;
+interface Args {
 	emotionalProfileId: Id<"emotional_profiles">;
+	sessionId: Id<"sessions">;
 	/** Set when `queueKindling` marked the session as setting up (paths/settingUp.ts). */
 	settingUpAt?: number;
-};
+}
 
 /**
  * Null = unbindable: the type is neither offered to the model nor persisted,
@@ -118,9 +119,10 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 	// before `bind` ever runs, the picked tracks' (#572) once the model chose.
 	const text = context.sessionText;
 	let embedded: Promise<number[] | null> | undefined;
-	const vector = () =>
-		(embedded ??=
-			text === null ? Promise.resolve(null) : embedSessionText(text));
+	const vector = () => {
+		embedded ??= text === null ? Promise.resolve(null) : embedSessionText(text);
+		return embedded;
+	};
 	const readVector =
 		context.readsAllowed && text !== null ? await vector() : undefined;
 	const reads = await readCandidates(
@@ -175,7 +177,11 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 		args.sessionId
 	);
 	context.tracks = scored.tracks;
-	const twigs = [];
+	const twigs: (PickedTwig & {
+		params: BoundParams;
+		looseMatch?: boolean;
+		looseScore?: number;
+	})[] = [];
 	for (const twig of picked) {
 		const fit = bindTwigFit(
 			twig.actionType,

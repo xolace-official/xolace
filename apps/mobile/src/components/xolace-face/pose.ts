@@ -1,19 +1,19 @@
-export type Pose = {
-	mouth: number;
-	mouthOpen: number;
+export interface Pose {
 	brow: number;
-	browLift: number;
 	browAsym: number;
+	browLift: number;
+	cheeks: number;
 	eyeOpen: number;
+	eyeShape: number;
 	gazeX: number;
 	gazeY: number;
 	lean: number;
-	tilt: number;
-	squash: number;
-	cheeks: number;
+	mouth: number;
+	mouthOpen: number;
 	restless: number;
-	eyeShape: number;
-};
+	squash: number;
+	tilt: number;
+}
 
 const POSE_KEYS = [
 	"mouth",

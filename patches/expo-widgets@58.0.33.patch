@@ -1,33 +1,23 @@
 diff --git a/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt b/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
-index 3df9e4a4d92155a00d3f5652d17d20be10bef1c1..c36c849853cb580357536b117fc93452f3c77771 100644
+index 2122f9d44a9f33c4e9632ac96e227c17d9ebf998..0f591849f94355d69e8424a72237b496a8e5521b 100644
 --- a/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
 +++ b/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
-@@ -295,8 +295,9 @@ private fun ImageContentScale.toGlanceContentScale(): ContentScale {
- private fun ReadableMap.toPeekButton(converterContext: WidgetConverterContext, source: InteractionSource): Emittable {
-   val props = props<WidgetButtonProps>(converterContext)
-   val children = children()
--  val action =
--    props.target?.let { target -> WidgetInteraction(source, target).toGlanceAction(converterContext.applicationContext) }
-+  // A `url` opens the app straight from the click's PendingIntent (expo/expo#51766).
-+  val action = props.url?.let { url -> openUrlAction(converterContext.applicationContext, url) }
-+    ?: props.target?.let { target -> WidgetInteraction(source, target).toGlanceAction(converterContext.applicationContext) }
-   val modifier = props.buttonModifier(converterContext)
-   val contentColor = props.contentColorProvider()
-   val textContent = children.textContent(converterContext) ?: props.label
-@@ -680,7 +681,8 @@ internal data class WidgetButtonProps(
-   val enabled: Boolean = true,
-   val label: String? = null,
-   val modifiers: ModifierList = emptyList(),
--  val target: String? = null
-+  val target: String? = null,
-+  val url: String? = null
- ) : ComposeProps
- 
- @OptimizedComposeProps
+@@ -432,7 +432,9 @@ private fun ModifierType.toPeekModifier(converterContext: WidgetConverterContext
+         WidgetInteraction(converterContext.source, target).toGlanceAction(converterContext.applicationContext)
+       )
+     }
+-    "openURL" -> asRecord<WidgetOpenUrlParams>(converterContext)?.url?.let { GlanceModifier.clickable(openUrlAction(it)) }
++    "openURL" -> asRecord<WidgetOpenUrlParams>(converterContext)?.url?.let {
++      GlanceModifier.clickable(openUrlAction(converterContext.applicationContext, it))
++    }
+     // Unsupported Expo UI modifiers are ignored until they have exact Glance semantics.
+     else -> null
+   } ?: GlanceModifier
 diff --git a/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt b/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
+index edabde8f51b3bd9162b634e46f2f09686c3a3b8a..b37ec40bf9273aa183935c27bd8b47eb80bbb191 100644
 --- a/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
 +++ b/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
-@@ -25,7 +25,10 @@
+@@ -25,7 +25,10 @@ internal class ExpoWidgetsPeekWidget(
      val layout = WidgetsLayoutRegistry.layout(appContext, widgetName)
        ?: return createErrorRoot("No layout found for $widgetName")
      val props = WidgetsLayoutRegistry.props(appContext, widgetName)
@@ -40,36 +30,21 @@ diff --git a/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
  
      return node.toPeekRoot(appContext, InteractionSource.Widget(widgetName), size)
 diff --git a/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt b/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
-index b0b6479c2292763fd18eaee78b5e8d2dc4234493..694e901b1aef0e2ea569f071b5b2705a9c9df84e 100644
+index 7bb4cd5cf07cafeac045d7a58f65ba9ce01566ba..8a100fe8ea2b3753e96f3a2aaa51ac7342a25a60 100644
 --- a/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
 +++ b/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
-@@ -5,6 +5,7 @@ import android.content.Intent
- import android.net.Uri
- import androidx.glance.action.Action
- import androidx.glance.appwidget.action.actionSendBroadcast
-+import androidx.glance.appwidget.action.actionStartActivity
- import expo.modules.widgets.notifications.ExpoWidgetsNotificationReceiver
- 
- internal const val WIDGET_INTERACTION_ACTION = "expo.modules.widgets.ACTION_WIDGET_INTERACTION"
-@@ -52,6 +53,18 @@ internal fun WidgetInteraction.toGlanceAction(context: Context): Action {
+@@ -53,8 +53,10 @@ internal fun WidgetInteraction.toGlanceAction(context: Context): Action {
    return actionSendBroadcast(intent)
  }
  
-+/**
-+ * Opens [url] in the app. The view intent is the click's own PendingIntent: a broadcast receiver
-+ * cannot start an activity from the background on Android 10+, so a button that opens a deep link
-+ * cannot go through the interaction broadcast.
-+ */
+-internal fun openUrlAction(url: String): Action {
 +internal fun openUrlAction(context: Context, url: String): Action {
-+  val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
++  // Only this app opens the link, even when another build shares its scheme (Xolace).
+   val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme())
 +    .setPackage(context.packageName)
-+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-+  return actionStartActivity(intent)
-+}
-+
- internal object WidgetsInteraction {
-   fun handle(context: Context, source: String, target: String) {
-     val layout = WidgetsLayoutRegistry.layout(context, source) ?: return
+     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+   return actionStartActivity(intent)
+ }
 diff --git a/scripts/build-layout-registry.mjs b/scripts/build-layout-registry.mjs
 index d5fc1c8c396d652be23256129978cbd9cb7355a5..a1bdd8f8ff4f00078ba838bc1c2a6dd275a7bda9 100644
 --- a/scripts/build-layout-registry.mjs

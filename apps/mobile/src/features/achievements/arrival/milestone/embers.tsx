@@ -45,7 +45,11 @@ const PUFF_ABOVE = 6;
 const RING_T = { from: 60, to: 620 } as const;
 const RING_SHRINK = 0.6;
 
-type Look = { core: string; halo: string; blur: number };
+interface Look {
+	blur: number;
+	core: string;
+	halo: string;
+}
 
 function dot(
 	c: SkCanvas,

@@ -4,7 +4,9 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import type { CatalogueRow } from "../quotes-model";
 
 /** The catalogue row of the background the screen last settled on, drawn first on the next visit. */
-type BackgroundMemory = { row: CatalogueRow | null };
+interface BackgroundMemory {
+	row: CatalogueRow | null;
+}
 
 const isText = (v: unknown): v is string => typeof v === "string";
 const isOptionalText = (v: unknown) => v === undefined || isText(v);

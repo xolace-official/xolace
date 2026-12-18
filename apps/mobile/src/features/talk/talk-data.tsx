@@ -20,7 +20,22 @@ import type { ThreadLine, Turn } from "./use-thread";
 
 export type TalkHelp = FunctionReturnType<typeof api.talk.safety.help>;
 
-export type TalkScreen = {
+export interface TalkScreen {
+	actions: {
+		begin: () => void;
+		send: (text: string) => void;
+		toggleMic: () => void;
+		end: () => void;
+		justEnd: () => void;
+		setLook: (look: TalkLook) => void;
+		pickVoice: (voice: VoiceSlug) => void;
+		stopSample: () => void;
+		setView: (view: TalkView) => void;
+		openStyle: () => void;
+		openKept: () => void;
+		openHelp: () => void;
+		openResource: (resource: Resource) => void;
+	};
 	state: {
 		phase: Phase;
 		reopened: boolean;
@@ -44,22 +59,7 @@ export type TalkScreen = {
 		help: TalkHelp;
 		micLevel: SharedValue<number>;
 	};
-	actions: {
-		begin: () => void;
-		send: (text: string) => void;
-		toggleMic: () => void;
-		end: () => void;
-		justEnd: () => void;
-		setLook: (look: TalkLook) => void;
-		pickVoice: (voice: VoiceSlug) => void;
-		stopSample: () => void;
-		setView: (view: TalkView) => void;
-		openStyle: () => void;
-		openKept: () => void;
-		openHelp: () => void;
-		openResource: (resource: Resource) => void;
-	};
-};
+}
 
 const TalkScreenContext = createContext<TalkScreen | null>(null);
 

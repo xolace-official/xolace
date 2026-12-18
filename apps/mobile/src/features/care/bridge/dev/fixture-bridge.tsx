@@ -27,15 +27,15 @@ const ACTIONS: BridgeScreenData["actions"] = {
 	write: noop,
 };
 
-type Props = {
-	step: BridgeStep;
+interface Props {
+	quota?: BridgeQuota;
 	recipient?: Partial<BridgeScreenData["state"]["recipient"]>;
+	shared?: boolean;
 	status?: DraftStatus;
+	step: BridgeStep;
 	text?: string;
 	written?: string | null;
-	shared?: boolean;
-	quota?: BridgeQuota;
-};
+}
 
 export function FixtureBridge({
 	step,

@@ -3,6 +3,8 @@ import type {
 	ReflectionStateName,
 } from "@/features/reflect/session/types";
 
+const RETRY_AFTER = /"retryAfter"\s*:\s*([\d.]+)/;
+
 type ServerEntryType =
 	| "open_prompt"
 	| "guided_entry"
@@ -64,6 +66,9 @@ export function projectScreen(
 		case "completed":
 		case "abandoned":
 			return null;
+		default:
+			// A state newer than this build (the backend ships first): stay put.
+			return null;
 	}
 }
 
@@ -115,7 +120,7 @@ export function extractErrorMessage(error: unknown): string {
 }
 
 function parseRetryAfter(message: string): number | null {
-	const match = message.match(/"retryAfter"\s*:\s*([\d.]+)/);
+	const match = message.match(RETRY_AFTER);
 	if (!match) {
 		return null;
 	}

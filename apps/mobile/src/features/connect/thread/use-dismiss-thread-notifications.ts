@@ -1,4 +1,7 @@
-import * as Notifications from "expo-notifications";
+import {
+	dismissNotificationAsync,
+	getPresentedNotificationsAsync,
+} from "expo-notifications";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -11,6 +14,7 @@ import {
 export function useDismissThreadNotifications(conversationId: string) {
 	const isFocused = useIsFocused();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears this thread's notifications from the tray and marks it the active conversation while focused.
 	useEffect(() => {
 		if (!isFocused) {
 			return;
@@ -19,11 +23,11 @@ export function useDismissThreadNotifications(conversationId: string) {
 		setActiveNotificationConversation(conversationId);
 
 		const dismissPresented = () => {
-			Notifications.getPresentedNotificationsAsync()
+			getPresentedNotificationsAsync()
 				.then((presented) =>
 					Promise.all(
 						conversationNotificationIds(presented, conversationId).map((id) =>
-							Notifications.dismissNotificationAsync(id)
+							dismissNotificationAsync(id)
 						)
 					)
 				)

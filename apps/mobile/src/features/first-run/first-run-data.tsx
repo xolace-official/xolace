@@ -4,7 +4,12 @@ import type { StoryScene } from "./story/story-view";
 import { useFirstRun } from "./use-first-run";
 import type { AuthProvider, SignInOutcome } from "./use-sign-in";
 
-export type FirstRun = {
+export interface FirstRun {
+	actions: {
+		acceptPromise: () => void;
+		signIn: (provider: AuthProvider) => Promise<SignInOutcome>;
+		seated: () => void;
+	};
 	state: {
 		start: "promise" | "story" | "seat";
 		day: boolean;
@@ -12,12 +17,7 @@ export type FirstRun = {
 		sessionHeld: boolean;
 		scene?: { promise?: PromiseScene; story?: StoryScene };
 	};
-	actions: {
-		acceptPromise: () => void;
-		signIn: (provider: AuthProvider) => Promise<SignInOutcome>;
-		seated: () => void;
-	};
-};
+}
 
 const FirstRunContext = createContext<FirstRun | null>(null);
 

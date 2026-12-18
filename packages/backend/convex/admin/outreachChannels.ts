@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { CHANNEL_DEFAULTS } from "../outreach/channels";
 import { countEmailStates } from "../outreach/email/state";
@@ -18,6 +18,15 @@ const NOT_REACHABLE_COUNT_CAP = 1000;
 /** Every outreach channel, in the order the admin lists them. */
 const CHANNELS: readonly OutreachChannel[] = ["push", "telegram", "email"];
 
+const channelConfigValidator = v.object({
+	channel: outreachChannelValidator,
+	enabled: v.boolean(),
+	/** Email only: people it can't reach, by why (#916). */
+	notReachable: v.optional(notReachableCountsValidator),
+	plan: channelPlanValidator,
+	updatedAt: v.optional(v.number()),
+});
+
 /**
  * Every channel's kill switch and plan (#914): its row, else the coded
  * default (email and Telegram ship off). `updatedAt` once an admin set it.
@@ -27,7 +36,7 @@ const CHANNELS: readonly OutreachChannel[] = ["push", "telegram", "email"];
 export const listChannelConfigs = adminQuery({
 	args: {},
 	handler: async (ctx) => {
-		const configs = [];
+		const configs: Infer<typeof channelConfigValidator>[] = [];
 		for (const channel of CHANNELS) {
 			const row = await ctx.db
 				.query("outreach_channels")
@@ -55,16 +64,7 @@ export const listChannelConfigs = adminQuery({
 		}
 		return configs;
 	},
-	returns: v.array(
-		v.object({
-			channel: outreachChannelValidator,
-			enabled: v.boolean(),
-			/** Email only: people it can't reach, by why (#916). */
-			notReachable: v.optional(notReachableCountsValidator),
-			plan: channelPlanValidator,
-			updatedAt: v.optional(v.number()),
-		})
-	),
+	returns: v.array(channelConfigValidator),
 });
 
 /**

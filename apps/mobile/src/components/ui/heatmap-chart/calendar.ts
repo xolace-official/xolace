@@ -68,11 +68,11 @@ export function deriveLevels(data: HeatmapColumn[]): number[] {
 	}
 	counts.sort((a, b) => a - b);
 	const at = (fraction: number) =>
-		counts[Math.min(counts.length - 1, Math.floor(counts.length * fraction))]!;
+		counts[Math.min(counts.length - 1, Math.floor(counts.length * fraction))];
 	const thresholds = [1, at(0.25), at(0.5), at(0.75)];
 	for (let i = 1; i < thresholds.length; i++) {
-		if (thresholds[i]! <= thresholds[i - 1]!) {
-			thresholds[i] = thresholds[i - 1]! + 1;
+		if (thresholds[i] <= thresholds[i - 1]) {
+			thresholds[i] = thresholds[i - 1] + 1;
 		}
 	}
 	return thresholds;

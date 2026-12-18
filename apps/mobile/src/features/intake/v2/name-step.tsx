@@ -18,19 +18,19 @@ import { playSoftPress } from "@/lib/haptics";
 const FLUX_SIZE = 160;
 const FLUX_SIZE_TYPING = 96;
 
-type Props = {
+interface Props {
 	busy: boolean;
 	name: string;
 	onChange: (name: string) => void;
 	onKeep: () => void;
 	skipped: boolean;
-};
+}
 
 export function NameStep({ busy, name, onChange, onKeep, skipped }: Props) {
 	const [muted, foreground] = useThemeColor(["muted", "foreground"]);
 	const blank = name.trim().length === 0;
-	const typing = useKeyboardState((state) => state.isVisible);
-	const scroll = useRef<ScrollViewInstance>(null);
+	const typing: boolean = useKeyboardState((state) => state.isVisible);
+	const scroll = useRef<ScrollViewInstance | null>(null);
 	const keep = () => {
 		if (blank || busy) {
 			return;

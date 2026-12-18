@@ -218,9 +218,11 @@ export const generateMirror = internalAction({
 				evaluateSafeguard(
 					classification,
 					moderationResult,
-					context.recentMetadata
+					context.recentMetadata,
+					context.country
 				),
-				session.talkSafety as TalkPeak | undefined
+				session.talkSafety as TalkPeak | undefined,
+				context.country
 			);
 			console.log("safeguard ", safeguard);
 
@@ -283,7 +285,9 @@ export const generateMirror = internalAction({
 					sessionId: args.sessionId,
 					stage: memoryConnected(scores) ? "connecting" : "writing",
 				})
-				.catch(() => {});
+				.catch(() => {
+					// Only the waiting copy's hint: a miss must never cost the mirror.
+				});
 			const recentMirrors = collectRecentMirrors(context.recentSessions);
 
 			let mirrorText: string;

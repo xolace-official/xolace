@@ -32,6 +32,8 @@ import { buildArticulatorPrompt, hasMetaNarration } from "../articulator";
 import { buildClassifierPrompt } from "../classifier";
 import { hasApiKey, type LabeledCase, runLabeledEval } from "./harness.eval";
 
+const SENTENCE_BREAK = /(?<=[.!?…])\s+/;
+
 type EntryType = "word_cloud" | "guided_entry" | "open_prompt" | "voice";
 
 interface Entry {
@@ -301,7 +303,7 @@ function quotedPickedWords(
 	words: readonly string[],
 	own: string
 ): string[] {
-	const sentences = mirror.split(/(?<=[.!?…])\s+/);
+	const sentences = mirror.split(SENTENCE_BREAK);
 	return words.filter((word) => {
 		const w = new RegExp(`\\b${escapeRegExp(word)}\\b`, "i");
 		if (w.test(own)) {

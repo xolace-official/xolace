@@ -15,7 +15,10 @@ export const PIECE_DRAFT_VERSION = "piece-draft-v4-haiku-5.5";
 /** Kept here, beside its version, so a pieces change doesn't touch `providers/anthropic.ts`. */
 export const PIECE_DRAFT_MODEL = "claude-haiku-5-5";
 
-type Prompt = { system: string; user: string };
+interface Prompt {
+	system: string;
+	user: string;
+}
 
 /** About one sung line every 7.5 s: 4 lines for 30 s, 24 for 3 min. */
 export const SECONDS_PER_LINE = 7.5;
@@ -75,7 +78,7 @@ ${SHARED_RULES}`;
  * session's text, its temporal context, the semantic profile or
  * compounding domains: the type has no room for them.
  */
-export type KindlingAsk = {
+export interface KindlingAsk {
 	granularLabel?: string;
 	intensity: number;
 	primaryEmotion: string;
@@ -89,7 +92,7 @@ export type KindlingAsk = {
 		instruments?: string[];
 		valence?: number;
 	};
-};
+}
 
 /** The nearest library track's style, which only loosely fit. */
 function styleLine(style: KindlingAsk["trackStyle"]): string | null {

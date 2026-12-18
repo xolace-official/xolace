@@ -1,7 +1,7 @@
 import { useIsFocused } from "expo-router";
 import { useEffect, useReducer } from "react";
-import { AccessibilityInfo } from "react-native";
 import { useAppActive } from "@/components/shared/use-app-active";
+import { announce } from "@/lib/announce";
 import {
 	type BreathStep,
 	playCompassionateHold,
@@ -29,18 +29,17 @@ const STEP: Record<PhaseKind, BreathStep> = { 0: "in", 1: "top", 2: "out" };
  * announcement cuts off the one before it). The queue option is iOS's; Android
  * reads each in turn anyway.
  */
-const announce = (text: string) =>
-	AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true });
+const announceQueued = (text: string) => announce(text, { queue: true });
 
-type Args = {
-	exercise: Exercise;
-	preRoll: boolean;
-	W: number;
-	H: number;
-	reduced: boolean;
+interface Args {
 	at?: RunStart["at"];
+	exercise: Exercise;
+	H: number;
 	hold?: boolean;
-};
+	preRoll: boolean;
+	reduced: boolean;
+	W: number;
+}
 
 export function useSitRun({
 	exercise,
@@ -76,7 +75,7 @@ export function useSitRun({
 			if (feel) {
 				breath.play(STEP[kind], ms);
 			}
-			announce(phaseSaid(beat, kind, caption, first));
+			announceQueued(phaseSaid(beat, kind, caption, first));
 		},
 		pulse: (serial) => {
 			if (serial === run.serial && feel && beat?.k === "haptic") {
@@ -117,7 +116,7 @@ export function useSitRun({
 	useEffect(() => {
 		const text = said ?? line;
 		if (text) {
-			announce(text);
+			announceQueued(text);
 		}
 	}, [said, line]);
 

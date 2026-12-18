@@ -1,5 +1,7 @@
 import type { PurchasesStoreProduct } from "react-native-purchases";
 
+const ISO_PERIOD = /^P(\d+)([DWMY])$/i;
+
 const MICROS_PER_UNIT = 1_000_000;
 
 const MONTHLY_PERIOD = /^P1M$/i;
@@ -11,19 +13,19 @@ const UNIT_BY_ISO: Record<string, string> = {
 	Y: "year",
 };
 
-export type IntroOffer = {
-	price: string;
+export interface IntroOffer {
 	fullPrice: string;
-	term: string;
 	percentOff: number;
-};
+	price: string;
+	term: string;
+}
 
-type IntroPhase = {
-	price: number;
-	priceString: string;
+interface IntroPhase {
 	cycles: number;
 	period: string;
-};
+	price: number;
+	priceString: string;
+}
 
 /** The paid intro phase on either store. `introPrice` is the App Store path (a free trial is
  * price 0 there and skipped). */
@@ -45,7 +47,7 @@ function introPhaseOf(product: PurchasesStoreProduct): IntroPhase | null {
 }
 
 function introTerm(period: string, cycles: number): string | null {
-	const match = /^P(\d+)([DWMY])$/i.exec(period);
+	const match = ISO_PERIOD.exec(period);
 	if (!match) {
 		return null;
 	}

@@ -7,12 +7,7 @@ import { useTelegramLink } from "@/features/reach-me-on/use-telegram-link";
 import type { Reach } from "@/lib/connection/connection-model";
 import { useReach } from "@/lib/connection/use-connection";
 
-export type ReachSheet = {
-	state: {
-		channels: readonly ChannelEntry[] | undefined;
-		reach: Reach;
-		link: { step: LinkStep; minting: boolean };
-	};
+export interface ReachSheet {
 	actions: {
 		tryFirst: (channel: Channel) => void;
 		setPaused: (channel: Channel, paused: boolean) => void;
@@ -26,7 +21,12 @@ export type ReachSheet = {
 			dismiss: () => void;
 		};
 	};
-};
+	state: {
+		channels: readonly ChannelEntry[] | undefined;
+		reach: Reach;
+		link: { step: LinkStep; minting: boolean };
+	};
+}
 
 const ReachSheetContext = createContext<ReachSheet | null>(null);
 

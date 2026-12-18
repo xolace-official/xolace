@@ -25,7 +25,7 @@ export function BottomBar({
 }) {
 	const { state } = useReflect();
 	const { listening, take } = state;
-	const writing = take.writing;
+	const { writing } = take;
 	const ready =
 		(state.text.trim().length > 0 || state.picks.length > 0) &&
 		!(listening || writing);

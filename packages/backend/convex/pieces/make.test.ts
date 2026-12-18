@@ -28,22 +28,25 @@ import {
 import { yourPieces } from "../test/pieces.helpers";
 import { PIECE_TAP_MAX_AGE_MS } from "./make";
 
+const INVALID_PIECE = /invalid_piece/;
+
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
 	r2: {
-		deleteObject: async (_ctx: unknown, key: string) => {
+		deleteObject: (_ctx: unknown, key: string) => {
 			bucket.delete(key);
+			return Promise.resolve();
 		},
 		getUrl: async (key: string, opts?: { expiresIn?: number }) =>
 			`https://r2.test/${key}?ttl=${opts?.expiresIn}`,
-		store: async (
+		store: (
 			_ctx: unknown,
 			bytes: Uint8Array,
 			opts: { key: string; type: string }
 		) => {
 			bucket.set(opts.key, new Uint8Array(bytes));
-			return opts.key;
+			return Promise.resolve(opts.key);
 		},
 	},
 }));
@@ -123,10 +126,10 @@ const PLAN = {
 	],
 };
 
-type Body = {
-	music_length_ms?: number;
+interface Body {
 	composition_plan?: { chunks: { duration_ms: number }[] };
-};
+	music_length_ms?: number;
+}
 
 /**
  * ElevenLabs: a plan, then a piece as long as asked, less `shortMs`. The
@@ -134,18 +137,16 @@ type Body = {
  */
 const answer =
 	({ json = METADATA as unknown, shortMs = 0 } = {}) =>
-	async (url: string, init: RequestInit) => {
+	(url: string, init: RequestInit) => {
 		if (url.includes("/v1/music/plan")) {
-			return new Response(JSON.stringify(PLAN), {
-				headers: { "content-type": "application/json" },
-			});
+			return Promise.resolve(Response.json(PLAN));
 		}
 		const body = JSON.parse(String(init.body)) as Body;
 		const asked =
 			body.composition_plan?.chunks.reduce((s, c) => s + c.duration_ms, 0) ??
 			body.music_length_ms ??
 			0;
-		return detailed(json, mp3Of(asked - shortMs));
+		return Promise.resolve(detailed(json, mp3Of(asked - shortMs)));
 	};
 
 const bodyOf = (call: unknown[]) =>
@@ -367,7 +368,7 @@ describe("generating a piece (#997)", () => {
 		expect(await total(user)).toBe(FREE);
 		expect(await mine(user)).toEqual([]);
 		await expect(generate(user, { lengthS: 45, price: 75 })).rejects.toThrow(
-			/invalid_piece/
+			INVALID_PIECE
 		);
 	});
 

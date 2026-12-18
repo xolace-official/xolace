@@ -81,8 +81,8 @@ export function useTalk(
 	);
 	const [thinking, setThinking] = useState(false);
 	const [ending, setEnding] = useState(false);
-	const mirrorLater = useRef(false);
-	const mounted = useRef(true);
+	const mirrorLater = useRef<boolean>(false);
+	const mounted = useRef<boolean>(true);
 	useEffect(() => {
 		mounted.current = true;
 		return () => {
@@ -94,9 +94,9 @@ export function useTalk(
 	const micLevel = useSharedValue(0);
 
 	const finish = async () => {
-		const sessionId = sessionRef.current;
+		const liveId = sessionRef.current;
 		sessionRef.current = null;
-		if (!sessionId) {
+		if (!liveId) {
 			return;
 		}
 		setEnding(true);
@@ -104,7 +104,11 @@ export function useTalk(
 		try {
 			if (
 				(await endWithRetry(() =>
-					endTalk(later ? { mirrorLater: true, sessionId } : { sessionId })
+					endTalk(
+						later
+							? { mirrorLater: true, sessionId: liveId }
+							: { sessionId: liveId }
+					)
 				)) ||
 				later
 			) {
@@ -137,7 +141,9 @@ export function useTalk(
 				}).catch(console.warn);
 			}
 		},
-		onDisconnect: () => void finish(),
+		onDisconnect: () => {
+			finish();
+		},
 		onError: (message) => {
 			if (!sessionRef.current) {
 				return;
@@ -145,10 +151,10 @@ export function useTalk(
 			setError(message);
 			if (status !== "connected") {
 				setStarted(false);
-				const sessionId = sessionRef.current;
+				const liveId = sessionRef.current;
 				sessionRef.current = null;
-				if (sessionId) {
-					endTalk({ sessionId }).catch(console.warn);
+				if (liveId) {
+					endTalk({ sessionId: liveId }).catch(console.warn);
 				}
 			}
 		},
@@ -156,7 +162,8 @@ export function useTalk(
 		onMessage: ({ message, role }) => {
 			if (role === "user") {
 				if (message === lastTyped.current) {
-					return void (lastTyped.current = null);
+					lastTyped.current = null;
+					return;
 				}
 				if (!hasSpokenContent(message)) {
 					return;
@@ -218,9 +225,11 @@ export function useTalk(
 		endWithoutMirror() {
 			mirrorLater.current = true;
 			setEnding(true);
-			const sessionId = sessionRef.current;
-			if (sessionId) {
-				endWithRetry(() => markMirrorLater({ sessionId })).catch(console.warn);
+			const liveId = sessionRef.current;
+			if (liveId) {
+				endWithRetry(() => markMirrorLater({ sessionId: liveId })).catch(
+					console.warn
+				);
 			}
 			convo.endSession();
 		},
@@ -258,7 +267,7 @@ export function useTalk(
 			try {
 				const {
 					token,
-					sessionId,
+					sessionId: startedId,
 					talkKey,
 					msLeft,
 					ceilingS,
@@ -267,16 +276,16 @@ export function useTalk(
 					firstMessage,
 				} = await startTalk(startArgs(reopen?.sessionId, checkIn));
 				if (!mounted.current) {
-					endTalk({ sessionId }).catch(console.warn);
+					endTalk({ sessionId: startedId }).catch(console.warn);
 					return;
 				}
-				sessionRef.current = sessionId;
-				setSessionId(sessionId);
+				sessionRef.current = startedId;
+				setSessionId(startedId);
 				setEndsAt(Date.now() + msLeft);
 				setClockFromS(wrapUpMs(ceilingS * 1000) / 1000);
 				convo.startSession({
 					conversationToken: token,
-					customLlmExtraBody: { sessionId, talkKey },
+					customLlmExtraBody: { sessionId: startedId, talkKey },
 					// Voice and pace fixed until the talk ends (#603); the greeting names
 					// the companion (#583). Needs the voice, speed and first message overrides on.
 					overrides: { agent: { firstMessage }, tts: { speed, voiceId } },

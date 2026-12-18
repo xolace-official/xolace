@@ -38,7 +38,7 @@ vi.mock("../ai/reflectionAgent/trigger", () => ({
 	onSessionComplete: noopJob(),
 }));
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async () => {},
+	sendPushToProfile: () => Promise.resolve(),
 }));
 vi.mock("../streamSetup", async (orig) => ({
 	...(await orig<typeof import("../streamSetup")>()),
@@ -49,11 +49,12 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("../posthog", () => ({
 	posthog: {
-		capture: async (
+		capture: (
 			_ctx: unknown,
 			args: { event: string; properties: Record<string, unknown> }
 		) => {
 			h.captured.push(args);
+			return Promise.resolve();
 		},
 	},
 }));
@@ -68,10 +69,7 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (req: {
-				messages: { content: string }[];
-				system?: unknown;
-			}) => {
+			create: (req: { messages: { content: string }[]; system?: unknown }) => {
 				const user = req.messages[0].content;
 				const system = typeof req.system === "string" ? req.system : "";
 				let text = model.items;
@@ -84,11 +82,11 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 				} else if (user.startsWith("Write the check-in")) {
 					text = "Work was loud on Monday. How is it sitting now?";
 				}
-				return {
+				return Promise.resolve({
 					content: [{ text, type: "text" }],
 					id: "msg_1",
 					usage: { input_tokens: 900, output_tokens: 40 },
-				};
+				});
 			},
 		},
 	}),
@@ -97,8 +95,11 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_${++n}` as never;
-		cancel = async () => {};
+		start = () => {
+			n += 1;
+			return Promise.resolve(`wf_${n}` as never);
+		};
+		cancel = () => Promise.resolve();
 	}
 	return { ...real, WorkflowManager };
 });

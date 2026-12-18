@@ -1,5 +1,4 @@
 import { LAST_UPDATED } from "@xolace/backend/convex/lib/crisisResources";
-import { useLocalSearchParams } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
@@ -15,13 +14,38 @@ import {
 	type LineKind,
 } from "@/features/care/help/help-model";
 import { openOrSay } from "@/features/care/help/open-line";
+import { announceAboveLock } from "@/lib/announce";
 
-const open = (url: string, kind: LineKind) =>
-	openOrSay(url, kind, { openURL: Linking.openURL, say: (m) => toast(m) });
+export interface HelpOptions {
+	/** Where it was opened from, for `crisis_resources_opened` (a route's `from` param). */
+	from: string | undefined;
+	/**
+	 * How a line that can't open is said. A route toasts. Above the app lock toasts wait for
+	 * unlock and announcements are quiet, so it's said inline and aloud instead.
+	 */
+	says: "toast" | "inline";
+}
 
-export function useHelp(): HelpScreenData {
-	const { from } = useLocalSearchParams<{ from?: string }>();
+export function useHelp({ from, says }: HelpOptions): HelpScreenData {
 	const posthog = usePostHog();
+	const [notice, setNotice] = useState<string | null>(null);
+	const say = (message: string) => {
+		if (says === "toast") {
+			toast(message);
+			return;
+		}
+		setNotice(message);
+		announceAboveLock(message);
+	};
+	const open = (url: string, kind: LineKind) => {
+		setNotice(null);
+		// Called on Linking, never detached: its openURL reads `this`, and a throw here would
+		// read as "the phone can't" and no crisis line would ever open.
+		return openOrSay(url, kind, {
+			openURL: (link) => Linking.openURL(link),
+			say,
+		});
+	};
 	const [choice, setChoice] = useState<HelpChoice>(() =>
 		choiceOf(detectCountry())
 	);
@@ -29,11 +53,14 @@ export function useHelp(): HelpScreenData {
 	const capture = (event: string, props: Record<string, string | null>) => {
 		try {
 			posthog.capture(event, props);
-		} catch {}
+		} catch {
+			// Analytics never stands between someone and a crisis line.
+		}
 	};
 	const country = countryOf(choice);
 
-	const counted = useRef(false);
+	const counted = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tracks crisis_resources_opened in PostHog once per open.
 	useEffect(() => {
 		if (counted.current) {
 			return;
@@ -73,6 +100,6 @@ export function useHelp(): HelpScreenData {
 				await open(`mailto:${COPY.supportEmail}`, "email");
 			},
 		},
-		state: { choice, lastUpdated: LAST_UPDATED, view },
+		state: { choice, lastUpdated: LAST_UPDATED, notice, view },
 	};
 }

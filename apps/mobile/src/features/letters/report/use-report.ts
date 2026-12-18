@@ -1,6 +1,6 @@
-import * as Sentry from "@sentry/react-native";
+import { captureException } from "@sentry/react-native";
 import { router } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useLettersCalls, useReceivedLetter } from "../use-letters-data";
 import type { LetterReport } from "./report-data";
 
@@ -13,13 +13,14 @@ const close = () =>
 export function useReport(id: string): LetterReport {
 	const calls = useLettersCalls();
 	const letter = useReceivedLetter(id);
-	const closed = useRef(false);
-	const leave = () => {
+	const closed = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-manual-memo: in the leave-when-gone effect's deps.
+	const leave = useCallback(() => {
 		if (!closed.current) {
 			closed.current = true;
 			close();
 		}
-	};
+	}, []);
 	const gone = letter === null;
 	useEffect(() => {
 		if (gone) {
@@ -36,7 +37,7 @@ export function useReport(id: string): LetterReport {
 				setTimeout(() => {
 					calls
 						.report(id, reason)
-						.catch((error: unknown) => Sentry.captureException(error));
+						.catch((error: unknown) => captureException(error));
 				}, AFTER_SHEET_MS);
 			},
 		},

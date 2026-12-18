@@ -63,12 +63,12 @@ export function findingAnswer(picks: FindingPicks): FindingAnswer | null {
 	};
 }
 
-export type FindingStep = {
+export interface FindingStep {
 	choices: readonly IntakeChoice[];
 	dismissible: boolean;
 	pick: (picks: FindingPicks, value: string) => FindingPicks;
 	question: string;
-};
+}
 
 const SOURCE_QUESTION = SECTION_FINDING.find(
 	(q) => q.name === "acquisitionSource"

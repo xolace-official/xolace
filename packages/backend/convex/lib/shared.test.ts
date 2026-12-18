@@ -24,6 +24,8 @@ import {
 } from "./validators";
 import { voiceSlugValidator } from "./voices";
 
+const ENV_ACCESS = /process\.env|import\.meta/;
+
 const source = ts.createSourceFile(
 	"shared.ts",
 	sharedSource,
@@ -80,7 +82,7 @@ describe("lib/shared, the values every client bundles", () => {
 	});
 
 	it("reads no environment", () => {
-		expect(sharedSource).not.toMatch(/process\.env|import\.meta/);
+		expect(sharedSource).not.toMatch(ENV_ACCESS);
 	});
 
 	it("changes only on purpose: shipped binaries keep the old values", async () => {
@@ -120,6 +122,27 @@ describe("lib/shared, the values every client bundles", () => {
 			    "safeguardRejected": "content_policy_violation",
 			    "swapLimitReached": "swap_limit_reached",
 			    "swapNotAllowed": "swap_not_allowed",
+			  },
+			  "ESCALATION_ACTION_LABELS": {
+			    "crisis_line_presented": "Crisis line shown",
+			    "resources_shown": "Support resources shown",
+			    "session_redirected": "Session redirected",
+			    "warm_handoff_offered": "Warm handoff offered",
+			  },
+			  "ESCALATION_NOTES_MAX": 2000,
+			  "ESCALATION_SOURCE_LABELS": {
+			    "gift": "Gift",
+			    "letter": "Letter",
+			    "piece": "Piece",
+			    "session": "Session",
+			    "telegram": "Telegram",
+			  },
+			  "ESCALATION_TRIGGER_LABELS": {
+			    "crisis_keywords": "Crisis keywords",
+			    "explicit_crisis_language": "Explicit crisis language",
+			    "implicit_risk_language": "Implicit risk language",
+			    "pattern_escalation": "Pattern across sessions",
+			    "user_requested": "Asked for help",
 			  },
 			  "EVENT_PROMPT_CARRY_MS": 604800000,
 			  "EXERCISE_MAX_SWAPS": 2,

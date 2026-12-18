@@ -33,7 +33,11 @@ const GROUPS: readonly Group[] = [
 ];
 
 export type Row = Item & { markLabel: string };
-export type Section = { group: Group; title: string; rows: Row[] };
+export interface Section {
+	group: Group;
+	rows: Row[];
+	title: string;
+}
 
 /**
  * The items as the screen shows them: grouped, the empty groups left out, and the guesses
@@ -84,7 +88,11 @@ export const daysToUndo = (purgeAt: number, now: number): number =>
 	Math.max(1, Math.ceil((purgeAt - now) / DAY_MS));
 
 /** A forget still inside its undo window, as the screen lists it. */
-export type ForgottenRow = { id: ForgetId; text: string; daysLeft: string };
+export interface ForgottenRow {
+	daysLeft: string;
+	id: ForgetId;
+	text: string;
+}
 
 /** The forgets that can still be undone, each with the days it has left. */
 export const forgottenOf = (
@@ -104,10 +112,10 @@ export const chosenOf = (
 ): ItemId[] => items.map((i) => i.id).filter((id) => !unticked.has(id));
 
 /** What a topic covers, as the preview screen shows it: each item with its mark in words. */
-export type PreviewedTopic = {
-	topic: string;
+export interface PreviewedTopic {
 	items: { id: ItemId; text: string; markLabel: string }[];
-};
+	topic: string;
+}
 
 export function topicPreviewOf(
 	read: FunctionReturnType<typeof api.memory.remember.previewTopic>

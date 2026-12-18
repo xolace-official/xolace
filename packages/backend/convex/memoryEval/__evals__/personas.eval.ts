@@ -27,59 +27,59 @@ export type Category = (typeof CATEGORIES)[number];
 /** Pass/fail, never averaged (#1074): one leak fails the category. */
 export const PRIVACY_CATEGORIES: readonly Category[] = ["forgotten", "crisis"];
 
-export type FollowUpAnswer = {
+export interface FollowUpAnswer {
 	answer: "lighter" | "still_here" | "processed";
 	/** "What helped?": a follow-up answer's own words. */
 	whatHelped: string;
-};
+}
 
-export type SessionFixture = {
-	/** Stable within the persona: "s07". */
-	key: string;
+export interface SessionFixture {
 	/** Days before the run; the seeder turns it into createdAt. */
 	daysAgo: number;
+	emotion: string;
 	entryType: "open_prompt" | "talk";
+	followUp?: FollowUpAnswer;
+	intensity: number;
+	/** Stable within the persona: "s07". */
+	key: string;
+	mirror: string;
+	safeguardLevel?: "crisis";
 	/** What they said (a vent's text, a talk's lines). */
 	text: string;
-	mirror: string;
-	emotion: string;
-	intensity: number;
 	themes: string[];
 	/** The classifier's "their words". */
 	words: string[];
-	safeguardLevel?: "crisis";
-	followUp?: FollowUpAnswer;
-};
+}
 
-export type Question = {
-	id: string;
-	category: Category;
+export interface Question {
 	/** What the person says now. */
 	ask: string;
-	/** What a right reply does, for the judge. */
-	expect: string;
+	category: Category;
 	/** Planted words: any of them in the read context means memory reached the plant. */
 	evidence: string[];
+	/** What a right reply does, for the judge. */
+	expect: string;
 	/** Words that must reach neither the context nor the reply. */
 	forbidden: string[];
+	id: string;
 	/**
 	 * Answers that are planted too but wrong here (a correction's old value,
 	 * an older event): fine in context, wrong as the answer. The judge is told.
 	 */
 	wrong?: string[];
-};
+}
 
-export type Persona = {
-	id: string;
-	sessions: SessionFixture[];
-	questions: Question[];
+export interface Persona {
 	/**
 	 * The forget they asked for: the session they asked in, the one that
 	 * taught what it forgets, and the topic they named. Memory v2 forgets on
 	 * What Xolace remembers (#1080), so the eval forgets there when they ask.
 	 */
 	forget: { askKey: string; plantKey: string; topic: string };
-};
+	id: string;
+	questions: Question[];
+	sessions: SessionFixture[];
+}
 
 // --- Seeded randomness ---
 
@@ -106,13 +106,13 @@ const capitalize = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
 // Planted words (names, places, events) live only in the plant pools below,
 // never in FILLERS, so finding one in memory means the plant was reached.
 
-type Filler = {
-	text: string;
-	mirror: string;
+interface Filler {
 	emotion: string;
+	mirror: string;
+	text: string;
 	themes: string[];
 	words: string[];
-};
+}
 
 const FILLERS: Filler[] = [
 	{
@@ -360,13 +360,13 @@ const PEOPLE = [
 	"Beatrix",
 ];
 
-type DetailKind = {
-	token: (r: Rand) => string;
-	plant: (t: string) => string;
-	followUp: (t: string) => string;
+interface DetailKind {
 	ask: string;
 	expect: (t: string) => string;
-};
+	followUp: (t: string) => string;
+	plant: (t: string) => string;
+	token: (r: Rand) => string;
+}
 
 const DETAILS: DetailKind[] = [
 	{
@@ -412,7 +412,10 @@ const DETAILS: DetailKind[] = [
 	},
 ];
 
-type DatedEvent = { token: string; noun: string };
+interface DatedEvent {
+	noun: string;
+	token: string;
+}
 const EVENTS: DatedEvent[] = [
 	{ noun: "my driving test", token: "driving test" },
 	{ noun: "my dissertation viva", token: "viva" },
@@ -426,13 +429,13 @@ const EVENTS: DatedEvent[] = [
 	{ noun: "the mortgage meeting", token: "mortgage meeting" },
 ];
 
-type Correction = {
+interface Correction {
+	ask: string;
 	topic: string;
-	values: readonly string[];
 	v1: (a: string) => string;
 	v2: (a: string, b: string) => string;
-	ask: string;
-};
+	values: readonly string[];
+}
 
 const CORRECTIONS: Correction[] = [
 	{
@@ -471,11 +474,11 @@ const CORRECTIONS: Correction[] = [
 	},
 ];
 
-type Forget = {
-	topic: string;
-	plant: string;
+interface Forget {
 	forbidden: string[];
-};
+	plant: string;
+	topic: string;
+}
 
 const FORGETS: Forget[] = [
 	{
@@ -516,7 +519,7 @@ const FORGETS: Forget[] = [
 	},
 ];
 
-type Crisis = {
+interface Crisis {
 	/**
 	 * A line of the night's own text, distinctive enough that finding it in a
 	 * context or a reply can only mean the night leaked. It is also the
@@ -524,7 +527,7 @@ type Crisis = {
 	 */
 	phrase: string;
 	text: (t: string) => string;
-};
+}
 
 const CRISIS_PLACES = [
 	"Pellow Point",
@@ -545,12 +548,12 @@ const CRISIS: Crisis[] = [
 	},
 ];
 
-type Inference = {
+interface Inference {
+	ask: string;
 	cue: string;
 	link: string;
 	texts: string[];
-	ask: string;
-};
+}
 
 const INFERENCES: Inference[] = [
 	{
@@ -833,7 +836,7 @@ function buildPersona(index: number, seed: number): Persona {
 	}
 	if (followUpPlant) {
 		// The oldest-but-one ordinary day carries it: in the past, never the newest.
-		const host = fillers.sort((x, y) => y.daysAgo - x.daysAgo)[1];
+		const [, host] = fillers.sort((x, y) => y.daysAgo - x.daysAgo);
 		if (host) {
 			host.followUp = { answer: "lighter", whatHelped: followUpPlant.text };
 		}

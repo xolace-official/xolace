@@ -54,7 +54,7 @@ describe("connectState", () => {
 
 	it("leaves the roster loading until the directory is read", () => {
 		expect(ready().roster.cards).toBeUndefined();
-		const roster = ready({ directory: DIRECTORY, filter: "grief" }).roster;
+		const { roster } = ready({ directory: DIRECTORY, filter: "grief" });
 		expect(roster.cards?.map((c) => c.name)).toEqual(["Kojo"]);
 		expect(roster.filter).toBe("grief");
 	});

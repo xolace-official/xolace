@@ -21,14 +21,14 @@ import { assertDevToolsEnabled } from "../devTools";
 
 const DAY = 86_400_000;
 
-type Seed = {
+interface Seed {
 	daysAgo: number;
-	intensity: number;
-	tags: string[];
 	emotion?: string;
-	session?: Partial<Doc<"sessions">>;
 	followUp?: { response: "processed"; answeredDaysAgo: number };
-};
+	intensity: number;
+	session?: Partial<Doc<"sessions">>;
+	tags: string[];
+}
 
 const SCENARIO: Seed[] = [
 	{ daysAgo: 30, intensity: 4, tags: ["work"] },

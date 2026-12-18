@@ -1,17 +1,21 @@
-import * as Notifications from "expo-notifications";
+import { setBadgeCountAsync } from "expo-notifications";
 import { useEffect } from "react";
 import { useUnreadBadge } from "@/lib/stream-chat/use-unread-badge";
 
 export function UnreadIconBadge() {
 	const count = useUnreadBadge();
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the app icon's badge count (expo-notifications).
 	useEffect(() => {
 		if (count === null) {
 			return;
 		}
-		Notifications.setBadgeCountAsync(count).catch(warn);
+		setBadgeCountAsync(count).catch(warn);
 	}, [count]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the app icon's badge on unmount.
 	useEffect(
-		() => () => void Notifications.setBadgeCountAsync(0).catch(warn),
+		() => () => {
+			setBadgeCountAsync(0).catch(warn);
+		},
 		[]
 	);
 	return null;

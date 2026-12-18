@@ -1,10 +1,10 @@
 import { findVariant, isPremiumTheme } from "@/design/themes";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 
-export type PremiumThemeReset = {
-	clearPreviousTheme: boolean;
+export interface PremiumThemeReset {
 	applyBaseTheme: string | null;
-};
+	clearPreviousTheme: boolean;
+}
 
 function isPremiumVariant(variant: string | null): boolean {
 	const theme = findVariant(variant)?.themeId;

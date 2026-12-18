@@ -1,6 +1,7 @@
 import { useFocusEffect, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState } from "react-native";
+import { AppState } from "react-native";
+import { announce } from "@/lib/announce";
 import { playSoftPress, playTextureSelect } from "@/lib/haptics";
 import { COPY } from "./copy";
 import type { Kindling } from "./kindling-data";
@@ -43,11 +44,11 @@ type Timer = ReturnType<typeof setTimeout>;
 const sameStates = (a: readonly TwigState[], b: readonly TwigState[]) =>
 	a.length === b.length && a.every((s, i) => s === b[i]);
 
-type Args = {
-	trail: Trail;
-	reduced: boolean;
+interface Args {
 	live: boolean;
-};
+	reduced: boolean;
+	trail: Trail;
+}
 
 export function useTrail(
 	view: TrailView,
@@ -110,6 +111,7 @@ export function useTrail(
 			setTimeout: (fn, ms) => setTimeout(fn, ms),
 		})
 	);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: view.id is the trigger (a new kindling); schedule is useState-stable and stopUndoTimer only touches a ref.
 	useEffect(() => {
 		stopUndoTimer();
 		schedule.newKindling();
@@ -123,9 +125,7 @@ export function useTrail(
 		const run = tendRun(latest.current.now, i, last);
 		setShown((s) => s.map((x, j) => (j === i ? "done" : x)));
 		setHeld((h) => holdFor(h, i, run));
-		AccessibilityInfo.announceForAccessibility(
-			COPY.a11y.announce(tendedCount(run.after), run.after.length)
-		);
+		announce(COPY.a11y.announce(tendedCount(run.after), run.after.length));
 		tend.tend(i, run.toFire, () => {
 			setHeld((h) => letGo(h, i));
 			landed();
@@ -142,6 +142,7 @@ export function useTrail(
 	};
 
 	const key = `${view.id}:${now.join()}`;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the plays read the latest through refs; key and focus are the triggers.
 	useEffect(() => {
 		if (!focused) {
 			schedule.blur();
@@ -150,7 +151,6 @@ export function useTrail(
 		return schedule.playBatch(
 			freshTends(latest.current.shown, latest.current.now)
 		);
-		// The plays read the latest through refs; re-run when the states or focus change.
 	}, [focused, key]);
 
 	const sendSkip = (id: string | undefined) => {
@@ -191,7 +191,7 @@ export function useTrail(
 		});
 		return () => sub.remove();
 	}, []);
-	useEffect(() => schedule.dispose, []);
+	useEffect(() => schedule.dispose, [schedule.dispose]);
 
 	const twigAt = (i: number) => latest.current.view.twigs[i];
 	return {

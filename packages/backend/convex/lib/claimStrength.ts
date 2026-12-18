@@ -77,6 +77,6 @@ export async function deriveClaimStrength(
 		isEscalation: session.escalationTriggered === true,
 		profileReachedToday,
 		specificity: metadata.specificity,
-		userFeedback: turns[turns.length - 1]?.userFeedback,
+		userFeedback: turns.at(-1)?.userFeedback,
 	});
 }

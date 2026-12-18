@@ -74,6 +74,7 @@ export function Count({
 			style={[{ height: ROW, top, transformOrigin: "50% 60%" }, box]}
 		>
 			{tos.split("").map((d, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: a digit's place in the number is its slot
 				<View className="overflow-hidden" key={i} style={{ height: ROW }}>
 					<Animated.View style={roll}>
 						<AnimatedAppText

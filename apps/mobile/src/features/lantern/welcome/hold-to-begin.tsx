@@ -23,7 +23,7 @@ const RELEASE = {
 
 export function HoldToBegin({ onDone }: { onDone: () => void }) {
 	const fill = useSharedValue(0);
-	const finished = useRef(false);
+	const finished = useRef<boolean>(false);
 	const style = useAnimatedStyle(() => ({
 		transform: [{ scaleX: fill.get() }],
 	}));

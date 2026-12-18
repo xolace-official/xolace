@@ -23,6 +23,7 @@ export type {
  * Never put an animated property in `style` or `className` too (Ease strips it); put its
  * starting value in `initialAnimate`. Inline `style` beats `className`, as on a View.
  */
+// biome-ignore lint/performance/noBarrelFile: callers take EaseView from here so they get the Uniwind build and the notes above.
 export { EaseView } from "react-native-ease/uniwind";
 
 export const EASING = {
@@ -58,11 +59,11 @@ export function fadeTiming(duration = REDUCED_FADE_MS): TimingTransition {
 	return { duration, easing: EASING.outQuad, type: "timing" };
 }
 
-export type EaseProps = {
-	initialAnimate?: AnimateProps;
+export interface EaseProps {
 	animate: AnimateProps;
+	initialAnimate?: AnimateProps;
 	transition: Transition;
-};
+}
 
 export function delayed<T extends SingleTransition>(t: T, delay: number): T {
 	return t.type === "none" || delay === 0 ? t : { ...t, delay };

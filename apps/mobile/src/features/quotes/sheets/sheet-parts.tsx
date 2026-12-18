@@ -3,7 +3,6 @@ import { Pressable, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
-import { QuoteIcon } from "../chrome/quote-icons";
 import type { InkPalette } from "../chrome/quote-ink";
 
 export function SheetButton({

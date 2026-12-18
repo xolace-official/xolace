@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 import Animated, {
 	Easing,
 	LayoutAnimationConfig,
@@ -12,6 +12,7 @@ import {
 	type MirrorTone,
 	toneById,
 } from "@/features/settings/mirror/mirror-model";
+import { announce } from "@/lib/announce";
 import { cn } from "@/lib/cn";
 
 const RISE = {
@@ -59,7 +60,8 @@ export function CardLine({
 	const t = toneById(shown);
 	// A new tone's line is read out: a live region on Android, an announcement on iOS
 	// (VoiceOver has no live regions). Not on first draw, only when the tone changes.
-	const drawn = useRef(false);
+	const drawn = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces a changed tone's line to VoiceOver (iOS), skipping the first draw.
 	useEffect(() => {
 		if (!drawn.current) {
 			drawn.current = true;
@@ -67,9 +69,7 @@ export function CardLine({
 		}
 		if (Platform.OS === "ios") {
 			const { lead, line } = toneById(shown);
-			AccessibilityInfo.announceForAccessibility(
-				lead ? `${lead} ${line}` : line
-			);
+			announce(lead ? `${lead} ${line}` : line);
 		}
 	}, [shown]);
 	return (

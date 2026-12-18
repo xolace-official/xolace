@@ -15,6 +15,7 @@ export const chatLocalDataGeneration = () => generation;
 export async function chatLocalDataSettled(): Promise<number> {
 	for (;;) {
 		const before = generation;
+		// biome-ignore lint/performance/noAwaitInLoops: polls until no new reset started while waiting
 		await settled;
 		if (before === generation) {
 			return before;
@@ -34,7 +35,9 @@ export function resetChatLocalData() {
 	const offlineDb = client?.offlineDb;
 	offlineDb?.state.partialNext({ initialized: false, userId: undefined });
 	settled = settled
-		.catch(() => {})
+		.catch(() => {
+			// The last reset's caller already logged its failure; this one runs regardless.
+		})
 		.then(async () => {
 			// `resetDB` only drops tables through an open handle; a switch that
 			// happened while the app was closed arrives here with none.

@@ -21,16 +21,16 @@ const SPECTRUM = ["peach", "rose", "lilac", "sky"] as const;
 const EDGE_NARROW = 0.96;
 const BREATH_MS = HERO.breathS * 1000;
 
-type Props = {
-	w: number;
+interface Props {
+	breathing: boolean;
 	h: number;
 	late: boolean;
-	breathing: boolean;
+	low: boolean;
 	reduced: boolean;
 	rim: SharedValue<number>;
 	rimOpacity: SharedValue<number>;
-	low: boolean;
-};
+	w: number;
+}
 
 export function CardLight({
 	w,

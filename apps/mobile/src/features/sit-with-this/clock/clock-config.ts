@@ -13,17 +13,17 @@ export const K = {
 } as const;
 export const MODE = { close: 2, play: 1, pre: 0 } as const;
 
-export type ClockCfg = {
-	serial: number;
-	mode: number;
-	kind: number;
-	steps: readonly Step[];
+export interface ClockCfg {
 	cyc: number;
 	d: number;
-	seek: number;
-	split: boolean;
+	kind: number;
+	mode: number;
 	playRun: number;
-};
+	seek: number;
+	serial: number;
+	split: boolean;
+	steps: readonly Step[];
+}
 
 export const IDLE_CFG: ClockCfg = {
 	cyc: 0,
@@ -53,7 +53,10 @@ export function clockCfg(run: RunState, beat: Beat): ClockCfg {
 	};
 }
 
-export type ClockEvents = {
+export interface ClockEvents {
+	beatEnd: (serial: number) => void;
+	doneReady: (serial: number) => void;
+	linkReady: () => void;
 	phase: (
 		serial: number,
 		kind: PhaseKind,
@@ -62,7 +65,4 @@ export type ClockEvents = {
 		first: boolean
 	) => void;
 	pulse: (serial: number) => void;
-	beatEnd: (serial: number) => void;
-	linkReady: () => void;
-	doneReady: (serial: number) => void;
-};
+}

@@ -31,6 +31,7 @@ export function useDeleteSheet(
 	const [deleted, setDeleted] = useState(false);
 	const locked = flight.busy || deleted;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: turns the navigator's swipe-to-close off while deletion is locked.
 	useEffect(() => {
 		navigation.setOptions({ gestureEnabled: !locked });
 	}, [navigation, locked]);

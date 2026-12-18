@@ -13,14 +13,14 @@ const TRACKING = -0.02;
 const WORD_GAP = 0.24;
 const BALANCE_SLACK = 1.06;
 
-type Props = {
-	text: string;
-	size: number;
-	lineHeight: number;
-	width: number;
+interface Props {
 	ink: InkPalette;
+	lineHeight: number;
 	shadowColor: string;
-};
+	size: number;
+	text: string;
+	width: number;
+}
 
 export function QuoteWords({
 	text,
@@ -79,7 +79,7 @@ export function QuoteWords({
 				>
 					{text}
 				</AppText>
-				{pass && (
+				{pass ? (
 					<AppText
 						allowFontScaling={false}
 						className="absolute"
@@ -89,7 +89,7 @@ export function QuoteWords({
 					>
 						{text}
 					</AppText>
-				)}
+				) : null}
 			</View>
 		);
 	}
@@ -101,6 +101,7 @@ export function QuoteWords({
 			{numberWords(lines).map((line, li) => (
 				<View
 					className="flex-row justify-center"
+					// biome-ignore lint/suspicious/noArrayIndexKey: the lines of one fixed quote, in order
 					key={`${li}-${lines[li]}`}
 					style={{ gap: size * WORD_GAP }}
 				>

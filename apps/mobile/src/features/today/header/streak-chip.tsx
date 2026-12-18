@@ -30,12 +30,12 @@ const GLOW: readonly (readonly [number, number])[] = [
 ];
 const DIGITS_LINE = 20;
 
-type Props = {
+interface Props {
 	clock: SharedValue<number>;
-	running: boolean;
 	elevated?: boolean;
 	reduced: boolean;
-};
+	running: boolean;
+}
 
 export function StreakChip({ clock, running, elevated, reduced }: Props) {
 	const { state, actions } = useToday();

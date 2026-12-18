@@ -30,7 +30,7 @@ function chartSummary(chart: string, count: number): string {
 export function chartAccessibilityModel<Datum>(
 	chart: string,
 	data: Datum[],
-	valueOf: (datum: Datum) => [string, unknown][],
+	entriesOf: (datum: Datum) => [string, unknown][],
 	labelForDatum?: (datum: Datum, index: number) => string
 ): { summary: string; items: ChartAccessibilityItem<Datum>[] } {
 	return {
@@ -39,7 +39,7 @@ export function chartAccessibilityModel<Datum>(
 			index,
 			label:
 				labelForDatum?.(datum, index) ??
-				valueOf(datum)
+				entriesOf(datum)
 					.map(([label, value]) => {
 						const text = spoken(value);
 						return text === null ? null : `${label}, ${text}`;
@@ -56,11 +56,12 @@ export interface ChartAccessibilityDataProps<Datum>
 	chart: string;
 	data: Datum[];
 	disabled?: boolean;
-	valueOf: (datum: Datum) => [string, unknown][];
+	entriesOf: (datum: Datum) => [string, unknown][];
 }
 
 function useScreenReaderEnabled(): boolean {
 	const [enabled, setEnabled] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a screenReaderChanged listener, plus the first reading.
 	useEffect(() => {
 		const { AccessibilityInfo } =
 			require("react-native") as typeof import("react-native");
@@ -88,7 +89,7 @@ function useScreenReaderEnabled(): boolean {
 export function ChartAccessibilityData<Datum>({
 	chart,
 	data,
-	valueOf,
+	entriesOf,
 	disabled = false,
 	accessibilityLabel,
 	accessibilityHint,
@@ -102,8 +103,12 @@ export function ChartAccessibilityData<Datum>({
 	const { Pressable, View } =
 		require("react-native") as typeof import("react-native");
 	const items = screenReader
-		? chartAccessibilityModel(chart, data, valueOf, accessibilityLabelForDatum)
-				.items
+		? chartAccessibilityModel(
+				chart,
+				data,
+				entriesOf,
+				accessibilityLabelForDatum
+			).items
 		: [];
 
 	return createElement(

@@ -6,7 +6,10 @@ import type { SessionColors } from "../session-colors";
 import { EASE, TS } from "../session-look";
 import { clamp01 } from "../timeline";
 
-type Pt = { x: number; y: number };
+interface Pt {
+	x: number;
+	y: number;
+}
 const SIZE = 11;
 const SAMPLES = 48;
 const TABLE = 96;
@@ -23,7 +26,7 @@ function keyed(u: number, values: readonly number[]) {
 			return values[i - 1] + (values[i] - values[i - 1]) * f;
 		}
 	}
-	return values[values.length - 1];
+	return values.at(-1);
 }
 
 function evenTable(p0: Pt, p1: Pt, p2: Pt, p3: Pt): Pt[] {
@@ -56,7 +59,7 @@ function evenTable(p0: Pt, p1: Pt, p2: Pt, p3: Pt): Pt[] {
 	for (let s = 0; s < TABLE; s++) {
 		const want = (s / (TABLE - 1)) * len;
 		while (c < dist.length - 1 && dist[c] < want) {
-			c++;
+			c += 1;
 		}
 		const span = dist[c] - dist[c - 1];
 		const f = span > 0 ? (want - dist[c - 1]) / span : 1;
@@ -68,13 +71,13 @@ function evenTable(p0: Pt, p1: Pt, p2: Pt, p3: Pt): Pt[] {
 	return out;
 }
 
-type Props = {
-	ox: number;
-	y: (v: number) => number;
-	startY: number;
+interface Props {
 	colors: SessionColors;
 	cs: SharedValue<number>;
-};
+	ox: number;
+	startY: number;
+	y: (v: number) => number;
+}
 
 export function PointOfLight({ ox, y, startY, colors, cs }: Props) {
 	const d = startY - y(352);

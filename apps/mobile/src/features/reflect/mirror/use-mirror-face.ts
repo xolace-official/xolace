@@ -40,6 +40,7 @@ export function useMirrorFace(tl: Timeline, running: boolean) {
 		return timers;
 	});
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: landN and heavy retrigger the arrival timeline; the effect event reads the rest fresh.
 	useEffect(() => {
 		const timers = arrive();
 		return () => {

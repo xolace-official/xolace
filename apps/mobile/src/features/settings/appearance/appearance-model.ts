@@ -48,15 +48,15 @@ export function themeTap(id: string, plus: PlusStatus): ThemeTap {
 	return plus === "free" ? "locked" : "wait";
 }
 
-export type ThemeCard = {
-	id: string;
-	name: string;
-	active: boolean;
-	locked: boolean;
-	tap: ThemeTap;
-	firstPlus: boolean;
+export interface ThemeCard {
 	a11y: string;
-};
+	active: boolean;
+	firstPlus: boolean;
+	id: string;
+	locked: boolean;
+	name: string;
+	tap: ThemeTap;
+}
 
 export function themeCards(activeId: string, plus: PlusStatus): ThemeCard[] {
 	return PICKER_THEMES.map((t, i) => {
@@ -107,7 +107,11 @@ export const hiddenCards = (
 	device: readonly ProfileCardId[]
 ): ProfileCardId[] => [...new Set([...(server ?? []), ...device])];
 
-export type ProfileRow = { id: ProfileCardId; label: string; shown: boolean };
+export interface ProfileRow {
+	id: ProfileCardId;
+	label: string;
+	shown: boolean;
+}
 
 export const profileRows = (hidden: readonly ProfileCardId[]): ProfileRow[] =>
 	C.cards.map((c) => ({ ...c, shown: !hidden.includes(c.id) }));

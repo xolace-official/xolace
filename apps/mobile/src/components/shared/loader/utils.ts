@@ -6,6 +6,8 @@ import {
 	LOADER_NUMERIC_TRANSFORM_KEYS,
 } from "./types";
 
+const LEADING_NUMBER = /^(-?\d+(?:\.\d+)?)/;
+
 const NUMERIC_PROPERTIES = new Set<string>(LOADER_NUMERIC_PROPERTIES);
 const COLOR_PROPERTIES = new Set<string>(LOADER_COLOR_PROPERTIES);
 const NUMERIC_TRANSFORM_KEYS = new Set<string>(LOADER_NUMERIC_TRANSFORM_KEYS);
@@ -47,7 +49,7 @@ const parseAngleValue = (value: string | number): number => {
 	if (typeof value === "number") {
 		return value;
 	}
-	const match = String(value).match(/^(-?\d+(?:\.\d+)?)/);
+	const match = String(value).match(LEADING_NUMBER);
 	return match ? Number.parseFloat(match[1]) : 0;
 };
 
@@ -107,7 +109,7 @@ export const parseKeyframes = (keyframes: LoaderKeyframes): ParsedKeyframes => {
 			continue;
 		}
 		for (const entry of transforms) {
-			const key = Object.keys(entry)[0];
+			const [key] = Object.keys(entry);
 			if (
 				key &&
 				(NUMERIC_TRANSFORM_KEYS.has(key) || ANGLE_TRANSFORM_KEYS.has(key))
@@ -172,18 +174,14 @@ export const parseKeyframes = (keyframes: LoaderKeyframes): ParsedKeyframes => {
 
 		for (const s of styles) {
 			const transforms = s.transform as Record<string, unknown>[] | undefined;
-			let found = false;
 			if (transforms) {
 				for (const entry of transforms) {
 					const val = extractTransformEntryValue(entry, transformKey);
 					if (val !== undefined) {
 						lastValue = val;
-						found = true;
 						break;
 					}
 				}
-			}
-			if (!found) {
 			}
 			outputRange.push(lastValue);
 		}

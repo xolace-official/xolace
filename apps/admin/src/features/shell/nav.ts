@@ -21,6 +21,7 @@ import {
 	RadioTowerIcon,
 	ScanSearchIcon,
 	ShapesIcon,
+	ShieldAlertIcon,
 	SmartphoneIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -69,6 +70,12 @@ export const NAV: NavGroup[] = [
 			{ href: "/app-version", icon: SmartphoneIcon, label: "App version" },
 		],
 		title: "App",
+	},
+	{
+		items: [
+			{ href: "/escalations", icon: ShieldAlertIcon, label: "Escalations" },
+		],
+		title: "Safety",
 	},
 	{
 		items: [{ href: "/imports", icon: FileUpIcon, label: "Imports" }],

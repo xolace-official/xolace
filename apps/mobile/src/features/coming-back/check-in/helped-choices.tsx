@@ -25,7 +25,7 @@ export function HelpedChoices() {
 	if (!view || view.tools.length === 0) {
 		return null;
 	}
-	const picked = view.picked;
+	const { picked } = view;
 	return (
 		<>
 			<View className="flex-row flex-wrap gap-2">
@@ -99,7 +99,7 @@ function Chip({
 		>
 			{on ? (
 				<Icon
-					color={ink ?? ""}
+					color={ink}
 					name={{ android: "check", ios: "checkmark" }}
 					size={GLYPH}
 				/>
@@ -137,7 +137,7 @@ export function RememberLine({
 			testID={testID}
 		>
 			<Icon
-				color={ink ?? ""}
+				color={ink}
 				name={{ android: "bookmark", ios: "bookmark.fill" }}
 				size={GLYPH}
 			/>

@@ -9,7 +9,7 @@
  * further back); it showing twice in one stretch, or
  * never again in the next; marking another person's stretch; it pushing.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import {
@@ -25,6 +25,7 @@ import {
 	ragMock,
 	revenuecatMock,
 } from "./mocks.helpers";
+import { must } from "./must.helpers";
 
 const stub = vi.hoisted(() => ({ isPlus: false }));
 
@@ -34,7 +35,13 @@ vi.mock("../rag", () => ragMock());
 vi.mock("../revenuecat", () => revenuecatMock(() => stub.isPlus));
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.isPlus = false;
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 const DAY = 86_400_000;
@@ -192,10 +199,11 @@ describe("the compounding upsell (#524)", () => {
 		const user = await asNewUser();
 		await compoundingWork(user);
 		const sessionId = await tonight(user);
-		const upsell = await user.t.query(api.compounding.upsell.get, {
-			sessionId,
-		});
-		await user.t.mutation(api.compounding.upsell.markShown, upsell!);
+		const upsell = must(
+			await user.t.query(api.compounding.upsell.get, { sessionId }),
+			"the upsell"
+		);
+		await user.t.mutation(api.compounding.upsell.markShown, upsell);
 		expect(
 			await user.t.query(api.compounding.upsell.get, { sessionId })
 		).toBeNull();
@@ -218,12 +226,15 @@ describe("the compounding upsell (#524)", () => {
 	it("can't spend someone else's stretch, and never pushes", async () => {
 		const owner = await asNewUser();
 		await compoundingWork(owner);
-		const upsell = await owner.t.query(api.compounding.upsell.get, {});
+		const upsell = must(
+			await owner.t.query(api.compounding.upsell.get, {}),
+			"the upsell"
+		);
 		const other = await asNewUser(2, owner.root);
-		await other.t.mutation(api.compounding.upsell.markShown, upsell!);
+		await other.t.mutation(api.compounding.upsell.markShown, upsell);
 		expect(await owner.t.query(api.compounding.upsell.get, {})).toEqual(upsell);
 
-		await owner.t.mutation(api.compounding.upsell.markShown, upsell!);
+		await owner.t.mutation(api.compounding.upsell.markShown, upsell);
 		expect(
 			scheduled(await scheduledCalls(owner.root), "notifications:schedule")
 		).toBeUndefined();

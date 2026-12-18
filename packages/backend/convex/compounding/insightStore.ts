@@ -8,7 +8,7 @@
  * read: an insight whose cited session has gone (retention, wipe) or burned
  * is never shown, and shownNow holds back one that waits or has gone stale.
  */
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type QueryCtx } from "../_generated/server";
 import type { Domain } from "../lib/understandingVocab";
@@ -156,6 +156,14 @@ export const save = internalMutation({
 		}
 
 		const cited = [...sessions.values()];
+		// The gate refused any named domain without a score.
+		const scoresAt = draft.domains.map((d) => {
+			const live = domains.get(d);
+			if (!live) {
+				throw new Error(`insightStore.save: ${d} has no score past the gate`);
+			}
+			return live.steadiness;
+		});
 		await ctx.db.insert("steadiness_insights", {
 			citedSessionIds: cited.map((s) => s.id as Id<"sessions">),
 			direction: draft.direction,
@@ -164,8 +172,7 @@ export const save = internalMutation({
 			kind: draft.kind,
 			oldestCitedAt: Math.min(...cited.map((s) => s.at)),
 			runAt,
-			// The gate refused any named domain without a score.
-			scoresAt: draft.domains.map((d) => domains.get(d)!.steadiness),
+			scoresAt,
 			text: draft.text.trim(),
 			writtenAt: Date.now(),
 		});
@@ -227,7 +234,7 @@ export async function insightsFor(
 	if (await memoryOff(ctx, profileId)) {
 		return [];
 	}
-	const out = [];
+	const out: Infer<typeof insightValidator>[] = [];
 	for (const row of await rowsOf(ctx, profileId)) {
 		if (
 			!(

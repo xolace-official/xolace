@@ -22,7 +22,10 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import { talkClockOf, talkCue } from "./clock";
+
+const REOPENED_KEY_300 = /^\d+\.300\.r/;
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
@@ -51,7 +54,10 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-type Line = { role: "person" | "companion"; text: string };
+interface Line {
+	role: "person" | "companion";
+	text: string;
+}
 const key = () => ({ secret: crypto.randomUUID(), startedAt: Date.now() });
 const secondsLeft = async (user: SeededUser) =>
 	(await user.t.query(api.talk.time.left, { now: Date.now() }))?.secondsLeft;
@@ -192,7 +198,7 @@ describe("talk.reopen.start (#604)", () => {
 			sessionId,
 			...key(),
 		});
-		expect(talkKey).toMatch(/^\d+\.300\.r/);
+		expect(talkKey).toMatch(REOPENED_KEY_300);
 		expect(await secondsLeft(user)).toBe(1200);
 		expect((await session(user, sessionId))?.talkMemory).toContain(
 			"Them: Work is too much."
@@ -406,11 +412,14 @@ describe("talk.turns.syncLines", () => {
 describe("wrap-up cues (#582, #604)", () => {
 	const cueAt = (talkKey: string, elapsedS: number) =>
 		talkCue(
-			talkClockOf(
-				talkKey,
-				[{ role: "person", text: "hi" }],
-				1000 + elapsedS * 1000
-			)!
+			must(
+				talkClockOf(
+					talkKey,
+					[{ role: "person", text: "hi" }],
+					1000 + elapsedS * 1000
+				),
+				"a talk clock"
+			)
 		).note;
 
 	it("are compressed to any ceiling under 15 min, never opening in wrap-up", () => {
@@ -436,7 +445,14 @@ describe("wrap-up cues (#582, #604)", () => {
 		expect(cueAt("1000.120.abc", 110)).toContain("ends soon");
 		expect(
 			talkCue(
-				talkClockOf("1000.120.abc", [{ role: "person", text: "hi" }], 121_000)!
+				must(
+					talkClockOf(
+						"1000.120.abc",
+						[{ role: "person", text: "hi" }],
+						121_000
+					),
+					"a talk clock"
+				)
 			).closing
 		).toBe(true);
 		// A "Say more" held to 2:30 by credits: still about a minute.
@@ -459,11 +475,14 @@ describe("wrap-up cues (#582, #604)", () => {
 	it("at crisis keep the clock and point every cue to help, not the mirror (#581)", () => {
 		const crisisAt = (elapsedS: number) =>
 			talkCue(
-				talkClockOf(
-					"1000.300.abc",
-					[{ role: "person", text: "hi" }],
-					1000 + elapsedS * 1000
-				)!,
+				must(
+					talkClockOf(
+						"1000.300.abc",
+						[{ role: "person", text: "hi" }],
+						1000 + elapsedS * 1000
+					),
+					"a talk clock"
+				),
 				true
 			);
 		// 1:30 left of 5 min: inside the compressed wrap-up.

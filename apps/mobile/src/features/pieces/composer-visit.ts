@@ -8,7 +8,11 @@ import type { ComposerEntry } from "@/lib/piece-analytics";
  * composer is one screen at a time. It sends nothing: each function says
  * what its data hook should track.
  */
-type Visit = { entry: ComposerEntry; shortShown: boolean; started: boolean };
+interface Visit {
+	entry: ComposerEntry;
+	shortShown: boolean;
+	started: boolean;
+}
 
 let open = 0;
 let pending: ComposerEntry | null = null;

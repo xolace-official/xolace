@@ -8,7 +8,7 @@
  * internal fields (workflowId, sessionId) reaching the client.
  */
 import type { WorkflowId } from "@convex-dev/workflow";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { seedSession } from "./fixtures.helpers";
@@ -40,6 +40,15 @@ async function seedCard(
 		})
 	);
 }
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("followUps.profileOpenCards", () => {
 	it("groups open cards by who acts next, newest first", async () => {

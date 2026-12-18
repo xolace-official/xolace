@@ -1,16 +1,16 @@
 import { SIMILARITY_FLOOR } from "../ai/paths/bind";
 import { freeEmotionFamily } from "../lib/understandingVocab";
 
-export type MatchInput = {
-	primaryEmotion: string;
-	granularLabel?: string;
-	intensity: number;
-	userLanguageTags: string[];
-	entryType: string;
-	confirmationState: "confirmed" | "refined" | "gave_up" | "abandoned";
+export interface MatchInput {
 	/** The safeguard's read (see `isAtRisk`); absent = not at risk. */
 	atRisk?: boolean;
-};
+	confirmationState: "confirmed" | "refined" | "gave_up" | "abandoned";
+	entryType: string;
+	granularLabel?: string;
+	intensity: number;
+	primaryEmotion: string;
+	userLanguageTags: string[];
+}
 
 export type ExerciseTitle =
 	| "let_it_land"
@@ -297,6 +297,6 @@ function rankExercises(
 	// Raw scores, no bands: exercises have no history rules to break ties.
 	const close = order
 		.filter((t) => (similarity[t] ?? -1) >= SIMILARITY_FLOOR.exercise)
-		.sort((a, b) => similarity[b]! - similarity[a]!);
+		.sort((a, b) => (similarity[b] ?? -1) - (similarity[a] ?? -1));
 	return [...close, ...order.filter((t) => !close.includes(t))];
 }

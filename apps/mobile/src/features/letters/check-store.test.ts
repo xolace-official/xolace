@@ -116,6 +116,7 @@ describe("createCheck", () => {
 			const run = pending();
 			const running = check.run(run.ask, vi.fn());
 			run.answer(answer);
+			// biome-ignore lint/performance/noAwaitInLoops: each run goes through the same check store, and its state is read after each one
 			await running;
 			expect(check.store.getState().unplayed).toEqual(kept);
 		}

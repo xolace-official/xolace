@@ -142,7 +142,7 @@ export async function recordActivity(
 	// west, or a backdated timestamp) counts as "today" — past days stand and
 	// are never double-counted. Floor at 1: this day now has a qualifying row.
 	let newStreak: number;
-	let freezes = state.freezes;
+	let { freezes } = state;
 	let savers = profile.streakSavers ?? 0;
 	let brokenStreak: Doc<"emotional_profiles">["brokenStreak"];
 	let added: MilestoneDetail["added"] | undefined;
@@ -282,7 +282,7 @@ function wallClockMs(timestampMs: number, timezone: string): number {
 		year: "numeric",
 	}).format(new Date(timestampMs));
 	// "YYYY-MM-DD, HH:MM:SS"
-	return Date.parse(parts.replace(", ", "T") + "Z");
+	return Date.parse(`${parts.replace(", ", "T")}Z`);
 }
 
 /** "YYYY-MM-DD" shifted by whole calendar days (DST-free: pure date math). */

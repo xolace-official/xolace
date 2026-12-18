@@ -24,6 +24,8 @@ import {
 } from "../test/mocks.helpers";
 import type { AnchorAnswer } from "./anchors";
 
+const MEMORY_OR_CHECK_IN_NOTE = /memory|checkInNote/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -39,7 +41,10 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let started = 0;
 	class WorkflowManager extends real.WorkflowManager {
-		start = async () => `wf_${++started}` as never;
+		start = () => {
+			started += 1;
+			return Promise.resolve(`wf_${started}` as never);
+		};
 	}
 	return { ...real, WorkflowManager };
 });
@@ -50,13 +55,13 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (request: { messages: { content: string }[] }) => {
+			create: (request: { messages: { content: string }[] }) => {
 				model.asked.push(request.messages.map((m) => m.content).join("\n"));
-				return {
+				return Promise.resolve({
 					content: [{ text: model.reply, type: "text" }],
 					id: "msg_1",
 					usage: { input_tokens: 1200, output_tokens: 300 },
-				};
+				});
 			},
 		},
 	}),
@@ -685,7 +690,7 @@ describe("their own words", () => {
 		// Nothing about the note failed (sign-up's own channels may complain).
 		expect(
 			errors.mock.calls.filter((call) =>
-				/memory|checkInNote/.test(String(call[0]))
+				MEMORY_OR_CHECK_IN_NOTE.test(String(call[0]))
 			)
 		).toEqual([]);
 		errors.mockRestore();

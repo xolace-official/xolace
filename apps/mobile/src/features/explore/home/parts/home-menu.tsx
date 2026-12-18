@@ -5,13 +5,13 @@ import { HOME } from "@/features/explore/copy";
 
 const HOLD_MS = 450;
 
-type Props = {
-	label: string;
-	icon: ComponentProps<typeof Button>["systemImage"];
-	onPress: () => void;
+interface Props {
 	children: ReactElement;
+	icon: ComponentProps<typeof Button>["systemImage"];
+	label: string;
+	onPress: () => void;
 	width?: number;
-};
+}
 
 export function HomeMenu({ label, onPress, children, width }: Props) {
 	const open = () =>

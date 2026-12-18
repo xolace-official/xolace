@@ -5,6 +5,11 @@ import type { CatalogEntry } from "./catalog";
 import type { KindRecord } from "./history";
 import { isTryThis } from "./tryThis";
 
+const WHITESPACE_RUN = /\s+/;
+/** A sentence terminator followed by a new capitalised sentence. */
+const SECOND_SENTENCE = /[.!?]\s+[A-Z]/;
+const SECOND_PERSON = /\byou(r|'re|'ve|'d)?\b/i;
+
 /**
  * Kindling generation prompt + parser (docs/paths-v1.md §2.2, #331).
  *
@@ -222,16 +227,16 @@ function validateWhy(why: unknown): DropReason | null {
 		return "why_missing";
 	}
 	const text = why.trim();
-	const words = text.split(/\s+/).length;
+	const words = text.split(WHITESPACE_RUN).length;
 	if (words < WHY_MIN_WORDS || words > WHY_MAX_WORDS) {
 		return "why_length";
 	}
 	// One sentence: a terminator followed by a new capitalised sentence. Not
 	// any following text — "e.g. the" and "wait... then" are still one.
-	if (/[.!?]\s+[A-Z]/.test(text)) {
+	if (SECOND_SENTENCE.test(text)) {
 		return "why_sentences";
 	}
-	if (!/\byou(r|'re|'ve|'d)?\b/i.test(text)) {
+	if (!SECOND_PERSON.test(text)) {
 		return "why_person";
 	}
 	if (

@@ -1,6 +1,8 @@
 /**
  * Checks only what changed since the merge-base with dev (or `--base <ref>`):
  *   1. Biome on changed files Biome understands.
+ *   1b. Biome suppressions that hide more than one diagnostic
+ *       (`scripts/check-suppressions.ts`).
  *   2. `turbo run check-types` for the packages that own changed files, plus
  *      everything that depends on them (`--filter=...<pkg>`): a backend change
  *      typechecks its clients, which is what guards the Convex contract.
@@ -22,7 +24,11 @@
  *   4. A warning (never a failure) for changed source files over 200 lines:
  *      `.tsx` anywhere, `.ts` in the client apps (`apps/`).
  *
+ * A run that passes is remembered (`scripts/lib/pass-cache.ts`): run again with
+ * the same diff and options and it answers from the cache.
+ *
  * Usage: bun run check:changed [--base <ref>] [--list] [--quick]
+ *                              [--compact | --full] [--no-cache]
  *   --base   compare against the merge-base with this ref instead. Default: the
  *            ref in `.xolace/base` (written by `setup:worktree --base`), else
  *            the first of origin/dev, dev, origin/main, main that exists. Work
@@ -30,6 +36,11 @@
  *   --list   print the plan and exit without running anything.
  *   --quick  sibling tests only, for a fast loop. Run without it before
  *            reporting work done.
+ *   --compact  print the plan on one line, then only failing steps' output
+ *            and the summary. The default when stdout is not a terminal (an
+ *            agent's shell), where every passing line costs context.
+ *   --full   print every step's output, the default in a terminal.
+ *   --no-cache  run every step even if this diff already passed.
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -37,6 +48,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { parseEnv } from "node:util";
 
+import { reportLooseSuppressions } from "./check-suppressions";
+import { passKey, readPass, writePass } from "./lib/pass-cache";
 import {
 	findRepoRoot,
 	git,
@@ -471,20 +484,48 @@ export const parseTurboFailures = (output: string): string[] => {
 // Git + process plumbing
 // ---------------------------------------------------------------------------
 
+export interface Options {
+	base?: string;
+	/** Only failing output and the summary. */
+	compact: boolean;
+	listOnly: boolean;
+	noCache: boolean;
+	quick: boolean;
+}
+
+/** `isTerminal`: whether stdout is a TTY, which picks compact or full by default. */
 export const parseArgs = (
-	argv: readonly string[]
-): { base?: string; listOnly: boolean; quick: boolean } => {
+	argv: readonly string[],
+	isTerminal: boolean
+): Options => {
 	const baseIndex = argv.indexOf("--base");
 	const base = baseIndex === -1 ? undefined : argv[baseIndex + 1];
 	if (baseIndex !== -1 && !base) {
 		throw new Error("--base needs a git ref, e.g. --base origin/dev");
 	}
+	if (argv.includes("--compact") && argv.includes("--full")) {
+		throw new Error("pass --compact or --full, not both");
+	}
+	let compact = !isTerminal;
+	if (argv.includes("--compact")) {
+		compact = true;
+	} else if (argv.includes("--full")) {
+		compact = false;
+	}
 	return {
 		base,
+		compact,
 		listOnly: argv.includes("--list"),
+		noCache: argv.includes("--no-cache"),
 		quick: argv.includes("--quick"),
 	};
 };
+
+/**
+ * Compact output: a passing step prints nothing, a failing one prints its
+ * heading and the output it buffered. Set once from the options in `main`.
+ */
+const display: { compact: boolean } = { compact: false };
 
 /** The ref in `.xolace/base`, if the file has one. */
 export const parseSavedBase = (content: string): string | undefined =>
@@ -561,12 +602,16 @@ const splitLines = (text: string): string[] =>
 		.map((line) => line.trim())
 		.filter(Boolean);
 
+const listUntrackedFiles = (root: string): string[] =>
+	splitLines(git(["ls-files", "--others", "--exclude-standard"], root));
+
 /** Committed since base + staged + unstaged (one diff vs. the work tree) + untracked. */
-const listChangedFiles = (root: string, base: string): string[] => {
+const listChangedFiles = (
+	root: string,
+	base: string,
+	untracked: readonly string[]
+): string[] => {
 	const tracked = splitLines(git(["diff", "--name-only", base], root));
-	const untracked = splitLines(
-		git(["ls-files", "--others", "--exclude-standard"], root)
-	);
 	return [...new Set([...tracked, ...untracked])].sort();
 };
 
@@ -590,7 +635,9 @@ const runCommand = (
 		let output = "";
 		const forward = (chunk: Buffer, sink: NodeJS.WriteStream) => {
 			output += chunk.toString();
-			sink.write(chunk);
+			if (!display.compact) {
+				sink.write(chunk);
+			}
 		};
 		child.stdout.on("data", (chunk: Buffer) => forward(chunk, process.stdout));
 		child.stderr.on("data", (chunk: Buffer) => forward(chunk, process.stderr));
@@ -610,17 +657,33 @@ const MS_PER_SECOND = 1000;
 const formatDuration = (ms: number): string =>
 	`${(ms / MS_PER_SECOND).toFixed(1)}s`;
 
-const heading = (text: string) => {
+const writeHeading = (text: string) => {
 	process.stdout.write(`\n=== ${text}\n`);
+};
+
+/** A step's heading; compact output prints it only with a failure under it. */
+const heading = (text: string) => {
+	if (!display.compact) {
+		writeHeading(text);
+	}
+};
+
+type StepOutcome = Omit<StepResult, "ms" | "name"> & {
+	/** What the step's command printed, shown under a compact failure. */
+	output?: string;
 };
 
 const timed = async (
 	name: string,
-	run: () => Promise<Omit<StepResult, "ms" | "name">>
+	run: () => Promise<StepOutcome>
 ): Promise<StepResult> => {
 	heading(name);
 	const start = performance.now();
-	const result = await run();
+	const { output, ...result } = await run();
+	if (display.compact && result.status === "fail" && output) {
+		writeHeading(name);
+		process.stdout.write(output.endsWith("\n") ? output : `${output}\n`);
+	}
 	return { ...result, ms: performance.now() - start, name };
 };
 
@@ -633,7 +696,7 @@ const skip = (name: string, detail: string): StepResult => ({
 
 const runBiome = (root: string, files: string[]): Promise<StepResult> =>
 	timed("biome check (changed files)", async () => {
-		const { code } = await runCommand(
+		const { code, output } = await runCommand(
 			"bunx",
 			[
 				"biome",
@@ -649,6 +712,7 @@ const runBiome = (root: string, files: string[]): Promise<StepResult> =>
 		);
 		return {
 			detail: `${files.length} file(s)`,
+			output,
 			status: code === 0 ? "pass" : "fail",
 		};
 	});
@@ -667,7 +731,7 @@ const runTurbo = (
 		const failures = parseTurboFailures(output);
 		const failed =
 			failures.length > 0 ? failures.join(", ") : "see turbo output above";
-		return { detail: `${scope}; failed: ${failed}`, status: "fail" };
+		return { detail: `${scope}; failed: ${failed}`, output, status: "fail" };
 	});
 
 const testCommand = (group: TestGroup): [string, string[]] =>
@@ -680,13 +744,14 @@ const runEslintGroup = (
 	group: EslintGroup
 ): Promise<StepResult> =>
 	timed(`eslint: ${group.name} (changed files)`, async () => {
-		const { code } = await runCommand(
+		const { code, output } = await runCommand(
 			"bunx",
 			["eslint", "--no-warn-ignored", ...group.files],
 			join(root, group.dir)
 		);
 		return {
 			detail: `${group.files.length} file(s)`,
+			output,
 			status: code === 0 ? "pass" : "fail",
 		};
 	});
@@ -700,9 +765,14 @@ const runTestGroup = (root: string, group: TestGroup): Promise<StepResult> => {
 	}
 	return timed(name, async () => {
 		const [command, args] = testCommand(group);
-		const { code } = await runCommand(command, args, join(root, group.dir));
+		const { code, output } = await runCommand(
+			command,
+			args,
+			join(root, group.dir)
+		);
 		return {
 			detail: group.files.join(", ") || "whole suite",
+			output,
 			status: code === 0 ? "pass" : "fail",
 		};
 	});
@@ -711,11 +781,12 @@ const runTestGroup = (root: string, group: TestGroup): Promise<StepResult> => {
 const runKnip = (root: string): Promise<StepResult> =>
 	timed("knip (mobile)", async () => {
 		// As CI: app.config.ts throws on missing EAS env only when CI=true.
-		const { code } = await runCommand("bun", ["run", "knip"], root, {
+		const { code, output } = await runCommand("bun", ["run", "knip"], root, {
 			CI: "false",
 		});
 		return {
 			detail: "unused files, exports and dependencies",
+			output,
 			status: code === 0 ? "pass" : "fail",
 		};
 	});
@@ -764,13 +835,17 @@ const runCodegen = (root: string): Promise<StepResult> => {
 	}
 	return timed(CODEGEN_STEP, async () => {
 		const before = generatedDigest(root);
-		const { code } = await runCommand(
+		const { code, output } = await runCommand(
 			"bunx",
 			["--no-install", "convex", "codegen", "--typecheck", "disable"],
 			join(root, BACKEND_DIR)
 		);
 		if (code !== 0) {
-			return { detail: "codegen failed; see its output above", status: "fail" };
+			return {
+				detail: "codegen failed; see its output above",
+				output,
+				status: "fail",
+			};
 		}
 		if (generatedDigest(root) !== before) {
 			return {
@@ -787,6 +862,15 @@ const printPlan = (
 	changed: string[],
 	plan: CheckPlan
 ) => {
+	if (display.compact) {
+		const packages = plan.runAllPackages
+			? "all packages"
+			: plan.affectedPackages.join(", ") || "no packages";
+		process.stdout.write(
+			`check:changed: ${changed.length} file(s) since ${base.ref} (${base.sha.slice(0, 12)}); ${packages}. --list for the plan.\n`
+		);
+		return;
+	}
 	process.stdout.write(
 		`base: ${base.sha.slice(0, 12)} (merge-base with ${base.ref}, from ${base.source})\n`
 	);
@@ -845,6 +929,21 @@ const lineCount = (path: string): number =>
 	readFileSync(path, "utf8").trimEnd().split("\n").length;
 
 /** Never fails the run: an old long file you only touched still passes. */
+const checkSuppressions = (root: string, files: string[]): StepResult => {
+	const name = "biome suppressions (one rule each)";
+	heading(name);
+	const loose = reportLooseSuppressions(root, files);
+	for (const entry of loose) {
+		process.stdout.write(`  ${entry}\n`);
+	}
+	return {
+		detail: loose.length > 0 ? `${loose.length} loose` : "",
+		ms: 0,
+		name,
+		status: loose.length > 0 ? "fail" : "pass",
+	};
+};
+
 const checkFileLength = (root: string, files: string[]): StepResult => {
 	const name = `file length (over ${LONG_FILE_LINES} lines)`;
 	heading(name);
@@ -866,16 +965,26 @@ const checkFileLength = (root: string, files: string[]): StepResult => {
 	};
 };
 
-const printSummary = (steps: StepResult[], totalMs: number) => {
-	heading(`summary (${formatDuration(totalMs)})`);
-	for (const step of steps) {
+/** One line per step: status, time, name, detail. */
+export const summaryLines = (steps: readonly StepResult[]): string[] =>
+	steps.map((step) => {
 		const time =
 			step.status === "skip" || step.status === "warn"
 				? ""
 				: ` ${formatDuration(step.ms)}`;
+		return `  ${STATUS_LABEL[step.status]}${time}  ${step.name}${step.detail ? ` - ${step.detail}` : ""}`;
+	});
+
+const printSummary = (lines: readonly string[], totalMs: number) => {
+	writeHeading(`summary (${formatDuration(totalMs)})`);
+	for (const line of lines) {
+		process.stdout.write(`${line}\n`);
+	}
+	if (display.compact) {
 		process.stdout.write(
-			`  ${STATUS_LABEL[step.status]}${time}  ${step.name}${step.detail ? ` - ${step.detail}` : ""}\n`
+			"\nNot covered locally: CI-only checks (--full lists them).\n"
 		);
+		return;
 	}
 	process.stdout.write("\nNot covered locally (CI only):\n");
 	for (const item of CI_ONLY) {
@@ -883,12 +992,34 @@ const printSummary = (steps: StepResult[], totalMs: number) => {
 	}
 };
 
+/** Prints the stored pass for `key`, if there is one; returns whether it did. */
+const answerFromCache = (root: string, key: string): boolean => {
+	const cached = readPass(root, key);
+	if (!cached) {
+		return false;
+	}
+	writeHeading(`summary (cached from ${cached.at})`);
+	for (const line of cached.summary) {
+		process.stdout.write(`${line}\n`);
+	}
+	process.stdout.write(
+		"\ncheck:changed passed (cached: nothing changed since that run; --no-cache to run again)\n"
+	);
+	return true;
+};
+
 const main = async (): Promise<number> => {
 	const start = performance.now();
-	const options = parseArgs(process.argv.slice(2));
+	const options = parseArgs(
+		process.argv.slice(2),
+		process.stdout.isTTY === true
+	);
+	// --list exists to show the plan, so it always prints it whole.
+	display.compact = options.compact && !options.listOnly;
 	const root = findRepoRoot(process.cwd());
 	const base = resolveBase(root, options.base);
-	const changed = listChangedFiles(root, base.sha);
+	const untracked = listUntrackedFiles(root);
+	const changed = listChangedFiles(root, base.sha, untracked);
 	const packages = listWorkspacePackages(root);
 	const exists = (file: string) => existsSync(join(root, file));
 	const plan = planChecks(changed, packages, exists, {
@@ -909,12 +1040,22 @@ const main = async (): Promise<number> => {
 		return 0;
 	}
 
+	// Taken before any step runs: a step that rewrites files (codegen) fails.
+	const cacheKey = passKey(root, base.sha, untracked, [
+		options.quick ? "quick" : "full suites",
+		plan.codegen && hasConvexDeployment(root) ? "codegen" : "no codegen",
+	]);
+	if (!options.noCache && answerFromCache(root, cacheKey)) {
+		return 0;
+	}
+
 	const steps: StepResult[] = [];
 	steps.push(
 		plan.biomeFiles.length > 0
 			? await runBiome(root, plan.biomeFiles)
 			: skip("biome check (changed files)", "no supported files")
 	);
+	steps.push(checkSuppressions(root, plan.biomeFiles));
 
 	// Before check-types, so it typechecks against fresh generated types.
 	if (plan.codegen) {
@@ -959,8 +1100,12 @@ const main = async (): Promise<number> => {
 
 	steps.push(checkFileLength(root, plan.biomeFiles));
 
-	printSummary(steps, performance.now() - start);
+	const summary = summaryLines(steps);
+	printSummary(summary, performance.now() - start);
 	const failed = steps.some((step) => step.status === "fail");
+	if (!failed) {
+		writePass(root, { at: new Date().toISOString(), key: cacheKey, summary });
+	}
 	process.stdout.write(
 		failed ? "\ncheck:changed FAILED\n" : "\ncheck:changed passed\n"
 	);

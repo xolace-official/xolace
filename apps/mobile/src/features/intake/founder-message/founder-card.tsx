@@ -7,19 +7,19 @@ import {
 import { useThemeColor } from "heroui-native";
 import { Platform, View, type ViewStyle } from "react-native";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/cn";
 
 import { createFounderClipPath } from "./clip-paths";
 import type { FounderMarqueeCard } from "./marquee-data";
 
 const INSET = 14;
 
-type Props = {
+interface Props {
 	card: FounderMarqueeCard;
-	width: number;
 	height: number;
 	rotationDeg?: number;
-};
+	width: number;
+}
 
 export const FounderCard = ({
 	card,

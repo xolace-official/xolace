@@ -19,6 +19,7 @@ export function SentSection() {
 	const reduced = useEffectiveReducedMotion();
 	const [withdrawing, setWithdrawing] = useState(state.opens.withdraw);
 	const w = LETTERS.withdraw;
+	// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
 	useFocusEffect(useCallback(() => () => setWithdrawing(null), []));
 	const asking = state.sent.some(
 		(l) => l.id === withdrawing && l.status === "waiting"

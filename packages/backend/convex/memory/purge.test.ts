@@ -23,13 +23,18 @@ import {
 } from "../test/mocks.helpers";
 import { openMemory, readUnderstandings, recall } from "./gate";
 
+const TOBI_LET_DOWN_OR_HEAVY = /Tobi|let down|That sounds heavy/;
+const TOBI_OR_HEAVY = /Tobi|That sounds heavy/;
+const TOBI_OR_LET_DOWN = /Tobi|let down/;
+const TOBI_LET_DOWN_OR_SWAMPED = /Tobi|let down|swamped/;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 // Episode keys whose next embed fails, and how many times each still will.
 const failing = vi.hoisted(() => new Map<string, number>());
 vi.mock("../rag", () => {
 	const fake = ragFake(store);
 	// Every version of a key: the live one and the ones it replaced.
-	const dropKey = async (
+	const dropKey = (
 		_ctx: unknown,
 		args: { key: string; namespaceId: string }
 	) => {
@@ -39,6 +44,7 @@ vi.mock("../rag", () => {
 				store.delete(id);
 			}
 		}
+		return Promise.resolve();
 	};
 	return {
 		...fake,
@@ -150,7 +156,7 @@ describe("turning personal memory off", () => {
 		// How the session felt stays; its words are gone from the episode.
 		expect(left.understandings[0]?.primaryEmotion).toBeDefined();
 		expect(stored()).toContain("emotion:");
-		expect(stored()).not.toMatch(/Tobi|let down|That sounds heavy/);
+		expect(stored()).not.toMatch(TOBI_LET_DOWN_OR_HEAVY);
 	});
 
 	it("keeps no earlier version of an episode, which still held their words", async () => {
@@ -163,7 +169,7 @@ describe("turning personal memory off", () => {
 		await setMemory(false);
 
 		expect(stored()).toContain("emotion:");
-		expect(stored()).not.toMatch(/Tobi|That sounds heavy/);
+		expect(stored()).not.toMatch(TOBI_OR_HEAVY);
 	});
 
 	it("rebuilds every episode, past one whose embed fails, on later pages too", async () => {
@@ -179,11 +185,13 @@ describe("turning personal memory off", () => {
 
 		expect(failing.get(first)).toBe(0);
 		expect(stored()).toContain("emotion:");
-		expect(stored()).not.toMatch(/Tobi|let down/);
+		expect(stored()).not.toMatch(TOBI_OR_LET_DOWN);
 	});
 
 	it("never drops an episode that keeps failing: it retries slowly until it settles, and says so", async () => {
-		const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+		const errors = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
 		const first = await remembered("Tobi cancelled on me again", ["let down"]);
 		vi.advanceTimersByTime(1);
 		await remembered("Work was a lot", ["swamped"]);
@@ -194,7 +202,7 @@ describe("turning personal memory off", () => {
 
 		expect(failing.get(first)).toBe(0);
 		expect(stored()).toContain("emotion:");
-		expect(stored()).not.toMatch(/Tobi|let down|swamped/);
+		expect(stored()).not.toMatch(TOBI_LET_DOWN_OR_SWAMPED);
 		expect(
 			errors.mock.calls.some((c) => String(c[0]).includes("still failing"))
 		).toBe(true);

@@ -11,21 +11,24 @@ export type DirectoryRow = FunctionReturnType<
 	typeof api.xolacerChat.directory
 >[number];
 
-export type FilterChip = { slug: string | null; label: string };
+export interface FilterChip {
+	label: string;
+	slug: string | null;
+}
 
-export type RosterCard = {
+export interface RosterCard {
+	a11y: string;
+	bio: string;
 	id: DirectoryRow["xolacerProfileId"];
+	muted: boolean;
 	name: string;
 	photoUrl?: string;
-	present: boolean;
 	presence: string;
+	present: boolean;
 	rating: string | null;
-	talking: boolean;
-	bio: string;
 	tags: string[];
-	muted: boolean;
-	a11y: string;
-};
+	talking: boolean;
+}
 
 const MIN_FILTERS = 2;
 

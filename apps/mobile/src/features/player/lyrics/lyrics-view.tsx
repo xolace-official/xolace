@@ -30,7 +30,10 @@ const MASK = [
 ] as const;
 const MASK_AT = [0, FADE, 1 - FADE, 1] as const;
 
-type Spot = { y: number; h: number };
+interface Spot {
+	h: number;
+	y: number;
+}
 
 /**
  * A sung piece's lyrics (#1006): phrase rows that follow the music with the
@@ -56,12 +59,12 @@ export function LyricsView({ reduced }: { reduced: boolean }) {
 	const [viewH, setViewH] = useState(0);
 	const [browsing, setBrowsing] = useState(false);
 	const resume = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const shown = useRef(false);
+	const shown = useRef<boolean>(false);
 	// The row the last follow aimed at, and whether the next one ends a browse:
 	// those glide; a re-aim because the rows moved (a rewrap, the height
 	// arriving) jumps.
 	const aimedAt = useRef<string | undefined>(undefined);
-	const resuming = useRef(false);
+	const resuming = useRef<boolean>(false);
 
 	const stopTimer = () => {
 		if (resume.current) {
@@ -76,6 +79,7 @@ export function LyricsView({ reduced }: { reduced: boolean }) {
 			setBrowsing(false);
 		}, RESUME_FOLLOW_MS);
 	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; stopTimer reads only the resume ref.
 	useEffect(() => stopTimer, []);
 
 	const focusKey = rows[Math.max(active, 0)]?.key;

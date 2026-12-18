@@ -14,19 +14,20 @@ type NativeScheme = "light" | "dark" | "system";
 
 const ADAPTIVE: readonly string[] = ["light", "dark", "system"];
 
-type Held = {
+interface Held {
+	held: boolean;
 	phone: "light" | "dark";
 	setOnWindow: (scheme: SchemeOverride) => void;
-	held: boolean;
 	wish: SchemeOverride | null;
-};
+}
 const appGlobal = globalThis as { __xolaceNativeAppearance?: Held };
-const state: Held = (appGlobal.__xolaceNativeAppearance ??= {
+appGlobal.__xolaceNativeAppearance ??= {
 	held: true,
 	phone: Appearance.getColorScheme() === "dark" ? "dark" : "light",
 	setOnWindow: Appearance.setColorScheme,
 	wish: null,
-});
+};
+const state: Held = appGlobal.__xolaceNativeAppearance;
 
 const record = (scheme: SchemeOverride) => {
 	state.wish = scheme;

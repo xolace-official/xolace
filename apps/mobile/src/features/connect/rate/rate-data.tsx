@@ -1,17 +1,17 @@
 import { createContext, type ReactNode, use } from "react";
 import { useRate } from "./use-rate";
 
-export type RateConversation = {
+export interface RateConversation {
 	counterpartName: string;
 	counterpartPhotoUrl?: string;
 	myRating?: number;
-};
+}
 
-export type RateScreenData = {
+export interface RateScreenData {
+	actions: { send: (rating: number) => void; skip: () => void };
 	/** `undefined` while loading; `null` when there is nothing to rate. */
 	state: { conversation: RateConversation | null | undefined };
-	actions: { send: (rating: number) => void; skip: () => void };
-};
+}
 
 const Context = createContext<RateScreenData | null>(null);
 

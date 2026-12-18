@@ -5,6 +5,7 @@ const MOBILE_BREAKPOINT = 768;
 export function useIsMobile() {
 	const [isMobile, setIsMobile] = useState<boolean | undefined>(undefined);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a matchMedia listener for the mobile breakpoint
 	useEffect(() => {
 		const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
 		const onChange = () => {

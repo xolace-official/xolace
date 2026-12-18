@@ -16,13 +16,28 @@ import type {
 	Streak,
 } from "@/features/you/home/you-model";
 
-export type FreezeBuy = {
+export interface FreezeBuy {
+	price: number;
 	reason: string | null;
 	sparks: number;
-	price: number;
-};
+}
 
-export type YouHome = {
+export interface YouHome {
+	actions: {
+		openSettings: () => void;
+		openAvatar: () => void;
+		openBadges: () => void;
+		buyFreeze: () => void;
+		openPlus: () => void;
+		openRemember: () => void;
+		checkIn: (card: FollowUpCard) => void;
+		closeFollowUp: (card: FollowUpCard) => void;
+		loadMoreFollowUps: () => void;
+		openSteadiness: () => void;
+		openEarlierWeeks: () => void;
+		pageWeek: (by: -1 | 1) => void;
+		weekSeen: () => void;
+	};
 	state: {
 		hero: Hero | undefined;
 		avatar: AvatarOption | null | undefined;
@@ -46,22 +61,7 @@ export type YouHome = {
 			waiting: number;
 		};
 	};
-	actions: {
-		openSettings: () => void;
-		openAvatar: () => void;
-		openBadges: () => void;
-		buyFreeze: () => void;
-		openPlus: () => void;
-		openRemember: () => void;
-		checkIn: (card: FollowUpCard) => void;
-		closeFollowUp: (card: FollowUpCard) => void;
-		loadMoreFollowUps: () => void;
-		openSteadiness: () => void;
-		openEarlierWeeks: () => void;
-		pageWeek: (by: -1 | 1) => void;
-		weekSeen: () => void;
-	};
-};
+}
 
 const YouContext = createContext<YouHome | null>(null);
 

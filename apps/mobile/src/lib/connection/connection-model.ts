@@ -3,11 +3,11 @@ export const CONNECTION_GRACE_MS = 3000;
 
 export type Internet = "online" | "offline" | "unknown";
 
-export type ConnectionStart = {
+export interface ConnectionStart {
 	foreground: boolean;
 	internet: Internet;
 	socketConnected: boolean;
-};
+}
 
 export type ConnectionEvent =
 	| { type: "internet"; internet: Internet }
@@ -16,10 +16,10 @@ export type ConnectionEvent =
 	| { type: "background" };
 
 /** The two NetInfo readings that matter; `null` (or absent) means it hasn't read them yet. */
-export type NetReading = {
+export interface NetReading {
 	isConnected: boolean | null;
 	isInternetReachable?: boolean | null;
-};
+}
 
 /** No network, or a network confirmed to have no internet (Wi-Fi that isn't online yet). */
 export function internetOf(net: NetReading): Internet {
@@ -32,10 +32,10 @@ export function internetOf(net: NetReading): Internet {
 	return "unknown";
 }
 
-export type ConnectionFlags = {
+export interface ConnectionFlags {
 	cantReachXolace: boolean;
 	offline: boolean;
-};
+}
 
 /** The flags as one answer, for copy that names the cause: "offline" only when the device is. */
 export type Reach = "reachable" | "offline" | "cant_reach";
@@ -85,20 +85,20 @@ function graceWatch(isForeground: () => boolean, onHeld: () => void) {
 	};
 }
 
-export type ConnectionModel = {
+export interface ConnectionModel {
 	flags: () => ConnectionFlags;
 	send: (event: ConnectionEvent) => void;
+	stop: () => void;
 	/** Called when either flag changes, never for an event that leaves both as they were. */
 	subscribe: (listener: () => void) => () => void;
-	stop: () => void;
-};
+}
 
 /**
  * Two flags from the connection events. offline: the internet has been gone for the grace.
  * Can't reach Xolace: Convex's socket has been down for the grace, or the device is offline.
  */
 export function createConnectionModel(start: ConnectionStart): ConnectionModel {
-	let foreground = start.foreground;
+	let { foreground } = start;
 	const listeners = new Set<() => void>();
 	const read = (): ConnectionFlags => ({
 		cantReachXolace: socket.heldDown() || internet.heldDown(),

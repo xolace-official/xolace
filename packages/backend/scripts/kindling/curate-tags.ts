@@ -35,15 +35,15 @@ import {
 	thinkingOff,
 } from "../../convex/ai/providers/anthropic";
 
-type ManifestTrack = {
-	slug: string;
+interface ManifestTrack {
 	family: "support" | "music";
+	slug: string;
+	sourceTags?: string[];
+	tags: string[];
 	title: string;
 	topic: string;
-	tags: string[];
-	sourceTags?: string[];
 	[key: string]: unknown;
-};
+}
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: string) => {
@@ -59,7 +59,11 @@ const only = new Set(
 const manifestPath = path.resolve(
 	flag("manifest", `scripts/kindling/${prod ? "prod" : "dev"}/manifest.json`)
 );
-type Review = { heard: string; topic: string; whatItsFor: string };
+interface Review {
+	heard: string;
+	topic: string;
+	whatItsFor: string;
+}
 const reviewPath = path.join(
 	path.dirname(manifestPath),
 	"what-its-for.review.json"
@@ -154,8 +158,7 @@ async function pool<T>(
 	const queue = [...items];
 	await Promise.all(
 		Array.from({ length: limit }, async () => {
-			let item: T | undefined;
-			while ((item = queue.shift())) {
+			for (let item = queue.shift(); item; item = queue.shift()) {
 				await worker(item);
 			}
 		})
@@ -171,19 +174,18 @@ async function main() {
 	// been curated by a prior run — skip it so a retry after a partial failure
 	// doesn't re-spend API calls or risk the (non-deterministic) model
 	// flip-flopping tags that already landed. --force re-curates everyone.
-	const toCurate =
-		only.size > 0
-			? musicTracks.filter((t) => only.has(t.slug))
-			: force
-				? musicTracks
-				: musicTracks.filter(
-						(t) =>
-							t.sourceTags === undefined ||
-							(moved &&
-								(t.tags.length === 0 ||
-									(reviews[t.slug] !== undefined &&
-										`music_topic_${reviews[t.slug].topic}` !== t.topic)))
-					);
+	const uncurated = (t: (typeof musicTracks)[number]) =>
+		t.sourceTags === undefined ||
+		(moved &&
+			(t.tags.length === 0 ||
+				(reviews[t.slug] !== undefined &&
+					`music_topic_${reviews[t.slug].topic}` !== t.topic)));
+	let toCurate = musicTracks.filter(uncurated);
+	if (only.size > 0) {
+		toCurate = musicTracks.filter((t) => only.has(t.slug));
+	} else if (force) {
+		toCurate = musicTracks;
+	}
 	const skipped = musicTracks.length - toCurate.length;
 	if (skipped > 0) {
 		console.log(
@@ -199,7 +201,7 @@ async function main() {
 			track.tags = curated;
 			console.log(`${track.slug}: ${JSON.stringify(curated)}`);
 		} catch (err) {
-			failures++;
+			failures += 1;
 			console.error(`${track.slug}: FAILED — ${(err as Error).message}`);
 		}
 	});
@@ -216,7 +218,7 @@ async function main() {
 		}
 	}
 
-	writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+	writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 	console.log(
 		`Curated ${toCurate.length - failures}/${toCurate.length} music tracks in ${manifestPath}`
 	);

@@ -30,6 +30,8 @@ import {
 import { openMemory, rememberedItems } from "./gate";
 import { momentEventCheckInContent } from "./momentPolicy";
 
+const WORK_DETAIL = /manager|dread|work/i;
+
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -52,12 +54,12 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 
 const pushes = vi.hoisted(() => [] as { notification: { body: string } }[]);
 vi.mock("../lib/pushNotifications", () => ({
-	sendPushToProfile: async (
+	sendPushToProfile: (
 		_ctx: unknown,
 		args: { notification: { body: string } }
 	) => {
 		pushes.push(args);
-		return 1;
+		return Promise.resolve(1);
 	},
 }));
 
@@ -70,19 +72,16 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	getAnthropicClient: () => ({
 		messages: {
-			create: async (args: {
-				system: string;
-				messages: { content: string }[];
-			}) => {
+			create: (args: { system: string; messages: { content: string }[] }) => {
 				model.calls.push({
 					system: args.system,
 					user: args.messages[0]?.content ?? "",
 				});
-				return {
+				return Promise.resolve({
 					content: [{ text: model.reply, type: "text" }],
 					id: `msg_${model.calls.length}`,
 					usage: { input_tokens: 1200, output_tokens: 300 },
-				};
+				});
 			},
 		},
 	}),
@@ -380,7 +379,7 @@ describe("an anticipated moment's check-in (#1087)", () => {
 			})
 		);
 		expect(pushes.map((p) => p.notification.body)).toEqual([content.body]);
-		expect(content.body).not.toMatch(/manager|dread|work/i);
+		expect(content.body).not.toMatch(WORK_DETAIL);
 	});
 
 	it("never goes the morning after, when their hours kept it from its evening", async () => {

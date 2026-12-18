@@ -48,7 +48,10 @@ export function giftCodeFromReferrer(
 }
 
 /** Where `+native-intent` sends an incoming link, and a code to keep for later. */
-export type GiftLinkRoute = { path: string; keep?: string };
+export interface GiftLinkRoute {
+	keep?: string;
+	path: string;
+}
 
 /**
  * A gift link opens the claim sheet when someone who can claim is in the app
@@ -66,7 +69,10 @@ export function giftLinkRoute(path: string, canClaim: boolean): GiftLinkRoute {
 }
 
 /** What this device holds for a gift, between a link and a claim. */
-export type PendingGift = { code: string | null; promptDue: boolean };
+export interface PendingGift {
+	code: string | null;
+	promptDue: boolean;
+}
 
 export type GiftOpen = { kind: "claim"; code: string } | { kind: "prompt" };
 

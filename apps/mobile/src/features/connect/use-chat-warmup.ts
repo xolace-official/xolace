@@ -24,6 +24,7 @@ export function useChatWarmup(
 		.map((conversation) => conversation.streamChannelId as string)
 		.join(",");
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: prefetches the Stream channels into the chat cache, again on each reconnect.
 	useEffect(() => {
 		if (!(enabled && client && channelIds)) {
 			return;
@@ -39,9 +40,11 @@ export function useChatWarmup(
 			inFlight = true;
 			chatLocalDataSettled()
 				.then(async (generation) => {
-					await hydrateChannelsFromCache(client, ids).catch((error) =>
-						console.error("[connect] channel cache read failed", error)
-					);
+					try {
+						await hydrateChannelsFromCache(client, ids);
+					} catch (error) {
+						console.error("[connect] channel cache read failed", error);
+					}
 					if (generation !== chatLocalDataGeneration()) {
 						return;
 					}

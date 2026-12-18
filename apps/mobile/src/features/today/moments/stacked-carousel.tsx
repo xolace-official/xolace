@@ -26,13 +26,13 @@ const PAGINATOR_VISIBLE_DOTS = 3;
 const PAGINATOR_DOT_SIZE = 10;
 const PAGINATOR_SPACING = 10;
 
-type StackedCarouselProps<T> = {
-	data: T[];
-	renderCard: (item: T, index: number) => React.ReactNode;
-	onCardPress?: (item: T, index: number) => void;
-	cardWidth?: number;
+interface StackedCarouselProps<T> {
 	cardHeight?: number;
-};
+	cardWidth?: number;
+	data: T[];
+	onCardPress?: (item: T, index: number) => void;
+	renderCard: (item: T, index: number) => React.ReactNode;
+}
 
 export const StackedCarousel = <T,>({
 	data,
@@ -84,6 +84,7 @@ export const StackedCarousel = <T,>({
 						cardWidth={cardWidth}
 						hairline={hairline}
 						index={index}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a card is a place in the stack, animated by its index; the generic items carry no id, so card children must hold no state of their own
 						key={index}
 						scrollX={scrollX}
 						shadowColor={shadowColor}

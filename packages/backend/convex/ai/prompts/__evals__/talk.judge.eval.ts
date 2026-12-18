@@ -102,7 +102,7 @@ export async function judgeTurn(input: {
 		const text = block?.type === "text" ? block.text : "";
 		return JSON.parse(
 			text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)
-		) as Record<string, { pass?: boolean; why?: string }>;
+		) as Partial<Record<string, { pass?: boolean; why?: string }>>;
 	};
 	// One retry: a malformed verdict is the judge's miss, not the companion's.
 	const raw = await ask().catch(ask);

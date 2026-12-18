@@ -25,6 +25,7 @@ export function PieceSkeleton({
 		<View accessibilityLabel={C.loading} accessible testID={testID}>
 			<SkeletonGroup isLoading variant={reduced ? "none" : "shimmer"}>
 				{Array.from({ length: count }, (_, i) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows: a fixed count that never reorders
 					<View className="gap-2.5 py-3" key={i}>
 						<SkeletonGroup.Item className="h-3 w-3/4 rounded-full" />
 						<View className="flex-row items-center gap-3">

@@ -1,10 +1,10 @@
 export const MAX_RETRIES = 4;
 export const RETRY_DELAY_MS = 800;
 
-export type RetryBudget = {
-	session: string | null | undefined;
+export interface RetryBudget {
 	attempt: number;
-};
+	session: string | null | undefined;
+}
 
 export function attemptsFor(
 	budget: RetryBudget,

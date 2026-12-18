@@ -26,9 +26,9 @@ import {
 const AUTO_SPEED = 16;
 const ROTATIONS = [-4, 3, -2, 4, -3];
 
-type Props = {
+interface Props {
 	viewport: number;
-};
+}
 
 const FounderMarqueeComponent = ({ viewport }: Props) => {
 	"use no memo";
@@ -41,7 +41,7 @@ const FounderMarqueeComponent = ({ viewport }: Props) => {
 	const beltWidth = slots * CARD_STRIDE;
 
 	useFrameCallback((frame) => {
-		const dt = (frame?.timeSincePreviousFrame ?? 0) / 1000;
+		const dt = (frame.timeSincePreviousFrame ?? 0) / 1000;
 		offset.set(offset.get() + speed.get() * dt);
 	});
 
@@ -65,6 +65,7 @@ const FounderMarqueeComponent = ({ viewport }: Props) => {
 					<BeltCard
 						beltWidth={beltWidth}
 						index={index}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a belt slot is its place on the belt: a fixed count that never reorders
 						key={index}
 						offset={offset}
 						viewport={viewport}
@@ -77,12 +78,12 @@ const FounderMarqueeComponent = ({ viewport }: Props) => {
 
 export const FounderMarquee = memo(FounderMarqueeComponent);
 
-type BeltCardProps = {
-	index: number;
-	viewport: number;
+interface BeltCardProps {
 	beltWidth: number;
+	index: number;
 	offset: SharedValue<number>;
-};
+	viewport: number;
+}
 
 const BeltCard = ({ index, viewport, beltWidth, offset }: BeltCardProps) => {
 	const card = FOUNDER_MARQUEE_CARDS[index % FOUNDER_MARQUEE_CARDS.length];

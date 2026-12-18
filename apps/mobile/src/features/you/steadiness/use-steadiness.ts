@@ -31,7 +31,7 @@ export function useSteadiness(): SteadinessScreenData {
 	const markShown = useMutation(api.compounding.upsell.markShown);
 	const posthog = usePostHog();
 	const openPaywall = usePaywall((s) => s.open);
-	const spent = useRef(false);
+	const spent = useRef<boolean>(false);
 	const view: StView | undefined = live ? { ...live, upsell } : undefined;
 
 	return {

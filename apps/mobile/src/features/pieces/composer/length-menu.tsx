@@ -1,8 +1,9 @@
+import { PIECE_LENGTHS_S, piecePrice } from "@xolace/backend/shared";
 import { Presets } from "react-native-pulsar";
 import { AppMenu } from "@/components/shared/app-menu";
 import { MenuChip } from "@/components/shared/menu-chip";
 import { PIECES_COPY as C } from "../copy";
-import { lengthLabel, PIECE_LENGTHS_S, piecePrice } from "../pieces-model";
+import { lengthLabel } from "../pieces-model";
 
 /** The length, 30 s to 3 min, each with its price: a HeroUI menu from a capsule. */
 export function LengthMenu({

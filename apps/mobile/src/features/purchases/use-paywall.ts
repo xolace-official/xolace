@@ -58,13 +58,13 @@ export type PaywallSurface =
 	// "Plus & credits"' Get Xolace+ row (#970).
 	| "plus_credits";
 
-type PaywallState = {
+interface PaywallState {
+	close: () => void;
 	open: (
 		surface: PaywallSurface,
 		params?: { sessionId?: Id<"sessions"> }
 	) => void;
-	close: () => void;
-};
+}
 
 export const usePaywall = create<PaywallState>(() => ({
 	close: () =>

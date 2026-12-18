@@ -211,7 +211,11 @@ describe("isAtOpenCap", () => {
 });
 
 describe("planBlock", () => {
-	type Row = { id: string; reason?: Reason; channel?: string };
+	interface Row {
+		channel?: string;
+		id: string;
+		reason?: Reason;
+	}
 	const row = (r: Row | undefined): BlockPlanRow | undefined =>
 		r === undefined
 			? undefined

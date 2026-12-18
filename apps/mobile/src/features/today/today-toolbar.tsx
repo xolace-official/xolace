@@ -47,12 +47,12 @@ const HIDDEN = {
 	importantForAccessibility: "no-hide-descendants",
 } as const;
 
-type Props = {
-	scrollY: SharedValue<number>;
+interface Props {
 	flameClock: SharedValue<number>;
 	live: boolean;
 	reduced: boolean;
-};
+	scrollY: SharedValue<number>;
+}
 
 export function TodayToolbar({ scrollY, flameClock, live, reduced }: Props) {
 	const page = useTokenColor("background");
