@@ -1,7 +1,7 @@
 import { useConvexAuth } from "convex/react";
 import { usePathname } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { DevSettings, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useFullContext } from "@/lib/convex/use-full-context";
@@ -55,17 +55,30 @@ export function useShakeHint(eligible: boolean) {
 	}, [eligible, due, shakeHintSeen, setShakeHintSeen]);
 }
 
-/** Dev-only fallback so the sheet opens without shaking a simulator. The dev menu can't drop an
- * item, so it is added once, the first time the app mounts, and reads the latest `open`. */
+// The dev menu can't drop an item, and the host remounts with each sign-in, so the item is
+// added once for the app's life and calls whichever host is mounted now.
+let devMenuAdded = false;
+let openFromDevMenu: (() => void) | null = null;
+
+/** Dev-only fallback so the sheet opens without shaking a simulator. */
 export function useDevMenuTrigger() {
 	const open = useOpenFeedback();
 	const openFromMenu = useEffectEvent(() => open("dev_menu"));
-	const added = useRef(false);
-	// biome-ignore lint/plugin/no-unreasoned-effect: adds the dev menu's Send Feedback item (DevSettings) once.
+	// biome-ignore lint/plugin/no-unreasoned-effect: points the dev menu's Send Feedback item (DevSettings) at this host while mounted.
 	useEffect(() => {
-		if (__DEV__ && !added.current && Platform.OS !== "web") {
-			added.current = true;
-			DevSettings.addMenuItem("💬 Send Feedback", () => openFromMenu());
+		if (!__DEV__ || Platform.OS === "web") {
+			return;
 		}
+		const mine = () => openFromMenu();
+		openFromDevMenu = mine;
+		if (!devMenuAdded) {
+			devMenuAdded = true;
+			DevSettings.addMenuItem("💬 Send Feedback", () => openFromDevMenu?.());
+		}
+		return () => {
+			if (openFromDevMenu === mine) {
+				openFromDevMenu = null;
+			}
+		};
 	}, []);
 }
