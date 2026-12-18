@@ -9,7 +9,7 @@
  * further back); it showing twice in one stretch, or
  * never again in the next; marking another person's stretch; it pushing.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import {
@@ -35,7 +35,13 @@ vi.mock("../rag", () => ragMock());
 vi.mock("../revenuecat", () => revenuecatMock(() => stub.isPlus));
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.isPlus = false;
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 const DAY = 86_400_000;

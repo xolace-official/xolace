@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Target } from "../../../scripts/target";
 import { finish, pool, resumable } from "./deployment.eval";
 
@@ -11,12 +11,21 @@ const NOTHING_TO_RESUME = /nothing to resume/;
 const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("memory eval persona pool (#1074)", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it("keeps each result at its item's index", async () => {
-		const out = await pool([30, 0, 10, 0], 2, async (ms) => {
+		const out = pool([30, 0, 10, 0], 2, async (ms) => {
 			await tick(ms);
 			return ms * 2;
 		});
-		expect(out).toEqual([60, 0, 20, 0]);
+		await vi.runAllTimersAsync();
+		expect(await out).toEqual([60, 0, 20, 0]);
 	});
 
 	it("stops taking items on the first failure and waits for the lanes in flight", async () => {
@@ -33,7 +42,9 @@ describe("memory eval persona pool (#1074)", () => {
 			}
 			return i;
 		});
-		await expect(run).rejects.toThrow("persona 0 failed");
+		const failed = expect(run).rejects.toThrow("persona 0 failed");
+		await vi.runAllTimersAsync();
+		await failed;
 		expect(inFlightDone).toBe(true);
 		expect(started).toEqual([0, 1]);
 	});

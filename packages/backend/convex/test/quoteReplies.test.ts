@@ -9,7 +9,7 @@
  * ruled to have no verdict to record — and the wipe/deletion parity that is
  * supposed to be free, which is exactly the kind of freeness worth asserting.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, ragMock, rateLimiterMock } from "./mocks.helpers";
@@ -62,9 +62,15 @@ const readQuote = (
 ) => user.root.run(async (ctx) => ctx.db.get("daily_quotes", quoteId));
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.flagged = false;
 	stub.unavailable = false;
 	ragDeletes.length = 0;
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 describe("replying to a quote", () => {

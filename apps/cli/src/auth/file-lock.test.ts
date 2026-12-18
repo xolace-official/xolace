@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { isProcessAlive, withFileLock } from "./file-lock";
 
 const MS_PER_SECOND = 1000;
-const AN_HOUR_MS = 3_600_000;
+// Long before any lock these tests take.
+const LONG_AGO = Date.UTC(2020, 0, 1) / MS_PER_SECOND;
 let dir: string;
 let lockPath: string;
 
@@ -43,8 +44,7 @@ describe("withFileLock", () => {
 
 	test("never steals a live holder's lock, however old", async () => {
 		await writeFile(lockPath, `${process.pid} live-owner`);
-		const old = (Date.now() - AN_HOUR_MS) / MS_PER_SECOND;
-		await utimes(lockPath, old, old);
+		await utimes(lockPath, LONG_AGO, LONG_AGO);
 		await expect(
 			withFileLock(lockPath, () => Promise.resolve(), 100)
 		).rejects.toThrow("Another xolace process");
@@ -63,8 +63,7 @@ describe("withFileLock", () => {
 		// A breaker that is still running but paused mid-break.
 		const breaker = `${process.pid} paused-breaker`;
 		await writeFile(`${lockPath}.break`, breaker);
-		const old = (Date.now() - AN_HOUR_MS) / MS_PER_SECOND;
-		await utimes(`${lockPath}.break`, old, old);
+		await utimes(`${lockPath}.break`, LONG_AGO, LONG_AGO);
 		await expect(
 			withFileLock(lockPath, () => Promise.resolve(), 100)
 		).rejects.toThrow("Another xolace process");
@@ -84,10 +83,11 @@ describe("withFileLock", () => {
 		await writeFile(lockPath, `${deadPid()} crashed-owner`);
 		let holders = 0;
 		let most = 0;
+		// Writing a file is what the lock guards, and it yields to the other waiters.
 		const hold = async () => {
 			holders += 1;
 			most = Math.max(most, holders);
-			await new Promise((resolve) => setTimeout(resolve, 20));
+			await writeFile(join(dir, "guarded"), String(holders));
 			holders -= 1;
 		};
 		await Promise.all([

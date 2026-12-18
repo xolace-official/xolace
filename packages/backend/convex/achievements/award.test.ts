@@ -5,7 +5,7 @@
  * without a row or a row without sparks, an existing profile's award is lost or
  * pushed before its backfill has run, or a wipe takes badges away.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { seedSession } from "../test/fixtures.helpers";
@@ -49,6 +49,15 @@ const profile = (user: SeededUser) =>
 	user.root.run((ctx) =>
 		ctx.db.get("emotional_profiles", user.profileId)
 	) as Promise<Doc<"emotional_profiles">>;
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("Joined Xolace", () => {
 	it("is earned when the profile is created, crediting both spark counters", async () => {

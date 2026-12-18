@@ -10,7 +10,7 @@
  * change to an ordinary follow-up.
  */
 import workpoolTest from "@convex-dev/workpool/test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -77,8 +77,14 @@ vi.mock("../ai/reflectionAgent/trigger", () => ({
 }));
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.isPlus = true;
 	stub.prompts = [];
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 const DAY = 86_400_000;

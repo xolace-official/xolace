@@ -1,5 +1,5 @@
 // @vitest-environment edge-runtime
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { expectCode, seedSession } from "./fixtures.helpers";
@@ -22,7 +22,13 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.limit = { ok: true };
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 const CONTEXT = {

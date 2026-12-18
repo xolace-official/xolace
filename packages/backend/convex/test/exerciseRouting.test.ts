@@ -8,7 +8,7 @@
  */
 
 import { MockEmbeddingModelV3 } from "ai/test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { ExerciseTitle } from "../exercises/match";
@@ -121,6 +121,8 @@ const CATCH_ALL = {
 };
 
 beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
 	stub.cache = {
 		classification: classificationResult(CATCH_ALL),
 		moderation: moderationResult(),
@@ -131,6 +133,10 @@ beforeEach(() => {
 	];
 	stub.embedFails = false;
 	stub.searched = [];
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 async function seedExercises(

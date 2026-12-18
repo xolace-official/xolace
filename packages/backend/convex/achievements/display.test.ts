@@ -5,7 +5,7 @@
  * hides the next rung among the locked ones, a badge with no art breaks the
  * row, or one user sees another's badges.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { localDayKey } from "../streaks/activityLog";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -90,6 +90,15 @@ const row = (shelf: Shelf, category: string) =>
 			...(a.earnedAt !== undefined && { earned: true }),
 			...(a.progress && { progress: a.progress }),
 		})) ?? [];
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("overview", () => {
 	it("puts progress on each ladder's next rung only, between earned and locked", async () => {

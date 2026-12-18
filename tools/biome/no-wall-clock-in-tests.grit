@@ -1,6 +1,7 @@
 // A test that reads the real clock passes or fails with the time it runs at, and
 // can pass only because two readings landed together. A file that turns on fake
-// timers is exempt: there Date.now() reads the time the test set.
+// timers is exempt: there Date.now() reads the time the test set. So is one that
+// calls stubTelegramEachTest(), which turns them on around each test.
 language js
 
 or {
@@ -8,7 +9,10 @@ or {
 	`performance.now()`,
 	`new Date()`
 } as $read where {
-	$program <: not contains `vi.useFakeTimers($...)`,
+	$program <: not contains or {
+		`vi.useFakeTimers($...)`,
+		`stubTelegramEachTest()`
+	},
 	$read <: not within or {
 		`vi.setSystemTime($...)`,
 		`$_.mockReturnValue($...)`,

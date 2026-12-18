@@ -1,10 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mintUserToken, USER_TOKEN_TTL_SECONDS } from "./stream";
 
 const decodePayload = (jwt: string) => {
 	const body = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
 	return JSON.parse(Buffer.from(body, "base64").toString("utf8"));
 };
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("mintUserToken", () => {
 	const env = { ...process.env };

@@ -3,7 +3,7 @@
  * "Slow down" in a talk (#603): it lands only through the talk's own key and
  * never on a closed talk.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -40,6 +40,15 @@ const key = ({
 
 const end = (user: SeededUser, sessionId: Doc<"sessions">["_id"]) =>
 	user.t.mutation(internal.talk.session.abandon, { sessionId });
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("the companion's pace", () => {
 	it("slow down refuses a wrong key and a closed talk", async () => {

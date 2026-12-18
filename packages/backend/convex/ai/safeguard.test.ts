@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationResult } from "./providers/anthropic";
 import {
 	MODERATION_UNAVAILABLE,
@@ -25,6 +25,15 @@ const moderation = (
 ): ModerationResult => ({
 	...MODERATION_UNAVAILABLE,
 	categoryScores,
+});
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 describe("evaluateSafeguard consequence flags", () => {
