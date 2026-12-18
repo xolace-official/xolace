@@ -19,6 +19,34 @@ const RELEASES: readonly [Release, ...Release[]] = [
 		date: "December 2026",
 		highlights: [
 			{
+				body: "Turn on App lock in Settings, under Privacy & Data, and Xolace asks for Face ID, your fingerprint or your passcode before it opens. Choose how soon it locks after you leave. While it's on, your words stay out of screenshots and the app switcher, and Need help now? still opens crisis lines without unlocking.",
+				icon: { android: "lock", ios: "lock.fill" },
+				title: "Lock Xolace",
+				tone: "ember",
+			},
+			{
+				body: "When things get hard, Xolace now shows crisis lines for the country you're in, and its emergency number when it matters most. That's ten countries so far, including the US, the UK, Ghana, Nigeria and Kenya. Everywhere else gets an international directory.",
+				icon: { android: "public", ios: "globe" },
+				title: "Help where you are",
+			},
+			{
+				body: "Words written by AI now say so: your mirror, the reason behind a kindling, and a Trusted Bridge draft.",
+				icon: { android: "auto_awesome", ios: "sparkles" },
+				title: "Clear about AI",
+			},
+			{
+				body: "The call, text and email buttons in Need help now? open your phone's apps again. We also fixed a crash on your first open and Today not loading on some phones.",
+				icon: { android: "auto_fix_high", ios: "wand.and.stars" },
+				title: "And a few more things",
+			},
+		],
+		id: "1.19.0",
+		label: "Version 1.19.0",
+	},
+	{
+		date: "December 2026",
+		highlights: [
+			{
 				body: "Tell Xolace what you'd like to hear, and it makes a piece of music just for you. Write your own lyrics or let Xolace draft them, shape it in sections, and follow the words as it plays. Only you hear your pieces. Find them in the new Make tab.",
 				icon: { android: "music_note", ios: "music.note" },
 				title: "Music made for you",
