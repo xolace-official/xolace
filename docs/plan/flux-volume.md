@@ -170,7 +170,7 @@ Re-render every image of Flux the app ships (`assets/images/widget/flux-*.png` a
 Flux art) from the new engine, so the widget and the app match. Prefer a script that draws
 them with Skia off-device (react-native-skia's web build / CanvasKit in Bun) so they can be
 regenerated; capturing them from a dev screen is the fallback. Android's widget also needs
-the file's aspect in `ANDROID_ART` (see `apps/mobile/AGENTS.md`, Home-screen widget).
+the file's aspect in `ANDROID_ART` (`apps/mobile/src/lib/widgets/widget-art.ts`).
 
 ### 6. Remove the flat Flux and the prototype
 
