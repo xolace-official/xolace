@@ -10,6 +10,7 @@ const utcClock = () => {
 export function useUtcDay() {
 	const [clock, setClock] = useState(utcClock);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: an AppState listener that rereads the clock on return.
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state === "active") {

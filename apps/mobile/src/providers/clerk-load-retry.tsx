@@ -29,6 +29,7 @@ export function ClerkLoadRetry({
 		readingUpdateHelp,
 		retries,
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: the Clerk load retry timer.
 	useEffect(() => {
 		if (delay === null) {
 			return;

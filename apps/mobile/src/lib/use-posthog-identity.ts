@@ -12,6 +12,7 @@ export function usePostHogIdentity() {
 	const context = useFullContext(!isAuthenticated || accountPending);
 	const identified = useRef<string | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: identifies the signed-in profile to PostHog, and resets it on sign-out.
 	useEffect(() => {
 		if (!isAuthenticated) {
 			identified.current = null;

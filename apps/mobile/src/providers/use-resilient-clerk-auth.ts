@@ -50,6 +50,7 @@ export function useResilientClerkAuth() {
 	);
 	const getTokenRef = useRef(auth.getToken);
 	const isSignedInRef = useRef(auth.isSignedIn);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the refs that the async token retry loop reads on Clerk's latest auth.
 	useEffect(() => {
 		getTokenRef.current = auth.getToken;
 		isSignedInRef.current = auth.isSignedIn;
