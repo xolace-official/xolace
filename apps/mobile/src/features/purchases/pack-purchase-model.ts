@@ -60,6 +60,10 @@ export const isWaiting = (
 ): state is Extract<PackPurchase, { target: number }> =>
 	state.step === "processing" || state.step === "on-its-way";
 
+/** True once the pack credits granted, ever, reach a waiting purchase's target. */
+export const hasArrived = (state: PackPurchase, granted: number): boolean =>
+	isWaiting(state) && granted >= state.target;
+
 /**
  * What the caller's pack credits granted, ever, must reach for a new pack
  * to have arrived. `outstanding` is the target of a pack bought earlier
@@ -175,7 +179,7 @@ export function packPurchase(
 		case "failed":
 			return state.step === "buying" ? IDLE : state;
 		case "granted":
-			return isWaiting(state) && event.total >= state.target
+			return hasArrived(state, event.total) && isWaiting(state)
 				? { packId: state.packId, step: "arrived" }
 				: state;
 		case "timeout":
