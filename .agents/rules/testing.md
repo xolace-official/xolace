@@ -55,7 +55,7 @@ exists, say in the PR that the tier was not run.
 |---|---|
 | Iterating | `bun run check:changed` (below). `--quick` for sibling tests only, `--base <ref>` to compare elsewhere, `--list` to dry-run, `--full` / `--compact` for the output, `--no-cache` to rerun a pass |
 | One test file | `bunx vitest run <file>` inside the package, or `bunx turbo run test -F <pkg> -- <file>`; root scripts: `bun test scripts/` |
-| Before a PR | `bunx turbo run check-types lint test`, `bun run check` and `bun run knip` (unused files, exports and dependencies; mobile only for now) |
+| Before a PR | `bun run check:changed --clean` (this branch merged with the base, below), then `bunx turbo run check-types lint test`, `bun run check` and `bun run knip` (unused files, exports and dependencies; mobile only for now) |
 
 ## How `check:changed` decides
 
@@ -88,6 +88,11 @@ exists, say in the PR that the tier was not run.
   worktree's dev deployment and fails if it rewrote `convex/_generated` (a hand
   edit, or codegen not run). Without a deployment it skips and CI checks it.
 - `--list` prints the plan without running it.
+- `--clean` checks what would land: a temporary worktree of this branch's last
+  commit, with the base merged in, gets its own install and runs the same checks
+  against the base's tip, then is removed. Uncommitted changes are left out, and a
+  merge conflict fails it. It takes minutes (install, cold caches), so use it before
+  a PR, not while iterating.
 
 ## What to commit
 

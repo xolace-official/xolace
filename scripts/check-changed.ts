@@ -28,7 +28,7 @@
  * the same diff and options and it answers from the cache.
  *
  * Usage: bun run check:changed [--base <ref>] [--list] [--quick]
- *                              [--compact | --full] [--no-cache]
+ *                              [--compact | --full] [--no-cache] [--clean]
  *   --base   compare against the merge-base with this ref instead. Default: the
  *            ref in `.xolace/base` (written by `setup:worktree --base`), else
  *            the first of origin/dev, dev, origin/main, main that exists. Work
@@ -41,6 +41,8 @@
  *            agent's shell), where every passing line costs context.
  *   --full   print every step's output, the default in a terminal.
  *   --no-cache  run every step even if this diff already passed.
+ *   --clean  run in a temporary worktree of this branch's commits merged with
+ *            the base, so it checks what would land (`scripts/lib/clean-run.ts`).
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -49,6 +51,7 @@ import { join, posix } from "node:path";
 import { parseEnv } from "node:util";
 
 import { reportLooseSuppressions } from "./check-suppressions";
+import { runClean } from "./lib/clean-run";
 import { passKey, readPass, writePass } from "./lib/pass-cache";
 import {
 	findRepoRoot,
@@ -486,6 +489,8 @@ export const parseTurboFailures = (output: string): string[] => {
 
 export interface Options {
 	base?: string;
+	/** In a temporary worktree merged with the base. */
+	clean: boolean;
 	/** Only failing output and the summary. */
 	compact: boolean;
 	listOnly: boolean;
@@ -514,6 +519,7 @@ export const parseArgs = (
 	}
 	return {
 		base,
+		clean: argv.includes("--clean"),
 		compact,
 		listOnly: argv.includes("--list"),
 		noCache: argv.includes("--no-cache"),
@@ -1008,47 +1014,11 @@ const answerFromCache = (root: string, key: string): boolean => {
 	return true;
 };
 
-const main = async (): Promise<number> => {
-	const start = performance.now();
-	const options = parseArgs(
-		process.argv.slice(2),
-		process.stdout.isTTY === true
-	);
-	// --list exists to show the plan, so it always prints it whole.
-	display.compact = options.compact && !options.listOnly;
-	const root = findRepoRoot(process.cwd());
-	const base = resolveBase(root, options.base);
-	const untracked = listUntrackedFiles(root);
-	const changed = listChangedFiles(root, base.sha, untracked);
-	const packages = listWorkspacePackages(root);
-	const exists = (file: string) => existsSync(join(root, file));
-	const plan = planChecks(changed, packages, exists, {
-		quick: options.quick,
-	});
-
-	printPlan(base, changed, plan);
-	if (options.quick) {
-		process.stdout.write(
-			"--quick: sibling tests only. Run without it before reporting work done.\n"
-		);
-	}
-	if (options.listOnly) {
-		return 0;
-	}
-	if (changed.length === 0) {
-		process.stdout.write("nothing changed since base\n");
-		return 0;
-	}
-
-	// Taken before any step runs: a step that rewrites files (codegen) fails.
-	const cacheKey = passKey(root, base.sha, untracked, [
-		options.quick ? "quick" : "full suites",
-		plan.codegen && hasConvexDeployment(root) ? "codegen" : "no codegen",
-	]);
-	if (!options.noCache && answerFromCache(root, cacheKey)) {
-		return 0;
-	}
-
+/** Every planned step, in order. */
+const runSteps = async (
+	root: string,
+	plan: CheckPlan
+): Promise<StepResult[]> => {
 	const steps: StepResult[] = [];
 	steps.push(
 		plan.biomeFiles.length > 0
@@ -1099,6 +1069,54 @@ const main = async (): Promise<number> => {
 	}
 
 	steps.push(checkFileLength(root, plan.biomeFiles));
+	return steps;
+};
+
+const main = async (): Promise<number> => {
+	const start = performance.now();
+	const options = parseArgs(
+		process.argv.slice(2),
+		process.stdout.isTTY === true
+	);
+	// --list exists to show the plan, so it always prints it whole.
+	display.compact = options.compact && !options.listOnly;
+	const root = findRepoRoot(process.cwd());
+	const base = resolveBase(root, options.base);
+	if (options.clean) {
+		return runClean(root, base.ref, process.argv.slice(2));
+	}
+	const untracked = listUntrackedFiles(root);
+	const changed = listChangedFiles(root, base.sha, untracked);
+	const packages = listWorkspacePackages(root);
+	const exists = (file: string) => existsSync(join(root, file));
+	const plan = planChecks(changed, packages, exists, {
+		quick: options.quick,
+	});
+
+	printPlan(base, changed, plan);
+	if (options.quick) {
+		process.stdout.write(
+			"--quick: sibling tests only. Run without it before reporting work done.\n"
+		);
+	}
+	if (options.listOnly) {
+		return 0;
+	}
+	if (changed.length === 0) {
+		process.stdout.write("nothing changed since base\n");
+		return 0;
+	}
+
+	// Taken before any step runs: a step that rewrites files (codegen) fails.
+	const cacheKey = passKey(root, base.sha, untracked, [
+		options.quick ? "quick" : "full suites",
+		plan.codegen && hasConvexDeployment(root) ? "codegen" : "no codegen",
+	]);
+	if (!options.noCache && answerFromCache(root, cacheKey)) {
+		return 0;
+	}
+
+	const steps = await runSteps(root, plan);
 
 	const summary = summaryLines(steps);
 	printSummary(summary, performance.now() - start);
